@@ -11,7 +11,7 @@
 // dropping out near the station leaves you a few km off its slot.
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
-import { v3, rotate, relief, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, STATION } from './world3d.js';
+import { v3, rotate, relief, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION } from './world3d.js';
 
 export const C_KMS = 299792.458;
 // box: half extents (m) along fore, starboard, up; boxC: the box's center off the craft's origin (m);
@@ -22,6 +22,8 @@ export const SPEC = {
   rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.2, 1.85, 1.3], boxC: [0, 0, 0], clear: 0.0013, name: 'the rover' },
 };
 export const CHARGE_S = 4;
+export const FUEL_CHARGE = 0.004; // of a tank, to charge the frame-shift drive
+export const FUEL_SC = 0.0009; // of a tank a second in supercruise: about 18 minutes on a full tank
 export const MASS_LOCK_KM = 5;
 const DROP_KM = 1500; // near the station at under this distance and 1000 km/s: a safe drop
 const SAFE_DROP_KMS = 1000;
@@ -145,7 +147,7 @@ export function flyStep(scene, c, input, dt) {
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.up > 0 || c.throttle > 0.05) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); say(c, 'Lifting off', 1.5); }
+    if (input.up > 0 || c.throttle > 0.05) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } say(c, 'Lifting off', 1.5); }
     else return;
   }
   // ── the frame-shift drive ──
@@ -156,6 +158,7 @@ export function flyStep(scene, c, input, dt) {
     else if (c.fr.kind === 'station') say(c, 'Mass locked: inside the station');
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < MASS_LOCK_KM) say(c, 'Mass locked: too close to the station');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
+    else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE) say(c, 'Not enough fuel to charge the frame-shift drive');
     else { c.mode = 'charging'; c.charge = 0; say(c, 'Frame-shift drive charging', CHARGE_S); }
   }
   if (c.mode === 'charging') {
@@ -164,6 +167,7 @@ export function flyStep(scene, c, input, dt) {
     if (c.charge >= CHARGE_S) {
       // supercruise speeds are through the nearest world's frame (it moves with that world round the star), or the star's
       c.mode = 'super'; c.sc = scFloor(scene, W); c.v = [0, 0, 0]; c.shake = 0.7; c.flash = 0.6; c.throttle = Math.max(0, c.throttle);
+      if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - FUEL_CHARGE);
       c.dock = null;
       say(c, 'Supercruise', 1.5);
     }
@@ -173,6 +177,10 @@ export function flyStep(scene, c, input, dt) {
   const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
   for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
   turn(c, c.r, -c.rot[0] * dt); turn(c, c.u, c.rot[1] * dt); turn(c, c.f, -c.rot[2] * dt);
+  if (c.mode === 'super' && c.fuel !== undefined) {
+    c.fuel = Math.max(0, c.fuel - FUEL_SC * dt);
+    if (c.fuel <= 0) { dropOut(scene, c, W, 'Fuel exhausted: dropped to normal space'); return; }
+  }
   if (c.mode === 'super') {
     // always moving; the well limits how fast; speed builds and falls away exponentially
     if (c.throttle < 0) c.throttle = 0;
@@ -206,6 +214,17 @@ export function flyStep(scene, c, input, dt) {
 function dropOut(scene, c, W, why = null) {
   c.mode = 'normal';
   c.shake = 0.8; c.flash = 0.5;
+  // a signal you're closing on (a mission's canister): drop out right by it
+  const sig = !why && (scene.signals || []).find((s) => v3.len(v3.sub(W, s.p)) < 2500 && c.sc < 2500);
+  if (sig) {
+    const away = v3.norm(v3.sub(W, sig.p)), P = v3.add(sig.p, v3.mul(away, 2));
+    c.fr = { kind: 'star' }; c.p = P;
+    const b = ortho(v3.sub(sig.p, P), Math.abs(away[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]); c.f = b.f; c.r = b.r; c.u = b.u;
+    c.v = v3.mul(c.f, 0.05); c.throttle = 0.2; c.sc = 0;
+    rehome(scene, c, frameFor(scene, c, P));
+    say(c, `Dropped out at the ${sig.name.toLowerCase()}, 2 km off`, 4);
+    return;
+  }
   const st = scene.station;
   if (!why && st && v3.len(v3.sub(W, st.c)) < DROP_KM && c.sc < SAFE_DROP_KMS) {
     // a safe drop: a few km off the slot, pointed at it
@@ -250,6 +269,7 @@ function stationContact(scene, c, prev) {
   const parked = c.fr.kind === 'station' && PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
   if (!stationClear(q, e) || parked) {
     // struck the hull or the slot's frame: back off, bounce, a jolt
+    c.impact = Math.max(c.impact || 0, v3.len(c.v) * 1000);
     c.p = prev; c.v = v3.mul(c.v, -0.25); c.shake = 0.5; say(c, 'Collision: the station', 1.5);
     return;
   }
@@ -293,21 +313,47 @@ function groundContact(scene, c, input, dt) {
     const ax = v3.cross(c.u, n), s = v3.len(ax);
     if (s > 1e-4) turn(c, v3.mul(ax, 1 / s), Math.min(Math.asin(Math.min(1, s)), 0.5 * dt));
   }
+  // and the last few tens of meters down are gentle, whatever the thrusters were told
+  if (c.gear && alt < 0.06) { const vd = v3.dot(c.v, n); if (vd < -0.004) c.v = v3.add(c.v, v3.mul(n, -0.004 - vd)); }
   if (alt >= 0) return;
   const vr = v3.dot(c.v, n);
   c.p = v3.mul(n, body.R + h + c.spec.clear);
   if (c.gear && -vr < 0.007 && v3.dot(c.u, n) > 0.82 && !(input.up > 0)) {
     c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0;
     const b = ortho(v3.sub(c.f, v3.mul(n, v3.dot(c.f, n))), n); c.f = b.f; c.r = b.r; c.u = b.u;
-    say(c, `Touchdown on ${body.name}`, 3);
+    // on the pad a settlement gave you?
+    const base = c.dockBase && scene.bases.find((x) => x.id === c.dockBase.base);
+    const pad = base && base.pads.find((p) => p.n === c.dockBase.pad);
+    if (pad && Math.acos(Math.min(1, v3.dot(n, pad.nb))) * body.R < pad.r) { c.atBase = base.id; say(c, `Landed at ${base.name}, pad ${pad.n}`, 5); }
+    else say(c, `Touchdown on ${body.name}`, 3);
   } else {
+    c.impact = Math.max(c.impact || 0, -vr * 1000 * (c.gear ? 0.5 : 1));
     c.v = v3.sub(c.v, v3.mul(n, vr * 1.3)); c.shake = 0.4;
     say(c, c.gear ? 'Hard contact: come down slower, level' : 'Ground contact: gear down to land (L)', 1.5);
   }
 }
 
-/** Ask the station for a pad. */
-export function requestDocking(scene, c) {
+/** The settlement whose field is near a craft (within 8 km), or null. */
+export function baseNear(scene, c, km = 8) {
+  if (c.fr.kind !== 'spin') return null;
+  for (const b of scene.bases) {
+    if (b.bodyId !== c.fr.id) continue;
+    const body = scene.byId[b.bodyId];
+    if (v3.len(v3.sub(c.p, v3.mul(b.nb, body.R + b.h))) < km) return b;
+  }
+  return null;
+}
+
+/** Ask the station (or a settlement on the ground below) for a pad. busy: pads someone else is using. */
+export function requestDocking(scene, c, busy = []) {
+  const base = baseNear(scene, c);
+  if (base) {
+    if (c.atBase) return `Landed at ${base.name}`;
+    if (c.mode !== 'normal') return 'Drop to normal space first';
+    if (c.dockBase) return `Already cleared for ${base.name}, pad ${c.dockBase.pad}`;
+    c.dockBase = { base: base.id, pad: 1 + Math.floor((scene.t * 3.7) % base.pads.length) };
+    return `${base.name}: cleared for pad ${c.dockBase.pad}. Gear down and set down on it`;
+  }
   const st = scene.station;
   if (!st) return 'There is no station in this system';
   if (c.mode === 'docked') return `Docked at ${st.name}`;
@@ -315,7 +361,8 @@ export function requestDocking(scene, c) {
   const W = toWorld(scene, c.fr, c.p);
   if (v3.len(v3.sub(W, st.c)) > 8 && c.fr.kind !== 'station') return `Too far from ${st.name}: come within 8 km`;
   if (c.dock) return `Already cleared for pad ${c.dock}`;
-  const free = PADS.filter((p) => !PARKED.includes(p.n));
+  const free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n));
+  if (!free.length) return `${st.name}: every pad is taken. Hold off the slot and ask again`;
   c.dock = free[Math.floor((scene.t * 7.3) % free.length)].n;
   return `${st.name}: cleared for pad ${c.dock}. Roll to the slot's turn and fly in`;
 }

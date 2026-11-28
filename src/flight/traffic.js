@@ -1,0 +1,144 @@
+// The system's traffic: other ships coming and going at the station. Every
+// couple of minutes a ship drops out of hyperspace somewhere out in the
+// system, supercruises in, drops a few km off the slot, flies it (turning
+// with the station, the way you have to) and sets down on a pad. It stays a
+// while, lifts off, turns about in the hangar, flies back out through the slot,
+// charges and is gone. Each visit is a pure function of the session's time,
+// so there's nothing to step and nothing to save, and the pads are shared out
+// so no two ships (and not you) are given the same one at once. Pure: no DOM.
+import { v3, stationFrame, fromStation, PADS, PARKED, GUEST } from './world3d.js';
+import { hash, strHash } from '../render/gfx.js';
+
+export const CLASSES = [
+  { id: 'mule', name: 'Mule', role: 'hauler', len: 118, wid: 44, hgt: 26, tint: [150, 120, 96] },
+  { id: 'wren', name: 'Wren', role: 'courier', len: 44, wid: 22, hgt: 10, tint: [96, 130, 160] },
+  { id: 'heron', name: 'Heron', role: 'liner', len: 150, wid: 36, hgt: 24, tint: [200, 200, 190] },
+  { id: 'barrow', name: 'Barrow', role: 'miner', len: 86, wid: 46, hgt: 22, tint: [170, 150, 90] },
+  { id: 'tern', name: 'Tern', role: 'patrol', len: 62, wid: 34, hgt: 14, tint: [110, 120, 140] },
+];
+const ADJ = ['Quiet', 'Second', 'Patient', 'Late', 'Small', 'Lucky', 'Long', 'Bright', 'Honest', 'Far', 'Slow', 'Brave', 'Gray', 'Kind', 'Last', 'Steady', 'Wandering', 'Early'];
+const NOUN = ['Ledger', 'Thought', 'Harvest', 'Margin', 'Kettle', 'Promise', 'Errand', 'Compass', 'Lantern', 'Anchor', 'Sparrow', 'Ration', 'Harbor', 'Orchard', 'Verdict', 'Bargain', 'Remedy', 'Tide'];
+export const SLOT_S = 150; // a new visit every two and a half minutes
+const POOL = PADS.filter((p) => !PARKED.includes(p.n) && !GUEST.includes(p.n)).map((p) => p.n); // traffic's pads; yours are kept clear
+// a visit's legs (s): in by supercruise, the approach to the pad, the stay, out to the drop point, the charge, away
+const T_SC = 55, T_APP = 150, T_OUT = 80, T_CH = 5, T_AWAY = 25;
+const STAY = [70, 130];
+const DROP_M = 6000; // the drop point, out along the station's axis (m)
+
+const ease = (u) => u * u * (3 - 2 * u);
+const lerp = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+const mod = (a, n) => ((a % n) + n) % n;
+/** Along a path of [time fraction, point] legs, easing into and out of each. */
+function along(legs, u) {
+  for (let i = 1; i < legs.length; i++) {
+    const [u0, p0] = legs[i - 1], [u1, p1] = legs[i];
+    if (u <= u1) return lerp(p0, p1, ease(Math.max(0, (u - u0) / (u1 - u0))));
+  }
+  return legs[legs.length - 1][1].slice();
+}
+
+/** The k-th visit to a system's station: who, which pad, and when each leg starts. */
+export function visit(sysId, k) {
+  const h = strHash(`${sysId}:visit:${k}`);
+  const cls = CLASSES[Math.floor(hash(h, 2) * CLASSES.length)];
+  const name = `${ADJ[Math.floor(hash(h, 4) * ADJ.length)]} ${NOUN[Math.floor(hash(h, 5) * NOUN.length)]}`;
+  const A = k * SLOT_S + hash(h, 1) * 30;
+  const stay = STAY[0] + hash(h, 3) * (STAY[1] - STAY[0]);
+  const t = { in: A, app: A + T_SC, pad: A + T_SC + T_APP };
+  t.out = t.pad + stay; t.charge = t.out + T_OUT; t.away = t.charge + T_CH; t.gone = t.away + T_AWAY;
+  const az = hash(h, 6) * Math.PI * 2, el = (hash(h, 7) - 0.5) * 0.6, az2 = hash(h, 8) * Math.PI * 2, el2 = (hash(h, 9) - 0.5) * 0.6;
+  return {
+    k, id: `npc:${k}`, cls, name, callsign: `${cls.name.toUpperCase().slice(0, 2)}-${100 + Math.floor(hash(h, 10) * 900)}`, pad: POOL[mod(k, POOL.length)], t,
+    from: [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)], fromKm: 3e5 + hash(h, 11) * 2.5e6,
+    to: [Math.cos(el2) * Math.cos(az2), Math.cos(el2) * Math.sin(az2), Math.sin(el2)], toKm: 2e6,
+  };
+}
+
+/** The visits under way at session time t. */
+export function visitsAt(sysId, t) {
+  const out = [];
+  const span = T_SC + T_APP + STAY[1] + T_OUT + T_CH + T_AWAY + 30;
+  for (let k = Math.floor((t - span) / SLOT_S); k <= Math.floor(t / SLOT_S); k++) {
+    const v = visit(sysId, k);
+    if (t >= v.t.in && t < v.t.gone) out.push(v);
+  }
+  return out;
+}
+
+/** Pads that traffic is on, or will be on within `ahead` seconds. */
+export function padsBusy(sysId, t, ahead = 420) {
+  const busy = new Set();
+  for (let k = Math.floor((t - 800) / SLOT_S); k <= Math.floor((t + ahead) / SLOT_S); k++) {
+    const v = visit(sysId, k);
+    if (v.t.app < t + ahead && v.t.charge > t) busy.add(v.pad);
+  }
+  return [...busy];
+}
+
+/**
+ * Where each visiting ship is at session time t, in the world: { ...visit,
+ * phase ('in' | 'approach' | 'docked' | 'out' | 'charging' | 'away'), p (km),
+ * f, r, u, thrust (0..1), sc (in supercruise), flash (a jump's flash, 0..1), status }.
+ */
+export function trafficAt(scene, t) {
+  const st = scene.station;
+  if (!st) return [];
+  const fr = stationFrame(st, t), host = scene.byId[st.host];
+  const W = (q) => fromStation(fr, q);
+  const Wd = (d) => v3.add(v3.add(v3.mul(fr.f, d[0]), v3.mul(fr.r, d[1])), v3.mul(fr.u, d[2]));
+  const drop = W([DROP_M, 0, 0]);
+  const out = [];
+  for (const v of visitsAt(scene.sys.id, t)) {
+    const pad = PADS.find((p) => p.n === v.pad), sit = pad.c[2] + v.cls.hgt / 2 + 2;
+    const o = { ...v, sc: false, flash: 0, thrust: 0.4 };
+    let local = null, face = [-1, 0, 0];
+    if (t < v.t.app) {
+      // in from hyperspace: far out, then down the well toward the station, fast and then slower and slower
+      const u = (t - v.t.in) / T_SC, a = Math.log(v.fromKm / 6), f = (Math.exp(-a * u) - Math.exp(-a)) / (1 - Math.exp(-a));
+      o.phase = 'in'; o.sc = true; o.flash = u < 0.06 ? 1 - u / 0.06 : 0;
+      o.p = v3.add(drop, v3.mul(v.from, v.fromKm * f));
+      const b = basis(v3.mul(v.from, -1), fr.u); Object.assign(o, b);
+      o.status = `inbound to ${st.name}`;
+    } else if (t < v.t.pad) {
+      const u = (t - v.t.app) / T_APP;
+      o.phase = 'approach';
+      local = along([[0, [DROP_M, 0, 0]], [0.45, [900, 0, 0]], [0.62, [380, 0, 0]], [0.85, [pad.c[0], pad.c[1], -80]], [1, [pad.c[0], pad.c[1], sit]]], u);
+      o.status = `on approach, pad ${v.pad}`;
+    } else if (t < v.t.out) {
+      o.phase = 'docked'; o.thrust = 0; local = [pad.c[0], pad.c[1], sit];
+      o.status = `docked, pad ${v.pad}`;
+    } else if (t < v.t.charge) {
+      const u = (t - v.t.out) / T_OUT;
+      o.phase = 'out';
+      local = along([[0, [pad.c[0], pad.c[1], sit]], [0.14, [pad.c[0], pad.c[1], -80]], [0.3, [pad.c[0], pad.c[1], -80]], [0.55, [380, 0, 0]], [0.7, [900, 0, 0]], [1, [DROP_M, 0, 0]]], u);
+      // turning about in the hangar before heading out
+      const yaw = u < 0.14 ? 0 : u < 0.3 ? ease((u - 0.14) / 0.16) * Math.PI : Math.PI;
+      face = [-Math.cos(yaw), -Math.sin(yaw), 0];
+      o.status = 'departing';
+    } else if (t < v.t.away) {
+      o.phase = 'charging'; o.thrust = 0.2; local = [DROP_M, 0, 0]; face = [1, 0, 0];
+      o.charge = (t - v.t.charge) / T_CH;
+      o.status = 'charging its frame-shift drive';
+    } else {
+      const u = (t - v.t.away) / T_AWAY, a = 9, g = (Math.exp(a * u) - 1) / (Math.exp(a) - 1);
+      o.phase = 'away'; o.sc = true; o.flash = u > 0.92 ? (u - 0.92) / 0.08 : 0; o.thrust = 1;
+      o.p = v3.add(drop, v3.mul(v.to, v.toKm * g));
+      Object.assign(o, basis(v.to, fr.u));
+      o.status = 'outbound';
+    }
+    if (local) { o.p = W(local); Object.assign(o, basis(Wd(face), fr.u)); }
+    o.host = host.id;
+    out.push(o);
+  }
+  return out;
+}
+
+function basis(f, up) {
+  f = v3.norm(f);
+  let r = v3.cross(up, f);
+  if (v3.len(r) < 1e-6) r = v3.cross([0, 0, 1], f);
+  r = v3.norm(r);
+  return { f, r, u: v3.cross(f, r) };
+}
+
+export { T_SC, T_APP };

@@ -127,7 +127,39 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **From the walk:** take the helm on the bridge (the bridge around you, the system through the canopy, or a chase view), board the skiff in the flyer bay (the bay lift lowers it out through the doors, R docks it back under the bay), or take the rover down its lift once the ship has landed (R stows it). While a flight is going the ship's windows show where it really is.
 - **Fixed in the camera feeds too:** the star's granulation is fixed to its sphere and turns with it, no longer sliding as a camera pans, and the station's slot turns with the drum, with the lit hangar inside it.
 
+### A lived-in system: milestone 2 (2026-11-28)
+
+- **Traffic:** a ship arrives every two and a half minutes. It drops in from hyperspace with a flash, supercruises to the station, drops off the slot, flies it turning with the station, and sets down on a pad. There are five classes of ship (Mule hauler, Wren courier, Heron liner, Barrow miner, Tern patrol), each with a name of its own. After its stay it lifts off, turns about in the hangar, flies back out, charges and jumps away. Each visit is a pure function of the session's time. Traffic has three pads, two are kept for you, and three hold parked ships. Ships show on the scanner and in the navigation list, and you can target them.
+- **Comms:** the station's traffic control clears ships in and out and tells you which pad is lit for you. Ships answer. Ports welcome you and see you off. Mission news and low fuel show up there too.
+- **The settlement as a landing site:** the ground is leveled round it (the same relief the gear stands on). It has four numbered pads on an apron, domes, habitat blocks, tanks and a control tower with a beacon. Ask it for a pad (G) and set down on the one it lights.
+- **Fuel and the hull:** supercruise and the frame-shift charge burn fuel, and an empty tank drops you out. Knocks on the station and hard landings dent the hull. A hull failure gets you towed in and billed. With the gear down the last tens of meters of a landing are gentle.
+- **Services, docked or on a pad (Enter):**
+  - the missions board, fresh every four hours and the same for anyone at the same hour
+  - your missions in hand (set one as the target, or abandon it)
+  - refueling and repairs at a price
+  - your record
+  - launching
+- **Missions:**
+  - courier and passenger runs between the station and the settlement
+  - surveys (pass within so many km of a world, then hand in)
+  - salvage (drop out at the canister's signal, scoop it slow and close, bring it back)
+  - core samples (a marker on the ground, best reached by rover)
+
+  Rewards pay credits and raise your standing with the issuing faction. Failing or abandoning lowers it.
+- **Your record:** credits, what you've earned in all (Greenhand, Spacer, Pilot, Navigator, Captain, Commodore, Legend), standing with each faction, missions in hand, the ship's fuel and hull, kept in the browser.
+- **Finding your way:**
+  - the navigation list (1), nearest first, with ships and mission goals
+  - the system map (2), the orrery from above on a log scale, with moons, ports, your goals, your heading and a line to your target; pick with the arrows or a click, Enter targets
+  - orbit lines in the view (O)
+  - mission goals marked on the HUD
+  - a clearer compass: a solid dot when the target is in front of you, a hollow ring when it's behind
+- **Supercruise streaks** pour past along the ship's heading in the world, not out of the middle of whatever view you have.
+- The `krait` hull profile is now `flatdeck`.
+
 ### Still to come
 
-- Milestone 2 onward: other ships in the system, comms and the station's services, missions, credits, notoriety and bounties, people to meet aboard stations and at bases, the base on its world as a place to land at. Rename the `krait` hull profile to something of the game's own.
+- Milestone 3: combat (weapons, shields, damage), pirates among the traffic, notoriety and bounties, patrols that answer to them.
+- People to meet aboard stations and at settlements, and walking off the ship.
+- Hyperspace jumps of your own, with a galaxy map to plot them on; the record already keeps missions per system.
+- A commodity market between the ports, and cargo.
 - Touch controls for flying (walking has them already).

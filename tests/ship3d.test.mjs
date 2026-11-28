@@ -46,7 +46,7 @@ test('hull parts interpolate and bound the hull', () => {
   assert.ok(insideHull(ship, 60, 12.3, 1.2), 'the starboard tine');
   assert.ok(!insideHull(ship, 60, 0, 0), 'the gap between the prongs');
   assert.equal(profile('hex', st).length, 8);
-  assert.equal(profile('krait', st).length, 8);
+  assert.equal(profile('flatdeck', st).length, 8);
   const box = segmentBox([[0, 2, 4], [-10, 2, 4]], 0.9);
   assert.deepEqual(box, { x: [-10, 0], y: [1.55, 2.45], z: [3.55, 4.45] });
 });

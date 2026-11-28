@@ -252,4 +252,85 @@ export function roverMesh() {
   return out;
 }
 
+// ───────── a visiting ship, by class: a lofted wedge, a lit canopy, engines that glow ─────────
+const npcCache = new Map();
+export function npcMesh(cls) {
+  let out = npcCache.get(cls.id);
+  if (out) return out;
+  out = [];
+  const L = cls.len, w = cls.wid / 2, h = cls.hgt / 2;
+  const ring = (x, ww, hh, dz) => [[x, -ww, dz], [x, -ww * 0.45, dz + hh], [x, ww * 0.45, dz + hh], [x, ww, dz], [x, ww * 0.55, dz - hh * 0.6], [x, -ww * 0.55, dz - hh * 0.6]];
+  loft(out, [ring(-L / 2, w * 0.9, h * 0.9, 0), ring(-L / 6, w, h, h * 0.1), ring(L / 4, w * 0.65, h * 0.8, 0), ring(L / 2, Math.max(1.5, w * 0.12), Math.max(1, h * 0.12), -h * 0.15)], cls.tint, 'ext', { glass: (k, i) => k === 2 && (i === 1 || i === 2) });
+  for (const y of [-w * 0.45, w * 0.45]) out.push({ pts: [[-L / 2 - 0.5, y - w * 0.22, -h * 0.4], [-L / 2 - 0.5, y - w * 0.22, h * 0.4], [-L / 2 - 0.5, y + w * 0.22, h * 0.4], [-L / 2 - 0.5, y + w * 0.22, -h * 0.4]], n: [-1, 0, 0], c: [140, 190, 255], kind: 'lamp', tag: 'thrust' });
+  out.push({ pts: [[-L / 6, -w - 0.3, 0], [-L / 6 + 4, -w - 0.3, 0], [-L / 6 + 4, -w - 0.3, 2], [-L / 6, -w - 0.3, 2]], n: [0, -1, 0], c: [255, 70, 60], kind: 'lamp', tag: 'nav' });
+  out.push({ pts: [[-L / 6, w + 0.3, 0], [-L / 6, w + 0.3, 2], [-L / 6 + 4, w + 0.3, 2], [-L / 6 + 4, w + 0.3, 0]], n: [0, 1, 0], c: [80, 255, 130], kind: 'lamp', tag: 'nav' });
+  npcCache.set(cls.id, out);
+  return out;
+}
+
+// ───────── a settlement: a row of pads, domes, habitat blocks, a control tower ─────────
+let baseCache = null;
+/** In the settlement's own frame (m): x along its north, y across, z up; the pads at x −180. */
+export function baseMesh() {
+  if (baseCache) return baseCache;
+  const out = [];
+  const z0 = 0.3;
+  // the apron: a big plate the pads sit on
+  out.push({ pts: [[-300, -470, z0 - 0.2], [-60, -470, z0 - 0.2], [-60, 470, z0 - 0.2], [-300, 470, z0 - 0.2]], n: [0, 0, 1], c: [92, 94, 100], kind: 'ext' });
+  [-330, -110, 110, 330].forEach((py, i) => {
+    const n = 16, px = -180, r = 90;
+    const ringAt = (rr, zz) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [px + rr * Math.cos(a), py + rr * Math.sin(a), zz]; });
+    const outer = ringAt(r, z0), inner = ringAt(r - 8, z0);
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; out.push({ pts: [outer[k], outer[j], inner[j], inner[k]], n: [0, 0, 1], c: [200, 160, 60], kind: 'ext', tag: 'padring', pad: i + 1 }); }
+    out.push({ pts: ringAt(r - 8, z0), n: [0, 0, 1], c: [66, 68, 76], kind: 'ext' });
+    for (let k = 0; k < n; k += 2) { const q = outer[k]; out.push({ pts: [[q[0] - 2, q[1] - 2, z0 + 0.3], [q[0] + 2, q[1] - 2, z0 + 0.3], [q[0] + 2, q[1] + 2, z0 + 0.3], [q[0] - 2, q[1] + 2, z0 + 0.3]], n: [0, 0, 1], c: [255, 170, 60], kind: 'lamp', tag: 'padlight', pad: i + 1, i: k }); }
+    const g = GLYPHS[String(i + 1)], cell = 8;
+    for (let q = 0; q < 15; q++) if (g[q] === '1') {
+      const col = q % 3, row = Math.floor(q / 3), y0 = py + 12 - col * cell, x0 = px + 20 - row * cell;
+      out.push({ pts: [[x0 - cell, y0, z0 + 0.2], [x0, y0, z0 + 0.2], [x0, y0 - cell, z0 + 0.2], [x0 - cell, y0 - cell, z0 + 0.2]], n: [0, 0, 1], c: [230, 230, 220], kind: 'ext' });
+    }
+  });
+  // domes: eight-sided, in rings to a cap, each with a lit band of windows
+  for (const [cx, cy, R0, H0] of [[150, -260, 70, 45], [210, 0, 90, 60], [150, 260, 70, 45]]) {
+    const rings = [0, 0.35, 0.65, 0.88, 1].map((k) => { const a = (k * Math.PI) / 2; return Array.from({ length: 10 }, (_, j) => { const b = (j / 10) * Math.PI * 2; return [cx + R0 * Math.cos(a) * Math.cos(b), cy + R0 * Math.cos(a) * Math.sin(b), z0 + H0 * Math.sin(a)]; }); });
+    loft(out, rings, [176, 180, 186], 'ext', { caps: false });
+    for (let j = 0; j < 10; j++) { const b = ((j + 0.5) / 10) * Math.PI * 2, rr = R0 * 1.004; out.push({ pts: [[cx + rr * Math.cos(b - 0.12), cy + rr * Math.sin(b - 0.12), z0 + 6], [cx + rr * Math.cos(b + 0.12), cy + rr * Math.sin(b + 0.12), z0 + 6], [cx + rr * Math.cos(b + 0.12), cy + rr * Math.sin(b + 0.12), z0 + 10], [cx + rr * Math.cos(b - 0.12), cy + rr * Math.sin(b - 0.12), z0 + 10]], n: [Math.cos(b), Math.sin(b), 0], c: [255, 214, 150], kind: 'lamp' }); }
+  }
+  // habitat blocks and tanks between them
+  for (const [x0, x1, y0, y1, h] of [[60, 120, -170, -90, 16], [60, 120, 90, 170, 16], [260, 330, -120, -40, 22], [260, 330, 40, 120, 22]]) {
+    box(out, [x0, x1], [y0, y1], [z0, z0 + h], [150, 146, 136], 'ext');
+    out.push({ pts: [[x0 - 0.3, y0 + 6, z0 + h * 0.5], [x0 - 0.3, y1 - 6, z0 + h * 0.5], [x0 - 0.3, y1 - 6, z0 + h * 0.5 + 3], [x0 - 0.3, y0 + 6, z0 + h * 0.5 + 3]], n: [-1, 0, 0], c: [255, 214, 150], kind: 'lamp' });
+  }
+  for (const y of [-400, -380]) box(out, [240, 262], [y, y + 16], [z0, z0 + 30], [120, 128, 136], 'ext');
+  // the tower: a shaft, a glazed cab, a beacon
+  box(out, [0, 18], [-9, 9], [z0, z0 + 70], [140, 142, 150], 'ext');
+  box(out, [-6, 24], [-15, 15], [z0 + 70, z0 + 82], [80, 130, 160], 'glass');
+  box(out, [-7, 25], [-16, 16], [z0 + 82, z0 + 84], [120, 122, 130], 'ext');
+  box(out, [7, 11], [-2, 2], [z0 + 84, z0 + 92], [255, 80, 70], 'lamp', false, 'beacon');
+  // lights along the apron's edge
+  for (let y = -460; y <= 460; y += 40) for (const x of [-300, -60]) out.push({ pts: [[x - 1.5, y - 1.5, z0 + 0.4], [x + 1.5, y - 1.5, z0 + 0.4], [x + 1.5, y + 1.5, z0 + 0.4], [x - 1.5, y + 1.5, z0 + 0.4]], n: [0, 0, 1], c: [120, 200, 255], kind: 'lamp' });
+  baseCache = out;
+  return out;
+}
+
+// ───────── a cargo canister, its beacon blinking; a ground marker for a core sample ─────────
+let canCache = null, markCache = null;
+export function canisterMesh() {
+  if (canCache) return canCache;
+  canCache = [];
+  box(canCache, [-2.2, 2.2], [-1.3, 1.3], [-1.3, 1.3], [200, 150, 60], 'ext');
+  for (const x of [-1.2, 0, 1.2]) box(canCache, [x - 0.15, x + 0.15], [-1.4, 1.4], [-1.4, 1.4], [70, 70, 76], 'ext');
+  box(canCache, [-0.5, 0.5], [-0.5, 0.5], [1.3, 2.1], [255, 120, 70], 'lamp', false, 'beacon');
+  return canCache;
+}
+export function markerMesh() {
+  if (markCache) return markCache;
+  markCache = [];
+  box(markCache, [-0.4, 0.4], [-0.4, 0.4], [0, 14], [200, 200, 205], 'ext');
+  box(markCache, [-1, 1], [-1, 1], [14, 16], [120, 255, 160], 'lamp', false, 'beacon');
+  const n = 16;
+  for (let k = 0; k < n; k += 2) { const a = (k / n) * Math.PI * 2, b = ((k + 1) / n) * Math.PI * 2; markCache.push({ pts: [[30 * Math.cos(a), 30 * Math.sin(a), 0.3], [30 * Math.cos(b), 30 * Math.sin(b), 0.3], [27 * Math.cos(b), 27 * Math.sin(b), 0.3], [27 * Math.cos(a), 27 * Math.sin(a), 0.3]], n: [0, 0, 1], c: [120, 255, 160], kind: 'lamp' }); }
+  return markCache;
+}
+
 export { box, loft, face };
