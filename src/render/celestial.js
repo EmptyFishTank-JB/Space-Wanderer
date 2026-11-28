@@ -198,9 +198,13 @@ export function drawStar(ctx, x, y, angR, star, t, glareK = 1) {
   const hot = mix(c, [255, 250, 235], 0.35);
   const cool = star.variant === 'Y';
   const limbC = cool ? mul(c, 0.55) : mix(c, [255, 100, 25], 0.55);
-  const tt = t * 0.15;
+  const tt = t * 0.015;
   const giant = star.variant === 'RG' || star.variant === 'C';
-  const gs = Math.max(0.25, Math.min(0.6, 40 / R)) * (giant ? 0.55 : 1); // granulation tracks apparent size; giants churn in huge cells
+  // the granulation is fixed to the star's surface, which turns slowly: it moves with the disc, not with the camera.
+  // Cells a few pixels across: the scale a step finer each time the disc doubles, the two nearest blended
+  const F0 = giant ? 5 : 11, lv = Math.max(0, Math.log2(R / (F0 * 5))), L0 = Math.floor(lv);
+  const F1 = F0 * 2 ** L0, F2 = F1 * 2, wF = lv - L0;
+  const spin = t / 400 + (strHash(star.cls || 'G') % 100) / 16, cs = Math.cos(spin), sn = Math.sin(spin);
   const soot = star.variant === 'C'; // carbon stars: dark sooty patches drifting over the disc
   for (let j = y0; j <= y1; j++) {
     for (let i = x0; i <= x1; i++) {
@@ -208,8 +212,11 @@ export function drawStar(ctx, x, y, angR, star, t, glareK = 1) {
       const q = dx * dx + dy * dy;
       if (q > 1) continue;
       const mu = Math.sqrt(1 - q);
-      const n1 = noise3(i * gs + tt, j * gs, tt * 0.7, 9);
-      const n2 = noise3(i * gs * 0.23 - tt * 0.3, j * gs * 0.23, 3, 12);
+      // the point on the sphere under this pixel, turned with the star about its upright axis
+      const X = dx * cs + mu * sn, Y = -dy, Z = -dx * sn + mu * cs;
+      let n1 = noise3(X * F1 + tt, Y * F1, Z * F1, 9);
+      if (wF > 0) n1 = n1 * (1 - wF) + noise3(X * F2 - tt, Y * F2, Z * F2, 10) * wF;
+      const n2 = noise3(X * F1 * 0.3 - tt, Y * F1 * 0.3, Z * F1 * 0.3, 12);
       const lane = Math.abs(n1 - 0.5) < 0.035 ? 0.9 : 1; // dark intergranular lanes
       const gran = (0.86 + 0.18 * n1 + 0.1 * (n2 - 0.5)) * lane;
       const k = (0.5 + 0.5 * mu) * gran * (soot && n2 > 0.58 ? 0.55 : 1) * (cool ? 0.45 : 1);
@@ -631,12 +638,27 @@ export function drawStation(ctx, x, y, r, o, t) {
   }
   // window rows round the hull
   if (r > 10) for (let i = 0; i < 40; i++) { const a = spin + (i / 40) * Math.PI * 2; const k = 0.55 + 0.3 * hash(i, 1, o.seed); px(ctx, [255, 220, 160], x + Math.cos(a) * r * k, y + Math.sin(a) * r * k * 0.92, 0.7); }
-  // the docking slot, edge-lit
-  const sw = r * 0.5, sh = r * 0.18;
-  ctx.fillStyle = css([8, 10, 14]); ctx.fillRect(Math.round(x - sw / 2), Math.round(y - sh / 2), Math.round(sw), Math.max(1, Math.round(sh)));
+  // the docking slot turns with the station; through it, the lit hangar inside
+  const sw = r * 0.5, sh = Math.max(1.5, r * 0.18), ca = Math.cos(spin), sa = Math.sin(spin);
+  const at = (u, v) => [x + u * ca - v * sa, y + (u * sa + v * ca) * 0.92];
+  ctx.fillStyle = css([58, 54, 44]);
+  ctx.beginPath();
+  [[-sw / 2, -sh / 2], [sw / 2, -sh / 2], [sw / 2, sh / 2], [-sw / 2, sh / 2]].forEach(([u, v], i) => { const [qx, qy] = at(u, v); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); });
+  ctx.closePath(); ctx.fill();
+  if (r > 18) {
+    // the hangar's far wall, darker toward the edges, and its floodlights
+    ctx.fillStyle = css([24, 24, 22]);
+    ctx.beginPath();
+    [[-sw / 2 + 1, -sh / 2 + 1], [sw / 2 - 1, -sh / 2 + 1], [sw / 2 - 1, -sh / 4], [-sw / 2 + 1, -sh / 4]].forEach(([u, v], i) => { const [qx, qy] = at(u, v); if (i) ctx.lineTo(qx, qy); else ctx.moveTo(qx, qy); });
+    ctx.closePath(); ctx.fill();
+    for (let i = 0; i < 6; i++) { const [qx, qy] = at(-sw / 2 + (sw * (i + 0.5)) / 6, -sh / 2 + 1); px(ctx, [255, 240, 210], qx, qy, 0.9); }
+    for (let i = 0; i < 4; i++) { const [qx, qy] = at(-sw / 2 + (sw * (i + 0.5)) / 4, sh / 2 - 1); px(ctx, Math.sin(t * 2 + i) > 0 ? [120, 230, 255] : [200, 160, 60], qx, qy, 0.8); }
+  }
   const on = Math.sin(t * 4) > 0;
-  rect(ctx, on ? [90, 255, 140] : [40, 90, 50], x - sw / 2 - 1, y - sh / 2, 1, Math.max(1, sh));
-  rect(ctx, on ? [255, 80, 70] : [90, 40, 40], x + sw / 2, y - sh / 2, 1, Math.max(1, sh));
+  for (let v = -sh / 2; v <= sh / 2; v += 0.7) {
+    const [ax, ay] = at(-sw / 2 - 1, v), [bx, by] = at(sw / 2 + 1, v);
+    px(ctx, on ? [90, 255, 140] : [40, 90, 50], ax, ay); px(ctx, on ? [255, 80, 70] : [90, 40, 40], bx, by);
+  }
   if (r > 40) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [180, 220, 255], x, y, sw * 0.6, 0.15); ctx.globalCompositeOperation = 'source-over'; }
 }
 
@@ -688,3 +710,5 @@ export function drawVoid(ctx, t, yaw) {
 }
 
 export { rect };
+
+export { texture as bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H };

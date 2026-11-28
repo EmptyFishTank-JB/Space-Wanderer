@@ -36,6 +36,18 @@ export class Raster {
     this.cx = this.w >> 1; this.cy = this.h >> 1;
   }
 
+  /** Start a frame from an eye and a full attitude: forward, right, up (unit vectors). */
+  beginBasis(at, f, r, u) {
+    this.color.fill(0);
+    this.depth.fill(0);
+    this.hit = null;
+    this.at = at; this.f = f; this.r = r; this.u = u;
+    this.cx = this.w >> 1; this.cy = this.h >> 1;
+  }
+
+  /** Move the camera without clearing the frame: the same eye seen from another object's own frame. */
+  look(at, f, r, u) { this.at = at; this.f = f; this.r = r; this.u = u; }
+
   /** A ship-frame point in view space: [right, up, forward]. */
   view(p) {
     const a = this.at, dx = p[0] - a[0], dy = p[1] - a[1], dz = p[2] - a[2], r = this.r, u = this.u, f = this.f;

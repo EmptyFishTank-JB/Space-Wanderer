@@ -15,6 +15,7 @@ import { mountTelemetry } from './ui/telemetry.js';
 import { mountSelection } from './ui/select.js';
 import { setShipModel } from './render/hull3d.js';
 import { mountWalk } from './ui/walk.js';
+import { mountPilot } from './ui/pilot.js';
 
 function pickStorage() {
   try {
@@ -96,6 +97,8 @@ async function main() {
   let walk = null;
   try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
   renderer.walk = walk;
+  // flying the ship, the skiff and the rover yourself, from the walk: E at the helm, in the flyer bay, in the rover bay
+  if (walk) try { renderer.pilot = mountPilot({ canvas, data, ship3d, walk }); } catch (e) { console.warn('terrarium: flying is unavailable', e); }
   switcher = mountSwitcher({ director: renderer.director, cameras, canvas, telemetry, selection, walk });
   mountSound({ audio });
   renderer.start();

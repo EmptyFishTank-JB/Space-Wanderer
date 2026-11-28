@@ -1,0 +1,255 @@
+// The things flown past and into, as polygons in their own frames (meters):
+// the station, an eight-sided drum with its slot, the tunnel and the lit
+// hangar inside with its numbered pads and the ships parked on them; the
+// skiff; the rover; a generic visiting ship. Each polygon: { pts, n (outward,
+// for culling; null to draw both sides), c (color), kind: 'ext' (lit by the
+// star), 'int' (lit by the hangar), 'lamp' (lights itself), plus a tag the
+// renderer animates by: 'slotL', 'slotR', 'chase', 'pad' }. Pure: no DOM.
+import { STATION, PADS, PARKED } from './world3d.js';
+import { GLYPHS } from '../render/gfx.js';
+
+const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const centroid = (pts) => pts.reduce((s, p) => [s[0] + p[0] / pts.length, s[1] + p[1] / pts.length, s[2] + p[2] / pts.length], [0, 0, 0]);
+
+/** A polygon's normal, turned to face away from `inside` (or toward it, for the inside of a room). */
+function face(pts, inside, inward = false) {
+  let n = norm(cross(sub(pts[1], pts[0]), sub(pts[2], pts[0])));
+  const away = dot(n, sub(centroid(pts), inside)) > 0;
+  if (away === inward) n = n.map((v) => -v);
+  return n;
+}
+
+/** Clip a convex polygon (y, z pairs) to the half plane a·y + b·z ≥ c. */
+function clip2(poly, a, b, c) {
+  const out = [];
+  for (let i = 0; i < poly.length; i++) {
+    const P = poly[i], Q = poly[(i + 1) % poly.length];
+    const dp = a * P[0] + b * P[1] - c, dq = a * Q[0] + b * Q[1] - c;
+    if (dp >= 0) out.push(P);
+    if ((dp >= 0) !== (dq >= 0)) { const s = dp / (dp - dq); out.push([P[0] + (Q[0] - P[0]) * s, P[1] + (Q[1] - P[1]) * s]); }
+  }
+  return out;
+}
+
+/** A box's six faces. */
+function box(out, x, y, z, c, kind, inward = false, tag) {
+  const C = [(x[0] + x[1]) / 2, (y[0] + y[1]) / 2, (z[0] + z[1]) / 2];
+  const P = (i, j, k) => [x[i], y[j], z[k]];
+  for (const q of [[P(0, 0, 0), P(0, 1, 0), P(0, 1, 1), P(0, 0, 1)], [P(1, 0, 0), P(1, 0, 1), P(1, 1, 1), P(1, 1, 0)], [P(0, 0, 0), P(0, 0, 1), P(1, 0, 1), P(1, 0, 0)],
+    [P(0, 1, 0), P(1, 1, 0), P(1, 1, 1), P(0, 1, 1)], [P(0, 0, 0), P(1, 0, 0), P(1, 1, 0), P(0, 1, 0)], [P(0, 0, 1), P(0, 1, 1), P(1, 1, 1), P(1, 0, 1)]]) {
+    out.push({ pts: q, n: face(q, C, inward), c, kind, tag });
+  }
+}
+
+/** Quads between rings of points (a loft), with end caps: a hull from its cross-sections. */
+function loft(out, rings, c, kind, { caps = true, glass = null } = {}) {
+  const C = centroid(rings.flat());
+  for (let k = 0; k < rings.length - 1; k++) {
+    const A = rings[k], B = rings[k + 1], n = A.length;
+    for (let i = 0; i < n; i++) {
+      const j = (i + 1) % n, q = [A[i], A[j], B[j], B[i]];
+      const g = glass && glass(k, i);
+      out.push({ pts: q, n: face(q, C), c: g ? [70, 120, 150] : c, kind: g ? 'glass' : kind });
+    }
+  }
+  if (caps) for (const R of [rings[0], rings[rings.length - 1]]) out.push({ pts: R.slice(), n: face(R, C), c, kind });
+}
+
+// ───────── the station ─────────
+let stationCache = null;
+export function stationMesh() {
+  if (stationCache) return stationCache;
+  const { R, L, slotW, slotH, hangar: hg, tunnel } = STATION;
+  const out = [];
+  const xf = L / 2, xb = -L / 2;
+  const oct = [];
+  for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; oct.push([R * Math.cos(a), R * Math.sin(a)]); }
+  const O = [0, 0, 0];
+  const HULL = [150, 154, 162], DARK = [108, 112, 122], TRIM = [178, 168, 120];
+  // the drum's eight sides, in panels: lengthwise strips a shade apart, so the turning reads
+  for (let k = 0; k < 8; k++) {
+    const [ay, az] = oct[k], [by, bz] = oct[(k + 1) % 8];
+    const nx = 11, ns = 3;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ns; j++) {
+      const x0 = xb + (L * i) / nx, x1 = xb + (L * (i + 1)) / nx, s0 = j / ns, s1 = (j + 1) / ns;
+      const P = (x, s) => [x, ay + (by - ay) * s, az + (bz - az) * s];
+      const q = [P(x0, s0), P(x1, s0), P(x1, s1), P(x0, s1)];
+      const shade = (i + j + k) % 3 === 0 ? DARK : (i * 7 + j * 3 + k) % 5 === 0 ? [128, 132, 142] : HULL;
+      out.push({ pts: q, n: face(q, [x0, 0, 0]), c: shade, kind: 'ext' });
+    }
+    // rows of lit windows down each side, standing a meter proud of the plating
+    const mid = [(ay + by) / 2, (az + bz) / 2], nrm = norm([0, mid[0], mid[1]]), along = norm([0, by - ay, bz - az]);
+    for (const s of [-0.28, 0.28]) for (let i = 0; i < 16; i++) {
+      const x = xb + 60 + i * 62;
+      const cy = mid[0] + along[1] * s * R * 0.76 + nrm[1] * 1.2, cz = mid[1] + along[2] * s * R * 0.76 + nrm[2] * 1.2;
+      const w = 20, h = 7;
+      const q = [[x, cy - along[1] * h, cz - along[2] * h], [x + w, cy - along[1] * h, cz - along[2] * h], [x + w, cy + along[1] * h, cz + along[2] * h], [x, cy + along[1] * h, cz + along[2] * h]];
+      out.push({ pts: q, n: nrm, c: (i * 5 + k) % 7 === 0 ? [60, 64, 70] : [255, 214, 150], kind: (i * 5 + k) % 7 === 0 ? 'ext' : 'lamp' });
+    }
+  }
+  // the back: a plate, the hub, a mast
+  out.push({ pts: oct.map(([y, z]) => [xb, y, z]).reverse(), n: [-1, 0, 0], c: DARK, kind: 'ext' });
+  const hub = [];
+  for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; hub.push([260 * Math.cos(a), 260 * Math.sin(a)]); }
+  loft(out, [hub.map(([y, z]) => [xb, y, z]), hub.map(([y, z]) => [xb - 160, y * 0.8, z * 0.8])], [120, 124, 132], 'ext');
+  box(out, [xb - 520, xb - 160], [-12, 12], [-12, 12], [170, 172, 178], 'ext');
+  box(out, [xb - 470, xb - 450], [-160, 160], [-6, 6], [140, 142, 150], 'ext');
+  out.push({ pts: [[xb - 524, -6, -6], [xb - 524, 6, -6], [xb - 524, 6, 6], [xb - 524, -6, 6]], n: [-1, 0, 0], c: [255, 80, 70], kind: 'lamp', tag: 'beacon' });
+  // the front face, round the slot: the octagon cut four ways about the slot's rectangle
+  const yz = oct.map((p) => p.slice());
+  const pieces = [clip2(yz, 0, 1, slotH / 2), clip2(yz, 0, -1, slotH / 2), clip2(clip2(clip2(yz, 1, 0, slotW / 2), 0, 1, -slotH / 2), 0, -1, -slotH / 2), clip2(clip2(clip2(yz, -1, 0, slotW / 2), 0, 1, -slotH / 2), 0, -1, -slotH / 2)];
+  for (const p of pieces) if (p.length >= 3) out.push({ pts: p.map(([y, z]) => [xf, y, z]), n: [1, 0, 0], c: [140, 144, 152], kind: 'ext' });
+  // a trim frame round the slot, and the slot's lights: green to port of the way in, red to starboard
+  const fw = 14, hw = slotW / 2, hh = slotH / 2, xo = xf + 0.6;
+  for (const [y0, y1, z0, z1] of [[-hw - fw, hw + fw, hh, hh + fw], [-hw - fw, hw + fw, -hh - fw, -hh], [-hw - fw, -hw, -hh, hh], [hw, hw + fw, -hh, hh]]) {
+    out.push({ pts: [[xo, y0, z0], [xo, y1, z0], [xo, y1, z1], [xo, y0, z1]], n: [1, 0, 0], c: TRIM, kind: 'ext' });
+  }
+  for (let i = 0; i < 5; i++) {
+    const z = -hh + 6 + i * ((slotH - 12) / 4);
+    for (const [y, tag] of [[hw + fw / 2, 'slotL'], [-hw - fw / 2, 'slotR']]) out.push({ pts: [[xo + 0.4, y - 3, z - 2.5], [xo + 0.4, y + 3, z - 2.5], [xo + 0.4, y + 3, z + 2.5], [xo + 0.4, y - 3, z + 2.5]], n: [1, 0, 0], c: tag === 'slotL' ? [90, 255, 140] : [255, 80, 70], kind: 'lamp', tag });
+  }
+  // the station's name strip lights over the slot
+  for (let i = -6; i <= 6; i++) out.push({ pts: [[xo + 0.4, i * 30 - 8, hh + fw + 40], [xo + 0.4, i * 30 + 8, hh + fw + 40], [xo + 0.4, i * 30 + 8, hh + fw + 46], [xo + 0.4, i * 30 - 8, hh + fw + 46]], n: [1, 0, 0], c: [200, 230, 255], kind: 'lamp' });
+
+  // ── inside: the tunnel down to the hangar ──
+  const xt = xf - tunnel; // the hangar's front wall
+  const T = [70, 74, 82];
+  const C0 = [(xf + xt) / 2, 0, 0];
+  for (const q of [[[xt, -hw, hh], [xf, -hw, hh], [xf, hw, hh], [xt, hw, hh]], [[xt, -hw, -hh], [xt, hw, -hh], [xf, hw, -hh], [xf, -hw, -hh]], [[xt, -hw, -hh], [xf, -hw, -hh], [xf, -hw, hh], [xt, -hw, hh]], [[xt, hw, -hh], [xt, hw, hh], [xf, hw, hh], [xf, hw, -hh]]]) {
+    out.push({ pts: q, n: face(q, C0, true), c: T, kind: 'int' });
+  }
+  // chaser lights down the tunnel walls, running inward
+  for (let i = 0; i < 10; i++) {
+    const x = xf - 8 - i * ((tunnel - 16) / 9);
+    for (const y of [-hw + 0.5, hw - 0.5]) out.push({ pts: [[x - 3, y, -2], [x + 3, y, -2], [x + 3, y, 2], [x - 3, y, 2]], n: [0, -Math.sign(y), 0], c: [120, 220, 255], kind: 'lamp', tag: 'chase', i });
+    for (const z of [-hh + 0.5, hh - 0.5]) out.push({ pts: [[x - 3, -4, z], [x + 3, -4, z], [x + 3, 4, z], [x - 3, 4, z]], n: [0, 0, -Math.sign(z)], c: [120, 220, 255], kind: 'lamp', tag: 'chase', i });
+  }
+
+  // ── the hangar: a long lit box ──
+  const [hx0, hx1] = hg.x, [hy0, hy1] = hg.y, [hz0, hz1] = hg.z;
+  const HC = [(hx0 + hx1) / 2, 0, 0];
+  const WALL = [96, 100, 110], FLOOR = [84, 88, 96], CEIL = [64, 68, 76];
+  const tile = (q, c) => out.push({ pts: q, n: face(q, HC, true), c, kind: 'int' });
+  // floor and ceiling in big tiles, a shade apart
+  const nx = 11, ny = 8;
+  for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+    const x0 = hx0 + ((hx1 - hx0) * i) / nx, x1 = hx0 + ((hx1 - hx0) * (i + 1)) / nx, y0 = hy0 + ((hy1 - hy0) * j) / ny, y1 = hy0 + ((hy1 - hy0) * (j + 1)) / ny;
+    const k = (i + j) % 2 ? 1 : 0.92;
+    tile([[x0, y0, hz0], [x1, y0, hz0], [x1, y1, hz0], [x0, y1, hz0]], FLOOR.map((v) => v * k));
+    tile([[x0, y0, hz1], [x0, y1, hz1], [x1, y1, hz1], [x1, y0, hz1]], CEIL.map((v) => v * k));
+  }
+  // side walls, the back wall, and the front wall round the tunnel's mouth
+  for (let i = 0; i < nx; i++) {
+    const x0 = hx0 + ((hx1 - hx0) * i) / nx, x1 = hx0 + ((hx1 - hx0) * (i + 1)) / nx;
+    for (let j = 0; j < 3; j++) {
+      const z0 = hz0 + ((hz1 - hz0) * j) / 3, z1 = hz0 + ((hz1 - hz0) * (j + 1)) / 3, c = WALL.map((v) => v * ((i + j) % 2 ? 1 : 0.9));
+      tile([[x0, hy0, z0], [x1, hy0, z0], [x1, hy0, z1], [x0, hy0, z1]], c);
+      tile([[x0, hy1, z0], [x0, hy1, z1], [x1, hy1, z1], [x1, hy1, z0]], c);
+    }
+  }
+  tile([[hx0, hy0, hz0], [hx0, hy0, hz1], [hx0, hy1, hz1], [hx0, hy1, hz0]], [88, 92, 102]);
+  for (const p of [clip2([[hy0, hz0], [hy1, hz0], [hy1, hz1], [hy0, hz1]], 0, 1, hh), clip2([[hy0, hz0], [hy1, hz0], [hy1, hz1], [hy0, hz1]], 0, -1, hh),
+    [[hw, -hh], [hy1, -hh], [hy1, hh], [hw, hh]], [[hy0, -hh], [-hw, -hh], [-hw, hh], [hy0, hh]]]) tile(p.map(([y, z]) => [hx1, y, z]), [92, 96, 106]);
+  // ribs up the walls and across the ceiling
+  for (let i = 1; i < nx; i++) {
+    const x = hx0 + ((hx1 - hx0) * i) / nx;
+    box(out, [x - 5, x + 5], [hy0, hy0 + 8], [hz0, hz1], [60, 62, 70], 'int');
+    box(out, [x - 5, x + 5], [hy1 - 8, hy1], [hz0, hz1], [60, 62, 70], 'int');
+    box(out, [x - 4, x + 4], [hy0, hy1], [hz1 - 10, hz1], [56, 58, 66], 'int');
+  }
+  // floodlights along the ceiling
+  for (let i = 0; i < nx; i++) for (const y of [-200, 0, 200]) {
+    const x = hx0 + ((hx1 - hx0) * (i + 0.5)) / nx;
+    out.push({ pts: [[x - 14, y - 5, hz1 - 0.5], [x - 14, y + 5, hz1 - 0.5], [x + 14, y + 5, hz1 - 0.5], [x + 14, y - 5, hz1 - 0.5]], n: [0, 0, -1], c: [255, 246, 222], kind: 'lamp' });
+  }
+  // a gantry walkway along each wall, halfway up
+  for (const y of [hy0 + 8, hy1 - 20]) box(out, [hx0, hx1], [y, y + 12], [-10, -6], [76, 80, 88], 'int');
+  // the pads: a ring, a disc, a number, and lights round the edge
+  for (const pad of PADS) {
+    const [px, py, pz] = pad.c, z = pz + 0.25, n = 16;
+    const ring = (r, zz) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [px + r * Math.cos(a), py + r * Math.sin(a), zz]; });
+    const outer = ring(pad.r, z), inner = ring(pad.r - 7, z);
+    for (let k = 0; k < n; k++) { const j = (k + 1) % n; out.push({ pts: [outer[k], outer[j], inner[j], inner[k]], n: [0, 0, 1], c: [200, 160, 60], kind: 'int', tag: 'padring', pad: pad.n }); }
+    out.push({ pts: ring(pad.r - 7, z), n: [0, 0, 1], c: [58, 62, 70], kind: 'int' });
+    for (let k = 0; k < n; k += 2) out.push({ pts: [[outer[k][0] - 2, outer[k][1] - 2, z + 0.3], [outer[k][0] + 2, outer[k][1] - 2, z + 0.3], [outer[k][0] + 2, outer[k][1] + 2, z + 0.3], [outer[k][0] - 2, outer[k][1] + 2, z + 0.3]], n: [0, 0, 1], c: [255, 170, 60], kind: 'lamp', tag: 'padlight', pad: pad.n, i: k });
+    // the number, painted to read flying in (−x is ahead, −y to the right)
+    const digits = String(pad.n), cell = 7;
+    digits.split('').forEach((d, di) => {
+      const g = GLYPHS[d], w = digits.length * 4 * cell;
+      for (let i = 0; i < 15; i++) if (g[i] === '1') {
+        const col = i % 3, row = Math.floor(i / 3);
+        const y0 = py + w / 2 - (di * 4 + col) * cell, x0 = px - 18 + row * cell;
+        out.push({ pts: [[x0 - cell, y0, z + 0.2], [x0, y0, z + 0.2], [x0, y0 - cell, z + 0.2], [x0 - cell, y0 - cell, z + 0.2]], n: [0, 0, 1], c: [230, 230, 220], kind: 'int' });
+      }
+    });
+    // someone else's ship on it
+    if (PARKED.includes(pad.n)) visitor(out, [px, py, pz + 12], pad.n);
+  }
+  // what's inside the drum shows only from inside it, or through the slot
+  const inner = (pt) => pt[0] < xf - 0.5 && pt[0] > hg.x[0] - 1 && Math.abs(pt[1]) <= hg.y[1] + 1 && Math.abs(pt[2]) <= hg.z[1] + 1;
+  for (const p of out) p.inner = p.pts.every(inner);
+  stationCache = out;
+  return out;
+}
+
+/** A visiting ship, sitting on a pad: a long wedge with a lit cockpit. */
+function visitor(out, at, seed) {
+  const [x, y, z] = at;
+  const len = 90 + (seed % 3) * 15, wid = 34 + (seed % 2) * 8;
+  const ring = (dx, w, h, dz) => [[x + dx, y - w, z + dz], [x + dx, y - w * 0.4, z + dz + h], [x + dx, y + w * 0.4, z + dz + h], [x + dx, y + w, z + dz], [x + dx, y + w * 0.5, z + dz - h * 0.5], [x + dx, y - w * 0.5, z + dz - h * 0.5]];
+  const tint = [[150, 120, 96], [96, 120, 150], [140, 140, 110]][seed % 3];
+  loft(out, [ring(-len / 2, wid / 2, 12, 0), ring(-len / 6, wid / 2, 16, 2), ring(len / 4, wid / 3, 12, 0), ring(len / 2, 3, 2, -2)], tint, 'int', { glass: (k, i) => k === 2 && (i === 1 || i === 2) });
+  box(out, [x - len / 2 - 2, x - len / 2], [y - 8, y + 8], [z - 3, z + 5], [120, 200, 255], 'lamp');
+  for (const s of [-1, 1]) box(out, [x - 10, x + 10], [y + s * wid * 0.3 - 2, y + s * wid * 0.3 + 2], [z - 12, z - 6], [60, 62, 68], 'int');
+}
+
+// ───────── the skiff: a flat wedge, a bubble canopy, two thrusters ─────────
+let skiffCache = null;
+export function skiffMesh() {
+  if (skiffCache) return skiffCache;
+  const out = [];
+  const ring = (x, w, h, dz = 0) => [[x, -w, dz - h * 0.4], [x, -w * 0.7, dz + h * 0.5], [x, w * 0.7, dz + h * 0.5], [x, w, dz - h * 0.4], [x, w * 0.6, dz - h], [x, -w * 0.6, dz - h]];
+  loft(out, [ring(-4, 3.0, 1.0), ring(-1.5, 3.2, 1.15), ring(1.8, 2.4, 1.0), ring(4, 0.5, 0.25, -0.3)], [196, 188, 160], 'ext', { glass: (k, i) => k === 2 && (i === 1) });
+  // the canopy bubble over the front
+  loft(out, [[[0.2, -0.9, 0.55], [0.2, -0.6, 1.15], [0.2, 0.6, 1.15], [0.2, 0.9, 0.55]], [[2.0, -0.6, 0.45], [2.0, -0.3, 0.8], [2.0, 0.3, 0.8], [2.0, 0.6, 0.45]]], [80, 130, 160], 'glass');
+  // thrusters, their bells glowing
+  for (const y of [-1.6, 1.6]) {
+    box(out, [-4.6, -3.9], [y - 0.55, y + 0.55], [-0.75, 0.25], [70, 72, 78], 'ext');
+    out.push({ pts: [[-4.62, y - 0.4, -0.6], [-4.62, y - 0.4, 0.1], [-4.62, y + 0.4, 0.1], [-4.62, y + 0.4, -0.6]], n: [-1, 0, 0], c: [140, 190, 255], kind: 'lamp', tag: 'thrust' });
+  }
+  // skids
+  for (const y of [-2.0, 2.0]) box(out, [-2.8, 2.2], [y - 0.12, y + 0.12], [-1.55, -1.42], [60, 62, 66], 'ext');
+  out.push({ pts: [[-0.6, -3.21, -0.1], [0.4, -3.21, -0.1], [0.4, -3.21, 0.2], [-0.6, -3.21, 0.2]], n: [0, -1, 0], c: [255, 70, 60], kind: 'lamp', tag: 'nav' });
+  out.push({ pts: [[-0.6, 3.21, -0.1], [-0.6, 3.21, 0.2], [0.4, 3.21, 0.2], [0.4, 3.21, -0.1]], n: [0, 1, 0], c: [80, 255, 130], kind: 'lamp', tag: 'nav' });
+  skiffCache = out;
+  return out;
+}
+
+// ───────── the rover: a chassis, a cab with a windshield, six wheels ─────────
+let roverCache = null;
+export function roverMesh() {
+  if (roverCache) return roverCache;
+  const out = [];
+  box(out, [-3.2, 3.2], [-1.5, 1.5], [-0.55, 0.15], [176, 170, 150], 'ext');
+  // the cab, the windshield raked forward
+  const cab = [[[-2.6, -1.35, 0.15], [-2.6, -1.35, 1.25], [-2.6, 1.35, 1.25], [-2.6, 1.35, 0.15]], [[1.2, -1.35, 0.15], [0.7, -1.2, 1.2], [0.7, 1.2, 1.2], [1.2, 1.35, 0.15]]];
+  loft(out, cab, [196, 190, 170], 'ext');
+  out.push({ pts: [[1.21, -1.1, 0.35], [1.21, 1.1, 0.35], [0.75, 1.0, 1.1], [0.75, -1.0, 1.1]], n: norm([1, 0, 0.45]), c: [80, 130, 160], kind: 'glass' });
+  // the wheels, standing out from the sides
+  for (const x of [-2.3, 0, 2.3]) for (const s of [-1, 1]) {
+    const y0 = s * 1.5, y1 = s * 1.95, n = 8, r = 0.65;
+    const rim = (y) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [x + r * Math.cos(a), y, -0.65 + r * Math.sin(a)]; });
+    loft(out, [rim(y0), rim(y1)], [46, 46, 50], 'ext');
+  }
+  // headlights, a mast, a beacon
+  for (const y of [-0.9, 0.9]) out.push({ pts: [[3.21, y - 0.25, -0.2], [3.21, y + 0.25, -0.2], [3.21, y + 0.25, 0.05], [3.21, y - 0.25, 0.05]], n: [1, 0, 0], c: [255, 250, 220], kind: 'lamp' });
+  box(out, [-2.2, -2.1], [0.9, 1.0], [1.25, 2.2], [120, 120, 126], 'ext');
+  box(out, [-2.25, -2.05], [0.85, 1.05], [2.2, 2.35], [255, 150, 60], 'lamp', false, 'beacon');
+  roverCache = out;
+  return out;
+}
+
+export { box, loft, face };
