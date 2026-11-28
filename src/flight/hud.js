@@ -72,16 +72,17 @@ export function drawHud(ctx, o) {
   if (c.kind === 'ship' && c.mode === 'normal' && (stD < MASS_LOCK_KM || c.fr.kind === 'station')) flags.push(['MASS LOCKED', AMBER]);
   if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
   if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
+  if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (c.kind !== 'rover') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
   // fuel and hull
   let by0 = 22 + flags.length * 9;
-  for (const [lab, v] of [['FUEL', c.fuel], ['HULL', c.hull], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
+  for (const [lab, v] of [['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
     if (v === undefined) continue;
-    const low = lab === 'HEAT' ? v > 0.75 : v < (lab === 'FUEL' ? 0.2 : 0.4);
+    const low = lab === 'HEAT' ? v > 0.75 : lab === 'SHLD' ? v <= 0 : v < (lab === 'FUEL' ? 0.2 : lab === 'GUNS' ? 0.15 : 0.4);
     box(ctx, 2, by0 - 1, 52, 8);
     text(ctx, lab, 4, by0, low && Math.sin(t * 6) > 0 ? RED : DIM);
-    rect(ctx, DIM, 22, by0 + 1, 30, 3, 0.35); rect(ctx, low ? RED : GREEN, 22, by0 + 1, Math.max(0, Math.round(30 * v)), 3);
+    rect(ctx, DIM, 22, by0 + 1, 30, 3, 0.35); rect(ctx, low ? RED : lab === 'SHLD' ? BLUE : lab === 'GUNS' ? AMBER : GREEN, 22, by0 + 1, Math.max(0, Math.round(30 * v)), 3);
     by0 += 9;
   }
   // the comms: the station, traffic, the people you carry
@@ -129,9 +130,14 @@ export function drawHud(ctx, o) {
     else rimArrow(ctx, s.a, AMBER, null);
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
     const l = [tg.name.toUpperCase().slice(0, 30), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 30), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
-    const tw = Math.max(...l.map(textWidth)) + 28;
-    box(ctx, 2, H - 27, tw, 25);
-    l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7, i ? DIM : AMBER));
+    const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
+    box(ctx, 2, H - 27 - (tg.hull !== undefined ? 6 : 0), tw, 25 + (tg.hull !== undefined ? 6 : 0));
+    l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7 - (tg.hull !== undefined ? 6 : 0), i ? (i === 1 && tg.hostile ? RED : DIM) : tg.hostile ? RED : AMBER));
+    if (tg.hull !== undefined) {
+      // its shield and hull
+      rect(ctx, DIM, 25, H - 9, 30, 2, 0.35); rect(ctx, BLUE, 25, H - 9, Math.round(30 * tg.shield), 2);
+      rect(ctx, DIM, 60, H - 9, 30, 2, 0.35); rect(ctx, tg.hull < 0.3 ? RED : GREEN, 60, H - 9, Math.round(30 * tg.hull), 2);
+    }
     // the compass: where the target lies off the nose. A solid dot when it's in front of you,
     // a hollow ring when it's behind (pushed to the rim, on the side to turn toward)
     const cx = 12, cy = H - 15, dd = v3.norm(v3.sub(tg.p, cam.p)), nose = o.nose || cam;
@@ -179,6 +185,9 @@ export function drawHud(ctx, o) {
     line(ctx, GREEN, W / 2, H / 2, mx, my, 0.35);
     rect(ctx, GREEN, mx - 1, my - 1, 3, 3, 0.8);
   }
+  // taking hits: the shield flares blue, the hull red
+  if (o.hit) { for (let i = 0; i < 6; i++) { const a = (o.hit === 'shield' ? 0.05 : 0.08) * (1 - i / 6); const col = o.hit === 'shield' ? [110, 170, 255] : [255, 70, 50]; rect(ctx, col, 0, i * 2, W, 2, a); rect(ctx, col, 0, H - i * 2 - 2, W, 2, a); rect(ctx, col, i * 2, 0, 2, H, a); rect(ctx, col, W - i * 2 - 2, 0, 2, H, a); } }
+  if (o.interdict && Math.sin(t * 8) > -0.4) { const s5 = `INTERDICTION: ${o.interdict.name.toUpperCase()}`; box(ctx, W / 2 - textWidth(s5) / 2 - 3, 40, textWidth(s5) + 6, 9); text(ctx, s5, W / 2 - textWidth(s5) / 2, 42, RED); }
   // the reticle
   rect(ctx, GREEN, W / 2 - 5, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2 + 3, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2, H / 2 - 5, 1, 3, 0.7); rect(ctx, GREEN, W / 2, H / 2 + 3, 1, 3, 0.7);
 

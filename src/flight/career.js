@@ -7,11 +7,13 @@ import { factionName } from '../space/ports.js';
 
 const KEY = 'terrarium.pilot';
 export const RANKS = [[0, 'Greenhand'], [5000, 'Spacer'], [20000, 'Pilot'], [60000, 'Navigator'], [150000, 'Captain'], [400000, 'Commodore'], [1000000, 'Legend']];
-export const PRICES = { fuelTank: 640, hullFull: 3200, salvage: 2000 };
+export const PRICES = { fuelTank: 640, hullFull: 3200, salvage: 2000, rebuy: 5000, assault: 400, murder: 3000 };
+export const WANTED_S = 900; // a bounty on you lapses this long after your last crime there
+export const NOTORIETY_S = 1800; // notoriety wears off one step this often
 export const MAX_MISSIONS = 5;
 
 export function newProfile() {
-  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1 };
+  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0 };
 }
 export function loadProfile(storage = globalThis.localStorage) {
   try { const p = JSON.parse(storage && storage.getItem(KEY)); if (p && p.v === 1) return { ...newProfile(), ...p }; } catch { /* a fresh record */ }
@@ -44,5 +46,15 @@ export const fuelCost = (p) => Math.ceil((1 - p.fuel) * PRICES.fuelTank);
 export const repairCost = (p) => Math.ceil((1 - p.hull) * PRICES.hullFull);
 /** Damage from a knock (m/s at impact): nothing for a nudge, more the harder it is. */
 export const damageFor = (impact, ground = false) => Math.max(0, Math.min(0.5, (impact - (ground ? 5 : 3)) * (ground ? 0.003 : 0.004)));
+
+/** A crime in a system: a bounty on you there, and notoriety for a killing. */
+export function crime(p, systemId, kind, t) {
+  const w = p.wanted[systemId] || { fine: 0, until: 0 };
+  w.fine += kind === 'murder' ? PRICES.murder : PRICES.assault;
+  w.until = t + WANTED_S;
+  p.wanted[systemId] = w;
+  if (kind === 'murder') p.notoriety = Math.min(10, p.notoriety + 1);
+}
+export const wantedIn = (p, systemId, t) => { const w = p.wanted[systemId]; return !!(w && w.until > t); };
 
 export { factionName };

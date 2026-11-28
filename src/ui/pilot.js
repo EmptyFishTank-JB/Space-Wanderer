@@ -23,10 +23,11 @@ import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, pla
 import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
+import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy } from '../flight/traffic.js';
-import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf } from '../flight/career.js';
+import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, TABS } from '../flight/panels.js';
 import { skyFor } from '../render/sky.js';
@@ -38,7 +39,7 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 
 const HELP = {
-  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
+  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', 'CLICK OR B FIRE  Z TARGET THE NEAREST THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
   skiff: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L SKIDS', 'R DOCK WITH THE SHIP (UNDER ITS BAY)  N TARGET', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'R STOW (AT THE SHIP\'S LIFT)  N TARGET', '1 NAVIGATION  2 MAP  V VIEW  H HELP  ESC LEAVE (AT THE SHIP)'],
 };
@@ -110,8 +111,8 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       const W0 = ship.fr.kind === 'star' ? ship.p : null;
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
-    ship.fuel = profile.fuel; ship.hull = profile.hull;
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false };
+    ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99; ship.dmgK = 1;
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null };
     session.at = portAt();
     hooks.outside = outside;
     if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
@@ -151,6 +152,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `station · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
@@ -171,6 +173,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     for (const b of sc.bases) add(b.id, 'settlement');
     for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
+    for (const f of session.fighters) add(f.id, f.role);
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     return out.sort((a, b) => a.d - b.d);
   }
@@ -325,7 +328,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
     const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
     sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null; sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
-    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star' });
+    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null });
     profile.jumps = (profile.jumps || 0) + 1;
     comm('you', `Arrived at ${scene.sys.name}: ${scene.bodies.length - 1} world${scene.bodies.length === 2 ? '' : 's'}${scene.station ? `, ${scene.station.name}` : ''}${scene.bases.length ? `, ${scene.bases[0].name}` : ''}`);
     say(`${scene.sys.name}`, 3);
@@ -368,11 +371,12 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     }
     if (sh.fuel < 0.2 && !session.lowFuel) { session.lowFuel = true; comm('you', `Fuel low: ${Math.round(sh.fuel * 100)}%. Refuel at a port`); }
     if (sh.fuel >= 0.2) session.lowFuel = false;
+    combat(dt);
     traffic();
     // arriving at a port, and leaving one
     session.at = portAt();
     if (session.at !== wasAt) {
-      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); }
+      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); }
       else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
     }
     if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Ask (G), or turn about and clear the slot.'); }
@@ -402,10 +406,175 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     comm(sc.station ? sc.station.name : 'Rescue', 'We have you. Hold still while we tow you in.');
   }
 
+  // ───────── fighting ─────────
+  const wantedHere = () => wantedIn(profile, session.systemId, session.scene.mt);
+  /** Who a ship is after: pirates go for you; patrols for whoever is wanted; traders run from whoever shot them. */
+  function enemyOf(f) {
+    const me = session[flying] && flying !== 'rover' ? session[flying] : session.ship;
+    if (f.role === 'pirate') return me;
+    if (f.role === 'trader') return f.lastBy || me;
+    if (wantedHere()) return me;
+    let best = null, bd = 40;
+    for (const g of session.fighters) if (g.role === 'pirate' && !g.dead) { const d = v3.len(v3.sub(W(g).p, W(f).p)); if (d < bd) { bd = d; best = g; } }
+    return best;
+  }
+  function combat(dt) {
+    const sc = session.scene, sh = session.ship;
+    session.beams = [];
+    session.booms = session.booms.filter((b) => session.t - b.t < 3);
+    // the ships that fight
+    for (const f of session.fighters) {
+      if (f.dead) continue;
+      const enemy = enemyOf(f);
+      const { input, fire } = aiInput(sc, f, enemy, dt);
+      flyStep(sc, f, input, dt);
+      if (fire && enemy) {
+        const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && g.role !== f.role)], dt);
+        if (shot) session.beams.push({ ...shot, c: f.role === 'patrol' ? [120, 180, 255] : [255, 80, 60] });
+      }
+      recover(sc, f, dt);
+    }
+    // your guns: the ship's, held down
+    const me = flying === 'ship' ? sh : null;
+    if (me && firing() && me.mode === 'normal') {
+      const proxies = trafficProxies();
+      const shot = shoot(sc, me, [...session.fighters, ...proxies], dt);
+      if (shot) {
+        session.beams.push({ ...shot, c: [255, 220, 140] });
+        if (shot.hit && shot.hit.proxy) divert(shot.hit);
+        else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
+        if (shot.hit) shot.hit.lastBy = me;
+      }
+    }
+    recover(sc, sh, dt);
+    // the dead and the gone
+    for (const f of session.fighters) {
+      if (f.dead && !f.counted) {
+        f.counted = true;
+        session.booms.push({ p: W(f).p, t: session.t, size: f.cls.len });
+        if (f.lastBy === sh) {
+          if (f.wanted) { profile.vouchers.push({ system: session.systemId, amount: f.bounty, name: `${f.cls.name} ${f.name}` }); comm('you', `${f.name} destroyed. Bounty: ${f.bounty.toLocaleString('en-US')} cr, to claim at a port here.`); }
+          else { crime(profile, session.systemId, 'murder', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `You destroyed a clean ship. Every patrol here has your name.`); }
+          profile.kills = (profile.kills || 0) + 1;
+          save();
+        } else comm('you', `${f.cls.name} ${f.name} destroyed`);
+        if (session.target === f.id) session.target = null;
+      }
+    }
+    const here = W(sh).p;
+    session.fighters = session.fighters.filter((f) => {
+      if (f.dead) return false;
+      const d = v3.len(v3.sub(W(f).p, here));
+      if (d > 40) { if (f.role === 'pirate') comm('you', `${f.name} got away`); return false; }
+      return true;
+    });
+    if (sh.hull <= 0) return destroyed();
+    // the law: patrols come for the wanted, and help against pirates, near the station
+    const st = sc.station, nearSt = st && v3.len(v3.sub(here, st.c)) < 30;
+    const patrols = session.fighters.filter((f) => f.role === 'patrol').length;
+    if (nearSt && patrols < 2 && (wantedHere() || session.fighters.some((f) => f.role === 'pirate'))) {
+      const fr = stationFrame(st, sc.t), slot = fromStation(fr, [STATION.L / 2 + 300, 0, 0]);
+      const f = makeFighter(sc, 'patrol', `${session.systemId}:patrol:${Math.floor(session.t)}:${patrols}`, sh, v3.sub(slot, here), v3.len(v3.sub(slot, here)), v3.sub(here, slot));
+      session.fighters.push(f);
+      comm(st.name, wantedHere() ? `${f.cls.name} ${f.name}, launch and intercept the wanted ship.` : `${f.cls.name} ${f.name} launching. Hold on, we're coming.`);
+    }
+    // lapses: bounties on you, notoriety
+    const w = profile.wanted[session.systemId];
+    if (w && w.until <= sc.mt && !w.lapsed) { w.lapsed = true; delete profile.wanted[session.systemId]; comm(st ? st.name : 'Authority', 'Your bounty here has lapsed. Behave.'); save(); }
+    profile.notoT = (profile.notoT || 0) + dt;
+    if (profile.notoT > NOTORIETY_S) { profile.notoT = 0; profile.notoriety = Math.max(0, profile.notoriety - 1); }
+    encounters(dt);
+  }
+  /** The station's traffic as targets your guns can find (they become real ships once shot at). */
+  function trafficProxies() {
+    const sc = session.scene, sh = session.ship;
+    return session.traffic.filter((n) => n.phase !== 'in' && n.phase !== 'away' && v3.len(v3.sub(n.p, W(sh).p)) < 4).map((n) => {
+      const c = makeFighter(sc, 'trader', `${session.systemId}:${n.k}`, sh, v3.sub(n.p, W(sh).p), v3.len(v3.sub(n.p, W(sh).p)), n.f, n.cls);
+      c.proxy = n; c.name = n.name; c.id = `f:t${n.k}`;
+      return c;
+    });
+  }
+  /** A visiting ship you fired on leaves the schedule and runs, for real. */
+  function divert(c) {
+    const n = c.proxy;
+    session.diverted.add(n.k);
+    c.proxy = null; c.crimed = true;
+    session.fighters.push(c);
+    crime(profile, session.systemId, 'assault', session.scene.mt);
+    comm(`${n.cls.name} ${n.name}`, 'Mayday, mayday, we are under fire!');
+    comm(session.scene.station ? session.scene.station.name : 'Authority', 'Cease fire on that ship. There is a bounty on you now.');
+    save();
+  }
+  /** Pirates: now and then, away from the station, one finds you; in supercruise it can pull you out. */
+  function encounters(dt) {
+    const sc = session.scene, sh = session.ship;
+    if (flying === 'rover' || sh.mode === 'docked' || sh.mode === 'landed' || sh.mode === 'hyper') return;
+    const here = W(sh).p, st = sc.station;
+    if (st && v3.len(v3.sub(here, st.c)) < 40) return;
+    if (session.fighters.some((f) => f.role === 'pirate')) return;
+    const lawless = !sc.station && !sc.bases.length;
+    session.calm += dt;
+    if (session.calm < 60) return; // a breather after the last fight, or after arriving
+    const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1);
+    if (sh.mode === 'super') {
+      session.scT += dt;
+      if (!session.interdict && session.scT > 45 && Math.random() < (perMin / 60) * dt) {
+        session.interdict = { t: session.t, name: makeFighter(sc, 'pirate', `${session.systemId}:${Math.floor(session.t)}`, sh, [1, 0, 0], 3, [1, 0, 0]).name };
+        comm(session.interdict.name, 'Drop your cargo. Or don\'t, and we\'ll take it off the wreck.');
+        say(`Interdiction: ${session.interdict.name} is pulling you out of supercruise`, 4);
+      }
+      if (session.interdict && session.t - session.interdict.t > 4) { pending.sc = true; session.interdict.drop = true; }
+      return;
+    }
+    session.scT = 0;
+    const due = session.interdict && session.interdict.drop;
+    if (due || Math.random() < (perMin / 60) * dt) spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
+  }
+  function spawnPirates(n) {
+    const sc = session.scene, sh = session.ship, here = W(sh).p;
+    {
+      for (let i = 0; i < n; i++) {
+        const from = behind(sc, sh, i ? -0.6 : 0.6);
+        const f = makeFighter(sc, 'pirate', `${session.systemId}:${Math.floor(session.t)}:${i}`, sh, from, 3 + i, v3.mul(from, -1)); // coming up behind, facing you
+        session.fighters.push(f);
+        if (!session.target || !String(session.target).startsWith('f:')) session.target = f.id;
+      }
+      session.interdict = null; session.calm = 0;
+      comm(session.fighters[session.fighters.length - 1].name, ['Nice ship. Ours now.', 'Cut your engines and nobody gets hurt. Much.', 'Wrong system, pilot.'][Math.floor(Math.random() * 3)]);
+      say('Pirates: click or B to fire, Z to target them', 4);
+    }
+  }
+  /** Your ship broken up: the insurer pulls you out, at a price. */
+  function destroyed() {
+    const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, PRICES.rebuy);
+    profile.credits -= fee;
+    const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
+    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
+    session.booms.push({ p: W(sh).p, t: session.t, size: 140 });
+    session.fighters = [];
+    sh.hull = 1; sh.shield = 1; sh.fuel = Math.max(sh.fuel, 0.5);
+    if (sc.station && !wantedHere()) placeOnPad(sc, sh, GUEST[0]);
+    say(`Ship destroyed. The insurer has you back, for ${fee.toLocaleString('en-US')} cr${lost ? `; ${lost} unclaimed bount${lost > 1 ? 'ies' : 'y'} lost` : ''}`, 7);
+    comm('Insurer', 'Claim settled. Try to bring this one back in one piece.');
+    save();
+  }
+  function claimVouchers() {
+    const mine = profile.vouchers.filter((v) => v.system === session.systemId);
+    if (!mine.length) return;
+    const total = mine.reduce((a, v) => a + v.amount, 0);
+    pay(profile, total);
+    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
+    comm(portName(session.at), `${mine.length} bount${mine.length > 1 ? 'ies' : 'y'} claimed: ${total.toLocaleString('en-US')} cr paid.`);
+    say(`Bounties claimed: +${total.toLocaleString('en-US')} CR`, 4);
+    save();
+  }
+  let mouseDown = false;
+  const firing = () => !panel && (mouseDown || keys.has('b'));
+
   /** The station's traffic, and what its control says to it while you're near enough to hear. */
   function traffic() {
     const sc = session.scene;
-    session.traffic = trafficAt(sc, sc.t);
+    session.traffic = trafficAt(sc, sc.t).filter((n) => !session.diverted.has(n.k));
     const st = sc.station;
     if (!st) return;
     const hear = v3.len(v3.sub(W(session.ship).p, st.c)) < 80;
@@ -476,6 +645,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       if (!c || c === except) continue;
       out.push({ mesh: kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle) });
     }
+    for (const f of session.fighters) out.push({ mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0 });
     for (const n of session.traffic) out.push({ mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
@@ -507,7 +677,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), target: session.target, orbits: showOrbits,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, age: session.t - b.t })),
     };
   }
   /** The windows, while walking: the world outside, from where the ship is. */
@@ -533,6 +703,10 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const near = c.kind !== 'rover' && baseNear(sc, c);
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
     for (const n of session.traffic) o.blips.push({ p: n.p, c: [170, 200, 230] });
+    for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
+    o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
+    o.wanted = wantedHere();
+    if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) o.blips.push({ p: W(x).p, c: kind === 'ship' ? [150, 240, 190] : [240, 200, 120] }); }
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     if (c.kind === 'ship') {
@@ -715,6 +889,8 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     if (k === 'x') c.throttle = 0;
     if (k === 'j') pending.sc = true;
     if (k === 'l') pending.gear = true;
+    if (k === 'g' && c.kind === 'ship' && wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
+    if (k === 'z') { const me = W(c).p; let best = null, bd = Infinity; for (const f of session.fighters) { const d = v3.len(v3.sub(W(f).p, me)) * (f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } } if (best) setTarget(best.id); else say('No ships about', 1.5); return; }
     if (k === 'g' && c.kind === 'ship') { const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t)); say(r, 4); const who = baseNear(sc, c); comm(who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, '')); }
     if (k === 'n') cycleTarget(shift ? -1 : 1);
     if (k === 'o') { showOrbits = !showOrbits; say(`Orbit lines ${showOrbits ? 'on' : 'off'}`, 1.2); }
@@ -738,8 +914,10 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     if (document.pointerLockElement === canvas) nudge(e.movementX * 0.006, -e.movementY * 0.006);
     else if (drag) { nudge((e.clientX - drag[0]) * 0.008, -(e.clientY - drag[1]) * 0.008); drag = [e.clientX, e.clientY]; }
   });
+  window.addEventListener('mouseup', () => { mouseDown = false; });
   canvas.addEventListener('pointerdown', (e) => {
     if (!flying) return;
+    if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'map' && panel.items) {
       // a click on the map picks the nearest thing on it; a second click targets it
       const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;
@@ -757,6 +935,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     get flying() { return flying; },
     get panel() { return panel; },
     start, end, takeHelm, boardSkiff, boardRover, step, renderer, profile, accept, setTarget, press: onKey,
+    spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; },
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
   };

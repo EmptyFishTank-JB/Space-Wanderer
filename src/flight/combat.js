@@ -1,0 +1,134 @@
+// Fighting. Ships carry shields over their hulls and a pair of forward lasers
+// drawing on a weapons capacitor. A laser hits what's on its line, within a
+// small cone of aim assist, out to its range; the shield takes it first and
+// comes back a few seconds after the last hit; then the hull. Other ships
+// fly the same physics as you (craft.js), steered by a small mind: pirates
+// press an attack, break off when they get too close and come round again,
+// and run when they're badly hurt; patrols go for whoever is wanted; traders
+// run. Pure: no DOM.
+import { v3 } from './world3d.js';
+import { makeCraft, worldOf, dirToWorld, fromWorld, ortho } from './craft.js';
+import { CLASSES } from './traffic.js';
+import { hash, strHash } from '../render/gfx.js';
+
+export const LASER = { range: 3, dps: 0.24, hullK: 0.55, cone: 0.06, drain: 0.3, recharge: 0.16 };
+export const SHIELD = { regen: 0.07, delay: 5, down: 9 };
+const NAMES = ['Grin', 'Hollow Crown', 'Rust Saint', 'Mercy', 'Black Tithe', 'Nine Lives', 'Carrion', 'Sly Fortune', 'Toll', 'Ember Jack', 'Bad Penny', 'Gallows'];
+
+/** Flight characteristics for a ship of a class: fighters are quick and nimble, haulers aren't. */
+export function specFor(cls) {
+  const nimble = Math.max(0.4, Math.min(1.6, 70 / cls.len));
+  return {
+    vmax: 0.2 + 0.12 * nimble, boost: 0.34 + 0.16 * nimble, rev: 0.08, accel: 0.04 + 0.04 * nimble, lat: 0.05,
+    rates: [0.6 + 0.5 * nimble, 0.45 + 0.35 * nimble, 1.2 + 1.0 * nimble], sc: false,
+    box: [cls.len / 2, cls.wid / 2, cls.hgt / 2], boxC: [0, 0, 0], clear: cls.hgt / 2000, name: cls.name,
+  };
+}
+
+/**
+ * A ship that fights (or runs): a craft in the same frame as `near` (a craft),
+ * `off` km away along the world direction `dir`, facing `face`.
+ * role: 'pirate' | 'patrol' | 'trader'.
+ */
+export function makeFighter(scene, role, seed, near, dir, off, face, cls = null) {
+  const h = strHash(`${seed}`);
+  cls = cls || (role === 'patrol' ? CLASSES.find((c) => c.id === 'tern') : role === 'pirate' ? CLASSES[[1, 4, 3][Math.floor(hash(h, 1) * 3)]] : CLASSES[Math.floor(hash(h, 1) * CLASSES.length)]);
+  const W = worldOf(scene, near);
+  const P = v3.add(W.p, v3.mul(v3.norm(dir), off));
+  const c = makeCraft('ship', fromWorld(scene, near.fr, P), [1, 0, 0], [0, 0, 1], near.fr);
+  const o = ortho(dirFrom(scene, near.fr, face), dirFrom(scene, near.fr, [0, 0, 1]));
+  c.f = o.f; c.r = o.r; c.u = o.u; c.v = near.v.slice();
+  c.kind = 'npc'; c.spec = specFor(cls); c.cls = cls; c.gear = false; c.throttle = 0.8;
+  c.role = role; c.shield = 1; c.hull = 1; c.cap = 1; c.lastHit = -99; c.dmgK = role === 'patrol' ? 0.5 : role === 'pirate' ? 0.42 : 0.3;
+  c.id = `f:${seed}`;
+  c.name = role === 'pirate' ? NAMES[Math.floor(hash(h, 2) * NAMES.length)] : `${cls.name} ${['Warden', 'Sentry', 'Vigil', 'Keeper'][Math.floor(hash(h, 3) * 4)]}`;
+  c.wanted = role === 'pirate';
+  c.bounty = role === 'pirate' ? 2000 + Math.round(hash(h, 4) * 60) * 100 : 0;
+  c.ai = { state: 'attack', t: 0, side: hash(h, 5) < 0.5 ? 1 : -1, skill: 0.5 + hash(h, 6) * 0.5 };
+  return c;
+}
+const dirFrom = (scene, fr, d) => { const q0 = fromWorld(scene, fr, [0, 0, 0]), q1 = fromWorld(scene, fr, d); return v3.norm(v3.sub(q1, q0)); };
+
+/** The pilot's hands for an NPC this step: { input, fire }. enemy: the craft it's after (or running from), or null. */
+export function aiInput(scene, c, enemy, dt) {
+  const me = worldOf(scene, c), ai = c.ai;
+  ai.t += dt;
+  if (!enemy) return { input: { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, fire: false };
+  const them = worldOf(scene, enemy);
+  const rel = v3.sub(them.p, me.p), dist = v3.len(rel);
+  // what to do
+  if (c.role === 'trader' || (c.role === 'pirate' && c.hull < 0.25)) ai.state = 'flee';
+  else if (ai.state === 'attack' && dist < 0.32) { ai.state = 'break'; ai.t = 0; }
+  else if (ai.state === 'break' && ai.t > 3 + 2 * (1 - ai.skill)) { ai.state = 'attack'; ai.t = 0; }
+  let want;
+  if (ai.state === 'flee') want = v3.mul(rel, -1);
+  else if (ai.state === 'break') want = v3.add(v3.mul(v3.norm(rel), -0.3), v3.mul(v3.norm(v3.cross(rel, me.u)), ai.side));
+  else want = rel;
+  want = v3.norm(want);
+  const lx = v3.dot(want, me.f), ly = v3.dot(want, me.r), lz = v3.dot(want, me.u);
+  const gain = 2.5 + 2 * ai.skill;
+  let pitch = Math.max(-1, Math.min(1, lz * gain)), yaw = Math.max(-1, Math.min(1, ly * gain));
+  if (lx < 0 && Math.abs(lz) < 0.2 && Math.abs(ly) < 0.2) pitch = 1; // straight behind: pull round
+  const roll = Math.max(-1, Math.min(1, ly * 1.5 * (lx > 0 ? 1 : 0)));
+  c.throttle = ai.state === 'attack' ? (dist > 1.4 ? 1 : dist > 0.7 ? 0.6 : 0.35) : 1;
+  const ahead = v3.dot(v3.norm(rel), me.f);
+  const fire = ai.state === 'attack' && dist < LASER.range * 0.85 && ahead > Math.cos(LASER.cone * (0.7 + ai.skill)) && c.cap > 0.2;
+  return { input: { pitch, yaw, roll, up: 0, side: 0, boost: ai.state !== 'attack' && dist < 1.5 }, fire };
+}
+
+/** The radius (km) a laser has to come within to hit a craft. */
+export const sizeOf = (c) => (c.spec.box ? Math.max(c.spec.box[0], c.spec.box[1]) / 1000 : 0.02);
+
+/**
+ * Fire for dt seconds: the beam from the nose, and what it hits (the nearest
+ * of `targets` on its line within range). Drains the capacitor. Returns
+ * { from, to, hit } (world km), or null with the capacitor flat.
+ */
+export function shoot(scene, c, targets, dt) {
+  if (c.cap <= 0.02) return null;
+  c.cap = Math.max(0, c.cap - LASER.drain * dt);
+  const me = worldOf(scene, c);
+  const from = v3.add(me.p, v3.mul(me.f, sizeOf(c) * 0.8));
+  let hit = null, hd = Infinity;
+  for (const t of targets) {
+    if (t === c || t.dead) continue;
+    const tp = worldOf(scene, t).p, d = v3.sub(tp, from), dist = v3.len(d);
+    if (dist > LASER.range + sizeOf(t) || dist < 1e-6) continue;
+    const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, me.f) / dist)));
+    if (ang < LASER.cone + Math.atan(sizeOf(t) / dist) && dist < hd) { hd = dist; hit = t; }
+  }
+  const to = hit ? worldOf(scene, hit).p : v3.add(from, v3.mul(me.f, LASER.range));
+  if (hit) damage(scene, hit, LASER.dps * (c.dmgK ?? 1) * dt, c);
+  return { from, to, hit };
+}
+
+/** Damage (in shields' worth): the shield takes it first, the hull the rest. Marks who did it. */
+export function damage(scene, c, amount, by = null) {
+  c.lastHit = scene.t;
+  if (by) c.lastBy = by;
+  if (c.shield > 0) {
+    const over = Math.max(0, amount - c.shield);
+    c.shield = Math.max(0, c.shield - amount);
+    if (c.shield === 0) c.shieldDownAt = scene.t;
+    amount = over;
+  }
+  if (amount > 0) c.hull = Math.max(0, c.hull - amount * LASER.hullK);
+  if (c.hull <= 0) c.dead = true;
+  return c.dead;
+}
+
+/** Shields come back once you've stopped taking hits; the capacitor refills. */
+export function recover(scene, c, dt) {
+  if (c.shield === undefined) return;
+  const wait = c.shield <= 0 ? SHIELD.down : SHIELD.delay;
+  if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * dt);
+  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * dt);
+}
+
+/** World direction behind and to the side of a craft, for something coming up on it. */
+export function behind(scene, c, k = 0.5) {
+  const w = worldOf(scene, c);
+  return v3.norm(v3.add(v3.mul(w.f, -1), v3.mul(w.r, k)));
+}
+
+export { dirToWorld };

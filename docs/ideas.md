@@ -161,9 +161,16 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **Hyperspace jumps of your own:** the galaxy map (3) shows the stars round you from above the galactic plane, height on stalks. It marks the drive's reach (36 ly, the voyage's own drive) and the reach of the fuel aboard, zooms with + and -, and describes each star: class, distance, the fuel a jump takes, inhabited or not, its station and settlement, and whether its fuel can be scooped. Set a star (Enter) and jump (K). There's a 6-second charge (not near the station, not with the gear down, not with the skiff or rover out), then the tunnel, then you come out in supercruise near the new star on the side you came from. The fuel follows the voyage's own curve (8 t of 64 at full range).
 - **Fuel scooping:** in supercruise within 3.5 radii of an O, B, A, F, G, K or M star, fuel comes in faster the deeper you go, and so does the heat, with the star's light flooding the view. Past full heat the hull burns. The HUD shows SCOOPING and a heat bar.
 
+### Combat: milestone 3, second part (2026-11-28)
+
+- **Weapons and shields:** two forward lasers on a weapons capacitor (click with the mouse captured, or hold B) with a little aim assist. The shield takes hits before the hull and comes back a few seconds after the last one; a downed shield takes longer. HUD bars for shield, hull, fuel and guns. The view flares blue when the shield is hit and red when the hull is.
+- **Pirates:** away from the station, more often in lawless systems and more often the more notorious you are, a pirate or two finds you. In supercruise one can interdict you (a few seconds' warning, then you're out with it behind you). They press an attack, break off when close and come round again, and run when badly hurt. They fly the same physics you do. Z targets the nearest threat. The target panel shows its shield, hull and bounty.
+- **Bounties and the law:** a wanted ship destroyed is a bounty in hand, paid when you next dock in that system. Firing on a clean ship (a visiting ship leaves the schedule and runs for real, calling mayday) puts a bounty on you there for fifteen minutes. The station refuses you, and patrols launch from it to come for you. Patrols also come out to help against pirates near the station. A killing adds notoriety, which wears off. Destroyed, the insurer gets you back for a fee and the unclaimed bounties are lost. Your record shows kills, notoriety, jumps and the bounties waiting.
+- **Explosions** with a fireball and debris. **Laser beams** drawn in the scene, behind anything nearer.
+
 ### Still to come
 
-- Milestone 3: combat (weapons, shields, damage), pirates among the traffic, notoriety and bounties, patrols that answer to them.
+- More of combat: more weapons (and buying them), shield strength by ship, cargo to fight over and canisters left in the wreck, the interdiction as a contest rather than a countdown.
 - People to meet aboard stations and at settlements, and walking off the ship.
 - Hyperspace jumps of your own, with a galaxy map to plot them on; the record already keeps missions per system.
 - A commodity market between the ports, and cargo.
