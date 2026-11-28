@@ -1,0 +1,607 @@
+// The system in three dimensions, drawn the way the cameras draw: into the
+// 320×180 framebuffer, a pixel at a time. The sky is this system's own (its
+// neighbors by their real directions, the galaxy's band, the nebulae near
+// enough to see); the star and every world are spheres at their true size and
+// distance, traced per pixel and textured fixed to their own surfaces so they
+// turn with the world, not with the eye: oceans and clouds, rings in the
+// equator's plane with the world's shadow across them, atmospheres glowing at
+// the limb and filling the sky once you're down in one; the ground near the
+// eye a mesh with real relief; the station a turning drum with its slot, and
+// the lit hangar seen through it; the craft. All of it shares one depth
+// buffer in meters, so a moon passes behind its planet and the station
+// behind its host.
+import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, strHash } from '../render/gfx.js';
+import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { Raster, pack } from '../walk/raster.js';
+import { v3, rotate, stationFrame, STATION, solid } from './world3d.js';
+import { stationMesh, skiffMesh, roverMesh } from './models.js';
+import { groundGrids, CELLS } from './ground.js';
+import { shipModel } from '../render/hull3d.js';
+
+const TAU = Math.PI * 2;
+const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
+/** How deep a world's air is (km). */
+export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
+const rimColor = (b) => { const pal = typePalette(b.b); return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
+const baseColor = (b) => { const pal = typePalette(b.b); return pal.a || pal.ocean || pal.base || [180, 180, 180]; };
+
+/** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
+const skyCache = new Map();
+function skyPoints(sky, key) {
+  let s = skyCache.get(key);
+  if (s) return s;
+  const dir = (az, el) => [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
+  const stars = sky.stars.map((st) => ({ d: dir(st.az, st.el), c: st.c, a: clamp01(0.25 + (6.2 - st.m) / 5), big: st.m < 1.2 }));
+  const band = [];
+  for (let i = 0; i < 5200; i++) {
+    const az = hash(i, 1, 404) * TAU;
+    const core = 0.45 + 1.1 * Math.max(0, Math.cos(az - sky.coreAz)) ** 3;
+    const g = (hash(i, 2, 404) + hash(i, 3, 404) + hash(i, 4, 404) - 1.5) * 0.16 * (0.7 + 0.5 * core);
+    const el = 0.03 * Math.sin(2 * az + 0.4) + g;
+    const n = noise3(az * 9, el * 30, 31, 5);
+    if (n < 0.45) continue;
+    band.push({ d: dir(az, el), a: Math.min(0.55, (n - 0.45) * 1.2) * Math.min(1, core), c: hash(i, 5, 404) < 0.2 ? [150, 130, 170] : [128, 120, 148] });
+  }
+  for (let i = 0; i < 900; i++) {
+    const az = hash(i, 6, 404) * TAU, el = Math.asin(hash(i, 7, 404) * 2 - 1);
+    band.push({ d: dir(az, el), a: 0.08 + hash(i, 8, 404) * 0.25, c: [200, 200, 220] });
+  }
+  const nebulae = sky.nebulae.filter((n) => !n.inside).map((n) => ({ d: dir(n.az, n.el), ang: n.ang, c: Array.isArray(n.color) ? n.color : hex(n.color || '#8866aa'), a: 0.35 * n.bright, seed: strHash(n.id) % 1000 }));
+  s = { stars, band, nebulae };
+  if (skyCache.size > 8) skyCache.delete(skyCache.keys().next().value);
+  skyCache.set(key, s);
+  return s;
+}
+
+export class SpaceRenderer {
+  constructor() {
+    this.R = new Raster(W, H);
+    this.img = typeof ImageData !== 'undefined' ? new ImageData(this.R.bytes, W, H) : null;
+    this.layer = this.img ? makeCanvas(W, H) : null;
+    this.stats = {};
+  }
+
+  /**
+   * Draw the scene. o: { scene, sky, cam: { p (world km), f, r, u }, t,
+   * craft (the one flown, for the dust and the effects), models: [{ mesh:
+   * 'ship' | 'skiff' | 'rover', p, f, r, u, thrust }], pad (assigned pad) }.
+   * With `into` (a Raster already holding an interior), only what's outside is drawn behind it.
+   */
+  render(ctx, o) {
+    const R = this.R, { scene, cam } = o;
+    R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);
+    this.o = o;
+    const air = this.skyFill(o);
+    this.drawSky(o, air);
+    // the worlds, farthest first
+    const near = this.groundBody(o);
+    const list = scene.bodies.map((b) => ({ b, d: v3.len(v3.sub(b.c, cam.p)) })).sort((a, b) => b.d - a.d);
+    const tm = (k, t0) => { this.stats[k] = +(performance.now() - t0).toFixed(1); };
+    let t0 = performance.now();
+    for (const { b } of list) {
+      // the ground near the eye first, so its world's sphere shades only what the mesh doesn't cover
+      if (near && near.body === b) { const t1 = performance.now(); this.ground(near, o, air); tm('ground', t1); }
+      this.sphere(b, o, near && near.body === b, air);
+    }
+    tm('worlds', t0); t0 = performance.now();
+    if (scene.station) this.station(o);
+    for (const m of o.models || []) this.model(m, o);
+    tm('things', t0);
+    this.dust(o);
+    this.compose(ctx, o, air);
+  }
+
+  // ───────── the sky ─────────
+  /** Inside a world's air: how much of the sky it fills, and its color. */
+  skyFill(o) {
+    const { scene, cam } = o;
+    let best = null;
+    for (const b of scene.bodies) {
+      const a = atmoOf(b);
+      if (!a) continue;
+      const D = airDepth(b), alt = v3.len(v3.sub(cam.p, b.c)) - b.R;
+      if (alt > D) continue;
+      const up = v3.norm(v3.sub(cam.p, b.c)), L = v3.norm(v3.mul(cam.p, -1));
+      const sun = clamp01(v3.dot(up, L) * 2.5 + 0.3);
+      const k = a * Math.min(1, 1.3 * (1 - Math.max(0, alt) / D)) * sun;
+      if (!best || k > best.k) best = { b, k, up, L, c: rimColor(b) };
+    }
+    return best;
+  }
+
+  drawSky(o, air) {
+    const R = this.R, col = R.color, { cam } = o;
+    const f = cam.f, r = cam.r, u = cam.u;
+    if (air && air.k > 0.02) {
+      const { up, L, c, k } = air;
+      for (let y = 0; y < H; y++) {
+        const dy = -(y + 0.5 - H / 2) / FOCAL;
+        for (let x = 0; x < W; x++) {
+          const dx = (x + 0.5 - W / 2) / FOCAL;
+          const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy, il = 1 / Math.sqrt(1 + dx * dx + dy * dy);
+          const h = 1 - Math.max(0, (d0 * up[0] + d1 * up[1] + d2 * up[2]) * il), s = Math.max(0, (d0 * L[0] + d1 * L[1] + d2 * L[2]) * il);
+          const kk = k * (0.4 + 0.6 * h * h) + k * s ** 12 * 0.8;
+          col[y * W + x] = pack([3 + c[0] * kk, 4 + c[1] * kk, 9 + c[2] * kk]);
+        }
+      }
+    } else col.fill(pack([2, 3, 8]));
+    const sk = o.sky ? skyPoints(o.sky, o.scene.sys.id) : null;
+    if (!sk) return;
+    const dim = air ? clamp01(1 - air.k * 1.8) : 1;
+    if (dim <= 0.01) return;
+    const put = (d, c, a, big) => {
+      const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2];
+      if (z < 0.05) return;
+      const x = Math.floor(W / 2 + (FOCAL * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z), y = Math.floor(H / 2 - (FOCAL * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z);
+      this.add(x, y, c, a * dim);
+      if (big) { this.add(x + 1, y, c, a * dim * 0.4); this.add(x - 1, y, c, a * dim * 0.4); this.add(x, y + 1, c, a * dim * 0.4); this.add(x, y - 1, c, a * dim * 0.4); }
+    };
+    for (const n of sk.nebulae) {
+      const z = v3.dot(n.d, f);
+      if (z < 0.1) continue;
+      const sx = W / 2 + (FOCAL * v3.dot(n.d, r)) / z, sy = H / 2 - (FOCAL * v3.dot(n.d, u)) / z, rad = FOCAL * Math.tan(Math.min(n.ang, 1.2)) / z;
+      this.cloud(sx, sy, Math.max(4, rad), n.c, n.a * dim, n.seed);
+    }
+    for (const b of sk.band) put(b.d, b.c, b.a, false);
+    for (const s of sk.stars) put(s.d, s.c, s.a, s.big);
+  }
+
+  /** Blend a color into a pixel, additively, only where nothing solid has been drawn. */
+  add(x, y, c, a) {
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const k = y * W + x;
+    if (this.R.depth[k] > 0) return;
+    const p = this.R.color[k];
+    this.R.color[k] = pack([(p & 255) + c[0] * a, ((p >>> 8) & 255) + c[1] * a, ((p >>> 16) & 255) + c[2] * a]);
+  }
+  /** A soft glow on the sky (a nebula, a corona), behind anything solid. */
+  cloud(cx, cy, rad, c, a, seed = 0, solidK = 0) {
+    const x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(W - 1, Math.ceil(cx + rad)), y0 = Math.max(0, Math.floor(cy - rad)), y1 = Math.min(H - 1, Math.ceil(cy + rad));
+    const col = this.R.color, dep = this.R.depth;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const dx = (x - cx) / rad, dy = (y - cy) / rad, q = dx * dx + dy * dy;
+      if (q >= 1) continue;
+      const k = y * W + x;
+      if (dep[k] > solidK) continue;
+      let w = (1 - q) * (1 - q) * a;
+      if (seed) w *= 0.4 + 0.9 * noise3(dx * 3 + seed, dy * 3, seed * 0.1, 7);
+      const p = col[k];
+      col[k] = pack([(p & 255) + c[0] * w, ((p >>> 8) & 255) + c[1] * w, ((p >>> 16) & 255) + c[2] * w]);
+    }
+  }
+
+  // ───────── the worlds ─────────
+  /** The world whose ground is near enough to draw as a mesh. */
+  groundBody(o) {
+    const { scene, cam } = o;
+    let best = null;
+    for (const b of scene.bodies) {
+      if (!solid(b) || !b.relief) continue;
+      const alt = v3.len(v3.sub(cam.p, b.c)) - b.R;
+      if (alt < Math.min(300, b.R * 0.08) && (!best || alt < best.alt)) best = { body: b, alt };
+    }
+    return best;
+  }
+
+  sphere(b, o, meshed, air) {
+    const R = this.R, col = R.color, dep = R.depth, { cam, scene } = o;
+    const f = cam.f, r = cam.r, u = cam.u;
+    const ox = cam.p[0] - b.c[0], oy = cam.p[1] - b.c[1], oz = cam.p[2] - b.c[2];
+    // a world drawn with its ground as a mesh: its sphere sits at the lowest the ground goes, behind the mesh everywhere
+    const rad = meshed ? b.R - b.relief * 1.15 : b.R, dist = Math.hypot(ox, oy, oz), hgt = dist - rad;
+    const t0 = performance.now();
+    if (hgt <= 0) return;
+    const star = b.kind === 'star';
+    const ring = b.rings ? ringGeom(b.b, scene.texSeed) : null;
+    const atmo = atmoOf(b), aD = atmo ? airDepth(b) : 0;
+    const ext = rad * (ring ? ring.outer : 1) + aD;
+    const ocf = ox * f[0] + oy * f[1] + oz * f[2], ocr = ox * r[0] + oy * r[1] + oz * r[2], ocu = ox * u[0] + oy * u[1] + oz * u[2];
+    const cz = -ocf;
+    if (cz < -ext) return; // all of it behind
+    let x0 = 0, x1 = W - 1, y0 = 0, y1 = H - 1, prad = Infinity, sx = 0, sy = 0;
+    if (cz > ext * 1.02) {
+      sx = W / 2 + (FOCAL * -ocr) / cz; sy = H / 2 - (FOCAL * -ocu) / cz;
+      prad = (FOCAL * ext) / Math.sqrt(cz * cz - ext * ext);
+      const stretch = 1 + (ocr * ocr + ocu * ocu) / (cz * cz);
+      const pr = prad * stretch + 2;
+      x0 = Math.max(0, Math.floor(sx - pr)); x1 = Math.min(W - 1, Math.ceil(sx + pr)); y0 = Math.max(0, Math.floor(sy - pr)); y1 = Math.min(H - 1, Math.ceil(sy + pr));
+      if (x0 > x1 || y0 > y1) return;
+      const pr0 = (FOCAL * rad) / Math.sqrt(cz * cz - rad * rad);
+      if (pr0 < 1.2 && !ring) return this.speck(b, o, sx, sy, pr0, cz);
+    }
+    // the light: from the star, the same across the world
+    const Ld = star ? [0, 0, 1] : v3.norm(v3.mul(b.c, -1));
+    // the world's own axes, turned with it: texture longitude and latitude stick to the ground
+    const [e1, e2, ax] = b.basis;
+    const T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax;
+    const tex = star ? null : bodyTexture(b.b, scene.texSeed);
+    const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W;
+    const rimC = atmo ? rimColor(b) : null;
+    const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
+    const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
+    const tt = o.t * 0.04;
+    const c2 = hgt * (2 * rad + hgt), oo = dist * dist;
+    const zK = 1000;
+    const detail = !star && solid(b);
+    const seedD = b.seed % 977;
+    const ringA = ring ? ax : null, ocA = ring ? ox * ax[0] + oy * ax[1] + oz * ax[2] : 0;
+    const fA = ring ? f[0] * ax[0] + f[1] * ax[1] + f[2] * ax[2] : 0, rA = ring ? r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2] : 0, uA = ring ? u[0] * ax[0] + u[1] * ax[1] + u[2] * ax[2] : 0;
+    for (let y = y0; y <= y1; y++) {
+      const dy = -(y + 0.5 - H / 2) / FOCAL;
+      for (let x = x0; x <= x1; x++) {
+        const dx = (x + 0.5 - W / 2) / FOCAL;
+        const a = 1 + dx * dx + dy * dy;
+        const bq = ocf + ocr * dx + ocu * dy;
+        const disc = bq * bq - a * c2;
+        const k = y * W + x;
+        let hitT = -1, cr = 0, cg = 0, cb = 0, alpha = 0;
+        if (disc >= 0) {
+          const t = (-bq - Math.sqrt(disc)) / a;
+          if (t > 0) {
+            const iz = 1 / (t * zK);
+            if (iz > dep[k]) {
+              hitT = t;
+              const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
+              const nx = (ox + d0 * t) / rad, ny = (oy + d1 * t) / rad, nz = (oz + d2 * t) / rad;
+              const bx = nx * T0[0] + ny * T0[1] + nz * T0[2], by = nx * T1[0] + ny * T1[1] + nz * T1[2], bz = nx * T2[0] + ny * T2[1] + nz * T2[2];
+              const mu = -(nx * d0 + ny * d1 + nz * d2) / Math.sqrt(a);
+              if (star) {
+                const F = 16;
+                const n1 = noise3(bx * F + tt, by * F, bz * F, 9), n2 = noise3(bx * F * 0.23 - tt, by * F * 0.23, bz * F * 0.23, 12);
+                const n3 = prad > 90 ? noise3(bx * F * 4, by * F * 4 + tt, bz * F * 4, 13) : 0.5;
+                const lane = Math.abs(n1 - 0.5) < 0.035 ? 0.9 : 1;
+                const gran = (0.84 + 0.18 * n1 + 0.1 * (n2 - 0.5) + 0.08 * (n3 - 0.5)) * lane;
+                const kk = (0.5 + 0.5 * mu) * gran;
+                const m7 = Math.pow(Math.max(0, mu), 0.7);
+                cr = Math.min(255, (limbC[0] + (hot[0] - limbC[0]) * m7) * kk + 20); cg = Math.min(255, (limbC[1] + (hot[1] - limbC[1]) * m7) * kk + 10); cb = Math.min(255, (limbC[2] + (hot[2] - limbC[2]) * m7) * kk);
+              } else {
+                const lat = Math.asin(Math.max(-1, Math.min(1, bz))), lon = Math.atan2(by, bx);
+                let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+                const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
+                const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = j0 + 1 < TEX_H ? j0 + 1 : j0, wu = fu - i0, wv = fv - j0;
+                const D = tex.data, p00 = (j0 * TEX_W + i0) * 3, p10 = (j0 * TEX_W + i1) * 3, p01 = (j1 * TEX_W + i0) * 3, p11 = (j1 * TEX_W + i1) * 3;
+                cr = (D[p00] * (1 - wu) + D[p10] * wu) * (1 - wv) + (D[p01] * (1 - wu) + D[p11] * wu) * wv;
+                cg = (D[p00 + 1] * (1 - wu) + D[p10 + 1] * wu) * (1 - wv) + (D[p01 + 1] * (1 - wu) + D[p11 + 1] * wu) * wv;
+                cb = (D[p00 + 2] * (1 - wu) + D[p10 + 2] * wu) * (1 - wv) + (D[p01 + 2] * (1 - wu) + D[p11 + 2] * wu) * wv;
+                // finer and finer detail as you come in, fixed to the ground
+                if (detail) {
+                  const foot = t / FOCAL;
+                  let dk = 0;
+                  for (let q = 0, F = 96; q < 6; q++, F *= 4) {
+                    const cell = rad / F, w = cell / (foot * 1.5) - 1;
+                    if (w <= 0) break;
+                    dk += Math.min(1, w) * 0.15 * (noise3(bx * F, by * F, bz * F, seedD + q) - 0.5);
+                  }
+                  cr *= 1 + dk; cg *= 1 + dk; cb *= 1 + dk;
+                }
+                if (tex.clouds) {
+                  let cu = fu + cloudOff; cu %= TEX_W;
+                  const ca = tex.clouds[j0 * TEX_W + (cu | 0)] / 255;
+                  if (ca > 0) { cr += (240 - cr) * ca; cg += (242 - cg) * ca; cb += (245 - cb) * ca; }
+                }
+                const lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
+                const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
+                cr *= sh; cg *= sh; cb *= sh;
+                if (atmo) {
+                  const rim = (1 - mu) ** 3 * atmo * clamp01(lam + 0.35);
+                  cr += (rimC[0] - cr) * rim; cg += (rimC[1] - cg) * rim; cb += (rimC[2] - cb) * rim;
+                }
+              }
+              alpha = 1;
+              dep[k] = iz;
+            }
+          }
+        }
+        // the rings, in the equator's plane, the world's shadow laid across them
+        if (ring) {
+          const dA = fA + rA * dx + uA * dy;
+          const tr = -ocA / dA;
+          if (tr > 0 && (hitT < 0 || tr < hitT) && 1 / (tr * 1000) > dep[k] * (hitT > 0 ? 0 : 1)) {
+            const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
+            const px = ox + d0 * tr, py = oy + d1 * tr, pz = oz + d2 * tr, rr = Math.hypot(px, py, pz) / rad;
+            if (rr > ring.inner && rr < ring.outer) {
+              const band = noise3(rr * 14, 0, 0, 3);
+              const ra = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1) * 0.9;
+              const along = px * Ld[0] + py * Ld[1] + pz * Ld[2];
+              const shadow = along < 0 && Math.hypot(px - Ld[0] * along, py - Ld[1] * along, pz - Ld[2] * along) < rad;
+              const lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2]);
+              const rc = ring.tint;
+              if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
+              cr += (rc[0] * lit - cr) * ra; cg += (rc[1] * lit - cg) * ra; cb += (rc[2] * lit - cb) * ra;
+              alpha = 1;
+              if (ra > 0.5) dep[k] = Math.max(dep[k], 1 / (tr * 1000));
+            }
+          }
+        }
+        // the air: a glow round the limb, lit on the day side
+        if (atmo && hitT < 0 && !(air && air.b === b)) {
+          const tc = -bq / a;
+          if (tc > 0 && dep[k] < 1 / (tc * 1000)) {
+            const q2 = oo - (bq * bq) / a, hmin = Math.sqrt(Math.max(0, q2)) - rad;
+            if (hmin < aD && hmin > 0) {
+              const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
+              const qx = ox + d0 * tc, qy = oy + d1 * tc, qz = oz + d2 * tc, ql = Math.hypot(qx, qy, qz) || 1;
+              const lit = clamp01((qx * Ld[0] + qy * Ld[1] + qz * Ld[2]) / ql + 0.3);
+              const w = (1 - hmin / aD) ** 2 * atmo * 0.85 * lit;
+              if (w > 0.004) {
+                if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
+                cr += rimC[0] * w; cg += rimC[1] * w; cb += rimC[2] * w; alpha = 1;
+              }
+            }
+          }
+        }
+        if (alpha) col[k] = pack([cr, cg, cb]);
+      }
+    }
+    this.stats[b.id] = +(performance.now() - t0).toFixed(1);
+    if (star && cz > 0) {
+      // the corona, behind anything nearer
+      const pr0 = prad === Infinity ? W : prad;
+      this.cloud(sx, sy, Math.min(400, pr0 * 2.4 + 10), hex(b.b.color || '#ffffff'), 0.55, 0, 0);
+      const xi = Math.floor(sx), yi = Math.floor(sy);
+      this.starAt = { x: sx, y: sy, r: pr0, c: hex(b.b.color || '#ffffff'), k: xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1, iz: xi >= 0 && yi >= 0 && xi < W && yi < H ? dep[yi * W + xi] : 0 };
+    }
+  }
+
+  /** A world too far to show a disc: a point of light, brighter for bigger, waxing with its phase. */
+  speck(b, o, sx, sy, pr, cz) {
+    const x = Math.floor(sx), y = Math.floor(sy);
+    if (x < 0 || y < 0 || x >= W || y >= H) return;
+    const k = y * W + x, iz = 1 / (cz * 1000);
+    if (iz <= this.R.depth[k]) return;
+    if (b.kind === 'star') {
+      const c = hex(b.b.color || '#ffffff');
+      this.R.color[k] = pack([255, 255, 255]);
+      this.R.depth[k] = iz;
+      this.cloud(sx, sy, 7, c, 0.7);
+      this.starAt = { x: sx, y: sy, r: pr, c, k, iz };
+      return;
+    }
+    const toCam = v3.norm(v3.sub(o.cam.p, b.c)), Ld = v3.norm(v3.mul(b.c, -1));
+    const phase = (1 + v3.dot(toCam, Ld)) / 2;
+    const a = clamp01(0.1 + pr * 14) * (0.25 + 0.75 * phase);
+    const c = mix(baseColor(b), [255, 255, 255], 0.35);
+    this.add(x, y, c, a);
+    this.R.depth[k] = Math.max(this.R.depth[k], a > 0.4 ? iz : 0);
+  }
+
+  // ───────── the ground, near ─────────
+  ground(near, o, air) {
+    const { body } = near, { cam } = o, R = this.R;
+    const rel = v3.sub(cam.p, body.c);
+    const eyeB = rotate(rel, body.axis, -body.spin);
+    const nb = v3.norm(eyeB);
+    const grids = groundGrids(body, nb, near.alt);
+    const Lb = rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin);
+    const tex = bodyTexture(body.b, this.o.scene.texSeed);
+    const [e1, e2, ax] = body.basis;
+    const pal = typePalette(body.b);
+    const rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
+    const atmo = atmoOf(body), hazeC = atmo ? rimColor(body) : null;
+    const hor = Math.sqrt(2 * body.R * Math.max(0.05, near.alt) + 1);
+    // into camera space: the camera's axes in the world's own frame, so the vertices needn't turn
+    const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
+    R.look([0, 0, 0], fB, rB, uB);
+    // headlights and landing lights, in the same eye-relative meters
+    const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
+    let tris = 0;
+    for (const g of grids) {
+      const n = g.n, P = g.pos;
+      const vx = new Float64Array(n * n * 3), cols = new Array(n * n);
+      for (let i = 0; i < n * n; i++) {
+        vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
+      }
+      const colorAt = (i) => {
+        if (cols[i]) return cols[i];
+        const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
+        const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
+        let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+        const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
+        const o3 = (fv * TEX_W + (fu | 0)) * 3;
+        const base = [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
+        // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
+        const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
+        const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5);
+        return (cols[i] = mul(base, (0.7 + 0.5 * hk) * al));
+      };
+      const [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
+      for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
+        if (i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
+        const a = j * n + i, b = a + 1, c = a + n + 1, d = a + n;
+        for (const [p, q, s] of [[a, b, c], [a, c, d]]) {
+          const A = [vx[p * 3], vx[p * 3 + 1], vx[p * 3 + 2]], B = [vx[q * 3], vx[q * 3 + 1], vx[q * 3 + 2]], C = [vx[s * 3], vx[s * 3 + 1], vx[s * 3 + 2]];
+          let nn = v3.cross(v3.sub(B, A), v3.sub(C, A));
+          const nl = v3.len(nn) || 1;
+          nn = v3.mul(nn, 1 / nl);
+          if (v3.dot(nn, [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]]) < 0) nn = v3.mul(nn, -1);
+          if (v3.dot(nn, A) > 0) continue; // facing away from the eye (the eye is at the origin)
+          const lam = v3.dot(nn, Lb);
+          const slope = v3.dot(nn, [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]]);
+          let cc = mix(mix(colorAt(p), colorAt(q), 0.5), colorAt(s), 0.33);
+          if (slope < 0.82) cc = mix(cc, rock, clamp01((0.82 - slope) * 3));
+          let lit = 0.06 + clamp01(lam * 1.2 - 0.05); // starlight on the night side
+          for (const l of lamps) {
+            const vx2 = A[0] - l.p[0], vy2 = A[1] - l.p[1], vz2 = A[2] - l.p[2], dl = Math.hypot(vx2, vy2, vz2);
+            if (dl > l.range || dl < 0.01) continue;
+            const cone = clamp01(((vx2 * l.d[0] + vy2 * l.d[1] + vz2 * l.d[2]) / dl) * 1.6 - 0.5), face = clamp01(-(vx2 * nn[0] + vy2 * nn[1] + vz2 * nn[2]) / dl + 0.3);
+            lit += l.k * (1 - dl / l.range) ** 2 * cone * face;
+          }
+          cc = mul(cc, lit);
+          if (atmo) {
+            const dist = Math.hypot(A[0], A[1], A[2]) / 1000;
+            const hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
+            cc = mix(cc, mul(hazeC, air && air.b === body ? air.k : 0.5), hz);
+          }
+          R.poly([A, B, C], null, { color: pack(cc) });
+          tris++;
+        }
+      }
+    }
+    this.stats.groundTris = tris;
+    R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  // ───────── the station ─────────
+  station(o) {
+    const { scene, cam, t } = o, st = scene.station, R = this.R;
+    const fr = stationFrame(st, t);
+    const d = v3.sub(cam.p, fr.c), dist = v3.len(d);
+    if (dist > 90) {
+      // a speck, its beacon blinking
+      const z = -v3.dot(d, cam.f);
+      if (z <= 0) return;
+      const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
+      if (x < 0 || y < 0 || x >= W || y >= H || R.depth[y * W + x] > 1 / (z * 1000)) return;
+      R.color[y * W + x] = pack([210, 214, 222]);
+      if (Math.sin(t * 3) > 0.5 && x + 1 < W) R.color[y * W + x + 1] = pack([120, 255, 150]);
+      return;
+    }
+    const q = [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000];
+    const loc = (v) => [v3.dot(v, fr.f), v3.dot(v, fr.r), v3.dot(v, fr.u)];
+    R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
+    const L = loc(v3.norm(v3.mul(fr.c, -1)));
+    const inside = q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.R * 0.92 && Math.abs(q[2]) < STATION.R * 0.92;
+    const front = q[0] > STATION.L / 2;
+    const blink = Math.sin(t * 4) > 0;
+    for (const p of stationMesh()) {
+      if (p.inner) { if (!inside && !front) continue; } // the inside shows only through the slot
+      else if (inside) continue;
+      if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
+      let c;
+      if (p.kind === 'lamp') {
+        c = p.c;
+        if (p.tag === 'slotL' || p.tag === 'slotR') c = blink === (p.tag === 'slotL') ? p.c : mul(p.c, 0.3);
+        else if (p.tag === 'chase') c = mul(p.c, ((t * 6 + p.i) % 10) < 1.5 ? 1 : 0.25);
+        else if (p.tag === 'beacon') c = Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
+        else if (p.tag === 'padlight') c = o.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
+      } else if (p.kind === 'ext') c = mul(p.c, (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L))); // the front face floodlit round the slot
+      else if (p.kind === 'glass') c = mul(p.c, 0.6);
+      else {
+        // the hangar's own floodlights: floors bright, walls less, ceilings least
+        const nz = p.n ? p.n[2] : 0;
+        c = mul(p.c, nz > 0.5 ? 1.15 : nz < -0.5 ? 0.7 : 0.9);
+        if (p.tag === 'padring' && o.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
+      }
+      R.poly(p.pts, null, { color: pack(c) });
+    }
+    R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  // ───────── the craft ─────────
+  model(m, o) {
+    const { cam, t } = o, R = this.R;
+    const d = v3.mul(v3.sub(cam.p, m.p), 1000);
+    if (v3.len(d) > 40000) return;
+    const loc = (v) => [v3.dot(v, m.f), v3.dot(v, m.r), v3.dot(v, m.u)];
+    const q = loc(d);
+    R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
+    const inHangar = m.fr && m.fr.kind === 'station';
+    const L = inHangar ? loc(stationFrame(o.scene.station, t).u) : loc(v3.norm(v3.mul(m.p, -1)));
+    const sun = m.dark ? 0.15 : 1, amb = inHangar ? 0.42 : 0.14;
+    if (m.mesh === 'ship') {
+      const M = shipModel();
+      if (M) for (const tr of M.tris) {
+        if (!tr.noCull && (q[0] - tr.m[0]) * tr.n[0] + (q[1] - tr.m[1]) * tr.n[1] + (q[2] - tr.m[2]) * tr.n[2] <= 0) continue;
+        const lam = Math.max(0, tr.n[0] * L[0] + tr.n[1] * L[1] + tr.n[2] * L[2]) * sun * (1 - amb) + amb;
+        let c;
+        if (tr.kind === 'window') c = [255, 210, 150];
+        else if (tr.kind === 'glass') c = mix([40, 70, 90], [160, 200, 230], lam * 0.5);
+        else if (tr.kind === 'nozzle') c = m.thrust > 0.05 ? mix(mul(tr.color, 0.4), [170, 200, 255], Math.min(1, m.thrust)) : mul(tr.color, lam);
+        else c = mul(tr.color, lam);
+        R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
+      }
+    } else {
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : roverMesh();
+      for (const p of mesh) {
+        if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
+        let c;
+        if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * (m.thrust || 0)) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
+        else if (p.kind === 'glass') c = mul(p.c, 0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
+        else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
+        R.poly(p.pts, null, { color: pack(c) });
+      }
+    }
+    R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  // ───────── motion ─────────
+  /** Dust drifting past in normal space; in supercruise, streaks pouring by. */
+  dust(o) {
+    const c = o.craft;
+    if (!c) return;
+    const { cam, t } = o, R = this.R, col = R.color, dep = R.depth;
+    const f = cam.f, r = cam.r, u = cam.u;
+    const line = (A, B, cc, a) => {
+      // A, B in view space [x, y, z]
+      if (A[2] < 0.5 || B[2] < 0.5) return;
+      const ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
+      const n = Math.min(60, Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)))));
+      const iz = 1 / A[2];
+      for (let s = 0; s <= n; s++) {
+        const x = Math.floor(ax + ((bx - ax) * s) / n), y = Math.floor(ay + ((by - ay) * s) / n);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const k = y * W + x;
+        if (dep[k] > iz) continue;
+        const w = a * (1 - (s / (n + 1)) * 0.7), p = col[k];
+        col[k] = pack([(p & 255) + cc[0] * w, ((p >>> 8) & 255) + cc[1] * w, ((p >>> 16) & 255) + cc[2] * w]);
+      }
+    };
+    if (c.mode === 'super' || c.mode === 'charging') {
+      const k = c.mode === 'super' ? clamp01(0.35 + Math.log10(Math.max(1, c.sc)) / 8) : (c.charge / 4) * 0.25;
+      for (let i = 0; i < 110; i++) {
+        const a = hash(i, 1, 55) * TAU, rr = 6 + hash(i, 2, 55) * 22;
+        const sp = c.mode === 'super' ? 30 + 70 * k : 6;
+        const z = 80 - ((hash(i, 3, 55) * 80 + t * sp) % 80);
+        const X = Math.cos(a) * rr, Y = Math.sin(a) * rr;
+        line([X, Y, z + 2], [X, Y, z + 2 + sp * 0.12], mix([140, 180, 255], [255, 255, 255], hash(i, 4, 55)), 0.22 * k);
+      }
+      return;
+    }
+    if (c.mode === 'docked' || c.mode === 'landed' || c.kind === 'rover') return;
+    // the craft's own motion through its frame, seen as dust
+    const S = 320, V = v3.mul(o.vel || [0, 0, 0], 1000);
+    const camF = o.camFrame || [0, 0, 0];
+    for (let i = 0; i < 140; i++) {
+      const P = [hash(i, 1, 77) * S, hash(i, 2, 77) * S, hash(i, 3, 77) * S];
+      const q = [0, 1, 2].map((k) => ((((P[k] - camF[k] * 1000) % S) + S) % S) - S / 2);
+      const Q = o.frameToWorld ? o.frameToWorld(q) : q;
+      const vx = Q[0] * r[0] + Q[1] * r[1] + Q[2] * r[2], vy = Q[0] * u[0] + Q[1] * u[1] + Q[2] * u[2], vz = Q[0] * f[0] + Q[1] * f[1] + Q[2] * f[2];
+      const W2 = o.frameToWorld ? o.frameToWorld(V) : V;
+      const wv = [W2[0] * r[0] + W2[1] * r[1] + W2[2] * r[2], W2[0] * u[0] + W2[1] * u[1] + W2[2] * u[2], W2[0] * f[0] + W2[1] * f[1] + W2[2] * f[2]];
+      const fade = clamp01(1 - Math.hypot(vx, vy, vz) / (S / 2));
+      line([vx, vy, vz], [vx + wv[0] * 0.05, vy + wv[1] * 0.05, vz + wv[2] * 0.05], [170, 170, 180], 0.5 * fade);
+    }
+  }
+
+  // ───────── the frame ─────────
+  compose(ctx, o, air) {
+    const c = o.craft;
+    if (!this.img) return;
+    const lc = this.layer.getContext('2d');
+    lc.putImageData(this.img, 0, 0);
+    const sh = c ? c.shake : 0;
+    const jx = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 1, 9) - 0.5) * sh * 8) : 0, jy = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 2, 9) - 0.5) * sh * 6) : 0;
+    ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
+    ctx.drawImage(this.layer, jx, jy);
+    // the star's glare, when you can see it
+    const s = this.starAt;
+    this.starAt = null;
+    if (s && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
+      const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
+      if (seen) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glow(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
+    }
+    if (c && c.mode === 'super') { ctx.fillStyle = 'rgba(40,80,170,0.10)'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(ctx, [60, 110, 220], 0, 0, W, i, 0.012); }
+    if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
+    if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
+    void air;
+  }
+
+  /** Where a world point is on screen (and how far in front), or null behind the eye. */
+  static project(cam, p) {
+    const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f);
+    if (z <= 0) return null;
+    return { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z };
+  }
+}
+
+export { CELLS };

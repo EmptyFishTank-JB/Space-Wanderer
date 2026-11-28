@@ -69,6 +69,45 @@ touch screen there is a stick for walking, the right half of the screen to
 look, and buttons for the rest. The tester (`/dev/tester.html`) can walk any
 staged scene the same way.
 
+### Flying it yourself
+
+Walk up to the helm on the bridge and press `E` to take it. Or go down to the
+flyer bay and board the skiff, or, once the ship is down on a world, to the
+rover bay and take the rover out. The flight starts where the ship really is
+in its system at that moment, and the system is there at its real scale: the
+star and every planet and moon are spheres of their true size at their true
+distance, moving along their orbits and turning on their axes, textured fixed
+to their own surfaces. Supercruise feels nothing like normal space. The drive
+charges, then you are always moving. How fast you can go depends on how deep
+you are in a gravity well, the speed builds and falls away exponentially, and
+the ship turns like a liner. Drop out (`J`) near the station and you are a
+few km off its slot. The station is an eight-sided drum turning on its axis,
+and its slot turns with it: roll to match it, fly the tunnel, and set down on
+the pad you were given in the lit hangar you could see through the slot. On a
+world the ground is a mesh with real relief (the same ground the landing gear
+and the rover's wheels stand on), with atmospheres that fill the sky once
+you're down in them. A flight is a sandbox beside the voyage, which carries on
+in the cameras unchanged. While it lasts the ship's windows show where it
+actually is, so you can leave the helm and walk the ship in supercruise, or sit
+on a pad and look out at the hangar. `Q` at the helm hands it back to the
+autopilot.
+
+| Input | Ship and skiff | Rover |
+|---|---|---|
+| mouse (click to capture it), arrows | pitch and yaw | steer (←/→) |
+| `A` `D` | roll | steer |
+| `W` `S`, `X` | throttle up, down (into reverse in normal space), stop | drive, reverse |
+| `Q` `E`, `Space` `C` | slide sideways, up and down | (`Space`) brake |
+| `Tab` | boost | |
+| `L` | landing gear (skids) | |
+| `J` | frame-shift drive: into supercruise, and out again | |
+| `G` | ask the station for a pad (within 8 km) | |
+| `N`, `Shift`+`N` | next, previous target | next target |
+| `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |
+| `V` | bridge or chase view (skiff: chase or cockpit) | chase or cockpit |
+| `H` | help | help |
+| `Esc` | leave the helm (the ship holds its course) | leave, at the ship |
+
 ## Running
 
 ```bash
@@ -148,6 +187,16 @@ src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, locati
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
 src/ui/sound.js       click-to-enable hint, mute toggle
+src/walk/             walking the ship: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
+src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
+src/flight/           flying in the system yourself — the physics is pure, no DOM
+  world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
+  craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
+  ground.js           the ground near the eye as nested, stitched grids fixed to the world
+  models.js           the station, the skiff, the rover and visiting ships as polygons
+  render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
+  hud.js              speed, throttle, target and compass, scanner, altitude, slot and pad markers
+src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session and its views
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry

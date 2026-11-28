@@ -491,13 +491,15 @@ export class WalkView {
     if (walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
     else {
       const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
-      if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base });
+      // a flight in progress: the real system outside, seen from where the ship is
+      if (m.outside) m.outside(ctx, eye, R);
+      else if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base });
       else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
       if (outside) {
-        const f = state.ship.flight;
+        const f = state.ship.flight, hs = m.hull || {};
         renderShip(ctx, { at: eye, look }, {
-          cull: true, walk: true, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: f.mode === 'landed', gearDown: ['landed', 'descent', 'ascent'].includes(f.mode),
-          drive: view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
+          cull: true, walk: true, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
+          drive: hs.drive ?? (view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0)), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
           shutFor: (part) => isShut(state, part.startsWith('win:') ? part.slice(4) : part.replace(/^hull:/, 'glass:')),
           roverOut: !!(state.ship.rover && state.ship.rover.out), roverX: 0,
         });
@@ -512,7 +514,7 @@ export class WalkView {
     const heat = state.ship.thermal.heat;
     if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) { ctx.fillStyle = heat > 0.95 ? 'rgba(255,40,30,0.16)' : 'rgba(255,160,30,0.11)'; ctx.fillRect(0, 0, W, H); }
     this.look = this.lookAt();
-    this.hud(ctx, m, walker);
+    if (!m.noHud) this.hud(ctx, m, walker);
   }
 
   drawPeople(state, data, t, tracker, pos, vis, walker, tg) {

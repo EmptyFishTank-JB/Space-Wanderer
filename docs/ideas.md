@@ -116,6 +116,18 @@ The hold already runs out to the belly wall and has room for trade cargo. The co
 - **The freight lift works like a lift:** call it at a landing, its doors open, step in (or don't), pick a deck on the panel, ride with the doors shut, step out.
 - **Doorway thresholds**, so there is no gap underfoot between rooms; **skylight shutters** that slide across and can be worked by looking up at them; the corridor handrails and conduits are 3D on the walls.
 
+### Flying it yourself: milestone 1 (2026-11-28)
+
+The first step toward a game you play rather than watch: a space-trading-and-exploring game in these pixels, with its own names, ships and factions.
+
+- **The ship's own system, in 3D at its real size:** the star and every planet and moon as spheres of their true radius at their true distance, moving along their orbits and turning on their axes. Textures are fixed to each world's surface, with oceans, clouds, rings in the equator's plane with the world's shadow across them, and air that glows at the limb and fills the sky once you're down in it. The sky is this system's own: the neighboring stars by their real directions, the galaxy's band, the nebulae.
+- **Two ways of flying:** normal space has six axes with flight assist, dust drifting past, a boost and landing gear. Supercruise has a frame-shift drive that charges, then takes you in: always moving, its speed set by how deep you are in a gravity well, building and falling away exponentially, the ship turning like a liner, streaks pouring past and the light gone blue. Drops are by hand anywhere, or forced low over a world. Near the station a safe drop leaves you a few km off its slot. Mass lock applies near the station.
+- **The station:** an eight-sided drum turning on its axis, its slot turning with it, sized so the ship fits through only within about 24° of square. Inside, through the tunnel with its chaser lights, is the lit hangar with eight numbered pads and ships parked on three of them, all of it visible from outside through the slot. Ask for a pad (G) within 8 km and set down on it, gear down, slow and level.
+- **Landing on worlds:** the ground near the eye is a mesh of nested grids fixed to the surface, out past the horizon, lifted by the world's relief. The same relief carries the landing gear and the rover's wheels. Touch down gear down and gentle. The ship levels itself near the ground with the gear down. Landing lights and the rover's headlights light the ground on the night side. A giant's cloud deck turns you back, and so does the star's heat.
+- **From the walk:** take the helm on the bridge (the bridge around you, the system through the canopy, or a chase view), board the skiff in the flyer bay (the bay lift lowers it out through the doors, R docks it back under the bay), or take the rover down its lift once the ship has landed (R stows it). While a flight is going the ship's windows show where it really is.
+- **Fixed in the camera feeds too:** the star's granulation is fixed to its sphere and turns with it, no longer sliding as a camera pans, and the station's slot turns with the drum, with the lit hangar inside it.
+
 ### Still to come
 
-Nothing from this list. New ideas go here.
+- Milestone 2 onward: other ships in the system, comms and the station's services, missions, credits, notoriety and bounties, people to meet aboard stations and at bases, the base on its world as a place to land at. Rename the `krait` hull profile to something of the game's own.
+- Touch controls for flying (walking has them already).

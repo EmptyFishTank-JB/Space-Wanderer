@@ -1,0 +1,199 @@
+// The ship's own star system in three dimensions, at its real scale: the
+// star and every planet and moon as spheres of their actual radius, where the
+// simulation has them right now (the system plane is z = 0), each turning on
+// its own axis; the station in orbit round its host world, an eight-sided drum
+// turning on its axis with its slot in the forward face; settlements on the
+// ground. Distances in km (doubles carry a whole system to under a millimeter);
+// a planet's ground has relief, the same function for the eye and the wheels.
+// Pure: no DOM.
+import { getSystem, bodyPos, KM_PER_LS } from '../space/system.js';
+import { stationIn, baseIn } from '../space/ports.js';
+import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
+
+// ───────── vectors ─────────
+export const v3 = {
+  add: (a, b) => [a[0] + b[0], a[1] + b[1], a[2] + b[2]],
+  sub: (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]],
+  mul: (a, k) => [a[0] * k, a[1] * k, a[2] * k],
+  dot: (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2],
+  cross: (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]],
+  len: (a) => Math.hypot(a[0], a[1], a[2]),
+  norm: (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; },
+  lerp: (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k],
+};
+/** Rotate v about a unit axis by angle a (Rodrigues). */
+export function rotate(v, axis, a) {
+  const c = Math.cos(a), s = Math.sin(a), d = v3.dot(axis, v), x = v3.cross(axis, v);
+  return [v[0] * c + x[0] * s + axis[0] * d * (1 - c), v[1] * c + x[1] * s + axis[1] * d * (1 - c), v[2] * c + x[2] * s + axis[2] * d * (1 - c)];
+}
+
+const G0 = 9.81;
+// sized for the ship (141 m long, 62 m across, 27 m deep): the slot takes it only turned square to it
+export const STATION = { R: 900, L: 1100, slotW: 200, slotH: 54, spin: (Math.PI * 2) / 75, hangar: { x: [-480, 400], y: [-330, 330], z: [-200, 200] }, tunnel: 150 };
+const GIANT = ['gas_giant', 'ice_giant'];
+/** Has it ground to stand on (not a giant's clouds, not a star)? */
+export const solid = (b) => b.kind !== 'star' && !GIANT.includes(b.type);
+
+/**
+ * The system as it stands at mission time mt (s): { sys, star, bodies, byId,
+ * station, bases }. Each body: { id, name, kind, type, b (the sim's body),
+ * c: center [km], R: km, axis, spin (rad), g (m/s² at the surface), landable,
+ * rings, atmosphere, relief (km of terrain), seed }.
+ */
+export function systemScene(seed, systemId, space, mt) {
+  const sys = getSystem(seed, systemId, space);
+  const out = { sys, seed, mt, t: 0, bodies: [], byId: {}, station: null, bases: [], texSeed: strHash(sys.id) };
+  const star = { id: 'star', name: sys.name, kind: 'star', type: 'star', b: sys.star, c: [0, 0, 0], R: sys.star.radius * KM_PER_LS, axis: [0, 0, 1], period: 600 * 3600, spin: 0, landable: false, relief: 0, seed: strHash(`${seed}:${systemId}:star`) % 100000 };
+  out.star = star;
+  out.bodies.push(star);
+  for (const b of sys.bodies) {
+    if (b.kind === 'belt' || !(b.radius > 0)) continue;
+    const h = strHash(`${seed}:${b.id}`);
+    const tilt = (hash(h, 5) - 0.5) * 0.6, tiltDir = hash(h, 6) * Math.PI * 2;
+    const axis = [Math.sin(tilt) * Math.cos(tiltDir), Math.sin(tilt) * Math.sin(tiltDir), Math.cos(tilt)];
+    const R = b.radiusKm || b.radius * KM_PER_LS;
+    out.bodies.push({
+      id: b.id, name: b.name, kind: b.kind, type: b.type, b, c: [0, 0, 0], R, axis, period: (10 + hash(h, 7) * 40) * 3600, spin: 0,
+      g: (b.gravity || 0.1) * G0, landable: !!b.landable, rings: b.rings, atmosphere: b.atmosphere,
+      relief: GIANT.includes(b.type) ? 0 : Math.min(8, R * 0.0012) * (b.type === 'icy' ? 0.6 : 1), seed: h % 100000,
+    });
+  }
+  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); }
+  // the station: in orbit round its host, its slot facing away from the world
+  const stn = stationIn(seed, systemId, space);
+  if (stn && out.byId[stn.body]) {
+    const host = out.byId[stn.body];
+    const h = strHash(stn.id);
+    const ang = hash(h, 1) * Math.PI * 2, rOrb = host.R * 1.5 + 1800;
+    const off = [rOrb * Math.cos(ang), rOrb * Math.sin(ang), host.R * 0.05];
+    out.station = { ...stn, host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin };
+  }
+  const base = baseIn(seed, systemId, space);
+  if (base && out.byId[base.body]) {
+    const body = out.byId[base.body];
+    const h = strHash(base.id || base.name);
+    const lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
+    out.bases.push({ ...base, lat, lon, bodyId: body.id });
+  }
+  advance(out, mt);
+  return out;
+}
+
+/** Move the system on to mission time mt: every world along its orbit and turned on its axis, the station with its host. */
+export function advance(scene, mt) {
+  scene.mt = mt;
+  for (const b of scene.bodies) {
+    if (b.id !== 'star') { const p = bodyPos(scene.sys, b.id, mt); b.c = [p.x * KM_PER_LS, p.y * KM_PER_LS, 0]; }
+    b.spin = ((Math.PI * 2 * mt) / b.period) % (Math.PI * 2);
+  }
+  const st = scene.station;
+  if (st) st.c = v3.add(scene.byId[st.host].c, st.off);
+}
+
+/** Two unit vectors square to an axis, so a body's surface has longitude and latitude. */
+function basisOf(a) {
+  const ref = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const e1 = v3.norm(v3.cross(ref, a));
+  return [e1, v3.cross(a, e1), a];
+}
+/** Latitude and longitude (rad) of a body-fixed unit direction. */
+export function latLon(body, n) {
+  const [e1, e2, a] = body.basis;
+  return { lat: Math.asin(Math.max(-1, Math.min(1, v3.dot(n, a)))), lon: Math.atan2(v3.dot(n, e2), v3.dot(n, e1)) };
+}
+/** The body-fixed unit direction at a latitude and longitude. */
+export function atLatLon(body, lat, lon) {
+  const [e1, e2, a] = body.basis, c = Math.cos(lat);
+  return v3.norm(v3.add(v3.add(v3.mul(e1, c * Math.cos(lon)), v3.mul(e2, c * Math.sin(lon))), v3.mul(a, Math.sin(lat))));
+}
+
+/** A body-fixed unit vector (the surface point under a direction) from a world direction, undoing the body's spin. */
+export function toBody(body, dir) { return rotate(dir, body.axis, -body.spin); }
+export function fromBody(body, dir) { return rotate(dir, body.axis, body.spin); }
+
+/**
+ * Height of the ground above the sphere, km, at a body-fixed unit direction:
+ * continents and basins, ranges, ridged hills, then bumps down to a few
+ * meters, so the ground has a shape at every height you fly at. Stays within
+ * ±1.1 × the world's relief.
+ */
+export function relief(body, n) {
+  if (!body.relief) return 0;
+  const s = body.seed, R = body.relief, [x, y, z] = n;
+  const big = fbm3(x * 3 + 11, y * 3 + 7, z * 3, s, 4) - 0.5;
+  const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5;
+  const ridge = 0.5 - Math.abs(fbm3(x * 300, y * 300, z * 300, s + 7, 3) - 0.5) * 2; // sharp crests
+  const hill = fbm3(x * 2500, y * 2500, z * 2500, s + 9, 2) - 0.5;
+  const bump = noise3(x * 30000, y * 30000, z * 30000, s + 11) - 0.5;
+  return R * (big * 1.4 + mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08) + bump * Math.min(0.02, R * 0.0025);
+}
+
+/** The ground under a world point: { body, n (world up), h (ground height km above R), alt (km above the ground) }, for the nearest body. */
+export function groundUnder(scene, p) {
+  let best = null, bd = Infinity;
+  for (const b of scene.bodies) {
+    const d = v3.len(v3.sub(p, b.c)) - b.R;
+    if (d < bd) { bd = d; best = b; }
+  }
+  if (!best) return null;
+  const n = v3.norm(v3.sub(p, best.c));
+  const h = relief(best, toBody(best, n));
+  return { body: best, n, h, alt: v3.len(v3.sub(p, best.c)) - best.R - h };
+}
+
+/** The nearest body's surface distance from a point, km (for supercruise's gravity-well limit). */
+export function nearestSurface(scene, p) {
+  let best = Infinity, body = null;
+  for (const b of scene.bodies) { const d = v3.len(v3.sub(p, b.c)) - b.R; if (d < best) { best = d; body = b; } }
+  return { d: Math.max(0, best), body };
+}
+
+// ───────── the station: a drum turning on its axis, a slot in the front face, a hangar inside ─────────
+
+/** The station's frame right now: forward along its axis, and two radial axes turning with it. */
+export function stationFrame(st, t) {
+  const spin = st.spin + st.rate * t;
+  const f = st.axis;
+  const ref = Math.abs(f[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
+  const r0 = v3.norm(v3.cross(ref, f)), u0 = v3.cross(f, r0);
+  const r = v3.add(v3.mul(r0, Math.cos(spin)), v3.mul(u0, Math.sin(spin))), u = v3.cross(f, r);
+  return { c: st.c, f, r, u, spin };
+}
+/** A world point (km) into station-local meters [x along the axis, y, z], and back. */
+export function toStation(fr, p) { const d = v3.mul(v3.sub(p, fr.c), 1000); return [v3.dot(d, fr.f), v3.dot(d, fr.r), v3.dot(d, fr.u)]; }
+export function fromStation(fr, q) { return v3.add(fr.c, v3.mul(v3.add(v3.add(v3.mul(fr.f, q[0]), v3.mul(fr.r, q[1])), v3.mul(fr.u, q[2])), 0.001)); }
+
+/**
+ * Is a box in open space round the station: outside the drum, in the slot's
+ * tunnel, or in the hangar? q: its center, station-local (m); e: its half
+ * extents along the station's three axes (m), so a craft turned across the
+ * slot doesn't fit through it.
+ */
+export function stationClear(q, e = [20, 20, 20]) {
+  const { R, L, slotW, slotH, hangar, tunnel } = STATION;
+  const [x, y, z] = q, [ex, ey, ez] = typeof e === 'number' ? [e, e, e] : e;
+  // the drum's outline: an octagon of circumradius R, so its inner radius is R cos(22.5°)
+  const ax = Math.abs(y), az = Math.abs(z), m = Math.max(ey, ez);
+  const inOct = Math.max(ax, az, (ax + az) * Math.SQRT1_2) <= R * Math.cos(Math.PI / 8) + m;
+  if (x > L / 2 + ex || x < -L / 2 - ex || !inOct) return true;
+  const inSlot = ax < slotW / 2 - ey && az < slotH / 2 - ez;
+  // the slot, down the tunnel into the hangar
+  if (x > hangar.x[1] - ex - 1 && inSlot) return true;
+  return x > hangar.x[0] + ex && x < hangar.x[1] - ex && y > hangar.y[0] + ey && y < hangar.y[1] - ey && z > hangar.z[0] + ez && z < hangar.z[1] - ez;
+}
+/** Inside the drum's outline, between its faces (the hangar, the tunnel, or the hull itself). */
+export const inDrum = (q) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.abs(q[1]) < STATION.R * 0.92 && Math.abs(q[2]) < STATION.R * 0.92;
+export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.hangar.y[1] && Math.abs(q[2]) < STATION.hangar.z[1];
+
+/** Pads with someone else's ship on them (never assigned). */
+export const PARKED = [3, 6, 7];
+/** The landing pads: on the hangar's floor (−z), in two rows of four. Each: { n, c: station-local center (m), r }. */
+export const PADS = (() => {
+  const out = [];
+  const z = STATION.hangar.z[0];
+  let n = 1;
+  for (const x of [-350, -150, 50, 250]) for (const y of [-170, 170]) out.push({ n: n++, c: [x, y, z], r: 85 });
+  return out;
+})();
+
+export { G0 };

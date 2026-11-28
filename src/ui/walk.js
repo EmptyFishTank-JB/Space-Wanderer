@@ -25,6 +25,8 @@ body.walking.touch .walk-touch { display: block; }
 `;
 
 export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
+  // a flight (src/ui/pilot.js) plugs in here: what E and Q can do at the helm and the vehicles, what's outside the windows, and the frame while flying
+  const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null };
   const world = buildWorld(ship3d, data);
   const walker = new Walker(world);
   const view = new WalkView(world, data);
@@ -92,7 +94,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
   /** What E and Q would do right now, best first: a door you're looking at, the way up or down you're standing at, the shutters ahead, a door beside you. */
   function actions(s) {
     if (walker.busy) return [];
-    const out = [];
+    const out = hooks.actions ? hooks.actions(s, walker) : [];
     const lk = view.look;
     // the lift: call it at a landing, open it if it's here; inside, pick a deck
     const ln = liftNear(world, walker);
@@ -175,6 +177,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     if (!on) { if ((e.key === 'w' || e.key === 'W') && state) enter(state); return; }
+    if (hooks.flying()) return; // the flight has the keys
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k)) e.preventDefault();
     if (e.repeat && !['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) return;
@@ -197,7 +200,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
   canvas.addEventListener('pointerdown', (e) => { if (on && e.pointerType === 'mouse') drag = [e.clientX, e.clientY]; });
   window.addEventListener('pointerup', () => { drag = null; });
   window.addEventListener('mousemove', (e) => {
-    if (!on) return;
+    if (!on || hooks.flying()) return;
     const sens = 0.0026;
     if (document.pointerLockElement === canvas) { look[0] += e.movementX * sens; look[1] -= e.movementY * sens; }
     else if (drag) { look[0] += (e.clientX - drag[0]) * sens * 1.4; look[1] -= (e.clientY - drag[1]) * sens * 1.4; drag = [e.clientX, e.clientY]; }
@@ -219,12 +222,13 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
   lookPad.addEventListener('pointerup', () => { touch.look = null; });
   pad.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.k;
+    if (hooks.flying()) return;
     if (k === 'x') exit(); else if (k === 'e') act(state, 'E'); else if (k === 'q') act(state, 'Q'); else if (k === 'c') walker.toggleCrouch(); else if (k === 'p') view.mapOn = !view.mapOn; else if (k === 'g') nearTraveler(state);
   }));
 
   return {
     get on() { return on; },
-    world, walker, view,
+    world, walker, view, hooks, say,
     enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit() : enter(s || state)),
     /** A different ship to walk (the tester's staged scenes): start again beside the traveler. */
     reset(s) { state = s; placed = false; if (on && s) { nearTraveler(s); placed = true; } },
@@ -234,6 +238,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
     frame(ctx, m) {
       state = m.state;
       const dt = Math.min(0.1, m.dt || 0);
+      if (hooks.tick) hooks.tick(dt, m);
+      if (hooks.flying()) { keys.clear(); look = [0, 0]; hooks.frame(ctx, { ...m, dt }); return; }
       const k = (n) => keys.has(n);
       const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0];
       const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1];
@@ -243,7 +249,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
       look = [0, 0];
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
       view.prompts = prompts(m.state);
-      view.render(ctx, { ...m, dt }, walker);
+      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
       if (toast && performance.now() / 1000 < toast.until) view.toastDraw(ctx, toast.text);
     },
     /** What the sound and the captions should treat as "the camera" while walking. */

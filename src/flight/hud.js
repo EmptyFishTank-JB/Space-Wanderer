@@ -1,0 +1,179 @@
+// The flight instruments, drawn over the view: what the drive is doing, the
+// speed and the throttle, the target with its brackets and the nav compass,
+// the scanner, altitude and vertical speed over a world, the docking pad, and
+// the messages. Retro and small, in the cameras' own pixel font.
+import { W, H, rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
+import { FOCAL } from '../render/celestial.js';
+import { v3 } from './world3d.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S } from './craft.js';
+
+const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130];
+const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
+
+/** A distance, the way a pilot reads it. */
+export function fmtDist(km) {
+  if (km < 1) return `${Math.round(km * 1000)} M`;
+  if (km < 100) return `${km.toFixed(1)} KM`;
+  if (km < 1e6) return `${Math.round(km).toLocaleString('en-US')} KM`;
+  const ls = km / C_KMS;
+  return ls < 1000 ? `${ls.toFixed(ls < 10 ? 2 : 1)} LS` : `${(ls / 499).toFixed(2)} AU`;
+}
+export function fmtSpeed(kms) {
+  if (kms < 1) return `${Math.round(kms * 1000)} M/S`;
+  if (kms < 0.5 * C_KMS) return `${kms < 100 ? kms.toFixed(1) : Math.round(kms).toLocaleString('en-US')} KM/S`;
+  return `${(kms / C_KMS).toFixed(2)} C`;
+}
+
+/** Where a world point falls on screen, as seen by cam (or how to turn to it). */
+function screenOf(cam, p) {
+  const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f), x = v3.dot(d, cam.r), y = v3.dot(d, cam.u);
+  if (z > 0) { const sx = W / 2 + (FOCAL * x) / z, sy = H / 2 - (FOCAL * y) / z; if (sx > 4 && sx < W - 4 && sy > 4 && sy < H - 4) return { on: true, x: sx, y: sy, z }; }
+  // off screen: an arrow on the rim pointing the way to turn
+  const a = Math.atan2(-y, x);
+  return { on: false, a, ahead: z > 0 };
+}
+
+function brackets(ctx, x, y, s, c, a = 1) {
+  x = Math.round(x); y = Math.round(y);
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    rect(ctx, c, x + dx * s - (dx > 0 ? 2 : 0), y + dy * s, 3, 1, a);
+    rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? 2 : 0), 1, 3, a);
+  }
+}
+function rimArrow(ctx, a, c, label) {
+  const cx = W / 2, cy = H / 2, rx = W / 2 - 14, ry = H / 2 - 14;
+  const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
+  const tip = [x + Math.cos(a) * 5, y + Math.sin(a) * 5];
+  line(ctx, c, x + Math.cos(a + 2.5) * 4, y + Math.sin(a + 2.5) * 4, tip[0], tip[1]);
+  line(ctx, c, x + Math.cos(a - 2.5) * 4, y + Math.sin(a - 2.5) * 4, tip[0], tip[1]);
+  if (label) text(ctx, label, Math.max(2, Math.min(W - textWidth(label) - 2, x - textWidth(label) / 2)), y + (Math.sin(a) > 0 ? -9 : 5), c, 0.8);
+}
+
+/**
+ * o: { scene, craft, cam, t, target ({ name, kind, p } | null), slot (world point of the slot, near the station),
+ * pad (world point of the assigned pad), view, stick: [x, y], help (bool), ship (the ship, when flying something else), dock (a string: what docking would do) }
+ */
+export function drawHud(ctx, o) {
+  const { scene, craft: c, cam, t } = o;
+  const W0 = o.craftWorld;
+  // ── top left: what the drive is doing, and where you are ──
+  const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
+  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
+  const head = `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
+  const lines = [head, String(where).toUpperCase().slice(0, 40)];
+  const w = Math.max(...lines.map(textWidth)) + 6;
+  box(ctx, 2, 2, w, 17);
+  text(ctx, lines[0], 5, 4, c.mode === 'super' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
+  text(ctx, lines[1], 5, 11, DIM);
+  // mass lock, heat
+  const st = scene.station;
+  const stD = st ? v3.len(v3.sub(W0, st.c)) : Infinity;
+  const flags = [];
+  if (c.kind === 'ship' && c.mode === 'normal' && (stD < MASS_LOCK_KM || c.fr.kind === 'station')) flags.push(['MASS LOCKED', AMBER]);
+  if (v3.len(W0) < scene.star.R * 1.6) flags.push(['HEAT', RED]);
+  if (c.kind !== 'rover') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
+  flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
+
+  // ── right: throttle and speed ──
+  const speed = c.mode === 'super' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
+  const sp = fmtSpeed(speed);
+  const bx = W - 9, by = 44, bh = 70;
+  box(ctx, bx - 2, by - 2, 7, bh + 4);
+  const zero = c.mode === 'super' ? by + bh : by + bh * (1 / 1.4);
+  const th = c.throttle;
+  if (th >= 0) rect(ctx, c.mode === 'super' ? BLUE : GREEN, bx, zero - (zero - by) * th, 3, (zero - by) * th);
+  else rect(ctx, RED, bx, zero, 3, (by + bh - zero) * (-th / 0.4));
+  rect(ctx, [255, 255, 255], bx - 1, zero, 5, 1, 0.6);
+  if (c.mode === 'super') rect(ctx, BLUE, bx - 2, by + bh * 0.22, 1, bh * 0.12, 0.8); // the blue zone: where you can turn without overshooting
+  box(ctx, W - textWidth(sp) - 14, by + bh + 4, textWidth(sp) + 6, 9);
+  text(ctx, sp, W - textWidth(sp) - 11, by + bh + 6, c.mode === 'super' ? BLUE : GREEN);
+  if (c.boostT > 0) text(ctx, 'BOOST', W - 30, by - 10, AMBER);
+
+  // ── over a world: altitude, how fast you're coming down ──
+  const al = altitude(scene, c);
+  if (al && al.alt < 200) {
+    const a1 = `ALT ${fmtDist(Math.max(0, al.alt))}`, a2 = `V/S ${Math.round(al.vs * 1000)} M/S`, a3 = `G ${(al.body.g / 9.81).toFixed(2)}`;
+    const ww = Math.max(textWidth(a1), textWidth(a2), textWidth(a3)) + 6;
+    box(ctx, W - ww - 2, 2, ww, 24);
+    text(ctx, a1, W - ww + 1, 4, GREEN);
+    text(ctx, a2, W - ww + 1, 11, al.vs < -0.007 && al.alt < 1 ? RED : GREEN);
+    text(ctx, a3, W - ww + 1, 18, DIM);
+  }
+
+  // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──
+  const tg = o.target;
+  if (tg) {
+    const d = v3.len(v3.sub(tg.p, W0));
+    const s = screenOf(cam, tg.p);
+    if (s.on) { const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * tg.R) / Math.max(1e-6, s.z))) + 2 : 6; brackets(ctx, s.x, s.y, rr, AMBER); }
+    else rimArrow(ctx, s.a, AMBER, null);
+    const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
+    const l = [tg.name.toUpperCase().slice(0, 30), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 30), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
+    const tw = Math.max(...l.map(textWidth)) + 28;
+    box(ctx, 2, H - 27, tw, 25);
+    l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7, i ? DIM : AMBER));
+    // the compass: where the target lies off the nose; a solid dot ahead, a hollow one behind
+    const cx = 12, cy = H - 15, dd = v3.norm(v3.sub(tg.p, cam.p));
+    let dx = v3.dot(dd, cam.r), dy = -v3.dot(dd, cam.u);
+    const ahead = v3.dot(dd, cam.f) > 0, l2 = Math.hypot(dx, dy) || 1;
+    if (!ahead) { dx /= l2; dy /= l2; }
+    for (let a = 0; a < Math.PI * 2; a += 0.35) px(ctx, DIM, cx + Math.cos(a) * 8, cy + Math.sin(a) * 8);
+    const qx = Math.round(cx + dx * 7), qy = Math.round(cy + dy * 7);
+    if (ahead) rect(ctx, AMBER, qx - 1, qy - 1, 3, 3); else { px(ctx, AMBER, qx - 1, qy); px(ctx, AMBER, qx + 1, qy); px(ctx, AMBER, qx, qy - 1); px(ctx, AMBER, qx, qy + 1); }
+    // a safe drop at the station
+    if (c.mode === 'super' && tg.kind === 'station' && d < 1500 && c.sc < 1000 && Math.sin(t * 6) > -0.3) {
+      const s3 = 'SAFE DROP: J';
+      box(ctx, W / 2 - textWidth(s3) / 2 - 3, H / 2 + 22, textWidth(s3) + 6, 9);
+      text(ctx, s3, W / 2 - textWidth(s3) / 2, H / 2 + 24, BLUE);
+    }
+  }
+  // the slot and the pad, when they matter
+  if (o.slot) { const s = screenOf(cam, o.slot); if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z)), GREEN, 0.9); text(ctx, 'SLOT', s.x - 7, s.y - Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z)) - 8, GREEN); } else rimArrow(ctx, s.a, GREEN, 'SLOT'); }
+  if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
+  if (o.home) { const s = screenOf(cam, o.home.p); if (s.on) brackets(ctx, s.x, s.y, 5, GREEN, 0.8); else rimArrow(ctx, s.a, GREEN, o.home.label); }
+
+  // ── the scanner: what's near, in a flat ellipse below the view ──
+  const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = c.kind === 'rover' ? 1.5 : c.mode === 'super' ? 0 : 8;
+  if (range) {
+    ctx.fillStyle = 'rgba(0,30,20,0.45)'; ctx.beginPath(); ctx.ellipse(sx, sy, srx, sry, 0, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = css(DIM, 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(sx + 0.5, sy + 0.5, srx, sry, 0, 0, Math.PI * 2); ctx.stroke();
+    rect(ctx, DIM, sx, sy - sry, 1, sry * 2, 0.3); rect(ctx, DIM, sx - srx, sy, srx * 2, 1, 0.3);
+    for (const b of o.blips || []) {
+      const d = v3.sub(b.p, W0);
+      const lx = v3.dot(d, c.r) / range, lz = v3.dot(d, c.f) / range, ly = v3.dot(d, c.u) / range;
+      if (Math.hypot(lx, lz) > 1) continue;
+      const qx = sx + lx * srx, qy = sy - lz * sry, top = qy - Math.max(-8, Math.min(8, ly * 10));
+      rect(ctx, b.c, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.6);
+      rect(ctx, b.c, qx - 1, top - 1, 3, 2);
+    }
+  }
+  // the stick, for the mouse
+  if (o.stick && (Math.abs(o.stick[0]) > 0.02 || Math.abs(o.stick[1]) > 0.02)) {
+    const mx = W / 2 + o.stick[0] * 24, my = H / 2 - o.stick[1] * 24;
+    for (let a = 0; a < Math.PI * 2; a += 0.5) px(ctx, DIM, W / 2 + Math.cos(a) * 24, H / 2 + Math.sin(a) * 24, 0.35);
+    line(ctx, GREEN, W / 2, H / 2, mx, my, 0.35);
+    rect(ctx, GREEN, mx - 1, my - 1, 3, 3, 0.8);
+  }
+  // the reticle
+  rect(ctx, GREEN, W / 2 - 5, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2 + 3, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2, H / 2 - 5, 1, 3, 0.7); rect(ctx, GREEN, W / 2, H / 2 + 3, 1, 3, 0.7);
+
+  // ── what you can do, and what just happened ──
+  const ps = (o.prompts || []).slice(0, 3);
+  if (ps.length) {
+    const pw = Math.max(...ps.map(textWidth)) + 6;
+    box(ctx, W - pw - 2, H - 4 - ps.length * 7 - 3, pw, ps.length * 7 + 4);
+    ps.forEach((s, i) => text(ctx, s, W - pw + 1, H - 4 - ps.length * 7 + i * 7, AMBER));
+  }
+  const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
+  if (msg) {
+    const m = String(msg).toUpperCase().slice(0, 70), mw = textWidth(m);
+    box(ctx, W / 2 - mw / 2 - 3, H / 2 - 40, mw + 6, 9);
+    text(ctx, m, W / 2 - mw / 2, H / 2 - 38, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1));
+  }
+  if (o.help) {
+    const help = o.help;
+    const hw = Math.max(...help.map(textWidth)) + 8;
+    box(ctx, W / 2 - hw / 2, 22, hw, help.length * 8 + 4);
+    help.forEach((s, i) => text(ctx, s, W / 2 - textWidth(s) / 2, 25 + i * 8, [200, 220, 210]));
+  }
+}
