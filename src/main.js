@@ -95,7 +95,9 @@ async function main() {
   selection = mountSelection({ canvas, director: renderer.director });
   // walking the ship in first person (W), when the 3D layout has loaded
   let walk = null;
-  try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
+  // stepping in from a room camera puts you in that room
+  const cameraRoom = () => { const d = renderer.feed && renderer.director.feedDef(renderer.feed); return d && !d.exterior && !d.rover && !d.port && d.room ? d.room : null; };
+  try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, currentRoom: cameraRoom, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
   renderer.walk = walk;
   // flying the ship, the skiff and the rover yourself, from the walk: E at the helm, in the flyer bay, in the rover bay
   if (walk) try { renderer.pilot = mountPilot({ canvas, data, ship3d, walk }); } catch (e) { console.warn('terrarium: flying is unavailable', e); }
