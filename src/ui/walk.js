@@ -24,7 +24,7 @@ body.walking.touch .walk-touch { display: block; }
 .walk-touch button { all: unset; text-align: center; padding: 12px 0; color: rgba(220, 240, 230, 0.85); border: 1px solid rgba(150, 240, 190, 0.35); background: rgba(0, 0, 0, 0.45); border-radius: 6px; }
 `;
 
-export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
+export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRoom = null }) {
   // a flight (src/ui/pilot.js) plugs in here: what E and Q can do at the helm and the vehicles, what's outside the windows, and the frame while flying
   const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null };
   const world = buildWorld(ship3d, data);
@@ -52,11 +52,27 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {} }) {
     return true;
   };
 
+  /** Stand in the room a camera was showing: beside the traveler if they're in it, else mid-room facing its back wall, as the camera looks. */
+  function placeInRoom(roomId, s) {
+    const r = world.rooms[roomId];
+    if (!r) return false;
+    if (s && s.traveler.pos.room === roomId) return nearTraveler(s);
+    const depth = r.axis[0] !== 0 ? r.y[1] - r.y[0] : r.x[1] - r.x[0];
+    const at = roomPoint(r, r.len / 2, depth * 0.7), wall = roomPoint(r, r.len / 2, 0);
+    walker.place(r.id, at[0], at[1]);
+    walker.yaw = Math.atan2(wall[1] - walker.y, wall[0] - walker.x);
+    walker.pitch = -0.05;
+    return true;
+  }
+
   function enter(s) {
     if (on) return;
     on = true;
     document.body.classList.add('walking');
-    if (!placed && s) { nearTraveler(s); placed = true; }
+    // into the room the camera was showing; from a hull or helmet camera, beside the traveler the first time
+    const room = currentRoom && currentRoom();
+    if (room && world.rooms[room] && placeInRoom(room, s)) placed = true;
+    else if (!placed && s) { nearTraveler(s); placed = true; }
     view.helpUntil = performance.now() / 1000 + 9;
     onChange(true);
   }

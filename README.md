@@ -34,7 +34,8 @@ After 30 s without camera input the director fades back to the traveler.
 ### Walking the ship
 
 Press `W` (or pick **Walk the ship** in the camera menu, or open `/?walk`) to
-step into the ship in first person; `Esc` steps back out to the cameras. It is
+step into the ship in first person, in the room the camera was showing (beside
+the traveler if they're in it); `Esc` steps back out to the cameras. It is
 drawn in the same 320×180 pixel style as the camera feeds: each room's back
 wall is its own feed drawing, live, with its furniture standing a little off
 the wall, and through the glass you see the same sky and hull as the hull
