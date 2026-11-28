@@ -19,15 +19,18 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S } from '../flight/craft.js';
+import { neighbors, systemName } from '../space/galaxy.js';
+import { inhabited, stationIn, baseIn } from '../space/ports.js';
+import { drawHyperspace } from '../render/celestial.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy } from '../flight/traffic.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawMap, drawServices, TABS } from '../flight/panels.js';
+import { drawNav, drawMap, drawServices, drawGalaxy, TABS } from '../flight/panels.js';
 import { skyFor } from '../render/sky.js';
-import { hash, strHash, W as FW, H as FH } from '../render/gfx.js';
+import { hash, strHash, hex, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
 import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
@@ -35,7 +38,7 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 
 const HELP = {
-  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', '1 NAVIGATION  2 SYSTEM MAP  O ORBIT LINES  V VIEW', 'ENTER SERVICES (DOCKED)  H HELP  ESC LEAVE THE HELM'],
+  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
   skiff: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L SKIDS', 'R DOCK WITH THE SHIP (UNDER ITS BAY)  N TARGET', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'R STOW (AT THE SHIP\'S LIFT)  N TARGET', '1 NAVIGATION  2 MAP  V VIEW  H HELP  ESC LEAVE (AT THE SHIP)'],
 };
@@ -108,7 +111,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull;
-    session = { scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false };
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false };
     session.at = portAt();
     hooks.outside = outside;
     if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
@@ -286,7 +289,49 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     if (kind === 'rover') return { ...IDLE, yaw: Math.max(-1, Math.min(1, yaw + (k('d') ? 1 : 0) - (k('a') ? 1 : 0))), brake: k(' ') };
     return { pitch, yaw, roll: (k('d') ? 1 : 0) - (k('a') ? 1 : 0), side: (k('e') ? 1 : 0) - (k('q') ? 1 : 0), up: (k(' ') ? 1 : 0) - (k('c') ? 1 : 0), boost: k('Tab') };
   }
-  const pending = { sc: false, gear: false, launch: false };
+  const pending = { sc: false, gear: false, launch: false, jump: false };
+
+  // ───────── hyperspace ─────────
+  /** The stars round you, for the galaxy map: near enough to see, and which the drive can reach. */
+  function galaxyData() {
+    const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
+    const stars = neighbors(seed, here, 60, data.space).slice(0, 60).map((s) => {
+      const cls = data.space.starClasses[s.cls] || {}, fuel = jumpFuel(s.dist), reach = s.dist <= JUMP_RANGE_LY;
+      const who = inhabited(seed, s), stn = who && stationIn(seed, s.id, data.space), base = who && baseIn(seed, s.id, data.space);
+      const lines = [systemName(seed, s.id), cls.label || s.cls, reach ? `${s.dist.toFixed(1)} ly · ${Math.ceil(fuel * 100)}% of a tank` : `${s.dist.toFixed(1)} ly · out of range`];
+      lines.push(who ? `${factionName(who.faction)}${who.outpost ? ' outpost' : ''}` : 'uninhabited');
+      if (stn) lines.push(`${stn.name} (station)`);
+      if (base) lines.push(`${base.name} on ${base.world}`);
+      lines.push(cls.scoopable ? 'fuel can be scooped' : 'no fuel to scoop here');
+      if (sh.fuel < fuel && reach) lines.push('not enough fuel');
+      return { id: s.id, name: lines[0], pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d: s.dist, fuel, reach, inhabited: !!who, lines };
+    });
+    // how far the fuel aboard goes in one jump
+    let fuelRange = 0;
+    for (let d = 0; d <= JUMP_RANGE_LY; d += 0.5) if (jumpFuel(d) <= sh.fuel) fuelRange = d;
+    // zoomed to the nearest few dozen, or as the pilot set it
+    const fit = Math.max(8, Math.min(60, (stars[Math.min(stars.length - 1, 24)] || { d: 20 }).d * 1.15));
+    return { here: { name: sc.sys.name, pos: here }, stars, range: JUMP_RANGE_LY, fuelRange, view: Math.max(4, Math.min(80, fit * (panel && panel.zoom ? panel.zoom : 1))) };
+  }
+  /** Out of the tunnel into the new system: near its star, in supercruise, from the side you came. */
+  function arrive(dest) {
+    const oldPos = session.scene.sys.pos;
+    const scene = systemScene(session.seed, dest.id, data.space, session.scene.mt);
+    scene.t = session.t;
+    const sh = session.ship, R = scene.star.R;
+    const back = v3.norm(v3.sub(oldPos, scene.sys.pos));
+    const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
+    sh.fr = { kind: 'star' }; sh.p = P;
+    const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
+    const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
+    sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null; sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
+    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star' });
+    profile.jumps = (profile.jumps || 0) + 1;
+    comm('you', `Arrived at ${scene.sys.name}: ${scene.bodies.length - 1} world${scene.bodies.length === 2 ? '' : 's'}${scene.station ? `, ${scene.station.name}` : ''}${scene.bases.length ? `, ${scene.bases[0].name}` : ''}`);
+    say(`${scene.sys.name}`, 3);
+    save();
+  }
+  const tunnelColor = () => (session.ship.jumpTo && data.space.starClasses[session.ship.jumpTo.cls] ? data.space.starClasses[session.ship.jumpTo.cls].color : '#cfe0ff');
   function step(dt) {
     if (!session) return;
     const sc = session.scene;
@@ -309,10 +354,12 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       const c = session[kind];
       if (!c) continue;
       if (c.launch) { launchStep(c, dt); continue; }
-      const inp = c === me ? { ...input(kind, dt), sc: pending.sc, gear: pending.gear, launch: pending.launch } : IDLE;
+      const inp = c === me ? { ...input(kind, dt), sc: pending.sc, gear: pending.gear, launch: pending.launch, jump: pending.jump } : IDLE;
       flyStep(sc, c, inp, dt);
     }
-    pending.sc = false; pending.gear = false; pending.launch = false;
+    pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false;
+    if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
+    if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
     // knocks: the hull takes them
     if (sh.impact) {
       const dmg = damageFor(sh.impact, sh.fr.kind === 'spin');
@@ -466,6 +513,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
   /** The windows, while walking: the world outside, from where the ship is. */
   function outside(ctx, eye, R) {
     if (!session) return;
+    if (session.ship.mode === 'hyper') return drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
     const s = W(session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
@@ -491,6 +539,8 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       if (session.at) o.prompts.push('ENTER SERVICES');
       if (c.mode === 'docked') o.prompts.push('W OR SPACE LAUNCH');
       if (c.mode === 'normal' && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push('G REQUEST DOCKING');
+      if (c.jcharge != null) o.prompts.push('K CANCEL THE JUMP');
+      else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) o.prompts.push(`K JUMP TO ${c.jumpTo.name.toUpperCase()}`);
       if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(c.gear ? 'L GEAR UP, THEN J SUPERCRUISE' : 'J SUPERCRUISE');
       if (c.mode === 'super') o.prompts.push('J DROP TO NORMAL SPACE');
       if (c.mode === 'landed') o.prompts.push('SPACE LIFT OFF');
@@ -543,10 +593,26 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const from = W(session[flying] || session.ship).p;
     if (panel.kind === 'nav') { panel.entries = navEntries(from); drawNav(ctx, panel.entries, panel, session.target, profile.credits); }
     else if (panel.kind === 'map') panel.items = drawMap(ctx, mapData(), panel, session.target);
+    else if (panel.kind === 'galaxy') { panel.gal = galaxyData(); drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo); }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
   }
   const note = (s) => { panel.note = s; panel.noteUntil = now() + 2.5; };
+  function setJump(s) {
+    if (!s.reach) return say(`${s.name} is out of the drive's reach (${JUMP_RANGE_LY} ly)`, 2.5);
+    session.ship.jumpTo = { id: s.id, name: s.name, d: s.d, fuel: s.fuel, cls: s.cls };
+    say(`Jump target: ${s.name}, ${s.d.toFixed(1)} ly. K to jump`, 3);
+  }
   function panelKey(k) {
+    if (panel.kind === 'galaxy') {
+      const list = panel.gal ? panel.gal.stars : [];
+      if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
+      else if (k === 'Enter' && list[panel.sel]) setJump(list[panel.sel]);
+      else if (k === 'Escape' || k === '3') panel = null;
+      else if (k === '+' || k === '=') panel.zoom = (panel.zoom || 1) / 1.5;
+      else if (k === '-' || k === '_') panel.zoom = (panel.zoom || 1) * 1.5;
+      return;
+    }
     if (panel.kind === 'nav' || panel.kind === 'map') {
       const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [];
       if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
@@ -602,7 +668,8 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
     } else {
       cam = camera(c, view);
-      renderer.render(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p)));
+      if (session.ship.mode === 'hyper') drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
+      else renderer.render(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p)));
       if (view !== 'chase') cockpitFrame(ctx, c.kind);
     }
     if (!panel || panel.kind === 'nav') drawHud(ctx, hudOpts(c, cam));
@@ -628,8 +695,14 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const c = cur();
     if (!c) return;
     const sc = session.scene;
-    if (panel && (PANEL_KEYS.includes(k) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map'))) return panelKey(k);
+    if (panel && (PANEL_KEYS.includes(k) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (panel.kind === 'galaxy' && ['3', '+', '=', '-', '_'].includes(k)))) return panelKey(k);
     if (k === '1') { panel = { kind: 'nav', sel: 0 }; return; }
+    if (k === '3') { panel = { kind: 'galaxy', sel: 0 }; return; }
+    if (k === 'k') {
+      if (c.kind !== 'ship') return say('The skiff and the rover have no hyperspace drive', 2);
+      if (session.skiff || session.rover) return say(`Recall the ${session.skiff ? 'skiff' : 'rover'} before jumping`, 3);
+      pending.jump = true; return;
+    }
     if (k === '2') { panel = { kind: 'map', sel: 0 }; return; }
     if (k === 'Enter') { if (session.at && c.kind === 'ship') panel = { kind: 'services', tab: 0, sel: 0, focus: 'menu' }; else say(c.kind === 'ship' ? 'Services are for when you are docked or down on a pad' : 'Services are aboard the ship', 2); return; }
     if (k === 'Escape') {

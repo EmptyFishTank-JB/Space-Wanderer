@@ -25,6 +25,14 @@ export const CHARGE_S = 4;
 export const FUEL_CHARGE = 0.004; // of a tank, to charge the frame-shift drive
 export const FUEL_SC = 0.0009; // of a tank a second in supercruise: about 18 minutes on a full tank
 export const MASS_LOCK_KM = 5;
+export const TANK_T = 64; // the ship's tank, as the voyage's own (t)
+export const JUMP_RANGE_LY = 36;
+export const JUMP_CHARGE_S = 6;
+export const HYPER_S = 10;
+/** Fuel (of a tank) a hyperspace jump of d ly takes: the drive's own curve, 8 t at full range. */
+export const jumpFuel = (d) => (8 * Math.min(1, d / JUMP_RANGE_LY) ** 2.45) / TANK_T;
+// scooping: in the zone round a scoopable star (3.5 radii in), fuel comes in faster the deeper you go, and so does the heat
+const SCOOP_OUT = 3.5, SCOOP_IN = 1.3, SCOOP_MAX = 0.012, HEAT_IN = 0.055, COOL = 0.03;
 const DROP_KM = 1500; // near the station at under this distance and 1000 km/s: a safe drop
 const SAFE_DROP_KMS = 1000;
 
@@ -136,7 +144,39 @@ export function flyStep(scene, c, input, dt) {
   c.shake = Math.max(0, c.shake - dt);
   c.flash = Math.max(0, c.flash - dt);
   if (c.kind === 'rover') return drive(scene, c, input, dt);
+  if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
   const S = c.spec;
+  // ── the hyperspace drive: a target star, a longer charge, then away ──
+  if (input.jump && S.sc) {
+    const W0 = toWorld(scene, c.fr, c.p);
+    if (c.jcharge != null) { c.jcharge = null; say(c, 'Hyperspace jump cancelled', 1.5); }
+    else if (!c.jumpTo) say(c, 'No jump target: pick a star on the galaxy map (3)');
+    else if (c.mode !== 'normal' && c.mode !== 'super') say(c, c.mode === 'charging' ? 'The drive is charging for supercruise' : 'Not from here');
+    else if (c.fr.kind === 'station' || (scene.station && v3.len(v3.sub(W0, scene.station.c)) < MASS_LOCK_KM)) say(c, 'Mass locked: clear of the station first');
+    else if (c.gear) say(c, 'Raise the landing gear first (L)');
+    else if (c.fuel !== undefined && c.fuel < c.jumpTo.fuel) say(c, `Not enough fuel for ${c.jumpTo.name}: it takes ${Math.ceil(c.jumpTo.fuel * 100)}%`);
+    else { c.jcharge = 0; say(c, `Hyperspace jump to ${c.jumpTo.name}: charging`, JUMP_CHARGE_S); }
+  }
+  if (c.jcharge != null) {
+    c.jcharge += dt;
+    c.shake = Math.max(c.shake, 0.25 * c.jcharge / JUMP_CHARGE_S);
+    if (c.jcharge >= JUMP_CHARGE_S) {
+      c.jcharge = null; c.mode = 'hyper'; c.hyperT = 0; c.flash = 0.8; c.v = [0, 0, 0];
+      if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - c.jumpTo.fuel);
+      return;
+    }
+  }
+  // ── scooping, and the heat that comes with it ──
+  if (c.fuel !== undefined) {
+    const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
+    const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
+    c.scoop = c.mode === 'super' || c.mode === 'normal' ? k : 0;
+    if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * c.scoop * c.scoop * dt);
+    const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
+    c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 - COOL * (1 - hot * 0.5)) * dt));
+    if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, 'Heat critical: pull away from the star', 1.5); }
+    else c.overheat = false;
+  }
   let W = toWorld(scene, c.fr, c.p);
   // the right frame for where we are
   const want = frameFor(scene, c, W);

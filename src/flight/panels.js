@@ -115,6 +115,48 @@ export function drawMap(ctx, map, ui, target) {
   return items;
 }
 
+// ───────── the galaxy map: the stars round you, for a hyperspace jump ─────────
+/**
+ * gal: { here: { name, pos }, stars: [{ id, name, pos, color, d (ly), fuel (of a tank), reach, lines: [...] }], range (ly), fuel (of a tank) }
+ * ui: { sel }. Seen from above the galactic plane; each star's height above or below it a stalk.
+ */
+export function drawGalaxy(ctx, gal, ui, jumpTo) {
+  rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95);
+  text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
+  const cx = 104, cy = 94, K = 80 / gal.view;
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 18, 212, H - 28); ctx.clip();
+  const at = (p) => { const dx = p[0] - gal.here.pos[0], dy = p[1] - gal.here.pos[1], dz = p[2] - gal.here.pos[2]; return { x: cx + dx * K, y: cy - dy * K - dz * K * 0.5, by: cy - dy * K }; };
+  // the drive's range, and how far the fuel in the tank will take you
+  for (const [r, c, step] of [[gal.range, [50, 90, 70], 0.04], [gal.fuelRange, [120, 100, 50], 0.07]]) {
+    if (!(r > 0)) continue;
+    for (let a = 0; a < Math.PI * 2; a += step) px(ctx, c, cx + Math.cos(a) * r * K, cy + Math.sin(a) * r * K * 0.9);
+  }
+  rect(ctx, GREEN, cx - 1, cy - 1, 3, 3);
+  ui.sel = Math.max(0, Math.min(gal.stars.length - 1, ui.sel || 0));
+  gal.stars.forEach((s, i) => {
+    const q = at(s.pos);
+    s.at = [q.x, q.y];
+    if (q.x < 0 || q.x >= 212 || q.y < 10 || q.y >= H - 10) return;
+    line(ctx, [40, 50, 60], q.x, q.by, q.x, q.y, 0.6);
+    const c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
+    rect(ctx, c, Math.round(q.x), Math.round(q.y), s.inhabited ? 2 : 1, s.inhabited ? 2 : 1);
+    const isJump = s.id === (jumpTo && jumpTo.id);
+    if (isJump) { for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, AMBER, q.x + dx, q.y + dy); line(ctx, [120, 110, 70], cx, cy, q.x, q.y, 0.5); }
+    if (i === ui.sel) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, q.x + dx * 4 - (dx > 0 ? 1 : 0), q.y + dy * 4, 2, 1); rect(ctx, WHITE, q.x + dx * 4, q.y + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
+    if (i === ui.sel || isJump || (s.inhabited && s.reach)) text(ctx, s.name.split(' ')[0].toUpperCase().slice(0, 8), q.x + 4, q.y - 2, i === ui.sel ? WHITE : isJump ? AMBER : [90, 110, 100]);
+  });
+  ctx.restore();
+  panel(ctx, 214, 14, 102, 150, 0.85);
+  const s = gal.stars[ui.sel];
+  if (s) {
+    let yy = 18;
+    s.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !s.reach && i === 2 ? RED : DIM); yy += 7; } if (i === 1) yy += 2; });
+  }
+  if (!gal.stars.length) text(ctx, 'NO STARS IN RANGE', 8, 20, DIM);
+  text(ctx, `${Math.round(gal.view)} LY ACROSS · + - ZOOM`, 4, 11, DIM);
+  text(ctx, 'UP/DOWN SELECT  ENTER SET JUMP  K JUMP  3 CLOSE', 4, H - 8, DIM);
+}
+
 // ───────── a port's services ─────────
 export const TABS = ['MISSIONS', 'ACTIVE', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
 /** svc: { port, board, active, profile, note }; ui: { tab, sel, focus ('menu' | 'list') }. */
