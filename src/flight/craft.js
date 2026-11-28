@@ -195,6 +195,7 @@ export function flyStep(scene, c, input, dt) {
     if (!S.sc) say(c, `${S.name[0].toUpperCase()}${S.name.slice(1)} has no frame-shift drive`);
     else if (c.mode === 'super') dropOut(scene, c, W);
     else if (c.mode === 'charging') { c.mode = 'normal'; say(c, 'Frame-shift charge cancelled', 1.5); }
+    else if (c.fsdCool > scene.t) say(c, `The frame-shift drive is cooling: ${Math.ceil(c.fsdCool - scene.t)} s`);
     else if (c.fr.kind === 'station') say(c, 'Mass locked: inside the station');
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < MASS_LOCK_KM) say(c, 'Mass locked: too close to the station');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');

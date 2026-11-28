@@ -170,7 +170,8 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 ### Still to come
 
-- More of combat: more weapons (and buying them), shield strength by ship, cargo to fight over and canisters left in the wreck, the interdiction as a contest rather than a countdown.
+- **The interdiction is a contest:** an escape vector off your nose that drifts. Hold your nose on it to fill your bar before the pirate fills theirs. Win and you stay in supercruise. Lose and you're dragged out with a knock to the hull and the drive cooling down. Drop out yourself (J) to face them without the damage.
+- More of combat: more weapons (and buying them), shield strength by ship, cargo to fight over and canisters left in the wreck.
 - People to meet aboard stations and at settlements, and walking off the ship.
 - Hyperspace jumps of your own, with a galaxy map to plot them on; the record already keeps missions per system.
 - A commodity market between the ports, and cargo.

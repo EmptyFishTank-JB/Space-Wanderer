@@ -509,6 +509,21 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
   function encounters(dt) {
     const sc = session.scene, sh = session.ship;
     if (flying === 'rover' || sh.mode === 'docked' || sh.mode === 'landed' || sh.mode === 'hyper') return;
+    if (sh.mode === 'super' && session.interdict && !session.interdict.drop) {
+      const it = session.interdict;
+      if (it && !it.drop) {
+        // the tug of war: hold the nose on the escape vector while they pull
+        const w = W(sh), off = Math.acos(Math.max(-1, Math.min(1, v3.dot(w.f, it.esc))));
+        it.esc = v3.norm(v3.add(it.esc, v3.mul(it.drift, dt * 0.22)));
+        if (off < 0.35) it.me += dt * (0.07 + 0.13 * (1 - off / 0.35));
+        it.them += dt * 0.07 * (1 + profile.notoriety * 0.05);
+        if (it.me >= 1) { comm(it.name, 'Slippery. Next time.'); say('You broke free of the interdiction', 3); session.interdict = null; session.calm = 0; session.scT = 0; }
+        else if (it.them >= 1) { it.drop = true; pending.sc = true; sh.hull = Math.max(0, sh.hull - 0.04); sh.fsdCool = sc.t + 12; sh.shake = 1; say('Interdicted: pulled out of supercruise. The drive needs a moment', 4); }
+      }
+      return;
+    }
+    // pulled out, or you dropped out to face them: here they come
+    if (sh.mode !== 'super' && session.interdict) return spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
     const here = W(sh).p, st = sc.station;
     if (st && v3.len(v3.sub(here, st.c)) < 40) return;
     if (session.fighters.some((f) => f.role === 'pirate')) return;
@@ -518,17 +533,21 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1);
     if (sh.mode === 'super') {
       session.scT += dt;
-      if (!session.interdict && session.scT > 45 && Math.random() < (perMin / 60) * dt) {
-        session.interdict = { t: session.t, name: makeFighter(sc, 'pirate', `${session.systemId}:${Math.floor(session.t)}`, sh, [1, 0, 0], 3, [1, 0, 0]).name };
-        comm(session.interdict.name, 'Drop your cargo. Or don\'t, and we\'ll take it off the wreck.');
-        say(`Interdiction: ${session.interdict.name} is pulling you out of supercruise`, 4);
-      }
-      if (session.interdict && session.t - session.interdict.t > 4) { pending.sc = true; session.interdict.drop = true; }
+      if (!session.interdict && session.scT > 45 && Math.random() < (perMin / 60) * dt) startInterdiction();
       return;
     }
     session.scT = 0;
-    const due = session.interdict && session.interdict.drop;
-    if (due || Math.random() < (perMin / 60) * dt) spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
+    if (Math.random() < (perMin / 60) * dt) spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
+  }
+  /** A pirate reaches for you in supercruise: an escape vector off your nose to hold, a contest to win or lose. */
+  function startInterdiction() {
+    const sc = session.scene, sh = session.ship, w = W(sh);
+    const a = Math.random() * Math.PI * 2, perp = v3.add(v3.mul(w.r, Math.cos(a)), v3.mul(w.u, Math.sin(a)));
+    const esc = v3.norm(v3.add(v3.mul(w.f, Math.cos(0.9)), v3.mul(perp, Math.sin(0.9))));
+    const name = makeFighter(sc, 'pirate', `${session.systemId}:${Math.floor(session.t)}`, sh, [1, 0, 0], 3, [1, 0, 0]).name;
+    session.interdict = { t: session.t, name, esc, drift: v3.norm(v3.cross(esc, w.f)), me: 0, them: 0 };
+    comm(name, 'Drop your cargo. Or don\'t, and we\'ll take it off the wreck.');
+    say('Interdiction! Hold the escape vector, or J to drop and fight', 5);
   }
   function spawnPirates(n) {
     const sc = session.scene, sh = session.ship, here = W(sh).p;
@@ -935,7 +954,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     get flying() { return flying; },
     get panel() { return panel; },
     start, end, takeHelm, boardSkiff, boardRover, step, renderer, profile, accept, setTarget, press: onKey,
-    spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; },
+    spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
   };
