@@ -216,7 +216,7 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, 'ENTER REPAIR', X, Y + 136, AMBER);
   } else if (tab === 'PILOT') {
     const rk = rankOf(profile.earned);
-    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], ['', DIM], ['STANDING', GREEN]];
+    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], ['', DIM], ['STANDING', GREEN]];
     for (const [f, v] of Object.entries(profile.standing)) lines.push([`${factionName(f).toUpperCase()}: ${standingWord(v).toUpperCase()} (${v > 0 ? '+' : ''}${v})`, DIM]);
     if (!Object.keys(profile.standing).length) lines.push(['NO ONE KNOWS YOU YET', DIM]);
     lines.forEach(([s, c], i) => text(ctx, s, X, Y + i * 8, c));

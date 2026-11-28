@@ -89,6 +89,7 @@ export class SpaceRenderer {
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
     tm('things', t0);
+    this.beams(o);
     this.dust(o);
     this.compose(ctx, o, air);
   }
@@ -596,6 +597,20 @@ export class SpaceRenderer {
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
   }
 
+  // ───────── fire ─────────
+  /** Laser beams, bright lines from the guns to what they hit, behind anything nearer. */
+  beams(o) {
+    const { cam } = o, R = this.R, f = cam.f, r = cam.r, u = cam.u;
+    const view = (p) => { const d = v3.sub(p, cam.p); return [v3.dot(d, r), v3.dot(d, u), v3.dot(d, f)]; };
+    for (const b of o.beams || []) {
+      for (const w of [-1, 0, 1]) {
+        const off = w ? v3.mul(cam.u, w * 0.0004) : [0, 0, 0];
+        this.orbitSeg(view(v3.add(b.from, off)), view(v3.add(b.to, off)), w ? b.c : [255, 255, 240], w ? 0.6 : 0.95, R.color, R.depth);
+      }
+      if (b.hit) this.flashes.push({ p: b.to, k: 0.35 });
+    }
+  }
+
   // ───────── motion ─────────
   /** Dust drifting past in normal space; in supercruise, streaks pouring by. */
   dust(o) {
@@ -667,6 +682,16 @@ export class SpaceRenderer {
     if (s && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
       const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
       if (seen) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glow(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
+    }
+    // ships blowing up: a flash, a fireball, debris flung out
+    for (const b of o.booms || []) {
+      const sp = SpaceRenderer.project(o.cam, b.p);
+      if (!sp) continue;
+      const k = Math.max(0, 1 - b.age / 2.5), sz = Math.min(90, (FOCAL * (b.size / 1000)) / Math.max(1e-4, sp.z) * (1 + b.age * 2) + 4);
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, [255, 170, 80], sp.x, sp.y, sz * 1.6, 0.8 * k); glow(ctx, [255, 255, 220], sp.x, sp.y, sz * 0.5, k * (b.age < 0.4 ? 1 : 0.4));
+      for (let i = 0; i < 26; i++) { const a = hash(i, 1, 91) * TAU, sp2 = (0.3 + hash(i, 2, 91)) * sz * 1.4 * Math.min(1, b.age * 1.5); rect(ctx, i % 3 ? [255, 200, 120] : [180, 180, 190], sp.x + Math.cos(a) * sp2, sp.y + Math.sin(a) * sp2 * 0.8, 1, 1, k); }
+      ctx.globalCompositeOperation = 'source-over';
     }
     // ships jumping in and out: a flash where they come and go
     for (const fl of this.flashes) {

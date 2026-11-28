@@ -125,6 +125,21 @@ close round a scoopable star (O, B, A, F, G, K or M) in supercruise to scoop:
 the closer you go, the faster the tank fills and the hotter the ship runs.
 Past full heat the hull starts to burn.
 
+Space has its dangers. Away from the station, and more often in systems where
+nobody lives, pirates find you. In supercruise one can pull you out (a few
+seconds' warning) and come up behind you. Your ship has two forward lasers
+(click with the mouse captured, or hold `B`; they draw on a weapons capacitor
+that recharges) and a shield over the hull. The shield comes back a few
+seconds after the last hit, a downed one takes longer. `Z` targets the nearest
+threat, and the target panel shows its shield, its hull and any bounty.
+Pirates press an attack, break off when they get close, come round again, and
+run when they're badly hurt. A wanted ship you destroy earns its bounty, paid
+when you next dock in that system. Shoot a clean ship (one of the station's
+visitors, say) and there's a bounty on you there: the station won't let you
+dock, and its patrols come for you. Kill one and your notoriety rises (it
+wears off). If your ship is destroyed the insurer gets you back, for a fee,
+and the bounties you hadn't claimed are lost.
+
 | Input | Ship and skiff | Rover |
 |---|---|---|
 | mouse (click to capture it), arrows | pitch and yaw | steer (←/→) |
@@ -138,6 +153,8 @@ Past full heat the hull starts to burn.
 | `N`, `Shift`+`N` | next, previous target | next target |
 | `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump) | the same |
 | `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |
+| click (mouse captured), `B` | fire the lasers | |
+| `Z` | target the nearest threat | |
 | `O` | orbit lines on or off | |
 | `Enter` | the port's services, docked or on a settlement's pad | |
 | `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |
@@ -236,7 +253,8 @@ src/flight/           flying in the system yourself — the physics is pure, no 
   traffic.js          ships coming and going at the station, each visit a pure function of time
   missions.js         the ports' boards and what each kind of mission takes
   career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull
-  panels.js           the navigation list, the system map, a port's services
+  panels.js           the navigation list, the system map, the galaxy map, a port's services
+  combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
