@@ -187,7 +187,18 @@ export function drawHud(ctx, o) {
   }
   // taking hits: the shield flares blue, the hull red
   if (o.hit) { for (let i = 0; i < 6; i++) { const a = (o.hit === 'shield' ? 0.05 : 0.08) * (1 - i / 6); const col = o.hit === 'shield' ? [110, 170, 255] : [255, 70, 50]; rect(ctx, col, 0, i * 2, W, 2, a); rect(ctx, col, 0, H - i * 2 - 2, W, 2, a); rect(ctx, col, i * 2, 0, 2, H, a); rect(ctx, col, W - i * 2 - 2, 0, 2, H, a); } }
-  if (o.interdict && Math.sin(t * 8) > -0.4) { const s5 = `INTERDICTION: ${o.interdict.name.toUpperCase()}`; box(ctx, W / 2 - textWidth(s5) / 2 - 3, 40, textWidth(s5) + 6, 9); text(ctx, s5, W / 2 - textWidth(s5) / 2, 42, RED); }
+  if (o.interdict) {
+    // the contest: your bar and theirs, and the escape vector to hold your nose on
+    const it = o.interdict, s5 = `INTERDICTION: ${it.name.toUpperCase()}`, bw = 80;
+    const Y = 104, bx2 = Math.max(W / 2 - 46, W / 2 - textWidth(s5) / 2 - 3);
+    box(ctx, Math.min(W / 2 - 46, bx2), Y, Math.max(92, textWidth(s5) + 6), 26);
+    if (Math.sin(t * 8) > -0.4) text(ctx, s5, W / 2 - textWidth(s5) / 2, Y + 2, RED);
+    text(ctx, 'YOU', W / 2 - 44, Y + 11, BLUE); rect(ctx, DIM, W / 2 - 28, Y + 12, bw * 0.8, 3, 0.35); rect(ctx, BLUE, W / 2 - 28, Y + 12, Math.round(bw * 0.8 * Math.min(1, it.me)), 3);
+    text(ctx, 'THEM', W / 2 - 44, Y + 18, RED); rect(ctx, DIM, W / 2 - 28, Y + 19, bw * 0.8, 3, 0.35); rect(ctx, RED, W / 2 - 28, Y + 19, Math.round(bw * 0.8 * Math.min(1, it.them)), 3);
+    const s6 = screenOf(cam, v3.add(cam.p, v3.mul(it.esc, 1e5)));
+    if (s6.on) { for (let a = 0; a < Math.PI * 2; a += 0.4) px(ctx, BLUE, s6.x + Math.cos(a) * 6, s6.y + Math.sin(a) * 6); text(ctx, 'ESCAPE', s6.x - 11, s6.y + 9, BLUE); }
+    else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
+  }
   // the reticle
   rect(ctx, GREEN, W / 2 - 5, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2 + 3, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2, H / 2 - 5, 1, 3, 0.7); rect(ctx, GREEN, W / 2, H / 2 + 3, 1, 3, 0.7);
 
