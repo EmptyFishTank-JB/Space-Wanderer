@@ -73,6 +73,25 @@ export function drawHud(ctx, o) {
   if (v3.len(W0) < scene.star.R * 1.6) flags.push(['HEAT', RED]);
   if (c.kind !== 'rover') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
+  // fuel and hull
+  let by0 = 22 + flags.length * 9;
+  for (const [lab, v] of [['FUEL', c.fuel], ['HULL', c.hull]]) {
+    if (v === undefined) continue;
+    const low = v < (lab === 'FUEL' ? 0.2 : 0.4);
+    box(ctx, 2, by0 - 1, 52, 8);
+    text(ctx, lab, 4, by0, low && Math.sin(t * 6) > 0 ? RED : DIM);
+    rect(ctx, DIM, 22, by0 + 1, 30, 3, 0.35); rect(ctx, low ? RED : GREEN, 22, by0 + 1, Math.max(0, Math.round(30 * v)), 3);
+    by0 += 9;
+  }
+  // the comms: the station, traffic, the people you carry
+  const lines2 = (o.comms || []).slice(-4);
+  lines2.forEach((m, i) => {
+    const a = clamp01(1.4 - m.age / 14);
+    if (a <= 0) return;
+    const s2 = `${m.who.toUpperCase()}: ${m.text.toUpperCase()}`.slice(0, 64);
+    box(ctx, 2, H - 64 + (i - lines2.length + 4) * 8, textWidth(s2) + 6, 8);
+    text(ctx, s2, 5, H - 63 + (i - lines2.length + 4) * 8, m.who === 'you' ? GREEN : [180, 210, 230], a);
+  });
 
   // ── right: throttle and speed ──
   const speed = c.mode === 'super' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
@@ -112,14 +131,18 @@ export function drawHud(ctx, o) {
     const tw = Math.max(...l.map(textWidth)) + 28;
     box(ctx, 2, H - 27, tw, 25);
     l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7, i ? DIM : AMBER));
-    // the compass: where the target lies off the nose; a solid dot ahead, a hollow one behind
-    const cx = 12, cy = H - 15, dd = v3.norm(v3.sub(tg.p, cam.p));
-    let dx = v3.dot(dd, cam.r), dy = -v3.dot(dd, cam.u);
-    const ahead = v3.dot(dd, cam.f) > 0, l2 = Math.hypot(dx, dy) || 1;
-    if (!ahead) { dx /= l2; dy /= l2; }
-    for (let a = 0; a < Math.PI * 2; a += 0.35) px(ctx, DIM, cx + Math.cos(a) * 8, cy + Math.sin(a) * 8);
-    const qx = Math.round(cx + dx * 7), qy = Math.round(cy + dy * 7);
-    if (ahead) rect(ctx, AMBER, qx - 1, qy - 1, 3, 3); else { px(ctx, AMBER, qx - 1, qy); px(ctx, AMBER, qx + 1, qy); px(ctx, AMBER, qx, qy - 1); px(ctx, AMBER, qx, qy + 1); }
+    // the compass: where the target lies off the nose. A solid dot when it's in front of you,
+    // a hollow ring when it's behind (pushed to the rim, on the side to turn toward)
+    const cx = 12, cy = H - 15, dd = v3.norm(v3.sub(tg.p, cam.p)), nose = o.nose || cam;
+    let dx = v3.dot(dd, nose.r), dy = -v3.dot(dd, nose.u);
+    const ahead = v3.dot(dd, nose.f) > 0, l2 = Math.hypot(dx, dy) || 1;
+    if (!ahead) { dx /= l2; dy /= l2; if (l2 < 1e-6) { dx = 0; dy = 1; } }
+    ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(cx + 0.5, cy + 0.5, 9.5, 0, Math.PI * 2); ctx.fill();
+    for (let a = 0; a < Math.PI * 2; a += 0.3) px(ctx, DIM, cx + Math.cos(a) * 9, cy + Math.sin(a) * 9);
+    px(ctx, DIM, cx, cy, 0.5);
+    const qx = Math.round(cx + dx * 6), qy = Math.round(cy + dy * 6);
+    if (ahead) { rect(ctx, AMBER, qx - 1, qy - 1, 3, 3); px(ctx, [255, 240, 200], qx, qy); }
+    else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, AMBER, qx + ox, qy + oy);
     // a safe drop at the station
     if (c.mode === 'super' && tg.kind === 'station' && d < 1500 && c.sc < 1000 && Math.sin(t * 6) > -0.3) {
       const s3 = 'SAFE DROP: J';
@@ -130,6 +153,7 @@ export function drawHud(ctx, o) {
   // the slot and the pad, when they matter
   if (o.slot) { const s = screenOf(cam, o.slot); if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z)), GREEN, 0.9); text(ctx, 'SLOT', s.x - 7, s.y - Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z)) - 8, GREEN); } else rimArrow(ctx, s.a, GREEN, 'SLOT'); }
   if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
+  for (const mk of o.marks || []) { const s = screenOf(cam, mk.p); if (!s.on) continue; const x = Math.round(s.x), y = Math.round(s.y); for (const [dx, dy] of [[0, -3], [-3, 0], [3, 0], [0, 3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(ctx, [240, 170, 110], x + dx, y + dy, 0.9); text(ctx, mk.label.toUpperCase().slice(0, 20), x + 6, y - 2, [240, 170, 110], 0.8); }
   if (o.home) { const s = screenOf(cam, o.home.p); if (s.on) brackets(ctx, s.x, s.y, 5, GREEN, 0.8); else rimArrow(ctx, s.a, GREEN, o.home.label); }
 
   // ── the scanner: what's near, in a flat ellipse below the view ──

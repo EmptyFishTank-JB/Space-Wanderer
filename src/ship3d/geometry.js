@@ -23,12 +23,13 @@ export function station(stations, x) {
 /**
  * Cross-section outline (y, z) at a station, counter-clockwise, centered on
  * the part's own axis. 'hex' is a flattened hexagon (sharp flanks, flat deck
- * and keel); 'box' is a chamfered box for superstructure.
+ * and keel); 'flatdeck' is a wide flat top deck over a narrower hanging
+ * belly; 'box' is a chamfered box for superstructure.
  */
 export function profile(kind, st) {
   const { b, zk, zt } = st;
   const h = zt - zk;
-  if (kind === 'krait') {
+  if (kind === 'flatdeck') {
     // flat, wide top deck with a short chine; the belly hangs below it, narrower
     const c = Math.min(0.8, h * 0.4);
     return [[b, zt], [b, zt - c], [0.62 * b, zk + 0.42 * h], [0.52 * b, zk], [-0.52 * b, zk], [-0.62 * b, zk + 0.42 * h], [-b, zt - c], [-b, zt]];

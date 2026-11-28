@@ -73,10 +73,27 @@ export function systemScene(seed, systemId, space, mt) {
     const body = out.byId[base.body];
     const h = strHash(base.id || base.name);
     const lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
-    out.bases.push({ ...base, lat, lon, bodyId: body.id });
+    out.bases.push(siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
   advance(out, mt);
   return out;
+}
+
+/**
+ * A settlement's ground: a level field for its pads and buildings (the world's
+ * relief is leveled there, so the gear and the wheels stand on it too), its
+ * own frame on the ground (f, r, u body-fixed), and four pads in a row.
+ */
+export const BASE_PAD_R = 0.09; // km
+function siteOf(base, body) {
+  const n = atLatLon(body, base.lat, base.lon);
+  const h = relief(body, n);
+  body.flats = [{ n, r: 1.3, h }];
+  const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
+  const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
+  const at = (x, y) => v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(f, x), v3.mul(r, y)), 1 / body.R))); // km along the ground
+  const pads = [-0.33, -0.11, 0.11, 0.33].map((y, i) => ({ n: i + 1, nb: at(-0.18, y), r: BASE_PAD_R }));
+  return { ...base, nb: n, f, r, u: n, h, pads };
 }
 
 /** Move the system on to mission time mt: every world along its orbit and turned on its axis, the station with its host. */
@@ -119,6 +136,16 @@ export function fromBody(body, dir) { return rotate(dir, body.axis, body.spin); 
  */
 export function relief(body, n) {
   if (!body.relief) return 0;
+  const raw = rawRelief(body, n);
+  if (!body.flats) return raw;
+  let h = raw;
+  for (const fl of body.flats) {
+    const d = Math.acos(Math.max(-1, Math.min(1, v3.dot(n, fl.n)))) * body.R; // km along the ground
+    if (d < fl.r * 2.2) { const k = Math.min(1, Math.max(0, (fl.r * 2.2 - d) / (fl.r * 1.2))); h = h + (fl.h - h) * k * k * (3 - 2 * k); }
+  }
+  return h;
+}
+function rawRelief(body, n) {
   const s = body.seed, R = body.relief, [x, y, z] = n;
   const big = fbm3(x * 3 + 11, y * 3 + 7, z * 3, s, 4) - 0.5;
   const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5;
@@ -185,8 +212,9 @@ export function stationClear(q, e = [20, 20, 20]) {
 export const inDrum = (q) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.abs(q[1]) < STATION.R * 0.92 && Math.abs(q[2]) < STATION.R * 0.92;
 export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.hangar.y[1] && Math.abs(q[2]) < STATION.hangar.z[1];
 
-/** Pads with someone else's ship on them (never assigned). */
+/** Pads with someone else's ship on them (never assigned), and the pads kept for you (traffic uses the rest). */
 export const PARKED = [3, 6, 7];
+export const GUEST = [1, 4];
 /** The landing pads: on the hangar's floor (−z), in two rows of four. Each: { n, c: station-local center (m), r }. */
 export const PADS = (() => {
   const out = [];

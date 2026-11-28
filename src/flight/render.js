@@ -14,7 +14,7 @@ import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, strHash } from 
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid } from './world3d.js';
-import { stationMesh, skiffMesh, roverMesh } from './models.js';
+import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh } from './models.js';
 import { groundGrids, CELLS } from './ground.js';
 import { shipModel } from '../render/hull3d.js';
 
@@ -71,6 +71,7 @@ export class SpaceRenderer {
     const R = this.R, { scene, cam } = o;
     R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);
     this.o = o;
+    this.flashes = [];
     const air = this.skyFill(o);
     this.drawSky(o, air);
     // the worlds, farthest first
@@ -84,6 +85,7 @@ export class SpaceRenderer {
       this.sphere(b, o, near && near.body === b, air);
     }
     tm('worlds', t0); t0 = performance.now();
+    if (o.orbits !== false && !(air && air.k > 0.15)) this.orbits(o);
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
     tm('things', t0);
@@ -343,6 +345,63 @@ export class SpaceRenderer {
     }
   }
 
+  /**
+   * Orbit lines: each planet's path round the star, each moon's round its
+   * planet, the station's round its host. Faint, behind any world in front of
+   * them, only for the orbits big enough on screen to read, and not for the
+   * world you're right beside (its line would cut straight across the view).
+   * The target's is brighter.
+   */
+  orbits(o) {
+    const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth;
+    const f = cam.f, r = cam.r, u = cam.u;
+    const rings = [];
+    for (const b of scene.bodies) {
+      if (b.kind === 'star' || !b.b) continue;
+      const par = b.b.parent && scene.byId[b.b.parent] && b.b.parent !== 'star' ? scene.byId[b.b.parent] : scene.star;
+      const off = v3.sub(b.c, par.c);
+      rings.push({ id: b.id, c: par.c, rad: Math.hypot(off[0], off[1]), z: 0, body: b, col: par === scene.star ? [80, 110, 140] : [96, 120, 128], a: par === scene.star ? 0.5 : 0.42 });
+    }
+    const st = scene.station;
+    if (st) rings.push({ id: 'station', c: scene.byId[st.host].c, rad: Math.hypot(st.off[0], st.off[1]), z: st.off[2], body: null, near: st.c, col: [110, 160, 120], a: 0.5 });
+    const N = 180;
+    for (const g of rings) {
+      const dc = v3.len(v3.sub(cam.p, g.c)), ang = g.rad / Math.max(dc, 1e-6);
+      if (ang < 0.004) continue; // too small to read from here
+      // right beside the thing on this orbit: leave its line off
+      const at = g.body ? g.body.c : g.near, nearR = g.body ? g.body.R * 30 : 300;
+      if (v3.len(v3.sub(cam.p, at)) < nearR) continue;
+      const k = clamp01((ang - 0.004) / 0.03) * (g.id === o.target ? 1.6 : 1) * g.a;
+      const c = g.id === o.target ? [220, 190, 120] : g.col;
+      let prev = null;
+      for (let i = 0; i <= N; i++) {
+        const a = (i / N) * TAU;
+        const dx = g.c[0] + g.rad * Math.cos(a) - cam.p[0], dy = g.c[1] + g.rad * Math.sin(a) - cam.p[1], dz = g.c[2] + g.z - cam.p[2];
+        const P = [dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2], dx * f[0] + dy * f[1] + dz * f[2]];
+        if (prev) this.orbitSeg(prev, P, c, k, col, dep);
+        prev = P;
+      }
+    }
+  }
+  /** One piece of an orbit line, view space (km), cut at the near plane, behind whatever is nearer. */
+  orbitSeg(A, B, c, a, col, dep) {
+    const NZ = 1e-4;
+    if (A[2] < NZ && B[2] < NZ) return;
+    if (A[2] < NZ || B[2] < NZ) { const s = (NZ - A[2]) / (B[2] - A[2]), X = [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s, NZ]; if (A[2] < NZ) A = X; else B = X; }
+    const ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
+    if ((ax < 0 && bx < 0) || (ay < 0 && by < 0) || (ax >= W && bx >= W) || (ay >= H && by >= H)) return;
+    const n = Math.min(700, Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)))));
+    const iza = 1 / (A[2] * 1000), izb = 1 / (B[2] * 1000);
+    for (let s = 0; s < n; s++) {
+      const t2 = s / n, x = Math.floor(ax + (bx - ax) * t2), y = Math.floor(ay + (by - ay) * t2);
+      if (x < 0 || y < 0 || x >= W || y >= H) continue;
+      const k = y * W + x;
+      if (dep[k] > iza + (izb - iza) * t2) continue; // something nearer is in the way
+      const p = col[k];
+      col[k] = pack([(p & 255) + (c[0] - (p & 255)) * a, ((p >>> 8) & 255) + (c[1] - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (c[2] - ((p >>> 16) & 255)) * a]);
+    }
+  }
+
   /** A world too far to show a disc: a point of light, brighter for bigger, waxing with its phase. */
   speck(b, o, sx, sy, pr, cz) {
     const x = Math.floor(sx), y = Math.floor(sy);
@@ -490,8 +549,18 @@ export class SpaceRenderer {
   // ───────── the craft ─────────
   model(m, o) {
     const { cam, t } = o, R = this.R;
-    const d = v3.mul(v3.sub(cam.p, m.p), 1000);
-    if (v3.len(d) > 40000) return;
+    const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
+    if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
+    if (dm > (m.mesh === 'base' ? 150000 : 40000)) {
+      // too far to see its shape: a point of light, if it's near enough to catch the eye
+      if (m.mesh === 'base' || dm > 3e9) return;
+      const z = -v3.dot(d, cam.f);
+      if (z <= 0) return;
+      const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
+      if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
+      this.R.color[y * W + x] = pack(m.sc ? [170, 200, 255] : mul([220, 220, 230], clamp01(0.4 + 40000 / dm)));
+      return;
+    }
     const loc = (v) => [v3.dot(v, m.f), v3.dot(v, m.r), v3.dot(v, m.u)];
     const q = loc(d);
     R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
@@ -511,11 +580,14 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : roverMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'canister' ? canisterMesh() : markerMesh();
+      const blink = Math.sin(t * 4) > 0;
       for (const p of mesh) {
         if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
         let c;
-        if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * (m.thrust || 0)) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
+        if (p.tag === 'padring' && m.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
+        else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
+        else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
         else if (p.kind === 'glass') c = mul(p.c, 0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
         R.poly(p.pts, null, { color: pack(c) });
@@ -595,6 +667,14 @@ export class SpaceRenderer {
     if (s && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
       const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
       if (seen) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glow(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
+    }
+    // ships jumping in and out: a flash where they come and go
+    for (const fl of this.flashes) {
+      const sp = SpaceRenderer.project(o.cam, fl.p);
+      if (!sp) continue;
+      ctx.globalCompositeOperation = 'lighter';
+      glow(ctx, [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glow(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
+      ctx.globalCompositeOperation = 'source-over';
     }
     if (c && c.mode === 'super') { ctx.fillStyle = 'rgba(40,80,170,0.10)'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(ctx, [60, 110, 220], 0, 0, W, i, 0.012); }
     if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }

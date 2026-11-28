@@ -1,0 +1,148 @@
+// The lived-in system: traffic at the station, the settlement's pads, the
+// missions board, your record, fuel and the hull.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { data, fresh } from './helpers.mjs';
+import { systemScene, v3, relief, PADS, PARKED, GUEST, fromBody } from '../src/flight/world3d.js';
+import { makeCraft, flyStep, requestDocking, placeOnGround, toWorld, FUEL_SC, baseNear } from '../src/flight/craft.js';
+import { trafficAt, visitsAt, padsBusy, visit, SLOT_S } from '../src/flight/traffic.js';
+import { board, ports, check, goalPoint, nextStep } from '../src/flight/missions.js';
+import { newProfile, rankOf, standingWord, pay, spend, fuelCost, repairCost, damageFor, adjustStanding } from '../src/flight/career.js';
+import { stationIn, baseIn } from '../src/space/ports.js';
+import { neighbors } from '../src/space/galaxy.js';
+
+const I = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
+function sceneWith(want) {
+  const s = fresh('flight2-tests');
+  for (const c of [{ id: s.space.systemId }, ...neighbors(s.space.galaxySeed, s.space.pos, 250, data.space)]) {
+    const st = stationIn(s.space.galaxySeed, c.id, data.space), b = baseIn(s.space.galaxySeed, c.id, data.space);
+    if ((!want.station || st) && (!want.base || b)) return systemScene(s.space.galaxySeed, c.id, data.space, 3e6);
+  }
+  throw new Error('no such system nearby');
+}
+
+test('traffic comes and goes, and no two ships (nor you) share a pad', () => {
+  const sc = sceneWith({ station: true });
+  const phases = new Set();
+  for (let t = 0; t < 3000; t += 7) {
+    const now = trafficAt(sc, t);
+    for (const n of now) { phases.add(n.phase); assert.ok(n.p.every(Number.isFinite), 'a real position'); }
+    // on (or coming down to) a pad at the same moment: never the same pad twice, never yours, never a parked one
+    const onPad = visitsAt(sc.sys.id, t).filter((v) => t > v.t.app + 0.8 * 150 && t < v.t.out + 0.2 * 80).map((v) => v.pad);
+    assert.equal(new Set(onPad).size, onPad.length, `pads shared at t=${t}`);
+    for (const p of onPad) assert.ok(!GUEST.includes(p) && !PARKED.includes(p));
+  }
+  for (const ph of ['in', 'approach', 'docked', 'out', 'charging', 'away']) assert.ok(phases.has(ph), `seen ${ph}`);
+  // docked traffic sits in the hangar
+  const v = visit(sc.sys.id, 5), mid = (v.t.pad + v.t.out) / 2, n = trafficAt(sc, mid).find((x) => x.id === v.id);
+  assert.equal(n.phase, 'docked');
+  assert.ok(v3.len(v3.sub(n.p, sc.station.c)) < 1, 'inside the station');
+  assert.deepEqual(padsBusy(sc.sys.id, 0).filter((p) => GUEST.includes(p)), []);
+  assert.ok(SLOT_S > 0);
+});
+
+test('the settlement levels its ground, gives you a pad, and you can land on it', () => {
+  const sc = sceneWith({ base: true });
+  const base = sc.bases[0], body = sc.byId[base.bodyId];
+  for (const pad of base.pads) assert.ok(Math.abs(relief(body, pad.nb) - base.h) < 1e-9, 'the pads are level');
+  const c = makeCraft('ship', [0, 0, 0]);
+  placeOnGround(sc, c, body.id, base.pads[1].nb, base.f);
+  c.mode = 'normal'; c.gear = true; c.p = v3.mul(v3.norm(c.p), v3.len(c.p) + 0.4);
+  assert.ok(baseNear(sc, c), 'near the settlement');
+  assert.match(requestDocking(sc, c), /cleared for pad/);
+  c.dockBase.pad = 2;
+  for (let i = 0; i < 3000 && c.mode !== 'landed'; i++) flyStep(sc, c, { ...I, up: -1 }, 0.05);
+  assert.equal(c.mode, 'landed', c.msg);
+  assert.equal(c.atBase, base.id, 'down on the pad it gave you');
+  c.throttle = 0.2;
+  flyStep(sc, c, I, 0.05);
+  assert.equal(c.atBase, null, 'lifting off leaves the pad');
+});
+
+test('supercruise burns fuel, and an empty tank drops you out', () => {
+  const sc = sceneWith({ station: true });
+  const c = makeCraft('ship', v3.add(sc.station.c, v3.mul(sc.station.axis, 30000)), sc.station.axis);
+  c.fuel = 0.01; c.mode = 'super'; c.sc = 1000; c.throttle = 0.5;
+  for (let i = 0; i < 200 && c.mode === 'super'; i++) flyStep(sc, c, I, 0.1);
+  assert.equal(c.mode, 'normal');
+  assert.match(c.msg, /Fuel exhausted/);
+  flyStep(sc, c, { ...I, sc: true }, 0.1);
+  assert.equal(c.mode, 'normal', 'no charge without fuel');
+  assert.ok(FUEL_SC > 0);
+});
+
+test('the boards: the same for the same hour, work of every kind, and each goal reachable', () => {
+  const sc = sceneWith({ station: true, base: true });
+  const [stn] = ports(sc);
+  const a = board(sc, stn, 1e6), b = board(sc, stn, 1e6 + 60);
+  assert.deepEqual(a.map((m) => m.id), b.map((m) => m.id), 'the same board within the hour');
+  const kinds = new Set();
+  for (let k = 0; k < 40; k++) for (const m of board(sc, stn, k * 4 * 3600)) {
+    kinds.add(m.kind);
+    assert.ok(m.reward > 0 && m.title && m.text && m.deadline > k * 4 * 3600);
+    const ns = nextStep(sc, m, (id) => (id === sc.station.id ? sc.station.c : v3.add(sc.byId[sc.bases[0].bodyId].c, [1, 0, 0])));
+    assert.ok(ns && ns.p && ns.p.every(Number.isFinite), `${m.kind} has a place to go`);
+  }
+  for (const k of ['courier', 'passenger', 'survey', 'salvage', 'sample']) assert.ok(kinds.has(k), `the boards offer ${k}`);
+});
+
+test('a survey: pass low, then hand it in where you took it', () => {
+  const sc = sceneWith({ station: true });
+  const stn = ports(sc)[0];
+  const m = board(sc, stn, 0).concat(...Array.from({ length: 30 }, (_, k) => board(sc, stn, (k + 1) * 4 * 3600))).find((x) => x.kind === 'survey');
+  const b = sc.byId[m.target.bodyId];
+  const far = makeCraft('ship', v3.add(b.c, [b.R * 10, 0, 0]));
+  assert.equal(check(sc, m, [{ c: far, w: far.p }], null, m.deadline - 1), null);
+  const low = makeCraft('ship', v3.add(b.c, [b.R + m.target.within * 0.5, 0, 0]));
+  assert.equal(check(sc, m, [{ c: low, w: low.p }], null, m.deadline - 1), 'surveyed');
+  assert.equal(m.stage, 'return');
+  assert.equal(check(sc, m, [], stn.id, m.deadline - 1), 'complete');
+  assert.equal(check(sc, { ...m }, [], null, m.deadline + 1), 'expired');
+});
+
+test('salvage and samples: the goal is where the board says, and you have to be slow and close', () => {
+  const sc = sceneWith({ station: true, base: true });
+  const stn = ports(sc)[0];
+  const all = Array.from({ length: 40 }, (_, k) => board(sc, stn, k * 4 * 3600)).flat();
+  for (const kind of ['salvage', 'sample']) {
+    const m = all.find((x) => x.kind === kind);
+    const g = goalPoint(sc, m);
+    const fast = makeCraft('ship', g.slice());
+    assert.equal(check(sc, { ...m }, [{ c: fast, w: g, v: 0.2 }], null, m.deadline - 1), null, `${kind}: too fast`);
+    assert.equal(check(sc, m, [{ c: fast, w: g, v: 0.001 }], null, m.deadline - 1), 'collected', kind);
+    if (kind === 'sample') {
+      const b = sc.byId[m.target.bodyId];
+      assert.ok(Math.abs(v3.len(v3.sub(g, b.c)) - b.R) < b.relief * 1.2 + 0.01, 'the marker is on the ground');
+    }
+  }
+});
+
+test('your record: pay, spend, ranks, standing, the price of fuel and repairs, knocks', () => {
+  const p = newProfile();
+  assert.equal(rankOf(0).name, 'Greenhand');
+  pay(p, 25000);
+  assert.equal(rankOf(p.earned).name, 'Pilot');
+  assert.equal(spend(p, 1e9), false);
+  assert.equal(spend(p, 500), true);
+  assert.equal(p.credits, 1500 + 25000 - 500);
+  adjustStanding(p, 'hale', 20);
+  assert.equal(standingWord(p.standing.hale), 'Cordial');
+  p.fuel = 0.5; p.hull = 0.75;
+  assert.ok(fuelCost(p) > 0 && repairCost(p) > 0);
+  assert.equal(damageFor(2), 0, 'a nudge does nothing');
+  assert.ok(damageFor(30) > damageFor(10));
+});
+
+test('a salvage signal: drop out of supercruise right beside it', () => {
+  const sc = sceneWith({ station: true });
+  const b = sc.bodies.find((x) => x.kind === 'planet');
+  const sig = v3.add(b.c, [b.R * 3, 0, 0]);
+  sc.signals = [{ p: sig, name: 'Canister signal' }];
+  const c = makeCraft('ship', v3.add(sig, [1500, 300, 0]), [-1, 0, 0]);
+  c.mode = 'super'; c.sc = 800;
+  flyStep(sc, c, { ...I, sc: true }, 0.05);
+  assert.equal(c.mode, 'normal');
+  const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), sig));
+  assert.ok(d > 1.5 && d < 2.5, `2 km off it (${d.toFixed(2)})`);
+  assert.ok(fromBody);
+});

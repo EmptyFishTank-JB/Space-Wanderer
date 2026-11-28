@@ -92,6 +92,27 @@ actually is, so you can leave the helm and walk the ship in supercruise, or sit
 on a pad and look out at the hangar. `Q` at the helm hands it back to the
 autopilot.
 
+The system is lived in. Every couple of minutes a ship drops in from
+hyperspace, supercruises to the station, flies the slot and sets down on a pad.
+It stays a while, then leaves and jumps out, and the station's traffic control
+talks to it and to you on the comms. The settlement on the ground (where there
+is one) has its own pads: ask it for one (`G`) and set down. Docked at either
+port, `Enter` opens its services:
+- a missions board: courier and passenger runs between the two ports, surveys
+  of a world, salvage of a canister drifting off one (supercruise drops you
+  out beside its signal), and core samples from a marked spot on the ground
+  (a job for the rover)
+- your missions in hand
+- refueling (supercruise burns fuel, the thrusters don't)
+- repairs (knocks on the station and hard landings dent the hull)
+- your record: credits, rank, standing with each faction
+
+That record is kept in the browser between flights. The navigation list (`1`)
+has everything worth flying to, nearest first. The system map (`2`) is the
+orrery from above, on a log scale so the inner and outer worlds fit, with
+moons, ports and your mission goals. Orbit lines (`O`) trace each world's
+path, and the station's, in the view itself.
+
 | Input | Ship and skiff | Rover |
 |---|---|---|
 | mouse (click to capture it), arrows | pitch and yaw | steer (←/→) |
@@ -101,8 +122,11 @@ autopilot.
 | `Tab` | boost | |
 | `L` | landing gear (skids) | |
 | `J` | frame-shift drive: into supercruise, and out again | |
-| `G` | ask the station for a pad (within 8 km) | |
+| `G` | ask the station (within 8 km), or the settlement below, for a pad | |
 | `N`, `Shift`+`N` | next, previous target | next target |
+| `1`, `2` | the navigation list, the system map (↑ ↓ to pick, `Enter` to target) | the same |
+| `O` | orbit lines on or off | |
+| `Enter` | the port's services, docked or on a settlement's pad | |
 | `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |
 | `V` | bridge or chase view (skiff: chase or cockpit) | chase or cockpit |
 | `H` | help | help |
@@ -195,8 +219,12 @@ src/flight/           flying in the system yourself — the physics is pure, no 
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
   models.js           the station, the skiff, the rover and visiting ships as polygons
   render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
-  hud.js              speed, throttle, target and compass, scanner, altitude, slot and pad markers
-src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session and its views
+  hud.js              speed, throttle, fuel, hull, target and compass, scanner, altitude, slot and pad markers, comms
+  traffic.js          ships coming and going at the station, each visit a pure function of time
+  missions.js         the ports' boards and what each kind of mission takes
+  career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull
+  panels.js           the navigation list, the system map, a port's services
+src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry
