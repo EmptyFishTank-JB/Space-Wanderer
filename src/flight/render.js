@@ -532,8 +532,9 @@ export class SpaceRenderer {
     const { cam, t } = o, R = this.R, col = R.color, dep = R.depth;
     const f = cam.f, r = cam.r, u = cam.u;
     const line = (A, B, cc, a) => {
-      // A, B in view space [x, y, z]
-      if (A[2] < 0.5 || B[2] < 0.5) return;
+      // A, B in view space [x, y, z]; cut at the near plane where they cross it
+      if (A[2] < 0.5 && B[2] < 0.5) return;
+      if (A[2] < 0.5 || B[2] < 0.5) { const s2 = (0.5 - A[2]) / (B[2] - A[2]), X = [A[0] + (B[0] - A[0]) * s2, A[1] + (B[1] - A[1]) * s2, 0.5]; if (A[2] < 0.5) A = X; else B = X; }
       const ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
       const n = Math.min(60, Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)))));
       const iz = 1 / A[2];
@@ -547,13 +548,18 @@ export class SpaceRenderer {
       }
     };
     if (c.mode === 'super' || c.mode === 'charging') {
+      // streaks in a long tube round the ship's line of travel, in the world: they pour past from where the ship is
+      // heading, so looking ahead they come out of the vanishing point, looking aside they sweep across, looking back they recede
       const k = c.mode === 'super' ? clamp01(0.35 + Math.log10(Math.max(1, c.sc)) / 8) : (c.charge / 4) * 0.25;
-      for (let i = 0; i < 110; i++) {
-        const a = hash(i, 1, 55) * TAU, rr = 6 + hash(i, 2, 55) * 22;
-        const sp = c.mode === 'super' ? 30 + 70 * k : 6;
-        const z = 80 - ((hash(i, 3, 55) * 80 + t * sp) % 80);
-        const X = Math.cos(a) * rr, Y = Math.sin(a) * rr;
-        line([X, Y, z + 2], [X, Y, z + 2 + sp * 0.12], mix([140, 180, 255], [255, 255, 255], hash(i, 4, 55)), 0.22 * k);
+      const m = v3.norm(o.frameToWorld ? o.frameToWorld(c.f) : c.f);
+      const a1 = v3.norm(v3.cross(Math.abs(m[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], m)), a2 = v3.cross(m, a1);
+      const sp = c.mode === 'super' ? 3000 + 7000 * k : 600, L = 8000;
+      const toView = (P) => [P[0] * r[0] + P[1] * r[1] + P[2] * r[2], P[0] * u[0] + P[1] * u[1] + P[2] * u[2], P[0] * f[0] + P[1] * f[1] + P[2] * f[2]];
+      for (let i = 0; i < 140; i++) {
+        const a = hash(i, 1, 55) * TAU, rr = 600 + hash(i, 2, 55) * 2200;
+        const z = L - ((hash(i, 3, 55) * 2 * L + t * sp) % (2 * L));
+        const P = v3.add(v3.mul(m, z), v3.add(v3.mul(a1, Math.cos(a) * rr), v3.mul(a2, Math.sin(a) * rr)));
+        line(toView(P), toView(v3.add(P, v3.mul(m, sp * 0.12))), mix([140, 180, 255], [255, 255, 255], hash(i, 4, 55)), 0.22 * k);
       }
       return;
     }
