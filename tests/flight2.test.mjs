@@ -146,3 +146,47 @@ test('a salvage signal: drop out of supercruise right beside it', () => {
   assert.ok(d > 1.5 && d < 2.5, `2 km off it (${d.toFixed(2)})`);
   assert.ok(fromBody);
 });
+
+test('a hyperspace jump: a target in range, the charge, the tunnel, the fuel it takes', async () => {
+  const { JUMP_CHARGE_S, jumpFuel, JUMP_RANGE_LY } = await import('../src/flight/craft.js');
+  const sc = sceneWith({ station: true });
+  const c = makeCraft('ship', v3.add(sc.station.c, v3.mul(sc.station.axis, 30000)), sc.station.axis);
+  c.fuel = 1;
+  flyStep(sc, c, { ...I, jump: true }, 0.1);
+  assert.match(c.msg, /No jump target/);
+  c.jumpTo = { id: 'x', name: 'Elsewhere', d: 20, fuel: jumpFuel(20) };
+  flyStep(sc, c, { ...I, jump: true }, 0.1);
+  assert.ok(c.jcharge != null && c.jcharge < 0.2, 'charging');
+  for (let t = 0; t < JUMP_CHARGE_S + 0.2; t += 0.1) flyStep(sc, c, I, 0.1);
+  assert.equal(c.mode, 'hyper');
+  assert.ok(Math.abs(c.fuel - (1 - jumpFuel(20))) < 1e-9, 'the jump took its fuel');
+  assert.ok(jumpFuel(JUMP_RANGE_LY) * 64 > 7.9 && jumpFuel(JUMP_RANGE_LY) * 64 < 8.1, '8 t at full range');
+  assert.ok(jumpFuel(10) < jumpFuel(30));
+  // not with too little fuel, nor beside the station
+  const d = makeCraft('ship', v3.add(sc.station.c, v3.mul(sc.station.axis, 30000)), sc.station.axis);
+  d.fuel = 0.01; d.jumpTo = c.jumpTo;
+  flyStep(sc, d, { ...I, jump: true }, 0.1);
+  assert.match(d.msg, /Not enough fuel/);
+  const e = makeCraft('ship', v3.add(sc.station.c, v3.mul(sc.station.axis, 2)), sc.station.axis);
+  e.fuel = 1; e.jumpTo = c.jumpTo;
+  flyStep(sc, e, { ...I, jump: true }, 0.1);
+  assert.match(e.msg, /Mass locked/);
+});
+
+test('scooping: close to a scoopable star the tank fills, and the heat climbs', () => {
+  const s = fresh('flight2-scoop');
+  let sc = null;
+  for (const c of [{ id: s.space.systemId }, ...neighbors(s.space.galaxySeed, s.space.pos, 250, data.space)]) {
+    const x = systemScene(s.space.galaxySeed, c.id, data.space, 1e6);
+    if (x.star.scoopable) { sc = x; break; }
+  }
+  assert.ok(sc, 'a scoopable star nearby');
+  const R = sc.star.R;
+  const far = makeCraft('ship', [R * 8, 0, 0], [0, 1, 0]); far.fuel = 0.5; far.mode = 'super'; far.sc = 30;
+  const near = makeCraft('ship', [R * 1.5, 0, 0], [0, 1, 0]); near.fuel = 0.5; near.mode = 'super'; near.sc = 30;
+  for (let i = 0; i < 100; i++) { far.p = [R * 8, 0, 0]; near.p = [R * 1.5, 0, 0]; flyStep(sc, far, I, 0.1); flyStep(sc, near, I, 0.1); }
+  assert.ok(far.fuel < 0.5, 'far out it only burns');
+  assert.ok(near.fuel > 0.55, `close in it fills (${near.fuel.toFixed(3)})`);
+  assert.ok(near.heat > far.heat, 'and it runs hot');
+  assert.ok(near.scoop > 0.5);
+});

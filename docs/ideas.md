@@ -156,6 +156,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **Supercruise streaks** pour past along the ship's heading in the world, not out of the middle of whatever view you have.
 - The `krait` hull profile is now `flatdeck`.
 
+### Jumps and scooping: milestone 3, first part (2026-11-28)
+
+- **Hyperspace jumps of your own:** the galaxy map (3) shows the stars round you from above the galactic plane, height on stalks. It marks the drive's reach (36 ly, the voyage's own drive) and the reach of the fuel aboard, zooms with + and -, and describes each star: class, distance, the fuel a jump takes, inhabited or not, its station and settlement, and whether its fuel can be scooped. Set a star (Enter) and jump (K). There's a 6-second charge (not near the station, not with the gear down, not with the skiff or rover out), then the tunnel, then you come out in supercruise near the new star on the side you came from. The fuel follows the voyage's own curve (8 t of 64 at full range).
+- **Fuel scooping:** in supercruise within 3.5 radii of an O, B, A, F, G, K or M star, fuel comes in faster the deeper you go, and so does the heat, with the star's light flooding the view. Past full heat the hull burns. The HUD shows SCOOPING and a heat bar.
+
 ### Still to come
 
 - Milestone 3: combat (weapons, shields, damage), pirates among the traffic, notoriety and bounties, patrols that answer to them.

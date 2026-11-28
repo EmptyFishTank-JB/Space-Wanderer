@@ -113,6 +113,18 @@ orrery from above, on a log scale so the inner and outer worlds fit, with
 moons, ports and your mission goals. Orbit lines (`O`) trace each world's
 path, and the station's, in the view itself.
 
+Other systems are a jump away. The galaxy map (`3`) shows the stars round you
+from above the galactic plane, each on a stalk for its height. It marks the
+drive's reach (36 ly) and how far the fuel aboard will take you, and tells you
+for each star its class, distance, the fuel a jump takes, who lives there and
+whether it can be scooped. Pick a star, `Enter` to set it, then `K` to charge
+the hyperspace drive (clear of the station, gear up). After the tunnel you come
+out in supercruise near the new star, on the side you came from. A jump burns
+up to 8 t of the 64 t tank at full range, and supercruise burns fuel too. Fly
+close round a scoopable star (O, B, A, F, G, K or M) in supercruise to scoop:
+the closer you go, the faster the tank fills and the hotter the ship runs.
+Past full heat the hull starts to burn.
+
 | Input | Ship and skiff | Rover |
 |---|---|---|
 | mouse (click to capture it), arrows | pitch and yaw | steer (←/→) |
@@ -124,7 +136,8 @@ path, and the station's, in the view itself.
 | `J` | frame-shift drive: into supercruise, and out again | |
 | `G` | ask the station (within 8 km), or the settlement below, for a pad | |
 | `N`, `Shift`+`N` | next, previous target | next target |
-| `1`, `2` | the navigation list, the system map (↑ ↓ to pick, `Enter` to target) | the same |
+| `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump) | the same |
+| `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |
 | `O` | orbit lines on or off | |
 | `Enter` | the port's services, docked or on a settlement's pad | |
 | `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |

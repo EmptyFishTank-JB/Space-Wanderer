@@ -5,7 +5,7 @@
 import { W, H, rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S } from './craft.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -58,7 +58,7 @@ export function drawHud(ctx, o) {
   const W0 = o.craftWorld;
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
-  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
+  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
   const head = `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
   const lines = [head, String(where).toUpperCase().slice(0, 40)];
   const w = Math.max(...lines.map(textWidth)) + 6;
@@ -70,14 +70,15 @@ export function drawHud(ctx, o) {
   const stD = st ? v3.len(v3.sub(W0, st.c)) : Infinity;
   const flags = [];
   if (c.kind === 'ship' && c.mode === 'normal' && (stD < MASS_LOCK_KM || c.fr.kind === 'station')) flags.push(['MASS LOCKED', AMBER]);
-  if (v3.len(W0) < scene.star.R * 1.6) flags.push(['HEAT', RED]);
+  if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
+  if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
   if (c.kind !== 'rover') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
   // fuel and hull
   let by0 = 22 + flags.length * 9;
-  for (const [lab, v] of [['FUEL', c.fuel], ['HULL', c.hull]]) {
+  for (const [lab, v] of [['FUEL', c.fuel], ['HULL', c.hull], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
     if (v === undefined) continue;
-    const low = v < (lab === 'FUEL' ? 0.2 : 0.4);
+    const low = lab === 'HEAT' ? v > 0.75 : v < (lab === 'FUEL' ? 0.2 : 0.4);
     box(ctx, 2, by0 - 1, 52, 8);
     text(ctx, lab, 4, by0, low && Math.sin(t * 6) > 0 ? RED : DIM);
     rect(ctx, DIM, 22, by0 + 1, 30, 3, 0.35); rect(ctx, low ? RED : GREEN, 22, by0 + 1, Math.max(0, Math.round(30 * v)), 3);

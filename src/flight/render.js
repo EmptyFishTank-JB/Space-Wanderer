@@ -676,6 +676,12 @@ export class SpaceRenderer {
       glow(ctx, [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glow(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
       ctx.globalCompositeOperation = 'source-over';
     }
+    // skimming a star: its light floods in, hotter as the heat climbs
+    if (c && c.scoop > 0.03) {
+      const k = Math.min(1, c.scoop), hot = Math.min(1, c.heat || 0);
+      ctx.fillStyle = `rgba(255,${Math.round(150 - 60 * hot)},60,${(0.06 + 0.16 * k + 0.12 * hot).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < 10; i++) { rect(ctx, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(ctx, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }
+    }
     if (c && c.mode === 'super') { ctx.fillStyle = 'rgba(40,80,170,0.10)'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(ctx, [60, 110, 220], 0, 0, W, i, 0.012); }
     if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
     if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
