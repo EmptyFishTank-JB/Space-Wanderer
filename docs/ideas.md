@@ -326,6 +326,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - A mining laser at outfitting (6,800 cr, its own utility mount, 0.5 MW) and two fire groups as in Elite: A the lasers, B the mining laser, switched with N or X+RB / X+LB (the player's binds). Held on a rock within 600 m, the beam (`src/flight/mining.js`) finds what the rock holds, one ore of ten from bauxite to platinum and painite, its share and how many fragments it gives up (more from a bigger, richer rock, richer at higher-intensity sites), and breaks a fragment off every 1.4 s until it's spent. Fragments drift as small rocks of their ore's color, on the scanner in cyan, to scoop with the cargo scoop and sell at a port.
 - Night vision moved to Shift+I, since N is the binds' fire group key. A held control (LB's throttle) no longer acts inside a combo on the same button (B+LB's flight assist).
 
+### Combat zones (2026-11-29)
+
+- Where a system's minor factions are at war (a War or Civil unrest state in its profile), one to three combat zones (`src/flight/conflict.js`) off its worlds, Low, Medium or High Intensity, as signals to drop into. Each side keeps two to four ships in the field, a new one dropping in with a flash a few seconds after one's lost, and they fight each other. Join a side from the ship panel's FUNCTIONS (or fire on one side, or kill one, and you're with the other); your side never fires on you. Each enemy ship you destroy is a combat bond (2,500 to 7,500 cr), legal, not a crime; when a side has lost 8, 12 or 16 ships it breaks off and jumps out, and the winners pay a bonus (15,000 to 60,000 cr) if you fought for them. Bonds in TRANSACTIONS, redeemed at a port in the system. No pirates come to a battle. The score on the HUD.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
