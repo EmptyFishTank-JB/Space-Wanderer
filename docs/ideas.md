@@ -291,6 +291,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Systems, and the stars, worlds, moons, stations and settlements in them, bookmarked from the galaxy map (B; RS), a system map of this system or another (B; X) or the navigation list (Shift+B; X), and kept with the record (`src/flight/bookmarks.js`, at most 60). Pink ribbons mark them on both maps and the list; bookmarked systems are named on the galaxy map even zoomed far out. The list (M; Y+D-left) is on the galaxy map, nearest first: a system flies the map to it, a world or port opens its system's map with it picked; a bookmark can be taken off there too.
 
+### The cockpit's panels (2026-11-29)
+
+- The left panel (1, X+D-left) in tabs, as Elite's (Q/E, RB/LB): NAVIGATION; TRANSACTIONS (missions with pay, time left and where to hand in, bounty vouchers, bounties on you); CONTACTS (ships on the sensors, hostiles red); TARGET (the target's details, a ship's shields and hull).
+- The ship's panel (4, X+D-right, `src/flight/shipsys.js`): STATUS (ship and pilot), MODULES (core and fitted modules with class, power and integrity, wear following the hull; the guns, shields, fuel scoop and docking computer can be switched off), INVENTORY (the hold and mission cargo; jettison with Enter twice, the canister left drifting behind), FUNCTIONS (switches for the ship's systems).
+- New with it: flight assist off (Z, B+LB): speed and turns carry on until you counter them, the throttle a push; a cargo scoop to deploy (Home, B+D-up) before the ship can scoop cargo, stowed for supercruise and on the pad; rotational correction as a setting. HUD flags for flight assist off, the scoop out, shields and weapons off.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

@@ -29,14 +29,136 @@ export function wrap(s, n) {
   return out;
 }
 
+// ───────── the cockpit's panels: the left (navigation and the rest), the right (the ship's systems) ─────────
+export const LEFT_TABS = ['NAVIGATION', 'TRANSACTIONS', 'CONTACTS', 'TARGET'];
+export const RIGHT_TABS = ['STATUS', 'MODULES', 'INVENTORY', 'FUNCTIONS'];
+const PH = 16 + 15 * 7 + 12; // the panels' height
+/** A panel's tabs along its top, the current one lit. */
+function tabStrip(ctx, x, y, tabs, cur) {
+  let xx = x;
+  tabs.forEach((t, i) => { const tw = textWidth(t); if (i === cur) rect(ctx, [40, 70, 60], xx - 2, y - 1, tw + 3, 7, 0.95); text(ctx, t, xx, y, i === cur ? GREEN : DIM); xx += tw + 8; });
+}
+/** A scrolling list in a panel: rows drawn by `draw(row, yy, on)`, n at a time from y0, the selection kept in ui.sel. */
+function listIn(ctx, x, y0, w, rows, ui, n, draw) {
+  ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
+  const top = Math.max(0, Math.min(rows.length - n, ui.sel - Math.floor(n / 2)));
+  for (let i = 0; i < n && top + i < rows.length; i++) {
+    const yy = y0 + i * 7, on = top + i === ui.sel;
+    if (on) rect(ctx, [40, 70, 60], x + 2, yy - 1, w - 4, 7, 0.9);
+    draw(rows[top + i], yy, on);
+  }
+  if (rows.length > n) { const t = `${ui.sel + 1}/${rows.length}`; text(ctx, t, x + w - textWidth(t) - 4, y0 - 9, DIM); }
+  return rows[ui.sel];
+}
+const pct = (v) => `${Math.round(Math.max(0, v) * 100)}%`;
+const bar = (ctx, x, y, w, v, c) => { rect(ctx, c, x, y, w, 3, 0.18); rect(ctx, c, x, y, Math.round(w * Math.max(0, Math.min(1, v))), 3, 0.9); };
+
+/**
+ * The left panel. L: { nav (entries), target, credits, missions: [{ title, status, col, reward, left, text, id }],
+ * contacts: [{ id, name, what, d, col }], tgt: { lines: [[text, color]], ship?: { shield, hull } } | null, hint };
+ * ui: { tab, sel }.
+ */
+export function drawLeft(ctx, L, ui) {
+  const t = ui.tab || 0;
+  if (t === 0) return drawNav(ctx, L.nav, ui, L.target, L.credits, LEFT_TABS);
+  const x = 4, y = 20, w = 214, h = PH;
+  panel(ctx, x, y, w, h, 0.92);
+  tabStrip(ctx, x + 4, y + 4, LEFT_TABS, t);
+  if (t === 1) {
+    text(ctx, `CR ${Math.round(L.credits).toLocaleString('en-US')}`, x + 4, y + 14, AMBER);
+    const it = listIn(ctx, x, y + 24, w, L.missions, ui, 10, (m, yy, on) => {
+      text(ctx, cut(m.title.toUpperCase(), 30), x + 4, yy, m.col || WHITE);
+      text(ctx, cut(m.status.toUpperCase(), 13), x + w - 4 - 52, yy, on ? WHITE : DIM);
+    });
+    if (!L.missions.length) text(ctx, 'NO MISSIONS IN HAND, NOTHING OWED', x + 4, y + 24, DIM);
+    if (it) {
+      const info = [it.reward != null ? `${it.reward.toLocaleString('en-US')} CR` : '', it.left || '', it.from || ''].filter(Boolean).join(' · ');
+      text(ctx, cut(info.toUpperCase(), 52), x + 4, y + h - 32, AMBER);
+      if (it.text) wrap(it.text.toUpperCase(), 52).slice(0, 2).forEach((l, i) => text(ctx, l, x + 4, y + h - 25 + i * 7, DIM));
+    }
+  } else if (t === 2) {
+    text(ctx, `${L.contacts.length} CONTACT${L.contacts.length === 1 ? '' : 'S'}`, x + 4, y + 14, DIM);
+    listIn(ctx, x, y + 24, w, L.contacts, ui, 13, (e, yy, on) => {
+      text(ctx, `${e.id === L.target ? '>' : ' '}${cut(e.name.toUpperCase(), 22)}`, x + 3, yy, e.id === L.target ? AMBER : e.col || [170, 200, 230]);
+      text(ctx, cut(e.what.toUpperCase(), 13), x + 100, yy, DIM);
+      const d = fmtDist(e.d);
+      text(ctx, d, x + w - textWidth(d) - 4, yy, on ? WHITE : DIM);
+    });
+    if (!L.contacts.length) text(ctx, 'NO SHIPS ON THE SENSORS', x + 4, y + 24, DIM);
+  } else {
+    const T = L.tgt;
+    if (!T) text(ctx, 'NO TARGET', x + 4, y + 16, DIM);
+    else {
+      let yy = y + 15;
+      T.lines.forEach(([l, c], i) => { for (const s2 of wrap(l, 51)) { if (yy > y + h - 18) return; text(ctx, s2.toUpperCase(), x + 4, yy, c || (i === 0 ? AMBER : DIM)); yy += 7; } });
+      if (T.ship) {
+        yy += 2;
+        text(ctx, 'SHIELDS', x + 4, yy, BLUE); bar(ctx, x + 40, yy + 1, 80, T.ship.shield, BLUE); text(ctx, pct(T.ship.shield), x + 126, yy, DIM); yy += 8;
+        text(ctx, 'HULL', x + 4, yy, GREEN); bar(ctx, x + 40, yy + 1, 80, T.ship.hull, GREEN); text(ctx, pct(T.ship.hull), x + 126, yy, DIM);
+      }
+    }
+  }
+  text(ctx, L.hint || 'Q/E TABS  ENTER TARGET  1 CLOSE', x + 4, y + h - 9, DIM);
+}
+
+/**
+ * The right panel, the ship's systems. R: { status: [[label, value, color?]...] (two columns), mods: [rows from shipModules],
+ * power: { used, cap }, cargo: [{ name, value, mission? }], cargoMax, funcs: [{ label, value, on }], confirm, hint }; ui: { tab, sel }.
+ */
+export function drawRight(ctx, R, ui) {
+  const t = ui.tab || 0, x = W - 4 - 214, y = 20, w = 214, h = PH;
+  panel(ctx, x, y, w, h, 0.92);
+  tabStrip(ctx, x + 4, y + 4, RIGHT_TABS, t);
+  if (t === 0) {
+    R.status.forEach((col, ci) => col.forEach(([l, v, c], i) => {
+      const xx = x + 4 + ci * 106, yy = y + 15 + i * 7;
+      if (v == null) { text(ctx, l, xx, yy, GREEN); return; }
+      text(ctx, l, xx, yy, DIM); text(ctx, cut(String(v).toUpperCase(), 14), xx + 102 - textWidth(cut(String(v).toUpperCase(), 14)) - 4, yy, c || WHITE);
+    }));
+  } else if (t === 1) {
+    const P = R.power, over = P.used > P.cap;
+    text(ctx, `POWER ${P.used.toFixed(2)} / ${P.cap.toFixed(1)} MW`, x + 4, y + 14, over ? RED : AMBER);
+    bar(ctx, x + 112, y + 15, 66, P.used / P.cap, over ? RED : AMBER);
+    listIn(ctx, x, y + 24, w, R.mods, ui, 13, (m, yy) => {
+      const c = !m.on ? DIM : m.health < 0.5 ? RED : m.health < 0.8 ? AMBER : WHITE;
+      text(ctx, m.cls, x + 4, yy, DIM);
+      text(ctx, cut(m.name.toUpperCase(), 24), x + 16, yy, c);
+      text(ctx, m.power ? `${m.power.toFixed(2)}` : '-', x + 118, yy, DIM);
+      text(ctx, pct(m.health), x + 146, yy, m.health < 0.8 ? AMBER : DIM);
+      text(ctx, m.on ? 'ON' : 'OFF', x + 178, yy, m.on ? GREEN : RED);
+      if (m.canSwitch) px(ctx, m.on ? GREEN : RED, x + 175, yy + 2);
+    });
+  } else if (t === 2) {
+    const n = R.cargo.filter((c) => !c.mission).length;
+    text(ctx, `CARGO ${n} / ${R.cargoMax} T`, x + 4, y + 14, AMBER);
+    listIn(ctx, x, y + 24, w, R.cargo, ui, 12, (c, yy) => {
+      text(ctx, cut(c.name.toUpperCase(), 32), x + 4, yy, c.mission ? [240, 170, 110] : WHITE);
+      const v = c.mission ? 'MISSION' : `${c.value.toLocaleString('en-US')} CR`;
+      text(ctx, v, x + w - textWidth(v) - 4, yy, DIM);
+    });
+    if (!R.cargo.length) text(ctx, 'THE HOLD IS EMPTY', x + 4, y + 24, DIM);
+    if (R.confirm) text(ctx, R.confirm.toUpperCase(), x + 4, y + h - 17, RED);
+  } else {
+    listIn(ctx, x, y + 16, w, R.funcs, ui, 15, (f, yy, on) => {
+      text(ctx, f.label.toUpperCase(), x + 4, yy, on ? WHITE : [190, 205, 200]);
+      const v = String(f.value).toUpperCase();
+      text(ctx, v, x + w - textWidth(v) - 4, yy, f.on === true ? GREEN : f.on === false ? DIM : AMBER);
+    });
+  }
+  text(ctx, R.hint || 'Q/E TABS  ENTER CHOOSE  4 CLOSE', x + 4, y + h - 9, DIM);
+}
+
 // ───────── the navigation list ─────────
-/** entries: [{ id, name, kind, d (km) }], sorted; ui: { sel }; target: the targeted id. */
-export function drawNav(ctx, entries, ui, target, credits) {
+/** entries: [{ id, name, kind, d (km) }], sorted; ui: { sel }; target: the targeted id; tabs: the left panel's, when it's in it. */
+export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
   const x = 4, y = 20, w = 214, rows = 15, h = 16 + rows * 7 + 12;
-  panel(ctx, x, y, w, h);
-  text(ctx, 'NAVIGATION', x + 4, y + 4, GREEN);
-  const cr = `CR ${Math.round(credits).toLocaleString('en-US')}`;
-  text(ctx, cr, x + w - textWidth(cr) - 4, y + 4, AMBER);
+  panel(ctx, x, y, w, h, tabs ? 0.92 : 0.82);
+  if (tabs) tabStrip(ctx, x + 4, y + 4, tabs, ui.tab || 0);
+  else {
+    text(ctx, 'NAVIGATION', x + 4, y + 4, GREEN);
+    const cr = `CR ${Math.round(credits).toLocaleString('en-US')}`;
+    text(ctx, cr, x + w - textWidth(cr) - 4, y + 4, AMBER);
+  }
   ui.sel = Math.max(0, Math.min(entries.length - 1, ui.sel || 0));
   const top = Math.max(0, Math.min(entries.length - rows, ui.sel - Math.floor(rows / 2)));
   for (let i = 0; i < rows && top + i < entries.length; i++) {
@@ -50,7 +172,7 @@ export function drawNav(ctx, entries, ui, target, credits) {
     text(ctx, d, x + w - textWidth(d) - 4, yy, on ? WHITE : DIM);
   }
   if (!entries.length) text(ctx, 'NOTHING IN RANGE', x + 6, y + 16, DIM);
-  text(ctx, 'UP/DOWN SELECT  ENTER TARGET  SHIFT+B MARK  1 CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, ui.hint || 'UP/DOWN SELECT  ENTER TARGET  SHIFT+B MARK  1 CLOSE', x + 4, y + h - 9, DIM);
 }
 
 // ───────── the system map ─────────

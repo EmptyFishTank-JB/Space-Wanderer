@@ -124,7 +124,8 @@ export function recover(scene, c, dt) {
   const wait = c.shield <= 0 ? SHIELD.down : SHIELD.delay;
   // the power distributor (c.pips: half pips to systems, engines, weapons; 4 each is balanced) speeds the shields and the guns' recharge
   const P = c.pips || [4, 4, 4];
-  if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * (0.4 + 0.15 * P[0]) * dt);
+  if (c.off && c.off.shield) c.shield = 0; // the shield generator switched off: no shields, none coming back
+  else if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * (0.4 + 0.15 * P[0]) * dt);
   c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * (c.capK ?? 1) * (0.4 + 0.15 * P[2]) * dt);
 }
 

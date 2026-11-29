@@ -36,7 +36,8 @@ import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt } from '../flight/traffic.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows } from '../flight/panels.js';
+import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
+import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
@@ -48,7 +49,7 @@ import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/sa
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
 const HELP = {
-  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  5-8 POWER  O ORBITS', 'U FREE LOOK  V VIEW  ENTER SERVICES  P PAUSE  ESC LEAVE'],
+  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  4 SHIP  5-8 POWER  O ORBITS', 'Z FLIGHT ASSIST  HOME CARGO SCOOP  U FREE LOOK  V VIEW', 'ENTER SERVICES  P PAUSE  ESC LEAVE'],
   skiff: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L SKIDS', 'B DOCK WITH THE SHIP (UNDER ITS BAY)  T TARGET  G NEXT', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'B STOW (AT THE SHIP\'S LIFT)  T TARGET AHEAD  G NEXT', '1 NAVIGATION  2 MAP  V VIEW  ? HELP  ESC LEAVE (AT THE SHIP)'],
   suit: ['WASD WALK  SHIFT RUN  SPACE JUMP  MOUSE LOOK', 'E BACK ABOARD (AT THE HATCH)  G TARGET  1 NAVIGATION', 'WATCH YOUR AIR (O2)  ? HELP'],
@@ -750,6 +751,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       flyStep(sc, c, inp, dt);
     }
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
+    // the cargo scoop stows itself for the frame-shift drive, and on the pad
+    if (sh.hatch && (sh.mode === 'charging' || sh.mode === 'super' || sh.mode === 'docked')) { sh.hatch = false; if (sh.mode !== 'docked') say('Cargo scoop retracted for the frame-shift drive', 1.6); }
     // the suit's air
     const e = session.suit;
     if (e) {
@@ -833,7 +836,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     // your guns: the ship's, held down
     const me = flying === 'ship' ? sh : null;
-    if (me && firing() && me.mode === 'normal') {
+    if (me && firing() && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
+    else if (me && firing() && me.mode === 'normal') {
       const proxies = trafficProxies();
       const shot = shoot(sc, me, [...session.fighters, ...proxies], dt);
       if (shot) {
@@ -878,6 +882,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (session.t - l.t > 300) return false;
       const lp = toWorld(sc, l.fr, l.p);
       for (const x of scoopers) {
+        if (x.kind === 'ship' && !x.hatch) continue; // the ship scoops only with its cargo scoop out; the skiff's is always open
         if (v3.len(v3.sub(W(x).p, lp)) < 0.06 && v3.len(x.v) < 0.05) {
           if ((profile.cargo || []).length >= CARGO_MAX) { say('The hold is full', 2); return true; }
           (profile.cargo = profile.cargo || []).push({ name: l.name, value: l.value });
@@ -1228,6 +1233,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const ceil = scCeiling(sc, cw), scKey = lined ? K('SHIFT+J', 'ship.sconly') : K('J', 'ship.sc'); // lined up with a jump, the combination jumps: supercruise is its own key then
       if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR SUPERCRUISE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} SUPERCRUISE` : `${scKey} SUPERCRUISE`);
       if (c.mode === 'super') o.prompts.push(`${scKey} DROP TO NORMAL SPACE`);
+      // something to scoop near: the cargo scoop
+      if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
       if (c.mode === 'landed') o.prompts.push(`${K('R OR SPACE', 'ship.thrUp')} LIFT OFF`);
     } else {
       const h = nearHome(c);
@@ -1294,9 +1301,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!panel) return;
     const from = W(session[flying] || session.ship).p;
     if (panel.kind === 'nav') {
-      const bm = new Set(bookmarksIn(profile, session.scene.sys.id).map((b) => b.id));
-      panel.entries = navEntries(from).map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
-      drawNav(ctx, panel.entries, panel, session.target, profile.credits);
+      const L = leftData(from), t = panel.tab || 0;
+      // each tab's own list, for selection: the navigation entries, the transactions, the contacts
+      panel.entries = t === 0 ? L.nav : t === 1 ? L.missions : t === 2 ? L.contacts : [];
+      panel.hint = L.hint;
+      drawLeft(ctx, L, panel);
+    } else if (panel.kind === 'ship') {
+      const R = rightData(), t = panel.tab || 0;
+      panel.rows = t === 1 ? R.mods : t === 2 ? R.cargo : t === 3 ? R.funcs : [];
+      drawRight(ctx, R, panel);
     } else if (panel.kind === 'map') {
       panel.items = drawMap(ctx, mapData(), panel, session.target);
       // opened from a bookmark: picked on it
@@ -1331,6 +1344,91 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const here = session.scene.sys.pos, d = Math.hypot(...st.pos.map((v, k) => v - here[k]));
     session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuel(d), cls: st.cls, dir: jumpDir(here, st.pos) };
   }
+  // ───────── the cockpit's panels: the left (navigation, transactions, contacts, target) and the right (the ship's systems) ─────────
+  const C_GREEN = [150, 240, 190], C_DIM = [110, 150, 130], C_WHITE = [225, 235, 230], C_RED = [255, 110, 90], C_BLUE = [140, 190, 255];
+  const pctS = (v) => `${Math.round(Math.max(0, v) * 100)}%`;
+  /** The target's details for the left panel's TARGET tab: lines, and its shield and hull if it's a ship. */
+  function targetDetail(id, from) {
+    const ti = targetInfo(id), sc = session.scene;
+    if (!ti) return null;
+    const lines = [[ti.name], [ti.kindLabel, C_WHITE]];
+    if (ti.p) lines.push([`distance ${fmtDist(Math.max(0, v3.len(v3.sub(ti.p, from)) - (ti.kind === 'ship' ? 0 : ti.R || 0)))}`]);
+    // what the system map would say of it, less what's said already
+    const more = sc.byId[id] ? describe({ id, b: sc.byId[id], name: ti.name }) : id === 'station' || ti.kind === 'base' ? describe({ id, name: ti.name, port: true, base: ti.kind === 'base' }) : [];
+    for (const l of more.slice(2, -1)) if (!String(ti.kindLabel).toLowerCase().includes(String(l).toLowerCase())) lines.push([l]);
+    const f = id.startsWith('f:') && session.fighters.find((x) => x.id === id);
+    if (f) { lines.push([f.role === 'pirate' ? 'hostile' : f.role === 'patrol' && wantedHere() ? 'hostile: you are wanted here' : 'not hostile', f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) ? C_RED : C_GREEN]); }
+    if (id.startsWith('mission:')) { const m = profile.missions.find((x) => `mission:${x.id}` === id); if (m) lines.push([m.title, C_WHITE], [`${m.reward.toLocaleString('en-US')} cr`]); }
+    if (isBookmarked(profile, sc.sys.id, id)) lines.push(['bookmarked']);
+    return { lines, ship: f ? { shield: f.shield, hull: f.hull } : null };
+  }
+  function leftData(from) {
+    const sc = session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
+    const nav = navEntries(from).map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
+    const missions = profile.missions.map((m) => ({
+      id: `mission:${m.id}`, here: m.system === session.systemId, title: m.title,
+      status: m.system !== session.systemId ? 'elsewhere' : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : 'under way',
+      col: m.ready ? C_GREEN : m.system !== session.systemId ? C_DIM : C_WHITE, reward: m.reward,
+      left: m.ready ? `ready: hand it in at ${portName(m.ready)}` : `${Math.max(0, Math.round((m.deadline - sc.mt) / 60))} min left`,
+      from: `from ${m.issuer.name}${m.system !== session.systemId ? ` in ${systemName(session.seed, m.system)}` : ''}`, text: m.text,
+    }));
+    for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
+    for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
+    const contacts = nav.filter((e) => /^(npc|sc|f):/.test(e.id)).map((e) => {
+      const f = e.id.startsWith('f:') && session.fighters.find((x) => x.id === e.id), n = e.id.startsWith('sc:') ? (session.scShips || []).find((x) => x.id === e.id) : e.id.startsWith('npc:') ? session.traffic.find((x) => x.id === e.id) : null;
+      const what = f ? (f.wanted ? `${f.role} wanted` : f.role) : n ? (e.id.startsWith('sc:') ? `${n.role}, supercruise` : n.cls.role) : e.kind;
+      return { ...e, what, col: f && hostileTo(f) ? C_RED : undefined };
+    });
+    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${L('menu.choose')} TARGET  ${L('menu.back')} CLOSE` : `Q/E TABS  ENTER TARGET  ${(panel.tab || 0) === 0 ? 'SHIFT+B MARK  ' : ''}1 CLOSE`;
+    return { nav, target: session.target, credits: profile.credits, missions, contacts, tgt: targetDetail(session.target, from), hint };
+  }
+  /** The ship's functions, for the right panel's FUNCTIONS tab: [{ id, label, value, on }]. */
+  function shipFunctions() {
+    const c = session[flying] && session[flying].kind !== 'rover' ? session[flying] : session.ship, ship = c.kind === 'ship';
+    const out = [
+      { id: 'fa', label: 'Flight assist', value: c.faOff ? 'off' : 'on', on: !c.faOff },
+      { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
+      { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
+    ];
+    if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
+    out.push(
+      { id: 'orbits', label: 'Orbit and well lines', value: showOrbits ? 'shown' : 'hidden', on: showOrbits },
+      { id: 'alt', label: 'Left stick', value: session.altFlight ? 'thrust' : 'roll, throttle', on: null },
+      { id: 'radarUp', label: 'Scanner range', value: `${Math.round(8 * (session.radarK || 1))} km`, on: null },
+      { id: 'view', label: 'View', value: session.views[flying] || 'bridge', on: null },
+    );
+    return out;
+  }
+  function rightData() {
+    const c = session.ship, sc = session.scene, mods = shipModules(profile, c), P = powerUse(mods), L = labelOf;
+    let fuelRange = 0;
+    for (let d = 0; d <= JUMP_RANGE_LY; d += 0.5) if (jumpFuel(d) <= c.fuel) fuelRange = d;
+    const rk = rankOf(profile.earned), cargo = profile.cargo || [], wanted = wantedHere();
+    const status = [
+      [['SHIP', null], ['HULL', pctS(c.hull), c.hull < 0.5 ? C_RED : undefined], ['SHIELDS', c.off && c.off.shield ? 'off' : pctS(c.shield ?? 1), c.off && c.off.shield ? C_RED : C_BLUE], ['FUEL', `${(c.fuel * 64).toFixed(1)} / 64 t`], ['CARGO', `${cargo.length} / ${CARGO_MAX} t`],
+        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${JUMP_RANGE_LY} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${PRICES.rebuy.toLocaleString('en-US')} cr`],
+        ['ASSIST', c.faOff ? 'off' : 'on', c.faOff ? C_RED : C_GREEN], ['PIPS', `${c.pips.map((p) => p / 2).join(' / ')}`]],
+      [['PILOT', null], ['CREDITS', profile.credits.toLocaleString('en-US')], ['RANK', rk.name], ['NEXT RANK', rk.next ? `${rk.toNext.toLocaleString('en-US')} cr` : '-'], ['LEGAL HERE', wanted ? 'wanted' : 'clean', wanted ? C_RED : C_GREEN],
+        ['NOTORIETY', `${profile.notoriety || 0}`], ['KILLS', `${profile.kills || 0}`], ['MISSIONS', `${profile.done || 0} done`], ['FAILED', `${profile.failed || 0}`], ['JUMPS', `${profile.jumps || 0}`], ['SYSTEM', sc.sys.name]],
+    ];
+    const held = [...cargo.map((x, i) => ({ ...x, i })), ...profile.missions.filter((m) => m.kind === 'courier' || m.kind === 'passenger' || (m.kind === 'salvage' && m.stage === 'return')).map((m) => ({ name: m.kind === 'passenger' ? `Passenger: ${m.title.replace(/^Passage: /, '')}` : m.title, mission: true }))];
+    const tab = RIGHT_TABS[panel.tab || 0];
+    const hint = pad.connected
+      ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'MODULES' ? `${L('menu.choose')} POWER  ` : tab === 'INVENTORY' ? `${L('menu.choose')} JETTISON  ` : tab === 'FUNCTIONS' ? `${L('menu.choose')} SWITCH  ` : ''}${L('menu.back')} CLOSE`
+      : `Q/E TABS  ${tab === 'MODULES' ? 'ENTER POWER ON, OFF  ' : tab === 'INVENTORY' ? 'ENTER JETTISON  ' : tab === 'FUNCTIONS' ? 'ENTER SWITCH  ' : ''}4 CLOSE`;
+    return { status, mods, power: P, cargo: held, cargoMax: CARGO_MAX, funcs: shipFunctions(), confirm: panel.confirm != null && now() < (panel.confirmUntil || 0) ? 'Enter again to jettison it' : null, hint };
+  }
+  /** Jettison a canister from the hold: it drifts out behind the ship, to scoop again if you like. */
+  function jettison(i) {
+    const c = session.ship, item = (profile.cargo || [])[i];
+    if (!item) return;
+    profile.cargo.splice(i, 1);
+    session.loot.push({ id: `loot:j${Math.round(session.t * 1000)}`, name: item.name, value: item.value, kind: 'cargo', fr: { ...c.fr }, p: v3.add(c.p, v3.mul(c.f, -0.09)), t: session.t });
+    comm('you', `Jettisoned: ${item.name}`);
+    sound.play('beep', { k: 0.4 });
+    save();
+  }
+
   // ───────── bookmarks ─────────
   /** Bookmark something (or take its bookmark off), and say so. */
   function mark(b) {
@@ -1369,6 +1467,40 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (!id) return say('Pick a star to bookmark', 1.2);
       const s = (panel.gal && panel.gal.stars.find((x) => x.id === id)) || null;
       return mark({ sys: id, sysName: systemName(session.seed, id), pos: s ? s.pos : sysPos(id), id: null, name: systemName(session.seed, id), kind: 'system' });
+    }
+    if (panel.kind === 'nav' && (k === 'tabNext' || k === 'tabPrev')) { panel.tab = ((panel.tab || 0) + (k === 'tabNext' ? 1 : LEFT_TABS.length - 1)) % LEFT_TABS.length; panel.sel = 0; return; }
+    if (panel.kind === 'nav' && (panel.tab || 0) > 0) {
+      const list = panel.entries || [], it = list[panel.sel];
+      if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
+      else if (k === 'Enter' && it && it.id) { if (it.here === false) say('That mission is in another system', 2); else setTarget(it.id); }
+      else if (k === 'Escape' || k === '1') panel = null;
+      return;
+    }
+    if (panel.kind === 'ship') {
+      const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
+      if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : RIGHT_TABS.length - 1)) % RIGHT_TABS.length; panel.sel = 0; panel.confirm = null; return; }
+      if (k === 'ArrowUp' || k === 'ArrowLeft') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown' || k === 'ArrowRight') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
+      else if (k === 'Escape' || k === '4') panel = null;
+      else if (k === 'Enter' && it) {
+        const sh = session.ship;
+        if (RIGHT_TABS[t] === 'MODULES') {
+          if (!it.canSwitch) return say(`${it.name}: it can't be switched off`, 1.6);
+          if (it.id === 'dockpc') return command('dockpc');
+          sh.off = { ...(sh.off || {}) }; sh.off[it.id] = !sh.off[it.id];
+          sound.play('beep', { k: 0.5 });
+          say(`${it.name}: ${sh.off[it.id] ? 'off' : 'on'}${it.id === 'shield' && sh.off.shield ? '. No shields' : it.id === 'shield' ? ': the shields come back up' : ''}`, 2);
+        } else if (RIGHT_TABS[t] === 'INVENTORY') {
+          if (it.mission) return say('Mission cargo: it goes where the mission says', 1.8);
+          if (panel.confirm === it.i && now() < (panel.confirmUntil || 0)) { jettison(it.i); panel.confirm = null; }
+          else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
+        } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
+          if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+          else command(it.id);
+        }
+      }
+      return;
     }
     if ((panel.kind === 'map' || panel.kind === 'nav') && k === 'bookmark') {
       const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [], it = list[panel.sel];
@@ -1490,7 +1622,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('menu.back')) onKey('Escape');
       if (ctap('menu.tabNext')) onKey('e');
       if (ctap('menu.tabPrev')) onKey('q');
-      if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || panel.kind === 'nav')) panelKey('bookmark');
+      if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || (panel.kind === 'nav' && !(panel.tab > 0)))) panelKey('bookmark');
       return;
     }
     // each function through its binding (a button or a combo): the command it stands for
@@ -1501,7 +1633,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         : [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
           ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
           ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
-          ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start']];
+          ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
+          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch']];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
@@ -1586,7 +1719,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (view !== 'chase') cockpitFrame(ctx, c.kind);
     }
     session.cam = cam;
-    if (!panel || panel.kind === 'nav') drawHud(ctx, hudOpts(c, cam));
+    if (!panel || panel.kind === 'nav' || panel.kind === 'ship') drawHud(ctx, hudOpts(c, cam));
     drawPanel(ctx);
   };
   /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
@@ -1621,7 +1754,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
   // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
   const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'next', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
-    1: 'nav', 2: 'sysmap', 3: 'galaxy', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
+    1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
   function onKey(k, shift = false) {
@@ -1633,9 +1766,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = PANEL_ALIAS[k] || k;
-      if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map')) return panelKey(kk);
+      if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (k === '4' && panel.kind === 'ship')) return panelKey(kk);
       // B bookmarks on a system map; Shift+B on the navigation list (B alone still asks for a pad)
-      if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift))) return panelKey('bookmark');
+      if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
     }
     if (c.kind === 'suit') { if (k === ' ') { pending.hop = true; return; } if (['e', 'Escape', 'r', 'b', 'Backspace'].includes(k)) return command('aboard'); }
     let cmd = KEYS[k];
@@ -1651,7 +1784,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!c) return;
     const sc = session.scene, ship = c.kind === 'ship', vehicle = c.kind === 'skiff' || c.kind === 'rover';
     switch (cmd) {
-      case 'nav': panel = { kind: 'nav', sel: 0 }; return;
+      case 'nav': panel = { kind: 'nav', sel: 0, tab: 0 }; return;
+      case 'right': if (c.kind !== 'ship' && c.kind !== 'skiff') return say('The ship\'s panel is at its helm', 1.6); panel = { kind: 'ship', sel: 0, tab: 0 }; return;
+      case 'fa':
+        if (!ship && c.kind !== 'skiff') return;
+        c.faOff = !c.faOff; sound.play('beep', { k: c.faOff ? 0.3 : 0.6 });
+        return say(c.faOff ? 'Flight assist off: nothing holds your speed or stops your turn' : 'Flight assist on', 2);
+      case 'hatch':
+        if (!ship) return;
+        if (!c.hatch && c.mode === 'super') return say('Not in supercruise: the cargo scoop is for normal space', 1.8);
+        c.hatch = !c.hatch; sound.play('beep', { k: 0.5 });
+        return say(c.hatch ? 'Cargo scoop deployed: come in slow over what you want' : 'Cargo scoop retracted', 1.8);
       case 'sysmap': panel = { kind: 'map', sel: 0 }; return;
       case 'galaxy': panel = { kind: 'galaxy', sel: 0 }; return;
       case 'jump':
