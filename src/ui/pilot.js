@@ -247,7 +247,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `station · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
-    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: 'a canister from the wreck: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
+    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : 'a canister from the wreck: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('mission:')) {
@@ -743,10 +743,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         f.counted = true;
         session.booms.push({ fr: f.fr, pf: f.p.slice(), t: session.t, size: f.cls.len, seed: 1 + Math.floor(Math.random() * 999) });
         hear('boom', W(f).p, { size: f.cls.len });
-        if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) {
-          const what = ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)];
-          session.loot.push({ id: `loot:${Math.floor(session.t * 100)}:${i}`, fr: f.fr, p: v3.add(f.p, [(Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06]), name: what, value: 300 + Math.round(Math.random() * 9) * 100, t: session.t });
-        }
+        // what's left of it: a pirate's stolen cargo, and from any wreck materials to scoop, more from a bigger ship
+        const drop = (i, name, value, kind, spread) => session.loot.push({ id: `loot:${Math.floor(session.t * 100)}:${i}`, fr: f.fr, p: v3.add(f.p, [(Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread]), name, value, kind, t: session.t });
+        let n = 0;
+        if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) drop(n++, ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)], 300 + Math.round(Math.random() * 9) * 100, 'cargo', 0.06);
+        for (let i = 0; i < 1 + Math.floor(f.cls.len / 40) + Math.floor(Math.random() * 2); i++) drop(n++, ['Hull scrap', 'Salvaged alloys', 'Reactor parts', 'Circuit salvage', 'Drive coils', 'Shield emitter shards'][Math.floor(Math.random() * 6)], 120 + Math.round(Math.random() * 12) * 40, 'material', 0.1);
         if (f.lastBy === sh) {
           if (f.wanted) { profile.vouchers.push({ system: session.systemId, amount: f.bounty, name: `${f.cls.name} ${f.name}` }); comm('you', `${f.name} destroyed. Bounty: ${f.bounty.toLocaleString('en-US')} cr, to claim at a port here.`); }
           else { crime(profile, session.systemId, 'murder', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `You destroyed a clean ship. Every patrol here has your name.`); }
@@ -1052,6 +1053,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
     for (const n of session.traffic) o.blips.push({ p: n.p, c: [170, 200, 230] });
     for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
+    // what's drifting to be scooped: wreck materials and cargo, and a salvage mission's canister
+    for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), c: l.kind === 'material' ? [230, 140, 240] : [250, 200, 120], kind: 'cargo' });
+    for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, c: [250, 200, 120], kind: 'cargo' }); }
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
     o.wanted = wantedHere();
     if (session.ap) o.ap = session.ap;

@@ -247,7 +247,8 @@ export function drawHud(ctx, o) {
       if (Math.hypot(lx, lz) > 1) continue;
       const qx = sx + lx * srx, qy = sy - lz * sry, top = qy - Math.max(-8, Math.min(8, ly * 10));
       rect(ctx, b.c, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.6);
-      rect(ctx, b.c, qx - 1, top - 1, 3, 2);
+      if (b.kind === 'cargo') { rect(ctx, b.c, qx - 1, top, 3, 1); rect(ctx, b.c, qx, top - 1, 1, 3); } // canisters: a small plus, apart from the ships
+      else rect(ctx, b.c, qx - 1, top - 1, 3, 2);
     }
   }
   // the stick, for the mouse
