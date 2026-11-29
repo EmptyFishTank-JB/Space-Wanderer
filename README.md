@@ -276,7 +276,7 @@ lives there and whether it can be scooped.
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
-| show only some | `Tab`, `Shift`+`Tab` | RB, LB |
+| the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB (D-pad, A, B) |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
 | plot a route (its first hop the jump), clear it (and its jump) | `Enter`, `X` | A twice, Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
@@ -290,10 +290,16 @@ to you takes you home the same way. The picked star stays marked however far
 you move the map from it. Inhabited stars wear a
 turning ring of their faction's color (a wider one with a station), and the
 names of the stars in jump range show, inhabited first. The header gives the
-coordinates of the map's middle. `Tab` (RB, LB on the controller) steps
-through what the map shows: all stars, inhabited, uninhabited, with a
-station, fuel to scoop, in jump range, O/B/A, F/G/K, red and brown dwarfs, or
-remnants. Zoom out past 120 ly and the map shows the settled regions instead
+coordinates of the map's middle.
+
+`Tab` (RB on the controller) opens the filters, to pick what the map shows:
+each kind of star on its own (O, B, A, F, G, K and M, L and T dwarfs, white
+dwarfs, neutron stars, black holes), inhabited and uninhabited systems, each
+allegiance, only those with a station, fuel to scoop or in jump range, and the
+population, on two sliders (at least, at most) stepping from none to a
+hundred billion by tens. A filter left on is summed up at the foot of the
+star's panel, and kept with your record. The picked star, the jump and the
+route always show. Zoom out past 120 ly and the map shows the settled regions instead
 of stars: each faction's bubble with its name, over a haze of the stars'
 density, out to thousands of light-years.
 
