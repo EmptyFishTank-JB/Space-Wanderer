@@ -532,6 +532,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
     sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null;
   }
+  /** The docking computer hands the ship back, for the rest of this approach or departure. */
+  function cancelAp(why) {
+    const sh = session.ship, leaving = !!sh.undock;
+    sh.apOff = true; sh.undock = false; sh.ap = null;
+    session.ap = null; session.apWas = null; session.grab = 0;
+    comm('Docking computer', `Off: ${why}. You have control.`);
+    say(leaving ? 'Docking computer off: you fly her out' : 'Docking computer off: you fly her in. Y to hand it back', 3.5);
+  }
   const tunnelColor = () => (session.ship.jumpTo && data.space.starClasses[session.ship.jumpTo.cls] ? data.space.starClasses[session.ship.jumpTo.cls].color : '#cfe0ff');
   function step(dt) {
     if (!session) return;
@@ -553,17 +561,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
     }
     const wasAt = session.at, sh = session.ship;
-    // the docking computer: when it's on, it takes the ship in once a pad is given, and out on launch
+    // the docking computer: when it's on, it takes the ship in once a pad is given, and out on launch;
+    // Y, or a firm push on the stick held a moment, hands the ship back for the rest of the way (sh.apOff)
+    if (session.apWas && me === sh) {
+      const hand = input('ship', 0);
+      session.grab = Math.max(Math.abs(hand.pitch), Math.abs(hand.yaw), Math.abs(hand.roll)) > 0.5 ? (session.grab || 0) + dt : 0;
+      if (session.grab > 0.4) cancelAp('you took the stick');
+    }
     session.ap = null;
     if (profile.dockComputer !== false && sc.station) {
       if (sh.mode === 'docked' && (pending.launch || (me === sh && (keys.has('w') || keys.has(' '))))) sh.undock = true;
       const near = sh.fr.kind === 'station' || v3.len(v3.sub(W(sh).p, sc.station.c)) < 8.5;
-      if ((sh.dock && near && sh.mode === 'normal') || sh.undock) {
+      if ((sh.dock && near && sh.mode === 'normal' && !sh.apOff) || sh.undock) {
         const ap = dockingStep(sc, sh, dt);
         if (ap) {
           session.ap = ap.phase;
           if (ap.done) { comm(sc.station.name, 'You are clear. The controls are yours. Fly safe.'); session.ap = null; }
-          else if (ap.phase !== session.apWas) { if (!session.apWas) comm('Docking computer', sh.undock ? 'Taking you out.' : 'Engaged. Taking you in. Y to fly it yourself.'); }
+          else if (ap.phase !== session.apWas) { if (!session.apWas) comm('Docking computer', `${sh.undock ? 'Taking you out.' : 'Taking you in.'} Y to take over.`); }
           session.apWas = session.ap;
           if (!ap.done) { session.apInput = ap.input; }
         }
@@ -578,7 +592,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (c === sh && session.ap) inp = { ...session.apInput, sc: false, jump: false, launch: false };
       flyStep(sc, c, inp, dt);
     }
-    if (sh.mode === 'docked') sh.undock = false;
+    if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
     // the suit's air
     const e = session.suit;
     if (e) {
@@ -1011,8 +1025,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (c.kind === 'ship') {
       if (session.at) o.prompts.push('ENTER SERVICES');
       if (c.mode === 'docked') o.prompts.push(profile.dockComputer !== false ? 'W OR SPACE LAUNCH (THE COMPUTER FLIES YOU OUT)' : 'W OR SPACE LAUNCH');
-      if (c.dock && c.mode === 'normal' && !session.ap) o.prompts.push(`Y DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
-      if (c.mode === 'normal' && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push('G REQUEST DOCKING');
+      if (session.ap) o.prompts.push('Y OR TAKE THE STICK: FLY IT YOURSELF');
+      else if (c.dock && c.mode === 'normal' && c.apOff && profile.dockComputer !== false) o.prompts.push('Y DOCKING COMPUTER: TAKE ME IN');
+      else if (c.dock && c.mode === 'normal') o.prompts.push(`Y DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
+      if (c.mode === 'normal' && !session.ap && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push('G REQUEST DOCKING');
       if (c.jcharge != null) o.prompts.push('K CANCEL THE JUMP');
       else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) o.prompts.push(`K JUMP TO ${c.jumpTo.name.toUpperCase()}`);
       const ceil = scCeiling(sc, cw);
@@ -1159,7 +1175,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       ? [[BTN.B, 'e'], [BTN.START, 'Escape'], [BTN.RB, 'n'], [BTN.UP, '1'], [BTN.LEFT, '2']]
       : c.kind === 'rover'
         ? [[BTN.B, 'r'], [BTN.START, 'Escape'], [BTN.RB, 'n'], [BTN.RS, 'v'], [BTN.UP, '1'], [BTN.LEFT, '2']]
-        : [[BTN.X, 'j'], [BTN.RB, 'n'], [BTN.LB, 'z'], [BTN.UP, '1'], [BTN.LEFT, '2'], [BTN.RIGHT, '3'], [BTN.DOWN, 'g'], [BTN.BACK, 'k'], [BTN.LS, 'l'], [BTN.RS, 'v'], [BTN.START, session.at && c.kind === 'ship' ? 'Enter' : 'Escape']];
+        : [[BTN.X, 'j'], [BTN.RB, 'n'], [BTN.LB, 'z'], [BTN.UP, '1'], [BTN.LEFT, '2'], [BTN.RIGHT, '3'], [BTN.DOWN, session.apWas ? 'y' : 'g'], [BTN.BACK, 'k'], [BTN.LS, 'l'], [BTN.RS, 'v'], [BTN.START, session.at && c.kind === 'ship' ? 'Enter' : 'Escape']];
     for (const [b, key] of map) if (pad.tap(b)) onKey(key);
     if (c.kind === 'suit' && pad.tap(BTN.A)) pending.hop = true;
     if ((c.kind === 'ship' || c.kind === 'skiff') && pad.tap(BTN.Y)) targetAhead();
@@ -1300,8 +1316,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (k === 'l') pending.gear = true;
     if (k === 'g' && c.kind === 'ship' && wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
     if (k === 'z') { const me = W(c).p; let best = null, bd = Infinity; for (const f of session.fighters) { const d = v3.len(v3.sub(W(f).p, me)) * (f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } } if (best) setTarget(best.id); else say('No ships about', 1.5); return; }
-    if (k === 'g' && c.kind === 'ship') { const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t)); say(r, 4); const who = baseNear(sc, c); comm(who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, '')); }
+    if (k === 'g' && c.kind === 'ship') { c.apOff = false; const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t)); say(r, 4); const who = baseNear(sc, c); comm(who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, '')); }
     if (k === 'n') cycleTarget(shift ? -1 : 1);
+    if (k === 'y' && c.kind === 'ship' && session.apWas) { cancelAp('as asked'); return; }
+    if (k === 'y' && c.kind === 'ship' && c.apOff && c.dock && profile.dockComputer !== false) { c.apOff = false; comm('Docking computer', 'Engaged again. Taking you in.'); return; }
     if (k === 'y' && c.kind === 'ship') { profile.dockComputer = profile.dockComputer === false; if (!profile.dockComputer) { c.undock = false; } save(); say(`Docking computer ${profile.dockComputer ? 'on: it takes you in once you have a pad, and out on launch' : 'off: you fly it in yourself'}`, 3); return; }
     if (k === 'o') { showOrbits = !showOrbits; say(`Orbit lines ${showOrbits ? 'on' : 'off'}`, 1.2); }
     if (k === 'v') { const v = session.views; v[flying] = flying === 'ship' ? (v.ship === 'bridge' ? 'chase' : 'bridge') : v[flying] === 'chase' ? 'cockpit' : 'chase'; say(`View: ${v[flying]}`, 1.2); }

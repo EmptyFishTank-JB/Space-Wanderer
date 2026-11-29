@@ -205,6 +205,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Esc while walking pauses: Resume, Help, or Watch the wanderer (the old cameras, where the game waits).
 - The wanderer is kept at `/?wanderer` as it was, for later: its flights are a sandbox and never touch the saved game. Bringing it back into the game (the traveler as crew, the cameras as a view of your own ship) is for later.
 
+### Flying out of the station, and taking over from the computer (2026-11-29)
+
+- Fixed: flying out of the slot never left the station's turning frame, so the ship kept turning with the station however far out it went. The docking computer also rolls with the station only in the slot and inside now.
+- The docking computer can be cancelled mid-flight, in or out: Y (D-pad down), or a firm, held push on the stick. It stays off for that approach; Y or a new pad request hands it back.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

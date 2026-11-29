@@ -8,7 +8,8 @@
 //                    RT/LT throttle up/down, A fire, B boost, X supercruise,
 //                    Y target ahead, RB next target, LB nearest threat,
 //                    D-pad up/left/right the navigation list, system map, galaxy map,
-//                    D-pad down ask for a pad, Back hyperspace jump, left stick click
+//                    D-pad down ask for a pad (or take over from the docking computer),
+//                    Back hyperspace jump, left stick click
 //                    gear, right stick click view, Start services (docked) or leave the seat.
 // The rover:         left stick steer, RT drive, LT reverse, A brake, B stow at the ship.
 // On foot:           left stick walk, right stick look, A jump, LT run, B back aboard.

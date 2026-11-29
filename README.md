@@ -161,7 +161,7 @@ cameras.
 | B | down (as Q) | boost | stow at the ship | back aboard at the hatch |
 | X / Y | crouch / deck plan | supercruise / target ahead | | |
 | RB / LB | | next target / nearest threat | next target | next target |
-| D-pad | | up navigation, left system map, right galaxy map, down ask for a pad | up, left: the same | up, left: the same |
+| D-pad | | up navigation, left system map, right galaxy map, down ask for a pad (while the docking computer flies: take over) | up, left: the same | up, left: the same |
 | Back | find the traveler | hyperspace jump | | |
 | stick clicks | (left) run | left gear, right view | (right) view | (left) run |
 | Start | leave walking | services when docked, else leave the seat | leave at the ship | leave at the hatch |
@@ -178,7 +178,14 @@ within 8 km in normal space, it takes over:
 - over your pad and gently down onto it, gear down
 
 When you launch, it lifts you off, turns you about and flies you out through
-the slot to a few km clear, then hands the controls back. Fly it yourself and
+the slot to a few km clear, then hands the controls back. It turns the ship
+with the station only in the slot and inside; out in the open it holds your
+roll.
+
+You can take over at any point, in or out: press `Y` (D-pad down on a
+controller), or take the stick (a firm push on pitch, yaw or roll held for a
+moment). The computer stays off for the rest of that approach; `Y` again, or
+asking for a pad again (`G`), hands it back. Fly it yourself and
 the station helps you judge the distance:
 - a corridor of beacons running in toward the slot every 250 m out to 3 km,
   turning with it, green to the left and red to the right
@@ -266,7 +273,7 @@ its price and get half the old one's price back:
 | `L` | landing gear (skids) | |
 | `J` | frame-shift drive: into supercruise, and out again | |
 | `G` | ask the station (within 8 km), or the settlement below, for a pad | |
-| `Y` | the docking computer on or off | |
+| `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
 | `N`, `Shift`+`N` | next, previous target | next target |
 | `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump) | the same |
 | `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |
