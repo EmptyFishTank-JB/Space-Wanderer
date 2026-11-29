@@ -120,41 +120,82 @@ export function drawMap(ctx, map, ui, target) {
  * gal: { here: { name, pos }, stars: [{ id, name, pos, color, d (ly), fuel (of a tank), reach, lines: [...] }], range (ly), fuel (of a tank) }
  * ui: { sel }. Seen from above the galactic plane; each star's height above or below it a stalk.
  */
-export function drawGalaxy(ctx, gal, ui, jumpTo) {
+/**
+ * The galaxy map, in 3D over a plane: a grid through the point the camera
+ * turns round (`ui.cam`: focus, yaw, pitch, dist in ly), every star on a stem
+ * down to it (green above, red below), your drive's reach and your fuel's as
+ * rings round you, the jump target, the picked star. Stars' screen points are
+ * left on them (`s.at`) for picking.
+ */
+export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95);
-  text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
-  const cx = 104, cy = 94, K = 80 / gal.view;
-  ctx.save(); ctx.beginPath(); ctx.rect(0, 18, 212, H - 28); ctx.clip();
-  const at = (p) => { const dx = p[0] - gal.here.pos[0], dy = p[1] - gal.here.pos[1], dz = p[2] - gal.here.pos[2]; return { x: cx + dx * K, y: cy - dy * K - dz * K * 0.5, by: cy - dy * K }; };
-  // the drive's range, and how far the fuel in the tank will take you
-  for (const [r, c, step] of [[gal.range, [50, 90, 70], 0.04], [gal.fuelRange, [120, 100, 50], 0.07]]) {
-    if (!(r > 0)) continue;
-    for (let a = 0; a < Math.PI * 2; a += step) px(ctx, c, cx + Math.cos(a) * r * K, cy + Math.sin(a) * r * K * 0.9);
+  const MW = 212, cx = MW / 2, cy = 96, FOC = 184;
+  const cam = ui.cam, z0 = cam.focus[2];
+  const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
+  const C = cam.focus.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
+  const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const proj = (p) => { const d = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z < 0.3) return null; return { x: cx + (FOC * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, y: cy - (FOC * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z, z }; };
+  const seg = (a, b, c, al = 1) => { const p = proj(a), q = proj(b); if (p && q) line(ctx, c, p.x, p.y, q.x, q.y, al); };
+  const path = (pts, c, al) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i], pts[i + 1], c, al); };
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 18, MW, H - 36); ctx.clip();
+  // the plane: a grid through the focus, its spacing to suit the zoom
+  const g = [1, 2, 5, 10, 20, 50].find((x) => x >= cam.dist / 7) || 50, ext = Math.ceil((cam.dist * 1.7) / g) * g;
+  const gx = Math.round(cam.focus[0] / g) * g, gy = Math.round(cam.focus[1] / g) * g;
+  for (let k = -ext; k <= ext; k += g) {
+    const al = Math.abs(k) < 1e-9 ? 0.5 : 0.28, c = [40, 80, 70], n = 16;
+    path(Array.from({ length: n + 1 }, (_, i) => [gx + k, gy - ext + (2 * ext * i) / n, z0]), c, al);
+    path(Array.from({ length: n + 1 }, (_, i) => [gx - ext + (2 * ext * i) / n, gy + k, z0]), c, al);
   }
-  rect(ctx, GREEN, cx - 1, cy - 1, 3, 3);
-  ui.sel = Math.max(0, Math.min(gal.stars.length - 1, ui.sel || 0));
-  gal.stars.forEach((s, i) => {
-    const q = at(s.pos);
+  // your reach and your fuel's, as rings round where you are, level with you
+  const here = gal.here.pos;
+  for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
+  // the stars, each on its stem down (or up) to the plane
+  const sel = gal.stars[ui.sel];
+  for (const s of gal.stars) {
+    s.at = null;
+    const q = proj(s.pos);
+    if (!q || q.x < -4 || q.x > MW + 4 || q.y < 14 || q.y > H) continue;
     s.at = [q.x, q.y];
-    if (q.x < 0 || q.x >= 212 || q.y < 10 || q.y >= H - 10) return;
-    line(ctx, [40, 50, 60], q.x, q.by, q.x, q.y, 0.6);
-    const c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
-    rect(ctx, c, Math.round(q.x), Math.round(q.y), s.inhabited ? 2 : 1, s.inhabited ? 2 : 1);
-    const isJump = s.id === (jumpTo && jumpTo.id);
-    if (isJump) { for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, AMBER, q.x + dx, q.y + dy); line(ctx, [120, 110, 70], cx, cy, q.x, q.y, 0.5); }
-    if (i === ui.sel) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, q.x + dx * 4 - (dx > 0 ? 1 : 0), q.y + dy * 4, 2, 1); rect(ctx, WHITE, q.x + dx * 4, q.y + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
-    if (i === ui.sel || isJump || (s.inhabited && s.reach)) text(ctx, s.name.split(' ')[0].toUpperCase().slice(0, 8), q.x + 4, q.y - 2, i === ui.sel ? WHITE : isJump ? AMBER : [90, 110, 100]);
-  });
-  ctx.restore();
-  panel(ctx, 214, 14, 102, 150, 0.85);
-  const s = gal.stars[ui.sel];
-  if (s) {
-    let yy = 18;
-    s.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !s.reach && i === 2 ? RED : DIM); yy += 7; } if (i === 1) yy += 2; });
+    // fainter the farther from the camera, so the near ones read
+    const fade = Math.max(0.08, Math.min(0.32, (0.32 * cam.dist) / q.z));
+    seg(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], fade);
+    const foot = proj([s.pos[0], s.pos[1], z0]);
+    if (foot) px(ctx, s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], foot.x, foot.y, fade * 2);
+    const big = s.inhabited ? 2 : 1, c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
+    rect(ctx, c, Math.round(q.x - (big > 1 ? 1 : 0)), Math.round(q.y - (big > 1 ? 1 : 0)), big, big);
   }
-  if (!gal.stars.length) text(ctx, 'NO STARS IN RANGE', 8, 20, DIM);
-  text(ctx, `${Math.round(gal.view)} LY ACROSS · + - ZOOM`, 4, 11, DIM);
-  text(ctx, 'UP/DOWN SELECT  ENTER SET JUMP  K JUMP  3 CLOSE', 4, H - 8, DIM);
+  // where you are, the jump, the pick
+  const hq = proj(here);
+  if (hq) { rect(ctx, GREEN, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, GREEN, hq.x + dx, hq.y + dy); text(ctx, 'YOU', hq.x + 4, hq.y + 2, GREEN); }
+  const J = jumpTo && gal.stars.find((s) => s.id === jumpTo.id);
+  if (J && J.at) { seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, AMBER, J.at[0] + dx, J.at[1] + dy); }
+  // names: the pick and the jump first, then inhabited stars in reach nearest the middle, none over another
+  const boxes = hq ? [[hq.x + 3, hq.y, 14, 7]] : [];
+  const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
+  const named = gal.stars.filter((s) => s.at && s.name && (s === sel || s === J || (s.inhabited && s.reach)))
+    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || Math.hypot(a.at[0] - cx, a.at[1] - cy) - Math.hypot(b.at[0] - cx, b.at[1] - cy));
+  let shown = 0;
+  for (const s of named) {
+    const isSel = s === sel, isJump = s === J, label = s.name.split(' ')[0].toUpperCase().slice(0, 8), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
+    if (!isSel && !isJump && (shown >= 10 || !free(b))) continue;
+    boxes.push(b); shown++;
+    text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : [90, 110, 100]);
+  }
+  if (sel && sel.at) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
+  // the middle, where A picks
+  for (const [dx, dy] of [[-4, 0], [-3, 0], [3, 0], [4, 0], [0, -4], [0, -3], [0, 3], [0, 4]]) px(ctx, [120, 140, 130], cx + dx, cy + dy);
+  ctx.restore();
+  text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
+  text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY${ui.vert ? ' · STICK: UP AND DOWN' : ''}`, 4, 11, DIM);
+  panel(ctx, 214, 14, 102, 150, 0.85);
+  if (sel && sel.lines) {
+    let yy = 18;
+    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 2 ? RED : DIM); yy += 7; } if (i === 1) yy += 2; });
+  } else text(ctx, 'PICK A STAR', 218, 18, DIM);
+  if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
+  const lines = hints || ['WASD MOVE  C/SPACE DOWN, UP  DRAG TURN  WHEEL ZOOM', 'CLICK PICK  UP/DOWN NEXT  ENTER SET JUMP  K JUMP  R YOU  3 CLOSE'];
+  lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
 }
 
 // ───────── a port's services ─────────
