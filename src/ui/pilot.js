@@ -36,6 +36,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
+import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
@@ -51,7 +52,7 @@ import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/sa
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
 const HELP = {
-  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  4 SHIP  5-8 POWER  O ORBITS', 'Z FLIGHT ASSIST  HOME CARGO SCOOP  U FREE LOOK  V VIEW', 'I LIGHTS  N NIGHT VISION  ENTER SERVICES  P PAUSE  ESC LEAVE'],
+  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  4 SHIP  5-8 POWER  O ORBITS', 'Z FLIGHT ASSIST  HOME CARGO SCOOP  U FREE LOOK  V VIEW', 'I LIGHTS  SHIFT+I NIGHT VISION  N FIRE GROUP  ENTER SERVICES', 'P PAUSE  ESC LEAVE'],
   skiff: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L SKIDS', 'B DOCK WITH THE SHIP (UNDER ITS BAY)  T TARGET  G NEXT', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'B STOW (AT THE SHIP\'S LIFT)  T TARGET AHEAD  G NEXT', '1 NAVIGATION  2 MAP  V VIEW  ? HELP  ESC LEAVE (AT THE SHIP)'],
   suit: ['WASD WALK  SHIFT RUN  SPACE JUMP  MOUSE LOOK', 'E BACK ABOARD (AT THE HATCH)  G TARGET  1 NAVIGATION', 'WATCH YOUR AIR (O2)  ? HELP'],
@@ -256,7 +257,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `station · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
-    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : 'a canister from the wreck: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
+    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
@@ -873,7 +874,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     // your guns: the ship's, held down
     const me = flying === 'ship' ? sh : null;
-    if (me && firing() && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
+    if (me && firing() && me.mode === 'normal' && session.fireGroup === 1) mineStep(me, dt);
+    else if (me && firing() && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
     else if (me && firing() && me.mode === 'normal') {
       const proxies = trafficProxies();
       const shot = shoot(sc, me, [...session.fighters, ...proxies], dt);
@@ -1008,6 +1010,31 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (!site) session.siteAt = null;
     session.site = site;
+  }
+  const hasMiningLaser = () => (profile.outfit || {}).mining === 'mining';
+  /** Once in a while, not every frame. */
+  const sayOnce = (key, text, s = 2) => { session.saidAt = session.saidAt || {}; if (!(session.t - (session.saidAt[key] ?? -99) < 3)) { session.saidAt[key] = session.t; say(text, s); } };
+  /** Fire group B held: the mining laser's beam, and on a rock, the ore it breaks off. */
+  function mineStep(me, dt) {
+    if (!hasMiningLaser()) return sayOnce('nolaser', 'No mining laser fitted: outfitting sells one. N back to the lasers');
+    if (me.off && me.off.mining) return sayOnce('mineoff', 'The mining laser is switched off (the ship\'s panel, 4: modules)');
+    const w = W(me), from = v3.add(w.p, v3.add(v3.mul(w.f, 0.07), v3.mul(w.u, -0.004)));
+    const hit = session.rocks ? beamHit(from, w.f, session.rocks.list, MINE_RANGE) : null;
+    session.beams.push({ from, to: hit ? hit.p : v3.add(from, v3.mul(w.f, MINE_RANGE)), c: [255, 175, 90] });
+    if (!hit) return;
+    const all = session.mined || (session.mined = {}), k = hit.rock;
+    const m = all[k.id] || (all[k.id] = { prog: 0, taken: 0, content: rockContent(k, session.site ? session.site.intensity : null) });
+    if (!m.said) { m.said = true; comm('Prospector', `${m.content.ore.name} ${m.content.pct}%: ${m.content.yield} fragment${m.content.yield > 1 ? 's' : ''} in this rock`); }
+    if (m.taken >= m.content.yield) return sayOnce('spent', 'That rock is spent: find another');
+    m.prog += dt;
+    if (m.prog < MINE_S) return;
+    // a fragment breaks off, drifting a little out from the rock, toward you
+    m.prog = 0; m.taken++;
+    const out = v3.norm(v3.add(hit.n, v3.mul(v3.norm(v3.sub(from, hit.p)), 0.7)));
+    const p = v3.add(hit.p, v3.mul(out, 0.02 + Math.random() * 0.015));
+    session.loot.push({ id: `loot:ore:${k.id}:${m.taken}`, fr: { ...me.fr }, p: fromWorld(session.scene, me.fr, p), name: m.content.ore.name, value: m.content.ore.value, kind: 'ore', ore: m.content.ore.id, t: session.t });
+    sound.play('beep', { k: 0.8 });
+    sayOnce('frag', `A fragment of ${m.content.ore.name.toLowerCase()}: scoop it up${me.hatch ? '' : ' (Home: the cargo scoop)'}`, 2.5);
   }
   /** The miners at work: a beam now and then to the rock nearest them (after the fight's beams are drawn up). */
   function minerBeams() {
@@ -1163,7 +1190,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!c.length) return;
     const total = c.reduce((a, x) => a + x.value, 0);
     pay(profile, total); profile.cargo = [];
-    comm(portName(session.at), `${c.length} canister${c.length > 1 ? 's' : ''} of salvage sold: ${total.toLocaleString('en-US')} cr.`);
+    const ore = c.filter((x) => ORES.some((o) => o.name === x.name)).length;
+    comm(portName(session.at), `${ore ? `${ore} t of ore` : ''}${ore && c.length > ore ? ' and ' : ''}${c.length > ore ? `${c.length - ore} canister${c.length - ore > 1 ? 's' : ''} of salvage` : ''} sold: ${total.toLocaleString('en-US')} cr.`);
     save();
   }
   function claimVouchers() {
@@ -1287,7 +1315,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (v3.len(v3.sub(p, from)) > 150) continue;
       out.push({ mesh: 'base', p, f: fromBody(body, b.f), r: fromBody(body, b.r), u: fromBody(body, b.u), pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
     }
-    for (const l of session.loot) { const p = toWorld(sc, l.fr, l.p); if (v3.len(v3.sub(p, from)) < 40) { const t = session.t * 0.3 + l.t; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1]) }); } }
+    for (const l of session.loot) { if (l.kind === 'ore') continue; const p = toWorld(sc, l.fr, l.p); if (v3.len(v3.sub(p, from)) < 40) { const t = session.t * 0.3 + l.t; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1]) }); } }
     for (const m of missionsHere()) {
       if (m.stage !== 'go' || (m.kind !== 'salvage' && m.kind !== 'sample')) continue;
       const p = goalPoint(sc, m);
@@ -1309,6 +1337,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     return out;
   }
+  /** The ring's rocks to draw, and the ore fragments drifting among them (little rocks of their ore's color). */
+  function rocksToDraw() {
+    const sc = session.scene, list = session.rocks ? session.rocks.list.slice() : [];
+    for (const l of session.loot) {
+      if (l.kind !== 'ore') continue;
+      const ore = ORES.find((o) => o.id === l.ore) || ORES[0];
+      list.push({ p: toWorld(sc, l.fr, l.p), r: 0.0035, seed: strHash(l.id), tint: ore.c });
+    }
+    return list.length ? list : null;
+  }
   /** The craft's own lights, switched on (the ship's and the skiff's; the rover's headlights are on the ground's lamps), as beams for the renderer. */
   function spots() {
     const out = [];
@@ -1325,7 +1363,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: session.rocks ? session.rocks.list : null, nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
@@ -1344,6 +1382,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
     o.nightVision = !!session.nv;
+    o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if (c.kind === 'ship' && !c.pips) c.pips = [4, 4, 4];
@@ -1361,7 +1400,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const n of session.traffic) o.blips.push({ p: n.p, c: [170, 200, 230] });
     for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
     // what's drifting to be scooped: wreck materials and cargo, and a salvage mission's canister
-    for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), c: l.kind === 'material' ? [230, 140, 240] : [250, 200, 120], kind: 'cargo' });
+    for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), c: l.kind === 'material' ? [230, 140, 240] : l.kind === 'ore' ? [140, 230, 230] : [250, 200, 120], kind: 'cargo' });
     for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, c: [250, 200, 120], kind: 'cargo' }); }
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
     o.wanted = wantedHere();
@@ -1581,6 +1620,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
     ];
+    if (ship) out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B: mining laser' : 'A: lasers', on: null });
     out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
     out.push(
@@ -1844,7 +1884,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
           ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
           ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
           ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv']];
+          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev']];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
@@ -1963,7 +2003,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── commands: the keys and the controller both come here ─────────
   // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
   // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
-  const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'nv', i: 'lights', Insert: 'lights', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
+  const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'groupNext', i: 'lights', Insert: 'lights', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
     1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
@@ -1984,6 +2024,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     let cmd = KEYS[k];
     if (shift && cmd === 'sc') cmd = 'sconly';
     if (shift && cmd === 'next') cmd = 'prev';
+    if (shift && cmd === 'lights') cmd = 'nv'; // Shift+I: night vision
     if (cmd) command(cmd);
   }
   /** Pause the game from the seat (or anywhere): the pause screen, and back to where you were after. */
@@ -2004,6 +2045,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (c.kind === 'suit') return say('The suit\'s lamp is always on', 1.4);
         c.lights = c.kind === 'rover' ? c.lights === false : !c.lights; sound.play('beep', { k: 0.5 });
         return say(`${c.kind === 'rover' ? 'Headlights' : 'Ship lights'} ${c.lights !== false && (c.kind === 'rover' || c.lights) ? 'on' : 'off'}`, 1.4);
+      case 'groupNext': case 'groupPrev':
+        if (!ship) return;
+        session.fireGroup = session.fireGroup === 1 ? 0 : 1; sound.play('beep', { k: 0.5 });
+        return say(session.fireGroup === 1 ? (hasMiningLaser() ? 'Fire group B: the mining laser' : 'Fire group B: empty (no mining laser fitted)') : 'Fire group A: the lasers', 1.6);
       case 'nv':
         session.nv = !session.nv; sound.play('beep', { k: session.nv ? 0.7 : 0.4 });
         return say(session.nv ? 'Night vision on' : 'Night vision off', 1.4);

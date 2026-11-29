@@ -321,6 +321,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Resource extraction sites in the rings, one to three per ringed world, Low, normal, High or Hazardous: signals to target in the navigation list and drop out at, two to four times the rocks round them, two or three miners at work (their beams on the rocks; shot at, they run), pirates as often as the intensity says (at hazardous sites in packs of up to three), a System Authority ship on watch at all but the hazardous ones, and no police called there either. The site's name on the HUD.
 - The pixel font gained [ ] < and the middle dot, which had been drawing as blanks.
 
+### Mining (2026-11-29)
+
+- A mining laser at outfitting (6,800 cr, its own utility mount, 0.5 MW) and two fire groups as in Elite: A the lasers, B the mining laser, switched with N or X+RB / X+LB (the player's binds). Held on a rock within 600 m, the beam (`src/flight/mining.js`) finds what the rock holds, one ore of ten from bauxite to platinum and painite, its share and how many fragments it gives up (more from a bigger, richer rock, richer at higher-intensity sites), and breaks a fragment off every 1.4 s until it's spent. Fragments drift as small rocks of their ore's color, on the scanner in cyan, to scoop with the cargo scoop and sell at a port.
+- Night vision moved to Shift+I, since N is the binds' fire group key. A held control (LB's throttle) no longer acts inside a combo on the same button (B+LB's flight assist).
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

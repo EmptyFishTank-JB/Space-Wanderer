@@ -173,6 +173,7 @@ means hold X, press D-down.
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
 | B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off |
+| X+RB, X+LB | next, previous fire group (A lasers, B mining laser) |
 | X+D-DOWN | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
@@ -387,7 +388,16 @@ signals to target and drop out at: Low, normal, High and Hazardous. Miners
 work the rocks there, their beams on them; pirates come to prey on them, more
 often and in bigger packs the richer the site; a System Authority ship keeps
 watch at all but the hazardous ones, where nobody's coming to help. The
-pirates carry bounties. Your ship has two forward lasers
+pirates carry bounties.
+
+To mine, fit a mining laser at outfitting (6,800 cr), switch to fire group B
+(`N`, X+RB) and hold the beam on a rock within 600 m. The prospector tells you
+what the rock holds (bauxite, bertrandite, gallite, indite, silver, gold,
+palladium, osmium, platinum or painite, and how much), and every second and a
+half or so a fragment breaks off, until the rock is spent. The richer the
+site, the richer the rocks. Deploy the cargo scoop (`Home`), come in slow over
+the fragments to scoop them, and sell them at a port with the rest of your
+cargo (eight tonnes in the hold). Your ship has two forward lasers
 (click with the mouse captured, or hold `B`; they draw on a weapons capacitor
 that recharges) and a shield over the hull. The shield comes back a few
 seconds after the last hit, a downed one takes longer. `Z` targets the nearest
@@ -438,7 +448,8 @@ their own.
 | `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's |
 | `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | the same |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
-| `N` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
+| `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
+| `N` | the next fire group: A the lasers, B the mining laser (if one's fitted) | |
 | `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
