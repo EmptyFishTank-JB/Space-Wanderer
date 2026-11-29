@@ -189,6 +189,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **Distance at the station:** a corridor of beacons running in to the slot every 250 m out to 3 km, turning with it; the slot marker's distance and closing speed; the distance to the hull inside 3 km.
 - **The altitude gauge:** a log scale from 10 m, marking the height supercruise needs over the world below. The drive won't engage under it, and the prompt says how high to climb.
 
+### A controller (2026-11-29)
+
+- Any standard-layout game controller, polled each frame with a deadzone: walking (sticks to walk and look, A and B as E and Q, X crouch, Y the deck plan), flying (left stick pitch and roll, right stick yaw and vertical thrust, the triggers on the throttle, A fire, B boost, X supercruise, Y target ahead, the bumpers for targets, the D-pad for the panels and docking, Back to jump), the rover, on foot, and every panel (D-pad or stick flicks to move, A to choose, B back). Start walks the ship from the cameras. The table is in the README.
+
 ### Still to come
 
 - People to meet aboard stations and at settlements, and walking off the ship.

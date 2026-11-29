@@ -12,6 +12,7 @@ import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import { picks } from './picks.js';
+import { pad, BTN } from '../ui/gamepad.js';
 
 export function renderFeed(ctx, feedId, m, director) {
   picks.begin();
@@ -74,6 +75,9 @@ export class TerrariumRenderer {
     this.last = now;
     const state = this.runner.state;
     if (this.runner.catchingUp) return; // still catching up: the screen stays dark
+    pad.poll();
+    if (pad.justConnected) { pad.justConnected = false; if (this.walk) this.walk.say(`Controller connected. ${this.walk.on ? '' : 'Start to walk the ship'}`, 4); }
+    if (this.walk && !this.walk.on && pad.tap(BTN.START)) { pad.consume(BTN.START); this.walk.enter(state); } // from the cameras, Start walks the ship
     const alpha = this.runner.alpha();
     const pos = this.tracker.update(state, alpha, now);
     const tr = state.traveler;
