@@ -141,6 +141,9 @@ export function drawHud(ctx, o) {
   if (o.nightVision) flags.push(['NIGHT VISION', GREEN]);
   if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}: MINING`, AMBER]);
   if (o.mapping) flags.push([o.mapping, BLUE]);
+  if (o.silent) flags.push(['SILENT RUNNING', BLUE]);
+  if (o.chaff) flags.push(['CHAFF', AMBER]);
+  if (o.cell) flags.push(['SHIELD CELL', BLUE]);
   if (o.siteName) flags.push([o.siteName.toUpperCase(), /HAZARDOUS/i.test(o.siteName) ? RED : AMBER]);
   if (c.hatch) flags.push(['CARGO SCOOP OUT', AMBER]);
   if (c.off && c.off.shield) flags.push(['SHIELDS OFF', RED]);
@@ -173,6 +176,8 @@ export function drawHud(ctx, o) {
       }
     });
     by0 += 21;
+    // the kit on the utility mounts: rounds left, the ECM recharging
+    if (o.kit) { box(ctx, 2, by0 - 1, textWidth(o.kit) + 6, 9); text(ctx, o.kit, 5, by0 + 1, DIM); by0 += 10; }
   }
   // the comms: the station, traffic, the people you carry
   const lines2 = (o.comms || []).slice(-4);

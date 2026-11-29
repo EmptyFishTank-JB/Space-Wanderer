@@ -356,6 +356,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Three more jobs on each board (`board(scene, port, mt, ctx)`, from their own hash so the old six are unchanged): mining (N t of an ore to the issuer, checked against the hold and taken on hand-in), bounty hunts (a named pirate in a Kestrel at a signal off a world, there when you come within 12 km and again if it gets away; destroy it, hand in where you took it), war contracts where the system is at war (destroy N of the enemy faction's ships while fighting for the contract's side), and deliveries (N t of something made here, loaded into the hold as mission cargo on acceptance, to a station in another system within 25 ly, 8 to 24 hours to do it, handed in at the destination). Mission cargo can't be sold or jettisoned and goes when the mission does. ACTIVE's Enter on a mission elsewhere plots the route to it. The services lists scroll.
 
+### The combat kit, and heat (2026-11-29)
+
+- Heat from the guns (0.014 a gun a second), the boost's kick (0.1) and a shield cell (0.38 over its four seconds), on top of the star's while scooping; silent running sheds 6% of the usual, a heat sink five times it for six seconds.
+- Utility mounts per ship type (survey 4, Kestrel 4, Courser 2) fitted at outfitting (`src/flight/kit.js`): heat sink launchers (3 sinks; LS+A, 9), chaff (5 rounds; LS+Y, 0; 80% of enemy fire at you wasted for 8 s), shield cell banks (2 cells; LS+B, -), an ECM (LS+X, ]; hostiles within 3 km lose you for 5 s and break off, an interdiction's tether broken, 12 s to recharge). Rounds made up on docking for a price. Silent running (Delete, LS+D-up): no shields, little cooling, unseen past 1 km, interdictions and encounters 30% as often. A FUNCTIONS row, HUD flags, and the rounds under the pips; the mounts in the modules list.
+- The controls: a modifier pressed as the last button of a combo (A in LS+A) no longer does its own thing when it's let go.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

@@ -106,3 +106,18 @@ test('bindings saved under the old layout are set aside, all but invert Y', () =
   assert.equal(controls.invertY, true);
   loadControls(new MemoryStorage());
 });
+
+test('a modifier pressed as the last button of a combo (LS+A) does not do its own thing too; alone, it still does', () => {
+  fresh();
+  frame([BTN.LS]); frame([BTN.LS, BTN.A]);
+  assert.ok(tap('ship.heatsink'), 'LS+A: heat sink');
+  frame([BTN.LS]);
+  assert.ok(!tap('ship.ahead'), 'A let go: not target ahead as well');
+  frame([]);
+  assert.ok(!tap('ship.alt'), 'LS let go after the combo: not its own press');
+  frame([BTN.A]); frame([]);
+  assert.ok(tap('ship.ahead'), 'A alone: target ahead');
+  // a hold on another button doesn't count: RB held (the throttle), A tapped, A still targets ahead
+  frame([BTN.RB]); frame([BTN.RB, BTN.A]); frame([BTN.RB]);
+  assert.ok(tap('ship.ahead'), 'A with the throttle held: target ahead');
+});

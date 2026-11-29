@@ -235,7 +235,10 @@ export function flyStep(scene, c, input, dt) {
     c.scoop = (c.mode === 'super' || c.mode === 'normal') && !(c.off && c.off.scoop) ? k : 0; // the fuel scoop switched off scoops nothing
     if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
     const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
-    c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 - COOL * (1 - hot * 0.5)) * dt));
+    // the star's heat while scooping, and what the ship makes itself (c.heatIn: the guns, a shield cell), against what it sheds:
+    // little under silent running, a lot with a heat sink just thrown
+    const shed = COOL * (c.silent ? 0.06 : 1) * (c.sinkUntil > scene.t ? 5 : 1);
+    c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 + (c.heatIn || 0) - shed * (1 - hot * 0.5)) * dt));
     if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, 'Heat critical: pull away from the star', 1.5); }
     else c.overheat = false;
   }
@@ -313,6 +316,7 @@ export function flyStep(scene, c, input, dt) {
   if (input.boost && c.boostT <= 0 && c.boostCD <= 0) {
     const eng = (c.pips || [4, 4, 4])[1];
     c.boostT = BOOST_S; c.boostCD = BOOST_S + BOOST_COOL * (1.4 - 0.1 * eng); c.boosts = (c.boosts || 0) + 1; // engines' power recharges it sooner
+    if (c.heat !== undefined || c.fuel !== undefined) c.heat = (c.heat || 0) + 0.1; // the boost's kick heats the ship
     c.v = v3.add(c.v, v3.mul(c.f, S.boost * 0.4)); c.shake = Math.max(c.shake || 0, 0.35);
   } else c.boostT = Math.max(0, c.boostT - dt);
   const boosting = c.boostT > 0;

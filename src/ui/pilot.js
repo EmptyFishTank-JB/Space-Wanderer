@@ -45,6 +45,7 @@ import { cockpitMesh } from '../flight/cockpit.js';
 import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
 import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
 import { getSystem } from '../space/system.js';
+import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss } from '../flight/panels.js';
@@ -112,12 +113,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const jumpRange = () => shipType().jump.range;
   const jumpFuelNow = (d) => jumpFuelFor(shipType(), d);
   const cargoMax = () => shipType().cargo;
+  const kitFitted = () => utilitiesOf(profile.outfit, shipType().utility);
+  /** At a port: the launchers and banks made up again, for a price. */
+  function rearmKit() {
+    const sh = session.ship, r = rearm(sh.ammo || {}, kitFitted());
+    if (r.cost <= 0) { sh.ammo = r.ammo; return; }
+    if (!spend(profile, r.cost)) return comm(portName(session.at), `Restocking your launchers would cost ${r.cost.toLocaleString('en-US')} cr. Come back when you have it.`);
+    sh.ammo = r.ammo;
+    comm(portName(session.at), `Heat sinks, chaff and shield cells made up: ${r.cost.toLocaleString('en-US')} cr.`);
+  }
   /** A craft made the ship of its type: the handling, and the outfit's numbers with the type's build on them. */
   function applyShip(c) {
     const T = typeOf(c.type || activeShip(profile).type);
     c.type = T.id; c.spec = T.spec;
     Object.assign(c, outfitK(profile));
     c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK; c.armor = T.armor;
+    if (!c.ammo) c.ammo = fullLoad(utilitiesOf(profile.outfit, T.utility)); // a full load for what's on the mounts
     return c;
   }
 
@@ -972,7 +983,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // arriving at a port, and leaving one
     session.at = portAt();
     if (session.at !== wasAt) {
-      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); }
+      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); rearmKit(); }
       else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
     }
     if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Ask (G), or clear the slot.'); }
@@ -1007,6 +1018,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** Who a ship is after: pirates go for you; patrols for whoever is wanted; traders run from whoever shot them. */
   function enemyOf(f) {
     const me = session[flying] && flying !== 'rover' ? session[flying] : session.ship;
+    if (f.lostUntil > session.t) return null; // an ECM pulse: it's lost its lock
+    if (me.silent && v3.len(v3.sub(W(me).p, W(f).p)) > 1 && f.role !== 'combatant') return null; // silent running: unseen past a kilometer
     if (f.role === 'pirate') return me;
     if (f.role === 'trader') return f.lastBy || me;
     if (f.role === 'miner') return f.lastBy || null; // at work, unless shot at
@@ -1032,7 +1045,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const enemy = enemyOf(f);
       const { input, fire } = aiInput(sc, f, enemy, dt);
       flyStep(sc, f, input, dt);
-      if (fire && enemy) {
+      if (fire && enemy && !(enemy === sh && sh.chaffUntil > session.t && Math.random() < 0.8)) { // chaff: most of their shots go wide
         const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && (g.role !== f.role || (f.side && g.side !== f.side)))], dt, npcGuns(f));
         if (shot) { const col = f.role === 'patrol' ? [120, 180, 255] : f.role === 'combatant' ? (f.side === 'a' ? [120, 230, 160] : [255, 150, 70]) : [255, 80, 60]; for (const b of shot.beams) session.beams.push({ ...b, c: col }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
       }
@@ -1040,6 +1053,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     // your guns: the ship's, held down
     const me = flying === 'ship' ? sh : null;
+    sh.heatIn = 0;
+    if (sh.cellUntil > session.t) { sh.shield = Math.min(1, (sh.shield || 0) + (0.65 / CELL_S) * dt); sh.heatIn += HEAT.cell / CELL_S; }
+    if (me && firing() && me.mode === 'normal' && session.fireGroup !== 1 && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
     if (me && firing() && me.mode === 'normal' && session.fireGroup === 1) mineStep(me, dt);
     else if (me && firing() && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
     else if (me && firing() && me.mode === 'normal') {
@@ -1395,7 +1411,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const lawless = !sc.station && !sc.bases.length;
     session.calm += dt;
     if (session.calm < 60) return; // a breather after the last fight, or after arriving
-    const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1);
+    const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1) * (sh.silent ? 0.3 : 1);
     if (sh.mode === 'super') {
       session.scT += dt;
       if (!session.interdict && session.scT > 45 && Math.random() < (perMin / 60) * dt) startInterdiction();
@@ -1707,6 +1723,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.boresight = SpaceRenderer.project(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
     }
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
+    if (c.kind === 'ship') {
+      const K = kitFitted(), A = c.ammo || {};
+      o.kit = [K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
+      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t;
+    }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     if (session.zone && session.fights && session.fights[session.zone.id]) {
@@ -1821,7 +1842,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
     const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
-    return { carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -1981,6 +2002,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
     ];
     if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
+    if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
     if (ship) out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B: mining laser' : 'A: lasers', on: null });
     out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
@@ -2191,11 +2213,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return;
     }
     if (TABS[panel.tab] === 'OUTFIT') {
-      const rows = outfitRows(profile);
+      const rows = outfitRows(profile, shipType().utility);
       if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(rows.length - 1, panel.sel + 1);
       else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-      else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); applyShip(session.ship); save(); }
+      else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); session.ship.ammo = null; applyShip(session.ship); save(); }
       return;
     }
     const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : TABS[panel.tab] === 'HAND IN' ? svc.ready : svc.active;
@@ -2294,7 +2316,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
           ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
           ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
           ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss']];
+          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
+          ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent']];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
@@ -2415,7 +2438,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
   // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
   const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'groupNext', i: 'lights', Insert: 'lights', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
-    1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', "'": 'fss', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
+    1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', "'": 'fss', 9: 'heatsink', 0: 'chaff', '-': 'cell', ']': 'ecm', Delete: 'silent', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
   function onKey(k, shift = false) {
@@ -2457,6 +2480,30 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (c.kind === 'suit') return say('The suit\'s lamp is always on', 1.4);
         c.lights = c.kind === 'rover' ? c.lights === false : !c.lights; sound.play('beep', { k: 0.5 });
         return say(`${c.kind === 'rover' ? 'Headlights' : 'Ship lights'} ${c.lights !== false && (c.kind === 'rover' || c.lights) ? 'on' : 'off'}`, 1.4);
+      case 'heatsink': case 'chaff': case 'cell': case 'ecm': {
+        if (!ship || c.mode === 'docked' || c.mode === 'landed') return;
+        const kind = cmd === 'cell' ? 'cells' : cmd, U = UTIL[kind], n = kitFitted()[kind];
+        if (!n) return say(`No ${U.name.toLowerCase()} fitted (outfitting, a utility mount)`, 2);
+        if (kind === 'ecm') {
+          if (c.ecmReady > session.t) return say(`ECM recharging: ${Math.ceil(c.ecmReady - session.t)} s`, 1.2);
+          c.ecmReady = session.t + U.cool; c.flash = Math.max(c.flash || 0, 0.15);
+          let n2 = 0;
+          for (const f of session.fighters) if (hostileTo(f) && v3.len(v3.sub(W(f).p, W(c).p)) < ECM_RANGE) { f.lostUntil = session.t + ECM_LOST_S; f.ai.state = 'break'; f.ai.t = 0; n2++; }
+          if (session.interdict && c.mode === 'super' && !session.interdict.drop) { comm(session.interdict.name, 'What was that? I\'ve lost the tether!'); session.interdict = null; session.calm = 0; session.scT = 0; return say('ECM: the interdictor\'s pull broken', 3); }
+          sound.play('scIn', { k: 0.5 });
+          return say(n2 ? `ECM: ${n2} hostile${n2 > 1 ? 's' : ''} lost their lock` : 'ECM pulse', 1.8);
+        }
+        if (kind === 'cells' && (c.shield <= 0 || (c.off && c.off.shield) || c.silent)) return say('A shield cell needs the shields up', 1.8);
+        if (!useRound(c.ammo, kind)) return say(`${U.name}: empty. A port makes it up`, 2);
+        sound.play('beep', { k: 0.7 });
+        if (kind === 'heatsink') { c.heat = 0; c.sinkUntil = session.t + SINK_S; return say(`Heat sink launched (${c.ammo.heatsink} left)`, 1.6); }
+        if (kind === 'chaff') { c.chaffUntil = session.t + CHAFF_S; return say(`Chaff (${c.ammo.chaff} left)`, 1.6); }
+        c.cellUntil = session.t + CELL_S; return say(`Shield cell (${c.ammo.cells} left): the shields come up, the heat with them`, 2);
+      }
+      case 'silent':
+        if (!ship) return;
+        c.silent = !c.silent; sound.play('beep', { k: c.silent ? 0.3 : 0.6 });
+        return say(c.silent ? 'Silent running: no shields, the heat stays in, and you\'re hard to see' : 'Silent running off: the shields come back', 2.5);
       case 'fss':
         if (!ship) return say('The scanner is the ship\'s', 1.4);
         if (c.mode !== 'normal' && c.mode !== 'super') return say('The scanner works in flight: in normal space or supercruise', 2);
