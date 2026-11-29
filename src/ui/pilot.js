@@ -26,6 +26,7 @@ import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
+import { concourseLayout } from '../walk/concourse.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -133,6 +134,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   function end() {
     save();
+    if (walk.place !== 'ship') backAboard();
     session = null; flying = null; panel = null;
     hooks.outside = null;
     walk.say('The autopilot has the helm again', 3);
@@ -260,6 +262,50 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     helpUntil = now() + 8;
     say('The lift sets the rover down on the ground', 3);
   }
+  // ───────── the station's concourse ─────────
+  /** Down the gangway from the pad onto the station's concourse. */
+  function goConcourse(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    const st = session.scene.station;
+    if (!st || session.ship.mode !== 'docked') return walk.say('Dock at a station first', 3);
+    walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
+    const w = walk.here.walker;
+    w.place('cc_gate', 1.4, 3); w.yaw = 0; w.pitch = 0;
+    sound.play('clamp');
+    walk.say(`Down the gangway from pad ${session.ship.dock || ''} onto the concourse of ${st.name}`, 4);
+  }
+  function backAboard() {
+    walk.setPlace('ship');
+    const r = world.rooms.airlock;
+    if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; walker.pitch = 0; }
+    sound.play('clamp');
+    walk.say('Back up the gangway and aboard', 3);
+  }
+  /** Sit down at a terminal: a port's services, over the concourse. */
+  function kiosk(tab) {
+    flying = 'kiosk';
+    panel = { kind: 'services', tab: Math.max(0, TABS.indexOf(tab)), sel: 0, focus: 'list' };
+  }
+  function concourseActions(s, wk, out) {
+    const id = wk.room && wk.room.id, look = walk.here.view.look;
+    const atDesk = (id === 'cc_board' || id === 'cc_outfit') && wk.y > 12;
+    // somebody you're facing, near enough to talk to (unless you're at a terminal)
+    if (!atDesk && look && look.kind === 'person' && look.npc && look.dist < 3) {
+      const q = look.npc;
+      out.push({ key: 'E', label: `TALK TO ${q.name.split(',')[0].toUpperCase()}`, run: () => { q.said = ((q.said ?? -1) + 1) % q.lines.length; walk.say(`${q.name.split(',')[0]}: "${q.lines[q.said]}"`, 6); } });
+    }
+    if (id === 'cc_gate' && wk.x < 2.6) out.push({ key: 'E', label: `BACK ABOARD (PAD ${session && session.ship.dock ? session.ship.dock : ''})`, run: backAboard });
+    if (id === 'cc_board' && wk.y > 12) out.push({ key: 'E', label: 'CONTRACTS TERMINAL', run: () => kiosk('MISSIONS') });
+    if (id === 'cc_outfit' && wk.y > 12) out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
+    if (id === 'cc_bar' && wk.y < -7.5) out.push({ key: 'E', label: 'A DRINK (15 CR)', run: () => {
+      if (!spend(profile, 15)) return walk.say('"Credit\'s no good here till you\'ve got some."', 3);
+      const sc = session.scene, pick = sc.bodies[1 + Math.floor(Math.random() * Math.max(1, sc.bodies.length - 1))];
+      const rumor = [`Heard there's salvage drifting off ${pick ? pick.name : 'the outer worlds'}. Pirates heard too.`, `A courier went missing between here and ${sc.bases[0] ? sc.bases[0].name : 'the next system'}.`, 'The patrols are short-handed this month. Watch yourself out past the station.', `They're paying well for survey runs out to ${pick ? pick.name : 'the giants'}.`][Math.floor(Math.random() * 4)];
+      save(); walk.say(`You drink. The bartender leans in: "${rumor}"`, 7);
+    } });
+    return out;
+  }
+
   /** Out through the airlock and down its ladder: on foot on the ground beside the ship. */
   function goOutside(s) {
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
@@ -329,9 +375,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (session && session.skiff) out.push({ key: 'E', label: 'RECALL THE SKIFF', run: () => { stow('skiff'); walk.say('The skiff flies itself home and into its bay', 3); } });
       else out.push({ key: 'E', label: 'BOARD THE SKIFF', run: () => boardSkiff(s) });
     }
-    if (id === 'airlock' && lock && wk.y < lock.y[0] + 1.8) {
-      out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
+    if (walk.place === 'ship' && id === 'airlock' && lock && wk.y < lock.y[0] + 1.8) {
+      const docked = session && session.ship.mode === 'docked' && session.scene.station;
+      if (docked) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
+    if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
       if (session && session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself back and up its lift', 3); } });
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' ? 'BOARD THE ROVER' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
@@ -978,6 +1027,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (tab === 'MISSIONS' || tab === 'ACTIVE' || tab === 'OUTFIT') { panel.focus = 'list'; panel.sel = 0; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
+        else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
         else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
       }
       return;
@@ -1008,7 +1058,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function padButtons() {
     if (!flying || !pad.connected || !session) return;
     const c = session[flying];
-    if (!c) return;
+    if (!c && flying !== 'kiosk') return;
     if (panel) {
       const n = pad.nav();
       if (n) onKey(n);
@@ -1062,6 +1112,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }, dt);
   }
   hooks.frame = (ctx, m) => {
+    if (flying === 'kiosk') {
+      // at a terminal on the concourse: the room behind, the port's services in front
+      const here = walk.here;
+      here.view.prompts = [];
+      here.view.render(ctx, { ...m, noHud: true }, here.walker);
+      if (!panel) { flying = null; return; }
+      drawPanel(ctx);
+      return;
+    }
     const c = session && flying && session[flying];
     if (!c) { flying = null; return; }
     const view = session.views[flying];
@@ -1114,6 +1173,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── keys and the mouse ─────────
   const cur = () => session && flying && session[flying];
   function onKey(k, shift = false) {
+    if (flying === 'kiosk') { if (panel && (PANEL_KEYS.includes(k) || k === 'Enter')) panelKey(k); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
     const sc = session.scene;

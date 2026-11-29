@@ -495,7 +495,7 @@ export class WalkView {
       if (m.outside) m.outside(ctx, eye, R);
       else if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base });
       else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
-      if (outside) {
+      if (outside && !this.world.noHull) {
         const f = state.ship.flight, hs = m.hull || {};
         renderShip(ctx, { at: eye, look }, {
           cull: true, walk: true, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
@@ -561,6 +561,12 @@ export class WalkView {
       const asleep = q.doing === 'asleep' && data.rooms[q.pos.room] && Math.abs(q.pos.x - data.rooms[q.pos.room].stations.bunk) < 0.3;
       const k = { pose: asleep ? 'lie' : q.moving ? 'walk' : 'stand', facing: 1, phase: q.pos.x * 3, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
       sprite(asleep ? lieOn(r, q.pos.x) : roomPoint(r, q.pos.x, standAt(r, q.pos.x) + 0.35), k, { kind: 'person', name: q.name, sub: `Passenger · going to ${q.going}`, info: q.doing }, false, r.axis);
+    }
+    // the people of a place that isn't the ship: a station's concourse
+    for (const q of this.world.npcs || []) {
+      if (!inView.has(q.room)) continue;
+      const k = { pose: 'stand', facing: q.facing || 1, phase: q.at[0], fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
+      sprite(q.at, k, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }, false, this.world.rooms[q.room].axis);
     }
     for (const q of (state.space && state.space.prisoners) || []) {
       if (!q.pos || !inView.has(q.pos.room)) continue;

@@ -193,8 +193,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Any standard-layout game controller, polled each frame with a deadzone: walking (sticks to walk and look, A and B as E and Q, X crouch, Y the deck plan), flying (left stick pitch and roll, right stick yaw and vertical thrust, the triggers on the throttle, A fire, B boost, X supercruise, Y target ahead, the bumpers for targets, the D-pad for the panels and docking, Back to jump), the rover, on foot, and every panel (D-pad or stick flicks to move, A to choose, B back). Start walks the ship from the cameras. The table is in the README.
 
+### The station concourse (2026-11-29)
+
+- Docked at a station, E at the airlock's outer hatch walks you down the gangway onto the concourse: a deck laid out in the 3D layout's own form (rooms, doors, people) and walked by the same engine as the ship. The walk now holds more than one place, each with its own world, walker and view.
+- Its rooms: the pad gate (E back aboard), the hall, the contracts office (its terminal opens the mission board), the outfitter (its counter opens outfitting), a bar (a drink for 15 CR and a rumor) and a travelers' lounge.
+- Its people: a bartender, a clerk, the outfitter and travelers, each with a few lines (face one and E). Names, faces and the bar's name come from the station and the seed, so a station is the same every visit.
+
 ### Still to come
 
-- People to meet aboard stations and at settlements, and walking off the ship.
+- People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
 - A commodity market between the ports, and cargo of your own to trade.
 - Touch controls for flying (walking has them already).
