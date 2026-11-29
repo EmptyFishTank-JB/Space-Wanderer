@@ -6,7 +6,8 @@
 // refueling and repairs, your record, and launching). Drawn into the 320×180
 // frame in the pixel font; the controller keeps the selection.
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01 } from '../render/gfx.js';
-import { typePalette } from '../render/celestial.js';
+import { typePalette, drawBody } from '../render/celestial.js';
+import { hash } from '../render/gfx.js';
 import { v3 } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
@@ -441,6 +442,45 @@ function drawFilters(ctx, fp, shown) {
   (fp.hints || []).forEach((l, i) => text(ctx, l, x, 148 + i * 7, DIM));
 }
 
+// ───────── the full-spectrum scanner ─────────
+/**
+ * The scanner's view: F { sysName, honked, tune (0..1), prog (resolving, 0..1), signals: [{ at, c, h, level }],
+ * focus: { b (the world's sim record), name, label, level } | null, resolved, total, value, hint, texSeed, t }.
+ */
+export function drawFss(ctx, F) {
+  rect(ctx, [4, 8, 14], 0, 0, W, H, 0.96);
+  text(ctx, `FULL-SPECTRUM SCAN · ${F.sysName.toUpperCase()}`, 4, 3, GREEN);
+  const st = `${F.resolved}/${F.total} RESOLVED · ${F.value.toLocaleString('en-US')} CR OF DATA`;
+  text(ctx, st, W - 4 - textWidth(st), 3, AMBER);
+  // the viewer: what's under the tuner, static if nothing is
+  const vx = 60, vy = 16, vw = 200, vh = 104;
+  rect(ctx, [10, 18, 26], vx, vy, vw, vh, 1);
+  for (let i = 0; i < 260; i++) { const k = hash(i, Math.floor(F.t * 12), 71); px(ctx, [60, 90, 110], vx + hash(i, 1, 72) * vw, vy + k * vh, 0.25); }
+  if (!F.honked) {
+    text(ctx, 'NO SIGNALS YET', vx + vw / 2 - textWidth('NO SIGNALS YET') / 2, vy + 42, DIM);
+    text(ctx, 'SEND THE DISCOVERY SCAN', vx + vw / 2 - textWidth('SEND THE DISCOVERY SCAN') / 2, vy + 52, AMBER);
+  } else if (F.focus) {
+    const f = F.focus;
+    if (f.level >= 1) drawBody(ctx, vx + vw / 2, vy + vh / 2 - 6, 30, f.b, [0.55, 0.45, 0.7], F.texSeed, F.t);
+    else { for (let r = 22; r > 2; r -= 4) rect(ctx, [80, 130, 150], vx + vw / 2 - r, vy + vh / 2 - 6, r * 2, 1, 0.15 + (22 - r) / 60); text(ctx, '?', vx + vw / 2 - 1, vy + vh / 2 - 8, WHITE); }
+    text(ctx, f.name.toUpperCase(), vx + 4, vy + vh - 16, f.level ? WHITE : DIM);
+    if (f.label) text(ctx, `${f.label.toUpperCase()}${f.level >= 2 ? ' · MAPPED' : ''}`, vx + 4, vy + vh - 8, f.level >= 2 ? GREEN : DIM);
+  } else text(ctx, 'TUNE TO A SIGNAL', vx + vw / 2 - textWidth('TUNE TO A SIGNAL') / 2, vy + 46, DIM);
+  if (F.prog > 0) { rect(ctx, DIM, vx, vy + vh + 2, vw, 2, 0.3); rect(ctx, AMBER, vx, vy + vh + 2, vw * F.prog, 2, 0.9); }
+  // the band: each world's signal along it, the tuner's needle
+  const bx = 12, bw = W - 24, by = 150;
+  rect(ctx, [20, 34, 44], bx, by - 18, bw, 22, 0.9);
+  for (let k = 0; k <= 20; k++) rect(ctx, DIM, bx + (bw * k) / 20, by + 1, 1, k % 5 ? 2 : 4, 0.5);
+  if (F.honked) for (const g of F.signals) {
+    const x = Math.round(bx + g.at * bw);
+    rect(ctx, g.level ? g.c : mix(g.c, [80, 90, 100], 0.5), x - 1, by - g.h, 3, g.h, g.level ? 1 : 0.8);
+    if (g.level >= 2) px(ctx, GREEN, x, by - g.h - 2);
+  }
+  const nx = Math.round(bx + F.tune * bw);
+  rect(ctx, WHITE, nx, by - 18, 1, 24, 0.9); rect(ctx, WHITE, nx - 2, by - 19, 5, 1);
+  text(ctx, F.hint, 4, H - 9, DIM);
+}
+
 /** The bookmark list, in the galaxy map's panel: bm { list (from bookmarkList), sel, hints }. */
 function drawBookmarks(ctx, bm) {
   const x = 218, list = bm.list, rows = 7;
@@ -462,7 +502,7 @@ function drawBookmarks(ctx, bm) {
 }
 
 // ───────── a port's services ─────────
-export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'OUTFIT', 'SHIPYARD', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile) {
   const rows = [];
@@ -541,6 +581,22 @@ export function drawServices(ctx, svc, ui) {
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
     text(ctx, ui.focus === 'list' ? 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)' : 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE', X, Y + 136, AMBER);
+  } else if (tab === 'CARTOGRAPHICS') {
+    if (!svc.carto) text(ctx, 'NO CARTOGRAPHERS AT A SETTLEMENT: A STATION HAS THEM', X, Y, DIM);
+    else {
+      const total = svc.carto.reduce((a, u) => a + u.value, 0);
+      text(ctx, 'EXPLORATION DATA, SYSTEM BY SYSTEM', X, Y, DIM);
+      svc.carto.slice(0, 10).forEach((u, i) => {
+        text(ctx, cut(u.name.toUpperCase(), 30), X, Y + 10 + i * 8, WHITE);
+        text(ctx, `${u.worlds} WORLD${u.worlds === 1 ? '' : 'S'}`, X + 130, Y + 10 + i * 8, DIM);
+        const v = `${u.value.toLocaleString('en-US')} CR`; text(ctx, v, X + 240 - textWidth(v), Y + 10 + i * 8, AMBER);
+      });
+      if (!svc.carto.length) text(ctx, 'NOTHING UNSOLD. SCAN A SYSTEM (\') AND MAP ITS WORLDS', X, Y + 10, DIM);
+      if (svc.carto.length > 10) text(ctx, `AND ${svc.carto.length - 10} MORE`, X, Y + 92, DIM);
+      text(ctx, `IN ALL: ${total.toLocaleString('en-US')} CR`, X, Y + 104, GREEN);
+      ['RARE WORLDS PAY MOST; A MAPPED ONE SEVERAL TIMES ITS SCAN.', 'FIRST TO CHART A SYSTEM NOBODY LIVES IN: HALF AGAIN.'].forEach((l, i) => text(ctx, l, X, Y + 116 + i * 7, DIM));
+      text(ctx, total > 0 ? 'ENTER SELL IT ALL' : '', X, Y + 136, AMBER);
+    }
   } else if (tab === 'MARKET') {
     const M = svc.market || [], held = svc.held || {};
     if (!M.length) text(ctx, 'NO MARKET: NOBODY HERE TO TRADE WITH', X, Y, DIM);

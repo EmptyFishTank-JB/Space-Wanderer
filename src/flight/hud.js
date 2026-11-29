@@ -140,6 +140,7 @@ export function drawHud(ctx, o) {
   if (c.lights && c.kind !== 'rover') flags.push(['LIGHTS ON', AMBER]);
   if (o.nightVision) flags.push(['NIGHT VISION', GREEN]);
   if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}: MINING`, AMBER]);
+  if (o.mapping) flags.push([o.mapping, BLUE]);
   if (o.siteName) flags.push([o.siteName.toUpperCase(), /HAZARDOUS/i.test(o.siteName) ? RED : AMBER]);
   if (c.hatch) flags.push(['CARGO SCOOP OUT', AMBER]);
   if (c.off && c.off.shield) flags.push(['SHIELDS OFF', RED]);
