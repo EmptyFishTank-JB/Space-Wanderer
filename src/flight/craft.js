@@ -89,7 +89,11 @@ export function rehome(scene, c, fr) {
  * turning with it; near a world, moving with it; else the star's.
  */
 function frameFor(scene, c, W) {
-  if (c.fr.kind === 'station') return c.fr; // left only by flying back out through the slot
+  if (c.fr.kind === 'station') return c.fr; // left only by flying back out through the slot (stationContact)
+  return openFrame(scene, W);
+}
+/** The frame for a point outside the station: as frameFor, for a craft that isn't inside. */
+function openFrame(scene, W) {
   const st = scene.station;
   if (st && v3.len(v3.sub(W, st.c)) < 60) return { kind: 'body', id: st.host };
   const near = nearestSurface(scene, W);
@@ -327,7 +331,7 @@ function stationContact(scene, c, prev) {
   // through the slot: into the station's turning frame; back out: into the star's
   const inSlot = Math.abs(q[1]) < STATION.slotW / 2 && Math.abs(q[2]) < STATION.slotH / 2;
   if (c.fr.kind !== 'station' && q[0] < STATION.L / 2 - 5 && inSlot) { rehome(scene, c, { kind: 'station' }); say(c, `Entering ${st.name}`, 2); }
-  else if (c.fr.kind === 'station' && q[0] > STATION.L / 2 + 60) { rehome(scene, c, frameFor(scene, c, toWorld(scene, c.fr, c.p))); say(c, `Clear of ${st.name}`, 2); }
+  else if (c.fr.kind === 'station' && q[0] > STATION.L / 2 + 60) { rehome(scene, c, openFrame(scene, toWorld(scene, c.fr, c.p))); say(c, `Clear of ${st.name}`, 2); }
   // a pad: gear down, slow, level, on your assigned pad
   if (c.fr.kind === 'station' && inHangar(q)) {
     const P = c.p.map((x) => x * 1000), floorZ = STATION.hangar.z[0] + c.spec.clear * 1000;

@@ -264,3 +264,28 @@ test('on foot: walking over the ground, jumping higher in low gravity, the suit 
   assert.ok(Math.abs(v3.len(e.p) - (worlds[1].R + relief(worlds[1], n))) < 1e-6, 'boots on the ground');
   assert.ok(e.o2 < 1);
 });
+
+test('out through the slot the ship leaves the station\'s turning frame, and stops turning with it', async () => {
+  const { dockingStep } = await import('../src/flight/autopilot.js');
+  const { STATION } = await import('../src/flight/world3d.js');
+  const { worldOf, inStation, placeOnPad } = await import('../src/flight/craft.js');
+  const sc = sceneWith({ station: true });
+  const turn = (c, secs, input) => {
+    const u0 = worldOf(sc, c).u;
+    for (let i = 0; i < secs * 20; i++) { sc.t += 0.05; flyStep(sc, c, input(c), 0.05); }
+    return Math.acos(Math.min(1, v3.dot(u0, worldOf(sc, c).u))) / secs;
+  };
+  // by hand: drifting out along the axis from just inside the slot
+  const c = makeCraft('ship', [0, 0, 0], [1, 0, 0], [0, 0, 1], { kind: 'station' });
+  c.p = [(STATION.L / 2 - 30) / 1000, 0, 0]; c.v = [0.05, 0, 0]; c.throttle = 0.25;
+  for (let i = 0; i < 400 && c.fr.kind === 'station'; i++) { sc.t += 0.05; flyStep(sc, c, I, 0.05); }
+  assert.notEqual(c.fr.kind, 'station', 'out of the station\'s frame');
+  assert.ok(turn(c, 2, () => I) < 1e-3, 'not turning');
+  // the docking computer: it turns with the slot inside it, and not out past it
+  const d = makeCraft('ship', [0, 0, 0]);
+  placeOnPad(sc, d, GUEST[0]);
+  d.undock = true;
+  for (let i = 0; i < 4000 && inStation(sc, d).q[0] < STATION.L / 2 + 300; i++) { sc.t += 0.05; const ap = dockingStep(sc, d, 0.05); flyStep(sc, d, ap ? ap.input : I, 0.05); }
+  assert.notEqual(d.fr.kind, 'station');
+  assert.ok(turn(d, 2, (x) => { const ap = dockingStep(sc, x, 0.05); return ap ? ap.input : I; }) < 1e-3, 'the computer holds the roll out in the open');
+});
