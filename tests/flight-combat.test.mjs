@@ -86,3 +86,25 @@ test('crime: a bounty on you for a while, notoriety for a killing', () => {
   assert.equal(p.wanted.sys.fine, PRICES.assault + PRICES.murder);
   assert.equal(wantedIn(p, 'sys', 200 + WANTED_S + 1), false, 'it lapses');
 });
+
+test('outfitting: fit better kit for its price (half the old one back), and the ship changes with it', async () => {
+  const { OUTFIT, outfitK, fit } = await import('../src/flight/career.js');
+  const p = newProfile();
+  p.credits = 30000;
+  assert.deepEqual(outfitK(p), { dmgK: 1, drainK: 1, shieldK: 1, capK: 1, scoopK: 1 }, 'stock from new');
+  assert.match(fit(p, 'shield', 'prismatic'), /Fitted/);
+  assert.equal(p.credits, 30000 - OUTFIT.shield[2].price);
+  assert.match(fit(p, 'shield', 'reinforced'), /back/, 'a cheaper one refunds');
+  assert.equal(p.credits, 30000 - OUTFIT.shield[2].price - OUTFIT.shield[1].price + Math.round(OUTFIT.shield[2].price / 2));
+  p.credits = 0;
+  assert.equal(fit(p, 'laser', 'beam'), 'Not enough credits');
+  // a stronger shield takes the same hit for less; harder lasers hit harder
+  const { sc, me } = setup();
+  const a = { ...me, shield: 1, shieldK: 1 }, b = { ...me, shield: 1, shieldK: 2 };
+  damage(sc, a, 0.5); damage(sc, b, 0.5);
+  assert.ok(b.shield > a.shield);
+  const t1 = makeFighter(sc, 'pirate', 't1', me, [0, 1, 0], 1, [0, -1, 0]), t2 = makeFighter(sc, 'pirate', 't2', me, [0, 1, 0], 1, [0, -1, 0]);
+  shoot(sc, { ...me, cap: 1, dmgK: 1 }, [t1], 0.5);
+  shoot(sc, { ...me, cap: 1, dmgK: 1.8 }, [t2], 0.5);
+  assert.ok(t2.shield < t1.shield);
+});

@@ -11,9 +11,42 @@ export const PRICES = { fuelTank: 640, hullFull: 3200, salvage: 2000, rebuy: 500
 export const WANTED_S = 900; // a bounty on you lapses this long after your last crime there
 export const NOTORIETY_S = 1800; // notoriety wears off one step this often
 export const MAX_MISSIONS = 5;
+export const CARGO_MAX = 8;
+/** What a port can fit: each slot's options, the first fitted from new. k: how it changes the ship (see outfitK). */
+export const OUTFIT = {
+  laser: [{ id: 'pulse', name: 'Pulse lasers', price: 0, k: { dmgK: 1, drainK: 1 }, text: 'The lasers the ship came with.' },
+    { id: 'burst', name: 'Burst lasers', price: 6500, k: { dmgK: 1.35, drainK: 1.2 }, text: 'Harder hits for a little more draw on the capacitor.' },
+    { id: 'beam', name: 'Beam lasers', price: 14000, k: { dmgK: 1.8, drainK: 1.75 }, text: 'A steady beam that cuts through shields, and through your capacitor.' }],
+  shield: [{ id: 'standard', name: 'Standard shield', price: 0, k: { shieldK: 1 }, text: 'The shield the ship came with.' },
+    { id: 'reinforced', name: 'Reinforced shield', price: 9000, k: { shieldK: 1.5 }, text: 'Half as strong again.' },
+    { id: 'prismatic', name: 'Prismatic shield', price: 22000, k: { shieldK: 2.1 }, text: 'Twice the standard, and then some.' }],
+  power: [{ id: 'standard', name: 'Standard capacitor', price: 0, k: { capK: 1 }, text: 'Recharges the guns at the usual rate.' },
+    { id: 'charged', name: 'Charged capacitor', price: 7000, k: { capK: 1.5 }, text: 'The guns come back half as fast again.' }],
+  scoop: [{ id: 'standard', name: 'Standard fuel scoop', price: 0, k: { scoopK: 1 }, text: 'Scoops at the usual rate.' },
+    { id: 'wide', name: 'Wide-mouth fuel scoop', price: 5000, k: { scoopK: 2 }, text: 'Fills the tank twice as fast near a star.' }],
+};
+export const SLOT_NAMES = { laser: 'Weapons', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop' };
+/** The ship's numbers from what's fitted. */
+export function outfitK(p) {
+  const out = {};
+  for (const [slot, opts] of Object.entries(OUTFIT)) Object.assign(out, (opts.find((o) => o.id === (p.outfit || {})[slot]) || opts[0]).k);
+  return out;
+}
+/** Fit something: pay for it, with half the old one's price back. */
+export function fit(p, slot, id) {
+  const opts = OUTFIT[slot], item = opts.find((o) => o.id === id);
+  p.outfit = p.outfit || {};
+  const cur = opts.find((o) => o.id === p.outfit[slot]) || opts[0];
+  if (cur.id === id) return 'Already fitted';
+  const cost = item.price - Math.round(cur.price / 2);
+  if (p.credits < cost) return 'Not enough credits';
+  p.credits -= cost;
+  p.outfit[slot] = id;
+  return `Fitted: ${item.name}${cost < 0 ? `, ${-cost} cr back` : ''}`;
+}
 
 export function newProfile() {
-  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0 };
+  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0, outfit: {}, cargo: [] };
 }
 export function loadProfile(storage = globalThis.localStorage) {
   try { const p = JSON.parse(storage && storage.getItem(KEY)); if (p && p.v === 1) return { ...newProfile(), ...p }; } catch { /* a fresh record */ }

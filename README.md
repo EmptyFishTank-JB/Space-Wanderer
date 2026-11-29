@@ -142,7 +142,14 @@ when you next dock in that system. Shoot a clean ship (one of the station's
 visitors, say) and there's a bounty on you there: the station won't let you
 dock, and its patrols come for you. Kill one and your notoriety rises (it
 wears off). If your ship is destroyed the insurer gets you back, for a fee,
-and the bounties you hadn't claimed are lost.
+and the bounties you hadn't claimed are lost. Destroyed pirates leave
+canisters of salvage behind. Scoop them (slow, within 60 m) and they sell when
+you next dock. The OUTFIT tab in a port's services fits better kit. You pay
+its price and get half the old one's price back:
+- burst or beam lasers
+- a reinforced or prismatic shield
+- a charged capacitor
+- a wide-mouth fuel scoop
 
 | Input | Ship and skiff | Rover |
 |---|---|---|
