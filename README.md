@@ -402,6 +402,16 @@ its price and get half the old one's price back:
 - a wide-mouth fuel scoop
 - a mining laser
 
+The MARKET tab trades commodities: foods, medicines, machinery, technology,
+metals and the ores from the rings. What a port's economy makes it sells
+cheap (green), what its economy uses it pays well for (amber), and the
+prices drift from day to day. Buy a tonne at a time (`Enter`, A), sell one
+(`Delete`, X); a port's stock of what it makes runs down as you buy and fills
+again the next day. The galaxy map lists each inhabited system's main
+exports and imports, to plan a run by. Salvage still sells itself when you
+dock; ore and commodities wait for the market, so take them where they're
+wanted.
+
 The SHIPYARD tab at a station sells two smaller ships, flown alone (no
 traveler aboard), each with only the rooms a lone pilot needs:
 - the Kestrel (62,000 cr), a heavy fighter: two large guns, far more armor

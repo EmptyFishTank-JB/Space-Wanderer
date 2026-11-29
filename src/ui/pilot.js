@@ -42,6 +42,7 @@ import { zonesIn, CZ, newFight, shipLost } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
+import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
@@ -633,7 +634,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const P = systemProfile(seed, s.id, data.space), b = P.bodies;
       const rest = [];
       if (P.inhabited) {
-        rest.push(`${P.allegiance}`, `${P.government} · ${P.security} security`, `Economy: ${P.economy}`, `Population ${fmtPopulation(P.population)}`, 'Factions:');
+        const tr = tradeSummary(economiesOf(P));
+        rest.push(`${P.allegiance}`, `${P.government} · ${P.security} security`, `Economy: ${P.economy}`, `Population ${fmtPopulation(P.population)}`);
+        if (tr.exports.length) rest.push(`Exports: ${tr.exports.join(', ')}`);
+        if (tr.imports.length) rest.push(`Imports: ${tr.imports.join(', ')}`);
+        rest.push('Factions:');
         for (const m of P.minor.slice(0, 4)) rest.push(` ${m.controlling ? '*' : ''}${m.name} ${m.influence}%${m.state !== 'None' ? ` ${m.state}` : ''}`);
       } else rest.push('Uninhabited');
       rest.push(`${b.planets} planet${b.planets === 1 ? '' : 's'}, ${b.moons} moon${b.moons === 1 ? '' : 's'}${b.belts ? `, ${b.belts} belt${b.belts > 1 ? 's' : ''}` : ''} · ${b.landable} to land on`);
@@ -1347,12 +1352,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     save();
   }
   function sellCargo() {
-    const c = profile.cargo || [];
+    // salvage sells itself on docking; commodities and ore wait for the market (MARKET in services)
+    const all = profile.cargo || [], c = all.filter((x) => !isCommodity(x.name));
     if (!c.length) return;
+    profile.cargo = all.filter((x) => isCommodity(x.name));
     const total = c.reduce((a, x) => a + x.value, 0);
-    pay(profile, total); profile.cargo = [];
-    const ore = c.filter((x) => ORES.some((o) => o.name === x.name)).length;
-    comm(portName(session.at), `${ore ? `${ore} t of ore` : ''}${ore && c.length > ore ? ' and ' : ''}${c.length > ore ? `${c.length - ore} canister${c.length - ore > 1 ? 's' : ''} of salvage` : ''} sold: ${total.toLocaleString('en-US')} cr.`);
+    pay(profile, total);
+    comm(portName(session.at), `${c.length} canister${c.length > 1 ? 's' : ''} of salvage sold: ${total.toLocaleString('en-US')} cr. Commodities and ore: the market, in services.`);
     save();
   }
   function claimVouchers() {
@@ -1678,10 +1684,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     sound.play('clamp');
     save();
   }
+  /** This port's market today, less what you've bought of its stock. */
+  function marketHere() {
+    const sc = session.scene, day = Math.floor(sc.mt / 86400), key = `${session.at}:${day}`;
+    const P = systemProfile(session.seed, session.systemId, data.space);
+    session.bought = session.bought && session.bought.key === key ? session.bought : { key, n: {} };
+    return marketAt(session.at, economiesOf(P), sc.mt, session.bought.n);
+  }
   function services() {
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
-    return { yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    return { market: marketHere(), held: (profile.cargo || []).reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {}), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -2009,12 +2022,21 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'Escape') panel = null;
       else if (k === 'Enter' || k === 'ArrowRight') {
         const tab = TABS[panel.tab];
-        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
+        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'MARKET') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
         else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
       }
+      return;
+    }
+    if (TABS[panel.tab] === 'MARKET') {
+      const rows = svc.market, it = rows[panel.sel];
+      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, rows.length - 1), panel.sel + 1);
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (it && k === 'Enter') { const m = buyOne(profile, it, cargoMax()); if (m.startsWith('Bought')) { session.bought.n[it.name] = (session.bought.n[it.name] || 0) + 1; sound.play('beep', { k: 0.4 }); } note(m); save(); }
+      else if (it && (k === 'Delete' || k === 'sell')) { const r = sellOne(profile, it); note(r.msg); if (r.profit != null) sound.play('beep', { k: 0.55 }); save(); }
       return;
     }
     if (TABS[panel.tab] === 'SHIPYARD') {
@@ -2116,6 +2138,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('menu.tabNext')) onKey('e');
       if (ctap('menu.tabPrev')) onKey('q');
       if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || (panel.kind === 'nav' && !(panel.tab > 0)))) panelKey('bookmark');
+      if (ctap('menu.bookmark') && panel && panel.kind === 'services' && TABS[panel.tab] === 'MARKET' && panel.focus === 'list') panelKey('sell');
       return;
     }
     // each function through its binding (a button or a combo): the command it stands for

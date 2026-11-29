@@ -462,7 +462,7 @@ function drawBookmarks(ctx, bm) {
 }
 
 // ───────── a port's services ─────────
-export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'OUTFIT', 'SHIPYARD', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'OUTFIT', 'SHIPYARD', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile) {
   const rows = [];
@@ -541,6 +541,34 @@ export function drawServices(ctx, svc, ui) {
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
     text(ctx, ui.focus === 'list' ? 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)' : 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE', X, Y + 136, AMBER);
+  } else if (tab === 'MARKET') {
+    const M = svc.market || [], held = svc.held || {};
+    if (!M.length) text(ctx, 'NO MARKET: NOBODY HERE TO TRADE WITH', X, Y, DIM);
+    else {
+      const R = (s2, x, y, c) => text(ctx, s2, x - textWidth(s2), y, c);
+      text(ctx, 'COMMODITY', X, Y, DIM); R('BUY', X + 150, Y, DIM); R('SELL', X + 186, Y, DIM); R('STOCK', X + 218, Y, DIM); R('HOLD', X + 242, Y, DIM);
+      ui.sel = Math.max(0, Math.min(M.length - 1, ui.sel || 0));
+      const n = 11, top = Math.max(0, Math.min(M.length - n, ui.sel - Math.floor(n / 2)));
+      for (let i = 0; i < n && top + i < M.length; i++) {
+        const c = M[top + i], y = Y + 9 + i * 8, on = ui.focus === 'list' && top + i === ui.sel;
+        if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
+        const col = c.made ? GREEN : c.wanted ? AMBER : WHITE;
+        text(ctx, cut(c.name.toUpperCase(), 26), X, y, col);
+        R(c.buy != null ? c.buy.toLocaleString('en-US') : '-', X + 150, y, c.buy != null ? WHITE : DIM);
+        R(c.sell.toLocaleString('en-US'), X + 186, y, c.wanted ? AMBER : WHITE);
+        R(c.buy != null ? String(c.stock) : c.wanted ? 'WANTED' : '-', X + 218, y, DIM);
+        R(held[c.name] ? String(held[c.name]) : '', X + 242, y, GREEN);
+      }
+      const it = M[ui.sel];
+      if (it) {
+        const mine = (profile.cargo || []).filter((x) => x.name === it.name && x.kind === 'commodity');
+        const paid = mine.length ? Math.round(mine.reduce((a, x) => a + x.value, 0) / mine.length) : null;
+        text(ctx, cut(`${it.cat} · ${it.made ? 'made here: cheap' : it.wanted ? 'wanted here: dear' : 'traded here'} · galactic average ${it.base.toLocaleString('en-US')} cr${paid ? ` · you paid ${paid.toLocaleString('en-US')}` : ''}`.toUpperCase(), 60), X, Y + 100, DIM);
+      }
+      text(ctx, `HOLD ${(profile.cargo || []).length} / ${svc.cargoMax} T`, X, Y + 112, WHITE);
+      text(ctx, 'GREEN: MADE HERE, CHEAP  AMBER: WANTED HERE, DEAR', X, Y + 122, DIM);
+      text(ctx, ui.focus === 'list' ? 'ENTER BUY 1 T  DEL (X) SELL 1 T' : 'ENTER OR RIGHT: THE MARKET', X, Y + 136, AMBER);
+    }
   } else if (tab === 'SHIPYARD') {
     const Y2 = svc.yard ? svc.yard : null;
     if (!Y2) { text(ctx, 'NO SHIPYARD AT A SETTLEMENT: A STATION HAS ONE', X, Y, DIM); }
