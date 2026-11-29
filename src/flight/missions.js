@@ -120,6 +120,7 @@ export function nextStep(scene, m, portPoint) {
  * Returns 'collected' | 'surveyed' | 'complete' | 'expired' | null, and moves the stage on.
  */
 export function check(scene, m, crafts, at, mt) {
+  if (m.ready) return null; // done, waiting to be handed in (it doesn't run out)
   if (mt > m.deadline) return 'expired';
   if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger') {
     const want = m.stage === 'return' ? m.issuer.id : m.dest.id;

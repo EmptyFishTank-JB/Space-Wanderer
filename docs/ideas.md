@@ -255,6 +255,15 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Flying out by hand used to jam at the tunnel's mouth: the station's collision took the hull's whole box (141 by 62 by 27 m), so a few degrees of pitch made it taller than the 54 m tunnel, and each touch threw you back while the throttle pushed you in again. Now the hull is a rounded body (an ellipsoid in its box) for the station's walls; inside, flight assist's rotational correction levels the ship to the station whenever you let go of pitch and roll (it turns with the station already); and a touch slides you along the wall, with only the speed into it counting as an impact.
 
+### Doors kept clear, names on the deck plan (2026-11-29)
+
+- Fixed: the biology lab's glovebox stood in front of the door to the sample cold store, and a console in front of the observatory's door to the main cross-corridor. Furniture placed along a room's back wall now keeps clear of every door into the room (a side door near the corner too): a piece in the way moves along the row, or with nowhere to go is left out. A test walks every door, both sides.
+- The deck plan (P) fills most of the screen, with each room's name in it (stacked down a narrow room), and where you are written under it.
+
+### Missions handed in by hand (2026-11-29)
+
+- A mission done (a delivery made, a passenger landed, a survey or sample brought back) no longer pays at once: it's ready, and you hand it in at the port's services, on the new HAND IN tab, which then shows what it came to (the credits, the new balance, the standing). Services opens on that tab when there's something to hand in, and the docked prompt says how many. A mission waiting to be handed in doesn't run out.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

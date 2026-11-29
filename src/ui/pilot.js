@@ -381,7 +381,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** Sit down at a terminal: a port's services, over the concourse. */
   function kiosk(tab) {
     flying = 'kiosk';
-    panel = { kind: 'services', tab: Math.max(0, TABS.indexOf(tab)), sel: 0, focus: 'list' };
+    const ready = tab === 'MISSIONS' && session && profile.missions.some((m) => m.ready === session.at);
+    panel = { kind: 'services', tab: Math.max(0, TABS.indexOf(ready ? 'HAND IN' : tab)), sel: 0, focus: 'list' };
   }
   function concourseActions(s, wk, out) {
     const id = wk.room && wk.room.id, look = walk.here.view.look;
@@ -987,16 +988,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const r = check(sc, m, here ? crafts : [], here ? session.at : null, mt);
       if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
       else if (r === 'collected') { comm('you', m.kind === 'salvage' ? `Canister aboard. Back to ${m.issuer.name}.` : `Core sample taken. Back to ${m.issuer.name}.`); say(m.kind === 'salvage' ? 'Canister scooped' : 'Sample taken', 3); save(); }
-      else if (r === 'complete') complete(m);
+      else if (r === 'complete') {
+        // done: it's handed in by hand, at the port's services, where the pay is
+        m.ready = session.at;
+        comm(portName(session.at), `"${m.title}": that's everything. Hand it in at Services, Hand in, for your ${m.reward.toLocaleString('en-US')} CR.`);
+        say('Mission done: hand it in at Services > Hand in', 5);
+        save();
+      }
       else if (r === 'expired') { profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2); comm(m.issuer.name, `Too late for "${m.title}". We gave it to someone else.`); save(); }
     }
   }
+  /** Hand a finished mission in: the pay, the standing, and what it came to, shown on the services panel. */
   function complete(m) {
     profile.missions = profile.missions.filter((x) => x !== m);
     pay(profile, m.reward); profile.done++;
     adjustStanding(profile, m.issuer.faction, m.stand);
-    comm(portName(session.at), `"${m.title}": done. ${m.reward.toLocaleString('en-US')} CR paid.`);
-    say(`Mission complete: +${m.reward.toLocaleString('en-US')} CR`, 5);
+    comm(portName(session.at), `"${m.title}": handed in. ${m.reward.toLocaleString('en-US')} CR paid.`);
+    sound.play('clamp', { k: 0.6 });
+    if (panel) panel.handed = { title: m.title, reward: m.reward, stand: m.stand, faction: m.issuer.faction, credits: profile.credits, at: now() };
     save();
   }
   function accept(m) {
@@ -1136,7 +1145,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // each prompt names the key, or with a controller connected the button (as it's bound now)
     const K = (key, id) => (pad.connected ? labelOf(id) : key);
     if (c.kind === 'ship') {
-      if (session.at) o.prompts.push(`${K('ENTER', 'ship.start')} SERVICES`);
+      if (session.at) { const nReady = profile.missions.filter((m) => m.ready === session.at).length; o.prompts.push(`${K('ENTER', 'ship.start')} SERVICES${nReady ? `: ${nReady} MISSION${nReady > 1 ? 'S' : ''} TO HAND IN` : ''}`); }
       if (c.mode === 'docked') o.prompts.push(`${K('W OR R', 'ship.thrUp')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
       if (session.ap) o.prompts.push(`${K('Y', 'ship.dock')} OR TAKE THE STICK: FLY IT YOURSELF`);
       else if (c.dock && c.mode === 'normal' && c.apOff && profile.dockComputer !== false) o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: TAKE ME IN`);
@@ -1172,7 +1181,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── the panels ─────────
   function services() {
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
-    return { port, board: board(sc, port, sc.mt), active: profile.missions, profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null };
+    return { port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   function describe(it) {
     const sc = session.scene, here = W(session[flying] || session.ship).p;
@@ -1253,7 +1262,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'Escape') panel = null;
       else if (k === 'Enter' || k === 'ArrowRight') {
         const tab = TABS[panel.tab];
-        if (tab === 'MISSIONS' || tab === 'ACTIVE' || tab === 'OUTFIT') { panel.focus = 'list'; panel.sel = 0; }
+        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT') { panel.focus = 'list'; panel.sel = 0; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
@@ -1269,12 +1278,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); Object.assign(session.ship, outfitK(profile)); save(); }
       return;
     }
-    const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : svc.active;
+    const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : TABS[panel.tab] === 'HAND IN' ? svc.ready : svc.active;
     if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
     else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), panel.sel + 1);
     else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
     else if (k === 'Enter' && list[panel.sel]) {
       if (TABS[panel.tab] === 'MISSIONS') note(accept(list[panel.sel]));
+      else if (TABS[panel.tab] === 'HAND IN') { complete(list[panel.sel]); panel.sel = 0; }
       else { const m = list[panel.sel]; if (m.system === session.systemId) { setTarget(`mission:${m.id}`); note(`Target: ${m.title}`); } else note('That one is in another system'); }
     } else if ((k === 'Delete' || k === 'Backspace') && TABS[panel.tab] === 'ACTIVE' && list[panel.sel]) {
       const m = list[panel.sel];
@@ -1490,7 +1500,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
       case 'sconly': pending.sc = true; return;
       case 'start':
-        if (session.at && ship) { panel = { kind: 'services', tab: 0, sel: 0, focus: 'menu' }; return; }
+        if (session.at && ship) { const ready = profile.missions.some((m) => m.ready === session.at); panel = { kind: 'services', tab: ready ? TABS.indexOf('HAND IN') : 0, sel: 0, focus: ready ? 'list' : 'menu' }; return; }
         if (game) return pauseHere();
         return say(ship ? 'Services are for when you are docked or down on a pad' : 'Services are aboard the ship', 2);
       case 'pause': return pauseHere();
