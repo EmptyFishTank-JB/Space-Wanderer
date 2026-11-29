@@ -37,6 +37,7 @@ import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
+import { zonesIn, CZ, newFight, shipLost } from '../flight/conflict.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
@@ -258,9 +259,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
-    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: f.role === 'combatant' ? `${f.faction}${session.czSide ? (f.side === session.czSide ? ' · your side' : ' · enemy') : ''}` : `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
+    if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
@@ -301,6 +303,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const l of session.loot) add(l.id, 'cargo');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     for (const st of session.sites || []) add(st.id, 'signal');
+    for (const z of session.zones || []) add(z.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
   function setTarget(id) {
@@ -734,6 +737,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // the resource extraction sites in the rings: places to drop out at too
     session.sites = sitesInSystem(sc);
     for (const st of session.sites) sc.signals.push({ p: st.p, name: st.name });
+    // and the combat zones, where the system's at war
+    session.zones = zonesIn(sc, session.seed, data.space);
+    for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
     const me = flying && session[flying];
     if (me) {
       const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && MAP_KEYS.includes(n));
@@ -787,6 +793,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
     ringStep(dt);
+    zoneStep(dt);
     // the cargo scoop stows itself for the frame-shift drive, and on the pad
     if (sh.hatch && (sh.mode === 'charging' || sh.mode === 'super' || sh.mode === 'docked')) { sh.hatch = false; if (sh.mode !== 'docked') say('Cargo scoop retracted for the frame-shift drive', 1.6); }
     // the suit's air
@@ -851,6 +858,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (f.role === 'pirate') return me;
     if (f.role === 'trader') return f.lastBy || me;
     if (f.role === 'miner') return f.lastBy || null; // at work, unless shot at
+    if (f.role === 'combatant') {
+      // the nearest ship of the other side; you, if you're with them (or fired on this one)
+      const meToo = (session.czSide && session.czSide !== f.side) || (f.lastBy === me && session.czSide !== f.side);
+      let best = meToo ? me : null, bd = meToo ? v3.len(v3.sub(W(me).p, W(f).p)) * 1.3 : 40;
+      for (const g of session.fighters) if (g.role === 'combatant' && g.side !== f.side && !g.dead && !g.leaving) { const d = v3.len(v3.sub(W(g).p, W(f).p)); if (d < bd) { bd = d; best = g; } }
+      return best;
+    }
     if (wantedHere()) return me;
     let best = null, bd = 40;
     for (const g of session.fighters) if (g.role === 'pirate' && !g.dead) { const d = v3.len(v3.sub(W(g).p, W(f).p)); if (d < bd) { bd = d; best = g; } }
@@ -867,8 +881,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const { input, fire } = aiInput(sc, f, enemy, dt);
       flyStep(sc, f, input, dt);
       if (fire && enemy) {
-        const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && g.role !== f.role)], dt);
-        if (shot) { session.beams.push({ ...shot, c: f.role === 'patrol' ? [120, 180, 255] : [255, 80, 60] }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
+        const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && (g.role !== f.role || (f.side && g.side !== f.side)))], dt);
+        if (shot) { session.beams.push({ ...shot, c: f.role === 'patrol' ? [120, 180, 255] : f.role === 'combatant' ? (f.side === 'a' ? [120, 230, 160] : [255, 150, 70]) : [255, 80, 60] }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
       }
       recover(sc, f, dt);
     }
@@ -882,6 +896,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (shot) {
         session.beams.push({ ...shot, c: [255, 220, 140] });
         if (shot.hit && shot.hit.proxy) divert(shot.hit);
+        else if (shot.hit && shot.hit.role === 'combatant' && session.zone && shot.hit.side !== session.czSide) { if (!session.czSide) joinSide(shot.hit.side === 'a' ? 'b' : 'a'); }
         else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
         if (shot.hit) shot.hit.lastBy = me;
       }
@@ -898,7 +913,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         let n = 0;
         if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) drop(n++, ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)], 300 + Math.round(Math.random() * 9) * 100, 'cargo', 0.06);
         for (let i = 0; i < 1 + Math.floor(f.cls.len / 40) + Math.floor(Math.random() * 2); i++) drop(n++, ['Hull scrap', 'Salvaged alloys', 'Reactor parts', 'Circuit salvage', 'Drive coils', 'Shield emitter shards'][Math.floor(Math.random() * 6)], 120 + Math.round(Math.random() * 12) * 40, 'material', 0.1);
-        if (f.lastBy === sh) {
+        if (f.role === 'combatant' && f.lastBy === sh && !session.czSide && session.zone) joinSide(f.side === 'a' ? 'b' : 'a'); // a kill picks your side too
+        if (f.role === 'combatant') combatantLost(f, f.lastBy === sh);
+        if (f.lastBy === sh && f.role === 'combatant' && session.czSide && f.side !== session.czSide) { profile.kills = (profile.kills || 0) + 1; save(); }
+        else if (f.lastBy === sh) {
           if (f.wanted) { profile.vouchers.push({ system: session.systemId, amount: f.bounty, name: `${f.cls.name} ${f.name}` }); comm('you', `${f.name} destroyed. Bounty: ${f.bounty.toLocaleString('en-US')} cr, to claim at a port here.`); }
           else { crime(profile, session.systemId, 'murder', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `You destroyed a clean ship. Every patrol here has your name.`); }
           profile.kills = (profile.kills || 0) + 1;
@@ -953,6 +971,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (f.idle > 12 && !f.leaving) { f.leaving = session.t; comm(f.name, 'Area secure. Returning to patrol. Fly safe, commander.'); }
       if (f.leaving && session.t - f.leaving > 4) f.gone = true; // the flash of its jump, and it's gone
     }
+    // a beaten side's ships, breaking off: the flash of their jump, and gone
+    for (const f of session.fighters) if (f.role === 'combatant' && f.leaving && session.t - f.leaving > 4) f.gone = true;
     session.fighters = session.fighters.filter((f) => !f.gone);
     // lapses: bounties on you, notoriety
     const w = profile.wanted[session.systemId];
@@ -961,6 +981,75 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (profile.notoT > NOTORIETY_S) { profile.notoT = 0; profile.notoriety = Math.max(0, profile.notoriety - 1); }
     encounters(dt);
   }
+  // ───────── combat zones: two factions at war, their ships in waves; pick a side and be paid for it ─────────
+  const sideName = (z, side) => (side ? z[side] : 'nobody');
+  /** Join a side in the zone you're in (or none). */
+  function joinSide(side) {
+    const z = session.zone;
+    if (!z) return;
+    session.czSide = side;
+    comm(side ? z[side] : 'you', side ? `Welcome to the fight, commander. Combat bonds for every ${z[side === 'a' ? 'b' : 'a']} ship you bring down.` : 'Standing down from the fight.');
+    say(side ? `You fight for ${z[side]}` : 'You fight for nobody', 3);
+  }
+  function zoneStep(dt) {
+    const sc = session.scene, sh = session.ship, w = W(sh).p;
+    const z = (session.zones || []).find((x) => v3.len(v3.sub(x.p, w)) < 20) || null;
+    if (z && session.zoneAt !== z.id && sh.mode === 'normal') {
+      session.zoneAt = z.id; session.czSide = null;
+      session.fights = session.fights || {};
+      session.fights[z.id] = session.fights[z.id] || newFight();
+      session.czNext = { a: session.t + 2, b: session.t + 3 };
+      comm(z.a, `All ships: hold the line against ${z.b}!`);
+      comm(z.b, `${z.a} will not take this system. Engage!`);
+      say(`${z.name}: pick a side (4, then FUNCTIONS), or fire on one`, 5);
+    }
+    if (!z) { session.zoneAt = null; session.czSide = null; }
+    session.zone = z;
+    if (!z) return;
+    const fight = session.fights[z.id], C = CZ[z.intensity];
+    if (fight.over) return;
+    // the waves: each side keeps its ships in the field, a new one dropping in a while after one's lost
+    for (const side of ['a', 'b']) {
+      const n = session.fighters.filter((f) => f.role === 'combatant' && f.side === side && !f.dead).length;
+      if (n >= C.ships || session.t < (session.czNext[side] || 0)) continue;
+      session.czNext[side] = session.t + 6 + Math.random() * 7;
+      const h = strHash(`${z.id}:${side}`), ax = v3.norm([Math.cos(hash(h, 1) * 6.28), Math.sin(hash(h, 1) * 6.28), 0.2]), from = v3.mul(ax, side === 'a' ? 1 : -1);
+      const spread = v3.norm(v3.add(from, [(Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.4]));
+      const cls = SHIP_CLASSES.find((c) => c.id === C.classes[Math.floor(Math.random() * C.classes.length)]);
+      const at = v3.sub(v3.add(z.p, v3.mul(spread, 4 + Math.random() * 2)), w); // from the zone's middle, on its side
+      const f = makeFighter(sc, 'combatant', `${z.id}:${side}:${Math.floor(session.t * 10)}`, sh, at, v3.len(at), v3.mul(from, -1), cls);
+      f.side = side; f.faction = z[side]; f.wanted = false; f.bounty = 0; f.dmgK = 0.38; f.arrive = session.t; f.throttle = 0.9;
+      f.name = `${['Lance', 'Spear', 'Bulwark', 'Hammer', 'Talon', 'Vanguard', 'Arrow', 'Shrike'][Math.floor(Math.random() * 8)]} ${Math.floor(10 + Math.random() * 90)}`;
+      session.fighters.push(f);
+    }
+  }
+  /** A combatant destroyed: the tally, a bond if it was yours to take, and the end of the fight if that was the last straw. */
+  function combatantLost(f, byMe) {
+    const z = (session.zones || []).find((x) => session.fights && session.fights[x.id] && x.id === session.zoneAt), sc = session.scene;
+    if (!z) return;
+    const fight = session.fights[z.id];
+    if (byMe && session.czSide && f.side !== session.czSide) {
+      const amt = CZ[z.intensity].bond;
+      (profile.bonds = profile.bonds || []).push({ system: session.systemId, faction: z[session.czSide], amount: amt });
+      fight.mine++;
+      comm('you', `${f.name} (${f.faction}) destroyed. Combat bond: ${amt.toLocaleString('en-US')} cr, from ${z[session.czSide]}.`);
+    }
+    const won = shipLost(fight, f.side, z.intensity);
+    if (won) {
+      comm(z[won], `The field is ours. ${z[won === 'a' ? 'b' : 'a']} is in retreat!`);
+      if (session.czSide === won && fight.mine > 0) {
+        const bonus = CZ[z.intensity].bonus;
+        profile.bonds.push({ system: session.systemId, faction: z[won], amount: bonus });
+        comm(z[won], `Your part in this victory is noted, commander: a ${bonus.toLocaleString('en-US')} cr bonus.`);
+      }
+      say(`${z[won]} wins the battle`, 4);
+      // the losers break off and jump out
+      for (const g of session.fighters) if (g.role === 'combatant' && g.side !== won && !g.dead) g.leaving = session.t;
+    }
+    save();
+    void sc;
+  }
+
   // ───────── the rings: their rocks round you, solid; the resource sites and the life at them ─────────
   /** The rocks near the craft you're in, kept between frames (in the ring's own coordinates, as its world moves on), and the knocks off them. */
   function ringStep(dt) {
@@ -1124,6 +1213,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.mode !== 'super' && session.interdict) return spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
     const here = W(sh).p, st = sc.station;
     if (st && v3.len(v3.sub(here, st.c)) < 40) return;
+    if (session.zone) return; // a battle: no pirates come to that
     // a resource site: pirates hunting the miners, as often as its intensity says, in packs where it's hazardous
     if (session.site && sh.mode === 'normal') {
       const I = INTENSITY[session.site.intensity];
@@ -1195,6 +1285,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     save();
   }
   function claimVouchers() {
+    const bonds = (profile.bonds || []).filter((v) => v.system === session.systemId);
+    if (bonds.length) {
+      const total = bonds.reduce((a, v) => a + v.amount, 0);
+      pay(profile, total);
+      profile.bonds = profile.bonds.filter((v) => v.system !== session.systemId);
+      comm(portName(session.at), `${bonds.length} combat bond${bonds.length > 1 ? 's' : ''} redeemed: ${total.toLocaleString('en-US')} cr paid.`);
+      say(`Combat bonds: +${total.toLocaleString('en-US')} CR`, 4);
+      save();
+    }
     const mine = profile.vouchers.filter((v) => v.system === session.systemId);
     if (!mine.length) return;
     const total = mine.reduce((a, v) => a + v.amount, 0);
@@ -1384,6 +1483,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     o.nightVision = !!session.nv;
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
+    if (session.zone && session.fights && session.fights[session.zone.id]) {
+      const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
+      o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
+    }
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if (c.kind === 'ship' && !c.pips) c.pips = [4, 4, 4];
     // a target round the far side of a world: marked as such
@@ -1602,6 +1705,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       left: m.ready ? `ready: hand it in at ${portName(m.ready)}` : `${Math.max(0, Math.round((m.deadline - sc.mt) / 60))} min left`,
       from: `from ${m.issuer.name}${m.system !== session.systemId ? ` in ${systemName(session.seed, m.system)}` : ''}`, text: m.text,
     }));
+    for (const v of profile.bonds || []) missions.push({ title: `Combat bond: ${v.faction}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Redeem it at a port in this system' : `Redeem it at a port in ${systemName(session.seed, v.system)}` });
     for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
     for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
     const contacts = nav.filter((e) => /^(npc|sc|f):/.test(e.id)).map((e) => {
@@ -1620,6 +1724,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
     ];
+    if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
     if (ship) out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B: mining laser' : 'A: lasers', on: null });
     out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
@@ -1741,6 +1846,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
           else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
         } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
           if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+          else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
           else command(it.id);
         }
       }
@@ -2135,7 +2241,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       default:
     }
   }
-  const hostileTo = (f) => f.role === 'pirate' || (f.role === 'patrol' && wantedHere());
+  const hostileTo = (f) => f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) || (f.role === 'combatant' && ((session.czSide && f.side !== session.czSide) || f.lastBy === session.ship));
   window.addEventListener('keydown', (e) => {
     if (!flying || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;

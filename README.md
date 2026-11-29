@@ -397,7 +397,16 @@ palladium, osmium, platinum or painite, and how much), and every second and a
 half or so a fragment breaks off, until the rock is spent. The richer the
 site, the richer the rocks. Deploy the cargo scoop (`Home`), come in slow over
 the fragments to scoop them, and sell them at a port with the rest of your
-cargo (eight tonnes in the hold). Your ship has two forward lasers
+cargo (eight tonnes in the hold).
+
+Where two of a system's minor factions are at war (the galaxy map shows their
+states), combat zones lie near its worlds, signals to drop into: Low, Medium
+or High Intensity. Both sides' ships fight there in waves. Pick a side on the
+ship's panel (`4`, FUNCTIONS: combat zone side), or just open fire on one side
+and you're with the other. Every enemy ship you bring down earns a combat
+bond; when a side has lost enough ships it gives up the field and jumps out,
+and if you fought for the winners there's a bonus bond. Bonds are redeemed at
+a port in the system, with your bounties. The HUD keeps the score. Your ship has two forward lasers
 (click with the mouse captured, or hold `B`; they draw on a weapons capacitor
 that recharges) and a shield over the hull. The shield comes back a few
 seconds after the last hit, a downed one takes longer. `Z` targets the nearest
