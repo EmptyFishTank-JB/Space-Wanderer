@@ -80,26 +80,37 @@ export function aiInput(scene, c, enemy, dt) {
 export const sizeOf = (c) => (c.spec.box ? Math.max(c.spec.box[0], c.spec.box[1]) / 1000 : 0.02);
 
 /**
- * Fire for dt seconds: the beam from the nose, and what it hits (the nearest
- * of `targets` on its line within range). Drains the capacitor. Returns
- * { from, to, hit } (world km), or null with the capacitor flat.
+ * Fire for dt seconds: a beam from each gun's muzzle (`muzzles`, world km; the
+ * nose if none are given), straight along the nose, and what each hits (the
+ * nearest of `targets` on its line within range). The damage is shared among
+ * the guns, so a target only some of them are on takes only their share.
+ * Drains the capacitor. Returns { from, to, hit, beams: [{ from, to, hit }] }
+ * (world km; from, to and hit those of the first beam to hit), or null with
+ * the capacitor flat.
  */
-export function shoot(scene, c, targets, dt) {
+export function shoot(scene, c, targets, dt, muzzles = null) {
   if (c.cap <= 0.02) return null;
   c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt);
   const me = worldOf(scene, c);
-  const from = v3.add(me.p, v3.mul(me.f, sizeOf(c) * 0.8));
-  let hit = null, hd = Infinity;
-  for (const t of targets) {
-    if (t === c || t.dead) continue;
-    const tp = worldOf(scene, t).p, d = v3.sub(tp, from), dist = v3.len(d);
-    if (dist > LASER.range + sizeOf(t) || dist < 1e-6) continue;
-    const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, me.f) / dist)));
-    if (ang < LASER.cone + Math.atan(sizeOf(t) / dist) && dist < hd) { hd = dist; hit = t; }
+  const guns = muzzles && muzzles.length ? muzzles : [v3.add(me.p, v3.mul(me.f, sizeOf(c) * 0.8))];
+  const share = (LASER.dps * (c.dmgK ?? 1) * dt) / guns.length;
+  const beams = [];
+  for (const from of guns) {
+    let hit = null, hd = Infinity, hp = null;
+    for (const t of targets) {
+      if (t === c || t.dead) continue;
+      const tp = worldOf(scene, t).p, d = v3.sub(tp, from), dist = v3.len(d);
+      if (dist > LASER.range + sizeOf(t) || dist < 1e-6) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, me.f) / dist)));
+      if (ang < LASER.cone + Math.atan(sizeOf(t) / dist) && dist < hd) { hd = dist; hit = t; hp = tp; }
+    }
+    // straight out of the barrel: where it meets the target, level with it along the beam
+    const to = hit ? v3.add(from, v3.mul(me.f, Math.max(0, v3.dot(v3.sub(hp, from), me.f)))) : v3.add(from, v3.mul(me.f, LASER.range));
+    if (hit) damage(scene, hit, share, c);
+    beams.push({ from, to, hit });
   }
-  const to = hit ? worldOf(scene, hit).p : v3.add(from, v3.mul(me.f, LASER.range));
-  if (hit) damage(scene, hit, LASER.dps * (c.dmgK ?? 1) * dt, c);
-  return { from, to, hit };
+  const first = beams.find((b) => b.hit) || beams[0];
+  return { from: first.from, to: first.to, hit: first.hit, beams };
 }
 
 /** Damage (in shields' worth): the shield takes it first, the hull the rest. Marks who did it. */

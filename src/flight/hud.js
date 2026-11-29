@@ -317,8 +317,17 @@ export function drawHud(ctx, o) {
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam);
   if (o.gauge) gauge(ctx, o.gauge);
-  // the reticle
-  rect(ctx, GREEN, W / 2 - 5, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2 + 3, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2, H / 2 - 5, 1, 3, 0.7); rect(ctx, GREEN, W / 2, H / 2 + 3, 1, 3, 0.7);
+  // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
+  const bs = o.boresight && o.boresight.x > 4 && o.boresight.x < W - 4 && o.boresight.y > 4 && o.boresight.y < H - 4 ? o.boresight : o.boresight ? null : { x: W / 2, y: H / 2 };
+  if (bs) { const bx = Math.round(bs.x), by = Math.round(bs.y); rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
+  // a dot for each gun, where its own line is: lit for the fire group that's selected
+  for (const d of o.gunDots || []) {
+    const x = Math.round(d.x), y = Math.round(d.y);
+    if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) continue;
+    const col = d.kind === 'laser' ? [255, 220, 140] : d.kind === 'mining' ? [255, 170, 80] : DIM;
+    rect(ctx, [0, 0, 0], x - 1, y - 1, 3, 3, d.kind === 'dim' ? 0.25 : 0.55);
+    rect(ctx, col, x, y, 1, 1, d.kind === 'dim' ? 0.55 : 1);
+  }
 
   // ── what you can do, and what just happened ──
   const ps = (o.prompts || []).slice(0, 3);

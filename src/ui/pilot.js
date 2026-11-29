@@ -38,6 +38,7 @@ import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost } from '../flight/conflict.js';
+import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
@@ -59,6 +60,7 @@ const HELP = {
   suit: ['WASD WALK  SHIFT RUN  SPACE JUMP  MOUSE LOOK', 'E BACK ABOARD (AT THE HATCH)  G TARGET  1 NAVIGATION', 'WATCH YOUR AIR (O2)  ? HELP'],
 };
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
+const GUN_RANGE = 3; // km, as the lasers reach (combat.js LASER.range)
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
 const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
 const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
@@ -881,8 +883,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const { input, fire } = aiInput(sc, f, enemy, dt);
       flyStep(sc, f, input, dt);
       if (fire && enemy) {
-        const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && (g.role !== f.role || (f.side && g.side !== f.side)))], dt);
-        if (shot) { session.beams.push({ ...shot, c: f.role === 'patrol' ? [120, 180, 255] : f.role === 'combatant' ? (f.side === 'a' ? [120, 230, 160] : [255, 150, 70]) : [255, 80, 60] }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
+        const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && (g.role !== f.role || (f.side && g.side !== f.side)))], dt, npcGuns(f));
+        if (shot) { const col = f.role === 'patrol' ? [120, 180, 255] : f.role === 'combatant' ? (f.side === 'a' ? [120, 230, 160] : [255, 150, 70]) : [255, 80, 60]; for (const b of shot.beams) session.beams.push({ ...b, c: col }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
       }
       recover(sc, f, dt);
     }
@@ -892,9 +894,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     else if (me && firing() && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
     else if (me && firing() && me.mode === 'normal') {
       const proxies = trafficProxies();
-      const shot = shoot(sc, me, [...session.fighters, ...proxies], dt);
+      const shot = shoot(sc, me, [...session.fighters, ...proxies], dt, shipGuns(me).lasers);
       if (shot) {
-        session.beams.push({ ...shot, c: [255, 220, 140] });
+        for (const b of shot.beams) session.beams.push({ ...b, c: [255, 220, 140] }); // a beam from each hardpoint
         if (shot.hit && shot.hit.proxy) divert(shot.hit);
         else if (shot.hit && shot.hit.role === 'combatant' && session.zone && shot.hit.side !== session.czSide) { if (!session.czSide) joinSide(shot.hit.side === 'a' ? 'b' : 'a'); }
         else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
@@ -1101,13 +1103,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     session.site = site;
   }
   const hasMiningLaser = () => (profile.outfit || {}).mining === 'mining';
+  // ───────── the guns: each on its own hardpoint ─────────
+  const HARDPOINTS = hardpoints(ship3d);
+  /** The ship's guns where they are now (world km): { lasers: [muzzle], mining: muzzle | null }. */
+  function shipGuns(c) {
+    const w = W(c), A = armament(HARDPOINTS, { mining: hasMiningLaser() });
+    return { lasers: A.lasers.map((h) => muzzleAt(w, h.muzzle)), mining: A.mining ? muzzleAt(w, A.mining.muzzle) : null };
+  }
+  /** Another ship's pair of guns, out on its wings a little ahead of its middle (from its class's size). */
+  function npcGuns(f) {
+    const w = W(f), L = f.cls.len, Wd = f.cls.wid;
+    return [-1, 1].map((s) => muzzleAt(w, [L * 0.42, s * Wd * 0.32, -f.cls.hgt * 0.1]));
+  }
   /** Once in a while, not every frame. */
   const sayOnce = (key, text, s = 2) => { session.saidAt = session.saidAt || {}; if (!(session.t - (session.saidAt[key] ?? -99) < 3)) { session.saidAt[key] = session.t; say(text, s); } };
   /** Fire group B held: the mining laser's beam, and on a rock, the ore it breaks off. */
   function mineStep(me, dt) {
     if (!hasMiningLaser()) return sayOnce('nolaser', 'No mining laser fitted: outfitting sells one. N back to the lasers');
     if (me.off && me.off.mining) return sayOnce('mineoff', 'The mining laser is switched off (the ship\'s panel, 4: modules)');
-    const w = W(me), from = v3.add(w.p, v3.add(v3.mul(w.f, 0.07), v3.mul(w.u, -0.004)));
+    const w = W(me), from = shipGuns(me).mining; // from its own hardpoint, the port ventral one
     const hit = session.rocks ? beamHit(from, w.f, session.rocks.list, MINE_RANGE) : null;
     session.beams.push({ from, to: hit ? hit.p : v3.add(from, v3.mul(w.f, MINE_RANGE)), c: [255, 175, 90] });
     if (!hit) return;
@@ -1481,6 +1495,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
     o.nightVision = !!session.nv;
+    // the reticle: on the nose's line, far ahead; and a dot for each gun, where its line is at the target's distance
+    // (a ship ahead within reach), or 500 m: so you see where each weapon, on its own hardpoint, will put its shot
+    if (c.kind === 'ship' && (c.mode === 'normal' || c.mode === 'landed')) {
+      const g = shipGuns(c), w = W(c), ti = targetInfo(session.target);
+      let D = 0.5;
+      if (ti && ti.kind === 'ship' && ti.p) { const d = v3.sub(ti.p, w.p), along = v3.dot(d, w.f), dl = v3.len(d); if (along > 0.08 && along < GUN_RANGE && along / dl > 0.92) D = along; }
+      const B = session.fireGroup === 1;
+      o.gunDots = [];
+      const dot = (m, kind) => { const q = SpaceRenderer.project(cam, v3.add(m, v3.mul(w.f, D))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
+      for (const m of g.lasers) dot(m, B ? 'dim' : 'laser');
+      if (g.mining) dot(g.mining, B ? 'mining' : 'dim');
+      o.boresight = SpaceRenderer.project(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
+    }
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     if (session.zone && session.fights && session.fights[session.zone.id]) {

@@ -373,7 +373,36 @@ nobody lives, pirates find you. In supercruise one can try to pull you out.
 An escape vector appears: keep your nose on it to fill your bar before the
 pirate fills theirs and you stay in supercruise. Lose and you're dragged out
 with a knock to the hull and the drive cooling down. Drop out yourself (`J`)
-to face them without the damage. Out away from the station, the System
+to face them without the damage. Your ship has four lasers on its forward
+hardpoints (the dorsal pair and the pair at the bow; click with the mouse
+captured, or hold RT; they draw on a weapons capacitor that recharges), each
+beam leaving its own barrel and running straight along the nose. A dot on the
+reticle for each gun shows where its line is at your target's distance (or
+500 m out), so you can see which will connect up close; the reticle itself
+sits on the nose's line, where they all point at long range. The mining laser
+fires from the port ventral hardpoint. There's a shield over the hull. The shield comes back a few
+seconds after the last hit, a downed one takes longer. `H` targets the nearest
+threat, and the target panel shows its shield, its hull and any bounty.
+Pirates press an attack, break off when they get close, come round again, and
+run when they're badly hurt. A wanted ship you destroy earns its bounty, paid
+when you next dock in that system. Shoot a clean ship (one of the station's
+visitors, say) and there's a bounty on you there: the station won't let you
+dock, and its patrols come for you. Kill one and your notoriety rises (it
+wears off). If your ship is destroyed the insurer gets you back, for a fee,
+and the bounties you hadn't claimed are lost. Every wreck leaves materials
+behind (hull scrap, alloys, reactor parts and the like, more from a bigger
+ship), and a pirate its stolen cargo too. They show on the scanner as small
+plus signs (magenta materials, amber cargo, and a salvage mission's canister),
+and in the navigation list. Deploy the cargo scoop (`Home`) and scoop them
+(slow, within 60 m), and they sell when you next dock. The OUTFIT tab in a port's services fits better kit. You pay
+its price and get half the old one's price back:
+- burst or beam lasers
+- a reinforced or prismatic shield
+- a charged capacitor
+- a wide-mouth fuel scoop
+- a mining laser
+
+Out away from the station, the System
 Authority answers: police ships drop in near you after a while, sooner the
 higher the system's security (about half a minute where it's high, a minute
 or so at medium, two or more where it's low, never in anarchy or where nobody
@@ -406,28 +435,7 @@ ship's panel (`4`, FUNCTIONS: combat zone side), or just open fire on one side
 and you're with the other. Every enemy ship you bring down earns a combat
 bond; when a side has lost enough ships it gives up the field and jumps out,
 and if you fought for the winners there's a bonus bond. Bonds are redeemed at
-a port in the system, with your bounties. The HUD keeps the score. Your ship has two forward lasers
-(click with the mouse captured, or hold `B`; they draw on a weapons capacitor
-that recharges) and a shield over the hull. The shield comes back a few
-seconds after the last hit, a downed one takes longer. `Z` targets the nearest
-threat, and the target panel shows its shield, its hull and any bounty.
-Pirates press an attack, break off when they get close, come round again, and
-run when they're badly hurt. A wanted ship you destroy earns its bounty, paid
-when you next dock in that system. Shoot a clean ship (one of the station's
-visitors, say) and there's a bounty on you there: the station won't let you
-dock, and its patrols come for you. Kill one and your notoriety rises (it
-wears off). If your ship is destroyed the insurer gets you back, for a fee,
-and the bounties you hadn't claimed are lost. Every wreck leaves materials
-behind (hull scrap, alloys, reactor parts and the like, more from a bigger
-ship), and a pirate its stolen cargo too. They show on the scanner as small
-plus signs (magenta materials, amber cargo, and a salvage mission's canister),
-and in the navigation list. Scoop them (slow, within 60 m) and they sell when
-you next dock. The OUTFIT tab in a port's services fits better kit. You pay
-its price and get half the old one's price back:
-- burst or beam lasers
-- a reinforced or prismatic shield
-- a charged capacitor
-- a wide-mouth fuel scoop
+a port in the system, with your bounties. The HUD keeps the score.
 
 The keyboard follows the same binds where they set a key (A/D yaw, Q/E and
 R/F thrust, W/S throttle, J jump or supercruise, T target ahead, G next
