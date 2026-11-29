@@ -281,6 +281,12 @@ export function flyStep(scene, c, input, dt) {
   const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
   for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
   turn(c, c.r, -c.rot[0] * dt); turn(c, c.u, c.rot[1] * dt); turn(c, c.f, -c.rot[2] * dt);
+  // inside a station, flight assist's rotational correction: let go of pitch and roll and the ship levels itself
+  // to the station (it turns with it already, in its frame), so it lines up with the tunnel and the pads
+  if (c.fr.kind === 'station' && c.mode === 'normal' && Math.abs(input.pitch || 0) < 0.05 && Math.abs(input.roll || 0) < 0.05 && Math.abs(c.f[2]) < 0.9) {
+    const ax = v3.cross(c.u, [0, 0, 1]), sn = v3.len(ax);
+    if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
+  }
   if (c.mode === 'super' && c.fuel !== undefined) {
     c.fuel = Math.max(0, c.fuel - FUEL_SC * dt);
     if (c.fuel <= 0) { dropOut(scene, c, W, 'Fuel exhausted: dropped to normal space'); return; }
@@ -356,8 +362,9 @@ function dropOut(scene, c, W, why = null) {
 
 /** A craft's half extents (m) along three axes, given those axes in the craft's own frame of reference. */
 function extentsAlong(c, axes) {
+  // the hull as a rounded body (an ellipsoid in its box), not the box's corners: a little tilt doesn't make a 140 m hull touch
   const [hl, hw, hh] = c.spec.box;
-  return axes.map((a) => hl * Math.abs(v3.dot(c.f, a)) + hw * Math.abs(v3.dot(c.r, a)) + hh * Math.abs(v3.dot(c.u, a)));
+  return axes.map((a) => Math.hypot(hl * v3.dot(c.f, a), hw * v3.dot(c.r, a), hh * v3.dot(c.u, a)));
 }
 const boxCenter = (c, p) => { const o = c.spec.boxC; return v3.add(p, v3.mul(v3.add(v3.add(v3.mul(c.f, o[0]), v3.mul(c.r, o[1])), v3.mul(c.u, o[2])), 0.001)); };
 
@@ -371,6 +378,41 @@ export function inStation(scene, c) {
   return { q: [v3.dot(d, fr.f), v3.dot(d, fr.r), v3.dot(d, fr.u)], e: extentsAlong({ ...c, f: F, r: R, u: U }, [fr.f, fr.r, fr.u]), fr };
 }
 
+/** Whether a craft (in the station's frame) is clear of the walls and the ships parked on their pads. */
+function clearInside(scene, c) {
+  const { q, e } = inStation(scene, c);
+  if (!stationClear(q, e)) return false;
+  return !PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
+}
+/**
+ * Inside the station, touching a wall: slide along it. Whatever part of the move along the station's axes
+ * stays clear is kept, the part into the wall stops (with a little give), and only that part's speed is an
+ * impact. Turned into a wall where it stood: eased back out, a meter or so at a time.
+ */
+function slideInside(scene, c, prev) {
+  const moved = v3.sub(c.p, prev);
+  let blocked = [1, 1, 1], ok = false;
+  for (const mask of [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+    c.p = prev.map((v, i) => v + moved[i] * mask[i]);
+    if (clearInside(scene, c)) { blocked = mask.map((m) => 1 - m); ok = true; break; }
+  }
+  if (!ok) {
+    c.p = prev;
+    if (!clearInside(scene, c)) {
+      // already in the wall (a turn did it): find the nearest clear spot
+      out: for (const d of [1, 2, 4, 8, 16]) for (let i = 0; i < 3; i++) for (const sgn of [1, -1]) {
+        const P = prev.slice(); P[i] += (sgn * d) / 1000; c.p = P;
+        if (clearInside(scene, c)) break out;
+        c.p = prev;
+      }
+    }
+  }
+  const vin = Math.hypot(...c.v.map((v, i) => v * blocked[i])) * 1000;
+  c.v = c.v.map((v, i) => (blocked[i] ? -v * 0.15 : v));
+  c.impact = Math.max(c.impact || 0, vin);
+  if (vin > 2) { c.shake = 0.5; say(c, 'Collision: the station', 1.5); }
+}
+
 /** The station: its hull is solid; its slot leads in; inside, the craft turns with it; the pads take a docked craft. */
 function stationContact(scene, c, prev) {
   const st = scene.station;
@@ -379,6 +421,7 @@ function stationContact(scene, c, prev) {
   // the ships parked on their pads are solid too
   const parked = c.fr.kind === 'station' && PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
   if (!stationClear(q, e) || parked) {
+    if (c.fr.kind === 'station') return slideInside(scene, c, prev);
     // struck the hull or the slot's frame: back off, bounce, a jolt
     c.impact = Math.max(c.impact || 0, v3.len(c.v) * 1000);
     c.p = prev; c.v = v3.mul(c.v, -0.25); c.shake = 0.5; say(c, 'Collision: the station', 1.5);
