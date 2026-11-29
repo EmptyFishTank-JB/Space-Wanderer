@@ -362,7 +362,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Utility mounts per ship type (survey 4, Kestrel 4, Courser 2) fitted at outfitting (`src/flight/kit.js`): heat sink launchers (3 sinks; LS+A, 9), chaff (5 rounds; LS+Y, 0; 80% of enemy fire at you wasted for 8 s), shield cell banks (2 cells; LS+B, -), an ECM (LS+X, ]; hostiles within 3 km lose you for 5 s and break off, an interdiction's tether broken, 12 s to recharge). Rounds made up on docking for a price. Silent running (Delete, LS+D-up): no shields, little cooling, unseen past 1 km, interdictions and encounters 30% as often. A FUNCTIONS row, HUD flags, and the rounds under the pips; the mounts in the modules list.
 - The controls: a modifier pressed as the last button of a combo (A in LS+A) no longer does its own thing when it's let go.
 
+### People and life (2026-11-29)
+
+- The concourse's walkers (`src/walk/crowd.js`): eight a station, each on a loop of two or three places (the contracts office, the outfitter, the market, the bar, the lounge, the pad gate, the hall's end, its screens) along a lane of the hall and in through the doors, waiting a while at each. Where each is is a pure function of time, so there is nothing to step; the walk's renderer places them each frame, walking or standing, turned the way they're going. Anyone can be talked to.
+- The market (`cc_market`, off the hall): two stalls with an awning, crates and shelves, a stallholder; `E` at the counter opens the services panel on MARKET. (The same E no longer turns the panel a tab on: every concourse terminal opened one tab too far.)
+- Crew (`src/flight/crew.js`): the day's board at a station (three, by seed, port and day), fee 2,000 + 3,000 a skill level, share 4% + 2% a level. Engineer: hull mended in flight to 60–84%. Gunner: damage x1.06–1.18. Navigator: the scanner resolves x1.15–1.6 faster, jumps take 3–9% less fuel. Three at most; berths: survey 3, Courser 1, Kestrel 0. Every one signed on takes a share of each payment (salvage, bounties, bonds, missions, data, and a sale's profit), noted in the message. The CREW tab in services, the crew board in the lounge, the day's crew standing about the lounge, yours aboard (the survey ship's bridge, fire control and engineering; the Courser's cabin) to talk to. The PILOT tab shows what they've been paid.
+- Settlers (`src/flight/settlers.js`): ten a settlement, in suits of five colors, walking from door to door by the road between the buildings and the landing field (never through a building), with a stride; drawn only within 1.5 km.
+
 ### Still to come
 
-- People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
 - Touch controls for flying (walking has them already).

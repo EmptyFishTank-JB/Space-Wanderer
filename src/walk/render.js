@@ -7,6 +7,7 @@
 // grille or a skylight. People are drawn by the feeds' figure routine as
 // sprites standing where the sim has them. Then a small HUD in the feeds'
 // pixel font.
+import { walkerAt, roomAt } from './crowd.js';
 import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css } from '../render/gfx.js';
 import { drawSpaceScene } from '../render/celestial.js';
 import { drawSurfaceScene } from '../render/terrain.js';
@@ -562,8 +563,19 @@ export class WalkView {
       const k = { pose: asleep ? 'lie' : q.moving ? 'walk' : 'stand', facing: 1, phase: q.pos.x * 3, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
       sprite(asleep ? lieOn(r, q.pos.x) : roomPoint(r, q.pos.x, standAt(r, q.pos.x) + 0.35), k, { kind: 'person', name: q.name, sub: `Passenger · going to ${q.going}`, info: q.doing }, false, r.axis);
     }
-    // the people of a place that isn't the ship: a station's concourse
+    // the people of a place that isn't the ship: a station's concourse, standing about or walking its rooms
+    if (this._roomsOf !== this.world) { this._roomsOf = this.world; this._roomList = Object.values(this.world.rooms); }
+    const roomList = this._roomList;
     for (const q of this.world.npcs || []) {
+      if (q.route) {
+        const w = walkerAt(q, t);
+        q.at = [w.x, w.y, 0]; q.room = roomAt(roomList, w.x, w.y) || q.room;
+        if (!inView.has(q.room) || !this.world.rooms[q.room]) continue;
+        // turned the way they're going, as you see it
+        const k = { pose: w.moving ? 'walk' : 'stand', facing: w.dir[0] * camR[0] + w.dir[1] * camR[1] >= 0 ? 1 : -1, phase: w.moving ? w.stride * 3 : q.phase, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
+        sprite(q.at, k, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }, false, null);
+        continue;
+      }
       if (!inView.has(q.room)) continue;
       const k = { pose: 'stand', facing: q.facing || 1, phase: q.at[0], fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
       sprite(q.at, k, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }, false, this.world.rooms[q.room].axis);

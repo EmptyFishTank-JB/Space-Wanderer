@@ -1009,6 +1009,15 @@ function drawGeneric(ctx, rc) {
       case 'medcab': cabinet(ctx, x + 2, FLOOR - 64, pw - 4, 64, [200, 204, 206]); rect(ctx, [200, 60, 60], x + pw / 2 - 1, FLOOR - 56, 3, 9); rect(ctx, [200, 60, 60], x + pw / 2 - 4, FLOOR - 53, 9, 3); break;
       case 'screen': monitor(ctx, rc, x + 2, FLOOR - 76, pw - 4, 22, (mx, my, mw, mh) => { for (let i = 0; i < 5; i++) rect(ctx, [80, 150, 190], mx + 2, my + 2 + i * 4, mw - 6 - (i * 7) % 11, 1); }); break;
       case 'sink': rect(ctx, [200, 204, 206], x + 4, FLOOR - 34, pw - 8, 5); rect(ctx, steel, x + pw / 2 - 1, FLOOR - 29, 2, 29); rect(ctx, [150, 170, 180], x + 6, FLOOR - 74, pw - 12, 26); rect(ctx, steel, x + pw / 2 - 2, FLOOR - 40, 4, 6); break;
+      case 'produce': {
+        // a market stall: a counter heaped with the day's goods, a striped awning over it, a price board
+        rect(ctx, [120, 86, 58], x + 2, FLOOR - 30, pw - 4, 30); rect(ctx, [150, 110, 74], x + 2, FLOOR - 32, pw - 4, 3);
+        for (let i = 0; i < (pw - 8) / 6; i++) disc(ctx, [[200, 70, 50], [230, 170, 50], [110, 160, 60], [200, 120, 60], [150, 90, 150]][(i * 3 + rc.room.length) % 5], x + 6 + i * 6, FLOOR - 35 - (i % 2) * 2, 3);
+        for (let i = 0; i < pw - 4; i += 6) rect(ctx, (i / 6) % 2 ? [220, 214, 200] : [190, 70, 60], x + 2 + i, CEIL + 30, Math.min(6, pw - 4 - i), 8);
+        rect(ctx, [70, 64, 56], x + 4, CEIL + 38, 2, FLOOR - CEIL - 70); rect(ctx, [70, 64, 56], x + pw - 6, CEIL + 38, 2, FLOOR - CEIL - 70);
+        monitor(ctx, rc, x + pw / 2 - 12, CEIL + 44, 24, 14, (mx, my, mw) => { for (let i = 0; i < 3; i++) rect(ctx, [(Math.floor(t * 0.5) + i) % 3 ? 230 : 120, 200, 110], mx + 2, my + 2 + i * 4, mw - 6 - (i * 5) % 7, 1); });
+        break;
+      }
       case 'stall': rect(ctx, mul(c, 1.2), x + 2, FLOOR - 76, pw - 4, 76); rect(ctx, mul(c, 0.9), x + 4, FLOOR - 72, pw - 8, 70); px(ctx, [200, 160, 60], x + pw - 9, FLOOR - 40); break;
       case 'washer': cabinet(ctx, x + 2, FLOOR - 34, pw - 4, 34, [210, 212, 214]); disc(ctx, [60, 70, 80], x + pw / 2, FLOOR - 16, 8); disc(ctx, [110, 140, 170], x + pw / 2, FLOOR - 16, 6); blinkLed(ctx, rc, x + pw - 7, FLOOR - 30, LED.ok); break;
       case 'table': rect(ctx, mul(c, 1.3), x + 2, FLOOR - 28, pw - 4, 3); rect(ctx, mul(c, 0.9), x + 6, FLOOR - 25, 2, 25); rect(ctx, mul(c, 0.9), x + pw - 8, FLOOR - 25, 2, 25); break;

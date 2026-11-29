@@ -1,12 +1,16 @@
 // A station's concourse, in the 3D layout's own form so the walk can walk it:
 // the pad gate where the gangway from your pad comes in, the long concourse
-// hall, the contracts office with its terminals, the outfitter, a bar, and a
-// lounge, all on one deck. Its people stand about: a bartender, a clerk, the
-// outfitter, travelers waiting on their ships, each with a line or two. The
-// same station always has the same names on the doors and the same faces.
+// hall, the contracts office with its terminals, the outfitter, the market
+// with its stall, a bar, and a lounge, all on one deck. Its people: a
+// bartender, a clerk, the outfitter, the stallholder and travelers waiting on
+// their ships stand about, each with a line or two; others walk the hall and
+// go in and out of its rooms (src/walk/crowd.js); and in the lounge, crew
+// looking for a berth (whoever the day's crew board has: src/flight/crew.js).
+// The same station always has the same names on the doors and the same faces.
 // Pure: no DOM.
 import { hash, strHash } from '../render/gfx.js';
 import { factionName } from '../space/ports.js';
+import { walkersFor } from './crowd.js';
 
 const SKINS = [[236, 196, 164], [214, 170, 136], [190, 140, 104], [160, 112, 80], [124, 84, 58], [92, 62, 44]];
 const HAIRS = [[30, 24, 20], [64, 46, 38], [120, 80, 50], [190, 150, 90], [150, 150, 150], [210, 200, 190], [140, 50, 40]];
@@ -18,11 +22,15 @@ const LINES = {
   bartender: ['What\'ll it be? The house brew is algae, but it\'s honest algae.', 'Pilots come through here from all over. Most of them don\'t tip.', 'If you want work, the contracts office is across the hall.'],
   clerk: ['The board changes every few hours. Take what pays.', 'Couriers do best between here and the settlement. Short hops, steady money.', 'Bounties are paid at any port in the system where you earned them.'],
   outfitter: ['A wider fuel scoop pays for itself on the long runs.', 'Beam lasers are lovely until your capacitor runs dry. Mind it.', 'A prismatic shield has saved more pilots than I can count.'],
+  stallholder: ['Buy where it\'s made, sell where it\'s wanted. That\'s the whole trade.', 'The stall\'s got the station\'s whole market behind it. Have a look.', 'Prices move every day. Today\'s are on the board.'],
   traveler: ['Waiting on a berth out. Three days now.', 'They say the pirates are bolder past the inhabited stars.', 'I came for the view of the gas giant. It did not disappoint.', 'My ship\'s on pad two. Or it was this morning.', 'Ever skimmed a star? The heat stays with you.', 'The docking computer flies better than I do, and I don\'t mind saying so.'],
 };
 
-/** The concourse of a station, as a layout: { name, decks, rooms, doors, npcs, ... }. */
-export function concourseLayout(station, seed = 0) {
+/**
+ * The concourse of a station, as a layout: { name, decks, rooms, doors, npcs, ... }.
+ * crew: who's looking for a berth today ([{ id, name, role, skill, look, lines }], from the crew board), in the lounge.
+ */
+export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
   const h = strHash(`${seed}:${station.id}:concourse`);
   const r = (k) => hash(h, k);
   const bar = BARS[Math.floor(r(1) * BARS.length)];
@@ -33,27 +41,36 @@ export function concourseLayout(station, seed = 0) {
     room('cc_hall', [8, 56], [-2, 8], '+x', 8, `${station.name} concourse`, `The long hall of ${station.name}, run by the ${owner}. Benches, screens, and people waiting on their ships.`, 'concourse'),
     room('cc_board', [14, 24], [8, 15], '-x', 24, 'Contracts office', 'Terminals with the station\'s work on them: couriers, passages, surveys, salvage, samples.', 'office'),
     room('cc_outfit', [30, 40], [8, 15], '-x', 40, 'Outfitter', 'Weapons, shields, capacitors and fuel scoops, fitted while you wait.', 'workshop'),
+    room('cc_market', [44, 54], [8, 15], '-x', 54, 'Market', `A stall with the station's market behind it: what ${station.name} makes, what it wants, and the day's prices.`, 'office'),
     room('cc_bar', [14, 28], [-11, -2], '+x', 14, bar, 'Low lights, a long counter, and a window onto nothing in particular.', 'bar'),
     room('cc_lounge', [32, 54], [-11, -2], '+x', 32, 'Travelers\' lounge', 'Tables and benches for those with time to kill between ships.', 'lounge'),
   ];
-  const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]]].map(([between, at]) => ({ between, at }));
+  const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_market', 'cc_hall'], [49, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]]].map(([between, at]) => ({ between, at }));
   // the people, each in a place of their own
   let n = 0;
   const person = (role, rm, x, y, facing = 1) => {
     const k = 20 + n++ * 7;
     return { role, room: rm, at: [x, y, 0], facing, name: `${FIRST[Math.floor(r(k) * FIRST.length)]}${role === 'traveler' ? '' : `, the ${role}`}`, sub: role === 'traveler' ? 'Traveler' : role[0].toUpperCase() + role.slice(1), info: '', lines: LINES[role], look: { skin: SKINS[Math.floor(r(k + 1) * SKINS.length)], hair: HAIRS[Math.floor(r(k + 2) * HAIRS.length)], top: role === 'traveler' ? TOPS[Math.floor(r(k + 3) * TOPS.length)] : [60, 90, 120], bottom: BOTTOMS[Math.floor(r(k + 4) * BOTTOMS.length)], shoes: [40, 36, 32] } };
   };
+  // a look and a name from a hash, for the walkers
+  const lookOf = (k) => ({ skin: SKINS[Math.floor(hash(k, 1) * SKINS.length)], hair: HAIRS[Math.floor(hash(k, 2) * HAIRS.length)], top: TOPS[Math.floor(hash(k, 3) * TOPS.length)], bottom: BOTTOMS[Math.floor(hash(k, 4) * BOTTOMS.length)], shoes: [40, 36, 32] });
+  const nameOf = (k) => FIRST[Math.floor(hash(k, 11) * FIRST.length)];
   const npcs = [
     person('bartender', 'cc_bar', 21, -9.4, 1),
     person('traveler', 'cc_bar', 17, -5, 1),
     person('traveler', 'cc_bar', 25, -6.5, -1),
     person('clerk', 'cc_board', 15.2, 11.5, 1),
     person('outfitter', 'cc_outfit', 39, 11.5, -1),
+    person('stallholder', 'cc_market', 45.6, 13.4, 1),
     person('traveler', 'cc_hall', 13 + r(3) * 10, 4.5, 1),
     person('traveler', 'cc_hall', 30 + r(4) * 8, 1.5, -1),
     person('traveler', 'cc_hall', 47 + r(5) * 6, 5.5, 1),
     person('traveler', 'cc_lounge', 37, -6, 1),
     person('traveler', 'cc_lounge', 48, -8, -1),
+    // the crew looking for a berth, about the lounge's far end
+    ...crew.slice(0, 4).map((c, i) => ({ role: 'crew', crewId: c.id, room: 'cc_lounge', at: [[34.5, -4.2], [36.5, -8.6], [52.4, -4.6], [41, -9]][i].concat(0), facing: i % 2 ? -1 : 1, name: c.name, sub: `Crew for hire · ${c.roleName} (${c.skillName})`, info: '', lines: c.lines, look: c.look })),
+    // and people walking about
+    ...walkersFor(station, seed, 8, lookOf, nameOf),
   ];
   return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], rooms, doors, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
 }
