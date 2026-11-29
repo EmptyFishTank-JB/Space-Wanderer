@@ -173,6 +173,25 @@ cameras.
 In any panel the D-pad (or a flick of the left stick) moves, A chooses and B
 goes back.
 
+Those are the defaults. Every function can be changed, on the **Controls**
+screen (pause, then Controls), page by page: walking, the ship and skiff, the
+rover, on foot, the galaxy map and the menus.
+- **Buttons:** choose a function, then press its new button. For a combo, hold
+  one button and press another (LB+X, say). A button that's taken swaps with
+  the function that had it.
+- **Sticks and triggers:** choose a function, then move the stick or pull the
+  trigger. X inverts that one.
+- **Modifiers:** a button that starts a combo still does its own job when you
+  press and release it alone. LB is the nearest threat, and also the
+  modifier for LB+X (cut the throttle), LB+UP (orbit lines), LB+DOWN (the
+  docking computer), LB+RB (previous target) and LB+BACK (help).
+- **Invert Y**, at the top of every page, flips the flight's pitch and every
+  look: walking, on foot and the maps, for the mouse and the sticks.
+- **Y** resets one function to its default, and the last row resets the page.
+
+The screen's own buttons (D-pad, A, B, Start) are fixed, so no binding can
+lock you out of it. The bindings are kept in the browser.
+
 Docking can be left to the ship. With the docking computer on (it is from new;
 `Y` switches it off and on), once a station has given you a pad and you're
 within 8 km in normal space, it takes over:
