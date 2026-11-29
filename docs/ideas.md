@@ -344,8 +344,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - First person only, no traveler: their own few rooms to walk (`src/walk/shipint.js`), a place of its own like the concourse. The Kestrel: cockpit, passage, suit locker and airlock, a four-tonne hold. The Courser: cockpit, passage, cabin (bunk, table, basin), airlock, hold, rover bay. Esc out of the seat (in flight too, the ship holding its course); E at the seat takes the helm; E at the outer hatch goes down the gangway onto the concourse (back up it into the airlock) or out onto the ground; the Courser's rover goes down from its bay and is stowed back in it. The cockpit room's forward wall is a canopy onto the system outside. Both ships are among the station traffic.
 - A place of its own (a concourse, a small ship's rooms) offers no shutters, which only the survey ship has.
 
+### The commodity market (2026-11-29)
+
+- A MARKET tab at every inhabited port (`src/flight/market.js`): 28 commodities (foods, medicines, machinery, industrial goods, technology, consumer goods, fuel, metals, and the ores from the rings), each made by some economies and used by others. Made here: about two-thirds of the average, in stock (80 to 300 t); wanted here: about a third over, none to buy; otherwise a little over, a little stock. Prices drift day to day and vary port to port; buying runs today's stock down. A tonne at a time (Enter or A to buy, Delete or X to sell), what you paid kept, the profit shown. The galaxy map's system panel gives the top exports and imports. Salvage still sells on docking; ore and commodities go through the market.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
-- A commodity market between the ports, and cargo of your own to trade.
 - Touch controls for flying (walking has them already).
