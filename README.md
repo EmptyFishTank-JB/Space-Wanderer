@@ -154,37 +154,59 @@ own bar, faces and names, the same every visit.
 
 A game controller works too (any pad the browser reports in the standard
 layout: Xbox, PlayStation and most others). Start walks the ship from the
-cameras.
+cameras. The layout follows Elite Dangerous's, as set up in the player's own
+binds: A, B, X and Y double as modifiers with the D-pad, the D-pad alone sets
+the power distributor, RT fires and the bumpers work the throttle. `X+D-DOWN`
+means hold X, press D-down.
 
-| On a controller | Walking the ship | Flying the ship or skiff | The rover | On foot |
-|---|---|---|---|---|
-| left stick | walk | pitch and roll | steer | walk |
-| right stick | look | yaw, and up/down thrust | | look |
-| RT / LT | (LT) run | throttle up / down into reverse | drive / reverse | (LT) run |
-| A | use (as E) | fire | brake | jump |
-| B | down (as Q) | boost | stow at the ship | back aboard at the hatch |
-| X / Y | crouch / deck plan | supercruise / target ahead | | |
-| RB / LB | | next target / nearest threat | next target | next target |
-| D-pad | | up navigation, left system map, right galaxy map, down ask for a pad (while the docking computer flies: take over) | up, left: the same | up, left: the same |
-| Back | find the traveler | hyperspace jump | | |
-| stick clicks | (left) run | left gear, right view | (right) view | (left) run |
-| Start | leave walking | services when docked, else leave the seat | leave at the ship | leave at the hatch |
+| Flying the ship or skiff | |
+|---|---|
+| right stick | pitch and yaw (free look: turn your head) |
+| left stick | roll, and forward and back on the throttle; LS click switches it to thrust sideways and up/down |
+| RB / LB (held), LB+RB | throttle up / down into reverse, cut it |
+| RT | fire |
+| B | boost |
+| Y | hyperspace when lined up with a jump target, otherwise supercruise (Y+D-DOWN supercruise only) |
+| A, A+D-RIGHT / D-LEFT, A+D-UP, A+D-DOWN | target ahead, next / previous target, highest threat, next hostile |
+| D-pad | power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced |
+| X+D-LEFT, Y+D-LEFT, Y+D-RIGHT | navigation list, galaxy map, system map |
+| X+D-DOWN | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over |
+| RS+D-DOWN | docking computer on, off |
+| B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
+| RS click | free look; again to look ahead |
+| Y+D-UP, Y+LB | orbit and gravity well lines, help |
+| Back, Start | leave the seat; services when docked, otherwise pause |
+| gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
 
-In any panel the D-pad (or a flick of the left stick) moves, A chooses and B
-goes back.
+| | Walking the ship | The rover | On foot |
+|---|---|---|---|
+| sticks | left walk, right look | left steer | left walk, right look |
+| triggers | | RT drive, LT reverse | |
+| A | | target ahead (A+D-RIGHT next) | jump |
+| B | climb down (Q) | handbrake on, off | |
+| X | use, open, climb up (E) | | back aboard at the hatch |
+| LS click | run (on until you stop) | | run |
+| D-DOWN | crouch | | |
+| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship, B+D-RIGHT view, RS free look, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
+| Back, Start | (Start) pause | leave at the ship | back aboard at the hatch |
 
-Those are the defaults. Every function can be changed, on the **Controls**
-screen (pause, then Controls), page by page: walking, the ship and skiff, the
-rover, on foot, the galaxy map and the menus.
+In any panel the D-pad (or a flick of the left stick) moves, A chooses, B
+goes back and the bumpers change tabs.
+
+Those are the defaults. Every function can be changed or cleared, on the
+**Controls** screen (pause, then Controls), page by page: walking, the ship
+and skiff, the rover, on foot, the galaxy map and the menus.
 - **Buttons:** choose a function, then press its new button. For a combo, hold
-  one button and press another (LB+X, say). A button that's taken swaps with
-  the function that had it.
+  one or two buttons and press another (B+D-DOWN, or B+RS+D-LEFT). A button
+  that's taken swaps with the function that had it.
+- **Clearing:** Back (or Delete) takes a function's button or stick off it
+  altogether.
 - **Sticks and triggers:** choose a function, then move the stick or pull the
   trigger. X inverts that one.
 - **Modifiers:** a button that starts a combo still does its own job when you
-  press and release it alone. LB is the nearest threat, and also the
-  modifier for LB+X (cut the throttle), LB+UP (orbit lines), LB+DOWN (the
-  docking computer), LB+RB (previous target) and LB+BACK (help).
+  press and release it alone (A targets ahead, B boosts, Y jumps or
+  supercruises). Of two combos on one button, the one with more modifiers
+  held acts.
 - **Invert Y**, at the top of every page, flips the flight's pitch and every
   look: walking, on foot and the maps, for the mouse and the sticks.
 - **Y** resets one function to its default, and the last row resets the page.
@@ -245,13 +267,13 @@ lives there and whether it can be scooped.
 
 | Galaxy map | Keyboard and mouse | Controller (default) |
 |---|---|---|
-| move over the plane | `W` `A` `S` `D` | right stick |
-| move down, up | `C`, `Space` | X, then the right stick up and down (X again to go back) |
-| turn round the middle | drag with the left button | left stick |
+| move over the plane | `W` `A` `S` `D` | left stick |
+| move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
+| turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
 | set the jump, jump | `Enter`, `K` | A twice, BACK |
-| back to where you are | `R` | Y |
+| back to where you are | `H` | Y |
 
 Invert Y flips the turning too. Pick a star and `Enter` to set it. Its jump
 marker (a diamond) then shows where it lies in your sky: turn to face it (within
@@ -307,30 +329,39 @@ its price and get half the old one's price back:
 - a charged capacitor
 - a wide-mouth fuel scoop
 
+The keyboard follows the same binds where they set a key (A/D yaw, Q/E and
+R/F thrust, W/S throttle, J jump or supercruise, T target ahead, G next
+target, H highest threat, `=` orbit lines, P pause); the rest are on keys of
+their own.
+
 | Input | Ship and skiff | Rover |
 |---|---|---|
-| mouse (click to capture it), arrows | pitch and yaw | steer (←/→) |
-| `A` `D` | roll | steer |
+| mouse (click to capture it) | pitch and yaw (free look: turn your head) | steer |
+| `A` `D` | yaw | steer |
+| ↑ ↓, ← → | pitch, roll | steer |
 | `W` `S`, `X` | throttle up, down (into reverse in normal space), stop | drive, reverse |
-| `Q` `E`, `Space` `C` | slide sideways, up and down | (`Space`) brake |
+| `Q` `E`, `R` `F` (or `Space` `C`) | thrust sideways, up and down | (`Space`) brake |
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
-| `J` | frame-shift drive: into supercruise, and out again | |
-| `G` | ask the station (within 8 km), or the settlement below, for a pad | |
+| `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
+| `K` | hyperspace jump only (again to cancel the charge) | |
+| `B` | ask the station (within 8 km), or the settlement below, for a pad; the skiff: dock under the ship's bay | stow, at the ship's lift |
 | `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
-| `N`, `Shift`+`N` | next, previous target | next target |
-| `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump; the galaxy map's own keys are above) | the same |
-| `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |
-| click (mouse captured), `B` | fire the lasers | |
-| `Z` | target the nearest threat | |
-| right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
-| `O` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
+| `T`, right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
+| `G`, `Shift`+`G` | next, previous target | next target |
+| `H` | the highest threat | |
+| `5` `6` `7` `8` | power to systems, engines, weapons; balanced. Systems speed the shields' recharge, engines the top speed and the boost's recharge, weapons the guns' | |
+| `PageUp`, `PageDown` | the scanner's range | |
+| `U` | free look (again to look ahead) | |
+| `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
+| click (mouse captured) | fire the lasers | |
+| `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
 | near a world | the pitch ladder (horizon and every 10°) in front of you, and an altitude gauge marking the height supercruise needs | |
-| `Enter` | the port's services, docked or on a settlement's pad | |
-| `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |
+| `Enter` | the port's services, docked or on a settlement's pad (`Q` and `E` change tabs) | |
 | `V` | bridge or chase view (skiff: chase or cockpit) | chase or cockpit |
-| `H` | help | help |
-| `Esc` | leave the helm (the ship holds its course) | leave, at the ship |
+| `?` | help | help |
+| `P` | pause | pause |
+| `Esc`, `Backspace` | leave the helm (the ship holds its course) | leave, at the ship |
 
 ## Running
 

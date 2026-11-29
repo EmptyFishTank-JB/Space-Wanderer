@@ -60,6 +60,20 @@ export function jumpCheck(scene, c) {
   return { off: Math.acos(Math.max(-1, Math.min(1, v3.dot(w.f, dir)))), block: jumpBlock(scene, w.p, dir), dir };
 }
 
+/** The power distributor: half pips [systems, engines, weapons], 12 in all, at most 8 to one. A pip to one takes a half from each of the others. */
+export function addPip(c, i) {
+  const P = (c.pips || [4, 4, 4]).slice();
+  const others = [0, 1, 2].filter((j) => j !== i);
+  for (let n = 0; n < 2 && P[i] < 8; n++) {
+    let j = others[n % 2];
+    if (P[j] <= 0) j = others[(n + 1) % 2];
+    if (P[j] <= 0) break;
+    P[j]--; P[i]++;
+  }
+  c.pips = P;
+  return P;
+}
+
 /** A boost lasts BOOST_S seconds and takes BOOST_COOL more to recharge. */
 export const BOOST_S = 3, BOOST_COOL = 3;
 
@@ -289,11 +303,13 @@ export function flyStep(scene, c, input, dt) {
   // a boost: a kick, then every thruster flat out forward whatever the throttle, for a few seconds; then it recharges
   c.boostCD = Math.max(0, (c.boostCD || 0) - dt);
   if (input.boost && c.boostT <= 0 && c.boostCD <= 0) {
-    c.boostT = BOOST_S; c.boostCD = BOOST_S + BOOST_COOL; c.boosts = (c.boosts || 0) + 1;
+    const eng = (c.pips || [4, 4, 4])[1];
+    c.boostT = BOOST_S; c.boostCD = BOOST_S + BOOST_COOL * (1.4 - 0.1 * eng); c.boosts = (c.boosts || 0) + 1; // engines' power recharges it sooner
     c.v = v3.add(c.v, v3.mul(c.f, S.boost * 0.4)); c.shake = Math.max(c.shake || 0, 0.35);
   } else c.boostT = Math.max(0, c.boostT - dt);
   const boosting = c.boostT > 0;
-  const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax : (c.throttle / 0.4) * S.rev;
+  const engK = 0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]; // the engines' power: top speed 85% with none, 115% with all of it
+  const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax * engK : (c.throttle / 0.4) * S.rev;
   const goal = v3.add(v3.add(v3.mul(c.f, fwd), v3.mul(c.u, (input.up || 0) * S.lat)), v3.mul(c.r, (input.side || 0) * S.lat));
   const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
   c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;

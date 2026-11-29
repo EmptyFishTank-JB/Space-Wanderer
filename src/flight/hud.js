@@ -133,7 +133,10 @@ export function drawHud(ctx, o) {
   if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
   if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
-  if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
+  if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? (c.kind === 'ship' && c.mode === 'normal' ? 'GEAR DOWN: LANDING' : 'GEAR DOWN') : 'GEAR UP', c.gear ? AMBER : DIM]);
+  if (o.freeLook) flags.push(['FREE LOOK', BLUE]);
+  if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
+  if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
   // fuel and hull
   let by0 = 22 + flags.length * 9;
@@ -144,6 +147,16 @@ export function drawHud(ctx, o) {
     text(ctx, lab, 4, by0, low && Math.sin(t * 6) > 0 ? RED : DIM);
     rect(ctx, DIM, 22, by0 + 1, 30, 3, 0.35); rect(ctx, low ? RED : lab === 'SHLD' ? BLUE : lab === 'GUNS' ? AMBER : GREEN, 22, by0 + 1, Math.max(0, Math.round(30 * v)), 3);
     by0 += 9;
+  }
+  // the power distributor: systems, engines, weapons, a column of half pips each
+  if (c.kind === 'ship' && c.pips) {
+    box(ctx, 2, by0 - 1, 52, 16);
+    [['SYS', BLUE], ['ENG', AMBER], ['WEP', RED]].forEach(([lab, col], i) => {
+      const x = 4 + i * 17;
+      text(ctx, lab, x, by0 + 9, DIM);
+      for (let h = 0; h < 4; h++) { const n = c.pips[i] - h * 2; rect(ctx, col, x, by0 + 7 - h * 2, n >= 2 ? 11 : n === 1 ? 5 : 11, 1, n > 0 ? 0.95 : 0.18); }
+    });
+    by0 += 17;
   }
   // the comms: the station, traffic, the people you carry
   const lines2 = (o.comms || []).slice(-4);
@@ -250,7 +263,7 @@ export function drawHud(ctx, o) {
   if (o.home) { const s = screenOf(cam, o.home.p); if (s.on) brackets(ctx, s.x, s.y, 5, GREEN, 0.8); else rimArrow(ctx, s.a, GREEN, o.home.label); }
 
   // ── the scanner: what's near, in a flat ellipse below the view ──
-  const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = c.kind === 'rover' ? 1.5 : c.mode === 'super' ? 0 : 8;
+  const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = (c.kind === 'rover' ? 1.5 : c.mode === 'super' ? 0 : 8) * (o.radarK || 1);
   if (range) {
     ctx.fillStyle = 'rgba(0,30,20,0.45)'; ctx.beginPath(); ctx.ellipse(sx, sy, srx, sry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = css(DIM, 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(sx + 0.5, sy + 0.5, srx, sry, 0, 0, Math.PI * 2); ctx.stroke();

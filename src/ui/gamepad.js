@@ -2,21 +2,10 @@
 // triggers' travel, which buttons are held and which were just pressed. The
 // standard layout (Xbox and PlayStation pads both report it in a browser):
 //
-// Walking the ship:  left stick walk, right stick look, A use (E), B down (Q),
-//                    X crouch, Y deck plan, LT run, Back find the traveler, Start leave.
-// Flying:            left stick pitch and roll, right stick yaw and up/down,
-//                    RT/LT throttle up/down, A fire, B boost, X supercruise,
-//                    Y target ahead, RB next target, LB nearest threat,
-//                    D-pad up/left/right the navigation list, system map, galaxy map,
-//                    D-pad down ask for a pad (or take over from the docking computer),
-//                    Back hyperspace jump, left stick click
-//                    gear, right stick click view, Start services (docked) or leave the seat.
-// The rover:         left stick steer, RT drive, LT reverse, A brake, B stow at the ship.
-// On foot:           left stick walk, right stick look, A jump, LT run, B back aboard.
-// In a panel:        D-pad or left stick to move, A to choose, B to go back.
-// The cameras:       Start walks the ship.
-// These are the defaults: every one can be changed, to a button or a combo, on
-// the Controls screen (pause, then Controls); see controls.js.
+// The layout follows Elite Dangerous's as the player has it (A, B, X and Y as
+// modifiers with the D-pad, the D-pad alone for power, RT fire, the bumpers on
+// the throttle, RS free look, Y jump or supercruise); controls.js has every
+// binding, and the Controls screen (pause, then Controls) changes any of them.
 export const BTN = { A: 0, B: 1, X: 2, Y: 3, LB: 4, RB: 5, LT: 6, RT: 7, BACK: 8, START: 9, LS: 10, RS: 11, UP: 12, DOWN: 13, LEFT: 14, RIGHT: 15 };
 const DEAD = 0.16;
 const dz = (v) => (Math.abs(v) < DEAD ? 0 : ((Math.abs(v) - DEAD) / (1 - DEAD)) * Math.sign(v));

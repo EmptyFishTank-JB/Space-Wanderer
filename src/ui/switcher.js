@@ -147,6 +147,7 @@ export function mountSwitcher({ director, cameras, canvas, telemetry = null, sel
     show();
     // walking: the walk owns the keys, except fullscreen and telemetry
     if (walking() && !['f', 'F', 't', 'T'].includes(e.key)) return;
+    if (document.body.classList.contains('flying')) return; // at the controls: F is down thrust and T the target (Elite's keys)
     switch (e.key) {
       case 'Escape': close(); break;
       case 'ArrowLeft': director.pan(now(), -12); e.preventDefault(); break;

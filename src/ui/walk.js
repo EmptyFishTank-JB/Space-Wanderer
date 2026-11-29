@@ -12,7 +12,7 @@ import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
 import { pad as gpad } from './gamepad.js';
-import { tap, held, axis, controls } from './controls.js';
+import { tap, axis, controls } from './controls.js';
 
 const STYLE = `
 body.walking #feed { cursor: crosshair; }
@@ -53,7 +53,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.appendChild(style);
-  let on = false, placed = false, lastSim = 'corridor_aft', state = null, toast = null;
+  let on = false, placed = false, lastSim = 'corridor_aft', state = null, toast = null, sprint = false;
   const keys = new Set();
   let look = [0, 0];
   const touch = { move: [0, 0], look: null };
@@ -293,11 +293,13 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
         if (tap('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
         if (tap('walk.find') && place === 'ship') nearTraveler(state);
         if (tap('walk.pause')) { exit(); return; }
+        if (tap('walk.run')) sprint = !sprint; // a toggle, as Elite's on foot; stopping ends it
       }
       const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0] - axis('walk.moveY');
       const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1] + axis('walk.moveX');
       const turn = ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.9;
-      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: k('shift') || held('walk.run'), turn, look });
+      if (Math.hypot(fwd, side) < 0.2) sprint = false;
+      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: k('shift') || sprint, turn, look });
       stepLifts(world, walker, dt);
       look = [0, 0];
       if (walker.room && walker.room.sim) lastSim = walker.room.id;

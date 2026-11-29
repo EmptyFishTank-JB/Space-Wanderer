@@ -245,6 +245,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - A target with a world (or the star) between you and it is marked in steel blue instead of amber, dimmer, with "BEHIND <world>" under its brackets ("FAR SIDE" on the rim arrow when it's off screen).
 
+### Elite Dangerous's controls (2026-11-29)
+
+- The controller and keyboard defaults follow the player's own Elite Dangerous binds (Custom.4.2.binds, Steam pad): right stick pitch and yaw, left stick roll and the throttle (LS click switches it to sideways and vertical thrust), RB and LB the throttle (both: stop), RT fire, B boost, Y hyperspace-or-supercruise (Y+D-down supercruise only), A and A+D-pad targets, the D-pad alone the power distributor, X+D-pad and Y+D-pad the panels and maps, B+D-pad gear and view, RS click free look, Back leaves the seat, Start services or pause; landing (gear down) moves the left stick to sideways thrust, the bumpers to roll and the triggers to vertical thrust; the rover's handbrake on B, on foot X to use and LS to run, as Odyssey has them. The keyboard where the binds set it: A/D yaw, Q/E and R/F thrust, J, T, G, H, =, P, PageUp/PageDown.
+- Combos with two modifiers (B+RS+D-left); of two combos on one button the more specific acts. Any binding can be cleared. Old saved bindings are set aside (but invert Y kept).
+- New with it: the power distributor (systems speed the shields, engines the top speed and the boost's recharge, weapons the guns; four half-pip columns on the HUD), free look, pausing from the seat (and back to it), the scanner's range, next hostile, supercruise-only, a hyperspace-or-supercruise combination that jumps only when you're lined up, prompts naming the controller's buttons when one is connected. F and T no longer toggle fullscreen and telemetry while flying.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
