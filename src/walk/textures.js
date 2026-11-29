@@ -79,7 +79,7 @@ function cutOpenings(ctx, props, room, list, lenPx, wallLen, top, rooms) {
       rect(ctx, mul(th.trim, 0.9), x0 - 3, y0 - 3, x1 - x0 + 6, y1 - y0 + 6);
       ctx.clearRect(x0, y0, x1 - x0, y1 - y0);
       if (props) props.clearRect(x0, y0, x1 - x0, y1 - y0);
-      if (o.kind === 'canopy' || x1 - x0 > 80) for (let x = x0 + 64; x < x1 - 8; x += 64) rect(ctx, th.trim, x - 1, y0, 3, y1 - y0);
+      if (!o.bare && (o.kind === 'canopy' || x1 - x0 > 80)) for (let x = x0 + 64; x < x1 - 8; x += 64) rect(ctx, th.trim, x - 1, y0, 3, y1 - y0);
     }
   }
 }

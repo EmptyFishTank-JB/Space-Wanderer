@@ -430,14 +430,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
   const interiorName = () => `shipint:${shipType().id}`;
+  const SEAT_EYE = 1.2; // m over the deck, sitting at the helm
   const inInterior = () => walk.place.startsWith('shipint:');
   /** Into the small ship's rooms, at a spot (the seat, the airlock, the rover bay). */
   function enterInterior(spot = 'seat') {
     const L = interiorLayout(shipType());
     walk.setPlace(interiorName(), L);
-    // the cockpit's forward wall is its canopy: the system outside, through the glass
+    // the cockpit's forward wall is open on its cockpit: the console, the canopy's frame and the system outside,
+    // all as they are from the seat (drawn with the view outside: see cockpitFor), with no mullions of the room's own
     const ck = walk.here.world.rooms[L.spots.seat.room];
-    if (ck && ck.openings && ck.openings.x1 && !ck.openings.x1.some((o) => o.kind === 'canopy')) ck.openings.x1.push({ kind: 'canopy', s0: 0.3, s1: ck.y[1] - ck.y[0] - 0.3, z0: 0.95, z1: ck.h - 0.12, win: { id: 'glass:canopy', name: 'Canopy', info: 'The canopy, and the system beyond it.' } });
+    if (ck && ck.openings && ck.openings.x1 && !ck.openings.x1.some((o) => o.kind === 'canopy')) ck.openings.x1.push({ kind: 'canopy', bare: true, s0: 0.2, s1: ck.y[1] - ck.y[0] - 0.2, z0: 0.3, z1: ck.h - 0.12, win: { id: 'glass:canopy', name: 'Canopy', info: 'The console and the canopy over it, and the system beyond.' } });
     const w = walk.here.walker, sp = L.spots[spot] || L.spots.seat;
     w.place(sp.room, sp.x, sp.y); w.yaw = sp.yaw || 0; w.pitch = 0;
   }
@@ -1656,13 +1658,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     return out;
   }
-  /** A shipyard ship's cockpit round you, from its seat (and only from it). */
-  function cockpitFor(c) {
-    if (!c || c.kind !== 'ship' || session.views.ship !== 'bridge' || flying !== 'ship') return null;
+  /**
+   * A shipyard ship's cockpit round you: from its seat, flying; or, walking its cockpit room (eye: where you
+   * stand, m in the rooms' frame), the same cockpit where the seat is, seen from behind it through the canopy.
+   */
+  function cockpitFor(c, eye = null) {
+    if (!c || c.kind !== 'ship') return null;
+    if (eye ? !inInterior() || (walk.here.walker.room || {}).id !== interiorLayout(shipType()).spots.seat.room : session.views.ship !== 'bridge' || flying !== 'ship') return null;
     const T = typeOf(c.type);
     if (!T.cockpit) return null;
-    const w = W(c);
-    return { mesh: cockpitMesh(T.cockpit), f: w.f, r: w.r, u: w.u, L: v3.norm(v3.mul(w.p, -1)), lampK: c.mode === 'docked' || session.inside ? 0.3 : 0.16 }; // the cockpit's own lights, and the hangar's
+    const w = W(c), seat = eye && interiorLayout(T).spots.seat;
+    const off = eye ? [seat.x - eye[0], seat.y - eye[1], SEAT_EYE - eye[2]] : null; // the seated eye's place, from yours
+    return { mesh: cockpitMesh(T.cockpit), f: w.f, r: w.r, u: w.u, off, L: v3.norm(v3.mul(w.p, -1)), lampK: c.mode === 'docked' || session.inside ? 0.3 : 0.16 }; // the cockpit's own lights, and the hangar's
   }
   /** The ring's rocks to draw, and the ore fragments drifting among them (little rocks of their ore's color). */
   function rocksToDraw() {
@@ -1701,7 +1708,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const s = W(session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
-    renderer.render(ctx, renderOpts(session.ship, cam, models(session.ship, cam.p)));
+    renderer.render(ctx, { ...renderOpts(session.ship, cam, models(session.ship, cam.p)), cockpit: cockpitFor(session.ship, eye) });
   }
 
   function hudOpts(c, cam) {

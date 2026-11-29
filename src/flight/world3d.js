@@ -9,6 +9,7 @@
 import { getSystem, bodyPos, KM_PER_LS } from '../space/system.js';
 import { stationIn, baseIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
+import { bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -58,7 +59,7 @@ export function systemScene(seed, systemId, space, mt) {
       relief: GIANT.includes(b.type) ? 0 : Math.min(8, R * 0.0012) * (b.type === 'icy' ? 0.6 : 1), seed: h % 100000,
     });
   }
-  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); }
+  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); b.texSeed = out.texSeed; b.seas = b.type === 'earth_like' && b.relief > 0; }
   // the station: in orbit round its host, its slot facing away from the world
   const stn = stationIn(seed, systemId, space);
   if (stn && out.byId[stn.body]) {
@@ -134,9 +135,24 @@ export function fromBody(body, dir) { return rotate(dir, body.axis, body.spin); 
  * meters, so the ground has a shape at every height you fly at. Stays within
  * ±1.1 × the world's relief.
  */
+/** The seas' level, km above a world's radius. */
+export const SEA_H = 0;
+/**
+ * Whether a world-fixed direction is open sea: an earth-like world's seas, where its map shows water (the same
+ * map it's drawn with), so the water you see is the water you can't land on.
+ */
+export function wetAt(body, n) {
+  if (!body.seas) return false;
+  const tex = bodyTexture(body.b, body.texSeed), [e1, e2, ax] = body.basis;
+  const lat = Math.asin(Math.max(-1, Math.min(1, n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]))), lon = Math.atan2(n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2]);
+  let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+  const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1)))), k = (fv * TEX_W + (fu | 0)) * 3;
+  return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
+}
 export function relief(body, n) {
   if (!body.relief) return 0;
-  const raw = rawRelief(body, n);
+  // a world with seas: the water lies flat at its level, the land stands at least a little above it
+  const raw = body.seas ? (wetAt(body, n) ? SEA_H : Math.max(rawRelief(body, n), SEA_H + 0.004)) : rawRelief(body, n);
   if (!body.flats) return raw;
   let h = raw;
   for (const fl of body.flats) {

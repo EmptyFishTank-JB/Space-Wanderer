@@ -64,8 +64,9 @@ const ROOM_GENERIC = {
   cc_board: ['console', 'screen', 'console', 'screen', 'console'], cc_outfit: ['rack', 'console', 'shelves', 'rack', 'cabinet'],
   cc_bar: ['shelves', 'bench', 'bench', 'bench', 'shelves'], cc_lounge: ['table', 'bench', 'table', 'bookshelf', 'bench', 'table', 'bench'],
   // the shipyard ships (src/walk/shipint.js)
-  kx_cockpit: ['console', 'console'], kx_passage: ['rack', 'screen'], kx_lock: ['suits', 'bench'], kx_hold: ['crates', 'rack', 'crates'],
-  cx_cockpit: ['console', 'console'], cx_passage: ['screen', 'cabinet'], cx_cabin: ['bunk', 'table', 'sink', 'cabinet'], cx_lock: ['suits', 'bench'],
+  // (their cockpits' consoles are the flight's own, through the open forward wall: here only screens on the side walls)
+  kx_cockpit: ['screen', 'screen'], kx_passage: ['rack', 'screen'], kx_lock: ['suits', 'bench'], kx_hold: ['crates', 'rack', 'crates'],
+  cx_cockpit: ['screen', 'screen'], cx_passage: ['screen', 'cabinet'], cx_cabin: ['bunk', 'table', 'sink', 'cabinet'], cx_lock: ['suits', 'bench'],
   cx_roverbay: ['toolwall', 'cabinet'], cx_hold: ['crates', 'crates', 'crates', 'crates'],
 };
 const PROP_W = { mat: 1.6, screen: 1.0, stall: 1.0, bigscreen: 3.0, pipes: 1.4 };

@@ -11,7 +11,7 @@
 // dropping out near the station leaves you a few km off its slot.
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
-import { v3, rotate, relief, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION } from './world3d.js';
+import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION } from './world3d.js';
 
 export const C_KMS = 299792.458;
 // box: half extents (m) along fore, starboard, up; boxC: the box's center off the craft's origin (m);
@@ -486,6 +486,13 @@ function groundContact(scene, c, input, dt) {
   if (alt >= 0) return;
   const vr = v3.dot(c.v, n);
   c.p = v3.mul(n, body.R + h + c.spec.clear);
+  if (wetAt(body, n)) {
+    // open water: nothing to stand the gear on; the ship's held just off the swell
+    c.p = v3.mul(n, body.R + h + c.spec.clear + 0.002);
+    if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr * 1.05));
+    say(c, `Open water: no landing on the sea. Find the shore`, 2);
+    return;
+  }
   if (c.gear && -vr < 0.007 && v3.dot(c.u, n) > 0.82 && !(input.up > 0)) {
     c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0;
     const b = ortho(v3.sub(c.f, v3.mul(n, v3.dot(c.f, n))), n); c.f = b.f; c.r = b.r; c.u = b.u;
@@ -547,8 +554,11 @@ function drive(scene, c, input, dt) {
   turn(c, n0, input.yaw * S.turn * dt * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1));
   // along the ground, then down onto it
   const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
+  const was = c.p;
   c.p = v3.add(c.p, v3.mul(fwd, c.speedRover * dt));
   c.v = v3.mul(fwd, c.speedRover);
+  // the sea: the rover stops at the water's edge
+  if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
   const n = v3.norm(c.p);
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
   const ground = at(n);
@@ -581,7 +591,10 @@ function walkStep(scene, c, input, dt) {
   const air = (c.hz || 0) > 0.01;
   // on the ground your feet set the pace; in the air you carry on as you left
   c.v = air ? c.v : v3.mul(mv, sp);
+  const was = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));
+  // no wading out to sea
+  if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; say(c, 'The water is too deep to wade into', 2); }
   if (input.jump && !air) c.vz = 2.6;
   c.vz = (c.vz || 0) - g * dt;
   c.hz = Math.max(0, (c.hz || 0) + c.vz * dt);
