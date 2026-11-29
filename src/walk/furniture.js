@@ -37,7 +37,7 @@ const OVERRIDE = {
 export const GENERIC_NAME = {
   bike: 'Exercise bike', weights: 'Weights rack', mat: 'Exercise mat', medbed: 'Medical bed', medcab: 'Medical cabinet', screen: 'Wall screen', sink: 'Basin',
   washer: 'Washing machine', table: 'Folding table', bookshelf: 'Bookshelf', desk: 'Desk', bench: 'Lab bench', rack: 'Equipment rack', shelves: 'Shelving',
-  cabinet: 'Cabinet', freezer: 'Freezer', console: 'Console', bigscreen: 'Survey map display', telescope: 'Telescope console', crates: 'Crates', tank: 'Tank',
+  cabinet: 'Cabinet', freezer: 'Freezer', console: 'Console', produce: 'Market stall', bigscreen: 'Survey map display', telescope: 'Telescope console', crates: 'Crates', tank: 'Tank',
   pipes: 'Pipework', toolwall: 'Tool wall', cradle: 'Drone cradle', suits: 'Suit lockers', bunk: 'Bunks', ahu: 'Air handling unit', filters: 'Filter bank',
   gpump: 'Pump set', valves: 'Valve manifold', hwtank: 'Hot-water tank',
 };
@@ -48,7 +48,7 @@ const GENERIC = {
   rack: [0.8, 110, 0.6, 'box'], shelves: [1.6, 94, 0.45, 'box'], cabinet: [0.9, 70, 0.5, 'box'], freezer: [1.0, 76, 0.7, 'box'], console: [1.2, 30, 0.7, 'box'],
   telescope: [1.4, 64, 0.8, 'card'], crates: [1.8, 36, 0.9, 'box'], tank: [1.2, 86, 0.9, 'box'], toolwall: [2.0, 30, 0.6, 'box'], cradle: [1.4, 34, 0.8, 'box'],
   suits: [1.6, 84, 0.45, 'card'], bunk: [2.0, 56, 0.9, 'box'], ahu: [2.2, 92, 1.4, 'box'], filters: [1.6, 80, 0.8, 'box'], gpump: [1.2, 40, 0.9, 'box'],
-  valves: [1.6, 70, 0.3, 'box'], hwtank: [1.2, 92, 1.1, 'box'],
+  valves: [1.6, 70, 0.3, 'box'], hwtank: [1.2, 92, 1.1, 'box'], produce: [2.0, 40, 0.8, 'box'],
 };
 const ROOM_GENERIC = {
   gym: ['bike', 'weights', 'mat', 'bike'], medbay: ['medbed', 'medcab', 'screen', 'medbed'], isolation: ['medbed', 'screen', 'medcab'], washroom: ['sink'],
@@ -62,7 +62,7 @@ const ROOM_GENERIC = {
   // a station's concourse
   cc_gate: ['console', 'screen', 'bench'], cc_hall: ['bench', 'screen', 'bench', 'bench', 'screen', 'bench', 'bench', 'screen', 'bench'],
   cc_board: ['console', 'screen', 'console', 'screen', 'console'], cc_outfit: ['rack', 'console', 'shelves', 'rack', 'cabinet'],
-  cc_bar: ['shelves', 'bench', 'bench', 'bench', 'shelves'], cc_lounge: ['table', 'bench', 'table', 'bookshelf', 'bench', 'table', 'bench'],
+  cc_market: ['produce', 'crates', 'produce', 'shelves'], cc_bar: ['shelves', 'bench', 'bench', 'bench', 'shelves'], cc_lounge: ['table', 'bench', 'table', 'screen', 'bookshelf', 'bench', 'table', 'bench'], // (the screen: the crew board)
   // the shipyard ships (src/walk/shipint.js)
   // (their cockpits' consoles are the flight's own, through the open forward wall: here only screens on the side walls)
   kx_cockpit: ['screen', 'screen'], kx_passage: ['rack', 'screen'], kx_lock: ['suits', 'bench'], kx_hold: ['crates', 'rack', 'crates'],

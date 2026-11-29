@@ -147,12 +147,30 @@ station's concourse, a deck of its own to walk:
 - a long hall with benches and screens
 - the contracts office, whose terminal is the station's mission board
 - the outfitter, whose counter fits your ship
+- the market, a stall heaped with the day's goods (`E` at its counter opens
+  the station's market)
 - a bar (a drink is 15 CR, and the bartender tells you a rumor with it)
-- a travelers' lounge
+- a travelers' lounge, with the crew board (`E` at its far wall)
 
-People stand about: a bartender, a clerk, the outfitter, and travelers
-waiting on their ships. Face one and `E` talks to them. Each station has its
-own bar, faces and names, the same every visit.
+People stand about: a bartender, a clerk, the outfitter, the stallholder, and
+travelers waiting on their ships. Others walk the hall and go in and out of
+its rooms, stopping a while at a terminal, the stall or the bar. Face anyone
+and `E` talks to them. Each station has its own bar, faces and names, the
+same every visit, and its people are where they were at the same moment.
+
+In the lounge are crew looking for a berth, three each day: engineers,
+gunners and navigators, each green, able, seasoned or a veteran. Sign one on
+at the crew board (CREW in services): a fee up front, then a share of what
+you earn (missions, bounties, bonds, salvage, data, and trade's profit). An
+engineer mends the hull in flight, up to most of it; a gunner makes the guns
+hit harder; a navigator resolves the scanner's signals faster and finds a
+little fuel on every jump. You can have three. The survey ship has berths
+for all three (you'll find them on the bridge, in fire control and in
+engineering), the Courser one (in its cabin), the Kestrel none; those who
+don't fit wait aboard the survey ship and still take their share.
+
+At a settlement, its people are out on the apron in their suits, walking the
+road between the domes, the habitat blocks and the landing field.
 
 A game controller works too (any pad the browser reports in the standard
 layout: Xbox, PlayStation and most others). Start walks the ship from the

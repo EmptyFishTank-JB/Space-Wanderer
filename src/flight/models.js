@@ -407,4 +407,40 @@ export function markerMesh() {
   return markCache;
 }
 
+// ───────── a settler in a suit, out on a settlement's apron: four steps of a stride ─────────
+const settlerCache = new Map();
+/** A prism between a top and a bottom quad (each four corners, the same way round), its faces turned out. */
+function prism(out, top, bot, c, kind = 'ext') {
+  const mid = [0, 1, 2].map((i) => (top.reduce((a, p) => a + p[i], 0) + bot.reduce((a, p) => a + p[i], 0)) / 8);
+  const quadOut = (pts) => {
+    const a = pts[0], b = pts[1], d = pts[3];
+    let n = [(b[1] - a[1]) * (d[2] - a[2]) - (b[2] - a[2]) * (d[1] - a[1]), (b[2] - a[2]) * (d[0] - a[0]) - (b[0] - a[0]) * (d[2] - a[2]), (b[0] - a[0]) * (d[1] - a[1]) - (b[1] - a[1]) * (d[0] - a[0])];
+    const l = Math.hypot(...n) || 1; n = n.map((v) => v / l);
+    const cx = pts.reduce((q, p) => q + p[0], 0) / 4 - mid[0], cy = pts.reduce((q, p) => q + p[1], 0) / 4 - mid[1], cz = pts.reduce((q, p) => q + p[2], 0) / 4 - mid[2];
+    if (n[0] * cx + n[1] * cy + n[2] * cz < 0) { n = n.map((v) => -v); pts = pts.slice().reverse(); }
+    out.push({ pts, n, c, kind });
+  };
+  quadOut(top); quadOut(bot);
+  for (let i = 0; i < 4; i++) { const j = (i + 1) % 4; quadOut([top[i], top[j], bot[j], bot[i]]); }
+}
+/** A suited figure (m: x fore, y to the side, z up, its feet at 0), mid-stride by frame (0..3: standing, a leg forward, together, the other). */
+export function settlerMesh(suit = [220, 220, 214], frame = 0) {
+  const key = `${suit.join(',')}:${frame}`;
+  if (settlerCache.has(key)) return settlerCache.get(key);
+  const out = [], dark = suit.map((v) => Math.round(v * 0.62)), sw = [0, 1, 0, -1][frame % 4] * 0.32;
+  const sq = (x, y, z, hx, hy) => [[x - hx, y - hy, z], [x + hx, y - hy, z], [x + hx, y + hy, z], [x - hx, y + hy, z]];
+  // the legs, swinging from the hip, and the arms the other way
+  for (const [s, k] of [[-1, 1], [1, -1]]) {
+    prism(out, sq(0, s * 0.12, 0.92, 0.08, 0.07), sq(sw * k, s * 0.12, 0, 0.09, 0.07), dark);
+    prism(out, sq(0, s * 0.31, 1.46, 0.06, 0.06), sq(-sw * k * 0.6, s * 0.33, 0.95, 0.06, 0.06), suit);
+  }
+  box(out, [-0.14, 0.14], [-0.25, 0.25], [0.9, 1.5], suit, 'ext'); // the body
+  box(out, [-0.34, -0.14], [-0.19, 0.19], [1.0, 1.46], dark, 'ext'); // the pack
+  box(out, [-0.13, 0.15], [-0.14, 0.14], [1.52, 1.84], suit.map((v) => Math.min(255, v + 18)), 'ext'); // the helmet
+  out.push({ pts: [[0.152, -0.1, 1.6], [0.152, 0.1, 1.6], [0.152, 0.1, 1.76], [0.152, -0.1, 1.76]], n: [1, 0, 0], c: [60, 110, 140], kind: 'glass' }); // its visor
+  out.push({ pts: [[-0.12, -0.03, 1.84], [-0.12, 0.03, 1.84], [-0.12, 0.03, 2.05], [-0.12, -0.03, 2.05]], n: [-1, 0, 0], c: [255, 120, 70], kind: 'lamp', tag: 'beacon' }); // a beacon on a whip
+  settlerCache.set(key, out);
+  return out;
+}
+
 export { box, loft, face };

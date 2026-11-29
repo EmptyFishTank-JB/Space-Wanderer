@@ -14,7 +14,7 @@ import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash }
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief } from './world3d.js';
-import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
+import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
@@ -707,6 +707,7 @@ export class SpaceRenderer {
     const { cam, t } = o, R = this.R;
     const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
     if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
+    if (m.mesh === 'settler' && dm > 1500) return; // a figure in a suit: nothing at all from any way off
     if (dm > (m.mesh === 'base' ? 150000 : 40000)) {
       // too far to see its shape: a point of light, if it's near enough to catch the eye
       if (m.mesh === 'base' || dm > 3e9) return;
@@ -736,7 +737,7 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh) || markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       for (const p of mesh) {
         if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
