@@ -20,6 +20,7 @@ export const SPEC = {
   ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
   skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
   rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.2, 1.85, 1.3], boxC: [0, 0, 0], clear: 0.0013, name: 'the rover' },
+  suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
 export const FUEL_CHARGE = 0.004; // of a tank, to charge the frame-shift drive
@@ -151,6 +152,7 @@ export function flyStep(scene, c, input, dt) {
   c.shake = Math.max(0, c.shake - dt);
   c.flash = Math.max(0, c.flash - dt);
   if (c.kind === 'rover') return drive(scene, c, input, dt);
+  if (c.kind === 'suit') return walkStep(scene, c, input, dt);
   if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
   const S = c.spec;
   // ── the hyperspace drive: a target star, a longer charge, then away ──
@@ -440,6 +442,38 @@ function drive(scene, c, input, dt) {
   const gn = v3.norm(v3.cross(v3.sub(a, ground), v3.sub(b, ground)));
   const up = v3.dot(gn, n) > 0 ? gn : v3.mul(gn, -1);
   const o = ortho(fwd, up); c.f = o.f; c.r = o.r; c.u = o.u;
+}
+
+/**
+ * On foot: walk and run over the ground (input.fwd, input.side, input.run),
+ * turn (input.yaw, rad), jump (input.jump) under the world's own gravity,
+ * always upright. c.hz is the height of your boots over the ground (m).
+ */
+export const O2_S = 1500; // the suit's air, in seconds
+function walkStep(scene, c, input, dt) {
+  const body = scene.byId[c.fr.id];
+  if (!body) return;
+  const S = c.spec, g = body.g || 1.6;
+  const n0 = v3.norm(c.p);
+  if (input.yaw) turn(c, n0, input.yaw);
+  const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0)))), side = v3.norm(v3.cross(n0, fwd));
+  const sp = input.run ? S.run : S.vmax;
+  let mv = v3.add(v3.mul(fwd, input.fwd || 0), v3.mul(side, input.side || 0));
+  const ml = v3.len(mv);
+  if (ml > 1) mv = v3.mul(mv, 1 / ml);
+  const air = (c.hz || 0) > 0.01;
+  // on the ground your feet set the pace; in the air you carry on as you left
+  c.v = air ? c.v : v3.mul(mv, sp);
+  c.p = v3.add(c.p, v3.mul(c.v, dt));
+  if (input.jump && !air) c.vz = 2.6;
+  c.vz = (c.vz || 0) - g * dt;
+  c.hz = Math.max(0, (c.hz || 0) + c.vz * dt);
+  if (c.hz === 0) c.vz = Math.max(0, c.vz);
+  const n = v3.norm(c.p);
+  c.p = v3.mul(n, body.R + relief(body, n) + (c.hz || 0) / 1000);
+  const o = ortho(v3.sub(fwd, v3.mul(n, v3.dot(fwd, n))), n); c.f = o.f; c.r = o.r; c.u = o.u;
+  c.o2 = Math.max(0, (c.o2 ?? 1) - dt / O2_S);
+  c.stride = (c.stride || 0) + (air ? 0 : v3.len(c.v) * 1000 * dt);
 }
 
 /** Put a craft down on a body's ground at a body-fixed direction, pointing along the ground. */

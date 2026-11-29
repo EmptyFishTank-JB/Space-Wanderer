@@ -241,3 +241,26 @@ test('the docking computer takes you in from the drop point to your pad, and bac
   assert.equal(hits, 0, 'cleanly out');
   assert.ok(v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c)) > 2.5, 'a few km clear');
 });
+
+test('on foot: walking over the ground, jumping higher in low gravity, the suit air running down', () => {
+  const sc = sceneWith({ station: true });
+  const worlds = sc.bodies.filter((b) => b.kind !== 'star' && b.relief > 0).sort((a, b) => a.g - b.g);
+  const jumpOn = (b) => {
+    const e = makeCraft('suit', [0, 0, 0]);
+    placeOnGround(sc, e, b.id, [0.3, 0.5, 0.8], [0, 0, 1]);
+    let top = 0;
+    for (let i = 0; i < 400; i++) { flyStep(sc, e, { ...I, jump: i === 0 }, 0.02); top = Math.max(top, e.hz); }
+    return { top, e };
+  };
+  const lo = jumpOn(worlds[0]), hi = jumpOn(worlds[worlds.length - 1]);
+  assert.ok(lo.top > hi.top, 'higher where gravity is weaker');
+  assert.equal(lo.e.hz, 0, 'and back down');
+  const e = makeCraft('suit', [0, 0, 0]);
+  placeOnGround(sc, e, worlds[1].id, [0.3, 0.5, 0.8], [0, 0, 1]);
+  const p0 = e.p.slice();
+  for (let i = 0; i < 500; i++) flyStep(sc, e, { ...I, fwd: 1, run: true }, 0.02);
+  assert.ok(v3.len(v3.sub(e.p, p0)) * 1000 > 30, 'ran a good few meters');
+  const n = v3.norm(e.p);
+  assert.ok(Math.abs(v3.len(e.p) - (worlds[1].R + relief(worlds[1], n))) < 1e-6, 'boots on the ground');
+  assert.ok(e.o2 < 1);
+});

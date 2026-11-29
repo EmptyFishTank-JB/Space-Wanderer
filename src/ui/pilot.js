@@ -18,7 +18,7 @@
 // Enter a port's services when docked, V the view, H help, Esc leave the seat.
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
-import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief } from '../flight/world3d.js';
+import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3 } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling } from '../flight/craft.js';
 import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
@@ -44,6 +44,7 @@ const HELP = {
   ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  Y DOCK COMPUTER', 'CLICK OR B FIRE  RIGHT-CLICK TARGET AHEAD  Z THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
   skiff: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L SKIDS', 'R DOCK WITH THE SHIP (UNDER ITS BAY)  N TARGET', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'R STOW (AT THE SHIP\'S LIFT)  N TARGET', '1 NAVIGATION  2 MAP  V VIEW  H HELP  ESC LEAVE (AT THE SHIP)'],
+  suit: ['WASD WALK  SHIFT RUN  SPACE JUMP  MOUSE LOOK', 'E BACK ABOARD (AT THE HATCH)  N TARGET  1 NAVIGATION', 'WATCH YOUR AIR (O2)  H HELP'],
 };
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
@@ -65,6 +66,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const mid = (m, fall) => (m ? [(m.x[0] + m.x[1]) / 2, (m.y[0] + m.y[1]) / 2, (m.z[0] + m.z[1]) / 2] : fall);
   const SKIFF_AT = mid(mod('skiff'), [20.2, 0, -3.8]), ROVER_AT = mid(mod('rover'), [-15.5, -10.25, -3.7]);
   const BELLY = -9.8; // the ground, under the gear
+  // the airlock's outer hatch, and the foot of its ladder on the ground (ship frame, m)
+  const lock = world.rooms.airlock;
+  const HATCH = lock ? [(lock.x[0] + lock.x[1]) / 2, lock.y[0] - 3, BELLY] : [-21.5, -24.5, BELLY];
+  const look = { dx: 0, dy: 0 };
 
   const profile = loadProfile(storage);
   let session = null, flying = null, toast = null, helpUntil = 0, showOrbits = true, panel = null, savedAt = 0;
@@ -254,6 +259,32 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     helpUntil = now() + 8;
     say('The lift sets the rover down on the ground', 3);
   }
+  /** Out through the airlock and down its ladder: on foot on the ground beside the ship. */
+  function goOutside(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    const sh = session.ship;
+    if (sh.mode !== 'landed' || sh.fr.kind !== 'spin') return walk.say(sh.mode === 'docked' ? 'Docked: the hangar is no place for a walk. Land on a world first' : 'The outer hatch opens only with the ship down on a world', 3.5);
+    const body = session.scene.byId[sh.fr.id];
+    const e = makeCraft('suit', [0, 0, 0]);
+    const P = hatchPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
+    const out = v3.mul(W(sh).r, -1); // away from the ship, out of the port side
+    placeOnGround(session.scene, e, body.id, n, dirFromW(body, out));
+    e.o2 = 1; e.hz = 0; e.look = -0.05; e.v = [0, 0, 0];
+    session.suit = e;
+    flying = 'suit';
+    helpUntil = now() + 8;
+    sound.play('clamp');
+    comm('you', `Out on ${body.name}. Gravity ${(body.g / 9.81).toFixed(2)} g, ${body.atmosphere ? `${body.atmosphere} air` : 'no air'}. Suit sealed.`);
+  }
+  const dirFromW = (body, d) => toBody(body, d);
+  const hatchPoint = () => shipPoint(HATCH);
+  function comeAboard(why) {
+    session.suit = null; flying = null; panel = null;
+    const r = world.rooms.airlock;
+    if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.2); walker.yaw = Math.PI / 2; walker.pitch = 0; }
+    sound.play('clamp');
+    walk.say(why || 'Back aboard: the outer hatch cycles shut behind you', 3);
+  }
   function stow(kind) {
     session[kind] = null;
     flying = null; panel = null;
@@ -277,10 +308,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** Near enough the ship to come aboard: the skiff under its bay, the rover at its lift. */
   function nearHome(c) {
     const sc = session.scene, cw = W(c).p;
-    const home = c.kind === 'skiff' ? bayPoint() : liftPoint();
+    const home = c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint();
     const d = v3.len(v3.sub(cw, home)) * 1000;
-    const rv = c.kind === 'rover' ? Math.abs(c.speedRover) * 1000 : v3.len(v3.sub(dirToWorld(sc, c.fr, c.v), dirToWorld(sc, session.ship.fr, session.ship.v))) * 1000;
-    return { d, ok: d < (c.kind === 'skiff' ? 30 : 35) && rv < 6, rv };
+    const rv = c.kind === 'rover' ? Math.abs(c.speedRover) * 1000 : c.kind === 'suit' ? 0 : v3.len(v3.sub(dirToWorld(sc, c.fr, c.v), dirToWorld(sc, session.ship.fr, session.ship.v))) * 1000;
+    return { d, ok: d < (c.kind === 'skiff' ? 30 : c.kind === 'suit' ? 7 : 35) && rv < 6, rv };
   }
 
   // the walk's E and Q, at the helm and beside the vehicles
@@ -296,6 +327,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id === 'flyerbay' && near(SKIFF_AT, 5.5)) {
       if (session && session.skiff) out.push({ key: 'E', label: 'RECALL THE SKIFF', run: () => { stow('skiff'); walk.say('The skiff flies itself home and into its bay', 3); } });
       else out.push({ key: 'E', label: 'BOARD THE SKIFF', run: () => boardSkiff(s) });
+    }
+    if (id === 'airlock' && lock && wk.y < lock.y[0] + 1.8) {
+      out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
       if (session && session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself back and up its lift', 3); } });
@@ -314,6 +348,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const pitch = Math.max(-1, Math.min(1, stick[1] + (k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)));
     const yaw = Math.max(-1, Math.min(1, stick[0] + (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)));
     if (kind === 'rover') return { ...IDLE, yaw: Math.max(-1, Math.min(1, yaw + (k('d') ? 1 : 0) - (k('a') ? 1 : 0))), brake: k(' ') };
+    if (kind === 'suit') {
+      const e = session.suit, turnK = 0.0026;
+      const yawIn = look.dx * turnK + ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.8 * dt;
+      e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK + ((k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)) * 1.2 * dt));
+      look.dx = 0; look.dy = 0;
+      const jump = k(' ') || pending.hop; pending.hop = false;
+      return { ...IDLE, yaw: yawIn, fwd: (k('w') ? 1 : 0) - (k('s') ? 1 : 0), side: (k('d') ? 1 : 0) - (k('a') ? 1 : 0), run: k('Shift') || k('shift'), jump };
+    }
     return { pitch, yaw, roll: (k('d') ? 1 : 0) - (k('a') ? 1 : 0), side: (k('e') ? 1 : 0) - (k('q') ? 1 : 0), up: (k(' ') ? 1 : 0) - (k('c') ? 1 : 0), boost: k('Tab') };
   }
   const pending = { sc: false, gear: false, launch: false, jump: false };
@@ -394,7 +436,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
     }
     if (!session.ap) session.apWas = null;
-    for (const kind of ['ship', 'skiff', 'rover']) {
+    for (const kind of ['ship', 'skiff', 'rover', 'suit']) {
       const c = session[kind];
       if (!c) continue;
       if (c.launch) { launchStep(c, dt); continue; }
@@ -403,6 +445,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       flyStep(sc, c, inp, dt);
     }
     if (sh.mode === 'docked') sh.undock = false;
+    // the suit's air
+    const e = session.suit;
+    if (e) {
+      if (e.o2 < 0.2 && !e.warned) { e.warned = true; comm('Suit', `Air at ${Math.round(e.o2 * 100)}%. Head back to the ship.`); }
+      if (e.o2 <= 0) comeAboard('Your air ran out. You made it back to the airlock, gasping');
+      if (sh.mode !== 'landed') comeAboard('The ship lifted off: you were hauled aboard');
+    }
     pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false;
     if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
     if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
@@ -718,6 +767,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The camera for the craft being flown, in the world (km, unit axes). */
   function camera(c, view) {
     const w = W(c);
+    if (c.kind === 'suit') {
+      // eyes: 1.7 m over your boots, the head turned up or down
+      const p = v3.add(w.p, v3.mul(w.u, 0.0017));
+      const f = rotate3(w.f, w.r, -(c.look || 0)), u = rotate3(w.u, w.r, -(c.look || 0));
+      const o = ortho(f, u);
+      return { p, f: o.f, r: o.r, u: o.u };
+    }
     if (view === 'chase') {
       const back = c.kind === 'ship' ? 0.23 : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? 0.05 : c.kind === 'skiff' ? 0.006 : 0.005;
       const p = v3.add(w.p, v3.add(v3.mul(w.f, -back), v3.mul(w.u, up)));
@@ -808,7 +864,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.slotInfo = { d, closing: v3.dot(vW, v3.mul(toSlot, 1 / (d || 1))) * 1000, hull: Math.max(0, v3.len(v3.sub(cw, st.c)) * 1000 - STATION.R) };
     }
     // near a world: the pitch ladder, and the altitude gauge with the line supercruise needs
-    if (c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked' && !(st && v3.len(v3.sub(cw, st.c)) < 20)) {
+    if ((c.kind === 'ship' || c.kind === 'skiff') && c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked' && !(st && v3.len(v3.sub(cw, st.c)) < 20)) {
       const g = scCeiling(sc, cw);
       if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
         o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body };
@@ -831,8 +887,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (c.mode === 'landed') o.prompts.push('SPACE LIFT OFF');
     } else {
       const h = nearHome(c);
-      o.home = { p: c.kind === 'skiff' ? bayPoint() : liftPoint(), label: 'SHIP' };
-      if (h.ok) o.prompts.push(c.kind === 'skiff' ? 'R DOCK WITH THE SHIP' : 'R STOW THE ROVER');
+      o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
+      if (c.kind === 'suit' && h.ok) o.prompts.push('E BACK ABOARD');
+      if (h.ok && c.kind !== 'suit') o.prompts.push(c.kind === 'skiff' ? 'R DOCK WITH THE SHIP' : 'R STOW THE ROVER');
       if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push('SPACE LIFT OFF');
     }
     if (toast && now() < toast.until) o.toast = toast.text;
@@ -963,6 +1020,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
       lastMode = sh.mode;
     }
+    // footsteps, on foot
+    if (flying === 'suit' && session.suit) { const e = session.suit; if (Math.floor((e.stride || 0) / 0.8) !== (e.lastStep || 0)) { e.lastStep = Math.floor((e.stride || 0) / 0.8); sound.play('step', { k: 0.8 }); } }
     // hits on you
     if (sh.lastHit !== lastHitSeen && sh.lastHit > 0) { lastHitSeen = sh.lastHit; if (now() - hitAt > 0.15) { hitAt = now(); sound.play(sh.shield > 0 ? 'shieldHit' : 'hullHit'); } }
     const hostile = session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
@@ -992,12 +1051,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       cam = camera(c, view);
       if (session.ship.mode === 'hyper') drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
       else renderer.render(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p)));
-      if (view !== 'chase') cockpitFrame(ctx, c.kind);
+      if (c.kind === 'suit') visor(ctx);
+      else if (view !== 'chase') cockpitFrame(ctx, c.kind);
     }
     session.cam = cam;
     if (!panel || panel.kind === 'nav') drawHud(ctx, hudOpts(c, cam));
     drawPanel(ctx);
   };
+  /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
+  function visor(ctx) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,10,12,0.92)';
+    ctx.beginPath(); ctx.rect(0, 0, FW, FH);
+    if (ctx.roundRect) ctx.roundRect(10, 8, FW - 20, FH - 16, 34); else ctx.rect(10, 8, FW - 20, FH - 16);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(120,140,150,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(10.5, 8.5, FW - 21, FH - 17, 34); else ctx.rect(10.5, 8.5, FW - 21, FH - 17); ctx.stroke();
+    ctx.fillStyle = 'rgba(200,230,255,0.05)'; ctx.beginPath(); ctx.ellipse(70, 34, 40, 10, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
   /** Struts and a dash round the skiff's canopy or the rover's windshield. */
   function cockpitFrame(ctx, kind) {
     ctx.fillStyle = 'rgba(30,32,36,0.95)';
@@ -1028,6 +1100,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (k === '2') { panel = { kind: 'map', sel: 0 }; return; }
     if (k === 'Enter') { if (session.at && c.kind === 'ship') panel = { kind: 'services', tab: 0, sel: 0, focus: 'menu' }; else say(c.kind === 'ship' ? 'Services are for when you are docked or down on a pad' : 'Services are aboard the ship', 2); return; }
+    if (c.kind === 'suit' && k === ' ') { pending.hop = true; return; }
+    if (c.kind === 'suit' && (k === 'e' || k === 'Escape' || k === 'r')) { const h = nearHome(c); if (h.ok) comeAboard(); else say(`The hatch is ${Math.round(h.d)} m away: walk back to it`, 2.5); return; }
     if (k === 'Escape') {
       if (flying === 'ship') { flying = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
       const h = nearHome(c);
@@ -1061,6 +1135,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
     if (!flying || (panel && panel.kind !== 'nav')) return;
+    if (flying === 'suit') { if (document.pointerLockElement === canvas) { look.dx += e.movementX; look.dy += e.movementY; } else if (drag) { look.dx += (e.clientX - drag[0]) * 1.4; look.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
     if (document.pointerLockElement === canvas) nudge(e.movementX * 0.006, -e.movementY * 0.006);
     else if (drag) { nudge((e.clientX - drag[0]) * 0.008, -(e.clientY - drag[1]) * 0.008); drag = [e.clientX, e.clientY]; }
   });
@@ -1086,7 +1161,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     get session() { return session; },
     get flying() { return flying; },
     get panel() { return panel; },
-    start, end, takeHelm, boardSkiff, boardRover, step, renderer, profile, accept, setTarget, press: onKey,
+    start, end, takeHelm, boardSkiff, boardRover, goOutside: (s) => goOutside(s), step, renderer, profile, accept, setTarget, press: onKey,
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
