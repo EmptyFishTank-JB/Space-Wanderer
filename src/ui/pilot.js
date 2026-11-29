@@ -23,6 +23,7 @@ import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toW
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute } from '../space/route.js';
+import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
@@ -541,12 +542,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
 
   // ───────── hyperspace ─────────
   // ───────── the galaxy map ─────────
-  /** What the map can show only some of: [label, test]. Tab (the bumpers) steps through them. */
-  const FILTERS = [
-    ['ALL STARS', () => true], ['INHABITED', (s) => s.inhabited], ['UNINHABITED', (s) => !s.inhabited], ['WITH A STATION', (s) => !!s.station],
-    ['FUEL TO SCOOP', (s) => s.scoop], ['IN JUMP RANGE', (s) => s.reach], ['O, B AND A STARS', (s) => ['O', 'B', 'A'].includes(s.cls)],
-    ['F, G AND K STARS', (s) => ['F', 'G', 'K'].includes(s.cls)], ['RED AND BROWN DWARFS', (s) => ['M', 'L', 'T'].includes(s.cls)], ['REMNANTS: WHITE DWARFS, NEUTRON STARS, HOLES', (s) => ['D', 'N', 'BH'].includes(s.cls)],
-  ];
+  // what the map shows: the filter panel (Tab, RB), kept with the record (see mapfilter.js)
+  const mapFilter = () => (profile.mapFilter = cleanFilter(profile.mapFilter));
+  const FILTER_ROWS = filterRows({
+    cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
+    faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
+  });
+  const popCache = new Map();
+  /** A system's population, worked out once (the profile is the same every time). */
+  const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
+  /** The filter panel's state for drawing: its rows, each one's state, the selection, the stars' colors. */
+  function filterPanel() {
+    const F = mapFilter();
+    panel.fpSel = Math.max(0, Math.min(FILTER_ROWS.length - 1, panel.fpSel || 0));
+    const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, hex(v.color || '#ffffff')]));
+    const L = labelOf;
+    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => rowState(F, r)), sel: panel.fpSel, colors,
+      hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, 'D-PAD LEFT, RIGHT: SLIDE'] : ['ENTER SWITCH  TAB CLOSE', 'LEFT, RIGHT: SLIDERS'] };
+  }
   const starInfo = new Map();
   /** A star's details for the map's panel: its name, class, where it is, and its profile (who's there, how many, their factions, its worlds). */
   function starLines(s) {
@@ -586,7 +599,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function galaxyData() {
     const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
     const cam = panel.cam || (panel.cam = { focus: here.slice(), yaw: 0.45, pitch: 0.55, dist: 26 });
-    const far = cam.dist > 120, fi = panel.filter || 0;
+    const far = cam.dist > 120, F = mapFilter();
     let stars = panel.galStars || [], regions = null, haze = null;
     if (!far) {
       const R = Math.max(14, Math.min(60, cam.dist * 1.3));
@@ -620,7 +633,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       regions = panel.regions; haze = panel.haze;
     }
     // what the filter lets through (the pick, the jump and the route always show)
-    for (const s of stars) s.hidden = !FILTERS[fi][1](s);
+    for (const s of stars) s.hidden = !passes(F, s, popOf);
     // the picked star by id, so it stays picked as the stars round the focus change
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     if (sel < 0 && stars.length && !panel.selId) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; }
@@ -629,7 +642,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines({ ...stars[sel].raw, d: stars[sel].d, fuel: stars[sel].fuel, reach: stars[sel].reach }));
     let fuelRange = 0;
     for (let d = 0; d <= JUMP_RANGE_LY; d += 0.5) if (jumpFuel(d) <= sh.fuel) fuelRange = d;
-    return { here: { name: sc.sys.name, pos: here }, stars, range: JUMP_RANGE_LY, fuelRange, far, regions, haze, filter: FILTERS[fi][0], route: session.route || null };
+    return { here: { name: sc.sys.name, pos: here }, stars, range: JUMP_RANGE_LY, fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: session.route || null };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
@@ -1335,9 +1348,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       panel.gal.t = session.t;
       panel.gal.marks = bookmarkedSystems(profile);
       panel.gal.clearKey = pad.connected ? labelOf('map.clearRoute') : 'X';
+      panel.gal.fp = panel.fp ? filterPanel() : null;
       panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filterNext')} SHOW  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (AGAIN: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filters')} FILTER  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (AGAIN: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
@@ -1352,6 +1366,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     routeNext(0);
     const fuelSay = r.runsOutAt < 0 ? 'the tank covers it' : `fuel runs out at jump ${r.runsOutAt + 1}: scoop on the way`;
     say(r.jumps === 1 ? `Jump target: ${s.name}, ${r.ly.toFixed(1)} ly. Face its marker, then J` : `Route to ${session.route.name}: ${r.jumps} jumps, ${Math.round(r.ly)} ly; ${fuelSay}`, 4);
+  }
+  /** The filter's changed: kept with the record (a moment later, so a slider's run of steps saves once). */
+  function filterChanged() {
+    sound.play('beep', { k: 0.35 });
+    clearTimeout(filterChanged.t);
+    filterChanged.t = setTimeout(() => saveProfile(profile, storage), 600);
   }
   /** Clear the plotted route, and the jump it set (not one already charging or under way). */
   function clearRoute() {
@@ -1476,6 +1496,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
   }
   function panelKey(k) {
+    if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) { panel.fp = !panel.fp; panel.bm = false; return; }
     if (panel.kind === 'galaxy' && panel.bm) {
       // the bookmark list, over the map's panel
       const list = bookmarkList(profile, session.scene.sys.pos);
@@ -1487,7 +1508,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'm' || k === 'Escape') panel.bm = false;
       return;
     }
-    if (panel.kind === 'galaxy' && k === 'm') { panel.bm = true; panel.bmSel = 0; return; }
+    if (panel.kind === 'galaxy' && panel.fp) {
+      // the filter panel, over the map's: up and down pick a row, Enter switches it, left and right slide
+      const row = FILTER_ROWS[panel.fpSel || 0], F = mapFilter();
+      if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
+      else if (k === 'ArrowDown') panel.fpSel = Math.min(FILTER_ROWS.length - 1, (panel.fpSel || 0) + 1);
+      else if (k === 'Enter') { toggleRow(F, row); filterChanged(); }
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') { stepRow(F, row, k === 'ArrowRight' ? 1 : -1); filterChanged(); }
+      else if (k === 'Escape') panel.fp = false;
+      else if (k === 'm') { panel.fp = false; panel.bm = true; panel.bmSel = 0; }
+      return;
+    }
+    if (panel.kind === 'galaxy' && k === 'm') { panel.bm = true; panel.bmSel = 0; panel.fp = false; return; }
     if (panel.kind === 'galaxy' && k === 'b') {
       const id = panel.selId;
       if (!id) return say('Pick a star to bookmark', 1.2);
@@ -1551,7 +1583,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if ((k === '-' || k === '_') && cam) cam.dist = Math.min(MAP_FAR, cam.dist * 1.4);
       else if (k === 'Delete' || k === 'x') clearRoute();
       else if (k === '2') { const id = panel.selId || session.scene.sys.id; const back = panel; panel = { kind: 'map', sel: 0, sysId: id, sysName: systemName(session.seed, id), back }; }
-      else if (k === 'Tab' || k === 'shiftTab') { panel.filter = ((panel.filter || 0) + (k === 'Tab' ? 1 : FILTERS.length - 1)) % FILTERS.length; say(`Show: ${FILTERS[panel.filter][0].toLowerCase()}`, 1.5); }
       return;
     }
     if (panel.kind === 'nav' || panel.kind === 'map') {
@@ -1622,8 +1653,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
       if (ctap('map.recenter')) panelKey('h');
       if (ctap('map.sysmap')) { panelKey('2'); return; }
-      if (ctap('map.filterNext')) panelKey('Tab');
-      if (ctap('map.filterPrev')) panelKey('shiftTab');
+      if (ctap('map.filters')) panelKey('Tab');
+      if (panel.fp) {
+        // the filter panel: the D-pad up and down, left and right to slide, A to switch, B to close it
+        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (ctap(id)) panelKey(kk);
+        return;
+      }
       if (ctap('map.bookmarks')) panelKey('m');
       if (panel.bm) {
         // the bookmark list: up and down, A to go, B to close it
@@ -1940,7 +1975,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
-    if (panel && panel.kind === 'galaxy' && e.button === 0) { panel.drag = { x: e.clientX, y: e.clientY, moved: 0, locked: document.pointerLockElement === canvas }; return; }
+    if (panel && panel.kind === 'galaxy' && e.button === 0) {
+      const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;
+      const fp = panel.fp && panel.gal && panel.gal.fp;
+      if (fp && fp.boxes && x >= 214 && document.pointerLockElement !== canvas) {
+        const b = fp.boxes.find((o) => y >= o.y0 && y < o.y1);
+        if (b) {
+          const row = FILTER_ROWS[b.i], F = mapFilter();
+          panel.fpSel = b.i;
+          if (row.kind === 'slider' && b.track && y >= b.track.y - 3) { F[row.id] = Math.round(Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) * (POP_STEPS.length - 1)); stepRow(F, row, 0); }
+          else if (row.kind !== 'slider') toggleRow(F, row);
+          filterChanged();
+        }
+        return;
+      }
+      panel.drag = { x: e.clientX, y: e.clientY, moved: 0, locked: document.pointerLockElement === canvas }; return;
+    }
     if (panel && panel.kind === 'map' && panel.items) {
       // a click on the map picks the nearest thing on it; a second click targets it
       const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;

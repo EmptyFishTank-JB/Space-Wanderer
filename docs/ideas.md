@@ -302,6 +302,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Picking a star (a click, A, or up and down) glides the camera to center on it, so the middle crosshair sits on the picked star; up and down step outward from where the stepping began, not from the camera as it follows. The picked star and the jump's stay on the map, marked, however far the camera goes from them.
 - Clearing the route (X, now Y+D-down on the controller too) clears the jump it set as well, which used to stay behind with its line. The key is shown under the route line. "1 JUMP", not "1 JUMPS".
 
+### The galaxy map's filter panel (2026-11-29)
+
+- Tab (RB) opens a filter panel in place of the cycled presets (`src/space/mapfilter.js`): a check for each star class (O to BH, each with its color), inhabited and uninhabited, each allegiance, only with a station, fuel to scoop or in jump range; and the population on two sliders, at least and at most, by powers of ten from none to 100 billion (the lower can't pass the upper). Up and down pick a row, Enter (A) switches, left and right (the D-pad) slide, a click works too; "All stars, nothing else" and "Show everything" as quick rows. The count shown in the corner; what's filtered summed up at the foot of the star's panel; kept with the record. Populations are worked out only while a slider is set, once per system.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

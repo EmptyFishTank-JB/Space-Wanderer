@@ -52,7 +52,7 @@ export const ACTIONS = [
 
   ['map.choose', 'map', 'Pick the star in the middle (again: set the jump)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
-  ['map.filterNext', 'map', 'Show: the next filter', k(B.RB)], ['map.filterPrev', 'map', 'Show: the previous filter', k(B.LB)],
+  ['map.filters', 'map', 'The filters: which stars show', k(B.RB)],
   ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
   ['map.bookmark', 'map', 'Bookmark the picked star (again: off)', k(B.RS)], ['map.bookmarks', 'map', 'The bookmarks', k(B.Y, B.LEFT)],
   ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)],

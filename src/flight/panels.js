@@ -371,7 +371,6 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   ctx.restore();
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
-  if (gal.filter && gal.filter !== 'ALL STARS') { const fl = `SHOWING: ${gal.filter}`; text(ctx, cut(fl, 52), Math.max(4, MW - 4 - textWidth(cut(fl, 52))), 3, AMBER); }
   if (gal.route) {
     const R = gal.route, l = `ROUTE ${R.name.toUpperCase()}: ${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(ctx, cut(l, 52), 4, 19, AMBER);
@@ -379,14 +378,67 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   }
   if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 33 : 19, DIM);
   panel(ctx, 214, 14, 102, 150, 0.85);
-  if (gal.bm) drawBookmarks(ctx, gal.bm);
+  if (gal.fp) drawFilters(ctx, gal.fp, gal.far ? null : gal.shown);
+  else if (gal.bm) drawBookmarks(ctx, gal.bm);
   else if (sel && sel.lines) {
     let yy = 18;
-    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > 156) return; text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
+    const last = gal.filter ? 135 : 156; // room at the foot for what the filter leaves out
+    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last) return; text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
   } else text(ctx, 'PICK A STAR', 218, 18, DIM);
+  if (gal.filter && !gal.fp && !gal.bm) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218, 162 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB SHOW  B MARK', 'CLICK PICK  ENTER PLOT ROUTE  X CLEAR IT  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  B MARK', 'CLICK PICK  ENTER PLOT ROUTE  X CLEAR IT  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
+}
+
+/**
+ * The filter panel, in the galaxy map's: fp { rows (filterRows), states (rowState each), sel, colors (by class), hints }.
+ * Each row's place is left in fp.boxes ({ i, y0, y1, track? }), for the mouse.
+ */
+function drawFilters(ctx, fp, shown) {
+  const x = 218, top = 28, lines = 16;
+  text(ctx, 'FILTERS', x, 18, GREEN);
+  if (shown != null) { const t = `${shown} SHOWN`; text(ctx, t, 312 - textWidth(t), 18, DIM); }
+  // what's drawn: each group's name, then its rows (a slider takes two lines)
+  const disp = [];
+  let g = null, ln = 0;
+  fp.rows.forEach((r, i) => {
+    if (r.group !== g) { g = r.group; disp.push({ head: g, ln: ln++ }); }
+    const h = r.kind === 'slider' ? 2 : 1;
+    disp.push({ r, i, h, ln }); ln += h;
+  });
+  const selD = disp.find((d) => d.i === fp.sel) || disp[1];
+  const first = Math.max(0, Math.min(ln - lines, selD.ln - Math.floor(lines / 2)));
+  fp.boxes = [];
+  for (const d of disp) {
+    const l0 = d.ln - first;
+    if (l0 < 0 || l0 + (d.h || 1) > lines) continue;
+    const y = top + l0 * 7;
+    if (d.head) { text(ctx, d.head, x, y, [150, 170, 160]); rect(ctx, DIM, x + textWidth(d.head) + 2, y + 2, 312 - x - textWidth(d.head) - 2, 1, 0.35); continue; }
+    const st = fp.states[d.i], on = d.i === fp.sel, r = d.r, box = { i: d.i, y0: y - 1, y1: y - 1 + d.h * 7 };
+    if (on) rect(ctx, [40, 70, 60], 216, y - 1, 98, d.h * 7, 0.9);
+    if (r.kind === 'check') {
+      rect(ctx, on ? WHITE : DIM, x, y, 5, 5, 0.9); rect(ctx, [4, 8, 10], x + 1, y + 1, 3, 3);
+      if (st.on) rect(ctx, GREEN, x + 1, y + 1, 3, 3);
+      text(ctx, cut(r.label.toUpperCase(), r.cls ? 19 : 21), x + 8, y, st.on ? (on ? WHITE : [200, 215, 210]) : DIM);
+      if (r.cls && fp.colors[r.cls]) rect(ctx, fp.colors[r.cls], 309, y + 1, 3, 3, st.on ? 1 : 0.35);
+    } else if (r.kind === 'slider') {
+      text(ctx, r.label.toUpperCase(), x, y, on ? WHITE : [200, 215, 210]);
+      const v = st.text.toUpperCase();
+      text(ctx, v, 312 - textWidth(v), y, AMBER);
+      // the track, a tick at each stop, the knob; lit on the side it lets through
+      const x0 = x + 2, x1 = 310, ty = y + 9, kx = Math.round(x0 + (x1 - x0) * st.at);
+      rect(ctx, DIM, x0, ty, x1 - x0 + 1, 1, 0.5);
+      for (let k = 0; k <= 10; k++) px(ctx, DIM, Math.round(x0 + ((x1 - x0) * k) / 10), ty + 1, 0.8);
+      if (r.id === 'popMin') rect(ctx, AMBER, kx, ty, x1 - kx + 1, 1, 0.8); else rect(ctx, AMBER, x0, ty, kx - x0 + 1, 1, 0.8);
+      rect(ctx, on ? WHITE : AMBER, kx - 1, ty - 2, 3, 5);
+      box.track = { x0, x1, y: ty };
+    } else {
+      text(ctx, `> ${r.label.toUpperCase()}`, x, y, on ? WHITE : AMBER);
+    }
+    fp.boxes.push(box);
+  }
+  (fp.hints || []).forEach((l, i) => text(ctx, l, x, 148 + i * 7, DIM));
 }
 
 /** The bookmark list, in the galaxy map's panel: bm { list (from bookmarkList), sel, hints }. */
