@@ -311,6 +311,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Ship lights (I or Insert; B+D-left, as the player's binds have it): a warm cone from under the nose out to about 950 m (the skiff's to 320 m), lit in screen space after everything's drawn, from the depth buffer: each pixel by its distance from the lamp, how far off the beam it is, and the way the surface faces (from the depth beside it). So it falls on the ground, the rocks, the station's hangar and other ships alike, and shows mostly in the dark. The rover's headlights switch the same way.
 - Night vision (N; B+RS+D-left in the ship and rover, Y+D-left on foot): the frame amplified into green, steep at the dark end so the night side becomes a picture, with a grain and every edge in the depth buffer outlined; empty sky stays darkest. Saved with the game. Both in the ship panel's FUNCTIONS, both flagged on the HUD. N no longer doubles as next target (G does it).
 
+### The System Authority answers (2026-11-29)
+
+- Pirates on you away from the station (interdicted, or met in normal space), or a crime of yours out there, call the police: by the system's security, 22 to 36 s where it's high, 45 to 75 s at medium, 95 to 150 s where it's low, never in anarchy or uninhabited systems. One patrol drops in (two where security is high), 3 to 5 km off with the flash of its arrival, and the comms say what they've come for. They fight the pirates, or come for you if you're wanted. Quiet for 12 s, they sign off and jump out. The wait is saved with the game.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

@@ -687,7 +687,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sh = session.ship;
     placeArrival(scene, sh, v3.norm(v3.sub(oldPos, scene.sys.pos)));
     sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
-    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null });
+    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
     profile.jumps = (profile.jumps || 0) + 1;
     // on a route: the next hop is the jump now, or the route's done
     if (session.route) {
@@ -871,7 +871,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (shot) {
         session.beams.push({ ...shot, c: [255, 220, 140] });
         if (shot.hit && shot.hit.proxy) divert(shot.hit);
-        else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
+        else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
         if (shot.hit) shot.hit.lastBy = me;
       }
     }
@@ -931,6 +931,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       session.fighters.push(f);
       comm(st.name, wantedHere() ? `${f.cls.name} ${f.name}, launch and intercept the wanted ship.` : `${f.cls.name} ${f.name} launching. Hold on, we're coming.`);
     }
+    // the System Authority: arriving when their time's up; and once there's nothing to fight, back to their patrol
+    if (session.policeAt != null && session.t >= session.policeAt && sh.mode !== 'super' && sh.mode !== 'hyper' && sh.mode !== 'docked') {
+      if (session.fighters.some((f) => f.role === 'pirate' && !f.dead) || wantedHere()) policeArrive(); else session.policeAt = null;
+    }
+    for (const f of session.fighters) {
+      if (!f.authority || f.dead) continue;
+      const busy = wantedHere() || session.fighters.some((g) => g.role === 'pirate' && !g.dead);
+      f.idle = busy ? 0 : (f.idle || 0) + dt;
+      if (f.idle > 12 && !f.leaving) { f.leaving = session.t; comm(f.name, 'Area secure. Returning to patrol. Fly safe, commander.'); }
+      if (f.leaving && session.t - f.leaving > 4) f.gone = true; // the flash of its jump, and it's gone
+    }
+    session.fighters = session.fighters.filter((f) => !f.gone);
     // lapses: bounties on you, notoriety
     const w = profile.wanted[session.systemId];
     if (w && w.until <= sc.mt && !w.lapsed) { w.lapsed = true; delete profile.wanted[session.systemId]; comm(st ? st.name : 'Authority', 'Your bounty here has lapsed. Behave.'); save(); }
@@ -955,8 +967,43 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     session.fighters.push(c);
     crime(profile, session.systemId, 'assault', session.scene.mt);
     comm(`${n.cls.name} ${n.name}`, 'Mayday, mayday, we are under fire!');
+    callPolice('assault');
     comm(session.scene.station ? session.scene.station.name : 'Authority', 'Cease fire on that ship. There is a bounty on you now.');
     save();
+  }
+  // ───────── the System Authority: police who answer trouble away from the station, as fast as the system's security allows ─────────
+  /** How long the police take to come (s), by the system's security; none in anarchy, or where nobody lives. */
+  const POLICE_DELAY = { High: [22, 36], Medium: [45, 75], Low: [95, 150] };
+  function securityHere() {
+    if (!session.security || session.security.sys !== session.systemId) {
+      const P = systemProfile(session.seed, session.systemId, data.space);
+      session.security = { sys: session.systemId, level: P ? P.security : 'None' };
+    }
+    return session.security.level;
+  }
+  /** Trouble away from the station (pirates on you, or your own crime): the police are on their way, if the system has any. */
+  function callPolice(why) {
+    const d = POLICE_DELAY[securityHere()];
+    if (!d || session.policeAt != null) return;
+    const st = session.scene.station;
+    if (st && v3.len(v3.sub(W(session.ship).p, st.c)) < 30) return; // the station's own patrols have it
+    session.policeAt = session.t + d[0] + Math.random() * (d[1] - d[0]);
+    session.policeWhy = why;
+  }
+  /** The police drop in near you: one or two, with the flash of their arrival. */
+  function policeArrive() {
+    const sc = session.scene, sh = session.ship, w = W(sh), lvl = securityHere(), n = lvl === 'High' ? 2 : 1;
+    session.policeAt = null;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, dir = v3.norm(v3.add(v3.mul(w.f, 0.6), v3.add(v3.mul(w.r, Math.cos(a)), v3.mul(w.u, Math.sin(a) * 0.5))));
+      const f = makeFighter(sc, 'patrol', `${session.systemId}:auth:${Math.floor(session.t)}:${i}`, sh, dir, 3.5 + i * 1.2, v3.mul(dir, -1));
+      f.authority = true; f.arrive = session.t; f.throttle = 0.9;
+      session.fighters.push(f);
+    }
+    sound.play('arrive');
+    const wanted = wantedHere(), who = `System Authority, ${factionName((inhabited(session.seed, starById(session.seed, session.systemId, data.space)) || {}).faction) || sc.sys.name}`;
+    comm(who, wanted ? 'You are wanted in this system. Power down and submit, or be destroyed.' : session.fighters.some((f) => f.role === 'pirate') ? 'System Authority vessels responding. Engaging the hostiles.' : 'Responding to a report of a disturbance. Stand by.');
+    say(wanted ? 'The police are here, and they want you' : 'The police have arrived', 3);
   }
   /** Pirates: now and then, away from the station, one finds you; in supercruise it can pull you out. */
   function encounters(dt) {
@@ -1012,6 +1059,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (!session.target || !String(session.target).startsWith('f:')) session.target = f.id;
       }
       session.interdict = null; session.calm = 0;
+      callPolice('pirates');
       comm(session.fighters[session.fighters.length - 1].name, ['Nice ship. Ours now.', 'Cut your engines and nobody gets hurt. Much.', 'Wrong system, pilot.'][Math.floor(Math.random() * 3)]);
       say('Pirates: click or B to fire, Z to target them', 4);
     }
@@ -1150,7 +1198,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (!c || c === except) continue;
       out.push({ mesh: kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle) });
     }
-    for (const f of session.fighters) out.push({ mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0 });
+    for (const f of session.fighters) {
+      const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
+      out.push({ mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
+    }
     for (const n of session.traffic) out.push({ mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);

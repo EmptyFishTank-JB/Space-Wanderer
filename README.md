@@ -372,7 +372,12 @@ nobody lives, pirates find you. In supercruise one can try to pull you out.
 An escape vector appears: keep your nose on it to fill your bar before the
 pirate fills theirs and you stay in supercruise. Lose and you're dragged out
 with a knock to the hull and the drive cooling down. Drop out yourself (`J`)
-to face them without the damage. Your ship has two forward lasers
+to face them without the damage. Out away from the station, the System
+Authority answers: police ships drop in near you after a while, sooner the
+higher the system's security (about half a minute where it's high, a minute
+or so at medium, two or more where it's low, never in anarchy or where nobody
+lives). They fight the pirates, and once it's quiet go back to their patrol.
+Commit a crime out there and they come for you instead. Your ship has two forward lasers
 (click with the mouse captured, or hold `B`; they draw on a weapons capacitor
 that recharges) and a shield over the hull. The shield comes back a few
 seconds after the last hit, a downed one takes longer. `Z` targets the nearest
