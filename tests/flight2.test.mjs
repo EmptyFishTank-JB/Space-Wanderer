@@ -190,3 +190,19 @@ test('scooping: close to a scoopable star the tank fills, and the heat climbs', 
   assert.ok(near.heat > far.heat, 'and it runs hot');
   assert.ok(near.scoop > 0.5);
 });
+
+test('supercruise needs height over a world, and says how much', async () => {
+  const { scCeiling, dropAltitude } = await import('../src/flight/craft.js');
+  const sc = sceneWith({ station: true });
+  const b = sc.bodies.find((x) => x.kind !== 'star' && x.relief > 0);
+  const low = makeCraft('ship', v3.add(b.c, [b.R + dropAltitude(b) * 0.5, 0, 0]), [0, 1, 0]);
+  const g = scCeiling(sc, toWorld(sc, low.fr, low.p));
+  assert.equal(g.below, true);
+  assert.ok(g.min > dropAltitude(b));
+  flyStep(sc, low, { ...I, sc: true }, 0.1);
+  assert.equal(low.mode, 'normal');
+  assert.match(low.msg, /Too low for supercruise/);
+  const high = makeCraft('ship', v3.add(b.c, [b.R * 2, 0, 0]), [0, 1, 0]);
+  flyStep(sc, high, { ...I, sc: true }, 0.1);
+  assert.equal(high.mode, 'charging');
+});
