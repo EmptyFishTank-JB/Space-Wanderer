@@ -253,7 +253,12 @@ lives there and whether it can be scooped.
 | set the jump, jump | `Enter`, `K` | A twice, BACK |
 | back to where you are | `R` | Y |
 
-Invert Y flips the turning too. Pick a star, `Enter` to set it, then `K` to charge
+Invert Y flips the turning too. Pick a star and `Enter` to set it. Its jump
+marker (a diamond) then shows where it lies in your sky: turn to face it (within
+about 7°) with nothing in the way. A world, the star or the station between you
+and it blocks the jump (the marker goes red), so fly round it. `K` charges, and
+the charge holds only while you keep facing it (within 12°) with the way clear.
+`K` to charge
 the hyperspace drive (clear of the station, gear up). After the tunnel you come
 out in supercruise near the new star, on the side you came from. A jump burns
 up to 8 t of the 64 t tank at full range, and supercruise burns fuel too. Fly

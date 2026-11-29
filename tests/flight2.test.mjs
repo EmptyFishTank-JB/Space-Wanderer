@@ -309,3 +309,42 @@ test('a boost: a kick and full thrust forward whatever the throttle, for a few s
   flyStep(sc, c, { ...I, boost: true }, 0.05);
   assert.equal(c.boosts, n + 1, 'ready again');
 });
+
+test('a jump needs the ship facing the star, with nothing in the way, and holding it through the charge', async () => {
+  const { JUMP_CHARGE_S, jumpFuel, jumpBlock, JUMP_HOLD } = await import('../src/flight/craft.js');
+  const { worldOf } = await import('../src/flight/craft.js');
+  const sc = sceneWith({ station: true });
+  const away = v3.norm(v3.cross(sc.station.axis, [0, 0, 1]));
+  const P = v3.add(sc.station.c, v3.mul(sc.station.axis, 30000));
+  const target = (dir) => ({ id: 'x', name: 'Elsewhere', d: 20, fuel: jumpFuel(20), dir });
+  // facing away from the star: no charge
+  const c = makeCraft('ship', P, v3.mul(away, -1));
+  c.fuel = 1; c.jumpTo = target(away);
+  flyStep(sc, c, { ...I, jump: true }, 0.1);
+  assert.equal(c.jcharge ?? null, null);
+  assert.match(c.msg, /Face Elsewhere/);
+  // facing it: the charge starts; swing off it and the charge is lost
+  const d = makeCraft('ship', P, away);
+  d.fuel = 1; d.jumpTo = target(away);
+  flyStep(sc, d, { ...I, jump: true }, 0.1);
+  assert.ok(d.jcharge != null, 'charging');
+  for (let i = 0; i < 40 && d.jcharge != null; i++) flyStep(sc, d, { ...I, yaw: 1 }, 0.1);
+  assert.equal(d.jcharge, null);
+  assert.match(d.msg, /Lost the line/);
+  // a world between you and the star: fly round it first
+  const b = sc.bodies.find((x) => x.kind !== 'star');
+  const Q = v3.add(b.c, v3.mul(away, -(b.R + 50000)));
+  const e = makeCraft('ship', Q, away);
+  e.fuel = 1; e.jumpTo = target(away);
+  assert.equal(jumpBlock(sc, worldOf(sc, e).p, away).id, b.id);
+  flyStep(sc, e, { ...I, jump: true }, 0.1);
+  assert.equal(e.jcharge ?? null, null);
+  assert.match(e.msg, new RegExp(`${b.name} is in the way`));
+  // held steady and clear: through to the tunnel
+  const f = makeCraft('ship', P, away);
+  f.fuel = 1; f.jumpTo = target(away);
+  flyStep(sc, f, { ...I, jump: true }, 0.1);
+  for (let t = 0; t < JUMP_CHARGE_S + 0.3; t += 0.1) flyStep(sc, f, I, 0.1);
+  assert.equal(f.mode, 'hyper');
+  assert.ok(JUMP_HOLD > 0.1);
+});
