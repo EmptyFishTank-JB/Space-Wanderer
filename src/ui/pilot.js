@@ -25,6 +25,7 @@ import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
+import { pad, BTN } from './gamepad.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -345,18 +346,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const k = (n) => keys.has(n) && !(panel && PANEL_KEYS.includes(n));
     const decay = Math.exp(-dt * 2.2);
     stick[0] *= decay; stick[1] *= decay;
-    const pitch = Math.max(-1, Math.min(1, stick[1] + (k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)));
-    const yaw = Math.max(-1, Math.min(1, stick[0] + (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)));
-    if (kind === 'rover') return { ...IDLE, yaw: Math.max(-1, Math.min(1, yaw + (k('d') ? 1 : 0) - (k('a') ? 1 : 0))), brake: k(' ') };
+    const P = pad.connected && !panel ? pad : { lx: 0, ly: 0, rx: 0, ry: 0, lt: 0, down: () => false };
+    const pitch = Math.max(-1, Math.min(1, stick[1] + (k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0) + P.ly));
+    const yaw = Math.max(-1, Math.min(1, stick[0] + (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0) + (kind === 'rover' ? P.lx : P.rx)));
+    if (kind === 'rover') return { ...IDLE, yaw: Math.max(-1, Math.min(1, yaw + (k('d') ? 1 : 0) - (k('a') ? 1 : 0))), brake: k(' ') || P.down(BTN.A) };
     if (kind === 'suit') {
       const e = session.suit, turnK = 0.0026;
-      const yawIn = look.dx * turnK + ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.8 * dt;
-      e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK + ((k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)) * 1.2 * dt));
+      const yawIn = look.dx * turnK + ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.8 * dt + P.rx * 2.2 * dt;
+      e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK + ((k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)) * 1.2 * dt - P.ry * 1.6 * dt));
       look.dx = 0; look.dy = 0;
       const jump = k(' ') || pending.hop; pending.hop = false;
-      return { ...IDLE, yaw: yawIn, fwd: (k('w') ? 1 : 0) - (k('s') ? 1 : 0), side: (k('d') ? 1 : 0) - (k('a') ? 1 : 0), run: k('Shift') || k('shift'), jump };
+      return { ...IDLE, yaw: yawIn, fwd: Math.max(-1, Math.min(1, (k('w') ? 1 : 0) - (k('s') ? 1 : 0) - P.ly)), side: Math.max(-1, Math.min(1, (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + P.lx)), run: k('Shift') || k('shift') || P.lt > 0.5 || P.down(BTN.LS), jump };
     }
-    return { pitch, yaw, roll: (k('d') ? 1 : 0) - (k('a') ? 1 : 0), side: (k('e') ? 1 : 0) - (k('q') ? 1 : 0), up: (k(' ') ? 1 : 0) - (k('c') ? 1 : 0), boost: k('Tab') };
+    return { pitch, yaw, roll: Math.max(-1, Math.min(1, (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + P.lx)), side: (k('e') ? 1 : 0) - (k('q') ? 1 : 0), up: Math.max(-1, Math.min(1, (k(' ') ? 1 : 0) - (k('c') ? 1 : 0) - P.ry)), boost: k('Tab') || P.down(BTN.B) };
   }
   const pending = { sc: false, gear: false, launch: false, jump: false };
 
@@ -412,10 +414,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const me = flying && session[flying];
     if (me) {
       const k = (n) => keys.has(n);
-      if (me.kind === 'rover') me.throttle = k('w') ? 1 : k('s') ? -1 : 0;
+      const gp = pad.connected && !panel;
+      if (me.kind === 'rover') me.throttle = k('w') ? 1 : k('s') ? -1 : gp && pad.rt > 0.08 ? pad.rt : gp && pad.lt > 0.08 ? -pad.lt : 0;
       else {
         if (k('w')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
         if (k('s')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
+        if (gp && (pad.rt > 0.05 || pad.lt > 0.05)) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, Math.min(1, me.throttle + (pad.rt - pad.lt) * dt * 0.8));
       }
     }
     const wasAt = session.at, sh = session.ship;
@@ -711,7 +715,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     save();
   }
   let mouseDown = false;
-  const firing = () => !panel && (mouseDown || keys.has('b'));
+  const firing = () => !panel && (mouseDown || keys.has('b') || (pad.connected && pad.down(BTN.A) && flying === 'ship'));
 
   /** The station's traffic, and what its control says to it while you're near enough to hear. */
   function traffic() {
@@ -1000,7 +1004,30 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
   }
 
+  /** A controller's buttons, as the keys they stand for (see gamepad.js for the layout). */
+  function padButtons() {
+    if (!flying || !pad.connected || !session) return;
+    const c = session[flying];
+    if (!c) return;
+    if (panel) {
+      const n = pad.nav();
+      if (n) onKey(n);
+      if (pad.tap(BTN.A)) onKey('Enter');
+      if (pad.tap(BTN.B)) onKey('Escape');
+      if (panel && panel.kind === 'galaxy' && pad.tap(BTN.BACK)) { panel = null; onKey('k'); }
+      return;
+    }
+    const map = c.kind === 'suit'
+      ? [[BTN.B, 'e'], [BTN.START, 'Escape'], [BTN.RB, 'n'], [BTN.UP, '1'], [BTN.LEFT, '2']]
+      : c.kind === 'rover'
+        ? [[BTN.B, 'r'], [BTN.START, 'Escape'], [BTN.RB, 'n'], [BTN.RS, 'v'], [BTN.UP, '1'], [BTN.LEFT, '2']]
+        : [[BTN.X, 'j'], [BTN.RB, 'n'], [BTN.LB, 'z'], [BTN.UP, '1'], [BTN.LEFT, '2'], [BTN.RIGHT, '3'], [BTN.DOWN, 'g'], [BTN.BACK, 'k'], [BTN.LS, 'l'], [BTN.RS, 'v'], [BTN.START, session.at && c.kind === 'ship' ? 'Enter' : 'Escape']];
+    for (const [b, key] of map) if (pad.tap(b)) onKey(key);
+    if (c.kind === 'suit' && pad.tap(BTN.A)) pending.hop = true;
+    if ((c.kind === 'ship' || c.kind === 'skiff') && pad.tap(BTN.Y)) targetAhead();
+  }
   hooks.tick = (dt) => {
+    padButtons();
     if (session && walk.view && walk.on) step(dt);
     sounds(dt);
   };

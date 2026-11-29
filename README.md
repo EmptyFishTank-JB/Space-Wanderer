@@ -103,6 +103,27 @@ ladder to the ground beside the ship:
   minutes)
 - `E` back at the hatch takes you aboard
 
+A game controller works too (any pad the browser reports in the standard
+layout: Xbox, PlayStation and most others). Start walks the ship from the
+cameras.
+
+| On a controller | Walking the ship | Flying the ship or skiff | The rover | On foot |
+|---|---|---|---|---|
+| left stick | walk | pitch and roll | steer | walk |
+| right stick | look | yaw, and up/down thrust | | look |
+| RT / LT | (LT) run | throttle up / down into reverse | drive / reverse | (LT) run |
+| A | use (as E) | fire | brake | jump |
+| B | down (as Q) | boost | stow at the ship | back aboard at the hatch |
+| X / Y | crouch / deck plan | supercruise / target ahead | | |
+| RB / LB | | next target / nearest threat | next target | next target |
+| D-pad | | up navigation, left system map, right galaxy map, down ask for a pad | up, left: the same | up, left: the same |
+| Back | find the traveler | hyperspace jump | | |
+| stick clicks | (left) run | left gear, right view | (right) view | (left) run |
+| Start | leave walking | services when docked, else leave the seat | leave at the ship | leave at the hatch |
+
+In any panel the D-pad (or a flick of the left stick) moves, A chooses and B
+goes back.
+
 Docking can be left to the ship. With the docking computer on (it is from new;
 `Y` switches it off and on), once a station has given you a pad and you're
 within 8 km in normal space, it takes over:

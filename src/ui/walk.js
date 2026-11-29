@@ -11,6 +11,7 @@ import { stepLifts, liftNear, callLift, sendLift, nextStop } from '../walk/lift.
 import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
+import { pad as gpad, BTN } from './gamepad.js';
 
 const STYLE = `
 body.walking #feed { cursor: crosshair; }
@@ -27,9 +28,25 @@ body.walking.touch .walk-touch { display: block; }
 export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRoom = null }) {
   // a flight (src/ui/pilot.js) plugs in here: what E and Q can do at the helm and the vehicles, what's outside the windows, and the frame while flying
   const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null };
-  const world = buildWorld(ship3d, data);
-  const walker = new Walker(world);
-  const view = new WalkView(world, data);
+  // the places you can walk: the ship, and (docked) a station's concourse; each its own world, walker and view
+  let world = buildWorld(ship3d, data);
+  let walker = new Walker(world);
+  let view = new WalkView(world, data);
+  const places = { ship: { world, walker, view } };
+  let place = 'ship';
+  /** Walk somewhere else: a layout (the 3D layout's own form) built once and kept. */
+  function setPlace(name, layout = null) {
+    if (!places[name]) {
+      const w = buildWorld(layout, data);
+      w.npcs = layout.npcs || []; w.noHull = true; w.label = layout.name;
+      places[name] = { world: w, walker: new Walker(w), view: new WalkView(w, data) };
+    }
+    places[place].walker = walker;
+    ({ world, walker, view } = places[name]);
+    place = name;
+    view.helpUntil = 0;
+    return places[name];
+  }
   const style = document.createElement('style');
   style.textContent = STYLE;
   document.head.appendChild(style);
@@ -205,7 +222,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (k === 'c') walker.toggleCrouch();
     if (k === 'p') view.mapOn = !view.mapOn;
     if (k === 'h') allShutters(state);
-    if (k === 'g') { if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
+    if (k === 'g') { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
     if (k === '?' || k === '/') view.helpUntil = performance.now() / 1000 + 9;
   });
   window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === 'Shift') keys.delete('shift'); });
@@ -244,7 +261,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
 
   return {
     get on() { return on; },
-    world, walker, view, hooks, say,
+    world, walker, view, hooks, say, setPlace,
+    get place() { return place; }, get here() { return places[place]; },
     enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit() : enter(s || state)),
     /** A different ship to walk (the tester's staged scenes): start again beside the traveler. */
     reset(s) { state = s; placed = false; if (on && s) { nearTraveler(s); placed = true; } },
@@ -257,10 +275,20 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       if (hooks.tick) hooks.tick(dt, m);
       if (hooks.flying()) { keys.clear(); look = [0, 0]; hooks.frame(ctx, { ...m, dt }); return; }
       const k = (n) => keys.has(n);
-      const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0];
-      const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1];
+      // a controller: the left stick walks, the right looks; the buttons do what E, Q, C, P, G and Esc do
+      if (gpad.connected) {
+        look = [look[0] + gpad.rx * 2.4 * dt, look[1] - gpad.ry * 1.8 * dt];
+        if (gpad.tap(BTN.A)) act(state, 'E');
+        if (gpad.tap(BTN.B)) act(state, 'Q');
+        if (gpad.tap(BTN.X)) walker.toggleCrouch();
+        if (gpad.tap(BTN.Y)) view.mapOn = !view.mapOn;
+        if (gpad.tap(BTN.BACK) && place === 'ship') nearTraveler(state);
+        if (gpad.tap(BTN.START)) { exit(); return; }
+      }
+      const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0] - gpad.ly;
+      const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1] + gpad.lx;
       const turn = ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.9;
-      walker.step(dt, { fwd, side, run: k('shift'), turn, look });
+      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: k('shift') || gpad.lt > 0.5 || gpad.down(BTN.LS), turn, look });
       stepLifts(world, walker, dt);
       look = [0, 0];
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
