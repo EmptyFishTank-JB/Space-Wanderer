@@ -57,7 +57,7 @@ export function aiInput(scene, c, enemy, dt) {
   const them = worldOf(scene, enemy);
   const rel = v3.sub(them.p, me.p), dist = v3.len(rel);
   // what to do
-  if (c.role === 'trader' || (c.role === 'pirate' && c.hull < 0.25)) ai.state = 'flee';
+  if (c.role === 'trader' || c.role === 'miner' || (c.role === 'pirate' && c.hull < 0.25)) ai.state = 'flee';
   else if (ai.state === 'attack' && dist < 0.32) { ai.state = 'break'; ai.t = 0; }
   else if (ai.state === 'break' && ai.t > 3 + 2 * (1 - ai.skill)) { ai.state = 'attack'; ai.t = 0; }
   let want;

@@ -139,6 +139,7 @@ export function drawHud(ctx, o) {
   if (c.faOff && c.mode === 'normal') flags.push(['FLIGHT ASSIST OFF', RED]);
   if (c.lights && c.kind !== 'rover') flags.push(['LIGHTS ON', AMBER]);
   if (o.nightVision) flags.push(['NIGHT VISION', GREEN]);
+  if (o.siteName) flags.push([o.siteName.toUpperCase(), /HAZARDOUS/i.test(o.siteName) ? RED : AMBER]);
   if (c.hatch) flags.push(['CARGO SCOOP OUT', AMBER]);
   if (c.off && c.off.shield) flags.push(['SHIELDS OFF', RED]);
   if (c.off && c.off.weapons) flags.push(['WEAPONS OFF', DIM]);

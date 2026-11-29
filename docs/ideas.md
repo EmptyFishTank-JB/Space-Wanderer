@@ -315,6 +315,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Pirates on you away from the station (interdicted, or met in normal space), or a crime of yours out there, call the police: by the system's security, 22 to 36 s where it's high, 45 to 75 s at medium, 95 to 150 s where it's low, never in anarchy or uninhabited systems. One patrol drops in (two where security is high), 3 to 5 km off with the flash of its arrival, and the comms say what they've come for. They fight the pirates, or come for you if you're wanted. Quiet for 12 s, they sign off and jump out. The wait is saved with the game.
 
+### Rings to fly in, and resource extraction sites (2026-11-29)
+
+- Ringed worlds' rings are rock fields up close (`src/flight/rings.js`): rocks placed cell by cell on a 1.2 km grid from the seed, thicker in the ring's bright bands (the same bands as it's drawn), 15 m to a few hundred across, in a slab under a kilometer thick, kept in the ring's own coordinates so they travel with their world. Drawn as low shapes lit by the star (specks far off), the ring's sheet thinning to a haze close by so the rocks show. Solid for the ship and the skiff: a bounce, and the hull takes the knock. The pitch ladder is hidden in a ring.
+- Resource extraction sites in the rings, one to three per ringed world, Low, normal, High or Hazardous: signals to target in the navigation list and drop out at, two to four times the rocks round them, two or three miners at work (their beams on the rocks; shot at, they run), pirates as often as the intensity says (at hazardous sites in packs of up to three), a System Authority ship on watch at all but the hazardous ones, and no police called there either. The site's name on the HUD.
+- The pixel font gained [ ] < and the middle dot, which had been drawing as blanks.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
