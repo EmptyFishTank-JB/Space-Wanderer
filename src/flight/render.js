@@ -91,6 +91,7 @@ export class SpaceRenderer {
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
     tm('things', t0);
+    if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
     this.beams(o);
     this.dust(o);
     this.compose(ctx, o, air);
@@ -818,9 +819,76 @@ export class SpaceRenderer {
   }
 
   // ───────── the frame ─────────
+  // ───────── the ship's lights, and night vision ─────────
+  /**
+   * The craft's lights (o.spots: [{ p (world km), d (world dir), range (m), k, inner, outer (rad) }]): each pixel
+   * already drawn is lit where the beam reaches it, by its distance from the lamp, how far off the beam's axis it
+   * is, and which way it faces (from the depth beside it). Works on everything in the depth buffer: the ground,
+   * rocks, the station, ships.
+   */
+  spotlight(o) {
+    const R = this.R, { cam } = o, dep = R.depth, B = R.bytes, hw = W / 2, hh = H / 2;
+    const at = (x, y, z) => [((x + 0.5 - hw) / FOCAL) * z, ((hh - y - 0.5) / FOCAL) * z, z];
+    for (const L of o.spots) {
+      const dw = v3.sub(L.p, cam.p);
+      const lp = [v3.dot(dw, cam.r) * 1000, v3.dot(dw, cam.u) * 1000, v3.dot(dw, cam.f) * 1000];
+      const ld = [v3.dot(L.d, cam.r), v3.dot(L.d, cam.u), v3.dot(L.d, cam.f)];
+      const izMin = 1 / (L.range + Math.hypot(lp[0], lp[1], lp[2])), co = Math.cos(L.outer), ci = Math.cos(L.inner);
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+        const k = y * W + x, iz = dep[k];
+        if (iz <= izMin) continue;
+        const P = at(x, y, 1 / iz), vx = P[0] - lp[0], vy = P[1] - lp[1], vz = P[2] - lp[2], dl = Math.hypot(vx, vy, vz);
+        if (dl > L.range || dl < 0.5) continue;
+        const cs = (vx * ld[0] + vy * ld[1] + vz * ld[2]) / dl;
+        if (cs <= co) continue;
+        const cone = Math.min(1, (cs - co) / (ci - co));
+        // which way the surface faces, from the pixels beside it (on an edge, a middling guess)
+        let face = 0.6;
+        const kx = x + 1 < W ? k + 1 : k - 1, ky = y + 1 < H ? k + W : k - W, izx = dep[kx], izy = dep[ky];
+        if (izx > 0 && izy > 0 && Math.abs(izx - iz) < iz * 0.08 && Math.abs(izy - iz) < iz * 0.08) {
+          const Px = at(x + (x + 1 < W ? 1 : -1), y, 1 / izx), Py = at(x, y + (y + 1 < H ? 1 : -1), 1 / izy);
+          const ax = Px[0] - P[0], ay = Px[1] - P[1], az = Px[2] - P[2], bx = Py[0] - P[0], by = Py[1] - P[1], bz = Py[2] - P[2];
+          let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+          const nl = Math.hypot(nx, ny, nz) || 1;
+          nx /= nl; ny /= nl; nz /= nl;
+          if (nx * P[0] + ny * P[1] + nz * P[2] > 0) { nx = -nx; ny = -ny; nz = -nz; } // toward the eye
+          face = 0.25 + 0.75 * clamp01(-(nx * vx + ny * vy + nz * vz) / dl);
+        }
+        const s = L.k * cone ** 1.5 * (1 - dl / L.range) ** 1.5 * face;
+        if (s < 0.01) continue;
+        // a warm white light added to what's there: it shows in the dark, and hardly at all on ground the sun already lights
+        const i4 = k * 4, lum = (B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11) / 255, g = s * (1 - lum) ** 2;
+        B[i4] += g * (105 + B[i4] * 1.6); B[i4 + 1] += g * (98 + B[i4 + 1] * 1.6); B[i4 + 2] += g * (84 + B[i4 + 2] * 1.5);
+      }
+    }
+  }
+  /**
+   * Night vision: what little light there is, amplified into green, with a grain to it, and every edge in the depth
+   * buffer drawn bright so shapes read in the dark. Bright things wash out, as they would.
+   */
+  nightVision(o) {
+    const B = this.R.bytes, dep = this.R.depth;
+    // the gain: steep at the dark end, so starlight on the ground becomes a picture, bright things washing out
+    const amp = SpaceRenderer.nvAmp || (SpaceRenderer.nvAmp = Float32Array.from({ length: 256 }, (_, i) => 1 - Math.exp(-Math.sqrt(i / 255) * 5.5)));
+    const f = Math.floor((o.t || 0) * 24);
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const k = y * W + x, i4 = k * 4;
+      const lum = Math.round(B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11);
+      // empty sky stays darkest (its stars lit), anything solid gets a floor of light, so the ground stands out from it
+      let a = amp[Math.min(255, lum)] * 0.88 + (dep[k] > 0 ? 0.12 : 0.02) + (hash(k, f, 77) - 0.5) * 0.06;
+      // edges: a jump in depth to the right or below (an object's outline against the sky or what's behind)
+      const iz = dep[k], izx = x + 1 < W ? dep[k + 1] : iz, izy = y + 1 < H ? dep[k + W] : iz;
+      const big = Math.max(iz, izx, izy);
+      if (big > 0 && (Math.abs(izx - iz) > big * 0.12 || Math.abs(izy - iz) > big * 0.12)) a = Math.max(a, 0.78);
+      a = clamp01(a);
+      B[i4] = 12 + 170 * a * a; B[i4 + 1] = 30 + 225 * a; B[i4 + 2] = 14 + 150 * a * a;
+    }
+  }
+
   compose(ctx, o, air) {
     const c = o.craft;
     if (!this.img) return;
+    if (o.nightVision) this.nightVision(o);
     const lc = this.layer.getContext('2d');
     lc.putImageData(this.img, 0, 0);
     const sh = c ? c.shake : 0;

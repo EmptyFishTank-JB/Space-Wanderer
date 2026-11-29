@@ -306,6 +306,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Tab (RB) opens a filter panel in place of the cycled presets (`src/space/mapfilter.js`): a check for each star class (O to BH, each with its color), inhabited and uninhabited, each allegiance, only with a station, fuel to scoop or in jump range; and the population on two sliders, at least and at most, by powers of ten from none to 100 billion (the lower can't pass the upper). Up and down pick a row, Enter (A) switches, left and right (the D-pad) slide, a click works too; "All stars, nothing else" and "Show everything" as quick rows. The count shown in the corner; what's filtered summed up at the foot of the star's panel; kept with the record. Populations are worked out only while a slider is set, once per system.
 
+### Ship lights and night vision (2026-11-29)
+
+- Ship lights (I or Insert; B+D-left, as the player's binds have it): a warm cone from under the nose out to about 950 m (the skiff's to 320 m), lit in screen space after everything's drawn, from the depth buffer: each pixel by its distance from the lamp, how far off the beam it is, and the way the surface faces (from the depth beside it). So it falls on the ground, the rocks, the station's hangar and other ships alike, and shows mostly in the dark. The rover's headlights switch the same way.
+- Night vision (N; B+RS+D-left in the ship and rover, Y+D-left on foot): the frame amplified into green, steep at the dark end so the night side becomes a picture, with a grain and every edge in the depth buffer outlined; empty sky stays darkest. Saved with the game. Both in the ship panel's FUNCTIONS, both flagged on the HUD. N no longer doubles as next target (G does it).
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

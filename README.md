@@ -172,6 +172,7 @@ means hold X, press D-down.
 | X+D-LEFT, X+D-RIGHT | the left panel (navigation and the rest), the ship's panel (its systems); RB, LB change tab |
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
+| B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off |
 | X+D-DOWN | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
@@ -421,6 +422,8 @@ their own.
 | `1`, `2`, `3` | the left panel, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
 | `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's |
 | `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | the same |
+| `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
+| `N` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
 | `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |

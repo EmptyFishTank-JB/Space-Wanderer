@@ -82,3 +82,15 @@ test('a broken or old save is turned down', () => {
   assert.ok(saveFlight(o, st));
   assert.deepEqual(loadFlight(st), JSON.parse(JSON.stringify(o)));
 });
+
+test('night vision, the ship\'s lights and its switches come back with the save', () => {
+  const s = session();
+  s.nv = true;
+  Object.assign(s.ship, { lights: true, faOff: true, hatch: true, off: { shield: true }, rotCorr: false });
+  const r = unpackSession(JSON.parse(JSON.stringify(packSession(s))), data.space);
+  assert.equal(r.nv, true);
+  for (const k of ['lights', 'faOff', 'hatch', 'rotCorr']) assert.equal(r.ship[k], s.ship[k], k);
+  assert.deepEqual(r.ship.off, { shield: true });
+  const plain = unpackSession(JSON.parse(JSON.stringify(packSession(session()))), data.space);
+  assert.equal(plain.nv, false);
+});
