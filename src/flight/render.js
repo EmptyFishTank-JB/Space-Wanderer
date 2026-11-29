@@ -203,8 +203,9 @@ export class SpaceRenderer {
     const ocf = ox * f[0] + oy * f[1] + oz * f[2], ocr = ox * r[0] + oy * r[1] + oz * r[2], ocu = ox * u[0] + oy * u[1] + oz * u[2];
     const cz = -ocf;
     if (cz < -ext) return; // all of it behind
-    let x0 = 0, x1 = W - 1, y0 = 0, y1 = H - 1, prad = Infinity, sx = 0, sy = 0;
+    let x0 = 0, x1 = W - 1, y0 = 0, y1 = H - 1, prad = Infinity, sx = 0, sy = 0, centered = false;
     if (cz > ext * 1.02) {
+      centered = true;
       sx = W / 2 + (FOCAL * -ocr) / cz; sy = H / 2 - (FOCAL * -ocu) / cz;
       prad = (FOCAL * ext) / Math.sqrt(cz * cz - ext * ext);
       const stretch = 1 + (ocr * ocr + ocu * ocu) / (cz * cz);
@@ -213,6 +214,9 @@ export class SpaceRenderer {
       if (x0 > x1 || y0 > y1) return;
       const pr0 = (FOCAL * rad) / Math.sqrt(cz * cz - rad * rad);
       if (pr0 < 1.2 && !ring) return this.speck(b, o, sx, sy, pr0, cz);
+    } else if (cz > 0.2 * dist) {
+      // close enough that it fills the view round you: its middle still ahead, so its glow centers there
+      sx = W / 2 + (FOCAL * -ocr) / cz; sy = H / 2 - (FOCAL * -ocu) / cz; centered = true;
     }
     // the light: from the star, the same across the world
     const Ld = star ? [0, 0, 1] : v3.norm(v3.mul(b.c, -1));
@@ -339,8 +343,8 @@ export class SpaceRenderer {
       }
     }
     this.stats[b.id] = +(performance.now() - t0).toFixed(1);
-    if (star && cz > 0) {
-      // the corona, behind anything nearer
+    if (star && cz > 0 && centered) {
+      // the corona, behind anything nearer (only where the star's middle really is: never a corner of the screen)
       const pr0 = prad === Infinity ? W : prad;
       this.cloud(sx, sy, Math.min(400, pr0 * 2.4 + 10), hex(b.b.color || '#ffffff'), 0.55, 0, 0);
       const xi = Math.floor(sx), yi = Math.floor(sy);
