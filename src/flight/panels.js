@@ -194,7 +194,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
     sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 2 ? RED : DIM); yy += 7; } if (i === 1) yy += 2; });
   } else text(ctx, 'PICK A STAR', 218, 18, DIM);
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  C/SPACE DOWN, UP  DRAG TURN  WHEEL ZOOM', 'CLICK PICK  UP/DOWN NEXT  ENTER SET JUMP  K JUMP  R YOU  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM', 'CLICK PICK  UP/DOWN NEXT  ENTER SET JUMP  K JUMP  H YOU  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
 }
 

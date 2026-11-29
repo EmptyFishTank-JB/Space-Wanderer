@@ -122,8 +122,10 @@ export function damage(scene, c, amount, by = null) {
 export function recover(scene, c, dt) {
   if (c.shield === undefined) return;
   const wait = c.shield <= 0 ? SHIELD.down : SHIELD.delay;
-  if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * dt);
-  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * (c.capK ?? 1) * dt);
+  // the power distributor (c.pips: half pips to systems, engines, weapons; 4 each is balanced) speeds the shields and the guns' recharge
+  const P = c.pips || [4, 4, 4];
+  if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * (0.4 + 0.15 * P[0]) * dt);
+  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * (c.capK ?? 1) * (0.4 + 0.15 * P[2]) * dt);
 }
 
 /** World direction behind and to the side of a craft, for something coming up on it. */

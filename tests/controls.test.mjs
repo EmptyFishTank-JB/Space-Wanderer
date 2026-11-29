@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { pad, BTN } from '../src/ui/gamepad.js';
-import { tap, held, axis, controls, loadControls, setBinding, setAxis, resetControls, bindLabel, ACTIONS, AXES } from '../src/ui/controls.js';
+import { tap, held, axis, controls, loadControls, setBinding, setAxis, resetControls, clearControl, bindLabel, ACTIONS, AXES } from '../src/ui/controls.js';
 import { MemoryStorage } from '../src/persist/snapshot.js';
 
 // a controller to poll: buttons down by index, sticks as given
@@ -27,54 +27,82 @@ test('every function has a default, and no two in a place share one', () => {
 
 test('a press, and a combo: the modifier held, then the button', () => {
   fresh();
-  frame([BTN.X]);
-  assert.ok(tap('ship.sc'), 'X is supercruise');
-  assert.ok(!tap('ship.stop'), 'not the LB+X combo');
+  frame([BTN.RIGHT]);
+  assert.ok(tap('ship.pipWep'), 'D-right alone: power to weapons');
   frame([]);
-  frame([BTN.LB]); frame([BTN.LB, BTN.X]);
-  assert.ok(tap('ship.stop'), 'LB+X cuts the throttle');
-  assert.ok(!tap('ship.sc'), 'and is not supercruise');
-  frame([BTN.LB]); frame([]);
-  assert.ok(!tap('ship.threat'), 'LB let go after a combo: not its own press');
+  frame([BTN.Y]); frame([BTN.Y, BTN.DOWN]);
+  assert.ok(tap('ship.sconly'), 'Y+D-down: supercruise only');
+  assert.ok(!tap('ship.pipReset'), 'and not D-down alone');
+  frame([BTN.Y]); frame([]);
+  assert.ok(!tap('ship.sc'), 'Y let go after a combo: not its own press');
 });
 
 test('a modifier alone does its own thing when it is let go', () => {
   fresh();
-  frame([BTN.LB]);
-  assert.ok(!tap('ship.threat'), 'not yet: it might be the start of a combo');
+  frame([BTN.A]);
+  assert.ok(!tap('ship.ahead'), 'not yet: it might be the start of a combo');
   frame([]);
-  assert.ok(tap('ship.threat'), 'LB alone: the nearest threat');
+  assert.ok(tap('ship.ahead'), 'A alone: target ahead');
+  frame([BTN.Y]); frame([]);
+  assert.ok(tap('ship.sc'), 'Y alone: the jump or supercruise');
+});
+
+test('of two combos on one button, the more specific one acts', () => {
+  fresh();
+  setBinding('ship.orbits', { mods: [BTN.B, BTN.RS], b: BTN.RIGHT });
+  frame([BTN.B]); frame([BTN.B, BTN.RS]); frame([BTN.B, BTN.RS, BTN.RIGHT]);
+  assert.ok(tap('ship.orbits'), 'B+RS+D-right');
+  assert.ok(!tap('ship.view'), 'not B+D-right as well');
+  assert.ok(!tap('ship.pipWep'), 'nor D-right');
+  assert.equal(bindLabel(controls.bind['ship.orbits']), 'B+RS+D-RIGHT');
+  loadControls(new MemoryStorage());
 });
 
 test('held functions, and the sticks with their inversion and invert Y', () => {
   fresh();
-  frame([BTN.A], [0, -1, 0.5, 0]);
-  assert.ok(held('ship.fire'));
-  assert.equal(axis('ship.pitch'), -1);
-  assert.equal(axis('ship.yaw'), pad.rx);
+  frame([BTN.RT], [0, 0, 0.5, -1]);
+  assert.ok(held('ship.fire'), 'RT fires');
+  assert.equal(axis('ship.pitch'), -1, 'the right stick pitches');
+  assert.equal(axis('ship.yaw'), pad.rx, 'and yaws');
   controls.invertY = true;
   assert.equal(axis('ship.pitch'), 1, 'invert Y flips the pitch');
   assert.equal(axis('ship.yaw'), pad.rx, 'and not the yaw');
   controls.inv['ship.yaw'] = true;
   assert.equal(axis('ship.yaw'), -pad.rx);
+  frame([], [0, -1, 0, 0]);
+  assert.equal(axis('ship.altVert'), 1, 'the switched left stick thrusts up when pushed up (inverted by default)');
+  loadControls(new MemoryStorage());
 });
 
-test('rebinding: taken from another function, the two swap; and it is all kept', () => {
+test('rebinding: taken from another function, the two swap; cleared; and it is all kept', () => {
   const st = new MemoryStorage();
   loadControls(st);
-  setBinding('ship.sc', { b: BTN.Y });
-  assert.deepEqual(controls.bind['ship.sc'], { b: BTN.Y });
-  assert.deepEqual(controls.bind['ship.ahead'], { b: BTN.X }, 'target ahead took supercruise\'s old button');
-  setBinding('ship.gear', { mod: BTN.RB, b: BTN.A });
-  setAxis('ship.pitch', 'RY');
-  assert.equal(controls.axes['ship.vert'], 'LY', 'the vertical thrust took pitch\'s old stick');
-  controls.invertY = true;
+  setBinding('ship.sc', { mods: [], b: BTN.A });
+  assert.deepEqual(controls.bind['ship.sc'], { mods: [], b: BTN.A });
+  assert.deepEqual(controls.bind['ship.ahead'], { mods: [], b: BTN.Y }, 'target ahead took the old button');
+  setBinding('ship.gear', { mods: [BTN.RB], b: BTN.A });
+  clearControl('ship.help');
+  assert.equal(controls.bind['ship.help'], null);
+  assert.equal(bindLabel(controls.bind['ship.help']), '-');
+  clearControl('ship.roll');
+  assert.equal(controls.axes['ship.roll'], 'NONE');
+  setAxis('ship.pitch', 'LY');
+  assert.equal(controls.axes['ship.ahead'], 'RY', 'the throttle took pitch\'s old stick');
   loadControls(st);
-  assert.deepEqual(controls.bind['ship.gear'], { mod: BTN.RB, b: BTN.A });
-  assert.equal(controls.axes['ship.pitch'], 'RY');
-  assert.equal(controls.invertY, false, 'invert Y was never saved');
-  resetControls();
-  assert.deepEqual(controls.bind['ship.sc'], { b: BTN.X });
+  assert.deepEqual(controls.bind['ship.gear'], { mods: [BTN.RB], b: BTN.A });
+  assert.equal(controls.bind['ship.help'], null, 'a cleared one stays clear');
   assert.equal(controls.axes['ship.pitch'], 'LY');
+  resetControls();
+  assert.deepEqual(controls.bind['ship.sc'], { mods: [], b: BTN.Y });
+  assert.equal(controls.axes['ship.pitch'], 'RY');
+  loadControls(new MemoryStorage());
+});
+
+test('bindings saved under the old layout are set aside, all but invert Y', () => {
+  const st = new MemoryStorage();
+  st.setItem('terrarium.controls', JSON.stringify({ v: 1, bind: { 'ship.sc': { b: BTN.X } }, invertY: true }));
+  loadControls(st);
+  assert.deepEqual(controls.bind['ship.sc'], { mods: [], b: BTN.Y });
+  assert.equal(controls.invertY, true);
   loadControls(new MemoryStorage());
 });

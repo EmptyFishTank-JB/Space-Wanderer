@@ -1,88 +1,104 @@
 // The controller's bindings: every function the game has, in each place you
 // can be (walking, the ship or skiff, the rover, on foot, the menus, the
-// galaxy map), on a button, a combo (a modifier held, then a button), or a
-// stick or trigger. Defaults are the layout in gamepad.js; any of them can be
-// changed on the Controls screen (pause, then Controls), and they're kept in
-// the browser. Also here: invert Y, for the flight's pitch and every look.
+// galaxy map), on a button, a combo (modifiers held, then a button), or a
+// stick or trigger. The defaults follow Elite Dangerous's controller layout
+// as the player set it up (B, A, X and Y as modifiers with the D-pad, the
+// D-pad alone for power, RT to fire, the bumpers on the throttle); any of them
+// can be changed or cleared on the Controls screen (pause, then Controls), and
+// they're kept in the browser. Also here: invert Y, for the flight's pitch and
+// every look.
 //
 // A button that is the modifier of a combo in a place still does its own
-// thing there, on release, if no combo was used while it was held.
+// thing there, on release, if no combo was used while it was held. Of the
+// combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
 import { pad, BTN } from './gamepad.js';
 import { W, H, rect, text, textWidth } from '../render/gfx.js';
 
 const KEY = 'terrarium.controls';
-const B = BTN, combo = (mod, b) => ({ mod, b }), one = (b) => ({ b });
+const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
+const B = BTN;
+/** A binding: the last button pressed while the ones before it are held. */
+const k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
 
 /** The places, in the order the Controls screen shows them. */
 export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['map', 'GALAXY MAP'], ['menu', 'MENUS']];
 
-/** Every button function: id, place, what it does, its default. `hold` ones act while held. */
+/** Every button function: id, place, what it does, its default (null: none). `hold` ones act while held. */
 export const ACTIONS = [
-  ['walk.use', 'walk', 'Use, open, climb (E)', one(B.A)], ['walk.down', 'walk', 'Climb down (Q)', one(B.B)], ['walk.crouch', 'walk', 'Crouch', one(B.X)],
-  ['walk.plan', 'walk', 'Deck plan', one(B.Y)], ['walk.run', 'walk', 'Run (hold)', one(B.LT), true], ['walk.find', 'walk', 'Find the traveler', one(B.BACK)],
-  ['walk.shutters', 'walk', 'Every shutter', combo(B.LB, B.Y)], ['walk.help', 'walk', 'Help', combo(B.LB, B.BACK)], ['walk.pause', 'walk', 'Pause', one(B.START)],
+  ['walk.use', 'walk', 'Use, open, climb up (E)', k(B.X)], ['walk.down', 'walk', 'Climb down, drop through (Q)', k(B.B)], ['walk.crouch', 'walk', 'Crouch', k(B.DOWN)],
+  ['walk.run', 'walk', 'Run (on, off)', k(B.LS)], ['walk.plan', 'walk', 'Deck plan', k(B.X, B.RB)], ['walk.find', 'walk', 'Find the traveler', k(B.X, B.LB)],
+  ['walk.shutters', 'walk', 'Every shutter', k(B.X, B.RIGHT)], ['walk.help', 'walk', 'Help', k(B.X, B.UP)], ['walk.pause', 'walk', 'Pause', k(B.START)],
 
-  ['ship.fire', 'ship', 'Fire (hold)', one(B.A), true], ['ship.boost', 'ship', 'Boost', one(B.B), true], ['ship.sc', 'ship', 'Supercruise in, out', one(B.X)],
-  ['ship.ahead', 'ship', 'Target ahead', one(B.Y)], ['ship.next', 'ship', 'Next target', one(B.RB)], ['ship.prev', 'ship', 'Previous target', combo(B.LB, B.RB)],
-  ['ship.threat', 'ship', 'Nearest threat', one(B.LB)], ['ship.nav', 'ship', 'Navigation list', one(B.UP)], ['ship.sysmap', 'ship', 'System map', one(B.LEFT)],
-  ['ship.galaxy', 'ship', 'Galaxy map', one(B.RIGHT)], ['ship.dock', 'ship', 'Ask for a pad; take over from the computer', one(B.DOWN)],
-  ['ship.dockpc', 'ship', 'Docking computer on, off', combo(B.LB, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump', one(B.BACK)], ['ship.gear', 'ship', 'Landing gear', one(B.LS)],
-  ['ship.view', 'ship', 'View', one(B.RS)], ['ship.stop', 'ship', 'Cut the throttle', combo(B.LB, B.X)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', combo(B.LB, B.UP)],
-  ['ship.home', 'ship', 'Skiff: dock with the ship', combo(B.LB, B.B)], ['ship.help', 'ship', 'Help', combo(B.LB, B.BACK)],
-  ['ship.start', 'ship', 'Services (docked), else leave the seat', one(B.START)],
+  ['ship.fire', 'ship', 'Fire (hold)', k(B.RT), true], ['ship.boost', 'ship', 'Boost', k(B.B)],
+  ['ship.sc', 'ship', 'Hyperspace when lined up with a jump, else supercruise', k(B.Y)], ['ship.sconly', 'ship', 'Supercruise only', k(B.Y, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump only', null],
+  ['ship.thrUp', 'ship', 'Throttle up (hold)', k(B.RB), true], ['ship.thrDown', 'ship', 'Throttle down, reverse (hold)', k(B.LB), true], ['ship.stop', 'ship', 'Cut the throttle', k(B.LB, B.RB)],
+  ['ship.ahead', 'ship', 'Target ahead', k(B.A)], ['ship.next', 'ship', 'Next target', k(B.A, B.RIGHT)], ['ship.prev', 'ship', 'Previous target', k(B.A, B.LEFT)],
+  ['ship.threat', 'ship', 'Highest threat', k(B.A, B.UP)], ['ship.hostile', 'ship', 'Next hostile', k(B.A, B.DOWN)],
+  ['ship.pipSys', 'ship', 'Power to systems (shields)', k(B.LEFT)], ['ship.pipEng', 'ship', 'Power to engines', k(B.UP)], ['ship.pipWep', 'ship', 'Power to weapons', k(B.RIGHT)], ['ship.pipReset', 'ship', 'Power balanced', k(B.DOWN)],
+  ['ship.nav', 'ship', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['ship.galaxy', 'ship', 'Galaxy map', k(B.Y, B.LEFT)], ['ship.sysmap', 'ship', 'System map', k(B.Y, B.RIGHT)],
+  ['ship.dock', 'ship', 'Ask for a pad (skiff: dock); take over from the computer', k(B.X, B.DOWN)], ['ship.dockpc', 'ship', 'Docking computer on, off', k(B.RS, B.DOWN)],
+  ['ship.gear', 'ship', 'Landing gear', k(B.B, B.DOWN)], ['ship.view', 'ship', 'View: the bridge, or behind', k(B.B, B.RIGHT)], ['ship.look', 'ship', 'Free look (again: look ahead)', k(B.RS)],
+  ['ship.alt', 'ship', 'Left stick: thrust sideways and up, or back', k(B.LS)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', k(B.Y, B.UP)], ['ship.help', 'ship', 'Help', k(B.Y, B.LB)],
+  ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Services (docked), else pause', k(B.START)],
 
-  ['rover.brake', 'rover', 'Brake (hold)', one(B.A), true], ['rover.stow', 'rover', 'Stow at the ship', one(B.B)], ['rover.next', 'rover', 'Next target', one(B.RB)],
-  ['rover.view', 'rover', 'View', one(B.RS)], ['rover.nav', 'rover', 'Navigation list', one(B.UP)], ['rover.sysmap', 'rover', 'System map', one(B.LEFT)],
-  ['rover.help', 'rover', 'Help', combo(B.LB, B.BACK)], ['rover.leave', 'rover', 'Leave (at the ship)', one(B.START)],
+  ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
+  ['rover.stow', 'rover', 'Stow at the ship (at its lift)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View', k(B.B, B.RIGHT)], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
+  ['rover.nav', 'rover', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['rover.sysmap', 'rover', 'System map', k(B.Y, B.RIGHT)], ['rover.help', 'rover', 'Help', k(B.Y, B.LB)], ['rover.leave', 'rover', 'Leave (at the ship)', k(B.BACK)],
 
-  ['suit.jump', 'suit', 'Jump', one(B.A)], ['suit.run', 'suit', 'Run (hold)', one(B.LT), true], ['suit.aboard', 'suit', 'Back aboard (at the hatch)', one(B.B)],
-  ['suit.next', 'suit', 'Next target', one(B.RB)], ['suit.nav', 'suit', 'Navigation list', one(B.UP)], ['suit.sysmap', 'suit', 'System map', one(B.LEFT)],
-  ['suit.help', 'suit', 'Help', combo(B.LB, B.BACK)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', one(B.START)],
+  ['suit.jump', 'suit', 'Jump', k(B.A)], ['suit.run', 'suit', 'Run (on, off)', k(B.LS)], ['suit.aboard', 'suit', 'Back aboard (at the hatch)', k(B.X)],
+  ['suit.nav', 'suit', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['suit.sysmap', 'suit', 'System map', k(B.X, B.RB)], ['suit.help', 'suit', 'Help', k(B.X, B.UP)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', k(B.BACK)],
 
-  ['map.choose', 'map', 'Pick the star in the middle', one(B.A)], ['map.back', 'map', 'Close the map', one(B.B)], ['map.jump', 'map', 'Set the jump, and jump', one(B.BACK)],
-  ['map.vertical', 'map', 'Move stick: up/down moves vertically', one(B.X)], ['map.recenter', 'map', 'Back to where you are', one(B.Y)],
+  ['map.choose', 'map', 'Pick the star in the middle (again: set the jump)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
+  ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
 
-  ['menu.up', 'menu', 'Up', one(B.UP)], ['menu.down', 'menu', 'Down', one(B.DOWN)], ['menu.left', 'menu', 'Left', one(B.LEFT)], ['menu.right', 'menu', 'Right', one(B.RIGHT)],
-  ['menu.choose', 'menu', 'Choose', one(B.A)], ['menu.back', 'menu', 'Back', one(B.B)],
+  ['menu.up', 'menu', 'Up', k(B.UP)], ['menu.down', 'menu', 'Down', k(B.DOWN)], ['menu.left', 'menu', 'Left', k(B.LEFT)], ['menu.right', 'menu', 'Right', k(B.RIGHT)],
+  ['menu.choose', 'menu', 'Choose', k(B.A)], ['menu.back', 'menu', 'Back', k(B.B)], ['menu.tabNext', 'menu', 'Next tab', k(B.RB)], ['menu.tabPrev', 'menu', 'Previous tab', k(B.LB)],
 ].map(([id, place, label, def, hold = false]) => ({ id, place, label, def, hold }));
 
-/** The sticks and triggers. `y`: a look or pitch, which invert Y flips. */
+/** The sticks and triggers. `y`: a look or pitch, which invert Y flips; `inv`: inverted by default. */
 export const AXES = [
   ['walk.moveX', 'walk', 'Walk: sideways', 'LX'], ['walk.moveY', 'walk', 'Walk: forward, back', 'LY'], ['walk.lookX', 'walk', 'Look: left, right', 'RX'], ['walk.lookY', 'walk', 'Look: up, down', 'RY', true],
-  ['ship.pitch', 'ship', 'Pitch', 'LY', true], ['ship.roll', 'ship', 'Roll', 'LX'], ['ship.yaw', 'ship', 'Yaw', 'RX'], ['ship.vert', 'ship', 'Thrust up, down', 'RY'],
-  ['ship.lat', 'ship', 'Thrust sideways', 'NONE'], ['ship.thrUp', 'ship', 'Throttle up', 'RT'], ['ship.thrDown', 'ship', 'Throttle down', 'LT'],
+  ['ship.pitch', 'ship', 'Pitch', 'RY', true], ['ship.yaw', 'ship', 'Yaw', 'RX'], ['ship.roll', 'ship', 'Roll', 'LX'], ['ship.ahead', 'ship', 'Throttle: forward, back', 'LY'],
+  ['ship.altLat', 'ship', 'Left stick switched: thrust sideways', 'LX'], ['ship.altVert', 'ship', 'Left stick switched: thrust up, down', 'LY', false, true],
+  ['ship.lat', 'ship', 'Thrust sideways', 'NONE'], ['ship.vert', 'ship', 'Thrust up, down', 'NONE'],
   ['rover.steer', 'rover', 'Steer', 'LX'], ['rover.drive', 'rover', 'Drive', 'RT'], ['rover.reverse', 'rover', 'Reverse', 'LT'],
   ['suit.moveX', 'suit', 'Walk: sideways', 'LX'], ['suit.moveY', 'suit', 'Walk: forward, back', 'LY'], ['suit.lookX', 'suit', 'Look: left, right', 'RX'], ['suit.lookY', 'suit', 'Look: up, down', 'RY', true],
-  ['map.moveX', 'map', 'Move: sideways', 'RX'], ['map.moveY', 'map', 'Move: forward, back', 'RY'], ['map.orbitX', 'map', 'Turn round the middle', 'LX'], ['map.orbitY', 'map', 'Tilt', 'LY', true],
+  ['map.moveX', 'map', 'Move: sideways', 'LX'], ['map.moveY', 'map', 'Move: forward, back', 'LY'], ['map.orbitX', 'map', 'Turn round the middle', 'RX'], ['map.orbitY', 'map', 'Tilt', 'RY', true],
   ['map.zoomIn', 'map', 'Zoom in', 'RT'], ['map.zoomOut', 'map', 'Zoom out', 'LT'],
-].map(([id, place, label, def, y = false]) => ({ id, place, label, def, y }));
+].map(([id, place, label, def, y = false, inv = false]) => ({ id, place, label, def, y, inv }));
 
 const BTN_NAME = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'LS', 'RS', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT'];
 export const AXIS_NAMES = { LX: 'LEFT STICK X', LY: 'LEFT STICK Y', RX: 'RIGHT STICK X', RY: 'RIGHT STICK Y', LT: 'LT', RT: 'RT', NONE: 'NONE' };
-export const bindLabel = (b) => (!b ? '-' : b.mod != null ? `${BTN_NAME[b.mod] || b.mod}+${BTN_NAME[b.b] || b.b}` : BTN_NAME[b.b] || `BUTTON ${b.b}`);
-const same = (a, b) => !!a && !!b && a.b === b.b && (a.mod ?? null) === (b.mod ?? null);
+const nm = (b) => BTN_NAME[b] || `BUTTON ${b}`;
+/** A binding as it's written: A, B+D-DOWN, B+RS+D-LEFT; - for none. */
+export const bindLabel = (b) => (!b ? '-' : [...modsOf(b), b.b].map(nm).join('+'));
+/** A binding's modifiers (an older single `mod` read as one). */
+const modsOf = (b) => (b.mods ? b.mods : b.mod != null ? [b.mod] : []);
+const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(b).length && modsOf(a).every((m) => modsOf(b).includes(m));
 
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...ACTIONS, ...AXES].map((a) => [a.id, a]));
 export const controls = { bind: {}, axes: {}, inv: {}, invertY: false, storage: null };
+const copy = (b) => (b ? { mods: [...modsOf(b)], b: b.b } : null);
 export function loadControls(storage = globalThis.localStorage) {
   controls.storage = storage;
   let o = null;
   try { o = JSON.parse(storage && storage.getItem(KEY)); } catch { /* the defaults */ }
+  if (o && o.v !== VERSION) o = { invertY: o.invertY }; // an older layout: keep only invert Y
   controls.bind = {}; controls.axes = {}; controls.inv = {};
-  for (const a of ACTIONS) controls.bind[a.id] = (o && o.bind && o.bind[a.id]) || { ...a.def };
-  for (const a of AXES) { controls.axes[a.id] = (o && o.axes && o.axes[a.id]) || a.def; controls.inv[a.id] = !!(o && o.inv && o.inv[a.id]); }
+  for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
+  for (const a of AXES) { controls.axes[a.id] = (o && o.axes && o.axes[a.id]) || a.def; controls.inv[a.id] = o && o.inv && a.id in o.inv ? !!o.inv[a.id] : a.inv; }
   controls.invertY = !!(o && o.invertY);
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: 1, bind: controls.bind, axes: controls.axes, inv: controls.inv, invertY: controls.invertY })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, axes: controls.axes, inv: controls.inv, invertY: controls.invertY })); } catch { /* private window */ }
 }
-/** Bind an action; whatever else in the same place had that binding takes this one's old binding (a swap). */
+/** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
   const a = byId[id], old = controls.bind[id];
-  for (const o of ACTIONS) if (o.id !== id && o.place === a.place && same(controls.bind[o.id], b)) controls.bind[o.id] = old;
-  controls.bind[id] = b;
+  if (b) for (const o of ACTIONS) if (o.id !== id && o.place === a.place && same(controls.bind[o.id], b)) controls.bind[o.id] = old;
+  controls.bind[id] = b ? copy(b) : null;
   saveControls();
 }
 export function setAxis(id, axis) {
@@ -91,32 +107,36 @@ export function setAxis(id, axis) {
   controls.axes[id] = axis;
   saveControls();
 }
+/** Clear a function: no button, or no stick. */
+export function clearControl(id) { if (byId[id] && byId[id].hold !== undefined) setBinding(id, null); else setAxis(id, 'NONE'); }
 export function resetControls(id = null) {
-  for (const a of [...ACTIONS, ...AXES]) if (!id || a.id === id) { if (a.hold !== undefined) controls.bind[a.id] = { ...a.def }; else { controls.axes[a.id] = a.def; controls.inv[a.id] = false; } }
+  for (const a of [...ACTIONS, ...AXES]) if (!id || a.id === id) { if (a.hold !== undefined) controls.bind[a.id] = copy(a.def); else { controls.axes[a.id] = a.def; controls.inv[a.id] = a.inv; } }
   saveControls();
 }
 loadControls();
 
 // ───────── reading them, each frame ─────────
 /** The buttons that are a combo's modifier in a place. */
-const mods = (place) => new Set(ACTIONS.filter((a) => a.place === place && controls.bind[a.id].mod != null).map((a) => controls.bind[a.id].mod));
+const modsIn = (place) => { const M = new Set(); for (const a of ACTIONS) if (a.place === place && controls.bind[a.id]) for (const m of modsOf(controls.bind[a.id])) M.add(m); return M; };
+const allDown = (ms) => ms.every((m) => pad.down(m));
 /** Whether a button function was pressed this frame. */
 export function tap(id) {
   const a = byId[id], b = controls.bind[id];
   if (!a || !b || !pad.connected) return false;
-  if (b.mod != null) return pad.down(b.mod) && pad.tap(b.b);
-  const M = mods(a.place);
-  // a modifier here: its own press counts when it's let go, if no combo was used while it was down
-  if (M.has(b.b)) return pad.released.has(b.b) && !pad.usedAsMod.has(b.b);
-  if (!pad.tap(b.b)) return false;
-  // not when it's the second half of a combo in this place
-  return !ACTIONS.some((o) => o.place === a.place && controls.bind[o.id].mod != null && controls.bind[o.id].b === b.b && pad.down(controls.bind[o.id].mod));
+  const ms = modsOf(b);
+  if (!ms.length && modsIn(a.place).has(b.b)) return pad.released.has(b.b) && !pad.usedAsMod.has(b.b); // a modifier here: its own press counts on release, if no combo was used
+  if (!pad.tap(b.b) || !allDown(ms)) return false;
+  // not when a more specific combo on the same button matches too
+  return !ACTIONS.some((o) => {
+    const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
+    return ob && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob));
+  });
 }
 /** Whether a button function is held down. */
 export function held(id) {
   const b = controls.bind[id];
   if (!b || !pad.connected) return false;
-  return b.mod != null ? pad.down(b.mod) && pad.down(b.b) : pad.down(b.b);
+  return pad.down(b.b) && allDown(modsOf(b));
 }
 /** A stick or trigger function, −1..1 (triggers 0..1), with its own inversion and invert Y. */
 export function axis(id) {
@@ -126,7 +146,7 @@ export function axis(id) {
   return v * (controls.inv[id] ? -1 : 1) * (a.y && controls.invertY ? -1 : 1);
 }
 /** What a function is on now, for prompts. */
-export const labelOf = (id) => (controls.bind[id] ? bindLabel(controls.bind[id]) : AXIS_NAMES[controls.axes[id]] || '-');
+export const labelOf = (id) => (byId[id] && byId[id].hold !== undefined ? bindLabel(controls.bind[id]) : AXIS_NAMES[controls.axes[id]] || '-');
 
 // ───────── the Controls screen ─────────
 /** The screen's state: which place, which row, and whether it's waiting for a button. */
@@ -156,8 +176,8 @@ export function drawControls(ctx, ui, now) {
     if (v) text(ctx, v, W - 8 - textWidth(v), y, ui.wait && ui.wait.id === (r.a && r.a.id) ? AMBER : on ? WHITE : AMBER);
   });
   const help = ui.wait
-    ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : 'PRESS A BUTTON, OR HOLD ONE AND PRESS ANOTHER FOR A COMBO')
-    : 'A/ENTER CHANGE  B/ESC BACK  LEFT/RIGHT PAGE  Y RESET ONE  (AXES: X INVERTS)';
+    ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : 'PRESS A BUTTON; FOR A COMBO HOLD ONE OR TWO, THEN PRESS')
+    : 'A CHANGE  BACK/DEL CLEAR  Y DEFAULT  X INVERT (AXES)  B CLOSE';
   rect(ctx, [4, 8, 10], 0, H - 12, W, 12, 0.95);
   text(ctx, help, Math.max(2, (W - textWidth(help)) / 2), H - 9, ui.wait ? AMBER : DIM);
   void now;
@@ -182,18 +202,19 @@ export function controlsInput(ui, now, key = null) {
     if (!w.calm) { if (pad.held.size === 0) w.calm = true; return null; }
     for (const b of pad.pressed) if (!w.order.includes(b)) w.order.push(b);
     if (w.order.length && pad.released.size) {
-      const b = w.order.length > 1 ? combo(w.order[0], w.order[w.order.length - 1]) : one(w.order[0]);
-      setBinding(w.id, b); ui.wait = null;
+      setBinding(w.id, k(...w.order)); ui.wait = null; // the buttons held first are the modifiers
+
     }
     return null;
   }
-  const nav = key || pad.nav() || (pad.tap(BTN.A) ? 'Enter' : pad.tap(BTN.B) || pad.tap(BTN.START) ? 'Escape' : pad.tap(BTN.Y) ? 'y' : pad.tap(BTN.X) ? 'x' : null);
+  const nav = key || pad.nav() || (pad.tap(BTN.A) ? 'Enter' : pad.tap(BTN.B) || pad.tap(BTN.START) ? 'Escape' : pad.tap(BTN.Y) ? 'y' : pad.tap(BTN.X) ? 'x' : pad.tap(BTN.BACK) ? 'Delete' : null);
   if (!nav) return null;
   if (nav === 'ArrowUp') ui.sel = (ui.sel + list.length - 1) % list.length;
   else if (nav === 'ArrowDown') ui.sel = (ui.sel + 1) % list.length;
   else if (nav === 'ArrowLeft' || nav === 'ArrowRight') { ui.place = (ui.place + (nav === 'ArrowLeft' ? PLACES.length - 1 : 1)) % PLACES.length; ui.sel = 0; ui.top = 0; }
   else if (nav === 'Escape') return 'close';
   else if (nav === 'y' && r.a) { resetControls(r.a.id); }
+  else if ((nav === 'Delete' || nav === 'Backspace') && r.a) { clearControl(r.a.id); }
   else if (nav === 'x' && r.kind === 'axis') { controls.inv[r.a.id] = !controls.inv[r.a.id]; saveControls(); }
   else if (nav === 'Enter' || nav === 'e' || nav === ' ') {
     if (r.kind === 'invert') { controls.invertY = !controls.invertY; saveControls(); }
