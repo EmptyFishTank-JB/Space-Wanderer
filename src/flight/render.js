@@ -13,7 +13,7 @@
 import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief } from './world3d.js';
 import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -491,6 +491,7 @@ export class SpaceRenderer {
       for (let i = 0; i < n * n; i++) {
         vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
       }
+      const wetAt = new Uint8Array(n * n), t = o.t || 0, alive = body.b.type === 'earth_like';
       const colorAt = (i) => {
         if (cols[i]) return cols[i];
         const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
@@ -501,7 +502,19 @@ export class SpaceRenderer {
         const base = [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
         // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
         const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
-        const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5);
+        // and close up, grit at a few tens of meters, so the ground has a grain to it
+        const fine = near.alt < 4 ? 0.12 * (noise3(d[0] * body.R * 40, d[1] * body.R * 40, d[2] * body.R * 40, 24) - 0.5) : 0;
+        const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5) + fine;
+        if (alive) {
+          // a living world's seas, moving: ripples running over them; and rivers winding through the low land
+          const sea = base[2] > base[0] * 1.6 && base[2] > base[1] * 1.08;
+          const rv = !sea && hk < 0.62 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014;
+          if (sea || rv) {
+            wetAt[i] = 1;
+            const k = body.R * 6, ripple = 0.5 + 0.5 * Math.sin(t * 1.4 + noise3(d[0] * k, d[1] * k, d[2] * k, 26) * 12);
+            return (cols[i] = mul(rv ? [60, 110, 150] : base, 0.85 + 0.25 * ripple));
+          }
+        }
         return (cols[i] = mul(base, (0.7 + 0.5 * hk) * al));
       };
       const [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
@@ -527,6 +540,8 @@ export class SpaceRenderer {
             lit += l.k * (1 - dl / l.range) ** 2 * cone * face;
           }
           cc = mul(cc, lit);
+          // the sun's glint off water
+          if (wetAt[p] && lam > 0) { const vl = Math.hypot(A[0], A[1], A[2]) || 1, vd = (A[0] * nn[0] + A[1] * nn[1] + A[2] * nn[2]) / vl, rr = [A[0] / vl - 2 * vd * nn[0], A[1] / vl - 2 * vd * nn[1], A[2] / vl - 2 * vd * nn[2]]; const sp = Math.max(0, v3.dot(rr, Lb)) ** 24; if (sp > 0.01) cc = mix(cc, [255, 250, 230], Math.min(0.8, sp)); }
           if (atmo) {
             const dist = Math.hypot(A[0], A[1], A[2]) / 1000;
             const hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
@@ -538,7 +553,93 @@ export class SpaceRenderer {
       }
     }
     this.stats.groundTris = tris;
+    if (near.alt < 3) this.detail(body, eyeB, Lb, pal, o, near.alt, tex);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  /**
+   * Close to the ground: boulders and stones, and on a living world plants and grazing herds, scattered on
+   * the real relief, fixed to the world, so how near you are and how fast you move reads. On a latitude and
+   * longitude grid from the world's seed, each cell's things found once and kept.
+   */
+  detail(body, eyeB, Lb, pal, o, alt, tex) {
+    // the world's own map, to keep things off its seas
+    const [e1, e2, ax] = body.basis;
+    const wet = (d) => {
+      if (body.b.type !== 'earth_like' || !tex) return false;
+      const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
+      let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+      const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1)))), k = (fv * TEX_W + (fu | 0)) * 3;
+      return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
+    };
+    const R = this.R, R0 = body.R, eyeN = v3.norm(eyeB), ll = latLon(body, eyeN), t = o.t || 0;
+    const type = body.b.type, life = type === 'earth_like' || !!(body.b.signals && body.b.signals.bio > 0 && body.atmosphere);
+    const stony = { rocky: 1, high_metal: 1, metal_rich: 1.1, icy: 0.6, ammonia: 0.5, earth_like: 0.35 }[type] ?? 0.7;
+    const rockC = mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), plantC = [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
+    const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
+    if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
+    const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}`;
+    if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map() };
+    const cache = this.detailCache.cells, seed = body.seed || 1;
+    const face = (pts, c) => { const nn = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]))); const lam = Math.abs(v3.dot(nn, Lb)); R.poly(pts, null, { color: pack(mul(c, 0.12 + 0.95 * lam)) }); };
+    let drawn = 0;
+    layers.forEach(([kind, cellM, reach, dens], li) => {
+      const dth = cellM / 1000 / R0, nCell = Math.ceil(reach / cellM);
+      if (alt * 1000 > reach * 1.4) return; // too high up to see these
+      const i0 = Math.floor(ll.lat / dth);
+      for (let i = i0 - nCell; i <= i0 + nCell; i++) {
+        const lat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(lat)), j0 = Math.floor(ll.lon / dph), m = Math.ceil(nCell * dth / dph) + 1;
+        for (let j = j0 - m; j <= j0 + m; j++) {
+          const key = `${li}:${i}:${j}`;
+          let it = cache.get(key);
+          if (it === undefined) {
+            it = null;
+            if (hash(i, j, seed + li * 977) < dens) {
+              const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph, nn = atLatLon(body, la, lo);
+              if (wet(nn)) { cache.set(key, null); continue; } // nothing stands in the sea
+              const G = v3.mul(nn, R0 + relief(body, nn));
+              const east = v3.norm(v3.cross(body.basis[2], nn)), north = v3.cross(nn, east);
+              it = { G, nn, east, north, h1: hash(i, j, seed + 13), h2: hash(i, j, seed + 14), h3: hash(i, j, seed + 15) };
+            }
+            cache.set(key, it);
+            if (cache.size > 12000) cache.delete(cache.keys().next().value);
+          }
+          if (!it) continue;
+          const rel = v3.mul(v3.sub(it.G, eyeB), 1000), dist = v3.len(rel);
+          if (dist > reach) continue;
+          const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
+          drawn++;
+          if (kind === 'boulder' || kind === 'stone') {
+            // a low lump: a squashed, jittered octahedron, half sunk
+            const s0 = kind === 'boulder' ? 2 + it.h1 * it.h1 * 9 : 0.2 + it.h1 * 0.6, top = at(0, 0, s0 * (0.5 + it.h2 * 0.5));
+            const ring = [0, 1, 2, 3].map((k) => { const a = (k * Math.PI) / 2 + it.h3 * 3; return at(Math.cos(a) * s0 * (0.8 + 0.4 * hash(k, i, j)), Math.sin(a) * s0 * (0.8 + 0.4 * hash(j, k, i)), -s0 * 0.15); });
+            const c = mul(rockC, 0.75 + it.h2 * 0.5);
+            for (let k = 0; k < 4; k++) face([top, ring[k], ring[(k + 1) % 4]], c);
+          } else if (kind === 'plant') {
+            // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
+            const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
+            for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
+            if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
+          } else {
+            // a herd grazing, each beast wandering slowly round the herd's ground, legs going
+            const n = 3 + Math.floor(it.h1 * 5), hide = [[120, 90, 60], [150, 140, 120], [80, 70, 60], [170, 120, 70]][Math.floor(it.h2 * 4)];
+            for (let b = 0; b < n; b++) {
+              const ph = t * 0.04 + b * 1.7 + it.h3 * 6, r0 = 6 + b * 3, cx = Math.cos(ph) * r0, cy = Math.sin(ph) * r0, hd = ph + Math.PI / 2, ca = Math.cos(hd), sa = Math.sin(hd);
+              const P = (fx, fy, fz) => at(cx + ca * fx - sa * fy, cy + sa * fx + ca * fy, fz);
+              const L = 1.4, Wd = 0.55, Hb = 1.6, Ht = 0.8;
+              // the body: its top and sides; the head ahead of it; four legs swinging
+              face([P(-L, -Wd, Hb), P(L, -Wd, Hb), P(L, Wd, Hb)], hide); face([P(-L, -Wd, Hb), P(L, Wd, Hb), P(-L, Wd, Hb)], hide);
+              face([P(-L, -Wd, Ht), P(L, -Wd, Ht), P(L, -Wd, Hb)], mul(hide, 0.8)); face([P(-L, -Wd, Ht), P(L, -Wd, Hb), P(-L, -Wd, Hb)], mul(hide, 0.8));
+              face([P(-L, Wd, Ht), P(L, Wd, Ht), P(L, Wd, Hb)], mul(hide, 0.8)); face([P(-L, Wd, Ht), P(L, Wd, Hb), P(-L, Wd, Hb)], mul(hide, 0.8));
+              face([P(L, -0.18, Hb + 0.15), P(L + 0.55, 0, Hb), P(L, 0.18, Hb + 0.15)], mul(hide, 0.9)); face([P(L, -0.18, Hb - 0.2), P(L + 0.55, 0, Hb), P(L, 0.18, Hb - 0.2)], mul(hide, 0.7));
+              const sw = Math.sin(t * 3 + b) * 0.25;
+              for (const [lx, ly, k] of [[0.7, 0.25, 1], [0.7, -0.25, -1], [-0.7, 0.25, -1], [-0.7, -0.25, 1]]) face([P(lx, ly, Ht), P(lx + 0.1, ly, Ht), P(lx + sw * k, ly, 0)], mul(hide, 0.6));
+            }
+          }
+        }
+      }
+    });
+    this.stats.detail = drawn;
   }
 
   // ───────── the station ─────────

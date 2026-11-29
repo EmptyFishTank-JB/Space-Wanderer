@@ -276,6 +276,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Route plotting on the galaxy map (`src/space/route.js`): a weighted A* across the stars within the drive's reach, round the rifts, a little in favor of scoopable stars. The fuel followed along it: drawn solid while the tank lasts, dashed past where it runs dry, the scoopable stops marked. The first hop is the jump; each arrival on the route sets the next; the HUD shows the jumps left. Saved with the game.
 - A picked star's system map, from the galaxy map (2, or Y+D-right), and back with Esc.
 
+### The ground, close up (2026-11-29)
+
+- Within a few km of the ground: boulders out to 700 m and stones close by on every rocky world (more on bare rock and metal, fewer on living worlds), fixed to the world on a latitude and longitude grid from its seed; a finer grit in the ground's color. On earth-like worlds the seas move (ripples running over them, the sun's glint off them), rivers wind through the low land, and where there's life, plants (tufts, shrubs, small trees) and grazing herds, wandering with their legs going. Nothing stands in the sea.
+- Still to do: the seas are colored ground at the relief's own height, so a ship can set down on one; a real water level would fix it.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
