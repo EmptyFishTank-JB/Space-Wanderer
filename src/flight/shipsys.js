@@ -7,7 +7,7 @@
 import { OUTFIT } from './career.js';
 
 /** The power plant's output, MW. */
-export const POWER_CAP = 15.6;
+export const POWER_CAP = 19.2;
 
 // what each outfitting choice is as a module: its class and rating, and its draw (MW)
 const FITTED = {
@@ -26,7 +26,7 @@ export function shipModules(profile, c) {
   const hull = c.hull ?? 1, off = c.off || {};
   const wear = (w) => Math.max(0, Math.min(1, 1 - (1 - hull) * w));
   const out = [
-    { id: 'plant', name: 'Power plant', cls: '4A', power: 0, group: 'core', w: 0.4 },
+    { id: 'plant', name: 'Power plant', cls: '5A', power: 0, group: 'core', w: 0.4 },
     { id: 'thrusters', name: 'Thrusters', cls: '4A', power: 4.08, group: 'core', w: 0.7 },
     { id: 'fsd', name: 'Frame-shift drive', cls: '4A', power: 4.2, group: 'core', w: 0.55 },
     { id: 'life', name: 'Life support', cls: '3D', power: 0.32, group: 'core', w: 0.3 },
@@ -35,7 +35,7 @@ export function shipModules(profile, c) {
     { id: 'tank', name: 'Fuel tank (64 t)', cls: '6C', power: 0, group: 'core', w: 0.2 },
   ];
   const L = fitted(profile, 'laser'), [lc, lp] = FITTED.laser[L.id];
-  out.push({ id: 'weapons', name: `${L.name} (2)`, cls: lc, power: lp * 2, group: 'hardpoint', w: 0.8, canSwitch: true });
+  out.push({ id: 'weapons', name: `${L.name} (4)`, cls: lc, power: lp * 4, group: 'hardpoint', w: 0.8, canSwitch: true }); // on the dorsal and bow hardpoints
   if (fitted(profile, 'mining').id === 'mining') out.push({ id: 'mining', name: 'Mining laser', cls: '1D', power: 0.5, group: 'hardpoint', w: 0.6, canSwitch: true });
   for (const slot of ['shield', 'power', 'scoop']) {
     const o = fitted(profile, slot), [cl, pw] = FITTED[slot][o.id];

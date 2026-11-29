@@ -330,6 +330,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Where a system's minor factions are at war (a War or Civil unrest state in its profile), one to three combat zones (`src/flight/conflict.js`) off its worlds, Low, Medium or High Intensity, as signals to drop into. Each side keeps two to four ships in the field, a new one dropping in with a flash a few seconds after one's lost, and they fight each other. Join a side from the ship panel's FUNCTIONS (or fire on one side, or kill one, and you're with the other); your side never fires on you. Each enemy ship you destroy is a combat bond (2,500 to 7,500 cr), legal, not a crime; when a side has lost 8, 12 or 16 ships it breaks off and jumps out, and the winners pay a bonus (15,000 to 60,000 cr) if you fought for them. Bonds in TRANSACTIONS, redeemed at a port in the system. No pirates come to a battle. The score on the HUD.
 
+### Guns on their hardpoints, and a true reticle (2026-11-29)
+
+- The lasers are on the ship's own hardpoints (`src/flight/hardpoints.js`, from the turrets in `data/ship3d.json`, their muzzles where the hull draws the barrels): four, on the dorsal pair and the pair at the bow, each beam leaving its own muzzle and running straight along the nose, the damage shared among the guns that are on the target (so up close, only the ones lined up with it count). The mining laser fires from the port ventral hardpoint. Other ships fire from a pair of guns out on their wings.
+- The reticle is on the nose's line far ahead (the bridge view looks a little below it, so the middle of the screen wasn't where the guns pointed), and a dot for each gun shows where its line is at the target's distance (a ship ahead within reach) or 500 m: lit for the fire group in use. The modules list has the four lasers, on a 19.2 MW power plant.
+- README: the weapons text back where it belongs (after the interdiction), with RT and H for firing and threats.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
