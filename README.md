@@ -169,7 +169,9 @@ means hold X, press D-down.
 | Y | hyperspace when lined up with a jump target, otherwise supercruise (Y+D-DOWN supercruise only) |
 | A, A+D-RIGHT / D-LEFT, A+D-UP, A+D-DOWN | target ahead, next / previous target, highest threat, next hostile |
 | D-pad | power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced |
-| X+D-LEFT, Y+D-LEFT, Y+D-RIGHT | navigation list, galaxy map, system map |
+| X+D-LEFT, X+D-RIGHT | the left panel (navigation and the rest), the ship's panel (its systems); RB, LB change tab |
+| Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
+| B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
 | X+D-DOWN | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
@@ -307,6 +309,19 @@ with the scoopable stops marked. The first hop is set as your jump, and each
 arrival sets the next. `X` clears the route. `2` (Y+D-RIGHT) opens the picked
 star's system map, its worlds and ports, and `Esc` brings you back.
 
+The cockpit's panels follow Elite's. The left one (`1`, X+D-LEFT) has four
+tabs (`Q` `E`, or RB and LB): NAVIGATION, everything worth flying to;
+TRANSACTIONS, your missions with their pay and time left, bounty vouchers to
+claim and any bounty on you; CONTACTS, the ships on the sensors; and TARGET,
+what you've targeted, with a ship's shields and hull. The ship's panel (`4`,
+X+D-RIGHT) has STATUS (the hull, shields, fuel, cargo, jump range, heat,
+power and rebuy, and you: credits, rank, legal status, record), MODULES (each
+module's class, power draw and integrity, the guns, shield generator, fuel
+scoop and docking computer switchable off), INVENTORY (the hold and mission
+cargo; `Enter` twice jettisons a canister) and FUNCTIONS (flight assist,
+rotational correction, the gear, the cargo scoop, the docking computer, orbit
+lines, the left stick, the scanner's range, the view).
+
 Bookmarks mark what you want to find again: a system on the galaxy map (`B`,
 RS on the controller), a star, world, moon, station or settlement on a system
 map (`B`, X), this system's or another's, or on the navigation list
@@ -394,7 +409,10 @@ their own.
 | `5` `6` `7` `8` | power to systems, engines, weapons; balanced. Systems speed the shields' recharge, engines the top speed and the boost's recharge, weapons the guns' | |
 | `PageUp`, `PageDown` | the scanner's range | |
 | `U` | free look (again to look ahead) | |
-| `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
+| `1`, `2`, `3` | the left panel, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
+| `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's |
+| `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | the same |
+| `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
 | near a world | the pitch ladder (horizon and every 10°) in front of you, and an altitude gauge marking the height supercruise needs | |

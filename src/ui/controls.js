@@ -40,6 +40,8 @@ export const ACTIONS = [
   ['ship.gear', 'ship', 'Landing gear', k(B.B, B.DOWN)], ['ship.view', 'ship', 'View: the bridge, or behind', k(B.B, B.RIGHT)], ['ship.look', 'ship', 'Free look (again: look ahead)', k(B.RS)],
   ['ship.alt', 'ship', 'Left stick: thrust sideways and up, or back', k(B.LS)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', k(B.Y, B.UP)], ['ship.help', 'ship', 'Help', k(B.Y, B.LB)],
   ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Services (docked), else pause', k(B.START)],
+  ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
+  ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)],
 
   ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
   ['rover.stow', 'rover', 'Stow at the ship (at its lift)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View', k(B.B, B.RIGHT)], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],

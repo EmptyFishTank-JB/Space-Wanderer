@@ -232,7 +232,7 @@ export function flyStep(scene, c, input, dt) {
   if (c.fuel !== undefined) {
     const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
     const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
-    c.scoop = c.mode === 'super' || c.mode === 'normal' ? k : 0;
+    c.scoop = (c.mode === 'super' || c.mode === 'normal') && !(c.off && c.off.scoop) ? k : 0; // the fuel scoop switched off scoops nothing
     if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
     const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
     c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 - COOL * (1 - hot * 0.5)) * dt));
@@ -277,13 +277,15 @@ export function flyStep(scene, c, input, dt) {
     }
   }
   // ── turning: flight assist damps it; supercruise turns slowly ──
-  const k = c.mode === 'super' ? 0.38 : 1;
+  // with flight assist off (normal space only), the stick fires the attitude thrusters and the turn carries on until you stop it
+  const k = c.mode === 'super' ? 0.38 : 1, faOff = c.faOff && c.mode === 'normal';
   const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
-  for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
+  if (faOff) for (let i = 0; i < 3; i++) c.rot[i] = Math.max(-S.rates[i] * 1.2, Math.min(S.rates[i] * 1.2, c.rot[i] + target[i] * 1.6 * dt));
+  else for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
   turn(c, c.r, -c.rot[0] * dt); turn(c, c.u, c.rot[1] * dt); turn(c, c.f, -c.rot[2] * dt);
   // inside a station, flight assist's rotational correction: let go of pitch and roll and the ship levels itself
   // to the station (it turns with it already, in its frame), so it lines up with the tunnel and the pads
-  if (c.fr.kind === 'station' && c.mode === 'normal' && Math.abs(input.pitch || 0) < 0.05 && Math.abs(input.roll || 0) < 0.05 && Math.abs(c.f[2]) < 0.9) {
+  if (c.fr.kind === 'station' && c.mode === 'normal' && !faOff && c.rotCorr !== false && Math.abs(input.pitch || 0) < 0.05 && Math.abs(input.roll || 0) < 0.05 && Math.abs(c.f[2]) < 0.9) {
     const ax = v3.cross(c.u, [0, 0, 1]), sn = v3.len(ax);
     if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
   }
@@ -316,9 +318,17 @@ export function flyStep(scene, c, input, dt) {
   const boosting = c.boostT > 0;
   const engK = 0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]; // the engines' power: top speed 85% with none, 115% with all of it
   const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax * engK : (c.throttle / 0.4) * S.rev;
-  const goal = v3.add(v3.add(v3.mul(c.f, fwd), v3.mul(c.u, (input.up || 0) * S.lat)), v3.mul(c.r, (input.side || 0) * S.lat));
-  const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
-  c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;
+  if (faOff && !boosting) {
+    // flight assist off: the throttle and the thrusters push, nothing holds the speed; it drifts, up to the top speed
+    const push = v3.add(v3.add(v3.mul(c.f, c.throttle >= 0 ? c.throttle : c.throttle / 0.4 * (S.rev / S.vmax)), v3.mul(c.u, (input.up || 0) * (S.lat / S.vmax))), v3.mul(c.r, (input.side || 0) * (S.lat / S.vmax)));
+    c.v = v3.add(c.v, v3.mul(push, S.accel * dt));
+    const sp = v3.len(c.v), top = S.vmax * engK;
+    if (sp > top) c.v = v3.mul(c.v, Math.max(top, sp - S.accel * dt) / sp); // past top speed (after a boost) it eases back
+  } else {
+    const goal = v3.add(v3.add(v3.mul(c.f, fwd), v3.mul(c.u, (input.up || 0) * S.lat)), v3.mul(c.r, (input.side || 0) * S.lat));
+    const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
+    c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;
+  }
   const prev = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));
   if (scene.station) stationContact(scene, c, prev);

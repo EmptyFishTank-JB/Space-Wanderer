@@ -136,6 +136,10 @@ export function drawHud(ctx, o) {
   if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? (c.kind === 'ship' && c.mode === 'normal' ? 'GEAR DOWN: LANDING' : 'GEAR DOWN') : 'GEAR UP', c.gear ? AMBER : DIM]);
   if (o.route) flags.push([`ROUTE: ${o.route.left} JUMP${o.route.left === 1 ? '' : 'S'} TO ${o.route.name.toUpperCase()}`, BLUE]);
   if (o.freeLook) flags.push(['FREE LOOK', BLUE]);
+  if (c.faOff && c.mode === 'normal') flags.push(['FLIGHT ASSIST OFF', RED]);
+  if (c.hatch) flags.push(['CARGO SCOOP OUT', AMBER]);
+  if (c.off && c.off.shield) flags.push(['SHIELDS OFF', RED]);
+  if (c.off && c.off.weapons) flags.push(['WEAPONS OFF', DIM]);
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
   if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
