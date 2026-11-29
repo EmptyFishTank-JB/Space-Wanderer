@@ -1202,6 +1202,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
       lastMode = sh.mode;
     }
+    // a boost, as it kicks in (yours, or the skiff's)
+    if ((me.boosts || 0) > (me.boostsHeard || 0)) sound.play('boost');
+    me.boostsHeard = me.boosts || 0;
     // footsteps, on foot
     if (flying === 'suit' && session.suit) { const e = session.suit; if (Math.floor((e.stride || 0) / 0.8) !== (e.lastStep || 0)) { e.lastStep = Math.floor((e.stride || 0) / 0.8); sound.play('step', { k: 0.8 }); } }
     // hits on you

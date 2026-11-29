@@ -40,6 +40,9 @@ const SAFE_DROP_KMS = 1000;
 const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; };
 
 /** A craft at a frame position and attitude. */
+/** A boost lasts BOOST_S seconds and takes BOOST_COOL more to recharge. */
+export const BOOST_S = 3, BOOST_COOL = 3;
+
 export function makeCraft(kind, pos, f = [1, 0, 0], u = [0, 0, 1], fr = { kind: 'star' }) {
   const b = ortho(f, u);
   return { kind, spec: SPEC[kind], fr, p: pos.slice(), v: [0, 0, 0], f: b.f, r: b.r, u: b.u, rot: [0, 0, 0], throttle: 0, mode: kind === 'rover' ? 'ground' : 'normal', sc: 0, charge: 0, gear: kind !== 'ship', boostT: 0, dock: null, msg: null, msgT: 0, shake: 0, flash: 0, speedRover: 0 };
@@ -251,11 +254,16 @@ export function flyStep(scene, c, input, dt) {
     return;
   }
   // ── normal space: thrusters hold the speed the throttle asks for ──
-  c.boostT = input.boost && c.boostT <= 0 ? 3 : Math.max(-2, c.boostT - dt);
-  const vmax = c.boostT > 0 ? S.boost : S.vmax;
-  const fwd = c.throttle >= 0 ? c.throttle * vmax : (c.throttle / 0.4) * S.rev;
+  // a boost: a kick, then every thruster flat out forward whatever the throttle, for a few seconds; then it recharges
+  c.boostCD = Math.max(0, (c.boostCD || 0) - dt);
+  if (input.boost && c.boostT <= 0 && c.boostCD <= 0) {
+    c.boostT = BOOST_S; c.boostCD = BOOST_S + BOOST_COOL; c.boosts = (c.boosts || 0) + 1;
+    c.v = v3.add(c.v, v3.mul(c.f, S.boost * 0.4)); c.shake = Math.max(c.shake || 0, 0.35);
+  } else c.boostT = Math.max(0, c.boostT - dt);
+  const boosting = c.boostT > 0;
+  const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax : (c.throttle / 0.4) * S.rev;
   const goal = v3.add(v3.add(v3.mul(c.f, fwd), v3.mul(c.u, (input.up || 0) * S.lat)), v3.mul(c.r, (input.side || 0) * S.lat));
-  const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (c.boostT > 0 ? 2 : 1);
+  const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
   c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;
   const prev = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));

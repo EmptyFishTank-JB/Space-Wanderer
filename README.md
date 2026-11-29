@@ -273,7 +273,7 @@ its price and get half the old one's price back:
 | `A` `D` | roll | steer |
 | `W` `S`, `X` | throttle up, down (into reverse in normal space), stop | drive, reverse |
 | `Q` `E`, `Space` `C` | slide sideways, up and down | (`Space`) brake |
-| `Tab` | boost | |
+| `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
 | `J` | frame-shift drive: into supercruise, and out again | |
 | `G` | ask the station (within 8 km), or the settlement below, for a pad | |

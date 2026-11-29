@@ -216,6 +216,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Fixed on the way: from inside the tunnel its walls were missing (you saw open space).
 - The concourse dressed room by room: the hall with a colored stripe, posters and checker tiles; the bar with wood paneling, sconces and a plank floor; the contracts office with wall screens; the outfitter with tool boards and hazard stripes; the lounge with pictures and carpet; the pad gate with a departures board.
 
+### A real boost (2026-11-29)
+
+- The boost used to raise only the top speed, in proportion to the throttle, so at low throttle it did almost nothing. Now it is a kick and full thrust forward whatever the throttle, for 3 s, at four times the acceleration, well past top speed; then 3 s to recharge (the HUD shows it filling). It has its own sound and a shake. The pirates and traders running from a fight boost the same way.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

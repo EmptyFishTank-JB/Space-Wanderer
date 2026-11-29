@@ -5,7 +5,7 @@
 import { W, H, rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling } from './craft.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -168,7 +168,9 @@ export function drawHud(ctx, o) {
   if (c.mode === 'super') rect(ctx, BLUE, bx - 2, by + bh * 0.22, 1, bh * 0.12, 0.8); // the blue zone: where you can turn without overshooting
   box(ctx, W - textWidth(sp) - 14, by + bh + 4, textWidth(sp) + 6, 9);
   text(ctx, sp, W - textWidth(sp) - 11, by + bh + 6, c.mode === 'super' ? BLUE : GREEN);
-  if (c.boostT > 0) text(ctx, 'BOOST', W - 30, by - 10, AMBER);
+  // the boost: lit while it burns, then dim with its recharge filling in under it
+  if (c.boostT > 0) { box(ctx, W - 33, by - 12, 26, 9); text(ctx, 'BOOST', W - 30, by - 10, AMBER); }
+  else if (c.boostCD > 0 && c.kind !== 'suit' && c.kind !== 'rover') { text(ctx, 'BOOST', W - 30, by - 10, DIM); rect(ctx, AMBER, W - 30, by - 3, 19 * (1 - c.boostCD / BOOST_COOL), 1, 0.8); }
 
   // ── over a world: altitude, how fast you're coming down ──
   const al = altitude(scene, c);

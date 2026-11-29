@@ -105,6 +105,7 @@ export class FlightAudio {
         break;
       }
       case 'scIn': burst('pink', 'lowpass', 200, 5000, 0.3, 0.3, 1.2); tone('sawtooth', 60, 30, 0.15, 0.05, 1.2); break;
+      case 'boost': burst('pink', 'bandpass', 260, 2600, 0.34, 0.04, 1.3, 1.2); tone('sawtooth', 70, 170, 0.12, 0.03, 1.0); tone('sine', 55, 40, 0.2, 0.005, 0.4); break;
       case 'drop': burst('pink', 'lowpass', 4000, 150, 0.32, 0.01, 1.0); tone('sine', 120, 40, 0.25, 0.005, 0.8); break;
       case 'jump': burst('pink', 'lowpass', 100, 8000, 0.4, 0.8, 1.5); tone('sawtooth', 40, 400, 0.18, 0.6, 1.4); break;
       case 'arrive': burst('white', 'lowpass', 8000, 200, 0.35, 0.005, 1.6); tone('sine', 200, 50, 0.25, 0.005, 1.2); break;
