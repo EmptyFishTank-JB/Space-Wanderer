@@ -10,7 +10,7 @@
 // the lit hangar seen through it; the craft. All of it shares one depth
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
-import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, strHash } from '../render/gfx.js';
+import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid } from './world3d.js';
@@ -683,16 +683,8 @@ export class SpaceRenderer {
       const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
       if (seen) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glow(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
     }
-    // ships blowing up: a flash, a fireball, debris flung out
-    for (const b of o.booms || []) {
-      const sp = SpaceRenderer.project(o.cam, b.p);
-      if (!sp) continue;
-      const k = Math.max(0, 1 - b.age / 2.5), sz = Math.min(90, (FOCAL * (b.size / 1000)) / Math.max(1e-4, sp.z) * (1 + b.age * 2) + 4);
-      ctx.globalCompositeOperation = 'lighter';
-      glow(ctx, [255, 170, 80], sp.x, sp.y, sz * 1.6, 0.8 * k); glow(ctx, [255, 255, 220], sp.x, sp.y, sz * 0.5, k * (b.age < 0.4 ? 1 : 0.4));
-      for (let i = 0; i < 26; i++) { const a = hash(i, 1, 91) * TAU, sp2 = (0.3 + hash(i, 2, 91)) * sz * 1.4 * Math.min(1, b.age * 1.5); rect(ctx, i % 3 ? [255, 200, 120] : [180, 180, 190], sp.x + Math.cos(a) * sp2, sp.y + Math.sin(a) * sp2 * 0.8, 1, 1, k); }
-      ctx.globalCompositeOperation = 'source-over';
-    }
+    // ships blowing up
+    for (const b of o.booms || []) this.boom(ctx, o.cam, b);
     // ships jumping in and out: a flash where they come and go
     for (const fl of this.flashes) {
       const sp = SpaceRenderer.project(o.cam, fl.p);
@@ -711,6 +703,52 @@ export class SpaceRenderer {
     if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
     if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
     void air;
+  }
+
+  /**
+   * An explosion, in the world, staged over three seconds: the flash; fire
+   * puffs swelling out and cooling from white through orange to smoke; a
+   * shockwave ring; fragments tumbling away trailing embers; secondary blasts.
+   */
+  boom(ctx, cam, b) {
+    const S = b.size / 1000, t = b.age, seed = b.seed || 1;
+    const P = (d, r) => SpaceRenderer.project(cam, v3.add(b.p, v3.mul(d, r)));
+    const dir = (i, s) => { const z = hash(i, 1, s) * 2 - 1, a = hash(i, 2, s) * TAU, q = Math.sqrt(1 - z * z); return [q * Math.cos(a), q * Math.sin(a), z]; };
+    const c0 = SpaceRenderer.project(cam, b.p);
+    if (!c0) return;
+    const px1 = (FOCAL * S) / Math.max(1e-4, c0.z); // the ship's length in pixels, at that distance
+    const fire = (u) => (u < 0.15 ? [255, 255, 230] : u < 0.35 ? mix([255, 240, 160], [255, 170, 60], (u - 0.15) / 0.2) : u < 0.6 ? mix([255, 170, 60], [200, 60, 30], (u - 0.35) / 0.25) : mix([200, 60, 30], [60, 56, 56], Math.min(1, (u - 0.6) / 0.4)));
+    ctx.globalCompositeOperation = 'lighter';
+    // the flash
+    if (t < 0.25) glow(ctx, [255, 255, 240], c0.x, c0.y, Math.max(6, px1 * 2.2), 1 - t / 0.25);
+    // the shockwave: a ring in a plane of its own, racing out
+    if (t < 0.9) {
+      const n = dir(7, seed), e1 = v3.norm(v3.cross(n, [0, 0, 1])), e2 = v3.cross(n, e1), R = S * (0.5 + t * 4.5);
+      for (let i = 0; i < 48; i++) { const a = (i / 48) * TAU, q = P(v3.add(v3.mul(e1, Math.cos(a)), v3.mul(e2, Math.sin(a))), R); if (q) rect(ctx, [170, 200, 255], q.x, q.y, 1, 1, 0.7 * (1 - t / 0.9)); }
+    }
+    // the fireball: puffs swelling out, cooling as they go
+    for (let i = 0; i < 14; i++) {
+      const delay = hash(i, 3, seed) * 0.35, u = (t - delay) / 2.4;
+      if (u <= 0 || u >= 1) continue;
+      const q = P(dir(i, seed), S * (0.15 + 0.9 * Math.sqrt(u)));
+      if (!q) continue;
+      const rr = Math.max(1.5, px1 * (0.25 + 0.6 * Math.sqrt(u)));
+      const c = fire(u);
+      if (u < 0.6) glow(ctx, c, q.x, q.y, rr, 0.75 * (1 - u));
+      else { ctx.globalCompositeOperation = 'source-over'; glow(ctx, c, q.x, q.y, rr * 1.2, 0.35 * (1 - u)); ctx.globalCompositeOperation = 'lighter'; }
+    }
+    // secondary blasts
+    for (const [i, at] of [[1, 0.35], [2, 0.7]]) if (t > at && t < at + 0.5) { const q = P(dir(20 + i, seed), S * 0.6); if (q) glow(ctx, [255, 220, 150], q.x, q.y, Math.max(3, px1 * 0.7), 1 - (t - at) / 0.5); }
+    // fragments, tumbling out with a trail of embers
+    for (let i = 0; i < 30; i++) {
+      const d = dir(40 + i, seed), sp = S * (0.8 + hash(i, 4, seed) * 2.2), k = Math.max(0, 1 - t / 3);
+      const a = P(d, sp * t), z = P(d, sp * Math.max(0, t - 0.12));
+      if (!a || !z) continue;
+      const hot = i % 3 !== 0;
+      line(ctx, hot ? [255, 150, 60] : [150, 150, 160], z.x, z.y, a.x, a.y, (hot ? 0.8 : 0.5) * k);
+      if (Math.sin(t * 20 + i) > 0) rect(ctx, hot ? [255, 220, 160] : [200, 200, 210], a.x, a.y, 1, 1, k);
+    }
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   /** Where a world point is on screen (and how far in front), or null behind the eye. */

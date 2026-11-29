@@ -40,7 +40,7 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 
 const HELP = {
-  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', 'CLICK OR B FIRE  Z TARGET THE NEAREST THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
+  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', 'CLICK OR B FIRE  RIGHT-CLICK TARGET AHEAD  Z THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
   skiff: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L SKIDS', 'R DOCK WITH THE SHIP (UNDER ITS BAY)  N TARGET', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'R STOW (AT THE SHIP\'S LIFT)  N TARGET', '1 NAVIGATION  2 MAP  V VIEW  H HELP  ESC LEAVE (AT THE SHIP)'],
 };
@@ -189,6 +189,21 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     session.target = id;
     const ti = targetInfo(id);
     if (ti) say(`Target: ${ti.name}`, 1.5);
+  }
+  /** Whatever is nearest the middle of the view (a world counts by its size), as the target. */
+  function targetAhead() {
+    const cam = session.cam;
+    if (!cam) return;
+    let best = null, bs = 0.3;
+    for (const e of navEntries(cam.p)) {
+      const ti = targetInfo(e.id);
+      if (!ti || !ti.p) continue;
+      const d = v3.sub(ti.p, cam.p), dist = v3.len(d);
+      if (dist < 1e-6) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, cam.f) / dist))) - Math.atan((ti.R || 0) / dist);
+      if (ang < bs) { bs = ang; best = e.id; }
+    }
+    if (best) setTarget(best); else say('Nothing there to target', 1.2);
   }
   function cycleTarget(dir) {
     const list = navEntries(W(session[flying] || session.ship).p).map((e) => e.id);
@@ -459,7 +474,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const f of session.fighters) {
       if (f.dead && !f.counted) {
         f.counted = true;
-        session.booms.push({ p: W(f).p, t: session.t, size: f.cls.len });
+        session.booms.push({ fr: f.fr, pf: f.p.slice(), t: session.t, size: f.cls.len, seed: 1 + Math.floor(Math.random() * 999) });
         hear('boom', W(f).p, { size: f.cls.len });
         if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) {
           const what = ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)];
@@ -599,7 +614,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     profile.credits -= fee;
     const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
     profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
-    session.booms.push({ p: W(sh).p, t: session.t, size: 140 });
+    session.booms.push({ fr: sh.fr, pf: sh.p.slice(), t: session.t, size: 140, seed: 7 });
     sound.play('boom', { size: 160 });
     session.fighters = [];
     sh.hull = 1; sh.shield = 1; sh.fuel = Math.max(sh.fuel, 0.5);
@@ -736,7 +751,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), target: session.target, orbits: showOrbits,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, age: session.t - b.t })),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
   /** The windows, while walking: the world outside, from where the ship is. */
@@ -942,6 +957,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else renderer.render(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p)));
       if (view !== 'chase') cockpitFrame(ctx, c.kind);
     }
+    session.cam = cam;
     if (!panel || panel.kind === 'nav') drawHud(ctx, hudOpts(c, cam));
     drawPanel(ctx);
   };
@@ -1011,8 +1027,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     else if (drag) { nudge((e.clientX - drag[0]) * 0.008, -(e.clientY - drag[1]) * 0.008); drag = [e.clientX, e.clientY]; }
   });
   window.addEventListener('mouseup', () => { mouseDown = false; });
+  canvas.addEventListener('contextmenu', (e) => { if (flying) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!flying) return;
+    if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'map' && panel.items) {
       // a click on the map picks the nearest thing on it; a second click targets it
@@ -1031,7 +1049,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     get flying() { return flying; },
     get panel() { return panel; },
     start, end, takeHelm, boardSkiff, boardRover, step, renderer, profile, accept, setTarget, press: onKey,
-    sound, spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
+    sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
   };
