@@ -229,6 +229,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - A free camera over a plane: a grid through the point it turns round, every star on a stem to it (green above, red below, fainter with distance), the reach and fuel rings round you, the jump line, names that don't overlap. WASD (right stick) move over the plane, C and Space move down and up (X makes the right stick's up and down vertical), drag (left stick) turns round the middle, the wheel (LT, RT) zooms, click or A picks and picks again to set the jump, R (Y) back to where you are. The stars are found round wherever you look, only when the focus moves a few ly, and each star's details are looked up once (the old map searched 60 ly every frame).
 
+### Wreck materials on the radar (2026-11-29)
+
+- Every destroyed ship leaves materials to scoop (hull scrap, salvaged alloys, reactor parts, circuit salvage, drive coils, shield emitter shards; one more for every 40 m of hull), and a pirate its stolen cargo as before. All of it, and a salvage mission's canister, shows on the scanner as small plus signs, apart from the ships.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
