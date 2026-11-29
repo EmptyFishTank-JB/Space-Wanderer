@@ -32,7 +32,7 @@ export const SHIP_TYPES = {
     id: 'courser', name: 'Courser', maker: 'Meridian Drive Works', role: 'Multi-role', price: 38000, sold: true,
     spec: { vmax: 0.31, boost: 0.52, rev: 0.1, accel: 0.056, lat: 0.07, rates: [0.95, 0.55, 1.6], sc: true, box: [14, 19, 4.5], boxC: [0, 0, 0.2], clear: 0.004, name: 'the Courser', fuelK: 1.1 },
     armor: 1.05, shieldK: 1.05, dmgK: 1.15, cargo: 24, tank: 32, jump: { range: 28, maxFuel: 6 },
-    interior: false, skiff: false, rover: true, cockpit: 'courser', mesh: 'courser', len: 28, plant: 16, hatch: [0, -20, -1.5],
+    interior: false, skiff: false, rover: true, cockpit: 'courser', mesh: 'courser', len: 28, plant: 16, hatch: [0, -20, -1.5], roverAt: [-2, -12, -4.4],
     hardpoints: [{ id: 'hp_m_p', size: 'medium', muzzle: [9, -9, 0.4] }, { id: 'hp_m_s', size: 'medium', muzzle: [9, 9, 0.4] }, { id: 'hp_s_p', size: 'small', muzzle: [13, -3.2, -1.1] }, { id: 'hp_s_s', size: 'small', muzzle: [13, 3.2, -1.1] }],
     seat: [9.4, 0, 1.25],
     text: 'Fast, roomy and honest: four guns, a twenty-four tonne hold, a bay for the rover and a fair jump. Not the best at anything, good at everything.',

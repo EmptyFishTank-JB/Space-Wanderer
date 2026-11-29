@@ -402,8 +402,8 @@ its price and get half the old one's price back:
 - a wide-mouth fuel scoop
 - a mining laser
 
-The SHIPYARD tab at a station sells two smaller ships, flown alone from a
-cockpit (no traveler aboard, no decks to walk):
+The SHIPYARD tab at a station sells two smaller ships, flown alone (no
+traveler aboard), each with only the rooms a lone pilot needs:
 - the Kestrel (62,000 cr), a heavy fighter: two large guns, far more armor
   and shield than its size, the quickest in a turn, but a 19 ly jump and a
   four-tonne hold
@@ -415,9 +415,14 @@ outfit and cargo; a stored ship can be flown again from the same shipyard, or
 sold for 80% (the survey ship isn't yours to sell). Each ship has its own
 handling, tank, hold, drive and hardpoints, and its own cockpit, built in 3D
 round your seat: a canopy of several panes on struts and a console with its
-screens, lit by the star, that stays put as you look round. Esc in a docked
-Kestrel or Courser takes you down the gangway onto the concourse (and back up
-it into the cockpit); landed, out onto the ground. Both fly about the
+screens, lit by the star, that stays put as you look round. Esc gets you up
+out of the seat into the ship's rooms (in flight too: it holds its course):
+the Kestrel's cockpit, a passage, a suit locker and airlock, and a small
+hold; the Courser's cockpit, a passage, a cabin with a bunk, a table and a
+basin, the airlock, a hold and the rover bay. The cockpit room looks out
+through its canopy; E at the seat takes the helm again; E at the airlock's
+outer hatch takes you down the gangway onto the concourse, or out onto the
+ground; the Courser's rover goes down from its bay. Both ships fly about the
 stations among the other traffic.
 
 Out away from the station, the System

@@ -31,6 +31,7 @@ import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
 import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf } from './controls.js';
 import { concourseLayout } from '../walk/concourse.js';
+import { interiorLayout } from '../walk/shipint.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -172,7 +173,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   function end() {
     save();
-    if (walk.place !== 'ship') backAboard();
+    if (walk.place !== 'ship') { if (survey()) backAboard(); else walk.setPlace('ship'); }
     session = null; flying = null; panel = null;
     hooks.outside = null;
     walk.say('The autopilot has the helm again', 3);
@@ -203,6 +204,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     lastMode = s.ship.mode;
     const w = o.walk || {}, st = s.scene.station;
     if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
+    else if (!survey()) enterInterior('seat'); // a shipyard ship: its own rooms (where you stood is put back below)
     else walk.setPlace('ship');
     const wk = walk.here.walker;
     if (w.room && wk.world.rooms[w.room]) { wk.place(w.room, w.x, w.y); wk.yaw = w.yaw || 0; wk.pitch = w.pitch || 0; }
@@ -360,7 +362,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const shipPoint = (m) => { const s = W(session.ship); return v3.add(s.p, v3.mul(v3.add(v3.add(v3.mul(s.f, m[0]), v3.mul(s.r, m[1])), v3.mul(s.u, m[2])), 0.001)); };
   const onGround = () => session.ship.mode === 'landed' || session.ship.mode === 'docked';
   const bayPoint = () => shipPoint([SKIFF_AT[0], SKIFF_AT[1], onGround() ? BELLY + 1.6 : BELLY - 7]);
-  const liftPoint = () => shipPoint([ROVER_AT[0], ROVER_AT[1], BELLY]);
+  const liftPoint = () => (survey() ? shipPoint([ROVER_AT[0], ROVER_AT[1], BELLY]) : shipPoint(shipType().roverAt || [0, -10, -4]));
 
   /** Put a craft into the ship's frame of reference at a point fixed to the ship, turned as the ship is. */
   function besideShip(c, m) {
@@ -396,6 +398,35 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     helpUntil = now() + 8;
     say('The lift sets the rover down on the ground', 3);
   }
+  // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
+  const interiorName = () => `shipint:${shipType().id}`;
+  const inInterior = () => walk.place.startsWith('shipint:');
+  /** Into the small ship's rooms, at a spot (the seat, the airlock, the rover bay). */
+  function enterInterior(spot = 'seat') {
+    const L = interiorLayout(shipType());
+    walk.setPlace(interiorName(), L);
+    // the cockpit's forward wall is its canopy: the system outside, through the glass
+    const ck = walk.here.world.rooms[L.spots.seat.room];
+    if (ck && ck.openings && ck.openings.x1 && !ck.openings.x1.some((o) => o.kind === 'canopy')) ck.openings.x1.push({ kind: 'canopy', s0: 0.3, s1: ck.y[1] - ck.y[0] - 0.3, z0: 0.95, z1: ck.h - 0.12, win: { id: 'glass:canopy', name: 'Canopy', info: 'The canopy, and the system beyond it.' } });
+    const w = walk.here.walker, sp = L.spots[spot] || L.spots.seat;
+    w.place(sp.room, sp.x, sp.y); w.yaw = sp.yaw || 0; w.pitch = 0;
+  }
+  /** What E does in there: the helm at the seat, the outer hatch in the airlock, the rover in its bay. */
+  function interiorActions(s, wk, out) {
+    const sp = interiorLayout(shipType()).spots, id = wk.room.id, sh = session && session.ship;
+    const near = (q, r) => q && id === q.room && Math.hypot(wk.x - q.x, wk.y - q.y) < r;
+    if (near(sp.seat, 1.6)) out.push({ key: 'E', label: 'TAKE THE HELM', run: () => takeHelm(s) });
+    if (near(sp.outer, 2) && sh) {
+      if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
+    }
+    if (sp.roverbay && near(sp.roverbay, 2.6) && sh) {
+      if (session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself home and up its lift', 3); } });
+      else out.push({ key: 'E', label: 'BOARD THE ROVER', run: () => boardRover(s) });
+    }
+    return out;
+  }
+
   // ───────── the station's concourse ─────────
   /** Down the gangway from the pad onto the station's concourse. */
   function goConcourse(s) {
@@ -410,7 +441,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   function backAboard() {
     walk.setPlace('ship');
-    if (session && !survey()) { sound.play('clamp'); takeHelm(); walk.say(`Up the gangway and into the ${shipType().name}'s cockpit`, 3); return; }
+    if (session && !survey()) { sound.play('clamp'); enterInterior('lock'); walk.say(`Up the gangway and aboard the ${shipType().name}`, 3); return; }
     const r = world.rooms.airlock;
     if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; walker.pitch = 0; }
     sound.play('clamp');
@@ -463,7 +494,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const hatchPoint = () => (survey() ? shipPoint(HATCH) : shipPoint(shipType().hatch || [0, -15, -1]));
   function comeAboard(why) {
     session.suit = null; flying = null; panel = null;
-    if (!survey()) { sound.play('clamp'); takeHelm(); walk.say(why || `Up the ladder and into the ${shipType().name}'s cockpit`, 3); return; }
+    if (!survey()) { sound.play('clamp'); enterInterior('lock'); walk.say(why || 'Back aboard: the outer hatch cycles shut behind you', 3); return; }
     const r = world.rooms.airlock;
     if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.2); walker.yaw = Math.PI / 2; walker.pitch = 0; }
     sound.play('clamp');
@@ -472,6 +503,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function stow(kind) {
     session[kind] = null;
     flying = null; panel = null;
+    if (!survey()) { enterInterior(kind === 'rover' ? 'roverbay' : 'seat'); walk.say(kind === 'rover' ? 'The rover is back up its lift' : 'Back aboard', 3); return; }
     const room = kind === 'skiff' ? 'flyerbay' : 'roverbay', at = kind === 'skiff' ? SKIFF_AT : ROVER_AT;
     const r = world.rooms[room];
     if (r) { walker.place(room, Math.max(r.x[0] + 0.6, Math.min(r.x[1] - 0.6, at[0] - 5)), Math.max(r.y[0] + 0.6, Math.min(r.y[1] - 0.6, at[1]))); walker.yaw = 0; walker.pitch = -0.1; }
@@ -519,6 +551,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);
+    if (inInterior()) return interiorActions(s, wk, out);
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
       if (session && session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself back and up its lift', 3); } });
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' ? 'BOARD THE ROVER' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
@@ -2289,10 +2322,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'leave': {
         if (c.kind === 'suit') return command('aboard');
         if (flying === 'ship' && !survey()) {
-          // no decks to walk: down the gangway, or out onto the ground; in flight, you stay strapped in
-          if (c.mode === 'docked' && sc.station) { flying = null; session.look = null; panel = null; goConcourse(); save(); return; }
-          if (c.mode === 'landed' && c.fr.kind === 'spin') { session.look = null; goOutside(); return; }
-          return say(`Strapped in: the ${typeOf(c.type).name} has no decks to walk. Dock or land first`, 3);
+          // up out of the seat, into its few rooms; in flight it holds its course
+          flying = null; session.look = null; panel = null; enterInterior('seat'); save();
+          walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is aft, to port` : 'You leave the seat. The ship holds its course', 3);
+          return;
         }
         if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
         const h = nearHome(c);
