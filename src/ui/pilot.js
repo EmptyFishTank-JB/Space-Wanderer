@@ -261,6 +261,21 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const label = b.kind === 'star' ? 'the star' : `${String(b.type || b.kind).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`;
     return { name: b.name, kind: b.kind, kindLabel: label, p: b.c, R: b.R };
   }
+  /** The world (or the star) between a point and a target, if the line to it passes through one before getting there. */
+  function occluder(sc, P, T, targetId) {
+    const D = v3.sub(T, P), L = v3.len(D);
+    if (L < 1e-9) return null;
+    const dir = v3.mul(D, 1 / L);
+    let best = null;
+    for (const b of sc.bodies) {
+      if (b.id === targetId) continue;
+      const d = v3.sub(b.c, P), t = v3.dot(d, dir), m2 = v3.dot(d, d) - t * t, R = b.R * 0.999;
+      if (m2 >= R * R) continue;
+      const s1 = t - Math.sqrt(R * R - m2); // where the line goes into it
+      if (s1 > 0 && s1 < L - 0.05 && (!best || s1 < best.s)) best = { name: b.name, s: s1 };
+    }
+    return best;
+  }
   /** Everything worth flying to, nearest first: { id, name, kind, d, mission? }. */
   function navEntries(from) {
     const sc = session.scene, out = [];
@@ -1044,6 +1059,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function hudOpts(c, cam) {
     const sc = session.scene, cw = W(c).p;
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.map((m) => ({ ...m, age: session.t - m.t })) };
+    // a target round the far side of a world: marked as such
+    if (o.target && o.target.p) { const occ = occluder(sc, cam.p, o.target.p, session.target); if (occ) o.target = { ...o.target, behind: occ.name }; }
     const st = sc.station;
     if (st) {
       const fr = stationFrame(st, sc.t), d = v3.len(v3.sub(cw, st.c));

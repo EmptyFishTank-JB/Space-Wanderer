@@ -7,7 +7,7 @@ import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL } from './craft.js';
 
-const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130];
+const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
 
 /** A distance, the way a pilot reads it. */
@@ -188,8 +188,13 @@ export function drawHud(ctx, o) {
   if (tg) {
     const d = v3.len(v3.sub(tg.p, W0));
     const s = screenOf(cam, tg.p);
-    if (s.on) { const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * tg.R) / Math.max(1e-6, s.z))) + 2 : 6; brackets(ctx, s.x, s.y, rr, AMBER); }
-    else rimArrow(ctx, s.a, AMBER, null);
+    // round the far side of a world: in a cooler color, dimmer, and saying so
+    const tc = tg.behind ? FAR : AMBER;
+    if (s.on) {
+      const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * tg.R) / Math.max(1e-6, s.z))) + 2 : 6;
+      brackets(ctx, s.x, s.y, rr, tc, tg.behind ? 0.75 : 1);
+      if (tg.behind) { const lab = `BEHIND ${tg.behind.toUpperCase()}`; text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + rr + 3, FAR, 0.85); for (let a = 0; a < 8; a++) px(ctx, FAR, s.x + Math.cos(a * 0.785) * 2, s.y + Math.sin(a * 0.785) * 2, 0.8); }
+    } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
     const l = [tg.name.toUpperCase().slice(0, 30), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 30), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
     const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
