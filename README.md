@@ -273,7 +273,8 @@ lives there and whether it can be scooped.
 | zoom | the wheel, `+` `-` | LT out, RT in |
 | show only some | `Tab`, `Shift`+`Tab` | RB, LB |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
-| set the jump, jump | `Enter`, `K` | A twice, BACK |
+| plot a route (its first hop the jump), clear it | `Enter`, `X` | A twice |
+| the picked star's system map | `2` | Y+D-RIGHT |
 | back to where you are | `H` | Y |
 
 Invert Y flips the turning too. Picking a star glides the plane to its
@@ -292,6 +293,14 @@ coordinates, the jump and its fuel, and for an inhabited system its faction,
 government, security, economy and population, the minor factions that share
 it with their influence and state (the controlling one starred), its worlds,
 its station and settlement, and whether it can be scooped.
+
+`Enter` (A twice on the controller) plots a route to the picked star, one jump
+or many: hops the drive can make, round the rifts, by scoopable stars where it
+can. It's drawn on the map solid while your fuel lasts and dashed past where
+the tank runs dry (from there you'll need to scoop or refuel at a station),
+with the scoopable stops marked. The first hop is set as your jump, and each
+arrival sets the next. `X` clears the route. `2` (Y+D-RIGHT) opens the picked
+star's system map, its worlds and ports, and `Esc` brings you back.
 
 Pick a star and `Enter` to set it. Its jump
 marker (a diamond) then shows where it lies in your sky: turn to face it (within

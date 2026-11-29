@@ -271,6 +271,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Picking a star glides the grid plane to its height; back to you glides home.
 - Zoomed out past 120 ly, out to 8,000: the factions' settled regions over a haze of the stars' density.
 
+### Routes, and other systems' maps (2026-11-29)
+
+- Route plotting on the galaxy map (`src/space/route.js`): a weighted A* across the stars within the drive's reach, round the rifts, a little in favor of scoopable stars. The fuel followed along it: drawn solid while the tank lasts, dashed past where it runs dry, the scoopable stops marked. The first hop is the jump; each arrival on the route sets the next; the HUD shows the jumps left. Saved with the game.
+- A picked star's system map, from the galaxy map (2, or Y+D-right), and back with Esc.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

@@ -187,6 +187,17 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
       for (let k = 0; k < 6; k++) { const a = t0 + (k * Math.PI) / 3; px(ctx, fc, q.x + Math.cos(a) * rr, q.y + Math.sin(a) * rr * 0.8, s.reach ? 0.75 : 0.35); }
     }
   }
+  // the plotted route: solid where the tank covers it, dashed past where the fuel runs out; the stops, the scoopable ones marked
+  if (gal.route) {
+    let prev = here;
+    gal.route.stops.forEach((st) => {
+      if (st.fueled) seg(prev, st.pos, [240, 190, 90], 0.9);
+      else for (let k = 0; k < 8; k += 2) seg(prev.map((v, i) => v + (st.pos[i] - v) * (k / 8)), prev.map((v, i) => v + (st.pos[i] - v) * ((k + 1) / 8)), [230, 120, 80], 0.85);
+      const q = proj(st.pos);
+      if (q) { rect(ctx, st.fueled ? [240, 190, 90] : [230, 120, 80], Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, 0.9); if (st.scoop) px(ctx, [120, 220, 255], q.x, q.y + 3); }
+      prev = st.pos;
+    });
+  }
   // where you are, the jump, the pick
   const hq = proj(here);
   if (hq) { rect(ctx, GREEN, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, GREEN, hq.x + dx, hq.y + dy); text(ctx, 'YOU', hq.x + 4, hq.y + 2, GREEN); }
@@ -211,14 +222,18 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.filter && gal.filter !== 'ALL STARS') { const fl = `SHOWING: ${gal.filter}`; text(ctx, cut(fl, 52), Math.max(4, MW - 4 - textWidth(cut(fl, 52))), 3, AMBER); }
-  if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, 19, DIM);
+  if (gal.route) {
+    const R = gal.route, l = `ROUTE ${R.name.toUpperCase()}: ${R.jumps} JUMPS, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
+    text(ctx, cut(l, 52), 4, 19, AMBER);
+  }
+  if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 27 : 19, DIM);
   panel(ctx, 214, 14, 102, 150, 0.85);
   if (sel && sel.lines) {
     let yy = 18;
     sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > 156) return; text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
   } else text(ctx, 'PICK A STAR', 218, 18, DIM);
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM', 'CLICK PICK  UP/DOWN NEXT  ENTER SET JUMP  K JUMP  H YOU  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB SHOW', 'CLICK PICK  ENTER PLOT ROUTE  X CLEAR IT  2 ITS SYSTEM  H YOU  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
 }
 

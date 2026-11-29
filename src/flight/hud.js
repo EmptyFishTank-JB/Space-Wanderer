@@ -134,6 +134,7 @@ export function drawHud(ctx, o) {
   if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
   if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? (c.kind === 'ship' && c.mode === 'normal' ? 'GEAR DOWN: LANDING' : 'GEAR DOWN') : 'GEAR UP', c.gear ? AMBER : DIM]);
+  if (o.route) flags.push([`ROUTE: ${o.route.left} JUMP${o.route.left === 1 ? '' : 'S'} TO ${o.route.name.toUpperCase()}`, BLUE]);
   if (o.freeLook) flags.push(['FREE LOOK', BLUE]);
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
   if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
