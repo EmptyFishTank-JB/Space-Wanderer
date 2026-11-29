@@ -123,7 +123,9 @@ lights, and in the hangar deck plates with scuffs and stains, tall wall panels
 with lit control windows, and a grated ceiling. On a
 world the ground is a mesh with real relief (the same ground the landing gear
 and the rover's wheels stand on), with atmospheres that fill the sky once
-you're down in them. The ship's windows show where it actually is, so you
+you're down in them. An earth-like world's seas lie flat at sea level, the
+land standing above them: the ship won't set down on open water (find the
+shore), and the rover and your suit stop at the water's edge. The ship's windows show where it actually is, so you
 can leave the helm and walk the ship in supercruise, or sit on a pad and look
 out at the hangar. (At `/?wanderer` a flight is a sandbox beside the voyage
 instead, which carries on in the cameras unchanged; `Q` at the helm hands it
@@ -452,8 +454,9 @@ screens, lit by the star, that stays put as you look round. Esc gets you up
 out of the seat into the ship's rooms (in flight too: it holds its course):
 the Kestrel's cockpit, a passage, a suit locker and airlock, and a small
 hold; the Courser's cockpit, a passage, a cabin with a bunk, a table and a
-basin, the airlock, a hold and the rover bay. The cockpit room looks out
-through its canopy; E at the seat takes the helm again; E at the airlock's
+basin, the airlock, a hold and the rover bay. Walking the cockpit room you
+see its cockpit as it is from the seat (the console, the canopy's frame and
+the system beyond), from where you stand; E at the seat takes the helm again; E at the airlock's
 outer hatch takes you down the gangway onto the concourse, or out onto the
 ground; the Courser's rover goes down from its bay. Both ships fly about the
 stations among the other traffic.

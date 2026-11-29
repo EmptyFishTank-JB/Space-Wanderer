@@ -830,11 +830,14 @@ export class SpaceRenderer {
   cockpit(o) {
     const R = this.R, { cam } = o, ck = o.cockpit;
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
-    const toW = (p) => [ck.f[0] * p[0] + ck.r[0] * p[1] + ck.u[0] * p[2], ck.f[1] * p[0] + ck.r[1] * p[1] + ck.u[1] * p[2], ck.f[2] * p[0] + ck.r[2] * p[1] + ck.u[2] * p[2]];
+    // (ck.off: the seat's eye from yours, m in the ship's frame, when you stand in the cockpit rather than sit in it)
+    const o3 = ck.off || [0, 0, 0];
+    const rot = (p) => [ck.f[0] * p[0] + ck.r[0] * p[1] + ck.u[0] * p[2], ck.f[1] * p[0] + ck.r[1] * p[1] + ck.u[1] * p[2], ck.f[2] * p[0] + ck.r[2] * p[1] + ck.u[2] * p[2]];
+    const toW = (q) => rot([q[0] + o3[0], q[1] + o3[1], q[2] + o3[2]]);
     const L = ck.L || [0, 0, 1], lamp = ck.lampK || 0;
     for (const q of ck.mesh) {
       const pts = q.pts.map(toW);
-      let n = q.n ? toW(q.n) : v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]));
+      let n = q.n ? rot(q.n) : v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]));
       const nl = v3.len(n) || 1;
       n = v3.mul(n, 1 / nl);
       const facing = v3.dot(n, pts[0]); // < 0: toward the eye
