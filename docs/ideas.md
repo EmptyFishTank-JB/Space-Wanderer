@@ -352,6 +352,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - The full-spectrum scanner (`'`, Y+RB; `src/flight/explore.js`): a discovery scan (Space, A) lays the system's worlds out as signals along a band, colored by kind; tune the needle onto one (A/D, the left stick, slower as a signal comes in) and resolve it (Space, 1.2 s on it), the world drawn in the viewer with its name and kind. A close pass (within 0.6 radii, nine seconds, slower in supercruise) maps a world in detail. The record keeps each system's charting until sold at a station's CARTOGRAPHICS tab: by kind (earth-like 64,000 cr down to rocky 1,100), mapped ×3.5, first to chart an uninhabited system ×1.5, scanned from the survey ship ×1.5. The galaxy map's system panel shows what you've charted.
 
+### Missions with the new content (2026-11-29)
+
+- Three more jobs on each board (`board(scene, port, mt, ctx)`, from their own hash so the old six are unchanged): mining (N t of an ore to the issuer, checked against the hold and taken on hand-in), bounty hunts (a named pirate in a Kestrel at a signal off a world, there when you come within 12 km and again if it gets away; destroy it, hand in where you took it), war contracts where the system is at war (destroy N of the enemy faction's ships while fighting for the contract's side), and deliveries (N t of something made here, loaded into the hold as mission cargo on acceptance, to a station in another system within 25 ly, 8 to 24 hours to do it, handed in at the destination). Mission cargo can't be sold or jettisoned and goes when the mission does. ACTIVE's Enter on a mission elsewhere plots the route to it. The services lists scroll.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

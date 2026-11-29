@@ -84,7 +84,7 @@ export function buyOne(p, row, max) {
 }
 /** Sell a tonne from the hold: the oldest bought of it. Returns { msg, profit }. */
 export function sellOne(p, row) {
-  const i = (p.cargo || []).findIndex((x) => x.name === row.name);
+  const i = (p.cargo || []).findIndex((x) => x.name === row.name && x.kind !== 'mission'); // a mission's cargo isn't yours to sell
   if (i < 0) return { msg: `No ${row.name} in the hold` };
   const [item] = p.cargo.splice(i, 1);
   p.credits += row.sell;

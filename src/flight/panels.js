@@ -530,8 +530,11 @@ export function drawServices(ctx, svc, ui) {
   const tab = TABS[ui.tab];
   const listRows = (items, fmt) => {
     ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel || 0));
-    items.slice(0, 8).forEach((it, i) => {
-      const on = ui.focus === 'list' && i === ui.sel;
+    // eight at a time, scrolling with the selection
+    const top = Math.max(0, Math.min(items.length - 8, ui.sel - 4));
+    if (items.length > 8) { const t = `${ui.sel + 1}/${items.length}`; text(ctx, t, X + 240 - textWidth(t), Y + 64, DIM); }
+    items.slice(top, top + 8).forEach((it, i0) => {
+      const i = i0, on = ui.focus === 'list' && top + i0 === ui.sel;
       if (on) rect(ctx, [40, 70, 60], X - 2, Y + i * 8 - 1, 244, 8, 0.9);
       const [l, r, col] = fmt(it);
       text(ctx, cut(l, 46), X, Y + i * 8, col || WHITE);
@@ -563,10 +566,11 @@ export function drawServices(ctx, svc, ui) {
     } else if (it && !h) { wrap(it.text, 60).slice(0, 3).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `+${it.stand} STANDING · FROM ${it.issuer.name.toUpperCase()}`, X, Y + 96, DIM); }
     text(ctx, ui.focus === 'list' ? (svc.ready.length ? 'ENTER HAND IN AND BE PAID' : 'LEFT: BACK') : `ENTER OR RIGHT: ${svc.ready.length} TO HAND IN`, X, Y + 136, AMBER);
   } else if (tab === 'ACTIVE') {
-    const it = listRows(svc.active, (m) => [m.title.toUpperCase(), m.system !== svc.system ? 'ELSEWHERE' : m.ready ? 'READY: HAND IN' : m.stage === 'return' ? 'GO BACK' : 'UNDER WAY', m.ready ? GREEN : WHITE]);
+    const away = (m) => (m.kind === 'delivery' ? m.dest.system !== svc.system : m.system !== svc.system);
+    const it = listRows(svc.active, (m) => [m.title.toUpperCase(), away(m) ? (m.kind === 'delivery' ? `TO ${m.dest.sysName.toUpperCase()}` : 'ELSEWHERE') : m.ready ? 'READY: HAND IN' : m.stage === 'return' ? 'GO BACK' : m.kind === 'cz' ? `${m.kills}/${m.need} SHIPS` : 'UNDER WAY', m.ready ? GREEN : WHITE]);
     if (it) { wrap(it.text, 60).slice(0, 4).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `${Math.max(0, Math.round((it.deadline - svc.mt) / 60))} MIN LEFT · ${it.reward.toLocaleString('en-US')} CR · FROM ${it.issuer.name.toUpperCase()}`, X, Y + 104, DIM); }
     if (!svc.active.length) text(ctx, 'NO MISSIONS IN HAND', X, Y, DIM);
-    text(ctx, ui.focus === 'list' ? 'ENTER SET AS TARGET  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS', X, Y + 136, AMBER);
+    text(ctx, ui.focus === 'list' ? 'ENTER TARGET IT (ELSEWHERE: PLOT THE ROUTE)  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS', X, Y + 136, AMBER);
   } else if (tab === 'OUTFIT') {
     const rows = outfitRows(profile);
     ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));

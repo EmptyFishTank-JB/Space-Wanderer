@@ -38,7 +38,7 @@ import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
-import { zonesIn, CZ, newFight, shipLost } from '../flight/conflict.js';
+import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
@@ -278,7 +278,21 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.mode === 'landed' && sh.atBase) return sh.atBase;
     return null;
   }
-  const missionsHere = () => profile.missions.filter((m) => m.system === session.systemId);
+  const missionHere = (m) => (m.kind === 'delivery' ? m.dest.system === session.systemId : m.system === session.systemId);
+  const missionsHere = () => profile.missions.filter(missionHere);
+  /** What the board needs to offer the new kinds: the ores, the war, the ports in reach in other systems, what's made here, the hold. */
+  function missionCtx() {
+    const seed = session.seed, sys = session.systemId;
+    if (!session.nearbyPorts || session.nearbyPorts.sys !== sys) {
+      const list = neighbors(seed, session.scene.sys.pos, 25, data.space).filter((x) => x.id !== sys).map((x) => ({ x, st: stationIn(seed, x.id, data.space) })).filter((o) => o.st)
+        .map(({ x, st }) => ({ id: x.id, name: systemName(seed, x.id), portId: st.id, portName: st.name, d: Math.hypot(...x.pos.map((v, i) => v - session.scene.sys.pos[i])) })).slice(0, 12);
+      session.nearbyPorts = { sys, list };
+    }
+    const tr = tradeSummary(economiesOf(systemProfile(seed, sys, data.space)));
+    return { ores: ORES, war: warIn(seed, sys, data.space), nearby: session.nearbyPorts.list, goods: tr.exports, hold: cargoMax() };
+  }
+  /** The hold as counts by name (your own cargo, not what a mission's given you to carry). */
+  const holdCounts = () => (profile.cargo || []).filter((x) => x.kind !== 'mission').reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {});
 
   function targetInfo(id) {
     const sc = session.scene;
@@ -294,7 +308,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
-      if (!m || m.system !== session.systemId) return null;
+      if (!m || !missionHere(m)) return null;
+      if (m.kind === 'cz' && m.stage === 'go') { const z = (session.zones || [])[0]; return z ? { name: z.name, kind: 'mission', kindLabel: `mission: fight for ${m.side} (${m.kills}/${m.need})`, p: z.p, R: 0 } : null; }
       const ns = nextStep(sc, m, portPoint);
       return ns && ns.p ? { name: ns.name, kind: 'mission', kindLabel: ns.kindLabel, p: ns.p, R: ns.R } : null;
     }
@@ -869,7 +884,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
     advance(sc, session.mt0 + session.t);
     // the mission signals a ship can drop out right beside
-    sc.signals = missionsHere().filter((m) => m.kind === 'salvage' && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: 'Canister signal' }));
+    sc.signals = missionsHere().filter((m) => (m.kind === 'salvage' || m.kind === 'bounty') && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: m.kind === 'bounty' ? `${m.prey.name}'s signal` : 'Canister signal' }));
     // the resource extraction sites in the rings: places to drop out at too
     session.sites = sitesInSystem(sc);
     for (const st of session.sites) sc.signals.push({ p: st.p, name: st.name });
@@ -1051,6 +1066,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) drop(n++, ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)], 300 + Math.round(Math.random() * 9) * 100, 'cargo', 0.06);
         for (let i = 0; i < 1 + Math.floor(f.cls.len / 40) + Math.floor(Math.random() * 2); i++) drop(n++, ['Hull scrap', 'Salvaged alloys', 'Reactor parts', 'Circuit salvage', 'Drive coils', 'Shield emitter shards'][Math.floor(Math.random() * 6)], 120 + Math.round(Math.random() * 12) * 40, 'material', 0.1);
         if (f.role === 'combatant' && f.lastBy === sh && !session.czSide && session.zone) joinSide(f.side === 'a' ? 'b' : 'a'); // a kill picks your side too
+        if (f.missionId && f.lastBy === sh) { const m = profile.missions.find((x) => x.id === f.missionId); if (m) m.killed = true; }
         if (f.role === 'combatant') combatantLost(f, f.lastBy === sh);
         if (f.lastBy === sh && f.role === 'combatant' && session.czSide && f.side !== session.czSide) { profile.kills = (profile.kills || 0) + 1; save(); }
         else if (f.lastBy === sh) {
@@ -1166,6 +1182,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!z) return;
     const fight = session.fights[z.id];
     if (byMe && session.czSide && f.side !== session.czSide) {
+      // a war contract for this side: one more of theirs
+      for (const m of missionsHere()) if (m.kind === 'cz' && m.stage === 'go' && m.side === z[session.czSide] && m.enemy === f.faction) { m.kills++; if (m.kills < m.need) comm('you', `War contract: ${m.kills} of ${m.need}`); }
       const amt = CZ[z.intensity].bond;
       (profile.bonds = profile.bonds || []).push({ system: session.systemId, faction: z[session.czSide], amount: amt });
       fight.mine++;
@@ -1481,12 +1499,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The missions in hand: has any moved on? */
   function missionStep() {
     const sc = session.scene, mt = sc.mt;
+    bountyStep();
     const crafts = [];
     for (const kind of ['ship', 'skiff', 'rover']) { const c = session[kind]; if (c && !c.launch) crafts.push({ c, w: W(c).p, v: c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v) }); }
     for (const m of [...profile.missions]) {
-      const here = m.system === session.systemId;
+      const here = missionHere(m);
       if (!here && mt <= m.deadline) continue;
-      const r = check(sc, m, here ? crafts : [], here ? session.at : null, mt);
+      const r = check(sc, m, here ? crafts : [], here ? session.at : null, mt, { hold: holdCounts(), system: session.systemId });
+      if (r === 'killed') { comm('you', `${m.prey.name} is dead. Back to ${m.issuer.name} for the reward.`); say('Bounty target destroyed: hand it in where you took it', 4); save(); }
+      if (r === 'fought') { comm(m.side, `That's ${m.need} of theirs. Report back to ${m.issuer.name}.`); say('War contract done: hand it in where you took it', 4); save(); }
       if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
       else if (r === 'collected') { comm('you', m.kind === 'salvage' ? `Canister aboard. Back to ${m.issuer.name}.` : `Core sample taken. Back to ${m.issuer.name}.`); say(m.kind === 'salvage' ? 'Canister scooped' : 'Sample taken', 3); save(); }
       else if (r === 'complete') {
@@ -1496,11 +1517,33 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         say('Mission done: hand it in at Services > Hand in', 5);
         save();
       }
-      else if (r === 'expired') { profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2); comm(m.issuer.name, `Too late for "${m.title}". We gave it to someone else.`); save(); }
+      else if (r === 'expired') { dropMissionCargo(m); profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2); comm(m.issuer.name, `Too late for "${m.title}". We gave it to someone else.`); save(); }
+    }
+  }
+  /** A bounty's quarry: waiting at its signal, and there when you come within a few km of it (again, if it got away). */
+  function bountyStep() {
+    const sc = session.scene, sh = session.ship;
+    if (sh.mode !== 'normal') return;
+    for (const m of missionsHere()) {
+      if (m.kind !== 'bounty' || m.stage !== 'go' || session.fighters.some((f) => f.missionId === m.id)) continue;
+      const gp = goalPoint(sc, m), w = W(sh).p;
+      if (!gp || v3.len(v3.sub(gp, w)) > 12) continue;
+      const dir = v3.norm(v3.sub(gp, w));
+      const f = makeFighter(sc, 'pirate', `${m.id}:prey`, sh, dir, Math.max(1.5, v3.len(v3.sub(gp, w))), v3.mul(dir, -1), SHIP_CLASSES.find((c) => c.id === 'kestrel'));
+      Object.assign(f, { missionId: m.id, name: m.prey.name, bounty: m.prey.bounty, wanted: true, dmgK: 0.55 });
+      session.fighters.push(f);
+      session.target = f.id;
+      comm(m.prey.name, ['So they sent you. They always send someone.', 'Turn around, pilot. This is not your fight.', 'I know that ship. I know what it costs to fix.'][Math.floor(Math.random() * 3)]);
+      say(`${m.prey.name}: the bounty target`, 3);
     }
   }
   /** Hand a finished mission in: the pay, the standing, and what it came to, shown on the services panel. */
   function complete(m) {
+    if (m.kind === 'mining') {
+      if ((holdCounts()[m.ore] || 0) < m.qty) { if (panel) note(`You need ${m.qty} t of ${m.ore} in the hold`); return; }
+      let n = m.qty; profile.cargo = profile.cargo.filter((x) => !(n > 0 && x.name === m.ore && x.kind !== 'mission' && n-- > 0));
+    }
+    dropMissionCargo(m);
     profile.missions = profile.missions.filter((x) => x !== m);
     pay(profile, m.reward); profile.done++;
     adjustStanding(profile, m.issuer.faction, m.stand);
@@ -1509,9 +1552,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel) panel.handed = { title: m.title, reward: m.reward, stand: m.stand, faction: m.issuer.faction, credits: profile.credits, at: now() };
     save();
   }
+  /** A mission's own cargo out of the hold (delivered, abandoned, or run out of time). */
+  const dropMissionCargo = (m) => { profile.cargo = (profile.cargo || []).filter((x) => x.mission !== m.id); };
   function accept(m) {
     if (profile.missions.some((x) => x.id === m.id)) return 'Already in hand';
     if (profile.missions.length >= MAX_MISSIONS) return `You can carry ${MAX_MISSIONS} at a time`;
+    if (m.kind === 'delivery') {
+      const free = cargoMax() - (profile.cargo || []).length;
+      if (free < m.qty) return `Not enough room in the hold: ${m.qty} t needed, ${free} t free`;
+      for (let i = 0; i < m.qty; i++) (profile.cargo = profile.cargo || []).push({ name: m.commodity, value: 0, kind: 'mission', mission: m.id });
+    }
     profile.missions.push({ ...m });
     setTarget(`mission:${m.id}`);
     save();
@@ -1771,7 +1821,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
     const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
-    return { carto: atStation ? carto : null, market: marketHere(), held: (profile.cargo || []).reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {}), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    return { carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -1785,7 +1835,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, here = W(session[flying] || session.ship).p;
     if (it.port) {
       const pt = portList().find((p) => p.id === (it.base ? it.id : sc.station.id));
-      const work = board(sc, pt, sc.mt).length;
+      const work = board(sc, pt, sc.mt, missionCtx()).length;
       return [it.name, it.base ? 'settlement' : 'station', `${factionName(pt.faction)}`, pt.label, `${work} jobs on the board`, fmtDist(v3.len(v3.sub(portPoint(pt.id), here)))];
     }
     const b = it.b, sim = b.b || {};
@@ -1905,9 +1955,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
     const nav = navEntries(from).map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
     const missions = profile.missions.map((m) => ({
-      id: `mission:${m.id}`, here: m.system === session.systemId, title: m.title,
-      status: m.system !== session.systemId ? 'elsewhere' : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : 'under way',
-      col: m.ready ? C_GREEN : m.system !== session.systemId ? C_DIM : C_WHITE, reward: m.reward,
+      id: `mission:${m.id}`, here: missionHere(m), title: m.title,
+      status: !missionHere(m) ? (m.kind === 'delivery' ? `to ${m.dest.sysName}` : 'elsewhere') : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : m.kind === 'cz' ? `${m.kills}/${m.need}` : 'under way',
+      col: m.ready ? C_GREEN : !missionHere(m) ? C_DIM : C_WHITE, reward: m.reward,
       left: m.ready ? `ready: hand it in at ${portName(m.ready)}` : `${Math.max(0, Math.round((m.deadline - sc.mt) / 60))} min left`,
       from: `from ${m.issuer.name}${m.system !== session.systemId ? ` in ${systemName(session.seed, m.system)}` : ''}`, text: m.text,
     }));
@@ -1954,7 +2004,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       [['PILOT', null], ['CREDITS', profile.credits.toLocaleString('en-US')], ['RANK', rk.name], ['NEXT RANK', rk.next ? `${rk.toNext.toLocaleString('en-US')} cr` : '-'], ['LEGAL HERE', wanted ? 'wanted' : 'clean', wanted ? C_RED : C_GREEN],
         ['NOTORIETY', `${profile.notoriety || 0}`], ['KILLS', `${profile.kills || 0}`], ['MISSIONS', `${profile.done || 0} done`], ['FAILED', `${profile.failed || 0}`], ['JUMPS', `${profile.jumps || 0}`], ['SYSTEM', sc.sys.name]],
     ];
-    const held = [...cargo.map((x, i) => ({ ...x, i })), ...profile.missions.filter((m) => m.kind === 'courier' || m.kind === 'passenger' || (m.kind === 'salvage' && m.stage === 'return')).map((m) => ({ name: m.kind === 'passenger' ? `Passenger: ${m.title.replace(/^Passage: /, '')}` : m.title, mission: true }))];
+    const held = [...cargo.map((x, i) => ({ ...x, i, ...(x.kind === 'mission' ? { mission: true, name: `${x.name} (mission)` } : {}) })), ...profile.missions.filter((m) => m.kind === 'courier' || m.kind === 'passenger' || (m.kind === 'salvage' && m.stage === 'return')).map((m) => ({ name: m.kind === 'passenger' ? `Passenger: ${m.title.replace(/^Passage: /, '')}` : m.title, mission: true }))];
     const tab = RIGHT_TABS[panel.tab || 0];
     const hint = pad.connected
       ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'MODULES' ? `${L('menu.choose')} POWER  ` : tab === 'INVENTORY' ? `${L('menu.choose')} JETTISON  ` : tab === 'FUNCTIONS' ? `${L('menu.choose')} SWITCH  ` : ''}${L('menu.back')} CLOSE`
@@ -2155,9 +2205,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     else if (k === 'Enter' && list[panel.sel]) {
       if (TABS[panel.tab] === 'MISSIONS') note(accept(list[panel.sel]));
       else if (TABS[panel.tab] === 'HAND IN') { complete(list[panel.sel]); panel.sel = 0; }
-      else { const m = list[panel.sel]; if (m.system === session.systemId) { setTarget(`mission:${m.id}`); note(`Target: ${m.title}`); } else note('That one is in another system'); }
+      else {
+        const m = list[panel.sel];
+        if (missionHere(m)) { setTarget(`mission:${m.id}`); note(`Target: ${m.title}`); }
+        else {
+          // in another system: the route there, on the galaxy map
+          const to = m.kind === 'delivery' ? m.dest.system : m.system, st = starById(session.seed, to, data.space);
+          if (st) { setJump({ id: to, pos: st.pos, cls: st.cls, name: systemName(session.seed, to) }); note(`Route plotted to ${systemName(session.seed, to)}`); }
+          else note('That one is in another system');
+        }
+      }
     } else if ((k === 'Delete' || k === 'Backspace') && TABS[panel.tab] === 'ACTIVE' && list[panel.sel]) {
       const m = list[panel.sel];
+      dropMissionCargo(m);
       profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -1);
       note(`Abandoned: ${m.title}`); save();
     }
