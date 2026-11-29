@@ -33,7 +33,7 @@ import { concourseLayout } from '../walk/concourse.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
-import { trafficAt, padsBusy } from '../flight/traffic.js';
+import { trafficAt, padsBusy, supercruiseAt } from '../flight/traffic.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows } from '../flight/panels.js';
@@ -254,6 +254,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : 'a canister from the wreck: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
+    if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
@@ -289,6 +290,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const b of sc.bases) add(b.id, 'settlement');
     for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
+    for (const n of session.scShips || []) if (v3.len(v3.sub(n.p, from)) < 6e6) add(n.id, 'ship');
     for (const f of session.fighters) add(f.id, f.role);
     for (const l of session.loot) add(l.id, 'cargo');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
@@ -704,10 +706,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else {
         if (k('w')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
         if (k('s')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
-        // the controller: the bumpers hold it up and down (not landing: then they roll), the left stick's forward and back moves it (not switched to thrust)
-        const landing = me.kind === 'ship' && me.gear && me.mode === 'normal';
-        const rate = gp ? (!landing && cheld('ship.thrUp') ? 1 : 0) - (!landing && cheld('ship.thrDown') ? 1 : 0) + (session.altFlight ? 0 : -caxis('ship.ahead')) : 0;
-        if (Math.abs(rate) > 0.05) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, Math.min(1, me.throttle + rate * dt * 0.8));
+        // the controller: the bumpers hold it up and down, and it stays where they leave it (not landing: then they roll);
+        // the left stick's forward and back is a sprung throttle, as far as it's pushed, back to nothing when let go (not switched to thrust)
+        const landing = me.kind === 'ship' && me.gear && me.mode === 'normal', low = me.mode === 'super' ? 0 : -0.4;
+        const rate = gp ? (!landing && cheld('ship.thrUp') ? 1 : 0) - (!landing && cheld('ship.thrDown') ? 1 : 0) : 0;
+        if (Math.abs(rate) > 0.05) { me.throttle = Math.max(low, Math.min(1, me.throttle + rate * dt * 0.8)); session.stickThr = false; }
+        const st = gp && !session.altFlight ? -caxis('ship.ahead') : 0;
+        if (Math.abs(st) > 0.05) { me.throttle = Math.max(low, Math.min(1, st >= 0 ? st : st * 0.4)); session.stickThr = true; }
+        else if (session.stickThr) { me.throttle = 0; session.stickThr = false; }
       }
     }
     const wasAt = session.at, sh = session.ship;
@@ -1016,6 +1022,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function traffic() {
     const sc = session.scene;
     session.traffic = trafficAt(sc, sc.t).filter((n) => !session.diverted.has(n.k));
+    session.scShips = supercruiseAt(sc, sc.mt, session.systemId); // ships crossing the system in supercruise, on their own errands
     const st = sc.station;
     if (!st) return;
     const hear = v3.len(v3.sub(W(session.ship).p, st.c)) < 80;
@@ -1141,7 +1148,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), target: session.target, orbits: showOrbits,
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }

@@ -834,6 +834,8 @@ export class SpaceRenderer {
       const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
       if (seen) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glow(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
     }
+    // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
+    for (const sh of o.scShips || []) this.streak(ctx, o, sh);
     // ships blowing up
     for (const b of o.booms || []) this.boom(ctx, o.cam, b);
     // ships jumping in and out: a flash where they come and go
@@ -854,6 +856,30 @@ export class SpaceRenderer {
     if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
     if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
     void air;
+  }
+
+  /** A ship in supercruise: a bright head and a tail of dust behind it, longer the faster it goes; behind nearer things, hidden. */
+  streak(ctx, o, sh) {
+    const cam = o.cam, d = v3.len(v3.sub(sh.p, cam.p));
+    if (d < 40 || d > 6e6) return;
+    const q = SpaceRenderer.project(cam, sh.p);
+    if (!q || q.x < -20 || q.y < -20 || q.x > W + 20 || q.y > H + 20) return;
+    const xi = Math.floor(q.x), yi = Math.floor(q.y);
+    if (xi >= 0 && yi >= 0 && xi < W && yi < H && this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return; // behind a world or the station
+    const back = SpaceRenderer.project(cam, v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05))));
+    let tx = 0, ty = 0;
+    if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
+    const fast = clamp01(sh.speed / (C_KMS * 15)), near = clamp01(1 - Math.log10(d / 40) / 5.2), len = back ? Math.round(12 + 20 * fast + 10 * near) : 0;
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = len; i >= 1; i--) {
+      const k = i / len, c = mix([255, 255, 255], [130, 170, 255], k);
+      ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${((1 - k) * 0.95).toFixed(3)})`;
+      ctx.fillRect(Math.round(q.x + tx * i), Math.round(q.y + ty * i), 1, 1);
+      if (k < 0.45) ctx.fillRect(Math.round(q.x + tx * i - ty), Math.round(q.y + ty * i + tx), 1, 1); // two pixels wide near the head
+      if (i % 3 === 0 && hash(i, Math.floor(o.t * 8), 3) < 0.5) ctx.fillRect(Math.round(q.x + tx * i + ty), Math.round(q.y + ty * i - tx), 1, 1); // a little dust off to the side
+    }
+    glow(ctx, [255, 255, 255], q.x, q.y, 2.4 + 1.6 * near, 0.95);
+    ctx.globalCompositeOperation = 'source-over';
   }
 
   /**

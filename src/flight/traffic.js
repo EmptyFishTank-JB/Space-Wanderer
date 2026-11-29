@@ -142,3 +142,40 @@ function basis(f, up) {
 }
 
 export { T_SC, T_APP };
+
+// ───────── ships in supercruise, on their own errands ─────────
+const ERRANDS = { hauler: 'hauling freight', courier: 'running mail', liner: 'carrying passengers', miner: 'out to the belts', patrol: 'on patrol' };
+const LEG_S = 420; // each ship's leg: a trip of a few minutes, then a wait before the next
+/**
+ * The ships crossing the system in supercruise at mission time mt: each slot flies legs between the
+ * system's places (the station, the settlement, the worlds, the arrival point out from the star), slow at
+ * either end, and drops out between them. A pure function of time. Each: { id, name, cls, role, errand,
+ * from, to (names), p (km), dir, speed (km/s) }.
+ */
+export function supercruiseAt(scene, mt, sysId) {
+  const places = [];
+  if (scene.station) places.push({ name: scene.station.name, p: scene.station.c, off: 4000 });
+  for (const b of scene.bases || []) { const w = scene.byId[b.bodyId]; if (w) places.push({ name: b.name, p: w.c, off: w.R * 1.2 }); }
+  for (const b of scene.bodies) if (b.kind !== 'star' && b.R > 500) places.push({ name: b.name, p: b.c, off: b.R * 1.6 });
+  places.push({ name: 'the arrival point', p: v3.mul(v3.norm(scene.bodies[1] ? scene.bodies[1].c : [1, 0, 0]), scene.star.R * 8), off: 0 });
+  if (places.length < 2) return [];
+  const n = scene.station ? 9 : 3, out = [];
+  for (let k = 0; k < n; k++) {
+    const hk = strHash(`${sysId}:sc:${k}`), clock = mt + hash(hk, 1) * LEG_S, leg = Math.floor(clock / LEG_S), tau = clock - leg * LEG_S;
+    const h = strHash(`${sysId}:sc:${k}:${leg}`);
+    const ia = Math.floor(hash(h, 1) * places.length);
+    let ib = Math.floor(hash(h, 2) * (places.length - 1)); if (ib >= ia) ib++;
+    const A0 = places[ia], B0 = places[ib];
+    // just off each end: out of the well, where a ship drops in or out
+    const dAB = v3.norm(v3.sub(B0.p, A0.p)), A = v3.add(A0.p, v3.mul(dAB, A0.off)), B = v3.sub(B0.p, v3.mul(dAB, B0.off));
+    const D = v3.len(v3.sub(B, A)), T = Math.max(60, Math.min(LEG_S - 60, 60 + 45 * Math.log10(Math.max(1e4, D) / 1e4))), t0 = 25;
+    if (tau < t0 || tau > t0 + T) continue; // in normal space at either end
+    const u = (tau - t0) / T, s = u * u * (3 - 2 * u), ds = (6 * u * (1 - u)) / T;
+    const cls = CLASSES[Math.floor(hash(h, 3) * CLASSES.length)];
+    out.push({
+      id: `sc:${k}:${leg}`, name: `${ADJ[Math.floor(hash(hk, 4) * ADJ.length)]} ${NOUN[Math.floor(hash(hk, 5) * NOUN.length)]}`, cls, role: cls.role,
+      errand: ERRANDS[cls.role] || 'on business', from: A0.name, to: B0.name, p: v3.add(A, v3.mul(v3.sub(B, A), s)), dir: dAB, speed: D * ds,
+    });
+  }
+  return out;
+}
