@@ -103,6 +103,19 @@ ladder to the ground beside the ship:
   minutes)
 - `E` back at the hatch takes you aboard
 
+Docked at a station, the same hatch takes you down the gangway onto the
+station's concourse, a deck of its own to walk:
+- the pad gate (`E` there takes you back aboard)
+- a long hall with benches and screens
+- the contracts office, whose terminal is the station's mission board
+- the outfitter, whose counter fits your ship
+- a bar (a drink is 15 CR, and the bartender tells you a rumor with it)
+- a travelers' lounge
+
+People stand about: a bartender, a clerk, the outfitter, and travelers
+waiting on their ships. Face one and `E` talks to them. Each station has its
+own bar, faces and names, the same every visit.
+
 A game controller works too (any pad the browser reports in the standard
 layout: Xbox, PlayStation and most others). Start walks the ship from the
 cameras.
@@ -316,7 +329,7 @@ src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, locati
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
 src/ui/sound.js       click-to-enable hint, mute toggle
-src/walk/             walking the ship: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
+src/walk/             walking the ship and station concourses: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself — the physics is pure, no DOM
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
