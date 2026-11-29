@@ -261,7 +261,7 @@ export function flyStep(scene, c, input, dt) {
     else if (c.fr.kind === 'station') say(c, 'Mass locked: inside the station');
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < MASS_LOCK_KM) say(c, 'Mass locked: too close to the station');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
-    else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE) say(c, 'Not enough fuel to charge the frame-shift drive');
+    else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE * (S.fuelK ?? 1)) say(c, 'Not enough fuel to charge the frame-shift drive');
     else if (scCeiling(scene, W).below) { const s2 = scCeiling(scene, W); say(c, `Too low for supercruise: climb above ${s2.min < 10 ? s2.min.toFixed(1) : Math.round(s2.min)} km`); }
     else { c.mode = 'charging'; c.charge = 0; say(c, 'Frame-shift drive charging', CHARGE_S); }
   }
@@ -271,7 +271,7 @@ export function flyStep(scene, c, input, dt) {
     if (c.charge >= CHARGE_S) {
       // supercruise speeds are through the nearest world's frame (it moves with that world round the star), or the star's
       c.mode = 'super'; c.sc = scFloor(scene, W); c.v = [0, 0, 0]; c.shake = 0.7; c.flash = 0.6; c.throttle = Math.max(0, c.throttle);
-      if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - FUEL_CHARGE);
+      if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - FUEL_CHARGE * (S.fuelK ?? 1)); // a smaller tank: a bigger share of it
       c.dock = null;
       say(c, 'Supercruise', 1.5);
     }
@@ -290,7 +290,7 @@ export function flyStep(scene, c, input, dt) {
     if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
   }
   if (c.mode === 'super' && c.fuel !== undefined) {
-    c.fuel = Math.max(0, c.fuel - FUEL_SC * dt);
+    c.fuel = Math.max(0, c.fuel - FUEL_SC * (S.fuelK ?? 1) * dt);
     if (c.fuel <= 0) { dropOut(scene, c, W, 'Fuel exhausted: dropped to normal space'); return; }
   }
   if (c.mode === 'super') {

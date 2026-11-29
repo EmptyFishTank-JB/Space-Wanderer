@@ -462,7 +462,7 @@ function drawBookmarks(ctx, bm) {
 }
 
 // ───────── a port's services ─────────
-export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'OUTFIT', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'OUTFIT', 'SHIPYARD', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile) {
   const rows = [];
@@ -541,15 +541,32 @@ export function drawServices(ctx, svc, ui) {
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
     text(ctx, ui.focus === 'list' ? 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)' : 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE', X, Y + 136, AMBER);
+  } else if (tab === 'SHIPYARD') {
+    const Y2 = svc.yard ? svc.yard : null;
+    if (!Y2) { text(ctx, 'NO SHIPYARD AT A SETTLEMENT: A STATION HAS ONE', X, Y, DIM); }
+    else {
+      const it = listRows(Y2.rows, (r) => [r.label.toUpperCase(), r.right.toUpperCase(), r.col]);
+      text(ctx, `FLYING: ${Y2.flying.toUpperCase()}`, X, Y + 66, GREEN);
+      const T = it && it.type;
+      if (T) {
+        const sp = T.spec, guns = T.hardpoints ? `${T.hardpoints.length} (${[...new Set(T.hardpoints.map((h) => h.size))].join(', ')})` : '4 (medium, small) + mining mount';
+        const L = [[`TOP SPEED ${Math.round(sp.vmax * 1000)} M/S`, `BOOST ${Math.round(sp.boost * 1000)} M/S`], [`PITCH ${Math.round((sp.rates[0] * 180) / Math.PI)} DEG/S`, `ROLL ${Math.round((sp.rates[2] * 180) / Math.PI)} DEG/S`],
+          [`ARMOR X${T.armor.toFixed(1)}`, `SHIELDS X${T.shieldK.toFixed(1)}`], [`GUNS ${guns.toUpperCase()}`, `HOLD ${T.cargo} T`], [`TANK ${T.tank} T`, `JUMP ${T.jump.range} LY`]];
+        L.forEach(([a, b], i) => { text(ctx, cut(a, 30), X, Y + 76 + i * 7, WHITE); text(ctx, b, X + 128, Y + 76 + i * 7, WHITE); });
+        wrap(T.text, 60).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 114 + i * 7, DIM));
+      }
+      const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT (AGAIN TO BE SURE): YOURS IS STORED HERE' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)';
+      text(ctx, ui.focus === 'list' ? hint : 'ENTER OR RIGHT: THE SHIPYARD', X, Y + 136, AMBER);
+    }
   } else if (tab === 'REFUEL') {
-    const c = fuelCost(profile);
+    const c = fuelCost(profile, svc.fuelK);
     text(ctx, `FUEL ${Math.round(profile.fuel * 100)}%`, X, Y, WHITE);
     rect(ctx, DIM, X, Y + 10, 100, 4, 0.4); rect(ctx, profile.fuel < 0.25 ? RED : GREEN, X, Y + 10, 100 * profile.fuel, 4);
     text(ctx, c > 0 ? `FILL THE TANK: ${c.toLocaleString('en-US')} CR` : 'THE TANK IS FULL', X, Y + 22, AMBER);
     text(ctx, 'SUPERCRUISE BURNS FUEL; THE THRUSTERS DO NOT.', X, Y + 40, DIM);
     text(ctx, 'ENTER REFUEL', X, Y + 136, AMBER);
   } else if (tab === 'REPAIR') {
-    const c = repairCost(profile);
+    const c = repairCost(profile, svc.repairK);
     text(ctx, `HULL ${Math.round(profile.hull * 100)}%`, X, Y, WHITE);
     rect(ctx, DIM, X, Y + 10, 100, 4, 0.4); rect(ctx, profile.hull < 0.5 ? RED : GREEN, X, Y + 10, 100 * profile.hull, 4);
     text(ctx, c > 0 ? `REPAIR THE HULL: ${c.toLocaleString('en-US')} CR` : 'THE HULL IS SOUND', X, Y + 22, AMBER);
@@ -557,7 +574,7 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, 'ENTER REPAIR', X, Y + 136, AMBER);
   } else if (tab === 'PILOT') {
     const rk = rankOf(profile.earned);
-    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], ['', DIM], ['STANDING', GREEN]];
+    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${svc.cargoMax ?? CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], ['', DIM], ['STANDING', GREEN]];
     for (const [f, v] of Object.entries(profile.standing)) lines.push([`${factionName(f).toUpperCase()}: ${standingWord(v).toUpperCase()} (${v > 0 ? '+' : ''}${v})`, DIM]);
     if (!Object.keys(profile.standing).length) lines.push(['NO ONE KNOWS YOU YET', DIM]);
     lines.forEach(([s, c], i) => text(ctx, s, X, Y + i * 8, c));

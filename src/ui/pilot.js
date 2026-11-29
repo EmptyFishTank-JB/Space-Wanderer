@@ -39,6 +39,8 @@ import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/r
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
+import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
+import { cockpitMesh } from '../flight/cockpit.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
@@ -98,6 +100,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t }); if (session.comms.length > 12) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
 
+  // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
+  fleetOf(profile);
+  const shipType = () => typeOf((session && session.ship && session.ship.type) || activeShip(profile).type);
+  const survey = () => shipType().id === 'survey';
+  const jumpRange = () => shipType().jump.range;
+  const jumpFuelNow = (d) => jumpFuelFor(shipType(), d);
+  const cargoMax = () => shipType().cargo;
+  /** A craft made the ship of its type: the handling, and the outfit's numbers with the type's build on them. */
+  function applyShip(c) {
+    const T = typeOf(c.type || activeShip(profile).type);
+    c.type = T.id; c.spec = T.spec;
+    Object.assign(c, outfitK(profile));
+    c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK; c.armor = T.armor;
+    return c;
+  }
+
   // ───────── the flight: the system as it is, the ship where it really is ─────────
   function start(s, opts = {}) {
     const f = s.ship.flight, sp = s.space;
@@ -108,6 +126,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const systemId = inJump && f.mode === 'hyperspace' && f.jump && f.jump.to ? f.jump.to : sp.systemId;
     const scene = systemScene(sp.galaxySeed, systemId, data.space, mt);
     const ship = makeCraft('ship', [0, 0, 0]);
+    ship.type = activeShip(profile).type;
+    applyShip(ship); // its own handling and size before it's placed (a pad, the ground)
     const st = scene.station;
     const at = f.at && scene.byId[f.at];
     let target = null;
@@ -144,7 +164,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
-    Object.assign(ship, outfitK(profile));
     session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
     session.at = portAt();
     hooks.outside = outside;
@@ -176,7 +195,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function restore(o) {
     const s = unpackSession(o, data.space);
     s.sky = skyFor(s.seed, s.scene.sys, data.space);
-    Object.assign(s.ship, outfitK(profile));
+    s.ship.type = s.ship.type || activeShip(profile).type;
+    applyShip(s.ship);
     session = s;
     session.at = portAt();
     hooks.outside = outside;
@@ -390,6 +410,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   function backAboard() {
     walk.setPlace('ship');
+    if (session && !survey()) { sound.play('clamp'); takeHelm(); walk.say(`Up the gangway and into the ${shipType().name}'s cockpit`, 3); return; }
     const r = world.rooms.airlock;
     if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; walker.pitch = 0; }
     sound.play('clamp');
@@ -439,9 +460,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     comm('you', `Out on ${body.name}. Gravity ${(body.g / 9.81).toFixed(2)} g, ${body.atmosphere ? `${body.atmosphere} air` : 'no air'}. Suit sealed.`);
   }
   const dirFromW = (body, d) => toBody(body, d);
-  const hatchPoint = () => shipPoint(HATCH);
+  const hatchPoint = () => (survey() ? shipPoint(HATCH) : shipPoint(shipType().hatch || [0, -15, -1]));
   function comeAboard(why) {
     session.suit = null; flying = null; panel = null;
+    if (!survey()) { sound.play('clamp'); takeHelm(); walk.say(why || `Up the ladder and into the ${shipType().name}'s cockpit`, 3); return; }
     const r = world.rooms.airlock;
     if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.2); walker.yaw = Math.PI / 2; walker.pitch = 0; }
     sound.play('clamp');
@@ -596,7 +618,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** A star as the galaxy map has it: where, its class and color, how far from you and the fuel to get there, who lives there. */
   function starRec(s) {
     const seed = session.seed, here = session.scene.sys.pos;
-    const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), fuel = jumpFuel(d), reach = d <= JUMP_RANGE_LY;
+    const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), fuel = jumpFuelNow(d), reach = d <= jumpRange();
     const cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
     return { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel, reach, inhabited: !!who, faction: who && who.faction, station: who ? !!stationIn(seed, s.id, data.space) : false, scoop: !!cls.scoopable, name: null, lines: null, raw: s };
   }
@@ -650,8 +672,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const s of stars) if (s.name === null && s.reach) Object.assign(s, starLines(s.raw ? { ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach } : s));
     if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines({ ...stars[sel].raw, d: stars[sel].d, fuel: stars[sel].fuel, reach: stars[sel].reach }));
     let fuelRange = 0;
-    for (let d = 0; d <= JUMP_RANGE_LY; d += 0.5) if (jumpFuel(d) <= sh.fuel) fuelRange = d;
-    return { here: { name: sc.sys.name, pos: here }, stars, range: JUMP_RANGE_LY, fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: session.route || null };
+    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= sh.fuel) fuelRange = d;
+    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: session.route || null };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
@@ -732,7 +754,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     session.t += dt;
     sc.t = session.t;
     const jt = session.ship.jumpTo;
-    if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, JUMP_RANGE_LY + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
+    if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
     advance(sc, session.mt0 + session.t);
     // the mission signals a ship can drop out right beside
     sc.signals = missionsHere().filter((m) => m.kind === 'salvage' && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: 'Canister signal' }));
@@ -943,7 +965,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       for (const x of scoopers) {
         if (x.kind === 'ship' && !x.hatch) continue; // the ship scoops only with its cargo scoop out; the skiff's is always open
         if (v3.len(v3.sub(W(x).p, lp)) < 0.06 && v3.len(x.v) < 0.05) {
-          if ((profile.cargo || []).length >= CARGO_MAX) { say('The hold is full', 2); return true; }
+          if ((profile.cargo || []).length >= cargoMax()) { say('The hold is full', 2); return true; }
           (profile.cargo = profile.cargo || []).push({ name: l.name, value: l.value });
           comm('you', `Scooped: ${l.name}, worth about ${l.value.toLocaleString('en-US')} cr at a port`);
           sound.play('scoop');
@@ -1107,7 +1129,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const HARDPOINTS = hardpoints(ship3d);
   /** The ship's guns where they are now (world km): { lasers: [muzzle], mining: muzzle | null }. */
   function shipGuns(c) {
-    const w = W(c), A = armament(HARDPOINTS, { mining: hasMiningLaser() });
+    const w = W(c), T = typeOf(c.type);
+    if (T.hardpoints) return { lasers: T.hardpoints.map((h) => muzzleAt(w, h.muzzle)), mining: hasMiningLaser() ? muzzleAt(w, [T.len * 0.36, 0, -T.spec.box[2] * 0.4]) : null };
+    const A = armament(HARDPOINTS, { mining: hasMiningLaser() });
     return { lasers: A.lasers.map((h) => muzzleAt(w, h.muzzle)), mining: A.mining ? muzzleAt(w, A.mining.muzzle) : null };
   }
   /** Another ship's pair of guns, out on its wings a little ahead of its middle (from its class's size). */
@@ -1276,7 +1300,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   /** Your ship broken up: the insurer pulls you out, at a price. */
   function destroyed() {
-    const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, PRICES.rebuy);
+    const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, rebuyOf(shipType(), PRICES.rebuy));
     profile.credits -= fee;
     const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
     profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
@@ -1399,16 +1423,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return { p, f: o.f, r: o.r, u: o.u };
     }
     if (view === 'chase') {
-      const back = c.kind === 'ship' ? 0.23 : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? 0.05 : c.kind === 'skiff' ? 0.006 : 0.005;
+      const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
+      const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005;
       const p = v3.add(w.p, v3.add(v3.mul(w.f, -back), v3.mul(w.u, up)));
       const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(w.f, back * 0.6)), p));
       const o = ortho(look, w.u);
       return { p, f: o.f, r: o.r, u: o.u };
     }
     // from the seat
-    const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : [0.6, 0, 0.95];
+    const T = c.kind === 'ship' ? typeOf(c.type) : null;
+    const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : T && T.seat ? T.seat : [0.6, 0, 0.95];
     const p = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, seatAt[0]), v3.mul(w.r, seatAt[1])), v3.mul(w.u, seatAt[2])), 0.001));
-    const o = ortho(v3.add(w.f, v3.mul(w.u, -0.08)), w.u);
+    const o = ortho(v3.add(w.f, v3.mul(w.u, T && T.seat ? 0 : -0.08)), w.u); // a shipyard ship's seat looks straight down its nose
     return { p, f: o.f, r: o.r, u: o.u };
   }
   function models(except, from) {
@@ -1416,7 +1442,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const kind of ['ship', 'skiff', 'rover']) {
       const c = session[kind];
       if (!c || c === except) continue;
-      out.push({ mesh: kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle) });
+      out.push({ mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle) });
     }
     for (const f of session.fighters) {
       const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
@@ -1450,6 +1476,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     return out;
   }
+  /** A shipyard ship's cockpit round you, from its seat (and only from it). */
+  function cockpitFor(c) {
+    if (!c || c.kind !== 'ship' || session.views.ship !== 'bridge' || flying !== 'ship') return null;
+    const T = typeOf(c.type);
+    if (!T.cockpit) return null;
+    const w = W(c);
+    return { mesh: cockpitMesh(T.cockpit), f: w.f, r: w.r, u: w.u, L: v3.norm(v3.mul(w.p, -1)), lampK: c.mode === 'docked' || session.inside ? 0.3 : 0.16 }; // the cockpit's own lights, and the hangar's
+  }
   /** The ring's rocks to draw, and the ore fragments drifting among them (little rocks of their ore's color). */
   function rocksToDraw() {
     const sc = session.scene, list = session.rocks ? session.rocks.list.slice() : [];
@@ -1476,7 +1510,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
@@ -1591,9 +1625,30 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
 
   // ───────── the panels ─────────
+  // ───────── the shipyard: ships to buy, and yours stored here ─────────
+  const portHere = () => ({ system: session.systemId, port: session.at });
+  /** The shipyard's rows: the ships for sale, then yours stored at this port. */
+  function yardRows() {
+    const rows = FOR_SALE.map((t) => ({ key: `buy:${t.id}`, kind: 'buy', type: t, label: `Buy: ${t.name} (${t.role})`, right: `${t.price.toLocaleString('en-US')} cr`, col: profile.credits >= t.price ? [225, 235, 230] : [110, 150, 130] }));
+    for (const r of storedAt(profile, portHere())) rows.push({ key: `stored:${r.id}`, kind: 'stored', rec: r, type: typeOf(r.type), label: `Stored: ${shipName(r)}`, right: `fuel ${Math.round((r.fuel ?? 1) * 100)}% hull ${Math.round((r.hull ?? 1) * 100)}%`, col: [150, 240, 190] });
+    return rows;
+  }
+  /** The ship you're to fly now, on the pad the last one stood on: made from the record's type, its fuel and hull. */
+  function replaceShip() {
+    const old = session.ship, c = makeCraft('ship', [0, 0, 0]);
+    c.type = activeShip(profile).type;
+    applyShip(c);
+    placeOnPad(session.scene, c, old.dock || 1);
+    Object.assign(c, { fuel: profile.fuel, hull: profile.hull, shield: 1, cap: 1, lastHit: -99, pips: [4, 4, 4] });
+    session.ship = c; session.route = null; session.views.ship = 'bridge';
+    session.at = portAt();
+    sound.play('clamp');
+    save();
+  }
   function services() {
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
-    return { port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    const atStation = sc.station && session.at === sc.station.id;
+    return { yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -1674,7 +1729,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
   function setJump(s) {
     const sc = session.scene, seed = session.seed;
-    const r = plotRoute(seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: JUMP_RANGE_LY, fuel: session.ship.fuel, jumpFuel });
+    const r = plotRoute(seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: jumpRange(), fuel: session.ship.fuel, jumpFuel: jumpFuelNow });
     if (r.error) return say(r.error, 3);
     session.route = { to: s.id, name: s.name || systemName(seed, s.id), stops: r.stops.map((x) => ({ ...x, name: systemName(seed, x.id) })), ly: r.ly, jumps: r.jumps, runsOutAt: r.runsOutAt };
     routeNext(0);
@@ -1702,7 +1757,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const R = session.route, st = R && R.stops[i];
     if (!st) return;
     const here = session.scene.sys.pos, d = Math.hypot(...st.pos.map((v, k) => v - here[k]));
-    session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuel(d), cls: st.cls, dir: jumpDir(here, st.pos) };
+    session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuelNow(d), cls: st.cls, dir: jumpDir(here, st.pos) };
   }
   // ───────── the cockpit's panels: the left (navigation, transactions, contacts, target) and the right (the ship's systems) ─────────
   const C_GREEN = [150, 240, 190], C_DIM = [110, 150, 130], C_WHITE = [225, 235, 230], C_RED = [255, 110, 90], C_BLUE = [140, 190, 255];
@@ -1764,13 +1819,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     return out;
   }
   function rightData() {
-    const c = session.ship, sc = session.scene, mods = shipModules(profile, c), P = powerUse(mods), L = labelOf;
+    const c = session.ship, sc = session.scene, mods = shipModules(profile, c, shipType()), P = powerUse(mods, shipType().plant), L = labelOf;
     let fuelRange = 0;
-    for (let d = 0; d <= JUMP_RANGE_LY; d += 0.5) if (jumpFuel(d) <= c.fuel) fuelRange = d;
+    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= c.fuel) fuelRange = d;
     const rk = rankOf(profile.earned), cargo = profile.cargo || [], wanted = wantedHere();
     const status = [
-      [['SHIP', null], ['HULL', pctS(c.hull), c.hull < 0.5 ? C_RED : undefined], ['SHIELDS', c.off && c.off.shield ? 'off' : pctS(c.shield ?? 1), c.off && c.off.shield ? C_RED : C_BLUE], ['FUEL', `${(c.fuel * 64).toFixed(1)} / 64 t`], ['CARGO', `${cargo.length} / ${CARGO_MAX} t`],
-        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${JUMP_RANGE_LY} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${PRICES.rebuy.toLocaleString('en-US')} cr`],
+      [[shipName(activeShip(profile)).toUpperCase(), null], ['HULL', pctS(c.hull), c.hull < 0.5 ? C_RED : undefined], ['SHIELDS', c.off && c.off.shield ? 'off' : pctS(c.shield ?? 1), c.off && c.off.shield ? C_RED : C_BLUE], ['FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`], ['CARGO', `${cargo.length} / ${cargoMax()} t`],
+        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${jumpRange()} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${rebuyOf(shipType(), PRICES.rebuy).toLocaleString('en-US')} cr`],
         ['ASSIST', c.faOff ? 'off' : 'on', c.faOff ? C_RED : C_GREEN], ['PIPS', `${c.pips.map((p) => p / 2).join(' / ')}`]],
       [['PILOT', null], ['CREDITS', profile.credits.toLocaleString('en-US')], ['RANK', rk.name], ['NEXT RANK', rk.next ? `${rk.toNext.toLocaleString('en-US')} cr` : '-'], ['LEGAL HERE', wanted ? 'wanted' : 'clean', wanted ? C_RED : C_GREEN],
         ['NOTORIETY', `${profile.notoriety || 0}`], ['KILLS', `${profile.kills || 0}`], ['MISSIONS', `${profile.done || 0} done`], ['FAILED', `${profile.failed || 0}`], ['JUMPS', `${profile.jumps || 0}`], ['SYSTEM', sc.sys.name]],
@@ -1780,7 +1835,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const hint = pad.connected
       ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'MODULES' ? `${L('menu.choose')} POWER  ` : tab === 'INVENTORY' ? `${L('menu.choose')} JETTISON  ` : tab === 'FUNCTIONS' ? `${L('menu.choose')} SWITCH  ` : ''}${L('menu.back')} CLOSE`
       : `Q/E TABS  ${tab === 'MODULES' ? 'ENTER POWER ON, OFF  ' : tab === 'INVENTORY' ? 'ENTER JETTISON  ' : tab === 'FUNCTIONS' ? 'ENTER SWITCH  ' : ''}4 CLOSE`;
-    return { status, mods, power: P, cargo: held, cargoMax: CARGO_MAX, funcs: shipFunctions(), confirm: panel.confirm != null && now() < (panel.confirmUntil || 0) ? 'Enter again to jettison it' : null, hint };
+    return { status, mods, power: P, cargo: held, cargoMax: cargoMax(), funcs: shipFunctions(), confirm: panel.confirm != null && now() < (panel.confirmUntil || 0) ? 'Enter again to jettison it' : null, hint };
   }
   /** Jettison a canister from the hold: it drifts out behind the ship, to scoop again if you like. */
   function jettison(i) {
@@ -1921,11 +1976,33 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'Escape') panel = null;
       else if (k === 'Enter' || k === 'ArrowRight') {
         const tab = TABS[panel.tab];
-        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT') { panel.focus = 'list'; panel.sel = 0; }
-        else if (tab === 'REFUEL') { const c = fuelCost(profile); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
-        else if (tab === 'REPAIR') { const c = repairCost(profile); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
+        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
+        else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
+        else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
         else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
+      }
+      return;
+    }
+    if (TABS[panel.tab] === 'SHIPYARD') {
+      if (!svc.yard) { if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu'; return; }
+      const rows = svc.yard.rows, it = rows[panel.sel];
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(rows.length - 1, panel.sel + 1); panel.confirm = null; }
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (it && k === 'Enter' && it.kind === 'buy') {
+        // a big purchase: Enter twice
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
+          panel.confirm = null;
+          const msg = buyShip(profile, it.type.id, portHere());
+          note(msg);
+          if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. Fly her well.`); }
+        } else if (profile.credits < it.type.price) note(`Not enough credits: ${it.type.price.toLocaleString('en-US')} cr`);
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to buy the ${it.type.name} for ${it.type.price.toLocaleString('en-US')} cr`); }
+      } else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
+      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.sold ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
       }
       return;
     }
@@ -1934,7 +2011,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(rows.length - 1, panel.sel + 1);
       else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-      else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); Object.assign(session.ship, outfitK(profile)); save(); }
+      else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); applyShip(session.ship); save(); }
       return;
     }
     const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : TABS[panel.tab] === 'HAND IN' ? svc.ready : svc.active;
@@ -2086,7 +2163,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!c) { flying = null; return; }
     const view = session.views[flying];
     let cam;
-    if (flying === 'ship' && view === 'bridge' && bridge) {
+    if (flying === 'ship' && view === 'bridge' && bridge && survey()) {
       // at the helm: the bridge around you, the system through the canopy
       seatWalker();
       walk.view.prompts = [];
@@ -2099,7 +2176,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (session.ship.mode === 'hyper') drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
       else renderer.render(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p)));
       if (c.kind === 'suit') visor(ctx);
-      else if (view !== 'chase') cockpitFrame(ctx, c.kind);
+      else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
     }
     session.cam = cam;
     if (!panel || panel.kind === 'nav' || panel.kind === 'ship') drawHud(ctx, hudOpts(c, cam));
@@ -2211,6 +2288,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'aboard': { const h = nearHome(c); if (h.ok) comeAboard(); else say(`The hatch is ${Math.round(h.d)} m away: walk back to it`, 2.5); return; }
       case 'leave': {
         if (c.kind === 'suit') return command('aboard');
+        if (flying === 'ship' && !survey()) {
+          // no decks to walk: down the gangway, or out onto the ground; in flight, you stay strapped in
+          if (c.mode === 'docked' && sc.station) { flying = null; session.look = null; panel = null; goConcourse(); save(); return; }
+          if (c.mode === 'landed' && c.fr.kind === 'spin') { session.look = null; goOutside(); return; }
+          return say(`Strapped in: the ${typeOf(c.type).name} has no decks to walk. Dock or land first`, 3);
+        }
         if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
         const h = nearHome(c);
         if (h.ok) return stow(flying);

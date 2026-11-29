@@ -275,6 +275,7 @@ export function roverMesh() {
 // ───────── a visiting ship, by class: a lofted wedge, a lit canopy, engines that glow ─────────
 const npcCache = new Map();
 export function npcMesh(cls) {
+  if (cls.id === 'kestrel' || cls.id === 'courser') return shipTypeMesh(cls.id); // the shipyard's own ships, flown by others
   let out = npcCache.get(cls.id);
   if (out) return out;
   out = [];
@@ -287,6 +288,59 @@ export function npcMesh(cls) {
   npcCache.set(cls.id, out);
   return out;
 }
+
+// ───────── the ships a shipyard sells (and you see about the stations) ─────────
+// In their own frame (m): x fore, y starboard, z up, from the middle of the ship.
+const shipCache = new Map();
+/** A hull section: six points round x, w half-wide, top and bottom heights, a little offset in z. */
+const sect = (x, w, top, bot, dz = 0, sh = 0.55) => [[x, -w, dz], [x, -w * sh, top], [x, w * sh, top], [x, w, dz], [x, w * 0.6, bot], [x, -w * 0.6, bot]];
+/** Thruster glow on a nozzle's back face, and a nav light each side. */
+function engines(out, x, ys, hw, hh, z = 0) {
+  for (const y of ys) {
+    box(out, [x - 1.6, x], [y - hw, y + hw], [z - hh, z + hh], [60, 62, 70], 'ext');
+    out.push({ pts: [[x - 1.65, y - hw * 0.8, z - hh * 0.8], [x - 1.65, y - hw * 0.8, z + hh * 0.8], [x - 1.65, y + hw * 0.8, z + hh * 0.8], [x - 1.65, y + hw * 0.8, z - hh * 0.8]], n: [-1, 0, 0], c: [140, 190, 255], kind: 'lamp', tag: 'thrust' });
+  }
+}
+function navLights(out, x, w, z) {
+  out.push({ pts: [[x, -w - 0.2, z], [x + 2, -w - 0.2, z], [x + 2, -w - 0.2, z + 1], [x, -w - 0.2, z + 1]], n: [0, -1, 0], c: [255, 70, 60], kind: 'lamp', tag: 'nav' });
+  out.push({ pts: [[x, w + 0.2, z], [x, w + 0.2, z + 1], [x + 2, w + 0.2, z + 1], [x + 2, w + 0.2, z]], n: [0, 1, 0], c: [80, 255, 130], kind: 'lamp', tag: 'nav' });
+}
+/** The Kestrel: a compact armored fighter, broad shoulder pods, two big cannons riding on top, twin engines. ~38 m long. */
+export function kestrelMesh() {
+  if (shipCache.has('kestrel')) return shipCache.get('kestrel');
+  const out = [], hull = [92, 96, 106], dark = [62, 64, 72], red = [150, 52, 46];
+  loft(out, [sect(-19, 8.5, 3.6, -3), sect(-8, 12.5, 5.2, -3.6), sect(5, 11, 5.6, -3.2, 0.3), sect(13, 6.5, 4.2, -2.4, 0.2), sect(19, 2.4, 1.6, -1, -0.2)], hull, 'ext', { glass: (k, i) => k === 2 && i === 1 });
+  // the shoulders: armored pods out each side, red-striped
+  for (const s of [-1, 1]) {
+    box(out, [-13, 8], s < 0 ? [-17, -11.5] : [11.5, 17], [-2.2, 2.4], hull, 'ext');
+    box(out, [-12, 7], s < 0 ? [-17.05, -16.2] : [16.2, 17.05], [0.8, 1.6], red, 'ext');
+    // a big cannon on top of each shoulder, its muzzle at the hardpoint
+    box(out, [-4, 9], s < 0 ? [-9.2, -5.8] : [5.8, 9.2], [2.4, 4.4], dark, 'ext');
+    box(out, [9, 17], s < 0 ? [-8, -7] : [7, 8], [2.9, 3.9], [44, 46, 52], 'ext');
+  }
+  engines(out, -19, [-4.5, 4.5], 2.6, 2.2, 0.2);
+  navLights(out, -2, 17, 0.6);
+  shipCache.set('kestrel', out);
+  return out;
+}
+/** The Courser: a wide, low wedge, a three-pane windscreen, guns at the wing roots and the chin, three engines. ~28 m long, ~38 wide. */
+export function courserMesh() {
+  if (shipCache.has('courser')) return shipCache.get('courser');
+  const out = [], hull = [196, 188, 164], dark = [70, 72, 80], blue = [70, 110, 170];
+  loft(out, [sect(-14, 19, 2.6, -2.4, 0, 0.42), sect(-6, 16.5, 4, -3, 0, 0.45), sect(3, 10.5, 4.2, -2.6, 0, 0.5), sect(9.5, 5.2, 3, -1.8, 0, 0.55), sect(14, 1.4, 1, -0.6, -0.1)], hull, 'ext', { glass: (k, i) => k === 2 && i === 1 });
+  // a blue stripe down each flank, the gun pods at the wing roots and under the chin
+  for (const s of [-1, 1]) {
+    box(out, [-12, 2], s < 0 ? [-17.2, -15] : [15, 17.2], [0.2, 0.9], blue, 'ext');
+    box(out, [3, 9], s < 0 ? [-10, -8] : [8, 10], [-0.4, 1.2], dark, 'ext');
+    box(out, [8, 13], s < 0 ? [-3.8, -2.6] : [2.6, 3.8], [-1.6, -0.6], dark, 'ext');
+  }
+  engines(out, -14, [-7, 0, 7], 2.2, 1.6, 0);
+  navLights(out, -9, 19, 0);
+  shipCache.set('courser', out);
+  return out;
+}
+/** A shipyard ship's mesh by its type. */
+export const shipTypeMesh = (id) => (id === 'kestrel' ? kestrelMesh() : id === 'courser' ? courserMesh() : null);
 
 // ───────── a settlement: a row of pads, domes, habitat blocks, a control tower ─────────
 let baseCache = null;

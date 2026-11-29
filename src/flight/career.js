@@ -77,8 +77,8 @@ export function pay(p, cr) { p.credits += cr; if (cr > 0) p.earned += cr; }
 /** Spend, if you have it. */
 export function spend(p, cr) { if (p.credits < cr) return false; p.credits -= cr; return true; }
 
-export const fuelCost = (p) => Math.ceil((1 - p.fuel) * PRICES.fuelTank);
-export const repairCost = (p) => Math.ceil((1 - p.hull) * PRICES.hullFull);
+export const fuelCost = (p, k = 1) => Math.ceil((1 - p.fuel) * PRICES.fuelTank * k); // k: the tank beside the survey ship's
+export const repairCost = (p, k = 1) => Math.ceil((1 - p.hull) * PRICES.hullFull * k);
 /** Damage from a knock (m/s at impact): nothing for a nudge, more the harder it is. */
 export const damageFor = (impact, ground = false) => Math.max(0, Math.min(0.5, (impact - (ground ? 5 : 3)) * (ground ? 0.003 : 0.004)));
 

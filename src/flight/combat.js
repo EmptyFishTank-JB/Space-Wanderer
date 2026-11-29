@@ -124,7 +124,7 @@ export function damage(scene, c, amount, by = null) {
     if (c.shield === 0) c.shieldDownAt = scene.t;
     amount = over;
   }
-  if (amount > 0) c.hull = Math.max(0, c.hull - amount * LASER.hullK);
+  if (amount > 0) c.hull = Math.max(0, c.hull - (amount * LASER.hullK) / (c.armor ?? 1)); // a heavier hull takes more
   if (c.hull <= 0) c.dead = true;
   return c.dead;
 }
