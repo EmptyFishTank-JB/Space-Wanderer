@@ -127,6 +127,8 @@ export function drawMap(ctx, map, ui, target) {
  * rings round you, the jump target, the picked star. Stars' screen points are
  * left on them (`s.at`) for picking.
  */
+/** The major factions' colors, for their stars' auras and their regions on the map. */
+export const FACTION_C = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
 export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95);
   const MW = 212, cx = MW / 2, cy = 96, FOC = 184;
@@ -140,20 +142,35 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   const path = (pts, c, al) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i], pts[i + 1], c, al); };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 18, MW, H - 36); ctx.clip();
   // the plane: a grid through the focus, its spacing to suit the zoom
-  const g = [1, 2, 5, 10, 20, 50].find((x) => x >= cam.dist / 7) || 50, ext = Math.ceil((cam.dist * 1.7) / g) * g;
+  const g = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((x) => x >= cam.dist / 7) || 2000, ext = Math.ceil((cam.dist * 1.7) / g) * g;
   const gx = Math.round(cam.focus[0] / g) * g, gy = Math.round(cam.focus[1] / g) * g;
   for (let k = -ext; k <= ext; k += g) {
     const al = Math.abs(k) < 1e-9 ? 0.5 : 0.28, c = [40, 80, 70], n = 16;
     path(Array.from({ length: n + 1 }, (_, i) => [gx + k, gy - ext + (2 * ext * i) / n, z0]), c, al);
     path(Array.from({ length: n + 1 }, (_, i) => [gx - ext + (2 * ext * i) / n, gy + k, z0]), c, al);
   }
+  // zoomed far out: the stars' density as a haze over the plane, and the factions' settled regions
+  if (gal.far) {
+    for (const h of gal.haze || []) { const q = proj(h.p); if (q) rect(ctx, [90, 100, 140], Math.round(q.x) - 1, Math.round(q.y), 2, 1, Math.min(0.5, (h.k - 0.3) * 0.9)); }
+    for (const r of gal.regions || []) {
+      const q = proj(r.pos);
+      if (!q) continue;
+      const rr = (FOC * r.radius) / q.z, c = FACTION_C[r.faction] || [200, 200, 200];
+      if (rr < 1 || q.x + rr < 0 || q.x - rr > MW || q.y + rr < 14 || q.y - rr > H) continue;
+      ctx.fillStyle = css(c, 0.13); ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.fill();
+      ctx.strokeStyle = css(c, 0.45); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.stroke();
+      if (rr > 6) text(ctx, r.name.toUpperCase().split(' ').slice(0, 2).join(' '), q.x - textWidth(r.name.toUpperCase().split(' ').slice(0, 2).join(' ')) / 2, q.y - 2, c, 0.9);
+    }
+  }
   // your reach and your fuel's, as rings round where you are, level with you
   const here = gal.here.pos;
   for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
   // the stars, each on its stem down (or up) to the plane
   const sel = gal.stars[ui.sel];
-  for (const s of gal.stars) {
+  if (gal.far) for (const s of gal.stars) s.at = null; // the stars aren't drawn this far out
+  for (const s of gal.far ? [] : gal.stars) {
     s.at = null;
+    if (s.hidden && s !== sel && !(jumpTo && s.id === jumpTo.id)) continue;
     const q = proj(s.pos);
     if (!q || q.x < -4 || q.x > MW + 4 || q.y < 14 || q.y > H) continue;
     s.at = [q.x, q.y];
@@ -164,6 +181,11 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
     if (foot) px(ctx, s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], foot.x, foot.y, fade * 2);
     const big = s.inhabited ? 2 : 1, c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
     rect(ctx, c, Math.round(q.x - (big > 1 ? 1 : 0)), Math.round(q.y - (big > 1 ? 1 : 0)), big, big);
+    // an inhabited system: a ring of its faction's color turning round it
+    if (s.inhabited) {
+      const fc = FACTION_C[s.faction] || [200, 200, 200], rr = s.station ? 4 : 3, t0 = (gal.t || 0) * 0.8 + (s.pos[0] % 7);
+      for (let k = 0; k < 6; k++) { const a = t0 + (k * Math.PI) / 3; px(ctx, fc, q.x + Math.cos(a) * rr, q.y + Math.sin(a) * rr * 0.8, s.reach ? 0.75 : 0.35); }
+    }
   }
   // where you are, the jump, the pick
   const hq = proj(here);
@@ -173,25 +195,27 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   // names: the pick and the jump first, then inhabited stars in reach nearest the middle, none over another
   const boxes = hq ? [[hq.x + 3, hq.y, 14, 7]] : [];
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
-  const named = gal.stars.filter((s) => s.at && s.name && (s === sel || s === J || (s.inhabited && s.reach)))
-    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || Math.hypot(a.at[0] - cx, a.at[1] - cy) - Math.hypot(b.at[0] - cx, b.at[1] - cy));
+  const named = gal.stars.filter((s) => s.at && s.name && (s === sel || s === J || s.reach))
+    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.inhabited - a.inhabited) || Math.hypot(a.at[0] - cx, a.at[1] - cy) - Math.hypot(b.at[0] - cx, b.at[1] - cy));
   let shown = 0;
   for (const s of named) {
     const isSel = s === sel, isJump = s === J, label = s.name.split(' ')[0].toUpperCase().slice(0, 8), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
-    if (!isSel && !isJump && (shown >= 10 || !free(b))) continue;
+    if (!isSel && !isJump && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
-    text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : [90, 110, 100]);
+    text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.inhabited ? [110, 140, 125] : [80, 95, 90]);
   }
   if (sel && sel.at) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
   // the middle, where A picks
   for (const [dx, dy] of [[-4, 0], [-3, 0], [3, 0], [4, 0], [0, -4], [0, -3], [0, 3], [0, 4]]) px(ctx, [120, 140, 130], cx + dx, cy + dy);
   ctx.restore();
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
-  text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY${ui.vert ? ' · STICK: UP AND DOWN' : ''}`, 4, 11, DIM);
+  text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
+  if (gal.filter && gal.filter !== 'ALL STARS') { const fl = `SHOWING: ${gal.filter}`; text(ctx, cut(fl, 52), Math.max(4, MW - 4 - textWidth(cut(fl, 52))), 3, AMBER); }
+  if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, 19, DIM);
   panel(ctx, 214, 14, 102, 150, 0.85);
   if (sel && sel.lines) {
     let yy = 18;
-    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 2 ? RED : DIM); yy += 7; } if (i === 1) yy += 2; });
+    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > 156) return; text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
   } else text(ctx, 'PICK A STAR', 218, 18, DIM);
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
   const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM', 'CLICK PICK  UP/DOWN NEXT  ENTER SET JUMP  K JUMP  H YOU  3 CLOSE'];

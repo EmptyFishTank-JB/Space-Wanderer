@@ -20,7 +20,8 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3 } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
-import { neighbors, systemName } from '../space/galaxy.js';
+import { neighbors, systemName, density } from '../space/galaxy.js';
+import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
@@ -53,6 +54,7 @@ const HELP = {
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
 const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
+const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage, game = false }) {
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
@@ -533,46 +535,84 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const pending = { sc: false, gear: false, launch: false, jump: false, boost: false };
 
   // ───────── hyperspace ─────────
-  /** The stars round the map's focus, for the galaxy map: found again only when the focus moves a few ly, each star's details looked up once. */
+  // ───────── the galaxy map ─────────
+  /** What the map can show only some of: [label, test]. Tab (the bumpers) steps through them. */
+  const FILTERS = [
+    ['ALL STARS', () => true], ['INHABITED', (s) => s.inhabited], ['UNINHABITED', (s) => !s.inhabited], ['WITH A STATION', (s) => !!s.station],
+    ['FUEL TO SCOOP', (s) => s.scoop], ['IN JUMP RANGE', (s) => s.reach], ['O, B AND A STARS', (s) => ['O', 'B', 'A'].includes(s.cls)],
+    ['F, G AND K STARS', (s) => ['F', 'G', 'K'].includes(s.cls)], ['RED AND BROWN DWARFS', (s) => ['M', 'L', 'T'].includes(s.cls)], ['REMNANTS: WHITE DWARFS, NEUTRON STARS, HOLES', (s) => ['D', 'N', 'BH'].includes(s.cls)],
+  ];
   const starInfo = new Map();
-  function starLines(s, d, fuel, reach) {
+  /** A star's details for the map's panel: its name, class, where it is, and its profile (who's there, how many, their factions, its worlds). */
+  function starLines(s) {
     const seed = session.seed, cls = data.space.starClasses[s.cls] || {};
     let base = starInfo.get(s.id);
     if (!base) {
-      const who = inhabited(seed, s), stn = who && stationIn(seed, s.id, data.space), bs = who && baseIn(seed, s.id, data.space);
-      base = { name: systemName(seed, s.id), who, rest: [who ? `${factionName(who.faction)}${who.outpost ? ' outpost' : ''}` : 'uninhabited', ...(stn ? [`${stn.name} (station)`] : []), ...(bs ? [`${bs.name} on ${bs.world}`] : []), cls.scoopable ? 'fuel can be scooped' : 'no fuel to scoop here'] };
+      const P = systemProfile(seed, s.id, data.space), b = P.bodies;
+      const rest = [];
+      if (P.inhabited) {
+        rest.push(`${P.allegiance}`, `${P.government} · ${P.security} security`, `Economy: ${P.economy}`, `Population ${fmtPopulation(P.population)}`, 'Factions:');
+        for (const m of P.minor.slice(0, 4)) rest.push(` ${m.controlling ? '*' : ''}${m.name} ${m.influence}%${m.state !== 'None' ? ` ${m.state}` : ''}`);
+      } else rest.push('Uninhabited');
+      rest.push(`${b.planets} planet${b.planets === 1 ? '' : 's'}, ${b.moons} moon${b.moons === 1 ? '' : 's'}${b.belts ? `, ${b.belts} belt${b.belts > 1 ? 's' : ''}` : ''} · ${b.landable} to land on`);
+      if (P.station) rest.push(`${P.station.name} (station)`);
+      if (P.base) rest.push(`${P.base.name} on ${P.base.world}`);
+      rest.push(cls.scoopable ? 'Fuel can be scooped' : 'No fuel to scoop');
+      base = { name: systemName(seed, s.id), rest, profile: P };
       starInfo.set(s.id, base);
     }
-    const lines = [base.name, cls.label || s.cls, reach ? `${d.toFixed(1)} ly · ${Math.ceil(fuel * 100)}% of a tank` : `${d.toFixed(1)} ly · out of range`, ...base.rest];
-    if (session.ship.fuel < fuel && reach) lines.push('not enough fuel');
-    return { name: base.name, inhabited: !!base.who, lines };
+    const coords = `${s.pos.map((v) => v.toFixed(1)).join(', ')} LY`;
+    const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, ...base.rest];
+    if (session.ship.fuel < s.fuel && s.reach) lines.push('Not enough fuel');
+    return { name: base.name, lines };
   }
   function galaxyData() {
     const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
     const cam = panel.cam || (panel.cam = { focus: here.slice(), yaw: 0.45, pitch: 0.55, dist: 26 });
-    const R = Math.max(14, Math.min(40, cam.dist * 1.3));
-    const key = `${cam.focus.map((v) => Math.round(v / 4)).join(',')}:${Math.round(R / 6)}`;
-    if (panel.galKey !== key) {
-      panel.galKey = key;
-      const near = neighbors(seed, cam.focus, R, data.space).filter((s) => s.id !== sc.sys.id).slice(0, 450);
-      panel.galStars = near.map((s) => {
-        const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), fuel = jumpFuel(d), reach = d <= JUMP_RANGE_LY;
-        const cls = data.space.starClasses[s.cls] || {};
-        return { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel, reach, inhabited: !!inhabited(seed, s), name: null, lines: null, raw: s };
-      });
+    const far = cam.dist > 120, fi = panel.filter || 0;
+    let stars = panel.galStars || [], regions = null, haze = null;
+    if (!far) {
+      const R = Math.max(14, Math.min(60, cam.dist * 1.3));
+      const key = `${cam.focus.map((v) => Math.round(v / 4)).join(',')}:${Math.round(R / 6)}`;
+      if (panel.galKey !== key) {
+        panel.galKey = key;
+        const near = neighbors(seed, cam.focus, R, data.space).filter((s) => s.id !== sc.sys.id).slice(0, 600);
+        panel.galStars = near.map((s) => {
+          const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), fuel = jumpFuel(d), reach = d <= JUMP_RANGE_LY;
+          const cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
+          return { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel, reach, inhabited: !!who, faction: who && who.faction, station: who ? !!stationIn(seed, s.id, data.space) : false, scoop: !!cls.scoopable, name: null, lines: null, raw: s };
+        });
+        stars = panel.galStars;
+      }
+    } else {
+      // zoomed far out: the settled regions, and the stars' density as a haze over the plane
+      const key = `${cam.focus.map((v) => Math.round(v / (cam.dist / 8))).join(',')}:${Math.round(Math.log2(cam.dist) * 2)}`;
+      if (panel.farKey !== key) {
+        panel.farKey = key;
+        panel.regions = regionsNear(seed, cam.focus, cam.dist * 2.2);
+        const N = 26, span = cam.dist * 1.7, out = [];
+        for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+          const p = [cam.focus[0] - span + (2 * span * i) / N, cam.focus[1] - span + (2 * span * j) / N, cam.focus[2]];
+          const dn = density(seed, p, data.space.galaxy);
+          if (dn > data.space.galaxy.riftThreshold) out.push({ p, k: dn });
+        }
+        panel.haze = out;
+      }
+      regions = panel.regions; haze = panel.haze;
     }
-    const stars = panel.galStars;
+    // what the filter lets through (the pick, the jump and the route always show)
+    for (const s of stars) s.hidden = !FILTERS[fi][1](s);
     // the picked star by id, so it stays picked as the stars round the focus change
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     if (sel < 0 && stars.length && !panel.selId) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; }
     panel.sel = sel;
-    for (const s of stars) if (s.name === null && (s.reach || s === stars[sel])) Object.assign(s, starLines(s.raw, s.d, s.fuel, s.reach));
-    if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines(stars[sel].raw, stars[sel].d, stars[sel].fuel, stars[sel].reach));
+    for (const s of stars) if (s.name === null && s.reach) Object.assign(s, starLines(s.raw ? { ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach } : s));
+    if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines({ ...stars[sel].raw, d: stars[sel].d, fuel: stars[sel].fuel, reach: stars[sel].reach }));
     let fuelRange = 0;
     for (let d = 0; d <= JUMP_RANGE_LY; d += 0.5) if (jumpFuel(d) <= sh.fuel) fuelRange = d;
-    return { here: { name: sc.sys.name, pos: here }, stars, range: JUMP_RANGE_LY, fuelRange };
+    return { here: { name: sc.sys.name, pos: here }, stars, range: JUMP_RANGE_LY, fuelRange, far, regions, haze, filter: FILTERS[fi][0], route: session.route || null };
   }
-  /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed. */
+  /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
     const cam = panel.cam;
     if (!cam) return;
@@ -584,20 +624,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     cam.yaw += ((kk('e') ? 1 : 0) - (kk('q') ? 1 : 0)) * 1.4 * dt;
     cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + ((kk('g') ? 1 : 0) - (kk('t') ? 1 : 0)) * 1.1 * dt));
     const sp = cam.dist * 0.9 * dt, fw = [-Math.sin(cam.yaw), Math.cos(cam.yaw)], rt = [Math.cos(cam.yaw), Math.sin(cam.yaw)];
+    if (Math.abs(fwdIn) + Math.abs(sideIn) > 0.05) cam.goTo = null; // moving it yourself ends a glide
+    if (Math.abs(upIn) > 0.05) { cam.goTo = null; cam.zTarget = null; }
     cam.focus = [cam.focus[0] + (fw[0] * fwdIn + rt[0] * sideIn) * sp, cam.focus[1] + (fw[1] * fwdIn + rt[1] * sideIn) * sp, cam.focus[2] + upIn * sp];
+    // gliding: back to you, or the plane down (or up) to the picked star's height
+    const k = Math.min(1, dt * 3.5);
+    if (cam.goTo) { cam.focus = cam.focus.map((v, i) => v + (cam.goTo[i] - v) * k); if (Math.hypot(...cam.focus.map((v, i) => v - cam.goTo[i])) < 0.05) cam.goTo = null; }
+    else if (cam.zTarget != null) { cam.focus[2] += (cam.zTarget - cam.focus[2]) * k; if (Math.abs(cam.zTarget - cam.focus[2]) < 0.02) cam.zTarget = null; }
     cam.yaw += caxis('map.orbitX') * 1.8 * dt;
     cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + caxis('map.orbitY') * 1.4 * dt));
     const z = Math.max(0, caxis('map.zoomOut')) - Math.max(0, caxis('map.zoomIn'));
-    if (z) cam.dist = Math.max(3, Math.min(160, cam.dist * Math.exp(z * 1.6 * dt)));
+    if (z) cam.dist = Math.max(3, Math.min(MAP_FAR, cam.dist * Math.exp(z * 1.6 * dt)));
   }
   /** Pick the star nearest a point on the map (the middle, for the controller); picked already, it's the jump. */
   function mapPick(x, y) {
     const list = panel.gal ? panel.gal.stars : [];
     let best = null, bd = 12;
-    for (const s of list) if (s.at) { const d = Math.hypot(s.at[0] - x, s.at[1] - y); if (d < bd) { bd = d; best = s; } }
+    for (const s of list) if (s.at && !s.hidden) { const d = Math.hypot(s.at[0] - x, s.at[1] - y); if (d < bd) { bd = d; best = s; } }
     if (!best) return say('No star there', 1.2);
-    if (panel.selId === best.id) { if (!best.lines) Object.assign(best, starLines(best.raw, best.d, best.fuel, best.reach)); setJump(best); }
+    if (panel.selId === best.id) { if (!best.lines) Object.assign(best, starLines({ ...best.raw, d: best.d, fuel: best.fuel, reach: best.reach })); setJump(best); }
     panel.selId = best.id;
+    if (panel.cam) panel.cam.zTarget = best.pos[2]; // the plane glides to the picked star's height
   }
   /** Out of the tunnel into the new system: near its star, in supercruise, from the side you came. */
   function arrive(dest) {
@@ -1218,6 +1265,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     else if (panel.kind === 'map') panel.items = drawMap(ctx, mapData(), panel, session.target);
     else if (panel.kind === 'galaxy') {
       panel.gal = galaxyData();
+      panel.gal.t = session.t;
       const L = labelOf;
       const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN MODE  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM`, `${L('map.choose')} PICK (AGAIN: SET JUMP)  ${L('map.jump')} JUMP  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints);
@@ -1238,11 +1286,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         const order = list.map((s, i) => [i, Math.hypot(s.pos[0] - cam.focus[0], s.pos[1] - cam.focus[1], s.pos[2] - cam.focus[2])]).sort((a, b) => a[1] - b[1]).slice(0, 40).map(([i]) => i);
         const at = order.indexOf(panel.sel), next = order[(at + (k === 'ArrowDown' ? 1 : order.length - 1)) % order.length];
         panel.selId = list[at < 0 ? order[0] : next].id;
+        cam.zTarget = list[at < 0 ? order[0] : next].pos[2];
       } else if (k === 'Enter' && list[panel.sel]) { const s = list[panel.sel]; if (!s.lines) Object.assign(s, starLines(s.raw, s.d, s.fuel, s.reach)); setJump(s); }
       else if (k === 'Escape' || k === '3') panel = null;
-      else if ((k === 'h' || k === 'Home') && cam) { cam.focus = session.scene.sys.pos.slice(); say('The map: back to where you are', 1.2); }
+      else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; say('The map: back to where you are', 1.2); }
       else if ((k === '+' || k === '=') && cam) cam.dist = Math.max(3, cam.dist / 1.4);
-      else if ((k === '-' || k === '_') && cam) cam.dist = Math.min(160, cam.dist * 1.4);
+      else if ((k === '-' || k === '_') && cam) cam.dist = Math.min(MAP_FAR, cam.dist * 1.4);
+      else if (k === 'Tab' || k === 'shiftTab') { panel.filter = ((panel.filter || 0) + (k === 'Tab' ? 1 : FILTERS.length - 1)) % FILTERS.length; say(`Show: ${FILTERS[panel.filter][0].toLowerCase()}`, 1.5); }
       return;
     }
     if (panel.kind === 'nav' || panel.kind === 'map') {
@@ -1312,6 +1362,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel && panel.kind === 'galaxy') {
       if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
       if (ctap('map.recenter')) panelKey('h');
+      if (ctap('map.filterNext')) panelKey('Tab');
+      if (ctap('map.filterPrev')) panelKey('shiftTab');
       if (ctap('map.choose')) mapPick(106, 96);
       if (ctap('menu.up')) panelKey('ArrowUp');
       if (ctap('menu.down')) panelKey('ArrowDown');
@@ -1466,7 +1518,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (flying === 'kiosk') { const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
-    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'Backspace'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k);
+    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = PANEL_ALIAS[k] || k;
       if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map')) return panelKey(kk);
@@ -1623,7 +1675,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   canvas.addEventListener('wheel', (e) => {
     if (!flying || !panel || panel.kind !== 'galaxy' || !panel.cam) return;
     e.preventDefault();
-    panel.cam.dist = Math.max(3, Math.min(160, panel.cam.dist * Math.exp(e.deltaY * 0.0015)));
+    panel.cam.dist = Math.max(3, Math.min(MAP_FAR, panel.cam.dist * Math.exp(e.deltaY * 0.0015)));
   }, { passive: false });
 
   return {

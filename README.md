@@ -271,11 +271,29 @@ lives there and whether it can be scooped.
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
+| show only some | `Tab`, `Shift`+`Tab` | RB, LB |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
 | set the jump, jump | `Enter`, `K` | A twice, BACK |
 | back to where you are | `H` | Y |
 
-Invert Y flips the turning too. Pick a star and `Enter` to set it. Its jump
+Invert Y flips the turning too. Picking a star glides the plane to its
+height, and back to you takes you home the same way. Inhabited stars wear a
+turning ring of their faction's color (a wider one with a station), and the
+names of the stars in jump range show, inhabited first. The header gives the
+coordinates of the map's middle. `Tab` (RB, LB on the controller) steps
+through what the map shows: all stars, inhabited, uninhabited, with a
+station, fuel to scoop, in jump range, O/B/A, F/G/K, red and brown dwarfs, or
+remnants. Zoom out past 120 ly and the map shows the settled regions instead
+of stars: each faction's bubble with its name, over a haze of the stars'
+density, out to thousands of light-years.
+
+The panel on the right tells you about the picked star: its class and
+coordinates, the jump and its fuel, and for an inhabited system its faction,
+government, security, economy and population, the minor factions that share
+it with their influence and state (the controlling one starred), its worlds,
+its station and settlement, and whether it can be scooped.
+
+Pick a star and `Enter` to set it. Its jump
 marker (a diamond) then shows where it lies in your sky: turn to face it (within
 about 7°) with nothing in the way. A world, the star or the station between you
 and it blocks the jump (the marker goes red), so fly round it. `K` charges, and
