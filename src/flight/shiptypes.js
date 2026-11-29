@@ -1,0 +1,110 @@
+// The ships a pilot can own: the long-range survey ship the voyage began in,
+// and two smaller ones a shipyard sells, flown from a cockpit with no one else
+// aboard. The Kestrel is a fighter: two large guns, heavy armor and shields,
+// quick on the stick, short legs and little room. The Courser does a bit of
+// everything: fast, four guns, a good hold, a rover bay, a fair jump. Each
+// type is its handling (the spec the flight model reads), its build (armor,
+// shields, guns, hold, tank and drive), its hardpoints (m, in its own frame:
+// x fore, y starboard, z up), its cockpit and its price.
+//
+// The fleet is kept with the pilot's record: one ship flown, the rest stored
+// at the ports where they were left, each with its own fuel, hull, outfit and
+// cargo. Buying or switching is done at a port. Pure: no DOM.
+import { SPEC } from './craft.js';
+
+export const SHIP_TYPES = {
+  survey: {
+    id: 'survey', name: 'Survey ship', maker: 'the voyage', role: 'Explorer', price: 0, sold: false,
+    spec: SPEC.ship, armor: 1, shieldK: 1, dmgK: 1, cargo: 8, tank: 64, jump: { range: 36, maxFuel: 8 },
+    interior: true, skiff: true, rover: true, cockpit: null, mesh: 'ship', len: 138, plant: 19.2,
+    text: 'The long-range survey ship the voyage began in: walkable decks, a skiff and a rover, the longest jump of the three, and a traveler of its own.',
+  },
+  kestrel: {
+    id: 'kestrel', name: 'Kestrel', maker: 'Halvard Yards', role: 'Combat', price: 62000, sold: true,
+    spec: { vmax: 0.21, boost: 0.36, rev: 0.12, accel: 0.07, lat: 0.095, rates: [1.35, 0.85, 2.3], sc: true, box: [19, 17, 6], boxC: [0, 0, 0.5], clear: 0.004, name: 'the Kestrel', fuelK: 1.6 },
+    armor: 1.8, shieldK: 1.6, dmgK: 1.8, cargo: 4, tank: 16, jump: { range: 19, maxFuel: 3.2 },
+    interior: false, skiff: false, rover: false, cockpit: 'kestrel', mesh: 'kestrel', len: 38, plant: 17.5, hatch: [2, -18, -2],
+    hardpoints: [{ id: 'hp_l_p', size: 'large', muzzle: [17, -7.5, 3.4] }, { id: 'hp_l_s', size: 'large', muzzle: [17, 7.5, 3.4] }],
+    seat: [11.2, 0, 2.3],
+    text: 'A heavy fighter built round two large hardpoints and a pilot who means it. Armored and shielded far past its size and quick in a turn, but short-legged, with a hold for four tonnes.',
+  },
+  courser: {
+    id: 'courser', name: 'Courser', maker: 'Meridian Drive Works', role: 'Multi-role', price: 38000, sold: true,
+    spec: { vmax: 0.31, boost: 0.52, rev: 0.1, accel: 0.056, lat: 0.07, rates: [0.95, 0.55, 1.6], sc: true, box: [14, 19, 4.5], boxC: [0, 0, 0.2], clear: 0.004, name: 'the Courser', fuelK: 1.1 },
+    armor: 1.05, shieldK: 1.05, dmgK: 1.15, cargo: 24, tank: 32, jump: { range: 28, maxFuel: 6 },
+    interior: false, skiff: false, rover: true, cockpit: 'courser', mesh: 'courser', len: 28, plant: 16, hatch: [0, -20, -1.5],
+    hardpoints: [{ id: 'hp_m_p', size: 'medium', muzzle: [9, -9, 0.4] }, { id: 'hp_m_s', size: 'medium', muzzle: [9, 9, 0.4] }, { id: 'hp_s_p', size: 'small', muzzle: [13, -3.2, -1.1] }, { id: 'hp_s_s', size: 'small', muzzle: [13, 3.2, -1.1] }],
+    seat: [9.4, 0, 1.25],
+    text: 'Fast, roomy and honest: four guns, a twenty-four tonne hold, a bay for the rover and a fair jump. Not the best at anything, good at everything.',
+  },
+};
+/** The ships a shipyard sells, cheapest first. */
+export const FOR_SALE = Object.values(SHIP_TYPES).filter((t) => t.sold).sort((a, b) => a.price - b.price);
+export const typeOf = (id) => SHIP_TYPES[id] || SHIP_TYPES.survey;
+
+/** Fuel (of a tank) a hyperspace jump of d ly takes in a ship of this type: its drive's curve, its tank. */
+export const jumpFuelFor = (type, d) => (type.jump.maxFuel * Math.min(1, d / type.jump.range) ** 2.45) / type.tank;
+/** What a refill and a full repair cost in a ship of this type, beside the survey ship's (a bigger tank costs more to fill). */
+export const fuelPriceK = (type) => type.tank / 64;
+export const repairPriceK = (type) => (type.id === 'survey' ? 1 : 0.3 + type.price / 120000);
+/** Rebuy: what the insurer asks when one is lost (the survey ship's as it was). */
+export const rebuyOf = (type, base = 5000) => (type.id === 'survey' ? base : Math.round(type.price * 0.06 + 1500));
+
+/** The fleet as kept, made whole (a record from before there was a fleet has only the survey ship, flown). */
+export function fleetOf(p) {
+  if (!Array.isArray(p.fleet) || !p.fleet.length) { p.fleet = [{ id: 'survey', type: 'survey', at: null }]; p.shipId = 'survey'; }
+  if (!p.fleet.some((s) => s.id === p.shipId)) p.shipId = p.fleet[0].id;
+  return p.fleet;
+}
+export const activeShip = (p) => fleetOf(p).find((s) => s.id === p.shipId);
+/** The ships stored at a port ({ system, port }). */
+export const storedAt = (p, at) => fleetOf(p).filter((s) => s.id !== p.shipId && s.at && s.at.system === at.system && s.at.port === at.port);
+
+// what of the record belongs to the ship flown (and goes with it into storage)
+const OWN = ['fuel', 'hull', 'outfit', 'cargo'];
+const fresh = () => ({ fuel: 1, hull: 1, outfit: {}, cargo: [] });
+
+/** Put the ship flown away at `at`, and take `next` (a fleet record) out to fly. */
+function swap(p, next, at) {
+  const cur = activeShip(p);
+  for (const k of OWN) cur[k] = JSON.parse(JSON.stringify(p[k] ?? fresh()[k]));
+  cur.at = { ...at };
+  for (const k of OWN) p[k] = JSON.parse(JSON.stringify(next[k] ?? fresh()[k]));
+  for (const k of OWN) delete next[k];
+  next.at = null;
+  p.shipId = next.id;
+}
+
+/** Buy a ship at a port: paid for, the one you flew in stored there. Returns a message; on success the new one is flown. */
+export function buyShip(p, typeId, at) {
+  const t = SHIP_TYPES[typeId];
+  if (!t || !t.sold) return 'Not for sale here';
+  if (p.credits < t.price) return 'Not enough credits';
+  fleetOf(p);
+  const prev = activeShip(p);
+  p.credits -= t.price;
+  const n = p.fleet.filter((s) => s.type === typeId).length + 1;
+  const rec = { id: `${typeId}-${p.fleet.length + 1}-${n}`, type: typeId, name: `${t.name}${n > 1 ? ` ${n}` : ''}`, ...fresh(), at: null };
+  p.fleet.push(rec);
+  swap(p, rec, at);
+  return `Bought: the ${rec.name}, for ${t.price.toLocaleString('en-US')} cr. The ${shipName(prev).toLowerCase()} is stored here`;
+}
+/** Fly a ship stored at this port instead (the one you came in stored in its place). */
+export function switchShip(p, shipId, at) {
+  const next = storedAt(p, at).find((s) => s.id === shipId);
+  if (!next) return 'That ship is not stored here';
+  swap(p, next, at);
+  return `Now flying: the ${shipName(next)}`;
+}
+/** Sell a ship stored at this port, for most of what it cost (never the survey ship: it's the voyage's). */
+export function sellShip(p, shipId, at) {
+  const s = storedAt(p, at).find((x) => x.id === shipId);
+  if (!s) return 'That ship is not stored here';
+  const t = typeOf(s.type);
+  if (!t.sold) return 'The survey ship is not yours to sell';
+  const price = Math.round(t.price * 0.8);
+  p.credits += price;
+  p.fleet = p.fleet.filter((x) => x !== s);
+  return `Sold: the ${shipName(s)}, for ${price.toLocaleString('en-US')} cr`;
+}
+export const shipName = (s) => s.name || typeOf(s.type).name;

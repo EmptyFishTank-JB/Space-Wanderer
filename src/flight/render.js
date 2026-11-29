@@ -14,7 +14,7 @@ import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash }
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief } from './world3d.js';
-import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh } from './models.js';
+import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
@@ -93,6 +93,7 @@ export class SpaceRenderer {
     if (o.rocks && o.rocks.length) this.rocks(o);
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
+    if (o.cockpit) this.cockpit(o);
     this.beams(o);
     this.dust(o);
     this.compose(ctx, o, air);
@@ -735,7 +736,7 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'canister' ? canisterMesh() : markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       for (const p of mesh) {
         if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
@@ -821,6 +822,32 @@ export class SpaceRenderer {
   }
 
   // ───────── the frame ─────────
+  // ───────── the cockpit round you ─────────
+  /**
+   * A shipyard ship's cockpit (o.cockpit: { mesh (cockpit.js, m from the eye), f, r, u (the ship's axes) }), drawn
+   * in front of everything outside: lit by the star through the canopy, its screens glowing on their own.
+   */
+  cockpit(o) {
+    const R = this.R, { cam } = o, ck = o.cockpit;
+    R.look([0, 0, 0], cam.f, cam.r, cam.u);
+    const toW = (p) => [ck.f[0] * p[0] + ck.r[0] * p[1] + ck.u[0] * p[2], ck.f[1] * p[0] + ck.r[1] * p[1] + ck.u[1] * p[2], ck.f[2] * p[0] + ck.r[2] * p[1] + ck.u[2] * p[2]];
+    const L = ck.L || [0, 0, 1], lamp = ck.lampK || 0;
+    for (const q of ck.mesh) {
+      const pts = q.pts.map(toW);
+      let n = q.n ? toW(q.n) : v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0]));
+      const nl = v3.len(n) || 1;
+      n = v3.mul(n, 1 / nl);
+      const facing = v3.dot(n, pts[0]); // < 0: toward the eye
+      if (q.kind === 'frame' && facing > 0) continue; // a strut's far side
+      if (facing > 0) n = v3.mul(n, -1);
+      let c;
+      if (q.kind === 'glow') c = q.c;
+      else if (q.kind === 'screen') c = mix(q.c, [30, 50, 60], 0.15);
+      else c = mul(q.c, 0.24 + 0.85 * Math.max(0, v3.dot(n, L)) + lamp); // the star through the glass, and the cockpit's own dim light
+      R.poly(pts, null, { color: pack(c) });
+    }
+  }
+
   // ───────── a ring's rocks ─────────
   /** The rocks round you in a ring (o.rocks: [{ p (world km), r (km), seed, tint }]): low shapes, lit by the star; far ones a point of light. */
   rocks(o) {

@@ -9,6 +9,7 @@
 import { systemScene, advance } from './world3d.js';
 import { SPEC } from './craft.js';
 import { specFor } from './combat.js';
+import { typeOf } from './shiptypes.js';
 
 export const FLIGHT_KEY = 'terrarium.flight';
 export const SAVE_VERSION = 1;
@@ -28,7 +29,7 @@ export function packCraft(c, names = new Map()) {
 function unpackCraft(o) {
   if (!o) return null;
   const c = clone(o);
-  c.spec = c.kind === 'npc' ? specFor(c.cls) : SPEC[c.kind];
+  c.spec = c.kind === 'npc' ? specFor(c.cls) : c.kind === 'ship' && c.type ? typeOf(c.type).spec : SPEC[c.kind]; // a shipyard ship: its own handling
   return c;
 }
 

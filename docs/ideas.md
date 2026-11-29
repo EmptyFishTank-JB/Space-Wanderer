@@ -336,6 +336,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The reticle is on the nose's line far ahead (the bridge view looks a little below it, so the middle of the screen wasn't where the guns pointed), and a dot for each gun shows where its line is at the target's distance (a ship ahead within reach) or 500 m: lit for the fire group in use. The modules list has the four lasers, on a 19.2 MW power plant.
 - README: the weapons text back where it belongs (after the interdiction), with RT and H for firing and threats.
 
+### Ships to buy: the Kestrel and the Courser (2026-11-29)
+
+- Ship types (`src/flight/shiptypes.js`): the survey ship the voyage began in, and two for sale at a station's SHIPYARD. The Kestrel, a heavy fighter (two large hardpoints, armor ×1.8, shields ×1.6, guns ×1.8, quickest in a turn, 16 t tank, 19 ly, 4 t hold, 62,000 cr); the Courser, a multi-role ship (fast, four guns, 24 t hold, a rover bay, 32 t tank, 28 ly, 38,000 cr). Each type is its spec for the flight model, its build, hardpoints, seat, cockpit, hull mesh, power plant, and its fuel burn, refuel, repair and rebuy prices.
+- The fleet, kept with the record: one ship flown, the rest stored at the ports where they were left, each with its own fuel, hull, outfit and cargo. Buy (Enter twice), fly a stored one instead, or sell one for 80%. The jump range, the fuel a jump takes, the hold, the modules list and the status tab are the flown ship's.
+- Their cockpits in 3D (`src/flight/cockpit.js`), round the eye at the seat: the Kestrel's wraparound canopy with side pillars, a center rib and a transom, and a deep console with three screens; the Courser's broad three-pane windscreen (two mullions) and a flat console. Struts are square tubes, lit by the star through the glass, screens glowing; they stay put as you look round (free look). Hull meshes for both (`kestrelMesh`, `courserMesh`), and the chase camera set back by the ship's own length.
+- First person only: no traveler, no decks. Esc docked: down the gangway onto the concourse, and back up into the cockpit; landed: out onto the ground beside it. Both are among the station traffic.
+- Still to come: small walkable interiors for them (the cockpit, a passage, a cabin, the hold, an airlock), and the rover from the Courser's bay.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

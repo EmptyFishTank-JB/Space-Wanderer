@@ -15,6 +15,9 @@ export const CLASSES = [
   { id: 'heron', name: 'Heron', role: 'liner', len: 150, wid: 36, hgt: 24, tint: [200, 200, 190] },
   { id: 'barrow', name: 'Barrow', role: 'miner', len: 86, wid: 46, hgt: 22, tint: [170, 150, 90] },
   { id: 'tern', name: 'Tern', role: 'patrol', len: 62, wid: 34, hgt: 14, tint: [110, 120, 140] },
+  // the shipyard's own, flown by others
+  { id: 'kestrel', name: 'Kestrel', role: 'patrol', len: 38, wid: 34, hgt: 12, tint: [92, 96, 106] },
+  { id: 'courser', name: 'Courser', role: 'courier', len: 28, wid: 38, hgt: 9, tint: [196, 188, 164] },
 ];
 const ADJ = ['Quiet', 'Second', 'Patient', 'Late', 'Small', 'Lucky', 'Long', 'Bright', 'Honest', 'Far', 'Slow', 'Brave', 'Gray', 'Kind', 'Last', 'Steady', 'Wandering', 'Early'];
 const NOUN = ['Ledger', 'Thought', 'Harvest', 'Margin', 'Kettle', 'Promise', 'Errand', 'Compass', 'Lantern', 'Anchor', 'Sparrow', 'Ration', 'Harbor', 'Orchard', 'Verdict', 'Bargain', 'Remedy', 'Tide'];

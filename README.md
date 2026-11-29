@@ -402,6 +402,24 @@ its price and get half the old one's price back:
 - a wide-mouth fuel scoop
 - a mining laser
 
+The SHIPYARD tab at a station sells two smaller ships, flown alone from a
+cockpit (no traveler aboard, no decks to walk):
+- the Kestrel (62,000 cr), a heavy fighter: two large guns, far more armor
+  and shield than its size, the quickest in a turn, but a 19 ly jump and a
+  four-tonne hold
+- the Courser (38,000 cr), a multi-role ship: fast, four guns, a 24-tonne
+  hold, room for the rover, a 28 ly jump
+
+Buying one stores the ship you came in at that port, with its fuel, hull,
+outfit and cargo; a stored ship can be flown again from the same shipyard, or
+sold for 80% (the survey ship isn't yours to sell). Each ship has its own
+handling, tank, hold, drive and hardpoints, and its own cockpit, built in 3D
+round your seat: a canopy of several panes on struts and a console with its
+screens, lit by the star, that stays put as you look round. Esc in a docked
+Kestrel or Courser takes you down the gangway onto the concourse (and back up
+it into the cockpit); landed, out onto the ground. Both fly about the
+stations among the other traffic.
+
 Out away from the station, the System
 Authority answers: police ships drop in near you after a while, sooner the
 higher the system's security (about half a minute where it's high, a minute
