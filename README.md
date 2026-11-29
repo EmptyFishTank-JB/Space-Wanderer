@@ -179,6 +179,7 @@ its price and get half the old one's price back:
 | `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |
 | click (mouse captured), `B` | fire the lasers | |
 | `Z` | target the nearest threat | |
+| right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
 | `O` | orbit lines on or off | |
 | `Enter` | the port's services, docked or on a settlement's pad | |
 | `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |
