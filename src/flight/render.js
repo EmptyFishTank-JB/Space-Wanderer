@@ -17,6 +17,7 @@ import { v3, rotate, stationFrame, STATION, solid } from './world3d.js';
 import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
+import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
 
 const TAU = Math.PI * 2;
@@ -86,7 +87,7 @@ export class SpaceRenderer {
       this.sphere(b, o, near && near.body === b, air);
     }
     tm('worlds', t0); t0 = performance.now();
-    if (o.orbits !== false && !(air && air.k > 0.15)) this.orbits(o);
+    if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
     tm('things', t0);
@@ -382,6 +383,40 @@ export class SpaceRenderer {
         const P = [dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2], dx * f[0] + dy * f[1] + dz * f[2]];
         if (prev) this.orbitSeg(prev, P, c, k, col, dep);
         prev = P;
+      }
+    }
+  }
+  /**
+   * Gravity well lines: round each world and the star, rings at the heights
+   * where its well holds supercruise to the speed of light and to a tenth of
+   * it (the well caps it at a quarter of your height a second), and, dashed,
+   * the lowest supercruise holds before it drops you. Rings you're inside
+   * aren't drawn; the target's are brighter.
+   */
+  wells(o) {
+    const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth;
+    const f = cam.f, r = cam.r, u = cam.u, N = 96;
+    for (const b of scene.bodies) {
+      const toB = v3.sub(b.c, cam.p), dc = v3.len(toB);
+      if (dc < 1e-6) continue;
+      const n = v3.mul(toB, 1 / dc), e1 = v3.norm(Math.abs(n[2]) < 0.9 ? v3.cross(n, [0, 0, 1]) : v3.cross(n, [1, 0, 0])), e2 = v3.cross(n, e1);
+      const hot = b.id === o.target || (b.kind === 'star' && o.target === 'star');
+      for (const [h, c, a, dash] of [[4 * C_KMS, [100, 84, 160], 0.3, false], [0.4 * C_KMS, [130, 104, 196], 0.45, false], [dropAltitude(b) * 1.15, [190, 150, 255], 0.7, true]]) {
+        const rad = b.R + h;
+        if (dc <= rad) continue; // inside this one: it's all round you
+        const ang = rad / dc;
+        if (ang < 0.003 || (dash && dc > rad * 60)) continue;
+        // the ring as you see it: where the shell's edge is, from here
+        const rr = rad * Math.sqrt(1 - ang * ang), back = rad * ang;
+        const C = v3.sub(b.c, v3.mul(n, back));
+        const k = clamp01((ang - 0.003) / 0.02) * a * (hot ? 1.6 : 1);
+        let prev = null;
+        for (let i = 0; i <= N; i++) {
+          const t = (i / N) * TAU, d = v3.sub(v3.add(C, v3.add(v3.mul(e1, rr * Math.cos(t)), v3.mul(e2, rr * Math.sin(t)))), cam.p);
+          const P = [v3.dot(d, r), v3.dot(d, u), v3.dot(d, f)];
+          if (prev && !(dash && i % 4 >= 2)) this.orbitSeg(prev, P, hot ? mix(c, [230, 210, 160], 0.35) : c, k, col, dep);
+          prev = P;
+        }
       }
     }
   }

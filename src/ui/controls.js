@@ -27,7 +27,7 @@ export const ACTIONS = [
   ['ship.threat', 'ship', 'Nearest threat', one(B.LB)], ['ship.nav', 'ship', 'Navigation list', one(B.UP)], ['ship.sysmap', 'ship', 'System map', one(B.LEFT)],
   ['ship.galaxy', 'ship', 'Galaxy map', one(B.RIGHT)], ['ship.dock', 'ship', 'Ask for a pad; take over from the computer', one(B.DOWN)],
   ['ship.dockpc', 'ship', 'Docking computer on, off', combo(B.LB, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump', one(B.BACK)], ['ship.gear', 'ship', 'Landing gear', one(B.LS)],
-  ['ship.view', 'ship', 'View', one(B.RS)], ['ship.stop', 'ship', 'Cut the throttle', combo(B.LB, B.X)], ['ship.orbits', 'ship', 'Orbit lines', combo(B.LB, B.UP)],
+  ['ship.view', 'ship', 'View', one(B.RS)], ['ship.stop', 'ship', 'Cut the throttle', combo(B.LB, B.X)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', combo(B.LB, B.UP)],
   ['ship.home', 'ship', 'Skiff: dock with the ship', combo(B.LB, B.B)], ['ship.help', 'ship', 'Help', combo(B.LB, B.BACK)],
   ['ship.start', 'ship', 'Services (docked), else leave the seat', one(B.START)],
 

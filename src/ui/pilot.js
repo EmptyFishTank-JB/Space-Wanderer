@@ -1407,7 +1407,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (k === 'y' && c.kind === 'ship' && session.apWas) { cancelAp('as asked'); return; }
     if (k === 'y' && c.kind === 'ship' && c.apOff && c.dock && profile.dockComputer !== false) { c.apOff = false; comm('Docking computer', 'Engaged again. Taking you in.'); return; }
     if (k === 'y' && c.kind === 'ship') { profile.dockComputer = profile.dockComputer === false; if (!profile.dockComputer) { c.undock = false; } save(); say(`Docking computer ${profile.dockComputer ? 'on: it takes you in once you have a pad, and out on launch' : 'off: you fly it in yourself'}`, 3); return; }
-    if (k === 'o') { showOrbits = !showOrbits; say(`Orbit lines ${showOrbits ? 'on' : 'off'}`, 1.2); }
+    if (k === 'o') { showOrbits = !showOrbits; say(`Orbit and gravity well lines ${showOrbits ? 'on' : 'off'}`, 1.4); }
     if (k === 'v') { const v = session.views; v[flying] = flying === 'ship' ? (v.ship === 'bridge' ? 'chase' : 'bridge') : v[flying] === 'chase' ? 'cockpit' : 'chase'; say(`View: ${v[flying]}`, 1.2); }
     if (k === 'h' || k === '?') helpUntil = now() < helpUntil ? 0 : now() + 12;
     if (k === 'r' && c.kind !== 'ship') { const h = nearHome(c); if (h.ok) stow(flying); else say(h.d < 120 ? `Slower, and closer: ${Math.round(h.d)} m, ${h.rv.toFixed(1)} m/s` : `The ship is ${Math.round(h.d)} m away`, 2); }
