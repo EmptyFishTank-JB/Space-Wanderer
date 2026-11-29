@@ -251,6 +251,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Combos with two modifiers (B+RS+D-left); of two combos on one button the more specific acts. Any binding can be cleared. Old saved bindings are set aside (but invert Y kept).
 - New with it: the power distributor (systems speed the shields, engines the top speed and the boost's recharge, weapons the guns; four half-pip columns on the HUD), free look, pausing from the seat (and back to it), the scanner's range, next hostile, supercruise-only, a hyperspace-or-supercruise combination that jumps only when you're lined up, prompts naming the controller's buttons when one is connected. F and T no longer toggle fullscreen and telemetry while flying.
 
+### Undocking by hand (2026-11-29)
+
+- Flying out by hand used to jam at the tunnel's mouth: the station's collision took the hull's whole box (141 by 62 by 27 m), so a few degrees of pitch made it taller than the 54 m tunnel, and each touch threw you back while the throttle pushed you in again. Now the hull is a rounded body (an ellipsoid in its box) for the station's walls; inside, flight assist's rotational correction levels the ship to the station whenever you let go of pitch and roll (it turns with the station already); and a touch slides you along the wall, with only the speed into it counting as an impact.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

@@ -348,3 +348,35 @@ test('a jump needs the ship facing the star, with nothing in the way, and holdin
   assert.equal(f.mode, 'hyper');
   assert.ok(JUMP_HOLD > 0.1);
 });
+
+test('undocking by hand: the ship levels itself inside the station, and slides along a wall instead of sticking to it', async () => {
+  const { placeOnPad, inStation } = await import('../src/flight/craft.js');
+  const sc = sceneWith({ station: true });
+  // off the pad, climb to the tunnel's height and fly out, with the nose knocked 15 degrees up on the way
+  const c = makeCraft('ship', [0, 0, 0]);
+  placeOnPad(sc, c, GUEST[0]);
+  c.throttle = 0.06;
+  let out = false, hits = 0;
+  for (let i = 0; i < 6000 && !out; i++) {
+    sc.t += 0.05;
+    const q = inStation(sc, c).q, inp = { ...I };
+    if (c.mode === 'normal') {
+      inp.up = Math.max(-1, Math.min(1, -q[2] * 0.02));
+      inp.side = Math.max(-1, Math.min(1, -q[1] * 0.02 * Math.sign(c.r[1] || 1)));
+      c.throttle = Math.abs(q[2]) < 10 && Math.abs(q[1]) < 20 ? 0.3 : 0;
+      if (i === 100) { const a = 0.26; c.f = v3.norm([Math.cos(a), 0, Math.sin(a)]); c.u = v3.norm(v3.cross(v3.cross(c.f, [0, 0, 1]), c.f)); c.r = v3.cross(c.u, c.f); }
+    }
+    const sh = c.shake;
+    flyStep(sc, c, inp, 0.05);
+    if (c.shake === 0.5 && sh !== 0.5) hits++;
+    out = c.fr.kind !== 'station';
+  }
+  assert.ok(out, 'out through the slot');
+  assert.equal(hits, 0, 'without a scrape');
+  // pressed into the side wall, flying on: it slides along it
+  const d = makeCraft('ship', [0, 0, 0], [1, 0, 0], [0, 0, 1], { kind: 'station' });
+  d.p = [-0.2, -0.29, 0]; d.throttle = 0.3;
+  const x0 = inStation(sc, d).q[0];
+  for (let i = 0; i < 80; i++) { sc.t += 0.05; flyStep(sc, d, { ...I, side: -1 }, 0.05); }
+  assert.ok(inStation(sc, d).q[0] - x0 > 150, 'it got along the wall');
+});
