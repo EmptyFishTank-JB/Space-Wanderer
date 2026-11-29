@@ -174,7 +174,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       else if (x.vent) label = `RUNGS ${x.dir.toUpperCase()} TO ${world.ducts.find((q) => q.id === x.duct).name.toUpperCase()}`;
       out.push({ key, label, run: () => { if (walker.go(x.dir) === 'sealed') say('The lifeboat hatch is sealed: it opens only to abandon ship.'); } });
     }
-    const w = windowAhead();
+    const w = !world.noHull && windowAhead(); // a place of its own (a concourse, a small ship's rooms) has no shutters to work
     if (w) out.push({ key: 'E', label: `${isShut(s, w.id) ? 'OPEN' : 'CLOSE'} SHUTTERS${manualShut(w.id) !== undefined ? ' (BY HAND)' : ' (AUTO)'}`, run: () => { const shut = !isShut(s, w.id); setShut(w.id, shut); say(`${w.name}: shutters ${shut ? 'closing' : 'opening'}`); } });
     const near = walker.mode === 'room' && doorNear(world, walker.deck, walker.x, walker.y, walker.yaw);
     if (near && !out.some((o) => o.label === doorLabel(near))) out.push(door(near));
