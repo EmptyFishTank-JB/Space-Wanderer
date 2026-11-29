@@ -64,7 +64,7 @@ You are only a visitor: nothing you do changes the voyage.
 | in the lift | `E` up a deck, `Q` down a deck |
 | `H` | every shutter at once: closed by hand, open by hand, back to automatic |
 | `G` | go to wherever the traveler is |
-| `P` | the deck plan |
+| `P` | the deck plan: every room on your deck with its name, the doors, you and the traveler |
 | `T`, `F`, `M` | telemetry, fullscreen, mute, as with the cameras |
 
 The whole 3D layout is walkable: all 58 spaces and 55 doors, the ladder wells

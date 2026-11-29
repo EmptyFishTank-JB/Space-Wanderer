@@ -98,6 +98,8 @@ test('a survey: pass low, then hand it in where you took it', () => {
   assert.equal(m.stage, 'return');
   assert.equal(check(sc, m, [], stn.id, m.deadline - 1), 'complete');
   assert.equal(check(sc, { ...m }, [], null, m.deadline + 1), 'expired');
+  // done and waiting to be handed in: it doesn't run out
+  assert.equal(check(sc, { ...m, ready: stn.id }, [], stn.id, m.deadline + 9999), null);
 });
 
 test('salvage and samples: the goal is where the board says, and you have to be slow and close', () => {
