@@ -1,0 +1,86 @@
+// The game, saved: your flight as it stands, kept in the browser and picked
+// up where you left it. The system you're in and its clock, the ship and
+// whatever else of yours is out (the skiff, the rover, you in your suit),
+// the ships about you and what's drifting, your target, the comms, and where
+// you are aboard or on a station's concourse. The world's clock stops while
+// you're away: the planets, the station's turn and the traffic come back
+// exactly as you left them. Your record (credits, missions and the rest)
+// is kept beside it by career.js. Pure: no DOM.
+import { systemScene, advance } from './world3d.js';
+import { SPEC } from './craft.js';
+import { specFor } from './combat.js';
+
+export const FLIGHT_KEY = 'terrarium.flight';
+export const SAVE_VERSION = 1;
+const MINE = ['ship', 'skiff', 'rover', 'suit'];
+const clone = (x) => (x == null ? x : JSON.parse(JSON.stringify(x)));
+
+/** A craft as plain data: all of it but its spec (found again from its kind), and the ship that last shot it by name. */
+export function packCraft(c, names = new Map()) {
+  if (!c) return null;
+  const out = {};
+  for (const [k, v] of Object.entries(c)) {
+    if (k === 'spec') continue;
+    out[k] = k === 'lastBy' ? (v && names.has(v) ? names.get(v) : null) : v;
+  }
+  return clone(out);
+}
+function unpackCraft(o) {
+  if (!o) return null;
+  const c = clone(o);
+  c.spec = c.kind === 'npc' ? specFor(c.cls) : SPEC[c.kind];
+  return c;
+}
+
+/** The flight as plain data, with `extra` (which craft you're in, where you stand aboard) kept beside it. */
+export function packSession(s, extra = {}) {
+  const names = new Map();
+  for (const k of MINE) if (s[k]) names.set(s[k], k);
+  for (const f of s.fighters) names.set(f, f.id);
+  const out = {
+    v: SAVE_VERSION, seed: s.seed, systemId: s.systemId, mt0: s.mt0, t: s.t,
+    target: s.target, views: clone(s.views), comms: clone(s.comms.slice(-12)),
+    fighters: s.fighters.filter((f) => !f.dead).map((f) => packCraft(f, names)),
+    loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside,
+    ...clone(extra),
+  };
+  for (const k of MINE) out[k] = packCraft(s[k], names);
+  return out;
+}
+
+const finite = (v) => Array.isArray(v) && v.length === 3 && v.every(Number.isFinite);
+/** Whether a saved flight is whole enough to fly: the right version, a system, a ship with a place in it. */
+export function validSave(o) {
+  return !!(o && o.v === SAVE_VERSION && Number.isFinite(o.seed) && o.systemId && Number.isFinite(o.mt0) && Number.isFinite(o.t)
+    && o.ship && o.ship.fr && finite(o.ship.p) && finite(o.ship.v) && finite(o.ship.f) && finite(o.ship.u));
+}
+
+/** The flight again from its saved form: the scene rebuilt at the saved moment, every craft back with its spec. */
+export function unpackSession(o, space) {
+  const mt = o.mt0 + o.t;
+  const scene = systemScene(o.seed, o.systemId, space, mt);
+  scene.t = o.t;
+  advance(scene, mt);
+  const s = {
+    seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, target: o.target || null,
+    views: { ship: 'bridge', skiff: 'chase', rover: 'chase', ...(o.views || {}) }, comms: o.comms || [],
+    traffic: [], phases: {}, at: null, lowFuel: !!o.lowFuel, inside: !!o.inside,
+    fighters: (o.fighters || []).map(unpackCraft), beams: [], booms: [], diverted: new Set(o.diverted || []),
+    calm: o.calm || 0, scT: o.scT || 0, interdict: o.interdict || null, loot: o.loot || [],
+  };
+  for (const k of MINE) s[k] = unpackCraft(o[k]);
+  // who shot whom, by name again
+  const byName = new Map([...MINE.filter((k) => s[k]).map((k) => [k, s[k]]), ...s.fighters.map((f) => [f.id, f])]);
+  for (const c of [...MINE.map((k) => s[k]), ...s.fighters]) if (c && c.lastBy != null) c.lastBy = byName.get(c.lastBy) || null;
+  return s;
+}
+
+export function loadFlight(storage = globalThis.localStorage) {
+  try { const o = JSON.parse(storage && storage.getItem(FLIGHT_KEY)); return validSave(o) ? o : null; } catch { return null; }
+}
+export function saveFlight(o, storage = globalThis.localStorage) {
+  try { if (storage) storage.setItem(FLIGHT_KEY, JSON.stringify(o)); return true; } catch { return false; }
+}
+export function clearFlight(storage = globalThis.localStorage) {
+  try { if (storage) storage.removeItem(FLIGHT_KEY); } catch { /* nothing to clear */ }
+}

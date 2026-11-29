@@ -33,7 +33,7 @@ import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy } from '../flight/traffic.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawMap, drawServices, drawGalaxy, TABS, outfitRows } from '../flight/panels.js';
+import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows } from '../flight/panels.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
@@ -41,6 +41,7 @@ import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
 import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
+import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 
 const HELP = {
   ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  Y DOCK COMPUTER', 'CLICK OR B FIRE  RIGHT-CLICK TARGET AHEAD  Z THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
@@ -51,7 +52,8 @@ const HELP = {
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
 
-export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage }) {
+export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage, game = false }) {
+  // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
   const sound = new FlightAudio();
   let beepAt = 0, hitAt = 0, lastMode = null, lastHitSeen = -99;
   /** A sound from somewhere in the system: quieter the farther it is from where you are. */
@@ -80,21 +82,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   let drag = null;
   const now = () => performance.now() / 1000;
   const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; };
-  const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; } saveProfile(profile, storage); savedAt = now(); };
+  const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t }); if (session.comms.length > 12) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
 
   // ───────── the flight: the system as it is, the ship where it really is ─────────
-  function start(s) {
+  function start(s, opts = {}) {
     const f = s.ship.flight, sp = s.space;
-    if (['hyperspace', 'void'].includes(f.mode)) return 'In hyperspace: the autopilot keeps the helm until the ship drops out';
+    // a new game while the voyage is between the stars starts where it's bound, out of the tunnel
+    const inJump = ['hyperspace', 'void'].includes(f.mode);
+    if (inJump && !opts.fresh) return 'In hyperspace: the autopilot keeps the helm until the ship drops out';
     const mt = missionSeconds(s);
-    const scene = systemScene(sp.galaxySeed, sp.systemId, data.space, mt);
+    const systemId = inJump && f.mode === 'hyperspace' && f.jump && f.jump.to ? f.jump.to : sp.systemId;
+    const scene = systemScene(sp.galaxySeed, systemId, data.space, mt);
     const ship = makeCraft('ship', [0, 0, 0]);
     const st = scene.station;
     const at = f.at && scene.byId[f.at];
     let target = null;
     const facing = (P, toward) => { const o = ortho(v3.sub(toward, P), [0, 0, 1]); ship.f = o.f; ship.r = o.r; ship.u = o.u; };
-    if (st && (f.mode === 'docked' || (f.mode === 'docking' && f.phases && f.phases.list[f.phases.i].name === 'pad'))) { placeOnPad(scene, ship, 1); target = 'station'; }
+    if (inJump) { placeArrival(scene, ship, [1, 0, 0]); target = st ? 'station' : 'star'; }
+    else if (st && (f.mode === 'docked' || (f.mode === 'docking' && f.phases && f.phases.list[f.phases.i].name === 'pad'))) { placeOnPad(scene, ship, 1); target = 'station'; }
     else if (st && (f.mode === 'docking' || f.mode === 'undocking')) { const P = v3.add(st.c, v3.mul(st.axis, 5)); ship.p = P; facing(P, st.c); target = 'station'; }
     else if (at && f.mode === 'landed') {
       const port = f.port ? portHere(s, data) : null;
@@ -126,7 +132,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
     Object.assign(ship, outfitK(profile));
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
     session.at = portAt();
     hooks.outside = outside;
     if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
@@ -139,6 +145,76 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     hooks.outside = null;
     walk.say('The autopilot has the helm again', 3);
   }
+
+  // ───────── the game, saved as it goes ─────────
+  let flightAt = 0, pauseSel = 0, pauseBoxes = [];
+  const MINE = ['ship', 'skiff', 'rover', 'suit'];
+  /** Where you stand: aboard or on a concourse, the room, the spot and the way you face. */
+  function standing() {
+    const wk = walk.here.walker, r = wk.room;
+    return { place: walk.place, room: r ? r.id : null, x: wk.x, y: wk.y, yaw: wk.yaw, pitch: wk.pitch };
+  }
+  function saveGame() {
+    if (!game || !session) return;
+    saveFlight(packSession(session, { flying: MINE.includes(flying) ? flying : null, walk: standing(), savedAt: Date.now() }), storage);
+    flightAt = now();
+  }
+  /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
+  function restore(o) {
+    const s = unpackSession(o, data.space);
+    s.sky = skyFor(s.seed, s.scene.sys, data.space);
+    Object.assign(s.ship, outfitK(profile));
+    session = s;
+    session.at = portAt();
+    hooks.outside = outside;
+    lastMode = s.ship.mode;
+    const w = o.walk || {}, st = s.scene.station;
+    if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
+    else walk.setPlace('ship');
+    const wk = walk.here.walker;
+    if (w.room && wk.world.rooms[w.room]) { wk.place(w.room, w.x, w.y); wk.yaw = w.yaw || 0; wk.pitch = w.pitch || 0; }
+    flying = o.flying === 'ship' || (MINE.includes(o.flying) && s[o.flying]) ? o.flying : null;
+    if (flying === 'ship') seatWalker();
+    helpUntil = flying ? now() + 6 : 0;
+  }
+  /** Where the ship is, in a few words. */
+  function whereabouts() {
+    const sh = session.ship, sc = session.scene;
+    if (sh.mode === 'docked' && sc.station) return `docked at ${sc.station.name}, pad ${sh.dock}`;
+    if (sh.mode === 'landed') return sh.atBase ? `down at ${portName(sh.atBase)}` : `down on ${sc.byId[sh.fr.id] ? sc.byId[sh.fr.id].name : 'a world'}`;
+    return sh.mode === 'super' ? 'in supercruise' : sh.mode === 'hyper' ? 'in hyperspace' : 'in normal space';
+  }
+  /** The start of a visit: the saved flight as you left it, or the first time, a new one from wherever the voyage has the ship. */
+  function resume(s) {
+    const o = loadFlight(storage);
+    if (o) {
+      try { restore(o); walk.say(`${session.scene.sys.name}: ${whereabouts()}. The game saves as you go`, 5); return 'restored'; }
+      catch (e) { console.warn('terrarium: the saved flight would not load; starting a new one', e); session = null; flying = null; walk.setPlace('ship'); }
+    }
+    const why = start(s, { fresh: true });
+    if (why) { walk.say(why, 4); return null; }
+    lastMode = session.ship.mode;
+    walk.say(`Your ship, ${whereabouts()} in ${session.scene.sys.name}. The helm is on the bridge`, 6);
+    save();
+    return 'new';
+  }
+  // in the game, leaving the walk pauses it instead (the cameras are a choice on the pause screen)
+  const PAUSE = ['RESUME', 'HELP', 'WATCH THE WANDERER (CAMERAS)'];
+  hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; flying = 'pause'; save(); return true; };
+  function pauseKey(k) {
+    if (k === 'ArrowUp' || k === 'ArrowLeft') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
+    else if (k === 'ArrowDown' || k === 'ArrowRight') pauseSel = (pauseSel + 1) % PAUSE.length;
+    else if (k === 'Escape') flying = null;
+    else if (k === 'Enter' || k === 'e' || k === ' ') {
+      flying = null;
+      if (pauseSel === 1) walk.here.view.helpUntil = now() + 12;
+      if (pauseSel === 2) { walk.exit(true); if (onCameras) onCameras(); }
+    }
+  }
+  let onCameras = null;
+  if (game) walk.view.escLabel = 'PAUSE';
+  window.addEventListener('pagehide', () => save());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
 
   // ───────── ports, targets, missions ─────────
   const portList = () => ports(session.scene);
@@ -369,7 +445,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const near = (p, r) => Math.hypot(wk.x - p[0], wk.y - p[1]) < r;
     if (id === 'bridge' && near(seat, 1.4)) {
       out.push({ key: 'E', label: 'TAKE THE HELM', run: () => takeHelm(s) });
-      if (session) out.push({ key: 'Q', label: 'HAND BACK TO THE AUTOPILOT', run: end });
+      if (session && !game) out.push({ key: 'Q', label: 'HAND BACK TO THE AUTOPILOT', run: end });
     }
     if (id === 'flyerbay' && near(SKIFF_AT, 5.5)) {
       if (session && session.skiff) out.push({ key: 'E', label: 'RECALL THE SKIFF', run: () => { stow('skiff'); walk.say('The skiff flies itself home and into its bay', 3); } });
@@ -438,18 +514,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const oldPos = session.scene.sys.pos;
     const scene = systemScene(session.seed, dest.id, data.space, session.scene.mt);
     scene.t = session.t;
-    const sh = session.ship, R = scene.star.R;
-    const back = v3.norm(v3.sub(oldPos, scene.sys.pos));
-    const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
-    sh.fr = { kind: 'star' }; sh.p = P;
-    const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
-    const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
-    sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null; sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
+    const sh = session.ship;
+    placeArrival(scene, sh, v3.norm(v3.sub(oldPos, scene.sys.pos)));
+    sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
     Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null });
     profile.jumps = (profile.jumps || 0) + 1;
     comm('you', `Arrived at ${scene.sys.name}: ${scene.bodies.length - 1} world${scene.bodies.length === 2 ? '' : 's'}${scene.station ? `, ${scene.station.name}` : ''}${scene.bases.length ? `, ${scene.bases[0].name}` : ''}`);
     say(`${scene.sys.name}`, 3);
     save();
+  }
+  /** Out of the tunnel near a system's star, on the side `back` points to, in supercruise and turned to fly in. */
+  function placeArrival(scene, sh, back) {
+    const R = scene.star.R;
+    const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
+    sh.fr = { kind: 'star' }; sh.p = P;
+    const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
+    const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
+    sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null;
   }
   const tunnelColor = () => (session.ship.jumpTo && data.space.starClasses[session.ship.jumpTo.cls] ? data.space.starClasses[session.ship.jumpTo.cls].color : '#cfe0ff');
   function step(dt) {
@@ -1057,6 +1138,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** A controller's buttons, as the keys they stand for (see gamepad.js for the layout). */
   function padButtons() {
     if (!flying || !pad.connected || !session) return;
+    if (flying === 'pause') {
+      const n = pad.nav();
+      if (n) pauseKey(n);
+      if (pad.tap(BTN.A)) { pad.consume(BTN.A); pauseKey('Enter'); }
+      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); pauseKey('Escape'); }
+      return;
+    }
     const c = session[flying];
     if (!c && flying !== 'kiosk') return;
     if (panel) {
@@ -1078,7 +1166,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   hooks.tick = (dt) => {
     padButtons();
-    if (session && walk.view && walk.on) step(dt);
+    if (session && walk.view && walk.on && flying !== 'pause') step(dt);
+    if (game && session && now() - flightAt > 5) save();
     sounds(dt);
   };
   /** What's to be heard this frame: the drive, the guns, the hits, the changes of mode, and the music's mood. */
@@ -1112,6 +1201,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }, dt);
   }
   hooks.frame = (ctx, m) => {
+    if (flying === 'pause') {
+      // the game held still behind the pause screen
+      const here = walk.here, aboard = walk.place === 'ship';
+      here.view.prompts = [];
+      here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
+      const sc = session.scene;
+      pauseBoxes = drawPause(ctx, { items: PAUSE, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`] });
+      return;
+    }
     if (flying === 'kiosk') {
       // at a terminal on the concourse: the room behind, the port's services in front
       const here = walk.here;
@@ -1173,6 +1271,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── keys and the mouse ─────────
   const cur = () => session && flying && session[flying];
   function onKey(k, shift = false) {
+    if (flying === 'pause') return pauseKey(k);
     if (flying === 'kiosk') { if (panel && (PANEL_KEYS.includes(k) || k === 'Enter')) panelKey(k); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
@@ -1230,6 +1329,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   canvas.addEventListener('contextmenu', (e) => { if (flying) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!flying) return;
+    if (flying === 'pause') {
+      const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;
+      const i = pauseBoxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+      if (i >= 0) { pauseSel = i; pauseKey('Enter'); }
+      return;
+    }
     if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'map' && panel.items) {
@@ -1248,7 +1353,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     get session() { return session; },
     get flying() { return flying; },
     get panel() { return panel; },
-    start, end, takeHelm, boardSkiff, boardRover, goOutside: (s) => goOutside(s), step, renderer, profile, accept, setTarget, press: onKey,
+    start, end, resume, saveGame, takeHelm, game,
+    /** Called when the pause screen hands over to the cameras. */
+    set onCameras(fn) { onCameras = fn; },
+    pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), step, renderer, profile, accept, setTarget, press: onKey,
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
