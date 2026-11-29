@@ -112,6 +112,7 @@ export class FlightAudio {
       case 'beep': tone('sine', 1320, null, 0.05, 0.005, 0.07); tone('sine', 1760, null, 0.04, 0.005, 0.07, t + 0.09); break;
       case 'alarm': tone('square', 880, 660, 0.05, 0.005, 0.25); break;
       case 'scoop': burst('white', 'bandpass', 2400, null, 0.08, 0.005, 0.12, 3); tone('sine', 520, 780, 0.05, 0.005, 0.15); break;
+      case 'step': burst('brown', 'lowpass', 700, 200, 0.16, 0.003, 0.09); burst('white', 'bandpass', 2500, null, 0.03, 0.002, 0.04, 2); break;
       case 'gear': tone('square', 140, 90, 0.08, 0.01, 0.4); burst('brown', 'lowpass', 300, null, 0.12, 0.05, 0.8); break;
       default:
     }

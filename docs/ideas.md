@@ -185,6 +185,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **Right-click** targets whatever is nearest the middle of the view.
 - **The pitch ladder:** near a world, the horizon and lines every 10° in front of the ship, laid on the real directions so they tilt with your roll, and your nose's pitch over the ground.
 - **The docking computer** (on from new, Y to switch): once given a pad within 8 km, it flies you out to a hold point on the axis, lines up square to the slot and rolls with it, flies the tunnel, crosses to your pad and sets you down. On launch it lifts you off, turns about and takes you out to 3 km clear. Its stages run one into the next, and it flies by the same thrusters and flight assist you do.
+- **On foot outside:** with the ship landed, E at the airlock's outer hatch takes you out and down to the ground. You walk, run and jump under the world's own gravity, boots on the real relief, through a helmet visor, with your air running down (about 25 minutes) and the hatch marked. E back at the hatch to come aboard.
 - **Distance at the station:** a corridor of beacons running in to the slot every 250 m out to 3 km, turning with it; the slot marker's distance and closing speed; the distance to the hull inside 3 km.
 - **The altitude gauge:** a log scale from 10 m, marking the height supercruise needs over the world below. The drive won't engage under it, and the prompt says how high to climb.
 

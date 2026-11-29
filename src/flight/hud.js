@@ -118,7 +118,7 @@ export function drawHud(ctx, o) {
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
   const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
-  const head = `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
+  const head = c.kind === 'suit' ? 'ON FOOT' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
   const lines = [head, String(where).toUpperCase().slice(0, 40)];
   const w = Math.max(...lines.map(textWidth)) + 6;
   box(ctx, 2, 2, w, 17);
@@ -133,13 +133,13 @@ export function drawHud(ctx, o) {
   if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
   if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
-  if (c.kind !== 'rover') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
+  if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
   // fuel and hull
   let by0 = 22 + flags.length * 9;
-  for (const [lab, v] of [['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
+  for (const [lab, v] of [['O2', c.kind === 'suit' ? c.o2 : undefined], ['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
     if (v === undefined) continue;
-    const low = lab === 'HEAT' ? v > 0.75 : lab === 'SHLD' ? v <= 0 : v < (lab === 'FUEL' ? 0.2 : lab === 'GUNS' ? 0.15 : 0.4);
+    const low = lab === 'HEAT' ? v > 0.75 : lab === 'SHLD' ? v <= 0 : v < (lab === 'FUEL' || lab === 'O2' ? 0.2 : lab === 'GUNS' ? 0.15 : 0.4);
     box(ctx, 2, by0 - 1, 52, 8);
     text(ctx, lab, 4, by0, low && Math.sin(t * 6) > 0 ? RED : DIM);
     rect(ctx, DIM, 22, by0 + 1, 30, 3, 0.35); rect(ctx, low ? RED : lab === 'SHLD' ? BLUE : lab === 'GUNS' ? AMBER : GREEN, 22, by0 + 1, Math.max(0, Math.round(30 * v)), 3);
@@ -159,10 +159,10 @@ export function drawHud(ctx, o) {
   const speed = c.mode === 'super' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
   const sp = fmtSpeed(speed);
   const bx = W - 9, by = 44, bh = 70;
-  box(ctx, bx - 2, by - 2, 7, bh + 4);
+  if (c.kind !== 'suit') box(ctx, bx - 2, by - 2, 7, bh + 4);
   const zero = c.mode === 'super' ? by + bh : by + bh * (1 / 1.4);
-  const th = c.throttle;
-  if (th >= 0) rect(ctx, c.mode === 'super' ? BLUE : GREEN, bx, zero - (zero - by) * th, 3, (zero - by) * th);
+  const th = c.kind === 'suit' ? 0 : c.throttle;
+  if (c.kind === 'suit') { /* on foot: no throttle */ } else if (th >= 0) rect(ctx, c.mode === 'super' ? BLUE : GREEN, bx, zero - (zero - by) * th, 3, (zero - by) * th);
   else rect(ctx, RED, bx, zero, 3, (by + bh - zero) * (-th / 0.4));
   rect(ctx, [255, 255, 255], bx - 1, zero, 5, 1, 0.6);
   if (c.mode === 'super') rect(ctx, BLUE, bx - 2, by + bh * 0.22, 1, bh * 0.12, 0.8); // the blue zone: where you can turn without overshooting

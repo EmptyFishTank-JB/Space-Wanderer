@@ -93,6 +93,16 @@ actually is, so you can leave the helm and walk the ship in supercruise, or sit
 on a pad and look out at the hangar. `Q` at the helm hands it back to the
 autopilot.
 
+With the ship down on a world you can go outside. In the airlock (the Airlock
+/ EVA Bay on the main deck), `E` at the outer hatch takes you out and down its
+ladder to the ground beside the ship:
+- first person in a suit: `W` `A` `S` `D` walk, `Shift` runs, `Space` jumps
+  (higher where gravity is weak), the mouse looks
+- your boots on the real ground
+- a helmet visor, the hatch marked, suit oxygen running down (about 25
+  minutes)
+- `E` back at the hatch takes you aboard
+
 Docking can be left to the ship. With the docking computer on (it is from new;
 `Y` switches it off and on), once a station has given you a pad and you're
 within 8 km in normal space, it takes over:
