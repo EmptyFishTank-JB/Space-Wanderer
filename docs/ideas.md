@@ -297,6 +297,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The ship's panel (4, X+D-right, `src/flight/shipsys.js`): STATUS (ship and pilot), MODULES (core and fitted modules with class, power and integrity, wear following the hull; the guns, shields, fuel scoop and docking computer can be switched off), INVENTORY (the hold and mission cargo; jettison with Enter twice, the canister left drifting behind), FUNCTIONS (switches for the ship's systems).
 - New with it: flight assist off (Z, B+LB): speed and turns carry on until you counter them, the throttle a push; a cargo scoop to deploy (Home, B+D-up) before the ship can scoop cargo, stowed for supercruise and on the pad; rotational correction as a setting. HUD flags for flight assist off, the scoop out, shields and weapons off.
 
+### The galaxy map: centering, and clearing the route (2026-11-29)
+
+- Picking a star (a click, A, or up and down) glides the camera to center on it, so the middle crosshair sits on the picked star; up and down step outward from where the stepping began, not from the camera as it follows. The picked star and the jump's stay on the map, marked, however far the camera goes from them.
+- Clearing the route (X, now Y+D-down on the controller too) clears the jump it set as well, which used to stay behind with its line. The key is shown under the route line. "1 JUMP", not "1 JUMPS".
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

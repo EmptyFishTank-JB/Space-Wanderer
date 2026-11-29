@@ -278,14 +278,16 @@ lives there and whether it can be scooped.
 | zoom | the wheel, `+` `-` | LT out, RT in |
 | show only some | `Tab`, `Shift`+`Tab` | RB, LB |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
-| plot a route (its first hop the jump), clear it | `Enter`, `X` | A twice |
+| plot a route (its first hop the jump), clear it (and its jump) | `Enter`, `X` | A twice, Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
 | back to where you are | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 
-Invert Y flips the turning too. Picking a star glides the plane to its
-height, and back to you takes you home the same way. Inhabited stars wear a
+Invert Y flips the turning too. Picking a star (a click, A, or ↑ ↓) glides
+the map to center on it, so the crosshair in the middle sits on it, and back
+to you takes you home the same way. The picked star stays marked however far
+you move the map from it. Inhabited stars wear a
 turning ring of their faction's color (a wider one with a station), and the
 names of the stars in jump range show, inhabited first. The header gives the
 coordinates of the map's middle. `Tab` (RB, LB on the controller) steps
@@ -306,7 +308,8 @@ or many: hops the drive can make, round the rifts, by scoopable stars where it
 can. It's drawn on the map solid while your fuel lasts and dashed past where
 the tank runs dry (from there you'll need to scoop or refuel at a station),
 with the scoopable stops marked. The first hop is set as your jump, and each
-arrival sets the next. `X` clears the route. `2` (Y+D-RIGHT) opens the picked
+arrival sets the next. `X` (Y+D-DOWN) clears the route and the jump it set,
+as the line under the route says. `2` (Y+D-RIGHT) opens the picked
 star's system map, its worlds and ports, and `Esc` brings you back.
 
 The cockpit's panels follow Elite's. The left one (`1`, X+D-LEFT) has four

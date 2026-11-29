@@ -373,10 +373,11 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.filter && gal.filter !== 'ALL STARS') { const fl = `SHOWING: ${gal.filter}`; text(ctx, cut(fl, 52), Math.max(4, MW - 4 - textWidth(cut(fl, 52))), 3, AMBER); }
   if (gal.route) {
-    const R = gal.route, l = `ROUTE ${R.name.toUpperCase()}: ${R.jumps} JUMPS, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
+    const R = gal.route, l = `ROUTE ${R.name.toUpperCase()}: ${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(ctx, cut(l, 52), 4, 19, AMBER);
+    text(ctx, `${gal.clearKey || 'X'} CLEARS IT`, 4, 26, DIM);
   }
-  if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 27 : 19, DIM);
+  if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 33 : 19, DIM);
   panel(ctx, 214, 14, 102, 150, 0.85);
   if (gal.bm) drawBookmarks(ctx, gal.bm);
   else if (sel && sel.lines) {
