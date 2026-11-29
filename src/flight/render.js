@@ -15,6 +15,7 @@ import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanv
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid } from './world3d.js';
 import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, canisterMesh, markerMesh } from './models.js';
+import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { shipModel } from '../render/hull3d.js';
 
@@ -523,11 +524,13 @@ export class SpaceRenderer {
     const inside = q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.R * 0.92 && Math.abs(q[2]) < STATION.R * 0.92;
     const front = q[0] > STATION.L / 2;
     const blink = Math.sin(t * 4) > 0;
+    const TX = stationTextures();
     for (const p of stationMesh()) {
-      if (p.inner) { if (!inside && !front) continue; } // the inside shows only through the slot
+      if (p.both) { if (!inside && !front) continue; } // the tunnel: from inside, and through the slot
+      else if (p.inner) { if (!inside && !front) continue; } // the inside shows only through the slot
       else if (inside) continue;
       if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
-      let c;
+      let c, k = 1;
       if (p.kind === 'lamp') {
         c = p.c;
         if (p.tag === 'slotL' || p.tag === 'slotR') c = blink === (p.tag === 'slotL') ? p.c : mul(p.c, 0.3);
@@ -535,15 +538,22 @@ export class SpaceRenderer {
         else if (p.tag === 'beacon') c = Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
         else if (p.tag === 'approach') c = mul(p.c, (((12 - p.i) - t * 6) % 12 + 12) % 12 < 1.6 ? 1 : 0.28); // running in toward the slot
         else if (p.tag === 'padlight') c = o.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
-      } else if (p.kind === 'ext') c = mul(p.c, (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L))); // the front face floodlit round the slot
+      } else if (p.kind === 'ext') { k = (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L)); c = mul(p.c, k); } // the front face floodlit round the slot
       else if (p.kind === 'glass') c = mul(p.c, 0.6);
       else {
         // the hangar's own floodlights: floors bright, walls less, ceilings least
         const nz = p.n ? p.n[2] : 0;
-        c = mul(p.c, nz > 0.5 ? 1.15 : nz < -0.5 ? 0.7 : 0.9);
+        k = nz > 0.5 ? 1.15 : nz < -0.5 ? 0.7 : 0.9;
+        c = mul(p.c, k);
         if (p.tag === 'padring' && o.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
       }
-      R.poly(p.pts, null, { color: pack(c) });
+      if (p.tex) {
+        // plating, laid on in meters: the size of texture for how far off it is, so it reads near and holds still far
+        const levels = TX[p.tex], d = Math.max(1, Math.hypot(q[0] - p.cen[0], q[1] - p.cen[1], q[2] - p.cen[2]) - p.rad * 0.5);
+        const lvl = Math.max(0, Math.min(levels.length - 1, Math.floor(Math.log2(d / (FOCAL * TEX_M[p.tex])))));
+        const f = 1 / (1 << lvl);
+        R.poly(p.pts, lvl ? p.uvs.map((uv) => [uv[0] * f, uv[1] * f]) : p.uvs, { tex: levels[lvl], shade: Math.min(2, p.tone * k) });
+      } else R.poly(p.pts, null, { color: pack(c) });
     }
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
   }

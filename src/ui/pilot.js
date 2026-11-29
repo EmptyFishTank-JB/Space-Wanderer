@@ -619,7 +619,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); }
       else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
     }
-    if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Ask (G), or turn about and clear the slot.'); }
+    if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Ask (G), or clear the slot.'); }
     if (sh.fr.kind !== 'station') session.inside = false;
     missionStep();
     if (now() - savedAt > 5) save();

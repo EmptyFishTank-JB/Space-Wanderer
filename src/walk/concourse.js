@@ -29,12 +29,12 @@ export function concourseLayout(station, seed = 0) {
   const owner = factionName(station.faction);
   const room = (id, x, y, axis, origin, name, info, role = 'station') => ({ id, deck: 'concourse', x, y, axis, origin, name, info, role, new: true });
   const rooms = [
-    room('cc_gate', [0, 8], [0, 6], '-y', 6, 'Pad gate', `Where the gangway from the pads comes in. A screen lists the ships on the pads of ${station.name}.`),
-    room('cc_hall', [8, 56], [-2, 8], '+x', 8, `${station.name} concourse`, `The long hall of ${station.name}, run by the ${owner}. Benches, screens, and people waiting on their ships.`),
-    room('cc_board', [14, 24], [8, 15], '-x', 24, 'Contracts office', 'Terminals with the station\'s work on them: couriers, passages, surveys, salvage, samples.'),
-    room('cc_outfit', [30, 40], [8, 15], '-x', 40, 'Outfitter', 'Weapons, shields, capacitors and fuel scoops, fitted while you wait.'),
-    room('cc_bar', [14, 28], [-11, -2], '+x', 14, bar, 'Low lights, a long counter, and a window onto nothing in particular.'),
-    room('cc_lounge', [32, 54], [-11, -2], '+x', 32, 'Travelers\' lounge', 'Tables and benches for those with time to kill between ships.'),
+    room('cc_gate', [0, 8], [0, 6], '-y', 6, 'Pad gate', `Where the gangway from the pads comes in. A screen lists the ships on the pads of ${station.name}.`, 'dock'),
+    room('cc_hall', [8, 56], [-2, 8], '+x', 8, `${station.name} concourse`, `The long hall of ${station.name}, run by the ${owner}. Benches, screens, and people waiting on their ships.`, 'concourse'),
+    room('cc_board', [14, 24], [8, 15], '-x', 24, 'Contracts office', 'Terminals with the station\'s work on them: couriers, passages, surveys, salvage, samples.', 'office'),
+    room('cc_outfit', [30, 40], [8, 15], '-x', 40, 'Outfitter', 'Weapons, shields, capacitors and fuel scoops, fitted while you wait.', 'workshop'),
+    room('cc_bar', [14, 28], [-11, -2], '+x', 14, bar, 'Low lights, a long counter, and a window onto nothing in particular.', 'bar'),
+    room('cc_lounge', [32, 54], [-11, -2], '+x', 32, 'Travelers\' lounge', 'Tables and benches for those with time to kill between ships.', 'lounge'),
   ];
   const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]]].map(([between, at]) => ({ between, at }));
   // the people, each in a place of their own

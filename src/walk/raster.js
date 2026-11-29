@@ -127,7 +127,9 @@ export class Raster {
           else { if (ix < 0) ix = 0; else if (ix >= tw) ix = tw - 1; if (iy < 0) iy = 0; else if (iy >= th) iy = th - 1; }
           const t = td[iy * tw + ix];
           if ((t >>> 24) < 128) continue; // a hole: a door, a window, an empty corner of a sprite
-          px = sh >= 256 ? t | 0xff000000 : 0xff000000 | ((((t >>> 16) & 255) * sh >> 8) << 16) | ((((t >>> 8) & 255) * sh >> 8) << 8) | (((t & 255) * sh) >> 8);
+          px = sh === 256 ? t | 0xff000000
+            : sh < 256 ? 0xff000000 | ((((t >>> 16) & 255) * sh >> 8) << 16) | ((((t >>> 8) & 255) * sh >> 8) << 8) | (((t & 255) * sh) >> 8)
+              : 0xff000000 | (Math.min(255, ((t >>> 16) & 255) * sh >> 8) << 16) | (Math.min(255, ((t >>> 8) & 255) * sh >> 8) << 8) | Math.min(255, ((t & 255) * sh) >> 8); // brighter than drawn, as under floodlights
         } else px = flat;
         depth[k] = iz;
         color[k] = px;

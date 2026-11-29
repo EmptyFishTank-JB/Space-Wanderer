@@ -7,6 +7,7 @@
 // renderer animates by: 'slotL', 'slotR', 'chase', 'pad' }. Pure: no DOM.
 import { STATION, PADS, PARKED } from './world3d.js';
 import { GLYPHS } from '../render/gfx.js';
+import { TEX_M, TEX_BASE } from './stationtex.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -78,7 +79,7 @@ export function stationMesh() {
       const P = (x, s) => [x, ay + (by - ay) * s, az + (bz - az) * s];
       const q = [P(x0, s0), P(x1, s0), P(x1, s1), P(x0, s1)];
       const shade = (i + j + k) % 3 === 0 ? DARK : (i * 7 + j * 3 + k) % 5 === 0 ? [128, 132, 142] : HULL;
-      out.push({ pts: q, n: face(q, [x0, 0, 0]), c: shade, kind: 'ext' });
+      out.push({ pts: q, n: face(q, [x0, 0, 0]), c: shade, kind: 'ext', tex: 'hull' });
     }
     // rows of lit windows down each side, standing a meter proud of the plating
     const mid = [(ay + by) / 2, (az + bz) / 2], nrm = norm([0, mid[0], mid[1]]), along = norm([0, by - ay, bz - az]);
@@ -91,21 +92,23 @@ export function stationMesh() {
     }
   }
   // the back: a plate, the hub, a mast
-  out.push({ pts: oct.map(([y, z]) => [xb, y, z]).reverse(), n: [-1, 0, 0], c: DARK, kind: 'ext' });
+  out.push({ pts: oct.map(([y, z]) => [xb, y, z]).reverse(), n: [-1, 0, 0], c: DARK, kind: 'ext', tex: 'hull' });
   const hub = [];
   for (let k = 0; k < 8; k++) { const a = Math.PI / 8 + (k * Math.PI) / 4; hub.push([260 * Math.cos(a), 260 * Math.sin(a)]); }
+  const hubFrom = out.length;
   loft(out, [hub.map(([y, z]) => [xb, y, z]), hub.map(([y, z]) => [xb - 160, y * 0.8, z * 0.8])], [120, 124, 132], 'ext');
+  for (let i = hubFrom; i < out.length; i++) out[i].tex = 'hull';
   box(out, [xb - 520, xb - 160], [-12, 12], [-12, 12], [170, 172, 178], 'ext');
   box(out, [xb - 470, xb - 450], [-160, 160], [-6, 6], [140, 142, 150], 'ext');
   out.push({ pts: [[xb - 524, -6, -6], [xb - 524, 6, -6], [xb - 524, 6, 6], [xb - 524, -6, 6]], n: [-1, 0, 0], c: [255, 80, 70], kind: 'lamp', tag: 'beacon' });
   // the front face, round the slot: the octagon cut four ways about the slot's rectangle
   const yz = oct.map((p) => p.slice());
   const pieces = [clip2(yz, 0, 1, slotH / 2), clip2(yz, 0, -1, slotH / 2), clip2(clip2(clip2(yz, 1, 0, slotW / 2), 0, 1, -slotH / 2), 0, -1, -slotH / 2), clip2(clip2(clip2(yz, -1, 0, slotW / 2), 0, 1, -slotH / 2), 0, -1, -slotH / 2)];
-  for (const p of pieces) if (p.length >= 3) out.push({ pts: p.map(([y, z]) => [xf, y, z]), n: [1, 0, 0], c: [140, 144, 152], kind: 'ext' });
+  for (const p of pieces) if (p.length >= 3) out.push({ pts: p.map(([y, z]) => [xf, y, z]), n: [1, 0, 0], c: [140, 144, 152], kind: 'ext', tex: 'face' });
   // a trim frame round the slot, and the slot's lights: green to port of the way in, red to starboard
   const fw = 14, hw = slotW / 2, hh = slotH / 2, xo = xf + 0.6;
   for (const [y0, y1, z0, z1] of [[-hw - fw, hw + fw, hh, hh + fw], [-hw - fw, hw + fw, -hh - fw, -hh], [-hw - fw, -hw, -hh, hh], [hw, hw + fw, -hh, hh]]) {
-    out.push({ pts: [[xo, y0, z0], [xo, y1, z0], [xo, y1, z1], [xo, y0, z1]], n: [1, 0, 0], c: TRIM, kind: 'ext' });
+    out.push({ pts: [[xo, y0, z0], [xo, y1, z0], [xo, y1, z1], [xo, y0, z1]], n: [1, 0, 0], c: TRIM, kind: 'ext', tex: 'trim' });
   }
   for (let i = 0; i < 5; i++) {
     const z = -hh + 6 + i * ((slotH - 12) / 4);
@@ -124,7 +127,7 @@ export function stationMesh() {
   const T = [70, 74, 82];
   const C0 = [(xf + xt) / 2, 0, 0];
   for (const q of [[[xt, -hw, hh], [xf, -hw, hh], [xf, hw, hh], [xt, hw, hh]], [[xt, -hw, -hh], [xt, hw, -hh], [xf, hw, -hh], [xf, -hw, -hh]], [[xt, -hw, -hh], [xf, -hw, -hh], [xf, -hw, hh], [xt, -hw, hh]], [[xt, hw, -hh], [xt, hw, hh], [xf, hw, hh], [xf, hw, -hh]]]) {
-    out.push({ pts: q, n: face(q, C0, true), c: T, kind: 'int' });
+    out.push({ pts: q, n: face(q, C0, true), c: T, kind: 'int', tex: 'tunnel', both: true }); // seen from in the tunnel and through the slot
   }
   // chaser lights down the tunnel walls, running inward
   for (let i = 0; i < 10; i++) {
@@ -137,27 +140,27 @@ export function stationMesh() {
   const [hx0, hx1] = hg.x, [hy0, hy1] = hg.y, [hz0, hz1] = hg.z;
   const HC = [(hx0 + hx1) / 2, 0, 0];
   const WALL = [96, 100, 110], FLOOR = [84, 88, 96], CEIL = [64, 68, 76];
-  const tile = (q, c) => out.push({ pts: q, n: face(q, HC, true), c, kind: 'int' });
+  const tile = (q, c, tex) => out.push({ pts: q, n: face(q, HC, true), c, kind: 'int', tex });
   // floor and ceiling in big tiles, a shade apart
   const nx = 11, ny = 8;
   for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
     const x0 = hx0 + ((hx1 - hx0) * i) / nx, x1 = hx0 + ((hx1 - hx0) * (i + 1)) / nx, y0 = hy0 + ((hy1 - hy0) * j) / ny, y1 = hy0 + ((hy1 - hy0) * (j + 1)) / ny;
     const k = (i + j) % 2 ? 1 : 0.92;
-    tile([[x0, y0, hz0], [x1, y0, hz0], [x1, y1, hz0], [x0, y1, hz0]], FLOOR.map((v) => v * k));
-    tile([[x0, y0, hz1], [x0, y1, hz1], [x1, y1, hz1], [x1, y0, hz1]], CEIL.map((v) => v * k));
+    tile([[x0, y0, hz0], [x1, y0, hz0], [x1, y1, hz0], [x0, y1, hz0]], FLOOR.map((v) => v * k), 'floor');
+    tile([[x0, y0, hz1], [x0, y1, hz1], [x1, y1, hz1], [x1, y0, hz1]], CEIL.map((v) => v * k), 'ceil');
   }
   // side walls, the back wall, and the front wall round the tunnel's mouth
   for (let i = 0; i < nx; i++) {
     const x0 = hx0 + ((hx1 - hx0) * i) / nx, x1 = hx0 + ((hx1 - hx0) * (i + 1)) / nx;
     for (let j = 0; j < 3; j++) {
       const z0 = hz0 + ((hz1 - hz0) * j) / 3, z1 = hz0 + ((hz1 - hz0) * (j + 1)) / 3, c = WALL.map((v) => v * ((i + j) % 2 ? 1 : 0.9));
-      tile([[x0, hy0, z0], [x1, hy0, z0], [x1, hy0, z1], [x0, hy0, z1]], c);
-      tile([[x0, hy1, z0], [x0, hy1, z1], [x1, hy1, z1], [x1, hy1, z0]], c);
+      tile([[x0, hy0, z0], [x1, hy0, z0], [x1, hy0, z1], [x0, hy0, z1]], c, 'wall');
+      tile([[x0, hy1, z0], [x0, hy1, z1], [x1, hy1, z1], [x1, hy1, z0]], c, 'wall');
     }
   }
-  tile([[hx0, hy0, hz0], [hx0, hy0, hz1], [hx0, hy1, hz1], [hx0, hy1, hz0]], [88, 92, 102]);
+  tile([[hx0, hy0, hz0], [hx0, hy0, hz1], [hx0, hy1, hz1], [hx0, hy1, hz0]], [88, 92, 102], 'wall');
   for (const p of [clip2([[hy0, hz0], [hy1, hz0], [hy1, hz1], [hy0, hz1]], 0, 1, hh), clip2([[hy0, hz0], [hy1, hz0], [hy1, hz1], [hy0, hz1]], 0, -1, hh),
-    [[hw, -hh], [hy1, -hh], [hy1, hh], [hw, hh]], [[hy0, -hh], [-hw, -hh], [-hw, hh], [hy0, hh]]]) tile(p.map(([y, z]) => [hx1, y, z]), [92, 96, 106]);
+    [[hw, -hh], [hy1, -hh], [hy1, hh], [hw, hh]], [[hy0, -hh], [-hw, -hh], [-hw, hh], [hy0, hh]]]) tile(p.map(([y, z]) => [hx1, y, z]), [92, 96, 106], 'wall');
   // ribs up the walls and across the ceiling
   for (let i = 1; i < nx; i++) {
     const x = hx0 + ((hx1 - hx0) * i) / nx;
@@ -178,7 +181,7 @@ export function stationMesh() {
     const ring = (r, zz) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [px + r * Math.cos(a), py + r * Math.sin(a), zz]; });
     const outer = ring(pad.r, z), inner = ring(pad.r - 7, z);
     for (let k = 0; k < n; k++) { const j = (k + 1) % n; out.push({ pts: [outer[k], outer[j], inner[j], inner[k]], n: [0, 0, 1], c: [200, 160, 60], kind: 'int', tag: 'padring', pad: pad.n }); }
-    out.push({ pts: ring(pad.r - 7, z), n: [0, 0, 1], c: [58, 62, 70], kind: 'int' });
+    out.push({ pts: ring(pad.r - 7, z), n: [0, 0, 1], c: [58, 62, 70], kind: 'int', tex: 'floor' });
     for (let k = 0; k < n; k += 2) out.push({ pts: [[outer[k][0] - 2, outer[k][1] - 2, z + 0.3], [outer[k][0] + 2, outer[k][1] - 2, z + 0.3], [outer[k][0] + 2, outer[k][1] + 2, z + 0.3], [outer[k][0] - 2, outer[k][1] + 2, z + 0.3]], n: [0, 0, 1], c: [255, 170, 60], kind: 'lamp', tag: 'padlight', pad: pad.n, i: k });
     // the number, painted to read flying in (−x is ahead, −y to the right)
     const digits = String(pad.n), cell = 7;
@@ -196,6 +199,18 @@ export function stationMesh() {
   // what's inside the drum shows only from inside it, or through the slot
   const inner = (pt) => pt[0] < xf - 0.5 && pt[0] > hg.x[0] - 1 && Math.abs(pt[1]) <= hg.y[1] + 1 && Math.abs(pt[2]) <= hg.z[1] + 1;
   for (const p of out) p.inner = p.pts.every(inner);
+  // the textured faces: texels laid on in meters, along the drum for faces round it and square across the faces at its ends
+  const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
+  for (const p of out) {
+    if (!p.tex) continue;
+    const n = p.n || [1, 0, 0], s = TEX_M[p.tex];
+    const end = Math.abs(n[0]) > 0.7, upright = !end && Math.abs(n[2]) < 0.3 && Math.abs(n[1]) > 0.7;
+    const A = end ? [0, 1, 0] : [1, 0, 0], B = end || upright ? [0, 0, -1] : norm(cross(n, A));
+    p.uvs = p.pts.map((q) => [dot(q, A) / s, dot(q, B) / s]);
+    p.tone = lum(p.c) / lum(TEX_BASE[p.tex]);
+    p.cen = centroid(p.pts);
+    p.rad = Math.max(...p.pts.map((q) => Math.hypot(q[0] - p.cen[0], q[1] - p.cen[1], q[2] - p.cen[2])));
+  }
   stationCache = out;
   return out;
 }

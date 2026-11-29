@@ -116,7 +116,11 @@ you are in a gravity well, the speed builds and falls away exponentially, and
 the ship turns like a liner. Drop out (`J`) near the station and you are a
 few km off its slot. The station is an eight-sided drum turning on its axis,
 and its slot turns with it: roll to match it, fly the tunnel, and set down on
-the pad you were given in the lit hangar you could see through the slot. On a
+the pad you were given in the lit hangar you could see through the slot. It is
+textured in pixel art, inside and out: hull plating with seams, vents, hatches
+and warning bands, hazard stripes round the slot, a ribbed tunnel with guide
+lights, and in the hangar deck plates with scuffs and stains, tall wall panels
+with lit control windows, and a grated ceiling. On a
 world the ground is a mesh with real relief (the same ground the landing gear
 and the rover's wheels stand on), with atmospheres that fill the sky once
 you're down in them. The ship's windows show where it actually is, so you
@@ -375,6 +379,8 @@ src/flight/           flying in the system yourself, and the saved game — the 
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
   models.js           the station, the skiff, the rover and visiting ships as polygons
+  stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
+  savegame.js         your flight as plain data, saved and picked up again
   render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
   hud.js              speed, throttle, fuel, hull, target and compass, scanner, altitude, slot and pad markers, comms
   traffic.js          ships coming and going at the station, each visit a pure function of time
