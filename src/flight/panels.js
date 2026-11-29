@@ -9,7 +9,7 @@ import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01 } from '.
 import { typePalette } from '../render/celestial.js';
 import { v3 } from './world3d.js';
 import { fmtDist } from './hud.js';
-import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS } from './career.js';
+import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -158,7 +158,13 @@ export function drawGalaxy(ctx, gal, ui, jumpTo) {
 }
 
 // ───────── a port's services ─────────
-export const TABS = ['MISSIONS', 'ACTIVE', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'ACTIVE', 'OUTFIT', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
+/** Every outfitting option, by slot, as rows. */
+export function outfitRows(profile) {
+  const rows = [];
+  for (const [slot, opts] of Object.entries(OUTFIT)) for (const o of opts) rows.push({ slot, ...o, fitted: ((profile.outfit || {})[slot] || opts[0].id) === o.id });
+  return rows;
+}
 /** svc: { port, board, active, profile, note }; ui: { tab, sel, focus ('menu' | 'list') }. */
 export function drawServices(ctx, svc, ui) {
   const { port, profile } = svc;
@@ -200,6 +206,20 @@ export function drawServices(ctx, svc, ui) {
     if (it) { wrap(it.text, 60).slice(0, 4).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `${Math.max(0, Math.round((it.deadline - svc.mt) / 60))} MIN LEFT · ${it.reward.toLocaleString('en-US')} CR · FROM ${it.issuer.name.toUpperCase()}`, X, Y + 104, DIM); }
     if (!svc.active.length) text(ctx, 'NO MISSIONS IN HAND', X, Y, DIM);
     text(ctx, ui.focus === 'list' ? 'ENTER SET AS TARGET  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS', X, Y + 136, AMBER);
+  } else if (tab === 'OUTFIT') {
+    const rows = outfitRows(profile);
+    ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
+    const top = Math.max(0, Math.min(rows.length - 10, ui.sel - 5));
+    rows.slice(top, top + 10).forEach((it, i) => {
+      const on = ui.focus === 'list' && top + i === ui.sel, y = Y + i * 8;
+      if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
+      text(ctx, `${SLOT_NAMES[it.slot].toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
+      const r = it.fitted ? 'FITTED' : it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK';
+      text(ctx, r, X + 240 - textWidth(r), y, it.fitted ? GREEN : AMBER);
+    });
+    const it = rows[ui.sel];
+    if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
+    text(ctx, ui.focus === 'list' ? 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)' : 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE', X, Y + 136, AMBER);
   } else if (tab === 'REFUEL') {
     const c = fuelCost(profile);
     text(ctx, `FUEL ${Math.round(profile.fuel * 100)}%`, X, Y, WHITE);
@@ -216,7 +236,7 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, 'ENTER REPAIR', X, Y + 136, AMBER);
   } else if (tab === 'PILOT') {
     const rk = rankOf(profile.earned);
-    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], ['', DIM], ['STANDING', GREEN]];
+    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], ['', DIM], ['STANDING', GREEN]];
     for (const [f, v] of Object.entries(profile.standing)) lines.push([`${factionName(f).toUpperCase()}: ${standingWord(v).toUpperCase()} (${v > 0 ? '+' : ''}${v})`, DIM]);
     if (!Object.keys(profile.standing).length) lines.push(['NO ONE KNOWS YOU YET', DIM]);
     lines.forEach(([s, c], i) => text(ctx, s, X, Y + i * 8, c));

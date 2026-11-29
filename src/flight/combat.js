@@ -86,7 +86,7 @@ export const sizeOf = (c) => (c.spec.box ? Math.max(c.spec.box[0], c.spec.box[1]
  */
 export function shoot(scene, c, targets, dt) {
   if (c.cap <= 0.02) return null;
-  c.cap = Math.max(0, c.cap - LASER.drain * dt);
+  c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt);
   const me = worldOf(scene, c);
   const from = v3.add(me.p, v3.mul(me.f, sizeOf(c) * 0.8));
   let hit = null, hd = Infinity;
@@ -107,8 +107,9 @@ export function damage(scene, c, amount, by = null) {
   c.lastHit = scene.t;
   if (by) c.lastBy = by;
   if (c.shield > 0) {
-    const over = Math.max(0, amount - c.shield);
-    c.shield = Math.max(0, c.shield - amount);
+    const k = c.shieldK ?? 1, toShield = amount / k; // a stronger shield takes each hit for less
+    const over = Math.max(0, toShield - c.shield) * k;
+    c.shield = Math.max(0, c.shield - toShield);
     if (c.shield === 0) c.shieldDownAt = scene.t;
     amount = over;
   }
@@ -122,7 +123,7 @@ export function recover(scene, c, dt) {
   if (c.shield === undefined) return;
   const wait = c.shield <= 0 ? SHIELD.down : SHIELD.delay;
   if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * dt);
-  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * dt);
+  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * (c.capK ?? 1) * dt);
 }
 
 /** World direction behind and to the side of a craft, for something coming up on it. */

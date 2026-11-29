@@ -171,7 +171,7 @@ export function flyStep(scene, c, input, dt) {
     const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
     const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
     c.scoop = c.mode === 'super' || c.mode === 'normal' ? k : 0;
-    if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * c.scoop * c.scoop * dt);
+    if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
     const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
     c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 - COOL * (1 - hot * 0.5)) * dt));
     if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, 'Heat critical: pull away from the star', 1.5); }

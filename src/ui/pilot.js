@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S } from '../flight/craft.js';
 import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
@@ -27,9 +27,9 @@ import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy } from '../flight/traffic.js';
-import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S } from '../flight/career.js';
+import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawMap, drawServices, drawGalaxy, TABS } from '../flight/panels.js';
+import { drawNav, drawMap, drawServices, drawGalaxy, TABS, outfitRows } from '../flight/panels.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
@@ -111,8 +111,9 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       const W0 = ship.fr.kind === 'star' ? ship.p : null;
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
-    ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99; ship.dmgK = 1;
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null };
+    ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
+    Object.assign(ship, outfitK(profile));
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId: sp.systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
     session.at = portAt();
     hooks.outside = outside;
     if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
@@ -152,6 +153,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `station · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
+    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: 'a canister from the wreck: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('mission:')) {
@@ -174,6 +176,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
     for (const f of session.fighters) add(f.id, f.role);
+    for (const l of session.loot) add(l.id, 'cargo');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     return out.sort((a, b) => a.d - b.d);
   }
@@ -376,7 +379,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     // arriving at a port, and leaving one
     session.at = portAt();
     if (session.at !== wasAt) {
-      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); }
+      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); }
       else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
     }
     if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Ask (G), or turn about and clear the slot.'); }
@@ -452,6 +455,10 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       if (f.dead && !f.counted) {
         f.counted = true;
         session.booms.push({ p: W(f).p, t: session.t, size: f.cls.len });
+        if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) {
+          const what = ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)];
+          session.loot.push({ id: `loot:${Math.floor(session.t * 100)}:${i}`, fr: f.fr, p: v3.add(f.p, [(Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06]), name: what, value: 300 + Math.round(Math.random() * 9) * 100, t: session.t });
+        }
         if (f.lastBy === sh) {
           if (f.wanted) { profile.vouchers.push({ system: session.systemId, amount: f.bounty, name: `${f.cls.name} ${f.name}` }); comm('you', `${f.name} destroyed. Bounty: ${f.bounty.toLocaleString('en-US')} cr, to claim at a port here.`); }
           else { crime(profile, session.systemId, 'murder', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `You destroyed a clean ship. Every patrol here has your name.`); }
@@ -469,6 +476,22 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       return true;
     });
     if (sh.hull <= 0) return destroyed();
+    // what the wrecks left: scoop it up, slow and close
+    const scoopers = [session.ship, session.skiff].filter((x) => x && !x.launch);
+    session.loot = session.loot.filter((l) => {
+      if (session.t - l.t > 300) return false;
+      const lp = toWorld(sc, l.fr, l.p);
+      for (const x of scoopers) {
+        if (v3.len(v3.sub(W(x).p, lp)) < 0.06 && v3.len(x.v) < 0.05) {
+          if ((profile.cargo || []).length >= CARGO_MAX) { say('The hold is full', 2); return true; }
+          (profile.cargo = profile.cargo || []).push({ name: l.name, value: l.value });
+          comm('you', `Scooped: ${l.name}, worth about ${l.value.toLocaleString('en-US')} cr at a port`);
+          save();
+          return false;
+        }
+      }
+      return true;
+    });
     // the law: patrols come for the wanted, and help against pirates, near the station
     const st = sc.station, nearSt = st && v3.len(v3.sub(here, st.c)) < 30;
     const patrols = session.fighters.filter((f) => f.role === 'patrol').length;
@@ -577,6 +600,14 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     comm('Insurer', 'Claim settled. Try to bring this one back in one piece.');
     save();
   }
+  function sellCargo() {
+    const c = profile.cargo || [];
+    if (!c.length) return;
+    const total = c.reduce((a, x) => a + x.value, 0);
+    pay(profile, total); profile.cargo = [];
+    comm(portName(session.at), `${c.length} canister${c.length > 1 ? 's' : ''} of salvage sold: ${total.toLocaleString('en-US')} cr.`);
+    save();
+  }
   function claimVouchers() {
     const mine = profile.vouchers.filter((v) => v.system === session.systemId);
     if (!mine.length) return;
@@ -671,6 +702,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       if (v3.len(v3.sub(p, from)) > 150) continue;
       out.push({ mesh: 'base', p, f: fromBody(body, b.f), r: fromBody(body, b.r), u: fromBody(body, b.u), pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
     }
+    for (const l of session.loot) { const p = toWorld(sc, l.fr, l.p); if (v3.len(v3.sub(p, from)) < 40) { const t = session.t * 0.3 + l.t; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1]) }); } }
     for (const m of missionsHere()) {
       if (m.stage !== 'go' || (m.kind !== 'salvage' && m.kind !== 'sample')) continue;
       const p = goalPoint(sc, m);
@@ -822,11 +854,19 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       else if (k === 'Escape') panel = null;
       else if (k === 'Enter' || k === 'ArrowRight') {
         const tab = TABS[panel.tab];
-        if (tab === 'MISSIONS' || tab === 'ACTIVE') { panel.focus = 'list'; panel.sel = 0; }
+        if (tab === 'MISSIONS' || tab === 'ACTIVE' || tab === 'OUTFIT') { panel.focus = 'list'; panel.sel = 0; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
       }
+      return;
+    }
+    if (TABS[panel.tab] === 'OUTFIT') {
+      const rows = outfitRows(profile);
+      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(rows.length - 1, panel.sel + 1);
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); Object.assign(session.ship, outfitK(profile)); save(); }
       return;
     }
     const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : svc.active;
