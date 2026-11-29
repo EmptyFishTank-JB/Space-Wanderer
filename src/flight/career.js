@@ -24,8 +24,10 @@ export const OUTFIT = {
     { id: 'charged', name: 'Charged capacitor', price: 7000, k: { capK: 1.5 }, text: 'The guns come back half as fast again.' }],
   scoop: [{ id: 'standard', name: 'Standard fuel scoop', price: 0, k: { scoopK: 1 }, text: 'Scoops at the usual rate.' },
     { id: 'wide', name: 'Wide-mouth fuel scoop', price: 5000, k: { scoopK: 2 }, text: 'Fills the tank twice as fast near a star.' }],
+  mining: [{ id: 'none', name: 'No mining laser', price: 0, k: {}, text: 'The utility mount left empty.' },
+    { id: 'mining', name: 'Mining laser', price: 6800, k: { mining: 1 }, text: 'Breaks ore off the rocks in a ring: fire group B. Scoop the fragments and sell them at a port.' }],
 };
-export const SLOT_NAMES = { laser: 'Weapons', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop' };
+export const SLOT_NAMES = { laser: 'Weapons', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', mining: 'Mining' };
 /** The ship's numbers from what's fitted. */
 export function outfitK(p) {
   const out = {};

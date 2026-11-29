@@ -43,6 +43,7 @@ export const ACTIONS = [
   ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
   ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)],
   ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
+  ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
 
   ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
   ['rover.stow', 'rover', 'Stow at the ship (at its lift)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View', k(B.B, B.RIGHT)], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
@@ -144,9 +145,15 @@ export function tap(id) {
 }
 /** Whether a button function is held down. */
 export function held(id) {
-  const b = controls.bind[id];
+  const a = byId[id], b = controls.bind[id];
   if (!b || !pad.connected) return false;
-  return pad.down(b.b) && allDown(modsOf(b));
+  const ms = modsOf(b);
+  if (!pad.down(b.b) || !allDown(ms)) return false;
+  // not while a combo on the same button, with more held, is in use (LB throttles down, but B+LB is flight assist)
+  return !ACTIONS.some((o) => {
+    const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
+    return ob && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob));
+  });
 }
 /** A stick or trigger function, −1..1 (triggers 0..1), with its own inversion and invert Y. */
 export function axis(id) {

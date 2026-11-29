@@ -36,6 +36,7 @@ export function shipModules(profile, c) {
   ];
   const L = fitted(profile, 'laser'), [lc, lp] = FITTED.laser[L.id];
   out.push({ id: 'weapons', name: `${L.name} (2)`, cls: lc, power: lp * 2, group: 'hardpoint', w: 0.8, canSwitch: true });
+  if (fitted(profile, 'mining').id === 'mining') out.push({ id: 'mining', name: 'Mining laser', cls: '1D', power: 0.5, group: 'hardpoint', w: 0.6, canSwitch: true });
   for (const slot of ['shield', 'power', 'scoop']) {
     const o = fitted(profile, slot), [cl, pw] = FITTED[slot][o.id];
     out.push({ id: slot, name: o.name, cls: cl, power: pw, group: 'optional', w: slot === 'shield' ? 0.35 : 0.5, canSwitch: slot !== 'power' });
