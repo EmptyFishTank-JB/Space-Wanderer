@@ -41,7 +41,7 @@ export function packSession(s, extra = {}) {
     v: SAVE_VERSION, seed: s.seed, systemId: s.systemId, mt0: s.mt0, t: s.t,
     target: s.target, views: clone(s.views), comms: clone(s.comms.slice(-12)),
     fighters: s.fighters.filter((f) => !f.dead).map((f) => packCraft(f, names)),
-    loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null),
+    loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null), nv: !!s.nv,
     ...clone(extra),
   };
   for (const k of MINE) out[k] = packCraft(s[k], names);
@@ -66,7 +66,7 @@ export function unpackSession(o, space) {
     views: { ship: 'bridge', skiff: 'chase', rover: 'chase', ...(o.views || {}) }, comms: o.comms || [],
     traffic: [], phases: {}, at: null, lowFuel: !!o.lowFuel, inside: !!o.inside,
     fighters: (o.fighters || []).map(unpackCraft), beams: [], booms: [], diverted: new Set(o.diverted || []),
-    calm: o.calm || 0, scT: o.scT || 0, interdict: o.interdict || null, loot: o.loot || [], route: o.route || null,
+    calm: o.calm || 0, scT: o.scT || 0, interdict: o.interdict || null, loot: o.loot || [], route: o.route || null, nv: !!o.nv,
   };
   for (const k of MINE) s[k] = unpackCraft(o[k]);
   // who shot whom, by name again

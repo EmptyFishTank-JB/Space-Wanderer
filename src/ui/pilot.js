@@ -50,7 +50,7 @@ import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/sa
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
 const HELP = {
-  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  4 SHIP  5-8 POWER  O ORBITS', 'Z FLIGHT ASSIST  HOME CARGO SCOOP  U FREE LOOK  V VIEW', 'ENTER SERVICES  P PAUSE  ESC LEAVE'],
+  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  4 SHIP  5-8 POWER  O ORBITS', 'Z FLIGHT ASSIST  HOME CARGO SCOOP  U FREE LOOK  V VIEW', 'I LIGHTS  N NIGHT VISION  ENTER SERVICES  P PAUSE  ESC LEAVE'],
   skiff: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L SKIDS', 'B DOCK WITH THE SHIP (UNDER ITS BAY)  T TARGET  G NEXT', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'B STOW (AT THE SHIP\'S LIFT)  T TARGET AHEAD  G NEXT', '1 NAVIGATION  2 MAP  V VIEW  ? HELP  ESC LEAVE (AT THE SHIP)'],
   suit: ['WASD WALK  SHIFT RUN  SPACE JUMP  MOUSE LOOK', 'E BACK ABOARD (AT THE HATCH)  G TARGET  1 NAVIGATION', 'WATCH YOUR AIR (O2)  ? HELP'],
@@ -1174,15 +1174,28 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const c = session[kind];
       if (!c || c.fr.kind !== 'spin') continue;
       const w = W(c);
-      if (kind === 'rover') out.push({ p: v3.add(w.p, v3.add(v3.mul(w.f, 0.003), v3.mul(w.u, 0.0005))), d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.25))), range: 70, k: 1.1 });
+      if (kind === 'rover' && c.lights !== false) out.push({ p: v3.add(w.p, v3.add(v3.mul(w.f, 0.003), v3.mul(w.u, 0.0005))), d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.25))), range: 70, k: 1.1 });
       else if (c.gear) out.push({ p: w.p, d: v3.mul(w.u, -1), range: kind === 'ship' ? 260 : 60, k: 0.9 });
+    }
+    return out;
+  }
+  /** The craft's own lights, switched on (the ship's and the skiff's; the rover's headlights are on the ground's lamps), as beams for the renderer. */
+  function spots() {
+    const out = [];
+    for (const kind of ['ship', 'skiff']) {
+      const c = session[kind];
+      if (!c || !c.lights || c.mode === 'docked' && kind === 'skiff' || c.launch) continue;
+      const w = W(c), ship = kind === 'ship';
+      // under the nose, a little down
+      const p = v3.add(w.p, v3.add(v3.mul(w.f, ship ? 0.066 : 0.0035), v3.mul(w.u, ship ? -0.004 : -0.0004)));
+      out.push({ p, d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.07))), range: ship ? 950 : 320, k: ship ? 1.25 : 1, inner: 0.16, outer: 0.42 });
     }
     return out;
   }
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), target: session.target, orbits: showOrbits, scShips: session.scShips,
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
@@ -1200,6 +1213,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, cw = W(c).p;
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
+    o.nightVision = !!session.nv;
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if (c.kind === 'ship' && !c.pips) c.pips = [4, 4, 4];
     // a target round the far side of a world: marked as such
@@ -1436,6 +1450,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
     ];
+    out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
     out.push(
       { id: 'orbits', label: 'Orbit and well lines', value: showOrbits ? 'shown' : 'hidden', on: showOrbits },
@@ -1691,14 +1706,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     // each function through its binding (a button or a combo): the command it stands for
     const map = c.kind === 'suit'
-      ? [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help']]
+      ? [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']]
       : c.kind === 'rover'
-        ? [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave']]
+        ? [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.nv', 'nv']]
         : [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
           ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
           ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
           ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch']];
+          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv']];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
@@ -1817,7 +1832,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── commands: the keys and the controller both come here ─────────
   // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
   // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
-  const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'next', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
+  const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'nv', i: 'lights', Insert: 'lights', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
     1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
@@ -1854,6 +1869,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (!ship && c.kind !== 'skiff') return;
         c.faOff = !c.faOff; sound.play('beep', { k: c.faOff ? 0.3 : 0.6 });
         return say(c.faOff ? 'Flight assist off: nothing holds your speed or stops your turn' : 'Flight assist on', 2);
+      case 'lights':
+        if (c.kind === 'suit') return say('The suit\'s lamp is always on', 1.4);
+        c.lights = c.kind === 'rover' ? c.lights === false : !c.lights; sound.play('beep', { k: 0.5 });
+        return say(`${c.kind === 'rover' ? 'Headlights' : 'Ship lights'} ${c.lights !== false && (c.kind === 'rover' || c.lights) ? 'on' : 'off'}`, 1.4);
+      case 'nv':
+        session.nv = !session.nv; sound.play('beep', { k: session.nv ? 0.7 : 0.4 });
+        return say(session.nv ? 'Night vision on' : 'Night vision off', 1.4);
       case 'hatch':
         if (!ship) return;
         if (!c.hatch && c.mode === 'super') return say('Not in supercruise: the cargo scoop is for normal space', 1.8);
