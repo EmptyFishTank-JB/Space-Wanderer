@@ -220,6 +220,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - The boost used to raise only the top speed, in proportion to the throttle, so at low throttle it did almost nothing. Now it is a kick and full thrust forward whatever the throttle, for 3 s, at four times the acceleration, well past top speed; then 3 s to recharge (the HUD shows it filling). It has its own sound and a shake. The pirates and traders running from a fight boost the same way.
 
+### Controller bindings (2026-11-29)
+
+- Every controller function, in every place (walking, ship and skiff, rover, on foot, galaxy map, menus), on a button, a combo (a modifier held, then a button) or a stick or trigger, changed on the Controls screen (pause, then Controls) and kept in the browser (`src/ui/controls.js`, key `terrarium.controls`). Taking a button from another function swaps them. A combo's modifier still does its own job when pressed alone, on release. New combos by default for what had no button: LB+X cut the throttle, LB+UP orbit lines, LB+DOWN the docking computer, LB+RB previous target, LB+BACK help, LB+B (skiff) dock with the ship, LB+Y (walking) every shutter.
+- Invert Y: the flight's pitch and every look, mouse and sticks.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

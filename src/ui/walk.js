@@ -11,7 +11,8 @@ import { stepLifts, liftNear, callLift, sendLift, nextStop } from '../walk/lift.
 import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
-import { pad as gpad, BTN } from './gamepad.js';
+import { pad as gpad } from './gamepad.js';
+import { tap, held, axis, controls } from './controls.js';
 
 const STYLE = `
 body.walking #feed { cursor: crosshair; }
@@ -240,8 +241,9 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   window.addEventListener('mousemove', (e) => {
     if (!on || hooks.flying()) return;
     const sens = 0.0026;
-    if (document.pointerLockElement === canvas) { look[0] += e.movementX * sens; look[1] -= e.movementY * sens; }
-    else if (drag) { look[0] += (e.clientX - drag[0]) * sens * 1.4; look[1] -= (e.clientY - drag[1]) * sens * 1.4; drag = [e.clientX, e.clientY]; }
+    const iy = controls.invertY ? -1 : 1;
+    if (document.pointerLockElement === canvas) { look[0] += e.movementX * sens; look[1] -= e.movementY * sens * iy; }
+    else if (drag) { look[0] += (e.clientX - drag[0]) * sens * 1.4; look[1] -= (e.clientY - drag[1]) * sens * 1.4 * iy; drag = [e.clientX, e.clientY]; }
   });
 
   // touch: a stick, a look pad, buttons
@@ -280,20 +282,22 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       if (hooks.tick) hooks.tick(dt, m);
       if (hooks.flying()) { keys.clear(); look = [0, 0]; hooks.frame(ctx, { ...m, dt }); return; }
       const k = (n) => keys.has(n);
-      // a controller: the left stick walks, the right looks; the buttons do what E, Q, C, P, G and Esc do
+      // a controller, through its bindings (controls.js): by default the left stick walks, the right looks, and the buttons do what E, Q, C, P, H, G and Esc do
       if (gpad.connected) {
-        look = [look[0] + gpad.rx * 2.4 * dt, look[1] - gpad.ry * 1.8 * dt];
-        if (gpad.tap(BTN.A)) act(state, 'E');
-        if (gpad.tap(BTN.B)) act(state, 'Q');
-        if (gpad.tap(BTN.X)) walker.toggleCrouch();
-        if (gpad.tap(BTN.Y)) view.mapOn = !view.mapOn;
-        if (gpad.tap(BTN.BACK) && place === 'ship') nearTraveler(state);
-        if (gpad.tap(BTN.START)) { exit(); return; }
+        look = [look[0] + axis('walk.lookX') * 2.4 * dt, look[1] - axis('walk.lookY') * 1.8 * dt];
+        if (tap('walk.use')) act(state, 'E');
+        if (tap('walk.down')) act(state, 'Q');
+        if (tap('walk.crouch')) walker.toggleCrouch();
+        if (tap('walk.plan')) view.mapOn = !view.mapOn;
+        if (tap('walk.shutters') && place === 'ship') allShutters(state);
+        if (tap('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
+        if (tap('walk.find') && place === 'ship') nearTraveler(state);
+        if (tap('walk.pause')) { exit(); return; }
       }
-      const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0] - gpad.ly;
-      const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1] + gpad.lx;
+      const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0] - axis('walk.moveY');
+      const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1] + axis('walk.moveX');
       const turn = ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.9;
-      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: k('shift') || gpad.lt > 0.5 || gpad.down(BTN.LS), turn, look });
+      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: k('shift') || held('walk.run'), turn, look });
       stepLifts(world, walker, dt);
       look = [0, 0];
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
