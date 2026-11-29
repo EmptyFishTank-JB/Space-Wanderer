@@ -402,6 +402,17 @@ its price and get half the old one's price back:
 - a wide-mouth fuel scoop
 - a mining laser
 
+Exploration: `'` (Y+RB on the controller) opens the full-spectrum scanner
+in flight. Space (A) sends the discovery scan, and the system's worlds show
+as signals along a band; tune the needle onto one (A/D, the left stick) and
+Space resolves it, naming the world and what it is. A close pass low over a
+world (within about half its radius, a few seconds) maps it in detail. The
+data is kept until you sell it at a station's CARTOGRAPHICS tab: rare
+worlds pay most (an earth-like above all), a mapped world several times its
+scan, being first to chart a system nobody lives in half as much again, and
+the survey ship, built for this, half again on top. The galaxy map shows
+what you've charted of each system.
+
 The MARKET tab trades commodities: foods, medicines, machinery, technology,
 metals and the ores from the rings. What a port's economy makes it sells
 cheap (green), what its economy uses it pays well for (amber), and the

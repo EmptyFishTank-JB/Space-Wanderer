@@ -348,6 +348,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - A MARKET tab at every inhabited port (`src/flight/market.js`): 28 commodities (foods, medicines, machinery, industrial goods, technology, consumer goods, fuel, metals, and the ores from the rings), each made by some economies and used by others. Made here: about two-thirds of the average, in stock (80 to 300 t); wanted here: about a third over, none to buy; otherwise a little over, a little stock. Prices drift day to day and vary port to port; buying runs today's stock down. A tonne at a time (Enter or A to buy, Delete or X to sell), what you paid kept, the profit shown. The galaxy map's system panel gives the top exports and imports. Salvage still sells on docking; ore and commodities go through the market.
 
+### Exploration (2026-11-29)
+
+- The full-spectrum scanner (`'`, Y+RB; `src/flight/explore.js`): a discovery scan (Space, A) lays the system's worlds out as signals along a band, colored by kind; tune the needle onto one (A/D, the left stick, slower as a signal comes in) and resolve it (Space, 1.2 s on it), the world drawn in the viewer with its name and kind. A close pass (within 0.6 radii, nine seconds, slower in supercruise) maps a world in detail. The record keeps each system's charting until sold at a station's CARTOGRAPHICS tab: by kind (earth-like 64,000 cr down to rocky 1,100), mapped ×3.5, first to chart an uninhabited system ×1.5, scanned from the survey ship ×1.5. The galaxy map's system panel shows what you've charted.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

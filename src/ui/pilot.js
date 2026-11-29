@@ -43,9 +43,11 @@ import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
+import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
+import { getSystem } from '../space/system.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
+import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, W as FW, H as FH } from '../render/gfx.js';
@@ -68,6 +70,7 @@ const GUN_RANGE = 3; // km, as the lasers reach (combat.js LASER.range)
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
 const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
 const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
+const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage, game = false }) {
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
@@ -564,7 +567,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
 
   // ───────── each frame ─────────
   function input(kind, dt) {
-    const k = (n) => keys.has(n) && !(panel && (PANEL_KEYS.includes(n) || (panel.kind === 'galaxy' && MAP_KEYS.includes(n))));
+    const k = (n) => keys.has(n) && !(panel && (PANEL_KEYS.includes(n) || (panel.kind === 'galaxy' && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
     const decay = Math.exp(-dt * 2.2);
     stick[0] *= decay; stick[1] *= decay;
     // the controller, through its bindings (controls.js); nothing from it while a panel is up
@@ -606,6 +609,75 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const pending = { sc: false, gear: false, launch: false, jump: false, boost: false };
 
   // ───────── hyperspace ─────────
+  // ───────── exploration: the full-spectrum scanner, close passes that map a world, the data to sell ─────────
+  const bodyType = (() => { const cache = new Map(); return (sys, id) => { if (session && sys === session.systemId && session.scene.byId[id]) return session.scene.byId[id].type; if (!cache.has(sys)) cache.set(sys, Object.fromEntries(getSystem(session.seed, sys, data.space).bodies.map((b) => [b.id, b.type]))); return cache.get(sys)[id] || 'rocky'; }; })();
+  const firstHere = () => !inhabited(session.seed, starById(session.seed, session.systemId, data.space) || { id: session.systemId, pos: session.scene.sys.pos });
+  const scanOpts = () => ({ first: firstHere(), survey: survey() });
+  /** The system's worlds as the scanner's signals. */
+  const signals = () => session.scene.bodies.filter((b) => b.kind !== 'star').map((b) => ({ ...signalOf(b), b }));
+  function fssStep(dt) {
+    const F = panel, sig = signals(), held = (n) => keys.has(n);
+    const tuneIn = (held('d') || held('ArrowRight') ? 1 : 0) - (held('a') || held('ArrowLeft') ? 1 : 0) + caxis('map.moveX');
+    const near = sig.find((x) => Math.abs(x.at - F.tune) < 0.05);
+    F.tune = Math.max(0, Math.min(1, F.tune + tuneIn * (near ? 0.12 : 0.35) * dt)); // slower as a signal comes in
+    if (F.res) {
+      const x = sig.find((q) => q.id === F.res.id);
+      if (!x || Math.abs(x.at - F.tune) > 0.04) { F.res = null; return; }
+      F.res.t += dt;
+      if (F.res.t >= 1.2) {
+        F.res = null;
+        if (chart(profile, session.systemId, x.id, 1, scanOpts())) { comm('Scanner', `Resolved: ${x.b.name}, ${x.label.toLowerCase()}. ${worldValue(x.b.type, 1, scanOpts()).toLocaleString('en-US')} cr of data`); sound.play('beep', { k: 0.8 }); save(); }
+      }
+    }
+  }
+  function fssKey(k) {
+    const sys = session.systemId, C = chartOf(profile, sys);
+    if (k === "'" || k === 'Escape' || k === 'Backspace') { panel = null; return; }
+    if (k === ' ' || k === 'Enter') {
+      if (!C || !C.honk) {
+        honk(profile, sys, scanOpts()); sound.play('scIn');
+        const n = signals().length;
+        comm('Scanner', `Discovery scan: ${n} signal${n === 1 ? '' : 's'} besides the star${firstHere() ? '. Nobody has charted this system: first discovery' : ''}`);
+        save(); return;
+      }
+      const x = signals().find((q) => Math.abs(q.at - panel.tune) < 0.03);
+      if (!x) return say('Tune to a signal first (A/D or the left stick)', 1.6);
+      if ((C.bodies[x.id] || 0) >= 1) return say(`${x.b.name}: resolved already`, 1.4);
+      panel.res = { id: x.id, t: 0 };
+    }
+  }
+  /** The scanner's view, for panels.js. */
+  function fssData() {
+    const C = chartOf(profile, session.systemId) || { honk: false, bodies: {} }, sig = signals();
+    const focus = sig.reduce((b, x) => (Math.abs(x.at - panel.tune) < (b ? Math.abs(b.at - panel.tune) : 0.05) ? x : b), null);
+    const L = labelOf;
+    return {
+      sysName: session.scene.sys.name, honked: C.honk, tune: panel.tune, prog: panel.res ? panel.res.t / 1.2 : 0, texSeed: session.scene.texSeed, t: session.t,
+      signals: sig.map((x) => ({ at: x.at, c: x.c, h: Math.max(3, Math.min(14, Math.log10(x.b.R) * 3)), level: C.bodies[x.id] || 0 })),
+      focus: focus ? { b: focus.b.b, name: (C.bodies[focus.id] || 0) >= 1 ? focus.b.name : 'Unresolved signal', label: (C.bodies[focus.id] || 0) >= 1 ? focus.label : '', level: C.bodies[focus.id] || 0 } : null,
+      resolved: sig.filter((x) => (C.bodies[x.id] || 0) >= 1).length, total: sig.length,
+      value: (unsold(profile, bodyType).find((u) => u.sys === session.systemId) || { value: 0 }).value,
+      hint: pad.connected ? `${L('menu.choose')} ${C.honk ? 'RESOLVE' : 'DISCOVERY SCAN'}  LEFT STICK TUNE  ${L('menu.back')} CLOSE` : `SPACE ${C.honk ? 'RESOLVE THE SIGNAL' : 'DISCOVERY SCAN'}  A/D TUNE  ' CLOSE`,
+    };
+  }
+  /** A close pass over a world maps it: a few seconds low over it, in normal space or slow supercruise. */
+  function mapStepClose(dt) {
+    const sh = session.ship, sc = session.scene;
+    if (flying !== 'ship' || (sh.mode !== 'normal' && sh.mode !== 'super')) { session.mapping = null; return; }
+    const w = W(sh).p;
+    let best = null;
+    for (const b of sc.bodies) { if (b.kind === 'star') continue; const alt = v3.len(v3.sub(w, b.c)) - b.R; if (alt < b.R * 0.6 && (!best || alt / b.R < best.k)) best = { b, k: alt / b.R }; }
+    const C = chartOf(profile, session.systemId);
+    if (!best || (C && (C.bodies[best.b.id] || 0) >= 2)) { session.mapping = null; return; }
+    if (!session.mapping || session.mapping.id !== best.b.id) session.mapping = { id: best.b.id, name: best.b.name, t: 0 };
+    session.mapping.t += dt * (sh.mode === 'super' ? 0.6 : 1);
+    if (session.mapping.t >= 9) {
+      chart(profile, session.systemId, best.b.id, 2, scanOpts());
+      comm('Scanner', `Mapped: ${best.b.name}. ${worldValue(best.b.type, 2, scanOpts()).toLocaleString('en-US')} cr of data, to sell at a station's cartographics`);
+      sound.play('beep', { k: 0.9 }); session.mapping = null; save();
+    }
+  }
+
   // ───────── the galaxy map ─────────
   // what the map shows: the filter panel (Tab, RB), kept with the record (see mapfilter.js)
   const mapFilter = () => (profile.mapFilter = cleanFilter(profile.mapFilter));
@@ -645,6 +717,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (P.station) rest.push(`${P.station.name} (station)`);
       if (P.base) rest.push(`${P.base.name} on ${P.base.world}`);
       rest.push(cls.scoopable ? 'Fuel can be scooped' : 'No fuel to scoop');
+      const C = chartOf(profile, s.id);
+      if (C) rest.push(`Charted by you: ${C.honk ? 'discovery scan, ' : ''}${Object.values(C.bodies).filter((v) => v >= 1).length} resolved, ${Object.values(C.bodies).filter((v) => v >= 2).length} mapped`);
       base = { name: systemName(seed, s.id), rest, profile: P };
       starInfo.set(s.id, base);
     }
@@ -856,6 +930,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
     ringStep(dt);
     zoneStep(dt);
+    mapStepClose(dt);
     // the cargo scoop stows itself for the frame-shift drive, and on the pad
     if (sh.hatch && (sh.mode === 'charging' || sh.mode === 'super' || sh.mode === 'docked')) { sh.hatch = false; if (sh.mode !== 'docked') say('Cargo scoop retracted for the frame-shift drive', 1.6); }
     // the suit's air
@@ -1582,6 +1657,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.boresight = SpaceRenderer.project(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
     }
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
+    o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     if (session.zone && session.fights && session.fights[session.zone.id]) {
       const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
@@ -1694,7 +1770,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function services() {
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
-    return { market: marketHere(), held: (profile.cargo || []).reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {}), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
+    return { carto: atStation ? carto : null, market: marketHere(), held: (profile.cargo || []).reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {}), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -1770,6 +1847,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
+    else if (panel.kind === 'fss') { if (flying !== 'ship') { panel = null; return; } drawFss(ctx, fssData()); }
   }
   const note = (s) => { panel.note = s; panel.noteUntil = now() + 2.5; };
   /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
@@ -2022,6 +2100,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'Escape') panel = null;
       else if (k === 'Enter' || k === 'ArrowRight') {
         const tab = TABS[panel.tab];
+        if (tab === 'CARTOGRAPHICS') { if (!svc.carto) note('No cartographers at a settlement: a station has them'); else { const n = sellData(profile, bodyType); note(n > 0 ? `Exploration data sold: ${n.toLocaleString('en-US')} cr` : 'No exploration data to sell'); if (n > 0) { sound.play('beep', { k: 0.8 }); save(); } } return; }
         if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'MARKET') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
@@ -2100,6 +2179,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     const c = session[flying];
     if (!c && flying !== 'kiosk') return;
+    if (panel && panel.kind === 'fss') {
+      if (ctap('menu.choose')) fssKey(' ');
+      if (ctap('menu.back') || ctap('ship.fss')) fssKey('Escape');
+      return;
+    }
     if (panel && panel.kind === 'galaxy') {
       if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
       if (ctap('map.recenter')) panelKey('h');
@@ -2150,7 +2234,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
           ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
           ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
           ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev']];
+          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss']];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
@@ -2158,6 +2242,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     document.body.classList.toggle('flying', MINE.includes(flying));
     padButtons();
     if (session && panel && panel.kind === 'galaxy' && flying !== 'pause' && flying !== 'controls') mapStep(dt);
+    if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
     if (session && walk.view && walk.on && flying !== 'pause' && flying !== 'controls') step(dt);
     if (game && session && now() - flightAt > 5) save();
     sounds(dt);
@@ -2270,7 +2355,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
   // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
   const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'groupNext', i: 'lights', Insert: 'lights', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
-    1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
+    1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', "'": 'fss', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
   function onKey(k, shift = false) {
@@ -2279,6 +2364,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (flying === 'kiosk') { const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
+    if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = KEYS[k]; if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
     if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = PANEL_ALIAS[k] || k;
@@ -2311,6 +2397,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (c.kind === 'suit') return say('The suit\'s lamp is always on', 1.4);
         c.lights = c.kind === 'rover' ? c.lights === false : !c.lights; sound.play('beep', { k: 0.5 });
         return say(`${c.kind === 'rover' ? 'Headlights' : 'Ship lights'} ${c.lights !== false && (c.kind === 'rover' || c.lights) ? 'on' : 'off'}`, 1.4);
+      case 'fss':
+        if (!ship) return say('The scanner is the ship\'s', 1.4);
+        if (c.mode !== 'normal' && c.mode !== 'super') return say('The scanner works in flight: in normal space or supercruise', 2);
+        panel = { kind: 'fss', tune: 0.5, res: null }; return;
       case 'groupNext': case 'groupPrev':
         if (!ship) return;
         session.fireGroup = session.fireGroup === 1 ? 0 : 1; sound.play('beep', { k: 0.5 });
