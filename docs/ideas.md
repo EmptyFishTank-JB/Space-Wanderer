@@ -168,12 +168,26 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **Bounties and the law:** a wanted ship destroyed is a bounty in hand, paid when you next dock in that system. Firing on a clean ship (a visiting ship leaves the schedule and runs for real, calling mayday) puts a bounty on you there for fifteen minutes. The station refuses you, and patrols launch from it to come for you. Patrols also come out to help against pirates near the station. A killing adds notoriety, which wears off. Destroyed, the insurer gets you back for a fee and the unclaimed bounties are lost. Your record shows kills, notoriety, jumps and the bounties waiting.
 - **Explosions** with a fireball and debris. **Laser beams** drawn in the scene, behind anything nearer.
 
-### Still to come
+### Combat, continued (2026-11-28)
 
 - **The interdiction is a contest:** an escape vector off your nose that drifts. Hold your nose on it to fill your bar before the pirate fills theirs. Win and you stay in supercruise. Lose and you're dragged out with a knock to the hull and the drive cooling down. Drop out yourself (J) to face them without the damage.
 - **Outfitting** (the OUTFIT tab at a port): burst and beam lasers, reinforced and prismatic shields, a charged capacitor, a wide-mouth fuel scoop. You pay the price and get half the old one's price back, and the ship's numbers change with what's fitted.
 - **Salvage:** destroyed pirates leave a canister or two. Scoop them slow and close (the hold takes eight), and they sell when you next dock.
+
+### Flying by eye and ear (2026-11-29)
+
+- **Sound and music,** all synthesized:
+  - the drive under the throttle, the supercruise drone, a star's roar while scooping, the charge whine
+  - the guns (pulses zap, a beam hums), hits on the shield and on the hull
+  - explosions with debris crackle, docking clamps, comms beeps, alarms
+  - a score in three moods that crossfade: Lydian pads for exploring, a Phrygian riff with percussion for a fight, warm pentatonic chords near a port
+- **Explosions** staged over three seconds: flash, cooling fire puffs, a shockwave ring, tumbling fragments with ember trails, secondary blasts. They stay in the wreck's own frame.
+- **Right-click** targets whatever is nearest the middle of the view.
+- **The pitch ladder:** near a world, the horizon and lines every 10° in front of the ship, laid on the real directions so they tilt with your roll, and your nose's pitch over the ground.
+- **The altitude gauge:** a log scale from 10 m, marking the height supercruise needs over the world below. The drive won't engage under it, and the prompt says how high to climb.
+
+### Still to come
+
 - People to meet aboard stations and at settlements, and walking off the ship.
-- Hyperspace jumps of your own, with a galaxy map to plot them on; the record already keeps missions per system.
-- A commodity market between the ports, and cargo.
+- A commodity market between the ports, and cargo of your own to trade.
 - Touch controls for flying (walking has them already).
