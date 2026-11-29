@@ -241,6 +241,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - A jump needs the ship facing the destination star, where the sky shows it (within about 7° to start the charge, 12° to keep it), with nothing on the line: a world, the star or the station in the way blocks it, and you fly round it. The HUD's jump marker (a diamond, or a rim arrow) is amber off the line, green on it, red when something's in the way, and the prompt says how far off you are or what's blocking.
 
+### Targets round the far side (2026-11-29)
+
+- A target with a world (or the star) between you and it is marked in steel blue instead of amber, dimmer, with "BEHIND <world>" under its brackets ("FAR SIDE" on the rim arrow when it's off screen).
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
