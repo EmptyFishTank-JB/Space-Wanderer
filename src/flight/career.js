@@ -46,7 +46,7 @@ export function fit(p, slot, id) {
 }
 
 export function newProfile() {
-  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0, outfit: {}, cargo: [] };
+  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0, outfit: {}, cargo: [], bookmarks: [] };
 }
 export function loadProfile(storage = globalThis.localStorage) {
   try { const p = JSON.parse(storage && storage.getItem(KEY)); if (p && p.v === 1) return { ...newProfile(), ...p }; } catch { /* a fresh record */ }

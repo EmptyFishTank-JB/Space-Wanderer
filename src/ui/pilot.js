@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3 } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
-import { neighbors, systemName, density } from '../space/galaxy.js';
+import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute } from '../space/route.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
@@ -45,6 +45,7 @@ import { KM_PER_LS } from '../space/system.js';
 import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
+import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
 const HELP = {
   ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  5-8 POWER  O ORBITS', 'U FREE LOOK  V VIEW  ENTER SERVICES  P PAUSE  ESC LEAVE'],
@@ -1281,22 +1282,33 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // another system's map, opened from the galaxy map: its worlds as they are now, nothing of yours there
       if (!panel.otherScene) panel.otherScene = systemScene(session.seed, panel.sysId, data.space, session.scene.mt);
       const o = panel.otherScene;
-      return { scene: o, ship: { p: [1e12, 1e12, 0], f: [1, 0, 0] }, shipAt: [-99, -99], marks: [], describe: (it) => describeIn(o, it), other: true };
+      const bm = new Set(bookmarksIn(profile, panel.sysId).map((b) => b.id));
+      return { scene: o, ship: { p: [1e12, 1e12, 0], f: [1, 0, 0] }, shipAt: [-99, -99], marks: [], bookmarked: bm, describe: (it) => [...describeIn(o, it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], other: true };
     }
     const sc = session.scene, c = session[flying] || session.ship, w = W(c);
     const marks = missionsHere().map((m) => { const ns = nextStep(sc, m, portPoint); return ns && ns.p ? { p: ns.p } : null; }).filter(Boolean);
-    return { scene: sc, ship: { p: w.p, f: w.f }, marks, describe };
+    const bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id));
+    return { scene: sc, ship: { p: w.p, f: w.f }, marks, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])] };
   }
   function drawPanel(ctx) {
     if (!panel) return;
     const from = W(session[flying] || session.ship).p;
-    if (panel.kind === 'nav') { panel.entries = navEntries(from); drawNav(ctx, panel.entries, panel, session.target, profile.credits); }
-    else if (panel.kind === 'map') panel.items = drawMap(ctx, mapData(), panel, session.target);
+    if (panel.kind === 'nav') {
+      const bm = new Set(bookmarksIn(profile, session.scene.sys.id).map((b) => b.id));
+      panel.entries = navEntries(from).map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
+      drawNav(ctx, panel.entries, panel, session.target, profile.credits);
+    } else if (panel.kind === 'map') {
+      panel.items = drawMap(ctx, mapData(), panel, session.target);
+      // opened from a bookmark: picked on it
+      if (panel.wantId) { const i = panel.items.findIndex((it) => it.id === panel.wantId); if (i >= 0) panel.sel = i; panel.wantId = null; }
+    }
     else if (panel.kind === 'galaxy') {
       panel.gal = galaxyData();
       panel.gal.t = session.t;
+      panel.gal.marks = bookmarkedSystems(profile);
+      panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN MODE  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filterNext')} SHOW`, `${L('map.choose')} PICK (AGAIN: ROUTE)  ${L('map.sysmap')} ITS SYSTEM  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filterNext')} SHOW  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (AGAIN: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
@@ -1319,7 +1331,51 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const here = session.scene.sys.pos, d = Math.hypot(...st.pos.map((v, k) => v - here[k]));
     session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuel(d), cls: st.cls, dir: jumpDir(here, st.pos) };
   }
+  // ───────── bookmarks ─────────
+  /** Bookmark something (or take its bookmark off), and say so. */
+  function mark(b) {
+    const r = toggleBookmark(profile, b);
+    say(r === 'full' ? 'Bookmarks full: take one off first (M on the galaxy map)' : r === 'added' ? `Bookmarked: ${b.name}` : `Bookmark off: ${b.name}`, 1.8);
+    if (r !== 'full') { sound.play('beep', { k: 0.6 }); save(); }
+  }
+  const sysPos = (id) => (id === session.scene.sys.id ? session.scene.sys.pos : (starById(session.seed, id, data.space) || { pos: [0, 0, 0] }).pos);
+  /** A system map's item (or the navigation list's entry) as a bookmark, in system `sys`. */
+  function itemMark(sys, it) {
+    const kind = it.id === 'star' || it.kind === 'star' ? 'star' : it.port || it.kind === 'station' || it.kind === 'settlement' ? (it.base || it.kind === 'settlement' ? 'settlement' : 'station') : it.moonOf || it.kind === 'moon' ? 'moon' : 'world';
+    return { sys, sysName: systemName(session.seed, sys), pos: sysPos(sys), id: it.id, name: it.name, kind };
+  }
+  /** The bookmark list's pick: the map flies to its system, or opens the system's map at it. */
+  function goBookmark(b) {
+    panel.bm = false;
+    if (!b.id) { panel.selId = b.sys; if (panel.cam) { panel.cam.goTo = b.pos.slice(); panel.cam.zTarget = null; } return say(`The map: ${b.name}`, 1.2); }
+    const back = panel, here = b.sys === session.scene.sys.id;
+    panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
+  }
   function panelKey(k) {
+    if (panel.kind === 'galaxy' && panel.bm) {
+      // the bookmark list, over the map's panel
+      const list = bookmarkList(profile, session.scene.sys.pos);
+      panel.bmSel = Math.max(0, Math.min(list.length - 1, panel.bmSel || 0));
+      if (k === 'ArrowUp') panel.bmSel = Math.max(0, panel.bmSel - 1);
+      else if (k === 'ArrowDown') panel.bmSel = Math.min(Math.max(0, list.length - 1), panel.bmSel + 1);
+      else if (k === 'Enter' && list[panel.bmSel]) goBookmark(list[panel.bmSel]);
+      else if ((k === 'Delete' || k === 'x' || k === 'b') && list[panel.bmSel]) { removeBookmark(profile, list[panel.bmSel]); say(`Bookmark off: ${list[panel.bmSel].name}`, 1.5); save(); }
+      else if (k === 'm' || k === 'Escape') panel.bm = false;
+      return;
+    }
+    if (panel.kind === 'galaxy' && k === 'm') { panel.bm = true; panel.bmSel = 0; return; }
+    if (panel.kind === 'galaxy' && k === 'b') {
+      const id = panel.selId;
+      if (!id) return say('Pick a star to bookmark', 1.2);
+      const s = (panel.gal && panel.gal.stars.find((x) => x.id === id)) || null;
+      return mark({ sys: id, sysName: systemName(session.seed, id), pos: s ? s.pos : sysPos(id), id: null, name: systemName(session.seed, id), kind: 'system' });
+    }
+    if ((panel.kind === 'map' || panel.kind === 'nav') && k === 'bookmark') {
+      const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [], it = list[panel.sel];
+      if (!it) return;
+      if (panel.kind === 'nav' && !['star', 'planet', 'moon', 'station', 'settlement'].includes(it.kind)) return say('Only worlds, stars and ports can be bookmarked', 1.6);
+      return mark(itemMark(panel.sysId || session.scene.sys.id, it));
+    }
     if (panel.kind === 'galaxy') {
       // up and down step through the stars nearest the middle of the map, nearest first
       const list = panel.gal ? panel.gal.stars : [], cam = panel.cam;
@@ -1408,6 +1464,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.sysmap')) { panelKey('2'); return; }
       if (ctap('map.filterNext')) panelKey('Tab');
       if (ctap('map.filterPrev')) panelKey('shiftTab');
+      if (ctap('map.bookmarks')) panelKey('m');
+      if (panel.bm) {
+        // the bookmark list: up and down, A to go, B to close it
+        if (ctap('menu.up')) panelKey('ArrowUp');
+        if (ctap('menu.down')) panelKey('ArrowDown');
+        if (ctap('map.choose')) panelKey('Enter');
+        if (ctap('map.bookmark')) panelKey('Delete');
+        if (ctap('map.back')) panelKey('Escape');
+        return;
+      }
+      if (ctap('map.bookmark')) panelKey('b');
       if (ctap('map.choose')) mapPick(106, 96);
       if (ctap('menu.up')) panelKey('ArrowUp');
       if (ctap('menu.down')) panelKey('ArrowDown');
@@ -1423,6 +1490,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('menu.back')) onKey('Escape');
       if (ctap('menu.tabNext')) onKey('e');
       if (ctap('menu.tabPrev')) onKey('q');
+      if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || panel.kind === 'nav')) panelKey('bookmark');
       return;
     }
     // each function through its binding (a button or a combo): the command it stands for
@@ -1562,10 +1630,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (flying === 'kiosk') { const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
-    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
+    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = PANEL_ALIAS[k] || k;
       if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map')) return panelKey(kk);
+      // B bookmarks on a system map; Shift+B on the navigation list (B alone still asks for a pad)
+      if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift))) return panelKey('bookmark');
     }
     if (c.kind === 'suit') { if (k === ' ') { pending.hop = true; return; } if (['e', 'Escape', 'r', 'b', 'Backspace'].includes(k)) return command('aboard'); }
     let cmd = KEYS[k];
