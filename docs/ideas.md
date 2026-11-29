@@ -287,6 +287,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The left stick's throttle is sprung, as it is in Elite with a stick throttle: it throttles only while you hold it, and back to zero when you let go. The bumpers and W/S still set a throttle that holds.
 - Ships in supercruise (`supercruiseAt` in `src/flight/traffic.js`): other pilots on their own errands (hauling freight, running mail, carrying passengers, out to the belts, on patrol) between the station, the settlement, the bigger worlds and the arrival point. Nine at a time where there's a station, three where there isn't, each a pure function of the system and the clock: a leg every seven minutes, in normal space for a little at each end. Drawn as a shooting star, a bright head with a dusty tail back along its course (longer the faster it goes), hidden behind worlds; in the navigation list within 6 million km, and targetable, with where it's going.
 
+### Bookmarks (2026-11-29)
+
+- Systems, and the stars, worlds, moons, stations and settlements in them, bookmarked from the galaxy map (B; RS), a system map of this system or another (B; X) or the navigation list (Shift+B; X), and kept with the record (`src/flight/bookmarks.js`, at most 60). Pink ribbons mark them on both maps and the list; bookmarked systems are named on the galaxy map even zoomed far out. The list (M; Y+D-left) is on the galaxy map, nearest first: a system flies the map to it, a world or port opens its system's map with it picked; a bookmark can be taken off there too.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

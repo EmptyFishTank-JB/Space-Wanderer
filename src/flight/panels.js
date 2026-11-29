@@ -14,6 +14,12 @@ import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
 const cut = (s, n) => { s = String(s); return s.length > n ? `${s.slice(0, n - 1)}.` : s; };
+/** A bookmark's color, and its mark: a little ribbon 3 wide and 4 tall, notched at the foot. */
+export const BOOKMARK_C = [240, 130, 190];
+export function ribbon(ctx, x, y, c = BOOKMARK_C, a = 1) {
+  x = Math.round(x); y = Math.round(y);
+  rect(ctx, c, x, y, 3, 3, a); px(ctx, c, x, y + 3, a); px(ctx, c, x + 2, y + 3, a);
+}
 /** Words into lines of at most n characters. */
 export function wrap(s, n) {
   const out = [];
@@ -38,12 +44,13 @@ export function drawNav(ctx, entries, ui, target, credits) {
     if (on) rect(ctx, [40, 70, 60], x + 2, yy - 1, w - 4, 7, 0.9);
     const col = e.id === target ? AMBER : e.mission ? [240, 170, 110] : e.kind === 'ship' ? [170, 200, 230] : WHITE;
     text(ctx, `${e.id === target ? '>' : ' '}${cut(e.name.toUpperCase(), 21)}`, x + 3, yy, col);
+    if (e.bm) ribbon(ctx, x + 90, yy);
     text(ctx, cut(e.kind.toUpperCase(), 10), x + 96, yy, DIM);
     const d = fmtDist(e.d);
     text(ctx, d, x + w - textWidth(d) - 4, yy, on ? WHITE : DIM);
   }
   if (!entries.length) text(ctx, 'NOTHING IN RANGE', x + 6, y + 16, DIM);
-  text(ctx, 'UP/DOWN SELECT  ENTER TARGET  1 CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, 'UP/DOWN SELECT  ENTER TARGET  SHIFT+B MARK  1 CLOSE', x + 4, y + h - 9, DIM);
 }
 
 // ───────── the system map ─────────
@@ -93,6 +100,8 @@ export function drawMap(ctx, map, ui, target) {
     if (it.b.rings && !it.moonOf) { rect(ctx, [200, 185, 160], Math.round(x - 3), Math.round(y), 7, 1, 0.6); }
     if (!it.moonOf) { const lab = it.name.split(' ').slice(-1)[0].toUpperCase(); text(ctx, lab, x + 4, y - 2, [100, 130, 120]); }
   }
+  // bookmarked, a ribbon over it
+  if (map.bookmarked) for (const it of items) if (map.bookmarked.has(it.id)) ribbon(ctx, it.at[0] - 1, it.at[1] - 8);
   // mission goals and the ship
   for (const mk of map.marks || []) { const [x, y] = mk.at || to(mk.p); px(ctx, [240, 170, 110], x, y - 1); px(ctx, [240, 170, 110], x - 1, y); px(ctx, [240, 170, 110], x + 1, y); px(ctx, [240, 170, 110], x, y + 1); }
   const sh = map.shipAt || to(map.ship.p), hd = Math.atan2(map.ship.f[1], map.ship.f[0]);
@@ -111,7 +120,7 @@ export function drawMap(ctx, map, ui, target) {
     let yy = 18;
     lines.forEach((l, i) => { for (const s of wrap(l, 24)) { text(ctx, s.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
   }
-  text(ctx, 'UP/DOWN SELECT  ENTER TARGET  2 CLOSE  (LOG SCALE)', 4, H - 8, DIM);
+  text(ctx, 'UP/DOWN SELECT  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)', 4, H - 8, DIM);
   return items;
 }
 
@@ -187,6 +196,16 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
       for (let k = 0; k < 6; k++) { const a = t0 + (k * Math.PI) / 3; px(ctx, fc, q.x + Math.cos(a) * rr, q.y + Math.sin(a) * rr * 0.8, s.reach ? 0.75 : 0.35); }
     }
   }
+  // bookmarked systems: a ribbon over each (loaded or not, near or far)
+  const marked = new Map((gal.marks || []).map((m) => [m.sys, m]));
+  for (const s of gal.stars) s.mark = marked.has(s.id);
+  for (const m of marked.values()) {
+    const q = proj(m.pos);
+    m.at = q && q.x > -4 && q.x < MW + 4 && q.y > 14 && q.y < H ? [q.x, q.y] : null;
+    if (!m.at) continue;
+    if (gal.far) rect(ctx, BOOKMARK_C, Math.round(q.x), Math.round(q.y), 1, 1);
+    ribbon(ctx, q.x - 1, q.y - 8, BOOKMARK_C, m.own ? 1 : 0.6);
+  }
   // the plotted route: solid where the tank covers it, dashed past where the fuel runs out; the stops, the scoopable ones marked
   if (gal.route) {
     let prev = here;
@@ -206,14 +225,23 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   // names: the pick and the jump first, then inhabited stars in reach nearest the middle, none over another
   const boxes = hq ? [[hq.x + 3, hq.y, 14, 7]] : [];
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
-  const named = gal.stars.filter((s) => s.at && s.name && (s === sel || s === J || s.reach))
-    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.inhabited - a.inhabited) || Math.hypot(a.at[0] - cx, a.at[1] - cy) - Math.hypot(b.at[0] - cx, b.at[1] - cy));
+  const named = gal.stars.filter((s) => s.at && s.name && (s === sel || s === J || s.reach || s.mark))
+    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || (b.inhabited - a.inhabited) || Math.hypot(a.at[0] - cx, a.at[1] - cy) - Math.hypot(b.at[0] - cx, b.at[1] - cy));
   let shown = 0;
   for (const s of named) {
     const isSel = s === sel, isJump = s === J, label = s.name.split(' ')[0].toUpperCase().slice(0, 8), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
     if (!isSel && !isJump && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
-    text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.inhabited ? [110, 140, 125] : [80, 95, 90]);
+    text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90]);
+  }
+  // bookmarked systems with no star drawn for them (out of the loaded stars, or the map zoomed far out): their names by the ribbon
+  const drawnIds = new Set(gal.stars.filter((s) => s.at).map((s) => s.id));
+  for (const m of marked.values()) {
+    if (!m.at || drawnIds.has(m.sys)) continue;
+    const label = String(m.name).split(' ')[0].toUpperCase().slice(0, 8), b = [m.at[0] + 4, m.at[1] - 3, textWidth(label) + 1, 7];
+    if (!free(b)) continue;
+    boxes.push(b);
+    text(ctx, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
   }
   if (sel && sel.at) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
   // the middle, where A picks
@@ -228,13 +256,34 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
   }
   if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 27 : 19, DIM);
   panel(ctx, 214, 14, 102, 150, 0.85);
-  if (sel && sel.lines) {
+  if (gal.bm) drawBookmarks(ctx, gal.bm);
+  else if (sel && sel.lines) {
     let yy = 18;
     sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > 156) return; text(ctx, w.toUpperCase(), 218, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
   } else text(ctx, 'PICK A STAR', 218, 18, DIM);
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB SHOW', 'CLICK PICK  ENTER PLOT ROUTE  X CLEAR IT  2 ITS SYSTEM  H YOU  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB SHOW  B MARK', 'CLICK PICK  ENTER PLOT ROUTE  X CLEAR IT  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
+}
+
+/** The bookmark list, in the galaxy map's panel: bm { list (from bookmarkList), sel, hints }. */
+function drawBookmarks(ctx, bm) {
+  const x = 218, list = bm.list, rows = 7;
+  text(ctx, `BOOKMARKS ${list.length}`, x, 18, BOOKMARK_C);
+  if (!list.length) {
+    ['NONE YET.', '', 'B ON THE GALAXY MAP', 'MARKS THE PICKED STAR;', 'B ON A SYSTEM MAP', 'MARKS A WORLD OR PORT;', 'SHIFT+B ON THE', 'NAVIGATION LIST.'].forEach((l, i) => text(ctx, l, x, 29 + i * 7, DIM));
+  }
+  const sel = Math.max(0, Math.min(list.length - 1, bm.sel)), top = Math.max(0, Math.min(list.length - rows, sel - Math.floor(rows / 2)));
+  for (let i = 0; i < rows && top + i < list.length; i++) {
+    const b = list[top + i], y = 28 + i * 16, on = top + i === sel;
+    if (on) rect(ctx, [60, 40, 55], 216, y - 1, 98, 15, 0.9);
+    ribbon(ctx, x, y, BOOKMARK_C, b.id ? 0.6 : 1);
+    text(ctx, cut(String(b.name).toUpperCase(), 22), x + 5, y, on ? WHITE : [210, 200, 205]);
+    const where = b.id ? `${b.kind} · ${b.sysName}` : `${b.ly < 0.05 ? 'here' : `${b.ly.toFixed(1)} ly`}`;
+    text(ctx, cut(where.toUpperCase(), b.id ? 23 : 23), x + 5, y + 7, DIM);
+  }
+  if (list.length > rows) text(ctx, `${sel + 1}/${list.length}`, 312 - textWidth(`${sel + 1}/${list.length}`), 18, DIM);
+  (bm.hints || ['ENTER GO  DEL TAKE OFF', 'M CLOSE']).forEach((l, i) => text(ctx, l, x, 148 + i * 7, DIM));
 }
 
 // ───────── a port's services ─────────

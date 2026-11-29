@@ -279,6 +279,8 @@ lives there and whether it can be scooped.
 | plot a route (its first hop the jump), clear it | `Enter`, `X` | A twice |
 | the picked star's system map | `2` | Y+D-RIGHT |
 | back to where you are | `H` | Y |
+| bookmark the picked star (again: take it off) | `B` | RS |
+| the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 
 Invert Y flips the turning too. Picking a star glides the plane to its
 height, and back to you takes you home the same way. Inhabited stars wear a
@@ -304,6 +306,15 @@ the tank runs dry (from there you'll need to scoop or refuel at a station),
 with the scoopable stops marked. The first hop is set as your jump, and each
 arrival sets the next. `X` clears the route. `2` (Y+D-RIGHT) opens the picked
 star's system map, its worlds and ports, and `Esc` brings you back.
+
+Bookmarks mark what you want to find again: a system on the galaxy map (`B`,
+RS on the controller), a star, world, moon, station or settlement on a system
+map (`B`, X), this system's or another's, or on the navigation list
+(`Shift`+`B`, X). They're kept with your record. Bookmarked systems wear a pink
+ribbon on the galaxy map, near or zoomed far out, with their names; bookmarked
+worlds and ports wear one on the system map and the navigation list. `M`
+(Y+D-LEFT) lists them on the galaxy map, nearest first: pick a system and the
+map flies to it; pick a world or a port and its system's map opens on it.
 
 Pick a star and `Enter` to set it. Its jump
 marker (a diamond) then shows where it lies in your sky: turn to face it (within
