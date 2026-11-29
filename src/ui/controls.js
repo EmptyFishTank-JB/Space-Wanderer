@@ -51,6 +51,7 @@ export const ACTIONS = [
   ['map.choose', 'map', 'Pick the star in the middle (again: set the jump)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
   ['map.filterNext', 'map', 'Show: the next filter', k(B.RB)], ['map.filterPrev', 'map', 'Show: the previous filter', k(B.LB)],
+  ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
 
   ['menu.up', 'menu', 'Up', k(B.UP)], ['menu.down', 'menu', 'Down', k(B.DOWN)], ['menu.left', 'menu', 'Left', k(B.LEFT)], ['menu.right', 'menu', 'Right', k(B.RIGHT)],
   ['menu.choose', 'menu', 'Choose', k(B.A)], ['menu.back', 'menu', 'Back', k(B.B)], ['menu.tabNext', 'menu', 'Next tab', k(B.RB)], ['menu.tabPrev', 'menu', 'Previous tab', k(B.LB)],
