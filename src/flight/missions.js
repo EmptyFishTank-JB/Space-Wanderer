@@ -6,6 +6,11 @@
 //   survey     pass low over a world, then bring the readings back
 //   salvage    a lost cargo canister drifting off a world: find it, scoop it, bring it back
 //   sample     a core sample from the ground on a world, by rover, skiff or ship; bring it back
+// and, given what the flight knows of the system and its neighbors (board's ctx):
+//   mining     bring N t of an ore here, mined from a ring or bought
+//   bounty     a named pirate at a signal off a world: destroy it, come back for the reward
+//   cz         fight for one side of the system's war: destroy N of the other side's ships, report back
+//   delivery   N t of a commodity, loaded into your hold here, to a port in another system
 // Pure: no DOM.
 import { v3, atLatLon, solid, relief, fromBody } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
@@ -15,6 +20,7 @@ const FIRST = ['Ada', 'Bram', 'Cass', 'Dov', 'Esme', 'Fen', 'Gil', 'Hana', 'Ivo'
 const LAST = ['Okonkwo', 'Bergstrom', 'Ilyas', 'Marsh', 'Delacroix', 'Nakashima', 'Ferro', 'Quist', 'Adeyemi', 'Hollis', 'Varela', 'Sundqvist'];
 const JOBS = ['a hydrologist', 'a medic', 'a surveyor', 'a reactor tech', 'a teacher', 'an auditor', 'a botanist', 'a cartographer'];
 const CARGO = ['medical stores', 'seed stock', 'machine parts', 'water filters', 'survey drones', 'mail'];
+const PREY = ['Varn the Lesser', 'Mother Kettle', 'Silas Thorne', 'the Widow Ashe', 'Jory Halloran', 'Cutter Vane', 'Red Imre', 'Old Saltbone'];
 
 /** The ports in a scene: the station and the settlement. Each { id, name, faction, kind, label }. */
 export function ports(scene) {
@@ -24,8 +30,11 @@ export function ports(scene) {
   return out;
 }
 
-/** The board at a port at mission time mt. */
-export function board(scene, port, mt) {
+/**
+ * The board at a port at mission time mt. ctx (from the flight, optional): { ores: [{ name, value }], war: { a, b } | null,
+ * nearby: [{ id (system), name, portId, portName, d (ly) }], goods: [commodity names made here], hold (t) }; with it, more kinds.
+ */
+export function board(scene, port, mt, ctx = null) {
   const period = Math.floor(mt / BOARD_S);
   const h = strHash(`${scene.sys.id}:${port.id}:board:${period}`);
   const others = ports(scene).filter((p) => p.id !== port.id);
@@ -81,6 +90,42 @@ export function board(scene, port, mt) {
     }
     out.push(m);
   }
+  if (ctx) out.push(...moreWork(scene, port, mt, ctx, period));
+  return out;
+}
+
+/** The work the market, the rings, the war and the neighbors bring: three more on the board, from a hash of their own. */
+function moreWork(scene, port, mt, ctx, period) {
+  const h = strHash(`${scene.sys.id}:${port.id}:more:${period}`), out = [];
+  const worlds = scene.bodies.filter((b) => b.kind !== 'star');
+  const kinds = [...(ctx.ores && ctx.ores.length ? ['mining'] : []), ...(worlds.length ? ['bounty'] : []), ...(ctx.war ? ['cz', 'cz'] : []), ...(ctx.nearby && ctx.nearby.length && ctx.goods && ctx.goods.length ? ['delivery', 'delivery'] : [])];
+  if (!kinds.length) return out;
+  for (let i = 0; i < 3; i++) {
+    const r = (k) => hash(h, i * 23 + k);
+    const kind = kinds[Math.floor(r(1) * kinds.length)];
+    const m = { id: `${port.id}:${period}:x${i}`, kind, system: scene.sys.id, issuer: { id: port.id, name: port.name, faction: port.faction }, deadline: mt + (3 + Math.floor(r(2) * 6)) * 3600, stage: 'go', stand: 3 + Math.floor(r(3) * 5) };
+    if (kind === 'mining') {
+      const ore = ctx.ores[Math.floor(r(4) * ctx.ores.length)], qty = 2 + Math.floor(r(5) * 5);
+      Object.assign(m, { ore: ore.name, qty, reward: Math.round((ore.value * qty * 1.5) / 100) * 100, title: `Mining: ${qty} t of ${ore.name}`,
+        text: `${port.name} needs ${qty} t of ${ore.name.toLowerCase()}. Mine it from a ring (or buy it, where it's sold) and bring it here.` });
+    } else if (kind === 'bounty') {
+      const b = worlds[Math.floor(r(4) * worlds.length)], az = r(5) * Math.PI * 2, el = (r(6) - 0.5) * 0.5, d = b.R * (1.6 + r(7)) + 900;
+      const prey = PREY[Math.floor(r(8) * PREY.length)];
+      Object.assign(m, { target: { bodyId: b.id, off: [Math.cos(el) * Math.cos(az) * d, Math.cos(el) * Math.sin(az) * d, Math.sin(el) * d] }, prey: { name: prey, bounty: 9000 + Math.round(r(9) * 30) * 500 },
+        reward: 25000 + Math.round(r(10) * 40) * 1000, title: `Bounty: ${prey}`, text: `${prey}, wanted for piracy, was last seen off ${b.name}. Find the signal, destroy the ship, and come back for the reward.` });
+    } else if (kind === 'cz') {
+      const side = r(4) < 0.5 ? 'a' : 'b', need = 3 + Math.floor(r(5) * 4);
+      Object.assign(m, { side: ctx.war[side], enemy: ctx.war[side === 'a' ? 'b' : 'a'], need, kills: 0, reward: need * 4500 + 8000, title: `War: ${need} ${ctx.war[side === 'a' ? 'b' : 'a']} ships`,
+        text: `${ctx.war[side]} is at war with ${ctx.war[side === 'a' ? 'b' : 'a']}. Fight for it in a combat zone here (choose its side on the ship's panel) and destroy ${need} of the enemy's ships, then report back.` });
+    } else {
+      const d = ctx.nearby[Math.floor(r(4) * ctx.nearby.length)], good = ctx.goods[Math.floor(r(5) * ctx.goods.length)];
+      const qty = 2 + Math.floor(r(6) * Math.max(1, Math.min(10, (ctx.hold || 8) - 2)));
+      Object.assign(m, { dest: { id: d.portId, name: d.portName, system: d.id, sysName: d.name, d: d.d }, commodity: good, qty, deadline: mt + (8 + Math.floor(r(7) * 16)) * 3600,
+        reward: Math.round((2500 + d.d * 600 + qty * 250) / 100) * 100, title: `Delivery: ${qty} t of ${good} to ${d.name}`,
+        text: `${qty} t of ${good.toLowerCase()} for ${d.portName} in ${d.name}, ${d.d.toFixed(1)} ly away. It's loaded into your hold when you accept; plot the route on the galaxy map.` });
+    }
+    out.push(m);
+  }
   return out;
 }
 
@@ -88,7 +133,7 @@ export function board(scene, port, mt) {
 export function goalPoint(scene, m) {
   const tg = m.target, b = tg && scene.byId[tg.bodyId];
   if (!b) return null;
-  if (m.kind === 'salvage') return v3.add(b.c, tg.off);
+  if (m.kind === 'salvage' || m.kind === 'bounty') return v3.add(b.c, tg.off);
   if (m.kind === 'sample') { const n = atLatLon(b, tg.lat, tg.lon); return groundPoint(scene, b, n); }
   if (m.kind === 'survey') return b.c;
   return null;
@@ -103,7 +148,10 @@ export function groundPoint(scene, b, n) {
  * { name, p, R?, kindLabel } — the place to go, or the port to go back to.
  */
 export function nextStep(scene, m, portPoint) {
-  if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger') {
+  if (m.kind === 'mining' && m.stage === 'go') return { name: m.issuer.name, p: portPoint(m.issuer.id), kindLabel: `mission: bring ${m.qty} t of ${m.ore} here`, port: m.issuer.id };
+  if (m.kind === 'cz' && m.stage === 'go') return { name: `War: ${m.kills}/${m.need}`, p: null, kindLabel: `mission: fight for ${m.side}` };
+  if (m.kind === 'bounty' && m.stage === 'go') { const b = scene.byId[m.target.bodyId]; return { name: `${m.prey.name}'s signal`, p: goalPoint(scene, m), kindLabel: `mission: off ${b.name}`, signal: true }; }
+  if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger' || m.kind === 'delivery') {
     const id = m.stage === 'return' ? m.issuer.id : m.dest.id, name = m.stage === 'return' ? m.issuer.name : m.dest.name;
     return { name, p: portPoint(id), kindLabel: m.stage === 'return' ? 'mission: hand in here' : 'mission: deliver here', port: id };
   }
@@ -119,9 +167,14 @@ export function nextStep(scene, m, portPoint) {
  * parked; at: the port the ship is docked or landed at (id) or null.
  * Returns 'collected' | 'surveyed' | 'complete' | 'expired' | null, and moves the stage on.
  */
-export function check(scene, m, crafts, at, mt) {
+export function check(scene, m, crafts, at, mt, ctx = {}) {
   if (m.ready) return null; // done, waiting to be handed in (it doesn't run out)
   if (mt > m.deadline) return 'expired';
+  // the new kinds (ctx: { hold: { name: t }, system: where you are })
+  if (m.kind === 'mining') return at === m.issuer.id && ((ctx.hold || {})[m.ore] || 0) >= m.qty ? 'complete' : null;
+  if (m.kind === 'delivery') return at === m.dest.id && ctx.system === m.dest.system ? 'complete' : null;
+  if (m.kind === 'bounty' && m.stage === 'go') { if (m.killed) { m.stage = 'return'; return 'killed'; } return null; }
+  if (m.kind === 'cz' && m.stage === 'go') { if (m.kills >= m.need) { m.stage = 'return'; return 'fought'; } return null; }
   if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger') {
     const want = m.stage === 'return' ? m.issuer.id : m.dest.id;
     return at === want ? 'complete' : null;

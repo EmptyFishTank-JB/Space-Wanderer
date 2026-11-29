@@ -402,6 +402,18 @@ its price and get half the old one's price back:
 - a wide-mouth fuel scoop
 - a mining laser
 
+The boards also carry work for the new trades, three more jobs a board:
+- mining: bring a few tonnes of an ore (mined, or bought where it's sold)
+- bounty hunts: a named pirate waiting at a signal off a world; drop out
+  at it, destroy the ship, come back for the reward (and its bounty)
+- war contracts, where the system is at war: fight for one side in a combat
+  zone (choose it on the ship's panel) and destroy so many of the other's
+  ships, then report back
+- deliveries: tonnes of a commodity this port makes, loaded into your hold
+  when you accept, to a port in another system up to 25 ly away, with
+  longer to do it in; ACTIVE's `Enter` on a mission in another system plots
+  the route there, and the cargo can't be sold or jettisoned on the way
+
 Exploration: `'` (Y+RB on the controller) opens the full-spectrum scanner
 in flight. Space (A) sends the discovery scan, and the system's worlds show
 as signals along a band; tune the needle onto one (A/D, the left stick) and
