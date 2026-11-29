@@ -27,7 +27,14 @@ export const OUTFIT = {
   mining: [{ id: 'none', name: 'No mining laser', price: 0, k: {}, text: 'The utility mount left empty.' },
     { id: 'mining', name: 'Mining laser', price: 6800, k: { mining: 1 }, text: 'Breaks ore off the rocks in a ring: fire group B. Scoop the fragments and sell them at a port.' }],
 };
-export const SLOT_NAMES = { laser: 'Weapons', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', mining: 'Mining' };
+// the utility mounts: as many as the ship has (shiptypes.js), each with nothing or one piece of kit (kit.js)
+const UTIL_OPTS = [{ id: 'none', name: 'Nothing', price: 0, k: {}, text: 'The mount left empty.' },
+  { id: 'heatsink', name: 'Heat sink launcher', price: 3500, k: {}, text: 'Three heat sinks: throw one out and the heat goes with it (LS+A, or 9).' },
+  { id: 'chaff', name: 'Chaff launcher', price: 4000, k: {}, text: 'Five rounds of chaff, each spoiling the enemy\'s aim for eight seconds (LS+Y, or 0).' },
+  { id: 'cells', name: 'Shield cell bank', price: 6000, k: {}, text: 'Two cells, each most of a shield back over four seconds, and heat (LS+B, or -).' },
+  { id: 'ecm', name: 'Electronic countermeasure', price: 5500, k: {}, text: 'Breaks the lock of hostiles near you, and an interdictor\'s pull (LS+X, or ]).' }];
+for (let i = 1; i <= 4; i++) OUTFIT[`util${i}`] = UTIL_OPTS;
+export const SLOT_NAMES = { laser: 'Weapons', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', mining: 'Mining', util1: 'Utility 1', util2: 'Utility 2', util3: 'Utility 3', util4: 'Utility 4' };
 /** The ship's numbers from what's fitted. */
 export function outfitK(p) {
   const out = {};

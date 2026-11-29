@@ -458,6 +458,26 @@ outer hatch takes you down the gangway onto the concourse, or out onto the
 ground; the Courser's rover goes down from its bay. Both ships fly about the
 stations among the other traffic.
 
+Heat matters in a fight: the guns, the boost and a shield cell all heat the
+ship, and past full heat the hull burns. The utility mounts (four on the
+survey ship and the Kestrel, two on the Courser) take kit from outfitting,
+each piece used as your binds have it, or from the keyboard:
+- a heat sink launcher (LS+A, `9`): the heat thrown out, and fast cooling a
+  few seconds after; three sinks a launcher
+- a chaff launcher (LS+Y, `0`): most of the enemy's shots go wide for eight
+  seconds; five rounds
+- a shield cell bank (LS+B, `-`): most of a shield back over four seconds,
+  and a lot of heat; two cells, and only with the shields up
+- an electronic countermeasure (LS+X, `]`): hostiles within 3 km lose their
+  lock for a few seconds and break off; in supercruise it breaks an
+  interdictor's pull. It recharges in twelve seconds.
+
+The launchers and banks are made up again when you dock, for a price. Silent
+running (`Delete`, LS+D-UP) drops the shields and all but stops the ship
+shedding heat, but hostiles can't see you past a kilometer and pirates come
+across you far less often. The rounds left show under the power
+distributor.
+
 Out away from the station, the System
 Authority answers: police ships drop in near you after a while, sooner the
 higher the system's security (about half a minute where it's high, a minute

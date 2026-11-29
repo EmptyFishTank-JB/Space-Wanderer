@@ -16,6 +16,7 @@ export const pad = {
   held: new Set(), pressed: new Set(), released: new Set(),
   // the buttons held while another was pressed: a combo's modifier, which then doesn't count as a press of its own
   usedAsMod: new Set(),
+  pressedAt: {}, // when each button was last pressed (ms), to tell one press from the next
   // a stick pushed hard one way counts as a press of that direction, for moving through lists
   stickDir: null,
   poll() {
@@ -31,7 +32,7 @@ export const pad = {
     const now = new Set();
     gp.buttons.forEach((b, i) => { if (b && (b.pressed || b.value > 0.5)) now.add(i); });
     for (const m of [...this.usedAsMod]) if (!this.held.has(m)) this.usedAsMod.delete(m); // let go before last frame: done with
-    for (const i of now) if (!this.held.has(i)) this.pressed.add(i);
+    for (const i of now) if (!this.held.has(i)) { this.pressed.add(i); this.pressedAt[i] = performance.now(); }
     for (const i of this.held) if (!now.has(i)) this.released.add(i);
     for (const b of this.pressed) for (const m of this.held) if (m !== b && now.has(m)) this.usedAsMod.add(m);
     this.held = now;

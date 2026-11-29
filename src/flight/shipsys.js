@@ -5,6 +5,7 @@
 // follows the hull's (some feel a knock more than others), and repairs put
 // both right. Pure: no DOM.
 import { OUTFIT } from './career.js';
+import { UTIL } from './kit.js';
 
 /** The power plant's output, MW. */
 export const POWER_CAP = 19.2;
@@ -43,6 +44,12 @@ export function shipModules(profile, c, type = null) {
   for (const slot of ['shield', 'power', 'scoop']) {
     const o = fitted(profile, slot), [cl, pw] = FITTED[slot][o.id];
     out.push({ id: slot, name: o.name, cls: cl, power: pw, group: 'optional', w: slot === 'shield' ? 0.35 : 0.5, canSwitch: slot !== 'power' });
+  }
+  // the utility mounts, what's on each
+  const mounts = (type && type.utility) || 4;
+  for (let i = 1; i <= mounts; i++) {
+    const u = (profile.outfit || {})[`util${i}`], U = u && UTIL[u];
+    out.push({ id: `util${i}`, name: U ? U.name : 'Utility mount (empty)', cls: '0A', power: U ? 0.3 : 0, group: 'utility', w: 0.4 });
   }
   out.push({ id: 'cargo', name: `Cargo rack (${T ? T.cargo : 8} t)`, cls: T && T.cargo > 8 ? '5E' : '3E', power: 0, group: 'optional', w: 0.2 });
   out.push({ id: 'dockpc', name: 'Docking computer', cls: '1E', power: 0.39, group: 'optional', w: 0.3, canSwitch: true });

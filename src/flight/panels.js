@@ -504,9 +504,12 @@ function drawBookmarks(ctx, bm) {
 // ───────── a port's services ─────────
 export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
-export function outfitRows(profile) {
+export function outfitRows(profile, mounts = 4) {
   const rows = [];
-  for (const [slot, opts] of Object.entries(OUTFIT)) for (const o of opts) rows.push({ slot, ...o, fitted: ((profile.outfit || {})[slot] || opts[0].id) === o.id });
+  for (const [slot, opts] of Object.entries(OUTFIT)) {
+    if (/^util(\d)$/.test(slot) && +slot.slice(4) > mounts) continue; // the ship's own number of utility mounts
+    for (const o of opts) rows.push({ slot, ...o, fitted: ((profile.outfit || {})[slot] || opts[0].id) === o.id });
+  }
   return rows;
 }
 /** svc: { port, board, active, profile, note }; ui: { tab, sel, focus ('menu' | 'list') }. */
@@ -572,7 +575,7 @@ export function drawServices(ctx, svc, ui) {
     if (!svc.active.length) text(ctx, 'NO MISSIONS IN HAND', X, Y, DIM);
     text(ctx, ui.focus === 'list' ? 'ENTER TARGET IT (ELSEWHERE: PLOT THE ROUTE)  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS', X, Y + 136, AMBER);
   } else if (tab === 'OUTFIT') {
-    const rows = outfitRows(profile);
+    const rows = outfitRows(profile, svc.utilMounts ?? 4);
     ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
     const top = Math.max(0, Math.min(rows.length - 10, ui.sel - 5));
     rows.slice(top, top + 10).forEach((it, i) => {

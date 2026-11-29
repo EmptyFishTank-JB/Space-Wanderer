@@ -45,6 +45,8 @@ export const ACTIONS = [
   ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
   ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)],
+  ['ship.heatsink', 'ship', 'Heat sink', k(B.LS, B.A)], ['ship.chaff', 'ship', 'Chaff', k(B.LS, B.Y)], ['ship.cell', 'ship', 'Shield cell', k(B.LS, B.B)],
+  ['ship.ecm', 'ship', 'Electronic countermeasure', k(B.LS, B.X)], ['ship.silent', 'ship', 'Silent running on, off', k(B.LS, B.UP)],
 
   ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
   ['rover.stow', 'rover', 'Stow at the ship (at its lift)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View', k(B.B, B.RIGHT)], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
@@ -132,17 +134,26 @@ loadControls();
 const modsIn = (place) => { const M = new Set(); for (const a of ACTIONS) if (a.place === place && controls.bind[a.id]) for (const m of modsOf(controls.bind[a.id])) M.add(m); return M; };
 const allDown = (ms) => ms.every((m) => pad.down(m));
 /** Whether a button function was pressed this frame. */
+/** When a combo last fired with each button as its last press (LS+A: A), so that press isn't A's own too. */
+const firedMain = new Map();
 export function tap(id) {
   const a = byId[id], b = controls.bind[id];
   if (!a || !b || !pad.connected) return false;
   const ms = modsOf(b);
-  if (!ms.length && modsIn(a.place).has(b.b)) return pad.released.has(b.b) && !pad.usedAsMod.has(b.b); // a modifier here: its own press counts on release, if no combo was used
+  if (!ms.length && modsIn(a.place).has(b.b)) {
+    // a modifier here: its own press counts on release, if no combo was used, with it held or with it pressed into one
+    if (!pad.released.has(b.b) || pad.usedAsMod.has(b.b)) return false;
+    const f = firedMain.get(b.b), at = pad.pressedAt && pad.pressedAt[b.b];
+    return !(f != null && at != null && f >= at);
+  }
   if (!pad.tap(b.b) || !allDown(ms)) return false;
   // not when a more specific combo on the same button matches too
-  return !ACTIONS.some((o) => {
+  const ok = !ACTIONS.some((o) => {
     const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
     return ob && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob));
   });
+  if (ok && ms.length) firedMain.set(b.b, performance.now());
+  return ok;
 }
 /** Whether a button function is held down. */
 export function held(id) {
