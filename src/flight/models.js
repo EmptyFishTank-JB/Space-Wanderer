@@ -111,6 +111,11 @@ export function stationMesh() {
     const z = -hh + 6 + i * ((slotH - 12) / 4);
     for (const [y, tag] of [[hw + fw / 2, 'slotL'], [-hw - fw / 2, 'slotR']]) out.push({ pts: [[xo + 0.4, y - 3, z - 2.5], [xo + 0.4, y + 3, z - 2.5], [xo + 0.4, y + 3, z + 2.5], [xo + 0.4, y - 3, z + 2.5]], n: [1, 0, 0], c: tag === 'slotL' ? [90, 255, 140] : [255, 80, 70], kind: 'lamp', tag });
   }
+  // the approach corridor: rings of beacons out along the axis, a light every 250 m to 3 km, turning with the slot
+  for (let k = 1; k <= 12; k++) {
+    const x = xf + 250 * k, s = 6 + k * 0.4;
+    for (const [y, z] of [[hw + 10, 0], [-hw - 10, 0], [0, hh + 14], [0, -hh - 14]]) out.push({ pts: [[x, y - s, z - s], [x, y + s, z - s], [x, y + s, z + s], [x, y - s, z + s]], n: [1, 0, 0], c: y > 0 ? [90, 255, 140] : y < 0 ? [255, 90, 80] : [200, 230, 255], kind: 'lamp', tag: 'approach', i: k });
+  }
   // the station's name strip lights over the slot
   for (let i = -6; i <= 6; i++) out.push({ pts: [[xo + 0.4, i * 30 - 8, hh + fw + 40], [xo + 0.4, i * 30 + 8, hh + fw + 40], [xo + 0.4, i * 30 + 8, hh + fw + 46], [xo + 0.4, i * 30 - 8, hh + fw + 46]], n: [1, 0, 0], c: [200, 230, 255], kind: 'lamp' });
 

@@ -184,6 +184,8 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - **Explosions** staged over three seconds: flash, cooling fire puffs, a shockwave ring, tumbling fragments with ember trails, secondary blasts. They stay in the wreck's own frame.
 - **Right-click** targets whatever is nearest the middle of the view.
 - **The pitch ladder:** near a world, the horizon and lines every 10° in front of the ship, laid on the real directions so they tilt with your roll, and your nose's pitch over the ground.
+- **The docking computer** (on from new, Y to switch): once given a pad within 8 km, it flies you out to a hold point on the axis, lines up square to the slot and rolls with it, flies the tunnel, crosses to your pad and sets you down. On launch it lifts you off, turns about and takes you out to 3 km clear. Its stages run one into the next, and it flies by the same thrusters and flight assist you do.
+- **Distance at the station:** a corridor of beacons running in to the slot every 250 m out to 3 km, turning with it; the slot marker's distance and closing speed; the distance to the hull inside 3 km.
 - **The altitude gauge:** a log scale from 10 m, marking the height supercruise needs over the world below. The drive won't engage under it, and the prompt says how high to climb.
 
 ### Still to come

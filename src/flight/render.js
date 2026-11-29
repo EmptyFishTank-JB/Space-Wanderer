@@ -533,6 +533,7 @@ export class SpaceRenderer {
         if (p.tag === 'slotL' || p.tag === 'slotR') c = blink === (p.tag === 'slotL') ? p.c : mul(p.c, 0.3);
         else if (p.tag === 'chase') c = mul(p.c, ((t * 6 + p.i) % 10) < 1.5 ? 1 : 0.25);
         else if (p.tag === 'beacon') c = Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
+        else if (p.tag === 'approach') c = mul(p.c, (((12 - p.i) - t * 6) % 12 + 12) % 12 < 1.6 ? 1 : 0.28); // running in toward the slot
         else if (p.tag === 'padlight') c = o.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
       } else if (p.kind === 'ext') c = mul(p.c, (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L))); // the front face floodlit round the slot
       else if (p.kind === 'glass') c = mul(p.c, 0.6);

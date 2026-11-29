@@ -206,3 +206,38 @@ test('supercruise needs height over a world, and says how much', async () => {
   flyStep(sc, high, { ...I, sc: true }, 0.1);
   assert.equal(high.mode, 'charging');
 });
+
+test('the docking computer takes you in from the drop point to your pad, and back out, without a scrape', async () => {
+  const { dockingStep } = await import('../src/flight/autopilot.js');
+  const { stationFrame } = await import('../src/flight/world3d.js');
+  const sc = sceneWith({ station: true }), st = sc.station;
+  const fr0 = stationFrame(st, 0);
+  // where a safe drop leaves you: 6 km out on the axis, a little high, pointed roughly at it, rolled anyhow
+  const c = makeCraft('ship', [0, 0, 0], v3.add(v3.mul(st.axis, -1), [0.2, 0.1, 0]), [0.3, 0.5, 0.8], { kind: 'body', id: st.host });
+  c.p = v3.sub(v3.add(st.c, v3.add(v3.mul(st.axis, 6), v3.mul(fr0.u, 0.3))), sc.byId[st.host].c);
+  c.dock = GUEST[1];
+  let hits = 0, phases = new Set();
+  for (let i = 0; i < 40000 && c.mode !== 'docked'; i++) {
+    sc.t += 0.05;
+    const ap = dockingStep(sc, c, 0.05);
+    if (ap) phases.add(ap.phase);
+    flyStep(sc, c, ap ? ap.input : I, 0.05);
+    if (c.shake === 0.5) hits++;
+  }
+  assert.equal(c.mode, 'docked', `${c.msg} after ${[...phases].join(', ')}`);
+  assert.equal(hits, 0, 'never touched the station');
+  for (const p of ['APPROACH', 'LINING UP', 'INTO THE SLOT', 'THROUGH THE TUNNEL', 'SETTING DOWN']) assert.ok([...phases].some((x) => x.startsWith(p.split(' ')[0])), `went through ${p}`);
+  // and out
+  c.undock = true;
+  let done = false;
+  for (let i = 0; i < 20000 && !done; i++) {
+    sc.t += 0.05;
+    const ap = dockingStep(sc, c, 0.05);
+    if (ap && ap.done) done = true;
+    flyStep(sc, c, ap ? ap.input : I, 0.05);
+    if (c.shake === 0.5) hits++;
+  }
+  assert.ok(done, 'flew out and handed back');
+  assert.equal(hits, 0, 'cleanly out');
+  assert.ok(v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c)) > 2.5, 'a few km clear');
+});
