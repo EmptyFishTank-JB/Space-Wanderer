@@ -264,6 +264,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - A mission done (a delivery made, a passenger landed, a survey or sample brought back) no longer pays at once: it's ready, and you hand it in at the port's services, on the new HAND IN tab, which then shows what it came to (the credits, the new balance, the standing). Services opens on that tab when there's something to hand in, and the docked prompt says how many. A mission waiting to be handed in doesn't run out.
 
+### The galaxy map, filled in (2026-11-29)
+
+- Each system's profile, made from its seed (`src/space/atlas.js`): the faction it's allied to, its government, economy, security and population, its minor factions with their influence and state (the controlling one starred), its worlds, station and settlement.
+- Filters (Tab, the bumpers): all, inhabited, uninhabited, with a station, fuel to scoop, in jump range, O/B/A, F/G/K, red and brown dwarfs, remnants. A turning ring of the faction's color round each inhabited star. More names in jump range. The coordinates of the middle.
+- Picking a star glides the grid plane to its height; back to you glides home.
+- Zoomed out past 120 ly, out to 8,000: the factions' settled regions over a haze of the stars' density.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

@@ -47,6 +47,13 @@ function coreIn(seed, cx, cy, cz) {
   coreCache.set(key, core);
   return core;
 }
+/** Every settled region reaching within `range` ly of a point (the galaxy map, zoomed far out), the one at the origin too. */
+export function settledNear(seed, p, range) {
+  const out = [{ pos: [0, 0, 0], radius: 200, faction: FACTIONS[0].id }];
+  const n = Math.ceil(range / CORE_CELL) + 1, c = p.map((v) => Math.floor(v / CORE_CELL));
+  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const k = coreIn(seed, c[0] + i, c[1] + j, 0); if (k) out.push(k); }
+  return out.filter((k) => dist3(k.pos, p) - k.radius < range);
+}
 /** The settled regions near a point, plus the one near the voyage's start (around the galaxy origin). */
 function coresNear(seed, p) {
   const out = [{ pos: [0, 0, 0], radius: 200, faction: FACTIONS[0].id }];
