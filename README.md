@@ -236,11 +236,24 @@ orrery from above, on a log scale so the inner and outer worlds fit, with
 moons, ports and your mission goals. Orbit lines (`O`) trace each world's
 path, and the station's, in the view itself.
 
-Other systems are a jump away. The galaxy map (`3`) shows the stars round you
-from above the galactic plane, each on a stalk for its height. It marks the
-drive's reach (36 ly) and how far the fuel aboard will take you, and tells you
-for each star its class, distance, the fuel a jump takes, who lives there and
-whether it can be scooped. Pick a star, `Enter` to set it, then `K` to charge
+Other systems are a jump away. The galaxy map (`3`) is in 3D: a grid plane
+through the point the camera turns round, every star on a stem down or up to
+it (green above, red below), rings for the drive's reach (36 ly) and how far the
+fuel aboard will take you, and the stars wherever you look, not only round you.
+For each star it tells you its class, distance, the fuel a jump takes, who
+lives there and whether it can be scooped.
+
+| Galaxy map | Keyboard and mouse | Controller (default) |
+|---|---|---|
+| move over the plane | `W` `A` `S` `D` | right stick |
+| move down, up | `C`, `Space` | X, then the right stick up and down (X again to go back) |
+| turn round the middle | drag with the left button | left stick |
+| zoom | the wheel, `+` `-` | LT out, RT in |
+| pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
+| set the jump, jump | `Enter`, `K` | A twice, BACK |
+| back to where you are | `R` | Y |
+
+Invert Y flips the turning too. Pick a star, `Enter` to set it, then `K` to charge
 the hyperspace drive (clear of the station, gear up). After the tunnel you come
 out in supercruise near the new star, on the side you came from. A jump burns
 up to 8 t of the 64 t tank at full range, and supercruise burns fuel too. Fly
@@ -298,7 +311,7 @@ its price and get half the old one's price back:
 | `G` | ask the station (within 8 km), or the settlement below, for a pad | |
 | `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
 | `N`, `Shift`+`N` | next, previous target | next target |
-| `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump) | the same |
+| `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump; the galaxy map's own keys are above) | the same |
 | `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |
 | click (mouse captured), `B` | fire the lasers | |
 | `Z` | target the nearest threat | |

@@ -225,6 +225,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Every controller function, in every place (walking, ship and skiff, rover, on foot, galaxy map, menus), on a button, a combo (a modifier held, then a button) or a stick or trigger, changed on the Controls screen (pause, then Controls) and kept in the browser (`src/ui/controls.js`, key `terrarium.controls`). Taking a button from another function swaps them. A combo's modifier still does its own job when pressed alone, on release. New combos by default for what had no button: LB+X cut the throttle, LB+UP orbit lines, LB+DOWN the docking computer, LB+RB previous target, LB+BACK help, LB+B (skiff) dock with the ship, LB+Y (walking) every shutter.
 - Invert Y: the flight's pitch and every look, mouse and sticks.
 
+### The galaxy map in 3D (2026-11-29)
+
+- A free camera over a plane: a grid through the point it turns round, every star on a stem to it (green above, red below, fainter with distance), the reach and fuel rings round you, the jump line, names that don't overlap. WASD (right stick) move over the plane, C and Space move down and up (X makes the right stick's up and down vertical), drag (left stick) turns round the middle, the wheel (LT, RT) zooms, click or A picks and picks again to set the jump, R (Y) back to where you are. The stars are found round wherever you look, only when the focus moves a few ly, and each star's details are looked up once (the old map searched 60 ly every frame).
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
