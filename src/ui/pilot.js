@@ -34,7 +34,8 @@ import { concourseLayout } from '../walk/concourse.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
-import { trafficAt, padsBusy, supercruiseAt } from '../flight/traffic.js';
+import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
+import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS } from '../flight/panels.js';
@@ -259,6 +260,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
+    if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
       if (!m || m.system !== session.systemId) return null;
@@ -297,6 +299,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const f of session.fighters) add(f.id, f.role);
     for (const l of session.loot) add(l.id, 'cargo');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
+    for (const st of session.sites || []) add(st.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
   function setTarget(id) {
@@ -727,6 +730,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     advance(sc, session.mt0 + session.t);
     // the mission signals a ship can drop out right beside
     sc.signals = missionsHere().filter((m) => m.kind === 'salvage' && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: 'Canister signal' }));
+    // the resource extraction sites in the rings: places to drop out at too
+    session.sites = sitesInSystem(sc);
+    for (const st of session.sites) sc.signals.push({ p: st.p, name: st.name });
     const me = flying && session[flying];
     if (me) {
       const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && MAP_KEYS.includes(n));
@@ -779,6 +785,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       flyStep(sc, c, inp, dt);
     }
     if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
+    ringStep(dt);
     // the cargo scoop stows itself for the frame-shift drive, and on the pad
     if (sh.hatch && (sh.mode === 'charging' || sh.mode === 'super' || sh.mode === 'docked')) { sh.hatch = false; if (sh.mode !== 'docked') say('Cargo scoop retracted for the frame-shift drive', 1.6); }
     // the suit's air
@@ -800,6 +807,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.fuel < 0.2 && !session.lowFuel) { session.lowFuel = true; comm('you', `Fuel low: ${Math.round(sh.fuel * 100)}%. Refuel at a port`); }
     if (sh.fuel >= 0.2) session.lowFuel = false;
     combat(dt);
+    minerBeams();
     traffic();
     // arriving at a port, and leaving one
     session.at = portAt();
@@ -841,6 +849,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const me = session[flying] && flying !== 'rover' ? session[flying] : session.ship;
     if (f.role === 'pirate') return me;
     if (f.role === 'trader') return f.lastBy || me;
+    if (f.role === 'miner') return f.lastBy || null; // at work, unless shot at
     if (wantedHere()) return me;
     let best = null, bd = 40;
     for (const g of session.fighters) if (g.role === 'pirate' && !g.dead) { const d = v3.len(v3.sub(W(g).p, W(f).p)); if (d < bd) { bd = d; best = g; } }
@@ -937,7 +946,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     for (const f of session.fighters) {
       if (!f.authority || f.dead) continue;
-      const busy = wantedHere() || session.fighters.some((g) => g.role === 'pirate' && !g.dead);
+      const busy = wantedHere() || session.fighters.some((g) => g.role === 'pirate' && !g.dead) || (f.resident && session.siteAt === f.resident);
       f.idle = busy ? 0 : (f.idle || 0) + dt;
       if (f.idle > 12 && !f.leaving) { f.leaving = session.t; comm(f.name, 'Area secure. Returning to patrol. Fly safe, commander.'); }
       if (f.leaving && session.t - f.leaving > 4) f.gone = true; // the flash of its jump, and it's gone
@@ -949,6 +958,67 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     profile.notoT = (profile.notoT || 0) + dt;
     if (profile.notoT > NOTORIETY_S) { profile.notoT = 0; profile.notoriety = Math.max(0, profile.notoriety - 1); }
     encounters(dt);
+  }
+  // ───────── the rings: their rocks round you, solid; the resource sites and the life at them ─────────
+  /** The rocks near the craft you're in, kept between frames (in the ring's own coordinates, as its world moves on), and the knocks off them. */
+  function ringStep(dt) {
+    const sc = session.scene, me = session[flying] && flying !== 'suit' && flying !== 'rover' ? session[flying] : session.ship, w = W(me).p;
+    const at = ringAt(sc, w, 8);
+    if (!at) { session.rocks = null; session.ringIn = null; }
+    else {
+      const R = session.rocks, here = [at.x, at.y, at.z];
+      if (!R || R.ring !== at.ring.body.id || Math.hypot(here[0] - R.at[0], here[1] - R.at[1], here[2] - R.at[2]) > 0.6) {
+        session.rocks = { ring: at.ring.body.id, at: here, list: rocksNear(at.ring, w, 5.5, session.sites || []) };
+      }
+      for (const k of session.rocks.list) { k.p = rockAt(at.ring, k.l); k.tint = at.ring.tint; }
+      session.ringIn = at.ring;
+      // solid: a craft that runs into one bounces off, the hull taking the knock
+      for (const c of [session.ship, session.skiff]) {
+        if (!c || c.mode !== 'normal' || c.launch) continue;
+        const cw = W(c).p, rad = c.kind === 'ship' ? 0.03 : 0.004;
+        for (const k of session.rocks.list) {
+          const d = v3.sub(cw, k.p), dl = v3.len(d), min = k.r * 0.85 + rad;
+          if (dl >= min || dl < 1e-9) continue;
+          const n = v3.mul(d, 1 / dl), vin = -v3.dot(c.v, n);
+          c.p = fromWorld(sc, c.fr, v3.add(k.p, v3.mul(n, min + 0.001)));
+          if (vin > 0) { c.v = v3.add(c.v, v3.mul(n, vin * 1.35)); if (c === session.ship) c.impact = Math.max(c.impact || 0, vin * 1000); c.shake = Math.max(c.shake || 0, Math.min(1, vin * 8)); }
+        }
+      }
+    }
+    // a resource site: arriving at one, the miners at work and the law (if it has any) on watch
+    const site = (session.sites || []).find((st) => v3.len(v3.sub(st.p, W(session.ship).p)) < 25) || null;
+    if (site && session.siteAt !== site.id && session.ship.mode === 'normal') {
+      session.siteAt = site.id; session.calm = Math.min(session.calm, 35);
+      const I = INTENSITY[site.intensity], sh = session.ship;
+      const nm = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < nm; i++) {
+        const dir = v3.norm([Math.random() - 0.5, Math.random() - 0.5, (Math.random() - 0.5) * 0.3]);
+        const f = makeFighter(sc, 'miner', `${site.id}:miner:${Math.floor(session.t)}:${i}`, sh, dir, 1.2 + Math.random() * 2.5, [Math.random() - 0.5, Math.random() - 0.5, 0.1], SHIP_CLASSES.find((c) => c.id === 'barrow'));
+        f.throttle = 0; f.v = [0, 0, 0]; f.wanted = false; f.bounty = 0; f.name = `Barrow ${['Prospect', 'Bedrock', 'Lode', 'Seam', 'Assay', 'Nugget'][Math.floor(Math.random() * 6)]}`; f.site = site.id;
+        session.fighters.push(f);
+      }
+      if (I.police && !wantedHere()) {
+        const dir = v3.norm([Math.random() - 0.5, Math.random() - 0.5, 0.2]);
+        const f = makeFighter(sc, 'patrol', `${site.id}:watch:${Math.floor(session.t)}`, sh, dir, 2.5, v3.mul(dir, -1));
+        f.authority = true; f.resident = site.id; f.throttle = 0.15;
+        session.fighters.push(f);
+      }
+      comm(site.name, site.intensity === 'Hazardous' ? 'Warning: no security presence at this site. Pirate activity is high. Extract at your own risk.' : `Welcome to the extraction site. ${I.police ? 'A System Authority vessel is on station.' : ''}`);
+      say(`${site.name}: ${site.ring.name}`, 3);
+    }
+    if (!site) session.siteAt = null;
+    session.site = site;
+  }
+  /** The miners at work: a beam now and then to the rock nearest them (after the fight's beams are drawn up). */
+  function minerBeams() {
+    if (session.rocks) for (const f of session.fighters) {
+      if (f.role !== 'miner' || f.dead || f.lastBy) continue;
+      const fw = W(f).p;
+      if (((session.t * 0.25 + (f.id.length % 7) * 0.13) % 1) > 0.55) continue;
+      let best = null, bd = 1.2;
+      for (const k of session.rocks.list) { const d = v3.len(v3.sub(k.p, fw)); if (d < bd) { bd = d; best = k; } }
+      if (best) session.beams.push({ from: v3.add(fw, v3.mul(W(f).f, 0.04)), to: best.p, c: [255, 160, 70] });
+    }
   }
   /** The station's traffic as targets your guns can find (they become real ships once shot at). */
   function trafficProxies() {
@@ -985,6 +1055,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function callPolice(why) {
     const d = POLICE_DELAY[securityHere()];
     if (!d || session.policeAt != null) return;
+    if (session.site && !INTENSITY[session.site.intensity].police) return; // a hazardous site: nobody's coming
     const st = session.scene.station;
     if (st && v3.len(v3.sub(W(session.ship).p, st.c)) < 30) return; // the station's own patrols have it
     session.policeAt = session.t + d[0] + Math.random() * (d[1] - d[0]);
@@ -1026,6 +1097,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.mode !== 'super' && session.interdict) return spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
     const here = W(sh).p, st = sc.station;
     if (st && v3.len(v3.sub(here, st.c)) < 40) return;
+    // a resource site: pirates hunting the miners, as often as its intensity says, in packs where it's hazardous
+    if (session.site && sh.mode === 'normal') {
+      const I = INTENSITY[session.site.intensity];
+      if (session.fighters.some((f) => f.role === 'pirate')) return;
+      session.calm += dt;
+      if (session.calm > 25 && Math.random() < (I.pirates / 60) * dt) spawnPirates(1 + Math.floor(Math.random() * I.group));
+      return;
+    }
     if (session.fighters.some((f) => f.role === 'pirate')) return;
     const lawless = !sc.station && !sc.bases.length;
     session.calm += dt;
@@ -1246,7 +1325,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: session.rocks ? session.rocks.list : null, nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
@@ -1265,6 +1344,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
     o.nightVision = !!session.nv;
+    o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if (c.kind === 'ship' && !c.pips) c.pips = [4, 4, 4];
     // a target round the far side of a world: marked as such
@@ -1296,7 +1376,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if ((c.kind === 'ship' || c.kind === 'skiff') && c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked' && !(st && v3.len(v3.sub(cw, st.c)) < 20)) {
       const g = scCeiling(sc, cw);
       if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
-        o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body };
+        if (!session.ringIn) o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body }; // in a ring, the world's horizon is only clutter
         if (c.kind !== 'rover') o.gauge = g;
       }
     }

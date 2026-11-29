@@ -90,6 +90,7 @@ export class SpaceRenderer {
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
+    if (o.rocks && o.rocks.length) this.rocks(o);
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
     this.beams(o);
@@ -311,7 +312,8 @@ export class SpaceRenderer {
             const px = ox + d0 * tr, py = oy + d1 * tr, pz = oz + d2 * tr, rr = Math.hypot(px, py, pz) / rad;
             if (rr > ring.inner && rr < ring.outer) {
               const band = noise3(rr * 14, 0, 0, 3);
-              const ra = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1) * 0.9;
+              // in among it, the sheet thins to a haze near you, so its rocks show instead (see rocks())
+              const ra = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1) * 0.9 * clamp01((tr - 6) / 90);
               const along = px * Ld[0] + py * Ld[1] + pz * Ld[2];
               const shadow = along < 0 && Math.hypot(px - Ld[0] * along, py - Ld[1] * along, pz - Ld[2] * along) < rad;
               const lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2]);
@@ -819,6 +821,42 @@ export class SpaceRenderer {
   }
 
   // ───────── the frame ─────────
+  // ───────── a ring's rocks ─────────
+  /** The rocks round you in a ring (o.rocks: [{ p (world km), r (km), seed, tint }]): low shapes, lit by the star; far ones a point of light. */
+  rocks(o) {
+    const R = this.R, { cam } = o, f = cam.f, r = cam.r, u = cam.u;
+    const shapes = SpaceRenderer.rockShapes || (SpaceRenderer.rockShapes = rockShapes());
+    R.look([0, 0, 0], f, r, u);
+    for (const k of o.rocks) {
+      const dv = v3.sub(k.p, cam.p), z = v3.dot(dv, f);
+      if (z < -k.r) continue;
+      const pr = z > 0 ? (FOCAL * k.r) / z : 99;
+      const L = v3.norm(v3.mul(k.p, -1)), tint = k.tint || [150, 140, 128];
+      if (pr < 1.2) {
+        // a speck, if nothing nearer is in front of it
+        if (z <= 0) continue;
+        const x = Math.floor(W / 2 + (FOCAL * v3.dot(dv, r)) / z), y = Math.floor(H / 2 - (FOCAL * v3.dot(dv, u)) / z);
+        if (x < 0 || y < 0 || x >= W || y >= H) continue;
+        const i = y * W + x, iz = 1 / (z * 1000);
+        if (R.depth[i] > iz) continue;
+        R.color[i] = pack(mul(tint, 0.25 + 0.5 * clamp01(pr))); R.depth[i] = iz;
+        continue;
+      }
+      // the shape: one of a few, turned its own way, scaled to it
+      const sh = shapes[k.seed % shapes.length], ang = (k.seed % 6283) / 1000, ax = v3.norm([Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2]);
+      const S = k.r * 1000, base = v3.mul(dv, 1000);
+      const pts = sh.v.map((p) => v3.add(base, v3.mul(rotate(p, ax, ang), S)));
+      for (const [a, b, c] of sh.f) {
+        const A = pts[a], B = pts[b], C = pts[c];
+        let n = v3.cross(v3.sub(B, A), v3.sub(C, A));
+        if (v3.dot(n, v3.sub(A, base)) < 0) n = v3.mul(n, -1); // outward
+        if (v3.dot(n, A) >= 0) continue; // facing away
+        const lam = Math.max(0, v3.dot(v3.norm(n), L));
+        R.poly([A, B, C], null, { color: pack(mul(tint, 0.07 + 0.95 * lam)) });
+      }
+    }
+  }
+
   // ───────── the ship's lights, and night vision ─────────
   /**
    * The craft's lights (o.spots: [{ p (world km), d (world dir), range (m), k, inner, outer (rad) }]): each pixel
@@ -1002,6 +1040,14 @@ export class SpaceRenderer {
     if (z <= 0) return null;
     return { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z };
   }
+}
+
+/** A few rock shapes: an icosahedron, its corners pushed in and out. */
+function rockShapes() {
+  const t = (1 + Math.sqrt(5)) / 2;
+  const V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map((p) => v3.norm(p));
+  const F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  return Array.from({ length: 6 }, (_, s) => ({ v: V.map((p, i) => v3.mul(p, 0.62 + 0.55 * hash(i, s, 4242))).map((p, i) => [p[0] * (1 + 0.4 * hash(s, 9, i)), p[1], p[2] * (0.75 + 0.3 * hash(s, 7, i))]), f: F }));
 }
 
 export { CELLS };

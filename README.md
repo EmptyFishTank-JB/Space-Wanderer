@@ -377,7 +377,17 @@ Authority answers: police ships drop in near you after a while, sooner the
 higher the system's security (about half a minute where it's high, a minute
 or so at medium, two or more where it's low, never in anarchy or where nobody
 lives). They fight the pirates, and once it's quiet go back to their patrol.
-Commit a crime out there and they come for you instead. Your ship has two forward lasers
+Commit a crime out there and they come for you instead.
+
+Some worlds wear rings, and the rings are rocks you can fly among: from a
+distance a band in the world's light, close to it a field of tumbling rock
+from tens of meters to a few hundred across, solid (a hit at speed costs hull).
+In the rings are resource extraction sites, in the navigation list as
+signals to target and drop out at: Low, normal, High and Hazardous. Miners
+work the rocks there, their beams on them; pirates come to prey on them, more
+often and in bigger packs the richer the site; a System Authority ship keeps
+watch at all but the hazardous ones, where nobody's coming to help. The
+pirates carry bounties. Your ship has two forward lasers
 (click with the mouse captured, or hold `B`; they draw on a weapons capacitor
 that recharges) and a shield over the hull. The shield comes back a few
 seconds after the last hit, a downed one takes longer. `Z` targets the nearest
