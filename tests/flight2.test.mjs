@@ -289,3 +289,23 @@ test('out through the slot the ship leaves the station\'s turning frame, and sto
   assert.notEqual(d.fr.kind, 'station');
   assert.ok(turn(d, 2, (x) => { const ap = dockingStep(sc, x, 0.05); return ap ? ap.input : I; }) < 1e-3, 'the computer holds the roll out in the open');
 });
+
+test('a boost: a kick and full thrust forward whatever the throttle, for a few seconds, then a recharge', async () => {
+  const { BOOST_S, BOOST_COOL } = await import('../src/flight/craft.js');
+  const sc = sceneWith({ station: true });
+  const c = makeCraft('ship', v3.mul([1, 0.2, 0], sc.star.R * 40), [0, 1, 0]);
+  c.throttle = 0;
+  flyStep(sc, c, { ...I, boost: true }, 0.05);
+  assert.ok(v3.len(c.v) > 0.1, 'a kick at once, even at zero throttle');
+  for (let i = 0; i < 20; i++) flyStep(sc, c, I, 0.05);
+  const fast = v3.len(c.v);
+  assert.ok(fast > c.spec.vmax, `past the ship's top speed (${(fast * 1000).toFixed(0)} m/s)`);
+  // while it burns and recharges, another press does nothing
+  const n = c.boosts;
+  for (let i = 0; i < (BOOST_S + BOOST_COOL) * 20 - 30; i++) flyStep(sc, c, { ...I, boost: true }, 0.05);
+  assert.equal(c.boosts, n, 'no boost while it recharges');
+  assert.ok(v3.len(c.v) < fast, 'and the speed falls back after');
+  for (let i = 0; i < 20; i++) flyStep(sc, c, I, 0.05);
+  flyStep(sc, c, { ...I, boost: true }, 0.05);
+  assert.equal(c.boosts, n + 1, 'ready again');
+});
