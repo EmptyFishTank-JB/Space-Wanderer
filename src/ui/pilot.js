@@ -19,10 +19,11 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S } from '../flight/craft.js';
 import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
+import { FlightAudio } from '../audio/flightsound.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -46,7 +47,11 @@ const HELP = {
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
 
-export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.localStorage }) {
+export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage }) {
+  const sound = new FlightAudio();
+  let beepAt = 0, hitAt = 0, lastMode = null, lastHitSeen = -99;
+  /** A sound from somewhere in the system: quieter the farther it is from where you are. */
+  const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
   const world = walk.world, hooks = walk.hooks, walker = walk.walker;
   const renderer = new SpaceRenderer();
   // where things are aboard (ship frame, m): the helm seat, the skiff and the rover in their bays
@@ -68,7 +73,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
   const now = () => performance.now() / 1000;
   const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; };
   const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; } saveProfile(profile, storage); savedAt = now(); };
-  const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t }); if (session.comms.length > 12) session.comms.shift(); } };
+  const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t }); if (session.comms.length > 12) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
 
   // ───────── the flight: the system as it is, the ship where it really is ─────────
   function start(s) {
@@ -433,7 +438,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       flyStep(sc, f, input, dt);
       if (fire && enemy) {
         const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && g.role !== f.role)], dt);
-        if (shot) session.beams.push({ ...shot, c: f.role === 'patrol' ? [120, 180, 255] : [255, 80, 60] });
+        if (shot) { session.beams.push({ ...shot, c: f.role === 'patrol' ? [120, 180, 255] : [255, 80, 60] }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
       }
       recover(sc, f, dt);
     }
@@ -455,6 +460,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
       if (f.dead && !f.counted) {
         f.counted = true;
         session.booms.push({ p: W(f).p, t: session.t, size: f.cls.len });
+        hear('boom', W(f).p, { size: f.cls.len });
         if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) {
           const what = ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)];
           session.loot.push({ id: `loot:${Math.floor(session.t * 100)}:${i}`, fr: f.fr, p: v3.add(f.p, [(Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06, (Math.random() - 0.5) * 0.06]), name: what, value: 300 + Math.round(Math.random() * 9) * 100, t: session.t });
@@ -486,6 +492,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
           if ((profile.cargo || []).length >= CARGO_MAX) { say('The hold is full', 2); return true; }
           (profile.cargo = profile.cargo || []).push({ name: l.name, value: l.value });
           comm('you', `Scooped: ${l.name}, worth about ${l.value.toLocaleString('en-US')} cr at a port`);
+          sound.play('scoop');
           save();
           return false;
         }
@@ -593,6 +600,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
     profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
     session.booms.push({ p: W(sh).p, t: session.t, size: 140 });
+    sound.play('boom', { size: 160 });
     session.fighters = [];
     sh.hull = 1; sh.shield = 1; sh.fuel = Math.max(sh.fuel, 0.5);
     if (sc.station && !wantedHere()) placeOnPad(sc, sh, GUEST[0]);
@@ -885,7 +893,36 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
 
   hooks.tick = (dt) => {
     if (session && walk.view && walk.on) step(dt);
+    sounds(dt);
   };
+  /** What's to be heard this frame: the drive, the guns, the hits, the changes of mode, and the music's mood. */
+  function sounds(dt) {
+    if (audio && audio.ctx && !sound.ctx) sound.attach(audio.ctx, audio.master);
+    if (!sound.ctx) return;
+    if (!session) { sound.update({ active: false }, dt); return; }
+    const sc = session.scene, sh = session.ship, me = (flying && session[flying]) || sh, here = W(me).p;
+    // the ship's changes of mode
+    if (lastMode !== sh.mode) {
+      if (lastMode === 'normal' && sh.mode === 'super') sound.play('scIn');
+      else if (lastMode === 'super' && sh.mode === 'normal') sound.play('drop');
+      else if (sh.mode === 'hyper') sound.play('jump');
+      else if (lastMode === 'hyper') sound.play('arrive');
+      else if (sh.mode === 'docked' && lastMode === 'normal') sound.play('clamp');
+      else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
+      lastMode = sh.mode;
+    }
+    // hits on you
+    if (sh.lastHit !== lastHitSeen && sh.lastHit > 0) { lastHitSeen = sh.lastHit; if (now() - hitAt > 0.15) { hitAt = now(); sound.play(sh.shield > 0 ? 'shieldHit' : 'hullHit'); } }
+    const hostile = session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
+    const st = sc.station, atPort = session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20));
+    sound.update({
+      active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
+      charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
+      firing: flying === 'ship' && firing() && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
+      alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
+      mood: hostile ? 'combat' : atPort ? 'station' : 'explore',
+    }, dt);
+  }
   hooks.frame = (ctx, m) => {
     const c = session && flying && session[flying];
     if (!c) { flying = null; return; }
@@ -994,7 +1031,7 @@ export function mountPilot({ canvas, data, ship3d, walk, storage = globalThis.lo
     get flying() { return flying; },
     get panel() { return panel; },
     start, end, takeHelm, boardSkiff, boardRover, step, renderer, profile, accept, setTarget, press: onKey,
-    spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
+    sound, spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
   };

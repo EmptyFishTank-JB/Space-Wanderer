@@ -126,6 +126,19 @@ close round a scoopable star (O, B, A, F, G, K or M) in supercruise to scoop:
 the closer you go, the faster the tank fills and the hotter the ship runs.
 Past full heat the hull starts to burn.
 
+Flying has its own sound, all of it synthesized:
+- the engines under the throttle
+- the supercruise drone climbing with speed
+- a star's roar while scooping, and the drive's charge whine
+- the guns (pulses zap, a beam hums), hits on the shield and on the hull
+- explosions with their debris crackle
+- docking clamps, comms beeps, alarms when the shield is down, the hull low or
+  the heat high
+
+The score has three moods that crossfade as things change: open pads and a
+sparse arpeggio for exploring, a driving pulse with percussion for a fight,
+and warm chords near a station or a settlement. `M` mutes it with the rest.
+
 Space has its dangers. Away from the station, and more often in systems where
 nobody lives, pirates find you. In supercruise one can try to pull you out.
 An escape vector appears: keep your nose on it to fill your bar before the
@@ -240,6 +253,7 @@ src/audio/            procedural Web Audio — no samples
   synth.js            noise buffers, room impulse responses, one-shot recipes (footsteps by floor…)
   music.js            generative music for the in-room speaker, seeded by track
   engine.js           ~30 continuous layers + one-shot buses; applies the mix every frame
+  flightsound.js      flying's own sound: drive, guns, hits, explosions, and a score for exploring, combat and stations
 src/memory/           episodic memory and the log voice — deterministic, in the sim
   observe.js          appraises notable events into weighted memory records
   recall.js           picks memories to come back to (weight, echo, novelty)
