@@ -281,6 +281,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Within a few km of the ground: boulders out to 700 m and stones close by on every rocky world (more on bare rock and metal, fewer on living worlds), fixed to the world on a latitude and longitude grid from its seed; a finer grit in the ground's color. On earth-like worlds the seas move (ripples running over them, the sun's glint off them), rivers wind through the low land, and where there's life, plants (tufts, shrubs, small trees) and grazing herds, wandering with their legs going. Nothing stands in the sea.
 - Still to do: the seas are colored ground at the relief's own height, so a ship can set down on one; a real water level would fix it.
 
+### Pips, the stick's throttle, ships in supercruise (2026-11-29)
+
+- Fixed: the power distributor's half pips. Each pip is a 2-pixel bar; a half pip fills its lower row across the whole width instead of half a bar.
+- The left stick's throttle is sprung, as it is in Elite with a stick throttle: it throttles only while you hold it, and back to zero when you let go. The bumpers and W/S still set a throttle that holds.
+- Ships in supercruise (`supercruiseAt` in `src/flight/traffic.js`): other pilots on their own errands (hauling freight, running mail, carrying passengers, out to the belts, on patrol) between the station, the settlement, the bigger worlds and the arrival point. Nine at a time where there's a station, three where there isn't, each a pure function of the system and the clock: a leg every seven minutes, in normal space for a little at each end. Drawn as a shooting star, a bright head with a dusty tail back along its course (longer the faster it goes), hidden behind worlds; in the navigation list within 6 million km, and targetable, with where it's going.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

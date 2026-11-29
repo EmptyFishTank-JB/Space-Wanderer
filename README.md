@@ -162,7 +162,7 @@ means hold X, press D-down.
 | Flying the ship or skiff | |
 |---|---|
 | right stick | pitch and yaw (free look: turn your head) |
-| left stick | roll, and forward and back on the throttle; LS click switches it to thrust sideways and up/down |
+| left stick | roll, and forward and back on the throttle (sprung: let go and it's back to zero); LS click switches it to thrust sideways and up/down |
 | RB / LB (held), LB+RB | throttle up / down into reverse, cut it |
 | RT | fire |
 | B | boost |
@@ -240,7 +240,10 @@ the station helps you judge the distance:
 The system is lived in. Every couple of minutes a ship drops in from
 hyperspace, supercruises to the station, flies the slot and sets down on a pad.
 It stays a while, then leaves and jumps out, and the station's traffic control
-talks to it and to you on the comms. The settlement on the ground (where there
+talks to it and to you on the comms. Other pilots are about their own business
+in supercruise between the station, the settlement and the worlds; at those
+speeds a ship is far too small to see, so each shows as a shooting star with a
+dusty tail along its course, and you can target it to read its errand. The settlement on the ground (where there
 is one) has its own pads: ask it for one (`G`) and set down. Docked at either
 port, `Enter` opens its services:
 - a missions board: courier and passenger runs between the two ports, surveys

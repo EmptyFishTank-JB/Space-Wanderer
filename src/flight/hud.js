@@ -151,13 +151,19 @@ export function drawHud(ctx, o) {
   }
   // the power distributor: systems, engines, weapons, a column of half pips each
   if (c.kind === 'ship' && c.pips) {
-    box(ctx, 2, by0 - 1, 52, 16);
+    // four pips a column, each a 2 px bar; a half pip the bar's lower half, the full width
+    box(ctx, 2, by0 - 1, 52, 20);
     [['SYS', BLUE], ['ENG', AMBER], ['WEP', RED]].forEach(([lab, col], i) => {
       const x = 4 + i * 17;
-      text(ctx, lab, x, by0 + 9, DIM);
-      for (let h = 0; h < 4; h++) { const n = c.pips[i] - h * 2; rect(ctx, col, x, by0 + 7 - h * 2, n >= 2 ? 11 : n === 1 ? 5 : 11, 1, n > 0 ? 0.95 : 0.18); }
+      text(ctx, lab, x, by0 + 13, DIM);
+      for (let h = 0; h < 4; h++) {
+        const n = c.pips[i] - h * 2, y = by0 + 9 - h * 3;
+        rect(ctx, col, x, y, 11, 2, 0.16);
+        if (n >= 2) rect(ctx, col, x, y, 11, 2, 0.95);
+        else if (n === 1) rect(ctx, col, x, y + 1, 11, 1, 0.95);
+      }
     });
-    by0 += 17;
+    by0 += 21;
   }
   // the comms: the station, traffic, the people you carry
   const lines2 = (o.comms || []).slice(-4);
