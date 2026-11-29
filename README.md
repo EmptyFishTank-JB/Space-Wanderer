@@ -319,7 +319,7 @@ its price and get half the old one's price back:
 | click (mouse captured), `B` | fire the lasers | |
 | `Z` | target the nearest threat | |
 | right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
-| `O` | orbit lines on or off | |
+| `O` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
 | near a world | the pitch ladder (horizon and every 10°) in front of you, and an altitude gauge marking the height supercruise needs | |
 | `Enter` | the port's services, docked or on a settlement's pad | |
 | `R` | (skiff) dock under the ship's bay | stow, at the ship's lift |

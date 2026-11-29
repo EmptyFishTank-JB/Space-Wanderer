@@ -233,6 +233,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - Every destroyed ship leaves materials to scoop (hull scrap, salvaged alloys, reactor parts, circuit salvage, drive coils, shield emitter shards; one more for every 40 m of hull), and a pirate its stolen cargo as before. All of it, and a salvage mission's canister, shows on the scanner as small plus signs, apart from the ships.
 
+### Gravity well lines (2026-11-29)
+
+- With the orbit lines (O), round each world and the star: rings at the heights where its well holds supercruise to the speed of light (4c out, since the well caps it at a quarter of your height a second) and to a tenth of it, and dashed, the lowest supercruise holds before it drops you. Drawn as the shell's edge as seen from where you are; a ring you're inside isn't drawn; the target's are brighter.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
