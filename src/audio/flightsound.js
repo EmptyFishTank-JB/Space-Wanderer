@@ -1,0 +1,195 @@
+// The sound of flying it yourself, all of it synthesized: the engines under
+// the throttle, the supercruise drone climbing with speed, the roar of a
+// star's corona while scooping, the drive's charge whine, the guns (pulses
+// that zap, a beam that hums), hits on the shield and on the hull,
+// explosions, docking clamps, comms beeps and alarms. And a score in three
+// moods that crossfade as things change: slow open pads and a sparse
+// arpeggio for exploring, a driving pulse with percussion for a fight, warm
+// chords for the stations. It plays through the observation window's own
+// audio graph, so mute mutes it.
+import { noiseBuffer, loop, osc, filter, gain } from './synth.js';
+
+const TC = 0.08;
+const lerp = (a, b, k) => a + (b - a) * k;
+
+export class FlightAudio {
+  constructor() { this.ctx = null; this.timers = {}; this.mood = null; }
+
+  attach(ctx, out) {
+    if (this.ctx || !ctx) return;
+    this.ctx = ctx;
+    this.out = gain(ctx, 0);
+    this.out.connect(out);
+    this.N = { white: noiseBuffer(ctx, 'white'), pink: noiseBuffer(ctx, 'pink'), brown: noiseBuffer(ctx, 'brown') };
+    this.sfx = gain(ctx, 0.9); this.sfx.connect(this.out);
+    const tones = (types, freqs, type, f, Q = 0.7) => {
+      const g = gain(ctx, 0), flt = filter(ctx, type, f, Q), o = types.map((t, i) => { const x = osc(ctx, t, freqs[i]); x.connect(flt); return x; });
+      flt.connect(g).connect(this.out);
+      return { g, f: flt, o };
+    };
+    const noise = (kind, type, f, Q = 0.7) => { const src = loop(ctx, this.N[kind]), flt = filter(ctx, type, f, Q), g = gain(ctx, 0); src.connect(flt).connect(g).connect(this.out); return { g, f: flt }; };
+    this.L = {
+      engine: tones(['sawtooth', 'sawtooth', 'triangle'], [55, 55.6, 110], 'lowpass', 260),
+      thrust: noise('brown', 'lowpass', 380),
+      drone: tones(['sine', 'triangle', 'sine'], [41.2, 61.7, 82.4], 'lowpass', 600),
+      streak: noise('pink', 'bandpass', 1500, 0.8),
+      roar: noise('pink', 'bandpass', 700, 0.6),
+      whine: tones(['sawtooth', 'sine'], [220, 440], 'bandpass', 900, 2),
+      beam: tones(['sawtooth', 'square'], [740, 1110], 'bandpass', 1600, 3),
+    };
+    this.music = new Score(ctx, this.out);
+    // nobody flying (the walk closed, the cameras back): fall quiet
+    this.seen = performance.now();
+    setInterval(() => { if (performance.now() - this.seen > 600) { this.set(this.out.gain, 0); this.music.setMood(null); } }, 300);
+  }
+
+  set(p, v) { p.setTargetAtTime(v, this.ctx.currentTime, TC); }
+
+  /**
+   * Each frame. s: { active, inside (walking, not at the controls), mode, throttle,
+   * boost, sc (km/s), scoop, heat, charge (0..1), firing, laser ('pulse' | 'burst' | 'beam'), mood, alarm }.
+   */
+  update(s, dt) {
+    if (!this.ctx) return;
+    this.seen = performance.now();
+    const c = this.ctx, L = this.L;
+    this.set(this.out.gain, s.active ? 1 : 0);
+    if (!s.active) { this.music.setMood(null); return; }
+    const k = s.inside ? 0.45 : 1; // walking about inside, the drive is felt more than heard
+    const normal = s.mode === 'normal' || s.mode === 'charging', sup = s.mode === 'super';
+    const th = Math.abs(s.throttle || 0);
+    this.set(L.engine.g.gain, normal ? (0.035 + 0.07 * th + (s.boost ? 0.05 : 0)) * k : 0);
+    L.engine.o.forEach((o, i) => this.set(o.frequency, (48 + 30 * th + (s.boost ? 18 : 0)) * [1, 1.012, 2][i]));
+    this.set(L.engine.f.frequency, 220 + 500 * th);
+    this.set(L.thrust.g.gain, normal ? (0.03 + 0.1 * th) * k : 0);
+    const lsc = Math.log10(Math.max(1, s.sc || 1));
+    this.set(L.drone.g.gain, sup ? 0.09 * k : 0);
+    L.drone.o.forEach((o, i) => this.set(o.frequency, (38 + 4 * lsc) * [1, 1.5, 2][i]));
+    this.set(L.drone.f.frequency, 400 + 120 * lsc);
+    this.set(L.streak.g.gain, sup ? (0.015 + 0.006 * lsc) * k : s.mode === 'hyper' ? 0.12 : 0);
+    this.set(L.streak.f.frequency, s.mode === 'hyper' ? 600 + 400 * Math.sin(c.currentTime * 2) : 1200 + 300 * lsc);
+    this.set(L.roar.g.gain, (s.scoop > 0.03 ? 0.05 + 0.18 * s.scoop : 0) + (s.mode === 'hyper' ? 0.16 : 0));
+    this.set(L.roar.f.frequency, 300 + 900 * (s.scoop || 0) + (s.heat || 0) * 600);
+    this.set(L.whine.g.gain, s.charge > 0 ? 0.03 + 0.06 * s.charge : 0);
+    L.whine.o.forEach((o, i) => this.set(o.frequency, (180 + 900 * (s.charge || 0)) * [1, 2.01][i]));
+    this.set(L.whine.f.frequency, 400 + 2400 * (s.charge || 0));
+    // the guns: pulses and bursts zap in rhythm, a beam hums
+    this.set(L.beam.g.gain, s.firing && s.laser === 'beam' ? 0.07 : 0);
+    if (s.firing && s.laser !== 'beam') {
+      this.gunT = (this.gunT || 0) - dt;
+      if (this.gunT <= 0) { this.gunT = s.laser === 'burst' ? 0.16 : 0.11; this.play(s.laser === 'burst' ? 'burst' : 'zap'); }
+    } else this.gunT = 0;
+    // alarms: low shield, hull, heat
+    if (s.alarm) { this.alarmT = (this.alarmT || 0) - dt; if (this.alarmT <= 0) { this.alarmT = 0.9; this.play('alarm'); } }
+    this.music.setMood(s.mood);
+  }
+
+  /** A one-shot. k: loudness (0..1), for distance. */
+  play(name, { k = 1, size = 60 } = {}) {
+    if (!this.ctx || k <= 0.01) return;
+    const c = this.ctx, t = c.currentTime + 0.01, out = this.sfx;
+    const tone = (type, f0, f1, peak, a, d, when = t) => { const o = c.createOscillator(), g = gain(c, 0); o.type = type; o.frequency.value = f0; o.connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + a + d); o.start(when); o.stop(when + a + d + 0.05); };
+    const burst = (kind, type, f0, f1, peak, a, d, Q = 0.8, when = t) => { const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true; const fl = filter(c, type, f0, Q), g = gain(c, 0); s.connect(fl).connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, when + a + d); s.start(when, Math.random() * 2); s.stop(when + a + d + 0.05); };
+    switch (name) {
+      case 'zap': tone('square', 1800, 380, 0.07, 0.002, 0.09); burst('white', 'highpass', 4000, null, 0.03, 0.001, 0.03); break;
+      case 'burst': tone('sawtooth', 1300, 240, 0.09, 0.002, 0.13); tone('square', 2600, 600, 0.03, 0.002, 0.08); break;
+      case 'npcZap': tone('square', 1200, 260, 0.05, 0.002, 0.1); break;
+      case 'shieldHit': burst('pink', 'bandpass', 900, 2600, 0.18, 0.003, 0.25, 2); tone('sine', 330, 660, 0.06, 0.003, 0.2); break;
+      case 'hullHit': burst('brown', 'lowpass', 500, 120, 0.3, 0.002, 0.3); for (const f of [410, 1030, 2350]) tone('triangle', f, f * 0.9, 0.05, 0.002, 0.35); break;
+      case 'boom': {
+        const big = Math.min(1.6, 0.6 + size / 120) * 0.7;
+        burst('white', 'lowpass', 6000, 300, 0.45 * big, 0.004, 0.5);
+        burst('brown', 'lowpass', 600, 60, 0.6 * big, 0.01, 1.8 + big);
+        tone('sine', 70, 28, 0.5 * big, 0.005, 1.4);
+        for (let i = 0; i < 6; i++) burst('white', 'bandpass', 1500 + Math.random() * 3000, null, 0.08, 0.002, 0.05, 2, t + 0.1 + Math.random() * 0.9); // debris crackle
+        break;
+      }
+      case 'scIn': burst('pink', 'lowpass', 200, 5000, 0.3, 0.3, 1.2); tone('sawtooth', 60, 30, 0.15, 0.05, 1.2); break;
+      case 'drop': burst('pink', 'lowpass', 4000, 150, 0.32, 0.01, 1.0); tone('sine', 120, 40, 0.25, 0.005, 0.8); break;
+      case 'jump': burst('pink', 'lowpass', 100, 8000, 0.4, 0.8, 1.5); tone('sawtooth', 40, 400, 0.18, 0.6, 1.4); break;
+      case 'arrive': burst('white', 'lowpass', 8000, 200, 0.35, 0.005, 1.6); tone('sine', 200, 50, 0.25, 0.005, 1.2); break;
+      case 'clamp': tone('square', 90, 60, 0.25, 0.002, 0.15); tone('square', 90, 60, 0.22, 0.002, 0.15, t + 0.25); burst('white', 'highpass', 2000, 600, 0.12, 0.05, 0.6, 0.7, t + 0.3); break;
+      case 'beep': tone('sine', 1320, null, 0.05, 0.005, 0.07); tone('sine', 1760, null, 0.04, 0.005, 0.07, t + 0.09); break;
+      case 'alarm': tone('square', 880, 660, 0.05, 0.005, 0.25); break;
+      case 'scoop': burst('white', 'bandpass', 2400, null, 0.08, 0.005, 0.12, 3); tone('sine', 520, 780, 0.05, 0.005, 0.15); break;
+      case 'gear': tone('square', 140, 90, 0.08, 0.01, 0.4); burst('brown', 'lowpass', 300, null, 0.12, 0.05, 0.8); break;
+      default:
+    }
+  }
+}
+
+// ───────── the score ─────────
+const MOODS = {
+  explore: { bpm: 62, root: 110, scale: [0, 2, 4, 6, 7, 9, 11], vol: 0.26 }, // lydian: open, wondering
+  combat: { bpm: 132, root: 82.41, scale: [0, 1, 3, 5, 7, 8, 10], vol: 0.24 }, // phrygian: tense
+  station: { bpm: 84, root: 130.81, scale: [0, 2, 4, 7, 9], vol: 0.22 }, // major pentatonic: warm
+};
+
+/** Generative music, scheduled a little ahead on the audio clock, in whatever mood things are in. */
+class Score {
+  constructor(ctx, out) {
+    this.ctx = ctx;
+    this.bus = gain(ctx, 0);
+    this.lp = filter(ctx, 'lowpass', 4000);
+    this.bus.connect(this.lp).connect(out);
+    this.mood = null; this.step = 0; this.next = 0; this.timer = null;
+    this.noise = noiseBuffer(ctx, 'white', 1);
+  }
+  setMood(m) {
+    if (m === this.mood) return;
+    const c = this.ctx, now = c.currentTime;
+    this.mood = m;
+    this.bus.gain.cancelScheduledValues(now);
+    this.bus.gain.setTargetAtTime(0, now, 0.6); // fade what was playing
+    if (!m) { if (this.timer) clearInterval(this.timer); this.timer = null; return; }
+    setTimeout(() => {
+      if (this.mood !== m) return;
+      this.step = 0; this.next = c.currentTime + 0.1;
+      this.bus.gain.setTargetAtTime(MOODS[m].vol, c.currentTime, 1.2);
+      if (!this.timer) this.timer = setInterval(() => this.schedule(), 200);
+    }, 1500);
+  }
+  note(deg, oct = 0) { const M = MOODS[this.mood], s = M.scale, n = ((deg % s.length) + s.length) % s.length, o = Math.floor(deg / s.length) + oct; return M.root * 2 ** ((s[n] + 12 * o) / 12); }
+  voice(type, f, when, peak, a, d, lpf = 2000, detune = 0) {
+    const c = this.ctx, o = c.createOscillator(), g = c.createGain(), fl = c.createBiquadFilter();
+    o.type = type; o.frequency.value = f; o.detune.value = detune; fl.type = 'lowpass'; fl.frequency.value = lpf;
+    o.connect(fl).connect(g).connect(this.bus);
+    g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak, when + a); g.gain.setTargetAtTime(0, when + a, d / 3);
+    o.start(when); o.stop(when + a + d * 1.5);
+  }
+  hit(when, f, peak, d) {
+    const c = this.ctx, s = c.createBufferSource(), fl = c.createBiquadFilter(), g = c.createGain();
+    s.buffer = this.noise; fl.type = 'bandpass'; fl.frequency.value = f; fl.Q.value = 1.2;
+    s.connect(fl).connect(g).connect(this.bus);
+    g.gain.setValueAtTime(peak, when); g.gain.exponentialRampToValueAtTime(0.0001, when + d);
+    s.start(when); s.stop(when + d + 0.02);
+  }
+  schedule() {
+    if (!this.mood) return;
+    const c = this.ctx, M = MOODS[this.mood], beat = 60 / M.bpm;
+    while (this.next < c.currentTime + 0.8) {
+      const t = this.next, st = this.step, bar = Math.floor(st / 8), pos = st % 8, r = Math.random();
+      if (this.mood === 'explore') {
+        // eighth notes; a pad every two bars, a sparse high arpeggio, a low pulse now and then
+        if (pos === 0 && bar % 2 === 0) { const d0 = [0, 3, 5, 4][(bar / 2) % 4]; for (const [i, dg] of [[0, d0], [1, d0 + 2], [2, d0 + 4]]) this.voice('triangle', this.note(dg, 1), t, 0.05, 2.2, 8, 900, i * 7 - 7); this.voice('sine', this.note(d0, -1), t, 0.07, 1.5, 7, 400); }
+        if (r < 0.32) this.voice('sine', this.note([0, 2, 4, 6, 7, 9][Math.floor(Math.random() * 6)], 2), t, 0.035, 0.01, 1.6, 3000);
+      } else if (this.mood === 'combat') {
+        const riff = [0, 0, 3, 0, 1, 0, 5, 4];
+        this.voice('sawtooth', this.note(riff[pos], -1), t, 0.07, 0.005, beat * 0.45, 700);
+        if (pos % 2 === 1) this.hit(t, 7000, 0.04, 0.04); // hats
+        if (pos === 2 || pos === 6) this.hit(t, 1800, 0.12, 0.14); // snare
+        if (pos === 0) { this.voice('sine', 55, t, 0.18, 0.003, 0.25, 200); if (bar % 2 === 1) for (const dg of [0, 2, 4]) this.voice('square', this.note(dg + (bar % 4 === 3 ? 1 : 0), 1), t, 0.025, 0.01, beat * 3, 1500); }
+        if (pos === 4) this.voice('sine', 55, t, 0.12, 0.003, 0.2, 200);
+        if (r < 0.12) this.voice('square', this.note(4 + Math.floor(Math.random() * 4), 2), t, 0.02, 0.005, 0.12, 2500);
+      } else {
+        // the station: a warm chord a bar, a gentle tune over it
+        if (pos === 0) { const d0 = [0, 3, 4, 2][bar % 4]; for (const dg of [d0, d0 + 2, d0 + 4]) this.voice('triangle', this.note(dg), t, 0.045, 0.3, beat * 7, 1400); this.voice('sine', this.note(d0, -1), t, 0.07, 0.05, beat * 6, 500); }
+        if ((pos % 2 === 0 && r < 0.55) || (pos % 2 === 1 && r < 0.15)) this.voice('sine', this.note(Math.floor(Math.random() * 7), 1), t, 0.04, 0.01, beat * 1.4, 2600);
+      }
+      this.step++;
+      this.next += beat / 2;
+    }
+  }
+}
+
+export { lerp };
