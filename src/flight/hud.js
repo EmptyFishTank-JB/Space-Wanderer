@@ -5,7 +5,7 @@
 import { W, H, rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S } from './craft.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -47,6 +47,65 @@ function rimArrow(ctx, a, c, label) {
   line(ctx, c, x + Math.cos(a + 2.5) * 4, y + Math.sin(a + 2.5) * 4, tip[0], tip[1]);
   line(ctx, c, x + Math.cos(a - 2.5) * 4, y + Math.sin(a - 2.5) * 4, tip[0], tip[1]);
   if (label) text(ctx, label, Math.max(2, Math.min(W - textWidth(label) - 2, x - textWidth(label) / 2)), y + (Math.sin(a) > 0 ? -9 : 5), c, 0.8);
+}
+
+/**
+ * Lines at every 10° of pitch, and the horizon, relative to the ground below:
+ * drawn where those directions are, so they tilt as you roll and slide as you
+ * climb or dive. Below the horizon, dashed. Your nose's pitch beside them.
+ */
+function ladder(ctx, cam, hz, nose) {
+  const up = hz.up;
+  let fwd = v3.sub(cam.f, v3.mul(up, v3.dot(cam.f, up)));
+  if (v3.len(fwd) < 1e-3) fwd = v3.sub(cam.u, v3.mul(up, v3.dot(cam.u, up)));
+  fwd = v3.norm(fwd);
+  const side = v3.norm(v3.cross(up, fwd));
+  const at = (th, ph) => {
+    const h = v3.add(v3.mul(fwd, Math.cos(ph)), v3.mul(side, Math.sin(ph))), d = v3.add(v3.mul(h, Math.cos(th)), v3.mul(up, Math.sin(th)));
+    const z = v3.dot(d, cam.f);
+    if (z < 0.05) return null;
+    return [W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, H / 2 - (FOCAL * v3.dot(d, cam.u)) / z];
+  };
+  const col = [150, 240, 190];
+  for (let deg = -80; deg <= 80; deg += 10) {
+    const th = (deg * Math.PI) / 180, horizon = deg === 0;
+    const inner = horizon ? 0.06 : 0.05, outer = horizon ? 0.42 : 0.16;
+    for (const sgn of [-1, 1]) {
+      const a = at(th, sgn * inner), b = at(th, sgn * outer);
+      if (!a || !b) continue;
+      if (deg < 0) { for (let k = 0; k < 4; k += 2) { const p = at(th, sgn * (inner + ((outer - inner) * k) / 4)), q = at(th, sgn * (inner + ((outer - inner) * (k + 1)) / 4)); if (p && q) line(ctx, col, p[0], p[1], q[0], q[1], 0.45); } }
+      else line(ctx, col, a[0], a[1], b[0], b[1], horizon ? 0.6 : 0.4);
+      // a tick toward the horizon at each end, and the number
+      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer); if (tk) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4); if (sgn > 0 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(Math.abs(deg)), b[0] + 3, b[1] - 2, col, 0.55); }
+    }
+  }
+  // the nose's pitch over the ground
+  const pitch = Math.round((Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))) * 180) / Math.PI);
+  const s = `${pitch > 0 ? '+' : ''}${pitch}°`.replace('°', '');
+  text(ctx, `PITCH ${s}`, W / 2 + 12, H / 2 + 6, col, 0.7);
+}
+
+/**
+ * Altitude, on a log scale from 10 m: where you are, and the line above which
+ * supercruise will engage. g: { alt (km), min (km), body }.
+ */
+function gauge(ctx, g) {
+  const x = W - 22, y0 = 44, hgt = 70;
+  const lo = Math.log10(0.01), hi = Math.log10(Math.max(g.min * 30, 50));
+  const yOf = (km) => y0 + hgt - ((Math.log10(Math.max(0.01, km)) - lo) / (hi - lo)) * hgt;
+  box(ctx, x - 2, y0 - 2, 7, hgt + 4);
+  // decades
+  for (let e = -2; e <= hi; e++) { const y = yOf(10 ** e); if (y >= y0 && y <= y0 + hgt) rect(ctx, DIM, x - 1, y, 2, 1, 0.6); }
+  // what supercruise needs
+  const ys = yOf(g.min);
+  rect(ctx, BLUE, x - 3, ys, 9, 1);
+  text(ctx, 'SC', x - 13, ys - 2, BLUE);
+  // where you are
+  const ya = Math.max(y0, Math.min(y0 + hgt, yOf(g.alt))), ok = g.alt >= g.min;
+  rect(ctx, ok ? GREEN : AMBER, x, ya, 3, y0 + hgt - ya, 0.5);
+  rect(ctx, ok ? GREEN : AMBER, x - 2, ya, 7, 1);
+  const lab = fmtDist(Math.max(0, g.alt));
+  text(ctx, lab, x - textWidth(lab) - 4, ya - 2, ok ? GREEN : AMBER, 0.8);
 }
 
 /**
@@ -199,6 +258,9 @@ export function drawHud(ctx, o) {
     if (s6.on) { for (let a = 0; a < Math.PI * 2; a += 0.4) px(ctx, BLUE, s6.x + Math.cos(a) * 6, s6.y + Math.sin(a) * 6); text(ctx, 'ESCAPE', s6.x - 11, s6.y + 9, BLUE); }
     else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
   }
+  // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
+  if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam);
+  if (o.gauge) gauge(ctx, o.gauge);
   // the reticle
   rect(ctx, GREEN, W / 2 - 5, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2 + 3, H / 2, 3, 1, 0.7); rect(ctx, GREEN, W / 2, H / 2 - 5, 1, 3, 0.7); rect(ctx, GREEN, W / 2, H / 2 + 3, 1, 3, 0.7);
 

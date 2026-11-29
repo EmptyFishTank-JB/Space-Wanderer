@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling } from '../flight/craft.js';
 import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
@@ -780,6 +780,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
     o.wanted = wantedHere();
+    // near a world: the pitch ladder, and the altitude gauge with the line supercruise needs
+    if (c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked') {
+      const g = scCeiling(sc, cw);
+      if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
+        o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body };
+        if (c.kind !== 'rover') o.gauge = g;
+      }
+    }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) o.blips.push({ p: W(x).p, c: kind === 'ship' ? [150, 240, 190] : [240, 200, 120] }); }
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
@@ -789,7 +797,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (c.mode === 'normal' && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push('G REQUEST DOCKING');
       if (c.jcharge != null) o.prompts.push('K CANCEL THE JUMP');
       else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) o.prompts.push(`K JUMP TO ${c.jumpTo.name.toUpperCase()}`);
-      if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(c.gear ? 'L GEAR UP, THEN J SUPERCRUISE' : 'J SUPERCRUISE');
+      const ceil = scCeiling(sc, cw);
+      if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR SUPERCRUISE` : c.gear ? 'L GEAR UP, THEN J SUPERCRUISE' : 'J SUPERCRUISE');
       if (c.mode === 'super') o.prompts.push('J DROP TO NORMAL SPACE');
       if (c.mode === 'landed') o.prompts.push('SPACE LIFT OFF');
     } else {

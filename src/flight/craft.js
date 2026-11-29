@@ -127,6 +127,13 @@ function scFloor(scene, W) {
   const near = nearestSurface(scene, W);
   return Math.min(30, Math.max(0.6, near.d / 5));
 }
+/** The altitude supercruise needs over the nearest world: { body, alt (km), min (km), below }. */
+export function scCeiling(scene, W) {
+  const near = nearestSurface(scene, W);
+  if (!near.body) return { body: null, alt: Infinity, min: 0, below: false };
+  const min = dropAltitude(near.body) * 1.15;
+  return { body: near.body, alt: near.d, min, below: near.d < min };
+}
 /** How low over a world supercruise holds before it drops you (km). */
 export function dropAltitude(b) {
   if (b.kind === 'star') return b.R * 0.3;
@@ -200,6 +207,7 @@ export function flyStep(scene, c, input, dt) {
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < MASS_LOCK_KM) say(c, 'Mass locked: too close to the station');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
     else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE) say(c, 'Not enough fuel to charge the frame-shift drive');
+    else if (scCeiling(scene, W).below) { const s2 = scCeiling(scene, W); say(c, `Too low for supercruise: climb above ${s2.min < 10 ? s2.min.toFixed(1) : Math.round(s2.min)} km`); }
     else { c.mode = 'charging'; c.charge = 0; say(c, 'Frame-shift drive charging', CHARGE_S); }
   }
   if (c.mode === 'charging') {
