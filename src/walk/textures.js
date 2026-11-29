@@ -6,7 +6,7 @@
 // the room's deck and trim. Openings are cut where the 3D layout puts them,
 // with frames and signs, like the feeds draw them. Needs a canvas (the browser).
 import { PPM, FLOOR, CEIL, rect, hline, vline, px, mul, text, textWidth, hash, glow, disc } from '../render/gfx.js';
-import { drawRoomWalk, themeFor, floorFor, SHORT, LED } from '../render/rooms.js';
+import { drawRoomWalk, themeFor, floorFor, decorate, SHORT, LED } from '../render/rooms.js';
 import { drawTraveler } from '../render/traveler.js';
 import { registerRoomPicks, registerMugPick, picks } from '../render/picks.js';
 import { DOOR_H } from './world.js';
@@ -34,6 +34,7 @@ function plating(ctx, th, w, grime = 0, x0 = 0) {
     for (let y = 30; y < BAND; y += 36) hline(ctx, mul(th.wall, 0.88), x0 + x + 1, x0 + x + 47, y);
     px(ctx, mul(th.wall, 1.15), x0 + x + 3, 3);
   }
+  if (th.deco) decorate(ctx, th, x0, w, 0, w % 97);
   rect(ctx, th.trim, x0, 0, w, 3);
   rect(ctx, mul(th.trim, 0.85), x0, BAND - 4, w, 4);
   for (let i = 0; i < 40 * grime * (w / 320); i++) px(ctx, mul(th.wall, 0.7), x0 + hash(i, 1, 7) * w, BAND - 6 - hash(i, 2, 7) * 18, 0.6);
@@ -196,6 +197,10 @@ export class TextureStore {
     if (mat === 'grating' || mat === 'damp_deck') { for (let x = 0; x < w; x += 2) vline(g, mul(th.floor, 0.7), x, 0, h); for (let y = 0; y < h; y += 8) hline(g, mul(th.floor, 0.6), 0, w, y); }
     else if (mat === 'tile') { for (let x = 0; x < w; x += 8) for (let y = 0; y < h; y += 8) rect(g, mul(th.floor, ((x + y) / 8) % 2 ? 0.92 : 1.05), x, y, 8, 8); }
     else if (mat === 'carpet' || mat === 'padded') { for (let i = 0; i < w * h * 0.15; i++) px(g, mul(th.floor, 0.86 + 0.2 * hash(i, 3, 9)), hash(i, 1, 9) * w, hash(i, 2, 9) * h); }
+    else if (mat === 'wood') {
+      // planks, their joints staggered, each a shade of its own
+      for (let y = 0; y < h; y += 6) { const off = (y / 6) % 3 * 21; for (let x = -off; x < w; x += 64) { rect(g, mul(th.floor, 0.9 + 0.2 * hash(x + off, y, 4)), x, y, 64, 6); vline(g, mul(th.floor, 0.62), x, y, y + 6); } hline(g, mul(th.floor, 0.7), 0, w, y); }
+    }
     else { for (let x = 0; x < w; x += 16) vline(g, mul(th.floor, 0.8), x, 0, h); for (let y = 0; y < h; y += 16) hline(g, mul(th.floor, 0.8), 0, w, y); for (let x = 2; x < w; x += 16) for (let y = 2; y < h; y += 16) px(g, mul(th.floor, 1.2), x, y); }
     if (mat === 'damp_deck') for (let i = 0; i < 20; i++) rect(g, [110, 140, 150], hash(i, 4, 3) * w, hash(i, 5, 3) * h, 4, 1, 0.35);
     this.holes(g, room, room.openings.floor, w, h);

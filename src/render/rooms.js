@@ -94,6 +94,7 @@ function drawShell(ctx, rc) {
     for (let y = CEIL + 30; y < FLOOR; y += 36) hline(ctx, mul(th.wall, 0.88), L + x + 1, L + x + 47, y);
     px(ctx, mul(th.wall, 1.15), L + x + 3, CEIL + 3);
   }
+  if (th.deco) decorate(ctx, th, L, w, CEIL, hash(room.length, 3, 1) * 97);
   // wear: grime collects low on the walls
   const grime = rc.state.ship.clutter[room] || 0;
   for (let i = 0; i < 40 * grime; i++) px(ctx, mul(th.wall, 0.7), L + hash(i, 1, 7) * w, FLOOR - 4 - hash(i, 2, 7) * 18, 0.6);
@@ -216,6 +217,7 @@ function drawFloor(ctx, rc, th, L, w) {
   if (mat === 'grating' || mat === 'damp_deck') for (let x = 0; x < w; x += 4) vline(ctx, mul(th.floor, 0.6), L + x, FLOOR + 1, FLOOR + 5);
   if (mat === 'tile') for (let x = 0; x < w; x += 8) rect(ctx, mul(th.floor, (x / 8) % 2 ? 0.9 : 1.05), L + x, FLOOR + 1, 8, 5);
   if (mat === 'carpet' || mat === 'padded') for (let x = 0; x < w; x += 3) px(ctx, mul(th.floor, 0.85), L + x, FLOOR + 2 + (x % 2));
+  if (mat === 'wood') for (let x = 0; x < w; x += 14) vline(ctx, mul(th.floor, 0.72), L + x, FLOOR + 1, FLOOR + 5);
   if (mat === 'damp_deck') for (let i = 0; i < 12; i++) rect(ctx, [110, 140, 150], L + hash(i, 4, 3) * w, FLOOR + 1, 4, 1, 0.35);
   // sub-floor
   rect(ctx, [22, 23, 27], L, FLOOR + 6, w, H - FLOOR - 6);
@@ -912,6 +914,61 @@ export function drawRoomWalk(shell, props, rc) {
   else drawGeneric(props, rc);
 }
 
+const STRIPES = (ctx, x0, y, w, h, a = [214, 172, 44], b = [38, 38, 42]) => { for (let x = 0; x < w; x++) for (let k = 0; k < h; k++) px(ctx, Math.floor((x + k) / 3) % 2 ? a : b, x0 + x, y + k); };
+/**
+ * A wall's dressing, for the rooms that have one (a station's concourse):
+ * over its plating, the band `top` to `top + FLOOR - CEIL` px, `x0` to `x0 + w`.
+ * The concourse: a colored stripe and posters; the bar: wood paneling below,
+ * sconces above; the contracts office: screens; the outfitter: a tool board
+ * and hazard stripes; the lounge: pictures; the pad gate: a departures board.
+ */
+export function decorate(ctx, th, x0, w, top, seed = 0) {
+  const B = FLOOR - CEIL, acc = th.accent || mul(th.trim, 1.4);
+  const every = (step, fn) => { for (let x = step / 2; x < w - 12; x += step) fn(Math.round(x0 + x), Math.floor((x + seed) / step)); };
+  if (th.deco === 'concourse') {
+    rect(ctx, acc, x0, top + 62, w, 4); rect(ctx, mul(acc, 0.6), x0, top + 66, w, 1);
+    rect(ctx, mul(th.wall, 1.12), x0, top + 6, w, 2); // a light strip along the top
+    every(150, (x, i) => {
+      const c = [[200, 90, 70], [70, 130, 190], [210, 180, 80], [90, 160, 110]][i % 4];
+      rect(ctx, [40, 42, 46], x - 13, top + 20, 26, 34); rect(ctx, mul(c, 0.8), x - 11, top + 22, 22, 18);
+      disc(ctx, mul(c, 1.25), x + 3, top + 30, 5); rect(ctx, [210, 214, 220], x - 9, top + 44, 16, 2); rect(ctx, [150, 154, 160], x - 9, top + 48, 11, 1);
+    });
+  } else if (th.deco === 'bar') {
+    const wood = [112, 76, 50];
+    rect(ctx, wood, x0, top + 58, w, B - 58);
+    for (let x = 0; x < w; x += 7) vline(ctx, mul(wood, 0.78), x0 + x, top + 60, top + B - 4);
+    rect(ctx, mul(wood, 1.3), x0, top + 56, w, 3); // the rail
+    every(90, (x) => { rect(ctx, [60, 44, 30], x - 2, top + 30, 5, 8); disc(ctx, [255, 196, 120], x, top + 28, 3); for (let k = 1; k < 5; k++) px(ctx, [255, 196, 120], x, top + 28 - k * 2, 0.35); });
+  } else if (th.deco === 'office') {
+    rect(ctx, acc, x0, top + 70, w, 3);
+    every(120, (x, i) => {
+      rect(ctx, [30, 34, 40], x - 20, top + 18, 40, 28); rect(ctx, [16, 30, 40], x - 18, top + 20, 36, 24);
+      for (let k = 0; k < 5; k++) rect(ctx, k === i % 5 ? [240, 200, 120] : [120, 220, 170], x - 16, top + 23 + k * 4, 10 + hash(i, k, 5) * 20, 1);
+    });
+  } else if (th.deco === 'workshop') {
+    STRIPES(ctx, x0, top + B - 12, w, 6);
+    every(110, (x) => {
+      rect(ctx, [86, 82, 70], x - 24, top + 16, 48, 34);
+      for (let gx = 0; gx < 48; gx += 4) for (let gy = 0; gy < 34; gy += 4) px(ctx, [60, 56, 48], x - 24 + gx + 2, top + 16 + gy + 2);
+      rect(ctx, [170, 172, 178], x - 16, top + 22, 3, 18); rect(ctx, [170, 172, 178], x - 20, top + 22, 11, 3); // a wrench
+      rect(ctx, [200, 70, 50], x + 4, top + 24, 12, 4); rect(ctx, [120, 110, 90], x + 9, top + 28, 2, 12); // a hammer
+    });
+  } else if (th.deco === 'lounge') {
+    rect(ctx, acc, x0, top + 64, w, 2);
+    every(140, (x, i) => {
+      rect(ctx, [70, 52, 40], x - 18, top + 18, 36, 26);
+      const sky = [[40, 60, 110], [90, 50, 70], [30, 80, 90]][i % 3];
+      rect(ctx, sky, x - 16, top + 20, 32, 22); disc(ctx, [220, 190, 140], x + 6 - (i % 3) * 6, top + 34, 7); for (let k = 0; k < 6; k++) px(ctx, [230, 230, 240], x - 14 + hash(i, k, 6) * 28, top + 22 + hash(i, k, 7) * 8);
+    });
+  } else if (th.deco === 'dock') {
+    STRIPES(ctx, x0, top + B - 10, w, 5);
+    every(220, (x, i) => {
+      rect(ctx, [24, 26, 30], x - 30, top + 16, 60, 30);
+      for (let k = 0; k < 5; k++) { rect(ctx, [240, 190, 90], x - 27, top + 19 + k * 5, 22, 2); rect(ctx, k === (i % 5) ? [120, 230, 150] : [200, 200, 190], x + 2, top + 19 + k * 5, 20, 2); }
+    });
+  }
+}
+
 // colors for the rooms the 3D layout has beyond the sim's: by what the room is for
 const ROLE_THEME = {
   hab: { wall: [100, 92, 84], trim: [74, 68, 62], floor: [88, 76, 70] },
@@ -923,8 +980,15 @@ const ROLE_THEME = {
   sensor: { wall: [56, 62, 76], trim: [40, 44, 54], floor: [60, 62, 70] },
   security: { wall: [64, 66, 70], trim: [46, 46, 50], floor: [56, 58, 62] },
   shield: { wall: [56, 64, 80], trim: [40, 46, 60], floor: [54, 58, 68] },
+  // a station's concourse, room by room (src/walk/concourse.js)
+  dock: { wall: [104, 108, 114], trim: [70, 74, 80], floor: [86, 90, 96], deco: 'dock' },
+  concourse: { wall: [150, 156, 160], trim: [92, 100, 108], floor: [118, 122, 126], deco: 'concourse', accent: [56, 148, 160] },
+  office: { wall: [128, 140, 152], trim: [70, 80, 92], floor: [104, 110, 118], deco: 'office', accent: [70, 120, 190] },
+  workshop: { wall: [120, 116, 100], trim: [80, 76, 64], floor: [90, 90, 86], deco: 'workshop' },
+  bar: { wall: [78, 58, 50], trim: [52, 38, 32], floor: [96, 64, 44], deco: 'bar' },
+  lounge: { wall: [150, 136, 118], trim: [96, 84, 72], floor: [110, 70, 66], deco: 'lounge', accent: [170, 110, 80] },
 };
-const ROLE_FLOOR = { hab: 'carpet', passage: 'deck_plate', life: 'grating', service: 'grating', power: 'grating', science: 'tile', sensor: 'deck_plate', security: 'deck_plate', shield: 'grating' };
+const ROLE_FLOOR = { hab: 'carpet', passage: 'deck_plate', life: 'grating', service: 'grating', power: 'grating', science: 'tile', sensor: 'deck_plate', security: 'deck_plate', shield: 'grating', dock: 'deck_plate', concourse: 'tile', office: 'tile', workshop: 'deck_plate', bar: 'wood', lounge: 'carpet' };
 /** A room's colors: its own if the sim knows it, else by its role. */
 export const themeFor = (id, role) => THEME[id] || ROLE_THEME[role] || ROLE_THEME.service;
 export const floorFor = (role) => ROLE_FLOOR[role] || 'deck_plate';

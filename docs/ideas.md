@@ -210,6 +210,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Fixed: flying out of the slot never left the station's turning frame, so the ship kept turning with the station however far out it went. The docking computer also rolls with the station only in the slot and inside now.
 - The docking computer can be cancelled mid-flight, in or out: Y (D-pad down), or a firm, held push on the stick. It stays off for that approach; Y or a new pad request hands it back.
 
+### The stations, textured (2026-11-29)
+
+- The station in flight is textured in pixel art instead of flat gray, inside and out: hull plating (seams, vents, hatches, warning bands, a few lights), a lighter face round the slot, hazard stripes on the slot's frame, the tunnel's ribbed walls with amber guide lights, and in the hangar deck plates with bolts, tread, scuffs and oil stains, tall wall panels with pipes and lit control windows, and a grated ceiling between beams. Each texture has smaller copies picked by distance, so it reads near and holds still far off (`src/flight/stationtex.js`).
+- Fixed on the way: from inside the tunnel its walls were missing (you saw open space).
+- The concourse dressed room by room: the hall with a colored stripe, posters and checker tiles; the bar with wood paneling, sconces and a plank floor; the contracts office with wall screens; the outfitter with tool boards and hazard stripes; the lounge with pictures and carpet; the pad gate with a departures board.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.
