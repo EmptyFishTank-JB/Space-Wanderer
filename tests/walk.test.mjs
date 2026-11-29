@@ -204,3 +204,17 @@ test('the ladders hang on a wall, the drone bay has its launch hatch, the plant 
   for (const id of ['hvac', 'waterplant']) assert.ok(w.rooms[id] && w.rooms[id].doors.length, id);
   assert.ok(w.ducts.find((d) => d.id === 'duct_overhead').grilles.some((g) => g.room === 'hvac'), 'the overhead duct reaches the HVAC plant');
 });
+
+test('no furniture or machinery stands in front of a door, on either side', () => {
+  const w = fresh();
+  const bad = [];
+  for (const d of w.doors) {
+    if (d.lift) continue; // the lift car's own walls are its doorway
+    d.open = 1;
+    for (const [room, sign] of [[d.a, 1], [d.b, -1]]) {
+      const k = d.gap / 2 + 0.55, P = [d.at[0] + d.n[0] * k * sign, d.at[1] + d.n[1] * k * sign];
+      if (![0, -0.15, 0.15].some((o) => walkable(w, w.rooms[room].deck, P[0] + d.along[0] * o, P[1] + d.along[1] * o))) bad.push(`${d.id} on the ${room} side`);
+    }
+  }
+  assert.deepEqual(bad, []);
+});

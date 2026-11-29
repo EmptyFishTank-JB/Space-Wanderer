@@ -48,6 +48,35 @@ function wallAt(room, p, tol = 0.45) {
   return best;
 }
 
+/**
+ * The furniture along a room's back wall clear of every door into the room, not only those in the back
+ * wall: a piece standing in front of one (a side door near the back corner) is moved along the row to the
+ * nearest spot clear of the doors and the other pieces, or, with nowhere to go, left out.
+ */
+function keepDoorsClear(r, items) {
+  const box = (pts) => ({ x: [Math.min(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[0]))], y: [Math.min(...pts.map((p) => p[1])), Math.max(...pts.map((p) => p[1]))] });
+  // in front of each door: its width and a little, a meter and more into the room
+  const zones = r.doors.filter((d) => !d.lift || d.a === r.id).map((d) => {
+    const n = d.a === r.id ? d.n : [-d.n[0], -d.n[1]], hw = d.w / 2 + 0.15, deep = d.gap / 2 + 1.1;
+    return box([[-1, 0], [1, 0], [-1, 1], [1, 1]].map(([s, k]) => [d.at[0] + d.along[0] * hw * s + n[0] * deep * k, d.at[1] + d.along[1] * hw * s + n[1] * deep * k]));
+  });
+  const foot = (it, u0, u1) => box([roomPoint(r, u0, 0), roomPoint(r, u1, it.d)]);
+  const hits = (b) => zones.some((z) => b.x[0] < z.x[1] + BODY_R && b.x[1] > z.x[0] - BODY_R && b.y[0] < z.y[1] + BODY_R && b.y[1] > z.y[0] - BODY_R);
+  const out = [];
+  for (const it of items) {
+    if (it.z0 > 1.1 || !hits(foot(it, it.u0, it.u1))) { out.push(it); continue; }
+    const others = items.filter((o) => o !== it && o.z0 <= 1.1);
+    let moved = null;
+    for (let k = 1; k <= 8 && !moved; k++) for (const du of [k * 0.25, -k * 0.25]) {
+      const u0 = it.u0 + du, u1 = it.u1 + du;
+      if (u0 < 0.05 || u1 > r.len - 0.05 || hits(foot(it, u0, u1)) || others.some((o) => u0 < o.u1 && u1 > o.u0)) continue;
+      moved = { ...it, u0, u1 }; break;
+    }
+    if (moved) out.push(moved);
+  }
+  return out;
+}
+
 const inBox = (r, x, y, m = 0) => x >= r.x[0] - m && x <= r.x[1] + m && y >= r.y[0] - m && y <= r.y[1] + m;
 
 /** Build the walkable ship from the 3D layout and the sim's data (rooms, nav). */
@@ -319,7 +348,7 @@ export function buildWorld(S, data) {
     const back = r.walls.find((q) => q.side === r.back);
     const avoid = [...r.openings[r.back].filter((o) => o.kind === 'door' || o.kind === 'liftdoor').map((o) => [o.s0, o.s1]), ...r.rawSpaces.map((q) => q.u)];
     void back;
-    r.items = furnitureOf(r, r.sim ? data.rooms[r.id] : null, avoid);
+    r.items = keepDoorsClear(r, furnitureOf(r, r.sim ? data.rooms[r.id] : null, avoid));
     // anything standing on the floor is in the way; a shelf up on the wall isn't
     for (const it of r.items) {
       if (it.z0 > 1.1) continue;

@@ -16,7 +16,7 @@ import { roomLight } from '../render/feed.js';
 import { isShut } from '../render/shutters.js';
 import { activityLabel } from '../ui/telemetry-model.js';
 import { Raster, pack } from './raster.js';
-import { TextureStore, personSprite, BAND, FPPM } from './textures.js';
+import { TextureStore, personSprite, BAND, FPPM, shortName } from './textures.js';
 import { roomPoint, DOOR_W, DOOR_H } from './world.js';
 import { liftPanel } from './textures.js';
 
@@ -775,15 +775,29 @@ export class WalkView {
     const rooms = Object.values(this.world.rooms).filter((r) => r.deck === deck);
     const xs = rooms.flatMap((r) => r.x), ys = rooms.flatMap((r) => r.y);
     const bx = [Math.min(...xs), Math.max(...xs)], by = [Math.min(...ys), Math.max(...ys)];
-    const mw = 170, mh = 74, s = Math.min((mw - 8) / (bx[1] - bx[0]), (mh - 14) / (by[1] - by[0]));
-    const X0 = W - mw - 2, Y0 = 2;
-    rect(ctx, [0, 0, 0], X0, Y0, mw, mh, 0.7);
+    // most of the screen, so every room can carry its name
+    const mw = W - 8, mh = H - 24, s = Math.min((mw - 8) / (bx[1] - bx[0]), (mh - 14) / (by[1] - by[0]));
+    const X0 = 4, Y0 = 14;
+    rect(ctx, [0, 0, 0], X0, Y0, mw, mh, 0.78);
     // seen from above: fore to the right, starboard down
     const P = (x, y) => [X0 + mw / 2 + (x - (bx[0] + bx[1]) / 2) * s, Y0 + (mh - 8) / 2 + (y - (by[0] + by[1]) / 2) * s];
     for (const r of rooms) {
       const [ax, ay] = P(r.x[0], r.y[0]), [bx2, by2] = P(r.x[1], r.y[1]);
       const here = walker.room === r;
       rect(ctx, here ? [70, 110, 90] : r.sim ? [44, 58, 54] : [36, 40, 44], ax, ay, Math.max(1, bx2 - ax), Math.max(1, by2 - ay));
+      rect(ctx, [20, 24, 26], ax, ay, Math.max(1, bx2 - ax), 1, 0.8); rect(ctx, [20, 24, 26], ax, ay, 1, Math.max(1, by2 - ay), 0.8);
+    }
+    // the rooms' names, each in its room where it fits (clipped to its width)
+    for (const r of rooms) {
+      const [ax, ay] = P(r.x[0], r.y[0]), [bx2, by2] = P(r.x[1], r.y[1]), wpx = bx2 - ax, hpx = by2 - ay;
+      const full = r.car ? 'LIFT' : shortName(r), col = walker.room === r ? [240, 250, 240] : r.sim ? [150, 190, 170] : [120, 130, 136];
+      const across = Math.floor((wpx - 2) / 4), down = Math.floor((hpx - 2) / 6), word = full.replace(/ .*/, '');
+      if (textWidth(full) <= wpx - 2 && hpx >= 7) text(ctx, full, ax + (wpx - textWidth(full)) / 2, ay + (hpx - 5) / 2, col);
+      else if (wpx >= 5 && down >= Math.min(word.length, 4) && down > across) {
+        // a narrow room, tall on the plan: its name stacked down it
+        const v = word.slice(0, down);
+        [...v].forEach((ch, i) => text(ctx, ch, ax + (wpx - 3) / 2, ay + (hpx - v.length * 6) / 2 + i * 6, col));
+      } else if (hpx >= 7 && across > 0) text(ctx, full.slice(0, across), ax + (wpx - textWidth(full.slice(0, across))) / 2, ay + (hpx - 5) / 2, col);
     }
     for (const d of this.world.doors) if (this.world.rooms[d.a].deck === deck) { const [x, y] = P(d.at[0], d.at[1]); rect(ctx, d.open > 0.5 ? [120, 220, 150] : [200, 160, 60], x, y, 1, 1); }
     const tr = state.traveler, tr3 = this.world.rooms[tr.pos.room];
@@ -792,7 +806,7 @@ export class WalkView {
     rect(ctx, [255, 255, 255], wx - 1, wy - 1, 3, 3);
     const [hx, hy] = P(walker.x + Math.cos(walker.yaw) * 2.5, walker.y + Math.sin(walker.yaw) * 2.5);
     ctx.fillStyle = css([255, 255, 255], 0.8); ctx.fillRect(Math.round(lerp(wx, hx, 0.6)), Math.round(lerp(wy, hy, 0.6)), 1, 1); ctx.fillRect(Math.round(hx), Math.round(hy), 1, 1);
-    text(ctx, `${this.world.decks[deck].name.toUpperCase()}   FORE >`, X0 + 3, Y0 + mh - 7, [150, 190, 170]);
+    text(ctx, `${this.world.decks[deck].name.toUpperCase()}   FORE >${walker.room ? `   YOU: ${walker.room.name.toUpperCase().slice(0, 30)}` : ''}`, X0 + 3, Y0 + mh - 7, [150, 190, 170]);
   }
 }
 
