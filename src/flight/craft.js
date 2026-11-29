@@ -40,6 +40,26 @@ const SAFE_DROP_KMS = 1000;
 const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; };
 
 /** A craft at a frame position and attitude. */
+// ───────── lining up a jump ─────────
+/** How near the nose must point at the jump star to start the charge (rad, about 7°), and to keep it (12°). */
+export const JUMP_ALIGN = 0.12, JUMP_HOLD = 0.21;
+/** Which way a star lies from a system, as the sky draws it: a unit vector in the system's frame. */
+export function jumpDir(fromPos, toPos) { return v3.norm(v3.sub(toPos, fromPos)); }
+/** The first thing on the line from P out toward a jump star: a world or the star ({ name, id, t km }), or the station; null if clear. */
+export function jumpBlock(scene, P, dir) {
+  let best = null;
+  const hit = (c, R, name, id) => { const d = v3.sub(c, P), t = v3.dot(d, dir); if (t > 0 && v3.len(v3.sub(d, v3.mul(dir, t))) < R && (!best || t < best.t)) best = { name, id, t }; };
+  for (const b of scene.bodies) hit(b.c, b.R * 1.001, b.name, b.id);
+  if (scene.station) hit(scene.station.c, (STATION.R * 1.6) / 1000, scene.station.name, 'station');
+  return best;
+}
+/** For a craft with a jump target: how far its nose is off the star (rad), and what's in the way. Null with no target (or no way to it known). */
+export function jumpCheck(scene, c) {
+  if (!c.jumpTo || !c.jumpTo.dir) return null;
+  const w = worldOf(scene, c), dir = c.jumpTo.dir;
+  return { off: Math.acos(Math.max(-1, Math.min(1, v3.dot(w.f, dir)))), block: jumpBlock(scene, w.p, dir), dir };
+}
+
 /** A boost lasts BOOST_S seconds and takes BOOST_COOL more to recharge. */
 export const BOOST_S = 3, BOOST_COOL = 3;
 
@@ -171,7 +191,19 @@ export function flyStep(scene, c, input, dt) {
     else if (c.fr.kind === 'station' || (scene.station && v3.len(v3.sub(W0, scene.station.c)) < MASS_LOCK_KM)) say(c, 'Mass locked: clear of the station first');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
     else if (c.fuel !== undefined && c.fuel < c.jumpTo.fuel) say(c, `Not enough fuel for ${c.jumpTo.name}: it takes ${Math.ceil(c.jumpTo.fuel * 100)}%`);
-    else { c.jcharge = 0; say(c, `Hyperspace jump to ${c.jumpTo.name}: charging`, JUMP_CHARGE_S); }
+    else {
+      // face the star, with nothing in the way
+      const jc = jumpCheck(scene, c);
+      if (jc && jc.off > JUMP_ALIGN) say(c, `Face ${c.jumpTo.name} to jump: ${Math.round((jc.off * 180) / Math.PI)} degrees off. Turn to the jump marker`, 3);
+      else if (jc && jc.block) say(c, `${jc.block.name} is in the way of ${c.jumpTo.name}: fly round it`, 3);
+      else { c.jcharge = 0; say(c, `Hyperspace jump to ${c.jumpTo.name}: charging. Hold her steady`, JUMP_CHARGE_S); }
+    }
+  }
+  if (c.jcharge != null) {
+    // swing off the star, or let something come between, and the charge is lost
+    const jc = jumpCheck(scene, c);
+    if (jc && jc.off > JUMP_HOLD) { c.jcharge = null; say(c, `Lost the line to ${c.jumpTo.name}: jump cancelled`, 2.5); }
+    else if (jc && jc.block) { c.jcharge = null; say(c, `${jc.block.name} came between: jump cancelled`, 2.5); }
   }
   if (c.jcharge != null) {
     c.jcharge += dt;

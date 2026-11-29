@@ -237,6 +237,10 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 - With the orbit lines (O), round each world and the star: rings at the heights where its well holds supercruise to the speed of light (4c out, since the well caps it at a quarter of your height a second) and to a tenth of it, and dashed, the lowest supercruise holds before it drops you. Drawn as the shell's edge as seen from where you are; a ring you're inside isn't drawn; the target's are brighter.
 
+### Lining up a jump (2026-11-29)
+
+- A jump needs the ship facing the destination star, where the sky shows it (within about 7° to start the charge, 12° to keep it), with nothing on the line: a world, the star or the station in the way blocks it, and you fly round it. The HUD's jump marker (a diamond, or a rim arrow) is amber off the line, green on it, red when something's in the way, and the prompt says how far off you are or what's blocking.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

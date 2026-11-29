@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3 } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN } from '../flight/craft.js';
 import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
@@ -594,6 +594,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene;
     session.t += dt;
     sc.t = session.t;
+    const jt = session.ship.jumpTo;
+    if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, JUMP_RANGE_LY + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
     advance(sc, session.mt0 + session.t);
     // the mission signals a ship can drop out right beside
     sc.signals = missionsHere().filter((m) => m.kind === 'salvage' && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: 'Canister signal' }));
@@ -1084,7 +1086,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (c.dock && c.mode === 'normal') o.prompts.push(`Y DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
       if (c.mode === 'normal' && !session.ap && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push('G REQUEST DOCKING');
       if (c.jcharge != null) o.prompts.push('K CANCEL THE JUMP');
-      else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) o.prompts.push(`K JUMP TO ${c.jumpTo.name.toUpperCase()}`);
+      else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) {
+        const jc = jumpCheck(sc, c), nm = c.jumpTo.name.toUpperCase();
+        if (!jc || (jc.off <= JUMP_ALIGN && !jc.block)) o.prompts.push(`K JUMP TO ${nm}`);
+        else if (jc.off > JUMP_ALIGN) o.prompts.push(`FACE ${nm} TO JUMP: ${Math.round((jc.off * 180) / Math.PI)} DEG OFF`);
+        else o.prompts.push(`${jc.block.name.toUpperCase()} IN THE WAY: FLY ROUND IT`);
+      }
+      // the jump marker: where the star is, and whether the way to it is clear
+      if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name }; }
       const ceil = scCeiling(sc, cw);
       if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR SUPERCRUISE` : c.gear ? 'L GEAR UP, THEN J SUPERCRUISE' : 'J SUPERCRUISE');
       if (c.mode === 'super') o.prompts.push('J DROP TO NORMAL SPACE');
@@ -1150,8 +1159,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const note = (s) => { panel.note = s; panel.noteUntil = now() + 2.5; };
   function setJump(s) {
     if (!s.reach) return say(`${s.name} is out of the drive's reach (${JUMP_RANGE_LY} ly)`, 2.5);
-    session.ship.jumpTo = { id: s.id, name: s.name, d: s.d, fuel: s.fuel, cls: s.cls };
-    say(`Jump target: ${s.name}, ${s.d.toFixed(1)} ly. K to jump`, 3);
+    session.ship.jumpTo = { id: s.id, name: s.name, d: s.d, fuel: s.fuel, cls: s.cls, dir: jumpDir(session.scene.sys.pos, s.pos) };
+    say(`Jump target: ${s.name}, ${s.d.toFixed(1)} ly. Face its marker, then K`, 3);
   }
   function panelKey(k) {
     if (panel.kind === 'galaxy') {

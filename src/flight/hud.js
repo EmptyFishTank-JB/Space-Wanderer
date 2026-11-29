@@ -233,6 +233,15 @@ export function drawHud(ctx, o) {
   }
   if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
   for (const mk of o.marks || []) { const s = screenOf(cam, mk.p); if (!s.on) continue; const x = Math.round(s.x), y = Math.round(s.y); for (const [dx, dy] of [[0, -3], [-3, 0], [3, 0], [0, 3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(ctx, [240, 170, 110], x + dx, y + dy, 0.9); text(ctx, mk.label.toUpperCase().slice(0, 20), x + 6, y - 2, [240, 170, 110], 0.8); }
+  // the jump: a diamond where the star is, green when you face it with the way clear, red with something in the way
+  if (o.jump) {
+    const s = screenOf(cam, v3.add(cam.p, v3.mul(o.jump.dir, 1e7))), col = o.jump.block ? RED : o.jump.aligned ? GREEN : AMBER;
+    if (s.on) {
+      for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2; line(ctx, col, s.x + Math.cos(a) * 5, s.y + Math.sin(a) * 5, s.x + Math.cos(a + Math.PI / 2) * 5, s.y + Math.sin(a + Math.PI / 2) * 5, 0.9); }
+      const lab = o.jump.block ? `${o.jump.block.toUpperCase()} IN THE WAY` : `JUMP ${o.jump.name.toUpperCase()}`;
+      text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + 8, col, 0.85);
+    } else rimArrow(ctx, s.a, col, 'JUMP');
+  }
   if (o.home) { const s = screenOf(cam, o.home.p); if (s.on) brackets(ctx, s.x, s.y, 5, GREEN, 0.8); else rimArrow(ctx, s.a, GREEN, o.home.label); }
 
   // ── the scanner: what's near, in a flat ellipse below the view ──
