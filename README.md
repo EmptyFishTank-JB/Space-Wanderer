@@ -93,6 +93,22 @@ actually is, so you can leave the helm and walk the ship in supercruise, or sit
 on a pad and look out at the hangar. `Q` at the helm hands it back to the
 autopilot.
 
+Docking can be left to the ship. With the docking computer on (it is from new;
+`Y` switches it off and on), once a station has given you a pad and you're
+within 8 km in normal space, it takes over:
+- out to a hold point on the station's axis
+- turned square to the slot and rolling with it
+- down the axis and through the tunnel
+- over your pad and gently down onto it, gear down
+
+When you launch, it lifts you off, turns you about and flies you out through
+the slot to a few km clear, then hands the controls back. Fly it yourself and
+the station helps you judge the distance:
+- a corridor of beacons running in toward the slot every 250 m out to 3 km,
+  turning with it, green to the left and red to the right
+- the slot marker gives its distance and how fast you're closing
+- a readout gives the distance to the hull once you're within 3 km
+
 The system is lived in. Every couple of minutes a ship drops in from
 hyperspace, supercruises to the station, flies the slot and sets down on a pad.
 It stays a while, then leaves and jumps out, and the station's traffic control
@@ -174,6 +190,7 @@ its price and get half the old one's price back:
 | `L` | landing gear (skids) | |
 | `J` | frame-shift drive: into supercruise, and out again | |
 | `G` | ask the station (within 8 km), or the settlement below, for a pad | |
+| `Y` | the docking computer on or off | |
 | `N`, `Shift`+`N` | next, previous target | next target |
 | `1`, `2`, `3` | the navigation list, the system map, the galaxy map (↑ ↓ to pick, `Enter` to target or set the jump) | the same |
 | `K` | hyperspace jump to the star set on the galaxy map (again to cancel the charge) | |

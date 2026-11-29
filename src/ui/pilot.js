@@ -24,6 +24,7 @@ import { neighbors, systemName } from '../space/galaxy.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
+import { dockingStep } from '../flight/autopilot.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -40,7 +41,7 @@ import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
 
 const HELP = {
-  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  N TARGET', 'CLICK OR B FIRE  RIGHT-CLICK TARGET AHEAD  Z THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
+  ship: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L GEAR', 'J SUPERCRUISE IN/OUT  G REQUEST DOCKING  Y DOCK COMPUTER', 'CLICK OR B FIRE  RIGHT-CLICK TARGET AHEAD  Z THREAT', '1 NAVIGATION  2 SYSTEM MAP  3 GALAXY MAP  K JUMP', 'O ORBITS  V VIEW  ENTER SERVICES  H HELP  ESC LEAVE'],
   skiff: ['MOUSE/ARROWS PITCH, YAW  A/D ROLL  W/S THROTTLE  X STOP', 'Q/E SLIDE  SPACE/C UP, DOWN  TAB BOOST  L SKIDS', 'R DOCK WITH THE SHIP (UNDER ITS BAY)  N TARGET', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
   rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'R STOW (AT THE SHIP\'S LIFT)  N TARGET', '1 NAVIGATION  2 MAP  V VIEW  H HELP  ESC LEAVE (AT THE SHIP)'],
 };
@@ -376,13 +377,32 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
     }
     const wasAt = session.at, sh = session.ship;
+    // the docking computer: when it's on, it takes the ship in once a pad is given, and out on launch
+    session.ap = null;
+    if (profile.dockComputer !== false && sc.station) {
+      if (sh.mode === 'docked' && (pending.launch || (me === sh && (keys.has('w') || keys.has(' '))))) sh.undock = true;
+      const near = sh.fr.kind === 'station' || v3.len(v3.sub(W(sh).p, sc.station.c)) < 8.5;
+      if ((sh.dock && near && sh.mode === 'normal') || sh.undock) {
+        const ap = dockingStep(sc, sh, dt);
+        if (ap) {
+          session.ap = ap.phase;
+          if (ap.done) { comm(sc.station.name, 'You are clear. The controls are yours. Fly safe.'); session.ap = null; }
+          else if (ap.phase !== session.apWas) { if (!session.apWas) comm('Docking computer', sh.undock ? 'Taking you out.' : 'Engaged. Taking you in. Y to fly it yourself.'); }
+          session.apWas = session.ap;
+          if (!ap.done) { session.apInput = ap.input; }
+        }
+      }
+    }
+    if (!session.ap) session.apWas = null;
     for (const kind of ['ship', 'skiff', 'rover']) {
       const c = session[kind];
       if (!c) continue;
       if (c.launch) { launchStep(c, dt); continue; }
-      const inp = c === me ? { ...input(kind, dt), sc: pending.sc, gear: pending.gear, launch: pending.launch, jump: pending.jump } : IDLE;
+      let inp = c === me ? { ...input(kind, dt), sc: pending.sc, gear: pending.gear, launch: pending.launch, jump: pending.jump } : IDLE;
+      if (c === sh && session.ap) inp = { ...session.apInput, sc: false, jump: false, launch: false };
       flyStep(sc, c, inp, dt);
     }
+    if (sh.mode === 'docked') sh.undock = false;
     pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false;
     if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
     if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
@@ -780,8 +800,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
     o.wanted = wantedHere();
+    if (session.ap) o.ap = session.ap;
+    o.dockComputer = profile.dockComputer !== false;
+    if (st && o.slot) {
+      // how far, and how fast you're closing: the station is big enough that its size fools the eye
+      const toSlot = v3.sub(o.slot, cw), d = v3.len(toSlot), vW = dirToWorld(sc, c.fr, c.v);
+      o.slotInfo = { d, closing: v3.dot(vW, v3.mul(toSlot, 1 / (d || 1))) * 1000, hull: Math.max(0, v3.len(v3.sub(cw, st.c)) * 1000 - STATION.R) };
+    }
     // near a world: the pitch ladder, and the altitude gauge with the line supercruise needs
-    if (c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked') {
+    if (c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked' && !(st && v3.len(v3.sub(cw, st.c)) < 20)) {
       const g = scCeiling(sc, cw);
       if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
         o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body };
@@ -793,7 +820,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     if (c.kind === 'ship') {
       if (session.at) o.prompts.push('ENTER SERVICES');
-      if (c.mode === 'docked') o.prompts.push('W OR SPACE LAUNCH');
+      if (c.mode === 'docked') o.prompts.push(profile.dockComputer !== false ? 'W OR SPACE LAUNCH (THE COMPUTER FLIES YOU OUT)' : 'W OR SPACE LAUNCH');
+      if (c.dock && c.mode === 'normal' && !session.ap) o.prompts.push(`Y DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
       if (c.mode === 'normal' && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push('G REQUEST DOCKING');
       if (c.jcharge != null) o.prompts.push('K CANCEL THE JUMP');
       else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) o.prompts.push(`K JUMP TO ${c.jumpTo.name.toUpperCase()}`);
@@ -1014,6 +1042,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (k === 'z') { const me = W(c).p; let best = null, bd = Infinity; for (const f of session.fighters) { const d = v3.len(v3.sub(W(f).p, me)) * (f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } } if (best) setTarget(best.id); else say('No ships about', 1.5); return; }
     if (k === 'g' && c.kind === 'ship') { const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t)); say(r, 4); const who = baseNear(sc, c); comm(who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, '')); }
     if (k === 'n') cycleTarget(shift ? -1 : 1);
+    if (k === 'y' && c.kind === 'ship') { profile.dockComputer = profile.dockComputer === false; if (!profile.dockComputer) { c.undock = false; } save(); say(`Docking computer ${profile.dockComputer ? 'on: it takes you in once you have a pad, and out on launch' : 'off: you fly it in yourself'}`, 3); return; }
     if (k === 'o') { showOrbits = !showOrbits; say(`Orbit lines ${showOrbits ? 'on' : 'off'}`, 1.2); }
     if (k === 'v') { const v = session.views; v[flying] = flying === 'ship' ? (v.ship === 'bridge' ? 'chase' : 'bridge') : v[flying] === 'chase' ? 'cockpit' : 'chase'; say(`View: ${v[flying]}`, 1.2); }
     if (k === 'h' || k === '?') helpUntil = now() < helpUntil ? 0 : now() + 12;

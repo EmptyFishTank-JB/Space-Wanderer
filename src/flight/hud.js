@@ -132,6 +132,7 @@ export function drawHud(ctx, o) {
   if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
   if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
   if (o.wanted) flags.push(['WANTED HERE', RED]);
+  if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
   if (c.kind !== 'rover') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
   // fuel and hull
@@ -217,7 +218,17 @@ export function drawHud(ctx, o) {
     }
   }
   // the slot and the pad, when they matter
-  if (o.slot) { const s = screenOf(cam, o.slot); if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z)), GREEN, 0.9); text(ctx, 'SLOT', s.x - 7, s.y - Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z)) - 8, GREEN); } else rimArrow(ctx, s.a, GREEN, 'SLOT'); }
+  if (o.slot) {
+    const s = screenOf(cam, o.slot), si = o.slotInfo;
+    const lab = si ? `SLOT ${fmtDist(si.d / 1)}` : 'SLOT';
+    if (s.on) {
+      const br = Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z));
+      brackets(ctx, s.x, s.y, br, GREEN, 0.9);
+      text(ctx, lab, s.x - textWidth(lab) / 2, s.y - br - 8, GREEN);
+      if (si) { const cl = `${si.closing >= 0 ? 'CLOSING' : 'OPENING'} ${Math.abs(Math.round(si.closing))} M/S`; text(ctx, cl, s.x - textWidth(cl) / 2, s.y + br + 3, si.closing > Math.max(40, si.d * 1000 * 0.08) ? AMBER : GREEN, 0.85); }
+    } else rimArrow(ctx, s.a, GREEN, lab);
+    if (si && si.hull < 3000) { const hs = `HULL ${Math.round(si.hull)} M`; box(ctx, W / 2 - textWidth(hs) / 2 - 3, 13, textWidth(hs) + 6, 9); text(ctx, hs, W / 2 - textWidth(hs) / 2, 15, si.hull < 300 ? AMBER : GREEN); }
+  }
   if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
   for (const mk of o.marks || []) { const s = screenOf(cam, mk.p); if (!s.on) continue; const x = Math.round(s.x), y = Math.round(s.y); for (const [dx, dy] of [[0, -3], [-3, 0], [3, 0], [0, 3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(ctx, [240, 170, 110], x + dx, y + dy, 0.9); text(ctx, mk.label.toUpperCase().slice(0, 20), x + 6, y - 2, [240, 170, 110], 0.8); }
   if (o.home) { const s = screenOf(cam, o.home.p); if (s.on) brackets(ctx, s.x, s.y, 5, GREEN, 0.8); else rimArrow(ctx, s.a, GREEN, o.home.label); }
