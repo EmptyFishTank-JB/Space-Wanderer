@@ -3,6 +3,8 @@
 // rolling with it, then down the axis, through the tunnel, over the pad and
 // gently onto it, gear down. Out: up off the pad, turned about, along the axis
 // and out through the slot to a few km clear, then the controls are yours.
+// It rolls with the station only where it must, lined up on the slot and
+// inside; out in the open it holds the ship's roll as it is.
 // It steers the ship's attitude at a limited rate and flies by the same
 // thrusters and flight assist you do. Pure: no DOM.
 import { v3, rotate, stationFrame, STATION, PADS } from './world3d.js';
@@ -12,15 +14,15 @@ const HOLD_M = 2600; // the hold point, out along the axis (m)
 const CLEAR_M = 3000;
 const TURN = 0.55; // rad/s the computer turns the ship at
 
-/** Turn a craft's attitude toward a wanted one (in its frame's coordinates), at most `rate` rad/s. */
+/** Turn a craft's attitude toward a wanted one (in its frame's coordinates), at most `rate` rad/s; with no `uWant`, the roll is held. */
 function slew(c, fWant, uWant, rate, dt) {
   const lim = rate * dt;
   let ax = v3.cross(c.f, fWant), s = v3.len(ax), a = Math.atan2(s, v3.dot(c.f, fWant));
   if (s < 1e-9 && v3.dot(c.f, fWant) < 0) { ax = c.u; s = 1; a = Math.PI; }
   if (a > 1e-5) { const ang = Math.min(a, lim), k = v3.mul(ax, 1 / (s || 1)); c.f = rotate(c.f, k, ang); c.r = rotate(c.r, k, ang); c.u = rotate(c.u, k, ang); }
   // then roll about the nose to bring the top round to the wanted up
-  const up = v3.norm(v3.sub(uWant, v3.mul(c.f, v3.dot(uWant, c.f))));
-  const roll = Math.atan2(v3.dot(v3.cross(c.u, up), c.f), v3.dot(c.u, up));
+  const up = uWant ? v3.norm(v3.sub(uWant, v3.mul(c.f, v3.dot(uWant, c.f)))) : c.u;
+  const roll = uWant ? Math.atan2(v3.dot(v3.cross(c.u, up), c.f), v3.dot(c.u, up)) : 0;
   if (Math.abs(roll) > 1e-5) { const ang = Math.sign(roll) * Math.min(Math.abs(roll), lim); c.u = rotate(c.u, c.f, ang); c.r = rotate(c.r, c.f, ang); }
   const ok = (x) => x.every(Number.isFinite);
   if (!ok(c.f) || !ok(c.u)) return Math.PI;
@@ -70,7 +72,8 @@ export function dockingStep(scene, c, dt) {
       Object.assign(input, thrustFor(scene, c, [0, 0, 18], fr));
       slew(c, ax([1, 0, 0]), ax([0, 0, 1]), TURN, dt);
       c.throttle = 0;
-    } else if (q[0] < STATION.L / 2 + 120) {
+    } else if (inSt) {
+      // square to the slot and turning with it, until clear of it
       phase = 'OUT THROUGH THE SLOT';
       const off = slew(c, ax([1, 0, 0]), ax([0, 0, 1]), TURN, dt);
       const lined = Math.abs(q[1]) < 25 && Math.abs(q[2]) < 10 && off < 0.08;
@@ -78,7 +81,7 @@ export function dockingStep(scene, c, dt) {
       Object.assign(input, thrustFor(scene, c, v, fr));
     } else if (q[0] < CLEAR_M) {
       phase = 'CLEARING THE STATION';
-      slew(c, ax([1, 0, 0]), ax([0, 0, 1]), TURN, dt);
+      slew(c, ax([1, 0, 0]), null, TURN, dt); // out of the slot: no more turning with it
       Object.assign(input, thrustFor(scene, c, [200, -q[1] * 0.3, -q[2] * 0.3], fr));
     } else { c.undock = false; return { input, phase: 'DONE', done: true }; }
     if (c.gear && q[0] > STATION.L / 2) input.gear = true;
@@ -94,14 +97,14 @@ export function dockingStep(scene, c, dt) {
   if (c.ap === 'clear') {
     // beside or behind the drum: out in front of it first, keeping clear of the hull
     phase = 'CLEARING THE HULL';
-    slew(c, ax([1, 0, 0]), ax([0, 0, 1]), TURN, dt);
+    slew(c, ax([1, 0, 0]), null, TURN, dt);
     Object.assign(input, thrustFor(scene, c, [150, Math.sign(q[1]) * 20, Math.sign(q[2]) * 20], fr));
     if (q[0] > STATION.L / 2 + 300) c.ap = 'approach';
   } else if (c.ap === 'approach') {
     // out to the hold point on the axis, nose toward it
     phase = 'APPROACH';
     const toHold = v3.sub(hold, q);
-    slew(c, ax(v3.norm(toHold)), ax([0, 0, 1]), TURN, dt);
+    slew(c, ax(v3.norm(toHold)), null, TURN, dt); // the roll to match the slot comes at the hold point
     Object.assign(input, thrustFor(scene, c, toward(q, hold, 240, 0.12), fr));
     if (v3.len(toHold) < 150 || (q[0] < HOLD_M && Math.hypot(q[1], q[2]) < 30)) c.ap = 'line';
   } else if (c.ap === 'line') {
