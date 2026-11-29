@@ -248,3 +248,19 @@ export function drawServices(ctx, svc, ui) {
 }
 
 export { clamp01, css };
+
+/** The pause screen over the game: where you are, that it's saved, and what next. Returns each item's box, for a tap. */
+export function drawPause(ctx, o) {
+  rect(ctx, [0, 0, 0], 0, 0, W, H, 0.55);
+  const w = 196, h = 30 + o.lines.length * 9 + o.items.length * 12, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+  panel(ctx, x, y, w, h, 0.92);
+  text(ctx, o.title || 'PAUSED', x + 8, y + 7, GREEN);
+  o.lines.forEach((l, i) => text(ctx, cut(l, 46), x + 8, y + 18 + i * 9, i === 0 ? WHITE : DIM));
+  const y0 = y + 22 + o.lines.length * 9;
+  return o.items.map((it, i) => {
+    const yy = y0 + i * 12, box = [x + 4, yy - 3, w - 8, 11];
+    if (i === o.sel) rect(ctx, [36, 70, 58], ...box, 0.9);
+    text(ctx, it, x + 10, yy, i === o.sel ? WHITE : GREEN);
+    return box;
+  });
+}

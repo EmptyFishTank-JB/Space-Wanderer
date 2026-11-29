@@ -199,6 +199,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Its rooms: the pad gate (E back aboard), the hall, the contracts office (its terminal opens the mission board), the outfitter (its counter opens outfitting), a bar (a drink for 15 CR and a rumor) and a travelers' lounge.
 - Its people: a bartender, a clerk, the outfitter and travelers, each with a few lines (face one and E). Names, faces and the bar's name come from the station and the seed, so a station is the same every visit.
 
+### The game, saved (2026-11-29)
+
+- Your flight is the game: opening the page goes straight aboard, as you left it. Saved every few seconds, at dockings, landings and jumps, and on leaving the page: the system and its clock (stopped while you're away and while paused), the ship and anything else of yours that's out, the ships about you, the canisters, your target and the comms, and where you stood aboard or on a concourse (`src/flight/savegame.js`, key `terrarium.flight`).
+- Esc while walking pauses: Resume, Help, or Watch the wanderer (the old cameras, where the game waits).
+- The wanderer is kept at `/?wanderer` as it was, for later: its flights are a sandbox and never touch the saved game. Bringing it back into the game (the traveler as crew, the cameras as a view of your own ship) is for later.
+
 ### Still to come
 
 - People at settlements, and on the concourse: people who walk about, a market stall, crew to hire.

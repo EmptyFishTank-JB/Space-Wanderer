@@ -1,7 +1,16 @@
 # Autonomous Deep-Space Terrarium
 
-A passive observation window into the life of a solitary traveler aboard a
-deep-space vessel. Not a game: the viewer never steers anything.
+A retro 3D space game in a 320×180 pixel window: fly your ship through
+systems at their real scale, dock in turning stations, land on worlds, walk
+the ship and the stations' concourses, take work, fight pirates and jump
+between the stars. Opening the page (`/`) takes you straight aboard, where you
+left off: the game saves as you go (see **The game, saved** below).
+
+It began as something else, and that is still here at `/?wanderer`: a passive
+observation window into the life of a solitary traveler aboard a deep-space
+vessel, the ship flying its own voyage in the cameras while the viewer never
+steers anything. That voyage is kept apart from your game for now. The rest
+of this README describes both.
 
 **Status: all 5 phases complete:** life-support simulation and persistence,
 Elite Dangerous-scale spaceflight, the pixel-art observation window, its
@@ -70,6 +79,29 @@ touch screen there is a stick for walking, the right half of the screen to
 look, and buttons for the rest. The tester (`/dev/tester.html`) can walk any
 staged scene the same way.
 
+### The game, saved
+
+Your flight is the game. Opening the page takes you aboard as you left it:
+- the system you were in, and its clock: the planets, the station's turn and
+  the traffic exactly where they were (the world's clock stops while you're
+  away, and while the game is paused)
+- the ship, where it was and what it was doing: docked, landed, in
+  supercruise, mid-jump, with its fuel and hull
+- the skiff, the rover or you in your suit, if they were out, and you at the
+  helm or the wheel if you were there
+- the ships about you, the canisters drifting, your target and the comms
+- where you stood aboard, or on a station's concourse
+
+It saves every few seconds, at each docking, landing and jump, and when you
+leave the page. Your record (credits, rank, standing, missions, the outfit)
+is kept beside it. The first time, the game starts wherever the voyage had
+the ship at that moment.
+
+`Esc` (or Start) while walking pauses the game: the pause screen shows where
+you are and that it's saved, and offers **Resume**, **Help** and **Watch the
+wanderer**, which shows the cameras of the ship's own voyage. Your game waits
+while you watch; `W` or Start takes you back to it.
+
 ### Flying it yourself
 
 Walk up to the helm on the bridge and press `E` to take it. Or go down to the
@@ -87,11 +119,11 @@ and its slot turns with it: roll to match it, fly the tunnel, and set down on
 the pad you were given in the lit hangar you could see through the slot. On a
 world the ground is a mesh with real relief (the same ground the landing gear
 and the rover's wheels stand on), with atmospheres that fill the sky once
-you're down in them. A flight is a sandbox beside the voyage, which carries on
-in the cameras unchanged. While it lasts the ship's windows show where it
-actually is, so you can leave the helm and walk the ship in supercruise, or sit
-on a pad and look out at the hangar. `Q` at the helm hands it back to the
-autopilot.
+you're down in them. The ship's windows show where it actually is, so you
+can leave the helm and walk the ship in supercruise, or sit on a pad and look
+out at the hangar. (At `/?wanderer` a flight is a sandbox beside the voyage
+instead, which carries on in the cameras unchanged; `Q` at the helm hands it
+back to the autopilot, and your saved game is left alone.)
 
 With the ship down on a world you can go outside. In the airlock (the Airlock
 / EVA Bay on the main deck), `E` at the outer hatch takes you out and down its
@@ -331,7 +363,7 @@ src/render/picks.js   what is selectable in the current frame, and what it repor
 src/ui/sound.js       click-to-enable hint, mute toggle
 src/walk/             walking the ship and station concourses: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
-src/flight/           flying in the system yourself — the physics is pure, no DOM
+src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
@@ -561,6 +593,7 @@ oscillators, filters and envelopes. There are no audio files.
 
 ### Persistence
 
+* `localStorage`: your game (`terrarium.flight`, from `src/flight/savegame.js`) and your record (`terrarium.pilot`).
 * `localStorage`: snapshot of the full simulation state (including RNG).
 * IndexedDB: event journal, memories, and system records.
 * Backup export/import via Ctrl+Alt+Shift+E / Ctrl+Alt+Shift+I.

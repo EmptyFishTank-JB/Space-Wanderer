@@ -1,5 +1,8 @@
 // Browser entry point: load data, restore + catch up the traveler, run the
-// sim live at 1:1, persist continuously, and open the observation window.
+// sim live at 1:1, persist continuously, and open the game: your flight,
+// saved as it goes and picked up where you left it, aboard the ship.
+// Append ?wanderer for the voyage as it was, the ship flying itself in the
+// cameras (a flight there is a sandbox and never touches your saved game).
 // Append ?debug to the URL for a developer inspector (not part of the experience).
 import { bootSimulation, LiveRunner } from './sim/index.js';
 import { loadData, fetchJson } from './load.js';
@@ -46,6 +49,7 @@ async function main() {
   const snapshots = new SnapshotStore(pickStorage(), data);
   const journal = await openJournal();
   const params = new URLSearchParams(location.search);
+  const game = !params.has('wanderer');
 
   // while a long absence is caught up the screen stays dark; say so quietly
   const status = Object.assign(document.createElement('div'), { className: 'boot-status' });
@@ -97,20 +101,28 @@ async function main() {
   let walk = null;
   // stepping in from a room camera puts you in that room
   const cameraRoom = () => { const d = renderer.feed && renderer.director.feedDef(renderer.feed); return d && !d.exterior && !d.rover && !d.port && d.room ? d.room : null; };
-  try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, currentRoom: cameraRoom, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
+  // (in the game you come back to wherever you were standing, not the camera's room)
+  try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, currentRoom: game ? null : cameraRoom, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
   renderer.walk = walk;
   // flying the ship, the skiff and the rover yourself, from the walk: E at the helm, in the flyer bay, in the rover bay
-  if (walk) try { renderer.pilot = mountPilot({ canvas, data, ship3d, walk, audio }); } catch (e) { console.warn('terrarium: flying is unavailable', e); }
+  if (walk) try { renderer.pilot = mountPilot({ canvas, data, ship3d, walk, audio, game }); } catch (e) { console.warn('terrarium: flying is unavailable', e); }
   switcher = mountSwitcher({ director: renderer.director, cameras, canvas, telemetry, selection, walk });
   mountSound({ audio });
   renderer.start();
-  if (firstVisit) {
-    // one quiet hint for a first-time viewer, then never again
-    const hint = Object.assign(document.createElement('div'), { className: 'boot-status hint', textContent: 'move the mouse for cameras · W walk the ship · S select things · T telemetry · F fullscreen' });
-    document.body.appendChild(hint);
-    setTimeout(() => hint.classList.add('shown'), 1500);
-    setTimeout(() => hint.classList.remove('shown'), 11000);
-    setTimeout(() => hint.remove(), 14000);
+  const hint = (textContent, secs = 10) => {
+    const el = Object.assign(document.createElement('div'), { className: 'boot-status hint', textContent });
+    document.body.appendChild(el);
+    setTimeout(() => el.classList.add('shown'), 300);
+    setTimeout(() => el.classList.remove('shown'), secs * 1000);
+    setTimeout(() => el.remove(), secs * 1000 + 3000);
+  };
+  // one quiet hint for a first-time viewer of the wanderer, then never again
+  if (firstVisit && !game) hint('move the mouse for cameras · W walk the ship · S select things · T telemetry · F fullscreen', 11);
+  // the game: straight aboard, as you left it (or the first time, where the voyage has the ship)
+  if (game && walk && renderer.pilot) {
+    walk.enter(runner.state);
+    renderer.pilot.resume(runner.state);
+    renderer.pilot.onCameras = () => hint('the wanderer: the ship\'s own voyage, apart from your game · W or Start to go back to it', 9);
   }
 
   // `frozen` stops autosave/pagehide from writing the old voyage over an import in progress
@@ -153,7 +165,7 @@ async function main() {
   // Devtools handle (read-only by convention: the viewer never steers the traveler).
   window.terrarium = { data, runner, journal, renderer, audio, get state() { return runner.state; }, onEvents: (fn) => listeners.add(fn) };
 
-  if (params.has('walk') && walk) walk.enter(runner.state);
+  if (params.has('walk') && walk && !game) walk.enter(runner.state);
 
   if (params.has('debug')) {
     const { mountInspector } = await import('./dev/inspector.js');

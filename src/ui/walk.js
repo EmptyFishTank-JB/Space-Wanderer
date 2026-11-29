@@ -27,7 +27,8 @@ body.walking.touch .walk-touch { display: block; }
 
 export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRoom = null }) {
   // a flight (src/ui/pilot.js) plugs in here: what E and Q can do at the helm and the vehicles, what's outside the windows, and the frame while flying
-  const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null };
+  // leave: asked before stepping out to the cameras; true means it took over (the game pauses instead)
+  const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null, leave: null };
   // the places you can walk: the ship, and (docked) a station's concourse; each its own world, walker and view
   let world = buildWorld(ship3d, data);
   let walker = new Walker(world);
@@ -40,6 +41,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       const w = buildWorld(layout, data);
       w.npcs = layout.npcs || []; w.noHull = true; w.label = layout.name;
       places[name] = { world: w, walker: new Walker(w), view: new WalkView(w, data) };
+      places[name].view.escLabel = places.ship.view.escLabel;
     }
     places[place].walker = walker;
     ({ world, walker, view } = places[name]);
@@ -93,13 +95,15 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     view.helpUntil = performance.now() / 1000 + 9;
     onChange(true);
   }
-  function exit() {
-    if (!on) return;
+  function exit(force = false) {
+    if (!on) return false;
+    if (!force && hooks.leave && hooks.leave()) return 'held';
     on = false;
     keys.clear();
     document.body.classList.remove('walking');
     if (document.pointerLockElement === canvas) document.exitPointerLock();
     onChange(false);
+    return true;
   }
 
   // ── the things in reach: what E and Q would do right now ──
@@ -216,7 +220,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (e.repeat && !['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) return;
     keys.add(k);
     if (k === 'Shift') keys.add('shift');
-    if (k === 'Escape') exit();
+    // the pause screen takes this Escape: nothing else should act on it
+    if (k === 'Escape' && exit() === 'held') { keys.clear(); e.stopImmediatePropagation(); return; }
     if (k === 'e') act(state, 'E');
     if (k === 'q') act(state, 'Q');
     if (k === 'c') walker.toggleCrouch();
@@ -263,7 +268,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     get on() { return on; },
     world, walker, view, hooks, say, setPlace,
     get place() { return place; }, get here() { return places[place]; },
-    enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit() : enter(s || state)),
+    enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit(true) : enter(s || state)),
     /** A different ship to walk (the tester's staged scenes): start again beside the traveler. */
     reset(s) { state = s; placed = false; if (on && s) { nearTraveler(s); placed = true; } },
     /** Keep a handle on the live state (for W to step in before the first walking frame). */
