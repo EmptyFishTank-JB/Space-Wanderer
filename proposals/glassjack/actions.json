@@ -1,0 +1,33 @@
+{
+  "description": "Local Glassjack preview states. Flight and installed equipment use the game systems during integration.",
+  "initial": {
+    "pilot": "FLIGHT",
+    "shutters": "OPEN",
+    "bus": "MAIN",
+    "coolant": "PRIMARY",
+    "life": "CREW",
+    "lighting": "WATCH",
+    "loadout": "SAFE",
+    "sensors": "PASSIVE",
+    "utility": "HEAT SINK",
+    "shield": "BALANCED",
+    "pressure": "CABIN",
+    "inner": "CLOSED",
+    "outer": "CLOSED"
+  },
+  "actions": {
+    "pilot": { "label": "Pilot station", "state": "pilot", "cycle": ["FLIGHT", "TACTICAL", "SYSTEMS"] },
+    "shutters": { "label": "Canopy shutters", "state": "shutters", "cycle": ["OPEN", "CLOSED"] },
+    "breaker": { "label": "Bus isolator", "state": "bus", "cycle": ["MAIN", "AUX"] },
+    "coolant": { "label": "Coolant bypass", "state": "coolant", "cycle": ["PRIMARY", "BYPASS"] },
+    "life_support": { "label": "Atmosphere panel", "state": "life", "cycle": ["CREW", "ECO"] },
+    "lighting": { "label": "Cabin lights", "state": "lighting", "cycle": ["WATCH", "WORK", "NIGHT"] },
+    "loadout": { "label": "Hardpoint bus", "state": "loadout", "cycle": ["SAFE", "STANDBY", "READY"] },
+    "sensors": { "label": "Sensor sweep", "state": "sensors", "cycle": ["PASSIVE", "SWEEP", "TRACK"] },
+    "utility": { "label": "Utility selector", "state": "utility", "cycle": ["HEAT SINK", "COUNTERMEASURES", "ACTIVE SCANNER", "SHIELD BOOSTER"] },
+    "shield": { "label": "Shield bias", "state": "shield", "cycle": ["BALANCED", "FORE", "AFT"] },
+    "inner_hatch": { "label": "Inner pressure hatch", "state": "inner", "cycle": ["CLOSED", "OPEN"] },
+    "cycle_airlock": { "label": "Airlock cycle", "state": "pressure", "cycle": ["CABIN", "VACUUM"] },
+    "outer_hatch": { "label": "Collar hatch", "state": "outer", "cycle": ["CLOSED", "OPEN"] }
+  }
+}
