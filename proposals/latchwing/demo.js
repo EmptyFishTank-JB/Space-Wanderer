@@ -1,4 +1,5 @@
 // Standalone ship proposal viewer. Loads only the files in this folder.
+import { THICKNESS, chamberFaces, hatchLeaves, partFaces } from './structure.js?v=2';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
 const plan = $('plan').getContext('2d');
@@ -14,7 +15,7 @@ const lerp = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
 const at = (a, z) => [a[0], a[1], z];
 
 async function load(name) {
-  const response = await fetch(name);
+  const response = await fetch(`${name}?v=2`);
   if (!response.ok) throw new Error(`Could not load ${name}`);
   return response.json();
 }
@@ -23,11 +24,14 @@ const VERTEX = `
 attribute vec3 aPosition;
 attribute vec2 aUV;
 attribute float aShade;
-uniform vec3 uEye,uRight,uUp,uForward,uOffset;
+uniform vec3 uEye,uRight,uUp,uForward,uOffset,uPivot;
+uniform vec2 uTurn;
 varying vec2 uv;
 varying float shade;
 void main() {
-  vec3 p = aPosition + uOffset - uEye;
+  vec3 q = aPosition - uPivot;
+  vec2 xy = vec2(q.x*uTurn.x - q.y*uTurn.y, q.x*uTurn.y + q.y*uTurn.x);
+  vec3 p = vec3(xy,q.z) + uPivot + uOffset - uEye;
   float z = dot(p,uForward);
   gl_Position = vec4(dot(p,uRight)*0.81,dot(p,uUp)*1.44,1.0008*z-0.13,z);
   uv = aUV;
@@ -95,7 +99,7 @@ function renderer(materials) {
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.viewport(0, 0, canvas.width, canvas.height);
   const loc = (s) => gl.getUniformLocation(program, 'u' + s);
-  const un = Object.fromEntries(['Eye', 'Right', 'Up', 'Forward', 'Offset', 'Light', 'Glow', 'Alpha', 'Tint'].map((s) => [s, loc(s)]));
+  const un = Object.fromEntries(['Eye', 'Right', 'Up', 'Forward', 'Offset', 'Pivot', 'Turn', 'Light', 'Glow', 'Alpha', 'Tint'].map((s) => [s, loc(s)]));
   const attrs = ['Position', 'UV', 'Shade'].map((s) => gl.getAttribLocation(program, 'a' + s));
   attrs.forEach((a) => gl.enableVertexAttribArray(a));
 
@@ -114,7 +118,7 @@ function renderer(materials) {
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tile);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
-    tex.set(id, { image, glow: material.emissive || 0, scale: 1 / (material.tileMeters || 1), fit: material.projection === 'fit' });
+    tex.set(id, { image, glow: material.emissive || 0, scale: 1 / (material.tileMeters || 1), fit: material.projection === 'fit', alpha: material.alpha ?? (id === 'glass' ? .3 : 1) });
   }
 
   function build(faces) {
@@ -157,14 +161,19 @@ function renderer(materials) {
     gl.uniform3fv(un.Forward, camera.forward);
     gl.uniform1f(un.Light, light);
     gl.uniform3fv(un.Tint, tint);
-    const batches = entries.flatMap(({ mesh, offset = [0, 0, 0] }) => mesh.map((b) => ({ ...b, offset })));
+    const batches = entries.flatMap(({ mesh, offset = [0,0,0], pivot = [0,0,0], turn = 0 }) => {
+      const rotation = [Math.cos(turn), Math.sin(turn)];
+      return mesh.map((b) => ({ ...b, offset, pivot, rotation }));
+    });
     for (const transparent of [false, true]) {
       gl.depthMask(!transparent);
       for (const b of batches) {
-        if ((b.material === 'glass') !== transparent) continue;
+        if ((tex.get(b.material).alpha < 1) !== transparent) continue;
         gl.uniform3fv(un.Offset, b.offset);
+        gl.uniform3fv(un.Pivot, b.pivot);
+        gl.uniform2fv(un.Turn, b.rotation);
         gl.uniform1f(un.Glow, tex.get(b.material).glow);
-        gl.uniform1f(un.Alpha, transparent ? 0.37 : 1);
+        gl.uniform1f(un.Alpha, tex.get(b.material).alpha);
         gl.bindTexture(gl.TEXTURE_2D, tex.get(b.material).image);
         gl.bindBuffer(gl.ARRAY_BUFFER, b.buffer);
         gl.vertexAttribPointer(attrs[0], 3, gl.FLOAT, false, 24, 0);
@@ -183,18 +192,6 @@ function faceShade(n) {
   return 0.65 + Math.abs(n[0]) * 0.10 + Math.abs(n[1]) * 0.04 + Math.abs(n[2]) * 0.22;
 }
 
-function boxFaces(part) {
-  if (!part.box) return [part];
-  const [x0, y0, z0, x1, y1, z1] = part.box;
-  const points = [[x0,y0,z0],[x1,y0,z0],[x1,y1,z0],[x0,y1,z0],[x0,y0,z1],[x1,y0,z1],[x1,y1,z1],[x0,y1,z1]];
-  return [[0,3,2,1],[4,5,6,7],[0,1,5,4],[1,2,6,5],[2,3,7,6],[3,0,4,7]].map((face) => ({
-    material: part.material,
-    vertices: face.map((i) => points[i]),
-    shade: part.shade,
-    scale: part.scale
-  }));
-}
-
 function wall(a, b, bottom, top, material, shade, scale) {
   return { material, shade, scale, vertices: [at(a, bottom), at(b, bottom), at(b, top), at(a, top)] };
 }
@@ -205,45 +202,6 @@ function segmentRange(a, b, [p, q]) {
   const t = [p, q].map((x) => dot(sub(x, a), d) / dd);
   if (t.some((x, i) => x < -0.0001 || x > 1.0001 || len(sub(lerp(a, b, x), [p, q][i])) > 0.001)) return null;
   return t.sort((x, y) => x - y).map((x) => m(x, 0, 1));
-}
-
-function chamberFaces(room, portals, windows) {
-  const { outline, floor, ceiling, floorMaterial, wallMaterial } = room;
-  const faces = [
-    { material: floorMaterial, vertices: outline.map((p) => at(p, floor)), shade: .85, scale: .90 },
-    { material: 'graphite', vertices: outline.map((p) => at(p, ceiling)), shade: .75 },
-  ];
-  outline.forEach((a, i) => {
-    const b = outline[(i + 1) % outline.length];
-    const holes = [...portals.filter((p) => p.a === room.id || p.b === room.id), ...windows.filter((p) => p.room === room.id)]
-      .map((p) => ({ ...p, range: segmentRange(a, b, p.segment) }))
-      .filter((p) => p.range)
-      .sort((p, q) => p.range[0] - q.range[0]);
-    // Offset shared faces into their rooms so adjacent surface textures don't fight for the same pixels.
-    const edge = unit(sub(b, a));
-    const inward = [(edge[1]) * .004, (-edge[0]) * .004];
-    const signedArea = outline.reduce((s, p, k) => { const q = outline[(k + 1) % outline.length]; return s + p[0] * q[1] - p[1] * q[0]; }, 0);
-    const pAt = (t) => lerp(a, b, t).map((x, k) => x + inward[k] * Math.sign(-signedArea));
-    let cursor = 0;
-    const add = (start, end, low, high, mat = wallMaterial) => {
-      if (end - start > .001 && high - low > .001) faces.push(wall(pAt(start), pAt(end), low, high, mat, undefined, .74));
-    };
-    for (const p of holes) {
-      const [first, last] = p.range;
-      const bottom = p.bottom ?? floor;
-      const top = p.top ?? p.height;
-      add(cursor, first, floor, ceiling);
-      add(first, last, floor, bottom);
-      add(first, last, top, ceiling);
-      if (p.top != null && !p.opening) add(first, last, bottom, top, 'glass');
-      // Helm-side seal, portal sill, and upper edge.
-      add(first, last, top, Math.min(ceiling, top + .065), 'steel');
-      add(first, last, Math.max(floor, bottom - .065), bottom, 'steel');
-      cursor = last;
-    }
-    add(cursor, 1, floor, ceiling);
-  });
-  return faces;
 }
 
 function contains(poly, x, y) {
@@ -276,39 +234,74 @@ async function main() {
   const walker = { ...spawn, pitch: spawn.pitch || 0 };
   const orrery = { yaw: -.57, pitch: .32, distance: 14, target: [.10, 0, .8] };
   const windows = g.windows || [];
-  const outer = { room: 'airlock', segment: g.landmarks.outerHatchSegment, bottom: .12, top: g.landmarks.outerHatchHeight, opening: true };
-  const hull = { mesh: gl.build(g.exterior.flatMap(boxFaces)) };
+  const outer = {
+    room: 'airlock', outer: true, segment: g.landmarks.outerHatchSegment,
+    outerSegment: g.landmarks.outerHatchOuterSegment,
+    bottom: g.landmarks.outerHatchBottom ?? .12, top: g.landmarks.outerHatchHeight,
+  };
+  const openings = [...windows.map((p) => ({ ...p, window: true })), outer];
+  const roomEyes = Object.fromEntries(g.rooms.map((r) => {
+    const center = r.outline.reduce((sum, [x,y]) => [sum[0]+x/r.outline.length,sum[1]+y/r.outline.length], [0,0]);
+    return [r.id, [...center,r.floor+1.58]];
+  }));
+  roomEyes.cockpit = g.landmarks.pilotEye;
+  const cabinFaces = (parts) => parts.flatMap((p) => partFaces(p.vertices
+    ? { depth: .024, facing: roomEyes[p.room], ...p }
+    : p));
+  const outerParts = new Set(g.landmarks.outerHatchExteriorParts);
+  const hull = { mesh: gl.build(g.exterior.filter((p) => !outerParts.has(p.id)).flatMap(partFaces)) };
+  const collarDoor = {
+    mesh: gl.build(g.exterior.filter((p) => outerParts.has(p.id)).flatMap(partFaces)),
+    pivot: g.landmarks.outerHatchHinge || [-7.10,.98,0],
+    turn: 0,
+  };
   const moving = new Set(['gantry_bridge','gantry_carriage','gantry_drop','gantry_hook','gantry_hook_tip','clamp_jaw_0','clamp_jaw_1']);
   const panels = {
-    center_flight_display: ['pilot', {TRIM:'instrument_trim', APPROACH:'instrument_approach', DIAGNOSTIC:'instrument_diagnostic'}],
-    chart_map: ['nav', {LOCAL:'instrument_nav', SALVAGE:'instrument_manifest', ROUTE:'instrument_route'}],
-    life_support_screen: ['life', {CREW:'cyan', ECO:'nav_green', PURGE:'amber'}],
-    pressure_gauge: ['pressure', {CABIN:'cyan', VACUUM:'amber'}],
-    coolant_gauge: ['coolant', {PRIMARY:'cyan', BYPASS:'amber'}],
+    center_flight_display: ['pilot', {TRIM:'instrument_trim', APPROACH:'instrument_approach', DIAGNOSTIC:'instruments_diagnostics'}],
+    chart_map: ['nav', {LOCAL:'instruments_nav', SALVAGE:'instrument_manifest', ROUTE:'instrument_route'}],
+    life_support_screen: ['life', {CREW:'instruments_air', ECO:'nav_green', PURGE:'instrument_diagnostic'}],
+    pressure_gauge: ['pressure', {CABIN:'instruments_lock', VACUUM:'instrument_diagnostic'}],
+    coolant_gauge: ['coolant', {PRIMARY:'instruments_thermal', BYPASS:'instrument_diagnostic'}],
   };
   const furnishings = g.interior.filter((p) => !moving.has(p.id) && !panels[p.id]);
-  const aboard = { mesh: gl.build([...g.rooms.flatMap((room) => chamberFaces(room, g.portals, [...windows, outer])), ...furnishings.flatMap(boxFaces)]) };
+  const aboard = { mesh: gl.build([...g.rooms.flatMap((room) => chamberFaces(room, g.portals, openings)), ...cabinFaces(furnishings)]) };
   const cranes = {
-    mesh: gl.build(g.interior.filter((p) => moving.has(p.id) && p.id.startsWith('gantry')).flatMap(boxFaces)),
+    mesh: gl.build(g.interior.filter((p) => moving.has(p.id) && p.id.startsWith('gantry')).flatMap(partFaces)),
     offset: [0, 0, 0],
   };
   const jaws = {
-    mesh: gl.build(g.interior.filter((p) => p.id.startsWith('clamp_jaw')).flatMap(boxFaces)),
+    mesh: gl.build(g.interior.filter((p) => p.id.startsWith('clamp_jaw')).flatMap(partFaces)),
     offset: [0, 0, 0],
   };
   const panelMeshes = g.interior.filter((p) => panels[p.id]).map((p) => {
     const [key, modes] = panels[p.id];
     return [key, Object.fromEntries(Object.entries(modes).map(([mode, material]) =>
-      [mode, { mesh: gl.build(boxFaces({ ...p, material })) }]))];
+      [mode, { mesh: gl.build(cabinFaces([{ ...p, material }])) }]))];
   });
-  const outerDoor = { mesh: gl.build([wall(...outer.segment, outer.bottom, outer.top, 'teal')]) };
-  const doors = g.portals.filter((p) => isHatch(p)).map((p) => [p, { mesh: gl.build([wall(...p.segment, 0, p.height, 'steel')]) }]);
-  const blinds = { mesh: gl.build(windows.filter((w) => w.room === 'cockpit').map((w) => wall(...w.segment, w.bottom, w.top, 'teal'))) };
+  const hatch = g.portals.find(isHatch);
+  const doors = [
+    { key: 'inner', progress: 0, parts: doorParts(hatch, THICKNESS.pressureDoor, 'brushed_panel') },
+    { key: 'outer', progress: 0, parts: [] },
+  ];
+  function doorParts(p, width, material) {
+    return hatchLeaves(p, width, material).map(({ faces, travel }) => ({ mesh: gl.build(faces), travel, offset: [0,0,0] }));
+  }
+  const blinds = { mesh: gl.build(windows.filter((w) => w.room === 'cockpit').flatMap((w) =>
+    partFaces({ ...wall(...w.segment,w.bottom,w.top,'teal'), depth:.055,edgeMaterial:'terminal_trim' }))) };
+  const passage = g.rooms.flatMap((room) => room.outline.flatMap((a, i) => {
+    const b = room.outline[(i + 1) % room.outline.length];
+    const holes = g.portals.filter((p) => p.a === room.id || p.b === room.id)
+      .map((p) => segmentRange(a,b,p.segment)).filter(Boolean).sort((p,q) => p[0]-q[0]);
+    if (!holes.length) return [];
+    const ends = [0,...holes.flat(),1];
+    return ends.flatMap((v,k) => k%2 === 0 && ends[k+1]-v > .001
+      ? [[lerp(a,b,v),lerp(a,b,ends[k+1])]] : []);
+  }));
   const blockers = g.interior.filter((p) => p.solid === true && p.box && p.box[2] < 1.68 && p.box[5] > .12);
   const lamps = Object.fromEntries(g.interactions.map((a) => {
     const [x,y,z] = a.point;
     const b = [x-.035,y-.035,z-.035,x+.035,y+.035,z+.035];
-    const lights = ['cyan','amber'].map((material) => ({ mesh: gl.build(boxFaces({ box: b, material })) }));
+    const lights = ['cyan','amber'].map((material) => ({ mesh: gl.build(partFaces({ box: b, material, bevel: false })) }));
     return [a.id, lights];
   }));
   let mode = ({ hull: 'orbit', helm: 'helm' })[params.get('view')] || 'walk';
@@ -335,6 +328,7 @@ async function main() {
     for (const [u,v] of [[0,0],[r,0],[-r,0],[0,r],[0,-r],[r*.707,r*.707],[-r*.707,r*.707],[r*.707,-r*.707],[-r*.707,-r*.707]]) {
       if (!findRoom(x + u, y + v)) return false;
     }
+    if (passage.some((line) => distanceToSegment(x,y,line) < r + THICKNESS.partition*.5)) return false;
     return !blockers.some(({ box: [x0,y0,,x1,y1] }) => x > x0-r && x < x1+r && y > y0-r && y < y1+r);
   }
 
@@ -345,9 +339,9 @@ async function main() {
     if (past?.id !== next?.id) {
       const doorway = g.portals.find((p) => ((p.a === next.id && p.b === past.id) || (p.a === past.id && p.b === next.id))
         && distanceToSegment(nx, ny, p.segment) < .10 && p.segment.every((point) => len(sub([nx, ny], point)) > .22));
-      if (!doorway || (isHatch(doorway) && state.inner !== 'OPEN')) return;
+      if (!doorway || (isHatch(doorway) && doors[0].progress < .92)) return;
     }
-    if (state.inner !== 'OPEN' && doors.some(([p]) => distanceToSegment(nx, ny, p.segment) < .18)) return;
+    if (doors[0].progress < .92 && distanceToSegment(nx, ny, hatch.segment) < .29) return;
     walker.x = nx;
     walker.y = ny;
   }
@@ -384,8 +378,10 @@ async function main() {
     if (id === 'crane' && state.clamp === 'LOCKED') return 'Release the cargo clamp before moving the carriage.';
     if (id === 'cargo_clamp' && state.crane !== 'PARKED') return 'Park the carriage before setting the cargo clamp.';
     if (id === 'breaker' && state.bus === 'MAIN' && state.crane !== 'PARKED') return 'Park the carriage before transferring the bus.';
+    if (id === 'inner_hatch' && state.inner === 'OPEN' && distanceToSegment(walker.x,walker.y,hatch.segment) < .32) return 'Step clear of the pressure door.';
     if (id === 'inner_hatch' && (state.pressure !== 'CABIN' || state.outer !== 'CLOSED')) return 'Equalize to cabin pressure and close the collar first.';
     if (id === 'cycle_airlock' && (state.inner !== 'CLOSED' || state.outer !== 'CLOSED')) return 'Close both hatches before equalizing.';
+    if (id === 'cycle_airlock' && doors.some((d) => d.progress > .03)) return 'Wait for both hatches to finish closing.';
     if (id === 'outer_hatch' && (state.pressure !== 'VACUUM' || state.inner !== 'CLOSED')) return 'Seal the inner hatch and cycle to vacuum first.';
     return '';
   }
@@ -415,7 +411,7 @@ async function main() {
     const bounds = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
       Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
     const scale = Math.min((w-20)/(bounds[2]-bounds[0]), (h-14)/(bounds[3]-bounds[1]));
-    const map = (x,y) => [w/2+(x-(bounds[0]+bounds[2])/2)*scale, h/2-(y-(bounds[1]+bounds[3])/2)*scale];
+    const map = (x,y) => [w/2+(x-(bounds[0]+bounds[2])/2)*scale, h/2+(y-(bounds[1]+bounds[3])/2)*scale];
     plan.fillStyle = '#1c2929';
     plan.fillRect(0,0,w,h);
     for (const r of g.rooms) {
@@ -427,8 +423,16 @@ async function main() {
       plan.strokeStyle = '#6d8885';
       plan.stroke();
     }
+    plan.strokeStyle = '#75b9c1';
+    for (const p of windows) {
+      plan.beginPath();
+      plan.moveTo(...map(...p.segment[0]));
+      plan.lineTo(...map(...p.segment[1]));
+      plan.stroke();
+    }
     plan.strokeStyle = '#d8b379';
     for (const p of g.portals) {
+      plan.strokeStyle = isHatch(p) && state.inner === 'CLOSED' ? '#c98355' : '#d8b379';
       plan.beginPath();
       plan.moveTo(...map(...p.segment[0]));
       plan.lineTo(...map(...p.segment[1]));
@@ -437,10 +441,15 @@ async function main() {
     const [u,v] = map(walker.x, walker.y);
     plan.fillStyle = '#ffca72';
     plan.fillRect(u-2,v-2,4,4);
+    plan.strokeStyle = '#ffca72';
     plan.beginPath();
     plan.moveTo(u,v);
-    plan.lineTo(u+8*Math.cos(walker.yaw),v-8*Math.sin(walker.yaw));
+    const head = map(walker.x + Math.cos(walker.yaw)*1.1, walker.y + Math.sin(walker.yaw)*1.1);
+    plan.lineTo(...head);
     plan.stroke();
+    plan.fillStyle = '#c2cfc2';
+    plan.font = '9px monospace';
+    plan.fillText('FWD →',w-36,11);
   }
 
   function look(dx, dy) {
@@ -515,10 +524,16 @@ async function main() {
       if (dy) walkBy(0,dy);
     }
     const room = findRoom(walker.x,walker.y);
+    for (const d of doors) {
+      d.progress += ((state[d.key] === 'OPEN' ? 1 : 0)-d.progress)*Math.min(1,dt*7.5);
+      for (const part of d.parts) part.offset = part.travel.map((n) => n*d.progress);
+    }
+    collarDoor.turn = -1.60 * doors[1].progress;
+    const movingDoors = [...doors[0].parts,collarDoor];
     if (mode === 'orbit') {
       const { yaw,pitch,distance,target } = orrery;
       const eye = [target[0]+distance*Math.cos(yaw)*Math.cos(pitch),target[1]+distance*Math.sin(yaw)*Math.cos(pitch),target[2]+distance*Math.sin(pitch)];
-      gl.frame(cameraAt(eye,yaw+Math.PI,-pitch),[hull],1.14,[1,.98,.93]);
+      gl.frame(cameraAt(eye,yaw+Math.PI,-pitch),[hull,aboard,...movingDoors],1.14,[1,.98,.93]);
       $('position').textContent = 'Exterior inspection';
       $('message').textContent = 'Salvage jaw · service spine · twin drive nacelles';
     } else {
@@ -533,9 +548,7 @@ async function main() {
       craneOffset += (({ PARKED:travel.from, INBOARD:travel.to * .45, OUTBOARD:travel.to }[state.crane])-craneOffset)*Math.min(1,dt*4);
       cranes.offset[travel.axis === 'x' ? 0 : 1] = craneOffset;
       jaws.offset[1] = state.clamp === 'RELEASED' ? -.15 : 0;
-      const entries = [aboard,cranes,jaws,...panelMeshes.map(([key, modes]) => modes[state[key]])];
-      if (state.outer === 'CLOSED') entries.push(outerDoor);
-      if (state.inner === 'CLOSED') entries.push(...doors.map(([, mesh]) => mesh));
+      const entries = [hull,aboard,cranes,jaws,...movingDoors,...panelMeshes.map(([key, modes]) => modes[state[key]])];
       if (state.shutters === 'CLOSED') entries.push(blinds);
       for (const a of g.interactions) entries.push(lamps[a.id][interlock(a.action) ? 1 : 0]);
       gl.frame(camera,entries,light,tint);
@@ -543,7 +556,7 @@ async function main() {
       const status = mode === 'helm' ? {
         TRIM: `TRIM · Gear down · Service bus ${state.bus.toLowerCase()}`,
         APPROACH: `APPROACH · Collar ${state.outer.toLowerCase()} · Gantry ${state.crane.toLowerCase()}`,
-        DIAGNOSTIC: `DIAGNOSTIC · Coolant ${state.coolant.toLowerCase()} · Recycler ${state.life.toLowerCase()}`
+        DIAGNOSTIC: `DIAGNOSTIC · Coolant ${state.coolant.toLowerCase()} · Recycler ${state.life.toLowerCase()} · ${g.landmarks.mounts.filter((m) => m.weaponRated && !m.installed).length} spare mounts`
       }[state.pilot] : recent;
       if ($('position').textContent !== title) $('position').textContent = title;
       if ($('message').textContent !== status) $('message').textContent = status;
@@ -561,7 +574,7 @@ async function main() {
 
   $('message').textContent = recent;
   // Read-only values for preview acceptance checks and screenshots.
-  window.latchwing = () => ({ mode, room: findRoom(walker.x, walker.y)?.id, x: walker.x, y: walker.y, yaw: walker.yaw, target: selected?.action, state: { ...state } });
+  window.latchwing = () => ({ mode, room: findRoom(walker.x, walker.y)?.id, x: walker.x, y: walker.y, yaw: walker.yaw, target: selected?.action, mapHeading: [Math.cos(walker.yaw), Math.sin(walker.yaw)], state: { ...state } });
   requestAnimationFrame(paint);
 }
 
