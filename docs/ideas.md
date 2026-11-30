@@ -425,6 +425,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Fixed with it: the body cache was keyed by the seed alone, so the same seed asked for with another role or faction got the first body back. It's keyed by role, faction and build too now, and so are its sprites.
 - To come: the Ossuar as the enemy in infested derelicts, with the first-person missions.
 
+### Eight kinds of station (2026-11-30)
+
+- `src/flight/stationtypes.js`: drum, twin-wheel, pylon ring, spire, refinery orb, habitat cylinder, asteroid base and patchwork, each an original take on a station people know (Elite's Coriolis and asteroid bases, 2001's wheel station, Deep Space Nine, Sevastopol and Spacedock, a battle moon, an O'Neill cylinder and Babylon 5, Outer Wilds and No Man's Sky). Each has a name and line of its own, a reach (km: what can hit it, and what a jump's line of sight is blocked by), and solid shapes outside the drum: torus, cylinder, sphere, ellipsoid, box, capsule (`solidHit`).
+- Every station docks by the same drum, slot, tunnel and hangar, so the docking computer, the traffic and the pads are unchanged. Inside the drum's outline the drum's rules hold; outside it, the kind's solids (`stationClear(q, e, type)`). The kind's faces are drawn from outside only, and any face that falls inside the drum is dropped (it would show through the slot) (`stationMesh(type)`, cached per kind).
+- A station's kind comes from its id (`stationTypeOf`): any kind for a settled system's station, an asteroid base, patchwork or a plain drum for a frontier outpost. The navigation list, the missions' places and the galaxy map's details name it.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

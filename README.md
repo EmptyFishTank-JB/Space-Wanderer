@@ -130,7 +130,33 @@ the pad you were given in the lit hangar you could see through the slot. It is
 textured in pixel art, inside and out: hull plating with seams, vents, hatches
 and warning bands, hazard stripes round the slot, a ribbed tunnel with guide
 lights, and in the hangar deck plates with scuffs and stains, tall wall panels
-with lit control windows, and a grated ceiling. On a
+with lit control windows, and a grated ceiling.
+
+Every station docks by that drum, but what's built round it is its own, and
+the stations come in eight kinds (`src/flight/stationtypes.js`), each an
+original take on a kind of station people know:
+- **Drum station:** the drum alone, the commonest kind (Elite's Coriolis).
+- **Twin-wheel station:** two great wheels on its axis, on spokes, their
+  rims lit (2001's wheel station).
+- **Pylon ring station:** a ring round the drum on six spokes, with three
+  docking pylons curving forward from it (Deep Space Nine).
+- **Spire station:** a long spine behind the drum, three towers of decks
+  along it and a crown of antennas at its end (Sevastopol, Spacedock).
+- **Refinery orb:** the drum set in the face of a great sphere, a trench of
+  lights round its middle and tanks on its back (a battle moon, peaceful).
+- **Habitat cylinder:** a long cylinder behind the drum, its window strips
+  lit, mirrors at its far end (an O'Neill cylinder, Babylon 5).
+- **Asteroid base:** an asteroid hollowed out, the drum sunk into its face
+  (Elite's asteroid bases).
+- **Patchwork station:** old hulls, tanks and cabins welded on, a dish on a
+  mast, warm lights in the windows (Outer Wilds, and No Man's Sky's
+  outposts).
+
+All of it is solid, so you fly round it. The approach down the axis is always
+clear. Frontier outposts are mostly asteroid bases and patchwork. The
+navigation list and the galaxy map say which kind a station is.
+
+On a
 world the ground is a mesh with real relief (the same ground the landing gear
 and the rover's wheels stand on), with atmospheres that fill the sky once
 you're down in them. An earth-like world's seas lie flat at sea level, the

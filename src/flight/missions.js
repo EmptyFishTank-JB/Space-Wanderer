@@ -12,6 +12,7 @@
 //   cz         fight for one side of the system's war: destroy N of the other side's ships, report back
 //   delivery   N t of a commodity, loaded into your hold here, to a port in another system
 // Pure: no DOM.
+import { STATION_TYPES } from './stationtypes.js';
 import { v3, atLatLon, solid, relief, fromBody } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
 
@@ -25,7 +26,7 @@ const PREY = ['Varn the Lesser', 'Mother Kettle', 'Silas Thorne', 'the Widow Ash
 /** The ports in a scene: the station and the settlement. Each { id, name, faction, kind, label }. */
 export function ports(scene) {
   const out = [];
-  if (scene.station) out.push({ id: scene.station.id, name: scene.station.name, faction: scene.station.faction, kind: 'station', label: `orbiting ${scene.byId[scene.station.host].name}` });
+  if (scene.station) out.push({ id: scene.station.id, name: scene.station.name, faction: scene.station.faction, kind: 'station', label: `${(STATION_TYPES[scene.station.type] || STATION_TYPES.drum).name.toLowerCase()}, orbiting ${scene.byId[scene.station.host].name}` });
   for (const b of scene.bases) out.push({ id: b.id, name: b.name, faction: b.faction, kind: 'base', label: `on ${scene.byId[b.bodyId].name}` });
   return out;
 }

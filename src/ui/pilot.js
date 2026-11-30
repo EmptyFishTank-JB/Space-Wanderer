@@ -18,6 +18,7 @@
 // Enter a port's services when docked, V the view, H help, Esc leave the seat.
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
+import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3 } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
@@ -349,7 +350,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function targetInfo(id) {
     const sc = session.scene;
     if (!id) return null;
-    if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `station · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
+    if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
@@ -805,7 +806,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         for (const m of P.minor.slice(0, 4)) rest.push(` ${m.controlling ? '*' : ''}${m.name} ${m.influence}%${m.state !== 'None' ? ` ${m.state}` : ''}`);
       } else rest.push('Uninhabited');
       rest.push(`${b.planets} planet${b.planets === 1 ? '' : 's'}, ${b.moons} moon${b.moons === 1 ? '' : 's'}${b.belts ? `, ${b.belts} belt${b.belts > 1 ? 's' : ''}` : ''} · ${b.landable} to land on`);
-      if (P.station) rest.push(`${P.station.name} (station)`);
+      if (P.station) rest.push(`${P.station.name} (${(STATION_TYPES[stationTypeOf(P.station)] || STATION_TYPES.drum).name.toLowerCase()})`);
       if (P.base) rest.push(`${P.base.name} on ${P.base.world}`);
       rest.push(cls.scoopable ? 'Fuel can be scooped' : 'No fuel to scoop');
       const C = chartOf(profile, s.id);

@@ -11,6 +11,7 @@
 // dropping out near the station leaves you a few km off its slot.
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
+import { STATION_TYPES } from './stationtypes.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION } from './world3d.js';
 
 export const C_KMS = 299792.458;
@@ -50,9 +51,11 @@ export function jumpBlock(scene, P, dir) {
   let best = null;
   const hit = (c, R, name, id) => { const d = v3.sub(c, P), t = v3.dot(d, dir); if (t > 0 && v3.len(v3.sub(d, v3.mul(dir, t))) < R && (!best || t < best.t)) best = { name, id, t }; };
   for (const b of scene.bodies) hit(b.c, b.R * 1.001, b.name, b.id);
-  if (scene.station) hit(scene.station.c, (STATION.R * 1.6) / 1000, scene.station.name, 'station');
+  if (scene.station) hit(scene.station.c, Math.max((STATION.R * 1.6) / 1000, stationReach(scene.station)), scene.station.name, 'station');
   return best;
 }
+/** How far a station's structure reaches from its middle (km). */
+const stationReach = (st) => (STATION_TYPES[st.type] || STATION_TYPES.drum).reach;
 /** For a craft with a jump target: how far its nose is off the star (rad), and what's in the way. Null with no target (or no way to it known). */
 export function jumpCheck(scene, c) {
   if (!c.jumpTo || !c.jumpTo.dir) return null;
@@ -395,7 +398,7 @@ export function inStation(scene, c) {
 /** Whether a craft (in the station's frame) is clear of the walls and the ships parked on their pads. */
 function clearInside(scene, c) {
   const { q, e } = inStation(scene, c);
-  if (!stationClear(q, e)) return false;
+  if (!stationClear(q, e, scene.station.type)) return false;
   return !PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
 }
 /**
@@ -430,11 +433,11 @@ function slideInside(scene, c, prev) {
 /** The station: its hull is solid; its slot leads in; inside, the craft turns with it; the pads take a docked craft. */
 function stationContact(scene, c, prev) {
   const st = scene.station;
-  if (c.fr.kind !== 'station' && v3.len(v3.sub(toWorld(scene, c.fr, c.p), st.c)) > 2.5) return;
+  if (c.fr.kind !== 'station' && v3.len(v3.sub(toWorld(scene, c.fr, c.p), st.c)) > Math.max(2.5, stationReach(st) + 0.3)) return;
   const { q, e } = inStation(scene, c);
   // the ships parked on their pads are solid too
   const parked = c.fr.kind === 'station' && PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
-  if (!stationClear(q, e) || parked) {
+  if (!stationClear(q, e, st.type) || parked) {
     if (c.fr.kind === 'station') return slideInside(scene, c, prev);
     // struck the hull or the slot's frame: back off, bounce, a jolt
     c.impact = Math.max(c.impact || 0, v3.len(c.v) * 1000);
