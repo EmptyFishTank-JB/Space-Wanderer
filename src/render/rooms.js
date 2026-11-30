@@ -94,7 +94,7 @@ function drawShell(ctx, rc) {
     for (let y = CEIL + 30; y < FLOOR; y += 36) hline(ctx, mul(th.wall, 0.88), L + x + 1, L + x + 47, y);
     px(ctx, mul(th.wall, 1.15), L + x + 3, CEIL + 3);
   }
-  if (th.deco) decorate(ctx, th, L, w, CEIL, hash(room.length, 3, 1) * 97);
+  if (th.deco) decorate(ctx, th, L, w, CEIL, hash(room.length, 3, 1) * 97, rc.clear || (rc.avoid || []).map(([a, b]) => [L + a * PPM, L + b * PPM]));
   // wear: grime collects low on the walls
   const grime = rc.state.ship.clutter[room] || 0;
   for (let i = 0; i < 40 * grime; i++) px(ctx, mul(th.wall, 0.7), L + hash(i, 1, 7) * w, FLOOR - 4 - hash(i, 2, 7) * 18, 0.6);
@@ -916,19 +916,45 @@ export function drawRoomWalk(shell, props, rc) {
 
 const STRIPES = (ctx, x0, y, w, h, a = [214, 172, 44], b = [38, 38, 42]) => { for (let x = 0; x < w; x++) for (let k = 0; k < h; k++) px(ctx, Math.floor((x + k) / 3) % 2 ? a : b, x0 + x, y + k); };
 /**
+ * Where a wall's dressing goes: one every `step` px along `x0`..`x0 + w`, `half` px either side of its middle, kept
+ * `PAD` px off the doors, windows and the signs over them (`clear`: their spans, px), slid along to the nearer side
+ * of one, or left out if that takes it more than half a step from its place. [{ c: its middle, i: which one }].
+ */
+export function dressingSpots(x0, w, step, half, clear = [], seed = 0) {
+  const PAD = 12, hit = (c) => clear.some(([a, b]) => c + half > a - PAD && c - half < b + PAD);
+  const out = [];
+  let last = -Infinity;
+  for (let x = step / 2; x < w - 12; x += step) {
+    let c = Math.round(x0 + x);
+    if (hit(c)) {
+      const ways = [];
+      for (const [a, b] of clear) if (c + half > a - PAD && c - half < b + PAD) ways.push(Math.floor(a - PAD - half - 1), Math.ceil(b + PAD + half + 1));
+      c = ways.filter((q) => !hit(q) && q - half >= x0 && q + half <= x0 + w && Math.abs(q - (x0 + x)) <= step / 2).sort((p, q) => Math.abs(p - c) - Math.abs(q - c))[0];
+      if (c == null) continue;
+    }
+    if (c - last < half * 2 + 4) continue; // not on top of the one before it
+    last = c;
+    out.push({ c, i: Math.floor((x + seed) / step) });
+  }
+  return out;
+}
+/** Each dressing's spacing and half-width, px. */
+export const DRESSING = { concourse: [150, 13], bar: [90, 3], office: [120, 20], workshop: [110, 24], lounge: [140, 18], dock: [220, 30] };
+/**
  * A wall's dressing, for the rooms that have one (a station's concourse):
  * over its plating, the band `top` to `top + FLOOR - CEIL` px, `x0` to `x0 + w`.
  * The concourse: a colored stripe and posters; the bar: wood paneling below,
  * sconces above; the contracts office: screens; the outfitter: a tool board
  * and hazard stripes; the lounge: pictures; the pad gate: a departures board.
  */
-export function decorate(ctx, th, x0, w, top, seed = 0) {
+export function decorate(ctx, th, x0, w, top, seed = 0, clear = []) {
   const B = FLOOR - CEIL, acc = th.accent || mul(th.trim, 1.4);
-  const every = (step, fn) => { for (let x = step / 2; x < w - 12; x += step) fn(Math.round(x0 + x), Math.floor((x + seed) / step)); };
+  const [step, half] = DRESSING[th.deco] || [150, 0];
+  const every = (fn) => { for (const { c, i } of dressingSpots(x0, w, step, half, clear, seed)) fn(c, i); };
   if (th.deco === 'concourse') {
     rect(ctx, acc, x0, top + 62, w, 4); rect(ctx, mul(acc, 0.6), x0, top + 66, w, 1);
     rect(ctx, mul(th.wall, 1.12), x0, top + 6, w, 2); // a light strip along the top
-    every(150, (x, i) => {
+    every((x, i) => {
       const c = [[200, 90, 70], [70, 130, 190], [210, 180, 80], [90, 160, 110]][i % 4];
       rect(ctx, [40, 42, 46], x - 13, top + 20, 26, 34); rect(ctx, mul(c, 0.8), x - 11, top + 22, 22, 18);
       disc(ctx, mul(c, 1.25), x + 3, top + 30, 5); rect(ctx, [210, 214, 220], x - 9, top + 44, 16, 2); rect(ctx, [150, 154, 160], x - 9, top + 48, 11, 1);
@@ -938,16 +964,16 @@ export function decorate(ctx, th, x0, w, top, seed = 0) {
     rect(ctx, wood, x0, top + 58, w, B - 58);
     for (let x = 0; x < w; x += 7) vline(ctx, mul(wood, 0.78), x0 + x, top + 60, top + B - 4);
     rect(ctx, mul(wood, 1.3), x0, top + 56, w, 3); // the rail
-    every(90, (x) => { rect(ctx, [60, 44, 30], x - 2, top + 30, 5, 8); disc(ctx, [255, 196, 120], x, top + 28, 3); for (let k = 1; k < 5; k++) px(ctx, [255, 196, 120], x, top + 28 - k * 2, 0.35); });
+    every((x) => { rect(ctx, [60, 44, 30], x - 2, top + 30, 5, 8); disc(ctx, [255, 196, 120], x, top + 28, 3); for (let k = 1; k < 5; k++) px(ctx, [255, 196, 120], x, top + 28 - k * 2, 0.35); });
   } else if (th.deco === 'office') {
     rect(ctx, acc, x0, top + 70, w, 3);
-    every(120, (x, i) => {
+    every((x, i) => {
       rect(ctx, [30, 34, 40], x - 20, top + 18, 40, 28); rect(ctx, [16, 30, 40], x - 18, top + 20, 36, 24);
       for (let k = 0; k < 5; k++) rect(ctx, k === i % 5 ? [240, 200, 120] : [120, 220, 170], x - 16, top + 23 + k * 4, 10 + hash(i, k, 5) * 20, 1);
     });
   } else if (th.deco === 'workshop') {
     STRIPES(ctx, x0, top + B - 12, w, 6);
-    every(110, (x) => {
+    every((x) => {
       rect(ctx, [86, 82, 70], x - 24, top + 16, 48, 34);
       for (let gx = 0; gx < 48; gx += 4) for (let gy = 0; gy < 34; gy += 4) px(ctx, [60, 56, 48], x - 24 + gx + 2, top + 16 + gy + 2);
       rect(ctx, [170, 172, 178], x - 16, top + 22, 3, 18); rect(ctx, [170, 172, 178], x - 20, top + 22, 11, 3); // a wrench
@@ -955,14 +981,14 @@ export function decorate(ctx, th, x0, w, top, seed = 0) {
     });
   } else if (th.deco === 'lounge') {
     rect(ctx, acc, x0, top + 64, w, 2);
-    every(140, (x, i) => {
+    every((x, i) => {
       rect(ctx, [70, 52, 40], x - 18, top + 18, 36, 26);
       const sky = [[40, 60, 110], [90, 50, 70], [30, 80, 90]][i % 3];
       rect(ctx, sky, x - 16, top + 20, 32, 22); disc(ctx, [220, 190, 140], x + 6 - (i % 3) * 6, top + 34, 7); for (let k = 0; k < 6; k++) px(ctx, [230, 230, 240], x - 14 + hash(i, k, 6) * 28, top + 22 + hash(i, k, 7) * 8);
     });
   } else if (th.deco === 'dock') {
     STRIPES(ctx, x0, top + B - 10, w, 5);
-    every(220, (x, i) => {
+    every((x, i) => {
       rect(ctx, [24, 26, 30], x - 30, top + 16, 60, 30);
       for (let k = 0; k < 5; k++) { rect(ctx, [240, 190, 90], x - 27, top + 19 + k * 5, 22, 2); rect(ctx, k === (i % 5) ? [120, 230, 150] : [200, 200, 190], x + 2, top + 19 + k * 5, 20, 2); }
     });

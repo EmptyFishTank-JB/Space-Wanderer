@@ -17,8 +17,17 @@ const canvas = (w, h) => (typeof OffscreenCanvas !== 'undefined' ? new Offscreen
 const ctx2 = (c) => c.getContext('2d', { willReadFrequently: true });
 const texOf = (c, x, y, w, h, wrap = false) => ({ w, h, data: new Uint32Array(ctx2(c).getImageData(x, y, w, h).data.buffer.slice(0)), wrap });
 
-/** A room's short name, for the signs over its doors. */
-export const shortName = (room) => SHORT[room.id] || room.name.toUpperCase().replace(/^THE /, '').replace(/[^A-Z0-9 ]/g, '').split(/\s+/).slice(0, 2).join(' ').slice(0, 11);
+// the words a door's sign shortens, when the whole of them doesn't fit
+const ABBR = { FORWARD: 'FWD', PASSAGE: 'PASS', STARBOARD: 'STBD', GALLERY: 'GAL', PASSENGER: 'PAX', GENERATOR: 'GEN', GEOLOGY: 'GEO', CHEMISTRY: 'CHEM',
+  NAVIGATION: 'NAV', CONTROL: 'CTRL', LIBRARY: 'LIB', SCIENCE: 'SCI', FEEDSTOCK: 'FEED', ENGINEERING: 'ENG', LABORATORY: 'LAB', MAINTENANCE: 'MAINT', COUNTERMEASURES: 'CM' };
+/** A room's short name, for the signs over its doors: two words at most, whole (shortened if need be), 12 letters at most. */
+export const shortName = (room) => {
+  if (SHORT[room.id]) return SHORT[room.id];
+  const ws = room.name.toUpperCase().replace(/^THE /, '').replace(/[^A-Z0-9 ]/g, '').split(/\s+/).filter(Boolean).slice(0, 2);
+  const a = (w) => ABBR[w] || w;
+  if (ws.length > 1) for (const [x, y] of [[ws[0], ws[1]], [a(ws[0]), ws[1]], [ws[0], a(ws[1])], [a(ws[0]), a(ws[1])]]) if (x.length + 1 + y.length <= 12) return `${x} ${y}`;
+  return ws[0] ? (ws[0].length <= 12 ? ws[0] : a(ws[0]).slice(0, 12)) : '';
+};
 
 function sign(ctx, label, x, y) {
   const w = textWidth(label);
@@ -27,14 +36,14 @@ function sign(ctx, label, x, y) {
 }
 
 /** The plating every wall shares: panels, seams, trim top and bottom, grime low down. */
-function plating(ctx, th, w, grime = 0, x0 = 0) {
+function plating(ctx, th, w, grime = 0, x0 = 0, clear = []) {
   rect(ctx, th.wall, x0, 0, w, BAND);
   for (let x = 0; x < w; x += 48) {
     vline(ctx, mul(th.wall, 0.82), x0 + x, 0, BAND);
     for (let y = 30; y < BAND; y += 36) hline(ctx, mul(th.wall, 0.88), x0 + x + 1, x0 + x + 47, y);
     px(ctx, mul(th.wall, 1.15), x0 + x + 3, 3);
   }
-  if (th.deco) decorate(ctx, th, x0, w, 0, w % 97);
+  if (th.deco) decorate(ctx, th, x0, w, 0, w % 97, clear);
   rect(ctx, th.trim, x0, 0, w, 3);
   rect(ctx, mul(th.trim, 0.85), x0, BAND - 4, w, 4);
   for (let i = 0; i < 40 * grime * (w / 320); i++) px(ctx, mul(th.wall, 0.7), x0 + hash(i, 1, 7) * w, BAND - 6 - hash(i, 2, 7) * 18, 0.6);
@@ -104,7 +113,8 @@ export class TextureStore {
     const w = room.walls.find((q) => q.side === side);
     const lenPx = Math.max(4, Math.round(w.len * PPM));
     const c = canvas(lenPx, BAND), g = ctx2(c);
-    plating(g, this.theme(room), lenPx, 0);
+    const k = lenPx / w.len;
+    plating(g, this.theme(room), lenPx, 0, 0, room.openings[side].map((o) => [o.s0 * k, o.s1 * k])); // the dressing kept off the openings
     cutOpenings(g, null, room, room.openings[side], lenPx, w.len, 0, this.world.rooms);
     t = texOf(c, 0, 0, lenPx, BAND);
     this.walls.set(key, t);
@@ -133,6 +143,7 @@ export class TextureStore {
       ctx: sc, state, s: state, data, d: data, room: room.id, ox: 0, M: (xm) => xm * PPM, t, alpha: alpha || 0,
       lights: [], lamps: [], windows: [], seed: 1, powerDim: state.ship.power.lightLevel ?? 1, flash: 0,
       walk: true, theme: this.theme(room), roomDef: def, avoid,
+      clear: room.openings[room.back].map((o) => [(o.s0 * lenPx) / back.len, (o.s1 * lenPx) / back.len]), // what the wall's dressing keeps off
     };
     drawRoomWalk(sc, pc, rc);
     // the mug, wherever it was left, and what on this wall can be selected
