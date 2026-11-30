@@ -488,7 +488,8 @@ export class WalkView {
       crane: { off: [A.crane * travel, 0, 0] }, clampA: { off: [-0.22 * A.clamp, 0, 0] }, clampB: { off: [0.22 * A.clamp, 0, 0] },
       gear: A.gear < 1 ? { off: [0, 0, 0.86 * (1 - A.gear)] } : null, prongs: A.prongs > 0 ? { off: [0.6 * A.prongs, 0, 0] } : null,
       collar: A.collar > 0 && M.hinge ? { pivot: M.hinge, turn: -1.75 * A.collar } : null,
-      drives: Math.abs(vector) > 0.002 && M.drivePivot ? { pivot: M.drivePivot, pitch: vector } : null,
+      driveP: M.groupPose ? M.groupPose('driveP', { vector, roll: pose.roll || 0, gear: A.gear > 0.5 }) : null,
+      driveS: M.groupPose ? M.groupPose('driveS', { vector, roll: pose.roll || 0, gear: A.gear > 0.5 }) : null,
       // (the seals stand behind the leaves only while the door's latched; the shutters' slats rise out of the sill)
       seals: hk < 0.012 && st.inner !== 'OPEN' ? { off: [0, 0, 0] } : false,
     };
@@ -511,6 +512,7 @@ export class WalkView {
     };
     void shut;
     for (const p of M.polys) {
+      if (p.kind === 'glass') continue; // (the glass is clear: nothing between you and what's outside)
       const g = p.grp;
       let gp = null;
       if (g) {

@@ -515,6 +515,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The altitude gauge reads over the ground under you to your gear (it read over the world's sphere: hundreds of meters off on high ground), its supercruise line moved to match; it and ALT read 0 at touchdown.
 - Launching is its own control (Shift+L, X + D-pad up, LAUNCH in services): docked or landed, the throttle and thrusters no longer take you up.
 
+### Fixes: launching with the docking computer, the Latchwing's drives and glass (2026-11-30)
+
+- Launching with the docking computer on (the default) did nothing: the computer's own launch was dropped on the way to the ship, and since the throttle no longer lifts you off, the ship stayed on the pad. Its launch now goes through, and setting a ship on a pad clears any old order to take it out.
+- The Latchwing's drives swing only as far as the hull lets them: each range found from the hull itself (every edge of the nacelle against every plate near it, and the plates' edges against the nacelle, and the exhaust's path), gear down and gear up, about the drives' mountings on their links. Rolling splits them, port and starboard opposite, the pair moved together into what both can reach.
+- The cabin's glass is clear: the dither over it is gone, from the walk and from the seat.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

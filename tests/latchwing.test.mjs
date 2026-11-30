@@ -174,15 +174,15 @@ test('the revision: shells with flush thresholds and the hatch pocket, the seals
   assert.equal(panes.size, G.windows.filter((q) => q.room === 'cockpit' && q.shutter !== false).length);
 });
 
-test('the twin drives swivel to push the way it pushes: their exhausts aft for ahead, down to lift, forward to back off', async () => {
+test('the twin drives swivel to push the way it pushes: their exhausts aft for ahead, down to lift (as far as the hull lets them)', async () => {
   const { exhausts, DRIVE_PIVOT } = await import('../src/ships/latchwing.js');
   const { pushOf } = await import('../src/flight/craft.js');
-  const ahead = exhausts({}), lift = exhausts({ vector: Math.PI / 2 });
+  const ahead = exhausts({}), lift = exhausts({ vector: Math.PI / 2, gear: false });
   for (const e of ahead) { assert.deepEqual(e.d, [-1, 0, 0]); assert.ok(e.p[0] < -8); }
-  for (const e of lift) { assert.ok(Math.abs(e.d[2] + 1) < 1e-9, 'down'); assert.ok(e.p[2] < DRIVE_PIVOT[2] - 1.5, 'the nozzles swung under'); }
-  // the whole nacelle turns with them (its parts in the 'drives' group), its link to the hull stays
+  for (const e of lift) { assert.ok(e.d[2] < -0.5, 'down, as far as the hull lets them'); assert.ok(e.p[2] < DRIVE_PIVOT[2] - 1, 'the nozzles swung under'); }
+  // the whole nacelle turns with them (each side's parts in its own group), its link to the hull stays
   const hull = hullMesh({});
-  assert.ok(hull.some((p) => p.src === 'port_engine_bell' && p.grp === 'drives') && hull.some((p) => p.src === 'port_engine_link' && !p.grp));
+  assert.ok(hull.some((p) => p.src === 'port_engine_bell' && p.grp === 'driveP') && hull.some((p) => p.src === 'starboard_engine_bell' && p.grp === 'driveS') && hull.some((p) => p.src === 'port_engine_link' && !p.grp));
   // the flight model's push sets where they point, easing round
   const c = { f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], throttle: 0, gear: false };
   for (let i = 0; i < 120; i++) pushOf(c, [0, 0, 1], 1 / 60);
@@ -195,4 +195,50 @@ test('the twin drives swivel to push the way it pushes: their exhausts aft for a
   assert.ok(slow.vector > 0 && slow.vector <= 2.2 / 60 + 1e-9, 'they swivel at their own pace');
   for (let i = 0; i < 200; i++) pushOf(c, [0, 0, 0], 1 / 60);
   assert.ok(Math.abs(c.vector) < 0.05 && c.burn < 0.05, 'nothing to push: aft and cold');
+});
+
+test('the drives never swing into the hull, and split apart to roll', async () => {
+  const L = await import('../src/ships/latchwing.js');
+  const R = L.driveRanges();
+  for (const side of ['P', 'S']) for (const k of [0, 1]) {
+    const [lo, hi] = R[side][k];
+    assert.ok(lo <= 0 && hi > 0.3, `${side}: a real swing (${lo.toFixed(2)}..${hi.toFixed(2)})`);
+    // one step past either end meets the hull; within, it never does
+    const why = [];
+    L.driveRange(side, k === 1, why);
+    assert.ok(why.every(Boolean), 'each end is where something stops it');
+  }
+  // the gear up gives them room the pads under them take
+  assert.ok(R.P[1][1] >= R.P[0][1] && R.S[1][1] >= R.S[0][1]);
+  // whatever's asked, each drive stays in its range
+  for (const vector of [-3, -1.5, 0, 0.5, 1.57, 3.1]) for (const roll of [-1, 0, 1]) for (const gear of [true, false]) {
+    const a = L.driveAngles({ vector, roll, gear });
+    for (const side of ['P', 'S']) { const [lo, hi] = R[side][gear === false ? 1 : 0]; assert.ok(a[side] >= lo - 1e-9 && a[side] <= hi + 1e-9); }
+  }
+  // rolling: port and starboard go opposite ways (rolling to starboard, port's exhaust down, starboard's up), and back
+  const right = L.driveAngles({ vector: 0, roll: 1 }), left = L.driveAngles({ vector: 0, roll: -1 });
+  assert.ok(right.P > right.S && left.S > left.P);
+  // the flight model's roll, into the pose
+  const { groupPose } = L;
+  assert.ok(groupPose('driveP', { vector: 0, roll: 1 }).pitch > 0);
+});
+
+test('docked with the docking computer on, a launch takes the ship out; nothing else does', async () => {
+  const { dockingStep } = await import('../src/flight/autopilot.js');
+  const { makeCraft, placeOnPad, flyStep } = await import('../src/flight/craft.js');
+  const { systemScene } = await import('../src/flight/world3d.js');
+  const { fresh, data } = await import('./helpers.mjs');
+  const { stationIn } = await import('../src/space/ports.js');
+  const { neighbors } = await import('../src/space/galaxy.js');
+  const s = fresh('launch-tests');
+  const sys = [{ id: s.space.systemId }, ...neighbors(s.space.galaxySeed, s.space.pos, 250, data.space)].find((c) => stationIn(s.space.galaxySeed, c.id, data.space));
+  const sc = systemScene(s.space.galaxySeed, sys.id, data.space, 3e6), c = makeCraft('ship', [0, 0, 0]);
+  placeOnPad(sc, c, 1);
+  assert.equal(c.undock, false);
+  // the computer, asked to take it out, launches it off the pad (its own input carries the launch)
+  c.undock = true;
+  const ap = dockingStep(sc, c, 0.05);
+  assert.equal(ap.input.launch, true);
+  flyStep(sc, c, ap.input, 0.05);
+  assert.equal(c.mode, 'normal');
 });

@@ -773,7 +773,7 @@ armor, petrol cladding, deck tread, wire looms, instrument faces). The bridge
 is a raked blister, its nine panes leaning back toward the top, with roller
 shutters that rise out of the sills to close it; three more windows look out
 of the chart room and the recovery bay, and the crew space and the lock have a
-port each. Through any of them you see the hull's own nose and flanks outside
+port each. Through any of them (the glass clear) you see the hull's own nose and flanks outside
 the glass, and the station, the ground or space beyond, shifting as you move.
 A flush tread strip crosses every doorway, and behind the pressure door's
 shut leaves its seals compress. Walking it, every wall, fitting and doorway
@@ -798,8 +798,11 @@ one in reach), and kept with the ship:
   you and the chamber floods back.
 
 Outside: its twin drives swivel on their links to push the way you push: aft
-for ahead, down to lift, forward to brake (and down to hover with the gear
-out). The pads come up with the gear, the capture prongs run out of the
+for ahead, down to lift, and down to hover with the gear out. They swing only
+as far as the hull lets them (each found from the hull itself: as far as it
+goes before the nacelle would meet a plate it isn't mounted on, or its
+exhaust would play on the hull; the pads under them limit them with the gear
+down), and when you roll they split, port one way and starboard the other. The pads come up with the gear, the capture prongs run out of the
 recovery jaw when the cargo scoop deploys (the jaw is its scoop), the collar
 hatch swings open when it's open, the drives glow, the floodlight is under its
 nose, and its utility mounts show what's fitted: a launcher, a cell bank, an

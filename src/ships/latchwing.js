@@ -86,21 +86,129 @@ function lamps() {
 }
 
 // ───── which parts move, and how ─────
-/** The twin drives swivel on their links, about an axis athwartships through each nacelle's middle. */
-export const DRIVE_PIVOT = [-6.2, 0, 0.73];
-const DRIVE = /^(port|starboard)_engine(?!_link)|^thrust_/;
+/** The twin drives swivel on their links (where each is mounted to the hull), about an axis athwartships. */
+export const DRIVE_PIVOT = [-5.6, 0, 0.7];
+const DRIVE_P = /^port_engine(?!_link)|^thrust_port/, DRIVE_S = /^starboard_engine(?!_link)|^thrust_starboard/;
+/** How far apart the two drives turn to roll the ship (rad, at full roll): port one way, starboard the other. */
+export const ROLL_SPLIT = 0.6;
 const PAD = /^pad_/;
 const COLLAR = new Set(G.landmarks.outerHatchExteriorParts);
 const PRONG = /^capture_(prong|stop)/;
 const NAV = { nav_red: 'nav', nav_green: 'nav' };
 /** A part's group: what moves it (the gear, the collar hatch, the scoop), or nothing. */
-const hullGroup = (id) => (PAD.test(id) ? 'gear' : COLLAR.has(id) ? 'collar' : PRONG.test(id) ? 'prongs' : DRIVE.test(id) ? 'drives' : null);
+const hullGroup = (id) => (PAD.test(id) ? 'gear' : COLLAR.has(id) ? 'collar' : PRONG.test(id) ? 'prongs' : DRIVE_P.test(id) ? 'driveP' : DRIVE_S.test(id) ? 'driveS' : null);
+// ───── how far the drives can swing ─────
+const boxOf = (p) => {
+  if (p.box) return p.box;
+  const v = p.vertices, xs = v.map((q) => q[0]), ys = v.map((q) => q[1]), zs = v.map((q) => q[2]);
+  return [Math.min(...xs), Math.min(...ys), Math.min(...zs), Math.max(...xs), Math.max(...ys), Math.max(...zs)];
+};
+const meets = (a, b, m = 0.01) => a[0] < b[3] - m && a[3] > b[0] + m && a[1] < b[4] - m && a[4] > b[1] + m && a[2] < b[5] - m && a[5] > b[2] + m;
+const sub3 = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+/** A point pitched about the drives' pivot. */
+const pitchAt = (q, t) => { const c = Math.cos(t), s = Math.sin(t), dx = q[0] - DRIVE_PIVOT[0], dz = q[2] - DRIVE_PIVOT[2]; return [DRIVE_PIVOT[0] + dx * c - dz * s, q[1], DRIVE_PIVOT[2] + dx * s + dz * c]; };
+/** A part's faces as polygons (a box's six, a panel itself). */
+const facesOfPart = (p) => {
+  if (!p.box) return [p.vertices];
+  const [x0, y0, z0, x1, y1, z1] = p.box;
+  return [[[x0, y0, z0], [x0, y1, z0], [x0, y1, z1], [x0, y0, z1]], [[x1, y0, z0], [x1, y1, z0], [x1, y1, z1], [x1, y0, z1]], [[x0, y0, z0], [x1, y0, z0], [x1, y0, z1], [x0, y0, z1]],
+    [[x0, y1, z0], [x1, y1, z0], [x1, y1, z1], [x0, y1, z1]], [[x0, y0, z0], [x1, y0, z0], [x1, y1, z0], [x0, y1, z0]], [[x0, y0, z1], [x1, y0, z1], [x1, y1, z1], [x0, y1, z1]]];
+};
+/** Does a segment pass through a (convex) polygon? */
+function crossesPoly(a, b, poly) {
+  const n = cross3(sub3(poly[1], poly[0]), sub3(poly[2], poly[0])), nl = Math.hypot(...n);
+  if (nl < 1e-9) return false;
+  const da = dot3(sub3(a, poly[0]), n) / nl, db = dot3(sub3(b, poly[0]), n) / nl;
+  if ((da > 0.005 && db > 0.005) || (da < -0.005 && db < -0.005) || Math.abs(da - db) < 1e-9) return false;
+  const k = da / (da - db), p = [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  let sign = 0;
+  for (let i = 0; i < poly.length; i++) {
+    const c = dot3(cross3(sub3(poly[(i + 1) % poly.length], poly[i]), sub3(p, poly[i])), n);
+    if (Math.abs(c) < 1e-9) continue;
+    if (!sign) sign = Math.sign(c); else if (Math.sign(c) !== sign) return false;
+  }
+  return true;
+}
+/** Does a segment pass through a box (shrunk a little, so what only touches doesn't count)? */
+function crossesBox(a, b, x, m = 0.012) {
+  let t0 = 0, t1 = 1;
+  for (let i = 0; i < 3; i++) {
+    const lo = x[i] + m, hi = x[i + 3] - m, d = b[i] - a[i];
+    if (Math.abs(d) < 1e-12) { if (a[i] <= lo || a[i] >= hi) return false; continue; }
+    let u = (lo - a[i]) / d, v = (hi - a[i]) / d;
+    if (u > v) [u, v] = [v, u];
+    t0 = Math.max(t0, u); t1 = Math.min(t1, v);
+    if (t0 >= t1) return false;
+  }
+  return true;
+}
+const boxEdges = (x) => { const c = (i, j, k) => [i ? x[3] : x[0], j ? x[4] : x[1], k ? x[5] : x[2]], out = []; for (const [p, q] of [[[0, 0, 0], [1, 0, 0]], [[0, 1, 0], [1, 1, 0]], [[0, 0, 1], [1, 0, 1]], [[0, 1, 1], [1, 1, 1]], [[0, 0, 0], [0, 1, 0]], [[1, 0, 0], [1, 1, 0]], [[0, 0, 1], [0, 1, 1]], [[1, 0, 1], [1, 1, 1]], [[0, 0, 0], [0, 0, 1]], [[1, 0, 0], [1, 0, 1]], [[0, 1, 0], [0, 1, 1]], [[1, 1, 0], [1, 1, 1]]]) out.push([c(...p), c(...q)]); return out; };
+/**
+ * The range a drive swings through (rad, [lo, hi] about aft), with the gear down or up: as far each way as it goes
+ * before any edge of the nacelle would pass through a plate of the hull it isn't mounted on (whatever it touches at
+ * rest is its mounting), or any edge of such a plate through the nacelle, or its exhaust would play on the hull
+ * within a dozen meters. `why` (optional) collects what stopped it.
+ */
+function driveRange(side, gearUp, why = null) {
+  const mine = G.exterior.filter((p) => (side === 'P' ? DRIVE_P : DRIVE_S).test(p.id)).map(boxOf);
+  const ex = G.landmarks.thrusterExhausts.find((q) => (side === 'P' ? q[1] < 0 : q[1] > 0));
+  const lift = (p) => (PAD.test(p.id) && gearUp ? { ...p, box: p.box && [p.box[0], p.box[1], p.box[2] + 0.86, p.box[3], p.box[4], p.box[5] + 0.86], vertices: p.vertices && p.vertices.map((q) => [q[0], q[1], q[2] + 0.86]) } : p);
+  // what's near enough the swing to matter, and not its own mounting
+  const reach = 4.6, nearPivot = (b) => Math.hypot(Math.max(b[0] - DRIVE_PIVOT[0], 0, DRIVE_PIVOT[0] - b[3]), Math.max(b[2] - DRIVE_PIVOT[2], 0, DRIVE_PIVOT[2] - b[5])) < reach;
+  const yspan = [Math.min(...mine.map((b) => b[1])) - 0.6, Math.max(...mine.map((b) => b[4])) + 0.6];
+  const obst = G.exterior.filter((p) => !/_engine/.test(p.id)).map(lift).map((p) => ({ id: p.id, b: boxOf(p), faces: facesOfPart(p) }))
+    .filter((o) => o.b[4] > yspan[0] && o.b[1] < yspan[1] && !mine.some((b) => meets(b, o.b, -0.005)));
+  const sweep = obst.filter((o) => nearPivot(o.b));
+  const myEdges = mine.flatMap(boxEdges);
+  const hit = (t) => {
+    for (const [a, b] of myEdges) { const A = pitchAt(a, t), B = pitchAt(b, t); for (const o of sweep) for (const f of o.faces) if (crossesPoly(A, B, f)) return o.id; }
+    for (const o of sweep) for (const f of o.faces) for (let i = 0; i < f.length; i++) {
+      const A = pitchAt(f[i], -t), B = pitchAt(f[(i + 1) % f.length], -t);
+      for (const x of mine) if (crossesBox(A, B, x)) return o.id;
+    }
+    const e0 = pitchAt(ex, t), d = [-Math.cos(t), 0, -Math.sin(t)];
+    for (const dy of [-0.35, 0, 0.35]) for (const dz of [-0.35, 0.35]) {
+      const A = [e0[0] + d[2] * dz, e0[1] + dy, e0[2] - d[0] * dz], B = [A[0] + d[0] * 12, A[1], A[2] + d[2] * 12];
+      for (const o of obst) for (const f of o.faces) if (crossesPoly(A, B, f)) return `the exhaust on ${o.id}`;
+    }
+    return null;
+  };
+  const step = Math.PI / 90;
+  let hi = 0, lo = 0;
+  while (hi < Math.PI && !hit(hi + step)) hi += step;
+  while (lo > -Math.PI && !hit(lo - step)) lo -= step;
+  if (why) why.push(hit(hi + step), hit(lo - step));
+  return [lo, hi];
+}
+export { driveRange };
+/** Each drive's range, gear down [0] and up [1] (found once, the first time it's needed). */
+let ranges = null;
+export const driveRanges = () => ranges || (ranges = { P: [driveRange('P', false), driveRange('P', true)], S: [driveRange('S', false), driveRange('S', true)] });
+const wrapA = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+/** An angle kept in a range: its nearer end, the way round it would have turned, when it's out. */
+const keep = (a, [lo, hi]) => { if (a >= lo && a <= hi) return a; const gap = (x) => Math.abs(wrapA(a - x)); return gap(lo) < gap(hi) ? lo : hi; };
+/**
+ * Where the drives point for a pose: { P, S }, the push's vector, split to roll the ship (port one way, starboard the
+ * other), the pair moved together into what both can reach so the split shows, then each kept in its own range.
+ */
+export function driveAngles(pose = {}) {
+  const R = driveRanges(), k = pose.gear === false ? 1 : 0, rP = R.P[k], rS = R.S[k];
+  const v = keep(wrapA(pose.vector || 0), [Math.max(rP[0], rS[0]), Math.min(rP[1], rS[1])]), split = ROLL_SPLIT * Math.max(-1, Math.min(1, pose.roll || 0));
+  let p = v + split, s = v - split;
+  const up = Math.max(0, rP[0] - p, rS[0] - s), down = Math.max(0, p - rP[1], s - rS[1]);
+  p += up - down; s += up - down;
+  return { P: keep(p, rP), S: keep(s, rS) };
+}
+export const driveAngle = (side, pose) => driveAngles(pose)[side];
+
 /**
  * How a group stands, for a pose { gear (down), collar (0 shut .. 1 open), scoop (deployed), vector (rad: the drives
- * swiveled, their exhausts from aft toward down) }: an offset, a turn about the collar's hinge, or the drives' pitch.
+ * swiveled, their exhausts from aft toward down), roll (-1..1: the drives split to roll it) }: an offset, a turn about
+ * the collar's hinge, or a drive's pitch.
  */
 export function groupPose(grp, pose) {
-  if (grp === 'drives') return Math.abs(pose.vector || 0) > 0.002 ? { pivot: DRIVE_PIVOT, pitch: pose.vector } : null;
+  if (grp === 'driveP' || grp === 'driveS') { const a = driveAngles(pose)[grp === 'driveP' ? 'P' : 'S']; return Math.abs(a) > 0.002 ? { pivot: DRIVE_PIVOT, pitch: a } : null; }
   if (grp === 'gear') return pose.gear === false ? { off: [0, 0, 0.86] } : null;
   if (grp === 'prongs') return pose.scoop ? { off: [0.6, 0, 0] } : null;
   if (grp === 'collar') return pose.collar > 0 ? { pivot: G.landmarks.outerHatchHinge, turn: -1.75 * pose.collar } : null;
@@ -120,8 +228,10 @@ export function posed(p, gp) {
  * with the drives.
  */
 export function exhausts(pose = {}) {
-  const gp = groupPose('drives', pose), d = gp ? [-Math.cos(gp.pitch), 0, -Math.sin(gp.pitch)] : [-1, 0, 0];
-  return G.landmarks.thrusterExhausts.map((q) => ({ p: fit(posed(q, gp)), d, r: 0.5 }));
+  return G.landmarks.thrusterExhausts.map((q) => {
+    const gp = groupPose(q[1] < 0 ? 'driveP' : 'driveS', pose), d = gp ? [-Math.cos(gp.pitch), 0, -Math.sin(gp.pitch)] : [-1, 0, 0];
+    return { p: fit(posed(q, gp)), d, r: 0.5 };
+  });
 }
 
 // ───── faces into the renderers' shape ─────
@@ -258,7 +368,7 @@ export function cabin() {
     spawn: { room: G.spawn.room, x: G.spawn.x, y: G.spawn.y, yaw: G.spawn.yaw || 0 },
   };
   cabinCache = {
-    name: 'the Latchwing', mesh: { polys, eyes, leafTravel: leaves.map((l) => l.travel), crane: G.landmarks.gantryTravel, hinge: G.landmarks.outerHatchHinge, drivePivot: DRIVE_PIVOT, fit }, spots,
+    name: 'the Latchwing', mesh: { polys, eyes, leafTravel: leaves.map((l) => l.travel), crane: G.landmarks.gantryTravel, hinge: G.landmarks.outerHatchHinge, groupPose, fit }, spots,
     rooms: G.rooms.map((r) => ({ ...r, name: NAMES[r.id] || r.name, info: INFO[r.id] || '', role: ROLE[r.id] || 'service' })),
     portals: G.portals,
     solids: G.interior.filter((p) => p.solid === true && p.box && p.box[2] < 1.68 && p.box[5] > 0.12).map((p) => ({ room: p.room, x: [p.box[0], p.box[3]], y: [p.box[1], p.box[4]], name: partName(p.id) })),

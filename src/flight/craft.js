@@ -683,7 +683,7 @@ export function placeOnPad(scene, c, n = 1) {
   c.fr = { kind: 'station' };
   c.p = v3.add(pad.c, v3.mul(pad.up, c.spec.clear * 1000)).map((x) => x / 1000);
   const o = ortho([1, 0, 0], pad.up); c.f = o.f; c.r = o.r; c.u = o.u;
-  c.v = [0, 0, 0]; c.mode = 'docked'; c.dock = pad.n; c.gear = true; c.throttle = 0;
+  c.v = [0, 0, 0]; c.mode = 'docked'; c.dock = pad.n; c.gear = true; c.throttle = 0; c.undock = false; // (on the pad: nothing's taking it out until you launch)
 }
 
 export { ortho };

@@ -1073,6 +1073,7 @@ export class SpaceRenderer {
       const facing = v3.dot(n, pts[0]); // < 0: toward the eye
       if (q.kind === 'frame' && facing > 0) continue; // a strut's far side
       if (facing > 0) n = v3.mul(n, -1);
+      if (q.kind === 'glass' && q.hull) continue; // (its glass is clear from the seat)
       if (q.tex && q.uv) {
         // a built hull's cabin (src/ships/): its own texels, lit by the star through the glass and its own lamps
         const k = (q.hull ? 0.2 + 0.8 * Math.abs(v3.dot(n, L)) : 0.55 + 0.35 * Math.max(0, v3.dot(n, L)) + lamp) * q.sh;
