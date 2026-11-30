@@ -112,34 +112,34 @@ export function renderSprite(model, view, pose = 0) {
   });
   const N = w * h, depth = new Float32Array(N).fill(Infinity), col = new Array(N), data = new Uint32Array(N);
   const mats = model.mats;
-  for (let py = 0; py < h; py++) {
-    const Z = (h - py - 0.5) / PPM;
-    for (let px = 0; px < w; px++) {
-      const U = (px + 0.5 - w / 2) / PPM, k = py * w + px;
-      let best = null, bt = Infinity;
-      for (const P of parts) {
-        if (Math.abs(U - P.cu) > P.eu || Math.abs(Z - P.cz) > P.ez) continue;
+  // part by part over just the pixels it covers, the nearest hit at each kept (a depth buffer), shaded as it's found
+  for (const P of parts) {
+    const part = P.p;
+    const x0 = Math.max(0, Math.floor((P.cu - P.eu) * PPM + w / 2)), x1 = Math.min(w - 1, Math.ceil((P.cu + P.eu) * PPM + w / 2));
+    const y0 = Math.max(0, Math.floor(h - (P.cz + P.ez) * PPM)), y1 = Math.min(h - 1, Math.ceil(h - (P.cz - P.ez) * PPM));
+    for (let py = y0; py <= y1; py++) {
+      const Z = (h - py - 0.5) / PPM;
+      for (let px = x0; px <= x1; px++) {
+        const U = (px + 0.5 - w / 2) / PPM, k = py * w + px;
         const o = [P.base[0] + P.dU[0] * U + P.dZ[0] * Z, P.base[1] + P.dU[1] * U + P.dZ[1] * Z, P.base[2] + P.dU[2] * U + P.dZ[2] * Z];
-        const hit = hitPart(P.p, o, P.dl);
-        if (hit && hit.t > 0 && hit.t < bt) { bt = hit.t; best = { P, hit, o }; }
+        const hit = hitPart(part, o, P.dl);
+        if (!hit || hit.t <= 0 || hit.t >= depth[k]) continue;
+        // the normal, back out of the part's frame
+        const nl = v3.norm(hit.n), n = v3.norm(v3.add(v3.add(v3.mul(P.ax[0], nl[0]), v3.mul(P.ax[1], nl[1])), v3.mul(P.ax[2], nl[2])));
+        const q = [o[0] + P.dl[0] * hit.t, o[1] + P.dl[1] * hit.t, o[2] + P.dl[2] * hit.t];
+        let m = part.mat, c = patterned(part, q, mats[m] || [255, 0, 255], mats, model.seed || 1);
+        if (c === 'glow') { m = 'glow'; c = mats.glow; }
+        let out;
+        if (m === 'glow') out = c;
+        else {
+          const lam = Math.max(0, v3.dot(n, L)), tone = TONES[Math.min(TONES.length - 1, Math.floor((0.2 + lam * 0.85) * TONES.length * 0.999))];
+          out = v3.mul(c, tone);
+          const spec = v3.dot(n, Hh);
+          if ((m === 'eye' || m === 'glass') && spec > 0.9) out = v3.add(v3.mul(out, 0.3), [200, 220, 230]); // a glint
+          else if (m === 'metal' && spec > 0.94) out = v3.add(out, [60, 60, 60]);
+        }
+        depth[k] = hit.t; col[k] = out;
       }
-      if (!best) continue;
-      const { P, hit, o } = best, part = P.p;
-      // the normal, back out of the part's frame
-      const nl = v3.norm(hit.n), n = v3.norm(v3.add(v3.add(v3.mul(P.ax[0], nl[0]), v3.mul(P.ax[1], nl[1])), v3.mul(P.ax[2], nl[2])));
-      const q = [o[0] + P.dl[0] * hit.t, o[1] + P.dl[1] * hit.t, o[2] + P.dl[2] * hit.t];
-      let m = part.mat, c = patterned(part, q, mats[m] || [255, 0, 255], mats, model.seed || 1);
-      if (c === 'glow') { m = 'glow'; c = mats.glow; }
-      let out;
-      if (m === 'glow') out = c;
-      else {
-        const lam = Math.max(0, v3.dot(n, L)), tone = TONES[Math.min(TONES.length - 1, Math.floor((0.2 + lam * 0.85) * TONES.length * 0.999))];
-        out = v3.mul(c, tone);
-        const spec = v3.dot(n, Hh);
-        if ((m === 'eye' || m === 'glass') && spec > 0.9) out = v3.add(v3.mul(out, 0.3), [200, 220, 230]); // a glint
-        else if (m === 'metal' && spec > 0.94) out = v3.add(out, [60, 60, 60]);
-      }
-      depth[k] = bt; col[k] = out;
     }
   }
   // outlined: darker at the silhouette's edge, and where something nearer stands in front of something farther
@@ -157,7 +157,7 @@ export function renderSprite(model, view, pose = 0) {
   return { w, h, data, wrap: false };
 }
 
-/** The pictures, drawn as wanted and kept (the latest few hundred). */
+/** The pictures, drawn as wanted and kept (the latest few hundred); over the frame's budget, one already drawn, or null (none yet: wait a frame). */
 const cache = new Map();
 let budget = Infinity;
 /** How many new pictures may be drawn before the next call (the walk sets it each frame, so a crowd turning at once doesn't stall it). */
@@ -166,8 +166,12 @@ export function spriteOf(model, view, pose = 0) {
   const key = `${model.id}:${view}:${pose}`;
   let s = cache.get(key);
   if (s) { cache.delete(key); cache.set(key, s); return s; }
-  // over the budget: the nearest already drawn will do for a frame (the same view standing, then any pose of it)
-  if (budget <= 0) { for (let p = 0; p < POSES; p++) { const k2 = `${model.id}:${view}:${(pose + p) % POSES}`; if (cache.has(k2)) return cache.get(k2); } }
+  // over the budget: the nearest already drawn will do for a frame (the same view, another pose; then any view), or nothing yet
+  if (budget <= 0) {
+    for (let p = 0; p < POSES; p++) { const k2 = `${model.id}:${view}:${(pose + p) % POSES}`; if (cache.has(k2)) return cache.get(k2); }
+    for (let v = 1; v < VIEWS; v++) { const k2 = `${model.id}:${(view + v) % VIEWS}:0`; if (cache.has(k2)) return cache.get(k2); }
+    return null;
+  }
   budget--;
   s = renderSprite(model, view, pose);
   cache.set(key, s);

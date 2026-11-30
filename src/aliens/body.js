@@ -81,7 +81,7 @@ export function posed(model, frame) {
 // anchors: { torso: { c, r }, waist (z), waistR ([rx, ry]), shoulder (z), shoulderY (m out to each side), knee (z),
 // hem (z: as low as a robe goes), back ([x, y, z]: the middle of the back's surface), face ([x, y, z]: the front of
 // the face), headTop (z), hands: { L: { p, bone }, R: { p, bone } }, arms: [{ a, b, r, bone }] (the upper arms; and
-// forearms, if a robe's sleeves are to reach down them),
+// forearms, if a robe's sleeves are to reach down them; legs, the thighs and shins, for what covers the legs),
 // thigh: { p, bone } (the right thigh's front), jewel: [[x, y, z], ...] (where jewelry hangs) }
 
 /** Clothing of a kind: the parts. */
@@ -130,6 +130,47 @@ export function dress(kind, A) {
       break;
     }
     case 'veil': out.push(cyl([cx, 0, (A.headTop + A.waist) / 2 + 0.06], [tr[0] * 1.12, tr[1] * 1.12, (A.headTop - A.waist) / 2], 0.32, 'cloth')); break;
+    // ── what people wear (bodies with legs and forearms among their anchors) ──
+    case 'jumpsuit': case 'flightsuit': {
+      // one piece: the body, the sleeves to the wrist, the legs to the ankle; a belt; a flight suit's harness and patch
+      out.push(ell(T.c, [tr[0] * 1.05, tr[1] * 1.04, tr[2] * 1.04], 'cloth'));
+      for (const a of [...A.arms, ...(A.forearms || []), ...(A.legs || [])]) out.push(limb(a.a, a.b, a.r * 1.16, 'cloth', { bone: a.bone }));
+      out.push(ell([cx, 0, A.waist], [A.waistR[0] * 1.14, A.waistR[1] * 1.12, 0.03], 'cloth2', { band: { n: [0, 0, 1], w: 0.6 } }));
+      if (kind === 'flightsuit') {
+        for (const sd of [1, -1]) out.push(ell(T.c, [tr[0] * 1.09, tr[1] * 1.09, tr[2] * 1.08], 'leather', { band: { n: v3.norm([0, sd * 0.72, 0.7]), w: 0.07 } }));
+        out.push(box([T.c[0], A.shoulderY * 0.95, A.shoulder - 0.07], [0.03, 0.012, 0.03], 'cloth2')); // a patch on the left shoulder
+      }
+      break;
+    }
+    case 'jacket': {
+      out.push(ell([cx, 0, T.c[2] + tr[2] * 0.15], [tr[0] * 1.09, tr[1] * 1.08, tr[2] * 0.92], 'cloth'));
+      for (const a of [...A.arms, ...(A.forearms || [])]) out.push(limb(a.a, a.b, a.r * 1.22, 'cloth', { bone: a.bone }));
+      out.push(ell([cx + 0.01, 0, A.shoulder + 0.01], [tr[0] * 0.8, tr[1] * 0.55, 0.035], 'cloth2')); // the collar
+      out.push(box([cx + tr[0] * 1.07, 0, T.c[2]], [0.006, 0.008, tr[2] * 0.8], 'cloth2')); // the zip down its front
+      break;
+    }
+    case 'vest': {
+      out.push(ell([cx, 0, T.c[2] + tr[2] * 0.1], [tr[0] * 1.08, tr[1] * 1.06, tr[2] * 0.95], 'cloth', { band: { n: [0, 0, 1], w: 0.75 } }));
+      for (const sd of [1, -1]) out.push(box([cx + tr[0] * 1.02, sd * tr[1] * 0.45, T.c[2] - tr[2] * 0.25], [0.02, 0.03, 0.03], 'cloth2')); // pockets
+      break;
+    }
+    case 'armor': {
+      // a security officer's: a chest plate, pads on the shoulders, a helmet with a visor
+      out.push(ell(T.c, [tr[0] * 1.12, tr[1] * 1.08, tr[2] * 1.0], 'cloth'));
+      out.push(box([cx + tr[0] * 0.98, 0, T.c[2] + tr[2] * 0.25], [0.035, tr[1] * 0.7, tr[2] * 0.45], 'metal'));
+      for (const a of A.arms) out.push(ell(a.a, [a.r * 2.1, a.r * 2.1, a.r * 1.5], 'metal', { bone: a.bone }));
+      for (const a of A.legs || []) out.push(limb(a.a, a.b, a.r * 1.18, 'cloth', { bone: a.bone }));
+      if (A.headC) {
+        out.push(ell([A.headC[0] - 0.005, 0, A.headC[2] + 0.015], [A.headR[0] * 1.18, A.headR[1] * 1.2, A.headR[2] * 1.12], 'metal', { band: { n: [0.55, 0, 0.84], w: 0.62 } }));
+        out.push(ell([A.face[0] - 0.01, 0, A.face[2] + 0.02], [0.03, A.headR[1] * 0.9, 0.035], 'glass'));
+      }
+      break;
+    }
+    case 'dress': {
+      out.push(ell(T.c, [tr[0] * 1.05, tr[1] * 1.04, tr[2] * 1.03], 'cloth'));
+      skirt(A.knee - 0.08, 1.45);
+      break;
+    }
     case 'ribbons': {
       for (let i = 0; i < 4; i++) {
         const a = ((i + 0.5) / 4) * Math.PI * 2, at = [cx + Math.cos(a) * tr[0] * 0.95, Math.sin(a) * tr[1] * 0.95, A.waist];
@@ -161,6 +202,8 @@ export function equip(kind, A, side = -1) {
     case 'lantern': { const p = O.p; out.push(rod(p, [p[0] + 0.02, p[1], p[2] - 0.14], 0.006, 'dark', { bone: O.bone })); out.push(box([p[0] + 0.02, p[1], p[2] - 0.2], [0.04, 0.04, 0.055], 'glow', { bone: O.bone })); out.push(box([p[0] + 0.02, p[1], p[2] - 0.14], [0.045, 0.045, 0.008], 'metal', { bone: O.bone })); break; }
     case 'canisters': for (let i = 0; i < 3; i++) { const a = Math.PI * (0.7 + i * 0.3) * side; out.push(cyl([T.c[0] + Math.cos(a) * A.waistR[0], Math.sin(a) * A.waistR[1], A.waist - 0.1], [0.035, 0.035, 0.07], 1, i === 1 ? 'glow' : 'metal')); } break;
     case 'jewelry': for (const p of A.jewel || []) out.push(ell(p, [0.022, 0.022, 0.03], 'glow')); break;
+    case 'headset': { if (!A.headC) break; const y = side * A.headR[1] * 1.02; out.push(ell([A.headC[0], y, A.headC[2]], [0.022, 0.012, 0.025], 'dark')); out.push(limb([A.headC[0], y, A.headC[2] - 0.01], [A.face[0] - 0.01, side * 0.025, A.face[2] - 0.03], 0.005, 'dark')); out.push(ell([A.face[0] - 0.005, side * 0.02, A.face[2] - 0.03], [0.008, 0.008, 0.008], 'glow')); break; }
+    case 'cup': { const p = O.p; out.push(cyl([p[0] + 0.04, p[1], p[2] + 0.02], [0.025, 0.025, 0.04], 1.1, 'cloth2', { bone: O.bone })); break; }
     default: break;
   }
   return out;

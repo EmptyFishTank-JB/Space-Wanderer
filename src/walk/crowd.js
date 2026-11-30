@@ -5,6 +5,7 @@
 // pure function of t, so the same concourse has the same people about at the
 // same moment, and nobody needs stepping. Pure: no DOM.
 import { hash, strHash } from '../render/gfx.js';
+import { say } from '../aliens/speech.js';
 
 // the hall's walking lanes (m off its port wall), clear of the benches along its sides
 const LANES = [0.9, 2.8, 4.7, 6.3];
@@ -60,14 +61,17 @@ export function walkersFor(station, seed = 0, n = 8, looks = null, names = null,
     const legs = timing(route, speed);
     let r = hash(h, 5), role = ROLES[0][0];
     for (const [nm, w] of ROLES) { if (r < w) { role = nm; break; } r -= w; }
-    const al = aliens ? aliens(h) : null; // one of the other peoples (src/aliens/), or null: a human
+    const al = aliens ? aliens(h) : null; // who they are (a person's record from src/aliens/: a human or one of the others), or null
     const q = {
       id: `walker-${i}`, role: 'walker', name: names ? names(h) : `Walker ${i + 1}`, sub: `${role} · passing through`, info: '',
       look: looks ? looks(h) : null, lines: [WALKER_LINES[Math.floor(hash(h, 6) * WALKER_LINES.length)], WALKER_LINES[Math.floor(hash(h, 8) * WALKER_LINES.length)]],
       route, legs, cycle: legs.length ? legs[legs.length - 1].t1 : 1, phase: hash(h, 9) * 600, speed, room: 'cc_hall', at: [route[0][0], route[0][1], 0], facing: 1,
     };
     // (theirs: their name, who they are, what they say; they walk at their own pace, the tall ones longer in the stride)
-    if (al) Object.assign(q, { name: al.name, sub: `${al.species[0].toUpperCase()}${al.species.slice(1)} · passing through`, info: '', lines: al.lines.slice(0, 2), alien: al, look: al.look || q.look });
+    if (al) {
+      const human = al.species === 'human';
+      Object.assign(q, { name: al.name, sub: human ? q.sub : `${al.species[0].toUpperCase()}${al.species.slice(1)} · passing through`, lines: human ? q.lines.map((l, k) => say(al.dialect, l, al.seed, k)) : al.lines.slice(0, 2), person: al, alien: human ? null : al, look: al.look || q.look });
+    }
     out.push(q);
   }
   return out;

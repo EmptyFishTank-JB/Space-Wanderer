@@ -182,6 +182,17 @@ don't fit wait aboard the survey ship and still take their share.
 At a settlement, its people are out on the apron in their suits, walking the
 road between the domes, the habitat blocks and the landing field.
 
+The people you meet on the concourses, the walkers and the crew for hire are
+all drawn the same way, humans and the rest alike: a body built in 3D and
+drawn flat in eight directions, with a profile behind it. A person has a
+faction (the Meridian Compact, the Free Lantern Worlds, the Hale Survey
+Directorate, the Cobalt Reach Cooperative, or no one), a dialect (Core
+standard, Spacer cant, Rim drawl, Directorate corporate), a height, build and
+frame, a skin tone, a hair style and color, sometimes a beard, clothes
+(jumpsuits, flight suits, jackets, coats, vests, dresses) and gear (datapads,
+holsters, satchels, headsets, a cup of something), a job and a name. Station
+staff wear their station's owners' colors.
+
 Not everyone is human. Five other peoples travel the stations, each station
 seeing two or three of them most:
 - **the Oru**: squat, stone-shelled diggers from warm hollows under the rock
