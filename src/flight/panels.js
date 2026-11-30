@@ -11,7 +11,8 @@ import { PARLEY } from '../aliens/tongue.js';
 import { typePalette, drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
 import { backdrop } from '../render/ui.js';
-import { v3 } from './world3d.js';
+import { shipSize } from './shiptypes.js';
+import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 
@@ -662,7 +663,7 @@ export function drawServices(ctx, svc, ui) {
         const sp = T.spec, guns = T.hardpoints ? `${T.hardpoints.length} ${[...new Set(T.hardpoints.map((h) => h.size))].join('/')}` : '4 + MINING';
         const L = it.kind === 'plan'
           ? [`${it.q.down.toLocaleString('en-US')} CR DOWN (A FIFTH)`, `${it.q.owed.toLocaleString('en-US')} CR OWED, 1.5% A DAY`, `${PLAN_DAYS} DAYS TO PAY IT ALL OFF`, `AT THE DUE DATE: ${it.q.ifLate.toLocaleString('en-US')} CR`, 'PAY AT ANY STATION\'S SHIPYARD', 'IN DEFAULT: RECOVERY AGENTS']
-          : [`TOP SPEED ${Math.round(sp.vmax * 1000)}  BOOST ${Math.round(sp.boost * 1000)} M/S`, `PITCH ${Math.round((sp.rates[0] * 180) / Math.PI)}  ROLL ${Math.round((sp.rates[2] * 180) / Math.PI)} DEG/S`, `ARMOR X${T.armor.toFixed(1)}  SHIELDS X${T.shieldK.toFixed(1)}`, `GUNS ${guns.toUpperCase()}`, `HOLD ${T.cargo} T  TANK ${T.tank} T`, `JUMP ${T.jump.range} LY  UTILITY ${T.utility}`];
+          : [`TOP SPEED ${Math.round(sp.vmax * 1000)}  BOOST ${Math.round(sp.boost * 1000)} M/S`, `PITCH ${Math.round((sp.rates[0] * 180) / Math.PI)}  ROLL ${Math.round((sp.rates[2] * 180) / Math.PI)} DEG/S`, `ARMOR X${T.armor.toFixed(1)}  SHIELDS X${T.shieldK.toFixed(1)}`, `GUNS ${guns.toUpperCase()}`, `HOLD ${T.cargo} T  TANK ${T.tank} T`, `JUMP ${T.jump.range} LY  UTILITY ${T.utility}  PAD ${PAD_SIZES[shipSize(T)].name.toUpperCase()}`];
         L.forEach((l, i) => text(ctx, cut(l, 36), X, Y + 76 + i * 7, it.kind === 'plan' && i === 5 ? AMBER : WHITE));
         wrap(T.text, 36).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 119 + i * 7, DIM));
       }

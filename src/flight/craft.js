@@ -12,7 +12,9 @@
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
-import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame } from './world3d.js';
+import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
+/** A craft's size class (the pads it can use), from its hull's footprint. */
+export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
 
 export const C_KMS = 299792.458;
 // box: half extents (m) along fore, starboard, up; boxC: the box's center off the craft's origin (m);
@@ -410,9 +412,11 @@ export function inStation(scene, c) {
 const reachOf = (c, f, r, u) => { const [hl, hw, hh] = c.spec.box; return (d) => Math.hypot(hl * v3.dot(f, d), hw * v3.dot(r, d), hh * v3.dot(u, d)); };
 /** Whether a craft (center q, its reach) is into a ship parked on its pad (each one solid, in its pad's own frame). */
 const parkedHit = (q, sup) => PARKED.some((n) => {
-  const p = PADS.find((x) => x.n === n), F = padFrame(p), rel = v3.sub(q, p.c);
-  return Math.abs(rel[0]) < 55 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < 25 + sup(F.t) && v3.dot(rel, F.up) < 30 + sup(F.up);
+  const p = PADS.find((x) => x.n === n), F = padFrame(p), rel = v3.sub(q, p.c), V = visitorSize(p);
+  return Math.abs(rel[0]) < V.len / 2 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < V.wid / 2 + sup(F.t) && v3.dot(rel, F.up) < V.top + sup(F.up);
 });
+/** The ship parked on a pad, by the pad's size: its length, width, and how high it stands (m). */
+export const visitorSize = (p) => ({ len: p.len * 0.62, wid: p.wid * 0.55, top: 10 + p.len * 0.12 });
 
 /** Whether a craft (in the station's frame) is clear of the walls and the ships parked on their pads. */
 function clearInside(scene, c) {
@@ -475,12 +479,13 @@ function stationContact(scene, c, prev) {
     for (const p of PADS) {
       const rel = v3.sub(P, p.c), hp = v3.dot(rel, p.up);
       if (hp < -5 || hp > clear + 40) continue;
-      if (v3.len(v3.sub(rel, v3.mul(p.up, hp))) < p.r && (!pad || hp < h)) { pad = p; h = hp; }
+      if (overPad(p, rel) && (!pad || hp < h)) { pad = p; h = hp; }
     }
     const above = pad ? h - clear : 99;
     if (pad && above < 0.6) {
       const vs = -v3.dot(c.v, pad.up) * 1000;
-      if (pad.n === c.dock && c.gear && vs < 4 && v3.dot(c.u, pad.up) > 0.85) {
+      const fits = fitsPad(craftSize(c), pad);
+      if (pad.n === c.dock && fits && c.gear && vs < 4 && v3.dot(c.u, pad.up) > 0.85) {
         c.mode = 'docked'; c.v = [0, 0, 0];
         c.p = v3.sub(P, v3.mul(pad.up, above)).map((x) => x / 1000);
         const b = ortho(v3.sub(c.f, v3.mul(pad.up, v3.dot(c.f, pad.up))), pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
@@ -490,7 +495,7 @@ function stationContact(scene, c, prev) {
         const vn = v3.dot(c.v, pad.up);
         c.v = v3.add(v3.mul(v3.sub(c.v, v3.mul(pad.up, vn)), 0.6), v3.mul(pad.up, Math.abs(vn) * 0.2));
         if (vs > 6) c.shake = 0.4;
-        say(c, !c.dock ? 'No pad assigned: request docking (G)' : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
+        say(c, !fits ? `Pad ${pad.n} is ${PAD_SIZES[pad.size].name}: too small for ${c.spec.name || 'the ship'}` : !c.dock ? 'No pad assigned: request docking (G)' : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
       }
     }
   }
@@ -566,10 +571,13 @@ export function requestDocking(scene, c, busy = []) {
   const W = toWorld(scene, c.fr, c.p);
   if (v3.len(v3.sub(W, st.c)) > 8 && c.fr.kind !== 'station') return `Too far from ${st.name}: come within 8 km`;
   if (c.dock) return `Already cleared for pad ${c.dock}`;
-  const free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n));
-  if (!free.length) return `${st.name}: every pad is taken. Hold off the slot and ask again`;
-  c.dock = free[Math.floor((scene.t * 7.3) % free.length)].n;
-  return `${st.name}: cleared for pad ${c.dock}. Roll to the slot's turn and fly in`;
+  // the smallest pad free that the ship fits
+  const size = craftSize(c), free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n) && fitsPad(size, p));
+  if (!free.length) return `${st.name}: no ${PAD_SIZES[size].name} pad free. Hold off the slot and ask again`;
+  const least = Math.min(...free.map((p) => SIZE_RANK[p.size])), pick = free.filter((p) => SIZE_RANK[p.size] === least);
+  const pad = pick[Math.floor((scene.t * 7.3) % pick.length)];
+  c.dock = pad.n;
+  return `${st.name}: cleared for pad ${c.dock}, ${PAD_SIZES[pad.size].name}. Roll to the slot's turn and fly in`;
 }
 
 /** The rover: wheels on the ground, throttle and steering, the slope tilting it. */

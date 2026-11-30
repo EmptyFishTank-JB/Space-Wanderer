@@ -197,29 +197,36 @@ export function stationMesh(type = 'drum') {
     const a = (k / 16) * Math.PI * 2, r = A * 0.82, y = r * Math.cos(a), z = r * Math.sin(a);
     out.push({ pts: [[x, y - 6, z - 6], [x, y + 6, z - 6], [x, y + 6, z + 6], [x, y - 6, z + 6]], n: [nxv, 0, 0], c: k % 4 ? [255, 236, 200] : [120, 220, 255], kind: 'lamp' });
   }
-  // the pads: each on its own face, in that face's own frame: a ring, a disc, a number, lights round the edge
+  // the pads: each on its own face, in that face's own frame: a rectangle the size of its class (a hazard-yellow
+  // border, the deck, lights round the edge), its size letter and number, a chevron toward the slot
   for (const pad of PADS) {
     const U = pad.up, T = [0, U[2], -U[1]], c0 = pad.c; // (x̂, T, U: the floor's x, y, z for a pad on any face)
     const P = (xo, yo, h) => [c0[0] + xo, c0[1] + T[1] * yo + U[1] * h, c0[2] + T[2] * yo + U[2] * h];
-    const n = 16, ring = (r, h) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return P(r * Math.cos(a), r * Math.sin(a), h); });
-    const outer = ring(pad.r, 0.25), inner = ring(pad.r - 7, 0.25);
-    for (let k = 0; k < n; k++) { const j = (k + 1) % n; out.push({ pts: [outer[k], outer[j], inner[j], inner[k]], n: U, c: [200, 160, 60], kind: 'int', tag: 'padring', pad: pad.n }); }
-    out.push({ pts: ring(pad.r - 7, 0.25), n: U, c: [58, 62, 70], kind: 'int', tex: 'floor' });
-    for (let k = 0; k < n; k += 2) { const q = outer[k], [xo, yo] = [pad.r * Math.cos((k / n) * Math.PI * 2), pad.r * Math.sin((k / n) * Math.PI * 2)]; void q; out.push({ pts: [P(xo - 2, yo - 2, 0.3), P(xo + 2, yo - 2, 0.3), P(xo + 2, yo + 2, 0.3), P(xo - 2, yo + 2, 0.3)], n: U, c: [255, 170, 60], kind: 'lamp', tag: 'padlight', pad: pad.n, i: k }); }
-    // the number, painted to read flying in
-    const digits = String(pad.n), cell = 7;
-    digits.split('').forEach((d, di) => {
-      const gph = GLYPHS[d], w = digits.length * 4 * cell;
+    const hl = pad.len / 2, hw = pad.wid / 2, b = pad.size === 'S' ? 2.5 : pad.size === 'M' ? 4 : 6;
+    const rectQ = (x0, x1, y0, y1, h) => [P(x0, y0, h), P(x1, y0, h), P(x1, y1, h), P(x0, y1, h)];
+    // the border, in four strips, and the deck inside it
+    for (const [x0, x1, y0, y1] of [[-hl, hl, -hw, -hw + b], [-hl, hl, hw - b, hw], [-hl, -hl + b, -hw + b, hw - b], [hl - b, hl, -hw + b, hw - b]]) out.push({ pts: rectQ(x0, x1, y0, y1, 0.25), n: U, c: [200, 160, 60], kind: 'int', tag: 'padring', pad: pad.n });
+    out.push({ pts: rectQ(-hl + b, hl - b, -hw + b, hw - b, 0.2), n: U, c: [58, 62, 70], kind: 'int', tex: 'floor' });
+    // lights round the edge, a few to a side
+    const nl = pad.size === 'S' ? 3 : pad.size === 'M' ? 5 : 8, lamp = (x, y, k) => out.push({ pts: rectQ(x - 1.5, x + 1.5, y - 1.5, y + 1.5, 0.3), n: U, c: [255, 170, 60], kind: 'lamp', tag: 'padlight', pad: pad.n, i: k });
+    for (let k = 0; k < nl; k++) { const x = -hl + b / 2 + ((pad.len - b) * k) / (nl - 1); lamp(x, -hw + b / 2, k * 2); lamp(x, hw - b / 2, k * 2 + 1); }
+    // a chevron pointing out toward the slot, and the size letter beside the number, painted to read flying in
+    const cw = Math.min(hw * 0.5, 14), cx = hl - b - cw - 2;
+    for (const s2 of [-1, 1]) out.push({ pts: [P(cx, 0, 0.22), P(cx + cw * 0.7, 0, 0.22), P(cx, s2 * cw, 0.22), P(cx - cw * 0.5, s2 * cw, 0.22)].slice(0, 4), n: U, c: [230, 230, 220], kind: 'int' });
+    const label = `${pad.size}${pad.n}`, cell = pad.size === 'S' ? 2.4 : pad.size === 'M' ? 4 : 7;
+    label.split('').forEach((d, di) => {
+      const gph = GLYPHS[d], w = label.length * 4 * cell;
+      if (!gph) return;
       for (let i = 0; i < 15; i++) if (gph[i] === '1') {
         const col = i % 3, row = Math.floor(i / 3);
-        const y0 = w / 2 - (di * 4 + col) * cell, x0 = -18 + row * cell;
-        out.push({ pts: [P(x0 - cell, y0, 0.2), P(x0, y0, 0.2), P(x0, y0 - cell, 0.2), P(x0 - cell, y0 - cell, 0.2)], n: U, c: [230, 230, 220], kind: 'int' });
+        const y0 = w / 2 - (di * 4 + col) * cell, x0 = -hl * 0.35 + row * cell;
+        out.push({ pts: [P(x0 - cell, y0, 0.22), P(x0, y0, 0.22), P(x0, y0 - cell, 0.22), P(x0 - cell, y0 - cell, 0.22)], n: U, c: di === 0 ? [255, 200, 90] : [230, 230, 220], kind: 'int' });
       }
     });
     // someone else's ship on it, sitting on its face
     if (PARKED.includes(pad.n)) {
-      const vis = [];
-      visitor(vis, [0, 0, 12], pad.n);
+      const vis = [], V = { len: pad.len * 0.62, wid: pad.wid * 0.55 };
+      visitor(vis, [0, 0, 4 + V.len * 0.09], pad.n, V);
       const to = (q) => P(q[0], q[1], q[2]), dir = (v) => [v[0], T[1] * v[1] + U[1] * v[2], T[2] * v[1] + U[2] * v[2]];
       for (const q of vis) out.push({ ...q, pts: q.pts.map(to), n: q.n ? dir(q.n) : q.n });
     }
@@ -380,14 +387,14 @@ const EXTRAS = {
 };
 
 /** A visiting ship, sitting on a pad: a long wedge with a lit cockpit. */
-function visitor(out, at, seed) {
+function visitor(out, at, seed, size = null) {
   const [x, y, z] = at;
-  const len = 90 + (seed % 3) * 15, wid = 34 + (seed % 2) * 8;
+  const len = size ? size.len : 90 + (seed % 3) * 15, wid = size ? size.wid : 34 + (seed % 2) * 8, k = len / 100; // (sized to its pad)
   const ring = (dx, w, h, dz) => [[x + dx, y - w, z + dz], [x + dx, y - w * 0.4, z + dz + h], [x + dx, y + w * 0.4, z + dz + h], [x + dx, y + w, z + dz], [x + dx, y + w * 0.5, z + dz - h * 0.5], [x + dx, y - w * 0.5, z + dz - h * 0.5]];
   const tint = [[150, 120, 96], [96, 120, 150], [140, 140, 110]][seed % 3];
-  loft(out, [ring(-len / 2, wid / 2, 12, 0), ring(-len / 6, wid / 2, 16, 2), ring(len / 4, wid / 3, 12, 0), ring(len / 2, 3, 2, -2)], tint, 'int', { glass: (k, i) => k === 2 && (i === 1 || i === 2) });
-  box(out, [x - len / 2 - 2, x - len / 2], [y - 8, y + 8], [z - 3, z + 5], [120, 200, 255], 'lamp');
-  for (const s of [-1, 1]) box(out, [x - 10, x + 10], [y + s * wid * 0.3 - 2, y + s * wid * 0.3 + 2], [z - 12, z - 6], [60, 62, 68], 'int');
+  loft(out, [ring(-len / 2, wid / 2, 12 * k, 0), ring(-len / 6, wid / 2, 16 * k, 2 * k), ring(len / 4, wid / 3, 12 * k, 0), ring(len / 2, 3 * k, 2 * k, -2 * k)], tint, 'int', { glass: (kk, i) => kk === 2 && (i === 1 || i === 2) });
+  box(out, [x - len / 2 - 2 * k, x - len / 2], [y - 8 * k, y + 8 * k], [z - 3 * k, z + 5 * k], [120, 200, 255], 'lamp');
+  for (const s of [-1, 1]) box(out, [x - 10 * k, x + 10 * k], [y + s * wid * 0.3 - 2 * k, y + s * wid * 0.3 + 2 * k], [z - 12 * k, z - 6 * k], [60, 62, 68], 'int');
 }
 
 // ───────── the skiff: a flat wedge, a bubble canopy, two thrusters ─────────
