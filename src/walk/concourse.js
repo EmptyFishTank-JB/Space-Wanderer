@@ -51,10 +51,11 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
     room('cc_lounge', [32, 54], [-11, -2], '+x', 32, 'Travelers\' lounge', 'Tables and benches for those with time to kill between ships.', 'lounge'),
     room('cc_view', [56, 68], [-6, 12], '-y', 12, 'Bay gallery', `A gallery of glass high on the hangar's back wall: the docking bay below and all round, pads on every face of it, the ships coming in down the tunnel.`, 'gallery'),
     room('cc_med', [24, 30], [8, 15], '-x', 30, 'Infirmary', 'Two beds, a cabinet of everything, and a medic who has seen worse.', 'medical'),
+    room('cc_service', [28, 32], [-11, -2], '+x', 28, 'Service lock', 'A plain door marked STAFF ONLY, and past it a narrow lock into the station\'s restricted decks.', 'service'),
   ];
   // the gallery's far wall is glass, looking down the hangar (pilot.js puts the concourse behind its back wall, half way up)
   const panes = [{ id: 'cc_bay_glass', room: 'cc_view', side: 'x1', s: [0.6, 17.4], z: [0.5, 4.0], rail: true, name: 'The bay window', info: `The docking bay of ${station.name}, from its back wall: every face of it a floor, pads all round.` }];
-  const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_market', 'cc_hall'], [49, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]], [['cc_view', 'cc_hall'], [56, 3, 0]], [['cc_med', 'cc_hall'], [27, 8, 0]]].map(([between, at]) => ({ between, at }));
+  const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_market', 'cc_hall'], [49, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]], [['cc_view', 'cc_hall'], [56, 3, 0]], [['cc_med', 'cc_hall'], [27, 8, 0]], [['cc_service', 'cc_hall'], [30, -2, 0]]].map(([between, at]) => ({ between, at }));
   // the people, each in a place of their own
   let n = 0;
   // the peoples this station sees most, and how many of its people aren't human

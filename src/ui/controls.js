@@ -31,6 +31,9 @@ export const ACTIONS = [
   ['walk.use', 'walk', 'Use, open, climb up (E)', k(B.X)], ['walk.down', 'walk', 'Climb down, drop through (Q)', k(B.B)], ['walk.crouch', 'walk', 'Crouch', k(B.DOWN)],
   ['walk.run', 'walk', 'Run (on, off)', k(B.LS)], ['walk.plan', 'walk', 'Deck plan', k(B.X, B.RB)], ['walk.find', 'walk', 'Find the traveler', k(B.X, B.LB)],
   ['walk.shutters', 'walk', 'Every shutter', k(B.X, B.RIGHT)], ['walk.help', 'walk', 'Help', k(B.X, B.UP)], ['walk.pause', 'walk', 'Pause', k(B.START)],
+  // on a job inside a site (src/ui/infiltrate.js): the weapon, grenades, the medkit
+  ['walk.fire', 'walk', 'Fire (hold)', k(B.RT), true], ['walk.throw', 'walk', 'Throw a grenade', k(B.RB)], ['walk.reload', 'walk', 'Reload', k(B.Y)],
+  ['walk.arm', 'walk', 'Next weapon', k(B.UP)], ['walk.grenade', 'walk', 'Next grenade', k(B.RIGHT)], ['walk.medkit', 'walk', 'Use a medkit', k(B.LEFT)],
 
   ['ship.fire', 'ship', 'Fire (hold)', k(B.RT), true], ['ship.boost', 'ship', 'Boost', k(B.B)],
   ['ship.sc', 'ship', 'Hyperspace when lined up with a jump, else supercruise', k(B.Y)], ['ship.sconly', 'ship', 'Supercruise only', k(B.Y, B.DOWN)], ['ship.jump', 'ship', 'Hyperspace jump only', null],
@@ -102,6 +105,7 @@ export const KEY_ACTIONS = [
 /** The pad's functions' keys: a first and an alternate. */
 export const KEY_DEFAULTS = {
   'walk.use': ['e'], 'walk.down': ['q'], 'walk.crouch': ['c'], 'walk.plan': ['p'], 'walk.find': ['g'], 'walk.shutters': ['h'], 'walk.help': ['?', '/'], 'walk.pause': ['Escape'],
+  'walk.fire': [' '], 'walk.throw': ['x'], 'walk.reload': ['r'], 'walk.arm': ['1'], 'walk.grenade': ['z'], 'walk.medkit': ['m'],
   'ship.boost': ['Tab'], 'ship.sc': ['j'], 'ship.sconly': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
   'ship.ahead': ['t'], 'ship.next': ['g'], 'ship.prev': ['shift+g'], 'ship.threat': ['h'], 'ship.hostile': ['shift+h'], 'ship.pipSys': ['5'], 'ship.pipEng': ['6'], 'ship.pipWep': ['7'], 'ship.pipReset': ['8'],
   'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
@@ -286,6 +290,10 @@ const HELP_ITEMS = {
   walk: [[['walk.kFwd', 'walk.kLeft', 'walk.kBack', 'walk.kRight'], 'WALK', ['walk.moveY']], [['walk.kTurnLeft', 'walk.kTurnRight'], 'TURN', ['walk.lookX']], [null, 'MOUSE LOOK'],
     [['walk.kRun'], 'RUN', ['walk.run']], [['walk.crouch'], 'CROUCH'], [['walk.use'], 'OPEN, CLIMB, USE'], [['walk.down'], 'DOWN'], [['walk.find'], 'FIND TRAVELER'],
     [['walk.shutters'], 'SHUTTERS'], [['walk.plan'], 'DECK PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
+  // walking a site on a job: the same feet, and the weapon
+  site: [[['walk.kFwd', 'walk.kLeft', 'walk.kBack', 'walk.kRight'], 'WALK', ['walk.moveY']], [null, 'MOUSE LOOK'], [null, 'CLICK FIRE'], [['walk.fire'], 'FIRE'],
+    [['walk.kRun'], 'RUN', ['walk.run']], [['walk.crouch'], 'CROUCH'], [['walk.use'], 'USE (HOLD AT LOCKS)'], [['walk.reload'], 'RELOAD'], [['walk.throw'], 'THROW'],
+    [['walk.grenade'], 'GRENADE TYPE'], [['walk.arm'], 'WEAPON'], [['walk.medkit'], 'MEDKIT'], [['walk.plan'], 'PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
   ship: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
     [['ship.thrUp', 'ship.thrDown'], 'THROTTLE'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
     [['ship.gear'], 'GEAR'], [['ship.sc'], 'JUMP OR SUPERCRUISE'], [['ship.sconly'], 'SUPERCRUISE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
@@ -316,7 +324,7 @@ export function helpFor(kind, tail = [], width = 62, rename = {}) {
     if (!names.length) continue;
     // four single keys: WASD, or 5-8 for a run of numbers
     const one = names.length === 4 && names.every((n) => n.length === 1), run = one && names.every((n, i) => /\d/.test(n) && (i === 0 || +n === +names[i - 1] + 1));
-    items.push(`${run ? `${names[0]}-${names[3]}` : names.join(one ? '' : '/')} ${what === 'PAUSE' && kind === 'walk' && rename.pause ? rename.pause : what}`);
+    items.push(`${run ? `${names[0]}-${names[3]}` : names.join(one ? '' : '/')} ${what === 'PAUSE' && (kind === 'walk' || kind === 'site') && rename.pause ? rename.pause : what}`);
   }
   items.push(...tail);
   const lines = [];
@@ -331,6 +339,7 @@ export const WHEEL_S = 0.3;
 /** Short names, for the wheel (a function's label cut at its first aside, where it has none here). */
 const SHORT_LABEL = {
   'walk.plan': 'DECK PLAN', 'walk.find': 'FIND TRAVELER', 'walk.shutters': 'SHUTTERS', 'walk.help': 'HELP',
+  'walk.throw': 'THROW', 'walk.arm': 'NEXT WEAPON', 'walk.grenade': 'NEXT GRENADE', 'walk.medkit': 'MEDKIT',
   'ship.sconly': 'SUPERCRUISE', 'ship.next': 'NEXT TARGET', 'ship.prev': 'PREV TARGET', 'ship.threat': 'TOP THREAT', 'ship.hostile': 'NEXT HOSTILE',
   'ship.nav': 'NAVIGATION', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
   'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'SHIP PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP',

@@ -60,7 +60,7 @@ const ROOM_GENERIC = {
   suitlock: ['suits', 'suits', 'bench'], shelter: ['bunk', 'cabinet', 'bunk', 'cabinet'],
   hvac: ['ahu', 'filters', 'console', 'ahu'], waterplant: ['gpump', 'hwtank', 'valves', 'gpump', 'console'],
   // a station's concourse
-  cc_gate: ['console', 'screen', 'bench'], cc_view: ['bench', 'screen', 'bench', 'bench'], cc_med: ['medbed', 'medcab', 'medbed'], cc_hall: ['bench', 'screen', 'bench', 'bench', 'screen', 'bench', 'bench', 'screen', 'bench'],
+  cc_gate: ['console', 'screen', 'bench'], cc_service: ['suits'], cc_view: ['bench', 'screen', 'bench', 'bench'], cc_med: ['medbed', 'medcab', 'medbed'], cc_hall: ['bench', 'screen', 'bench', 'bench', 'screen', 'bench', 'bench', 'screen', 'bench'],
   cc_board: ['console', 'screen', 'console', 'screen', 'console'], cc_outfit: ['rack', 'console', 'shelves', 'rack', 'cabinet'],
   cc_market: ['produce', 'crates', 'produce', 'shelves'], cc_bar: ['shelves', 'bench', 'bench', 'bench', 'shelves'], cc_lounge: ['table', 'bench', 'table', 'screen', 'bookshelf', 'bench', 'table', 'bench'], // (the screen: the crew board)
   // an infiltration site's rooms (src/walk/site.js)

@@ -218,6 +218,9 @@ station's concourse, a deck of its own to walk:
   You see pads on every face of it, your own ship on its pad, the traffic
   coming and going, and the tunnel's mouth at the far end with space beyond
 - an infirmary, with its medic
+- a service lock between the bar and the lounge, marked STAFF ONLY: on a
+  job inside the station, `E` at its far end takes you into the restricted
+  decks (below)
 
 People stand about: a bartender, a clerk, the outfitter, the stallholder, the medic, and
 travelers waiting on their ships. Others walk the hall and go in and out of
@@ -240,6 +243,70 @@ don't fit wait aboard the survey ship and still take their share.
 
 At a settlement, its people are out on the apron in their suits, walking the
 road between the domes, the habitat blocks and the landing field.
+
+#### Jobs inside, on foot
+
+Where a system has a second port, the boards now and then offer a job inside
+it: get into the station's restricted decks (through the concourse's service
+lock) or the compound under a settlement (by the service tunnel: land there
+and go in from your ship's hatch), and
+- **rescue** someone held in detention, and bring them out with you
+- **eliminate** the director, at the desk in an office off the far corridor
+- **steal** a case from the vault
+- **recover data**: spike the server room's terminal
+- **plant a virus** in the same terminal
+- **sabotage** the reactor: set the charge, and be well clear in 75 seconds
+
+then come out through the lock and hand it in where you took it. Unseen, it
+pays a quarter more. Raise the alarm and the port's owners think less of you;
+go down and security drags you out to the pads, fines you and calls the job
+off.
+
+The site is built from the job, the same every time you go in: a lock, two
+long corridors joined at both ends (there's always another way round), rooms
+off both (barracks, a mess, stores, a workshop, a lab, comms, power, a
+medbay, an armory), the security office with the alarm panel and a locker
+with a level-2 keycard in it, and the job's room at the far end behind its
+lock. Guards of the port's owners walk their rounds or stand their posts; a
+few are hired from the other peoples. A guard sees you if you're in front of
+them, in the open and near enough, for long enough: crouched, later; running,
+sooner. They turn to a noise and go to look, find the fallen, and once sure
+of you call it in. Then everyone comes, shooting in bursts whenever they can
+see you. A `?` over a head is someone wondering; `!` is someone who knows;
+the marks round the crosshair show which way they are.
+
+Locked doors (a lamp over them, red, green once open to you) take a keycard
+of their level (guards carry them, and there's the locker) or the lock
+bypass. Searching a fallen guard gets their keycard, their rounds if you
+carry their weapon, sometimes a medkit. The armory has rounds and grenades,
+the medbay a medkit.
+
+What you carry, bought at any outfitter (the ON FOOT rows), is yours whatever
+ship you fly:
+- the **Tack-9 needler**: a quiet sidearm, heard only close by (every pilot
+  starts with one, three magazines, a frag and a medkit)
+- the **Lumen arc carbine**: bolts of charge that strip shields, loud
+- the **Maul scattergun**: eight slugs a shot, for across a room
+- the **Hush stunner**: puts people to sleep, nearly silently; nobody dies
+- a **personal shield**, the Veil or the heavier Bulwark: takes the first
+  hits, then comes back after a breather. Energy weapons strip shields fast;
+  slugs and needles do more to what's under them; a head shot does more
+- **frag**, **EMP** (shields to nothing, level-1 locks scrambled open) and
+  **dazzle** (blind for five seconds) grenades, up to four of each
+- **medkits** (up to four), and the **lock bypass** (four seconds at a
+  level-1 lock, nine at level 2)
+
+| Input (on a job) | Effect |
+|---|---|
+| click, `Space` (pad RT) | fire (hold) |
+| `R` (pad Y) | reload |
+| `X` (pad RB) | throw the grenade chosen |
+| `Z` (pad D-pad right) | next grenade |
+| `1` (pad D-pad up) | next weapon |
+| `M` (pad D-pad left) | use a medkit |
+| `E` held | bypass a lock, search the fallen, free a captive, spike a terminal, plant the charge, take the keycard, silence the alarm |
+
+All of these can be rebound from the pause menu, CONTROLS, on the WALKING page.
 
 The people you meet on the concourses, the walkers and the crew for hire are
 all drawn the same way, humans and the rest alike: a body built in 3D and
@@ -836,7 +903,7 @@ src/render/picks.js   what is selectable in the current frame, and what it repor
 src/ui/sound.js       click-to-enable hint, mute toggle
 src/render/ui.js      the UI's own layer: its size (the options' slider), its units, where panels sit
 src/aliens/           the other peoples: species, individuals from a seed, dialects, bodies made of parts, their flat pictures
-src/walk/             walking the ship and station concourses: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
+src/walk/             walking the ship, station concourses and infiltration sites: the walkable world from the 3D layout, the walker, the lift, textures, the renderer, the sites and the fight on foot
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads

@@ -45,7 +45,7 @@ const KINDS = {
   reactor: { name: 'Reactor room', role: 'power', info: 'The reactor\'s housing, tanks of coolant, a console of dials.' },
 };
 const FILLERS = ['barracks', 'mess', 'store', 'workshop', 'lab', 'comms', 'power', 'medbay', 'store', 'barracks'];
-const ITEMS = ['a prototype drive governor', 'a sealed case of survey charts', 'the founders\' registry cylinder', 'a crate of gene-stock vials', 'a navigation key for the deep lanes', 'a ledger core'];
+export const ITEMS = ['a prototype drive governor', 'a sealed case of survey charts', 'the founders\' registry cylinder', 'a crate of gene-stock vials', 'a navigation key for the deep lanes', 'a ledger core'];
 const CAPTIVES = ['a reactor tech who saw too much', 'a journalist', 'a defector from the security staff', 'a ship\'s captain held for a debt', 'an envoy taken off a liner', 'a cartographer with the wrong charts'];
 
 const H = 3.2; // the site's ceilings (m)
@@ -66,7 +66,7 @@ const mid = (r) => [(r.x[0] + r.x[1]) / 2, (r.y[0] + r.y[1]) / 2];
  * site: { op, entry, exit, goal, guards, lockers, consoles, caches } }.
  * opts: { seed, port: { id, name, faction, kind: 'station' | 'base' }, op, level (1 to 3: how many guards, how well armed), id (the job's) }.
  */
-export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '' }) {
+export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', who: whoName = null, what: whatName = null }) {
   const h = strHash(`${seed}:${port.id}:site:${op}:${id}`), r = (k) => hash(h, k);
   const O = OPS[op] || OPS.data, base = port.kind === 'base';
   const L = 40 + Math.floor(r(1) * 4) * 4; // the corridors' length
@@ -189,16 +189,18 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '' }) 
   if (med) site.caches.push({ room: med.id, at: spot(med, 0.25, depthOf(med) * 0.5), what: 'medkit', name: 'Medkit' });
   const npcs = [];
   if (O.goal === 'captive') {
-    const who = alienOf(strHash(`${h}:captive`), { species: r(700) < 0.7 ? 'human' : fromMix(mix, r(701)), role: 'traveler' });
+    const who = alienOf(strHash(`${h}:captive`), { species: r(700) < 0.7 || whoName ? 'human' : fromMix(mix, r(701)), role: 'traveler' });
+    if (whoName) who.name = whoName; // (the job's name for them)
     site.goal.name = who.name; site.goal.what = CAPTIVES[Math.floor(r(702) * CAPTIVES.length)];
     npcs.push({ id: 'captive', role: 'captive', room: goal.id, at: [g0[0], g0[1] + 0.8, 0], facing: 1, name: who.name, sub: `Held here · ${site.goal.what}`, info: describe(who).info, lines: [], look: lookOf(who), person: who, alien: who.species === 'human' ? null : who });
   } else if (O.goal === 'target') {
     const who = alienOf(strHash(`${h}:target`), { species: 'human', faction: port.faction, role: 'clerk' });
     who.clothing = 'coat'; who.gear = ['pad'];
+    if (whoName) who.name = whoName;
     site.goal.name = who.name;
     guards.push({ id: 'target', person: who, look: lookOf(who), name: who.name, sub: `The director · ${describe(who).sub.split(' · ')[1]}`, weapon: null, hp: 60, shield: 30, card: 2, route: [], post: post(goal, [g0[0], g0[1] + 0.2], Math.PI / 2), target: true });
   } else if (O.goal === 'item') {
-    site.goal.name = ITEMS[Math.floor(r(703) * ITEMS.length)];
+    site.goal.name = whatName || ITEMS[Math.floor(r(703) * ITEMS.length)];
   } else site.goal.name = O.goal === 'reactor' ? 'The reactor\'s control housing' : 'The server room\'s terminal';
   // the same faces on every visit: the guards as npcs for the walk to draw (their places move as they do: src/walk/fight.js)
   for (const g of guards) {

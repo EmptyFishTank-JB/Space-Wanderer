@@ -35,6 +35,9 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { interiorLayout } from '../walk/shipint.js';
+import { siteLayout, OPS } from '../walk/site.js';
+import { kitOf, buyFoot } from '../walk/fight.js';
+import { siteRunner } from './infiltrate.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -105,6 +108,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
   const world = walk.world, hooks = walk.hooks, walker = walk.walker;
   const renderer = new SpaceRenderer();
+  // a job inside a site, on foot (src/ui/infiltrate.js)
+  const siteRun = siteRunner({ walk, sound });
   // where things are aboard (ship frame, m): the helm seat, the skiff and the rover in their bays
   const bridge = world.rooms.bridge, helmItem = bridge && bridge.items.find((i) => i.kind === 'helm');
   const helmU = helmItem ? (helmItem.u0 + helmItem.u1) / 2 : bridge ? bridge.len / 2 : 0;
@@ -492,6 +497,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const near = (q, r) => q && id === q.room && Math.hypot(wk.x - q.x, wk.y - q.y) < r;
     if (near(sp.seat, 1.6)) out.push({ key: 'E', label: 'TAKE THE HELM', run: () => takeHelm(s) });
     if (near(sp.outer, 2) && sh) {
+      tunnelAction(out);
       if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
       else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
@@ -500,6 +506,44 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else out.push({ key: 'E', label: 'BOARD THE ROVER', run: () => boardRover(s) });
     }
     return out;
+  }
+
+  // ───────── a job inside a port, on foot ─────────
+  /** The job you have inside this port (in this system, not done yet), or null. */
+  const jobInside = (portId) => profile.missions.find((m) => m.kind === 'infiltrate' && m.stage === 'go' && !m.done && m.dest.id === portId && m.system === session.systemId) || null;
+  /** Landed at a settlement with a job inside: the service tunnel up from the pads, from the ship's hatch. */
+  function tunnelAction(out) {
+    const sh = session && session.ship, m = sh && sh.mode === 'landed' && sh.atBase && jobInside(sh.atBase);
+    if (m) out.push({ key: 'E', label: `THE SERVICE TUNNEL: ${OPS[m.op].name.toUpperCase()}`, run: () => goSite(m, 'ship') });
+  }
+  /** Into the site, from the concourse's service lock or the ship's hatch; back there after. */
+  function goSite(m, from) {
+    const layout = siteLayout({ seed: session.seed, port: { id: m.dest.id, name: m.dest.name, faction: m.dest.faction, kind: m.dest.kind }, op: m.op, level: m.level, id: m.id, who: m.who, what: m.what });
+    sound.play('clamp');
+    siteRun.start({ layout, kit: kitOf(profile), mission: m, seed: (session.seed * 31 + (m.tries = (m.tries || 0) + 1)) >>> 0, onEnd: (res) => siteDone(m, res, from) });
+  }
+  /** Out of the site, however it went: back where you came in, and the job as it now stands. */
+  function siteDone(m, res, from) {
+    const st = session.scene.station;
+    if (from === 'concourse' && st && session.ship.mode === 'docked') {
+      walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
+      const w = walk.here.walker; w.place('cc_service', 30, -6); w.yaw = Math.PI / 2; w.pitch = 0;
+    } else if (!survey()) enterInterior('lock');
+    else { walk.setPlace('ship'); const r = world.rooms.airlock; if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; } }
+    placeCrew();
+    sound.play('clamp');
+    if (res.alarm) { adjustStanding(profile, m.dest.faction, -3); comm(m.dest.name, 'Security alert: an intruder on the restricted decks. All ships, report anything unusual.'); }
+    if (res.how === 'done' && res.goal) {
+      m.done = true;
+      if (!res.seen) { m.reward = Math.round((m.reward * 1.25) / 100) * 100; m.clean = true; }
+      walk.say(`Out${res.seen ? '' : ', unseen'}. ${m.op === 'rescue' ? `${m.who} is with you. ` : ''}Back to ${m.issuer.name} for the ${m.reward.toLocaleString('en-US')} CR.`, 6);
+    } else if (res.how === 'down') {
+      const fine = Math.min(profile.credits, 2000 + m.level * 1000);
+      profile.credits -= fine;
+      profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2);
+      walk.say(`Security dragged you out to the pads and fined you ${fine.toLocaleString('en-US')} CR. The job's off.`, 7);
+    } else walk.say('You came out with the job undone. It\'s still yours until it runs out.', 5);
+    save();
   }
 
   // ───────── the station's concourse ─────────
@@ -553,6 +597,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id === 'cc_market' && wk.y > 11.6) out.push({ key: 'E', label: 'THE MARKET STALL', run: () => kiosk('MARKET') });
     if (id === 'cc_lounge' && wk.y < -8.4) out.push({ key: 'E', label: 'THE CREW BOARD', run: () => kiosk('CREW') });
     if (id === 'cc_gate' && wk.x < 2.6) out.push({ key: 'E', label: `BACK ABOARD (PAD ${session && session.ship.dock ? session.ship.dock : ''})`, run: backAboard });
+    if (id === 'cc_service' && wk.y < -8.4) {
+      const st = session && session.scene.station, m = st && jobInside(st.id);
+      if (m) out.push({ key: 'E', label: `THE SERVICE LOCK: ${OPS[m.op].name.toUpperCase()}`, run: () => goSite(m, 'concourse') });
+      else out.push({ key: 'E', label: 'SERVICE LOCK: STAFF ONLY', run: () => walk.say('Staff only. The lock into the restricted decks won\'t open for you without a reason to be there.', 4) });
+    }
     if (id === 'cc_board' && wk.y > 12) out.push({ key: 'E', label: 'CONTRACTS TERMINAL', run: () => kiosk('MISSIONS') });
     if (id === 'cc_outfit' && wk.y > 12) out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
     if (id === 'cc_bar' && wk.y < -7.5) out.push({ key: 'E', label: 'A DRINK (15 CR)', run: () => {
@@ -629,6 +678,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   hooks.actions = (s, wk) => {
     const out = [];
     if (wk.mode !== 'room' || !wk.room) return out;
+    if (walk.place.startsWith('site:')) return siteRun.actions(wk, out);
     const id = wk.room.id;
     const near = (p, r) => Math.hypot(wk.x - p[0], wk.y - p[1]) < r;
     if (id === 'bridge' && near(seat, 1.4)) {
@@ -641,6 +691,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (walk.place === 'ship' && id === 'airlock' && lock && wk.y < lock.y[0] + 1.8) {
       const docked = session && session.ship.mode === 'docked' && session.scene.station;
+      tunnelAction(out);
       if (docked) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
@@ -1683,6 +1734,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (r === 'killed') { comm('you', `${m.prey.name} is dead. Back to ${m.issuer.name} for the reward.`); say('Bounty target destroyed: hand it in where you took it', 4); save(); }
       if (r === 'fought') { comm(m.side, `That's ${m.need} of theirs. Report back to ${m.issuer.name}.`); say('War contract done: hand it in where you took it', 4); save(); }
       if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
+      if (r === 'infiltrated') { comm('you', `Out of ${m.dest.name}. Back to ${m.issuer.name}.`); save(); }
       else if (r === 'collected') { comm('you', m.kind === 'salvage' ? `Canister aboard. Back to ${m.issuer.name}.` : `Core sample taken. Back to ${m.issuer.name}.`); say(m.kind === 'salvage' ? 'Canister scooped' : 'Sample taken', 3); save(); }
       else if (r === 'complete') {
         // done: it's handed in by hand, at the port's services, where the pay is
@@ -2580,6 +2632,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(rows.length - 1, panel.sel + 1);
       else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].foot) { note(buyFoot(profile, rows[panel.sel])); save(); }
       else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].personal) { note(buyParley(profile)); save(); }
       else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); session.ship.ammo = null; applyShip(session.ship); save(); }
       return;
@@ -2689,6 +2742,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (session && panel && panel.kind === 'galaxy' && flying !== 'pause' && flying !== 'controls') mapStep(dt);
     if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
     if (session && walk.view && walk.on && flying !== 'pause' && flying !== 'controls') step(dt);
+    if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
     if (game && session && now() - flightAt > 5) save();
     sounds(dt);
   };
@@ -2722,7 +2776,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
       firing: flying === 'ship' && firing() && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
-      mood: hostile ? 'combat' : atPort ? 'station' : 'explore',
+      mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);
   }
   hooks.frame = (ctx, m) => {
@@ -3064,6 +3118,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     set onCameras(fn) { onCameras = fn; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
+    goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
   };
