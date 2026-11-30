@@ -18,13 +18,14 @@ import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, settlerMesh, cani
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
+import { cloudMap, cloudAt, flashing } from './weather.js';
 import { shipModel } from '../render/hull3d.js';
 
 const TAU = Math.PI * 2;
 const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
 /** How deep a world's air is (km). */
 export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
-const rimColor = (b) => { const pal = typePalette(b.b); return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
+const rimColor = (b) => { const A8 = b.b && b.b.weather && b.b.weather.air; if (A8 && A8.rim) return A8.rim; const pal = typePalette(b.b); return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
 const baseColor = (b) => { const pal = typePalette(b.b); return pal.a || pal.ocean || pal.base || [180, 180, 180]; };
 
 /** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
@@ -87,6 +88,7 @@ export class SpaceRenderer {
       this.sphere(b, o, near && near.body === b, air);
     }
     tm('worlds', t0); t0 = performance.now();
+    this.weather(o, air); tm('weather', t0); t0 = performance.now();
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
@@ -120,7 +122,23 @@ export class SpaceRenderer {
   drawSky(o, air) {
     const R = this.R, col = R.color, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
-    if (air && air.k > 0.02) {
+    const A8 = air && air.b.b.weather && air.b.b.weather.air;
+    if (air && air.k > 0.02 && A8) {
+      // a world with its own air (src/flight/weather.js): its sky overhead, its haze toward the horizon, and the sun's
+      // own color round it, redder the lower it is
+      const { up, L, k } = air, el = v3.dot(up, L), low = clamp01(1 - Math.abs(el) * 3);
+      const glowC = mix(A8.haze, A8.sunset || A8.haze, low);
+      for (let y = 0; y < H; y++) {
+        const dy = -(y + 0.5 - H / 2) / FOCAL;
+        for (let x = 0; x < W; x++) {
+          const dx = (x + 0.5 - W / 2) / FOCAL;
+          const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy, il = 1 / Math.sqrt(1 + dx * dx + dy * dy);
+          const h = 1 - Math.max(0, (d0 * up[0] + d1 * up[1] + d2 * up[2]) * il), s = Math.max(0, (d0 * L[0] + d1 * L[1] + d2 * L[2]) * il);
+          const base = mix(A8.sky, A8.haze, h * h * h), g = s ** 6 * (0.5 + low) + s ** 40 * 0.8;
+          col[y * W + x] = pack([3 + (base[0] * 1.3 + glowC[0] * g) * k, 4 + (base[1] * 1.3 + glowC[1] * g) * k, 8 + (base[2] * 1.3 + glowC[2] * g) * k]);
+        }
+      }
+    } else if (air && air.k > 0.02) {
       const { up, L, c, k } = air;
       for (let y = 0; y < H; y++) {
         const dy = -(y + 0.5 - H / 2) / FOCAL;
@@ -357,6 +375,56 @@ export class SpaceRenderer {
   }
 
   /**
+   * A world's weather, over what's drawn of it (src/flight/weather.js): its cloud deck, seen from above (from orbit,
+   * flying over it) or from under it, lit by the star and colored by the low sun near the line of dusk; lightning in its
+   * storms on the dark side; far off inside the air, the deck fading into it. Where it's thick, from under it, it hides
+   * the star.
+   */
+  weather(o, air) {
+    const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u;
+    for (const b of scene.bodies) {
+      const W8 = b.b && b.b.weather;
+      if (!W8) continue;
+      const ox = cam.p[0] - b.c[0], oy = cam.p[1] - b.c[1], oz = cam.p[2] - b.c[2], dist = Math.hypot(ox, oy, oz);
+      if (dist > b.R * 40) continue;
+      const Rc = b.R + (W8.height || 6), inside = dist < Rc;
+      const sub = v3.norm(rotate(v3.mul(b.c, -1), b.axis, -b.spin)), map = cloudMap(b, sub);
+      const Ld = v3.norm(v3.mul(b.c, -1)), [e1, e2, ax] = b.basis;
+      const c2 = dist * dist - Rc * Rc, ocf = ox * f[0] + oy * f[1] + oz * f[2], ocr = ox * r[0] + oy * r[1] + oz * r[2], ocu = ox * u[0] + oy * u[1] + oz * u[2];
+      const sun = W8.air && W8.air.sunset, vis = air && air.b === b ? (W8.vis || 80) : Infinity;
+      for (let y = 0; y < H; y++) {
+        const dy = -(y + 0.5 - H / 2) / FOCAL;
+        for (let x = 0; x < W; x++) {
+          const dx = (x + 0.5 - W / 2) / FOCAL, a = 1 + dx * dx + dy * dy, bq = ocf + ocr * dx + ocu * dy, disc = bq * bq - a * c2;
+          if (disc < 0) continue;
+          const sq = Math.sqrt(disc), t = inside ? (-bq + sq) / a : (-bq - sq) / a;
+          if (t <= 0) continue;
+          const k = y * W + x, iz = 1 / (t * 1000);
+          if (dep[k] > iz) continue; // something nearer than the deck
+          const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
+          const n = [(ox + d0 * t) / Rc, (oy + d1 * t) / Rc, (oz + d2 * t) / Rc], dB = rotate(n, b.axis, -b.spin);
+          const cl = cloudAt(b, map, dB, o.t || 0);
+          if (cl.a < 0.02) continue;
+          const lam = n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2], lit = clamp01(lam * 1.4 + 0.12);
+          let cc = mul(cl.c, 0.1 + 0.9 * lit);
+          if (sun && lam > -0.15 && lam < 0.4) cc = mix(cc, mul(sun, 0.3 + lit), clamp01(1 - Math.abs(lam - 0.08) * 4) * 0.6);
+          if (inside) cc = mul(cc, 1 - 0.45 * cl.a);
+          let al = Math.min(0.96, cl.a);
+          // lightning in a storm, where it's dark enough to see it
+          if (W8.lightning && cl.st > 0.3 && lam < 0.3) {
+            const lat = Math.asin(Math.max(-1, Math.min(1, dB[0] * ax[0] + dB[1] * ax[1] + dB[2] * ax[2]))), lon = Math.atan2(v3.dot(dB, e2), v3.dot(dB, e1));
+            if (flashing(lat, lon, o.t || 0, W8.lightning * cl.st)) { cc = mix(cc, [225, 230, 255], 0.85); al = Math.max(al, 0.8); }
+          }
+          if (inside) al *= 1 - clamp01((t * Math.sqrt(a)) / vis) * 0.85;
+          const p = col[k];
+          col[k] = pack([(p & 255) + (cc[0] - (p & 255)) * al, ((p >>> 8) & 255) + (cc[1] - ((p >>> 8) & 255)) * al, ((p >>> 16) & 255) + (cc[2] - ((p >>> 16) & 255)) * al]);
+          if (inside && al > 0.8) dep[k] = iz; // (the star behind a thick deck is hidden)
+        }
+      }
+    }
+  }
+
+  /**
    * Orbit lines: each planet's path round the star, each moon's round its
    * planet, the station's round its host. Faint, behind any world in front of
    * them, only for the orbits big enough on screen to read, and not for the
@@ -481,8 +549,11 @@ export class SpaceRenderer {
     const [e1, e2, ax] = body.basis;
     const pal = typePalette(body.b);
     const rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
-    const atmo = atmoOf(body), hazeC = atmo ? rimColor(body) : null;
-    const hor = Math.sqrt(2 * body.R * Math.max(0.05, near.alt) + 1);
+    const atmo = atmoOf(body), W8 = body.b.weather, hazeC = atmo ? (W8 && W8.air && W8.air.haze) || rimColor(body) : null;
+    // in a storm the air closes in: as far as the haze lets you see, shorter
+    const stormHere = W8 ? cloudAt(body, cloudMap(body, v3.norm(rotate(v3.mul(body.c, -1), body.axis, -body.spin))), nb, o.t || 0).st : 0;
+    const hor = Math.sqrt(2 * body.R * Math.max(0.05, near.alt) + 1) * (1 - 0.72 * stormHere);
+    this.stormHere = stormHere;
     // into camera space: the camera's axes in the world's own frame, so the vertices needn't turn
     const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
     R.look([0, 0, 0], fB, rB, uB);
@@ -992,6 +1063,17 @@ export class SpaceRenderer {
       ctx.fillStyle = `rgba(255,${Math.round(150 - 60 * hot)},60,${(0.06 + 0.16 * k + 0.12 * hot).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
       for (let i = 0; i < 10; i++) { rect(ctx, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(ctx, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }
     }
+    // low over a world in a storm: its dust blowing past, and the light gone the dust's color
+    const W8 = air && air.b.b.weather, st = this.stormHere || 0;
+    if (W8 && W8.dust && st > 0.05 && air.k > 0.05) {
+      const dc = W8.dust, n = Math.round(40 + 320 * st), t = o.t || 0;
+      ctx.fillStyle = `rgba(${dc[0]},${dc[1]},${dc[2]},${(0.08 + 0.3 * st).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
+      for (let i = 0; i < n; i++) {
+        const sp = 90 + hash(i, 3, 5) * 160, x = ((hash(i, 1, 5) * (W + 60) + t * sp) % (W + 60)) - 30, y = hash(i, 2, 5) * H + Math.sin(t * 2 + i) * 3, len = 3 + hash(i, 4, 5) * 10 * st;
+        rect(ctx, dc, Math.round(x), Math.round(y), Math.round(len), 1, 0.25 + 0.4 * hash(i, 6, 5));
+      }
+    }
+    this.stormHere = 0;
     if (c && c.mode === 'super') { ctx.fillStyle = 'rgba(40,80,170,0.10)'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(ctx, [60, 110, 220], 0, 0, W, i, 0.012); }
     if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
     if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
