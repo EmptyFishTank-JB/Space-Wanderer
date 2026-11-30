@@ -470,7 +470,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The outfitter's ON FOOT rows (`footRows`, `buyFoot`): four weapons, two personal shields, rounds for what you carry, three grenades, medkits, the lock bypass. The kit (`profile.kit`) is yours whatever you fly; what you use in a site comes off it.
 - Every concourse has a service lock (`cc_service`) between the bar and the lounge; at a settlement, the ship's hatch offers the service tunnel when you're landed there with a job inside.
 
+### Derelicts, and the Ossuar's brood (2026-11-30)
+
+- A new mission kind, `derelict` (missions.js, a hash of its own, about one board in three): a hauler, liner or mining ship gone quiet off a world, a signal like salvage's. It's drawn there as its traffic hull, dark (`dark` on a model: lights dead but a red beacon now and then, the hull scorched), with a radar blip. Stopped within a kilometer of it, the hatch (the survey ship's airlock, a shipyard ship's outer hatch) offers to board it.
+- Inside (`siteLayout` with a `derelict` port, the `recorder` op): the same plan of corridors and rooms, as a ship's (a docking collar, crew quarters, a galley, cargo holds, an engine room, the bridge), no locks, no security office, the crew's lockers with rounds in them. The emergency lights only: dim and red, and failing in some rooms (`world.dark`, the walk's `light`).
+- The brood: the Ossuar as enemies (`melee`): drones (70), stalkers (110) and a warden (200) in the hold. They hear 1.6 times farther than a guard, see in a cone of ±100° but less far, prowl at 1 m/s and run at 4.6 (a warden 3.8), claw for 22 (a warden 34) every 0.9 s at arm's length, ignore the fallen, call no one, and say nothing (a `hiss` event and sound instead of a bark; a `claw` sound).
+- Pull the flight recorder off the bridge (held E), back to the collar, and the job moves on to `return` (`recovered`). Go down and the suit's medical walks you back: the job is lost, but no fine.
+
 ### Still to come
 
-- The Ossuar as the enemy in infested derelicts (the fight already has melee enemies that hunt by sound: `g.melee`).
 - Touch controls for flying (walking has them already).

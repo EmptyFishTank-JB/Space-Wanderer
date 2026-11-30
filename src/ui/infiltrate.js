@@ -79,6 +79,8 @@ export function siteRunner({ walk, sound }) {
       else if (e.kind === 'drop') { play('thud', Math.max(0.1, 1 - dist([f.guards.find((q) => q.id === e.g).x, f.guards.find((q) => q.id === e.g).y]) / 30)); if (e.target) say(`${e.name} is down.`, 3); }
       else if (e.kind === 'hurt') { run.hurtAt = t; play('hurt', 0.8); }
       else if (e.kind === 'boom') { fx.push({ kind: 'boom', at: e.at, r: e.r, t0: t, nade: e.nade, big: e.big, seed: t * 7 }); play('boom', Math.max(0.15, 1 - dist(e.at) / 50), e.big ? 160 : 40); if (dist(e.at) < e.r * 2) run.flashAt = t; }
+      else if (e.kind === 'hiss') play('hiss', Math.max(0.08, 1 - dist(e.at) / 30));
+      else if (e.kind === 'claw') play('claw');
       else if (e.kind === 'reload') play('reload', 0.7);
       else if (e.kind === 'click') play('click');
       else if (e.kind === 'unlock') play('unlock', 0.8);
@@ -139,7 +141,7 @@ export function siteRunner({ walk, sound }) {
     if (lk && lk.kind === 'prop' && lk.prop && lk.dist < 2.6) {
       const p = lk.prop, gk = f.goal.kind;
       if (p.id === 'goal' && !f.goal.done && !f.goal.planted) {
-        const label = gk === 'terminal' ? (f.site.op === 'virus' ? 'UPLOAD THE VIRUS' : 'SPIKE THE TERMINAL') : gk === 'reactor' ? 'PLANT THE CHARGE' : `TAKE ${p.name.toUpperCase()}`;
+        const label = gk === 'terminal' ? (f.site.op === 'virus' ? 'UPLOAD THE VIRUS' : f.site.op === 'recorder' ? 'PULL THE FLIGHT RECORDER' : 'SPIKE THE TERMINAL') : gk === 'reactor' ? 'PLANT THE CHARGE' : `TAKE ${p.name.toUpperCase()}`;
         out.push({ key: 'E', label: label.slice(0, 34), hold: HOLD[gk] || 1, run: () => { const s = doGoal(f); if (gk === 'item') p.gone = true; if (gk === 'terminal') p.lit = false; play('grab'); say(s, 4); } });
       } else if (p.id === 'locker' && !p.taken) out.push({ key: 'E', label: 'TAKE THE LEVEL-2 KEYCARD', hold: HOLD.locker, run: () => { p.taken = true; p.lit = false; me.cards = Math.max(me.cards, 2); play('grab'); say('A level-2 keycard: every door here.', 3); } });
       else if (p.id === 'alarm') out.push(f.alarm ? { key: 'E', label: 'SILENCE THE ALARM', hold: HOLD.alarm, run: () => silenceAlarm(f) } : { key: 'E', label: 'ALARM PANEL: QUIET', run: () => say('The alarm is quiet. Keep it that way.', 2) });
@@ -148,7 +150,7 @@ export function siteRunner({ walk, sound }) {
     // the way out
     const ex = f.site.exit;
     if (wk.room.id === ex.room && Math.hypot(wk.x - ex.x, wk.y - ex.y) < 1.8) {
-      if (canLeave(f)) out.push({ key: 'E', label: 'OUT THROUGH THE LOCK: THE JOB\'S DONE', run: () => finish('done') });
+      if (canLeave(f)) out.push({ key: 'E', label: f.site.dark ? 'BACK ABOARD: THE JOB\'S DONE' : 'OUT THROUGH THE LOCK: THE JOB\'S DONE', run: () => finish('done') });
       else out.push({ key: 'E', label: 'GIVE UP AND LEAVE', hold: 1.5, run: () => finish('abandon') });
     }
     return out;

@@ -187,15 +187,19 @@ export function hurt(who, dmg, kind, head = false) {
 }
 
 function event(f, e) { f.events.push({ t: f.t, ...e }); }
-function bark(f, g, text) { if (g.npc) g.npc.bark = { text, until: f.t + 2.5 }; event(f, { kind: 'bark', g: g.id, text, name: g.name }); }
+function bark(f, g, text) {
+  if (g.melee) { event(f, { kind: 'hiss', g: g.id, at: [g.x, g.y, 1.2] }); return; } // (the Ossuar say nothing: a hiss, a rattle)
+  if (g.npc) g.npc.bark = { text, until: f.t + 2.5 };
+  event(f, { kind: 'bark', g: g.id, text, name: g.name });
+}
 
 /** A sound at a point, heard by any guard near enough (less far through walls). */
 export function noise(f, at, loud) {
   for (const g of f.guards) {
     if (g.down || g.target) continue;
-    const d = Math.hypot(g.x - at[0], g.y - at[1]);
-    if (d > loud) continue;
-    if (d > loud * 0.55 && !clearLine(f.world, [g.x, g.y, 1.6], [at[0], at[1], Math.max(0.3, at[2])])) continue;
+    const d = Math.hypot(g.x - at[0], g.y - at[1]), hear = g.melee ? loud * 1.6 : loud; // (the Ossuar hunt by sound)
+    if (d > hear) continue;
+    if (d > hear * 0.55 && !clearLine(f.world, [g.x, g.y, 1.6], [at[0], at[1], Math.max(0.3, at[2])])) continue;
     if (g.state === 'patrol') { g.state = 'suspicious'; g.searchT = 0; bark(f, g, 'What was that?'); }
     if (g.state !== 'alert') { g.last = [at[0], at[1]]; g.lastRoom = roomAt(f.world, 'site', at[0], at[1])?.id || g.room; g.aware = Math.max(g.aware, 0.4); }
   }
@@ -320,7 +324,7 @@ export function doGoal(f) {
   const g = f.goal;
   if (g.kind === 'captive') { g.follow = true; f.me.trail = [[f.me.x, f.me.y]]; return `${g.name} is with you. Get them to the lock.`; }
   if (g.kind === 'item') { g.done = true; f.me.carry = g.name; return `You have ${g.name}.`; }
-  if (g.kind === 'terminal') { g.done = true; return f.site.op === 'virus' ? 'The virus is in. Get out.' : 'The data is on the spike. Get out.'; }
+  if (g.kind === 'terminal') { g.done = true; return f.site.op === 'virus' ? 'The virus is in. Get out.' : f.site.op === 'recorder' ? 'The flight recorder is yours. Back to the collar.' : 'The data is on the spike. Get out.'; }
   if (g.kind === 'reactor') { g.planted = f.t + CHARGE_S; return `Charge set: ${CHARGE_S} seconds. Get clear.`; }
   return null;
 }
@@ -386,9 +390,9 @@ function sees(f, g) {
   const me = f.me;
   if (me.down || g.blind > 0) return false;
   const dx = me.x - g.x, dy = me.y - g.y, d = Math.hypot(dx, dy);
-  const range = (g.state === 'alert' ? 32 : f.alarm || f.silenced ? 24 : 20) * (me.crouch ? 0.55 : 1);
+  const range = (g.melee ? (g.state === 'alert' ? 24 : 15) : g.state === 'alert' ? 32 : f.alarm || f.silenced ? 24 : 20) * (me.crouch ? 0.55 : 1);
   if (d > range) return false;
-  const cone = g.state === 'alert' ? 1.6 : 1.0;
+  const cone = g.melee ? 1.75 : g.state === 'alert' ? 1.6 : 1.0;
   if (d > 1.4 && Math.abs(angDiff(Math.atan2(dy, dx), g.yaw)) > cone) return false;
   return clearLine(f.world, [g.x, g.y, g.person ? g.person.height * 0.93 : 1.65], me.eye);
 }
@@ -407,7 +411,7 @@ function stepGuard(f, g, dt) {
     if (g.aware >= 1 && g.state !== 'alert') { g.state = 'alert'; f.seen = true; bark(f, g, 'Intruder!'); g.path = null; }
   } else if (g.state === 'patrol' || g.state === 'suspicious') {
     g.aware = Math.max(0, g.aware - dt * 0.12);
-    for (const o of f.guards) {
+    for (const o of g.melee ? [] : f.guards) { // (a guard finds the fallen; the brood doesn't care)
       if (!o.down || o.found || o === g) continue;
       const od = Math.hypot(o.x - g.x, o.y - g.y);
       if (od < 12 && Math.abs(angDiff(Math.atan2(o.y - g.y, o.x - g.x), g.yaw)) < 1.0 && clearLine(f.world, [g.x, g.y, 1.6], [o.x, o.y, 0.4])) {
@@ -415,13 +419,14 @@ function stepGuard(f, g, dt) {
       }
     }
   }
-  const spd = { patrol: 1.25, suspicious: 1.0, search: 1.8, alert: 3.0 }[g.state];
+  const spd = (g.melee ? { patrol: 1.0, suspicious: 0.8, search: 2.4, alert: g.person && g.person.role === 'warden' ? 3.8 : 4.6 } : { patrol: 1.25, suspicious: 1.0, search: 1.8, alert: 3.0 })[g.state];
   if (g.state === 'alert') {
     if (see) {
       g.yaw = turnTo(g.yaw, Math.atan2(me.y - g.y, me.x - g.x), dt * 6);
+      // the brood: straight at you, and at arm's length, the claws (a warden's hit harder)
+      if (g.melee) { if (d > 1.3) walkTo(f, g, { room: me.room, x: me.x, y: me.y }, spd, dt); else if (f.t >= g.nextShot) { g.nextShot = f.t + 0.9; hurtMe(f, g.person && g.person.role === 'warden' ? 34 : 22, 'blast', g.id); event(f, { kind: 'claw', g: g.id }); } return; }
       g.calling += dt;
       if (g.calling > 2.5) raiseAlarm(f, `${g.name.split(' ')[0]} called it in.`);
-      if (g.melee) { if (d > 1.3) walkTo(f, g, { room: me.room, x: me.x, y: me.y }, 4.2, dt); else if (f.t >= g.nextShot) { g.nextShot = f.t + 0.9; hurtMe(f, 22, 'blast', g.id); event(f, { kind: 'claw', g: g.id }); } return; }
       if (d > 16) walkTo(f, g, { room: me.room, x: me.x, y: me.y }, spd, dt); else g.moving = false;
       shootAt(f, g, d);
     } else if (g.last) {
@@ -429,7 +434,7 @@ function stepGuard(f, g, dt) {
     } else g.state = 'search';
     return;
   }
-  if (g.calling > 0 && g.state === 'search') { g.calling += dt; if (g.calling > 4) raiseAlarm(f, `${g.name.split(' ')[0]} found a body and called it in.`); }
+  if (g.calling > 0 && g.state === 'search' && !g.melee) { g.calling += dt; if (g.calling > 4) raiseAlarm(f, `${g.name.split(' ')[0]} found a body and called it in.`); }
   if (g.state === 'suspicious') {
     // stop, turn to it; then go and look
     g.searchT += dt; g.moving = false;

@@ -399,6 +399,13 @@ export class WalkView {
   /** How lit a room is right now (0..1), and any tint. */
   light(state, r, t) {
     if (r.sim) return roomLight(state, r.id, t);
+    if (this.world.dark) {
+      // a derelict: the emergency lights only, dim and red, and in some rooms failing, flickering out and back
+      let h = 0;
+      for (let i = 0; i < r.id.length; i++) h = (h * 31 + r.id.charCodeAt(i)) >>> 0;
+      const bad = h % 3 === 0, out = bad && Math.sin(t * (2.3 + (h % 7)) + h) + Math.sin(t * 7.1 + h * 0.3) > 1.2;
+      return { L: out ? 0.06 : 0.3 + (h % 5) * 0.02, tint: { c: [120, 20, 16], a: 0.16 } };
+    }
     const p = state.ship.power;
     return { L: p.lightLevel ?? 1, tint: p.mode === 'limp' ? { c: [200, 30, 20], a: 0.28 } : null };
   }

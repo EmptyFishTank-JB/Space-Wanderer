@@ -127,6 +127,8 @@ export class FlightAudio {
       case 'klaxon': tone('sawtooth', 520, 380, 0.05, 0.02, 0.5); tone('sawtooth', 525, 385, 0.04, 0.02, 0.5); break;
       case 'unlock': tone('sine', 660, null, 0.05, 0.003, 0.06); tone('sine', 990, null, 0.05, 0.003, 0.09, t + 0.08); break;
       case 'grab': burst('pink', 'bandpass', 1400, null, 0.06, 0.003, 0.08, 2); break;
+      case 'hiss': burst('white', 'bandpass', 3800, 1600, 0.12, 0.08, 0.6, 1.5); burst('pink', 'bandpass', 600, 300, 0.06, 0.05, 0.5, 4); tone('sawtooth', 70, 50, 0.04, 0.05, 0.5); break;
+      case 'claw': burst('white', 'highpass', 2600, 900, 0.2, 0.002, 0.12); burst('brown', 'lowpass', 500, 120, 0.25, 0.002, 0.2); break;
       default:
     }
   }

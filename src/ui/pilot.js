@@ -515,10 +515,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function tunnelAction(out) {
     const sh = session && session.ship, m = sh && sh.mode === 'landed' && sh.atBase && jobInside(sh.atBase);
     if (m) out.push({ key: 'E', label: `THE SERVICE TUNNEL: ${OPS[m.op].name.toUpperCase()}`, run: () => goSite(m, 'ship') });
+    // a derelict alongside: stopped within a kilometer of it, the collar reaches
+    const d = sh && profile.missions.find((x) => x.kind === 'derelict' && x.stage === 'go' && !x.done && x.system === session.systemId);
+    if (d && sh.mode === 'normal') {
+      const gap = v3.len(v3.sub(W(sh).p, goalPoint(session.scene, d))), slow = v3.len(sh.v) < 0.02;
+      if (gap < 1.0 && slow) out.push({ key: 'E', label: `BOARD THE ${d.hulk.name.toUpperCase()}`, run: () => goSite(d, 'ship') });
+      else if (gap < 5) out.push({ key: 'E', label: gap < 1.0 ? 'BOARDING: STOP THE SHIP FIRST' : 'BOARDING: WITHIN A KILOMETER', run: () => walk.say(`The collar reaches a hull within a kilometer, with the ship still. You're ${gap < 1 ? 'close enough' : `${gap.toFixed(1)} km off`}.`, 4) });
+    }
   }
   /** Into the site, from the concourse's service lock or the ship's hatch; back there after. */
   function goSite(m, from) {
-    const layout = siteLayout({ seed: session.seed, port: { id: m.dest.id, name: m.dest.name, faction: m.dest.faction, kind: m.dest.kind }, op: m.op, level: m.level, id: m.id, who: m.who, what: m.what });
+    const port = m.kind === 'derelict' ? { id: m.id, name: m.hulk.name, faction: null, kind: 'derelict' } : { id: m.dest.id, name: m.dest.name, faction: m.dest.faction, kind: m.dest.kind };
+    const layout = siteLayout({ seed: session.seed, port, op: m.kind === 'derelict' ? 'recorder' : m.op, level: m.level, id: m.id, who: m.who, what: m.what });
     sound.play('clamp');
     siteRun.start({ layout, kit: kitOf(profile), mission: m, seed: (session.seed * 31 + (m.tries = (m.tries || 0) + 1)) >>> 0, onEnd: (res) => siteDone(m, res, from) });
   }
@@ -532,8 +540,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     else { walk.setPlace('ship'); const r = world.rooms.airlock; if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; } }
     placeCrew();
     sound.play('clamp');
-    if (res.alarm) { adjustStanding(profile, m.dest.faction, -3); comm(m.dest.name, 'Security alert: an intruder on the restricted decks. All ships, report anything unusual.'); }
-    if (res.how === 'done' && res.goal) {
+    if (res.alarm && m.dest) { adjustStanding(profile, m.dest.faction, -3); comm(m.dest.name, 'Security alert: an intruder on the restricted decks. All ships, report anything unusual.'); }
+    const wreck = m.kind === 'derelict';
+    if (res.how === 'done' && res.goal && wreck) {
+      m.done = true;
+      walk.say(`Back aboard with the ${m.hulk.name}'s flight recorder, the collar sealed behind you. ${m.issuer.name} pays ${m.reward.toLocaleString('en-US')} CR for it.`, 6);
+    } else if (res.how === 'down' && wreck) {
+      profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2);
+      walk.say('Your suit\'s medical cut in and its servos walked you back to the collar. You\'re alive. The job isn\'t: the brood has the hulk.', 7);
+    } else if (res.how === 'done' && res.goal) {
       m.done = true;
       if (!res.seen) { m.reward = Math.round((m.reward * 1.25) / 100) * 100; m.clean = true; }
       walk.say(`Out${res.seen ? '' : ', unseen'}. ${m.op === 'rescue' ? `${m.who} is with you. ` : ''}Back to ${m.issuer.name} for the ${m.reward.toLocaleString('en-US')} CR.`, 6);
@@ -1017,7 +1032,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
     advance(sc, session.mt0 + session.t);
     // the mission signals a ship can drop out right beside
-    sc.signals = missionsHere().filter((m) => (m.kind === 'salvage' || m.kind === 'bounty') && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: m.kind === 'bounty' ? `${m.prey.name}'s signal` : 'Canister signal' }));
+    sc.signals = missionsHere().filter((m) => (m.kind === 'salvage' || m.kind === 'bounty' || m.kind === 'derelict') && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: m.kind === 'bounty' ? `${m.prey.name}'s signal` : m.kind === 'derelict' ? `The ${m.hulk.name}'s beacon` : 'Canister signal' }));
     // the resource extraction sites in the rings: places to drop out at too
     session.sites = sitesInSystem(sc);
     for (const st of session.sites) sc.signals.push({ p: st.p, name: st.name });
@@ -1735,6 +1750,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (r === 'fought') { comm(m.side, `That's ${m.need} of theirs. Report back to ${m.issuer.name}.`); say('War contract done: hand it in where you took it', 4); save(); }
       if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
       if (r === 'infiltrated') { comm('you', `Out of ${m.dest.name}. Back to ${m.issuer.name}.`); save(); }
+      if (r === 'recovered') { comm('you', `The ${m.hulk.name}'s flight recorder is aboard. Back to ${m.issuer.name}.`); save(); }
       else if (r === 'collected') { comm('you', m.kind === 'salvage' ? `Canister aboard. Back to ${m.issuer.name}.` : `Core sample taken. Back to ${m.issuer.name}.`); say(m.kind === 'salvage' ? 'Canister scooped' : 'Sample taken', 3); save(); }
       else if (r === 'complete') {
         // done: it's handed in by hand, at the port's services, where the pay is
@@ -1883,6 +1899,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     for (const l of session.loot) { if (l.kind === 'ore') continue; const p = toWorld(sc, l.fr, l.p); if (v3.len(v3.sub(p, from)) < 40) { const t = session.t * 0.3 + l.t; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1]) }); } }
     for (const m of missionsHere()) {
+      if (m.kind === 'derelict' && m.stage === 'go') {
+        const p = goalPoint(sc, m), cls = SHIP_CLASSES.find((c) => c.id === m.hulk.cls) || SHIP_CLASSES[0];
+        if (v3.len(v3.sub(p, from)) < 60) { const t = session.t * 0.02; out.push({ mesh: 'npc', cls, p, dark: true, ...ortho([Math.cos(t), Math.sin(t), 0.25], [Math.sin(t * 0.7) * 0.4, 0.2, 1]) }); }
+        continue;
+      }
       if (m.stage !== 'go' || (m.kind !== 'salvage' && m.kind !== 'sample')) continue;
       const p = goalPoint(sc, m);
       if (v3.len(v3.sub(p, from)) > 40) continue;
@@ -2039,6 +2060,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // what's drifting to be scooped: wreck materials and cargo, and a salvage mission's canister
     for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), c: l.kind === 'material' ? [230, 140, 240] : l.kind === 'ore' ? [140, 230, 230] : [250, 200, 120], kind: 'cargo' });
     for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, c: [250, 200, 120], kind: 'cargo' }); }
+    for (const m of missionsHere()) if (m.kind === 'derelict' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, c: [170, 150, 140], kind: 'ship' }); }
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
     o.wanted = wantedHere();
     if (session.ap) o.ap = session.ap;

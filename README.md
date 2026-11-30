@@ -308,6 +308,19 @@ ship you fly:
 
 All of these can be rebound from the pause menu, CONTROLS, on the WALKING page.
 
+Now and then a board has a **derelict**: a hauler, liner or mining ship gone
+quiet off one of the system's worlds, its beacon still calling. Drop out at
+the signal, stop within a kilometer of the hulk (it hangs there dark, its
+lights dead), and the hatch offers to board it: your collar clamps to its
+hull. Inside, the decks are lit only by emergency lamps, red and dim, some
+failing, and the Ossuar's brood is nesting aboard: drones, stalkers, and a
+warden in the cargo hold. They carry nothing and say nothing; they hunt by
+sound (a shot is heard much farther off than a guard would hear it), come
+straight at you, fast, and claw at arm's length, a warden hardest. Pull the
+flight recorder off the bridge, get back to the collar, and bring it to
+whoever wanted it. Go down in there and your suit's medical walks you back
+to the collar, alive, without the job.
+
 The people you meet on the concourses, the walkers and the crew for hire are
 all drawn the same way, humans and the rest alike: a body built in 3D and
 drawn flat in eight directions, with a profile behind it. A person has a
