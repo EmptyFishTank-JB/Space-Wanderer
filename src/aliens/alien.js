@@ -94,7 +94,15 @@ export function modelOf(ind) {
   for (const g of ind.gear) parts.push(...equip(g, body.anchors, ind.side));
   const bones = [...body.bones];
   if (ind.gear.includes('drone')) bones.push({ id: 'drone', p: [0, 0, 0], axis: 'roll', amp: 0.015 });
-  m = { id: key, seed: ind.seed, parts, bones, bob: body.bob, mats: materialsOf(ind), anchors: body.anchors }; // (its sprites are kept by this id)
+  m = { id: key, seed: ind.seed, parts, bones, bob: body.bob, mats: materialsOf(ind), anchors: body.anchors, tall: ind.height }; // (its sprites are kept by this id)
+  // a people drawn from its own concept sheet: those pictures, its tabard and skin in this one's colors (against the sheet's own)
+  // (the tabard always the clan's own, never a color of their own; the skin only half as far from the sheet's as the swatches go)
+  if (S.sheet) {
+    // (the sheet's own clan as drawn; another's tabard in its color; the skin tinted half as far as their swatch is from the first)
+    const F = S.factions.find((f) => f.id === ind.faction) || S.factions[0], sk = S.skin[0];
+    m.sheet = S.sheet; m.sheetK = { skin: { scale: m.mats.skin.map((v, i) => 1 + (v / sk[i] - 1) * 0.5) } };
+    if (F.id !== S.sheetClan) m.sheetK.cloth2 = { to: F.colors[1] };
+  }
   m.size = spriteSize(m);
   models.set(key, m);
   if (models.size > 300) models.delete(models.keys().next().value);

@@ -1,0 +1,14 @@
+{
+  "id": "krathul", "name": "Kra'thul", "src": "assets/concepts/krathul-nelys.webp",
+  "bg": [21, 27, 20], "tol": 12, "height": 2.2, "colors": 56,
+  "grid": { "p": 4.0 },
+  "figs": {
+    "front": { "x": [15, 192], "y": [114, 503], "ox": 21.69, "oy": 121.92 },
+    "side": { "x": [200, 315], "y": [114, 503], "ox": 205.62, "oy": 119.96 },
+    "back": { "x": [326, 494], "y": [114, 503], "ox": 332.36, "oy": 121.52 }
+  },
+  "groups": {
+    "cloth2": { "hue": [340, 22], "sat": 0.42, "val": 0.22 },
+    "skin": { "hue": [62, 150], "sat": 0.18, "val": 0.12 }
+  }
+}

@@ -8,6 +8,7 @@
 // texture form ({ w, h, data: Uint32Array }), at the walk's 32 px a meter, and
 // are kept once drawn. Pure: no DOM.
 import { v3, posed } from './body.js';
+import { sheetSprite, sheetSize } from './sheet.js';
 
 export const PPM = 32; // texels a meter, as the walk's people
 export const VIEWS = 8;
@@ -90,6 +91,7 @@ const pack = (c, a = 255) => ((a << 24) | (Math.max(0, Math.min(255, c[2] | 0)) 
 
 /** The picture's size (texels), the same for every view and pose: the widest the figure gets round its middle, and its height. */
 export function spriteSize(model) {
+  if (model.sheet) return sheetSize(model.sheet); // (a people drawn from its own concept sheet: src/aliens/sheet.js)
   let R = 0, top = 0;
   for (let f = 0; f < POSES; f++) for (const p of posed(model, f)) {
     const ext = p.k === 'box' ? v3.len(p.r) : Math.max(p.r[0], p.r[1], p.r[2]) * (p.k === 'cyl' ? Math.max(1, p.taper) + 0.3 : 1);
@@ -101,6 +103,7 @@ export function spriteSize(model) {
 
 /** One picture: the model (parts, bones, mats, seed) from view (0..7), in pose (0..4), stooped forward at the waist by stoop (rad: under a low ceiling). { w, h, data, wrap: false }. */
 export function renderSprite(model, view, pose = 0, stoop = 0) {
+  if (model.sheet) return sheetSprite(model.sheet, view, pose, model.sheetK, model.tall);
   const { w, h } = model.size || (model.size = spriteSize(model));
   const th = (view * Math.PI) / 4, eyeDir = [Math.cos(th), Math.sin(th), 0], d = v3.mul(eyeDir, -1);
   const right = [-Math.sin(th), Math.cos(th), 0], up = [0, 0, 1];
