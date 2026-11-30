@@ -61,6 +61,41 @@ const lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2],
 const normalOf = (p) => { const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]; const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; return n.map((q) => q / l); };
 const flatShade = (pts, c, k = 1) => pack(mul(c, k * (0.55 + 0.45 * Math.abs(normalOf(pts).reduce((a, v, i) => a + v * LIGHT[i], 0)))));
 
+const RIBBED = new Set(['passage', 'service', 'power', 'life', 'security', 'shield', 'sensor', 'dock']);
+/** Ribs and ceiling lights for a room (into g.rails, drawn with the room's solids). */
+function structureGeo(g, r) {
+  const long = r.x[1] - r.x[0] >= r.y[1] - r.y[0] ? 0 : 1, span = long ? r.y : r.x, across = long ? r.x : r.y, top = r.z[1];
+  const L = span[1] - span[0];
+  if (L < 1.2) return;
+  // what's open overhead: ladder wells and skylights
+  const holes = [...r.shafts.map((sh) => [sh.x, sh.y]), ...r.bays.filter((b) => b.kind === 'well').map((b) => { const xs = b.glass.flat().map((q) => q[0]), ys = b.glass.flat().map((q) => q[1]); return [[Math.min(...xs), Math.max(...xs)], [Math.min(...ys), Math.max(...ys)]]; })];
+  const overHole = (x0, x1, y0, y1) => holes.some(([hx, hy]) => x1 > hx[0] - 0.2 && x0 < hx[1] + 0.2 && y1 > hy[0] - 0.2 && y0 < hy[1] + 0.2);
+  const box = (x, y, z, c, name, info, lit = false) => { for (const f of boxFaces(x, y, z)) g.rails.push({ pts: f, color: lit ? pack(c) : flatShade(f, c), name, info }); };
+  const XY = (a, b) => (long ? [b, a] : [a, b]); // (along, across) to [x-range, y-range]
+  // light panels: one every 2.4 m down the middle
+  const mid = (across[0] + across[1]) / 2, n = Math.max(1, Math.floor(L / 2.4));
+  for (let i = 0; i < n; i++) {
+    const c = span[0] + (L * (i + 0.5)) / n, [xr, yr] = XY([c - 0.45, c + 0.45], [mid - 0.14, mid + 0.14]);
+    if (overHole(xr[0], xr[1], yr[0], yr[1])) continue;
+    box(xr, yr, [top - 0.05, top - 0.01], [214, 208, 186], 'Light panel', 'The ceiling\'s lights, dimmed at night ship\'s time.', true);
+    box(XY([c - 0.5, c + 0.5], [mid - 0.18, mid + 0.18])[0], XY([c - 0.5, c + 0.5], [mid - 0.18, mid + 0.18])[1], [top - 0.02, top], [70, 72, 78], 'Light panel', 'The ceiling\'s lights.');
+  }
+  if (!RIBBED.has(r.role)) return;
+  // the ribs: up the wall across from the back wall (its drawing is left clear), over the ceiling, every 1.6 m
+  const walls = r.walls.filter((w) => w.side !== r.back && Math.abs(w.dir[long]) > 0.9);
+  const k = Math.max(1, Math.round(L / 1.6));
+  for (let i = 1; i < k; i++) {
+    const c = span[0] + (L * i) / k;
+    for (const w of walls) {
+      const sv = (c - w.a[long]) * w.dir[long];
+      if (r.openings[w.side].some((o) => sv > o.s0 - 0.2 && sv < o.s1 + 0.2)) continue;
+      const p0 = [w.a[0] + w.dir[0] * (sv - 0.06), w.a[1] + w.dir[1] * (sv - 0.06)], p1 = [w.a[0] + w.dir[0] * (sv + 0.06) + w.n[0] * 0.07, w.a[1] + w.dir[1] * (sv + 0.06) + w.n[1] * 0.07];
+      box([Math.min(p0[0], p1[0]), Math.max(p0[0], p1[0])], [Math.min(p0[1], p1[1]), Math.max(p0[1], p1[1])], [r.z[0], top], [96, 100, 106], 'Frame', 'One of the hull\'s frames, every 1.6 m.');
+    }
+    const [xr, yr] = XY([c - 0.06, c + 0.06], [across[0], across[1]]);
+    if (!overHole(xr[0], xr[1], yr[0], yr[1])) box(xr, yr, [top - 0.1, top], [88, 92, 98], 'Frame', 'One of the hull\'s frames, every 1.6 m.');
+  }
+}
 /** A square member from a to b, t thick: its four long faces. */
 function memberFaces(a, b, t) {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, u = d.map((v) => v / L);
@@ -267,6 +302,10 @@ export class WalkView {
         }
       }
     }
+    // the ship's structure, so a room reads as part of a hull: light panels down the ceiling's middle (clear of ladder wells
+    // and skylights); in the working spaces, frame ribs up the wall across from the back wall and over the ceiling, clear
+    // of every opening
+    if (!r.car) structureGeo(g, r);
     // the enclosed spaces: cells behind bars, sealed enclosures behind glass, the vault's cage, washroom stalls
     g.spaces = [];
     for (const sp of r.spaces) {
