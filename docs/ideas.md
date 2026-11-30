@@ -411,6 +411,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - With a controller connected, the prompts, the panels' hints and the help name its buttons, and the key where there's no button (`promptOf`, `labelOf`). Without one, they name the keys as bound. The help overlays in flight and on foot are written from the bindings (`helpFor`).
 - Hold A, B, X or Y 0.3 s and a wheel shows what each button does with the modifiers held: the D-pad's four arms, LB and RB above, anything else listed below (`comboHud`, `drawComboHud`). After it has shown, letting the button go does nothing (B no longer boosts on release after a long hold).
 
+### The other peoples' tongues, and the Parley (2026-11-30)
+
+- Without a translator, what the other peoples say comes out in their own tongue (`src/aliens/tongue.js`): each has its syllables, word endings and look on the page (the Oru's deep rumble, the Selleth's long hissing vowels, the Kethri's hyphenated clicks, the Mhuun's rolling hold-talk, the Ithiri's chimes with a tilde). Each word maps to the same foreign word every time, from a hash of the word. Names (capitalized mid-sentence, or starting a sentence with another capitalized word after) and the punctuation are kept. The game says which tongue it is and that an outfitter sells a translator.
+- The Parley earpiece: personal kit, 4,800 cr at any outfitter (first on the OUTFIT list, OWNED once bought; `profile.translator`). With it, every line comes through as the dialect has it. A human always understands a human. An alien bartender's rumors are in their tongue too.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

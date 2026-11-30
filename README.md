@@ -220,6 +220,16 @@ and a walking stride, so you see their back as they walk away. Some tend bar,
 keep the stall or serve at the counters; some are crew for hire.
 `dev/aliens.html` shows every species and a few of each, in every view.
 
+They speak their own languages, and at first you don't understand a word.
+Each people's tongue has its own sounds: the Oru's deep rumble, the Selleth's
+hissing song, the Kethri's clicks, the Mhuun's loud rolling talk, the Ithiri's
+chimes. A word always comes out the same, so you can start to pick a few out,
+and names come through as they are. Any outfitter sells the **Parley
+earpiece** (4,800 cr, first on the OUTFIT list). It's yours rather than the
+ship's, so it goes wherever you go, and with it every tongue comes through in
+plain speech, dialect and all. Without it, even an alien bartender's rumors
+are lost on you.
+
 A game controller works too (any pad the browser reports in the standard
 layout: Xbox, PlayStation and most others). Start walks the ship from the
 cameras. The layout follows Elite Dangerous's, as set up in the player's own
