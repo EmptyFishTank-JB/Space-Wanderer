@@ -6,6 +6,8 @@ import { noiseBuffer, impulse, loop, osc, filter, gain, SFX } from './synth.js';
 import { Speaker } from './music.js';
 import { travelerPose } from '../render/actor.js';
 import { evaActive } from '../render/eva.js';
+/** The sim's events that are the traveler's own doing (in the game, with nobody of the sim's aboard, unheard). */
+const TRAVELERS_OWN = new Set(['hatch_cycle', 'activity_start', 'repair', 'meal_prepared', 'eva_phase']);
 
 const TC = 0.12; // parameter smoothing time constant (s)
 const TYPING = new Set(['write_log', 'check_scans', 'nav_review', 'survey_system', 'scan_body', 'plot_route', 'inspect_engineering', 'inspect_lifesupport']);
@@ -134,19 +136,20 @@ export class AudioEngine {
     const c = this.ctx;
     const now = c.currentTime;
     const { state, data } = fr;
-    const eva = evaActive(state);
+    const eva = !this.noTraveler && evaActive(state);
     const listener = listenerFor(fr.feedDef, eva);
-    const a = state.traveler.activity;
+    // (the game has no traveler aboard: noTraveler, and none of the sounds of what they're doing)
+    const a = this.noTraveler ? null : state.traveler.activity;
     const performing = a && a.phase === 'perform' && !state.traveler.move;
     const musicOn = performing && a.id === 'listen_music';
     const practising = performing && a.id === 'play_instrument';
     if (musicOn && (!this.speaker.track || this.speaker.practising)) this.speaker.play(this.musicTrack ?? 0);
     if (practising) this.speaker.practice((state.traveler.skills && state.traveler.skills.instrument) || 0.2);
     if (!musicOn && !practising && this.speaker.track !== null) this.speaker.stop();
-    const plan = eva ? a.params.plan : null;
+    const plan = eva && a ? a.params.plan : null;
     const sys = fr.view && fr.view.sys;
     const mix = computeMix(state, data, this.hops, listener, {
-      muted: this.muted, view: fr.view, exertion: state.traveler.exertion, fatigue: state.traveler.needs.fatigue,
+      muted: this.muted, view: fr.view, exertion: this.noTraveler ? 0 : state.traveler.exertion, fatigue: this.noTraveler ? 0 : state.traveler.needs.fatigue,
       music: { playing: musicOn || practising, room: practising ? state.traveler.pos.room : this.musicRoom || state.traveler.pos.room },
       evaBody: plan && sys ? sys.byId[plan.body] : null,
     });
@@ -242,7 +245,7 @@ export class AudioEngine {
     // traveler foley, from what they are visibly doing
     const pos = fr.pos;
     const room = pos.room;
-    if (state.traveler.move && fr.tracker && room !== 'surface') {
+    if (!this.noTraveler && state.traveler.move && fr.tracker && room !== 'surface') {
       const step = Math.floor(fr.tracker.walked / 0.72);
       if (this.lastStep !== null && step > this.lastStep) this.fire('foley', 'footstep', { material: data.rooms[room].floor, k: 0.8 });
       this.lastStep = step;
@@ -260,15 +263,16 @@ export class AudioEngine {
       if (WATERY.has(a.id) && chance(0.7)) this.fire('foley', 'splash');
       if (a.id === 'exercise' && chance(0.35)) this.fire('foley', 'rowStroke');
     }
-    if (fr.tracker && room !== 'surface') {
+    if (!this.noTraveler && fr.tracker && room !== 'surface') {
       const k = travelerPose(state, data, fr.tracker, pos, fr.t);
       const y = !!(k && k.yawn);
       if (y && !this.yawning) this.fire('foley', 'sigh');
       this.yawning = y;
     }
 
-    // sim events
+    // sim events (in the game, not the traveler's own: their hatches, their sitting down, their cooking and mending, their EVA)
     for (const e of this.events) {
+      if (this.noTraveler && TRAVELERS_OWN.has(e.type)) continue;
       switch (e.type) {
         case 'hatch_cycle': this.fire('foley', 'hatch'); break;
         case 'activity_start': if (e.posture === 'sitting' || e.posture === 'reclining') this.fire('foley', 'creak', { k: 0.25 }); break;

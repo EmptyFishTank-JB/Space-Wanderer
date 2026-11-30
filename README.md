@@ -9,7 +9,12 @@ left off: the game saves as you go (see **The game, saved** below).
 It began as something else, and that is still here at `/?wanderer`: a passive
 observation window into the life of a solitary traveler aboard a deep-space
 vessel, the ship flying its own voyage in the cameras while the viewer never
-steers anything. That voyage is kept apart from your game for now. The rest
+steers anything. The game is the space sim alone: the traveler, their
+passengers and prisoners don't roam your ship, the camera menu and its
+cycling are off, and the traveler's log captions and sounds are silent. None
+of it is gone, only switched off in the game: `/?wanderer` still has all of it,
+apart from your game. (The cameras may come back to the game later, as a
+monitor in the cockpit you cycle through without leaving your seat.) The rest
 of this README describes both.
 
 **Status: all 5 phases complete:** life-support simulation and persistence,
@@ -49,8 +54,8 @@ drawn in the same 320×180 pixel style as the camera feeds: each room's back
 wall is its own feed drawing, live, with its furniture standing a little off
 the wall, and through the glass you see the same sky and hull as the hull
 cameras. The furniture is solid: each piece is a 3D object faced with its own
-live drawing from the feed. The traveler, passengers and prisoners stand
-where the sim has them.
+live drawing from the feed. At `/?wanderer` the traveler, passengers and
+prisoners stand where the sim has them; in the game the ship is yours alone.
 You are only a visitor: nothing you do changes the voyage.
 
 | Input | Effect |
@@ -63,8 +68,8 @@ You are only a visitor: nothing you do changes the voyage.
 | `Q` | climb down, drop through a floor grille |
 | in the lift | `E` up a deck, `Q` down a deck |
 | `H` | every shutter at once: closed by hand, open by hand, back to automatic |
-| `G` | go to wherever the traveler is |
-| `P` | the deck plan: every room on your deck with its name, the doors, you and the traveler |
+| `G` | go to wherever the traveler is (at `/?wanderer`) |
+| `P` | the deck plan: every room on your deck with its name, the doors, you (and at `/?wanderer` the traveler) |
 | `T`, `F`, `M` | telemetry, fullscreen, mute, as with the cameras |
 
 The whole 3D layout is walkable: all 58 spaces and 55 doors, the ladder wells
@@ -76,7 +81,8 @@ between them. In the ducts you crawl. Shutters on their own close for
 supercruise, hyperspace, the charge and scooping; set by hand they hold until
 you hand them back (`H`), and the hull and room cameras show them too. On a
 touch screen there is a stick for walking, the right half of the screen to
-look, and buttons for the rest. The tester (`/dev/tester.html`) can walk any
+look, and buttons for the rest; with a controller connected (a phone with a
+pad, say) the stick and buttons leave the screen, and come back when it goes. The tester (`/dev/tester.html`) can walk any
 staged scene the same way.
 
 ### The game, saved
@@ -99,8 +105,12 @@ the ship at that moment.
 
 `Esc` (or Start) while walking pauses the game: the pause screen shows where
 you are and that it's saved, and offers **Resume**, **Help**, **Controls**,
-**Options** and **Watch the wanderer**, which shows the cameras of the ship's
-own voyage. Your game waits while you watch; `W` or Start takes you back to it.
+**Options** and **Fullscreen** (it says whether it's on; pick it again to
+leave). Where a browser won't go fullscreen from a controller's button (a phone,
+say), it asks for a tap or a key, and goes fullscreen on that; on a phone that
+can't at all (an iPhone), it says to add the page to the home screen instead.
+(**Watch the wanderer**, the cameras of the ship's own voyage, is kept but off,
+for the cockpit monitor to come.)
 
 **Options** has the UI's size: a slider from 40% to 100% of the old size
 (70% to start), for the HUD's text, the panels and the menus alike. The UI is

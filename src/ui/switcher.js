@@ -36,7 +36,8 @@ const STYLE = `
 
 const walking = () => document.body.classList.contains('walking');
 
-export function mountSwitcher({ director, cameras, canvas, telemetry = null, selection = null, walk = null }) {
+export function mountSwitcher({ director, cameras, canvas, telemetry = null, selection = null, walk = null, feeds = true }) {
+  // feeds: the camera menu and its keys (the wanderer's); without them only fullscreen (F) and telemetry (T) are left
   const fadeMs = cameras.director.switcherFadeSeconds * 1000;
   const style = document.createElement('style');
   style.textContent = STYLE;
@@ -118,7 +119,7 @@ export function mountSwitcher({ director, cameras, canvas, telemetry = null, sel
   fs.addEventListener('click', () => { toggleFullscreen(); close(); });
   menu.appendChild(fs);
   bar.append(menu, trigger);
-  document.body.appendChild(bar);
+  if (feeds) document.body.appendChild(bar);
 
   let open = false;
   const setOpen = (v) => { open = v; menu.classList.toggle('open', v); trigger.setAttribute('aria-expanded', String(v)); if (v) show(); };
@@ -145,8 +146,8 @@ export function mountSwitcher({ director, cameras, canvas, telemetry = null, sel
   window.addEventListener('keydown', (e) => {
     if (e.ctrlKey || e.altKey || e.metaKey) return;
     show();
-    // walking: the walk owns the keys, except fullscreen and telemetry
-    if (walking() && !['f', 'F', 't', 'T'].includes(e.key)) return;
+    // walking: the walk owns the keys, except fullscreen and telemetry (and in the game those are the only ones left)
+    if ((walking() || !feeds) && !['f', 'F', 't', 'T'].includes(e.key)) return;
     if (document.body.classList.contains('flying')) return; // at the controls: F is down thrust and T the target (Elite's keys)
     switch (e.key) {
       case 'Escape': close(); break;
@@ -162,7 +163,7 @@ export function mountSwitcher({ director, cameras, canvas, telemetry = null, sel
   });
   // gentle drag-to-pan on the feed itself
   let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { if (walking()) return; drag = e.clientX; canvas.setPointerCapture(e.pointerId); });
+  canvas.addEventListener('pointerdown', (e) => { if (walking() || !feeds) return; drag = e.clientX; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => {
     if (drag === null || walking()) return;
     const dx = e.clientX - drag;

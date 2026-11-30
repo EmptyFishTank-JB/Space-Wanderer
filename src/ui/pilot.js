@@ -279,8 +279,28 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     save();
     return 'new';
   }
-  // in the game, leaving the walk pauses it instead (the cameras are a choice on the pause screen)
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'WATCH THE WANDERER (CAMERAS)'];
+  // in the game, leaving the walk pauses it instead. The ship's cameras (the wanderer's feeds, cycling) aren't on it now:
+  // they're to come back as a monitor at the helm. Their way out is kept, behind CAMERAS_ON.
+  const CAMERAS_ON = false, CAMERAS = 'WATCH THE WANDERER (CAMERAS)';
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', ...(CAMERAS_ON ? [CAMERAS] : [])];
+  let pauseNote = null;
+  /**
+   * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
+   * buttons don't count): turned down, the pause screen says so and the next touch or key does it.
+   */
+  function toggleFullscreen() {
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d).catch?.(() => {}); pauseNote = null; return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) { pauseNote = 'This browser has no fullscreen: add the page to the home screen instead'; return; }
+    const go = () => Promise.resolve(req.call(el)).then(() => { pauseNote = null; return true; }, () => false);
+    go().then((ok) => {
+      if (ok) return;
+      pauseNote = 'Tap the screen or press a key to go fullscreen';
+      const once = () => { window.removeEventListener('pointerdown', once, true); window.removeEventListener('keydown', once, true); go(); };
+      window.addEventListener('pointerdown', once, true); window.addEventListener('keydown', once, true);
+    });
+  }
   let ctlUi = null, pauseFrom = null;
   hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; pauseFrom = null; flying = 'pause'; save(); return true; };
   /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
@@ -294,7 +314,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
       if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
       if (pauseSel === 3) { flying = 'options'; optSel = 0; }
-      if (pauseSel === 4) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
+      if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
+      if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
   }
   // the options: the UI's size, invert Y on foot and flying
@@ -2811,7 +2832,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
       if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), invertFly: controls.invertFly, invertWalk: controls.invertWalk }), 0); return; }
-      pauseBoxes = onPanel(ui, () => drawPause(ui, { items: PAUSE, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`] }), 0);
+      const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
+      pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;
     }
     if (flying === 'kiosk') {

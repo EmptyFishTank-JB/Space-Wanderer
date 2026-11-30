@@ -414,8 +414,11 @@ export class WalkView {
   animate(state, walker, dt) {
     const tr = state.traveler, mv = tr.move, seg = mv && mv.segs[mv.i];
     const cycling = new Set();
-    if (seg && seg.kind === 'hatch') cycling.add(seg.hatch);
-    for (const p of (state.space && state.space.passengers) || []) { const s = p.path && p.path[p.seg]; if (s && s.kind === 'hatch') cycling.add(s.hatch); }
+    // (the sim's people open the doors they go through: only where they're aboard to be seen, not in the game)
+    if (!this.noTraveler) {
+      if (seg && seg.kind === 'hatch') cycling.add(seg.hatch);
+      for (const p of (state.space && state.space.passengers) || []) { const s = p.path && p.path[p.seg]; if (s && s.kind === 'hatch') cycling.add(s.hatch); }
+    }
     // and for the people of the place as they come to them (a step and a half off)
     const npcs = this.world.npcs || [], near = (d) => npcs.some((q) => q.at && Math.hypot(q.at[0] - d.at[0], q.at[1] - d.at[1]) < 1.5);
     for (const d of this.world.doors) {
@@ -683,9 +686,9 @@ export class WalkView {
       const it = r.items.find((q) => u >= q.u0 - 0.2 && u <= q.u1 + 0.2 && /bunk|torpor|couch|medbed/.test(q.kind));
       return it ? roomPoint(r, u, it.d * 0.5, it.z1 - 0.12) : roomPoint(r, u, 0.5, 0.45);
     };
-    // the traveler
-    const tr = state.traveler;
-    if (pos && this.world.rooms[pos.room] && (inView.has(pos.room) || tr.move)) {
+    // the traveler (in the voyage of old; the game has nobody of the sim's aboard: noTraveler)
+    const tr = state.traveler, sims = !this.noTraveler;
+    if (sims && pos && this.world.rooms[pos.room] && (inView.has(pos.room) || tr.move)) {
       const p = this.placePerson(state, pos.room, pos.x, tr.move, standAt(this.world.rooms[pos.room], pos.x));
       if (p && inView.has(p.room)) {
         const k = travelerPose(state, data, tracker, pos, t);
@@ -698,7 +701,7 @@ export class WalkView {
       }
     }
     // passengers, and anyone being walked to the brig
-    for (const q of (state.space && state.space.passengers) || []) {
+    for (const q of (sims && state.space && state.space.passengers) || []) {
       if (!inView.has(q.pos.room)) continue;
       const r = this.world.rooms[q.pos.room];
       const asleep = q.doing === 'asleep' && data.rooms[q.pos.room] && Math.abs(q.pos.x - data.rooms[q.pos.room].stations.bunk) < 0.3;
@@ -789,7 +792,7 @@ export class WalkView {
       const k = { pose: 'stand', facing: q.facing || 1, phase: q.at[0], fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
       sprite(q.at, k, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }, false, this.world.rooms[q.room].axis);
     }
-    for (const q of (state.space && state.space.prisoners) || []) {
+    for (const q of (sims && state.space && state.space.prisoners) || []) {
       if (!q.pos || !inView.has(q.pos.room)) continue;
       if (q.state === 'held') {
         // in their cell: on the bunk, at the bars, pacing
@@ -1055,7 +1058,7 @@ export class WalkView {
     const ta = activityLabel(tr.activity).toUpperCase().slice(0, 34);
     const tw = Math.max(textWidth(tl), textWidth(ta)) + 6;
     // (only aboard the survey ship: the traveler's its own, not a concourse's or a small ship's)
-    if (!this.mapOn && !this.world.noHull) { box(W - tw - 2, 2, tw, 17); text(ctx, tl, W - tw + 1, 4, [240, 214, 150]); text(ctx, ta, W - tw + 1, 11, [170, 160, 130]); }
+    if (!this.mapOn && !this.world.noHull && !this.noTraveler) { box(W - tw - 2, 2, tw, 17); text(ctx, tl, W - tw + 1, 4, [240, 214, 150]); text(ctx, ta, W - tw + 1, 11, [170, 160, 130]); }
     if (this.mapOn) this.map(ctx, state, walker, W, H);
     if (t < this.helpUntil && this.help !== false) { // (false: the controller's wheel is up)
       const help = this.help || ['WASD/ARROWS WALK  MOUSE LOOK  SHIFT RUN  C CROUCH', 'E OPEN, CLIMB, SHUTTERS  Q DOWN  G FIND TRAVELER', `P DECK PLAN  T TELEMETRY  F FULLSCREEN  ESC ${this.escLabel || 'EXIT'}`]; // (the walk sets it from the bindings)
@@ -1105,7 +1108,7 @@ export class WalkView {
       } else if (hpx >= 7 && across > 0) text(ctx, full.slice(0, across), ax + (wpx - textWidth(full.slice(0, across))) / 2, ay + (hpx - 5) / 2, col);
     }
     for (const d of this.world.doors) if (this.world.rooms[d.a].deck === deck) { const [x, y] = P(d.at[0], d.at[1]); rect(ctx, d.open > 0.5 ? [120, 220, 150] : [200, 160, 60], x, y, 1, 1); }
-    const tr = state.traveler, tr3 = this.world.rooms[tr.pos.room];
+    const tr = state.traveler, tr3 = this.noTraveler ? null : this.world.rooms[tr.pos.room];
     if (tr3 && tr3.deck === deck) { const p = roomPoint(tr3, tr.pos.x, 0.95); const [x, y] = P(p[0], p[1]); rect(ctx, [255, 200, 90], x - 1, y - 1, 3, 3); }
     const [wx, wy] = P(walker.x, walker.y);
     rect(ctx, [255, 255, 255], wx - 1, wy - 1, 3, 3);

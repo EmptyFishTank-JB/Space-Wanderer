@@ -318,6 +318,7 @@ const HELP_ITEMS = {
 export function helpFor(kind, tail = [], width = 62, rename = {}) {
   const P = pad.connected, items = [];
   for (const [kids, what, pids] of HELP_ITEMS[kind] || []) {
+    if (rename.omit && rename.omit.includes(what)) continue; // (a function the place hasn't now: finding the traveler, in the game)
     if (!kids) { if (!P) items.push(what); continue; }
     const ids = P && pids ? pids : kids;
     const names = [...new Set(ids.map((id) => (P ? labelOf(id) : keyText(id) || (id === 'ship.fire' ? 'CLICK' : '-'))).filter((v) => v && v !== '-'))];

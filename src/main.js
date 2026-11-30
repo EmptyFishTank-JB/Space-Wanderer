@@ -82,7 +82,10 @@ async function main() {
   let switcher = null;
   let selection = null;
   const audio = new AudioEngine({ data, cameras });
-  const captions = cameras.captions === false ? null : mountCaptions();
+  // the game is the space sim alone: the traveler's log captions, their sounds and the cameras' cycling are the
+  // wanderer's (?wanderer), kept for it
+  const captions = cameras.captions === false || game ? null : mountCaptions();
+  audio.noTraveler = game;
   const telemetry = mountTelemetry({ canvas });
   const renderer = new TerrariumRenderer({
     canvas, runner, data, cameras,
@@ -102,11 +105,11 @@ async function main() {
   // stepping in from a room camera puts you in that room
   const cameraRoom = () => { const d = renderer.feed && renderer.director.feedDef(renderer.feed); return d && !d.exterior && !d.rover && !d.port && d.room ? d.room : null; };
   // (in the game you come back to wherever you were standing, not the camera's room)
-  try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, currentRoom: game ? null : cameraRoom, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
+  try { if (ship3d) walk = mountWalk({ canvas, data, ship3d, wanderer: !game, currentRoom: game ? null : cameraRoom, onChange: (v) => { if (v && selection.on) selection.toggle(false); if (switcher) switcher.setWalking(v); } }); } catch (e) { console.warn('terrarium: walking the ship is unavailable', e); }
   renderer.walk = walk;
   // flying the ship, the skiff and the rover yourself, from the walk: E at the helm, in the flyer bay, in the rover bay
   if (walk) try { renderer.pilot = mountPilot({ canvas, data, ship3d, walk, audio, game }); } catch (e) { console.warn('terrarium: flying is unavailable', e); }
-  switcher = mountSwitcher({ director: renderer.director, cameras, canvas, telemetry, selection, walk });
+  switcher = mountSwitcher({ director: renderer.director, cameras, canvas, telemetry, selection, walk, feeds: !game });
   mountSound({ audio });
   renderer.start();
   const hint = (textContent, secs = 10) => {
