@@ -431,6 +431,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Every station docks by the same drum, slot, tunnel and hangar, so the docking computer, the traffic and the pads are unchanged. Inside the drum's outline the drum's rules hold; outside it, the kind's solids (`stationClear(q, e, type)`). The kind's faces are drawn from outside only, and any face that falls inside the drum is dropped (it would show through the slot) (`stationMesh(type)`, cached per kind).
 - A station's kind comes from its id (`stationTypeOf`): any kind for a settled system's station, an asteroid base, patchwork or a plain drum for a frontier outpost. The navigation list, the missions' places and the galaxy map's details name it.
 
+### The command deck (2026-11-30)
+
+- The helm's view didn't match the ship's 3D design. The bridge (a box room) stopped short of the tower's glazed nose, so its canopy was a flat rectangle in the forward wall with a sill near a seated pilot's eye, and the nose's glass and frame weren't drawn at all. Now the bridge reaches forward to x = -19.5, where the tower's nose starts to taper, and the tower's glass comes down to 1.0 m off its keel (`data/ship3d.json`, rev C; consistent, viewer and DXF rebuilt). The canopy opening spans the whole forward wall from a 0.4 m sill.
+- The canopy opening carries the nose's sections, out to the tip (`opening.nose`, world.js). The walk draws a console shelf along the glass's foot, with the helm's, navigation's and the scanner's screens on it, and the canopy's frame following the hull's own chamfered profile (`noseGeo`, render.js): arches at the wall, halfway out and at the tip, with the roof's edges, shoulders, sill and a center rib fore and aft. Walking the bridge and sitting at the helm show the same thing, since the helm view is the walk's bridge.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

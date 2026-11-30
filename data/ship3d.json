@@ -45,7 +45,7 @@
    "deck": "bridge",
    "x": [
     -27,
-    -21.2
+    -19.5
    ],
    "y": [
     -4.5,
@@ -55,7 +55,7 @@
    "origin": -4.5,
    "view": "fore",
    "role": "hab",
-   "info": "Top of the tower, under a raked canopy. Helm, nav, scanner and terminal face forward over the whole length of the hull and the forked bow. The ladder from the living deck comes up through a floor hatch in the middle of the room."
+   "info": "Top of the tower, its forward wall opening into the glazed nose: a raked canopy over a console shelf that runs out to the nose's tip. Helm, nav, scanner and terminal face forward over the whole length of the hull and the forked bow. The ladder from the living deck comes up through a floor hatch in the middle of the room."
   },
   {
    "id": "corridor_fore",
@@ -2803,7 +2803,7 @@
       -21.6,
       -16
      ],
-     "above": 1.4
+     "above": 1.0
     },
     "stations": [
      {
