@@ -29,7 +29,7 @@ import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
-import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, saveControls } from './controls.js';
+import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -69,14 +69,26 @@ import { roomPoint } from '../walk/world.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
-const HELP = {
-  ship: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L GEAR', 'J JUMP OR SUPERCRUISE (SHIFT: SUPERCRUISE)  K JUMP', 'T TARGET AHEAD  G NEXT  H THREAT  B ASK FOR A PAD  Y DOCK PC', 'CLICK FIRE  1 NAV  2 SYSTEM  3 GALAXY  4 SHIP  5-8 POWER  O ORBITS', 'Z FLIGHT ASSIST  HOME CARGO SCOOP  U FREE LOOK  V VIEW', 'I LIGHTS  SHIFT+I NIGHT VISION  N FIRE GROUP  ENTER SERVICES', 'P PAUSE  ESC LEAVE'],
-  skiff: ['MOUSE PITCH, YAW  A/D YAW  ARROWS PITCH, ROLL  W/S THROTTLE', 'Q/E SIDEWAYS  R/F UP, DOWN  TAB BOOST  X STOP  L SKIDS', 'B DOCK WITH THE SHIP (UNDER ITS BAY)  T TARGET  G NEXT', '1 NAVIGATION  2 MAP  O ORBITS  V VIEW  ESC LEAVE (AT THE SHIP)'],
-  rover: ['W/S DRIVE, REVERSE  A/D STEER  SPACE BRAKE', 'B STOW (AT THE SHIP\'S LIFT)  T TARGET AHEAD  G NEXT', '1 NAVIGATION  2 MAP  V VIEW  ? HELP  ESC LEAVE (AT THE SHIP)'],
-  suit: ['WASD WALK  SHIFT RUN  SPACE JUMP  MOUSE LOOK', 'E BACK ABOARD (AT THE HATCH)  G TARGET  1 NAVIGATION', 'WATCH YOUR AIR (O2)  ? HELP'],
-};
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const GUN_RANGE = 3; // km, as the lasers reach (combat.js LASER.range)
+/** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
+const CMDS = {
+  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']],
+  rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.nv', 'nv']],
+  ship: [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
+    ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
+    ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
+    ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
+    ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
+    ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent']],
+};
+const CMD_OF = Object.fromEntries(Object.values(CMDS).flat());
+/** The keys no binding moves: pause, the scanner's range, and F1 for the help. */
+const FIXED_KEYS = { p: 'pause', PageUp: 'radarUp', PageDown: 'radarDown', F1: 'help' };
+/** Which page of the bindings a craft is on. */
+const placeOf = (c) => (c.kind === 'suit' ? 'suit' : c.kind === 'rover' ? 'rover' : 'ship');
+/** A key as the bindings write it: with Shift, `shift+j`, or the key itself where nothing is bound with Shift (`?`). */
+const keyNames = (k, shift) => (shift && k !== 'Shift' ? [`shift+${k}`, k] : [k]);
 const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
 const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
 const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
@@ -637,6 +649,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── each frame ─────────
   function input(kind, dt) {
     const k = (n) => keys.has(n) && !(panel && (PANEL_KEYS.includes(n) || (panel.kind === 'galaxy' && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
+    const kb = (id) => keysOf(id).some((n) => n && k(n)), kv = (plus, minus) => (kb(plus) ? 1 : 0) - (kb(minus) ? 1 : 0);
     const decay = Math.exp(-dt * 2.2);
     stick[0] *= decay; stick[1] *= decay;
     // the controller, through its bindings (controls.js); nothing from it while a panel is up
@@ -647,17 +660,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (kind === 'rover') {
       if (L) head(A('ship.yaw') || caxis('ship.yaw'), -(A('ship.pitch') || caxis('ship.pitch')));
       const r = session.rover;
-      return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0) + A('rover.steer') + (k('d') ? 1 : 0) - (k('a') ? 1 : 0)), brake: k(' ') || !!(r && r.handbrake) };
+      return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + kv('rover.kRight', 'rover.kLeft') + A('rover.steer')), brake: kb('rover.brake') || !!(r && r.handbrake) };
     }
     if (kind === 'suit') {
       const e = session.suit, turnK = 0.0026, inv = controls.invertWalk ? -1 : 1;
-      const yawIn = look.dx * turnK + ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.8 * dt + A('suit.lookX') * 2.2 * dt;
-      e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK * inv + ((k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)) * 1.2 * dt - A('suit.lookY') * 1.6 * dt));
+      const yawIn = look.dx * turnK + kv('suit.kTurnRight', 'suit.kTurnLeft') * 1.8 * dt + A('suit.lookX') * 2.2 * dt;
+      e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK * inv + kv('suit.kLookUp', 'suit.kLookDown') * 1.2 * dt - A('suit.lookY') * 1.6 * dt));
       look.dx = 0; look.dy = 0;
-      const jump = k(' ') || pending.hop; pending.hop = false;
-      const fwd = cl((k('w') ? 1 : 0) - (k('s') ? 1 : 0) - A('suit.moveY')), side = cl((k('d') ? 1 : 0) - (k('a') ? 1 : 0) + A('suit.moveX'));
+      const jump = kb('suit.jump') || pending.hop; pending.hop = false;
+      const fwd = cl(kv('suit.kFwd', 'suit.kBack') - A('suit.moveY')), side = cl(kv('suit.kRight', 'suit.kLeft') + A('suit.moveX'));
       if (Math.hypot(fwd, side) < 0.2) e.sprint = false; // the run (a toggle on the stick's click) stops when you do
-      return { ...IDLE, yaw: yawIn, fwd, side, run: k('Shift') || k('shift') || !!e.sprint, jump };
+      return { ...IDLE, yaw: yawIn, fwd, side, run: kb('suit.kRun') || !!e.sprint, jump };
     }
     // the ship and the skiff. The right stick pitches and yaws (or, in free look, turns your head); the left stick rolls,
     // or switched (its click), thrusts sideways and up and down; landing (gear down) the left stick thrusts sideways,
@@ -665,15 +678,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const c = session[kind], landing = kind === 'ship' && c && c.gear && c.mode === 'normal';
     let ps = A('ship.pitch'), ys = A('ship.yaw');
     if (L) { head(ys, -ps); ps = 0; ys = 0; }
-    const pitch = cl(stick[1] + (k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0) + ps);
-    const yaw = cl(stick[0] + (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + ys);
-    let roll = (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0);
-    let side = (k('e') ? 1 : 0) - (k('q') ? 1 : 0) + A('ship.lat');
-    let up = (k('r') || k(' ') ? 1 : 0) - (k('f') || k('c') ? 1 : 0) - A('ship.vert');
+    const pitch = cl(stick[1] + kv('ship.kPitchUp', 'ship.kPitchDown') + ps);
+    const yaw = cl(stick[0] + kv('ship.kYawRight', 'ship.kYawLeft') + ys);
+    let roll = kv('ship.kRollRight', 'ship.kRollLeft');
+    let side = kv('ship.kRight', 'ship.kLeft') + A('ship.lat');
+    let up = kv('ship.kUp', 'ship.kDown') - A('ship.vert');
     if (landing) { side += A('ship.roll'); roll += (Hd('ship.thrUp') ? 1 : 0) - (Hd('ship.thrDown') ? 1 : 0); if (pad.connected && !panel) up += pad.rt - pad.lt; }
     else if (session.altFlight) { side += A('ship.altLat'); up += A('ship.altVert'); }
     else roll += A('ship.roll');
-    return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost: k('Tab') || pending.boost };
+    return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost: kb('ship.boost') || pending.boost };
   }
   const pending = { sc: false, gear: false, launch: false, jump: false, boost: false };
 
@@ -950,12 +963,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const me = flying && session[flying];
     if (me) {
       const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && MAP_KEYS.includes(n));
+      const kb = (id) => keysOf(id).some((n) => n && k(n));
       const gp = pad.connected && !panel;
       const drive = gp ? Math.max(0, caxis('rover.drive')) : 0, back = gp ? Math.max(0, caxis('rover.reverse')) : 0;
-      if (me.kind === 'rover') me.throttle = k('w') ? 1 : k('s') ? -1 : drive > 0.08 ? drive : back > 0.08 ? -back : 0;
+      if (me.kind === 'rover') me.throttle = kb('rover.kDrive') ? 1 : kb('rover.kReverse') ? -1 : drive > 0.08 ? drive : back > 0.08 ? -back : 0;
       else {
-        if (k('w')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
-        if (k('s')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
+        if (kb('ship.thrUp')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
+        if (kb('ship.thrDown')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
         // the controller: the bumpers hold it up and down, and it stays where they leave it (not landing: then they roll);
         // the left stick's forward and back is a sprung throttle, as far as it's pushed, back to nothing when let go (not switched to thrust)
         const landing = me.kind === 'ship' && me.gear && me.mode === 'normal', low = me.mode === 'super' ? 0 : -0.4;
@@ -976,7 +990,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     session.ap = null;
     if (profile.dockComputer !== false && sc.station) {
-      if (sh.mode === 'docked' && (pending.launch || (me === sh && (keys.has('w') || keys.has(' '))))) sh.undock = true;
+      if (sh.mode === 'docked' && (pending.launch || (me === sh && [...keysOf('ship.thrUp'), ...keysOf('ship.kUp')].some((n) => n && keys.has(n))))) sh.undock = true;
       const near = sh.fr.kind === 'station' || v3.len(v3.sub(W(sh).p, sc.station.c)) < 8.5;
       if ((sh.dock && near && sh.mode === 'normal' && !sh.apOff) || sh.undock) {
         const ap = dockingStep(sc, sh, dt);
@@ -1914,7 +1928,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) o.blips.push({ p: W(x).p, c: kind === 'ship' ? [150, 240, 190] : [240, 200, 120] }); }
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     // each prompt names the key, or with a controller connected the button (as it's bound now)
-    const K = (key, id) => (pad.connected ? labelOf(id) : key);
+    const K = (key, id) => promptOf(id, key);
     if (c.kind === 'ship') {
       if (session.at) { const nReady = profile.missions.filter((m) => m.ready === session.at).length; o.prompts.push(`${K('ENTER', 'ship.start')} SERVICES${nReady ? `: ${nReady} MISSION${nReady > 1 ? 'S' : ''} TO HAND IN` : ''}`); }
       if (c.mode === 'docked') o.prompts.push(`${K('W OR R', 'ship.thrUp')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
@@ -1947,7 +1961,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('R OR SPACE', 'ship.thrUp')} LIFT OFF`);
     }
     if (toast && now() < toast.until) o.toast = toast.text;
-    if (now() < helpUntil) o.help = HELP[c.kind];
+    if (now() < helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
     return o;
   }
 
@@ -2549,7 +2563,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.choose')) mapPick(106, 96);
       if (ctap('menu.up')) panelKey('ArrowUp');
       if (ctap('menu.down')) panelKey('ArrowDown');
-      if (ctap('map.jump')) { panel = null; onKey('k'); return; }
+      if (ctap('map.jump')) { panel = null; command('jump'); return; }
       if (ctap('map.back')) panel = null;
       return;
     }
@@ -2566,16 +2580,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return;
     }
     // each function through its binding (a button or a combo): the command it stands for
-    const map = c.kind === 'suit'
-      ? [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']]
-      : c.kind === 'rover'
-        ? [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.nv', 'nv']]
-        : [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
-          ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
-          ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
-          ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-          ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
-          ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent']];
+    const map = CMDS[placeOf(c)];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
@@ -2664,6 +2669,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     session.cam = cam;
     if (!panel || panel.kind === 'nav' || panel.kind === 'ship') drawHud(ui, hudOpts(c, cam));
+    // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's)
+    const wheel = !panel && comboHud(placeOf(c));
+    if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), Math.round(UI.UH * 0.74));
     drawPanel(ui);
   };
   /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
@@ -2697,18 +2705,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // ───────── commands: the keys and the controller both come here ─────────
   // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
   // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
-  const KEYS = { j: 'sc', k: 'jump', l: 'gear', t: 'ahead', g: 'next', n: 'groupNext', i: 'lights', Insert: 'lights', h: 'threat', b: 'dock', y: 'dockpc', x: 'stop', o: 'orbits', '=': 'orbits', v: 'view', '?': 'help', '/': 'help', F1: 'help',
-    1: 'nav', 2: 'sysmap', 3: 'galaxy', 4: 'right', "'": 'fss', 9: 'heatsink', 0: 'chaff', '-': 'cell', ']': 'ecm', Delete: 'silent', z: 'fa', Home: 'hatch', Enter: 'start', p: 'pause', Escape: 'leave', Backspace: 'leave', PageUp: 'radarUp', PageDown: 'radarDown', 5: 'pipSys', 6: 'pipEng', 7: 'pipWep', 8: 'pipReset', Tab: 'boost', u: 'look' };
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
   function onKey(k, shift = false) {
-    if (flying === 'controls') { if (controlsInput(ctlUi, now(), k) === 'close') flying = 'pause'; return; }
+    if (flying === 'controls') { if (controlsInput(ctlUi, now(), k, shift) === 'close') flying = 'pause'; return; }
     if (flying === 'pause') return pauseKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
-    if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = KEYS[k]; if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
+    if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = keyCmd(c, k, shift); if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
     if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = PANEL_ALIAS[k] || k;
@@ -2716,12 +2722,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // B bookmarks on a system map; Shift+B on the navigation list (B alone still asks for a pad)
       if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
     }
-    if (c.kind === 'suit') { if (k === ' ') { pending.hop = true; return; } if (['e', 'Escape', 'r', 'b', 'Backspace'].includes(k)) return command('aboard'); }
-    let cmd = KEYS[k];
-    if (shift && cmd === 'sc') cmd = 'sconly';
-    if (shift && cmd === 'next') cmd = 'prev';
-    if (shift && cmd === 'lights') cmd = 'nv'; // Shift+I: night vision
+    if (c.kind === 'suit' && keyNames(k, shift).some((n) => keyActions('suit', n).includes('suit.jump'))) { pending.hop = true; return; }
+    const cmd = keyCmd(c, k, shift);
     if (cmd) command(cmd);
+  }
+  /** What a key does where you are, through its bindings (controls.js): the first of its names that's bound (Shift+J, then J). */
+  function keyCmd(c, k, shift) {
+    for (const n of keyNames(k, shift)) {
+      const ids = keyActions(placeOf(c), n).filter((id) => CMD_OF[id]);
+      if (ids.length) return CMD_OF[ids[0]];
+    }
+    return FIXED_KEYS[k] || null;
   }
   /** Pause the game from the seat (or anywhere): the pause screen, and back to where you were after. */
   function pauseHere() { if (!game || !session) return; pauseFrom = flying; pauseSel = 0; flying = 'pause'; save(); }

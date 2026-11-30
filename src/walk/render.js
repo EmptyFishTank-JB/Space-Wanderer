@@ -846,7 +846,7 @@ export class WalkView {
     if (!this.mapOn && !this.world.noHull) { box(W - tw - 2, 2, tw, 17); text(ctx, tl, W - tw + 1, 4, [240, 214, 150]); text(ctx, ta, W - tw + 1, 11, [170, 160, 130]); }
     if (this.mapOn) this.map(ctx, state, walker, W, H);
     if (t < this.helpUntil) {
-      const help = ['WASD/ARROWS WALK  MOUSE LOOK  SHIFT RUN  C CROUCH', 'E OPEN, CLIMB, SHUTTERS  Q DOWN  G FIND TRAVELER', `P DECK PLAN  T TELEMETRY  F FULLSCREEN  ESC ${this.escLabel || 'EXIT'}`];
+      const help = this.help || ['WASD/ARROWS WALK  MOUSE LOOK  SHIFT RUN  C CROUCH', 'E OPEN, CLIMB, SHUTTERS  Q DOWN  G FIND TRAVELER', `P DECK PLAN  T TELEMETRY  F FULLSCREEN  ESC ${this.escLabel || 'EXIT'}`]; // (the walk sets it from the bindings)
       const w = Math.max(...help.map(textWidth)) + 8;
       box(W / 2 - w / 2, 22, w, help.length * 8 + 4);
       help.forEach((s, i) => text(ctx, s, W / 2 - textWidth(s) / 2, 25 + i * 8, [200, 220, 210]));

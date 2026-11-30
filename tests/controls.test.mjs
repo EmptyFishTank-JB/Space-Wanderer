@@ -136,3 +136,104 @@ test('LB+RB cuts the throttle and then neither bumper throttles on its own until
   assert.ok(held('ship.thrUp'), 'pressed afresh, RB throttles up again');
   loadControls(new MemoryStorage());
 });
+
+// ───────── the keyboard's bindings, the alternates, the conflicts, the prompts, the wheel ─────────
+import { keyActions, keyHeld, keysOf, setSlot, slotOf, conflicts, inConflict, promptOf, labelOf, comboHud, helpFor, KEY_ACTIONS, WHEEL_S } from '../src/ui/controls.js';
+
+test('every keyboard function has its default key, and Shift+ a key is its own binding', () => {
+  fresh();
+  assert.deepEqual(keyActions('ship', 'j'), ['ship.sc']);
+  assert.deepEqual(keyActions('ship', 'shift+j'), ['ship.sconly']);
+  assert.deepEqual(keyActions('walk', 'e'), ['walk.use']);
+  assert.ok(keyActions('ship', 'w').includes('ship.thrUp'));
+  assert.ok(keyHeld('ship.kPitchUp', new Set(['ArrowUp'])) && !keyHeld('ship.kPitchUp', new Set(['w'])));
+  for (const a of KEY_ACTIONS) assert.ok(keysOf(a.id)[0], `${a.id} has a key`);
+});
+
+test('the Controls screen binds without swapping: both keep it, and both show as in conflict', () => {
+  fresh();
+  // D-down is power balanced's; put it on boost's alternate
+  assert.deepEqual(conflicts('ship.boost', 1, { mods: [], b: BTN.DOWN }), ['ship.pipReset']);
+  setSlot('ship.boost', 1, { mods: [], b: BTN.DOWN });
+  assert.equal(bindLabel(slotOf('ship.boost', 1)), 'D-DOWN');
+  assert.equal(bindLabel(controls.bind['ship.pipReset']), 'D-DOWN', 'the other keeps its binding');
+  assert.ok(inConflict('ship.boost', 1) && inConflict('ship.pipReset', 0));
+  assert.ok(!inConflict('ship.boost', 0), 'its own binding is still its own');
+  // and a key: J for boost, as supercruise has it
+  setSlot('ship.boost', 3, 'j');
+  assert.deepEqual(keyActions('ship', 'j').sort(), ['ship.boost', 'ship.sc']);
+  assert.ok(inConflict('ship.sc', 2) && inConflict('ship.boost', 3));
+  // the same key elsewhere (walking) is no conflict
+  assert.ok(!conflicts('ship.boost', 3, 'e').length || !conflicts('ship.boost', 3, 'e').some((id) => id.startsWith('walk.')));
+  loadControls(new MemoryStorage());
+});
+
+test('an alternate pad binding works as the first does', () => {
+  fresh();
+  setSlot('ship.fa', 1, { mods: [], b: BTN.RS });
+  setSlot('ship.look', 0, null); // (RS was free look's)
+  frame([BTN.B]); frame([BTN.B, BTN.LB]);
+  assert.ok(tap('ship.fa'), 'B+LB, its first binding');
+  frame([]); frame([BTN.RS]); frame([]); // (RS is a modifier here, RS+D-down: its own press is on release)
+  assert.ok(tap('ship.fa'), 'RS, its alternate');
+  loadControls(new MemoryStorage());
+});
+
+test('keys and alternates are kept between visits', () => {
+  const st = new MemoryStorage();
+  loadControls(st);
+  setSlot('ship.sc', 3, 'm');
+  setSlot('ship.gear', 1, { mods: [BTN.Y], b: BTN.A });
+  loadControls(st);
+  assert.deepEqual(keysOf('ship.sc'), ['j', 'm']);
+  assert.equal(bindLabel(controls.bind2['ship.gear']), 'Y+A');
+  resetControls();
+  assert.deepEqual(keysOf('ship.sc'), ['j', null]);
+  assert.equal(controls.bind2['ship.gear'], null);
+  loadControls(new MemoryStorage());
+});
+
+test('prompts name the button with a controller, the key without one, and the key where there is no button', () => {
+  fresh();
+  assert.equal(promptOf('ship.sc', 'J'), 'Y');
+  assert.equal(promptOf('ship.jump', 'K'), 'K', 'hyperspace only has no button: its key');
+  assert.equal(labelOf('ship.jump'), 'K');
+  gp.connected = false; frame([]);
+  assert.equal(promptOf('ship.sc', 'J'), 'J');
+  assert.equal(promptOf('ship.start', 'ENTER'), 'ENTER');
+  gp.connected = true; frame([]); frame([]);
+  // and the help, from the bindings as they are
+  setSlot('ship.sc', 2, 'm');
+  gp.connected = false; frame([]);
+  assert.ok(helpFor('ship').join(' ').includes('M JUMP OR SUPERCRUISE'));
+  gp.connected = true; frame([]); frame([]);
+  assert.ok(helpFor('ship').join(' ').includes('Y JUMP OR SUPERCRUISE'));
+  loadControls(new MemoryStorage());
+});
+
+test('holding B a moment brings up its wheel, and letting it go then does not boost', () => {
+  fresh();
+  const real = performance.now;
+  let t = 1000;
+  performance.now = () => t;
+  try {
+    frame([BTN.B]);
+    assert.equal(comboHud('ship', t + 100), null, 'not at once: it may be a tap');
+    t += WHEEL_S * 1000 + 50;
+    const w = comboHud('ship', t);
+    assert.ok(w, 'held: the wheel');
+    assert.equal(w.held, 'B');
+    assert.equal(w.spots.down, 'LANDING GEAR');
+    assert.equal(w.spots.lb, 'FLIGHT ASSIST');
+    frame([]);
+    assert.ok(!tap('ship.boost'), 'let go after the wheel: nothing');
+    // a quick tap still boosts
+    frame([BTN.B]); t += 80; frame([]);
+    assert.ok(tap('ship.boost'));
+    // and on foot, X's
+    t += 1000; frame([BTN.X]); t += 400;
+    assert.equal(comboHud('walk', t).spots.rb, 'DECK PLAN');
+    frame([]);
+  } finally { performance.now = real; }
+  loadControls(new MemoryStorage());
+});

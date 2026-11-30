@@ -12,7 +12,8 @@ import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
 import { pad as gpad } from './gamepad.js';
-import { tap, axis, controls } from './controls.js';
+import { tap, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud } from './controls.js';
+import * as UI from '../render/ui.js';
 
 const STYLE = `
 body.walking #feed { cursor: crosshair; }
@@ -218,18 +219,22 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (hooks.flying()) return; // the flight has the keys
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', ' ', 'Tab'].includes(k)) e.preventDefault();
-    if (e.repeat && !['w', 'a', 's', 'd', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(k)) return;
     keys.add(k);
     if (k === 'Shift') keys.add('shift');
-    // the pause screen takes this Escape: nothing else should act on it
-    if (k === 'Escape' && exit() === 'held') { keys.clear(); e.stopImmediatePropagation(); return; }
-    if (k === 'e') act(state, 'E');
-    if (k === 'q') act(state, 'Q');
-    if (k === 'c') walker.toggleCrouch();
-    if (k === 'p') view.mapOn = !view.mapOn;
-    if (k === 'h') allShutters(state);
-    if (k === 'g') { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
-    if (k === '?' || k === '/') view.helpUntil = performance.now() / 1000 + 9;
+    if (e.repeat) return;
+    // what the key does, through its bindings (controls.js): Shift+it first, if that's bound
+    const ids = new Set(e.shiftKey && k !== 'Shift' ? keyActions('walk', `shift+${k}`) : []);
+    if (!ids.size) for (const id of keyActions('walk', k)) ids.add(id);
+    // the pause screen takes this key: nothing else should act on it
+    if (ids.has('walk.pause') && exit() === 'held') { keys.clear(); e.stopImmediatePropagation(); return; }
+    if (ids.has('walk.use')) act(state, 'E');
+    if (ids.has('walk.down')) act(state, 'Q');
+    if (ids.has('walk.crouch')) walker.toggleCrouch();
+    if (ids.has('walk.plan')) view.mapOn = !view.mapOn;
+    if (ids.has('walk.shutters')) allShutters(state);
+    if (ids.has('walk.find')) { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
+    if (ids.has('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
+    if (ids.has('walk.run')) sprint = !sprint;
   });
   window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === 'Shift') keys.delete('shift'); });
   window.addEventListener('blur', () => keys.clear());
@@ -295,16 +300,23 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
         if (tap('walk.pause')) { exit(); return; }
         if (tap('walk.run')) sprint = !sprint; // a toggle, as Elite's on foot; stopping ends it
       }
-      const fwd = (k('w') || k('ArrowUp') ? 1 : 0) - (k('s') || k('ArrowDown') ? 1 : 0) + touch.move[0] - axis('walk.moveY');
-      const side = (k('d') ? 1 : 0) - (k('a') ? 1 : 0) + touch.move[1] + axis('walk.moveX');
-      const turn = ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.9;
+      // the keyboard, through its bindings: by default WASD and the arrows walk and turn, Shift runs
+      const kv = (plus, minus) => (keyHeld(plus, keys) ? 1 : 0) - (keyHeld(minus, keys) ? 1 : 0);
+      const fwd = kv('walk.kFwd', 'walk.kBack') + touch.move[0] - axis('walk.moveY');
+      const side = kv('walk.kRight', 'walk.kLeft') + touch.move[1] + axis('walk.moveX');
+      const turn = kv('walk.kTurnRight', 'walk.kTurnLeft') * 1.9;
       if (Math.hypot(fwd, side) < 0.2) sprint = false;
-      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: k('shift') || sprint, turn, look });
+      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: keyHeld('walk.kRun', keys) || sprint, turn, look });
       stepLifts(world, walker, dt);
       look = [0, 0];
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
       view.prompts = prompts(m.state);
+      // the help, written from the bindings as they stand (the controller's with one connected)
+      view.help = performance.now() / 1000 < view.helpUntil ? helpFor('walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT' }) : null;
       view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
+      // holding A, B, X or Y: what each button does with it
+      const wheel = m.ui && comboHud('walk');
+      if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), Math.round(UI.UH * 0.74));
       if (toast && performance.now() / 1000 < toast.until) view.toastDraw(m.ui || ctx, toast.text, !!m.ui);
     },
     /** What the sound and the captions should treat as "the camera" while walking. */
