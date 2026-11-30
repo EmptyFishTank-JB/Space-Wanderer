@@ -1013,8 +1013,10 @@ const ROLE_THEME = {
   workshop: { wall: [120, 116, 100], trim: [80, 76, 64], floor: [90, 90, 86], deco: 'workshop' },
   bar: { wall: [78, 58, 50], trim: [52, 38, 32], floor: [96, 64, 44], deco: 'bar' },
   lounge: { wall: [150, 136, 118], trim: [96, 84, 72], floor: [110, 70, 66], deco: 'lounge', accent: [170, 110, 80] },
+  gallery: { wall: [64, 70, 80], trim: [44, 48, 56], floor: [70, 74, 82] }, // dim, so the bay shows through the glass
+  medical: { wall: [206, 212, 214], trim: [150, 160, 166], floor: [180, 186, 188], accent: [70, 150, 170] },
 };
-const ROLE_FLOOR = { hab: 'carpet', passage: 'deck_plate', life: 'grating', service: 'grating', power: 'grating', science: 'tile', sensor: 'deck_plate', security: 'deck_plate', shield: 'grating', dock: 'deck_plate', concourse: 'tile', office: 'tile', workshop: 'deck_plate', bar: 'wood', lounge: 'carpet' };
+const ROLE_FLOOR = { hab: 'carpet', passage: 'deck_plate', life: 'grating', service: 'grating', power: 'grating', science: 'tile', sensor: 'deck_plate', security: 'deck_plate', shield: 'grating', dock: 'deck_plate', concourse: 'tile', office: 'tile', workshop: 'deck_plate', bar: 'wood', lounge: 'carpet', gallery: 'deck_plate', medical: 'tile' };
 /** A room's colors: its own if the sim knows it, else by its role. */
 export const themeFor = (id, role) => THEME[id] || ROLE_THEME[role] || ROLE_THEME.service;
 export const floorFor = (role) => ROLE_FLOOR[role] || 'deck_plate';

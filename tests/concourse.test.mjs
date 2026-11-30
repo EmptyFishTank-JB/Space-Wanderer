@@ -48,3 +48,14 @@ test('the same station has the same concourse, and another station a different o
   assert.notDeepEqual(other.npcs.map((p) => p.name), a.npcs.map((p) => p.name));
   assert.match(a.rooms.find((r) => r.id === 'cc_hall').info, /Meridian Compact/);
 });
+
+test('the bay gallery looks out through glass, and the infirmary has its medic', () => {
+  const { L, w } = built();
+  assert.ok(w.rooms.cc_view && w.rooms.cc_med, 'the gallery and the infirmary');
+  const glass = w.rooms.cc_view.openings.x1.find((o) => o.kind === 'window');
+  assert.ok(glass && glass.s1 - glass.s0 > 15, 'a wall of glass');
+  assert.ok(w.rooms.cc_view.solids.some((s) => s.kind === 'rail'), 'a rail along it');
+  assert.ok(L.npcs.some((q) => q.role === 'medic' && q.room === 'cc_med'));
+  // both reached from the hall
+  for (const id of ['cc_view', 'cc_med']) assert.ok(L.doors.some((d) => d.between.includes(id) && d.between.includes('cc_hall')), id);
+});

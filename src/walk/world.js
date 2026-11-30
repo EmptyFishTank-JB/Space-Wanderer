@@ -227,6 +227,19 @@ export function buildWorld(S, data) {
     const z0 = Math.max(0.3, Math.min(...zs) - r.z[0]), z1 = Math.min(r.h - 0.15, Math.max(...zs) - r.z[0]);
     if (z1 - z0 > 0.2) r.openings[side].push({ kind: 'window', s0: Math.max(0.15, s[0]), s1: Math.min(wall.len - 0.15, s[1]), z0, z1, win: { id: w.id, name: w.name, info: w.info || '' } });
   }
+  // glass set straight into a wall by the layout itself (a station's concourse has no hull for windows to come from):
+  // { id, room, side, s: [s0, s1] along the wall, z: [z0, z1] off the floor, name, info, rail }, a rail along it
+  for (const g of S.panes || []) {
+    const r = R(g.room);
+    if (!r) continue;
+    r.openings[g.side].push({ kind: 'window', s0: g.s[0], s1: g.s[1], z0: g.z[0], z1: g.z[1], win: { id: g.id, name: g.name, info: g.info || '' } });
+    if (g.rail) {
+      const wall = r.walls.find((q) => q.side === g.side), at = (sv, off) => [wall.a[0] + wall.dir[0] * sv + wall.n[0] * off, wall.a[1] + wall.dir[1] * sv + wall.n[1] * off];
+      const a = at(g.s[0], 0.5), b = at(g.s[1], 0.62), xs = [Math.min(a[0], b[0]), Math.max(a[0], b[0])], ys = [Math.min(a[1], b[1]), Math.max(a[1], b[1])];
+      r.solids.push({ kind: 'rail', x: xs, y: ys, z: [r.z[0] + 1.02, r.z[0] + 1.08], color: [150, 156, 160] });
+      r.solids.push({ kind: 'pony', x: xs, y: ys, z: [r.z[0], r.z[0] + 0.12], color: 'trim' });
+    }
+  }
   for (const p of hullParts(S)) {
     if (!p.glass) continue;
     for (const r of Object.values(rooms)) {

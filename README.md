@@ -213,8 +213,13 @@ station's concourse, a deck of its own to walk:
   the station's market)
 - a bar (a drink is 15 CR, and the bartender tells you a rumor with it)
 - a travelers' lounge, with the crew board (`E` at its far wall)
+- the bay gallery at the end of the hall: a wall of glass high on the
+  hangar's back wall, with a rail along it, looking down the docking bay.
+  You see pads on every face of it, your own ship on its pad, the traffic
+  coming and going, and the tunnel's mouth at the far end with space beyond
+- an infirmary, with its medic
 
-People stand about: a bartender, a clerk, the outfitter, the stallholder, and
+People stand about: a bartender, a clerk, the outfitter, the stallholder, the medic, and
 travelers waiting on their ships. Others walk the hall and go in and out of
 its rooms (the doors open for them as they come), stopping a while at a
 terminal, the stall or the bar, and stepping round each other. Face anyone
