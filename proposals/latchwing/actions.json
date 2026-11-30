@@ -1,0 +1,31 @@
+{
+  "description": "Standalone proposal state and native game binding suggestions for Latchwing.",
+  "initial": {
+    "bus": "MAIN",
+    "coolant": "PRIMARY",
+    "life": "CREW",
+    "lighting": "WATCH",
+    "clamp": "LOCKED",
+    "crane": "PARKED",
+    "pressure": "CABIN",
+    "inner": "CLOSED",
+    "outer": "CLOSED",
+    "shutters": "OPEN",
+    "nav": "LOCAL",
+    "pilot": "TRIM"
+  },
+  "actions": {
+    "pilot": {"label": "Helm instruments", "state": "pilot", "cycle": ["TRIM", "APPROACH", "DIAGNOSTIC"], "effect": "Cycle the flight instrument page", "game": "Existing take-helm action at the seat; use console faces for auxiliary pages."},
+    "nav": {"label": "Survey desk", "state": "nav", "cycle": ["LOCAL", "SALVAGE", "ROUTE"], "effect": "Cycle local contacts, salvage manifest, and route", "game": "Open the current navigation or contacts panel from the chart station."},
+    "shutters": {"label": "Blister shutters", "state": "shutters", "cycle": ["OPEN", "CLOSED"], "effect": "Move the cockpit viewport shutters", "game": "Bind to the walk shutter override and preserve the flight interlocks."},
+    "crane": {"label": "Gantry pendant", "state": "crane", "cycle": ["PARKED", "INBOARD", "OUTBOARD"], "effect": "Move the salvage carriage along its rail", "game": "Drive a ship-local carriage affordance and couple it to cargo transfer only if supported."},
+    "cargo_clamp": {"label": "Cargo clamp", "state": "clamp", "cycle": ["LOCKED", "RELEASED"], "effect": "Secure or release the salvage cradle", "game": "Toggle a ship-local restraint and require it secured before departure."},
+    "life_support": {"label": "Habitat recycler", "state": "life", "cycle": ["CREW", "ECO", "PURGE"], "effect": "Select a recycler profile", "game": "Expose atmosphere and water telemetry; persist a recycler mode only with a defined game effect."},
+    "lighting": {"label": "Work-light selector", "state": "lighting", "cycle": ["WATCH", "WORK", "NIGHT"], "effect": "Change the interior work-light level", "game": "Map to ship interior lighting state."},
+    "breaker": {"label": "Service bus isolator", "state": "bus", "cycle": ["MAIN", "AUX"], "effect": "Transfer hotel loads to the auxiliary bus", "game": "Keep this a ship-local equipment state and integrate with the real power model if applicable."},
+    "coolant": {"label": "Coolant diverter", "state": "coolant", "cycle": ["PRIMARY", "BYPASS"], "effect": "Switch the indicated return loop", "game": "Use ship temperature telemetry and two physical branches. Keep as readout until a modeled effect exists."},
+    "inner_hatch": {"label": "Inner hatch", "state": "inner", "cycle": ["CLOSED", "OPEN"], "effect": "Open or close the pressure bulkhead", "game": "Map to the interior door with a pressure interlock."},
+    "cycle_airlock": {"label": "Airlock cycle", "state": "pressure", "cycle": ["CABIN", "VACUUM"], "effect": "Equalize the sealed chamber", "game": "Use the native EVA or docking state plus a timed pressure transition."},
+    "outer_hatch": {"label": "Collar hatch", "state": "outer", "cycle": ["CLOSED", "OPEN"], "effect": "Open or close the external collar", "game": "Use the existing boarding and exit affordance when outside conditions allow."}
+  }
+}
