@@ -170,7 +170,9 @@ export function relief(body, n) {
   }
   return h;
 }
-function rawRelief(body, n) {
+// (a world may reshape its own relief, body.shape(n, h) → h: a concept's mesas, src/concepts/)
+const rawRelief = (body, n) => (body.shape ? body.shape(n, noiseRelief(body, n)) : noiseRelief(body, n));
+function noiseRelief(body, n) {
   const s = body.seed, R = body.relief, [x, y, z] = n;
   const big = fbm3(x * 3 + 11, y * 3 + 7, z * 3, s, 4) - 0.5;
   const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5;

@@ -404,12 +404,24 @@ export class SpaceRenderer {
           const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
           const n = [(ox + d0 * t) / Rc, (oy + d1 * t) / Rc, (oz + d2 * t) / Rc], dB = rotate(n, b.axis, -b.spin);
           const cl = cloudAt(b, map, dB, o.t || 0);
-          if (cl.a < 0.02) continue;
-          const lam = n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2], lit = clamp01(lam * 1.4 + 0.12);
+          // the map is a world's: up close, the deck's own billows on it, finer the nearer, fixed to the drift (each
+          // scale fading in as it grows bigger than a pixel), thinning it to gaps and piling it up
+          const foot = (t * Math.sqrt(a)) / FOCAL;
+          let det = 0, amp = 0;
+          for (let q = 0, F = 160; q < 5; q++, F *= 3.2) {
+            const w = clamp01((Rc / F) / (foot * 3) - 1);
+            if (w <= 0) break;
+            det += (noise3(dB[0] * F, dB[1] * F + (o.t || 0) * (W8.wind || 0) * F * 0.3, dB[2] * F, 41 + q) - 0.5) * w * (1.2 - q * 0.2); amp += w;
+          }
+          // (strongest close under or over the deck, and gentler the farther off it's seen, where it's only texture)
+          det *= clamp01(1.3 - Math.log10(1 + foot * FOCAL) * 0.45);
+          const ca = amp ? clamp01(cl.a + det * 1.5 * (0.4 + cl.a)) : cl.a;
+          if (ca < 0.02) continue;
+          const lam = n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2], lit = clamp01(lam * 1.4 + 0.12 + det * 0.5);
           let cc = mul(cl.c, 0.1 + 0.9 * lit);
-          if (sun && lam > -0.15 && lam < 0.4) cc = mix(cc, mul(sun, 0.3 + lit), clamp01(1 - Math.abs(lam - 0.08) * 4) * 0.6);
-          if (inside) cc = mul(cc, 1 - 0.45 * cl.a);
-          let al = Math.min(0.96, cl.a);
+          if (sun && lam > -0.15 && lam < 0.4) cc = mix(cc, mul(sun, 0.3 + lit), clamp01(1 - Math.abs(lam - 0.08) * 4) * (inside ? 0.3 : 0.6));
+          if (inside) cc = mul(cc, 1 - 0.45 * ca);
+          let al = Math.min(0.96, ca);
           // lightning in a storm, where it's dark enough to see it
           if (W8.lightning && cl.st > 0.3 && lam < 0.3) {
             const lat = Math.asin(Math.max(-1, Math.min(1, dB[0] * ax[0] + dB[1] * ax[1] + dB[2] * ax[2]))), lon = Math.atan2(v3.dot(dB, e2), v3.dot(dB, e1));
@@ -554,6 +566,8 @@ export class SpaceRenderer {
     const stormHere = W8 ? cloudAt(body, cloudMap(body, v3.norm(rotate(v3.mul(body.c, -1), body.axis, -body.spin))), nb, o.t || 0).st : 0;
     const hor = Math.sqrt(2 * body.R * Math.max(0.05, near.alt) + 1) * (1 - 0.72 * stormHere);
     this.stormHere = stormHere;
+    // under a world's own air, the sky lights the ground too, a little, by day and at dusk
+    const sky8 = W8 && W8.skylight && air && air.b === body ? W8.skylight * clamp01(v3.dot(nb, Lb) * 4 + 0.5) : 0;
     // into camera space: the camera's axes in the world's own frame, so the vertices needn't turn
     const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
     R.look([0, 0, 0], fB, rB, uB);
@@ -572,9 +586,11 @@ export class SpaceRenderer {
         const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
         const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
         let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
-        const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
-        const o3 = (fv * TEX_W + (fu | 0)) * 3;
-        const base = [tex.data[o3], tex.data[o3 + 1], tex.data[o3 + 2]];
+        // (between the map's texels, blended: a texel is a hundred kilometers and more, and its edge shouldn't show)
+        const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
+        const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = Math.min(TEX_H - 1, j0 + 1), wu = fu - i0, wv = fv - j0, D = tex.data;
+        const q00 = (j0 * TEX_W + i0) * 3, q10 = (j0 * TEX_W + i1) * 3, q01 = (j1 * TEX_W + i0) * 3, q11 = (j1 * TEX_W + i1) * 3;
+        const base = [0, 1, 2].map((ch) => (D[q00 + ch] * (1 - wu) + D[q10 + ch] * wu) * (1 - wv) + (D[q01 + ch] * (1 - wu) + D[q11 + ch] * wu) * wv);
         // the map's color, varied on the ground's own scales: patches, streaks, grit; lighter up high
         const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
         // and close up, grit at a few tens of meters, so the ground has a grain to it
@@ -606,8 +622,8 @@ export class SpaceRenderer {
           const lam = v3.dot(nn, Lb);
           const slope = v3.dot(nn, [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]]);
           let cc = mix(mix(colorAt(p), colorAt(q), 0.5), colorAt(s), 0.33);
-          if (slope < 0.82) cc = mix(cc, rock, clamp01((0.82 - slope) * 3));
-          let lit = 0.06 + clamp01(lam * 1.2 - 0.05); // starlight on the night side
+          if (slope < 0.82) cc = mix(cc, body.b.strata ? body.b.strata(g.h[p]) : rock, clamp01((0.82 - slope) * 3));
+          let lit = 0.06 + clamp01(lam * 1.2 - 0.05) + sky8; // starlight on the night side (and a world's skylight)
           for (const l of lamps) {
             const vx2 = A[0] - l.p[0], vy2 = A[1] - l.p[1], vz2 = A[2] - l.p[2], dl = Math.hypot(vx2, vy2, vz2);
             if (dl > l.range || dl < 0.01) continue;
@@ -650,9 +666,9 @@ export class SpaceRenderer {
     const R = this.R, R0 = body.R, eyeN = v3.norm(eyeB), ll = latLon(body, eyeN), t = o.t || 0;
     const type = body.b.type, life = type === 'earth_like' || !!(body.b.signals && body.b.signals.bio > 0 && body.atmosphere);
     const stony = { rocky: 1, high_metal: 1, metal_rich: 1.1, icy: 0.6, ammonia: 0.5, earth_like: 0.35 }[type] ?? 0.7;
-    const rockC = mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), plantC = [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
+    const rockC = body.b.rock || mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), fl = body.b.flora, plantC = fl ? fl.colors : [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
-    if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
+    if (life) layers.push(['plant', 7, 170, fl ? fl.dens : 0.6], ['herd', 110, 520, fl ? fl.herds : 0.22]);
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}`;
     if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map() };
     const cache = this.detailCache.cells, seed = body.seed || 1;
@@ -692,7 +708,7 @@ export class SpaceRenderer {
             for (let k = 0; k < 4; k++) face([top, ring[k], ring[(k + 1) % 4]], c);
           } else if (kind === 'plant') {
             // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
-            const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
+            const tree = it.h2 > (fl && fl.trees === false ? 2 : 0.8), s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;
             for (const b of [a, a + Math.PI / 2]) face([at(Math.cos(b) * s0 * 0.4, Math.sin(b) * s0 * 0.4, 0), at(-Math.cos(b) * s0 * 0.4, -Math.sin(b) * s0 * 0.4, 0), at(0, 0, s0)], c);
             if (tree) for (let k = 0; k < 3; k++) { const b = (k * 2 * Math.PI) / 3; face([at(0, 0, s0 * 1.3), at(Math.cos(b) * s0 * 0.5, Math.sin(b) * s0 * 0.5, s0 * 0.75), at(Math.cos(b + 2.1) * s0 * 0.5, Math.sin(b + 2.1) * s0 * 0.5, s0 * 0.75)], mul(c, 0.8)); }
           } else {

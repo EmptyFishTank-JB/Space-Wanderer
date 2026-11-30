@@ -322,20 +322,21 @@ function surface(b, pal, s, x, y, z) {
 
 /** Equirectangular texture per body, computed once. */
 function texture(b, sysSeed) {
-  const key = `${sysSeed}:${b.id}`;
+  // (a world may carry its own painter, b.paint(lat, lon) → [r, g, b], on its own axes: a concept's, src/concepts/)
+  const key = b.paint ? `paint:${b.paintKey || b.id}` : `${sysSeed}:${b.id}`;
   let t = texCache.get(key);
   if (t) return t;
   const s = strHash(key) % 100000;
   const pal = typePalette(b);
   const data = new Uint8ClampedArray(TEX_W * TEX_H * 3);
   const clouds = new Uint8ClampedArray(TEX_W * TEX_H);
-  const cloudy = b.atmosphere === 'thick' && !['gas_giant', 'ice_giant'].includes(b.type);
+  const cloudy = !b.paint && b.atmosphere === 'thick' && !['gas_giant', 'ice_giant'].includes(b.type);
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
       const lon = (i / TEX_W) * Math.PI * 2;
       const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
-      const c = surface(b, pal, s, x, y, z);
+      const c = b.paint ? b.paint(lat, lon) : surface(b, pal, s, x, y, z);
       const o = (j * TEX_W + i) * 3;
       data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
       if (cloudy) clouds[j * TEX_W + i] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;

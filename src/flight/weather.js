@@ -6,15 +6,17 @@
 // drift), zones (where the cloud is, how much and what color: each { by:
 // 'mu' (the angle from the point under the star, for a world locked to it)
 // or 'lat', at (rad), cover (0..1), color }), storms: [{ n (body-fixed),
-// r (rad), spin (rad: how far its arms wind), dust }], lightning }. The cloud
+// r (rad), spin (rad: how far its arms wind), dust }], lightning, contrast (how sharp the cloud's edges: 3.2) }. The cloud
 // map is made once per world, at the texture's own size, so drawing it is a
 // lookup. Pure: no DOM.
 import { fbm3, noise3, hash } from '../render/gfx.js';
 
-export const CLOUD_W = 384, CLOUD_H = 192;
+export const CLOUD_W = 640, CLOUD_H = 320;
 const TAU = Math.PI * 2;
 const mix = (a, b, k) => [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+const norm = (a) => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
 /** A body-fixed direction from the texture's latitude and longitude, on the world's own axes. */
 const dirOf = (basis, lat, lon) => { const [e1, e2, ax] = basis, c = Math.cos(lat), x = c * Math.cos(lon), y = c * Math.sin(lon), z = Math.sin(lat); return [e1[0] * x + e2[0] * y + ax[0] * z, e1[1] * x + e2[1] * y + ax[1] * z, e1[2] * x + e2[2] * y + ax[2] * z]; };
 /** Turn v about the unit axis k by a (Rodrigues). */
@@ -46,11 +48,14 @@ export function cloudMap(body, sub = null) {
   const a = new Float32Array(CLOUD_W * CLOUD_H), c = new Uint8ClampedArray(CLOUD_W * CLOUD_H * 3), st = new Float32Array(CLOUD_W * CLOUD_H);
   const s = body.seed % 997, zones = W8.zones || [{ at: -1, cover: 0.4, color: [240, 240, 245] }, { at: 1, cover: 0.4, color: [240, 240, 245] }];
   const storms = (W8.storms || []).map((q) => ({ ...q, n: q.n }));
+  // a world locked to its star: its winds run round the line of dusk, so its cloud streaks along it (in bands about the
+  // point under the star), and a storm winds the bands into its arms
+  const byMu = sub && zones[0].by === 'mu', e1s = byMu ? (Math.abs(sub[2]) < 0.9 ? norm(cross([0, 0, 1], sub)) : norm(cross([1, 0, 0], sub))) : null, e2s = byMu ? cross(sub, e1s) : null;
   for (let j = 0; j < CLOUD_H; j++) {
     const lat = (j / (CLOUD_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < CLOUD_W; i++) {
       const lon = (i / CLOUD_W) * TAU;
-      let d = dirOf(body.basis, lat, lon), storm = 0, eye = false, dust = 0;
+      let d = dirOf(body.basis, lat, lon), storm = 0, eye = 1, dust = 0;
       // a storm winds what's round it into arms, tighter toward its middle, with a clear eye
       for (const q of storms) {
         const th = Math.acos(Math.max(-1, Math.min(1, d[0] * q.n[0] + d[1] * q.n[1] + d[2] * q.n[2])));
@@ -58,16 +63,20 @@ export function cloudMap(body, sub = null) {
         const k = 1 - th / q.r;
         d = turn(d, q.n, q.spin * k * k);
         storm = Math.max(storm, k);
-        if (th < q.r * 0.07) eye = true;
+        eye = Math.min(eye, clamp01((th / q.r - 0.025) / 0.06)); // the eye, clear, its wall thickening out from it
         if (q.dust) dust = Math.max(dust, k);
       }
       const z = zoneAt(zones, zones[0].by === 'lat' ? lat : sub ? Math.acos(Math.max(-1, Math.min(1, d[0] * sub[0] + d[1] * sub[1] + d[2] * sub[2]))) : lat);
       // the cloud itself: billows at two scales, streaked along the wind
-      const n = fbm3(d[0] * 3.2, d[1] * 3.2, d[2] * 3.2, s, 4) * 0.7 + fbm3(d[0] * 11, d[1] * 11, d[2] * 11, s + 3, 3) * 0.3;
+      let n = fbm3(d[0] * 3.2, d[1] * 3.2, d[2] * 3.2, s, 4) * 0.7 + fbm3(d[0] * 11, d[1] * 11, d[2] * 11, s + 3, 3) * 0.3;
+      if (byMu) {
+        const mu = Math.acos(Math.max(-1, Math.min(1, d[0] * sub[0] + d[1] * sub[1] + d[2] * sub[2]))), ph = Math.atan2(d[0] * e2s[0] + d[1] * e2s[1] + d[2] * e2s[2], d[0] * e1s[0] + d[1] * e1s[1] + d[2] * e1s[2]);
+        n = n * 0.5 + fbm3(Math.cos(ph) * 2.4, Math.sin(ph) * 2.4, mu * 11, s + 7, 4) * 0.5;
+      }
       const streak = noise3(d[0] * 2, d[1] * 2, d[2] * 18, s + 5) - 0.5;
       const cover = Math.min(0.97, z.cover + storm * 0.55);
-      let v = clamp01((n + streak * 0.18 - (1 - cover)) * 3.2);
-      if (eye) v = 0;
+      let v = clamp01((n + streak * 0.18 - (1 - cover)) * (W8.contrast || 3.2));
+      v *= eye * eye * (3 - 2 * eye);
       const o = j * CLOUD_W + i;
       a[o] = v; st[o] = storm;
       const col = dust > 0 && W8.dust ? mix(z.color, W8.dust, Math.min(1, dust * 1.4)) : z.color;
