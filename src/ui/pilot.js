@@ -67,6 +67,7 @@ import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
 import { portHere } from '../space/ports.js';
 import { roomPoint } from '../walk/world.js';
+import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../aliens/alien.js';
 import { packSession, unpackSession, loadFlight, saveFlight } from '../flight/savegame.js';
 import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../flight/bookmarks.js';
 
@@ -556,7 +557,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id === 'cc_bar' && wk.y < -7.5) out.push({ key: 'E', label: 'A DRINK (15 CR)', run: () => {
       if (!spend(profile, 15)) return walk.say('"Credit\'s no good here till you\'ve got some."', 3);
       const sc = session.scene, pick = sc.bodies[1 + Math.floor(Math.random() * Math.max(1, sc.bodies.length - 1))];
-      const rumor = [`Heard there's salvage drifting off ${pick ? pick.name : 'the outer worlds'}. Pirates heard too.`, `A courier went missing between here and ${sc.bases[0] ? sc.bases[0].name : 'the next system'}.`, 'The patrols are short-handed this month. Watch yourself out past the station.', `They're paying well for survey runs out to ${pick ? pick.name : 'the giants'}.`][Math.floor(Math.random() * 4)];
+      const rumor = [`Heard there's salvage drifting off ${pick ? pick.name : 'the outer worlds'}. Pirates heard too.`, `A courier went missing between here and ${sc.bases[0] ? sc.bases[0].name : 'the next system'}.`, 'The patrols are short-handed this month. Watch yourself out past the station.', `They're paying well for survey runs out to ${pick ? pick.name : 'the giants'}.`,
+        'A hauler came in last week with its hold sealed, and the crew would not say why. The word on the docks is Ossuar.', 'Don\'t take salvage off a derelict that\'s gone quiet. Quiet means something is nesting in it.'][Math.floor(Math.random() * 6)];
       // a bartender of the other peoples tells it in their own tongue, unless you've the Parley
       const bt = (walk.here.world.npcs || []).find((q) => q.role === 'bartender'), h = heard(profile, bt && bt.alien && bt.alien.species, rumor);
       save(); walk.say(h.heard ? `You drink. The bartender leans in: "${h.text}"` : `You drink. The bartender leans in and says, in ${h.tongue}: "${h.text}" You nod as if you follow.`, 7);
@@ -2013,10 +2015,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // aboard the survey ship: those of them it carries (all of them, flying it; otherwise the ones waiting there)
     const onSurvey = survey() ? all.slice(0, BERTHS.survey) : all.slice(BERTHS[shipType().id] ?? 0);
     walk.world.npcs = onSurvey.map((c) => { const [room, x, y, z] = spots[c.role]; return walk.world.rooms[room] ? npc(c, room, x, y, z) : null; }).filter(Boolean);
+    // and in the xeno containment's first enclosure, the survey's standing contract: an Ossuar, in stasis
+    const sp = specimen();
+    if (sp) walk.world.npcs.push(sp);
     // in a shipyard ship's own rooms: its berth (the Courser's cabin)
     if (inInterior()) walk.here.world.npcs = crewAboard().map((c, i) => npc(c, 'cx_cabin', 2.2 + i * 1.4, 3.2, 0));
     // the station's lounge: who's looking for a berth today
     if (walk.place.startsWith('concourse') && session && session.scene.station) walk.here.world.npcs = concourseLayout(session.scene.station, session.seed, { crew: crewHere() }).npcs;
+  }
+
+  /** The specimen the survey ship carries in its xeno containment: an Ossuar drone, cold and asleep, facing out of its enclosure. */
+  function specimen() {
+    const xr = walk.world.rooms.xeno;
+    if (!xr) return null;
+    const ind = alienOf(strHash(`${(session && session.seed) || 1}:specimen`), { species: 'ossuar', role: 'drone' }), d = describePerson(ind);
+    const a = roomPoint(xr, 0.95, 0.8), b = roomPoint(xr, 0.95, 1.8);
+    return {
+      role: 'specimen', room: 'xeno', at: a, yaw: Math.atan2(b[1] - a[1], b[0] - a[0]), name: `${ind.name}, in stasis`, sub: `${d.sub} · drone`,
+      info: 'Kept cold and asleep. A buyer wants it alive.', lines: [], look: lookOfPerson(ind), alien: ind, person: ind,
+    };
   }
 
   // ───────── the shipyard: ships to buy, and yours stored here ─────────

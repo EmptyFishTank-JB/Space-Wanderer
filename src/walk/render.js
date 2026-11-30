@@ -651,6 +651,14 @@ export class WalkView {
       if (q.person || q.alien) {
         // standing: turned the way its room runs, as a human there would be (or as it was told to face)
         const ax = this.world.rooms[q.room].axis || [1, 0];
+        // the specimen in stasis turns, slowly, to follow you while you're near; back again when you've gone
+        if (q.role === 'specimen' && q.yaw != null) {
+          if (q.rest == null) q.rest = q.yaw;
+          const want = Math.hypot(walker.eye[0] - q.at[0], walker.eye[1] - q.at[1]) < 3.5 ? toEye(q) : q.rest, dt = Math.min(0.1, Math.max(0, t - (q.lastT ?? t)));
+          q.lastT = t;
+          const dd = ((want - q.yaw + Math.PI * 3) % (Math.PI * 2)) - Math.PI;
+          q.yaw += Math.max(-0.35 * dt, Math.min(0.35 * dt, dd));
+        }
         alienCard(q, q.at, talking ? toEye(q) : q.yaw ?? Math.atan2(ax[1] * (q.facing || 1), ax[0] * (q.facing || 1)), null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q });
         continue;
       }
