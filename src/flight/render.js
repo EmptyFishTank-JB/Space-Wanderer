@@ -22,6 +22,42 @@ import { shipModel } from '../render/hull3d.js';
 import { hullOf } from '../ships/index.js';
 
 const TAU = Math.PI * 2;
+const exCache = new WeakMap();
+const TRAIL_S = 2.2; // how long a burn's trail hangs where it was left (s)
+/**
+ * Where a model's drives burn from (its own frame, m): [{ p, d (the way the burn streams, unit), r (m) }]. A built hull
+ * says where (swiveled as its drives stand); the survey ship's are its nozzles; any other hull's are its thrust lamps.
+ */
+function exhaustsOf(m) {
+  const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
+  if (HB && HB.exhausts) return HB.exhausts(m.pose || {});
+  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? null : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh);
+  if (!mesh) return [];
+  let ex = exCache.get(mesh);
+  if (ex) return ex;
+  ex = [];
+  if (m.mesh === 'ship') {
+    // the survey ship: each nozzle's aft face, by the triangles drawn of it
+    const byPart = new Map();
+    for (const tr of mesh.tris) if (tr.kind === 'nozzle') { const b = byPart.get(tr.part) || []; b.push(tr.a, tr.b, tr.c); byPart.set(tr.part, b); }
+    for (const pts of byPart.values()) {
+      const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]), zs = pts.map((p) => p[2]);
+      const y = (Math.min(...ys) + Math.max(...ys)) / 2, z = (Math.min(...zs) + Math.max(...zs)) / 2, r = Math.min(Math.max(...ys) - Math.min(...ys), Math.max(...zs) - Math.min(...zs)) / 2;
+      ex.push({ p: [Math.min(...xs), y, z], d: [-1, 0, 0], r: Math.max(0.5, r * 0.8) });
+    }
+  } else {
+    for (const q of mesh) {
+      if (q.tag !== 'thrust') continue;
+      const c = q.pts.reduce((s, p) => [s[0] + p[0] / q.pts.length, s[1] + p[1] / q.pts.length, s[2] + p[2] / q.pts.length], [0, 0, 0]);
+      const e1 = v3.sub(q.pts[1], q.pts[0]), e2 = v3.sub(q.pts[2], q.pts[1]);
+      let n = v3.norm(v3.cross(e1, e2));
+      if (n[0] > 0) n = v3.mul(n, -1); // (aft)
+      ex.push({ p: c, d: n, r: Math.max(0.3, Math.min(v3.len(e1), v3.len(e2)) / 2) });
+    }
+  }
+  exCache.set(mesh, ex);
+  return ex;
+}
 const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
 /** How deep a world's air is (km). */
 export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
@@ -91,6 +127,7 @@ export class SpaceRenderer {
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
+    this.plumes(o);
     if (o.rocks && o.rocks.length) this.rocks(o);
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
@@ -748,7 +785,7 @@ export class SpaceRenderer {
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
           const gp = poses[p0.grp] !== undefined ? poses[p0.grp] : (poses[p0.grp] = HB.groupPose(p0.grp, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));
-          if (gp) p = { ...p0, pts: p0.pts.map((v) => HB.posed(v, gp)), n: gp.turn ? null : p0.n };
+          if (gp) p = { ...p0, pts: (p0.apts || p0.pts).map((v) => (HB.fit ? HB.fit(HB.posed(v, gp)) : HB.posed(v, gp))), n: gp.turn || gp.pitch !== undefined ? null : p0.n };
         }
         if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
         if (p.tex && p.kind === 'ext') {
@@ -772,6 +809,75 @@ export class SpaceRenderer {
       }
     }
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  // ───────── the drives' burn ─────────
+  /**
+   * The drives' burn, in normal space: from each exhaust a plume (a stream of glowing discs, white at the nozzle, blue
+   * along it, longer the harder it's pushing, flickering), and behind the ship the trail of what it's burned (puffs
+   * left where it was, swelling and fading over a second and a half). Added into the picture, behind anything nearer.
+   * A model's burn: m.burnK (0..1, its drives' push), or its thrust; none in supercruise (m.burn false, m.sc).
+   */
+  plumes(o) {
+    const { cam, t } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u;
+    const trail = this.trail || (this.trail = []), last = this.exLast || (this.exLast = new Map());
+    const dt = this.plumeT != null ? Math.max(0, Math.min(0.1, t - this.plumeT)) : 0;
+    this.plumeT = t;
+    // one glowing disc, world km, its radius in m, added in where nothing nearer stands
+    const disc = (P, rm, c, a) => {
+      const dx = (P[0] - cam.p[0]) * 1000, dy = (P[1] - cam.p[1]) * 1000, dz = (P[2] - cam.p[2]) * 1000;
+      const z = dx * f[0] + dy * f[1] + dz * f[2];
+      if (z < 0.4) return;
+      const sx = W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z, sy = H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z;
+      const pr = Math.min(70, (FOCAL * rm) / z), iz = 1 / z;
+      if (sx < -pr || sy < -pr || sx > W + pr || sy > H + pr) return;
+      const amp = pr < 0.6 ? a * pr * 1.6 : a, rr = Math.max(0.6, pr);
+      const x0 = Math.max(0, Math.floor(sx - rr)), x1 = Math.min(W - 1, Math.ceil(sx + rr)), y0 = Math.max(0, Math.floor(sy - rr)), y1 = Math.min(H - 1, Math.ceil(sy + rr));
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const q = ((x + 0.5 - sx) ** 2 + (y + 0.5 - sy) ** 2) / (rr * rr);
+        if (q > 1) continue;
+        const k = y * W + x;
+        if (dep[k] > iz) continue;
+        const w = amp * (1 - q), p = col[k];
+        col[k] = pack([(p & 255) + c[0] * w, ((p >>> 8) & 255) + c[1] * w, ((p >>> 16) & 255) + c[2] * w]);
+      }
+    };
+    // the trail: aged, drifting with the stream it left in, and gone after its time
+    for (const q of trail) { q.p = v3.add(q.p, v3.mul(q.v, dt)); q.age += dt; }
+    while (trail.length && trail[0].age > TRAIL_S) trail.shift();
+    for (const m of o.models || []) {
+      if (m.burn === false || m.sc || m.dark) continue;
+      const k = Math.min(1.3, m.burnK ?? m.thrust ?? 0);
+      if (k < 0.03) continue;
+      const dm = v3.len(v3.sub(m.p, cam.p));
+      if (dm > 25) continue; // (25 km: past that a burn is a point too small to see)
+      const toW = (v) => v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2])), 0.001));
+      const dirW = (v) => v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2]));
+      exhaustsOf(m).forEach((e, ei) => {
+        const P = toW(e.p), D = dirW(e.d), fl = 0.9 + 0.1 * Math.sin(t * 37 + e.p[1] * 7) + 0.06 * Math.sin(t * 61 + e.p[2] * 5);
+        const L = e.r * (4 + 16 * k) * fl, n = Math.min(30, Math.max(8, Math.ceil(L / (e.r * 0.45))));
+        // the nozzle's mouth white-hot, then the stream, narrowing and going blue
+        disc(v3.add(P, v3.mul(D, e.r * 0.0002)), e.r * 1.7, [190, 215, 255], 0.6 * Math.min(1, k + 0.25));
+        for (let i = 0; i < n; i++) {
+          const s = i / (n - 1), Q = v3.add(P, v3.mul(D, (L * s) / 1000)), rad = e.r * (1.15 - 0.75 * s);
+          disc(Q, rad * 2.2, [60, 100, 255], 0.26 * k * (1 - s * 0.75));
+          disc(Q, rad * 0.8, [225, 238, 255], 0.6 * k * (1 - s * 0.9));
+        }
+        // the trail: puffs from the plume's end, laid along the way it came since the last frame (so a fast ship leaves
+        // a stream, not beads), drifting on down the stream
+        const tail = v3.add(P, v3.mul(D, (L * 0.8) / 1000)), key = `${m.id || m.mesh}:${ei}`, was = last.get(key);
+        last.set(key, { p: tail, t });
+        if (dt > 0 && dm < 8 && trail.length < 1600) {
+          const from = was && t - was.t < 0.2 ? was.p : tail, gap = v3.len(v3.sub(tail, from)) * 1000, np = Math.min(10, Math.max(1, Math.ceil(gap / (e.r * 0.9))));
+          for (let i = 1; i <= np; i++) trail.push({ p: v3.lerp(from, tail, i / np), v: v3.mul(D, 0.004 + 0.008 * k), r: e.r, k: Math.min(1, k), age: (dt * (np - i)) / np });
+        }
+      });
+    }
+    for (const q of trail) {
+      const a = 1 - q.age / TRAIL_S;
+      disc(q.p, q.r * (1.4 + q.age * 3.2), [90, 110, 240], 0.2 * q.k * a * a);
+      if (q.age < 0.35) disc(q.p, q.r * (0.8 + q.age * 2), [200, 220, 255], 0.22 * q.k * (1 - q.age / 0.35));
+    }
   }
 
   // ───────── fire ─────────

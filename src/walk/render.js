@@ -47,6 +47,7 @@ import { activityLabel } from '../ui/telemetry-model.js';
 import { Raster, pack } from './raster.js';
 import { TextureStore, personSprite, BAND, FPPM, shortName } from './textures.js';
 import { roomPoint, DOOR_W, DOOR_H } from './world.js';
+import { clipAbove } from '../ships/build.js';
 import { liftPanel } from './textures.js';
 
 const ROLE_C = {
@@ -470,14 +471,16 @@ export class WalkView {
    * gear, scoop, near (the control in reach) }.
    */
   meshDraw(state, walker, tg, dt, t) {
-    const R = this.raster, W8 = this.world, M = W8.mesh, pose = W8.pose || {}, st = pose.state || {}, eye = walker.eye;
-    const A = W8.anim || (W8.anim = { crane: 0, clamp: 0, collar: 0, gear: 1, prongs: 0 });
+    const R = this.raster, W8 = this.world, M = W8.mesh, pose = W8.pose || {}, st = pose.state || {}, fit = M.fit || ((q) => q), eye = fit(walker.eye);
+    const A = W8.anim || (W8.anim = { crane: 0, clamp: 0, collar: 0, gear: 1, prongs: 0, shutter: st.shutters === 'CLOSED' ? 1 : 0 });
     const go = (k, to, rate) => { A[k] += Math.sign(to - A[k]) * Math.min(Math.abs(to - A[k]), dt * rate); };
     go('crane', { PARKED: 0, INBOARD: 0.5, OUTBOARD: 1 }[st.crane] ?? 0, 0.3);
     go('clamp', st.clamp === 'RELEASED' ? 1 : 0, 1.4);
     go('collar', st.outer === 'OPEN' ? 1 : 0, 0.7);
     go('gear', pose.gear === false ? 0 : 1, 0.5);
     go('prongs', pose.scoop ? 1 : 0, 0.8);
+    go('shutter', st.shutters === 'CLOSED' ? 1 : 0, 1.45);
+    const vector = pose.vector || 0;
     const hatch = W8.doors.find((d) => d.seal), hk = hatch ? hatch.open : 0, lt = M.leafTravel || [];
     const travel = M.crane ? M.crane.to - M.crane.from : 1;
     const GP = {
@@ -485,8 +488,16 @@ export class WalkView {
       crane: { off: [A.crane * travel, 0, 0] }, clampA: { off: [-0.22 * A.clamp, 0, 0] }, clampB: { off: [0.22 * A.clamp, 0, 0] },
       gear: A.gear < 1 ? { off: [0, 0, 0.86 * (1 - A.gear)] } : null, prongs: A.prongs > 0 ? { off: [0.6 * A.prongs, 0, 0] } : null,
       collar: A.collar > 0 && M.hinge ? { pivot: M.hinge, turn: -1.75 * A.collar } : null,
+      drives: Math.abs(vector) > 0.002 && M.drivePivot ? { pivot: M.drivePivot, pitch: vector } : null,
+      // (the seals stand behind the leaves only while the door's latched; the shutters' slats rise out of the sill)
+      seals: hk < 0.012 && st.inner !== 'OPEN' ? { off: [0, 0, 0] } : false,
     };
-    const move = (p, g) => { if (!g) return p; if (g.off) return [p[0] + g.off[0], p[1] + g.off[1], p[2] + g.off[2]]; const c = Math.cos(g.turn), sn = Math.sin(g.turn), dx = p[0] - g.pivot[0], dy = p[1] - g.pivot[1]; return [g.pivot[0] + dx * c - dy * sn, g.pivot[1] + dx * sn + dy * c, p[2]]; };
+    const move = (p, g) => {
+      if (!g) return p;
+      if (g.off) return [p[0] + g.off[0], p[1] + g.off[1], p[2] + g.off[2]];
+      if (g.pitch !== undefined) { const c = Math.cos(g.pitch), sn = Math.sin(g.pitch), dx = p[0] - g.pivot[0], dz = p[2] - g.pivot[2]; return [g.pivot[0] + dx * c - dz * sn, p[1], g.pivot[2] + dx * sn + dz * c]; }
+      const c = Math.cos(g.turn), sn = Math.sin(g.turn), dx = p[0] - g.pivot[0], dy = p[1] - g.pivot[1]; return [g.pivot[0] + dx * c - dy * sn, g.pivot[1] + dx * sn + dy * c, p[2]];
+    };
     const L = this.light(state, walker.room || Object.values(W8.rooms)[0], t).L, lit = 0.25 + 0.95 * L;
     const sun = pose.sun || [0.3, 0.4, 0.86];
     const f = R.f, rr = R.r, u = R.u, tanH = (W / 2) / FOCAL, tanV = (H / 2) / FOCAL;
@@ -498,26 +509,34 @@ export class WalkView {
       if (i === undefined) { i = tg(o); ids.set(o, i); }
       return i;
     };
+    void shut;
     for (const p of M.polys) {
       const g = p.grp;
+      let gp = null;
       if (g) {
-        if (g === 'blinds' && !shut) continue;
         if (g.startsWith('lamp:')) { const [, id, col] = g.split(':'); if ((near === id) !== (col === 'amber')) continue; }
+        if (g.startsWith('shutter:')) { if (A.shutter <= 0.001) continue; gp = { off: [0, 0, -(1 - A.shutter) * p.lift] }; }
+        else if (GP[g] === false) continue;
+        else gp = GP[g] || null;
       }
       if (p.page && st[p.page[0]] !== undefined ? st[p.page[0]] !== p.page[1] : p.page && !p.first) continue;
-      const gp = g ? GP[g] : null;
       // off the view, or turned away: skip it
-      const mc = gp ? move(p.mid, gp) : p.mid, vx = mc[0] - eye[0], vy = mc[1] - eye[1], vz = mc[2] - eye[2];
+      const mc = gp && p.amid ? fit(move(p.amid, gp)) : p.mid, vx = mc[0] - eye[0], vy = mc[1] - eye[1], vz = mc[2] - eye[2];
       const z = vx * f[0] + vy * f[1] + vz * f[2], rad = p.rad * 1.5;
       if (z < -rad) continue;
       const x = vx * rr[0] + vy * rr[1] + vz * rr[2], y = vx * u[0] + vy * u[1] + vz * u[2], zz = Math.max(z, 0);
       if (Math.abs(x) > zz * tanH + rad || Math.abs(y) > zz * tanV + rad) continue;
-      const pts = gp ? p.pts.map((q) => move(q, gp)) : p.pts;
-      if (p.n && !(gp && gp.turn)) { const q = pts[0]; if (p.n[0] * (eye[0] - q[0]) + p.n[1] * (eye[1] - q[1]) + p.n[2] * (eye[2] - q[2]) <= 0) continue; }
+      let pts = p.pts, uv = p.uv;
+      if (gp && p.apts) {
+        pts = p.apts.map((q) => move(q, gp));
+        if (p.cut !== undefined) { const c = clipAbove(pts, p.cut, uv); if (c.pts.length < 3) continue; pts = c.pts; uv = c.uv; }
+        pts = pts.map(fit);
+      }
+      if (p.n && !(gp && (gp.turn || gp.pitch !== undefined))) { const q = pts[0]; if (p.n[0] * (eye[0] - q[0]) + p.n[1] * (eye[1] - q[1]) + p.n[2] * (eye[2] - q[2]) <= 0) continue; }
       // its light: the cabin's, or for the hull outside the glass, the star's; what glows lights itself
       const base = p.hull && g !== 'collar' ? 0.22 + 0.78 * Math.abs(p.ln[0] * sun[0] + p.ln[1] * sun[1] + p.ln[2] * sun[2]) : lit;
       const shade = p.glow ? p.sh * base * (1 - p.glow) + p.glow : p.sh * base;
-      R.poly(pts, p.uv, { tex: p.tex, shade }, target(p));
+      R.poly(pts, uv, { tex: p.tex, shade }, target(p));
     }
   }
 
@@ -560,7 +579,8 @@ export class WalkView {
     const { state, data, view, t, tracker, dt } = m;
     const R = this.raster;
     this.animate(state, walker, dt || 0);
-    const eye = walker.eye;
+    // (a built hull is drawn as its author leans it: the eye goes where it's drawn from too)
+    const eye = this.world.mesh && this.world.mesh.fit ? this.world.mesh.fit(walker.eye) : walker.eye;
     R.begin({ at: eye, yaw: walker.yaw, pitch: walker.pitch });
     const meshW = this.world.mesh;
     const vis = meshW ? { rooms: Object.values(this.world.rooms), ducts: [] } : this.visible(walker);

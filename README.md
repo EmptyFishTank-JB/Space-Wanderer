@@ -767,10 +767,15 @@ its hull of some three hundred textured plates and fittings, its seven rooms
 each its own outline (the blister bridge, the chart room, the boarding hub, the
 recovery bay, the crew space, engineering and the aft lock), and over two
 hundred fittings in them, beveled and faced in pixel-tile finishes (enamel
-armor, petrol cladding, deck tread, wire looms, instrument faces). Eight windows
-are cut through the hull, so from inside you see the hull's own nose and flanks
-outside the glass, and the station, the ground or space beyond, shifting as you
-move. Walking it, every wall, fitting and doorway is where it's drawn.
+armor, petrol cladding, deck tread, wire looms, instrument faces). The bridge
+is a raked blister, its nine panes leaning back toward the top, with roller
+shutters that rise out of the sills to close it; three more windows look out
+of the chart room and the recovery bay, and the crew space and the lock have a
+port each. Through any of them you see the hull's own nose and flanks outside
+the glass, and the station, the ground or space beyond, shifting as you move.
+A flush tread strip crosses every doorway, and behind the pressure door's
+shut leaves its seals compress. Walking it, every wall, fitting and doorway
+is where it's drawn.
 
 Its controls are worked on foot, E within reach (a lamp at each, amber at the
 one in reach), and kept with the ship:
@@ -790,11 +795,25 @@ one in reach), and kept with the ship:
   the concourse, or out onto the ground. Coming back aboard, it seals behind
   you and the chamber floods back.
 
-Outside: the pads come up with the gear, the capture prongs run out of the
+Outside: its twin drives swivel on their links to push the way you push: aft
+for ahead, down to lift, forward to brake (and down to hover with the gear
+out). The pads come up with the gear, the capture prongs run out of the
 recovery jaw when the cargo scoop deploys (the jaw is its scoop), the collar
 hatch swings open when it's open, the drives glow, the floodlight is under its
 nose, and its utility mounts show what's fitted: a launcher, a cell bank, an
 ECM mast, or a blanking cap. Other pilots fly them too.
+
+#### The burn
+
+In normal space every ship's drives show what they're doing: a plume from each
+exhaust, white at the nozzle and blue along it, longer the harder the drives
+push, flickering, and behind the ship the trail of what it's burned, hanging
+where it was left and fading over a couple of seconds. Yours follows the push
+the flight model actually applies (the throttle, the thrusters, the boost),
+so it flares as you accelerate or brake and dies down when you coast; the
+other ships' follow their throttles. The plumes come out of each hull's own
+exhausts: the survey ship's nozzles, each shipyard ship's engines, the
+Latchwing's swiveling drives. Supercruise has its own look and no burn.
 
 Heat matters in a fight: the guns, the boost and a shield cell all heat the
 ship, and past full heat the hull burns. The utility mounts (four on the

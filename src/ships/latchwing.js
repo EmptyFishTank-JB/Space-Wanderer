@@ -14,11 +14,13 @@
 // z up): hullMesh() for the flight renderer and the shipyard, cabin() for
 // walking it, cockpitMesh() for the seat. Pure: no DOM.
 import { GEOMETRY as G, MATERIALS, ACTIONS } from './data/latchwing.js';
-import { partFaces, chamberFaces, hatchLeaves, hullFaces, THICKNESS, normalOf } from './build.js';
+import { partFaces, chamberFaces, hatchLeaves, hullFaces, THICKNESS, normalOf, deckThresholds, pressureSeals, rollerShutter, rakePoint } from './build.js';
 import { materialSet, uvsOf, faceShade } from './materials.js';
 
 export { G as GEOMETRY, ACTIONS };
 export const mats = () => materialSet(MATERIALS);
+/** Where an authored point is drawn: the canopy raked (its glass leaning back toward the top), the rest as authored. */
+export const fit = (p) => rakePoint(p, G.canopyRake);
 
 // ───── what the game adds ─────
 /** The two auxiliary rails, each with a small pulse laser on its mount: the muzzle at the barrel's tip. */
@@ -84,14 +86,21 @@ function lamps() {
 }
 
 // ───── which parts move, and how ─────
+/** The twin drives swivel on their links, about an axis athwartships through each nacelle's middle. */
+export const DRIVE_PIVOT = [-6.2, 0, 0.73];
+const DRIVE = /^(port|starboard)_engine(?!_link)|^thrust_/;
 const PAD = /^pad_/;
 const COLLAR = new Set(G.landmarks.outerHatchExteriorParts);
 const PRONG = /^capture_(prong|stop)/;
 const NAV = { nav_red: 'nav', nav_green: 'nav' };
 /** A part's group: what moves it (the gear, the collar hatch, the scoop), or nothing. */
-const hullGroup = (id) => (PAD.test(id) ? 'gear' : COLLAR.has(id) ? 'collar' : PRONG.test(id) ? 'prongs' : null);
-/** How a group stands, for a pose { gear (down), collar (0 shut .. 1 open), scoop (deployed) }: an offset, or a turn about the collar's hinge. */
+const hullGroup = (id) => (PAD.test(id) ? 'gear' : COLLAR.has(id) ? 'collar' : PRONG.test(id) ? 'prongs' : DRIVE.test(id) ? 'drives' : null);
+/**
+ * How a group stands, for a pose { gear (down), collar (0 shut .. 1 open), scoop (deployed), vector (rad: the drives
+ * swiveled, their exhausts from aft toward down) }: an offset, a turn about the collar's hinge, or the drives' pitch.
+ */
 export function groupPose(grp, pose) {
+  if (grp === 'drives') return Math.abs(pose.vector || 0) > 0.002 ? { pivot: DRIVE_PIVOT, pitch: pose.vector } : null;
   if (grp === 'gear') return pose.gear === false ? { off: [0, 0, 0.86] } : null;
   if (grp === 'prongs') return pose.scoop ? { off: [0.6, 0, 0] } : null;
   if (grp === 'collar') return pose.collar > 0 ? { pivot: G.landmarks.outerHatchHinge, turn: -1.75 * pose.collar } : null;
@@ -101,8 +110,18 @@ export function groupPose(grp, pose) {
 export function posed(p, gp) {
   if (!gp) return p;
   if (gp.off) return [p[0] + gp.off[0], p[1] + gp.off[1], p[2] + gp.off[2]];
+  if (gp.pitch !== undefined) { const c = Math.cos(gp.pitch), sn = Math.sin(gp.pitch), dx = p[0] - gp.pivot[0], dz = p[2] - gp.pivot[2]; return [gp.pivot[0] + dx * c - dz * sn, p[1], gp.pivot[2] + dx * sn + dz * c]; }
   const c = Math.cos(gp.turn), s = Math.sin(gp.turn), dx = p[0] - gp.pivot[0], dy = p[1] - gp.pivot[1];
   return [gp.pivot[0] + dx * c - dy * s, gp.pivot[1] + dx * s + dy * c, p[2]];
+}
+
+/**
+ * Where the drives' burn comes out, for a pose: each exhaust { p (m), d (the way it streams, unit), r (m) }, swiveled
+ * with the drives.
+ */
+export function exhausts(pose = {}) {
+  const gp = groupPose('drives', pose), d = gp ? [-Math.cos(gp.pitch), 0, -Math.sin(gp.pitch)] : [-1, 0, 0];
+  return G.landmarks.thrusterExhausts.map((q) => ({ p: fit(posed(q, gp)), d, r: 0.5 }));
 }
 
 // ───── faces into the renderers' shape ─────
@@ -112,9 +131,10 @@ const GLOW_KIND = (m) => (m.glass ? 'glass' : m.glow > 0.5 ? 'lamp' : 'ext');
  * | 'glass' | 'lamp'), tag, n (when it's a closed solid's, so its back can be culled), src, grp }.
  */
 function polyOf(f, M) {
-  const m = M.get(f.m), n = normalOf(f.tv || f.pts), sh = f.shade ?? faceShade(n);
+  // (its texels as authored; drawn raked; a part that moves keeps its authored points, posed and raked as it's drawn)
+  const m = M.get(f.m), pts = f.pts.map(fit), n = normalOf(pts), sh = f.shade ?? faceShade(normalOf(f.tv || f.pts));
   const c = m.avg.map((v) => Math.min(255, v * (m.glow ? 1 : sh)));
-  return { pts: f.pts, uv: uvsOf(f, m), tex: m.tex, sh, glow: m.glow, c, kind: GLOW_KIND(m), tag: f.tag, n: f.cull ? n : null, ln: n, src: f.src, grp: f.grp, mat: f.m };
+  return { pts, apts: f.grp ? f.pts : null, uv: uvsOf(f, m), tex: m.tex, sh, glow: m.glow, c, kind: GLOW_KIND(m), tag: f.tag, n: f.cull ? n : null, ln: n, src: f.src, grp: f.grp, mat: f.m };
 }
 const tagged = (part) => (part.tag ? part.tag : NAV[part.material] ? 'nav' : part.id === 'comms_beacon' ? 'beacon' : undefined);
 /** Every face of these parts, each knowing its part, its group and whether it's a closed solid's. */
@@ -186,27 +206,32 @@ export function cabin() {
   const openings = [...G.windows.map((p) => ({ ...p, window: true })), outer];
   const polys = [];
   const push = (fs, extra = {}) => { for (const f of fs) polys.push({ ...polyOf(f, M), ...extra }); };
-  // the shells
-  for (const r of G.rooms) push(chamberFaces(r, G.portals, openings).map((f) => ({ ...f, src: `room:${r.id}` })), { room: r.id });
+  // the shells, the decks cut back from a flush tread strip across every doorway
+  const thresholds = deckThresholds(G.portals, outer);
+  for (const r of G.rooms) push(chamberFaces(r, G.portals, openings, thresholds).map((f) => ({ ...f, src: `room:${r.id}` })), { room: r.id });
+  for (const th of thresholds) push(th.faces.map((f) => ({ ...f, src: 'threshold' })));
   // the fittings (a panel is given a little depth, seen from its room), the instruments one face per page
   const eyes = Object.fromEntries(G.rooms.map((r) => { const c = r.outline.reduce((s, [x, y]) => [s[0] + x / r.outline.length, s[1] + y / r.outline.length], [0, 0]); return [r.id, [...c, r.floor + 1.58]]; }));
   eyes.cockpit = G.landmarks.pilotEye;
-  const fit = (p) => (p.vertices ? { depth: 0.024, facing: eyes[p.room], ...p } : p);
+  const depthed = (p) => (p.vertices ? { depth: 0.024, facing: eyes[p.room], ...p } : p);
   for (const p of G.interior) {
     const pan = PANELS[p.id];
     const grp = cabinGroup(p.id), base = { src: p.id, grp, cull: !!p.box || !!p.vertices, room: p.room };
-    if (pan) { Object.entries(pan[1]).forEach(([val, mat], i) => push(partFaces(fit({ ...p, material: mat })).map((f) => ({ ...f, ...base })), { page: [pan[0], val], first: i === 0 })); continue; }
-    push(partFaces(fit(p)).map((f) => ({ ...f, ...base })));
+    if (pan) { Object.entries(pan[1]).forEach(([val, mat], i) => push(partFaces(depthed({ ...p, material: mat })).map((f) => ({ ...f, ...base })), { page: [pan[0], val], first: i === 0 })); continue; }
+    push(partFaces(depthed(p)).map((f) => ({ ...f, ...base })));
   }
   // the pressure door's leaves, each its own group (they telescope: one goes the whole way, the other half)
   const hatch = G.portals.find((p) => p.id === 'pressure_hatch');
   const leaves = hatchLeaves(hatch, THICKNESS.pressureDoor, 'brushed_panel');
   leaves.forEach((l, i) => push(l.faces.map((f) => ({ ...f, src: 'pressure_hatch', grp: `leaf${i}` }))));
-  // the shutters over the bridge glass, shown when they're shut
-  for (const w of G.windows.filter((q) => q.room === 'cockpit')) {
-    const [a, b] = w.segment, v = [[a[0], a[1], w.bottom], [b[0], b[1], w.bottom], [b[0], b[1], w.top], [a[0], a[1], w.top]];
-    push(partFaces({ vertices: v, depth: 0.055, facing: G.landmarks.pilotEye, material: 'teal', edgeMaterial: 'terminal_trim' }).map((f) => ({ ...f, src: 'shutters', grp: 'blinds' })));
-  }
+  // its seals, behind the leaves while it's latched
+  push(pressureSeals(hatch, THICKNESS.pressureDoor).map((f) => ({ ...f, src: 'pressure_hatch', grp: 'seals' })));
+  // a roller shutter at each bridge pane: its drum and tracks, and the slats that rise out of the sill to close it
+  G.windows.filter((w) => w.room === 'cockpit' && w.shutter !== false).forEach((w, i) => {
+    const k = rollerShutter(w);
+    push(k.fixed.map((f) => ({ ...f, src: 'shutters' })));
+    push(k.moving.map((f) => ({ ...f, src: 'shutters', grp: `shutter:${i}` })), { lift: k.height, cut: k.cutZ });
+  });
   // a lamp at each control: cyan, amber when it's the one in reach
   for (const a of G.interactions) {
     const [x, y, z] = a.point, b = [x - 0.035, y - 0.035, z - 0.035, x + 0.035, y + 0.035, z + 0.035];
@@ -223,6 +248,7 @@ export function cabin() {
     if (label[p.src]) { p.label = label[p.src]; p.info = 'A control: E within reach.'; }
     const c = p.pts.reduce((s, q) => [s[0] + q[0] / p.pts.length, s[1] + q[1] / p.pts.length, s[2] + q[2] / p.pts.length], [0, 0, 0]);
     p.mid = c; p.rad = Math.max(...p.pts.map((q) => Math.hypot(q[0] - c[0], q[1] - c[1], q[2] - c[2])));
+    if (p.apts) p.amid = p.apts.reduce((s, q) => [s[0] + q[0] / p.apts.length, s[1] + q[1] / p.apts.length, s[2] + q[2] / p.apts.length], [0, 0, 0]);
     p.name = p.src && p.src.startsWith('room:') ? NAMES[p.src.slice(5)] : p.src ? partName(p.src) : 'Hull';
   }
   const spots = {
@@ -232,7 +258,7 @@ export function cabin() {
     spawn: { room: G.spawn.room, x: G.spawn.x, y: G.spawn.y, yaw: G.spawn.yaw || 0 },
   };
   cabinCache = {
-    name: 'the Latchwing', mesh: { polys, eyes, leafTravel: leaves.map((l) => l.travel), crane: G.landmarks.gantryTravel, hinge: G.landmarks.outerHatchHinge }, spots,
+    name: 'the Latchwing', mesh: { polys, eyes, leafTravel: leaves.map((l) => l.travel), crane: G.landmarks.gantryTravel, hinge: G.landmarks.outerHatchHinge, drivePivot: DRIVE_PIVOT, fit }, spots,
     rooms: G.rooms.map((r) => ({ ...r, name: NAMES[r.id] || r.name, info: INFO[r.id] || '', role: ROLE[r.id] || 'service' })),
     portals: G.portals,
     solids: G.interior.filter((p) => p.solid === true && p.box && p.box[2] < 1.68 && p.box[5] > 0.12).map((p) => ({ room: p.room, x: [p.box[0], p.box[3]], y: [p.box[1], p.box[4]], name: partName(p.id) })),
@@ -253,7 +279,7 @@ export function cockpitMesh() {
   const C = cabin(), eye = G.landmarks.pilotEye, near = new Set(['cockpit', 'chart']);
   const firstPage = (p) => !p.page || Object.keys(PANELS[p.src][1])[0] === p.page[1];
   cockpitCache = C.mesh.polys
-    .filter((p) => (p.hull ? p.mid[0] > 2.5 : p.room && near.has(p.room)) && !(p.grp || '').startsWith('lamp:') && p.grp !== 'blinds' && firstPage(p))
+    .filter((p) => (p.hull ? p.mid[0] > 2.5 : p.room && near.has(p.room)) && !/^(lamp:|shutter:|seals)/.test(p.grp || '') && firstPage(p))
     .map((p) => ({ ...p, pts: p.pts.map((q) => [q[0] - eye[0], q[1] - eye[1], q[2] - eye[2]]) }));
   return cockpitCache;
 }

@@ -338,6 +338,7 @@ export function flyStep(scene, c, input, dt) {
   const boosting = c.boostT > 0;
   const engK = 0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]; // the engines' power: top speed 85% with none, 115% with all of it
   const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax * engK : (c.throttle / 0.4) * S.rev;
+  const v0 = c.v;
   if (faOff && !boosting) {
     // flight assist off: the throttle and the thrusters push, nothing holds the speed; it drifts, up to the top speed
     const push = v3.add(v3.add(v3.mul(c.f, c.throttle >= 0 ? c.throttle : c.throttle / 0.4 * (S.rev / S.vmax)), v3.mul(c.u, (input.up || 0) * (S.lat / S.vmax))), v3.mul(c.r, (input.side || 0) * (S.lat / S.vmax)));
@@ -349,6 +350,7 @@ export function flyStep(scene, c, input, dt) {
     const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
     c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;
   }
+  pushOf(c, v3.mul(v3.sub(c.v, v0), 1 / Math.max(1e-9, S.accel * dt)), dt);
   const prev = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));
   if (scene.station) stationContact(scene, c, prev);
@@ -642,6 +644,24 @@ function walkStep(scene, c, input, dt) {
   const o = ortho(v3.sub(fwd, v3.mul(n, v3.dot(fwd, n))), n); c.f = o.f; c.r = o.r; c.u = o.u;
   c.o2 = Math.max(0, (c.o2 ?? 1) - dt / O2_S);
   c.stride = (c.stride || 0) + (air ? 0 : v3.len(c.v) * 1000 * dt);
+}
+
+/**
+ * What the drives are doing (a: the change of velocity this step, as a share of what they can give): c.push, the push in
+ * the craft's own axes (fore, starboard, up), smoothed; c.burn, how hard (0 .. 1, more with the boost); and c.vector
+ * (rad), where drives that swivel point, easing round to push the way it's pushing: aft for ahead (0), down for up
+ * (+pi/2), forward for astern; left alone with nothing to push, they settle aft (or, gear down, down, to hover on).
+ */
+export function pushOf(c, a, dt) {
+  const p = [v3.dot(a, c.f), v3.dot(a, c.r), v3.dot(a, c.u)], k = 1 - Math.exp(-dt * 8);
+  c.push = c.push ? c.push.map((v, i) => v + (p[i] - v) * k) : p;
+  const [fo, , up] = c.push, mag = Math.hypot(fo, up);
+  c.burn = Math.min(1.3, Math.max(Math.hypot(...c.push), Math.max(0, c.throttle) * 0.55));
+  const want = mag > 0.12 ? Math.atan2(up, fo) : c.gear ? Math.PI / 2 : 0;
+  let d = want - (c.vector || 0);
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const v = (c.vector || 0) + Math.max(-2.2 * dt, Math.min(2.2 * dt, d));
+  c.vector = Math.atan2(Math.sin(v), Math.cos(v));
 }
 
 /** Put a craft down on a body's ground at a body-fixed direction, pointing along the ground. */

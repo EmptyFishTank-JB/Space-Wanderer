@@ -565,7 +565,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     let sun = null;
     if (c) { const w = W(c), L = v3.norm(v3.mul(w.p, -1)); sun = [v3.dot(L, w.f), v3.dot(L, w.r), v3.dot(L, w.u)]; }
     const page = !c ? 'DIAGNOSTIC' : c.mode === 'docked' || c.mode === 'landed' ? 'DIAGNOSTIC' : c.gear ? 'APPROACH' : 'TRIM';
-    world.pose = { state: { ...st, pilot: page, pressure: st.cycleTo ? 'VACUUM' : st.pressure }, light: CABIN_LIGHT[st.lighting] ?? 1, sun, gear: c ? !!c.gear || c.mode === 'landed' || c.mode === 'docked' : true, scoop: !!(c && c.hatch), near: (controlNear(wk) || {}).id };
+    world.pose = { state: { ...st, pilot: page, pressure: st.cycleTo ? 'VACUUM' : st.pressure }, light: CABIN_LIGHT[st.lighting] ?? 1, sun, gear: c ? !!c.gear || c.mode === 'landed' || c.mode === 'docked' : true, scoop: !!(c && c.hatch), vector: (c && c.vector) || 0, near: (controlNear(wk) || {}).id };
     void dt;
   }
   /** What E does at a built hull's controls; and through its collar, once it's open, what lies beyond. */
@@ -1978,14 +1978,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const c = session[kind];
       if (!c || c === except) continue;
       const own = kind === 'ship' && typeOf(c.type).cabin, cst = own ? cabinSt() : null;
-      out.push({ mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle),
-        ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0 } } : {}) });
+      // (its burn: only in normal space, as hard as its drives push)
+      const burning = c.mode === 'normal' && kind !== 'rover';
+      out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
+        ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0 } } : {}) });
     }
     for (const f of session.fighters) {
       const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
-      out.push({ mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
+      out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
-    for (const n of session.traffic) out.push({ mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
+    for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;

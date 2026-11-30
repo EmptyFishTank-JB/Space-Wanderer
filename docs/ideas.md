@@ -502,6 +502,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Added to it: two small lasers on its weapon-rated rails, two utility mounts showing what's fitted, its drives' glow, a floodlight under the nose, its controls worked on foot with their interlocks (`src/ships/controls.js`), kept with the ship.
 - Next: the Linnet rebuilt to this standard (its look kept; a cockpit, a cabin, the airlock and an engineering crawl), then the other ships.
 
+### The Latchwing's revision, swiveling drives, and the burn (2026-11-30)
+
+- The Latchwing's revised proposal (a raked canopy of nine panes, roller shutters, seals behind the pressure door, flush thresholds, a pocket for the door's leaves, three more windows) is in: the builder follows the author's new helpers (the tests compare them face for face), the cabin is walked and collided as authored and drawn raked (the eye with it), the shutters' slats rise out of the sills and are clipped there with their texels.
+- Its twin drives swivel about their links to push the way the ship pushes: the flight model now records each craft's push in its own axes (`pushOf`: c.push, c.burn, c.vector), and the drives ease round to it (aft for ahead, down to lift, forward to brake, down to hover with the gear out).
+- The burn, for every ship in normal space: plumes from each hull's own exhausts (a built hull's named ones, the survey ship's nozzles, other hulls' thrust lamps), as long as the push is hard, and a trail of puffs laid along the way the ship came, fading over 2.2 s; added into the picture behind anything nearer.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

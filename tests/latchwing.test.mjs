@@ -40,8 +40,8 @@ test('its hull, cabin and seat are textured all through, and nothing of the hull
   for (const p of [...hull, ...C.mesh.polys]) { assert.ok(p.tex && p.uv && p.uv.length === p.pts.length, p.src); assert.ok(p.uv.every((q) => q.every(Number.isFinite))); }
   // the hull's plates are cut back from the cabin: no fixed plate's middle inside a room
   const inside = (r, p) => p[2] > r.floor + 0.05 && p[2] < r.ceiling - 0.05 && B.inPoly(r.outline, p[0], p[1]) && r.outline.every((a, i) => B.segDist(p[0], p[1], [a, r.outline[(i + 1) % r.outline.length]]) > 0.05);
-  const fixed = hull.filter((p) => !p.grp && G.exterior.some((q) => q.id === p.src));
-  for (const p of fixed) { const c = p.pts.reduce((s, q) => s.map((v, k) => v + q[k] / p.pts.length), [0, 0, 0]); assert.ok(!G.rooms.some((r) => inside(r, c)), p.src); }
+  // (in the frame it's authored in: it's drawn raked, the cabin with it)
+  for (const p of B.hullFaces(G.exterior, G.rooms)) { const c = p.pts.reduce((s, q) => s.map((v, k) => v + q[k] / p.pts.length), [0, 0, 0]); assert.ok(!G.rooms.some((r) => inside(r, c)), p.src); }
   // what the game adds: two lasers on the rails (their blanking plates gone), the utility mounts' fittings by the outfit
   assert.ok(!hull.some((p) => /service_rail_.*_blank/.test(p.src)));
   for (const h of HARDPOINTS) assert.ok(hull.some((p) => p.src === `${h.id}_barrel`));
@@ -72,7 +72,7 @@ test('walking it: every room by its own outline, through its doorways, never thr
   hatch.open = 1;
   assert.ok(walkable(w, 'deck', hatch.at[0], hatch.at[1]));
   // the nose glass, beside a doorway, the pilot's seat
-  assert.ok(!walkable(w, 'deck', 8.05, 0));
+  assert.ok(!walkable(w, 'deck', 8.4, 0));
   assert.ok(!walkable(w, 'deck', 1.8, 1.45));
   assert.ok(!walkable(w, 'deck', 6.0, 0), 'the seat is solid');
   // every control stands where it can be reached from a walkable spot in its room
@@ -139,4 +139,60 @@ test('in the game: for sale, a small-pad ship with its guns on its rails, walked
   assert.equal(shipTypeMesh('latchwing', {}), hullMesh({}));
   assert.equal(cockpitById('latchwing'), cockpitMesh());
   assert.ok(CLASSES.some((c) => c.id === 'latchwing'));
+});
+
+test('the revision: shells with flush thresholds and the hatch pocket, the seals, the roller shutters and the raked canopy, as its author builds them', () => {
+  const outer = { room: 'airlock', outer: true, segment: G.landmarks.outerHatchSegment, outerSegment: G.landmarks.outerHatchOuterSegment, bottom: G.landmarks.outerHatchBottom ?? 0.12, top: G.landmarks.outerHatchHeight };
+  const openings = [...G.windows.map((p) => ({ ...p, window: true })), outer];
+  const tt = P.deckThresholds(G.portals, outer), ot = B.deckThresholds(G.portals, outer);
+  for (const r of G.rooms) {
+    const theirs = P.chamberFaces(r, G.portals, openings, tt), ours = B.chamberFaces(r, G.portals, openings, ot);
+    assert.equal(ours.length, theirs.length, r.id);
+    assert.ok(Math.abs(total(ours, 'pts') - total(theirs, 'vertices')) < 1e-6, r.id);
+  }
+  assert.ok(Math.abs(total(ot.flatMap((q) => q.faces), 'pts') - total(tt.flatMap((q) => q.faces), 'vertices')) < 1e-9);
+  const hatch = G.portals.find((p) => p.seal);
+  assert.ok(Math.abs(total(B.pressureSeals(hatch, B.THICKNESS.pressureDoor), 'pts') - total(P.pressureSeals(hatch, P.THICKNESS.pressureDoor), 'vertices')) < 1e-9);
+  for (const w of G.windows.filter((q) => q.room === 'cockpit' && q.shutter !== false)) {
+    const a = B.rollerShutter(w), b = P.rollerShutter(w);
+    assert.equal(a.height, b.height); assert.equal(a.cutZ, b.cutZ);
+    assert.ok(Math.abs(total(a.moving, 'pts') - total(b.moving, 'vertices')) < 1e-9 && Math.abs(total(a.fixed, 'pts') - total(b.fixed, 'vertices')) < 1e-9);
+  }
+  // the rake: the nose sill and the head of its glass where the author has them; the pilot's eye behind it, unmoved
+  const rk = G.canopyRake, nose = G.windows.find((w) => w.id === 'cockpit_nose');
+  assert.ok(Math.abs(B.rakePoint([nose.segment[0][0], 0, nose.bottom], rk)[0] - 8.276) < 0.002);
+  assert.ok(Math.abs(B.rakePoint([nose.segment[0][0], 0, nose.top], rk)[0] - 7.137) < 0.002);
+  assert.deepEqual(B.rakePoint(G.landmarks.pilotEye, rk), G.landmarks.pilotEye);
+  for (const p of [[3, 1, 2], [7, -1, 1], [9, 0, 0.5]]) assert.deepEqual(B.rakePoint(p, rk), P.rakePoint(p, rk));
+  // a clipped slat keeps its texels with it
+  const c = B.clipAbove([[0, 0, 0], [1, 0, 0], [1, 0, 1], [0, 0, 1]], 0.5, [[0, 0], [8, 0], [8, 8], [0, 8]]);
+  assert.deepEqual(c.uv.map((q) => q[1]), [4, 8, 8, 4]);
+  // the cabin has them: the strips, the seals, a shutter at each bridge pane
+  const C = cabin();
+  assert.ok(C.mesh.polys.some((p) => p.src === 'threshold') && C.mesh.polys.some((p) => p.grp === 'seals'));
+  const panes = new Set(C.mesh.polys.filter((p) => /^shutter:/.test(p.grp || '')).map((p) => p.grp));
+  assert.equal(panes.size, G.windows.filter((q) => q.room === 'cockpit' && q.shutter !== false).length);
+});
+
+test('the twin drives swivel to push the way it pushes: their exhausts aft for ahead, down to lift, forward to back off', async () => {
+  const { exhausts, DRIVE_PIVOT } = await import('../src/ships/latchwing.js');
+  const { pushOf } = await import('../src/flight/craft.js');
+  const ahead = exhausts({}), lift = exhausts({ vector: Math.PI / 2 });
+  for (const e of ahead) { assert.deepEqual(e.d, [-1, 0, 0]); assert.ok(e.p[0] < -8); }
+  for (const e of lift) { assert.ok(Math.abs(e.d[2] + 1) < 1e-9, 'down'); assert.ok(e.p[2] < DRIVE_PIVOT[2] - 1.5, 'the nozzles swung under'); }
+  // the whole nacelle turns with them (its parts in the 'drives' group), its link to the hull stays
+  const hull = hullMesh({});
+  assert.ok(hull.some((p) => p.src === 'port_engine_bell' && p.grp === 'drives') && hull.some((p) => p.src === 'port_engine_link' && !p.grp));
+  // the flight model's push sets where they point, easing round
+  const c = { f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], throttle: 0, gear: false };
+  for (let i = 0; i < 120; i++) pushOf(c, [0, 0, 1], 1 / 60);
+  assert.ok(Math.abs(c.vector - Math.PI / 2) < 0.05, 'lifting: the drives point down');
+  assert.ok(c.burn > 0.9);
+  for (let i = 0; i < 120; i++) pushOf(c, [1, 0, 0], 1 / 60);
+  assert.ok(Math.abs(c.vector) < 0.05, 'ahead: aft');
+  const slow = { f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], throttle: 0, gear: false };
+  pushOf(slow, [0, 0, 1], 1 / 60);
+  assert.ok(slow.vector > 0 && slow.vector <= 2.2 / 60 + 1e-9, 'they swivel at their own pace');
+  for (let i = 0; i < 200; i++) pushOf(c, [0, 0, 0], 1 / 60);
+  assert.ok(Math.abs(c.vector) < 0.05 && c.burn < 0.05, 'nothing to push: aft and cold');
 });

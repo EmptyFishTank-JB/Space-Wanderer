@@ -58,9 +58,9 @@ function ring(segment, bottom, top, clip = 0) {
     ? [at(x, bottom), at(y, bottom), at(b, bottom + clip), at(b, top - clip), at(y, top), at(x, top), at(a, top - clip), at(a, bottom + clip)]
     : [at(a, bottom), at(b, bottom), at(b, top), at(a, top)];
 }
-/** Quads between two loops of the same count. */
-function join(out, a, b, m, shade, scale) {
-  for (let i = 0; i < a.length; i++) { const j = (i + 1) % a.length; out.push(face(m, [a[i], a[j], b[j], b[i]], shade, scale)); }
+/** Quads between two loops of the same count (all but the one at `skip`). */
+function join(out, a, b, m, shade, scale, skip = -1) {
+  for (let i = 0; i < a.length; i++) { if (i === skip) continue; const j = (i + 1) % a.length; out.push(face(m, [a[i], a[j], b[j], b[i]], shade, scale)); }
 }
 /** A slab between two parallel loops: both faces and the edge between. */
 function plate(front, back, m, edge = m, shade, scale) {
@@ -115,19 +115,23 @@ export function partFaces(part) {
   return out;
 }
 
-/** The reveal through a wall where it's cut: a trim border, a lip, the gasket, out to the far face (or the hull's glass). */
+/**
+ * The reveal through a wall where it's cut: a trim border (a window's own frame width), a lip, the gasket, out to the far
+ * face (or the hull's glass). A doorway's reveal has no face along its floor (the deck runs through it).
+ */
 function aperture(out, hole, segment, outw, room, backSegment) {
   const { bottom, top, window, outer } = hole;
   const wallIn = (points, amount) => points.map((p) => add(p, outw, -amount));
-  const [a, b] = segment, tangent = norm(sub(b, a)), trim = window ? 0.067 : 0.1;
+  const [a, b] = segment, tangent = norm(sub(b, a)), trim = window ? hole.frame ?? 0.067 : 0.1;
   const extended = [add(a, tangent, -trim), add(b, tangent, trim)];
   const border = ring(wallIn(extended, 0.011), Math.max(room.floor, bottom - trim), Math.min(room.ceiling, top + trim), trim);
   const lip = ring(wallIn(segment, 0.032), bottom, top, trim * 0.8);
   const last = ring(hole.outerSegment || backSegment, hole.outerBottom ?? bottom, hole.outerTop ?? top, trim * 0.26);
   const seal = lip.map((p, i) => mix(p, last[i], window ? 0.26 : 0.51));
-  join(out, border, lip, outer ? 'hazard_bevel' : 'brushed_panel', 0.83);
-  join(out, lip, seal, 'pressure_gasket', 0.72);
-  join(out, seal, last, window ? 'terminal_trim' : 'brushed_panel', undefined, 1);
+  const sill = window ? -1 : 0;
+  join(out, border, lip, outer ? 'hazard_bevel' : 'brushed_panel', 0.83, undefined, sill);
+  join(out, lip, seal, 'pressure_gasket', 0.72, undefined, sill);
+  join(out, seal, last, window ? 'terminal_trim' : 'brushed_panel', undefined, 1, sill);
   if (window && !(hole.outerFaces && hole.outerFaces.length)) out.push(face('laminated_glass', last, 0.9));
 }
 function meet(a, b, c, d) {
@@ -137,17 +141,26 @@ function meet(a, b, c, d) {
 
 /**
  * A room's shell: { outline (counterclockwise, its inner faces), floor, ceiling, floorMaterial, wallMaterial }, with its
- * doorways (portals: { a, b, segment, height }) and its cuts to the outside (windows, the outer hatch: { room, segment,
- * bottom, top, outerSegment, window | outer }). Liners on a wall shared with the next room stand half a partition in.
+ * doorways (portals: { a, b, segment, height, seal }) and its cuts to the outside (windows, the outer hatch: { room,
+ * segment, bottom, top, outerSegment, frame, window | outer }). Liners on a wall shared with the next room stand half a
+ * partition in. The deck is cut back from each threshold strip (deckThresholds), so the two never overlap; the inner
+ * pressure door's cut runs on into the pocket its leaves park in.
  */
-export function chamberFaces(room, portals, openings) {
+export function chamberFaces(room, portals, openings, thresholds = []) {
   const { outline, floor, ceiling, floorMaterial, wallMaterial } = room;
-  const out = [];
-  // the deck's top and the overhead's underside, each turned into the room
-  out.push(face(floorMaterial, outline.map((p) => at(p, floor)), 0.91, 0.9));
-  out.push(face('graphite', [...outline].reverse().map((p) => at(p, ceiling)), 0.79));
+  const deck = outline.map((p) => at(p, floor));
+  let panels = [deck];
+  for (const th of thresholds.filter((q) => q.rooms.includes(room.id))) panels = panels.flatMap((q) => subtractPrism(q, th.planes));
+  const out = [
+    ...panels.map((pts) => ({ ...face(floorMaterial, pts, 0.91, 0.9), tv: deck })),
+    ...plate(deck, outline.map((p) => at(p, floor - THICKNESS.floor)), floorMaterial, 'brushed_panel', 0.91, 0.9).slice(1),
+    ...plate(outline.map((p) => at(p, ceiling)), outline.map((p) => at(p, ceiling + THICKNESS.overhead)), 'graphite', 'brushed_panel', 0.79),
+  ];
   const cuts = [
-    ...portals.filter((p) => p.a === room.id || p.b === room.id).map((p) => ({ ...p, bottom: floor, top: p.height })),
+    ...portals.filter((p) => p.a === room.id || p.b === room.id).map((p) => {
+      const pocket = p.seal === 'inner' ? p.segment.map((q, i) => (i === 1 ? add(q, norm(sub(q, p.segment[0])), 0.18) : q)) : null;
+      return { ...p, segment: pocket || p.segment, back: pocket ? p.segment : undefined, bottom: floor, top: p.height };
+    }),
     ...openings.filter((p) => p.room === room.id),
   ];
   const edges = outline.map((a, i) => {
@@ -172,7 +185,8 @@ export function chamberFaces(room, portals, openings) {
       const os = h.outerSegment && (h.range[0] > h.range[1] ? [...h.outerSegment].reverse() : h.outerSegment);
       // (the docking collar's own model is the long part of its tunnel)
       const collar = h.outer && os ? [edge(u, 0), edge(v, 0)].map((p, k) => mix(p, os[k], 0.105)) : null;
-      aperture(out, { ...h, outerSegment: h.outer ? collar : os }, [edge(u, inner), edge(v, inner)], ow, room, [edge(u, shared ? 0 : depth), edge(v, shared ? 0 : depth)]);
+      const throat = h.back && (h.range[0] > h.range[1] ? [...h.back].reverse() : h.back);
+      aperture(out, { ...h, outerSegment: h.outer ? collar : os }, [edge(u, inner), edge(v, inner)], ow, room, throat || [edge(u, shared ? 0 : depth), edge(v, shared ? 0 : depth)]);
       cur = v;
     }
     wall(cur, 1, floor, ceiling);
@@ -239,6 +253,75 @@ export function hullFaces(parts, rooms) {
     for (const pl of prisms) pieces = pieces.flatMap((q) => subtractPrism(q, pl));
     return pieces.map((pts) => ({ ...f, pts, tv: f.pts, src: part.id }));
   }));
+}
+
+/**
+ * A flush tread strip across each doorway (0.3 m, half each side; 0.15 m inside the collar), its planes to cut the decks
+ * back from: [{ id, rooms, planes, faces }].
+ */
+export function deckThresholds(portals, outer) {
+  return [...portals, outer].map((p) => {
+    const [a, b] = p.segment, t = norm(sub(b, a)), n = [t[1], -t[0]], inside = p.outer ? 0 : -0.15, outside = 0.15;
+    const ol = [add(a, n, inside), add(a, n, outside), add(b, n, outside), add(b, n, inside)], z = p.bottom ?? 0;
+    const planes = ol.map((q, i) => { const tg = norm(sub(ol[(i + 1) % ol.length], q)); return (v) => cross2(tg, sub(v.slice(0, 2), q)); });
+    return { id: p.id, rooms: p.outer ? [p.room] : [p.a, p.b], planes, faces: plate(ol.map((q) => at(q, z)), ol.map((q) => at(q, z - 0.095)), 'threshold_tread', 'shutter_drum', 0.91) };
+  });
+}
+/** The pressure door's seals behind its shut leaves: a center seal and the perimeter, compressed while it's latched. */
+export function pressureSeals(hatch, thickness) {
+  const [a, b] = hatch.segment, t = norm(sub(b, a)), n = [t[1], -t[0]], middle = mix(a, b, 0.5), top = hatch.height;
+  const stripe = (p, w) => [add(p, t, -w * 0.5), add(p, t, w * 0.5)];
+  const bands = [
+    { segment: stripe(middle, 0.076), bottom: 0, top }, { segment: [a, b], bottom: top - 0.093, top }, { segment: [a, b], bottom: 0, top: 0.063 },
+    { segment: [a, add(a, t, 0.081)], bottom: 0.035, top: top - 0.055 }, { segment: [add(b, t, -0.081), b], bottom: 0.035, top: top - 0.055 },
+  ];
+  return bands.flatMap(({ segment, bottom, top: tp }) => {
+    const edge = (d) => ring(segment.map((p) => add(p, n, d)), bottom, tp);
+    return plate(edge(thickness * 0.22), edge(-thickness * 0.22), 'pressure_gasket', 'shutter_drum', 0.73);
+  });
+}
+/**
+ * A roller shutter in front of a window: its drum and guide tracks (fixed), and the slats (moving: raised by `height`
+ * closed, lowered out of sight below `cutZ`, the sill, open). { fixed, moving, height, cutZ }.
+ */
+export function rollerShutter(win) {
+  const { segment, bottom, top } = win, [a, b] = segment, t = norm(sub(b, a)), n = win.normal || [t[1], -t[0]], width = len(sub(b, a));
+  const to = (u, d, z) => at(add(add(a, t, u), n, d), z);
+  const slab = (x0, x1, d0, d1, z0, z1, m, edge = m) => plate([to(x0, d0, z0), to(x1, d0, z0), to(x1, d0, z1), to(x0, d0, z1)], [to(x0, d1, z0), to(x1, d1, z0), to(x1, d1, z1), to(x0, d1, z1)], m, edge);
+  const sill = bottom - 0.004, axisZ = bottom - 0.057, axisD = -0.053, radius = 0.066;
+  const roll = (u) => Array.from({ length: 10 }, (_, i) => { const x = (i * Math.PI) / 5; return to(u, axisD + Math.cos(x) * radius, axisZ + Math.sin(x) * radius); });
+  const fixed = plate(roll(-0.019), roll(width + 0.019), 'shutter_drum', 'shutter_drum', 0.88);
+  for (const x of [-0.018, width - 0.014]) {
+    fixed.push(...slab(x, x + 0.035, -0.089, -0.011, sill, top + 0.009, 'shutter_drum', 'brushed_panel'));
+    fixed.push(...slab(x - 0.011, x + 0.046, -0.103, -0.018, axisZ - 0.04, axisZ + 0.04, 'shutter_drum', 'brushed_panel'));
+  }
+  const moving = [], height = top - sill, count = Math.ceil(height / 0.085);
+  for (let i = 0; i < count; i++) {
+    const z0 = sill + (i * height) / count, z1 = sill + ((i + 1) * height) / count;
+    moving.push(...slab(0.001, width - 0.001, -0.071, -0.049, z0, z1, 'shutter_rib'));
+    moving.push(...slab(0.002, width - 0.002, -0.076, -0.071, z1 - 0.014, z1 - 0.004, 'shutter_drum'));
+  }
+  moving.push(...slab(0, width, -0.084, -0.046, top - 0.035, top + 0.006, 'shutter_drum', 'brushed_panel'));
+  return { fixed, moving, height, cutZ: sill };
+}
+/**
+ * A canopy's rake: authored points leaned back with height between `start` and `end` (x' = x + k (atDeck - perMeter z),
+ * k the way from start to end). What's built is laid out, walked and collided in the authored frame; it's drawn raked.
+ */
+export function rakePoint([x, y, z], rake) {
+  if (!rake) return [x, y, z];
+  const w = Math.max(0, Math.min(1, (x - rake.start) / (rake.end - rake.start)));
+  return [x + w * (rake.atDeck - rake.perMeter * z), y, z];
+}
+/** A polygon (and its texels, if given) clipped to what's at or above a height: { pts, uv }. */
+export function clipAbove(pts, zc, uv = null) {
+  const out = [], ou = [];
+  for (let i = 0; i < pts.length; i++) {
+    const j = (i + 1) % pts.length, a = pts[i], b = pts[j], ia = a[2] >= zc, ib = b[2] >= zc;
+    if (ia) { out.push(a); if (uv) ou.push(uv[i]); }
+    if (ia !== ib) { const k = (zc - a[2]) / (b[2] - a[2]); out.push(mix(a, b, k)); if (uv) ou.push(mix(uv[i], uv[j], k)); }
+  }
+  return { pts: out, uv: uv ? ou : null };
 }
 
 /** Point in a counterclockwise (or any simple) polygon of [x, y]. */
