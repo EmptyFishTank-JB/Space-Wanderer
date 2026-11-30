@@ -29,7 +29,7 @@ import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
-import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor } from './controls.js';
+import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -2676,10 +2676,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
     }
     session.cam = cam;
-    if (!panel || panel.kind === 'nav' || panel.kind === 'ship') drawHud(ui, hudOpts(c, cam));
-    // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's)
+    // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's), in the upper half (the help gives way)
     const wheel = !panel && comboHud(placeOf(c));
-    if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), Math.round(UI.UH * 0.74));
+    if (!panel || panel.kind === 'nav' || panel.kind === 'ship') { const o = hudOpts(c, cam); if (wheel) o.help = null; drawHud(ui, o); }
+    if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
     drawPanel(ui);
   };
   /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */

@@ -12,7 +12,7 @@ import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
 import { pad as gpad } from './gamepad.js';
-import { tap, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud } from './controls.js';
+import { tap, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 
 const STYLE = `
@@ -312,11 +312,11 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
       view.prompts = prompts(m.state);
       // the help, written from the bindings as they stand (the controller's with one connected)
-      view.help = performance.now() / 1000 < view.helpUntil ? helpFor('walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT' }) : null;
-      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
-      // holding A, B, X or Y: what each button does with it
       const wheel = m.ui && comboHud('walk');
-      if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), Math.round(UI.UH * 0.74));
+      view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor('walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT' }) : null;
+      view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
+      // holding A, B, X or Y: what each button does with it (the help gives way to it)
+      if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
       if (toast && performance.now() / 1000 < toast.until) view.toastDraw(m.ui || ctx, toast.text, !!m.ui);
     },
     /** What the sound and the captions should treat as "the camera" while walking. */
