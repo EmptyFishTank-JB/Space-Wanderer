@@ -163,7 +163,14 @@ you're down in them. An earth-like world's seas lie flat at sea level, the
 land standing above them: the ship won't set down on open water (find the
 shore), and the rover and your suit stop at the water's edge. The ship's windows show where it actually is, so you
 can leave the helm and walk the ship in supercruise, or sit on a pad and look
-out at the hangar. (At `/?wanderer` a flight is a sandbox beside the voyage
+out at the hangar.
+
+The helm is on the bridge, at the top of the tower. The bridge runs forward
+into the tower's glazed nose, the same raked canopy the ship has outside, so
+from the seat you look out through its frame and down over the deckhouse and
+the length of the hull. Under the glass a console shelf runs out to the
+nose's tip, with the helm's, navigation's and the scanner's screens on it.
+(At `/?wanderer` a flight is a sandbox beside the voyage
 instead, which carries on in the cameras unchanged; `Q` at the helm hands it
 back to the autopilot, and your saved game is left alone.)
 

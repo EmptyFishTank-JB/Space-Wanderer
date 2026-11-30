@@ -61,6 +61,59 @@ const lerp3 = (a, b, k) => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2],
 const normalOf = (p) => { const u = [p[1][0] - p[0][0], p[1][1] - p[0][1], p[1][2] - p[0][2]], v = [p[2][0] - p[0][0], p[2][1] - p[0][1], p[2][2] - p[0][2]]; const n = [u[1] * v[2] - u[2] * v[1], u[2] * v[0] - u[0] * v[2], u[0] * v[1] - u[1] * v[0]]; const l = Math.hypot(...n) || 1; return n.map((q) => q / l); };
 const flatShade = (pts, c, k = 1) => pack(mul(c, k * (0.55 + 0.45 * Math.abs(normalOf(pts).reduce((a, v, i) => a + v * LIGHT[i], 0)))));
 
+/** A square member from a to b, t thick: its four long faces. */
+function memberFaces(a, b, t) {
+  const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, u = d.map((v) => v / L);
+  const s1 = Math.abs(u[2]) < 0.9 ? [-u[1], u[0], 0] : [1, 0, 0], l1 = Math.hypot(...s1) || 1;
+  const v1 = s1.map((v) => (v / l1) * (t / 2)), v2 = [u[1] * v1[2] - u[2] * v1[1], u[2] * v1[0] - u[0] * v1[2], u[0] * v1[1] - u[1] * v1[0]];
+  const P = (p, s, q) => [p[0] + s * v1[0] + q * v2[0], p[1] + s * v1[1] + q * v2[1], p[2] + s * v1[2] + q * v2[2]];
+  const sq = [[1, 1], [-1, 1], [-1, -1], [1, -1]];
+  return sq.map(([s, q], i) => { const [s2, q2] = sq[(i + 1) % 4]; return [P(a, s, q), P(a, s2, q2), P(b, s2, q2), P(b, s, q)]; });
+}
+/**
+ * The nose under a raked canopy (world.js's opening.nose: the hull part's sections from the forward wall to its tip):
+ * a console shelf at the glass's foot out to the tip, three screens on it, and the canopy's frame: its arches, the
+ * edges of its roof and shoulders, and a center rib. Into g.solids.
+ */
+function noseGeo(g, nose, r, th) {
+  const S = nose.sections, gz = nose.glassZ, yc = nose.y;
+  if (S.length < 2) return;
+  // a section's outline above the glass (the 'box' profile: a chamfered top), port to starboard
+  const outline = (q) => { const ch = Math.min(0.8, (q.zt - q.zk) * 0.3), b = q.b, top = Math.max(gz + 0.02, q.zt), sh = Math.max(gz + 0.02, top - ch); return [[-b, gz], [-b, sh], [-0.75 * b, top], [0.75 * b, top], [b, sh], [b, gz]]; };
+  const P = (q, [y, z]) => [q.x, yc + y, z];
+  const SHELF = mul(th.trim, 0.9), FRAME = [58, 62, 68], name = 'The canopy', info = 'The raked canopy over the nose: its frame, and the console shelf along its foot.';
+  // the shelf, section to section, and its edge trim
+  for (let i = 0; i < S.length - 1; i++) {
+    const a = S[i], b = S[i + 1];
+    const f = [[a.x, yc - a.b, gz], [b.x, yc - b.b, gz], [b.x, yc + b.b, gz], [a.x, yc + a.b, gz]];
+    g.solids.push({ pts: f, color: flatShade(f, SHELF), name, info });
+  }
+  // screens on the shelf, tilted up toward the helm: the helm's ahead of it, nav and the scanner either side
+  const x0 = S[0].x + 0.25, glow = [[80, 210, 150], [110, 190, 230], [230, 190, 110]];
+  [-1.5, 0.3, -3.1].forEach((y, k) => {
+    const w = 0.55, h = 0.34, lean = 0.22;
+    const q = [[x0 + 0.08, y - w / 2, gz + 0.01], [x0 + 0.08, y + w / 2, gz + 0.01], [x0 + 0.08 + lean, y + w / 2, gz + 0.01 + h], [x0 + 0.08 + lean, y - w / 2, gz + 0.01 + h]];
+    g.solids.push({ pts: q, color: pack([12, 18, 24]), name: 'Console screens', info: 'Helm, navigation and scanner readouts, along the shelf under the glass.' });
+    for (let row = 0; row < 4; row++) {
+      const t0 = 0.2 + row * 0.17, t1 = t0 + 0.07, len = 0.3 + ((k * 5 + row * 3) % 5) * 0.12;
+      const at = (t, s) => [x0 + 0.08 + lean * t - 0.018, y - w / 2 + 0.06 + (w - 0.12) * s, gz + 0.012 + h * t + 0.012];
+      g.solids.push({ pts: [at(t0, 0), at(t0, len), at(t1, len), at(t1, 0)], color: pack(glow[k]), name: 'Console screens', info: 'Helm, navigation and scanner readouts, along the shelf under the glass.' });
+    }
+  });
+  // the frame: an arch at the wall, one halfway out, and the tip
+  const arches = [S[0], S[Math.floor((S.length - 1) / 2)], S[S.length - 1]].filter((q, i, A) => A.indexOf(q) === i);
+  for (const q of arches) { const O = outline(q).map((p) => P(q, p)); for (let k = 0; k < O.length - 1; k++) for (const f of memberFaces(O[k], O[k + 1], 0.06)) g.solids.push({ pts: f, color: flatShade(f, FRAME), name, info }); }
+  // and fore and aft along it: the roof's edges, the shoulders, the center rib, the sill at the glass's foot
+  for (const k of [0, 1, 2, 3, 4, 5]) for (let i = 0; i < S.length - 1; i++) {
+    const a = P(S[i], outline(S[i])[k]), b = P(S[i + 1], outline(S[i + 1])[k]);
+    for (const f of memberFaces(a, b, k === 0 || k === 5 ? 0.08 : 0.045)) g.solids.push({ pts: f, color: flatShade(f, FRAME), name, info });
+  }
+  for (let i = 0; i < S.length - 1; i++) {
+    const top = (q) => [q.x, yc, Math.max(gz + 0.02, q.zt)];
+    for (const f of memberFaces(top(S[i]), top(S[i + 1]), 0.06)) g.solids.push({ pts: f, color: flatShade(f, FRAME), name, info });
+  }
+  void r;
+}
 function boxFaces(x, y, z) {
   const P = (i, j, k) => [x[i], y[j], z[k]];
   return [[P(0, 0, 0), P(1, 0, 0), P(1, 1, 0), P(0, 1, 0)], [P(0, 0, 1), P(1, 0, 1), P(1, 1, 1), P(0, 1, 1)], [P(0, 0, 0), P(1, 0, 0), P(1, 0, 1), P(0, 0, 1)],
@@ -166,6 +219,9 @@ export class WalkView {
         g.winPlates.push({ id: o.win.id, at, o, name: o.win.name, info: o.win.info });
       }
     }
+    // a raked canopy's nose beyond the forward wall: the console shelf along its floor, screens on it, and the frame of
+    // its glass, following the hull's own sections (so from the helm it's the nose you see from outside)
+    for (const o of r.openings.x1) if (o.kind === 'canopy' && o.nose) noseGeo(g, o.nose, r, th);
     // pony walls and rails, machinery
     for (const s of r.solids) {
       if (s.kind === 'pony' || s.kind === 'rail') { for (const f of boxFaces(s.x, s.y, s.z)) g.solids.push({ pts: f, color: flatShade(f, s.color === 'trim' ? mul(th.trim, 1.1) : s.color), name: s.kind === 'pony' ? 'Pony wall and rail' : 'Rail', info: 'Keeps people off the glass of the window bay.' }); continue; }

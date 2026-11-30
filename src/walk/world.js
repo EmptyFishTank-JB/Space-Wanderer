@@ -234,8 +234,18 @@ export function buildWorld(S, data) {
       if (r.x[1] < p.glass.x[0] - 0.01 || r.x[1] > p.glass.x[1] + 0.01) continue;
       const st = station(p.stations, r.x[1]);
       if (!st || r.z[0] < st.zk - 0.1 || r.z[1] > st.zt + 0.1) continue;
-      const z0 = Math.max(1.0, st.zk + p.glass.above - r.z[0]), z1 = r.h - 0.15;
-      if (z1 - z0 > 0.3) r.openings.x1.push({ kind: 'canopy', s0: 0.35, s1: r.y[1] - r.y[0] - 0.35, z0, z1, win: { id: `glass:${p.id}`, name: `${p.name || 'Canopy'} glazing`, info: 'The raked canopy, glazed from above the consoles to the roof.' } });
+      const z0 = Math.max(0.4, st.zk + p.glass.above - r.z[0]), z1 = r.h - 0.15;
+      if (z1 - z0 <= 0.3) continue;
+      // the nose beyond the wall: its sections out to its tip, for the console shelf along its floor and the canopy's
+      // frame (render.js), so the inside matches the hull's raked nose
+      const fore = Math.max(...p.stations.map((q) => q.x)), xs = [];
+      for (let x = r.x[1]; x < fore - 0.06; x += 0.5) xs.push(x);
+      xs.push(fore - 0.06);
+      const sections = xs.map((x) => ({ x, ...station(p.stations, x) })).filter((q) => q.zt > st.zk + p.glass.above + 0.05);
+      r.openings.x1.push({
+        kind: 'canopy', s0: 0.1, s1: r.y[1] - r.y[0] - 0.1, z0, z1, win: { id: `glass:${p.id}`, name: `${p.name || 'Canopy'} glazing`, info: 'The raked canopy over the nose, glazed from the console shelf to the roof.' },
+        nose: { profile: p.profile, y: p.y || 0, glassZ: st.zk + p.glass.above, sections },
+      });
     }
   }
 
