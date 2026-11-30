@@ -133,7 +133,14 @@ lights, and in the hangar deck plates with scuffs and stains, tall wall panels
 with lit control windows, and a grated ceiling.
 
 The hangar has the drum's own shape: an octagonal prism round the axis, its
-eight faces all floors, with three pads down each. They're numbered from the
+eight faces all floors. The pads are rectangles in three sizes: small
+(40×30 m), medium (80×50 m) and large (170×90 m). Each face has one large
+pad deepest in, two medium and two small nearest the tunnel, 40 in all.
+Every ship has a size class from its hull: the Linnet is small, the Kestrel
+and Courser medium, the survey ship large (the shipyard shows each ship's).
+Asking for a pad gets you the smallest free one your ship fits, and a pad
+too small turns you away. Each pad has its size letter and number painted
+on it and a chevron pointing out to the slot. They're numbered from the
 floor round to the ceiling, with floodlights down the seams between faces.
 There's no gravity in there, so a pad on the wall or the ceiling takes a ship
 as the floor's do. From your pad, other ships sit above you and on the walls

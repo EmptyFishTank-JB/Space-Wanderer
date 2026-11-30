@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
-import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR } from '../flight/world3d.js';
+import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
@@ -1766,7 +1766,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (c.fr.kind !== 'station' || !st) return p;
     const fr = stationFrame(st, session.scene.t), w = W(c).p, H = STATION.hangar;
     const loc = (x) => { const d = v3.sub(x, fr.c); return [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000]; };
-    const ok = (q) => (q[0] > H.x[0] + 12 && q[0] < H.x[1] - 8 && octR(q[1], q[2]) < H.A - 12) || (q[0] >= H.x[1] - 8 && q[0] < STATION.L / 2 + 400 && Math.abs(q[1]) < STATION.slotW / 2 - 6 && Math.abs(q[2]) < STATION.slotH / 2 - 4);
+    // (a craft on a pad is a few meters off its face: the camera may come that close too)
+    const ok = (q) => (q[0] > H.x[0] + 6 && q[0] < H.x[1] - 4 && octR(q[1], q[2]) < H.A - 2) || (q[0] >= H.x[1] - 8 && q[0] < STATION.L / 2 + 400 && Math.abs(q[1]) < STATION.slotW / 2 - 6 && Math.abs(q[2]) < STATION.slotH / 2 - 4);
+    if (ok(loc(p))) return p;
+    // through a face (or an end wall): slid back inside along it, its distance kept, rather than drawn in onto the craft
+    const q = loc(p);
+    if (q[0] < H.x[1] - 4) {
+      for (let it = 0; it < 3; it++) { const d = FACES[faceOf(q[1], q[2])], over = q[1] * d[1] + q[2] * d[2] - (H.A - 3); if (over > 0) { q[1] -= d[1] * over; q[2] -= d[2] * over; } }
+      q[0] = Math.max(H.x[0] + 7, q[0]);
+      if (ok(q)) return v3.add(fr.c, v3.mul(v3.add(v3.add(v3.mul(fr.f, q[0]), v3.mul(fr.r, q[1])), v3.mul(fr.u, q[2])), 0.001));
+    }
     for (let t = 1; t > 0.1; t -= 0.05) { const P = v3.add(w, v3.mul(v3.sub(p, w), t)); if (ok(loc(P))) return P; }
     return v3.add(w, v3.mul(v3.sub(p, w), 0.1));
   }

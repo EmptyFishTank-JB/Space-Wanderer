@@ -12,6 +12,7 @@
 // The fleet is kept with the pilot's record: one ship flown, the rest stored
 // at the ports where they were left, each with its own fuel, hull, outfit and
 // cargo. Buying or switching is done at a port. Pure: no DOM.
+import { sizeOf } from './world3d.js';
 import { SPEC } from './craft.js';
 
 export const SHIP_TYPES = {
@@ -50,6 +51,8 @@ export const SHIP_TYPES = {
   },
 };
 /** The ships a shipyard sells, cheapest first. */
+/** A ship type's size class (the pads it can use: 'S', 'M', 'L'), from its hull's footprint. */
+export const shipSize = (type) => sizeOf(type.spec.box[0] * 2, type.spec.box[1] * 2);
 export const FOR_SALE = Object.values(SHIP_TYPES).filter((t) => t.sold).sort((a, b) => a.price - b.price);
 export const typeOf = (id) => SHIP_TYPES[id] || SHIP_TYPES.survey;
 

@@ -245,24 +245,37 @@ export function stationClear(q, e = [20, 20, 20], type = 'drum', sup = null) {
 export const inDrum = (q, m = 0) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.max(Math.abs(q[1]), Math.abs(q[2]), (Math.abs(q[1]) + Math.abs(q[2])) * Math.SQRT1_2) < STATION.R * Math.cos(Math.PI / 8) - m;
 export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && octR(q[1], q[2]) < STATION.hangar.A;
 
-/** Pads with someone else's ship on them (never assigned), and the pads kept for you (traffic uses the rest). */
-export const PARKED = [3, 6, 7];
-export const GUEST = [1, 4];
+/** Pads with someone else's ship on them (never assigned), and the pads kept for you, large first (traffic uses the rest). */
+export const PARKED = [11, 18, 27, 37, 39];
+export const GUEST = [1, 6, 2, 7, 3, 8, 4, 9, 5, 10];
+/** The pads' sizes (m: along the axis, across the face), and the ships' size classes, small to large. */
+export const PAD_SIZES = { S: { len: 40, wid: 30, name: 'small' }, M: { len: 80, wid: 50, name: 'medium' }, L: { len: 170, wid: 90, name: 'large' } };
+export const SIZE_RANK = { S: 0, M: 1, L: 2 };
+/** A ship's size class from its footprint (m: length, width): the smallest pad it fits, a few meters to spare. */
+export const sizeOf = (len, wid) => (len <= PAD_SIZES.S.len - 4 && wid <= PAD_SIZES.S.wid - 4 ? 'S' : len <= PAD_SIZES.M.len - 4 && wid <= PAD_SIZES.M.wid - 4 ? 'M' : 'L');
+/** Whether a ship of a size can set down on a pad. */
+export const fitsPad = (size, pad) => SIZE_RANK[size] <= SIZE_RANK[pad.size];
 /**
- * The landing pads, all round the hangar: three down each of its eight faces, the floor's first, then the walls
- * either side of it, up to the ceiling. Each: { n, c: station-local center (m), up (unit: out of the pad toward the
- * axis, a docked craft's up), face, r }. There's no gravity in the hangar: a pad on the ceiling takes a ship as the
- * floor's do, and from yours, other ships sit above you and on the walls.
+ * The landing pads, all round the hangar: rectangles down each of its eight faces, one large, two medium and two small
+ * (deepest in the large, nearest the tunnel the small), the floor's first, then the walls either side of it, up to the
+ * ceiling. Each: { n, c: station-local center (m), up (unit: out of the pad toward the axis, a docked craft's up), face,
+ * size ('S' | 'M' | 'L'), len (along the axis), wid (across the face), r (half its diagonal) }. There's no gravity in the
+ * hangar: a pad on the ceiling takes a ship as the floor's do, and from yours, other ships sit above you and on the walls.
  */
 export const PADS = (() => {
   const out = [], A = STATION.hangar.A;
   let n = 1;
   for (const k of [6, 7, 5, 0, 4, 1, 3, 2]) {
     const d = FACES[k];
-    for (const x of [-330, -110, 110]) out.push({ n: n++, c: [x, d[1] * A, d[2] * A].map((v) => Math.round(v * 1000) / 1000), up: [0, -d[1], -d[2]], face: k, r: 85 });
+    for (const [x, size] of [[-360, 'L'], [-215, 'M'], [-120, 'M'], [-35, 'S'], [25, 'S']]) {
+      const { len, wid } = PAD_SIZES[size];
+      out.push({ n: n++, c: [x, d[1] * A, d[2] * A].map((v) => Math.round(v * 1000) / 1000), up: [0, -d[1], -d[2]], face: k, size, len, wid, r: Math.hypot(len, wid) / 2 });
+    }
   }
   return out;
 })();
+/** Whether a station-local point (rel: from the pad's center) lies over a pad's rectangle (margin m inside its edge). */
+export const overPad = (pad, rel, m = 0) => Math.abs(rel[0]) < pad.len / 2 - m && Math.abs(rel[1] * -pad.up[2] + rel[2] * pad.up[1]) < pad.wid / 2 - m;
 /** A pad's frame: x along the station's axis, t across the face, its up. */
 export const padFrame = (pad) => ({ x: [1, 0, 0], t: [0, -pad.up[2], pad.up[1]], up: pad.up });
 

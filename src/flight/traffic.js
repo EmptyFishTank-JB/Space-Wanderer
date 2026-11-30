@@ -6,7 +6,7 @@
 // charges and is gone. Each visit is a pure function of the session's time,
 // so there's nothing to step and nothing to save, and the pads are shared out
 // so no two ships (and not you) are given the same one at once. Pure: no DOM.
-import { v3, stationFrame, fromStation, PADS, PARKED, GUEST } from './world3d.js';
+import { v3, stationFrame, fromStation, PADS, PARKED, GUEST, sizeOf } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
 
 export const CLASSES = [
@@ -24,6 +24,8 @@ const ADJ = ['Quiet', 'Second', 'Patient', 'Late', 'Small', 'Lucky', 'Long', 'Br
 const NOUN = ['Ledger', 'Thought', 'Harvest', 'Margin', 'Kettle', 'Promise', 'Errand', 'Compass', 'Lantern', 'Anchor', 'Sparrow', 'Ration', 'Harbor', 'Orchard', 'Verdict', 'Bargain', 'Remedy', 'Tide'];
 export const SLOT_S = 150; // a new visit every two and a half minutes
 const POOL = PADS.filter((p) => !PARKED.includes(p.n) && !GUEST.includes(p.n)).map((p) => p.n); // traffic's pads; yours are kept clear
+/** The traffic's pads for each size of ship: the ones it fits, of its own size first (a small ship on a large pad only when it must). */
+const POOL_FOR = Object.fromEntries(['S', 'M', 'L'].map((sz) => [sz, POOL.filter((n) => PADS.find((p) => p.n === n).size === sz)]));
 // a visit's legs (s): in by supercruise, the approach to the pad, the stay, out to the drop point, the charge, away
 const T_SC = 55, T_APP = 150, T_OUT = 80, T_CH = 5, T_AWAY = 25;
 const STAY = [70, 130];
@@ -52,7 +54,7 @@ export function visit(sysId, k) {
   t.out = t.pad + stay; t.charge = t.out + T_OUT; t.away = t.charge + T_CH; t.gone = t.away + T_AWAY;
   const az = hash(h, 6) * Math.PI * 2, el = (hash(h, 7) - 0.5) * 0.6, az2 = hash(h, 8) * Math.PI * 2, el2 = (hash(h, 9) - 0.5) * 0.6;
   return {
-    k, id: `npc:${k}`, cls, name, callsign: `${cls.name.toUpperCase().slice(0, 2)}-${100 + Math.floor(hash(h, 10) * 900)}`, pad: POOL[mod(k, POOL.length)], t,
+    k, id: `npc:${k}`, cls, name, callsign: `${cls.name.toUpperCase().slice(0, 2)}-${100 + Math.floor(hash(h, 10) * 900)}`, pad: (POOL_FOR[sizeOf(cls.len, cls.wid)] || POOL)[mod(k, (POOL_FOR[sizeOf(cls.len, cls.wid)] || POOL).length)], t,
     from: [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)], fromKm: 3e5 + hash(h, 11) * 2.5e6,
     to: [Math.cos(el2) * Math.cos(az2), Math.cos(el2) * Math.sin(az2), Math.sin(el2)], toKm: 2e6,
   };
