@@ -62,7 +62,7 @@ test('the settlement levels its ground, gives you a pad, and you can land on it'
 test('supercruise burns fuel, and an empty tank drops you out', () => {
   const sc = sceneWith({ station: true });
   const c = makeCraft('ship', v3.add(sc.station.c, v3.mul(sc.station.axis, 30000)), sc.station.axis);
-  c.fuel = 0.01; c.mode = 'super'; c.sc = 1000; c.throttle = 0.5;
+  c.fuel = FUEL_SC * 10; c.mode = 'super'; c.sc = 1000; c.throttle = 0.5; // (ten seconds' worth of fuel)
   for (let i = 0; i < 200 && c.mode === 'super'; i++) flyStep(sc, c, I, 0.1);
   assert.equal(c.mode, 'normal');
   assert.match(c.msg, /Fuel exhausted/);

@@ -25,7 +25,7 @@ export const SPEC = {
 };
 export const CHARGE_S = 4;
 export const FUEL_CHARGE = 0.004; // of a tank, to charge the frame-shift drive
-export const FUEL_SC = 0.0009; // of a tank a second in supercruise: about 18 minutes on a full tank
+export const FUEL_SC = 0.0001; // of a tank a second in supercruise: nearly three hours on a full tank (the jumps are what drink it)
 export const MASS_LOCK_KM = 5;
 export const TANK_T = 64; // the ship's tank, as the voyage's own (t)
 export const JUMP_RANGE_LY = 36;
