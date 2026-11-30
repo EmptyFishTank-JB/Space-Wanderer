@@ -445,6 +445,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Holding B (or A, X, Y) long enough for the wheel never fires its own job on release; a quick press still does.
 - The chase view's free look turns round the craft's middle (its box's center), looking at it.
 - The galaxy map's "you" (Y, H) also zooms to about 10 ly out on the way back.
+- The shipyard ships' cockpits are whole (`shell`, cockpit.js): behind the glass, the floor, walls sloping in toward the roof as a hull's section does (frames every half meter), the roof back to a bulkhead behind you with its hatch and a light over it, side consoles at your elbows with screens angled up at you, an overhead panel of switches, the seat, and a footwell under the console. Free look round from the seat shows the cockpit all the way round, not space. The front screens stand up toward you over the console, either side of the scanner plate, so the HUD's radar doesn't cover them.
 - A station drew its hangar instead of its hull from some angles (it showed most beside an asteroid base): the renderer took you to be inside the drum when you were within a box round it, and a box takes in up to 340 m beyond the octagon's diagonal faces. It, and `inDrum`, use the octagon now.
 
 ### Still to come
