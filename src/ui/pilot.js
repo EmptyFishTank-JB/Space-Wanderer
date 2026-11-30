@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
-import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3 } from '../flight/world3d.js';
+import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
@@ -1757,8 +1757,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const w = W(c), bc = (c.spec && c.spec.boxC) || [0, 0, 0];
     const C = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, bc[0]), v3.mul(w.r, bc[1])), v3.mul(w.u, bc[2])), 0.001));
     const r1 = rotate3(w.r, w.u, L.yaw), turn = (v) => rotate3(rotate3(v, w.u, L.yaw), r1, -L.pitch);
-    const p = v3.add(C, turn(v3.sub(o.p, C))), up = turn(w.u), b = ortho(v3.sub(C, p), up);
+    const p = keepInside(c, v3.add(C, turn(v3.sub(o.p, C)))), up = turn(w.u), b = ortho(v3.sub(C, p), up);
     return { p, f: b.f, r: b.r, u: b.u };
+  }
+  /** A chase camera in the station's hangar (or its tunnel) kept inside it: drawn in toward the craft where it would be out through a wall. */
+  function keepInside(c, p) {
+    const st = session.scene.station;
+    if (c.fr.kind !== 'station' || !st) return p;
+    const fr = stationFrame(st, session.scene.t), w = W(c).p, H = STATION.hangar;
+    const loc = (x) => { const d = v3.sub(x, fr.c); return [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000]; };
+    const ok = (q) => (q[0] > H.x[0] + 12 && q[0] < H.x[1] - 8 && octR(q[1], q[2]) < H.A - 12) || (q[0] >= H.x[1] - 8 && q[0] < STATION.L / 2 + 400 && Math.abs(q[1]) < STATION.slotW / 2 - 6 && Math.abs(q[2]) < STATION.slotH / 2 - 4);
+    for (let t = 1; t > 0.1; t -= 0.05) { const P = v3.add(w, v3.mul(v3.sub(p, w), t)); if (ok(loc(P))) return P; }
+    return v3.add(w, v3.mul(v3.sub(p, w), 0.1));
   }
   function camera0(c, view) {
     const w = W(c);
@@ -1772,7 +1782,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (view === 'chase') {
       const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
       const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005;
-      const p = v3.add(w.p, v3.add(v3.mul(w.f, -back), v3.mul(w.u, up)));
+      const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(w.f, -back), v3.mul(w.u, up))));
       const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(w.f, back * 0.6)), p));
       const o = ortho(look, w.u);
       return { p, f: o.f, r: o.r, u: o.u };

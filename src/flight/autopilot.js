@@ -8,6 +8,7 @@
 // It steers the ship's attitude at a limited rate and flies by the same
 // thrusters and flight assist you do. Pure: no DOM.
 import { v3, rotate, stationFrame, STATION, PADS } from './world3d.js';
+const capV = (v, m) => Math.max(-m, Math.min(m, v));
 import { dirToWorld, dirFromWorld, inStation, toWorld } from './craft.js';
 
 const HOLD_M = 2600; // the hold point, out along the axis (m)
@@ -67,17 +68,22 @@ export function dockingStep(scene, c, dt) {
   if (c.undock) {
     c.ap = null;
     if (c.mode === 'docked') { c.throttle = 0; return { input: { ...input, up: 1 }, phase: 'LIFTING OFF' }; }
-    if (inSt && q[0] < STATION.hangar.x[1] - 40 && q[2] < STATION.hangar.z[0] + 45) {
+    // off the pad you were on (whichever face it's on), up from it along its up, then out to the axis and the slot
+    const own = PADS.find((p) => p.n === c.dock) || PADS.reduce((b, p) => (v3.len(v3.sub(q, p.c)) < v3.len(v3.sub(q, b.c)) ? p : b));
+    const hOwn = v3.dot(v3.sub(q, own.c), own.up);
+    if (inSt && q[0] < STATION.hangar.x[1] - 40 && hOwn < 45 && v3.len(v3.sub(v3.sub(q, own.c), v3.mul(own.up, hOwn))) < own.r) {
       phase = 'LIFTING OFF';
-      Object.assign(input, thrustFor(scene, c, [0, 0, 18], fr));
-      slew(c, ax([1, 0, 0]), ax([0, 0, 1]), TURN, dt);
+      Object.assign(input, thrustFor(scene, c, v3.mul(own.up, 18), fr));
+      slew(c, ax([1, 0, 0]), ax(own.up), TURN, dt);
       c.throttle = 0;
     } else if (inSt) {
       // square to the slot and turning with it, until clear of it
       phase = 'OUT THROUGH THE SLOT';
       const off = slew(c, ax([1, 0, 0]), ax([0, 0, 1]), TURN, dt);
       const lined = Math.abs(q[1]) < 25 && Math.abs(q[2]) < 10 && off < 0.08;
-      const v = [lined || q[0] < STATION.hangar.x[1] - 60 ? 70 : 0, -q[1] * 0.5, -q[2] * 0.5];
+      // in to the axis first (from a pad on a wall or the ceiling), then forward to the slot
+      const onAxis = Math.hypot(q[1], q[2]) < 80;
+      const v = [onAxis && (lined || q[0] < STATION.hangar.x[1] - 60) ? 70 : 0, capV(-q[1] * 0.5, 50), capV(-q[2] * 0.5, 50)];
       Object.assign(input, thrustFor(scene, c, v, fr));
     } else if (q[0] < CLEAR_M) {
       phase = 'CLEARING THE STATION';
@@ -89,7 +95,8 @@ export function dockingStep(scene, c, dt) {
   }
   if (!c.dock || c.mode !== 'normal') { c.ap = null; return null; }
   const pad = PADS.find((p) => p.n === c.dock);
-  const sit = pad.c[2] + c.spec.clear * 1000;
+  const sit = c.spec.clear * 1000; // (its height off the pad, on its gear)
+  const rel = v3.sub(q, pad.c), hPad = v3.dot(rel, pad.up), lat = v3.sub(rel, v3.mul(pad.up, hPad)); // where you are from the pad: up off it, and across it
   // the stages run forward, one into the next
   if (!c.ap) c.ap = !inSt && q[0] <= STATION.L / 2 + 60 && Math.max(Math.abs(q[1]), Math.abs(q[2])) > STATION.slotW / 2 ? 'clear' : 'approach';
   if (inSt && ['clear', 'approach', 'line', 'in'].includes(c.ap)) c.ap = 'tunnel';
@@ -124,16 +131,17 @@ export function dockingStep(scene, c, dt) {
     Object.assign(input, thrustFor(scene, c, [-50, -q[1] * 0.4, -q[2] * 0.4], fr));
     if (q[0] < STATION.hangar.x[1] - 80) c.ap = 'pad';
   } else if (c.ap === 'pad') {
+    // over to the pad, whichever face it's on: to a point 90 m off it, rolling so its up is yours
     phase = `TO PAD ${pad.n}`;
-    slew(c, ax([-1, 0, 0]), ax([0, 0, 1]), TURN, dt);
-    const over = [pad.c[0], pad.c[1], Math.max(sit, -110)];
+    slew(c, ax([-1, 0, 0]), ax(pad.up), TURN, dt);
+    const over = v3.add(pad.c, v3.mul(pad.up, Math.max(sit + 20, 90)));
     Object.assign(input, thrustFor(scene, c, toward(q, over, 60, 0.3), fr));
-    if (Math.hypot(q[0] - pad.c[0], q[1] - pad.c[1]) < 6) c.ap = 'down';
+    if (v3.len(lat) < 6) c.ap = 'down';
   } else {
     phase = 'SETTING DOWN';
-    slew(c, ax([-1, 0, 0]), ax([0, 0, 1]), TURN, dt);
+    slew(c, ax([-1, 0, 0]), ax(pad.up), TURN, dt);
     if (!c.gear) input.gear = true;
-    Object.assign(input, thrustFor(scene, c, [(pad.c[0] - q[0]) * 0.5, (pad.c[1] - q[1]) * 0.5, -Math.min(14, Math.max(2.5, (q[2] - sit) * 0.25))], fr));
+    Object.assign(input, thrustFor(scene, c, v3.add(v3.mul(lat, -0.5), v3.mul(pad.up, -Math.min(14, Math.max(2.5, (hPad - sit) * 0.25)))), fr));
   }
   return { input, phase };
 }

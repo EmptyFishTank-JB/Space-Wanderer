@@ -31,7 +31,15 @@ export function rotate(v, axis, a) {
 
 const G0 = 9.81;
 // sized for the ship (141 m long, 62 m across, 27 m deep): the slot takes it only turned square to it
-export const STATION = { R: 900, L: 1100, slotW: 200, slotH: 54, spin: (Math.PI * 2) / 75, hangar: { x: [-480, 400], y: [-330, 330], z: [-200, 200] }, tunnel: 150 };
+// the hangar inside: an octagonal prism round the axis, the drum's own shape (A: the distance from the axis to each face),
+// pads on every face; y and z are its bounds
+export const STATION = { R: 900, L: 1100, slotW: 200, slotH: 54, spin: (Math.PI * 2) / 75, hangar: { x: [-480, 400], A: 330, y: [-330, 330], z: [-330, 330] }, tunnel: 150 };
+/** The hangar's eight faces: each one's outward direction from the axis (station m: y right, z up); face 6 is the floor. */
+export const FACES = Array.from({ length: 8 }, (_, k) => [0, Math.cos((k * Math.PI) / 4), Math.sin((k * Math.PI) / 4)]);
+/** How far a point is out from the axis, as the octagon measures it (its distance to the nearest face's plane, from the axis). */
+export const octR = (y, z) => Math.max(Math.abs(y), Math.abs(z), (Math.abs(y) + Math.abs(z)) * Math.SQRT1_2);
+/** The face a point is over (its index in FACES), by its angle round the axis. */
+export const faceOf = (y, z) => ((Math.round(Math.atan2(z, y) / (Math.PI / 4)) % 8) + 8) % 8;
 const GIANT = ['gas_giant', 'ice_giant'];
 /** Has it ground to stand on (not a giant's clouds, not a star)? */
 export const solid = (b) => b.kind !== 'star' && !GIANT.includes(b.type);
@@ -213,7 +221,11 @@ export function fromStation(fr, q) { return v3.add(fr.c, v3.mul(v3.add(v3.add(v3
  * extents along the station's three axes (m), so a craft turned across the
  * slot doesn't fit through it.
  */
-export function stationClear(q, e = [20, 20, 20], type = 'drum') {
+/**
+ * Whether a craft is clear of the station (center q, half extents e along the station's axes; sup(d): how far the craft
+ * reaches along a direction d, when it's known: a craft tilted to a diagonal face reaches toward it by its own shape).
+ */
+export function stationClear(q, e = [20, 20, 20], type = 'drum', sup = null) {
   const { R, L, slotW, slotH, hangar, tunnel } = STATION;
   const [x, y, z] = q, [ex, ey, ez] = typeof e === 'number' ? [e, e, e] : e;
   // the drum's outline: an octagon of circumradius R, so its inner radius is R cos(22.5°)
@@ -224,22 +236,34 @@ export function stationClear(q, e = [20, 20, 20], type = 'drum') {
   const inSlot = ax < slotW / 2 - ey && az < slotH / 2 - ez;
   // the slot, down the tunnel into the hangar
   if (x > hangar.x[1] - ex - 1 && inSlot) return true;
-  return x > hangar.x[0] + ex && x < hangar.x[1] - ex && y > hangar.y[0] + ey && y < hangar.y[1] - ey && z > hangar.z[0] + ez && z < hangar.z[1] - ez;
+  // the hangar: clear of its back and front walls, and of each of its eight faces by the craft's reach toward it
+  if (x <= hangar.x[0] + ex || x >= hangar.x[1] - ex) return false;
+  const reach = sup || ((d) => Math.hypot(ey * d[1], ez * d[2]));
+  return FACES.every((d) => y * d[1] + z * d[2] < hangar.A - reach(d));
 }
 /** Inside the drum's outline, between its faces (the hangar, the tunnel, or the hull itself): its octagon, not a box round it (a box takes in 340 m beyond its diagonal faces). */
 export const inDrum = (q, m = 0) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.max(Math.abs(q[1]), Math.abs(q[2]), (Math.abs(q[1]) + Math.abs(q[2])) * Math.SQRT1_2) < STATION.R * Math.cos(Math.PI / 8) - m;
-export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.hangar.y[1] && Math.abs(q[2]) < STATION.hangar.z[1];
+export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && octR(q[1], q[2]) < STATION.hangar.A;
 
 /** Pads with someone else's ship on them (never assigned), and the pads kept for you (traffic uses the rest). */
 export const PARKED = [3, 6, 7];
 export const GUEST = [1, 4];
-/** The landing pads: on the hangar's floor (−z), in two rows of four. Each: { n, c: station-local center (m), r }. */
+/**
+ * The landing pads, all round the hangar: three down each of its eight faces, the floor's first, then the walls
+ * either side of it, up to the ceiling. Each: { n, c: station-local center (m), up (unit: out of the pad toward the
+ * axis, a docked craft's up), face, r }. There's no gravity in the hangar: a pad on the ceiling takes a ship as the
+ * floor's do, and from yours, other ships sit above you and on the walls.
+ */
 export const PADS = (() => {
-  const out = [];
-  const z = STATION.hangar.z[0];
+  const out = [], A = STATION.hangar.A;
   let n = 1;
-  for (const x of [-350, -150, 50, 250]) for (const y of [-170, 170]) out.push({ n: n++, c: [x, y, z], r: 85 });
+  for (const k of [6, 7, 5, 0, 4, 1, 3, 2]) {
+    const d = FACES[k];
+    for (const x of [-330, -110, 110]) out.push({ n: n++, c: [x, d[1] * A, d[2] * A].map((v) => Math.round(v * 1000) / 1000), up: [0, -d[1], -d[2]], face: k, r: 85 });
+  }
   return out;
 })();
+/** A pad's frame: x along the station's axis, t across the face, its up. */
+export const padFrame = (pad) => ({ x: [1, 0, 0], t: [0, -pad.up[2], pad.up[1]], up: pad.up });
 
 export { G0 };

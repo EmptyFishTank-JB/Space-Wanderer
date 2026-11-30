@@ -686,9 +686,9 @@ export class SpaceRenderer {
       } else if (p.kind === 'ext') { k = (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L)); c = mul(p.c, k); } // the front face floodlit round the slot
       else if (p.kind === 'glass') c = mul(p.c, 0.6);
       else {
-        // the hangar's own floodlights: floors bright, walls less, ceilings least
-        const nz = p.n ? p.n[2] : 0;
-        k = nz > 0.5 ? 1.15 : nz < -0.5 ? 0.7 : 0.9;
+        // the hangar's own floodlights: every face of it a floor (pads all round), the end walls a shade darker
+        const nx = p.n ? Math.abs(p.n[0]) : 0;
+        k = nx > 0.7 ? 0.82 : 1.05;
         c = mul(p.c, k);
         if (p.tag === 'padring' && o.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
       }

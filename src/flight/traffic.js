@@ -93,9 +93,12 @@ export function trafficAt(scene, t) {
   const drop = W([DROP_M, 0, 0]);
   const out = [];
   for (const v of visitsAt(scene.sys.id, t)) {
-    const pad = PADS.find((p) => p.n === v.pad), sit = pad.c[2] + v.cls.hgt / 2 + 2;
+    // the pad, whichever face of the hangar it's on: sitting on it, and hovering 120 m off it, along its up
+    const pad = PADS.find((p) => p.n === v.pad), U = pad.up, off = (h) => v3.add(pad.c, v3.mul(U, h));
+    const sit = off(v.cls.hgt / 2 + 2), hover = off(120);
     const o = { ...v, sc: false, flash: 0, thrust: 0.4 };
-    let local = null, face = [-1, 0, 0];
+    let local = null, face = [-1, 0, 0], up = [0, 0, 1];
+    const tilt = (k) => v3.norm(v3.add(v3.mul([0, 0, 1], 1 - k), v3.mul(U, k))); // rolling from the slot's up to the pad's
     if (t < v.t.app) {
       // in from hyperspace: far out, then down the well toward the station, fast and then slower and slower
       const u = (t - v.t.in) / T_SC, a = Math.log(v.fromKm / 6), f = (Math.exp(-a * u) - Math.exp(-a)) / (1 - Math.exp(-a));
@@ -106,18 +109,20 @@ export function trafficAt(scene, t) {
     } else if (t < v.t.pad) {
       const u = (t - v.t.app) / T_APP;
       o.phase = 'approach';
-      local = along([[0, [DROP_M, 0, 0]], [0.45, [900, 0, 0]], [0.62, [380, 0, 0]], [0.85, [pad.c[0], pad.c[1], -80]], [1, [pad.c[0], pad.c[1], sit]]], u);
+      local = along([[0, [DROP_M, 0, 0]], [0.45, [900, 0, 0]], [0.62, [380, 0, 0]], [0.85, hover], [1, sit]], u);
+      up = tilt(ease(Math.max(0, Math.min(1, (u - 0.62) / 0.23))));
       o.status = `on approach, pad ${v.pad}`;
     } else if (t < v.t.out) {
-      o.phase = 'docked'; o.thrust = 0; local = [pad.c[0], pad.c[1], sit];
+      o.phase = 'docked'; o.thrust = 0; local = sit; up = U;
       o.status = `docked, pad ${v.pad}`;
     } else if (t < v.t.charge) {
       const u = (t - v.t.out) / T_OUT;
       o.phase = 'out';
-      local = along([[0, [pad.c[0], pad.c[1], sit]], [0.14, [pad.c[0], pad.c[1], -80]], [0.3, [pad.c[0], pad.c[1], -80]], [0.55, [380, 0, 0]], [0.7, [900, 0, 0]], [1, [DROP_M, 0, 0]]], u);
-      // turning about in the hangar before heading out
-      const yaw = u < 0.14 ? 0 : u < 0.3 ? ease((u - 0.14) / 0.16) * Math.PI : Math.PI;
-      face = [-Math.cos(yaw), -Math.sin(yaw), 0];
+      local = along([[0, sit], [0.14, hover], [0.3, hover], [0.55, [380, 0, 0]], [0.7, [900, 0, 0]], [1, [DROP_M, 0, 0]]], u);
+      // turning about over its pad (round the pad's up) before heading out, and rolling back to the slot's up
+      const yaw = u < 0.14 ? 0 : u < 0.3 ? ease((u - 0.14) / 0.16) * Math.PI : Math.PI, side = v3.cross(U, [-1, 0, 0]);
+      face = v3.add(v3.mul([-1, 0, 0], Math.cos(yaw)), v3.mul(side, Math.sin(yaw)));
+      up = tilt(1 - ease(Math.max(0, Math.min(1, (u - 0.3) / 0.25))));
       o.status = 'departing';
     } else if (t < v.t.away) {
       o.phase = 'charging'; o.thrust = 0.2; local = [DROP_M, 0, 0]; face = [1, 0, 0];
@@ -130,7 +135,7 @@ export function trafficAt(scene, t) {
       Object.assign(o, basis(v.to, fr.u));
       o.status = 'outbound';
     }
-    if (local) { o.p = W(local); Object.assign(o, basis(Wd(face), fr.u)); }
+    if (local) { o.p = W(local); Object.assign(o, basis(Wd(face), Wd(up))); }
     o.host = host.id;
     out.push(o);
   }
