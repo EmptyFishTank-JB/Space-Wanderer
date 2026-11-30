@@ -13,7 +13,7 @@ const E = [30, 30, 12];
 test('every kind: the approach down the axis and the hangar are clear, the hull is not', () => {
   for (const id of STATION_TYPE_IDS) {
     for (let x = STATION.L / 2 + 40; x < 8000; x += 250) for (const [y, z] of [[0, 0], [120, 0], [-120, 0], [0, 60], [0, -60]]) assert.ok(stationClear([x, y, z], E, id), `${id}: the approach at ${x} m`);
-    for (const p of PADS) assert.ok(stationClear([p.c[0], p.c[1], p.c[2] + 40], E, id), `${id}: above pad ${p.n}`);
+    for (const p of PADS) assert.ok(stationClear(p.c.map((v, i) => v + p.up[i] * 40), E, id), `${id}: above pad ${p.n} (40 m off it, along its up)`);
     assert.ok(!stationClear([0, STATION.R * 0.95, 0], E, id), `${id}: the drum's hull`);
   }
 });

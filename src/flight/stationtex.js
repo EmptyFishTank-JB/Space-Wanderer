@@ -40,19 +40,35 @@ function mips(t) {
   return out;
 }
 
-/** Hull plating: panels laid like brick, seams, and on some panels a vent, a hatch, a warning band or a light. */
+/**
+ * Hull plating, at two scales: modules 32 texels square (64 m), each its own tone and kind, laid like brick, and
+ * plates within them. A module is plain plating, or carries a row of lit windows, a run of pipes, a radiator's slats,
+ * a vent, a service hatch, a warning band, a beacon; seams between plates, a lip on each, grime low down.
+ */
 function hull(base, seed, big = 16) {
-  return make(64, 64, (x, y) => {
-    const row = Math.floor(y / big), px = x + (row % 2) * (big / 2), col = Math.floor(px / big) % (64 / big);
-    const u = px % big, v = y % big, h = hash(seed, row * 31 + col);
-    let c = mul(base, 0.9 + 0.18 * hash(seed + 1, row * 31 + col));
-    if (u === 0 || v === 0) return mul(base, 0.7); // the seams
+  const M = 32;
+  return make(128, 128, (x, y) => {
+    const mr = Math.floor(y / M), mx = x + (mr % 2) * (M / 2), mc = Math.floor(mx / M) % (128 / M);
+    const mu = mx % M, mv = y % M, mh = hash(seed + 7, mr * 13 + mc);
+    const tone = 0.82 + 0.3 * hash(seed + 8, mr * 13 + mc);
+    let c = mul(base, tone);
+    if (mu === 0 || mv === 0) return mul(base, 0.6); // the modules' seams, deep
+    // the plates within the module
+    const u = mu % big, v = mv % big, ph = hash(seed, mr * 131 + mc * 17 + Math.floor(mu / big) * 5 + Math.floor(mv / big));
+    c = mul(c, 0.94 + 0.12 * ph);
+    if (u === 0 || v === 0) return mul(c, 0.78);
     if (u === 1 || v === 1) c = mul(c, 1.06); // a lit edge, the plate's lip
-    const kind = h < 0.18 ? 'vent' : h < 0.3 ? 'hatch' : h < 0.38 ? 'band' : h < 0.44 ? 'light' : 'plain';
-    if (kind === 'vent' && u >= 4 && u < 12 && v >= 5 && v < 11) return v % 2 ? mul(base, 0.42) : mul(base, 0.75);
-    if (kind === 'hatch' && u >= 4 && u <= 11 && v >= 4 && v <= 11) { if (u === 4 || u === 11 || v === 4 || v === 11) return mul(base, 0.62); if (u === 7 && v === 7) return AMBER; return mul(c, 0.94); }
-    if (kind === 'band' && v >= 6 && v < 9) return ((u + v) >> 1) % 2 ? YELLOW : BLACK;
-    if (kind === 'light' && u === big - 4 && v === 3) return [255, 90, 70];
+    const kind = mh < 0.14 ? 'windows' : mh < 0.26 ? 'pipes' : mh < 0.36 ? 'radiator' : mh < 0.46 ? 'vent' : mh < 0.54 ? 'hatch' : mh < 0.6 ? 'band' : mh < 0.66 ? 'light' : 'plain';
+    if (kind === 'windows' && mv >= 11 && mv <= 13 && mu >= 3 && mu <= M - 4 && mu % 4 !== 0) return hash(seed + 9, mr * 7 + mc * 3 + (mu >> 2)) < 0.72 ? (mv === 11 ? mix(WARM, [255, 255, 255], 0.3) : WARM) : mul(base, 0.3);
+    if (kind === 'windows' && (mv === 10 || mv === 14) && mu >= 3 && mu <= M - 4) return mul(base, 0.55);
+    if (kind === 'pipes' && (mv === 8 || mv === 9 || mv === 20 || mv === 21)) return mv % 2 ? mul(base, 0.62) : mul(base, 1.18);
+    if (kind === 'pipes' && (mv === 10 || mv === 22) && mu % 8 === 3) return mul(base, 0.45); // the brackets
+    if (kind === 'radiator' && mv >= 4 && mv < M - 4 && mu >= 4 && mu < M - 4) return mu % 3 === 0 ? mul(base, 0.5) : mul(mix(base, [170, 176, 190], 0.4), 1.05);
+    if (kind === 'vent' && mu >= 8 && mu < 24 && mv >= 10 && mv < 22) return mv % 2 ? mul(base, 0.4) : mul(base, 0.74);
+    if (kind === 'hatch' && mu >= 9 && mu <= 22 && mv >= 9 && mv <= 22) { if (mu === 9 || mu === 22 || mv === 9 || mv === 22) return mul(base, 0.58); if (mu === 15 && mv === 15) return AMBER; return mul(c, 0.92); }
+    if (kind === 'band' && mv >= 13 && mv < 18) return ((mu + mv) >> 1) % 2 ? YELLOW : BLACK;
+    if (kind === 'light' && mu === M - 5 && (mv === 4 || mv === M - 5)) return [255, 90, 70];
+    if (kind === 'light' && mu === 4 && mv === 4) return [120, 255, 150];
     // grime: a little darker low on each plate, and specks
     if (hash(seed + 2, x * 67 + y) < 0.06) c = mul(c, 0.9);
     return mul(c, 1 - 0.08 * (v / big));

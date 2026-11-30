@@ -12,7 +12,7 @@
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
-import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION } from './world3d.js';
+import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame } from './world3d.js';
 
 export const C_KMS = 299792.458;
 // box: half extents (m) along fore, starboard, up; boxC: the box's center off the craft's origin (m);
@@ -256,7 +256,8 @@ export function flyStep(scene, c, input, dt) {
   if (!sameFrame(want, c.fr) && c.mode !== 'landed' && c.mode !== 'docked') rehome(scene, c, want);
   if (input.gear) { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); }
   if (c.mode === 'docked') {
-    if (input.launch || input.up > 0 || c.throttle > 0.05) { c.mode = 'normal'; c.v = [0, 0, 0.012]; c.dock = null; say(c, 'Launching: up off the pad, then out through the slot', 4); }
+    if (input.launch || input.up > 0 || c.throttle > 0.05) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); c.dock = null; // (up off the pad: its own up, whichever face it's on)
+      say(c, 'Launching: up off the pad, then out through the slot', 4); }
     else return;
   }
   if (c.mode === 'landed') {
@@ -296,9 +297,14 @@ export function flyStep(scene, c, input, dt) {
   turn(c, c.r, -c.rot[0] * dt); turn(c, c.u, c.rot[1] * dt); turn(c, c.f, -c.rot[2] * dt);
   // inside a station, flight assist's rotational correction: let go of pitch and roll and the ship levels itself
   // to the station (it turns with it already, in its frame), so it lines up with the tunnel and the pads
-  if (c.fr.kind === 'station' && c.mode === 'normal' && !faOff && c.rotCorr !== false && Math.abs(input.pitch || 0) < 0.05 && Math.abs(input.roll || 0) < 0.05 && Math.abs(c.f[2]) < 0.9) {
-    const ax = v3.cross(c.u, [0, 0, 1]), sn = v3.len(ax);
-    if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
+  // (to the slot, near the axis and in the tunnel; out over a face of the hangar, to that face, its pads' up)
+  if (c.fr.kind === 'station' && c.mode === 'normal' && !faOff && c.rotCorr !== false && Math.abs(input.pitch || 0) < 0.05 && Math.abs(input.roll || 0) < 0.05) {
+    const Q = c.p.map((x) => x * 1000), axial = !inHangar(Q) || Q[0] > STATION.hangar.x[1] - 160 || octR(Q[1], Q[2]) < 150;
+    const up = axial ? [0, 0, 1] : v3.mul(FACES[faceOf(Q[1], Q[2])], -1);
+    if (Math.abs(v3.dot(c.f, up)) < 0.9) {
+      const ax = v3.cross(c.u, up), sn = v3.len(ax);
+      if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
+    }
   }
   if (c.mode === 'super' && c.fuel !== undefined) {
     c.fuel = Math.max(0, c.fuel - FUEL_SC * (S.fuelK ?? 1) * dt);
@@ -393,18 +399,26 @@ const boxCenter = (c, p) => { const o = c.spec.boxC; return v3.add(p, v3.mul(v3.
 /** Where a craft is in the station's own frame (m), and its half extents along the station's axes. */
 export function inStation(scene, c) {
   const st = scene.station, fr = stationFrame(st, scene.t);
-  if (c.fr.kind === 'station') return { q: boxCenter(c, c.p).map((x) => x * 1000), e: extentsAlong(c, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]), fr };
+  if (c.fr.kind === 'station') return { q: boxCenter(c, c.p).map((x) => x * 1000), e: extentsAlong(c, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]), fr, sup: reachOf(c, c.f, c.r, c.u) };
   const W = boxCenter({ ...c, f: dirToWorld(scene, c.fr, c.f), r: dirToWorld(scene, c.fr, c.r), u: dirToWorld(scene, c.fr, c.u) }, toWorld(scene, c.fr, c.p));
   const d = v3.mul(v3.sub(W, fr.c), 1000);
   const F = dirToWorld(scene, c.fr, c.f), R = dirToWorld(scene, c.fr, c.r), U = dirToWorld(scene, c.fr, c.u);
-  return { q: [v3.dot(d, fr.f), v3.dot(d, fr.r), v3.dot(d, fr.u)], e: extentsAlong({ ...c, f: F, r: R, u: U }, [fr.f, fr.r, fr.u]), fr };
+  const inSt = (v) => [v3.dot(v, fr.f), v3.dot(v, fr.r), v3.dot(v, fr.u)];
+  return { q: inSt(d), e: extentsAlong({ ...c, f: F, r: R, u: U }, [fr.f, fr.r, fr.u]), fr, sup: reachOf(c, inSt(F), inSt(R), inSt(U)) };
 }
+/** How far a craft reaches from its middle along a direction d (station terms), by its hull (an ellipsoid in its box): f, r, u its axes there. */
+const reachOf = (c, f, r, u) => { const [hl, hw, hh] = c.spec.box; return (d) => Math.hypot(hl * v3.dot(f, d), hw * v3.dot(r, d), hh * v3.dot(u, d)); };
+/** Whether a craft (center q, its reach) is into a ship parked on its pad (each one solid, in its pad's own frame). */
+const parkedHit = (q, sup) => PARKED.some((n) => {
+  const p = PADS.find((x) => x.n === n), F = padFrame(p), rel = v3.sub(q, p.c);
+  return Math.abs(rel[0]) < 55 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < 25 + sup(F.t) && v3.dot(rel, F.up) < 30 + sup(F.up);
+});
 
 /** Whether a craft (in the station's frame) is clear of the walls and the ships parked on their pads. */
 function clearInside(scene, c) {
-  const { q, e } = inStation(scene, c);
-  if (!stationClear(q, e, scene.station.type)) return false;
-  return !PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
+  const { q, e, sup } = inStation(scene, c);
+  if (!stationClear(q, e, scene.station.type, sup)) return false;
+  return !parkedHit(q, sup);
 }
 /**
  * Inside the station, touching a wall: slide along it. Whatever part of the move along the station's axes
@@ -439,10 +453,10 @@ function slideInside(scene, c, prev) {
 function stationContact(scene, c, prev) {
   const st = scene.station;
   if (c.fr.kind !== 'station' && v3.len(v3.sub(toWorld(scene, c.fr, c.p), st.c)) > Math.max(2.5, stationReach(st) + 0.3)) return;
-  const { q, e } = inStation(scene, c);
+  const { q, e, sup } = inStation(scene, c);
   // the ships parked on their pads are solid too
-  const parked = c.fr.kind === 'station' && PARKED.some((n) => { const p = PADS.find((x) => x.n === n); return Math.abs(q[0] - p.c[0]) < 55 + e[0] && Math.abs(q[1] - p.c[1]) < 25 + e[1] && q[2] - p.c[2] < 30 + e[2]; });
-  if (!stationClear(q, e, st.type) || parked) {
+  const parked = c.fr.kind === 'station' && parkedHit(q, sup);
+  if (!stationClear(q, e, st.type, sup) || parked) {
     if (c.fr.kind === 'station') return slideInside(scene, c, prev);
     // struck the hull or the slot's frame: back off, bounce, a jolt
     c.impact = Math.max(c.impact || 0, v3.len(c.v) * 1000);
@@ -454,21 +468,29 @@ function stationContact(scene, c, prev) {
   if (c.fr.kind !== 'station' && q[0] < STATION.L / 2 - 5 && inSlot) { rehome(scene, c, { kind: 'station' }); say(c, `Entering ${st.name}`, 2); }
   else if (c.fr.kind === 'station' && q[0] > STATION.L / 2 + 60) { rehome(scene, c, openFrame(scene, toWorld(scene, c.fr, c.p))); say(c, `Clear of ${st.name}`, 2); }
   // a pad: gear down, slow, level, on your assigned pad
+  // (whichever face it's on: a pad's "level" is its own up, toward the axis)
   if (c.fr.kind === 'station' && inHangar(q)) {
-    const P = c.p.map((x) => x * 1000), floorZ = STATION.hangar.z[0] + c.spec.clear * 1000;
-    const pad = PADS.find((p) => Math.hypot(P[0] - p.c[0], P[1] - p.c[1]) < p.r);
-    const above = P[2] - floorZ;
-    if (above < 0.6) {
-      const vs = -c.v[2] * 1000;
-      if (pad && pad.n === c.dock && c.gear && vs < 4 && c.u[2] > 0.85) {
+    const P = c.p.map((x) => x * 1000), clear = c.spec.clear * 1000;
+    let pad = null, h = 0;
+    for (const p of PADS) {
+      const rel = v3.sub(P, p.c), hp = v3.dot(rel, p.up);
+      if (hp < -5 || hp > clear + 40) continue;
+      if (v3.len(v3.sub(rel, v3.mul(p.up, hp))) < p.r && (!pad || hp < h)) { pad = p; h = hp; }
+    }
+    const above = pad ? h - clear : 99;
+    if (pad && above < 0.6) {
+      const vs = -v3.dot(c.v, pad.up) * 1000;
+      if (pad.n === c.dock && c.gear && vs < 4 && v3.dot(c.u, pad.up) > 0.85) {
         c.mode = 'docked'; c.v = [0, 0, 0];
-        c.p = [c.p[0], c.p[1], floorZ / 1000];
-        const b = ortho([c.f[0], c.f[1], 0], [0, 0, 1]); c.f = b.f; c.r = b.r; c.u = b.u;
+        c.p = v3.sub(P, v3.mul(pad.up, above)).map((x) => x / 1000);
+        const b = ortho(v3.sub(c.f, v3.mul(pad.up, v3.dot(c.f, pad.up))), pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
         say(c, `Docked: pad ${pad.n}, ${st.name}`, 6);
       } else {
-        c.p = [c.p[0], c.p[1], (floorZ + 0.6) / 1000]; c.v = [c.v[0] * 0.6, c.v[1] * 0.6, Math.abs(c.v[2]) * 0.2];
+        c.p = v3.add(P, v3.mul(pad.up, 0.6 - above)).map((x) => x / 1000);
+        const vn = v3.dot(c.v, pad.up);
+        c.v = v3.add(v3.mul(v3.sub(c.v, v3.mul(pad.up, vn)), 0.6), v3.mul(pad.up, Math.abs(vn) * 0.2));
         if (vs > 6) c.shake = 0.4;
-        say(c, !c.dock ? 'No pad assigned: request docking (G)' : pad && pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !pad ? `Set down on pad ${c.dock}` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast or not level', 2);
+        say(c, !c.dock ? 'No pad assigned: request docking (G)' : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
       }
     }
   }
@@ -630,8 +652,8 @@ export function placeOnGround(scene, c, bodyId, nBody, heading = [1, 0, 0]) {
 export function placeOnPad(scene, c, n = 1) {
   const pad = PADS.find((p) => p.n === n) || PADS[0];
   c.fr = { kind: 'station' };
-  c.p = [pad.c[0] / 1000, pad.c[1] / 1000, (pad.c[2] + c.spec.clear * 1000) / 1000];
-  const o = ortho([1, 0, 0], [0, 0, 1]); c.f = o.f; c.r = o.r; c.u = o.u;
+  c.p = v3.add(pad.c, v3.mul(pad.up, c.spec.clear * 1000)).map((x) => x / 1000);
+  const o = ortho([1, 0, 0], pad.up); c.f = o.f; c.r = o.r; c.u = o.u;
   c.v = [0, 0, 0]; c.mode = 'docked'; c.dock = pad.n; c.gear = true; c.throttle = 0;
 }
 

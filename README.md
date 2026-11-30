@@ -132,6 +132,18 @@ and warning bands, hazard stripes round the slot, a ribbed tunnel with guide
 lights, and in the hangar deck plates with scuffs and stains, tall wall panels
 with lit control windows, and a grated ceiling.
 
+The hangar has the drum's own shape: an octagonal prism round the axis, its
+eight faces all floors, with three pads down each. They're numbered from the
+floor round to the ceiling, with floodlights down the seams between faces.
+There's no gravity in there, so a pad on the wall or the ceiling takes a ship
+as the floor's do. From your pad, other ships sit above you and on the walls
+round you. Your pad might be on a wall: roll to match it (flight assist
+levels you to the face you're over), set down square to it, and lift off the
+same way. The docking computer flies you to any of them. Outside, the hull
+is plated in modules of different tones, some with rows of lit windows, pipe
+runs, radiators, vents or hatches. Along the drum's sides are equipment
+housings, radiator fins and masts with beacons.
+
 Every station docks by that drum, but what's built round it is its own, and
 the stations come in eight kinds (`src/flight/stationtypes.js`), each an
 original take on a kind of station people know:
