@@ -53,6 +53,7 @@ import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh } from '../flight/models.js';
 import { shipModel } from '../render/hull3d.js';
 import { say } from '../aliens/speech.js';
+import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
@@ -533,7 +534,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!look || look.kind !== 'person' || !look.npc || look.dist >= 3 || !(look.npc.lines || []).length) return;
     const q = look.npc;
     out.push({ key: 'E', label: `TALK TO ${q.name.split(',')[0].toUpperCase()}`, run: () => {
-      q.said = ((q.said ?? -1) + 1) % q.lines.length; walk.say(`${q.name.split(',')[0]}: "${q.lines[q.said]}"`, 6);
+      q.said = ((q.said ?? -1) + 1) % q.lines.length;
+      // in their own tongue, unless you've the Parley (or they're human)
+      const who = q.name.split(',')[0], h = heard(profile, q.alien && q.alien.species, q.lines[q.said]);
+      if (h.heard) walk.say(`${who}: "${h.text}"`, 6);
+      else walk.say(`${who}, in ${h.tongue}: "${h.text}" (You don't follow a word. An outfitter sells a translator, the ${PARLEY.name}.)`, 7);
       // they stop (a walker on their rounds too) and turn to you while they talk
       const t = performance.now() / 1000; q.talk = q.talk && q.talk.until > t ? { ...q.talk, until: t + 6 } : { start: t, until: t + 6 };
     } });
@@ -552,7 +557,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (!spend(profile, 15)) return walk.say('"Credit\'s no good here till you\'ve got some."', 3);
       const sc = session.scene, pick = sc.bodies[1 + Math.floor(Math.random() * Math.max(1, sc.bodies.length - 1))];
       const rumor = [`Heard there's salvage drifting off ${pick ? pick.name : 'the outer worlds'}. Pirates heard too.`, `A courier went missing between here and ${sc.bases[0] ? sc.bases[0].name : 'the next system'}.`, 'The patrols are short-handed this month. Watch yourself out past the station.', `They're paying well for survey runs out to ${pick ? pick.name : 'the giants'}.`][Math.floor(Math.random() * 4)];
-      save(); walk.say(`You drink. The bartender leans in: "${rumor}"`, 7);
+      // a bartender of the other peoples tells it in their own tongue, unless you've the Parley
+      const bt = (walk.here.world.npcs || []).find((q) => q.role === 'bartender'), h = heard(profile, bt && bt.alien && bt.alien.species, rumor);
+      save(); walk.say(h.heard ? `You drink. The bartender leans in: "${h.text}"` : `You drink. The bartender leans in and says, in ${h.tongue}: "${h.text}" You nod as if you follow.`, 7);
     } });
     return out;
   }
@@ -2482,6 +2489,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(rows.length - 1, panel.sel + 1);
       else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].personal) { note(buyParley(profile)); save(); }
       else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); session.ship.ammo = null; applyShip(session.ship); save(); }
       return;
     }

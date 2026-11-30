@@ -6,6 +6,7 @@
 // refueling and repairs, your record, and launching). Drawn into the 320×180
 // frame in the pixel font; the controller keeps the selection.
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01 } from '../render/gfx.js';
+import { PARLEY } from '../aliens/tongue.js';
 import { typePalette, drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
 import { backdrop } from '../render/ui.js';
@@ -507,7 +508,8 @@ const PLAN_DAYS = 14; // (as src/flight/finance.js has it)
 export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'CONCOURSE', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile, mounts = 4) {
-  const rows = [];
+  // first, what's yours rather than the ship's: the translator
+  const rows = [{ slot: 'personal', ...PARLEY, fitted: !!profile.translator, personal: true }];
   for (const [slot, opts] of Object.entries(OUTFIT)) {
     if (/^util(\d)$/.test(slot) && +slot.slice(4) > mounts) continue; // the ship's own number of utility mounts
     for (const o of opts) rows.push({ slot, ...o, fitted: ((profile.outfit || {})[slot] || opts[0].id) === o.id });
@@ -583,13 +585,13 @@ export function drawServices(ctx, svc, ui) {
     rows.slice(top, top + 10).forEach((it, i) => {
       const on = ui.focus === 'list' && top + i === ui.sel, y = Y + i * 8;
       if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
-      text(ctx, `${SLOT_NAMES[it.slot].toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
-      const r = it.fitted ? 'FITTED' : it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK';
+      text(ctx, `${(SLOT_NAMES[it.slot] || 'Personal').toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
+      const r = it.fitted ? (it.personal ? 'OWNED' : 'FITTED') : it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK';
       text(ctx, r, X + 240 - textWidth(r), y, it.fitted ? GREEN : AMBER);
     });
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
-    text(ctx, ui.focus === 'list' ? 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)' : 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE', X, Y + 136, AMBER);
+    text(ctx, ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : it && it.personal ? (it.fitted ? 'YOURS: IT GOES WHEREVER YOU GO, WHATEVER YOU FLY' : 'ENTER BUY IT (YOURS, WHATEVER SHIP YOU FLY)') : 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)', X, Y + 136, AMBER);
   } else if (tab === 'CARTOGRAPHICS') {
     if (!svc.carto) text(ctx, 'NO CARTOGRAPHERS AT A SETTLEMENT: A STATION HAS THEM', X, Y, DIM);
     else {
