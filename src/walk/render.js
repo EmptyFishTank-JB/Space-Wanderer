@@ -37,7 +37,7 @@ function wrapText(s, n) {
   if (cur) out.push(cur);
   return out;
 }
-import { drawSpaceScene } from '../render/celestial.js';
+import { drawSpaceScene, FOCAL } from '../render/celestial.js';
 import { drawSurfaceScene } from '../render/terrain.js';
 import { renderShip } from '../render/hull3d.js';
 import { travelerPose } from '../render/actor.js';
@@ -412,7 +412,7 @@ export class WalkView {
     // and for the people of the place as they come to them (a step and a half off)
     const npcs = this.world.npcs || [], near = (d) => npcs.some((q) => q.at && Math.hypot(q.at[0] - d.at[0], q.at[1] - d.at[1]) < 1.5);
     for (const d of this.world.doors) {
-      const want = d.wantOpen || (d.simHatch && cycling.has(d.simHatch)) || near(d) ? 1 : 0;
+      const want = (d.wantOpen && !d.locked) || (d.simHatch && cycling.has(d.simHatch)) || near(d) ? 1 : 0; // (a locked door opens only for whoever has the key)
       d.open += Math.sign(want - d.open) * Math.min(Math.abs(want - d.open), dt * 2.4);
     }
     for (const s of this.world.shafts) {
@@ -572,6 +572,8 @@ export class WalkView {
       const box = (u0, u1, zz0, zz1) => { for (const f of boxFaces([0, 1], [0, 1], [0, 1])) { const pts = f.map(([a, b, c]) => P(a ? u1 : u0, b ? dep : -dep, c ? zz1 : zz0)); R.poly(pts, null, { color: flatShade(pts, [36, 38, 42], lit) }, dt2); } };
       const DH = this.world.doorH || DOOR_H;
       box(-hw - 0.09, -hw, 0, DH); box(hw, hw + 0.09, 0, DH); box(-hw - 0.09, hw + 0.09, DH, DH + 0.09);
+      // a door with a lock: a lamp over it on both faces, red while it's locked, green once it isn't
+      if (d.lock) for (const v of [-dep - 0.004, dep + 0.004]) R.poly([P(-0.14, v, DH + 0.015), P(0.14, v, DH + 0.015), P(0.14, v, DH + 0.075), P(-0.14, v, DH + 0.075)], null, { color: pack(d.locked ? [255, 60, 40] : [80, 240, 120]) }, dt2);
       // the threshold: deck plate across the wall's thickness, so there's no gap underfoot
       R.poly([P(-hw, -dep, 0.004), P(hw, -dep, 0.004), P(hw, dep, 0.004), P(-hw, dep, 0.004)], null, { color: pack(mul([70, 72, 78], lit)) }, dt2);
       if (d.lift) {
@@ -613,6 +615,9 @@ export class WalkView {
     }
     // people, where the sim has them
     this.drawPeople(state, data, t, tracker, m.pos, vis, walker, tg);
+    // things standing in a site's rooms (src/walk/site.js), and the shots and blasts of a fight
+    if (this.world.props) this.props(vis, state, t, tg);
+    if (this.fx && this.fx.length) this.drawFx(t);
 
     // ── compose: what's outside, the hull, then the interior over both ──
     if (walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
@@ -707,6 +712,15 @@ export class WalkView {
       const a = [at[0] - camR[0] * hw, at[1] - camR[1] * hw, at[2]], b = [at[0] + camR[0] * hw, at[1] + camR[1] * hw, at[2]];
       R.poly([a, b, [b[0], b[1], at[2] + hh], [a[0], a[1], at[2] + hh]], [[0, spr.h], [spr.w, spr.h], [spr.w, 0], [0, 0]], { tex: spr, shade: 0.95 }, tg(info));
     };
+    // someone fallen: their picture laid flat on the floor along the way they faced
+    const lying = (q, at, yaw, info) => {
+      const rec = q.person || q.alien, m = modelOf(rec), f = [Math.cos(yaw), Math.sin(yaw)], s = [-f[1], f[0]];
+      const spr = spriteOf(m, viewFor(yaw, [f[0], f[1]]), 0, 0);
+      if (!spr) return;
+      const hw = spr.w / APPM / 2, hh = spr.h / APPM, z = at[2] + 0.06, o = [at[0] - f[0] * hh * 0.5, at[1] - f[1] * hh * 0.5];
+      const a = [o[0] - s[0] * hw, o[1] - s[1] * hw, z], b = [o[0] + s[0] * hw, o[1] + s[1] * hw, z];
+      R.poly([a, b, [b[0] + f[0] * hh, b[1] + f[1] * hh, z], [a[0] + f[0] * hh, a[1] + f[1] * hh, z]], [[0, spr.h], [spr.w, spr.h], [spr.w, 0], [0, 0]], { tex: spr, shade: 0.62 }, tg(info));
+    };
     // the people of a place that isn't the ship: a station's concourse, standing about or walking its rooms
     if (this._roomsOf !== this.world) { this._roomsOf = this.world; this._roomList = Object.values(this.world.rooms); }
     const roomList = this._roomList;
@@ -743,6 +757,12 @@ export class WalkView {
         continue;
       }
       if (!inView.has(q.room)) continue;
+      if (q.live && (q.person || q.alien)) {
+        const info = { kind: 'person', name: q.name, sub: q.live.down ? (q.live.down === 'dead' ? 'Dead' : 'Out cold') : q.sub, info: q.info, npc: q };
+        if (q.live.down) lying(q, q.at, q.yaw || 0, info);
+        else alienCard(q, q.at, q.yaw ?? 0, q.live.moving ? q.live.stride : null, info);
+        continue;
+      }
       if (q.person || q.alien) {
         // standing: turned the way its room runs, as a human there would be (or as it was told to face)
         const ax = this.world.rooms[q.room].axis || [1, 0];
@@ -776,6 +796,86 @@ export class WalkView {
       const r = this.world.rooms[q.pos.room];
       const k = { pose: q.moving ? 'walk' : 'stand', facing: q.dir || -1, phase: q.pos.x * 3, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair, suited: q.state === 'at_lock' };
       sprite(roomPoint(r, q.pos.x, 1.1), k, { kind: 'person', name: q.name, sub: `Prisoner · pilot of a ${q.cls}`, info: q.doing }, false, r.axis);
+    }
+  }
+
+  /** A site's things: the job's case, terminal or reactor housing, the keycard locker, the alarm panel, the caches (each a box, a lit band round it). */
+  props(vis, state, t, tg) {
+    const R = this.raster, inView = new Set(vis.rooms.map((r) => r.id));
+    for (const p of this.world.props) {
+      if (!inView.has(p.room) || p.gone) continue;
+      const r = this.world.rooms[p.room], lit = 0.12 + 0.88 * this.light(state, r, t).L;
+      const [sx, sy, sz] = p.size, x = [p.at[0] - sx / 2, p.at[0] + sx / 2], y = [p.at[1] - sy / 2, p.at[1] + sy / 2], z0 = r.z[0];
+      const tag = tg({ kind: 'prop', prop: p, name: p.name, sub: r.name, info: p.info });
+      for (const f of boxFaces(x, y, [z0, z0 + sz])) R.poly(f, null, { color: flatShade(f, p.color, lit) }, tag);
+      // its lit band (a screen, the housing's glow, a cache's stencil)
+      const glow = p.kind === 'reactor' ? [255, 150 + 60 * Math.sin(t * 3), 60] : p.kind === 'console' ? [255, 70, 50] : p.kind === 'terminal' ? [90, 220, 255] : p.kind === 'case' ? [255, 220, 120] : p.kind === 'locker' ? [120, 200, 255] : [200, 200, 160];
+      const e = 0.006, b0 = z0 + sz * 0.72, b1 = z0 + sz * 0.8;
+      for (const f of boxFaces([x[0] - e, x[1] + e], [y[0] - e, y[1] + e], [b0, b1]).slice(2)) R.poly(f, null, { color: pack(p.lit === false ? mul(glow, 0.3) : glow) }, tag);
+    }
+  }
+
+  /** The fight's flashes, into the frame with its depth: tracers, blasts, grenades in the air. view.fx: [{ kind, ... }]. */
+  drawFx(t) {
+    const R = this.raster, wpx = R.w, hpx = R.h;
+    const plot = (x, y, z, c) => { x |= 0; y |= 0; if (x < 0 || y < 0 || x >= wpx || y >= hpx) return; const i = y * wpx + x; if (1 / z >= R.depth[i] - 1e-4) { R.color[i] = c; } };
+    const near = (p, q) => {
+      // clip a segment to the eye's near side, in view space, and project its ends
+      let a = R.view(p), b = R.view(q);
+      if (a[2] < 0.06 && b[2] < 0.06) return null;
+      if (a[2] < 0.06) { const k = (0.06 - a[2]) / (b[2] - a[2]); a = a.map((v, i) => v + (b[i] - v) * k); }
+      if (b[2] < 0.06) { const k = (0.06 - b[2]) / (a[2] - b[2]); b = b.map((v, i) => v + (a[i] - v) * k); }
+      const pr = (v) => ({ x: wpx / 2 + (FOCAL * v[0]) / v[2], y: hpx / 2 - (FOCAL * v[1]) / v[2], z: v[2] });
+      return [pr(a), pr(b)];
+    };
+    for (const e of this.fx) {
+      const age = t - e.t0;
+      if (e.kind === 'tracer') {
+        // a short bright streak running down the shot, there and gone in a tenth of a second
+        const life = 0.1, u = age / life;
+        if (u >= 1.3) continue;
+        const L = Math.hypot(e.b[0] - e.a[0], e.b[1] - e.a[1], e.b[2] - e.a[2]) || 1, len = Math.min(0.45, 3 / L);
+        const k1 = Math.min(1, u), k0 = Math.max(0, k1 - len), at = (k) => [e.a[0] + (e.b[0] - e.a[0]) * k, e.a[1] + (e.b[1] - e.a[1]) * k, e.a[2] + (e.b[2] - e.a[2]) * k];
+        const seg = near(at(k0), at(k1));
+        if (!seg) continue;
+        const [A, B] = seg, n = Math.max(1, Math.ceil(Math.max(Math.abs(B.x - A.x), Math.abs(B.y - A.y))));
+        const c = pack(e.color), c2 = pack(mul(e.color, 0.6));
+        for (let i = 0; i <= n; i++) { const k = i / n, iz = 1 / A.z + (1 / B.z - 1 / A.z) * k; plot(A.x + (B.x - A.x) * k, A.y + (B.y - A.y) * k, 1 / iz, k > 0.5 ? c : c2); }
+      } else if (e.kind === 'boom') {
+        // a fireball of puffs, each its own depth (so a wall in front hides what's behind it): white, then orange, then smoke
+        const life = e.big ? 1.8 : 1.0, u = age / life;
+        if (u >= 1) continue;
+        const R0 = e.big ? 3.2 : e.nade ? 1.2 : 1.6, emp = e.nade === 'emp', fl = e.nade === 'flash';
+        for (let i = 0; i < 11; i++) {
+          const h1 = Math.sin(i * 12.9898 + (e.seed || 0)) * 43758.5453, a1 = (h1 - Math.floor(h1)) * 6.283, h2 = Math.sin(i * 78.233 + 1.7) * 43758.5453, a2 = (h2 - Math.floor(h2)) - 0.5;
+          const off = i ? R0 * 0.55 * Math.min(1, u * 4) : 0, c0 = [e.at[0] + Math.cos(a1) * off * Math.cos(a2), e.at[1] + Math.sin(a1) * off * Math.cos(a2), e.at[2] + Math.sin(a2) * off * 0.8 + u * 0.4];
+          const p = R.project(c0);
+          if (!p) continue;
+          const pr = R0 * (i ? 0.45 : 0.6) * Math.min(1, 0.3 + u * 3) * (u > 0.6 ? 1 - (u - 0.6) * 1.6 : 1), rad = (FOCAL * pr) / p.z;
+          if (rad < 0.5) continue;
+          const col = emp ? mix([200, 240, 255], [40, 90, 230], u) : fl ? mix([255, 255, 255], [200, 200, 190], u) : u < 0.15 ? [255, 250, 220] : u < 0.5 ? mix([255, 200, 90], [220, 80, 20], (u - 0.15) / 0.35) : mix([200, 70, 20], [60, 56, 54], (u - 0.5) / 0.5);
+          // each puff a shade of its own, lit at its heart and darker at its rim, so the ball has some body
+          const kb = 0.7 + 0.55 * (h2 - Math.floor(h2)), c1 = mul(col, kb), r2 = rad * rad;
+          const inner = pack(mix(c1, [255, 255, 235], u < 0.35 ? 0.55 : 0.15)), midc = pack(c1), rim = pack(mul(c1, 0.62));
+          for (let y = Math.max(0, Math.floor(p.y - rad)); y <= Math.min(hpx - 1, Math.ceil(p.y + rad)); y++) for (let x = Math.max(0, Math.floor(p.x - rad)); x <= Math.min(wpx - 1, Math.ceil(p.x + rad)); x++) {
+            const dd = ((x - p.x) ** 2 + (y - p.y) ** 2) / r2;
+            if (dd <= 1) plot(x, y, p.z, dd < 0.25 ? inner : dd < 0.7 ? midc : rim);
+          }
+        }
+      } else if (e.kind === 'nade') {
+        // a grenade in the air: a dark lump, its light blinking
+        const p = R.project(e.at);
+        if (!p) continue;
+        const rr = Math.max(1, Math.round((FOCAL * 0.05) / p.z));
+        for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) if (dx * dx + dy * dy <= rr * rr) plot(p.x + dx, p.y + dy, p.z, pack([40, 44, 40]));
+        if (Math.sin(t * 24) > 0) plot(p.x, p.y - rr, p.z * 0.99, pack([255, 70, 50]));
+      } else if (e.kind === 'flash') {
+        // a muzzle's flash: a small star at the end of a barrel
+        const p = R.project(e.at);
+        if (!p || age > 0.06) continue;
+        const c = pack(e.color || [255, 230, 160]);
+        for (const [dx, dy] of [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [2, 0], [-2, 0]]) plot(p.x + dx, p.y + dy, p.z, c);
+      }
     }
   }
 

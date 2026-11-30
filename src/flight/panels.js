@@ -15,6 +15,7 @@ import { shipSize } from './shiptypes.js';
 import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
+import { footRows, newKit } from '../walk/fight.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -521,6 +522,8 @@ export function outfitRows(profile, mounts = 4) {
     if (/^util(\d)$/.test(slot) && +slot.slice(4) > mounts) continue; // the ship's own number of utility mounts
     for (const o of opts) rows.push({ slot, ...o, fitted: ((profile.outfit || {})[slot] || opts[0].id) === o.id });
   }
+  // and what you carry on foot, for a job inside (src/walk/fight.js)
+  rows.push(...footRows(profile.kit || newKit()));
   return rows;
 }
 /** svc: { port, board, active, profile, note }; ui: { tab, sel, focus ('menu' | 'list') }. */
@@ -592,13 +595,13 @@ export function drawServices(ctx, svc, ui) {
     rows.slice(top, top + 10).forEach((it, i) => {
       const on = ui.focus === 'list' && top + i === ui.sel, y = Y + i * 8;
       if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
-      text(ctx, `${(SLOT_NAMES[it.slot] || 'Personal').toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
-      const r = it.fitted ? (it.personal ? 'OWNED' : 'FITTED') : it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK';
+      text(ctx, `${(it.slotName || SLOT_NAMES[it.slot] || 'Personal').toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
+      const r = it.fitted ? (it.personal || it.foot ? (it.foot && it.foot.kind === 'ammo' ? 'FULL' : 'OWNED') : 'FITTED') : `${it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK'}${it.count != null ? ` · ${it.count}` : ''}`;
       text(ctx, r, X + 240 - textWidth(r), y, it.fitted ? GREEN : AMBER);
     });
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
-    text(ctx, ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : it && it.personal ? (it.fitted ? 'YOURS: IT GOES WHEREVER YOU GO, WHATEVER YOU FLY' : 'ENTER BUY IT (YOURS, WHATEVER SHIP YOU FLY)') : 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)', X, Y + 136, AMBER);
+    text(ctx, ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : it && it.foot ? 'ENTER BUY IT (CARRIED ON FOOT, FOR A JOB INSIDE)' : it && it.personal ? (it.fitted ? 'YOURS: IT GOES WHEREVER YOU GO, WHATEVER YOU FLY' : 'ENTER BUY IT (YOURS, WHATEVER SHIP YOU FLY)') : 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)', X, Y + 136, AMBER);
   } else if (tab === 'CARTOGRAPHICS') {
     if (!svc.carto) text(ctx, 'NO CARTOGRAPHERS AT A SETTLEMENT: A STATION HAS THEM', X, Y, DIM);
     else {

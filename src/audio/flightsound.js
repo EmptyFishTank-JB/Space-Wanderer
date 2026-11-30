@@ -115,6 +115,18 @@ export class FlightAudio {
       case 'scoop': burst('white', 'bandpass', 2400, null, 0.08, 0.005, 0.12, 3); tone('sine', 520, 780, 0.05, 0.005, 0.15); break;
       case 'step': burst('brown', 'lowpass', 700, 200, 0.16, 0.003, 0.09); burst('white', 'bandpass', 2500, null, 0.03, 0.002, 0.04, 2); break;
       case 'gear': tone('square', 140, 90, 0.08, 0.01, 0.4); burst('brown', 'lowpass', 300, null, 0.12, 0.05, 0.8); break;
+      // on foot, in a fight (src/ui/infiltrate.js)
+      case 'needle': burst('white', 'bandpass', 3200, 1800, 0.07, 0.001, 0.04, 2); tone('sine', 900, 500, 0.03, 0.001, 0.04); break;
+      case 'arcshot': tone('sawtooth', 2400, 300, 0.08, 0.002, 0.12); burst('white', 'highpass', 5000, null, 0.05, 0.001, 0.05); tone('sine', 140, 80, 0.06, 0.002, 0.1); break;
+      case 'slug': burst('white', 'lowpass', 5000, 400, 0.34, 0.002, 0.28); burst('brown', 'lowpass', 400, 80, 0.4, 0.004, 0.35); break;
+      case 'stunshot': tone('sine', 420, 160, 0.09, 0.004, 0.22); burst('pink', 'bandpass', 700, 300, 0.05, 0.004, 0.18, 2); break;
+      case 'click': tone('square', 2200, null, 0.03, 0.001, 0.02); break;
+      case 'reload': tone('square', 300, 220, 0.04, 0.002, 0.05); burst('white', 'bandpass', 1800, null, 0.05, 0.002, 0.04, 3, t + 0.35); tone('square', 520, 400, 0.05, 0.002, 0.05, t + 0.7); break;
+      case 'thud': burst('brown', 'lowpass', 300, 60, 0.3, 0.004, 0.3); break;
+      case 'hurt': burst('brown', 'lowpass', 900, 200, 0.22, 0.002, 0.18); tone('triangle', 180, 90, 0.06, 0.002, 0.2); break;
+      case 'klaxon': tone('sawtooth', 520, 380, 0.05, 0.02, 0.5); tone('sawtooth', 525, 385, 0.04, 0.02, 0.5); break;
+      case 'unlock': tone('sine', 660, null, 0.05, 0.003, 0.06); tone('sine', 990, null, 0.05, 0.003, 0.09, t + 0.08); break;
+      case 'grab': burst('pink', 'bandpass', 1400, null, 0.06, 0.003, 0.08, 2); break;
       default:
     }
   }

@@ -47,6 +47,38 @@ export function newKit() {
   return { arms: ['tack'], arm: 'tack', ammo: { tack: ARMS.tack.mag * 3 }, shield: 'none', thrown: { frag: 1, emp: 0, flash: 0 }, pick: false, medkits: 1 };
 }
 
+/** Your kit, from a profile (a pilot from before there was one gets the new pilot's). */
+export function kitOf(profile) { if (!profile.kit) profile.kit = newKit(); return profile.kit; }
+const MAX_THROWN = 4, MAX_MEDKITS = 4, ROUND_CR = 4;
+/**
+ * The outfitter's rows for what you carry on foot: the weapons, the shields, rounds for what you carry, the grenades,
+ * the medkits, the bypass. Each { slot: 'foot', slotName, foot: { kind, id }, id, name, price, fitted (owned), count?, text }.
+ */
+export function footRows(kit) {
+  const rows = [];
+  const row = (kind, id, name, price, fitted, text, count) => rows.push({ slot: 'foot', slotName: 'On foot', foot: { kind, id }, id: `foot:${id}`, name, price, fitted, text, count });
+  for (const [id, A] of Object.entries(ARMS)) row('arm', id, A.name, A.price, kit.arms.includes(id), A.info);
+  const short = kit.arms.reduce((n, a) => n + Math.max(0, ARMS[a].mag * 4 - (kit.ammo[a] || 0)), 0);
+  row('ammo', 'ammo', 'Rounds for what you carry', short * ROUND_CR, short === 0, `Four magazines for every weapon you own, made up to full (${ROUND_CR} cr a round).`);
+  for (const [id, S] of Object.entries(SHIELDS)) if (id !== 'none') row('shield', id, S.name, S.price, kit.shield === id, S.info);
+  for (const [id, T] of Object.entries(THROWN)) row('thrown', id, T.name, T.price, false, `${T.info} You carry up to ${MAX_THROWN}.`, kit.thrown[id] || 0);
+  row('medkit', 'medkit', GEAR.medkit.name, GEAR.medkit.price, false, `${GEAR.medkit.info} You carry up to ${MAX_MEDKITS}.`, kit.medkits);
+  row('pick', 'pick', GEAR.pick.name, GEAR.pick.price, kit.pick, GEAR.pick.info);
+  return rows;
+}
+/** Buy a row: off your credits, into the kit. Returns what happened, in a line. */
+export function buyFoot(profile, r) {
+  const kit = kitOf(profile), { kind, id } = r.foot;
+  const pay = (n) => { if (profile.credits < n) return false; profile.credits -= n; return true; };
+  if (kind === 'arm') { if (kit.arms.includes(id)) return `You have the ${ARMS[id].name}.`; if (!pay(ARMS[id].price)) return 'Not enough credits.'; kit.arms.push(id); kit.ammo[id] = ARMS[id].mag * 3; kit.arm = id; return `Bought: ${ARMS[id].name}, with three magazines.`; }
+  if (kind === 'ammo') { const n = r.price; if (!n) return 'Every weapon you own is full.'; if (!pay(n)) return 'Not enough credits.'; for (const a of kit.arms) kit.ammo[a] = Math.max(kit.ammo[a] || 0, ARMS[a].mag * 4); return 'Rounds made up: four magazines each.'; }
+  if (kind === 'shield') { if (kit.shield === id) return `The ${SHIELDS[id].name} is yours.`; if (!pay(SHIELDS[id].price)) return 'Not enough credits.'; kit.shield = id; return `Bought: ${SHIELDS[id].name}.`; }
+  if (kind === 'thrown') { if ((kit.thrown[id] || 0) >= MAX_THROWN) return `You carry ${MAX_THROWN} already.`; if (!pay(THROWN[id].price)) return 'Not enough credits.'; kit.thrown[id] = (kit.thrown[id] || 0) + 1; return `Bought: a ${THROWN[id].name.toLowerCase()} (${kit.thrown[id]}).`; }
+  if (kind === 'medkit') { if (kit.medkits >= MAX_MEDKITS) return `You carry ${MAX_MEDKITS} already.`; if (!pay(GEAR.medkit.price)) return 'Not enough credits.'; kit.medkits++; return `Bought: a medkit (${kit.medkits}).`; }
+  if (kind === 'pick') { if (kit.pick) return 'You have a lock bypass.'; if (!pay(GEAR.pick.price)) return 'Not enough credits.'; kit.pick = true; return 'Bought: a lock bypass.'; }
+  return '';
+}
+
 // a small deterministic dice
 function dice(seed) { let a = seed >>> 0; return () => { a = (a + 0x6d2b79f5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
@@ -189,6 +221,7 @@ function hurtGuard(f, g, dmg, kind, head = false) {
     return;
   }
   // shot: they know where you are
+  f.seen = true;
   if (!g.target) { if (g.state !== 'alert') bark(f, g, 'Contact!'); g.state = 'alert'; g.aware = 1; g.last = [f.me.x, f.me.y]; g.lastRoom = f.me.room; }
   else g.state = 'flee';
 }
@@ -312,8 +345,7 @@ export function silenceAlarm(f) { if (!f.alarm) return false; f.alarm = false; f
  * Returns the events since the last step (shots, barks, the alarm, people falling, explosions, you hurt).
  */
 export function stepFight(f, dt, you) {
-  f.events = [];
-  f.t += dt;
+  f.t += dt; // (the events since the last step: those of this step, and any of yours in between, a shot or a throw)
   const me = f.me;
   if (you) {
     Object.assign(me, { x: you.x, y: you.y, z: you.z || 0, eye: you.eye, room: you.room || me.room, crouch: !!you.crouch, moving: !!you.moving, run: !!you.run });
@@ -337,7 +369,9 @@ export function stepFight(f, dt, you) {
   }
   // the guards' faces, for the walk to draw
   for (const g of f.guards) if (g.npc) Object.assign(g.npc, { at: [g.x, g.y, 0], room: g.room, yaw: g.yaw, live: { moving: g.moving, stride: g.stride, down: g.down, alert: g.state === 'alert' } });
-  return f.events;
+  const out = f.events;
+  f.events = [];
+  return out;
 }
 
 function raiseAlarm(f, why) {

@@ -12,7 +12,7 @@ import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
 import { pad as gpad } from './gamepad.js';
-import { tap, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud, wheelY } from './controls.js';
+import { tap, held, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 
 const STYLE = `
@@ -30,7 +30,12 @@ body.walking.touch .walk-touch { display: block; }
 export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRoom = null }) {
   // a flight (src/ui/pilot.js) plugs in here: what E and Q can do at the helm and the vehicles, what's outside the windows, and the frame while flying
   // leave: asked before stepping out to the cameras; true means it took over (the game pauses instead)
-  const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null, leave: null };
+  const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null, leave: null,
+    // on a job in a site (src/ui/infiltrate.js): the weapon's buttons, the HUD drawn over the view, and whether you can move at all
+    combat: null, overlay: null, frozen: () => false };
+  const COMBAT = ['walk.fire', 'walk.throw', 'walk.reload', 'walk.arm', 'walk.grenade', 'walk.medkit'];
+  // an E held at something that takes a while (a lock to bypass, a terminal to spike): { label, need (s), t, run }
+  let holding = null, holdDone = false, mouseFire = false;
   // the places you can walk: the ship, and (docked) a station's concourse; each its own world, walker and view
   let world = buildWorld(ship3d, data);
   let walker = new Walker(world);
@@ -162,8 +167,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       if (bh.id === 'drone_hatch') out.push({ key: 'E', label: `${bh.wantOpen ? 'SHUT' : 'OPEN'} THE INNER LAUNCH HATCH`, run: () => { bh.wantOpen = !bh.wantOpen; say(bh.wantOpen ? 'Inner hatch open: up the tube, the outer hatch is shut.' : 'Inner hatch shut'); } });
       else out.push({ key: 'E', label: `${bh.name.toUpperCase()}: SHUT`, run: () => say(`${bh.name}: opened from the vehicle's controls, not by hand.`) });
     }
-    const doorLabel = (d) => `${d.wantOpen ? 'SHUT' : 'OPEN'} DOOR TO ${roomName(walker.room && d.a === walker.room.id ? d.b : d.a)}`;
-    const door = (d) => ({ key: 'E', label: doorLabel(d), run: () => { d.wantOpen = !d.wantOpen; } });
+    const doorLabel = (d) => `${d.locked ? 'LOCKED:' : d.wantOpen ? 'SHUT' : 'OPEN'} DOOR TO ${roomName(walker.room && d.a === walker.room.id ? d.b : d.a)}`;
+    const door = (d) => ({ key: 'E', label: doorLabel(d), run: () => { if (d.locked) { say('Locked.'); return; } d.wantOpen = !d.wantOpen; } });
     if (walker.mode === 'room' && lk && lk.kind === 'door' && lk.dist < 2.6) out.push(door(lk.door));
     for (const x of walker.exits()) {
       const key = x.dir === 'up' ? 'E' : 'Q';
@@ -196,11 +201,23 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (walker.busy) return [walker.move.kind === 'lift' ? 'RIDING THE LIFT' : walker.move.kind === 'grille' ? 'THROUGH THE GRILLE' : 'CLIMBING'];
     const acts = actions(s);
     const e = acts.find((a) => a.key === 'E'), q = acts.find((a) => a.key === 'Q');
-    return [e && `E ${e.label}`, q && `Q ${q.label}`, walker.crouch ? 'C STAND UP' : walker.mode === 'duct' ? 'CRAWLING' : null].filter(Boolean).map((x) => x.slice(0, 46));
+    const eText = e && (e.hold ? (holding && holding.label === e.label ? `${e.label} ${Math.round((holding.t / holding.need) * 100)}%` : `E (HOLD) ${e.label}`) : `E ${e.label}`);
+    return [eText, q && `Q ${q.label}`, walker.crouch ? 'C STAND UP' : walker.mode === 'duct' ? 'CRAWLING' : null].filter(Boolean).map((x) => x.slice(0, 46));
   }
   function act(s, key) {
     const a = actions(s).find((x) => x.key === key);
-    if (a) a.run();
+    if (a && !a.hold) a.run(); // (one that takes holding is done each frame while E stays down)
+  }
+  /** E held at something that takes a while: keep at it while the same thing is first in reach, done when it's done; let go and it stops. */
+  function holdStep(s, dt) {
+    const down = keyHeld('walk.use', keys) || held('walk.use');
+    if (!down) { holding = null; holdDone = false; return; }
+    if (holdDone || walker.busy) return;
+    const a = actions(s).find((x) => x.key === 'E');
+    if (!a || !a.hold) { holding = null; return; }
+    if (!holding || holding.label !== a.label) holding = { label: a.label, need: a.hold, t: 0 };
+    holding.t += dt;
+    if (holding.t >= holding.need) { holding = null; holdDone = true; a.run(); }
   }
   function allShutters(s) {
     // auto → all closed by hand → all open by hand → back to auto
@@ -235,14 +252,19 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (ids.has('walk.find')) { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
     if (ids.has('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
     if (ids.has('walk.run')) sprint = !sprint;
+    if (hooks.combat) for (const id of COMBAT) if (ids.has(id)) hooks.combat(id);
   });
   window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === 'Shift') keys.delete('shift'); });
   window.addEventListener('blur', () => keys.clear());
   canvas.addEventListener('click', () => { if (on && document.pointerLockElement !== canvas && !matchMedia('(pointer: coarse)').matches && canvas.requestPointerLock) canvas.requestPointerLock(); });
   // without pointer lock (or before it's granted): drag to look
   let drag = null;
-  canvas.addEventListener('pointerdown', (e) => { if (on && e.pointerType === 'mouse') drag = [e.clientX, e.clientY]; });
-  window.addEventListener('pointerup', () => { drag = null; });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (on && e.pointerType === 'mouse') drag = [e.clientX, e.clientY];
+    // with the mouse captured, the left button fires (on a job, with a weapon out)
+    if (on && hooks.combat && e.button === 0 && document.pointerLockElement === canvas) { mouseFire = true; hooks.combat('walk.fire'); }
+  });
+  window.addEventListener('pointerup', () => { drag = null; mouseFire = false; });
   window.addEventListener('mousemove', (e) => {
     if (!on || hooks.flying()) return;
     const sens = 0.0026;
@@ -273,7 +295,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
 
   return {
     get on() { return on; },
-    world, walker, view, hooks, say, setPlace,
+    world, walker, view, hooks, say, setPlace, get holding() { return holding; },
     get place() { return place; }, get here() { return places[place]; },
     enter: (s) => enter(s || state), exit, toggle: (s) => (on ? exit(true) : enter(s || state)),
     /** A different ship to walk (the tester's staged scenes): start again beside the traveler. */
@@ -299,22 +321,29 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
         if (tap('walk.find') && place === 'ship') nearTraveler(state);
         if (tap('walk.pause')) { exit(); return; }
         if (tap('walk.run')) sprint = !sprint; // a toggle, as Elite's on foot; stopping ends it
+        if (hooks.combat) for (const id of COMBAT) if (id !== 'walk.fire' && tap(id)) hooks.combat(id);
       }
+      // the trigger, held: the weapon fires as fast as it can
+      if (hooks.combat && (mouseFire || keyHeld('walk.fire', keys) || held('walk.fire'))) hooks.combat('walk.fire', true);
+      holdStep(m.state, dt);
       // the keyboard, through its bindings: by default WASD and the arrows walk and turn, Shift runs
       const kv = (plus, minus) => (keyHeld(plus, keys) ? 1 : 0) - (keyHeld(minus, keys) ? 1 : 0);
       const fwd = kv('walk.kFwd', 'walk.kBack') + touch.move[0] - axis('walk.moveY');
       const side = kv('walk.kRight', 'walk.kLeft') + touch.move[1] + axis('walk.moveX');
       const turn = kv('walk.kTurnRight', 'walk.kTurnLeft') * 1.9;
       if (Math.hypot(fwd, side) < 0.2) sprint = false;
-      walker.step(dt, { fwd: Math.max(-1, Math.min(1, fwd)), side: Math.max(-1, Math.min(1, side)), run: keyHeld('walk.kRun', keys) || sprint, turn, look });
+      const still = hooks.frozen() || !!holding; // (down, or busy at a lock: you don't walk off)
+      walker.step(dt, { fwd: still ? 0 : Math.max(-1, Math.min(1, fwd)), side: still ? 0 : Math.max(-1, Math.min(1, side)), run: keyHeld('walk.kRun', keys) || sprint, turn, look });
+      walker.running = !still && (keyHeld('walk.kRun', keys) || sprint) && Math.hypot(fwd, side) > 0.2;
       stepLifts(world, walker, dt);
       look = [0, 0];
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
       view.prompts = prompts(m.state);
       // the help, written from the bindings as they stand (the controller's with one connected)
-      const wheel = m.ui && comboHud('walk');
-      view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor('walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT' }) : null;
+      const wheel = m.ui && !holding && comboHud('walk');
+      view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor(hooks.overlay ? 'site' : 'walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT' }) : null;
       view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
+      if (hooks.overlay) hooks.overlay(m.ui || ctx, { walker, view, holding, ui: !!m.ui, fb: ctx });
       // holding A, B, X or Y: what each button does with it (the help gives way to it)
       if (wheel) drawComboHud(m.ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
       if (toast && performance.now() / 1000 < toast.until) view.toastDraw(m.ui || ctx, toast.text, !!m.ui);

@@ -11,10 +11,15 @@
 //   bounty     a named pirate at a signal off a world: destroy it, come back for the reward
 //   cz         fight for one side of the system's war: destroy N of the other side's ships, report back
 //   delivery   N t of a commodity, loaded into your hold here, to a port in another system
+// and, where there's another port in the system, now and then a job inside it, on foot:
+//   infiltrate get into its restricted decks (or the compound under a settlement) and rescue someone, eliminate the
+//              director, steal from the vault, copy the servers' data or plant a virus, or sabotage the reactor
+//              (src/walk/site.js); out again, then back here
 // Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
 import { v3, atLatLon, solid, relief, fromBody } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
+import { OPS, OP_IDS, ITEMS } from '../walk/site.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
 const FIRST = ['Ada', 'Bram', 'Cass', 'Dov', 'Esme', 'Fen', 'Gil', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lior', 'Mara', 'Nils', 'Oona', 'Pell', 'Rafe', 'Sana', 'Teo', 'Vesna'];
@@ -100,6 +105,7 @@ function moreWork(scene, port, mt, ctx, period) {
   const h = strHash(`${scene.sys.id}:${port.id}:more:${period}`), out = [];
   const worlds = scene.bodies.filter((b) => b.kind !== 'star');
   const kinds = [...(ctx.ores && ctx.ores.length ? ['mining'] : []), ...(worlds.length ? ['bounty'] : []), ...(ctx.war ? ['cz', 'cz'] : []), ...(ctx.nearby && ctx.nearby.length && ctx.goods && ctx.goods.length ? ['delivery', 'delivery'] : [])];
+  inside(scene, port, mt, period, h, out);
   if (!kinds.length) return out;
   for (let i = 0; i < 3; i++) {
     const r = (k) => hash(h, i * 23 + k);
@@ -130,6 +136,31 @@ function moreWork(scene, port, mt, ctx, period) {
   return out;
 }
 
+/** Now and then, a job inside the system's other port, on foot (a hash of the board's own, so the other kinds are as they were). */
+function inside(scene, port, mt, period, h, out) {
+  const others = ports(scene).filter((p) => p.id !== port.id), r = (k) => hash(h, 400 + k);
+  if (!others.length || r(0) > 0.6) return;
+  const dest = others[Math.floor(r(1) * others.length)], op = OP_IDS[Math.floor(r(2) * OP_IDS.length)], level = 1 + Math.floor(r(3) * 3);
+  const base = dest.kind === 'base', where = base ? `the compound under ${dest.name}` : `the restricted decks of ${dest.name}`;
+  const who = `${FIRST[Math.floor(r(4) * FIRST.length)]} ${LAST[Math.floor(r(5) * LAST.length)]}`, what = ITEMS[Math.floor(r(6) * ITEMS.length)];
+  const way = base ? `The service tunnel comes up from the landing pads: land there and go in from your ship.` : `The service lock is off its concourse, between the bar and the lounge.`;
+  const job = {
+    rescue: `${who} is held in detention in ${where}. Get in, get them out with you, and bring them here.`,
+    eliminate: `${who} runs ${where} and works late in an office off the far corridor. They mustn't leave it.`,
+    steal: `${what[0].toUpperCase()}${what.slice(1)} is in the vault of ${where}. Take it and bring it here.`,
+    data: `The server room in ${where} holds files we want. Spike its terminal and bring the copy back.`,
+    virus: `Put the virus on this spike into the server room's terminal in ${where}. Nobody need know you were there.`,
+    sabotage: `Plant a charge at the reactor in ${where} and be well clear when it goes.`,
+  }[op];
+  const guards = ['a light watch', 'a full watch', 'a heavy watch, well armed'][level - 1];
+  out.push({
+    id: `${port.id}:${period}:in`, kind: 'infiltrate', op, level, who, what, system: scene.sys.id, issuer: { id: port.id, name: port.name, faction: port.faction },
+    dest: { id: dest.id, name: dest.name, kind: dest.kind, faction: dest.faction }, deadline: mt + (5 + Math.floor(r(7) * 8)) * 3600, stage: 'go', stand: 4 + Math.floor(r(8) * 4),
+    reward: (10000 + level * 9000 + Math.round(r(9) * 20) * 500), title: `${OPS[op].name}: ${dest.name}`,
+    text: `${job} ${way} Expect ${guards}. A weapon and a lock bypass from an outfitter help. Unseen, it pays a quarter more.`,
+  });
+}
+
 /** Where a mission's goal is right now (world km), or null when it's a port. */
 export function goalPoint(scene, m) {
   const tg = m.target, b = tg && scene.byId[tg.bodyId];
@@ -152,6 +183,7 @@ export function nextStep(scene, m, portPoint) {
   if (m.kind === 'mining' && m.stage === 'go') return { name: m.issuer.name, p: portPoint(m.issuer.id), kindLabel: `mission: bring ${m.qty} t of ${m.ore} here`, port: m.issuer.id };
   if (m.kind === 'cz' && m.stage === 'go') return { name: `War: ${m.kills}/${m.need}`, p: null, kindLabel: `mission: fight for ${m.side}` };
   if (m.kind === 'bounty' && m.stage === 'go') { const b = scene.byId[m.target.bodyId]; return { name: `${m.prey.name}'s signal`, p: goalPoint(scene, m), kindLabel: `mission: off ${b.name}`, signal: true }; }
+  if (m.kind === 'infiltrate' && m.stage === 'go') return { name: m.dest.name, p: portPoint(m.dest.id), kindLabel: m.dest.kind === 'base' ? 'mission: in by the service tunnel' : 'mission: in by the service lock', port: m.dest.id };
   if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger' || m.kind === 'delivery') {
     const id = m.stage === 'return' ? m.issuer.id : m.dest.id, name = m.stage === 'return' ? m.issuer.name : m.dest.name;
     return { name, p: portPoint(id), kindLabel: m.stage === 'return' ? 'mission: hand in here' : 'mission: deliver here', port: id };
@@ -176,6 +208,7 @@ export function check(scene, m, crafts, at, mt, ctx = {}) {
   if (m.kind === 'delivery') return at === m.dest.id && ctx.system === m.dest.system ? 'complete' : null;
   if (m.kind === 'bounty' && m.stage === 'go') { if (m.killed) { m.stage = 'return'; return 'killed'; } return null; }
   if (m.kind === 'cz' && m.stage === 'go') { if (m.kills >= m.need) { m.stage = 'return'; return 'fought'; } return null; }
+  if (m.kind === 'infiltrate' && m.stage === 'go') { if (m.done) { m.stage = 'return'; return 'infiltrated'; } return null; }
   if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger') {
     const want = m.stage === 'return' ? m.issuer.id : m.dest.id;
     return at === want ? 'complete' : null;
