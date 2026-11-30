@@ -1,0 +1,170 @@
+{
+  "id": "spar",
+  "name": "Spar",
+  "class": "keel runner",
+  "crew": 1,
+  "lengthM": 44,
+  "beamM": 11,
+  "pressurizedM": 29,
+  "frame": "meters; x fore+, y starboard+, z up; origin on the keel plates at the belly/keel arch",
+  "palette": {
+    "plate": [92, 78, 62],
+    "soot": [28, 26, 24],
+    "cloth": [74, 64, 78],
+    "lamp": [236, 228, 206],
+    "amber": [214, 148, 64],
+    "data": [64, 140, 132],
+    "warn": [168, 56, 44],
+    "glass": [150, 176, 186]
+  },
+  "volumes": [
+    {
+      "id": "heart",
+      "name": "Heart",
+      "x": [-15.2, -9.4],
+      "y": [-2.4, 2.4],
+      "z": [0, 2.5],
+      "floor": "grating",
+      "role": "power",
+      "dress": "Aft bulkhead is the drive bell's cold face, no window. Forward bulkhead is a pressure door with a small glass port. Center of the room, not against a wall: a vertical reactor cylinder, 1.4 m across, 2.1 m tall, amber slit of heat down its front. Grated catwalk around it, tanks and the scoop manifold on the starboard side, cable trunk dropping from the ceiling into the cylinder's cap. One fold-down watch seat on the port side. Virtual stern camera is a single small screen by the door, not a whole wall."
+    },
+    {
+      "id": "belly",
+      "name": "Belly",
+      "x": [-9.4, -2.2],
+      "y": [-3.2, 3.2],
+      "z": [0, 2.6],
+      "floor": "tie_down_grid",
+      "role": "cargo",
+      "dress": "Wider than the keel. Floor is a 0.5 m tie-down grid. Starboard wall: fabricator on a short rail, spool of strap, hand lamp. Port wall: the Mouth's inner door, a suit clip beside it. Ceiling: two cargo nets, one usually holding a single crate. Aft door to the Heart. Fore end is an arch into the keel, no door, the arch is only 1.6 m wide so the belly reads as a room you leave."
+    },
+    {
+      "id": "mouth",
+      "name": "Mouth",
+      "x": [-8.0, -5.4],
+      "y": [-5.0, -3.2],
+      "z": [0, 2.2],
+      "floor": "deck_plate",
+      "role": "lock",
+      "dress": "A real chamber, two doors, never both open. Inner door to the belly. Outer hatch in the port hull with a yellow handwheel. Three suit collars on the aft wall. Cycle panel between the doors: pressure, pump, the two door lamps. Too small to be a workshop."
+    },
+    {
+      "id": "keel",
+      "name": "Keel",
+      "x": [-2.2, 5.6],
+      "y": [-1.05, 1.05],
+      "z": [0, 2.15],
+      "floor": "grating_over_tanks",
+      "role": "passage",
+      "dress": "The ship you actually live in. Ceiling is not a tile: an open tray, three looms (amber power, teal data, white atmo) tied every 0.5 m. Floor grate shows the water tanks a hand's breadth down. Port wall opens into the Pocket. Starboard wall opens into the Kettle. Aft arch to the belly. Fore arch to the Throat. A waist-high breaker cabinet on the starboard wall just aft of the kettle opening. One paper-white lamp every 2 m, shades, not strips."
+    },
+    {
+      "id": "pocket",
+      "name": "Pocket",
+      "x": [0.2, 4.4],
+      "y": [-3.15, -1.05],
+      "z": [0, 2.05],
+      "floor": "pad",
+      "role": "hab",
+      "dress": "Port alcove. No door. A cloth curtain on a rod at y=-1.05, from x=0.6 to x=3.6. Bunk along the port hull, head aft, a round porthole at the pillow. Net over the mattress. Wet closet (toilet and a fold sink, one drum) at the fore end, with its own narrow door. Fold-down desk over the foot of the bunk, one terminal. Locker under the bunk."
+    },
+    {
+      "id": "kettle",
+      "name": "Kettle",
+      "x": [0.0, 3.5],
+      "y": [1.05, 3.05],
+      "z": [0, 2.05],
+      "floor": "tile",
+      "role": "hab",
+      "dress": "Starboard niche. No door. Clamp table folds out of the keel-side bulkhead. Two pantry bins, an induction plate, a spout that is the tank under the keel. Round porthole over the plate. A hook for one mug. Crumbs are a texture, not a mechanic."
+    },
+    {
+      "id": "throat",
+      "name": "Throat",
+      "x": [5.6, 8.0],
+      "y": [-1.25, 1.25],
+      "z": [0, 2.2],
+      "floor": "deck_plate",
+      "role": "passage",
+      "dress": "Short. Aft end level with the keel. Fore end is the step up into the Cup, 0.45 m, two treads. Starboard wall: avionics bay behind a shutter, boards visible when open, you do not walk in. Port wall: two hooks and a handrail for the step. This is how the cockpit stops being a room."
+    },
+    {
+      "id": "cup",
+      "name": "Cup",
+      "x": [8.0, 13.8],
+      "y": [-1.55, 1.55],
+      "z": [0.45, 2.35],
+      "floor": "diamond_plate",
+      "role": "helm",
+      "ceiling": "slopes from z=2.35 at x=8.0 to z=1.45 at x=13.8",
+      "dress": "A tub. Floor is the step. One seat on the centerline, rails so it slides 0.3 m. Horseshoe console in plate metal, cable loom visible under the lip. Forward wall is three glass panes in dark frames: center raked, two cheeks. No standing stations. Overhead panel is a real tray you can touch while belted. Extinguisher on the port cheek frame. See cockpit."
+    }
+  ],
+  "openings": [
+    { "id": "heart_door", "a": "heart", "b": "belly", "at": [-9.4, 0, 0], "w": 0.9, "h": 1.9, "kind": "pressure", "glassPort": true },
+    { "id": "belly_arch", "a": "belly", "b": "keel", "at": [-2.2, 0, 0], "w": 1.6, "h": 2.0, "kind": "arch" },
+    { "id": "keel_arch", "a": "keel", "b": "throat", "at": [5.6, 0, 0], "w": 1.6, "h": 2.0, "kind": "arch" },
+    { "id": "cup_step", "a": "throat", "b": "cup", "at": [8.0, 0, 0.45], "w": 1.2, "h": 1.8, "kind": "step", "rise": 0.45 },
+    { "id": "pocket_mouth", "a": "keel", "b": "pocket", "along": "y", "at": -1.05, "fromX": 0.6, "toX": 3.6, "kind": "curtain" },
+    { "id": "kettle_mouth", "a": "keel", "b": "kettle", "along": "y", "at": 1.05, "fromX": 0.4, "toX": 3.0, "kind": "open" },
+    { "id": "mouth_inner", "a": "belly", "b": "mouth", "at": [-6.7, -3.2, 0], "w": 0.8, "h": 1.9, "kind": "lock_door" },
+    { "id": "mouth_outer", "a": "mouth", "b": "outside", "at": [-6.7, -5.0, 0], "w": 0.8, "h": 1.9, "kind": "hatch" }
+  ],
+  "cockpit": {
+    "seat": { "at": [9.3, 0, 0.45], "interact": "harness", "note": "Undock while open: refuse, and say the harness is open. Nothing else is gated on it." },
+    "left": [
+      { "id": "stick", "interact": "flight_stick", "note": "Rotation. A small toggle on the base swaps to translation." },
+      { "id": "throttle", "interact": "throttle", "detents": ["idle", "cruise", "burn"] },
+      { "id": "lights", "interact": "exterior_lights" },
+      { "id": "gear", "interact": "landing_gear" }
+    ],
+    "stack": [
+      { "id": "ball", "interact": "mfd_ball", "pages": ["attitude", "velocity"] },
+      { "id": "plot", "interact": "mfd_plot", "pages": ["local bodies", "approach"] },
+      { "id": "plant_screen", "interact": "mfd_plant", "pages": ["reactor", "batteries", "life", "drive heat"] }
+    ],
+    "right": [
+      { "id": "handset", "interact": "comms" },
+      { "id": "fuel", "interact": "fuel_gauge", "note": "read only" },
+      { "id": "cargo", "interact": "cargo_mass", "note": "read only, sums latched cells in the belly" },
+      { "id": "bookmarks", "interact": "nav_bookmark", "count": 3 },
+      { "id": "lock_lamp", "interact": "lock_status", "note": "read only: sealed, cycling, or open" }
+    ],
+    "overhead": [
+      { "id": "brk_canopy", "interact": "breaker", "line": "canopy" },
+      { "id": "brk_lights", "interact": "breaker", "line": "lights" },
+      { "id": "brk_kettle", "interact": "breaker", "line": "kettle" },
+      { "id": "brk_fab", "interact": "breaker", "line": "fab" },
+      { "id": "brk_lock", "interact": "breaker", "line": "lock" },
+      { "id": "brk_scoop", "interact": "breaker", "line": "scoop" },
+      { "id": "brk_drive", "interact": "breaker", "line": "drive_arm" },
+      { "id": "brk_alarm", "interact": "breaker", "line": "alarm" },
+      { "id": "o2", "interact": "o2_dial", "note": "read only" },
+      { "id": "bottle", "interact": "extinguisher", "at": "port cheek frame" }
+    ]
+  },
+  "modules": [
+    { "id": "reactor", "volume": "heart", "at": [-12.4, 0.2, 0], "size": [1.4, 1.4, 2.1], "interact": "reactor_read" },
+    { "id": "scoop_valve", "volume": "heart", "at": [-12.2, 1.6, 1.1], "size": [0.4, 0.3, 0.5], "interact": "scoop_valve" },
+    { "id": "heat_dump", "volume": "heart", "at": [-13.4, -1.5, 1.2], "size": [0.5, 0.3, 0.4], "interact": "heat_dump" },
+    { "id": "drive_handle", "volume": "heart", "at": [-14.4, 0, 1.3], "size": [0.3, 0.5, 0.4], "interact": "drive_arm", "note": "Needs brk_drive closed (line live) first. Second use disarms." },
+    { "id": "watch_seat", "volume": "heart", "at": [-11.2, -1.7, 0], "size": [0.5, 0.5, 0.9], "interact": "sit" },
+    { "id": "stern_screen", "volume": "heart", "at": [-9.6, 0.7, 1.5], "size": [0.05, 0.35, 0.25], "interact": "camera_stern" },
+    { "id": "grid", "volume": "belly", "at": [-5.8, 0.4, 0], "size": [5, 4, 0], "interact": "lash_cell", "cells": [3, 2], "note": "Six cells. Each holds one crate or nothing." },
+    { "id": "fab", "volume": "belly", "at": [-6.2, 2.6, 1.0], "size": [1.2, 0.6, 1.4], "interact": "fabricator", "needs": "brk_fab" },
+    { "id": "suit", "volume": "mouth", "at": [-7.4, -4.2, 1.2], "size": [0.4, 0.8, 1.6], "interact": "don_suit" },
+    { "id": "cycle", "volume": "mouth", "at": [-6.7, -4.1, 1.3], "size": [0.3, 0.2, 0.4], "interact": "cycle_lock", "needs": "brk_lock" },
+    { "id": "keel_cabinet", "volume": "keel", "at": [3.2, 0.85, 1.1], "size": [0.4, 0.25, 0.8], "interact": "breaker", "lines": ["lights", "kettle"] },
+    { "id": "bunk", "volume": "pocket", "at": [2.2, -2.5, 0.5], "size": [2.0, 0.8, 0.5], "interact": "sleep" },
+    { "id": "desk", "volume": "pocket", "at": [3.6, -2.2, 0.9], "size": [0.6, 0.4, 0.08], "interact": "log_terminal" },
+    { "id": "wet", "volume": "pocket", "at": [4.0, -1.7, 0], "size": [0.7, 0.8, 2.0], "interact": "head" },
+    { "id": "locker", "volume": "pocket", "at": [1.2, -2.6, 0.2], "size": [0.8, 0.5, 0.4], "interact": "locker" },
+    { "id": "pantry_a", "volume": "kettle", "at": [1.2, 2.5, 1.2], "size": [0.4, 0.4, 0.4], "interact": "pantry", "bin": 0 },
+    { "id": "pantry_b", "volume": "kettle", "at": [1.7, 2.5, 1.2], "size": [0.4, 0.4, 0.4], "interact": "pantry", "bin": 1 },
+    { "id": "plate", "volume": "kettle", "at": [2.4, 2.4, 0.95], "size": [0.4, 0.4, 0.08], "interact": "heat", "needs": "brk_kettle" },
+    { "id": "spout", "volume": "kettle", "at": [2.9, 2.6, 1.3], "size": [0.15, 0.15, 0.3], "interact": "draw_water" },
+    { "id": "table", "volume": "kettle", "at": [1.6, 1.5, 0.75], "size": [0.8, 0.5, 0.05], "interact": "fold_table" },
+    { "id": "avionics", "volume": "throat", "at": [6.6, 1.05, 1.3], "size": [0.8, 0.15, 0.6], "interact": "fault_list", "note": "Shutter. Read only." },
+    { "id": "hooks", "volume": "throat", "at": [6.4, -1.05, 1.5], "size": [0.4, 0.1, 0.2], "interact": "hang" }
+  ]
+}
