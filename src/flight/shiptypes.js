@@ -1,9 +1,8 @@
 // The ships a pilot can own: the long-range survey ship the voyage began in,
-// two smaller ones a shipyard sells, flown from a cockpit with no one else
-// aboard, and the Linnet: the cheapest way into the black, two small guns, a
-// little hold, a short jump, which no shipyard lists; it's what you're given
-// to start over in when a payment plan's creditors take back what you owe
-// them for. The Kestrel is a fighter: two large guns, heavy armor and shields,
+// three smaller ones a shipyard sells, flown from a cockpit with no one else
+// aboard. The Linnet is the cheapest way into the black: two small guns, a
+// little hold, a short jump (and what you're given to start over in when a
+// payment plan's creditors take back what you owe them for). The Kestrel is a fighter: two large guns, heavy armor and shields,
 // quick on the stick, short legs and little room. The Courser does a bit of
 // everything: fast, four guns, a good hold, a rover bay, a fair jump. Each
 // type is its handling (the spec the flight model reads), its build (armor,
@@ -23,7 +22,7 @@ export const SHIP_TYPES = {
     text: 'The long-range survey ship the voyage began in: walkable decks, a skiff and a rover, the longest jump of the three, and a traveler of its own.',
   },
   linnet: {
-    id: 'linnet', name: 'Linnet', maker: 'Halvard Yards', role: 'Starter', price: 9000, sold: false, // (not on the shipyards' lists: what you're given to start over in)
+    id: 'linnet', name: 'Linnet', maker: 'Halvard Yards', role: 'Starter', price: 9000, sold: true,
     spec: { vmax: 0.22, boost: 0.34, rev: 0.1, accel: 0.06, lat: 0.08, rates: [1.2, 0.75, 2.0], sc: true, box: [9, 7.5, 2.6], boxC: [0, 0, 0.3], clear: 0.003, name: 'the Linnet', fuelK: 0.8 },
     armor: 0.7, shieldK: 0.7, dmgK: 0.8, cargo: 4, tank: 8, jump: { range: 14, maxFuel: 1.6 },
     interior: false, skiff: false, rover: false, cockpit: 'linnet', mesh: 'linnet', len: 18, plant: 10, utility: 1, hatch: [-1, -6, -1.4],

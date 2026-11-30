@@ -74,10 +74,10 @@ test('repossessed: the plan\'s ship and the hold gone, a Linnet at the issuer\'s
   assert.equal(p.credits, 20000 - quote(SHIP_TYPES.courser).down, 'credits left alone');
 });
 
-test('the Linnet: the cheapest ship there is, with a mesh, a cockpit and rooms of its own, on no shipyard\'s list', () => {
+test('the Linnet: the cheapest ship there is, with a mesh, a cockpit and rooms of its own', () => {
   const L = SHIP_TYPES.linnet;
-  assert.ok(!FOR_SALE.includes(L));
-  for (const t of FOR_SALE) assert.ok(L.price < t.price && L.armor < t.armor && L.jump.range < t.jump.range);
+  assert.equal(FOR_SALE[0], L, 'the cheapest for sale');
+  for (const t of FOR_SALE.slice(1)) assert.ok(L.price < t.price && L.armor < t.armor && L.jump.range < t.jump.range);
   assert.ok(shipTypeMesh('linnet').length > 20);
   assert.ok(cockpitMesh('linnet').length > 10);
   const I = interiorLayout(L);
@@ -91,4 +91,15 @@ test('the shipyard\'s preview: a ship drawn into a small picture, turning, its b
   assert.ok(shown > 400 && shown < 96 * 54 * 0.9, `${shown} pixels of ship`);
   assert.equal(a[3], 0, 'a clear corner');
   assert.notDeepEqual(a, b, 'it turns');
+});
+
+test('the Linnet flies about the stations too, and has a cockpit of its own: a bubble canopy over a small console', async () => {
+  const { CLASSES } = await import('../src/flight/traffic.js');
+  const { npcMesh } = await import('../src/flight/models.js');
+  const cls = CLASSES.find((c) => c.id === 'linnet');
+  assert.ok(cls);
+  assert.equal(npcMesh(cls), shipTypeMesh('linnet'));
+  const ck = cockpitMesh('linnet');
+  assert.notDeepEqual(ck, cockpitMesh('kestrel'));
+  assert.ok(ck.filter((q) => q.kind === 'glow').length >= 4 && ck.filter((q) => q.kind === 'frame').length >= 40);
 });
