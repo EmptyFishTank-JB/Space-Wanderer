@@ -121,3 +121,18 @@ test('a modifier pressed as the last button of a combo (LS+A) does not do its ow
   frame([BTN.RB]); frame([BTN.RB, BTN.A]); frame([BTN.RB]);
   assert.ok(tap('ship.ahead'), 'A with the throttle held: target ahead');
 });
+
+test('LB+RB cuts the throttle and then neither bumper throttles on its own until both are let go', () => {
+  fresh();
+  frame([BTN.LB]);
+  assert.ok(held('ship.thrDown'), 'LB alone throttles down');
+  frame([BTN.LB, BTN.RB]);
+  assert.ok(tap('ship.stop'), 'LB+RB: the throttle cut');
+  assert.ok(!held('ship.thrDown') && !held('ship.thrUp'), 'and neither bumper throttles while both are down');
+  frame([BTN.RB]);
+  assert.ok(!held('ship.thrUp'), 'RB still down after LB is let go: still claimed by the combo');
+  frame([]);
+  frame([BTN.RB]);
+  assert.ok(held('ship.thrUp'), 'pressed afresh, RB throttles up again');
+  loadControls(new MemoryStorage());
+});

@@ -96,13 +96,13 @@ export function spriteSize(model) {
   return { w: Math.ceil(R * 2 * PPM / 2) * 2 + 2, h: Math.ceil(top * PPM) + 2 };
 }
 
-/** One picture: the model (parts, bones, mats, seed) from view (0..7), in pose (0..4). { w, h, data, wrap: false }. */
-export function renderSprite(model, view, pose = 0) {
+/** One picture: the model (parts, bones, mats, seed) from view (0..7), in pose (0..4), stooped forward at the waist by stoop (rad: under a low ceiling). { w, h, data, wrap: false }. */
+export function renderSprite(model, view, pose = 0, stoop = 0) {
   const { w, h } = model.size || (model.size = spriteSize(model));
   const th = (view * Math.PI) / 4, eyeDir = [Math.cos(th), Math.sin(th), 0], d = v3.mul(eyeDir, -1);
   const right = [-Math.sin(th), Math.cos(th), 0], up = [0, 0, 1];
   const L = v3.norm(v3.add(v3.add(v3.mul(eyeDir, 0.55), v3.mul(right, -0.5)), [0, 0, 0.8])), Hh = v3.norm(v3.add(L, eyeDir));
-  const parts = posed(model, pose).map((p) => {
+  const parts = posed(model, pose, stoop).map((p) => {
     const ax = p.ax, loc = (v) => [v3.dot(v, ax[0]), v3.dot(v, ax[1]), v3.dot(v, ax[2])];
     const base = loc(v3.sub(v3.mul(eyeDir, 6), p.c));
     // how far it reaches across the picture and up it: an ellipsoid's exact half-widths, a box's or cylinder's corners'
@@ -162,8 +162,8 @@ const cache = new Map();
 let budget = Infinity;
 /** How many new pictures may be drawn before the next call (the walk sets it each frame, so a crowd turning at once doesn't stall it). */
 export function spriteBudget(n) { budget = n; }
-export function spriteOf(model, view, pose = 0) {
-  const key = `${model.id}:${view}:${pose}`;
+export function spriteOf(model, view, pose = 0, stoop = 0) {
+  const key = `${model.id}:${view}:${pose}${stoop ? `:${stoop}` : ''}`;
   let s = cache.get(key);
   if (s) { cache.delete(key); cache.set(key, s); return s; }
   // over the budget: the nearest already drawn will do for a frame (the same view, another pose; then any view), or nothing yet
@@ -173,7 +173,7 @@ export function spriteOf(model, view, pose = 0) {
     return null;
   }
   budget--;
-  s = renderSprite(model, view, pose);
+  s = renderSprite(model, view, pose, stoop);
   cache.set(key, s);
   if (cache.size > 480) cache.delete(cache.keys().next().value);
   return s;

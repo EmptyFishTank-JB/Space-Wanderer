@@ -504,7 +504,7 @@ function drawBookmarks(ctx, bm) {
 
 // ───────── a port's services ─────────
 const PLAN_DAYS = 14; // (as src/flight/finance.js has it)
-export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'CONCOURSE', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile, mounts = 4) {
   const rows = [];
@@ -699,6 +699,14 @@ export function drawServices(ctx, svc, ui) {
     for (const [f, v] of Object.entries(profile.standing)) lines.push([`${factionName(f).toUpperCase()}: ${standingWord(v).toUpperCase()} (${v > 0 ? '+' : ''}${v})`, DIM]);
     if (!Object.keys(profile.standing).length) lines.push(['NO ONE KNOWS YOU YET', DIM]);
     lines.forEach(([s, c], i) => text(ctx, s, X, Y + i * 8, c));
+  } else if (tab === 'CONCOURSE') {
+    if (port.kind !== 'station') text(ctx, 'NO CONCOURSE AT A SETTLEMENT: A STATION HAS ONE', X, Y, DIM);
+    else {
+      text(ctx, 'ENTER: UP FROM THE HELM AND DOWN THE GANGWAY', X, Y, AMBER);
+      text(ctx, 'ONTO THE CONCOURSE: THE CONTRACTS OFFICE, THE', X, Y + 16, DIM);
+      text(ctx, 'OUTFITTER, THE MARKET, THE BAR AND THE LOUNGE.', X, Y + 24, DIM);
+      text(ctx, 'THE GANGWAY AT THE PAD GATE BRINGS YOU BACK.', X, Y + 40, DIM);
+    }
   } else if (tab === 'LAUNCH') {
     text(ctx, port.kind === 'station' ? 'ENTER LAUNCH: UP OFF THE PAD, OUT THROUGH THE SLOT' : 'ENTER LAUNCH: LIFT OFF THE PAD', X, Y, AMBER);
   }

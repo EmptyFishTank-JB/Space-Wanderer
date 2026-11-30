@@ -14,6 +14,16 @@ import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css } from '../render
 import { UW, UH } from '../render/ui.js';
 
 const FBW = W, FBH = H; // the picture's own size (the UI layer has its own: UW × UH)
+/** A shadow's texture: a round patch, every other pixel dark (half the pixels at its rim's edge). */
+function shadowTexture() {
+  const n = 16, data = new Uint32Array(n * n), dark = ((255 << 24) | (8 << 16) | (8 << 8) | 10) >>> 0;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) {
+    const r = Math.hypot(x + 0.5 - n / 2, y + 0.5 - n / 2) / (n / 2);
+    if (r > 1) continue;
+    if (r < 0.7 ? (x + y) % 2 === 0 : (x % 2 === 0 && y % 2 === 0)) data[y * n + x] = dark;
+  }
+  return { w: n, h: n, data, wrap: false };
+}
 /** Words to lines of at most n characters. */
 function wrapText(s, n) {
   const out = [];
@@ -304,8 +314,10 @@ export class WalkView {
     const cycling = new Set();
     if (seg && seg.kind === 'hatch') cycling.add(seg.hatch);
     for (const p of (state.space && state.space.passengers) || []) { const s = p.path && p.path[p.seg]; if (s && s.kind === 'hatch') cycling.add(s.hatch); }
+    // and for the people of the place as they come to them (a step and a half off)
+    const npcs = this.world.npcs || [], near = (d) => npcs.some((q) => q.at && Math.hypot(q.at[0] - d.at[0], q.at[1] - d.at[1]) < 1.5);
     for (const d of this.world.doors) {
-      const want = d.wantOpen || (d.simHatch && cycling.has(d.simHatch)) ? 1 : 0;
+      const want = d.wantOpen || (d.simHatch && cycling.has(d.simHatch)) || near(d) ? 1 : 0;
       d.open += Math.sign(want - d.open) * Math.min(Math.abs(want - d.open), dt * 2.4);
     }
     for (const s of this.world.shafts) {
@@ -463,7 +475,8 @@ export class WalkView {
       const other = d.a === r.id ? d.b : d.a;
       const dt2 = tg(d.lift ? { kind: 'liftdoor', door: d, name: d.lift.name, sub: r.name, info: d.open > 0.5 ? 'Doors open.' : 'Doors shut.' } : { kind: 'door', door: d, name: `Door to ${this.world.rooms[other].name}`, sub: r.name, info: d.open > 0.5 ? 'Open.' : 'Shut.' });
       const box = (u0, u1, zz0, zz1) => { for (const f of boxFaces([0, 1], [0, 1], [0, 1])) { const pts = f.map(([a, b, c]) => P(a ? u1 : u0, b ? dep : -dep, c ? zz1 : zz0)); R.poly(pts, null, { color: flatShade(pts, [36, 38, 42], lit) }, dt2); } };
-      box(-hw - 0.09, -hw, 0, DOOR_H); box(hw, hw + 0.09, 0, DOOR_H); box(-hw - 0.09, hw + 0.09, DOOR_H, DOOR_H + 0.09);
+      const DH = this.world.doorH || DOOR_H;
+      box(-hw - 0.09, -hw, 0, DH); box(hw, hw + 0.09, 0, DH); box(-hw - 0.09, hw + 0.09, DH, DH + 0.09);
       // the threshold: deck plate across the wall's thickness, so there's no gap underfoot
       R.poly([P(-hw, -dep, 0.004), P(hw, -dep, 0.004), P(hw, dep, 0.004), P(-hw, dep, 0.004)], null, { color: pack(mul([70, 72, 78], lit)) }, dt2);
       if (d.lift) {
@@ -474,13 +487,13 @@ export class WalkView {
           // each leaf slides into the wall beside the opening; what's still in the doorway shows
           const c0 = sgn < 0 ? -hw : op * hw, c1 = sgn < 0 ? -op * hw : hw;
           if (c1 - c0 < 0.01) continue;
-          R.poly([P(c0, v, 0), P(c1, v, 0), P(c1, v, DOOR_H), P(c0, v, DOOR_H)], [[0, 66], [(22 * (c1 - c0)) / hw, 66], [(22 * (c1 - c0)) / hw, 0], [0, 0]], { tex: this.tex.shared.half, shade: lit }, dt2);
+          R.poly([P(c0, v, 0), P(c1, v, 0), P(c1, v, DH), P(c0, v, DH)], [[0, 66], [(22 * (c1 - c0)) / hw, 66], [(22 * (c1 - c0)) / hw, 0], [0, 0]], { tex: this.tex.shared.half, shade: lit }, dt2);
         }
         continue;
       }
       if (d.open < 0.995) {
-        const zb = d.open * DOOR_H, row = d.open * 66;
-        R.poly([P(-hw, 0, zb), P(hw, 0, zb), P(hw, 0, DOOR_H), P(-hw, 0, DOOR_H)], [[0, 66], [30, 66], [30, row], [0, row]], { tex: this.tex.shared.door, shade: lit }, dt2);
+        const zb = d.open * DH, row = d.open * 66;
+        R.poly([P(-hw, 0, zb), P(hw, 0, zb), P(hw, 0, DH), P(-hw, 0, DH)], [[0, 66], [30, 66], [30, row], [0, row]], { tex: this.tex.shared.door, shade: lit }, dt2);
       }
     }
     // the ductwork, when the walker is in it
@@ -539,6 +552,9 @@ export class WalkView {
   drawPeople(state, data, t, tracker, pos, vis, walker, tg) {
     const R = this.raster, inView = new Set(vis.rooms.map((r) => r.id));
     const camR = [-Math.sin(walker.yaw), Math.cos(walker.yaw)];
+    // a shadow on the floor under each of them: a round, dithered patch (the raster has no blending, so every other pixel)
+    const shadowTex = WalkView.shadow || (WalkView.shadow = shadowTexture());
+    const shadow = (at, r) => R.poly([[at[0] - r, at[1] - r, at[2] + 0.012], [at[0] + r, at[1] - r, at[2] + 0.012], [at[0] + r, at[1] + r, at[2] + 0.012], [at[0] - r, at[1] + r, at[2] + 0.012]], [[0, 0], [16, 0], [16, 16], [0, 16]], { tex: shadowTex, shade: 1 }, null);
     const sprite = (at, k, info, privacy = false, axis = null) => {
       // a standing card, always turned to the eye; the figure flips to keep its heading along the room.
       // Someone lying down lies along the room instead, on the bunk against the back wall.
@@ -546,6 +562,7 @@ export class WalkView {
       let flip = false;
       if (axis && !lying) flip = axis[0] * camR[0] + axis[1] * camR[1] < 0;
       const tex = personSprite({ ...k, facing: flip ? -(k.facing || 1) : k.facing || 1 }, t, privacy);
+      if (!lying) shadow(at, 0.3);
       const w = 1.0, h = 2.5, dir = lying ? axis : camR;
       const a = [at[0] - dir[0] * w, at[1] - dir[1] * w, at[2]], b = [at[0] + dir[0] * w, at[1] + dir[1] * w, at[2]];
       R.poly([a, b, [b[0], b[1], at[2] + h], [a[0], a[1], at[2] + h]], [[0, 80], [64, 80], [64, 0], [0, 0]], { tex, shade: 0.95 }, tg(info));
@@ -581,12 +598,16 @@ export class WalkView {
       const k = { pose: asleep ? 'lie' : q.moving ? 'walk' : 'stand', facing: 1, phase: q.pos.x * 3, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
       sprite(asleep ? lieOn(r, q.pos.x) : roomPoint(r, q.pos.x, standAt(r, q.pos.x) + 0.35), k, { kind: 'person', name: q.name, sub: `Passenger · going to ${q.going}`, info: q.doing }, false, r.axis);
     }
-    // one of the other peoples: their picture for where you stand round them (front, sides, back, between), mid-stride if walking
+    // a person: their picture for where you stand round them (front, sides, back, between), mid-stride if walking,
+    // stooped under a ceiling too low for them
     spriteBudget(3); // (new pictures a frame: the rest wait a frame or two, on the nearest already drawn)
     const alienCard = (q, at, yaw, stride, info) => {
       const rec = q.person || q.alien, m = modelOf(rec), step = rec.height * 0.24;
-      const spr = spriteOf(m, viewFor(yaw, [walker.eye[0] - at[0], walker.eye[1] - at[1]]), stride == null ? 0 : 1 + (Math.floor(stride / step) % 4));
+      const room = this.world.rooms[q.room], head = room ? room.h - 0.12 : 9, waist = (m.anchors && m.anchors.waist) || rec.height * 0.5;
+      const stoop = rec.height > head && head > waist + 0.2 ? Math.round(Math.acos(Math.min(1, (head - waist) / (rec.height - waist))) * 10) / 10 : 0;
+      const spr = spriteOf(m, viewFor(yaw, [walker.eye[0] - at[0], walker.eye[1] - at[1]]), stride == null ? 0 : 1 + (Math.floor(stride / step) % 4), stoop);
       if (!spr) return; // (not drawn yet: next frame)
+      shadow(at, Math.max(0.22, Math.min(0.7, spr.w / APPM * 0.3)));
       const hw = spr.w / APPM / 2, hh = spr.h / APPM;
       const a = [at[0] - camR[0] * hw, at[1] - camR[1] * hw, at[2]], b = [at[0] + camR[0] * hw, at[1] + camR[1] * hw, at[2]];
       R.poly([a, b, [b[0], b[1], at[2] + hh], [a[0], a[1], at[2] + hh]], [[0, spr.h], [spr.w, spr.h], [spr.w, 0], [0, 0]], { tex: spr, shade: 0.95 }, tg(info));
@@ -594,12 +615,33 @@ export class WalkView {
     // the people of a place that isn't the ship: a station's concourse, standing about or walking its rooms
     if (this._roomsOf !== this.world) { this._roomsOf = this.world; this._roomList = Object.values(this.world.rooms); }
     const roomList = this._roomList;
-    for (const q of this.world.npcs || []) {
+    const npcs = this.world.npcs || [], toEye = (q) => Math.atan2(walker.eye[1] - q.at[1], walker.eye[0] - q.at[0]);
+    // where everyone is this frame: walkers along their rounds, stopped while you talk to them (and picking up where
+    // they left off after), everyone talked to turned to you
+    for (const q of npcs) {
+      if (!q.route) continue;
+      if (q.talk && t >= q.talk.until) { q.phase -= q.talk.until - q.talk.start; q.talk = null; } // back to their rounds, from where they stopped
+      const w = q.talk ? (q.talk.at || (q.talk.at = walkerAt(q, q.talk.start))) : walkerAt(q, t);
+      q.w = q.talk ? { ...w, moving: false } : w;
+      q.at = [w.x, w.y, 0]; q.room = roomAt(roomList, w.x, w.y) || q.room;
+    }
+    // nobody standing in anybody else: a walker that comes within a body's width of someone steps round them
+    for (const q of npcs) {
+      if (!q.route || !q.at) continue;
+      for (const o of npcs) {
+        if (o === q || !o.at) continue;
+        const dx = q.at[0] - o.at[0], dy = q.at[1] - o.at[1], d = Math.hypot(dx, dy), need = 0.75;
+        if (d >= need) continue;
+        const k = (need - d) / (o.route ? 2 : 1), ux = d > 1e-3 ? dx / d : Math.cos(q.phase), uy = d > 1e-3 ? dy / d : Math.sin(q.phase);
+        q.at = [q.at[0] + ux * k, q.at[1] + uy * k, 0];
+      }
+    }
+    for (const q of npcs) {
+      const talking = q.talk && t < q.talk.until;
       if (q.route) {
-        const w = walkerAt(q, t);
-        q.at = [w.x, w.y, 0]; q.room = roomAt(roomList, w.x, w.y) || q.room;
+        const w = q.w;
         if (!inView.has(q.room) || !this.world.rooms[q.room]) continue;
-        if (q.person || q.alien) { if (w.moving) q.yaw = Math.atan2(w.dir[1], w.dir[0]); alienCard(q, q.at, q.yaw ?? Math.atan2(w.dir[1], w.dir[0]), w.moving ? w.stride : null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }); continue; }
+        if (q.person || q.alien) { if (w.moving) q.yaw = Math.atan2(w.dir[1], w.dir[0]); alienCard(q, q.at, talking ? toEye(q) : q.yaw ?? Math.atan2(w.dir[1], w.dir[0]), w.moving ? w.stride : null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }); continue; }
         // turned the way they're going, as you see it
         const k = { pose: w.moving ? 'walk' : 'stand', facing: w.dir[0] * camR[0] + w.dir[1] * camR[1] >= 0 ? 1 : -1, phase: w.moving ? w.stride * 3 : q.phase, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
         sprite(q.at, k, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }, false, null);
@@ -609,7 +651,7 @@ export class WalkView {
       if (q.person || q.alien) {
         // standing: turned the way its room runs, as a human there would be (or as it was told to face)
         const ax = this.world.rooms[q.room].axis || [1, 0];
-        alienCard(q, q.at, q.yaw ?? Math.atan2(ax[1] * (q.facing || 1), ax[0] * (q.facing || 1)), null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q });
+        alienCard(q, q.at, talking ? toEye(q) : q.yaw ?? Math.atan2(ax[1] * (q.facing || 1), ax[0] * (q.facing || 1)), null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q });
         continue;
       }
       const k = { pose: 'stand', facing: q.facing || 1, phase: q.at[0], fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };

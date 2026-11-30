@@ -82,6 +82,7 @@ const inBox = (r, x, y, m = 0) => x >= r.x[0] - m && x <= r.x[1] + m && y >= r.y
 /** Build the walkable ship from the 3D layout and the sim's data (rooms, nav). */
 export function buildWorld(S, data) {
   const decks = Object.fromEntries(S.decks.map((d) => [d.id, d]));
+  const DH = S.doorH || DOOR_H; // a place's own door height (a station's are built for every people)
   const rooms = {};
   for (const r of withDecks(S)) {
     const sim = data.rooms[r.id] && !['surface', 'port'].includes(r.id) ? data.rooms[r.id] : null;
@@ -120,8 +121,8 @@ export function buildWorld(S, data) {
     const d = { id, a, b, simHatch, at: mid, z: Math.max(A.z[0], B.z[0]), n, along, gap, reach, w: DOOR_W, wallA: wa.wall.side, wallB: wb.wall.side, sA: wa.s, sB: wb.s, open: 0 };
     doors.push(d);
     A.doors.push(d); B.doors.push(d);
-    A.openings[wa.wall.side].push({ kind: 'door', s0: wa.s - DOOR_W / 2, s1: wa.s + DOOR_W / 2, z0: 0, z1: DOOR_H, to: b, door: d });
-    B.openings[wb.wall.side].push({ kind: 'door', s0: wb.s - DOOR_W / 2, s1: wb.s + DOOR_W / 2, z0: 0, z1: DOOR_H, to: a, door: d });
+    A.openings[wa.wall.side].push({ kind: 'door', s0: wa.s - DOOR_W / 2, s1: wa.s + DOOR_W / 2, z0: 0, z1: DH, to: b, door: d });
+    B.openings[wb.wall.side].push({ kind: 'door', s0: wb.s - DOOR_W / 2, s1: wb.s + DOOR_W / 2, z0: 0, z1: DH, to: a, door: d });
   };
   for (const h of Object.values(data.nav.hatches)) {
     const g = geoHatch[h.id];
@@ -363,7 +364,7 @@ export function buildWorld(S, data) {
   for (const s of shafts) for (let i = 0; i < (s.stops || []).length - 1; i++) { links[s.stops[i]].add(s.stops[i + 1]); links[s.stops[i + 1]].add(s.stops[i]); }
 
   for (const c of lifts) for (const st of c.stops) { links[st.room].add(c.stops.find((q) => q !== st).room); }
-  return { rooms, doors, shafts, ducts, lifts, decks, problems, links, hatchDoors: Object.fromEntries(doors.filter((d) => d.simHatch).map((d) => [d.id, d])) };
+  return { rooms, doors, shafts, ducts, lifts, decks, problems, links, doorH: DH, hatchDoors: Object.fromEntries(doors.filter((d) => d.simHatch).map((d) => [d.id, d])) };
 }
 
 // ───── room-local coordinates: the sim's position along a room, and depth off its back wall ─────

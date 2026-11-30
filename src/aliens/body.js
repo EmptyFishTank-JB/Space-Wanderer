@@ -61,10 +61,14 @@ function rotate(v, axis, a) {
   if (axis === 'roll') return [x, y * c - z * s, y * s + z * c];
   return [x * c - y * s, x * s + y * c, z];
 }
-/** The parts in a pose: each moved and turned by its bone (and the bone's parent), the whole body bobbing. */
-export function posed(model, frame) {
+/**
+ * The parts in a pose: each moved and turned by its bone (and the bone's parent), the whole body bobbing; and, for a
+ * stoop (rad), everything above the waist bent forward about it (a tall one under a low ceiling).
+ */
+export function posed(model, frame, stoop = 0) {
   const bones = Object.fromEntries((model.bones || []).map((b) => [b.id, b]));
   const bob = frame ? (model.bob || 0) * Math.cos(((frame - 1) * Math.PI) / 2) ** 2 : 0;
+  const waist = (model.anchors && model.anchors.waist) || 0, legs = /^(leg|shin)/;
   return model.parts.map((p) => {
     let c = p.c, ax = p.ax;
     for (let b = bones[p.bone]; b; b = bones[b.parent]) {
@@ -73,6 +77,7 @@ export function posed(model, frame) {
       c = v3.add(rotate(v3.sub(c, b.p), b.axis, a), b.p);
       ax = ax.map((e) => rotate(e, b.axis, a));
     }
+    if (stoop && !legs.test(p.bone) && p.c[2] > waist) { const piv = [0, 0, waist]; c = v3.add(rotate(v3.sub(c, piv), 'pitch', -stoop), piv); ax = ax.map((e) => rotate(e, 'pitch', -stoop)); }
     return { ...p, c: bob ? [c[0], c[1], c[2] + bob] : c, ax };
   });
 }

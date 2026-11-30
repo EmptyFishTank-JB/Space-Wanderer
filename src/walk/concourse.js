@@ -94,5 +94,5 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
       return { ...a, look: lookOf(a) };
     }),
   ];
-  return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], rooms, doors, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
+  return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], doorH: 3.0, rooms, doors, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
 }

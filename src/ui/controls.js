@@ -161,15 +161,20 @@ export function tap(id) {
     const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
     return ob && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob));
   });
-  if (ok && ms.length) firedMain.set(b.b, performance.now());
+  if (ok && ms.length) { firedMain.set(b.b, performance.now()); for (const x of [b.b, ...ms]) claimed.set(x, pad.pressNo ? pad.pressNo[x] : 0); }
   return ok;
 }
+// the buttons of a combo that's fired: held for nothing else until they're let go (LB+RB cuts the throttle, and
+// neither then throttles on its own while you let the other go)
+const claimed = new Map(); // button: the press it was claimed on
 /** Whether a button function is held down. */
 export function held(id) {
   const a = byId[id], b = controls.bind[id];
   if (!b || !pad.connected) return false;
   const ms = modsOf(b);
-  if (!pad.down(b.b) || !allDown(ms)) return false;
+  if (!pad.down(b.b) || !allDown(ms) || (claimed.has(b.b) && claimed.get(b.b) === (pad.pressNo ? pad.pressNo[b.b] : 0))) return false;
+  // nor while this button is the modifier of a combo here whose every button is down (LB, with RB: not throttling down)
+  if (ACTIONS.some((o) => { const ob = o.place === a.place && o.id !== id && controls.bind[o.id]; return ob && modsOf(ob).includes(b.b) && pad.down(ob.b) && allDown(modsOf(ob)); })) return false;
   // not while a combo on the same button, with more held, is in use (LB throttles down, but B+LB is flight assist)
   return !ACTIONS.some((o) => {
     const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
