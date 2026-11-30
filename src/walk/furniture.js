@@ -69,7 +69,8 @@ const ROOM_GENERIC = {
   st_lab: ['bench', 'screen', 'bench', 'rack'], st_comms: ['console', 'rack', 'console'], st_power: ['rack', 'console', 'rack'],
   st_medbay: ['medbed', 'medcab', 'medbed'], st_armory: ['rack', 'cabinet', 'rack'], st_cells: ['bunk', 'bunk'],
   st_command: ['bookshelf', 'desk', 'screen', 'bookshelf'], st_vault: ['shelves', 'cabinet', 'shelves'], st_servers: ['rack', 'rack', 'rack', 'rack', 'console'],
-  st_reactor: ['tank', 'console', 'tank'],
+  st_reactor: ['tank', 'console', 'tank'], st_quarters: ['bunk', 'cabinet', 'bunk'], st_galley: ['table', 'bench', 'table'], st_hold: ['crates', 'crates', 'crates'],
+  st_engine: ['tank', 'pipes', 'tank', 'console'], st_bridge: ['console', 'screen', 'console'],
   // the shipyard ships (src/walk/shipint.js)
   // (their cockpits' consoles are the flight's own, through the open forward wall: here only screens on the side walls)
   kx_cockpit: ['screen', 'screen'], kx_passage: ['rack', 'screen'], kx_lock: ['suits', 'bench'], kx_hold: ['crates', 'rack', 'crates'],

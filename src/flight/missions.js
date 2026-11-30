@@ -15,6 +15,8 @@
 //   infiltrate get into its restricted decks (or the compound under a settlement) and rescue someone, eliminate the
 //              director, steal from the vault, copy the servers' data or plant a virus, or sabotage the reactor
 //              (src/walk/site.js); out again, then back here
+// and now and then a derelict drifting off a world, gone quiet, with something nesting aboard:
+//   derelict   stop alongside it, board it from your ship's hatch, pull its flight recorder off the bridge, bring it back
 // Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
 import { v3, atLatLon, solid, relief, fromBody } from './world3d.js';
@@ -106,6 +108,7 @@ function moreWork(scene, port, mt, ctx, period) {
   const worlds = scene.bodies.filter((b) => b.kind !== 'star');
   const kinds = [...(ctx.ores && ctx.ores.length ? ['mining'] : []), ...(worlds.length ? ['bounty'] : []), ...(ctx.war ? ['cz', 'cz'] : []), ...(ctx.nearby && ctx.nearby.length && ctx.goods && ctx.goods.length ? ['delivery', 'delivery'] : [])];
   inside(scene, port, mt, period, h, out);
+  derelict(scene, port, mt, period, h, out);
   if (!kinds.length) return out;
   for (let i = 0; i < 3; i++) {
     const r = (k) => hash(h, i * 23 + k);
@@ -161,11 +164,27 @@ function inside(scene, port, mt, period, h, out) {
   });
 }
 
+const HULKS = [['mule', 'hauler'], ['heron', 'liner'], ['barrow', 'mining ship']];
+const HULK_NAMES = ['Patient Ledger', 'Quiet Harvest', 'Late Kettle', 'Lucky Errand', 'Gray Orchard', 'Long Promise', 'Small Lantern', 'Far Harbor', 'Honest Margin', 'Slow Compass'];
+/** Now and then, a derelict off one of the system's worlds, and someone who wants its flight recorder. */
+function derelict(scene, port, mt, period, h, out) {
+  const worlds = scene.bodies.filter((b) => b.kind !== 'star'), r = (k) => hash(h, 600 + k);
+  if (!worlds.length || r(0) > 0.35) return;
+  const b = worlds[Math.floor(r(1) * worlds.length)], az = r(2) * Math.PI * 2, el = (r(3) - 0.5) * 0.5, d = b.R * (1.5 + r(4)) + 1000;
+  const [cls, what] = HULKS[Math.floor(r(5) * HULKS.length)], name = HULK_NAMES[Math.floor(r(6) * HULK_NAMES.length)], level = 1 + Math.floor(r(7) * 3);
+  out.push({
+    id: `${port.id}:${period}:dr`, kind: 'derelict', level, hulk: { name, cls, what }, target: { bodyId: b.id, off: [Math.cos(el) * Math.cos(az) * d, Math.cos(el) * Math.sin(az) * d, Math.sin(el) * d] },
+    system: scene.sys.id, issuer: { id: port.id, name: port.name, faction: port.faction }, deadline: mt + (6 + Math.floor(r(8) * 8)) * 3600, stage: 'go', stand: 3 + Math.floor(r(9) * 4),
+    reward: 14000 + level * 8000 + Math.round(r(10) * 20) * 500, title: `Derelict: the ${name}`,
+    text: `The ${what} ${name} went quiet off ${b.name} and drifts there still, its beacon calling. Drop out at the signal, stop alongside (within a kilometer, and still), board it from your ship's hatch, and pull the flight recorder off its bridge. Its crew don't answer. Something does. Bring the recorder here.`,
+  });
+}
+
 /** Where a mission's goal is right now (world km), or null when it's a port. */
 export function goalPoint(scene, m) {
   const tg = m.target, b = tg && scene.byId[tg.bodyId];
   if (!b) return null;
-  if (m.kind === 'salvage' || m.kind === 'bounty') return v3.add(b.c, tg.off);
+  if (m.kind === 'salvage' || m.kind === 'bounty' || m.kind === 'derelict') return v3.add(b.c, tg.off);
   if (m.kind === 'sample') { const n = atLatLon(b, tg.lat, tg.lon); return groundPoint(scene, b, n); }
   if (m.kind === 'survey') return b.c;
   return null;
@@ -183,6 +202,7 @@ export function nextStep(scene, m, portPoint) {
   if (m.kind === 'mining' && m.stage === 'go') return { name: m.issuer.name, p: portPoint(m.issuer.id), kindLabel: `mission: bring ${m.qty} t of ${m.ore} here`, port: m.issuer.id };
   if (m.kind === 'cz' && m.stage === 'go') return { name: `War: ${m.kills}/${m.need}`, p: null, kindLabel: `mission: fight for ${m.side}` };
   if (m.kind === 'bounty' && m.stage === 'go') { const b = scene.byId[m.target.bodyId]; return { name: `${m.prey.name}'s signal`, p: goalPoint(scene, m), kindLabel: `mission: off ${b.name}`, signal: true }; }
+  if (m.kind === 'derelict' && m.stage === 'go') return { name: `The ${m.hulk.name}`, p: goalPoint(scene, m), kindLabel: 'mission: stop alongside, board from the hatch', signal: true };
   if (m.kind === 'infiltrate' && m.stage === 'go') return { name: m.dest.name, p: portPoint(m.dest.id), kindLabel: m.dest.kind === 'base' ? 'mission: in by the service tunnel' : 'mission: in by the service lock', port: m.dest.id };
   if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger' || m.kind === 'delivery') {
     const id = m.stage === 'return' ? m.issuer.id : m.dest.id, name = m.stage === 'return' ? m.issuer.name : m.dest.name;
@@ -209,6 +229,7 @@ export function check(scene, m, crafts, at, mt, ctx = {}) {
   if (m.kind === 'bounty' && m.stage === 'go') { if (m.killed) { m.stage = 'return'; return 'killed'; } return null; }
   if (m.kind === 'cz' && m.stage === 'go') { if (m.kills >= m.need) { m.stage = 'return'; return 'fought'; } return null; }
   if (m.kind === 'infiltrate' && m.stage === 'go') { if (m.done) { m.stage = 'return'; return 'infiltrated'; } return null; }
+  if (m.kind === 'derelict' && m.stage === 'go') { if (m.done) { m.stage = 'return'; return 'recovered'; } return null; }
   if (m.stage === 'return' || m.kind === 'courier' || m.kind === 'passenger') {
     const want = m.stage === 'return' ? m.issuer.id : m.dest.id;
     return at === want ? 'complete' : null;

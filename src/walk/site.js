@@ -21,8 +21,11 @@ export const OPS = {
   data: { name: 'Recover data', room: 'servers', lock: 2, goal: 'terminal', brief: 'Spike the server room\'s terminal and copy what\'s on it.' },
   virus: { name: 'Plant a virus', room: 'servers', lock: 2, goal: 'terminal', brief: 'Put the virus on the spike into the server room\'s terminal.' },
   sabotage: { name: 'Sabotage', room: 'reactor', lock: 1, goal: 'reactor', brief: 'Plant the charge at the reactor and be well clear when it goes.' },
+  // a derelict's: its flight recorder, on the bridge, with something nesting aboard
+  recorder: { name: 'Recover the recorder', room: 'bridge', lock: 0, goal: 'terminal', brief: 'Something nests in it now. Pull the flight recorder off the bridge and get back to your ship.' },
 };
-export const OP_IDS = Object.keys(OPS);
+/** The jobs inside a port (a derelict's is its own). */
+export const OP_IDS = ['rescue', 'eliminate', 'steal', 'data', 'virus', 'sabotage'];
 
 // the rooms a site has: a name, the role its colors come from (src/render/rooms.js), a line about it
 const KINDS = {
@@ -43,7 +46,15 @@ const KINDS = {
   vault: { name: 'Vault', role: 'security', info: 'Shelves of sealed cases, each with a tag.' },
   servers: { name: 'Server room', role: 'sensor', info: 'Racks floor to ceiling, cold air, a terminal at the end.' },
   reactor: { name: 'Reactor room', role: 'power', info: 'The reactor\'s housing, tanks of coolant, a console of dials.' },
+  // a derelict ship's
+  collar: { name: 'Docking collar', role: 'dock', info: 'Your ship\'s collar, clamped to its hull. The way in, and the way back.' },
+  quarters: { name: 'Crew quarters', role: 'hab', info: 'Bunks, lockers hanging open, a boot in the doorway.' },
+  galley: { name: 'Galley', role: 'service', info: 'Tables, a meal left on one of them, long since cold.' },
+  hold: { name: 'Cargo hold', role: 'service', info: 'Crates broken open, and something like resin on the walls.' },
+  engine: { name: 'Engine room', role: 'power', info: 'The drive\'s housing, cold, its tanks ticking.' },
+  bridge: { name: 'Bridge', role: 'sensor', info: 'The helm, dark screens, and the recorder\'s housing under the console.' },
 };
+const WRECK_FILLERS = ['quarters', 'galley', 'hold', 'workshop', 'medbay', 'power', 'engine', 'comms', 'hold', 'quarters'];
 const FILLERS = ['barracks', 'mess', 'store', 'workshop', 'lab', 'comms', 'power', 'medbay', 'store', 'barracks'];
 export const ITEMS = ['a prototype drive governor', 'a sealed case of survey charts', 'the founders\' registry cylinder', 'a crate of gene-stock vials', 'a navigation key for the deep lanes', 'a ledger core'];
 const CAPTIVES = ['a reactor tech who saw too much', 'a journalist', 'a defector from the security staff', 'a ship\'s captain held for a debt', 'an envoy taken off a liner', 'a cartographer with the wrong charts'];
@@ -68,7 +79,7 @@ const mid = (r) => [(r.x[0] + r.x[1]) / 2, (r.y[0] + r.y[1]) / 2];
  */
 export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', who: whoName = null, what: whatName = null }) {
   const h = strHash(`${seed}:${port.id}:site:${op}:${id}`), r = (k) => hash(h, k);
-  const O = OPS[op] || OPS.data, base = port.kind === 'base';
+  const O = OPS[op] || OPS.data, base = port.kind === 'base', wreck = port.kind === 'derelict';
   const L = 40 + Math.floor(r(1) * 4) * 4; // the corridors' length
   const rooms = [], doors = [];
   const room = (rid, kind, x, y, axis, origin, extra = {}) => {
@@ -79,7 +90,7 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', wh
   };
   const door = (a, b, x, y, lock = 0) => doors.push({ between: [a.id, b.id], at: [x, y, 0], lock });
   // the lock, the two corridors and the cross corridors at each end: a loop
-  const lock = room('st_lock', 'lock', [-9, -3], [6, 12], '-y', 12, base ? { name: 'Tunnel hatch', info: 'Where the service tunnel from the pads comes in under the settlement: suit lockers and a bench.' } : {});
+  const lock = room('st_lock', 'lock', [-9, -3], [6, 12], '-y', 12, wreck ? { name: KINDS.collar.name, info: KINDS.collar.info } : base ? { name: 'Tunnel hatch', info: 'Where the service tunnel from the pads comes in under the settlement: suit lockers and a bench.' } : {});
   const west = room('st_west', 'corridor', [-3, 0], [0, 18], '-y', 18, { name: 'West corridor' });
   const A = room('st_south', 'corridor', [0, L], [0, CW], '+x', 0, { name: 'South corridor' });
   const B = room('st_north', 'corridor', [0, L], [18 - CW, 18], '+x', 0, { name: 'North corridor' });
@@ -103,29 +114,32 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', wh
   const used = {};
   const nameOf = (kind) => { used[kind] = (used[kind] || 0) + 1; return used[kind] === 1 && ['security', 'armory', ...Object.values(OPS).map((o) => o.room)].includes(kind) ? `st_${kind}` : `st_${kind}_${used[kind]}`; };
   let fill = 0;
-  const filler = () => FILLERS[(Math.floor(r(80) * FILLERS.length) + fill++ * 3) % FILLERS.length];
+  const pool = wreck ? WRECK_FILLERS : FILLERS;
+  const filler = () => pool[(Math.floor(r(80) * pool.length) + fill++ * 3) % pool.length];
+  // a derelict has no security office and no armory, and its doors are dead, not locked
+  const SEC = wreck ? 'quarters' : 'security', ARM = wreck ? 'galley' : 'armory', locked = (n) => (wreck ? 0 : n);
   const doorX = (c, k) => c[0] + 1.4 + r(k) * (c[1] - c[0] - 2.8);
   const placed = { S: [], M: [], N: [] };
   rows.S.forEach((c, i) => {
-    const kind = i === secAt ? 'security' : i === armAt ? 'armory' : filler();
-    if (kind !== 'security' && kind !== 'armory' && r(100 + i) < 0.15 && rows.S.length - placed.S.length > 2) return; // solid: no room here
+    const kind = i === secAt ? SEC : i === armAt ? ARM : filler();
+    if (i !== secAt && i !== armAt && r(100 + i) < 0.15 && rows.S.length - placed.S.length > 2) return; // solid: no room here
     const rm = room(nameOf(kind), kind, c, [-9, 0], '+x', c[0]);
-    door(rm, A, doorX(c, 110 + i), 0, kind === 'security' || kind === 'armory' ? 1 : 0);
+    door(rm, A, doorX(c, 110 + i), 0, locked(kind === 'security' || kind === 'armory' ? 1 : 0));
     placed.S.push(rm);
   });
   rows.M.forEach((c, i) => {
     if (r(130 + i) < 0.32) {
       // a through-room, one door on each corridor: another way between them
-      const kind = ['mess', 'store', 'workshop'][Math.floor(r(140 + i) * 3)];
+      const kind = (wreck ? ['galley', 'hold', 'workshop'] : ['mess', 'store', 'workshop'])[Math.floor(r(140 + i) * 3)];
       const rm = room(nameOf(kind), kind, c, [CW, 18 - CW], '-x', c[1]);
-      door(rm, A, doorX(c, 150 + i), CW); door(rm, B, doorX(c, 160 + i), 18 - CW, r(165 + i) < 0.3 ? 1 : 0);
+      door(rm, A, doorX(c, 150 + i), CW); door(rm, B, doorX(c, 160 + i), 18 - CW, locked(r(165 + i) < 0.3 ? 1 : 0));
       placed.M.push(rm);
       return;
     }
     const k1 = filler(), k2 = filler();
     const lo = room(nameOf(k1), k1, c, [CW, 9], '-x', c[1]);
     const hi = room(nameOf(k2), k2, c, [9, 18 - CW], '+x', c[0]);
-    door(lo, A, doorX(c, 170 + i), CW); door(hi, B, doorX(c, 180 + i), 18 - CW, r(185 + i) < 0.25 ? 1 : 0);
+    door(lo, A, doorX(c, 170 + i), CW); door(hi, B, doorX(c, 180 + i), 18 - CW, locked(r(185 + i) < 0.25 ? 1 : 0));
     if (r(190 + i) < 0.4) door(lo, hi, doorX(c, 195 + i), 9);
     placed.M.push(lo, hi);
   });
@@ -134,15 +148,22 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', wh
     const kind = i === goalAt ? O.room : filler();
     if (i !== goalAt && r(200 + i) < 0.15 && rows.N.length - placed.N.length > 2) return;
     const rm = room(nameOf(kind), kind, c, [18, 27], '-x', c[1]);
-    door(rm, B, doorX(c, 210 + i), 18, i === goalAt ? O.lock : r(215 + i) < 0.2 ? 1 : 0);
+    door(rm, B, doorX(c, 210 + i), 18, locked(i === goalAt ? O.lock : r(215 + i) < 0.2 ? 1 : 0));
     placed.N.push(rm);
     if (i === goalAt) goal = rm;
   });
-  const sec = rooms.find((q) => q.kind === 'security'), arm = rooms.find((q) => q.kind === 'armory');
+  const sec = rooms.find((q) => q.kind === SEC), arm = rooms.find((q) => q.kind === 'armory');
 
   // the people: guards of the port's owners (most of them human, in its colors; a few hired from the other peoples)
   const mix = speciesMix(h), guards = [];
-  const nGuards = 3 + level + Math.floor(r(300) * 2);
+  const nGuards = wreck ? 3 + level * 2 : 3 + level + Math.floor(r(300) * 2);
+  /** One of the Ossuar's brood: drones, stalkers, a warden (bigger, harder to put down). They have no guns: they come for you. */
+  const beast = (k, extra = {}) => {
+    const ind = alienOf(strHash(`${h}:ossuar:${k}`), { species: 'ossuar', role: extra.caste || ['drone', 'drone', 'stalker', 'stalker', 'drone'][Math.floor(r(k + 1) * 5)] });
+    const d = describe(ind);
+    return { id: `g${guards.length}`, person: ind, look: lookOf(ind), name: `Ossuar ${ind.role}`, sub: `${d.sub.split(' · ')[1]}, nesting in the hulk`, weapon: null, melee: true, hp: { drone: 70, stalker: 110, warden: 200 }[ind.role] || 90, shield: 0, card: 0, route: [], post: null, ...extra };
+  };
+  const armed0 = (k, extra = {}) => (wreck ? beast(k, extra) : armed(k, extra));
   const armed = (k, extra = {}) => {
     const alien = r(k + 1) < 0.22;
     const ind = alien ? alienOf(strHash(`${h}:guard:${k}`), { species: fromMix(mix, r(k + 2)), role: 'mercenary' }) : alienOf(strHash(`${h}:guard:${k}`), { species: 'human', faction: port.faction, role: 'guard' });
@@ -156,10 +177,11 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', wh
   const gd = doors.find((d) => d.between[0] === goal.id);
   const post = (rm, p, yaw) => ({ room: rm.id, x: p[0], y: p[1], yaw });
   const gp = [gd.at[0] + (gd.at[0] > mid(goal)[0] ? -1.3 : 1.3), 19.7];
-  guards.push(armed(400, { post: post(goal, gp, Math.atan2(gd.at[1] - gp[1], gd.at[0] - gp[0])), officer: op !== 'eliminate' }));
+  guards.push(armed0(400, { post: post(goal, gp, Math.atan2(gd.at[1] - gp[1], gd.at[0] - gp[0])), officer: !wreck && op !== 'eliminate' }));
   if (guards[0].officer) guards[0].card = 2;
-  // the security office's watch, at the screens
-  guards.push(armed(410, { post: post(sec, spot(sec, lenOf(sec) * 0.5, 1.6), -Math.PI / 2 + 0.3), card: 1 }));
+  // the security office's watch, at the screens (a derelict's: its warden, in the hold where the brood nests, or the quarters)
+  const nest = rooms.find((q) => q.kind === 'hold') || sec;
+  guards.push(wreck ? beast(410, { caste: 'warden', post: post(nest, mid(nest), -Math.PI / 2) }) : armed(410, { post: post(sec, spot(sec, lenOf(sec) * 0.5, 1.6), -Math.PI / 2 + 0.3), card: 1 }));
   // the rounds: the loop, each corridor, a corridor and the rooms off it
   const rounds = [
     () => [...corridorEnds(A), at(east, 9, 1.5, 2), ...corridorEnds(B).reverse(), at(west, 9, 1.5, 2)],
@@ -169,21 +191,23 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', wh
     () => { const rs = placed.N.filter((q) => q !== goal); const q = rs[Math.floor(r(502) * rs.length)] || B; return [{ room: q.id, x: mid(q)[0], y: mid(q)[1], wait: 5 }, corridorEnds(B)[1]]; },
   ];
   for (let i = 0; guards.length < nGuards; i++) {
-    const g = armed(420 + i * 7, { card: r(600 + i) < 0.5 ? 1 : 0 });
+    const g = armed0(420 + i * 7, { card: wreck ? 0 : r(600 + i) < 0.5 ? 1 : 0 });
     g.route = rounds[i % rounds.length]();
     guards.push(g);
   }
   // the job's own: who's held, who's the target, what's to take, the terminal, the reactor
   const g0 = spot(goal, lenOf(goal) * 0.5, depthOf(goal) * 0.45);
   const site = {
-    op, level, name: base ? `the compound under ${port.name}` : `the restricted decks of ${port.name}`, owner: port.faction, L,
+    op, level, name: wreck ? `the derelict ${port.name}` : base ? `the compound under ${port.name}` : `the restricted decks of ${port.name}`, owner: port.faction, L, dark: wreck,
     entry: { room: lock.id, x: -5.2, y: 9, yaw: 0 }, exit: { room: lock.id, x: -8.2, y: 9 },
     goal: { kind: O.goal, room: goal.id, at: g0, name: '' },
     // against the rooms' end walls (the furniture is along their back walls)
-    guards, lockers: [{ room: sec.id, at: spot(sec, lenOf(sec) - 0.3, depthOf(sec) * 0.5), card: 2, name: 'Keycard locker' }],
-    consoles: [{ room: sec.id, at: spot(sec, 0.3, depthOf(sec) * 0.5), kind: 'alarm', name: 'Alarm panel' }],
+    guards, lockers: wreck ? [] : [{ room: sec.id, at: spot(sec, lenOf(sec) - 0.3, depthOf(sec) * 0.5), card: 2, name: 'Keycard locker' }],
+    consoles: wreck ? [] : [{ room: sec.id, at: spot(sec, 0.3, depthOf(sec) * 0.5), kind: 'alarm', name: 'Alarm panel' }],
     caches: [],
   };
+  // a derelict's crew left their rounds in the quarters' lockers
+  if (wreck) site.caches.push({ room: sec.id, at: spot(sec, 0.45, depthOf(sec) * 0.45), what: 'ammo', name: 'The crew\'s lockers' });
   if (arm) site.caches.push({ room: arm.id, at: spot(arm, 0.45, depthOf(arm) * 0.45), what: 'ammo', name: 'Ammunition cabinet' }, { room: arm.id, at: spot(arm, lenOf(arm) - 0.45, depthOf(arm) * 0.45), what: 'frag', name: 'Grenade crate' });
   const med = rooms.find((q) => q.kind === 'medbay');
   if (med) site.caches.push({ room: med.id, at: spot(med, 0.25, depthOf(med) * 0.5), what: 'medkit', name: 'Medkit' });
@@ -201,13 +225,13 @@ export function siteLayout({ seed = 0, port, op = 'data', level = 2, id = '', wh
     guards.push({ id: 'target', person: who, look: lookOf(who), name: who.name, sub: `The director · ${describe(who).sub.split(' · ')[1]}`, weapon: null, hp: 60, shield: 30, card: 2, route: [], post: post(goal, [g0[0], g0[1] + 0.2], Math.PI / 2), target: true });
   } else if (O.goal === 'item') {
     site.goal.name = whatName || ITEMS[Math.floor(r(703) * ITEMS.length)];
-  } else site.goal.name = O.goal === 'reactor' ? 'The reactor\'s control housing' : 'The server room\'s terminal';
+  } else site.goal.name = O.goal === 'reactor' ? 'The reactor\'s control housing' : wreck ? 'The flight recorder' : 'The server room\'s terminal';
   // the same faces on every visit: the guards as npcs for the walk to draw (their places move as they do: src/walk/fight.js)
   for (const g of guards) {
     const p = g.post || g.route[0];
     npcs.push({ id: g.id, role: g.target ? 'target' : 'guard', guard: g.id, room: p.room, at: [p.x, p.y, 0], yaw: g.post ? g.post.yaw : 0, facing: 1, name: g.name, sub: g.sub, info: describe(g.person).info, lines: [], look: g.look, person: g.person, alien: g.person.species === 'human' ? null : g.person });
   }
-  return { name: site.name, decks: [{ id: 'site', name: base ? 'Compound' : 'Restricted decks', z: [0, H] }], doorH: 2.4, rooms, doors, panes: [], hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs, site };
+  return { name: site.name, decks: [{ id: 'site', name: wreck ? `Derelict ${port.name}` : base ? 'Compound' : 'Restricted decks', z: [0, H] }], doorH: 2.4, rooms, doors, panes: [], hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs, site };
 }
 
 /** After the world is built: each layout door's lock on the walk's own door, and the goal and the lockers as things standing in their rooms. */
@@ -220,7 +244,7 @@ export function armSite(world, layout) {
   const prop = (o, kind, size, color) => { props.push({ ...o, kind, size, color }); const rm = world.rooms[o.room]; if (rm) rm.blocks.push({ x: [o.at[0] - size[0] / 2, o.at[0] + size[0] / 2], y: [o.at[1] - size[1] / 2, o.at[1] + size[1] / 2], what: o }); };
   const g = S.goal;
   if (g.kind === 'item') prop({ id: 'goal', room: g.room, at: g.at, name: g.name, info: 'On a stand of its own, under a lamp, tagged and sealed.' }, 'case', [0.7, 0.5, 1.15], [190, 160, 70]);
-  if (g.kind === 'terminal') prop({ id: 'goal', room: g.room, at: g.at, name: g.name, info: 'The racks\' own terminal: a port for a spike under the screen.' }, 'terminal', [0.8, 0.5, 1.3], [70, 170, 200]);
+  if (g.kind === 'terminal') prop({ id: 'goal', room: g.room, at: g.at, name: g.name, info: S.dark ? 'The recorder\'s housing, armored orange, its release under a cover.' : 'The racks\' own terminal: a port for a spike under the screen.' }, 'terminal', [0.8, 0.5, 1.3], S.dark ? [200, 110, 40] : [70, 170, 200]);
   if (g.kind === 'reactor') prop({ id: 'goal', room: g.room, at: g.at, name: g.name, info: 'The reactor\'s control housing: break it here and it all comes down.' }, 'reactor', [1.2, 0.8, 2.0], [200, 110, 60]);
   // (the rest stand against an end wall: thin across the room's length)
   for (const l of S.lockers) prop({ id: 'locker', ...l, info: 'A wall locker of keycards. One is still in it.' }, 'locker', [0.4, 0.7, 1.9], [90, 110, 140]);
@@ -228,6 +252,7 @@ export function armSite(world, layout) {
   S.caches.forEach((c, i) => prop({ id: `cache${i}`, ...c, info: c.what === 'ammo' ? 'Rounds and charge cells.' : c.what === 'frag' ? 'Frag grenades, in a crate.' : 'A medkit on the wall.' }, c.what === 'medkit' ? 'medkit' : 'crate', c.what === 'medkit' ? [0.3, 0.5, 1.4] : [0.8, 0.8, 0.7], c.what === 'medkit' ? [220, 220, 220] : [96, 104, 86]));
   world.props = props;
   world.doorH = layout.doorH;
+  world.dark = !!S.dark; // (a derelict: its emergency lights, and those not all working)
   world.site = S;
   return world;
 }
