@@ -101,6 +101,6 @@ function courser() {
 const cache = new Map();
 /** A cockpit by its ship type's cockpit id: [{ pts (m, from the eye), c, kind ('frame' | 'panel' | 'screen' | 'glow'), n? }]. */
 export function cockpitMesh(id) {
-  if (!cache.has(id)) cache.set(id, id === 'kestrel' ? kestrel() : id === 'courser' ? courser() : []);
+  if (!cache.has(id)) cache.set(id, id === 'kestrel' || id === 'linnet' ? kestrel() : id === 'courser' ? courser() : []); // (the Linnet's is the Kestrel's canopy: Halvard Yards builds both)
   return cache.get(id);
 }

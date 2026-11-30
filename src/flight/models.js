@@ -339,8 +339,23 @@ export function courserMesh() {
   shipCache.set('courser', out);
   return out;
 }
+/** The Linnet: a small dart, short swept wings with a gun under each, one engine, a bubble of a canopy. ~18 m long. */
+export function linnetMesh() {
+  if (shipCache.has('linnet')) return shipCache.get('linnet');
+  const out = [], hull = [176, 156, 100], dark = [64, 66, 74], green = [60, 120, 92];
+  loft(out, [sect(-9, 4.6, 2, -1.6), sect(-3, 6, 2.8, -1.8), sect(3, 4.4, 2.6, -1.4, 0.2), sect(9, 0.9, 0.8, -0.5, -0.1)], hull, 'ext', { glass: (k, i) => k === 2 && i === 1 });
+  for (const s of [-1, 1]) {
+    box(out, [-7, 0.5], s < 0 ? [-8.2, -5.6] : [5.6, 8.2], [-0.6, 0.3], hull, 'ext'); // the wing
+    box(out, [-6.5, -0.5], s < 0 ? [-8.25, -7.6] : [7.6, 8.25], [-0.2, 0.35], green, 'ext'); // its tip stripe
+    box(out, [4, 8.6], s < 0 ? [-3, -2.2] : [2.2, 3], [-0.9, -0.1], dark, 'ext'); // a small gun, under the wing root
+  }
+  engines(out, -9, [0], 2.4, 1.3, 0.1);
+  navLights(out, -4, 8.2, 0);
+  shipCache.set('linnet', out);
+  return out;
+}
 /** A shipyard ship's mesh by its type. */
-export const shipTypeMesh = (id) => (id === 'kestrel' ? kestrelMesh() : id === 'courser' ? courserMesh() : null);
+export const shipTypeMesh = (id) => (id === 'kestrel' ? kestrelMesh() : id === 'courser' ? courserMesh() : id === 'linnet' ? linnetMesh() : null);
 
 // ───────── a settlement: a row of pads, domes, habitat blocks, a control tower ─────────
 let baseCache = null;

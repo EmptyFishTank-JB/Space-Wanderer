@@ -46,6 +46,10 @@ import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } fro
 import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
 import { getSystem } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
+import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
+import { previewShip } from '../flight/preview.js';
+import { shipTypeMesh } from '../flight/models.js';
+import { shipModel } from '../render/hull3d.js';
 import { say } from '../aliens/speech.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
@@ -317,7 +321,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
-    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: f.role === 'combatant' ? `${f.faction}${session.czSide ? (f.side === session.czSide ? ' · your side' : ' · enemy') : ''}` : `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: f.repo ? 'recovery agent · on a lawful claim' : f.role === 'combatant' ? `${f.faction}${session.czSide ? (f.side === session.czSide ? ' · your side' : ' · enemy') : ''}` : `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
@@ -1084,7 +1088,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         for (const b of shot.beams) session.beams.push({ ...b, c: [255, 220, 140] }); // a beam from each hardpoint
         if (shot.hit && shot.hit.proxy) divert(shot.hit);
         else if (shot.hit && shot.hit.role === 'combatant' && session.zone && shot.hit.side !== session.czSide) { if (!session.czSide) joinSide(shot.hit.side === 'a' ? 'b' : 'a'); }
-        else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
+        else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', shot.hit.repo ? 'Those are recovery agents on a lawful claim. Cease fire. There is a bounty on you now.' : `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
         if (shot.hit) shot.hit.lastBy = me;
       }
     }
@@ -1098,7 +1102,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         // what's left of it: a pirate's stolen cargo, and from any wreck materials to scoop, more from a bigger ship
         const drop = (i, name, value, kind, spread) => session.loot.push({ id: `loot:${Math.floor(session.t * 100)}:${i}`, fr: f.fr, p: v3.add(f.p, [(Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread]), name, value, kind, t: session.t });
         let n = 0;
-        if (f.role === 'pirate') for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) drop(n++, ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)], 300 + Math.round(Math.random() * 9) * 100, 'cargo', 0.06);
+        if (f.role === 'pirate' && !f.repo) for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) drop(n++, ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)], 300 + Math.round(Math.random() * 9) * 100, 'cargo', 0.06);
         for (let i = 0; i < 1 + Math.floor(f.cls.len / 40) + Math.floor(Math.random() * 2); i++) drop(n++, ['Hull scrap', 'Salvaged alloys', 'Reactor parts', 'Circuit salvage', 'Drive coils', 'Shield emitter shards'][Math.floor(Math.random() * 6)], 120 + Math.round(Math.random() * 12) * 40, 'material', 0.1);
         if (f.role === 'combatant' && f.lastBy === sh && !session.czSide && session.zone) joinSide(f.side === 'a' ? 'b' : 'a'); // a kill picks your side too
         if (f.missionId && f.lastBy === sh) { const m = profile.missions.find((x) => x.id === f.missionId); if (m) m.killed = true; }
@@ -1168,6 +1172,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     profile.notoT = (profile.notoT || 0) + dt;
     if (profile.notoT > NOTORIETY_S) { profile.notoT = 0; profile.notoriety = Math.max(0, profile.notoriety - 1); }
     encounters(dt);
+    planStep(dt);
   }
   // ───────── combat zones: two factions at war, their ships in waves; pick a side and be paid for it ─────────
   const sideName = (z, side) => (side ? z[side] : 'nobody');
@@ -1414,7 +1419,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return;
     }
     // pulled out, or you dropped out to face them: here they come
-    if (sh.mode !== 'super' && session.interdict) return spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
+    if (sh.mode !== 'super' && session.interdict) return session.interdict.repo ? spawnRecovery() : spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
     const here = W(sh).p, st = sc.station;
     if (st && v3.len(v3.sub(here, st.c)) < 40) return;
     if (session.zone) return; // a battle: no pirates come to that
@@ -1464,8 +1469,81 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       say('Pirates: click or B to fire, Z to target them', 4);
     }
   }
-  /** Your ship broken up: the insurer pulls you out, at a price. */
+  // ───────── a payment plan: interest, reminders, and in default the recovery agents ─────────
+  /** Each frame: interest by the day, the creditors' reminders, and past the due date, a team sent after you (never onto a pad). */
+  function planStep(dt) {
+    const plan = profile.plan;
+    if (!plan) return;
+    const mt = session.scene.mt;
+    if (accrue(plan, mt)) save();
+    const msg = reminder(profile, mt);
+    if (msg) { comm(`${plan.issuer.name} Finance`, msg); if (planState(profile, mt).state === 'overdue') say('Payment plan overdue: recovery agents are coming for the ship', 5); save(); }
+    if (planState(profile, mt).state !== 'overdue') return;
+    const sh = session.ship;
+    if (sh.mode === 'docked' || sh.mode === 'hyper' || flying === 'rover' || session.fighters.some((f) => f.repo)) return;
+    if (session.t < (session.repoNext || 0)) return;
+    session.repoNext = session.t + 150; // the next team, if this one's lost or beaten
+    if (sh.mode === 'super') {
+      // out of supercruise: they pull you down to them
+      if (session.interdict) return;
+      startInterdiction();
+      Object.assign(session.interdict, { repo: true, name: `${plan.issuer.name} Recovery` });
+      comm(`${plan.issuer.name} Recovery`, `Pilot, your plan on the ${plan.name} is in default. Drop out and power down. This does not have to hurt.`);
+      return;
+    }
+    spawnRecovery();
+  }
+  /** The recovery team: two or three heavy fighters, in the issuer's name, after you and nobody else. */
+  function spawnRecovery() {
+    const sc = session.scene, sh = session.ship, plan = profile.plan;
+    if (!plan) { session.interdict = null; return; }
+    const n = typeOf(plan.typeId).price > 50000 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const from = behind(sc, sh, i % 2 ? -0.6 : 0.6);
+      const f = makeFighter(sc, 'pirate', `repo:${Math.floor(session.t)}:${i}`, sh, from, 2.5 + i, v3.mul(from, -1), SHIP_CLASSES.find((c) => c.id === 'kestrel'));
+      Object.assign(f, { repo: true, name: `Recovery ${['One', 'Two', 'Three'][i]}`, faction: plan.issuer.faction, wanted: false, bounty: 0, dmgK: 0.85 });
+      session.fighters.push(f);
+      if (!session.target || !String(session.target).startsWith('f:')) session.target = f.id;
+    }
+    session.interdict = null; session.calm = 0;
+    comm(`${plan.issuer.name} Recovery`, `${plan.owed.toLocaleString('en-US')} cr overdue on the ${plan.name}. We are here to collect it, one way or the other.`);
+    say('Recovery agents: they\'ve come to take the ship back', 4);
+  }
+  /** Caught in default: the ship and the one on the plan taken, the hold emptied; you come round at the issuer's station in a Linnet. */
+  function repossessed() {
+    const sh = session.ship, plan = profile.plan;
+    session.booms.push({ fr: sh.fr, pf: sh.p.slice(), t: session.t, size: 140, seed: 7 });
+    sound.play('boom', { size: 160 });
+    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
+    const msg = repossess(profile);
+    // to the issuer's station (its system, if it's another), docked
+    if (plan.issuer.system !== session.systemId) {
+      const scene = systemScene(session.seed, plan.issuer.system, data.space, session.scene.mt);
+      scene.t = session.t;
+      Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: plan.issuer.system, traffic: [], phases: {}, at: null, inside: false, target: 'station', route: null, policeAt: null });
+    }
+    Object.assign(session, { fighters: [], beams: [], loot: [], interdict: null, calm: 0, scT: 0, rover: null, skiff: null, suit: null, repoNext: 0 });
+    if (flying && flying !== 'ship') flying = 'ship';
+    replaceShip();
+    say(msg, 9);
+    comm(`${plan.issuer.name} Finance`, 'The debt is settled. The Linnet is ours to give and yours to keep. Try to keep up with your payments next time.');
+    save();
+  }
+  /** The selected ship turning in the shipyard's window: drawn into a small picture (a canvas) each frame. */
+  let yardCanvas = null, surveyFaces = null;
+  function yardPreview(type) {
+    if (!type) return null;
+    let faces = type.id === 'survey' ? surveyFaces : shipTypeMesh(type.mesh);
+    if (type.id === 'survey' && !faces) { const M = shipModel(); if (M) faces = surveyFaces = M.tris.map((t) => ({ pts: [t.a, t.b, t.c], n: t.n, noCull: t.noCull, c: t.color, kind: t.kind === 'window' ? 'lamp' : t.kind })); }
+    if (!faces) return null;
+    const w = 96, h = 54, bytes = previewShip(faces, w, h, now() * 0.55);
+    if (!yardCanvas) { yardCanvas = document.createElement('canvas'); yardCanvas.width = w; yardCanvas.height = h; }
+    yardCanvas.getContext('2d').putImageData(new ImageData(bytes, w, h), 0, 0);
+    return yardCanvas;
+  }
+  /** Your ship broken up: the insurer pulls you out, at a price; unless you're in default on a payment plan, and the creditors take everything back. */
   function destroyed() {
+    if (profile.plan && planState(profile, session.scene.mt).state === 'overdue') return repossessed();
     const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, rebuyOf(shipType(), PRICES.rebuy));
     profile.credits -= fee;
     const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
@@ -1761,6 +1839,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.kit = [K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
       o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t;
     }
+    if (profile.plan) { const st = planState(profile, session.scene.mt); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     if (session.zone && session.fights && session.fights[session.zone.id]) {
@@ -1892,9 +1971,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
 
   // ───────── the shipyard: ships to buy, and yours stored here ─────────
   const portHere = () => ({ system: session.systemId, port: session.at });
-  /** The shipyard's rows: the ships for sale, then yours stored at this port. */
+  /** The shipyard's rows: your payment plan (if you have one), the ships for sale outright and on a plan, then yours stored at this port. */
   function yardRows() {
-    const rows = FOR_SALE.map((t) => ({ key: `buy:${t.id}`, kind: 'buy', type: t, label: `Buy: ${t.name} (${t.role})`, right: `${t.price.toLocaleString('en-US')} cr`, col: profile.credits >= t.price ? [225, 235, 230] : [110, 150, 130] }));
+    const rows = [];
+    if (profile.plan) {
+      const st = planState(profile, session.scene.mt), days = Math.max(0, st.left / PLAN_DAY);
+      rows.push({ key: 'pay', kind: 'pay', type: typeOf(profile.plan.typeId), label: `Your plan: ${profile.plan.name} (${profile.plan.issuer.name})`, right: `${st.owed.toLocaleString('en-US')} cr · ${st.state === 'overdue' ? 'overdue' : `${days < 1 ? days.toFixed(1) : Math.ceil(days)}d`}`, col: st.state === 'ok' ? [240, 214, 150] : [255, 110, 90] });
+    }
+    for (const t of FOR_SALE) {
+      rows.push({ key: `buy:${t.id}`, kind: 'buy', type: t, label: `Buy: ${t.name} (${t.role})`, right: `${t.price.toLocaleString('en-US')} cr`, col: profile.credits >= t.price ? [225, 235, 230] : [110, 150, 130] });
+      const q = quote(t);
+      rows.push({ key: `plan:${t.id}`, kind: 'plan', type: t, q, label: `On a plan: ${t.name}`, right: `${q.down.toLocaleString('en-US')} cr down`, col: !profile.plan && profile.credits >= q.down ? [200, 215, 235] : [110, 130, 150] });
+    }
     for (const r of storedAt(profile, portHere())) rows.push({ key: `stored:${r.id}`, kind: 'stored', rec: r, type: typeOf(r.type), label: `Stored: ${shipName(r)}`, right: `fuel ${Math.round((r.fuel ?? 1) * 100)}% hull ${Math.round((r.hull ?? 1) * 100)}%`, col: [150, 240, 190] });
     return rows;
   }
@@ -1922,7 +2010,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
     const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
-    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? { rows: yardRows(), flying: shipName(activeShip(profile)) } : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: sc.mt, preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -2303,10 +2391,26 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
           if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. Fly her well.`); }
         } else if (profile.credits < it.type.price) note(`Not enough credits: ${it.type.price.toLocaleString('en-US')} cr`);
         else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to buy the ${it.type.name} for ${it.type.price.toLocaleString('en-US')} cr`); }
+      } else if (it && k === 'Enter' && it.kind === 'plan') {
+        // on a payment plan: Enter twice, for the terms
+        const q = it.q;
+        if (profile.plan) note(`You already have a plan with ${profile.plan.issuer.name}: pay it off first`);
+        else if (profile.credits < q.down) note(`Not enough for the down payment: ${q.down.toLocaleString('en-US')} cr`);
+        else if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
+          panel.confirm = null;
+          const msg = buyOnPlan(profile, it.type.id, { ...portHere(), name: svc.port.name, faction: svc.port.faction }, session.scene.mt);
+          note(msg.split('. ')[0]);
+          if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. ${q.owed.toLocaleString('en-US')} cr owed, ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days. Do not make us come and find you.`); }
+        } else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again: ${q.down.toLocaleString('en-US')} cr down, ${q.owed.toLocaleString('en-US')} cr owed at ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days to pay`); }
+      } else if (it && k === 'Enter' && it.kind === 'pay') {
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(payPlan(profile, session.scene.mt)); sound.play('beep', { k: 0.6 }); save(); panel.sel = 0; }
+        else if (profile.credits <= 0) note('Nothing to pay with');
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to pay ${Math.min(profile.credits, profile.plan.owed).toLocaleString('en-US')} cr toward the plan`); }
       } else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
+      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored' && profile.plan && profile.plan.shipId === it.rec.id) note('Still on a payment plan: pay it off before you sell it');
       else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
         if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
-        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.sold ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
       }
       return;
     }
@@ -2642,7 +2746,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (flying === 'ship' && !survey()) {
           // up out of the seat, into its few rooms; in flight it holds its course
           flying = null; session.look = null; panel = null; enterInterior('seat'); save();
-          walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is aft, to port` : 'You leave the seat. The ship holds its course', 3);
+          walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is ${shipType().id === 'linnet' ? 'just behind you' : 'aft, to port'}` : 'You leave the seat. The ship holds its course', 3);
           return;
         }
         if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }

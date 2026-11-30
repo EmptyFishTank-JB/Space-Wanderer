@@ -132,6 +132,7 @@ export function drawHud(ctx, o) {
   if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
   if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
   if (o.wanted) flags.push(['WANTED HERE', RED]);
+  if (o.debt) flags.push([o.debt, o.debtLate ? RED : AMBER]);
   if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
   if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? (c.kind === 'ship' && c.mode === 'normal' ? 'GEAR DOWN: LANDING' : 'GEAR DOWN') : 'GEAR UP', c.gear ? AMBER : DIM]);
   if (o.route) flags.push([`ROUTE: ${o.route.left} JUMP${o.route.left === 1 ? '' : 'S'} TO ${o.route.name.toUpperCase()}`, BLUE]);

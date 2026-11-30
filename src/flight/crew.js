@@ -21,7 +21,7 @@ export const ROLE_IDS = Object.keys(CREW_ROLES);
 export const SKILLS = ['Green', 'Able', 'Seasoned', 'Veteran'];
 /** How many you can have signed on at once, and how many each ship has berths for. */
 export const MAX_CREW = 3;
-export const BERTHS = { survey: 3, courser: 1, kestrel: 0 };
+export const BERTHS = { survey: 3, courser: 1, kestrel: 0, linnet: 0 };
 /** The board changes once a day (mission time, s). */
 export const CREW_DAY = 86400;
 

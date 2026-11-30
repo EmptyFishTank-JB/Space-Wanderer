@@ -1,6 +1,9 @@
 // The ships a pilot can own: the long-range survey ship the voyage began in,
-// and two smaller ones a shipyard sells, flown from a cockpit with no one else
-// aboard. The Kestrel is a fighter: two large guns, heavy armor and shields,
+// two smaller ones a shipyard sells, flown from a cockpit with no one else
+// aboard, and the Linnet: the cheapest way into the black, two small guns, a
+// little hold, a short jump, which no shipyard lists; it's what you're given
+// to start over in when a payment plan's creditors take back what you owe
+// them for. The Kestrel is a fighter: two large guns, heavy armor and shields,
 // quick on the stick, short legs and little room. The Courser does a bit of
 // everything: fast, four guns, a good hold, a rover bay, a fair jump. Each
 // type is its handling (the spec the flight model reads), its build (armor,
@@ -18,6 +21,15 @@ export const SHIP_TYPES = {
     spec: SPEC.ship, armor: 1, shieldK: 1, dmgK: 1, cargo: 8, tank: 64, jump: { range: 36, maxFuel: 8 },
     interior: true, skiff: true, rover: true, cockpit: null, mesh: 'ship', len: 138, plant: 19.2, utility: 4,
     text: 'The long-range survey ship the voyage began in: walkable decks, a skiff and a rover, the longest jump of the three, and a traveler of its own.',
+  },
+  linnet: {
+    id: 'linnet', name: 'Linnet', maker: 'Halvard Yards', role: 'Starter', price: 9000, sold: false, // (not on the shipyards' lists: what you're given to start over in)
+    spec: { vmax: 0.22, boost: 0.34, rev: 0.1, accel: 0.06, lat: 0.08, rates: [1.2, 0.75, 2.0], sc: true, box: [9, 7.5, 2.6], boxC: [0, 0, 0.3], clear: 0.003, name: 'the Linnet', fuelK: 0.8 },
+    armor: 0.7, shieldK: 0.7, dmgK: 0.8, cargo: 4, tank: 8, jump: { range: 14, maxFuel: 1.6 },
+    interior: false, skiff: false, rover: false, cockpit: 'linnet', mesh: 'linnet', len: 18, plant: 10, utility: 1, hatch: [-1, -6, -1.4],
+    hardpoints: [{ id: 'hp_s_p', size: 'small', muzzle: [8.5, -2.6, -0.4] }, { id: 'hp_s_s', size: 'small', muzzle: [8.5, 2.6, -0.4] }],
+    seat: [4.2, 0, 1.0],
+    text: 'The cheapest way into the black: two small guns, a hold for four tonnes and a short jump. Nobody\'s dream ship, and nearly everybody\'s first.',
   },
   kestrel: {
     id: 'kestrel', name: 'Kestrel', maker: 'Halvard Yards', role: 'Combat', price: 62000, sold: true,
@@ -75,19 +87,40 @@ function swap(p, next, at) {
   p.shipId = next.id;
 }
 
-/** Buy a ship at a port: paid for, the one you flew in stored there. Returns a message; on success the new one is flown. */
-export function buyShip(p, typeId, at) {
+/** Buy a ship at a port: paid for (price: what's paid now, if not all of it), the one you flew in stored there. Returns a message; on success the new one is flown. */
+export function buyShip(p, typeId, at, price = null) {
   const t = SHIP_TYPES[typeId];
   if (!t || !t.sold) return 'Not for sale here';
-  if (p.credits < t.price) return 'Not enough credits';
+  const pay = price ?? t.price;
+  if (p.credits < pay) return 'Not enough credits';
   fleetOf(p);
   const prev = activeShip(p);
-  p.credits -= t.price;
+  p.credits -= pay;
   const n = p.fleet.filter((s) => s.type === typeId).length + 1;
   const rec = { id: `${typeId}-${p.fleet.length + 1}-${n}`, type: typeId, name: `${t.name}${n > 1 ? ` ${n}` : ''}`, ...fresh(), at: null };
   p.fleet.push(rec);
   swap(p, rec, at);
-  return `Bought: the ${rec.name}, for ${t.price.toLocaleString('en-US')} cr. The ${shipName(prev).toLowerCase()} is stored here`;
+  return `Bought: the ${rec.name}, for ${pay.toLocaleString('en-US')} cr${pay < t.price ? ' down' : ''}. The ${shipName(prev).toLowerCase()} is stored here`;
+}
+/**
+ * Lost: the ship flown (and any of `take`, ship ids, wherever they're stored) gone from the fleet, and a new
+ * Linnet to fly, at `at`: a fresh start, with nothing in its hold. The survey ship is never lost: it's the voyage's,
+ * so if it went with you it's put back, stored at `at`. Returns the new ship's record.
+ */
+export function startOver(p, at, take = []) {
+  fleetOf(p);
+  const cur = activeShip(p);
+  const gone = new Set(take);
+  if (cur.type !== 'survey') gone.add(cur.id);
+  else { for (const k of OWN) cur[k] = fresh()[k]; cur.fuel = 1; cur.at = { ...at }; } // towed in, and stored
+  p.fleet = p.fleet.filter((s) => !gone.has(s.id) || s.type === 'survey');
+  const n = p.fleet.filter((s) => s.type === 'linnet').length + 1;
+  const rec = { id: `linnet-${p.fleet.length + 1}-${n}-${Math.floor(Math.random() * 1e6).toString(36)}`, type: 'linnet', name: `Linnet${n > 1 ? ` ${n}` : ''}`, at: null };
+  p.fleet.push(rec);
+  p.shipId = rec.id;
+  const f = fresh();
+  for (const k of OWN) p[k] = f[k];
+  return rec;
 }
 /** Fly a ship stored at this port instead (the one you came in stored in its place). */
 export function switchShip(p, shipId, at) {
@@ -101,7 +134,7 @@ export function sellShip(p, shipId, at) {
   const s = storedAt(p, at).find((x) => x.id === shipId);
   if (!s) return 'That ship is not stored here';
   const t = typeOf(s.type);
-  if (!t.sold) return 'The survey ship is not yours to sell';
+  if (t.id === 'survey') return 'The survey ship is not yours to sell';
   const price = Math.round(t.price * 0.8);
   p.credits += price;
   p.fleet = p.fleet.filter((x) => x !== s);
