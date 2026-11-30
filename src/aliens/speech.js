@@ -61,6 +61,18 @@ export const DIALECTS = {
   },
 };
 
+// ── the Kra'thul's ──
+Object.assign(DIALECTS, {
+  warcant: {
+    name: 'War-cant', species: 'krathul', text: 'The Dominion\'s war-cant: short and hard, no maybes, a growl to finish, and the old saying when it fits.',
+    say: (s, h) => `${cap(sub(s, [[/\b(maybe|perhaps|probably) /gi, ''], [/\bI think\b/g, 'I know'], [/\bmight\b/g, 'will'], [/\bplease\b/gi, '']]))} ${hash(h, 3) > 0.8 ? 'The strong endure.' : pick(['Hrask.', 'Krr.', 'Ghah.'], h, 2)}`,
+  },
+  crag: {
+    name: 'Crag-speech', species: 'krathul', text: 'The hunting talk of the Holds: never "I", only "this hunter", and every word weighed like meat.',
+    say: (s, h) => cap(sub(firstPerson(s, 'this hunter', 'is', 'this hunter', 'this hunter\'s'), [[/\b[Yy]ou are\b/g, 'you are prey or kin'], [/\b[Yy]ou\b/g, 'you']])).replace(/\.$/, `.${hash(h, 4) > 0.55 ? ` ${pick(['The scarp remembers.', 'Good hunting.', 'Eat well.'], h, 5)}` : ''}`),
+  },
+});
+
 // ── how people talk ──
 Object.assign(DIALECTS, {
   core: {
@@ -95,6 +107,8 @@ export const ROLE_LINES = {
   envoy: ['I speak for my people here, when anyone listens.', 'I have come to talk terms with the station\'s owners.'],
   courier: ['I carry what cannot be sent by signal. Do not ask what.', 'I have three deliveries and two days. It is plenty.'],
   broker: ['Everything has a price. I find out what it is.', 'I can put you in touch with anyone. For a fee.'],
+  warrior: ['I came out here for a fight worth having. You have not got one.', 'Stand aside or stand with me. Either is fine.'],
+  hunter: ['I hunt what the station will pay for. Out past the rings there is game.', 'I have tracked a ship for four days by its exhaust. It was not a hard ship to find.'],
   mercenary: ['I am looking for a contract. Something with a fight in it.', 'The pirates out past the station are getting bold. Good for business.'],
   herder: ['I brought a herd to the market down on the planet. Now I want a drink.', 'A station is a herd too. You just have to know who leads it.'],
   hauler: ['I can carry what you cannot.', 'Give me a heavy load and a long run and I am happy.'],

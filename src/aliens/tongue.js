@@ -13,11 +13,12 @@ export const TONGUES = {
   selleth: { name: 'Selleth lane-song', syl: ['sae', 'ith', 'el', 'ssa', 'vae', 'ri', 'lis', 'thae', 'ne', 'yss', 'ora', 'esh', 'li', 'va'], ends: ['', 'ss', 'th', 'e'], sep: '', text: 'Sung more than spoken: long vowels and a hiss on the end.' },
   kethri: { name: 'Kethri clicktongue', syl: ["k't", 'tch', 'ri', 'ikk', 'zz', "t'k", 'ka', 'ess', "q'", 'irr', 'tik', 'xa'], ends: ['', 'k', "'", 'tt'], sep: '-', text: 'Clicks and hisses, in strings: most of it is in the mandibles.' },
   mhuun: { name: 'Mhuun hold-talk', syl: ['mhu', 'un', 'hrom', 'bal', 'gru', 'oon', 'dum', 'ha', 'vor', 'ust', 'bra', 'hoo', 'grom'], ends: ['', 'h', 'n', 'mm'], sep: '', text: 'Loud, rolling and full of laughter, even when it isn\'t funny.' },
+  krathul: { name: 'Kra\'thul war-tongue', syl: ['kra', 'thul', 'gash', 'drok', 'zar', 'uk', 'rakh', 'thar', 'gul', 'vrok', 'ash', 'tak', 'grr', 'oth'], ends: ['', 'k', 'sh', 'rr'], sep: '\'', text: 'Guttural and clipped, every word bitten off at the end.' },
   ithiri: { name: 'Ithiri bell-speech', syl: ['i', 'thi', 'li', 'ae', 'ui', 'wen', 'eli', 'sie', 'ry', 'ii', 'lu', 'oa'], ends: ['', '~', 'n'], sep: '', text: 'Chimes, as much as words: their bells ring with every one.' },
 };
 
 /** The translator: personal kit, worn in the ear, sold at a station's outfitter. */
-export const PARLEY = { id: 'parley', name: 'Parley earpiece', price: 4800, text: 'A translator worn in the ear. It knows the five peoples\' tongues, trade-speech and dialects both, and speaks them into your ear as plain speech.' };
+export const PARLEY = { id: 'parley', name: 'Parley earpiece', price: 4800, text: 'A translator worn in the ear. It knows the other peoples\' tongues, trade-speech and dialects both, and speaks them into your ear as plain speech.' };
 
 /** Whether you understand someone: a human always; the others with the Parley. */
 export const understands = (profile, species) => !species || species === 'human' || !TONGUES[species] || !!(profile && profile.translator);

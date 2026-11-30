@@ -477,6 +477,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The brood: the Ossuar as enemies (`melee`): drones (70), stalkers (110) and a warden (200) in the hold. They hear 1.6 times farther than a guard, see in a cone of ±100° but less far, prowl at 1 m/s and run at 4.6 (a warden 3.8), claw for 22 (a warden 34) every 0.9 s at arm's length, ignore the fallen, call no one, and say nothing (a `hiss` event and sound instead of a bark; a `claw` sound).
 - Pull the flight recorder off the bridge (held E), back to the collar, and the job moves on to `return` (`recovered`). Go down and the suit's medical walks you back: the job is lost, but no fine.
 
+### The Kra'thul (2026-11-30)
+
+- The first of five peoples drawn from the player's own concept sheets (`src/aliens/krathul.js`, joined to `SPECIES`, so they're in the stations' mixes, the walkers and the crews for hire): 2.0 to 2.4 m, olive scales with a bone-colored face plate and crown, a crest of three thick horns (the middle one swept back, the temple horns out and up), a heavy snout and jaw, small hot eyes under bone brows, cheek spikes, digitigrade legs on three-taloned feet with a dewclaw, long arms and three clawed fingers.
+- Their own clothing (body.js): the war harness, a black cuirass with a V of straps, bone-rimmed pauldrons with two thick spikes each, dark bracers, a heavy belt and buckle, a tabard front and back in the clan's second color (red for the Red Talon and the Iron Maw); the plain tabard, belted with a sash; and a blade slung across the back (new gear). A new skin pattern, `scales` (sprite.js): offset rows of small cells, edged and each a shade apart.
+- Clans: the Red Talon Dominion, the Ash Crag Holds, the Iron Maw Covenant. Dialects: War-cant (short, no maybes, a growl or "The strong endure." to finish) and Crag-speech ("this hunter", a hunter's saying). Their tongue (tongue.js): guttural syllables joined with apostrophes. New role lines for warriors and hunters. The Parley knows it too.
+- To come: the N'elys, the Zythari, the Voraxis and the Xyren Accord, then all five homeworlds.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
