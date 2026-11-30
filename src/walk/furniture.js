@@ -63,6 +63,13 @@ const ROOM_GENERIC = {
   cc_gate: ['console', 'screen', 'bench'], cc_view: ['bench', 'screen', 'bench', 'bench'], cc_med: ['medbed', 'medcab', 'medbed'], cc_hall: ['bench', 'screen', 'bench', 'bench', 'screen', 'bench', 'bench', 'screen', 'bench'],
   cc_board: ['console', 'screen', 'console', 'screen', 'console'], cc_outfit: ['rack', 'console', 'shelves', 'rack', 'cabinet'],
   cc_market: ['produce', 'crates', 'produce', 'shelves'], cc_bar: ['shelves', 'bench', 'bench', 'bench', 'shelves'], cc_lounge: ['table', 'bench', 'table', 'screen', 'bookshelf', 'bench', 'table', 'bench'], // (the screen: the crew board)
+  // an infiltration site's rooms (src/walk/site.js)
+  st_lock: ['suits', 'bench'], st_security: ['console', 'screen', 'console', 'cabinet'], st_barracks: ['bunk', 'cabinet', 'bunk', 'cabinet'],
+  st_mess: ['table', 'bench', 'table', 'bench'], st_store: ['crates', 'shelves', 'crates'], st_workshop: ['toolwall', 'cabinet', 'bench'],
+  st_lab: ['bench', 'screen', 'bench', 'rack'], st_comms: ['console', 'rack', 'console'], st_power: ['rack', 'console', 'rack'],
+  st_medbay: ['medbed', 'medcab', 'medbed'], st_armory: ['rack', 'cabinet', 'rack'], st_cells: ['bunk', 'bunk'],
+  st_command: ['bookshelf', 'desk', 'screen', 'bookshelf'], st_vault: ['shelves', 'cabinet', 'shelves'], st_servers: ['rack', 'rack', 'rack', 'rack', 'console'],
+  st_reactor: ['tank', 'console', 'tank'],
   // the shipyard ships (src/walk/shipint.js)
   // (their cockpits' consoles are the flight's own, through the open forward wall: here only screens on the side walls)
   kx_cockpit: ['screen', 'screen'], kx_passage: ['rack', 'screen'], kx_lock: ['suits', 'bench'], kx_hold: ['crates', 'rack', 'crates'],
@@ -82,7 +89,8 @@ export function genericLayout(roomId, len, avoid = []) {
   const out = [];
   const free = (u0, u1) => u0 >= 0.2 && u1 <= len - 0.2 && !avoid.some(([a, b]) => u1 > a - 0.15 && u0 < b + 0.15);
   let u = 0.4;
-  for (const kind of ROOM_GENERIC[roomId] || []) {
+  // (a room numbered among others of its kind, st_store_2, is furnished as its kind is)
+  for (const kind of ROOM_GENERIC[roomId] || ROOM_GENERIC[String(roomId).replace(/_\d+$/, '')] || []) {
     const w = widthOf(kind);
     let at = u;
     while (at + w < len - 0.2 && !free(at, at + w)) at += 0.25;
