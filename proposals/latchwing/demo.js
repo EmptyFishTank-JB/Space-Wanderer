@@ -1,5 +1,5 @@
 // Standalone ship proposal viewer. Loads only the files in this folder.
-import { THICKNESS, chamberFaces, hatchLeaves, partFaces } from './structure.js?v=2';
+import { THICKNESS, chamberFaces, exteriorFaces, hatchLeaves, partFaces } from './structure.js?v=3';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
 const plan = $('plan').getContext('2d');
@@ -15,7 +15,7 @@ const lerp = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
 const at = (a, z) => [a[0], a[1], z];
 
 async function load(name) {
-  const response = await fetch(`${name}?v=2`);
+  const response = await fetch(`${name}?v=3`);
   if (!response.ok) throw new Error(`Could not load ${name}`);
   return response.json();
 }
@@ -116,7 +116,9 @@ function renderer(materials) {
     const image = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D, image);
     gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, tile);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    const repeating = material.projection !== 'fit' && !material.emissive;
+    if (repeating) gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, repeating ? gl.NEAREST_MIPMAP_NEAREST : gl.NEAREST);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
     tex.set(id, { image, glow: material.emissive || 0, scale: 1 / (material.tileMeters || 1), fit: material.projection === 'fit', alpha: material.alpha ?? (id === 'glass' ? .3 : 1) });
   }
@@ -127,16 +129,23 @@ function renderer(materials) {
       if (!tex.has(f.material)) throw new Error(`Unknown material: ${f.material}`);
       const g = groups.get(f.material) || [];
       groups.set(f.material, g);
-      const [origin, b, c] = f.vertices;
-      const u = unit(sub(b, origin));
-      const n = unit(cross(u, sub(c, origin)));
+      const original = f.textureVertices || f.vertices;
+      const origin = original[0];
+      const edge = original.slice(1).map((p) => sub(p,origin)).find((d) => len(d) > 1e-5);
+      if (!edge) continue;
+      const u = unit(edge);
+      const normal = original.slice(2).map((p) => cross(u,sub(p,origin))).find((n) => len(n) > 1e-5);
+      if (!normal) continue;
+      const n = unit(normal);
       const v = cross(n, u);
       const shade = f.shade ?? faceShade(n);
       const { fit, scale: period } = tex.get(f.material);
       const scale = (f.scale ?? 1) * period;
-      const uv = f.vertices.map((p) => { const local = sub(p, origin); return [dot(local, u), dot(local, v)]; });
-      const lo = [0,1].map((k) => Math.min(...uv.map((p) => p[k])));
-      const hi = [0,1].map((k) => Math.max(...uv.map((p) => p[k])));
+      const project = (p) => { const local = sub(p, origin); return [dot(local, u), dot(local, v)]; };
+      const uv = f.vertices.map(project);
+      const reference = fit ? original.map(project) : uv;
+      const lo = [0,1].map((k) => Math.min(...reference.map((p) => p[k])));
+      const hi = [0,1].map((k) => Math.max(...reference.map((p) => p[k])));
       const coords = (i) => fit
         ? uv[i].map((q, k) => Math.max(.001,Math.min(.999,(k === 0 ? q - lo[k] : hi[k] - q) / (hi[k] - lo[k] || 1))))
         : uv[i].map((q) => q * scale);
@@ -249,7 +258,7 @@ async function main() {
     ? { depth: .024, facing: roomEyes[p.room], ...p }
     : p));
   const outerParts = new Set(g.landmarks.outerHatchExteriorParts);
-  const hull = { mesh: gl.build(g.exterior.filter((p) => !outerParts.has(p.id)).flatMap(partFaces)) };
+  const hull = { mesh: gl.build(exteriorFaces(g.exterior.filter((p) => !outerParts.has(p.id)),g.rooms)) };
   const collarDoor = {
     mesh: gl.build(g.exterior.filter((p) => outerParts.has(p.id)).flatMap(partFaces)),
     pivot: g.landmarks.outerHatchHinge || [-7.10,.98,0],

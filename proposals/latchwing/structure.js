@@ -97,31 +97,31 @@ export function partFaces(part) {
 
 function aperture(faces, hole, segment, outward, room, backSegment) {
   const { bottom, top, window, outer } = hole;
-  const outerOpening = hole.outerSegment || backSegment;
-  // An outward taper links the actual hatch/port to the exterior segment.
-  const inner = ring(segment,bottom,top);
-  const last = ring(outerOpening,hole.outerBottom ?? bottom,hole.outerTop ?? top);
-  join(faces,inner,last,window ? 'terminal_trim' : 'brushed_panel',undefined,1);
-
-  const wallIn = (amount) => segment.map((p) => offset(p,outward,-amount));
-  const wallOut = (amount) => segment.map((p) => offset(p,outward,amount));
+  const wallIn = (points, amount) => points.map((p) => offset(p,outward,-amount));
   const [a,b] = segment;
   const tangent = norm(delta(b,a));
   const trim = window ? .067 : .10;
   const extended = [offset(a,tangent,-trim),offset(b,tangent,trim)];
-  const frameFloor = Math.max(room.floor, bottom-trim);
-  const border = ring(extended,frameFloor,Math.min(room.ceiling,top+trim),trim);
-  const lip = ring(wallIn(.032),bottom,top,trim*.8);
-  const reveal = ring(wallOut(.066),bottom,top,trim*.8);
-  join(faces,border,lip,outer ? 'hazard_bevel' : 'brushed_panel',.83);
-  join(faces,lip,reveal,'pressure_gasket',.72);
+  const border = ring(wallIn(extended,.011),Math.max(room.floor,bottom-trim),Math.min(room.ceiling,top+trim),trim);
+  const lip = ring(wallIn(segment,.032),bottom,top,trim*.8);
+  const last = ring(hole.outerSegment || backSegment,hole.outerBottom ?? bottom,hole.outerTop ?? top,trim*.26);
+  const seal = lip.map((p, i) => mix(p,last[i],window ? .26 : .51));
 
-  if (window) {
-    const pane = ring(wallOut(.071),bottom,top,trim*.8);
-    faces.push(face('laminated_glass',pane,.9));
-  } else if (bottom > room.floor + EPS) {
-    faces.push(face('floor_tread',[...inner.slice(0,2),last[1],last[0]],.9));
-  }
+  // Each finish covers a separate section of the reveal. Continue a shared
+  // portal only to its center plane, where the other room's reveal begins.
+  join(faces,border,lip,outer ? 'hazard_bevel' : 'brushed_panel',.83);
+  join(faces,lip,seal,'pressure_gasket',.72);
+  join(faces,seal,last,window ? 'terminal_trim' : 'brushed_panel',undefined,1);
+
+  if (window && !hole.outerFaces?.length) faces.push(face('laminated_glass',last,.9));
+}
+
+function cross2(a,b) { return a[0]*b[1]-a[1]*b[0]; }
+
+function intersection(a,b,c,d) {
+  const u=delta(b,a), v=delta(d,c);
+  const det=cross2(u,v);
+  return Math.abs(det) < EPS ? b : offset(a,u,cross2(delta(c,a),v)/det);
 }
 
 export function chamberFaces(room, portals, hullOpenings) {
@@ -136,26 +136,30 @@ export function chamberFaces(room, portals, hullOpenings) {
     ...portals.filter((p) => p.a === room.id || p.b === room.id).map((p) => ({ ...p, bottom: floor, top: p.height })),
     ...hullOpenings.filter((p) => p.room === room.id),
   ];
-  // Room outlines are counterclockwise in ship coordinates.
-  outline.forEach((a,i) => {
+  // Miter the visible wall liners at every corner. Jambs and window tunnels
+  // make up the exposed edge thickness of this continuous cabin shell.
+  const edges = outline.map((a,i) => {
     const b = outline[(i+1)%outline.length];
     const t = norm(delta(b,a));
     const outward = [t[1],-t[0]];
     const shared = cutouts.some((p) => p.b != null && span(a,b,p.segment));
     const depth = shared ? THICKNESS.partition*.5 : THICKNESS.cladding;
     const inner = shared ? -depth-.006 : -.006;
+    return {a,b,outward,shared,depth,inner,front:[offset(a,outward,inner),offset(b,outward,inner)]};
+  });
+  edges.forEach(({a,b,outward,shared,depth,inner,front},i) => {
+    const before = edges[(i+edges.length-1)%edges.length];
+    const after = edges[(i+1)%edges.length];
+    const miterStart = intersection(...before.front,...front);
+    const miterEnd = intersection(...front,...after.front);
     const holes = cutouts.map((p) => ({ ...p, range: span(a,b,p.segment) })).filter((p) => p.range)
       .sort((p,q) => Math.min(...p.range) - Math.min(...q.range));
     const edge = (x,y) => mix(a,b,x).map((p,k) => p + outward[k]*y);
     const add = (start,end,low,high) => {
       if (end - start <= EPS || high - low <= EPS) return;
-      const front = ring([edge(start,inner),edge(end,inner)],low,high);
-      const rear = ring([edge(start,depth),edge(end,depth)],low,high);
-      // The exposed cabin skin and the return caps give each edge volume.
-      // The outer hull already provides the back skin on perimeter runs.
-      faces.push(face(wallMaterial,front,undefined,.74));
-      join(faces,front,rear,'brushed_panel',.74);
-      // Shared bulkheads get their rear skin from the adjoining room.
+      const startAt = start <= EPS ? miterStart : edge(start,inner);
+      const endAt = end >= 1-EPS ? miterEnd : edge(end,inner);
+      faces.push(face(wallMaterial,ring([startAt,endAt],low,high),undefined,.74));
     };
     let cursor = 0;
     for (const h of holes) {
@@ -164,7 +168,9 @@ export function chamberFaces(room, portals, hullOpenings) {
       add(u,v,floor,h.bottom);
       add(u,v,h.top,ceiling);
       const outerSegment = h.outerSegment && (h.range[0] > h.range[1] ? [...h.outerSegment].reverse() : h.outerSegment);
-      aperture(faces,{...h,outerSegment},[edge(u,inner),edge(v,inner)],outward,room,
+      // The modeled docking collar supplies the long part of the tunnel.
+      const collarJoin = h.outer && outerSegment ? [edge(u,0),edge(v,0)].map((p,k) => mix(p,outerSegment[k],.105)) : null;
+      aperture(faces,{...h,outerSegment:h.outer ? collarJoin : outerSegment},[edge(u,inner),edge(v,inner)],outward,room,
         [edge(u,shared ? 0 : depth),edge(v,shared ? 0 : depth)]);
       cursor = v;
     }
@@ -173,39 +179,100 @@ export function chamberFaces(room, portals, hullOpenings) {
   return faces;
 }
 
-// Two beveled door leaves meeting on the portal centerline. Each leaf can
-// travel along the wall into its own pocket. Coordinates stay room-relative.
+// Two beveled leaves on parallel tracks. Both telescope into the wide
+// starboard pocket, since the hull has no room for a port-side pocket.
 export function hatchLeaves(hatch, thickness, material) {
   const [a,b] = hatch.segment;
   const tangent = norm(delta(b,a));
   const outward = [tangent[1],-tangent[0]];
   const middle = mix(a,b,.5);
   const leaves = [];
+  const width = Math.hypot(...delta(b,a));
+  const track = thickness * .26;
+  const leafDepth = thickness * .45;
   const low = (hatch.bottom ?? 0) + .016;
   const high = (hatch.top ?? hatch.height) - .032;
   for (const side of [0,1]) {
-    const start = side ? middle : offset(a,tangent,.015);
-    const end = side ? offset(b,tangent,-.015) : middle;
+    const trackShift = (side ? 1 : -1)*track;
+    const start = offset(side ? middle : offset(a,tangent,.015),outward,trackShift);
+    const end = offset(side ? offset(b,tangent,-.015) : middle,outward,trackShift);
     const shift = (s,t) => s.map((p) => offset(p,outward,t));
     const edge = ring([start,end],low,high,.053);
     const inner = ring([offset(start,tangent,.015),offset(end,tangent,-.015)],low+.014,high-.014,.045);
-    const rimA = edge.map((p) => offset(p,[...outward,0],thickness*.27));
-    const rimB = edge.map((p) => offset(p,[...outward,0],-thickness*.27));
-    const front = inner.map((p) => offset(p,[...outward,0],thickness/2));
-    const back = inner.map((p) => offset(p,[...outward,0],-thickness/2));
+    const rimA = edge.map((p) => offset(p,[...outward,0],leafDepth*.27));
+    const rimB = edge.map((p) => offset(p,[...outward,0],-leafDepth*.27));
+    const front = inner.map((p) => offset(p,[...outward,0],leafDepth/2));
+    const back = inner.map((p) => offset(p,[...outward,0],-leafDepth/2));
     const faces = [face(material,front,.91),face(material,[...back].reverse(),.83)];
     join(faces,front,rimA,'hazard_bevel',.95);
     join(faces,rimA,rimB,'pressure_gasket',.74);
     join(faces,rimB,back,'hazard_bevel',.88);
     const marked = [mix(start,end,.26),mix(start,end,.74)];
     for (const d of [-1,1]) {
-      const skin = shift(marked,d*(thickness*.5+.002));
-      const grip = shift(marked,d*(thickness*.5+.04));
+      const skin = shift(marked,d*(leafDepth*.5+.002));
+      const protrusion = d === (side ? -1 : 1) ? .004 : .010;
+      const grip = shift(marked,d*(leafDepth*.5+protrusion));
       faces.push(...plate(ring(grip,low+.91,low+1.02,.027),ring(skin,low+.91,low+1.02,.027),
         'hazard_bevel','terminal_trim',.94));
       faces.push(face('brushed_panel',ring(skin,high-.48,high-.2,.018),.79));
     }
-    leaves.push({ faces, travel: [...tangent.map((v) => (side ? 1 : -1)*v*(Math.hypot(...delta(b,a))*.49)),0] });
+    leaves.push({ faces, travel: [...tangent.map((v) => v*(width*(side ? .5 : 1)+.018)),0] });
   }
   return leaves;
+}
+
+// Mating lofts share volume where the work pod and nacelle mounts meet the
+// pressure spine. Subtract the occupied cabin from the exterior shell, keeping
+// the exposed part of each plate and its original material projection.
+function splitFace(vertices, signed) {
+  const inside = [], outside = [];
+  for (let i = 0; i < vertices.length; i++) {
+    const a = vertices[i], b = vertices[(i+1)%vertices.length];
+    const sa = signed(a), sb = signed(b);
+    (sa >= 0 ? inside : outside).push(a);
+    if ((sa >= 0) !== (sb >= 0)) {
+      const point = mix(a,b,sa/(sa-sb));
+      inside.push(point);
+      outside.push(point);
+    }
+  }
+  return { inside, outside };
+}
+
+function hasArea(vertices) {
+  if (vertices.length < 3) return false;
+  for (let i = 1; i+1 < vertices.length; i++) {
+    if (Math.hypot(...cross(delta(vertices[i],vertices[0]),delta(vertices[i+1],vertices[0]))) > .000001) return true;
+  }
+  return false;
+}
+
+function subtractPrism(vertices, planes) {
+  if (planes.some((signed) => vertices.every((p) => signed(p) < 0))) return [vertices];
+  const fragments = [];
+  let remaining = vertices;
+  for (const signed of planes) {
+    const { inside, outside } = splitFace(remaining,signed);
+    if (hasArea(outside)) fragments.push(outside);
+    if (!hasArea(inside)) return fragments;
+    remaining = inside;
+  }
+  return fragments;
+}
+
+export function exteriorFaces(parts, rooms) {
+  const clearance = .012;
+  const prisms = rooms.map((room) => [
+    (p) => p[2]-room.floor+clearance,
+    (p) => room.ceiling+clearance-p[2],
+    ...room.outline.map((a,i) => {
+      const t = norm(delta(room.outline[(i+1)%room.outline.length],a));
+      return (p) => cross2(t,delta(p.slice(0,2),a))+clearance;
+    }),
+  ]);
+  return parts.flatMap((part) => partFaces(part).flatMap((f) => {
+    let pieces = [f.vertices];
+    for (const planes of prisms) pieces = pieces.flatMap((piece) => subtractPrism(piece,planes));
+    return pieces.map((vertices) => ({ ...f, vertices, source: part.id, textureVertices: f.vertices }));
+  }));
 }
