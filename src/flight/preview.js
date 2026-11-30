@@ -34,6 +34,12 @@ export function previewShip(faces, w, h, yaw) {
   for (const q of faces) {
     const n = q.n;
     if (n && !q.noCull && v.dot(n, v.sub(eye, q.pts[0])) <= 0) continue; // its back, turned away
+    if (q.tex && q.uv && q.kind === 'ext') {
+      // a built hull (src/ships/): its own texels; a flat plate lit from whichever side the light is
+      const ln = q.ln || n || [0, 0, 1], lam = n ? Math.max(0, v.dot(n, L)) : Math.abs(v.dot(ln, L));
+      R.poly(q.pts, q.uv, { tex: q.tex, shade: (0.32 + 0.8 * lam) * (q.sh || 1) });
+      continue;
+    }
     let c;
     if (q.kind === 'lamp') c = q.c;
     else if (q.kind === 'glass') c = [44, 70, 92];

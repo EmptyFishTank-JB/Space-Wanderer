@@ -399,6 +399,7 @@ export class WalkView {
   /** How lit a room is right now (0..1), and any tint. */
   light(state, r, t) {
     if (r.sim) return roomLight(state, r.id, t);
+    if (this.world.mesh) return { L: (this.world.pose && this.world.pose.light) ?? 1, tint: null }; // a hull of its own: its own lights
     if (this.world.dark) {
       // a derelict: the emergency lights only, dim and red, and in some rooms failing, flickering out and back
       let h = 0;
@@ -460,6 +461,66 @@ export class WalkView {
     return { rooms: [...set].map((id) => W2.rooms[id]), ducts: [...ducts].map((id) => W2.ducts.find((q) => q.id === id)) };
   }
 
+  /**
+   * A hull walked as it's built: every face of its shells, fittings and hull (each with its own texels), culled to the
+   * view, the moving parts where they stand (the pressure door's leaves by the door's opening, the gantry along its
+   * rails, the load clamps, the collar hatch, the pads, the capture prongs), the shutters when they're shut, each
+   * instrument on its page, and a lamp at each control, amber at the one in reach. The world's pose (set by whoever
+   * runs the hull: src/ui/pilot.js) says how things are: { state (the controls), light, sun (to the star, ship frame),
+   * gear, scoop, near (the control in reach) }.
+   */
+  meshDraw(state, walker, tg, dt, t) {
+    const R = this.raster, W8 = this.world, M = W8.mesh, pose = W8.pose || {}, st = pose.state || {}, eye = walker.eye;
+    const A = W8.anim || (W8.anim = { crane: 0, clamp: 0, collar: 0, gear: 1, prongs: 0 });
+    const go = (k, to, rate) => { A[k] += Math.sign(to - A[k]) * Math.min(Math.abs(to - A[k]), dt * rate); };
+    go('crane', { PARKED: 0, INBOARD: 0.5, OUTBOARD: 1 }[st.crane] ?? 0, 0.3);
+    go('clamp', st.clamp === 'RELEASED' ? 1 : 0, 1.4);
+    go('collar', st.outer === 'OPEN' ? 1 : 0, 0.7);
+    go('gear', pose.gear === false ? 0 : 1, 0.5);
+    go('prongs', pose.scoop ? 1 : 0, 0.8);
+    const hatch = W8.doors.find((d) => d.seal), hk = hatch ? hatch.open : 0, lt = M.leafTravel || [];
+    const travel = M.crane ? M.crane.to - M.crane.from : 1;
+    const GP = {
+      leaf0: lt[0] ? { off: lt[0].map((v) => v * hk) } : null, leaf1: lt[1] ? { off: lt[1].map((v) => v * hk) } : null,
+      crane: { off: [A.crane * travel, 0, 0] }, clampA: { off: [-0.22 * A.clamp, 0, 0] }, clampB: { off: [0.22 * A.clamp, 0, 0] },
+      gear: A.gear < 1 ? { off: [0, 0, 0.86 * (1 - A.gear)] } : null, prongs: A.prongs > 0 ? { off: [0.6 * A.prongs, 0, 0] } : null,
+      collar: A.collar > 0 && M.hinge ? { pivot: M.hinge, turn: -1.75 * A.collar } : null,
+    };
+    const move = (p, g) => { if (!g) return p; if (g.off) return [p[0] + g.off[0], p[1] + g.off[1], p[2] + g.off[2]]; const c = Math.cos(g.turn), sn = Math.sin(g.turn), dx = p[0] - g.pivot[0], dy = p[1] - g.pivot[1]; return [g.pivot[0] + dx * c - dy * sn, g.pivot[1] + dx * sn + dy * c, p[2]]; };
+    const L = this.light(state, walker.room || Object.values(W8.rooms)[0], t).L, lit = 0.25 + 0.95 * L;
+    const sun = pose.sun || [0.3, 0.4, 0.86];
+    const f = R.f, rr = R.r, u = R.u, tanH = (W / 2) / FOCAL, tanV = (H / 2) / FOCAL;
+    const shut = st.shutters === 'CLOSED', near = pose.near;
+    const ids = new Map(), target = (p) => {
+      let o = p.tgo;
+      if (!o) o = p.tgo = { kind: 'thing', name: p.label || p.name || 'Hull', sub: p.room ? W8.rooms[p.room].name : p.hull ? 'Outside' : '', info: p.info || '' };
+      let i = ids.get(o);
+      if (i === undefined) { i = tg(o); ids.set(o, i); }
+      return i;
+    };
+    for (const p of M.polys) {
+      const g = p.grp;
+      if (g) {
+        if (g === 'blinds' && !shut) continue;
+        if (g.startsWith('lamp:')) { const [, id, col] = g.split(':'); if ((near === id) !== (col === 'amber')) continue; }
+      }
+      if (p.page && st[p.page[0]] !== undefined ? st[p.page[0]] !== p.page[1] : p.page && !p.first) continue;
+      const gp = g ? GP[g] : null;
+      // off the view, or turned away: skip it
+      const mc = gp ? move(p.mid, gp) : p.mid, vx = mc[0] - eye[0], vy = mc[1] - eye[1], vz = mc[2] - eye[2];
+      const z = vx * f[0] + vy * f[1] + vz * f[2], rad = p.rad * 1.5;
+      if (z < -rad) continue;
+      const x = vx * rr[0] + vy * rr[1] + vz * rr[2], y = vx * u[0] + vy * u[1] + vz * u[2], zz = Math.max(z, 0);
+      if (Math.abs(x) > zz * tanH + rad || Math.abs(y) > zz * tanV + rad) continue;
+      const pts = gp ? p.pts.map((q) => move(q, gp)) : p.pts;
+      if (p.n && !(gp && gp.turn)) { const q = pts[0]; if (p.n[0] * (eye[0] - q[0]) + p.n[1] * (eye[1] - q[1]) + p.n[2] * (eye[2] - q[2]) <= 0) continue; }
+      // its light: the cabin's, or for the hull outside the glass, the star's; what glows lights itself
+      const base = p.hull && g !== 'collar' ? 0.22 + 0.78 * Math.abs(p.ln[0] * sun[0] + p.ln[1] * sun[1] + p.ln[2] * sun[2]) : lit;
+      const shade = p.glow ? p.sh * base * (1 - p.glow) + p.glow : p.sh * base;
+      R.poly(pts, p.uv, { tex: p.tex, shade }, target(p));
+    }
+  }
+
   /** Where someone the sim has at (room, x) stands in 3D, walking toward the door they're about to go through. */
   placePerson(state, room, x, move, depth = 0.95) {
     depth = Math.max(0.4, depth);
@@ -501,13 +562,16 @@ export class WalkView {
     this.animate(state, walker, dt || 0);
     const eye = walker.eye;
     R.begin({ at: eye, yaw: walker.yaw, pitch: walker.pitch });
-    const vis = this.visible(walker);
+    const meshW = this.world.mesh;
+    const vis = meshW ? { rooms: Object.values(this.world.rooms), ducts: [] } : this.visible(walker);
     this.targets = [];
     const tg = (o) => { this.targets.push(o); return this.targets.length - 1; };
     const facing = (pts, n) => n[0] * (eye[0] - pts[0][0]) + n[1] * (eye[1] - pts[0][1]) + n[2] * (eye[2] - pts[0][2]) > 0;
     let outside = false;
+    // a hull walked as it's built (src/ships/): its own faces, every one, and what's outside its glass
+    if (meshW) { this.meshDraw(state, walker, tg, dt || 0, t); outside = true; }
 
-    for (const r of vis.rooms) {
+    for (const r of meshW ? [] : vis.rooms) {
       if (r.car) this.geo.delete(r.id); // the lift car moves: its geometry is built fresh
       const g = this.roomGeo(r), L = this.light(state, r, t), lit = 0.12 + 0.88 * L.L;
       const roomT = tg({ kind: 'room', name: r.name, sub: this.deckName(r), info: r.info });
@@ -571,7 +635,7 @@ export class WalkView {
     }
     // doors: frames and panels, once each
     const drawn = new Set();
-    for (const r of vis.rooms) for (const d of r.doors) {
+    for (const r of meshW ? [] : vis.rooms) for (const d of r.doors) {
       if (drawn.has(d)) continue;
       drawn.add(d);
       const L = this.light(state, r, t), lit = 0.12 + 0.88 * L.L;
@@ -1092,6 +1156,13 @@ export class WalkView {
     for (const r of rooms) {
       const [ax, ay] = P(r.x[0], r.y[0]), [bx2, by2] = P(r.x[1], r.y[1]);
       const here = walker.room === r;
+      if (r.outline) {
+        // a room of a built hull: its own outline, filled, and its walls drawn round it
+        ctx.fillStyle = css(here ? [70, 110, 90] : [36, 40, 44]);
+        ctx.beginPath(); r.outline.forEach(([x, y], i) => { const [px, py] = P(x, y); if (i) ctx.lineTo(px, py); else ctx.moveTo(px, py); }); ctx.closePath(); ctx.fill();
+        ctx.strokeStyle = css([96, 110, 112]); ctx.lineWidth = 1; ctx.stroke();
+        continue;
+      }
       rect(ctx, here ? [70, 110, 90] : r.sim ? [44, 58, 54] : [36, 40, 44], ax, ay, Math.max(1, bx2 - ax), Math.max(1, by2 - ay));
       rect(ctx, [20, 24, 26], ax, ay, Math.max(1, bx2 - ax), 1, 0.8); rect(ctx, [20, 24, 26], ax, ay, 1, Math.max(1, by2 - ay), 0.8);
     }

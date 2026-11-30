@@ -2,7 +2,8 @@
 // three smaller ones a shipyard sells, flown from a cockpit with no one else
 // aboard. The Linnet is the cheapest way into the black: two small guns, a
 // little hold, a short jump (and what you're given to start over in when a
-// payment plan's creditors take back what you owe them for). The Kestrel is a fighter: two large guns, heavy armor and shields,
+// payment plan's creditors take back what you owe them for). The Latchwing is a recovery tender, walkable end
+// to end (src/ships/latchwing.js). The Kestrel is a fighter: two large guns, heavy armor and shields,
 // quick on the stick, short legs and little room. The Courser does a bit of
 // everything: fast, four guns, a good hold, a rover bay, a fair jump. Each
 // type is its handling (the spec the flight model reads), its build (armor,
@@ -39,6 +40,17 @@ export const SHIP_TYPES = {
     hardpoints: [{ id: 'hp_l_p', size: 'large', muzzle: [17, -7.5, 3.4] }, { id: 'hp_l_s', size: 'large', muzzle: [17, 7.5, 3.4] }],
     seat: [11.2, 0, 2.3],
     text: 'A heavy fighter built round two large hardpoints and a pilot who means it. Armored and shielded far past its size and quick in a turn, but short-legged, with a hold for four tonnes.',
+  },
+  latchwing: {
+    id: 'latchwing', name: 'Latchwing', maker: 'Codex Pattern Works', role: 'Salvage', price: 21000, sold: true,
+    // its box: the hull's whole envelope, gear down (its feet at z -1.51 m), half each way, about its middle
+    spec: { vmax: 0.24, boost: 0.36, rev: 0.09, accel: 0.05, lat: 0.075, rates: [1.0, 0.65, 1.7], sc: true, box: [8.48, 4.95, 2.85], boxC: [0, -0.52, 1.34], clear: 0.00151, name: 'the Latchwing', fuelK: 0.9 },
+    armor: 0.9, shieldK: 0.8, dmgK: 0.75, cargo: 12, tank: 12, jump: { range: 18, maxFuel: 2.2 },
+    interior: false, cabin: 'latchwing', skiff: false, rover: false, cockpit: 'latchwing', mesh: 'latchwing', len: 17, plant: 12, utility: 2,
+    hatch: [-7.125, 0.25, 1.075], lamp: [7.45, 0, -0.6],
+    hardpoints: [{ id: 'hp_s_p', size: 'small', muzzle: [4.74, -1.17, -1.13] }, { id: 'hp_s_s', size: 'small', muzzle: [4.74, 1.17, -1.13] }],
+    seat: [6.05, 0, 1.55],
+    text: 'A recovery tender: a blister bridge, a pressure spine you can walk end to end, a recovery jaw for its scoop and a gantry in its bay. Two small lasers on its rails, two utility mounts, a twelve-tonne hold. Built to bring things home.',
   },
   courser: {
     id: 'courser', name: 'Courser', maker: 'Meridian Drive Works', role: 'Multi-role', price: 38000, sold: true,

@@ -492,6 +492,16 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The pause menu's FULLSCREEN toggles fullscreen and says whether it's on. A controller's button isn't a user gesture a browser accepts, so where the request is refused it asks for a tap or a key and goes fullscreen on that; without the API at all (an iPhone) it says to add the page to the home screen.
 - With a controller connected on a touch screen, the walk's touch stick and buttons are hidden (`body.gamepad`), and back when it's gone.
 
+### The Latchwing, wired in (2026-11-30)
+
+- The Latchwing proposal (`proposals/latchwing/`, left as its author made it) is a ship in the game: for sale at 21,000 CR, small pads, flown by other pilots too. `tools/ship-import.mjs` brings a proposal's geometry, finishes and controls in as `src/ships/data/<id>.js`.
+- `src/ships/build.js`: the game's own builder for hulls from authored parts, following the proposal's construction (beveled parts, mitered room shells with reveals at every cut, telescoping pressure-door leaves, the hull's plates less the cabin). The tests hold it to the proposal's own helpers: the same faces, the same area.
+- `src/ships/materials.js`: the palette tiles as raster textures, planar texels in each face's plane, glass as a fine dither of its tint over what's beyond.
+- The walk takes a hull built this way as a place (`buildMeshWorld`): rooms by their own outlines, doorways at its portals, solid fittings in the way, its pressure door worked by its controls, every face drawn textured and culled to the view, its windows open onto the live outside and its own hull, the deck plan drawing the outlines.
+- The flight renderer, the cockpit pass and the shipyard's preview draw its faces textured close up; its pads, collar hatch and capture prongs move with the gear, the lock and the scoop.
+- Added to it: two small lasers on its weapon-rated rails, two utility mounts showing what's fitted, its drives' glow, a floodlight under the nose, its controls worked on foot with their interlocks (`src/ships/controls.js`), kept with the ship.
+- Next: the Linnet rebuilt to this standard (its look kept; a cockpit, a cabin, the airlock and an engineering crawl), then the other ships.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

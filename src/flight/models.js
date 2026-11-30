@@ -10,6 +10,7 @@ import { GLYPHS } from '../render/gfx.js';
 import { TEX_M, TEX_BASE } from './stationtex.js';
 import { PYLON } from './stationtypes.js';
 import { hash } from '../render/gfx.js';
+import { hullOf } from '../ships/index.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -446,7 +447,7 @@ export function roverMesh() {
 // ───────── a visiting ship, by class: a lofted wedge, a lit canopy, engines that glow ─────────
 const npcCache = new Map();
 export function npcMesh(cls) {
-  if (cls.id === 'kestrel' || cls.id === 'courser' || cls.id === 'linnet') return shipTypeMesh(cls.id); // the shipyard's own ships, flown by others
+  if (cls.id === 'kestrel' || cls.id === 'courser' || cls.id === 'linnet' || hullOf(cls.id)) return shipTypeMesh(cls.id); // the shipyard's own ships, flown by others
   let out = npcCache.get(cls.id);
   if (out) return out;
   out = [];
@@ -525,8 +526,8 @@ export function linnetMesh() {
   shipCache.set('linnet', out);
   return out;
 }
-/** A shipyard ship's mesh by its type. */
-export const shipTypeMesh = (id) => (id === 'kestrel' ? kestrelMesh() : id === 'courser' ? courserMesh() : id === 'linnet' ? linnetMesh() : null);
+/** A shipyard ship's mesh by its type (a built hull's with what's on its utility mounts: fit, the outfit). */
+export const shipTypeMesh = (id, fit) => (hullOf(id) ? hullOf(id).hullMesh(fit) : id === 'kestrel' ? kestrelMesh() : id === 'courser' ? courserMesh() : id === 'linnet' ? linnetMesh() : null);
 
 // ───────── a settlement: a row of pads, domes, habitat blocks, a control tower ─────────
 let baseCache = null;

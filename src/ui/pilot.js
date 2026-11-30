@@ -48,6 +48,8 @@ import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
+import { hullOf } from '../ships/index.js';
+import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../ships/controls.js';
 import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
 import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
 import { getSystem } from '../space/system.js';
@@ -504,6 +506,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function enterInterior(spot = 'seat') {
     const L = interiorLayout(shipType());
     walk.setPlace(interiorName(), L);
+    const BH = builtHull();
+    if (BH && spot === 'lock') aboardThroughLock(cabinSt());
+    if (BH) { cabinPose(0); const w = walk.here.walker, sp = L.spots[spot] || L.spots.seat; w.place(sp.room, sp.x, sp.y); w.yaw = sp.yaw || 0; w.pitch = 0; placeCrew(); return; }
     // the cockpit's forward wall is open on its cockpit: the console, the canopy's frame and the system outside,
     // all as they are from the seat (drawn with the view outside: see cockpitFor), with no mullions of the room's own
     const ck = walk.here.world.rooms[L.spots.seat.room];
@@ -512,8 +517,82 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     w.place(sp.room, sp.x, sp.y); w.yaw = sp.yaw || 0; w.pitch = 0;
     placeCrew();
   }
+  // ───────── a hull built from its own parts (src/ships/): its own controls, worked on foot ─────────
+  const builtHull = () => { const T = shipType(); return T.cabin ? hullOf(T.cabin) : null; };
+  const cabinSt = () => { const H = builtHull(); return H ? cabinState(activeShip(profile), H.ACTIONS) : null; };
+  /** The control in reach: within its radius, in its room, more or less ahead of you. */
+  function controlNear(wk) {
+    const H = builtHull();
+    if (!H || !wk.room) return null;
+    let best = null, bd = Infinity;
+    for (const a of H.cabin().interactions) {
+      if (a.room !== wk.room.id) continue;
+      const dx = a.point[0] - wk.x, dy = a.point[1] - wk.y, d = Math.hypot(dx, dy);
+      if (d > (a.radius || 1.4)) continue;
+      const ahead = (dx * Math.cos(wk.yaw) + dy * Math.sin(wk.yaw)) / (d || 1);
+      if (d > 0.6 && ahead < 0.2) continue;
+      if (d - ahead * 0.4 < bd) { bd = d - ahead * 0.4; best = a; }
+    }
+    return best;
+  }
+  /** What a readout shows, from the ship itself: the chart desk's pages, the recycler, the breaker, the coolant. */
+  function cabinReadout(id, st) {
+    const c = session && session.ship, T = shipType();
+    if (id === 'nav') {
+      if (!session) return 'The chart desk is dark.';
+      if (st.nav === 'LOCAL') { const n = session.traffic.length + session.fighters.length, t = session.target && targetInfo(session.target); return `Local: ${n} ship${n === 1 ? '' : 's'} on the plot.${t ? ` Target ${t.name}, ${fmtDist(v3.len(v3.sub(t.p, W(c).p)))}.` : ''}`; }
+      if (st.nav === 'SALVAGE') { const held = (profile.cargo || []).length; return `Salvage manifest: ${held} of ${cargoMax()} t in the hold. ${session.loot.length ? `${session.loot.length} thing${session.loot.length === 1 ? '' : 's'} adrift nearby to recover.` : 'Nothing adrift nearby.'}`; }
+      const r = session.route;
+      return r ? `Route: ${r.name}, ${r.stops.length - 1} jump${r.stops.length > 2 ? 's' : ''}, next ${(r.stops[1] || r.stops[0]).name}.` : 'Route: none plotted. The galaxy map plots one.';
+    }
+    if (id === 'life_support') return { CREW: 'Recycler, crew profile: oxygen 21%, CO2 0.4%, the water loop 96%.', ECO: 'Recycler, economy: scrubbing slower, the reserve bottle spared. Oxygen 20%.', PURGE: 'Recycler purging: the cabin air flushed through the scrubbers. Oxygen 22%.' }[st.life];
+    if (id === 'breaker') {
+      if (!c) return `Bus: hotel loads on the ${st.bus === 'MAIN' ? 'main' : 'auxiliary'} bus.`;
+      const P = powerUse(shipModules(profile, c, T), T.plant);
+      return `Hotel loads on the ${st.bus === 'MAIN' ? 'main' : 'auxiliary'} bus. Power ${P.used.toFixed(1)} of ${P.cap} MW in use.`;
+    }
+    if (id === 'coolant') return `Coolant on the ${st.coolant === 'PRIMARY' ? 'primary loop' : 'bypass'}. Ship heat ${Math.round(((c && c.heat) || 0) * 100)}%.`;
+    return '';
+  }
+  /** How the hull stands, for drawing it: its controls, its lights, the star, the gear, the scoop, the control in reach. */
+  function cabinPose(dt) {
+    const H = builtHull();
+    if (!H || !inInterior()) return;
+    const st = cabinSt(), wk = walk.here.walker, world = walk.here.world, c = session && session.ship;
+    if (stepCabin(st, now())) { sound.play('clamp'); walk.say(st.pressure === 'VACUUM' ? 'The lock is at vacuum.' : 'The lock is at cabin pressure.', 2.5); }
+    const hatch = world.doors.find((d) => d.seal);
+    if (hatch) hatch.wantOpen = st.inner === 'OPEN';
+    let sun = null;
+    if (c) { const w = W(c), L = v3.norm(v3.mul(w.p, -1)); sun = [v3.dot(L, w.f), v3.dot(L, w.r), v3.dot(L, w.u)]; }
+    const page = !c ? 'DIAGNOSTIC' : c.mode === 'docked' || c.mode === 'landed' ? 'DIAGNOSTIC' : c.gear ? 'APPROACH' : 'TRIM';
+    world.pose = { state: { ...st, pilot: page, pressure: st.cycleTo ? 'VACUUM' : st.pressure }, light: CABIN_LIGHT[st.lighting] ?? 1, sun, gear: c ? !!c.gear || c.mode === 'landed' || c.mode === 'docked' : true, scoop: !!(c && c.hatch), near: (controlNear(wk) || {}).id };
+    void dt;
+  }
+  /** What E does at a built hull's controls; and through its collar, once it's open, what lies beyond. */
+  function builtActions(s, wk, out) {
+    const st = cabinSt(), a = controlNear(wk), sh = session && session.ship, H = builtHull();
+    if (a) {
+      const A = H.ACTIONS.actions[a.action] || {}, pos = A.state && A.state !== 'pilot' ? st[A.state] : null;
+      out.push({ key: 'E', label: a.action === 'pilot' ? 'TAKE THE HELM' : `${a.label.toUpperCase()}${pos ? `: ${pos}` : ''}`, run: () => {
+        const r = useControl(st, H.ACTIONS, a.action, { docked: !!(sh && sh.mode === 'docked'), t: now() });
+        if (r.helm) return takeHelm(s);
+        sound.play('clamp');
+        walk.say(r.readout ? cabinReadout(r.readout, st) : r.say, 4);
+        save();
+      } });
+    }
+    // the collar open: out of it, to wherever the ship is
+    const sp = H.cabin().spots.outer;
+    if (st.outer === 'OPEN' && wk.room.id === sp.room && Math.hypot(wk.x - sp.x, wk.y - sp.y) < 1.4 && sh) {
+      tunnelAction(out);
+      if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'DOWN THE GANGWAY TO THE CONCOURSE', run: () => goConcourse(s) });
+      else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'OUT THROUGH THE COLLAR (EVA)' : 'THE COLLAR (LAND FIRST)', run: () => goOutside(s) });
+    }
+    return out;
+  }
   /** What E does in there: the helm at the seat, the outer hatch in the airlock, the rover in its bay. */
   function interiorActions(s, wk, out) {
+    if (builtHull()) return builtActions(s, wk, out);
     const sp = interiorLayout(shipType()).spots, id = wk.room.id, sh = session && session.ship;
     const near = (q, r) => q && id === q.room && Math.hypot(wk.x - q.x, wk.y - q.y) < r;
     if (near(sp.seat, 1.6)) out.push({ key: 'E', label: 'TAKE THE HELM', run: () => takeHelm(s) });
@@ -690,6 +769,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   function takeHelm(s) {
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    if (builtHull()) { const done = readyToFly(cabinSt()); if (done) walk.say(`Ready to fly: ${done}.`, 3.5); save(); }
     flying = 'ship';
     helpUntil = now() + 9;
     seatWalker();
@@ -1897,7 +1977,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const kind of ['ship', 'skiff', 'rover']) {
       const c = session[kind];
       if (!c || c === except) continue;
-      out.push({ mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle) });
+      const own = kind === 'ship' && typeOf(c.type).cabin, cst = own ? cabinSt() : null;
+      out.push({ mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle),
+        ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0 } } : {}) });
     }
     for (const f of session.fighters) {
       const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
@@ -1953,7 +2035,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!c || c.kind !== 'ship') return null;
     if (eye ? !inInterior() || (walk.here.walker.room || {}).id !== interiorLayout(shipType()).spots.seat.room : session.views.ship !== 'bridge' || flying !== 'ship') return null;
     const T = typeOf(c.type);
-    if (!T.cockpit) return null;
+    if (!T.cockpit || (eye && T.cabin)) return null; // (a built hull's cabin is its cockpit, walked)
     const w = W(c), seat = eye && interiorLayout(T).spots.seat;
     const off = eye ? [seat.x - eye[0], seat.y - eye[1], SEAT_EYE - eye[2]] : null; // the seated eye's place, from yours
     return { mesh: cockpitMesh(T.cockpit), f: w.f, r: w.r, u: w.u, off, L: v3.norm(v3.mul(w.p, -1)), lampK: c.mode === 'docked' || session.inside ? 0.3 : 0.16 }; // the cockpit's own lights, and the hangar's
@@ -1974,9 +2056,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const kind of ['ship', 'skiff']) {
       const c = session[kind];
       if (!c || !c.lights || c.mode === 'docked' && kind === 'skiff' || c.launch) continue;
-      const w = W(c), ship = kind === 'ship';
-      // under the nose, a little down
-      const p = v3.add(w.p, v3.add(v3.mul(w.f, ship ? 0.066 : 0.0035), v3.mul(w.u, ship ? -0.004 : -0.0004)));
+      const w = W(c), ship = kind === 'ship', lp = ship && typeOf(c.type).lamp;
+      // under the nose, a little down (where a hull has its own lamp, there)
+      const p = lp ? v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, lp[0]), v3.mul(w.r, lp[1])), v3.mul(w.u, lp[2])), 0.001)) : v3.add(w.p, v3.add(v3.mul(w.f, ship ? 0.066 : 0.0035), v3.mul(w.u, ship ? -0.004 : -0.0004)));
       out.push({ p, d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.07))), range: ship ? 950 : 320, k: ship ? 1.25 : 1, inner: 0.16, outer: 0.42 });
     }
     return out;
@@ -2786,6 +2868,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
     if (session && walk.view && walk.on && flying !== 'pause' && flying !== 'controls') step(dt);
     if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
+    if (walk.on && inInterior()) cabinPose(dt);
     if (game && session && now() - flightAt > 5) save();
     sounds(dt);
   };
@@ -3012,7 +3095,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (flying === 'ship' && !survey()) {
           // up out of the seat, into its few rooms; in flight it holds its course
           flying = null; session.look = null; panel = null; enterInterior('seat'); save();
-          walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is ${shipType().id === 'linnet' ? 'just behind you' : 'aft, to port'}` : 'You leave the seat. The ship holds its course', 3);
+          walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is ${shipType().id === 'linnet' ? 'just behind you' : shipType().id === 'latchwing' ? 'at the stern, through engineering and the pressure hatch' : 'aft, to port'}` : 'You leave the seat. The ship holds its course', 3);
           return;
         }
         if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
@@ -3160,7 +3243,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     start, end, resume, saveGame, takeHelm, game,
     /** Called when the pause screen hands over to the cameras. */
     set onCameras(fn) { onCameras = fn; },
-    pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
+    pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the tester: fly a craft by hand. */

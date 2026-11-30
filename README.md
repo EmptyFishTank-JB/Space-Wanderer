@@ -146,8 +146,9 @@ The hangar has the drum's own shape: an octagonal prism round the axis, its
 eight faces all floors. The pads are rectangles in three sizes: small
 (40×30 m), medium (80×50 m) and large (170×90 m). Each face has one large
 pad deepest in, two medium and two small nearest the tunnel, 40 in all.
-Every ship has a size class from its hull: the Linnet is small, the Kestrel
-and Courser medium, the survey ship large (the shipyard shows each ship's).
+Every ship has a size class from its hull: the Linnet and the Latchwing are
+small, the Kestrel and Courser medium, the survey ship large (the shipyard
+shows each ship's).
 Asking for a pad gets you the smallest free one your ship fits, and a pad
 too small turns you away. Each pad has its size letter and number painted
 on it and a chevron pointing out to the slot. They're numbered from the
@@ -712,10 +713,14 @@ exports and imports, to plan a run by. Salvage still sells itself when you
 dock; ore and commodities wait for the market, so take them where they're
 wanted.
 
-The SHIPYARD tab at a station sells three smaller ships, flown alone (no
+The SHIPYARD tab at a station sells four smaller ships, flown alone (no
 traveler aboard), each with only the rooms a lone pilot needs:
 - the Linnet (9,000 cr), the cheapest way into the black: two small guns, a
   four-tonne hold, a 14 ly jump, a bubble canopy, a cockpit and an airlock
+- the Latchwing (21,000 cr), a 17 m recovery tender from its proposal
+  (`proposals/latchwing/`): two small lasers on its auxiliary rails, two
+  utility mounts on its spine, a 12-tonne hold, an 18 ly jump, and the whole
+  ship walkable as it's built (see **The Latchwing** below)
 - the Kestrel (62,000 cr), a heavy fighter: two large guns, far more armor
   and shield than its size, the quickest in a turn, but a 19 ly jump and a
   four-tonne hold
@@ -754,6 +759,42 @@ the system beyond), from where you stand; E at the seat takes the helm again; E 
 outer hatch takes you down the gangway onto the concourse, or out onto the
 ground; the Courser's rover goes down from its bay. Both ships fly about the
 stations among the other traffic.
+
+#### The Latchwing
+
+The Latchwing is built from its own authored parts (`src/ships/`), not boxes:
+its hull of some three hundred textured plates and fittings, its seven rooms
+each its own outline (the blister bridge, the chart room, the boarding hub, the
+recovery bay, the crew space, engineering and the aft lock), and over two
+hundred fittings in them, beveled and faced in pixel-tile finishes (enamel
+armor, petrol cladding, deck tread, wire looms, instrument faces). Eight windows
+are cut through the hull, so from inside you see the hull's own nose and flanks
+outside the glass, and the station, the ground or space beyond, shifting as you
+move. Walking it, every wall, fitting and doorway is where it's drawn.
+
+Its controls are worked on foot, E within reach (a lamp at each, amber at the
+one in reach), and kept with the ship:
+- the seat takes the helm, and makes her ready to fly: the collar sealed, the
+  shutters up, the gantry parked, the load clamps locked
+- the chart desk: local contacts, the salvage manifest, the route
+- the blister shutters, the cabin's work lights (watch, work, night), the
+  recycler (crew, economy, purge), the bus isolator and the coolant bypass
+  (each reads the ship's real power and heat)
+- the recovery bay's gantry runs along its rails only with the load clamps
+  released, and the clamps lock only with the gantry home
+- the lock: the inner pressure hatch's two leaves telescope into their pocket;
+  it opens only at cabin pressure with the collar shut. The chamber cycles to
+  vacuum (three seconds) only with both hatches shut. The collar opens only
+  with the inner hatch shut, and only at vacuum, unless the ship is docked and
+  the gangway's sealed to it. Through the open collar: down the gangway to
+  the concourse, or out onto the ground. Coming back aboard, it seals behind
+  you and the chamber floods back.
+
+Outside: the pads come up with the gear, the capture prongs run out of the
+recovery jaw when the cargo scoop deploys (the jaw is its scoop), the collar
+hatch swings open when it's open, the drives glow, the floodlight is under its
+nose, and its utility mounts show what's fitted: a launcher, a cell bank, an
+ECM mast, or a blanking cap. Other pilots fly them too.
 
 Heat matters in a fight: the guns, the boost and a shield cell all heat the
 ship, and past full heat the hull burns. The utility mounts (four on the
@@ -936,6 +977,7 @@ src/aliens/           the other peoples: species, individuals from a seed, diale
 src/walk/             walking the ship, station concourses and infiltration sites: the walkable world from the 3D layout, the walker, the lift, textures, the renderer, the sites and the fight on foot
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM
+src/ships/            hulls built from their own authored parts (the builder, the finishes, each ship's module, its controls): flown, walked and sat in as built
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
@@ -955,6 +997,7 @@ src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry
 tools/run.mjs         terminal runner
 tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
+tools/ship-import.mjs a ship proposal (proposals/<id>/) brought in as src/ships/data/<id>.js, the proposal untouched
 ```
 
 ### Determinism

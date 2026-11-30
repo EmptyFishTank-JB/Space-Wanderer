@@ -10,6 +10,7 @@
 // Coordinates are the ship frame: x fore, y starboard, z up, in meters.
 import { withDecks, roomU, roomLength, windowBays, windowQuads, ladderParts, hullParts, station, moduleExtent, segmentBox } from '../ship3d/geometry.js';
 import { furnitureOf } from './furniture.js';
+import { inPoly, segDist } from '../ships/build.js';
 
 export const DOOR_W = 0.95;
 export const DOOR_H = 2.05;
@@ -81,6 +82,7 @@ const inBox = (r, x, y, m = 0) => x >= r.x[0] - m && x <= r.x[1] + m && y >= r.y
 
 /** Build the walkable ship from the 3D layout and the sim's data (rooms, nav). */
 export function buildWorld(S, data) {
+  if (S.mesh) return buildMeshWorld(S);
   const decks = Object.fromEntries(S.decks.map((d) => [d.id, d]));
   const DH = S.doorH || DOOR_H; // a place's own door height (a station's are built for every people)
   const rooms = {};
@@ -390,6 +392,50 @@ export function buildWorld(S, data) {
   return { rooms, doors, shafts, ducts, lifts, decks, problems, links, doorH: DH, hatchDoors: Object.fromEntries(doors.filter((d) => d.simHatch).map((d) => [d.id, d])) };
 }
 
+/**
+ * A hull walked as it's built (src/ships/): its rooms as their own outlines (counterclockwise, m: { id, outline,
+ * floor, ceiling, name, info, role }), its doorways where its portals are ({ id, a, b, segment, height, seal }: a seal
+ * is a door that shuts), and its solid fittings as what you can't walk through ({ room, x, y }). One deck. The world is
+ * the same shape as the 3D layout's (each room's box its outline's bounds), so whatever walks or draws a room can,
+ * with `outline` saying where its walls really are, and `mesh` what it looks like.
+ */
+export function buildMeshWorld(S) {
+  const rooms = {};
+  for (const r of S.rooms) {
+    const xs = r.outline.map((p) => p[0]), ys = r.outline.map((p) => p[1]);
+    const box = { x: [Math.min(...xs), Math.max(...xs)], y: [Math.min(...ys), Math.max(...ys)] };
+    const edges = r.outline.map((a, i) => [a, r.outline[(i + 1) % r.outline.length]]);
+    rooms[r.id] = {
+      id: r.id, name: r.name || r.id, info: r.info || '', role: r.role || 'service', deck: 'deck', sim: false,
+      ...box, z: [r.floor, r.ceiling], h: r.ceiling - r.floor, axis: [1, 0], look: [0, -1], origin: box.x[0], axisName: '+x', len: box.x[1] - box.x[0],
+      walls: roomWalls(box), back: 'y0', openings: { x0: [], x1: [], y0: [], y1: [], floor: [], ceil: [] },
+      doors: [], shafts: [], bays: [], solids: [], blocks: [], spaces: [], items: [], rawSpaces: [], outline: r.outline, edges,
+    };
+  }
+  const doors = [];
+  for (const p of S.portals || []) {
+    const A = rooms[p.a], B = rooms[p.b];
+    if (!A || !B) continue;
+    const [a, b] = p.segment, w = Math.hypot(b[0] - a[0], b[1] - a[1]), along = [(b[0] - a[0]) / w, (b[1] - a[1]) / w];
+    const gap = 0.16, d = {
+      id: p.id, a: p.a, b: p.b, at: [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2], z: Math.max(A.z[0], B.z[0]), n: [along[1], -along[0]], along, gap, reach: gap / 2 + BODY_R + 0.15,
+      w, h: p.height, open: p.seal ? 0 : 1, wantOpen: !p.seal, seal: !!p.seal, label: p.label || '', mesh: true, // (a seal starts shut: the hull's own controls work it)
+    };
+    doors.push(d); A.doors.push(d); B.doors.push(d);
+  }
+  for (const s of S.solids || []) { const r = rooms[s.room]; if (r) r.blocks.push({ x: s.x, y: s.y, what: s }); }
+  const links = Object.fromEntries(Object.keys(rooms).map((id) => [id, new Set()]));
+  for (const d of doors) { links[d.a].add(d.b); links[d.b].add(d.a); }
+  return { rooms, doors, shafts: [], ducts: [], lifts: [], decks: { deck: { id: 'deck', name: 'Deck', z: [0, 3] } }, problems: [], links, doorH: 2.14, hatchDoors: {}, mesh: S.mesh, noHull: true };
+}
+/** Inside a room as it's walked: in its box, or for a room with an outline, inside that (by at least `clear`, m). */
+function inRoom(r, x, y, clear = 0) {
+  if (!r.outline) return x >= r.x[0] + clear && x <= r.x[1] - clear && y >= r.y[0] + clear && y <= r.y[1] - clear;
+  if (!inPoly(r.outline, x, y)) return false;
+  if (clear > 0) for (const e of r.edges) if (segDist(x, y, e) < clear) return false;
+  return true;
+}
+
 // ───── room-local coordinates: the sim's position along a room, and depth off its back wall ─────
 
 /** The back wall of a room as a line: a point on it and the inward normal. */
@@ -420,7 +466,7 @@ const onDeck = (r, deck) => r.deck === deck || (r.car && r.car.dockDeck === deck
 
 /** The room a point on a deck is in (inside its box), or null. */
 export function roomAt(world, deck, x, y, margin = 0) {
-  for (const r of Object.values(world.rooms)) if (onDeck(r, deck) && inBox(r, x, y, margin)) return r;
+  for (const r of Object.values(world.rooms)) if (onDeck(r, deck) && inBox(r, x, y, margin) && (!r.outline || inRoom(r, x, y) || (margin > 0 && r.edges.some((e) => segDist(x, y, e) < margin)))) return r;
   return null;
 }
 
@@ -429,7 +475,7 @@ export function walkable(world, deck, x, y) {
   let ok = false, here = null;
   for (const r of Object.values(world.rooms)) {
     if (!onDeck(r, deck) || !inBox(r, x, y, 0.4)) continue;
-    if (x >= r.x[0] + BODY_R && x <= r.x[1] - BODY_R && y >= r.y[0] + BODY_R && y <= r.y[1] - BODY_R) { ok = true; here = r; break; }
+    if (inRoom(r, x, y, BODY_R)) { ok = true; here = r; break; }
   }
   if (!ok) {
     // a doorway: a slot through the wall (or walls) between two rooms
@@ -505,7 +551,7 @@ export function ductExits(world, duct, x, y) {
 export function doorNear(world, deck, x, y, yaw) {
   let best = null, bd = 1.8;
   for (const d of world.doors) {
-    if (d.lift) continue; // the lift's doors are the lift's
+    if (d.lift || d.mesh) continue; // the lift's doors are the lift's; a built hull's are worked from its own controls
     if (world.rooms[d.a].deck !== deck && world.rooms[d.b].deck !== deck) continue;
     const dx = d.at[0] - x, dy = d.at[1] - y, dist = Math.hypot(dx, dy);
     if (dist > bd) continue;

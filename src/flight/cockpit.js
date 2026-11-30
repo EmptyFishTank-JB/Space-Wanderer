@@ -6,6 +6,8 @@
 // the console's surfaces are quads. Lit by the star in the renderer; the
 // screens glow on their own. Pure: no DOM.
 
+import { hullOf } from '../ships/index.js';
+
 /** A square tube from a to b, t thick: its four long faces (the ends are never seen). */
 function tube(out, a, b, t, c, kind = 'frame') {
   const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d) || 1, u = d.map((v) => v / L);
@@ -186,6 +188,6 @@ function linnet() {
 const cache = new Map();
 /** A cockpit by its ship type's cockpit id: [{ pts (m, from the eye), c, kind ('frame' | 'panel' | 'screen' | 'glow'), n? }]. */
 export function cockpitMesh(id) {
-  if (!cache.has(id)) cache.set(id, id === 'kestrel' ? kestrel() : id === 'courser' ? courser() : id === 'linnet' ? linnet() : []);
+  if (!cache.has(id)) cache.set(id, hullOf(id) ? hullOf(id).cockpitMesh() : id === 'kestrel' ? kestrel() : id === 'courser' ? courser() : id === 'linnet' ? linnet() : []);
   return cache.get(id);
 }

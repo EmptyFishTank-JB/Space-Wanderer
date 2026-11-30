@@ -19,6 +19,7 @@ export const CLASSES = [
   { id: 'kestrel', name: 'Kestrel', role: 'patrol', len: 38, wid: 34, hgt: 12, tint: [92, 96, 106] },
   { id: 'courser', name: 'Courser', role: 'courier', len: 28, wid: 38, hgt: 9, tint: [196, 188, 164] },
   { id: 'linnet', name: 'Linnet', role: 'courier', len: 18, wid: 17, hgt: 5, tint: [176, 156, 100] },
+  { id: 'latchwing', name: 'Latchwing', role: 'salvage', len: 17, wid: 10, hgt: 6, tint: [198, 190, 164] },
 ];
 const ADJ = ['Quiet', 'Second', 'Patient', 'Late', 'Small', 'Lucky', 'Long', 'Bright', 'Honest', 'Far', 'Slow', 'Brave', 'Gray', 'Kind', 'Last', 'Steady', 'Wandering', 'Early'];
 const NOUN = ['Ledger', 'Thought', 'Harvest', 'Margin', 'Kettle', 'Promise', 'Errand', 'Compass', 'Lantern', 'Anchor', 'Sparrow', 'Ration', 'Harbor', 'Orchard', 'Verdict', 'Bargain', 'Remedy', 'Tide'];
@@ -155,7 +156,7 @@ function basis(f, up) {
 export { T_SC, T_APP };
 
 // ───────── ships in supercruise, on their own errands ─────────
-const ERRANDS = { hauler: 'hauling freight', courier: 'running mail', liner: 'carrying passengers', miner: 'out to the belts', patrol: 'on patrol' };
+const ERRANDS = { hauler: 'hauling freight', courier: 'running mail', liner: 'carrying passengers', miner: 'out to the belts', patrol: 'on patrol', salvage: 'out after salvage' };
 const LEG_S = 420; // each ship's leg: a trip of a few minutes, then a wait before the next
 /**
  * The ships crossing the system in supercruise at mission time mt: each slot flies legs between the

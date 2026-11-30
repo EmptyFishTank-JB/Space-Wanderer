@@ -5,6 +5,8 @@
 // a basin), the airlock, a hold, and the bay where the rover rides. One deck;
 // the seat at the front of the cockpit, where you take the helm. Pure: no DOM.
 
+import { hullOf } from '../ships/index.js';
+
 const room = (id, x, y, axis, origin, name, info, role) => ({ id, deck: 'deck', x, y, axis, origin, name, info, role, new: true });
 const door = (a, b, at) => ({ between: [a, b], at });
 
@@ -13,6 +15,9 @@ const door = (a, b, at) => ({ between: [a, b], at });
  * Each spot: { room, x, y, yaw } (m, in the layout's frame: x fore, y port to starboard... as the walk has it).
  */
 export function interiorLayout(type) {
+  // a hull built from its own parts: its own cabin, walked as it's built (src/ships/)
+  const built = type.cabin && hullOf(type.cabin);
+  if (built) return built.cabin();
   let rooms, doors, spots;
   if (type.id === 'kestrel') {
     rooms = [

@@ -19,6 +19,7 @@ import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
+import { hullOf } from '../ships/index.js';
 
 const TAU = Math.PI * 2;
 const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
@@ -738,10 +739,27 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh) || markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
-      for (const p of mesh) {
+      // a built hull (src/ships/): its moving parts where they stand, its texels close up
+      const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;
+      for (const p0 of mesh) {
+        let p = p0;
+        if (HB && p0.grp) {
+          // (someone else's: its pads up in flight, down in a station)
+          const gp = poses[p0.grp] !== undefined ? poses[p0.grp] : (poses[p0.grp] = HB.groupPose(p0.grp, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));
+          if (gp) p = { ...p0, pts: p0.pts.map((v) => HB.posed(v, gp)), n: gp.turn ? null : p0.n };
+        }
         if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
+        if (p.tex && p.kind === 'ext') {
+          // (a flat plate, turned either way, is lit from whichever side the star is)
+          const ln = p.ln || p.n || [0, 0, 1], lam = p.n ? Math.max(0, v3.dot(ln, L)) : Math.abs(v3.dot(ln, L));
+          let k = (amb + (1 - amb) * lam * sun) * (p.sh || 1);
+          if (m.dark) k *= 0.4;
+          if (close && p.uv) R.poly(p.pts, p.uv, { tex: p.tex, shade: k });
+          else R.poly(p.pts, null, { color: pack(mul(p.c, k / (p.sh || 1))) });
+          continue;
+        }
         let c;
         if (p.tag === 'padring' && m.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
@@ -847,6 +865,12 @@ export class SpaceRenderer {
       const facing = v3.dot(n, pts[0]); // < 0: toward the eye
       if (q.kind === 'frame' && facing > 0) continue; // a strut's far side
       if (facing > 0) n = v3.mul(n, -1);
+      if (q.tex && q.uv) {
+        // a built hull's cabin (src/ships/): its own texels, lit by the star through the glass and its own lamps
+        const k = (q.hull ? 0.2 + 0.8 * Math.abs(v3.dot(n, L)) : 0.55 + 0.35 * Math.max(0, v3.dot(n, L)) + lamp) * q.sh;
+        R.poly(pts, q.uv, { tex: q.tex, shade: q.glow ? k * (1 - q.glow) + q.glow : k });
+        continue;
+      }
       let c;
       if (q.kind === 'glow') c = q.c;
       else if (q.kind === 'screen') c = mix(q.c, [30, 50, 60], 0.15);

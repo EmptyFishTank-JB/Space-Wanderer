@@ -16,7 +16,7 @@ const I = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const here = { system: 'sys1', port: 'stn1' }, there = { system: 'sys2', port: 'stn2' };
 
 test('two ships for sale beside the survey ship, each its own build: the fighter tough and short-legged, the all-rounder roomy and fast', () => {
-  assert.deepEqual(FOR_SALE.map((t) => t.id), ['linnet', 'courser', 'kestrel']); // (the Linnet joined them, cheapest first)
+  assert.deepEqual(FOR_SALE.map((t) => t.id), ['linnet', 'latchwing', 'courser', 'kestrel']); // (the Linnet joined them, then the Latchwing, cheapest first)
   const K = SHIP_TYPES.kestrel, C = SHIP_TYPES.courser, S = SHIP_TYPES.survey;
   assert.ok(K.armor > C.armor && K.shieldK > C.shieldK && K.dmgK > C.dmgK, 'the Kestrel fights');
   assert.ok(K.spec.rates[0] > C.spec.rates[0] && K.spec.rates[0] > S.spec.rates[0], 'and turns');
