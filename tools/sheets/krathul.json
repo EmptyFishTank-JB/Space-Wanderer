@@ -1,6 +1,6 @@
 {
   "id": "krathul", "name": "Kra'thul", "src": "assets/concepts/krathul-nelys.webp",
-  "bg": [21, 27, 20], "tol": 12, "height": 2.2, "colors": 56,
+  "bg": [21, 26, 21], "tol": 5, "gaps": [[4, 17], [189, 202], [312, 328], [491, 504]], "height": 2.2, "colors": 56,
   "grid": { "p": 4.0 },
   "figs": {
     "front": { "x": [15, 192], "y": [114, 503], "ox": 21.69, "oy": 121.92 },

@@ -8,7 +8,7 @@ the views as strings of palette indexes (no image decoding needed to draw them, 
     python3 tools/sheet2sprite.py tools/sheets/krathul.json
 
 Needs Python 3 with Pillow and NumPy. The spec: { id, src, bg (the backdrop's color), tol, height (m: the figure's),
-grid: { p (the block's size, px) }, figs: { front | side | back: { x: [x0, x1], y: [y0, y1], ox, oy (where a block
+grid: { p (the block's size, px) }, gaps (x ranges of bare backdrop between the figures, to measure it in), figs: { front | side | back: { x: [x0, x1], y: [y0, y1], ox, oy (where a block
 edge is) } }, groups: { material: hue rule } }.
 """
 import colorsys, json, os, sys
@@ -34,11 +34,23 @@ def grab(im, f, p):
     return out
 
 
+def backdrop(im, gaps, y0, y1, p, oy):
+    """The sheet's backdrop, row by row of art pixels: the median of the gaps between the figures (they're bare)."""
+    ys = np.arange(oy, y1, p)
+    ys = ys[ys >= y0 - p]
+    out = []
+    for j in range(len(ys) - 1):
+        a, b = int(round(ys[j] + 1)), int(round(ys[j + 1] - 1)) + 1
+        out.append(np.median(np.concatenate([im[a:b, x0:x1].reshape(-1, 3) for x0, x1 in gaps]), axis=0))
+    return np.array(out)
+
+
 def matte(a, bg, tol):
-    """What isn't backdrop: the backdrop's color (or as dark, and as green-gray) reached from the edges is cleared."""
+    """What isn't backdrop: only what's the backdrop's own color (each row's, within tol) and reached from the edges is
+    cleared. A figure's own darks (black armor, shadowed scales, outlines) differ from it, if only a little, and stay."""
     h, w, _ = a.shape
-    dark = (a.max(axis=2) < bg.max() + 10) & (a[..., 1] >= a[..., 2] - 2) & (a[..., 1] >= a[..., 0] - 2)
-    near = (np.abs(a - bg).max(axis=2) < tol) | dark
+    bgr = bg if bg.ndim == 2 else np.repeat(bg[None, :], h, axis=0)
+    near = np.abs(a - bgr[:h, None, :]).max(axis=2) <= tol
     keep, q = np.ones((h, w), bool), deque()
     for y in range(h):
         for x in range(w):
@@ -52,10 +64,34 @@ def matte(a, bg, tol):
             if 0 <= yy < h and 0 <= xx < w and keep[yy, xx] and near[yy, xx]:
                 keep[yy, xx] = False
                 q.append((yy, xx))
-    # a lone art pixel left standing in the backdrop: gone too
+    # backdrop enclosed by the figure (between an arm and the body, between the legs): the backdrop's own color, or as
+    # shaded near the figure (no brighter than it, nor much darker, and as green-gray), in a patch holding some of the
+    # backdrop's own color. The figure's darks are brighter than it or of another hue (scaled shins, armor), and its
+    # outlines hold none of its own color, so they stay
+    B = bgr[:h, None, :]
+    shady = np.all(a <= B + 3, axis=2) & np.all(a >= B - 12, axis=2) & (a[..., 1] >= np.maximum(a[..., 0], a[..., 2]) - 1)
+    seen = np.zeros((h, w), bool)
     for y in range(h):
         for x in range(w):
-            if keep[y, x] and sum(keep[y + dy, x + dx] for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= y + dy < h and 0 <= x + dx < w) <= 1:
+            if seen[y, x] or not keep[y, x] or not shady[y, x]:
+                continue
+            patch, q2 = [], deque([(y, x)])
+            seen[y, x] = True
+            while q2:
+                cy, cx = q2.popleft()
+                patch.append((cy, cx))
+                for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)):
+                    yy, xx = cy + dy, cx + dx
+                    if 0 <= yy < h and 0 <= xx < w and not seen[yy, xx] and keep[yy, xx] and shady[yy, xx]:
+                        seen[yy, xx] = True
+                        q2.append((yy, xx))
+            if sum(near[py, px] for py, px in patch) >= 2:
+                for py, px in patch:
+                    keep[py, px] = False
+    # a lone art pixel standing in the backdrop and nearly its color (the sheet's compression): gone too
+    for y in range(h):
+        for x in range(w):
+            if keep[y, x] and np.abs(a[y, x] - bgr[min(y, len(bgr) - 1)]).max() <= tol * 2 and sum(keep[y + dy, x + dx] for dy, dx in ((1, 0), (-1, 0), (0, 1), (0, -1)) if 0 <= y + dy < h and 0 <= x + dx < w) == 0:
                 keep[y, x] = False
     return keep
 
@@ -79,7 +115,9 @@ def main(spec_path):
     views = {}
     for name, f in spec['figs'].items():
         a = grab(im, f, spec['grid']['p'])
-        keep = matte(a, bg, spec['tol'])
+        # the backdrop measured in the gaps between the figures, row by row (else the spec's one color)
+        rows_bg = backdrop(im, spec['gaps'], f['y'][0], f['y'][1], spec['grid']['p'], f['oy']) if spec.get('gaps') else bg
+        keep = matte(a, rows_bg, spec['tol'])
         ys, xs = np.nonzero(keep)
         views[name] = (a[ys.min():ys.max() + 1, xs.min():xs.max() + 1], keep[ys.min():ys.max() + 1, xs.min():xs.max() + 1])
     # one palette for the three: their opaque pixels side by side, quantized together
