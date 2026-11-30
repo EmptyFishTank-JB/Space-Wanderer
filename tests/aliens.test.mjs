@@ -69,7 +69,7 @@ test('the pictures: eight views and a stride, the same size, front and back unli
     const walk = Array.from({ length: POSES - 1 }, (_, f) => renderSprite(m, 2, f + 1));
     assert.ok(walk.some((s) => s.data.some((v, i) => v !== views[2].data[i])), `${id} moves as it walks`);
     // as tall as they are; the Ithiri floating clear of the deck, the rest standing on it
-    const { top, bot } = rows(views[0]), tall = (bot - top + 1) / PPM, off = (size.h - 1 - bot) / PPM;
+    const { top, bot } = rows(views[0]), ppm = views[0].ppm || PPM, tall = (bot - top + 1) / ppm, off = (size.h - 1 - bot) / ppm;
     if (id === 'ithiri') assert.ok(off > 0.2, 'floats');
     else { assert.ok(off < 0.08, `${id} on its feet (${off})`); assert.ok(Math.abs(tall - a.height) < 0.16, `${id}: ${tall.toFixed(2)} m drawn for ${a.height} m`); }
   }

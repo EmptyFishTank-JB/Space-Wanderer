@@ -714,8 +714,10 @@ export class WalkView {
       const stoop = rec.height > head && head > waist + 0.2 ? Math.round(Math.acos(Math.min(1, (head - waist) / (rec.height - waist))) * 10) / 10 : 0;
       const spr = spriteOf(m, viewFor(yaw, [walker.eye[0] - at[0], walker.eye[1] - at[1]]), stride == null ? 0 : 1 + (Math.floor(stride / step) % 4), stoop);
       if (!spr) return; // (not drawn yet: next frame)
-      shadow(at, Math.max(0.22, Math.min(0.7, spr.w / APPM * 0.3)));
-      const hw = spr.w / APPM / 2, hh = spr.h / APPM;
+      const ppm = spr.ppm || APPM; // (a people drawn from its sheet has its own texels a meter)
+      shadow(at, Math.max(0.22, Math.min(0.7, spr.w / ppm * 0.3)));
+      // (a picture off a sheet can't stoop: under a ceiling too low for them, it's drawn a little shorter instead)
+      const hw = spr.w / ppm / 2, hh = spr.ppm && room ? Math.min(spr.h / ppm, room.h - 0.06) : spr.h / ppm;
       const a = [at[0] - camR[0] * hw, at[1] - camR[1] * hw, at[2]], b = [at[0] + camR[0] * hw, at[1] + camR[1] * hw, at[2]];
       R.poly([a, b, [b[0], b[1], at[2] + hh], [a[0], a[1], at[2] + hh]], [[0, spr.h], [spr.w, spr.h], [spr.w, 0], [0, 0]], { tex: spr, shade: 0.95 }, tg(info));
     };
@@ -724,7 +726,7 @@ export class WalkView {
       const rec = q.person || q.alien, m = modelOf(rec), f = [Math.cos(yaw), Math.sin(yaw)], s = [-f[1], f[0]];
       const spr = spriteOf(m, viewFor(yaw, [f[0], f[1]]), 0, 0);
       if (!spr) return;
-      const hw = spr.w / APPM / 2, hh = spr.h / APPM, z = at[2] + 0.06, o = [at[0] - f[0] * hh * 0.5, at[1] - f[1] * hh * 0.5];
+      const hw = spr.w / (spr.ppm || APPM) / 2, hh = spr.h / (spr.ppm || APPM), z = at[2] + 0.06, o = [at[0] - f[0] * hh * 0.5, at[1] - f[1] * hh * 0.5];
       const a = [o[0] - s[0] * hw, o[1] - s[1] * hw, z], b = [o[0] + s[0] * hw, o[1] + s[1] * hw, z];
       R.poly([a, b, [b[0] + f[0] * hh, b[1] + f[1] * hh, z], [a[0] + f[0] * hh, a[1] + f[1] * hh, z]], [[0, spr.h], [spr.w, spr.h], [spr.w, 0], [0, 0]], { tex: spr, shade: 0.62 }, tg(info));
     };

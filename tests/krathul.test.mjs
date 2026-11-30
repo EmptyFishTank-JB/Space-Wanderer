@@ -43,3 +43,50 @@ test('war-cant has no maybes and growls; crag-speech says "this hunter"; their t
   assert.notEqual(f, 'Strength endures through every hardship.');
   assert.match(f, /'/, 'words joined the Kra\'thul way');
 });
+
+// ── drawn from the sheet itself (src/aliens/sheet.js, src/aliens/sheets/krathul.js) ──
+import { sheetSprite, sheetViews } from '../src/aliens/sheet.js';
+import { SHEET } from '../src/aliens/sheets/krathul.js';
+import { renderSprite } from '../src/aliens/sprite.js';
+
+const opaque = (s) => s.data.reduce((n, v) => n + (v >>> 24 ? 1 : 0), 0);
+const flip = (s) => { const o = new Uint32Array(s.data.length); for (let y = 0; y < s.h; y++) for (let x = 0; x < s.w; x++) o[y * s.w + x] = s.data[y * s.w + s.w - 1 - x]; return o; };
+
+test('the front, side and rear are the sheet\'s own, texel for texel; the other sides are their mirrors', () => {
+  for (const [view, name] of [[0, 'front'], [2, 'side'], [4, 'back']]) {
+    const s = sheetSprite(SHEET, view, 0), src = SHEET.views[name];
+    const want = src.rows.join('').replace(/\./g, '').length;
+    assert.equal(opaque(s), want, `${name}: every texel of the sheet's`);
+    // each of the sheet's rows, its colors in order, somewhere along the same row of the picture
+    const row0 = s.h - src.h, pal = SHEET.palette.map(([r, g, b]) => ((255 << 24) | (b << 16) | (g << 8) | r) >>> 0);
+    for (let y = 0; y < src.h; y++) {
+      const got = Array.from(s.data.slice((row0 + y) * s.w, (row0 + y + 1) * s.w)).filter((v) => v >>> 24);
+      assert.deepEqual(got, [...src.rows[y]].filter((c) => c !== '.').map((c) => pal[SHEET.alphabet.indexOf(c)]), `${name} row ${y}`);
+    }
+  }
+  for (const [a, b] of [[2, 6], [1, 7], [3, 5]]) assert.deepEqual(flip(sheetSprite(SHEET, a, 0)), sheetSprite(SHEET, b, 0).data, `${a} mirrors ${b}`);
+  // the quarter views are made, and are neither the front nor the back
+  const v = sheetViews(SHEET);
+  for (const q of [1, 3]) { assert.ok(v[q].px.filter((p) => p >= 0).length > 1200); assert.notDeepEqual(v[q].px, v[0].px); assert.notDeepEqual(v[q].px, v[4].px); }
+});
+
+test('a Red Talon wears the sheet\'s red; another clan its own color, shaded as the sheet shades it; they walk; as tall as they are', () => {
+  const tab = (ind) => { const m = modelOf(ind), s = renderSprite(m, 0, 0), ids = new Set(SHEET.groups.cloth2); const pal = SHEET.palette; return { m, s, ids, pal }; };
+  const red = alienOf(3, { species: 'krathul', faction: 'redtalon' }), ash = alienOf(3, { species: 'krathul', faction: 'ashcrag' });
+  const a = modelOf(red), b = modelOf(ash);
+  assert.equal(a.sheetK.cloth2, undefined, 'the sheet\'s own clan: its tabard as drawn');
+  assert.deepEqual(b.sheetK.cloth2.to, [196, 176, 130]);
+  // an Ash Crag tabard texel: tan (red over green over blue), and lighter where the sheet's red is lighter
+  const k = (s, i) => sheetSprite(SHEET, 0, 0, b.sheetK).data.find((v, j) => v >>> 24 && sheetViews(SHEET)[0].px[j] === i);
+  const [light, dark] = [...SHEET.groups.cloth2].sort((p, q) => SHEET.palette[q][0] - SHEET.palette[p][0]).filter((i) => sheetViews(SHEET)[0].px.includes(i)).filter((_, j, arr) => j === 0 || j === arr.length - 1);
+  const rgb = (v) => [v & 255, (v >>> 8) & 255, (v >>> 16) & 255];
+  const L = rgb(k(null, light)), D = rgb(k(null, dark));
+  assert.ok(L[0] > L[1] && L[1] > L[2], `tan: ${L}`);
+  assert.ok(L[0] > D[0], 'shaded as drawn');
+  void tab;
+  // a stride that moves (every frame its own, either way), and as tall as they are
+  for (const v of [0, 2]) for (let f = 1; f <= 4; f++) assert.notDeepEqual(renderSprite(a, v, f).data, renderSprite(a, v, 0).data, `view ${v} frame ${f}`);
+  assert.notDeepEqual(renderSprite(a, 2, 2).data, renderSprite(a, 2, 4).data, 'one stride, then the other');
+  const s = renderSprite(a, 0, 0);
+  assert.ok(Math.abs(SHEET.tall / s.ppm - red.height) < 1e-9);
+});

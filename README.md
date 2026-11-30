@@ -346,7 +346,10 @@ seeing two or three of them most:
   Drift, the Quiet Assembly, the Brightwater Consortium)
 - **the Kra'thul**: tall, scaled, horned warriors on taloned feet, from a dusk
   world of mesas, in black war harness and red tabards ("The strong endure."):
-  the Red Talon Dominion, the Ash Crag Holds, the Iron Maw Covenant
+  the Red Talon Dominion, the Ash Crag Holds, the Iron Maw Covenant. Drawn
+  straight off their concept sheet: its front, side and rear figures are the
+  pictures, pixel for pixel, the sides between made from them, a clan's
+  tabard in its own color
 
 Each one you meet is their own: a faction (and its colors), a height and
 build, skin colors and markings, clothes (robes, coats, harnesses, kilts,
@@ -846,6 +849,7 @@ node tools/run.mjs --days 30 --summary     # long run + hours-by-activity
 node tools/run.mjs --days 7 --logs         # read the traveler's log entries as they are written
 node tools/run.mjs --days 7 --memories     # watch memories form
 python3 -m http.server 8080                # then http://localhost:8080/  (or /?debug, /dev/gallery.html, /dev/tester.html)
+python3 tools/sheet2sprite.py tools/sheets/krathul.json   # a people's sprites, off its concept sheet (needs Pillow and NumPy)
 ```
 
 No build step, no dependencies. Deploys to GitHub Pages as static files.
@@ -940,6 +944,7 @@ src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, 
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry
 tools/run.mjs         terminal runner
+tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
 ```
 
 ### Determinism

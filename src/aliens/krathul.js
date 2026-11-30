@@ -8,11 +8,14 @@
 // clawed hands, and the clans' war harness of black leather with spiked bone
 // pauldrons, bracers and a red tabard. Pure: no DOM.
 import { ell, limb } from './body.js';
+import { SHEET } from './sheets/krathul.js';
 
 const pair = (s) => (s > 0 ? 'L' : 'R');
 
 export const KRATHUL = {
   id: 'krathul', name: 'Kra\'thul', plural: 'Kra\'thul', height: [2.0, 2.4], builds: { heavy: 0.45, average: 0.45, slight: 0.1 },
+  // drawn from the sheet itself (src/aliens/sheet.js): as drawn, a Red Talon with the first skin; the others' colors put in from those
+  sheet: SHEET, sheetClan: 'redtalon',
   text: 'Tall, scaled and horned, on taloned feet: a warrior people from a dusk world of mesas. Strength, territory, survival. "The strong endure."',
   // the scales, olive to moss; the face plate and the belly, bone to sand
   skin: [[96, 120, 62], [84, 108, 56], [110, 126, 70], [74, 98, 60], [104, 112, 58]],
