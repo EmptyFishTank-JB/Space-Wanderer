@@ -8,6 +8,7 @@
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01 } from '../render/gfx.js';
 import { typePalette, drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
+import { backdrop } from '../render/ui.js';
 import { v3 } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
@@ -183,7 +184,7 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
  */
 export function drawMap(ctx, map, ui, target) {
   const { scene } = map;
-  rect(ctx, [2, 4, 8], 0, 0, W, H, 0.94);
+  backdrop(ctx, [2, 4, 8], 0.94);
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
   const cx = 104, cy = 96, Rmax = 80;
   const planets = scene.bodies.filter((b) => b.kind === 'planet' || (b.kind !== 'star' && b.b.parent === 'star')).sort((a, b) => v3.len(a.c) - v3.len(b.c));
@@ -262,7 +263,7 @@ export function drawMap(ctx, map, ui, target) {
 /** The major factions' colors, for their stars' auras and their regions on the map. */
 export const FACTION_C = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
 export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null) {
-  rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95);
+  backdrop(ctx, [2, 3, 7], 0.95);
   const MW = 212, cx = MW / 2, cy = 96, FOC = 184;
   const cam = ui.cam, z0 = cam.focus[2];
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
@@ -448,7 +449,7 @@ function drawFilters(ctx, fp, shown) {
  * focus: { b (the world's sim record), name, label, level } | null, resolved, total, value, hint, texSeed, t }.
  */
 export function drawFss(ctx, F) {
-  rect(ctx, [4, 8, 14], 0, 0, W, H, 0.96);
+  backdrop(ctx, [4, 8, 14], 0.96);
   text(ctx, `FULL-SPECTRUM SCAN · ${F.sysName.toUpperCase()}`, 4, 3, GREEN);
   const st = `${F.resolved}/${F.total} RESOLVED · ${F.value.toLocaleString('en-US')} CR OF DATA`;
   text(ctx, st, W - 4 - textWidth(st), 3, AMBER);
@@ -516,7 +517,7 @@ export function outfitRows(profile, mounts = 4) {
 /** svc: { port, board, active, profile, note }; ui: { tab, sel, focus ('menu' | 'list') }. */
 export function drawServices(ctx, svc, ui) {
   const { port, profile } = svc;
-  rect(ctx, [3, 6, 9], 0, 0, W, H, 0.93);
+  backdrop(ctx, [3, 6, 9], 0.93);
   text(ctx, port.name.toUpperCase(), 4, 3, GREEN);
   text(ctx, `${factionName(port.faction).toUpperCase()} · ${standingWord(profile.standing[port.faction]).toUpperCase()}`, 4, 10, DIM);
   const cr = `CR ${Math.round(profile.credits).toLocaleString('en-US')}`;
@@ -707,9 +708,39 @@ export function drawServices(ctx, svc, ui) {
 
 export { clamp01, css };
 
+/**
+ * The options: the UI's size (a slider), invert Y on foot and flying, and back. o: { sel, size (asked, 0..1),
+ * shown (what this screen can draw), invertWalk, invertFly }. Returns each row's box (the slider's with its track's ends).
+ */
+export function drawOptions(ctx, o) {
+  backdrop(ctx, [0, 0, 0], 0.55);
+  const w = 220, h = 92, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+  panel(ctx, x, y, w, h, 0.94);
+  text(ctx, 'OPTIONS', x + 8, y + 7, GREEN);
+  const rows = [['UI SIZE', null], ['INVERT Y ON FOOT', o.invertWalk ? 'ON' : 'OFF'], ['INVERT Y FLYING', o.invertFly ? 'ON' : 'OFF'], ['BACK', null]];
+  const boxes = rows.map(([label, v], i) => {
+    const yy = y + 22 + i * 14, box = [x + 4, yy - 3, w - 8, 12], on = i === o.sel;
+    if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
+    text(ctx, label, x + 10, yy, on ? WHITE : GREEN);
+    if (i === 0) {
+      // the slider: its track, its fill, the knob, the size it's at (and what this screen can draw of it)
+      const t0 = x + 64, t1 = x + w - 52, k = (o.size - 0.4) / 0.6, kx = Math.round(t0 + k * (t1 - t0));
+      rect(ctx, [30, 44, 40], t0, yy + 1, t1 - t0, 3); rect(ctx, on ? [120, 230, 170] : [80, 150, 120], t0, yy + 1, kx - t0, 3);
+      rect(ctx, on ? WHITE : [180, 220, 200], kx - 1, yy - 1, 3, 7);
+      const pct = `${Math.round(o.size * 100)}%`;
+      text(ctx, pct, x + w - 10 - textWidth(pct), yy, on ? WHITE : AMBER);
+      box.slider = [t0, t1];
+    } else if (v) text(ctx, v, x + w - 10 - textWidth(v), yy, on ? WHITE : AMBER);
+    return box;
+  });
+  const note = Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : 'LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK';
+  text(ctx, note, x + 8, y + h - 9, DIM);
+  return boxes;
+}
+
 /** The pause screen over the game: where you are, that it's saved, and what next. Returns each item's box, for a tap. */
 export function drawPause(ctx, o) {
-  rect(ctx, [0, 0, 0], 0, 0, W, H, 0.55);
+  backdrop(ctx, [0, 0, 0], 0.55);
   const w = 196, h = 30 + o.lines.length * 9 + o.items.length * 12, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
   panel(ctx, x, y, w, h, 0.92);
   text(ctx, o.title || 'PAUSED', x + 8, y + 7, GREEN);

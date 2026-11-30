@@ -29,7 +29,9 @@ import { drawHyperspace } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
-import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf } from './controls.js';
+import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, saveControls } from './controls.js';
+import * as UI from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
@@ -55,10 +57,10 @@ import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, M
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss } from '../flight/panels.js';
+import { drawNav, drawMap, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
-import { hash, strHash, hex, W as FW, H as FH } from '../render/gfx.js';
+import { hash, strHash, hex, rect, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
 import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
@@ -258,7 +260,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     return 'new';
   }
   // in the game, leaving the walk pauses it instead (the cameras are a choice on the pause screen)
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'WATCH THE WANDERER (CAMERAS)'];
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'WATCH THE WANDERER (CAMERAS)'];
   let ctlUi = null, pauseFrom = null;
   hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; pauseFrom = null; flying = 'pause'; save(); return true; };
   /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
@@ -271,7 +273,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (pauseSel === 0) unpause();
       if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
       if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
-      if (pauseSel === 3) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
+      if (pauseSel === 3) { flying = 'options'; optSel = 0; }
+      if (pauseSel === 4) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
+    }
+  }
+  // the options: the UI's size, invert Y on foot and flying
+  let optSel = 0, optionBoxes = [], optDrag = false;
+  function optionsKey(k) {
+    const N = 4;
+    if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
+    else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
+    else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
+      const d = k === 'ArrowLeft' ? -1 : 1;
+      if (optSel === 0) setUiSize(uiSize() + d * UI_STEP);
+      else if (optSel === 1) { controls.invertWalk = !controls.invertWalk; saveControls(); }
+      else if (optSel === 2) { controls.invertFly = !controls.invertFly; saveControls(); }
+      else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
   }
   let onCameras = null;
@@ -628,7 +646,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + (k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0) + A('rover.steer') + (k('d') ? 1 : 0) - (k('a') ? 1 : 0)), brake: k(' ') || !!(r && r.handbrake) };
     }
     if (kind === 'suit') {
-      const e = session.suit, turnK = 0.0026, inv = controls.invertY ? -1 : 1;
+      const e = session.suit, turnK = 0.0026, inv = controls.invertWalk ? -1 : 1;
       const yawIn = look.dx * turnK + ((k('ArrowRight') ? 1 : 0) - (k('ArrowLeft') ? 1 : 0)) * 1.8 * dt + A('suit.lookX') * 2.2 * dt;
       e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK * inv + ((k('ArrowUp') ? 1 : 0) - (k('ArrowDown') ? 1 : 0)) * 1.2 * dt - A('suit.lookY') * 1.6 * dt));
       look.dx = 0; look.dy = 0;
@@ -2063,7 +2081,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id));
     return { scene: sc, ship: { p: w.p, f: w.f }, marks, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])] };
   }
+  /**
+   * A panel (laid out for 320×180) on the UI layer: centered in it, the world dimmed round it if it's one that fills
+   * the screen. Returns what the panel's drawing returns (its boxes, for a pointer).
+   */
+  function onPanel(ctx, fn, dim = 0.6) {
+    if (UI.PX || UI.PY) { if (dim) rect(ctx, [0, 0, 0], 0, 0, UI.UW, UI.UH, dim); ctx.save(); ctx.translate(UI.PX, UI.PY); }
+    try { return fn(); } finally { if (UI.PX || UI.PY) ctx.restore(); }
+  }
   function drawPanel(ctx) {
+    if (!panel) return;
+    // the cockpit's side panels sit over the flight; the rest fill the screen
+    return onPanel(ctx, () => drawPanelIn(ctx), 0); // (each panel that fills the screen draws its own backdrop, out to the layer's edges)
+  }
+  function drawPanelIn(ctx) {
     if (!panel) return;
     const from = W(session[flying] || session.ship).p;
     if (panel.kind === 'nav') {
@@ -2462,6 +2493,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (controlsInput(ctlUi, now()) === 'close') { flying = 'pause'; pad.consume(BTN.B); pad.consume(BTN.START); }
       return;
     }
+    if (flying === 'options') {
+      const n = pad.nav();
+      if (n) optionsKey(n);
+      if (pad.tap(BTN.A)) { pad.consume(BTN.A); optionsKey('Enter'); }
+      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); optionsKey('Escape'); }
+      return;
+    }
     if (flying === 'pause') {
       const n = pad.nav();
       if (n) pauseKey(n);
@@ -2574,14 +2612,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }, dt);
   }
   hooks.frame = (ctx, m) => {
-    if (flying === 'pause' || flying === 'controls') {
+    const ui = m.ui || ctx; // the HUD and the panels: on the UI layer (src/render/ui.js)
+    if (flying === 'pause' || flying === 'controls' || flying === 'options') {
       // the game held still behind the pause screen
       const here = walk.here, aboard = walk.place === 'ship';
       here.view.prompts = [];
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
-      if (flying === 'controls') { drawControls(ctx, ctlUi, now()); return; }
-      pauseBoxes = drawPause(ctx, { items: PAUSE, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`] });
+      if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), invertFly: controls.invertFly, invertWalk: controls.invertWalk }), 0); return; }
+      pauseBoxes = onPanel(ui, () => drawPause(ui, { items: PAUSE, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`] }), 0);
       return;
     }
     if (flying === 'kiosk') {
@@ -2590,7 +2630,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       here.view.prompts = [];
       here.view.render(ctx, { ...m, noHud: true }, here.walker);
       if (!panel) { flying = null; return; }
-      drawPanel(ctx);
+      drawPanel(ui);
       return;
     }
     const c = session && flying && session[flying];
@@ -2613,8 +2653,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
     }
     session.cam = cam;
-    if (!panel || panel.kind === 'nav' || panel.kind === 'ship') drawHud(ctx, hudOpts(c, cam));
-    drawPanel(ctx);
+    if (!panel || panel.kind === 'nav' || panel.kind === 'ship') drawHud(ui, hudOpts(c, cam));
+    drawPanel(ui);
   };
   /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
   function visor(ctx) {
@@ -2654,6 +2694,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function onKey(k, shift = false) {
     if (flying === 'controls') { if (controlsInput(ctlUi, now(), k) === 'close') flying = 'pause'; return; }
     if (flying === 'pause') return pauseKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
@@ -2827,16 +2868,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   window.addEventListener('blur', () => keys.clear());
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
+    // dragging the UI size slider in the options
+    if (flying === 'options' && optDrag && optionBoxes[0] && optionBoxes[0].slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = optionBoxes[0].slider; setUiSize(UI_MIN + Math.max(0, Math.min(1, (px - t0) / (t1 - t0))) * (UI_MAX - UI_MIN)); return; }
     if (flying && panel && panel.kind === 'galaxy' && panel.drag && panel.cam) {
       const locked = document.pointerLockElement === canvas, dx = locked ? e.movementX : e.clientX - panel.drag.x, dy = locked ? e.movementY : e.clientY - panel.drag.y;
       panel.drag.x = e.clientX; panel.drag.y = e.clientY; panel.drag.moved += Math.abs(dx) + Math.abs(dy);
       panel.cam.yaw -= dx * 0.008;
-      panel.cam.pitch = Math.max(-1.45, Math.min(1.45, panel.cam.pitch + dy * 0.008 * (controls.invertY ? -1 : 1)));
+      panel.cam.pitch = Math.max(-1.45, Math.min(1.45, panel.cam.pitch + dy * 0.008 * (controls.invertFly ? -1 : 1)));
       return;
     }
     if (!flying || (panel && panel.kind !== 'nav')) return;
     if (flying === 'suit') { if (document.pointerLockElement === canvas) { look.dx += e.movementX; look.dy += e.movementY; } else if (drag) { look.dx += (e.clientX - drag[0]) * 1.4; look.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
-    const iy = controls.invertY ? -1 : 1;
+    const iy = (flying === 'suit' ? controls.invertWalk : controls.invertFly) ? -1 : 1;
     if (document.pointerLockElement === canvas) nudge(e.movementX * 0.006, -e.movementY * 0.006 * iy);
     else if (drag) { nudge((e.clientX - drag[0]) * 0.008, -(e.clientY - drag[1]) * 0.008 * iy); drag = [e.clientX, e.clientY]; }
   });
@@ -2844,16 +2887,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   canvas.addEventListener('contextmenu', (e) => { if (flying) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!flying) return;
-    if (flying === 'pause') {
-      const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;
-      const i = pauseBoxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
-      if (i >= 0) { pauseSel = i; pauseKey('Enter'); }
+    if (flying === 'pause' || flying === 'options') {
+      const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+      const boxes = flying === 'pause' ? pauseBoxes : optionBoxes;
+      const i = boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+      if (i >= 0 && flying === 'pause') { pauseSel = i; pauseKey('Enter'); }
+      else if (i >= 0) { optSel = i; const b = boxes[i]; if (b.slider) { setUiSize(UI_MIN + ((x - b.slider[0]) / (b.slider[1] - b.slider[0])) * (UI_MAX - UI_MIN)); optDrag = true; } else optionsKey('Enter'); }
       return;
     }
     if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
-      const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;
+      const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
       const fp = panel.fp && panel.gal && panel.gal.fp;
       if (fp && fp.boxes && x >= 214 && document.pointerLockElement !== canvas) {
         const b = fp.boxes.find((o) => y >= o.y0 && y < o.y1);
@@ -2870,7 +2915,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (panel && panel.kind === 'map' && panel.items) {
       // a click on the map picks the nearest thing on it; a second click targets it
-      const rc = canvas.getBoundingClientRect(), x = ((e.clientX - rc.left) / rc.width) * FW, y = ((e.clientY - rc.top) / rc.height) * FH;
+      const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
       let best = -1, bd = 8;
       panel.items.forEach((it, i) => { const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd) { bd = d; best = i; } });
       if (best >= 0) { if (panel.sel === best) setTarget(panel.items[best].id); panel.sel = best; }
@@ -2879,10 +2924,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (e.pointerType === 'mouse') drag = [e.clientX, e.clientY];
   });
   window.addEventListener('pointerup', (e) => {
-    drag = null;
+    drag = null; optDrag = false;
     if (panel && panel.kind === 'galaxy' && panel.drag) {
       const d = panel.drag; panel.drag = null;
-      if (d.moved < 4) { const rc = canvas.getBoundingClientRect(); if (d.locked) mapPick(106, 96); else mapPick(((e.clientX - rc.left) / rc.width) * FW, ((e.clientY - rc.top) / rc.height) * FH); }
+      if (d.moved < 4) { if (d.locked) mapPick(106, 96); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.px, q.py); } }
     }
   });
   canvas.addEventListener('wheel', (e) => {

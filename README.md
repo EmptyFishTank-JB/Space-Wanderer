@@ -98,9 +98,19 @@ is kept beside it. The first time, the game starts wherever the voyage had
 the ship at that moment.
 
 `Esc` (or Start) while walking pauses the game: the pause screen shows where
-you are and that it's saved, and offers **Resume**, **Help** and **Watch the
-wanderer**, which shows the cameras of the ship's own voyage. Your game waits
-while you watch; `W` or Start takes you back to it.
+you are and that it's saved, and offers **Resume**, **Help**, **Controls**,
+**Options** and **Watch the wanderer**, which shows the cameras of the ship's
+own voyage. Your game waits while you watch; `W` or Start takes you back to it.
+
+**Options** has the UI's size: a slider from 40% to 100% of the old size
+(70% to start), for the HUD's text, the panels and the menus alike. The UI is
+drawn on its own layer over the picture, finer than the world's pixels, so
+it's smaller and still sharp. A UI pixel is always a whole number of your
+screen's pixels, so the size you get is the nearest one your screen can draw
+crisply, and the menu says what that is. The HUD keeps to the screen's edges;
+the panels sit centered over the dimmed view. Options also has **invert Y on
+foot** and **invert Y flying**, separately (each of them also at the top of
+its own page in Controls).
 
 ### Flying it yourself
 
@@ -256,8 +266,11 @@ and skiff, the rover, on foot, the galaxy map and the menus.
   press and release it alone (A targets ahead, B boosts, Y jumps or
   supercruises). Of two combos on one button, the one with more modifiers
   held acts.
-- **Invert Y**, at the top of every page, flips the flight's pitch and every
-  look: walking, on foot and the maps, for the mouse and the sticks.
+- **Invert Y**, at the top of every page, flips the pitch or the look for
+  that page's place: on the walking and on-foot pages it's invert Y on foot,
+  on the others invert Y flying (the ship, the skiff, the rover and the
+  galaxy map), for the mouse and the sticks. They're separate, so you can fly
+  one way and look about on foot the other.
 - **Y** resets one function to its default, and the last row resets the page.
 
 The screen's own buttons (D-pad, A, B, Start) are fixed, so no binding can
@@ -698,6 +711,7 @@ src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, locati
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
 src/ui/sound.js       click-to-enable hint, mute toggle
+src/render/ui.js      the UI's own layer: its size (the options' slider), its units, where panels sit
 src/aliens/           the other peoples: species, individuals from a seed, dialects, bodies made of parts, their flat pictures
 src/walk/             walking the ship and station concourses: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do

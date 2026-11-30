@@ -241,7 +241,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   window.addEventListener('mousemove', (e) => {
     if (!on || hooks.flying()) return;
     const sens = 0.0026;
-    const iy = controls.invertY ? -1 : 1;
+    const iy = controls.invertWalk ? -1 : 1;
     if (document.pointerLockElement === canvas) { look[0] += e.movementX * sens; look[1] -= e.movementY * sens * iy; }
     else if (drag) { look[0] += (e.clientX - drag[0]) * sens * 1.4; look[1] -= (e.clientY - drag[1]) * sens * 1.4 * iy; drag = [e.clientX, e.clientY]; }
   });
@@ -305,7 +305,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       if (walker.room && walker.room.sim) lastSim = walker.room.id;
       view.prompts = prompts(m.state);
       view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
-      if (toast && performance.now() / 1000 < toast.until) view.toastDraw(ctx, toast.text);
+      if (toast && performance.now() / 1000 < toast.until) view.toastDraw(m.ui || ctx, toast.text, !!m.ui);
     },
     /** What the sound and the captions should treat as "the camera" while walking. */
     feedDef() { return { id: 'WALK', label: 'WALK', room: lastSim, walk: true }; },
