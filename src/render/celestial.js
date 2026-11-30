@@ -699,6 +699,28 @@ export function drawHyperspace(ctx, view, t) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+let zbTmp = null;
+/**
+ * A zoom blur over what's drawn (k 0..1): the picture smeared out from its middle, brightening as it goes, the way
+ * the system streaks past you into a jump (and back into view out of one).
+ */
+export function zoomBlur(ctx, k) {
+  if (!(k > 0.002)) return;
+  const c = ctx.canvas, w = c.width, h = c.height;
+  if (!zbTmp || zbTmp.width !== w || zbTmp.height !== h) zbTmp = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const g = zbTmp.getContext('2d');
+  g.clearRect(0, 0, w, h); g.drawImage(c, 0, 0);
+  ctx.save();
+  ctx.globalCompositeOperation = 'lighter';
+  const n = 8;
+  for (let i = 1; i <= n; i++) {
+    const s = 1 + k * 0.6 * (i / n);
+    ctx.globalAlpha = (0.2 / n) * (0.4 + k * 1.2);
+    ctx.drawImage(zbTmp, w / 2 - (w * s) / 2, h / 2 - (h * s) / 2, w * s, h * s);
+  }
+  ctx.restore();
+}
+
 export function drawVoid(ctx, t, yaw) {
   // deep intergalactic dark: a far, faint band of the galaxy left behind
   for (let i = 0; i < 160; i++) {

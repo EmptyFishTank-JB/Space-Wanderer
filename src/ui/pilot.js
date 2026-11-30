@@ -26,7 +26,7 @@ import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute } from '../space/route.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
-import { drawHyperspace } from '../render/celestial.js';
+import { drawHyperspace, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
@@ -924,6 +924,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sh = session.ship;
     placeArrival(scene, sh, v3.norm(v3.sub(oldPos, scene.sys.pos)));
     sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
+    session.arrivedAt = now(); // (the new system streaks into view and settles: spaceView)
     Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
     profile.jumps = (profile.jumps || 0) + 1;
     // on a route: the next hop is the jump now, or the route's done
@@ -1877,11 +1878,34 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The windows, while walking: the world outside, from where the ship is. */
   function outside(ctx, eye, R) {
     if (!session) return;
-    if (session.ship.mode === 'hyper') return drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
     const s = W(session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
-    renderer.render(ctx, { ...renderOpts(session.ship, cam, models(session.ship, cam.p)), cockpit: cockpitFor(session.ship, eye) });
+    spaceView(ctx, { ...renderOpts(session.ship, cam, models(session.ship, cam.p)), cockpit: cockpitFor(session.ship, eye) });
+  }
+  /** How long the system takes to streak away into a jump, and to streak back into view out of one (s). */
+  const JUMP_IN = 1.3, JUMP_OUT = 1.6;
+  /**
+   * Space, from a camera, and a jump's transitions: going in, the system you're leaving streaks past you (a zoom blur
+   * growing) as the tunnel comes up over it; coming out, the new system starts streaked and bright and draws in and
+   * settles.
+   */
+  function spaceView(ctx, opts) {
+    const sh = session.ship, ease = (x) => x * x * (3 - 2 * x);
+    if (sh.mode === 'hyper') {
+      const k = Math.min(1, (sh.hyperT || 0) / JUMP_IN);
+      if (k >= 1) return drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
+      renderer.render(ctx, opts);
+      zoomBlur(ctx, ease(k));
+      ctx.save(); ctx.globalAlpha = ease(Math.max(0, (k - 0.35) / 0.65)); drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t); ctx.restore();
+      return;
+    }
+    renderer.render(ctx, opts);
+    const a = session.arrivedAt != null ? 1 - (now() - session.arrivedAt) / JUMP_OUT : 0;
+    if (a > 0) {
+      zoomBlur(ctx, ease(a));
+      ctx.save(); ctx.globalAlpha = Math.max(0, a - 0.55) * 1.6; drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t); ctx.restore(); // the tunnel's last of it
+    }
   }
 
   function hudOpts(c, cam) {
@@ -2707,8 +2731,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
     } else {
       cam = camera(c, view);
-      if (session.ship.mode === 'hyper') drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
-      else renderer.render(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p)));
+      spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
       if (c.kind === 'suit') visor(ctx);
       else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
     }

@@ -503,9 +503,11 @@ about 7°) with nothing in the way. A world, the star or the station between you
 and it blocks the jump (the marker goes red), so fly round it. `K` charges, and
 the charge holds only while you keep facing it (within 12°) with the way clear.
 `K` to charge
-the hyperspace drive (clear of the station, gear up). After the tunnel you come
-out in supercruise near the new star, on the side you came from. A jump burns
-up to 8 t of the 64 t tank at full range, and supercruise burns fuel too. Fly
+the hyperspace drive (clear of the station, gear up). As the jump takes you,
+the system streaks past you into the tunnel; after it, the new system streaks
+back into view and settles, and you come out in supercruise near the new
+star, on the side you came from. A jump burns up to 8 t of the 64 t tank at
+full range; supercruise sips it (nearly three hours on a full tank). Fly
 close round a scoopable star (O, B, A, F, G, K or M) in supercruise to scoop:
 the closer you go, the faster the tank fills and the hotter the ship runs.
 Past full heat the hull starts to burn.
