@@ -404,6 +404,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - OPTIONS in the pause menu: UI SIZE (40–100%, 70% to start, saved in the browser), invert Y on foot, invert Y flying. The two inverts replace the one: on-foot for walking and the suit, flying for the ship, skiff, rover and galaxy map (one saved from before sets both).
 - Long lines wrap: the walk's toasts (the lines people say when you talk to them), the HUD's comms (two lines each) and its center messages (three).
 
+### Keyboard bindings, alternates, conflicts and the wheel (2026-11-30)
+
+- Every function has four bindings on the Controls screen: the pad's, its alternate, a key and an alternate key. The keyboard's own moves (what the sticks do on a pad: walking, turning, pitch, roll, yaw, thrust, steering, running) are functions of their own, with keys only (`KEY_ACTIONS` in `src/ui/controls.js`). The keyboard's defaults are the keys the game always had. The flight, the rover, the suit and the walk read their keys through the bindings (`keyActions`, `keyHeld`), and the pad and the keyboard share one table of what each function does (`CMDS` in `src/ui/pilot.js`). The menus', the scanner's and the galaxy map's keys stay fixed, as do P (pause) and PageUp/PageDown (scanner range).
+- Binding something already in use on the page asks first. Yes keeps it on both, with no swap, and every cell that shares a binding with another function on its page is drawn in red. The footer names the others. `setBinding` (a swap) stays for code that wants one.
+- With a controller connected, the prompts, the panels' hints and the help name its buttons, and the key where there's no button (`promptOf`, `labelOf`). Without one, they name the keys as bound. The help overlays in flight and on foot are written from the bindings (`helpFor`).
+- Hold A, B, X or Y 0.3 s and a wheel shows what each button does with the modifiers held: the D-pad's four arms, LB and RB above, anything else listed below (`comboHud`, `drawComboHud`). After it has shown, letting the button go does nothing (B no longer boosts on release after a long hold).
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

@@ -267,12 +267,25 @@ goes back and the bumpers change tabs.
 
 Those are the defaults. Every function can be changed or cleared, on the
 **Controls** screen (pause, then Controls), page by page: walking, the ship
-and skiff, the rover, on foot, the galaxy map and the menus.
-- **Buttons:** choose a function, then press its new button. For a combo, hold
-  one or two buttons and press another (B+D-DOWN, or B+RS+D-LEFT). A button
-  that's taken swaps with the function that had it.
-- **Clearing:** Back (or Delete) takes a function's button or stick off it
-  altogether.
+and skiff, the rover, on foot, the galaxy map and the menus. LB and RB (or Q
+and E) change the page.
+- **Four columns:** each function has a pad binding and an alternate, and a
+  key and an alternate key (PAD, ALT PAD, KEY, ALT KEY). Either of a pair
+  works. Left and right move between the columns. The keyboard's own moves
+  (walking, turning, pitch, roll, yaw, thrust, steering, running) are listed
+  on each page too, below the sticks. The keys in the menus and on the galaxy
+  map stay as they are.
+- **Buttons:** choose a function's cell, then press its new button. For a
+  combo, hold one or two buttons and press another (B+D-DOWN, or
+  B+RS+D-LEFT).
+- **Keys:** choose a key cell, then press the key. For Shift and a key, press
+  Shift, then the key; Shift twice binds Shift alone.
+- **Already in use:** when the new binding is another function's on that
+  page, the screen asks first (A or Enter: yes; B or Esc: no). Taking it
+  doesn't move the other function: both keep it, and both show it in red.
+  The footer names what else is on the cell you're on.
+- **Clearing:** Back (or Delete) clears the cell you're on, or a function's
+  stick.
 - **Sticks and triggers:** choose a function, then move the stick or pull the
   trigger. X inverts that one.
 - **Modifiers:** a button that starts a combo still does its own job when you
@@ -288,6 +301,16 @@ and skiff, the rover, on foot, the galaxy map and the menus.
 
 The screen's own buttons (D-pad, A, B, Start) are fixed, so no binding can
 lock you out of it. The bindings are kept in the browser.
+
+The prompts and the help (`?`, or its binding) are written from the bindings
+as they stand. With a controller connected they name its buttons, and where a
+function has no button, its key.
+
+**The wheel:** hold A, B, X or Y a moment (0.3 s) and what each button does
+with it comes up round the D-pad, the bumpers above it, as in Elite. With B
+held that's gear, view, lights, cargo scoop and flight assist. Holding it that
+long and letting go does nothing: a modifier's own job (B boosts) is a quick
+press and release.
 
 Docking can be left to the ship. With the docking computer on (it is from new;
 `Y` switches it off and on), once a station has given you a pad and you're

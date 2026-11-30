@@ -84,6 +84,37 @@ export const AXES = [
   ['map.zoomIn', 'map', 'Zoom in', 'RT'], ['map.zoomOut', 'map', 'Zoom out', 'LT'],
 ].map(([id, place, label, def, y = false, inv = false]) => ({ id, place, label, def, y, inv }));
 
+/**
+ * The keyboard's own functions, that the pad does with its sticks: [id, place, label, keys]. Every function above has
+ * keys of its own too (KEY_DEFAULTS), a first and an alternate, rebindable on the Controls screen like the pad's.
+ */
+export const KEY_ACTIONS = [
+  ['walk.kFwd', 'walk', 'Walk forward', ['w', 'ArrowUp']], ['walk.kBack', 'walk', 'Walk back', ['s', 'ArrowDown']], ['walk.kLeft', 'walk', 'Step left', ['a']], ['walk.kRight', 'walk', 'Step right', ['d']],
+  ['walk.kTurnLeft', 'walk', 'Turn left', ['ArrowLeft']], ['walk.kTurnRight', 'walk', 'Turn right', ['ArrowRight']], ['walk.kRun', 'walk', 'Run (hold)', ['Shift']],
+  ['ship.kPitchUp', 'ship', 'Pitch (nose up)', ['ArrowUp']], ['ship.kPitchDown', 'ship', 'Pitch (nose down)', ['ArrowDown']], ['ship.kRollLeft', 'ship', 'Roll left', ['ArrowLeft']], ['ship.kRollRight', 'ship', 'Roll right', ['ArrowRight']],
+  ['ship.kYawLeft', 'ship', 'Yaw left', ['a']], ['ship.kYawRight', 'ship', 'Yaw right', ['d']], ['ship.kLeft', 'ship', 'Thrust left', ['q']], ['ship.kRight', 'ship', 'Thrust right', ['e']],
+  ['ship.kUp', 'ship', 'Thrust up', ['r', ' ']], ['ship.kDown', 'ship', 'Thrust down', ['f', 'c']],
+  ['rover.kDrive', 'rover', 'Drive', ['w']], ['rover.kReverse', 'rover', 'Reverse', ['s']], ['rover.kLeft', 'rover', 'Steer left', ['a', 'ArrowLeft']], ['rover.kRight', 'rover', 'Steer right', ['d', 'ArrowRight']],
+  ['suit.kFwd', 'suit', 'Walk forward', ['w']], ['suit.kBack', 'suit', 'Walk back', ['s']], ['suit.kLeft', 'suit', 'Step left', ['a']], ['suit.kRight', 'suit', 'Step right', ['d']],
+  ['suit.kTurnLeft', 'suit', 'Turn left', ['ArrowLeft']], ['suit.kTurnRight', 'suit', 'Turn right', ['ArrowRight']], ['suit.kLookUp', 'suit', 'Look up', ['ArrowUp']], ['suit.kLookDown', 'suit', 'Look down', ['ArrowDown']],
+  ['suit.kRun', 'suit', 'Run (hold)', ['Shift']],
+].map(([id, place, label, keys]) => ({ id, place, label, keys, keyOnly: true }));
+/** The pad's functions' keys: a first and an alternate. */
+export const KEY_DEFAULTS = {
+  'walk.use': ['e'], 'walk.down': ['q'], 'walk.crouch': ['c'], 'walk.plan': ['p'], 'walk.find': ['g'], 'walk.shutters': ['h'], 'walk.help': ['?', '/'], 'walk.pause': ['Escape'],
+  'ship.boost': ['Tab'], 'ship.sc': ['j'], 'ship.sconly': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
+  'ship.ahead': ['t'], 'ship.next': ['g'], 'ship.prev': ['shift+g'], 'ship.threat': ['h'], 'ship.hostile': ['shift+h'], 'ship.pipSys': ['5'], 'ship.pipEng': ['6'], 'ship.pipWep': ['7'], 'ship.pipReset': ['8'],
+  'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
+  'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'],
+  'ship.lights': ['i', 'Insert'], 'ship.nv': ['shift+i'], 'ship.groupNext': ['n'], 'ship.groupPrev': ['shift+n'], 'ship.fss': ["'"],
+  'ship.heatsink': ['9'], 'ship.chaff': ['0'], 'ship.cell': ['-'], 'ship.ecm': [']'], 'ship.silent': ['Delete'],
+  'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
+  'suit.jump': [' '], 'suit.aboard': ['e', 'b'], 'suit.nav': ['1'], 'suit.sysmap': ['2'], 'suit.help': ['?', '/'], 'suit.leave': ['Escape', 'Backspace'], 'suit.nv': ['shift+i'],
+};
+const KEY_NAME = { ' ': 'SPACE', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Backspace: 'BKSP', Delete: 'DEL', PageUp: 'PGUP', PageDown: 'PGDN', Insert: 'INS' };
+/** A key as it's written: J, SHIFT+J, SPACE, UP; - for none. */
+export const keyLabel = (k) => (!k ? '-' : k.split('+').map((p) => KEY_NAME[p] || p.toUpperCase()).join('+'));
+
 const BTN_NAME = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'LS', 'RS', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT'];
 export const AXIS_NAMES = { LX: 'LEFT STICK X', LY: 'LEFT STICK Y', RX: 'RIGHT STICK X', RY: 'RIGHT STICK Y', LT: 'LT', RT: 'RT', NONE: 'NONE' };
 const nm = (b) => BTN_NAME[b] || `BUTTON ${b}`;
@@ -94,8 +125,8 @@ const modsOf = (b) => (b.mods ? b.mods : b.mod != null ? [b.mod] : []);
 const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(b).length && modsOf(a).every((m) => modsOf(b).includes(m));
 
 // ───────── the bindings as they stand, kept in the browser ─────────
-const byId = Object.fromEntries([...ACTIONS, ...AXES].map((a) => [a.id, a]));
-export const controls = { bind: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, storage: null };
+const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
+export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, storage: null };
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
@@ -106,8 +137,10 @@ export function loadControls(storage = globalThis.localStorage) {
   let o = null;
   try { o = JSON.parse(storage && storage.getItem(KEY)); } catch { /* the defaults */ }
   if (o && o.v !== VERSION) o = { invertY: o.invertY, invertWalk: o.invertWalk, invertFly: o.invertFly }; // an older layout: keep only the inverts
-  controls.bind = {}; controls.axes = {}; controls.inv = {};
+  controls.bind = {}; controls.bind2 = {}; controls.keys = {}; controls.axes = {}; controls.inv = {};
   for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
+  for (const a of ACTIONS) controls.bind2[a.id] = o && o.bind2 && o.bind2[a.id] ? copy(o.bind2[a.id]) : null;
+  for (const a of [...ACTIONS, ...KEY_ACTIONS]) controls.keys[a.id] = o && o.keys && Array.isArray(o.keys[a.id]) ? [o.keys[a.id][0] ?? null, o.keys[a.id][1] ?? null] : keyDefault(a.id);
   for (const a of AXES) { controls.axes[a.id] = (o && o.axes && o.axes[a.id]) || a.def; controls.inv[a.id] = o && o.inv && a.id in o.inv ? !!o.inv[a.id] : a.inv; }
   // (one invert Y, from before they were split, sets both)
   controls.invertWalk = !!(o && (o.invertWalk ?? o.invertY));
@@ -115,7 +148,7 @@ export function loadControls(storage = globalThis.localStorage) {
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly })); } catch { /* private window */ }
 }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
@@ -133,53 +166,94 @@ export function setAxis(id, axis) {
 /** Clear a function: no button, or no stick. */
 export function clearControl(id) { if (byId[id] && byId[id].hold !== undefined) setBinding(id, null); else setAxis(id, 'NONE'); }
 export function resetControls(id = null) {
-  for (const a of [...ACTIONS, ...AXES]) if (!id || a.id === id) { if (a.hold !== undefined) controls.bind[a.id] = copy(a.def); else { controls.axes[a.id] = a.def; controls.inv[a.id] = a.inv; } }
+  for (const a of [...ACTIONS, ...AXES]) if (!id || a.id === id) { if (a.hold !== undefined) { controls.bind[a.id] = copy(a.def); controls.bind2[a.id] = null; controls.keys[a.id] = keyDefault(a.id); } else { controls.axes[a.id] = a.def; controls.inv[a.id] = a.inv; } }
+  for (const a of KEY_ACTIONS) if (!id || a.id === id) controls.keys[a.id] = keyDefault(a.id);
   saveControls();
 }
+function keyDefault(id) { const d = (byId[id] && byId[id].keyOnly ? byId[id].keys : KEY_DEFAULTS[id]) || []; return [d[0] ?? null, d[1] ?? null]; }
+
+// ───────── binding without swapping: a binding already in use is kept by both, and shown as a conflict ─────────
+/** Set one of a function's four bindings: slot 0 the pad's, 1 its alternate, 2 a key, 3 the alternate key (null clears it). */
+export function setSlot(id, slot, v) {
+  if (slot === 0) controls.bind[id] = v ? copy(v) : null;
+  else if (slot === 1) controls.bind2[id] = v ? copy(v) : null;
+  else { const ks = controls.keys[id] || [null, null]; ks[slot - 2] = v || null; controls.keys[id] = ks; }
+  saveControls();
+}
+/** What else in this function's place has the same pad binding (v), or the same key: their ids. */
+export function conflicts(id, slot, v) {
+  const a = byId[id];
+  if (!a || !v) return [];
+  const out = [];
+  for (const o of [...ACTIONS, ...KEY_ACTIONS]) {
+    if (o.place !== a.place || o.id === id) continue;
+    if (slot < 2 ? (same(controls.bind[o.id], v) || same(controls.bind2[o.id], v)) : (controls.keys[o.id] || []).includes(v)) out.push(o.id);
+  }
+  return out;
+}
+/** A function's binding in a slot, and whether another function in its place shares it. */
+export function slotOf(id, slot) { return slot === 0 ? controls.bind[id] : slot === 1 ? controls.bind2[id] : (controls.keys[id] || [])[slot - 2] || null; }
+export const inConflict = (id, slot) => conflicts(id, slot, slotOf(id, slot)).length > 0;
+/** The keys of a function (a first and an alternate, either null). */
+export const keysOf = (id) => controls.keys[id] || [null, null];
+/** The functions in a place a key stands for. */
+export function keyActions(place, key) {
+  if (!key) return [];
+  return [...ACTIONS, ...KEY_ACTIONS].filter((a) => a.place === place && (controls.keys[a.id] || []).includes(key)).map((a) => a.id);
+}
+/** Whether any of a function's keys is down (keys: the set held). */
+export const keyHeld = (id, keys) => (controls.keys[id] || []).some((k) => k && keys.has(k));
 loadControls();
 
 // ───────── reading them, each frame ─────────
+/** A function's pad bindings: its own and its alternate (either may be none). */
+const bindsOf = (id) => [controls.bind[id], controls.bind2[id]].filter(Boolean);
+/** Every pad binding in a place: [id, binding]. */
+const allIn = (place) => { const out = []; for (const a of ACTIONS) if (a.place === place) for (const b of bindsOf(a.id)) out.push([a.id, b]); return out; };
 /** The buttons that are a combo's modifier in a place. */
-const modsIn = (place) => { const M = new Set(); for (const a of ACTIONS) if (a.place === place && controls.bind[a.id]) for (const m of modsOf(controls.bind[a.id])) M.add(m); return M; };
+const modsIn = (place) => { const M = new Set(); for (const [, b] of allIn(place)) for (const m of modsOf(b)) M.add(m); return M; };
 const allDown = (ms) => ms.every((m) => pad.down(m));
-/** Whether a button function was pressed this frame. */
 /** When a combo last fired with each button as its last press (LS+A: A), so that press isn't A's own too. */
 const firedMain = new Map();
-export function tap(id) {
-  const a = byId[id], b = controls.bind[id];
-  if (!a || !b || !pad.connected) return false;
+/** Whether another binding here on the same button, with more held, matches too (B+LB, not LB). */
+const outdone = (place, id, b, ms) => allIn(place).some(([oid, ob]) => oid !== id && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob)));
+function tapOne(a, id, b) {
   const ms = modsOf(b);
   if (!ms.length && modsIn(a.place).has(b.b)) {
-    // a modifier here: its own press counts on release, if no combo was used, with it held or with it pressed into one
+    // a modifier here: its own press counts on release, if no combo was used, with it held or with it pressed into one,
+    // and it wasn't held long enough to bring the wheel up (held that long, letting go does nothing)
     if (!pad.released.has(b.b) || pad.usedAsMod.has(b.b)) return false;
     const f = firedMain.get(b.b), at = pad.pressedAt && pad.pressedAt[b.b];
+    if (at != null && FACE.includes(b.b) && performance.now() - at >= WHEEL_S * 1000) return false;
     return !(f != null && at != null && f >= at);
   }
   if (!pad.tap(b.b) || !allDown(ms)) return false;
-  // not when a more specific combo on the same button matches too
-  const ok = !ACTIONS.some((o) => {
-    const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
-    return ob && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob));
-  });
+  const ok = !outdone(a.place, id, b, ms); // not when a more specific combo on the same button matches too
   if (ok && ms.length) { firedMain.set(b.b, performance.now()); for (const x of [b.b, ...ms]) claimed.set(x, pad.pressNo ? pad.pressNo[x] : 0); }
   return ok;
+}
+/** Whether a button function was pressed this frame (on its binding or its alternate). */
+export function tap(id) {
+  const a = byId[id];
+  if (!a || !pad.connected) return false;
+  return bindsOf(id).some((b) => tapOne(a, id, b));
 }
 // the buttons of a combo that's fired: held for nothing else until they're let go (LB+RB cuts the throttle, and
 // neither then throttles on its own while you let the other go)
 const claimed = new Map(); // button: the press it was claimed on
-/** Whether a button function is held down. */
-export function held(id) {
-  const a = byId[id], b = controls.bind[id];
-  if (!b || !pad.connected) return false;
+function heldOne(a, id, b) {
   const ms = modsOf(b);
   if (!pad.down(b.b) || !allDown(ms) || (claimed.has(b.b) && claimed.get(b.b) === (pad.pressNo ? pad.pressNo[b.b] : 0))) return false;
   // nor while this button is the modifier of a combo here whose every button is down (LB, with RB: not throttling down)
-  if (ACTIONS.some((o) => { const ob = o.place === a.place && o.id !== id && controls.bind[o.id]; return ob && modsOf(ob).includes(b.b) && pad.down(ob.b) && allDown(modsOf(ob)); })) return false;
+  if (allIn(a.place).some(([oid, ob]) => oid !== id && modsOf(ob).includes(b.b) && pad.down(ob.b) && allDown(modsOf(ob)))) return false;
   // not while a combo on the same button, with more held, is in use (LB throttles down, but B+LB is flight assist)
-  return !ACTIONS.some((o) => {
-    const ob = o.place === a.place && o.id !== id && controls.bind[o.id];
-    return ob && ob.b === b.b && modsOf(ob).length > ms.length && ms.every((m) => modsOf(ob).includes(m)) && allDown(modsOf(ob));
-  });
+  return !outdone(a.place, id, b, ms);
+}
+/** Whether a button function is held down. */
+export function held(id) {
+  const a = byId[id];
+  if (!a || !pad.connected) return false;
+  return bindsOf(id).some((b) => heldOne(a, id, b));
 }
 /** A stick or trigger function, −1..1 (triggers 0..1), with its own inversion and invert Y. */
 export function axis(id) {
@@ -188,52 +262,227 @@ export function axis(id) {
   const v = { LX: pad.lx, LY: pad.ly, RX: pad.rx, RY: pad.ry, LT: pad.lt, RT: pad.rt }[src] || 0;
   return v * (controls.inv[id] ? -1 : 1) * (a.y && invertFor(a.place) ? -1 : 1);
 }
-/** What a function is on now, for prompts. */
-export const labelOf = (id) => (byId[id] && byId[id].hold !== undefined ? bindLabel(controls.bind[id]) : AXIS_NAMES[controls.axes[id]] || '-');
+/** A function's keys as they're written (the first, or the alternate), or null. */
+const keyText = (id) => { const ks = (controls.keys[id] || []).filter(Boolean); return ks.length ? keyLabel(ks[0]) : null; };
+const IS_BUTTON = new Set(ACTIONS.map((a) => a.id)), IS_AXIS = new Set(AXES.map((a) => a.id));
+/** What a function is on now, for the controller's prompts: its button (or its alternate), else its key; a stick's name. */
+export const labelOf = (id) => {
+  if (IS_BUTTON.has(id)) { const b = bindsOf(id)[0]; return b ? bindLabel(b) : keyText(id) || '-'; }
+  if (IS_AXIS.has(id)) return AXIS_NAMES[controls.axes[id]] || '-';
+  return keyText(id) || '-';
+};
+/**
+ * What a prompt names for a function: with a controller connected, its button (its own or the alternate) if it
+ * has one; else its key; else `fallback` (what the prompt said before there were bindings).
+ */
+export function promptOf(id, fallback = '-') {
+  if (pad.connected) { const b = bindsOf(id)[0]; if (b) return bindLabel(b); }
+  return keyText(id) || fallback;
+}
+
+// ───────── the help overlays, written from the bindings ─────────
+/** [the keyboard's functions, what they do, the controller's (if not the same)]; no functions: the mouse's, keyboard only. */
+const HELP_ITEMS = {
+  walk: [[['walk.kFwd', 'walk.kLeft', 'walk.kBack', 'walk.kRight'], 'WALK', ['walk.moveY']], [['walk.kTurnLeft', 'walk.kTurnRight'], 'TURN', ['walk.lookX']], [null, 'MOUSE LOOK'],
+    [['walk.kRun'], 'RUN', ['walk.run']], [['walk.crouch'], 'CROUCH'], [['walk.use'], 'OPEN, CLIMB, USE'], [['walk.down'], 'DOWN'], [['walk.find'], 'FIND TRAVELER'],
+    [['walk.shutters'], 'SHUTTERS'], [['walk.plan'], 'DECK PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
+  ship: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
+    [['ship.thrUp', 'ship.thrDown'], 'THROTTLE'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
+    [['ship.gear'], 'GEAR'], [['ship.sc'], 'JUMP OR SUPERCRUISE'], [['ship.sconly'], 'SUPERCRUISE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
+    [['ship.threat'], 'THREAT'], [['ship.dock'], 'ASK FOR A PAD'], [['ship.dockpc'], 'DOCK PC'], [['ship.fire'], 'FIRE'], [['ship.nav'], 'NAV'], [['ship.sysmap'], 'SYSTEM'], [['ship.galaxy'], 'GALAXY'],
+    [['ship.right'], 'SHIP'], [['ship.pipSys', 'ship.pipEng', 'ship.pipWep', 'ship.pipReset'], 'POWER'], [['ship.orbits'], 'ORBITS'], [['ship.fa'], 'FLIGHT ASSIST'], [['ship.hatch'], 'CARGO SCOOP'],
+    [['ship.look'], 'FREE LOOK'], [['ship.view'], 'VIEW'], [['ship.lights'], 'LIGHTS'], [['ship.nv'], 'NIGHT VISION'], [['ship.groupNext'], 'FIRE GROUP'], [['ship.start'], 'SERVICES'], [['ship.leave'], 'LEAVE']],
+  skiff: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
+    [['ship.thrUp', 'ship.thrDown'], 'THROTTLE'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'], [['ship.gear'], 'SKIDS'],
+    [['ship.dock'], 'DOCK WITH THE SHIP (UNDER ITS BAY)'], [['ship.ahead'], 'TARGET'], [['ship.next'], 'NEXT'], [['ship.nav'], 'NAVIGATION'], [['ship.sysmap'], 'MAP'], [['ship.orbits'], 'ORBITS'], [['ship.view'], 'VIEW'],
+    [['ship.leave'], 'LEAVE (AT THE SHIP)']],
+  rover: [[['rover.kDrive', 'rover.kReverse'], 'DRIVE, REVERSE', ['rover.drive', 'rover.reverse']], [['rover.kLeft', 'rover.kRight'], 'STEER', ['rover.steer']], [['rover.brake'], 'BRAKE'],
+    [['rover.stow'], 'STOW (AT THE SHIP\'S LIFT)'], [['rover.ahead'], 'TARGET AHEAD'], [['rover.next'], 'NEXT'], [['rover.lights'], 'HEADLIGHTS'], [['rover.nav'], 'NAVIGATION'], [['rover.sysmap'], 'MAP'],
+    [['rover.view'], 'VIEW'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE (AT THE SHIP)']],
+  suit: [[['suit.kFwd', 'suit.kLeft', 'suit.kBack', 'suit.kRight'], 'WALK', ['suit.moveY']], [['suit.kRun'], 'RUN', ['suit.run']], [['suit.jump'], 'JUMP'], [null, 'MOUSE LOOK'],
+    [['suit.aboard'], 'BACK ABOARD (AT THE HATCH)'], [['suit.nav'], 'NAVIGATION'], [['suit.sysmap'], 'MAP'], [['suit.nv'], 'NIGHT VISION'], [['suit.help'], 'HELP']],
+};
+/**
+ * The help overlay for a place (walk, ship, skiff, rover, suit), from the bindings as they are: each function's
+ * buttons with a controller connected (its keys where it has none), else its keys; `tail` added at the end.
+ * Lines of `width` letters at most.
+ */
+export function helpFor(kind, tail = [], width = 62, rename = {}) {
+  const P = pad.connected, items = [];
+  for (const [kids, what, pids] of HELP_ITEMS[kind] || []) {
+    if (!kids) { if (!P) items.push(what); continue; }
+    const ids = P && pids ? pids : kids;
+    const names = [...new Set(ids.map((id) => (P ? labelOf(id) : keyText(id) || (id === 'ship.fire' ? 'CLICK' : '-'))).filter((v) => v && v !== '-'))];
+    if (!names.length) continue;
+    // four single keys: WASD, or 5-8 for a run of numbers
+    const one = names.length === 4 && names.every((n) => n.length === 1), run = one && names.every((n, i) => /\d/.test(n) && (i === 0 || +n === +names[i - 1] + 1));
+    items.push(`${run ? `${names[0]}-${names[3]}` : names.join(one ? '' : '/')} ${what === 'PAUSE' && kind === 'walk' && rename.pause ? rename.pause : what}`);
+  }
+  items.push(...tail);
+  const lines = [];
+  for (const it of items) { const l = lines[lines.length - 1]; if (l != null && l.length + 2 + it.length <= width) lines[lines.length - 1] = `${l}  ${it}`; else lines.push(it); }
+  return lines;
+}
+
+// ───────── the modifiers' wheel: hold A, B, X or Y and what each button does with it shows ─────────
+const FACE = [B.A, B.B, B.X, B.Y];
+/** How long a modifier is held before the wheel comes up (s). */
+export const WHEEL_S = 0.3;
+/** Short names, for the wheel (a function's label cut at its first aside, where it has none here). */
+const SHORT_LABEL = {
+  'walk.plan': 'DECK PLAN', 'walk.find': 'FIND TRAVELER', 'walk.shutters': 'SHUTTERS', 'walk.help': 'HELP',
+  'ship.sconly': 'SUPERCRUISE', 'ship.next': 'NEXT TARGET', 'ship.prev': 'PREV TARGET', 'ship.threat': 'TOP THREAT', 'ship.hostile': 'NEXT HOSTILE',
+  'ship.nav': 'NAVIGATION', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
+  'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'SHIP PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP',
+  'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'NEXT GROUP', 'ship.groupPrev': 'PREV GROUP', 'ship.fss': 'SCANNER (FSS)',
+  'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
+  'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.nv': 'NIGHT VISION',
+  'suit.nav': 'NAVIGATION', 'suit.sysmap': 'SYSTEM MAP', 'suit.help': 'HELP', 'suit.nv': 'NIGHT VISION',
+  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE',
+};
+export const shortLabel = (id) => SHORT_LABEL[id] || byId[id].label.split(/[(:;,]/)[0].trim().toUpperCase().slice(0, 14);
+const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'right', [B.LB]: 'lb', [B.RB]: 'rb' };
+/**
+ * The wheel, if one is up: a face button (A, B, X, Y) that's a modifier here, held a moment (`after` s) with
+ * no combo pressed yet. What each button does with the modifiers held now: { held: 'B', spots: { up, down, left,
+ * right, lb, rb: short names }, more: ['RS: ...'] }, or null.
+ */
+export function comboHud(place, now = performance.now(), after = WHEEL_S) {
+  if (!pad.connected) return null;
+  const M = modsIn(place), H = [...pad.held].filter((b) => M.has(b));
+  const face = H.filter((b) => FACE.includes(b));
+  if (!face.length || face.some((b) => !pad.pressedAt || now - (pad.pressedAt[b] || now) < after * 1000)) return null;
+  const spots = {}, more = [];
+  for (const [id, b] of allIn(place)) {
+    const ms = modsOf(b);
+    if (ms.length !== H.length || !ms.every((m) => H.includes(m))) continue;
+    const sp = SPOT[b.b], name = shortLabel(id);
+    if (sp && !spots[sp]) spots[sp] = name; else more.push(`${nm(b.b)}: ${name}`);
+  }
+  if (!Object.keys(spots).length && !more.length) return null;
+  return { held: H.map(nm).join('+'), spots, more };
+}
+/** Draw the wheel, its middle at (cx, cy): the D-pad's four arms and the bumpers above, Elite-style. */
+export function drawComboHud(ctx, w, cx, cy) {
+  const C = [150, 240, 190], A = [240, 200, 120], D = [8, 14, 16];
+  const box = (label, x, y, align, hot) => {
+    if (!label) return;
+    const tw = textWidth(label), x0 = align === 'r' ? x - tw : align === 'c' ? x - tw / 2 : x;
+    rect(ctx, D, x0 - 2, y - 2, tw + 4, 9, 0.78);
+    text(ctx, label, x0, y, hot ? C : A);
+  };
+  // the cross
+  rect(ctx, D, cx - 4, cy - 13, 9, 27, 0.7); rect(ctx, D, cx - 13, cy - 4, 27, 9, 0.7);
+  rect(ctx, [90, 120, 110], cx - 2, cy - 11, 5, 23, 0.9); rect(ctx, [90, 120, 110], cx - 11, cy - 2, 23, 5, 0.9);
+  const s = w.spots;
+  box(s.up, cx, cy - 23, 'c', true); box(s.down, cx, cy + 17, 'c', true);
+  box(s.left, cx - 16, cy - 2, 'r', true); box(s.right, cx + 17, cy - 2, 'l', true);
+  // the bumpers, over the cross's corners
+  if (s.lb) box(`LB ${s.lb}`, cx - 30, cy - 38, 'r', true);
+  if (s.rb) box(`RB ${s.rb}`, cx + 30, cy - 38, 'l', true);
+  box(`${w.held} HELD`, cx, cy - 52, 'c', false);
+  w.more.slice(0, 4).forEach((m, i) => box(m, cx, cy + 29 + i * 9, 'c', false));
+}
 
 // ───────── the Controls screen ─────────
-/** The screen's state: which place, which row, and whether it's waiting for a button. */
-export function newControlsUi() { return { place: 0, sel: 0, top: 0, wait: null }; }
+/**
+ * The screen's state: which page and row, which of the four columns (the pad's binding, its alternate, a key, the
+ * alternate key), whether it's waiting for a button or a key, and a binding waiting on a yes (it's in use elsewhere).
+ */
+export function newControlsUi() { return { place: 0, sel: 0, top: 0, col: 0, wait: null, confirm: null }; }
+const keyPage = (place) => place !== 'map' && place !== 'menu'; // the menus' and the map's keys are fixed
 function rows(ui) {
   const place = PLACES[ui.place][0];
-  return [{ kind: 'invert' }, ...ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'button', a })), ...AXES.filter((a) => a.place === place).map((a) => ({ kind: 'axis', a })), { kind: 'reset' }];
+  return [{ kind: 'invert' }, ...ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'button', a })), ...AXES.filter((a) => a.place === place).map((a) => ({ kind: 'axis', a })),
+    ...KEY_ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'key', a })), { kind: 'reset' }];
 }
-const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230];
+/** The columns a row has: a button's four (two on the menus' pages), a stick's one, a keyboard function's two keys. */
+const colsOf = (r, place) => (r.kind === 'button' ? (keyPage(place) ? [0, 1, 2, 3] : [0, 1]) : r.kind === 'key' ? [2, 3] : [0]);
+const nearestCol = (r, place, c) => colsOf(r, place).reduce((b, x) => (Math.abs(x - c) < Math.abs(b - c) ? x : b));
+const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], CLASH = [255, 110, 90];
+const COLX = [128, 176, 224, 270], COLW = 46;
 export function drawControls(ctx, ui, now) {
   backdrop(ctx, [4, 8, 10], 0.94);
+  const place = PLACES[ui.place][0];
   text(ctx, 'CONTROLS', 8, 6, GREEN);
-  const tab = `${ui.place + 1}/${PLACES.length}  ${PLACES[ui.place][1]}`;
+  const tab = `< ${ui.place + 1}/${PLACES.length}  ${PLACES[ui.place][1]} >`;
   text(ctx, tab, W - 8 - textWidth(tab), 6, AMBER);
+  ['PAD', 'ALT PAD', 'KEY', 'ALT KEY'].forEach((h, c) => { if (c < 2 || keyPage(place)) text(ctx, h, COLX[c], 15, c === ui.col ? WHITE : DIM); });
   const list = rows(ui), vis = 15;
   if (ui.sel < ui.top) ui.top = ui.sel;
   if (ui.sel >= ui.top + vis) ui.top = ui.sel - vis + 1;
+  const col = nearestCol(list[ui.sel], place, ui.col);
   list.slice(ui.top, ui.top + vis).forEach((r, k) => {
-    const i = ui.top + k, y = 18 + k * 9, on = i === ui.sel;
+    const i = ui.top + k, y = 24 + k * 9, on = i === ui.sel;
     if (on) rect(ctx, [36, 70, 58], 4, y - 2, W - 8, 9, 0.9);
     const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.a.label.toUpperCase();
-    text(ctx, label.slice(0, 44), 8, y, on ? WHITE : r.kind === 'axis' ? DIM : GREEN);
-    let v = '';
-    if (r.kind === 'invert') v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF';
-    else if (r.kind === 'button') v = ui.wait && ui.wait.id === r.a.id ? 'PRESS...' : bindLabel(controls.bind[r.a.id]);
-    else if (r.kind === 'axis') v = ui.wait && ui.wait.id === r.a.id ? 'MOVE A STICK...' : `${AXIS_NAMES[controls.axes[r.a.id]]}${controls.inv[r.a.id] ? ' INV' : ''}`;
-    if (v) text(ctx, v, W - 8 - textWidth(v), y, ui.wait && ui.wait.id === (r.a && r.a.id) ? AMBER : on ? WHITE : AMBER);
+    const wide = r.kind === 'invert' || r.kind === 'reset';
+    text(ctx, label.slice(0, wide ? 60 : 29), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
+    if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
+    if (r.kind === 'reset') return;
+    for (const c of colsOf(r, place)) {
+      const waiting = ui.wait && ui.wait.id === r.a.id && ui.wait.slot === c;
+      let v;
+      if (waiting) v = ui.wait.kind === 'axis' ? 'MOVE...' : c >= 2 ? (ui.wait.shift ? 'SHIFT+...' : 'A KEY...') : 'PRESS...';
+      else if (r.kind === 'axis') v = `${AXIS_NAMES[controls.axes[r.a.id]]}${controls.inv[r.a.id] ? ' INV' : ''}`;
+      else v = c < 2 ? bindLabel(slotOf(r.a.id, c)) : keyLabel(slotOf(r.a.id, c));
+      const clash = !waiting && r.kind !== 'axis' && inConflict(r.a.id, c);
+      const hot = on && c === col;
+      if (hot) rect(ctx, [70, 110, 92], COLX[c] - 2, y - 2, r.kind === 'axis' ? W - 6 - COLX[c] : COLW, 9, 0.95);
+      text(ctx, v.slice(0, r.kind === 'axis' ? 40 : 11), COLX[c], y, waiting ? AMBER : clash ? CLASH : hot ? WHITE : v === '-' ? DIM : AMBER);
+    }
   });
+  // the foot: the whole name of what's picked, and what the buttons and keys do here
+  const r = list[ui.sel];
+  rect(ctx, [4, 8, 10], 0, H - 21, W, 21, 0.95);
+  if (r && r.a) {
+    const others = r.kind !== 'axis' ? conflicts(r.a.id, col, slotOf(r.a.id, col)) : [];
+    const info = others.length ? `ALSO ON THIS: ${others.map((o) => byId[o].label.toUpperCase()).join(', ')}` : r.a.label.toUpperCase();
+    text(ctx, info.slice(0, 78), Math.max(2, (W - textWidth(info.slice(0, 78))) / 2), H - 19, others.length ? CLASH : DIM);
+  }
   const help = ui.wait
-    ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : 'PRESS A BUTTON; FOR A COMBO HOLD ONE OR TWO, THEN PRESS')
-    : 'A CHANGE  BACK/DEL CLEAR  Y DEFAULT  X INVERT (AXES)  B CLOSE';
-  rect(ctx, [4, 8, 10], 0, H - 12, W, 12, 0.95);
-  text(ctx, help, Math.max(2, (W - textWidth(help)) / 2), H - 9, ui.wait ? AMBER : DIM);
+    ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : ui.wait.slot >= 2 ? (ui.wait.shift ? 'NOW A KEY FOR SHIFT+IT, OR SHIFT AGAIN FOR SHIFT ALONE  (ESC CANCELS)' : 'PRESS A KEY (SHIFT, THEN A KEY, FOR SHIFT+IT)  (ESC CANCELS)') : 'PRESS A BUTTON; FOR A COMBO HOLD ONE OR TWO, THEN PRESS')
+    : 'A/ENTER CHANGE  BACK/DEL CLEAR  Y DEFAULT  X INVERT  LB RB/Q E PAGE  B CLOSE';
+  text(ctx, help, Math.max(2, (W - textWidth(help)) / 2), H - 10, ui.wait ? AMBER : DIM);
+  // a binding in use elsewhere: take it anyway (both keep it, shown in red), or not
+  if (ui.confirm) {
+    const q = ui.confirm, what = q.slot < 2 ? bindLabel(q.v) : keyLabel(q.v);
+    const lines = [`${what} IS ALREADY ON:`, ...q.others.slice(0, 3).map((o) => byId[o].label.toUpperCase().slice(0, 72)), 'BIND IT HERE TOO? THE OTHER KEEPS IT, SHOWN IN RED.', 'A/ENTER YES    B/ESC NO'];
+    const bw = Math.min(W - 8, Math.max(...lines.map(textWidth)) + 16), bh = lines.length * 9 + 10, bx = (W - bw) / 2, by = (H - bh) / 2;
+    rect(ctx, [10, 16, 18], bx, by, bw, bh, 0.98); rect(ctx, CLASH, bx, by, bw, 1); rect(ctx, CLASH, bx, by + bh - 1, bw, 1);
+    lines.forEach((l, i) => text(ctx, l, bx + (bw - textWidth(l)) / 2, by + 6 + i * 9, i === 0 ? CLASH : i === lines.length - 1 ? WHITE : AMBER));
+  }
   void now;
+}
+/** Bind a slot, asking first if what's bound is already in use in the place. */
+function offer(ui, id, slot, v) {
+  const others = conflicts(id, slot, v);
+  if (others.length) ui.confirm = { id, slot, v, others };
+  else setSlot(id, slot, v);
 }
 /**
  * One frame of the screen with a controller (its own fixed buttons, so a bad
- * binding can't lock you out of it), or a key. Returns 'close' to leave it.
+ * binding can't lock you out of it), or a key (with Shift held, `shift`). Returns 'close' to leave it.
  */
-export function controlsInput(ui, now, key = null) {
-  const list = rows(ui), r = list[ui.sel];
+export function controlsInput(ui, now, key = null, shift = false) {
+  const list = rows(ui), r = list[ui.sel], place = PLACES[ui.place][0];
+  if (ui.confirm) {
+    const yes = key === 'Enter' || key === ' ' || (pad.connected && pad.tap(BTN.A)), no = key === 'Escape' || key === 'Backspace' || (pad.connected && pad.tap(BTN.B));
+    if (yes) { setSlot(ui.confirm.id, ui.confirm.slot, ui.confirm.v); ui.confirm = null; if (pad.connected) pad.consume(BTN.A); }
+    else if (no) { ui.confirm = null; if (pad.connected) pad.consume(BTN.B); }
+    return null;
+  }
   if (ui.wait) {
     const w = ui.wait;
     if (key === 'Escape' || now - w.at > 8) { ui.wait = null; return null; }
+    if (w.slot >= 2) {
+      // a key: Shift, then a key, is Shift+it; Shift twice is Shift alone
+      if (!key) return null;
+      if (key === 'Shift') { if (w.shift) { ui.wait = null; offer(ui, w.id, w.slot, 'Shift'); } else w.shift = true; return null; }
+      ui.wait = null;
+      offer(ui, w.id, w.slot, (w.shift || shift) && key.length === 1 && /[a-z0-9]/.test(key) ? `shift+${key}` : key);
+      return null;
+    }
     if (w.kind === 'axis') {
       const v = { LX: pad.lx, LY: pad.ly, RX: pad.rx, RY: pad.ry, LT: pad.lt, RT: pad.rt };
       const best = Object.entries(v).sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]))[0];
@@ -244,25 +493,28 @@ export function controlsInput(ui, now, key = null) {
     // a button: wait for everything to be let go, then take what's pressed, and settle it on the first release
     if (!w.calm) { if (pad.held.size === 0) w.calm = true; return null; }
     for (const b of pad.pressed) if (!w.order.includes(b)) w.order.push(b);
-    if (w.order.length && pad.released.size) {
-      setBinding(w.id, k(...w.order)); ui.wait = null; // the buttons held first are the modifiers
-
-    }
+    if (w.order.length && pad.released.size) { ui.wait = null; offer(ui, w.id, w.slot, k(...w.order)); } // the buttons held first are the modifiers
     return null;
   }
-  const nav = key || pad.nav() || (pad.tap(BTN.A) ? 'Enter' : pad.tap(BTN.B) || pad.tap(BTN.START) ? 'Escape' : pad.tap(BTN.Y) ? 'y' : pad.tap(BTN.X) ? 'x' : pad.tap(BTN.BACK) ? 'Delete' : null);
+  const P = pad.connected;
+  const nav = key || pad.nav() || (P && pad.tap(BTN.A) ? 'Enter' : P && (pad.tap(BTN.B) || pad.tap(BTN.START)) ? 'Escape' : P && pad.tap(BTN.Y) ? 'y' : P && pad.tap(BTN.X) ? 'x' : P && pad.tap(BTN.BACK) ? 'Delete' : P && pad.tap(BTN.RB) ? 'pageNext' : P && pad.tap(BTN.LB) ? 'pagePrev' : null);
   if (!nav) return null;
-  if (nav === 'ArrowUp') ui.sel = (ui.sel + list.length - 1) % list.length;
-  else if (nav === 'ArrowDown') ui.sel = (ui.sel + 1) % list.length;
-  else if (nav === 'ArrowLeft' || nav === 'ArrowRight') { ui.place = (ui.place + (nav === 'ArrowLeft' ? PLACES.length - 1 : 1)) % PLACES.length; ui.sel = 0; ui.top = 0; }
+  const col = nearestCol(r, place, ui.col);
+  if (nav === 'ArrowUp' || nav === 'w') ui.sel = (ui.sel + list.length - 1) % list.length;
+  else if (nav === 'ArrowDown' || nav === 's') ui.sel = (ui.sel + 1) % list.length;
+  else if (nav === 'ArrowLeft' || nav === 'ArrowRight' || nav === 'a' || nav === 'd') {
+    const cs = colsOf(r, place), i = cs.indexOf(col), d = nav === 'ArrowLeft' || nav === 'a' ? -1 : 1;
+    ui.col = cs[Math.max(0, Math.min(cs.length - 1, i + d))];
+  }
+  else if (nav === 'pageNext' || nav === 'pagePrev' || nav === 'e' || nav === 'q' || nav === 'Tab') { ui.place = (ui.place + (nav === 'pagePrev' || nav === 'q' ? PLACES.length - 1 : 1)) % PLACES.length; ui.sel = 0; ui.top = 0; }
   else if (nav === 'Escape') return 'close';
-  else if (nav === 'y' && r.a) { resetControls(r.a.id); }
-  else if ((nav === 'Delete' || nav === 'Backspace') && r.a) { clearControl(r.a.id); }
+  else if (nav === 'y' && r.a) resetControls(r.a.id);
+  else if ((nav === 'Delete' || nav === 'Backspace') && r.a) { if (r.kind === 'axis') setAxis(r.a.id, 'NONE'); else setSlot(r.a.id, col, null); }
   else if (nav === 'x' && r.kind === 'axis') { controls.inv[r.a.id] = !controls.inv[r.a.id]; saveControls(); }
-  else if (nav === 'Enter' || nav === 'e' || nav === ' ') {
+  else if (nav === 'Enter' || nav === ' ') {
     if (r.kind === 'invert') { if (onFoot(ui)) controls.invertWalk = !controls.invertWalk; else controls.invertFly = !controls.invertFly; saveControls(); }
-    else if (r.kind === 'reset') { const place = PLACES[ui.place][0]; for (const a of [...ACTIONS, ...AXES]) if (a.place === place) resetControls(a.id); }
-    else ui.wait = { id: r.a.id, kind: r.kind, at: now, calm: false, order: [] };
+    else if (r.kind === 'reset') { for (const a of [...ACTIONS, ...AXES, ...KEY_ACTIONS]) if (a.place === place) resetControls(a.id); }
+    else ui.wait = { id: r.a.id, kind: r.kind === 'axis' ? 'axis' : 'button', slot: col, at: now, calm: false, order: [], shift: false };
   }
   return null;
 }
