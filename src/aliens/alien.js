@@ -6,9 +6,10 @@
 import { hash } from '../render/gfx.js';
 import { SPECIES, SPECIES_IDS } from './species.js';
 import { HUMAN } from './human.js';
+import { CREATURES } from './ossuar.js';
 
-/** Every people, humans among them (SPECIES is the others: the station mixes and the crews' aliens draw from those). */
-export const PEOPLE = { human: HUMAN, ...SPECIES };
+/** Every people, humans among them, and the creatures (SPECIES is the other peoples: the station mixes and the crews' aliens draw from those). */
+export const PEOPLE = { human: HUMAN, ...SPECIES, ...CREATURES };
 import { DIALECTS, say, ROLE_LINES } from './speech.js';
 import { dress, equip } from './body.js';
 import { spriteSize } from './sprite.js';
@@ -48,6 +49,7 @@ export function alienOf(seed, opts = {}) {
 /** What they say: about their work, about their people, about their faction, each in their own dialect. */
 export function linesFor(ind, extra = []) {
   const S = PEOPLE[ind.species], F = S.factions.find((f) => f.id === ind.faction), r = (k) => hash(ind.seed, k);
+  if (S.mute) return []; // (a creature says nothing)
   const role = ROLE_LINES[ind.role] || ROLE_LINES.trader;
   const plain = [...extra, role[Math.floor(r(60) * role.length)], S.lore[Math.floor(r(61) * S.lore.length)], F.line];
   return plain.map((l, k) => say(ind.dialect, l, ind.seed, k));
@@ -56,7 +58,8 @@ export function linesFor(ind, extra = []) {
 /** How they're labeled: { name, sub ('Kethri · Lattice Guild'), info ('engineer · 1.8 m · speaks Lattice trade-speech') }. */
 export function describe(ind) {
   const S = PEOPLE[ind.species], F = S.factions.find((f) => f.id === ind.faction);
-  return { name: ind.name, sub: `${S.name} · ${F.short}`, info: `${ind.role[0].toUpperCase()}${ind.role.slice(1)} · ${ind.height.toFixed(2)} m · ${ind.build} · speaks ${DIALECTS[ind.dialect].name}` };
+  const speech = S.mute ? 'no speech anyone has heard' : `speaks ${DIALECTS[ind.dialect].name}`;
+  return { name: ind.name, sub: `${S.name} · ${F.short}`, info: `${ind.role[0].toUpperCase()}${ind.role.slice(1)}${S.mute ? ' caste' : ''} · ${ind.height.toFixed(2)} m · ${ind.build} · ${speech}` };
 }
 
 /** Their colors, by name: what the parts are made of. */
@@ -81,7 +84,9 @@ export function lookOf(ind) {
 const models = new Map();
 /** Their body, dressed and equipped: { id, seed, parts, bones, bob, mats, size } (the same object every time). */
 export function modelOf(ind) {
-  let m = models.get(ind.id);
+  // (by more than the id: the same seed with another role or faction asked for is another body)
+  const key = `${ind.id}:${ind.role}:${ind.faction}:${ind.build}`;
+  let m = models.get(key);
   if (m) return m;
   const S = PEOPLE[ind.species];
   const body = S.body({ ...ind, W: BUILDS[ind.build] || 1 });
@@ -89,9 +94,9 @@ export function modelOf(ind) {
   for (const g of ind.gear) parts.push(...equip(g, body.anchors, ind.side));
   const bones = [...body.bones];
   if (ind.gear.includes('drone')) bones.push({ id: 'drone', p: [0, 0, 0], axis: 'roll', amp: 0.015 });
-  m = { id: ind.id, seed: ind.seed, parts, bones, bob: body.bob, mats: materialsOf(ind), anchors: body.anchors };
+  m = { id: key, seed: ind.seed, parts, bones, bob: body.bob, mats: materialsOf(ind), anchors: body.anchors }; // (its sprites are kept by this id)
   m.size = spriteSize(m);
-  models.set(ind.id, m);
+  models.set(key, m);
   if (models.size > 300) models.delete(models.keys().next().value);
   return m;
 }
@@ -109,4 +114,4 @@ export function fromMix(mix, u) {
   for (const m of mix) { if (a < m.w) return m.id; a -= m.w; }
   return mix[mix.length - 1].id;
 }
-export { SPECIES, SPECIES_IDS, DIALECTS, HUMAN };
+export { SPECIES, SPECIES_IDS, DIALECTS, HUMAN, CREATURES };

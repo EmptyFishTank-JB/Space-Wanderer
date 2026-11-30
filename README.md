@@ -230,6 +230,21 @@ ship's, so it goes wherever you go, and with it every tongue comes through in
 plain speech, dialect and all. Without it, even an alien bartender's rumors
 are lost on you.
 
+And then there are the **Ossuar**, which are not a people at all: a brood
+creature, eyeless and glossy, hunched on digitigrade legs. It has a long
+crest swept back over its shoulders, tubes along its spine, long clawed
+hands and a segmented tail with a blade at its end. The Ossuar nest in the
+dark of derelict ships and stations, building their galleries out of resin.
+They don't speak; they hear the heat of you, and their blood eats through
+deck plate. They were first found in the holds of the ore hauler *Long
+Reckoning*, adrift with none of its crew aboard. Three broods are known (the
+Reckoning, the Cinder and the Pale) and three castes (drones, stalkers and
+the bigger, longer-crested wardens). Some buyer wants one alive, so the
+survey ship carries one in stasis in its xeno containment. It's said to be
+asleep, but it turns, slowly, to follow you while you're near. It's a nod
+to a certain film's creature, drawn as its own (`src/aliens/ossuar.js`).
+It never comes to the stations or signs on as crew.
+
 A game controller works too (any pad the browser reports in the standard
 layout: Xbox, PlayStation and most others). Start walks the ship from the
 cameras. The layout follows Elite Dangerous's, as set up in the player's own

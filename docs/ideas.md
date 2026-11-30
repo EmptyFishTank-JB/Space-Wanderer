@@ -416,6 +416,15 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Without a translator, what the other peoples say comes out in their own tongue (`src/aliens/tongue.js`): each has its syllables, word endings and look on the page (the Oru's deep rumble, the Selleth's long hissing vowels, the Kethri's hyphenated clicks, the Mhuun's rolling hold-talk, the Ithiri's chimes with a tilde). Each word maps to the same foreign word every time, from a hash of the word. Names (capitalized mid-sentence, or starting a sentence with another capitalized word after) and the punctuation are kept. The game says which tongue it is and that an outfitter sells a translator.
 - The Parley earpiece: personal kit, 4,800 cr at any outfitter (first on the OUTFIT list, OWNED once bought; `profile.translator`). With it, every line comes through as the dialect has it. A human always understands a human. An alien bartender's rumors are in their tongue too.
 
+### The Ossuar (2026-11-30)
+
+- A brood creature, not a people (`src/aliens/ossuar.js`, `CREATURES`): in `PEOPLE` (so it's drawn, in every view, by the same parts and sprites as everyone), but not in `SPECIES`, so it never joins a station's mix or the crews for hire. Mute: no lines, no dialect, no tongue, and its card says "no speech anyone has heard".
+- Its body: digitigrade legs with clawed feet, a ribbed and hunched body (a new `ribs` pattern), plates on the shoulders, four tubes laid back along the spine, a ribbed neck, a long jaw with teeth, one long head running back from a dome into a crest that narrows as it rises past the shoulders (a ridge along it, two flanges at its end), long arms with three clawed fingers, and a segmented tail that swings as it walks, with a blade at its end. The carapace is a new glossy `shell` material, with a wet sheen in the sprites.
+- Three broods (the Reckoning: blue-black; the Cinder: rust-dark; the Pale: bone) and three castes (drone, stalker, warden: a warden 12% bigger, its crest longer).
+- The survey ship carries one in stasis in its xeno containment, in the first enclosure, facing out. While you're within 3.5 m it turns, slowly (0.35 rad/s), to follow you. Two new bar rumors about it.
+- Fixed with it: the body cache was keyed by the seed alone, so the same seed asked for with another role or faction got the first body back. It's keyed by role, faction and build too now, and so are its sprites.
+- To come: the Ossuar as the enemy in infested derelicts, with the first-person missions.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
