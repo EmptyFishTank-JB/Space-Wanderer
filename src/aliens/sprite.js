@@ -28,6 +28,8 @@ function patterned(p, q, base, mats, seed) {
     case 'stripes': return Math.sin(q[2] * 38 + Math.sin(q[1] * 9) * 1.5) > 0.35 ? alt : base;
     case 'spots': { const g = 0.07, cx = Math.floor(q[0] / g), cy = Math.floor(q[1] / g), cz = Math.floor(q[2] / g); return hash3(cx, cy, cz, seed) > 0.72 ? alt : base; }
     case 'ribs': return ((q[2] / (p.r[2] * 2) + 0.5) * 11) % 1 < 0.28 ? mix(base, [0, 0, 0], 0.5) : base;
+    // scales: offset rows of small cells, each edged darker, one in a few paler
+    case 'scales': { const g = 0.06, row = Math.floor(q[2] / g), u = (q[0] + q[1]) / g + (row & 1) * 0.5, fz = q[2] / g - row, k = hash3(Math.floor(u), row, 3, seed); return fz < 0.25 ? mix(base, [0, 0, 0], 0.16) : mix(base, k > 0.5 ? [255, 255, 255] : [0, 0, 0], Math.abs(k - 0.5) * 0.14); }
     case 'bands': return ((q[2] / (p.r[2] * 2) + 0.5) * 6) % 1 < 0.16 ? mix(base, [20, 18, 16], 0.55) : base;
     case 'plates': { const u = Math.atan2(q[1], q[0]) * 2.2, w = q[2] * 9; return (Math.abs((u % 1 + 1) % 1 - 0.5) < 0.06 || Math.abs((w % 1 + 1) % 1 - 0.5) < 0.05) ? mix(base, [24, 22, 20], 0.5) : base; }
     case 'shag': { const g = 0.03, k = hash3(Math.floor(q[0] / g), Math.floor(q[1] / g), Math.floor(q[2] / (g * 2)), seed); return k > 0.8 ? mix(base, [255, 255, 255], 0.14) : k < 0.25 ? mix(base, [0, 0, 0], 0.22) : base; }

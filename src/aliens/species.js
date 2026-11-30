@@ -9,7 +9,9 @@
 //   the Kethri: four-armed hive builders, chitin and compound eyes
 //   the Mhuun: big, shaggy, horned herders and hired muscle
 //   the Ithiri: drifting bells of the gas giants, carried in a rig
+//   the Kra'thul: tall, scaled and horned warriors from a dusk world of mesas (krathul.js)
 import { ell, box, cyl, limb } from './body.js';
+import { KRATHUL } from './krathul.js';
 
 const pair = (s) => (s > 0 ? 'L' : 'R');
 
@@ -264,4 +266,6 @@ export const SPECIES = {
     },
   },
 };
+// the peoples drawn from the player's own concepts, each in a file of its own
+Object.assign(SPECIES, { krathul: KRATHUL });
 export const SPECIES_IDS = Object.keys(SPECIES);

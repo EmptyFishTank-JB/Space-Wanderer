@@ -176,6 +176,26 @@ export function dress(kind, A) {
       skirt(A.knee - 0.08, 1.45);
       break;
     }
+    case 'warharness': case 'tabard': {
+      // the Kra'thul clans': a red tabard front and back from a heavy belt to the shins; with the harness, a black leather
+      // cuirass over the chest, a V of straps at its collar, spiked bone pauldrons and bracers
+      const low = Math.max(A.hem, A.knee - (A.waist - A.knee) * 0.3), hz = (A.waist - low) / 2;
+      for (const sd of [1, -1]) out.push(ell([cx + sd * A.waistR[0] * 1.0, 0, low + hz], [0.022, A.waistR[1] * 0.5, hz], 'cloth2'));
+      out.push(ell([cx, 0, A.waist], [A.waistR[0] * 1.16, A.waistR[1] * 1.14, 0.05], 'leather', { band: { n: [0, 0, 1], w: 0.55 } }));
+      out.push(ell([cx + A.waistR[0] * 1.12, 0, A.waist], [0.02, 0.045, 0.035], 'metal')); // the buckle
+      if (kind === 'tabard') { sash(); break; }
+      out.push(ell([cx, 0, T.c[2] + tr[2] * 0.05], [tr[0] * 1.08, tr[1] * 1.04, tr[2] * 1.02], 'cloth'));
+      for (const sd of [1, -1]) out.push(ell(T.c, [tr[0] * 1.11, tr[1] * 1.08, tr[2] * 1.06], 'leather', { band: { n: v3.norm([0, sd * 0.6, 0.8]), w: 0.08 } }));
+      for (const a of A.arms) {
+        // a pauldron: a dark plate over the shoulder, its rim in bone, two thick spikes up and out
+        const up = [a.a[0], a.a[1] * 1.04, a.a[2] + a.r * 0.45], out1 = Math.sign(a.a[1]);
+        out.push(ell([up[0], up[1], up[2] - a.r * 0.25], [a.r * 1.75, a.r * 1.65, a.r * 0.9], 'horn', { bone: a.bone }));
+        out.push(ell(up, [a.r * 1.6, a.r * 1.5, a.r * 0.95], 'cloth', { bone: a.bone }));
+        for (const k of [-1, 1]) out.push(limb([up[0] + k * a.r * 0.55, up[1] + out1 * a.r * 0.5, up[2] + a.r * 0.5], [up[0] + k * a.r * 0.8, up[1] + out1 * a.r * 1.9, up[2] + a.r * 2.1], 0.024, 'horn', { bone: a.bone })); // its spikes
+      }
+      for (const a of A.forearms || []) out.push(limb(v3.add(a.a, v3.mul(v3.sub(a.b, a.a), 0.35)), a.b, a.r * 1.25, 'dark', { bone: a.bone })); // the bracers
+      break;
+    }
     case 'ribbons': {
       for (let i = 0; i < 4; i++) {
         const a = ((i + 0.5) / 4) * Math.PI * 2, at = [cx + Math.cos(a) * tr[0] * 0.95, Math.sin(a) * tr[1] * 0.95, A.waist];
@@ -209,6 +229,13 @@ export function equip(kind, A, side = -1) {
       out.push(box([x + 0.47, y, z + 0.012], [0.08, 0.016, 0.016], 'metal'));
       out.push(box([x + 0.05, y, z - 0.08], [0.03, 0.022, 0.06], 'dark'));
       out.push(box([x + 0.3, y, z + 0.05], [0.025, 0.012, 0.01], 'glow'));
+      break;
+    }
+    case 'blade': {
+      // a long curved blade in its scabbard, slung across the back, the hilt over the shoulder
+      const b0 = [A.back[0] - 0.05, -side * 0.15, A.back[2] + 0.22], b1 = [A.back[0] - 0.05, side * 0.16, A.back[2] - 0.32];
+      out.push(limb(b0, b1, [0.018, 0.028], 'leather'), limb(b0, [b0[0] + 0.02, b0[1] - side * 0.05, b0[2] + 0.14], 0.016, 'metal'));
+      out.push(ell(b0, [0.03, 0.04, 0.012], 'metal'));
       break;
     }
     case 'holster': { const t = A.thigh; out.push(box([t.p[0] + 0.02, t.p[1], t.p[2]], [0.035, 0.05, 0.1], 'leather', { bone: t.bone })); out.push(box([t.p[0] + 0.055, t.p[1], t.p[2] + 0.07], [0.01, 0.025, 0.03], 'metal', { bone: t.bone })); break; }

@@ -332,7 +332,7 @@ frame, a skin tone, a hair style and color, sometimes a beard, clothes
 holsters, satchels, headsets, a cup of something), a job and a name. Station
 staff wear their station's owners' colors.
 
-Not everyone is human. Five other peoples travel the stations, each station
+Not everyone is human. Six other peoples travel the stations, each station
 seeing two or three of them most:
 - **the Oru**: squat, stone-shelled diggers from warm hollows under the rock
   (the Basalt Compact, the Deep Hollow Clans, the Free Shellwrights)
@@ -344,6 +344,9 @@ seeing two or three of them most:
   the Iron Horn Company, the Herders' Moot)
 - **the Ithiri**: glowing bells from the gas giants, floating in a rig (the
   Drift, the Quiet Assembly, the Brightwater Consortium)
+- **the Kra'thul**: tall, scaled, horned warriors on taloned feet, from a dusk
+  world of mesas, in black war harness and red tabards ("The strong endure."):
+  the Red Talon Dominion, the Ash Crag Holds, the Iron Maw Covenant
 
 Each one you meet is their own: a faction (and its colors), a height and
 build, skin colors and markings, clothes (robes, coats, harnesses, kilts,
