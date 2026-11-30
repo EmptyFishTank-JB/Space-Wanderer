@@ -202,6 +202,15 @@ export function equip(kind, A, side = -1) {
     case 'pad': { const p = H.p; out.push(box([p[0] + 0.07, p[1], p[2] + 0.06], [0.012, 0.06, 0.08], 'dark', { bone: H.bone })); out.push(box([p[0] + 0.083, p[1], p[2] + 0.06], [0.002, 0.05, 0.068], 'glow', { bone: H.bone })); break; }
     case 'satchel': { out.push(box([T.c[0] + 0.02, side * (A.waistR[1] + 0.07), A.waist - 0.08], [0.09, 0.045, 0.085], 'leather')); out.push(ell(T.c, v3.mul(tr, 1.08), 'leather', { band: { n: v3.norm([0, -side * 0.72, 0.7]), w: 0.05 } })); break; }
     case 'tool': { const p = H.p; out.push(rod([p[0] + 0.04, p[1], p[2] + 0.1], [p[0] + 0.04, p[1], p[2] - 0.38], 0.018, 'leather', { bone: H.bone })); out.push(box([p[0] + 0.04, p[1], p[2] - 0.4], [0.08, 0.04, 0.045], 'metal', { bone: H.bone })); break; }
+    case 'carbine': {
+      // a guard's carbine, held across the body, muzzle forward
+      const x = T.c[0] + tr[0] * 0.9, z = (A.waist + A.shoulder) / 2, y = -side * 0.03;
+      out.push(box([x + 0.16, y, z], [0.26, 0.035, 0.045], 'dark'));
+      out.push(box([x + 0.47, y, z + 0.012], [0.08, 0.016, 0.016], 'metal'));
+      out.push(box([x + 0.05, y, z - 0.08], [0.03, 0.022, 0.06], 'dark'));
+      out.push(box([x + 0.3, y, z + 0.05], [0.025, 0.012, 0.01], 'glow'));
+      break;
+    }
     case 'holster': { const t = A.thigh; out.push(box([t.p[0] + 0.02, t.p[1], t.p[2]], [0.035, 0.05, 0.1], 'leather', { bone: t.bone })); out.push(box([t.p[0] + 0.055, t.p[1], t.p[2] + 0.07], [0.01, 0.025, 0.03], 'metal', { bone: t.bone })); break; }
     case 'drone': { const p = [T.c[0] - 0.1, side * (A.shoulderY + 0.28), A.shoulder + 0.3]; out.push(ell(p, [0.07, 0.07, 0.05], 'metal', { bone: 'drone' })); out.push(ell([p[0] + 0.065, p[1], p[2]], [0.012, 0.025, 0.02], 'glow', { bone: 'drone' })); for (const s of [1, -1]) out.push(box([p[0], p[1] + s * 0.09, p[2]], [0.05, 0.02, 0.006], 'dark', { bone: 'drone' })); break; }
     case 'lantern': { const p = O.p; out.push(rod(p, [p[0] + 0.02, p[1], p[2] - 0.14], 0.006, 'dark', { bone: O.bone })); out.push(box([p[0] + 0.02, p[1], p[2] - 0.2], [0.04, 0.04, 0.055], 'glow', { bone: O.bone })); out.push(box([p[0] + 0.02, p[1], p[2] - 0.14], [0.045, 0.045, 0.008], 'metal', { bone: O.bone })); break; }
