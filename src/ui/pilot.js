@@ -1897,11 +1897,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The windows, while walking: the world outside, from where the ship is. */
   function outside(ctx, eye, R) {
     if (!session) return;
+    const st = session.scene.station;
+    if (walk.place.startsWith('concourse') && st) {
+      // on the concourse: it's set in behind the hangar's back wall, half way up, its x down the station's axis, so the
+      // bay gallery's glass looks down the docking bay at the pads all round (concourse m to station m: CONCOURSE_AT)
+      const fr = stationFrame(st, session.scene.t), toS = (d) => v3.add(v3.add(v3.mul(fr.f, d[0]), v3.mul(fr.r, d[1])), v3.mul(fr.u, d[2]));
+      const q = v3.add(eye, CONCOURSE_AT);
+      const cam = { p: v3.add(fr.c, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
+      return spaceView(ctx, renderOpts(session.ship, cam, models(null, cam.p)));
+    }
     const s = W(session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
     spaceView(ctx, { ...renderOpts(session.ship, cam, models(session.ship, cam.p)), cockpit: cockpitFor(session.ship, eye) });
   }
+  /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
+  const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];
   /** How long the system takes to streak away into a jump, and to streak back into view out of one (s). */
   const JUMP_IN = 1.3, JUMP_OUT = 1.6;
   /**

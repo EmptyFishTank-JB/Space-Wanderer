@@ -27,6 +27,7 @@ const LINES = {
   clerk: ['The board changes every few hours. Take what pays.', 'Couriers do best between here and the settlement. Short hops, steady money.', 'Bounties are paid at any port in the system where you earned them.'],
   outfitter: ['A wider fuel scoop pays for itself on the long runs.', 'Beam lasers are lovely until your capacitor runs dry. Mind it.', 'A prismatic shield has saved more pilots than I can count.'],
   stallholder: ['Buy where it\'s made, sell where it\'s wanted. That\'s the whole trade.', 'The stall\'s got the station\'s whole market behind it. Have a look.', 'Prices move every day. Today\'s are on the board.'],
+  medic: ['Sit down, let me look at you. Hm. Space suits you less than you think.', 'Most of what I patch is pilots who tried to land without the computer.', 'If you\'re going somewhere rough, take a medkit. I\'ve a few to spare.'],
   traveler: ['Waiting on a berth out. Three days now.', 'They say the pirates are bolder past the inhabited stars.', 'I came for the view of the gas giant. It did not disappoint.', 'My ship\'s on pad two. Or it was this morning.', 'Ever skimmed a star? The heat stays with you.', 'The docking computer flies better than I do, and I don\'t mind saying so.'],
 };
 
@@ -48,19 +49,23 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
     room('cc_market', [44, 54], [8, 15], '-x', 54, 'Market', `A stall with the station's market behind it: what ${station.name} makes, what it wants, and the day's prices.`, 'office'),
     room('cc_bar', [14, 28], [-11, -2], '+x', 14, bar, 'Low lights, a long counter, and a window onto nothing in particular.', 'bar'),
     room('cc_lounge', [32, 54], [-11, -2], '+x', 32, 'Travelers\' lounge', 'Tables and benches for those with time to kill between ships.', 'lounge'),
+    room('cc_view', [56, 68], [-6, 12], '-y', 12, 'Bay gallery', `A gallery of glass high on the hangar's back wall: the docking bay below and all round, pads on every face of it, the ships coming in down the tunnel.`, 'gallery'),
+    room('cc_med', [24, 30], [8, 15], '-x', 30, 'Infirmary', 'Two beds, a cabinet of everything, and a medic who has seen worse.', 'medical'),
   ];
-  const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_market', 'cc_hall'], [49, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]]].map(([between, at]) => ({ between, at }));
+  // the gallery's far wall is glass, looking down the hangar (pilot.js puts the concourse behind its back wall, half way up)
+  const panes = [{ id: 'cc_bay_glass', room: 'cc_view', side: 'x1', s: [0.6, 17.4], z: [0.5, 4.0], rail: true, name: 'The bay window', info: `The docking bay of ${station.name}, from its back wall: every face of it a floor, pads all round.` }];
+  const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_market', 'cc_hall'], [49, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]], [['cc_view', 'cc_hall'], [56, 3, 0]], [['cc_med', 'cc_hall'], [27, 8, 0]]].map(([between, at]) => ({ between, at }));
   // the people, each in a place of their own
   let n = 0;
   // the peoples this station sees most, and how many of its people aren't human
   const mix = speciesMix(h), alienShare = 0.3 + r(90) * 0.25;
-  const STAFF = { bartender: 'trader', clerk: 'broker', outfitter: 'engineer', stallholder: 'trader' };
+  const STAFF = { bartender: 'trader', clerk: 'broker', outfitter: 'engineer', stallholder: 'trader', medic: 'medic' };
   /** One of the other peoples in a part: their own lines, or the part's in their own dialect. */
   const alienAs = (role, rm, x, y, facing, k) => {
     const ind = alienOf(strHash(`${h}:alien:${k}`), { species: fromMix(mix, r(k + 5)), role: STAFF[role] || null }), d = describe(ind), staff = role !== 'traveler';
     return { role, room: rm, at: [x, y, 0], facing, name: staff ? `${ind.name}, the ${role}` : ind.name, sub: staff ? `${role[0].toUpperCase()}${role.slice(1)} · ${SPECIES[ind.species].name}` : d.sub, info: staff ? d.info.replace(/^[^·]+· /, '') : d.info, lines: staff ? LINES[role].map((l, i) => say(ind.dialect, l, ind.seed, i)) : ind.lines, look: lookOf(ind), alien: ind, person: ind };
   };
-  const HUMAN_STAFF = { bartender: 'trader', clerk: 'clerk', outfitter: 'mechanic', stallholder: 'trader' };
+  const HUMAN_STAFF = { bartender: 'trader', clerk: 'clerk', outfitter: 'mechanic', stallholder: 'trader', medic: 'medic' };
   /** A person in a part: of the station's owners (in its colors) if they work here, their own faction if they're passing through. */
   const humanAs = (role, rm, x, y, facing, k) => {
     const staff = role !== 'traveler', ind = alienOf(strHash(`${h}:human:${k}`), { species: 'human', faction: staff ? station.faction : null, role: staff ? HUMAN_STAFF[role] : 'traveler' }), d = describe(ind);
@@ -86,6 +91,8 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
     person('traveler', 'cc_hall', 47 + r(5) * 6, 5.5, 1),
     person('traveler', 'cc_lounge', 37, -6, 1),
     person('traveler', 'cc_lounge', 48, -8, -1),
+    person('medic', 'cc_med', 27, 13.6, 1),
+    person('traveler', 'cc_view', 63, 2, 1),
     // the crew looking for a berth, about the lounge's far end
     ...crew.slice(0, 4).map((c, i) => ({ role: 'crew', crewId: c.id, room: 'cc_lounge', at: [[34.5, -4.2], [36.5, -8.6], [52.4, -4.6], [41, -9]][i].concat(0), facing: i % 2 ? -1 : 1, name: c.name, sub: `Crew for hire · ${c.roleName} (${c.skillName})${c.alien ? ` · ${SPECIES[c.alien.species].name}` : ''}`, info: c.alien ? describe(c.alien).info : '', lines: c.lines, look: c.alien ? lookOf(c.alien) : c.person ? lookOf(c.person) : c.look, alien: c.alien || null, person: c.person || c.alien || null })),
     // and people walking about, some of them the other peoples
@@ -94,5 +101,5 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
       return { ...a, look: lookOf(a) };
     }),
   ];
-  return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], doorH: 3.0, rooms, doors, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
+  return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], doorH: 3.0, rooms, doors, panes, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
 }

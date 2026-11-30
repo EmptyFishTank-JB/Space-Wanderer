@@ -455,6 +455,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The station's outside: the hull plating at two scales (modules 64 m square, each its own tone and kind: lit windows, pipe runs, radiator slats, vents, service hatches, warning bands, beacons; plates within them), and along the drum's sides, equipment housings, radiator fins and masts with beacons.
 - A station drew its hangar instead of its hull from some angles (it showed most beside an asteroid base): the renderer took you to be inside the drum when you were within a box round it, and a box takes in up to 340 m beyond the octagon's diagonal faces. It, and `inDrum`, use the octagon now.
 
+### The concourse's bay gallery and infirmary (2026-11-30)
+
+- A layout can set glass straight into a room's wall (`panes`, world.js: `{ room, side, s, z, rail }`, with a rail and a kick plate along it): a station's concourse has no hull for windows to come from.
+- The concourse sits in its station: behind the hangar's back wall, half way up, its x down the station's axis (`CONCOURSE_AT`, pilot.js). On the concourse, the outside its windows show is drawn from there, in the station's frame. The bay gallery at the end of the hall (`cc_view`) has a wall of glass looking down the docking bay: pads on every face, your ship on its own, the traffic, the tunnel's mouth.
+- An infirmary off the hall (`cc_med`) with two beds, a cabinet and a medic (any of the peoples), and two new room themes (`gallery`, dim so the bay shows; `medical`, white).
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
