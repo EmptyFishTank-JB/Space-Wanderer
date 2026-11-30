@@ -445,6 +445,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Holding B (or A, X, Y) long enough for the wheel never fires its own job on release; a quick press still does.
 - The chase view's free look turns round the craft's middle (its box's center), looking at it.
 - The galaxy map's "you" (Y, H) also zooms to about 10 ly out on the way back.
+- A station drew its hangar instead of its hull from some angles (it showed most beside an asteroid base): the renderer took you to be inside the drum when you were within a box round it, and a box takes in up to 340 m beyond the octagon's diagonal faces. It, and `inDrum`, use the octagon now.
 
 ### Still to come
 

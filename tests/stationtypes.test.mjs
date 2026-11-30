@@ -52,3 +52,13 @@ test('the kinds turn up across the galaxy; the frontier\'s outposts are rock, pa
   assert.deepEqual([...out].sort(), ['drum', 'patchwork', 'rock']);
   assert.equal(stationTypeOf({ id: 'stn:5' }), stationTypeOf({ id: 'stn:5' }), 'the same station, the same kind');
 });
+
+import { inDrum } from '../src/flight/world3d.js';
+test('inside the drum means inside its octagon, not a box round it (beside a diagonal face is outside)', () => {
+  const r = STATION.R * Math.cos(Math.PI / 8);
+  assert.ok(inDrum([0, 0, 0]) && inDrum([-300, 300, 150]), 'the hangar');
+  assert.ok(!inDrum([300, 760, 760]), 'beside the diagonal face, 300 m out: outside');
+  assert.ok(!inDrum([0, r * 0.8, r * 0.8]), 'past the diagonal face');
+  assert.ok(inDrum([0, r * 0.99, 0]), 'just inside a flat face');
+  assert.ok(!inDrum([STATION.L / 2 + 10, 0, 0]), 'in front of the slot');
+});
