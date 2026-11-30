@@ -20,6 +20,7 @@ body.walking #feed { cursor: crosshair; }
 body.walking .boot-status.hint { display: none; }
 .walk-touch { position: fixed; inset: 0; pointer-events: none; z-index: 9; display: none; font: 11px ui-monospace, Menlo, Consolas, monospace; }
 body.walking.touch .walk-touch { display: block; }
+body.walking.touch.gamepad .walk-touch { display: none; } /* a controller connected: the touch controls out of the way */
 .walk-touch .stick { position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid rgba(150, 240, 190, 0.35); background: rgba(0, 0, 0, 0.25); pointer-events: auto; touch-action: none; }
 .walk-touch .knob { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: rgba(150, 240, 190, 0.35); }
 .walk-touch .look { position: absolute; right: 0; top: 0; width: 55%; height: 100%; pointer-events: auto; touch-action: none; }
@@ -27,7 +28,9 @@ body.walking.touch .walk-touch { display: block; }
 .walk-touch button { all: unset; text-align: center; padding: 12px 0; color: rgba(220, 240, 230, 0.85); border: 1px solid rgba(150, 240, 190, 0.35); background: rgba(0, 0, 0, 0.45); border-radius: 6px; }
 `;
 
-export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRoom = null }) {
+export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRoom = null, wanderer = true }) {
+  // wanderer: the voyage of old, with its traveler aboard (?wanderer). Without it, the game alone: nobody of the
+  // sim's walks the ship (the traveler, the voyage's passengers and prisoners), and nothing here looks for them
   // a flight (src/ui/pilot.js) plugs in here: what E and Q can do at the helm and the vehicles, what's outside the windows, and the frame while flying
   // leave: asked before stepping out to the cameras; true means it took over (the game pauses instead)
   const hooks = { actions: null, outside: null, hull: null, flying: () => false, frame: null, tick: null, leave: null,
@@ -40,6 +43,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   let world = buildWorld(ship3d, data);
   let walker = new Walker(world);
   let view = new WalkView(world, data);
+  view.noTraveler = !wanderer;
   const places = { ship: { world, walker, view } };
   let place = 'ship';
   /** Walk somewhere else: a layout (the 3D layout's own form) built once and kept. */
@@ -48,6 +52,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       const w = buildWorld(layout, data);
       w.npcs = layout.npcs || []; w.noHull = true; w.label = layout.name;
       places[name] = { world: w, walker: new Walker(w), view: new WalkView(w, data) };
+      places[name].view.noTraveler = !wanderer;
       places[name].view.escLabel = places.ship.view.escLabel;
     }
     places[place].walker = walker;
@@ -98,7 +103,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     // into the room the camera was showing; from a hull or helmet camera, beside the traveler the first time
     const room = currentRoom && currentRoom();
     if (room && world.rooms[room] && placeInRoom(room, s)) placed = true;
-    else if (!placed && s) { nearTraveler(s); placed = true; }
+    else if (!placed && s) { if (wanderer) nearTraveler(s); else walker.place('bridge'); placed = true; }
     view.helpUntil = performance.now() / 1000 + 9;
     onChange(true);
   }
@@ -156,7 +161,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     // a cell, an enclosure, the vault or a stall: its door
     const sp = walker.mode === 'room' && walker.room && spaceAhead();
     if (sp) {
-      const held = (s.space.prisoners || []).some((p) => p.state === 'held' && p.cell === sp.id && walker.room.id === 'brig');
+      const held = wanderer && (s.space.prisoners || []).some((p) => p.state === 'held' && p.cell === sp.id && walker.room.id === 'brig');
       if (sp.kind === 'cell' && held) out.push({ key: 'E', label: `${sp.name.toUpperCase()}: LOCKED`, run: () => say(`${sp.name}: locked. Someone is held in it.`) });
       else if (sp.kind === 'enclosure') out.push({ key: 'E', label: `${sp.name.toUpperCase()}: SEALED`, run: () => say(`${sp.name}: sealed, with its own air. It opens from the bio lab's side.`) });
       else out.push({ key: 'E', label: `${sp.wantOpen ? 'SHUT' : 'OPEN'} ${sp.name.toUpperCase()}`, run: () => { sp.wantOpen = !sp.wantOpen; } });
@@ -249,7 +254,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (ids.has('walk.crouch')) walker.toggleCrouch();
     if (ids.has('walk.plan')) view.mapOn = !view.mapOn;
     if (ids.has('walk.shutters')) allShutters(state);
-    if (ids.has('walk.find')) { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
+    if (ids.has('walk.find') && wanderer) { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
     if (ids.has('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
     if (ids.has('walk.run')) sprint = !sprint;
     if (hooks.combat) for (const id of COMBAT) if (ids.has(id)) hooks.combat(id);
@@ -276,7 +281,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   // touch: a stick, a look pad, buttons
   const pad = document.createElement('div');
   pad.className = 'walk-touch';
-  pad.innerHTML = '<div class="look"></div><div class="stick"><div class="knob"></div></div><div class="btns"><button data-k="e">E</button><button data-k="q">Q</button><button data-k="c">C</button><button data-k="p">MAP</button><button data-k="g">FIND</button><button data-k="x">EXIT</button></div>';
+  pad.innerHTML = `<div class="look"></div><div class="stick"><div class="knob"></div></div><div class="btns"><button data-k="e">E</button><button data-k="q">Q</button><button data-k="c">C</button><button data-k="p">MAP</button>${wanderer ? '<button data-k="g">FIND</button>' : ''}<button data-k="x">EXIT</button></div>`;
   document.body.appendChild(pad);
   if (matchMedia('(pointer: coarse)').matches) document.body.classList.add('touch');
   const stick = pad.querySelector('.stick'), knob = pad.querySelector('.knob'), lookPad = pad.querySelector('.look');
@@ -290,7 +295,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   pad.querySelectorAll('button').forEach((b) => b.addEventListener('click', () => {
     const k = b.dataset.k;
     if (hooks.flying()) return;
-    if (k === 'x') exit(); else if (k === 'e') act(state, 'E'); else if (k === 'q') act(state, 'Q'); else if (k === 'c') walker.toggleCrouch(); else if (k === 'p') view.mapOn = !view.mapOn; else if (k === 'g') nearTraveler(state);
+    if (k === 'x') exit(); else if (k === 'e') act(state, 'E'); else if (k === 'q') act(state, 'Q'); else if (k === 'c') walker.toggleCrouch(); else if (k === 'p') view.mapOn = !view.mapOn; else if (k === 'g' && wanderer) nearTraveler(state);
   }));
 
   return {
@@ -307,6 +312,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       state = m.state;
       const dt = Math.min(0.1, m.dt || 0);
       if (hooks.tick) hooks.tick(dt, m);
+      // with a controller connected, the touch screen's controls step aside (and come back if it goes)
+      if (document.body.classList.contains('gamepad') !== gpad.connected) document.body.classList.toggle('gamepad', gpad.connected);
       if (hooks.flying()) { keys.clear(); look = [0, 0]; hooks.frame(ctx, { ...m, dt }); return; }
       const k = (n) => keys.has(n);
       // a controller, through its bindings (controls.js): by default the left stick walks, the right looks, and the buttons do what E, Q, C, P, H, G and Esc do
@@ -318,7 +325,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
         if (tap('walk.plan')) view.mapOn = !view.mapOn;
         if (tap('walk.shutters') && place === 'ship') allShutters(state);
         if (tap('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
-        if (tap('walk.find') && place === 'ship') nearTraveler(state);
+        if (tap('walk.find') && place === 'ship' && wanderer) nearTraveler(state);
         if (tap('walk.pause')) { exit(); return; }
         if (tap('walk.run')) sprint = !sprint; // a toggle, as Elite's on foot; stopping ends it
         if (hooks.combat) for (const id of COMBAT) if (id !== 'walk.fire' && tap(id)) hooks.combat(id);
@@ -341,7 +348,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
       view.prompts = prompts(m.state);
       // the help, written from the bindings as they stand (the controller's with one connected)
       const wheel = m.ui && !holding && comboHud('walk');
-      view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor(hooks.overlay ? 'site' : 'walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT' }) : null;
+      view.help = wheel ? false : performance.now() / 1000 < view.helpUntil ? helpFor(hooks.overlay ? 'site' : 'walk', gpad.connected ? [] : ['T TELEMETRY', 'F FULLSCREEN'], 62, { pause: view.escLabel || 'EXIT', omit: wanderer ? [] : ['FIND TRAVELER'] }) : null;
       view.render(ctx, { ...m, dt, outside: hooks.outside, hull: hooks.hull && hooks.hull() }, walker);
       if (hooks.overlay) hooks.overlay(m.ui || ctx, { walker, view, holding, ui: !!m.ui, fb: ctx });
       // holding A, B, X or Y: what each button does with it (the help gives way to it)
