@@ -317,7 +317,10 @@ as they stand. With a controller connected they name its buttons, and where a
 function has no button, its key.
 
 **The wheel:** hold A, B, X or Y a moment (0.3 s) and what each button does
-with it comes up round the D-pad, the bumpers above it, as in Elite. With B
+with it comes up in the upper half of the screen, as in Elite: the held
+button in its own color on top, the D-pad with its arms lit where they do
+something and each one's function beside it, and LB and RB drawn as
+buttons above it, each beside its function. With B
 held that's gear, view, lights, cargo scoop and flight assist. Holding it that
 long and letting go does nothing: a modifier's own job (B boosts) is a quick
 press and release.

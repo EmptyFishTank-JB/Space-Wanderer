@@ -13,7 +13,7 @@
 // combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
 import { backdrop } from '../render/ui.js';
 import { pad, BTN } from './gamepad.js';
-import { W, H, rect, text, textWidth } from '../render/gfx.js';
+import { W, H, rect, text, textWidth, disc } from '../render/gfx.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -360,28 +360,58 @@ export function comboHud(place, now = performance.now(), after = WHEEL_S) {
     if (sp && !spots[sp]) spots[sp] = name; else more.push(`${nm(b.b)}: ${name}`);
   }
   if (!Object.keys(spots).length && !more.length) return null;
-  return { held: H.map(nm).join('+'), spots, more };
+  return { held: H.map(nm).join('+'), mods: H, spots, more };
 }
-/** Draw the wheel, its middle at (cx, cy): the D-pad's four arms and the bumpers above, Elite-style. */
+/** The face buttons' own colors, for the wheel's title. */
+const FACE_COLOR = { [B.A]: [96, 196, 96], [B.B]: [220, 84, 72], [B.X]: [86, 140, 228], [B.Y]: [228, 196, 64] };
+/** Where the wheel goes in a layer `uh` units high: its middle, in the upper half (clear of the HUD's top line). */
+export const wheelY = (uh) => Math.max(78, Math.round(uh * 0.32));
+/**
+ * Draw the wheel, its middle (the D-pad's) at (cx, cy): the D-pad with its arms lit where they do something and
+ * each one's function beside it, the bumpers as buttons above to either side with theirs, and the held buttons
+ * on top, Elite-style.
+ */
 export function drawComboHud(ctx, w, cx, cy) {
-  const C = [150, 240, 190], A = [240, 200, 120], D = [8, 14, 16];
-  const box = (label, x, y, align, hot) => {
+  const LIT = [150, 240, 190], ON = [118, 196, 166], OFF = [62, 84, 78], D = [8, 14, 16];
+  const tag = (label, x, y, align) => {
     if (!label) return;
-    const tw = textWidth(label), x0 = align === 'r' ? x - tw : align === 'c' ? x - tw / 2 : x;
-    rect(ctx, D, x0 - 2, y - 2, tw + 4, 9, 0.78);
-    text(ctx, label, x0, y, hot ? C : A);
+    const tw = textWidth(label), x0 = Math.round(align === 'r' ? x - tw : align === 'c' ? x - tw / 2 : x);
+    rect(ctx, D, x0 - 2, y - 2, tw + 4, 9, 0.8);
+    text(ctx, label, x0, y, LIT);
   };
-  // the cross
-  rect(ctx, D, cx - 4, cy - 13, 9, 27, 0.7); rect(ctx, D, cx - 13, cy - 4, 27, 9, 0.7);
-  rect(ctx, [90, 120, 110], cx - 2, cy - 11, 5, 23, 0.9); rect(ctx, [90, 120, 110], cx - 11, cy - 2, 23, 5, 0.9);
   const s = w.spots;
-  box(s.up, cx, cy - 23, 'c', true); box(s.down, cx, cy + 17, 'c', true);
-  box(s.left, cx - 16, cy - 2, 'r', true); box(s.right, cx + 17, cy - 2, 'l', true);
-  // the bumpers, over the cross's corners
-  if (s.lb) box(`LB ${s.lb}`, cx - 30, cy - 38, 'r', true);
-  if (s.rb) box(`RB ${s.rb}`, cx + 30, cy - 38, 'l', true);
-  box(`${w.held} HELD`, cx, cy - 52, 'c', false);
-  w.more.slice(0, 4).forEach((m, i) => box(m, cx, cy + 29 + i * 9, 'c', false));
+  // the D-pad: a cross, its arms lit where held with these they do something
+  rect(ctx, D, cx - 6, cy - 15, 13, 31, 0.82); rect(ctx, D, cx - 15, cy - 6, 31, 13, 0.82);
+  rect(ctx, OFF, cx - 3, cy - 3, 7, 7);
+  for (const [dir, x, y, ww, hh] of [['up', cx - 3, cy - 13, 7, 10], ['down', cx - 3, cy + 4, 7, 10], ['left', cx - 13, cy - 3, 10, 7], ['right', cx + 4, cy - 3, 10, 7]]) {
+    rect(ctx, s[dir] ? ON : OFF, x, y, ww, hh);
+    // a dark arrowhead on the lit arms
+    if (s[dir]) {
+      const ax = cx + (dir === 'left' ? -9 : dir === 'right' ? 9 : 0), ay = cy + (dir === 'up' ? -9 : dir === 'down' ? 9 : 0);
+      rect(ctx, D, ax, ay, 1, 1); if (dir === 'up' || dir === 'down') rect(ctx, D, ax - 1, ay + (dir === 'up' ? 1 : -1), 3, 1); else rect(ctx, D, ax + (dir === 'left' ? 1 : -1), ay - 1, 1, 3);
+    }
+  }
+  tag(s.up, cx, cy - 25, 'c'); tag(s.down, cx, cy + 19, 'c');
+  tag(s.left, cx - 19, cy - 2, 'r'); tag(s.right, cx + 19, cy - 2, 'l');
+  // the bumpers: a pad's shoulder buttons, above the D-pad to either side, with what each does
+  const bumper = (x, y, label, on) => {
+    const bw = 19, bh = 9;
+    rect(ctx, D, x - 1, y - 1, bw + 2, bh + 2, 0.82);
+    rect(ctx, on ? ON : OFF, x + 1, y, bw - 2, bh); rect(ctx, on ? ON : OFF, x, y + 1, bw, bh - 2);
+    text(ctx, label, x + Math.round((bw - textWidth(label)) / 2), y + 2, D);
+  };
+  const by = cy - 44;
+  bumper(cx - 50, by, 'LB', !!s.lb); bumper(cx + 31, by, 'RB', !!s.rb);
+  tag(s.lb, cx - 54, by + 2, 'r'); tag(s.rb, cx + 54, by + 2, 'l');
+  // what's held: each face button in its own color, then the others by name
+  const faces = (w.mods || []).filter((b) => FACE_COLOR[b]), rest = (w.mods || []).filter((b) => !FACE_COLOR[b]).map(nm);
+  const title = `${rest.length ? `+${rest.join('+')} ` : ''}HELD`, tw = faces.length * 11 + textWidth(title);
+  let x = Math.round(cx - tw / 2);
+  const ty = cy - 60;
+  rect(ctx, D, x - 3, ty - 3, tw + 6, 13, 0.82);
+  for (const b of faces) { disc(ctx, FACE_COLOR[b], x + 4, ty + 3, 4.5); text(ctx, nm(b), x + 4 - Math.floor(textWidth(nm(b)) / 2) + 1, ty + 1, D); x += 11; }
+  text(ctx, title, x + 1, ty + 1, LIT);
+  w.more.slice(0, 4).forEach((m, i) => tag(m, cx, cy + 31 + i * 9, 'c'));
 }
 
 // ───────── the Controls screen ─────────
