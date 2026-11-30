@@ -67,7 +67,7 @@ export function dockingStep(scene, c, dt) {
   let phase;
   if (c.undock) {
     c.ap = null;
-    if (c.mode === 'docked') { c.throttle = 0; return { input: { ...input, up: 1 }, phase: 'LIFTING OFF' }; }
+    if (c.mode === 'docked') { c.throttle = 0; return { input: { ...input, up: 1, launch: true }, phase: 'LIFTING OFF' }; } // (it undocks only when asked to)
     // off the pad you were on (whichever face it's on), up from it along its up, then out to the axis and the slot
     const own = PADS.find((p) => p.n === c.dock) || PADS.reduce((b, p) => (v3.len(v3.sub(q, p.c)) < v3.len(v3.sub(q, b.c)) ? p : b));
     const hOwn = v3.dot(v3.sub(q, own.c), own.up);

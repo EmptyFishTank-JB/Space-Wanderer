@@ -502,7 +502,9 @@ within 8 km in normal space, it takes over:
 - down the axis and through the tunnel
 - over your pad and gently down onto it, gear down
 
-When you launch, it lifts you off, turns you about and flies you out through
+Launching is its own control (`Shift`+`L`, X + D-pad up, or LAUNCH in the
+station's services), so leaning on the throttle on a pad, or on the ground,
+never takes you up by accident. When you launch, it lifts you off, turns you about and flies you out through
 the slot to a few km clear, then hands the controls back. It turns the ship
 with the station only in the slot and inside; out in the open it holds your
 roll.
@@ -803,6 +805,18 @@ hatch swings open when it's open, the drives glow, the floodlight is under its
 nose, and its utility mounts show what's fitted: a launcher, a cell bank, an
 ECM mast, or a blanking cap. Other pilots fly them too.
 
+#### Down near a world
+
+The ground shows more as you come down. Its mesh gets finer near you as ever,
+and over its colors lies a grain (pebbles and cracks on rock, crazing on ice, a
+speckle of growth on a living world), laid so that wherever it is there are
+about two screen pixels to a grain texel: from a few hundred meters it's the
+lay of the boulder fields, landed it's stones, and on foot it's grit at your
+boots. Each ship near the ground casts its shadow there (yours too, seen from
+the seat), sharp under it and fading the higher it goes, gone with the sun
+low or set. The altitude gauge reads from the ground under you to your gear,
+as the ALT readout does, so both read 0 as you touch down.
+
 #### The burn
 
 In normal space every ship's drives show what they're doing: a plume from each
@@ -884,6 +898,7 @@ their own.
 | `Q` `E`, `R` `F` (or `Space` `C`) | thrust sideways, up and down | (`Space`) brake |
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
+| `Shift`+`L` | launch: off the pad, or up off the ground (X + D-pad up; or LAUNCH in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
 | `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
 | `K` | hyperspace jump only (again to cancel the charge) | |
 | `B` | ask the station (within 8 km), or the settlement below, for a pad; the skiff: dock under the ship's bay | stow, at the ship's lift |

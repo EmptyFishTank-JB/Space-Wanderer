@@ -55,7 +55,7 @@ test('the settlement levels its ground, gives you a pad, and you can land on it'
   assert.equal(c.mode, 'landed', c.msg);
   assert.equal(c.atBase, base.id, 'down on the pad it gave you');
   c.throttle = 0.2;
-  flyStep(sc, c, I, 0.05);
+  flyStep(sc, c, { ...I, launch: true }, 0.05); // (only a launch lifts it off)
   assert.equal(c.atBase, null, 'lifting off leaves the pad');
 });
 
@@ -361,7 +361,7 @@ test('undocking by hand: the ship levels itself inside the station, and slides a
   let out = false, hits = 0;
   for (let i = 0; i < 6000 && !out; i++) {
     sc.t += 0.05;
-    const q = inStation(sc, c).q, inp = { ...I };
+    const q = inStation(sc, c).q, inp = { ...I, launch: c.mode === 'docked' }; // (launched off the pad)
     if (c.mode === 'normal') {
       inp.up = Math.max(-1, Math.min(1, -q[2] * 0.02));
       inp.side = Math.max(-1, Math.min(1, -q[1] * 0.02 * Math.sign(c.r[1] || 1)));

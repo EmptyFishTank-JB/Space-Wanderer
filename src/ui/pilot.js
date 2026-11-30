@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
-import { systemScene, advance, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
+import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
@@ -87,7 +87,7 @@ const CMDS = {
     ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
     ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-    ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
+    ['ship.right', 'right'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
     ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent']],
 };
 const CMD_OF = Object.fromEntries(Object.values(CMDS).flat());
@@ -1175,7 +1175,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     session.ap = null;
     if (profile.dockComputer !== false && sc.station) {
-      if (sh.mode === 'docked' && (pending.launch || (me === sh && [...keysOf('ship.thrUp'), ...keysOf('ship.kUp')].some((n) => n && keys.has(n))))) sh.undock = true;
+      if (sh.mode === 'docked' && pending.launch && me === sh) sh.undock = true; // (only when you launch: the throttle on the pad does nothing)
       const near = sh.fr.kind === 'station' || v3.len(v3.sub(W(sh).p, sc.station.c)) < 8.5;
       if ((sh.dock && near && sh.mode === 'normal' && !sh.apOff) || sh.undock) {
         const ap = dockingStep(sc, sh, dt);
@@ -2068,9 +2068,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
+  }
+  /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
+  function ownCasters(ms) {
+    if (ms && ms.some((m) => m.id === 'ship')) return null;
+    const c = session.ship;
+    if (!c || c.mode === 'docked' || c.fr.kind === 'station') return null;
+    return [{ id: 'ship', mesh: typeOf(c.type).mesh, ...W(c), fit: profile.outfit || {} }];
   }
   /** The windows, while walking: the world outside, from where the ship is. */
   function outside(ctx, eye, R) {
@@ -2180,7 +2187,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const g = scCeiling(sc, cw);
       if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
         if (!session.ringIn) o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body }; // in a ring, the world's horizon is only clutter
-        if (c.kind !== 'rover') o.gauge = g;
+        // (the gauge reads what's below you: from the ground under you to your gear, so it reads 0 as you touch down)
+        const gu = groundUnder(sc, cw);
+        if (c.kind !== 'rover') o.gauge = { ...g, shown: gu && gu.body === g.body ? gu.alt - (c.spec.clear || 0) : g.alt };
       }
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
@@ -2190,7 +2199,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const K = (key, id) => promptOf(id, key);
     if (c.kind === 'ship') {
       if (session.at) { const nReady = profile.missions.filter((m) => m.ready === session.at).length; o.prompts.push(`${K('ENTER', 'ship.start')} SERVICES${nReady ? `: ${nReady} MISSION${nReady > 1 ? 'S' : ''} TO HAND IN` : ''}`); }
-      if (c.mode === 'docked') o.prompts.push(`${K('W OR R', 'ship.thrUp')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
+      if (c.mode === 'docked') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
       if (session.ap) o.prompts.push(`${K('Y', 'ship.dock')} OR TAKE THE STICK: FLY IT YOURSELF`);
       else if (c.dock && c.mode === 'normal' && c.apOff && profile.dockComputer !== false) o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: TAKE ME IN`);
       else if (c.dock && c.mode === 'normal') o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
@@ -2211,13 +2220,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (c.mode === 'super') o.prompts.push(`${scKey} DROP TO NORMAL SPACE`);
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
-      if (c.mode === 'landed') o.prompts.push(`${K('R OR SPACE', 'ship.thrUp')} LIFT OFF`);
+      if (c.mode === 'landed') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
     } else {
       const h = nearHome(c);
       o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
       if (c.kind === 'suit' && h.ok) o.prompts.push(`${K('E', 'suit.aboard')} BACK ABOARD`);
       if (h.ok && c.kind !== 'suit') o.prompts.push(c.kind === 'skiff' ? `${K('B', 'ship.dock')} DOCK WITH THE SHIP` : `${K('B', 'rover.stow')} STOW THE ROVER`);
-      if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('R OR SPACE', 'ship.thrUp')} LIFT OFF`);
+      if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
     }
     if (toast && now() < toast.until) o.toast = toast.text;
     if (now() < helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
@@ -3107,6 +3116,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
       case 'stop': c.throttle = 0; session.setThr = 0; return;
       case 'gear': pending.gear = true; return;
+      case 'launch':
+        // the one way off a pad or the ground: the throttle and the thrusters do nothing while you're down
+        if (c.mode !== 'docked' && c.mode !== 'landed') return say(c.kind === 'skiff' ? 'Already flying' : 'Already flying: launch is for leaving a pad or the ground', 1.6);
+        pending.launch = true; return;
       case 'boost': pending.boost = true; return;
       case 'dock': {
         if (vehicle) { const h = nearHome(c); if (h.ok) stow(flying); else say(h.d < 120 ? `Slower, and closer: ${Math.round(h.d)} m, ${h.rv.toFixed(1)} m/s` : `The ship is ${Math.round(h.d)} m away`, 2); return; }

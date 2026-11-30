@@ -257,13 +257,14 @@ export function flyStep(scene, c, input, dt) {
   const want = frameFor(scene, c, W);
   if (!sameFrame(want, c.fr) && c.mode !== 'landed' && c.mode !== 'docked') rehome(scene, c, want);
   if (input.gear) { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); }
+  // docked or landed, only a deliberate launch takes it up: the throttle and the thrusters do nothing there
   if (c.mode === 'docked') {
-    if (input.launch || input.up > 0 || c.throttle > 0.05) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); c.dock = null; // (up off the pad: its own up, whichever face it's on)
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); c.dock = null; // (up off the pad: its own up, whichever face it's on)
       say(c, 'Launching: up off the pad, then out through the slot', 4); }
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.up > 0 || c.throttle > 0.05) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } say(c, 'Lifting off', 1.5); }
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } say(c, 'Lifting off', 1.5); }
     else return;
   }
   // ── the frame-shift drive ──

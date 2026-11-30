@@ -101,9 +101,11 @@ function ladder(ctx, cam, hz, nose) {
 
 /**
  * Altitude, on a log scale from 10 m: where you are, and the line above which
- * supercruise will engage. g: { alt (km), min (km), body }.
+ * supercruise will engage. g: { alt (km, over the world's sphere), min (km, over its sphere), shown (km: over the
+ * ground under you, to your gear), body }: drawn over the ground, the supercruise line moved to match.
  */
 function gauge(ctx, g) {
+  const at = g.shown ?? g.alt, off = g.alt - at;
   const x = W - 22, y0 = 44, hgt = 70;
   const lo = Math.log10(0.01), hi = Math.log10(Math.max(g.min * 30, 50));
   const yOf = (km) => y0 + hgt - ((Math.log10(Math.max(0.01, km)) - lo) / (hi - lo)) * hgt;
@@ -111,14 +113,14 @@ function gauge(ctx, g) {
   // decades
   for (let e = -2; e <= hi; e++) { const y = yOf(10 ** e); if (y >= y0 && y <= y0 + hgt) rect(ctx, DIM, x - 1, y, 2, 1, 0.6); }
   // what supercruise needs
-  const ys = yOf(g.min);
+  const ys = yOf(Math.max(0.01, g.min - off));
   rect(ctx, BLUE, x - 3, ys, 9, 1);
   text(ctx, 'SC', x - 13, ys - 2, BLUE);
   // where you are
-  const ya = Math.max(y0, Math.min(y0 + hgt, yOf(g.alt))), ok = g.alt >= g.min;
+  const ya = Math.max(y0, Math.min(y0 + hgt, yOf(at))), ok = g.alt >= g.min;
   rect(ctx, ok ? GREEN : AMBER, x, ya, 3, y0 + hgt - ya, 0.5);
   rect(ctx, ok ? GREEN : AMBER, x - 2, ya, 7, 1);
-  const lab = fmtDist(Math.max(0, g.alt));
+  const lab = fmtDist(Math.max(0, at));
   text(ctx, lab, x - textWidth(lab) - 4, ya - 2, ok ? GREEN : AMBER, 0.8);
 }
 

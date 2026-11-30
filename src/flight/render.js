@@ -13,16 +13,53 @@
 import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
 import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
 import { hullOf } from '../ships/index.js';
+import { grainFor, GRAIN } from './grain.js';
 
 const TAU = Math.PI * 2;
-const exCache = new WeakMap();
+const exCache = new WeakMap(), castCache = new WeakMap();
+/** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
+function castTris(m) {
+  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
+  if (!mesh) return null;
+  let t = castCache.get(mesh);
+  if (t) return t;
+  t = [];
+  if (m.mesh === 'ship') for (const q of mesh.tris) { if (q.kind !== 'glass' && q.kind !== 'window') t.push([q.a, q.b, q.c]); }
+  else for (const q of mesh) for (let i = 1; i + 1 < q.pts.length; i++) t.push([q.pts[0], q.pts[i], q.pts[i + 1]]);
+  let size = 5;
+  for (const tr of t) for (const p of tr) size = Math.max(size, Math.hypot(p[0], p[1], p[2]));
+  t.size = size;
+  castCache.set(mesh, t);
+  return t;
+}
+/**
+ * Fill a cast triangle (screen x, y and 1/z each) into the shadow mask: only pixels whose drawn depth is the ground's
+ * there (within a little of the plane it was cast onto); the pixels marked go on `hit`.
+ */
+function fillShadow(a, b, c, dep, mask, hit) {
+  const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), maxX = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
+  const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), maxY = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
+  if (minX > maxX || minY > maxY) return;
+  const area = (b[0] - a[0]) * (c[1] - a[1]) - (b[1] - a[1]) * (c[0] - a[0]);
+  if (Math.abs(area) < 1e-6) return;
+  for (let y = minY; y <= maxY; y++) for (let x = minX; x <= maxX; x++) {
+    const px = x + 0.5, py = y + 0.5;
+    const w0 = ((b[0] - px) * (c[1] - py) - (b[1] - py) * (c[0] - px)) / area, w1 = ((c[0] - px) * (a[1] - py) - (c[1] - py) * (a[0] - px)) / area, w2 = 1 - w0 - w1;
+    if (w0 < 0 || w1 < 0 || w2 < 0) continue;
+    const k = y * W + x;
+    if (mask[k]) continue;
+    const zs = 1 / (w0 * a[2] + w1 * b[2] + w2 * c[2]), zp = dep[k] > 0 ? 1 / dep[k] : Infinity;
+    if (Math.abs(zp - zs) > 0.6 + zs * 0.025) continue; // not the ground it falls on: the ship itself, something nearer, the sky
+    mask[k] = 1; hit.push(k);
+  }
+}
 const TRAIL_S = 2.2; // how long a burn's trail hangs where it was left (s)
 /**
  * Where a model's drives burn from (its own frame, m): [{ p, d (the way the burn streams, unit), r (m) }]. A built hull
@@ -127,6 +164,7 @@ export class SpaceRenderer {
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
+    this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) this.rocks(o);
     tm('things', t0);
@@ -527,8 +565,16 @@ export class SpaceRenderer {
     // headlights and landing lights, in the same eye-relative meters
     const lamps = (o.lamps || []).map((l) => ({ p: v3.mul(v3.sub(rotate(v3.sub(l.p, body.c), body.axis, -body.spin), eyeB), 1000), d: rotate(l.d, body.axis, -body.spin), range: l.range, k: l.k }));
     let tris = 0;
+    // the ground's grain, close up: laid by the grids' own face coordinates (m), a tile every four cells of each ring, so
+    // each nearer, finer ring shows finer grain; all from one origin, snapped to the coarsest tile, so the tiles line up
+    // (each triangle takes the tile that puts about two pixels to a texel where it is, so close up, to your feet, the
+    // grain keeps getting finer: powers of two meters, from half a meter to its ring's own)
+    const grain = grainFor(body.b.type), Rm = body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v));
+    const Tmax = pow2(grids[grids.length - 1].g * 4000), u0 = Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0 = Math.floor((grids[0].cv * Rm) / Tmax) * Tmax;
     for (const g of grids) {
       const n = g.n, P = g.pos;
+      const step = g.g / body.R, ringTile = pow2(g.g * 4000), half = CELLS / 2;
+      const uvAt = (i, tile) => [((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN];
       const vx = new Float64Array(n * n * 3), cols = new Array(n * n);
       for (let i = 0; i < n * n; i++) {
         vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
@@ -584,12 +630,18 @@ export class SpaceRenderer {
           cc = mul(cc, lit);
           // the sun's glint off water
           if (wetAt[p] && lam > 0) { const vl = Math.hypot(A[0], A[1], A[2]) || 1, vd = (A[0] * nn[0] + A[1] * nn[1] + A[2] * nn[2]) / vl, rr = [A[0] / vl - 2 * vd * nn[0], A[1] / vl - 2 * vd * nn[1], A[2] / vl - 2 * vd * nn[2]]; const sp = Math.max(0, v3.dot(rr, Lb)) ** 24; if (sp > 0.01) cc = mix(cc, [255, 250, 230], Math.min(0.8, sp)); }
+          let hz = 0;
           if (atmo) {
             const dist = Math.hypot(A[0], A[1], A[2]) / 1000;
-            const hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
+            hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
             cc = mix(cc, mul(hazeC, air && air.b === body ? air.k : 0.5), hz);
           }
-          R.poly([A, B, C], null, { color: pack(cc) });
+          if (hz < 0.6 && !wetAt[p]) {
+            const dm = Math.min(Math.hypot(A[0], A[1], A[2]), Math.hypot(B[0], B[1], B[2]), Math.hypot(C[0], C[1], C[2]));
+            const tile = Math.max(0.5, Math.min(ringTile, pow2((2 * GRAIN * Math.max(0.5, dm)) / FOCAL)));
+            R.poly([A, B, C], [uvAt(p, tile), uvAt(q, tile), uvAt(s, tile)], { detail: grain, tint: cc });
+          }
+          else R.poly([A, B, C], null, { color: pack(cc) });
           tris++;
         }
       }
@@ -809,6 +861,56 @@ export class SpaceRenderer {
       }
     }
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  // ───────── shadows on the ground ─────────
+  /**
+   * Each ship near the ground casts its shadow there: its own triangles cast along the star's light onto the ground's
+   * plane under it, filled into a mask only where the ground drawn there is (not the ship, nor anything nearer or
+   * farther), then those pixels darkened, less the higher it is and the lower the sun. Your own ship too, seen from its
+   * seat (o.casters: what casts though it isn't drawn).
+   */
+  shadows(o) {
+    const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u;
+    const mask = this.shadowMask || (this.shadowMask = new Uint8Array(W * H)), hit = [];
+    const seen = new Set();
+    for (const m of [...(o.models || []), ...(o.casters || [])]) {
+      if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
+      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.dark) continue;
+      if (v3.len(v3.sub(m.p, cam.p)) > 6) continue;
+      const gu = groundUnder(scene, m.p);
+      if (!gu || !solid(gu.body)) continue;
+      const tris = castTris(m);
+      if (!tris || !tris.length) continue;
+      const size = tris.size, altM = gu.alt * 1000;
+      if (altM > size * 14 + 60) continue;
+      const n = gu.n, L = v3.norm(v3.mul(m.p, -1)), cosL = v3.dot(L, n);
+      if (cosL < 0.08) continue; // the star low or set: no shadow worth the name
+      const G = v3.add(gu.body.c, v3.mul(n, gu.body.R + gu.h));
+      const k = clamp01(1 - altM / (size * 14 + 60)) * clamp01((cosL - 0.08) * 4);
+      if (k < 0.03) continue;
+      // each vertex, from the ship's frame to the ground (km), then to the screen
+      const proj = (v) => {
+        const P = v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, v[0]), v3.mul(m.r, v[1])), v3.mul(m.u, v[2])), 0.001));
+        const t = v3.dot(v3.sub(P, G), n) / cosL, S = v3.sub(P, v3.mul(L, t));
+        const dx = (S[0] - cam.p[0]) * 1000, dy = (S[1] - cam.p[1]) * 1000, dz = (S[2] - cam.p[2]) * 1000, z = dx * f[0] + dy * f[1] + dz * f[2];
+        if (z < 0.5) return null;
+        return [W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z, H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z, 1 / z];
+      };
+      for (const tr of tris) {
+        const a = proj(tr[0]), b = proj(tr[1]), c = proj(tr[2]);
+        if (!a || !b || !c) continue;
+        fillShadow(a, b, c, dep, mask, hit);
+      }
+      for (const kk of hit) {
+        if (mask[kk] !== 1) continue;
+        mask[kk] = 2;
+        const p = col[kk], d = 1 - 0.62 * k;
+        col[kk] = pack([(p & 255) * d, ((p >>> 8) & 255) * d, ((p >>> 16) & 255) * d]);
+      }
+      for (const kk of hit) mask[kk] = 0;
+      hit.length = 0;
+    }
   }
 
   // ───────── the drives' burn ─────────

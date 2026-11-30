@@ -508,6 +508,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Its twin drives swivel about their links to push the way the ship pushes: the flight model now records each craft's push in its own axes (`pushOf`: c.push, c.burn, c.vector), and the drives ease round to it (aft for ahead, down to lift, forward to brake, down to hover with the gear out).
 - The burn, for every ship in normal space: plumes from each hull's own exhausts (a built hull's named ones, the survey ship's nozzles, other hulls' thrust lamps), as long as the push is hard, and a trail of puffs laid along the way the ship came, fading over 2.2 s; added into the picture behind anything nearer.
 
+### Down near a world: grain, shadows, touchdown, launching (2026-11-30)
+
+- The ground's grain (`src/flight/grain.js`): a small fractal grayscale detail per kind of world, laid over the ground's triangles near the eye by the grids' own face coordinates, each triangle's tile chosen for about two pixels a texel (powers of two meters, half a meter at the finest), so it keeps showing more all the way down to your boots. The raster draws it as a new material: a grayscale detail times a tint.
+- Shadows: each ship near the ground casts its triangles along the star's light onto the ground's plane under it, filled into a mask only where the ground is drawn at that depth, then darkened, fading with height and a low sun. Your own ship casts its shadow from the seat too.
+- The altitude gauge reads over the ground under you to your gear (it read over the world's sphere: hundreds of meters off on high ground), its supercruise line moved to match; it and ALT read 0 at touchdown.
+- Launching is its own control (Shift+L, X + D-pad up, LAUNCH in services): docked or landed, the throttle and thrusters no longer take you up.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

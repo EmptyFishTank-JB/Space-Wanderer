@@ -165,7 +165,7 @@ test('the slot takes the ship only square to it, and the pad takes it docked', (
   assert.equal(c.fr.kind, 'station', 'docked in the station\'s turning frame');
   // and back out
   c.throttle = 0.1;
-  flyStep(sc, c, I, 0.05);
+  flyStep(sc, c, { ...I, launch: true }, 0.05); // (only a launch takes it off the pad)
   assert.equal(c.mode, 'normal');
 });
 
