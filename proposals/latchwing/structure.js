@@ -39,8 +39,9 @@ function ring(segment, bottom, top, clip = 0) {
     : [at(a,bottom),at(b,bottom),at(b,top),at(a,top)];
 }
 
-function join(faces, a, b, material, shade, scale) {
+function join(faces, a, b, material, shade, scale, skip = -1) {
   for (let i = 0; i < a.length; i++) {
+    if (i === skip) continue;
     const j = (i+1) % a.length;
     faces.push(face(material, [a[i],a[j],b[j],b[i]], shade, scale));
   }
@@ -100,7 +101,7 @@ function aperture(faces, hole, segment, outward, room, backSegment) {
   const wallIn = (points, amount) => points.map((p) => offset(p,outward,-amount));
   const [a,b] = segment;
   const tangent = norm(delta(b,a));
-  const trim = window ? .067 : .10;
+  const trim = window ? (hole.frame ?? .067) : .10;
   const extended = [offset(a,tangent,-trim),offset(b,tangent,trim)];
   const border = ring(wallIn(extended,.011),Math.max(room.floor,bottom-trim),Math.min(room.ceiling,top+trim),trim);
   const lip = ring(wallIn(segment,.032),bottom,top,trim*.8);
@@ -109,9 +110,10 @@ function aperture(faces, hole, segment, outward, room, backSegment) {
 
   // Each finish covers a separate section of the reveal. Continue a shared
   // portal only to its center plane, where the other room's reveal begins.
-  join(faces,border,lip,outer ? 'hazard_bevel' : 'brushed_panel',.83);
-  join(faces,lip,seal,'pressure_gasket',.72);
-  join(faces,seal,last,window ? 'terminal_trim' : 'brushed_panel',undefined,1);
+  const sill = window ? -1 : 0;
+  join(faces,border,lip,outer ? 'hazard_bevel' : 'brushed_panel',.83,undefined,sill);
+  join(faces,lip,seal,'pressure_gasket',.72,undefined,sill);
+  join(faces,seal,last,window ? 'terminal_trim' : 'brushed_panel',undefined,1,sill);
 
   if (window && !hole.outerFaces?.length) faces.push(face('laminated_glass',last,.9));
 }
@@ -124,16 +126,26 @@ function intersection(a,b,c,d) {
   return Math.abs(det) < EPS ? b : offset(a,u,cross2(delta(c,a),v)/det);
 }
 
-export function chamberFaces(room, portals, hullOpenings) {
+export function chamberFaces(room, portals, hullOpenings, thresholds = []) {
   const { outline, floor, ceiling, floorMaterial, wallMaterial } = room;
+  const deck = outline.map((p) => at(p,floor));
+  let panels = [deck];
+  for (const threshold of thresholds.filter((t) => t.rooms.includes(room.id))) {
+    panels = panels.flatMap((points) => subtractPrism(points,threshold.planes));
+  }
+  const floorSides = plate(deck,outline.map((p) => at(p,floor-THICKNESS.floor)),
+    floorMaterial,'brushed_panel',.91,.9).slice(1);
   const faces = [
-    ...plate(outline.map((p) => at(p,floor)),outline.map((p) => at(p,floor-THICKNESS.floor)),
-      floorMaterial,'brushed_panel',.91,.9),
+    ...panels.map((vertices) => ({ ...face(floorMaterial,vertices,.91,.9), textureVertices:deck })),
+    ...floorSides,
     ...plate(outline.map((p) => at(p,ceiling)),outline.map((p) => at(p,ceiling+THICKNESS.overhead)),
       'graphite','brushed_panel',.79),
   ];
   const cutouts = [
-    ...portals.filter((p) => p.a === room.id || p.b === room.id).map((p) => ({ ...p, bottom: floor, top: p.height })),
+    ...portals.filter((p) => p.a === room.id || p.b === room.id).map((p) => {
+      const pocket = p.seal === 'inner' ? p.segment.map((point, i) => i === 1 ? offset(point,norm(delta(point,p.segment[0])),.18) : point) : null;
+      return { ...p, segment:pocket || p.segment, back:pocket ? p.segment : undefined, bottom:floor, top:p.height };
+    }),
     ...hullOpenings.filter((p) => p.room === room.id),
   ];
   // Miter the visible wall liners at every corner. Jambs and window tunnels
@@ -170,8 +182,9 @@ export function chamberFaces(room, portals, hullOpenings) {
       const outerSegment = h.outerSegment && (h.range[0] > h.range[1] ? [...h.outerSegment].reverse() : h.outerSegment);
       // The modeled docking collar supplies the long part of the tunnel.
       const collarJoin = h.outer && outerSegment ? [edge(u,0),edge(v,0)].map((p,k) => mix(p,outerSegment[k],.105)) : null;
+      const throat = h.back && (h.range[0] > h.range[1] ? [...h.back].reverse() : h.back);
       aperture(faces,{...h,outerSegment:h.outer ? collarJoin : outerSegment},[edge(u,inner),edge(v,inner)],outward,room,
-        [edge(u,shared ? 0 : depth),edge(v,shared ? 0 : depth)]);
+        throat || [edge(u,shared ? 0 : depth),edge(v,shared ? 0 : depth)]);
       cursor = v;
     }
     add(cursor,1,floor,ceiling);
@@ -275,4 +288,95 @@ export function exteriorFaces(parts, rooms) {
     for (const planes of prisms) pieces = pieces.flatMap((piece) => subtractPrism(piece,planes));
     return pieces.map((vertices) => ({ ...f, vertices, source: part.id, textureVertices: f.vertices }));
   }));
+}
+
+// Each threshold owns a single flush strip. The adjacent cabin floor faces
+// are cut to its edge, so the strip and deck never share visible pixels.
+export function deckThresholds(portals, outer) {
+  const pending = [...portals, outer];
+  return pending.map((p) => {
+    const [a,b] = p.segment;
+    const t = norm(delta(b,a));
+    const n = [t[1],-t[0]];
+    const inside = p.outer ? 0 : -.15;
+    const outside = .15;
+    const outline = [offset(a,n,inside),offset(a,n,outside),offset(b,n,outside),offset(b,n,inside)];
+    const z = p.bottom ?? 0;
+    const planes = outline.map((point,i) => {
+      const tangent = norm(delta(outline[(i+1)%outline.length],point));
+      return (v) => cross2(tangent,delta(v.slice(0,2),point));
+    });
+    return {
+      id:p.id, rooms:p.outer ? [p.room] : [p.a,p.b], planes,
+      faces:plate(outline.map((q) => at(q,z)),outline.map((q) => at(q,z-.095)),
+        'threshold_tread','shutter_drum',.91),
+    };
+  });
+}
+
+export function pressureSeals(hatch, thickness) {
+  const [a,b] = hatch.segment;
+  const t = norm(delta(b,a));
+  const n = [t[1],-t[0]];
+  const middle = mix(a,b,.5);
+  const stripe = (p,w) => [offset(p,t,-w*.5),offset(p,t,w*.5)];
+  const top = hatch.height;
+  const bands = [
+    { segment:stripe(middle,.076), bottom:0, top },
+    { segment:[a,b], bottom:top-.093, top },
+    { segment:[a,b], bottom:0, top:.063 },
+    { segment:[a,offset(a,t,.081)], bottom:.035, top:top-.055 },
+    { segment:[offset(b,t,-.081),b], bottom:.035, top:top-.055 },
+  ];
+  // Compressible perimeter and center seals back the two staggered leaves
+  // while latched. They retract before either sliding rail leaves its stop.
+  return bands.flatMap(({ segment,bottom,top }) => {
+    const edge = (d) => ring(segment.map((p) => offset(p,n,d)),bottom,top);
+    return plate(edge(thickness*.22),edge(-thickness*.22),'pressure_gasket','shutter_drum',.73);
+  });
+}
+
+export function rollerShutter(window) {
+  const { segment, bottom, top } = window;
+  const [a,b] = segment;
+  const t = norm(delta(b,a));
+  const n = window.normal || [t[1],-t[0]];
+  const width = Math.hypot(...delta(b,a));
+  const to = (u,d,z) => at(offset(offset(a,t,u),n,d),z);
+  const slab = (x0,x1,d0,d1,z0,z1,material,edge = material) => plate(
+    [to(x0,d0,z0),to(x1,d0,z0),to(x1,d0,z1),to(x0,d0,z1)],
+    [to(x0,d1,z0),to(x1,d1,z0),to(x1,d1,z1),to(x0,d1,z1)],material,edge,
+  );
+  const sill = bottom-.004;
+  const axisZ = bottom-.057;
+  const axisD = -.053;
+  const radius = .066;
+  const roll = (u) => Array.from({length:10},(_,i) => {
+    const x = i*Math.PI/5;
+    return to(u,axisD+Math.cos(x)*radius,axisZ+Math.sin(x)*radius);
+  });
+  const fixed = plate(roll(-.019),roll(width+.019),'shutter_drum','shutter_drum',.88);
+  for (const x of [-.018,width-.014]) {
+    fixed.push(...slab(x,x+.035,-.089,-.011,sill,top+.009,'shutter_drum','brushed_panel'));
+    fixed.push(...slab(x-.011,x+.046,-.103,-.018,axisZ-.04,axisZ+.04,'shutter_drum','brushed_panel'));
+  }
+  const moving = [];
+  const height = top-sill;
+  const count = Math.ceil(height/.085);
+  for (let i = 0; i < count; i++) {
+    const z0 = sill+i*height/count;
+    const z1 = sill+(i+1)*height/count;
+    moving.push(...slab(.001,width-.001,-.071,-.049,z0,z1,'shutter_rib'));
+    moving.push(...slab(.002,width-.002,-.076,-.071,z1-.014,z1-.004,'shutter_drum'));
+  }
+  moving.push(...slab(0,width,-.084,-.046,top-.035,top+.006,'shutter_drum','brushed_panel'));
+  return { fixed,moving,height,cutZ:sill };
+}
+
+// Authored coordinates drive the footprint and collision. Project the same
+// station-dependent rake onto hull, chamber, camera, and moving shutters.
+export function rakePoint([x,y,z], rake) {
+  if (!rake) return [x,y,z];
+  const w = Math.max(0,Math.min(1,(x-rake.start)/(rake.end-rake.start)));
+  return [x + w*(rake.atDeck-rake.perMeter*z),y,z];
 }

@@ -34,7 +34,7 @@ button:focus-visible, #scene:focus-visible { outline:2px solid #fbae53; outline-
 <body>
 <header>
 <div><h1>Latchwing</h1><p>Utility salvage tender</p></div>
-<nav aria-label="Preview view"><button id="walk" aria-pressed="true">Walk aboard</button><button id="helm" aria-pressed="false">Helm view</button><button id="orbit" aria-pressed="false">Inspect hull</button></nav>
+<nav aria-label="Preview view"><button id="walk" aria-pressed="true">Walk aboard</button><button id="helm" aria-pressed="false">Helm view</button><button id="orbit" aria-pressed="false">Inspect hull</button><button id="shutters" hidden>Raise shutters</button></nav>
 </header>
 <div id="viewport"><canvas id="scene" width="320" height="180" tabindex="0" aria-label="Latchwing first-person 3D preview"></canvas><span id="crosshair" aria-hidden="true"></span></div>
 <div id="lower">
@@ -45,6 +45,6 @@ button:focus-visible, #scene:focus-visible { outline:2px solid #fbae53; outline-
 <div class="keys" aria-label="On-screen controls">
 <button data-held="w" aria-label="Move forward">↑</button><button data-held="s" aria-label="Move back">↓</button><button data-held="a" aria-label="Strafe left">↶</button><button data-held="d" aria-label="Strafe right">↷</button><button id="use">Use module</button>
 </div>
-<script type="module" src="demo.js?v=3"></script>
+<script type="module" src="demo.js?v=4"></script>
 </body>
 </html>

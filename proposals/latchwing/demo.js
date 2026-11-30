@@ -1,5 +1,5 @@
 // Standalone ship proposal viewer. Loads only the files in this folder.
-import { THICKNESS, chamberFaces, exteriorFaces, hatchLeaves, partFaces } from './structure.js?v=3';
+import { THICKNESS, chamberFaces, deckThresholds, exteriorFaces, hatchLeaves, partFaces, pressureSeals, rakePoint, rollerShutter } from './structure.js?v=4';
 const $ = (id) => document.getElementById(id);
 const canvas = $('scene');
 const plan = $('plan').getContext('2d');
@@ -12,10 +12,9 @@ const len = (v) => Math.hypot(...v);
 const unit = (v) => v.map((x) => x / (len(v) || 1));
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
 const lerp = (a, b, t) => a.map((n, i) => n + (b[i] - n) * t);
-const at = (a, z) => [a[0], a[1], z];
 
 async function load(name) {
-  const response = await fetch(`${name}?v=3`);
+  const response = await fetch(`${name}?v=4`);
   if (!response.ok) throw new Error(`Could not load ${name}`);
   return response.json();
 }
@@ -26,25 +25,33 @@ attribute vec2 aUV;
 attribute float aShade;
 uniform vec3 uEye,uRight,uUp,uForward,uOffset,uPivot;
 uniform vec2 uTurn;
+uniform vec4 uRake;
 varying vec2 uv;
 varying float shade;
+varying float worldZ;
 void main() {
   vec3 q = aPosition - uPivot;
   vec2 xy = vec2(q.x*uTurn.x - q.y*uTurn.y, q.x*uTurn.y + q.y*uTurn.x);
-  vec3 p = vec3(xy,q.z) + uPivot + uOffset - uEye;
+  vec3 world = vec3(xy,q.z) + uPivot + uOffset;
+  float slope = clamp((world.x-uRake.x)/(uRake.y-uRake.x),0.0,1.0);
+  world.x += slope * (uRake.z-uRake.w*world.z);
+  vec3 p = world - uEye;
   float z = dot(p,uForward);
   gl_Position = vec4(dot(p,uRight)*0.81,dot(p,uUp)*1.44,1.0008*z-0.13,z);
   uv = aUV;
   shade = aShade;
+  worldZ = world.z;
 }`;
 const FRAGMENT = `
 precision mediump float;
 varying vec2 uv;
 varying float shade;
+varying float worldZ;
 uniform sampler2D uTexture;
-uniform float uLight,uGlow,uAlpha;
+uniform float uLight,uGlow,uAlpha,uCut;
 uniform vec3 uTint;
 void main() {
+  if (worldZ < uCut) discard;
   vec3 c = texture2D(uTexture,uv).rgb;
   if (uAlpha < 0.99) c = mix(c,vec3(0.29,0.53,0.61),0.35);
   gl_FragColor = vec4(c * mix(shade*uLight,1.0,uGlow) * uTint,uAlpha);
@@ -78,7 +85,7 @@ function drawSky() {
   canvas.style.backgroundSize = '100% 100%';
 }
 
-function renderer(materials) {
+function renderer(materials, rake) {
   const gl = canvas.getContext('webgl', { alpha: true, antialias: false, premultipliedAlpha: false });
   if (!gl) throw new Error('WebGL is required for the preview');
   function shader(type, source) {
@@ -94,12 +101,14 @@ function renderer(materials) {
   gl.linkProgram(program);
   if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
   gl.useProgram(program);
+  const { start=0,end=1,atDeck=0,perMeter=0 } = rake || {};
+  gl.uniform4fv(gl.getUniformLocation(program,'uRake'),[start,end,atDeck,perMeter]);
   gl.enable(gl.DEPTH_TEST);
   gl.enable(gl.BLEND);
   gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   gl.viewport(0, 0, canvas.width, canvas.height);
   const loc = (s) => gl.getUniformLocation(program, 'u' + s);
-  const un = Object.fromEntries(['Eye', 'Right', 'Up', 'Forward', 'Offset', 'Pivot', 'Turn', 'Light', 'Glow', 'Alpha', 'Tint'].map((s) => [s, loc(s)]));
+  const un = Object.fromEntries(['Eye', 'Right', 'Up', 'Forward', 'Offset', 'Pivot', 'Turn', 'Light', 'Glow', 'Alpha', 'Cut', 'Tint'].map((s) => [s, loc(s)]));
   const attrs = ['Position', 'UV', 'Shade'].map((s) => gl.getAttribLocation(program, 'a' + s));
   attrs.forEach((a) => gl.enableVertexAttribArray(a));
 
@@ -170,9 +179,9 @@ function renderer(materials) {
     gl.uniform3fv(un.Forward, camera.forward);
     gl.uniform1f(un.Light, light);
     gl.uniform3fv(un.Tint, tint);
-    const batches = entries.flatMap(({ mesh, offset = [0,0,0], pivot = [0,0,0], turn = 0 }) => {
+    const batches = entries.flatMap(({ mesh, offset = [0,0,0], pivot = [0,0,0], turn = 0, cut = -50 }) => {
       const rotation = [Math.cos(turn), Math.sin(turn)];
-      return mesh.map((b) => ({ ...b, offset, pivot, rotation }));
+      return mesh.map((b) => ({ ...b, offset, pivot, rotation, cut }));
     });
     for (const transparent of [false, true]) {
       gl.depthMask(!transparent);
@@ -181,6 +190,7 @@ function renderer(materials) {
         gl.uniform3fv(un.Offset, b.offset);
         gl.uniform3fv(un.Pivot, b.pivot);
         gl.uniform2fv(un.Turn, b.rotation);
+        gl.uniform1f(un.Cut, b.cut);
         gl.uniform1f(un.Glow, tex.get(b.material).glow);
         gl.uniform1f(un.Alpha, tex.get(b.material).alpha);
         gl.bindTexture(gl.TEXTURE_2D, tex.get(b.material).image);
@@ -199,10 +209,6 @@ function renderer(materials) {
 
 function faceShade(n) {
   return 0.65 + Math.abs(n[0]) * 0.10 + Math.abs(n[1]) * 0.04 + Math.abs(n[2]) * 0.22;
-}
-
-function wall(a, b, bottom, top, material, shade, scale) {
-  return { material, shade, scale, vertices: [at(a, bottom), at(b, bottom), at(b, top), at(a, top)] };
 }
 
 function segmentRange(a, b, [p, q]) {
@@ -237,7 +243,8 @@ function cameraAt(eye, yaw, pitch) {
 async function main() {
   const [g, { materials }, controls] = await Promise.all(['geometry.json', 'materials.json', 'actions.json'].map(load));
   drawSky();
-  const gl = renderer(materials);
+  const gl = renderer(materials,g.canopyRake);
+  const fitted = (p) => rakePoint(p,g.canopyRake);
   const state = { ...controls.initial };
   const spawn = { ...g.spawn };
   const walker = { ...spawn, pitch: spawn.pitch || 0 };
@@ -249,6 +256,8 @@ async function main() {
     bottom: g.landmarks.outerHatchBottom ?? .12, top: g.landmarks.outerHatchHeight,
   };
   const openings = [...windows.map((p) => ({ ...p, window: true })), outer];
+  const thresholds = deckThresholds(g.portals,outer);
+  const helmView = { yaw: 0, pitch: -.16 };
   const roomEyes = Object.fromEntries(g.rooms.map((r) => {
     const center = r.outline.reduce((sum, [x,y]) => [sum[0]+x/r.outline.length,sum[1]+y/r.outline.length], [0,0]);
     return [r.id, [...center,r.floor+1.58]];
@@ -273,7 +282,7 @@ async function main() {
     coolant_gauge: ['coolant', {PRIMARY:'instruments_thermal', BYPASS:'instrument_diagnostic'}],
   };
   const furnishings = g.interior.filter((p) => !moving.has(p.id) && !panels[p.id]);
-  const aboard = { mesh: gl.build([...g.rooms.flatMap((room) => chamberFaces(room, g.portals, openings)), ...cabinFaces(furnishings)]) };
+  const aboard = { mesh: gl.build([...g.rooms.flatMap((room) => chamberFaces(room, g.portals, openings, thresholds)), ...thresholds.flatMap((p) => p.faces), ...cabinFaces(furnishings)]) };
   const cranes = {
     mesh: gl.build(g.interior.filter((p) => moving.has(p.id) && p.id.startsWith('gantry')).flatMap(partFaces)),
     offset: [0, 0, 0],
@@ -288,6 +297,7 @@ async function main() {
       [mode, { mesh: gl.build(cabinFaces([{ ...p, material }])) }]))];
   });
   const hatch = g.portals.find(isHatch);
+  const gaskets = { mesh: gl.build(pressureSeals(hatch,THICKNESS.pressureDoor)) };
   const doors = [
     { key: 'inner', progress: 0, parts: doorParts(hatch, THICKNESS.pressureDoor, 'brushed_panel') },
     { key: 'outer', progress: 0, parts: [] },
@@ -295,8 +305,11 @@ async function main() {
   function doorParts(p, width, material) {
     return hatchLeaves(p, width, material).map(({ faces, travel }) => ({ mesh: gl.build(faces), travel, offset: [0,0,0] }));
   }
-  const blinds = { mesh: gl.build(windows.filter((w) => w.room === 'cockpit').flatMap((w) =>
-    partFaces({ ...wall(...w.segment,w.bottom,w.top,'teal'), depth:.055,edgeMaterial:'terminal_trim' }))) };
+  const windowsWithShutters = windows.filter((w) => w.room === 'cockpit' && w.shutter !== false);
+  const shutterKits = windowsWithShutters.map(rollerShutter);
+  const rollerCassettes = { mesh: gl.build(shutterKits.flatMap((s) => s.fixed)) };
+  const louvers = shutterKits.map((s) => ({ mesh: gl.build(s.moving), cut: s.cutZ, height: s.height }));
+  let shutterProgress = 0;
   const passage = g.rooms.flatMap((room) => room.outline.flatMap((a, i) => {
     const b = room.outline[(i + 1) % room.outline.length];
     const holes = g.portals.filter((p) => p.a === room.id || p.b === room.id)
@@ -370,7 +383,7 @@ async function main() {
     let best = -Infinity, choice = null;
     for (const a of g.interactions) {
       if (a.room !== room.id) continue;
-      const delta = sub(a.point, camera.eye);
+      const delta = sub(fitted(a.point),camera.eye);
       const distance = len(delta);
       const facing = dot(unit(delta), camera.forward);
       const score = facing - .08 * distance;
@@ -409,6 +422,7 @@ async function main() {
     if (!reason) {
       const index = a.cycle.indexOf(state[a.state]);
       state[a.state] = a.cycle[(index + 1) % a.cycle.length];
+      if (id === 'shutters') refreshShutterButton();
     }
     recent = reason || `${a.label} · ${state[a.state]}`;
     $('message').textContent = recent;
@@ -416,11 +430,15 @@ async function main() {
 
   function renderPlan(room) {
     const [w,h] = [plan.canvas.width, plan.canvas.height];
-    const points = g.rooms.flatMap((r) => r.outline);
+    const onDeck = (x,y) => fitted([x,y,0]);
+    const points = g.rooms.flatMap((r) => r.outline.map((p) => onDeck(...p)));
     const bounds = [Math.min(...points.map((p) => p[0])), Math.min(...points.map((p) => p[1])),
       Math.max(...points.map((p) => p[0])), Math.max(...points.map((p) => p[1]))];
     const scale = Math.min((w-20)/(bounds[2]-bounds[0]), (h-14)/(bounds[3]-bounds[1]));
-    const map = (x,y) => [w/2+(x-(bounds[0]+bounds[2])/2)*scale, h/2+(y-(bounds[1]+bounds[3])/2)*scale];
+    const map = (x,y) => {
+      const [u,v] = onDeck(x,y);
+      return [w/2+(u-(bounds[0]+bounds[2])/2)*scale,h/2+(v-(bounds[1]+bounds[3])/2)*scale];
+    };
     plan.fillStyle = '#1c2929';
     plan.fillRect(0,0,w,h);
     for (const r of g.rooms) {
@@ -462,7 +480,11 @@ async function main() {
   }
 
   function look(dx, dy) {
-    if (mode === 'helm') return;
+    if (mode === 'helm') {
+      helmView.yaw = m(helmView.yaw + dx,-1.15,1.15);
+      helmView.pitch = m(helmView.pitch + dy,-.61,.41);
+      return;
+    }
     const c = mode === 'walk' ? walker : orrery;
     c.yaw += dx;
     c.pitch = m(c.pitch + dy, mode === 'walk' ? -1.24 : -.9, 1.24);
@@ -475,11 +497,18 @@ async function main() {
     $('walk').setAttribute('aria-pressed', String(view === 'walk'));
     $('orbit').setAttribute('aria-pressed', String(view === 'orbit'));
     $('helm').setAttribute('aria-pressed', String(view === 'helm'));
+    refreshShutterButton();
     $('controls').textContent = view === 'walk'
       ? 'WASD to walk · Arrow keys or drag to look · E to use a module'
-      : view === 'orbit' ? 'Drag or use arrows to orbit · Scroll to zoom' : 'E to cycle instrument pages · Walk aboard to leave the chair';
+      : view === 'orbit' ? 'Drag or use arrows to orbit · Scroll to zoom' : 'Drag or use arrows to look · E to cycle instrument pages';
     lastHint = '';
     $('hint').textContent = '';
+  }
+
+  function refreshShutterButton() {
+    const button = $('shutters');
+    button.hidden = mode !== 'helm';
+    button.textContent = state.shutters === 'OPEN' ? 'Raise shutters' : 'Lower shutters';
   }
 
   addEventListener('keydown', (e) => {
@@ -512,6 +541,10 @@ async function main() {
   $('walk').addEventListener('click', () => setMode('walk'));
   $('orbit').addEventListener('click', () => setMode('orbit'));
   $('helm').addEventListener('click', () => setMode('helm'));
+  $('shutters').addEventListener('click', () => {
+    state.shutters = state.shutters === 'OPEN' ? 'CLOSED' : 'OPEN';
+    refreshShutterButton();
+  });
   $('use').addEventListener('click', operate);
   for (const button of document.querySelectorAll('[data-held]')) {
     const key = button.dataset.held;
@@ -539,17 +572,26 @@ async function main() {
     }
     collarDoor.turn = -1.60 * doors[1].progress;
     const movingDoors = [...doors[0].parts,collarDoor];
+    if (doors[0].progress < .012 && state.inner === 'CLOSED') movingDoors.push(gaskets);
+    shutterProgress = m(shutterProgress + dt*1.45*(state.shutters === 'CLOSED' ? 1 : -1),0,1);
+    const shutters = [rollerCassettes];
+    if (shutterProgress > 0) {
+      for (const slats of louvers) {
+        slats.offset = [0,0, -(1-shutterProgress)*slats.height];
+        shutters.push(slats);
+      }
+    }
     if (mode === 'orbit') {
       const { yaw,pitch,distance,target } = orrery;
       const eye = [target[0]+distance*Math.cos(yaw)*Math.cos(pitch),target[1]+distance*Math.sin(yaw)*Math.cos(pitch),target[2]+distance*Math.sin(pitch)];
-      gl.frame(cameraAt(eye,yaw+Math.PI,-pitch),[hull,aboard,...movingDoors],1.14,[1,.98,.93]);
+      gl.frame(cameraAt(eye,yaw+Math.PI,-pitch),[hull,aboard,...movingDoors,...shutters],1.14,[1,.98,.93]);
       $('position').textContent = 'Exterior inspection';
       $('message').textContent = 'Salvage jaw · service spine · twin drive nacelles';
     } else {
       const z = (room?.floor ?? 0) + 1.58;
       const camera = mode === 'helm'
-        ? cameraAt(g.landmarks.pilotEye, 0, -.16)
-        : cameraAt([walker.x,walker.y,z],walker.yaw,walker.pitch);
+        ? cameraAt(fitted(g.landmarks.pilotEye),helmView.yaw,helmView.pitch)
+        : cameraAt(fitted([walker.x,walker.y,z]),walker.yaw,walker.pitch);
       selected = mode === 'walk' ? target(camera,room) : null;
       const light = { WORK: 1.23, WATCH: .98, NIGHT: .58 }[state.lighting] * (state.bus === 'AUX' ? .8 : 1);
       const tint = state.lighting === 'NIGHT' ? [1,.77,.61] : [1,.98,.93];
@@ -557,8 +599,7 @@ async function main() {
       craneOffset += (({ PARKED:travel.from, INBOARD:travel.to * .45, OUTBOARD:travel.to }[state.crane])-craneOffset)*Math.min(1,dt*4);
       cranes.offset[travel.axis === 'x' ? 0 : 1] = craneOffset;
       jaws.offset[1] = state.clamp === 'RELEASED' ? -.15 : 0;
-      const entries = [hull,aboard,cranes,jaws,...movingDoors,...panelMeshes.map(([key, modes]) => modes[state[key]])];
-      if (state.shutters === 'CLOSED') entries.push(blinds);
+      const entries = [hull,aboard,cranes,jaws,...movingDoors,...shutters,...panelMeshes.map(([key, modes]) => modes[state[key]])];
       for (const a of g.interactions) entries.push(lamps[a.id][interlock(a.action) ? 1 : 0]);
       gl.frame(camera,entries,light,tint);
       const title = mode === 'helm' ? 'Flight blister · seated' : room?.name || 'Aboard Latchwing';
@@ -583,7 +624,7 @@ async function main() {
 
   $('message').textContent = recent;
   // Read-only values for preview acceptance checks and screenshots.
-  window.latchwing = () => ({ mode, room: findRoom(walker.x, walker.y)?.id, x: walker.x, y: walker.y, yaw: walker.yaw, target: selected?.action, mapHeading: [Math.cos(walker.yaw), Math.sin(walker.yaw)], state: { ...state } });
+  window.latchwing = () => ({ mode, room: findRoom(walker.x, walker.y)?.id, x: walker.x, y: walker.y, yaw: walker.yaw, target: selected?.action, shutterProgress, mapHeading: [Math.cos(walker.yaw), Math.sin(walker.yaw)], state: { ...state } });
   requestAnimationFrame(paint);
 }
 
