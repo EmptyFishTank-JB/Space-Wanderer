@@ -45,51 +45,46 @@ function extents(im) {
 
 /**
  * The quarter view: the figure turned by phi (rad) from the front toward its left (pi/4 front-left, 3pi/4 back-left).
- * A row's section is an ellipse R wide (the front's) and D deep (the side's); a point on it at angle t (0 its front,
- * pi/2 its left, pi its back) lands at x = R sin t cos phi - D cos t sin phi, seen where cos(t - phi) > 0. Its color:
- * from the front (t near 0), the side (near pi/2) or the back (near pi), whichever's nearest.
+ * Each row's section is an ellipse R wide (as the front, or the back, shows it) and D deep (as the side does); a point
+ * on it at angle t (0 its front, pi/2 its left, pi its back) lands at x = R sin t cos phi - D cos t sin phi, which is
+ * A sin(t - d). So each column of the picture is one point of the section, t = d + asin(x / A), exactly: none
+ * missed, none twice. Its color: the body's from the picture nearest the turn (the front, or the back) wherever that
+ * sees it, else from the side; the head's (above the shoulders), on the front quarters, from whichever of the three
+ * sees that part of it most squarely, so it turns its snout.
  */
-function quarter(F, S, B, phi, W, H, mode = 'hybrid') {
+function quarter(F, S, B, phi, W, H) {
   const eF = extents(F), eS = extents(S), eB = extents(B), out = new Int16Array(W * H).fill(-1), cx = W / 2;
   const at = (im, x, y) => (x >= 0 && x < im.w && y >= 0 && y < im.h ? im.px[y * im.w + x] : -1);
-  const N = 240, headRows = H - Math.round(F.h * 0.7); // (the shoulders: about three tenths of the way down)
+  const half = (e, im, y) => (y >= 0 && y < im.h ? e.half[y] : 0);
+  const TAU = 2 * Math.PI, wrap = (t) => ((t % TAU) + TAU) % TAU, off = (t, c) => Math.abs(Math.atan2(Math.sin(t - c), Math.cos(t - c)));
+  const back = phi > Math.PI / 2, headRows = H - Math.round(F.h * 0.7); // (the shoulders: about three tenths of the way down)
+  // the body one section, as wide and deep as its widest row: every row of it turns alike, so what runs straight down
+  // the picture (an arm, a leg, the tabard's edge) stays straight
+  const widest = (e, im, dy, y0, y1) => { let m = 0; for (let y = y0; y < y1; y++) m = Math.max(m, half(e, im, y - dy)); return m; };
+  const region = (y0, y1) => ({ RF: widest(eF, F, H - F.h, y0, y1), RB: widest(eB, B, H - B.h, y0, y1), D: widest(eS, S, H - S.h, y0, y1) });
+  const body = region(headRows, H);
   for (let y = 0; y < H; y++) {
     const yF = y - (H - F.h), yS = y - (H - S.h), yB = y - (H - B.h);
-    const R = Math.max(yF >= 0 && yF < F.h ? eF.half[yF] : 0, yB >= 0 && yB < B.h ? eB.half[yB] : 0), D = yS >= 0 && yS < S.h ? eS.half[yS] : 0;
+    if (half(eF, F, yF) <= 0 && half(eB, B, yB) <= 0 && half(eS, S, yS) <= 0) continue;
+    // (the head row by row, so its profile follows each row's own shape)
+    const inHead = y < headRows, { RF, RB, D } = inHead ? { RF: half(eF, F, yF), RB: half(eB, B, yB), D: half(eS, S, yS) } : body;
+    const R = (back ? RB : RF) || Math.max(RF, RB);
     if (R <= 0 && D <= 0) continue;
-    // the visible half of the section, sampled finely, each sample's screen column and its source
-    let best = new Float32Array(W).fill(1e9);
-    for (let i = 0; i <= N; i++) {
-      const t = phi - Math.PI / 2 + (Math.PI * i) / N;
-      const x = R * Math.sin(t) * Math.cos(phi) - D * Math.cos(t) * Math.sin(phi);
-      const col = Math.floor(cx + x);
-      if (col < 0 || col >= W) continue;
-      // the source that sees this part of the body most squarely
-      const tt = ((t % (2 * Math.PI)) + 2 * Math.PI) % (2 * Math.PI);
-      const dFront = Math.min(tt, 2 * Math.PI - tt), dSide = Math.abs(tt - Math.PI / 2), dBack = Math.abs(tt - Math.PI);
-      let v;
-      // (hybrid: the head, above the shoulders, from all three, so it turns its snout; the body below wrapped from one)
-      if (mode === 'single' || (mode === 'hybrid' && y >= headRows)) {
-        // from the one picture nearest the turn, wrapped round its own section (the front for the front quarters, the back for the back's)
-        const back = phi > Math.PI / 2, s0 = Math.max(-1, Math.min(1, Math.sin(t)));
-        if (back ? Math.cos(t) > 0.02 : Math.cos(t) < -0.02) continue;
-        v = back ? at(B, Math.floor(eB.c - eB.half[yB] * s0), yB) : at(F, Math.floor(eF.c + eF.half[yF] * s0), yF);
-      } else if (dFront <= dSide && dFront <= dBack) v = at(F, Math.floor(eF.c + eF.half[yF] * Math.sin(t)), yF);
-      else if (dSide <= dBack) v = at(S, Math.floor(eS.c - eS.half[yS] * Math.cos(t)), yS);
-      else v = at(B, Math.floor(eB.c - eB.half[yB] * Math.sin(t)), yB);
-      // (of the samples landing on a column, the one facing the eye most: nearest the turn's own angle)
-      const facing = Math.abs(Math.atan2(Math.sin(t - phi), Math.cos(t - phi)));
-      if (v >= 0 && facing < best[col]) { best[col] = facing; out[y * W + col] = v; }
+    const a = R * Math.cos(phi), b = D * Math.sin(phi), A = Math.hypot(a, b), d = Math.atan2(b, a);
+    if (A < 0.5) continue;
+    for (let col = Math.max(0, Math.floor(cx - A)); col <= Math.min(W - 1, Math.ceil(cx + A)); col++) {
+      const xs = (col + 0.5 - cx) / A;
+      if (Math.abs(xs) > 1) continue;
+      const t = wrap(d + Math.asin(xs));
+      let src;
+      if (inHead && !back) { const o = [off(t, 0), off(t, Math.PI / 2), off(t, Math.PI)]; src = o[0] <= o[1] && o[0] <= o[2] ? 'F' : o[1] <= o[2] ? 'S' : 'B'; }
+      else if (inHead) src = Math.cos(t) <= 0 ? 'B' : 'S';
+      else if (back ? Math.cos(t) > 0 : Math.cos(t) < 0) continue; // (the body: only what the front, or the back, sees of it)
+      else src = back ? 'B' : 'F';
+      const v = src === 'F' ? at(F, Math.floor(eF.c + RF * Math.sin(t)), yF) : src === 'B' ? at(B, Math.floor(eB.c - RB * Math.sin(t)), yB) : at(S, Math.floor(eS.c - D * Math.cos(t)), yS);
+      if (v >= 0) out[y * W + col] = v;
     }
   }
-  // fill the gaps the sampling left inside a row (two texels at most), and a texel missing between the rows above and below
-  for (let y = 0; y < H; y++) for (let x = 1; x < W - 2; x++) {
-    const k = y * W + x;
-    if (out[k] >= 0 || out[k - 1] < 0) continue;
-    if (out[k + 1] >= 0) out[k] = out[k - 1];
-    else if (out[k + 2] >= 0) { out[k] = out[k - 1]; out[k + 1] = out[k + 2]; }
-  }
-  for (let y = 1; y < H - 1; y++) for (let x = 0; x < W; x++) { const k = y * W + x; if (out[k] < 0 && out[k - W] >= 0 && out[k + W] >= 0) out[k] = out[k - W]; }
   return { w: W, h: H, px: out };
 }
 
@@ -102,17 +97,17 @@ function place(im, W, H) {
 
 const built = new Map();
 /** The sheet's eight views, standing: [view] → { w, h, px }. Built once per sheet. */
-export function sheetViews(sheet, mode = 'hybrid') {
-  let v = built.get(`${sheet.id}:${mode}`);
+export function sheetViews(sheet) {
+  let v = built.get(sheet.id);
   if (v) return v;
   const F = decode(sheet, sheet.views.front), S = decode(sheet, sheet.views.side), B = decode(sheet, sheet.views.back);
   const H = Math.max(F.h, S.h, B.h) + 2;
   const W0 = Math.max(F.w, S.w, B.w), W = Math.ceil((W0 + 8) / 2) * 2;
   const front = place(F, W, H), back = place(B, W, H), left = place(S, W, H);
-  const fl = quarter(F, S, B, Math.PI / 4, W, H, mode), bl = quarter(F, S, B, (3 * Math.PI) / 4, W, H, mode);
+  const fl = quarter(F, S, B, Math.PI / 4, W, H), bl = quarter(F, S, B, (3 * Math.PI) / 4, W, H);
   // 0 front, 1 front-left, 2 its left, 3 back-left, 4 back, 5 back-right, 6 its right, 7 front-right
   v = [front, fl, left, bl, back, mirror(bl), mirror(left), mirror(fl)];
-  built.set(`${sheet.id}:${mode}`, v);
+  built.set(sheet.id, v);
   return v;
 }
 /** The picture's size: every view the same. */
