@@ -5,8 +5,12 @@
 // harder, a navigator resolves the scanner's signals faster and finds a little
 // fuel on every jump. A ship takes as many as it has berths for (the survey
 // ship three, the Courser one, in its cabin; the Kestrel none); the rest wait
-// aboard the survey ship, and are still paid their share. Pure: no DOM.
+// aboard the survey ship, and are still paid their share. Some are of the
+// other peoples (src/aliens/): their own names and looks, their pitch in their
+// own dialect. Pure: no DOM.
 import { hash, strHash } from '../render/gfx.js';
+import { alienOf, lookOf, SPECIES } from '../aliens/alien.js';
+import { say } from '../aliens/speech.js';
 
 export const CREW_ROLES = {
   engineer: { name: 'Engineer', text: 'Mends the hull in flight, a little at a time, up to most of it.' },
@@ -44,11 +48,18 @@ export function crewBoard(seed, portId, mt) {
     const skill = Math.min(3, Math.floor(hash(h, 2) ** 1.6 * 4));
     const name = `${FIRST[Math.floor(hash(h, 3) * FIRST.length)]} ${LAST[Math.floor(hash(h, 4) * LAST.length)]}`;
     const fee = feeOf(skill), share = shareOf(skill), roleName = CREW_ROLES[role].name, skillName = SKILLS[skill];
-    return {
+    const lines = [...PITCH[role], `${skillName} ${roleName.toLowerCase()}. ${fee.toLocaleString('en-US')} cr to sign on, ${share}% of what you make after. The crew board's in the lounge.`];
+    const c = {
       id: `crew-${h.toString(36)}`, name, role, roleName, skill, skillName, fee, share,
       look: { skin: SKINS[Math.floor(hash(h, 5) * SKINS.length)], hair: HAIRS[Math.floor(hash(h, 6) * HAIRS.length)], top: COLORS[role], bottom: [50, 52, 60], shoes: [40, 36, 32] },
-      lines: [...PITCH[role], `${skillName} ${roleName.toLowerCase()}. ${fee.toLocaleString('en-US')} cr to sign on, ${share}% of what you make after. The crew board's in the lounge.`],
+      lines,
     };
+    // four in ten of another people: their own name and look, and the pitch in their own dialect
+    if (hash(h, 30) < 0.4) {
+      const a = alienOf(strHash(`${h}:alien`), { role: 'crew' });
+      Object.assign(c, { name: a.name, alien: a, look: lookOf(a), species: SPECIES[a.species].name, lines: lines.map((l, k) => say(a.dialect, l, a.seed, k)) });
+    }
+    return c;
   });
 }
 

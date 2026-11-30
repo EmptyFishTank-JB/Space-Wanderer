@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Alien Gallery (dev)</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #14161b; color: #9fb4c8; font: 12px ui-monospace, Menlo, monospace; }
+    h2 { font-size: 13px; font-weight: normal; margin: 22px 0 2px; color: #cfe; }
+    p.lore { margin: 0 0 8px; color: #7f95a6; max-width: 110ch; }
+    .who { display: flex; align-items: flex-end; gap: 14px; margin: 8px 0 12px; flex-wrap: wrap; }
+    .strip { display: flex; align-items: flex-end; gap: 4px; background: #2a2e36; padding: 6px; border-radius: 4px; }
+    .strip canvas { image-rendering: pixelated; display: block; }
+    .card { width: 300px; }
+    .card b { color: #dfe; font-weight: normal; }
+    .card i { color: #c9b88a; font-style: normal; display: block; margin-top: 3px; }
+    .legend { color: #5f7484; }
+  </style>
+</head>
+<body>
+  <p>Developer gallery: each species, a few of its people (drawn from seeds), standing in all eight views (front, front-left, left, back-left, back, back-right, right, front-right), then walking seen from the side. Add <code>?n=6</code> for more of each, <code>&amp;seed=100</code> for others, <code>&amp;scale=4</code>.</p>
+  <div id="gallery"></div>
+  <script type="module" src="../src/dev/aliens.js"></script>
+</body>
+</html>

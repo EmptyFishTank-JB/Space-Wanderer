@@ -47,7 +47,7 @@ function visit(name, lane, h) {
  * The concourse's walkers: n of them, each { role: 'walker', name, sub, look, lines, route: [[x, y, wait], ...]
  * (a loop), legs (its timing), cycle (s), phase (s), speed (m/s) }. looks: a function from a hash key to a look.
  */
-export function walkersFor(station, seed = 0, n = 8, looks = null, names = null) {
+export function walkersFor(station, seed = 0, n = 8, looks = null, names = null, aliens = null) {
   const h0 = strHash(`${seed}:${station.id}:walkers`), out = [];
   const places = Object.keys(PLACES);
   for (let i = 0; i < n; i++) {
@@ -60,11 +60,15 @@ export function walkersFor(station, seed = 0, n = 8, looks = null, names = null)
     const legs = timing(route, speed);
     let r = hash(h, 5), role = ROLES[0][0];
     for (const [nm, w] of ROLES) { if (r < w) { role = nm; break; } r -= w; }
-    out.push({
+    const al = aliens ? aliens(h) : null; // one of the other peoples (src/aliens/), or null: a human
+    const q = {
       id: `walker-${i}`, role: 'walker', name: names ? names(h) : `Walker ${i + 1}`, sub: `${role} · passing through`, info: '',
       look: looks ? looks(h) : null, lines: [WALKER_LINES[Math.floor(hash(h, 6) * WALKER_LINES.length)], WALKER_LINES[Math.floor(hash(h, 8) * WALKER_LINES.length)]],
       route, legs, cycle: legs.length ? legs[legs.length - 1].t1 : 1, phase: hash(h, 9) * 600, speed, room: 'cc_hall', at: [route[0][0], route[0][1], 0], facing: 1,
-    });
+    };
+    // (theirs: their name, who they are, what they say; they walk at their own pace, the tall ones longer in the stride)
+    if (al) Object.assign(q, { name: al.name, sub: `${al.species[0].toUpperCase()}${al.species.slice(1)} · passing through`, info: '', lines: al.lines.slice(0, 2), alien: al, look: al.look || q.look });
+    out.push(q);
   }
   return out;
 }
