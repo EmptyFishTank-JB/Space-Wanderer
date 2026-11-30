@@ -13,7 +13,7 @@
 import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum } from './world3d.js';
 import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -665,7 +665,7 @@ export class SpaceRenderer {
     const loc = (v) => [v3.dot(v, fr.f), v3.dot(v, fr.r), v3.dot(v, fr.u)];
     R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
     const L = loc(v3.norm(v3.mul(fr.c, -1)));
-    const inside = q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.R * 0.92 && Math.abs(q[2]) < STATION.R * 0.92;
+    const inside = inDrum(q, 4); // (the drum's octagon: a box round it would count you inside beside its diagonal faces, and draw the hangar there instead of the hull)
     const front = q[0] > STATION.L / 2;
     const blink = Math.sin(t * 4) > 0;
     const TX = stationTextures();

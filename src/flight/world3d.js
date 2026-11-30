@@ -226,8 +226,8 @@ export function stationClear(q, e = [20, 20, 20], type = 'drum') {
   if (x > hangar.x[1] - ex - 1 && inSlot) return true;
   return x > hangar.x[0] + ex && x < hangar.x[1] - ex && y > hangar.y[0] + ey && y < hangar.y[1] - ey && z > hangar.z[0] + ez && z < hangar.z[1] - ez;
 }
-/** Inside the drum's outline, between its faces (the hangar, the tunnel, or the hull itself). */
-export const inDrum = (q) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.abs(q[1]) < STATION.R * 0.92 && Math.abs(q[2]) < STATION.R * 0.92;
+/** Inside the drum's outline, between its faces (the hangar, the tunnel, or the hull itself): its octagon, not a box round it (a box takes in 340 m beyond its diagonal faces). */
+export const inDrum = (q, m = 0) => q[0] < STATION.L / 2 && q[0] > -STATION.L / 2 && Math.max(Math.abs(q[1]), Math.abs(q[2]), (Math.abs(q[1]) + Math.abs(q[2])) * Math.SQRT1_2) < STATION.R * Math.cos(Math.PI / 8) - m;
 export const inHangar = (q) => q[0] > STATION.hangar.x[0] && q[0] < STATION.L / 2 && Math.abs(q[1]) < STATION.hangar.y[1] && Math.abs(q[2]) < STATION.hangar.z[1];
 
 /** Pads with someone else's ship on them (never assigned), and the pads kept for you (traffic uses the rest). */
