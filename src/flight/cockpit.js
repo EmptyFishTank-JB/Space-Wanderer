@@ -1,4 +1,4 @@
-// The cockpits of the shipyard's ships, in 3D round the pilot's eye (m: x
+// The cockpits of the shipyard's ships (the Kestrel's, the Courser's, the Linnet's), in 3D round the pilot's eye (m: x
 // fore, y starboard, z up, from the eye): a canopy of several panes held by
 // struts, and a console under it with its screens, side walls and sills. Not a
 // picture over the view but part of the ship, so it turns with it and stays
@@ -98,9 +98,42 @@ function courser() {
   return out;
 }
 
+/** The Linnet's cockpit: a narrow tub under a bubble canopy (clear ahead, one rib over your head to a hoop behind it), a small console with one screen and two dials. */
+function linnet() {
+  const out = [], frame = [150, 134, 96], dash = [58, 58, 56], wall = [92, 86, 72], trim = [60, 120, 92];
+  const X = 1.0;
+  // the console: short and close, its top sloping toward you, its face falling to your knees
+  const edge = [[-0.5, -0.12], [-0.26, -0.2], [0, -0.225], [0.26, -0.2], [0.5, -0.12]];
+  for (let i = 0; i + 1 < edge.length; i++) {
+    const [y0, z0] = edge[i], [y1, z1] = edge[i + 1];
+    quad(out, [at(y0, z0, X * 0.8), at(y1, z1, X * 0.8), at(y1, z1 - 0.12, X * 0.58), at(y0, z0 - 0.12, X * 0.58)], dash, 'panel');
+    quad(out, [at(y0, z0 - 0.12, X * 0.58), at(y1, z1 - 0.12, X * 0.58), at(y1, -0.9, X * 0.46), at(y0, -0.9, X * 0.46)], [40, 40, 40], 'panel');
+    tube(out, at(y0, z0, X * 0.8), at(y1, z1, X * 0.8), 0.026, trim);
+  }
+  const sTop = (y0, y1, zT, zB, x0, x1) => [at(y0, zT, x0), at(y1, zT, x0), at(y1, zB, x1), at(y0, zB, x1)];
+  screen(out, sTop(-0.13, 0.13, -0.215, -0.31, 0.78, 0.62), [150, 230, 170], 3, 4); // the one screen, in the middle
+  // two round dials either side of it: a dark face, a glowing needle
+  for (const s of [-1, 1]) {
+    const c = at(0.3 * s, -0.24, 0.7), r = 0.045, ring = Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return [c[0] - Math.sin(a) * r * 0.5, c[1] + Math.cos(a) * r, c[2] + Math.sin(a) * r]; });
+    for (let k = 0; k < 8; k++) out.push({ pts: [c, ring[k], ring[(k + 1) % 8]], c: [18, 22, 20], kind: 'screen' });
+    const tip = [c[0] - 0.012, c[1] + r * 0.8 * s, c[2] + r * 0.5];
+    out.push({ pts: [[c[0] + 0.002, c[1] - 0.004, c[2]], tip, [c[0] + 0.002, c[1] + 0.004, c[2] + 0.004]], c: s < 0 ? [255, 190, 90] : [140, 230, 255], kind: 'glow' });
+  }
+  // the bubble: clear glass ahead, one rib from over your head back to a hoop behind you, the sills either side
+  const rib = Array.from({ length: 6 }, (_, k) => { const t = 1.15 + (k / 5) * (Math.PI / 2 + 0.35 - 1.15); return [0.82 * Math.cos(t), 0, -0.2 + 0.56 * Math.sin(t)]; });
+  for (let k = 0; k + 1 < rib.length; k++) tube(out, rib[k], rib[k + 1], 0.026, frame);
+  const hoop = Array.from({ length: 9 }, (_, k) => { const u = (k / 8) * Math.PI; return [-0.2, 0.56 * Math.cos(u), -0.12 + 0.48 * Math.sin(u)]; });
+  for (let k = 0; k + 1 < hoop.length; k++) tube(out, hoop[k], hoop[k + 1], 0.035, frame);
+  for (const s of [-1, 1]) {
+    tube(out, at(0.5 * s, -0.12, 0.8), [-0.2, 0.56 * s, -0.12], 0.05, frame); // the sill, back to the hoop
+    quad(out, [at(0.5 * s, -0.12, 0.8), [-0.2, 0.58 * s, -0.14], [-0.2, 0.58 * s, -0.75], at(0.5 * s, -0.9, 0.5)], wall, 'panel');
+  }
+  return out;
+}
+
 const cache = new Map();
 /** A cockpit by its ship type's cockpit id: [{ pts (m, from the eye), c, kind ('frame' | 'panel' | 'screen' | 'glow'), n? }]. */
 export function cockpitMesh(id) {
-  if (!cache.has(id)) cache.set(id, id === 'kestrel' || id === 'linnet' ? kestrel() : id === 'courser' ? courser() : []); // (the Linnet's is the Kestrel's canopy: Halvard Yards builds both)
+  if (!cache.has(id)) cache.set(id, id === 'kestrel' ? kestrel() : id === 'courser' ? courser() : id === 'linnet' ? linnet() : []);
   return cache.get(id);
 }

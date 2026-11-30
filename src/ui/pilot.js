@@ -1470,11 +1470,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
   }
   // ───────── a payment plan: interest, reminders, and in default the recovery agents ─────────
+  /** The plan's clock: real time (s), whether you're playing or not. A plan opened on the game's clock is moved onto it. */
+  const wallNow = () => Date.now() / 1000;
+  function planClock() {
+    const plan = profile.plan, t = wallNow();
+    if (plan && !plan.real) { const d = t - session.scene.mt; plan.opened += d; plan.due += d; plan.accrued += d; plan.real = true; }
+    return t;
+  }
   /** Each frame: interest by the day, the creditors' reminders, and past the due date, a team sent after you (never onto a pad). */
   function planStep(dt) {
     const plan = profile.plan;
     if (!plan) return;
-    const mt = session.scene.mt;
+    const mt = planClock();
     if (accrue(plan, mt)) save();
     const msg = reminder(profile, mt);
     if (msg) { comm(`${plan.issuer.name} Finance`, msg); if (planState(profile, mt).state === 'overdue') say('Payment plan overdue: recovery agents are coming for the ship', 5); save(); }
@@ -1543,7 +1550,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   /** Your ship broken up: the insurer pulls you out, at a price; unless you're in default on a payment plan, and the creditors take everything back. */
   function destroyed() {
-    if (profile.plan && planState(profile, session.scene.mt).state === 'overdue') return repossessed();
+    if (profile.plan && planState(profile, planClock()).state === 'overdue') return repossessed();
     const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, rebuyOf(shipType(), PRICES.rebuy));
     profile.credits -= fee;
     const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
@@ -1839,7 +1846,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.kit = [K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
       o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t;
     }
-    if (profile.plan) { const st = planState(profile, session.scene.mt); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
+    if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
     o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
     if (session.zone && session.fights && session.fights[session.zone.id]) {
@@ -1975,7 +1982,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function yardRows() {
     const rows = [];
     if (profile.plan) {
-      const st = planState(profile, session.scene.mt), days = Math.max(0, st.left / PLAN_DAY);
+      const st = planState(profile, planClock()), days = Math.max(0, st.left / PLAN_DAY);
       rows.push({ key: 'pay', kind: 'pay', type: typeOf(profile.plan.typeId), label: `Your plan: ${profile.plan.name} (${profile.plan.issuer.name})`, right: `${st.owed.toLocaleString('en-US')} cr · ${st.state === 'overdue' ? 'overdue' : `${days < 1 ? days.toFixed(1) : Math.ceil(days)}d`}`, col: st.state === 'ok' ? [240, 214, 150] : [255, 110, 90] });
     }
     for (const t of FOR_SALE) {
@@ -2010,7 +2017,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
     const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
-    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: sc.mt, preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   function describeIn(sc, it) {
@@ -2398,12 +2405,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         else if (profile.credits < q.down) note(`Not enough for the down payment: ${q.down.toLocaleString('en-US')} cr`);
         else if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
           panel.confirm = null;
-          const msg = buyOnPlan(profile, it.type.id, { ...portHere(), name: svc.port.name, faction: svc.port.faction }, session.scene.mt);
+          const msg = buyOnPlan(profile, it.type.id, { ...portHere(), name: svc.port.name, faction: svc.port.faction }, wallNow());
+          if (profile.plan) profile.plan.real = true;
           note(msg.split('. ')[0]);
           if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. ${q.owed.toLocaleString('en-US')} cr owed, ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days. Do not make us come and find you.`); }
         } else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again: ${q.down.toLocaleString('en-US')} cr down, ${q.owed.toLocaleString('en-US')} cr owed at ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days to pay`); }
       } else if (it && k === 'Enter' && it.kind === 'pay') {
-        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(payPlan(profile, session.scene.mt)); sound.play('beep', { k: 0.6 }); save(); panel.sel = 0; }
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(payPlan(profile, planClock())); sound.play('beep', { k: 0.6 }); save(); panel.sel = 0; }
         else if (profile.credits <= 0) note('Nothing to pay with');
         else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to pay ${Math.min(profile.credits, profile.plan.owed).toLocaleString('en-US')} cr toward the plan`); }
       } else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }

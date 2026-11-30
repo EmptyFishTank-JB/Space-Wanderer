@@ -18,6 +18,7 @@ export const CLASSES = [
   // the shipyard's own, flown by others
   { id: 'kestrel', name: 'Kestrel', role: 'patrol', len: 38, wid: 34, hgt: 12, tint: [92, 96, 106] },
   { id: 'courser', name: 'Courser', role: 'courier', len: 28, wid: 38, hgt: 9, tint: [196, 188, 164] },
+  { id: 'linnet', name: 'Linnet', role: 'courier', len: 18, wid: 17, hgt: 5, tint: [176, 156, 100] },
 ];
 const ADJ = ['Quiet', 'Second', 'Patient', 'Late', 'Small', 'Lucky', 'Long', 'Bright', 'Honest', 'Far', 'Slow', 'Brave', 'Gray', 'Kind', 'Last', 'Steady', 'Wandering', 'Early'];
 const NOUN = ['Ledger', 'Thought', 'Harvest', 'Margin', 'Kettle', 'Promise', 'Errand', 'Compass', 'Lantern', 'Anchor', 'Sparrow', 'Ration', 'Harbor', 'Orchard', 'Verdict', 'Bargain', 'Remedy', 'Tide'];

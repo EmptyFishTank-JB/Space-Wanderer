@@ -275,7 +275,7 @@ export function roverMesh() {
 // ───────── a visiting ship, by class: a lofted wedge, a lit canopy, engines that glow ─────────
 const npcCache = new Map();
 export function npcMesh(cls) {
-  if (cls.id === 'kestrel' || cls.id === 'courser') return shipTypeMesh(cls.id); // the shipyard's own ships, flown by others
+  if (cls.id === 'kestrel' || cls.id === 'courser' || cls.id === 'linnet') return shipTypeMesh(cls.id); // the shipyard's own ships, flown by others
   let out = npcCache.get(cls.id);
   if (out) return out;
   out = [];
