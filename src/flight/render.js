@@ -669,8 +669,9 @@ export class SpaceRenderer {
     const front = q[0] > STATION.L / 2;
     const blink = Math.sin(t * 4) > 0;
     const TX = stationTextures();
-    for (const p of stationMesh()) {
-      if (p.both) { if (!inside && !front) continue; } // the tunnel: from inside, and through the slot
+    for (const p of stationMesh(st.type)) {
+      if (p.extra) { if (inside) continue; } // what its kind built round the drum: from outside only
+      else if (p.both) { if (!inside && !front) continue; } // the tunnel: from inside, and through the slot
       else if (p.inner) { if (!inside && !front) continue; } // the inside shows only through the slot
       else if (inside) continue;
       if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;

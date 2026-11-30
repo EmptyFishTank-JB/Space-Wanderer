@@ -8,6 +8,8 @@
 import { STATION, PADS, PARKED } from './world3d.js';
 import { GLYPHS } from '../render/gfx.js';
 import { TEX_M, TEX_BASE } from './stationtex.js';
+import { PYLON } from './stationtypes.js';
+import { hash } from '../render/gfx.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -60,9 +62,10 @@ function loft(out, rings, c, kind, { caps = true, glass = null } = {}) {
 }
 
 // ───────── the station ─────────
-let stationCache = null;
-export function stationMesh() {
-  if (stationCache) return stationCache;
+const stationCache = new Map();
+/** A station of a kind (stationtypes.js): the drum with its slot, tunnel and hangar, and what that kind builds round it. */
+export function stationMesh(type = 'drum') {
+  if (stationCache.has(type)) return stationCache.get(type);
   const { R, L, slotW, slotH, hangar: hg, tunnel } = STATION;
   const out = [];
   const xf = L / 2, xb = -L / 2;
@@ -199,6 +202,13 @@ export function stationMesh() {
   // what's inside the drum shows only from inside it, or through the slot
   const inner = (pt) => pt[0] < xf - 0.5 && pt[0] > hg.x[0] - 1 && Math.abs(pt[1]) <= hg.y[1] + 1 && Math.abs(pt[2]) <= hg.z[1] + 1;
   for (const p of out) p.inner = p.pts.every(inner);
+  // what the station's kind builds round the drum: outside only, and none of it inside the drum (it'd show through the slot)
+  if (EXTRAS[type]) {
+    const ex = [];
+    EXTRAS[type](ex);
+    const inOct = (q) => Math.abs(q[0]) < L / 2 - 2 && Math.max(Math.abs(q[1]), Math.abs(q[2]), (Math.abs(q[1]) + Math.abs(q[2])) * Math.SQRT1_2) < R * Math.cos(Math.PI / 8) - 2;
+    for (const p of ex) if (!p.pts.every(inOct)) { p.inner = false; p.extra = true; out.push(p); }
+  }
   // the textured faces: texels laid on in meters, along the drum for faces round it and square across the faces at its ends
   const lum = (c) => c[0] * 0.3 + c[1] * 0.59 + c[2] * 0.11;
   for (const p of out) {
@@ -211,9 +221,138 @@ export function stationMesh() {
     p.cen = centroid(p.pts);
     p.rad = Math.max(...p.pts.map((q) => Math.hypot(q[0] - p.cen[0], q[1] - p.cen[1], q[2] - p.cen[2])));
   }
-  stationCache = out;
+  stationCache.set(type, out);
   return out;
 }
+
+// ───────── what each kind of station builds round its drum (stationtypes.js) ─────────
+const ringAt = (x, r, a) => [x, r * Math.cos(a), r * Math.sin(a)];
+/** A light: a square `s` m across, facing n. */
+function lamp(out, p, n, s, c, tag) {
+  const a = Math.abs(n[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0], u = norm(cross(n, a)), v = cross(n, u), h = s / 2, o = (i, j) => [p[0] + (u[0] * i + v[0] * j) * h + n[0] * 0.8, p[1] + (u[1] * i + v[1] * j) * h + n[1] * 0.8, p[2] + (u[2] * i + v[2] * j) * h + n[2] * 0.8];
+  out.push({ pts: [o(-1, -1), o(1, -1), o(1, 1), o(-1, 1)], n, c, kind: 'lamp', tag });
+}
+/** A torus round the axis at x: its tube r, its ring R; lights round its rim every `every`th segment. */
+function torus(out, x, R, r, nU, nV, c, lights = 0, lc = [255, 220, 160]) {
+  const P = (i, j) => { const a = (i / nU) * Math.PI * 2, b = (j / nV) * Math.PI * 2; return ringAt(x + r * Math.sin(b), R + r * Math.cos(b), a); };
+  for (let i = 0; i < nU; i++) {
+    const C = ringAt(x, R, ((i + 0.5) / nU) * Math.PI * 2);
+    for (let j = 0; j < nV; j++) { const q = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)]; out.push({ pts: q, n: face(q, C), c: (i + j) % 3 ? c : c.map((v) => v * 0.85), kind: 'ext', tex: 'hull' }); }
+    if (lights && i % lights === 0) { const a = ((i + 0.5) / nU) * Math.PI * 2; for (const dx of [-r * 0.45, r * 0.45]) lamp(out, ringAt(x + dx, R + r * 0.92, a), [0, Math.cos(a), Math.sin(a)], 22, (i / lights) % 5 ? lc : [90, 110, 130]); }
+  }
+}
+/** A tube from a to b, n sided, r thick, capped. */
+function tube(out, a, b, r, n, c, caps = true) {
+  const d = sub(b, a), z = norm(d), x = norm(Math.abs(z[0]) < 0.9 ? cross(z, [1, 0, 0]) : cross(z, [0, 1, 0])), y = cross(z, x);
+  const ring = (p) => Array.from({ length: n }, (_, k) => { const t = (k / n) * Math.PI * 2; return [p[0] + (x[0] * Math.cos(t) + y[0] * Math.sin(t)) * r, p[1] + (x[1] * Math.cos(t) + y[1] * Math.sin(t)) * r, p[2] + (x[2] * Math.cos(t) + y[2] * Math.sin(t)) * r]; });
+  const from = out.length;
+  loft(out, [ring(a), ring(b)], c, 'ext', { caps });
+  for (let i = from; i < out.length; i++) out[i].tex = 'hull';
+}
+/** A sphere, its faces outward; a band round its middle (the trench) darker, lit. */
+function sphere(out, C, r, nLat, nLon, c, trench = 0) {
+  const P = (i, j) => { const th = (i / nLat) * Math.PI, ph = (j / nLon) * Math.PI * 2; return [C[0] + r * Math.cos(th), C[1] + r * Math.sin(th) * Math.cos(ph), C[2] + r * Math.sin(th) * Math.sin(ph)]; };
+  for (let i = 0; i < nLat; i++) for (let j = 0; j < nLon; j++) {
+    const q = i === 0 ? [P(0, 0), P(1, j + 1), P(1, j)] : i === nLat - 1 ? [P(i, j), P(i, j + 1), P(nLat, 0)] : [P(i, j), P(i, j + 1), P(i + 1, j + 1), P(i + 1, j)];
+    const band = trench && Math.abs(i + 0.5 - nLat / 2) < 0.6;
+    out.push({ pts: q, n: face(q, C), c: band ? [52, 54, 60] : (i * 3 + j) % 4 ? c : c.map((v) => v * 0.86), kind: 'ext', tex: band ? undefined : 'hull' });
+    if (band && j % 2 === 0) { const m = P(i + 0.5, j + 0.5), n = norm(sub(m, C)); lamp(out, m, n, 34, j % 6 ? [255, 210, 140] : [120, 220, 255]); }
+  }
+}
+/** A cylinder along the axis, x0 to x1, its end caps, and lit window strips down it. */
+function drumAlong(out, x0, x1, r, n, c, strips = []) {
+  const ring = (x) => Array.from({ length: n }, (_, k) => ringAt(x, r, (k / n) * Math.PI * 2 + Math.PI / n));
+  const segs = 12, from = out.length;
+  const rings = Array.from({ length: segs + 1 }, (_, i) => ring(x0 + ((x1 - x0) * i) / segs));
+  loft(out, rings, c, 'ext');
+  for (let i = from; i < out.length; i++) out[i].tex = 'hull';
+  for (const a of strips) for (let i = 0; i < segs; i++) {
+    const xa = x0 + ((x1 - x0) * (i + 0.1)) / segs, xb = x0 + ((x1 - x0) * (i + 0.9)) / segs, w = 0.09, n0 = [0, Math.cos(a), Math.sin(a)];
+    const q = [ringAt(xa, r + 1, a - w), ringAt(xb, r + 1, a - w), ringAt(xb, r + 1, a + w), ringAt(xa, r + 1, a + w)];
+    out.push({ pts: q, n: n0, c: i % 4 === 3 ? [120, 150, 110] : [236, 222, 170], kind: 'lamp' });
+  }
+}
+/** A rough rock: a sphere pushed in and out, kept back from the drum's face along the axis. */
+function rock(out, C, r, seed) {
+  // an icosahedron, its faces split twice
+  const t = (1 + Math.sqrt(5)) / 2;
+  let V = [[-1, t, 0], [1, t, 0], [-1, -t, 0], [1, -t, 0], [0, -1, t], [0, 1, t], [0, -1, -t], [0, 1, -t], [t, 0, -1], [t, 0, 1], [-t, 0, -1], [-t, 0, 1]].map(norm);
+  let F = [[0, 11, 5], [0, 5, 1], [0, 1, 7], [0, 7, 10], [0, 10, 11], [1, 5, 9], [5, 11, 4], [11, 10, 2], [10, 7, 6], [7, 1, 8], [3, 9, 4], [3, 4, 2], [3, 2, 6], [3, 6, 8], [3, 8, 9], [4, 9, 5], [2, 4, 11], [6, 2, 10], [8, 6, 7], [9, 8, 1]];
+  for (let s = 0; s < 2; s++) {
+    const mid = new Map(), m = (a, b) => { const k = a < b ? `${a},${b}` : `${b},${a}`; if (!mid.has(k)) { V.push(norm(V[a].map((v, i) => (v + V[b][i]) / 2))); mid.set(k, V.length - 1); } return mid.get(k); };
+    F = F.flatMap(([a, b, c]) => { const ab = m(a, b), bc = m(b, c), ca = m(c, a); return [[a, ab, ca], [b, bc, ab], [c, ca, bc], [ab, bc, ca]]; });
+  }
+  const P = V.map((d, i) => {
+    const k = 0.82 + 0.3 * hash(seed, i) * (0.6 + 0.4 * hash(seed, i + 999));
+    let p = [C[0] + d[0] * r[0] * k, C[1] + d[1] * r[1] * k, C[2] + d[2] * r[2] * k];
+    if (Math.hypot(p[1], p[2]) < 1100 && p[0] > STATION.L / 2 - 40) p = [STATION.L / 2 - 40, p[1], p[2]]; // the drum's face stays clear
+    return p;
+  });
+  const tones = [[112, 104, 94], [96, 90, 84], [128, 118, 104], [84, 80, 78]];
+  F.forEach(([a, b, c], i) => { const q = [P[a], P[b], P[c]]; out.push({ pts: q, n: face(q, C), c: tones[Math.floor(hash(seed, 5000 + i) * 4)], kind: 'ext' }); });
+}
+
+const HULL2 = [150, 154, 162], DARK2 = [110, 114, 124];
+const EXTRAS = {
+  wheel(out) {
+    for (const x of [40, -1200]) {
+      torus(out, x, 2600, 170, 48, 8, HULL2, 2);
+      for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; tube(out, ringAt(x, x > 0 ? 850 : 280, a), ringAt(x, 2440, a), 70, 6, DARK2); }
+    }
+    drumAlong(out, -1400, -550, 300, 10, DARK2);
+    for (let k = 0; k < 8; k++) lamp(out, ringAt(-1400, 0, 0), [-1, 0, 0], 30, [255, 80, 70], 'beacon');
+  },
+  pylons(out) {
+    torus(out, -250, 2200, 150, 48, 6, HULL2, 3, [200, 230, 255]);
+    for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; tube(out, ringAt(-250, 850, a), ringAt(-250, 2060, a), 50, 6, DARK2); }
+    for (const a of [Math.PI / 2, (Math.PI * 7) / 6, (Math.PI * 11) / 6]) {
+      for (let i = 0; i < PYLON.length - 1; i++) tube(out, ringAt(PYLON[i][1], PYLON[i][0], a), ringAt(PYLON[i + 1][1], PYLON[i + 1][0], a), 80 - i * 10, 8, i % 2 ? HULL2 : DARK2);
+      const tip = PYLON[PYLON.length - 1], n = [0, -Math.cos(a), -Math.sin(a)];
+      lamp(out, ringAt(tip[1] + 40, tip[0], a), [1, 0, 0], 40, [255, 90, 80], 'beacon');
+      for (let i = 1; i < 6; i++) lamp(out, ringAt(PYLON[1][1] + i * 110, PYLON[1][0] - 75, a), n, 18, [255, 214, 150]);
+    }
+  },
+  spire(out) {
+    drumAlong(out, -4300, -550, 260, 10, DARK2, [0, Math.PI]);
+    for (let i = 0; i < 3; i++) {
+      const a = Math.PI / 2 + (i * Math.PI * 2) / 3;
+      tube(out, ringAt(-2400, 250, a), ringAt(-2400, 1500, a), 300, 8, HULL2);
+      const n = [0, Math.cos(a + Math.PI / 2), Math.sin(a + Math.PI / 2)];
+      for (let f = 0; f < 9; f++) for (const s of [-1, 1]) lamp(out, [-2400 + s * 120, (400 + f * 120) * Math.cos(a) + n[1] * 300, (400 + f * 120) * Math.sin(a) + n[2] * 300], n, 26, f % 4 === 1 ? [90, 96, 104] : [255, 214, 150]);
+    }
+    torus(out, -4300, 700, 60, 24, 5, DARK2, 2, [255, 90, 80]);
+    for (let k = 0; k < 6; k++) { const a = (k * Math.PI) / 3; tube(out, ringAt(-4300, 250, a), ringAt(-4300, 650, a), 25, 4, DARK2); tube(out, ringAt(-4300, 700, a), ringAt(-4900, 700, a), 14, 4, [170, 172, 178]); }
+  },
+  orb(out) {
+    sphere(out, [-1300, 0, 0], 1700, 12, 24, [138, 142, 150], 1);
+    // a few round tanks on its back, and floodlights on the drum's collar
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + (k * Math.PI) / 2; sphere(out, ringAt(-2350, 900, a), 320, 6, 10, [170, 160, 130]); }
+  },
+  cylinder(out) {
+    drumAlong(out, -5600, -550, 1300, 16, HULL2, [0, (Math.PI * 2) / 3, (Math.PI * 4) / 3]);
+    // the mirrors at the back, and a ring of radiators
+    for (let k = 0; k < 3; k++) { const a = Math.PI / 3 + (k * Math.PI * 2) / 3; tube(out, ringAt(-5600, 1200, a), ringAt(-6600, 2100, a), 30, 4, DARK2); out.push({ pts: [ringAt(-6500, 1700, a - 0.25), ringAt(-6700, 2500, a - 0.18), ringAt(-6700, 2500, a + 0.18), ringAt(-6500, 1700, a + 0.25)], n: null, c: [170, 190, 210], kind: 'glass' }); }
+    torus(out, -650, 1500, 60, 32, 4, DARK2, 4, [200, 230, 255]);
+  },
+  rock(out) {
+    rock(out, [-1600, 0, 0], [1750, 1850, 1700], 77);
+    // landing lights set into the rock round the drum's face
+    for (let k = 0; k < 12; k++) lamp(out, ringAt(STATION.L / 2 - 36, 1020, (k * Math.PI) / 6), [1, 0, 0], 24, k % 3 ? [255, 200, 120] : [90, 255, 140]);
+  },
+  patchwork(out) {
+    const RUST = [150, 92, 60], TEAL = [74, 120, 118], WOOD = [132, 100, 70], CREAM = [196, 186, 160];
+    const mod = (x, y, z, c) => { const from = out.length; box(out, x, y, z, c, 'ext'); for (let i = from; i < out.length; i++) out[i].tex = 'hull'; };
+    mod([-560, 140], [860, 1260], [-260, 200], RUST);
+    mod([-300, 300], [-1180, -860], [-160, 240], TEAL);
+    mod([-500, 60], [-220, 260], [860, 1200], WOOD);
+    tube(out, [-200, -150, -880], [-200, -150, -1300], 170, 10, CREAM);
+    // a mast out the back with its dish, and a string of warm lights across the modules
+    tube(out, [-700, 0, 0], [-1500, 0, 0], 40, 6, DARK2);
+    const D = [-1500, 0, 0];
+    for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2, b = ((k + 1) / 12) * Math.PI * 2; out.push({ pts: [D, ringAt(-1640, 420, a), ringAt(-1640, 420, b)], n: null, c: [200, 200, 196], kind: 'ext' }); }
+    for (let i = 0; i < 10; i++) { lamp(out, [-520 + i * 60, 1262, 120], [0, 1, 0], 18, [255, 180, 90]); lamp(out, [-260 + i * 50, -1182, 160], [0, -1, 0], 18, i % 3 ? [255, 180, 90] : [140, 220, 255]); lamp(out, [-480 + i * 50, 240, 1202], [0, 0, 1], 18, [255, 190, 110]); }
+  },
+};
 
 /** A visiting ship, sitting on a pad: a long wedge with a lit cockpit. */
 function visitor(out, at, seed) {

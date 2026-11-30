@@ -6,6 +6,7 @@
 // ground. Distances in km (doubles carry a whole system to under a millimeter);
 // a planet's ground has relief, the same function for the eye and the wheels.
 // Pure: no DOM.
+import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
 import { getSystem, bodyPos, KM_PER_LS } from '../space/system.js';
 import { stationIn, baseIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
@@ -67,7 +68,7 @@ export function systemScene(seed, systemId, space, mt) {
     const h = strHash(stn.id);
     const ang = hash(h, 1) * Math.PI * 2, rOrb = host.R * 1.5 + 1800;
     const off = [rOrb * Math.cos(ang), rOrb * Math.sin(ang), host.R * 0.05];
-    out.station = { ...stn, host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin };
+    out.station = { ...stn, type: stn.type || stationTypeOf(stn), host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin };
   }
   const base = baseIn(seed, systemId, space);
   if (base && out.byId[base.body]) {
@@ -212,13 +213,14 @@ export function fromStation(fr, q) { return v3.add(fr.c, v3.mul(v3.add(v3.add(v3
  * extents along the station's three axes (m), so a craft turned across the
  * slot doesn't fit through it.
  */
-export function stationClear(q, e = [20, 20, 20]) {
+export function stationClear(q, e = [20, 20, 20], type = 'drum') {
   const { R, L, slotW, slotH, hangar, tunnel } = STATION;
   const [x, y, z] = q, [ex, ey, ez] = typeof e === 'number' ? [e, e, e] : e;
   // the drum's outline: an octagon of circumradius R, so its inner radius is R cos(22.5°)
   const ax = Math.abs(y), az = Math.abs(z), m = Math.max(ey, ez);
   const inOct = Math.max(ax, az, (ax + az) * Math.SQRT1_2) <= R * Math.cos(Math.PI / 8) + m;
-  if (x > L / 2 + ex || x < -L / 2 - ex || !inOct) return true;
+  // outside the drum: clear, but for what its kind has built round it (stationtypes.js)
+  if (x > L / 2 + ex || x < -L / 2 - ex || !inOct) { const T = STATION_TYPES[type]; return !T || !T.solids.some((sd) => solidHit(sd, q, [ex, ey, ez])); }
   const inSlot = ax < slotW / 2 - ey && az < slotH / 2 - ez;
   // the slot, down the tunnel into the hangar
   if (x > hangar.x[1] - ex - 1 && inSlot) return true;
