@@ -3,7 +3,9 @@
 // hall, the contracts office with its terminals, the outfitter, the market
 // with its stall, a bar, and a lounge, all on one deck. Its people: a
 // bartender, a clerk, the outfitter, the stallholder and travelers waiting on
-// their ships stand about, each with a line or two; others walk the hall and
+// their ships stand about, each with a line or two (some of them not human:
+// each station sees two or three of the other peoples most, src/aliens/);
+// others walk the hall and
 // go in and out of its rooms (src/walk/crowd.js); and in the lounge, crew
 // looking for a berth (whoever the day's crew board has: src/flight/crew.js).
 // The same station always has the same names on the doors and the same faces.
@@ -11,6 +13,8 @@
 import { hash, strHash } from '../render/gfx.js';
 import { factionName } from '../space/ports.js';
 import { walkersFor } from './crowd.js';
+import { alienOf, describe, speciesMix, fromMix, lookOf, SPECIES } from '../aliens/alien.js';
+import { say } from '../aliens/speech.js';
 
 const SKINS = [[236, 196, 164], [214, 170, 136], [190, 140, 104], [160, 112, 80], [124, 84, 58], [92, 62, 44]];
 const HAIRS = [[30, 24, 20], [64, 46, 38], [120, 80, 50], [190, 150, 90], [150, 150, 150], [210, 200, 190], [140, 50, 40]];
@@ -48,8 +52,17 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
   const doors = [[['cc_gate', 'cc_hall'], [8, 3, 0]], [['cc_board', 'cc_hall'], [19, 8, 0]], [['cc_outfit', 'cc_hall'], [35, 8, 0]], [['cc_market', 'cc_hall'], [49, 8, 0]], [['cc_bar', 'cc_hall'], [21, -2, 0]], [['cc_lounge', 'cc_hall'], [43, -2, 0]]].map(([between, at]) => ({ between, at }));
   // the people, each in a place of their own
   let n = 0;
+  // the peoples this station sees most, and how many of its people aren't human
+  const mix = speciesMix(h), alienShare = 0.3 + r(90) * 0.25;
+  const STAFF = { bartender: 'trader', clerk: 'broker', outfitter: 'engineer', stallholder: 'trader' };
+  /** One of the other peoples in a part: their own lines, or the part's in their own dialect. */
+  const alienAs = (role, rm, x, y, facing, k) => {
+    const ind = alienOf(strHash(`${h}:alien:${k}`), { species: fromMix(mix, r(k + 5)), role: STAFF[role] || null }), d = describe(ind), staff = role !== 'traveler';
+    return { role, room: rm, at: [x, y, 0], facing, name: staff ? `${ind.name}, the ${role}` : ind.name, sub: staff ? `${role[0].toUpperCase()}${role.slice(1)} · ${SPECIES[ind.species].name}` : d.sub, info: staff ? d.info.replace(/^[^·]+· /, '') : d.info, lines: staff ? LINES[role].map((l, i) => say(ind.dialect, l, ind.seed, i)) : ind.lines, look: lookOf(ind), alien: ind };
+  };
   const person = (role, rm, x, y, facing = 1) => {
     const k = 20 + n++ * 7;
+    if (r(k + 6) < (role === 'traveler' ? alienShare : alienShare * 0.6)) return alienAs(role, rm, x, y, facing, k);
     return { role, room: rm, at: [x, y, 0], facing, name: `${FIRST[Math.floor(r(k) * FIRST.length)]}${role === 'traveler' ? '' : `, the ${role}`}`, sub: role === 'traveler' ? 'Traveler' : role[0].toUpperCase() + role.slice(1), info: '', lines: LINES[role], look: { skin: SKINS[Math.floor(r(k + 1) * SKINS.length)], hair: HAIRS[Math.floor(r(k + 2) * HAIRS.length)], top: role === 'traveler' ? TOPS[Math.floor(r(k + 3) * TOPS.length)] : [60, 90, 120], bottom: BOTTOMS[Math.floor(r(k + 4) * BOTTOMS.length)], shoes: [40, 36, 32] } };
   };
   // a look and a name from a hash, for the walkers
@@ -68,9 +81,9 @@ export function concourseLayout(station, seed = 0, { crew = [] } = {}) {
     person('traveler', 'cc_lounge', 37, -6, 1),
     person('traveler', 'cc_lounge', 48, -8, -1),
     // the crew looking for a berth, about the lounge's far end
-    ...crew.slice(0, 4).map((c, i) => ({ role: 'crew', crewId: c.id, room: 'cc_lounge', at: [[34.5, -4.2], [36.5, -8.6], [52.4, -4.6], [41, -9]][i].concat(0), facing: i % 2 ? -1 : 1, name: c.name, sub: `Crew for hire · ${c.roleName} (${c.skillName})`, info: '', lines: c.lines, look: c.look })),
-    // and people walking about
-    ...walkersFor(station, seed, 8, lookOf, nameOf),
+    ...crew.slice(0, 4).map((c, i) => ({ role: 'crew', crewId: c.id, room: 'cc_lounge', at: [[34.5, -4.2], [36.5, -8.6], [52.4, -4.6], [41, -9]][i].concat(0), facing: i % 2 ? -1 : 1, name: c.name, sub: `Crew for hire · ${c.roleName} (${c.skillName})${c.alien ? ` · ${SPECIES[c.alien.species].name}` : ''}`, info: c.alien ? describe(c.alien).info : '', lines: c.lines, look: c.alien ? lookOf(c.alien) : c.look, alien: c.alien || null })),
+    // and people walking about, some of them the other peoples
+    ...walkersFor(station, seed, 8, lookOf, nameOf, (k) => { if (hash(k, 90) >= alienShare) return null; const a = alienOf(strHash(`${h}:walker:${k}`), { species: fromMix(mix, hash(k, 91)) }); return { ...a, look: lookOf(a) }; }),
   ];
   return { name: station.name, decks: [{ id: 'concourse', name: 'Concourse', z: [0, 4.2] }], rooms, doors, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] }, npcs };
 }

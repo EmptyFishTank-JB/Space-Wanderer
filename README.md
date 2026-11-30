@@ -172,6 +172,31 @@ don't fit wait aboard the survey ship and still take their share.
 At a settlement, its people are out on the apron in their suits, walking the
 road between the domes, the habitat blocks and the landing field.
 
+Not everyone is human. Five other peoples travel the stations, each station
+seeing two or three of them most:
+- **the Oru**: squat, stone-shelled diggers from warm hollows under the rock
+  (the Basalt Compact, the Deep Hollow Clans, the Free Shellwrights)
+- **the Selleth**: tall, long-necked, crested walkers of roads and songs (the
+  Choir of Lanes, House Ivaresh, the Wayfinders' Circle)
+- **the Kethri**: four-armed hive builders in chitin, with compound eyes (Hive
+  Tessar, the Lattice Guild, the Unbound Swarm)
+- **the Mhuun**: big, shaggy, horned herders and hired muscle (the Freeholds,
+  the Iron Horn Company, the Herders' Moot)
+- **the Ithiri**: glowing bells from the gas giants, floating in a rig (the
+  Drift, the Quiet Assembly, the Brightwater Consortium)
+
+Each one you meet is their own: a faction (and its colors), a height and
+build, skin colors and markings, clothes (robes, coats, harnesses, kilts,
+mantles, armor plates, veils), gear (packs, tanks, lamps, goggles, staffs,
+datapads, tools, a hovering drone, a lantern), work, a name in their people's
+way, and a dialect of their own: the Oru of the Hollows never say "I", only
+"this one"; a hive's Kethri say "we" and click; the Drift murmur in lowercase
+and hear your voice as a color. They're drawn flat, the old way: a picture
+for each of eight directions round them (front, three-quarters, sides, back)
+and a walking stride, so you see their back as they walk away. Some tend bar,
+keep the stall or serve at the counters; some are crew for hire.
+`dev/aliens.html` shows every species and a few of each, in every view.
+
 A game controller works too (any pad the browser reports in the standard
 layout: Xbox, PlayStation and most others). Start walks the ship from the
 cameras. The layout follows Elite Dangerous's, as set up in the player's own
@@ -654,6 +679,7 @@ src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, locati
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
 src/ui/sound.js       click-to-enable hint, mute toggle
+src/aliens/           the other peoples: species, individuals from a seed, dialects, bodies made of parts, their flat pictures
 src/walk/             walking the ship and station concourses: the walkable world from the 3D layout, the walker, the lift, textures, the renderer
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM

@@ -46,6 +46,7 @@ import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } fro
 import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
 import { getSystem } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
+import { say } from '../aliens/speech.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
@@ -1865,8 +1866,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The crew lounge's rows: yours first (aboard or waiting on the survey ship), then those for hire. */
   function crewRows() {
     const berths = BERTHS[shipType().id] ?? 0;
-    const rows = (profile.crew || []).map((r, i) => ({ key: `mine:${r.id}`, kind: 'mine', rec: r, text: CREW_ROLES[r.role].text, label: `Crew: ${r.name}, ${r.roleName.toLowerCase()}`, right: i < berths ? 'aboard' : 'waiting', col: [150, 240, 190] }));
-    for (const c of crewHere()) rows.push({ key: `hire:${c.id}`, kind: 'hire', rec: c, text: CREW_ROLES[c.role].text, label: `For hire: ${c.name}, ${c.roleName.toLowerCase()}`, right: `${c.skillName} ${c.fee.toLocaleString('en-US')} cr`, col: profile.credits >= c.fee ? [225, 235, 230] : [110, 150, 130] });
+    const rows = (profile.crew || []).map((r, i) => ({ key: `mine:${r.id}`, kind: 'mine', rec: r, text: `${r.species ? `${r.species}. ` : ''}${CREW_ROLES[r.role].text}`, label: `Crew: ${r.name}, ${r.roleName.toLowerCase()}`, right: i < berths ? 'aboard' : 'waiting', col: [150, 240, 190] }));
+    for (const c of crewHere()) rows.push({ key: `hire:${c.id}`, kind: 'hire', rec: c, text: `${c.species ? `${c.species}. ` : ''}${CREW_ROLES[c.role].text}`, label: `For hire: ${c.name}, ${c.roleName.toLowerCase()}`, right: `${c.skillName} ${c.fee.toLocaleString('en-US')} cr`, col: profile.credits >= c.fee ? [225, 235, 230] : [110, 150, 130] });
     return rows;
   }
   /** The crew changed: the guns as they're laid now, and the crew where they stand (aboard, in the lounge). */
@@ -1878,7 +1879,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function placeCrew() {
     const spots = { navigator: ['bridge', -25.6, 2.6, 9.6], gunner: ['firecontrol', -3.3, -11.6, 0], engineer: ['engineering', -27.8, 2.8, 0] };
     const said = { engineer: ['The plates are holding. I\'ll keep at them.', 'Hull\'s my job. Flying\'s yours.'], gunner: ['Guns are laid and ready.', 'Find me something to shoot at.'], navigator: ['The scanner\'s tuned. Signals come in clean.', 'Plotted us a little short on every jump. You\'re welcome.'] };
-    const npc = (c, room, x, y, z) => ({ role: 'crew', crewId: c.id, room, at: [x, y, z], facing: 1, name: c.name, sub: `Your ${c.roleName.toLowerCase()} · ${c.skillName}`, info: '', lines: said[c.role], look: c.look });
+    const npc = (c, room, x, y, z) => ({ role: 'crew', crewId: c.id, room, at: [x, y, z], facing: 1, name: c.name, sub: `Your ${c.roleName.toLowerCase()} · ${c.skillName}${c.species ? ` · ${c.species}` : ''}`, info: '', lines: c.alien ? said[c.role].map((l, k) => say(c.alien.dialect, l, c.alien.seed, k)) : said[c.role], look: c.look, alien: c.alien || null });
     const all = profile.crew || [];
     // aboard the survey ship: those of them it carries (all of them, flying it; otherwise the ones waiting there)
     const onSurvey = survey() ? all.slice(0, BERTHS.survey) : all.slice(BERTHS[shipType().id] ?? 0);
