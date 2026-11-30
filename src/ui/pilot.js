@@ -2148,12 +2148,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (UI.PX || UI.PY) { if (dim) rect(ctx, [0, 0, 0], 0, 0, UI.UW, UI.UH, dim); ctx.save(); ctx.translate(UI.PX, UI.PY); }
     try { return fn(); } finally { if (UI.PX || UI.PY) ctx.restore(); }
   }
+  /** The maps fill the whole UI layer whatever its size (a smaller UI shows more of them, not a smaller window). */
+  const fullMap = () => panel && (panel.kind === 'galaxy' || panel.kind === 'map');
   function drawPanel(ctx) {
     if (!panel) return;
+    if (fullMap()) return drawPanelIn(ctx, { w: UI.UW, h: UI.UH });
     // the cockpit's side panels sit over the flight; the rest fill the screen
     return onPanel(ctx, () => drawPanelIn(ctx), 0); // (each panel that fills the screen draws its own backdrop, out to the layer's edges)
   }
-  function drawPanelIn(ctx) {
+  function drawPanelIn(ctx, size = null) {
     if (!panel) return;
     const from = W(session[flying] || session.ship).p;
     if (panel.kind === 'nav') {
@@ -2167,7 +2170,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       panel.rows = t === 1 ? R.mods : t === 2 ? R.cargo : t === 3 ? R.funcs : [];
       drawRight(ctx, R, panel);
     } else if (panel.kind === 'map') {
-      panel.items = drawMap(ctx, mapData(), panel, session.target);
+      panel.items = drawMap(ctx, mapData(), panel, session.target, size);
       // opened from a bookmark: picked on it
       if (panel.wantId) { const i = panel.items.findIndex((it) => it.id === panel.wantId); if (i >= 0) panel.sel = i; panel.wantId = null; }
     }
@@ -2180,7 +2183,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
       const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filters')} FILTER  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (AGAIN: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
-      drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints);
+      drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
     else if (panel.kind === 'fss') { if (flying !== 'ship') { panel = null; return; } drawFss(ctx, fssData()); }
@@ -2602,7 +2605,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
       if (ctap('map.bookmark')) panelKey('b');
       if (ctap('map.clearRoute')) clearRoute();
-      if (ctap('map.choose')) mapPick(106, 96);
+      if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]));
       if (ctap('menu.up')) panelKey('ArrowUp');
       if (ctap('menu.down')) panelKey('ArrowDown');
       if (ctap('map.jump')) { panel = null; command('jump'); return; }
@@ -2961,9 +2964,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
-      const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+      const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect()); // (the maps are laid out on the whole layer)
       const fp = panel.fp && panel.gal && panel.gal.fp;
-      if (fp && fp.boxes && x >= 214 && document.pointerLockElement !== canvas) {
+      if (fp && fp.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
         const b = fp.boxes.find((o) => y >= o.y0 && y < o.y1);
         if (b) {
           const row = FILTER_ROWS[b.i], F = mapFilter();
@@ -2978,7 +2981,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (panel && panel.kind === 'map' && panel.items) {
       // a click on the map picks the nearest thing on it; a second click targets it
-      const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+      const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
       let best = -1, bd = 8;
       panel.items.forEach((it, i) => { const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd) { bd = d; best = i; } });
       if (best >= 0) { if (panel.sel === best) setTarget(panel.items[best].id); panel.sel = best; }
@@ -2990,7 +2993,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     drag = null; optDrag = false;
     if (panel && panel.kind === 'galaxy' && panel.drag) {
       const d = panel.drag; panel.drag = null;
-      if (d.moved < 4) { if (d.locked) mapPick(106, 96); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.px, q.py); } }
+      if (d.moved < 4) { if (d.locked) mapPick(...((panel.gal && panel.gal.center) || [106, 96])); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.x, q.y); } }
     }
   });
   canvas.addEventListener('wheel', (e) => {
