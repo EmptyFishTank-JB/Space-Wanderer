@@ -61,6 +61,26 @@ export const DIALECTS = {
   },
 };
 
+// ── how people talk ──
+Object.assign(DIALECTS, {
+  core: {
+    name: 'Core standard', species: 'human', text: 'The settled regions\' own: measured, polite, every contraction spelled out, a word of address first.',
+    say: (s, h) => `${pick(['Pilot,', 'Well,', 'Honestly,', 'If you ask me,'], h, 1)} ${sub(s, [[/\bI'm\b/g, 'I am'], [/\bdon't\b/g, 'do not'], [/\bit's\b/g, 'it is'], [/\bcan't\b/g, 'cannot']]).replace(/^(\w)/, (m) => (m === 'I' ? m : m.toLowerCase()))}`,
+  },
+  spacer: {
+    name: 'Spacer cant', species: 'human', text: 'Spacers\' talk: ships are boats, stations cans, planets dirt, and every goodbye wishes you clear skies.',
+    say: (s, h) => `${cap(sub(s, [[/\bstations\b/g, 'cans'], [/\bstation\b/g, 'can'], [/\bships\b/g, 'boats'], [/\bship\b/g, 'boat'], [/\bplanets?\b/g, 'dirt'], [/\bcredits\b/g, 'creds'], [/\bI am\b/g, "I'm"], [/\bdo not\b/g, "don't"]]))} ${pick(['Clear skies.', 'Fly safe.', 'Black\'s cold, friend.'], h, 2)}`,
+  },
+  rim: {
+    name: 'Rim drawl', species: 'human', text: 'From the edge of the settled stars: slow, the ends of words worn off, and a reckoning to finish.',
+    say: (s, h) => `${cap(sub(s, [[/\bI am\b/g, "I'm"], [/\byou are\b/g, "you're"], [/(\w{3,})ing\b/g, "$1in'"], [/\byou\b/g, 'ya']])).replace(/\.$/, '')}${pick([', I reckon.', ', near enough.', '. Fair enough.'], h, 3)}`,
+  },
+  corporate: {
+    name: 'Directorate corporate', species: 'human', text: 'The language of the survey office: every sentence a filing, every problem an opportunity.',
+    say: (s, h) => `${pick(['Per policy,', 'Going forward,', 'For the record,', 'Action item:'], h, 1)} ${sub(s, [[/\bbuying\b/g, 'acquiring'], [/\bselling\b/g, 'divesting'], [/\bwork\b/g, 'opportunities'], [/\bproblems?\b/g, 'challenges'], [/\bhelp\b/g, 'facilitate']]).replace(/^(\w)/, (m) => (m === 'I' ? m : m.toLowerCase()))}`,
+  },
+});
+
 /** A line in a speaker's own dialect. h: the speaker's number; k: which line it is. */
 export const say = (dialect, line, h, k = 0) => (DIALECTS[dialect] ? DIALECTS[dialect].say(line, (h ^ Math.imul(k + 1, 2654435761)) >>> 0) : line);
 
@@ -81,4 +101,10 @@ export const ROLE_LINES = {
   scholar: ['I am writing down everything I see here. You are in it now.', 'Your kind are very interesting. I mean that kindly.'],
   wanderer: ['I came because the current came here. I will go when it goes.', 'There is nowhere I need to be. It is a fine feeling.'],
   crew: ['I am looking for a berth on a ship that is going somewhere.', 'Sign me on and you will not regret it. Probably.'],
+  traveler: ['I am waiting on a berth out. Three days now.', 'They say the pirates are bolder past the inhabited stars.', 'My ship is on pad two. Or it was this morning.'],
+  pilot: ['The docking computer flies better than I do, and I do not mind saying so.', 'I have skimmed a star once. The heat stays with you.'],
+  dockhand: ['Pads are full again. Everybody wants to be somewhere.', 'Mind the gangway when it is wet. It is always wet.'],
+  medic: ['Most of what I patch up is burns from scooping too close.', 'Drink your water. Space dries you out and you do not notice.'],
+  clerk: ['The board changes every few hours. Take what pays.', 'Fill in the form and I will file it. Eventually.'],
+  mechanic: ['Your drive coils are older than you think they are.', 'Bring her in and I will have a look. No promises.'],
 };

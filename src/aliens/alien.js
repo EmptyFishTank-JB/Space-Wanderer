@@ -5,6 +5,10 @@
 // bones, materials) is built from it when it's drawn, and kept. Pure: no DOM.
 import { hash } from '../render/gfx.js';
 import { SPECIES, SPECIES_IDS } from './species.js';
+import { HUMAN } from './human.js';
+
+/** Every people, humans among them (SPECIES is the others: the station mixes and the crews' aliens draw from those). */
+export const PEOPLE = { human: HUMAN, ...SPECIES };
 import { DIALECTS, say, ROLE_LINES } from './speech.js';
 import { dress, equip } from './body.js';
 import { spriteSize } from './sprite.js';
@@ -20,7 +24,7 @@ const jitter = (c, k) => c.map((v) => Math.max(0, Math.min(255, Math.round(v * k
  */
 export function alienOf(seed, opts = {}) {
   const h = seed >>> 0, r = (k) => hash(h, k);
-  const S = SPECIES[opts.species] || SPECIES[SPECIES_IDS[Math.floor(r(1) * SPECIES_IDS.length)]];
+  const S = PEOPLE[opts.species] || SPECIES[SPECIES_IDS[Math.floor(r(1) * SPECIES_IDS.length)]];
   const F = S.factions.find((f) => f.id === opts.faction) || S.factions[Math.floor(r(2) * S.factions.length)];
   // most speak their faction's dialect; a few were raised to the other
   const dialect = r(3) < 0.78 ? F.dialect : S.dialects[Math.floor(r(4) * S.dialects.length)];
@@ -35,6 +39,7 @@ export function alienOf(seed, opts = {}) {
     pattern: S.patterns[Math.floor(r(14) * S.patterns.length)], clothing: S.clothing[Math.floor(r(15) * S.clothing.length)], gear, side: r(16) > 0.25 ? -1 : 1,
     // a few in their own colors rather than their faction's
     ownColors: r(17) > 0.75 ? Math.floor(r(18) * 1000) : null,
+    ...(S.extra ? S.extra(r) : {}), // what's that people's alone (a person's hair, beard and frame)
   };
   ind.lines = linesFor(ind);
   return ind;
@@ -42,7 +47,7 @@ export function alienOf(seed, opts = {}) {
 
 /** What they say: about their work, about their people, about their faction, each in their own dialect. */
 export function linesFor(ind, extra = []) {
-  const S = SPECIES[ind.species], F = S.factions.find((f) => f.id === ind.faction), r = (k) => hash(ind.seed, k);
+  const S = PEOPLE[ind.species], F = S.factions.find((f) => f.id === ind.faction), r = (k) => hash(ind.seed, k);
   const role = ROLE_LINES[ind.role] || ROLE_LINES.trader;
   const plain = [...extra, role[Math.floor(r(60) * role.length)], S.lore[Math.floor(r(61) * S.lore.length)], F.line];
   return plain.map((l, k) => say(ind.dialect, l, ind.seed, k));
@@ -50,19 +55,20 @@ export function linesFor(ind, extra = []) {
 
 /** How they're labeled: { name, sub ('Kethri · Lattice Guild'), info ('engineer · 1.8 m · speaks Lattice trade-speech') }. */
 export function describe(ind) {
-  const S = SPECIES[ind.species], F = S.factions.find((f) => f.id === ind.faction);
+  const S = PEOPLE[ind.species], F = S.factions.find((f) => f.id === ind.faction);
   return { name: ind.name, sub: `${S.name} · ${F.short}`, info: `${ind.role[0].toUpperCase()}${ind.role.slice(1)} · ${ind.height.toFixed(2)} m · ${ind.build} · speaks ${DIALECTS[ind.dialect].name}` };
 }
 
 /** Their colors, by name: what the parts are made of. */
 export function materialsOf(ind) {
-  const S = SPECIES[ind.species], F = S.factions.find((f) => f.id === ind.faction), r = (k) => hash(ind.seed, k);
+  const S = PEOPLE[ind.species], F = S.factions.find((f) => f.id === ind.faction), r = (k) => hash(ind.seed, k);
   const own = ind.ownColors != null ? [[60 + r(70) * 170, 50 + r(71) * 170, 50 + r(72) * 170], [60 + r(73) * 170, 60 + r(74) * 170, 60 + r(75) * 170]] : null;
   const [c1, c2] = own || F.colors;
   return {
     skin: jitter(S.skin[ind.skin], ind.tone), skin2: jitter(S.skin2[ind.skin % S.skin2.length], ind.tone), eye: S.eye[ind.eye % S.eye.length], glow: S.glow[ind.glow % S.glow.length],
     cloth: jitter(c1, 0.94 + r(76) * 0.12), cloth2: jitter(c2, 0.94 + r(77) * 0.12), horn: S.horn[ind.seed % S.horn.length],
     metal: [150, 156, 166], dark: [44, 44, 52], leather: jitter([112, 78, 52], 0.85 + r(78) * 0.3), glass: [80, 150, 180],
+    ...(S.materials ? S.materials(ind, r) : {}),
   };
 }
 
@@ -77,7 +83,7 @@ const models = new Map();
 export function modelOf(ind) {
   let m = models.get(ind.id);
   if (m) return m;
-  const S = SPECIES[ind.species];
+  const S = PEOPLE[ind.species];
   const body = S.body({ ...ind, W: BUILDS[ind.build] || 1 });
   const parts = [...body.parts, ...dress(ind.clothing, body.anchors)];
   for (const g of ind.gear) parts.push(...equip(g, body.anchors, ind.side));
@@ -103,4 +109,4 @@ export function fromMix(mix, u) {
   for (const m of mix) { if (a < m.w) return m.id; a -= m.w; }
   return mix[mix.length - 1].id;
 }
-export { SPECIES, SPECIES_IDS, DIALECTS };
+export { SPECIES, SPECIES_IDS, DIALECTS, HUMAN };

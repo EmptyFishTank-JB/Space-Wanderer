@@ -1,7 +1,7 @@
-// DEVELOPER GALLERY: the aliens (src/aliens/), each species and a few of its
+// DEVELOPER GALLERY: the peoples (src/aliens/: humans and the others), each and a few of its
 // people, in every view the walk draws them in and through a stride, with who
 // they are and what they say. For looking them over; it saves nothing.
-import { alienOf, modelOf, describe, SPECIES, SPECIES_IDS, DIALECTS } from '../aliens/alien.js';
+import { alienOf, modelOf, describe, PEOPLE, DIALECTS } from '../aliens/alien.js';
 import { renderSprite, VIEWS } from '../aliens/sprite.js';
 
 const params = new URLSearchParams(location.search);
@@ -20,8 +20,8 @@ function canvasOf(spr, scale = K) {
 }
 const el = (tag, html = '', cls = '') => { const e = document.createElement(tag); if (html) e.innerHTML = html; if (cls) e.className = cls; return e; };
 
-for (const id of SPECIES_IDS) {
-  const S = SPECIES[id];
+for (const id of Object.keys(PEOPLE)) {
+  const S = PEOPLE[id];
   root.append(el('h2', `${S.name.toUpperCase()} — ${S.height[0]}–${S.height[1]} m`), el('p', `${S.text}<br><span class="legend">Factions: ${S.factions.map((f) => f.name).join(', ')}. Dialects: ${S.dialects.map((d) => DIALECTS[d].name).join(', ')}. Wear: ${S.clothing.join(', ')}. Gear: ${S.gear.join(', ')}.</span>`, 'lore'));
   for (let i = 0; i < N; i++) {
     const a = alienOf(SEED * 7919 + i * 104729 + id.length * 31, { species: id }), m = modelOf(a), d = describe(a);

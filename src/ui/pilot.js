@@ -1983,7 +1983,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function placeCrew() {
     const spots = { navigator: ['bridge', -25.6, 2.6, 9.6], gunner: ['firecontrol', -3.3, -11.6, 0], engineer: ['engineering', -27.8, 2.8, 0] };
     const said = { engineer: ['The plates are holding. I\'ll keep at them.', 'Hull\'s my job. Flying\'s yours.'], gunner: ['Guns are laid and ready.', 'Find me something to shoot at.'], navigator: ['The scanner\'s tuned. Signals come in clean.', 'Plotted us a little short on every jump. You\'re welcome.'] };
-    const npc = (c, room, x, y, z) => ({ role: 'crew', crewId: c.id, room, at: [x, y, z], facing: 1, name: c.name, sub: `Your ${c.roleName.toLowerCase()} · ${c.skillName}${c.species ? ` · ${c.species}` : ''}`, info: '', lines: c.alien ? said[c.role].map((l, k) => say(c.alien.dialect, l, c.alien.seed, k)) : said[c.role], look: c.look, alien: c.alien || null });
+    const npc = (c, room, x, y, z) => ({ role: 'crew', crewId: c.id, room, at: [x, y, z], facing: 1, name: c.name, sub: `Your ${c.roleName.toLowerCase()} · ${c.skillName}${c.species ? ` · ${c.species}` : ''}`, info: '', lines: c.person || c.alien ? said[c.role].map((l, k) => say((c.person || c.alien).dialect, l, (c.person || c.alien).seed, k)) : said[c.role], look: c.look, alien: c.alien || null, person: c.person || c.alien || null });
     const all = profile.crew || [];
     // aboard the survey ship: those of them it carries (all of them, flying it; otherwise the ones waiting there)
     const onSurvey = survey() ? all.slice(0, BERTHS.survey) : all.slice(BERTHS[shipType().id] ?? 0);

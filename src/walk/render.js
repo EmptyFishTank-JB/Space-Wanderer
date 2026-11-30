@@ -584,8 +584,9 @@ export class WalkView {
     // one of the other peoples: their picture for where you stand round them (front, sides, back, between), mid-stride if walking
     spriteBudget(3); // (new pictures a frame: the rest wait a frame or two, on the nearest already drawn)
     const alienCard = (q, at, yaw, stride, info) => {
-      const m = modelOf(q.alien), step = q.alien.height * 0.24;
+      const rec = q.person || q.alien, m = modelOf(rec), step = rec.height * 0.24;
       const spr = spriteOf(m, viewFor(yaw, [walker.eye[0] - at[0], walker.eye[1] - at[1]]), stride == null ? 0 : 1 + (Math.floor(stride / step) % 4));
+      if (!spr) return; // (not drawn yet: next frame)
       const hw = spr.w / APPM / 2, hh = spr.h / APPM;
       const a = [at[0] - camR[0] * hw, at[1] - camR[1] * hw, at[2]], b = [at[0] + camR[0] * hw, at[1] + camR[1] * hw, at[2]];
       R.poly([a, b, [b[0], b[1], at[2] + hh], [a[0], a[1], at[2] + hh]], [[0, spr.h], [spr.w, spr.h], [spr.w, 0], [0, 0]], { tex: spr, shade: 0.95 }, tg(info));
@@ -598,14 +599,14 @@ export class WalkView {
         const w = walkerAt(q, t);
         q.at = [w.x, w.y, 0]; q.room = roomAt(roomList, w.x, w.y) || q.room;
         if (!inView.has(q.room) || !this.world.rooms[q.room]) continue;
-        if (q.alien) { if (w.moving) q.yaw = Math.atan2(w.dir[1], w.dir[0]); alienCard(q, q.at, q.yaw ?? Math.atan2(w.dir[1], w.dir[0]), w.moving ? w.stride : null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }); continue; }
+        if (q.person || q.alien) { if (w.moving) q.yaw = Math.atan2(w.dir[1], w.dir[0]); alienCard(q, q.at, q.yaw ?? Math.atan2(w.dir[1], w.dir[0]), w.moving ? w.stride : null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }); continue; }
         // turned the way they're going, as you see it
         const k = { pose: w.moving ? 'walk' : 'stand', facing: w.dir[0] * camR[0] + w.dir[1] * camR[1] >= 0 ? 1 : -1, phase: w.moving ? w.stride * 3 : q.phase, fatigue: 0, yawn: 0, alpha: 1, outfit: q.look, skin: q.look.skin, hair: q.look.hair };
         sprite(q.at, k, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q }, false, null);
         continue;
       }
       if (!inView.has(q.room)) continue;
-      if (q.alien) {
+      if (q.person || q.alien) {
         // standing: turned the way its room runs, as a human there would be (or as it was told to face)
         const ax = this.world.rooms[q.room].axis || [1, 0];
         alienCard(q, q.at, q.yaw ?? Math.atan2(ax[1] * (q.facing || 1), ax[0] * (q.facing || 1)), null, { kind: 'person', name: q.name, sub: q.sub, info: q.info, npc: q });

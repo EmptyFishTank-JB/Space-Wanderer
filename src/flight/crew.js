@@ -57,7 +57,11 @@ export function crewBoard(seed, portId, mt) {
     // four in ten of another people: their own name and look, and the pitch in their own dialect
     if (hash(h, 30) < 0.4) {
       const a = alienOf(strHash(`${h}:alien`), { role: 'crew' });
-      Object.assign(c, { name: a.name, alien: a, look: lookOf(a), species: SPECIES[a.species].name, lines: lines.map((l, k) => say(a.dialect, l, a.seed, k)) });
+      Object.assign(c, { name: a.name, alien: a, person: a, look: lookOf(a), species: SPECIES[a.species].name, lines: lines.map((l, k) => say(a.dialect, l, a.seed, k)) });
+    } else {
+      // a person, with a profile as full as theirs
+      const a = alienOf(strHash(`${h}:human`), { species: 'human', role: 'crew' });
+      Object.assign(c, { name: a.name, person: a, look: lookOf(a), lines: lines.map((l, k) => say(a.dialect, l, a.seed, k)) });
     }
     return c;
   });
