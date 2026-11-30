@@ -901,7 +901,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     cam.yaw += caxis('map.orbitX') * 1.8 * dt;
     cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + caxis('map.orbitY') * 1.4 * dt));
     const z = Math.max(0, caxis('map.zoomOut')) - Math.max(0, caxis('map.zoomIn'));
-    if (z) cam.dist = Math.max(3, Math.min(MAP_FAR, cam.dist * Math.exp(z * 1.6 * dt)));
+    if (z) { cam.dist = Math.max(3, Math.min(MAP_FAR, cam.dist * Math.exp(z * 1.6 * dt))); cam.distTarget = null; }
+    // sent back to you: zooming to about 10 ly out on the way
+    else if (cam.distTarget) { const lr = Math.log(cam.distTarget / cam.dist); cam.dist *= Math.exp(lr * k); if (Math.abs(lr) < 0.01) { cam.dist = cam.distTarget; cam.distTarget = null; } }
   }
   /** Pick the star nearest a point on the map (the middle, for the controller); picked already, it's the jump. */
   function mapPick(x, y) {
@@ -983,11 +985,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         // the controller: the bumpers hold it up and down, and it stays where they leave it (not landing: then they roll);
         // the left stick's forward and back is a sprung throttle, as far as it's pushed, back to nothing when let go (not switched to thrust)
         const landing = me.kind === 'ship' && me.gear && me.mode === 'normal', low = me.mode === 'super' ? 0 : -0.4;
+        // the bumpers set the throttle; the stick pushes it about while it's moved, and when it's let go the throttle goes back
+        // to what they set (they still set it while the stick has it)
         const rate = gp ? (!landing && cheld('ship.thrUp') ? 1 : 0) - (!landing && cheld('ship.thrDown') ? 1 : 0) : 0;
-        if (Math.abs(rate) > 0.05) { me.throttle = Math.max(low, Math.min(1, me.throttle + rate * dt * 0.8)); session.stickThr = false; }
+        if (Math.abs(rate) > 0.05) {
+          if (session.stickThr) session.setThr = Math.max(low, Math.min(1, (session.setThr ?? 0) + rate * dt * 0.8));
+          else me.throttle = Math.max(low, Math.min(1, me.throttle + rate * dt * 0.8));
+        }
         const st = gp && !session.altFlight ? -caxis('ship.ahead') : 0;
-        if (Math.abs(st) > 0.05) { me.throttle = Math.max(low, Math.min(1, st >= 0 ? st : st * 0.4)); session.stickThr = true; }
-        else if (session.stickThr) { me.throttle = 0; session.stickThr = false; }
+        if (Math.abs(st) > 0.05) { if (!session.stickThr) session.setThr = me.throttle; me.throttle = Math.max(low, Math.min(1, st >= 0 ? st : st * 0.4)); session.stickThr = true; }
+        else if (session.stickThr) { me.throttle = Math.max(low, Math.min(1, session.setThr ?? 0)); session.stickThr = false; }
       }
     }
     const wasAt = session.at, sh = session.ship;
@@ -1742,7 +1749,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const f1 = rotate3(o.f, o.u, L.yaw), r1 = rotate3(o.r, o.u, L.yaw);
     return { ...o, f: rotate3(f1, r1, -L.pitch), r: r1, u: rotate3(o.u, r1, -L.pitch) };
   }
-  function camera(c, view) { return headTurn(camera0(c, view)); }
+  function camera(c, view) {
+    const o = camera0(c, view), L = session.look;
+    if (view !== 'chase' || !L || !L.on || (!L.yaw && !L.pitch) || c.kind === 'suit') return headTurn(o);
+    // the chase view in free look: round the craft's middle (its center of mass), looking at it
+    const w = W(c), bc = (c.spec && c.spec.boxC) || [0, 0, 0];
+    const C = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, bc[0]), v3.mul(w.r, bc[1])), v3.mul(w.u, bc[2])), 0.001));
+    const r1 = rotate3(w.r, w.u, L.yaw), turn = (v) => rotate3(rotate3(v, w.u, L.yaw), r1, -L.pitch);
+    const p = v3.add(C, turn(v3.sub(o.p, C))), up = turn(w.u), b = ortho(v3.sub(C, p), up);
+    return { p, f: b.f, r: b.r, u: b.u };
+  }
   function camera0(c, view) {
     const w = W(c);
     if (c.kind === 'suit') {
@@ -2397,9 +2413,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         centerOn(next);
       } else if (k === 'Enter' && list[panel.sel]) { const s = list[panel.sel]; if (!s.lines) Object.assign(s, starLines(s.raw, s.d, s.fuel, s.reach)); setJump(s); }
       else if (k === 'Escape' || k === '3') panel = null;
-      else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; panel.stepFrom = null; say('The map: back to where you are', 1.2); }
-      else if ((k === '+' || k === '=') && cam) cam.dist = Math.max(3, cam.dist / 1.4);
-      else if ((k === '-' || k === '_') && cam) cam.dist = Math.min(MAP_FAR, cam.dist * 1.4);
+      else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; cam.distTarget = 10; panel.stepFrom = null; say('The map: back to where you are', 1.2); }
+      else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; }
+      else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(MAP_FAR, cam.dist * 1.4); cam.distTarget = null; }
       else if (k === 'Delete' || k === 'x') clearRoute();
       else if (k === '2') { const id = panel.selId || session.scene.sys.id; const back = panel; panel = { kind: 'map', sel: 0, sysId: id, sysName: systemName(session.seed, id), back }; }
       return;
@@ -2850,7 +2866,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (h.ok) return stow(flying);
         return say(`Take ${c.kind === 'skiff' ? 'the skiff back under the ship\'s bay' : 'the rover back to the ship\'s lift'} first (${Math.round(h.d)} m away)`, 3);
       }
-      case 'stop': c.throttle = 0; return;
+      case 'stop': c.throttle = 0; session.setThr = 0; return;
       case 'gear': pending.gear = true; return;
       case 'boost': pending.boost = true; return;
       case 'dock': {
@@ -2980,7 +2996,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   canvas.addEventListener('wheel', (e) => {
     if (!flying || !panel || panel.kind !== 'galaxy' || !panel.cam) return;
     e.preventDefault();
-    panel.cam.dist = Math.max(3, Math.min(MAP_FAR, panel.cam.dist * Math.exp(e.deltaY * 0.0015)));
+    panel.cam.dist = Math.max(3, Math.min(MAP_FAR, panel.cam.dist * Math.exp(e.deltaY * 0.0015))); panel.cam.distTarget = null;
   }, { passive: false });
 
   return {
