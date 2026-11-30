@@ -919,6 +919,7 @@ node tools/run.mjs --days 30 --summary     # long run + hours-by-activity
 node tools/run.mjs --days 7 --logs         # read the traveler's log entries as they are written
 node tools/run.mjs --days 7 --memories     # watch memories form
 python3 -m http.server 8080                # then http://localhost:8080/  (or /?debug, /dev/gallery.html, /dev/tester.html)
+# for testing purchases: /?credits=1000000 tops your saved game's credits up to a million, once
 python3 tools/sheet2sprite.py tools/sheets/krathul.json   # a people's sprites, off its concept sheet (needs Pillow and NumPy)
 ```
 

@@ -3,7 +3,8 @@
 // saved as it goes and picked up where you left it, aboard the ship.
 // Append ?wanderer for the voyage as it was, the ship flying itself in the
 // cameras (a flight there is a sandbox and never touches your saved game).
-// Append ?debug to the URL for a developer inspector (not part of the experience).
+// Append ?debug to the URL for a developer inspector (not part of the experience), and ?credits=N to top
+// your credits up to N for testing (once: the address is tidied after).
 import { bootSimulation, LiveRunner } from './sim/index.js';
 import { loadData, fetchJson } from './load.js';
 import { SnapshotStore, MemoryStorage } from './persist/snapshot.js';
@@ -126,6 +127,14 @@ async function main() {
     walk.enter(runner.state);
     renderer.pilot.resume(runner.state);
     renderer.pilot.onCameras = () => hint('the wanderer: the ship\'s own voyage, apart from your game · W or Start to go back to it', 9);
+    // for testing: ?credits=1000000 tops your credits up to that, once (the address is tidied so a reload doesn't do it again)
+    const grant = Number(params.get('credits'));
+    if (grant > 0) {
+      const now = renderer.pilot.grantCredits(grant);
+      params.delete('credits');
+      history.replaceState(null, '', location.pathname + (params.toString() ? `?${params}` : '') + location.hash);
+      hint(`testing: ${now.toLocaleString('en-US')} cr`, 6);
+    }
   }
 
   // `frozen` stops autosave/pagehide from writing the old voyage over an import in progress

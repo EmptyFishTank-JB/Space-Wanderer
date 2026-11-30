@@ -3245,6 +3245,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     start, end, resume, saveGame, takeHelm, game,
     /** Called when the pause screen hands over to the cameras. */
     set onCameras(fn) { onCameras = fn; },
+    /** For testing: credits up to at least n (never fewer than you have), saved at once. */
+    grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
