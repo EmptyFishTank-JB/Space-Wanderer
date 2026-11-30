@@ -288,13 +288,13 @@ means hold X, press D-down.
 | Flying the ship or skiff | |
 |---|---|
 | right stick | pitch and yaw (free look: turn your head) |
-| left stick | roll, and forward and back on the throttle (sprung: let go and it's back to zero); LS click switches it to thrust sideways and up/down |
+| left stick | roll, and forward and back on the throttle (sprung: while you push it, it has the throttle; let go and the throttle goes back to what the bumpers set); LS click switches it to thrust sideways and up/down |
 | RB / LB (held), LB+RB | throttle up / down into reverse, cut it |
 | RT | fire |
 | B | boost |
 | Y | hyperspace when lined up with a jump target, otherwise supercruise (Y+D-DOWN supercruise only) |
 | A, A+D-RIGHT / D-LEFT, A+D-UP, A+D-DOWN | target ahead, next / previous target, highest threat, next hostile |
-| D-pad | power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced |
+| D-pad | power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced. Whole pips (two each balanced, four at most to one): a pip comes from whichever of the others has most, and of two with the same, from the one given a pip first |
 | X+D-LEFT, X+D-RIGHT | the left panel (navigation and the rest), the ship's panel (its systems); RB, LB change tab |
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
@@ -303,7 +303,7 @@ means hold X, press D-down.
 | X+D-DOWN | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
-| RS click | free look; again to look ahead |
+| RS click | free look (in the chase view, round the ship's middle); again to look ahead |
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; services when docked, otherwise pause |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
@@ -437,7 +437,7 @@ lives there and whether it can be scooped.
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
 | plot a route (its first hop the jump), clear it (and its jump) | `Enter`, `X` | A twice, Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
-| back to where you are | `H` | Y |
+| back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 

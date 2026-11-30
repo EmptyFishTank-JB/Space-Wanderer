@@ -63,16 +63,21 @@ export function jumpCheck(scene, c) {
   return { off: Math.acos(Math.max(-1, Math.min(1, v3.dot(w.f, dir)))), block: jumpBlock(scene, w.p, dir), dir };
 }
 
-/** The power distributor: half pips [systems, engines, weapons], 12 in all, at most 8 to one. A pip to one takes a half from each of the others. */
+/**
+ * The power distributor [systems, engines, weapons], kept in half pips (12 in all, at most 8 to one) but moved a
+ * whole pip at a time: a pip to one comes from whichever of the others has most; of two with the same, the one
+ * that was given a pip first (longest ago). c.pipAt: when each was last given one (a count).
+ */
 export function addPip(c, i) {
-  const P = (c.pips || [4, 4, 4]).slice();
-  const others = [0, 1, 2].filter((j) => j !== i);
-  for (let n = 0; n < 2 && P[i] < 8; n++) {
-    let j = others[n % 2];
-    if (P[j] <= 0) j = others[(n + 1) % 2];
-    if (P[j] <= 0) break;
-    P[j]--; P[i]++;
-  }
+  let P = (c.pips || [4, 4, 4]).slice();
+  if (P.some((v) => v % 2)) P = [4, 4, 4]; // (half pips from before: balanced again)
+  if (P[i] >= 8) { c.pips = P; return P; }
+  const at = c.pipAt || [0, 0, 0];
+  const from = [0, 1, 2].filter((j) => j !== i && P[j] >= 2).sort((a, b) => P[b] - P[a] || at[a] - at[b] || a - b)[0];
+  if (from == null) { c.pips = P; return P; }
+  P[from] -= 2; P[i] += 2;
+  c.pipSeq = (c.pipSeq || 0) + 1;
+  c.pipAt = at.slice(); c.pipAt[i] = c.pipSeq;
   c.pips = P;
   return P;
 }

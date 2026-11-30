@@ -437,6 +437,15 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The canopy opening carries the nose's sections, out to the tip (`opening.nose`, world.js). The walk draws a console shelf along the glass's foot, with the helm's, navigation's and the scanner's screens on it, and the canopy's frame following the hull's own chamfered profile (`noseGeo`, render.js): arches at the wall, halfway out and at the tip, with the roof's edges, shoulders, sill and a center rib fore and aft. Walking the bridge and sitting at the helm show the same thing, since the helm view is the walk's bridge.
 - The ship's structure in every room (`structureGeo`, render.js), so the rooms read as parts of a hull rather than boxes: light panels down the ceiling's middle every 2.4 m (clear of ladder wells and skylights). In the working spaces (passages, service, power, life support, security, the shield and sensor rooms, a station's pad gate), frame ribs every 1.6 m up the wall across from the back wall (its drawing is left clear) and beams over the ceiling, clear of every opening. The concourse and the shipyard ships get it too.
 
+### Fixes from flying the shipyard ships (2026-11-30)
+
+- The shipyard ships couldn't land: the Kestrel's collision box was taller than its hull, so resting on its gear the box reached a meter below the deck, and both the docking computer and a manual landing scraped the pad forever. The Courser and Linnet boxes were too tall as well. All three are now fitted to their meshes, and a test docks every ship type (`tests/landing.test.mjs`).
+- The throttle: the bumpers set it; the left stick pushes it about while it's moved, and when it's let go the throttle goes back to the bumpers' value (`session.setThr`) instead of to zero. The bumpers still set it while the stick has it.
+- The power distributor in whole pips: a pip to one system comes from whichever of the others has most, and of two with the same, from the one given a pip longest ago (`addPip`, `c.pipAt`). Half pips left from before are put back to balanced.
+- Holding B (or A, X, Y) long enough for the wheel never fires its own job on release; a quick press still does.
+- The chase view's free look turns round the craft's middle (its box's center), looking at it.
+- The galaxy map's "you" (Y, H) also zooms to about 10 ly out on the way back.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
