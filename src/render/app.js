@@ -11,6 +11,7 @@ import { renderEvaFeed, evaActive } from './eva.js';
 import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
+import * as UI from './ui.js';
 import { picks } from './picks.js';
 import { pad, BTN } from '../ui/gamepad.js';
 
@@ -59,6 +60,19 @@ export class TerrariumRenderer {
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     this.scale = scale;
+    // the UI's own layer, at the screen's pixels: the HUD and panels drawn on it in UI units (src/render/ui.js)
+    this.ui = makeCanvas(W * scale, H * scale);
+    this.uix = this.ui.getContext('2d');
+    UI.layoutUi(W * scale, H * scale, scale);
+  }
+  /** The UI layer, cleared and set to draw in UI units, for this frame. */
+  uiLayer() {
+    const g = this.uix;
+    g.setTransform(1, 0, 0, 1, 0, 0);
+    g.clearRect(0, 0, this.ui.width, this.ui.height);
+    g.setTransform(UI.U, 0, 0, UI.U, 0, 0);
+    g.imageSmoothingEnabled = false;
+    return g;
   }
 
   start() {
@@ -92,7 +106,8 @@ export class TerrariumRenderer {
     if (this.walk) this.walk.see(state);
     if (this.walk && this.walk.on) {
       // walking the ship: first person, in place of the cameras
-      this.walk.frame(this.fbx, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt });
+      this.walk.frame(this.fbx, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer() });
+      this.uiDrawn = true;
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: 'WALK', feedDef: this.walk.feedDef(), pos, tracker: this.tracker, view, t: now, dt });
     } else {
       view.chart = !!this.chart; // telemetry on: the star chart overlay
@@ -104,5 +119,8 @@ export class TerrariumRenderer {
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     ctx.drawImage(this.fb, 0, 0, this.canvas.width, this.canvas.height);
+    // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
+    if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
+    this.uiDrawn = false;
   }
 }

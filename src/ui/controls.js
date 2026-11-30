@@ -11,6 +11,7 @@
 // A button that is the modifier of a combo in a place still does its own
 // thing there, on release, if no combo was used while it was held. Of the
 // combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
+import { backdrop } from '../render/ui.js';
 import { pad, BTN } from './gamepad.js';
 import { W, H, rect, text, textWidth } from '../render/gfx.js';
 
@@ -22,6 +23,8 @@ const k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
 
 /** The places, in the order the Controls screen shows them. */
 export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['map', 'GALAXY MAP'], ['menu', 'MENUS']];
+/** Whether a controls page is on foot (its invert Y the first-person one). */
+const onFoot = (ui) => ['walk', 'suit'].includes(PLACES[ui.place][0]);
 
 /** Every button function: id, place, what it does, its default (null: none). `hold` ones act while held. */
 export const ACTIONS = [
@@ -92,21 +95,27 @@ const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(
 
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...ACTIONS, ...AXES].map((a) => [a.id, a]));
-export const controls = { bind: {}, axes: {}, inv: {}, invertY: false, storage: null };
+export const controls = { bind: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, storage: null };
+// (invertY, from before the two were split: both at once)
+Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
+/** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
+export const invertFor = (place) => (place === 'walk' || place === 'suit' ? controls.invertWalk : controls.invertFly);
 const copy = (b) => (b ? { mods: [...modsOf(b)], b: b.b } : null);
 export function loadControls(storage = globalThis.localStorage) {
   controls.storage = storage;
   let o = null;
   try { o = JSON.parse(storage && storage.getItem(KEY)); } catch { /* the defaults */ }
-  if (o && o.v !== VERSION) o = { invertY: o.invertY }; // an older layout: keep only invert Y
+  if (o && o.v !== VERSION) o = { invertY: o.invertY, invertWalk: o.invertWalk, invertFly: o.invertFly }; // an older layout: keep only the inverts
   controls.bind = {}; controls.axes = {}; controls.inv = {};
   for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
   for (const a of AXES) { controls.axes[a.id] = (o && o.axes && o.axes[a.id]) || a.def; controls.inv[a.id] = o && o.inv && a.id in o.inv ? !!o.inv[a.id] : a.inv; }
-  controls.invertY = !!(o && o.invertY);
+  // (one invert Y, from before they were split, sets both)
+  controls.invertWalk = !!(o && (o.invertWalk ?? o.invertY));
+  controls.invertFly = !!(o && (o.invertFly ?? o.invertY));
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, axes: controls.axes, inv: controls.inv, invertY: controls.invertY })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly })); } catch { /* private window */ }
 }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
@@ -172,7 +181,7 @@ export function axis(id) {
   const a = byId[id], src = controls.axes[id];
   if (!a || !pad.connected || !src || src === 'NONE') return 0;
   const v = { LX: pad.lx, LY: pad.ly, RX: pad.rx, RY: pad.ry, LT: pad.lt, RT: pad.rt }[src] || 0;
-  return v * (controls.inv[id] ? -1 : 1) * (a.y && controls.invertY ? -1 : 1);
+  return v * (controls.inv[id] ? -1 : 1) * (a.y && invertFor(a.place) ? -1 : 1);
 }
 /** What a function is on now, for prompts. */
 export const labelOf = (id) => (byId[id] && byId[id].hold !== undefined ? bindLabel(controls.bind[id]) : AXIS_NAMES[controls.axes[id]] || '-');
@@ -186,7 +195,7 @@ function rows(ui) {
 }
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230];
 export function drawControls(ctx, ui, now) {
-  rect(ctx, [4, 8, 10], 0, 0, W, H, 0.94);
+  backdrop(ctx, [4, 8, 10], 0.94);
   text(ctx, 'CONTROLS', 8, 6, GREEN);
   const tab = `${ui.place + 1}/${PLACES.length}  ${PLACES[ui.place][1]}`;
   text(ctx, tab, W - 8 - textWidth(tab), 6, AMBER);
@@ -196,10 +205,10 @@ export function drawControls(ctx, ui, now) {
   list.slice(ui.top, ui.top + vis).forEach((r, k) => {
     const i = ui.top + k, y = 18 + k * 9, on = i === ui.sel;
     if (on) rect(ctx, [36, 70, 58], 4, y - 2, W - 8, 9, 0.9);
-    const label = r.kind === 'invert' ? 'INVERT Y (PITCH AND LOOK, EVERYWHERE)' : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.a.label.toUpperCase();
+    const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.a.label.toUpperCase();
     text(ctx, label.slice(0, 44), 8, y, on ? WHITE : r.kind === 'axis' ? DIM : GREEN);
     let v = '';
-    if (r.kind === 'invert') v = controls.invertY ? 'ON' : 'OFF';
+    if (r.kind === 'invert') v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF';
     else if (r.kind === 'button') v = ui.wait && ui.wait.id === r.a.id ? 'PRESS...' : bindLabel(controls.bind[r.a.id]);
     else if (r.kind === 'axis') v = ui.wait && ui.wait.id === r.a.id ? 'MOVE A STICK...' : `${AXIS_NAMES[controls.axes[r.a.id]]}${controls.inv[r.a.id] ? ' INV' : ''}`;
     if (v) text(ctx, v, W - 8 - textWidth(v), y, ui.wait && ui.wait.id === (r.a && r.a.id) ? AMBER : on ? WHITE : AMBER);
@@ -246,7 +255,7 @@ export function controlsInput(ui, now, key = null) {
   else if ((nav === 'Delete' || nav === 'Backspace') && r.a) { clearControl(r.a.id); }
   else if (nav === 'x' && r.kind === 'axis') { controls.inv[r.a.id] = !controls.inv[r.a.id]; saveControls(); }
   else if (nav === 'Enter' || nav === 'e' || nav === ' ') {
-    if (r.kind === 'invert') { controls.invertY = !controls.invertY; saveControls(); }
+    if (r.kind === 'invert') { if (onFoot(ui)) controls.invertWalk = !controls.invertWalk; else controls.invertFly = !controls.invertFly; saveControls(); }
     else if (r.kind === 'reset') { const place = PLACES[ui.place][0]; for (const a of [...ACTIONS, ...AXES]) if (a.place === place) resetControls(a.id); }
     else ui.wait = { id: r.a.id, kind: r.kind, at: now, calm: false, order: [] };
   }

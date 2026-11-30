@@ -383,6 +383,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - In default: a recovery team (two Kestrels, three for a ship over 50,000 cr) comes for you in normal space or by an interdiction in supercruise, every 150 s until it's dealt with; never on a pad. They're clean ships on a lawful claim, so firing on them is assault and destroying them is murder. Destroyed while in default: repossessed. The plan's ship and the one flown are taken, the hold emptied, no insurance charged, and you come round docked at the issuer's station (its system rebuilt if you were elsewhere) in a Linnet. The survey ship is never taken: it's stored there.
 - The Linnet (`SHIP_TYPES.linnet`): 9,000 cr of ship, armor and shields ×0.7, two small guns, 4 t hold, 8 t tank, a 14 ly jump, one utility mount, a dart of a mesh, a cockpit of its own (a bubble canopy, clear ahead, one rib over your head to a hoop behind it, a small console with one screen and two dials), and a cockpit room and an airlock to walk. Sold at every shipyard (cheapest first) and flown about the stations in the traffic.
 
+### The UI's own layer, its size, and two inverts (2026-11-30)
+
+- `src/render/ui.js`: the HUD, panels and menus are drawn on a second canvas at the screen's own pixels, over the 320×180 picture, in UI units of U screen pixels (U a whole number, from the player's size: round(scale × size), so the pixel font stays crisp). The layer is UW × UH units; a picture pixel is UK = scale/U units. The flight HUD and the walk HUD use UW/UH for their layout, and the HUD's projections (marks, brackets, the pitch ladder, the reticle and gun dots) are scaled by UK so they land on what they mark. Panels keep their 320×180 layouts, drawn translated to a centered window (PX, PY); their backdrops reach out to the layer's edges. Pointer hits are mapped into panel space (`pointerUi`).
+- OPTIONS in the pause menu: UI SIZE (40–100%, 70% to start, saved in the browser), invert Y on foot, invert Y flying. The two inverts replace the one: on-foot for walking and the suit, flying for the ship, skiff, rover and galaxy map (one saved from before sets both).
+- Long lines wrap: the walk's toasts (the lines people say when you talk to them), the HUD's comms (two lines each) and its center messages (three).
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

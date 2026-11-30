@@ -2,13 +2,27 @@
 // speed and the throttle, the target with its brackets and the nav compass,
 // the scanner, altitude and vertical speed over a world, the docking pad, and
 // the messages. Retro and small, in the cameras' own pixel font.
-import { W, H, rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
+import { rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
+import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
+/** Words to lines of at most n characters. */
+function wrapLines(s, n) {
+  const out = [];
+  let cur = '';
+  for (const w of String(s).split(/\s+/)) {
+    if (!w) continue;
+    if (cur && cur.length + 1 + w.length > n) { out.push(cur); cur = ''; }
+    cur = cur ? `${cur} ${w}` : w;
+    while (cur.length > n) { out.push(cur.slice(0, n)); cur = cur.slice(n); }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 
 /** A distance, the way a pilot reads it. */
 export function fmtDist(km) {
@@ -27,7 +41,7 @@ export function fmtSpeed(kms) {
 /** Where a world point falls on screen, as seen by cam (or how to turn to it). */
 function screenOf(cam, p) {
   const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f), x = v3.dot(d, cam.r), y = v3.dot(d, cam.u);
-  if (z > 0) { const sx = W / 2 + (FOCAL * x) / z, sy = H / 2 - (FOCAL * y) / z; if (sx > 4 && sx < W - 4 && sy > 4 && sy < H - 4) return { on: true, x: sx, y: sy, z }; }
+  if (z > 0) { const sx = W / 2 + (FOCAL * UK * x) / z, sy = H / 2 - (FOCAL * UK * y) / z; if (sx > 4 && sx < W - 4 && sy > 4 && sy < H - 4) return { on: true, x: sx, y: sy, z }; }
   // off screen: an arrow on the rim pointing the way to turn
   const a = Math.atan2(-y, x);
   return { on: false, a, ahead: z > 0 };
@@ -64,7 +78,7 @@ function ladder(ctx, cam, hz, nose) {
     const h = v3.add(v3.mul(fwd, Math.cos(ph)), v3.mul(side, Math.sin(ph))), d = v3.add(v3.mul(h, Math.cos(th)), v3.mul(up, Math.sin(th)));
     const z = v3.dot(d, cam.f);
     if (z < 0.05) return null;
-    return [W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, H / 2 - (FOCAL * v3.dot(d, cam.u)) / z];
+    return [W / 2 + (FOCAL * UK * v3.dot(d, cam.r)) / z, H / 2 - (FOCAL * UK * v3.dot(d, cam.u)) / z];
   };
   const col = [150, 240, 190];
   for (let deg = -80; deg <= 80; deg += 10) {
@@ -180,14 +194,17 @@ export function drawHud(ctx, o) {
     // the kit on the utility mounts: rounds left, the ECM recharging
     if (o.kit) { box(ctx, 2, by0 - 1, textWidth(o.kit) + 6, 9); text(ctx, o.kit, 5, by0 + 1, DIM); by0 += 10; }
   }
-  // the comms: the station, traffic, the people you carry
-  const lines2 = (o.comms || []).slice(-4);
-  lines2.forEach((m, i) => {
+  // the comms: the station, traffic, the people you carry; each wrapped to two lines, the last few rows shown
+  const cn = Math.max(64, Math.floor((W * 0.62) / 4)), rows = [];
+  for (const m of (o.comms || []).slice(-4)) {
     const a = clamp01(1.4 - m.age / 14);
-    if (a <= 0) return;
-    const s2 = `${m.who.toUpperCase()}: ${m.text.toUpperCase()}`.slice(0, 64);
-    box(ctx, 2, H - 64 + (i - lines2.length + 4) * 8, textWidth(s2) + 6, 8);
-    text(ctx, s2, 5, H - 63 + (i - lines2.length + 4) * 8, m.who === 'you' ? GREEN : [180, 210, 230], a);
+    if (a <= 0) continue;
+    wrapLines(`${m.who.toUpperCase()}: ${m.text.toUpperCase()}`, cn).slice(0, 2).forEach((l, k) => rows.push({ l: k ? `  ${l}` : l, a, c: m.who === 'you' ? GREEN : [180, 210, 230] }));
+  }
+  rows.slice(-5).forEach((r, i, all) => {
+    const y = H - 64 + (i - all.length + 4) * 8;
+    box(ctx, 2, y, textWidth(r.l) + 6, 8);
+    text(ctx, r.l, 5, y + 1, r.c, r.a);
   });
 
   // ── right: throttle and speed ──
@@ -226,12 +243,12 @@ export function drawHud(ctx, o) {
     // round the far side of a world: in a cooler color, dimmer, and saying so
     const tc = tg.behind ? FAR : AMBER;
     if (s.on) {
-      const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * tg.R) / Math.max(1e-6, s.z))) + 2 : 6;
+      const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * UK * tg.R) / Math.max(1e-6, s.z))) + 2 : 6;
       brackets(ctx, s.x, s.y, rr, tc, tg.behind ? 0.75 : 1);
       if (tg.behind) { const lab = `BEHIND ${tg.behind.toUpperCase()}`; text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + rr + 3, FAR, 0.85); for (let a = 0; a < 8; a++) px(ctx, FAR, s.x + Math.cos(a * 0.785) * 2, s.y + Math.sin(a * 0.785) * 2, 0.8); }
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
-    const l = [tg.name.toUpperCase().slice(0, 30), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 30), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
+    const l = [tg.name.toUpperCase().slice(0, 40), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
     const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
     box(ctx, 2, H - 27 - (tg.hull !== undefined ? 6 : 0), tw, 25 + (tg.hull !== undefined ? 6 : 0));
     l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7 - (tg.hull !== undefined ? 6 : 0), i ? (i === 1 && tg.hostile ? RED : DIM) : tg.hostile ? RED : AMBER));
@@ -264,14 +281,14 @@ export function drawHud(ctx, o) {
     const s = screenOf(cam, o.slot), si = o.slotInfo;
     const lab = si ? `SLOT ${fmtDist(si.d / 1)}` : 'SLOT';
     if (s.on) {
-      const br = Math.max(4, Math.min(50, (FOCAL * 0.1) / s.z));
+      const br = Math.max(4, Math.min(50, (FOCAL * UK * 0.1) / s.z));
       brackets(ctx, s.x, s.y, br, GREEN, 0.9);
       text(ctx, lab, s.x - textWidth(lab) / 2, s.y - br - 8, GREEN);
       if (si) { const cl = `${si.closing >= 0 ? 'CLOSING' : 'OPENING'} ${Math.abs(Math.round(si.closing))} M/S`; text(ctx, cl, s.x - textWidth(cl) / 2, s.y + br + 3, si.closing > Math.max(40, si.d * 1000 * 0.08) ? AMBER : GREEN, 0.85); }
     } else rimArrow(ctx, s.a, GREEN, lab);
     if (si && si.hull < 3000) { const hs = `HULL ${Math.round(si.hull)} M`; box(ctx, W / 2 - textWidth(hs) / 2 - 3, 13, textWidth(hs) + 6, 9); text(ctx, hs, W / 2 - textWidth(hs) / 2, 15, si.hull < 300 ? AMBER : GREEN); }
   }
-  if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
+  if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * UK * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
   for (const mk of o.marks || []) { const s = screenOf(cam, mk.p); if (!s.on) continue; const x = Math.round(s.x), y = Math.round(s.y); for (const [dx, dy] of [[0, -3], [-3, 0], [3, 0], [0, 3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(ctx, [240, 170, 110], x + dx, y + dy, 0.9); text(ctx, mk.label.toUpperCase().slice(0, 20), x + 6, y - 2, [240, 170, 110], 0.8); }
   // the jump: a diamond where the star is, green when you face it with the way clear, red with something in the way
   if (o.jump) {
@@ -325,11 +342,12 @@ export function drawHud(ctx, o) {
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam);
   if (o.gauge) gauge(ctx, o.gauge);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
-  const bs = o.boresight && o.boresight.x > 4 && o.boresight.x < W - 4 && o.boresight.y > 4 && o.boresight.y < H - 4 ? o.boresight : o.boresight ? null : { x: W / 2, y: H / 2 };
+  const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
+  const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };
   if (bs) { const bx = Math.round(bs.x), by = Math.round(bs.y); rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
   // a dot for each gun, where its own line is: lit for the fire group that's selected
   for (const d of o.gunDots || []) {
-    const x = Math.round(d.x), y = Math.round(d.y);
+    const x = Math.round(d.x * UK), y = Math.round(d.y * UK);
     if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) continue;
     const col = d.kind === 'laser' ? [255, 220, 140] : d.kind === 'mining' ? [255, 170, 80] : DIM;
     rect(ctx, [0, 0, 0], x - 1, y - 1, 3, 3, d.kind === 'dim' ? 0.25 : 0.55);
@@ -345,9 +363,10 @@ export function drawHud(ctx, o) {
   }
   const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
   if (msg) {
-    const m = String(msg).toUpperCase().slice(0, 70), mw = textWidth(m);
-    box(ctx, W / 2 - mw / 2 - 3, H / 2 - 40, mw + 6, 9);
-    text(ctx, m, W / 2 - mw / 2, H / 2 - 38, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1));
+    // wrapped to the screen, three lines at most
+    const ls = wrapLines(String(msg).toUpperCase(), Math.max(40, Math.floor((W - 40) / 4))).slice(0, 3), mw = Math.max(...ls.map(textWidth));
+    box(ctx, W / 2 - mw / 2 - 3, H / 2 - 40, mw + 6, ls.length * 7 + 2);
+    ls.forEach((m, i) => text(ctx, m, W / 2 - textWidth(m) / 2, H / 2 - 38 + i * 7, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1)));
   }
   if (o.help) {
     const help = o.help;

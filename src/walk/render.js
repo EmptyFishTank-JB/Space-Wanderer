@@ -11,6 +11,22 @@ import { walkerAt, roomAt } from './crowd.js';
 import { modelOf } from '../aliens/alien.js';
 import { spriteOf, spriteBudget, viewFor, PPM as APPM } from '../aliens/sprite.js';
 import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css } from '../render/gfx.js';
+import { UW, UH } from '../render/ui.js';
+
+const FBW = W, FBH = H; // the picture's own size (the UI layer has its own: UW × UH)
+/** Words to lines of at most n characters. */
+function wrapText(s, n) {
+  const out = [];
+  let cur = '';
+  for (const w of String(s).split(/\s+/)) {
+    if (!w) continue;
+    if (cur && (cur + ' ' + w).length > n) { out.push(cur); cur = ''; }
+    cur = cur ? `${cur} ${w}` : w;
+    while (cur.length > n) { out.push(cur.slice(0, n)); cur = cur.slice(n); }
+  }
+  if (cur) out.push(cur);
+  return out;
+}
 import { drawSpaceScene } from '../render/celestial.js';
 import { drawSurfaceScene } from '../render/terrain.js';
 import { renderShip } from '../render/hull3d.js';
@@ -517,7 +533,7 @@ export class WalkView {
     const heat = state.ship.thermal.heat;
     if (heat > 0.78 && Math.sin(t * (heat > 0.95 ? 9 : 5)) > 0.35) { ctx.fillStyle = heat > 0.95 ? 'rgba(255,40,30,0.16)' : 'rgba(255,160,30,0.11)'; ctx.fillRect(0, 0, W, H); }
     this.look = this.lookAt();
-    if (!m.noHud) this.hud(ctx, m, walker);
+    if (!m.noHud) this.hud(m.ui || ctx, m, walker);
   }
 
   drawPeople(state, data, t, tracker, pos, vis, walker, tg) {
@@ -745,6 +761,7 @@ export class WalkView {
   // ───────── the HUD, in the feeds' pixel font ─────────
   hud(ctx, m, walker) {
     const { state, t } = m;
+    const W = m.ui ? UW : FBW, H = m.ui ? UH : FBH; // on the UI layer (its own units), or in the picture
     const box = (x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.55);
     // where you are
     const where = walker.mode === 'duct' ? walker.duct.name : walker.room ? walker.room.name : '';
@@ -784,7 +801,7 @@ export class WalkView {
     const tw = Math.max(textWidth(tl), textWidth(ta)) + 6;
     // (only aboard the survey ship: the traveler's its own, not a concourse's or a small ship's)
     if (!this.mapOn && !this.world.noHull) { box(W - tw - 2, 2, tw, 17); text(ctx, tl, W - tw + 1, 4, [240, 214, 150]); text(ctx, ta, W - tw + 1, 11, [170, 160, 130]); }
-    if (this.mapOn) this.map(ctx, state, walker);
+    if (this.mapOn) this.map(ctx, state, walker, W, H);
     if (t < this.helpUntil) {
       const help = ['WASD/ARROWS WALK  MOUSE LOOK  SHIFT RUN  C CROUCH', 'E OPEN, CLIMB, SHUTTERS  Q DOWN  G FIND TRAVELER', `P DECK PLAN  T TELEMETRY  F FULLSCREEN  ESC ${this.escLabel || 'EXIT'}`];
       const w = Math.max(...help.map(textWidth)) + 8;
@@ -793,15 +810,17 @@ export class WalkView {
     }
   }
 
-  /** A passing message, above the prompts. */
-  toastDraw(ctx, s) {
-    const str = s.toUpperCase().slice(0, 70);
-    rect(ctx, [0, 0, 0], W / 2 - textWidth(str) / 2 - 3, H - 46, textWidth(str) + 6, 9, 0.6);
-    text(ctx, str, W / 2 - textWidth(str) / 2, H - 44, [240, 214, 150]);
+  /** A passing message, above the prompts: wrapped to the screen's width, a few lines at most (a long line of talk, all of it). */
+  toastDraw(ctx, s, ui = false) {
+    const W = ui ? UW : FBW, H = ui ? UH : FBH;
+    const cols = Math.max(20, Math.floor((Math.min(W - 24, 300) + 1) / 4)), lines = wrapText(s.toUpperCase(), cols).slice(0, 5);
+    const w = Math.max(...lines.map(textWidth)), top = H - 38 - lines.length * 7;
+    rect(ctx, [0, 0, 0], W / 2 - w / 2 - 3, top - 2, w + 6, lines.length * 7 + 3, 0.6);
+    lines.forEach((l, i) => text(ctx, l, W / 2 - textWidth(l) / 2, top + i * 7, [240, 214, 150]));
   }
 
   /** The deck plan: every space on this deck, the doors, you and the traveler. */
-  map(ctx, state, walker) {
+  map(ctx, state, walker, W = FBW, H = FBH) {
     const deck = walker.mode === 'room' && walker.room ? (walker.room.car ? walker.room.car.dockDeck || walker.room.car.stops[0].deck : walker.room.deck) : walker.duct && walker.duct.floor > 3 ? (walker.duct.floor > 8 ? 'living' : 'main') : walker.duct && walker.duct.floor < -3 ? 'lower' : 'main';
     const rooms = Object.values(this.world.rooms).filter((r) => r.deck === deck);
     const xs = rooms.flatMap((r) => r.x), ys = rooms.flatMap((r) => r.y);
