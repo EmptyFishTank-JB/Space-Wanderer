@@ -488,9 +488,28 @@ traveler aboard), each with only the rooms a lone pilot needs:
 - the Courser (38,000 cr), a multi-role ship: fast, four guns, a 24-tonne
   hold, room for the rover, a 28 ly jump
 
+The selected ship turns in a window beside its numbers, drawn in 3D from its
+own model (a stored one too, the survey ship included).
+
 Buying one stores the ship you came in at that port, with its fuel, hull,
 outfit and cargo; a stored ship can be flown again from the same shipyard, or
-sold for 80% (the survey ship isn't yours to sell). Each ship has its own
+sold for 80% (the survey ship isn't yours to sell).
+
+Or buy it on a payment plan: a fifth down, the rest owed to the station that
+sold it, at 1.5% a day on whatever is still owed, and two weeks (of the
+game's time, as missions count it) to pay it all. Pay toward it at any
+station's shipyard, as much and as often as you like (the plan is the top row
+there). The creditors remind you a week, three days and a day before it's
+due, and the HUD shows it in the last three days. Miss the date and they send
+recovery agents after you: heavy fighters that find you anywhere but on a
+station's pad, and pull you out of supercruise. Firing on them is a crime,
+since they're on a lawful claim. If they destroy you, they take back the ship
+on the plan, the ship you were in and everything in its hold, and you come
+round at the station that sold it in a **Linnet**, the debt cleared. The
+Linnet is the cheapest ship there is: two small guns, a four-tonne hold, a
+14 ly jump, a cockpit and an airlock. No shipyard sells it; it's what you're
+given to start over in. Your credits and the survey ship are left alone: the
+survey ship is the voyage's, so it's towed in and stored there. Each ship has its own
 handling, tank, hold, drive and hardpoints, and its own cockpit, built in 3D
 round your seat: a canopy of several panes on struts and a console with its
 screens, lit by the star, that stays put as you look round. Esc gets you up

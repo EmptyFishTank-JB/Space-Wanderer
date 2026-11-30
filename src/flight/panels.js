@@ -502,6 +502,7 @@ function drawBookmarks(ctx, bm) {
 }
 
 // ───────── a port's services ─────────
+const PLAN_DAYS = 14; // (as src/flight/finance.js has it)
 export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile, mounts = 4) {
@@ -638,15 +639,25 @@ export function drawServices(ctx, svc, ui) {
     else {
       const it = listRows(Y2.rows, (r) => [r.label.toUpperCase(), r.right.toUpperCase(), r.col]);
       text(ctx, `FLYING: ${Y2.flying.toUpperCase()}`, X, Y + 66, GREEN);
-      const T = it && it.type;
-      if (T) {
-        const sp = T.spec, guns = T.hardpoints ? `${T.hardpoints.length} (${[...new Set(T.hardpoints.map((h) => h.size))].join(', ')})` : '4 (medium, small) + mining mount';
-        const L = [[`TOP SPEED ${Math.round(sp.vmax * 1000)} M/S`, `BOOST ${Math.round(sp.boost * 1000)} M/S`], [`PITCH ${Math.round((sp.rates[0] * 180) / Math.PI)} DEG/S`, `ROLL ${Math.round((sp.rates[2] * 180) / Math.PI)} DEG/S`],
-          [`ARMOR X${T.armor.toFixed(1)}`, `SHIELDS X${T.shieldK.toFixed(1)}`], [`GUNS ${guns.toUpperCase()}`, `HOLD ${T.cargo} T`], [`TANK ${T.tank} T`, `JUMP ${T.jump.range} LY`]];
-        L.forEach(([a, b], i) => { text(ctx, cut(a, 30), X, Y + 76 + i * 7, WHITE); text(ctx, b, X + 128, Y + 76 + i * 7, WHITE); });
-        wrap(T.text, 60).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 114 + i * 7, DIM));
+      // the ship itself, turning, in a window at the right
+      const PX = X + 146, PY = Y + 70, PW = 96, PH = 54;
+      rect(ctx, [10, 14, 18], PX - 1, PY - 1, PW + 2, PH + 2, 0.95); rect(ctx, [30, 44, 40], PX - 1, PY + PH, PW + 2, 1);
+      if (Y2.preview) ctx.drawImage(Y2.preview, PX, PY);
+      const T = it && it.type, P = Y2.plan;
+      if (it && it.kind === 'pay' && P) {
+        // the plan: who it's with, what's owed, how long is left
+        const left = P.due - Y2.mt, days = left / 86400;
+        const L = [[`OWED TO ${P.issuer.name.toUpperCase()}`, WHITE], [`${Math.round(P.owed).toLocaleString('en-US')} CR, ${left > 0 ? `DUE IN ${days < 1 ? `${Math.max(1, Math.ceil(left / 3600))} H` : `${Math.ceil(days)} D`}` : 'OVERDUE'}`, left > 86400 ? AMBER : RED], [`PAID SO FAR ${Math.round(P.paid).toLocaleString('en-US')} CR`, DIM], ['INTEREST 1.5% A DAY ON WHAT IS OWED', DIM], [left > 0 ? 'UNPAID AT THE DUE DATE, THEY' : 'RECOVERY AGENTS ARE AFTER YOU:', left > 0 ? DIM : RED], [left > 0 ? 'SEND RECOVERY AGENTS AFTER YOU' : 'DOCK AND PAY, OR LOSE IT ALL', left > 0 ? DIM : RED]];
+        L.forEach(([l, c], i) => text(ctx, cut(l, 36), X, Y + 76 + i * 7, c));
+      } else if (T) {
+        const sp = T.spec, guns = T.hardpoints ? `${T.hardpoints.length} ${[...new Set(T.hardpoints.map((h) => h.size))].join('/')}` : '4 + MINING';
+        const L = it.kind === 'plan'
+          ? [`${it.q.down.toLocaleString('en-US')} CR DOWN (A FIFTH)`, `${it.q.owed.toLocaleString('en-US')} CR OWED, 1.5% A DAY`, `${PLAN_DAYS} DAYS TO PAY IT ALL OFF`, `AT THE DUE DATE: ${it.q.ifLate.toLocaleString('en-US')} CR`, 'PAY AT ANY STATION\'S SHIPYARD', 'IN DEFAULT: RECOVERY AGENTS']
+          : [`TOP SPEED ${Math.round(sp.vmax * 1000)}  BOOST ${Math.round(sp.boost * 1000)} M/S`, `PITCH ${Math.round((sp.rates[0] * 180) / Math.PI)}  ROLL ${Math.round((sp.rates[2] * 180) / Math.PI)} DEG/S`, `ARMOR X${T.armor.toFixed(1)}  SHIELDS X${T.shieldK.toFixed(1)}`, `GUNS ${guns.toUpperCase()}`, `HOLD ${T.cargo} T  TANK ${T.tank} T`, `JUMP ${T.jump.range} LY  UTILITY ${T.utility}`];
+        L.forEach((l, i) => text(ctx, cut(l, 36), X, Y + 76 + i * 7, it.kind === 'plan' && i === 5 ? AMBER : WHITE));
+        wrap(T.text, 36).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 119 + i * 7, DIM));
       }
-      const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT (AGAIN TO BE SURE): YOURS IS STORED HERE' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)';
+      const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT OUTRIGHT (AGAIN TO BE SURE)' : it.kind === 'plan' ? 'ENTER BUY IT ON THE PLAN (AGAIN TO BE SURE)' : it.kind === 'pay' ? 'ENTER PAY ALL YOU CAN (AGAIN TO BE SURE)' : T && T.id === 'survey' ? 'ENTER FLY IT INSTEAD' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)';
       text(ctx, ui.focus === 'list' ? hint : 'ENTER OR RIGHT: THE SHIPYARD', X, Y + 136, AMBER);
     }
   } else if (tab === 'CREW') {
@@ -683,7 +694,7 @@ export function drawServices(ctx, svc, ui) {
     text(ctx, 'ENTER REPAIR', X, Y + 136, AMBER);
   } else if (tab === 'PILOT') {
     const rk = rankOf(profile.earned);
-    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${svc.cargoMax ?? CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], [`CREW ${(profile.crew || []).length}  PAID IN SHARES ${Math.round(profile.crewPaid || 0).toLocaleString('en-US')} CR`, DIM], ['', DIM], ['STANDING', GREEN]];
+    const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${svc.cargoMax ?? CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], [`CREW ${(profile.crew || []).length}  PAID IN SHARES ${Math.round(profile.crewPaid || 0).toLocaleString('en-US')} CR`, DIM], [profile.plan ? `PAYMENT PLAN: ${Math.round(profile.plan.owed).toLocaleString('en-US')} CR OWED ON THE ${profile.plan.name.toUpperCase()}` : 'NO PAYMENT PLAN', profile.plan ? AMBER : DIM], ['', DIM], ['STANDING', GREEN]];
     for (const [f, v] of Object.entries(profile.standing)) lines.push([`${factionName(f).toUpperCase()}: ${standingWord(v).toUpperCase()} (${v > 0 ? '+' : ''}${v})`, DIM]);
     if (!Object.keys(profile.standing).length) lines.push(['NO ONE KNOWS YOU YET', DIM]);
     lines.forEach(([s, c], i) => text(ctx, s, X, Y + i * 8, c));

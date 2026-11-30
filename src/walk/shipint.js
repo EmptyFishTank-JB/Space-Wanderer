@@ -23,6 +23,14 @@ export function interiorLayout(type) {
     ];
     doors = [door('kx_cockpit', 'kx_passage', [8, 0, 0]), door('kx_passage', 'kx_lock', [4.4, -1.1, 0]), door('kx_passage', 'kx_hold', [2, 0, 0])];
     spots = { seat: { room: 'kx_cockpit', x: 11.2, y: 0, yaw: 0 }, lock: { room: 'kx_lock', x: 4.4, y: -3.6, yaw: Math.PI / 2 }, outer: { room: 'kx_lock', x: 4.4, y: -4 } };
+  } else if (type.id === 'linnet') {
+    // the Linnet: the cockpit, and behind it the airlock with a suit and a locker; nothing else
+    rooms = [
+      room('lx_cockpit', [1.5, 5.5], [-1.6, 1.6], '+y', -1.6, 'Cockpit', 'A seat, a console and the canopy, close enough to touch all three.', 'sensor'),
+      room('lx_lock', [-2.5, 1.5], [-1.6, 1.6], '+y', -1.6, 'Airlock and locker', 'A suit on its rack, a locker, and the outer hatch.', 'security'),
+    ];
+    doors = [door('lx_cockpit', 'lx_lock', [1.5, 0, 0])];
+    spots = { seat: { room: 'lx_cockpit', x: 4.2, y: 0, yaw: 0 }, lock: { room: 'lx_lock', x: -0.6, y: -0.6, yaw: -Math.PI / 2 }, outer: { room: 'lx_lock', x: -0.6, y: -1 } };
   } else {
     rooms = [
       room('cx_cockpit', [7, 11.5], [-2.6, 2.6], '+y', -2.6, 'Cockpit', 'The broad windscreen and the console under it. Sit down to take the helm.', 'sensor'),

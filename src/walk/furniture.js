@@ -68,6 +68,7 @@ const ROOM_GENERIC = {
   kx_cockpit: ['screen', 'screen'], kx_passage: ['rack', 'screen'], kx_lock: ['suits', 'bench'], kx_hold: ['crates', 'rack', 'crates'],
   cx_cockpit: ['screen', 'screen'], cx_passage: ['screen', 'cabinet'], cx_cabin: ['bunk', 'table', 'sink', 'cabinet'], cx_lock: ['suits', 'bench'],
   cx_roverbay: ['toolwall', 'cabinet'], cx_hold: ['crates', 'crates', 'crates', 'crates'],
+  lx_cockpit: ['screen'], lx_lock: ['suits', 'cabinet'],
 };
 const PROP_W = { mat: 1.6, screen: 1.0, stall: 1.0, bigscreen: 3.0, pipes: 1.4 };
 const widthOf = (kind) => (GENERIC[kind] ? GENERIC[kind][0] : PROP_W[kind] || 1);
