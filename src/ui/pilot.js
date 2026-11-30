@@ -520,7 +520,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const look = walk.here.view.look;
     if (!look || look.kind !== 'person' || !look.npc || look.dist >= 3 || !(look.npc.lines || []).length) return;
     const q = look.npc;
-    out.push({ key: 'E', label: `TALK TO ${q.name.split(',')[0].toUpperCase()}`, run: () => { q.said = ((q.said ?? -1) + 1) % q.lines.length; walk.say(`${q.name.split(',')[0]}: "${q.lines[q.said]}"`, 6); } });
+    out.push({ key: 'E', label: `TALK TO ${q.name.split(',')[0].toUpperCase()}`, run: () => {
+      q.said = ((q.said ?? -1) + 1) % q.lines.length; walk.say(`${q.name.split(',')[0]}: "${q.lines[q.said]}"`, 6);
+      // they stop (a walker on their rounds too) and turn to you while they talk
+      const t = performance.now() / 1000; q.talk = q.talk && q.talk.until > t ? { ...q.talk, until: t + 6 } : { start: t, until: t + 6 };
+    } });
   }
   function concourseActions(s, wk, out) {
     const id = wk.room && wk.room.id;
@@ -2382,6 +2386,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'MARKET' || tab === 'CREW') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
+        else if (tab === 'CONCOURSE') {
+          // up from the helm and down the gangway: the station's concourse
+          if (flying === 'kiosk') note('You are on the concourse already');
+          else if (!session.scene.station || session.at !== session.scene.station.id || session.ship.mode !== 'docked') note('No concourse at a settlement: a station has one');
+          else { panel = null; flying = null; session.look = null; goConcourse(null); } // (the session's there: goConcourse needs no state)
+        }
         else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
         else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
       }

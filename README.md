@@ -164,8 +164,10 @@ station's concourse, a deck of its own to walk:
 
 People stand about: a bartender, a clerk, the outfitter, the stallholder, and
 travelers waiting on their ships. Others walk the hall and go in and out of
-its rooms, stopping a while at a terminal, the stall or the bar. Face anyone
-and `E` talks to them. Each station has its own bar, faces and names, the
+its rooms (the doors open for them as they come), stopping a while at a
+terminal, the stall or the bar, and stepping round each other. Face anyone
+and `E` talks to them: they stop and turn to you while they talk. From the
+helm, CONCOURSE in services takes you straight down the gangway. Each station has its own bar, faces and names, the
 same every visit, and its people are where they were at the same moment.
 
 In the lounge are crew looking for a berth, three each day: engineers,

@@ -38,7 +38,8 @@ function visit(name, lane, h) {
   const P = PLACES[name], pick = (arr, k) => arr[Math.floor(hash(h, k) * arr.length) % arr.length];
   const wait = P.wait[0] + hash(h, 7) * (P.wait[1] - P.wait[0]);
   if (P.hall) return [[P.hall[0], lane, 0], [P.hall[0], P.hall[1], wait], [P.hall[0], lane, 0]];
-  const [sx, sy] = pick(P.stand, 3);
+  // where to stand: one of the place's spots, and a step or so off it (nobody stands in anyone else's boots)
+  const [sx0, sy0] = pick(P.stand, 3), sx = sx0 + (hash(h, 41) - 0.5) * 1.4, sy = sy0 + (hash(h, 42) - 0.5) * 1.0;
   if (P.side === 0) return [[9.2, lane, 0], [9.2, 3, 0], [8, 3, 0], [sx, sy, wait], [8, 3, 0], [9.2, 3, 0], [9.2, lane, 0]]; // through the gate's door
   const wall = P.side > 0 ? 8 : -2, inside = wall + P.side * 1.6;
   return [[P.door, lane, 0], [P.door, wall, 0], [P.door, inside, 0], [sx, sy, wait], [P.door, inside, 0], [P.door, wall, 0], [P.door, lane, 0]];
