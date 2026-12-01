@@ -138,9 +138,41 @@ const KEY_NAME = { ' ': 'SPACE', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'L
 /** A key as it's written: J, SHIFT+J, SPACE, UP; - for none. */
 export const keyLabel = (k) => (!k ? '-' : k.split('+').map((p) => KEY_NAME[p] || p.toUpperCase()).join('+'));
 
-const BTN_NAME = ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'LS', 'RS', 'D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT'];
+/**
+ * How a controller's buttons are named on screen (Options: CONTROLLER). Auto goes by the pad's own make, from the name
+ * the browser gives it; the rest as set. PlayStation's face buttons are its cross, circle, square and triangle; a
+ * Switch's, and a generic pad's (whose letters vary by maker), are drawn by where they sit, four rings in a diamond
+ * with the one meant filled (gfx.js WIDE_GLYPHS). Positions as the standard mapping has them: 0 the bottom face
+ * button, 1 the right, 2 the left, 3 the top.
+ */
+export const BUTTON_STYLES = ['auto', 'xbox', 'playstation', 'switch', 'generic'];
+export const BUTTON_STYLE_NAMES = { auto: 'AUTO', xbox: 'XBOX', playstation: 'PLAYSTATION', switch: 'SWITCH', generic: 'GENERIC' };
+const DPAD = ['D-UP', 'D-DOWN', 'D-LEFT', 'D-RIGHT'];
+const DIAMOND = ['\uE010', '\uE011', '\uE012', '\uE013'];
+export const BUTTON_NAMES = {
+  xbox: ['A', 'B', 'X', 'Y', 'LB', 'RB', 'LT', 'RT', 'BACK', 'START', 'LS', 'RS', ...DPAD],
+  playstation: ['\uE000', '\uE001', '\uE002', '\uE003', 'L1', 'R1', 'L2', 'R2', 'SHARE', 'OPTIONS', 'L3', 'R3', ...DPAD],
+  switch: [...DIAMOND, 'L', 'R', 'ZL', 'ZR', '-', '+', 'LS', 'RS', ...DPAD],
+  generic: [...DIAMOND, 'L1', 'R1', 'L2', 'R2', 'SELECT', 'START', 'L3', 'R3', ...DPAD],
+};
+/**
+ * The make of a pad, from the name the browser reports for it (its vendor id where it gives one). One it can't tell
+ * goes as Xbox: the browser's standard layout is the Xbox pad's, and most other pads are lettered as it is (GENERIC,
+ * by where the buttons sit, is there to pick in Options for one that isn't).
+ */
+export function padMake(id = '') {
+  if (/playstation|dualshock|dualsense|sony|054c/i.test(id)) return 'playstation';
+  if (/nintendo|switch|pro controller|joy-?con|057e/i.test(id)) return 'switch';
+  return 'xbox';
+}
+/** The style the buttons are named in now: as set, or (auto) the connected pad's make; Xbox with none plugged in. */
+export const buttonStyle = () => (controls.buttons && controls.buttons !== 'auto' ? controls.buttons : pad.connected && pad.id ? padMake(pad.id) : 'xbox');
+const nm = (b) => (BUTTON_NAMES[buttonStyle()] || BUTTON_NAMES.xbox)[b] || `BUTTON ${b}`;
+/** A button's name, in the style in use (for text that names one outright). */
+export const buttonName = (b) => nm(b);
 export const AXIS_NAMES = { LX: 'LEFT STICK X', LY: 'LEFT STICK Y', RX: 'RIGHT STICK X', RY: 'RIGHT STICK Y', LT: 'LT', RT: 'RT', NONE: 'NONE' };
-const nm = (b) => BTN_NAME[b] || `BUTTON ${b}`;
+/** A stick's or a trigger's name (the triggers in the style in use: L2, ZL...). */
+const axisName = (a) => (a === 'LT' ? nm(B.LT) : a === 'RT' ? nm(B.RT) : AXIS_NAMES[a]);
 /** A binding as it's written: A, B+D-DOWN, B+RS+D-LEFT; - for none. */
 export const bindLabel = (b) => (!b ? '-' : [...modsOf(b), b.b].map(nm).join('+'));
 /** A binding's modifiers (an older single `mod` read as one). */
@@ -172,10 +204,11 @@ export function loadControls(storage = globalThis.localStorage) {
   // (one invert Y, from before they were split, sets both)
   controls.invertWalk = !!(o && (o.invertWalk ?? o.invertY));
   controls.invertFly = !!(o && (o.invertFly ?? o.invertY));
+  controls.buttons = o && BUTTON_STYLES.includes(o.buttons) ? o.buttons : 'auto';
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, buttons: controls.buttons })); } catch { /* private window */ }
 }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
@@ -307,7 +340,7 @@ const IS_BUTTON = new Set(ACTIONS.map((a) => a.id)), IS_AXIS = new Set(AXES.map(
 /** What a function is on now, for the controller's prompts: its button (or its alternate), else its key; a stick's name. */
 export const labelOf = (id) => {
   if (IS_BUTTON.has(id)) { const b = bindsOf(id)[0]; return b ? bindLabel(b) : keyText(id) || '-'; }
-  if (IS_AXIS.has(id)) return AXIS_NAMES[controls.axes[id]] || '-';
+  if (IS_AXIS.has(id)) return axisName(controls.axes[id]) || '-';
   return keyText(id) || '-';
 };
 /**
@@ -408,7 +441,12 @@ export function comboHud(place, now = performance.now(), after = WHEEL_S) {
   return { held: H.map(nm).join('+'), mods: H, spots, more };
 }
 /** The face buttons' own colors, for the wheel's title. */
-const FACE_COLOR = { [B.A]: [96, 196, 96], [B.B]: [220, 84, 72], [B.X]: [86, 140, 228], [B.Y]: [228, 196, 64] };
+const FACE_COLORS = {
+  xbox: { [B.A]: [96, 196, 96], [B.B]: [220, 84, 72], [B.X]: [86, 140, 228], [B.Y]: [228, 196, 64] },
+  playstation: { [B.A]: [110, 150, 230], [B.B]: [220, 84, 72], [B.X]: [214, 120, 186], [B.Y]: [96, 196, 150] },
+  plain: { [B.A]: [170, 176, 186], [B.B]: [170, 176, 186], [B.X]: [170, 176, 186], [B.Y]: [170, 176, 186] },
+};
+const FACE_COLOR = new Proxy({}, { get: (o, b) => (FACE_COLORS[buttonStyle()] || FACE_COLORS.plain)[b], has: (o, b) => b in FACE_COLORS.xbox });
 /** Where the wheel goes in a layer `uh` units high: its middle, in the upper half (clear of the HUD's top line). */
 export const wheelY = (uh) => Math.max(78, Math.round(uh * 0.32));
 /**
@@ -457,7 +495,7 @@ export function drawComboHud(ctx, w, cx, cy) {
     text(ctx, label, x + Math.round((bw - textWidth(label)) / 2), y + 2, D);
   };
   const by = cy - 44;
-  bumper(cx - 50, by, 'LB', !!s.lb); bumper(cx + 31, by, 'RB', !!s.rb);
+  bumper(cx - 50, by, nm(B.LB), !!s.lb); bumper(cx + 31, by, nm(B.RB), !!s.rb);
   tag(s.lb, cx - 54, by + 2, 'r'); tag(s.rb, cx + 54, by + 2, 'l');
   // what's held: each face button in its own color, then the others by name
   const faces = (w.mods || []).filter((b) => FACE_COLOR[b]), rest = (w.mods || []).filter((b) => !FACE_COLOR[b]).map(nm);
@@ -465,7 +503,8 @@ export function drawComboHud(ctx, w, cx, cy) {
   let x = Math.round(cx - tw / 2);
   const ty = cy - 60;
   rect(ctx, D, x - 3, ty - 3, tw + 6, 13, 0.82);
-  for (const b of faces) { disc(ctx, FACE_COLOR[b], x + 4, ty + 3, 4.5); text(ctx, nm(b), x + 4 - Math.floor(textWidth(nm(b)) / 2) + 1, ty + 1, D); x += 11; }
+  // (a button drawn by where it sits, the diamond, reads best on its own, light on the dark; a lettered one on its disc)
+  for (const b of faces) { if (FACE_COLORS[buttonStyle()]) { disc(ctx, FACE_COLOR[b], x + 4, ty + 3, 4.5); text(ctx, nm(b), x + 4 - Math.floor(textWidth(nm(b)) / 2) + 1, ty + 1, D); } else text(ctx, nm(b), x + 1, ty + 1, LIT); x += 11; }
   text(ctx, title, x + 1, ty + 1, LIT);
   w.more.slice(0, 4).forEach((m, i) => tag(m, cx, cy + 31 + i * 9, 'c'));
 }
@@ -513,7 +552,7 @@ export function drawControls(ctx, ui, now) {
       const waiting = ui.wait && ui.wait.id === r.a.id && ui.wait.slot === c;
       let v;
       if (waiting) v = ui.wait.kind === 'axis' ? 'MOVE...' : c >= 2 ? (ui.wait.shift ? 'SHIFT+...' : 'A KEY...') : 'PRESS...';
-      else if (r.kind === 'axis') v = `${AXIS_NAMES[controls.axes[r.a.id]]}${controls.inv[r.a.id] ? ' INV' : ''}`;
+      else if (r.kind === 'axis') v = `${axisName(controls.axes[r.a.id])}${controls.inv[r.a.id] ? ' INV' : ''}`;
       else v = c < 2 ? bindLabel(slotOf(r.a.id, c)) : keyLabel(slotOf(r.a.id, c));
       const clash = !waiting && r.kind !== 'axis' && inConflict(r.a.id, c);
       const hot = on && c === col;
@@ -531,7 +570,7 @@ export function drawControls(ctx, ui, now) {
   }
   const help = ui.wait
     ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : ui.wait.slot >= 2 ? (ui.wait.shift ? 'NOW A KEY FOR SHIFT+IT, OR SHIFT AGAIN FOR SHIFT ALONE  (ESC CANCELS)' : 'PRESS A KEY (SHIFT, THEN A KEY, FOR SHIFT+IT)  (ESC CANCELS)') : 'PRESS A BUTTON; FOR A COMBO HOLD ONE OR TWO, THEN PRESS')
-    : 'A/ENTER CHANGE  BACK/DEL CLEAR  Y DEFAULT  X INVERT  LB RB/Q E PAGE  B CLOSE';
+    : `${nm(B.A)}/ENTER CHANGE  ${nm(B.BACK)}/DEL CLEAR  ${nm(B.Y)} DEFAULT  ${nm(B.X)} INVERT  ${nm(B.LB)} ${nm(B.RB)}/Q E PAGE  ${nm(B.B)} CLOSE`;
   text(ctx, help, Math.max(2, (W - textWidth(help)) / 2), H - 10, ui.wait ? AMBER : DIM);
   // a binding in use elsewhere: take it anyway (both keep it, shown in red), or not
   if (ui.confirm) {

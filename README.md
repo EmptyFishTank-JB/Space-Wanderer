@@ -668,6 +668,17 @@ lens fringes), a grain flickers over it, and the corners are a shade darker.
 The HUD is drawn over it, crisp. It's all canvas compositing at half the
 screen's size, scaled up once, so it costs little (`src/render/film.js`).
 
+**Controller** (pause, Options): how the pad's buttons are named on screen,
+in the prompts, the hold wheels and the Controls screen. AUTO goes by the
+pad's make, from the name the browser reports (a PlayStation or a Nintendo
+pad by name or vendor id; anything else as Xbox, whose layout the browser's
+standard mapping is). XBOX: A B X Y, LB RB LT RT, BACK START. PLAYSTATION: its
+cross, circle, square and triangle, L1 R1 L2 R2, L3 R3, SHARE OPTIONS.
+SWITCH: each face button as Nintendo draws it, four small rings in a diamond
+with the one meant filled (so the swapped letters never mislead), L R ZL ZR,
+− +. GENERIC: the same diamonds, by where the button sits, with L1 R1 L2 R2
+and SELECT START, for a pad whose letters are its maker's own.
+
 **Render scale** (pause, Options): the flight view drawn at 1× (the game's
 own 320×180), 1.5× (480×270) or 2× (640×360). More pixels across the same
 view make edges, far ships and thin lines sharper, at the cost of speed (2×

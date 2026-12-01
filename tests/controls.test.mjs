@@ -311,3 +311,25 @@ test('the rest of the Elite binds for the ship are there: the free ones bound as
   assert.match(has('ship.orderDock').label, /not in the game yet/);
   assert.equal(controls.bind['ship.orderDock'], null, 'the fighter orders start unbound');
 });
+
+test('the buttons are named as the pad is made: Xbox, PlayStation, Switch by its diamond, or generic; auto by its name', async () => {
+  const { padMake, BUTTON_NAMES, BUTTON_STYLES, bindLabel, buttonStyle } = await import('../src/ui/controls.js');
+  const { BTN } = await import('../src/ui/gamepad.js');
+  const { WIDE_GLYPHS, textWidth } = await import('../src/render/gfx.js');
+  fresh();
+  assert.equal(padMake('DualSense Wireless Controller (STANDARD GAMEPAD Vendor: 054c Product: 0ce6)'), 'playstation');
+  assert.equal(padMake('Pro Controller (STANDARD GAMEPAD Vendor: 057e Product: 2009)'), 'switch');
+  assert.equal(padMake('Xbox 360 Controller (XInput STANDARD GAMEPAD)'), 'xbox');
+  assert.equal(padMake('Some pad'), 'xbox', 'one it can\'t tell goes as Xbox (GENERIC is there to pick)');
+  for (const s of BUTTON_STYLES.filter((x) => x !== 'auto')) assert.equal(BUTTON_NAMES[s].length, 16, s);
+  // every glyph a style uses is in the font, and takes its own width
+  for (const s of ['playstation', 'switch', 'generic']) for (const n of BUTTON_NAMES[s].slice(0, 4)) assert.ok(WIDE_GLYPHS[n], `${s} ${n}`);
+  assert.equal(textWidth(''), 5); assert.equal(textWidth('X'), 7 + 1 + 3);
+  // set, a binding reads in it
+  controls.buttons = 'playstation';
+  assert.equal(buttonStyle(), 'playstation');
+  assert.equal(bindLabel({ mods: [BTN.A], b: BTN.RB }), '+R1');
+  controls.buttons = 'switch';
+  assert.equal(bindLabel({ mods: [], b: BTN.LT }), 'ZL');
+  controls.buttons = 'auto';
+});

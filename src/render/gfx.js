@@ -113,14 +113,42 @@ export const GLYPHS = {
   '%': '101001010100101', '+': '000010111010000', ' ': '000000000000000', '>': '100010001010100', '_': '000000000000111',
   '(': '010100100100010', ')': '010001001001010', '[': '110100100100110', ']': '011001001001011', '<': '001010100010001', '·': '000000010000000', ',': '000000000010100', "'": '010010000000000', '?': '110001010000010', '!': '010010010000010', '&': '010101010101011',
 };
+/**
+ * Wider glyphs, for a controller's buttons (src/ui/controls.js, BUTTON_STYLES): PlayStation's cross, circle, square and
+ * triangle (5 × 5), and a face button by where it sits, as Nintendo draws it: four small rings in a diamond, the one
+ * meant filled (7 × 7, standing a pixel above and below the line). In the private use area, so no text ever has them
+ * by chance. { rows, dy (from the line's top) }.
+ */
+export const WIDE_GLYPHS = {
+  '\uE000': { rows: ['10001', '01010', '00100', '01010', '10001'], dy: 0 }, // ✕
+  '\uE001': { rows: ['01110', '10001', '10001', '10001', '01110'], dy: 0 }, // ○
+  '\uE002': { rows: ['11111', '10001', '10001', '10001', '11111'], dy: 0 }, // □
+  '\uE003': { rows: ['00100', '01010', '01010', '10001', '11111'], dy: 0 }, // △
+};
+// the diamonds: each ring the four pixels round its middle, the one meant with its middle filled too
+{
+  const C = { bottom: [3, 5], right: [5, 3], left: [1, 3], top: [3, 1] };
+  ['bottom', 'right', 'left', 'top'].forEach((which, n) => {
+    const g = Array.from({ length: 7 }, () => Array(7).fill('0'));
+    for (const [k, [x, y]] of Object.entries(C)) {
+      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) g[y + dy][x + dx] = '1';
+      if (k === which) g[y][x] = '1';
+    }
+    WIDE_GLYPHS[String.fromCharCode(0xe010 + n)] = { rows: g.map((r) => r.join('')), dy: -1 };
+  });
+}
+const glyphW = (ch) => (WIDE_GLYPHS[ch] ? WIDE_GLYPHS[ch].rows[0].length + 1 : 4);
 export function text(ctx, str, x, y, c, a = 1) {
   ctx.fillStyle = css(c, a);
   let cx = Math.round(x);
   for (const ch of String(str).toUpperCase()) {
+    const w = WIDE_GLYPHS[ch];
+    if (w) { w.rows.forEach((r, j) => { for (let i = 0; i < r.length; i++) if (r[i] === '1') ctx.fillRect(cx + i, Math.round(y) + w.dy + j, 1, 1); }); cx += r0(w); continue; }
     const g = GLYPHS[ch] || GLYPHS[' '];
     for (let i = 0; i < 15; i++) if (g[i] === '1') ctx.fillRect(cx + (i % 3), Math.round(y) + Math.floor(i / 3), 1, 1);
     cx += 4;
   }
   return cx;
 }
-export const textWidth = (str) => String(str).length * 4 - 1;
+const r0 = (w) => w.rows[0].length + 1;
+export const textWidth = (str) => { let n = 0; for (const ch of String(str)) n += glyphW(ch); return n - 1; };
