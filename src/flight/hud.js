@@ -564,19 +564,21 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     if (ahead) rect(ctx, col, qx - 1, qy - 1, 3, 3); else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy);
   }
   // ── the target: its hologram, and what it is beside that ──
-  const tx = ccx - cr - 16, tyc = H - 22;
+  // as big as your own ship's where the layer has the room for it and the words beside it
+  const bigT = ccx - cr - 75 >= 60, thw = bigT ? 60 : 34, thh = bigT ? 36 : 26, ex = thw / 2, ey = thh / 2;
+  const tx = ccx - cr - (bigT ? 38 : 16), tyc = H - (bigT ? 24 : 22); // (the big one's rings clear of the compass)
   if (tg) {
     const col = tg.hostile ? RED : [255, 200, 130], V = tg.view;
     // the thing itself, as it is from here: a ship, a station, a settlement or a canister as a hologram turned as it
     // faces you; a world as its own lit, turning surface; a star in its own light
-    pixelEllipseFill(ctx, [24, 10, 0], tx, tyc, 17, 13, 0.5);
+    pixelEllipseFill(ctx, [24, 10, 0], tx, tyc, ex, ey, 0.5);
     if (V && V.holo && V.holo.polys) {
-      const tcv = holoView(V.holo.id, V.holo.polys, V.b, V.v, 34, 26, tg.hostile ? [255, 90, 70] : [255, 150, 60]);
-      ctx.drawImage(tcv, tx - 17, tyc - 13);
+      const tcv = holoView(V.holo.id, V.holo.polys, V.b, V.v, thw, thh, tg.hostile ? [255, 90, 70] : [255, 150, 60]);
+      ctx.drawImage(tcv, Math.round(tx - ex), Math.round(tyc - ey));
       // a ship's shield, as yours is shown: where your shots strike it, ripples on its bubble; its strength in three rings
       if (tg.shield !== undefined) {
-        if (tcv.holo) drawShield(ctx, tx - 17, tyc - 13, 34, 26, tcv.holo, shieldShell(V.holo.id, V.holo.polys), V.b, tg.shield, V.hits, t, V.v);
-        shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, 18 + k * 2.5, 13 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
+        if (tcv.holo) drawShield(ctx, Math.round(tx - ex), Math.round(tyc - ey), thw, thh, tcv.holo, shieldShell(V.holo.id, V.holo.polys), V.b, tg.shield, V.hits, t, V.v);
+        shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, ex + 1 + k * 2.5, ey + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
       }
     }
     else if (V && V.ball) { const r = Math.floor(V.ball.width / 2); ctx.drawImage(V.ball, Math.round(tx - r), Math.round(tyc - r)); ctx.strokeStyle = css([255, 150, 60], 0.45); ctx.beginPath(); ctx.arc(Math.round(tx) + 0.5, Math.round(tyc) + 0.5, r + 1.5, 0, Math.PI * 2); ctx.stroke(); }
@@ -589,14 +591,17 @@ export function dashboard(ctx, o, c, tg, W0, t) {
         if (V.star.cls === 'N') for (const sg of [1, -1]) line(ctx, [170, 200, 255], tx, tyc, tx + sg * 9 * Math.cos(t * 2), tyc + sg * 9 * Math.sin(t * 2) * 0.5, 0.8);
       }
     } else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
-    const d = v3.len(v3.sub(tg.p, W0)), lines = [tg.name.toUpperCase(), `${tg.kindLabel || ''}`.toUpperCase(), fmtDist(d)];
-    const right = tx - 18, maxw = Math.max(20, right - 4);
-    lines.forEach((l, i) => { let s2 = l; while (textWidth(s2) > maxw && s2.length > 3) s2 = s2.slice(0, -1); text(ctx, s2, right - textWidth(s2), H - 38 + i * 8, i ? DIM : col); });
+    const right = tx - ex - 1 - (tg.shield !== undefined ? 6 : 0), maxw = Math.max(20, right - 4);
+    // its name, what it is (on two lines if it won't go on one), how far
+    const d = v3.len(v3.sub(tg.p, W0)), kind = `${tg.kindLabel || ''}`.toUpperCase();
+    const kl = textWidth(kind) > maxw ? wrapLines(kind, Math.max(6, Math.floor(maxw / 4))).slice(0, 2) : [kind];
+    const lines = [tg.name.toUpperCase(), ...kl, fmtDist(d)], y0 = H - 38 - (lines.length - 3) * 8;
+    lines.forEach((l, i) => { let s2 = l; while (textWidth(s2) > maxw && s2.length > 3) s2 = s2.slice(0, -1); text(ctx, s2, right - textWidth(s2), y0 + i * 8, i ? DIM : col); });
     if (tg.hull !== undefined) {
       rect(ctx, DIM, right - 40, H - 12, 40, 2, 0.3); rect(ctx, BLUE, right - 40, H - 12, Math.round(40 * clamp01(tg.shield || 0)), 2);
       rect(ctx, DIM, right - 40, H - 8, 40, 2, 0.3); rect(ctx, tg.hull < 0.3 ? RED : GREEN, right - 40, H - 8, Math.round(40 * clamp01(tg.hull)), 2);
     }
-  } else text(ctx, 'NO TARGET', tx - 18 - textWidth('NO TARGET'), H - 22, DIM);
+  } else text(ctx, 'NO TARGET', tx - ex - 1 - textWidth('NO TARGET'), H - 22, DIM);
 }
 
 /**
