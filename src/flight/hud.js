@@ -226,6 +226,22 @@ function targetGlyph(ctx, kind, x, y, r, t, col) {
   line(ctx, col, x, y - r * 0.8, x, y + r * 0.8, 0.4);
 }
 /**
+ * The safe speed range, as shares of the speed arc's scale ([lo, hi], 0..1.1; null when there's none): in supercruise
+ * with a target, the speeds (over the well's limit here) that would reach it in twelve seconds and in six; without
+ * one, a brisk cruise; in normal space, the band a ship turns best in.
+ */
+export function speedZone(c, tg, W0) {
+  if (c.mode === 'super') {
+    const lim = Math.max(1e-6, c.scLim || c.sc || 1);
+    let z = [0.6, 0.85];
+    if (tg && tg.p) { const d = v3.len(v3.sub(tg.p, W0)); z = [Math.min(1, d / 12 / lim), Math.min(1, d / 6 / lim)]; }
+    if (z[1] - z[0] < 0.05) z[0] = Math.max(0, z[1] - 0.05);
+    return z;
+  }
+  if (c.mode === 'normal' && c.spec) return [0.5, 0.75];
+  return null;
+}
+/**
  * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its
  * speed round the radar's right side (the bar what you're making, a tick what the throttle's set to), the power
  * distributor beyond it, then the ship itself as a turning hologram ringed by its shields with the hull under it, and the
@@ -269,6 +285,15 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   const at = (k) => { const a = ARC0 + k * (ARC1 - ARC0); return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
   const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' ? BLUE : [255, 190, 110];
   for (let i = 0; i <= N; i++) { const [x, y] = at(i / N); rect(ctx, i <= lit && lit > 0 ? scol : DASH, Math.round(x), Math.round(y), 2, 2, i <= lit && lit > 0 ? 1 : 0.3); }
+  // the safe range, a blue band just outside the arc: where to hold the speed. In supercruise with a target, between
+  // arriving in about twelve seconds and in six, so it slides down the arc as you close on it; without one, a brisk
+  // cruise you can still turn in; in normal space, the band the ship turns best in
+  const zone = speedZone(c, tg, W0);
+  if (zone) {
+    const at2 = (k) => { const a = ARC0 + k * (ARC1 - ARC0); return [rcx + Math.cos(a) * (arcRx + 3), rcy + Math.sin(a) * (arcRy + 3)]; };
+    const M = 72, z0 = Math.round((zone[0] / 1.1) * M), z1 = Math.round((zone[1] / 1.1) * M);
+    for (let i = z0; i <= z1; i++) { const [x, y] = at2(i / M); rect(ctx, BLUE, Math.round(x), Math.round(y), 2, 1, 0.85); }
+  }
   { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); }
   const sp = fmtSpeed(speed), [sx0, sy0] = at(1);
   text(ctx, sp, Math.round(sx0 + 3), Math.round(sy0 - 7), scol);

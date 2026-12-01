@@ -75,3 +75,18 @@ test('the heat wraps the radar\'s left side, filling with the heat, up to about 
   assert.ok(hot.length > 20);
   assert.ok(Math.max(...hot.map((r) => r.x)) < 160 - 12, 'its top end is well left of the middle');
 });
+
+test('the safe speed range slides down the speed arc as the target nears', async () => {
+  const { speedZone } = await import('../src/flight/hud.js');
+  const sc = (d) => speedZone({ mode: 'super', sc: 50, scLim: 400 }, { p: [d, 0, 0] }, [0, 0, 0]);
+  const far = sc(1e6), mid = sc(1500), near = sc(400);
+  assert.deepEqual(far, [1, 1].map((v, i) => (i === 0 ? 0.95 : v)), 'far off: the top of the arc (full speed is safe)');
+  assert.ok(mid[1] < far[1] && near[1] < mid[1], `it slides down: ${mid} then ${near}`);
+  assert.ok(near[0] < near[1]);
+  assert.deepEqual(speedZone({ mode: 'normal', spec: {} }, null, [0, 0, 0]), [0.5, 0.75]);
+  assert.equal(speedZone({ mode: 'docked' }, null, [0, 0, 0]), null);
+  // drawn as a blue band outside the arc
+  const { ctx, rects } = recorder();
+  dashboard(ctx, { cam, blips: [], radarK: 1 }, ship({ mode: 'super', sc: 50, scLim: 400, f: [1, 0, 0] }), { name: 'X', kind: 'planet', p: [3000, 0, 0] }, [0, 0, 0], 0);
+  assert.ok(rects.filter((r) => r.c === 'rgba(140,190,255,0.85)' && r.w === 2 && r.h === 1).length > 3);
+});
