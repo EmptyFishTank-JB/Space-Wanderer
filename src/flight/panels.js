@@ -494,7 +494,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 33 : 19, DIM);
   panel(ctx, 214 + SX, 14, 102, H - 30, 0.85);
-  if (gal.fp) drawFilters(ctx, gal.fp, gal.far ? null : gal.shown, SX, H);
+  if (gal.search) drawSearch(ctx, gal.search, SX, H);
+  else if (gal.fp) drawFilters(ctx, gal.fp, gal.far ? null : gal.shown, SX, H);
   else if (gal.bm) drawBookmarks(ctx, gal.bm, SX, H);
   else if (gal.rs) drawRouteSettings(ctx, gal.rs, SX, H);
   else if (sel && sel.lines) {
@@ -503,9 +504,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last - (gal.selHint ? 8 : 0)) return; text(ctx, w.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
     if (gal.selHint) text(ctx, gal.selHint, 218 + SX, (gal.filter ? H - 45 : H - 24) + 1, gal.selHint.includes('CLEAR') ? RED : AMBER);
   } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
-  if (gal.filter && !gal.fp && !gal.bm && !gal.rs) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
+  if (gal.filter && !gal.fp && !gal.bm && !gal.rs && !gal.search) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, sep(l), 4, H - 15 + i * 7, DIM));
 }
 
@@ -655,6 +656,52 @@ export function drawFss(ctx, F) {
   const nx = Math.round(bx + F.tune * bw);
   rect(ctx, WHITE, nx, by - 18, 1, 24, 0.9); rect(ctx, WHITE, nx - 2, by - 19, 5, 1);
   text(ctx, sep(F.hint), 4, H - 9, DIM);
+}
+
+/**
+ * The search, in the galaxy map's panel: se { q (what's typed), results ([{ name, dist }]), sel, focus ('keys' or
+ * 'list'), keys (the controller's keyboard rows, or null with no controller), kr, kc (its key picked), range (ly),
+ * hints }. Sets se.boxes: each result's rows ({ i, y0, y1 }), for the pointer.
+ */
+function drawSearch(ctx, se, SX = 0, H = H0) {
+  const x = 218 + SX, blink = Math.floor(performance.now() / 400) % 2 === 0;
+  text(ctx, 'SEARCH', x, 18, GREEN);
+  // what's typed, in its box, the caret blinking
+  rect(ctx, [20, 30, 26], x - 1, 26, 96, 9, 0.95); rect(ctx, DIM, x - 1, 35, 96, 1, 0.6);
+  const q = cut(se.q.toUpperCase(), 22);
+  text(ctx, q, x + 1, 27, WHITE);
+  if (blink && (!se.keys || se.focus === 'keys')) rect(ctx, AMBER, x + 2 + textWidth(q), 27, 1, 6);
+  let y = 39;
+  if (se.keys) {
+    // the controller's keyboard: the D-pad picks a key, A types it
+    se.keys.forEach((row, r) => {
+      [...row].forEach((ch, c) => {
+        const kx = x + c * 9, on = se.focus === 'keys' && r === se.kr && c === se.kc;
+        rect(ctx, on ? [70, 90, 60] : [24, 34, 30], kx, y, 8, 8, on ? 1 : 0.8);
+        const l = ch === ' ' ? '_' : ch;
+        if (ch === '<') { rect(ctx, on ? WHITE : DIM, kx + 2, y + 4, 5, 1); px(ctx, on ? WHITE : DIM, kx + 3, y + 3); px(ctx, on ? WHITE : DIM, kx + 3, y + 5); }
+        else text(ctx, l, kx + 2, y + 1, on ? WHITE : [190, 205, 195]);
+      });
+      y += 9;
+    });
+    y += 3;
+  }
+  // what it found, nearest first among the best matches
+  const list = se.results, rows = Math.max(3, Math.floor((H - 34 - y) / 9));
+  se.boxes = [];
+  if (!se.q) ['TYPE A NAME OR A NUMBER:', `STARS WITHIN ${se.range} LY,`, 'AND YOUR BOOKMARKS.'].forEach((l, i) => text(ctx, l, x, y + i * 7, DIM));
+  else if (!list.length) text(ctx, 'NO SYSTEM BY THAT NAME', x, y, DIM);
+  else text(ctx, `${list.length}${list.length >= 40 ? '+' : ''} FOUND`, 312 + SX - textWidth(`${list.length}${list.length >= 40 ? '+' : ''} FOUND`), 18, DIM);
+  const sel = Math.max(0, Math.min(list.length - 1, se.sel)), top = Math.max(0, Math.min(list.length - rows, sel - Math.floor(rows / 2)));
+  for (let i = 0; i < rows && top + i < list.length; i++) {
+    const r = list[top + i], yy = y + i * 9, on = se.focus === 'list' && top + i === sel;
+    if (on) rect(ctx, [50, 70, 60], 216 + SX, yy - 1, 98, 9, 0.9);
+    text(ctx, cut(r.name.toUpperCase(), 15), x, yy, on ? WHITE : r.mark ? BOOKMARK_C : [200, 215, 205]);
+    const d = `${r.dist < 10 ? r.dist.toFixed(1) : Math.round(r.dist)} LY`;
+    text(ctx, d, 312 + SX - textWidth(d), yy, on ? AMBER : DIM);
+    se.boxes.push({ i: top + i, y0: yy - 1, y1: yy + 8 });
+  }
+  (se.hints || ['UP/DOWN PICK  ENTER GO', 'BKSP RUB OUT  ESC CLOSE']).forEach((l, i) => text(ctx, sep(l), x, H - 32 + i * 7, DIM));
 }
 
 /** The bookmark list, in the galaxy map's panel: bm { list (from bookmarkList), sel, hints }. */

@@ -88,7 +88,7 @@ export const ACTIONS = [
   ['map.filters', 'map', 'Side panel, next: none, route settings, filters', k(B.RB)], ['map.route', 'map', 'Side panel, back: filters, route settings, none', k(B.LB)],
   ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
   ['map.bookmark', 'map', 'Bookmark the picked star (again: off)', k(B.RS)], ['map.bookmarks', 'map', 'The bookmarks', k(B.Y, B.LEFT)],
-  ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)],
+  ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)], ['map.search', 'map', 'Search for a system by name', k(B.Y, B.UP)],
 
   ['menu.up', 'menu', 'Up', k(B.UP)], ['menu.down', 'menu', 'Down', k(B.DOWN)], ['menu.left', 'menu', 'Left', k(B.LEFT)], ['menu.right', 'menu', 'Right', k(B.RIGHT)],
   ['menu.choose', 'menu', 'Choose', k(B.A)], ['menu.back', 'menu', 'Back', k(B.B)], ['menu.tabNext', 'menu', 'Next tab', k(B.RB)], ['menu.tabPrev', 'menu', 'Previous tab', k(B.LB)],
@@ -418,7 +418,7 @@ const SHORT_LABEL = {
   'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
   'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.utility': 'SWAP ROOF KIT', 'rover.nv': 'NIGHT VISION',
   'suit.nav': 'NAVIGATION', 'suit.sysmap': 'SYSTEM MAP', 'suit.help': 'HELP', 'suit.nv': 'NIGHT VISION',
-  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE', 'map.route': 'PANEL BACK', 'map.filters': 'PANEL NEXT',
+  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE', 'map.search': 'SEARCH', 'map.route': 'PANEL BACK', 'map.filters': 'PANEL NEXT',
 };
 export const shortLabel = (id) => SHORT_LABEL[id] || byId[id].label.split(/[(:;,]/)[0].trim().toUpperCase().slice(0, 14);
 const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'right', [B.LB]: 'lb', [B.RB]: 'rb' };

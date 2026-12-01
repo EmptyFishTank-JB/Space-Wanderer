@@ -22,6 +22,7 @@ import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
 import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
+import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree } from '../space/route.js';
 import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel, paintBall } from '../flight/sysmap.js';
@@ -896,7 +897,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
 
   // ───────── each frame ─────────
   function input(kind, dt) {
-    const k = (n) => keys.has(n) && !(panel && (PANEL_KEYS.includes(n) || ((panel.kind === 'galaxy' || (panel.kind === 'map' && panel.focus)) && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
+    const k = (n) => keys.has(n) && !(panel && (panel.search || PANEL_KEYS.includes(n) || ((panel.kind === 'galaxy' || (panel.kind === 'map' && panel.focus)) && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
     const kb = (id) => keysOf(id).some((n) => n && k(n)), kv = (plus, minus) => (kb(plus) ? 1 : 0) - (kb(minus) ? 1 : 0);
     const decay = Math.exp(-dt * 2.2);
     stick[0] *= decay; stick[1] *= decay;
@@ -1138,7 +1139,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const cam = panel.cam;
     if (!cam) return;
     // Elite's keys: WASD over the plane, R and F (or Space and C) up and down, Q and E turn, T and G tilt
-    const kk = (n) => keys.has(n);
+    const kk = (n) => !panel.search && keys.has(n); // (typing a search moves nothing)
     const fwdIn = (kk('w') ? 1 : 0) - (kk('s') ? 1 : 0) - (panel.vert ? 0 : caxis('map.moveY'));
     const sideIn = (kk('d') ? 1 : 0) - (kk('a') ? 1 : 0) + caxis('map.moveX');
     const upIn = (kk('r') || kk(' ') ? 1 : 0) - (kk('f') || kk('c') ? 1 : 0) - (panel.vert ? caxis('map.moveY') : 0);
@@ -1176,6 +1177,60 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     panel.selId = best.id;
     panel.stepFrom = null;
     centerOn(best); // the camera glides to the picked star, the crosshair onto it
+  }
+  /**
+   * The galaxy map's search: what's typed, the stars it looks through (those within SEARCH_LY of you, named, and the
+   * bookmarked systems), what it found, and the controller's keyboard.
+   */
+  function openSearch() {
+    const here = session.scene.sys.pos, marks = bookmarkedSystems(profile).filter((b) => b.pos).map((b) => ({ id: b.sys, pos: b.pos, name: b.name, mark: true }));
+    panel.search = { q: '', sel: 0, focus: 'keys', kr: 0, kc: 0, pool: searchPool(session.seed, here, data.space, SEARCH_LY, marks), results: [] };
+    for (const m of marks) { const s = panel.search.pool.find((x) => x.id === m.id); if (s) s.mark = true; }
+    panel.fp = false; panel.bm = false; panel.rs = false;
+    sound.play('ui');
+  }
+  /** The search's query changed: look again. */
+  function searchFor(q) {
+    const S = panel.search;
+    S.q = q.slice(0, 22); S.results = searchSystems(S.pool, S.q); S.sel = 0;
+  }
+  /** Go to what the search found: the map picks it and glides there (zoomed in to stars if it was out past them). */
+  function searchPick(r) {
+    panel.search = null;
+    if (!r) return;
+    panel.selId = r.id; panel.unpicked = false; panel.stepFrom = null; panel.preview = null;
+    if (panel.cam) { panel.cam.goTo = r.pos.slice(); panel.cam.zTarget = null; if (panel.cam.dist > 60) panel.cam.distTarget = 26; }
+    sound.play('ui');
+    say(`The map: ${r.name}`, 1.2);
+  }
+  /** A key in the search: typing, Backspace rubbing out (closing it, empty), up and down through what it found, Enter going there. */
+  function searchKey(k) {
+    const S = panel.search, n = S.results.length;
+    if (k === 'Escape' || k === '/') { panel.search = null; return; }
+    if (k === 'Backspace') { if (!S.q) panel.search = null; else searchFor(S.q.slice(0, -1)); return; }
+    // (typed on the keyboard, the list is what the arrows move in; the controller's keyboard is above it)
+    if (k === 'ArrowDown') { if (S.focus === 'keys' && n && pad.connected) { S.focus = 'list'; S.sel = 0; } else { S.focus = 'list'; S.sel = Math.min(Math.max(0, n - 1), S.sel + 1); } return; }
+    if (k === 'ArrowUp') { if (S.focus === 'list' && S.sel === 0 && pad.connected) S.focus = 'keys'; else S.sel = Math.max(0, S.sel - 1); return; }
+    if (k === 'Enter') return searchPick(S.results[S.focus === 'list' || !pad.connected ? S.sel : 0]);
+    if (k.length === 1 && /[a-z0-9 ]/i.test(k)) { searchFor(S.q + k); S.focus = pad.connected ? 'keys' : 'list'; }
+  }
+  /** The search with a controller: the D-pad over its keyboard and down into what it found, A typing or going, B rubbing out. */
+  function searchPad() {
+    const S = panel.search, rows = SEARCH_KEYS;
+    const d = cnav('menu.up') ? 'up' : cnav('menu.down') ? 'down' : cnav('menu.left') ? 'left' : cnav('menu.right') ? 'right' : null;
+    if (S.focus === 'keys') {
+      if (d === 'left') S.kc = Math.max(0, S.kc - 1);
+      else if (d === 'right') S.kc = Math.min(rows[S.kr].length - 1, S.kc + 1);
+      else if (d === 'up') { S.kr = Math.max(0, S.kr - 1); S.kc = Math.min(rows[S.kr].length - 1, S.kc); }
+      else if (d === 'down') { if (S.kr < rows.length - 1) { S.kr++; S.kc = Math.min(rows[S.kr].length - 1, S.kc); } else if (S.results.length) { S.focus = 'list'; S.sel = 0; } }
+      if (ctap('map.choose')) { const ch = rows[S.kr][S.kc]; if (ch === '<') searchFor(S.q.slice(0, -1)); else searchFor(S.q + ch.toLowerCase()); sound.play('ui', { k: 0.5 }); }
+    } else {
+      if (d === 'up') { if (S.sel === 0) S.focus = 'keys'; else S.sel--; }
+      else if (d === 'down') S.sel = Math.min(S.results.length - 1, S.sel + 1);
+      if (ctap('map.choose')) return searchPick(S.results[S.sel]);
+    }
+    if (ctap('map.back')) { if (S.q) searchFor(S.q.slice(0, -1)); else panel.search = null; }
+    if (ctap('map.search')) panel.search = null;
   }
   /** Let go of the picked star (none picked). */
   function unpick() { panel.selId = null; panel.unpicked = true; panel.hold = null; panel.preview = null; sound.play('ui'); }
@@ -1268,7 +1323,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
     const me = flying && session[flying];
     if (me) {
-      const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && MAP_KEYS.includes(n));
+      const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
       const kb = (id) => keysOf(id).some((n) => n && k(n));
       const gp = pad.connected && !panel;
       const drive = gp ? Math.max(0, caxis('rover.drive')) : 0, back = gp ? Math.max(0, caxis('rover.reverse')) : 0;
@@ -2584,8 +2639,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!panel) return;
     if (panel.kind === 'galaxy') {
       // the route settings and the filters down the right
-      const g = panel.gal, list = panel.rs ? g && g.rs && g.rs.boxes : panel.fp ? g && g.fp && g.fp.boxes : null;
-      if (list && q.x >= UI.UW - 106) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
+      const g = panel.gal, list = panel.search ? g && g.search && g.search.boxes : panel.rs ? g && g.rs && g.rs.boxes : panel.fp ? g && g.fp && g.fp.boxes : null;
+      if (list && q.x >= UI.UW - 106) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.search) { panel.search.sel = b.i; panel.search.focus = 'list'; } else if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
       return;
     }
     const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
@@ -2672,11 +2727,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         panel.gal.selHint = sel && sel.id !== session.scene.sys.id ? `HOLD ${hk}: ${session.route && session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;
       }
       panel.gal.clearKey = pad.connected ? labelOf('map.clearRoute') : 'X';
+      panel.gal.search = panel.search ? { q: panel.search.q, results: panel.search.results, sel: panel.search.sel, focus: pad.connected ? panel.search.focus : 'list', keys: pad.connected ? SEARCH_KEYS : null, kr: panel.search.kr, kc: panel.search.kc, range: SEARCH_LY,
+        hints: pad.connected ? [`D-PAD KEYS  ${labelOf('map.choose')} TYPE, GO`, `${labelOf('map.back')} RUB OUT  ${labelOf('map.search')} CLOSE`] : ['UP/DOWN PICK  ENTER GO', 'BKSP RUB OUT  ESC CLOSE'] } : null;
       panel.gal.fp = panel.fp ? filterPanel() : null;
       panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
       panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (TAP AGAIN: UNPICK, HOLD: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK  ${L('map.search')} SEARCH`, `${L('map.choose')} PICK (TAP AGAIN: UNPICK, HOLD: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
@@ -3390,6 +3447,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return;
     }
     if (panel && panel.kind === 'galaxy') {
+      if (panel.search) return searchPad();
+      if (ctap('map.search')) return openSearch();
       if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
       if (ctap('map.recenter')) panelKey('h');
       if (ctap('map.sysmap')) { panelKey('2'); return; }
@@ -3602,6 +3661,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const c = cur();
     if (!c) return;
     if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = keyCmd(c, k, shift); if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
+    if (panel && panel.kind === 'galaxy' && panel.search) return searchKey(k);
+    if (panel && panel.kind === 'galaxy' && k === '/') return openSearch();
     if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'n', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = panel.kind === 'map' && k === ' ' ? ' ' : PANEL_ALIAS[k] || k; // (Space zooms the system map in)
@@ -3862,6 +3923,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         // pressed on the picked star (or, the pointer captured, with it in the middle): held, its route
         const at = document.pointerLockElement === canvas ? ((panel.gal && panel.gal.center) || [106, 96]) : [x, y], s = starAt(at[0], at[1]);
         if (s && s.id === panel.selId) { startHold(s, 'mouse'); return; }
+      }
+      const se = panel.search && panel.gal && panel.gal.search;
+      if (se && se.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
+        const b = se.boxes.find((o) => y >= o.y0 && y < o.y1);
+        if (b) searchPick(panel.search.results[b.i]);
+        return;
       }
       const rs = panel.rs && panel.gal && panel.gal.rs;
       if (rs && rs.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {

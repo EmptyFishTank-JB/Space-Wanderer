@@ -614,6 +614,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Three rings round it are the shield's strength (shieldRings): the outer fades first, gradually over its third, then the middle, then the inner, and recovering they fill back from the inner.
 - The shield's bubble (an ellipsoid a little bigger than the hull) shows only where you're fired on: each hit is kept in the hull's own frame where it struck (combat.js), the patch of shell round it lights up, and three ripples spread over the bubble from there, one after another, fading as they go; once the shield's down, the hits ripple red.
 
+### Searching the galaxy map (2026-12-01)
+
+- The galaxy has no end to list, so the search (src/space/search.js) looks through the stars within 120 ly of you (about 13,000, named as the map names them, once as it opens) and the bookmarked systems wherever they are.
+- Matches rank by where the typed text falls: the name's start, then a word's start (a number), then anywhere; nearer first within each. A pick selects the star and the map glides to it, zooming in to stars if it was out past them.
+- With a controller it brings up a keyboard of letters, digits, a space and a rub-out key in the map's side panel; typing moves nothing on the map.
+
 ### Still to come
 
 The list of what's left is `docs/TODO.md`.

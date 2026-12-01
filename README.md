@@ -626,6 +626,12 @@ lives there and whether it can be scooped.
 | back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
+| search for a system by name or number | `/`, then type (↑ ↓ a match, `Enter` go there, `Backspace` rub out, `Esc` close; or click a match) | Y+D-UP: an on-screen keyboard (the D-pad picks a key, A types it; down past it into the matches, A goes there; B rubs out) |
+
+The search looks through the stars within 120 ly of you, and your bookmarked
+systems wherever they are. Matches come best first (a name that starts with
+what you typed, then one with a word that does, so `87` finds "Yarr 8721"),
+nearer first each way; picking one picks it on the map and glides there.
 
 **The dashboard** (a ship, in the cockpit and the chase view): the
 instruments sit along the foot of the view on a dark band, as a ship's
