@@ -341,6 +341,7 @@ export function addRoverAssembly(project, options = {}) {
       lighting,
       suspension: {
         scale, wheelRadius: beetleWheelRadius * scale, kneel: beetleTravel.kneel * scale,
+        kneelSeconds: beetleTravel.kneelSeconds,
         bump: beetleTravel.bump * scale, droop: beetleTravel.droop * scale,
         wheelStations: beetleWheels.map(({ center, pivot, shockMount, name }, index) => ({
           index, name, center: sum(times(center, scale), [0, 0, z]), pivot: sum(times(pivot, scale), [0, 0, z]),

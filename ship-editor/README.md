@@ -72,7 +72,9 @@ travel. **Lower for access** drops the hull and rear module while the tires stay
 their contact planes. Select the exterior handle and press **E** in the viewport
 or click **Use exterior handle**. The boarding circuit requires a deployed,
 parked rover and a player outside. It requests the lower stance and open canopy
-and exposes the boarding and drive interlock outputs.
+and exposes the boarding and drive interlock outputs. In the preview the rover
+settles first, then opens the canopy. Closing it returns the rover to ride height
+after the canopy seals, unless **Lower for access** is still on.
 
 **Headlights** and **Canopy floods** have separate switches in the same panel.
 Deploy the rover and close the canopy to see both beams on the ground. The

@@ -463,6 +463,7 @@ export const beetleRoverStance = beetleStance;
 export const beetlePayloadSocket = [-2.34, 0, 1.39];
 export const beetlePayloadKits = { empty: 'Bare deck', cargo: 'Cargo pallet', passenger: 'Passenger pod', lab: 'Xeno-biology lab' };
 export const beetleCanopy = { hinge: [-1.22, 0, 2.56], openDegrees: 67, travelSeconds: .78 };
+const beetleStep = { centerX: 1.10, centerY: 1.3664, halfLength: .26, top: -.88 };
 export const beetleLampGroups = {
   headlights: {
     lenses: [-.72, -.43, .43, .72].map((y) => [3.15, y, .79]),
@@ -478,8 +479,8 @@ export const beetleDrivingPosition = {
   eye: [-.64, 0, 2.61],
   steering: [.39, 0, 1.57],
   pedals: [1.29, 0, .72],
-  stepPort: [.86, -1.22, .425],
-  stepStarboard: [.86, 1.22, .425],
+  stepPort: [beetleStep.centerX, -beetleStep.centerY, beetleStep.top + .85],
+  stepStarboard: [beetleStep.centerX, beetleStep.centerY, beetleStep.top + .85],
 };
 
 /** Independent kits. Their origin is the contact plane at the rear deck socket. */
@@ -695,14 +696,14 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     for (let i = 0; i < wheel.length; i++) rail(wheel[i], wheel[(i + 1) % wheel.length], .039, alloy);
     for (const i of [1, 5, 9]) rail([.39, 0, .72], wheel[i], .025, dark);
     rail([.39, 0, .72], [.99, 0, .56], .073, dark);
+    const { centerX, centerY, halfLength, top } = beetleStep;
     for (const side of [-1, 1]) {
-      const y = side * 1.22;
-      box(out, [.59, 1.11], [y * 1.12 - .10, y * 1.12 + .10], [-.97, -.88], alloy, 'ext');
-      for (const x of [.63,1.07]) {
-        rail([x,side*.84,-.32], [x,y*1.12,-.91], .055, dark);
-        rail([x,side*1.05,-.43], [x,y*1.12,-.91], .039, alloy);
+      const y = side * centerY;
+      box(out, [centerX - halfLength, centerX + halfLength], [y - .10, y + .10], [top - .09, top], alloy, 'ext');
+      for (const x of [centerX - .20, centerX + .20]) {
+        rail([x, side * .84, -.32], [x, y, top - .03], .055, dark);
+        rail([x, side * 1.05, -.43], [x, y, top - .03], .039, alloy);
       }
-      rail([.62, y * .80, .37], [1.11, y * .80, .37], .04, enamel);
     }
   }
 
