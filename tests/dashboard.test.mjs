@@ -120,3 +120,16 @@ test('the rocks about you show on the radar, as big as they are to its scale', (
   const rock = (rs) => rs.find((a) => a > 0.4 && a < 20 && a !== 36 && a !== 36 * 0.66 && a !== 36 * 0.33);
   assert.ok(rock(close) > rock(wide) * 3, `bigger zoomed in: ${rock(wide)} then ${rock(close)}`);
 });
+
+test('the target\'s hologram is turned as the thing is, seen from you', async () => {
+  const { holoPoint } = await import('../src/flight/hud.js');
+  // you look along +x, up +z, so right is -y (as ortho has it: r = f × u... here given outright)
+  const v = { f: [1, 0, 0], u: [0, 0, 1], r: [0, -1, 0] };
+  const nose = [10, 0, 0]; // a ship's nose, 10 m ahead along its own f
+  // flying across your view to the right: its nose to the right
+  assert.deepEqual(holoPoint(nose, { f: [0, -1, 0], r: [-1, 0, 0], u: [0, 0, 1] }, v).map(Math.round), [10, 0]);
+  // climbing: its nose up
+  assert.deepEqual(holoPoint(nose, { f: [0, 0, 1], r: [0, -1, 0], u: [-1, 0, 0] }, v).map(Math.round), [0, 10]);
+  // coming straight at you: its nose at the middle (end on)
+  assert.deepEqual(holoPoint(nose, { f: [-1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] }, v).map((x) => Math.round(Math.abs(x))), [0, 0]);
+});

@@ -24,7 +24,7 @@ import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToW
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel, paintBall } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
@@ -58,7 +58,7 @@ import { getSystem } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
-import { shipTypeMesh, npcMesh } from '../flight/models.js';
+import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh } from '../flight/models.js';
 import { shipModel } from '../render/hull3d.js';
 import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
 import { say } from '../aliens/speech.js';
@@ -387,11 +387,34 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The hold as counts by name (your own cargo, not what a mission's given you to carry). */
   const holdCounts = () => (profile.cargo || []).filter((x) => x.kind !== 'mission').reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {});
 
-  // a hull's outline for the dashboard's holograms: its outer faces only, without the gear, lights and inside, cached
+  // a hull's outline for the dashboard's holograms: its outer faces only, without the gear, lights and inside (a
+  // station's lamps too: its approach beacons run kilometers out and would shrink it to a dot), cached
   const holos = new Map();
   function holoOf(id, mesh) {
-    if (!holos.has(id) && mesh) holos.set(id, { id, polys: mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && q.pts && q.pts.length >= 3).map((q) => q.pts) });
+    if (!holos.has(id) && mesh) holos.set(id, { id, polys: mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3).map((q) => q.pts) });
     return holos.get(id) || null;
+  }
+  /**
+   * The target as the dashboard shows it, seen from you (me: your craft's world frame): a hull, a station, a
+   * settlement or a canister as a hologram ({ holo, b: its axes, v: the view }), turned as it is; a world as its own
+   * lit, turning ball ({ ball: a canvas }); a star ({ star }). Null for what has no shape (a signal, a mission's mark).
+   */
+  function targetView(id, ti, me) {
+    const sc = session.scene, v = ortho(v3.sub(ti.p, me.p), me.u), mk = (key, mesh, b) => ({ holo: holoOf(key, mesh), b, v });
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); if (f) return mk(`npc:${f.cls.id}`, npcMesh(f.cls), W(f)); }
+    if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), { f: n.f, r: n.r, u: n.u }); }
+    if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), ortho(n.dir, [0, 0, 1])); }
+    if (id === 'station' && sc.station) return mk(`station:${sc.station.type}`, stationMesh(sc.station.type), stationFrame(sc.station, sc.t));
+    const base = sc.bases.find((x) => x.id === id);
+    if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
+    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
+    const b = sc.byId[id];
+    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] } };
+    if (b) {
+      const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${[...v.f, ...v.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
+      return { ball: paintBall(b, sc.texSeed, 9, v, v3.mul(b.c, -1), 0.22, key) };
+    }
+    return null;
   }
   function targetInfo(id) {
     const sc = session.scene;
@@ -2237,7 +2260,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
     }
     if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
-    if (o.target && session.target && session.target.startsWith('f:')) { const f = session.fighters.find((x) => x.id === session.target); if (f) o.target.holo = holoOf(`npc:${f.cls.id}`, npcMesh(f.cls)); }
+    if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if (c.kind === 'ship' && !c.pips) c.pips = [4, 4, 4];
     // a target round the far side of a world: marked as such

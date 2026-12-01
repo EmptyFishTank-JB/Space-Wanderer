@@ -600,6 +600,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Where the game already uses the binds' button (wingmen and the target's target on RS+D-pad, HUD mode on Y+D-UP, the codex on Y+LB, multicrew's mode on LS), the function starts unbound. The fighter orders start unbound too: the binds have them on the D-pad held with a bumper, which would put the D-pad's power on its release (or catch it while a bumper's held for the throttle).
 - Those not in the game yet (subsystems, wings, HUD mode, the codex, the microphone, the headset, fighter orders, multicrew) say so when pressed, ready to be made real.
 
+### The dashboard, after a play (2026-12-01)
+
+- The target's chevrons point outward, `< • >`; the speed arc runs from about five o'clock to one, and the heat wraps the radar's left side up to eleven, as the reference cockpit has them; a blue safe-speed band slides along the speed arc with the target's distance.
+- The radar: ships as triangles on their heading, stations and things as squares, hostile red, the rest orange, gray past the 8 km lock (targeting holds to it); rocks to scale; in supercruise, the system on a log scale.
+- The target's hologram is the thing itself, turned as it faces you: a ship's, the station's, a settlement's or a canister's own faces in orange (red if hostile), a world as its lit, turning surface, a star in its light.
+- The black hole's lens bends the ships out in its field or beyond it, and the streaks of ships in supercruise, point by point (two images, as a point mass makes).
+- The galaxy map's jump lanes run from your system as a route would: on fastest, everything within the longest jump allowed (and on, hop by hop, with it set shorter than the ship's reach, while the fuel lasts); on economical, short hops as far as the fuel goes.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

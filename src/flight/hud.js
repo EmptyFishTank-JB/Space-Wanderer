@@ -189,20 +189,49 @@ function holoCanvas(key, polys, w, h, yaw, col) {
   const pr = (q) => { const x = q[0] * cy - q[1] * sy, y = q[0] * sy + q[1] * cy; return [w / 2 + y * sc, h / 2 - (q[2] * ct - x * st) * sc]; };
   // a hologram: each face a faint fill, adding up where the hull is thick, and its edges over that (a dense mesh,
   // thousands of triangles, only the fill, or it's a solid scribble)
-  const dense = polys.length > 600;
-  g.globalCompositeOperation = 'lighter';
-  g.fillStyle = `rgba(${col.join(',')},${dense ? 0.08 : 0.1})`;
-  g.strokeStyle = `rgba(${col.join(',')},0.45)`; g.lineWidth = 0.6;
-  for (const P of polys) {
-    const a = P.map(pr);
-    g.beginPath(); g.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) g.lineTo(a[i][0], a[i][1]); g.closePath();
-    g.fill();
-    if (!dense) g.stroke();
-  }
+  holoFaces(g, polys.map((P) => P.map(pr)), col, polys.length > 600);
   got = cv;
   holoCache.set(k, got);
   if (holoCache.size > 160) holoCache.delete(holoCache.keys().next().value);
   return got;
+}
+/** A hologram's faces on a canvas: each a faint fill, adding up where the thing is thick, and its edges over that. */
+function holoFaces(g, faces, col, dense) {
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = `rgba(${col.join(',')},${dense ? 0.08 : 0.1})`;
+  g.strokeStyle = `rgba(${col.join(',')},0.45)`; g.lineWidth = 0.6;
+  for (const a of faces) {
+    g.beginPath(); g.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) g.lineTo(a[i][0], a[i][1]); g.closePath();
+    g.fill();
+    // (a dense mesh: only its bigger faces edged, so its shape shows without turning into a scribble)
+    if (!dense) g.stroke();
+    else { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const q of a) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } if (Math.max(x1 - x0, y1 - y0) > 3) g.stroke(); }
+  }
+}
+const viewCache = new Map(), extents = new Map();
+/**
+ * A hologram of a thing as you see it: its polygons (in its own frame: x along its f, y along r, z along u) turned by
+ * its axes in the world (b: { f, r, u }) and seen along the view (v: { f, r, u }: from you to it, your up its up), on a
+ * w × h canvas. Cached by the turn, a few degrees at a time, so a slowly turning station costs little.
+ */
+/** Where a point in a thing's own frame (q: along its f, r, u) shows in a view of it ([right, up]), turned by its axes b. */
+export const holoPoint = (q, b, v) => { const X = (a) => v3.dot(a, v.r), Y = (a) => v3.dot(a, v.u); return [q[0] * X(b.f) + q[1] * X(b.r) + q[2] * X(b.u), q[0] * Y(b.f) + q[1] * Y(b.r) + q[2] * Y(b.u)]; };
+export function holoView(key, polys, b, v, w, h, col) {
+  const ax = (a) => [v3.dot(a, v.r), v3.dot(a, v.u)], F = ax(b.f), R = ax(b.r), U = ax(b.u);
+  const k = `${key}:${w}:${h}:${col.join(',')}:${[...F, ...R, ...U].map((x) => Math.round(x * 24)).join(',')}`;
+  let cv = viewCache.get(k);
+  if (cv) return cv;
+  let ext = extents.get(key);
+  if (!ext) { ext = 1; for (const P of polys) for (const q of P) ext = Math.max(ext, Math.hypot(q[0], q[1], q[2])); extents.set(key, ext); }
+  cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  // (to the size it shows from here, so a long station seen end-on still fills the frame; never zoomed past twice)
+  let ex = 0, ey = 0;
+  for (const P of polys) for (const q of P) { ex = Math.max(ex, Math.abs(q[0] * F[0] + q[1] * R[0] + q[2] * U[0])); ey = Math.max(ey, Math.abs(q[0] * F[1] + q[1] * R[1] + q[2] * U[1])); }
+  const sc = Math.min((w / 2.1) / Math.max(ex, ext * 0.45), (h / 2.1) / Math.max(ey, ext * 0.45)), pr = (q) => [w / 2 + (q[0] * F[0] + q[1] * R[0] + q[2] * U[0]) * sc, h / 2 - (q[0] * F[1] + q[1] * R[1] + q[2] * U[1]) * sc];
+  holoFaces(cv.getContext('2d'), polys.map((P) => P.map(pr)), col, polys.length > 600);
+  viewCache.set(k, cv);
+  if (viewCache.size > 90) viewCache.delete(viewCache.keys().next().value);
+  return cv;
 }
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
 function targetGlyph(ctx, kind, x, y, r, t, col) {
@@ -399,9 +428,21 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   // ── the target: its hologram, and what it is beside that ──
   const tx = ccx - cr - 16, tyc = H - 22;
   if (tg) {
-    const col = tg.hostile ? RED : [255, 200, 130];
-    if (tg.holo) ctx.drawImage(holoCanvas(tg.holo.id, tg.holo.polys, 30, 22, -t * 0.35, col), tx - 15, tyc - 11);
-    else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
+    const col = tg.hostile ? RED : [255, 200, 130], V = tg.view;
+    // the thing itself, as it is from here: a ship, a station, a settlement or a canister as a hologram turned as it
+    // faces you; a world as its own lit, turning surface; a star in its own light
+    ctx.fillStyle = 'rgba(24,10,0,0.5)'; ctx.beginPath(); ctx.ellipse(tx + 0.5, tyc + 0.5, 17, 13, 0, 0, Math.PI * 2); ctx.fill();
+    if (V && V.holo && V.holo.polys) ctx.drawImage(holoView(V.holo.id, V.holo.polys, V.b, V.v, 34, 26, tg.hostile ? [255, 90, 70] : [255, 150, 60]), tx - 17, tyc - 13);
+    else if (V && V.ball) { const r = Math.floor(V.ball.width / 2); ctx.drawImage(V.ball, Math.round(tx - r), Math.round(tyc - r)); ctx.strokeStyle = css([255, 150, 60], 0.45); ctx.beginPath(); ctx.arc(Math.round(tx) + 0.5, Math.round(tyc) + 0.5, r + 1.5, 0, Math.PI * 2); ctx.stroke(); }
+    else if (V && V.star) {
+      if (V.star.cls === 'BH') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = css([255, 210, 160], 0.9); ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 7, 0, Math.PI * 2); ctx.stroke(); }
+      else {
+        const g2 = ctx.createRadialGradient(tx, tyc, 0, tx, tyc, 12), c2 = V.star.c;
+        g2.addColorStop(0, 'rgba(255,255,255,1)'); g2.addColorStop(0.35, css(c2, 0.95)); g2.addColorStop(1, css(c2, 0));
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(tx, tyc, 12, 0, Math.PI * 2); ctx.fill();
+        if (V.star.cls === 'N') for (const sg of [1, -1]) line(ctx, [170, 200, 255], tx, tyc, tx + sg * 9 * Math.cos(t * 2), tyc + sg * 9 * Math.sin(t * 2) * 0.5, 0.8);
+      }
+    } else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
     const d = v3.len(v3.sub(tg.p, W0)), lines = [tg.name.toUpperCase(), `${tg.kindLabel || ''}`.toUpperCase(), fmtDist(d)];
     const right = tx - 18, maxw = Math.max(20, right - 4);
     lines.forEach((l, i) => { let s2 = l; while (textWidth(s2) > maxw && s2.length > 3) s2 = s2.slice(0, -1); text(ctx, s2, right - textWidth(s2), H - 38 + i * 8, i ? DIM : col); });

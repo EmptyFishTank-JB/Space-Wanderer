@@ -630,18 +630,28 @@ lives there and whether it can be scooped.
 **The dashboard** (a ship, in the cockpit and the chase view): the
 instruments sit along the foot of the view on a dark band, as a ship's
 console has them. In the middle is the radar. Each contact stands on a stem
-from where it is on the radar's plane up (or down) to where it is, and the
-target's is inside `< >`, red when it's hostile and amber when not. Round the
-radar's right side is the speed: the arc fills with the speed you're making,
-and a white marker on it is where the throttle's set (the number over its top,
-BOOST beside it). Beyond that are the power distributor's three columns, then
-your ship as a turning hologram inside its shield rings (three, going out as
-the shields fall) with the hull's percent under it, and the fuel. Left of the
-radar is the compass, a ball of grid with the target a solid dot ahead or a
-hollow one behind, and the heat under it. Then the target's hologram (a ship's
-own hull, or a drum for a station, a ball for a world, a star's rays) and,
-left of that, its name, what it is, how far, and for a ship its shield and
-hull. The rover and the suit keep the old layout.
+from where it is on the radar's plane up (or down) to where it is: ships as
+small triangles pointing the way they're headed, stations and things as
+solid squares, hostile ones red, the rest orange, and gray what's beyond the
+sensors' 8 km lock (they can't be targeted till they're nearer). The target's
+is inside `< >`. The rocks of a ring or a belt show as they are to the radar's
+scale, and a world close by sits on its rim. In supercruise the radar shows
+the system round you on a log scale out to about 200 light-seconds: the star,
+the worlds and moons as balls, the station, the ships in supercruise. Round
+the radar's right side, from about five o'clock to one, is the speed: the arc
+fills with the speed you're making, a white marker is where the throttle's
+set, and a blue band outside it is the safe range (in supercruise with a
+target, the speeds that reach it in twelve to six seconds, sliding down the
+arc as you close on it). Round its left side, mirrored up to eleven, is the
+heat, its percent at the top. Beyond the speed are the power distributor's
+three columns, then your ship as a turning hologram inside its shield rings
+with the hull's percent under it, and the fuel. Up to the radar's left is the
+compass, a ball of grid with the target a solid dot ahead or a hollow one
+behind. Then the target itself: a ship, the station, a settlement or a
+canister as an orange hologram turned exactly as it faces you (red for a
+hostile), a world as its own lit, turning surface, a star in its own light;
+and, left of that, its name, what it is, how far, and for a ship its shield
+and hull. The rover and the suit keep the old layout.
 
 **Film look** (pause, Options: off, subtle, strong; subtle to start): the
 picture as an old camera would show it, for a retro sci-fi monitor feel. Its
