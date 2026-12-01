@@ -460,13 +460,22 @@ export function roverWheelMesh(center = [0, 0, 0], side = 1) {
 const roverCache = new Map();
 export const beetleRoverStance = { axles: [-2.34, -.25, 2.22], halfTrack: 1.62, axleHeight: -.66 };
 export const beetlePayloadSocket = [-2.34, 0, 1.39];
-export const beetlePayloadKits = { empty: 'Bare deck', cargo: 'Cargo pallet', passenger: 'Passenger pod' };
+export const beetlePayloadKits = { empty: 'Bare deck', cargo: 'Cargo pallet', passenger: 'Passenger pod', lab: 'Xeno-biology lab' };
+export const beetleCanopy = { hinge: [-1.22, 0, 2.56], openDegrees: 67 };
+export const beetleDrivingPosition = {
+  seat: [-.61, 0, 1.00],
+  eye: [-.64, 0, 2.61],
+  steering: [.39, 0, 1.57],
+  pedals: [1.29, 0, .72],
+  stepPort: [.86, -1.22, .425],
+  stepStarboard: [.86, 1.22, .425],
+};
 
 /** Independent kits. Their origin is the contact plane at the rear deck socket. */
 export function beetlePayloadMesh(kit) {
   const out = [];
   const alloy = [144, 155, 157], dark = [56, 65, 70], enamel = [183, 136, 70];
-  if (kit === 'cargo' || kit === 'passenger') {
+  if (kit === 'cargo' || kit === 'passenger' || kit === 'lab') {
     box(out, [-1.08, 1.08], [-1.13, 1.13], [0, .10], alloy, 'ext');
   }
   if (kit === 'cargo') {
@@ -491,6 +500,30 @@ export function beetlePayloadMesh(kit) {
       box(out, [-.65, -.64], [y - .04, y + .04], [.52, 1.09], enamel, 'ext');
     }
     box(out, [-1.16, -1.05], [-.35, .35], [.05, .11], alloy, 'ext');
+  } else if (kit === 'lab') {
+    // Outside operator's sample drawer and a glazed instrument enclosure.
+    box(out, [-1.02, .99], [-1.04, 1.04], [.10, .41], alloy, 'ext');
+    box(out, [-1.06, -1.015], [-.84, .84], [.18, .36], dark, 'ext');
+    box(out, [-1.13, -1.05], [-.38, .38], [.25, .29], alloy, 'ext');
+    box(out, [-.83, .82], [-.88, .88], [.41, .51], dark, 'ext');
+    box(out, [.78, .98], [-.96, .96], [.41, 1.34], alloy, 'ext');
+    box(out, [-.79, .72], [-.95, -.90], [.50, 1.16], [65, 129, 153], 'glass');
+    box(out, [-.79, .72], [.90, .95], [.50, 1.16], [65, 129, 153], 'glass');
+    box(out, [-.84, -.79], [-.95, .95], [.50, 1.16], [65, 129, 153], 'glass');
+    box(out, [-.84, .82], [-.95, .95], [1.16, 1.21], [65, 129, 153], 'glass');
+    for (const x of [-.86, .76]) for (const y of [-.95, .95]) {
+      box(out, [x - .045, x + .045], [y - .045, y + .045], [.43, 1.26], alloy, 'ext');
+    }
+    box(out, [-.69, -.30], [-.68, .67], [.51, .61], alloy, 'ext');
+    for (const y of [-.46, -.15, .15, .46]) {
+      box(out, [-.60, -.41], [y - .08, y + .08], [.59, .91], [75, 155, 149], 'glass');
+      box(out, [-.60, -.41], [y - .08, y + .08], [.91, .97], enamel, 'ext');
+    }
+    box(out, [-.14, .63], [-.73, -.12], [.50, .82], alloy, 'ext');
+    box(out, [-.06, .37], [-.64, -.22], [.82, .85], [103, 213, 198], 'lamp', false, 'roverScreen');
+    box(out, [.34, .57], [.11, .63], [.50, .92], dark, 'ext');
+    box(out, [.36, .69], [.14, .60], [.91, 1.01], alloy, 'ext');
+    box(out, [-1.065, -1.04], [.51, .86], [.24, .34], [103, 213, 198], 'lamp', false, 'roverScreen');
   }
   return out;
 }
@@ -508,11 +541,16 @@ export function roverMesh(utility = 'survey', form = 'standard') {
   ];
   const armor = beetle
     ? [section(-3.48, .89, -.32, .32), section(-2.60, 1.16, -.53, .43),
-        section(-1.48, 1.35, -.57, .47), section(.61, 1.16, -.54, .24),
-        section(2.32, .96, -.45, .11), section(3.03, .58, -.28, .07)]
+        section(-1.22, 1.40, -.57, .40), section(.61, 1.32, -.54, .28),
+        section(2.47, .96, -.45, .11), section(3.03, .58, -.28, .07)]
     : [section(-3.18, .9, -.49, .4), section(-2.53, 1.22, -.6, .49),
         section(1.53, 1.15, -.63, .18), section(2.93, .79, -.55, .09), section(3.18, .64, -.38, -.03)];
   loft(out, armor, enamel, 'ext');
+  if (beetle) {
+    // Cut the belt's top plate away over the footwell and seat.
+    for (const panel of [2 * 8 + 3, 3 * 8 + 3]) out[panel] = null;
+    out.splice(0, out.length, ...out.filter(Boolean));
+  }
 
   // The wide belt tapers upward to the roof. The faceted windscreen leans
   // over the nose, with side and shoulder glass wrapping back to the hatch.
@@ -520,13 +558,17 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     [x, -width, belt], [x, -.9 * width, crown - .25], [x, -.56 * width, crown],
     [x, .56 * width, crown], [x, .9 * width, crown - .25], [x, width, belt],
   ];
-  const back = canopy(beetle ? -1.22 : -1.52, 1.00, beetle ? 1.40 : 1.31, .36);
-  const shoulder = canopy(.55, beetle ? 1.08 : 1.14, beetle ? 1.52 : 1.47, .17);
+  const back = canopy(beetle ? -1.22 : -1.52, beetle ? 1.04 : 1, beetle ? 1.71 : 1.31, .36);
+  const shoulder = canopy(.55, beetle ? 1.07 : 1.14, beetle ? 2.02 : 1.47, .26);
   const nose = canopy(2.47, .77, .62, .08);
-  loft(out, [back, shoulder, nose], dark, 'ext', { caps: false, glass: (bay, side) => side < 5 && (bay === 1 || side !== 2) });
+  const rings = beetle ? [back, canopy(-.48, 1.13, 2.18, .35), shoulder, nose] : [back, shoulder, nose];
+  const canopyStart = out.length;
+  loft(out, rings, dark, 'ext', { caps: false, glass: (bay, side) => side < 5 && (bay === rings.length - 2 || side !== 2) });
   out.push({ pts: nose, n: [1, 0, 0], c: [77, 130, 151], kind: 'glass' });
   if (beetle) {
+    for (let i = canopyStart; i < out.length; i++) out[i].tag = 'beetleCanopy';
     out.push({ pts: back, n: [-1, 0, 0], c: dark, kind: 'ext' });
+    box(out, [-1.24, -.99], [-.91, .91], [.22, .36], alloy, 'ext');
     box(out, [-3.45, -1.22], [-1.16, 1.16], [.41, .50], dark, 'ext');
     for (const side of [-1, 1]) {
       const y = side * .82;
@@ -542,10 +584,49 @@ export function roverMesh(utility = 'survey', form = 'standard') {
       p.map((n, i) => n + radius * (u * across[i] + v * up[i])));
     loft(out, [ring(a), ring(b)], color, 'ext');
   };
-  for (const band of [back, shoulder, nose]) for (let i = 0; i < band.length - 1; i++) rail(band[i], band[i + 1], .035, alloy);
-  for (const i of [0, 2, 3, 5]) {
-    rail(back[i], shoulder[i], .035, dark);
-    rail(shoulder[i], nose[i], .027, dark);
+  const frameStart = out.length;
+  for (const band of rings) for (let i = 0; i < band.length - 1; i++) rail(band[i], band[i + 1], .035, alloy);
+  for (const i of [0, 2, 3, 5]) for (let j = 0; j < rings.length - 1; j++) {
+    rail(rings[j][i], rings[j + 1][i], j === rings.length - 2 ? .027 : .035, dark);
+  }
+  if (beetle) {
+    for (let i = frameStart; i < out.length; i++) out[i].tag = 'beetleCanopy';
+    box(out, [-1.18, 2.25], [-.78, .78], [-.36, -.30], alloy, 'ext');
+    // Driver bucket, rails, cushions, harness and headrest.
+    for (const y of [-.43, .43]) box(out, [-1.04, -.23], [y - .045, y + .045], [-.30, -.05], alloy, 'ext');
+    loft(out, [
+      [[-1.02, -.54, .02], [-1.02, -.55, .14], [-1.02, .55, .14], [-1.02, .54, .02]],
+      [[-.12, -.48, .02], [-.12, -.46, .15], [-.12, .46, .15], [-.12, .48, .02]],
+    ], [65, 78, 89], 'ext');
+    for (const y of [-.47, .47]) {
+      rail([-.96, y, .20], [-.17, y * .93, .21], .075, dark);
+      rail([-.91, y, .17], [-1.08, y * .9, 1.18], .084, dark);
+      rail([-.85, y * .66, .32], [-.99, y * .52, 1.16], .036, enamel);
+    }
+    box(out, [-1.12, -.93], [-.43, .43], [.17, 1.17], dark, 'ext', false, 'roverUpholstery');
+    box(out, [-1.16, -.91], [-.30, .30], [1.17, 1.43], dark, 'ext', false, 'roverUpholstery');
+    // A low brow and compact instruments leave the footwell clear.
+    box(out, [.94, 1.62], [-.79, .79], [.47, .64], dark, 'ext');
+    box(out, [.96, 1.34], [-.35, .35], [.64, .77], alloy, 'ext');
+    box(out, [.99, 1.30], [-.30, .30], [.77, .79], [103, 213, 198], 'lamp', false, 'roverScreen');
+    for (const y of [-.55, .55]) {
+      box(out, [.99, 1.29], [y - .14, y + .14], [.64, .66], [103, 213, 198], 'lamp', false, 'roverScreen');
+      box(out, [1.23, 1.36], [y * .54 - .10, y * .54 + .10], [-.24, -.08], alloy, 'ext');
+      box(out, [1.27, 1.35], [y * .54 - .039, y * .54 + .039], [-.30, -.19], dark, 'ext');
+    }
+    const wheel = Array.from({ length: 12 }, (_, i) => {
+      const a = i * Math.PI / 6;
+      return [.39, .34 * Math.cos(a), .72 + .34 * Math.sin(a)];
+    });
+    for (let i = 0; i < wheel.length; i++) rail(wheel[i], wheel[(i + 1) % wheel.length], .039, alloy);
+    for (const i of [1, 5, 9]) rail([.39, 0, .72], wheel[i], .025, dark);
+    rail([.39, 0, .72], [.99, 0, .56], .073, dark);
+    for (const side of [-1, 1]) {
+      const y = side * 1.22;
+      box(out, [.57, 1.16], [y - .11, y + .11], [-.47, -.38], alloy, 'ext');
+      box(out, [.59, 1.11], [y * 1.12 - .10, y * 1.12 + .10], [-.97, -.88], alloy, 'ext');
+      rail([.62, y * .80, .37], [1.11, y * .80, .37], .04, enamel);
+    }
   }
 
   // Three independent wheel stations per side, with trailing arms and
@@ -578,12 +659,25 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     box(out, beetle ? [-3.53, -3.47] : [-3.22, -3.17], [y - .14, y + .14], [.13, .25], [235, 73, 40], 'lamp');
   }
   box(out, beetle ? [-3.56, -3.47] : [-3.24, -3.14], [-.12, .12], [.24, .35], dark, 'ext'); // rear camera housing
-  box(out, [-1.43, -.74], [-.42, .42], [1.34, 1.48], alloy, 'ext'); // universal roof plate
-  if (fit === 'worklight') {
+  if (beetle) {
+    // Fixed utility hardpoint beside the aft canopy hinge, clear of the opening arc.
+    rail([-1.09, 1.03, .30], [-1.09, 1.26, .81], .085, alloy);
+    box(out, [-1.27, -.91], [1.14, 1.39], [.81, .90], alloy, 'ext');
+    if (fit === 'worklight') {
+      box(out, [-1.19, -.87], [1.14, 1.39], [.90, 1.14], dark, 'ext');
+      box(out, [-.87, -.84], [1.17, 1.36], [.93, 1.10], [244, 221, 160], 'lamp', false, 'roverHeadlight');
+    } else {
+      rail([-1.10, 1.28, .90], [-1.16, 1.33, 1.71], .06, dark);
+      rail([-1.16, 1.33, 1.71], [-1.49, 1.38, 1.96], .035, alloy);
+      box(out, [-1.21, -1.11], [1.28, 1.38], [1.69, 1.77], [100, 225, 198], 'lamp');
+    }
+  } else if (fit === 'worklight') {
+    box(out, [-1.43, -.74], [-.42, .42], [1.34, 1.48], alloy, 'ext');
     rail([-1.06, 0, 1.45], [-1.06, 0, 1.76], .10, dark);
     box(out, [-1.28, -.87], [-.39, .39], [1.73, 1.94], dark, 'ext');
     box(out, [-.87, -.84], [-.33, .33], [1.76, 1.90], [244, 221, 160], 'lamp', false, 'roverHeadlight');
   } else {
+    box(out, [-1.43, -.74], [-.42, .42], [1.34, 1.48], alloy, 'ext');
     rail([-1.09, 0, 1.45], [-1.22, 0, 1.78], .055, dark);
     box(out, [-1.44, -.99], [-.4, .4], [1.76, 1.84], alloy, 'ext');
     rail([-1.32, -.26, 1.80], [-1.74, -.26, 2.14], .018, alloy);

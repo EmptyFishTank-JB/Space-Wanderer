@@ -1,5 +1,5 @@
 /** Dimensions and relative offsets are meters in the ship’s local X, Y, Z axes. */
-import { beetleRoverStance } from '../src/flight/models.js';
+import { beetleCanopy, beetleRoverStance } from '../src/flight/models.js';
 
 const accent = (name, offset, size, material) => ({ name, offset, size, material, solid: false });
 const roverScale = .47;
@@ -130,8 +130,11 @@ export const catalog = [
     id: 'srv-rover', name: 'SRV rover', category: 'Equipment',
     description: 'Raised Trailglass bay rover with a beetle-shaped pod, exposed suspension, and six segmented tires.',
     kind: 'interior', size: [3.35, 1.86, 0.85], material: 'teal', wireType: 'equipment',
-    roverBody: { form: 'beetle', scale: roverScale, z: roverOriginZ },
+    roverBody: { form: 'beetle', scale: roverScale, z: roverOriginZ, separateCanopy: true },
     parts: [
+      { ...accent('Jet canopy', beetleCanopy.hinge.map((value, axis) =>
+        value * roverScale + (axis === 2 ? roverOriginZ : 0)), [.25, .25, .15], 'glass'),
+        roverCanopy: { scale: roverScale } },
       ...axles.flatMap((x) => [-1, 1].map((side) =>
         ({ ...accent('Rover tire', [x * roverScale, side * (halfTrack + .04) * roverScale, roverOriginZ + axleHeight * roverScale],
           [tireDiameter, .62 * roverScale, tireDiameter], 'rubber'), roverTire: side }))),

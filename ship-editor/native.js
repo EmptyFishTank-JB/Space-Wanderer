@@ -2,7 +2,7 @@
 import { addItem, bakeGeometry, getTransform, item, partOffsetPosition, removeItem } from './model.js';
 import { addNode, connect, runCircuit } from './wiring.js';
 import { catalog } from './catalog.js';
-import { beetlePayloadKits, beetlePayloadSocket } from '../src/flight/models.js';
+import { beetleCanopy, beetleDrivingPosition, beetlePayloadKits, beetlePayloadSocket } from '../src/flight/models.js';
 
 const xy = (point) => [point[0], point[1]];
 const sum = (a, b) => a.map((value, i) => value + b[i]);
@@ -82,7 +82,7 @@ function addFixture(project, room, frame, label, recipeId, point, solid) {
     const tip = sum(xy(point), sum(times(frame.outward, x), times(frame.along, y)));
     return addItem(project, 'interior', {
       room: room.id, name: label + ' ' + part.name, position: [...tip, point[2] + z],
-      size: part.size, material: part.material, solid: false, rotation, roverTire: part.roverTire,
+      size: part.size, material: part.material, solid: false, rotation, roverTire: part.roverTire, roverCanopy: part.roverCanopy,
     });
   });
   return [base, ...details];
@@ -270,6 +270,10 @@ export function addRoverAssembly(project, options = {}) {
       at(outer.frame, -2, 0, room.floor + .095), false);
     const rover = addFixture(draft, room, outer.frame, label + ' rover', 'srv-rover',
       at(outer.frame, -2, 0, room.floor + .68), true);
+    const canopy = rover.find((id) => item(draft, { kind: 'interior', id }).roverCanopy);
+    const { scale, z } = item(draft, { kind: 'interior', id: rover[0] }).roverBody;
+    const cockpit = Object.fromEntries(Object.entries(beetleDrivingPosition)
+      .map(([name, point]) => [name, sum(times(point, scale), [0, 0, z])]));
     const cabinets = addFixture(draft, room, outer.frame, label + ' console', 'bay-controls',
       at(outer.frame, -.26, 1.16, room.floor + 1.22), false);
     const nodes = addBus(draft, label, options.context);
@@ -298,6 +302,9 @@ export function addRoverAssembly(project, options = {}) {
       id: bindingId(draft, 'rover'), kind: 'rover', name: label, room: room.id,
       hatch: outer.id, fixtures: [...lift, ...rover, ...cabinets], controls: [open.control, deploy.control], nodes,
       lift: lift[0], rover: rover[0], liftParts: lift, roverParts: rover,
+      canopy: { fixture: canopy, hingeOffset: namedFixture('srv-rover').parts.find((part) => part.roverCanopy).offset,
+        axis: [0, -1, 0], openDegrees: beetleCanopy.openDegrees, accessSide: 'either' },
+      cockpit,
       hooks: { deploy: 'boardRover', recall: 'stow', groundPosition: 'liftPoint' },
     };
     fitPayload(draft, binding, options.rearKit ?? 'empty');

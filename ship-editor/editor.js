@@ -14,7 +14,7 @@ const $ = (selector) => document.querySelector(selector);
 const geometryKinds = { rooms:'Rooms', portals:'Doors & hatches', windows:'Windows', ladders:'Ladder wells', interior:'Fixtures', exterior:'Hull', interactions:'Controls' };
 const storeKey = 'space-wanderer.ship-editor.v1';
 const past = [], future = [];
-const view = { mode:'orbit', cutaway:false, grid:true, wires:true, room:'' };
+const view = { mode:'orbit', cutaway:false, grid:true, wires:true, room:'', openCanopies: new Set() };
 const flight = { forward:0, up:0, roll:0, gear:true, vector:Math.PI/2 };
 let project, selected, activeNode, latches = {}, gamePreview, draftDrag, resolver;
 let leftPanel='scene', rightPanel='placement', focusKind='rooms', libraryFilter='', surfaceSide='wall', selectedMaterial, paint='#ffc378';
@@ -365,7 +365,7 @@ function nativeDialog(kind) {
         const adjoining=params.room;
         params.room=addItem(project,'rooms',{
           name:kind==='exit'?'Personnel airlock':'Rover bay',
-          size:kind==='exit'?[3.4,3.1,2.65]:[5.9,4.4,2.85],near:adjoining,
+          size:kind==='exit'?[3.4,3.1,2.65]:[5.9,4.4,3.65],near:adjoining,
         });
         const doorway=addItem(project,'portals',{
           name:kind==='exit'?'Inner pressure door':'Bay access door',
@@ -447,6 +447,17 @@ function renderPlacement(target) {
     const duplicate=row.children[1];
     duplicate.disabled=selected.kind==='rooms' || ['ladders','windows','portals'].includes(selected.kind);
     body.append(row);
+    const assemblyCanopy=project.components?.[selected.id]?.find((child)=>item(project,child)?.roverCanopy);
+    const canopyId=thing.roverCanopy ? thing.id : assemblyCanopy?.id;
+    if(canopyId) {
+      const canopy=block('Cockpit access',target);
+      const open=view.openCanopies.has(canopyId);
+      canopy.append(button(open ? 'Close canopy' : 'Raise canopy',()=>{
+        if(open) view.openCanopies.delete(canopyId);
+        else view.openCanopies.add(canopyId);
+        render();
+      },'full'));
+    }
     const bay=selected.kind==='interior' && project.geometry.nativeBindings?.find((binding)=>
       binding.payload && [binding.rover,binding.payload.fixture].includes(selected.id));
     if(bay) {
@@ -785,6 +796,7 @@ function renderGameControls(target) {
 
 function setProject(value, entry = null) {
   project=value;selected=null;activeNode=null;view.room='';view.cutaway=!!entry?.cutaway;
+  view.openCanopies=new Set(entry?.openCanopy ? project.geometry.interior.filter((part)=>part.roverCanopy).map((part)=>part.id) : []);
   focusKind=project.geometry.rooms.length ? 'rooms' : 'exterior';
   catalogId=entry?.id ?? null;
   $('#preview-link').disabled=!catalogId;

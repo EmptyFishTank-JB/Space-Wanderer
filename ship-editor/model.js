@@ -1,7 +1,7 @@
 // The editor keeps its source proposal and the draft transforms separate.
 // Baking produces native, world-space proposal geometry without mutating either.
 import { starterMaterials } from './surfaces.js';
-import { beetlePayloadMesh, roverMesh, roverWheelMesh } from '../src/flight/models.js';
+import { beetleCanopy, beetlePayloadMesh, roverMesh, roverWheelMesh } from '../src/flight/models.js';
 
 const FORMAT = 'space-wanderer-editor';
 const VERSION = 1;
@@ -53,11 +53,19 @@ function wheelPanels(box, side) {
 
 function roverPanels(mesh, box, scale, z, paint) {
   const middle = midpoint(box.slice(0, 3), box.slice(3));
-  return mesh.map(({ pts, c, kind }) => {
-    const material = kind === 'glass' ? 'glass' : kind === 'lamp' ? 'light'
+  return mesh.map(({ pts, c, kind, tag }) => {
+    const material = tag === 'roverScreen' ? 'cyan' : tag === 'roverUpholstery' ? 'rubber'
+      : kind === 'glass' ? 'glass' : kind === 'lamp' ? 'light'
       : c[0] === 183 ? paint : c[0] >= 140 ? 'steel' : 'graphite';
     return { material, vertices: pts.map((point) => plus(middle, plus(scaled(point, scale), [0, 0, z]))) };
   });
+}
+
+function canopyPanels(box, scale, open) {
+  const mesh = roverMesh('survey', 'beetle').filter((face) => face.tag === 'beetleCanopy')
+    .map((face) => ({ ...face, pts: face.pts.map((point) =>
+      applyRotation(sub(point, beetleCanopy.hinge), [0, open ? -beetleCanopy.openDegrees : 0, 0])) }));
+  return roverPanels(mesh, box, scale, 0, 'graphite');
 }
 
 function actionPack(value) {
@@ -437,7 +445,7 @@ export function addItem(project, kind, options = {}) {
       value.room = r.id;
       value.solid = options.solid !== false;
     }
-    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface','roverTire','roverBody','roverPayload']) {
+    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface','roverTire','roverBody','roverPayload','roverCanopy']) {
       if (options[attr] !== undefined) value[attr] = clone(options[attr]);
     }
     base = {position:p,rotation:options.rotation,scale:options.scale};
@@ -572,7 +580,7 @@ function warpGeometryPoint(p,g) {
   return [p[0]+s*((r.atDeck ?? r.deck)-(r.perMeter ?? r.rake)*p[2]),p[1]*(1-s*(r.roofTaper || 0)*taper),p[2]];
 }
 
-export function bakeGeometry(project,{shapeOnly=false} = {}) {
+export function bakeGeometry(project,{shapeOnly=false, openCanopies} = {}) {
   const base = project.geometry;
   const g = clone(base);
   const transforms = new Map();
@@ -682,17 +690,22 @@ export function bakeGeometry(project,{shapeOnly=false} = {}) {
       const body = next.roverBody;
       const payload = next.roverPayload;
       const tire = next.roverTire === -1 || next.roverTire === 1;
-      const equipped = Number.isFinite(payload?.scale) && payload.scale > 0 && ['cargo', 'passenger'].includes(payload.kit);
+      const equipped = Number.isFinite(payload?.scale) && payload.scale > 0 && ['cargo', 'passenger', 'lab'].includes(payload.kit);
       const modeled = Number.isFinite(body?.scale) && body.scale > 0 && Number.isFinite(body.z);
-      if (next.box && (tire || modeled || equipped)) {
+      const canopy = Number.isFinite(next.roverCanopy?.scale) && next.roverCanopy.scale > 0;
+      if (next.box && (tire || modeled || equipped || canopy)) {
         const panels = tire ? wheelPanels(next.box, next.roverTire)
+          : canopy ? canopyPanels(next.box, next.roverCanopy.scale, openCanopies?.has(p.id))
           : equipped ? roverPanels(beetlePayloadMesh(payload.kit), next.box, payload.scale, 0, next.material)
-          : roverPanels(roverMesh('survey', body.form).filter((face) => !face.wheel), next.box, body.scale, body.z, next.material);
+          : roverPanels(roverMesh('survey', body.form)
+            .filter((face) => !face.wheel && !(body.separateCanopy && face.tag === 'beetleCanopy')),
+          next.box, body.scale, body.z, next.material);
         const collisionBox = next.solid ? bounds(corners(next.box).map((v) => rounded(t.apply(v)))).flat() : null;
         delete next.box;
         delete next.roverTire;
         delete next.roverBody;
         delete next.roverPayload;
+        delete next.roverCanopy;
         const faces = panels.map(({ tag, vertices, material }, i) => {
           const id = i === 0 ? p.id : unique(p.id + '-panel-' + (i + 1), reserved);
           reserved.add(id);

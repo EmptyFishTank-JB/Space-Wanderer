@@ -55,11 +55,16 @@ The Library also includes an original gimbaled thruster with a fixed armored mou
 
 Open **Trailglass Beetle · bay assembly**, select the rover, and use
 **Placement → Rear mount → Rear kit** to fit the cargo pallet, passenger pod,
-or bare deck. Each kit is a separate fixture on the same deck socket and
+xeno-biology lab, or bare deck. Each kit is a separate fixture on the same deck socket and
 travels with the rover during the bay deployment preview. The export records
 the socket, its rover-local offset in meters, the installed kit, and the
 fixture ID under the rover's native binding. Player refits and passenger or
 cargo capacity belong to the game's rover adapter.
+
+Select the rover or its canopy and choose **Placement → Cockpit access →
+Raise canopy** to inspect the driving position. The bay export includes the
+canopy fixture ID, hinge offset, rotation axis, and opening angle. The editor
+exports the canopy closed regardless of the current preview position.
 
 ## Save and hand off to Claude
 

@@ -16,6 +16,8 @@ export const assetGroups = [
     { id: 'srv-bay', name: 'Trailglass Beetle · bay assembly', cutaway: true, load: () => study('roverBay') },
     { id: 'srv-bay-cargo', name: 'Trailglass Beetle · cargo kit', cutaway: true, load: () => study('roverBay', 'cargo') },
     { id: 'srv-bay-passenger', name: 'Trailglass Beetle · passenger kit', cutaway: true, load: () => study('roverBay', 'passenger') },
+    { id: 'srv-bay-lab', name: 'Trailglass Beetle · xeno-biology lab', cutaway: true, openCanopy: true,
+      load: () => study('roverBay', 'lab') },
   ] },
   { label: 'Buildings and settlements', type: 'building', entries: [
     { id: 'surface-outpost', name: 'Surface Outpost · exterior', load: () => study('surfaceOutpost') },

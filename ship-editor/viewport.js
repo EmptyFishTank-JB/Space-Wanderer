@@ -185,7 +185,7 @@ function exhaustFaces({p,d,r}, thrust) {
 }
 
 function compileScene(project, selection, options) {
-  const g = bakeGeometry(project);
+  const g = bakeGeometry(project, { openCanopies: options.openCanopies });
   const rooms = g.rooms || [];
   const rmap = new Map(rooms.map((r)=>[r.id,r]));
   const portals = g.portals || [], windows = g.windows || [];
