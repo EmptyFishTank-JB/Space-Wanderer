@@ -4,7 +4,7 @@ Open the [Ship Editor](https://emptyfishtank-jb.github.io/Space-Wanderer/ship-ed
 
 ## Build and test a ship
 
-1. Open Latchwing, Glassjack, or Sounder from **Open proposal**. **New** starts with a room and a working lighting circuit. **Import** accepts an editable `project.json` or a selection of proposal JSON files.
+1. Open Latchwing, Glassjack, Sounder, or Lantern Crown Station from **Open proposal**. The station option loads its walkable concourse and lower service deck. **New** starts with a room and a working lighting circuit. **Import** accepts an editable `project.json` or a selection of proposal JSON files.
 2. Use **Scene** to add rooms and **Library** to place hull panels, equipment, switches, lights, consoles, and structural openings. Pick a preset for a door, hatch, or window and enter its clear dimensions. For a ladder well, add a room above another, then select both rooms and the mounting wall. The well cuts the lower ceiling and upper floor.
 3. Select an object in **Scene** or click it in the viewport. Use **Placement** or drag an axis handle to move it. Use **Deck** for plan view and **Cutaway** for fixtures. Drag the backdrop to orbit. Right-drag to pan. Scroll to zoom.
 4. Use **Surface** to assign a texture, paint or resize a tile, import an image, and set UV rotation, repeat scale, and offset. **Clear texture** applies a plain material. **Reset surface** restores the authored finish.

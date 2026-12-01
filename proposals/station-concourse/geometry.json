@@ -1,0 +1,1202 @@
+{
+  "schema": 1,
+  "ship": {
+    "id": "station-concourse",
+    "name": "Lantern Crown Station — Public and Service Decks",
+    "role": "Station deck proposal fitted to the live concourse plan",
+    "manufacturer": "Space Wanderer Stations",
+    "sizeClass": "large",
+    "units": "game layout units",
+    "axes": {
+      "x": "fore",
+      "y": "starboard",
+      "z": "up"
+    }
+  },
+  "rooms": [
+    {
+      "id": "dock-gate",
+      "name": "Pad Gate and Arrival Rotunda",
+      "outline": [
+        [
+          0,
+          0
+        ],
+        [
+          8,
+          0
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          0,
+          6
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_gate",
+      "stationZone": "arrival-rotunda"
+    },
+    {
+      "id": "atrium",
+      "name": "Lantern Concourse Hall",
+      "outline": [
+        [
+          8,
+          -2
+        ],
+        [
+          56,
+          -2
+        ],
+        [
+          56,
+          8
+        ],
+        [
+          8,
+          8
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_carpet",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_hall",
+      "stationZone": "public-ring"
+    },
+    {
+      "id": "transit-hub",
+      "name": "Shuttle and Transit Hub",
+      "outline": [
+        [
+          0,
+          6
+        ],
+        [
+          8,
+          6
+        ],
+        [
+          8,
+          15
+        ],
+        [
+          0,
+          15
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationZone": "transit-spoke"
+    },
+    {
+      "id": "contracts",
+      "name": "Contracts, Dispatch, and Ship Brokers",
+      "outline": [
+        [
+          14,
+          8
+        ],
+        [
+          24,
+          8
+        ],
+        [
+          24,
+          15
+        ],
+        [
+          14,
+          15
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_board",
+      "stationZone": "dispatch-and-authority"
+    },
+    {
+      "id": "infirmary",
+      "name": "Infirmary and Emergency Care",
+      "outline": [
+        [
+          24,
+          8
+        ],
+        [
+          30,
+          8
+        ],
+        [
+          30,
+          15
+        ],
+        [
+          24,
+          15
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_med",
+      "stationZone": "medical-branch"
+    },
+    {
+      "id": "outfitter",
+      "name": "Outfitter and Licensed Armament Exchange",
+      "outline": [
+        [
+          30,
+          8
+        ],
+        [
+          40,
+          8
+        ],
+        [
+          40,
+          15
+        ],
+        [
+          30,
+          15
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_outfit",
+      "stationZone": "retail-ring"
+    },
+    {
+      "id": "market",
+      "name": "Market Arcade and Ship Services",
+      "outline": [
+        [
+          40,
+          8
+        ],
+        [
+          54,
+          8
+        ],
+        [
+          54,
+          15
+        ],
+        [
+          40,
+          15
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_market",
+      "stationZone": "retail-ring"
+    },
+    {
+      "id": "gallery",
+      "name": "Hangar Gallery",
+      "outline": [
+        [
+          56,
+          -6
+        ],
+        [
+          68,
+          -6
+        ],
+        [
+          68,
+          12
+        ],
+        [
+          56,
+          12
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_carpet",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_view",
+      "stationZone": "hangar-gallery"
+    },
+    {
+      "id": "bio-center",
+      "name": "Xenobiology Intake and Bio Center",
+      "outline": [
+        [
+          56,
+          12
+        ],
+        [
+          68,
+          12
+        ],
+        [
+          68,
+          15
+        ],
+        [
+          56,
+          15
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationZone": "research-spoke"
+    },
+    {
+      "id": "bar",
+      "name": "Lantern Room Bar",
+      "outline": [
+        [
+          14,
+          -11
+        ],
+        [
+          28,
+          -11
+        ],
+        [
+          28,
+          -2
+        ],
+        [
+          14,
+          -2
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_carpet",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_bar",
+      "stationZone": "hospitality-ring"
+    },
+    {
+      "id": "staff-lock",
+      "name": "Staff Service Lock",
+      "outline": [
+        [
+          28,
+          -11
+        ],
+        [
+          32,
+          -11
+        ],
+        [
+          32,
+          -2
+        ],
+        [
+          28,
+          -2
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_service",
+      "stationZone": "service-ring"
+    },
+    {
+      "id": "lounge",
+      "name": "Travelers’ Sky Lounge",
+      "outline": [
+        [
+          32,
+          -11
+        ],
+        [
+          54,
+          -11
+        ],
+        [
+          54,
+          -2
+        ],
+        [
+          32,
+          -2
+        ]
+      ],
+      "floor": 0,
+      "ceiling": 4.2,
+      "floorMaterial": "station_carpet",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "nativeRoom": "cc_lounge",
+      "stationZone": "hospitality-ring"
+    },
+    {
+      "id": "brig",
+      "name": "Station Authority and Brig",
+      "outline": [
+        [
+          0,
+          8
+        ],
+        [
+          14,
+          8
+        ],
+        [
+          14,
+          15
+        ],
+        [
+          0,
+          15
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "security",
+      "stationZone": "security-and-holding"
+    },
+    {
+      "id": "station-authority",
+      "name": "Authority Offices and Customs",
+      "outline": [
+        [
+          14,
+          8
+        ],
+        [
+          24,
+          8
+        ],
+        [
+          24,
+          15
+        ],
+        [
+          14,
+          15
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "security",
+      "stationZone": "security-and-customs"
+    },
+    {
+      "id": "electrical",
+      "name": "Electrical Substation and Relay Room",
+      "outline": [
+        [
+          24,
+          8
+        ],
+        [
+          34,
+          8
+        ],
+        [
+          34,
+          15
+        ],
+        [
+          24,
+          15
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "systems",
+      "stationZone": "power-distribution"
+    },
+    {
+      "id": "hvac",
+      "name": "Air Handling and Environmental Control",
+      "outline": [
+        [
+          34,
+          8
+        ],
+        [
+          44,
+          8
+        ],
+        [
+          44,
+          15
+        ],
+        [
+          34,
+          15
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "systems",
+      "stationZone": "hvac"
+    },
+    {
+      "id": "plumbing",
+      "name": "Water Reclamation and Plumbing Manifold",
+      "outline": [
+        [
+          44,
+          8
+        ],
+        [
+          54,
+          8
+        ],
+        [
+          54,
+          15
+        ],
+        [
+          44,
+          15
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "systems",
+      "stationZone": "plumbing-and-waste"
+    },
+    {
+      "id": "back-alley",
+      "name": "The Back Current",
+      "outline": [
+        [
+          28,
+          -11
+        ],
+        [
+          42,
+          -11
+        ],
+        [
+          42,
+          -2
+        ],
+        [
+          28,
+          -2
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "service",
+      "stationZone": "undercurrent"
+    },
+    {
+      "id": "freight-market",
+      "name": "Freight and Salvage Exchange",
+      "outline": [
+        [
+          42,
+          -11
+        ],
+        [
+          54,
+          -11
+        ],
+        [
+          54,
+          -2
+        ],
+        [
+          42,
+          -2
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "service",
+      "stationZone": "freight-and-salvage"
+    },
+    {
+      "id": "shipyard-control",
+      "name": "Dock and Shipyard Control",
+      "outline": [
+        [
+          56,
+          -6
+        ],
+        [
+          68,
+          -6
+        ],
+        [
+          68,
+          12
+        ],
+        [
+          56,
+          12
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "dock-service",
+      "stationZone": "shipyard-control"
+    },
+    {
+      "id": "service-corridor",
+      "name": "Restricted Services and Utility Trunk",
+      "outline": [
+        [
+          44,
+          -2
+        ],
+        [
+          54,
+          -2
+        ],
+        [
+          54,
+          8
+        ],
+        [
+          44,
+          8
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "floorMaterial": "station_alloy",
+      "wallMaterial": "bulkhead",
+      "ceilingMaterial": "graphite",
+      "stationDeck": "service",
+      "stationZone": "utility-access-corridor"
+    }
+  ],
+  "portals": [
+    {
+      "id": "dock-to-atrium",
+      "a": "dock-gate",
+      "b": "atrium",
+      "segment": [
+        [
+          8,
+          2
+        ],
+        [
+          8,
+          4
+        ]
+      ],
+      "height": 3.1,
+      "label": "Pad gangway — game door cc_gate / cc_hall",
+      "seal": "pressure"
+    },
+    {
+      "id": "dock-to-transit",
+      "a": "dock-gate",
+      "b": "transit-hub",
+      "segment": [
+        [
+          2,
+          6
+        ],
+        [
+          6,
+          6
+        ]
+      ],
+      "height": 3,
+      "label": "Shuttle transfer"
+    },
+    {
+      "id": "atrium-to-contracts",
+      "a": "atrium",
+      "b": "contracts",
+      "segment": [
+        [
+          18.4,
+          8
+        ],
+        [
+          19.6,
+          8
+        ]
+      ],
+      "height": 3,
+      "label": "Contracts entrance"
+    },
+    {
+      "id": "atrium-to-infirmary",
+      "a": "atrium",
+      "b": "infirmary",
+      "segment": [
+        [
+          26.4,
+          8
+        ],
+        [
+          27.6,
+          8
+        ]
+      ],
+      "height": 3,
+      "label": "Infirmary entrance"
+    },
+    {
+      "id": "atrium-to-outfitter",
+      "a": "atrium",
+      "b": "outfitter",
+      "segment": [
+        [
+          34.4,
+          8
+        ],
+        [
+          35.6,
+          8
+        ]
+      ],
+      "height": 3,
+      "label": "Outfitter entrance"
+    },
+    {
+      "id": "atrium-to-market",
+      "a": "atrium",
+      "b": "market",
+      "segment": [
+        [
+          48.4,
+          8
+        ],
+        [
+          49.6,
+          8
+        ]
+      ],
+      "height": 3,
+      "label": "Market entrance"
+    },
+    {
+      "id": "gallery-to-atrium",
+      "a": "atrium",
+      "b": "gallery",
+      "segment": [
+        [
+          56,
+          2
+        ],
+        [
+          56,
+          4
+        ]
+      ],
+      "height": 3,
+      "label": "Hangar gallery — game door cc_hall / cc_view"
+    },
+    {
+      "id": "bio-to-gallery",
+      "a": "gallery",
+      "b": "bio-center",
+      "segment": [
+        [
+          59,
+          12
+        ],
+        [
+          65,
+          12
+        ]
+      ],
+      "height": 3,
+      "label": "Bio center intake"
+    },
+    {
+      "id": "bar-to-atrium",
+      "a": "atrium",
+      "b": "bar",
+      "segment": [
+        [
+          20,
+          -2
+        ],
+        [
+          22,
+          -2
+        ]
+      ],
+      "height": 3,
+      "label": "Bar entrance"
+    },
+    {
+      "id": "service-to-atrium",
+      "a": "atrium",
+      "b": "staff-lock",
+      "segment": [
+        [
+          29.4,
+          -2
+        ],
+        [
+          30.6,
+          -2
+        ]
+      ],
+      "height": 2.4,
+      "label": "STAFF ONLY — game service door cc_service",
+      "seal": "staff"
+    },
+    {
+      "id": "lounge-to-atrium",
+      "a": "atrium",
+      "b": "lounge",
+      "segment": [
+        [
+          42,
+          -2
+        ],
+        [
+          44,
+          -2
+        ]
+      ],
+      "height": 3,
+      "label": "Lounge entrance"
+    },
+    {
+      "id": "brig-to-authority",
+      "a": "brig",
+      "b": "station-authority",
+      "segment": [
+        [
+          14,
+          10
+        ],
+        [
+          14,
+          13
+        ]
+      ],
+      "height": 2.6,
+      "label": "Secure staff door",
+      "seal": "staff"
+    },
+    {
+      "id": "authority-to-electrical",
+      "a": "station-authority",
+      "b": "electrical",
+      "segment": [
+        [
+          24,
+          10
+        ],
+        [
+          24,
+          13
+        ]
+      ],
+      "height": 2.5,
+      "label": "Utility access",
+      "seal": "staff"
+    },
+    {
+      "id": "electrical-to-hvac",
+      "a": "electrical",
+      "b": "hvac",
+      "segment": [
+        [
+          34,
+          10
+        ],
+        [
+          34,
+          13
+        ]
+      ],
+      "height": 2.5,
+      "label": "Environmental systems access",
+      "seal": "staff"
+    },
+    {
+      "id": "hvac-to-plumbing",
+      "a": "hvac",
+      "b": "plumbing",
+      "segment": [
+        [
+          44,
+          10
+        ],
+        [
+          44,
+          13
+        ]
+      ],
+      "height": 2.5,
+      "label": "Water systems access",
+      "seal": "staff"
+    },
+    {
+      "id": "alley-to-freight",
+      "a": "back-alley",
+      "b": "freight-market",
+      "segment": [
+        [
+          42,
+          -9
+        ],
+        [
+          42,
+          -4
+        ]
+      ],
+      "height": 2.4,
+      "label": "Freight exchange access",
+      "seal": "staff"
+    },
+    {
+      "id": "plumbing-to-service-corridor",
+      "a": "plumbing",
+      "b": "service-corridor",
+      "segment": [
+        [
+          47,
+          8
+        ],
+        [
+          50,
+          8
+        ]
+      ],
+      "height": 2.5,
+      "label": "Utility trunk access",
+      "seal": "staff"
+    },
+    {
+      "id": "service-corridor-to-freight",
+      "a": "service-corridor",
+      "b": "freight-market",
+      "segment": [
+        [
+          47,
+          -2
+        ],
+        [
+          50,
+          -2
+        ]
+      ],
+      "height": 2.5,
+      "label": "Freight and cargo route",
+      "seal": "staff"
+    }
+  ],
+  "windows": [
+    {
+      "id": "hangar-panoramic-glass",
+      "room": "gallery",
+      "segment": [
+        [
+          68,
+          -5
+        ],
+        [
+          68,
+          11
+        ]
+      ],
+      "bottom": 0.55,
+      "top": 3.95,
+      "material": "glass",
+      "label": "Hangar panorama — align with cc_bay_glass",
+      "frame": true
+    }
+  ],
+  "interior": [],
+  "exterior": [],
+  "interactions": [],
+  "ladders": [
+    {
+      "id": "authority-lift",
+      "name": "Authority service lift and escape ladder",
+      "a": "station-authority",
+      "b": "contracts",
+      "outline": [
+        [
+          17.4,
+          10.75
+        ],
+        [
+          18.6,
+          10.75
+        ],
+        [
+          18.6,
+          12.25
+        ],
+        [
+          17.4,
+          12.25
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    },
+    {
+      "id": "electrical-access",
+      "name": "Substation access well",
+      "a": "electrical",
+      "b": "infirmary",
+      "outline": [
+        [
+          27.4,
+          10.75
+        ],
+        [
+          28.6,
+          10.75
+        ],
+        [
+          28.6,
+          12.25
+        ],
+        [
+          27.4,
+          12.25
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    },
+    {
+      "id": "hvac-access",
+      "name": "Air handling maintenance well",
+      "a": "hvac",
+      "b": "outfitter",
+      "outline": [
+        [
+          36.4,
+          10.75
+        ],
+        [
+          37.6,
+          10.75
+        ],
+        [
+          37.6,
+          12.25
+        ],
+        [
+          36.4,
+          12.25
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    },
+    {
+      "id": "plumbing-access",
+      "name": "Water and waste service well",
+      "a": "plumbing",
+      "b": "market",
+      "outline": [
+        [
+          48.4,
+          10.75
+        ],
+        [
+          49.6,
+          10.75
+        ],
+        [
+          49.6,
+          12.25
+        ],
+        [
+          48.4,
+          12.25
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    },
+    {
+      "id": "undercurrent-lift",
+      "name": "Service lock to Back Current lift",
+      "a": "back-alley",
+      "b": "staff-lock",
+      "outline": [
+        [
+          29.4,
+          -7.25
+        ],
+        [
+          30.6,
+          -7.25
+        ],
+        [
+          30.6,
+          -5.75
+        ],
+        [
+          29.4,
+          -5.75
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    },
+    {
+      "id": "shipyard-access",
+      "name": "Shipyard control ladder",
+      "a": "shipyard-control",
+      "b": "gallery",
+      "outline": [
+        [
+          61.4,
+          2.25
+        ],
+        [
+          62.6,
+          2.25
+        ],
+        [
+          62.6,
+          3.75
+        ],
+        [
+          61.4,
+          3.75
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    },
+    {
+      "id": "hall-service-lift",
+      "name": "Public hall service lift",
+      "a": "service-corridor",
+      "b": "atrium",
+      "outline": [
+        [
+          48.4,
+          2.25
+        ],
+        [
+          49.6,
+          2.25
+        ],
+        [
+          49.6,
+          3.75
+        ],
+        [
+          48.4,
+          3.75
+        ]
+      ],
+      "floor": -4.8,
+      "ceiling": 0,
+      "ladderWall": "-y"
+    }
+  ],
+  "landmarks": {
+    "mounts": []
+  },
+  "spawn": {
+    "room": "dock-gate",
+    "x": 1,
+    "y": 3,
+    "yaw": 0
+  },
+  "stationBindings": "bindings.json",
+  "deckPlan": {
+    "public": {
+      "floor": 0,
+      "ceiling": 4.2,
+      "bounds": [
+        0,
+        -11,
+        68,
+        15
+      ],
+      "source": "src/walk/concourse.js"
+    },
+    "service": {
+      "floor": -4.8,
+      "ceiling": -0.8,
+      "bounds": [
+        0,
+        -11,
+        68,
+        15
+      ]
+    },
+    "roomMappings": {
+      "dock-gate": "cc_gate",
+      "atrium": "cc_hall",
+      "contracts": "cc_board",
+      "outfitter": "cc_outfit",
+      "market": "cc_market",
+      "bar": "cc_bar",
+      "lounge": "cc_lounge",
+      "gallery": "cc_view",
+      "infirmary": "cc_med",
+      "staff-lock": "cc_service"
+    }
+  }
+}

@@ -1,0 +1,86 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1440 900" role="img" aria-labelledby="title desc">
+  <title id="title">Lantern Crown Station concept overview</title>
+  <desc id="desc">Original orbital station concept with segmented habitat ring, docking spine, clamp arms, radiator keels, and a cutaway map aligned to the existing Space Wanderer concourse.</desc>
+  <defs>
+    <pattern id="grid" width="32" height="32" patternUnits="userSpaceOnUse"><path d="M32 0H0V32" fill="none" stroke="#173243" stroke-width="1"/></pattern>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#a9b7bc"/><stop offset=".46" stop-color="#576b77"/><stop offset="1" stop-color="#283843"/></linearGradient>
+    <linearGradient id="spine" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#8799a1"/><stop offset=".5" stop-color="#354753"/><stop offset="1" stop-color="#1d2b35"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="1" y2="1"><stop stop-color="#64dbd0" stop-opacity=".8"/><stop offset="1" stop-color="#1c6d86" stop-opacity=".28"/></linearGradient>
+    <filter id="glow"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+    <style>
+      text{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;fill:#d6e3e4;letter-spacing:1px}.small{font-size:13px;fill:#91b1ba}.label{font-size:15px;fill:#f0c77f}.muted{stroke:#7295a0;fill:none}.thin{stroke-width:1.5}.bold{stroke-width:3}.amber{stroke:#f1b966}.cyan{stroke:#5ee3dc}.red{stroke:#ff705d}.panel{fill:#0d1922;stroke:#29424e;stroke-width:1.5}
+    </style>
+  </defs>
+  <rect width="1440" height="900" fill="#08121a"/><rect width="1440" height="900" fill="url(#grid)" opacity=".72"/>
+  <text x="48" y="48" font-size="14" fill="#5ee3dc">SPACE WANDERER / STATION DESIGN STUDY 01</text>
+  <text x="48" y="94" font-size="34" font-weight="700">LANTERN CROWN</text>
+  <text x="50" y="120" class="small">FRONTIER TRADE PORT · INDEPENDENT HELIOS REACH COOPERATIVE</text>
+  <path d="M48 145H1392" stroke="#35515c"/>
+
+  <!-- Side elevation: a bright public crown balanced against a utilitarian docking keel. -->
+  <rect class="panel" x="42" y="168" width="1356" height="420" rx="10"/>
+  <text x="68" y="202" font-size="16" fill="#5ee3dc">01 / APPROACH-SIDE ELEVATION</text>
+  <g opacity=".34" stroke="#24404d" stroke-width="1"><path d="M90 250H1350M90 310H1350M90 370H1350M90 430H1350M90 490H1350M150 225V545M300 225V545M450 225V545M600 225V545M750 225V545M900 225V545M1050 225V545M1200 225V545M1350 225V545"/></g>
+  <!-- segmented habitat crown -->
+  <path d="M285 430 C318 293 455 233 602 243 C743 252 841 322 873 414 L813 440 C781 365 708 321 600 313 C497 305 393 351 365 447Z" fill="url(#ring)" stroke="#b8c8c8" stroke-width="3"/>
+  <path d="M365 447 C394 351 497 305 600 313 C708 321 781 365 813 440" fill="none" stroke="#63e3d5" stroke-width="8" opacity=".9" filter="url(#glow)"/>
+  <path d="M304 398L349 407M340 343L380 363M398 294L426 329M474 264L488 307M558 250L560 308M651 257L641 314M737 282L711 326M809 329L773 357" stroke="#273a44" stroke-width="11"/>
+  <path d="M376 438L396 384M449 323L468 304M524 310L530 284M604 313L606 276M680 326L696 294M749 359L779 335" stroke="#dfbc7e" stroke-width="4" opacity=".8"/>
+  <!-- docking spine and clamped bays -->
+  <path d="M110 397L257 384L368 405L848 405L943 389L1288 393L1345 417L1286 444L926 446L840 431L365 431L254 450L111 434Z" fill="url(#spine)" stroke="#9caeb2" stroke-width="3"/>
+  <path d="M195 394L224 365L254 365L268 389M195 438L224 464L254 464L268 445" fill="none" stroke="#81969d" stroke-width="9"/>
+  <path d="M281 400L319 400L332 429L282 429Z M844 401L895 396L912 432L847 430Z M1048 396L1092 397L1110 442L1054 442Z" fill="#111e27" stroke="#8ba1a7" stroke-width="3"/>
+  <path d="M335 414H422M455 414H542M575 414H662M695 414H782" stroke="#f2b963" stroke-width="5" filter="url(#glow)"/>
+  <!-- spoke bridges to the crown -->
+  <path d="M450 338L487 388M594 311L605 385M740 330L704 390" stroke="#617782" stroke-width="18"/>
+  <path d="M450 338L487 388M594 311L605 385M740 330L704 390" stroke="#5ee3dc" stroke-width="3"/>
+  <!-- traffic tower, antenna forest, radiator keels -->
+  <path d="M179 383L199 328L251 327L271 384Z" fill="#263943" stroke="#9fb0b2" stroke-width="3"/>
+  <path d="M194 343L250 343L259 372L184 372Z" fill="url(#glass)" stroke="#5ee3dc" stroke-width="2"/>
+  <path d="M1114 391L1116 345L1165 345L1181 391M1183 391L1218 335M1232 391L1275 353" fill="none" stroke="#7f949b" stroke-width="3"/>
+  <path d="M1085 448L1130 492L1321 486L1285 456ZM1108 462L1151 505L1334 500L1295 468Z" fill="#182832" stroke="#718991" stroke-width="3"/>
+  <path d="M1147 470L1304 465M1160 484L1319 480M1171 496L1331 492" stroke="#e86d55" stroke-width="2" opacity=".8"/>
+  <!-- annotations -->
+  <g class="thin"><path d="M218 323L156 276H89" class="cyan"/><path d="M589 262L589 229H777" class="amber"/><path d="M1030 392L1022 314H1245" class="amber"/><path d="M1204 495L1204 531H1022" class="red"/></g>
+  <text x="92" y="267" class="label">TRAFFIC BLISTER</text><text x="780" y="233" class="label">SEGMENTED HABITAT CROWN</text><text x="1249" y="319" class="label">SIX MODULAR CLAMPS</text><text x="871" y="537" class="label">TWIN RADIATOR KEELS</text>
+  <text x="104" y="524" class="small">FORE / APPROACH</text><text x="1190" y="524" class="small">AFT / ENGINEERING</text>
+
+  <!-- lower cutaway: floor plan tied to game's actual walkable room map -->
+  <rect class="panel" x="42" y="610" width="896" height="248" rx="10"/>
+  <text x="68" y="644" font-size="16" fill="#5ee3dc">02 / CONCOURSE + SUPPORT-DECK CUTAWAY</text>
+  <text x="68" y="665" class="small">PUBLIC FOOTPRINT 68 × 26 GAME UNITS · SUPPORT DECK BELOW · EXISTING ROOM ANCHORS RETAINED</text>
+  <g transform="translate(78 693) scale(1 .69)">
+    <!-- public row -->
+    <rect x="0" y="40" width="82" height="58" fill="#294450" stroke="#98afb3"/><text x="7" y="67" class="small">PAD</text><text x="7" y="85" class="small">GATE</text>
+    <rect x="82" y="24" width="480" height="90" fill="#19343e" stroke="#6ba9a7"/><text x="240" y="73" class="label">LANTERN ATRIUM / CC_HALL</text>
+    <rect x="140" y="0" width="100" height="24" fill="#36404a" stroke="#94a4a7"/><text x="155" y="17" class="small">CONTRACTS</text>
+    <rect x="240" y="0" width="60" height="24" fill="#41504e" stroke="#94a4a7"/><text x="249" y="17" class="small">MED</text>
+    <rect x="300" y="0" width="100" height="24" fill="#594a39" stroke="#d8b477"/><text x="307" y="17" class="small">ARMS / OUTFIT</text>
+    <rect x="400" y="0" width="140" height="24" fill="#4b4338" stroke="#c4a475"/><text x="416" y="17" class="small">MARKET / BROKERS</text>
+    <rect x="140" y="114" width="140" height="52" fill="#3a3030" stroke="#ba8a70"/><text x="178" y="145" class="small">BAR</text>
+    <rect x="280" y="114" width="40" height="52" fill="#473e35" stroke="#d7b16f"/><text x="285" y="145" class="small">LOCK</text>
+    <rect x="320" y="114" width="220" height="52" fill="#293b45" stroke="#83aeb0"/><text x="379" y="145" class="small">TRAVELERS’ LOUNGE</text>
+    <rect x="562" y="36" width="115" height="70" fill="#19333e" stroke="#68d6d0"/><text x="568" y="69" class="small">HANGAR</text><text x="568" y="88" class="small">GALLERY</text>
+    <rect x="562" y="0" width="115" height="36" fill="#26454c" stroke="#7dc1b6"/><text x="579" y="22" class="small">BIO INTAKE</text>
+    <rect x="0" y="0" width="82" height="40" fill="#263c49" stroke="#7bb2bd"/><text x="9" y="25" class="small">SHUTTLE</text>
+    <!-- lower support deck -->
+    <path d="M0 176H677" stroke="#f1b966" stroke-width="2" stroke-dasharray="7 5"/>
+    <rect x="0" y="180" width="96" height="42" fill="#372e36" stroke="#dd8b74"/><text x="13" y="206" class="small">BRIG</text>
+    <rect x="96" y="180" width="96" height="42" fill="#293d47" stroke="#78afbd"/><text x="103" y="206" class="small">AUTHORITY</text>
+    <rect x="192" y="180" width="96" height="42" fill="#364147" stroke="#9bb6b1"/><text x="210" y="206" class="small">CUSTOMS</text>
+    <rect x="288" y="180" width="96" height="42" fill="#364147" stroke="#9bb6b1"/><text x="319" y="206" class="small">POWER</text>
+    <rect x="384" y="180" width="96" height="42" fill="#344744" stroke="#9bb6b1"/><text x="411" y="206" class="small">HVAC</text>
+    <rect x="480" y="180" width="96" height="42" fill="#3c403a" stroke="#c6b27e"/><text x="489" y="206" class="small">PLUMBING</text>
+    <rect x="576" y="180" width="50" height="42" fill="#392e35" stroke="#d27c66"/><text x="580" y="206" class="small">BACK</text>
+    <rect x="626" y="180" width="51" height="42" fill="#39362f" stroke="#c7a66c"/><text x="628" y="206" class="small">FREIGHT</text>
+    <g stroke="#f1b966" stroke-width="2" stroke-dasharray="4 4"><path d="M190 24V0M270 24V0M350 24V0M470 24V0M30 40V0M610 36V0M610 106V114M210 98V114"/></g>
+  </g>
+  <rect class="panel" x="962" y="610" width="436" height="248" rx="10"/>
+  <text x="990" y="646" class="label">DESIGN INTENT</text>
+  <text x="990" y="680" class="small">• Passenger arrival stays familiar and legible.</text>
+  <text x="990" y="709" class="small">• Utilities and security sit on a reachable service deck.</text>
+  <text x="990" y="738" class="small">• Public and cargo routes do not share the same choke point.</text>
+  <text x="990" y="767" class="small">• Mission doors, breakers, vents, and cells have real locations.</text>
+  <text x="990" y="810" class="small" fill="#ffb277">SYSTEMS ARE PROPOSALS — GAME ADAPTER REQUIRED</text>
+  <path d="M48 878H1392" stroke="#35515c"/><text x="48" y="898" class="small">ORIGINAL STATION STUDY · NOT A SCALE SHIP MODEL · GAME COORDINATES PRESERVED ON PUBLIC DECK</text>
+</svg>

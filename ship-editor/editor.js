@@ -162,6 +162,7 @@ function stateForView() {
     }
     runtime.openDoors=openDoors;
   }
+  runtime.concourseLocked = project.actions?.initial?.public_mode === 'RESTRICTED';
   Object.assign(runtime,drivePreview(project,flight));
   return runtime;
 }
@@ -385,6 +386,7 @@ function renderRight() {
   if(rightPanel==='placement') renderPlacement(target);
   else if(rightPanel==='surface') renderSurface(target);
   else renderWiring(target);
+  renderConcourseControls(target);
 }
 
 function renderPlacement(target) {
@@ -470,6 +472,41 @@ function renderFlight(target) {
     Object.assign(flight,{forward:0,up:0,roll:0});animateFlight();renderRight();
   }));
   section.append(node('p','Move the sliders to see the nozzles and exhaust pitch. Roll splits the Latchwing’s port and starboard drives.','muted small'));
+}
+
+function renderConcourseControls(target) {
+  const panels=project.nodes.filter((entry)=>entry.config?.concourseZone);
+  if(!panels.length) return;
+  const zone=select(panels.map((entry)=>[entry.id,entry.config.concourseZone]),panels[0].id);
+  const condition=select([['open','Open to visitors'],['quiet','Quiet night'],['emergency','Emergency lighting']],'open');
+  const preview=node('p','Public spaces are open.','muted small');
+  const actions=block('Station operations',target);
+  const apply=()=>{
+    const modes={open:1,quiet:.45,emergency:1.3};
+    const label={open:'Open to visitors',quiet:'Quiet night lighting',emergency:'Emergency lighting'};
+    for(const part of panels) {
+      const isActive=part.id===zone.value;
+      part.config.initial=isActive;
+      for(const device of project.nodes.filter((entry)=>entry.name.endsWith(' lighting zone'))){
+        if(device.id!==part.id) continue;
+        device.config.brightness=modes[condition.value];device.config.mode=condition.value;
+      }
+      for(const [target,refs] of Object.entries(project.components || {})) {
+        const device=project.nodes.find((entry)=>entry.id===target && entry.type==='light');
+        if(!device) continue;
+        for(const ref of refs) if(ref.id===part.id) device.config={...device.config,enabled:isActive};
+      }
+    }
+    for(const device of project.nodes.filter((entry)=>entry.name.endsWith(' lighting zone'))){
+      device.config.brightness=device.id===zone.value?modes[condition.value]:0;
+      device.config.enabled=device.id===zone.value;
+    }
+    preview.textContent=label[condition.value]+' · '+zone.selectedOptions[0].textContent;
+    draw();
+  };
+  zone.addEventListener('change',apply);condition.addEventListener('change',apply);
+  actions.append(field('Lighting zone',zone),field('Zone mode',condition),preview);
+  apply();
 }
 
 function renderSurface(target) {

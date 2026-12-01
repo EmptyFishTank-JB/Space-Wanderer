@@ -383,7 +383,9 @@ function compileScene(project, selection, options) {
     const state=moved.get(keyOf(ref));
     const shift=nativeOffsets.get(ref.id) || travelFor(state);
     const light=state?.type==='light' ? state.active : undefined;
-    const level=state?.type==='equipment' && !state.active ? .75 : undefined;
+    const level=state?.type==='light' && state.active && Number.isFinite(state.position)
+      ? .7+state.position*.3
+      : state?.type==='equipment' && !state.active ? .75 : undefined;
     const room=rmap.get(p.room);
     const shell=room ? {depth:.024,facing:enclosureCenter(room,room.floor+1.36),...p} : p;
     const parts=partFaces(shell);

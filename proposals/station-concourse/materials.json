@@ -1,0 +1,12 @@
+{
+  "schema": 1,
+  "materials": {
+    "materials": {
+      "station_alloy": { "label": "Cool station alloy", "tileMeters": 1.3, "tile": ["--------", "+..x...+", "+......+", "+...x..+", "+......+", "+..x...+", "+......+", "++++++++"], "palette": { ".": "#839299", "-": "#55646b", "+": "#bac2bb", "x": "#35454d" } },
+      "station_carpet": { "label": "Quiet blue concourse carpet", "tileMeters": 0.75, "tile": ["........", ".+...+..", "........", "...-....", "........", ".+...+..", "........", "...-...."], "palette": { ".": "#26353d", "+": "#39515a", "-": "#1a252b" } },
+      "station_warm": { "label": "Warm public lighting", "projection": "fit", "emissive": 0.55, "tile": ["........", ".------.", ".++++++.", ".++++++.", ".++++++.", ".++++++.", ".------.", "........"], "palette": { ".": "#51483a", "-": "#b49869", "+": "#f5dfac" } },
+      "station_teal": { "label": "Public information display", "projection": "fit", "emissive": 0.7, "tile": ["........", ".+...+..", ".-...-..", ".+++++..", ".--.--..", ".+...+..", ".+++++..", "........"], "palette": { ".": "#14262b", "+": "#7fcac5", "-": "#365e66" } },
+      "station_wood": { "label": "Bar counter wood", "tileMeters": 0.7, "tile": ["--------", "........", "+......+", "........", "---x----", "........", "+......+", "++++++++"], "palette": { ".": "#624a37", "-": "#392c24", "+": "#a27c54", "x": "#d2ab77" } }
+    }
+  }
+}

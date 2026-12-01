@@ -795,7 +795,11 @@ export function validateProject(project) {
     names.add(v.id);
   }
   if (!g.rooms.length) messages.push('Add a room to make the ship walkable.');
-  if (!g.exterior.length) messages.push('Add exterior geometry to define the hull and pad size.');
+  // A station deck plan can be previewed without a ship hull; its outer
+  // station silhouette and traffic envelope live in the station proposal.
+  if (!g.exterior.length && !project.geometry.stationBindings) {
+    messages.push('Add exterior geometry to define the hull and pad size.');
+  }
   const usable = g.rooms.filter((r) => {
     const name = r.name || r.id;
     if (convex(r.outline) && r.ceiling-r.floor >= .3) return true;

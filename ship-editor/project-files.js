@@ -22,6 +22,10 @@ export async function fetchProposal(id) {
   }));
   const project = normalize(Object.fromEntries(files));
   if (id === 'latchwing') bindLatchwingDrives(project);
+  if (id === 'station-concourse') {
+    const { makeConcourse } = await import('../proposals/station-concourse/demo.js');
+    return makeConcourse(project);
+  }
   return project;
 }
 

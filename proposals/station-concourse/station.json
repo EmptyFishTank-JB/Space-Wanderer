@@ -1,0 +1,329 @@
+{
+  "schema": 1,
+  "station": {
+    "id": "lantern-crown",
+    "name": "Lantern Crown Station",
+    "affiliation": "Independent Helios Reach Cooperative",
+    "role": "Frontier trade, refit, transit, and research port",
+    "designLanguage": "A ring-and-spine orbital port sized around the playable Lantern Atrium concourse. A bright public district occupies the inner crown, with service decks directly behind it; the outer dock truss and radiator keels remain visibly industrial. Passenger traffic and hazardous freight use separate routes.",
+    "scale": {
+      "overallLength": 1180,
+      "habitatDiameter": 420,
+      "ringWidth": 74,
+      "dockTrussLength": 760,
+      "publicConcourseFootprint": {
+        "foreAft": 68,
+        "portStarboard": 26,
+        "units": "current concourse layout units",
+        "source": "src/walk/concourse.js extents: cc_gate through cc_view"
+      },
+      "units": "meters for exterior; current game layout units for the walkable concourse"
+    },
+    "silhouette": {
+      "primary": "A segmented, slightly canted habitation ring around an open central void, crossed by a heavy longitudinal dock spine.",
+      "secondary": "Three spoke galleries connect the bright inner ring to the docking truss. Paired keel radiators and counter-rotating service booms hang below the industrial side.",
+      "arrivalView": "Ships approach along the spine toward a wide illuminated gate. The ring rises behind the gate like an off-center crown; hangar mouths and numbered docking arms stay visible from the public gallery.",
+      "signature": "Warm amber light in the public ring, cool cyan navigation beacons along the spine, and red service lighting around restricted cargo locks."
+    },
+    "orientation": {
+      "fore": "dock approach and arrival gate",
+      "aft": "reactor, machine shops, and logistics",
+      "port": "public ring and medical district",
+      "starboard": "research wing and shipyard gallery",
+      "dorsal": "radiator planes and antenna lattice",
+      "ventral": "freight locks and service access"
+    },
+    "decks": [
+      {
+        "id": "approach",
+        "name": "Approach and traffic control",
+        "role": "Long-range beacon, traffic-control tower, approach gantries, tug staging, and two emergency berths."
+      },
+      {
+        "id": "dock-truss",
+        "name": "Docking and refit spine",
+        "role": "Six modular clamps, two enclosed small-craft bays, shipyard cradle, external hardpoint inspection platforms, fuel transfer, and sealed cargo elevators."
+      },
+      {
+        "id": "public-ring",
+        "name": "Lantern Crown concourse",
+        "role": "The walkable visitor deck in geometry.json; shops, dispatch, medical, transit, bar, lounge, and hangar overlook."
+      },
+      {
+        "id": "service-ring",
+        "name": "Service and undercurrent",
+        "role": "The proposal’s lower service level: customs, freight exchange, the Back Current, utility trunk access, cable runs, and branch manifolds. It connects the public staff lock with the systems rooms."
+      },
+      {
+        "id": "systems-deck",
+        "name": "Station systems deck",
+        "role": "The proposal’s lower service rooms: electrical substation, air handling, water reclamation, and plumbing manifold, with isolation points and maintenance access."
+      },
+      {
+        "id": "security-deck",
+        "name": "Security and administration",
+        "role": "The proposal’s lower security rooms: station authority, customs intake, evidence handling, and a short-stay brig, reached by marked ladders and service lifts."
+      },
+      {
+        "id": "engineering-keel",
+        "name": "Engineering keel",
+        "role": "Reactor isolation, primary power conversion, water reclamation, thermal management, and radiator root access."
+      }
+    ],
+    "trafficPlan": [
+      {
+        "route": "passenger",
+        "sequence": [
+          "ship airlock",
+          "dock gate (cc_gate)",
+          "public hall (cc_hall)",
+          "existing concourse services",
+          "shuttle hub"
+        ]
+      },
+      {
+        "route": "legitimate freight",
+        "sequence": [
+          "cargo lock",
+          "staff service lock (cc_service)",
+          "Back Current",
+          "freight exchange",
+          "utility trunk corridor",
+          "customs and inspection"
+        ]
+      },
+      {
+        "route": "restricted freight",
+        "sequence": [
+          "staff service lock",
+          "service lift",
+          "Back Current",
+          "freight exchange"
+        ],
+        "gameplayHook": "Access requires credentials or mission state. This is a proposed route; the game adapter must implement access and consequences."
+      },
+      {
+        "route": "utilities",
+        "sequence": [
+          "public hall service lift",
+          "utility trunk corridor",
+          "electrical / HVAC / plumbing rooms"
+        ],
+        "gameplayHook": "Access panels, breakers, pumps, vents, and local shutoffs have deck locations in geometry.json. Their mission effects need game-side implementation."
+      },
+      {
+        "route": "authority and rescue",
+        "sequence": [
+          "shuttle-side checkpoint",
+          "station authority",
+          "brig",
+          "public gate or transit hub"
+        ],
+        "gameplayHook": "The mission adapter should track access, alarm state, detainee escort, and exit route."
+      },
+      {
+        "route": "shipyard",
+        "sequence": [
+          "hangar gallery (cc_view)",
+          "shipyard control",
+          "docking spine and external refit cradle"
+        ]
+      }
+    ],
+    "exteriorModules": [
+      {
+        "id": "approach-beacon",
+        "name": "Split-ring approach beacon",
+        "mount": "fore spine",
+        "visual": "A broad open-frame signal crown with paired cyan lamps and redundant antenna rods."
+      },
+      {
+        "id": "traffic-tower",
+        "name": "Traffic control blister",
+        "mount": "dorsal fore spine",
+        "visual": "A narrow glazed control pod cantilevered over the approach lane, protected by a deep angular sunshade."
+      },
+      {
+        "id": "dock-arms-port",
+        "name": "Port docking arms",
+        "mount": "port side of spine",
+        "visual": "Three retractable articulated clamps with striped service collars, umbilicals, and numbered beacon plates."
+      },
+      {
+        "id": "dock-arms-starboard",
+        "name": "Starboard docking arms",
+        "mount": "starboard side of spine",
+        "visual": "Three retractable articulated clamps, visually distinct by cool white lamps and blue bay numbers."
+      },
+      {
+        "id": "shipyard-cradle",
+        "name": "Open refit cradle",
+        "mount": "aft starboard truss",
+        "visual": "A skeletal service frame with two rails, gantry cranes, tool cassettes, and shielded work lamps."
+      },
+      {
+        "id": "radiator-keels",
+        "name": "Twin radiator keels",
+        "mount": "ventral aft",
+        "visual": "Long, segmented dark thermal panels on protected gimbaled roots; hot-side warning lights at each hinge."
+      },
+      {
+        "id": "habitat-ring",
+        "name": "Canted habitat crown",
+        "mount": "midships",
+        "visual": "A segmented faceted torus with thick armored ribs, alternating glazed public bays, and opaque service blocks. Inner face glows warm; outer face remains graphite and scarred alloy."
+      },
+      {
+        "id": "spoke-galleries",
+        "name": "Three enclosed transfer spokes",
+        "mount": "between ring and spine",
+        "visual": "Pressurized tapered bridges with visible expansion joints, window bands, and access collars."
+      },
+      {
+        "id": "comm-lattice",
+        "name": "Communications lattice",
+        "mount": "dorsal aft truss",
+        "visual": "A non-symmetric forest of dish antennas, phased panels, and maintenance walkways."
+      },
+      {
+        "id": "freight-locks",
+        "name": "Ventral cargo locks",
+        "mount": "below dock truss",
+        "visual": "Two reinforced rectangular cargo apertures with independent shutter doors, crane rails, and red status lamps."
+      }
+    ],
+    "serviceInfrastructure": {
+      "layoutPrinciple": "Run parallel, labeled utility trunks behind occupied walls, with accessible branch manifolds at room clusters. Keep player-accessible service routes continuous between concourse, service ring, security deck, and engineering keel.",
+      "subsystems": [
+        {
+          "id": "power",
+          "facilities": [
+            "primary distribution bus",
+            "deck substations",
+            "manual isolation breakers",
+            "emergency battery cabinets",
+            "cable risers"
+          ],
+          "missionTargets": [
+            "restore power",
+            "black out a zone",
+            "reroute power",
+            "disable a security circuit"
+          ]
+        },
+        {
+          "id": "hvac",
+          "facilities": [
+            "air handlers",
+            "filter banks",
+            "pressure doors",
+            "vent dampers",
+            "scrubbers",
+            "duct crawlways"
+          ],
+          "missionTargets": [
+            "restore atmosphere",
+            "vent or seal a compartment",
+            "redirect smoke",
+            "disable a sensor through duct access"
+          ]
+        },
+        {
+          "id": "plumbing",
+          "facilities": [
+            "potable water loop",
+            "reclaimers",
+            "waste lines",
+            "pump rooms",
+            "maintenance access panels"
+          ],
+          "missionTargets": [
+            "repair a leak",
+            "restore water",
+            "contaminate or isolate a branch",
+            "open a maintenance route"
+          ]
+        },
+        {
+          "id": "security",
+          "facilities": [
+            "checkpoint desks",
+            "camera relays",
+            "alarm panels",
+            "evidence lockers",
+            "interview rooms",
+            "brig cells"
+          ],
+          "missionTargets": [
+            "avoid or disable surveillance",
+            "trigger an alarm",
+            "free or extract a detainee",
+            "secure evidence"
+          ]
+        },
+        {
+          "id": "communications",
+          "facilities": [
+            "public wayfinding control",
+            "traffic-control relay",
+            "station intercom",
+            "encrypted service network"
+          ],
+          "missionTargets": [
+            "spoof dispatch",
+            "restore communications",
+            "broadcast a warning",
+            "scrub a manifest"
+          ]
+        }
+      ],
+      "spatialRule": "Keep the visible concourse footprint intact. Put large machinery and utility rooms in the service ring or systems deck; only show believable access hatches, grilles, labeled panels, and small local equipment in public rooms."
+    },
+    "authorityFacilities": {
+      "checkpoint": "At the dock gate to separate routine arrivals from staff and customs flow.",
+      "stationAuthority": "A staffed, windowed office cluster near contracts and dispatch, with public reception facing the atrium and a controlled back corridor.",
+      "customs": "Inspection and secure evidence intake near freight elevators, separated from the passenger lounge.",
+      "brig": "Small short-stay holding suite on the security deck with two cells, observation glazing, secure interview room, duress alarm, and a staff-only route to the dock gate.",
+      "missionUse": [
+        "infiltration",
+        "rescue",
+        "sabotage",
+        "evidence recovery",
+        "security shutdown",
+        "emergency evacuation"
+      ]
+    },
+    "interior": {
+      "concourseProposal": "geometry.json",
+      "editorFixtureBuilder": "demo.js",
+      "compatibility": "The live concourse is authored by src/walk/concourse.js in a 68 by 26 layout-unit footprint. Keep cc_gate, cc_hall, cc_board, cc_outfit, cc_market, cc_bar, cc_lounge, cc_view, cc_med, and cc_service walk locations intact. Proposed station facilities belong on connected decks or controlled branches, not by shifting that public route.",
+      "arrivalSpawn": {
+        "room": "dock-gate",
+        "x": 1,
+        "y": 4,
+        "yaw": 0
+      },
+      "visualMotifs": [
+        "faceted bulkhead ribs",
+        "warm lantern pendants",
+        "cyan wayfinding blades",
+        "visible service conduits",
+        "hangar panorama",
+        "sound-buffered lounge niches",
+        "contrasting public and staff lighting"
+      ],
+      "diagram": "station-overview.svg",
+      "serviceDeck": "Lower deck at z=-4.8 to -0.8 with an explicit utility corridor joining freight, restricted access, and service rooms."
+    },
+    "gameBindings": {
+      "existingConcourse": "src/walk/concourse.js",
+      "mappingFile": "bindings.json",
+      "intent": "Preserve current walkable concourse room IDs and arrival flow while presenting this station as a larger destination. New services, station access, NPCs, missions, and shipyard actions need game-side implementation."
+    },
+    "operationalNotes": [
+      "The habitat ring is a station silhouette and deck plan proposal, not a physics simulation. Gravity and pressure boundaries need game-specific implementation.",
+      "Dock clamps, freight shutters, radiator hinges, and transfer spokes are exterior integration targets; they are not currently animated by this proposal.",
+      "The station is designed for a clear approach silhouette: avoid hiding the gate behind the ring or placing antenna clutter across the docking corridor."
+    ]
+  }
+}

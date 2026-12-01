@@ -284,7 +284,7 @@ function evaluate(node, inputs, latches) {
     case 'light':
     case 'equipment': {
       const active = powered && enable;
-      return { outputs: { active }, active, status: active ? 'active' : powered ? 'idle' : 'unpowered' };
+      return { outputs: { active }, active, position: active ? clamp(node.config?.brightness ?? 1,0,1.3) : 0, status: active ? 'active' : powered ? 'idle' : 'unpowered' };
     }
     case 'door': {
       const open = powered && inputs.open;

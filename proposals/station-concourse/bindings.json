@@ -1,0 +1,261 @@
+{
+  "format": "space-wanderer-station-bindings",
+  "version": 1,
+  "station": "lantern-crown",
+  "coordinateContract": {
+    "source": "src/walk/concourse.js:concourseLayout",
+    "publicDeck": "concourse",
+    "footprint": {
+      "x": [
+        0,
+        68
+      ],
+      "y": [
+        -11,
+        15
+      ],
+      "z": [
+        0,
+        4.2
+      ],
+      "units": "game layout units"
+    },
+    "rule": "Do not move existing room extents, NPC anchors, door coordinates, or bay-window placement when integrating station surroundings. Add new facilities on adjacent decks and connect them through explicit doors, lifts, vents, or service hatches."
+  },
+  "existingRooms": [
+    {
+      "gameRoom": "cc_gate",
+      "role": "dock",
+      "stationZone": "arrival-rotunda",
+      "stationUse": "arrival screening and route split"
+    },
+    {
+      "gameRoom": "cc_hall",
+      "role": "concourse",
+      "stationZone": "public-ring",
+      "stationUse": "public circulation, wayfinding, and visible emergency exits"
+    },
+    {
+      "gameRoom": "cc_board",
+      "role": "office",
+      "stationZone": "dispatch-and-authority",
+      "stationUse": "contracts now; authority reception can occupy an adjacent connected suite"
+    },
+    {
+      "gameRoom": "cc_outfit",
+      "role": "workshop",
+      "stationZone": "retail-ring",
+      "stationUse": "outfitter now; weapons counter can be a controlled adjoining suite"
+    },
+    {
+      "gameRoom": "cc_market",
+      "role": "office",
+      "stationZone": "retail-ring",
+      "stationUse": "market now; shop stalls may expand along the connected service ring"
+    },
+    {
+      "gameRoom": "cc_bar",
+      "role": "bar",
+      "stationZone": "hospitality-ring",
+      "stationUse": "bar and social hub"
+    },
+    {
+      "gameRoom": "cc_lounge",
+      "role": "lounge",
+      "stationZone": "hospitality-ring",
+      "stationUse": "traveler lounge and crew board"
+    },
+    {
+      "gameRoom": "cc_view",
+      "role": "gallery",
+      "stationZone": "hangar-gallery",
+      "stationUse": "existing bay-view glazing remains aligned to the hangar"
+    },
+    {
+      "gameRoom": "cc_med",
+      "role": "medical",
+      "stationZone": "medical-branch",
+      "stationUse": "infirmary; connect to a secured clinic and emergency treatment rooms"
+    },
+    {
+      "gameRoom": "cc_service",
+      "role": "service",
+      "stationZone": "service-ring",
+      "stationUse": "controlled access to station support and security routes"
+    }
+  ],
+  "proposedFacilities": [
+    {
+      "id": "station-authority",
+      "deck": "security-deck",
+      "access": "public reception from arrival rotunda; staff route to secure rear offices",
+      "systems": [
+        "credentials",
+        "station notices",
+        "mission dispatch",
+        "alarm state"
+      ]
+    },
+    {
+      "id": "customs-inspection",
+      "deck": "service-ring",
+      "access": "staff checkpoint from dock gate and sealed freight lift",
+      "systems": [
+        "cargo manifest",
+        "evidence locker",
+        "inspection records"
+      ]
+    },
+    {
+      "id": "brig",
+      "deck": "security-deck",
+      "access": "staff-only corridor; separate detainee transfer route to dock gate",
+      "systems": [
+        "cell doors",
+        "observation window",
+        "duress alarm",
+        "interview room"
+      ]
+    },
+    {
+      "id": "electrical-substation",
+      "deck": "systems-deck",
+      "access": "maintenance door and cable-tray service route",
+      "systems": [
+        "breaker panel",
+        "backup batteries",
+        "zone isolation"
+      ]
+    },
+    {
+      "id": "hvac-plant",
+      "deck": "systems-deck",
+      "access": "service-ring maintenance hatch and duct crawlway",
+      "systems": [
+        "air handlers",
+        "filters",
+        "dampers",
+        "pressure isolation"
+      ]
+    },
+    {
+      "id": "plumbing-manifold",
+      "deck": "systems-deck",
+      "access": "service corridor pump room",
+      "systems": [
+        "potable loop",
+        "reclaimer",
+        "waste line",
+        "local shutoff"
+      ]
+    },
+    {
+      "id": "xenobiology-lab",
+      "deck": "research-spoke",
+      "access": "public bio-center intake and decontamination checkpoint",
+      "systems": [
+        "specimen containment",
+        "lab power",
+        "air isolation",
+        "sample transfer"
+      ]
+    },
+    {
+      "id": "shipyard-control",
+      "deck": "dock-truss",
+      "access": "hangar gallery service door",
+      "systems": [
+        "cradle clamp",
+        "gantry",
+        "repair queue",
+        "ship power umbilical"
+      ]
+    },
+    {
+      "id": "shuttle-terminal",
+      "deck": "transit-spoke",
+      "access": "transit hub",
+      "systems": [
+        "departure board",
+        "boarding gate",
+        "shuttle lock"
+      ]
+    },
+    {
+      "id": "utility-trunk-corridor",
+      "deck": "service-ring",
+      "access": "staff lock, freight exchange, or a ladder well from the public hall",
+      "systems": [
+        "cable trays",
+        "duct branches",
+        "water lines",
+        "service access panels"
+      ]
+    }
+  ],
+  "missionHooks": [
+    {
+      "mission": "infiltration",
+      "paths": [
+        "public reception with valid cover",
+        "staff service lock",
+        "vent/crawlway access",
+        "cargo transfer route",
+        "utility trunk corridor"
+      ],
+      "states": [
+        "credentials",
+        "camera relay",
+        "door lock",
+        "alarm"
+      ]
+    },
+    {
+      "mission": "utilities shutdown",
+      "targets": [
+        "electrical-substation",
+        "hvac-plant",
+        "plumbing-manifold",
+        "communications relay",
+        "service-corridor access panel"
+      ],
+      "consequences": [
+        "local lighting",
+        "local life support",
+        "water service",
+        "security coverage"
+      ]
+    },
+    {
+      "mission": "rescue",
+      "paths": [
+        "station authority",
+        "brig staff corridor",
+        "detainee transfer route",
+        "dock gate or shuttle terminal"
+      ],
+      "states": [
+        "cell lock",
+        "alarm",
+        "escort or carry",
+        "exit route"
+      ]
+    },
+    {
+      "mission": "sabotage",
+      "targets": [
+        "shipyard cradle",
+        "freight lift",
+        "radiator service root",
+        "research containment"
+      ],
+      "consequences": [
+        "security response",
+        "repair downtime",
+        "cargo loss",
+        "hazard containment"
+      ]
+    }
+  ],
+  "implementationNote": "These bindings describe integration targets for the game adapter. They do not add new station systems, contracts, locks, NPCs, or mission outcomes to the running game by themselves."
+}
