@@ -82,6 +82,7 @@ import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedS
 
 const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 const GUN_RANGE = 3; // km, as the lasers reach (combat.js LASER.range)
+const TARGET_KM = 8; // how far the sensors lock a ship or a canister (beyond it, gray on the radar)
 /** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
 const CMDS = {
   suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']],
@@ -447,9 +448,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const z of session.zones || []) add(z.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
-  function setTarget(id) {
-    session.target = id;
+  /** Whether a thing can be targeted from here: a ship or a canister only within the sensors' reach (TARGET_KM). */
+  function lockable(id, from = W(session[flying] || session.ship).p) {
+    if (!/^(npc|f|loot):/.test(id)) return true;
     const ti = targetInfo(id);
+    return !!ti && !!ti.p && v3.len(v3.sub(ti.p, from)) <= TARGET_KM;
+  }
+  function setTarget(id) {
+    const ti = targetInfo(id);
+    if (ti && !lockable(id)) return say(`${ti.name}: out of range to target (within ${TARGET_KM} km)`, 1.8);
+    session.target = id;
     if (ti) say(`Target: ${ti.name}`, 1.5);
   }
   /** Whatever is nearest the middle of the view (a world counts by its size), as the target. */
@@ -459,7 +467,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     let best = null, bs = 0.3;
     for (const e of navEntries(cam.p)) {
       const ti = targetInfo(e.id);
-      if (!ti || !ti.p) continue;
+      if (!ti || !ti.p || !lockable(e.id)) continue;
       const d = v3.sub(ti.p, cam.p), dist = v3.len(d);
       if (dist < 1e-6) continue;
       const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, cam.f) / dist))) - Math.atan((ti.R || 0) / dist);
@@ -468,7 +476,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (best) setTarget(best); else say('Nothing there to target', 1.2);
   }
   function cycleTarget(dir) {
-    const list = navEntries(W(session[flying] || session.ship).p).map((e) => e.id);
+    const list = navEntries(W(session[flying] || session.ship).p).map((e) => e.id).filter((id) => lockable(id));
+    if (!list.length) return;
     const i = list.indexOf(session.target);
     setTarget(list[(i + dir + list.length) % list.length]);
   }
@@ -2238,20 +2247,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const fr = stationFrame(st, sc.t), d = v3.len(v3.sub(cw, st.c));
       if (c.fr.kind !== 'station' && d < 20 && c.kind !== 'rover') o.slot = fromStation(fr, [STATION.L / 2, 0, 0]);
       if (c.fr.kind === 'station' && c.dock) { const pad = PADS.find((p) => p.n === c.dock); o.pad = { n: pad.n, p: fromStation(fr, pad.c) }; }
-      if (d < 10) o.blips.push({ p: st.c, c: [230, 230, 240] });
+      if (d < 10) o.blips.push({ p: st.c, kind: 'station' });
     }
     const near = c.kind !== 'rover' && baseNear(sc, c);
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
-    for (const n of session.traffic) o.blips.push({ p: n.p, c: [170, 200, 230] });
+    for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });
     // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
     o.bodies = sc.bodies.map((b) => ({ p: b.c, R: b.R, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet' }));
     if (st) o.bodies.push({ p: st.c, R: 1, kind: 'station' });
-    o.scBlips = (session.scShips || []).map((n) => ({ p: n.p, c: [170, 200, 230] }));
-    for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
+    o.scBlips = (session.scShips || []).map((n) => ({ p: n.p, kind: 'ship', f: n.dir }));
+    o.lockKm = TARGET_KM;
+    for (const f of session.fighters) { const w = W(f); o.blips.push({ p: w.p, kind: 'ship', f: w.f, hostile: hostileTo(f) }); }
     // what's drifting to be scooped: wreck materials and cargo, and a salvage mission's canister
-    for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), c: l.kind === 'material' ? [230, 140, 240] : l.kind === 'ore' ? [140, 230, 230] : [250, 200, 120], kind: 'cargo' });
-    for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, c: [250, 200, 120], kind: 'cargo' }); }
-    for (const m of missionsHere()) if (m.kind === 'derelict' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, c: [170, 150, 140], kind: 'ship' }); }
+    for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), kind: 'object' });
+    for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, kind: 'object' }); }
+    for (const m of missionsHere()) if (m.kind === 'derelict' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, kind: 'object' }); }
+    // the rocks about you (a ring's, a belt's), for the radar, to its scale
+    o.rocks = session.rocks ? session.rocks.list : null;
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
     o.wanted = wantedHere();
     if (session.ap) o.ap = session.ap;
@@ -2272,7 +2284,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
-    for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) o.blips.push({ p: W(x).p, c: kind === 'ship' ? [150, 240, 190] : [240, 200, 120] }); }
+    for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     // each prompt names the key, or with a controller connected the button (as it's bound now)
     const K = (key, id) => promptOf(id, key);
@@ -3655,12 +3667,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'threat': {
         const me = W(c).p;
         let best = null, bd = Infinity;
-        for (const f of session.fighters) { const d = v3.len(v3.sub(W(f).p, me)) * (hostileTo(f) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } }
-        return best ? setTarget(best.id) : say('No ships about', 1.5);
+        for (const f of session.fighters) { if (!lockable(f.id)) continue; const d = v3.len(v3.sub(W(f).p, me)) * (hostileTo(f) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } }
+        return best ? setTarget(best.id) : say('No ships in range', 1.5);
       }
       case 'hostile': case 'hostilePrev': {
-        const list = session.fighters.filter((f) => !f.dead && hostileTo(f)).map((f) => f.id);
-        if (!list.length) return say('No hostiles about', 1.5);
+        const list = session.fighters.filter((f) => !f.dead && hostileTo(f) && lockable(f.id)).map((f) => f.id);
+        if (!list.length) return say('No hostiles in range', 1.5);
         const i = list.indexOf(session.target);
         return setTarget(list[cmd === 'hostile' ? (i + 1) % list.length : (i < 0 ? list.length - 1 : (i + list.length - 1) % list.length)]);
       }

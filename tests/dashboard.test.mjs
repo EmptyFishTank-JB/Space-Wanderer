@@ -47,9 +47,9 @@ test('the target is inside < > on the radar: red when hostile, amber when not', 
 
 test('a contact off the radar plane stands on a stem down to it', () => {
   const col = [10, 20, 30];
-  const up = draw(null, [{ p: [2, -1, 4], c: col }]).filter((r) => r.c === rgb(col).replace('rgb', 'rgba').replace(')', ',0.55)') && r.w === 1);
+  const up = draw(null, [{ p: [2, -1, 4], c: col }]).filter((r) => r.c === 'rgba(255,160,60,0.55)' && r.w === 1);
   assert.ok(up.some((r) => r.h > 3), 'a stem several pixels tall');
-  const flat = draw(null, [{ p: [2, -1, 0], c: col }]).filter((r) => r.c === rgb(col).replace('rgb', 'rgba').replace(')', ',0.55)') && r.w === 1);
+  const flat = draw(null, [{ p: [2, -1, 0], c: col }]).filter((r) => r.c === 'rgba(255,160,60,0.55)' && r.w === 1);
   assert.ok(flat.every((r) => r.h <= 1), 'none for one on the plane');
 });
 
@@ -99,6 +99,24 @@ test('in supercruise the radar shows the worlds, the star and the station, on a 
   // the planet and the star as balls (the one 1e9 km off is past the radar's reach), inside the radar's ellipse
   const balls = arcs.filter(([x, y]) => Math.abs(x - 160) < 40 && Math.abs(y - 160) < 26);
   assert.ok(balls.length >= 2, `balls on the radar: ${JSON.stringify(arcs)}`);
-  // the station as a little hollow square in its blue
-  assert.ok(rects.some((r) => r.c === 'rgb(150,220,255)' && r.w === 5 && r.h === 1));
+  // the station as a solid square, in the contacts' orange
+  assert.ok(rects.some((r) => r.c === 'rgb(255,160,60)' && r.w === 4 && r.h === 4));
+});
+
+test('radar blips: ships triangles, things squares; hostile red, the rest orange, gray past the lock', () => {
+  const { ctx, rects } = recorder();
+  const fills = []; ctx.fill = () => fills.push(ctx.fillStyle);
+  const blips = [{ p: [2, -1, 0], kind: 'ship', f: [1, 0, 0], hostile: true }, { p: [3, 1, 0], kind: 'ship', f: [0, 1, 0] }, { p: [1, 2, 0], kind: 'object' }, { p: [6, -6, 0], kind: 'object' }];
+  dashboard(ctx, { cam, blips, radarK: 2, lockKm: 8 }, ship(), null, [0, 0, 0], 0);
+  assert.ok(fills.includes('rgb(255,110,90)'), 'the hostile ship, a red triangle');
+  assert.ok(fills.includes('rgb(255,160,60)'), 'the other, an orange one');
+  assert.ok(rects.some((r) => r.c === 'rgb(255,160,60)' && r.w === 3 && r.h === 3), 'the canister in range: an orange square');
+  assert.ok(rects.some((r) => r.c === 'rgb(130,130,130)' && r.w === 3 && r.h === 3), 'the one 8.5 km off: gray, past the lock');
+});
+
+test('the rocks about you show on the radar, as big as they are to its scale', () => {
+  const sizes = (k) => { const { ctx } = recorder(); const rs = []; ctx.ellipse = (x, y, a) => rs.push(a); dashboard(ctx, { cam, blips: [], rocks: [{ p: [1, 0.5, 0], r: 0.3 }], radarK: k }, ship(), null, [0, 0, 0], 0); return rs; };
+  const wide = sizes(1), close = sizes(0.25);
+  const rock = (rs) => rs.find((a) => a > 0.4 && a < 20 && a !== 36 && a !== 36 * 0.66 && a !== 36 * 0.33);
+  assert.ok(rock(close) > rock(wide) * 3, `bigger zoomed in: ${rock(wide)} then ${rock(close)}`);
 });
