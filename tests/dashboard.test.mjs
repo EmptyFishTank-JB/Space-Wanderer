@@ -133,3 +133,19 @@ test('the target\'s hologram is turned as the thing is, seen from you', async ()
   // coming straight at you: its nose at the middle (end on)
   assert.deepEqual(holoPoint(nose, { f: [-1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] }, v).map((x) => Math.round(Math.abs(x))), [0, 0]);
 });
+
+test('your hull\'s hologram leans the way you turn and levels as the turn ends; a hit is kept where it struck', async () => {
+  const { ownTilt } = await import('../src/flight/hud.js');
+  const rates = [1, 1, 1];
+  assert.deepEqual(ownTilt([0, 0, 0], rates).f, [1, 0, 0], 'no turn: level');
+  assert.ok(ownTilt([-1, 0, 0], rates).f[2] < -0.3, 'pitching down: its nose tipped down');
+  assert.ok(ownTilt([1, 0, 0], rates).f[2] > 0.3, 'pitching up: up');
+  assert.ok(ownTilt([0, 1, 0], rates).f[1] > 0.3, 'yawing to starboard: its nose that way');
+  assert.ok(Math.abs(ownTilt([0, 0, 1], rates).r[2]) > 0.3, 'rolling: banked');
+  // a hit, from a ship off to starboard: kept in the hull's own frame, for the shield to ripple from
+  const { damage } = await import('../src/flight/combat.js');
+  const sc = { t: 10 }, me = { fr: { kind: 'star' }, p: [0, 0, 0], f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], shield: 1, hull: 1 }, them = { fr: { kind: 'star' }, p: [0, 2, 0], f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] };
+  damage(sc, me, 0.1, them);
+  assert.equal(me.hits.length, 1);
+  assert.ok(me.hits[0].dir[1] > 0.99 && me.hits[0].shield, 'from starboard, on the shield');
+});

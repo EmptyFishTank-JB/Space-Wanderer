@@ -229,9 +229,81 @@ export function holoView(key, polys, b, v, w, h, col) {
   for (const P of polys) for (const q of P) { ex = Math.max(ex, Math.abs(q[0] * F[0] + q[1] * R[0] + q[2] * U[0])); ey = Math.max(ey, Math.abs(q[0] * F[1] + q[1] * R[1] + q[2] * U[1])); }
   const sc = Math.min((w / 2.1) / Math.max(ex, ext * 0.45), (h / 2.1) / Math.max(ey, ext * 0.45)), pr = (q) => [w / 2 + (q[0] * F[0] + q[1] * R[0] + q[2] * U[0]) * sc, h / 2 - (q[0] * F[1] + q[1] * R[1] + q[2] * U[1]) * sc];
   holoFaces(cv.getContext('2d'), polys.map((P) => P.map(pr)), col, polys.length > 600);
+  cv.holo = { sc, F, R, U }; // (how it's drawn: for what's drawn round it, the shield, in step)
   viewCache.set(k, cv);
   if (viewCache.size > 90) viewCache.delete(viewCache.keys().next().value);
   return cv;
+}
+// ───────── your ship's hologram: seen from behind and above, tipped by its turning; its shield round it ─────────
+const vbasis = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; }; // (as craft.js's ortho)
+/** The view of your own hull, in its own frame: from behind it, a little to port and above. */
+export const OWN_VIEW = vbasis([0.85, 0.42, -0.42], [0, 0, 1]);
+const turnAbout = (v, a, ang) => { const c = Math.cos(ang), s = Math.sin(ang), d = v3.dot(a, v), x = v3.cross(a, v); return v3.add(v3.add(v3.mul(v, c), v3.mul(x, s)), v3.mul(a, d * (1 - c))); };
+/**
+ * Your hull's axes (in its own frame) as the hologram tips them: its turning (rot: pitch, yaw, roll, as craft.js turns
+ * them; rates: the most it turns) leans it the way it's going, and it levels out as the turn ends.
+ */
+export function ownTilt(rot = [0, 0, 0], rates = [1, 1, 1]) {
+  const k = (i, m) => Math.max(-1, Math.min(1, (rot[i] || 0) / (rates[i] || 1))) * m;
+  let f = [1, 0, 0], r = [0, 1, 0], u = [0, 0, 1];
+  const by = (axis, a) => { f = turnAbout(f, axis, a); r = turnAbout(r, axis, a); u = turnAbout(u, axis, a); };
+  by([0, 1, 0], -k(0, 0.55)); // pitch: about its right (nose up, the way craft.js turns it)
+  by([0, 0, 1], k(1, 0.5)); // yaw: about its up
+  by(f, -k(2, 0.65)); // roll: about its nose, as it is now
+  return { f, r, u };
+}
+const shellOf = new Map();
+/** The shield's shape round a hull: an ellipsoid a little bigger than it, along its f, r, u (the mesh's own units). */
+function shieldShell(id, polys) {
+  let s = shellOf.get(id);
+  if (s) return s;
+  let x = 1, y = 1, z = 1;
+  for (const P of polys) for (const q of P) { x = Math.max(x, Math.abs(q[0])); y = Math.max(y, Math.abs(q[1])); z = Math.max(z, Math.abs(q[2])); }
+  s = [x * 1.3, y * 1.4, Math.max(z * 2.2, y * 0.8)];
+  shellOf.set(id, s);
+  return s;
+}
+/**
+ * The shield as a hologram round the hull (drawn at ox, oy with the hull's projection P = cv.holo): its shell in rings
+ * and meridians, brighter for a stronger shield and on the side toward you; and where it's struck, ripples spreading
+ * out over it from the spot, ring after ring, like drops on still water. hits: [{ age (s), dir (its own frame), shield }].
+ */
+function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t) {
+  const [ax, ay, az] = shell;
+  // a point on the shell (own frame) to the screen, and how near it is to you (-1 the far side .. 1 the near)
+  const toS = (q) => {
+    const x = q[0] * b.f[0] + q[1] * b.r[0] + q[2] * b.u[0], y = q[0] * b.f[1] + q[1] * b.r[1] + q[2] * b.u[1], z = q[0] * b.f[2] + q[1] * b.r[2] + q[2] * b.u[2];
+    const X = x * OWN_VIEW.r[0] + y * OWN_VIEW.r[1] + z * OWN_VIEW.r[2], Y = x * OWN_VIEW.u[0] + y * OWN_VIEW.u[1] + z * OWN_VIEW.u[2], D = x * OWN_VIEW.f[0] + y * OWN_VIEW.f[1] + z * OWN_VIEW.f[2];
+    return [ox + w / 2 + X * P.sc, oy + h / 2 - Y * P.sc, -D / Math.max(ax, ay, az)];
+  };
+  const onShell = (d) => { const s = 1 / Math.hypot(d[0] / ax, d[1] / ay, d[2] / az); return [d[0] * s, d[1] * s, d[2] * s]; };
+  if (strength > 0.01) {
+    const a0 = 0.15 + 0.55 * strength, col = [170, 225, 255];
+    // (each point brighter toward you, and brightest at the rim, where the shell curves away: a bubble's edge)
+    const lit = (q, k) => a0 * k * (0.3 + 0.5 * Math.max(0, q[2] * 0.5 + 0.5) + 0.6 * Math.max(0, 1 - Math.abs(q[2]) * 3));
+    for (const ph of [0.55, 1.05, 1.57, 2.1, 2.6]) for (let i = 0; i < 40; i++) { const th = (i / 40) * Math.PI * 2, q = toS([ax * Math.cos(ph), ay * Math.sin(ph) * Math.cos(th), az * Math.sin(ph) * Math.sin(th)]); px(ctx, col, q[0], q[1], Math.min(1, lit(q, 1))); }
+    for (let m = 0; m < 8; m++) { const th = (m / 8) * Math.PI * 2; for (let i = 1; i < 24; i++) { const ph = (i / 24) * Math.PI, q = toS([ax * Math.cos(ph), ay * Math.sin(ph) * Math.cos(th), az * Math.sin(ph) * Math.sin(th)]); px(ctx, col, q[0], q[1], Math.min(1, lit(q, 0.75))); } }
+  }
+  for (const hit of hits || []) {
+    if (hit.age > 1.6) continue;
+    const d = v3.norm(hit.dir), e1 = v3.norm(v3.cross(d, Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), e2 = v3.cross(d, e1), col = hit.shield ? [225, 248, 255] : [255, 110, 80];
+    // the flash where it struck
+    if (hit.age < 0.2) { const q = toS(onShell(d)); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = css(col, 0.9 * (1 - hit.age / 0.2)); ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, Math.PI * 2); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+    // the ripples: rings spreading over the shell from the spot, each a little behind the last, fading as they go
+    for (let k = 0; k < 3; k++) {
+      const a = hit.age - k * 0.22;
+      if (a <= 0) continue;
+      const rho = a * 1.5, fade = (1 - hit.age / 1.6) * (1 - k * 0.28);
+      if (rho > Math.PI * 0.75 || fade <= 0) continue;
+      for (let i = 0; i < 40; i++) {
+        const th = (i / 40) * Math.PI * 2, dir = v3.add(v3.mul(d, Math.cos(rho)), v3.mul(v3.add(v3.mul(e1, Math.cos(th)), v3.mul(e2, Math.sin(th))), Math.sin(rho)));
+        const q = toS(onShell(dir));
+        const al = fade * (0.5 + 0.5 * Math.max(0, q[2] * 0.5 + 0.5)) * (0.8 + 0.2 * Math.sin(t * 20 + i));
+        px(ctx, col, q[0], q[1], al);
+        if (k === 0) px(ctx, col, q[0] + (q[0] > ox + w / 2 ? 1 : -1), q[1], al * 0.5); // (the leading ring a pixel thicker)
+      }
+    }
+  }
 }
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
 function targetGlyph(ctx, kind, x, y, r, t, col) {
@@ -392,11 +464,19 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     x += 46;
   }
   // ── the ship as a hologram, ringed by its shields; the hull under it ──
-  const hw = 40, hh = 26, hx = x, hy = H - 34;
+  const big = W - x >= 90, hw = big ? 60 : 40, hh = big ? 38 : 26, hx = x, hy = H - hh - 8; // (bigger where the layer has the room)
   ctx.fillStyle = 'rgba(0,10,24,0.5)'; ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 1, hh / 2, 0, 0, Math.PI * 2); ctx.fill();
-  if (o.holo && o.holo.polys) ctx.drawImage(holoCanvas(o.holo.id, o.holo.polys, hw, hh, t * 0.35, [120, 200, 255]), hx, hy);
-  const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1), rings = Math.ceil(shield * 3 - 0.01);
-  for (let k = 0; k < 3; k++) { ctx.strokeStyle = css(k < rings ? BLUE : RED, k < rings ? 0.75 : 0.15); ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 2 + k * 2, hh / 2 + 1 + k * 1.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+  // your hull, seen from behind and above, tipped the way it's turning (and level again as the turn ends); the shield
+  // round it as it is, struck where it's struck
+  const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1);
+  if (o.holo && o.holo.polys) {
+    // (the hull a little smaller than its place, so the shield has room round it)
+    const tilt = ownTilt(c.rot, c.spec && c.spec.rates), iw = Math.round(hw * 0.62), ih = Math.round(hh * 0.62), ix = hx + Math.round((hw - iw) / 2), iy = hy + Math.round((hh - ih) / 2);
+    const cv = holoView(o.holo.id, o.holo.polys, tilt, OWN_VIEW, iw, ih, [120, 200, 255]);
+    ctx.drawImage(cv, ix, iy);
+    if (cv.holo) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
+  }
+  { const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 7, shield <= 0 ? RED : BLUE); }
   const hl = `${Math.round(clamp01(c.hull ?? 1) * 100)}%`;
   text(ctx, hl, Math.round(hx + hw / 2 - textWidth(hl) / 2), H - 7, (c.hull ?? 1) < 0.3 ? RED : (c.hull ?? 1) < 0.6 ? AMBER : GREEN);
   x = hx + hw + 10;

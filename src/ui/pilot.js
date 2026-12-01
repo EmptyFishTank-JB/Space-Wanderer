@@ -2288,6 +2288,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // the rocks about you (a ring's, a belt's), for the radar, to its scale
     o.rocks = session.rocks ? session.rocks.list : null;
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
+    o.shieldHits = c.kind === 'ship' ? (c.hits || []).map((h) => ({ age: sc.t - h.t, dir: h.dir, shield: h.shield })).filter((h) => h.age >= 0 && h.age < 1.6) : null;
     o.wanted = wantedHere();
     if (session.ap) o.ap = session.ap;
     o.dockComputer = profile.dockComputer !== false;

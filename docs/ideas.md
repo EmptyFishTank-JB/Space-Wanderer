@@ -608,6 +608,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The black hole's lens bends the ships out in its field or beyond it, and the streaks of ships in supercruise, point by point (two images, as a point mass makes).
 - The galaxy map's jump lanes run from your system as a route would: on fastest, everything within the longest jump allowed (and on, hop by hop, with it set shorter than the ship's reach, while the fuel lasts); on economical, short hops as far as the fuel goes.
 
+### Your ship's hologram and its shield (2026-12-01)
+
+- The ship's hologram is seen from behind and above and tips with the ship's turning (its pitch, yaw and roll rates), so it leans into a course correction and levels as it ends.
+- The shield is a holographic bubble round it (an ellipsoid a little bigger than the hull, in rings and meridians, brightest at its rim and toward you, fainter as the shield weakens). Each hit is kept in the hull's own frame where it struck (combat.js), and spreads three rings over the bubble from there, one after another, fading as they go; once the shield's down, the hits ripple red.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

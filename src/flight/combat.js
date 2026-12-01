@@ -117,6 +117,12 @@ export function shoot(scene, c, targets, dt, muzzles = null) {
 export function damage(scene, c, amount, by = null) {
   c.lastHit = scene.t;
   if (by) c.lastBy = by;
+  // where it struck, in the craft's own frame (along its f, r, u), for the shield's hologram to ripple from
+  if (c.fr && c.f) {
+    const me = worldOf(scene, c), d = by && by.fr ? v3.sub(worldOf(scene, by).p, me.p) : me.f, l = v3.len(d) || 1;
+    c.hits = (c.hits || []).filter((h) => scene.t - h.t < 2).slice(-7);
+    c.hits.push({ t: scene.t, dir: [v3.dot(d, me.f) / l, v3.dot(d, me.r) / l, v3.dot(d, me.u) / l], shield: c.shield > 0 });
+  }
   if (c.shield > 0) {
     const k = c.shieldK ?? 1, toShield = amount / k; // a stronger shield takes each hit for less
     const over = Math.max(0, toShield - c.shield) * k;
