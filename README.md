@@ -637,6 +637,13 @@ own hull, or a drum for a station, a ball for a world, a star's rays) and,
 left of that, its name, what it is, how far, and for a ship its shield and
 hull. The rover and the suit keep the old layout.
 
+**Film look** (pause, Options: off, subtle, strong; subtle to start): the
+picture as an old camera would show it, for a retro sci-fi monitor feel. Its
+colors split a hair toward the edges (red outward, blue inward, as a cheap
+lens fringes), a grain flickers over it, and the corners are a shade darker.
+The HUD is drawn over it, crisp. It's all canvas compositing at half the
+screen's size, scaled up once, so it costs little (`src/render/film.js`).
+
 **Render scale** (pause, Options): the flight view drawn at 1× (the game's
 own 320×180), 1.5× (480×270) or 2× (640×360). More pixels across the same
 view make edges, far ships and thin lines sharper, at the cost of speed (2×

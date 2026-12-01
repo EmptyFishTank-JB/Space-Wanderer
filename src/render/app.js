@@ -12,6 +12,7 @@ import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
+import { drawPicture } from './film.js';
 import { picks } from './picks.js';
 import { pad, BTN } from '../ui/gamepad.js';
 
@@ -129,7 +130,8 @@ export class TerrariumRenderer {
     if (fade > 0) rect(this.fbx, [0, 0, 0], 0, 0, W, H, fade);
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(fb, 0, 0, this.canvas.width, this.canvas.height);
+    // the picture, with the film look: its colors split a little toward the edges, grain, dark corners (src/render/film.js)
+    drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
     this.uiDrawn = false;

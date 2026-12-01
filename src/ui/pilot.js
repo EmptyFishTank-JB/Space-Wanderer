@@ -60,6 +60,7 @@ import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN
 import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh, npcMesh } from '../flight/models.js';
 import { shipModel } from '../render/hull3d.js';
+import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
 import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
@@ -328,7 +329,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // the options: the UI's size, invert Y on foot and flying
   let optSel = 0, optionBoxes = [], optDrag = false;
   function optionsKey(k) {
-    const N = 5;
+    const N = 6;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
@@ -336,8 +337,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const d = k === 'ArrowLeft' ? -1 : 1;
       if (optSel === 0) setUiSize(uiSize() + d * UI_STEP);
       else if (optSel === 1) { const i = RENDER_SCALES.indexOf(renderScale()); setRenderScale(RENDER_SCALES[(i + d + RENDER_SCALES.length) % RENDER_SCALES.length]); }
-      else if (optSel === 2) { controls.invertWalk = !controls.invertWalk; saveControls(); }
-      else if (optSel === 3) { controls.invertFly = !controls.invertFly; saveControls(); }
+      else if (optSel === 2) setFilmLook((filmLook() + d + FILM_LOOKS.length) % FILM_LOOKS.length);
+      else if (optSel === 3) { controls.invertWalk = !controls.invertWalk; saveControls(); }
+      else if (optSel === 4) { controls.invertFly = !controls.invertFly; saveControls(); }
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
   }
@@ -3384,7 +3386,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), invertFly: controls.invertFly, invertWalk: controls.invertWalk }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], invertFly: controls.invertFly, invertWalk: controls.invertWalk }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;

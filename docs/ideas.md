@@ -583,6 +583,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - "Ask for a pad" is "Request docking" everywhere.
 - A safe drop is near the station now (within 25 km, under 12 km/s), and leaves you where you dropped, facing it; supercruise slows near the station so the window can be hit, and coming in closer than its structure drops you just outside it.
 
+### The film look, and the black hole's lens (2026-12-01)
+
+- A film look over the picture (Options: off, subtle, strong): chromatic aberration (red, green and blue drawn a hair different in size, so colors fringe toward the edges), a flickering grain and darker corners, put together at half the screen's size and scaled up once. The HUD is drawn over it, crisp.
+- The black hole's lens bends only what's behind it: it's applied after the sky, the worlds and their orbit lines, before the station and the ships, so a ship between you and the hole is drawn over it unbent; a world nearer than the hole is left out of it too.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
