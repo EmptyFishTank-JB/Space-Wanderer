@@ -18,7 +18,7 @@ test('every function has a default, and no two in a place share one', () => {
   fresh();
   const seen = new Map();
   for (const a of ACTIONS) {
-    const k = `${a.place}:${bindLabel(controls.bind[a.id])}`;
+    if (!controls.bind[a.id]) continue; const k = `${a.place}:${bindLabel(controls.bind[a.id])}`;
     assert.ok(!seen.has(k), `${a.id} and ${seen.get(k)} are both on ${k}`);
     seen.set(k, a.id);
   }
@@ -297,4 +297,17 @@ test('a D-pad direction held in a list steps once, then after half a second agai
     t += 16; frame([BTN.DOWN]); assert.ok(tapNav('menu.down'), 'let go and pressed again: at once');
     frame([]);
   } finally { performance.now = real; }
+});
+
+test('the rest of the Elite binds for the ship are there: the free ones bound as the binds have them, the rest to set', async () => {
+  const { BTN } = await import('../src/ui/gamepad.js');
+  fresh();
+  const has = (id) => ACTIONS.find((a) => a.id === id);
+  for (const id of ['ship.fire2', 'ship.hardpoints', 'ship.hostilePrev', 'ship.routeNext', 'ship.rotcorr', 'ship.radarUp', 'ship.radarDown', 'ship.subNext', 'ship.wing1', 'ship.targetsTarget', 'ship.wingNav', 'ship.hudMode', 'ship.codex', 'ship.quickComms', 'ship.mic', 'ship.hmd', 'ship.orderDock', 'ship.orders', 'ship.crewMode', 'ship.crewFire']) assert.ok(has(id), id);
+  assert.deepEqual(controls.bind['ship.fire2'], { mods: [], b: BTN.LT });
+  assert.deepEqual(controls.bind['ship.radarUp'], { mods: [BTN.LS], b: BTN.RB });
+  assert.deepEqual(controls.bind['ship.hardpoints'], { mods: [], b: BTN.X });
+  assert.ok(has('ship.fire2').hold, 'secondary fire is held');
+  assert.match(has('ship.orderDock').label, /not in the game yet/);
+  assert.equal(controls.bind['ship.orderDock'], null, 'the fighter orders start unbound');
 });

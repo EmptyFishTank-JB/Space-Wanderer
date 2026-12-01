@@ -54,6 +54,24 @@ export const ACTIONS = [
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)],
   ['ship.heatsink', 'ship', 'Heat sink', k(B.LS, B.A)], ['ship.chaff', 'ship', 'Chaff', k(B.LS, B.Y)], ['ship.cell', 'ship', 'Shield cell', k(B.LS, B.B)],
   ['ship.ecm', 'ship', 'Electronic countermeasure', k(B.LS, B.X)], ['ship.silent', 'ship', 'Silent running on, off', k(B.LS, B.UP)],
+  // the rest of the player's Elite binds for the ship: where its button is free here, the binds' own (otherwise none,
+  // to be set on the Controls screen). Those marked so aren't in the game yet: they say so when pressed. The fighter
+  // orders start unbound: the binds have them on the D-pad held with a bumper, which here would put the D-pad's power
+  // on its release, or (the other way round) catch it while a bumper's held for the throttle.
+  ['ship.fire2', 'ship', 'Secondary fire: the other fire group\'s weapon (hold)', k(B.LT), true], ['ship.hardpoints', 'ship', 'Hardpoints out, in', k(B.X)],
+  ['ship.hostilePrev', 'ship', 'Previous hostile', k(B.LS, B.DOWN)], ['ship.routeNext', 'ship', 'Target the next system on the route', k(B.RS, B.RB)],
+  ['ship.rotcorr', 'ship', 'Rotational correction on, off', k(B.B, B.RB)], ['ship.radarUp', 'ship', 'Scanner range up', k(B.LS, B.RB)], ['ship.radarDown', 'ship', 'Scanner range down', k(B.LS, B.LB)],
+  ['ship.quickComms', 'ship', 'Quick comms (the comms panel)', null],
+  ['ship.subNext', 'ship', 'Next subsystem (not in the game yet)', k(B.A, B.RB)], ['ship.subPrev', 'ship', 'Previous subsystem (not in the game yet)', k(B.A, B.LB)],
+  ['ship.wing1', 'ship', 'Target wingman 1 (not in the game yet)', null], ['ship.wing2', 'ship', 'Target wingman 2 (not in the game yet)', null], ['ship.wing3', 'ship', 'Target wingman 3 (not in the game yet)', null],
+  ['ship.targetsTarget', 'ship', 'Target the target\'s target (not in the game yet)', null], ['ship.wingNav', 'ship', 'Wing nav lock (not in the game yet)', k(B.LB, B.RB, B.DOWN)],
+  ['ship.hudMode', 'ship', 'HUD mode: combat, analysis (not in the game yet)', null], ['ship.codex', 'ship', 'Codex (not in the game yet)', null],
+  ['ship.mic', 'ship', 'Microphone mute (not in the game yet)', null], ['ship.hmd', 'ship', 'Reset the headset\'s view (not in the game yet)', null],
+  ['ship.orderDock', 'ship', 'Fighter: request dock (not in the game yet)', null], ['ship.orderDefend', 'ship', 'Fighter: defend (not in the game yet)', null],
+  ['ship.orderAttack', 'ship', 'Fighter: engage at will (not in the game yet)', null], ['ship.orderFocus', 'ship', 'Fighter: attack my target (not in the game yet)', null],
+  ['ship.orderHoldFire', 'ship', 'Fighter: hold fire (not in the game yet)', null], ['ship.orderHold', 'ship', 'Fighter: hold position (not in the game yet)', null],
+  ['ship.orderFollow', 'ship', 'Fighter: follow me (not in the game yet)', null], ['ship.orders', 'ship', 'Fighter orders (not in the game yet)', null],
+  ['ship.crewMode', 'ship', 'Multicrew: switch mode (not in the game yet)', null], ['ship.crewFire', 'ship', 'Multicrew: primary fire (not in the game yet)', null], ['ship.crewFire2', 'ship', 'Multicrew: secondary fire (not in the game yet)', null],
 
   ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
   ['rover.stow', 'rover', 'Stow at the ship (at its lift)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View', k(B.B, B.RIGHT)], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
@@ -112,7 +130,7 @@ export const KEY_DEFAULTS = {
   'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
   'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'], 'ship.comms': ['m'], 'ship.role': ['shift+c'],
   'ship.lights': ['i', 'Insert'], 'ship.nv': ['shift+i'], 'ship.groupNext': ['n'], 'ship.groupPrev': ['shift+n'], 'ship.fss': ["'"],
-  'ship.heatsink': ['9'], 'ship.chaff': ['0'], 'ship.cell': ['-'], 'ship.ecm': [']'], 'ship.silent': ['Delete'],
+  'ship.heatsink': ['9'], 'ship.chaff': ['0'], 'ship.cell': ['-'], 'ship.ecm': [']'], 'ship.silent': ['Delete'], 'ship.mic': ['\\'],
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
   'suit.jump': [' '], 'suit.aboard': ['e', 'b'], 'suit.nav': ['1'], 'suit.sysmap': ['2'], 'suit.help': ['?', '/'], 'suit.leave': ['Escape', 'Backspace'], 'suit.nv': ['shift+i'],
 };

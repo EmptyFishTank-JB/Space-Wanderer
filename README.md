@@ -432,6 +432,12 @@ means hold X, press D-down.
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; services when docked, otherwise pause |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
+| LT, X | secondary fire (held: the other fire group's weapon, the mining laser while the lasers are picked and the other way round); hardpoints out, in (firing puts them out) |
+| LS+D-DOWN, RS+RB | the previous hostile; target the next system on the route |
+| B+RB, LS+RB, LS+LB | rotational correction on, off; the scanner's range up, down |
+| A+RB, A+LB | next, previous subsystem (not in the game yet) |
+| LB+RB+D-DOWN | wing nav lock (not in the game yet) |
+| (unbound, to set) | quick comms (the comms panel); and, not in the game yet: wingmen 1 to 3, the target's target, HUD mode, codex, the microphone (`\`), the headset's view, the eight fighter orders, multicrew's mode and fire |
 
 | | Walking the ship | The rover | On foot |
 |---|---|---|---|

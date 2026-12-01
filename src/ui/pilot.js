@@ -32,7 +32,7 @@ import { drawHyperspace, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
-import { tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
+import { ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -91,7 +91,10 @@ const CMDS = {
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
     ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
     ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
-    ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent']],
+    ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
+    ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
+    // not in the game yet: each says so
+    ...['subNext', 'subPrev', 'wing1', 'wing2', 'wing3', 'targetsTarget', 'wingNav', 'hudMode', 'codex', 'mic', 'hmd', 'orderDock', 'orderDefend', 'orderAttack', 'orderFocus', 'orderHoldFire', 'orderHold', 'orderFollow', 'orders', 'crewMode', 'crewFire', 'crewFire2'].map((n) => [`ship.${n}`, `todo:ship.${n}`])],
 };
 const CMD_OF = Object.fromEntries(Object.values(CMDS).flat());
 /** The keys no binding moves: pause, the scanner's range, and F1 for the help. */
@@ -1364,10 +1367,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const me = flying === 'ship' ? sh : null;
     sh.heatIn = 0;
     if (sh.cellUntil > session.t) { sh.shield = Math.min(1, (sh.shield || 0) + (0.65 / CELL_S) * dt); sh.heatIn += HEAT.cell / CELL_S; }
-    if (me && firing() && me.mode === 'normal' && session.fireGroup !== 1 && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
-    if (me && firing() && me.mode === 'normal' && session.fireGroup === 1) mineStep(me, dt);
-    else if (me && firing() && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
-    else if (me && firing() && me.mode === 'normal') {
+    const grp = me ? firingGroup() : null;
+    if (grp != null && me.mode === 'normal') session.hardpoints = true; // (firing puts them out)
+    if (me && grp === 0 && me.mode === 'normal' && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
+    if (me && grp === 1 && me.mode === 'normal') mineStep(me, dt);
+    else if (me && grp != null && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
+    else if (me && grp === 0 && me.mode === 'normal') {
       const proxies = trafficProxies();
       const shot = shoot(sc, me, [...session.fighters, ...proxies], dt, shipGuns(me).lasers);
       if (shot) {
@@ -1881,6 +1886,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   let mouseDown = false;
   const firing = () => !panel && (mouseDown || (flying === 'ship' && !session.ship.gear && cheld('ship.fire'))); // gear down, the triggers are for landing
+  const firing2 = () => !panel && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
+  /** The weapon firing now: the fire group's (0 the lasers, 1 the mining laser), or with secondary fire the other's; null. */
+  const firingGroup = () => (firing() ? session.fireGroup || 0 : firing2() ? 1 - (session.fireGroup || 0) : null);
 
   /** The station's traffic, and what its control says to it while you're near enough to hear. */
   function traffic() {
@@ -2210,7 +2218,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (c.kind === 'ship') {
       const K = kitFitted(), A = c.ammo || {};
       o.kit = [K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
-      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t;
+      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = !!session.hardpoints && c.mode === 'normal';
     }
     if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
@@ -3411,7 +3419,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     sound.update({
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
-      firing: flying === 'ship' && firing() && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
+      firing: flying === 'ship' && firingGroup() != null && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
       mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);
@@ -3532,6 +3540,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function command(cmd) {
     const c = cur();
     if (!c) return;
+    if (cmd.startsWith('todo:')) { const a = CONTROL_ACTIONS.find((x) => x.id === cmd.slice(5)); return say(`${a ? a.label.replace(/ \(not in the game yet\)$/, '') : cmd.slice(5)}: not in the game yet`, 2); }
     const sc = session.scene, ship = c.kind === 'ship', vehicle = c.kind === 'skiff' || c.kind === 'rover';
     switch (cmd) {
       case 'nav': panel = { kind: 'nav', sel: 0, tab: 0 }; return;
@@ -3649,11 +3658,26 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         for (const f of session.fighters) { const d = v3.len(v3.sub(W(f).p, me)) * (hostileTo(f) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } }
         return best ? setTarget(best.id) : say('No ships about', 1.5);
       }
-      case 'hostile': {
+      case 'hostile': case 'hostilePrev': {
         const list = session.fighters.filter((f) => !f.dead && hostileTo(f)).map((f) => f.id);
         if (!list.length) return say('No hostiles about', 1.5);
-        return setTarget(list[(list.indexOf(session.target) + 1) % list.length]);
+        const i = list.indexOf(session.target);
+        return setTarget(list[cmd === 'hostile' ? (i + 1) % list.length : (i < 0 ? list.length - 1 : (i + list.length - 1) % list.length)]);
       }
+      case 'routeNext': {
+        const R = session.route;
+        if (!R) return say('No route plotted (the galaxy map)', 1.6);
+        const n = R.stops.findIndex((x) => x.id === sc.sys.id) + 1;
+        if (n >= R.stops.length) return say('The route ends here', 1.4);
+        routeNext(n);
+        return say(`Next on the route: ${R.stops[n].name}`, 1.6);
+      }
+      case 'rotcorr': c.rotCorr = c.rotCorr === false; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4);
+      case 'hardpoints':
+        if (!ship) return;
+        if (c.mode === 'super') return say('Hardpoints stay in during supercruise', 1.6);
+        session.hardpoints = !session.hardpoints; sound.play('gear', { k: 0.5 });
+        return say(`Hardpoints ${session.hardpoints ? 'deployed' : 'retracted'}`, 1.4);
       case 'next': return cycleTarget(1);
       case 'prev': return cycleTarget(-1);
       case 'ahead': return targetAhead();

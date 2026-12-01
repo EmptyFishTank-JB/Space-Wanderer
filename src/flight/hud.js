@@ -426,6 +426,7 @@ export function drawHud(ctx, o) {
   if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}: MINING`, AMBER]);
   if (o.mapping) flags.push([o.mapping, BLUE]);
   if (o.silent) flags.push(['SILENT RUNNING', BLUE]);
+  if (o.hardpoints) flags.push(['HARDPOINTS DEPLOYED', AMBER]);
   if (o.chaff) flags.push(['CHAFF', AMBER]);
   if (o.cell) flags.push(['SHIELD CELL', BLUE]);
   if (o.siteName) flags.push([o.siteName.toUpperCase(), /HAZARDOUS/i.test(o.siteName) ? RED : AMBER]);

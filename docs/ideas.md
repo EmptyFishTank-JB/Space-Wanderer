@@ -594,6 +594,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - NAVIGATION keeps the worlds, the station and settlements and the signals, for targeting a trip; the ships and canisters moved to CONTACTS.
 - The role panel's helm no longer asks for a pad (only, while the docking computer flies, offers to take over). The request docking key still works anywhere.
 
+### The rest of the ship's binds (2026-12-01)
+
+- Every ship function in the player's Elite binds now has its place on the Controls screen. Where the binds' button is free here, it's bound as they have it: secondary fire (LT, held: the other fire group's weapon), hardpoints (X; firing deploys them, and the HUD says so), the previous hostile (LS+D-DOWN), the next system on the route (RS+RB), rotational correction (B+RB), the scanner's range (LS+RB, LS+LB), subsystems (A+RB, A+LB) and wing nav lock (LB+RB+D-DOWN).
+- Where the game already uses the binds' button (wingmen and the target's target on RS+D-pad, HUD mode on Y+D-UP, the codex on Y+LB, multicrew's mode on LS), the function starts unbound. The fighter orders start unbound too: the binds have them on the D-pad held with a bumper, which would put the D-pad's power on its release (or catch it while a bumper's held for the throttle).
+- Those not in the game yet (subsystems, wings, HUD mode, the codex, the microphone, the headset, fighter orders, multicrew) say so when pressed, ready to be made real.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
