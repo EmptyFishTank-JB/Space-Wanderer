@@ -506,7 +506,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, cam.f) / dist))) - Math.atan((ti.R || 0) / dist);
       if (ang < bs) { bs = ang; best = e.id; }
     }
-    if (best) setTarget(best); else say('Nothing there to target', 1.2);
+    if (best) setTarget(best);
+    else if (session.target) { session.target = null; say('Target cleared', 1.2); } // (pressed on nothing: let the target go)
+    else say('Nothing there to target', 1.2);
   }
   function cycleTarget(dir) {
     const list = navEntries(W(session[flying] || session.ship).p).map((e) => e.id).filter((id) => lockable(id));
