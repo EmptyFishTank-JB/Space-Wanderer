@@ -3,6 +3,34 @@ import { addNode, connect } from './wiring.js';
 import { assets } from './asset-library.js';
 import { starterMaterials } from './surfaces.js';
 
+function restoreRoverTires(project) {
+  const { interior, nativeBindings } = project.geometry;
+  const assemblies = Array.isArray(nativeBindings) ? nativeBindings : [];
+  const groups = assemblies.filter((binding) => binding?.kind === 'rover')
+    .map(({ rover, roverParts }) => [rover, roverParts || []]);
+  for (const fixture of interior) {
+    if (fixture.template !== 'srv-rover') continue;
+    const parts = project.components[fixture.id] || [];
+    groups.push([fixture.id, parts.filter((ref) => ref.kind === 'interior').map(({ id }) => id)]);
+  }
+  for (const [root, parts] of groups) {
+    const ref = { kind: 'interior', id: root };
+    const fixture = item(project, ref);
+    if (!fixture) continue;
+    const center = getTransform(project, ref);
+    const room = getTransform(project, { kind: 'rooms', id: fixture.room });
+    const yaw = (center.rotation[2] + (room?.rotation[2] ?? 0)) * Math.PI / 180;
+    for (const id of parts) {
+      const tireRef = { kind: 'interior', id };
+      const tire = item(project, tireRef);
+      if (!tire?.box || tire.roverTire || !/rover tire$/i.test(tire.name || '')) continue;
+      const [x, y] = getTransform(project, tireRef).position;
+      const side = (y - center.position[1]) * Math.cos(yaw) - (x - center.position[0]) * Math.sin(yaw);
+      tire.roverTire = side < 0 ? -1 : 1;
+    }
+  }
+}
+
 export function normalize(source) {
   const project = importProject(source);
   project.materials = { ...structuredClone(starterMaterials), ...project.materials };
@@ -10,6 +38,7 @@ export function normalize(source) {
   if (source.components) project.components = structuredClone(source.components);
   project.drives ??= [];
   project.components ??= {};
+  restoreRoverTires(project);
   return project;
 }
 
@@ -47,7 +76,7 @@ export async function fetchProposal(id) {
 
 export function placeComponent(project, template, room, position) {
   const { kind, name, size, material, id: templateId } = template;
-  const id = addItem(project, kind, { name, size, material, room, position });
+  const id = addItem(project, kind, { name, size, material, room, position, roverBody: template.roverBody });
   const ref = { kind, id };
   const anchor = getTransform(project, ref).position;
   const children = [];

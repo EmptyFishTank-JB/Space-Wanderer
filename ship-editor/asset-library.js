@@ -13,6 +13,7 @@ export const assetGroups = [
   { label: 'Ground vehicles', type: 'vehicle', entries: [
     { id: 'trailglass', name: 'Trailglass SRV · survey', load: () => study('trailglass', 'survey') },
     { id: 'trailglass-worklight', name: 'Trailglass SRV · work light', load: () => study('trailglass', 'worklight') },
+    { id: 'srv-bay', name: 'SRV · bay assembly', cutaway: true, load: () => study('roverBay') },
   ] },
   { label: 'Buildings and settlements', type: 'building', entries: [
     { id: 'surface-outpost', name: 'Surface Outpost · exterior', load: () => study('surfaceOutpost') },

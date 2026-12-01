@@ -74,13 +74,14 @@ function addFixture(project, room, frame, label, recipeId, point, solid) {
   const rotation = [0, 0, heading - roomYaw];
   const base = addItem(project, 'interior', {
     room: room.id, name: label, position: point, size: recipe.size, material: recipe.material, solid, rotation,
+    roverBody: recipe.roverBody,
   });
   const details = recipe.parts.map((part) => {
     const [x, y, z] = part.offset;
     const tip = sum(xy(point), sum(times(frame.outward, x), times(frame.along, y)));
     return addItem(project, 'interior', {
       room: room.id, name: label + ' ' + part.name, position: [...tip, point[2] + z],
-      size: part.size, material: part.material, solid: false, rotation,
+      size: part.size, material: part.material, solid: false, rotation, roverTire: part.roverTire,
     });
   });
   return [base, ...details];

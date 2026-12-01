@@ -811,16 +811,14 @@ async function importFiles(files) {
     if(!files.length) return;
     const entries=await Promise.all(Array.from(files,async file=>[file.name.replace(/\.json$/i,''),JSON.parse(await file.text())]));
     const lookup=Object.fromEntries(entries);
-    const source=lookup.project || lookup.geometry && {...lookup} || (entries.length===1?entries[0][1]:null);
+    let source=lookup.project || lookup.geometry && {...lookup} || (entries.length===1?entries[0][1]:null);
     if(!source) throw Error('Choose project.json, or geometry.json with optional materials.json and actions.json.');
-    const imported=normalize(source);
-    if(!lookup.project && lookup['editor-wiring']) {
-      const wired=lookup['editor-wiring'];
-      if(wired.format==='space-wanderer-wiring'){
-        imported.nodes=wired.nodes || [];imported.links=wired.links || [];imported.drives=wired.drives || [];
-        imported.components=wired.components || {};
-      }
+    const wired=lookup['editor-wiring'];
+    if(!lookup.project && wired?.format==='space-wanderer-wiring') {
+      source={...source,nodes:wired.nodes || [],links:wired.links || [],drives:wired.drives || [],
+        components:wired.components || {}};
     }
+    const imported=normalize(source);
     confirmReplace(()=>{setProject(imported);setPreviewAddress(null);message('Asset imported');return true;});
   } catch(error) {message(error.message,true);}
 }

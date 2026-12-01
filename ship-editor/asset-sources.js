@@ -1,5 +1,6 @@
 import { baseMesh, roverMesh } from '../src/flight/models.js';
-import { createProject } from './model.js';
+import { addItem, createProject } from './model.js';
+import { addRoverAssembly } from './native.js';
 
 function study(id, name, role) {
   const project = createProject(name);
@@ -28,6 +29,15 @@ export function trailglass(kit) {
     worklight ? 'Trailglass SRV · Work Light' : 'Trailglass SRV · Survey',
     'Six-wheel exploration rover with a rear camera and interchangeable roof kit');
   project.geometry.exterior = meshParts(project, roverMesh(kit));
+  return project;
+}
+
+export function roverBay() {
+  const project = createProject('SRV Bay Assembly');
+  Object.assign(project.geometry.ship, { id: 'srv-bay', role: 'Stowed rover, lift, hatch, and deployment controls' });
+  project.geometry.preview = { interiorOnly: true };
+  const room = addItem(project, 'rooms', { name: 'Rover bay', size: [6, 5, 3] });
+  addRoverAssembly(project, { room, edge: 1 });
   return project;
 }
 

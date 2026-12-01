@@ -420,6 +420,41 @@ export function skiffMesh() {
   return out;
 }
 
+/** One Trailglass tire in meters. Side points toward the exposed hub. */
+export function roverWheelMesh(center = [0, 0, 0], side = 1) {
+  const out = [];
+  const alloy = [144, 155, 157], enamel = [183, 136, 70];
+  const tirePoint = (angle, offset, radius) => [
+    center[0] + Math.cos(angle) * radius,
+    center[1] + side * offset,
+    center[2] + Math.sin(angle) * radius,
+  ];
+  const band = (offset, radius, sides = 32) => Array.from({ length: sides }, (_, i) =>
+    tirePoint(i * 2 * Math.PI / sides, offset, radius));
+  // A continuous round carcass shows through the gaps between rigid tread shoes.
+  loft(out, [band(-.27, .51), band(-.18, .578), band(.19, .578), band(.29, .51)], [40, 45, 50], 'ext');
+  const shoeStart = out.length;
+  const step = 2 * Math.PI / 24;
+  const shoeEdge = (angle) => [
+    tirePoint(angle, -.265, .50),
+    tirePoint(angle, -.185, .64),
+    tirePoint(angle, .20, .64),
+    tirePoint(angle, .285, .50),
+  ];
+  for (let i = 0; i < 24; i++) {
+    const angle = i * step;
+    loft(out, [shoeEdge(angle - .41 * step), shoeEdge(angle + .41 * step)], [87, 97, 101], 'ext');
+  }
+  for (let i = shoeStart; i < out.length; i++) out[i].tag = 'roverTread';
+  const hubStart = out.length;
+  loft(out, [band(.292, .405, 24), band(.317, .368, 24)], [78, 89, 94], 'ext');
+  loft(out, [band(.317, .25, 16), band(.338, .214, 16)], alloy, 'ext');
+  loft(out, [band(.338, .117, 12), band(.35, .098, 12)], enamel, 'ext');
+
+  for (let i = hubStart; i < out.length; i++) out[i].tag = 'roverHub';
+  return out;
+}
+
 // Trailglass SRV, in meters from the chassis origin. The tire bottoms match
 // the 1.3 m ground clearance offset in craft.js.
 const roverCache = new Map();
@@ -469,34 +504,8 @@ export function roverMesh(utility = 'survey') {
     rail([x - .37, side * .89, -.22], center, .09, alloy);
     rail([x + .28, side * .94, -.27], center, .065, dark);
     rail([x - .09, side * 1.08, .02], [x, side * 1.39, -.55], .06, enamel);
-    const tirePoint = (angle, offset, radius) => [
-      x + Math.cos(angle) * radius,
-      center[1] + side * offset,
-      center[2] + Math.sin(angle) * radius,
-    ];
-    const band = (offset, radius, sides = 32) => Array.from({ length: sides }, (_, i) =>
-      tirePoint(i * 2 * Math.PI / sides, offset, radius));
-    const start = out.length;
-    // A continuous round carcass shows through the gaps between rigid tread shoes.
-    loft(out, [band(-.27, .51), band(-.18, .578), band(.19, .578), band(.29, .51)], [40, 45, 50], 'ext');
-    const shoeStart = out.length;
-    const step = 2 * Math.PI / 24;
-    const shoeEdge = (angle) => [
-      tirePoint(angle, -.265, .50),
-      tirePoint(angle, -.185, .64),
-      tirePoint(angle, .20, .64),
-      tirePoint(angle, .285, .50),
-    ];
-    for (let i = 0; i < 24; i++) {
-      const angle = i * step;
-      loft(out, [shoeEdge(angle - .41 * step), shoeEdge(angle + .41 * step)], [87, 97, 101], 'ext');
-    }
-    for (let i = shoeStart; i < out.length; i++) out[i].tag = 'roverTread';
-    loft(out, [band(.292, .405, 24), band(.317, .368, 24)], [78, 89, 94], 'ext');
-    loft(out, [band(.317, .25, 16), band(.338, .214, 16)], alloy, 'ext');
-    loft(out, [band(.338, .117, 12), band(.35, .098, 12)], enamel, 'ext');
     const wheel = { center, steer: x > 0 };
-    for (let i = start; i < out.length; i++) out[i].wheel = wheel;
+    for (const face of roverWheelMesh(center, side)) out.push({ ...face, wheel });
   }
 
   for (const side of [-1, 1]) {

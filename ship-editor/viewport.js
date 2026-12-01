@@ -450,6 +450,50 @@ function compileScene(project, selection, options) {
   return {g,faces,refByIndex,indexOf,anchors,wires,points:scenePoints,bounds:measure(scenePoints)};
 }
 
+function pivotOfFaces(polygons) {
+  let total = 0, weighted = [0, 0, 0];
+  for (const [a, ...rest] of polygons) for (let i = 1; i < rest.length; i++) {
+    const b = rest[i - 1], c = rest[i];
+    const area = Math.hypot(...cross(sub(b, a), sub(c, a)));
+    weighted = add(weighted, mul(add(add(a, b), c), area / 3));
+    total += area;
+  }
+  return total > 0 ? mul(weighted, 1 / total) : null;
+}
+
+function selectionPivot(project, scene, ref) {
+  if (!ref) return null;
+  if (ref.kind === 'rooms') {
+    const room = scene.g.rooms.find((item) => item.id === ref.id);
+    if (room?.outline.length >= 3) {
+      const z = (room.floor + room.ceiling) / 2;
+      const pivot = pivotOfFaces([room.outline.map(([x, y]) => [x, y, z])]);
+      if (pivot) return fitPoint(pivot, scene.g);
+    }
+  }
+  const key = keyOf(ref);
+  const keys = new Set([key]);
+  for (const child of project.components?.[ref.id] || []) keys.add(keyOf(child));
+  if (ref.kind === 'interior') for (const binding of scene.g.nativeBindings || []) {
+    const parts = ref.id === binding.rover ? binding.roverParts : ref.id === binding.lift ? binding.liftParts : [];
+    for (const id of parts || []) keys.add(keyOf({ kind: 'interior', id }));
+  }
+  return pivotOfFaces(scene.faces.filter((face) => keys.has(keyOf(face.ref))).map((face) => face.vertices))
+    || scene.anchors.find((anchor) => keyOf(anchor.ref) === key)?.point
+    || viewPosition(project, scene, ref);
+}
+
+function viewPosition(project, scene, ref) {
+  const position = getTransform(project, ref)?.position;
+  return position ? fitPoint(position, scene.g) : null;
+}
+
+function orbitBasis({ yaw, pitch }) {
+  const forward = [Math.cos(yaw) * Math.cos(pitch), Math.sin(yaw) * Math.cos(pitch), -Math.sin(pitch)];
+  const right = [-Math.sin(yaw), Math.cos(yaw), 0];
+  return [forward, right, cross(forward, right)];
+}
+
 function makeCamera(view,width,height) {
   const [cx,cy,cz] = view.target;
   const focal = Math.min(width,height)*1.24;
@@ -463,14 +507,11 @@ function makeCamera(view,width,height) {
       pan:(dx,dy)=>[-dx/scale,-dy/scale,0],
     };
   }
-  const yaw=view.yaw,pitch=view.pitch;
-  const direction=[Math.cos(yaw)*Math.cos(pitch),Math.sin(yaw)*Math.cos(pitch),-Math.sin(pitch)];
-  const right=[-Math.sin(yaw),Math.cos(yaw),0];
-  const up=cross(direction,right);
+  const [direction,right,up]=orbitBasis(view);
   const position=sub(view.target,mul(direction,view.distance));
   const scale=focal/view.distance;
   return {
-    perspective:true,scale,
+    perspective:true,scale,position,
     direction:(p)=>{
       const ray=sub(p,position);
       return [dot(ray,right),dot(ray,up),dot(ray,direction)];
@@ -606,9 +647,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       view.distance=Math.max(3,dims[0]*height/width,dims[1])*1.65;
     }else{
       const focal=Math.min(width,height)*1.24;
-      const heading=[Math.cos(view.yaw)*Math.cos(view.pitch),Math.sin(view.yaw)*Math.cos(view.pitch),-Math.sin(view.pitch)];
-      const right=[-Math.sin(view.yaw),Math.cos(view.yaw),0];
-      const up=cross(heading,right);
+      const [heading,right,up]=orbitBasis(view);
       let distance=3.5;
       for(const p of scene.points) {
         const q=sub(p,view.target);
@@ -749,6 +788,31 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     e.preventDefault();
   }
 
+  function orbitPivot(camera) {
+    const selected = selectionPivot(project, scene, selection);
+    if (selected && camera.direction(selected)[2] >= NEAR) return selected;
+    const modelFits = scene.points.length && scene.points.every((point) => {
+      const cameraPoint = camera.direction(point);
+      if (cameraPoint[2] < NEAR) return false;
+      const [x, y] = camera.screen(cameraPoint);
+      return x >= 0 && x <= width && y >= 0 && y <= height;
+    });
+    if (modelFits) return midpoint(scene.bounds.lo, scene.bounds.hi);
+    const depth = context.depth[Math.floor(height / 2) * width + Math.floor(width / 2)];
+    if (!Number.isFinite(depth) || depth < NEAR) return view.target;
+    return add(camera.position, mul(orbitBasis(view)[0], depth));
+  }
+
+  function orbit(pivot, dx, dy) {
+    // Rotate the camera and its look target together so the pivot stays on
+    // the same screen pixel even when the selected object is off center.
+    const offset = sub(view.target, pivot);
+    const relative = orbitBasis(view).map((axis) => dot(offset, axis));
+    view.yaw += dx * .008;
+    view.pitch = clamp(view.pitch + dy * .007, -1.39, 1.43);
+    view.target = orbitBasis(view).reduce((point, axis, i) => add(point, mul(axis, relative[i])), pivot);
+  }
+
   function move(e){
     if(!pointer || e.pointerId!==pointer.id) return;
     const p=xy(e),dx=p[0]-pointer.start[0],dy=p[1]-pointer.start[1];
@@ -778,8 +842,11 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       const dx=p[0]-pointer.last[0],dy=p[1]-pointer.last[1];
       if(pointer.pan || view.mode==='deck') view.target=add(view.target,camera.pan(dx,dy));
       else{
-        view.yaw+=dx*.008;
-        view.pitch=clamp(view.pitch+dy*.007,-1.39,1.43);
+        if(first) {
+          build();
+          pointer.pivot=orbitPivot(makeCamera(view,width,height));
+        }
+        orbit(pointer.pivot,dx,dy);
       }
       schedule();
     }
@@ -846,9 +913,9 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     focus(ref){
       if(!project) return;
       build();
-      const position=getTransform(project,ref)?.position;
+      const position=selectionPivot(project,scene,ref);
       if(position){
-        view.target=fitPoint(position,scene.g);
+        view.target=position;
         const part=scene.g[ref.kind]?.find((value)=>value.id===ref.id);
         const bounds=measure(part ? boxPoints(part) : []);
         const span=Math.hypot(...sub(bounds.hi,bounds.lo));

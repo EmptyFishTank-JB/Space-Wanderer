@@ -1,6 +1,7 @@
 // The editor keeps its source proposal and the draft transforms separate.
 // Baking produces native, world-space proposal geometry without mutating either.
 import { starterMaterials } from './surfaces.js';
+import { roverMesh, roverWheelMesh } from '../src/flight/models.js';
 
 const FORMAT = 'space-wanderer-editor';
 const VERSION = 1;
@@ -33,6 +34,31 @@ const unique = (id, used) => {
 export const refKey = ({kind,id}) => kind+':'+id;
 
 const palette = starterMaterials;
+let tireMesh;
+
+function wheelPanels(box, side) {
+  tireMesh ??= roverWheelMesh();
+  const middle = midpoint(box.slice(0, 3), box.slice(3));
+  const [length, width, height] = sub(box.slice(3), box.slice(0, 3));
+  const radiusScale = Math.min(length, height) / 1.28;
+  return tireMesh.map(({ pts, tag }) => ({
+    tag,
+    vertices: pts.map(([x, y, z]) => [
+      middle[0] + x * radiusScale,
+      middle[1] + side * (y - .04) * width / .62,
+      middle[2] + z * radiusScale,
+    ]),
+  }));
+}
+
+function roverBodyPanels(box, profile, paint) {
+  const middle = midpoint(box.slice(0, 3), box.slice(3));
+  return roverMesh().filter((face) => !face.wheel).map(({ pts, c, kind }) => {
+    const material = kind === 'glass' ? 'glass' : kind === 'lamp' ? 'light'
+      : c[0] === 183 ? paint : c[0] >= 140 ? 'steel' : 'graphite';
+    return { material, vertices: pts.map((point) => plus(middle, plus(scaled(point, profile.scale), [0, 0, profile.z]))) };
+  });
+}
 
 function actionPack(value) {
   if (value?.actions) return clone(value);
@@ -404,7 +430,7 @@ export function addItem(project, kind, options = {}) {
       value.room = r.id;
       value.solid = options.solid !== false;
     }
-    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface']) {
+    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface','roverTire','roverBody']) {
       if (options[attr] !== undefined) value[attr] = clone(options[attr]);
     }
     base = {position:p,rotation:options.rotation,scale:options.scale};
@@ -646,6 +672,26 @@ export function bakeGeometry(project,{shapeOnly=false} = {}) {
         if (coat.material) next.material = coat.material;
       }
       if (kind === 'exterior' && sealedOuter.has(p.id)) next.material = defaultMaterial(project,'graphite');
+      const body = next.roverBody;
+      const tire = next.roverTire === -1 || next.roverTire === 1;
+      if (next.box && (tire || Number.isFinite(body?.scale) && body.scale > 0 && Number.isFinite(body.z))) {
+        const panels = tire ? wheelPanels(next.box, next.roverTire) : roverBodyPanels(next.box, body, next.material);
+        const collisionBox = next.solid ? bounds(corners(next.box).map((v) => rounded(t.apply(v)))).flat() : null;
+        delete next.box;
+        delete next.roverTire;
+        delete next.roverBody;
+        const faces = panels.map(({ tag, vertices, material }, i) => {
+          const id = i === 0 ? p.id : unique(p.id + '-panel-' + (i + 1), reserved);
+          reserved.add(id);
+          const finish = material || (tag === 'roverHub' ? 'steel' : tag === 'roverTread' ? 'graphite' : next.material);
+          const collision = i === 0 && collisionBox;
+          return { ...next, id, editorId: p.id, depth: 0, solid: Boolean(collision),
+            ...(collision ? { collisionBox } : {}),
+            material: coat?.material || finish, vertices: vertices.map((v) => rounded(t.apply(v))) };
+        });
+        expandedParts.set(p.id, faces.map((f) => f.id));
+        return faces;
+      }
       if (t.identity) return [next];
       if (next.facing) next.facing = rounded(t.apply(next.facing));
       if (Array.isArray(next.vertices)) {

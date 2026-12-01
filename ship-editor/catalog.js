@@ -1,5 +1,8 @@
 /** Dimensions and relative offsets are meters in the ship’s local X, Y, Z axes. */
 const accent = (name, offset, size, material) => ({ name, offset, size, material, solid: false });
+const roverScale = .42;
+const roverOriginZ = .056;
+const tireDiameter = 1.28 * roverScale;
 
 export const catalog = [
   {
@@ -122,14 +125,13 @@ export const catalog = [
   },
   {
     id: 'srv-rover', name: 'SRV rover', category: 'Equipment',
-    description: 'A compact surface rover with a forward cabin and six tires.',
-    kind: 'interior', size: [2.7, 1.55, 0.65], material: 'teal', wireType: 'equipment',
+    description: 'Trailglass survey rover with wraparound glazing, suspension links, and six segmented tires.',
+    kind: 'interior', size: [2.75, 1.55, 0.65], material: 'teal', wireType: 'equipment',
+    roverBody: { scale: roverScale, z: roverOriginZ },
     parts: [
-      accent('Cabin', [0.51, 0, 0.50], [1.12, 1.13, 0.46], 'enamel'),
-      accent('Front windscreen', [1.082, 0, 0.55], [0.035, 0.90, 0.23], 'glass'),
-      accent('Rear equipment rack', [-0.92, 0, 0.40], [0.58, 1.23, 0.18], 'graphite'),
-      ...[-1, 0, 1].flatMap((x) => [-0.82, 0.82].map((y) =>
-        accent('Rover tire', [0.86 * x, y, -0.23], [0.53, 0.25, 0.52], 'rubber'))),
+      ...[-2.4, -.35, 2.35].flatMap((x) => [-1, 1].map((side) =>
+        ({ ...accent('Rover tire', [x * roverScale, side * 1.58 * roverScale, roverOriginZ - .66 * roverScale],
+          [tireDiameter, .62 * roverScale, tireDiameter], 'rubber'), roverTire: side }))),
     ],
   },
   {
