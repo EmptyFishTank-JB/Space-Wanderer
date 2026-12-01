@@ -655,7 +655,7 @@ The ship's messages (what a button did, what just happened) show in the upper
 left, under where you are, clear of the middle of the view; the flags go on
 below them.
 
-**The dashboard** (a ship, in the cockpit and the chase view): the
+**The dashboard** (a ship, in the cockpit and the chase view; the rover too, its speed over the ground on the arc, its own hologram and no shield rings, the roof kit's word among the flags): the
 instruments sit along the foot of the view on a dark band, as a ship's
 console has them. In the middle is the radar. Each contact stands on a stem
 from where it is on the radar's plane up (or down) to where it is: ships as

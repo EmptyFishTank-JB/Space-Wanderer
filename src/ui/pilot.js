@@ -43,7 +43,7 @@ import { kitOf, buyFoot } from '../walk/fight.js';
 import { siteRunner } from './infiltrate.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
-import { drawRoverCab, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
+import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
@@ -61,7 +61,7 @@ import { getSystem } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
-import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh } from '../flight/models.js';
+import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, roverMesh } from '../flight/models.js';
 import { shipModel } from '../render/hull3d.js';
 import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
 import { say } from '../aliens/speech.js';
@@ -2525,6 +2525,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
     }
+    if (c.kind === 'rover') { o.holo = holoOf('own:rover', roverMesh()); o.roverLine = roverStatus(c, roverLift(c)); } // (the rover's dashboard has its hologram too)
     if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
     if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;

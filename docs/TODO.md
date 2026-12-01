@@ -114,7 +114,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [x] The X-hold wheel: on a narrow screen the bumpers' labels run into each other (the fire groups' "previous"
       and "next"); wrap or shorten them. *(done, untested)*
 - [x] The target's hologram as big as your ship's where the screen has room. *(done, untested)*
-- [ ] The dashboard for the rover (it keeps the old layout: bars down the left, the throttle on the right).
+- [x] The dashboard for the rover (it keeps the old layout: bars down the left, the throttle on the right). *(done, untested)*
 - [x] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
       supercruise drops you out. *(done, untested)*
 - [x] Bolder shield ripples, if they read too faint in play. *(done, untested)*

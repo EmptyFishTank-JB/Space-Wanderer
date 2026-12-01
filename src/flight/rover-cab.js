@@ -18,6 +18,12 @@ function panel(ctx, color, points) {
   ctx.fill();
 }
 
+/** What the rover's roof kit says, for the HUD: the survey kit the lift's distance and bearing, the work kit its light. */
+export function roverStatus(rover, lift) {
+  const fit = roverUtility(rover.roverUtility);
+  if (fit !== 'survey') return rover.lights === false ? 'WORK LIGHT OFF' : 'WORK LIGHT ON';
+  return `LIFT ${Math.round(lift.distance)} M · ${String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0')} DEG`;
+}
 export function drawRoverCab(ctx, rear, rover, lift, swapKey) {
   ctx.save();
   // A thin header and two swept pillars leave the sides and low center open.
@@ -37,12 +43,8 @@ export function drawRoverCab(ctx, rear, rover, lift, swapKey) {
   ctx.drawImage(rear, 251, 132, 63, 32);
   const ink = [136, 228, 196];
   text(ctx, 'AFT CAMERA', 255, 125, ink);
-  text(ctx, 'TRAILGLASS', 12, 161, ink);
-  const fit = roverUtility(rover.roverUtility);
-  const metres = Math.round(lift.distance);
-  const bearing = String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0');
-  const status = fit === 'survey' ? `LIFT ${metres}M / ${bearing} DEG` : rover.lights === false ? 'WORK LIGHT OFF' : 'WORK LIGHT ON';
-  text(ctx, status, 12, 170, ink);
+  // (what the roof kit says, the lift's distance and bearing or the work light, is on the HUD's flags: the dashboard has
+  // the console's foot now)
   if (lift.canSwap) text(ctx, `${swapKey} SWAP ROOF KIT`, 126, 171, [239, 181, 111]);
   ctx.restore();
 }

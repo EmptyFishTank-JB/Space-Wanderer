@@ -174,3 +174,12 @@ test('a ship on the radar is a triangle pointing up, whichever way it faces', ()
   assert.deepEqual(a, b); assert.deepEqual(a, c);
   assert.ok(a[0][1] < a[1][1] && a[0][1] < a[2][1], 'the point at the top');
 });
+
+test('the rover has the dashboard too: its speed over the ground, no shield', () => {
+  const rover = { kind: 'rover', mode: 'ground', f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], v: [0.02, 0, 0], speedRover: 0.02, spec: { vmax: 0.025 }, throttle: 0, hull: 0.8, fuel: 1, heat: 0 };
+  const { ctx, rects } = recorder();
+  dashboard(ctx, { cam, blips: [], radarK: 1 }, rover, null, [0, 0, 0], 0);
+  const lit = rects.filter((r) => r.c === 'rgb(255,190,110)' && r.w === 2 && r.h === 2).length; // (the speed arc's lit dots)
+  assert.ok(lit > 20, `most of the arc lit at 0.8 of its top speed: ${lit}`);
+  assert.ok(!rects.some((r) => r.c === rgb([140, 190, 255]) && r.w === 1 && r.h === 1 && r.y > 140), 'no shield rings');
+});

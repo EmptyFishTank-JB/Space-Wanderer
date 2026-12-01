@@ -512,9 +512,9 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       if (isTarget(b.p)) chevrons(qx, top);
     }
   }
-  // ── its speed, round the radar's right side: from about five o'clock up to one ──
-  const speed = c.mode === 'super' ? c.sc : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
-  const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
+  // ── its speed, round the radar's right side: from about five o'clock up to one (the rover's over the ground) ──
+  const rover = c.kind === 'rover', speed = c.mode === 'super' ? c.sc : rover ? Math.abs(c.speedRover || 0) : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
+  const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : rover ? (c.speedRover || 0) / ((c.spec && c.spec.vmax) || 0.025) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
   const ARC0 = Math.PI * 0.32, ARC1 = -Math.PI / 3; // (screen angles: y down, so the top is −π/2; one o'clock is −π/3)
   const at = (k) => { const a = ARC0 + k * (ARC1 - ARC0); return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
   const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' ? BLUE : [255, 190, 110];
@@ -528,7 +528,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     const M = 72, z0 = Math.round((zone[0] / 1.1) * M), z1 = Math.round((zone[1] / 1.1) * M);
     for (let i = z0; i <= z1; i++) { const [x, y] = at2(i / M); rect(ctx, BLUE, Math.round(x), Math.round(y), 2, 1, 0.85); }
   }
-  { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); }
+  if (!rover) { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); } // (the throttle's mark; the rover drives on the stick)
   const sp = fmtSpeed(speed), [sx0, sy0] = at(1);
   text(ctx, sp, Math.round(sx0 + 3), Math.round(sy0 - 7), scol);
   if (c.boostT > 0) text(ctx, 'BOOST', Math.round(sx0 + 7 + textWidth(sp)), Math.round(sy0 - 7), AMBER);
@@ -552,17 +552,19 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   pixelEllipseFill(ctx, [0, 10, 24], hx + hw / 2, hy + hh / 2, hw / 2 + 1, hh / 2, 0.5);
   // your hull, seen from behind and above, tipped the way it's turning (and level again as the turn ends); the shield
   // round it as it is, struck where it's struck
-  const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1);
+  const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1), shielded = c.shield !== undefined; // (the rover has none)
   if (o.holo && o.holo.polys) {
     // (the hull a little smaller than its place, so the shield has room round it)
     const tilt = ownTilt(c.rot, c.spec && c.spec.rates), iw = Math.round(hw * 0.62), ih = Math.round(hh * 0.62), ix = hx + Math.round((hw - iw) / 2), iy = hy + Math.round((hh - ih) / 2);
     const cv = holoView(o.holo.id, o.holo.polys, tilt, OWN_VIEW, iw, ih, [120, 200, 255]);
     ctx.drawImage(cv, ix, iy);
-    if (cv.holo) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
+    if (cv.holo && shielded) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
   }
   // the shield's strength: three rings round it, the outer fading first as it's depleted, filling back from the inner
-  shieldRings(shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, hx + hw / 2, hy + hh / 2, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
-  { const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 11, shield <= 0 ? RED : BLUE); }
+  if (shielded) {
+    shieldRings(shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, hx + hw / 2, hy + hh / 2, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
+    const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 11, shield <= 0 ? RED : BLUE);
+  } else pixelEllipse(ctx, DASH, hx + hw / 2, hy + hh / 2, hw / 2 + 2, hh / 2 + 1, 0.35);
   const hl = `${Math.round(clamp01(c.hull ?? 1) * 100)}%`;
   text(ctx, hl, Math.round(hx + hw / 2 - textWidth(hl) / 2), H - 7, (c.hull ?? 1) < 0.3 ? RED : (c.hull ?? 1) < 0.6 ? AMBER : GREEN);
   x = hx + hw + 10;
@@ -645,7 +647,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
 export function drawHud(ctx, o) {
   const { scene, craft: c, cam, t } = o;
   const W0 = o.craftWorld;
-  const dash = c.kind === 'ship'; // a ship has the dashboard along the foot; the rover and the suit keep the old layout
+  const dash = c.kind === 'ship' || c.kind === 'rover'; // a ship and the rover have the dashboard along the foot; the suit keeps the old layout
   // the constellations' names, faint, under their figures on the sky (under everything else the HUD draws)
   for (const fg of o.figures || []) {
     const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
@@ -654,7 +656,7 @@ export function drawHud(ctx, o) {
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
   const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
-  const head = c.kind === 'suit' ? 'ON FOOT' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
+  const head = c.kind === 'suit' ? 'ON FOOT' : c.kind === 'rover' ? 'ROVER' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
   const lines = [head, String(where).toUpperCase().slice(0, 40)];
   const w = Math.max(...lines.map(textWidth)) + 6;
   box(ctx, 2, 2, w, 17);
@@ -694,6 +696,7 @@ export function drawHud(ctx, o) {
   if (c.off && c.off.weapons) flags.push(['WEAPONS OFF', DIM]);
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
   if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
+  if (o.roverLine) flags.push([o.roverLine, GREEN]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + msgH + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + msgH + i * 9, col); });
   // fuel and hull
   let by0 = 22 + msgH + flags.length * 9;
