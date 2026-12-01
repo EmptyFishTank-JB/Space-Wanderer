@@ -105,8 +105,8 @@ Their buttons are on the Controls screen already where noted; pressing them says
       holstering, the previous grenade type, the flashlight, the suit's shield on and off, energy cells, the tools
       (energy link, profile analyser, genetic sampler) and their modes, the mission help panel, the access panel,
       comms and the galaxy map on foot, emotes.
-- [ ] **Exploration:** the full-spectrum scanner's zoom, targeting a signal and its help; surface mapping probes
-      (mapping is by orbit now).
+- [x] **Exploration:** the full-spectrum scanner's zoom, targeting a signal and its help. *(done, untested)*
+- [ ] **Exploration:** surface mapping probes (mapping is by orbit now).
 
 ## Flight and HUD
 

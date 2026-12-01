@@ -647,18 +647,35 @@ export function drawFss(ctx, F) {
     if (f.label) text(ctx, `${f.label.toUpperCase()}${f.level >= 2 ? ' · MAPPED' : ''}`, vx + 4, vy + vh - 8, f.level >= 2 ? GREEN : DIM);
   } else text(ctx, 'TUNE TO A SIGNAL', vx + vw / 2 - textWidth('TUNE TO A SIGNAL') / 2, vy + 46, DIM);
   if (F.prog > 0) { rect(ctx, DIM, vx, vy + vh + 2, vw, 2, 0.3); rect(ctx, AMBER, vx, vy + vh + 2, vw * F.prog, 2, 0.9); }
-  // the band: each world's signal along it, the tuner's needle
-  const bx = 12, bw = W - 24, by = 150;
+  // the band: each world's signal along it, the tuner's needle; zoomed, the band narrowed round the tuner (its ticks
+  // marking the whole band's twentieths, as far apart as the zoom makes them)
+  const bx = 12, bw = W - 24, by = 150, z = F.zoom || 1, lo = Math.max(0, Math.min(1 - 1 / z, F.tune - 0.5 / z)), X = (a) => bx + (a - lo) * z * bw;
   rect(ctx, [20, 34, 44], bx, by - 18, bw, 22, 0.9);
-  for (let k = 0; k <= 20; k++) rect(ctx, DIM, bx + (bw * k) / 20, by + 1, 1, k % 5 ? 2 : 4, 0.5);
+  for (let k = 0; k <= 20; k++) { const x = X(k / 20); if (x >= bx - 0.5 && x <= bx + bw + 0.5) rect(ctx, DIM, Math.round(x), by + 1, 1, k % 5 ? 2 : 4, 0.5); }
   if (F.honked) for (const g of F.signals) {
-    const x = Math.round(bx + g.at * bw);
-    rect(ctx, g.level ? g.c : mix(g.c, [80, 90, 100], 0.5), x - 1, by - g.h, 3, g.h, g.level ? 1 : 0.8);
+    const x = Math.round(X(g.at));
+    if (x < bx || x > bx + bw) continue;
+    const w = Math.max(3, Math.min(9, Math.round(z)));
+    rect(ctx, g.level ? g.c : mix(g.c, [80, 90, 100], 0.5), x - Math.floor(w / 2), by - g.h, w, g.h, g.level ? 1 : 0.8);
     if (g.level >= 2) px(ctx, GREEN, x, by - g.h - 2);
   }
-  const nx = Math.round(bx + F.tune * bw);
+  const nx = Math.round(X(F.tune));
   rect(ctx, WHITE, nx, by - 18, 1, 24, 0.9); rect(ctx, WHITE, nx - 2, by - 19, 5, 1);
+  if (z > 1.05) { const zl = `ZOOM ${z.toFixed(1)}X`; text(ctx, zl, bx + bw - textWidth(zl), by - 26, AMBER); }
   text(ctx, sep(F.hint), 4, H - 9, DIM);
+  // the help: what each control does, over the viewer
+  if (F.help && F.keys) {
+    const K = F.keys, ls = [
+      'THE FULL-SPECTRUM SCANNER',
+      `${K.resolve}: THE DISCOVERY SCAN, ONCE A SYSTEM, THEN`, 'RESOLVE THE SIGNAL TUNED (HOLD STEADY ON IT)',
+      `${K.tune}: TUNE ALONG THE BAND, SLOWER NEAR A SIGNAL`, `${K.zoom}: ZOOM THE BAND OUT, IN, FOR FINER TUNING`,
+      `${K.target}: TARGET THE SIGNAL TUNED, ONCE RESOLVED`, 'A RESOLVED WORLD SELLS AS DATA AT A STATION.', 'A CLOSE PASS OVER IT MAPS IT, FOR MORE.',
+      `${K.help}: THIS HELP  ${K.close}: CLOSE`,
+    ];
+    const hw = Math.max(...ls.map(textWidth)) + 10, hx = Math.round(W / 2 - hw / 2), hy = 22;
+    rect(ctx, [4, 10, 16], hx, hy, hw, ls.length * 8 + 6, 0.95);
+    ls.forEach((l, i) => text(ctx, l, hx + 5, hy + 4 + i * 8, i ? WHITE : GREEN));
+  }
 }
 
 /**

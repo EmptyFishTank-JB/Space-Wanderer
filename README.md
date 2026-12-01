@@ -920,7 +920,10 @@ The boards also carry work for the new trades, three more jobs a board:
 Exploration: `'` (Y+RB on the controller) opens the full-spectrum scanner
 in flight. Space (A) sends the discovery scan, and the system's worlds show
 as signals along a band; tune the needle onto one (A/D, the left stick) and
-Space resolves it, naming the world and what it is. A close pass low over a
+Space resolves it, naming the world and what it is. Q/E (the triggers) zoom
+the band in round the needle for finer tuning; T (X) targets the signal tuned
+once it's resolved, to fly to; H (Y) shows the scanner's help. Its controls
+have their own SCANNER page on the Controls screen. A close pass low over a
 world (within about half its radius, a few seconds) maps it in detail. The
 data is kept until you sell it at a station's CARTOGRAPHICS tab: rare
 worlds pay most (an earth-like above all), a mapped world several times its

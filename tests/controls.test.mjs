@@ -359,3 +359,13 @@ test('the wheel\'s labels keep to the screen and clear of each other, however na
     for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!inside(boxes[i], boxes[j]), `${2 * cx} wide: ${JSON.stringify(boxes[i])} and ${JSON.stringify(boxes[j])}`);
   }
 });
+
+test('the scanner has its own page of controls, clear of each other', async () => {
+  const { PLACES, AXES: AX } = await import('../src/ui/controls.js');
+  assert.ok(PLACES.some(([id]) => id === 'fss'));
+  loadControls(new MemoryStorage());
+  for (const id of ['fss.resolve', 'fss.close', 'fss.target', 'fss.help']) assert.ok(controls.bind[id], id);
+  const bs = ['fss.resolve', 'fss.close', 'fss.target', 'fss.help'].map((id) => JSON.stringify(controls.bind[id]));
+  assert.equal(new Set(bs).size, bs.length, 'each its own button');
+  for (const id of ['fss.tune', 'fss.zoomIn', 'fss.zoomOut']) assert.ok(AX.some((a) => a.id === id), id);
+});

@@ -22,7 +22,7 @@ const B = BTN;
 const k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
 
 /** The places, in the order the Controls screen shows them. */
-export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['map', 'GALAXY MAP'], ['menu', 'MENUS']];
+export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['map', 'GALAXY MAP'], ['fss', 'SCANNER'], ['menu', 'MENUS']];
 /** Whether a controls page is on foot (its invert Y the first-person one). */
 const onFoot = (ui) => ['walk', 'suit'].includes(PLACES[ui.place][0]);
 
@@ -89,6 +89,9 @@ export const ACTIONS = [
   ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
   ['map.bookmark', 'map', 'Bookmark the picked star (again: off)', k(B.RS)], ['map.bookmarks', 'map', 'The bookmarks', k(B.Y, B.LEFT)],
   ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)], ['map.search', 'map', 'Search for a system by name', k(B.Y, B.UP)],
+  // the full-spectrum scanner (Elite's FSS): resolve, close, target what's resolved, its help; zoom and tune on the triggers and the stick
+  ['fss.resolve', 'fss', 'Discovery scan, then resolve the signal tuned', k(B.A)], ['fss.close', 'fss', 'Close the scanner', k(B.B)],
+  ['fss.target', 'fss', 'Target the signal tuned (once resolved)', k(B.X)], ['fss.help', 'fss', 'The scanner\'s help', k(B.Y)],
 
   ['menu.up', 'menu', 'Up', k(B.UP)], ['menu.down', 'menu', 'Down', k(B.DOWN)], ['menu.left', 'menu', 'Left', k(B.LEFT)], ['menu.right', 'menu', 'Right', k(B.RIGHT)],
   ['menu.choose', 'menu', 'Choose', k(B.A)], ['menu.back', 'menu', 'Back', k(B.B)], ['menu.tabNext', 'menu', 'Next tab', k(B.RB)], ['menu.tabPrev', 'menu', 'Previous tab', k(B.LB)],
@@ -105,6 +108,7 @@ export const AXES = [
   ['suit.moveX', 'suit', 'Walk: sideways', 'LX'], ['suit.moveY', 'suit', 'Walk: forward, back', 'LY'], ['suit.lookX', 'suit', 'Look: left, right', 'RX'], ['suit.lookY', 'suit', 'Look: up, down', 'RY', true],
   ['map.moveX', 'map', 'Move: sideways', 'LX'], ['map.moveY', 'map', 'Move: forward, back', 'LY'], ['map.orbitX', 'map', 'Turn round the middle', 'RX'], ['map.orbitY', 'map', 'Tilt', 'RY', true],
   ['map.zoomIn', 'map', 'Zoom in', 'RT'], ['map.zoomOut', 'map', 'Zoom out', 'LT'],
+  ['fss.tune', 'fss', 'Tune along the band', 'LX'], ['fss.zoomIn', 'fss', 'Zoom the band in', 'RT'], ['fss.zoomOut', 'fss', 'Zoom the band out', 'LT'],
 ].map(([id, place, label, def, y = false, inv = false]) => ({ id, place, label, def, y, inv }));
 
 /**
