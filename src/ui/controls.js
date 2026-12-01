@@ -64,7 +64,7 @@ export const ACTIONS = [
   ['suit.nav', 'suit', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['suit.sysmap', 'suit', 'System map', k(B.X, B.RB)], ['suit.help', 'suit', 'Help', k(B.X, B.UP)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', k(B.BACK)],
   ['suit.nv', 'suit', 'Night vision on, off', k(B.Y, B.LEFT)],
 
-  ['map.choose', 'map', 'Pick the star in the middle (again: set the jump)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
+  ['map.choose', 'map', 'Pick the star in the middle (again, held: plot or clear its route)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
   ['map.filters', 'map', 'The filters: which stars show', k(B.RB)], ['map.route', 'map', 'Route settings: economical or fastest', k(B.LB)],
   ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],

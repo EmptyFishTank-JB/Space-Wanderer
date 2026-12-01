@@ -1059,6 +1059,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
+    holdStep();
     const cam = panel.cam;
     if (!cam) return;
     // Elite's keys: WASD over the plane, R and F (or Space and C) up and down, Q and E turn, T and G tilt
@@ -1084,15 +1085,44 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     else if (cam.distTarget) { const lr = Math.log(cam.distTarget / cam.dist); cam.dist *= Math.exp(lr * k); if (Math.abs(lr) < 0.01) { cam.dist = cam.distTarget; cam.distTarget = null; } }
   }
   /** Pick the star nearest a point on the map (the middle, for the controller); picked already, it's the jump. */
-  function mapPick(x, y) {
+  /** The star drawn nearest a point on the galaxy map (within 12 units), or null. */
+  function starAt(x, y) {
     const list = panel.gal ? panel.gal.stars : [];
     let best = null, bd = 12;
     for (const s of list) if (s.at && !s.hidden) { const d = Math.hypot(s.at[0] - x, s.at[1] - y); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  /** A press on the galaxy map (src: what pressed: 'pad', 'mouse', 'key'): a star picked, or on the one picked, a hold begun. */
+  function mapPick(x, y, src = 'pad') {
+    const best = starAt(x, y);
     if (!best) return say('No star there', 1.2);
-    if (panel.selId === best.id) { if (!best.lines) Object.assign(best, starLines({ ...best.raw, d: best.d, fuel: best.fuel, reach: best.reach })); setJump(best); }
+    if (panel.selId === best.id) return startHold(best, src);
     panel.selId = best.id;
     panel.stepFrom = null;
     centerOn(best); // the camera glides to the picked star, the crosshair onto it
+  }
+  /** How long a press is held on the picked star to plot a route to it, or to clear the one there (s). */
+  const HOLD_S = 1;
+  /** Begin holding on the picked star: plotting a route to it, or clearing the route that goes there. */
+  function startHold(s, src) {
+    if (!s) return;
+    if (s.id === session.scene.sys.id) return say('You are here', 1.2);
+    const action = session.route && session.route.to === s.id ? 'clear' : 'plot';
+    panel.hold = { id: s.id, t0: now(), src, action, k: 0, done: false };
+  }
+  /** The hold, each frame: let go early and nothing happens; held its second, the route is plotted (or cleared). */
+  function holdStep() {
+    const h = panel.hold;
+    if (!h) return;
+    const still = h.src === 'pad' ? cheld('map.choose') : h.src === 'mouse' ? !!panel.mouseHeld : keys.has('Enter');
+    if (!still) { panel.hold = null; return; }
+    if (h.done) return;
+    h.k = Math.min(1, (now() - h.t0) / HOLD_S);
+    if (h.k < 1) return;
+    h.done = true;
+    const s = panel.gal && panel.gal.stars.find((x) => x.id === h.id);
+    if (h.action === 'clear') clearRoute();
+    else if (s) { if (!s.lines) Object.assign(s, starLines({ ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach })); setJump(s); sound.play('beep', { k: 0.8 }); }
   }
   /** Out of the tunnel into the new system: near its star, in supercruise, from the side you came. */
   function arrive(dest) {
@@ -2460,12 +2490,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       panel.gal = galaxyData();
       panel.gal.t = session.t;
       panel.gal.marks = bookmarkedSystems(profile);
+      panel.gal.hold = panel.hold && !panel.hold.done ? { id: panel.hold.id, k: panel.hold.k, action: panel.hold.action } : null;
+      {
+        const sel = panel.gal.stars[panel.sel], hk = pad.connected ? labelOf('map.choose') : 'ENTER';
+        panel.gal.selHint = sel && sel.id !== session.scene.sys.id ? `HOLD ${hk}: ${session.route && session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;
+      }
       panel.gal.clearKey = pad.connected ? labelOf('map.clearRoute') : 'X';
       panel.gal.fp = panel.fp ? filterPanel() : null;
       panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
       panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filters')} FILTER  ${L('map.route')} ROUTE SET  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (AGAIN: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filters')} FILTER  ${L('map.route')} ROUTE SET  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK, HOLD AGAIN: ROUTE  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
@@ -2880,7 +2915,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         const at = order.indexOf(panel.sel), next = list[at < 0 ? order[0] : order[(at + (k === 'ArrowDown' ? 1 : order.length - 1)) % order.length]];
         panel.selId = next.id;
         centerOn(next);
-      } else if (k === 'Enter' && list[panel.sel]) { const s = list[panel.sel]; if (!s.lines) Object.assign(s, starLines(s.raw, s.d, s.fuel, s.reach)); setJump(s); }
+      } else if (k === 'Enter' && list[panel.sel]) startHold(list[panel.sel], 'key'); // (held a second: the route)
       else if (k === 'Escape' || k === '3') panel = null;
       else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; cam.distTarget = 10; panel.stepFrom = null; say('The map: back to where you are', 1.2); }
       else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; }
@@ -3110,7 +3145,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       }
       if (ctap('map.bookmark')) panelKey('b');
       if (ctap('map.clearRoute')) clearRoute();
-      if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]));
+      if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'pad');
       if (cnav('menu.up')) panelKey('ArrowUp');
       if (cnav('menu.down')) panelKey('ArrowDown');
       if (ctap('map.jump')) { panel = null; command('jump'); return; }
@@ -3501,6 +3536,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
       const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect()); // (the maps are laid out on the whole layer)
+      panel.mouseHeld = true;
+      if (x < UI.UW - 106 || document.pointerLockElement === canvas) {
+        // pressed on the picked star (or, the pointer captured, with it in the middle): held, its route
+        const at = document.pointerLockElement === canvas ? ((panel.gal && panel.gal.center) || [106, 96]) : [x, y], s = starAt(at[0], at[1]);
+        if (s && s.id === panel.selId) { startHold(s, 'mouse'); return; }
+      }
       const rs = panel.rs && panel.gal && panel.gal.rs;
       if (rs && rs.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
         const b = rs.boxes.find((o) => y >= o.y0 && y < o.y1);
@@ -3537,6 +3578,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   });
   window.addEventListener('pointerup', (e) => {
     drag = null; optDrag = false;
+    if (panel) panel.mouseHeld = false;
     if (panel && panel.kind === 'map' && panel.cdrag) {
       const d = panel.cdrag; panel.cdrag = null;
       if (d.moved < 3 && panel.items && !panel.focus) {
@@ -3558,7 +3600,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (panel && panel.kind === 'galaxy' && panel.drag) {
       const d = panel.drag; panel.drag = null;
-      if (d.moved < 4) { if (d.locked) mapPick(...((panel.gal && panel.gal.center) || [106, 96])); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.x, q.y); } }
+      if (d.moved < 4) { if (d.locked) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'mouse'); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.x, q.y, 'mouse'); } }
     }
   });
   canvas.addEventListener('wheel', (e) => {

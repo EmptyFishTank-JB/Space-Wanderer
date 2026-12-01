@@ -541,6 +541,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The chart moves about: drag it, the right stick, or Shift and the arrows; picking with the arrows brings the pick back into view.
 - The D-pad held in a menu or a list (or the left stick held over): one step, then after half a second a step every tenth of a second. Only what reads lists takes the repeats, so power to the systems and the combos never repeat.
 
+### The galaxy map: your stem, and routes held to plot (2026-12-01)
+
+- Your own system stands on its stem to the grid like every star, its foot ringed.
+- A route is plotted by holding: the first press picks a system, and a second held a second on it (A, the mouse button or Enter) plots the route, a ring filling round the star as it's held; held on the star the route goes to, the ring fills red and clears it. Let go early and nothing happens.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

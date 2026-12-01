@@ -602,7 +602,7 @@ lives there and whether it can be scooped.
 | the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB (D-pad, A, B) |
 | route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | LB (D-pad, A, B) |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
-| plot a route (its first hop the jump), clear it (and its jump) | `Enter`, `X` | A twice, Y+D-DOWN |
+| plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
 | back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
@@ -611,7 +611,8 @@ lives there and whether it can be scooped.
 Invert Y flips the turning too. Picking a star (a click, A, or ↑ ↓) glides
 the map to center on it, so the crosshair in the middle sits on it, and back
 to you takes you home the same way. The picked star stays marked however far
-you move the map from it. Inhabited stars wear a
+you move the map from it. Your own system stands on its stem to
+the plane like every star, its foot ringed on the grid. Inhabited stars wear a
 turning ring of their faction's color (a wider one with a station), and the
 names of the stars in jump range show, inhabited first. The header gives the
 coordinates of the map's middle, and the grid's lines are labeled with theirs
@@ -649,9 +650,11 @@ government, security, economy and population, the minor factions that share
 it with their influence and state (the controlling one starred), its worlds,
 its station and settlement, and whether it can be scooped.
 
-`Enter` (A twice on the controller) plots a route to the picked star, one jump
-or many: hops the drive can make, round the rifts, by scoopable stars where it
-can. It's drawn on the map solid while your fuel lasts and dashed past where
+A press picks a star. Held a second on the picked star (A, the mouse button,
+or `Enter`), a ring filling round it, it plots a route there, one jump or
+many: hops the drive can make, round the rifts, by scoopable stars where it
+can. Held again on the star the route goes to, the ring fills red and the
+route is cleared; let go early and nothing changes. It's drawn on the map solid while your fuel lasts and dashed past where
 the tank runs dry (from there you'll need to scoop or refuel at a station),
 with the scoopable stops marked. The first hop is set as your jump, and each
 arrival sets the next. `X` (Y+D-DOWN) clears the route and the jump it set,

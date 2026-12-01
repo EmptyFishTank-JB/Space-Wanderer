@@ -406,6 +406,13 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   // where you are, the jump, the pick
   const hq = proj(here);
+  // where you are, on its stem to the plane like every star, its foot ringed on the grid
+  {
+    const above = here[2] >= z0, c = above ? [110, 230, 160] : [230, 130, 100];
+    seg(here, [here[0], here[1], z0], c, 0.75);
+    const foot = proj([here[0], here[1], z0]);
+    if (foot) { for (let k = 0; k < 12; k++) { const a = (k / 12) * Math.PI * 2; px(ctx, c, foot.x + Math.cos(a) * 2.5, foot.y + Math.sin(a) * 1.4, 0.85); } px(ctx, c, foot.x, foot.y, 0.9); }
+  }
   if (hq) { rect(ctx, GREEN, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, GREEN, hq.x + dx, hq.y + dy); text(ctx, 'YOU', hq.x + 4, hq.y + 2, GREEN); }
   const J = jumpTo && gal.stars.find((s) => s.id === jumpTo.id);
   if (J && J.at) { seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, AMBER, J.at[0] + dx, J.at[1] + dy); }
@@ -431,6 +438,13 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     text(ctx, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
   }
   if (sel && sel.at) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
+  // holding to plot (or clear) the route: a ring round the picked star filling as it's held
+  if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
+    const c = gal.hold.action === 'clear' ? RED : AMBER, n = 28, lit = Math.floor(gal.hold.k * n);
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(ctx, c, sel.at[0] + Math.cos(a) * 7, sel.at[1] + Math.sin(a) * 7, i < lit ? 1 : 0.22); }
+    const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
+    text(ctx, l, Math.round(sel.at[0] - textWidth(l) / 2), Math.round(sel.at[1] + 10), c);
+  }
   // the middle, where A picks
   for (const [dx, dy] of [[-4, 0], [-3, 0], [3, 0], [4, 0], [0, -4], [0, -3], [0, 3], [0, 4]]) px(ctx, [120, 140, 130], cx + dx, cy + dy);
   ctx.restore();
@@ -449,11 +463,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   else if (sel && sel.lines) {
     let yy = 18;
     const last = gal.filter ? H - 45 : H - 24; // room at the foot for what the filter leaves out
-    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last) return; text(ctx, w.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
+    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last - (gal.selHint ? 8 : 0)) return; text(ctx, w.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
+    if (gal.selHint) text(ctx, gal.selHint, 218 + SX, (gal.filter ? H - 45 : H - 24) + 1, gal.selHint.includes('CLEAR') ? RED : AMBER);
   } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
   if (gal.filter && !gal.fp && !gal.bm && !gal.rs) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK  ENTER PLOT  X CLEAR  2 ITS SYSTEM  H YOU  B MARK  M MARKS  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK, HOLD IT AGAIN: ROUTE  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
 }
 
