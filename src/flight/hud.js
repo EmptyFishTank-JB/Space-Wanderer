@@ -138,16 +138,26 @@ function ladder(ctx, cam, hz, nose) {
     return [W / 2 + (FOCAL * UK * v3.dot(d, cam.r)) / z, H / 2 - (FOCAL * UK * v3.dot(d, cam.u)) / z];
   };
   const col = [150, 240, 190];
+  // faded toward the edges of the view, as the supercruise ticks are: full in the middle third, gone near the rim
+  const fadeAt = (x, y) => clamp01((0.88 - Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2))) / 0.55);
+  const fline = (p, q, a) => {
+    const n = 6;
+    for (let i = 0; i < n; i++) {
+      const x0 = p[0] + ((q[0] - p[0]) * i) / n, y0 = p[1] + ((q[1] - p[1]) * i) / n, x1 = p[0] + ((q[0] - p[0]) * (i + 1)) / n, y1 = p[1] + ((q[1] - p[1]) * (i + 1)) / n;
+      const k = fadeAt((x0 + x1) / 2, (y0 + y1) / 2);
+      if (k > 0.02) line(ctx, col, x0, y0, x1, y1, a * k);
+    }
+  };
   for (let deg = -80; deg <= 80; deg += 10) {
     const th = (deg * Math.PI) / 180, horizon = deg === 0;
     const inner = horizon ? 0.06 : 0.05, outer = horizon ? 0.42 : 0.16;
     for (const sgn of [-1, 1]) {
       const a = at(th, sgn * inner), b = at(th, sgn * outer);
       if (!a || !b) continue;
-      if (deg < 0) { for (let k = 0; k < 4; k += 2) { const p = at(th, sgn * (inner + ((outer - inner) * k) / 4)), q = at(th, sgn * (inner + ((outer - inner) * (k + 1)) / 4)); if (p && q) line(ctx, col, p[0], p[1], q[0], q[1], 0.45); } }
-      else line(ctx, col, a[0], a[1], b[0], b[1], horizon ? 0.6 : 0.4);
+      if (deg < 0) { for (let k = 0; k < 4; k += 2) { const p = at(th, sgn * (inner + ((outer - inner) * k) / 4)), q = at(th, sgn * (inner + ((outer - inner) * (k + 1)) / 4)); if (p && q) fline(p, q, 0.45); } }
+      else fline(a, b, horizon ? 0.6 : 0.4);
       // a tick toward the horizon at each end, and the number
-      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer); if (tk) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4); if (sgn > 0 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(Math.abs(deg)), b[0] + 3, b[1] - 2, col, 0.55); }
+      if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(Math.abs(deg)), b[0] + 3, b[1] - 2, col, 0.55 * kb); }
     }
   }
   // the nose's pitch over the ground

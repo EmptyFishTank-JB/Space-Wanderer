@@ -37,7 +37,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
 - [x] Name the star ("Achebe A"), never "the star".
 - [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays.
 - [ ] A meter like the supercruise drop's when coming up on a star's drop radius.
-- [ ] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do.
+- [x] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do.
 
 ### System map
 - [ ] Stars pixelated like the planets and moons, with their own texture showing.
