@@ -2235,6 +2235,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const near = c.kind !== 'rover' && baseNear(sc, c);
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
     for (const n of session.traffic) o.blips.push({ p: n.p, c: [170, 200, 230] });
+    // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
+    o.bodies = sc.bodies.map((b) => ({ p: b.c, R: b.R, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet' }));
+    if (st) o.bodies.push({ p: st.c, R: 1, kind: 'station' });
+    o.scBlips = (session.scShips || []).map((n) => ({ p: n.p, c: [170, 200, 230] }));
     for (const f of session.fighters) o.blips.push({ p: W(f).p, c: f.role === 'pirate' ? [255, 90, 70] : f.role === 'patrol' ? [120, 170, 255] : [240, 220, 120] });
     // what's drifting to be scooped: wreck materials and cargo, and a salvage mission's canister
     for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), c: l.kind === 'material' ? [230, 140, 240] : l.kind === 'ore' ? [140, 230, 230] : [250, 200, 120], kind: 'cargo' });

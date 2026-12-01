@@ -255,29 +255,56 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   gr.addColorStop(0, 'rgba(10,6,2,0)'); gr.addColorStop(0.35, 'rgba(10,6,2,0.35)'); gr.addColorStop(1, 'rgba(10,6,2,0.6)');
   ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(Math.max(0, rcx - 160), H); ctx.lineTo(Math.max(0, rcx - 150), H - 52); ctx.lineTo(Math.min(W, rcx + 150), H - 52); ctx.lineTo(Math.min(W, rcx + 160), H); ctx.closePath(); ctx.fill();
   // ── the radar ──
-  const range = (c.mode === 'super' ? 0 : 8) * (o.radarK || 1);
+  // in normal space, what's within its range (8 km, as set), to scale; in supercruise, the system round you on a log
+  // scale out to about 200 light-seconds: the star, the worlds, the station, the ships in supercruise
+  const sc = c.mode === 'super', range = 8 * (o.radarK || 1), SC_R0 = 3e4, SC_MAX = 6e7, LOGM = Math.log(1 + SC_MAX / SC_R0);
+  const place = (p) => {
+    const d = v3.sub(p, W0), lx = v3.dot(d, c.r), lz = v3.dot(d, c.f), ly = v3.dot(d, c.u);
+    if (!sc) return Math.hypot(lx, lz) > range ? null : { lx: lx / range, lz: lz / range, ly: ly / range };
+    const h = Math.hypot(lx, lz);
+    if (h > SC_MAX) return null;
+    const k = Math.log(1 + h / SC_R0) / LOGM / Math.max(h, 1e-9);
+    return { lx: lx * k, lz: lz * k, ly: (Math.sign(ly) * Math.log(1 + Math.abs(ly) / SC_R0)) / LOGM };
+  };
   ctx.fillStyle = 'rgba(30,14,0,0.5)'; ctx.beginPath(); ctx.ellipse(rcx, rcy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
   for (const k of [1, 0.66, 0.33]) { ctx.strokeStyle = css(DASH, k === 1 ? 0.6 : 0.25); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(rcx + 0.5, rcy + 0.5, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.stroke(); }
   rect(ctx, DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
   // you, at its middle: a small chevron
   px(ctx, [255, 220, 180], rcx, rcy - 1); rect(ctx, [255, 220, 180], rcx - 1, rcy, 3, 1);
-  if (range) {
-    for (const b of o.blips || []) {
-      const d = v3.sub(b.p, W0);
-      const lx = v3.dot(d, c.r) / range, lz = v3.dot(d, c.f) / range, ly = v3.dot(d, c.u) / range;
-      if (Math.hypot(lx, lz) > 1) continue;
-      const qx = Math.round(rcx + lx * rx), qy = Math.round(rcy - lz * ry), top = Math.round(qy - Math.max(-10, Math.min(10, ly * 12)));
-      // its stem, from where it is on the plane up (or down) to where it is
-      rect(ctx, b.c, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.55);
-      px(ctx, b.c, qx, qy, 0.9);
-      if (b.kind === 'cargo') { rect(ctx, b.c, qx - 1, top, 3, 1); rect(ctx, b.c, qx, top - 1, 1, 3); } else rect(ctx, b.c, qx - 1, top - 1, 3, 2);
-      // the target's: inside < >, in its color (each chevron's point turned away from it)
-      if (tg && v3.len(v3.sub(b.p, tg.p)) < 0.02) {
-        const col = tg.hostile ? RED : AMBER;
-        for (let k = 0; k < 3; k++) { px(ctx, col, qx - 5 + k, top - k, 1); px(ctx, col, qx - 5 + k, top + k, 1); px(ctx, col, qx + 5 - k, top - k, 1); px(ctx, col, qx + 5 - k, top + k, 1); }
-      }
+  const isTarget = (p) => tg && tg.p && v3.len(v3.sub(p, tg.p)) < Math.max(0.02, v3.len(v3.sub(p, W0)) * 1e-4);
+  const chevrons = (qx, top) => {
+    // the target's: inside < >, in its color (each chevron's point turned away from it)
+    const col = tg.hostile ? RED : AMBER;
+    for (let k = 0; k < 3; k++) { px(ctx, col, qx - 5 + k, top - k, 1); px(ctx, col, qx - 5 + k, top + k, 1); px(ctx, col, qx + 5 - k, top - k, 1); px(ctx, col, qx + 5 - k, top + k, 1); }
+  };
+  const contact = (q, col, kind) => {
+    const qx = Math.round(rcx + q.lx * rx), qy = Math.round(rcy - q.lz * ry), top = Math.round(qy - Math.max(-10, Math.min(10, q.ly * 12)));
+    // its stem, from where it is on the plane up (or down) to where it is
+    rect(ctx, col, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.55);
+    px(ctx, col, qx, qy, 0.9);
+    if (kind === 'cargo') { rect(ctx, col, qx - 1, top, 3, 1); rect(ctx, col, qx, top - 1, 1, 3); }
+    else if (kind === 'star' || kind === 'planet' || kind === 'moon') {
+      const r = kind === 'star' ? 2.5 : kind === 'planet' ? 2 : 1.3;
+      ctx.fillStyle = css(col, 0.95); ctx.beginPath(); ctx.arc(qx + 0.5, top + 0.5, r, 0, Math.PI * 2); ctx.fill();
+    } else if (kind === 'station') { rect(ctx, col, qx - 2, top - 2, 5, 1); rect(ctx, col, qx - 2, top + 2, 5, 1); rect(ctx, col, qx - 2, top - 2, 1, 5); rect(ctx, col, qx + 2, top - 2, 1, 5); }
+    else rect(ctx, col, qx - 1, top - 1, 3, 2);
+    return [qx, top];
+  };
+  const BODY_C = { star: [255, 232, 170], planet: [240, 175, 95], moon: [205, 180, 150], station: [150, 220, 255] };
+  if (sc) {
+    for (const b of o.bodies || []) { const q = place(b.p); if (!q) continue; const [qx, top] = contact(q, BODY_C[b.kind] || DIM, b.kind); if (isTarget(b.p)) chevrons(qx, top); }
+    for (const b of o.scBlips || []) { const q = place(b.p); if (!q) continue; const [qx, top] = contact(q, b.c, 'ship'); if (isTarget(b.p)) chevrons(qx, top); }
+  } else {
+    // a world close by (its surface within 50 km): a hollow ball on the rim, its way
+    for (const b of o.bodies || []) {
+      if (b.kind === 'station') continue;
+      const d = v3.sub(b.p, W0), dist = v3.len(d);
+      if (dist - b.R > 50 || dist < 1e-6) continue;
+      const lx = v3.dot(d, c.r), lz = v3.dot(d, c.f), h = Math.hypot(lx, lz) || 1, qx = Math.round(rcx + (lx / h) * rx * 0.92), qy = Math.round(rcy - (lz / h) * ry * 0.92);
+      ctx.strokeStyle = css(BODY_C[b.kind] || DIM, 0.85); ctx.beginPath(); ctx.arc(qx + 0.5, qy + 0.5, 2.5, 0, Math.PI * 2); ctx.stroke();
     }
-  } else text(ctx, 'SC', rcx - 3, rcy - 8, DASH, 0.5);
+    for (const b of o.blips || []) { const q = place(b.p); if (!q) continue; const [qx, top] = contact(q, b.c, b.kind); if (isTarget(b.p)) chevrons(qx, top); }
+  }
   // ── its speed, round the radar's right side: from about five o'clock up to one ──
   const speed = c.mode === 'super' ? c.sc : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
   const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
