@@ -84,7 +84,7 @@ export const ACTIONS = [
 
   ['map.choose', 'map', 'Pick the star in the middle (again, held: plot or clear its route)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
-  ['map.filters', 'map', 'The filters: which stars show', k(B.RB)], ['map.route', 'map', 'Route settings: economical or fastest', k(B.LB)],
+  ['map.filters', 'map', 'Side panel, next: none, route settings, filters', k(B.RB)], ['map.route', 'map', 'Side panel, back: filters, route settings, none', k(B.LB)],
   ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
   ['map.bookmark', 'map', 'Bookmark the picked star (again: off)', k(B.RS)], ['map.bookmarks', 'map', 'The bookmarks', k(B.Y, B.LEFT)],
   ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)],
@@ -416,7 +416,7 @@ const SHORT_LABEL = {
   'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
   'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.nv': 'NIGHT VISION',
   'suit.nav': 'NAVIGATION', 'suit.sysmap': 'SYSTEM MAP', 'suit.help': 'HELP', 'suit.nv': 'NIGHT VISION',
-  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE', 'map.route': 'ROUTE SETTINGS',
+  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE', 'map.route': 'PANEL BACK', 'map.filters': 'PANEL NEXT',
 };
 export const shortLabel = (id) => SHORT_LABEL[id] || byId[id].label.split(/[(:;,]/)[0].trim().toUpperCase().slice(0, 14);
 const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'right', [B.LB]: 'lb', [B.RB]: 'rb' };

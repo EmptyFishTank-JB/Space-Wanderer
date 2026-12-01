@@ -618,8 +618,8 @@ lives there and whether it can be scooped.
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
-| the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB (D-pad, A, B) |
-| route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | LB (D-pad, A, B) |
+| the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB, LB step through the side panels: none, route settings, filters (D-pad, A, B in them) |
+| route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | (RB, LB, as above) |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |

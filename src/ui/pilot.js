@@ -2652,7 +2652,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
       panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.filters')} FILTER  ${L('map.route')} ROUTE SET  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK, HOLD AGAIN: ROUTE  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK, HOLD AGAIN: ROUTE  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
@@ -2700,6 +2700,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const R = routeSet(), full = jumpRange(), econ = R.mode === 'economical';
     const hop = econ ? full * ECON_HOP : routeHop(), multi = econ || hop < full - 1e-6;
     return laneTree({ id: session.scene.sys.id, pos: here, here: true }, stars.filter((s) => !s.hidden), { hop, fuel: session.ship.fuel, jumpFuel: jumpFuelNow, multi });
+  }
+  /** The galaxy map's side panel, a step on (dir 1) or back (-1) round none, the route settings, the filters. */
+  function galPanelStep(dir) {
+    const order = [null, 'rs', 'fp'], now = panel.rs ? 'rs' : panel.fp ? 'fp' : null;
+    const next = order[(order.indexOf(now) + dir + order.length) % order.length];
+    panel.rs = next === 'rs'; panel.fp = next === 'fp'; panel.bm = false;
+    sound.play('ui');
   }
   /** The route settings, for the galaxy map's panel. */
   function routePanel() {
@@ -3020,6 +3027,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   function panelKey(k) {
     if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) { panel.fp = !panel.fp; panel.bm = false; panel.rs = false; return; }
+    if (panel.kind === 'galaxy' && (k === 'panelNext' || k === 'panelPrev')) return galPanelStep(k === 'panelNext' ? 1 : -1);
     if (panel.kind === 'galaxy' && k === 'n') { panel.rs = !panel.rs; panel.fp = false; panel.bm = false; return; }
     if (panel.kind === 'galaxy' && panel.rs) {
       // the route settings, over the map's panel: up and down pick a row, Enter (or left, right) sets it
@@ -3361,8 +3369,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
       if (ctap('map.recenter')) panelKey('h');
       if (ctap('map.sysmap')) { panelKey('2'); return; }
-      if (ctap('map.filters')) panelKey('Tab');
-      if (ctap('map.route')) panelKey('n');
+      // the bumpers step through the side panels: none, the route settings, the filters (RB on, LB back)
+      if (ctap('map.filters')) galPanelStep(1);
+      if (ctap('map.route')) galPanelStep(-1);
       if (panel.rs) {
         // the route settings: the D-pad up and down, A to set, B to close them
         for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
