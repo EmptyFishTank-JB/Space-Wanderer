@@ -87,3 +87,36 @@ export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode =
   });
   return { stops, ly: stops.reduce((a, s) => a + s.d, 0), jumps: stops.length, runsOutAt, mode: econ ? 'economical' : 'fastest' };
 }
+
+/**
+ * The jump lanes from where you are, as a route would run them: each system you can reach, joined to the one you'd
+ * reach it from on the cheapest way in fuel, hop by hop (no hop longer than `hop`, ly) while the fuel lasts; with
+ * `multi` false, only the first jumps (everything one hop out). here: { id, pos }; stars: [{ id, pos }] (pos in ly);
+ * jumpFuel(d): the share of the tank a jump of d ly takes. Returns [[from, to]], each a star (here as given).
+ */
+export function laneTree(here, stars, { hop, fuel, jumpFuel, multi = true, maxNodes = 400 }) {
+  const dist = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
+  if (!(hop > 0) || !(fuel > 0)) return [];
+  const reach = multi ? hop * 16 : hop;
+  const pts = stars.filter((s) => s.id !== here.id && dist(s, here) <= reach).sort((a, b) => dist(a, here) - dist(b, here)).slice(0, maxNodes);
+  const nodes = [here, ...pts], n = nodes.length, left = new Float64Array(n).fill(-1), from = new Int32Array(n).fill(-1), done = new Uint8Array(n);
+  left[0] = fuel;
+  // the most fuel left on arriving at each (the least spent getting there): a shortest-path search from here
+  for (;;) {
+    let i = -1;
+    for (let j = 0; j < n; j++) if (!done[j] && left[j] >= 0 && (i < 0 || left[j] > left[i])) i = j;
+    if (i < 0) break;
+    done[i] = 1;
+    if (!multi && i !== 0) continue;
+    for (let j = 1; j < n; j++) {
+      if (done[j]) continue;
+      const d = dist(nodes[i], nodes[j]);
+      if (d > hop) continue;
+      const rest = left[i] - jumpFuel(d);
+      if (rest >= 0 && rest > left[j]) { left[j] = rest; from[j] = i; }
+    }
+  }
+  const out = [];
+  for (let j = 1; j < n; j++) if (from[j] >= 0) out.push([nodes[from[j]], nodes[j]]);
+  return out;
+}

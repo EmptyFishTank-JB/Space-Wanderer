@@ -667,9 +667,13 @@ coordinates of the map's middle, and the grid's lines are labeled with theirs
 where they run out of the view, along its foot and its left side (X and Y on
 the plane, in light-years).
 
-Faint lines join neighboring stars: the jump lanes, a hop each (one star to
-the next with no star nearer to both), drawn a little brighter where they meet
-the picked star. The route settings (`N`, LB) set how routes are plotted:
+Faint lines from your system are the jump lanes, run as the route settings
+would run a route: on FASTEST, a line to every system within the longest jump
+allowed (and, with MAX JUMP set shorter than the ship's reach, on from each of
+those to the next, hop by hop, while the fuel lasts); on ECONOMICAL, short
+hops on and on as far as the fuel goes. Each system is joined to the one
+you'd reach it from on the cheapest way in fuel; the lines are drawn a little
+brighter where they meet the picked star. The route settings (`N`, LB) set how routes are plotted:
 - ECONOMICAL (the default; routes up to 1,000 ly): short jumps, about half
   the ship's reach, that sip fuel (a jump's fuel grows faster than its
   length, so two half jumps cost less than one full one), for a jump or two

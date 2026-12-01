@@ -48,3 +48,20 @@ test('economical routes take shorter hops and less fuel than the fastest, for a 
   const far = { id: 'far', pos: [here.pos[0] + ROUTE_MODES.economical.maxLy + 50, here.pos[1], here.pos[2]] };
   assert.match(plotRoute(seed, here, far, data.space, { ...opts(), mode: 'economical' }).error, /at most/);
 });
+
+test('jump lanes run from where you are as a route would: one hop out, or on hop by hop while the fuel lasts', async () => {
+  const { laneTree } = await import('../src/space/route.js');
+  // a line of stars 3 ly apart, and one off to the side 9 ly away
+  const here = { id: 'h', pos: [0, 0, 0] }, stars = [1, 2, 3, 4, 5].map((i) => ({ id: `s${i}`, pos: [i * 3, 0, 0] })).concat([{ id: 'far', pos: [0, 9, 0] }]);
+  const fuelOf = (d) => 0.1 * (d / 3) ** 2; // a 3 ly jump a tenth of the tank
+  // one hop out at a reach of 10 ly: every star within it, each straight from here
+  const one = laneTree(here, stars, { hop: 10, fuel: 1, jumpFuel: fuelOf, multi: false });
+  assert.ok(one.every(([a]) => a.id === 'h'));
+  assert.deepEqual(one.map(([, b]) => b.id).sort(), ['far', 's1', 's2', 's3']);
+  // hops of 3.5 ly, on while the fuel lasts: a chain out along the line, each from the one before
+  const chain = laneTree(here, stars, { hop: 3.5, fuel: 0.35, jumpFuel: fuelOf, multi: true });
+  const via = Object.fromEntries(chain.map(([a, b]) => [b.id, a.id]));
+  assert.equal(via.s1, 'h'); assert.equal(via.s2, 's1'); assert.equal(via.s3, 's2');
+  assert.ok(!via.s4, 'three jumps of fuel: no fourth');
+  assert.ok(!via.far, 'out of a 3.5 ly hop from anything');
+});

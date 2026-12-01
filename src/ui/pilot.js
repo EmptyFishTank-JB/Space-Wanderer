@@ -23,7 +23,7 @@ import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATI
 import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
-import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP } from '../space/route.js';
+import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree } from '../space/route.js';
 import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
@@ -1079,7 +1079,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // the jump lanes, worked out again only as the stars on the map change (or what the filter lets through)
     let lanes = null;
     if (!far && routeSet().lanes) {
-      const lk = `${panel.galKey}:${stars.length}:${stars.filter((s) => s.hidden).length}:${routeSet().mode}`;
+      const lk = `${panel.galKey}:${stars.length}:${stars.filter((s) => s.hidden).length}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
       if (!panel.lanes || panel.lanes.key !== lk) panel.lanes = { key: lk, list: jumpLanes(stars, here) };
       lanes = panel.lanes.list;
     }
@@ -2657,24 +2657,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
    * The jump lanes among the map's stars: each pair of neighbors with no star nearer to both (a relative neighborhood
    * graph, sparse and even), no longer than a hop as the route settings would make it (economical: its shorter hops).
    */
+  /**
+   * The jump lanes, as the route settings would run them, from where you are: fastest, every system within the
+   * longest jump allowed (and, that set shorter than the ship's reach, on from those hop by hop while the fuel
+   * lasts); economical, short hops on and on as far as the fuel goes.
+   */
   function jumpLanes(stars, here) {
-    const f = panel.cam ? panel.cam.focus : here, df = (s) => Math.hypot(s.pos[0] - f[0], s.pos[1] - f[1], s.pos[2] - f[2]);
-    const pts = [{ id: session.scene.sys.id, pos: here, here: true }, ...stars.filter((s) => !s.hidden).sort((a, b) => df(a) - df(b)).slice(0, 180)];
-    const maxHop = jumpRange() * (routeSet().mode === 'economical' ? 0.8 : 1), d = (a, b) => Math.hypot(a.pos[0] - b.pos[0], a.pos[1] - b.pos[1], a.pos[2] - b.pos[2]);
-    const near = pts.map((a) => pts.filter((b) => b !== a).map((b) => [b, d(a, b)]).sort((x, y) => x[1] - y[1]).slice(0, 8));
-    const out = [], seen = new Set();
-    pts.forEach((a, i) => {
-      for (const [b, ab] of near[i]) {
-        if (ab > maxHop) break;
-        const k = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
-        if (seen.has(k)) continue;
-        seen.add(k);
-        // no third star nearer to both of them than they are to each other
-        if (near[i].some(([c, ac]) => c !== b && ac < ab && d(b, c) < ab)) continue;
-        out.push([a.here ? { pos: here } : a, b]);
-      }
-    });
-    return out;
+    const R = routeSet(), full = jumpRange(), econ = R.mode === 'economical';
+    const hop = econ ? full * ECON_HOP : routeHop(), multi = econ || hop < full - 1e-6;
+    return laneTree({ id: session.scene.sys.id, pos: here, here: true }, stars.filter((s) => !s.hidden), { hop, fuel: session.ship.fuel, jumpFuel: jumpFuelNow, multi });
   }
   /** The route settings, for the galaxy map's panel. */
   function routePanel() {
