@@ -637,6 +637,10 @@ systems wherever they are. Matches come best first (a name that starts with
 what you typed, then one with a word that does, so `87` finds "Yarr 8721"),
 nearer first each way; picking one picks it on the map and glides there.
 
+The ship's messages (what a button did, what just happened) show in the upper
+left, under where you are, clear of the middle of the view; the flags go on
+below them.
+
 **The dashboard** (a ship, in the cockpit and the chase view): the
 instruments sit along the foot of the view on a dark band, as a ship's
 console has them. In the middle is the radar. Each contact stands on a stem

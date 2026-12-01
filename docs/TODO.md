@@ -35,7 +35,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
 - [ ] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
       ships and stations).
 - [x] Name the star ("Achebe A"), never "the star".
-- [ ] Messages from the middle of the screen move to the upper left, clear of the modifier overlays.
+- [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays.
 - [ ] A meter like the supercruise drop's when coming up on a star's drop radius.
 - [ ] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do.
 

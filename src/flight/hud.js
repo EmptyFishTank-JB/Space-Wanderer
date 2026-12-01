@@ -606,6 +606,11 @@ export function drawHud(ctx, o) {
   box(ctx, 2, 2, w, 17);
   text(ctx, lines[0], 5, 4, c.mode === 'super' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
   text(ctx, lines[1], 5, 11, DIM);
+  // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
+  // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
+  const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
+  const msgLs = msg ? wrapLines(String(msg).toUpperCase(), Math.max(24, Math.floor(Math.min(W * 0.24, 108) / 4))).slice(0, 4) : [];
+  const msgH = msgLs.length ? msgLs.length * 7 + 4 : 0; // (drawn last, over the help)
   // mass lock, heat
   const st = scene.station;
   const stD = st ? v3.len(v3.sub(W0, st.c)) : Infinity;
@@ -635,9 +640,9 @@ export function drawHud(ctx, o) {
   if (c.off && c.off.weapons) flags.push(['WEAPONS OFF', DIM]);
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
   if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
-  flags.forEach(([s, col], i) => { box(ctx, 2, 21 + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + i * 9, col); });
+  flags.forEach(([s, col], i) => { box(ctx, 2, 21 + msgH + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + msgH + i * 9, col); });
   // fuel and hull
-  let by0 = 22 + flags.length * 9;
+  let by0 = 22 + msgH + flags.length * 9;
   for (const [lab, v] of [['O2', c.kind === 'suit' ? c.o2 : undefined], ['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
     if (v === undefined || (dash && lab !== 'GUNS')) continue;
     const low = lab === 'HEAT' ? v > 0.75 : lab === 'SHLD' ? v <= 0 : v < (lab === 'FUEL' || lab === 'O2' ? 0.2 : lab === 'GUNS' ? 0.15 : 0.4);
@@ -876,17 +881,17 @@ export function drawHud(ctx, o) {
     box(ctx, W - pw - 2, py - ps.length * 7 - 3, pw, ps.length * 7 + 4);
     ps.forEach((s, i) => text(ctx, s, W - pw + 1, py - ps.length * 7 + i * 7, AMBER));
   }
-  const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
-  if (msg) {
-    // wrapped to the screen, three lines at most
-    const ls = wrapLines(String(msg).toUpperCase(), Math.max(40, Math.floor((W - 40) / 4))).slice(0, 3), mw = Math.max(...ls.map(textWidth));
-    box(ctx, W / 2 - mw / 2 - 3, H / 2 - 40, mw + 6, ls.length * 7 + 2);
-    ls.forEach((m, i) => text(ctx, m, W / 2 - textWidth(m) / 2, H / 2 - 38 + i * 7, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1)));
-  }
   if (o.help) {
     const help = o.help;
     const hw = Math.max(...help.map((s) => textWidth(sep(s)))) + 8;
-    box(ctx, W / 2 - hw / 2, 22, hw, help.length * 8 + 4);
-    help.forEach((s, i) => text(ctx, sep(s), W / 2 - textWidth(sep(s)) / 2, 25 + i * 8, [200, 220, 210]));
+    const hy = 22 + msgH; // (below a message, not over it)
+    box(ctx, W / 2 - hw / 2, hy, hw, help.length * 8 + 4);
+    help.forEach((s, i) => text(ctx, sep(s), W / 2 - textWidth(sep(s)) / 2, hy + 3 + i * 8, [200, 220, 210]));
+  }
+  // the message, in the upper left under where you are (its room kept above the flags), over all the rest
+  if (msgLs.length) {
+    const mw = Math.max(...msgLs.map(textWidth));
+    box(ctx, 2, 21, mw + 6, msgLs.length * 7 + 2);
+    msgLs.forEach((m, i) => text(ctx, m, 5, 23 + i * 7, [230, 240, 235], clamp01(c.msgT > 0 ? c.msgT * 2 : 1)));
   }
 }
