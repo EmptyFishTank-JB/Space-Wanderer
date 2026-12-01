@@ -392,7 +392,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // station's lamps too: its approach beacons run kilometers out and would shrink it to a dot), cached
   const holos = new Map();
   function holoOf(id, mesh) {
-    if (!holos.has(id) && mesh) holos.set(id, { id, polys: mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3).map((q) => q.pts) });
+    if (!holos.has(id) && mesh) {
+      let polys = mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3).map((q) => q.pts);
+      // a very dense hull (the survey ship's thousands of triangles): only its biggest faces, which carry its shape,
+      // so the hologram's faint fills add up to a glow rather than a white blot
+      if (polys.length > 900) {
+        const area = (P) => { let a = 0; for (let i = 1; i + 1 < P.length; i++) a += v3.len(v3.cross(v3.sub(P[i], P[0]), v3.sub(P[i + 1], P[0]))); return a; };
+        polys = polys.map((P) => [area(P), P]).sort((x, y) => y[0] - x[0]).slice(0, 700).map((x) => x[1]);
+      }
+      holos.set(id, { id, polys });
+    }
     return holos.get(id) || null;
   }
   /**

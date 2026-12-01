@@ -189,24 +189,48 @@ function holoCanvas(key, polys, w, h, yaw, col) {
   const pr = (q) => { const x = q[0] * cy - q[1] * sy, y = q[0] * sy + q[1] * cy; return [w / 2 + y * sc, h / 2 - (q[2] * ct - x * st) * sc]; };
   // a hologram: each face a faint fill, adding up where the hull is thick, and its edges over that (a dense mesh,
   // thousands of triangles, only the fill, or it's a solid scribble)
-  holoFaces(g, polys.map((P) => P.map(pr)), col, polys.length > 600);
+  holoFaces(g, polys.map((P) => P.map(pr)), col);
   got = cv;
   holoCache.set(k, got);
   if (holoCache.size > 160) holoCache.delete(holoCache.keys().next().value);
   return got;
 }
-/** A hologram's faces on a canvas: each a faint fill, adding up where the thing is thick, and its edges over that. */
-function holoFaces(g, faces, col, dense) {
-  g.globalCompositeOperation = 'lighter';
-  g.fillStyle = `rgba(${col.join(',')},${dense ? 0.08 : 0.1})`;
-  g.strokeStyle = `rgba(${col.join(',')},0.45)`; g.lineWidth = 0.6;
+/**
+ * A hologram's faces on a canvas: each a faint fill, adding up where the thing is thick, and its edges over that. How
+ * faint, by how deep the faces stack (their area over the space they cover), so a hull of a few hundred faces and one
+ * of thousands both come out a glow, not a white blot.
+ */
+function holoFaces(g, faces, col) {
+  let area = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, edgeLen = 0;
+  const big = [];
   for (const a of faces) {
-    g.beginPath(); g.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) g.lineTo(a[i][0], a[i][1]); g.closePath();
-    g.fill();
-    // (a dense mesh: only its bigger faces edged, so its shape shows without turning into a scribble)
-    if (!dense) g.stroke();
-    else { let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity; for (const q of a) { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); } if (Math.max(x1 - x0, y1 - y0) > 3) g.stroke(); }
+    // (a face smaller than a pixel still lights about one when drawn: counted so, or a fine mesh would blot)
+    let fa = 0;
+    for (let i = 1; i + 1 < a.length; i++) fa += Math.abs((a[i][0] - a[0][0]) * (a[i + 1][1] - a[0][1]) - (a[i + 1][0] - a[0][0]) * (a[i][1] - a[0][1])) / 2;
+    area += Math.max(fa, 1);
+    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
+    for (const q of a) { u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); }
+    x0 = Math.min(x0, u0); x1 = Math.max(x1, u1); y0 = Math.min(y0, v0); y1 = Math.max(y1, v1);
+    // only faces big enough on the canvas to show get their edges (tiny ones' lines would pile up into a blot)
+    if (Math.max(u1 - u0, v1 - v0) > 3) { big.push(a); for (let i = 0; i < a.length; i++) { const b = a[(i + 1) % a.length]; edgeLen += Math.hypot(b[0] - a[i][0], b[1] - a[i][1]); } }
   }
+  const box = Math.max(1, (x1 - x0) * (y1 - y0) * 0.6), depth = Math.max(1, area / box);
+  const path = (c, a) => { c.beginPath(); c.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) c.lineTo(a[i][0], a[i][1]); c.closePath(); };
+  if (faces.length > 600) {
+    // a dense mesh (thousands of triangles, most smaller than a pixel here): its silhouette, solid, laid down faint;
+    // adding up so many faint fills would only blot
+    const w = g.canvas.width, h = g.canvas.height, m = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }), mg = m.getContext('2d');
+    mg.fillStyle = `rgb(${col.join(',')})`;
+    for (const a of faces) { path(mg, a); mg.fill(); }
+    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3; g.drawImage(m, 0, 0); g.globalAlpha = 1;
+  } else {
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = `rgba(${col.join(',')},${Math.max(0.008, Math.min(0.1, 0.45 / depth)).toFixed(3)})`;
+    for (const a of faces) { path(g, a); g.fill(); }
+  }
+  // the edges as bright as there's room for them: much line in a small space, each fainter
+  g.strokeStyle = `rgba(${col.join(',')},${Math.max(0.04, Math.min(0.45, (0.45 * box) / Math.max(1, edgeLen * 0.6 * 2))).toFixed(3)})`; g.lineWidth = 0.6;
+  for (const a of big) { g.beginPath(); g.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) g.lineTo(a[i][0], a[i][1]); g.closePath(); g.stroke(); }
 }
 const viewCache = new Map(), extents = new Map();
 /**
@@ -228,7 +252,7 @@ export function holoView(key, polys, b, v, w, h, col) {
   let ex = 0, ey = 0;
   for (const P of polys) for (const q of P) { ex = Math.max(ex, Math.abs(q[0] * F[0] + q[1] * R[0] + q[2] * U[0])); ey = Math.max(ey, Math.abs(q[0] * F[1] + q[1] * R[1] + q[2] * U[1])); }
   const sc = Math.min((w / 2.1) / Math.max(ex, ext * 0.45), (h / 2.1) / Math.max(ey, ext * 0.45)), pr = (q) => [w / 2 + (q[0] * F[0] + q[1] * R[0] + q[2] * U[0]) * sc, h / 2 - (q[0] * F[1] + q[1] * R[1] + q[2] * U[1]) * sc];
-  holoFaces(cv.getContext('2d'), polys.map((P) => P.map(pr)), col, polys.length > 600);
+  holoFaces(cv.getContext('2d'), polys.map((P) => P.map(pr)), col);
   cv.holo = { sc, F, R, U }; // (how it's drawn: for what's drawn round it, the shield, in step)
   viewCache.set(k, cv);
   if (viewCache.size > 90) viewCache.delete(viewCache.keys().next().value);
