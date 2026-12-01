@@ -182,6 +182,9 @@ export class SpaceRenderer {
     }
     tm('worlds', t0); t0 = performance.now();
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
+    // a black hole bends the light from behind it: drawn now, over the sky, the worlds and their orbits, before the
+    // station and the ships, which are between it and you (their light never passes near it)
+    this.exotic(o);
     if (scene.station) this.station(o);
     for (const m of o.models || []) this.model(m, o);
     this.shadows(o);
@@ -189,7 +192,6 @@ export class SpaceRenderer {
     if (o.rocks && o.rocks.length) this.rocks(o);
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
-    this.exotic(o);
     if (o.cockpit) this.cockpit(o);
     this.beams(o);
     this.dust(o);
@@ -273,7 +275,7 @@ export class SpaceRenderer {
       const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z;
       // the lens's reach on screen (an Einstein ring, writ large: a few thousand times the horizon, so it reads)
       const rs = 2.95 * (st.b.mass || 10), L = Math.max(4, Math.min(H * 0.9, FOCAL * Math.atan((rs * 3000) / dist)));
-      this.blackHole(sx, sy, L, o.t);
+      this.blackHole(sx, sy, L, o.t, 1 / (z * 1000));
       this.starAt = null;
       return;
     }
@@ -302,23 +304,26 @@ export class SpaceRenderer {
   /**
    * A black hole at (cx, cy), its lens reaching L px: the picture round it bent as a point mass bends light (each pixel
    * shows what lies L²/d nearer the middle: inside the ring, the far side mirrored), a black shadow in the middle and a
-   * thin ring of light round the shadow's edge.
+   * thin ring of light round the shadow's edge. iz: the hole's depth (as the depth buffer keeps it, 1/m): only what's
+   * beyond it, or about as far, is bent; a world nearer than it is in front of the lens, and left as it is.
    */
-  blackHole(cx, cy, L, t) {
+  blackHole(cx, cy, L, t, iz = 0) {
     const col = this.R.color, dep = this.R.depth, reach = L * 3.2;
     const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(W - 1, Math.ceil(cx + reach)), y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(H - 1, Math.ceil(cy + reach));
     if (x0 > x1 || y0 > y1) return;
     const bw = x1 - x0 + 1, src = new Uint32Array(bw * (y1 - y0 + 1));
     for (let y = y0; y <= y1; y++) src.set(col.subarray(y * W + x0, y * W + x1 + 1), (y - y0) * bw);
+    const near = iz * 1.25, front = (k) => iz > 0 && dep[k] > near; // (nearer than 0.8 of the way to it)
     const shadow = L * 0.42, ringW = Math.max(1, L * 0.05);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dd = Math.hypot(dx, dy), k = y * W + x;
-        if (dd > reach) continue;
-        if (dd < shadow) { col[k] = pack([0, 0, 0]); dep[k] = Math.max(dep[k], 1e-9); continue; }
+        if (dd > reach || front(k)) continue;
+        if (dd < shadow) { col[k] = pack([0, 0, 0]); dep[k] = Math.max(dep[k], iz || 1e-9); continue; }
         // where the light came from: L²/d nearer the middle (past it, inside the ring: the other side)
         const sd = dd - (L * L) / dd, sxp = Math.round(cx + (dx / dd) * sd), syp = Math.round(cy + (dy / dd) * sd);
         const xi = Math.max(x0, Math.min(x1, sxp)), yi = Math.max(y0, Math.min(y1, syp));
+        if (front(yi * W + xi)) continue; // (the light it would show is hidden behind something in front: left as it is)
         let p = src[(yi - y0) * bw + (xi - x0)];
         // the photon ring, a hair outside the shadow, flickering a little
         const rr = Math.abs(dd - shadow * 1.08);
