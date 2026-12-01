@@ -113,6 +113,6 @@ Their buttons are on the Controls screen already where noted; pressing them says
       and "next"); wrap or shorten them.
 - [x] The target's hologram as big as your ship's where the screen has room.
 - [ ] The dashboard for the rover (it keeps the old layout: bars down the left, the throttle on the right).
-- [ ] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
+- [x] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
       supercruise drops you out.
 - [ ] Bolder shield ripples, if they read too faint in play.

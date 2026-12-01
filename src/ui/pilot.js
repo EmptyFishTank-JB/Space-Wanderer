@@ -50,7 +50,7 @@ import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/r
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
-import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
+import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { hullOf } from '../ships/index.js';
@@ -1512,12 +1512,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     sh.heatIn = 0;
     if (sh.cellUntil > session.t) { sh.shield = Math.min(1, (sh.shield || 0) + (0.65 / CELL_S) * dt); sh.heatIn += HEAT.cell / CELL_S; }
     const grp = me ? firingGroup() : null;
-    if (grp != null && me.mode === 'normal') session.hardpoints = true; // (firing puts them out)
+    // the hardpoints: firing (or the button) puts them out, and the guns fire once they are; the frame-shift drive and
+    // a pad take them in; asked for in supercruise, the ship dropped out, and out they come
+    if (grp != null && me.mode === 'normal' && !session.hardpoints) { session.hardpoints = true; sound.play('gear', { k: 0.4 }); }
+    if (session.deployOnDrop && sh.mode === 'normal') { session.deployOnDrop = false; session.hardpoints = true; sound.play('gear', { k: 0.5 }); }
+    { const hp = hardpointStep({ out: session.hardpoints, k: session.hpK }, dt, sh.mode); session.hardpoints = hp.out; session.hpK = hp.k; }
+    const armed = session.hpK >= 1;
     session.aims = me && me.mode === 'normal' ? aimGuns(me, dt) : null; // the guns laid, each by its mount
-    if (me && grp === 0 && me.mode === 'normal' && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
-    if (me && grp === 1 && me.mode === 'normal') mineStep(me, dt);
+    if (me && grp === 0 && me.mode === 'normal' && armed && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
+    if (me && grp === 1 && me.mode === 'normal' && armed) mineStep(me, dt);
     else if (me && grp != null && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
-    else if (me && me.mode === 'normal' && !(me.off && me.off.weapons) && (grp === 0 || (session.turretMode === 'auto' && me.mount === 'turret' && session.hardpoints))) {
+    else if (me && me.mode === 'normal' && armed && !(me.off && me.off.weapons) && (grp === 0 || (session.turretMode === 'auto' && me.mount === 'turret'))) {
       // the guns as they're laid (aimGuns): held down, every one whose line is clear; turrets on auto fire, by
       // themselves while the hardpoints are out, each that's on a hostile
       const aims = session.aims || aimGuns(me, 0), held = grp === 0;
@@ -2508,7 +2513,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (c.kind === 'ship') {
       const K = kitFitted(), A = c.ammo || {};
       o.kit = [isKinetic(c.weapon) && `${WEAPONS[c.weapon].short} ${c.mag ?? 0}`, K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
-      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = !!session.hardpoints && c.mode === 'normal';
+      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = c.mode !== 'normal' ? null : session.hardpoints ? (session.hpK >= 1 ? 'DEPLOYED' : 'DEPLOYING') : session.hpK > 0 ? 'RETRACTING' : null;
     }
     if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
@@ -3997,9 +4002,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'rotcorr': c.rotCorr = c.rotCorr === false; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4);
       case 'hardpoints':
         if (!ship) return;
-        if (c.mode === 'super') return say('Hardpoints stay in during supercruise', 1.6);
+        // in supercruise, as in Elite: putting them out drops you out of it, and out they come in normal space
+        if (c.mode === 'super') { pending.sc = true; session.deployOnDrop = true; return say('Hardpoints deploying: dropping out of supercruise', 2); }
+        if (c.mode !== 'normal') return say('The hardpoints come out in flight', 1.4);
         session.hardpoints = !session.hardpoints; sound.play('gear', { k: 0.5 });
-        return say(`Hardpoints ${session.hardpoints ? 'deployed' : 'retracted'}`, 1.4);
+        return say(`Hardpoints ${session.hardpoints ? 'deploying' : 'retracting'}`, 1.4);
       case 'next': return cycleTarget(1);
       case 'prev': return cycleTarget(-1);
       case 'ahead': return targetAhead();

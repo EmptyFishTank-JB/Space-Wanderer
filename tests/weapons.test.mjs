@@ -111,3 +111,19 @@ test('the outfitter sells multi-cannons and cannons; some pirates carry them', (
   assert.equal(npcWeapon('pirate', 'f:7'), npcWeapon('pirate', 'f:7'), 'the same ship, the same guns');
   assert.equal(npcWeapon('patrol', 'f:7'), 'pulse');
 });
+
+// ── the hardpoints ──
+import { hardpointStep, HP_DEPLOY_S } from '../src/flight/weapons.js';
+
+test('the hardpoints take a moment to come out, and the frame-shift drive or a pad takes them in', () => {
+  let hp = { out: true, k: 0 };
+  hp = hardpointStep(hp, HP_DEPLOY_S / 2, 'normal');
+  assert.ok(hp.out && hp.k > 0.4 && hp.k < 0.6, 'half out');
+  hp = hardpointStep(hp, HP_DEPLOY_S, 'normal');
+  assert.equal(hp.k, 1, 'out: the guns can fire');
+  for (const mode of ['charging', 'super', 'docked', 'landed']) {
+    const h2 = hardpointStep({ out: true, k: 1 }, HP_DEPLOY_S / 4, mode);
+    assert.equal(h2.out, false, mode); assert.ok(h2.k < 1, `${mode}: going in`);
+  }
+  assert.equal(hardpointStep({ out: false, k: 0.1 }, 1, 'normal').k, 0, 'in, and staying in');
+});

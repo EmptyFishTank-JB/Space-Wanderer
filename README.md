@@ -436,7 +436,7 @@ means hold X, press D-down.
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; services when docked, otherwise pause |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
-| LT, X | secondary fire (held: the other fire group's weapon, the mining laser while the lasers are picked and the other way round); hardpoints out, in (firing puts them out) |
+| LT, X | secondary fire (held: the other fire group's weapon, the mining laser while the lasers are picked and the other way round); hardpoints out, in: as in Elite, the guns fire only once they're out (firing puts them out, a moment before the first shot), the frame-shift drive and a pad take them in, and putting them out in supercruise drops you out of it |
 | LS+D-DOWN, RS+RB | the previous hostile; target the next system on the route |
 | B+RB, LS+RB, LS+LB | rotational correction on, off; the scanner's range up, down |
 | A+RB, A+LB | next, previous subsystem (not in the game yet) |

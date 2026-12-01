@@ -41,6 +41,17 @@ export function npcWeapon(role, id) {
   return u < 0.4 ? 'multicannon' : u < 0.55 ? 'cannon' : 'pulse';
 }
 
+/**
+ * The hardpoints, as Elite has them: the guns fire only once they're out, which takes a moment (HP_DEPLOY_S); the
+ * frame-shift drive (charging, supercruise, a jump) and a pad take them in. hp: { out (asked for), k (0 in, 1 out) };
+ * mode: the ship's. Returns them a step on.
+ */
+export const HP_DEPLOY_S = 0.8;
+export function hardpointStep(hp, dt, mode) {
+  const out = mode === 'normal' && !!hp.out;
+  return { out, k: Math.max(0, Math.min(1, (hp.k || 0) + ((out ? 1 : -1) * dt) / HP_DEPLOY_S)) };
+}
+
 /** The angle between two directions (rad). */
 export const angleOf = (a, b) => Math.acos(Math.max(-1, Math.min(1, v3.dot(v3.norm(a), v3.norm(b)))));
 /**
