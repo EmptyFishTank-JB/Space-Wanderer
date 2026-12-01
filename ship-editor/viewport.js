@@ -778,7 +778,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       const dx=p[0]-pointer.last[0],dy=p[1]-pointer.last[1];
       if(pointer.pan || view.mode==='deck') view.target=add(view.target,camera.pan(dx,dy));
       else{
-        view.yaw-=dx*.008;
+        view.yaw+=dx*.008;
         view.pitch=clamp(view.pitch+dy*.007,-1.39,1.43);
       }
       schedule();
