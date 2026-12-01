@@ -244,6 +244,15 @@ function tapOne(a, id, b) {
   if (ok && ms.length) for (const x of [b.b, ...ms]) claimed.set(x, pad.pressNo ? pad.pressNo[x] : 0);
   return ok;
 }
+/**
+ * A list's step: a menu function pressed this frame, or its button (alone, no modifiers) held long enough to step
+ * again (the D-pad held in a menu: once, then after half a second again and again).
+ */
+export function tapNav(id) {
+  if (tap(id)) return true;
+  if (!pad.connected || !pad.repeat || !pad.repeat.size) return false;
+  return bindsOf(id).some((b) => !modsOf(b).length && pad.repeat.has(b.b));
+}
 /** Whether a button function was pressed this frame (on its binding or its alternate). */
 export function tap(id) {
   const a = byId[id];

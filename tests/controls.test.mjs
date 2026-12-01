@@ -275,3 +275,26 @@ test('B closing a panel is used up: letting it go does not boost', () => {
   frame([BTN.B]); frame([]);
   assert.ok(tap('ship.boost'), 'a press of its own still boosts');
 });
+
+test('a D-pad direction held in a list steps once, then after half a second again and again; the flight functions never repeat', async () => {
+  const { tapNav } = await import('../src/ui/controls.js');
+  const { REPEAT_DELAY, REPEAT_EVERY } = await import('../src/ui/gamepad.js');
+  fresh();
+  const real = performance.now;
+  let t = 20000;
+  performance.now = () => t;
+  try {
+    let steps = 0, pips = 0;
+    frame([BTN.DOWN]); if (tapNav('menu.down')) steps++; if (tap('ship.pipReset')) pips++;
+    assert.equal(steps, 1, 'the press itself');
+    for (let ms = 16; ms < REPEAT_DELAY - 20; ms += 16) { t += 16; frame([BTN.DOWN]); if (tapNav('menu.down')) steps++; if (tap('ship.pipReset')) pips++; }
+    assert.equal(steps, 1, 'nothing more before the wait is up');
+    const t0 = t;
+    while (t < t0 + 20 + REPEAT_EVERY * 5 + 5) { t += 16; frame([BTN.DOWN]); if (tapNav('menu.down')) steps++; if (tap('ship.pipReset')) pips++; }
+    assert.ok(steps >= 5 && steps <= 7, `then again and again: ${steps}`);
+    assert.equal(pips, 1, 'power to the systems balanced once, not repeated');
+    frame([]);
+    t += 16; frame([BTN.DOWN]); assert.ok(tapNav('menu.down'), 'let go and pressed again: at once');
+    frame([]);
+  } finally { performance.now = real; }
+});

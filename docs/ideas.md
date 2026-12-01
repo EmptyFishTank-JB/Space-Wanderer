@@ -539,6 +539,7 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Orbits, the equator, the poles' axis and the names were drawn before the world's ball, so the ball covered the stretches that pass in front of it. Each line is now drawn in two halves (behind the world before it, in front after it), and every name goes on last.
 - A floating selector in the world view: Q and E (LB and RB) or a click step it over the world, its settlements, its station and its moons; the panel describes the pick, Enter targets it, B bookmarks it, Space on a moon zooms to that moon, and a pick round the far side turns the world to bring it round.
 - The chart moves about: drag it, the right stick, or Shift and the arrows; picking with the arrows brings the pick back into view.
+- The D-pad held in a menu or a list (or the left stick held over): one step, then after half a second a step every tenth of a second. Only what reads lists takes the repeats, so power to the systems and the combos never repeat.
 
 ### Still to come
 

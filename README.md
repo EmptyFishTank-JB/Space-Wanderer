@@ -444,7 +444,8 @@ means hold X, press D-down.
 | Back, Start | (Start) pause | leave at the ship | back aboard at the hatch |
 
 In any panel the D-pad (or a flick of the left stick) moves, A chooses, B
-goes back and the bumpers change tabs.
+goes back and the bumpers change tabs. Held, the D-pad (or the stick) moves
+once, then after half a second keeps moving down the list, ten steps a second.
 
 Those are the defaults. Every function can be changed or cleared, on the
 **Controls** screen (pause, then Controls), page by page: walking, the ship

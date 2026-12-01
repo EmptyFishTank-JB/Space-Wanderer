@@ -31,7 +31,7 @@ import { drawHyperspace, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
-import { tap as ctap, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
+import { tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -3090,19 +3090,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.route')) panelKey('n');
       if (panel.rs) {
         // the route settings: the D-pad up and down, A to set, B to close them
-        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (ctap(id)) panelKey(kk);
+        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
         return;
       }
       if (panel.fp) {
         // the filter panel: the D-pad up and down, left and right to slide, A to switch, B to close it
-        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (ctap(id)) panelKey(kk);
+        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
         return;
       }
       if (ctap('map.bookmarks')) panelKey('m');
       if (panel.bm) {
         // the bookmark list: up and down, A to go, B to close it
-        if (ctap('menu.up')) panelKey('ArrowUp');
-        if (ctap('menu.down')) panelKey('ArrowDown');
+        if (cnav('menu.up')) panelKey('ArrowUp');
+        if (cnav('menu.down')) panelKey('ArrowDown');
         if (ctap('map.choose')) panelKey('Enter');
         if (ctap('map.bookmark')) panelKey('Delete');
         if (ctap('map.back')) panelKey('Escape');
@@ -3111,8 +3111,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.bookmark')) panelKey('b');
       if (ctap('map.clearRoute')) clearRoute();
       if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]));
-      if (ctap('menu.up')) panelKey('ArrowUp');
-      if (ctap('menu.down')) panelKey('ArrowDown');
+      if (cnav('menu.up')) panelKey('ArrowUp');
+      if (cnav('menu.down')) panelKey('ArrowDown');
       if (ctap('map.jump')) { panel = null; command('jump'); return; }
       if (ctap('map.back')) panel = null;
       return;
@@ -3125,7 +3125,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (panel) {
       // the menus' bindings, and a flick of the left stick
-      const n = ctap('menu.up') ? 'ArrowUp' : ctap('menu.down') ? 'ArrowDown' : ctap('menu.left') ? 'ArrowLeft' : ctap('menu.right') ? 'ArrowRight' : pad.flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[pad.flick] : null;
+      const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : pad.flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[pad.flick] : null;
       if (n) onKey(n);
       if (ctap('menu.choose')) onKey('Enter');
       if (ctap('menu.back')) onKey('Escape');
