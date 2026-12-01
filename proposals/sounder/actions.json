@@ -1,0 +1,35 @@
+{
+  "description": "Local Sounder preview states. Live cargo, flight and engineering will use the game systems.",
+  "initial": {
+    "pilot": "FLIGHT",
+    "navigator": "ROUTE",
+    "shutters": "OPEN",
+    "manifest": "CARGO",
+    "clamp": "LOCKED",
+    "hoist": "STOWED",
+    "bench": "CHECK",
+    "life": "CREW",
+    "lighting": "WATCH",
+    "bus": "MAIN",
+    "coolant": "PRIMARY",
+    "pressure": "CABIN",
+    "inner": "CLOSED",
+    "outer": "CLOSED"
+  },
+  "actions": {
+    "pilot": { "label": "Pilot station", "state": "pilot", "cycle": ["FLIGHT", "APPROACH", "SYSTEMS"] },
+    "navigator": { "label": "Navigator station", "state": "navigator", "cycle": ["ROUTE", "SURVEY", "CARGO"] },
+    "shutters": { "label": "Bridge shutters", "state": "shutters", "cycle": ["OPEN", "CLOSED"] },
+    "manifest": { "label": "Hold manifest", "state": "manifest", "cycle": ["CARGO", "MASS", "DELIVERY"] },
+    "cargo_clamp": { "label": "Cargo clamps", "state": "clamp", "cycle": ["LOCKED", "RELEASED"] },
+    "hoist": { "label": "Cargo gantry", "state": "hoist", "cycle": ["STOWED", "LOADING", "INBOARD"] },
+    "workbench": { "label": "Service bench", "state": "bench", "cycle": ["CHECK", "DIAGNOSTIC", "CALIBRATE"] },
+    "life_support": { "label": "Atmosphere panel", "state": "life", "cycle": ["CREW", "ECO"] },
+    "lighting": { "label": "Cabin lights", "state": "lighting", "cycle": ["WATCH", "WORK", "NIGHT"] },
+    "breaker": { "label": "Bus isolator", "state": "bus", "cycle": ["MAIN", "AUX"] },
+    "coolant": { "label": "Coolant bypass", "state": "coolant", "cycle": ["PRIMARY", "BYPASS"] },
+    "inner_hatch": { "label": "Inner pressure hatch", "state": "inner", "cycle": ["CLOSED", "OPEN"] },
+    "cycle_airlock": { "label": "Airlock cycle", "state": "pressure", "cycle": ["CABIN", "VACUUM"] },
+    "outer_hatch": { "label": "Collar hatch", "state": "outer", "cycle": ["CLOSED", "OPEN"] }
+  }
+}

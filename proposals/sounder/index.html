@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sounder — ship preview</title>
+<link rel="icon" href="data:,">
+<style>
+:root{color-scheme:dark;font:15px/1.45 system-ui,sans-serif;color:#eeede0;background:#142025}
+*{box-sizing:border-box}
+body{margin:0 auto;max-width:1130px;padding:clamp(14px,4vw,40px)}
+header{display:flex;flex-wrap:wrap;align-items:end;justify-content:space-between;gap:14px;margin-bottom:14px}
+h1{font-size:clamp(32px,7vw,56px);line-height:1;letter-spacing:-.055em;margin:0 0 4px}
+p{margin:0}
+header p,#controls{color:#b9c7c2}
+nav,.keys{display:flex;gap:7px;flex-wrap:wrap}
+button,select{font:inherit;color:inherit;background:#20343a;border:1px solid #506970;border-radius:3px;padding:6px 11px}
+button{cursor:pointer}
+button:hover,button[aria-pressed=true]{background:#edbb7a;color:#131e2b;border-color:#edbb7a}
+button:focus-visible,select:focus-visible,#scene:focus-visible{outline:2px solid #edbb7a;outline-offset:3px}
+#viewport{position:relative;border:1px solid #476269;background:#0a101a;aspect-ratio:16/9}
+#scene,#sky{position:absolute;inset:0;width:100%;height:100%;display:block;image-rendering:pixelated}
+#scene{touch-action:none}
+#crosshair{position:absolute;inset:50% auto auto 50%;width:2px;height:2px;background:#ffce8f;pointer-events:none}
+#mount-marker{position:absolute;left:50%;top:50%;translate:-50% -50%;width:7%;aspect-ratio:1;border:1px dashed #ffce8f;pointer-events:none}
+#lower{display:grid;grid-template-columns:minmax(0,1fr) minmax(170px,.36fr);gap:14px;margin:12px 0 9px}
+#readout{min-height:88px;background:#1b3035;padding:8px 12px;border-left:2px solid #dba56d}
+#position{font-weight:700}
+#message{color:#deecf6}
+#hint{min-height:1.4em;color:#cbb997}
+#plan{width:100%;height:96px;background:#1d3035;image-rendering:pixelated;border:1px solid #476269}
+#walk-controls,#seat-controls,#orbit-controls{margin-top:8px}
+.keys button{min-width:2.5em;touch-action:none}
+[hidden]{display:none!important}
+@media(max-width:570px){#lower{grid-template-columns:1fr;gap:8px}#plan{height:auto;max-width:260px}}
+</style>
+</head>
+<body>
+<header>
+  <div><h1>Sounder</h1><p>Medium multipurpose ship</p></div>
+  <nav aria-label="Preview view">
+    <button id="helm" aria-pressed="true">Pilot seat</button>
+    <button id="nav" aria-pressed="false">Navigator seat</button>
+    <button id="walk" aria-pressed="false">Walk aboard</button>
+    <button id="orbit" aria-pressed="false">Inspect hull</button>
+  </nav>
+</header>
+<div id="viewport">
+  <canvas id="sky" width="320" height="180" aria-hidden="true"></canvas>
+  <canvas id="scene" width="320" height="180" tabindex="0" aria-label="Sounder first-person or exterior view"></canvas>
+  <span id="crosshair" hidden aria-hidden="true"></span>
+  <span id="mount-marker" hidden aria-hidden="true"></span>
+</div>
+<div id="lower">
+  <div id="readout" aria-live="polite"><p id="position">Loading Sounder…</p><p id="message"></p><p id="hint"></p></div>
+  <canvas id="plan" width="220" height="96" aria-label="Deck plan"></canvas>
+</div>
+<p id="controls">Drag or use arrows to look</p>
+<div id="seat-controls" class="keys" aria-label="Seated controls">
+  <button data-yaw="-.69" data-pitch="-.10">Look port</button><button data-pitch="-.14">Forward</button><button data-yaw=".69" data-pitch="-.10">Look starboard</button><button id="shutters">Close shutters</button><button id="page">Next instrument</button>
+</div>
+<div id="walk-controls" class="keys" aria-label="On-screen movement" hidden>
+  <button data-held="w" aria-label="Move forward">↑</button><button data-held="s" aria-label="Move back">↓</button><button data-held="a" aria-label="Strafe left">←</button><button data-held="d" aria-label="Strafe right">→</button><button id="use">Use module</button>
+</div>
+<div id="orbit-controls" hidden>
+  <label for="mount">Inspect mount</label>
+  <select id="mount"><option value="">Whole ship</option></select>
+</div>
+<script type="module" src="demo.js"></script>
+</body>
+</html>
