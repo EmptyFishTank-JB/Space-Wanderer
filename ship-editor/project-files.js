@@ -1,6 +1,6 @@
 import { addItem, bakeGeometry, getTransform, importProject, item } from './model.js';
 import { addNode, connect } from './wiring.js';
-import { bindLatchwingDrives } from './drives.js';
+import { assets } from './asset-library.js';
 import { starterMaterials } from './surfaces.js';
 
 export function normalize(source) {
@@ -13,20 +13,28 @@ export function normalize(source) {
   return project;
 }
 
-export async function fetchProposal(id) {
+async function proposalFiles(id) {
   const files = await Promise.all(['geometry', 'materials', 'actions'].map(async (name) => {
     const url = new URL(`../proposals/${id}/${name}.json`, import.meta.url);
     const response = await fetch(url);
-    if (!response.ok) throw new Error(`Could not open ${id}/${name}.json.`);
+    if (!response.ok) {
+      if (response.status === 404 && name !== 'geometry') return [name, undefined];
+      throw new Error(`Could not open ${id}/${name}.json.`);
+    }
     return [name, await response.json()];
   }));
-  let source = Object.fromEntries(files);
-  if (id === 'station-concourse') {
-    const { makeConcourse } = await import('../proposals/station-concourse/demo.js');
-    source = makeConcourse(source);
+  return Object.fromEntries(files);
+}
+
+export async function fetchProposal(id) {
+  const entry = assets.get(id);
+  if (!entry) throw Error(`Unknown catalog asset: ${id}.`);
+  let project = normalize(entry.load ? await entry.load() : await proposalFiles(id));
+  if (entry.prepare) {
+    const prepared = await entry.prepare(project);
+    if (prepared) project = normalize(prepared);
   }
-  const project = normalize(source);
-  if (id === 'latchwing') bindLatchwingDrives(project);
+  project.geometry.assetType = entry.type;
   return project;
 }
 

@@ -1,3 +1,4 @@
+import { assetGroups, assets } from './asset-library.js';
 import { addItem, bakeGeometry, createProject, duplicateItem, getTransform, item, items, refKey, removeItem, setTransform, validateProject } from './model.js';
 import { catalog, openingPresets } from './catalog.js';
 import { getSurface, materialTile, addMaterial, updateMaterial, resizeMaterial, paintMaterialPixel, materialFromImageData, removeMaterial, resetSurface, setSurface } from './surfaces.js';
@@ -16,7 +17,7 @@ const view = { mode:'orbit', cutaway:false, grid:true, wires:true, room:'' };
 const flight = { forward:0, up:0, roll:0, gear:true, vector:Math.PI/2 };
 let project, selected, activeNode, latches = {}, gamePreview, draftDrag, resolver;
 let leftPanel='scene', rightPanel='placement', focusKind='rooms', libraryFilter='', surfaceSide='wall', selectedMaterial, paint='#ffc378';
-let flightReadout, frame=0, lastAt=0, unsaved=false, loading=false;
+let flightReadout, frame=0, lastAt=0, unsaved=false, loading=false, catalogId=null;
 
 const labelOf = (value) => value?.name || value?.label || value?.id || '';
 const nameOf = (kind,id) => labelOf(item(project,{kind,id})) || id;
@@ -444,14 +445,14 @@ function renderPlacement(target) {
     duplicate.disabled=selected.kind==='rooms' || ['ladders','windows','portals'].includes(selected.kind);
     body.append(row);
   }
-  const health=block('Ship checks',target);
-  health.append(button('Validate ship',()=>{
+  const health=block('Asset checks',target);
+  health.append(button('Validate asset',()=>{
     const problems=[...validateProject(project),...validateCircuit(project),...validateNativeBindings(project)];
     const issues=problems.map((entry)=>typeof entry==='string'?entry:entry.message || JSON.stringify(entry));
     if(!issues.length) return message('Geometry, wiring and bindings passed validation.');
     const list=node('ul',null,'list');
     for(const issue of issues) list.append(node('li',issue));
-    dialog(`${issues.length} ship checks to review`,[list],()=>true,'Done');
+    dialog(`${issues.length} asset checks to review`,[list],()=>true,'Done');
   },'full'));
   renderFlight(target);
 }
@@ -769,8 +770,11 @@ function renderGameControls(target) {
   box.append(field('Available action',picker),field('Ship condition',condition),work,readout);
 }
 
-function setProject(value) {
-  project=value;selected=null;activeNode=null;view.room='';view.cutaway=false;focusKind='rooms';
+function setProject(value, entry = null) {
+  project=value;selected=null;activeNode=null;view.room='';view.cutaway=!!entry?.cutaway;
+  focusKind=project.geometry.rooms.length ? 'rooms' : 'exterior';
+  catalogId=entry?.id ?? null;
+  $('#preview-link').disabled=!catalogId;
   past.length=0;future.length=0;latches={};gamePreview=null;selectedMaterial=null;unsaved=false;
   Object.assign(flight,{forward:0,up:0,roll:0,gear:true,vector:Math.PI/2});
   render();viewport.fit();
@@ -784,10 +788,21 @@ function fresh() {
   }
   return draft;
 }
-async function openProposal(id) {
+function setPreviewAddress(id) {
+  const address=new URL(location.href);
+  if(id) address.searchParams.set('asset',id);
+  else address.searchParams.delete('asset');
+  history.replaceState(null,'',address);
+}
+
+async function openProposal(id, link=true) {
   loading=true;$('#samples').disabled=true;
   message('Opening '+id+'…');
-  try {setProject(await fetchProposal(id));message('Proposal opened');}
+  try {
+    setProject(await fetchProposal(id),assets.get(id));
+    if(link) setPreviewAddress(id);
+    message('Proposal opened');
+  }
   catch(error) {if(!project)setProject(fresh());message(error.message,true);}
   finally {loading=false;$('#samples').disabled=false;}
 }
@@ -806,12 +821,13 @@ async function importFiles(files) {
         imported.components=wired.components || {};
       }
     }
-    confirmReplace(()=>{setProject(imported);message('Ship imported');return true;});
+    confirmReplace(()=>{setProject(imported);setPreviewAddress(null);message('Asset imported');return true;});
   } catch(error) {message(error.message,true);}
 }
 function save() {
   attempt(()=>{
     localStorage.setItem(storeKey,JSON.stringify(project));unsaved=false;
+    setPreviewAddress(null);
     message('Draft saved in this browser');
   });
 }
@@ -820,7 +836,7 @@ function download() {
     const archive=exportShip(project), href=URL.createObjectURL(archive), anchor=node('a');
     anchor.href=href;anchor.download=(project.geometry.ship.name.toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-|-$/g,'') || 'ship')+'.zip';
     document.body.append(anchor);anchor.click();anchor.remove();setTimeout(()=>URL.revokeObjectURL(href),2000);
-    message('Ship package exported');
+    message('Asset package exported');
   });
 }
 
@@ -845,7 +861,24 @@ $('#undo').addEventListener('click',()=>undo());
 $('#redo').addEventListener('click',()=>undo(true));
 $('#save').addEventListener('click',()=>{if(project)save();});
 $('#export').addEventListener('click',()=>{if(project)download();});
-$('#new').addEventListener('click',()=>{if(project&&!loading) confirmReplace(()=>{setProject(fresh());message('New draft opened');return true;});});
+$('#new').addEventListener('click',()=>{if(project&&!loading) confirmReplace(()=>{setProject(fresh());setPreviewAddress(null);message('New draft opened');return true;});});
+for (const { label, entries } of assetGroups) {
+  const group=document.createElement('optgroup');
+  group.label=label;
+  for (const entry of entries) group.append(new Option(entry.name,entry.id));
+  $('#samples').append(group);
+}
+$('#preview-link').addEventListener('click',async ()=>{
+  try {
+    const url=new URL(location.href);
+    url.searchParams.set('asset',catalogId);
+    await navigator.clipboard.writeText(url.href);
+    message('Catalog preview link copied. Export the asset to share edits.');
+  } catch {
+    setPreviewAddress(catalogId);
+    message('Copy the preview URL from the address bar.');
+  }
+});
 $('#samples').addEventListener('change',(event)=>{
   const {value}=event.target;event.target.value='';
   if(value && !loading) confirmReplace(()=>{openProposal(value);return true;});
@@ -853,7 +886,7 @@ $('#samples').addEventListener('change',(event)=>{
 $('#import').addEventListener('click',()=>$('#import-files').click());
 $('#import-files').addEventListener('change',(event)=>{importFiles(event.target.files);event.target.value='';});
 $('#project-name').addEventListener('change',(event)=>{
-  if(project) change(()=>{project.geometry.ship.name=event.target.value.trim() || 'Untitled ship';},'Ship renamed');
+  if(project) change(()=>{project.geometry.ship.name=event.target.value.trim() || 'Untitled ship';},'Asset renamed');
 });
 document.addEventListener('keydown',(event)=>{
   if(event.ctrlKey||event.metaKey){
@@ -867,5 +900,7 @@ document.addEventListener('keydown',(event)=>{
 let stored;
 try {stored=localStorage.getItem(storeKey); if(stored) stored=normalize(JSON.parse(stored));}
 catch(error){message('Saved draft could not be read. '+error.message,true);stored=null;}
-if(stored){setProject(stored);message('Saved draft restored');}
-else openProposal('latchwing');
+const requestedAsset=new URLSearchParams(location.search).get('asset');
+if(requestedAsset) openProposal(requestedAsset);
+else if(stored){setProject(stored);message('Saved draft restored');}
+else openProposal('latchwing',false);

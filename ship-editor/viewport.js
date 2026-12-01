@@ -794,11 +794,19 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     if(!finished.moved && !finished.pan && e.type!=='pointercancel') onSelect(finished.hit);
   }
 
+  function zoomBy(factor){
+    build();
+    if(!scene || !(factor>0)) return;
+    const span=Math.hypot(...sub(scene.bounds.hi,scene.bounds.lo));
+    view.distance=clamp(view.distance*factor,.08,Math.max(380,span*5));
+    schedule();
+  }
+
   function wheel(e){
     if(!project) return;
     e.preventDefault();
     const amount=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?height:1);
-    view.distance=clamp(view.distance*Math.exp(amount*.0015),.55,380);
+    zoomBy(Math.exp(amount*.0015));
     schedule();
   }
 
@@ -834,18 +842,17 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       schedule();
     },
     fit(){needsFit=true;schedule();},
-    zoom(factor){
-      if(!(factor>0)) return;
-      view.distance=clamp(view.distance*factor,.55,380);
-      schedule();
-    },
+    zoom: zoomBy,
     focus(ref){
       if(!project) return;
       build();
       const position=getTransform(project,ref)?.position;
       if(position){
         view.target=fitPoint(position,scene.g);
-        view.distance=Math.min(view.distance,12);
+        const part=scene.g[ref.kind]?.find((value)=>value.id===ref.id);
+        const bounds=measure(part ? boxPoints(part) : []);
+        const span=Math.hypot(...sub(bounds.hi,bounds.lo));
+        view.distance=Math.min(view.distance,Math.max(1,span*1.9));
         schedule();
       }
     },

@@ -794,10 +794,10 @@ export function validateProject(project) {
     else if (names.has(v.id)) messages.push('Duplicate item ID: '+v.id+'.');
     names.add(v.id);
   }
-  if (!g.rooms.length) messages.push('Add a room to make the ship walkable.');
+  if (!g.rooms.length && !g.preview?.exteriorOnly) messages.push('Add a room for the walkable interior.');
   // A station deck plan can be previewed without a ship hull; its outer
   // station silhouette and traffic envelope live in the station proposal.
-  if (!g.exterior.length && !project.geometry.stationBindings) {
+  if (!g.exterior.length && !g.stationBindings && !g.preview?.interiorOnly) {
     messages.push('Add exterior geometry to define the hull and pad size.');
   }
   const usable = g.rooms.filter((r) => {

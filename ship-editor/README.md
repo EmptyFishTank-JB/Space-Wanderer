@@ -1,10 +1,42 @@
-# Space Wanderer Ship Editor
+# Space Wanderer Asset Editor
 
-Open the [Ship Editor](https://emptyfishtank-jb.github.io/Space-Wanderer/ship-editor/) or serve the repository root over HTTP and visit `/ship-editor/`. The editor runs entirely in the browser. It opens on Latchwing the first time and restores your last locally saved draft on later visits.
+Open the [Asset Editor](https://emptyfishtank-jb.github.io/Space-Wanderer/ship-editor/)
+or serve the repository root over HTTP and visit `/ship-editor/`. The catalog
+lists ships, ground vehicles, buildings, stations, and props. Each proposal
+opens in the same editable viewport.
+
+## Review and hand off an asset
+
+1. Pick an entry in **Asset catalog**. Use **Orbit**, **Deck**, and **Cutaway** to
+   inspect the asset. Click a part to edit its placement or finish. The Trailglass
+   entries show the two roof kits. Lantern Crown has separate concourse and
+   exterior entries so each can be inspected at its own scale.
+2. Choose **Copy preview link** to share the catalog version. For example,
+   `/ship-editor/?asset=trailglass` opens the survey rover directly.
+3. Choose **Export asset** to share your changes. Claude can open **Import** and
+   select the extracted `project.json` to inspect editable geometry, materials,
+   transforms, and wiring. Keep the other exported files in the handoff for
+   game integration. **Save locally** restores the last local draft when the
+   editor opens without a catalog link.
+
+## Register a new proposal
+
+1. Put `geometry.json` under `proposals/<asset-id>/`, with optional
+   `materials.json` and `actions.json`. Use the editor's exported geometry format
+   for vehicles, buildings, stations, and props. Use `preview.exteriorOnly` for an
+   exterior or prop with no walkable rooms, or `preview.interiorOnly` for a layout
+   without exterior geometry.
+2. Add its ID and display name to the appropriate group in
+   `ship-editor/asset-library.js`. An entry can load an existing game mesh or
+   legacy data through a small adapter when the source uses a different format.
+3. Review the result at `/ship-editor/?asset=<asset-id>` before handing it off.
+   The editor previews geometry and its own wiring. Vehicle movement, live
+   camera feeds, station services, and gameplay interactions use runtime adapters
+   in the game.
 
 ## Build and test a ship
 
-1. Open Latchwing, Glassjack, Sounder, or Lantern Crown Station from **Open proposal**. The station option loads its walkable concourse and lower service deck. **New** starts with a room and a working lighting circuit. **Import** accepts an editable `project.json` or a selection of proposal JSON files.
+1. **New** starts with a room and a working lighting circuit. **Import** accepts an editable `project.json` or a selection of proposal JSON files.
 2. Use **Scene** to add rooms and **Library** to place hull panels, equipment, switches, lights, consoles, and structural openings. Pick a preset for a door, hatch, or window and enter its clear dimensions. For a ladder well, add a room above another, then select both rooms and the mounting wall. The well cuts the lower ceiling and upper floor.
 3. Select an object in **Scene** or click it in the viewport. Use **Placement** or drag an axis handle to move it. Use **Deck** for plan view and **Cutaway** for fixtures. Drag the backdrop to orbit. Right-drag to pan. Scroll to zoom.
 4. Use **Surface** to assign a texture, paint or resize a tile, import an image, and set UV rotation, repeat scale, and offset. **Clear texture** applies a plain material. **Reset surface** restores the authored finish.
@@ -19,7 +51,7 @@ The Library also includes an original gimbaled thruster with a fixed armored mou
 
 ## Save and hand off to Claude
 
-**Save locally** keeps one draft in the current browser. **Export ship** downloads a ZIP with:
+**Save locally** keeps one draft in the current browser. **Export asset** downloads a ZIP with:
 
 - `project.json` for further editing, including the circuit, transforms, surfaces, and component groups.
 - `geometry.json`, `materials.json`, and `actions.json` in the repository's proposal format.
@@ -27,7 +59,7 @@ The Library also includes an original gimbaled thruster with a fixed armored mou
 
 For integration, extract the proposal files to `proposals/<ship-id>/` and run `node tools/ship-import.mjs <ship-id>` from the repo root. The generated data can be consumed by a ship adapter such as `src/ships/latchwing.js`. The adapter owns collision, camera and hull registration, and gameplay state.
 
-- Review the **Validate ship** results. A new or moved window opens the cabin wall in the editor. If covered by authored exterior plating, update the exterior skin and glass registration to match it. Room-level UV transforms and geometry surface metadata are exported for consumption by the game renderer.
+- Review the **Validate asset** results. A new or moved window opens the cabin wall in the editor. If covered by authored exterior plating, update the exterior skin and glass registration to match it. Room-level UV transforms and geometry surface metadata are exported for consumption by the game renderer.
 - The editor previews existing cabin controls through `src/ships/controls.js`. Route new graph controls through the action IDs and ports in the wiring export. The original Latchwing game module already implements its own controls and interlocks.
 - Use the primary personnel hatch landmark and `spots.outer` for egress. Connect the airlock to `useControl` and dispatch to `goOutside` when landed on a planetary body or `goConcourse` when docked. Keep the game's timed pressure cycle. Sync the actual hatch and boarding geometry to the chosen hull.
 - Register the SRV bay and rover through the exported bay binding and fixture IDs. Use the hatch-side lift anchor and ground clearance to feed `liftPoint`, then route deploy and recover through `boardRover` and `stow('rover')` in `src/ui/pilot.js`. The graph previews those conditions and movement. Add the corresponding built-hull actions to the game adapter.
