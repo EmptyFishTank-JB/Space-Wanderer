@@ -162,3 +162,15 @@ test('the shield\'s three rings: the outer fades first, gradually, then the midd
   // recovering is the same rings the other way: the inner fills first
   assert.ok(shieldRings(0.2)[0] > 0.5 && shieldRings(0.2)[1] === 0);
 });
+
+test('a ship on the radar is a triangle pointing up, whichever way it faces', () => {
+  const tips = (f) => {
+    const { ctx } = recorder(); const pts = [];
+    ctx.moveTo = (x, y) => pts.push([x, y]); ctx.lineTo = (x, y) => pts.push([x, y]);
+    dashboard(ctx, { cam, blips: [{ p: [2, 1, 0], kind: 'ship', f, hostile: true }], radarK: 1, lockKm: 8 }, ship(), null, [0, 0, 0], 0);
+    return pts.slice(-3);
+  };
+  const a = tips([1, 0, 0]), b = tips([-1, 0, 0]), c = tips([0, 1, 0]);
+  assert.deepEqual(a, b); assert.deepEqual(a, c);
+  assert.ok(a[0][1] < a[1][1] && a[0][1] < a[2][1], 'the point at the top');
+});

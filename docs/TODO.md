@@ -31,7 +31,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
 
 ### HUD
 - [ ] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way.
-- [ ] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north).
+- [x] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north).
 - [ ] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
       ships and stations).
 - [ ] Name the star ("Achebe A"), never "the star".

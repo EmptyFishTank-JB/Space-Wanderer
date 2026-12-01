@@ -637,7 +637,7 @@ nearer first each way; picking one picks it on the map and glides there.
 instruments sit along the foot of the view on a dark band, as a ship's
 console has them. In the middle is the radar. Each contact stands on a stem
 from where it is on the radar's plane up (or down) to where it is: ships as
-small triangles pointing the way they're headed, stations and things as
+small triangles pointing up (whichever way they're headed), stations and things as
 solid squares, hostile ones red, the rest orange, and gray what's beyond the
 sensors' 8 km lock (they can't be targeted till they're nearer). The target's
 is inside `< >`. The rocks of a ring or a belt show as they are to the radar's

@@ -417,7 +417,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     const col = tg.hostile ? RED : AMBER;
     for (let k = 0; k < 3; k++) { px(ctx, col, qx - 5 + k, top - k, 1); px(ctx, col, qx - 5 + k, top + k, 1); px(ctx, col, qx + 5 - k, top - k, 1); px(ctx, col, qx + 5 - k, top + k, 1); }
   };
-  const contact = (q, col, kind, f = null) => {
+  const contact = (q, col, kind) => {
     const qx = Math.round(rcx + q.lx * rx), qy = Math.round(rcy - q.lz * ry), top = Math.round(qy - Math.max(-10, Math.min(10, q.ly * 12)));
     // its stem, from where it is on the plane up (or down) to where it is
     rect(ctx, col, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.55);
@@ -426,10 +426,9 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       const r = kind === 'star' ? 2.5 : kind === 'planet' ? 2 : 1.3;
       ctx.fillStyle = css(col, 0.95); ctx.beginPath(); ctx.arc(qx + 0.5, top + 0.5, r, 0, Math.PI * 2); ctx.fill();
     } else if (kind === 'ship') {
-      // a ship: a small triangle, its point the way it's headed (seen on the radar's plane)
-      let hx = 0, hz = 1;
-      if (f) { const a = v3.dot(f, c.r), b = v3.dot(f, c.f), l = Math.hypot(a, b); if (l > 0.2) { hx = a / l; hz = b / l; } }
-      const tx = hx * 3, ty = -hz * 2.2, sx = -ty * 0.8, sy = tx * 0.8;
+      // a ship: a small triangle pointing up the radar, the same whichever way the ship is headed (a symbol, as
+      // Elite's are: which way it faces is the target panel's hologram's to show)
+      const tx = 0, ty = -2.2, sx = 1.76, sy = 0;
       ctx.fillStyle = css(col, 1); ctx.beginPath();
       ctx.moveTo(qx + 0.5 + tx, top + 0.5 + ty); ctx.lineTo(qx + 0.5 - tx * 0.6 + sx, top + 0.5 - ty * 0.6 + sy); ctx.lineTo(qx + 0.5 - tx * 0.6 - sx, top + 0.5 - ty * 0.6 - sy); ctx.closePath(); ctx.fill();
     } else if (kind === 'station') rect(ctx, col, qx - 2, top - 2, 4, 4); // a station: a solid square, the bigger
@@ -442,7 +441,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   const BODY_C = { star: [255, 232, 170], planet: [240, 175, 95], moon: [205, 180, 150], station: [150, 220, 255] };
   if (sc) {
     for (const b of o.bodies || []) { const q = place(b.p); if (!q) continue; const [qx, top] = contact(q, b.kind === 'station' ? [255, 160, 60] : BODY_C[b.kind] || DIM, b.kind); if (isTarget(b.p)) chevrons(qx, top); }
-    for (const b of o.scBlips || []) { const q = place(b.p); if (!q) continue; const [qx, top] = contact(q, blipCol(b, v3.len(v3.sub(b.p, W0)) > 6e6), 'ship', b.f); if (isTarget(b.p)) chevrons(qx, top); }
+    for (const b of o.scBlips || []) { const q = place(b.p); if (!q) continue; const [qx, top] = contact(q, blipCol(b, v3.len(v3.sub(b.p, W0)) > 6e6), 'ship'); if (isTarget(b.p)) chevrons(qx, top); }
   } else {
     // a world close by (its surface within 50 km): a hollow ball on the rim, its way
     for (const b of o.bodies || []) {
@@ -463,7 +462,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       const q = place(b.p);
       if (!q) continue;
       const far = b.kind !== 'station' && !b.own && v3.len(v3.sub(b.p, W0)) > lockKm;
-      const [qx, top] = contact(q, blipCol(b, far), b.kind, b.f);
+      const [qx, top] = contact(q, blipCol(b, far), b.kind);
       if (isTarget(b.p)) chevrons(qx, top);
     }
   }
