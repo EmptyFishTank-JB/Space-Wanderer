@@ -164,6 +164,7 @@ export class SpaceRenderer {
     // the render scale: the canvas drawn into, as wide as the picture's 320 or wider (drawn in its own pixels, compose)
     const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > W0 ? Math.round((cw / W0) * 2) / 2 : 1;
     this.use(sc);
+    this.lens = null; // (a black hole's lens, this frame: set once the worlds are drawn)
     const R = this.R, { scene, cam } = o;
     R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);
     this.o = o;
@@ -182,11 +183,15 @@ export class SpaceRenderer {
     }
     tm('worlds', t0); t0 = performance.now();
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
-    // a black hole bends the light from behind it: drawn now, over the sky, the worlds and their orbits, before the
-    // station and the ships, which are between it and you (their light never passes near it)
+    // a black hole bends the light from behind it: drawn now, over the sky, the worlds and their orbits, and the ships
+    // out in its field or beyond it; then the station and the ships between it and you, whose light never passes near it
+    this.lens = this.lensFor(o);
+    const bent = [], rest = [];
+    for (const m of o.models || []) (this.lensBends(o, m.p, m) ? bent : rest).push(m);
+    for (const m of bent) this.model(m, o);
     this.exotic(o);
     if (scene.station) this.station(o);
-    for (const m of o.models || []) this.model(m, o);
+    for (const m of rest) this.model(m, o);
     this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) this.rocks(o);
@@ -266,16 +271,48 @@ export class SpaceRenderer {
   }
 
   // ───────── the exotic stars: a black hole bending the light round it, a neutron star's jets ─────────
+  /**
+   * A black hole ahead: where its lens is on the screen (cx, cy; L its scale, reach and shadow in pixels), and how near
+   * a thing can be (forward, km: nearZ) and still be bent, being out in the hole's field or beyond it. Null otherwise.
+   */
+  lensFor(o) {
+    const st = o.scene.star;
+    if (!st || !st.b || st.b.cls !== 'BH') return null;
+    const { cam } = o, d = v3.sub(st.c, cam.p), dist = v3.len(d), z = v3.dot(d, cam.f);
+    if (z <= 0) return null;
+    // the lens's reach on screen (an Einstein ring, writ large: a few thousand times the horizon, so it reads), and the
+    // field round the hole it stands for
+    const rs = 2.95 * (st.b.mass || 10), L = Math.max(4, Math.min(H * 0.9, FOCAL * Math.atan((rs * 3000) / dist))), fieldKm = rs * 3000 * 3.2;
+    return { cx: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, cy: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, L, reach: L * 3.2, shadow: L * 0.42, z, nearZ: Math.max(z * 0.5, z - fieldKm) };
+  }
+  /** Whether a thing at p (world, km) is bent by the lens: out in the hole's field or beyond it, and not your own craft. */
+  lensBends(o, p, m = null) {
+    if (!this.lens || !p || (m && (m.id === 'ship' || m.id === 'skiff' || m.id === 'rover'))) return false;
+    return v3.dot(v3.sub(p, o.cam.p), o.cam.f) >= this.lens.nearZ;
+  }
+  /**
+   * Where a point on the screen (x, y) is seen through the lens: [[x, y, brightness]], the bright image outside and, past
+   * the shadow, a faint one mirrored on the far side (a point mass's two images); as it is, outside the lens's reach.
+   */
+  lensed(x, y) {
+    const Ls = this.lens;
+    if (!Ls) return [[x, y, 1]];
+    const dx = x - Ls.cx, dy = y - Ls.cy, sd = Math.hypot(dx, dy);
+    if (sd > Ls.reach) return [[x, y, 1]];
+    const ux = sd > 1e-6 ? dx / sd : 1, uy = sd > 1e-6 ? dy / sd : 0, root = Math.sqrt(sd * sd + 4 * Ls.L * Ls.L), out = [];
+    const d1 = (sd + root) / 2, d2 = (sd - root) / 2; // (the inverse of the lens: a pixel at d shows what's at d − L²/d)
+    if (d1 > Ls.shadow) out.push([Ls.cx + ux * d1, Ls.cy + uy * d1, 1]);
+    if (-d2 > Ls.shadow * 1.05) out.push([Ls.cx + ux * d2, Ls.cy + uy * d2, 0.45]);
+    return out;
+  }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
     if (cls !== 'BH' && cls !== 'N') return;
-    const { cam } = o, d = v3.sub(st.c, cam.p), dist = v3.len(d), z = v3.dot(d, cam.f);
+    const { cam } = o, d = v3.sub(st.c, cam.p), z = v3.dot(d, cam.f);
     if (cls === 'BH') {
-      if (z <= 0) return;
-      const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z;
-      // the lens's reach on screen (an Einstein ring, writ large: a few thousand times the horizon, so it reads)
-      const rs = 2.95 * (st.b.mass || 10), L = Math.max(4, Math.min(H * 0.9, FOCAL * Math.atan((rs * 3000) / dist)));
-      this.blackHole(sx, sy, L, o.t, 1 / (z * 1000));
+      const Ls = this.lens;
+      if (!Ls) return;
+      this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, 1 / (Ls.z * 1000), 1 / (Ls.nearZ * 1000));
       this.starAt = null;
       return;
     }
@@ -304,16 +341,16 @@ export class SpaceRenderer {
   /**
    * A black hole at (cx, cy), its lens reaching L px: the picture round it bent as a point mass bends light (each pixel
    * shows what lies L²/d nearer the middle: inside the ring, the far side mirrored), a black shadow in the middle and a
-   * thin ring of light round the shadow's edge. iz: the hole's depth (as the depth buffer keeps it, 1/m): only what's
-   * beyond it, or about as far, is bent; a world nearer than it is in front of the lens, and left as it is.
+   * thin ring of light round the shadow's edge. iz: the hole's depth (as the depth buffer keeps it, 1/m); izNear: the
+   * nearest depth that's bent (what's out in its field, or beyond it); anything nearer is in front of the lens, left as it is.
    */
-  blackHole(cx, cy, L, t, iz = 0) {
+  blackHole(cx, cy, L, t, iz = 0, izNear = iz * 1.25) {
     const col = this.R.color, dep = this.R.depth, reach = L * 3.2;
     const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(W - 1, Math.ceil(cx + reach)), y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(H - 1, Math.ceil(cy + reach));
     if (x0 > x1 || y0 > y1) return;
     const bw = x1 - x0 + 1, src = new Uint32Array(bw * (y1 - y0 + 1));
     for (let y = y0; y <= y1; y++) src.set(col.subarray(y * W + x0, y * W + x1 + 1), (y - y0) * bw);
-    const near = iz * 1.25, front = (k) => iz > 0 && dep[k] > near; // (nearer than 0.8 of the way to it)
+    const front = (k) => iz > 0 && dep[k] > izNear;
     const shadow = L * 0.42, ringW = Math.max(1, L * 0.05);
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
@@ -1349,21 +1386,23 @@ export class SpaceRenderer {
     if (d < 40 || d > 6e6) return;
     const q = SpaceRenderer.project(cam, sh.p);
     if (!q || q.x < -20 || q.y < -20 || q.x > W + 20 || q.y > H + 20) return;
+    // out in a black hole's field, or beyond it: every bit of it seen through the lens (bent, and doubled past the shadow)
+    const bent = this.lensBends(o, sh.p), see = bent ? (x, y) => this.lensed(x, y) : (x, y) => [[x, y, 1]];
     const xi = Math.floor(q.x), yi = Math.floor(q.y);
-    if (xi >= 0 && yi >= 0 && xi < W && yi < H && this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return; // behind a world or the station
+    if (!bent && xi >= 0 && yi >= 0 && xi < W && yi < H && this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return; // behind a world or the station
     const back = SpaceRenderer.project(cam, v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05))));
     let tx = 0, ty = 0;
     if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
     const fast = clamp01(sh.speed / (C_KMS * 15)), near = clamp01(1 - Math.log10(d / 40) / 5.2), len = back ? Math.round(12 + 20 * fast + 10 * near) : 0;
     ctx.globalCompositeOperation = 'lighter';
+    const dot = (x, y, c, a) => { for (const [x2, y2, b] of see(x, y)) { ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${(a * b).toFixed(3)})`; ctx.fillRect(Math.round(x2), Math.round(y2), 1, 1); } };
     for (let i = len; i >= 1; i--) {
-      const k = i / len, c = mix([255, 255, 255], [130, 170, 255], k);
-      ctx.fillStyle = `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${((1 - k) * 0.95).toFixed(3)})`;
-      ctx.fillRect(Math.round(q.x + tx * i), Math.round(q.y + ty * i), 1, 1);
-      if (k < 0.45) ctx.fillRect(Math.round(q.x + tx * i - ty), Math.round(q.y + ty * i + tx), 1, 1); // two pixels wide near the head
-      if (i % 3 === 0 && hash(i, Math.floor(o.t * 8), 3) < 0.5) ctx.fillRect(Math.round(q.x + tx * i + ty), Math.round(q.y + ty * i - tx), 1, 1); // a little dust off to the side
+      const k = i / len, c = mix([255, 255, 255], [130, 170, 255], k), a = (1 - k) * 0.95;
+      dot(q.x + tx * i, q.y + ty * i, c, a);
+      if (k < 0.45) dot(q.x + tx * i - ty, q.y + ty * i + tx, c, a); // two pixels wide near the head
+      if (i % 3 === 0 && hash(i, Math.floor(o.t * 8), 3) < 0.5) dot(q.x + tx * i + ty, q.y + ty * i - tx, c, a); // a little dust off to the side
     }
-    glowS(ctx, [255, 255, 255], q.x, q.y, 2.4 + 1.6 * near, 0.95);
+    for (const [x2, y2, b] of see(q.x, q.y)) glowS(ctx, [255, 255, 255], x2, y2, (2.4 + 1.6 * near) * (0.6 + 0.4 * b), 0.95 * b);
     ctx.globalCompositeOperation = 'source-over';
   }
 
