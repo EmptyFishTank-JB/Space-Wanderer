@@ -628,6 +628,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Turret modes: target only, fire at will, auto fire (by themselves, hardpoints out, at hostiles), forward fixed.
 - The HUD's aim dots are now projected in the picture's own pixels, so they show at any render scale (they were off the screen above 1x).
 
+### Kinetic weapons (2026-12-01)
+
+- Multi-cannons and cannons (weapons.js WEAPONS) after Elite's: a multi-cannon's stream (7.7 rounds a second a gun at about 1.6 km/s, to 4 km), a cannon's slow shells (one every two seconds at 1.2 km/s, to 3 km). Against a laser they do 0.6 and 0.7 to shields, 1.15 and 1.45 to hulls (damage() takes the weapon's { shield, hull }).
+- Each round is real (session.rounds): fired from its own barrel in the shooter's frame with the shooter's velocity added, stepped each frame and tested along its whole step against every ship (so a fast one can't skip through), spent at its range. A hit sparks blue off a shield, orange off a hull.
+- Drawn as tracers: a bright core along its way and a pixel-wide edge whatever the distance, a cannon shell thicker and glowing.
+- Leading: lead() solves where a round meets a target moving steadily; gimbals and turrets lay on that point, and the HUD rings it for fixed guns. Pirates carry them by their id (about 40% multi-cannons, 15% cannons) and lead you, unless your chaff is out.
+- Rounds are counted (the magazine, saved with the ship) and made up at a port on docking.
+
 ### Still to come
 
 The list of what's left is `docs/TODO.md`.

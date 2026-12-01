@@ -118,7 +118,9 @@ export function shoot(scene, c, targets, dt, muzzles = null, opt = {}) {
 }
 
 /** Damage (in shields' worth): the shield takes it first, the hull the rest. Marks who did it. */
-export function damage(scene, c, amount, by = null) {
+export function damage(scene, c, amount, by = null, vs = null) {
+  // vs: what the weapon does to a shield and to a hull against a laser ({ shield, hull }: a kinetic round less, more)
+  const sK = vs ? vs.shield : 1, hK = vs ? vs.hull : 1;
   c.lastHit = scene.t;
   if (by) c.lastBy = by;
   // where it struck, in the craft's own frame (along its f, r, u), for the shield's hologram to ripple from
@@ -131,13 +133,13 @@ export function damage(scene, c, amount, by = null) {
     if (!last || scene.t - last.t > 0.3 || v3.dot(last.dir, dir) < 0.9) { c.hits.push({ t: scene.t, dir, shield: c.shield > 0 }); c.hits = c.hits.slice(-8); }
   }
   if (c.shield > 0) {
-    const k = c.shieldK ?? 1, toShield = amount / k; // a stronger shield takes each hit for less
-    const over = Math.max(0, toShield - c.shield) * k;
+    const k = c.shieldK ?? 1, toShield = (amount * sK) / k; // a stronger shield takes each hit for less
+    const over = (Math.max(0, toShield - c.shield) * k) / sK;
     c.shield = Math.max(0, c.shield - toShield);
     if (c.shield === 0) c.shieldDownAt = scene.t;
     amount = over;
   }
-  if (amount > 0) c.hull = Math.max(0, c.hull - (amount * LASER.hullK) / (c.armor ?? 1)); // a heavier hull takes more
+  if (amount > 0) c.hull = Math.max(0, c.hull - (amount * LASER.hullK * hK) / (c.armor ?? 1)); // a heavier hull takes more
   if (c.hull <= 0) c.dead = true;
   return c.dead;
 }

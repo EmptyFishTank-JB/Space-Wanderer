@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
@@ -41,7 +41,7 @@ import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
 import { kitOf, buyFoot } from '../walk/fight.js';
 import { siteRunner } from './infiltrate.js';
-import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
+import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
@@ -50,7 +50,7 @@ import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/r
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
-import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
+import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { hullOf } from '../ships/index.js';
@@ -146,7 +146,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   let drag = null;
   const now = () => performance.now() / 1000;
   const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; };
-  const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
+  const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; profile.mag = session.ship.mag ?? null; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -157,9 +157,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const jumpFuelNow = (d) => jumpFuelFor(shipType(), d) * crewFx().jumpFuel; // (a navigator aboard plots it a little shorter)
   const cargoMax = () => shipType().cargo;
   const kitFitted = () => utilitiesOf(profile.outfit, shipType().utility);
-  /** At a port: the launchers and banks made up again, for a price. */
+  /** A full load of rounds for a kinetic weapon's guns. */
+  const fullMag = (c) => (isKinetic(c.weapon) ? WEAPONS[c.weapon].ammo * gunPoints(c).length : null);
+  /** At a port: the launchers and banks made up again, for a price; and a kinetic weapon's rounds. */
   function rearmKit() {
-    const sh = session.ship, r = rearm(sh.ammo || {}, kitFitted());
+    const sh = session.ship;
+    if (isKinetic(sh.weapon) && sh.mag < fullMag(sh)) {
+      const wp = WEAPONS[sh.weapon], cost = Math.ceil((fullMag(sh) - sh.mag) * wp.rearm);
+      if (spend(profile, cost)) { sh.mag = fullMag(sh); comm(portName(session.at), `${wp.name} rounds made up: ${cost.toLocaleString('en-US')} cr.`); }
+      else comm(portName(session.at), `Making up your ${wp.name.toLowerCase()} rounds would cost ${cost.toLocaleString('en-US')} cr. Come back when you have it.`);
+    }
+    const r = rearm(sh.ammo || {}, kitFitted());
     if (r.cost <= 0) { sh.ammo = r.ammo; return; }
     if (!spend(profile, r.cost)) return comm(portName(session.at), `Restocking your launchers would cost ${r.cost.toLocaleString('en-US')} cr. Come back when you have it.`);
     sh.ammo = r.ammo;
@@ -172,6 +180,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     Object.assign(c, outfitK(profile));
     c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK * crewEffects(aboard(profile, T.id)).dmg; c.armor = T.armor; // (a gunner aboard lays the guns)
     if (!c.ammo) c.ammo = fullLoad(utilitiesOf(profile.outfit, T.utility)); // a full load for what's on the mounts
+    // the guns: lasers, or kinetic ones and their rounds (kept between flights; a full load when first fitted)
+    c.weapon = (profile.outfit || {}).laser || 'pulse';
+    c.mag = isKinetic(c.weapon) ? (c.mag ?? profile.mag ?? fullMag(c)) : null;
     return c;
   }
 
@@ -1471,10 +1482,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const enemy = enemyOf(f);
       const { input, fire } = aiInput(sc, f, enemy, dt);
       flyStep(sc, f, input, dt);
-      if (fire && enemy && !(enemy === sh && sh.chaffUntil > session.t && Math.random() < 0.8)) { // chaff: most of their shots go wide
+      if (f.weapon === undefined) f.weapon = npcWeapon(f.role, f.id);
+      if (fire && enemy && isKinetic(f.weapon)) {
+        // a pirate's cannons: laid where you'll be (within a little of its nose), the stream walked onto you; chaff spoils the lead
+        const wp = WEAPONS[f.weapon], fw = W(f), ep = W(enemy).p, chaffed = enemy === sh && sh.chaffUntil > session.t;
+        const guns = npcGuns(f).map((from, i) => {
+          const L = chaffed ? ep : lead(from, ep, v3.sub(velOf(enemy), velOf(f)), wp.speed), d = v3.norm(v3.sub(L, from));
+          return { i, from, dir: angleOf(d, fw.f) < 0.2 ? d : fw.f };
+        });
+        if (fireKinetic(f, guns, dt, { col: f.role === 'pirate' ? [255, 140, 90] : null })) { f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = f.weapon === 'cannon' ? 0 : 0.07; hear(f.weapon === 'cannon' ? 'cannon' : 'mc', fw.p, { k: 0.6 }); } }
+      } else if (fire && enemy && !(enemy === sh && sh.chaffUntil > session.t && Math.random() < 0.8)) { // chaff: most of their shots go wide
         const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && (g.role !== f.role || (f.side && g.side !== f.side)))], dt, npcGuns(f));
         if (shot) { const col = f.role === 'patrol' ? [120, 180, 255] : f.role === 'combatant' ? (f.side === 'a' ? [120, 230, 160] : [255, 150, 70]) : [255, 80, 60]; for (const b of shot.beams) session.beams.push({ ...b, c: col }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
       }
+      if (!(fire && enemy)) restGuns(f, dt);
       recover(sc, f, dt);
     }
     // your guns: the ship's, held down
@@ -1492,18 +1513,29 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // themselves while the hardpoints are out, each that's on a hostile
       const aims = session.aims || aimGuns(me, 0), held = grp === 0;
       const firing = aims.filter((a) => a.clear && (held || (a.on && a.who && hostileTo(a.who))));
-      const proxies = trafficProxies();
-      const shot = firing.length ? shoot(sc, me, [...session.fighters, ...proxies], dt, firing.map((a) => a.from), { dirs: firing.map((a) => a.dir), of: aims.length, k: (MOUNTS[me.mount] || MOUNTS.fixed).dmg }) : null;
       if (held && !firing.length) sayOnce('blocked', 'The turrets can\'t fire: the hull is in the way', 1.4);
-      if (shot && !held) session.autoFiring = session.t;
-      if (shot) {
-        for (const b of shot.beams) session.beams.push({ ...b, c: [255, 220, 140] }); // a beam from each hardpoint
-        if (shot.hit && shot.hit.proxy) divert(shot.hit);
-        else if (shot.hit && shot.hit.role === 'combatant' && session.zone && shot.hit.side !== session.czSide) { if (!session.czSide) joinSide(shot.hit.side === 'a' ? 'b' : 'a'); }
-        else if (shot.hit && !shot.hit.wanted && !shot.hit.crimed) { shot.hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', shot.hit.repo ? 'Those are recovery agents on a lawful claim. Cease fire. There is a bounty on you now.' : `${shot.hit.cls.name} ${shot.hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
-        if (shot.hit) shot.hit.lastBy = me;
+      const mk = (MOUNTS[me.mount] || MOUNTS.fixed).dmg;
+      if (isKinetic(me.weapon)) {
+        // rounds out of each firing gun, on its rhythm; the rest come back to ready
+        const fired = me.mag > 0 ? fireKinetic(me, firing.map((a) => ({ i: aims.indexOf(a), from: a.from, dir: a.dir })), dt, { of: aims.length, k: mk }) : 0;
+        me.gunT = (me.gunT || []).map((t, i) => (firing.some((a) => aims.indexOf(a) === i) ? t : Math.max(0, t - dt)));
+        if (held && me.mag <= 0) sayOnce('dry', `Out of ${WEAPONS[me.weapon].name.toLowerCase()} rounds: a port makes them up`, 2);
+        if (fired) {
+          if (!held) session.autoFiring = session.t;
+          if (me.weapon === 'cannon') sound.play('cannon');
+          else if (!(session.mcT > session.t - 0.055)) { session.mcT = session.t; sound.play('mc'); }
+        }
+      } else {
+        const proxies = trafficProxies();
+        const shot = firing.length ? shoot(sc, me, [...session.fighters, ...proxies], dt, firing.map((a) => a.from), { dirs: firing.map((a) => a.dir), of: aims.length, k: mk }) : null;
+        if (shot && !held) session.autoFiring = session.t;
+        if (shot) {
+          for (const b of shot.beams) session.beams.push({ ...b, c: [255, 220, 140] }); // a beam from each hardpoint
+          playerStruck(shot.hit);
+        }
       }
-    }
+    } else if (me) restGuns(me, dt);
+    roundsStep(dt);
     recover(sc, sh, dt);
     // the dead and the gone
     for (const f of session.fighters) {
@@ -1730,6 +1762,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
    */
   function aimGuns(c, dt) {
     const w = W(c), T = typeOf(c.type), mount = MOUNTS[c.mount] || MOUNTS.fixed, pts = gunPoints(c), nose = [1, 0, 0];
+    const wp = isKinetic(c.weapon) ? WEAPONS[c.weapon] : null, reach = wp ? wp.range : GUN_RANGE;
     const mode = mount.id === 'turret' ? session.turretMode || 'target' : null;
     if (!c.aims || c.aims.length !== pts.length) c.aims = pts.map(() => nose);
     const local = (d) => [v3.dot(d, w.f), v3.dot(d, w.r), v3.dot(d, w.u)], world = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
@@ -1740,8 +1773,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const from = muzzleAt(w, h.muzzle);
       let goal = null, who = null, hidden = null;
       for (const f of after) {
-        const d = v3.sub(W(f).p, from);
-        if (v3.len(d) > GUN_RANGE + sizeOf(f)) continue;
+        // (a kinetic gun is laid where its rounds will meet the target, not where it is)
+        const d = v3.sub(wp ? lead(from, W(f).p, v3.sub(velOf(f), velOf(c)), wp.speed) : W(f).p, from);
+        if (v3.len(d) > reach + sizeOf(f)) continue;
         const g = local(v3.norm(d));
         if (angleOf(nose, g) > mount.cone) continue;
         if (mount.id === 'turret' && !clearOfHull(h.muzzle, g, T.spec.box, T.spec.boxC, h.face)) { hidden = hidden || f; continue; }
@@ -1753,6 +1787,70 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const clear = mount.id !== 'turret' || (!(hidden && !goal) && clearOfHull(h.muzzle, dir, T.spec.box, T.spec.boxC, h.face));
       return { from, dir: world(dir), clear, on: !!goal && angleOf(dir, goal) < 0.03, who: who || hidden };
     });
+  }
+  /** A craft's velocity in the world's axes (km/s, its frame's own motion left out: near enough between two ships in one frame). */
+  const velOf = (c) => (c.v ? dirToWorld(session.scene, c.fr, c.v) : [0, 0, 0]);
+  /**
+   * A kinetic weapon firing: each gun (guns: [{ i, from, dir }], world) on its own rhythm, a round out of its barrel
+   * at the weapon's speed on top of the ship's own, in the ship's frame, carrying its share of the damage (of: how
+   * many guns there are in all; k: their mount's share). The player's come out of the magazine. Returns the rounds fired.
+   */
+  function fireKinetic(c, guns, dt, { of = guns.length, k = 1, col = null } = {}) {
+    const wp = WEAPONS[c.weapon], sc = session.scene;
+    if (!c.gunT || c.gunT.length !== of) c.gunT = Array.from({ length: of }, (_, i) => i / (of * wp.rof)); // (staggered)
+    if (c.cap <= 0.02) return 0;
+    c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt * (guns.length / of));
+    const per = (LASER.dps * (c.dmgK ?? 1) * k) / of / wp.rof;
+    session.rounds = session.rounds || [];
+    let n = 0;
+    for (const g of guns) {
+      c.gunT[g.i] -= dt;
+      while (c.gunT[g.i] <= 0) {
+        if (c.mag != null && c.mag <= 0) return n;
+        c.gunT[g.i] += (1 / wp.rof) * (0.92 + Math.random() * 0.16);
+        const j = () => (Math.random() - 0.5) * 2 * wp.spread, dir = v3.norm(v3.add(g.dir, [j(), j(), j()]));
+        session.rounds.push({ fr: { ...c.fr }, p: fromWorld(sc, c.fr, g.from), v: v3.add(c.v || [0, 0, 0], v3.mul(dirFromWorld(sc, c.fr, dir), wp.speed)), left: wp.range, owner: c, dmg: per, w: c.weapon, c: col || wp.c });
+        if (c.mag != null) c.mag--;
+        n++;
+      }
+    }
+    return n;
+  }
+  /** The guns not firing come back to ready, so a fresh press fires at once. */
+  const restGuns = (c, dt) => { if (c.gunT) c.gunT = c.gunT.map((t) => Math.max(0, t - dt)); };
+  /** Rounds in flight, a step: on, into what they meet (ships, you, the station's traffic), or spent at their range. */
+  function roundsStep(dt) {
+    if (!session.rounds || !session.rounds.length) return;
+    const sc = session.scene, sh = session.ship, mine = session.rounds.some((r) => r.owner === sh);
+    const all = [...session.fighters.filter((f) => !f.dead), ...(sh.mode === 'normal' ? [sh] : []), ...(mine ? trafficProxies() : [])];
+    const at = all.map((t) => W(t).p), byFrame = new Map();
+    const targetsFor = (r) => {
+      const key = `${r.fr.kind}:${r.fr.id || ''}`;
+      if (!byFrame.has(key)) byFrame.set(key, all.map((t, i) => ({ who: t, p: fromWorld(sc, r.fr, at[i]), R: Math.max(0.012, sizeOf(t)) })));
+      return byFrame.get(key).filter((t) => !(t.who.proxy && r.owner !== sh)); // (the traffic is only yours to hit)
+    };
+    session.impacts = (session.impacts || []).filter((im) => session.t - im.t < 0.2);
+    session.rounds = stepRounds(session.rounds, dt, targetsFor, (r, who) => {
+      const wp = WEAPONS[r.w], shielded = who.shield > 0;
+      if (who.proxy) divert(who);
+      else damage(sc, who, r.dmg, r.owner, { shield: wp.shieldK, hull: wp.hullK });
+      session.impacts.push({ fr: r.fr, p: r.p.slice(), t: session.t, k: wp.size > 1 ? 0.6 : 0.25, shield: shielded });
+      if (r.owner === sh) playerStruck(who);
+    });
+  }
+  /** The rounds in flight as the renderer draws them: where each is (world), the way it's going, its tracer's length and color. */
+  function roundsSeen() {
+    const sc = session.scene;
+    return (session.rounds || []).map((r) => { const wp = WEAPONS[r.w]; return { p: toWorld(sc, r.fr, r.p), d: v3.norm(dirToWorld(sc, r.fr, r.v)), len: wp.size > 1 ? 0.03 : 0.055, c: r.c, big: wp.size > 1 }; });
+  }
+  /** Something you hit: a visitor turns and runs, a combat zone's other side makes yours, a clean ship makes you wanted. */
+  function playerStruck(hit) {
+    if (!hit) return;
+    const sc = session.scene;
+    if (hit.proxy) divert(hit);
+    else if (hit.role === 'combatant' && session.zone && hit.side !== session.czSide) { if (!session.czSide) joinSide(hit.side === 'a' ? 'b' : 'a'); }
+    else if (!hit.wanted && !hit.crimed) { hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', hit.repo ? 'Those are recovery agents on a lawful claim. Cease fire. There is a bounty on you now.' : `${hit.cls.name} ${hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
+    hit.lastBy = session.ship;
   }
   /** Another ship's pair of guns, out on its wings a little ahead of its middle (from its class's size). */
   function npcGuns(f) {
@@ -2316,7 +2414,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, rounds: roundsSeen(), impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
@@ -2389,13 +2487,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (aims) for (const a of aims) dot(a.from, B ? 'dim' : !a.clear ? 'blocked' : a.on ? 'lock' : 'laser', a.dir, a.who && a.clear ? Math.max(0.08, v3.dot(v3.sub(W(a.who).p, a.from), a.dir)) : D);
       else for (const m of g.lasers) dot(m, B ? 'dim' : 'laser');
       if (g.mining) dot(g.mining, B ? 'mining' : 'dim');
+      // a kinetic weapon's lead: where to put the nose for the rounds to meet the target (a ship in reach)
+      if (isKinetic(c.weapon) && ti && ti.kind === 'ship' && ti.p) {
+        const wp = WEAPONS[c.weapon], tf = session.fighters.find((f) => f.id === session.target);
+        if (tf && v3.len(v3.sub(ti.p, w.p)) < wp.range * 1.3) o.lead = SpaceRenderer.projectPicture(cam, lead(w.p, ti.p, v3.sub(velOf(tf), velOf(c)), wp.speed));
+      }
       o.mount = c.mount && c.mount !== 'fixed' ? (c.mount === 'turret' ? `TURRETS: ${TURRET_MODE_NAMES[session.turretMode || 'target'].toUpperCase()}` : 'GIMBALLED') : null;
       o.boresight = SpaceRenderer.projectPicture(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
     }
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
     if (c.kind === 'ship') {
       const K = kitFitted(), A = c.ammo || {};
-      o.kit = [K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
+      o.kit = [isKinetic(c.weapon) && `${WEAPONS[c.weapon].short} ${c.mag ?? 0}`, K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
       o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = !!session.hardpoints && c.mode === 'normal';
     }
     if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
@@ -3449,7 +3552,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
       else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].foot) { note(buyFoot(profile, rows[panel.sel])); save(); }
       else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].personal) { note(buyParley(profile)); save(); }
-      else if (k === 'Enter' && rows[panel.sel]) { note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); session.ship.ammo = null; applyShip(session.ship); save(); }
+      else if (k === 'Enter' && rows[panel.sel]) { const was = (profile.outfit || {}).laser; note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); session.ship.ammo = null; if ((profile.outfit || {}).laser !== was) { session.ship.mag = null; profile.mag = null; } applyShip(session.ship); save(); }
       return;
     }
     const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : TABS[panel.tab] === 'HAND IN' ? svc.ready : svc.active;
@@ -3607,7 +3710,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     sound.update({
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
-      firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
+      firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && !((firingGroup() ?? 0) === 0 && isKinetic(sh.weapon)), // (kinetic guns sound their own rounds) laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
       mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);

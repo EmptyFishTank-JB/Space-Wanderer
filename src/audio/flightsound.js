@@ -94,6 +94,9 @@ export class FlightAudio {
       case 'zap': tone('square', 1800, 380, 0.07, 0.002, 0.09); burst('white', 'highpass', 4000, null, 0.03, 0.001, 0.03); break;
       case 'burst': tone('sawtooth', 1300, 240, 0.09, 0.002, 0.13); tone('square', 2600, 600, 0.03, 0.002, 0.08); break;
       case 'npcZap': tone('square', 1200, 260, 0.05, 0.002, 0.1); break;
+      // kinetic guns: a multi-cannon's rattle, a round at a time; a cannon's heavy thump
+      case 'mc': burst('white', 'bandpass', 1800, 700, 0.12, 0.001, 0.05, 1.4); tone('square', 160, 90, 0.06, 0.001, 0.04); break;
+      case 'cannon': burst('brown', 'lowpass', 900, 120, 0.42, 0.002, 0.45); burst('white', 'lowpass', 4000, 500, 0.16, 0.001, 0.12); tone('sine', 90, 40, 0.25, 0.002, 0.35); break;
       case 'shieldHit': burst('pink', 'bandpass', 900, 2600, 0.18, 0.003, 0.25, 2); tone('sine', 330, 660, 0.06, 0.003, 0.2); break;
       case 'hullHit': burst('brown', 'lowpass', 500, 120, 0.3, 0.002, 0.3); for (const f of [410, 1030, 2350]) tone('triangle', f, f * 0.9, 0.05, 0.002, 0.35); break;
       case 'boom': {

@@ -838,6 +838,11 @@ export function drawHud(ctx, o) {
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
   const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };
   if (bs) { const bx = Math.round(bs.x), by = Math.round(bs.y); rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
+  // a kinetic weapon's lead: a small ring where the nose must point for the rounds to meet the target
+  if (o.lead) {
+    const lx = Math.round(o.lead.x * UK), ly = Math.round(o.lead.y * UK);
+    if (lx > 3 && ly > 3 && lx < W - 3 && ly < H - 3) { pixelEllipse(ctx, [0, 0, 0], lx, ly, 4, 4, 0.4); pixelEllipse(ctx, [255, 120, 90], lx, ly, 3, 3, 0.95); }
+  }
   // a dot for each gun, where its own line is: lit for the fire group that's selected
   for (const d of o.gunDots || []) {
     const x = Math.round(d.x * UK), y = Math.round(d.y * UK);

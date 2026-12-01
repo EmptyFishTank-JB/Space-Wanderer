@@ -28,9 +28,18 @@ export const TURRET_MODE_NAMES = { target: 'Target only', atwill: 'Fire at will'
  */
 export const WEAPONS = {
   pulse: { kind: 'laser' }, burst: { kind: 'laser' }, beam: { kind: 'laser' },
-  multicannon: { kind: 'kinetic', name: 'Multi-cannon', speed: 1.6, range: 4, rof: 7.7, shieldK: 0.6, hullK: 1.15, ammo: 2100, size: 1, c: [255, 225, 150] },
-  cannon: { kind: 'kinetic', name: 'Cannon', speed: 1.2, range: 3, rof: 0.5, shieldK: 0.7, hullK: 1.45, ammo: 120, size: 2, c: [255, 190, 110] },
+  multicannon: { kind: 'kinetic', name: 'Multi-cannon', short: 'MC', speed: 1.6, range: 4, rof: 7.7, shieldK: 0.6, hullK: 1.15, ammo: 2100, rearm: 1, spread: 0.004, size: 1, c: [255, 225, 150] },
+  cannon: { kind: 'kinetic', name: 'Cannon', short: 'CN', speed: 1.2, range: 3, rof: 0.5, shieldK: 0.7, hullK: 1.45, ammo: 120, rearm: 12, spread: 0.001, size: 2, c: [255, 190, 110] },
 };
+export const isKinetic = (w) => !!(WEAPONS[w] && WEAPONS[w].kind === 'kinetic');
+/** What another ship carries: lasers mostly; some pirates multi-cannons, a few cannons (the same ship, the same guns). */
+export function npcWeapon(role, id) {
+  if (role !== 'pirate') return 'pulse';
+  let h = 2166136261;
+  for (const ch of String(id)) h = Math.imul(h ^ ch.charCodeAt(0), 16777619);
+  const u = (h >>> 0) / 4294967296;
+  return u < 0.4 ? 'multicannon' : u < 0.55 ? 'cannon' : 'pulse';
+}
 
 /** The angle between two directions (rad). */
 export const angleOf = (a, b) => Math.acos(Math.max(-1, Math.min(1, v3.dot(v3.norm(a), v3.norm(b)))));

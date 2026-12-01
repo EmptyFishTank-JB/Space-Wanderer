@@ -833,7 +833,7 @@ plus signs (magenta materials, amber cargo, and a salvage mission's canister),
 and in the navigation list. Deploy the cargo scoop (`Home`) and scoop them
 (slow, within 60 m), and they sell when you next dock. The OUTFIT tab in a port's services fits better kit. You pay
 its price and get half the old one's price back:
-- burst or beam lasers
+- burst or beam lasers, or kinetic multi-cannons or cannons (below)
 - gimballed or turreted mounts for the guns (below)
 - a reinforced or prismatic shield
 - a charged capacitor
@@ -858,6 +858,20 @@ it), Elite's three and one more:
 - **fire at will**: the trigger fires them at any hostile in reach, the target first
 - **auto fire**: they fire by themselves at hostiles in reach while the hardpoints are out
 - **forward fixed**: held to the nose, as fixed guns
+
+**Kinetic weapons** fire rounds you can watch fly, each a tracer out of its own
+barrel, out to the weapon's range, where it's spent. They're slower than light,
+so lead the target: a small red ring by it shows where to put the nose (and
+gimbals and turrets lay themselves there). They hit a hull harder and a shield
+softer than lasers, draw little on the capacitor, and run on rounds, counted
+on the left (MC, CN) and made up at a port for a price when you dock.
+
+| Weapon | Rounds | Speed, reach | vs shields, hulls |
+|---|---|---|---|
+| Multi-cannons (9,500 cr) | a fast stream, 7.7 a second a gun; 2,100 a gun | 1.6 km/s, 4 km | 0.6, 1.15 of a laser's |
+| Cannons (17,000 cr) | a heavy shell every two seconds; 120 a gun | 1.2 km/s, 3 km | 0.7, 1.45 of a laser's |
+
+Some pirates carry them too: their tracers are orange, and they lead you.
 
 Each gun's aim dot follows its own line: red when its gimbal or turret is laid
 on the target. The flags on the left say which mount (and the turrets' mode)

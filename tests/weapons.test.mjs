@@ -72,3 +72,42 @@ test('a slow round is aimed where the target will be', () => {
   assert.ok(Math.abs(p[1] - 0.4 * t) < 1e-6, 'it gets there when the target does');
   assert.deepEqual(lead([0, 0, 0], [1, 0, 0], [0, 0.4, 0], 0), [1, 0, 0], 'a laser aims at it');
 });
+
+// ── kinetic weapons ──
+import { WEAPONS, isKinetic, npcWeapon, stepRounds } from '../src/flight/weapons.js';
+import { damage } from '../src/flight/combat.js';
+
+test('kinetic rounds fly at their speed, strike what their path passes through, and are spent at their range', () => {
+  const wp = WEAPONS.multicannon, foe = { id: 'foe' }, me = { id: 'me' };
+  let rounds = [{ p: [0, 0, 0], v: [wp.speed, 0, 0], left: wp.range, owner: me }, { p: [0, 0, 0], v: [0, wp.speed, 0], left: wp.range, owner: me }];
+  const hits = [], targets = () => [{ who: foe, p: [1, 0.005, 0], R: 0.01 }, { who: me, p: [0, 0, 0], R: 0.02 }];
+  for (let t = 0; t < 0.5; t += 0.1) rounds = stepRounds(rounds, 0.1, targets, (r, who) => hits.push(who));
+  assert.equal(hits.length, 0, 'not there yet (and never its own ship)');
+  assert.ok(Math.abs(rounds[0].p[0] - 0.8) < 1e-9, 'it went 1.6 km/s');
+  for (let t = 0; t < 3; t += 0.1) rounds = stepRounds(rounds, 0.1, targets, (r, who) => hits.push(who));
+  assert.deepEqual(hits, [foe], 'the one on its line hits (passing through it between two steps)');
+  assert.equal(rounds.length, 0, 'the other is spent past its range');
+});
+
+test('a kinetic hit is soft on a shield and hard on a hull, against a laser\'s', () => {
+  const sc = { t: 0 }, mk = () => ({ shield: 1, hull: 1 });
+  const a = mk(), b = mk(); damage(sc, a, 0.3); damage(sc, b, 0.3, null, { shield: WEAPONS.multicannon.shieldK, hull: WEAPONS.multicannon.hullK });
+  assert.ok(b.shield > a.shield, 'less off the shield');
+  const c = { shield: 0, hull: 1 }, d = { shield: 0, hull: 1 };
+  damage(sc, c, 0.3); damage(sc, d, 0.3, null, { shield: WEAPONS.cannon.shieldK, hull: WEAPONS.cannon.hullK });
+  assert.ok(1 - d.hull > (1 - c.hull) * 1.4, 'more off the hull');
+  // what breaks through a shield carries on to the hull at the weapon's own rate
+  const e = { shield: 0.05, hull: 1 }; damage(sc, e, 0.3, null, { shield: 0.5, hull: 1 });
+  assert.equal(e.shield, 0); assert.ok(e.hull < 1);
+});
+
+test('the outfitter sells multi-cannons and cannons; some pirates carry them', () => {
+  assert.ok(OUTFIT.laser.some((o) => o.id === 'multicannon') && OUTFIT.laser.some((o) => o.id === 'cannon'));
+  assert.ok(isKinetic('multicannon') && isKinetic('cannon') && !isKinetic('pulse') && !isKinetic('beam'));
+  assert.ok(WEAPONS.multicannon.range > WEAPONS.cannon.range && WEAPONS.multicannon.speed > WEAPONS.cannon.speed && WEAPONS.multicannon.rof > WEAPONS.cannon.rof * 10);
+  const ws = Array.from({ length: 400 }, (_, i) => npcWeapon('pirate', `f:${i}`));
+  const mc = ws.filter((w) => w === 'multicannon').length, cn = ws.filter((w) => w === 'cannon').length;
+  assert.ok(mc > 100 && mc < 220 && cn > 25 && cn < 100, `${mc} ${cn}`);
+  assert.equal(npcWeapon('pirate', 'f:7'), npcWeapon('pirate', 'f:7'), 'the same ship, the same guns');
+  assert.equal(npcWeapon('patrol', 'f:7'), 'pulse');
+});

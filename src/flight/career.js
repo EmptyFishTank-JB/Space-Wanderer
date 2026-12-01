@@ -16,7 +16,9 @@ export const CARGO_MAX = 8;
 export const OUTFIT = {
   laser: [{ id: 'pulse', name: 'Pulse lasers', price: 0, k: { dmgK: 1, drainK: 1 }, text: 'The lasers the ship came with.' },
     { id: 'burst', name: 'Burst lasers', price: 6500, k: { dmgK: 1.35, drainK: 1.2 }, text: 'Harder hits for a little more draw on the capacitor.' },
-    { id: 'beam', name: 'Beam lasers', price: 14000, k: { dmgK: 1.8, drainK: 1.75 }, text: 'A steady beam that cuts through shields, and through your capacitor.' }],
+    { id: 'beam', name: 'Beam lasers', price: 14000, k: { dmgK: 1.8, drainK: 1.75 }, text: 'A steady beam that cuts through shields, and through your capacitor.' },
+    { id: 'multicannon', name: 'Multi-cannons', price: 9500, k: { dmgK: 1.15, drainK: 0.3 }, text: 'Kinetic: a fast stream of rounds you can watch fly, out to 4 km. Lead the target. Hard on a hull, soft on a shield; 2,100 rounds a gun, made up at a port.' },
+    { id: 'cannon', name: 'Cannons', price: 17000, k: { dmgK: 1.4, drainK: 0.4 }, text: 'Kinetic: slow heavy shells, one every two seconds, out to 3 km. Lead the target well. Very hard on a hull; 120 shells a gun.' }],
   // how they're mounted (weapons.js): Elite's three, each weaker than the last and easier to keep on a target
   mount: [{ id: 'fixed', name: 'Fixed mounts', price: 0, k: { mount: 'fixed' }, text: 'Fired straight down the nose: the hardest hitting, if you can keep them on a target.' },
     { id: 'gimballed', name: 'Gimballed mounts', price: 8500, k: { mount: 'gimballed' }, text: 'Follow the target within about 18 degrees of the nose, for four fifths of the damage.' },

@@ -1165,6 +1165,17 @@ export class SpaceRenderer {
       }
       if (b.hit) this.flashes.push({ p: b.to, k: 0.35 });
     }
+    // kinetic rounds: each a short tracer along its way (a cannon's shell thicker, with a glow), out to its range
+    // (widened a pixel on the screen, whatever the distance: a point's view-space x moved by z / FOCAL is a pixel over)
+    const over = (A, ax) => (ax ? [A[0] + A[2] / FOCAL, A[1], A[2]] : [A[0], A[1] + A[2] / FOCAL, A[2]]);
+    for (const r of o.rounds || []) {
+      const head = view(r.p), tail = view(v3.sub(r.p, v3.mul(r.d, r.len)));
+      this.orbitSeg(tail, head, [255, 250, 230], 1, R.color, R.depth);
+      this.orbitSeg(over(tail, 1), over(head, 1), r.c, r.big ? 0.95 : 0.55, R.color, R.depth);
+      if (r.big) { this.orbitSeg(over(tail, 0), over(head, 0), r.c, 0.95, R.color, R.depth); this.flashes.push({ p: r.p, k: 0.18, c: r.c }); }
+    }
+    // where they strike: a spark, blue off a shield, orange off a hull
+    for (const im of o.impacts || []) if (im.k > 0) this.flashes.push({ p: im.p, k: im.k, c: im.shield ? [150, 200, 255] : [255, 170, 90] });
   }
 
   // ───────── motion ─────────
@@ -1390,7 +1401,7 @@ export class SpaceRenderer {
       const sp = SpaceRenderer.project(o.cam, fl.p);
       if (!sp) continue;
       ctx.globalCompositeOperation = 'lighter';
-      glowS(ctx, [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
+      glowS(ctx, fl.c || [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
       ctx.globalCompositeOperation = 'source-over';
     }
     // skimming a star: its light floods in, hotter as the heat climbs
