@@ -262,17 +262,18 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       }
     }
   } else text(ctx, 'SC', rcx - 3, rcy - 8, DASH, 0.5);
-  // ── its speed, round the radar's right side: from the foot up over the top ──
+  // ── its speed, round the radar's right side: from about five o'clock up to one ──
   const speed = c.mode === 'super' ? c.sc : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
   const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
-  const at = (k) => { const a = Math.PI * 0.3 - k * Math.PI * 0.8; return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
-  const N = 44, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' ? BLUE : [255, 190, 110];
+  const ARC0 = Math.PI * 0.32, ARC1 = -Math.PI / 3; // (screen angles: y down, so the top is −π/2; one o'clock is −π/3)
+  const at = (k) => { const a = ARC0 + k * (ARC1 - ARC0); return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
+  const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' ? BLUE : [255, 190, 110];
   for (let i = 0; i <= N; i++) { const [x, y] = at(i / N); rect(ctx, i <= lit && lit > 0 ? scol : DASH, Math.round(x), Math.round(y), 2, 2, i <= lit && lit > 0 ? 1 : 0.3); }
   { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); }
   const sp = fmtSpeed(speed), [sx0, sy0] = at(1);
-  text(ctx, sp, Math.round(sx0 + 2), Math.round(sy0 - 8), scol);
-  if (c.boostT > 0) text(ctx, 'BOOST', Math.round(sx0 + 6 + textWidth(sp)), Math.round(sy0 - 8), AMBER);
-  else if (c.boostCD > 0) rect(ctx, AMBER, Math.round(sx0 + 6 + textWidth(sp)), Math.round(sy0 - 4), Math.round(12 * (1 - c.boostCD / BOOST_COOL)), 1, 0.7);
+  text(ctx, sp, Math.round(sx0 + 3), Math.round(sy0 - 7), scol);
+  if (c.boostT > 0) text(ctx, 'BOOST', Math.round(sx0 + 7 + textWidth(sp)), Math.round(sy0 - 7), AMBER);
+  else if (c.boostCD > 0) rect(ctx, AMBER, Math.round(sx0 + 7 + textWidth(sp)), Math.round(sy0 - 3), Math.round(12 * (1 - c.boostCD / BOOST_COOL)), 1, 0.7);
   // ── the power distributor ──
   let x = rcx + rx + 14;
   if (c.pips) {
