@@ -53,7 +53,8 @@ export const solid = (b) => b.kind !== 'star' && !GIANT.includes(b.type);
 export function systemScene(seed, systemId, space, mt) {
   const sys = getSystem(seed, systemId, space);
   const out = { sys, seed, mt, t: 0, bodies: [], byId: {}, station: null, bases: [], texSeed: strHash(sys.id) };
-  const star = { id: 'star', name: sys.name, kind: 'star', type: 'star', b: sys.star, c: [0, 0, 0], R: sys.star.radius * KM_PER_LS, axis: [0, 0, 1], period: 600 * 3600, spin: 0, landable: false, relief: 0, seed: strHash(`${seed}:${systemId}:star`) % 100000, scoopable: !!sys.star.scoopable };
+  // the star by name: the system's own, or with a companion star (" B"), the primary's " A"
+  const star = { id: 'star', name: sys.star.companion ? `${sys.name} A` : sys.name, kind: 'star', type: 'star', b: sys.star, c: [0, 0, 0], R: sys.star.radius * KM_PER_LS, axis: [0, 0, 1], period: 600 * 3600, spin: 0, landable: false, relief: 0, seed: strHash(`${seed}:${systemId}:star`) % 100000, scoopable: !!sys.star.scoopable };
   out.star = star;
   out.bodies.push(star);
   for (const b of sys.bodies) {

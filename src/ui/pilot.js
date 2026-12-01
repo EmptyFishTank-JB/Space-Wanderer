@@ -462,7 +462,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     const b = sc.byId[id];
     if (!b) return null;
-    const label = b.kind === 'star' ? 'the star' : `${String(b.type || b.kind).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`;
+    // (the star by its class: "K class star · orange dwarf")
+    const label = b.kind === 'star' ? `${b.b && b.b.cls ? `${b.b.cls} class ` : ''}star${b.b && b.b.label ? ` · ${String(b.b.label).toLowerCase()}` : ''}` : `${String(b.type || b.kind).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`;
     return { name: b.name, kind: b.kind, kindLabel: label, p: b.c, R: b.R };
   }
   /** The world (or the star) between a point and a target, if the line to it passes through one before getting there. */
