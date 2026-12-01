@@ -460,17 +460,27 @@ export const wheelY = (uh) => Math.max(78, Math.round(uh * 0.32));
  */
 export function drawComboHud(ctx, w, cx, cy) {
   const LIT = [150, 240, 190], ON = [118, 196, 166], OFF = [62, 84, 78], D = [8, 14, 16];
-  // a function's name by its button: on two lines when it's long (CYCLE PREVIOUS / FIRE GROUP), centered on y
-  const tag = (label, x, y, align) => {
-    if (!label) return;
+  // a function's name by its button: on two lines when it's long (CYCLE PREVIOUS / FIRE GROUP), centered on y; and
+  // in no more room than `room` (UI units, to the screen's edge), on as many lines as it takes, a word too long cut
+  const lines = (label, room = Infinity) => {
+    const fit = Math.max(16, room), words = label.split(' ');
     let ls = [label];
-    if (label.length > 14 && label.includes(' ')) {
-      const w = label.split(' ');
+    if (label.length > 14 && words.length > 1) {
       let best = 1;
-      for (let i = 1; i < w.length; i++) if (Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length) < Math.abs(w.slice(0, best).join(' ').length - w.slice(best).join(' ').length)) best = i;
-      ls = [w.slice(0, best).join(' '), w.slice(best).join(' ')];
+      for (let i = 1; i < words.length; i++) if (Math.abs(words.slice(0, i).join(' ').length - words.slice(i).join(' ').length) < Math.abs(words.slice(0, best).join(' ').length - words.slice(best).join(' ').length)) best = i;
+      ls = [words.slice(0, best).join(' '), words.slice(best).join(' ')];
     }
-    const y0 = Math.round(y - (ls.length - 1) * 4);
+    if (ls.some((l) => textWidth(l) > fit)) {
+      // narrow: word by word, as many to a line as fit
+      ls = [];
+      for (const wd of words) { const last = ls[ls.length - 1]; if (last != null && textWidth(`${last} ${wd}`) <= fit) ls[ls.length - 1] = `${last} ${wd}`; else ls.push(wd); }
+      ls = ls.map((l) => { let c = l; while (c.length > 1 && textWidth(c) > fit) c = c.slice(0, -1); return c; });
+    }
+    return ls;
+  };
+  const tag = (label, x, y, align, room = Infinity) => {
+    if (!label) return;
+    const ls = lines(label, room), y0 = Math.round(y - (ls.length - 1) * 4);
     ls.forEach((l, i) => {
       const tw = textWidth(l), x0 = Math.round(align === 'r' ? x - tw : align === 'c' ? x - tw / 2 : x);
       rect(ctx, D, x0 - 2, y0 + i * 8 - 2, tw + 4, 9, 0.8);
@@ -489,8 +499,9 @@ export function drawComboHud(ctx, w, cx, cy) {
       rect(ctx, D, ax, ay, 1, 1); if (dir === 'up' || dir === 'down') rect(ctx, D, ax - 1, ay + (dir === 'up' ? 1 : -1), 3, 1); else rect(ctx, D, ax + (dir === 'left' ? 1 : -1), ay - 1, 1, 3);
     }
   }
-  tag(s.up, cx, cy - 25, 'c'); tag(s.down, cx, cy + 19, 'c');
-  tag(s.left, cx - 19, cy - 2, 'r'); tag(s.right, cx + 19, cy - 2, 'l');
+  // (the wheel sits in the middle of the layer, so the room to either edge is about cx)
+  tag(s.up, cx, cy - 25, 'c', 2 * cx - 8); tag(s.down, cx, cy + 19, 'c', 2 * cx - 8);
+  tag(s.left, cx - 19, cy - 2, 'r', cx - 19 - 3); tag(s.right, cx + 19, cy - 2, 'l', cx - 19 - 3);
   // the bumpers: a pad's shoulder buttons, above the D-pad to either side, with what each does
   const bumper = (x, y, label, on) => {
     const bw = 19, bh = 9;
@@ -500,12 +511,23 @@ export function drawComboHud(ctx, w, cx, cy) {
   };
   const by = cy - 44;
   bumper(cx - 50, by, nm(B.LB), !!s.lb); bumper(cx + 31, by, nm(B.RB), !!s.rb);
-  tag(s.lb, cx - 54, by + 2, 'r'); tag(s.rb, cx + 54, by + 2, 'l');
+  // the bumpers' functions beside them, out to the screen's edge; with too little room there (a narrow screen), above
+  // them instead, each over its own bumper, no wider than half the wheel's width apart
+  const sideRoom = cx - 54 - 3;
+  let above = 0; // (how high the labels over the bumpers stand, when they're there)
+  if (sideRoom >= 40) { tag(s.lb, cx - 54, by + 2, 'r', sideRoom); tag(s.rb, cx + 54, by + 2, 'l', sideRoom); }
+  else {
+    const room = Math.max(24, cx - 6), nl = s.lb ? lines(s.lb, room).length : 0, nr = s.rb ? lines(s.rb, room).length : 0;
+    // each over its own bumper, its foot just above it (the left one's right edge and the right one's left edge apart)
+    if (nl) tag(s.lb, cx - 3, by - 4 * nl - 4, 'r', room);
+    if (nr) tag(s.rb, cx + 3, by - 4 * nr - 4, 'l', room);
+    above = Math.max(nl, nr) * 8;
+  }
   // what's held: each face button in its own color, then the others by name
   const faces = (w.mods || []).filter((b) => FACE_COLOR[b]), rest = (w.mods || []).filter((b) => !FACE_COLOR[b]).map(nm);
   const title = `${rest.length ? `+${rest.join('+')} ` : ''}HELD`, tw = faces.length * 11 + textWidth(title);
   let x = Math.round(cx - tw / 2);
-  const ty = cy - 60;
+  const ty = Math.max(3, cy - 60 - above);
   rect(ctx, D, x - 3, ty - 3, tw + 6, 13, 0.82);
   // (a button drawn by where it sits, the diamond, reads best on its own, light on the dark; a lettered one on its disc)
   for (const b of faces) { if (FACE_COLORS[buttonStyle()]) { disc(ctx, FACE_COLOR[b], x + 4, ty + 3, 4.5); text(ctx, nm(b), x + 4 - Math.floor(textWidth(nm(b)) / 2) + 1, ty + 1, D); } else text(ctx, nm(b), x + 1, ty + 1, LIT); x += 11; }

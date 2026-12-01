@@ -344,3 +344,18 @@ test('the inverts: X flying and free look\'s own X and Y, kept with the rest', a
   assert.equal(controls.invertFlyX, true); assert.equal(controls.invertLookX, false); assert.equal(controls.invertLookY, true);
   loadControls(new MemoryStorage());
 });
+
+test('the wheel\'s labels keep to the screen and clear of each other, however narrow it is', async () => {
+  const { drawComboHud } = await import('../src/ui/controls.js');
+  const w = { spots: { up: 'COMMS PANEL', down: 'ROLE PANEL', left: 'EXTERNAL PANEL', right: 'INTERNAL PANEL', lb: 'CYCLE PREVIOUS FIRE GROUP', rb: 'CYCLE NEXT FIRE GROUP' }, more: [], mods: [BTN.X] };
+  for (const cx of [60, 90, 160, 240]) {
+    const boxes = []; let fill = '';
+    const ctx = { set fillStyle(v) { fill = v; }, get fillStyle() { return fill; }, fillRect(x, y, ww, hh) { if (fill === 'rgba(8,14,16,0.8)') boxes.push({ x, y, w: ww, h: hh }); }, beginPath() {}, arc() {}, fill() {} };
+    drawComboHud(ctx, w, cx, 100);
+    assert.ok(boxes.length >= 8, `labels drawn (${boxes.length})`);
+    for (const b of boxes) assert.ok(b.x >= -2 && b.x + b.w <= 2 * cx + 2, `on the screen at ${2 * cx} wide: ${JSON.stringify(b)}`);
+    // no two labels' backings overlapping (lines of one label touch, so only pixels well inside count)
+    const inside = (a, b) => a.x + 2 < b.x + b.w - 2 && b.x + 2 < a.x + a.w - 2 && a.y + 2 < b.y + b.h - 2 && b.y + 2 < a.y + a.h - 2;
+    for (let i = 0; i < boxes.length; i++) for (let j = i + 1; j < boxes.length; j++) assert.ok(!inside(boxes[i], boxes[j]), `${2 * cx} wide: ${JSON.stringify(boxes[i])} and ${JSON.stringify(boxes[j])}`);
+  }
+});
