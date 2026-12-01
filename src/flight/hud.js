@@ -2,7 +2,7 @@
 // speed and the throttle, the target with its brackets and the nav compass,
 // the scanner, altitude and vertical speed over a world, the docking pad, and
 // the messages. Retro and small, in the cameras' own pixel font.
-import { rect, text, textWidth, line, px, css, clamp01, sep } from '../render/gfx.js';
+import { rect, text, textWidth, line, px, css, clamp01, sep, pixelEllipse, pixelEllipseFill } from '../render/gfx.js';
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
@@ -405,8 +405,9 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     const k = Math.log(1 + h / SC_R0) / LOGM / Math.max(h, 1e-9);
     return { lx: lx * k, lz: lz * k, ly: (Math.sign(ly) * Math.log(1 + Math.abs(ly) / SC_R0)) / LOGM };
   };
-  ctx.fillStyle = 'rgba(30,14,0,0.5)'; ctx.beginPath(); ctx.ellipse(rcx, rcy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
-  for (const k of [1, 0.66, 0.33]) { ctx.strokeStyle = css(DASH, k === 1 ? 0.6 : 0.25); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(rcx + 0.5, rcy + 0.5, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  // (in whole pixels, its rings stepped as the rest of the picture is)
+  pixelEllipseFill(ctx, [30, 14, 0], rcx, rcy, rx, ry, 0.5);
+  for (const k of [1, 0.66, 0.33]) pixelEllipse(ctx, DASH, rcx, rcy, rx * k, ry * k, k === 1 ? 0.75 : 0.3);
   rect(ctx, DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
   // you, at its middle: a small chevron
   px(ctx, [255, 220, 180], rcx, rcy - 1); rect(ctx, [255, 220, 180], rcx - 1, rcy, 3, 1);
@@ -503,7 +504,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   }
   // ── the ship as a hologram, ringed by its shields; the hull under it ──
   const big = W - x >= 90, hw = big ? 60 : 40, hh = big ? 36 : 24, hx = x, hy = H - hh - 13; // (bigger where the layer has the room; clear of the hull's percent under the rings)
-  ctx.fillStyle = 'rgba(0,10,24,0.5)'; ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 1, hh / 2, 0, 0, Math.PI * 2); ctx.fill();
+  pixelEllipseFill(ctx, [0, 10, 24], hx + hw / 2, hy + hh / 2, hw / 2 + 1, hh / 2, 0.5);
   // your hull, seen from behind and above, tipped the way it's turning (and level again as the turn ends); the shield
   // round it as it is, struck where it's struck
   const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1);
@@ -515,10 +516,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     if (cv.holo) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
   }
   // the shield's strength: three rings round it, the outer fading first as it's depleted, filling back from the inner
-  shieldRings(shield).forEach((lv, k) => {
-    ctx.strokeStyle = lv > 0 ? css(BLUE, 0.12 + 0.78 * lv) : css(RED, 0.18); ctx.lineWidth = 1;
-    ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, 0, 0, Math.PI * 2); ctx.stroke();
-  });
+  shieldRings(shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, hx + hw / 2, hy + hh / 2, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
   { const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 11, shield <= 0 ? RED : BLUE); }
   const hl = `${Math.round(clamp01(c.hull ?? 1) * 100)}%`;
   text(ctx, hl, Math.round(hx + hw / 2 - textWidth(hl) / 2), H - 7, (c.hull ?? 1) < 0.3 ? RED : (c.hull ?? 1) < 0.6 ? AMBER : GREEN);
@@ -538,7 +536,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   { const ht = `${Math.round(heat * 100)}%`, [hx1, hy1] = hat(1); text(ctx, ht, Math.round(hx1 - 4 - textWidth(ht)), Math.round(hy1 - 7), heat > 0.75 ? RED : [255, 190, 110]); }
   // ── beyond it, up to the left: the compass ──
   const ccx = rcx - rx - 24, ccy = H - 38, cr = 9;
-  ctx.fillStyle = 'rgba(30,14,0,0.55)'; ctx.beginPath(); ctx.arc(ccx + 0.5, ccy + 0.5, cr + 0.5, 0, Math.PI * 2); ctx.fill();
+  pixelEllipseFill(ctx, [30, 14, 0], ccx, ccy, cr, cr, 0.55);
   for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2; px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr, 0.65); px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr * 0.35, 0.22); px(ctx, DASH, ccx + Math.cos(a) * cr * 0.35, ccy + Math.sin(a) * cr, 0.22); }
   if (tg) {
     const dd = v3.norm(v3.sub(tg.p, cam.p)), nose = o.nose || cam;
@@ -554,7 +552,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     const col = tg.hostile ? RED : [255, 200, 130], V = tg.view;
     // the thing itself, as it is from here: a ship, a station, a settlement or a canister as a hologram turned as it
     // faces you; a world as its own lit, turning surface; a star in its own light
-    ctx.fillStyle = 'rgba(24,10,0,0.5)'; ctx.beginPath(); ctx.ellipse(tx + 0.5, tyc + 0.5, 17, 13, 0, 0, Math.PI * 2); ctx.fill();
+    pixelEllipseFill(ctx, [24, 10, 0], tx, tyc, 17, 13, 0.5);
     if (V && V.holo && V.holo.polys) ctx.drawImage(holoView(V.holo.id, V.holo.polys, V.b, V.v, 34, 26, tg.hostile ? [255, 90, 70] : [255, 150, 60]), tx - 17, tyc - 13);
     else if (V && V.ball) { const r = Math.floor(V.ball.width / 2); ctx.drawImage(V.ball, Math.round(tx - r), Math.round(tyc - r)); ctx.strokeStyle = css([255, 150, 60], 0.45); ctx.beginPath(); ctx.arc(Math.round(tx) + 0.5, Math.round(tyc) + 0.5, r + 1.5, 0, Math.PI * 2); ctx.stroke(); }
     else if (V && V.star) {
@@ -790,8 +788,8 @@ export function drawHud(ctx, o) {
   const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = (c.kind === 'rover' ? 1.5 : c.mode === 'super' ? 0 : 8) * (o.radarK || 1);
   if (dash) dashboard(ctx, o, c, tg, W0, t);
   else if (range) {
-    ctx.fillStyle = 'rgba(0,30,20,0.45)'; ctx.beginPath(); ctx.ellipse(sx, sy, srx, sry, 0, 0, Math.PI * 2); ctx.fill();
-    ctx.strokeStyle = css(DIM, 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(sx + 0.5, sy + 0.5, srx, sry, 0, 0, Math.PI * 2); ctx.stroke();
+    pixelEllipseFill(ctx, [0, 30, 20], sx, sy, srx, sry, 0.45);
+    pixelEllipse(ctx, DIM, sx, sy, srx, sry, 0.6);
     rect(ctx, DIM, sx, sy - sry, 1, sry * 2, 0.3); rect(ctx, DIM, sx - srx, sy, srx * 2, 1, 0.3);
     for (const b of o.blips || []) {
       const d = v3.sub(b.p, W0);
