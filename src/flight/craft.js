@@ -22,7 +22,7 @@ export const C_KMS = 299792.458;
 export const SPEC = {
   ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
   skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
-  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.2, 1.85, 1.3], boxC: [0, 0, 0], clear: 0.0013, name: 'the rover' },
+  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.3, 1.9, 1.73], boxC: [0, 0, 0.42], clear: 0.0013, name: 'the Trailglass' },
   suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
@@ -608,7 +608,7 @@ function drive(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body) return;
   const S = c.spec;
-  const goal = c.throttle > 0.02 ? c.throttle * S.vmax : c.throttle < -0.02 ? -S.rev : 0;
+  const goal = input.brake ? 0 : c.throttle > 0.02 ? c.throttle * S.vmax : c.throttle < -0.02 ? -S.rev : 0;
   const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
   c.speedRover += Math.sign(goal - c.speedRover) * Math.min(Math.abs(goal - c.speedRover), S.accel * dt * brake);
   const n0 = v3.norm(c.p);
@@ -620,6 +620,8 @@ function drive(scene, c, input, dt) {
   c.v = v3.mul(fwd, c.speedRover);
   // the sea: the rover stops at the water's edge
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
+  c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / .64) % (2 * Math.PI);
+  c.wheelSteer = (c.wheelSteer || 0) + (input.yaw * .45 - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
   const n = v3.norm(c.p);
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
   const ground = at(n);

@@ -34,7 +34,7 @@ const COMPANION_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255]
 const exCache = new WeakMap(), castCache = new WeakMap();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
 function castTris(m) {
-  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
+  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh(m.roverUtility) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
   if (!mesh) return null;
   let t = castCache.get(mesh);
   if (t) return t;
@@ -160,10 +160,10 @@ export class SpaceRenderer {
    * 'ship' | 'skiff' | 'rover', p, f, r, u, thrust }], pad (assigned pad) }.
    * With `into` (a Raster already holding an interior), only what's outside is drawn behind it.
    */
-  render(ctx, o) {
+  render(ctx, o, scale = null) {
     // the render scale: the canvas drawn into, as wide as the picture's 320 or wider (drawn in its own pixels, compose)
     const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > W0 ? Math.round((cw / W0) * 2) / 2 : 1;
-    this.use(sc);
+    this.use(scale ?? sc);
     this.lens = null; // (a black hole's lens, this frame: set once the worlds are drawn)
     const R = this.R, { scene, cam } = o;
     R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);
@@ -986,13 +986,24 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh() : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh(m.roverUtility) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;
+      const wheelPoses = new Map();
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
         let p = p0;
+        if (p0.wheel && (m.wheelRoll || m.wheelSteer)) {
+          const { center, steer } = p0.wheel;
+          if (!wheelPoses.has(center)) {
+            const spin = m.wheelRoll || 0, heading = steer ? (m.wheelSteer || 0) : 0;
+            const pose = (d) => rotate(rotate(d, [0, 1, 0], spin), [0, 0, 1], heading);
+            wheelPoses.set(center, pose);
+          }
+          const pose = wheelPoses.get(center);
+          p = { ...p0, pts: p0.pts.map((v) => v3.add(center, pose(v3.sub(v, center)))), n: pose(p0.n) };
+        }
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
           const gp = poses[p0.grp] !== undefined ? poses[p0.grp] : (poses[p0.grp] = HB.groupPose(p0.grp, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));
@@ -1011,6 +1022,7 @@ export class SpaceRenderer {
         let c;
         if (p.tag === 'padring' && m.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
+        else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
         else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
         else if (p.kind === 'glass') c = mul(p.c, 0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);

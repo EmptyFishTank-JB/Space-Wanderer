@@ -64,7 +64,7 @@ export function unpackSession(o, space) {
   advance(scene, mt);
   const s = {
     seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, target: o.target || null,
-    views: { ship: 'bridge', skiff: 'chase', rover: 'chase', ...(o.views || {}) }, comms: o.comms || [],
+    views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit', ...(o.views || {}) }, comms: o.comms || [],
     traffic: [], phases: {}, at: null, lowFuel: !!o.lowFuel, inside: !!o.inside,
     fighters: (o.fighters || []).map(unpackCraft), beams: [], booms: [], diverted: new Set(o.diverted || []),
     calm: o.calm || 0, scT: o.scT || 0, interdict: o.interdict || null, loot: o.loot || [], route: o.route || null, nv: !!o.nv, policeAt: o.policeAt ?? null,

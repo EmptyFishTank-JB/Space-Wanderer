@@ -420,27 +420,86 @@ export function skiffMesh() {
   return out;
 }
 
-// ───────── the rover: a chassis, a cab with a windshield, six wheels ─────────
-let roverCache = null;
-export function roverMesh() {
-  if (roverCache) return roverCache;
+// Trailglass SRV, in meters from the chassis origin. The tire bottoms match
+// the 1.3 m ground clearance offset in craft.js.
+const roverCache = new Map();
+
+export function roverMesh(utility = 'survey') {
+  const fit = utility === 'worklight' ? 'worklight' : 'survey';
+  if (roverCache.has(fit)) return roverCache.get(fit);
   const out = [];
-  box(out, [-3.2, 3.2], [-1.5, 1.5], [-0.55, 0.15], [176, 170, 150], 'ext');
-  // the cab, the windshield raked forward
-  const cab = [[[-2.6, -1.35, 0.15], [-2.6, -1.35, 1.25], [-2.6, 1.35, 1.25], [-2.6, 1.35, 0.15]], [[1.2, -1.35, 0.15], [0.7, -1.2, 1.2], [0.7, 1.2, 1.2], [1.2, 1.35, 0.15]]];
-  loft(out, cab, [196, 190, 170], 'ext');
-  out.push({ pts: [[1.21, -1.1, 0.35], [1.21, 1.1, 0.35], [0.75, 1.0, 1.1], [0.75, -1.0, 1.1]], n: norm([1, 0, 0.45]), c: [80, 130, 160], kind: 'glass' });
-  // the wheels, standing out from the sides
-  for (const x of [-2.3, 0, 2.3]) for (const s of [-1, 1]) {
-    const y0 = s * 1.5, y1 = s * 1.95, n = 8, r = 0.65;
-    const rim = (y) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [x + r * Math.cos(a), y, -0.65 + r * Math.sin(a)]; });
-    loft(out, [rim(y0), rim(y1)], [46, 46, 50], 'ext');
+  const enamel = [183, 136, 70], alloy = [144, 155, 157], dark = [56, 65, 70];
+  const section = (x, width, lo, hi) => [
+    [x, -width * .74, lo], [x, -width, lo + .23], [x, -width * .92, hi - .14], [x, -width * .73, hi],
+    [x, width * .73, hi], [x, width * .92, hi - .14], [x, width, lo + .23], [x, width * .74, lo],
+  ];
+  loft(out, [section(-3.18, .9, -.49, .4), section(-2.53, 1.22, -.6, .49),
+    section(1.53, 1.15, -.63, .18), section(2.93, .79, -.55, .09), section(3.18, .64, -.38, -.03)], enamel, 'ext');
+
+  // The wide belt tapers upward to the roof. The faceted windscreen leans
+  // over the nose, with side and shoulder glass wrapping back to the hatch.
+  const canopy = (x, width, crown, belt) => [
+    [x, -width, belt], [x, -.9 * width, crown - .25], [x, -.56 * width, crown],
+    [x, .56 * width, crown], [x, .9 * width, crown - .25], [x, width, belt],
+  ];
+  const back = canopy(-1.52, 1.00, 1.31, .36);
+  const shoulder = canopy(.55, 1.14, 1.47, .17);
+  const nose = canopy(2.47, .77, .62, .08);
+  loft(out, [back, shoulder, nose], dark, 'ext', { caps: false, glass: (bay, side) => side < 5 && (bay === 1 || side !== 2) });
+  out.push({ pts: nose, n: [1, 0, 0], c: [77, 130, 151], kind: 'glass' });
+  loft(out, [section(-2.62, .85, .37, .88), section(-1.52, 1, .36, 1.31)], dark, 'ext');
+  const rail = (a, b, radius, color) => {
+    const axis = norm(sub(b, a));
+    const across = norm(cross(axis, Math.abs(axis[2]) < .85 ? [0, 0, 1] : [0, 1, 0]));
+    const up = cross(axis, across);
+    const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) =>
+      p.map((n, i) => n + radius * (u * across[i] + v * up[i])));
+    loft(out, [ring(a), ring(b)], color, 'ext');
+  };
+  for (const band of [back, shoulder, nose]) for (let i = 0; i < band.length - 1; i++) rail(band[i], band[i + 1], .035, alloy);
+  for (const i of [0, 2, 3, 5]) {
+    rail(back[i], shoulder[i], .035, dark);
+    rail(shoulder[i], nose[i], .027, dark);
   }
-  // headlights, a mast, a beacon
-  for (const y of [-0.9, 0.9]) out.push({ pts: [[3.21, y - 0.25, -0.2], [3.21, y + 0.25, -0.2], [3.21, y + 0.25, 0.05], [3.21, y - 0.25, 0.05]], n: [1, 0, 0], c: [255, 250, 220], kind: 'lamp' });
-  box(out, [-2.2, -2.1], [0.9, 1.0], [1.25, 2.2], [120, 120, 126], 'ext');
-  box(out, [-2.25, -2.05], [0.85, 1.05], [2.2, 2.35], [255, 150, 60], 'lamp', false, 'beacon');
-  roverCache = out;
+
+  // Three independent wheel stations per side, with trailing arms and
+  // shorter links above. Tread segments belong to the animated wheel group.
+  for (const x of [-2.4, -.35, 2.35]) for (const side of [-1, 1]) {
+    const center = [x, side * 1.54, -.66];
+    rail([x - .37, side * .89, -.22], center, .09, alloy);
+    rail([x + .28, side * .94, -.27], center, .065, dark);
+    rail([x - .09, side * 1.08, .02], [x, side * 1.39, -.55], .06, enamel);
+    const band = (offset, radius) => Array.from({ length: 12 }, (_, i) => {
+      const a = i * Math.PI / 6;
+      return [x + Math.cos(a) * radius, center[1] + side * offset, center[2] + Math.sin(a) * radius];
+    });
+    const start = out.length;
+    loft(out, [band(-.27, .52), band(-.19, .64), band(.21, .64), band(.29, .51)], [41, 44, 48], 'ext');
+    for (let i = start + 12; i < start + 24; i += 2) out[i].c = [69, 73, 76];
+    loft(out, [band(.29, .32), band(.33, .26)], alloy, 'ext');
+    loft(out, [band(.33, .12), band(.35, .11)], enamel, 'ext');
+    for (let i = start; i < out.length; i++) out[i].wheel = { center, steer: x > 0 };
+  }
+
+  for (const side of [-1, 1]) {
+    const y = side * .64;
+    box(out, [2.88, 3.04], [y - .13, y + .13], [-.15, -.03], [242, 235, 202], 'lamp', false, 'roverHeadlight');
+    box(out, [-3.22, -3.17], [y - .14, y + .14], [.13, .25], [235, 73, 40], 'lamp');
+  }
+  box(out, [-3.24, -3.14], [-.12, .12], [.29, .43], dark, 'ext'); // rear camera housing
+  box(out, [-1.43, -.74], [-.42, .42], [1.34, 1.48], alloy, 'ext'); // universal roof plate
+  if (fit === 'worklight') {
+    rail([-1.06, 0, 1.45], [-1.06, 0, 1.76], .10, dark);
+    box(out, [-1.28, -.87], [-.39, .39], [1.73, 1.94], dark, 'ext');
+    box(out, [-.87, -.84], [-.33, .33], [1.76, 1.90], [244, 221, 160], 'lamp', false, 'roverHeadlight');
+  } else {
+    rail([-1.09, 0, 1.45], [-1.22, 0, 1.78], .055, dark);
+    box(out, [-1.44, -.99], [-.4, .4], [1.76, 1.84], alloy, 'ext');
+    rail([-1.32, -.26, 1.80], [-1.74, -.26, 2.14], .018, alloy);
+    rail([-1.32, .26, 1.80], [-1.74, .26, 2.14], .018, alloy);
+    box(out, [-1.25, -1.12], [-.08, .08], [1.84, 1.89], [100, 225, 198], 'lamp');
+  }
+  roverCache.set(fit, out);
   return out;
 }
 

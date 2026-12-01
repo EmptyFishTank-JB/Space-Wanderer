@@ -28,7 +28,7 @@ import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel, paintBall } from '.
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
-import { drawHyperspace, zoomBlur } from '../render/celestial.js';
+import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
@@ -42,6 +42,7 @@ import { kitOf, buyFoot } from '../walk/fight.js';
 import { siteRunner } from './infiltrate.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
+import { drawRoverCab, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
@@ -86,7 +87,7 @@ const TARGET_KM = 8; // how far the sensors lock a ship or a canister (beyond it
 /** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
 const CMDS = {
   suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']],
-  rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.nv', 'nv']],
+  rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.utility', 'roverUtility'], ['rover.nv', 'nv']],
   ship: [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
     ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
@@ -118,6 +119,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
   const world = walk.world, hooks = walk.hooks, walker = walk.walker;
   const renderer = new SpaceRenderer();
+  let rearCamera = null;
   // a job inside a site, on foot (src/ui/infiltrate.js)
   const siteRun = siteRunner({ walk, sound });
   // where things are aboard (ship frame, m): the helm seat, the skiff and the rover in their bays
@@ -219,7 +221,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'chase' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
     session.at = portAt();
     hooks.outside = outside;
     placeCrew();
@@ -554,7 +556,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const r = makeCraft('rover', [0, 0, 0]);
     const P = liftPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
     placeOnGround(session.scene, r, body.id, n, sh.f);
+    r.roverUtility = roverUtility(sh.roverUtility);
     session.rover = r;
+    session.look = null;
     flying = 'rover';
     helpUntil = now() + 8;
     say('The lift sets the rover down on the ground', 3);
@@ -843,6 +847,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     walker.yaw = seatYaw - (L ? L.yaw : 0); walker.pitch = 0.02 + (L ? L.pitch : 0);
   }
   /** Near enough the ship to come aboard: the skiff under its bay, the rover at its lift. */
+  function roverLift(c) {
+    const w = W(c), delta = v3.sub(liftPoint(), w.p);
+    const distance = v3.len(delta) * 1000;
+    const bearing = Math.atan2(v3.dot(delta, w.r), v3.dot(delta, w.f)) * 180 / Math.PI;
+    return { distance, bearing, canSwap: distance < 12 && Math.abs(c.speedRover) < .00025 };
+  }
   function nearHome(c) {
     const sc = session.scene, cw = W(c).p;
     const home = c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint();
@@ -2088,7 +2098,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     // from the seat
     const T = c.kind === 'ship' ? typeOf(c.type) : null;
-    const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : T && T.seat ? T.seat : [0.6, 0, 0.95];
+    const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : c.kind === 'rover' ? ROVER_EYE : T && T.seat ? T.seat : [0.6, 0, 0.95];
     const p = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, seatAt[0]), v3.mul(w.r, seatAt[1])), v3.mul(w.u, seatAt[2])), 0.001));
     const o = ortho(v3.add(w.f, v3.mul(w.u, T && T.seat ? 0 : -0.08)), w.u); // a shipyard ship's seat looks straight down its nose
     return { p, f: o.f, r: o.r, u: o.u };
@@ -2102,6 +2112,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // (its burn: only in normal space, as hard as its drives push)
       const burning = c.mode === 'normal' && kind !== 'rover';
       out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
+        ...(kind === 'rover' ? { roverUtility: c.roverUtility, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights } : {}),
         ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
     }
     for (const f of session.fighters) {
@@ -2145,8 +2156,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const c = session[kind];
       if (!c || c.fr.kind !== 'spin') continue;
       const w = W(c);
-      if (kind === 'rover' && c.lights !== false) out.push({ p: v3.add(w.p, v3.add(v3.mul(w.f, 0.003), v3.mul(w.u, 0.0005))), d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.25))), range: 70, k: 1.1 });
-      else if (c.gear) out.push({ p: w.p, d: v3.mul(w.u, -1), range: kind === 'ship' ? 260 : 60, k: 0.9 });
+      if (kind === 'rover') {
+        if (c.lights === false) continue;
+        out.push({ p: v3.add(w.p, v3.add(v3.mul(w.f, 0.003), v3.mul(w.u, 0.0005))), d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.25))), range: 70, k: 1.1 });
+        if (c.roverUtility === 'worklight') {
+          const p = v3.add(w.p, v3.add(v3.mul(w.f, -.00085), v3.mul(w.u, .00183)));
+          const d = v3.norm(v3.add(w.f, v3.mul(w.u, -.14)));
+          out.push({ p, d, range: 145, k: 1.35 });
+        }
+      } else if (c.gear) out.push({ p: w.p, d: v3.mul(w.u, -1), range: kind === 'ship' ? 260 : 60, k: 0.9 });
     }
     return out;
   }
@@ -3476,6 +3494,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);
   }
+  function rearView(rover) {
+    const scale = .25;
+    if (!rearCamera) {
+      const canvas = makeCanvas(FW * scale, FH * scale);
+      rearCamera = { canvas, ctx: canvas.getContext('2d'), renderer: new SpaceRenderer() };
+    }
+    const feed = rearCamera;
+    if (feed.rover !== rover || feed.time > session.t || session.t - feed.time >= .1) {
+      const w = W(rover), [x, , z] = ROVER_REAR_LENS;
+      const p = v3.add(w.p, v3.add(v3.mul(w.f, x / 1000), v3.mul(w.u, z / 1000)));
+      const cam = { p, ...ortho(v3.add(v3.mul(w.f, -1), v3.mul(w.u, -.15)), w.u) };
+      feed.renderer.render(feed.ctx, { ...renderOpts(rover, cam, models(rover, p)), orbits: false }, scale);
+      feed.rover = rover;
+      feed.time = session.t;
+    }
+    return feed.canvas;
+  }
   hooks.frame = (ctx, m) => {
     const ui = m.ui || ctx; // the HUD and the panels: on the UI layer (src/render/ui.js)
     if (flying === 'pause' || flying === 'controls' || flying === 'options') {
@@ -3513,8 +3548,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
     } else {
       cam = camera(c, view);
+      const rear = c.kind === 'rover' && view !== 'chase' ? rearView(c) : null;
       spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
       if (c.kind === 'suit') visor(ctx);
+      else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'));
       else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
     }
     session.cam = cam;
@@ -3536,7 +3573,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     ctx.fillStyle = 'rgba(200,230,255,0.05)'; ctx.beginPath(); ctx.ellipse(70, 34, 40, 10, -0.3, 0, Math.PI * 2); ctx.fill();
     ctx.restore();
   }
-  /** Struts and a dash round the skiff's canopy or the rover's windshield. */
+  /** Struts and dash for the skiff and ships without a modeled cockpit. */
   function cockpitFrame(ctx, kind) {
     ctx.fillStyle = 'rgba(30,32,36,0.95)';
     if (kind === 'skiff') {
@@ -3746,6 +3783,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'radarUp': case 'radarDown': session.radarK = Math.max(0.25, Math.min(4, (session.radarK || 1) * (cmd === 'radarUp' ? 2 : 0.5))); return say(`Scanner range ${Math.round(8 * session.radarK)} km`, 1.2);
       case 'pipSys': case 'pipEng': case 'pipWep': if (!ship) return; addPip(c, { pipSys: 0, pipEng: 1, pipWep: 2 }[cmd]); sound.play('beep', { k: 0.5 }); return;
       case 'pipReset': if (!ship) return; c.pips = [4, 4, 4]; sound.play('beep', { k: 0.5 }); return;
+      case 'roverUtility': {
+        if (c.kind !== 'rover') return;
+        if (!roverLift(c).canSwap) return say('Stop within 12 m of the lift to swap the roof kit', 2.5);
+        const fit = roverUtility(c.roverUtility) === 'survey' ? 'worklight' : 'survey';
+        c.roverUtility = session.ship.roverUtility = fit;
+        sound.play('clamp');
+        save();
+        return say(`Roof kit fitted: ${ROVER_UTILITIES[fit]}`, 2.5);
+      }
       case 'brake': if (c.kind === 'rover') { c.handbrake = !c.handbrake; say(c.handbrake ? 'Handbrake on' : 'Handbrake off', 1.2); } return;
       default:
     }

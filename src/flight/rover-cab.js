@@ -1,0 +1,48 @@
+// Trailglass cab instrumentation at the game's native 320 × 180 resolution.
+import { text } from '../render/gfx.js';
+
+export const ROVER_EYE = [0.84, 0, 1.06];
+export const ROVER_REAR_LENS = [-3.26, 0, .39];
+export const ROVER_UTILITIES = {
+  survey: 'Lift survey antenna',
+  worklight: 'Roof work light',
+};
+export const roverUtility = (id) => id === 'worklight' ? 'worklight' : 'survey';
+
+function panel(ctx, color, points) {
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.moveTo(...points[0]);
+  for (const point of points.slice(1)) ctx.lineTo(...point);
+  ctx.closePath();
+  ctx.fill();
+}
+
+export function drawRoverCab(ctx, rear, rover, lift, swapKey) {
+  ctx.save();
+  // A thin header and two swept pillars leave the sides and low center open.
+  const dark = '#171e24', trim = '#55646b', accent = '#ae7844';
+  panel(ctx, dark, [[0, 0], [320, 0], [320, 6], [255, 9], [65, 9], [0, 6]]);
+  panel(ctx, dark, [[0, 4], [25, 4], [33, 11], [8, 87], [0, 101]]);
+  panel(ctx, dark, [[320, 4], [295, 4], [287, 11], [312, 87], [320, 101]]);
+  panel(ctx, trim, [[26, 7], [31, 11], [7, 90], [4, 86]]);
+  panel(ctx, trim, [[294, 7], [289, 11], [313, 90], [316, 86]]);
+  // Hands can see past the low center console to the ground under the nose.
+  panel(ctx, dark, [[0, 158], [42, 147], [83, 151], [121, 169], [198, 169], [249, 151], [320, 145], [320, 180], [0, 180]]);
+  panel(ctx, accent, [[0, 158], [42, 147], [83, 151], [121, 169], [119, 171], [82, 154], [42, 150], [0, 161]]);
+  panel(ctx, '#0c1419', [[251, 125], [314, 125], [318, 129], [318, 168], [247, 168], [247, 132]]);
+  ctx.fillStyle = trim;
+  ctx.fillRect(250, 131, 65, 34);
+  ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(rear, 251, 132, 63, 32);
+  const ink = [136, 228, 196];
+  text(ctx, 'AFT CAMERA', 255, 125, ink);
+  text(ctx, 'TRAILGLASS', 12, 161, ink);
+  const fit = roverUtility(rover.roverUtility);
+  const metres = Math.round(lift.distance);
+  const bearing = String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0');
+  const status = fit === 'survey' ? `LIFT ${metres}M / ${bearing} DEG` : rover.lights === false ? 'WORK LIGHT OFF' : 'WORK LIGHT ON';
+  text(ctx, status, 12, 170, ink);
+  if (lift.canSwap) text(ctx, `${swapKey} SWAP ROOF KIT`, 126, 171, [239, 181, 111]);
+  ctx.restore();
+}
