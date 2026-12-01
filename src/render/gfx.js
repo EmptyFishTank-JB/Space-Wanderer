@@ -115,8 +115,8 @@ export const GLYPHS = {
 };
 /**
  * Wider glyphs, for a controller's buttons (src/ui/controls.js, BUTTON_STYLES): PlayStation's cross, circle, square and
- * triangle (5 × 5), and a face button by where it sits, as Nintendo draws it: four small rings in a diamond, the one
- * meant filled (7 × 7, standing a pixel above and below the line). In the private use area, so no text ever has them
+ * triangle (5 × 5), and a face button by where it sits, as Nintendo draws it: four dots in a diamond, the one meant
+ * bigger (7 × 7, standing a pixel above and below the line). In the private use area, so no text ever has them
  * by chance. { rows, dy (from the line's top) }.
  */
 export const WIDE_GLYPHS = {
@@ -125,14 +125,14 @@ export const WIDE_GLYPHS = {
   '\uE002': { rows: ['11111', '10001', '10001', '10001', '11111'], dy: 0 }, // □
   '\uE003': { rows: ['00100', '01010', '01010', '10001', '11111'], dy: 0 }, // △
 };
-// the diamonds: each ring the four pixels round its middle, the one meant with its middle filled too
+// the diamonds: each button a single dot, the one meant a bigger, round one (a plus, at this size)
 {
   const C = { bottom: [3, 5], right: [5, 3], left: [1, 3], top: [3, 1] };
   ['bottom', 'right', 'left', 'top'].forEach((which, n) => {
     const g = Array.from({ length: 7 }, () => Array(7).fill('0'));
     for (const [k, [x, y]] of Object.entries(C)) {
-      for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) g[y + dy][x + dx] = '1';
-      if (k === which) g[y][x] = '1';
+      g[y][x] = '1';
+      if (k === which) for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) g[y + dy][x + dx] = '1';
     }
     WIDE_GLYPHS[String.fromCharCode(0xe010 + n)] = { rows: g.map((r) => r.join('')), dy: -1 };
   });
@@ -151,6 +151,27 @@ export function text(ctx, str, x, y, c, a = 1) {
   return cx;
 }
 const r0 = (w) => w.rows[0].length + 1;
+/**
+ * An ellipse's outline in whole pixels, one pixel wide, no smoothing (the midpoint algorithm): the pixel look, where a
+ * canvas stroke would be a soft, fine line. Center and radii rounded to whole pixels.
+ */
+export function pixelEllipse(ctx, c, cx, cy, rx, ry, a = 1) {
+  cx = Math.round(cx); cy = Math.round(cy); rx = Math.max(1, Math.round(rx)); ry = Math.max(1, Math.round(ry));
+  ctx.fillStyle = css(c, a);
+  const seen = new Set(), put = (x, y) => { const k = (x + 2048) * 4096 + (y + 2048); if (seen.has(k)) return; seen.add(k); ctx.fillRect(x, y, 1, 1); };
+  const four = (x, y) => { put(cx + x, cy + y); put(cx - x, cy + y); put(cx + x, cy - y); put(cx - x, cy - y); };
+  const a2 = rx * rx, b2 = ry * ry;
+  let x = 0, y = ry, d = b2 - a2 * ry + a2 / 4;
+  while (b2 * x <= a2 * y) { four(x, y); if (d < 0) d += b2 * (2 * x + 3); else { d += b2 * (2 * x + 3) + a2 * (-2 * y + 2); y--; } x++; }
+  d = b2 * (x + 0.5) ** 2 + a2 * (y - 1) ** 2 - a2 * b2;
+  while (y >= 0) { four(x, y); if (d > 0) d += a2 * (-2 * y + 3); else { d += b2 * (2 * x + 2) + a2 * (-2 * y + 3); x++; } y--; }
+}
+/** An ellipse filled in whole pixels, row by row (its edge stepped, not smoothed). */
+export function pixelEllipseFill(ctx, c, cx, cy, rx, ry, a = 1) {
+  ctx.fillStyle = css(c, a);
+  cx = Math.round(cx); cy = Math.round(cy);
+  for (let y = -Math.round(ry); y <= Math.round(ry); y++) { const k = y / ry, w = Math.round(rx * Math.sqrt(Math.max(0, 1 - k * k))); ctx.fillRect(cx - w, cy + y, 2 * w + 1, 1); }
+}
 /** A line of hints with its items set apart: where two spaces ran them together, a dot between. */
 export const sep = (str) => String(str).replace(/ {2,}/g, ' · ');
 export const textWidth = (str) => { let n = 0; for (const ch of String(str)) n += glyphW(ch); return n - 1; };
