@@ -620,7 +620,7 @@ lives there and whether it can be scooped.
 | zoom | the wheel, `+` `-` | LT out, RT in |
 | the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB, LB step through the side panels: none, route settings, filters (D-pad, A, B in them) |
 | route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | (RB, LB, as above) |
-| pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
+| pick a star; unpick it | click it (a quick click again: unpick); ↑ ↓ the nearest to the middle | A, the star in the middle (a quick tap again: unpick) |
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
 | back to where you are, about 10 ly out | `H` | Y |
@@ -738,7 +738,8 @@ A press picks a star. Held a second on the picked star (A, the mouse button,
 or `Enter`), a ring filling round it, it plots a route there, one jump or
 many: hops the drive can make, round the rifts, by scoopable stars where it
 can. Held again on the star the route goes to, the ring fills red and the
-route is cleared; let go early and nothing changes. It's drawn on the map solid while your fuel lasts and dashed past where
+route is cleared; let go partway and nothing changes. A quick tap on the
+picked star (or picking your own system again) lets it go, none picked. It's drawn on the map solid while your fuel lasts and dashed past where
 the tank runs dry (from there you'll need to scoop or refuel at a station),
 with the scoopable stops marked. The first hop is set as your jump, and each
 arrival sets the next. `X` (Y+D-DOWN) clears the route and the jump it set,

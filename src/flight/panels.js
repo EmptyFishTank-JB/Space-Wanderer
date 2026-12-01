@@ -505,7 +505,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
   if (gal.filter && !gal.fp && !gal.bm && !gal.rs) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK, HOLD IT AGAIN: ROUTE  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, sep(l), 4, H - 15 + i * 7, DIM));
 }
 

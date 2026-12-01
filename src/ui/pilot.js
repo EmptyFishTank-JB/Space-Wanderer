@@ -1097,7 +1097,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const s of stars) s.hidden = !passes(F, s, popOf);
     // the picked star by id, so it stays picked as the stars round the focus change
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
-    if (sel < 0 && stars.length && !panel.selId) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; }
+    // (none picked yet: the nearest to you; unpicked on purpose, none, till you pick again)
+    if (sel < 0 && stars.length && !panel.selId && !panel.unpicked) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; }
     panel.sel = sel;
     // names where the camera's looking: the stars nearest its focus (and those in reach), named on the map
     {
@@ -1158,13 +1159,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function mapPick(x, y, src = 'pad') {
     const best = starAt(x, y);
     if (!best) return say('No star there', 1.2);
-    if (panel.selId === best.id) return startHold(best, src);
+    // on the picked star again: a hold plots (or clears) its route, a tap lets it go (your own system: let go at once)
+    if (panel.selId === best.id) { if (best.id === session.scene.sys.id) return unpick(); return startHold(best, src); }
     panel.selId = best.id;
     panel.stepFrom = null;
     centerOn(best); // the camera glides to the picked star, the crosshair onto it
   }
-  /** How long a press is held on the picked star to plot a route to it, or to clear the one there (s). */
-  const HOLD_S = 1;
+  /** Let go of the picked star (none picked). */
+  function unpick() { panel.selId = null; panel.unpicked = true; panel.hold = null; panel.preview = null; sound.play('ui'); }
+  /** How long a press is held on the picked star to plot a route to it, or to clear the one there (s); a tap, under TAP_S, unpicks it. */
+  const HOLD_S = 1, TAP_S = 0.35;
   /** Begin holding on the picked star: plotting a route to it, or clearing the route that goes there. */
   function startHold(s, src) {
     if (!s) return;
@@ -1172,12 +1176,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const action = session.route && session.route.to === s.id ? 'clear' : 'plot';
     panel.hold = { id: s.id, t0: now(), src, action, k: 0, done: false };
   }
-  /** The hold, each frame: let go early and nothing happens; held its second, the route is plotted (or cleared). */
+  /** The hold, each frame: a tap lets the star go; let go partway and nothing happens; held its second, the route is plotted (or cleared). */
   function holdStep() {
     const h = panel.hold;
     if (!h) return;
     const still = h.src === 'pad' ? cheld('map.choose') : h.src === 'mouse' ? !!panel.mouseHeld : keys.has('Enter');
-    if (!still) { panel.hold = null; return; }
+    if (!still) { const tap = !h.done && now() - h.t0 < TAP_S; panel.hold = null; if (tap) unpick(); return; }
     if (h.done) return;
     h.k = Math.min(1, (now() - h.t0) / HOLD_S);
     if (h.k < 1) return;
@@ -2652,7 +2656,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
       panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
       const L = labelOf;
-      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK, HOLD AGAIN: ROUTE  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK`, `${L('map.choose')} PICK (TAP AGAIN: UNPICK, HOLD: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
