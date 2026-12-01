@@ -42,7 +42,7 @@ open with what's wrong).
 - [x] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do. *(done, untested)*
 
 ### System map
-- [ ] Stars pixelated like the planets and moons, with their own texture showing.
+- [x] Stars pixelated like the planets and moons, with their own texture showing. *(done, untested)*
 - [x] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations). *(done, untested)*
 - [ ] The map as a tree: stations orbiting the primary hang south of it; anything orbiting a body that isn't the
       primary stems out to its right; a body's stations come first on its stem, then its bodies.

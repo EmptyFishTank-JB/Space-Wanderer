@@ -18,7 +18,7 @@
 //
 // The map's first look is kept as the other view: the orrery, the system from
 // above on a log scale (drawOrrery); the pilot switches between the two.
-import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep } from '../render/gfx.js';
+import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid } from './world3d.js';
@@ -47,6 +47,39 @@ export const WORLD_KIND = {
 };
 /** A world's name within its system: "B", "C 2" (the whole name where it isn't the system's). */
 export const shortName = (sysName, name) => (String(name).startsWith(sysName) ? String(name).slice(sysName.length).trim() : String(name)) || String(name);
+
+/**
+ * A star as the map paints it, pixel by pixel like the worlds: its disc darker toward the limb, its surface boiling
+ * with granules (brighter cells, darker lanes) and, on a cool star, a few spots, all in its own color; turning slowly.
+ * Cached a quarter second at a time.
+ */
+const starBalls = new Map();
+export function paintStar(star, r, t) {
+  const frame = Math.floor(t * 4), key = `${star.id}:${r}:${star.seed || 0}`, got = starBalls.get(key);
+  if (got && got.frame === frame) return got.canvas;
+  const n = 2 * r + 1, cv = got ? got.canvas : makeCanvas(n, n), cx = cv.getContext('2d'), img = cx.createImageData(n, n), d = img.data;
+  const sim = star.b || {}, base = hex(sim.color || '#ffffff'), cool = sim.cls === 'M' || sim.cls === 'K', sd = (star.seed || 1) % 997;
+  for (let j = 0; j < n; j++) {
+    const dy = (r - j) / (r + 0.5);
+    for (let i = 0; i < n; i++) {
+      const dx = (i - r) / (r + 0.5), q = dx * dx + dy * dy;
+      if (q > 1) continue;
+      const nz = Math.sqrt(1 - q);
+      // where on the sphere (turning about its axis, slowly), for the granules to wrap round it
+      const lon = Math.atan2(dx, nz) + t * 0.05, lat = Math.asin(Math.max(-1, Math.min(1, dy)));
+      const X = Math.cos(lat) * Math.cos(lon), Y = Math.cos(lat) * Math.sin(lon), Z = Math.sin(lat);
+      const g = noise3(X * 9 + sd, Y * 9, Z * 9 + t * 0.15) * 0.65 + noise3(X * 22, Y * 22 + sd, Z * 22 - t * 0.3) * 0.35;
+      const spot = cool ? clamp01((noise3(X * 3 + sd, Y * 3, Z * 3) - 0.78) * 6) : 0;
+      const limb = 0.5 + 0.5 * Math.pow(nz, 0.6), hot = mix(base, [255, 255, 255], 0.5 * nz);
+      const k = limb * (0.82 + 0.3 * g) * (1 - 0.55 * spot), o = (j * n + i) * 4;
+      d[o] = Math.min(255, hot[0] * k); d[o + 1] = Math.min(255, hot[1] * k); d[o + 2] = Math.min(255, hot[2] * k); d[o + 3] = 255;
+    }
+  }
+  cx.putImageData(img, 0, 0);
+  starBalls.set(key, { canvas: cv, frame });
+  if (starBalls.size > 24) starBalls.delete(starBalls.keys().next().value);
+  return cv;
+}
 
 /**
  * The system as the map lays it out. Returns { cols: [{ kind: 'star' | 'world' | 'belt', item?, belt?, kids: [item] }],
@@ -314,7 +347,9 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
     line(ctx, [150, 190, 255], sx0 - jx, sy0 - jy, sx0 + jx, sy0 + jy, 0.8);
     ctx.fillStyle = 'rgb(220,235,255)'; ctx.beginPath(); ctx.arc(sx0, sy0, Math.max(2, starR * 0.25), 0, Math.PI * 2); ctx.fill();
   } else {
-    ctx.fillStyle = `rgb(${mix(starC, [255, 255, 255], 0.55).map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, starR, 0, Math.PI * 2); ctx.fill();
+    // pixelated, as the worlds are, its own surface showing
+    const R0 = Math.max(2, Math.round(starR));
+    ctx.drawImage(paintStar(scene.star, R0, t), Math.round(sx0 - R0), Math.round(sy0 - R0));
   }
   for (const k of tree.cols[0].kids) {
     const [cxp, cyp] = k.at;
