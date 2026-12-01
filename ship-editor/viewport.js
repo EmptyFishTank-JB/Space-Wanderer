@@ -461,6 +461,16 @@ function pivotOfFaces(polygons) {
   return total > 0 ? mul(weighted, 1 / total) : null;
 }
 
+function selectionFaces(project, scene, ref) {
+  const keys = new Set([keyOf(ref)]);
+  for (const child of project.components?.[ref.id] || []) keys.add(keyOf(child));
+  if (ref.kind === 'interior') for (const binding of scene.g.nativeBindings || []) {
+    const parts = ref.id === binding.rover ? binding.roverParts : ref.id === binding.lift ? binding.liftParts : [];
+    for (const id of parts || []) keys.add(keyOf({ kind: 'interior', id }));
+  }
+  return scene.faces.filter((face) => keys.has(keyOf(face.ref))).map((face) => face.vertices);
+}
+
 function selectionPivot(project, scene, ref) {
   if (!ref) return null;
   if (ref.kind === 'rooms') {
@@ -471,15 +481,8 @@ function selectionPivot(project, scene, ref) {
       if (pivot) return fitPoint(pivot, scene.g);
     }
   }
-  const key = keyOf(ref);
-  const keys = new Set([key]);
-  for (const child of project.components?.[ref.id] || []) keys.add(keyOf(child));
-  if (ref.kind === 'interior') for (const binding of scene.g.nativeBindings || []) {
-    const parts = ref.id === binding.rover ? binding.roverParts : ref.id === binding.lift ? binding.liftParts : [];
-    for (const id of parts || []) keys.add(keyOf({ kind: 'interior', id }));
-  }
-  return pivotOfFaces(scene.faces.filter((face) => keys.has(keyOf(face.ref))).map((face) => face.vertices))
-    || scene.anchors.find((anchor) => keyOf(anchor.ref) === key)?.point
+  return pivotOfFaces(selectionFaces(project, scene, ref))
+    || scene.anchors.find((anchor) => keyOf(anchor.ref) === keyOf(ref))?.point
     || viewPosition(project, scene, ref);
 }
 
@@ -916,10 +919,10 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       const position=selectionPivot(project,scene,ref);
       if(position){
         view.target=position;
-        const part=scene.g[ref.kind]?.find((value)=>value.id===ref.id);
-        const bounds=measure(part ? boxPoints(part) : []);
+        const points=selectionFaces(project,scene,ref).flat();
+        const bounds=measure(points);
         const span=Math.hypot(...sub(bounds.hi,bounds.lo));
-        view.distance=Math.min(view.distance,Math.max(1,span*1.9));
+        view.distance=points.length ? Math.max(1,span*1.9) : Math.min(view.distance,12);
         schedule();
       }
     },

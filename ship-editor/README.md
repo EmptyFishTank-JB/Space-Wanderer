@@ -51,6 +51,16 @@ Open Latchwing and use **Placement → Thrust direction**. The editor reads the 
 
 The Library also includes an original gimbaled thruster with a fixed armored mount and four moving nozzle petals. Its travel limits, hinge, exhaust origin, and moving parts ship in the export. Select the mount to position, rotate, or scale the assembly.
 
+## Trailglass Beetle rear kits
+
+Open **Trailglass Beetle · bay assembly**, select the rover, and use
+**Placement → Rear mount → Rear kit** to fit the cargo pallet, passenger pod,
+or bare deck. Each kit is a separate fixture on the same deck socket and
+travels with the rover during the bay deployment preview. The export records
+the socket, its rover-local offset in meters, the installed kit, and the
+fixture ID under the rover's native binding. Player refits and passenger or
+cargo capacity belong to the game's rover adapter.
+
 ## Save and hand off to Claude
 
 **Save locally** keeps one draft in the current browser. **Export asset** downloads a ZIP with:

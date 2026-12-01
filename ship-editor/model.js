@@ -1,7 +1,7 @@
 // The editor keeps its source proposal and the draft transforms separate.
 // Baking produces native, world-space proposal geometry without mutating either.
 import { starterMaterials } from './surfaces.js';
-import { roverMesh, roverWheelMesh } from '../src/flight/models.js';
+import { beetlePayloadMesh, roverMesh, roverWheelMesh } from '../src/flight/models.js';
 
 const FORMAT = 'space-wanderer-editor';
 const VERSION = 1;
@@ -51,12 +51,12 @@ function wheelPanels(box, side) {
   }));
 }
 
-function roverBodyPanels(box, profile, paint) {
+function roverPanels(mesh, box, scale, z, paint) {
   const middle = midpoint(box.slice(0, 3), box.slice(3));
-  return roverMesh().filter((face) => !face.wheel).map(({ pts, c, kind }) => {
+  return mesh.map(({ pts, c, kind }) => {
     const material = kind === 'glass' ? 'glass' : kind === 'lamp' ? 'light'
       : c[0] === 183 ? paint : c[0] >= 140 ? 'steel' : 'graphite';
-    return { material, vertices: pts.map((point) => plus(middle, plus(scaled(point, profile.scale), [0, 0, profile.z]))) };
+    return { material, vertices: pts.map((point) => plus(middle, plus(scaled(point, scale), [0, 0, z]))) };
   });
 }
 
@@ -170,6 +170,13 @@ export function getTransform(project, ref) {
   const parent = roomTransform(project,parentId(ref.kind,v));
   if (parent) pose.position = rounded(parent.apply(pose.position));
   return pose;
+}
+
+export function partOffsetPosition(project, ref, offset) {
+  const part = item(project, ref);
+  const point = moving(project, ref, part).apply(plus(recordPosition(project, ref.kind, part), offset));
+  const room = roomTransform(project, parentId(ref.kind, part));
+  return room ? room.apply(point) : point;
 }
 
 export function setTransform(project, ref, update) {
@@ -430,7 +437,7 @@ export function addItem(project, kind, options = {}) {
       value.room = r.id;
       value.solid = options.solid !== false;
     }
-    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface','roverTire','roverBody']) {
+    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface','roverTire','roverBody','roverPayload']) {
       if (options[attr] !== undefined) value[attr] = clone(options[attr]);
     }
     base = {position:p,rotation:options.rotation,scale:options.scale};
@@ -673,13 +680,19 @@ export function bakeGeometry(project,{shapeOnly=false} = {}) {
       }
       if (kind === 'exterior' && sealedOuter.has(p.id)) next.material = defaultMaterial(project,'graphite');
       const body = next.roverBody;
+      const payload = next.roverPayload;
       const tire = next.roverTire === -1 || next.roverTire === 1;
-      if (next.box && (tire || Number.isFinite(body?.scale) && body.scale > 0 && Number.isFinite(body.z))) {
-        const panels = tire ? wheelPanels(next.box, next.roverTire) : roverBodyPanels(next.box, body, next.material);
+      const equipped = Number.isFinite(payload?.scale) && payload.scale > 0 && ['cargo', 'passenger'].includes(payload.kit);
+      const modeled = Number.isFinite(body?.scale) && body.scale > 0 && Number.isFinite(body.z);
+      if (next.box && (tire || modeled || equipped)) {
+        const panels = tire ? wheelPanels(next.box, next.roverTire)
+          : equipped ? roverPanels(beetlePayloadMesh(payload.kit), next.box, payload.scale, 0, next.material)
+          : roverPanels(roverMesh('survey', body.form).filter((face) => !face.wheel), next.box, body.scale, body.z, next.material);
         const collisionBox = next.solid ? bounds(corners(next.box).map((v) => rounded(t.apply(v)))).flat() : null;
         delete next.box;
         delete next.roverTire;
         delete next.roverBody;
+        delete next.roverPayload;
         const faces = panels.map(({ tag, vertices, material }, i) => {
           const id = i === 0 ? p.id : unique(p.id + '-panel-' + (i + 1), reserved);
           reserved.add(id);

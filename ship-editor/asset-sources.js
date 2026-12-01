@@ -32,12 +32,12 @@ export function trailglass(kit) {
   return project;
 }
 
-export function roverBay() {
-  const project = createProject('SRV Bay Assembly');
-  Object.assign(project.geometry.ship, { id: 'srv-bay', role: 'Stowed rover, lift, hatch, and deployment controls' });
+export function roverBay(kit = 'empty') {
+  const project = createProject('Trailglass Beetle · SRV Bay');
+  Object.assign(project.geometry.ship, { id: 'srv-bay', role: 'Raised survey rover, lift, hatch, and deployment controls' });
   project.geometry.preview = { interiorOnly: true };
   const room = addItem(project, 'rooms', { name: 'Rover bay', size: [6, 5, 3] });
-  addRoverAssembly(project, { room, edge: 1 });
+  addRoverAssembly(project, { room, edge: 1, rearKit: kit });
   return project;
 }
 

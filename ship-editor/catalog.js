@@ -1,8 +1,11 @@
 /** Dimensions and relative offsets are meters in the ship’s local X, Y, Z axes. */
+import { beetleRoverStance } from '../src/flight/models.js';
+
 const accent = (name, offset, size, material) => ({ name, offset, size, material, solid: false });
-const roverScale = .42;
-const roverOriginZ = .056;
+const roverScale = .47;
+const roverOriginZ = 1.3 * roverScale + .19 - .68;
 const tireDiameter = 1.28 * roverScale;
+const { axles, halfTrack, axleHeight } = beetleRoverStance;
 
 export const catalog = [
   {
@@ -125,23 +128,23 @@ export const catalog = [
   },
   {
     id: 'srv-rover', name: 'SRV rover', category: 'Equipment',
-    description: 'Trailglass survey rover with wraparound glazing, suspension links, and six segmented tires.',
-    kind: 'interior', size: [2.75, 1.55, 0.65], material: 'teal', wireType: 'equipment',
-    roverBody: { scale: roverScale, z: roverOriginZ },
+    description: 'Raised Trailglass bay rover with a beetle-shaped pod, exposed suspension, and six segmented tires.',
+    kind: 'interior', size: [3.35, 1.86, 0.85], material: 'teal', wireType: 'equipment',
+    roverBody: { form: 'beetle', scale: roverScale, z: roverOriginZ },
     parts: [
-      ...[-2.4, -.35, 2.35].flatMap((x) => [-1, 1].map((side) =>
-        ({ ...accent('Rover tire', [x * roverScale, side * 1.58 * roverScale, roverOriginZ - .66 * roverScale],
+      ...axles.flatMap((x) => [-1, 1].map((side) =>
+        ({ ...accent('Rover tire', [x * roverScale, side * (halfTrack + .04) * roverScale, roverOriginZ + axleHeight * roverScale],
           [tireDiameter, .62 * roverScale, tireDiameter], 'rubber'), roverTire: side }))),
     ],
   },
   {
     id: 'srv-lift', name: 'SRV lift', category: 'Equipment',
     description: 'Low lift cradle sized for the rover, with edge guides and yellow toes.',
-    kind: 'interior', size: [3.25, 2.02, 0.19], material: 'deck', wireType: 'servo',
+    kind: 'interior', size: [3.50, 2.02, 0.19], material: 'deck', wireType: 'servo',
     parts: [
-      accent('Left wheel guide', [0, -0.925, 0.13], [3.12, 0.10, 0.10], 'steel'),
-      accent('Right wheel guide', [0, 0.925, 0.13], [3.12, 0.10, 0.10], 'steel'),
-      accent('Approach lip', [1.64, 0, 0.04], [0.14, 1.97, 0.10], 'stencil'),
+      accent('Left wheel guide', [0, -.97, .13], [3.36, .08, .10], 'steel'),
+      accent('Right wheel guide', [0, .97, .13], [3.36, .08, .10], 'steel'),
+      accent('Approach lip', [1.75, 0, 0.04], [0.14, 1.97, 0.10], 'stencil'),
     ],
   },
   {

@@ -3,7 +3,8 @@ import { addItem, bakeGeometry, createProject, duplicateItem, getTransform, item
 import { catalog, openingPresets } from './catalog.js';
 import { getSurface, materialTile, addMaterial, updateMaterial, resizeMaterial, paintMaterialPixel, materialFromImageData, removeMaterial, resetSurface, setSurface } from './surfaces.js';
 import { addNode, connect, disconnect, nodeTypes, removeNode, runCircuit, toggleNode, validateCircuit } from './wiring.js';
-import { addExitAssembly, addRoverAssembly, cycleNativePressure, validateNativeBindings } from './native.js';
+import { addExitAssembly, addRoverAssembly, cycleNativePressure, setRoverPayload, validateNativeBindings } from './native.js';
+import { beetlePayloadKits } from '../src/flight/models.js';
 import { drivePreview, slew, vectorTarget } from './drives.js';
 import { addStarterCircuit, exportShip, fetchProposal, moveAssembly, normalize, placeComponent } from './project-files.js';
 import { cabinState, stepCabin, useControl } from '../src/ships/controls.js';
@@ -348,15 +349,17 @@ function nativeDialog(kind) {
   if(!project.geometry.rooms.length) return message('Add a room before building an exit system or rover bay.',true);
   const room=select(roomOptions(),currentRoom());
   const inner=select([['','Find existing pressure door'],...project.geometry.portals.filter((door)=>door.b).map((door)=>[door.id,labelOf(door)])],'');
-  const width=number(kind==='exit'?1.18:2.78,.5), height=number(kind==='exit'?1.95:2.28,.5);
+  const width=number(kind==='exit'?1.18:2.78,.5), height=number(kind==='exit'?1.95:2.40,.5);
+  const kit=select(Object.entries(beetlePayloadKits),'empty');
   const separate=input('checkbox','');
   separate.checked=true;
   const separateLabel=node('label',null,'check');
   separateLabel.append(separate,node('span',kind==='exit'?'Build a separate airlock off this room':'Build a separate bay off this room'));
   const fields=[field('Attach to room',room),separateLabel,field('Hatch width · m',width),field('Hatch height · m',height)];
   if(kind==='exit') fields.splice(1,0,field('Interior hatch',inner));
+  else fields.push(field('Rear kit',kit));
   dialog(kind==='exit'?'Add exit airlock':'Add SRV bay and rover',fields,()=>{
-    const params={room:room.value,innerPortal:inner.value || undefined,width:width.valueAsNumber,height:height.valueAsNumber};
+    const params={room:room.value,innerPortal:inner.value || undefined,width:width.valueAsNumber,height:height.valueAsNumber,rearKit:kit.value};
     const result=change(()=>{
       if(separate.checked) {
         const adjoining=params.room;
@@ -444,6 +447,16 @@ function renderPlacement(target) {
     const duplicate=row.children[1];
     duplicate.disabled=selected.kind==='rooms' || ['ladders','windows','portals'].includes(selected.kind);
     body.append(row);
+    const bay=selected.kind==='interior' && project.geometry.nativeBindings?.find((binding)=>
+      binding.payload && [binding.rover,binding.payload.fixture].includes(selected.id));
+    if(bay) {
+      const kit=select(Object.entries(beetlePayloadKits),bay.payload.kit);
+      kit.addEventListener('change',()=>change(()=>{
+        setRoverPayload(project,bay.id,kit.value);
+        selected={kind:'interior',id:bay.rover};
+      },'Rear kit fitted'));
+      block('Rear mount',target).append(field('Rear kit',kit));
+    }
   }
   const health=block('Asset checks',target);
   health.append(button('Validate asset',()=>{

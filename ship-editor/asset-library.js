@@ -13,7 +13,9 @@ export const assetGroups = [
   { label: 'Ground vehicles', type: 'vehicle', entries: [
     { id: 'trailglass', name: 'Trailglass SRV · survey', load: () => study('trailglass', 'survey') },
     { id: 'trailglass-worklight', name: 'Trailglass SRV · work light', load: () => study('trailglass', 'worklight') },
-    { id: 'srv-bay', name: 'SRV · bay assembly', cutaway: true, load: () => study('roverBay') },
+    { id: 'srv-bay', name: 'Trailglass Beetle · bay assembly', cutaway: true, load: () => study('roverBay') },
+    { id: 'srv-bay-cargo', name: 'Trailglass Beetle · cargo kit', cutaway: true, load: () => study('roverBay', 'cargo') },
+    { id: 'srv-bay-passenger', name: 'Trailglass Beetle · passenger kit', cutaway: true, load: () => study('roverBay', 'passenger') },
   ] },
   { label: 'Buildings and settlements', type: 'building', entries: [
     { id: 'surface-outpost', name: 'Surface Outpost · exterior', load: () => study('surfaceOutpost') },

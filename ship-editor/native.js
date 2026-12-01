@@ -1,7 +1,8 @@
 // Reusable editor assemblies. These add geometry and preview circuits together.
-import { addItem, bakeGeometry, getTransform, item } from './model.js';
+import { addItem, bakeGeometry, getTransform, item, partOffsetPosition, removeItem } from './model.js';
 import { addNode, connect, runCircuit } from './wiring.js';
 import { catalog } from './catalog.js';
+import { beetlePayloadKits, beetlePayloadSocket } from '../src/flight/models.js';
 
 const xy = (point) => [point[0], point[1]];
 const sum = (a, b) => a.map((value, i) => value + b[i]);
@@ -209,17 +210,53 @@ export function addExitAssembly(project, options = {}) {
 }
 
 function clearCradle(room, frame, parts) {
-  if (![-3.63, -.38].every((depth) => [-1.03, 1.03].every((side) => inRoom(room, xy(at(frame, depth, side, 0)), .07)))) return false;
+  if (![-3.78, -.23].every((depth) => [-1.03, 1.03].every((side) => inRoom(room, xy(at(frame, depth, side, 0)), .07)))) return false;
   return !parts.some((part) => {
     if (part.room !== room.id || !part.solid) return false;
-    const box = part.box;
-    const points = part.vertices || (box ? [box[0],box[3]].flatMap((x) =>
-      [box[1],box[4]].flatMap((y) => [[x,y,box[2]],[x,y,box[5]]])) : []);
+    const box = part.collisionBox || part.box;
+    const points = box ? [box[0],box[3]].flatMap((x) =>
+      [box[1],box[4]].flatMap((y) => [[x,y,box[2]],[x,y,box[5]]])) : part.vertices || [];
     if (!points.length || points.every((p) => p[2] > room.floor + 1.7) || points.every((p) => p[2] < room.floor)) return false;
     const directions = points.map((p) => delta(xy(p),frame.middle));
     const [x, y] = [frame.outward,frame.along].map((axis) => directions.map((d) => dot(d,axis)));
-    return Math.min(...x) < -.28 && Math.max(...x) > -3.73 && Math.min(...y) < 1.13 && Math.max(...y) > -1.13;
+    return Math.min(...x) < -.23 && Math.max(...x) > -3.78 && Math.min(...y) < 1.13 && Math.max(...y) > -1.13;
   });
+}
+
+function fitPayload(project, binding, kit) {
+  if (!Object.hasOwn(beetlePayloadKits, kit)) throw Error('Choose a rear kit from the catalog.');
+  const rover = { kind: 'interior', id: binding.rover };
+  const body = item(project, rover)?.roverBody;
+  if (body?.form !== 'beetle') throw Error('This rover needs a Beetle rear mount.');
+  const previous = binding.payload?.fixture;
+  if (binding.payload?.kit === kit && (!previous || item(project, { kind: 'interior', id: previous }))) return;
+  if (previous) {
+    removeItem(project, { kind: 'interior', id: previous });
+    binding.fixtures = binding.fixtures.filter((id) => id !== previous);
+    binding.roverParts = binding.roverParts.filter((id) => id !== previous);
+  }
+  const offset = sum(times(beetlePayloadSocket, body.scale), [0, 0, body.z]);
+  let fixture = null;
+  if (kit !== 'empty') {
+    const pose = getTransform(project, rover);
+    fixture = addItem(project, 'interior', {
+      room: binding.room, name: beetlePayloadKits[kit], position: partOffsetPosition(project, rover, offset),
+      rotation: pose.rotation, scale: pose.scale, size: [1, 1, .36], material: 'orange', solid: false,
+      roverPayload: { kit, scale: body.scale },
+    });
+    binding.fixtures.push(fixture);
+    binding.roverParts.push(fixture);
+  }
+  binding.payload = { socket: 'beetle-rear-deck', offset, kit, fixture };
+  project.components ??= {};
+  project.components[binding.rover] = binding.roverParts.filter((id) => id !== binding.rover)
+    .map((id) => ({ kind: 'interior', id }));
+}
+
+export function setRoverPayload(project, id, kit) {
+  const binding = nativeOf(project).find((entry) => entry.id === id && entry.kind === 'rover');
+  if (!binding) throw Error('Choose a rover bay with a rear mount.');
+  fitPayload(project, binding, kit);
 }
 
 export function addRoverAssembly(project, options = {}) {
@@ -257,12 +294,14 @@ export function addRoverAssembly(project, options = {}) {
     connect(draft, nodes.context, 'groundClear', nodes.rover, 'groundClear');
     connect(draft, deploy.node, 'on', nodes.rover, 'request');
     connect(draft, nodes.rover, 'deployed', nodes.lift, 'extend');
-    return {
+    const binding = {
       id: bindingId(draft, 'rover'), kind: 'rover', name: label, room: room.id,
       hatch: outer.id, fixtures: [...lift, ...rover, ...cabinets], controls: [open.control, deploy.control], nodes,
       lift: lift[0], rover: rover[0], liftParts: lift, roverParts: rover,
       hooks: { deploy: 'boardRover', recall: 'stow', groundPosition: 'liftPoint' },
     };
+    fitPayload(draft, binding, options.rearKit ?? 'empty');
+    return binding;
   });
 }
 

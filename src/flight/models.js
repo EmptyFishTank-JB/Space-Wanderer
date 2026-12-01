@@ -458,18 +458,61 @@ export function roverWheelMesh(center = [0, 0, 0], side = 1) {
 // Trailglass SRV, in meters from the chassis origin. The tire bottoms match
 // the 1.3 m ground clearance offset in craft.js.
 const roverCache = new Map();
+export const beetleRoverStance = { axles: [-2.34, -.25, 2.22], halfTrack: 1.62, axleHeight: -.66 };
+export const beetlePayloadSocket = [-2.34, 0, 1.39];
+export const beetlePayloadKits = { empty: 'Bare deck', cargo: 'Cargo pallet', passenger: 'Passenger pod' };
 
-export function roverMesh(utility = 'survey') {
+/** Independent kits. Their origin is the contact plane at the rear deck socket. */
+export function beetlePayloadMesh(kit) {
+  const out = [];
+  const alloy = [144, 155, 157], dark = [56, 65, 70], enamel = [183, 136, 70];
+  if (kit === 'cargo' || kit === 'passenger') {
+    box(out, [-1.08, 1.08], [-1.13, 1.13], [0, .10], alloy, 'ext');
+  }
+  if (kit === 'cargo') {
+    for (const y of [-.52, .52]) {
+      box(out, [-.94, .83], [y - .45, y + .45], [.10, .76], enamel, 'ext');
+      for (const x of [-.56, .47]) {
+        box(out, [x - .035, x + .035], [y - .46, y + .46], [.16, .78], dark, 'ext');
+      }
+    }
+  } else if (kit === 'passenger') {
+    const shell = (x, width, shoulder, crown) => [
+      [x, -width, .12], [x, -width, shoulder], [x, -.72 * width, crown],
+      [x, .72 * width, crown], [x, width, shoulder], [x, width, .12],
+    ];
+    const aft = shell(-1.05, 1.04, 1.29, 1.65), fore = shell(.93, 1.08, 1.44, 1.82);
+    loft(out, [aft, fore], alloy, 'ext', { caps: false, glass: (_, side) => side !== 2 && side !== 5 });
+    out.push({ pts: aft, n: [-1, 0, 0], c: [77, 130, 151], kind: 'glass' });
+    box(out, [.92, .94], [-1.06, 1.06], [.12, 1.44], dark, 'ext');
+    for (const y of [-.49, .49]) {
+      box(out, [-.72, .07], [y - .43, y + .43], [.33, .48], dark, 'ext');
+      box(out, [-.76, -.66], [y - .43, y + .43], [.48, 1.12], dark, 'ext');
+      box(out, [-.65, -.64], [y - .04, y + .04], [.52, 1.09], enamel, 'ext');
+    }
+    box(out, [-1.16, -1.05], [-.35, .35], [.05, .11], alloy, 'ext');
+  }
+  return out;
+}
+
+export function roverMesh(utility = 'survey', form = 'standard') {
   const fit = utility === 'worklight' ? 'worklight' : 'survey';
-  if (roverCache.has(fit)) return roverCache.get(fit);
+  const beetle = form === 'beetle';
+  const key = beetle ? fit + '-beetle' : fit;
+  if (roverCache.has(key)) return roverCache.get(key);
   const out = [];
   const enamel = [183, 136, 70], alloy = [144, 155, 157], dark = [56, 65, 70];
   const section = (x, width, lo, hi) => [
     [x, -width * .74, lo], [x, -width, lo + .23], [x, -width * .92, hi - .14], [x, -width * .73, hi],
     [x, width * .73, hi], [x, width * .92, hi - .14], [x, width, lo + .23], [x, width * .74, lo],
   ];
-  loft(out, [section(-3.18, .9, -.49, .4), section(-2.53, 1.22, -.6, .49),
-    section(1.53, 1.15, -.63, .18), section(2.93, .79, -.55, .09), section(3.18, .64, -.38, -.03)], enamel, 'ext');
+  const armor = beetle
+    ? [section(-3.48, .89, -.32, .32), section(-2.60, 1.16, -.53, .43),
+        section(-1.48, 1.35, -.57, .47), section(.61, 1.16, -.54, .24),
+        section(2.32, .96, -.45, .11), section(3.03, .58, -.28, .07)]
+    : [section(-3.18, .9, -.49, .4), section(-2.53, 1.22, -.6, .49),
+        section(1.53, 1.15, -.63, .18), section(2.93, .79, -.55, .09), section(3.18, .64, -.38, -.03)];
+  loft(out, armor, enamel, 'ext');
 
   // The wide belt tapers upward to the roof. The faceted windscreen leans
   // over the nose, with side and shoulder glass wrapping back to the hatch.
@@ -477,12 +520,20 @@ export function roverMesh(utility = 'survey') {
     [x, -width, belt], [x, -.9 * width, crown - .25], [x, -.56 * width, crown],
     [x, .56 * width, crown], [x, .9 * width, crown - .25], [x, width, belt],
   ];
-  const back = canopy(-1.52, 1.00, 1.31, .36);
-  const shoulder = canopy(.55, 1.14, 1.47, .17);
+  const back = canopy(beetle ? -1.22 : -1.52, 1.00, beetle ? 1.40 : 1.31, .36);
+  const shoulder = canopy(.55, beetle ? 1.08 : 1.14, beetle ? 1.52 : 1.47, .17);
   const nose = canopy(2.47, .77, .62, .08);
   loft(out, [back, shoulder, nose], dark, 'ext', { caps: false, glass: (bay, side) => side < 5 && (bay === 1 || side !== 2) });
   out.push({ pts: nose, n: [1, 0, 0], c: [77, 130, 151], kind: 'glass' });
-  loft(out, [section(-2.62, .85, .37, .88), section(-1.52, 1, .36, 1.31)], dark, 'ext');
+  if (beetle) {
+    out.push({ pts: back, n: [-1, 0, 0], c: dark, kind: 'ext' });
+    box(out, [-3.45, -1.22], [-1.16, 1.16], [.41, .50], dark, 'ext');
+    for (const side of [-1, 1]) {
+      const y = side * .82;
+      box(out, [-3.40, -1.26], [y - .035, y + .035], [.50, .54], alloy, 'ext');
+      for (const x of [-3.22, -1.47]) box(out, [x - .06, x + .06], [y - .065, y + .065], [.51, .54], enamel, 'ext');
+    }
+  } else loft(out, [section(-2.62, .85, .37, .88), section(-1.52, 1, .36, 1.31)], dark, 'ext');
   const rail = (a, b, radius, color) => {
     const axis = norm(sub(b, a));
     const across = norm(cross(axis, Math.abs(axis[2]) < .85 ? [0, 0, 1] : [0, 1, 0]));
@@ -499,21 +550,34 @@ export function roverMesh(utility = 'survey') {
 
   // Three independent wheel stations per side, with trailing arms and
   // shorter links above. Tread segments belong to the animated wheel group.
-  for (const x of [-2.4, -.35, 2.35]) for (const side of [-1, 1]) {
-    const center = [x, side * 1.54, -.66];
-    rail([x - .37, side * .89, -.22], center, .09, alloy);
-    rail([x + .28, side * .94, -.27], center, .065, dark);
-    rail([x - .09, side * 1.08, .02], [x, side * 1.39, -.55], .06, enamel);
+  const gearStart = out.length;
+  const stance = beetle ? beetleRoverStance : { axles: [-2.4, -.35, 2.35], halfTrack: 1.54, axleHeight: -.66 };
+  for (const x of stance.axles) for (const side of [-1, 1]) {
+    const center = [x, side * stance.halfTrack, stance.axleHeight];
+    if (beetle) {
+      const knee = [x + .08, side * 1.25, -.32];
+      const knuckle = [x, side * 1.46, -.57];
+      rail([x - .42, side * .68, .47], knee, .12, alloy);
+      rail([x + .36, side * .71, .42], knee, .082, dark);
+      rail(knee, center, .10, alloy);
+      rail([x + .09, side * .83, .65], knuckle, .095, enamel);
+      rail([x + .07, side * 1.11, .11], knuckle, .055, alloy);
+    } else {
+      rail([x - .37, side * .89, -.22], center, .09, alloy);
+      rail([x + .28, side * .94, -.27], center, .065, dark);
+      rail([x - .09, side * 1.08, .02], [x, side * 1.39, -.55], .06, enamel);
+    }
     const wheel = { center, steer: x > 0 };
     for (const face of roverWheelMesh(center, side)) out.push({ ...face, wheel });
   }
+  const gearEnd = out.length;
 
   for (const side of [-1, 1]) {
-    const y = side * .64;
+    const y = side * (beetle ? .46 : .64);
     box(out, [2.88, 3.04], [y - .13, y + .13], [-.15, -.03], [242, 235, 202], 'lamp', false, 'roverHeadlight');
-    box(out, [-3.22, -3.17], [y - .14, y + .14], [.13, .25], [235, 73, 40], 'lamp');
+    box(out, beetle ? [-3.53, -3.47] : [-3.22, -3.17], [y - .14, y + .14], [.13, .25], [235, 73, 40], 'lamp');
   }
-  box(out, [-3.24, -3.14], [-.12, .12], [.29, .43], dark, 'ext'); // rear camera housing
+  box(out, beetle ? [-3.56, -3.47] : [-3.24, -3.14], [-.12, .12], [.24, .35], dark, 'ext'); // rear camera housing
   box(out, [-1.43, -.74], [-.42, .42], [1.34, 1.48], alloy, 'ext'); // universal roof plate
   if (fit === 'worklight') {
     rail([-1.06, 0, 1.45], [-1.06, 0, 1.76], .10, dark);
@@ -526,7 +590,11 @@ export function roverMesh(utility = 'survey') {
     rail([-1.32, .26, 1.80], [-1.74, .26, 2.14], .018, alloy);
     box(out, [-1.25, -1.12], [-.08, .08], [1.84, 1.89], [100, 225, 198], 'lamp');
   }
-  roverCache.set(fit, out);
+  if (beetle) for (let i = 0; i < out.length; i++) {
+    if (i >= gearStart && i < gearEnd) continue;
+    out[i] = { ...out[i], pts: out[i].pts.map(([x, y, z]) => [x, y, z + .85]) };
+  }
+  roverCache.set(key, out);
   return out;
 }
 
