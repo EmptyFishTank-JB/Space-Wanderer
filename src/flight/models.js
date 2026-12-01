@@ -462,7 +462,17 @@ const roverCache = new Map();
 export const beetleRoverStance = beetleStance;
 export const beetlePayloadSocket = [-2.34, 0, 1.39];
 export const beetlePayloadKits = { empty: 'Bare deck', cargo: 'Cargo pallet', passenger: 'Passenger pod', lab: 'Xeno-biology lab' };
-export const beetleCanopy = { hinge: [-1.22, 0, 2.56], openDegrees: 67 };
+export const beetleCanopy = { hinge: [-1.22, 0, 2.56], openDegrees: 67, travelSeconds: .78 };
+export const beetleLampGroups = {
+  headlights: {
+    lenses: [-.72, -.43, .43, .72].map((y) => [3.15, y, .79]),
+    direction: [1, 0, -.23], range: 18, spread: .24,
+  },
+  floods: {
+    lenses: [-.44, .44].map((y) => [.76, y, 3.025]),
+    direction: [1, 0, -.52], range: 11, spread: .47,
+  },
+};
 export const beetleDrivingPosition = {
   seat: [-.61, 0, 1.00],
   eye: [-.64, 0, 2.61],
@@ -530,26 +540,39 @@ export function beetlePayloadMesh(kit) {
 }
 
 function roverRail(out, a, b, radius, color) {
-    const axis = norm(sub(b, a));
-    const across = norm(cross(axis, Math.abs(axis[2]) < .85 ? [0, 0, 1] : [0, 1, 0]));
-    const up = cross(axis, across);
-    const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) =>
-      p.map((n, i) => n + radius * (u * across[i] + v * up[i])));
-    loft(out, [ring(a), ring(b)], color, 'ext');
-  }
+  const axis = norm(sub(b, a));
+  const across = norm(cross(axis, Math.abs(axis[2]) < .85 ? [0, 0, 1] : [0, 1, 0]));
+  const up = cross(axis, across);
+  const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) =>
+    p.map((n, i) => n + radius * (u * across[i] + v * up[i])));
+  loft(out, [ring(a), ring(b)], color, 'ext');
+}
+
+function beetleLamp(out, [x, y, z], group, radius) {
+  const ring = (x, r) => Array.from({ length: 8 }, (_, i) => {
+    const angle = i * Math.PI / 4 + Math.PI / 8;
+    return [x, y + r * Math.cos(angle), z + r * Math.sin(angle)];
+  });
+  loft(out, [ring(x - .30, radius * .72), ring(x - .22, radius),
+    ring(x + .025, radius), ring(x + .075, radius * .87)], [61, 69, 76], 'ext', { caps: false });
+  out.push({ pts: ring(x - .30, radius * .72), n: [-1, 0, 0], c: [61, 69, 76], kind: 'ext' });
+  const lens = ring(x, radius * .73);
+  const rim = ring(x + .064, radius * .87);
+  loft(out, [lens, rim], [144, 155, 157], 'ext', { caps: false });
+  out.push({ pts: lens, n: [1, 0, 0], c: [238, 236, 218], kind: 'lamp', roverLamp: group });
+}
 
 export function beetleArmMesh(index, travel = 0) {
   const out = [];
-  const { pivot, side, center } = beetleWheels[index];
+  const { pivot, shockMount, side, center } = beetleWheels[index];
   const hub = beetleWheelCenter(index, travel);
-  const [x] = center;
   const knuckle = [hub[0], side * 1.46, hub[2]];
   const knee = [hub[0] - .19, side * 1.24, hub[2] + .17];
   const alloy = [144, 155, 157], dark = [56, 65, 70], enamel = [183, 136, 70];
   roverRail(out, pivot, knee, .102, alloy);
-  roverRail(out, [pivot[0] + .35, side * .72, .35], knee, .067, dark);
+  roverRail(out, [pivot[0] + Math.sign(center[0] - pivot[0]) * .35, side * .75, .40], knee, .067, dark);
   roverRail(out, knee, hub, .087, alloy);
-  const top = [x + .08, side * .88, .68];
+  const top = shockMount;
   const collar = top.map((value, axis) => value + (knuckle[axis] - value) * .58);
   roverRail(out, top, collar, .091, enamel);
   roverRail(out, collar, knuckle, .045, alloy);
@@ -614,8 +637,31 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     rail(rings[j][i], rings[j + 1][i], j === rings.length - 2 ? .027 : .035, dark);
   }
   if (beetle) {
+    for (const [x,y,z] of beetleLampGroups.floods.lenses) {
+      rail([.55,y,2.00], [x-.19,y,z-.91], .058, alloy);
+      beetleLamp(out,[x,y,z-.85],'floods',.125);
+    }
     for (let i = frameStart; i < out.length; i++) out[i].tag = 'beetleCanopy';
-    box(out, [-1.18, 2.25], [-.78, .78], [-.36, -.30], alloy, 'ext');
+    // Structural core under the floor and behind the bulkhead.
+    box(out, [-3.26, -1.22], [-.78, .78], [-.35, .37], dark, 'ext');
+    box(out, [-1.20, 1.85], [-.77, .77], [-.48, -.30], alloy, 'ext');
+    box(out, [1.85, 2.24], [-.65, .65], [-.36, -.30], alloy, 'ext');
+    for (const side of [-1,1]) {
+      const y = (lo,hi) => side < 0 ? [-hi,-lo] : [lo,hi];
+      box(out, [-1.21,.61], y(.76,.96), [-.32,.26], dark, 'ext');
+      box(out, [.61,1.85], y(.75,.87), [-.32,.17], dark, 'ext');
+    }
+    // Jack plates enclose the inner pivots; the outer lips stop short of the tires.
+    for (const { center, pivot, shockMount, side } of beetleWheels) {
+      const [x] = center;
+      const y = (lo,hi) => side < 0 ? [-hi,-lo] : [lo,hi];
+      box(out, [pivot[0]-.18,pivot[0]+.18], y(.52,1.03), [pivot[2]-.96,pivot[2]-.74], alloy, 'ext');
+      box(out, [shockMount[0]-.23,shockMount[0]+.23], y(.67,1.17), [-.27,-.05], dark, 'ext');
+      loft(out, [
+        [[x-.38,side*.85,-.26],[x-.38,side*.85,-.04],[x-.38,side*1.30,-.04],[x-.38,side*1.25,-.16]],
+        [[x+.38,side*.85,-.26],[x+.38,side*.85,-.04],[x+.38,side*1.30,-.04],[x+.38,side*1.25,-.16]],
+      ], enamel, 'ext');
+    }
     // Driver bucket, rails, cushions, harness and headrest.
     for (const y of [-.43, .43]) box(out, [-1.04, -.23], [y - .045, y + .045], [-.30, -.05], alloy, 'ext');
     loft(out, [
@@ -651,8 +697,11 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     rail([.39, 0, .72], [.99, 0, .56], .073, dark);
     for (const side of [-1, 1]) {
       const y = side * 1.22;
-      box(out, [.57, 1.16], [y - .11, y + .11], [-.47, -.38], alloy, 'ext');
       box(out, [.59, 1.11], [y * 1.12 - .10, y * 1.12 + .10], [-.97, -.88], alloy, 'ext');
+      for (const x of [.63,1.07]) {
+        rail([x,side*.84,-.32], [x,y*1.12,-.91], .055, dark);
+        rail([x,side*1.05,-.43], [x,y*1.12,-.91], .039, alloy);
+      }
       rail([.62, y * .80, .37], [1.11, y * .80, .37], .04, enamel);
     }
   }
@@ -678,8 +727,12 @@ export function roverMesh(utility = 'survey', form = 'standard') {
 
   for (const side of [-1, 1]) {
     const y = side * (beetle ? .46 : .64);
-    box(out, [2.88, 3.04], [y - .13, y + .13], [-.15, -.03], [242, 235, 202], 'lamp', false, 'roverHeadlight');
+    if (!beetle) box(out, [2.88, 3.04], [y - .13, y + .13], [-.15, -.03], [242, 235, 202], 'lamp', false, 'roverHeadlight');
     box(out, beetle ? [-3.53, -3.47] : [-3.22, -3.17], [y - .14, y + .14], [.13, .25], [235, 73, 40], 'lamp');
+  }
+  if (beetle) for (const [x,y,z] of beetleLampGroups.headlights.lenses) {
+    rail([x-.54,y*.84,-.19],[x-.18,y,z-.94],.065,alloy);
+    beetleLamp(out,[x,y,z-.85],'headlights',.119);
   }
   box(out, beetle ? [-3.56, -3.47] : [-3.24, -3.14], [-.12, .12], [.24, .35], dark, 'ext'); // rear camera housing
   if (beetle) {

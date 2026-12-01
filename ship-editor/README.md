@@ -74,6 +74,11 @@ or click **Use exterior handle**. The boarding circuit requires a deployed,
 parked rover and a player outside. It requests the lower stance and open canopy
 and exposes the boarding and drive interlock outputs.
 
+**Headlights** and **Canopy floods** have separate switches in the same panel.
+Deploy the rover and close the canopy to see both beams on the ground. The
+flood lamps turn with the canopy, and the export includes each light's
+fixture-local origin, aim, beam range, and circuit binding.
+
 The export includes all six tire and arm fixture IDs, their rover-local pivots
 and limits in meters, and the exterior interaction and access nodes. The shared
 `src/flight/beetle-suspension.js` solver accepts six terrain heights in the

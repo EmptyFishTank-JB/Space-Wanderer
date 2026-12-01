@@ -294,7 +294,8 @@ function evaluate(node, inputs, latches) {
     case 'light':
     case 'equipment': {
       const active = powered && enable;
-      return { outputs: { active }, active, position: active ? clamp(node.config?.brightness ?? 1,0,1.3) : 0, status: active ? 'active' : powered ? 'idle' : 'unpowered' };
+      const brightness = Math.max(0, Math.min(1.3, Number(node.config?.brightness ?? 1) || 0));
+      return { outputs: { active }, active, position: active ? brightness : 0, status: active ? 'active' : powered ? 'idle' : 'unpowered' };
     }
     case 'door': {
       const open = powered && inputs.open;
@@ -386,7 +387,7 @@ export function runCircuit(project, latches = {}) {
       inputs[port] = state[link.from].outputs[link.output] === true;
     }
     const result = evaluate(node, inputs, flags);
-    state[id] = { ...base(node), inputs, ...result, position: Number(result.active) };
+    state[id] = { ...base(node), inputs, ...result, position: result.position ?? Number(result.active) };
   }
   for (const id of graph.blocked) {
     const node = graph.nodes.get(id);

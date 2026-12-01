@@ -2,7 +2,7 @@
 import { addItem, bakeGeometry, getTransform, item, partOffsetPosition, removeItem } from './model.js';
 import { addNode, connect, runCircuit } from './wiring.js';
 import { catalog } from './catalog.js';
-import { beetleCanopy, beetleDrivingPosition, beetlePayloadKits, beetlePayloadSocket } from '../src/flight/models.js';
+import { beetleCanopy, beetleDrivingPosition, beetleLampGroups, beetlePayloadKits, beetlePayloadSocket } from '../src/flight/models.js';
 import { beetleTravel, beetleWheelRadius, beetleWheels } from '../src/flight/beetle-suspension.js';
 
 const xy = (point) => [point[0], point[1]];
@@ -315,18 +315,36 @@ export function addRoverAssembly(project, options = {}) {
     connect(draft, motion, 'outside', access, 'outside');
     connect(draft, board.node, 'on', access, 'entry');
     connect(draft, lower, 'on', access, 'lower');
+    const lighting = Object.fromEntries(Object.entries(beetleLampGroups).map(([group, source]) => {
+      const roof = group === 'floods';
+      const fixture = roof ? canopy : rover[0];
+      const action = roof ? 'beetleCanopyFloods' : 'beetleHeadlights';
+      const toggle = addNode(draft, 'switch', { name: roof ? 'Canopy flood switch' : 'Headlight switch',
+        config: { nativeAction: action, initial: !roof } });
+      const light = addNode(draft, 'light', { name: roof ? 'Canopy flood lamps' : 'Industrial headlights',
+        config: { nativeAction: action } });
+      addPowerLinks(draft,nodes.power,[toggle,light]);
+      connect(draft,toggle,'on',light,'enable');
+      nodes[group + 'Switch'] = toggle;
+      nodes[group] = light;
+      return [group, { fixture, toggle, light, range: source.range, direction: source.direction,
+        spread: source.spread, emitters: source.lenses.map((point) => roof
+          ? times(delta(point,beetleCanopy.hinge),scale) : sum(times(point,scale),[0,0,z])) }];
+    }));
     const binding = {
       id: bindingId(draft, 'rover'), kind: 'rover', name: label, room: room.id,
       hatch: outer.id, fixtures: [...lift, ...rover, ...cabinets], controls: [open.control, deploy.control, board.control], nodes,
       lift: lift[0], rover: rover[0], liftParts: lift, roverParts: rover,
       canopy: { fixture: canopy, hingeOffset: namedFixture('srv-rover').parts.find((part) => part.roverCanopy).offset,
-        axis: [0, -1, 0], openDegrees: beetleCanopy.openDegrees, accessSide: 'either' },
+        axis: [0, -1, 0], openDegrees: beetleCanopy.openDegrees, travelSeconds: beetleCanopy.travelSeconds, accessSide: 'either' },
       cockpit,
+      lighting,
       suspension: {
         scale, wheelRadius: beetleWheelRadius * scale, kneel: beetleTravel.kneel * scale,
         bump: beetleTravel.bump * scale, droop: beetleTravel.droop * scale,
-        wheelStations: beetleWheels.map(({ center, pivot, name }, index) => ({
+        wheelStations: beetleWheels.map(({ center, pivot, shockMount, name }, index) => ({
           index, name, center: sum(times(center, scale), [0, 0, z]), pivot: sum(times(pivot, scale), [0, 0, z]),
+          shockMount: sum(times(shockMount, scale), [0, 0, z]),
           tire: parts.find((part) => part.roverWheelIndex === index).id,
           arm: parts.find((part) => part.roverArm?.index === index).id,
         })),

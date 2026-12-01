@@ -1,5 +1,6 @@
 import { bakeGeometry, getTransform, partOffsetPosition } from './model.js';
 import { beetleWheels, solveBeetleStance } from '../src/flight/beetle-suspension.js';
+import { beetleCanopy } from '../src/flight/models.js';
 import { getSurface, materialTile, surfaceUV } from './surfaces.js';
 import {
   chamberFaces, deckThresholds, exteriorFaces, fitCanopy, hatchLeaves, partFaces,
@@ -131,8 +132,17 @@ function roomOutward(room,segment) {
   return dot(sub(mid,enclosureCenter(room,0)),n)<0 ? mul(n,-1) : n;
 }
 
+function canopyTargets(project, options) {
+  const targets = new Set(options.openCanopies);
+  const states = options.runtime?.nodes || {};
+  for (const binding of project?.geometry.nativeBindings || []) {
+    if (binding.canopy && states[binding.nodes?.access]?.outputs?.canopy) targets.add(binding.canopy.fixture);
+  }
+  return targets;
+}
+
 function roverPreview(project, options) {
-  const poses = new Map(), stances = new Map(), openCanopies = new Set(options.openCanopies);
+  const poses = new Map(), stances = new Map();
   const states = options.runtime?.nodes || {};
   for (const binding of project.geometry.nativeBindings || []) {
     const rig = binding.suspension;
@@ -142,7 +152,6 @@ function roverPreview(project, options) {
     const terrain = options.roverTerrain?.get(binding.id) || [];
     const stance = solveBeetleStance(terrain.map((height) => height / rig.scale), access?.lowered);
     stances.set(binding.id, stance);
-    if (access?.canopy) openCanopies.add(binding.canopy.fixture);
     for (const { index, tire, arm } of rig.wheelStations) {
       const { center, travel } = stance.wheels[index];
       const offset = mul(sub(center, beetleWheels[index].center), rig.scale);
@@ -150,7 +159,7 @@ function roverPreview(project, options) {
       poses.set(arm, { travel });
     }
   }
-  return { poses, stances, openCanopies };
+  return { poses, stances };
 }
 
 function nativeTravel(geometry,rooms,options,stances) {
@@ -210,14 +219,37 @@ function exhaustFaces({p,d,r}, thrust) {
   }));
 }
 
-function compileScene(project, selection, options) {
-  const rover = roverPreview(project, options);
-  const g = bakeGeometry(project, { openCanopies: rover.openCanopies, roverPoses: rover.poses });
+function canopyPose(project, ref, angle, shift = [0,0,0]) {
+  const origin = partOffsetPosition(project,ref,[0,0,0]);
+  const hinge = add(origin,shift);
+  const basis = [0,1,2].map((index) => sub(partOffsetPosition(project,ref,[0,1,2].map((i)=>Number(i===index))),origin));
+  const dual = basis.map((_,i)=>cross(basis[(i+1)%3],basis[(i+2)%3]));
+  const determinant = dot(basis[0],dual[0]);
+  if (Math.abs(determinant) < 1e-10) return undefined;
+  const rotate = rotationAt([0,0,0],angle,0,2);
+  return (point) => {
+    const offset = sub(point,hinge);
+    const local = rotate(dual.map((axis)=>dot(offset,axis) / determinant));
+    return basis.reduce((sum,axis,i)=>add(sum,mul(axis,local[i])),hinge);
+  };
+}
+
+function compileScene(project, selection, options, { rover, g }) {
   const rooms = g.rooms || [];
   const rmap = new Map(rooms.map((r)=>[r.id,r]));
   const portals = g.portals || [], windows = g.windows || [];
   const moved = armedResult(project,options.runtime);
   const nativeOffsets = nativeTravel(g,rmap,options,rover.stances);
+  const lampPower = new Map();
+  const canopyPoses = new Map();
+  for (const [id, travel] of options.canopyTravel || []) {
+    if (!travel) continue;
+    const ref = {kind:'interior',id};
+    canopyPoses.set(id,canopyPose(project,ref,travel * beetleCanopy.openDegrees * Math.PI / 180,nativeOffsets.get(id)));
+  }
+  for (const binding of g.nativeBindings || []) for (const lamp of Object.values(binding.lighting || {})) {
+    lampPower.set(lamp.fixture, Boolean(options.runtime?.nodes?.[lamp.light]?.outputs.active));
+  }
   const focused = options.room && options.room !== 'all' ? options.room : null;
   const visible = (room) => !focused || room===focused;
   const refByIndex = [null], indexOf = new Map(), faces = [], anchors = [];
@@ -409,14 +441,15 @@ function compileScene(project, selection, options) {
     const ref={kind:'interior',id:p.editorId || p.id};
     const state=moved.get(keyOf(ref));
     const shift=nativeOffsets.get(ref.id) || travelFor(state);
-    const light=state?.type==='light' ? state.active : undefined;
+    const light=p.roverLamp && lampPower.has(ref.id) ? lampPower.get(ref.id)
+      : state?.type==='light' ? state.active : undefined;
     const level=state?.type==='light' && state.active && Number.isFinite(state.position)
       ? .7+state.position*.3
       : state?.type==='equipment' && !state.active ? .75 : undefined;
     const room=rmap.get(p.room);
     const shell=room ? {depth:.024,facing:enclosureCenter(room,room.floor+1.36),...p} : p;
     const parts=partFaces(shell);
-    for(const f of parts) addFace(f,ref,{surface:surfaceFor(project,ref,f,null,p),light,level,shift});
+    for(const f of parts) addFace(f,ref,{surface:surfaceFor(project,ref,f,null,p),light,level,shift,pose:canopyPoses.get(ref.id)});
   }
 
   const exterior=g.exterior || [];
@@ -462,6 +495,15 @@ function compileScene(project, selection, options) {
     if (!rover.stances.has(binding.id) || !visible(binding.room)) continue;
     const terrain = options.roverTerrain?.get(binding.id) || [];
     const ride = rover.stances.get(binding.id).body * binding.suspension.scale;
+    const hullRef = {kind:'interior',id:binding.rover};
+    if (getTransform(project,hullRef)) {
+      const shift = nativeOffsets.get(binding.rover);
+      const vertices = [[-2.8,-2.6],[9,-2.6],[9,2.6],[-2.8,2.6]].map(([u,v])=>{
+        const [x,y] = add(partOffsetPosition(project,hullRef,[u,v,0]),shift);
+        return [x,y,rmap.get(binding.room).floor-.213];
+      });
+      addFace({vertices,material:'ground'},null,{tone:[48,53,55],bounds:false});
+    }
     for (const { index, tire } of binding.suspension.wheelStations) {
       const ref = { kind: 'interior', id: tire };
       if (!getTransform(project,ref)) continue;
@@ -470,6 +512,45 @@ function compileScene(project, selection, options) {
       const z = getTransform(project,ref).position[2] + shift[2] - ride - binding.suspension.wheelRadius + (terrain[index] || 0);
       const support = { box:[x-.18,y-.13,z-.06,x+.18,y+.13,z], material:'graphite', bevel:false };
       for (const panel of partFaces(support)) addFace(panel,null,{bounds:false});
+    }
+  }
+  for (const binding of g.nativeBindings || []) {
+    const room = rmap.get(binding.room);
+    if (!room || !visible(room.id) || viewAboveDeck(options,room.floor,deckFloor)) continue;
+    const deployed = rover.stances.has(binding.id);
+    const floor = room.floor + (deployed ? -.21 : 0);
+    for (const [group, lamp] of Object.entries(binding.lighting || {})) {
+      const ref = { kind: 'interior', id: lamp.fixture };
+      if (!lampPower.get(lamp.fixture) || !getTransform(project,ref)) continue;
+      const travel = group === 'floods' ? options.canopyTravel?.get(lamp.fixture) || 0 : 0;
+      const rotate = travel
+        ? rotationAt([0,0,0],travel * (binding.canopy?.openDegrees || 0) * Math.PI / 180,0,2) : (v) => v;
+      for (const emitter of lamp.emitters) {
+        const origin = partOffsetPosition(project,ref,rotate(emitter));
+        const end = partOffsetPosition(project,ref,rotate(add(emitter,lamp.direction)));
+        const p = add(origin,nativeOffsets.get(lamp.fixture) || [0,0,0]);
+        const dir = unit(sub(end,origin));
+        if (dir[2] >= -.025) continue;
+        const reach = (floor - p[2]) / dir[2];
+        if (reach <= 0 || reach > lamp.range) continue;
+        const along = unit([dir[0],dir[1],0]);
+        const across = [-along[1],along[0],0];
+        const center = add(p,mul(dir,reach));
+        const width = Math.min(1.75,reach * lamp.spread);
+        const ellipse = (size,z) => Array.from({length:16},(_,i)=>{
+          const a = i*Math.PI/8;
+          const point = add(center,add(mul(along,Math.cos(a)*width*size*1.5),mul(across,Math.sin(a)*width*size)));
+          return [point[0],point[1],floor+z];
+        });
+        for (let layer=0;layer<3;layer++) {
+          let vertices = ellipse(1-layer*.21,.008+layer*.002);
+          if (!deployed) for (let i=0;i<room.outline.length;i++) {
+            const a=room.outline[i],b=room.outline[(i+1)%room.outline.length];
+            vertices=clipPolygon(vertices,(point)=>edge(a,b,point[0],point[1]));
+          }
+          addFace({vertices,material:'lamp-spill'},null,{tone:[254,231,166],alpha:.095,bounds:false});
+        }
+      }
     }
   }
   if (!scenePoints.length) for(const part of exterior) scenePoints.push(...boxPoints(part).map(fit));
@@ -666,9 +747,10 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
   if(!ctx) throw new Error('Canvas 2D is required by the viewport.');
   canvas.style.touchAction='none';
   const view={mode:'orbit',distance:21,yaw:2.06,pitch:.66,target:[0,0,1]};
-  let project,selection=null,options={},scene=null,compiled=false;
+  let project,selection=null,options={},scene=null,compiled=false,prepared;
   const context={width,height,depth:new Float32Array(width*height),picks:new Uint32Array(width*height),pixels:null};
   let pointer=null,requested=0,needsFit=true,handles=[],targets=[];
+  let canopyMotion = new Map();
 
   function schedule(){
     if(!requested) requested=requestAnimationFrame(draw);
@@ -677,7 +759,11 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
   function build(){
     if(!project) return;
     if(!compiled){
-      scene=compileScene(project,selection,options);
+      if(!prepared) {
+        const rover=roverPreview(project,options);
+        prepared={rover,g:bakeGeometry(project,{roverPoses:rover.poses})};
+      }
+      scene=compileScene(project,selection,options,prepared);
       compiled=true;
     }
     if(needsFit) fitBounds();
@@ -769,11 +855,40 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     ctx.fillStyle='#f4dda6';ctx.fillRect(a[0]-2,a[1]-2,4,4);
   }
 
-  function draw(){
+  function sampleCanopy(motion, now) {
+    const elapsed = clamp((now - motion.start) / motion.duration, 0, 1);
+    const eased = elapsed * elapsed * (3 - 2 * elapsed);
+    return motion.from + (motion.to - motion.from) * eased;
+  }
+
+  function updateCanopyTargets(next, opts) {
+    const active = canopyTargets(next, opts), now = performance.now();
+    const previous = project === next ? canopyMotion : new Map();
+    canopyMotion = new Map();
+    for (const part of next?.geometry.interior || []) {
+      if (!part.roverCanopy) continue;
+      const to = Number(active.has(part.id));
+      const old = previous.get(part.id);
+      const from = old ? sampleCanopy(old, now) : to;
+      const duration = Math.max(130, beetleCanopy.travelSeconds * 1000 * Math.abs(from - to));
+      canopyMotion.set(part.id, old?.to === to ? old : { from, to, start: now, duration });
+    }
+  }
+
+  function draw(at){
     requested=0;
     ctx.fillStyle='#101925';
     ctx.fillRect(0,0,width,height);
     if(!project) return;
+    const travel = new Map();
+    let moving = false;
+    for (const [id, motion] of canopyMotion) {
+      const fraction = sampleCanopy(motion, at);
+      travel.set(id, fraction);
+      if (options.canopyTravel?.get(id) !== fraction) compiled = false;
+      if (fraction !== motion.to) moving = true;
+    }
+    options.canopyTravel = travel;
     build();
     const camera=makeCamera(view,width,height);
     if(options.grid!==false) gridLines(ctx,camera,view,scene.bounds,width,height);
@@ -794,6 +909,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     }
     ctx.putImageData(frame,0,0);
     overlay(camera);
+    if(moving) schedule();
   }
 
   function xy(e) {
@@ -934,9 +1050,11 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     render(next,selected=null,opts={}){
       if(!project && next) needsFit=true;
       if(options.room!==opts.room || options.floor!==opts.floor || options.cutaway!==opts.cutaway) needsFit=true;
+      updateCanopyTargets(next,opts);
       project=next;
       selection=selected;
-      options=opts;
+      options={ ...opts, canopyTravel: options.canopyTravel };
+      prepared=null;
       if((opts.mode==='orbit'||opts.mode==='deck') && view.mode!==opts.mode){
         view.mode=opts.mode;
         needsFit=true;

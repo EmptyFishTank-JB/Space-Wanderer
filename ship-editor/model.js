@@ -54,18 +54,18 @@ function wheelPanels(box, side) {
 
 function roverPanels(mesh, box, scale, z, paint) {
   const middle = midpoint(box.slice(0, 3), box.slice(3));
-  return mesh.map(({ pts, c, kind, tag }) => {
+  return mesh.map(({ pts, c, kind, tag, roverLamp }) => {
     const material = tag === 'roverScreen' ? 'cyan' : tag === 'roverUpholstery' ? 'rubber'
       : kind === 'glass' ? 'glass' : kind === 'lamp' ? 'light'
       : c[0] === 183 ? paint : c[0] >= 140 ? 'steel' : 'graphite';
-    return { material, vertices: pts.map((point) => plus(middle, plus(scaled(point, scale), [0, 0, z]))) };
+    return { material, roverLamp, vertices: pts.map((point) => plus(middle, plus(scaled(point, scale), [0, 0, z]))) };
   });
 }
 
-function canopyPanels(box, scale, open) {
+function canopyPanels(box, scale, travel) {
   const mesh = roverMesh('survey', 'beetle').filter((face) => face.tag === 'beetleCanopy')
     .map((face) => ({ ...face, pts: face.pts.map((point) =>
-      applyRotation(sub(point, beetleCanopy.hinge), [0, open ? -beetleCanopy.openDegrees : 0, 0])) }));
+      applyRotation(sub(point, beetleCanopy.hinge), [0, -beetleCanopy.openDegrees * travel, 0])) }));
   return roverPanels(mesh, box, scale, 0, 'graphite');
 }
 
@@ -582,7 +582,7 @@ function warpGeometryPoint(p,g) {
   return [p[0]+s*((r.atDeck ?? r.deck)-(r.perMeter ?? r.rake)*p[2]),p[1]*(1-s*(r.roofTaper || 0)*taper),p[2]];
 }
 
-export function bakeGeometry(project,{shapeOnly=false, openCanopies, roverPoses} = {}) {
+export function bakeGeometry(project,{shapeOnly=false, openCanopies, canopyTravel, roverPoses} = {}) {
   const base = project.geometry;
   const g = clone(base);
   const transforms = new Map();
@@ -703,7 +703,7 @@ export function bakeGeometry(project,{shapeOnly=false, openCanopies, roverPoses}
           : arm ? roverPanels(beetleArmMesh(arm.index, pose?.travel)
             .map((face) => ({ ...face, pts: face.pts.map((point) => sub(point, beetleWheels[arm.index].center)) })),
           next.box, arm.scale, 0, 'orange')
-          : canopy ? canopyPanels(next.box, next.roverCanopy.scale, openCanopies?.has(p.id))
+          : canopy ? canopyPanels(next.box, next.roverCanopy.scale, canopyTravel?.get(p.id) ?? Number(openCanopies?.has(p.id) || false))
           : equipped ? roverPanels(beetlePayloadMesh(payload.kit), next.box, payload.scale, 0, next.material)
           : roverPanels(roverMesh('survey', body.form)
             .filter((face) => !face.wheel && !(body.separateCanopy && face.tag === 'beetleCanopy')
@@ -717,13 +717,14 @@ export function bakeGeometry(project,{shapeOnly=false, openCanopies, roverPoses}
         delete next.roverCanopy;
         delete next.roverArm;
         delete next.roverWheelIndex;
-        const faces = panels.map(({ tag, vertices, material }, i) => {
+        const faces = panels.map(({ tag, vertices, material, roverLamp }, i) => {
           const id = i === 0 ? p.id : unique(p.id + '-panel-' + (i + 1), reserved);
           reserved.add(id);
           const finish = material || (tag === 'roverHub' ? 'steel' : tag === 'roverTread' ? 'graphite' : next.material);
           const collision = i === 0 && collisionBox;
           return { ...next, id, editorId: p.id, depth: 0, solid: Boolean(collision),
             ...(collision ? { collisionBox } : {}),
+            ...(roverLamp ? { roverLamp } : {}),
             material: coat?.material || finish, vertices: vertices.map((v) =>
               rounded(t.apply(tire && pose ? plus(v, pose.offset) : v))) };
         });

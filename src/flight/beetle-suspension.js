@@ -7,7 +7,8 @@ export const beetleTravel = { droop: .38, bump: .70, kneel: .51 };
 export const beetleWheels = beetleStance.axles.flatMap((x, axle) => [-1, 1].map((side) => ({
   axle, side, name: `${['Rear', 'Middle', 'Front'][axle]} ${side < 0 ? 'port' : 'starboard'}`,
   center: [x, side * beetleStance.halfTrack, beetleStance.axleHeight],
-  pivot: [x - 1.25, side * .71, .37],
+  pivot: [x + (axle === 0 ? 1.25 : -1.25), side * .74, .43],
+  shockMount: [x + .08, side * .88, .68],
 })));
 
 const clamp = (n, lo, hi) => Math.max(lo, Math.min(hi, n));
@@ -17,7 +18,8 @@ export function beetleWheelCenter(index, travel = 0) {
   const { center, pivot } = beetleWheels[index];
   const z = center[2] + clamp(travel, -beetleTravel.droop, beetleTravel.bump);
   const radius = Math.hypot(center[0] - pivot[0], center[2] - pivot[2]);
-  return [pivot[0] + Math.sqrt(Math.max(0, radius ** 2 - (z - pivot[2]) ** 2)), center[1], z];
+  const arm = Math.sign(center[0] - pivot[0]) * Math.sqrt(Math.max(0, radius ** 2 - (z - pivot[2]) ** 2));
+  return [pivot[0] + arm, center[1], z];
 }
 
 /** Keep reachable tires on their contact planes while respecting bump and droop. */

@@ -510,6 +510,15 @@ function renderRoverTerrain(target, binding, runtime, deployed) {
     render();
   },'full'));
   section.append(node('p',result?.status || 'unwired','readout'));
+  for(const [group,label] of [['headlights','Headlights'],['floods','Canopy floods']]) {
+    const lamp=binding.lighting?.[group];
+    if(!lamp) continue;
+    section.append(button(`${label} ${runtime[lamp.light]?.outputs.active ? 'on' : 'off'}`,()=>{
+      const initial=project.nodes.find((n)=>n.id===lamp.toggle)?.config.initial;
+      toggleNode(latches,lamp.toggle,initial);
+      render();
+    },'full'));
+  }
   if(!deployed) return;
   const heights=view.roverTerrain.get(binding.id) || Array(6).fill(0);
   const wheels=select(suspension.wheelStations.map(({index,name})=>[index,name]),terrainWheel);
