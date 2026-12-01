@@ -10,8 +10,8 @@
 // the lit hangar seen through it; the craft. All of it shares one depth
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
-import { W, H, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
-import { FOCAL, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
+import { FOCAL as FOCAL0, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
 import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -22,6 +22,12 @@ import { shipModel } from '../render/hull3d.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, GRAIN } from './grain.js';
 
+// The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
+// draws more pixels across the same view: every width, height and focal length here follows it (setScale)
+let W = W0, H = H0, FOCAL = FOCAL0, SCALE = 1;
+function setScale(s) { SCALE = s; W = Math.round(W0 * s); H = Math.round(H0 * s); FOCAL = FOCAL0 * s; }
+/** A glow, its reach kept the same on screen at any render scale. */
+const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
 const TAU = Math.PI * 2;
 const exCache = new WeakMap(), castCache = new WeakMap();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
@@ -131,10 +137,19 @@ function skyPoints(sky, key) {
 
 export class SpaceRenderer {
   constructor() {
-    this.R = new Raster(W, H);
-    this.img = typeof ImageData !== 'undefined' ? new ImageData(this.R.bytes, W, H) : null;
-    this.layer = this.img ? makeCanvas(W, H) : null;
+    this.bufs = {};
+    this.use(1);
     this.stats = {};
+  }
+  /** The raster, its image and its layer for a render scale (made once each), and the module's sizes set to it. */
+  use(s) {
+    setScale(s);
+    let b = this.bufs[s];
+    if (!b) {
+      const R = new Raster(W, H, FOCAL), img = typeof ImageData !== 'undefined' ? new ImageData(R.bytes, W, H) : null;
+      b = this.bufs[s] = { R, img, layer: img ? makeCanvas(W, H) : null };
+    }
+    this.R = b.R; this.img = b.img; this.layer = b.layer; this.scale = s;
   }
 
   /**
@@ -144,6 +159,9 @@ export class SpaceRenderer {
    * With `into` (a Raster already holding an interior), only what's outside is drawn behind it.
    */
   render(ctx, o) {
+    // the render scale: the canvas drawn into, as wide as the picture's 320 or wider (drawn in its own pixels, compose)
+    const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > W0 ? Math.round((cw / W0) * 2) / 2 : 1;
+    this.use(sc);
     const R = this.R, { scene, cam } = o;
     R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);
     this.o = o;
@@ -872,7 +890,7 @@ export class SpaceRenderer {
    */
   shadows(o) {
     const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u;
-    const mask = this.shadowMask || (this.shadowMask = new Uint8Array(W * H)), hit = [];
+    const mask = this.shadowMask && this.shadowMask.length === W * H ? this.shadowMask : (this.shadowMask = new Uint8Array(W * H)), hit = [];
     const seen = new Set();
     for (const m of [...(o.models || []), ...(o.casters || [])]) {
       if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
@@ -1197,7 +1215,10 @@ export class SpaceRenderer {
     const lc = this.layer.getContext('2d');
     lc.putImageData(this.img, 0, 0);
     const sh = c ? c.shake : 0;
-    const jx = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 1, 9) - 0.5) * sh * 8) : 0, jy = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 2, 9) - 0.5) * sh * 6) : 0;
+    const jx = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 1, 9) - 0.5) * sh * 8 * SCALE) : 0, jy = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 2, 9) - 0.5) * sh * 6 * SCALE) : 0;
+    // at a render scale the canvas is the picture's own pixels: drawn untransformed (put back after)
+    ctx.save();
+    if (SCALE !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     ctx.drawImage(this.layer, jx, jy);
     // the star's glare, when you can see it
@@ -1205,7 +1226,7 @@ export class SpaceRenderer {
     this.starAt = null;
     if (s && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
       const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
-      if (seen) { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glow(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
+      if (seen) { ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glowS(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
     }
     // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
     for (const sh of o.scShips || []) this.streak(ctx, o, sh);
@@ -1216,7 +1237,7 @@ export class SpaceRenderer {
       const sp = SpaceRenderer.project(o.cam, fl.p);
       if (!sp) continue;
       ctx.globalCompositeOperation = 'lighter';
-      glow(ctx, [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glow(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
+      glowS(ctx, [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
       ctx.globalCompositeOperation = 'source-over';
     }
     // skimming a star: its light floods in, hotter as the heat climbs
@@ -1226,8 +1247,9 @@ export class SpaceRenderer {
       for (let i = 0; i < 10; i++) { rect(ctx, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(ctx, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }
     }
     if (c && c.mode === 'super') { ctx.fillStyle = 'rgba(40,80,170,0.10)'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(ctx, [60, 110, 220], 0, 0, W, i, 0.012); }
-    if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glow(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
+    if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
     if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
+    ctx.restore();
     void air;
   }
 
@@ -1251,7 +1273,7 @@ export class SpaceRenderer {
       if (k < 0.45) ctx.fillRect(Math.round(q.x + tx * i - ty), Math.round(q.y + ty * i + tx), 1, 1); // two pixels wide near the head
       if (i % 3 === 0 && hash(i, Math.floor(o.t * 8), 3) < 0.5) ctx.fillRect(Math.round(q.x + tx * i + ty), Math.round(q.y + ty * i - tx), 1, 1); // a little dust off to the side
     }
-    glow(ctx, [255, 255, 255], q.x, q.y, 2.4 + 1.6 * near, 0.95);
+    glowS(ctx, [255, 255, 255], q.x, q.y, 2.4 + 1.6 * near, 0.95);
     ctx.globalCompositeOperation = 'source-over';
   }
 
@@ -1270,7 +1292,7 @@ export class SpaceRenderer {
     const fire = (u) => (u < 0.15 ? [255, 255, 230] : u < 0.35 ? mix([255, 240, 160], [255, 170, 60], (u - 0.15) / 0.2) : u < 0.6 ? mix([255, 170, 60], [200, 60, 30], (u - 0.35) / 0.25) : mix([200, 60, 30], [60, 56, 56], Math.min(1, (u - 0.6) / 0.4)));
     ctx.globalCompositeOperation = 'lighter';
     // the flash
-    if (t < 0.25) glow(ctx, [255, 255, 240], c0.x, c0.y, Math.max(6, px1 * 2.2), 1 - t / 0.25);
+    if (t < 0.25) glowS(ctx, [255, 255, 240], c0.x, c0.y, Math.max(6, px1 * 2.2), 1 - t / 0.25);
     // the shockwave: a ring in a plane of its own, racing out
     if (t < 0.9) {
       const n = dir(7, seed), e1 = v3.norm(v3.cross(n, [0, 0, 1])), e2 = v3.cross(n, e1), R = S * (0.5 + t * 4.5);
@@ -1284,11 +1306,11 @@ export class SpaceRenderer {
       if (!q) continue;
       const rr = Math.max(1.5, px1 * (0.25 + 0.6 * Math.sqrt(u)));
       const c = fire(u);
-      if (u < 0.6) glow(ctx, c, q.x, q.y, rr, 0.75 * (1 - u));
-      else { ctx.globalCompositeOperation = 'source-over'; glow(ctx, c, q.x, q.y, rr * 1.2, 0.35 * (1 - u)); ctx.globalCompositeOperation = 'lighter'; }
+      if (u < 0.6) glowS(ctx, c, q.x, q.y, rr, 0.75 * (1 - u));
+      else { ctx.globalCompositeOperation = 'source-over'; glowS(ctx, c, q.x, q.y, rr * 1.2, 0.35 * (1 - u)); ctx.globalCompositeOperation = 'lighter'; }
     }
     // secondary blasts
-    for (const [i, at] of [[1, 0.35], [2, 0.7]]) if (t > at && t < at + 0.5) { const q = P(dir(20 + i, seed), S * 0.6); if (q) glow(ctx, [255, 220, 150], q.x, q.y, Math.max(3, px1 * 0.7), 1 - (t - at) / 0.5); }
+    for (const [i, at] of [[1, 0.35], [2, 0.7]]) if (t > at && t < at + 0.5) { const q = P(dir(20 + i, seed), S * 0.6); if (q) glowS(ctx, [255, 220, 150], q.x, q.y, Math.max(3, px1 * 0.7), 1 - (t - at) / 0.5); }
     // fragments, tumbling out with a trail of embers
     for (let i = 0; i < 30; i++) {
       const d = dir(40 + i, seed), sp = S * (0.8 + hash(i, 4, seed) * 2.2), k = Math.max(0, 1 - t / 3);

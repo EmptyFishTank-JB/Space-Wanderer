@@ -14,7 +14,8 @@ export const NEAR = 0.05;
 export const pack = (c, a = 255) => ((a & 255) << 24) | ((Math.max(0, Math.min(255, c[2] | 0)) & 255) << 16) | ((Math.max(0, Math.min(255, c[1] | 0)) & 255) << 8) | (Math.max(0, Math.min(255, c[0] | 0)) & 255);
 
 export class Raster {
-  constructor(w = W, h = H) {
+  constructor(w = W, h = H, focal = FOCAL) {
+    this.focal = focal; // (a render scale's raster: more pixels across the same view, its focal length scaled with it)
     this.w = w; this.h = h;
     this.buf = new ArrayBuffer(w * h * 4);
     this.color = new Uint32Array(this.buf);
@@ -58,7 +59,7 @@ export class Raster {
   project(p) {
     const v = this.view(p);
     if (v[2] < NEAR) return null;
-    return { x: this.w / 2 + (FOCAL * v[0]) / v[2], y: this.h / 2 - (FOCAL * v[1]) / v[2], z: v[2] };
+    return { x: this.w / 2 + (this.focal * v[0]) / v[2], y: this.h / 2 - (this.focal * v[1]) / v[2], z: v[2] };
   }
 
   /**
@@ -82,7 +83,7 @@ export class Raster {
       if (P.length < 3) return;
     }
     const hw = this.w / 2, hh = this.h / 2;
-    const S = P.map(([x, y, z, u, v]) => { const iz = 1 / z; return [hw + FOCAL * x * iz, hh - FOCAL * y * iz, iz, u * iz, v * iz]; });
+    const F = this.focal, S = P.map(([x, y, z, u, v]) => { const iz = 1 / z; return [hw + F * x * iz, hh - F * y * iz, iz, u * iz, v * iz]; });
     // quick reject off screen
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const s of S) { if (s[0] < x0) x0 = s[0]; if (s[0] > x1) x1 = s[0]; if (s[1] < y0) y0 = s[1]; if (s[1] > y1) y1 = s[1]; }

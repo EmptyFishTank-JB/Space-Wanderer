@@ -104,9 +104,20 @@ export class TerrariumRenderer {
     if (feed !== this.feed) { this.feed = feed; if (this.onFeedChange) this.onFeedChange(feed); }
     const view = spaceView(state, this.data);
     if (this.walk) this.walk.see(state);
+    // a flight under way at a render scale: the picture drawn on a wider canvas (in its own 320×180 terms, scaled; the
+    // flight's 3D in the canvas's own pixels, src/flight/render.js)
+    const rs = UI.renderScale(), hi = rs > 1 && this.walk && this.walk.on && this.pilot && this.pilot.session;
+    let g = this.fbx, fb = this.fb;
+    if (hi) {
+      const w = Math.round(W * rs), h = Math.round(H * rs);
+      if (!this.fbHi || this.fbHi.width !== w) { this.fbHi = makeCanvas(w, h); this.fbHix = this.fbHi.getContext('2d'); }
+      g = this.fbHix; fb = this.fbHi;
+      g.setTransform(rs, 0, 0, rs, 0, 0);
+      g.imageSmoothingEnabled = false;
+    }
     if (this.walk && this.walk.on) {
       // walking the ship: first person, in place of the cameras
-      this.walk.frame(this.fbx, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer() });
+      this.walk.frame(g, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer() });
       this.uiDrawn = true;
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: 'WALK', feedDef: this.walk.feedDef(), pos, tracker: this.tracker, view, t: now, dt });
     } else {
@@ -118,7 +129,7 @@ export class TerrariumRenderer {
     if (fade > 0) rect(this.fbx, [0, 0, 0], 0, 0, W, H, fade);
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    ctx.drawImage(this.fb, 0, 0, this.canvas.width, this.canvas.height);
+    ctx.drawImage(fb, 0, 0, this.canvas.width, this.canvas.height);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
     this.uiDrawn = false;

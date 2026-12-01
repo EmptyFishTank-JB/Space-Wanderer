@@ -608,6 +608,12 @@ lives there and whether it can be scooped.
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 
+**Render scale** (pause, Options): the flight view drawn at 1× (the game's
+own 320×180), 1.5× (480×270) or 2× (640×360). More pixels across the same
+view make edges, far ships and thin lines sharper, at the cost of speed (2×
+is four times the pixels to draw). The HUD, the panels and the walk view are
+drawn as before.
+
 Invert Y flips the turning too. Picking a star (a click, A, or ↑ ↓) glides
 the map to center on it, so the crosshair in the middle sits on it, and back
 to you takes you home the same way. The picked star stays marked however far

@@ -14,6 +14,22 @@ const KEY = 'space-wanderer.uiSize';
 let size = UI_DEFAULT, screen = { w: 320, h: 180, s: 1 };
 try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(KEY)); if (v >= UI_MIN && v <= UI_MAX) size = v; } catch { /* a private window: the default */ }
 
+/**
+ * The render scale: how many of the picture's pixels the flight view draws across each of its own 320×180 (1, 1.5 or
+ * 2: 320×180, 480×270, 640×360), for a sharper view at the cost of speed; kept in the browser.
+ */
+export const RENDER_SCALES = [1, 1.5, 2];
+const RS_KEY = 'space-wanderer.renderScale';
+let rscale = 1;
+try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(RS_KEY)); if (RENDER_SCALES.includes(v)) rscale = v; } catch { /* the default */ }
+export const renderScale = () => rscale;
+/** Set the render scale (one of RENDER_SCALES), and keep it. */
+export function setRenderScale(v) {
+  if (!RENDER_SCALES.includes(v)) return rscale;
+  rscale = v;
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(RS_KEY, String(v)); } catch { /* fine */ }
+  return rscale;
+}
 /** The size asked for (UI_MIN..UI_MAX). */
 export const uiSize = () => size;
 /** What it comes to on this screen: the share of the old size actually drawn (a whole number of pixels a unit). */
