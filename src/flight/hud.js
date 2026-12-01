@@ -365,6 +365,30 @@ function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t, V = OWN_V
     }
   }
 }
+/** Where the target panel has room for a big hologram, as big as your ship's (the words beside it still fitting). */
+export const targetBig = () => W / 2 - 36 - 24 - 9 - 75 >= 60;
+/**
+ * A world's (or a star's) lit surface as a hologram: each pixel its brightness in the hologram's color, every other
+ * row dimmer (its scan lines, drifting down a row a beat), its rim brighter. Cached against the surface it was made from.
+ */
+const holoBalls = new WeakMap();
+function holoBall(src, key, col, beat = 0) {
+  const k = `${key}:${col.join(',')}:${beat % 2}`, got = holoBalls.get(src);
+  if (got && got.key === k) return got.cv;
+  const w = src.width, h = src.height, cv = got ? got.cv : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const sd = src.getContext('2d').getImageData(0, 0, w, h).data, g = cv.getContext('2d'), out = g.createImageData(w, h), d = out.data;
+  const A = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : sd[(y * w + x) * 4 + 3]);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const o = (y * w + x) * 4;
+    if (!sd[o + 3]) continue;
+    const lum = (0.3 * sd[o] + 0.59 * sd[o + 1] + 0.11 * sd[o + 2]) / 255, rim = !A(x - 1, y) || !A(x + 1, y) || !A(x, y - 1) || !A(x, y + 1);
+    const k2 = rim ? 1.15 : (0.22 + 0.95 * lum) * ((y + beat) % 2 ? 0.62 : 1);
+    d[o] = Math.min(255, col[0] * k2); d[o + 1] = Math.min(255, col[1] * k2); d[o + 2] = Math.min(255, col[2] * k2); d[o + 3] = rim ? 255 : 215;
+  }
+  g.putImageData(out, 0, 0);
+  holoBalls.set(src, { cv, key: k });
+  return cv;
+}
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
 function targetGlyph(ctx, kind, x, y, r, t, col) {
   const a = t * 0.6;
@@ -569,7 +593,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   }
   // ── the target: its hologram, and what it is beside that ──
   // as big as your own ship's where the layer has the room for it and the words beside it
-  const bigT = ccx - cr - 75 >= 60, thw = bigT ? 60 : 34, thh = bigT ? 36 : 26, ex = thw / 2, ey = thh / 2;
+  const bigT = targetBig(), thw = bigT ? 60 : 34, thh = bigT ? 36 : 26, ex = thw / 2, ey = thh / 2;
   const tx = ccx - cr - (bigT ? 38 : 16), tyc = H - (bigT ? 24 : 22); // (the big one's rings clear of the compass)
   if (tg) {
     const col = tg.hostile ? RED : [255, 200, 130], V = tg.view;
@@ -585,7 +609,13 @@ export function dashboard(ctx, o, c, tg, W0, t) {
         shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, ex + 1 + k * 2.5, ey + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
       }
     }
-    else if (V && V.ball) { const r = Math.floor(V.ball.width / 2); ctx.drawImage(V.ball, Math.round(tx - r), Math.round(tyc - r)); ctx.strokeStyle = css([255, 150, 60], 0.45); ctx.beginPath(); ctx.arc(Math.round(tx) + 0.5, Math.round(tyc) + 0.5, r + 1.5, 0, Math.PI * 2); ctx.stroke(); }
+    else if (V && V.ball) {
+      // a world (or a star) as a hologram, as a ship's is: its own surface in the hologram's light, scan lines across
+      // it, its rim bright, and a faint ring round it
+      const r = Math.floor(V.ball.width / 2), hc = V.star ? [255, 200, 120] : [255, 150, 60];
+      ctx.drawImage(holoBall(V.ball, V.ballKey || '', hc, Math.floor(t * 8)), Math.round(tx - r), Math.round(tyc - r));
+      pixelEllipse(ctx, hc, tx, tyc, r + 2, r + 2, 0.35);
+    }
     else if (V && V.star) {
       if (V.star.cls === 'BH') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = css([255, 210, 160], 0.9); ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 7, 0, Math.PI * 2); ctx.stroke(); }
       else {

@@ -34,8 +34,8 @@ open with what's wrong).
 ### HUD
 - [x] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way. *(done, untested)*
 - [x] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north). *(done, untested)*
-- [ ] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
-      ships and stations).
+- [x] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
+      ships and stations). *(done, untested)*
 - [x] Name the star ("Achebe A"), never "the star". *(done, untested)*
 - [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays. *(done, untested)*
 - [x] A meter like the supercruise drop's when coming up on a star's drop radius. *(done, untested)*

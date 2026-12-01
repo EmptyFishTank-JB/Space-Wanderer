@@ -25,7 +25,7 @@ import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel, paintBall } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel, paintBall, paintStar } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
@@ -44,7 +44,7 @@ import { siteRunner } from './infiltrate.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
-import { drawHud, fmtDist, RETICLES, reticle, setReticle } from '../flight/hud.js';
+import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
@@ -438,10 +438,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
-    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] } };
+    // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
+    const br = targetBig() ? 15 : 9;
+    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}` };
     if (b) {
-      const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${[...v.f, ...v.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
-      return { ball: paintBall(b, sc.texSeed, 9, v, v3.mul(b.c, -1), 0.22, key) };
+      const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${br}:${[...v.f, ...v.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
+      return { ball: paintBall(b, sc.texSeed, br, v, v3.mul(b.c, -1), 0.22, key), ballKey: key };
     }
     return null;
   }
