@@ -50,6 +50,7 @@ import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/r
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
+import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { hullOf } from '../ships/index.js';
@@ -1482,12 +1483,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.cellUntil > session.t) { sh.shield = Math.min(1, (sh.shield || 0) + (0.65 / CELL_S) * dt); sh.heatIn += HEAT.cell / CELL_S; }
     const grp = me ? firingGroup() : null;
     if (grp != null && me.mode === 'normal') session.hardpoints = true; // (firing puts them out)
+    session.aims = me && me.mode === 'normal' ? aimGuns(me, dt) : null; // the guns laid, each by its mount
     if (me && grp === 0 && me.mode === 'normal' && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
     if (me && grp === 1 && me.mode === 'normal') mineStep(me, dt);
     else if (me && grp != null && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
-    else if (me && grp === 0 && me.mode === 'normal') {
+    else if (me && me.mode === 'normal' && !(me.off && me.off.weapons) && (grp === 0 || (session.turretMode === 'auto' && me.mount === 'turret' && session.hardpoints))) {
+      // the guns as they're laid (aimGuns): held down, every one whose line is clear; turrets on auto fire, by
+      // themselves while the hardpoints are out, each that's on a hostile
+      const aims = session.aims || aimGuns(me, 0), held = grp === 0;
+      const firing = aims.filter((a) => a.clear && (held || (a.on && a.who && hostileTo(a.who))));
       const proxies = trafficProxies();
-      const shot = shoot(sc, me, [...session.fighters, ...proxies], dt, shipGuns(me).lasers);
+      const shot = firing.length ? shoot(sc, me, [...session.fighters, ...proxies], dt, firing.map((a) => a.from), { dirs: firing.map((a) => a.dir), of: aims.length, k: (MOUNTS[me.mount] || MOUNTS.fixed).dmg }) : null;
+      if (held && !firing.length) sayOnce('blocked', 'The turrets can\'t fire: the hull is in the way', 1.4);
+      if (shot && !held) session.autoFiring = session.t;
       if (shot) {
         for (const b of shot.beams) session.beams.push({ ...b, c: [255, 220, 140] }); // a beam from each hardpoint
         if (shot.hit && shot.hit.proxy) divert(shot.hit);
@@ -1709,10 +1717,55 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const A = armament(HARDPOINTS, { mining: hasMiningLaser() });
     return { lasers: A.lasers.map((h) => muzzleAt(w, h.muzzle)), mining: A.mining ? muzzleAt(w, A.mining.muzzle) : null };
   }
+  /** The ship's gun hardpoints, in its own frame (m): [{ muzzle, face }]. */
+  function gunPoints(c) {
+    const T = typeOf(c.type);
+    return (T.hardpoints || armament(HARDPOINTS).lasers).map((h) => ({ muzzle: h.muzzle, face: mountFace(h) }));
+  }
+  /**
+   * Where each of the ship's guns points this frame, as its mount lets it (weapons.js): a gimbal laid on the target
+   * while it's within its cone of the nose; a turret slewing after the target (or, firing at will, any hostile in
+   * reach), wherever its own hull doesn't block it, by its mode; a fixed gun, and anything with nothing to follow,
+   * down the nose. [{ from, dir (world), clear (its line out clear of the hull), on (laid on something), who }]
+   */
+  function aimGuns(c, dt) {
+    const w = W(c), T = typeOf(c.type), mount = MOUNTS[c.mount] || MOUNTS.fixed, pts = gunPoints(c), nose = [1, 0, 0];
+    const mode = mount.id === 'turret' ? session.turretMode || 'target' : null;
+    if (!c.aims || c.aims.length !== pts.length) c.aims = pts.map(() => nose);
+    const local = (d) => [v3.dot(d, w.f), v3.dot(d, w.r), v3.dot(d, w.u)], world = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
+    // what they'd follow: the target, if it's a ship; and firing at will, the hostiles round it, nearest first
+    const tf = session.target && session.fighters.find((f) => f.id === session.target && !f.dead);
+    const after = mount.id === 'fixed' || mode === 'forward' ? [] : [tf, ...(mode === 'atwill' || mode === 'auto' ? session.fighters.filter((f) => !f.dead && f !== tf && hostileTo(f)).sort((a, b) => v3.len(v3.sub(W(a).p, w.p)) - v3.len(v3.sub(W(b).p, w.p))) : [])].filter(Boolean);
+    return pts.map((h, i) => {
+      const from = muzzleAt(w, h.muzzle);
+      let goal = null, who = null, hidden = null;
+      for (const f of after) {
+        const d = v3.sub(W(f).p, from);
+        if (v3.len(d) > GUN_RANGE + sizeOf(f)) continue;
+        const g = local(v3.norm(d));
+        if (angleOf(nose, g) > mount.cone) continue;
+        if (mount.id === 'turret' && !clearOfHull(h.muzzle, g, T.spec.box, T.spec.boxC, h.face)) { hidden = hidden || f; continue; }
+        goal = g; who = f; break;
+      }
+      const dir = mount.id === 'fixed' ? nose : turnToward(c.aims[i], goal || nose, mount.turn * dt);
+      c.aims[i] = dir;
+      // a turret holds its fire with what it's after in reach but its own hull in the way (with nothing, it fires ahead)
+      const clear = mount.id !== 'turret' || (!(hidden && !goal) && clearOfHull(h.muzzle, dir, T.spec.box, T.spec.boxC, h.face));
+      return { from, dir: world(dir), clear, on: !!goal && angleOf(dir, goal) < 0.03, who: who || hidden };
+    });
+  }
   /** Another ship's pair of guns, out on its wings a little ahead of its middle (from its class's size). */
   function npcGuns(f) {
     const w = W(f), L = f.cls.len, Wd = f.cls.wid;
     return [-1, 1].map((s) => muzzleAt(w, [L * 0.42, s * Wd * 0.32, -f.cls.hgt * 0.1]));
+  }
+  /** The turrets' mode, a step on (Elite's: target only, fire at will, and forward fixed; and auto fire). */
+  function turretMode(dir) {
+    if (session.ship.mount !== 'turret') return say('No turrets fitted: the outfitter has them', 1.6);
+    const i = TURRET_MODES.indexOf(session.turretMode || 'target');
+    session.turretMode = TURRET_MODES[(i + dir + TURRET_MODES.length) % TURRET_MODES.length];
+    sound.play('beep', { k: 0.5 });
+    return say({ target: 'Turrets: target only. They fire at what you\'ve targeted, with the trigger', atwill: 'Turrets: fire at will. With the trigger, at any hostile in reach', auto: 'Turrets: auto fire. By themselves at hostiles in reach while the hardpoints are out', forward: 'Turrets: forward fixed. Held to the nose, as fixed guns' }[session.turretMode], 2.4);
   }
   /** Once in a while, not every frame. */
   const sayOnce = (key, text, s = 2) => { session.saidAt = session.saidAt || {}; if (!(session.t - (session.saidAt[key] ?? -99) < 3)) { session.saidAt[key] = session.t; say(text, s); } };
@@ -2330,9 +2383,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ti && ti.kind === 'ship' && ti.p) { const d = v3.sub(ti.p, w.p), along = v3.dot(d, w.f), dl = v3.len(d); if (along > 0.08 && along < GUN_RANGE && along / dl > 0.92) D = along; }
       const B = session.fireGroup === 1;
       o.gunDots = [];
-      const dot = (m, kind) => { const q = SpaceRenderer.projectPicture(cam, v3.add(m, v3.mul(w.f, D))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
-      for (const m of g.lasers) dot(m, B ? 'dim' : 'laser');
+      const dot = (m, kind, f = w.f, d = D) => { const q = SpaceRenderer.projectPicture(cam, v3.add(m, v3.mul(f, d))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
+      // each gun along its own line, as its mount has laid it: on the target (gimbal or turret), or blocked by the hull
+      const aims = c === session.ship && session.aims ? session.aims : null;
+      if (aims) for (const a of aims) dot(a.from, B ? 'dim' : !a.clear ? 'blocked' : a.on ? 'lock' : 'laser', a.dir, a.who && a.clear ? Math.max(0.08, v3.dot(v3.sub(W(a.who).p, a.from), a.dir)) : D);
+      else for (const m of g.lasers) dot(m, B ? 'dim' : 'laser');
       if (g.mining) dot(g.mining, B ? 'mining' : 'dim');
+      o.mount = c.mount && c.mount !== 'fixed' ? (c.mount === 'turret' ? `TURRETS: ${TURRET_MODE_NAMES[session.turretMode || 'target'].toUpperCase()}` : 'GIMBALLED') : null;
       o.boresight = SpaceRenderer.projectPicture(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
     }
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
@@ -2927,6 +2984,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     ];
     if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
     if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
+    if (ship && c.mount === 'turret') out.push({ id: 'turretMode', label: 'Turret mode', value: TURRET_MODE_NAMES[session.turretMode || 'target'].toLowerCase(), on: null });
     if (ship) out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B: mining laser' : 'A: lasers', on: null });
     out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
@@ -3197,6 +3255,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // left and right change the pick's value (the scanner's range down and up, a switch on or off); up and down move
       if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'FUNCTIONS') {
         if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
+        if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
         if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
         if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
         if (it.on === true && k === 'ArrowRight') return; // (on already)
@@ -3548,7 +3607,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     sound.update({
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
-      firing: flying === 'ship' && firingGroup() != null && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
+      firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02, laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
       mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);
@@ -3733,6 +3792,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (!ship) return say('The scanner is the ship\'s', 1.4);
         if (c.mode !== 'normal' && c.mode !== 'super') return say('The scanner works in flight: in normal space or supercruise', 2);
         panel = { kind: 'fss', tune: 0.5, res: null }; return;
+      case 'turretMode': return turretMode(1);
       case 'groupNext': case 'groupPrev':
         if (!ship) return;
         session.fireGroup = session.fireGroup === 1 ? 0 : 1; sound.play('beep', { k: 0.5 });

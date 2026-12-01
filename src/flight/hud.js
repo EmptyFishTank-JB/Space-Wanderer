@@ -619,6 +619,7 @@ export function drawHud(ctx, o) {
   if (o.mapping) flags.push([o.mapping, BLUE]);
   if (o.silent) flags.push(['SILENT RUNNING', BLUE]);
   if (o.hardpoints) flags.push(['HARDPOINTS DEPLOYED', AMBER]);
+  if (o.mount && o.hardpoints) flags.push([o.mount, AMBER]);
   if (o.chaff) flags.push(['CHAFF', AMBER]);
   if (o.cell) flags.push(['SHIELD CELL', BLUE]);
   if (o.siteName) flags.push([o.siteName.toUpperCase(), /HAZARDOUS/i.test(o.siteName) ? RED : AMBER]);
@@ -841,7 +842,9 @@ export function drawHud(ctx, o) {
   for (const d of o.gunDots || []) {
     const x = Math.round(d.x * UK), y = Math.round(d.y * UK);
     if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) continue;
-    const col = d.kind === 'laser' ? [255, 220, 140] : d.kind === 'mining' ? [255, 170, 80] : DIM;
+    // (a gun laid on the target by its gimbal or turret, red; one its own hull blocks, dim with a cross)
+    const col = d.kind === 'laser' ? [255, 220, 140] : d.kind === 'lock' ? [255, 90, 70] : d.kind === 'mining' ? [255, 170, 80] : DIM;
+    if (d.kind === 'blocked') { for (const k of [-1, 0, 1]) { rect(ctx, DIM, x + k, y + k, 1, 1, 0.8); rect(ctx, DIM, x + k, y - k, 1, 1, 0.8); } continue; }
     // a small ring with a dark middle, on a dark backing so it holds over a bright hull or star
     const a = d.kind === 'dim' ? 0.5 : 1;
     rect(ctx, [0, 0, 0], x - 2, y - 2, 5, 5, d.kind === 'dim' ? 0.2 : 0.45);

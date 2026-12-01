@@ -834,10 +834,34 @@ and in the navigation list. Deploy the cargo scoop (`Home`) and scoop them
 (slow, within 60 m), and they sell when you next dock. The OUTFIT tab in a port's services fits better kit. You pay
 its price and get half the old one's price back:
 - burst or beam lasers
+- gimballed or turreted mounts for the guns (below)
 - a reinforced or prismatic shield
 - a charged capacitor
 - a wide-mouth fuel scoop
 - a mining laser
+
+**How the guns are mounted** (the OUTFIT tab's Mounts), after Elite Dangerous:
+
+| Mount | Damage | Aim |
+|---|---|---|
+| Fixed (as built) | all of it | straight down the nose: you aim the ship |
+| Gimballed (8,500 cr) | four fifths | each gun follows the target while it's within about 18° of the nose, then back to the nose |
+| Turreted (19,000 cr) | under half | each turns by itself (slowly) after the target, anywhere its own hull doesn't block it |
+
+A turret can't shoot through its own ship: a dorsal one fires over the top and
+ahead but not down through the hull, one under the nose fires down and ahead.
+With the target in reach but the hull in the way it holds its fire (its aim
+dot turns to a gray cross, and the HUD says so); with no target it fires
+ahead. Its mode is on the ship's panel (4, functions; left and right change
+it), Elite's three and one more:
+- **target only**: the trigger fires them at what you've targeted
+- **fire at will**: the trigger fires them at any hostile in reach, the target first
+- **auto fire**: they fire by themselves at hostiles in reach while the hardpoints are out
+- **forward fixed**: held to the nose, as fixed guns
+
+Each gun's aim dot follows its own line: red when its gimbal or turret is laid
+on the target. The flags on the left say which mount (and the turrets' mode)
+while the hardpoints are out.
 
 The boards also carry work for the new trades, three more jobs a board:
 - mining: bring a few tonnes of an ore (mined, or bought where it's sold)

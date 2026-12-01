@@ -91,7 +91,7 @@ test('outfitting: fit better kit for its price (half the old one back), and the 
   const { OUTFIT, outfitK, fit } = await import('../src/flight/career.js');
   const p = newProfile();
   p.credits = 30000;
-  assert.deepEqual(outfitK(p), { dmgK: 1, drainK: 1, shieldK: 1, capK: 1, scoopK: 1 }, 'stock from new');
+  assert.deepEqual(outfitK(p), { dmgK: 1, drainK: 1, mount: 'fixed', shieldK: 1, capK: 1, scoopK: 1 }, 'stock from new');
   assert.match(fit(p, 'shield', 'prismatic'), /Fitted/);
   assert.equal(p.credits, 30000 - OUTFIT.shield[2].price);
   assert.match(fit(p, 'shield', 'reinforced'), /back/, 'a cheaper one refunds');

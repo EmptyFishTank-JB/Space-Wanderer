@@ -88,27 +88,31 @@ export const sizeOf = (c) => (c.spec.box ? Math.max(c.spec.box[0], c.spec.box[1]
  * (world km; from, to and hit those of the first beam to hit), or null with
  * the capacitor flat.
  */
-export function shoot(scene, c, targets, dt, muzzles = null) {
+export function shoot(scene, c, targets, dt, muzzles = null, opt = {}) {
   if (c.cap <= 0.02) return null;
-  c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt);
   const me = worldOf(scene, c);
   const guns = muzzles && muzzles.length ? muzzles : [v3.add(me.p, v3.mul(me.f, sizeOf(c) * 0.8))];
-  const share = (LASER.dps * (c.dmgK ?? 1) * dt) / guns.length;
+  // opt.dirs: each gun's own way (a gimbal or a turret laid on something), else the nose; opt.of: how many guns
+  // there are in all, when only some of them fire; opt.k: their mount's share of a fixed gun's damage
+  const of = opt.of || guns.length;
+  c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt * (guns.length / of));
+  const share = (LASER.dps * (c.dmgK ?? 1) * (opt.k ?? 1) * dt) / of;
   const beams = [];
-  for (const from of guns) {
+  guns.forEach((from, i) => {
+    const f = (opt.dirs && opt.dirs[i]) || me.f;
     let hit = null, hd = Infinity, hp = null;
     for (const t of targets) {
       if (t === c || t.dead) continue;
       const tp = worldOf(scene, t).p, d = v3.sub(tp, from), dist = v3.len(d);
       if (dist > LASER.range + sizeOf(t) || dist < 1e-6) continue;
-      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, me.f) / dist)));
+      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, f) / dist)));
       if (ang < LASER.cone + Math.atan(sizeOf(t) / dist) && dist < hd) { hd = dist; hit = t; hp = tp; }
     }
     // straight out of the barrel: where it meets the target, level with it along the beam
-    const to = hit ? v3.add(from, v3.mul(me.f, Math.max(0, v3.dot(v3.sub(hp, from), me.f)))) : v3.add(from, v3.mul(me.f, LASER.range));
+    const to = hit ? v3.add(from, v3.mul(f, Math.max(0, v3.dot(v3.sub(hp, from), f)))) : v3.add(from, v3.mul(f, LASER.range));
     if (hit) damage(scene, hit, share, c);
     beams.push({ from, to, hit });
-  }
+  });
   const first = beams.find((b) => b.hit) || beams[0];
   return { from: first.from, to: first.to, hit: first.hit, beams };
 }

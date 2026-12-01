@@ -620,6 +620,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Matches rank by where the typed text falls: the name's start, then a word's start (a number), then anywhere; nearer first within each. A pick selects the star and the map glides to it, zooming in to stars if it was out past them.
 - With a controller it brings up a keyboard of letters, digits, a space and a rub-out key in the map's side panel; typing moves nothing on the map.
 
+### Weapon mounts (2026-12-01)
+
+- Elite Dangerous's three mounts (src/flight/weapons.js): fixed (all the damage), gimballed (0.8 of it, locking within about 18° of the nose, as players measure Elite's gimbals at 15° to 20°), turreted (0.45, Elite's turrets doing a bit under half a fixed weapon's damage; anywhere the hull allows, slewing at 1.4 rad/s).
+- Each gun is laid every frame (aimGuns in pilot.js): its direction kept in the ship's own frame, turned toward its goal at the mount's rate; shoot() takes each gun's own direction, and the share of damage and power of only the guns that fire.
+- A turret's line out must clear its own hull: the shot must leave the face it's mounted on (up for a dorsal one, down for a ventral; else the outward normal of the hull's ellipsoid there), and stay out of the hull's ellipsoid drawn in just under the hardpoint.
+- Turret modes: target only, fire at will, auto fire (by themselves, hardpoints out, at hostiles), forward fixed.
+- The HUD's aim dots are now projected in the picture's own pixels, so they show at any render scale (they were off the screen above 1x).
+
 ### Still to come
 
 The list of what's left is `docs/TODO.md`.

@@ -17,6 +17,10 @@ export const OUTFIT = {
   laser: [{ id: 'pulse', name: 'Pulse lasers', price: 0, k: { dmgK: 1, drainK: 1 }, text: 'The lasers the ship came with.' },
     { id: 'burst', name: 'Burst lasers', price: 6500, k: { dmgK: 1.35, drainK: 1.2 }, text: 'Harder hits for a little more draw on the capacitor.' },
     { id: 'beam', name: 'Beam lasers', price: 14000, k: { dmgK: 1.8, drainK: 1.75 }, text: 'A steady beam that cuts through shields, and through your capacitor.' }],
+  // how they're mounted (weapons.js): Elite's three, each weaker than the last and easier to keep on a target
+  mount: [{ id: 'fixed', name: 'Fixed mounts', price: 0, k: { mount: 'fixed' }, text: 'Fired straight down the nose: the hardest hitting, if you can keep them on a target.' },
+    { id: 'gimballed', name: 'Gimballed mounts', price: 8500, k: { mount: 'gimballed' }, text: 'Follow the target within about 18 degrees of the nose, for four fifths of the damage.' },
+    { id: 'turret', name: 'Turreted mounts', price: 19000, k: { mount: 'turret' }, text: 'Turn by themselves after a target wherever the hull doesn\'t block them, for under half the damage. Their mode is on the ship\'s panel (4, functions).' }],
   shield: [{ id: 'standard', name: 'Standard shield', price: 0, k: { shieldK: 1 }, text: 'The shield the ship came with.' },
     { id: 'reinforced', name: 'Reinforced shield', price: 9000, k: { shieldK: 1.5 }, text: 'Half as strong again.' },
     { id: 'prismatic', name: 'Prismatic shield', price: 22000, k: { shieldK: 2.1 }, text: 'Twice the standard, and then some.' }],
@@ -34,7 +38,7 @@ const UTIL_OPTS = [{ id: 'none', name: 'Nothing', price: 0, k: {}, text: 'The mo
   { id: 'cells', name: 'Shield cell bank', price: 6000, k: {}, text: 'Two cells, each most of a shield back over four seconds, and heat (LS+B, or -).' },
   { id: 'ecm', name: 'Electronic countermeasure', price: 5500, k: {}, text: 'Breaks the lock of hostiles near you, and an interdictor\'s pull (LS+X, or ]).' }];
 for (let i = 1; i <= 4; i++) OUTFIT[`util${i}`] = UTIL_OPTS;
-export const SLOT_NAMES = { laser: 'Weapons', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', mining: 'Mining', util1: 'Utility 1', util2: 'Utility 2', util3: 'Utility 3', util4: 'Utility 4' };
+export const SLOT_NAMES = { laser: 'Weapons', mount: 'Mounts', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', mining: 'Mining', util1: 'Utility 1', util2: 'Utility 2', util3: 'Utility 3', util4: 'Utility 4' };
 /** The ship's numbers from what's fitted. */
 export function outfitK(p) {
   const out = {};
