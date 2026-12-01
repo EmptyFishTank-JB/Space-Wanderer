@@ -639,6 +639,11 @@ systems wherever they are. Matches come best first (a name that starts with
 what you typed, then one with a word that does, so `87` finds "Yarr 8721"),
 nearer first each way; picking one picks it on the map and glides there.
 
+A plotted route keeps where it started as you fly it: the jumps made gray and
+dashed behind you, the rest solid where the fuel aboard covers them and dashed
+past where it runs out (scoop on the way and they come back solid), with how
+many jumps are left of it.
+
 The ship's messages (what a button did, what just happened) show in the upper
 left, under where you are, clear of the middle of the view; the flags go on
 below them.

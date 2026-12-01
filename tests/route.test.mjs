@@ -65,3 +65,18 @@ test('jump lanes run from where you are as a route would: one hop out, or on hop
   assert.ok(!via.s4, 'three jumps of fuel: no fourth');
   assert.ok(!via.far, 'out of a 3.5 ly hop from anything');
 });
+
+test('a route as it is flown: the jumps made behind you, the rest worked out on the fuel aboard now', async () => {
+  const { routeProgress } = await import('../src/space/route.js');
+  const route = { stops: ['a', 'b', 'c', 'd'].map((id) => ({ id, fuel: 0.3 })), jumps: 4, from: { id: 'o' } };
+  const start = routeProgress(route, 'o', 0.7);
+  assert.equal(start.at, -1); assert.equal(start.left, 4);
+  assert.deepEqual(start.stops.map((s) => s.fueled), [true, true, false, false]);
+  assert.equal(start.runsOutAt, 2);
+  const mid = routeProgress(route, 'b', 0.7);
+  assert.equal(mid.at, 1); assert.equal(mid.left, 2);
+  assert.deepEqual(mid.stops.map((s) => !!s.done), [true, true, false, false], 'a and b flown');
+  assert.deepEqual(mid.stops.map((s) => s.fueled), [true, true, true, true], 'scooped on the way: the rest covered');
+  assert.equal(mid.runsOutAt, -1);
+  assert.deepEqual(routeProgress(route, 'b', 0.4).stops.map((s) => s.fueled).slice(2), [true, false], 'past where it runs out, dashed');
+});

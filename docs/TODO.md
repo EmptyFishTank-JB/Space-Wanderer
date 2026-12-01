@@ -50,9 +50,9 @@ open with what's wrong).
 - [ ] More than one station and settlement in a system (now each has one station and one settlement at most).
 
 ### Galaxy map
-- [ ] The plotted route updates as you travel: jumps made shown as a gray dashed line back to where the route was
+- [x] The plotted route updates as you travel: jumps made shown as a gray dashed line back to where the route was
       plotted from; the jumps left solid, turning dashed past where the fuel runs out (if none is scooped on the
-      way).
+      way). *(done, untested)*
 - [ ] **A finite galaxy, the Milky Way's real size:** its real diameter and thickness, Sagittarius A* (a
       supermassive black hole) at its center, real star data and well known systems where they really are (Sol,
       Betelgeuse, Polaris and more), with real body sizes, rings and belts (and the Oort cloud). No endless

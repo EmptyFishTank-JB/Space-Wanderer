@@ -24,7 +24,7 @@ import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToW
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
-import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree } from '../space/route.js';
+import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
 import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel, paintBall, paintStar } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
@@ -1154,7 +1154,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: session.route || null, lanes, preview: pv && !pv.error ? pv : null };
+    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
@@ -3000,12 +3000,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     filterChanged();
     if (id !== 'lanes') say(`${ROUTE_MODES[id].label} routes: ${ROUTE_MODES[id].about}`, 1.6);
   }
+  /**
+   * The route as the galaxy map draws it, as far as you've come: where it was plotted from, how far along it you are
+   * (at: the last stop reached, -1 at the start), and what's left of it worked out again on the fuel aboard now (a
+   * stop the tank won't reach is dashed; scoop on the way and it comes back solid).
+   */
+  const routeView = () => (session.route ? routeProgress(session.route, session.scene.sys.id, session.ship.fuel) : null);
   /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
   function setJump(s) {
     const sc = session.scene, seed = session.seed;
     const r = routeTo(s);
     if (r.error) return say(r.error, 3);
-    session.route = { to: s.id, name: s.name || systemName(seed, s.id), stops: r.stops.map((x) => ({ ...x, name: systemName(seed, x.id) })), ly: r.ly, jumps: r.jumps, runsOutAt: r.runsOutAt, mode: r.mode };
+    session.route = { to: s.id, name: s.name || systemName(seed, s.id), stops: r.stops.map((x) => ({ ...x, name: systemName(seed, x.id) })), ly: r.ly, jumps: r.jumps, runsOutAt: r.runsOutAt, mode: r.mode, from: { id: sc.sys.id, pos: sc.sys.pos.slice() } };
     routeNext(0);
     const fuelSay = r.runsOutAt < 0 ? 'the tank covers it' : `fuel runs out at jump ${r.runsOutAt + 1}: scoop on the way`;
     say(r.jumps === 1 ? `Jump target: ${s.name}, ${r.ly.toFixed(1)} ly. Face its marker, then J` : `${ROUTE_MODES[r.mode].label} route to ${session.route.name}: ${r.jumps} jumps, ${Math.round(r.ly)} ly; ${fuelSay}`, 4);

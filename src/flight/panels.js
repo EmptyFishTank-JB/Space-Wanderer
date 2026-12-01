@@ -428,14 +428,17 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     if (gal.far) rect(ctx, BOOKMARK_C, Math.round(q.x), Math.round(q.y), 1, 1);
     ribbon(ctx, q.x - 1, q.y - 8, BOOKMARK_C, m.own ? 1 : 0.6);
   }
-  // the plotted route: solid where the tank covers it, dashed past where the fuel runs out; the stops, the scoopable ones marked
+  // the plotted route, from where it was plotted: the jumps made gray and dashed behind you; the rest solid where the
+  // tank (as it is now) covers it, dashed past where the fuel runs out; the stops, the scoopable ones marked
   if (gal.route) {
-    let prev = here;
+    let prev = gal.route.from ? gal.route.from.pos : here;
+    const dash = (a, b, c, al) => { for (let k = 0; k < 8; k += 2) seg(a.map((v, i) => v + (b[i] - v) * (k / 8)), a.map((v, i) => v + (b[i] - v) * ((k + 1) / 8)), c, al); };
     gal.route.stops.forEach((st) => {
-      if (st.fueled) seg(prev, st.pos, [240, 190, 90], 0.9);
-      else for (let k = 0; k < 8; k += 2) seg(prev.map((v, i) => v + (st.pos[i] - v) * (k / 8)), prev.map((v, i) => v + (st.pos[i] - v) * ((k + 1) / 8)), [230, 120, 80], 0.85);
+      if (st.done) dash(prev, st.pos, [150, 150, 150], 0.6);
+      else if (st.fueled) seg(prev, st.pos, [240, 190, 90], 0.9);
+      else dash(prev, st.pos, [230, 120, 80], 0.85);
       const q = proj(st.pos);
-      if (q) { rect(ctx, st.fueled ? [240, 190, 90] : [230, 120, 80], Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, 0.9); if (st.scoop) px(ctx, [120, 220, 255], q.x, q.y + 3); }
+      if (q) { const c = st.done ? [150, 150, 150] : st.fueled ? [240, 190, 90] : [230, 120, 80]; rect(ctx, c, Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, st.done ? 0.6 : 0.9); if (st.scoop && !st.done) px(ctx, [120, 220, 255], q.x, q.y + 3); }
       prev = st.pos;
     });
   }
@@ -488,7 +491,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
-    const R = gal.route, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
+    const R = gal.route, left = R.left ?? R.jumps, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${left < R.jumps ? `${left}/${R.jumps} JUMPS LEFT` : `${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}`}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(ctx, cut(l, 52), 4, 19, AMBER);
     text(ctx, `${gal.clearKey || 'X'} CLEARS IT`, 4, 26, DIM);
   }

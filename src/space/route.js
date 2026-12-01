@@ -120,3 +120,21 @@ export function laneTree(here, stars, { hop, fuel, jumpFuel, multi = true, maxNo
   for (let j = 1; j < n; j++) if (from[j] >= 0) out.push([nodes[from[j]], nodes[j]]);
   return out;
 }
+
+/**
+ * A plotted route as far as it's been flown: `at`, the last stop reached (by the system you're in; -1 still at its
+ * start); each stop done, or worked out again on the fuel aboard now (shares of a full tank): fueled while the tank
+ * covers it, not from the first it won't (scoop on the way and they come back). left: jumps still to make;
+ * runsOutAt: of those, the first the fuel won't cover (-1 none).
+ */
+export function routeProgress(route, hereId, fuel) {
+  const at = route.stops.findIndex((x) => x.id === hereId);
+  let tank = fuel, runsOutAt = -1;
+  const stops = route.stops.map((x, i) => {
+    if (i <= at) return { ...x, done: true, fueled: true };
+    const ok = runsOutAt < 0 && tank >= x.fuel - 1e-9;
+    if (ok) tank -= x.fuel; else if (runsOutAt < 0) runsOutAt = i - at - 1;
+    return { ...x, fueled: ok };
+  });
+  return { ...route, stops, at, left: route.stops.length - 1 - at, runsOutAt };
+}
