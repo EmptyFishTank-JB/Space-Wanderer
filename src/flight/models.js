@@ -469,16 +469,34 @@ export function roverMesh(utility = 'survey') {
     rail([x - .37, side * .89, -.22], center, .09, alloy);
     rail([x + .28, side * .94, -.27], center, .065, dark);
     rail([x - .09, side * 1.08, .02], [x, side * 1.39, -.55], .06, enamel);
-    const band = (offset, radius) => Array.from({ length: 12 }, (_, i) => {
-      const a = i * Math.PI / 6;
-      return [x + Math.cos(a) * radius, center[1] + side * offset, center[2] + Math.sin(a) * radius];
-    });
+    const tirePoint = (angle, offset, radius) => [
+      x + Math.cos(angle) * radius,
+      center[1] + side * offset,
+      center[2] + Math.sin(angle) * radius,
+    ];
+    const band = (offset, radius, sides = 32) => Array.from({ length: sides }, (_, i) =>
+      tirePoint(i * 2 * Math.PI / sides, offset, radius));
     const start = out.length;
-    loft(out, [band(-.27, .52), band(-.19, .64), band(.21, .64), band(.29, .51)], [41, 44, 48], 'ext');
-    for (let i = start + 12; i < start + 24; i += 2) out[i].c = [69, 73, 76];
-    loft(out, [band(.29, .32), band(.33, .26)], alloy, 'ext');
-    loft(out, [band(.33, .12), band(.35, .11)], enamel, 'ext');
-    for (let i = start; i < out.length; i++) out[i].wheel = { center, steer: x > 0 };
+    // A continuous round carcass shows through the gaps between rigid tread shoes.
+    loft(out, [band(-.27, .51), band(-.18, .578), band(.19, .578), band(.29, .51)], [40, 45, 50], 'ext');
+    const shoeStart = out.length;
+    const step = 2 * Math.PI / 24;
+    const shoeEdge = (angle) => [
+      tirePoint(angle, -.265, .50),
+      tirePoint(angle, -.185, .64),
+      tirePoint(angle, .20, .64),
+      tirePoint(angle, .285, .50),
+    ];
+    for (let i = 0; i < 24; i++) {
+      const angle = i * step;
+      loft(out, [shoeEdge(angle - .41 * step), shoeEdge(angle + .41 * step)], [87, 97, 101], 'ext');
+    }
+    for (let i = shoeStart; i < out.length; i++) out[i].tag = 'roverTread';
+    loft(out, [band(.292, .405, 24), band(.317, .368, 24)], [78, 89, 94], 'ext');
+    loft(out, [band(.317, .25, 16), band(.338, .214, 16)], alloy, 'ext');
+    loft(out, [band(.338, .117, 12), band(.35, .098, 12)], enamel, 'ext');
+    const wheel = { center, steer: x > 0 };
+    for (let i = start; i < out.length; i++) out[i].wheel = wheel;
   }
 
   for (const side of [-1, 1]) {

@@ -17,7 +17,8 @@ function meshParts(project, mesh) {
       label: `${face.kind === 'lamp' ? 'Signal light' : face.kind === 'glass' ? 'Glazing' : 'Panel finish'} ${color}`,
       palette: { '.': color }, tile: ['.'], emissive: face.kind === 'lamp' ? .85 : 0,
     };
-    return { id: `panel-${index + 1}`, name: face.wheel ? 'Wheel panel' : 'Panel', vertices: face.pts, material };
+    const name = face.tag === 'roverTread' ? 'Segmented tread shoe' : face.wheel ? 'Wheel panel' : 'Panel';
+    return { id: `panel-${index + 1}`, name, vertices: face.pts, material };
   });
 }
 
