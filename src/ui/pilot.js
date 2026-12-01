@@ -33,6 +33,7 @@ import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
+import { flyTouch } from './flytouch.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES } from '../render/ui.js';
@@ -932,7 +933,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (kind === 'rover') {
       if (L) head(A('ship.yaw') || caxis('ship.yaw'), -(A('ship.pitch') || caxis('ship.pitch')));
       const r = session.rover;
-      return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + kv('rover.kRight', 'rover.kLeft') + A('rover.steer')), brake: kb('rover.brake') || !!(r && r.handbrake) };
+      return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + kv('rover.kRight', 'rover.kLeft') + A('rover.steer') + touch.roll + touch.aim[0]), brake: kb('rover.brake') || !!(r && r.handbrake) };
     }
     if (kind === 'suit') {
       const e = session.suit, turnK = 0.0026, inv = controls.invertWalk ? -1 : 1;
@@ -950,6 +951,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const c = session[kind], landing = kind === 'ship' && c && c.gear && c.mode === 'normal';
     let ps = A('ship.pitch'), ys = A('ship.yaw');
     if (L) { head(ys, -ps); ps = 0; ys = 0; }
+    if (L) head(touch.aim[0], touch.aim[1]); // (free look: the aim pad turns your head)
+    else { ps += touch.aim[1]; ys += touch.aim[0]; } // the touch screen's aim pad
     const pitch = cl(stick[1] + kv('ship.kPitchUp', 'ship.kPitchDown') + ps);
     const yaw = cl((stick[0] + ys) * (controls.invertFlyX ? -1 : 1) + kv('ship.kYawRight', 'ship.kYawLeft')); // (the X invert: the stick and the mouse, not the keys)
     let roll = kv('ship.kRollRight', 'ship.kRollLeft');
@@ -958,9 +961,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (landing) { side += A('ship.roll'); roll += (Hd('ship.thrUp') ? 1 : 0) - (Hd('ship.thrDown') ? 1 : 0); if (pad.connected && !panel) up += pad.rt - pad.lt; }
     else if (session.altFlight) { side += A('ship.altLat'); up += A('ship.altVert'); }
     else roll += A('ship.roll');
+    roll += touch.roll;
     return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost: kb('ship.boost') || pending.boost };
   }
   const pending = { sc: false, gear: false, launch: false, jump: false, boost: false };
+  // the touch screen's flying controls (flytouch.js): their state, read in input(); their buttons run commands
+  const touch = flyTouch((cmd) => { if (session && flying && !panel) command(cmd); }).fly;
 
   // ───────── hyperspace ─────────
   // ───────── exploration: the full-spectrum scanner, close passes that map a world, the data to sell ─────────
@@ -1350,8 +1356,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const kb = (id) => keysOf(id).some((n) => n && k(n));
       const gp = pad.connected && !panel;
       const drive = gp ? Math.max(0, caxis('rover.drive')) : 0, back = gp ? Math.max(0, caxis('rover.reverse')) : 0;
-      if (me.kind === 'rover') me.throttle = kb('rover.kDrive') ? 1 : kb('rover.kReverse') ? -1 : drive > 0.08 ? drive : back > 0.08 ? -back : 0;
+      if (me.kind === 'rover') me.throttle = kb('rover.kDrive') ? 1 : kb('rover.kReverse') ? -1 : drive > 0.08 ? drive : back > 0.08 ? -back : Math.abs(touch.thr) > 0.1 ? touch.thr : 0;
       else {
+        // the touch screen's stick: forward and back move the throttle, and it stays where it's left
+        if (Math.abs(touch.thr) > 0.05) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, Math.min(1, me.throttle + touch.thr * dt * 0.8));
         if (kb('ship.thrUp')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
         if (kb('ship.thrDown')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
         // the controller: the bumpers hold it up and down, and it stays where they leave it (not landing: then they roll);
@@ -2165,7 +2173,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     save();
   }
   let mouseDown = false;
-  const firing = () => !panel && (mouseDown || (flying === 'ship' && !session.ship.gear && cheld('ship.fire'))); // gear down, the triggers are for landing
+  const firing = () => !panel && (mouseDown || (flying === 'ship' && !session.ship.gear && (cheld('ship.fire') || touch.fire))); // gear down, the triggers are for landing
   const firing2 = () => !panel && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
   /** The weapon firing now: the fire group's (0 the lasers, 1 the mining laser), or with secondary fire the other's; null. */
   const firingGroup = () => (firing() ? session.fireGroup || 0 : firing2() ? 1 - (session.fireGroup || 0) : null);
@@ -3760,6 +3768,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   hooks.frame = (ctx, m) => {
     const ui = m.ui || ctx; // the HUD and the panels: on the UI layer (src/render/ui.js)
+    // (the touch screen's flying controls show while flying, out of the way of a panel; flytouch.js)
+    if (typeof document !== 'undefined') {
+      const fl = !!flying && !['pause', 'controls', 'options', 'kiosk', 'suit'].includes(flying);
+      if (document.body.classList.contains('flying') !== fl) document.body.classList.toggle('flying', fl);
+      if (document.body.classList.contains('panel-up') !== !!panel) document.body.classList.toggle('panel-up', !!panel);
+    }
     if (flying === 'pause' || flying === 'controls' || flying === 'options') {
       // the game held still behind the pause screen
       const here = walk.here, aboard = walk.place === 'ship';

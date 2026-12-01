@@ -82,7 +82,13 @@ supercruise, hyperspace, the charge and scooping; set by hand they hold until
 you hand them back (`H`), and the hull and room cameras show them too. On a
 touch screen there is a stick for walking, the right half of the screen to
 look, and buttons for the rest; with a controller connected (a phone with a
-pad, say) the stick and buttons leave the screen, and come back when it goes. The tester (`/dev/tester.html`) can walk any
+pad, say) the stick and buttons leave the screen, and come back when it goes.
+Flying has its own: a stick on the left (forward and back move the throttle,
+which stays where you leave it; sideways rolls), an aim pad over the upper
+right (touch and drag: the farther, the harder it turns; let go and it
+levels), and buttons for fire (held), boost, targeting, the jump and
+supercruise, docking, the gear, the hardpoints, the panels and maps, the view,
+stop and pause. The tester (`/dev/tester.html`) can walk any
 staged scene the same way.
 
 ### The game, saved

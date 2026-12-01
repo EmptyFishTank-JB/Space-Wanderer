@@ -110,7 +110,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 ## Flight and HUD
 
-- [ ] Touch controls for flying (walking has them already).
+- [x] Touch controls for flying (walking has them already). *(done, untested)*
 - [x] The X-hold wheel: on a narrow screen the bumpers' labels run into each other (the fire groups' "previous"
       and "next"); wrap or shorten them. *(done, untested)*
 - [x] The target's hologram as big as your ship's where the screen has room. *(done, untested)*
