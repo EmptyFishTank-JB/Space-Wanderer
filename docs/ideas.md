@@ -588,6 +588,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - A film look over the picture (Options: off, subtle, strong): chromatic aberration (red, green and blue drawn a hair different in size, so colors fringe toward the edges), a flickering grain and darker corners, put together at half the screen's size and scaled up once. The HUD is drawn over it, crisp.
 - The black hole's lens bends only what's behind it: it's applied after the sky, the worlds and their orbit lines, before the station and the ships, so a ship between you and the hole is drawn over it unbent; a world nearer than the hole is left out of it too.
 
+### Contacts, and docking from them (2026-12-01)
+
+- The left panel's CONTACTS lists whatever is within 30 km: ships, canisters, and the station or a settlement. Enter on a port opens its menu: REQUEST DOCKING (it targets the port too; within 8 km of the station, or over the settlement) or TARGET. The mouse works it as the rest.
+- NAVIGATION keeps the worlds, the station and settlements and the signals, for targeting a trip; the ships and canisters moved to CONTACTS.
+- The role panel's helm no longer asks for a pad (only, while the docking computer flies, offers to take over). The request docking key still works anywhere.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

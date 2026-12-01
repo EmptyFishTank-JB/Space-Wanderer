@@ -2507,6 +2507,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return;
     }
     const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
+    if (panel.act) { if (h && h.kind === 'act') panel.act.sel = h.i; return; } // (a port's menu open: only its items)
     if (!h || h.kind !== 'row') return;
     if (panel.sel !== h.i || (panel.kind === 'services' && panel.focus !== 'list')) { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
   }
@@ -2522,8 +2523,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (!panel || panel.kind === 'galaxy' || panel.kind === 'map') return false;
     const h = hitUnder(panel.hits, q.px, q.py);
+    if (panel.act && (!h || h.kind !== 'act')) { panel.act = null; if (!h) return true; } // (a click off a port's menu closes it)
     if (!h) return false;
     sound.play('ui');
+    if (h.kind === 'act') { panel.act.sel = h.i; panelKey('Enter'); return true; }
     if (h.kind === 'tab') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } }
     else if (h.kind === 'menu') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } panel.focus = 'menu'; }
     else if (h.kind === 'row') {
@@ -2733,9 +2736,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (isBookmarked(profile, sc.sys.id, id)) lines.push(['bookmarked']);
     return { lines, ship: f ? { shield: f.shield, hull: f.hull } : null };
   }
+  const CONTACT_KM = 30; // how near a ship, a canister or a port is to be among the contacts
+  const CONTACT_ACTS = ['Request docking', 'Target'];
+  /** From the contacts: ask the port picked for a pad (it must be the one in range), and target it. */
+  function dockAt(id) {
+    const sc = session.scene, c = session.ship, here = W(c).p;
+    setTarget(id);
+    if (id === 'station') {
+      const d = sc.station ? v3.len(v3.sub(here, sc.station.c)) : Infinity;
+      if (d > 8 && c.fr.kind !== 'station') return say(`Too far to request docking: ${fmtDist(d)} out, come within 8 km`, 3);
+    } else {
+      const near = baseNear(sc, c);
+      if (!near || near.id !== id) return say('Too far to request docking: come down near the settlement', 3);
+    }
+    command('dock');
+  }
   function leftData(from) {
     const sc = session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
-    const nav = navEntries(from).map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
+    const all = navEntries(from), isShip = (e) => /^(npc|sc|f):/.test(e.id), isPort = (e) => e.kind === 'station' || e.kind === 'settlement';
+    // navigation: where to travel (the ports among them, to target); what's about you (ships, canisters, and the ports
+    // near enough to deal with) is under contacts
+    const nav = all.filter((e) => !isShip(e) && e.kind !== 'cargo').map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
     const missions = profile.missions.map((m) => ({
       id: `mission:${m.id}`, here: missionHere(m), title: m.title,
       status: !missionHere(m) ? (m.kind === 'delivery' ? `to ${m.dest.sysName}` : 'elsewhere') : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : m.kind === 'cz' ? `${m.kills}/${m.need}` : 'under way',
@@ -2746,13 +2767,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const v of profile.bonds || []) missions.push({ title: `Combat bond: ${v.faction}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Redeem it at a port in this system' : `Redeem it at a port in ${systemName(session.seed, v.system)}` });
     for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
     for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
-    const contacts = nav.filter((e) => /^(npc|sc|f):/.test(e.id)).map((e) => {
+    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo') && e.d < CONTACT_KM).map((e) => {
+      if (isPort(e)) return { ...e, what: e.kind, port: true, col: [150, 220, 255] };
+      if (e.kind === 'cargo') return { ...e, what: 'canister', col: [250, 200, 120] };
       const f = e.id.startsWith('f:') && session.fighters.find((x) => x.id === e.id), n = e.id.startsWith('sc:') ? (session.scShips || []).find((x) => x.id === e.id) : e.id.startsWith('npc:') ? session.traffic.find((x) => x.id === e.id) : null;
       const what = f ? (f.wanted ? `${f.role} wanted` : f.role) : n ? (e.id.startsWith('sc:') ? `${n.role}, supercruise` : n.cls.role) : e.kind;
       return { ...e, what, col: f && hostileTo(f) ? C_RED : undefined };
     });
-    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${L('menu.choose')} TARGET  ${L('menu.back')} CLOSE` : `Q/E TABS  ENTER TARGET  ${(panel.tab || 0) === 0 ? 'SHIFT+B MARK  ' : ''}1 CLOSE`;
-    return { nav, target: session.target, credits: profile.credits, missions, contacts, tgt: targetDetail(session.target, from), hint };
+    const what = LEFT_TABS[(panel && panel.tab) || 0] === 'CONTACTS' ? 'TARGET, DOCK' : 'TARGET';
+    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${L('menu.choose')} ${what}  ${L('menu.back')} CLOSE` : `Q/E TABS  ENTER ${what}  ${(panel.tab || 0) === 0 ? 'SHIFT+B MARK  ' : ''}1 CLOSE`;
+    const act = panel && panel.act && contacts.find((e) => e.id === panel.act.id) ? { ...panel.act, items: CONTACT_ACTS } : null;
+    if (panel && panel.act && !act) panel.act = null; // (out of range now, or gone)
+    return { nav, target: session.target, credits: profile.credits, missions, contacts, contactKm: CONTACT_KM, act, tgt: targetDetail(session.target, from), hint };
   }
   /** The ship's functions, for the right panel's FUNCTIONS tab: [{ id, label, value, on }]. */
   function shipFunctions() {
@@ -2788,7 +2814,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const st = sc.station, near = (st && v3.len(v3.sub(W(c).p, st.c)) < 8) || c.fr.kind === 'station' || baseNear(sc, c);
     const helm = [
       { id: 'launch', label: c.mode === 'landed' ? 'Lift off' : 'Launch', value: down ? 'ready' : 'flying', on: down ? null : false, off: !down },
-      { id: 'dock', label: session.apWas ? 'Take over from the computer' : 'Request docking', value: c.mode === 'docked' ? 'docked' : session.apWas ? 'computer flying' : near ? 'in range' : 'out of range', on: near && !down ? null : false, off: !near || down },
+      ...(session.apWas ? [{ id: 'dock', label: 'Take over from the computer', value: 'computer flying', on: null }] : []), // (a pad: requested from the contacts)
       { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false },
       { id: 'gear', label: 'Landing gear', value: c.gear ? 'down' : 'up', on: !!c.gear },
       { id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch },
@@ -2986,8 +3012,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       return mark({ sys: id, sysName: systemName(session.seed, id), pos: s ? s.pos : sysPos(id), id: null, name: systemName(session.seed, id), kind: 'system' });
     }
     if (panel.kind === 'nav' && (k === 'tabNext' || k === 'tabPrev')) { panel.tab = ((panel.tab || 0) + (k === 'tabNext' ? 1 : LEFT_TABS.length - 1)) % LEFT_TABS.length; panel.sel = 0; return; }
+    if (panel.kind === 'nav' && panel.act) {
+      // a port's menu, from the contacts: request docking, or target it
+      if (k === 'ArrowUp') panel.act.sel = Math.max(0, panel.act.sel - 1);
+      else if (k === 'ArrowDown') panel.act.sel = Math.min(CONTACT_ACTS.length - 1, panel.act.sel + 1);
+      else if (k === 'Enter') { const a = panel.act; panel.act = null; if (a.sel === 0) dockAt(a.id); else setTarget(a.id); }
+      else if (k === 'Escape' || k === 'tabNext' || k === 'tabPrev') { panel.act = null; if (k !== 'Escape') return panelKey(k); }
+      return;
+    }
     if (panel.kind === 'nav' && (panel.tab || 0) > 0) {
       const list = panel.entries || [], it = list[panel.sel];
+      if (k === 'Enter' && it && it.port && LEFT_TABS[panel.tab || 0] === 'CONTACTS') { panel.act = { id: it.id, sel: 0 }; return; }
       if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
       else if (k === 'Enter' && it && it.id) { if (it.here === false) say('That mission is in another system', 2); else setTarget(it.id); }

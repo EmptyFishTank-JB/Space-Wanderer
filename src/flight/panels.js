@@ -105,14 +105,26 @@ export function drawLeft(ctx, L, ui) {
       if (it.text) wrap(it.text.toUpperCase(), 52).slice(0, 2).forEach((l, i) => text(ctx, l, x + 4, y + h - 25 + i * 7, DIM));
     }
   } else if (t === 2) {
-    text(ctx, `${L.contacts.length} CONTACT${L.contacts.length === 1 ? '' : 'S'}`, x + 4, y + 14, DIM);
-    listIn(ctx, x, y + 24, w, L.contacts, ui, 13, (e, yy, on) => {
+    text(ctx, `${L.contacts.length} CONTACT${L.contacts.length === 1 ? '' : 'S'} WITHIN ${L.contactKm || 30} KM`, x + 4, y + 14, DIM);
+    const it = listIn(ctx, x, y + 24, w, L.contacts, ui, 12, (e, yy, on) => {
       text(ctx, `${e.id === L.target ? '>' : ' '}${cut(e.name.toUpperCase(), 22)}`, x + 3, yy, e.id === L.target ? AMBER : e.col || [170, 200, 230]);
       text(ctx, cut(e.what.toUpperCase(), 13), x + 100, yy, DIM);
       const d = fmtDist(e.d);
       text(ctx, d, x + w - textWidth(d) - 4, yy, on ? WHITE : DIM);
     });
-    if (!L.contacts.length) text(ctx, 'NO SHIPS ON THE SENSORS', x + 4, y + 24, DIM);
+    if (!L.contacts.length) text(ctx, 'NOTHING NEAR ON THE SENSORS', x + 4, y + 24, DIM);
+    if (L.act && it && it.id === L.act.id) {
+      // a port's menu, over the foot of the list
+      const mw = 110, mx = x + w - mw - 6, my = y + h - 14 - L.act.items.length * 9;
+      panel(ctx, mx, my - 11, mw, L.act.items.length * 9 + 14, 0.97);
+      text(ctx, cut(it.name.toUpperCase(), 26), mx + 4, my - 8, [150, 220, 255]);
+      L.act.items.forEach((a, i) => {
+        const yy = my + 3 + i * 9, on = i === L.act.sel;
+        if (on) rect(ctx, [40, 70, 60], mx + 2, yy - 2, mw - 4, 9, 0.95);
+        hit('act', i, mx + 2, yy - 2, mw - 4, 9);
+        text(ctx, a.toUpperCase(), mx + 6, yy, on ? WHITE : GREEN);
+      });
+    } else if (it && it.port) text(ctx, 'ENTER: REQUEST DOCKING OR TARGET', x + 4, y + h - 18, AMBER);
   } else {
     const T = L.tgt;
     if (!T) text(ctx, 'NO TARGET', x + 4, y + 16, DIM);

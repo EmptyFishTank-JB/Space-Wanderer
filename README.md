@@ -707,9 +707,12 @@ as the line under the route says. `2` (Y+D-RIGHT) opens the picked
 star's system map, its worlds and ports, and `Esc` brings you back.
 
 The cockpit's panels follow Elite's. The left one (`1`, X+D-LEFT) has four
-tabs (`Q` `E`, or RB and LB): NAVIGATION, everything worth flying to;
-TRANSACTIONS, your missions with their pay and time left, bounty vouchers to
-claim and any bounty on you; CONTACTS, the ships on the sensors; and TARGET,
+tabs (`Q` `E`, or RB and LB): NAVIGATION, everything worth flying to (the
+worlds, the station and settlements, the signals: pick one to target it for
+the trip); TRANSACTIONS, your missions with their pay and time left, bounty
+vouchers to claim and any bounty on you; CONTACTS, whatever is within 30 km:
+the ships, canisters, and the station or settlement, where a port's menu has
+REQUEST DOCKING (within 8 km, or over the settlement) and TARGET; and TARGET,
 what you've targeted, with a ship's shields and hull. The ship's panel (`4`,
 X+D-RIGHT) has STATUS (the hull, shields, fuel, cargo, jump range, heat,
 power and rebuy, and you: credits, rank, legal status, record), MODULES (each
