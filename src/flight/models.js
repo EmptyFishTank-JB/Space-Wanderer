@@ -478,6 +478,18 @@ function navLights(out, x, w, z) {
   out.push({ pts: [[x, w + 0.2, z], [x, w + 0.2, z + 1], [x + 2, w + 0.2, z + 1], [x + 2, w + 0.2, z]], n: [0, 1, 0], c: [80, 255, 130], kind: 'lamp', tag: 'nav' });
 }
 /** The Kestrel: a compact armored fighter, broad shoulder pods, two big cannons riding on top, twin engines. ~38 m long. */
+/**
+ * Landing gear: a strut and a pad at each point ([x, y], m), from under the hull (top) down to the feet (the ground,
+ * as the ship's clearance has it). Each face is marked gear, so the gear stows (isn't drawn) with it up.
+ */
+function gearLegs(out, legs, top, feet, w = 0.5) {
+  const n = out.length;
+  for (const [x, y] of legs) {
+    box(out, [x - w / 2, x + w / 2], [y - w / 2, y + w / 2], [feet + 0.25, top], [150, 152, 158], 'ext');
+    box(out, [x - w * 1.4, x + w * 1.4], [y - w * 1.2, y + w * 1.2], [feet, feet + 0.25], [110, 112, 120], 'ext');
+  }
+  for (let i = n; i < out.length; i++) out[i].gear = true;
+}
 export function kestrelMesh() {
   if (shipCache.has('kestrel')) return shipCache.get('kestrel');
   const out = [], hull = [92, 96, 106], dark = [62, 64, 72], red = [150, 52, 46];
@@ -492,6 +504,7 @@ export function kestrelMesh() {
   }
   engines(out, -19, [-4.5, 4.5], 2.6, 2.2, 0.2);
   navLights(out, -2, 17, 0.6);
+  gearLegs(out, [[10, 0], [-8, -5], [-8, 5]], -3.0, -4.0, 0.6);
   shipCache.set('kestrel', out);
   return out;
 }
@@ -508,6 +521,7 @@ export function courserMesh() {
   }
   engines(out, -14, [-7, 0, 7], 2.2, 1.6, 0);
   navLights(out, -9, 19, 0);
+  gearLegs(out, [[8, 0], [-8, -6], [-8, 6]], -2.3, -4.0, 0.6);
   shipCache.set('courser', out);
   return out;
 }
@@ -523,6 +537,7 @@ export function linnetMesh() {
   }
   engines(out, -9, [0], 2.4, 1.3, 0.1);
   navLights(out, -4, 8.2, 0);
+  gearLegs(out, [[5, 0], [-5, -2.2], [-5, 2.2]], -1.3, -2.85, 0.35);
   shipCache.set('linnet', out);
   return out;
 }

@@ -847,9 +847,12 @@ export class SpaceRenderer {
     const inHangar = m.fr && m.fr.kind === 'station';
     const L = inHangar ? loc(stationFrame(o.scene.station, t).u) : loc(v3.norm(v3.mul(m.p, -1)));
     const sun = m.dark ? 0.15 : 1, amb = inHangar ? 0.42 : 0.14;
+    // the gear: as the craft has it (yours, by its pose); another's, down in a station and on the ground, up in flight
+    const gearDown = m.gearDown !== undefined ? !!m.gearDown : m.pose && m.pose.gear !== undefined ? !!m.pose.gear : !!((m.fr && m.fr.kind === 'station') || m.landed);
     if (m.mesh === 'ship') {
       const M = shipModel();
       if (M) for (const tr of M.tris) {
+        if (tr.kind === 'gear' && !gearDown) continue;
         if (!tr.noCull && (q[0] - tr.m[0]) * tr.n[0] + (q[1] - tr.m[1]) * tr.n[1] + (q[2] - tr.m[2]) * tr.n[2] <= 0) continue;
         const lam = Math.max(0, tr.n[0] * L[0] + tr.n[1] * L[1] + tr.n[2] * L[2]) * sun * (1 - amb) + amb;
         let c;
@@ -865,6 +868,7 @@ export class SpaceRenderer {
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;
       for (const p0 of mesh) {
+        if (p0.gear && !gearDown) continue;
         let p = p0;
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)

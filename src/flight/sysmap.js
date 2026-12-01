@@ -28,6 +28,8 @@ const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], W
 /** The marks' colors: landfall (a world you can set down on), a settlement, a port. */
 export const LAND_C = [110, 205, 235], SETTLE_C = AMBER, PORT_C = WHITE;
 const LINE_C = [58, 92, 100];
+/** A companion star's color, by its class. */
+const COMP_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255], F: [245, 245, 255], G: [255, 240, 210], K: [255, 205, 150], M: [255, 165, 115], D: [225, 235, 255] };
 const box = (ctx, x, y, w, h, a = 0.85) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
 const cut = (s, n) => { s = String(s); return s.length > n ? `${s.slice(0, n - 1)}.` : s; };
 
@@ -71,8 +73,19 @@ export function systemTree(scene) {
     const ground = solid(b); // (any world with ground: the ship sets down on it, as the flight has it)
     return { id: b.id, name: b.name, kind: b.kind === 'moon' ? 'moon' : 'planet', b, col, row: 0, side: 0, host: host || null, moonOf: host ? host.b : undefined, landable: ground, populated: own.length > 0, faction: own.length ? own[0].faction : null, settled: own.some((p) => p.kind === 'settlement'), own };
   };
+  // a wide companion star: under the primary, on its own
+  const comp = scene.sys && scene.sys.star && scene.sys.star.companion;
+  if (comp) {
+    const ci = { id: 'companion', name: `${scene.sys.name} B`, kind: 'companion', comp, col: 0, row: 1, side: 0 };
+    cols[0].kids.push(ci); items.push(ci);
+  }
   for (const o of order) {
-    if (o.belt) { cols.push({ kind: 'belt', belt: o.belt, kids: [] }); continue; }
+    if (o.belt) {
+      // a belt: picked like a world, on the row with them
+      const bi = { id: o.belt.id, name: o.belt.name, kind: 'belt', belt: o.belt, col: cols.length, row: 0, side: 0 };
+      cols.push({ kind: 'belt', belt: o.belt, item: bi, kids: [] }); items.push(bi);
+      continue;
+    }
     const col = cols.length, it = bodyItem(o.b, col, null), kids = [];
     // its settlements, its station, its moons, nearest first; a moon's own ports beside it
     const near = [
@@ -230,78 +243,93 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   const tree = map.tree || systemTree(scene), items = tree.items;
   ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
   const sel = items[ui.sel];
-  // the row of worlds, spaced to fit; laid out first as a chart of its own, then moved as the pilot has moved it (dragged,
-  // the stick), or so the pick stays in view (ui.follow, as the keys step)
-  const spineY0 = Math.round(Math.min(56, H * 0.3)), x0 = 46, nCols = tree.cols.length - 1;
-  const step = Math.max(17, Math.min(34, Math.floor((MW - x0 - 14) / Math.max(1, nCols))));
+  // the chart laid out first as a chart of its own (zoomed: ui.czoom spreads it and grows the worlds), then moved as the
+  // pilot has moved it (dragged, the stick), or so the pick stays in view (ui.follow, as the keys step); centered at first
+  const z = Math.max(0.6, Math.min(3, ui.czoom || 1)), zr = Math.min(z, 2.4), nCols = tree.cols.length - 1;
+  const starR = Math.round(Math.min(40, 16 * z)), x0 = starR + Math.round(30 * z), viewTop = 22, viewBot = H - 34;
+  const step = Math.round(Math.max(17, Math.min(34, Math.floor((MW - 70) / Math.max(1, nCols)))) * z);
   const colX = (c) => x0 + (c - 1) * step;
-  let bottom = spineY0;
+  let bottom = starR + 10;
   for (const c of tree.cols) {
-    if (c.kind === 'star') { c.item.at = [10, spineY0]; continue; }
+    if (c.kind === 'star') {
+      c.item.at = [0, 0]; c.item.r = starR;
+      for (const k of c.kids) { k.r = Math.round(5 * zr); k.at = [Math.round(14 * z), starR + Math.round(30 * z)]; bottom = Math.max(bottom, k.at[1] + 12); }
+      continue;
+    }
     const x = colX(tree.cols.indexOf(c));
-    if (c.kind === 'belt') { c.at = [x, spineY0]; continue; }
-    const r = mapRadius(c.item.b.R);
-    c.item.at = [x, spineY0]; c.item.r = r;
-    let y = spineY0 + r + 8;
+    if (c.kind === 'belt') { c.at = [x, 0]; c.item.at = [x, 0]; c.item.r = Math.round(4 * zr); continue; }
+    const r = Math.max(2, Math.round(mapRadius(c.item.b.R) * zr));
+    c.item.at = [x, 0]; c.item.r = r;
+    let y = r + Math.round(8 * z);
     let lastRow = 0;
     for (const k of c.kids) {
-      if (k.row !== lastRow) { y += lastRow === 0 ? 4 : 13; lastRow = k.row; }
-      const mr = k.b ? mapRadius(k.b.R, true) : 2;
+      if (k.row !== lastRow) { y += lastRow === 0 ? Math.round(4 * z) : Math.round(13 * z); lastRow = k.row; }
+      const mr = k.b ? Math.max(1, Math.round(mapRadius(k.b.R, true) * zr)) : 2;
       k.r = mr;
-      k.at = [x + (k.side ? 10 : 0), y];
+      k.at = [x + (k.side ? Math.round(10 * z) : 0), y];
       bottom = Math.max(bottom, y + mr + 6);
     }
   }
-  const right = nCols ? colX(nCols) + 30 : 60, viewTop = 22, viewBot = H - 34;
-  let px0 = ui.scroll || 0, py0 = ui.panY || 0;
-  if (ui.follow !== false && sel && sel.at) {
-    const [sx, sy] = sel.at;
-    if (sx - px0 > MW - 20) px0 = sx - (MW - 20);
-    if (sx - px0 < x0) px0 = Math.max(0, sx - x0);
-    if (sy - py0 > viewBot - 6) py0 = sy - (viewBot - 6);
-    if (sy - py0 < viewTop + 10) py0 = Math.max(0, sy - viewTop - 10);
+  const left = -starR - 6, right = nCols ? colX(nCols) + 30 : 60, top = -starR - 14;
+  let px0 = ui.scroll, py0 = ui.panY;
+  if (px0 == null || py0 == null) {
+    // first look: the whole chart centered in the view (too wide for it, from the star's side)
+    const vw = MW - 8, vh = viewBot - viewTop;
+    px0 = right - left <= vw ? (left + right) / 2 - MW / 2 : left - 6;
+    py0 = bottom - top <= vh ? (top + bottom) / 2 - (viewTop + viewBot) / 2 : top - viewTop;
+  } else if (ui.follow !== false && sel && sel.at) {
+    const [sx, sy] = sel.at, sr = (sel.r || 4) + 6;
+    if (sx + sr - px0 > MW - 8) px0 = sx + sr - (MW - 8);
+    if (sx - sr - px0 < 4) px0 = sx - sr - 4;
+    if (sy + sr - py0 > viewBot) py0 = sy + sr - viewBot;
+    if (sy - sr - py0 < viewTop) py0 = sy - sr - viewTop;
   }
   // (as far as brings any part of the chart to the middle of the view, and no farther)
-  px0 = Math.max(-MW / 2, Math.min(Math.max(0, right - MW / 2), px0));
-  py0 = Math.max(-(viewBot - viewTop) / 2, Math.min(Math.max(0, bottom - (viewTop + viewBot) / 2), py0));
+  px0 = Math.max(left - MW / 2, Math.min(right - MW / 2, px0));
+  py0 = Math.max(top - (viewBot - viewTop) / 2, Math.min(bottom - (viewTop + viewBot) / 2, py0));
   ui.scroll = px0; ui.panY = py0;
   for (const it of items) if (it.at) it.at = [it.at[0] - px0, it.at[1] - py0];
   for (const c of tree.cols) if (c.kind === 'belt') c.at = [c.at[0] - px0, c.at[1] - py0];
-  const ox = -px0, spineY = spineY0 - py0;
+  const ox = -px0, spineY = -py0;
   ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
-  // the star: half a sun at the left edge, its glow; a companion below it
-  const starC = hex(scene.star.b.color || '#ffffff');
-  for (let rr = 34; rr > 20; rr -= 2) { ctx.globalAlpha = 0.05; ctx.fillStyle = `rgb(${starC.map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(-10 + ox, spineY, rr, 0, Math.PI * 2); ctx.fill(); }
+  // a faint grid behind it all, moving with the chart
+  {
+    const g = Math.max(8, Math.round(20 * z)), gx = ((ox % g) + g) % g, gy = ((spineY % g) + g) % g;
+    for (let x = gx; x < MW; x += g) rect(ctx, [40, 70, 80], Math.round(x), 14, 1, H - 32, 0.12);
+    for (let y = gy; y < H; y += g) rect(ctx, [40, 70, 80], 0, Math.round(y), MW, 1, 0.12);
+  }
+  // the star, whole, and its glow; a companion below it
+  const starC = hex(scene.star.b.color || '#ffffff'), [sx0, sy0] = tree.cols[0].item.at;
+  for (let rr = Math.round(starR * 1.8); rr > starR; rr -= 2) { ctx.globalAlpha = 0.05; ctx.fillStyle = `rgb(${starC.map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, rr, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = `rgb(${mix(starC, [255, 255, 255], 0.55).map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(-10 + ox, spineY, 19, 0, Math.PI * 2); ctx.fill();
-  const comp = scene.sys.star.companion;
-  if (comp) {
-    const cy2 = spineY + 44;
-    for (let y = spineY + 20; y < cy2 - 6; y += 3) px(ctx, DIM, 4 + ox, y, 0.6);
-    ctx.fillStyle = 'rgb(255,190,150)'; ctx.beginPath(); ctx.arc(4 + ox, cy2, 5, 0, Math.PI * 2); ctx.fill();
-    text(ctx, `${comp.cls}`, 12 + ox, cy2 - 2, DIM);
+  ctx.fillStyle = `rgb(${mix(starC, [255, 255, 255], 0.55).map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, starR, 0, Math.PI * 2); ctx.fill();
+  for (const k of tree.cols[0].kids) {
+    const [cxp, cyp] = k.at;
+    for (let y = sy0 + starR + 2; y < cyp - k.r - 2; y += 3) px(ctx, DIM, cxp, y, 0.6);
+    ctx.fillStyle = `rgb(${(COMP_C[k.comp.cls] || [255, 190, 150]).join(',')})`; ctx.beginPath(); ctx.arc(cxp, cyp, k.r, 0, Math.PI * 2); ctx.fill();
+    text(ctx, `${k.comp.cls}`, cxp + k.r + 3, cyp - 2, DIM);
   }
   // the line out through the worlds, and each world's stem down through what hangs off it
-  const lastX = tree.cols.length > 1 ? colX(tree.cols.length - 1) + ox : 20 + ox;
-  rect(ctx, LINE_C, 10 + ox, spineY, Math.max(0, lastX - 10 - ox), 1, 0.9);
+  const lastX = tree.cols.length > 1 ? colX(tree.cols.length - 1) + ox : sx0 + starR;
+  rect(ctx, LINE_C, Math.round(sx0 + starR), spineY, Math.max(0, Math.round(lastX - sx0 - starR)), 1, 0.9);
   for (const c of tree.cols) {
     if (c.kind === 'belt') {
       // a belt: a scatter of rubble across the line
       const [x, y] = c.at;
-      for (let k = 0; k < 14; k++) px(ctx, [150, 140, 120], x + (hash(k, 1, 7) - 0.5) * 5, y + (hash(k, 2, 7) - 0.5) * 16, 0.8);
+      for (let k = 0; k < 14 + Math.round(10 * zr); k++) px(ctx, [150, 140, 120], x + (hash(k, 1, 7) - 0.5) * 5 * zr, y + (hash(k, 2, 7) - 0.5) * 16 * zr, 0.8);
       continue;
     }
     if (c.kind !== 'world' || !c.kids.length) continue;
     const [x] = c.item.at, yEnd = c.kids[c.kids.length - 1].at[1];
     rect(ctx, LINE_C, x, spineY + c.item.r + 2, 1, yEnd - spineY - c.item.r - 2, 0.9);
-    for (const k of c.kids) if (k.side) rect(ctx, LINE_C, x + 1, k.at[1], 8, 1, 0.9);
+    for (const k of c.kids) if (k.side) rect(ctx, LINE_C, x + 1, k.at[1], k.at[0] - x - 3, 1, 0.9);
   }
   // the worlds and moons, painted; their marks
   const light = [-1, 0, 0.35], cam = { r: [1, 0, 0], u: [0, 0, 1], f: [0, 1, 0] };
   for (const it of items) {
-    if (!it.at || it.kind === 'star') continue;
+    if (!it.at || it.kind === 'star' || it.kind === 'belt' || it.kind === 'companion') continue;
     const [x, y] = it.at;
-    if (x < -12 || x > MW + 12) continue;
+    if (x < -12 - it.r || x > MW + 12 + it.r) continue;
     if (it.b) {
       const r = it.r;
       // a world's light comes from the star at the left; shown edge on to its orbit
@@ -316,14 +344,15 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   }
   // names: each world's (its letter) over it; each moon's and port's beside it
   for (const it of items) {
-    if (!it.at || it.kind === 'star') continue;
+    if (!it.at || it.kind === 'star' || it.kind === 'companion') continue;
     const [x, y] = it.at, on = it === sel;
+    if (it.kind === 'belt') { const l = 'BELT'; text(ctx, l, Math.round(x - textWidth(l) / 2), y - Math.round(12 * zr) - 6, on ? WHITE : [140, 130, 110]); continue; }
     if (it.kind === 'planet') { const l = cut(shortName(scene.sys.name, it.name).toUpperCase(), Math.max(2, Math.floor((step - 2) / 4))); text(ctx, l, Math.round(x - textWidth(l) / 2), y - it.r - (it.populated || it.landable ? 15 : 9), on ? WHITE : [130, 165, 150]); continue; }
     const l = it.kind === 'moon' ? shortName(it.host.name, it.name).toUpperCase() : String(it.name).split(' ')[0].toUpperCase();
     const lx = x + (it.r || 2) + (it.landable ? 5 : 4), room = Math.max(1, Math.floor((step - (lx - x) - 6) / 4));
     text(ctx, cut(l, room), lx, y - 2, on ? WHITE : it.kind === 'moon' ? [110, 140, 130] : it.kind === 'station' ? [160, 175, 170] : [180, 150, 100]);
   }
-  text(ctx, scene.star.b.cls || '', 4 + ox, spineY + 22, DIM);
+  text(ctx, scene.star.b.cls || '', Math.round(sx0 - textWidth(scene.star.b.cls || '') / 2), Math.round(sy0 + starR + 3), DIM);
   // bookmarked: a ribbon over it; mission goals: a diamond by what they're nearest; you: an arrow by yours
   const nearestTo = (p) => {
     let best = null, bd = Infinity;
@@ -350,7 +379,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   // the target, the pick
   const tgt = items.find((it) => it.id === target);
   if (tgt && tgt.at) { const [x, y] = tgt.at, s = (tgt.r || 2) + 4; for (const [dx, dy] of [[-s, 0], [s, 0], [0, -s], [0, s]]) px(ctx, AMBER, x + dx, y + dy); }
-  if (sel && sel.at) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), (sel.kind === 'star' ? 12 : sel.r || 2) + 4, WHITE);
+  if (sel && sel.at) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), (sel.r || 2) + 4, WHITE);
   ctx.restore();
   // the header, the key to the marks, the hints
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
@@ -369,7 +398,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   if (sel) {
     let yy = 18;
     map.describe(sel).forEach((l, i) => { for (const s of wrap(l, 24)) { if (yy > H - 26) return; text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
-    if (sel.b && sel.kind !== 'star' && yy < H - 30) text(ctx, map.zoomKey ? `${map.zoomKey}: ZOOM IN` : 'SPACE: ZOOM IN', 218 + SX, H - 24, LAND_C);
+    if (sel.b && sel.kind !== 'star' && sel.kind !== 'companion' && yy < H - 30) text(ctx, map.zoomKey ? `${map.zoomKey}: ZOOM IN` : 'SPACE: ZOOM IN', 218 + SX, H - 24, LAND_C);
   }
   text(ctx, map.hint || 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE', 4, H - 9, DIM);
   return items;
@@ -556,7 +585,10 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   if (size) rect(ctx, [2, 4, 8], 0, 0, W, H, 0.94); else backdrop(ctx, [2, 4, 8], 0.94);
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
   if (map.viewLine) text(ctx, map.viewLine, W - 112 - textWidth(map.viewLine), 3, DIM);
-  const cx = Math.round((W - 112) / 2), cy = Math.round(H / 2) + 6, Rmax = Math.round(Math.min(cx - 24, cy - 16));
+  // (moved about and zoomed as the pilot has it: ui.scroll, ui.panY, ui.ozoom)
+  const cx0 = Math.round((W - 112) / 2), cy0 = Math.round(H / 2) + 6;
+  const cx = cx0 - (ui.scroll || 0), cy = cy0 - (ui.panY || 0), Rmax = Math.round(Math.min(cx0 - 24, cy0 - 16) * (ui.ozoom || 1));
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 14, W - 108, H - 32); ctx.clip();
   const planets = scene.bodies.filter((b) => b.kind === 'planet' || (b.kind !== 'star' && b.b.parent === 'star')).sort((a, b) => v3.len(a.c) - v3.len(b.c));
   const rFar = Math.max(1, ...planets.map((b) => v3.len(b.c))) * 1.12, r0 = scene.star.R * 3;
   const K = Rmax / Math.log10(1 + rFar / r0);
@@ -610,6 +642,7 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   if (tgt) { const [x, y] = tgt.at; for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) px(ctx, AMBER, x + dx, y + dy); if (sh) line(ctx, [120, 110, 70], sh[0], sh[1], x, y, 0.4); }
   if (sel) { const [x, y] = sel.at; for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, x + dx * 5 - (dx > 0 ? 1 : 0), y + dy * 5, 2, 1); rect(ctx, WHITE, x + dx * 5, y + dy * 5 - (dy > 0 ? 1 : 0), 1, 2); } }
   // what's selected
+  ctx.restore();
   box(ctx, 214 + SX, 14, 102, H - 30, 0.85);
   if (sel) {
     const lines = map.describe(sel);

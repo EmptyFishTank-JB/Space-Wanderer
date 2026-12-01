@@ -555,6 +555,13 @@ it). Each wears what it is to a pilot:
 - bookmarked: a ribbon; a mission goal: an orange diamond by it; you: a green
   arrow by what you're nearest
 
+The chart opens centered, the star whole at its left; belts and a
+companion star (a second, distant star some systems have: it shows in the
+sky as the brightest point) can be picked too. A faint grid lies behind it.
+`+` `-`, the wheel or the triggers zoom it (zoomed all the way in, once more
+goes into the world picked or under the pointer); the orrery zooms and
+moves about the same way.
+
 The arrows (the D-pad) pick: left and right along the worlds, up and down a
 world's stem. `Enter` targets, `B` bookmarks. Drag the chart (or the right
 stick, or `Shift` and the arrows) to move it about; picking with the arrows
@@ -585,6 +592,10 @@ your mission goals and you. `Q` `E` (LB, RB on the controller; or `V`) switch
 between the chart and the orrery on the same pick, and the map opens in the
 one you used last; ↑ ↓ step through the orrery's worlds, and `Space` zooms
 into one there too.
+
+On another system's map (from the galaxy map), `Enter` on a world, a
+station or a settlement plots the route to that system, and arriving there
+targets what you picked.
 
 Other systems are a jump away. The galaxy map (`3`) is in 3D: a grid plane
 through the point the camera turns round, every star on a stem down or up to

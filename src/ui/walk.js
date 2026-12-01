@@ -261,7 +261,8 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
   });
   window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (k === 'Shift') keys.delete('shift'); });
   window.addEventListener('blur', () => keys.clear());
-  canvas.addEventListener('click', () => { if (on && document.pointerLockElement !== canvas && !matchMedia('(pointer: coarse)').matches && canvas.requestPointerLock) canvas.requestPointerLock(); });
+  // (not while a menu or a map is open: the cursor's needed there, controller or not)
+  canvas.addEventListener('click', () => { if (on && !(hooks.menuOpen && hooks.menuOpen()) && document.pointerLockElement !== canvas && !matchMedia('(pointer: coarse)').matches && canvas.requestPointerLock) canvas.requestPointerLock(); });
   // without pointer lock (or before it's granted): drag to look
   let drag = null;
   canvas.addEventListener('pointerdown', (e) => {

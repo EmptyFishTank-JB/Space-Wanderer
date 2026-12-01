@@ -39,6 +39,7 @@ export const jumpFuel = (d) => (8 * Math.min(1, d / JUMP_RANGE_LY) ** 2.45) / TA
 const SCOOP_OUT = 3.5, SCOOP_IN = 1.3, SCOOP_MAX = 0.012, HEAT_IN = 0.055, COOL = 0.03;
 const DROP_KM = 1500; // near the station at under this distance and 1000 km/s: a safe drop
 const SAFE_DROP_KMS = 1000;
+const SAFE_DROP_OFF = 6; // km: how far off the station a safe drop leaves you (nearer, if you were)
 
 const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; };
 
@@ -378,14 +379,16 @@ function dropOut(scene, c, W, why = null) {
   }
   const st = scene.station;
   if (!why && st && v3.len(v3.sub(W, st.c)) < DROP_KM && c.sc < SAFE_DROP_KMS) {
-    // a safe drop: a few km off the slot, pointed at it
-    const fr = stationFrame(st, scene.t);
-    const P = v3.add(st.c, v3.add(v3.mul(st.axis, 6), v3.mul(fr.u, 0.3)));
+    // a safe drop: out on the side of the station you came in from (from behind it, behind it: its back to you), a few
+    // km off (or as near as you were, coming in closer), facing it
+    const fr = stationFrame(st, scene.t), d0 = v3.len(v3.sub(W, st.c)), away = d0 > 1e-6 ? v3.mul(v3.sub(W, st.c), 1 / d0) : st.axis;
+    const P = v3.add(st.c, v3.mul(away, Math.min(d0, SAFE_DROP_OFF)));
     c.fr = { kind: 'star' }; c.p = P;
-    const b = ortho(v3.sub(st.c, P), fr.u); c.f = b.f; c.r = b.r; c.u = b.u;
+    const b = ortho(v3.sub(st.c, P), Math.abs(v3.dot(away, fr.u)) < 0.95 ? fr.u : fr.r); c.f = b.f; c.r = b.r; c.u = b.u;
     c.v = v3.mul(c.f, 0.1); c.throttle = 0.35; c.sc = 0;
     rehome(scene, c, frameFor(scene, c, P));
-    say(c, `Dropped out at ${st.name}. Request docking (G)`, 5);
+    const behind = v3.dot(away, st.axis) < -0.2;
+    say(c, `Dropped out at ${st.name}${behind ? ', behind it' : ''}. Request docking (within 8 km)`, 5);
     return;
   }
   const fast = c.sc > 1500;

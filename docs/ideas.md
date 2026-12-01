@@ -555,6 +555,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Supercruise's ticks are a ship's orange, spread out farther as the ship speeds up, and their line is faint and fades before the screen's edges.
 - A wide companion star (the system map's second star) now shows in the sky as the brightest point, a small cross of light, out where it is in the system's plane.
 
+### More fixes after a play (2026-12-01)
+
+- Landing gear that stows: the survey ship's gear is hidden with it up, and the Kestrel, the Courser and the Linnet have gear legs (struts and pads) that show only with it down (another's, in a station or on the ground).
+- The chart opens centered with the star whole (and the pick's brackets round it), belts and the companion star picked like the rest, a faint grid behind it, and zoom (keys, wheel, triggers) before going into a world; the orrery zooms and moves about too.
+- From another system's map, Enter plots the route there and targets what was picked on arrival.
+- A safe drop at a station leaves you on the side you came in from, facing it, 6 km off (nearer if you were), not always out in front of the slot.
+- The mouse is a pointer in the menus and maps whatever else is plugged in: a click there no longer captures it, an open menu lets it go, and the game draws its own cursors (a green pointer, a crosshair for looking about).
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

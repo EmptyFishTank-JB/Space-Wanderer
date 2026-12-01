@@ -25,6 +25,7 @@ import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP } from '../space/route.js';
 import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel } from '../flight/sysmap.js';
+import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace, zoomBlur } from '../render/celestial.js';
@@ -104,6 +105,7 @@ const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
 const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage, game = false }) {
+  installCursors(); // (the game's own mouse cursors)
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
   const sound = new FlightAudio();
   let beepAt = 0, hitAt = 0, lastMode = null, lastHitSeen = -99;
@@ -1142,6 +1144,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     session.arrivedAt = now(); // (the new system streaks into view and settles: spaceView)
     Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
     profile.jumps = (profile.jumps || 0) + 1;
+    // plotted from this system's map at a port or a world: that's the target now
+    const AT = session.arriveTarget;
+    if (AT && AT.sys === dest.id) {
+      const id = AT.id, there = id === 'star' || scene.byId[id] || (id === 'station' && scene.station) || scene.bases.some((b) => b.id === id);
+      if (there) { session.target = id; comm('you', `Targeted: ${AT.name}`); }
+      session.arriveTarget = null;
+    }
     // on a route: the next hop is the jump now, or the route's done
     if (session.route) {
       const i = session.route.stops.findIndex((x) => x.id === dest.id);
@@ -2028,7 +2037,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const own = kind === 'ship' && typeOf(c.type).cabin, cst = own ? cabinSt() : null;
       // (its burn: only in normal space, as hard as its drives push)
       const burning = c.mode === 'normal' && kind !== 'rover';
-      out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
+      out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
         ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
     }
     for (const f of session.fighters) {
@@ -2389,7 +2398,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
+  /** A belt's or a companion star's lines (they're not worlds), or null. */
+  function describeOther(it) {
+    if (it.kind === 'belt') return [it.name, 'asteroid belt', `${(it.belt.a / 499).toFixed(2)} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble'];
+    if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
+    return null;
+  }
   function describeIn(sc, it) {
+    const o = describeOther(it);
+    if (o) return o;
     if (it.port) return [it.name, it.base ? 'settlement' : 'station', `in ${sc.sys.name}`];
     const b = it.b, sim = b.b || {};
     const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`, `radius ${Math.round(b.R).toLocaleString('en-US')} km`];
@@ -2397,6 +2414,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     return lines;
   }
   function describe(it) {
+    const o = describeOther(it);
+    if (o) return o;
     const sc = session.scene, here = W(session[flying] || session.ship).p;
     if (it.port) {
       const pt = portList().find((p) => p.id === (it.base ? it.id : sc.station.id));
@@ -2776,8 +2795,36 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const back = panel, here = b.sys === session.scene.sys.id;
     panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
   }
+  /**
+   * From another system's map: plot the route to that system, and on arriving there, target what was picked on its map
+   * (a station, a settlement, a world).
+   */
+  function plotToPick(it) {
+    const sysId = panel.sysId, st = starById(session.seed, sysId, data.space);
+    if (!st || !it) return;
+    if (it.kind === 'belt' || it.kind === 'companion') return say('Pick a world or a port to plot to', 1.6);
+    setJump({ ...st, name: systemName(session.seed, sysId) });
+    if (session.route && session.route.to === sysId) {
+      session.arriveTarget = { sys: sysId, id: it.id, name: it.name };
+      comm('you', `Route plotted to ${systemName(session.seed, sysId)}; ${it.name} targeted on arrival`);
+    }
+  }
   /** The system map's view: the chart (the default) or the orrery, as kept with the record. */
   const mapView = () => (profile.mapView === 'orrery' ? 'orrery' : 'chart');
+  /**
+   * Zoom the system map's view (the chart or the orrery) by k about a point on screen (at: [x, y], else the view's
+   * middle); the chart zoomed all the way in, zooming in again goes into the pick (or the world under the pointer).
+   */
+  function mapZoom(k, at = null, under = null) {
+    const chart = mapView() === 'chart', key = chart ? 'czoom' : 'ozoom', lo = chart ? 0.6 : 0.5, hi = chart ? 3 : 8;
+    const z0 = panel[key] || 1, z1 = Math.max(lo, Math.min(hi, z0 * k));
+    if (z1 === z0) { if (k > 1 && chart) focusOn(under || (panel.items || [])[panel.sel || 0]); return; }
+    // the point under the pointer (or the middle) stays put
+    const W = UI.UW, H = UI.UH, ax = at ? at[0] : (W - 108) / 2, ay = at ? at[1] : H / 2, f = z1 / z0;
+    if (chart && panel.scroll != null) { panel.scroll = (panel.scroll + ax) * f - ax; panel.panY = (panel.panY + ay) * f - ay; }
+    if (!chart) { const cx0 = Math.round((W - 112) / 2), cy0 = Math.round(H / 2) + 6, Cx = cx0 - (panel.scroll || 0), Cy = cy0 - (panel.panY || 0); panel.scroll = cx0 - ax + (ax - Cx) * f; panel.panY = cy0 - ay + (ay - Cy) * f; }
+    panel[key] = z1; panel.follow = false;
+  }
   /** Zoom the system map into a world or a moon (a port: the world it's at), to turn it and read it. */
   function focusOn(it) {
     if (!it) return;
@@ -2792,6 +2839,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The chart, each frame: moved about by the right stick, or the arrows with Shift held. */
   function chartStep(dt) {
     const kk = (n) => keys.has(n), sh = kk('Shift');
+    // the triggers zoom (all the way in, a fresh pull of the right one goes into the pick)
+    const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
+    if (Math.abs(zIn) > 0.1) {
+      const chart = mapView() === 'chart', hi = chart ? 3 : 8, key = chart ? 'czoom' : 'ozoom';
+      if (zIn > 0 && (panel[key] || 1) >= hi) { if (chart && !panel.rtFocused) { panel.rtFocused = true; focusOn((panel.items || [])[panel.sel || 0]); } }
+      else mapZoom(Math.exp(zIn * 1.4 * dt));
+    } else panel.rtFocused = false;
     const x = caxis('map.orbitX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0);
     const y = caxis('map.orbitY') + (sh ? (kk('ArrowDown') ? 1 : 0) - (kk('ArrowUp') ? 1 : 0) : 0);
     if (Math.abs(x) + Math.abs(y) < 0.15) return;
@@ -2973,13 +3027,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         else if (k === ' ' && pick && pick.kind === 'moon') { panel.focus = { id: pick.id, yaw: F.yaw, pitch: F.pitch, zoom: 1, idle: 0 }; sound.play('beep', { k: 0.4 }); }
         else if (k === '+' || k === '=' || k === ' ') F.zoom = Math.min(3, (F.zoom || 1) * 1.25);
         else if (k === '-' || k === '_') { if ((F.zoom || 1) <= 0.62) panel.focus = null; else F.zoom = Math.max(0.6, (F.zoom || 1) / 1.25); }
-        else if (k === 'Enter') { if (other) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(pick ? pick.id : F.id); }
+        else if (k === 'Enter') { if (other) plotToPick(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' }); else setTarget(pick ? pick.id : F.id); }
         return;
       }
       if (k === 'tabNext' || k === 'tabPrev' || k === 'v') {
         // the other view, on the same pick
         profile.mapView = mapView() === 'chart' ? 'orrery' : 'chart';
-        panel.wantId = list[panel.sel] ? list[panel.sel].id : null; panel.scroll = 0;
+        panel.wantId = list[panel.sel] ? list[panel.sel].id : null; panel.scroll = null; panel.panY = null;
         sound.play('beep', { k: 0.35 });
         return;
       }
@@ -2987,8 +3041,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (mapView() === 'orrery' && (k === 'ArrowUp' || k === 'ArrowLeft')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
       else if (mapView() === 'orrery' && (k === 'ArrowDown' || k === 'ArrowRight')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
       else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
-      else if (k === ' ' || k === 'f' || k === '+' || k === '=') focusOn(list[panel.sel]);
-      else if (k === 'Enter' && list[panel.sel]) { if (other) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(list[panel.sel].id); }
+      else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
+      else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8);
+      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (other) plotToPick(it); else if (it.kind === 'belt' || it.kind === 'companion') say(it.kind === 'belt' ? 'A belt is no place to drop to: target a world near it' : 'The companion is too far to fly to', 2); else setTarget(it.id); }
       else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
       return;
     }
@@ -3188,12 +3243,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ctap('map.back')) panel = null;
       return;
     }
-    if (panel && panel.kind === 'map') {
-      // the system map: the right trigger zooms into the pick (in focus, the triggers and sticks work in focusStep)
-      const rt = caxis('map.zoomIn') > 0.6;
-      if (rt && !panel.rtWas && !panel.focus) focusOn((panel.items || [])[panel.sel || 0]);
-      panel.rtWas = rt;
-    }
     if (panel) {
       // the menus' bindings, and a flick of the left stick
       const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : pad.flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[pad.flick] : null;
@@ -3211,13 +3260,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
+  /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
+  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || ['pause', 'options', 'controls'].includes(flying)));
+  hooks.menuOpen = menuOpen;
   hooks.tick = (dt) => {
     document.body.classList.toggle('flying', MINE.includes(flying));
+    const m = menuOpen();
+    document.body.classList.toggle('menu', m);
+    if (m && document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
     padButtons();
     if (session && panel && panel.kind === 'galaxy' && flying !== 'pause' && flying !== 'controls') mapStep(dt);
     if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
     if (session && panel && panel.kind === 'map' && panel.focus && flying !== 'pause' && flying !== 'controls') focusStep(dt);
-    else if (session && panel && panel.kind === 'map' && !panel.focus && mapView() === 'chart' && flying !== 'pause' && flying !== 'controls') chartStep(dt);
+    else if (session && panel && panel.kind === 'map' && !panel.focus && flying !== 'pause' && flying !== 'controls') chartStep(dt);
     if (session && walk.view && walk.on && flying !== 'pause' && flying !== 'controls') step(dt);
     if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
     if (walk.on && inInterior()) cabinPose(dt);
@@ -3533,7 +3588,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (flying && panel && panel.kind === 'map' && panel.cdrag && !panel.focus) {
       const q = UI.pointerUi(e, canvas.getBoundingClientRect()), d = panel.cdrag, dx = q.x - d.ux, dy = q.y - d.uy;
       d.ux = q.x; d.uy = q.y; d.moved += Math.abs(dx) + Math.abs(dy);
-      if (d.moved >= 3 && mapView() === 'chart') { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; }
+      if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; }
       return;
     }
     if (flying && panel && panel.kind === 'map' && panel.fdrag && panel.focus) {
@@ -3652,13 +3707,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const now2 = performance.now();
       if (now2 - (panel.wheelAt || 0) < 120) return;
       panel.wheelAt = now2;
-      if (!panel.focus && e.deltaY < 0) {
+      if (!panel.focus) {
+        // the chart (or the orrery) zooms about the pointer; zoomed all the way in, on in to the world under it
         const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
-        let best = panel.sel || 0, bd = 10;
-        (panel.items || []).forEach((it, i) => { if (!it.at) return; const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd) { bd = d; best = i; } });
-        panel.sel = best;
-        focusOn((panel.items || [])[best]);
-      } else if (panel.focus) panelKey(e.deltaY < 0 ? '+' : '-');
+        let under = null, bd = 10;
+        (panel.items || []).forEach((it) => { if (!it.at) return; const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd + (it.r || 0)) { bd = d; under = it; } });
+        if (under && e.deltaY < 0) panel.sel = panel.items.indexOf(under);
+        mapZoom(e.deltaY < 0 ? 1.25 : 0.8, [x, y], under);
+      } else panelKey(e.deltaY < 0 ? '+' : '-');
       return;
     }
     if (!flying || !panel || panel.kind !== 'galaxy' || !panel.cam) return;
