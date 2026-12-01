@@ -249,16 +249,28 @@ function peopleRing(ctx, x, y, r, c, t, a = 1) {
   const rr = r + 6.5, t0 = t * 0.9;
   for (let k = 0; k < 6; k++) { const q = t0 + (k * Math.PI) / 3, dx = Math.round(x + Math.cos(q) * rr), dy = Math.round(y + Math.sin(q) * rr * 0.85); rect(ctx, [4, 8, 10], dx - 1, dy - 1, 4, 4, 0.7 * a); rect(ctx, c, dx, dy, 2, 2, a); }
 }
-function roof(ctx, x, y, c = SETTLE_C, a = 1) {
-  // a settlement: a little roof over a door
-  x = Math.round(x); y = Math.round(y);
-  px(ctx, c, x, y - 2, a); rect(ctx, c, x - 1, y - 1, 3, 1, a); rect(ctx, c, x - 2, y, 5, 1, a); rect(ctx, c, x - 1, y + 1, 1, 2, a); rect(ctx, c, x + 1, y + 1, 1, 2, a);
+/**
+ * The ports' icons, a little pixel picture of each kind ('#' its color, '+' lit, '-' dark: a slot, a window band):
+ * each station type as it looks, and a settlement on its ground (domes, a mast, the pad's edge).
+ */
+export const PORT_ICONS = {
+  drum: ['..###..', '.#####.', '#######', '##---##', '#######', '.#####.', '..###..'],
+  wheel: ['..###..', '.#...#.', '#..#..#', '#.#-#.#', '#..#..#', '.#...#.', '..###..'],
+  pylons: ['#.....#', '.#...#.', '..###..', '..#-#..', '..###..', '.#...#.', '#.....#'],
+  spire: ['...+...', '...#...', '..###..', '..#-#..', '..###..', '.#####.', '...#...'],
+  orb: ['..###..', '.#+####', '#+#####', '#######', '#######', '.#####.', '..###..'],
+  cylinder: ['.......', '.#####.', '#######', '#+-+-+#', '#######', '.#####.', '.......'],
+  rock: ['..##.#.', '.#####.', '######.', '###-###', '.######', '.####..', '..##...'],
+  patchwork: ['##.##..', '##.##.#', '...#..#', '####+.#', '.##.###', '.##.###', '....###'],
+  settlement: ['.....+...', '.....#...', '.##..#.##', '####.####', '#########', '---------'],
+};
+function icon(ctx, rows, x, y, c, a = 1) {
+  const h = rows.length, w = rows[0].length, x0 = Math.round(x) - Math.floor(w / 2), y0 = Math.round(y) - Math.floor(h / 2);
+  rows.forEach((row, j) => { for (let i = 0; i < w; i++) { const ch = row[i]; if (ch === '.') continue; rect(ctx, ch === '+' ? mix(c, [255, 255, 255], 0.55) : ch === '-' ? [4, 8, 10] : c, x0 + i, y0 + j, 1, 1, a); } });
 }
-function portIcon(ctx, x, y, c = PORT_C, a = 1) {
-  // a station: a square with its slot
-  x = Math.round(x); y = Math.round(y);
-  rect(ctx, c, x - 2, y - 2, 5, 5, a); rect(ctx, [4, 8, 10], x - 1, y, 3, 1, a);
-}
+function roof(ctx, x, y, c = SETTLE_C, a = 1) { icon(ctx, PORT_ICONS.settlement, x, y, c, a); }
+/** A station's icon, by its type (the drum's when it hasn't one). */
+function portIcon(ctx, x, y, c = PORT_C, a = 1, type = 'drum') { icon(ctx, PORT_ICONS[type] || PORT_ICONS.drum, x, y, c, a); }
 function corners(ctx, x, y, s, c) {
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, c, x + dx * s - (dx > 0 ? 1 : 0), y + dy * s, 2, 1); rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? 1 : 0), 1, 2); }
 }
@@ -386,7 +398,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       if (it.b.rings) for (let k = -r - 4; k <= r + 4; k++) px(ctx, [200, 185, 160], x + k, y + Math.round(k * 0.18), Math.abs(k) <= r ? 0.9 : 0.7);
       if (it.landable) landRing(ctx, x, y, r, it.kind === 'moon' ? 0.65 : 0.9, it.kind === 'moon');
       if (it.populated) peopleRing(ctx, x, y, r + (it.landable ? 2 : 0), FACTION_C[it.faction] || [200, 200, 200], t + it.col);
-    } else if (it.kind === 'station') portIcon(ctx, x, y);
+    } else if (it.kind === 'station') portIcon(ctx, x, y, PORT_C, 1, scene.station && scene.station.type);
     else if (it.kind === 'settlement') roof(ctx, x, y);
   }
   // names: each world's (its letter) over it; each moon's and port's beside it
@@ -438,7 +450,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   const key = (draw, label) => { draw(lx + 4, ly + 2); text(ctx, label, lx + 11, ly, DIM); lx += textWidth(label) + 18; };
   key((x, y) => { for (let k = 0; k < 16; k++) { const q = (k / 16) * Math.PI * 2; if (Math.abs(q - Math.PI / 2) > 0.4) px(ctx, LAND_C, x + Math.cos(q) * 3, y + Math.sin(q) * 3); } px(ctx, LAND_C, x, y + 4); }, 'LANDFALL');
   key((x, y) => { for (let k = 0; k < 6; k++) { const q = t * 0.9 + (k * Math.PI) / 3; rect(ctx, [200, 200, 200], Math.round(x + Math.cos(q) * 3.5), Math.round(y + Math.sin(q) * 3.5), 1, 1); } }, 'PEOPLE');
-  key((x, y) => portIcon(ctx, x, y), 'STATION');
+  key((x, y) => portIcon(ctx, x, y, PORT_C, 1, scene.station && scene.station.type), 'STATION');
   // the pick, in the panel
   box(ctx, 214 + SX, 14, 102, H - 30);
   if (sel) {
@@ -525,8 +537,8 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     const rad = Math.hypot(st.off[0], st.off[1]);
     rings.push({ pts: circle(rad, st.off[2]), c: [200, 210, 220], a: 0.45 });
     const q = toScreen(st.off);
-    (q.z < 0 ? behind : front).push(() => { if (!hidden(q)) portIcon(ctx, q.x, q.y); });
-    if (!hidden(q)) label(String(st.name).toUpperCase().slice(0, 18), q.x + 5, q.y - 2, target === 'station' ? AMBER : [190, 200, 196], true);
+    (q.z < 0 ? behind : front).push(() => { if (!hidden(q)) portIcon(ctx, q.x, q.y, PORT_C, 1, st.type); });
+    if (!hidden(q)) label(String(st.name).toUpperCase().slice(0, 18), q.x + 6, q.y - 2, target === 'station' ? AMBER : [190, 200, 196], true);
     things.push({ id: 'station', kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: 'station', name: st.name, port: true, kind: 'station' } });
   }
   for (const m of moons) {
@@ -564,7 +576,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     const x = Math.round(th.at[0]), y = Math.round(th.at[1]);
     roof(ctx, x, y - 4);
     rect(ctx, SETTLE_C, x, y, 1, 1);
-    label(String(th.name).toUpperCase().slice(0, 18), x + 5, y - 6, th.id === target ? AMBER : SETTLE_C, true);
+    label(String(th.name).toUpperCase().slice(0, 18), x + 8, y - 6, th.id === target ? AMBER : SETTLE_C, true); // (clear of its icon)
   }
   if (target === b.id) corners(ctx, cx, cy, Rpx + 5, AMBER);
   for (const L of labels) {

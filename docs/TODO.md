@@ -46,7 +46,7 @@ open with what's wrong).
 - [x] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations). *(done, untested)*
 - [ ] The map as a tree: stations orbiting the primary hang south of it; anything orbiting a body that isn't the
       primary stems out to its right; a body's stations come first on its stem, then its bodies.
-- [ ] Station icons by station type (to be drawn), and a settlement icon that looks like a ground settlement.
+- [x] Station icons by station type (to be drawn), and a settlement icon that looks like a ground settlement. *(done, untested)*
 - [ ] More than one station and settlement in a system (now each has one station and one settlement at most).
 
 ### Galaxy map

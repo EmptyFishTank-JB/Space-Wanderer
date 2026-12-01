@@ -77,3 +77,15 @@ test('a world\'s facts, and its size on the chart', () => {
   assert.ok(mapRadius(500, true) >= 1 && mapRadius(500, true) <= 4);
   assert.equal(shortName(scene.sys.name, `${scene.sys.name} c 2`), 'c 2');
 });
+
+test('each station type has its own icon, and a settlement its own, all even rows', async () => {
+  const { PORT_ICONS } = await import('../src/flight/sysmap.js');
+  const { STATION_TYPES } = await import('../src/flight/stationtypes.js');
+  for (const t of Object.keys(STATION_TYPES)) assert.ok(PORT_ICONS[t], `an icon for the ${t}`);
+  assert.ok(PORT_ICONS.settlement);
+  const seen = new Set();
+  for (const [k, rows] of Object.entries(PORT_ICONS)) {
+    assert.ok(rows.every((r) => r.length === rows[0].length && /^[.#+-]+$/.test(r)), k);
+    assert.ok(!seen.has(rows.join('/')), `${k} unlike the rest`); seen.add(rows.join('/'));
+  }
+});

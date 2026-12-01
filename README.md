@@ -565,7 +565,9 @@ pilot:
   a little cradle
 - people, a settlement on it or a station round it: six dots turning round it
   in the faction's color, as on the galaxy map
-- a station: a square with its slot
+- a station: a little picture of its kind (a drum, twin wheels, pylons, a spire, an
+  orb, a cylinder, a rock, a patchwork); a settlement (on a world's own view):
+  domes and a mast on the ground
 - bookmarked: a ribbon; a mission goal: an orange diamond by it; you: a green
   arrow by what you're nearest
 
