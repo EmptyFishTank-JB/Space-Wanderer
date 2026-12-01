@@ -646,11 +646,14 @@ arc as you close on it). Round its left side, mirrored up to eleven, is the
 heat, its percent at the top. Beyond the speed are the power distributor's
 three columns, then your ship as a hologram, seen from behind and above,
 that tips the way you're turning (nose down as you pitch down, banked as you
-roll) and levels out as the turn ends; round it the shield as a holographic
-bubble, brighter the stronger it is, and where it's struck, ripples spreading
-out over it from the spot like drops on still water (red on the hull once the
-shield's down). The shield's percent is over it, the hull's under it; then the
-fuel. Up to the radar's left is the
+roll) and levels out as the turn ends. Three rings round it are the shield's
+strength: the outer fades first as it's depleted, a third each, gradually,
+then the middle, then the inner, and they fill back the other way as it
+recovers. The shield itself shows as a holographic bubble only where you're
+being fired on: the patch a hit struck lights up, and ripples spread out
+over the bubble from the spot like drops on still water (red on the hull once
+the shield's down). The shield's percent is over it, the hull's under it;
+then the fuel. Up to the radar's left is the
 compass, a ball of grid with the target a solid dot ahead or a hollow one
 behind. Then the target itself: a ship, the station, a settlement or a
 canister as an orange hologram turned exactly as it faces you (red for a

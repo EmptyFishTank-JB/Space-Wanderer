@@ -611,7 +611,8 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 ### Your ship's hologram and its shield (2026-12-01)
 
 - The ship's hologram is seen from behind and above and tips with the ship's turning (its pitch, yaw and roll rates), so it leans into a course correction and levels as it ends.
-- The shield is a holographic bubble round it (an ellipsoid a little bigger than the hull, in rings and meridians, brightest at its rim and toward you, fainter as the shield weakens). Each hit is kept in the hull's own frame where it struck (combat.js), and spreads three rings over the bubble from there, one after another, fading as they go; once the shield's down, the hits ripple red.
+- Three rings round it are the shield's strength (shieldRings): the outer fades first, gradually over its third, then the middle, then the inner, and recovering they fill back from the inner.
+- The shield's bubble (an ellipsoid a little bigger than the hull) shows only where you're fired on: each hit is kept in the hull's own frame where it struck (combat.js), the patch of shell round it lights up, and three ripples spread over the bubble from there, one after another, fading as they go; once the shield's down, the hits ripple red.
 
 ### Still to come
 

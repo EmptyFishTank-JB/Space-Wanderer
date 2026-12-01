@@ -149,3 +149,16 @@ test('your hull\'s hologram leans the way you turn and levels as the turn ends; 
   assert.equal(me.hits.length, 1);
   assert.ok(me.hits[0].dir[1] > 0.99 && me.hits[0].shield, 'from starboard, on the shield');
 });
+
+test('the shield\'s three rings: the outer fades first, gradually, then the middle, then the inner; and back', async () => {
+  const { shieldRings } = await import('../src/flight/hud.js');
+  assert.deepEqual(shieldRings(1), [1, 1, 1]);
+  const r = shieldRings(0.85);
+  assert.ok(r[0] === 1 && r[1] === 1 && r[2] > 0.4 && r[2] < 0.7, `the outer part faded: ${r}`);
+  assert.deepEqual(shieldRings(2 / 3).map((x) => Math.round(x * 100) / 100), [1, 1, 0]);
+  const m = shieldRings(0.5);
+  assert.ok(m[0] === 1 && m[1] > 0.4 && m[1] < 0.6 && m[2] === 0, `then the middle: ${m}`);
+  assert.deepEqual(shieldRings(0), [0, 0, 0]);
+  // recovering is the same rings the other way: the inner fills first
+  assert.ok(shieldRings(0.2)[0] > 0.5 && shieldRings(0.2)[1] === 0);
+});

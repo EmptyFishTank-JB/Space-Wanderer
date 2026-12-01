@@ -252,6 +252,11 @@ export function ownTilt(rot = [0, 0, 0], rates = [1, 1, 1]) {
   by(f, -k(2, 0.65)); // roll: about its nose, as it is now
   return { f, r, u };
 }
+/**
+ * The shield's three rings, inner to outer, each how lit (0..1): the outer one fades first as the shield's depleted, a
+ * third of it each, gradually, then the middle, then the inner; recovering, they fill again the other way.
+ */
+export const shieldRings = (shield) => [0, 1, 2].map((k) => clamp01(clamp01(shield) * 3 - k));
 const shellOf = new Map();
 /** The shield's shape round a hull: an ellipsoid a little bigger than it, along its f, r, u (the mesh's own units). */
 function shieldShell(id, polys) {
@@ -264,9 +269,10 @@ function shieldShell(id, polys) {
   return s;
 }
 /**
- * The shield as a hologram round the hull (drawn at ox, oy with the hull's projection P = cv.holo): its shell in rings
- * and meridians, brighter for a stronger shield and on the side toward you; and where it's struck, ripples spreading
- * out over it from the spot, ring after ring, like drops on still water. hits: [{ age (s), dir (its own frame), shield }].
+ * Where the shield's being struck, as a hologram round the hull (drawn at ox, oy with the hull's projection P =
+ * cv.holo): the patch of the shell each hit lit, and ripples spreading out over it from the spot, ring after ring,
+ * like drops on still water (red on the hull once the shield's down). How strong the shield is, the three rings tell
+ * (shieldRings). hits: [{ age (s), dir (its own frame), shield }].
  */
 function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t) {
   const [ax, ay, az] = shell;
@@ -277,12 +283,20 @@ function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t) {
     return [ox + w / 2 + X * P.sc, oy + h / 2 - Y * P.sc, -D / Math.max(ax, ay, az)];
   };
   const onShell = (d) => { const s = 1 / Math.hypot(d[0] / ax, d[1] / ay, d[2] / az); return [d[0] * s, d[1] * s, d[2] * s]; };
-  if (strength > 0.01) {
-    const a0 = 0.15 + 0.55 * strength, col = [170, 225, 255];
-    // (each point brighter toward you, and brightest at the rim, where the shell curves away: a bubble's edge)
-    const lit = (q, k) => a0 * k * (0.3 + 0.5 * Math.max(0, q[2] * 0.5 + 0.5) + 0.6 * Math.max(0, 1 - Math.abs(q[2]) * 3));
-    for (const ph of [0.55, 1.05, 1.57, 2.1, 2.6]) for (let i = 0; i < 40; i++) { const th = (i / 40) * Math.PI * 2, q = toS([ax * Math.cos(ph), ay * Math.sin(ph) * Math.cos(th), az * Math.sin(ph) * Math.sin(th)]); px(ctx, col, q[0], q[1], Math.min(1, lit(q, 1))); }
-    for (let m = 0; m < 8; m++) { const th = (m / 8) * Math.PI * 2; for (let i = 1; i < 24; i++) { const ph = (i / 24) * Math.PI, q = toS([ax * Math.cos(ph), ay * Math.sin(ph) * Math.cos(th), az * Math.sin(ph) * Math.sin(th)]); px(ctx, col, q[0], q[1], Math.min(1, lit(q, 0.75))); } }
+  // the bubble shows only where you're being fired on: round each hit, the patch of shell it struck lights up (in its
+  // rings and meridians, fading with the distance from the spot and as the hit ages), and the ripples spread from it
+  const grid = [];
+  for (const ph of [0.35, 0.7, 1.05, 1.4, 1.75, 2.1, 2.45, 2.8]) for (let i = 0; i < 40; i++) { const th = (i / 40) * Math.PI * 2; grid.push([Math.cos(ph), Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th)]); }
+  for (let m = 0; m < 10; m++) { const th = (m / 10) * Math.PI * 2; for (let i = 1; i < 28; i++) { const ph = (i / 28) * Math.PI; grid.push([Math.cos(ph), Math.sin(ph) * Math.cos(th), Math.sin(ph) * Math.sin(th)]); } }
+  for (const hit of hits || []) {
+    if (hit.age > 1.6) continue;
+    const d = v3.norm(hit.dir), col = hit.shield ? [170, 225, 255] : [255, 120, 90], fade = 1 - hit.age / 1.6;
+    for (const g of grid) {
+      const ang = Math.acos(Math.max(-1, Math.min(1, g[0] * d[0] + g[1] * d[1] + g[2] * d[2])));
+      if (ang > 1.15) continue;
+      const q = toS([g[0] * ax, g[1] * ay, g[2] * az]);
+      px(ctx, col, q[0], q[1], fade * (1 - ang / 1.15) * (0.45 + 0.55 * Math.max(0, q[2] * 0.5 + 0.5)));
+    }
   }
   for (const hit of hits || []) {
     if (hit.age > 1.6) continue;
@@ -464,7 +478,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     x += 46;
   }
   // ── the ship as a hologram, ringed by its shields; the hull under it ──
-  const big = W - x >= 90, hw = big ? 60 : 40, hh = big ? 38 : 26, hx = x, hy = H - hh - 8; // (bigger where the layer has the room)
+  const big = W - x >= 90, hw = big ? 60 : 40, hh = big ? 36 : 24, hx = x, hy = H - hh - 13; // (bigger where the layer has the room; clear of the hull's percent under the rings)
   ctx.fillStyle = 'rgba(0,10,24,0.5)'; ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 1, hh / 2, 0, 0, Math.PI * 2); ctx.fill();
   // your hull, seen from behind and above, tipped the way it's turning (and level again as the turn ends); the shield
   // round it as it is, struck where it's struck
@@ -476,7 +490,12 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     ctx.drawImage(cv, ix, iy);
     if (cv.holo) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
   }
-  { const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 7, shield <= 0 ? RED : BLUE); }
+  // the shield's strength: three rings round it, the outer fading first as it's depleted, filling back from the inner
+  shieldRings(shield).forEach((lv, k) => {
+    ctx.strokeStyle = lv > 0 ? css(BLUE, 0.12 + 0.78 * lv) : css(RED, 0.18); ctx.lineWidth = 1;
+    ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, 0, 0, Math.PI * 2); ctx.stroke();
+  });
+  { const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 11, shield <= 0 ? RED : BLUE); }
   const hl = `${Math.round(clamp01(c.hull ?? 1) * 100)}%`;
   text(ctx, hl, Math.round(hx + hw / 2 - textWidth(hl) / 2), H - 7, (c.hull ?? 1) < 0.3 ? RED : (c.hull ?? 1) < 0.6 ? AMBER : GREEN);
   x = hx + hw + 10;
