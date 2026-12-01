@@ -2,7 +2,7 @@
 // speed and the throttle, the target with its brackets and the nav compass,
 // the scanner, altitude and vertical speed over a world, the docking pad, and
 // the messages. Retro and small, in the cameras' own pixel font.
-import { rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js';
+import { rect, text, textWidth, line, px, css, clamp01, sep } from '../render/gfx.js';
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
@@ -833,8 +833,8 @@ export function drawHud(ctx, o) {
   }
   if (o.help) {
     const help = o.help;
-    const hw = Math.max(...help.map(textWidth)) + 8;
+    const hw = Math.max(...help.map((s) => textWidth(sep(s)))) + 8;
     box(ctx, W / 2 - hw / 2, 22, hw, help.length * 8 + 4);
-    help.forEach((s, i) => text(ctx, s, W / 2 - textWidth(s) / 2, 25 + i * 8, [200, 220, 210]));
+    help.forEach((s, i) => text(ctx, sep(s), W / 2 - textWidth(sep(s)) / 2, 25 + i * 8, [200, 220, 210]));
   }
 }

@@ -151,4 +151,6 @@ export function text(ctx, str, x, y, c, a = 1) {
   return cx;
 }
 const r0 = (w) => w.rows[0].length + 1;
+/** A line of hints with its items set apart: where two spaces ran them together, a dot between. */
+export const sep = (str) => String(str).replace(/ {2,}/g, ' · ');
 export const textWidth = (str) => { let n = 0; for (const ch of String(str)) n += glyphW(ch); return n - 1; };

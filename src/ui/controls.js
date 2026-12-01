@@ -13,7 +13,7 @@
 // combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
 import { backdrop } from '../render/ui.js';
 import { pad, BTN } from './gamepad.js';
-import { W, H, rect, text, textWidth, disc } from '../render/gfx.js';
+import { W, H, rect, text, textWidth, disc, sep } from '../render/gfx.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -397,7 +397,7 @@ export function helpFor(kind, tail = [], width = 62, rename = {}) {
   }
   items.push(...tail);
   const lines = [];
-  for (const it of items) { const l = lines[lines.length - 1]; if (l != null && l.length + 2 + it.length <= width) lines[lines.length - 1] = `${l}  ${it}`; else lines.push(it); }
+  for (const it of items) { const l = lines[lines.length - 1]; if (l != null && l.length + 3 + it.length <= width) lines[lines.length - 1] = `${l} · ${it}`; else lines.push(it); } // (each item set apart by a dot)
   return lines;
 }
 
@@ -571,7 +571,7 @@ export function drawControls(ctx, ui, now) {
   const help = ui.wait
     ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : ui.wait.slot >= 2 ? (ui.wait.shift ? 'NOW A KEY FOR SHIFT+IT, OR SHIFT AGAIN FOR SHIFT ALONE  (ESC CANCELS)' : 'PRESS A KEY (SHIFT, THEN A KEY, FOR SHIFT+IT)  (ESC CANCELS)') : 'PRESS A BUTTON; FOR A COMBO HOLD ONE OR TWO, THEN PRESS')
     : `${nm(B.A)}/ENTER CHANGE  ${nm(B.BACK)}/DEL CLEAR  ${nm(B.Y)} DEFAULT  ${nm(B.X)} INVERT  ${nm(B.LB)} ${nm(B.RB)}/Q E PAGE  ${nm(B.B)} CLOSE`;
-  text(ctx, help, Math.max(2, (W - textWidth(help)) / 2), H - 10, ui.wait ? AMBER : DIM);
+  text(ctx, sep(help), Math.max(2, (W - textWidth(sep(help))) / 2), H - 10, ui.wait ? AMBER : DIM);
   // a binding in use elsewhere: take it anyway (both keep it, shown in red), or not
   if (ui.confirm) {
     const q = ui.confirm, what = q.slot < 2 ? bindLabel(q.v) : keyLabel(q.v);

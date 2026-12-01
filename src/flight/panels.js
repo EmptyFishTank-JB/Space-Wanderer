@@ -5,7 +5,7 @@
 // record, and launching). The system map has its own module (sysmap.js).
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
-import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01 } from '../render/gfx.js';
+import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep } from '../render/gfx.js';
 const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be given the whole layer's
 import { PARLEY } from '../aliens/tongue.js';
 import { drawBody } from '../render/celestial.js';
@@ -138,7 +138,7 @@ export function drawLeft(ctx, L, ui) {
       }
     }
   }
-  text(ctx, L.hint || 'Q/E TABS  ENTER TARGET  1 CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, sep(L.hint || 'Q/E TABS  ENTER TARGET  1 CLOSE'), x + 4, y + h - 9, DIM);
 }
 
 /**
@@ -185,7 +185,7 @@ export function drawRight(ctx, R, ui) {
       text(ctx, v, x + w - textWidth(v) - 4, yy, f.on === true ? GREEN : f.on === false ? DIM : AMBER);
     });
   }
-  text(ctx, R.hint || 'Q/E TABS  ENTER CHOOSE  4 CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, sep(R.hint || 'Q/E TABS  ENTER CHOOSE  4 CLOSE'), x + 4, y + h - 9, DIM);
 }
 
 // ───────── the comms panel (X+D-UP) and the role panel (X+D-DOWN), between the two side panels ─────────
@@ -217,7 +217,7 @@ export function drawComms(ctx, C, ui) {
     else text(ctx, l.l, x + 4, yy, WHITE);
   });
   if (!C.log.length) text(ctx, 'NOTHING HEARD YET', x + 4, y + 16, DIM);
-  text(ctx, C.hint || 'UP/DOWN SCROLL  M CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, sep(C.hint || 'UP/DOWN SCROLL  M CLOSE'), x + 4, y + h - 9, DIM);
 }
 /**
  * The role panel: the helm's duties (launch, a pad, the docking computer, the gear, the scoop), the crew and what
@@ -251,7 +251,7 @@ export function drawRole(ctx, R, ui) {
     if (!R.vehicles.length) text(ctx, 'NO VEHICLE BAY IN THIS SHIP', x + 4, y + 16, DIM);
     if (it) wrap(it.text.toUpperCase(), 52).slice(0, 4).forEach((l, i) => text(ctx, l, x + 4, y + h - 39 + i * 7, DIM));
   }
-  text(ctx, R.hint || 'Q/E TABS  ENTER CHOOSE  SHIFT+C CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, sep(R.hint || 'Q/E TABS  ENTER CHOOSE  SHIFT+C CLOSE'), x + 4, y + h - 9, DIM);
 }
 
 // ───────── the navigation list ─────────
@@ -279,7 +279,7 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
     text(ctx, d, x + w - textWidth(d) - 4, yy, on ? WHITE : DIM);
   }
   if (!entries.length) text(ctx, 'NOTHING IN RANGE', x + 6, y + 16, DIM);
-  text(ctx, ui.hint || 'UP/DOWN SELECT  ENTER TARGET  SHIFT+B MARK  1 CLOSE', x + 4, y + h - 9, DIM);
+  text(ctx, sep(ui.hint || 'UP/DOWN SELECT  ENTER TARGET  SHIFT+B MARK  1 CLOSE'), x + 4, y + h - 9, DIM);
 }
 
 // ───────── the system map ─────────
@@ -460,7 +460,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || mid(a) - mid(b));
   let shown = 0;
   for (const s of named) {
-    const isSel = s === sel, isJump = s === J, label = s.name.split(' ')[0].toUpperCase().slice(0, 8), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
+    const isSel = s === sel, isJump = s === J, label = s.name.toUpperCase(), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
     if (!isSel && !isJump && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
     text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90]);
@@ -469,7 +469,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const drawnIds = new Set(gal.stars.filter((s) => s.at).map((s) => s.id));
   for (const m of marked.values()) {
     if (!m.at || drawnIds.has(m.sys)) continue;
-    const label = String(m.name).split(' ')[0].toUpperCase().slice(0, 8), b = [m.at[0] + 4, m.at[1] - 3, textWidth(label) + 1, 7];
+    const label = String(m.name).toUpperCase(), b = [m.at[0] + 4, m.at[1] - 3, textWidth(label) + 1, 7];
     if (!free(b)) continue;
     boxes.push(b);
     text(ctx, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
@@ -506,7 +506,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (gal.filter && !gal.fp && !gal.bm && !gal.rs) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
   const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK, HOLD IT AGAIN: ROUTE  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
-  lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
+  lines.forEach((l, i) => text(ctx, sep(l), 4, H - 15 + i * 7, DIM));
 }
 
 /**
@@ -565,7 +565,7 @@ function drawRouteSettings(ctx, rs, SX = 0, H = H0) {
     if (P.error) wrap(P.error.toUpperCase(), 23).slice(0, 3).forEach((l) => { text(ctx, l, x, y, RED); y += 7; });
     else for (const [k, v] of [['JUMPS', `${P.jumps}`], ['DISTANCE', `${P.ly < 10 ? P.ly.toFixed(1) : Math.round(P.ly).toLocaleString('en-US')} LY`], ['FUEL', P.fuel < 0.01 ? 'UNDER 1% OF A TANK' : `${Math.round(P.fuel * 100)}% OF A TANK`]]) { text(ctx, k, x, y, DIM); text(ctx, v, xr - textWidth(v), y, AMBER); y += 7; }
   }
-  (rs.hints || []).forEach((l, i) => text(ctx, l, x, H - 32 + i * 7, DIM));
+  (rs.hints || []).forEach((l, i) => text(ctx, sep(l), x, H - 32 + i * 7, DIM));
 }
 
 /**
@@ -615,7 +615,7 @@ function drawFilters(ctx, fp, shown, SX = 0, H = H0) {
     }
     fp.boxes.push(box);
   }
-  (fp.hints || []).forEach((l, i) => text(ctx, l, x, H - 32 + i * 7, DIM));
+  (fp.hints || []).forEach((l, i) => text(ctx, sep(l), x, H - 32 + i * 7, DIM));
 }
 
 // ───────── the full-spectrum scanner ─────────
@@ -654,7 +654,7 @@ export function drawFss(ctx, F) {
   }
   const nx = Math.round(bx + F.tune * bw);
   rect(ctx, WHITE, nx, by - 18, 1, 24, 0.9); rect(ctx, WHITE, nx - 2, by - 19, 5, 1);
-  text(ctx, F.hint, 4, H - 9, DIM);
+  text(ctx, sep(F.hint), 4, H - 9, DIM);
 }
 
 /** The bookmark list, in the galaxy map's panel: bm { list (from bookmarkList), sel, hints }. */
@@ -674,7 +674,7 @@ function drawBookmarks(ctx, bm, SX = 0, H = H0) {
     text(ctx, cut(where.toUpperCase(), b.id ? 23 : 23), x + 5, y + 7, DIM);
   }
   if (list.length > rows) text(ctx, `${sel + 1}/${list.length}`, 312 + SX - textWidth(`${sel + 1}/${list.length}`), 18, DIM);
-  (bm.hints || ['ENTER GO  DEL TAKE OFF', 'M CLOSE']).forEach((l, i) => text(ctx, l, x, H - 32 + i * 7, DIM));
+  (bm.hints || ['ENTER GO  DEL TAKE OFF', 'M CLOSE']).forEach((l, i) => text(ctx, sep(l), x, H - 32 + i * 7, DIM));
 }
 
 // ───────── a port's services ─────────
@@ -841,7 +841,7 @@ export function drawServices(ctx, svc, ui) {
         wrap(T.text, 36).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 119 + i * 7, DIM));
       }
       const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT OUTRIGHT (AGAIN TO BE SURE)' : it.kind === 'plan' ? 'ENTER BUY IT ON THE PLAN (AGAIN TO BE SURE)' : it.kind === 'pay' ? 'ENTER PAY ALL YOU CAN (AGAIN TO BE SURE)' : T && T.id === 'survey' ? 'ENTER FLY IT INSTEAD' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)';
-      text(ctx, ui.focus === 'list' ? hint : 'ENTER OR RIGHT: THE SHIPYARD', X, Y + 136, AMBER);
+      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: THE SHIPYARD', X, Y + 136, AMBER);
     }
   } else if (tab === 'CREW') {
     // svc.crew: { rows: [{ kind: 'mine' | 'hire', rec, label, right, col }], berths, aboard }; null at a settlement
@@ -859,7 +859,7 @@ export function drawServices(ctx, svc, ui) {
         text(ctx, it.kind === 'hire' ? `SIGNS ON FOR ${R.fee.toLocaleString('en-US')} CR, THEN TAKES ${R.share}%` : `TAKES ${R.share}% OF WHAT YOU EARN`, X, Y + 112, WHITE);
       }
       const hint = !it ? '' : it.kind === 'hire' ? 'ENTER SIGN THEM ON (AGAIN TO BE SURE)' : 'DEL LET THEM GO (AGAIN TO BE SURE)';
-      text(ctx, ui.focus === 'list' ? hint : 'ENTER OR RIGHT: THE CREW LOUNGE', X, Y + 136, AMBER);
+      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: THE CREW LOUNGE', X, Y + 136, AMBER);
     }
   } else if (tab === 'REFUEL') {
     const c = fuelCost(profile, svc.fuelK);
@@ -924,7 +924,7 @@ export function drawOptions(ctx, o) {
     } else if (v) text(ctx, v, x + w - 10 - textWidth(v), yy, on ? WHITE : AMBER);
     return box;
   });
-  const note = o.sel === 3 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 2 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 1 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : 'LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK';
+  const note = o.sel === 3 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 2 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 1 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
   text(ctx, note, x + 8, y + h - 9, DIM);
   return boxes;
 }

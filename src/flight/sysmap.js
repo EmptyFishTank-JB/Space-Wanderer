@@ -18,7 +18,7 @@
 //
 // The map's first look is kept as the other view: the orrery, the system from
 // above on a log scale (drawOrrery); the pilot switches between the two.
-import { rect, text, textWidth, px, line, mix, hex, clamp01, hash } from '../render/gfx.js';
+import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep } from '../render/gfx.js';
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid } from './world3d.js';
@@ -412,7 +412,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
     map.describe(sel).forEach((l, i) => { for (const s of wrap(l, 24)) { if (yy > H - 26) return; text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
     if (sel.b && sel.kind !== 'star' && sel.kind !== 'companion' && yy < H - 30) text(ctx, map.zoomKey ? `${map.zoomKey}: ZOOM IN` : 'SPACE: ZOOM IN', 218 + SX, H - 24, LAND_C);
   }
-  text(ctx, map.hint || 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE', 4, H - 9, DIM);
+  text(ctx, sep(map.hint || 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE'), 4, H - 9, DIM);
   return items;
 }
 
@@ -580,7 +580,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     (map.describe ? map.describe(pick.item) : [pick.name]).forEach((l, i) => { for (const s2 of wrap(l, 24)) { if (yy > H - 34) return; text(ctx, s2.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
     if (pick.kind === 'moon') text(ctx, `${map.zoomKey || 'SPACE'}: ZOOM TO IT`, 218 + SX, H - 24, LAND_C);
   }
-  text(ctx, map.hint || 'DRAG OR WASD TURN  Q/E PICK  WHEEL ZOOM  ENTER TARGET  ESC BACK', 4, H - 9, DIM);
+  text(ctx, sep(map.hint || 'DRAG OR WASD TURN  Q/E PICK  WHEEL ZOOM  ENTER TARGET  ESC BACK'), 4, H - 9, DIM);
   return things;
 }
 
@@ -661,6 +661,6 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
     let yy = 18;
     lines.forEach((l, i) => { for (const s of wrap(l, 24)) { text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
   }
-  text(ctx, map.hint || 'UP/DOWN SELECT  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)', 4, H - 8, DIM);
+  text(ctx, sep(map.hint || 'UP/DOWN SELECT  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)'), 4, H - 8, DIM);
   return items;
 }
