@@ -19,6 +19,57 @@ Newest requests near the top of each section. (Finished work is written up in `d
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
 
+## Requested (the latest list)
+
+### Controls
+- [ ] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim).
+- [ ] **The sticks' buttons as modifiers, like A/B/X/Y held.** LS held shows the A/B/X/Y functions on screen; RS
+      held shows the D-pad functions. LS also works with the D-pad for players who don't mind reaching over. While
+      a stick is held, A/B/X/Y take the D-pad's place in the middle, and the D-pad's functions show as single
+      direction buttons farther out, clear of them. Every overlay a modifier brings up is translucent. Clicked and
+      let go, each stick button still does its own job; held, it doesn't (as A/B/X/Y behave now).
+
+### HUD
+- [ ] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way.
+- [ ] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north).
+- [ ] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
+      ships and stations).
+- [ ] Name the star ("Achebe A"), never "the star".
+- [ ] Messages from the middle of the screen move to the upper left, clear of the modifier overlays.
+- [ ] A meter like the supercruise drop's when coming up on a star's drop radius.
+- [ ] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do.
+
+### System map
+- [ ] Stars pixelated like the planets and moons, with their own texture showing.
+- [ ] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations).
+- [ ] The map as a tree: stations orbiting the primary hang south of it; anything orbiting a body that isn't the
+      primary stems out to its right; a body's stations come first on its stem, then its bodies.
+- [ ] Station icons by station type (to be drawn), and a settlement icon that looks like a ground settlement.
+- [ ] More than one station and settlement in a system (now each has one station and one settlement at most).
+
+### Galaxy map
+- [ ] The plotted route updates as you travel: jumps made shown as a gray dashed line back to where the route was
+      plotted from; the jumps left solid, turning dashed past where the fuel runs out (if none is scooped on the
+      way).
+- [ ] **A finite galaxy, the Milky Way's real size:** its real diameter and thickness, Sagittarius A* (a
+      supermassive black hole) at its center, real star data and well known systems where they really are (Sol,
+      Betelgeuse, Polaris and more), with real body sizes, rings and belts (and the Oort cloud). No endless
+      faction spheres.
+
+### Systems and exploration
+- [ ] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
+      missions too) and more, seen in supercruise and within some range in normal space.
+- [ ] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
+      the system. Surface detail later, with a specialized module.
+- [ ] Constellations: faint lines and names on the sky while flying in a system.
+
+### Graphics
+- [ ] Higher resolutions and graphics settings with presets: bloom, upscalers (DLSS, FSR, XeSS), refresh rate and
+      VSync, global illumination, volumetric lighting, fog, ray tracing where there is any, depth of field, motion
+      blur, anti-aliasing and post-processing. (Most of these need the picture drawn on the GPU, by WebGL or
+      WebGPU in the browser, instead of the software rasterizer.)
+- [ ] Planet surface textures less repetitive; rocks with real surfaces.
+
 ## Waiting on a decision
 
 - [ ] **The Latchwing's role:** stay a salvage tender (as built: the recovery jaw, the bay's gantry and clamps, the
