@@ -133,8 +133,10 @@ distance, moving along their orbits and turning on their axes, textured fixed
 to their own surfaces. Supercruise feels nothing like normal space. The drive
 charges, then you are always moving. How fast you can go depends on how deep
 you are in a gravity well, the speed builds and falls away exponentially, and
-the ship turns like a liner. Drop out (`J`) near the station and you are a
-few km off its slot. The station is an eight-sided drum turning on its axis,
+the ship turns like a liner. Supercruise slows as you near the station, and
+within 25 km (under 12 km/s) the HUD shows SAFE DROP: drop out (`J`) there and
+you stay at that distance, facing the station (never inside its structure:
+come in closer and the drive drops you just outside it). The station is an eight-sided drum turning on its axis,
 and its slot turns with it: roll to match it, fly the tunnel, and set down on
 the pad you were given in the lit hangar you could see through the slot. It is
 textured in pixel art, inside and out: hull plating with seams, vents, hatches
@@ -423,7 +425,7 @@ means hold X, press D-down.
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
 | B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off |
-| RS+D-LEFT, RS+D-UP | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
+| RS+D-LEFT, RS+D-UP | request docking (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
 | RS click | free look (in the chase view, round the ship's middle); again to look ahead |
@@ -515,7 +517,7 @@ roll.
 You can take over at any point, in or out: press `Y` (D-pad down on a
 controller), or take the stick (a firm push on pitch, yaw or roll held for a
 moment). The computer stays off for the rest of that approach; `Y` again, or
-asking for a pad again (`G`), hands it back. Fly it yourself and
+requesting docking again (`G`), hands it back. Fly it yourself and
 the station helps you judge the distance:
 - a corridor of beacons running in toward the slot every 250 m out to 3 km,
   turning with it, green to the left and red to the right
@@ -1003,7 +1005,7 @@ their own.
 | `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
 | `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
 | `K` | hyperspace jump only (again to cancel the charge) | |
-| `B` | ask the station (within 8 km), or the settlement below, for a pad; the skiff: dock under the ship's bay | stow, at the ship's lift |
+| `B` | request docking: the station (within 8 km), or the settlement below; the skiff: dock under the ship's bay | stow, at the ship's lift |
 | `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
 | `T`, right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
 | `G`, `Shift`+`G` | next, previous target | next target |

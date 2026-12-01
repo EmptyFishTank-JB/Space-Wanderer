@@ -37,9 +37,10 @@ export const HYPER_S = 10;
 export const jumpFuel = (d) => (8 * Math.min(1, d / JUMP_RANGE_LY) ** 2.45) / TANK_T;
 // scooping: in the zone round a scoopable star (3.5 radii in), fuel comes in faster the deeper you go, and so does the heat
 const SCOOP_OUT = 3.5, SCOOP_IN = 1.3, SCOOP_MAX = 0.012, HEAT_IN = 0.055, COOL = 0.03;
-const DROP_KM = 1500; // near the station at under this distance and 1000 km/s: a safe drop
-const SAFE_DROP_KMS = 1000;
-const SAFE_DROP_OFF = 6; // km: how far off the station a safe drop leaves you (nearer, if you were)
+export const DROP_KM = 25; // near the station at under this distance and SAFE_DROP_KMS: a safe drop, where you are
+export const SAFE_DROP_KMS = 12;
+/** The nearest a safe drop leaves you (km): clear of the station's structure, however it's built. */
+export const safeDropMin = (st) => Math.max(4, stationReach(st) + 1.5);
 
 const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; };
 
@@ -175,10 +176,10 @@ export function wellLimit(scene, W) {
   if (scene.station) lim = Math.min(lim, v3.len(v3.sub(W, scene.station.c)) / 3);
   return Math.max(scFloor(scene, W), Math.min(2001 * C_KMS, lim));
 }
-/** The slowest supercruise goes here: 30 km/s in open space, less down a world's well, so you can come in close to it. */
+/** The slowest supercruise goes here: 30 km/s in open space, less down a world's well or near the station, so you can come in close. */
 function scFloor(scene, W) {
-  const near = nearestSurface(scene, W);
-  return Math.min(30, Math.max(0.6, near.d / 5));
+  const near = nearestSurface(scene, W), dst = scene.station ? v3.len(v3.sub(W, scene.station.c)) : Infinity;
+  return Math.min(30, Math.max(0.6, Math.min(near.d, dst) / 5));
 }
 /** The altitude supercruise needs over the nearest world: { body, alt (km), min (km), below }. */
 export function scCeiling(scene, W) {
@@ -327,6 +328,8 @@ export function flyStep(scene, c, input, dt) {
     if (near.body && near.d < dropAltitude(near.body)) {
       dropOut(scene, c, W, near.body.kind === 'star' ? 'Too close to the star: emergency drop' : `Dropped out over ${near.body.name}`);
     }
+    // coming in on the station too close for supercruise: dropped out, clear of it
+    else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < safeDropMin(scene.station)) dropOut(scene, c, W);
     return;
   }
   // ── normal space: thrusters hold the speed the throttle asks for ──
@@ -379,16 +382,16 @@ function dropOut(scene, c, W, why = null) {
   }
   const st = scene.station;
   if (!why && st && v3.len(v3.sub(W, st.c)) < DROP_KM && c.sc < SAFE_DROP_KMS) {
-    // a safe drop: out on the side of the station you came in from (from behind it, behind it: its back to you), a few
-    // km off (or as near as you were, coming in closer), facing it
+    // a safe drop: right where you were (from behind it, behind it: its back to you), never inside its structure, facing it
     const fr = stationFrame(st, scene.t), d0 = v3.len(v3.sub(W, st.c)), away = d0 > 1e-6 ? v3.mul(v3.sub(W, st.c), 1 / d0) : st.axis;
-    const P = v3.add(st.c, v3.mul(away, Math.min(d0, SAFE_DROP_OFF)));
+    const P = v3.add(st.c, v3.mul(away, Math.max(d0, safeDropMin(st))));
     c.fr = { kind: 'star' }; c.p = P;
     const b = ortho(v3.sub(st.c, P), Math.abs(v3.dot(away, fr.u)) < 0.95 ? fr.u : fr.r); c.f = b.f; c.r = b.r; c.u = b.u;
     c.v = v3.mul(c.f, 0.1); c.throttle = 0.35; c.sc = 0;
     rehome(scene, c, frameFor(scene, c, P));
     const behind = v3.dot(away, st.axis) < -0.2;
-    say(c, `Dropped out at ${st.name}${behind ? ', behind it' : ''}. Request docking (within 8 km)`, 5);
+    const dd = Math.max(d0, safeDropMin(st));
+    say(c, `Dropped out ${dd.toFixed(1)} km from ${st.name}${behind ? ', behind it' : ''}. Request docking within 8 km`, 5);
     return;
   }
   const fast = c.sc > 1500;

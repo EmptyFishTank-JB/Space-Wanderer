@@ -6,7 +6,7 @@ import { rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js'
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -511,7 +511,7 @@ export function drawHud(ctx, o) {
     else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, AMBER, qx + ox, qy + oy);
     }
     // a safe drop at the station
-    if (c.mode === 'super' && tg.kind === 'station' && d < 1500 && c.sc < 1000 && Math.sin(t * 6) > -0.3) {
+    if (c.mode === 'super' && tg.kind === 'station' && d < DROP_KM && c.sc < SAFE_DROP_KMS && Math.sin(t * 6) > -0.3) {
       const s3 = 'SAFE DROP: J';
       box(ctx, W / 2 - textWidth(s3) / 2 - 3, H / 2 + 22, textWidth(s3) + 6, 9);
       text(ctx, s3, W / 2 - textWidth(s3) / 2, H / 2 + 24, BLUE);

@@ -13,7 +13,7 @@
 //
 // Ship and skiff: mouse (or arrows) pitch and yaw, A/D roll, W/S throttle, X
 // cut it, Q/E slide, Space/C up and down, Tab boost, L gear, J the frame-shift
-// drive, G ask for a pad (the station, or the settlement below), N/Shift-N
+// drive, G request docking (the station, or the settlement below), N/Shift-N
 // cycle the target, 1 the navigation list, 2 the system map, O orbit lines,
 // Enter a port's services when docked, V the view, H help, Esc leave the seat.
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
@@ -313,8 +313,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
   function unpause() { flying = pauseFrom && (pauseFrom === 'ship' || (session && session[pauseFrom])) ? pauseFrom : null; pauseFrom = null; if (flying === 'ship') seatWalker(); }
   function pauseKey(k) {
-    if (k === 'ArrowUp' || k === 'ArrowLeft') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
-    else if (k === 'ArrowDown' || k === 'ArrowRight') pauseSel = (pauseSel + 1) % PAUSE.length;
+    if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
+    else if (k === 'ArrowDown') pauseSel = (pauseSel + 1) % PAUSE.length;
     else if (k === 'Escape' || k === 'p') unpause();
     else if (k === 'Enter' || k === 'e' || k === ' ') {
       if (pauseSel === 0) unpause();
@@ -1293,7 +1293,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); rearmKit(); }
       else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
     }
-    if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Ask (G), or clear the slot.'); }
+    if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Request docking (G), or clear the slot.'); }
     if (sh.fr.kind !== 'station') session.inside = false;
     missionStep();
     if (now() - savedAt > 5) save();
@@ -2931,8 +2931,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel.kind === 'nav' && (k === 'tabNext' || k === 'tabPrev')) { panel.tab = ((panel.tab || 0) + (k === 'tabNext' ? 1 : LEFT_TABS.length - 1)) % LEFT_TABS.length; panel.sel = 0; return; }
     if (panel.kind === 'nav' && (panel.tab || 0) > 0) {
       const list = panel.entries || [], it = list[panel.sel];
-      if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
+      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
       else if (k === 'Enter' && it && it.id) { if (it.here === false) say('That mission is in another system', 2); else setTarget(it.id); }
       else if (k === 'Escape' || k === '1') panel = null;
       return;
@@ -2940,8 +2940,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel.kind === 'comms') {
       const n = panel.n || 0;
       if (panel.sel == null) panel.sel = n - 1;
-      if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, panel.sel - 1);
-      else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(Math.max(0, n - 1), panel.sel + 1);
+      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, n - 1), panel.sel + 1);
       else if (k === 'Escape') panel = null;
       return;
     }
@@ -2950,11 +2950,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : ROLE_TABS.length - 1)) % ROLE_TABS.length; panel.sel = 0; return; }
       // on the helm's switches, left and right turn them off and on
       if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'HELM' && typeof it.on === 'boolean' && !it.off && ['dockpc', 'gear', 'hatch', 'lights'].includes(it.id)) { if ((k === 'ArrowRight') !== it.on) command(it.id); return; }
-      if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
+      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
       else if (k === 'Escape') panel = null;
       else if (k === 'Enter' && it && ROLE_TABS[t] === 'HELM') {
-        if (it.off) return say(it.id === 'launch' ? 'Already flying: launch is for leaving a pad or the ground' : it.id === 'dock' && session.ship.mode === 'docked' ? 'Docked already' : 'Too far for a pad: come within 8 km of the station, or near the settlement', 2);
+        if (it.off) return say(it.id === 'launch' ? 'Already flying: launch is for leaving a pad or the ground' : it.id === 'dock' && session.ship.mode === 'docked' ? 'Docked already' : 'Too far to request docking: come within 8 km of the station, or near the settlement', 2);
         const id = it.id;
         if (id === 'launch' || id === 'leave') panel = null;
         command(id);
@@ -2974,8 +2974,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         return command(it.id);
       }
       if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'MODULES') { if (it.canSwitch && ((k === 'ArrowRight') !== !!it.on)) panelKey('Enter'); return; }
-      if (k === 'ArrowUp' || k === 'ArrowLeft') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
-      else if (k === 'ArrowDown' || k === 'ArrowRight') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
       else if (k === 'Escape' || k === '4') panel = null;
       else if (k === 'Enter' && it) {
         const sh = session.ship;
@@ -3046,8 +3046,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         return;
       }
       if (k.startsWith('Arrow')) panel.follow = true; // (a pick by the keys: the chart brings it into view)
-      if (mapView() === 'orrery' && (k === 'ArrowUp' || k === 'ArrowLeft')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (mapView() === 'orrery' && (k === 'ArrowDown' || k === 'ArrowRight')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
+      if (mapView() === 'orrery' && (k === 'ArrowUp')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (mapView() === 'orrery' && (k === 'ArrowDown')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
       else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
       else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
       else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8);
@@ -3057,8 +3057,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     }
     if (panel.kind === 'nav' || panel.kind === 'map') {
       const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [];
-      if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
-      else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
+      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
       else if (k === 'Enter' && list[panel.sel]) { if (panel.sysId && panel.sysId !== session.scene.sys.id) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(list[panel.sel].id); }
       else if (k === 'Escape' || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map')) panel = panel.back || null; // from the galaxy map: back to it
       return;
@@ -3415,7 +3415,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (panel.kind === 'map' && !panel.focus && shift && k.startsWith('Arrow')) return; // (held: Shift and the arrows move the chart)
       if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (k === '4' && panel.kind === 'ship')) return panelKey(kk);
       if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_', 'v'].includes(k)) return panelKey(k);
-      // B bookmarks on a system map; Shift+B on the navigation list (B alone still asks for a pad)
+      // B bookmarks on a system map; Shift+B on the navigation list (B alone still requests docking)
       if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
     }
     if (c.kind === 'suit' && keyNames(k, shift).some((n) => keyActions('suit', n).includes('suit.jump'))) { pending.hop = true; return; }

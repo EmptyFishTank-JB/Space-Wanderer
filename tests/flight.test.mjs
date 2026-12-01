@@ -92,7 +92,7 @@ test('supercruise: charge, mass lock, the well limit, a safe drop at the station
   const W2 = toWorld(sc, c.fr, c.p);
   assert.ok(v3.len(v3.sub(W2, st.c)) > 5000, 'twenty seconds out, thousands of km');
   // turn back and come in at the station; drop when it's near and slow enough
-  let dropped = false;
+  let dropped = false, d0 = 0;
   for (let i = 0; i < 4000 && !dropped; i++) {
     sc.t += 0.1;
     const W = toWorld(sc, c.fr, c.p), o = ortho(v3.sub(st.c, W), [0, 0, 1]);
@@ -101,12 +101,12 @@ test('supercruise: charge, mass lock, the well limit, a safe drop at the station
     c.throttle = 0.7;
     flyStep(sc, c, I, 0.1);
     const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c));
-    if (d < 1200 && c.sc < 1000) { flyStep(sc, c, { ...I, sc: true }, 0.1); dropped = true; }
+    if (d < 7.8 && c.sc < 12) { d0 = d; flyStep(sc, c, { ...I, sc: true }, 0.1); dropped = true; }
   }
   assert.ok(dropped, 'came in to the station in supercruise');
   assert.equal(c.mode, 'normal');
   const d = v3.len(v3.sub(toWorld(sc, c.fr, c.p), st.c));
-  assert.ok(d > 5 && d < 7, `a safe drop leaves you a few km off the slot (${d.toFixed(2)} km)`);
+  assert.ok(Math.abs(d - d0) < 0.1, `a safe drop leaves you where you were (${d.toFixed(2)} km, from ${d0.toFixed(2)})`);
   assert.match(requestDocking(sc, c), /cleared for pad/);
   assert.ok(!PARKED.includes(c.dock), 'never a pad someone is parked on');
 });
