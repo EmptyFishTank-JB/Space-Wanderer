@@ -15,3 +15,11 @@ test('the star goes by its system\'s name, the primary " A" where a companion is
   }
   assert.ok(alone && pair, `${alone} alone, ${pair} with a companion`);
 });
+
+test('the reticle: a cross, a dot or none, as the options set it', async () => {
+  const { RETICLES, reticle, setReticle } = await import('../src/flight/hud.js');
+  assert.deepEqual(RETICLES, ['cross', 'dot', 'off']);
+  setReticle('dot'); assert.equal(reticle(), 'dot');
+  setReticle('off'); assert.equal(reticle(), 'off');
+  setReticle('nonsense'); assert.equal(reticle(), 'cross', 'anything else is the cross');
+});

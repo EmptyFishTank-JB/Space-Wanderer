@@ -3,6 +3,14 @@
 // the scanner, altitude and vertical speed over a world, the docking pad, and
 // the messages. Retro and small, in the cameras' own pixel font.
 import { rect, text, textWidth, line, px, css, clamp01, sep, pixelEllipse, pixelEllipseFill } from '../render/gfx.js';
+
+/** The reticle on the ship's boresight, as the options set it ('cross', 'dot' or 'off'), kept in the browser. */
+export const RETICLES = ['cross', 'dot', 'off'];
+const RETICLE_KEY = 'space-wanderer.reticle';
+let reticleStyle = 'cross';
+try { const v = globalThis.localStorage && globalThis.localStorage.getItem(RETICLE_KEY); if (RETICLES.includes(v)) reticleStyle = v; } catch { /* the default */ }
+export const reticle = () => reticleStyle;
+export function setReticle(v) { reticleStyle = RETICLES.includes(v) ? v : 'cross'; try { if (globalThis.localStorage) globalThis.localStorage.setItem(RETICLE_KEY, reticleStyle); } catch { /* fine */ } }
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
@@ -836,7 +844,12 @@ export function drawHud(ctx, o) {
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
   const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };
-  if (bs) { const bx = Math.round(bs.x), by = Math.round(bs.y); rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
+  // (as the options set it: the cross, a dot, or none; the guns' own dots below show either way)
+  if (bs && reticleStyle !== 'off') {
+    const bx = Math.round(bs.x), by = Math.round(bs.y);
+    if (reticleStyle === 'dot') { rect(ctx, [0, 0, 0], bx - 1, by - 1, 3, 3, 0.4); rect(ctx, GREEN, bx, by, 1, 1, 0.95); }
+    else { rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
+  }
   // a kinetic weapon's lead: a small ring where the nose must point for the rounds to meet the target
   if (o.lead) {
     const lx = Math.round(o.lead.x * UK), ly = Math.round(o.lead.y * UK);

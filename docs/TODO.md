@@ -30,7 +30,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
       let go, each stick button still does its own job; held, it doesn't (as A/B/X/Y behave now).
 
 ### HUD
-- [ ] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way.
+- [x] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way.
 - [x] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north).
 - [ ] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
       ships and stations).

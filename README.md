@@ -122,7 +122,9 @@ the panels sit centered over the dimmed view. Options also has **invert Y on
 foot** and **invert Y flying**, separately (each of them also at the top of
 its own page in Controls), **invert X flying** (the ship's yaw from the stick
 and the mouse), and free look's own **invert X** and **invert Y**, which turn
-your head apart from however the ship's aim is set.
+your head apart from however the ship's aim is set. **Reticle** draws the
+boresight as a cross, a dot, or not at all; the guns' own aim dots show
+either way.
 
 ### Flying it yourself
 
