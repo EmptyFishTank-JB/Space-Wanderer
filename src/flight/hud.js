@@ -255,10 +255,10 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       rect(ctx, b.c, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.55);
       px(ctx, b.c, qx, qy, 0.9);
       if (b.kind === 'cargo') { rect(ctx, b.c, qx - 1, top, 3, 1); rect(ctx, b.c, qx, top - 1, 1, 3); } else rect(ctx, b.c, qx - 1, top - 1, 3, 2);
-      // the target's: inside < >, in its color
+      // the target's: inside < >, in its color (each chevron's point turned away from it)
       if (tg && v3.len(v3.sub(b.p, tg.p)) < 0.02) {
         const col = tg.hostile ? RED : AMBER;
-        for (let k = 0; k < 3; k++) { px(ctx, col, qx - 4 - k + 2, top - k, 1); px(ctx, col, qx - 4 - k + 2, top + k, 1); px(ctx, col, qx + 4 + k - 2, top - k, 1); px(ctx, col, qx + 4 + k - 2, top + k, 1); }
+        for (let k = 0; k < 3; k++) { px(ctx, col, qx - 5 + k, top - k, 1); px(ctx, col, qx - 5 + k, top + k, 1); px(ctx, col, qx + 5 - k, top - k, 1); px(ctx, col, qx + 5 - k, top + k, 1); }
       }
     }
   } else text(ctx, 'SC', rcx - 3, rcy - 8, DASH, 0.5);
