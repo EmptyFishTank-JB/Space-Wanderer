@@ -66,6 +66,23 @@ Raise canopy** to inspect the driving position. The bay export includes the
 canopy fixture ID, hinge offset, rotation axis, and opening angle. The editor
 exports the canopy closed regardless of the current preview position.
 
+In **Placement → Rover suspension and entry**, **Deploy to terrain**, then
+select a wheel and change **Terrain at tire** to preview independent contact
+travel. **Lower for access** drops the hull and rear module while the tires stay on
+their contact planes. Select the exterior handle and press **E** in the viewport
+or click **Use exterior handle**. The boarding circuit requires a deployed,
+parked rover and a player outside. It requests the lower stance and open canopy
+and exposes the boarding and drive interlock outputs.
+
+The export includes all six tire and arm fixture IDs, their rover-local pivots
+and limits in meters, and the exterior interaction and access nodes. The shared
+`src/flight/beetle-suspension.js` solver accepts six terrain heights in the
+unscaled model frame. The game adapter can convert contact heights using the
+binding's scale and use the exported outputs to sequence physical motion.
+
+For future ship canopies, use the Beetle's structural frame and individually
+shaped panes as the design reference.
+
 ## Save and hand off to Claude
 
 **Save locally** keeps one draft in the current browser. **Export asset** downloads a ZIP with:

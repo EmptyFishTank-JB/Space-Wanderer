@@ -46,6 +46,16 @@ export const nodeTypes = {
   }, {
     ready: signal('Ready'), deployed: signal('Deployed'), blocked: signal('Blocked'),
   }, { nativeAction: 'rover' }),
+  roverMotion: type('Rover motion context', {}, {
+    parked: signal('Parked'), outside: signal('Player outside'),
+  }, { parked: true, outside: true }),
+  roverAccess: type('Rover boarding and height controller', {
+    power: power(), deployed: signal('On ground'), parked: signal('Parked'), outside: signal('Player outside'),
+    entry: signal('Boarding handle'), lower: signal('Lower stance'),
+  }, {
+    canopy: signal('Canopy open'), lowered: signal('Lowered'), boardReady: signal('Boarding ready'),
+    driveAllowed: signal('Drive allowed'), blocked: signal('Request blocked'),
+  }),
 };
 
 const own = (obj, key) => Object.hasOwn(obj, key) ? obj[key] : undefined;
@@ -340,6 +350,20 @@ function evaluate(node, inputs, latches) {
         outputs: { ready, deployed, blocked }, active: deployed,
         status: deployed ? 'deployed' : blocked ? 'blocked' : ready ? 'ready' : 'stowed',
       };
+    }
+    case 'roverMotion': {
+      const parked = node.config?.parked === true, outside = node.config?.outside === true;
+      return { outputs: { parked, outside }, active: parked, status: parked ? 'parked' : 'moving' };
+    }
+    case 'roverAccess': {
+      const allowed = powered && inputs.deployed && inputs.parked;
+      const canopy = allowed && inputs.outside && inputs.entry;
+      const lowered = allowed && (inputs.lower || canopy);
+      const boardReady = canopy && lowered;
+      const driveAllowed = powered && inputs.deployed && !canopy && !lowered;
+      const blocked = inputs.entry && !boardReady || inputs.lower && !lowered;
+      return { outputs: { canopy, lowered, boardReady, driveAllowed, blocked },
+        active: boardReady || lowered, status: boardReady ? 'board from outside' : lowered ? 'access height' : blocked ? 'blocked' : 'ride height' };
     }
   }
 }

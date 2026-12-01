@@ -1,4 +1,5 @@
-import { bakeGeometry, getTransform } from './model.js';
+import { bakeGeometry, getTransform, partOffsetPosition } from './model.js';
+import { beetleWheels, solveBeetleStance } from '../src/flight/beetle-suspension.js';
 import { getSurface, materialTile, surfaceUV } from './surfaces.js';
 import {
   chamberFaces, deckThresholds, exteriorFaces, fitCanopy, hatchLeaves, partFaces,
@@ -130,7 +131,29 @@ function roomOutward(room,segment) {
   return dot(sub(mid,enclosureCenter(room,0)),n)<0 ? mul(n,-1) : n;
 }
 
-function nativeTravel(geometry,rooms,options) {
+function roverPreview(project, options) {
+  const poses = new Map(), stances = new Map(), openCanopies = new Set(options.openCanopies);
+  const states = options.runtime?.nodes || {};
+  for (const binding of project.geometry.nativeBindings || []) {
+    const rig = binding.suspension;
+    const deployed = states[binding.nodes?.rover]?.outputs?.deployed;
+    if (!rig || !deployed) continue;
+    const access = states[binding.nodes.access]?.outputs;
+    const terrain = options.roverTerrain?.get(binding.id) || [];
+    const stance = solveBeetleStance(terrain.map((height) => height / rig.scale), access?.lowered);
+    stances.set(binding.id, stance);
+    if (access?.canopy) openCanopies.add(binding.canopy.fixture);
+    for (const { index, tire, arm } of rig.wheelStations) {
+      const { center, travel } = stance.wheels[index];
+      const offset = mul(sub(center, beetleWheels[index].center), rig.scale);
+      poses.set(tire, { offset, travel });
+      poses.set(arm, { travel });
+    }
+  }
+  return { poses, stances, openCanopies };
+}
+
+function nativeTravel(geometry,rooms,options,stances) {
   const states=options.runtime?.nodes || {};
   const offsets=new Map();
   for(const binding of geometry.nativeBindings || []) {
@@ -143,7 +166,10 @@ function nativeTravel(geometry,rooms,options) {
     const n=roomOutward(room,hatch.segment);
     const drop=lowered ? -.40 : 0;
     for(const id of binding.liftParts || []) offsets.set(id,[0,0,drop]);
-    for(const id of binding.roverParts || []) offsets.set(id,add(mul(n,deployed ? 4.05 : 0),[0,0,drop]));
+    const ride = (stances.get(binding.id)?.body || 0) * (binding.suspension?.scale || 0);
+    const shift = add(mul(n,deployed ? 4.05 : 0),[0,0,drop + ride]);
+    for(const id of binding.roverParts || []) offsets.set(id,shift);
+    if(binding.access?.interaction) offsets.set(binding.access.interaction,shift);
   }
   return offsets;
 }
@@ -185,12 +211,13 @@ function exhaustFaces({p,d,r}, thrust) {
 }
 
 function compileScene(project, selection, options) {
-  const g = bakeGeometry(project, { openCanopies: options.openCanopies });
+  const rover = roverPreview(project, options);
+  const g = bakeGeometry(project, { openCanopies: rover.openCanopies, roverPoses: rover.poses });
   const rooms = g.rooms || [];
   const rmap = new Map(rooms.map((r)=>[r.id,r]));
   const portals = g.portals || [], windows = g.windows || [];
   const moved = armedResult(project,options.runtime);
-  const nativeOffsets = nativeTravel(g,rmap,options);
+  const nativeOffsets = nativeTravel(g,rmap,options,rover.stances);
   const focused = options.room && options.room !== 'all' ? options.room : null;
   const visible = (room) => !focused || room===focused;
   const refByIndex = [null], indexOf = new Map(), faces = [], anchors = [];
@@ -429,7 +456,21 @@ function compileScene(project, selection, options) {
   for(const a of g.interactions || []) {
     if(!visible(a.room) || !Array.isArray(a.point) || viewAboveDeck(options,rmap.get(a.room)?.floor,deckFloor)) continue;
     const ref={kind:'interactions',id:a.id};
-    anchors.push({ref,point:fit(a.point),tint:'#dcb177',type:'interaction'});
+    anchors.push({ref,point:fit(add(a.point,nativeOffsets.get(a.id) || [0,0,0])),tint:'#dcb177',type:'interaction'});
+  }
+  for (const binding of g.nativeBindings || []) {
+    if (!rover.stances.has(binding.id) || !visible(binding.room)) continue;
+    const terrain = options.roverTerrain?.get(binding.id) || [];
+    const ride = rover.stances.get(binding.id).body * binding.suspension.scale;
+    for (const { index, tire } of binding.suspension.wheelStations) {
+      const ref = { kind: 'interior', id: tire };
+      if (!getTransform(project,ref)) continue;
+      const shift = nativeOffsets.get(tire);
+      const [x,y] = add(partOffsetPosition(project,ref,rover.poses.get(tire).offset),shift);
+      const z = getTransform(project,ref).position[2] + shift[2] - ride - binding.suspension.wheelRadius + (terrain[index] || 0);
+      const support = { box:[x-.18,y-.13,z-.06,x+.18,y+.13,z], material:'graphite', bevel:false };
+      for (const panel of partFaces(support)) addFace(panel,null,{bounds:false});
+    }
   }
   if (!scenePoints.length) for(const part of exterior) scenePoints.push(...boxPoints(part).map(fit));
   for(const a of anchors) index(a.ref);
@@ -439,7 +480,7 @@ function compileScene(project, selection, options) {
   const pointOf=(node)=>{
     if(!node?.ref) return null;
     const p = getTransform(project,node.ref)?.position;
-    return p ? fit(p) : null;
+    return p ? fit(add(p,nativeOffsets.get(node.ref.id) || [0,0,0])) : null;
   };
   for(const link of project.links || []) {
     const from=pointOf(nodeByID.get(link.from)),to=pointOf(nodeByID.get(link.to));
@@ -447,7 +488,7 @@ function compileScene(project, selection, options) {
     const signal=Boolean(options.runtime?.nodes?.[link.from]?.outputs?.[link.output]);
     wires.push({from,to,signal});
   }
-  return {g,faces,refByIndex,indexOf,anchors,wires,points:scenePoints,bounds:measure(scenePoints)};
+  return {g,faces,refByIndex,indexOf,anchors,wires,nativeOffsets,points:scenePoints,bounds:measure(scenePoints)};
 }
 
 function pivotOfFaces(polygons) {
@@ -706,7 +747,8 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     if(!selection || !project) return;
     const trans=getTransform(project,selection);
     if(!trans?.position) return;
-    const center=fitPoint(trans.position,scene.g);
+    const shift=scene.nativeOffsets.get(selection.id) || [0,0,0];
+    const center=fitPoint(add(trans.position,shift),scene.g);
     const centerView=camera.direction(center);
     if(centerView[2]<NEAR) return;
     const a=camera.screen(centerView);
@@ -714,7 +756,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     ctx.lineWidth=1.6;
     for(let axis=0;axis<(view.mode==='deck'?2:3);axis++){
       const base=trans.position.map((x,i)=>i===axis?x+handleLength:x);
-      const where=camera.direction(fitPoint(base,scene.g));
+      const where=camera.direction(fitPoint(add(base,shift),scene.g));
       if(where[2]<NEAR) continue;
       const b=camera.screen(where);
       if(Math.hypot(b[0]-a[0],b[1]-a[1])<9) continue;

@@ -1,7 +1,8 @@
 // The editor keeps its source proposal and the draft transforms separate.
 // Baking produces native, world-space proposal geometry without mutating either.
 import { starterMaterials } from './surfaces.js';
-import { beetleCanopy, beetlePayloadMesh, roverMesh, roverWheelMesh } from '../src/flight/models.js';
+import { beetleArmMesh, beetleCanopy, beetlePayloadMesh, roverMesh, roverWheelMesh } from '../src/flight/models.js';
+import { beetleWheels } from '../src/flight/beetle-suspension.js';
 
 const FORMAT = 'space-wanderer-editor';
 const VERSION = 1;
@@ -445,7 +446,8 @@ export function addItem(project, kind, options = {}) {
       value.room = r.id;
       value.solid = options.solid !== false;
     }
-    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface','roverTire','roverBody','roverPayload','roverCanopy']) {
+    for (const attr of ['bevel','depth','facing','motion','edgeMaterial','shade','solid','texture','textureRef','surface',
+      'roverTire','roverBody','roverPayload','roverCanopy','roverArm','roverWheelIndex','roverHandle']) {
       if (options[attr] !== undefined) value[attr] = clone(options[attr]);
     }
     base = {position:p,rotation:options.rotation,scale:options.scale};
@@ -580,7 +582,7 @@ function warpGeometryPoint(p,g) {
   return [p[0]+s*((r.atDeck ?? r.deck)-(r.perMeter ?? r.rake)*p[2]),p[1]*(1-s*(r.roofTaper || 0)*taper),p[2]];
 }
 
-export function bakeGeometry(project,{shapeOnly=false, openCanopies} = {}) {
+export function bakeGeometry(project,{shapeOnly=false, openCanopies, roverPoses} = {}) {
   const base = project.geometry;
   const g = clone(base);
   const transforms = new Map();
@@ -689,16 +691,23 @@ export function bakeGeometry(project,{shapeOnly=false, openCanopies} = {}) {
       if (kind === 'exterior' && sealedOuter.has(p.id)) next.material = defaultMaterial(project,'graphite');
       const body = next.roverBody;
       const payload = next.roverPayload;
+      const arm = beetleWheels[next.roverArm?.index] && Number.isFinite(next.roverArm.scale) && next.roverArm.scale > 0
+        ? next.roverArm : null;
       const tire = next.roverTire === -1 || next.roverTire === 1;
       const equipped = Number.isFinite(payload?.scale) && payload.scale > 0 && ['cargo', 'passenger', 'lab'].includes(payload.kit);
       const modeled = Number.isFinite(body?.scale) && body.scale > 0 && Number.isFinite(body.z);
       const canopy = Number.isFinite(next.roverCanopy?.scale) && next.roverCanopy.scale > 0;
-      if (next.box && (tire || modeled || equipped || canopy)) {
+      const pose = roverPoses?.get(p.id);
+      if (next.box && (tire || modeled || equipped || canopy || arm)) {
         const panels = tire ? wheelPanels(next.box, next.roverTire)
+          : arm ? roverPanels(beetleArmMesh(arm.index, pose?.travel)
+            .map((face) => ({ ...face, pts: face.pts.map((point) => sub(point, beetleWheels[arm.index].center)) })),
+          next.box, arm.scale, 0, 'orange')
           : canopy ? canopyPanels(next.box, next.roverCanopy.scale, openCanopies?.has(p.id))
           : equipped ? roverPanels(beetlePayloadMesh(payload.kit), next.box, payload.scale, 0, next.material)
           : roverPanels(roverMesh('survey', body.form)
-            .filter((face) => !face.wheel && !(body.separateCanopy && face.tag === 'beetleCanopy')),
+            .filter((face) => !face.wheel && !(body.separateCanopy && face.tag === 'beetleCanopy')
+              && !(body.separateArms && face.tag === 'beetleArm')),
           next.box, body.scale, body.z, next.material);
         const collisionBox = next.solid ? bounds(corners(next.box).map((v) => rounded(t.apply(v)))).flat() : null;
         delete next.box;
@@ -706,6 +715,8 @@ export function bakeGeometry(project,{shapeOnly=false, openCanopies} = {}) {
         delete next.roverBody;
         delete next.roverPayload;
         delete next.roverCanopy;
+        delete next.roverArm;
+        delete next.roverWheelIndex;
         const faces = panels.map(({ tag, vertices, material }, i) => {
           const id = i === 0 ? p.id : unique(p.id + '-panel-' + (i + 1), reserved);
           reserved.add(id);
@@ -713,7 +724,8 @@ export function bakeGeometry(project,{shapeOnly=false, openCanopies} = {}) {
           const collision = i === 0 && collisionBox;
           return { ...next, id, editorId: p.id, depth: 0, solid: Boolean(collision),
             ...(collision ? { collisionBox } : {}),
-            material: coat?.material || finish, vertices: vertices.map((v) => rounded(t.apply(v))) };
+            material: coat?.material || finish, vertices: vertices.map((v) =>
+              rounded(t.apply(tire && pose ? plus(v, pose.offset) : v))) };
         });
         expandedParts.set(p.id, faces.map((f) => f.id));
         return faces;

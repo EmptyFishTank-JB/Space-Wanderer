@@ -14,11 +14,12 @@ const $ = (selector) => document.querySelector(selector);
 const geometryKinds = { rooms:'Rooms', portals:'Doors & hatches', windows:'Windows', ladders:'Ladder wells', interior:'Fixtures', exterior:'Hull', interactions:'Controls' };
 const storeKey = 'space-wanderer.ship-editor.v1';
 const past = [], future = [];
-const view = { mode:'orbit', cutaway:false, grid:true, wires:true, room:'', openCanopies: new Set() };
+const view = { mode:'orbit', cutaway:false, grid:true, wires:true, room:'', openCanopies: new Set(), roverTerrain: new Map() };
 const flight = { forward:0, up:0, roll:0, gear:true, vector:Math.PI/2 };
 let project, selected, activeNode, latches = {}, gamePreview, draftDrag, resolver;
 let leftPanel='scene', rightPanel='placement', focusKind='rooms', libraryFilter='', surfaceSide='wall', selectedMaterial, paint='#ffc378';
 let flightReadout, frame=0, lastAt=0, unsaved=false, loading=false, catalogId=null;
+let terrainWheel = 0;
 
 const labelOf = (value) => value?.name || value?.label || value?.id || '';
 const nameOf = (kind,id) => labelOf(item(project,{kind,id})) || id;
@@ -447,9 +448,15 @@ function renderPlacement(target) {
     const duplicate=row.children[1];
     duplicate.disabled=selected.kind==='rooms' || ['ladders','windows','portals'].includes(selected.kind);
     body.append(row);
+    const bindings=Array.isArray(project.geometry.nativeBindings) ? project.geometry.nativeBindings : [];
+    const rig=bindings.find((binding)=>binding.suspension && (
+      selected.kind==='interior' && binding.roverParts.includes(selected.id) ||
+      selected.kind==='interactions' && binding.access?.interaction===selected.id));
+    const runtime=rig ? runCircuit(project,latches).nodes : null;
+    const deployed=runtime?.[rig?.nodes.rover]?.outputs.deployed;
     const assemblyCanopy=project.components?.[selected.id]?.find((child)=>item(project,child)?.roverCanopy);
     const canopyId=thing.roverCanopy ? thing.id : assemblyCanopy?.id;
-    if(canopyId) {
+    if(canopyId && !deployed) {
       const canopy=block('Cockpit access',target);
       const open=view.openCanopies.has(canopyId);
       canopy.append(button(open ? 'Close canopy' : 'Raise canopy',()=>{
@@ -458,6 +465,7 @@ function renderPlacement(target) {
         render();
       },'full'));
     }
+    if(rig) renderRoverTerrain(target,rig,runtime,deployed);
     const bay=selected.kind==='interior' && project.geometry.nativeBindings?.find((binding)=>
       binding.payload && [binding.rover,binding.payload.fixture].includes(selected.id));
     if(bay) {
@@ -479,6 +487,43 @@ function renderPlacement(target) {
     dialog(`${issues.length} asset checks to review`,[list],()=>true,'Done');
   },'full'));
   renderFlight(target);
+}
+
+function useRoverHandle(binding) {
+  view.openCanopies.delete(binding.canopy.fixture);
+  toggleNode(latches,binding.nodes.entry);
+  render();
+}
+
+function renderRoverTerrain(target, binding, runtime, deployed) {
+  const section=block('Rover suspension and entry',target);
+  const { nodes, suspension }=binding;
+  const result=runtime[nodes.access];
+  section.append(button(deployed ? 'Return to lift' : 'Deploy to terrain',()=>{
+    view.openCanopies.delete(binding.canopy.fixture);
+    Object.assign(latches,{[nodes.hatchRequest]:!deployed,[nodes.request]:!deployed,[nodes.entry]:false,[nodes.lower]:false});
+    render();
+  },'full'));
+  section.append(button('Use exterior handle',()=>useRoverHandle(binding),'full'));
+  section.append(button(runtime[nodes.lower]?.outputs.on ? 'Release lower stance' : 'Lower for access',()=>{
+    toggleNode(latches,nodes.lower);
+    render();
+  },'full'));
+  section.append(node('p',result?.status || 'unwired','readout'));
+  if(!deployed) return;
+  const heights=view.roverTerrain.get(binding.id) || Array(6).fill(0);
+  const wheels=select(suspension.wheelStations.map(({index,name})=>[index,name]),terrainWheel);
+  const height=input('range',heights[terrainWheel],{min:0,max:.30,step:.01});
+  const readout=node('p',`${Math.round(heights[terrainWheel]*100)} cm rise`,'muted small');
+  wheels.addEventListener('change',()=>{terrainWheel=Number(wheels.value);renderRight();});
+  height.addEventListener('input',()=>{
+    heights[terrainWheel]=height.valueAsNumber;
+    view.roverTerrain.set(binding.id,heights);
+    readout.textContent=`${Math.round(height.valueAsNumber*100)} cm rise`;
+    draw();
+  });
+  section.append(field('Wheel contact',wheels),field('Terrain at tire',height),readout,
+    button('Reset terrain',()=>{view.roverTerrain.delete(binding.id);render();},'full'));
 }
 
 function renderFlight(target) {
@@ -695,6 +740,13 @@ function renderActiveNode(active,runtime,target) {
       },'Test context updated')));
     }
   }
+  if(active.type==='roverMotion') {
+    for(const [key,title] of [['parked','Rover parked'],['outside','Player outside']]) {
+      target.append(check(title,Boolean(active.config?.[key]),(on)=>change(()=>{
+        active.config={...active.config,[key]:on};
+      },'Rover context updated')));
+    }
+  }
   if(['button','switch','power'].includes(active.type)) {
     const key=active.type==='power'?'enabled':'initial';
     const initial=Boolean(active.config?.[key]);
@@ -797,6 +849,8 @@ function renderGameControls(target) {
 function setProject(value, entry = null) {
   project=value;selected=null;activeNode=null;view.room='';view.cutaway=!!entry?.cutaway;
   view.openCanopies=new Set(entry?.openCanopy ? project.geometry.interior.filter((part)=>part.roverCanopy).map((part)=>part.id) : []);
+  view.roverTerrain=new Map();
+  terrainWheel=0;
   focusKind=project.geometry.rooms.length ? 'rooms' : 'exterior';
   catalogId=entry?.id ?? null;
   $('#preview-link').disabled=!catalogId;
@@ -919,6 +973,13 @@ document.addEventListener('keydown',(event)=>{
       event.preventDefault();undo(event.shiftKey);
     }
   }
+});
+$('#viewport').addEventListener('keydown',(event)=>{
+  if(event.key.toLowerCase()!=='e' || event.repeat || !selected) return;
+  const binding=project.geometry.nativeBindings?.find((item)=>item.access &&
+    (selected.kind==='interactions' && selected.id===item.access.interaction ||
+     selected.kind==='interior' && selected.id===item.access.handle));
+  if(binding) {event.preventDefault();useRoverHandle(binding);}
 });
 let stored;
 try {stored=localStorage.getItem(storeKey); if(stored) stored=normalize(JSON.parse(stored));}

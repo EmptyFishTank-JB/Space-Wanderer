@@ -1,11 +1,12 @@
 /** Dimensions and relative offsets are meters in the ship’s local X, Y, Z axes. */
-import { beetleCanopy, beetleRoverStance } from '../src/flight/models.js';
+import { beetleCanopy } from '../src/flight/models.js';
+import { beetleWheels } from '../src/flight/beetle-suspension.js';
 
 const accent = (name, offset, size, material) => ({ name, offset, size, material, solid: false });
 const roverScale = .47;
 const roverOriginZ = 1.3 * roverScale + .19 - .68;
 const tireDiameter = 1.28 * roverScale;
-const { axles, halfTrack, axleHeight } = beetleRoverStance;
+const beetleOffset = ([x, y, z]) => [x * roverScale, y * roverScale, z * roverScale + roverOriginZ];
 
 export const catalog = [
   {
@@ -130,14 +131,19 @@ export const catalog = [
     id: 'srv-rover', name: 'SRV rover', category: 'Equipment',
     description: 'Raised Trailglass bay rover with a beetle-shaped pod, exposed suspension, and six segmented tires.',
     kind: 'interior', size: [3.35, 1.86, 0.85], material: 'teal', wireType: 'equipment',
-    roverBody: { form: 'beetle', scale: roverScale, z: roverOriginZ, separateCanopy: true },
+    roverBody: { form: 'beetle', scale: roverScale, z: roverOriginZ, separateCanopy: true, separateArms: true },
     parts: [
       { ...accent('Jet canopy', beetleCanopy.hinge.map((value, axis) =>
         value * roverScale + (axis === 2 ? roverOriginZ : 0)), [.25, .25, .15], 'glass'),
         roverCanopy: { scale: roverScale } },
-      ...axles.flatMap((x) => [-1, 1].map((side) =>
-        ({ ...accent('Rover tire', [x * roverScale, side * (halfTrack + .04) * roverScale, roverOriginZ + axleHeight * roverScale],
-          [tireDiameter, .62 * roverScale, tireDiameter], 'rubber'), roverTire: side }))),
+      { ...accent('Exterior boarding handle', beetleOffset([.14, -1.16, 1.22]), [.19, .10, .07], 'orange'),
+        roverHandle: true },
+      ...beetleWheels.flatMap(({ name, center, side }, index) => [
+        { ...accent(`${name} rover tire`, beetleOffset([center[0], center[1] + side * .04, center[2]]),
+          [tireDiameter, .62 * roverScale, tireDiameter], 'rubber'), roverTire: side, roverWheelIndex: index },
+        { ...accent(`${name} suspension arm`, beetleOffset(center), [.16, .16, .16], 'steel'),
+          roverArm: { index, scale: roverScale } },
+      ]),
     ],
   },
   {

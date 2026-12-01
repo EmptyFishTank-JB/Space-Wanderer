@@ -3,6 +3,7 @@ import { addItem, bakeGeometry, getTransform, item, partOffsetPosition, removeIt
 import { addNode, connect, runCircuit } from './wiring.js';
 import { catalog } from './catalog.js';
 import { beetleCanopy, beetleDrivingPosition, beetlePayloadKits, beetlePayloadSocket } from '../src/flight/models.js';
+import { beetleTravel, beetleWheelRadius, beetleWheels } from '../src/flight/beetle-suspension.js';
 
 const xy = (point) => [point[0], point[1]];
 const sum = (a, b) => a.map((value, i) => value + b[i]);
@@ -83,6 +84,7 @@ function addFixture(project, room, frame, label, recipeId, point, solid) {
     return addItem(project, 'interior', {
       room: room.id, name: label + ' ' + part.name, position: [...tip, point[2] + z],
       size: part.size, material: part.material, solid: false, rotation, roverTire: part.roverTire, roverCanopy: part.roverCanopy,
+      roverWheelIndex: part.roverWheelIndex, roverArm: part.roverArm, roverHandle: part.roverHandle,
     });
   });
   return [base, ...details];
@@ -251,6 +253,7 @@ function fitPayload(project, binding, kit) {
   project.components ??= {};
   project.components[binding.rover] = binding.roverParts.filter((id) => id !== binding.rover)
     .map((id) => ({ kind: 'interior', id }));
+  if (binding.access) project.components[binding.rover].push({ kind: 'interactions', id: binding.access.interaction });
 }
 
 export function setRoverPayload(project, id, kit) {
@@ -271,6 +274,8 @@ export function addRoverAssembly(project, options = {}) {
     const rover = addFixture(draft, room, outer.frame, label + ' rover', 'srv-rover',
       at(outer.frame, -2, 0, room.floor + .68), true);
     const canopy = rover.find((id) => item(draft, { kind: 'interior', id }).roverCanopy);
+    const parts = rover.map((id) => item(draft, { kind: 'interior', id }));
+    const handle = parts.find((part) => part.roverHandle);
     const { scale, z } = item(draft, { kind: 'interior', id: rover[0] }).roverBody;
     const cockpit = Object.fromEntries(Object.entries(beetleDrivingPosition)
       .map(([name, point]) => [name, sum(times(point, scale), [0, 0, z])]));
@@ -290,21 +295,43 @@ export function addRoverAssembly(project, options = {}) {
       at(outer.frame, -.43, 1.07, room.floor + 1.25), cabinets, 'bay_hatch');
     const deploy = createControl(draft, room, label + ' deploy or recall',
       at(outer.frame, -.52, 1.03, room.floor + 1.14), cabinets, 'boardRover');
-    Object.assign(nodes, { hatchRequest: open.node, request: deploy.node });
-    addPowerLinks(draft, nodes.power, [nodes.hatch, nodes.lift, nodes.rover, open.node, deploy.node]);
+    const board = createControl(draft, room, 'Use exterior boarding handle',
+      getTransform(draft, { kind: 'interior', id: handle.id }).position, [handle.id], 'boardBeetleFromOutside');
+    const lower = addNode(draft, 'switch', { name: 'Beetle ride height switch',
+      config: { nativeAction: 'beetleRideHeight' } });
+    const motion = addNode(draft, 'roverMotion', { name: 'Beetle motion context' });
+    const access = addNode(draft, 'roverAccess', { name: 'Beetle canopy and ride height',
+      ref: { kind: 'interior', id: canopy }, config: { nativeAction: 'beetleAccess' } });
+    Object.assign(nodes, { hatchRequest: open.node, request: deploy.node, entry: board.node, lower, motion, access });
+    addPowerLinks(draft, nodes.power, [nodes.hatch, nodes.lift, nodes.rover, open.node, deploy.node, board.node, lower, access]);
     connect(draft, open.node, 'on', nodes.hatch, 'open');
     connect(draft, nodes.hatch, 'open', nodes.rover, 'bayOpen');
     connect(draft, nodes.context, 'landed', nodes.rover, 'landed');
     connect(draft, nodes.context, 'groundClear', nodes.rover, 'groundClear');
     connect(draft, deploy.node, 'on', nodes.rover, 'request');
     connect(draft, nodes.rover, 'deployed', nodes.lift, 'extend');
+    connect(draft, nodes.rover, 'deployed', access, 'deployed');
+    connect(draft, motion, 'parked', access, 'parked');
+    connect(draft, motion, 'outside', access, 'outside');
+    connect(draft, board.node, 'on', access, 'entry');
+    connect(draft, lower, 'on', access, 'lower');
     const binding = {
       id: bindingId(draft, 'rover'), kind: 'rover', name: label, room: room.id,
-      hatch: outer.id, fixtures: [...lift, ...rover, ...cabinets], controls: [open.control, deploy.control], nodes,
+      hatch: outer.id, fixtures: [...lift, ...rover, ...cabinets], controls: [open.control, deploy.control, board.control], nodes,
       lift: lift[0], rover: rover[0], liftParts: lift, roverParts: rover,
       canopy: { fixture: canopy, hingeOffset: namedFixture('srv-rover').parts.find((part) => part.roverCanopy).offset,
         axis: [0, -1, 0], openDegrees: beetleCanopy.openDegrees, accessSide: 'either' },
       cockpit,
+      suspension: {
+        scale, wheelRadius: beetleWheelRadius * scale, kneel: beetleTravel.kneel * scale,
+        bump: beetleTravel.bump * scale, droop: beetleTravel.droop * scale,
+        wheelStations: beetleWheels.map(({ center, pivot, name }, index) => ({
+          index, name, center: sum(times(center, scale), [0, 0, z]), pivot: sum(times(pivot, scale), [0, 0, z]),
+          tire: parts.find((part) => part.roverWheelIndex === index).id,
+          arm: parts.find((part) => part.roverArm?.index === index).id,
+        })),
+      },
+      access: { handle: handle.id, interaction: board.control, side: 'port', boardOutput: 'boardReady' },
       hooks: { deploy: 'boardRover', recall: 'stow', groundPosition: 'liftPoint' },
     };
     fitPayload(draft, binding, options.rearKit ?? 'empty');

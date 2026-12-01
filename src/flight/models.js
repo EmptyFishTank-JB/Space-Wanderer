@@ -11,6 +11,7 @@ import { TEX_M, TEX_BASE } from './stationtex.js';
 import { PYLON } from './stationtypes.js';
 import { hash } from '../render/gfx.js';
 import { hullOf } from '../ships/index.js';
+import { beetleStance, beetleWheels, beetleWheelCenter } from './beetle-suspension.js';
 
 const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
 const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
@@ -458,7 +459,7 @@ export function roverWheelMesh(center = [0, 0, 0], side = 1) {
 // Trailglass SRV, in meters from the chassis origin. The tire bottoms match
 // the 1.3 m ground clearance offset in craft.js.
 const roverCache = new Map();
-export const beetleRoverStance = { axles: [-2.34, -.25, 2.22], halfTrack: 1.62, axleHeight: -.66 };
+export const beetleRoverStance = beetleStance;
 export const beetlePayloadSocket = [-2.34, 0, 1.39];
 export const beetlePayloadKits = { empty: 'Bare deck', cargo: 'Cargo pallet', passenger: 'Passenger pod', lab: 'Xeno-biology lab' };
 export const beetleCanopy = { hinge: [-1.22, 0, 2.56], openDegrees: 67 };
@@ -528,6 +529,33 @@ export function beetlePayloadMesh(kit) {
   return out;
 }
 
+function roverRail(out, a, b, radius, color) {
+    const axis = norm(sub(b, a));
+    const across = norm(cross(axis, Math.abs(axis[2]) < .85 ? [0, 0, 1] : [0, 1, 0]));
+    const up = cross(axis, across);
+    const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) =>
+      p.map((n, i) => n + radius * (u * across[i] + v * up[i])));
+    loft(out, [ring(a), ring(b)], color, 'ext');
+  }
+
+export function beetleArmMesh(index, travel = 0) {
+  const out = [];
+  const { pivot, side, center } = beetleWheels[index];
+  const hub = beetleWheelCenter(index, travel);
+  const [x] = center;
+  const knuckle = [hub[0], side * 1.46, hub[2]];
+  const knee = [hub[0] - .19, side * 1.24, hub[2] + .17];
+  const alloy = [144, 155, 157], dark = [56, 65, 70], enamel = [183, 136, 70];
+  roverRail(out, pivot, knee, .102, alloy);
+  roverRail(out, [pivot[0] + .35, side * .72, .35], knee, .067, dark);
+  roverRail(out, knee, hub, .087, alloy);
+  const top = [x + .08, side * .88, .68];
+  const collar = top.map((value, axis) => value + (knuckle[axis] - value) * .58);
+  roverRail(out, top, collar, .091, enamel);
+  roverRail(out, collar, knuckle, .045, alloy);
+  return out;
+}
+
 export function roverMesh(utility = 'survey', form = 'standard') {
   const fit = utility === 'worklight' ? 'worklight' : 'survey';
   const beetle = form === 'beetle';
@@ -566,6 +594,9 @@ export function roverMesh(utility = 'survey', form = 'standard') {
   loft(out, rings, dark, 'ext', { caps: false, glass: (bay, side) => side < 5 && (bay === rings.length - 2 || side !== 2) });
   out.push({ pts: nose, n: [1, 0, 0], c: [77, 130, 151], kind: 'glass' });
   if (beetle) {
+    // Ring lofts normally close the bottom between the two sill edges.
+    // This canopy needs an open underside for boarding.
+    for (let i = rings.length - 2; i >= 0; i--) out.splice(canopyStart + i * 6 + 5, 1);
     for (let i = canopyStart; i < out.length; i++) out[i].tag = 'beetleCanopy';
     out.push({ pts: back, n: [-1, 0, 0], c: dark, kind: 'ext' });
     box(out, [-1.24, -.99], [-.91, .91], [.22, .36], alloy, 'ext');
@@ -576,14 +607,7 @@ export function roverMesh(utility = 'survey', form = 'standard') {
       for (const x of [-3.22, -1.47]) box(out, [x - .06, x + .06], [y - .065, y + .065], [.51, .54], enamel, 'ext');
     }
   } else loft(out, [section(-2.62, .85, .37, .88), section(-1.52, 1, .36, 1.31)], dark, 'ext');
-  const rail = (a, b, radius, color) => {
-    const axis = norm(sub(b, a));
-    const across = norm(cross(axis, Math.abs(axis[2]) < .85 ? [0, 0, 1] : [0, 1, 0]));
-    const up = cross(axis, across);
-    const ring = (p) => [[1, 1], [-1, 1], [-1, -1], [1, -1]].map(([u, v]) =>
-      p.map((n, i) => n + radius * (u * across[i] + v * up[i])));
-    loft(out, [ring(a), ring(b)], color, 'ext');
-  };
+  const rail = (a, b, radius, color) => roverRail(out, a, b, radius, color);
   const frameStart = out.length;
   for (const band of rings) for (let i = 0; i < band.length - 1; i++) rail(band[i], band[i + 1], .035, alloy);
   for (const i of [0, 2, 3, 5]) for (let j = 0; j < rings.length - 1; j++) {
@@ -607,6 +631,10 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     box(out, [-1.16, -.91], [-.30, .30], [1.17, 1.43], dark, 'ext', false, 'roverUpholstery');
     // A low brow and compact instruments leave the footwell clear.
     box(out, [.94, 1.62], [-.79, .79], [.47, .64], dark, 'ext');
+    for (const y of [-.73, .73]) {
+      rail([1.51, y, -.31], [1.36, y, .50], .082, alloy);
+      box(out, [1.35, 1.62], [y - .10, y + .10], [-.305, -.24], dark, 'ext');
+    }
     box(out, [.96, 1.34], [-.35, .35], [.64, .77], alloy, 'ext');
     box(out, [.99, 1.30], [-.30, .30], [.77, .79], [103, 213, 198], 'lamp', false, 'roverScreen');
     for (const y of [-.55, .55]) {
@@ -636,13 +664,8 @@ export function roverMesh(utility = 'survey', form = 'standard') {
   for (const x of stance.axles) for (const side of [-1, 1]) {
     const center = [x, side * stance.halfTrack, stance.axleHeight];
     if (beetle) {
-      const knee = [x + .08, side * 1.25, -.32];
-      const knuckle = [x, side * 1.46, -.57];
-      rail([x - .42, side * .68, .47], knee, .12, alloy);
-      rail([x + .36, side * .71, .42], knee, .082, dark);
-      rail(knee, center, .10, alloy);
-      rail([x + .09, side * .83, .65], knuckle, .095, enamel);
-      rail([x + .07, side * 1.11, .11], knuckle, .055, alloy);
+      const index = beetleWheels.findIndex((wheel) => wheel.center[0] === x && wheel.side === side);
+      out.push(...beetleArmMesh(index).map((face) => ({ ...face, tag: 'beetleArm' })));
     } else {
       rail([x - .37, side * .89, -.22], center, .09, alloy);
       rail([x + .28, side * .94, -.27], center, .065, dark);
