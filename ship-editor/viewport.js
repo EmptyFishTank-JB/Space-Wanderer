@@ -161,10 +161,9 @@ function roverPreview(project, options) {
   for (const binding of project.geometry.nativeBindings || []) {
     const rig = binding.suspension;
     const deployed = states[binding.nodes?.rover]?.outputs?.deployed;
-    if (!rig || !deployed) continue;
-    const access = states[binding.nodes.access]?.outputs;
-    const terrain = options.roverTerrain?.get(binding.id) || [];
-    const lowered = options.stanceTravel?.get(binding.id) ?? access?.lowered;
+    const lowered = options.stanceTravel?.get(binding.id);
+    if (!rig || (!deployed && !lowered)) continue;
+    const terrain = (deployed && options.roverTerrain?.get(binding.id)) || [];
     const stance = solveBeetleStance(terrain.map((height) => height / rig.scale), lowered);
     stances.set(binding.id, stance);
     for (const { index, tire, arm } of rig.wheelStations) {
@@ -882,10 +881,12 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       canopyMotion.set(part.id, travelTo(previousCanopies.get(part.id), Number(active.has(part.id)), now, beetleCanopy.travelSeconds));
     }
     for (const binding of next?.geometry.nativeBindings || []) {
-      if (!binding.suspension || !states[binding.nodes?.rover]?.outputs?.deployed) continue;
+      if (!binding.suspension) continue;
       const fixture = binding.canopy?.fixture;
       const canopy = canopyMotion.get(fixture);
-      const lowered = Number(Boolean(states[binding.nodes.access]?.outputs?.lowered || canopy?.to));
+      const deployed = states[binding.nodes?.rover]?.outputs?.deployed;
+      const lowerRequested = deployed && states[binding.nodes.access]?.outputs?.lowered;
+      const lowered = Number(Boolean(lowerRequested || canopy?.to));
       const previous = previousStances.get(binding.id) ?? (project === next ? { to: 0, duration: 0 } : undefined);
       const seconds = binding.suspension.kneelSeconds ?? beetleTravel.kneelSeconds;
       // Lower before opening for entry. Once the canopy seals, return to ride height.

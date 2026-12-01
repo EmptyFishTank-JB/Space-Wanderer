@@ -62,8 +62,9 @@ fixture ID under the rover's native binding. Player refits and passenger or
 cargo capacity belong to the game's rover adapter.
 
 Select the rover or its canopy and choose **Placement → Cockpit access →
-Raise canopy** to inspect the driving position. The bay export includes the
-canopy fixture ID, hinge offset, rotation axis, and opening angle. The editor
+Raise canopy** to lower the rover on the lift and inspect the driving position.
+The bay export includes the canopy fixture ID, hinge offset, rotation axis, and
+opening angle. The editor
 exports the canopy closed regardless of the current preview position.
 
 In **Placement → Rover suspension and entry**, **Deploy to terrain**, then
