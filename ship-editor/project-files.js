@@ -20,12 +20,13 @@ export async function fetchProposal(id) {
     if (!response.ok) throw new Error(`Could not open ${id}/${name}.json.`);
     return [name, await response.json()];
   }));
-  const project = normalize(Object.fromEntries(files));
-  if (id === 'latchwing') bindLatchwingDrives(project);
+  let source = Object.fromEntries(files);
   if (id === 'station-concourse') {
     const { makeConcourse } = await import('../proposals/station-concourse/demo.js');
-    return makeConcourse(project);
+    source = makeConcourse(source);
   }
+  const project = normalize(source);
+  if (id === 'latchwing') bindLatchwingDrives(project);
   return project;
 }
 
