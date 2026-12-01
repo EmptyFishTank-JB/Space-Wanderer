@@ -563,6 +563,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - A safe drop at a station leaves you on the side you came in from, facing it, 6 km off (nearer if you were), not always out in front of the slot.
 - The mouse is a pointer in the menus and maps whatever else is plugged in: a click there no longer captures it, an open menu lets it go, and the game draws its own cursors (a green pointer, a crosshair for looking about).
 
+### Black holes and neutron stars (2026-12-01)
+
+- A black hole is drawn as what it does to the light round it: each pixel within its lens shows what lies L²/d nearer the middle (a point mass's lensing, inside the ring the far side mirrored), a black shadow in the middle and a thin photon ring at its edge. The lens is drawn a few thousand times the horizon wide, so it reads from across the system.
+- A neutron star is a hard blue-white point with two jets out along its magnetic axis, tilted off its spin axis so they sweep round as it turns; the system map draws both their own way.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

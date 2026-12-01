@@ -189,6 +189,7 @@ export class SpaceRenderer {
     if (o.rocks && o.rocks.length) this.rocks(o);
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
+    this.exotic(o);
     if (o.cockpit) this.cockpit(o);
     this.beams(o);
     this.dust(o);
@@ -262,6 +263,71 @@ export class SpaceRenderer {
     }
   }
 
+  // ───────── the exotic stars: a black hole bending the light round it, a neutron star's jets ─────────
+  exotic(o) {
+    const st = o.scene.star, cls = st && st.b && st.b.cls;
+    if (cls !== 'BH' && cls !== 'N') return;
+    const { cam } = o, d = v3.sub(st.c, cam.p), dist = v3.len(d), z = v3.dot(d, cam.f);
+    if (cls === 'BH') {
+      if (z <= 0) return;
+      const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z;
+      // the lens's reach on screen (an Einstein ring, writ large: a few thousand times the horizon, so it reads)
+      const rs = 2.95 * (st.b.mass || 10), L = Math.max(4, Math.min(H * 0.9, FOCAL * Math.atan((rs * 3000) / dist)));
+      this.blackHole(sx, sy, L, o.t);
+      this.starAt = null;
+      return;
+    }
+    // a neutron star: a hard blue-white point, and two jets out along its magnetic axis, sweeping round as it turns
+    const spin = st.axis || [0, 0, 1], tilt = 0.42, w = st.b.spinS ? Math.min(3, TAU / Math.max(0.5, st.b.spinS * 6)) : 0.7;
+    const e1 = v3.norm(v3.cross(spin, Math.abs(spin[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0])), e2 = v3.cross(spin, e1), a = o.t * w;
+    const m = v3.norm(v3.add(v3.mul(spin, Math.cos(tilt)), v3.mul(v3.add(v3.mul(e1, Math.cos(a)), v3.mul(e2, Math.sin(a))), Math.sin(tilt))));
+    const len = 4e6, half = 0.16, c = [150, 190, 255], N = 46;
+    for (const sg of [1, -1]) {
+      for (let i = N; i >= 1; i--) {
+        const k = i / N, P = v3.add(st.c, v3.mul(m, sg * len * k * k)), q = v3.sub(P, cam.p), zq = v3.dot(q, cam.f);
+        if (zq <= 1) continue;
+        const px = W / 2 + (FOCAL * v3.dot(q, cam.r)) / zq, py = H / 2 - (FOCAL * v3.dot(q, cam.u)) / zq;
+        const rad = Math.min(H * 0.6, Math.max(1.2, (FOCAL * len * k * k * half) / zq));
+        if (px + rad < 0 || px - rad > W || py + rad < 0 || py - rad > H) continue;
+        this.cloud(px, py, rad, c, (0.5 - 0.42 * k) * (1 - Math.max(0, (rad - 60) / 200)), 0, 1 / (zq * 1000));
+      }
+    }
+    if (z > 0) {
+      const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, x = Math.floor(sx), y = Math.floor(sy);
+      this.cloud(sx, sy, 10 * SCALE, [200, 220, 255], 0.9);
+      if (x >= 0 && y >= 0 && x < W && y < H) { const k = y * W + x; this.R.color[k] = pack([255, 255, 255]); }
+      this.starAt = { x: sx, y: sy, r: 1, c: [190, 215, 255], k: -1, iz: 0 };
+    }
+  }
+  /**
+   * A black hole at (cx, cy), its lens reaching L px: the picture round it bent as a point mass bends light (each pixel
+   * shows what lies L²/d nearer the middle: inside the ring, the far side mirrored), a black shadow in the middle and a
+   * thin ring of light round the shadow's edge.
+   */
+  blackHole(cx, cy, L, t) {
+    const col = this.R.color, dep = this.R.depth, reach = L * 3.2;
+    const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(W - 1, Math.ceil(cx + reach)), y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(H - 1, Math.ceil(cy + reach));
+    if (x0 > x1 || y0 > y1) return;
+    const bw = x1 - x0 + 1, src = new Uint32Array(bw * (y1 - y0 + 1));
+    for (let y = y0; y <= y1; y++) src.set(col.subarray(y * W + x0, y * W + x1 + 1), (y - y0) * bw);
+    const shadow = L * 0.42, ringW = Math.max(1, L * 0.05);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dd = Math.hypot(dx, dy), k = y * W + x;
+        if (dd > reach) continue;
+        if (dd < shadow) { col[k] = pack([0, 0, 0]); dep[k] = Math.max(dep[k], 1e-9); continue; }
+        // where the light came from: L²/d nearer the middle (past it, inside the ring: the other side)
+        const sd = dd - (L * L) / dd, sxp = Math.round(cx + (dx / dd) * sd), syp = Math.round(cy + (dy / dd) * sd);
+        const xi = Math.max(x0, Math.min(x1, sxp)), yi = Math.max(y0, Math.min(y1, syp));
+        let p = src[(yi - y0) * bw + (xi - x0)];
+        // the photon ring, a hair outside the shadow, flickering a little
+        const rr = Math.abs(dd - shadow * 1.08);
+        if (rr < ringW) { const g = (1 - rr / ringW) * (0.75 + 0.25 * Math.sin(t * 2 + Math.atan2(dy, dx) * 3)); p = pack([(p & 255) + 255 * g * 0.9, ((p >>> 8) & 255) + 200 * g * 0.9, ((p >>> 16) & 255) + 150 * g * 0.9]); }
+        col[k] = p;
+      }
+    }
+  }
+
   /** Blend a color into a pixel, additively, only where nothing solid has been drawn. */
   add(x, y, c, a) {
     if (x < 0 || y < 0 || x >= W || y >= H) return;
@@ -308,6 +374,7 @@ export class SpaceRenderer {
     const t0 = performance.now();
     if (hgt <= 0) return;
     const star = b.kind === 'star';
+    if (star && b.b && (b.b.cls === 'BH' || b.b.cls === 'N')) return; // (drawn their own way: exotic)
     const ring = b.rings ? ringGeom(b.b, scene.texSeed) : null;
     const atmo = atmoOf(b), aD = atmo ? airDepth(b) : 0;
     const ext = rad * (ring ? ring.outer : 1) + aD;

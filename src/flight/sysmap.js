@@ -302,7 +302,19 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   const starC = hex(scene.star.b.color || '#ffffff'), [sx0, sy0] = tree.cols[0].item.at;
   for (let rr = Math.round(starR * 1.8); rr > starR; rr -= 2) { ctx.globalAlpha = 0.05; ctx.fillStyle = `rgb(${starC.map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, rr, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
-  ctx.fillStyle = `rgb(${mix(starC, [255, 255, 255], 0.55).map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, starR, 0, Math.PI * 2); ctx.fill();
+  const scls = scene.star.b.cls;
+  if (scls === 'BH') {
+    // a black hole: the shadow, a ring of bent light round it
+    ctx.fillStyle = 'rgb(0,0,0)'; ctx.beginPath(); ctx.arc(sx0, sy0, starR * 0.8, 0, Math.PI * 2); ctx.fill();
+    for (let k = 0; k < 64; k++) { const a = (k / 64) * Math.PI * 2; px(ctx, [255, 200, 150], sx0 + Math.cos(a) * starR * 0.86, sy0 + Math.sin(a) * starR * 0.86, 0.6 + 0.4 * Math.sin(a * 3 + t)); }
+  } else if (scls === 'N') {
+    // a neutron star: a hard point, its two jets sweeping round
+    const a = t * 0.7, jx = Math.sin(a) * starR * 0.5, jy = starR * 1.6;
+    line(ctx, [150, 190, 255], sx0 - jx, sy0 - jy, sx0 + jx, sy0 + jy, 0.8);
+    ctx.fillStyle = 'rgb(220,235,255)'; ctx.beginPath(); ctx.arc(sx0, sy0, Math.max(2, starR * 0.25), 0, Math.PI * 2); ctx.fill();
+  } else {
+    ctx.fillStyle = `rgb(${mix(starC, [255, 255, 255], 0.55).map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, starR, 0, Math.PI * 2); ctx.fill();
+  }
   for (const k of tree.cols[0].kids) {
     const [cxp, cyp] = k.at;
     for (let y = sy0 + starR + 2; y < cyp - k.r - 2; y += 3) px(ctx, DIM, cxp, y, 0.6);
