@@ -2,6 +2,8 @@
 
 What's left to build, gathered in one place. Ticked items are done and kept for a while so the list shows what moved.
 Newest requests near the top of each section. (Finished work is written up in `docs/ideas.md` and the README.)
+Items tagged *(done, untested)* are built and waiting for you to try; once tried they lose the tag (or come back
+open with what's wrong).
 
 ## Next up
 
@@ -22,7 +24,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
 ## Requested (the latest list)
 
 ### Controls
-- [x] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim).
+- [x] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim). *(done, untested)*
 - [ ] **The sticks' buttons as modifiers, like A/B/X/Y held.** LS held shows the A/B/X/Y functions on screen; RS
       held shows the D-pad functions. LS also works with the D-pad for players who don't mind reaching over. While
       a stick is held, A/B/X/Y take the D-pad's place in the middle, and the D-pad's functions show as single
@@ -30,18 +32,18 @@ Newest requests near the top of each section. (Finished work is written up in `d
       let go, each stick button still does its own job; held, it doesn't (as A/B/X/Y behave now).
 
 ### HUD
-- [x] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way.
-- [x] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north).
+- [x] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way. *(done, untested)*
+- [x] Radar contacts keep one shape whichever way the ship faces: a hostile is a triangle pointing up (north). *(done, untested)*
 - [ ] Targeted planets, moons and stars as holograms in the target panel (their texture kept, but holographic, like
       ships and stations).
-- [x] Name the star ("Achebe A"), never "the star".
-- [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays.
+- [x] Name the star ("Achebe A"), never "the star". *(done, untested)*
+- [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays. *(done, untested)*
 - [ ] A meter like the supercruise drop's when coming up on a star's drop radius.
-- [x] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do.
+- [x] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do. *(done, untested)*
 
 ### System map
 - [ ] Stars pixelated like the planets and moons, with their own texture showing.
-- [x] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations).
+- [x] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations). *(done, untested)*
 - [ ] The map as a tree: stations orbiting the primary hang south of it; anything orbiting a body that isn't the
       primary stems out to its right; a body's stations come first on its stem, then its bodies.
 - [ ] Station icons by station type (to be drawn), and a settlement icon that looks like a ground settlement.
@@ -110,9 +112,9 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 - [ ] Touch controls for flying (walking has them already).
 - [x] The X-hold wheel: on a narrow screen the bumpers' labels run into each other (the fire groups' "previous"
-      and "next"); wrap or shorten them.
-- [x] The target's hologram as big as your ship's where the screen has room.
+      and "next"); wrap or shorten them. *(done, untested)*
+- [x] The target's hologram as big as your ship's where the screen has room. *(done, untested)*
 - [ ] The dashboard for the rover (it keeps the old layout: bars down the left, the throttle on the right).
 - [x] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
-      supercruise drops you out.
-- [ ] Bolder shield ripples, if they read too faint in play.
+      supercruise drops you out. *(done, untested)*
+- [x] Bolder shield ripples, if they read too faint in play. *(done, untested)*

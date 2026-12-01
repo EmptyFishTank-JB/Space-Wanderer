@@ -337,26 +337,27 @@ function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t, V = OWN_V
       const ang = Math.acos(Math.max(-1, Math.min(1, g[0] * d[0] + g[1] * d[1] + g[2] * d[2])));
       if (ang > 1.15) continue;
       const q = toS([g[0] * ax, g[1] * ay, g[2] * az]);
-      px(ctx, col, q[0], q[1], fade * (1 - ang / 1.15) * (0.45 + 0.55 * Math.max(0, q[2] * 0.5 + 0.5)));
+      px(ctx, col, q[0], q[1], Math.min(1, 1.35 * fade * (1 - ang / 1.15) * (0.55 + 0.45 * Math.max(0, q[2] * 0.5 + 0.5))));
     }
   }
   for (const hit of hits || []) {
     if (hit.age > 1.6) continue;
     const d = v3.norm(hit.dir), e1 = v3.norm(v3.cross(d, Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), e2 = v3.cross(d, e1), col = hit.shield ? [225, 248, 255] : [255, 110, 80];
     // the flash where it struck
-    if (hit.age < 0.2) { const q = toS(onShell(d)); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = css(col, 0.9 * (1 - hit.age / 0.2)); ctx.beginPath(); ctx.arc(q[0], q[1], 3, 0, Math.PI * 2); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
-    // the ripples: rings spreading over the shell from the spot, each a little behind the last, fading as they go
-    for (let k = 0; k < 3; k++) {
-      const a = hit.age - k * 0.22;
+    if (hit.age < 0.25) { const q = toS(onShell(d)); ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = css(col, 1 - hit.age / 0.25); ctx.beginPath(); ctx.arc(q[0], q[1], 4.5, 0, Math.PI * 2); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+    // the ripples: rings spreading over the shell from the spot, each a little behind the last, fading as they go;
+    // bold: closely dotted, the first two a pixel thicker outward, bright even on the far side
+    for (let k = 0; k < 4; k++) {
+      const a = hit.age - k * 0.2;
       if (a <= 0) continue;
-      const rho = a * 1.5, fade = (1 - hit.age / 1.6) * (1 - k * 0.28);
-      if (rho > Math.PI * 0.75 || fade <= 0) continue;
-      for (let i = 0; i < 40; i++) {
-        const th = (i / 40) * Math.PI * 2, dir = v3.add(v3.mul(d, Math.cos(rho)), v3.mul(v3.add(v3.mul(e1, Math.cos(th)), v3.mul(e2, Math.sin(th))), Math.sin(rho)));
+      const rho = a * 1.5, fade = (1 - hit.age / 1.6) * (1 - k * 0.22);
+      if (rho > Math.PI * 0.8 || fade <= 0) continue;
+      for (let i = 0; i < 64; i++) {
+        const th = (i / 64) * Math.PI * 2, dir = v3.add(v3.mul(d, Math.cos(rho)), v3.mul(v3.add(v3.mul(e1, Math.cos(th)), v3.mul(e2, Math.sin(th))), Math.sin(rho)));
         const q = toS(onShell(dir));
-        const al = fade * (0.5 + 0.5 * Math.max(0, q[2] * 0.5 + 0.5)) * (0.8 + 0.2 * Math.sin(t * 20 + i));
+        const al = Math.min(1, fade * (0.75 + 0.35 * Math.max(0, q[2] * 0.5 + 0.5)) * (0.85 + 0.15 * Math.sin(t * 20 + i)));
         px(ctx, col, q[0], q[1], al);
-        if (k === 0) px(ctx, col, q[0] + (q[0] > ox + w / 2 ? 1 : -1), q[1], al * 0.5); // (the leading ring a pixel thicker)
+        if (k < 2) { const sx = q[0] > ox + w / 2 ? 1 : -1, sy = q[1] > oy + h / 2 ? 1 : -1; px(ctx, col, q[0] + sx, q[1], al * 0.6); px(ctx, col, q[0], q[1] + sy, al * 0.45); }
       }
     }
   }
