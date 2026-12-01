@@ -348,7 +348,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   // the options: the UI's size, invert Y on foot and flying
   let optSel = 0, optionBoxes = [], optDrag = false;
   function optionsKey(k) {
-    const N = 7;
+    const N = 10;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
@@ -360,6 +360,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (optSel === 3) { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
       else if (optSel === 4) { controls.invertWalk = !controls.invertWalk; saveControls(); }
       else if (optSel === 5) { controls.invertFly = !controls.invertFly; saveControls(); }
+      else if (optSel === 6) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
+      else if (optSel === 7) { controls.invertLookX = !controls.invertLookX; saveControls(); }
+      else if (optSel === 8) { controls.invertLookY = !controls.invertLookY; saveControls(); }
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
   }
@@ -918,7 +921,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const A = (id) => (panel ? 0 : caxis(id)), Hd = (id) => !panel && cheld(id);
     const cl = (v) => Math.max(-1, Math.min(1, v));
     const L = session.look && session.look.on ? session.look : null;
-    const head = (yx, py) => { L.yaw = Math.max(-2.6, Math.min(2.6, L.yaw + (yx + stick[0]) * 2.2 * dt)); L.pitch = Math.max(-1.2, Math.min(1.2, L.pitch + (py + stick[1]) * 1.6 * dt)); stick[0] = 0; stick[1] = 0; };
+    // free look turns your head by its own inverts: the ship's Y invert (in what comes in) taken off, free look's put on
+    const head = (yx, py) => {
+      const kx = controls.invertLookX ? -1 : 1, ky = (controls.invertFly ? -1 : 1) * (controls.invertLookY ? -1 : 1);
+      L.yaw = Math.max(-2.6, Math.min(2.6, L.yaw + (yx + stick[0]) * kx * 2.2 * dt)); L.pitch = Math.max(-1.2, Math.min(1.2, L.pitch + (py + stick[1]) * ky * 1.6 * dt)); stick[0] = 0; stick[1] = 0;
+    };
     if (kind === 'rover') {
       if (L) head(A('ship.yaw') || caxis('ship.yaw'), -(A('ship.pitch') || caxis('ship.pitch')));
       const r = session.rover;
@@ -941,7 +948,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     let ps = A('ship.pitch'), ys = A('ship.yaw');
     if (L) { head(ys, -ps); ps = 0; ys = 0; }
     const pitch = cl(stick[1] + kv('ship.kPitchUp', 'ship.kPitchDown') + ps);
-    const yaw = cl(stick[0] + kv('ship.kYawRight', 'ship.kYawLeft') + ys);
+    const yaw = cl((stick[0] + ys) * (controls.invertFlyX ? -1 : 1) + kv('ship.kYawRight', 'ship.kYawLeft')); // (the X invert: the stick and the mouse, not the keys)
     let roll = kv('ship.kRollRight', 'ship.kRollLeft');
     let side = kv('ship.kRight', 'ship.kLeft') + A('ship.lat');
     let up = kv('ship.kUp', 'ship.kDown') - A('ship.vert');
@@ -3742,7 +3749,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;

@@ -946,18 +946,19 @@ export function drawServices(ctx, svc, ui) {
 export { clamp01, css };
 
 /**
- * The options: the UI's size (a slider), invert Y on foot and flying, and back. o: { sel, size (asked, 0..1),
- * shown (what this screen can draw), invertWalk, invertFly }. Returns each row's box (the slider's with its track's ends).
+ * The options: the UI's size (a slider), the render scale, the film look, the controller's buttons, the inverts (Y on
+ * foot; Y and X flying; free look's X and Y), and back. o: { sel, size (asked, 0..1), shown (what this screen can draw),
+ * invertWalk, invertFly, invertFlyX, invertLookX, invertLookY }. Returns each row's box (the slider's with its track's ends).
  */
 export function drawOptions(ctx, o) {
   backdrop(ctx, [0, 0, 0], 0.55);
-  const w = 220, h = 134, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+  const ROW = 12, w = 220, h = 36 + 10 * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
   panel(ctx, x, y, w, h, 0.94);
   text(ctx, 'OPTIONS', x + 8, y + 7, GREEN);
   const rs = o.renderScale || 1, rsText = `${rs}X  ${Math.round(320 * rs)}×${Math.round(180 * rs)}`;
-  const rows = [['UI SIZE', null], ['RENDER SCALE (FLYING)', rsText], ['FILM LOOK', o.film || 'OFF'], ['CONTROLLER', o.buttons || 'AUTO'], ['INVERT Y ON FOOT', o.invertWalk ? 'ON' : 'OFF'], ['INVERT Y FLYING', o.invertFly ? 'ON' : 'OFF'], ['BACK', null]];
+  const rows = [['UI SIZE', null], ['RENDER SCALE (FLYING)', rsText], ['FILM LOOK', o.film || 'OFF'], ['CONTROLLER', o.buttons || 'AUTO'], ['INVERT Y ON FOOT', o.invertWalk ? 'ON' : 'OFF'], ['INVERT Y FLYING', o.invertFly ? 'ON' : 'OFF'], ['INVERT X FLYING', o.invertFlyX ? 'ON' : 'OFF'], ['INVERT FREE LOOK X', o.invertLookX ? 'ON' : 'OFF'], ['INVERT FREE LOOK Y', o.invertLookY ? 'ON' : 'OFF'], ['BACK', null]];
   const boxes = rows.map(([label, v], i) => {
-    const yy = y + 22 + i * 14, box = [x + 4, yy - 3, w - 8, 12], on = i === o.sel;
+    const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel;
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
     text(ctx, label, x + 10, yy, on ? WHITE : GREEN);
     if (i === 0) {
@@ -971,7 +972,7 @@ export function drawOptions(ctx, o) {
     } else if (v) text(ctx, v, x + w - 10 - textWidth(v), yy, on ? WHITE : AMBER);
     return box;
   });
-  const note = o.sel === 3 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 2 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 1 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
+  const note = o.sel === 7 || o.sel === 8 ? 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM' : o.sel === 6 ? 'THE SHIP\'S YAW: THE STICK AND THE MOUSE' : o.sel === 3 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 2 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 1 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
   text(ctx, note, x + 8, y + h - 9, DIM);
   return boxes;
 }

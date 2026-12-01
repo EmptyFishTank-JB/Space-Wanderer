@@ -333,3 +333,14 @@ test('the buttons are named as the pad is made: Xbox, PlayStation, Switch by its
   assert.equal(bindLabel({ mods: [], b: BTN.LT }), 'ZL');
   controls.buttons = 'auto';
 });
+
+test('the inverts: X flying and free look\'s own X and Y, kept with the rest', async () => {
+  const { saveControls } = await import('../src/ui/controls.js');
+  const st = new MemoryStorage();
+  loadControls(st);
+  assert.equal(controls.invertFlyX, false); assert.equal(controls.invertLookX, false); assert.equal(controls.invertLookY, false);
+  controls.invertFlyX = true; controls.invertLookY = true; saveControls();
+  loadControls(st);
+  assert.equal(controls.invertFlyX, true); assert.equal(controls.invertLookX, false); assert.equal(controls.invertLookY, true);
+  loadControls(new MemoryStorage());
+});

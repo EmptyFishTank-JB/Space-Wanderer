@@ -22,7 +22,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
 ## Requested (the latest list)
 
 ### Controls
-- [ ] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim).
+- [x] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim).
 - [ ] **The sticks' buttons as modifiers, like A/B/X/Y held.** LS held shows the A/B/X/Y functions on screen; RS
       held shows the D-pad functions. LS also works with the D-pad for players who don't mind reaching over. While
       a stick is held, A/B/X/Y take the D-pad's place in the middle, and the D-pad's functions show as single

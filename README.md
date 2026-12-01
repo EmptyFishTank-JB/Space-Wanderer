@@ -120,7 +120,9 @@ screen's pixels, so the size you get is the nearest one your screen can draw
 crisply, and the menu says what that is. The HUD keeps to the screen's edges;
 the panels sit centered over the dimmed view. Options also has **invert Y on
 foot** and **invert Y flying**, separately (each of them also at the top of
-its own page in Controls).
+its own page in Controls), **invert X flying** (the ship's yaw from the stick
+and the mouse), and free look's own **invert X** and **invert Y**, which turn
+your head apart from however the ship's aim is set.
 
 ### Flying it yourself
 

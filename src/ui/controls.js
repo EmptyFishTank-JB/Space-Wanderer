@@ -185,7 +185,8 @@ const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(
 const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)] };
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
-export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, storage: null };
+// the inverts: Y on foot, Y and X flying (the ship's aim), and free look's own X and Y (your head, apart from the ship's aim)
+export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, storage: null };
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
@@ -195,7 +196,7 @@ export function loadControls(storage = globalThis.localStorage) {
   controls.storage = storage;
   let o = null;
   try { o = JSON.parse(storage && storage.getItem(KEY)); } catch { /* the defaults */ }
-  if (o && o.v !== VERSION) o = { invertY: o.invertY, invertWalk: o.invertWalk, invertFly: o.invertFly }; // an older layout: keep only the inverts
+  if (o && o.v !== VERSION) o = { invertY: o.invertY, invertWalk: o.invertWalk, invertFly: o.invertFly, invertFlyX: o.invertFlyX, invertLookX: o.invertLookX, invertLookY: o.invertLookY }; // an older layout: keep only the inverts
   controls.bind = {}; controls.bind2 = {}; controls.keys = {}; controls.axes = {}; controls.inv = {};
   for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
   // a function still on a default that has since moved goes with it (its old place is another's default now)
@@ -206,11 +207,12 @@ export function loadControls(storage = globalThis.localStorage) {
   // (one invert Y, from before they were split, sets both)
   controls.invertWalk = !!(o && (o.invertWalk ?? o.invertY));
   controls.invertFly = !!(o && (o.invertFly ?? o.invertY));
+  controls.invertFlyX = !!(o && o.invertFlyX); controls.invertLookX = !!(o && o.invertLookX); controls.invertLookY = !!(o && o.invertLookY);
   controls.buttons = o && BUTTON_STYLES.includes(o.buttons) ? o.buttons : 'auto';
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, buttons: controls.buttons })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, buttons: controls.buttons })); } catch { /* private window */ }
 }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
