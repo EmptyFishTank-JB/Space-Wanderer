@@ -29,6 +29,8 @@ function setScale(s) { SCALE = s; W = Math.round(W0 * s); H = Math.round(H0 * s)
 /** A glow, its reach kept the same on screen at any render scale. */
 const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
 const TAU = Math.PI * 2;
+/** A companion star's light, by its class. */
+const COMPANION_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255], F: [245, 245, 255], G: [255, 240, 210], K: [255, 205, 150], M: [255, 165, 115], D: [225, 235, 255] };
 const exCache = new WeakMap(), castCache = new WeakMap();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
 function castTris(m) {
@@ -246,6 +248,18 @@ export class SpaceRenderer {
     }
     for (const b of sk.band) put(b.d, b.c, b.a, false);
     for (const s of sk.stars) put(s.d, s.c, s.a, s.big);
+    // a wide companion star: hundreds of AU out in the system's plane, the brightest point in the sky, a small cross of light
+    const comp = o.scene.sys.star && o.scene.sys.star.companion;
+    if (comp) {
+      const D = comp.sepAU * 499 * C_KMS, P = [Math.cos(comp.angle) * D, Math.sin(comp.angle) * D, 0], d = v3.norm(v3.sub(P, cam.p));
+      const c = COMPANION_C[comp.cls] || [255, 220, 190];
+      put(d, c, 1, true);
+      const z = v3.dot(d, f);
+      if (z > 0.05) {
+        const x = Math.floor(W / 2 + (FOCAL * v3.dot(d, r)) / z), y = Math.floor(H / 2 - (FOCAL * v3.dot(d, u)) / z);
+        for (let k = 2; k <= 3 + SCALE; k++) for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) this.add(x + dx, y + dy, c, dim * (0.5 - k * 0.1));
+      }
+    }
   }
 
   /** Blend a color into a pixel, additively, only where nothing solid has been drawn. */

@@ -15,8 +15,8 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
 /** The two ways to plot: how far each will plot a route, and what each says of itself. */
 export const ROUTE_MODES = {
-  economical: { label: 'Economical', maxLy: 1000, about: 'short hops, less fuel' },
-  fastest: { label: 'Fastest', maxLy: 5000, about: 'the fewest jumps' },
+  economical: { label: 'Economical', maxLy: 1000, about: 'short jumps, less fuel' },
+  fastest: { label: 'Fastest', maxLy: 5000, about: 'longest jumps, few stops' },
 };
 /** The way a route's plotted, as kept (an unknown one: economical). */
 export const routeMode = (m) => (m === 'fastest' ? 'fastest' : 'economical');

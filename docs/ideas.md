@@ -546,6 +546,15 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Your own system stands on its stem to the grid like every star, its foot ringed.
 - A route is plotted by holding: the first press picks a system, and a second held a second on it (A, the mouse button or Enter) plots the route, a ring filling round the star as it's held; held on the star the route goes to, the ring fills red and clears it. Let go early and nothing happens.
 
+### Small fixes after a play (2026-12-01)
+
+- Route settings name each way by its jumps (economical about half the ship's reach; fastest up to MAX JUMP, a slider defaulting to the ship's reach on a full tank), not by how far a route may run.
+- The galaxy map names the stars round where the camera's looking, not only those in reach.
+- Left and right change the pick's value on the ship's panel and the role panel's switches (the scanner's range down and up, a switch off and on).
+- The speed bar fills with the speed you're making, and a line across it marks the throttle's setting.
+- Supercruise's ticks are a ship's orange, spread out farther as the ship speeds up, and their line is faint and fades before the screen's edges.
+- A wide companion star (the system map's second star) now shows in the sky as the brightest point, a small cross of light, out where it is in the system's plane.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

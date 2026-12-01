@@ -419,8 +419,10 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // names: the pick and the jump first, then inhabited stars in reach nearest the middle, none over another
   const boxes = hq ? [[hq.x + 3, hq.y, 14, 7]] : [];
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
-  const named = gal.stars.filter((s) => s.at && s.name && (s === sel || s === J || s.reach || s.mark))
-    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || (b.inhabited - a.inhabited) || Math.hypot(a.at[0] - cx, a.at[1] - cy) - Math.hypot(b.at[0] - cx, b.at[1] - cy));
+  // (nearest the middle of the view first, where the camera's looking; an inhabited one a little ahead of the rest)
+  const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0);
+  const named = gal.stars.filter((s) => s.at && s.name && !s.hidden)
+    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || mid(a) - mid(b));
   let shown = 0;
   for (const s of named) {
     const isSel = s === sel, isJump = s === J, label = s.name.split(' ')[0].toUpperCase().slice(0, 8), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
@@ -474,12 +476,14 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
 
 /**
  * The route settings, in the galaxy map's panel: rs { mode ('economical' | 'fastest'), modes ({ id: { label, maxLy,
- * about } }), lanes (shown), sel (the row), data: [[label, value]] (the drive's numbers), preview ({ jumps, ly, fuel }
- * of the picked star's route, as set) | null, hints }. Its rows' places are left in rs.boxes ({ i, y0, y1 }), for the mouse.
+ * about } }), lanes (shown), sel (the row), hop: { econ (the economical hop, ly), max (the fastest's longest jump, ly),
+ * full (the ship's reach on a full tank, ly) }, data: [[label, value]] (the drive's numbers), preview ({ jumps, ly, fuel }
+ * of the picked star's route, as set) | null, hints }. Its rows' places are left in rs.boxes ({ i, y0, y1, track? }), for
+ * the mouse.
  */
-export const ROUTE_ROWS = ['economical', 'fastest', 'lanes'];
+export const ROUTE_ROWS = ['economical', 'fastest', 'maxJump', 'lanes'];
 function drawRouteSettings(ctx, rs, SX = 0, H = H0) {
-  const x = 218 + SX, xr = 312 + SX;
+  const x = 218 + SX, xr = 312 + SX, H8 = rs.hop || { econ: 0, max: 0, full: 0 };
   text(ctx, 'ROUTE SETTINGS', x, 18, GREEN);
   rect(ctx, DIM, x, 25, xr - x, 1, 0.35);
   text(ctx, 'ROUTE', x, 29, [150, 170, 160]);
@@ -487,17 +491,32 @@ function drawRouteSettings(ctx, rs, SX = 0, H = H0) {
   let y = 37;
   ROUTE_ROWS.forEach((id, i) => {
     if (id === 'lanes') { y += 3; text(ctx, 'ON THE MAP', x, y, [150, 170, 160]); y += 8; }
-    const on = i === rs.sel, h = id === 'lanes' ? 7 : 14;
+    const on = i === rs.sel, h = id === 'lanes' ? 7 : 14, box = { i, y0: y - 1, y1: y - 1 + h };
     if (on) rect(ctx, [40, 70, 60], x - 2, y - 1, xr - x + 4, h, 0.9);
+    if (id === 'maxJump') {
+      // the fastest route's longest jump: a slider up to the ship's reach on a full tank
+      const live = rs.mode === 'fastest', v = `${H8.max.toFixed(1)} LY`;
+      text(ctx, 'MAX JUMP', x + 8, y, live ? (on ? WHITE : [200, 215, 210]) : DIM);
+      text(ctx, v, xr - textWidth(v), y, live ? AMBER : DIM);
+      const x0 = x + 8, x1 = xr - 2, ty = y + 9, k = H8.full > 0 ? H8.max / H8.full : 1, kx = Math.round(x0 + (x1 - x0) * Math.max(0, Math.min(1, (k - 0.25) / 0.75)));
+      rect(ctx, DIM, x0, ty, x1 - x0 + 1, 1, 0.5);
+      rect(ctx, live ? AMBER : DIM, x0, ty, kx - x0 + 1, 1, 0.8);
+      rect(ctx, on ? WHITE : live ? AMBER : DIM, kx - 1, ty - 2, 3, 5);
+      box.track = { x0, x1, y: ty };
+      rs.boxes.push(box);
+      y += h + 1;
+      return;
+    }
     const lit = id === 'lanes' ? rs.lanes : rs.mode === id;
     // a radio for the two ways to plot, a box for the lanes
     if (id === 'lanes') { rect(ctx, on ? WHITE : DIM, x, y, 5, 5, 0.9); rect(ctx, [4, 8, 10], x + 1, y + 1, 3, 3); if (lit) rect(ctx, GREEN, x + 1, y + 1, 3, 3); }
-    else { rect(ctx, on ? WHITE : DIM, x + 1, y, 3, 5, 0.9); rect(ctx, on ? WHITE : DIM, x, y + 1, 5, 3, 0.9); rect(ctx, [4, 8, 10], x + 1, y + 1, 3, 3); if (lit) rect(ctx, AMBER, x + 2, y + 2, 1, 1); if (lit) { rect(ctx, AMBER, x + 1, y + 2, 3, 1); rect(ctx, AMBER, x + 2, y + 1, 1, 3); } }
+    else { rect(ctx, on ? WHITE : DIM, x + 1, y, 3, 5, 0.9); rect(ctx, on ? WHITE : DIM, x, y + 1, 5, 3, 0.9); rect(ctx, [4, 8, 10], x + 1, y + 1, 3, 3); if (lit) { rect(ctx, AMBER, x + 1, y + 2, 3, 1); rect(ctx, AMBER, x + 2, y + 1, 1, 3); } }
     const M = rs.modes[id];
-    const label = id === 'lanes' ? 'JUMP LANES' : `${M.label.toUpperCase()} (MAX ${M.maxLy >= 1000 ? `${M.maxLy / 1000}K` : M.maxLy} LY)`;
-    text(ctx, label, x + 8, y, lit ? (on ? WHITE : AMBER) : on ? WHITE : DIM);
+    // each way by its jumps: economical, short ones about half the ship's reach; fastest, as long as the slider allows
+    const label = id === 'lanes' ? 'JUMP LANES' : id === 'economical' ? `ECONOMICAL (~${Math.round(H8.econ)} LY)` : `FASTEST (TO ${Math.round(H8.max)} LY)`;
+    text(ctx, cut(label, 23), x + 8, y, lit ? (on ? WHITE : AMBER) : on ? WHITE : DIM);
     if (id !== 'lanes') text(ctx, cut(M.about.toUpperCase(), 22), x + 8, y + 7, DIM);
-    rs.boxes.push({ i, y0: y - 1, y1: y - 1 + h });
+    rs.boxes.push(box);
     y += h + 1;
   });
   y += 3;

@@ -628,10 +628,13 @@ the plane, in light-years).
 Faint lines join neighboring stars: the jump lanes, a hop each (one star to
 the next with no star nearer to both), drawn a little brighter where they meet
 the picked star. The route settings (`N`, LB) set how routes are plotted:
-- ECONOMICAL (the default; up to 1,000 ly): shorter hops, about half the
-  drive's reach, that sip fuel (a jump's fuel grows faster than its length,
-  so two half hops cost less than one full one), for a jump or two more
-- FASTEST (up to 5,000 ly): the fewest jumps, each as long as the drive allows
+- ECONOMICAL (the default; routes up to 1,000 ly): short jumps, about half
+  the ship's reach, that sip fuel (a jump's fuel grows faster than its
+  length, so two half jumps cost less than one full one), for a jump or two
+  more
+- FASTEST (routes up to 5,000 ly): the longest jumps and the fewest stops,
+  each jump up to MAX JUMP: a slider (←/→) from a quarter of the ship's
+  reach on a full tank up to all of it, which is where it starts
 
 The panel shows the drive's range and what the fuel aboard reaches, the fuel
 and the cargo, and the picked star's route as it would be plotted (jumps,

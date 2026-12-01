@@ -53,33 +53,39 @@ export function fmtEta(s) {
  */
 const runs = new WeakMap();
 export const TICK_UNITS = [{ ls: 1, label: 'LS' }, { ls: 60, label: 'LM' }];
-function distanceTicks(ctx, c, t, col) {
+function distanceTicks(ctx, c, t) {
   const R = runs.get(c) || { t, d: 0 };
   const dt = Math.max(0, Math.min(0.5, t - R.t));
   R.d += (c.sc * dt) / C_KMS; R.t = t;
   runs.set(c, R);
-  const cx = W / 2, cy = Math.round(H / 2), half = W / 2;
-  // the line, clear of the middle (where the target and the nose are)
-  const gap = half * 0.15;
-  rect(ctx, col, 0, cy, Math.round(cx - gap), 1, 0.28);
-  rect(ctx, col, Math.round(cx + gap), cy, Math.round(half - gap), 1, 0.28);
+  const col = TICK_C, cx = W / 2, cy = Math.round(H / 2), half = W / 2;
+  // the line, faint, clear of the middle and fading out before either edge
+  const gap = half * 0.15, end = half * 0.92, fadeIn = half * 0.22;
+  for (let x = gap; x < end; x += 2) {
+    const a = 0.2 * clamp01((end - x) / fadeIn) * clamp01((x - gap) / 6);
+    for (const sx of [-1, 1]) rect(ctx, col, Math.round(cx + sx * x) - (sx < 0 ? 1 : 0), cy, 2, 1, a);
+  }
   const rate = c.sc / C_KMS; // light-seconds a second
+  // faster, the posts spread farther out sooner: the bunching near the middle eases as the ship speeds up
+  const spread = clamp01(Math.log10(1 + rate * 4) / 1.6), pw = 2.6 - 1.5 * spread;
   TICK_UNITS.forEach((u, k) => {
     // how many of its ticks pass a second: shown while that's a pace you can follow
-    const pass = rate / u.ls, fade = clamp01(Math.min((12 - pass) / 6, 0.4 + pass * 20)) * (k ? 0.55 : 0.9);
+    const pass = rate / u.ls, fade = clamp01(Math.min((12 - pass) / 6, 0.4 + pass * 20)) * (k ? 0.5 : 0.9);
     if (fade <= 0.02) return;
     // its band either side, the ticks coming out of its inner edge and quickening to the outer one as they pass
-    const a = half * (k ? 0.58 : 0.17), outer = half * (k ? 0.98 : 0.6), N = k ? 4 : 6, frac = (R.d / u.ls) % 1;
+    const a = half * (k ? 0.56 : 0.17), outer = half * (k ? 0.9 : 0.6), N = k ? 4 : 6, frac = (R.d / u.ls) % 1;
     for (let i = 0; i < N; i++) {
       const z = i + 1 - frac; // ahead, in its units
       if (z <= 0.01 || z >= N) continue;
-      const q = (1 - z / N) ** 2, off = a + (outer - a) * q;
-      const hgt = (k ? 7 : 3) + (k ? 14 : 9) * q, al = fade * clamp01((outer - off) / (half * 0.05)) * clamp01((N - z) * 1.5);
+      const q = (1 - z / N) ** pw, off = a + (outer - a) * q;
+      const hgt = (k ? 7 : 3) + (k ? 14 : 9) * q, al = fade * clamp01((outer - off) / (half * 0.06)) * clamp01((N - z) * 1.5);
       for (const sx of [-1, 1]) rect(ctx, col, Math.round(cx + sx * off), Math.round(cy - hgt / 2), 1, Math.round(hgt), al);
     }
-    text(ctx, u.label, Math.round(cx - a - textWidth(u.label) - 2), cy + 3, col, fade * 0.7);
+    text(ctx, u.label, Math.round(cx - a - textWidth(u.label) - 2), cy + 3, col, fade * 0.6);
   });
 }
+/** The supercruise ticks' color: the warm orange of a ship's instruments. */
+const TICK_C = [255, 140, 40];
 
 /** Where a world point falls on screen, as seen by cam (or how to turn to it). */
 function screenOf(cam, p) {
@@ -259,9 +265,19 @@ export function drawHud(ctx, o) {
   if (c.kind !== 'suit') box(ctx, bx - 2, by - 2, 7, bh + 4);
   const zero = c.mode === 'super' ? by + bh : by + bh * (1 / 1.4);
   const th = c.kind === 'suit' ? 0 : c.throttle;
-  if (c.kind === 'suit') { /* on foot: no throttle */ } else if (th >= 0) rect(ctx, c.mode === 'super' ? BLUE : GREEN, bx, zero - (zero - by) * th, 3, (zero - by) * th);
-  else rect(ctx, RED, bx, zero, 3, (by + bh - zero) * (-th / 0.4));
-  rect(ctx, [255, 255, 255], bx - 1, zero, 5, 1, 0.6);
+  // the bar fills with the speed you're making (ahead up from the zero, astern down); a line across it is what the
+  // throttle's set to, so you see the ship catching up to it
+  const yOf = (k) => (k >= 0 ? zero - (zero - by) * Math.min(1.12, k) : zero + (by + bh - zero) * Math.min(1, -k / 0.4));
+  if (c.kind !== 'suit' && c.kind !== 'rover') {
+    const actual = c.mode === 'super' ? (c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
+    const ya = yOf(actual);
+    if (actual >= 0) rect(ctx, c.mode === 'super' ? BLUE : GREEN, bx, Math.round(ya), 3, Math.max(0, Math.round(zero - ya)));
+    else rect(ctx, RED, bx, zero, 3, Math.round(ya - zero));
+    const yt = Math.round(yOf(th));
+    rect(ctx, [0, 0, 0], bx - 2, yt - 1, 7, 3, 0.6);
+    rect(ctx, th < 0 ? RED : c.mode === 'super' ? [200, 225, 255] : [230, 250, 235], bx - 2, yt, 7, 1);
+  } else if (c.kind === 'rover') { if (th >= 0) rect(ctx, GREEN, bx, zero - (zero - by) * th, 3, (zero - by) * th); else rect(ctx, RED, bx, zero, 3, (by + bh - zero) * (-th / 0.4)); }
+  rect(ctx, [255, 255, 255], bx - 1, zero, 5, 1, 0.35);
   if (c.mode === 'super') rect(ctx, BLUE, bx - 2, by + bh * 0.22, 1, bh * 0.12, 0.8); // the blue zone: where you can turn without overshooting
   box(ctx, W - textWidth(sp) - 14, by + bh + 4, textWidth(sp) + 6, 9);
   text(ctx, sp, W - textWidth(sp) - 11, by + bh + 6, c.mode === 'super' ? BLUE : GREEN);
@@ -281,7 +297,7 @@ export function drawHud(ctx, o) {
   }
 
   // ── supercruise: the distance ticks streaming past either side ──
-  if (c.mode === 'super' && c.kind === 'ship') distanceTicks(ctx, c, t, BLUE);
+  if (c.mode === 'super' && c.kind === 'ship') distanceTicks(ctx, c, t);
 
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──
   const tg = o.target;

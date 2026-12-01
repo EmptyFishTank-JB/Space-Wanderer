@@ -317,6 +317,7 @@ export function flyStep(scene, c, input, dt) {
     // always moving; the well limits how fast; speed builds and falls away exponentially
     if (c.throttle < 0) c.throttle = 0;
     const lim = wellLimit(scene, W), floor = scFloor(scene, W), goal = Math.max(floor, c.throttle * lim);
+    c.scLim = lim; // (for the speed bar: how fast the throttle would take you here)
     const ln = Math.log(c.sc), lg = Math.log(goal);
     c.sc = Math.exp(ln + Math.max(-1.6 * dt, Math.min(0.75 * dt, lg - ln)));
     c.p = v3.add(c.p, v3.mul(c.f, c.sc * dt));

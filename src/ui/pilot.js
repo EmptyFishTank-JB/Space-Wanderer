@@ -23,7 +23,7 @@ import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATI
 import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
-import { plotRoute, ROUTE_MODES, routeMode } from '../space/route.js';
+import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP } from '../space/route.js';
 import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel } from '../flight/sysmap.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
@@ -1044,7 +1044,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     if (sel < 0 && stars.length && !panel.selId) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; }
     panel.sel = sel;
-    for (const s of stars) if (s.name === null && s.reach) Object.assign(s, starLines(s.raw ? { ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach } : s));
+    // names where the camera's looking: the stars nearest its focus (and those in reach), named on the map
+    {
+      const fc = cam.focus, df = (s) => Math.hypot(s.pos[0] - fc[0], s.pos[1] - fc[1], s.pos[2] - fc[2]);
+      const near = stars.filter((s) => s.name === null && !s.hidden).sort((a, b) => df(a) - df(b)).slice(0, 40);
+      for (const s of near) s.name = systemName(seed, s.id);
+      for (const s of stars) if (s.name === null && s.reach) s.name = systemName(seed, s.id);
+    }
     if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines({ ...stars[sel].raw, d: stars[sel].d, fuel: stars[sel].fuel, reach: stars[sel].reach }));
     let fuelRange = 0;
     for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= sh.fuel) fuelRange = d;
@@ -2509,11 +2515,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
   const note = (s) => { panel.note = s; panel.noteUntil = now() + 2.5; };
   /** The way routes are plotted, as the route settings have it (economical unless set to fastest), and the lanes shown. */
-  const routeSet = () => (profile.routeSet = { mode: routeMode(profile.routeSet && profile.routeSet.mode), lanes: !(profile.routeSet && profile.routeSet.lanes === false) });
+  const routeSet = () => {
+    const o = profile.routeSet || {};
+    // maxJump: the fastest route's longest jump (ly), up to the ship's reach on a full tank (none set: that reach)
+    return (profile.routeSet = { mode: routeMode(o.mode), lanes: o.lanes !== false, maxJump: typeof o.maxJump === 'number' ? o.maxJump : null });
+  };
+  /** The longest jump a route plots: the fastest's slider (the ship's reach on a full tank unless it's set shorter); economical, the ship's reach. */
+  const routeHop = () => { const R = routeSet(), full = jumpRange(); return R.mode === 'fastest' && R.maxJump ? Math.max(full * 0.25, Math.min(full, R.maxJump)) : full; };
   /** The route from here to a star, plotted as the route settings say. */
   function routeTo(s) {
     const sc = session.scene;
-    return plotRoute(session.seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: jumpRange(), fuel: session.ship.fuel, jumpFuel: jumpFuelNow, mode: routeSet().mode });
+    return plotRoute(session.seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: routeHop(), fuel: session.ship.fuel, jumpFuel: jumpFuelNow, mode: routeSet().mode });
   }
   /**
    * The picked star's route as it would be plotted, for the map to draw thin before it's plotted: worked out once the
@@ -2521,7 +2533,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
    */
   function routePreview(s) {
     if (!s || s.id === session.scene.sys.id || (session.route && session.route.to === s.id)) return null;
-    const key = `${s.id}:${routeSet().mode}:${session.scene.sys.id}:${shipType().id}:${Math.round(session.ship.fuel * 50)}`;
+    const key = `${s.id}:${routeSet().mode}:${routeHop().toFixed(1)}:${session.scene.sys.id}:${shipType().id}:${Math.round(session.ship.fuel * 50)}`;
     const P = panel.preview;
     if (P && P.key === key) return P.r;
     if (!P || P.want !== key) { panel.preview = { want: key, at: now() }; return null; }
@@ -2561,15 +2573,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= sh.fuel) fuelRange = d;
     const sel = panel.gal && panel.gal.stars[panel.sel];
     return {
-      mode: R.mode, lanes: R.lanes, sel: panel.rsSel, modes: ROUTE_MODES,
+      mode: R.mode, lanes: R.lanes, sel: panel.rsSel, modes: ROUTE_MODES, hop: { econ: jumpRange() * ECON_HOP, max: R.mode === 'fastest' ? routeHop() : (R.maxJump ? Math.min(jumpRange(), R.maxJump) : jumpRange()), full: jumpRange() },
       data: [['JUMP RANGE', `${jumpRange().toFixed(1)} LY`], ['FUEL REACH', `${fuelRange.toFixed(1)} LY`], ['FUEL', `${Math.round(sh.fuel * 100)}%`], ['CARGO', `${(profile.cargo || []).length} / ${cargoMax()} T`]],
       preview: sel ? routePreview(sel) : null,
-      hints: pad.connected ? [`${L('map.choose')} SET  ${L('map.back')} CLOSE`] : ['ENTER SET  N CLOSE'],
+      hints: pad.connected ? [`${L('map.choose')} SET  D-PAD SLIDE`, `${L('map.back')} CLOSE`] : ['ENTER SET  L/R SLIDE', 'N CLOSE'],
     };
   }
   /** Choose a route settings row: the way to plot, or the lanes on and off. Kept with your record. */
-  function routeRow(i) {
+  function routeRow(i, step = 0) {
     const R = routeSet(), id = ROUTE_ROWS[i];
+    if (id === 'maxJump') {
+      // the fastest's longest jump: a light-year a step (from a quarter of the ship's reach up to all of it); Enter: all of it
+      const full = jumpRange(), cur = R.maxJump ? Math.min(full, R.maxJump) : full;
+      R.maxJump = step ? Math.max(Math.round(full * 0.25), Math.min(full, Math.round(cur) + step)) : full;
+      if (R.maxJump >= full) R.maxJump = null;
+      R.mode = 'fastest';
+      profile.routeSet = R; panel.preview = null;
+      filterChanged();
+      return;
+    }
     if (id === 'lanes') R.lanes = !R.lanes; else R.mode = id;
     profile.routeSet = R;
     panel.galKey = null; panel.lanes = null; // (the lanes again, as set)
@@ -2809,6 +2831,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // the route settings, over the map's panel: up and down pick a row, Enter (or left, right) sets it
       if (k === 'ArrowUp') panel.rsSel = Math.max(0, (panel.rsSel || 0) - 1);
       else if (k === 'ArrowDown') panel.rsSel = Math.min(ROUTE_ROWS.length - 1, (panel.rsSel || 0) + 1);
+      else if ((k === 'ArrowLeft' || k === 'ArrowRight') && ROUTE_ROWS[panel.rsSel || 0] === 'maxJump') routeRow(panel.rsSel, k === 'ArrowRight' ? 1 : -1);
       else if (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight') routeRow(panel.rsSel || 0);
       else if (k === 'Escape') panel.rs = false;
       else if (k === 'm') { panel.rs = false; panel.bm = true; panel.bmSel = 0; }
@@ -2863,6 +2886,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel.kind === 'role') {
       const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
       if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : ROLE_TABS.length - 1)) % ROLE_TABS.length; panel.sel = 0; return; }
+      // on the helm's switches, left and right turn them off and on
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'HELM' && typeof it.on === 'boolean' && !it.off && ['dockpc', 'gear', 'hatch', 'lights'].includes(it.id)) { if ((k === 'ArrowRight') !== it.on) command(it.id); return; }
       if (k === 'ArrowUp' || k === 'ArrowLeft') panel.sel = Math.max(0, (panel.sel || 0) - 1);
       else if (k === 'ArrowDown' || k === 'ArrowRight') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
       else if (k === 'Escape') panel = null;
@@ -2877,6 +2902,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel.kind === 'ship') {
       const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
       if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : RIGHT_TABS.length - 1)) % RIGHT_TABS.length; panel.sel = 0; panel.confirm = null; return; }
+      // left and right change the pick's value (the scanner's range down and up, a switch on or off); up and down move
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'FUNCTIONS') {
+        if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
+        if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+        if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
+        if (it.on === true && k === 'ArrowRight') return; // (on already)
+        if (it.on === false && k === 'ArrowLeft') return; // (off already)
+        return command(it.id);
+      }
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'MODULES') { if (it.canSwitch && ((k === 'ArrowRight') !== !!it.on)) panelKey('Enter'); return; }
       if (k === 'ArrowUp' || k === 'ArrowLeft') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
       else if (k === 'ArrowDown' || k === 'ArrowRight') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
       else if (k === 'Escape' || k === '4') panel = null;
@@ -3546,7 +3581,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const rs = panel.rs && panel.gal && panel.gal.rs;
       if (rs && rs.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
         const b = rs.boxes.find((o) => y >= o.y0 && y < o.y1);
-        if (b) { panel.rsSel = b.i; routeRow(b.i); }
+        if (b && b.track) {
+          // a click on the max jump slider: set where it lands
+          panel.rsSel = b.i;
+          const R = routeSet(), full = jumpRange(), k = Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0)));
+          R.maxJump = Math.round(full * (0.25 + 0.75 * k)); if (R.maxJump >= full) R.maxJump = null;
+          R.mode = 'fastest'; profile.routeSet = R; panel.preview = null; filterChanged();
+        } else if (b) { panel.rsSel = b.i; routeRow(b.i); }
         return;
       }
       const fp = panel.fp && panel.gal && panel.gal.fp;
