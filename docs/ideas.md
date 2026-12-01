@@ -534,6 +534,12 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - A Kestrel (medium) could be stuck with a small pad: a clearance kept from before the pads had sizes (in a saved flight), or a ship switched to at a station set down on the old one's pad. Asking for a pad now gives up a clearance the ship doesn't fit for one it does; a ship you switch to is set down on a pad it fits; a saved flight's clearance that doesn't fit is dropped (or the docked ship moved) when it's loaded. Over a pad that isn't yours, you're told which is yours first.
 - The system map's first look, the orrery from above, is back as its other view: Q and E (LB and RB, or V) switch between it and the chart on the same pick, the choice kept with your record.
 
+### The system map's world view and chart, after a first look (2026-12-01)
+
+- Orbits, the equator, the poles' axis and the names were drawn before the world's ball, so the ball covered the stretches that pass in front of it. Each line is now drawn in two halves (behind the world before it, in front after it), and every name goes on last.
+- A floating selector in the world view: Q and E (LB and RB) or a click step it over the world, its settlements, its station and its moons; the panel describes the pick, Enter targets it, B bookmarks it, Space on a moon zooms to that moon, and a pick round the far side turns the world to bring it round.
+- The chart moves about: drag it, the right stick, or Shift and the arrows; picking with the arrows brings the pick back into view.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

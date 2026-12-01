@@ -555,7 +555,9 @@ it). Each wears what it is to a pilot:
   arrow by what you're nearest
 
 The arrows (the D-pad) pick: left and right along the worlds, up and down a
-world's stem. `Enter` targets, `B` bookmarks. Zoom into a world or a moon
+world's stem. `Enter` targets, `B` bookmarks. Drag the chart (or the right
+stick, or `Shift` and the arrows) to move it about; picking with the arrows
+brings the pick back into view. Zoom into a world or a moon
 (`Space`, the wheel, RT; a port zooms into its world) and it fills the map: a
 ball turned from its own texture, lit from its star (the night side dim),
 that you turn to see its ground (drag, `W` `A` `S` `D` or the arrows, the
@@ -566,8 +568,14 @@ station, each where it is now, and the arc of its own orbit, bending toward
 what it goes round. The panel beside it says what it is: its kind and a line
 about it, its mass, radius, gravity, temperature, atmosphere, volcanism, what
 it orbits, its year and its distance, its day, its tilt, rings, landfall, its
-moons, and its signals once the scanner has resolved it. `+` `-` (the wheel,
-the triggers) zoom; `Esc` (B) goes back to the whole system. Orbit lines
+moons, and its signals once the scanner has resolved it. A selector floats
+over the pick: `Q` `E` (LB, RB) step it from the world to its settlements,
+its station and its moons, or click one (again to target it); one round the
+far side turns the world to bring it round. The panel then says what the pick
+is, `Enter` targets it, `B` bookmarks it, and `Space` on a moon zooms to that
+moon. Whatever passes in front of the world (an orbit, the equator, a moon, a
+name) is drawn in front of it, and behind it what's behind. `+` `-` (the
+wheel, the triggers) zoom; `Esc` (B) goes back to the whole system. Orbit lines
 (`O`) trace each world's path, and the station's, in the view itself.
 
 The map's first look is kept as its other view: the orrery, the system from
