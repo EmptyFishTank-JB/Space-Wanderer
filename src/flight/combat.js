@@ -120,8 +120,11 @@ export function damage(scene, c, amount, by = null) {
   // where it struck, in the craft's own frame (along its f, r, u), for the shield's hologram to ripple from
   if (c.fr && c.f) {
     const me = worldOf(scene, c), d = by && by.fr ? v3.sub(worldOf(scene, by).p, me.p) : me.f, l = v3.len(d) || 1;
-    c.hits = (c.hits || []).filter((h) => scene.t - h.t < 2).slice(-7);
-    c.hits.push({ t: scene.t, dir: [v3.dot(d, me.f) / l, v3.dot(d, me.r) / l, v3.dot(d, me.u) / l], shield: c.shield > 0 });
+    // (a laser hits every frame it touches: a new ripple only once the last from that way has had time to spread)
+    const dir = [v3.dot(d, me.f) / l, v3.dot(d, me.r) / l, v3.dot(d, me.u) / l];
+    c.hits = (c.hits || []).filter((h) => scene.t - h.t < 2);
+    const last = c.hits[c.hits.length - 1];
+    if (!last || scene.t - last.t > 0.3 || v3.dot(last.dir, dir) < 0.9) { c.hits.push({ t: scene.t, dir, shield: c.shield > 0 }); c.hits = c.hits.slice(-8); }
   }
   if (c.shield > 0) {
     const k = c.shieldK ?? 1, toShield = amount / k; // a stronger shield takes each hit for less

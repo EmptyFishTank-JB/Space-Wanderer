@@ -650,11 +650,25 @@ export class SpaceRenderer {
     const NZ = 1e-4;
     if (A[2] < NZ && B[2] < NZ) return;
     if (A[2] < NZ || B[2] < NZ) { const s = (NZ - A[2]) / (B[2] - A[2]), X = [A[0] + (B[0] - A[0]) * s, A[1] + (B[1] - A[1]) * s, NZ]; if (A[2] < NZ) A = X; else B = X; }
-    const ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
+    let ax = W / 2 + (FOCAL * A[0]) / A[2], ay = H / 2 - (FOCAL * A[1]) / A[2], bx = W / 2 + (FOCAL * B[0]) / B[2], by = H / 2 - (FOCAL * B[1]) / B[2];
     if ((ax < 0 && bx < 0) || (ay < 0 && by < 0) || (ax >= W && bx >= W) || (ay >= H && by >= H)) return;
-    const n = Math.min(700, Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)))));
-    const iza = 1 / (A[2] * 1000), izb = 1 / (B[2] * 1000);
-    for (let s = 0; s < n; s++) {
+    let iza = 1 / (A[2] * 1000), izb = 1 / (B[2] * 1000);
+    // cut to the screen first (Liang-Barsky): a line from behind the camera (a shot at you from behind) projects its
+    // near end thousands of pixels off, and sampled whole it would leave only a few scattered pixels on screen
+    {
+      let t0 = 0, t1 = 1;
+      const dx = bx - ax, dy = by - ay;
+      for (const [p, q] of [[-dx, ax], [dx, W - 1 - ax], [-dy, ay], [dy, H - 1 - ay]]) {
+        if (p === 0) { if (q < 0) return; continue; }
+        const r = q / p;
+        if (p < 0) { if (r > t1) return; if (r > t0) t0 = r; } else { if (r < t0) return; if (r < t1) t1 = r; }
+      }
+      const za = iza, zb = izb;
+      [ax, ay, bx, by] = [ax + dx * t0, ay + dy * t0, ax + dx * t1, ay + dy * t1];
+      [iza, izb] = [za + (zb - za) * t0, za + (zb - za) * t1]; // (1/z runs straight across the screen)
+    }
+    const n = Math.min(1400, Math.max(1, Math.ceil(Math.max(Math.abs(bx - ax), Math.abs(by - ay)))));
+    for (let s = 0; s <= n; s++) {
       const t2 = s / n, x = Math.floor(ax + (bx - ax) * t2), y = Math.floor(ay + (by - ay) * t2);
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
       const k = y * W + x;
