@@ -41,7 +41,7 @@ Newest requests near the top of each section. (Finished work is written up in `d
 
 ### System map
 - [ ] Stars pixelated like the planets and moons, with their own texture showing.
-- [ ] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations).
+- [x] A body with a settlement shows only the orbit dots: no house icon on a stem (that's for orbiting stations).
 - [ ] The map as a tree: stations orbiting the primary hang south of it; anything orbiting a body that isn't the
       primary stems out to its right; a body's stations come first on its stem, then its bodies.
 - [ ] Station icons by station type (to be drawn), and a settlement icon that looks like a ground settlement.

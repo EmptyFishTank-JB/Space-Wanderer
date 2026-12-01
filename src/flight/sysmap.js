@@ -87,9 +87,10 @@ export function systemTree(scene) {
       continue;
     }
     const col = cols.length, it = bodyItem(o.b, col, null), kids = [];
-    // its settlements, its station, its moons, nearest first; a moon's own ports beside it
+    // its station, its moons, nearest first; a moon's own station beside it. (A settlement is on its world's ground,
+    // not on a stem: its world has the people's dots round it, and the world's own view shows where it stands.)
     const near = [
-      ...it.own.map((p) => ({ p, d: p.kind === 'settlement' ? 0 : v3.len(p.st.off) })),
+      ...it.own.filter((p) => p.kind !== 'settlement').map((p) => ({ p, d: v3.len(p.st.off) })),
       ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })),
     ].sort((p, q) => p.d - q.d);
     let row = 0;
@@ -99,7 +100,7 @@ export function systemTree(scene) {
       const mi = bodyItem(n.m, col, it);
       mi.row = row;
       kids.push(mi);
-      for (const p of mi.own) kids.push({ ...p, host: mi, col, row, side: 1, base: p.kind === 'settlement' });
+      for (const p of mi.own) if (p.kind !== 'settlement') kids.push({ ...p, host: mi, col, row, side: 1 });
     }
     cols.push({ kind: 'world', item: it, kids });
     items.push(it, ...kids);
@@ -350,7 +351,6 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       if (it.b.rings) for (let k = -r - 4; k <= r + 4; k++) px(ctx, [200, 185, 160], x + k, y + Math.round(k * 0.18), Math.abs(k) <= r ? 0.9 : 0.7);
       if (it.landable) landRing(ctx, x, y, r, it.kind === 'moon' ? 0.65 : 0.9, it.kind === 'moon');
       if (it.populated) peopleRing(ctx, x, y, r + (it.landable ? 2 : 0), FACTION_C[it.faction] || [200, 200, 200], t + it.col);
-      if (it.settled) roof(ctx, x + r + 4, y - r - 3);
     } else if (it.kind === 'station') portIcon(ctx, x, y);
     else if (it.kind === 'settlement') roof(ctx, x, y);
   }
@@ -396,14 +396,13 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   // the header, the key to the marks, the hints
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
   if (map.viewLine) text(ctx, map.viewLine, MW - 4 - textWidth(map.viewLine), 3, DIM);
-  const nw = tree.cols.filter((c) => c.kind === 'world').length, nm = items.filter((it) => it.kind === 'moon').length, np = items.filter((it) => it.port).length;
+  const nw = tree.cols.filter((c) => c.kind === 'world').length, nm = items.filter((it) => it.kind === 'moon').length, np = items.filter((it) => it.port).length + scene.bases.length; // (the stations, and the settlements on the ground)
   text(ctx, `${nw} WORLD${nw === 1 ? '' : 'S'} · ${nm} MOON${nm === 1 ? '' : 'S'} · ${np} PORT${np === 1 ? '' : 'S'}${map.other ? ' · AS CHARTED' : ''}`, 4, 10, DIM);
   let lx = 4;
   const ly = H - 23;
   const key = (draw, label) => { draw(lx + 4, ly + 2); text(ctx, label, lx + 11, ly, DIM); lx += textWidth(label) + 18; };
   key((x, y) => { for (let k = 0; k < 16; k++) { const q = (k / 16) * Math.PI * 2; if (Math.abs(q - Math.PI / 2) > 0.4) px(ctx, LAND_C, x + Math.cos(q) * 3, y + Math.sin(q) * 3); } px(ctx, LAND_C, x, y + 4); }, 'LANDFALL');
   key((x, y) => { for (let k = 0; k < 6; k++) { const q = t * 0.9 + (k * Math.PI) / 3; rect(ctx, [200, 200, 200], Math.round(x + Math.cos(q) * 3.5), Math.round(y + Math.sin(q) * 3.5), 1, 1); } }, 'PEOPLE');
-  key((x, y) => roof(ctx, x, y), 'SETTLEMENT');
   key((x, y) => portIcon(ctx, x, y), 'STATION');
   // the pick, in the panel
   box(ctx, 214 + SX, 14, 102, H - 30);

@@ -556,14 +556,16 @@ That record is kept in the browser between flights. The navigation list (`1`)
 has everything worth flying to, nearest first. The system map (`2`) is a chart of
 the system: the star at the left (and its companion below it, if it has one),
 the worlds in a row out from it in the order of their orbits, belts among
-them, and hanging down from each world what belongs to it, nearest first:
-settlements on its ground, its station, its moons (a moon's own ports beside
-it). Each wears what it is to a pilot:
+them, and hanging down from each world what orbits it, nearest first: its
+station, its moons (a moon's own station beside it). A settlement isn't on a
+stem: it's on its world's ground, so its world wears the people's dots, and
+zooming into the world shows where it stands. Each wears what it is to a
+pilot:
 - landfall, a world with ground to set down on: a ring open at its foot over
   a little cradle
 - people, a settlement on it or a station round it: six dots turning round it
   in the faction's color, as on the galaxy map
-- a settlement: a roof; a station: a square with its slot
+- a station: a square with its slot
 - bookmarked: a ribbon; a mission goal: an orange diamond by it; you: a green
   arrow by what you're nearest
 

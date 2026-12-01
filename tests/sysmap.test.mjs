@@ -31,7 +31,7 @@ test('the star, then the worlds out from it in order, each world before what han
   // every world and moon of the scene is on it, and every port
   for (const b of scene.bodies) if (b.kind !== 'star') assert.ok(items.some((it) => it.id === b.id), b.name);
   assert.ok(items.some((it) => it.id === 'station' && it.kind === 'station'), 'the station');
-  for (const base of scene.bases) assert.ok(items.some((it) => it.id === base.id && it.kind === 'settlement'), base.name);
+  for (const base of scene.bases) assert.ok(!items.some((it) => it.id === base.id) && items.some((it) => it.id === base.bodyId && it.populated), base.name); // (a settlement: no stem, its world's people's dots)
 });
 
 test('a port hangs off its world (beside a moon when it is the moon\'s), and that world has people', () => {
