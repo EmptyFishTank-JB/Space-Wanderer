@@ -13,7 +13,14 @@ export function normalize(source) {
   return project;
 }
 
-async function proposalFiles(id) {
+async function proposalFiles({ id, projectFile }) {
+  if (projectFile) {
+    const url = new URL(`../proposals/${id}/project.json`, import.meta.url);
+    const response = await fetch(url);
+    if (!response.ok) throw Error(`Could not open ${id}/project.json.`);
+    return response.json();
+  }
+
   const files = await Promise.all(['geometry', 'materials', 'actions'].map(async (name) => {
     const url = new URL(`../proposals/${id}/${name}.json`, import.meta.url);
     const response = await fetch(url);
@@ -29,7 +36,7 @@ async function proposalFiles(id) {
 export async function fetchProposal(id) {
   const entry = assets.get(id);
   if (!entry) throw Error(`Unknown catalog asset: ${id}.`);
-  let project = normalize(entry.load ? await entry.load() : await proposalFiles(id));
+  let project = normalize(entry.load ? await entry.load() : await proposalFiles(entry));
   if (entry.prepare) {
     const prepared = await entry.prepare(project);
     if (prepared) project = normalize(prepared);

@@ -27,8 +27,10 @@ opens in the same editable viewport.
    exterior or prop with no walkable rooms, or `preview.interiorOnly` for a layout
    without exterior geometry.
 2. Add its ID and display name to the appropriate group in
-   `ship-editor/asset-library.js`. An entry can load an existing game mesh or
-   legacy data through a small adapter when the source uses a different format.
+   `ship-editor/asset-library.js`. To publish a complete editor draft, put the
+   exported `project.json` in the proposal folder and set `projectFile: true`
+   on the entry. This preserves editor wiring, materials, and saved transforms.
+   An entry can also load an existing game mesh or legacy layout through an adapter.
 3. Review the result at `/ship-editor/?asset=<asset-id>` before handing it off.
    The editor previews geometry and its own wiring. Vehicle movement, live
    camera feeds, station services, and gameplay interactions use runtime adapters
