@@ -646,6 +646,11 @@ export function drawHud(ctx, o) {
   const { scene, craft: c, cam, t } = o;
   const W0 = o.craftWorld;
   const dash = c.kind === 'ship'; // a ship has the dashboard along the foot; the rover and the suit keep the old layout
+  // the constellations' names, faint, under their figures on the sky (under everything else the HUD draws)
+  for (const fg of o.figures || []) {
+    const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
+    if (x > 2 && y > 22 && x + textWidth(l) < W - 2 && y < H - (dash ? 52 : 12)) text(ctx, l, x, y, [130, 160, 205], 0.38 * (fg.a ?? 1));
+  }
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
   const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';

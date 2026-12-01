@@ -63,7 +63,7 @@ open with what's wrong).
       missions too) and more, seen in supercruise and within some range in normal space.
 - [ ] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
       the system. Surface detail later, with a specialized module.
-- [ ] Constellations: faint lines and names on the sky while flying in a system.
+- [x] Constellations: faint lines and names on the sky while flying in a system. *(done, untested)*
 
 ### Graphics
 - [ ] Higher resolutions and graphics settings with presets: bloom, upscalers (DLSS, FSR, XeSS), refresh rate and

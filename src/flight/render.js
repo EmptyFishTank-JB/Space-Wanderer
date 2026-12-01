@@ -131,7 +131,9 @@ function skyPoints(sky, key) {
     band.push({ d: dir(az, el), a: 0.08 + hash(i, 8, 404) * 0.25, c: [200, 200, 220] });
   }
   const nebulae = sky.nebulae.filter((n) => !n.inside).map((n) => ({ d: dir(n.az, n.el), ang: n.ang, c: Array.isArray(n.color) ? n.color : hex(n.color || '#8866aa'), a: 0.35 * n.bright, seed: strHash(n.id) % 1000 }));
-  s = { stars, band, nebulae };
+  // the constellations (sky.js's asterisms): each a short figure of bright stars, and its name
+  const figures = (sky.asterisms || []).map((a) => ({ name: a.name, ds: a.stars.map((st) => dir(st.az, st.el)) }));
+  s = { stars, band, nebulae, figures };
   if (skyCache.size > 8) skyCache.delete(skyCache.keys().next().value);
   skyCache.set(key, s);
   return s;
@@ -255,6 +257,27 @@ export class SpaceRenderer {
       this.cloud(sx, sy, Math.max(4, rad), n.c, n.a * dim, n.seed);
     }
     for (const b of sk.band) put(b.d, b.c, b.a, false);
+    // the constellations, faint lines between their stars (under the stars, behind everything else), and where each's
+    // name goes, for the HUD (in the picture's own pixels: the middle of the figure, a little below)
+    this.figureLabels = [];
+    if (o.figures !== false) {
+      const scr = (d) => { const z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; return z < 0.08 ? null : [W / 2 + (FOCAL * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, H / 2 - (FOCAL * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z]; };
+      for (const fg of sk.figures) {
+        const pts = fg.ds.map(scr);
+        for (let i = 1; i < pts.length; i++) {
+          const a = pts[i - 1], b = pts[i];
+          if (!a || !b) continue;
+          // (from a little off each star, so the stars stand clear of their lines)
+          const L = Math.hypot(b[0] - a[0], b[1] - a[1]), n = Math.min(400, Math.ceil(L));
+          for (let k = 0; k <= n; k++) { const t2 = k / n; if (t2 * L < 3 * SCALE || (1 - t2) * L < 3 * SCALE) continue; this.add(Math.floor(a[0] + (b[0] - a[0]) * t2), Math.floor(a[1] + (b[1] - a[1]) * t2), [120, 150, 200], 0.13 * dim); }
+        }
+        const seen = pts.filter(Boolean);
+        if (seen.length >= 2) {
+          const mx = seen.reduce((s2, p) => s2 + p[0], 0) / seen.length, my = Math.max(...seen.map((p) => p[1]));
+          if (mx > 0 && mx < W && my > 0 && my < H) this.figureLabels.push({ name: fg.name, x: mx / SCALE, y: (my + 6 * SCALE) / SCALE, a: dim });
+        }
+      }
+    }
     for (const s of sk.stars) put(s.d, s.c, s.a, s.big);
     // a wide companion star: hundreds of AU out in the system's plane, the brightest point in the sky, a small cross of light
     const comp = o.scene.sys.star && o.scene.sys.star.companion;

@@ -646,6 +646,11 @@ dashed behind you, the rest solid where the fuel aboard covers them and dashed
 past where it runs out (scoop on the way and they come back solid), with how
 many jumps are left of it.
 
+The sky has its constellations while you fly: each a short figure of bright
+stars joined by faint lines, its name under it (the Plough Horse, the Harp, the
+Comb...). They're picked by their brightest star, so the same figures turn up
+from system to system nearby, their shapes drifting as you travel.
+
 The ship's messages (what a button did, what just happened) show in the upper
 left, under where you are, clear of the middle of the view; the flags go on
 below them.

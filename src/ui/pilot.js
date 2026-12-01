@@ -2489,6 +2489,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
     o.nightVision = !!session.nv;
+    o.figures = renderer.figureLabels || []; // (the constellations' names, where the sky pass put them this frame)
     // the reticle: on the nose's line, far ahead; and a dot for each gun, where its line is at the target's distance
     // (a ship ahead within reach), or 500 m: so you see where each weapon, on its own hardpoint, will put its shot
     if (c.kind === 'ship' && (c.mode === 'normal' || c.mode === 'landed')) {
