@@ -303,8 +303,15 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     rect(ctx, DASH, x, H - 8 - fh, 4, fh, 0.2); rect(ctx, fl < 0.2 ? RED : [255, 190, 110], x, Math.round(H - 8 - fh * fl), 4, Math.round(fh * fl), 0.95);
     text(ctx, 'F', x, H - 7, DIM);
   }
-  // ── left of the radar: the compass over the heat ──
-  const ccx = rcx - rx - 18, ccy = H - 30, cr = 9;
+  // ── the heat, round the radar's left side: from about seven o'clock up to eleven ──
+  const heat = clamp01(c.heat || 0), hcol = heat > 0.75 ? RED : heat > 0.5 ? AMBER : [255, 190, 110];
+  const HA0 = Math.PI - ARC0, HA1 = Math.PI - ARC1; // (the speed arc mirrored: eleven o'clock is 4π/3, gone round by nine)
+  const hat = (k) => { const a = HA0 + k * (HA1 - HA0); return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
+  const hlit = Math.round(heat * N), blink = heat > 0.75 && Math.sin(t * 6) > 0;
+  for (let i = 0; i <= N; i++) { const [x2, y2] = hat(i / N); rect(ctx, i <= hlit && hlit > 0 ? hcol : DASH, Math.round(x2) - 1, Math.round(y2), 2, 2, i <= hlit && hlit > 0 ? (blink ? 0.45 : 1) : 0.3); }
+  { const ht = `${Math.round(heat * 100)}%`, [hx1, hy1] = hat(1); text(ctx, ht, Math.round(hx1 - 4 - textWidth(ht)), Math.round(hy1 - 7), heat > 0.75 ? RED : [255, 190, 110]); }
+  // ── beyond it, up to the left: the compass ──
+  const ccx = rcx - rx - 24, ccy = H - 38, cr = 9;
   ctx.fillStyle = 'rgba(30,14,0,0.55)'; ctx.beginPath(); ctx.arc(ccx + 0.5, ccy + 0.5, cr + 0.5, 0, Math.PI * 2); ctx.fill();
   for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2; px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr, 0.65); px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr * 0.35, 0.22); px(ctx, DASH, ccx + Math.cos(a) * cr * 0.35, ccy + Math.sin(a) * cr, 0.22); }
   if (tg) {
@@ -315,11 +322,8 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     const qx = Math.round(ccx + dx * (cr - 2)), qy = Math.round(ccy + dy * (cr - 2)), col = tg.hostile ? RED : [255, 220, 160];
     if (ahead) rect(ctx, col, qx - 1, qy - 1, 3, 3); else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy);
   }
-  const heat = clamp01(c.heat || 0), hcol = heat > 0.75 ? RED : heat > 0.5 ? AMBER : [255, 190, 110];
-  rect(ctx, DASH, ccx - 11, H - 13, 22, 3, 0.2); rect(ctx, hcol, ccx - 11, H - 13, Math.round(22 * heat), 3, heat > 0.75 && Math.sin(t * 6) > 0 ? 0.4 : 0.95);
-  text(ctx, `${Math.round(heat * 100)}%`, ccx - 11, H - 8, heat > 0.75 ? RED : DIM);
   // ── the target: its hologram, and what it is beside that ──
-  const tx = ccx - cr - 20, tyc = H - 22;
+  const tx = ccx - cr - 16, tyc = H - 22;
   if (tg) {
     const col = tg.hostile ? RED : [255, 200, 130];
     if (tg.holo) ctx.drawImage(holoCanvas(tg.holo.id, tg.holo.polys, 30, 22, -t * 0.35, col), tx - 15, tyc - 11);

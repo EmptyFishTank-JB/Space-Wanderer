@@ -64,3 +64,14 @@ test('the speed arc fills with the speed made, and the throttle is its own marke
   const half = lit(draw(null, [], ship({ throttle: 0.8, v: [0.1, 0, 0] }))), most = lit(draw(null, [], ship({ throttle: 0.8, v: [0.16, 0, 0] })));
   assert.ok(half > 10 && most > half, `fill ${half} then ${most}`);
 });
+
+test('the heat wraps the radar\'s left side, filling with the heat, up to about eleven o\'clock', () => {
+  const lit = (rects) => rects.filter((r) => r.c === rgb([255, 190, 110]) && r.w === 2 && r.h === 2 && r.x < 160 - 30);
+  const cool = lit(draw(null, [], ship({ heat: 0 }))), warm = lit(draw(null, [], ship({ heat: 0.5 })));
+  assert.equal(cool.length, 0);
+  assert.ok(warm.length > 10, `half the arc lit (${warm.length})`);
+  // full (in red), it still stops short of twelve o'clock
+  const hot = draw(null, [], ship({ heat: 1 })).filter((r) => r.w === 2 && r.h === 2 && r.x < 160 && (r.c === rgb([255, 110, 90]) || r.c.startsWith('rgba(255,110,90')));
+  assert.ok(hot.length > 20);
+  assert.ok(Math.max(...hot.map((r) => r.x)) < 160 - 12, 'its top end is well left of the middle');
+});
