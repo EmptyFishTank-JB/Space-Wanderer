@@ -298,12 +298,12 @@ function shieldShell(id, polys) {
  * like drops on still water (red on the hull once the shield's down). How strong the shield is, the three rings tell
  * (shieldRings). hits: [{ age (s), dir (its own frame), shield }].
  */
-function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t) {
+function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t, V = OWN_VIEW) {
   const [ax, ay, az] = shell;
   // a point on the shell (own frame) to the screen, and how near it is to you (-1 the far side .. 1 the near)
   const toS = (q) => {
     const x = q[0] * b.f[0] + q[1] * b.r[0] + q[2] * b.u[0], y = q[0] * b.f[1] + q[1] * b.r[1] + q[2] * b.u[1], z = q[0] * b.f[2] + q[1] * b.r[2] + q[2] * b.u[2];
-    const X = x * OWN_VIEW.r[0] + y * OWN_VIEW.r[1] + z * OWN_VIEW.r[2], Y = x * OWN_VIEW.u[0] + y * OWN_VIEW.u[1] + z * OWN_VIEW.u[2], D = x * OWN_VIEW.f[0] + y * OWN_VIEW.f[1] + z * OWN_VIEW.f[2];
+    const X = x * V.r[0] + y * V.r[1] + z * V.r[2], Y = x * V.u[0] + y * V.u[1] + z * V.u[2], D = x * V.f[0] + y * V.f[1] + z * V.f[2];
     return [ox + w / 2 + X * P.sc, oy + h / 2 - Y * P.sc, -D / Math.max(ax, ay, az)];
   };
   const onShell = (d) => { const s = 1 / Math.hypot(d[0] / ax, d[1] / ay, d[2] / az); return [d[0] * s, d[1] * s, d[2] * s]; };
@@ -553,7 +553,15 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     // the thing itself, as it is from here: a ship, a station, a settlement or a canister as a hologram turned as it
     // faces you; a world as its own lit, turning surface; a star in its own light
     pixelEllipseFill(ctx, [24, 10, 0], tx, tyc, 17, 13, 0.5);
-    if (V && V.holo && V.holo.polys) ctx.drawImage(holoView(V.holo.id, V.holo.polys, V.b, V.v, 34, 26, tg.hostile ? [255, 90, 70] : [255, 150, 60]), tx - 17, tyc - 13);
+    if (V && V.holo && V.holo.polys) {
+      const tcv = holoView(V.holo.id, V.holo.polys, V.b, V.v, 34, 26, tg.hostile ? [255, 90, 70] : [255, 150, 60]);
+      ctx.drawImage(tcv, tx - 17, tyc - 13);
+      // a ship's shield, as yours is shown: where your shots strike it, ripples on its bubble; its strength in three rings
+      if (tg.shield !== undefined) {
+        if (tcv.holo) drawShield(ctx, tx - 17, tyc - 13, 34, 26, tcv.holo, shieldShell(V.holo.id, V.holo.polys), V.b, tg.shield, V.hits, t, V.v);
+        shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, 18 + k * 2.5, 13 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
+      }
+    }
     else if (V && V.ball) { const r = Math.floor(V.ball.width / 2); ctx.drawImage(V.ball, Math.round(tx - r), Math.round(tyc - r)); ctx.strokeStyle = css([255, 150, 60], 0.45); ctx.beginPath(); ctx.arc(Math.round(tx) + 0.5, Math.round(tyc) + 0.5, r + 1.5, 0, Math.PI * 2); ctx.stroke(); }
     else if (V && V.star) {
       if (V.star.cls === 'BH') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = css([255, 210, 160], 0.9); ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 7, 0, Math.PI * 2); ctx.stroke(); }

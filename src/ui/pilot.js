@@ -411,7 +411,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
    */
   function targetView(id, ti, me) {
     const sc = session.scene, v = ortho(v3.sub(ti.p, me.p), me.u), mk = (key, mesh, b) => ({ holo: holoOf(key, mesh), b, v });
-    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); if (f) return mk(`npc:${f.cls.id}`, npcMesh(f.cls), W(f)); }
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); if (f) return { ...mk(`npc:${f.cls.id}`, npcMesh(f.cls), W(f)), hits: (f.hits || []).map((h) => ({ age: sc.t - h.t, dir: h.dir, shield: h.shield })).filter((h) => h.age >= 0 && h.age < 1.6) }; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), { f: n.f, r: n.r, u: n.u }); }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), ortho(n.dir, [0, 0, 1])); }
     if (id === 'station' && sc.station) return mk(`station:${sc.station.type}`, stationMesh(sc.station.type), stationFrame(sc.station, sc.t));
