@@ -38,7 +38,7 @@ open with what's wrong).
       ships and stations).
 - [x] Name the star ("Achebe A"), never "the star". *(done, untested)*
 - [x] Messages from the middle of the screen move to the upper left, clear of the modifier overlays. *(done, untested)*
-- [ ] A meter like the supercruise drop's when coming up on a star's drop radius.
+- [x] A meter like the supercruise drop's when coming up on a star's drop radius. *(done, untested)*
 - [x] The pitch ladder's degree lines fade out at the edges, as the supercruise fence posts do. *(done, untested)*
 
 ### System map

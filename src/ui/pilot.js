@@ -2563,7 +2563,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // near a world: the pitch ladder, and the altitude gauge with the line supercruise needs
     if ((c.kind === 'ship' || c.kind === 'skiff') && c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked' && !(st && v3.len(v3.sub(cw, st.c)) < 20)) {
       const g = scCeiling(sc, cw);
-      if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
+      // near a star (within three of its radii): the same gauge, the line the one where supercruise drops you out of it
+      if (g.body && g.body.kind === 'star' && g.alt < g.body.R * 3) o.gauge = { ...g, shown: g.alt, star: true, warn: c.mode === 'super' && g.alt < g.min * 1.6 };
+      else if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
         if (!session.ringIn) o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body }; // in a ring, the world's horizon is only clutter
         // (the gauge reads what's below you: from the ground under you to your gear, so it reads 0 as you touch down)
         const gu = groundUnder(sc, cw);

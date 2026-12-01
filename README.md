@@ -1128,7 +1128,7 @@ their own.
 | `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
-| near a world | the pitch ladder (horizon and every 10°) in front of you, fading toward the edges of the view, and an altitude gauge marking the height supercruise needs | |
+| near a world | the pitch ladder (horizon and every 10°) in front of you, fading toward the edges of the view, and an altitude gauge marking the height supercruise needs; near a star (within three of its radii) the same gauge marks DROP, where supercruise throws you out of it, and warns as you come close | |
 | a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
 | supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
 | `Enter` | the port's services, docked or on a settlement's pad (`Q` and `E` change tabs) | |
