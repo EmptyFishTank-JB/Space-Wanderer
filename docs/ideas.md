@@ -575,6 +575,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The holograms are the hulls' own faces, drawn faint and added up so the thick parts glow, turning slowly; cached by angle so they cost nothing most frames.
 - The rover and the suit keep the old layout: bars down the left, the throttle on the right, the scanner below.
 
+### Mouse and menus (2026-12-01)
+
+- The mouse in the menus: the row under it is picked as it moves over it (the pause menu, the options, the controls page, the cockpit's panels, the port's services, the galaxy map's settings and filters), a tab or a services heading under it is outlined, and a click does what Enter does (on a tab, opens it). Every click on something that takes it plays a short click.
+- The lists scroll only when the pick would leave them, not to keep it in the middle, so a row stays under the pointer.
+- Left and right no longer move a menu's pick up or down; they change values, columns or tabs only.
+- "Ask for a pad" is "Request docking" everywhere.
+- A safe drop is near the station now (within 25 km, under 12 km/s), and leaves you where you dropped, facing it; supercruise slows near the station so the window can be hit, and coming in closer than its structure drops you just outside it.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

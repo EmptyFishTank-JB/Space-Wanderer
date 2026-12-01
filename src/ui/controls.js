@@ -477,12 +477,15 @@ export function drawControls(ctx, ui, now) {
   text(ctx, tab, W - 8 - textWidth(tab), 6, AMBER);
   ['PAD', 'ALT PAD', 'KEY', 'ALT KEY'].forEach((h, c) => { if (c < 2 || keyPage(place)) text(ctx, h, COLX[c], 15, c === ui.col ? WHITE : DIM); });
   const list = rows(ui), vis = 15;
+  ui.hits = []; // (each row, and each binding's cell, for the mouse)
   if (ui.sel < ui.top) ui.top = ui.sel;
   if (ui.sel >= ui.top + vis) ui.top = ui.sel - vis + 1;
   const col = nearestCol(list[ui.sel], place, ui.col);
   list.slice(ui.top, ui.top + vis).forEach((r, k) => {
     const i = ui.top + k, y = 24 + k * 9, on = i === ui.sel;
     if (on) rect(ctx, [36, 70, 58], 4, y - 2, W - 8, 9, 0.9);
+    ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W - 8, h: 9 });
+    if (r.kind !== 'invert' && r.kind !== 'reset') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W - 6 - COLX[c] : COLW, h: 9 });
     const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.a.label.toUpperCase();
     const wide = r.kind === 'invert' || r.kind === 'reset';
     text(ctx, label.slice(0, wide ? 60 : 29), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);

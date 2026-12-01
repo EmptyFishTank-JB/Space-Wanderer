@@ -35,6 +35,27 @@ export function wrap(s, n) {
   return out;
 }
 
+// ───────── what a pointer can point at ─────────
+// each panel records its tabs and rows as it draws them (in its own coordinates), so the mouse can hover and click them
+let HITS = null;
+/** Where the next panel drawn records what can be pointed at (an array), or null to stop. */
+export function recordHits(list) { HITS = list; }
+const hit = (kind, i, x, y, w, h) => { if (HITS) HITS.push({ kind, i, x, y, w, h }); };
+/** The hit under (x, y), in the panel's coordinates, or null. */
+export const hitAt = (hits, x, y) => (hits || []).find((h) => x >= h.x && x < h.x + h.w && y >= h.y && y < h.y + h.h) || null;
+/**
+ * The first row a list n tall shows: where it was, moved only as far as keeps the selection in view, so the rows stay
+ * put under a pointer (kept in ui[key]).
+ */
+function keepTop(ui, n, len, key = 'top') {
+  let top = ui[key] ?? 0;
+  if (ui.sel < top) top = ui.sel;
+  else if (ui.sel >= top + n) top = ui.sel - n + 1;
+  top = Math.max(0, Math.min(Math.max(0, len - n), top));
+  ui[key] = top;
+  return top;
+}
+
 // ───────── the cockpit's panels: the left (navigation and the rest), the right (the ship's systems) ─────────
 export const LEFT_TABS = ['NAVIGATION', 'TRANSACTIONS', 'CONTACTS', 'TARGET'];
 export const RIGHT_TABS = ['STATUS', 'MODULES', 'INVENTORY', 'FUNCTIONS'];
@@ -42,15 +63,16 @@ const PH = 16 + 15 * 7 + 12; // the panels' height
 /** A panel's tabs along its top, the current one lit. */
 function tabStrip(ctx, x, y, tabs, cur) {
   let xx = x;
-  tabs.forEach((t, i) => { const tw = textWidth(t); if (i === cur) rect(ctx, [40, 70, 60], xx - 2, y - 1, tw + 3, 7, 0.95); text(ctx, t, xx, y, i === cur ? GREEN : DIM); xx += tw + 8; });
+  tabs.forEach((t, i) => { const tw = textWidth(t); if (i === cur) rect(ctx, [40, 70, 60], xx - 2, y - 1, tw + 3, 7, 0.95); text(ctx, t, xx, y, i === cur ? GREEN : DIM); if (tabs.length > 1) hit('tab', i, xx - 2, y - 1, tw + 3, 7); xx += tw + 8; });
 }
 /** A scrolling list in a panel: rows drawn by `draw(row, yy, on)`, n at a time from y0, the selection kept in ui.sel. */
 function listIn(ctx, x, y0, w, rows, ui, n, draw) {
   ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
-  const top = Math.max(0, Math.min(rows.length - n, ui.sel - Math.floor(n / 2)));
+  const top = keepTop(ui, n, rows.length);
   for (let i = 0; i < n && top + i < rows.length; i++) {
     const yy = y0 + i * 7, on = top + i === ui.sel;
     if (on) rect(ctx, [40, 70, 60], x + 2, yy - 1, w - 4, 7, 0.9);
+    hit('row', top + i, x + 2, yy - 1, w - 4, 7);
     draw(rows[top + i], yy, on);
   }
   if (rows.length > n) { const t = `${ui.sel + 1}/${rows.length}`; text(ctx, t, x + w - textWidth(t) - 4, y0 - 9, DIM); }
@@ -232,10 +254,11 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
     text(ctx, cr, x + w - textWidth(cr) - 4, y + 4, AMBER);
   }
   ui.sel = Math.max(0, Math.min(entries.length - 1, ui.sel || 0));
-  const top = Math.max(0, Math.min(entries.length - rows, ui.sel - Math.floor(rows / 2)));
+  const top = keepTop(ui, rows, entries.length);
   for (let i = 0; i < rows && top + i < entries.length; i++) {
     const e = entries[top + i], yy = y + 14 + i * 7, on = top + i === ui.sel;
     if (on) rect(ctx, [40, 70, 60], x + 2, yy - 1, w - 4, 7, 0.9);
+    hit('row', top + i, x + 2, yy - 1, w - 4, 7);
     const col = e.id === target ? AMBER : e.mission ? [240, 170, 110] : e.kind === 'ship' ? [170, 200, 230] : WHITE;
     text(ctx, `${e.id === target ? '>' : ' '}${cut(e.name.toUpperCase(), 21)}`, x + 3, yy, col);
     if (e.bm) ribbon(ctx, x + 90, yy);
@@ -671,6 +694,7 @@ export function drawServices(ctx, svc, ui) {
   TABS.forEach((t, i) => {
     const y = 22 + i * 10, on = i === ui.tab;
     if (on) rect(ctx, ui.focus === 'menu' ? [50, 90, 70] : [30, 50, 42], 3, y - 2, 60, 9);
+    hit('menu', i, 3, y - 2, 60, 9);
     text(ctx, t, 6, y, on ? WHITE : DIM);
   });
   panel(ctx, 66, 18, 250, 150, 0.6);
@@ -679,11 +703,12 @@ export function drawServices(ctx, svc, ui) {
   const listRows = (items, fmt) => {
     ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel || 0));
     // eight at a time, scrolling with the selection
-    const top = Math.max(0, Math.min(items.length - 8, ui.sel - 4));
+    const top = keepTop(ui, 8, items.length);
     if (items.length > 8) { const t = `${ui.sel + 1}/${items.length}`; text(ctx, t, X + 240 - textWidth(t), Y + 64, DIM); }
     items.slice(top, top + 8).forEach((it, i0) => {
       const i = i0, on = ui.focus === 'list' && top + i0 === ui.sel;
       if (on) rect(ctx, [40, 70, 60], X - 2, Y + i * 8 - 1, 244, 8, 0.9);
+      hit('row', top + i0, X - 2, Y + i * 8 - 1, 244, 8);
       const [l, r, col] = fmt(it);
       text(ctx, cut(l, 46), X, Y + i * 8, col || WHITE);
       if (r) text(ctx, r, X + 240 - textWidth(r), Y + i * 8, col || AMBER);
@@ -722,10 +747,11 @@ export function drawServices(ctx, svc, ui) {
   } else if (tab === 'OUTFIT') {
     const rows = outfitRows(profile, svc.utilMounts ?? 4);
     ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
-    const top = Math.max(0, Math.min(rows.length - 10, ui.sel - 5));
+    const top = keepTop(ui, 10, rows.length);
     rows.slice(top, top + 10).forEach((it, i) => {
       const on = ui.focus === 'list' && top + i === ui.sel, y = Y + i * 8;
       if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
+      hit('row', top + i, X - 2, y - 1, 244, 8);
       text(ctx, `${(it.slotName || SLOT_NAMES[it.slot] || 'Personal').toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
       const r = it.fitted ? (it.personal || it.foot ? (it.foot && it.foot.kind === 'ammo' ? 'FULL' : 'OWNED') : 'FITTED') : `${it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK'}${it.count != null ? ` · ${it.count}` : ''}`;
       text(ctx, r, X + 240 - textWidth(r), y, it.fitted ? GREEN : AMBER);
@@ -756,10 +782,11 @@ export function drawServices(ctx, svc, ui) {
       const R = (s2, x, y, c) => text(ctx, s2, x - textWidth(s2), y, c);
       text(ctx, 'COMMODITY', X, Y, DIM); R('BUY', X + 150, Y, DIM); R('SELL', X + 186, Y, DIM); R('STOCK', X + 218, Y, DIM); R('HOLD', X + 242, Y, DIM);
       ui.sel = Math.max(0, Math.min(M.length - 1, ui.sel || 0));
-      const n = 11, top = Math.max(0, Math.min(M.length - n, ui.sel - Math.floor(n / 2)));
+      const n = 11, top = keepTop(ui, n, M.length);
       for (let i = 0; i < n && top + i < M.length; i++) {
         const c = M[top + i], y = Y + 9 + i * 8, on = ui.focus === 'list' && top + i === ui.sel;
         if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
+        hit('row', top + i, X - 2, y - 1, 244, 8);
         const col = c.made ? GREEN : c.wanted ? AMBER : WHITE;
         text(ctx, cut(c.name.toUpperCase(), 26), X, y, col);
         R(c.buy != null ? c.buy.toLocaleString('en-US') : '-', X + 150, y, c.buy != null ? WHITE : DIM);

@@ -121,6 +121,7 @@ export class FlightAudio {
       case 'slug': burst('white', 'lowpass', 5000, 400, 0.34, 0.002, 0.28); burst('brown', 'lowpass', 400, 80, 0.4, 0.004, 0.35); break;
       case 'stunshot': tone('sine', 420, 160, 0.09, 0.004, 0.22); burst('pink', 'bandpass', 700, 300, 0.05, 0.004, 0.18, 2); break;
       case 'click': tone('square', 2200, null, 0.03, 0.001, 0.02); break;
+      case 'ui': tone('triangle', 1900, 1300, 0.05, 0.001, 0.035); burst('white', 'bandpass', 5200, null, 0.025, 0.001, 0.012, 3); break; // a menu's click under the mouse
       case 'reload': tone('square', 300, 220, 0.04, 0.002, 0.05); burst('white', 'bandpass', 1800, null, 0.05, 0.002, 0.04, 3, t + 0.35); tone('square', 520, 400, 0.05, 0.002, 0.05, t + 0.7); break;
       case 'thud': burst('brown', 'lowpass', 300, 60, 0.3, 0.004, 0.3); break;
       case 'hurt': burst('brown', 'lowpass', 900, 200, 0.22, 0.002, 0.18); tone('triangle', 180, 90, 0.06, 0.002, 0.2); break;

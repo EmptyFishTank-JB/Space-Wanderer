@@ -66,7 +66,7 @@ import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, M
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS } from '../flight/panels.js';
+import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, rect, W as FW, H as FH } from '../render/gfx.js';
@@ -2471,9 +2471,64 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   const fullMap = () => panel && (panel.kind === 'galaxy' || panel.kind === 'map');
   function drawPanel(ctx) {
     if (!panel) return;
-    if (fullMap()) return drawPanelIn(ctx, { w: UI.UW, h: UI.UH });
-    // the cockpit's side panels sit over the flight; the rest fill the screen
-    return onPanel(ctx, () => drawPanelIn(ctx), 0); // (each panel that fills the screen draws its own backdrop, out to the layer's edges)
+    // (each panel records its tabs and rows as it draws, for the mouse)
+    const hits = []; recordHits(hits);
+    try {
+      if (fullMap()) return drawPanelIn(ctx, { w: UI.UW, h: UI.UH });
+      // the cockpit's side panels sit over the flight; the rest fill the screen
+      return onPanel(ctx, () => { const r = drawPanelIn(ctx); hoverMark(ctx, hits); return r; }, 0); // (each panel that fills the screen draws its own backdrop, out to the layer's edges)
+    } finally { recordHits(null); if (panel) panel.hits = hits; }
+  }
+  // ── the mouse over the menus: what it's over lights up, and a click on it does it, with a click to hear ──
+  let mouseUi = null; // where the pointer is on the UI layer (while it isn't captured for flying), and when
+  const pointerFree = () => document.pointerLockElement !== canvas;
+  const hoverOf = (hits, off) => (mouseUi && pointerFree() && now() - mouseUi.t < 30 ? hitUnder(hits, mouseUi.x - off[0], mouseUi.y - off[1]) : null);
+  /** A tab or a menu item under the pointer, outlined (a row under it is picked instead). */
+  function hoverMark(ctx, hits) {
+    const h = hoverOf(hits, [UI.PX, UI.PY]);
+    if (!h || h.kind === 'row') return;
+    const c = [150, 240, 190];
+    const x = h.x - 1, y = h.y - 1, w = h.w + 2, hh = h.h + 2;
+    rect(ctx, c, x, y, w, 1, 0.8); rect(ctx, c, x, y + hh - 1, w, 1, 0.8); rect(ctx, c, x, y, 1, hh, 0.8); rect(ctx, c, x + w - 1, y, 1, hh, 0.8);
+  }
+  const boxIndex = (boxes, x, y) => boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+  /** The pointer moved over a menu (q: UI.pointerUi): the row under it becomes the pick. */
+  function hoverAt(q) {
+    if (flying === 'pause') { const i = boxIndex(pauseBoxes, q.px, q.py); if (i >= 0) pauseSel = i; return; }
+    if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
+    if (flying === 'controls') { if (ctlUi.wait) return; const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py); if (h) { if (ctlUi.sel !== h.i) ctlUi.confirm = null; ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; } return; }
+    if (!panel) return;
+    if (panel.kind === 'galaxy') {
+      // the route settings and the filters down the right
+      const g = panel.gal, list = panel.rs ? g && g.rs && g.rs.boxes : panel.fp ? g && g.fp && g.fp.boxes : null;
+      if (list && q.x >= UI.UW - 106) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
+      return;
+    }
+    const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
+    if (!h || h.kind !== 'row') return;
+    if (panel.sel !== h.i || (panel.kind === 'services' && panel.focus !== 'list')) { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
+  }
+  /** A click on a menu (q: UI.pointerUi): a tab or a menu item opens, a row does what Enter does. True if it hit something. */
+  function clickAt(q) {
+    if (flying === 'controls') {
+      const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py);
+      if (!h || ctlUi.wait) return false;
+      sound.play('ui');
+      if (ctlUi.sel === h.i && (h.c == null || ctlUi.col === h.c)) controlsInput(ctlUi, now(), 'Enter');
+      else { ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; }
+      return true;
+    }
+    if (!panel || panel.kind === 'galaxy' || panel.kind === 'map') return false;
+    const h = hitUnder(panel.hits, q.px, q.py);
+    if (!h) return false;
+    sound.play('ui');
+    if (h.kind === 'tab') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } }
+    else if (h.kind === 'menu') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } panel.focus = 'menu'; }
+    else if (h.kind === 'row') {
+      if (panel.sel === h.i && (panel.kind !== 'services' || panel.focus === 'list')) panelKey('Enter');
+      else { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
+    }
+    return true;
   }
   function drawPanelIn(ctx, size = null) {
     if (!panel) return;
@@ -3591,6 +3646,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   window.addEventListener('blur', () => keys.clear());
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
+    if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; if (!e.buttons) hoverAt(q); }
     // dragging the UI size slider in the options
     if (flying === 'options' && optDrag && optionBoxes[0] && optionBoxes[0].slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = optionBoxes[0].slider; setUiSize(UI_MIN + Math.max(0, Math.min(1, (px - t0) / (t1 - t0))) * (UI_MAX - UI_MIN)); return; }
     if (flying && panel && panel.kind === 'map' && panel.cdrag && !panel.focus) {
@@ -3627,10 +3683,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
       const boxes = flying === 'pause' ? pauseBoxes : optionBoxes;
       const i = boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+      if (i >= 0) sound.play('ui');
       if (i >= 0 && flying === 'pause') { pauseSel = i; pauseKey('Enter'); }
       else if (i >= 0) { optSel = i; const b = boxes[i]; if (b.slider) { setUiSize(UI_MIN + ((x - b.slider[0]) / (b.slider[1] - b.slider[0])) * (UI_MAX - UI_MIN)); optDrag = true; } else optionsKey('Enter'); }
       return;
     }
+    if (flying === 'controls') { if (e.button === 0) clickAt(UI.pointerUi(e, canvas.getBoundingClientRect())); return; }
+    if (e.button === 0 && panel && pointerFree() && clickAt(UI.pointerUi(e, canvas.getBoundingClientRect()))) return;
     if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
@@ -3644,6 +3703,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const rs = panel.rs && panel.gal && panel.gal.rs;
       if (rs && rs.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
         const b = rs.boxes.find((o) => y >= o.y0 && y < o.y1);
+        if (b) sound.play('ui');
         if (b && b.track) {
           // a click on the max jump slider: set where it lands
           panel.rsSel = b.i;
@@ -3657,6 +3717,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (fp && fp.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
         const b = fp.boxes.find((o) => y >= o.y0 && y < o.y1);
         if (b) {
+          sound.play('ui');
           const row = FILTER_ROWS[b.i], F = mapFilter();
           panel.fpSel = b.i;
           if (row.kind === 'slider' && b.track && y >= b.track.y - 3) { F[row.id] = Math.round(Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) * (POP_STEPS.length - 1)); stepRow(F, row, 0); }
@@ -3689,6 +3750,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (d.moved < 3 && panel.items && !panel.focus) {
         let best = -1, bd = 8;
         panel.items.forEach((it, i) => { if (!it.at) return; const dd = Math.hypot(it.at[0] - d.x0, it.at[1] - d.y0); if (dd < bd) { bd = dd; best = i; } });
+        if (best >= 0) sound.play('ui');
         if (best >= 0) { if (panel.sel === best && !(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(panel.items[best].id); panel.sel = best; }
       }
     }
@@ -3699,12 +3761,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         let best = null, bd = 9;
         for (const th of panel.things || []) { if (th.hidden || th.kind === 'world') continue; const dd = Math.hypot(th.at[0] - d.ux, th.at[1] - d.uy); if (dd < bd) { bd = dd; best = th; } }
         if (!best) best = (panel.things || []).find((th) => th.kind === 'world');
+        if (best) sound.play('ui');
         if (best && best.id === panel.focus.pick) { if (!(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(best.id); }
         else if (best) { panel.focus.pick = best.id; panel.focus.seek = false; }
       }
     }
     if (panel && panel.kind === 'galaxy' && panel.drag) {
       const d = panel.drag; panel.drag = null;
+      if (d.moved < 4) sound.play('ui');
       if (d.moved < 4) { if (d.locked) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'mouse'); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.x, q.y, 'mouse'); } }
     }
   });
