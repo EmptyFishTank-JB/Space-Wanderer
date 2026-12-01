@@ -1,14 +1,14 @@
 // The panels you open while flying: the navigation list (every world, the
 // station, the settlement, ships nearby and mission goals, by distance), the
-// system map (an orrery seen from above, distances on a log scale so the
-// inner worlds and the outer ones fit together, moons and ports beside their
-// worlds), and a port's services (the missions board, your missions,
-// refueling and repairs, your record, and launching). Drawn into the 320×180
-// frame in the pixel font; the controller keeps the selection.
+// galaxy map and its route settings, the comms and role panels, and a port's
+// services (the missions board, your missions, refueling and repairs, your
+// record, and launching). The system map has its own module (sysmap.js).
+// Drawn into the 320×180 frame in the pixel font; the controller keeps the
+// selection.
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01 } from '../render/gfx.js';
 const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be given the whole layer's
 import { PARLEY } from '../aliens/tongue.js';
-import { typePalette, drawBody } from '../render/celestial.js';
+import { drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
 import { backdrop } from '../render/ui.js';
 import { shipSize } from './shiptypes.js';
@@ -154,6 +154,72 @@ export function drawRight(ctx, R, ui) {
   text(ctx, R.hint || 'Q/E TABS  ENTER CHOOSE  4 CLOSE', x + 4, y + h - 9, DIM);
 }
 
+// ───────── the comms panel (X+D-UP) and the role panel (X+D-DOWN), between the two side panels ─────────
+export const ROLE_TABS = ['HELM', 'CREW', 'VEHICLES'];
+/**
+ * The comms panel: the messages heard, oldest at the top, the newest at the foot (scrolled with the selection).
+ * C: { log: [{ who, text, when (a clock string), col }], hint }; ui: { sel }.
+ */
+export function drawComms(ctx, C, ui) {
+  const w = 214, x = Math.round((W - w) / 2), y = 20, h = PH;
+  panel(ctx, x, y, w, h, 0.92);
+  tabStrip(ctx, x + 4, y + 4, ['COMMS'], 0);
+  const t = `${C.log.length} MESSAGE${C.log.length === 1 ? '' : 'S'}`;
+  text(ctx, t, x + w - textWidth(t) - 4, y + 4, DIM);
+  // each message wrapped, laid out as lines; the selection is a message, kept in view
+  const lines = [];
+  C.log.forEach((m, i) => {
+    const head = `${m.when} ${m.who.toUpperCase()}:`;
+    wrap(`${head} ${m.text.toUpperCase()}`, 51).forEach((l, k) => lines.push({ i, l, head: k === 0 ? head : null, col: m.col }));
+  });
+  const n = 15, sel = Math.max(0, Math.min(C.log.length - 1, ui.sel ?? C.log.length - 1));
+  ui.sel = sel;
+  const last = lines.reduce((a, l, j) => (l.i === sel ? j : a), 0);
+  const top = Math.max(0, Math.min(lines.length - n, last - n + 2));
+  lines.slice(top, top + n).forEach((l, k) => {
+    const yy = y + 15 + k * 7;
+    if (l.i === sel) rect(ctx, [40, 70, 60], x + 2, yy - 1, w - 4, 7, 0.6);
+    if (l.head) { text(ctx, l.head, x + 4, yy, l.col); text(ctx, l.l.slice(l.head.length), x + 4 + textWidth(l.head), yy, WHITE); }
+    else text(ctx, l.l, x + 4, yy, WHITE);
+  });
+  if (!C.log.length) text(ctx, 'NOTHING HEARD YET', x + 4, y + 16, DIM);
+  text(ctx, C.hint || 'UP/DOWN SCROLL  M CLOSE', x + 4, y + h - 9, DIM);
+}
+/**
+ * The role panel: the helm's duties (launch, a pad, the docking computer, the gear, the scoop), the crew and what
+ * each does, the ship's vehicles and where they are. R: { helm: [{ id, label, value, on }], crew: [{ name, role, text,
+ * where, share }], vehicles: [{ name, where, text }], hint }; ui: { tab, sel }.
+ */
+export function drawRole(ctx, R, ui) {
+  const t = ui.tab || 0, w = 214, x = Math.round((W - w) / 2), y = 20, h = PH;
+  panel(ctx, x, y, w, h, 0.92);
+  tabStrip(ctx, x + 4, y + 4, ROLE_TABS, t);
+  if (t === 0) {
+    listIn(ctx, x, y + 16, w, R.helm, ui, 14, (f, yy, on) => {
+      text(ctx, f.label.toUpperCase(), x + 4, yy, f.off ? DIM : on ? WHITE : [190, 205, 200]);
+      const v = String(f.value).toUpperCase();
+      text(ctx, v, x + w - textWidth(v) - 4, yy, f.on === true ? GREEN : f.on === false ? DIM : AMBER);
+    });
+  } else if (t === 1) {
+    const it = listIn(ctx, x, y + 24, w, R.crew, ui, 9, (c, yy, on) => {
+      text(ctx, cut(c.name.toUpperCase(), 22), x + 4, yy, on ? WHITE : GREEN);
+      text(ctx, c.role.toUpperCase(), x + 100, yy, DIM);
+      text(ctx, c.where.toUpperCase(), x + w - textWidth(c.where.toUpperCase()) - 4, yy, c.where === 'aboard' ? GREEN : AMBER);
+    });
+    text(ctx, `${R.crew.length} SIGNED ON · ${R.berths} BERTH${R.berths === 1 ? '' : 'S'} IN THIS SHIP`, x + 4, y + 14, AMBER);
+    if (!R.crew.length) text(ctx, 'NO CREW: A STATION\'S LOUNGE HAS PEOPLE LOOKING FOR A BERTH', x + 4, y + 24, DIM);
+    if (it) wrap(`${it.text} Share: ${it.share}% of what you earn.`.toUpperCase(), 52).slice(0, 3).forEach((l, i) => text(ctx, l, x + 4, y + h - 32 + i * 7, DIM));
+  } else {
+    const it = listIn(ctx, x, y + 16, w, R.vehicles, ui, 6, (v, yy, on) => {
+      text(ctx, v.name.toUpperCase(), x + 4, yy, on ? WHITE : GREEN);
+      text(ctx, v.where.toUpperCase(), x + w - textWidth(v.where.toUpperCase()) - 4, yy, v.out ? AMBER : DIM);
+    });
+    if (!R.vehicles.length) text(ctx, 'NO VEHICLE BAY IN THIS SHIP', x + 4, y + 16, DIM);
+    if (it) wrap(it.text.toUpperCase(), 52).slice(0, 4).forEach((l, i) => text(ctx, l, x + 4, y + h - 39 + i * 7, DIM));
+  }
+  text(ctx, R.hint || 'Q/E TABS  ENTER CHOOSE  SHIFT+C CLOSE', x + 4, y + h - 9, DIM);
+}
+
 // ───────── the navigation list ─────────
 /** entries: [{ id, name, kind, d (km) }], sorted; ui: { sel }; target: the targeted id; tabs: the left panel's, when it's in it. */
 export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
@@ -182,78 +248,6 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
 }
 
 // ───────── the system map ─────────
-/**
- * The system from above. map: { scene, ship (world p and f), marks: [{ p, label }], ports }
- * ui: { sel } (an index into the list this returns). Returns the list of items, for selection.
- */
-export function drawMap(ctx, map, ui, target, size = null) {
-  // (size: the whole UI layer's, in its units, so a smaller UI shows a bigger map rather than a smaller window; else the panel's 320 × 180)
-  const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
-  const { scene } = map;
-  if (size) rect(ctx, [2, 4, 8], 0, 0, W, H, 0.94); else backdrop(ctx, [2, 4, 8], 0.94);
-  text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
-  const cx = Math.round((W - 112) / 2), cy = Math.round(H / 2) + 6, Rmax = Math.round(Math.min(cx - 24, cy - 16));
-  const planets = scene.bodies.filter((b) => b.kind === 'planet' || (b.kind !== 'star' && b.b.parent === 'star')).sort((a, b) => v3.len(a.c) - v3.len(b.c));
-  const rFar = Math.max(1, ...planets.map((b) => v3.len(b.c))) * 1.12, r0 = scene.star.R * 3;
-  const K = Rmax / Math.log10(1 + rFar / r0);
-  const to = (p) => { const r = Math.hypot(p[0], p[1]), a = Math.atan2(p[1], p[0]), rs = K * Math.log10(1 + r / r0); return [cx + rs * Math.cos(a), cy - rs * Math.sin(a)]; };
-  // the orbits
-  for (const b of planets) {
-    const rs = K * Math.log10(1 + v3.len(b.c) / r0);
-    for (let a = 0; a < Math.PI * 2; a += 1.6 / Math.max(8, rs)) px(ctx, [40, 60, 70], cx + rs * Math.cos(a), cy - rs * Math.sin(a));
-  }
-  // the items: star, each planet then its moons, the station by its host, the settlement by its world
-  const items = [];
-  const starC = hex(scene.star.b.color || '#ffffff');
-  items.push({ id: 'star', name: scene.star.name, b: scene.star, at: [cx, cy] });
-  for (const b of planets) {
-    const at = to(b.c);
-    items.push({ id: b.id, name: b.name, b, at });
-    const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)));
-    moons.forEach((m, i) => { const off = v3.sub(m.c, b.c), a = Math.atan2(off[1], off[0]), rr = 6 + i * 3; items.push({ id: m.id, name: m.name, b: m, at: [at[0] + rr * Math.cos(a), at[1] - rr * Math.sin(a)], moonOf: b }); });
-    if (scene.station && scene.station.host === b.id) { const a = Math.atan2(scene.station.off[1], scene.station.off[0]); items.push({ id: 'station', name: scene.station.name, port: true, at: [at[0] + 4 * Math.cos(a), at[1] - 4 * Math.sin(a) - 1] }); }
-    for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, at: [at[0], at[1] + 4] });
-  }
-  for (const base of scene.bases) if (!items.some((it) => it.id === base.id)) { const host = items.find((it) => it.id === base.bodyId); if (host) items.push({ id: base.id, name: base.name, port: true, base: true, at: [host.at[0], host.at[1] + 4] }); }
-  // draw them
-  ctx.globalCompositeOperation = 'lighter';
-  for (let r = 4; r > 0; r--) rect(ctx, starC, cx - r, cy - r, r * 2 + 1, r * 2 + 1, 0.12);
-  ctx.globalCompositeOperation = 'source-over';
-  rect(ctx, mix(starC, [255, 255, 255], 0.5), cx - 1, cy - 1, 3, 3);
-  for (const it of items) {
-    if (it.id === 'star') continue;
-    const [x, y] = it.at;
-    if (it.port) { const c = it.base ? AMBER : WHITE; if (it.base) { px(ctx, c, x, y); px(ctx, c, x - 1, y + 1); px(ctx, c, x + 1, y + 1); } else rect(ctx, c, x - 1, y - 1, 2, 2); continue; }
-    const pal = typePalette(it.b.b), col = pal.a || pal.ocean || pal.base || [200, 200, 200];
-    const s = it.moonOf ? 1 : it.b.R > 40000 ? 3 : it.b.R > 15000 ? 2 : 2;
-    rect(ctx, col, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
-    if (it.b.rings && !it.moonOf) { rect(ctx, [200, 185, 160], Math.round(x - 3), Math.round(y), 7, 1, 0.6); }
-    if (!it.moonOf) { const lab = it.name.split(' ').slice(-1)[0].toUpperCase(); text(ctx, lab, x + 4, y - 2, [100, 130, 120]); }
-  }
-  // bookmarked, a ribbon over it
-  if (map.bookmarked) for (const it of items) if (map.bookmarked.has(it.id)) ribbon(ctx, it.at[0] - 1, it.at[1] - 8);
-  // mission goals and the ship
-  for (const mk of map.marks || []) { const [x, y] = mk.at || to(mk.p); px(ctx, [240, 170, 110], x, y - 1); px(ctx, [240, 170, 110], x - 1, y); px(ctx, [240, 170, 110], x + 1, y); px(ctx, [240, 170, 110], x, y + 1); }
-  const sh = map.shipAt || to(map.ship.p), hd = Math.atan2(map.ship.f[1], map.ship.f[0]);
-  const tip = [sh[0] + Math.cos(hd) * 4, sh[1] - Math.sin(hd) * 4];
-  line(ctx, GREEN, sh[0] + Math.cos(hd + 2.5) * 3, sh[1] - Math.sin(hd + 2.5) * 3, tip[0], tip[1]);
-  line(ctx, GREEN, sh[0] + Math.cos(hd - 2.5) * 3, sh[1] - Math.sin(hd - 2.5) * 3, tip[0], tip[1]);
-  // the selection and the target
-  ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
-  const sel = items[ui.sel], tgt = items.find((it) => it.id === target);
-  if (tgt) { const [x, y] = tgt.at; for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) px(ctx, AMBER, x + dx, y + dy); line(ctx, [120, 110, 70], sh[0], sh[1], x, y, 0.4); }
-  if (sel) { const [x, y] = sel.at; for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, x + dx * 5 - (dx > 0 ? 1 : 0), y + dy * 5, 2, 1); rect(ctx, WHITE, x + dx * 5, y + dy * 5 - (dy > 0 ? 1 : 0), 1, 2); } }
-  // what's selected
-  panel(ctx, 214 + SX, 14, 102, H - 30, 0.85);
-  if (sel) {
-    const lines = map.describe(sel);
-    let yy = 18;
-    lines.forEach((l, i) => { for (const s of wrap(l, 24)) { text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
-  }
-  text(ctx, 'UP/DOWN SELECT  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)', 4, H - 8, DIM);
-  return items;
-}
-
 // ───────── the galaxy map: the stars round you, for a hyperspace jump ─────────
 /**
  * gal: { here: { name, pos }, stars: [{ id, name, pos, color, d (ly), fuel (of a tank), reach, lines: [...] }], range (ly), fuel (of a tank) }
@@ -268,6 +262,7 @@ export function drawMap(ctx, map, ui, target, size = null) {
  */
 /** The major factions' colors, for their stars' auras and their regions on the map. */
 export const FACTION_C = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
+const MAP_GRID_LABEL_FAR = 2000; // ly out: the grid's coordinates show up to here
 export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // (size: the whole UI layer's, in its units: a smaller UI shows more of the galaxy, the zoom the same, the window the screen)
   const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
@@ -286,10 +281,69 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the plane: a grid through the focus, its spacing to suit the zoom
   const g = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((x) => x >= cam.dist / 7) || 2000, ext = Math.ceil((cam.dist * 1.7) / g) * g;
   const gx = Math.round(cam.focus[0] / g) * g, gy = Math.round(cam.focus[1] / g) * g;
+  const gridLines = [];
   for (let k = -ext; k <= ext; k += g) {
     const al = Math.abs(k) < 1e-9 ? 0.5 : 0.28, c = [40, 80, 70], n = 16;
-    path(Array.from({ length: n + 1 }, (_, i) => [gx + k, gy - ext + (2 * ext * i) / n, z0]), c, al);
-    path(Array.from({ length: n + 1 }, (_, i) => [gx - ext + (2 * ext * i) / n, gy + k, z0]), c, al);
+    const xl = Array.from({ length: n + 1 }, (_, i) => [gx + k, gy - ext + (2 * ext * i) / n, z0]), yl = Array.from({ length: n + 1 }, (_, i) => [gx - ext + (2 * ext * i) / n, gy + k, z0]);
+    path(xl, c, al); path(yl, c, al);
+    gridLines.push({ pts: xl, label: `X ${Math.round(gx + k)}` }, { pts: yl, label: `Y ${Math.round(gy + k)}` });
+  }
+  // each line's coordinate on the plane, where it runs out of the view: lines running up the screen at its foot, lines
+  // running across it at its left edge, like a chart's axes (none over another)
+  if (!gal.far || cam.dist < MAP_GRID_LABEL_FAR) {
+    const X0 = 2, X1 = MW - 3, Y0 = 21, Y1 = H - 21, gBoxes = [];
+    // where a screen segment leaves the box through an edge (Liang-Barsky): its point there, or null
+    const exitAt = (p, q, edge) => {
+      let t0 = 0, t1 = 1;
+      const dx = q.x - p.x, dy = q.y - p.y;
+      for (const [pp, qq] of [[-dx, p.x - X0], [dx, X1 - p.x], [-dy, p.y - Y0], [dy, Y1 - p.y]]) {
+        if (pp === 0) { if (qq < 0) return null; continue; }
+        const r = qq / pp;
+        if (pp < 0) { if (r > t1) return null; if (r > t0) t0 = r; } else { if (r < t0) return null; if (r < t1) t1 = r; }
+      }
+      for (const t of [t0, t1]) {
+        const x = p.x + dx * t, y = p.y + dy * t;
+        if (edge === 'foot' ? Math.abs(y - Y1) < 0.01 : Math.abs(x - X0) < 0.01) return { x, y };
+      }
+      return null;
+    };
+    for (const L of gridLines) {
+      const qs = L.pts.map(proj);
+      let at = null, upward = null;
+      for (let i = 0; i + 1 < qs.length && !at; i++) {
+        const p = qs[i], q = qs[i + 1];
+        if (!p || !q) continue;
+        if (upward === null) upward = Math.abs(q.y - p.y) > Math.abs(q.x - p.x);
+        at = exitAt(p, q, upward ? 'foot' : 'left');
+      }
+      if (!at) continue;
+      const tw = textWidth(L.label), bx = upward ? Math.round(at.x - tw / 2) : X0 + 1, by = upward ? Y1 - 7 : Math.round(at.y - 7);
+      const box = [bx - 1, by - 1, tw + 2, 7];
+      if (bx < 1 || bx + tw > MW - 2 || gBoxes.some((o) => box[0] < o[0] + o[2] + 2 && box[0] + box[2] + 2 > o[0] && box[1] < o[1] + o[3] && box[1] + box[3] > o[1])) continue;
+      gBoxes.push(box);
+      rect(ctx, [2, 3, 7], box[0], box[1], box[2], box[3], 0.6);
+      text(ctx, L.label, bx, by, [80, 140, 120], 0.9);
+    }
+  }
+  // the jump lanes: the hops between neighboring stars, faint; brighter where they meet the picked star
+  const selStar = gal.stars[ui.sel];
+  if (gal.lanes && !gal.far) {
+    for (const [a, b] of gal.lanes) {
+      const pa = proj(a.pos), pb = proj(b.pos);
+      if (!pa || !pb) continue;
+      const near = a === selStar || b === selStar, fade = Math.max(0.04, Math.min(0.16, (0.16 * cam.dist) / Math.min(pa.z, pb.z)));
+      line(ctx, near ? [120, 210, 220] : [70, 150, 160], pa.x, pa.y, pb.x, pb.y, near ? 0.5 : fade);
+    }
+  }
+  // the route to the picked star as the route settings would plot it, thin, until it's plotted
+  if (gal.preview && gal.preview.stops.length) {
+    let prev = gal.here.pos;
+    for (const st of gal.preview.stops) {
+      seg(prev, st.pos, [120, 220, 230], 0.6);
+      const q = proj(st.pos);
+      if (q) rect(ctx, [120, 220, 230], Math.round(q.x), Math.round(q.y), 1, 1, 0.9);
+      prev = st.pos;
+    }
   }
   // zoomed far out: the stars' density as a haze over the plane, and the factions' settled regions
   if (gal.far) {
@@ -383,7 +437,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
-    const R = gal.route, l = `ROUTE ${R.name.toUpperCase()}: ${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
+    const R = gal.route, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(ctx, cut(l, 52), 4, 19, AMBER);
     text(ctx, `${gal.clearKey || 'X'} CLEARS IT`, 4, 26, DIM);
   }
@@ -391,15 +445,58 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   panel(ctx, 214 + SX, 14, 102, H - 30, 0.85);
   if (gal.fp) drawFilters(ctx, gal.fp, gal.far ? null : gal.shown, SX, H);
   else if (gal.bm) drawBookmarks(ctx, gal.bm, SX, H);
+  else if (gal.rs) drawRouteSettings(ctx, gal.rs, SX, H);
   else if (sel && sel.lines) {
     let yy = 18;
     const last = gal.filter ? H - 45 : H - 24; // room at the foot for what the filter leaves out
     sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last) return; text(ctx, w.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
   } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
-  if (gal.filter && !gal.fp && !gal.bm) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
+  if (gal.filter && !gal.fp && !gal.bm && !gal.rs) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  B MARK', 'CLICK PICK  ENTER PLOT ROUTE  X CLEAR IT  2 ITS SYSTEM  H YOU  M MARKS  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK  ENTER PLOT  X CLEAR  2 ITS SYSTEM  H YOU  B MARK  M MARKS  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, l, 4, H - 15 + i * 7, DIM));
+}
+
+/**
+ * The route settings, in the galaxy map's panel: rs { mode ('economical' | 'fastest'), modes ({ id: { label, maxLy,
+ * about } }), lanes (shown), sel (the row), data: [[label, value]] (the drive's numbers), preview ({ jumps, ly, fuel }
+ * of the picked star's route, as set) | null, hints }. Its rows' places are left in rs.boxes ({ i, y0, y1 }), for the mouse.
+ */
+export const ROUTE_ROWS = ['economical', 'fastest', 'lanes'];
+function drawRouteSettings(ctx, rs, SX = 0, H = H0) {
+  const x = 218 + SX, xr = 312 + SX;
+  text(ctx, 'ROUTE SETTINGS', x, 18, GREEN);
+  rect(ctx, DIM, x, 25, xr - x, 1, 0.35);
+  text(ctx, 'ROUTE', x, 29, [150, 170, 160]);
+  rs.boxes = [];
+  let y = 37;
+  ROUTE_ROWS.forEach((id, i) => {
+    if (id === 'lanes') { y += 3; text(ctx, 'ON THE MAP', x, y, [150, 170, 160]); y += 8; }
+    const on = i === rs.sel, h = id === 'lanes' ? 7 : 14;
+    if (on) rect(ctx, [40, 70, 60], x - 2, y - 1, xr - x + 4, h, 0.9);
+    const lit = id === 'lanes' ? rs.lanes : rs.mode === id;
+    // a radio for the two ways to plot, a box for the lanes
+    if (id === 'lanes') { rect(ctx, on ? WHITE : DIM, x, y, 5, 5, 0.9); rect(ctx, [4, 8, 10], x + 1, y + 1, 3, 3); if (lit) rect(ctx, GREEN, x + 1, y + 1, 3, 3); }
+    else { rect(ctx, on ? WHITE : DIM, x + 1, y, 3, 5, 0.9); rect(ctx, on ? WHITE : DIM, x, y + 1, 5, 3, 0.9); rect(ctx, [4, 8, 10], x + 1, y + 1, 3, 3); if (lit) rect(ctx, AMBER, x + 2, y + 2, 1, 1); if (lit) { rect(ctx, AMBER, x + 1, y + 2, 3, 1); rect(ctx, AMBER, x + 2, y + 1, 1, 3); } }
+    const M = rs.modes[id];
+    const label = id === 'lanes' ? 'JUMP LANES' : `${M.label.toUpperCase()} (MAX ${M.maxLy >= 1000 ? `${M.maxLy / 1000}K` : M.maxLy} LY)`;
+    text(ctx, label, x + 8, y, lit ? (on ? WHITE : AMBER) : on ? WHITE : DIM);
+    if (id !== 'lanes') text(ctx, cut(M.about.toUpperCase(), 22), x + 8, y + 7, DIM);
+    rs.boxes.push({ i, y0: y - 1, y1: y - 1 + h });
+    y += h + 1;
+  });
+  y += 3;
+  text(ctx, 'JUMP DATA', x, y, [150, 170, 160]); rect(ctx, DIM, x + textWidth('JUMP DATA') + 2, y + 2, xr - x - textWidth('JUMP DATA') - 2, 1, 0.35);
+  y += 8;
+  for (const [k, v] of rs.data) { text(ctx, k, x, y, DIM); text(ctx, v, xr - textWidth(v), y, WHITE); y += 7; }
+  if (rs.preview) {
+    y += 3;
+    text(ctx, 'TO THE PICKED STAR', x, y, [150, 170, 160]); y += 8;
+    const P = rs.preview;
+    if (P.error) wrap(P.error.toUpperCase(), 23).slice(0, 3).forEach((l) => { text(ctx, l, x, y, RED); y += 7; });
+    else for (const [k, v] of [['JUMPS', `${P.jumps}`], ['DISTANCE', `${P.ly < 10 ? P.ly.toFixed(1) : Math.round(P.ly).toLocaleString('en-US')} LY`], ['FUEL', P.fuel < 0.01 ? 'UNDER 1% OF A TANK' : `${Math.round(P.fuel * 100)}% OF A TANK`]]) { text(ctx, k, x, y, DIM); text(ctx, v, xr - textWidth(v), y, AMBER); y += 7; }
+  }
+  (rs.hints || []).forEach((l, i) => text(ctx, l, x, H - 32 + i * 7, DIM));
 }
 
 /**

@@ -42,12 +42,13 @@ export const ACTIONS = [
   ['ship.threat', 'ship', 'Highest threat', k(B.A, B.UP)], ['ship.hostile', 'ship', 'Next hostile', k(B.A, B.DOWN)],
   ['ship.pipSys', 'ship', 'Power to systems (shields)', k(B.LEFT)], ['ship.pipEng', 'ship', 'Power to engines', k(B.UP)], ['ship.pipWep', 'ship', 'Power to weapons', k(B.RIGHT)], ['ship.pipReset', 'ship', 'Power balanced', k(B.DOWN)],
   ['ship.nav', 'ship', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['ship.galaxy', 'ship', 'Galaxy map', k(B.Y, B.LEFT)], ['ship.sysmap', 'ship', 'System map', k(B.Y, B.RIGHT)],
-  ['ship.dock', 'ship', 'Ask for a pad (skiff: dock); take over from the computer', k(B.X, B.DOWN)], ['ship.dockpc', 'ship', 'Docking computer on, off', k(B.RS, B.DOWN)],
+  ['ship.dock', 'ship', 'Ask for a pad (skiff: dock); take over from the computer', k(B.RS, B.LEFT)], ['ship.dockpc', 'ship', 'Docking computer on, off', k(B.RS, B.DOWN)],
+  ['ship.comms', 'ship', 'The comms panel (messages)', k(B.X, B.UP)], ['ship.role', 'ship', 'The role panel (helm, crew, vehicles)', k(B.X, B.DOWN)],
   ['ship.gear', 'ship', 'Landing gear', k(B.B, B.DOWN)], ['ship.view', 'ship', 'View: the bridge, or behind', k(B.B, B.RIGHT)], ['ship.look', 'ship', 'Free look (again: look ahead)', k(B.RS)],
   ['ship.alt', 'ship', 'Left stick: thrust sideways and up, or back', k(B.LS)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', k(B.Y, B.UP)], ['ship.help', 'ship', 'Help', k(B.Y, B.LB)],
   ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Services (docked), else pause', k(B.START)],
   ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
-  ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)], ['ship.launch', 'ship', 'Launch: off the pad, or up off the ground', k(B.X, B.UP)],
+  ['ship.hatch', 'ship', 'Cargo scoop out, in', k(B.B, B.UP)], ['ship.launch', 'ship', 'Launch: off the pad, or up off the ground', k(B.RS, B.UP)],
   ['ship.lights', 'ship', 'Ship lights on, off', k(B.B, B.LEFT)], ['ship.nv', 'ship', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
   ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)],
@@ -65,7 +66,7 @@ export const ACTIONS = [
 
   ['map.choose', 'map', 'Pick the star in the middle (again: set the jump)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
-  ['map.filters', 'map', 'The filters: which stars show', k(B.RB)],
+  ['map.filters', 'map', 'The filters: which stars show', k(B.RB)], ['map.route', 'map', 'Route settings: economical or fastest', k(B.LB)],
   ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
   ['map.bookmark', 'map', 'Bookmark the picked star (again: off)', k(B.RS)], ['map.bookmarks', 'map', 'The bookmarks', k(B.Y, B.LEFT)],
   ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)],
@@ -109,7 +110,7 @@ export const KEY_DEFAULTS = {
   'ship.boost': ['Tab'], 'ship.sc': ['j'], 'ship.sconly': ['shift+j'], 'ship.jump': ['k'], 'ship.thrUp': ['w'], 'ship.thrDown': ['s'], 'ship.stop': ['x'],
   'ship.ahead': ['t'], 'ship.next': ['g'], 'ship.prev': ['shift+g'], 'ship.threat': ['h'], 'ship.hostile': ['shift+h'], 'ship.pipSys': ['5'], 'ship.pipEng': ['6'], 'ship.pipWep': ['7'], 'ship.pipReset': ['8'],
   'ship.nav': ['1'], 'ship.sysmap': ['2'], 'ship.galaxy': ['3'], 'ship.right': ['4'], 'ship.dock': ['b'], 'ship.dockpc': ['y'], 'ship.gear': ['l'], 'ship.view': ['v'], 'ship.look': ['u'],
-  'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'],
+  'ship.orbits': ['o', '='], 'ship.help': ['?', '/'], 'ship.leave': ['Escape', 'Backspace'], 'ship.start': ['Enter'], 'ship.fa': ['z'], 'ship.hatch': ['Home'], 'ship.launch': ['shift+l'], 'ship.comms': ['m'], 'ship.role': ['shift+c'],
   'ship.lights': ['i', 'Insert'], 'ship.nv': ['shift+i'], 'ship.groupNext': ['n'], 'ship.groupPrev': ['shift+n'], 'ship.fss': ["'"],
   'ship.heatsink': ['9'], 'ship.chaff': ['0'], 'ship.cell': ['-'], 'ship.ecm': [']'], 'ship.silent': ['Delete'],
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
@@ -128,6 +129,8 @@ export const bindLabel = (b) => (!b ? '-' : [...modsOf(b), b.b].map(nm).join('+'
 const modsOf = (b) => (b.mods ? b.mods : b.mod != null ? [b.mod] : []);
 const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(b).length && modsOf(a).every((m) => modsOf(b).includes(m));
 
+/** Defaults that have moved: [id]: the bindings it had by default before (X+D-UP and X+D-DOWN went to the comms and role panels). */
+const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)] };
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
 export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, storage: null };
@@ -143,6 +146,8 @@ export function loadControls(storage = globalThis.localStorage) {
   if (o && o.v !== VERSION) o = { invertY: o.invertY, invertWalk: o.invertWalk, invertFly: o.invertFly }; // an older layout: keep only the inverts
   controls.bind = {}; controls.bind2 = {}; controls.keys = {}; controls.axes = {}; controls.inv = {};
   for (const a of ACTIONS) controls.bind[a.id] = o && o.bind && a.id in o.bind ? copy(o.bind[a.id]) : copy(a.def);
+  // a function still on a default that has since moved goes with it (its old place is another's default now)
+  for (const [id, olds] of Object.entries(MOVED)) if (o && o.bind && olds.some((b) => same(o.bind[id], b))) controls.bind[id] = copy(byId[id].def);
   for (const a of ACTIONS) controls.bind2[a.id] = o && o.bind2 && o.bind2[a.id] ? copy(o.bind2[a.id]) : null;
   for (const a of [...ACTIONS, ...KEY_ACTIONS]) controls.keys[a.id] = o && o.keys && Array.isArray(o.keys[a.id]) ? [o.keys[a.id][0] ?? null, o.keys[a.id][1] ?? null] : keyDefault(a.id);
   for (const a of AXES) { controls.axes[a.id] = (o && o.axes && o.axes[a.id]) || a.def; controls.inv[a.id] = o && o.inv && a.id in o.inv ? !!o.inv[a.id] : a.inv; }
@@ -233,7 +238,10 @@ function tapOne(a, id, b) {
   }
   if (!pad.tap(b.b) || !allDown(ms)) return false;
   const ok = !outdone(a.place, id, b, ms); // not when a more specific combo on the same button matches too
-  if (ok && ms.length) { firedMain.set(b.b, performance.now()); for (const x of [b.b, ...ms]) claimed.set(x, pad.pressNo ? pad.pressNo[x] : 0); }
+  // (a press used here is used up: letting it go doesn't count as a modifier's own press elsewhere, as B closing a panel
+  // then boosting would)
+  if (ok) firedMain.set(b.b, performance.now());
+  if (ok && ms.length) for (const x of [b.b, ...ms]) claimed.set(x, pad.pressNo ? pad.pressNo[x] : 0);
   return ok;
 }
 /** Whether a button function was pressed this frame (on its binding or its alternate). */
@@ -342,13 +350,13 @@ const SHORT_LABEL = {
   'walk.plan': 'DECK PLAN', 'walk.find': 'FIND TRAVELER', 'walk.shutters': 'SHUTTERS', 'walk.help': 'HELP',
   'walk.throw': 'THROW', 'walk.arm': 'NEXT WEAPON', 'walk.grenade': 'NEXT GRENADE', 'walk.medkit': 'MEDKIT',
   'ship.sconly': 'SUPERCRUISE', 'ship.next': 'NEXT TARGET', 'ship.prev': 'PREV TARGET', 'ship.threat': 'TOP THREAT', 'ship.hostile': 'NEXT HOSTILE',
-  'ship.nav': 'NAVIGATION', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
-  'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'SHIP PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
-  'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'NEXT GROUP', 'ship.groupPrev': 'PREV GROUP', 'ship.fss': 'SCANNER (FSS)',
+  'ship.nav': 'EXTERNAL PANEL', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
+  'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'INTERNAL PANEL', 'ship.comms': 'COMMS PANEL', 'ship.role': 'ROLE PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
+  'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'CYCLE NEXT FIRE GROUP', 'ship.groupPrev': 'CYCLE PREVIOUS FIRE GROUP', 'ship.fss': 'SCANNER (FSS)',
   'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
   'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.nv': 'NIGHT VISION',
   'suit.nav': 'NAVIGATION', 'suit.sysmap': 'SYSTEM MAP', 'suit.help': 'HELP', 'suit.nv': 'NIGHT VISION',
-  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE',
+  'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE', 'map.route': 'ROUTE SETTINGS',
 };
 export const shortLabel = (id) => SHORT_LABEL[id] || byId[id].label.split(/[(:;,]/)[0].trim().toUpperCase().slice(0, 14);
 const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'right', [B.LB]: 'lb', [B.RB]: 'rb' };
@@ -383,11 +391,22 @@ export const wheelY = (uh) => Math.max(78, Math.round(uh * 0.32));
  */
 export function drawComboHud(ctx, w, cx, cy) {
   const LIT = [150, 240, 190], ON = [118, 196, 166], OFF = [62, 84, 78], D = [8, 14, 16];
+  // a function's name by its button: on two lines when it's long (CYCLE PREVIOUS / FIRE GROUP), centered on y
   const tag = (label, x, y, align) => {
     if (!label) return;
-    const tw = textWidth(label), x0 = Math.round(align === 'r' ? x - tw : align === 'c' ? x - tw / 2 : x);
-    rect(ctx, D, x0 - 2, y - 2, tw + 4, 9, 0.8);
-    text(ctx, label, x0, y, LIT);
+    let ls = [label];
+    if (label.length > 14 && label.includes(' ')) {
+      const w = label.split(' ');
+      let best = 1;
+      for (let i = 1; i < w.length; i++) if (Math.abs(w.slice(0, i).join(' ').length - w.slice(i).join(' ').length) < Math.abs(w.slice(0, best).join(' ').length - w.slice(best).join(' ').length)) best = i;
+      ls = [w.slice(0, best).join(' '), w.slice(best).join(' ')];
+    }
+    const y0 = Math.round(y - (ls.length - 1) * 4);
+    ls.forEach((l, i) => {
+      const tw = textWidth(l), x0 = Math.round(align === 'r' ? x - tw : align === 'c' ? x - tw / 2 : x);
+      rect(ctx, D, x0 - 2, y0 + i * 8 - 2, tw + 4, 9, 0.8);
+      text(ctx, l, x0, y0 + i * 8, LIT);
+    });
   };
   const s = w.spots;
   // the D-pad: a cross, its arms lit where held with these they do something

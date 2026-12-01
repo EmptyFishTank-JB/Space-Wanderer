@@ -237,3 +237,41 @@ test('holding B a moment brings up its wheel, and letting it go then does not bo
   } finally { performance.now = real; }
   loadControls(new MemoryStorage());
 });
+
+test('X held: the four panels on the D-pad and the fire groups on the bumpers; launch and a pad went to RS', () => {
+  fresh();
+  const real = performance.now;
+  let t = 5000;
+  performance.now = () => t;
+  try {
+    frame([BTN.X]); t += WHEEL_S * 1000 + 50;
+    const w = comboHud('ship', t);
+    assert.deepEqual({ up: w.spots.up, left: w.spots.left, right: w.spots.right, down: w.spots.down, lb: w.spots.lb, rb: w.spots.rb },
+      { up: 'COMMS PANEL', left: 'EXTERNAL PANEL', right: 'INTERNAL PANEL', down: 'ROLE PANEL', lb: 'CYCLE PREVIOUS FIRE GROUP', rb: 'CYCLE NEXT FIRE GROUP' });
+    frame([]);
+  } finally { performance.now = real; }
+  assert.equal(bindLabel(controls.bind['ship.launch']), 'RS+D-UP');
+  assert.equal(bindLabel(controls.bind['ship.dock']), 'RS+D-LEFT');
+  // saved on the old defaults: they move with them, and nothing is left on two
+  const st = new MemoryStorage();
+  loadControls(st);
+  const saved = JSON.parse(JSON.stringify({ v: 2, bind: controls.bind }));
+  saved.bind['ship.launch'] = { mods: [BTN.X], b: BTN.UP }; saved.bind['ship.dock'] = { mods: [BTN.X], b: BTN.DOWN };
+  delete saved.bind['ship.comms']; delete saved.bind['ship.role'];
+  st.setItem('terrarium.controls', JSON.stringify(saved));
+  loadControls(st);
+  assert.equal(bindLabel(controls.bind['ship.launch']), 'RS+D-UP');
+  assert.equal(bindLabel(controls.bind['ship.comms']), 'X+D-UP');
+  assert.equal(bindLabel(controls.bind['ship.role']), 'X+D-DOWN');
+  loadControls(new MemoryStorage());
+});
+
+test('B closing a panel is used up: letting it go does not boost', () => {
+  fresh();
+  frame([BTN.B]);
+  assert.ok(tap('menu.back'), 'B closes the panel');
+  frame([]);
+  assert.ok(!tap('ship.boost'), 'and the same press is not a boost when it is let go');
+  frame([BTN.B]); frame([]);
+  assert.ok(tap('ship.boost'), 'a press of its own still boosts');
+});

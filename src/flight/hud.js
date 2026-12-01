@@ -6,7 +6,7 @@ import { rect, text, textWidth, line, px, css, clamp01 } from '../render/gfx.js'
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3 } from './world3d.js';
-import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL } from './craft.js';
+import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
 const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
@@ -36,6 +36,49 @@ export function fmtSpeed(kms) {
   if (kms < 1) return `${Math.round(kms * 1000)} M/S`;
   if (kms < 0.5 * C_KMS) return `${kms < 100 ? kms.toFixed(1) : Math.round(kms).toLocaleString('en-US')} KM/S`;
   return `${(kms / C_KMS).toFixed(2)} C`;
+}
+
+/** How long to get somewhere: 0:17:20, 3 D 4 H, or > 1 YEAR. */
+export function fmtEta(s) {
+  if (!(s >= 0) || s > 365.25 * 86400) return '> 1 YEAR';
+  if (s >= 86400) return `${Math.floor(s / 86400)} D ${Math.floor((s % 86400) / 3600)} H`;
+  return `${Math.floor(s / 3600)}:${String(Math.floor((s % 3600) / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`;
+}
+
+/**
+ * Supercruise's distance ticks: a line across the view at the nose, and either side of the middle two sets of ticks
+ * streaming outward as the ship goes, like posts along a road: one a light-second apart, and farther out, taller and
+ * fainter, one a light-minute apart. Each set fades as its ticks pass too fast to follow (or hardly move at all).
+ * Its run (light-seconds gone) is kept per craft, from the speed and the clock.
+ */
+const runs = new WeakMap();
+export const TICK_UNITS = [{ ls: 1, label: 'LS' }, { ls: 60, label: 'LM' }];
+function distanceTicks(ctx, c, t, col) {
+  const R = runs.get(c) || { t, d: 0 };
+  const dt = Math.max(0, Math.min(0.5, t - R.t));
+  R.d += (c.sc * dt) / C_KMS; R.t = t;
+  runs.set(c, R);
+  const cx = W / 2, cy = Math.round(H / 2), half = W / 2;
+  // the line, clear of the middle (where the target and the nose are)
+  const gap = half * 0.15;
+  rect(ctx, col, 0, cy, Math.round(cx - gap), 1, 0.28);
+  rect(ctx, col, Math.round(cx + gap), cy, Math.round(half - gap), 1, 0.28);
+  const rate = c.sc / C_KMS; // light-seconds a second
+  TICK_UNITS.forEach((u, k) => {
+    // how many of its ticks pass a second: shown while that's a pace you can follow
+    const pass = rate / u.ls, fade = clamp01(Math.min((12 - pass) / 6, 0.4 + pass * 20)) * (k ? 0.55 : 0.9);
+    if (fade <= 0.02) return;
+    // its band either side, the ticks coming out of its inner edge and quickening to the outer one as they pass
+    const a = half * (k ? 0.58 : 0.17), outer = half * (k ? 0.98 : 0.6), N = k ? 4 : 6, frac = (R.d / u.ls) % 1;
+    for (let i = 0; i < N; i++) {
+      const z = i + 1 - frac; // ahead, in its units
+      if (z <= 0.01 || z >= N) continue;
+      const q = (1 - z / N) ** 2, off = a + (outer - a) * q;
+      const hgt = (k ? 7 : 3) + (k ? 14 : 9) * q, al = fade * clamp01((outer - off) / (half * 0.05)) * clamp01((N - z) * 1.5);
+      for (const sx of [-1, 1]) rect(ctx, col, Math.round(cx + sx * off), Math.round(cy - hgt / 2), 1, Math.round(hgt), al);
+    }
+    text(ctx, u.label, Math.round(cx - a - textWidth(u.label) - 2), cy + 3, col, fade * 0.7);
+  });
 }
 
 /** Where a world point falls on screen, as seen by cam (or how to turn to it). */
@@ -237,16 +280,30 @@ export function drawHud(ctx, o) {
     text(ctx, a3, W - ww + 1, 18, DIM);
   }
 
+  // ── supercruise: the distance ticks streaming past either side ──
+  if (c.mode === 'super' && c.kind === 'ship') distanceTicks(ctx, c, t, BLUE);
+
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──
   const tg = o.target;
   if (tg) {
     const d = v3.len(v3.sub(tg.p, W0));
     const s = screenOf(cam, tg.p);
+    // how fast you're closing on it: supercruise along the nose, otherwise your velocity toward it (null sitting still)
+    const toT = v3.norm(v3.sub(tg.p, W0)), vel = c.mode === 'super' ? v3.mul((o.nose || cam).f, c.sc || 0) : c.v && c.fr ? dirToWorld(scene, c.fr, c.v) : [0, 0, 0];
+    const closing = c.mode === 'docked' || c.mode === 'landed' || v3.len(vel) < 0.001 ? null : v3.dot(vel, toT);
     // round the far side of a world: in a cooler color, dimmer, and saying so
     const tc = tg.behind ? FAR : AMBER;
     if (s.on) {
       const rr = tg.R ? Math.max(5, Math.min(60, (FOCAL * UK * tg.R) / Math.max(1e-6, s.z))) + 2 : 6;
       brackets(ctx, s.x, s.y, rr, tc, tg.behind ? 0.75 : 1);
+      // beside it: its name, how far, and how long at the speed you're closing on it
+      const tl = [tg.name.toUpperCase().slice(0, 24), fmtDist(d)];
+      if (closing !== null) tl.push(fmtEta(closing > 1e-9 ? d / closing : -1));
+      const tw2 = Math.max(...tl.map(textWidth)), right = s.x + rr + 6 + tw2 < W - 14;
+      const lx0 = Math.round(right ? s.x + rr + 6 : s.x - rr - 6 - tw2), lx = Math.max(2, Math.min(W - 14 - tw2, lx0)), ly = Math.round(Math.max(24, Math.min(H - 52, s.y - rr - 1)));
+      // a lead from the brackets to the name, underlining it (none when it fills the view and the name's pushed inside)
+      if (lx === lx0) rect(ctx, tc, Math.round(right ? s.x + rr + 2 : lx - 2), ly + 7, Math.round(right ? tw2 + 6 : s.x - rr - 2 - lx + 2), 1, 0.6);
+      tl.forEach((l, i) => { box(ctx, lx - 1, ly - 1 + i * 8 + (i ? 1 : 0), textWidth(l) + 2, 8); text(ctx, l, lx, ly + i * 8 + (i ? 1 : 0), i ? (i === 2 ? BLUE : tc) : tg.hostile ? RED : tc); });
       if (tg.behind) { const lab = `BEHIND ${tg.behind.toUpperCase()}`; text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + rr + 3, FAR, 0.85); for (let a = 0; a < 8; a++) px(ctx, FAR, s.x + Math.cos(a * 0.785) * 2, s.y + Math.sin(a * 0.785) * 2, 0.8); }
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;

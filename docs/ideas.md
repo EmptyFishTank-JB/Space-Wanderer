@@ -521,6 +521,14 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - The Latchwing's drives swing only as far as the hull lets them: each range found from the hull itself (every edge of the nacelle against every plate near it, and the plates' edges against the nacelle, and the exhaust's path), gear down and gear up, about the drives' mountings on their links. Rolling splits them, port and starboard opposite, the pair moved together into what both can reach.
 - The cabin's glass is clear: the dither over it is gone, from the walk and from the seat.
 
+### The maps and the cockpit's panels, after Elite's (2026-12-01)
+
+- The system map is a chart now (`src/flight/sysmap.js`): the star at the left with any companion, the worlds in a row in the order of their orbits (belts among them), and down each world's stem its settlements, station and moons, nearest first. Landfall worlds wear an open ring over a cradle, worlds with people the galaxy map's turning dots in their faction's color, settlements a roof, stations a square. The arrows step along the row and down a stem.
+- Zooming into a world paints it as a ball from its own texture, turned by the player, lit from its star; its axis and poles, its equator as a ring, its moons' and station's orbits with each where it is now, the arc of its own orbit, its settlements on the ground; a panel of its facts (signals only once resolved).
+- The galaxy map: route settings (economical, the default: shorter hops for less fuel, up to 1,000 ly; fastest: the fewest jumps, up to 5,000 ly), the picked star's route drawn thin before it's plotted, faint jump lanes between neighboring stars (a relative neighborhood graph), and the grid's lines labeled with their coordinates along the view's foot and left side.
+- Holding X shows the four panels round the D-pad as Elite's does: comms (up, new: the messages heard), external (left), internal (right), role (down, new: the helm's duties, the crew, the vehicles), the fire groups on the bumpers. Launch and asking for a pad moved to RS+D-UP and RS+D-LEFT; bindings saved on the old defaults move with them. A press that closes a panel is used up, so B closing one no longer boosts as it's let go.
+- In flight the target's name, distance and time to arrive sit beside its brackets, and supercruise shows distance ticks streaming past either side, a light-second and a light-minute apart.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

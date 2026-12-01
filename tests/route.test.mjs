@@ -31,3 +31,20 @@ test('a long way: every hop within the drive, getting there, round a thin place 
   assert.ok(r.stops.slice(0, r.runsOutAt).every((x) => x.fueled) && r.stops.slice(r.runsOutAt).every((x) => !x.fueled));
   assert.ok(r.stops.some((x) => x.scoop), 'scoopable stops on the way');
 });
+
+test('economical routes take shorter hops and less fuel than the fastest, for a jump or two more; each plots only so far', async () => {
+  const { ROUTE_MODES } = await import('../src/space/route.js');
+  const t = nearestStar(seed, [here.pos[0] + 300, here.pos[1] + 60, here.pos[2]], data.space);
+  const fast = plotRoute(seed, here, t, data.space, { ...opts(), mode: 'fastest' });
+  const eco = plotRoute(seed, here, t, data.space, { ...opts(), mode: 'economical' });
+  assert.ok(!fast.error && !eco.error, fast.error || eco.error);
+  assert.equal(fast.mode, 'fastest'); assert.equal(eco.mode, 'economical');
+  assert.equal(eco.stops[eco.stops.length - 1].id, t.id);
+  const fuel = (r) => r.stops.reduce((a, x) => a + x.fuel, 0);
+  assert.ok(eco.jumps >= fast.jumps, `${eco.jumps} jumps economical, ${fast.jumps} fastest`);
+  assert.ok(fuel(eco) < fuel(fast), `${fuel(eco)} of a tank economical, ${fuel(fast)} fastest`);
+  assert.ok(eco.ly / eco.jumps < fast.ly / fast.jumps, 'shorter hops');
+  // too far for economical: it says so, and the fastest plots farther
+  const far = { id: 'far', pos: [here.pos[0] + ROUTE_MODES.economical.maxLy + 50, here.pos[1], here.pos[2]] };
+  assert.match(plotRoute(seed, here, far, data.space, { ...opts(), mode: 'economical' }).error, /at most/);
+});

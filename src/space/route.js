@@ -1,48 +1,78 @@
 // A route across the stars for the galaxy map: from where you are to a picked
 // star, a hop at a time within the drive's reach, found by a weighted A*
-// search that backs out of dead ends and goes round the rifts. Stars where you
-// can scoop fuel cost a little less, so the route can carry you on. The fuel
-// is followed along it: the hops the tank covers, and where it runs out (from
-// there the route needs a scoop or a station). Pure: no DOM.
+// search that backs out of dead ends and goes round the rifts. Two ways to
+// plot it, as the pilot sets: FASTEST, the fewest jumps (each hop as long as
+// the drive allows), or ECONOMICAL, shorter hops that sip fuel (a jump's fuel
+// grows faster than its length, so two half hops cost less than one full one)
+// for a few more jumps. Either way stars where you can scoop fuel cost a
+// little less, so the route can carry you on. The fuel is followed along it:
+// the hops the tank covers, and where it runs out (from there the route needs
+// a scoop or a station). Pure: no DOM.
 import { neighbors } from './galaxy.js';
 import { inhabited, stationIn } from './ports.js';
 
 const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+/** The two ways to plot: how far each will plot a route, and what each says of itself. */
+export const ROUTE_MODES = {
+  economical: { label: 'Economical', maxLy: 1000, about: 'short hops, less fuel' },
+  fastest: { label: 'Fastest', maxLy: 5000, about: 'the fewest jumps' },
+};
+/** The way a route's plotted, as kept (an unknown one: economical). */
+export const routeMode = (m) => (m === 'fastest' ? 'fastest' : 'economical');
+// economical: a hop's cost is its fuel (a full-range hop's as one) and a little for the jump itself; the cheapest
+// distance per ly comes at hops of about half the drive's reach (FUEL_EXP: the drive's fuel curve, as the ships have it)
+const FUEL_EXP = 2.45, JUMP_COST = 0.25;
+const ECON_X = (JUMP_COST / (FUEL_EXP - 1)) ** (1 / FUEL_EXP), ECON_PER_RANGE = (ECON_X ** FUEL_EXP + JUMP_COST) / ECON_X;
+/** The hop the economical route favors, as a part of the drive's reach. */
+export const ECON_HOP = ECON_X;
+
 /**
  * Plot a route. from, to: { id, pos }. opts: { range (ly), fuel (the tank now, 0..1),
- * jumpFuel (ly -> tank), maxJumps }. Returns { stops: [{ id, pos, d (this hop, ly), fuel (it takes),
- * fueled (the tank covers it), scoop, station }], ly, jumps, runsOutAt (the first hop it can't
- * cover, or -1) }, or { error } when there's no way on (a gap wider than the drive's reach).
+ * jumpFuel (ly -> tank), mode ('fastest' | 'economical', default fastest), maxJumps }. Returns { stops: [{ id, pos,
+ * d (this hop, ly), fuel (it takes), fueled (the tank covers it), scoop, station }], ly, jumps, runsOutAt (the first
+ * hop it can't cover, or -1), mode }, or { error } when there's no way on (a gap wider than the drive's reach), or
+ * it's farther than the mode plots.
  */
-export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, maxJumps = 120, maxSearch = 900 }) {
-  const classes = space.starClasses;
+export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode = 'fastest', maxJumps = 400, maxSearch = null }) {
+  const classes = space.starClasses, econ = mode === 'economical', M = ROUTE_MODES[econ ? 'economical' : 'fastest'];
   const scoopOf = (s) => !!(classes[s.cls] && classes[s.cls].scoopable);
   const stationOf = (s) => !!(inhabited(seed, s) && stationIn(seed, s.id, space));
-  // a weighted A* over the stars: each step costs a jump (a little more where there's no fuel to scoop),
-  // guided by the distance left in drive ranges; only the stars that make the most headway are tried
-  const W8 = 1.6, cost = new Map([[from.id, 0]]), closed = new Set();
-  const open = [{ id: from.id, pos: from.pos, cls: from.cls, g: 0, f: (dist(from.pos, to.pos) / range) * W8, parent: null }];
+  const span = dist(from.pos, to.pos);
+  if (span > M.maxLy) return { error: `${M.label} routes plot at most ${M.maxLy.toLocaleString('en-US')} ly: this is ${Math.round(span).toLocaleString('en-US')}${econ ? '. Fastest plots farther' : ''}` };
+  const budget = maxSearch ?? Math.max(900, Math.ceil((span / range) * (econ ? 60 : 30)));
+  // a weighted A* over the stars: each step costs a jump (economical: its fuel and a little for the jump), a little more
+  // where there's no fuel to scoop, guided by the distance left in drive ranges; only the most promising stars are tried
+  const W8 = 1.6, hop = (d) => (econ ? (Math.min(1, d / range) ** FUEL_EXP + JUMP_COST) : 1);
+  const h = (rest) => (rest / range) * (econ ? ECON_PER_RANGE : 1) * W8;
+  const cost = new Map([[from.id, 0]]), closed = new Set();
+  const open = [{ id: from.id, pos: from.pos, cls: from.cls, g: 0, n: 0, f: h(span), parent: null }];
   let end = null, searched = 0;
-  while (open.length && searched < maxSearch) {
+  while (open.length && searched < budget) {
     let bi = 0;
     for (let i = 1; i < open.length; i++) if (open[i].f < open[bi].f) bi = i;
     const cur = open.splice(bi, 1)[0];
+    if (cur.goal) { end = cur; break; }
     if (closed.has(cur.id)) continue;
     closed.add(cur.id); searched++;
     const left = dist(cur.pos, to.pos);
-    if (left <= range) { end = { id: to.id, pos: to.pos, cls: to.cls, g: cur.g + 1, parent: cur }; break; }
-    if (cur.g >= maxJumps) continue;
-    const near = neighbors(seed, cur.pos, range, space).filter((s) => !closed.has(s.id)).map((s) => ({ s, rest: dist(s.pos, to.pos) })).sort((a, b) => a.rest - b.rest);
+    // in reach of the goal: the last hop (economical: only once a shorter way in wouldn't be cheaper)
+    if (left <= range && (!econ || left <= range * ECON_X * 1.6 || cur.n === 0 || open.length === 0)) { end = { id: to.id, pos: to.pos, cls: to.cls, g: cur.g + hop(left), parent: cur }; break; }
+    if (cur.n >= maxJumps) continue;
+    const near = neighbors(seed, cur.pos, range, space).filter((s) => !closed.has(s.id))
+      .map((s) => { const rest = dist(s.pos, to.pos), step = hop(s.dist) + (scoopOf(s) ? 0 : 0.15); return { s, rest, step, k: step + h(rest) }; })
+      .sort((a, b) => a.k - b.k);
+    if (econ && left <= range) near.unshift({ s: { ...to, dist: left }, rest: 0, step: hop(left), k: hop(left) });
     const tries = [...near.slice(0, 12), ...near.filter((x) => scoopOf(x.s)).slice(0, 3)];
-    for (const { s, rest } of tries) {
-      const g = cur.g + 1 + (scoopOf(s) ? 0 : 0.15);
+    for (const { s, rest, step } of tries) {
+      const g = cur.g + step;
       if (g >= (cost.get(s.id) ?? Infinity)) continue;
       cost.set(s.id, g);
-      open.push({ id: s.id, pos: s.pos, cls: s.cls, g, f: g + (rest / range) * W8, parent: cur });
+      if (s.id === to.id) { open.push({ id: to.id, pos: to.pos, cls: to.cls, g, n: cur.n + 1, f: g, parent: cur, goal: true }); continue; }
+      open.push({ id: s.id, pos: s.pos, cls: s.cls, g, n: cur.n + 1, f: g + h(rest), parent: cur });
     }
   }
-  if (!end) return { error: searched >= maxSearch ? 'Too far to plot from here: get nearer and plot again' : 'No way there: a rift wider than the drive can cross' };
+  if (!end) return { error: searched >= budget ? 'Too far to plot from here: get nearer and plot again' : 'No way there: a rift wider than the drive can cross' };
   const stops = [];
   for (let n = end; n && n.parent; n = n.parent) stops.unshift({ id: n.id, pos: n.pos, d: dist(n.parent.pos, n.pos), cls: n.cls });
   // the fuel, followed along the route (no scooping or refueling assumed)
@@ -55,5 +85,5 @@ export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, maxJum
     s.scoop = scoopOf(s);
     s.station = stationOf(s);
   });
-  return { stops, ly: stops.reduce((a, s) => a + s.d, 0), jumps: stops.length, runsOutAt };
+  return { stops, ly: stops.reduce((a, s) => a + s.d, 0), jumps: stops.length, runsOutAt, mode: econ ? 'economical' : 'fastest' };
 }

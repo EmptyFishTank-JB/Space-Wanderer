@@ -416,12 +416,11 @@ means hold X, press D-down.
 | Y | hyperspace when lined up with a jump target, otherwise supercruise (Y+D-DOWN supercruise only) |
 | A, A+D-RIGHT / D-LEFT, A+D-UP, A+D-DOWN | target ahead, next / previous target, highest threat, next hostile |
 | D-pad | power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced. Whole pips (two each balanced, four at most to one): a pip comes from whichever of the others has most, and of two with the same, from the one given a pip first |
-| X+D-LEFT, X+D-RIGHT | the left panel (navigation and the rest), the ship's panel (its systems); RB, LB change tab |
+| X held | the panels and fire groups, shown round the D-pad while you hold it: D-UP the comms panel, D-LEFT the external panel (navigation and the rest), D-RIGHT the internal panel (the ship's systems), D-DOWN the role panel (the helm, the crew, the vehicles); LB, RB the previous, next fire group. In a panel RB, LB change tab |
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
 | B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off |
-| X+RB, X+LB | next, previous fire group (A lasers, B mining laser) |
-| X+D-DOWN | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over |
+| RS+D-LEFT, RS+D-UP | ask for a pad (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
 | RS click | free look (in the chase view, round the ship's middle); again to look ahead |
@@ -502,8 +501,8 @@ within 8 km in normal space, it takes over:
 - down the axis and through the tunnel
 - over your pad and gently down onto it, gear down
 
-Launching is its own control (`Shift`+`L`, X + D-pad up, or LAUNCH in the
-station's services), so leaning on the throttle on a pad, or on the ground,
+Launching is its own control (`Shift`+`L`, RS + D-pad up, LAUNCH on the role
+panel's HELM tab, or LAUNCH in the station's services), so leaning on the throttle on a pad, or on the ground,
 never takes you up by accident. When you launch, it lifts you off, turns you about and flies you out through
 the slot to a few km clear, then hands the controls back. It turns the ship
 with the station only in the slot and inside; out in the open it holds your
@@ -538,10 +537,35 @@ port, `Enter` opens its services:
 - your record: credits, rank, standing with each faction
 
 That record is kept in the browser between flights. The navigation list (`1`)
-has everything worth flying to, nearest first. The system map (`2`) is the
-orrery from above, on a log scale so the inner and outer worlds fit, with
-moons, ports and your mission goals. Orbit lines (`O`) trace each world's
-path, and the station's, in the view itself.
+has everything worth flying to, nearest first. The system map (`2`) is a chart of
+the system: the star at the left (and its companion below it, if it has one),
+the worlds in a row out from it in the order of their orbits, belts among
+them, and hanging down from each world what belongs to it, nearest first:
+settlements on its ground, its station, its moons (a moon's own ports beside
+it). Each wears what it is to a pilot:
+- landfall, a world with ground to set down on: a ring open at its foot over
+  a little cradle
+- people, a settlement on it or a station round it: six dots turning round it
+  in the faction's color, as on the galaxy map
+- a settlement: a roof; a station: a square with its slot
+- bookmarked: a ribbon; a mission goal: an orange diamond by it; you: a green
+  arrow by what you're nearest
+
+The arrows (the D-pad) pick: left and right along the worlds, up and down a
+world's stem. `Enter` targets, `B` bookmarks. Zoom into a world or a moon
+(`Space`, the wheel, RT; a port zooms into its world) and it fills the map: a
+ball turned from its own texture, lit from its star (the night side dim),
+that you turn to see its ground (drag, `W` `A` `S` `D` or the arrows, the
+sticks; left alone it turns slowly). Its axis runs out through the poles (N
+and S), its equator is a ring round it, its settlements stand on it where
+they are with their names, and round it run the orbits of its moons and its
+station, each where it is now, and the arc of its own orbit, bending toward
+what it goes round. The panel beside it says what it is: its kind and a line
+about it, its mass, radius, gravity, temperature, atmosphere, volcanism, what
+it orbits, its year and its distance, its day, its tilt, rings, landfall, its
+moons, and its signals once the scanner has resolved it. `+` `-` (the wheel,
+the triggers) zoom; `Esc` (B) goes back to the whole system. Orbit lines
+(`O`) trace each world's path, and the station's, in the view itself.
 
 Other systems are a jump away. The galaxy map (`3`) is in 3D: a grid plane
 through the point the camera turns round, every star on a stem down or up to
@@ -557,6 +581,7 @@ lives there and whether it can be scooped.
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
 | the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB (D-pad, A, B) |
+| route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | LB (D-pad, A, B) |
 | pick a star | click it (again: set the jump); ↑ ↓ the nearest to the middle | A, the star in the middle (again: set the jump) |
 | plot a route (its first hop the jump), clear it (and its jump) | `Enter`, `X` | A twice, Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
@@ -570,7 +595,23 @@ to you takes you home the same way. The picked star stays marked however far
 you move the map from it. Inhabited stars wear a
 turning ring of their faction's color (a wider one with a station), and the
 names of the stars in jump range show, inhabited first. The header gives the
-coordinates of the map's middle.
+coordinates of the map's middle, and the grid's lines are labeled with theirs
+where they run out of the view, along its foot and its left side (X and Y on
+the plane, in light-years).
+
+Faint lines join neighboring stars: the jump lanes, a hop each (one star to
+the next with no star nearer to both), drawn a little brighter where they meet
+the picked star. The route settings (`N`, LB) set how routes are plotted:
+- ECONOMICAL (the default; up to 1,000 ly): shorter hops, about half the
+  drive's reach, that sip fuel (a jump's fuel grows faster than its length,
+  so two half hops cost less than one full one), for a jump or two more
+- FASTEST (up to 5,000 ly): the fewest jumps, each as long as the drive allows
+
+The panel shows the drive's range and what the fuel aboard reaches, the fuel
+and the cargo, and the picked star's route as it would be plotted (jumps,
+distance, fuel). That route is drawn thin on the map before you plot it, so
+you can see the way it would go; plotting it (`Enter`) draws it bold. The
+jump lanes can be turned off there too.
 
 `Tab` (RB on the controller) opens the filters, to pick what the map shows:
 each kind of star on its own (O, B, A, F, G, K and M, L and T dwarfs, white
@@ -901,7 +942,7 @@ their own.
 | `Q` `E`, `R` `F` (or `Space` `C`) | thrust sideways, up and down | (`Space`) brake |
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
-| `Shift`+`L` | launch: off the pad, or up off the ground (X + D-pad up; or LAUNCH in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
+| `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
 | `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
 | `K` | hyperspace jump only (again to cancel the charge) | |
 | `B` | ask the station (within 8 km), or the settlement below, for a pad; the skiff: dock under the ship's bay | stow, at the ship's lift |
@@ -914,6 +955,8 @@ their own.
 | `U` | free look (again to look ahead) | |
 | `1`, `2`, `3` | the left panel, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
 | `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's |
+| `M` | the comms panel: every message heard this flight, with the ship's clock and who said it (↑ ↓ scroll) | |
+| `Shift`+`C` | the role panel: HELM (launch, a pad, the docking computer, the gear, the scoop, the lights, leaving the seat), CREW (who's signed on, aboard or waiting, and what each does), VEHICLES (the skiff and the rover, in the bay or out and how far) | |
 | `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | the same |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
@@ -922,6 +965,8 @@ their own.
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
 | near a world | the pitch ladder (horizon and every 10°) in front of you, and an altitude gauge marking the height supercruise needs | |
+| a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
+| supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
 | `Enter` | the port's services, docked or on a settlement's pad (`Q` and `E` change tabs) | |
 | `V` | bridge or chase view (skiff: chase or cockpit) | chase or cockpit |
 | `?` | help | help |
@@ -1027,7 +1072,8 @@ src/ships/            hulls built from their own authored parts (the builder, th
   traffic.js          ships coming and going at the station, each visit a pure function of time
   missions.js         the ports' boards and what each kind of mission takes
   career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull
-  panels.js           the navigation list, the system map, the galaxy map, a port's services
+  panels.js           the navigation list, the galaxy map and its route settings, the comms and role panels, a port's services
+  sysmap.js           the system map: the chart of the star, its worlds and what hangs off each; a world in focus, turned and lit
   combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
