@@ -7,3 +7,11 @@ dialog{max-width:min(470px,calc(100vw - 28px));width:100%;border:1px solid #3d52
 @media(max-width:1000px){main{grid-template-columns:185px minmax(245px,1fr) 258px}.top{gap:9px}.file-actions{gap:4px}.top input{width:130px}.scroll{padding:9px}}
 @media(max-width:780px){.top{flex-wrap:wrap;padding:8px 11px}.file-actions{width:100%;margin-left:0}.top input{flex:1}.brand strong{font-size:17px}main{height:auto;min-height:0;grid-template-columns:1fr 1fr}.workbench{grid-row:1;grid-column:1/-1;min-height:400px}.sidebar{min-height:410px}.scroll{max-height:65dvh}.view-status{min-height:30px}.scene-list{max-height:180px}}
 @media(max-width:450px){main{grid-template-columns:1fr}.workbench{min-height:350px;grid-template-rows:auto minmax(250px,1fr) auto}.sidebar{min-height:0}.left,.right{border:0;border-bottom:1px solid var(--edge)}.scroll{max-height:440px}}
+
+/* Keep the canvas event box aligned with the letterboxed raster. */
+.stage { container-type: size; }
+.stage > canvas {
+  width: min(100%, calc(100cqh * 480 / 286));
+  height: auto;
+  aspect-ratio: 480 / 286;
+}
