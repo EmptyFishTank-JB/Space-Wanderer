@@ -1,0 +1,67 @@
+# To do
+
+What's left to build, gathered in one place. Ticked items are done and kept for a while so the list shows what moved.
+Newest requests near the top of each section. (Finished work is written up in `docs/ideas.md` and the README.)
+
+## Next up
+
+- [ ] **Landing that follows the ground.** Every vehicle (the ship, the skiff, the rover, and other ships setting
+      down) settles at the angle of the ground under it, not level to the world: the terrain decides the landing.
+  - [ ] A landing angle each vehicle accepts (by its gear: a ship's legs take less slope than the rover's wheels);
+        trying to set down on ground steeper than that doesn't work. Say so, and keep the craft from settling, or let
+        it slide or tip as the slope demands.
+  - [ ] What's on the ground counts too: buildings and pads at settlements, fauna, and every terrain element (rocks,
+        boulders, outcrops). A craft can't land through or on top of something it doesn't fit on, and rests on what
+        it can.
+  - [ ] Each leg or wheel finds its own ground, so a craft rests on uneven ground as it would (the hull tilted to
+        the contact points, the gear compressing).
+- [x] Controller button styles: Xbox, PlayStation (✕ ○ □ △, L1/R1/L2/R2), Switch (the face buttons as a diamond of
+      rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
+- [x] The galaxy map names systems in full; hints and controls set apart with dots.
+
+## Waiting on a decision
+
+- [ ] **The Latchwing's role:** stay a salvage tender (as built: the recovery jaw, the bay's gantry and clamps, the
+      docking collar for boarding derelicts), or become a passenger taxi (it has one bunk and no seats, so its
+      inside would need rework first).
+- [ ] **The fighter orders' default buttons:** the Elite binds put them on the D-pad held with a bumper, which here
+      would delay the power pips to their release (or catch them while a bumper's held for the throttle). They
+      start unbound; pick buttons when fighters exist.
+- [ ] **The sensors' 8 km lock:** ships and canisters farther off show gray and can't be targeted. Keep it, widen
+      it, or make it a module to upgrade.
+
+## Ships and peoples
+
+- [ ] The Linnet rebuilt at the Latchwing's level of detail (textured hull, gear, lights, cockpit, interior).
+- [ ] The N'elys, Zythari, Voraxis and Xyren Accord peoples (models in eight views, factions, speech), after the
+      Kra'thul.
+- [ ] Homeworlds for the five new peoples.
+
+## From the Elite binds, not in the game yet
+
+Their buttons are on the Controls screen already where noted; pressing them says they're not in yet.
+
+- [ ] **Ship:** subsystem targeting (A+RB, A+LB); wings (wingmen 1 to 3, the target's target, wing nav lock);
+      HUD combat and analysis modes; the codex; a fighter bay and its eight orders; multicrew (its mode and fire).
+- [ ] **Cameras:** the camera suite (vanity cameras on the numpad, scrolling between them), the free camera (move,
+      roll, speed, rotation lock, fixed to the ship or the world, zoom, depth of field) and photo mode.
+- [ ] **The rover:** drive assist, the jump thrusters, the turret (its mode and aim), its weapons and fire groups,
+      the power distributor, the cargo scoop, recalling or dismissing the ship, the comms, role and right panels,
+      the galaxy map from the rover, the codex and HUD modes.
+- [ ] **On foot:** melee, aiming down the sights, the item, emote and utility wheels, picking a weapon by slot and
+      holstering, the previous grenade type, the flashlight, the suit's shield on and off, energy cells, the tools
+      (energy link, profile analyser, genetic sampler) and their modes, the mission help panel, the access panel,
+      comms and the galaxy map on foot, emotes.
+- [ ] **Exploration:** the full-spectrum scanner's zoom, targeting a signal and its help; surface mapping probes
+      (mapping is by orbit now).
+
+## Flight and HUD
+
+- [ ] Touch controls for flying (walking has them already).
+- [ ] The X-hold wheel: on a narrow screen the bumpers' labels run into each other (the fire groups' "previous"
+      and "next"); wrap or shorten them.
+- [ ] The target's hologram as big as your ship's where the screen has room.
+- [ ] The dashboard for the rover (it keeps the old layout: bars down the left, the throttle on the right).
+- [ ] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
+      supercruise drops you out.
+- [ ] Bolder shield ripples, if they read too faint in play.

@@ -616,4 +616,4 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 
 ### Still to come
 
-- Touch controls for flying (walking has them already).
+The list of what's left is `docs/TODO.md`.
