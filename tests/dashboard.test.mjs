@@ -1,0 +1,66 @@
+// The ship's dashboard along the foot of the flight view: the radar's contacts on their stems, the target's inside
+// < > in its color, and the speed round the radar (the fill what the ship is making, not what the throttle's set to).
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { dashboard } from '../src/flight/hud.js';
+
+// a context that keeps every filled rectangle with the color it was filled in
+function recorder() {
+  const rects = [];
+  let fill = '';
+  const ctx = {
+    set fillStyle(v) { fill = v; }, get fillStyle() { return fill; },
+    strokeStyle: '', lineWidth: 1, globalCompositeOperation: 'source-over',
+    fillRect(x, y, w, h) { rects.push({ x, y, w, h, c: fill }); },
+    createLinearGradient: () => ({ addColorStop() {} }),
+    beginPath() {}, closePath() {}, moveTo() {}, lineTo() {}, ellipse() {}, arc() {}, fill() {}, stroke() {}, drawImage() {},
+  };
+  return { ctx, rects };
+}
+const rgb = (c) => `rgb(${c.join(',')})`;
+// a ship at the origin, nose along +x, right along +y, up +z
+function ship(over = {}) {
+  return { kind: 'ship', mode: 'normal', f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1], v: [0, 0, 0], spec: { vmax: 0.2 }, throttle: 0, pips: [4, 4, 4], shield: 1, hull: 1, fuel: 1, heat: 0, ...over };
+}
+const cam = { p: [0, 0, 0], f: [1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] };
+const RED = rgb([255, 110, 90]), AMBER = rgb([240, 200, 120]);
+
+function draw(target, blips, c = ship()) {
+  const { ctx, rects } = recorder();
+  dashboard(ctx, { cam, blips, radarK: 1 }, c, target, [0, 0, 0], 0);
+  return rects;
+}
+// where a contact 2 km ahead, 1 km left and 1 km up sits on the radar (the same sums as the dashboard)
+const at = { qx: Math.round(160 - (1 / 8) * 36), top: Math.round(Math.round(160 - (2 / 8) * 12) - (1 / 8) * 12) };
+const near = (rects, col) => rects.filter((r) => r.c === col && r.w === 1 && r.h === 1 && Math.abs(r.y - at.top) <= 2 && Math.abs(r.x - at.qx) <= 6);
+
+test('the target is inside < > on the radar: red when hostile, amber when not', () => {
+  const p = [2, -1, 1];
+  const hostile = near(draw({ name: 'Raider', kind: 'ship', p, hostile: true, shield: 0.5, hull: 0.5 }, [{ p, c: [255, 90, 70] }]), RED);
+  assert.ok(hostile.filter((r) => r.x < at.qx).length >= 3 && hostile.filter((r) => r.x > at.qx).length >= 3, 'a red chevron either side');
+  const calm = near(draw({ name: 'Trader', kind: 'ship', p, hostile: false, shield: 1, hull: 1 }, [{ p, c: [240, 220, 120] }]), AMBER);
+  assert.ok(calm.filter((r) => r.x < at.qx).length >= 3 && calm.filter((r) => r.x > at.qx).length >= 3, 'an amber chevron either side');
+  // a contact that isn't the target has no chevrons
+  const other = near(draw({ name: 'Elsewhere', kind: 'ship', p: [5, 5, 0], hostile: true, shield: 1, hull: 1 }, [{ p, c: [255, 90, 70] }]), RED);
+  assert.equal(other.length, 0);
+});
+
+test('a contact off the radar plane stands on a stem down to it', () => {
+  const col = [10, 20, 30];
+  const up = draw(null, [{ p: [2, -1, 4], c: col }]).filter((r) => r.c === rgb(col).replace('rgb', 'rgba').replace(')', ',0.55)') && r.w === 1);
+  assert.ok(up.some((r) => r.h > 3), 'a stem several pixels tall');
+  const flat = draw(null, [{ p: [2, -1, 0], c: col }]).filter((r) => r.c === rgb(col).replace('rgb', 'rgba').replace(')', ',0.55)') && r.w === 1);
+  assert.ok(flat.every((r) => r.h <= 1), 'none for one on the plane');
+});
+
+test('the speed arc fills with the speed made, and the throttle is its own marker', () => {
+  const lit = (rects) => rects.filter((r) => r.c === rgb([255, 190, 110]) && r.w === 2 && r.h === 2).length;
+  const marker = (rects) => rects.filter((r) => r.c === 'rgba(255,255,255,0.9)' && r.w === 4 && r.h === 4).length;
+  // throttle set, the ship still sitting: the marker, no fill
+  const still = draw(null, [], ship({ throttle: 0.8, v: [0, 0, 0] }));
+  assert.equal(lit(still), 0);
+  assert.equal(marker(still), 1);
+  // making the speed: the fill grows with it
+  const half = lit(draw(null, [], ship({ throttle: 0.8, v: [0.1, 0, 0] }))), most = lit(draw(null, [], ship({ throttle: 0.8, v: [0.16, 0, 0] })));
+  assert.ok(half > 10 && most > half, `fill ${half} then ${most}`);
+});

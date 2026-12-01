@@ -619,6 +619,22 @@ lives there and whether it can be scooped.
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 
+**The dashboard** (a ship, in the cockpit and the chase view): the
+instruments sit along the foot of the view on a dark band, as a ship's
+console has them. In the middle is the radar. Each contact stands on a stem
+from where it is on the radar's plane up (or down) to where it is, and the
+target's is inside `< >`, red when it's hostile and amber when not. Round the
+radar's right side is the speed: the arc fills with the speed you're making,
+and a white marker on it is where the throttle's set (the number over its top,
+BOOST beside it). Beyond that are the power distributor's three columns, then
+your ship as a turning hologram inside its shield rings (three, going out as
+the shields fall) with the hull's percent under it, and the fuel. Left of the
+radar is the compass, a ball of grid with the target a solid dot ahead or a
+hollow one behind, and the heat under it. Then the target's hologram (a ship's
+own hull, or a drum for a station, a ball for a world, a star's rays) and,
+left of that, its name, what it is, how far, and for a ship its shield and
+hull. The rover and the suit keep the old layout.
+
 **Render scale** (pause, Options): the flight view drawn at 1× (the game's
 own 320×180), 1.5× (480×270) or 2× (640×360). More pixels across the same
 view make edges, far ships and thin lines sharper, at the cost of speed (2×
@@ -1110,7 +1126,7 @@ src/ships/            hulls built from their own authored parts (the builder, th
   stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
   savegame.js         your flight as plain data, saved and picked up again
   render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
-  hud.js              speed, throttle, fuel, hull, target and compass, scanner, altitude, slot and pad markers, comms
+  hud.js              the ship's dashboard (radar, speed arc, pips, holograms, compass, heat, fuel), target, altitude, slot and pad markers, comms
   traffic.js          ships coming and going at the station, each visit a pure function of time
   missions.js         the ports' boards and what each kind of mission takes
   career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull

@@ -58,7 +58,7 @@ import { getSystem } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
-import { shipTypeMesh } from '../flight/models.js';
+import { shipTypeMesh, npcMesh } from '../flight/models.js';
 import { shipModel } from '../render/hull3d.js';
 import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
@@ -381,6 +381,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** The hold as counts by name (your own cargo, not what a mission's given you to carry). */
   const holdCounts = () => (profile.cargo || []).filter((x) => x.kind !== 'mission').reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {});
 
+  // a hull's outline for the dashboard's holograms: its outer faces only, without the gear, lights and inside, cached
+  const holos = new Map();
+  function holoOf(id, mesh) {
+    if (!holos.has(id) && mesh) holos.set(id, { id, polys: mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && q.pts && q.pts.length >= 3).map((q) => q.pts) });
+    return holos.get(id) || null;
+  }
   function targetInfo(id) {
     const sc = session.scene;
     if (!id) return null;
@@ -2211,6 +2217,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
     }
+    if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
+    if (o.target && session.target && session.target.startsWith('f:')) { const f = session.fighters.find((x) => x.id === session.target); if (f) o.target.holo = holoOf(`npc:${f.cls.id}`, npcMesh(f.cls)); }
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if (c.kind === 'ship' && !c.pips) c.pips = [4, 4, 4];
     // a target round the far side of a world: marked as such

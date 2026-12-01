@@ -173,6 +173,166 @@ function gauge(ctx, g) {
   text(ctx, lab, x - textWidth(lab) - 4, ya - 2, ok ? GREEN : AMBER, 0.8);
 }
 
+// ───────── the dashboard: a ship's instruments along the foot of the view, as a cockpit's console has them ─────────
+const DASH = [255, 140, 40]; // the instruments' frames, a ship's orange
+const holoCache = new Map();
+/** A wireframe of polygons ([[x, y, z]...] in a hull's frame, m) turned (yaw) and tipped toward you, on a canvas w × h, cached by key. */
+function holoCanvas(key, polys, w, h, yaw, col) {
+  const k = `${key}:${w}:${h}:${Math.round(yaw * 20)}`;
+  let got = holoCache.get(k);
+  if (got) return got;
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  const g = cv.getContext('2d');
+  let ext = 1;
+  for (const P of polys) for (const q of P) ext = Math.max(ext, Math.abs(q[0]), Math.abs(q[1]) * 1.3, Math.abs(q[2]) * 2);
+  const cy = Math.cos(yaw), sy = Math.sin(yaw), tip = 0.45, ct = Math.cos(tip), st = Math.sin(tip), sc = Math.min(w, h * 1.6) / (2.15 * ext);
+  const pr = (q) => { const x = q[0] * cy - q[1] * sy, y = q[0] * sy + q[1] * cy; return [w / 2 + y * sc, h / 2 - (q[2] * ct - x * st) * sc]; };
+  // a hologram: each face a faint fill, adding up where the hull is thick, and its edges over that (a dense mesh,
+  // thousands of triangles, only the fill, or it's a solid scribble)
+  const dense = polys.length > 600;
+  g.globalCompositeOperation = 'lighter';
+  g.fillStyle = `rgba(${col.join(',')},${dense ? 0.08 : 0.1})`;
+  g.strokeStyle = `rgba(${col.join(',')},0.45)`; g.lineWidth = 0.6;
+  for (const P of polys) {
+    const a = P.map(pr);
+    g.beginPath(); g.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) g.lineTo(a[i][0], a[i][1]); g.closePath();
+    g.fill();
+    if (!dense) g.stroke();
+  }
+  got = cv;
+  holoCache.set(k, got);
+  if (holoCache.size > 160) holoCache.delete(holoCache.keys().next().value);
+  return got;
+}
+/** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
+function targetGlyph(ctx, kind, x, y, r, t, col) {
+  const a = t * 0.6;
+  if (kind === 'station') {
+    // an octagonal drum, turning
+    for (const dz of [-0.45, 0.45]) { let pv = null; for (let k = 0; k <= 8; k++) { const q = a + (k / 8) * Math.PI * 2, P = [x + Math.cos(q) * r * 0.9, y + dz * r + Math.sin(q) * r * 0.3]; if (pv) line(ctx, col, pv[0], pv[1], P[0], P[1], 0.7); pv = P; } }
+    for (let k = 0; k < 8; k += 2) { const q = a + (k / 8) * Math.PI * 2; line(ctx, col, x + Math.cos(q) * r * 0.9, y - 0.45 * r + Math.sin(q) * r * 0.3, x + Math.cos(q) * r * 0.9, y + 0.45 * r + Math.sin(q) * r * 0.3, 0.5); }
+    return;
+  }
+  if (kind === 'star' || kind === 'planet' || kind === 'moon') {
+    // a ball: its outline, its equator, a meridian turning
+    for (let k = 0; k < 40; k++) { const q = (k / 40) * Math.PI * 2; px(ctx, col, x + Math.cos(q) * r, y + Math.sin(q) * r, 0.8); px(ctx, col, x + Math.cos(q) * r, y + Math.sin(q) * r * 0.3, 0.45); px(ctx, col, x + Math.cos(q) * r * Math.cos(a), y + Math.sin(q) * r, 0.45); }
+    if (kind === 'star') for (let k = 0; k < 8; k++) { const q = (k / 8) * Math.PI * 2 + a * 0.3; line(ctx, col, x + Math.cos(q) * r * 1.15, y + Math.sin(q) * r * 1.15, x + Math.cos(q) * r * 1.45, y + Math.sin(q) * r * 1.45, 0.6); }
+    return;
+  }
+  if (kind === 'base') { for (const [dx, w, h] of [[-0.6, 0.5, 0.6], [0, 0.6, 1], [0.6, 0.4, 0.5]]) { const X = x + dx * r, Y = y + r * 0.5; rect(ctx, col, Math.round(X - (w * r) / 2), Math.round(Y - h * r), Math.max(1, Math.round(w * r)), 1, 0.7); rect(ctx, col, Math.round(X - (w * r) / 2), Math.round(Y - h * r), 1, Math.round(h * r), 0.7); rect(ctx, col, Math.round(X + (w * r) / 2), Math.round(Y - h * r), 1, Math.round(h * r), 0.7); } rect(ctx, col, Math.round(x - r), Math.round(y + r * 0.5), Math.round(r * 2), 1, 0.8); return; }
+  // anything else: a turning diamond
+  const P = [0, 1, 2, 3].map((k) => [x + Math.cos(a + (k * Math.PI) / 2) * r * 0.8, y + Math.sin(a + (k * Math.PI) / 2) * r * 0.5]);
+  for (let k = 0; k < 4; k++) line(ctx, col, P[k][0], P[k][1], P[(k + 1) % 4][0], P[(k + 1) % 4][1], 0.7);
+  line(ctx, col, x, y - r * 0.8, x, y + r * 0.8, 0.4);
+}
+/**
+ * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its
+ * speed round the radar's right side (the bar what you're making, a tick what the throttle's set to), the power
+ * distributor beyond it, then the ship itself as a turning hologram ringed by its shields with the hull under it, and the
+ * fuel; on the radar's left the compass (a ball of grid, the target a solid dot ahead or a hollow one behind) over the
+ * heat; then the target's hologram, and what it is to the left of that.
+ */
+export function dashboard(ctx, o, c, tg, W0, t) {
+  const cam = o.cam, rcx = Math.round(W / 2), rcy = H - 20, rx = 36, ry = 12;
+  // the console: a dark band behind the instruments, fading out upward, so they read over a bright world
+  const gr = ctx.createLinearGradient(0, H - 52, 0, H);
+  gr.addColorStop(0, 'rgba(10,6,2,0)'); gr.addColorStop(0.35, 'rgba(10,6,2,0.35)'); gr.addColorStop(1, 'rgba(10,6,2,0.6)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(Math.max(0, rcx - 160), H); ctx.lineTo(Math.max(0, rcx - 150), H - 52); ctx.lineTo(Math.min(W, rcx + 150), H - 52); ctx.lineTo(Math.min(W, rcx + 160), H); ctx.closePath(); ctx.fill();
+  // ── the radar ──
+  const range = (c.mode === 'super' ? 0 : 8) * (o.radarK || 1);
+  ctx.fillStyle = 'rgba(30,14,0,0.5)'; ctx.beginPath(); ctx.ellipse(rcx, rcy, rx, ry, 0, 0, Math.PI * 2); ctx.fill();
+  for (const k of [1, 0.66, 0.33]) { ctx.strokeStyle = css(DASH, k === 1 ? 0.6 : 0.25); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(rcx + 0.5, rcy + 0.5, rx * k, ry * k, 0, 0, Math.PI * 2); ctx.stroke(); }
+  rect(ctx, DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
+  // you, at its middle: a small chevron
+  px(ctx, [255, 220, 180], rcx, rcy - 1); rect(ctx, [255, 220, 180], rcx - 1, rcy, 3, 1);
+  if (range) {
+    for (const b of o.blips || []) {
+      const d = v3.sub(b.p, W0);
+      const lx = v3.dot(d, c.r) / range, lz = v3.dot(d, c.f) / range, ly = v3.dot(d, c.u) / range;
+      if (Math.hypot(lx, lz) > 1) continue;
+      const qx = Math.round(rcx + lx * rx), qy = Math.round(rcy - lz * ry), top = Math.round(qy - Math.max(-10, Math.min(10, ly * 12)));
+      // its stem, from where it is on the plane up (or down) to where it is
+      rect(ctx, b.c, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.55);
+      px(ctx, b.c, qx, qy, 0.9);
+      if (b.kind === 'cargo') { rect(ctx, b.c, qx - 1, top, 3, 1); rect(ctx, b.c, qx, top - 1, 1, 3); } else rect(ctx, b.c, qx - 1, top - 1, 3, 2);
+      // the target's: inside < >, in its color
+      if (tg && v3.len(v3.sub(b.p, tg.p)) < 0.02) {
+        const col = tg.hostile ? RED : AMBER;
+        for (let k = 0; k < 3; k++) { px(ctx, col, qx - 4 - k + 2, top - k, 1); px(ctx, col, qx - 4 - k + 2, top + k, 1); px(ctx, col, qx + 4 + k - 2, top - k, 1); px(ctx, col, qx + 4 + k - 2, top + k, 1); }
+      }
+    }
+  } else text(ctx, 'SC', rcx - 3, rcy - 8, DASH, 0.5);
+  // ── its speed, round the radar's right side: from the foot up over the top ──
+  const speed = c.mode === 'super' ? c.sc : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
+  const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
+  const at = (k) => { const a = Math.PI * 0.3 - k * Math.PI * 0.8; return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
+  const N = 44, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' ? BLUE : [255, 190, 110];
+  for (let i = 0; i <= N; i++) { const [x, y] = at(i / N); rect(ctx, i <= lit && lit > 0 ? scol : DASH, Math.round(x), Math.round(y), 2, 2, i <= lit && lit > 0 ? 1 : 0.3); }
+  { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); }
+  const sp = fmtSpeed(speed), [sx0, sy0] = at(1);
+  text(ctx, sp, Math.round(sx0 + 2), Math.round(sy0 - 8), scol);
+  if (c.boostT > 0) text(ctx, 'BOOST', Math.round(sx0 + 6 + textWidth(sp)), Math.round(sy0 - 8), AMBER);
+  else if (c.boostCD > 0) rect(ctx, AMBER, Math.round(sx0 + 6 + textWidth(sp)), Math.round(sy0 - 4), Math.round(12 * (1 - c.boostCD / BOOST_COOL)), 1, 0.7);
+  // ── the power distributor ──
+  let x = rcx + rx + 14;
+  if (c.pips) {
+    [['SYS', BLUE], ['ENG', AMBER], ['WEP', RED]].forEach(([lab, col], i) => {
+      const X = x + i * 14;
+      for (let h = 0; h < 4; h++) {
+        const n = c.pips[i] - h * 2, y = H - 14 - h * 5;
+        rect(ctx, col, X, y, 11, 4, 0.14);
+        if (n >= 2) rect(ctx, col, X, y, 11, 4, 0.95); else if (n === 1) rect(ctx, col, X, y + 2, 11, 2, 0.95);
+      }
+      text(ctx, lab, X, H - 8, DIM);
+    });
+    x += 46;
+  }
+  // ── the ship as a hologram, ringed by its shields; the hull under it ──
+  const hw = 40, hh = 26, hx = x, hy = H - 34;
+  ctx.fillStyle = 'rgba(0,10,24,0.5)'; ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 1, hh / 2, 0, 0, Math.PI * 2); ctx.fill();
+  if (o.holo && o.holo.polys) ctx.drawImage(holoCanvas(o.holo.id, o.holo.polys, hw, hh, t * 0.35, [120, 200, 255]), hx, hy);
+  const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1), rings = Math.ceil(shield * 3 - 0.01);
+  for (let k = 0; k < 3; k++) { ctx.strokeStyle = css(k < rings ? BLUE : RED, k < rings ? 0.75 : 0.15); ctx.beginPath(); ctx.ellipse(hx + hw / 2 + 0.5, hy + hh / 2 + 0.5, hw / 2 + 2 + k * 2, hh / 2 + 1 + k * 1.5, 0, 0, Math.PI * 2); ctx.stroke(); }
+  const hl = `${Math.round(clamp01(c.hull ?? 1) * 100)}%`;
+  text(ctx, hl, Math.round(hx + hw / 2 - textWidth(hl) / 2), H - 7, (c.hull ?? 1) < 0.3 ? RED : (c.hull ?? 1) < 0.6 ? AMBER : GREEN);
+  x = hx + hw + 10;
+  // ── the fuel ──
+  if (x + 6 < W) {
+    const fl = clamp01(c.fuel ?? 1), fh = 24;
+    rect(ctx, DASH, x, H - 8 - fh, 4, fh, 0.2); rect(ctx, fl < 0.2 ? RED : [255, 190, 110], x, Math.round(H - 8 - fh * fl), 4, Math.round(fh * fl), 0.95);
+    text(ctx, 'F', x, H - 7, DIM);
+  }
+  // ── left of the radar: the compass over the heat ──
+  const ccx = rcx - rx - 18, ccy = H - 30, cr = 9;
+  ctx.fillStyle = 'rgba(30,14,0,0.55)'; ctx.beginPath(); ctx.arc(ccx + 0.5, ccy + 0.5, cr + 0.5, 0, Math.PI * 2); ctx.fill();
+  for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2; px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr, 0.65); px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr * 0.35, 0.22); px(ctx, DASH, ccx + Math.cos(a) * cr * 0.35, ccy + Math.sin(a) * cr, 0.22); }
+  if (tg) {
+    const dd = v3.norm(v3.sub(tg.p, cam.p)), nose = o.nose || cam;
+    let dx = v3.dot(dd, nose.r), dy = -v3.dot(dd, nose.u);
+    const ahead = v3.dot(dd, nose.f) > 0, l2 = Math.hypot(dx, dy) || 1;
+    if (!ahead) { dx /= l2; dy /= l2; }
+    const qx = Math.round(ccx + dx * (cr - 2)), qy = Math.round(ccy + dy * (cr - 2)), col = tg.hostile ? RED : [255, 220, 160];
+    if (ahead) rect(ctx, col, qx - 1, qy - 1, 3, 3); else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy);
+  }
+  const heat = clamp01(c.heat || 0), hcol = heat > 0.75 ? RED : heat > 0.5 ? AMBER : [255, 190, 110];
+  rect(ctx, DASH, ccx - 11, H - 13, 22, 3, 0.2); rect(ctx, hcol, ccx - 11, H - 13, Math.round(22 * heat), 3, heat > 0.75 && Math.sin(t * 6) > 0 ? 0.4 : 0.95);
+  text(ctx, `${Math.round(heat * 100)}%`, ccx - 11, H - 8, heat > 0.75 ? RED : DIM);
+  // ── the target: its hologram, and what it is beside that ──
+  const tx = ccx - cr - 20, tyc = H - 22;
+  if (tg) {
+    const col = tg.hostile ? RED : [255, 200, 130];
+    if (tg.holo) ctx.drawImage(holoCanvas(tg.holo.id, tg.holo.polys, 30, 22, -t * 0.35, col), tx - 15, tyc - 11);
+    else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
+    const d = v3.len(v3.sub(tg.p, W0)), lines = [tg.name.toUpperCase(), `${tg.kindLabel || ''}`.toUpperCase(), fmtDist(d)];
+    const right = tx - 18, maxw = Math.max(20, right - 4);
+    lines.forEach((l, i) => { let s2 = l; while (textWidth(s2) > maxw && s2.length > 3) s2 = s2.slice(0, -1); text(ctx, s2, right - textWidth(s2), H - 38 + i * 8, i ? DIM : col); });
+    if (tg.hull !== undefined) {
+      rect(ctx, DIM, right - 40, H - 12, 40, 2, 0.3); rect(ctx, BLUE, right - 40, H - 12, Math.round(40 * clamp01(tg.shield || 0)), 2);
+      rect(ctx, DIM, right - 40, H - 8, 40, 2, 0.3); rect(ctx, tg.hull < 0.3 ? RED : GREEN, right - 40, H - 8, Math.round(40 * clamp01(tg.hull)), 2);
+    }
+  } else text(ctx, 'NO TARGET', tx - 18 - textWidth('NO TARGET'), H - 22, DIM);
+}
+
 /**
  * o: { scene, craft, cam, t, target ({ name, kind, p } | null), slot (world point of the slot, near the station),
  * pad (world point of the assigned pad), view, stick: [x, y], help (bool), ship (the ship, when flying something else), dock (a string: what docking would do) }
@@ -180,6 +340,7 @@ function gauge(ctx, g) {
 export function drawHud(ctx, o) {
   const { scene, craft: c, cam, t } = o;
   const W0 = o.craftWorld;
+  const dash = c.kind === 'ship'; // a ship has the dashboard along the foot; the rover and the suit keep the old layout
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
   const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
@@ -220,7 +381,7 @@ export function drawHud(ctx, o) {
   // fuel and hull
   let by0 = 22 + flags.length * 9;
   for (const [lab, v] of [['O2', c.kind === 'suit' ? c.o2 : undefined], ['SHLD', c.kind === 'ship' ? c.shield : undefined], ['HULL', c.hull], ['FUEL', c.fuel], ['GUNS', c.kind === 'ship' && c.cap < 0.999 ? c.cap : undefined], ['HEAT', c.heat > 0.02 ? Math.min(1, c.heat) : undefined]]) {
-    if (v === undefined) continue;
+    if (v === undefined || (dash && lab !== 'GUNS')) continue;
     const low = lab === 'HEAT' ? v > 0.75 : lab === 'SHLD' ? v <= 0 : v < (lab === 'FUEL' || lab === 'O2' ? 0.2 : lab === 'GUNS' ? 0.15 : 0.4);
     box(ctx, 2, by0 - 1, 52, 8);
     text(ctx, lab, 4, by0, low && Math.sin(t * 6) > 0 ? RED : DIM);
@@ -228,7 +389,8 @@ export function drawHud(ctx, o) {
     by0 += 9;
   }
   // the power distributor: systems, engines, weapons, a column of half pips each
-  if (c.kind === 'ship' && c.pips) {
+  if (dash && o.kit) { box(ctx, 2, by0 - 1, textWidth(o.kit) + 6, 9); text(ctx, o.kit, 5, by0 + 1, DIM); by0 += 10; }
+  if (!dash && c.kind === 'ship' && c.pips) {
     // four pips a column, each a 2 px bar; a half pip the bar's lower half, the full width
     box(ctx, 2, by0 - 1, 52, 20);
     [['SYS', BLUE], ['ENG', AMBER], ['WEP', RED]].forEach(([lab, col], i) => {
@@ -253,7 +415,7 @@ export function drawHud(ctx, o) {
     wrapLines(`${m.who.toUpperCase()}: ${m.text.toUpperCase()}`, cn).slice(0, 2).forEach((l, k) => rows.push({ l: k ? `  ${l}` : l, a, c: m.who === 'you' ? GREEN : [180, 210, 230] }));
   }
   rows.slice(-5).forEach((r, i, all) => {
-    const y = H - 64 + (i - all.length + 4) * 8;
+    const y = H - (dash ? 84 : 64) + (i - all.length + 4) * 8;
     box(ctx, 2, y, textWidth(r.l) + 6, 8);
     text(ctx, r.l, 5, y + 1, r.c, r.a);
   });
@@ -262,6 +424,7 @@ export function drawHud(ctx, o) {
   const speed = c.mode === 'super' ? c.sc : c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v);
   const sp = fmtSpeed(speed);
   const bx = W - 9, by = 44, bh = 70;
+  if (!dash) {
   if (c.kind !== 'suit') box(ctx, bx - 2, by - 2, 7, bh + 4);
   const zero = c.mode === 'super' ? by + bh : by + bh * (1 / 1.4);
   const th = c.kind === 'suit' ? 0 : c.throttle;
@@ -284,6 +447,7 @@ export function drawHud(ctx, o) {
   // the boost: lit while it burns, then dim with its recharge filling in under it
   if (c.boostT > 0) { box(ctx, W - 33, by - 12, 26, 9); text(ctx, 'BOOST', W - 30, by - 10, AMBER); }
   else if (c.boostCD > 0 && c.kind !== 'suit' && c.kind !== 'rover') { text(ctx, 'BOOST', W - 30, by - 10, DIM); rect(ctx, AMBER, W - 30, by - 3, 19 * (1 - c.boostCD / BOOST_COOL), 1, 0.8); }
+  }
 
   // ── over a world: altitude, how fast you're coming down ──
   const al = altitude(scene, c);
@@ -322,6 +486,7 @@ export function drawHud(ctx, o) {
       tl.forEach((l, i) => { box(ctx, lx - 1, ly - 1 + i * 8 + (i ? 1 : 0), textWidth(l) + 2, 8); text(ctx, l, lx, ly + i * 8 + (i ? 1 : 0), i ? (i === 2 ? BLUE : tc) : tg.hostile ? RED : tc); });
       if (tg.behind) { const lab = `BEHIND ${tg.behind.toUpperCase()}`; text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + rr + 3, FAR, 0.85); for (let a = 0; a < 8; a++) px(ctx, FAR, s.x + Math.cos(a * 0.785) * 2, s.y + Math.sin(a * 0.785) * 2, 0.8); }
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
+    if (!dash) {
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
     const l = [tg.name.toUpperCase().slice(0, 40), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
     const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
@@ -344,6 +509,7 @@ export function drawHud(ctx, o) {
     const qx = Math.round(cx + dx * 6), qy = Math.round(cy + dy * 6);
     if (ahead) { rect(ctx, AMBER, qx - 1, qy - 1, 3, 3); px(ctx, [255, 240, 200], qx, qy); }
     else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, AMBER, qx + ox, qy + oy);
+    }
     // a safe drop at the station
     if (c.mode === 'super' && tg.kind === 'station' && d < 1500 && c.sc < 1000 && Math.sin(t * 6) > -0.3) {
       const s3 = 'SAFE DROP: J';
@@ -378,7 +544,8 @@ export function drawHud(ctx, o) {
 
   // ── the scanner: what's near, in a flat ellipse below the view ──
   const sx = W / 2, sy = H - 17, srx = 34, sry = 11, range = (c.kind === 'rover' ? 1.5 : c.mode === 'super' ? 0 : 8) * (o.radarK || 1);
-  if (range) {
+  if (dash) dashboard(ctx, o, c, tg, W0, t);
+  else if (range) {
     ctx.fillStyle = 'rgba(0,30,20,0.45)'; ctx.beginPath(); ctx.ellipse(sx, sy, srx, sry, 0, 0, Math.PI * 2); ctx.fill();
     ctx.strokeStyle = css(DIM, 0.6); ctx.lineWidth = 1; ctx.beginPath(); ctx.ellipse(sx + 0.5, sy + 0.5, srx, sry, 0, 0, Math.PI * 2); ctx.stroke();
     rect(ctx, DIM, sx, sy - sry, 1, sry * 2, 0.3); rect(ctx, DIM, sx - srx, sy, srx * 2, 1, 0.3);
@@ -433,8 +600,9 @@ export function drawHud(ctx, o) {
   const ps = (o.prompts || []).slice(0, 3);
   if (ps.length) {
     const pw = Math.max(...ps.map(textWidth)) + 6;
-    box(ctx, W - pw - 2, H - 4 - ps.length * 7 - 3, pw, ps.length * 7 + 4);
-    ps.forEach((s, i) => text(ctx, s, W - pw + 1, H - 4 - ps.length * 7 + i * 7, AMBER));
+    const py = H - 4 - (dash ? 46 : 0);
+    box(ctx, W - pw - 2, py - ps.length * 7 - 3, pw, ps.length * 7 + 4);
+    ps.forEach((s, i) => text(ctx, s, W - pw + 1, py - ps.length * 7 + i * 7, AMBER));
   }
   const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
   if (msg) {

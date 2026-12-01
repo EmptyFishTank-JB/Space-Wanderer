@@ -568,6 +568,13 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - A black hole is drawn as what it does to the light round it: each pixel within its lens shows what lies L²/d nearer the middle (a point mass's lensing, inside the ring the far side mirrored), a black shadow in the middle and a thin photon ring at its edge. The lens is drawn a few thousand times the horizon wide, so it reads from across the system.
 - A neutron star is a hard blue-white point with two jets out along its magnetic axis, tilted off its spin axis so they sweep round as it turns; the system map draws both their own way.
 
+### The dashboard (2026-12-01)
+
+- A ship's instruments along the foot of the view, in the cockpit and the chase view, on a dark band that fades upward: the radar in the middle, its speed arc round the right side (filled to the speed made, a white marker at the throttle's setting), the pips, the ship's hologram in its shield rings with the hull under it, and the fuel; on the left the compass (a grid ball, a solid or hollow dot) over the heat, the target's hologram, and what the target is.
+- The radar's contacts stand on stems to its plane, and the target's sits in `< >` in its color (red hostile, amber not).
+- The holograms are the hulls' own faces, drawn faint and added up so the thick parts glow, turning slowly; cached by angle so they cost nothing most frames.
+- The rover and the suit keep the old layout: bars down the left, the throttle on the right, the scanner below.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).
