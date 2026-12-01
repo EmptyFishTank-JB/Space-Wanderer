@@ -529,6 +529,11 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Holding X shows the four panels round the D-pad as Elite's does: comms (up, new: the messages heard), external (left), internal (right), role (down, new: the helm's duties, the crew, the vehicles), the fire groups on the bumpers. Launch and asking for a pad moved to RS+D-UP and RS+D-LEFT; bindings saved on the old defaults move with them. A press that closes a panel is used up, so B closing one no longer boosts as it's let go.
 - In flight the target's name, distance and time to arrive sit beside its brackets, and supercruise shows distance ticks streaming past either side, a light-second and a light-minute apart.
 
+### Fixes: pads a ship fits, and the orrery back (2026-12-01)
+
+- A Kestrel (medium) could be stuck with a small pad: a clearance kept from before the pads had sizes (in a saved flight), or a ship switched to at a station set down on the old one's pad. Asking for a pad now gives up a clearance the ship doesn't fit for one it does; a ship you switch to is set down on a pad it fits; a saved flight's clearance that doesn't fit is dropped (or the docked ship moved) when it's loaded. Over a pad that isn't yours, you're told which is yours first.
+- The system map's first look, the orrery from above, is back as its other view: Q and E (LB and RB, or V) switch between it and the chart on the same pick, the choice kept with your record.
+
 ### Still to come
 
 - Touch controls for flying (walking has them already).

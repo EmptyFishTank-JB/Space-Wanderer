@@ -15,8 +15,12 @@
 // they are. A panel beside it says what it is. Drawn in the pixel font onto
 // the UI layer; the pilot keeps the selection and the camera. Pure but for
 // the canvas it paints the ball on.
+//
+// The map's first look is kept as the other view: the orrery, the system from
+// above on a log scale (drawOrrery); the pilot switches between the two.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash } from '../render/gfx.js';
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid } from './world3d.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
@@ -128,7 +132,7 @@ export function bodyFacts(scene, b, charted = 0) {
     ['VOLCANISM', s.volcanism ? 'ACTIVE' : 'NONE'],
     ['ORBITS', shortName(scene.sys.name, parent ? parent.name : '-').toUpperCase() || 'THE STAR'],
     ['ORBITAL PERIOD', s.period ? days(s.period) : '-'],
-    ['SEMI-MAJOR AXIS', s.parent === 'star' ? `${(s.a / 499).toFixed(2)} AU` : `${Math.round((s.a || 0) * 299792).toLocaleString('en-US')} KM`],
+    ['ORBIT RADIUS', s.parent === 'star' ? `${(s.a / 499).toFixed(2)} AU` : `${Math.round((s.a || 0) * 299792).toLocaleString('en-US')} KM`],
     ['ROTATION', days(b.period)],
     ['AXIAL TILT', `${tilt} DEG`],
     ['RINGS', b.rings ? 'YES' : 'NO'],
@@ -337,6 +341,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   ctx.restore();
   // the header, the key to the marks, the hints
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
+  if (map.viewLine) text(ctx, map.viewLine, MW - 4 - textWidth(map.viewLine), 3, DIM);
   const nw = tree.cols.filter((c) => c.kind === 'world').length, nm = items.filter((it) => it.kind === 'moon').length, np = items.filter((it) => it.port).length;
   text(ctx, `${nw} WORLD${nw === 1 ? '' : 'S'} · ${nm} MOON${nm === 1 ? '' : 'S'} · ${np} PORT${np === 1 ? '' : 'S'}${map.other ? ' · AS CHARTED' : ''}`, 4, 10, DIM);
   let lx = 4;
@@ -488,4 +493,81 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   }
   text(ctx, map.hint || 'DRAG OR WASD TURN  WHEEL ZOOM  ENTER TARGET  ESC BACK', 4, H - 9, DIM);
   return things;
+}
+
+// ───────── the other view: the orrery, the system from above ─────────
+/**
+ * The system from above, as the map first was: an orrery on a log scale so the inner worlds and the outer ones fit
+ * together, moons and ports beside their worlds, your mission goals and you. map as for drawSystemMap (ship: { p, f }
+ * or null); ui: { sel } (an index into the list this returns). Returns the list of items, for selection.
+ */
+export function drawOrrery(ctx, map, ui, target, size = null) {
+  // (size: the whole UI layer's, in its units, so a smaller UI shows a bigger map rather than a smaller window; else the panel's 320 × 180)
+  const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320;
+  const { scene } = map;
+  if (size) rect(ctx, [2, 4, 8], 0, 0, W, H, 0.94); else backdrop(ctx, [2, 4, 8], 0.94);
+  text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
+  if (map.viewLine) text(ctx, map.viewLine, W - 112 - textWidth(map.viewLine), 3, DIM);
+  const cx = Math.round((W - 112) / 2), cy = Math.round(H / 2) + 6, Rmax = Math.round(Math.min(cx - 24, cy - 16));
+  const planets = scene.bodies.filter((b) => b.kind === 'planet' || (b.kind !== 'star' && b.b.parent === 'star')).sort((a, b) => v3.len(a.c) - v3.len(b.c));
+  const rFar = Math.max(1, ...planets.map((b) => v3.len(b.c))) * 1.12, r0 = scene.star.R * 3;
+  const K = Rmax / Math.log10(1 + rFar / r0);
+  const to = (p) => { const r = Math.hypot(p[0], p[1]), a = Math.atan2(p[1], p[0]), rs = K * Math.log10(1 + r / r0); return [cx + rs * Math.cos(a), cy - rs * Math.sin(a)]; };
+  // the orbits
+  for (const b of planets) {
+    const rs = K * Math.log10(1 + v3.len(b.c) / r0);
+    for (let a = 0; a < Math.PI * 2; a += 1.6 / Math.max(8, rs)) px(ctx, [40, 60, 70], cx + rs * Math.cos(a), cy - rs * Math.sin(a));
+  }
+  // the items: star, each planet then its moons, the station by its host, the settlement by its world
+  const items = [];
+  const starC = hex(scene.star.b.color || '#ffffff');
+  items.push({ id: 'star', name: scene.star.name, b: scene.star, at: [cx, cy] });
+  for (const b of planets) {
+    const at = to(b.c);
+    items.push({ id: b.id, name: b.name, b, at });
+    const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)));
+    moons.forEach((m, i) => { const off = v3.sub(m.c, b.c), a = Math.atan2(off[1], off[0]), rr = 6 + i * 3; items.push({ id: m.id, name: m.name, b: m, at: [at[0] + rr * Math.cos(a), at[1] - rr * Math.sin(a)], moonOf: b }); });
+    if (scene.station && scene.station.host === b.id) { const a = Math.atan2(scene.station.off[1], scene.station.off[0]); items.push({ id: 'station', name: scene.station.name, port: true, at: [at[0] + 4 * Math.cos(a), at[1] - 4 * Math.sin(a) - 1] }); }
+    for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, at: [at[0], at[1] + 4] });
+  }
+  for (const base of scene.bases) if (!items.some((it) => it.id === base.id)) { const host = items.find((it) => it.id === base.bodyId); if (host) items.push({ id: base.id, name: base.name, port: true, base: true, at: [host.at[0], host.at[1] + 4] }); }
+  // draw them
+  ctx.globalCompositeOperation = 'lighter';
+  for (let r = 4; r > 0; r--) rect(ctx, starC, cx - r, cy - r, r * 2 + 1, r * 2 + 1, 0.12);
+  ctx.globalCompositeOperation = 'source-over';
+  rect(ctx, mix(starC, [255, 255, 255], 0.5), cx - 1, cy - 1, 3, 3);
+  for (const it of items) {
+    if (it.id === 'star') continue;
+    const [x, y] = it.at;
+    if (it.port) { const c = it.base ? AMBER : WHITE; if (it.base) { px(ctx, c, x, y); px(ctx, c, x - 1, y + 1); px(ctx, c, x + 1, y + 1); } else rect(ctx, c, x - 1, y - 1, 2, 2); continue; }
+    const pal = typePalette(it.b.b), col = pal.a || pal.ocean || pal.base || [200, 200, 200];
+    const s = it.moonOf ? 1 : it.b.R > 40000 ? 3 : it.b.R > 15000 ? 2 : 2;
+    rect(ctx, col, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    if (it.b.rings && !it.moonOf) { rect(ctx, [200, 185, 160], Math.round(x - 3), Math.round(y), 7, 1, 0.6); }
+    if (!it.moonOf) { const lab = it.name.split(' ').slice(-1)[0].toUpperCase(); text(ctx, lab, x + 4, y - 2, [100, 130, 120]); }
+  }
+  // bookmarked, a ribbon over it
+  if (map.bookmarked) for (const it of items) if (map.bookmarked.has(it.id)) ribbon(ctx, it.at[0] - 1, it.at[1] - 8);
+  // mission goals and the ship
+  for (const mk of map.marks || []) { const [x, y] = mk.at || to(mk.p); px(ctx, [240, 170, 110], x, y - 1); px(ctx, [240, 170, 110], x - 1, y); px(ctx, [240, 170, 110], x + 1, y); px(ctx, [240, 170, 110], x, y + 1); }
+  const sh = map.ship ? to(map.ship.p) : null;
+  if (sh) {
+    const hd = Math.atan2(map.ship.f[1], map.ship.f[0]), tip = [sh[0] + Math.cos(hd) * 4, sh[1] - Math.sin(hd) * 4];
+    line(ctx, GREEN, sh[0] + Math.cos(hd + 2.5) * 3, sh[1] - Math.sin(hd + 2.5) * 3, tip[0], tip[1]);
+    line(ctx, GREEN, sh[0] + Math.cos(hd - 2.5) * 3, sh[1] - Math.sin(hd - 2.5) * 3, tip[0], tip[1]);
+  }
+  // the selection and the target
+  ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
+  const sel = items[ui.sel], tgt = items.find((it) => it.id === target);
+  if (tgt) { const [x, y] = tgt.at; for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) px(ctx, AMBER, x + dx, y + dy); if (sh) line(ctx, [120, 110, 70], sh[0], sh[1], x, y, 0.4); }
+  if (sel) { const [x, y] = sel.at; for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, x + dx * 5 - (dx > 0 ? 1 : 0), y + dy * 5, 2, 1); rect(ctx, WHITE, x + dx * 5, y + dy * 5 - (dy > 0 ? 1 : 0), 1, 2); } }
+  // what's selected
+  box(ctx, 214 + SX, 14, 102, H - 30, 0.85);
+  if (sel) {
+    const lines = map.describe(sel);
+    let yy = 18;
+    lines.forEach((l, i) => { for (const s of wrap(l, 24)) { text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
+  }
+  text(ctx, map.hint || 'UP/DOWN SELECT  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)', 4, H - 8, DIM);
+  return items;
 }

@@ -498,7 +498,7 @@ function stationContact(scene, c, prev) {
         const vn = v3.dot(c.v, pad.up);
         c.v = v3.add(v3.mul(v3.sub(c.v, v3.mul(pad.up, vn)), 0.6), v3.mul(pad.up, Math.abs(vn) * 0.2));
         if (vs > 6) c.shake = 0.4;
-        say(c, !fits ? `Pad ${pad.n} is ${PAD_SIZES[pad.size].name}: too small for ${c.spec.name || 'the ship'}` : !c.dock ? 'No pad assigned: request docking (G)' : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
+        say(c, !c.dock ? `No pad assigned: request docking${fits ? '' : ` (pad ${pad.n} is ${PAD_SIZES[pad.size].name}, too small for ${c.spec.name || 'the ship'})`}` : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !fits ? `Pad ${pad.n} is ${PAD_SIZES[pad.size].name}: too small for ${c.spec.name || 'the ship'}. Request docking again for one it fits` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
       }
     }
   }
@@ -573,15 +573,28 @@ export function requestDocking(scene, c, busy = []) {
   if (c.mode !== 'normal') return 'Drop to normal space first';
   const W = toWorld(scene, c.fr, c.p);
   if (v3.len(v3.sub(W, st.c)) > 8 && c.fr.kind !== 'station') return `Too far from ${st.name}: come within 8 km`;
-  if (c.dock) return `Already cleared for pad ${c.dock}`;
-  // the smallest pad free that the ship fits
-  const size = craftSize(c), free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n) && fitsPad(size, p));
-  if (!free.length) return `${st.name}: no ${PAD_SIZES[size].name} pad free. Hold off the slot and ask again`;
-  const least = Math.min(...free.map((p) => SIZE_RANK[p.size])), pick = free.filter((p) => SIZE_RANK[p.size] === least);
-  const pad = pick[Math.floor((scene.t * 7.3) % pick.length)];
+  const size = craftSize(c);
+  if (c.dock) {
+    // a clearance kept from before (another ship's, or one given before the pads had sizes) that this ship doesn't fit:
+    // asked for again
+    const held = PADS.find((p) => p.n === c.dock);
+    if (held && fitsPad(size, held)) return `Already cleared for pad ${c.dock}, ${PAD_SIZES[held.size].name}`;
+    c.dock = null;
+  }
+  const pad = padFor(scene, c, busy);
+  if (!pad) return `${st.name}: no ${PAD_SIZES[size].name} pad free. Hold off the slot and ask again`;
   c.dock = pad.n;
   return `${st.name}: cleared for pad ${c.dock}, ${PAD_SIZES[pad.size].name}. Roll to the slot's turn and fly in`;
 }
+/** The pad a station gives a craft: the smallest size it fits, of those free (busy: pad numbers taken); null if none. */
+export function padFor(scene, c, busy = []) {
+  const size = craftSize(c), free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n) && fitsPad(size, p));
+  if (!free.length) return null;
+  const least = Math.min(...free.map((p) => SIZE_RANK[p.size])), pick = free.filter((p) => SIZE_RANK[p.size] === least);
+  return pick[Math.floor(((scene.t || 0) * 7.3) % pick.length)];
+}
+/** Whether a craft fits the pad it's cleared for (or sits on); true with none. */
+export const fitsOwnPad = (c) => { const p = c.dock && PADS.find((q) => q.n === c.dock); return !p || fitsPad(craftSize(c), p); };
 
 /** The rover: wheels on the ground, throttle and steering, the slope tilting it. */
 function drive(scene, c, input, dt) {

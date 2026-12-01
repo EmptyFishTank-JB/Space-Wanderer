@@ -81,3 +81,29 @@ test('the docking computer sets a Linnet down on its small pad', () => {
   assert.equal(c.mode, 'docked', c.msg);
   assert.equal(hits, 0);
 });
+
+test('a clearance for a pad the ship doesn\'t fit (kept from another ship, or from before the pads had sizes) is given up for one it fits', async () => {
+  const { fitsOwnPad, padFor } = await import('../src/flight/craft.js');
+  const sc = scene(), st = sc.station;
+  const c = makeCraft('ship', v3.add(st.c, v3.mul(st.axis, 5)), v3.mul(st.axis, -1));
+  c.type = 'kestrel'; c.spec = SHIP_TYPES.kestrel.spec;
+  const small = PADS.find((p) => p.size === 'S' && GUEST.includes(p.n));
+  c.dock = small.n;
+  assert.equal(fitsOwnPad(c), false);
+  assert.match(requestDocking(sc, c), /medium/);
+  assert.equal(PADS.find((p) => p.n === c.dock).size, 'M');
+  assert.ok(fitsOwnPad(c));
+  // asked again with a pad it fits: kept
+  const n = c.dock;
+  assert.match(requestDocking(sc, c), /Already cleared/);
+  assert.equal(c.dock, n);
+  // the pad a station would give it
+  assert.equal(padFor(sc, c).size, 'M');
+  // over a small pad that isn't its own, it's told which is
+  const d = makeCraft('ship', [0, 0, 0]);
+  d.type = 'kestrel'; d.spec = SHIP_TYPES.kestrel.spec;
+  placeOnPad(sc, d, small.n);
+  d.mode = 'normal'; d.dock = n; d.gear = true; d.v = v3.mul(small.up, -0.002);
+  for (let i = 0; i < 20; i++) flyStep(sc, d, I, 0.05);
+  assert.match(d.msg, new RegExp(`yours is pad ${n}`));
+});

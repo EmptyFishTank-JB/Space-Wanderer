@@ -20,11 +20,11 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
+import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, stepSel } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawOrrery, stepSel } from '../flight/sysmap.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
 import { drawHyperspace, zoomBlur } from '../render/celestial.js';
@@ -247,6 +247,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     s.ship.type = s.ship.type || activeShip(profile).type;
     applyShip(s.ship);
     session = s;
+    // a clearance (or a pad) this ship doesn't fit, kept from before the pads had sizes: asked for again, or moved
+    if (!fitsOwnPad(s.ship)) { if (s.ship.mode === 'docked') placeOnPad(s.scene, s.ship, (padFor(s.scene, s.ship) || PADS[0]).n); else s.ship.dock = null; }
     session.at = portAt();
     hooks.outside = outside;
     lastMode = s.ship.mode;
@@ -2326,7 +2328,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const old = session.ship, c = makeCraft('ship', [0, 0, 0]);
     c.type = activeShip(profile).type;
     applyShip(c);
+    // on the pad the old ship had, if the new one fits it; else on one it does
     placeOnPad(session.scene, c, old.dock || 1);
+    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsBusy(session.systemId, session.scene.t)) || PADS[0]).n);
     Object.assign(c, { fuel: profile.fuel, hull: profile.hull, shield: 1, cap: 1, lastHit: -99, pips: [4, 4, 4] });
     session.ship = c; session.route = null; session.views.ship = 'bridge';
     session.at = portAt();
@@ -2435,9 +2439,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         M.hint = pad.connected ? `STICKS TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B BOOKMARK  ESC BACK';
         panel.things = drawWorldFocus(ctx, M, panel, session.target, size);
       } else {
+        // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
+        const view = mapView(), sw = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
+        M.viewLine = `VIEW: ${view.toUpperCase()} · ${sw} ${view === 'chart' ? 'ORRERY' : 'CHART'}`;
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
-        M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
-        panel.items = drawSystemMap(ctx, M, panel, session.target, size);
+        if (view === 'orrery') {
+          M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
+          panel.items = drawOrrery(ctx, M, panel, session.target, size);
+        } else {
+          M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
+          panel.items = drawSystemMap(ctx, M, panel, session.target, size);
+        }
       }
       // opened from a bookmark: picked on it
       if (panel.wantId && panel.items) { const i = panel.items.findIndex((it) => it.id === panel.wantId); if (i >= 0) panel.sel = i; panel.wantId = null; }
@@ -2704,12 +2716,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const back = panel, here = b.sys === session.scene.sys.id;
     panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
   }
+  /** The system map's view: the chart (the default) or the orrery, as kept with the record. */
+  const mapView = () => (profile.mapView === 'orrery' ? 'orrery' : 'chart');
   /** Zoom the system map into a world or a moon (a port: the world it's at), to turn it and read it. */
   function focusOn(it) {
     if (!it) return;
-    const w = it.b && it.kind !== 'star' ? it : it.host && it.host.b ? it.host : null;
-    if (!w) return say('Pick a world or a moon to zoom in on', 1.4);
-    panel.focus = { id: w.id, yaw: 0.35, pitch: 0.32, zoom: 1, idle: 0 };
+    // a world or a moon; a port: the world it's at (the chart's items know theirs; the orrery's are found)
+    const sc = mapData().scene;
+    const id = it.id === 'star' || it.kind === 'star' ? null : it.b ? it.id : it.host && it.host.b ? it.host.id
+      : it.id === 'station' && sc.station ? sc.station.host : (sc.bases.find((x) => x.id === it.id) || {}).bodyId;
+    if (!id || !sc.byId[id]) return say('Pick a world or a moon to zoom in on', 1.4);
+    panel.focus = { id, yaw: 0.35, pitch: 0.32, zoom: 1, idle: 0 };
     sound.play('beep', { k: 0.4 });
   }
   /** A world in focus, each frame: turned by the held keys and the sticks, zoomed by the triggers; left alone, it turns slowly. */
@@ -2865,7 +2882,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         else if (k === 'Enter') { if (other) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(F.id); }
         return;
       }
-      if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
+      if (k === 'tabNext' || k === 'tabPrev' || k === 'v') {
+        // the other view, on the same pick
+        profile.mapView = mapView() === 'chart' ? 'orrery' : 'chart';
+        panel.wantId = list[panel.sel] ? list[panel.sel].id : null; panel.scroll = 0;
+        sound.play('beep', { k: 0.35 });
+        return;
+      }
+      if (mapView() === 'orrery' && (k === 'ArrowUp' || k === 'ArrowLeft')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (mapView() === 'orrery' && (k === 'ArrowDown' || k === 'ArrowRight')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
+      else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
       else if (k === ' ' || k === 'f' || k === '+' || k === '=') focusOn(list[panel.sel]);
       else if (k === 'Enter' && list[panel.sel]) { if (other) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(list[panel.sel].id); }
       else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
@@ -3228,7 +3254,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (panel && panel.kind !== 'galaxy') {
       const kk = panel.kind === 'map' && k === ' ' ? ' ' : PANEL_ALIAS[k] || k; // (Space zooms the system map in)
       if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (k === '4' && panel.kind === 'ship')) return panelKey(kk);
-      if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_'].includes(k)) return panelKey(k);
+      if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_', 'v'].includes(k)) return panelKey(k);
       // B bookmarks on a system map; Shift+B on the navigation list (B alone still asks for a pad)
       if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
     }

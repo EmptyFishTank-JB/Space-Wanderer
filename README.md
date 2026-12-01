@@ -150,7 +150,10 @@ Every ship has a size class from its hull: the Linnet and the Latchwing are
 small, the Kestrel and Courser medium, the survey ship large (the shipyard
 shows each ship's).
 Asking for a pad gets you the smallest free one your ship fits, and a pad
-too small turns you away. Each pad has its size letter and number painted
+too small turns you away. A clearance your ship doesn't fit (kept from
+another ship, or from before the pads had sizes) is given up when you ask
+again, for one it does; a ship you switch to at a station is set down on a
+pad it fits. Each pad has its size letter and number painted
 on it and a chevron pointing out to the slot. They're numbered from the
 floor round to the ceiling, with floodlights down the seams between faces.
 There's no gravity in there, so a pad on the wall or the ceiling takes a ship
@@ -566,6 +569,13 @@ it orbits, its year and its distance, its day, its tilt, rings, landfall, its
 moons, and its signals once the scanner has resolved it. `+` `-` (the wheel,
 the triggers) zoom; `Esc` (B) goes back to the whole system. Orbit lines
 (`O`) trace each world's path, and the station's, in the view itself.
+
+The map's first look is kept as its other view: the orrery, the system from
+above on a log scale so the inner and outer worlds fit, with moons, ports,
+your mission goals and you. `Q` `E` (LB, RB on the controller; or `V`) switch
+between the chart and the orrery on the same pick, and the map opens in the
+one you used last; ↑ ↓ step through the orrery's worlds, and `Space` zooms
+into one there too.
 
 Other systems are a jump away. The galaxy map (`3`) is in 3D: a grid plane
 through the point the camera turns round, every star on a stem down or up to
