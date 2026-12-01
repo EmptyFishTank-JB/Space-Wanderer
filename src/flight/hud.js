@@ -842,8 +842,10 @@ export function drawHud(ctx, o) {
     const x = Math.round(d.x * UK), y = Math.round(d.y * UK);
     if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) continue;
     const col = d.kind === 'laser' ? [255, 220, 140] : d.kind === 'mining' ? [255, 170, 80] : DIM;
-    rect(ctx, [0, 0, 0], x - 1, y - 1, 3, 3, d.kind === 'dim' ? 0.25 : 0.55);
-    rect(ctx, col, x, y, 1, 1, d.kind === 'dim' ? 0.55 : 1);
+    // a small ring with a dark middle, on a dark backing so it holds over a bright hull or star
+    const a = d.kind === 'dim' ? 0.5 : 1;
+    rect(ctx, [0, 0, 0], x - 2, y - 2, 5, 5, d.kind === 'dim' ? 0.2 : 0.45);
+    for (const [dx, dy] of [[-1, -1], [0, -1], [1, -1], [-1, 0], [1, 0], [-1, 1], [0, 1], [1, 1]]) rect(ctx, col, x + dx, y + dy, 1, 1, a * (dx && dy ? 0.6 : 1));
   }
 
   // ── what you can do, and what just happened ──

@@ -2257,10 +2257,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (ti && ti.kind === 'ship' && ti.p) { const d = v3.sub(ti.p, w.p), along = v3.dot(d, w.f), dl = v3.len(d); if (along > 0.08 && along < GUN_RANGE && along / dl > 0.92) D = along; }
       const B = session.fireGroup === 1;
       o.gunDots = [];
-      const dot = (m, kind) => { const q = SpaceRenderer.project(cam, v3.add(m, v3.mul(w.f, D))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
+      const dot = (m, kind) => { const q = SpaceRenderer.projectPicture(cam, v3.add(m, v3.mul(w.f, D))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
       for (const m of g.lasers) dot(m, B ? 'dim' : 'laser');
       if (g.mining) dot(g.mining, B ? 'mining' : 'dim');
-      o.boresight = SpaceRenderer.project(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
+      o.boresight = SpaceRenderer.projectPicture(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
     }
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
     if (c.kind === 'ship') {

@@ -1472,6 +1472,12 @@ export class SpaceRenderer {
     if (z <= 0) return null;
     return { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z };
   }
+  /** The same, in the picture's own pixels (320×180) whatever the render scale: for what the HUD draws over it. */
+  static projectPicture(cam, p) {
+    const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f);
+    if (z <= 0) return null;
+    return { x: W0 / 2 + (FOCAL0 * v3.dot(d, cam.r)) / z, y: H0 / 2 - (FOCAL0 * v3.dot(d, cam.u)) / z, z };
+  }
 }
 
 /** A few rock shapes: an icosahedron, its corners pushed in and out. */
