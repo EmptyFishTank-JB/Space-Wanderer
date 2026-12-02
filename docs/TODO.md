@@ -26,17 +26,17 @@ open with what's wrong).
 Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Codex_2026-12-02.md`. In this order.
 
 ### Correctness bugs (confirmed)
-- [ ] The Wanderer sandbox writes the playable career (`save()` and the page-hide save ignore `game`).
-- [ ] Stowing the rover saves mid-way: the flight saved with the rover still out, the cargo already in the hold.
-      Save once, after the whole stow.
-- [ ] The terrain cache keys a body by its local ID (`p0`), so another system's ground can be drawn. Key it by
-      system, body and terrain revision; check the dressing and texture caches the same way.
+- [x] The Wanderer sandbox writes the playable career (`save()` and the page-hide save ignore `game`). *(done, untested)*
+- [x] Stowing the rover saves mid-way: the flight saved with the rover still out, the cargo already in the hold.
+      Save once, after the whole stow. *(done, untested)*
+- [x] The terrain cache keys a body by its local ID (`p0`), so another system's ground can be drawn. Key it by
+      system, body and terrain revision; check the dressing and texture caches the same way. *(done, untested)*
 - [ ] A ship can set down on a water world: make it all sea to the flight, as the map says.
 - [ ] A few settlements stand on open water (about 1 in 300): pick a dry site, keeping the port's ID.
-- [ ] The atlas counts `earthlike` (the generator says `earth_like`), so earth-like worlds don't count as water.
+- [x] The atlas counts `earthlike` (the generator says `earth_like`), so earth-like worlds don't count as water. *(done, untested)*
 - [ ] The Beetle's leftovers are a bare number: a pallet's minerals become lab samples after a refit. Keep them by
       kit or commodity, with the fraction.
-- [ ] A hovering lab gathers: gathering needs the wheels on the ground.
+- [x] A hovering lab gathers: gathering needs the wheels on the ground. *(done, untested)*
 
 ### Resuming
 - [ ] Probes in flight, the coverage so far, a ship on its way to the rover and the rover's return to the helm are

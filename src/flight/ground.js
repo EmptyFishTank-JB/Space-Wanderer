@@ -45,7 +45,8 @@ export function groundGrids(body, nb, altKm) {
     const g = g0 * 2 ** L, step = g / body.R;
     if (step * CELLS / 2 > 0.9) break; // the grid would wrap too far round the cube
     const cu = Math.round(F.u / (2 * step)) * 2 * step, cv = Math.round(F.v / (2 * step)) * 2 * step;
-    const key = `${body.id}:${F.i}${F.s}:${g}:${cu.toFixed(9)}:${cv.toFixed(9)}`;
+    // (a body by its system too: p0 is a world's local name, the same in every system; and by its level ground's sites)
+    const key = `${body.texSeed ?? ''}:${body.id}:${(body.flats || []).length}:${F.i}${F.s}:${g}:${cu.toFixed(9)}:${cv.toFixed(9)}`;
     let grid = cache.get(key);
     if (!grid) {
       grid = build(body, F, cu, cv, step, L);

@@ -71,7 +71,7 @@ import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
-import { loadProfile, saveProfile, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
+import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
 import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
@@ -120,7 +120,9 @@ const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'T
 const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
 const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
 
-export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage = globalThis.localStorage, game = false }) {
+export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = globalThis.localStorage, game = false }) {
+  // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here
+  const storage = game ? store : readOnlyStore(store);
   installCursors(); // (the game's own mouse cursors)
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
   const sound = new FlightAudio();
@@ -683,7 +685,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (!r) return;
     const sc = session.scene, body = r.fr.kind === 'spin' ? sc.byId[r.fr.id] : null, K = BEETLE_KITS[beetleKit(r.roverKit)];
     const world = body && { solid: solid(body), geo: (body.b && body.b.signals && body.b.signals.geo) || 0, bio: (body.b && body.b.signals && body.b.signals.bio) || 0 };
-    const was = r.samples || 0, g = gatherStep(r.roverKit, was, dt, { world, speed: Math.abs(r.speedRover || 0) });
+    const was = r.samples || 0, g = gatherStep(r.roverKit, was, dt, { world: r.hop > 0 ? null : world, speed: Math.abs(r.speedRover || 0) }); // (off the ground on its thrusters: nothing to gather)
     r.samples = g.have; r.gatherRate = g.rate; r.gatherWhy = g.why;
     if (r.landed) { if (r.landed > 2.5) sound.play('clamp', { k: Math.min(1, r.landed / 10) }); r.landed = 0; } // (down off its thrusters)
     if (K.item && Math.floor(g.have + 1e-9) > Math.floor(was + 1e-9)) { sound.play('scoop'); say(`${K.item.name}: ${Math.floor(g.have + 1e-9)} of ${K.cap} aboard the rover`, 2); }
@@ -732,8 +734,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     profile.cargo.push(...u.items);
     if (u.items.length) comm('Rover bay', `${u.items.length} t of ${K.item.name.toLowerCase()} unloaded into the hold${u.left >= 1 ? `; ${Math.floor(u.left)} t more wouldn't fit` : ''}.`);
     else comm('Rover bay', `The hold is full: the ${K.item.name.toLowerCase()} stay on the rover's ${K.name.toLowerCase()}.`);
-    session.ship.beetleLeft = u.left;
-    save();
+    session.ship.beetleLeft = u.left; // (saved with the rest of the stow, once it's all done: stow())
   }
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
   const interiorName = () => `shipint:${shipType().id}`;
@@ -996,7 +997,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     sound.play('clamp');
     walk.say(why || 'Back aboard: the outer hatch cycles shut behind you', 3);
   }
+  /** Back aboard with a vehicle: its cargo unloaded, it gone from the flight, you where it leaves you; saved once, whole. */
   function stow(kind) {
+    const out = stowSteps(kind);
+    save();
+    return out;
+  }
+  function stowSteps(kind) {
     if (kind === 'rover' && session.rover) unloadBeetle(session.rover);
     session[kind] = null;
     flying = null; panel = null;

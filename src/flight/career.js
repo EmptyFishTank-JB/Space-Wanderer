@@ -67,6 +67,14 @@ export function loadProfile(storage = globalThis.localStorage) {
   try { const p = JSON.parse(storage && storage.getItem(KEY)); if (p && p.v === 1) return { ...newProfile(), ...p }; } catch { /* a fresh record */ }
   return newProfile();
 }
+/**
+ * A store that reads through to `storage` and keeps nothing: for a sandbox flight (the Wanderer mode's), which starts
+ * from what you have but must never write into the playable career, nor its saved flight.
+ */
+export const readOnlyStore = (storage) => ({
+  getItem: (k) => { try { return storage ? storage.getItem(k) : null; } catch { return null; } },
+  setItem() {}, removeItem() {},
+});
 export function saveProfile(p, storage = globalThis.localStorage) {
   try { if (storage) storage.setItem(KEY, JSON.stringify(p)); } catch { /* private window: fine */ }
 }

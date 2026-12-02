@@ -33,7 +33,7 @@ export function bodiesOf(seed, starId, space) {
     else if (b.kind === 'moon') out.moons++;
     else if (b.kind === 'belt') out.belts++;
     if (b.type === 'gas_giant') out.gasGiants++;
-    if (b.type === 'water_world' || b.type === 'earthlike') out.water++;
+    if (b.type === 'water_world' || b.type === 'earth_like') out.water++;
     if (b.landable) out.landable++;
     if (b.rings) out.ringed++;
   }
