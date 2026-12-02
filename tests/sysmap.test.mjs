@@ -89,3 +89,13 @@ test('each station type has its own icon, and a settlement its own, all even row
     assert.ok(!seen.has(rows.join('/')), `${k} unlike the rest`); seen.add(rows.join('/'));
   }
 });
+
+test('the map as a tree: on a world\'s stem its stations come before its moons; a moon\'s own station beside it', () => {
+  const { cols } = systemTree(scene);
+  for (const c of cols.filter((x) => x.kind === 'world')) {
+    const down = c.kids.filter((k) => k.side === 0);
+    const firstMoon = down.findIndex((k) => k.kind === 'moon'), lastStation = down.map((k) => k.kind).lastIndexOf('station');
+    if (firstMoon >= 0 && lastStation >= 0) assert.ok(lastStation < firstMoon, `${c.item.name}: stations first`);
+    for (const k of c.kids.filter((x) => x.side === 1)) assert.equal(k.host.kind, 'moon', 'what\'s beside is a moon\'s');
+  }
+});

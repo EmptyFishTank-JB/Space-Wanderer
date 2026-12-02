@@ -562,8 +562,9 @@ That record is kept in the browser between flights. The navigation list (`1`)
 has everything worth flying to, nearest first. The system map (`2`) is a chart of
 the system: the star at the left (and its companion below it, if it has one),
 the worlds in a row out from it in the order of their orbits, belts among
-them, and hanging down from each world what orbits it, nearest first: its
-station, its moons (a moon's own station beside it). A settlement isn't on a
+them, and hanging down from each world what orbits it, as a tree: its
+stations first, then its moons, each nearest first (a moon's own station
+stems out to its right, beside it). A settlement isn't on a
 stem: it's on its world's ground, so its world wears the people's dots, and
 zooming into the world shows where it stands. Each wears what it is to a
 pilot:

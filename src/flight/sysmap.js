@@ -122,10 +122,13 @@ export function systemTree(scene) {
     const col = cols.length, it = bodyItem(o.b, col, null), kids = [];
     // its station, its moons, nearest first; a moon's own station beside it. (A settlement is on its world's ground,
     // not on a stem: its world has the people's dots round it, and the world's own view shows where it stands.)
+    // (a tree: on each stem a body's stations come first, then its moons, each lot nearest first; the primary's stem
+    // runs south, and what orbits a moon stems out to its right, beside it)
+    const byD = (p, q) => p.d - q.d;
     const near = [
-      ...it.own.filter((p) => p.kind !== 'settlement').map((p) => ({ p, d: v3.len(p.st.off) })),
-      ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })),
-    ].sort((p, q) => p.d - q.d);
+      ...it.own.filter((p) => p.kind !== 'settlement').map((p) => ({ p, d: v3.len(p.st.off) })).sort(byD),
+      ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })).sort(byD),
+    ];
     let row = 0;
     for (const n of near) {
       row++;
