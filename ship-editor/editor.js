@@ -9,6 +9,7 @@ import { drivePreview, slew, vectorTarget } from './drives.js';
 import { addStarterCircuit, exportShip, fetchProposal, moveAssembly, normalize, placeComponent } from './project-files.js';
 import { cabinState, stepCabin, useControl } from '../src/ships/controls.js';
 import { createViewport } from './viewport.js';
+import { startAssetWalk } from './walk-mode.js';
 
 const $ = (selector) => document.querySelector(selector);
 const geometryKinds = { rooms:'Rooms', portals:'Doors & hatches', windows:'Windows', ladders:'Ladder wells', interior:'Fixtures', exterior:'Hull', interactions:'Controls' };
@@ -20,6 +21,7 @@ let project, selected, activeNode, latches = {}, gamePreview, draftDrag, resolve
 let leftPanel='scene', rightPanel='placement', focusKind='rooms', libraryFilter='', surfaceSide='wall', selectedMaterial, paint='#ffc378';
 let flightReadout, frame=0, lastAt=0, unsaved=false, loading=false, catalogId=null;
 let terrainWheel = 0;
+let walking = null, beforeWalk = 'orbit';
 
 const labelOf = (value) => value?.name || value?.label || value?.id || '';
 const nameOf = (kind,id) => labelOf(item(project,{kind,id})) || id;
@@ -85,6 +87,7 @@ function remember(before) {
   future.length=0; unsaved=true;
 }
 function change(fn, text) {
+  stopWalk();
   const before=structuredClone(project);
   try {
     const value=fn(); remember(before);
@@ -100,6 +103,7 @@ function change(fn, text) {
 function undo(redo=false) {
   const source=redo?future:past, dest=redo?past:future;
   if(!source.length) return;
+  stopWalk();
   dest.push(project);project=source.pop();
   unsaved=true;
   if (!item(project,selected)) selected=null;
@@ -171,7 +175,51 @@ function stateForView() {
 }
 function draw() {
   if(!project) return;
+  if(walking) {walking.refresh();return;}
   viewport.render(project,selected,{...view,runtime:stateForView()});
+}
+
+function stopWalk() {
+  if(!walking) return;
+  walking.dispose();
+  walking=null;
+  view.mode=beforeWalk;
+  $('#walk-overlay').hidden=true;
+  $('.stage').classList.remove('walking');
+  viewport.setMode(view.mode);
+}
+
+function enterWalk() {
+  if(walking || !project?.geometry.rooms.length) return;
+  beforeWalk=view.mode;
+  viewport.setMode('orbit');
+  const initial=selected?.kind==='rooms' ? selected.id : view.room || undefined;
+  $('#walk-room').replaceChildren(new Option('Go to compartment…',''),
+    ...project.geometry.rooms.filter(r=>r.use!=='threshold').map(r=>new Option(labelOf(r),r.id)));
+  $('#walk-overlay').hidden=false;
+  $('.stage').classList.add('walking');
+  walking=startAssetWalk({
+    project,view:viewport,scene:$('#viewport'),place:$('#walk-place'),prompt:$('#walk-prompt'),
+    plan:$('#walk-plan'),hints:$('#walk-hints'),message:$('#status'),initialRoom:initial,
+    getLatches:()=>latches,runtimeFor:stateForView,
+    preview:()=>({openCanopies:view.openCanopies,roverTerrain:view.roverTerrain}),
+    onExit:()=>{stopWalk();render();},
+    onChange:()=>{if(rightPanel==='wiring') renderRight();},
+    onAuthored(id){
+      const action=project.actions.actions[id];
+      if(!action) return '';
+      gamePreview ??= {cabin:cabinState({},project.actions)};
+      const session=gamePreview, time=performance.now()/1000;
+      stepCabin(session.cabin,time);
+      const effect=useControl(session.cabin,project.actions,id,{t:time});
+      if(session.cabin.cycleTo) setTimeout(()=>{
+        if(gamePreview===session){stepCabin(session.cabin,performance.now()/1000);draw();}
+      },3050);
+      return effect.say || action.label;
+    },
+  });
+  view.mode='walk';
+  render();
 }
 function animateFlight() {
   if(frame) return;
@@ -196,6 +244,8 @@ function render() {
   for(const el of document.querySelectorAll('[data-left]')) press(el,el.dataset.left===leftPanel);
   for(const el of document.querySelectorAll('[data-right]')) press(el,el.dataset.right===rightPanel);
   for(const el of document.querySelectorAll('[data-mode]')) press(el,el.dataset.mode===view.mode);
+  $('[data-mode="walk"]').disabled=!project.geometry.rooms.length;
+  for(const id of ['cutaway','grid','wires','fit']) $('#'+id).disabled=!!walking;
   for (const key of ['cutaway','grid','wires']) press($('#'+key),view[key]);
   $('#undo').disabled=!past.length; $('#redo').disabled=!future.length;
   const thing=item(project,selected);
@@ -856,6 +906,7 @@ function renderGameControls(target) {
 }
 
 function setProject(value, entry = null) {
+  stopWalk();
   project=value;selected=null;activeNode=null;view.room='';view.cutaway=!!entry?.cutaway;
   view.openCanopies=new Set(entry?.openCanopy ? project.geometry.interior.filter((part)=>part.roverCanopy).map((part)=>part.id) : []);
   view.roverTerrain=new Map();
@@ -940,7 +991,16 @@ $('#cancel-dialog').addEventListener('click',()=>$('#dialog').close());
 $('#dialog').addEventListener('close',()=>{resolver=null;});
 $('#left-tabs').addEventListener('click',(event)=>{if(event.target.dataset.left){leftPanel=event.target.dataset.left;render();}});
 $('#right-tabs').addEventListener('click',(event)=>{if(event.target.dataset.right){rightPanel=event.target.dataset.right;render();}});
-$('#view-mode').addEventListener('click',(event)=>{if(event.target.dataset.mode){view.mode=event.target.dataset.mode;viewport.setMode(view.mode);render();}});
+$('#view-mode').addEventListener('click',(event)=>{
+  const mode=event.target.dataset.mode;
+  if(mode==='walk') return enterWalk();
+  if(!mode) return;
+  stopWalk();view.mode=mode;viewport.setMode(mode);render();
+});
+$('#walk-room').addEventListener('change',(e)=>{
+  if(e.target.value) walking?.enter(e.target.value);
+  e.target.value='';
+});
 for(const key of ['grid','cutaway','wires']) $('#'+key).addEventListener('click',()=>{view[key]=!view[key];render();});
 $('#fit').addEventListener('click',()=>viewport.fit());
 $('#undo').addEventListener('click',()=>undo());
@@ -984,7 +1044,7 @@ document.addEventListener('keydown',(event)=>{
   }
 });
 $('#viewport').addEventListener('keydown',(event)=>{
-  if(event.key.toLowerCase()!=='e' || event.repeat || !selected) return;
+  if(walking || event.key.toLowerCase()!=='e' || event.repeat || !selected) return;
   const binding=project.geometry.nativeBindings?.find((item)=>item.access &&
     (selected.kind==='interactions' && selected.id===item.access.interaction ||
      selected.kind==='interior' && selected.id===item.access.handle));

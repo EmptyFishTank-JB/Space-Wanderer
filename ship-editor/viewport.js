@@ -793,7 +793,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     if(!compiled){
       if(!prepared) {
         const rover=roverPreview(project,options);
-        prepared={rover,g:options.walkGeometry || bakeGeometry(project,{roverPoses:rover.poses})};
+        prepared={rover,g:(!rover.poses.size && options.walkGeometry) || bakeGeometry(project,{roverPoses:rover.poses})};
       }
       scene=compileScene(project,selection,options,prepared);
       compiled=true;
@@ -970,13 +970,16 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     ctx.putImageData(frame,0,0);
     if (!eye) overlay(camera);
     const airflow=scene.g.preview?.airflow;
-    if (eye && airflow?.rooms.includes(eye.room) && options.runtime?.nodes?.[airflow.node]?.active) {
+    if (eye && airflow?.rooms?.includes(eye.room) && options.runtime?.nodes?.[airflow.node]?.active) {
       const duct=scene.g.rooms.find((r)=>r.id===eye.room);
       const {lo,hi}=measure(duct.outline.map(([x,y])=>[x,y,0]));
+      const [axis,direction]=airflow.directions?.[eye.room] || [0,1];
       ctx.fillStyle='rgba(189,208,189,.55)';
       for(let i=0;i<22;i++){
-        const q=camera.direction([lo[0]+.18+((i*.618+at*.00022)%1)*(hi[0]-lo[0]-.36),
-          lo[1]+.18+(i*.381%1)*(hi[1]-lo[1]-.36),duct.floor+.34+(i*.273%1)*(duct.ceiling-duct.floor-.64)]);
+        const lateral=[i*.618,i*.381].map((value,k)=>lo[k]+.18+(value%1)*(hi[k]-lo[k]-.36));
+        const travel=(i*.618+at*.00022)%1;
+        lateral[axis]=lo[axis]+.18+(direction<0?1-travel:travel)*(hi[axis]-lo[axis]-.36);
+        const q=camera.direction([...lateral,duct.floor+.25+(i*.273%1)*(duct.ceiling-duct.floor-.55)]);
         if(q[2]<.17) continue;
         const [s,t,z]=camera.screen(q), x=Math.floor(s), y=Math.floor(t);
         if(x>=0 && x<width && y>=0 && y<height && z<context.depth[y*width+x]) ctx.fillRect(x,y,1,1);
@@ -1010,6 +1013,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
   }
 
   function down(e){
+    if(eye) return;
     if(!project || pointer) return;
     const p=xy(e);
     const pan=e.button===1||e.button===2||e.shiftKey;
@@ -1105,7 +1109,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
   }
 
   function wheel(e){
-    if(!project) return;
+    if(!project || eye) return;
     e.preventDefault();
     const amount=e.deltaY*(e.deltaMode===1?18:e.deltaMode===2?height:1);
     zoomBy(Math.exp(amount*.0015));

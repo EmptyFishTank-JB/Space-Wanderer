@@ -44,6 +44,7 @@ opens in the same editable viewport.
 4. Use **Surface** to assign a texture, paint or resize a tile, import an image, and set UV rotation, repeat scale, and offset. **Clear texture** applies a plain material. **Reset surface** restores the authored finish.
 5. Add a device or control under **Wiring**. A light needs power and can take a separate enable signal. **Connect two ports** joins matching power or signal ports. Select a switch, button, or power supply to test it. The connections list also lets you disconnect wires.
 6. Use **Add exit airlock** or **Add SRV bay and rover** in the Scene sidebar. Each can add an adjoining compartment or fit its hardware in a suitable room. In **Wiring**, select the assembly's context node to set landing or docking conditions. The airlock validates hatch and pressure states before EVA or concourse access. The rover needs landing, clear ground, and an open bay hatch before the lift and rover move. Turn the deploy request off to return them to the bay in the preview.
+7. Choose **Walk** to explore an asset that has rooms. Use **WASD** to move and click the view for mouse look. Hold **Shift** to run, use **C** to crouch, **E** to use a control or climb up, **Q** to climb down, and **P** for the deck plan. **Esc** returns to the editor view. Gamepad bindings and the touch movement stick are available. The compartment menu jumps to another part of the layout. Switches use the same preview state as the Wiring panel.
 
 ## Latchwing drives
 

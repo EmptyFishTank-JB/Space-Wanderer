@@ -45,6 +45,8 @@ function materials() {
     survey_emergency: finish('Amber emergency light',['#d37648','#ffc184','#965035','#db9361'],metal,{emissive:.86}),
     survey_copper: finish('Brushed coolant conduit',['#875c46','#a77958','#593d35','#99674c'],metal),
     survey_liner: finish('Bead blasted duct liner',['#5d6869','#889494','#394647','#6d7977'],metal,{tileMeters:.55}),
+    survey_duct: finish('Galvanized ventilation casing',['#7a8176','#a8afa0','#424b46','#69766e'],metal,{tileMeters:1.25}),
+    survey_duct_band: finish('Green ventilation couplers',['#4c7366','#719181','#2b413b','#88917a'],metal),
   };
 }
 
@@ -191,7 +193,8 @@ export function makeSurveyor(ship, data) {
   for (const r of g.rooms.filter(r=>r.use!=='threshold')) {
     const {x,y}=dims.get(r.id), z=r.floor;
     const mx=mid(x),my=mid(y);
-    const light=box(r.id+'-work-strip','Recessed ceiling diffuser',r,[mx-.53,mx+.53],[my-.11,my+.11],[r.ceiling-.11,r.ceiling-.071],'survey_lamp');
+    const lampY=['corridor_aft','corridor_fore','fwd_main'].includes(r.id) ? my-.57 : my;
+    const light=box(r.id+'-work-strip','Recessed ceiling diffuser',r,[mx-.53,mx+.53],[lampY-.11,lampY+.11],[r.ceiling-.11,r.ceiling-.071],'survey_lamp');
     const emergency=box(r.id+'-emergency','Battery path marker',r,[mx-.17,mx+.17],[my+.21,my+.30],[r.ceiling-.12,r.ceiling-.074],'survey_emergency');
     const work=node('light',r.id+'-work-light',r.name+' work lights','interior',light);
     const back=node('light',r.id+'-egress-light',r.name+' emergency lights','interior',emergency);
@@ -223,6 +226,7 @@ export function makeSurveyor(ship, data) {
         [x[0]+.18,x[1]-.18],[my+side*.27-.024,my+side*.27+.024],[z+.005,z+.035],'survey_frame',false,.007);
       continue;
     }
+    if (r.id==='hvac') continue;
     // Furnish the rear wall away from its doors and glazing. Pads stand off
     // the wall on panel rails and use fabric texture around a beveled shell.
     const openings=g.portals.filter(p=>p.a===r.id||p.b===r.id).filter(p=>p.segment.every(pt=>Math.abs(pt[1]-y[1])<.01));
@@ -249,6 +253,7 @@ export function makeSurveyor(ship, data) {
   }
 
   fitFeatured();
+  fitVentilation();
   fitEquipment();
   finishExterior();
   return project;
@@ -303,6 +308,8 @@ export function makeSurveyor(ship, data) {
     const duct=room('service-duct-a','Air return trunk',[-30,-27],[12,15.35],f,f+1.86,.10,'duct');
     const elbow=room('service-duct-b','Air return bend',[-27,-24.5],[13.05,15.35],f,f+1.86,.10,'duct');
     const inlet=portal('return-service-hatch',hvac,duct,[[-29.35,12],[-28.05,12]],true);
+    inlet.label='Air return service hatch';
+    inlet.material='survey_duct_band';
     portal('return-bend-opening',duct,elbow,[[-27,13.38],[-27,15.01]],false);
     const air=node('switch','return-fan-switch','Air handler fan',null,null,{initial:true});
     connect(project,bus,'power',air,'power');
@@ -310,23 +317,54 @@ export function makeSurveyor(ship, data) {
     const shutter=node('door','return-hatch-drive','Return duct access hatch','portals',inlet.id);
     connect(project,reserve,'power',ductLatch,'power'); connect(project,reserve,'power',shutter,'power');
     connect(project,ductLatch,'on',shutter,'open');
-    control('return-access','Cycle return duct hatch',hvac,[-28.69,11.53,1.18],ductLatch);
-    control('return-exit','Cycle return duct hatch',duct,[-28.69,12.47,1.18],ductLatch);
-    const fanFace=monitor(hvac,'fan-controls',-27.15,10.65,1.68,'survey_screen');
+    const access=[-27.78,11.91,1.18], exitControl=[-27.78,12.09,1.18];
+    control('return-access','Cycle return duct hatch',hvac,access,ductLatch,[switchPlate('return-access',hvac,access,1)]);
+    control('return-exit','Cycle return duct hatch',duct,exitControl,ductLatch,[switchPlate('return-exit',duct,exitControl,1)]);
+    const fanPanel=box('fan-controls-cabinet','Bulkhead-mounted air handler control cabinet',hvac,
+      [-27.02,-25.94],[11.50,11.99],[.06,1.42],'survey_frame',true,.06);
+    box('fan-monitor-mount','Air handler screen bulkhead bracket',hvac,[-26.87,-26.09],[11.81,11.985],
+      [1.43,1.92],'survey_frame',false,.041);
+    const fanFace=monitor(hvac,'fan-controls',-26.48,11.69,1.70,'survey_screen');
     const fan=node('light','return-fan-live','Air handler status','interior',fanFace);
     connect(project,bus,'power',fan,'power'); connect(project,air,'on',fan,'enable');
-    control('return-fan','Toggle air circulation',hvac,[-27.15,10.1,1.39],air,[fanFace]);
+    const fanSwitch=[-26.48,11.46,1.30];
+    control('return-fan','Toggle air circulation',hvac,fanSwitch,air,
+      [switchPlate('fan-switch',hvac,fanSwitch,1),fanFace,fanPanel]);
     for(const d of [duct,elbow]) {
       const {x,y}=dims.get(d.id);
       for(const side of [0,1]) {
         const y0=side?y[1]-.18:y[0]+.18;
         beam(d.id+'-flange-'+side,'Radiused duct corner liner',d,[x[0]+.12,y0,d.ceiling-.15],[x[1]-.12,y0,d.ceiling-.15],.15,'survey_liner');
       }
-      const strip=box(d.id+'-strip','Recessed duct inspection light',d,[mid(x)-.58,mid(x)+.58],[mid(y)-.075,mid(y)+.075],[d.ceiling-.09,d.ceiling-.05],'survey_lamp');
+      for (const px of [x[0]+.43,x[1]-.43]) {
+        box(d.id+'-rib-'+px,'Folded duct seam reinforcement',d,[px-.043,px+.043],[y[0]+.10,y[1]-.10],
+          [d.ceiling-.13,d.ceiling-.014],'survey_duct_band',false,.029);
+      }
+      const mountY=y[1]-.125;
+      box(d.id+'-lamp-channel','Beveled inspection light channel',d,[mid(x)-.64,mid(x)+.64],[mountY-.105,y[1]-.009],
+        [.43,.68],'survey_frame',false,.040);
+      const strip=box(d.id+'-strip','Recessed duct inspection light',d,[mid(x)-.57,mid(x)+.57],[mountY-.112,mountY-.099],
+        [.493,.612],'survey_lamp',false,.006);
       const lamp=node('light',d.id+'-light','Duct inspection light','interior',strip);
       connect(project,reserve,'power',lamp,'power');
     }
-    g.preview = { localLighting:true, airflow:{rooms:[duct.id,elbow.id],node:fan} };
+    box('return-plenum','Recessed return filter plenum',elbow,[-24.69,-24.52],[13.44,14.95],[.16,1.62],'survey_frame',false,.085);
+    for(let i=0;i<10;i++) {
+      const height=.29+i*.126;
+      box('return-filter-vane-'+i,'Removable air return louver',elbow,[-24.77,-24.65],[13.56,14.83],
+        [height,height+.043],'survey_duct',false,.016);
+    }
+    g.preview = {
+      localLighting:true,
+      airflow:{rooms:[duct.id,elbow.id],node:fan,directions:{[duct.id]:[1,-1],[elbow.id]:[0,-1]}},
+      walkSpots:{
+        hvac:{x:-28.69,y:10.85,yaw:Math.PI/2},
+        'service-duct-a':{x:-29.12,y:12.57,yaw:1.32},
+        'service-duct-b':{x:-26.27,y:14.14,yaw:0},
+        engineering:{x:-25.5,y:.2,yaw:2.6},
+        corridor_aft:{x:-19.8,y:.1,yaw:3.08},
+      },
+    };
 
     const airlock=rooms.get('airlock');
     addExitAssembly(project,{room:airlock.id, edge:0, width:1.30, height:2.13, primary:true});
@@ -361,6 +399,62 @@ export function makeSurveyor(ship, data) {
     bayLift('roverbay','rover_lift','Beetle',beetleMesh('survey','lab'),[-15.5,-10.25]);
     bayLift('flyerbay','skiff_doors','Survey skiff',skiffMesh(),[20,0],.72);
     g.spawn={room:'bridge',x:-24.96,y:-1.36,yaw:.21};
+  }
+
+  function fitVentilation() {
+    // Sleeves continue at the same elevation through the lined hatch thresholds.
+    function run(id,r,axis,span,cross,{diffusers=[],supports=[]}={}) {
+      const top=r.ceiling-.13, bottom=top-.33;
+      const along=(name,label,range,width,z,mat,bevel)=>{
+        const side=[cross-width/2,cross+width/2];
+        return box(id+'-'+name,label,r,axis===0?range:side,axis===0?side:range,z,mat,false,bevel);
+      };
+      along('casing','Chamfered supply air trunk',span,.46,[bottom,top],'survey_duct',.064);
+      for(const [i,at] of supports.entries()) {
+        along('flange-'+i,'Banded air duct coupling',[at-.052,at+.052],.492,[bottom-.019,top+.019],'survey_duct_band',.043);
+        along('hanger-'+i,'Ceiling hanger and mounting shoe',[at-.034,at+.034],.33,[top,r.ceiling-.012],'survey_frame',.024);
+      }
+      for(const [i,at] of diffusers.entries()) {
+        along('register-'+i,'Recessed supply register',[at-.25,at+.25],.358,[bottom-.034,bottom+.016],'survey_frame',.019);
+        for(let slot=0;slot<6;slot++) {
+          const edge=at-.18+slot*.072;
+          along('vane-'+i+'-'+slot,'Supply register vane',[edge-.013,edge+.013],.275,[bottom-.046,bottom-.029],'survey_duct_band',.007);
+        }
+      }
+    }
+    const hvac=rooms.get('hvac'), engineering=rooms.get('engineering');
+    const plant=box('supply-air-handler','Floor-mounted air handler and filter cabinet',hvac,[-28.96,-27.12],[8.78,9.68],
+      [hvac.floor,2.49],'survey_duct',true,.082);
+    for(const x of [-28.72,-28.36,-28.00,-27.64,-27.28]) {
+      box('air-filter-'+x,'Air handler filter drawer and handle',hvac,[x-.15,x+.15],[8.70,8.82],[1.12,2.08],
+        'survey_duct_band',false,.034);
+      box('air-filter-grip-'+x,'Raised filter drawer pull',hvac,[x-.068,x+.068],[8.64,8.71],[1.57,1.65],
+        'survey_frame',false,.019);
+    }
+    const neck=box('supply-air-handler-neck','Air handler outlet transition',hvac,[-27.86,-27.14],[8.88,9.64],[2.47,3.11],
+      'survey_duct_band',false,.084);
+    group(plant,[neck]);
+    box('return-air-handler-rise','Return air riser and inspection collar',hvac,[-28.93,-28.16],[9.08,9.66],[2.48,3.15],
+      'survey_duct_band',false,.073);
+    run('plant-return',hvac,1,[9.34,11.965],-28.55,{supports:[9.82,10.90]});
+    box('plant-return-neck','Bulkhead return takeoff above the service hatch',hvac,[-28.83,-28.27],[11.71,11.99],[1.97,3.23],
+      'survey_duct',false,.062);
+    run('plant-supply',hvac,1,[6,9.38],-27.5,{supports:[6.49,8.18]});
+    run('plant-sleeve',rooms.get('threshold-53'),1,[5.5,6],-27.5);
+    run('engineering-feed',engineering,1,[.30,5.5],-27.5,{supports:[1.04,3.72,5.10]});
+    box('engineering-duct-elbow','Supply air 90-degree elbow',engineering,[-27.74,-27.23],[-.28,.34],[2.94,3.28],
+      'survey_duct_band',false,.070);
+    run('engineering-supply',engineering,0,[-27.25,-24.2],-.04,{supports:[-26.61],diffusers:[-25.27]});
+    run('engineering-sleeve',rooms.get('threshold-9'),0,[-24.2,-24],-.04);
+    run('service-spine-supply',rooms.get('corridor_aft'),0,[-24,-10],-.04,
+      {supports:[-23.77,-20.08,-16.42,-12.76,-10.25],diffusers:[-22.96,-20.93,-17.32,-13.53,-11.46]});
+    run('spine-forward-sleeve',rooms.get('threshold-11'),0,[-10,-9.8],-.04);
+    run('forward-spine-supply',rooms.get('fwd_main'),0,[-9.8,12],-.04,
+      {supports:[-9.56,-6.12,-2.38,1.36,5.10,8.84,11.79],diffusers:[-8.44,-4.64,-.92,3.28,7.08,10.71]});
+    run('living-spine-branch',rooms.get('corridor_fore'),0,[-23.75,-10.25],-.04,
+      {supports:[-23.41,-20.43,-16.89,-13.20,-10.57],diffusers:[-22.24,-18.85,-15.16,-11.34]});
+    run('mess-supply-branch',rooms.get('galley'),1,[1.32,8.64],-18.39,
+      {supports:[1.59,4.22,7.95],diffusers:[2.75,5.24,7.33]});
   }
 
   function bayLift(roomId,shaftId,label,mesh,[cx,cy],scale=1) {

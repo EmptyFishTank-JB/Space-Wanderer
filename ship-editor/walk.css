@@ -1,0 +1,7 @@
+.asset-walk-touch {position:absolute;inset:0;pointer-events:none;z-index:2;font:11px ui-monospace,monospace}
+.asset-walk-touch[hidden] {display:none}
+.asset-walk-look {position:absolute;inset:48px 0 0 48%;pointer-events:auto;touch-action:none}
+.asset-walk-stick {position:absolute;left:12px;bottom:38px;width:94px;height:94px;display:grid;place-items:center;border:1px solid #88a69c;border-radius:50%;background:#14232a9e;pointer-events:auto;touch-action:none}
+.asset-walk-stick span {width:34px;height:34px;border-radius:50%;background:#82b5a78c}
+.asset-walk-buttons {position:absolute;bottom:42px;right:12px;display:grid;grid-template-columns:repeat(2,54px);gap:5px;pointer-events:auto}
+.asset-walk-buttons button {min-height:34px;padding:4px;color:#deede9;background:#14232ade;border:1px solid #88a69c;border-radius:4px;font:inherit}

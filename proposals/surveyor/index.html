@@ -4,6 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Surveyor Refit · Walkthrough</title>
+<link rel="stylesheet" href="../../ship-editor/walk.css">
 <style>
 :root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10161b;color:#e4e2d9}
 body{max-width:1200px;margin:auto;padding:18px}
@@ -16,6 +17,9 @@ canvas:focus-visible{outline:2px solid #aacabc}
 #place{left:1%;top:2%;letter-spacing:.07em;color:#d5dfd4}
 #prompt{bottom:3%;left:50%;translate:-50% 0;text-align:center;min-width:9rem;color:#ecc890}
 #aim{position:absolute;top:50%;left:50%;width:6px;height:6px;translate:-50% -50%;border:1px solid #e2dfc18a;border-radius:50%;pointer-events:none}
+#plan{position:absolute;left:50%;top:50%;translate:-50% -50%;width:min(75%,550px);height:auto;border:1px solid #597479}
+#plan[hidden]{display:none}
+#hints{position:absolute;left:50%;top:8%;translate:-50% 0;background:#101619df;padding:8px;text-align:center;font-size:.85rem}
 footer{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:12px 0;font-size:.86rem;color:#b7c3be}
 select,button{font:inherit;padding:.35em .65em;background:#25333a;color:#e4e2d9;border:1px solid #576a6e;border-radius:.25rem}
 #message{font-size:.85rem;color:#c0cdca}
@@ -26,11 +30,11 @@ select,button{font:inherit;padding:.35em .65em;background:#25333a;color:#e4e2d9;
 <header><h1>Surveyor Refit</h1><a href="../../ship-editor/?asset=surveyor-refit">Open in asset editor</a></header>
 <div class="stage">
   <canvas id="scene" tabindex="0" aria-label="First-person Surveyor walkthrough"></canvas>
-  <div id="place">Loading ship…</div><div id="aim" aria-hidden="true"></div>
+  <canvas id="plan" width="420" height="236" hidden aria-label="Current deck plan"></canvas><div id="hints" hidden></div><div id="place">Loading ship…</div><div id="aim" aria-hidden="true"></div>
   <div id="prompt">Click to look around</div>
 </div>
 <footer>
-  <span><b>WASD</b> walk · <b>Mouse</b> look · <b>E</b> use · <b>R / F</b> climb / descend · <b>Ctrl</b> crouch</span>
+  <span><b>WASD</b> walk · <b>Mouse</b> look · <b>E / Q</b> use or climb up / down · <b>Shift</b> run · <b>C</b> crouch · <b>P</b> plan</span>
   <label>Viewpoint <select id="viewpoint" disabled></select></label>
   <span id="message" role="status"></span>
 </footer>

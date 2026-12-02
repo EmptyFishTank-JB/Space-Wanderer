@@ -15,3 +15,16 @@ dialog{max-width:min(470px,calc(100vw - 28px));width:100%;border:1px solid #3d52
   height: auto;
   aspect-ratio: 480 / 286;
 }
+
+.stage.walking #viewport {cursor:crosshair}
+.stage.walking .axes {display:none}
+#walk-overlay {position:absolute;inset:0;pointer-events:none;font:11px ui-monospace,monospace;color:#deede9}
+.walk-location {position:absolute;top:11px;left:11px;display:flex;gap:8px;flex-wrap:wrap;align-items:center;background:#101820e8;padding:5px 7px}
+#walk-room {pointer-events:auto;width:min(175px,34cqw);padding:3px 5px;font:inherit}
+#walk-plan {position:absolute;top:50%;left:50%;translate:-50% -50%;width:min(84%,520px);height:auto;border:1px solid #667c87}
+#walk-plan[hidden] {display:none}
+.walk-crosshair {position:absolute;top:50%;left:50%;translate:-50% -50%;width:8px;height:8px;border:1px solid #e2dfc1b0;border-radius:50%}
+#walk-plan:not([hidden]) + .walk-crosshair {display:none}
+#walk-prompt,#walk-hints {position:absolute;left:50%;translate:-50% 0;max-width:94%;background:#101820ea;padding:6px 9px;text-align:center}
+#walk-prompt {bottom:12px;color:#f5cd99;width:max-content}
+#walk-hints {top:52px;width:max-content;color:#c7d5db}
