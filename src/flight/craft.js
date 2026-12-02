@@ -603,21 +603,59 @@ export function padFor(scene, c, busy = []) {
 /** Whether a craft fits the pad it's cleared for (or sits on); true with none. */
 export const fitsOwnPad = (c) => { const p = c.dock && PADS.find((q) => q.n === c.dock); return !p || fitsPad(craftSize(c), p); };
 
-/** The rover: wheels on the ground, throttle and steering, the slope tilting it. */
+/**
+ * The rover's vertical thrusters (Elite's SRV jump): held, they push it up at JET_UP m/s² more than the world pulls,
+ * while their charge lasts (JET_S seconds from full); it comes back at JET_RECHARGE of a full charge a second, times
+ * the systems' power (roverSysK). Coming down faster than LAND_HARD m/s is a hard landing.
+ */
+export const JET_S = 1.6, JET_UP = 5, JET_RECHARGE = 0.22, LAND_HARD = 7;
+/** The rover's power distributor [systems, engines, weapons] (half pips, as the ship's): the engines' share sets its top speed and pull (85% with none, 115% with all of it); the systems' the thrusters' recharge (half with none, half as much again with all). */
+export const roverEngK = (pips) => 0.85 + 0.0375 * (pips || [4, 4, 4])[1];
+export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
+/** Coasting with drive assist off: the wheels' own drag (km/s²). */
+const ROLL_DRAG = 0.0005;
+
+/**
+ * The rover: wheels on the ground, throttle and steering, the slope tilting it. Drive assist (c.assist, on unless
+ * false) holds it to the throttle's speed, up hill and down, and brakes it with the throttle off; off, the wheels only
+ * drive (never hold it back), it coasts, and the slope speeds it or slows it. input.up fires the thrusters: in the air
+ * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, and it carries on as it left the ground.
+ */
 function drive(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body) return;
-  const S = c.spec;
-  const goal = input.brake ? 0 : c.throttle > 0.02 ? c.throttle * S.vmax : c.throttle < -0.02 ? -S.rev : 0;
-  const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
-  c.speedRover += Math.sign(goal - c.speedRover) * Math.min(Math.abs(goal - c.speedRover), S.accel * dt * brake);
-  const n0 = v3.norm(c.p);
-  turn(c, n0, input.yaw * S.turn * dt * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1));
+  const S = c.spec, g = body.g || 1.6, engK = roverEngK(c.pips), vmax = S.vmax * engK, accel = S.accel * engK;
+  const n0 = v3.norm(c.p), air = (c.hop || 0) > 0;
+  // the thrusters
+  c.jet = Math.min(1, c.jet ?? 1);
+  c.jetOn = !!(input.up > 0) && c.jet > 0;
+  c.jet = c.jetOn ? Math.max(0, c.jet - dt / JET_S) : Math.min(1, c.jet + JET_RECHARGE * roverSysK(c.pips) * dt);
+  if (c.jetOn || air) {
+    c.vh = (c.vh || 0) + ((c.jetOn ? g + JET_UP : 0) - g) * dt;
+    c.hop = (c.hop || 0) + c.vh * dt;
+    if (c.hop <= 0) {
+      if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
+      c.landed = -c.vh; c.hop = 0; c.vh = 0;
+    }
+  }
+  if (!air) {
+    const goal = input.brake ? 0 : c.throttle > 0.02 ? c.throttle * vmax : c.throttle < -0.02 ? -S.rev : 0, v = c.speedRover;
+    if (c.assist !== false || input.brake) {
+      const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
+      c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
+    } else {
+      if ((goal > 0 && v < goal) || (goal < 0 && v > goal)) c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt);
+      c.speedRover -= Math.sign(c.speedRover) * Math.min(Math.abs(c.speedRover), ROLL_DRAG * dt);
+      c.speedRover -= (g / 1000) * v3.dot(c.f, n0) * dt; // (nose up hill: it slows; down: it runs on)
+      c.speedRover = Math.max(-vmax, Math.min(vmax * 1.6, c.speedRover));
+    }
+    turn(c, n0, input.yaw * S.turn * dt * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1));
+  }
   // along the ground, then down onto it
   const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
   const was = c.p;
   c.p = v3.add(c.p, v3.mul(fwd, c.speedRover * dt));
-  c.v = v3.mul(fwd, c.speedRover);
+  c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
   // the sea: the rover stops at the water's edge
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
   c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / .64) % (2 * Math.PI);
@@ -625,7 +663,8 @@ function drive(scene, c, input, dt) {
   const n = v3.norm(c.p);
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
   const ground = at(n);
-  c.p = v3.add(ground, v3.mul(n, S.clear));
+  c.p = v3.add(ground, v3.mul(n, S.clear + (c.hop || 0) / 1000));
+  if (c.hop > 0) return; // (in the air it keeps the attitude it left the ground with)
   // tilt with the slope: the ground normal from two neighbors a few meters off
   const e = 0.003, side = v3.norm(v3.cross(n, fwd));
   const a = at(v3.add(v3.mul(n, body.R), v3.mul(fwd, e))), b = at(v3.add(v3.mul(n, body.R), v3.mul(side, e)));

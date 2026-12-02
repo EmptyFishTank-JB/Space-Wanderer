@@ -456,10 +456,16 @@ means hold X, press D-down.
 | A | | target ahead (A+D-RIGHT next) | jump |
 | B | climb down (Q) | handbrake on, off | |
 | X | use, open, climb up (E) | | back aboard at the hatch |
-| LS click | run (on until you stop) | | run |
-| D-DOWN | crouch | | |
-| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship, B+D-RIGHT view, RS free look, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
+| LS click | run (on until you stop) | vertical thrusters (hold) | run |
+| D-pad | D-DOWN crouch | power: D-LEFT systems, D-UP engines, D-RIGHT weapons, D-DOWN balanced | |
+| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship (far from it: recall the ship), B+LB drive assist, B+D-RIGHT view, RS free look, X+D-LEFT/UP/DOWN/RIGHT the left, comms, role and rover panels, Y+D-LEFT galaxy map, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
 | Back, Start | (Start) pause | leave at the ship | back aboard at the hatch |
+
+The rover's buttons are Elite's SRV binds. The ones for what the Beetle hasn't got yet
+are kept for it, and each says so when pressed: RB and LB fire, X the turret, X+RB and
+X+LB the fire groups, Y+D-UP the HUD mode. The cargo scoop, the codex, the camera suite
+and jettisoning cargo are listed on the Controls screen, unbound (Elite's own buttons for
+them are the roof kit swap, help and view here).
 
 In any panel the D-pad (or a flick of the left stick) moves, A chooses, B
 goes back and the bumpers change tabs. Held, the D-pad (or the stick) moves
@@ -1157,19 +1163,20 @@ their own.
 | `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
 | `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
 | `K` | hyperspace jump only (again to cancel the charge) | |
-| `B` | request docking: the station (within 8 km), or the settlement below; the skiff: dock under the ship's bay | stow, at the ship's lift |
+| `B` | request docking: the station (within 8 km), or the settlement below; the skiff: dock under the ship's bay | stow, at the ship's lift; farther than 300 m from it, twice: recall the ship, which lifts off and sets down beside you |
 | `Y` | the docking computer: while it's flying, take over; after that, hand it back; otherwise on or off | |
 | `T`, right-click | target whatever is nearest the middle of the view: a world, the star, the station, a ship, a canister | the same |
 | `G`, `Shift`+`G` | next, previous target | next target |
 | `H` | the highest threat | |
-| `5` `6` `7` `8` | power to systems, engines, weapons; balanced. Systems speed the shields' recharge, engines the top speed and the boost's recharge, weapons the guns' | |
+| `5` `6` `7` `8` | power to systems, engines, weapons; balanced. Systems speed the shields' recharge, engines the top speed and the boost's recharge, weapons the guns' | the same: engines its top speed, systems the thrusters' recharge (no weapons yet) |
+| `R` | (thrust up) | vertical thrusters, held: a hop, or over a low-gravity world a long jump, as long as their charge lasts (THRUSTERS on the HUD) |
 | `PageUp`, `PageDown` | the scanner's range | |
 | `U` | free look (again to look ahead) | |
 | `1`, `2`, `3` | the left panel, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
-| `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's |
-| `M` | the comms panel: every message heard this flight, with the ship's clock and who said it (↑ ↓ scroll) | |
-| `Shift`+`C` | the role panel: HELM (launch, a pad, the docking computer, the gear, the scoop, the lights, deploying or recalling the rover, leaving the seat), CREW (who's signed on, aboard or waiting, and what each does), VEHICLES (the skiff and the rover, in the bay or out and how far; the rover's kits, swapped with left and right) | |
-| `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | the same |
+| `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's; the rover's: its own status (kits, speed, assist, thrusters, pips, the ship's distance and bearing), and the ship's tabs to look at |
+| `M` | the comms panel: every message heard this flight, with the ship's clock and who said it (↑ ↓ scroll) | (`Enter`) the same |
+| `Shift`+`C` | the role panel: HELM (launch, a pad, the docking computer, the gear, the scoop, the lights, deploying or recalling the rover, leaving the seat), CREW (who's signed on, aboard or waiting, and what each does), VEHICLES (the skiff and the rover, in the bay or out and how far; the rover's kits, swapped with left and right) | the same, at VEHICLES, to look at |
+| `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | drive assist on, off: on, it holds the speed you set up hill and down and brakes off the throttle; off, it coasts and runs away down hill |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
 | `N` | the next fire group: A the lasers, B the mining laser (if one's fitted) | |

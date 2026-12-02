@@ -98,9 +98,11 @@ Their buttons are on the Controls screen already where noted; pressing them says
       HUD combat and analysis modes; the codex; a fighter bay and its eight orders; multicrew (its mode and fire).
 - [ ] **Cameras:** the camera suite (vanity cameras on the numpad, scrolling between them), the free camera (move,
       roll, speed, rotation lock, fixed to the ship or the world, zoom, depth of field) and photo mode.
-- [ ] **The rover:** drive assist, the jump thrusters, the turret (its mode and aim), its weapons and fire groups,
-      the power distributor, the cargo scoop, recalling or dismissing the ship, the comms, role and right panels,
-      the galaxy map from the rover, the codex and HUD modes.
+- [x] **The rover:** drive assist, the jump thrusters, the power distributor, recalling the ship, the comms, role
+      and right panels, the galaxy map from the rover. *(done, untested)*
+- [ ] **The rover:** the turret (its mode and aim) and a weapon for it, fire groups, the cargo scoop (and things on
+      the ground to scoop), dismissing the ship to orbit, the codex, HUD modes, the camera suite, jettisoning
+      cargo, and pitch and roll in the air on the left stick.
 - [ ] **On foot:** melee, aiming down the sights, the item, emote and utility wheels, picking a weapon by slot and
       holstering, the previous grenade type, the flashlight, the suit's shield on and off, energy cells, the tools
       (energy link, profile analyser, genetic sampler) and their modes, the mission help panel, the access panel,
