@@ -1,8 +1,9 @@
 // Trailglass cab instrumentation at the game's native 320 × 180 resolution.
 import { text } from '../render/gfx.js';
 
-export const ROVER_EYE = [0.84, 0, 1.06];
-export const ROVER_REAR_LENS = [-3.26, 0, .39];
+// (the Trailglass Beetle's: its driver's eye under the canopy, models.js beetleDrivingPosition; its rear camera housing)
+export const ROVER_EYE = [-0.64, 0, 2.61];
+export const ROVER_REAR_LENS = [-3.52, 0, .30];
 export const ROVER_UTILITIES = {
   survey: 'Lift survey antenna',
   worklight: 'Roof work light',

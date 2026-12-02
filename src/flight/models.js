@@ -483,6 +483,20 @@ export const beetleDrivingPosition = {
   stepStarboard: [beetleStep.centerX, beetleStep.centerY, beetleStep.top + .85],
 };
 
+/** The Beetle as the game drives it: its body with its roof kit, and its rear kit set on the deck socket. Cached. */
+const beetleCache = new Map();
+export function beetleMesh(utility = 'survey', kit = 'empty') {
+  const key = `${utility}:${kit}`;
+  if (beetleCache.has(key)) return beetleCache.get(key);
+  const out = [...roverMesh(utility, 'beetle')];
+  if (kit && kit !== 'empty' && beetlePayloadKits[kit]) {
+    const [ox, oy, oz] = beetlePayloadSocket;
+    for (const f of beetlePayloadMesh(kit)) out.push({ ...f, pts: f.pts.map(([x, y, z]) => [x + ox, y + oy, z + oz]), tag: f.tag || 'beetleKit' });
+  }
+  beetleCache.set(key, out);
+  return out;
+}
+
 /** Independent kits. Their origin is the contact plane at the rear deck socket. */
 export function beetlePayloadMesh(kit) {
   const out = [];

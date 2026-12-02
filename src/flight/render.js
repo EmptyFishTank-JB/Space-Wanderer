@@ -14,7 +14,7 @@ import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, lin
 import { FOCAL as FOCAL0, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
-import { stationMesh, skiffMesh, roverMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
+import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
@@ -34,7 +34,7 @@ const COMPANION_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255]
 const exCache = new WeakMap(), castCache = new WeakMap();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
 function castTris(m) {
-  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh(m.roverUtility) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
+  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
   if (!mesh) return null;
   let t = castCache.get(mesh);
   if (t) return t;
@@ -1009,7 +1009,7 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? roverMesh(m.roverUtility) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;

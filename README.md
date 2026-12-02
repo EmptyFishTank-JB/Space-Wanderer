@@ -136,7 +136,7 @@ either way.
 
 Walk up to the helm on the bridge and press `E` to take it. Or go down to the
 flyer bay and board the skiff, or, once the ship is down on a world, to the
-rover bay and take the rover out. The flight starts where the ship really is
+rover bay and take the rover out (or send it out from the helm: below). The flight starts where the ship really is
 in its system at that moment, and the system is there at its real scale: the
 star and every planet and moon are spheres of their true size at their true
 distance, moving along their orbits and turning on their axes, textured fixed
@@ -661,6 +661,26 @@ The ship's messages (what a button did, what just happened) show in the upper
 left, under where you are, clear of the middle of the view; the flags go on
 below them.
 
+**The Trailglass Beetle** is the survey ship's rover (the Courser's too): a raised six-wheeled
+SRV under a glass canopy. It carries a roof kit (the lift survey antenna, which points you
+home with the lift's distance and bearing, or a work light) and a rear kit on the deck
+behind the canopy, each weighing on its handling:
+
+| Rear kit | What it does |
+|---|---|
+| Bare deck | nothing: the Beetle at its quickest |
+| Cargo pallet | stopped on solid ground, gathers surface minerals (twice as fast with geological signals), up to 2 t |
+| Passenger pod | two of your crew ride along (shown on the HUD); an engineer among them mends the rover |
+| Xeno-biology lab | stopped on a world with biological signals, takes samples of its life, up to 4 |
+
+What the pallet or the lab gathered goes into the hold when the rover is stowed (what
+won't fit stays on its deck for next time), to sell at a market. The kits are swapped
+while the rover is up its lift: at the rover bay's console (`Q`), or from the helm on
+the role panel's VEHICLES tab (left and right on the kit). The roof kit also swaps at the
+lift while driving (`M`). With the ship landed, the rover goes out from the helm too:
+the role panel's HELM or VEHICLES tab, Enter; it drives itself back up its lift from
+there, and stowed, you're back at the helm.
+
 **The dashboard** (a ship, in the cockpit and the chase view; the rover too, its speed over the ground on the arc, its own hologram and no shield rings, the roof kit's word among the flags): the
 instruments sit along the foot of the view on a dark band, as a ship's
 console has them. In the middle is the radar. Each contact stands on a stem
@@ -1141,7 +1161,7 @@ their own.
 | `1`, `2`, `3` | the left panel, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
 | `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's |
 | `M` | the comms panel: every message heard this flight, with the ship's clock and who said it (↑ ↓ scroll) | |
-| `Shift`+`C` | the role panel: HELM (launch, a pad, the docking computer, the gear, the scoop, the lights, leaving the seat), CREW (who's signed on, aboard or waiting, and what each does), VEHICLES (the skiff and the rover, in the bay or out and how far) | |
+| `Shift`+`C` | the role panel: HELM (launch, a pad, the docking computer, the gear, the scoop, the lights, deploying or recalling the rover, leaving the seat), CREW (who's signed on, aboard or waiting, and what each does), VEHICLES (the skiff and the rover, in the bay or out and how far; the rover's kits, swapped with left and right) | |
 | `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | the same |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |

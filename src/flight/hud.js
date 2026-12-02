@@ -697,6 +697,7 @@ export function drawHud(ctx, o) {
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
   if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
   if (o.roverLine) flags.push([o.roverLine, GREEN]);
+  if (o.roverKitLine) flags.push([o.roverKitLine, /FULL/.test(o.roverKitLine) ? AMBER : GREEN]);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + msgH + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + msgH + i * 9, col); });
   // fuel and hull
   let by0 = 22 + msgH + flags.length * 9;

@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES } from '../flight/world3d.js';
-import { makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
+import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
@@ -62,7 +62,8 @@ import { getSystem } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
-import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, roverMesh } from '../flight/models.js';
+import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
+import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
 import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
 import { say } from '../aliens/speech.js';
@@ -269,6 +270,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     s.sky = skyFor(s.seed, s.scene.sys, data.space);
     s.ship.type = s.ship.type || activeShip(profile).type;
     applyShip(s.ship);
+    if (s.rover) s.rover.spec = beetleSpec(s.rover.spec, s.rover.roverKit); // (the Beetle's handling with what's on its deck)
     session = s;
     // a clearance (or a pad) this ship doesn't fit, kept from before the pads had sizes: asked for again, or moved
     if (!fitsOwnPad(s.ship)) { if (s.ship.mode === 'docked') placeOnPad(s.scene, s.ship, (padFor(s.scene, s.ship) || PADS[0]).n); else s.ship.dock = null; }
@@ -577,12 +579,63 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const r = makeCraft('rover', [0, 0, 0]);
     const P = liftPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
     placeOnGround(session.scene, r, body.id, n, sh.f);
-    r.roverUtility = roverUtility(sh.roverUtility);
+    beetleFit(r);
     session.rover = r;
     session.look = null;
+    panel = null;
     flying = 'rover';
     helpUntil = now() + 8;
-    say('The lift sets the rover down on the ground', 3);
+    say(`The lift sets the ${BEETLE_NAME} down on the ground: ${BEETLE_KITS[r.roverKit].name.toLowerCase()} on its deck`, 3);
+  }
+  /**
+   * The Beetle as the ship has it fitted (beetle.js): its roof kit and its rear kit, the handling that goes with what's on
+   * its deck, what it's gathered, and the crew riding in a passenger pod.
+   */
+  function beetleFit(r) {
+    const sh = session.ship;
+    r.roverUtility = roofOf(sh.roverUtility); r.roverKit = beetleKit(sh.roverKit);
+    r.spec = beetleSpec(SPEC.rover, r.roverKit);
+    r.samples = sh.beetleLeft || 0; sh.beetleLeft = 0; // (what wouldn't fit in the hold last time, still on its deck)
+    r.crewAlong = r.roverKit === 'passenger' ? aboard(profile, shipType().id).slice(0, BEETLE_KITS.passenger.seats).map((x) => ({ name: x.name, role: x.role, skill: x.skill })) : [];
+  }
+  /** The Beetle's rear kit at work, for the HUD's flags: how full the pallet or lab is and why it isn't gathering; who's riding in the pod. */
+  function beetleLine(r) {
+    const k = beetleKit(r.roverKit), K = BEETLE_KITS[k];
+    if (K.item) { const n = (r.samples || 0); return `${K.name.toUpperCase()} ${n >= K.cap ? 'FULL' : `${n.toFixed(1)}/${K.cap}`}${r.gatherWhy && r.gatherWhy !== 'full' ? ` · ${r.gatherWhy === 'moving' ? 'STOP TO GATHER' : r.gatherWhy.toUpperCase()}` : r.gatherRate > 0 ? ' · GATHERING' : ''}`; }
+    if (k === 'passenger') return `POD: ${(r.crewAlong || []).length ? r.crewAlong.map((x) => x.name.toUpperCase()).join(', ') : 'EMPTY'}`;
+    return null;
+  }
+  /** Swap the Beetle's rear kit (or its roof kit) aboard: only while it's up its lift. */
+  function swapBeetle(which, dir = 1) {
+    const sh = session.ship;
+    if (session.rover) return say('The rover is out: swap its kit once it\'s back up its lift', 2);
+    if (which === 'roof') { sh.roverUtility = nextRoof(sh.roverUtility, dir); sound.play('clamp'); save(); return say(`Roof kit fitted: ${ROVER_UTILITIES[roofOf(sh.roverUtility)]}`, 2); }
+    sh.roverKit = nextKit(sh.roverKit, dir); sound.play('clamp'); save();
+    return say(`Rear kit fitted: ${BEETLE_KITS[beetleKit(sh.roverKit)].name}`, 2);
+  }
+  /** The Beetle at work, each frame it's out: its pallet or lab gathering while it stands still; an engineer riding in its pod mending it. */
+  function roverWork(dt) {
+    const r = session.rover;
+    if (!r) return;
+    const sc = session.scene, body = r.fr.kind === 'spin' ? sc.byId[r.fr.id] : null, K = BEETLE_KITS[beetleKit(r.roverKit)];
+    const world = body && { solid: solid(body), geo: (body.b && body.b.signals && body.b.signals.geo) || 0, bio: (body.b && body.b.signals && body.b.signals.bio) || 0 };
+    const was = r.samples || 0, g = gatherStep(r.roverKit, was, dt, { world, speed: Math.abs(r.speedRover || 0) });
+    r.samples = g.have; r.gatherRate = g.rate; r.gatherWhy = g.why;
+    if (K.item && Math.floor(g.have + 1e-9) > Math.floor(was + 1e-9)) { sound.play('scoop'); say(`${K.item.name}: ${Math.floor(g.have + 1e-9)} of ${K.cap} aboard the rover`, 2); }
+    const eng = (r.crewAlong || []).find((x) => x.role === 'engineer');
+    if (eng && r.hull !== undefined && r.hull < 1) r.hull = Math.min(1, r.hull + (0.0006 + 0.0003 * (eng.skill || 0)) * dt);
+  }
+  /** What the Beetle brought home, into the hold as it goes up its lift (what won't fit stays aboard it, for next time). */
+  function unloadBeetle(r) {
+    const K = BEETLE_KITS[beetleKit(r.roverKit)];
+    if (!K.item || !(r.samples >= 1)) return;
+    profile.cargo = profile.cargo || [];
+    const u = unload(r.roverKit, r.samples, cargoMax() - profile.cargo.length);
+    profile.cargo.push(...u.items);
+    if (u.items.length) comm('Rover bay', `${u.items.length} t of ${K.item.name.toLowerCase()} unloaded into the hold${u.left >= 1 ? `; ${Math.floor(u.left)} t more wouldn't fit` : ''}.`);
+    else comm('Rover bay', `The hold is full: the ${K.item.name.toLowerCase()} stay on the rover's ${K.name.toLowerCase()}.`);
+    session.ship.beetleLeft = u.left;
+    save();
   }
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
   const interiorName = () => `shipint:${shipType().id}`;
@@ -690,6 +743,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sp.roverbay && near(sp.roverbay, 2.6) && sh) {
       if (session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself home and up its lift', 3); } });
       else out.push({ key: 'E', label: 'BOARD THE ROVER', run: () => boardRover(s) });
+      if (!session.rover) out.push({ key: 'Q', label: `REAR KIT: ${BEETLE_KITS[beetleKit(sh.roverKit)].name.toUpperCase()} (SWAP)`, run: () => { swapBeetle('kit'); walk.say(`Rear kit: ${BEETLE_KITS[beetleKit(sh.roverKit)].name}`, 2.5); } });
     }
     return out;
   }
@@ -845,8 +899,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     walk.say(why || 'Back aboard: the outer hatch cycles shut behind you', 3);
   }
   function stow(kind) {
+    if (kind === 'rover' && session.rover) unloadBeetle(session.rover);
     session[kind] = null;
     flying = null; panel = null;
+    // sent out from the helm: back to the helm when it's up its lift
+    if (kind === 'rover' && session.roverFromHelm) {
+      session.roverFromHelm = false;
+      if (!survey()) enterInterior('seat');
+      flying = 'ship'; seatWalker();
+      return say(`The ${BEETLE_NAME} is back up its lift: you're at the helm`, 3);
+    }
     if (!survey()) { enterInterior(kind === 'rover' ? 'roverbay' : 'seat'); walk.say(kind === 'rover' ? 'The rover is back up its lift' : 'Back aboard', 3); return; }
     const room = kind === 'skiff' ? 'flyerbay' : 'roverbay', at = kind === 'skiff' ? SKIFF_AT : ROVER_AT;
     const r = world.rooms[room];
@@ -909,6 +971,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
       if (session && session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself back and up its lift', 3); } });
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' ? 'BOARD THE ROVER' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
+      // the bay's console: the Beetle's rear kit swapped while it's up its lift
+      if (session && !session.rover) out.push({ key: 'Q', label: `REAR KIT: ${BEETLE_KITS[beetleKit(session.ship.roverKit)].name.toUpperCase()} (SWAP)`, run: () => { swapBeetle('kit'); walk.say(`Rear kit: ${BEETLE_KITS[beetleKit(session.ship.roverKit)].name}`, 2.5); } });
     }
     return out;
   };
@@ -1447,6 +1511,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.fuel < 0.2 && !session.lowFuel) { session.lowFuel = true; comm('you', `Fuel low: ${Math.round(sh.fuel * 100)}%. Refuel at a port`); }
     if (sh.fuel >= 0.2) session.lowFuel = false;
     combat(dt);
+    roverWork(dt);
     minerBeams();
     traffic();
     // arriving at a port, and leaving one
@@ -2355,7 +2420,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       // (its burn: only in normal space, as hard as its drives push)
       const burning = c.mode === 'normal' && kind !== 'rover';
       out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
-        ...(kind === 'rover' ? { roverUtility: c.roverUtility, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights } : {}),
+        ...(kind === 'rover' ? { roverUtility: c.roverUtility, roverKit: c.roverKit, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights } : {}),
         ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
     }
     for (const f of session.fighters) {
@@ -2546,7 +2611,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
     }
-    if (c.kind === 'rover') { o.holo = holoOf('own:rover', roverMesh()); o.roverLine = roverStatus(c, roverLift(c)); } // (the rover's dashboard has its hologram too)
+    if (c.kind === 'rover') { o.holo = holoOf(`own:rover:${beetleKit(c.roverKit)}`, beetleMesh(roofOf(c.roverUtility), beetleKit(c.roverKit))); o.roverLine = roverStatus(c, roverLift(c)); o.roverKitLine = beetleLine(c); } // (the rover's dashboard has its hologram too)
     if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
     if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
@@ -3164,6 +3229,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       { id: 'gear', label: 'Landing gear', value: c.gear ? 'down' : 'up', on: !!c.gear },
       { id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch },
       { id: 'lights', label: 'Ship lights', value: c.lights ? 'on' : 'off', on: !!c.lights },
+      // the rover out from here, without walking down to it (and back up its lift)
+      ...(survey() || shipType().roverAt ? [{ id: 'roverOut', label: session.rover ? `Recall the ${BEETLE_NAME}` : `Deploy the ${BEETLE_NAME}`, value: session.rover ? 'out' : c.mode === 'landed' && c.fr.kind === 'spin' ? 'ready' : 'land first', on: null, off: !session.rover && !(c.mode === 'landed' && c.fr.kind === 'spin') }] : []),
       { id: 'leave', label: down ? 'Leave the seat' : 'Leave the seat (the ship holds)', value: '', on: null },
     ];
     const berths = BERTHS[shipType().id] ?? 0;
@@ -3172,14 +3239,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (survey()) {
       const k = session.skiff, r = session.rover;
       vehicles.push({ name: 'Skiff', out: !!k, where: k ? `out, ${fmtDist(v3.len(v3.sub(W(k).p, W(c).p)))}` : 'in the bay', text: k ? 'Out flying: bring it back under the ship and dock it at the bay.' : 'In the bay below the deck: walk down to it and take it out (the ship in normal space).' });
-      vehicles.push({ name: 'Rover', out: !!r, where: r ? `out, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : 'in the bay', text: r ? 'Out on the ground: drive it back to the lift to stow it.' : 'On its lift: with the ship down on a world, walk to the lift and drive it out.' });
+      vehicles.push(...beetleRows(r, c));
     } else if (shipType().roverAt) {
       const r = session.rover;
-      vehicles.push({ name: 'Rover', out: !!r, where: r ? `out, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : 'in the bay', text: r ? 'Out on the ground: drive it back to the lift to stow it.' : 'In its bay: with the ship down on a world, walk to it and drive it out.' });
+      vehicles.push(...beetleRows(r, c));
     }
     const tab = ROLE_TABS[panel.tab || 0];
-    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'HELM' ? `${L('menu.choose')} DO IT  ` : ''}${L('menu.back')} CLOSE` : `Q/E TABS  ${tab === 'HELM' ? 'ENTER DO IT  ' : ''}SHIFT+C CLOSE`;
+    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'HELM' ? `${L('menu.choose')} DO IT  ` : tab === 'VEHICLES' ? `${L('menu.choose')} OUT, BACK  D-PAD LEFT/RIGHT SWAP  ` : ''}${L('menu.back')} CLOSE` : `Q/E TABS  ${tab === 'HELM' ? 'ENTER DO IT  ' : tab === 'VEHICLES' ? 'ENTER OUT, BACK  LEFT/RIGHT SWAP  ' : ''}SHIFT+C CLOSE`;
     return { helm, crew, berths, vehicles, hint };
+  }
+  /** The Beetle's rows on the role panel: the rover itself (Enter: out, or back), its rear kit and its roof kit (left, right or Enter: swap, while it's up its lift). */
+  function beetleRows(r, c) {
+    const landed = c.mode === 'landed' && c.fr.kind === 'spin', K = BEETLE_KITS[beetleKit(c.roverKit)];
+    return [
+      { id: 'roverOut', name: BEETLE_NAME, out: !!r, where: r ? `out, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : landed ? 'ready: enter' : 'on its lift', text: r ? 'Out on the ground. Enter recalls it: it drives itself home and up its lift.' : landed ? 'On its lift. Enter deploys it: the lift sets it down and you drive it from here.' : 'On its lift: land on a world to deploy it (from here, or at its lift).' },
+      { id: 'roverKit', name: 'Rear kit', out: false, where: K.name, text: `${K.text} ${r ? 'Swapped once the rover is back up its lift.' : 'Left, right or Enter: swap it.'}` },
+      { id: 'roverRoof', name: 'Roof kit', out: false, where: ROVER_UTILITIES[roofOf(c.roverUtility)], text: `The lift survey antenna (it points you home, with the lift's distance and bearing) or a roof work light for the dark. ${r ? 'Swapped once the rover is back, or at the lift.' : 'Left, right or Enter: swap it.'}` },
+    ];
   }
   function rightData() {
     const c = session.ship, sc = session.scene, mods = shipModules(profile, c, shipType()), P = powerUse(mods, shipType().plant), L = labelOf;
@@ -3391,7 +3467,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
       else if (k === 'Escape') panel = null;
+      else if ((k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'VEHICLES') {
+        // the Beetle from the helm: out or back; its kits swapped
+        const dir = k === 'ArrowLeft' ? -1 : 1;
+        if (it.id === 'roverOut' && k === 'Enter') command('roverOut');
+        else if (it.id === 'roverKit') swapBeetle('kit', dir);
+        else if (it.id === 'roverRoof') swapBeetle('roof', dir);
+      }
       else if (k === 'Enter' && it && ROLE_TABS[t] === 'HELM') {
+        if (it.off && it.id === 'roverOut') return say(`Land on a world to deploy the ${BEETLE_NAME}`, 2);
         if (it.off) return say(it.id === 'launch' ? 'Already flying: launch is for leaving a pad or the ground' : it.id === 'dock' && session.ship.mode === 'docked' ? 'Docked already' : 'Too far to request docking: come within 8 km of the station, or near the settlement', 2);
         const id = it.id;
         if (id === 'launch' || id === 'leave') panel = null;
@@ -4064,6 +4148,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'radarUp': case 'radarDown': session.radarK = Math.max(0.25, Math.min(4, (session.radarK || 1) * (cmd === 'radarUp' ? 2 : 0.5))); return say(`Scanner range ${Math.round(8 * session.radarK)} km`, 1.2);
       case 'pipSys': case 'pipEng': case 'pipWep': if (!ship) return; addPip(c, { pipSys: 0, pipEng: 1, pipWep: 2 }[cmd]); sound.play('beep', { k: 0.5 }); return;
       case 'pipReset': if (!ship) return; c.pips = [4, 4, 4]; sound.play('beep', { k: 0.5 }); return;
+      case 'roverOut': {
+        // the Beetle out (or back) from wherever you are aboard: the lift does it, you take the wheel
+        if (!survey() && !shipType().roverAt) return say('No rover in this ship', 1.6);
+        if (session.rover) { stow('rover'); return say(`The ${BEETLE_NAME} drives itself home and up its lift`, 3); }
+        if (session.ship.mode !== 'landed' || session.ship.fr.kind !== 'spin') return say(`Land on a world to deploy the ${BEETLE_NAME}`, 2);
+        session.roverFromHelm = flying === 'ship'; // (stowed again, you're back at the helm)
+        return boardRover();
+      }
       case 'roverUtility': {
         if (c.kind !== 'rover') return;
         if (!roverLift(c).canSwap) return say('Stop within 12 m of the lift to swap the roof kit', 2.5);

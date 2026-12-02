@@ -22,7 +22,7 @@ export const C_KMS = 299792.458;
 export const SPEC = {
   ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
   skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
-  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.3, 1.9, 1.73], boxC: [0, 0, 0.42], clear: 0.0013, name: 'the Trailglass' },
+  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.45, 2.05, 2.22], boxC: [-0.15, 0, 0.92], clear: 0.0013, name: 'the Trailglass Beetle' }, // (the Beetle: models.js beetleMesh)
   suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
 };
 export const CHARGE_S = 4;
