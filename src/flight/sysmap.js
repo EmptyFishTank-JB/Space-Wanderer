@@ -540,7 +540,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id);
   const sts = stationsOf(scene).filter((x) => x.host === b.id);
   const bases = scene.bases.filter((x) => x.bodyId === b.id);
-  const far = Math.max(1.6, ...moons.map((m) => v3.len(v3.sub(m.c, b.c)) / b.R), st ? v3.len(st.off) / b.R : 1);
+  const far = Math.max(1.6, ...moons.map((m) => v3.len(v3.sub(m.c, b.c)) / b.R), ...sts.map((st) => v3.len(st.off) / b.R));
   // (true to scale out to the rings' edge, where it has rings, so they're as wide as they are; beyond, a log of it)
   const RG = b.rings ? ringGeom(b.b || b, map.texSeed) : null, K0 = RG ? RG.outer + 0.05 : 1;
   const squeeze = (k) => (k <= K0 ? Math.max(1, k) : K0 + 0.55 * Math.log(k / K0));
