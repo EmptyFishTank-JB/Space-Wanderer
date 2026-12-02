@@ -774,3 +774,152 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   text(ctx, sep(map.hint || 'UP/DOWN SELECT  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)'), 4, H - 8, DIM);
   return items;
 }
+
+// ───────── the third view: the system in 3D, to scale ─────────
+const AU_KM = 149597870.7;
+/**
+ * The system as it is, to scale: every world and moon where it is now and as big as it is, the worlds' orbits in the
+ * system's plane and the moons' in their own tilted ones, seen from a camera turned round the pick that eases across
+ * to it as the pick changes (ui.o3: { yaw, pitch, dist (km) }; drag, the keys or the sticks turn it, the wheel or the
+ * triggers bring it in and out). A world too small to see from here is a dot; near enough, its ball, rings and all.
+ * map, ui (sel) and the return (the items, each left with its place on screen) as drawOrrery's.
+ */
+export function drawOrrery3d(ctx, map, ui, target, size = null) {
+  const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320, MW = W - 108;
+  const { scene } = map, t = map.t || 0, seed = map.texSeed;
+  rect(ctx, [2, 4, 8], 0, 0, W, H, 0.96);
+  // the items, in the orrery's order: the star, then each world (nearest first) with its moons and its ports
+  const planets = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star').sort((a, b) => v3.len(a.c) - v3.len(b.c));
+  const items = [{ id: 'star', name: scene.star.name, b: scene.star, kind: 'star', p: scene.star.c, R: scene.star.R }];
+  const portsOf = (b) => {
+    if (scene.station && scene.station.host === b.id) items.push({ id: 'station', name: scene.station.name, port: true, kind: 'station', p: scene.station.c, R: 0.5, host: b });
+    for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, kind: 'settlement', p: v3.add(b.c, v3.mul(rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), b.R + (base.h || 0))), R: 0.1, host: b, nb: base.nb });
+  };
+  for (const b of planets) {
+    items.push({ id: b.id, name: b.name, b, kind: 'planet', p: b.c, R: b.R });
+    portsOf(b);
+    for (const m of scene.bodies.filter((x) => x.b && x.b.parent === b.id).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)))) {
+      items.push({ id: m.id, name: m.name, b: m, moonOf: b, kind: 'moon', p: m.c, R: m.R });
+      portsOf(m);
+    }
+  }
+  ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
+  const sel = items[ui.sel];
+  // the camera: round the pick, easing across to it; in to a few of its radii, out past the farthest world
+  const far = Math.max(scene.star.R * 20, ...planets.map((b) => v3.len(b.c)));
+  const o3 = ui.o3 || (ui.o3 = { yaw: 0.5, pitch: 0.6, dist: far * 2.4 });
+  const dt = Math.max(0, Math.min(0.1, t - (o3.t ?? t))); o3.t = t;
+  const goal = sel ? sel.p : [0, 0, 0];
+  if (!o3.at) o3.at = goal.slice();
+  const ease = 1 - Math.exp(-dt * 5);
+  o3.at = o3.at.map((v, i) => v + (goal[i] - v) * ease);
+  o3.minD = Math.max(sel && sel.b ? sel.R * 2.6 : 400, 40); o3.maxD = far * 6;
+  o3.dist = Math.max(o3.minD, Math.min(o3.maxD, o3.dist));
+  o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch));
+  const cp = Math.cos(o3.pitch), o = [cp * Math.sin(o3.yaw), -cp * Math.cos(o3.yaw), Math.sin(o3.pitch)];
+  const C = v3.add(o3.at, v3.mul(o, o3.dist)), f = v3.mul(o, -1), r = v3.norm(v3.cross(f, [0, 0, 1])), u = v3.cross(r, f);
+  const cx = Math.round(MW / 2), cy = Math.round((H - 14) / 2) + 8, FOC = H * 0.95;
+  const proj = (p) => { const d = v3.sub(p, C), z = v3.dot(d, f); if (z <= o3.dist * 1e-3) return null; const s = FOC / z; return { x: cx + v3.dot(d, r) * s, y: cy - v3.dot(d, u) * s, z, s }; };
+  const onScreen = (q, m = 0) => q && q.x > -m && q.x < MW + m && q.y > 14 - m && q.y < H - 18 + m;
+  const loop = (pt, n, c, a) => { let prev = null; for (let i = 0; i <= n; i++) { const q = proj(pt(i / n)); if (q && prev && (onScreen(q, 40) || onScreen(prev, 40))) line(ctx, c, prev.x, prev.y, q.x, q.y, a); prev = q; } };
+  ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
+  // the system's plane: rings a round number of AU out, for the scale
+  for (const au of [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200]) {
+    const rad = au * AU_KM;
+    if (rad < far * 0.06 || rad > far * 1.6) continue;
+    loop((k) => [Math.cos(k * Math.PI * 2) * rad, Math.sin(k * Math.PI * 2) * rad, 0], 96, [60, 80, 100], 0.16);
+    const q = proj([0, -rad, 0]);
+    if (onScreen(q)) text(ctx, `${au} AU`, Math.round(q.x) + 2, Math.round(q.y) + 1, [70, 90, 110], 0.6);
+  }
+  // the orbits: the worlds' round the star; the moons' in their tilted planes, where they're big enough to see
+  for (const b of planets) {
+    const rad = Math.hypot(b.c[0], b.c[1]), on = (sel && (sel.id === b.id || (sel.moonOf && sel.moonOf.id === b.id))) || target === b.id;
+    loop((k) => [Math.cos(k * Math.PI * 2) * rad, Math.sin(k * Math.PI * 2) * rad, 0], 160, on ? [110, 160, 190] : [60, 100, 120], on ? 0.7 : 0.4);
+  }
+  for (const it of items) {
+    if (it.kind !== 'moon' || !it.b.orbit) continue;
+    const P = it.moonOf, qp = proj(P.c);
+    if (!qp || v3.len(v3.sub(it.p, P.c)) * qp.s < 5) continue;
+    const q0 = it.b.b.phase0 + (2 * Math.PI * (scene.mt || 0)) / it.b.b.period;
+    loop((k) => v3.add(P.c, orbitOffset(it.b, 0, q0 + k * Math.PI * 2)), 96, sel === it || target === it.id ? [140, 210, 235] : [70, 140, 170], 0.5);
+    loop((k) => v3.add(P.c, orbitOffset(it.b, 0, q0 + k * 0.55)), 12, [150, 225, 245], 0.85);
+  }
+  // the bodies, far to near: a ball (rings and all) where it's big enough, else a dot; the ports by their worlds
+  const draws = [];
+  for (const it of items) {
+    const q = proj(it.p);
+    it.at = null;
+    if (!q || !onScreen(q, 200)) continue;
+    const rp = it.R * q.s;
+    it.at = [q.x, q.y]; it.r = Math.max(2, Math.min(40, rp)); it.rp = rp;
+    draws.push({ z: q.z, it, q, rp });
+  }
+  draws.sort((a, b) => b.z - a.z);
+  const labels = [];
+  for (const { it, q, rp } of draws) {
+    const x = Math.round(q.x), y = Math.round(q.y);
+    if (it.kind === 'star') {
+      const rr = Math.max(2, Math.min(150, Math.round(rp)));
+      ctx.globalCompositeOperation = 'lighter';
+      for (let g = 4; g > 0; g--) rect(ctx, hex(scene.star.b.color || '#ffffff'), x - rr - g * 2, y - rr - g * 2, (rr + g * 2) * 2 + 1, (rr + g * 2) * 2 + 1, 0.04);
+      ctx.globalCompositeOperation = 'source-over';
+      const cv = paintStar(scene.star, rr, t);
+      ctx.drawImage(cv, x - rr, y - rr);
+      labels.push([shortName(scene.sys.name, it.name).toUpperCase() || 'STAR', x + rr + 3, y - 3, [230, 220, 170]]);
+      continue;
+    }
+    if (it.port) {
+      // a station once it stands apart from its world; a settlement on the near face of a world big enough to show it
+      const hq = proj(it.host.c), apart = hq ? Math.hypot(hq.x - q.x, hq.y - q.y) : 0, hr = hq ? it.host.R * hq.s : 0;
+      if (it.kind === 'station' && apart > Math.max(6, hr + 4)) { portIcon(ctx, x, y, PORT_C, 1, scene.station.type); if (apart > 20) labels.push([String(it.name).toUpperCase().slice(0, 18), x + 6, y - 2, [190, 200, 196]]); }
+      else if (it.kind === 'settlement' && hr > 10 && v3.dot(v3.norm(v3.sub(it.p, it.host.c)), v3.norm(v3.sub(C, it.host.c))) > 0.1) { roof(ctx, x, y - 4); labels.push([String(it.name).toUpperCase().slice(0, 18), x + 8, y - 6, SETTLE_C]); }
+      else it.at = null;
+      continue;
+    }
+    const b = it.b;
+    if (rp >= 2.5) {
+      const rr = Math.min(160, Math.round(rp)), fb = v3.norm(v3.sub(it.p, C)), rb = v3.norm(v3.cross(fb, [0, 0, 1])), view = { r: rb, u: v3.cross(rb, fb), f: fb };
+      const light = v3.mul(it.p, -1), key = `${seed}:${rr}:o3:${fb.map((v) => v.toFixed(2)).join(',')}:${(b.spin || 0).toFixed(2)}`, one = (v) => v;
+      const sheet = (front) => { if (!b.rings) return; const R = paintRings(b, seed, rr, view, light, one, one, front, `${key}:r`); ctx.drawImage(R.canvas, x - R.ext, y - R.ext); };
+      sheet(false);
+      ctx.drawImage(paintBall(b, seed, rr, view, light, 0.22, key), x - rr, y - rr);
+      sheet(true);
+    } else {
+      const pal = typePalette(b.b), col = pal.a || pal.ocean || pal.base || [200, 200, 200], s = it.kind === 'moon' ? 1 : 2;
+      rect(ctx, col, x - (s >> 1), y - (s >> 1), s, s, it.kind === 'moon' ? 0.8 : 1);
+      if (b.rings && it.kind === 'planet') rect(ctx, [200, 185, 160], x - 2, y, 5, 1, 0.5);
+    }
+    // names: the worlds always (where there's room); a moon once its orbit opens out round its world
+    const mq = it.moonOf ? proj(it.moonOf.c) : null, spread = mq ? Math.hypot(mq.x - q.x, mq.y - q.y) : 99;
+    if (it.kind === 'planet' || spread > 14) labels.push([shortName(it.moonOf ? it.moonOf.name : scene.sys.name, it.name).toUpperCase(), x + Math.max(2, Math.round(rp)) + 3, y - 3, target === it.id ? AMBER : it.kind === 'moon' ? [130, 175, 160] : [150, 185, 170]]);
+  }
+  // your goals, and you
+  for (const mk of map.marks || []) { const q = mk.p && proj(mk.p); if (!onScreen(q)) continue; const x = Math.round(q.x), y = Math.round(q.y); for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) px(ctx, [240, 170, 110], x + dx, y + dy); }
+  const sh = map.ship && proj(map.ship.p);
+  if (onScreen(sh)) { const x = Math.round(sh.x), y = Math.round(sh.y); line(ctx, GREEN, x - 3, y + 2, x, y - 3); line(ctx, GREEN, x + 3, y + 2, x, y - 3); labels.push(['YOU', x + 5, y - 3, GREEN]); }
+  // the names over it all, the ones that would land on another's left off
+  const taken = [];
+  for (const [s, x, y, c] of labels) {
+    const w = textWidth(s);
+    if (taken.some((b) => x < b[0] + b[2] && x + w > b[0] && Math.abs(y - b[1]) < 6)) continue;
+    taken.push([x, y, w]);
+    text(ctx, s, x, y, c);
+  }
+  // the target and the pick
+  const tg = items.find((it) => it.id === target);
+  if (tg && tg.at) { const [x, y] = tg.at, s = Math.round(tg.r) + 4; for (const [dx, dy] of [[-s, 0], [s, 0], [0, -s], [0, s]]) px(ctx, AMBER, x + dx, y + dy); }
+  if (sel && sel.at) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), Math.round(Math.max(2, Math.min(H / 2, sel.rp || 0))) + 4 + Math.round(Math.sin(t * 3) * 1.2), WHITE);
+  ctx.restore();
+  // the header, and the pick's facts
+  text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
+  if (map.viewLine) text(ctx, map.viewLine, MW - 4 - textWidth(map.viewLine), 3, DIM);
+  const span = o3.dist > AU_KM * 0.05 ? `${(o3.dist / AU_KM).toFixed(o3.dist > AU_KM * 10 ? 0 : 2)} AU` : `${Math.round(o3.dist).toLocaleString('en-US')} KM`;
+  text(ctx, `TO SCALE · CAMERA ${span} OUT`, 4, 10, DIM);
+  box(ctx, 214 + SX, 14, 102, H - 30, 0.85);
+  if (sel) {
+    let yy = 18;
+    (map.describe ? map.describe(sel) : [sel.name]).forEach((l, i) => { for (const s of wrap(l, 24)) { if (yy > H - 26) return; text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
+  }
+  text(ctx, sep(map.hint || 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE'), 4, H - 8, DIM);
+  return items;
+}

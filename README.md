@@ -624,10 +624,20 @@ wheel, the triggers) zoom; `Esc` (B) goes back to the whole system. Orbit lines
 
 The map's first look is kept as its other view: the orrery, the system from
 above on a log scale so the inner and outer worlds fit, with moons, ports,
-your mission goals and you. `Q` `E` (LB, RB on the controller; or `V`) switch
-between the chart and the orrery on the same pick, and the map opens in the
-one you used last; ↑ ↓ step through the orrery's worlds, and `Space` zooms
-into one there too.
+your mission goals and you. The third view is the system in 3D, to scale:
+every world and moon where it is now and as big as it really is, the worlds'
+orbits in the system's plane, the moons' in their own tilted planes, rings a
+round number of AU out for the scale, your goals and you. The camera turns
+round the pick (drag, `W` `A` `S` `D` or `Shift` and the arrows, the sticks)
+and eases across to each new pick; the wheel, `+` `-` or the triggers bring it
+in and out, from beyond the farthest world to a few radii from the pick. A
+world too small to see from where the camera is shows as a dot; closer in, its
+ball, lit from the star, rings and all; its settlements on the face toward
+you. `Q` `E` (LB, RB on the controller; or `V`) step through the three views
+on the same pick, and the map opens in the one you used last; ↑ ↓ step
+through the orrery's and the 3D view's worlds. `Space` zooms into the pick in
+every view, and so does zooming in past the closest the view comes (the
+wheel, `+`, RT).
 
 On another system's map (from the galaxy map), `Enter` on a world, a
 station or a settlement plots the route to that system, and arriving there
