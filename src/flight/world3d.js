@@ -8,7 +8,7 @@
 // Pure: no DOM.
 import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
 import { getSystem, bodyPos, KM_PER_LS } from '../space/system.js';
-import { stationIn, baseIn } from '../space/ports.js';
+import { stationsIn, basesIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
 
@@ -80,18 +80,22 @@ export function systemScene(seed, systemId, space, mt) {
     const n = rotate(P.axis, e1, incl);
     b.orbit = { e1, e2: v3.cross(n, e1), n, incl };
   }
-  // the station: in orbit round its host, its slot facing away from the world
-  const stn = stationIn(seed, systemId, space);
-  if (stn && out.byId[stn.body]) {
+  // the stations: each in orbit round its host, its slot facing away from the world; the first is the one the flight
+  // works with to begin with (scene.station: the nearest, as you fly about the system)
+  out.stations = [];
+  for (const stn of stationsIn(seed, systemId, space)) {
     const host = out.byId[stn.body];
-    const h = strHash(stn.id);
-    const ang = hash(h, 1) * Math.PI * 2, rOrb = host.R * 1.5 + 1800;
+    if (!host) continue;
+    const h = strHash(stn.id), first = !out.stations.length;
+    const ang = hash(h, 1) * Math.PI * 2, rOrb = host.R * (first ? 1.5 : 1.5 + hash(h, 3) * 1.2) + 1800;
     const off = [rOrb * Math.cos(ang), rOrb * Math.sin(ang), host.R * 0.05];
-    out.station = { ...stn, type: stn.type || stationTypeOf(stn), host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin };
+    out.stations.push({ ...stn, type: stn.type || stationTypeOf(stn), host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin });
   }
-  const base = baseIn(seed, systemId, space);
-  if (base && out.byId[base.body]) {
+  out.station = out.stations[0] || null;
+  // the settlements, each on its own ground
+  for (const base of basesIn(seed, systemId, space)) {
     const body = out.byId[base.body];
+    if (!body) continue;
     const h = strHash(base.id || base.name);
     const lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
     out.bases.push(siteOf({ ...base, lat, lon, bodyId: body.id }, body));
@@ -109,7 +113,7 @@ export const BASE_PAD_R = 0.09; // km
 function siteOf(base, body) {
   const n = atLatLon(body, base.lat, base.lon);
   const h = relief(body, n);
-  body.flats = [{ n, r: 1.3, h }];
+  body.flats = [...(body.flats || []), { n, r: 1.3, h }]; // (another settlement on the same world keeps its own)
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
   const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
   const at = (x, y) => v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(f, x), v3.mul(r, y)), 1 / body.R))); // km along the ground
@@ -134,8 +138,7 @@ export function advance(scene, mt) {
     place(b);
     b.spin = ((Math.PI * 2 * mt) / b.period) % (Math.PI * 2);
   }
-  const st = scene.station;
-  if (st) st.c = v3.add(scene.byId[st.host].c, st.off);
+  for (const st of scene.stations || (scene.station ? [scene.station] : [])) st.c = v3.add(scene.byId[st.host].c, st.off);
 }
 
 /** A moon's place from its world (km) at mission time mt (s), along its tilted orbit (b.orbit); at angle `ang` (rad) if given. */

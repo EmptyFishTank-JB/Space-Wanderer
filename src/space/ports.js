@@ -62,7 +62,7 @@ function coresNear(seed, p) {
   return out;
 }
 
-/** Is this star's system inhabited? Cheap: no system generation. Returns { faction, outpost } or null. */
+/** Is this star's system inhabited? Cheap: no system generation. Returns { faction, outpost, pop } or null; pop (0..1): how populous, from none at a settled region's edge (and out on the frontier) to the most at its heart. */
 export function inhabited(seed, star) {
   const st = hrng(seed, 'inhabited', star.id);
   const u = rand(st);
@@ -70,10 +70,10 @@ export function inhabited(seed, star) {
     const d = dist3(star.pos, c.pos);
     if (d > c.radius) continue;
     const p = 0.12 + 0.5 * Math.sqrt(1 - d / c.radius);
-    if (u < p) return { faction: c.faction, outpost: d > 0.75 * c.radius };
+    if (u < p) return { faction: c.faction, outpost: d > 0.75 * c.radius, pop: clamp((Math.sqrt(Math.max(0, 1 - d / c.radius)) - 0.5) * 2, 0, 1) };
   }
   // a few frontier outposts out in the dark
-  if (u > 0.985) return { faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id, outpost: true };
+  if (u > 0.985) return { faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id, outpost: true, pop: 0 };
   return null;
 }
 
@@ -123,6 +123,64 @@ export function baseIn(seed, starId, space) {
   if (baseCache.size > 200) baseCache.delete(baseCache.keys().next().value);
   baseCache.set(key, base);
   return base;
+}
+
+/** A world's distance from the star (ls): its own, or for a moon its world's. */
+const reachOf = (sys, b) => (b.parent === 'star' ? b.a : (sys.byId[b.parent] || b).a);
+/**
+ * Every station in a system: the first (stationIn's, as it always was) and, the more populous the system, more round
+ * other worlds and moons within reach (giants first, then the biggest), up to four in all; an outpost has its one.
+ */
+const stationsCache = new Map();
+export function stationsIn(seed, starId, space) {
+  const key = `${seed}|${starId}`;
+  if (stationsCache.has(key)) return stationsCache.get(key);
+  const first = stationIn(seed, starId, space), out = first ? [first] : [];
+  const star = first && starById(seed, starId, space), who = star && inhabited(seed, star);
+  if (first && who && !who.outpost) {
+    const st = hrng(seed, 'stations', starId), sys = getSystem(seed, starId, space);
+    const n = Math.min(4, 1 + Math.floor((who.pop || 0) * 2.6 + rand(st) * 0.9));
+    const hosts = sys.bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && b.radius > 0 && b.id !== first.body && reachOf(sys, b) < 4000)
+      .sort((a, c) => (c.type === 'gas_giant') - (a.type === 'gas_giant') || c.radius - a.radius);
+    const names = new Set([first.name]);
+    for (let k = 2; k <= n; k++) {
+      const host = hosts.length ? hosts[(k - 2) % hosts.length] : sys.byId[first.body];
+      let name = '';
+      for (let tries = 0; tries < 6 && (!name || names.has(name)); tries++) name = `${pick(st, FOUNDERS)} ${pick(st, STATION_SUFFIX)}`;
+      names.add(name);
+      out.push({ id: `stn:${starId}:${k}`, starId, body: host.id, faction: who.faction, outpost: false, kind: 'orbital', name, system: sys.name });
+    }
+  }
+  if (stationsCache.size > 200) stationsCache.delete(stationsCache.keys().next().value);
+  stationsCache.set(key, out);
+  return out;
+}
+/**
+ * Every settlement on the ground in a system: the first (baseIn's, as it always was, if there is one) and, the more
+ * populous the system, up to three more on the worlds and moons that can take them; none in a frontier outpost's.
+ */
+const basesCache = new Map();
+export function basesIn(seed, starId, space) {
+  const key = `${seed}|${starId}`;
+  if (basesCache.has(key)) return basesCache.get(key);
+  const first = baseIn(seed, starId, space), out = first ? [first] : [];
+  const star = starById(seed, starId, space), who = star && inhabited(seed, star);
+  if (who && !who.outpost) {
+    const st = hrng(seed, 'bases', starId), sys = getSystem(seed, starId, space);
+    const n = Math.min(3, Math.floor((who.pop || 0) * 3.4 + rand(st) * 0.9));
+    const sites = sys.bodies.filter((b) => b.landable && b.kind !== 'belt' && b.gravity > 0.1 && b.gravity < 1.6 && reachOf(sys, b) < 4000);
+    const names = new Set(out.map((b) => b.name));
+    for (let k = 2; k <= n + 1 && sites.length; k++) {
+      const site = sites[(k - 1 + (first ? 0 : 1)) % sites.length];
+      let name = '';
+      for (let tries = 0; tries < 6 && (!name || names.has(name)); tries++) name = `${pick(st, FOUNDERS)} ${pick(st, BASE_SUFFIX)}`;
+      names.add(name);
+      out.push({ id: `base:${starId}:${k}`, starId, body: site.id, faction: who.faction, kind: 'base', name, system: sys.name, world: site.name });
+    }
+  }
+  if (basesCache.size > 200) basesCache.delete(basesCache.keys().next().value);
+  basesCache.set(key, out);
+  return out;
 }
 
 /** The port to put in at here: the station, or the settlement on the ground (alternating when there are both). */

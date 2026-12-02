@@ -15,7 +15,7 @@ import { footRows, buyFoot, kitOf, newKit, ARMS, THROWN } from '../src/walk/figh
 function twoPorts() {
   const s = fresh('infiltrate-tests');
   for (const c of [{ id: s.space.systemId }, ...neighbors(s.space.galaxySeed, s.space.pos, 400, data.space)]) {
-    if (stationIn(s.space.galaxySeed, c.id, data.space) && baseIn(s.space.galaxySeed, c.id, data.space)) return systemScene(s.space.galaxySeed, c.id, data.space, 3e6);
+    if (stationIn(s.space.galaxySeed, c.id, data.space) && baseIn(s.space.galaxySeed, c.id, data.space)) { const sc = systemScene(s.space.galaxySeed, c.id, data.space, 3e6); if (ports(sc).length === 2) return sc; } // (just the two: a busier system has more)
   }
   throw new Error('no system with a station and a settlement near');
 }
