@@ -157,6 +157,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 ## Flight and HUD
 
+- [ ] The engines' trail sometimes streams off in a direction the ship isn't coming from (seen near a station).
+      Likely cause: the trail's puffs are kept in the system's world coordinates, while the ship near a world or a
+      station flies in that body's moving frame, so the puffs are left behind at the body's orbital speed. Keep
+      them in the frame the ship flies in.
 - [x] Touch controls for flying (walking has them already). *(done, untested)*
 - [x] The X-hold wheel: on a narrow screen the bumpers' labels run into each other (the fire groups' "previous"
       and "next"); wrap or shorten them. *(done, untested)*
