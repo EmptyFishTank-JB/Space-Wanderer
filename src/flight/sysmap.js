@@ -104,7 +104,7 @@ export function systemTree(scene) {
   const bodyItem = (b, col, host) => {
     const own = portsOn(b.id);
     const ground = solid(b); // (any world with ground: the ship sets down on it, as the flight has it)
-    return { id: b.id, name: b.name, kind: b.kind === 'moon' ? 'moon' : 'planet', b, col, row: 0, side: 0, host: host || null, moonOf: host ? host.b : undefined, landable: ground, populated: own.length > 0, faction: own.length ? own[0].faction : null, settled: own.some((p) => p.kind === 'settlement'), own };
+    return { id: b.id, name: b.name, kind: b.kind === 'moon' ? 'moon' : 'planet', b, col, row: 0, side: 0, host: host || null, moonOf: host ? host.b : undefined, landable: ground, populated: own.some((p) => p.kind === 'settlement'), faction: own.length ? own[0].faction : null, settled: own.some((p) => p.kind === 'settlement'), own };
   };
   // a wide companion star: under the primary, on its own
   const comp = scene.sys && scene.sys.star && scene.sys.star.companion;
@@ -275,7 +275,9 @@ function roof(ctx, x, y, c = SETTLE_C, a = 1) { icon(ctx, PORT_ICONS.settlement,
 /** A station's icon, by its type (the drum's when it hasn't one). */
 function portIcon(ctx, x, y, c = PORT_C, a = 1, type = 'drum') { icon(ctx, PORT_ICONS[type] || PORT_ICONS.drum, x, y, c, a); }
 function corners(ctx, x, y, s, c) {
-  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, c, x + dx * s - (dx > 0 ? 1 : 0), y + dy * s, 2, 1); rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? 1 : 0), 1, 2); }
+  // (the arms longer round something big, so they read as brackets and not as dots)
+  const L = Math.max(2, Math.min(7, Math.round(s / 9)));
+  for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, c, x + dx * s - (dx > 0 ? L - 1 : 0), y + dy * s, L, 1); rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? L - 1 : 0), 1, L); }
 }
 /** A world's size on the schematic, from its radius: 2 px for the smallest moons up to 9 for the giants. */
 export const mapRadius = (Rkm, moon = false) => Math.max(moon ? 1 : 2, Math.min(moon ? 4 : 9, Math.round((moon ? 0.6 : 1.2) + Math.log2(Math.max(1, Rkm / (moon ? 400 : 1000))) * (moon ? 0.9 : 1.4))));

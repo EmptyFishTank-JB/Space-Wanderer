@@ -746,7 +746,7 @@ function drawBookmarks(ctx, bm, SX = 0, H = H0) {
 
 // ───────── a port's services ─────────
 const PLAN_DAYS = 14; // (as src/flight/finance.js has it)
-export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'CONCOURSE', 'LAUNCH'];
+export const TABS = ['MISSIONS', 'HAND IN', 'ACTIVE', 'MARKET', 'CARTOGRAPHICS', 'OUTFIT', 'SHIPYARD', 'YOUR SHIPS', 'CREW', 'REFUEL', 'REPAIR', 'PILOT', 'CONCOURSE', 'LAUNCH'];
 /** Every outfitting option, by slot, as rows. */
 export function outfitRows(profile, mounts = 4) {
   // first, what's yours rather than the ship's: the translator
@@ -907,8 +907,28 @@ export function drawServices(ctx, svc, ui) {
         L.forEach((l, i) => text(ctx, cut(l, 36), X, Y + 76 + i * 7, it.kind === 'plan' && i === 5 ? AMBER : WHITE));
         wrap(T.text, 36).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 119 + i * 7, DIM));
       }
-      const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT OUTRIGHT (AGAIN TO BE SURE)' : it.kind === 'plan' ? 'ENTER BUY IT ON THE PLAN (AGAIN TO BE SURE)' : it.kind === 'pay' ? 'ENTER PAY ALL YOU CAN (AGAIN TO BE SURE)' : T && T.id === 'survey' ? 'ENTER FLY IT INSTEAD' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)';
-      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: THE SHIPYARD', X, Y + 136, AMBER);
+      const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT OUTRIGHT (AGAIN TO BE SURE)' : it.kind === 'plan' ? 'ENTER BUY IT ON THE PLAN (AGAIN TO BE SURE)' : it.kind === 'pay' ? 'ENTER PAY ALL YOU CAN (AGAIN TO BE SURE)' : '';
+      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: THE SHIPYARD (YOUR OWN: YOUR SHIPS)', X, Y + 136, AMBER);
+    }
+  } else if (tab === 'YOUR SHIPS') {
+    // every ship of yours: flown, stored here, on its way, or stored elsewhere to send for
+    const F = svc.fleet;
+    if (!F) { text(ctx, 'NO SHIPYARD AT A SETTLEMENT: A STATION HAS ONE', X, Y, DIM); }
+    else {
+      const it = listRows(F.rows, (r) => [r.label.toUpperCase(), r.right.toUpperCase(), r.col]);
+      const PX = X + 146, PY = Y + 70, PW = 96, PH = 54;
+      rect(ctx, [10, 14, 18], PX - 1, PY - 1, PW + 2, PH + 2, 0.95); rect(ctx, [30, 44, 40], PX - 1, PY + PH, PW + 2, 1);
+      if (F.preview) ctx.drawImage(F.preview, PX, PY);
+      if (it) {
+        const r = it.rec, fuel = it.kind === 'flown' ? profile.fuel : r.fuel ?? 1, hull = it.kind === 'flown' ? profile.hull : r.hull ?? 1, held = (it.kind === 'flown' ? profile.cargo : r.cargo) || [];
+        const L = [[`${it.type.name.toUpperCase()} · ${it.type.role.toUpperCase()}`, WHITE],
+          [it.kind === 'flown' ? 'FLYING IT' : it.kind === 'stored' ? 'STORED HERE' : it.kind === 'coming' ? `ON ITS WAY: ${it.right.toUpperCase()}` : `AT ${String(it.where).toUpperCase()}`, it.kind === 'away' ? DIM : GREEN],
+          ...(it.kind === 'away' ? [[`${it.ly.toFixed(1)} LY AWAY`, DIM], [`TO BRING IT: ${it.cost.toLocaleString('en-US')} CR`, profile.credits >= it.cost ? AMBER : RED], [`IT TAKES ${Math.ceil(it.time / 60)} MIN`, DIM]] : []),
+          [`FUEL ${Math.round(fuel * 100)}%  HULL ${Math.round(hull * 100)}%`, hull < 0.5 ? RED : DIM], [`HOLD ${held.length} / ${it.type.cargo} T`, DIM]];
+        L.forEach(([l, c], i) => text(ctx, cut(l, 36), X, Y + 76 + i * 7, c));
+      }
+      const hint = !it ? '' : it.kind === 'stored' ? (it.type.id === 'survey' ? 'ENTER FLY IT INSTEAD' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)') : it.kind === 'away' ? 'ENTER SEND FOR IT (AGAIN TO BE SURE)' : '';
+      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: YOUR SHIPS', X, Y + 136, AMBER);
     }
   } else if (tab === 'CREW') {
     // svc.crew: { rows: [{ kind: 'mine' | 'hire', rec, label, right, col }], berths, aboard }; null at a settlement

@@ -94,3 +94,33 @@ test('the shipyard ships fly about the stations too, in their own shapes; and ea
     assert.ok(inView.length >= 4, 'struts across the view');
   }
 });
+
+test('your ships stored elsewhere can be sent for: a fee and a while by how far, then stored where you sent for them', async () => {
+  const { transferShip, transferCost, transferTime, settleTransfers } = await import('../src/flight/shiptypes.js');
+  const p = newProfile();
+  p.credits = 200000;
+  const A = { system: 'sysA', port: 'station', name: 'Port A' }, Bp = { system: 'sysB', port: 'station', name: 'Port B' };
+  buyShip(p, 'linnet', A); // the survey ship stored at A, the Linnet flown
+  assert.equal(storedAt(p, A).length, 1);
+  const survey = fleetOf(p).find((s) => s.type === 'survey');
+  assert.equal(survey.at.name, 'Port A', 'where it is, named');
+  // away at B: bring it there
+  const cost = transferCost(typeOf('survey'), 30), t = transferTime(30), was = p.credits;
+  assert.ok(cost > transferCost(typeOf('survey'), 5) && t > transferTime(5), 'farther costs more and takes longer');
+  assert.ok(cost > 0, 'the survey ship costs something to move, priced at nothing as it is');
+  assert.match(transferShip(p, survey.id, Bp, 30, 1000), /Transfer booked/);
+  assert.equal(p.credits, was - cost);
+  assert.equal(storedAt(p, Bp).length, 0, 'on its way: not there yet');
+  assert.equal(storedAt(p, A).length, 0, 'nor where it was');
+  assert.deepEqual(settleTransfers(p, 1000 + t - 1), []);
+  assert.equal(settleTransfers(p, 1000 + t).length, 1);
+  assert.equal(storedAt(p, Bp).length, 1, 'arrived');
+  assert.match(switchShip(p, survey.id, Bp), /Now flying/);
+  assert.equal(activeShip(p).type, 'survey');
+  // not the one flown, nor one where you are, nor without the credits
+  assert.match(transferShip(p, survey.id, A, 30, 2000), /flying/);
+  const linnet = fleetOf(p).find((s) => s.type === 'linnet');
+  assert.match(transferShip(p, linnet.id, Bp, 0, 2000), /here already/);
+  p.credits = 0;
+  assert.match(transferShip(p, linnet.id, A, 30, 2000), /Not enough credits/);
+});

@@ -52,7 +52,7 @@ import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
-import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName } from '../flight/shiptypes.js';
+import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip, transferCost, transferTime, settleTransfers } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { hullOf } from '../ships/index.js';
 import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../ships/controls.js';
@@ -2848,7 +2848,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   }
 
   // ───────── the shipyard: ships to buy, and yours stored here ─────────
-  const portHere = () => ({ system: session.systemId, port: session.at });
+  const portHere = () => ({ system: session.systemId, port: session.at, name: portName(session.at) });
   /** The shipyard's rows: your payment plan (if you have one), the ships for sale outright and on a plan, then yours stored at this port. */
   function yardRows() {
     const rows = [];
@@ -2861,7 +2861,28 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const q = quote(t);
       rows.push({ key: `plan:${t.id}`, kind: 'plan', type: t, q, label: `On a plan: ${t.name}`, right: `${q.down.toLocaleString('en-US')} cr down`, col: !profile.plan && profile.credits >= q.down ? [200, 215, 235] : [110, 130, 150] });
     }
-    for (const r of storedAt(profile, portHere())) rows.push({ key: `stored:${r.id}`, kind: 'stored', rec: r, type: typeOf(r.type), label: `Stored: ${shipName(r)}`, right: `fuel ${Math.round((r.fuel ?? 1) * 100)}% hull ${Math.round((r.hull ?? 1) * 100)}%`, col: [150, 240, 190] });
+    return rows;
+  }
+  /**
+   * YOUR SHIPS: every ship of yours, wherever it is. The one flown; those stored here (fly one instead, or sell it);
+   * those on their way here; and those stored elsewhere, which can be sent for (a fee, and a while to come).
+   */
+  function fleetRows() {
+    const t = wallNow(), here = portHere();
+    for (const s of settleTransfers(profile, t)) if (s.at.system === here.system && s.at.port === here.port) note(`The ${shipName(s)} has come in: stored here`);
+    const lyTo = (sys) => (sys === session.systemId ? 0 : v3.len(v3.sub(sysPos(sys), sysPos(session.systemId))));
+    const rows = [];
+    for (const r of fleetOf(profile)) {
+      const type = typeOf(r.type), base = { key: `fleet:${r.id}`, rec: r, type };
+      if (r.id === profile.shipId) { rows.push({ ...base, kind: 'flown', label: `${shipName(r)} (flying)`, right: 'here', col: [150, 240, 190] }); continue; }
+      const at = r.at || here, ly = lyTo(at.system), sysN = systemName(session.seed, at.system);
+      if (at.system === here.system && at.port === here.port) {
+        if (at.arrives) { const left = Math.max(0, at.arrives - t); rows.push({ ...base, kind: 'coming', label: shipName(r), right: `arrives in ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${Math.ceil(left)} s`}`, col: [240, 214, 150] }); }
+        else rows.push({ ...base, kind: 'stored', label: shipName(r), right: 'stored here', col: [150, 240, 190] });
+        continue;
+      }
+      rows.push({ ...base, kind: 'away', ly, label: shipName(r), right: `${at.arrives ? 'to ' : ''}${sysN}${ly > 0 ? ` · ${ly.toFixed(1)} ly` : ''}`, where: `${at.name ? `${at.name}, ` : ''}${sysN}`, cost: transferCost(type, ly), time: transferTime(ly), col: [200, 215, 235] });
+    }
     return rows;
   }
   /** The ship you're to fly now, on the pad the last one stood on: made from the record's type, its fuel and hull. */
@@ -2890,7 +2911,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene, port = portList().find((p) => p.id === session.at);
     const atStation = sc.station && session.at === sc.station.id;
     const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
-    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null,
+      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: panel && TABS[panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   /** A belt's or a companion star's lines (they're not worlds), or null. */
@@ -3691,7 +3713,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       else if (k === 'Enter' || k === 'ArrowRight') {
         const tab = TABS[panel.tab];
         if (tab === 'CARTOGRAPHICS') { if (!svc.carto) note('No cartographers at a settlement: a station has them'); else { const n = sellData(profile, bodyType), cut = crewCut(n); note(n > 0 ? `Exploration data sold: ${n.toLocaleString('en-US')} cr${shareNote(cut)}` : 'No exploration data to sell'); if (n > 0) { sound.play('beep', { k: 0.8 }); save(); } } return; }
-        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'MARKET' || tab === 'CREW') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
+        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'YOUR SHIPS' || tab === 'MARKET' || tab === 'CREW') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
         else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
         else if (tab === 'CONCOURSE') {
@@ -3769,6 +3791,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
         else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
       }
+      return;
+    }
+    if (TABS[panel.tab] === 'YOUR SHIPS') {
+      const rows = svc.fleet ? svc.fleet.rows : [], it = rows[panel.sel];
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, rows.length - 1), panel.sel + 1); panel.confirm = null; }
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (!svc.fleet) note('No shipyard at a settlement: a station has one');
+      else if (it && k === 'Enter' && it.kind === 'flown') note(`You're flying the ${shipName(it.rec)}`);
+      else if (it && k === 'Enter' && it.kind === 'coming') note(`The ${shipName(it.rec)} is on its way: ${it.right}`);
+      else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
+      else if (it && k === 'Enter' && it.kind === 'away') {
+        // sent for: Enter twice, for the fee and the time
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; const msg = transferShip(profile, it.rec.id, portHere(), it.ly, wallNow()); note(msg); if (msg.startsWith('Transfer')) { sound.play('beep', { k: 0.6 }); save(); } }
+        else if (profile.credits < it.cost) note(`Not enough credits: bringing it here costs ${it.cost.toLocaleString('en-US')} cr`);
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again to bring the ${shipName(it.rec)} here: ${it.cost.toLocaleString('en-US')} cr, ${Math.ceil(it.time / 60)} min`); }
+      } else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored' && profile.plan && profile.plan.shipId === it.rec.id) note('Still on a payment plan: pay it off before you sell it');
+      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
+      } else if (it && (k === 'Delete' || k === 'Backspace')) note('Only a ship stored here can be sold');
       return;
     }
     if (TABS[panel.tab] === 'OUTFIT') {

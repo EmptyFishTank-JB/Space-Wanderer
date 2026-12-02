@@ -992,8 +992,12 @@ The selected ship turns in a window beside its numbers, drawn in 3D from its
 own model (a stored one too, the survey ship included).
 
 Buying one stores the ship you came in at that port, with its fuel, hull,
-outfit and cargo; a stored ship can be flown again from the same shipyard, or
-sold for 80% (the survey ship isn't yours to sell).
+outfit and cargo. The YOUR SHIPS tab, under SHIPYARD, lists every ship you own
+and where it is. One stored here can be flown again (Enter) or sold for 80%
+(Delete; the survey ship isn't yours to sell). One stored at another port can be
+sent for (Enter, twice): a fee and a wait, both by how far it has to come (the
+fee from 250 cr; a minute, plus about 12 s a light year). It shows as on its
+way, then stored here once it's in.
 
 Or buy it on a payment plan: a fifth down, the rest owed to the station that
 sold it, at 1.5% a day on whatever is still owed, and two weeks to pay it

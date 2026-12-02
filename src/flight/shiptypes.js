@@ -84,7 +84,30 @@ export function fleetOf(p) {
 }
 export const activeShip = (p) => fleetOf(p).find((s) => s.id === p.shipId);
 /** The ships stored at a port ({ system, port }). */
-export const storedAt = (p, at) => fleetOf(p).filter((s) => s.id !== p.shipId && s.at && s.at.system === at.system && s.at.port === at.port);
+export const storedAt = (p, at) => fleetOf(p).filter((s) => s.id !== p.shipId && s.at && !s.at.arrives && s.at.system === at.system && s.at.port === at.port);
+/**
+ * A ship stored in another port, sent for (as Elite's transfers): what it costs (cr) and how long it takes (s) to
+ * bring it `ly` light years. The survey ship, priced at nothing (it's the voyage's), is valued as a big explorer.
+ */
+export const transferCost = (type, ly) => Math.round(250 + ly * (10 + Math.max(type.price, 45000) / 15000));
+export const transferTime = (ly) => Math.round(60 + ly * 12);
+/** Send for a ship of yours stored elsewhere, to `at` (a port: { system, port, name }), `ly` away: paid for now, it's there at `now` + its time. Returns a message. */
+export function transferShip(p, shipId, at, ly, now) {
+  const s = fleetOf(p).find((x) => x.id === shipId);
+  if (!s || s.id === p.shipId || !s.at) return 'You are flying that one';
+  if (s.at.system === at.system && s.at.port === at.port) return s.at.arrives ? 'It is on its way here already' : 'It is stored here already';
+  const cost = transferCost(typeOf(s.type), ly), t = transferTime(ly);
+  if (p.credits < cost) return `Not enough credits: bringing it here costs ${cost.toLocaleString('en-US')} cr`;
+  p.credits -= cost;
+  s.at = { ...at, arrives: now + t };
+  return `Transfer booked: the ${shipName(s)} is here in ${Math.ceil(t / 60)} min, for ${cost.toLocaleString('en-US')} cr`;
+}
+/** Ships sent for that have come in by `now`: stored where they were sent. Returns those that have. */
+export function settleTransfers(p, now) {
+  const came = [];
+  for (const s of fleetOf(p)) if (s.at && s.at.arrives && s.at.arrives <= now) { delete s.at.arrives; came.push(s); }
+  return came;
+}
 
 // what of the record belongs to the ship flown (and goes with it into storage)
 const OWN = ['fuel', 'hull', 'outfit', 'cargo'];

@@ -39,7 +39,7 @@ test('a port hangs off its world (beside a moon when it is the moon\'s), and tha
   for (const it of items.filter((x) => x.port)) {
     const host = it.host;
     assert.ok(host && host.b, `${it.name} hangs off a world`);
-    assert.ok(host.populated, `${host.name} has people`);
+    if (it.kind === 'settlement') assert.ok(host.populated, `${host.name} has people`); // (a station alone over a world: no people on it)
     assert.equal(it.side, host.kind === 'moon' ? 1 : 0);
     if (it.kind === 'station') assert.equal(host.id, scene.station.host);
     else assert.equal(host.id, it.site.bodyId);
@@ -98,4 +98,9 @@ test('the map as a tree: on a world\'s stem its stations come before its moons; 
     if (firstMoon >= 0 && lastStation >= 0) assert.ok(lastStation < firstMoon, `${c.item.name}: stations first`);
     for (const k of c.kids.filter((x) => x.side === 1)) assert.equal(k.host.kind, 'moon', 'what\'s beside is a moon\'s');
   }
+});
+
+test('a world with only a station round it (a gas giant\'s, say) has no people\'s dots; one with a settlement has', () => {
+  const { items } = systemTree(scene);
+  for (const it of items.filter((x) => x.b && x.own)) assert.equal(it.populated, it.own.some((p) => p.kind === 'settlement'), it.name);
 });
