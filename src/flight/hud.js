@@ -685,6 +685,7 @@ export function drawHud(ctx, o) {
   if (o.nightVision) flags.push(['NIGHT VISION', GREEN]);
   if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}: MINING`, AMBER]);
   if (o.mapping) flags.push([o.mapping, BLUE]);
+  if (o.probeLine) flags.push([o.probeLine, BLUE]);
   if (o.silent) flags.push(['SILENT RUNNING', BLUE]);
   if (o.hardpoints) flags.push([`HARDPOINTS ${o.hardpoints === true ? 'DEPLOYED' : o.hardpoints}`, AMBER]);
   if (o.mount && o.hardpoints) flags.push([o.mount, AMBER]);

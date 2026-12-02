@@ -944,7 +944,13 @@ as signals along a band; tune the needle onto one (A/D, the left stick) and
 Space resolves it, naming the world and what it is. Q/E (the triggers) zoom
 the band in round the needle for finer tuning; T (X) targets the signal tuned
 once it's resolved, to fly to; H (Y) shows the scanner's help. Its controls
-have their own SCANNER page on the Controls screen. A close pass low over a
+have their own SCANNER page on the Controls screen. A resolved world can be
+mapped with surface probes: target it, come within about four of its radii,
+and fire them down the nose (`Shift`+`M`, LS+D-RIGHT); each lands where it's
+aimed and maps the ground round it. Spread them over the face of the world
+you can see (out toward its rim): the HUD shows how much is covered and how
+many it takes (more for a bigger world), and fired within that number the
+map is an efficient one. A close pass low over a
 world (within about half its radius, a few seconds) maps it in detail. The
 data is kept until you sell it at a station's CARTOGRAPHICS tab: rare
 worlds pay most (an earth-like above all), a mapped world several times its

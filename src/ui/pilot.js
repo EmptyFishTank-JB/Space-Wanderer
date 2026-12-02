@@ -63,6 +63,7 @@ import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
+import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
 import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
@@ -96,7 +97,7 @@ const CMDS = {
     ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
     ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
-    ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'],
+    ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
     ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
     ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
     // not in the game yet: each says so
@@ -586,6 +587,43 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     flying = 'rover';
     helpUntil = now() + 8;
     say(`The lift sets the ${BEETLE_NAME} down on the ground: ${BEETLE_KITS[r.roverKit].name.toLowerCase()} on its deck`, 3);
+  }
+  /**
+   * The mapping probes in flight, a step: each on along its line; one that meets its world's ground maps the cap round
+   * where it lands (in the world's own frame, turning with it); once enough is covered, the world's mapped. One that
+   * misses is lost past it.
+   */
+  function probesStep(dt) {
+    if (!session.probes || !session.probes.length) return;
+    const sc = session.scene;
+    session.probes = session.probes.filter((pr) => {
+      const b = sc.byId[pr.body];
+      if (!b) return false;
+      const c = fromWorld(sc, pr.fr, b.c), step = v3.len(pr.v) * dt, d = v3.norm(pr.v), at = hitSphere(pr.p, d, c, b.R);
+      if (at && v3.len(v3.sub(at, pr.p)) <= step) {
+        // landed: where, in the world's own frame
+        const M = session.mapRuns[b.id], n = probesFor(b.R), dirW = v3.norm(v3.sub(toWorld(sc, pr.fr, at), b.c));
+        M.impacts.push(toBody(b, dirW));
+        const cov = coverage(M.impacts, n, M.view, M.face);
+        sound.play('scoop', { k: 0.6 });
+        if (cov >= MAPPED && chart(profile, session.systemId, b.id, 2, scanOpts())) {
+          comm('Scanner', `Mapped: ${b.name}, ${M.fired} probe${M.fired === 1 ? '' : 's'}${M.fired <= n ? ' (efficient)' : ` (${n} would do)`}. ${worldValue(b.type, 2, scanOpts()).toLocaleString('en-US')} cr of data`);
+          save();
+        } else say(`${b.name}: ${Math.round(cov * 100)}% mapped`, 1.4);
+        return false;
+      }
+      pr.p = v3.add(pr.p, v3.mul(pr.v, dt)); pr.left -= step;
+      return pr.left > 0;
+    });
+  }
+  /** The probes as the renderer draws them: tracers, cyan. */
+  const probesSeen = () => (session.probes || []).map((pr) => ({ p: toWorld(session.scene, pr.fr, pr.p), d: v3.norm(dirToWorld(session.scene, pr.fr, pr.v)), len: Math.min(2, v3.len(pr.v) * 0.04), c: [120, 225, 255], big: false }));
+  /** The mapping under way on the world targeted, for the HUD: how much is covered, the probes fired and the number it takes. */
+  function mapLine() {
+    const b = session.target && session.scene.byId[session.target], M = b && session.mapRuns && session.mapRuns[b.id];
+    if (!b || !M) return null;
+    const lvl = ((chartOf(profile, session.systemId) || { bodies: {} }).bodies[b.id]) || 0, n = probesFor(b.R);
+    return lvl >= 2 ? null : `PROBES ${b.name.toUpperCase()}: ${Math.round(coverage(M.impacts, n, M.view, M.face) * 100)}% · ${M.fired}/${n}`;
   }
   /**
    * The Beetle as the ship has it fitted (beetle.js): its roof kit and its rear kit, the handling that goes with what's on
@@ -1511,6 +1549,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (sh.fuel < 0.2 && !session.lowFuel) { session.lowFuel = true; comm('you', `Fuel low: ${Math.round(sh.fuel * 100)}%. Refuel at a port`); }
     if (sh.fuel >= 0.2) session.lowFuel = false;
     combat(dt);
+    probesStep(dt);
     roverWork(dt);
     minerBeams();
     traffic();
@@ -2516,7 +2555,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, rounds: roundsSeen(), impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
@@ -2575,6 +2614,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
     o.nightVision = !!session.nv;
+    o.probeLine = c.kind === 'ship' ? mapLine() : null;
     o.figures = renderer.figureLabels || []; // (the constellations' names, where the sky pass put them this frame)
     // the reticle: on the nose's line, far ahead; and a dot for each gun, where its line is at the target's distance
     // (a ship ahead within reach), or 500 m: so you see where each weapon, on its own hardpoint, will put its shot
@@ -4149,6 +4189,26 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       case 'radarUp': case 'radarDown': session.radarK = Math.max(0.25, Math.min(4, (session.radarK || 1) * (cmd === 'radarUp' ? 2 : 0.5))); return say(`Scanner range ${Math.round(8 * session.radarK)} km`, 1.2);
       case 'pipSys': case 'pipEng': case 'pipWep': if (!ship) return; addPip(c, { pipSys: 0, pipEng: 1, pipWep: 2 }[cmd]); sound.play('beep', { k: 0.5 }); return;
       case 'pipReset': if (!ship) return; c.pips = [4, 4, 4]; sound.play('beep', { k: 0.5 }); return;
+      case 'probe': {
+        // a surface mapping probe at the world targeted (probes.js): down the nose, from within reach of it, once it's resolved
+        if (!ship) return;
+        if (c.mode !== 'normal' && c.mode !== 'super') return say('Probes go out in flight', 1.4);
+        const sc = session.scene, b = session.target && sc.byId[session.target];
+        if (!b || b.kind === 'star') return say('Target a world to map it with probes', 1.6);
+        const lvl = ((chartOf(profile, session.systemId) || { bodies: {} }).bodies[b.id]) || 0;
+        if (lvl < 1) return say(`Resolve ${b.name} with the scanner first ('), then probe it`, 2.2);
+        if (lvl >= 2) return say(`${b.name} is mapped already`, 1.6);
+        const w = W(c), d = v3.len(v3.sub(b.c, w.p));
+        if (d > probeRange(b.R)) return say(`Too far to probe ${b.name}: come within ${fmtDist(probeRange(b.R) - b.R)} of it`, 2.2);
+        const sp = probeSpeed(d - b.R), own = c.mode === 'super' ? v3.mul(c.f, c.sc || 0) : c.v || [0, 0, 0];
+        session.probes = session.probes || [];
+        session.probes.push({ fr: { ...c.fr }, p: fromWorld(sc, c.fr, w.p), v: v3.add(own, dirFromWorld(sc, c.fr, v3.mul(w.f, sp))), body: b.id, left: d + b.R * 2 });
+        // (the face you fire at: the half of it toward you as you began, in its own frame)
+        const M = (session.mapRuns = session.mapRuns || {})[b.id] || (session.mapRuns[b.id] = { fired: 0, impacts: [], view: toBody(b, v3.norm(v3.sub(w.p, b.c))), face: probeFace(b.R, d) });
+        M.fired++;
+        sound.play('beep', { k: 0.5 });
+        return;
+      }
       case 'roverOut': {
         // the Beetle out (or back) from wherever you are aboard: the lift does it, you take the wheel
         if (!survey() && !shipType().roverAt) return say('No rover in this ship', 1.6);

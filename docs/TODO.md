@@ -106,7 +106,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
       (energy link, profile analyser, genetic sampler) and their modes, the mission help panel, the access panel,
       comms and the galaxy map on foot, emotes.
 - [x] **Exploration:** the full-spectrum scanner's zoom, targeting a signal and its help. *(done, untested)*
-- [ ] **Exploration:** surface mapping probes (mapping is by orbit now).
+- [x] **Exploration:** surface mapping probes (mapping is by orbit now). *(done, untested)*
 
 ## Flight and HUD
 
