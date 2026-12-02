@@ -698,7 +698,7 @@ export function drawHud(ctx, o) {
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
   if (c.kind === 'rover' && c.handbrake) flags.push(['HANDBRAKE', AMBER]);
   const RJ = o.roverJet;
-  if (RJ && RJ.assistOff) flags.push(['DRIVE ASSIST OFF', AMBER]);
+  if (RJ && RJ.assistOn) flags.push(['DRIVE ASSIST ON', GREEN]);
   if (RJ && (RJ.on || RJ.jet < 0.999)) flags.push([`THRUSTERS ${Math.round(RJ.jet * 100)}%`, RJ.on ? BLUE : RJ.jet < 0.25 ? AMBER : DIM]);
   if (RJ && RJ.recall != null) flags.push([`SHIP INBOUND: ${RJ.recall} S`, GREEN]);
   if (o.roverLine) flags.push([o.roverLine, GREEN]);

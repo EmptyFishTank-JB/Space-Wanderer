@@ -2719,7 +2719,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if ((c.kind === 'ship' || c.kind === 'rover') && !c.pips) c.pips = [4, 4, 4];
-    if (c.kind === 'rover') o.roverJet = { jet: c.jet ?? 1, on: !!c.jetOn, assistOff: c.assist === false, recall: session.recall ? Math.ceil(session.recall.t) : null };
+    if (c.kind === 'rover') o.roverJet = { jet: c.jet ?? 1, on: !!c.jetOn, assistOn: c.assist === true, recall: session.recall ? Math.ceil(session.recall.t) : null };
     // a target round the far side of a world: marked as such
     if (o.target && o.target.p) { const occ = occluder(sc, cam.p, o.target.p, session.target); if (occ) o.target = { ...o.target, behind: occ.name }; }
     const st = sc.station;
@@ -3405,7 +3405,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       const K = BEETLE_KITS[beetleKit(r.roverKit)], lift = roverLift(r), rp = r.pips || [4, 4, 4];
       status[0] = [[BEETLE_NAME.toUpperCase(), null], ['HULL', pctS(r.hull ?? 1), (r.hull ?? 1) < 0.5 ? C_RED : undefined], ['REAR KIT', K.name.toLowerCase()], ['ROOF KIT', roofOf(r.roverUtility) === 'worklight' ? 'work light' : 'survey antenna'],
         ...(K.item ? [['GATHERED', `${Math.floor((r.samples || 0) + 1e-9)} / ${K.cap}`]] : K.seats ? [['POD', `${(r.crewAlong || []).length} / ${K.seats}`]] : []),
-        ['SPEED', `${Math.round(Math.abs(r.speedRover) * 1000)} m/s`], ['DRIVE ASSIST', r.assist === false ? 'off' : 'on', r.assist === false ? C_RED : C_GREEN], ['THRUSTERS', pctS(r.jet ?? 1)],
+        ['SPEED', `${Math.round(Math.abs(r.speedRover) * 1000)} m/s`], ['DRIVE ASSIST', r.assist === true ? 'on' : 'off', r.assist === true ? C_GREEN : undefined], ['THRUSTERS', pctS(r.jet ?? 1)],
         ['PIPS', `${rp.map((p) => p / 2).join(' / ')}`], ['THE SHIP', `${fmtDist(lift.distance / 1000)} · ${String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0')}`], ['SHIP FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`]];
     }
     const held = [...cargo.map((x, i) => ({ ...x, i, ...(x.kind === 'mission' ? { mission: true, name: `${x.name} (mission)` } : {}) })), ...profile.missions.filter((m) => m.kind === 'courier' || m.kind === 'passenger' || (m.kind === 'salvage' && m.stage === 'return')).map((m) => ({ name: m.kind === 'passenger' ? `Passenger: ${m.title.replace(/^Passage: /, '')}` : m.title, mission: true }))];
@@ -4341,10 +4341,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         addPip(c, { pipSys: 0, pipEng: 1, pipWep: 2 }[cmd]); sound.play('beep', { k: 0.5 }); return;
       case 'pipReset': if (!ship && c.kind !== 'rover') return; c.pips = [4, 4, 4]; sound.play('beep', { k: 0.5 }); return;
       case 'assist':
-        // the rover's drive assist (craft.js drive): holds it to the throttle's speed; off, it coasts and the slope has its way
+        // the rover's drive assist (craft.js drive): on, let go of the throttle and it rolls on, the slope having its way;
+        // off (as it starts), it holds the throttle's speed and stops when you let go
         if (c.kind !== 'rover') return;
-        c.assist = c.assist === false; sound.play('beep', { k: 0.5 });
-        return say(c.assist ? 'Drive assist on: it holds the speed you set, up hill and down' : 'Drive assist off: it coasts, and runs away down hill', 2);
+        c.assist = c.assist !== true; sound.play('beep', { k: 0.5 });
+        return say(c.assist ? 'Drive assist on: let go of the throttle and it rolls on, hills speeding or slowing it' : 'Drive assist off: it holds the speed you set, and stops when you let go', 2.5);
       case 'notYet': return say('Not in the game yet: the Beetle has no turret, guns or scoop', 1.6);
       case 'probe': {
         // a surface mapping probe at the world targeted (probes.js): down the nose, from within reach of it, once it's resolved

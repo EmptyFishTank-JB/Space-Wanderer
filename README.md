@@ -1213,7 +1213,7 @@ their own.
 | `4` | the ship's panel: STATUS, MODULES, INVENTORY, FUNCTIONS (`Q` `E` change tab) | the skiff's; the rover's: its own status (kits, speed, assist, thrusters, pips, the ship's distance and bearing), and the ship's tabs to look at |
 | `M` | the comms panel: every message heard this flight, with the ship's clock and who said it (↑ ↓ scroll) | (`Enter`) the same |
 | `Shift`+`C` | the role panel: HELM (launch, a pad, the docking computer, the gear, the scoop, the lights, deploying or recalling the rover, leaving the seat), CREW (who's signed on, aboard or waiting, and what each does), VEHICLES (the skiff and the rover, in the bay or out and how far; the rover's kits, swapped with left and right) | the same, at VEHICLES, to look at |
-| `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | drive assist on, off: on, it holds the speed you set up hill and down and brakes off the throttle; off, it coasts and runs away down hill |
+| `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | drive assist on, off: off (as it starts), it holds the speed you set up hill and down and stops when you let go of the throttle; on, it rolls on when you let go, hills speeding it or slowing it (DRIVE ASSIST ON on the HUD) |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
 | `N` | the next fire group: A the lasers, B the mining laser (if one's fitted) | |

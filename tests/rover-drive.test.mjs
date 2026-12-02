@@ -59,9 +59,9 @@ test('the rover\'s pips: engines set its top speed, systems the thrusters\' rech
   assert.ok(Math.abs(fast.speedRover) > Math.abs(slow.speedRover) * 1.2, `${fast.speedRover} > ${slow.speedRover}`);
 });
 
-test('drive assist off: the rover coasts with the throttle off, where assist brakes it', () => {
+test('drive assist on: the rover coasts with the throttle off, where with it off it brakes', () => {
   const G = ground(), on = rover(G), off = rover(G);
-  off.assist = false;
+  off.assist = true; // (on: it coasts; the swapped way round, as asked)
   on.throttle = off.throttle = 1;
   for (let i = 0; i < 160; i++) { flyStep(G.sc, on, { ...I }, 0.05); flyStep(G.sc, off, { ...I }, 0.05); }
   on.throttle = off.throttle = 0;

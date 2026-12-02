@@ -612,13 +612,13 @@ export const JET_S = 1.6, JET_UP = 5, JET_RECHARGE = 0.22, LAND_HARD = 7;
 /** The rover's power distributor [systems, engines, weapons] (half pips, as the ship's): the engines' share sets its top speed and pull (85% with none, 115% with all of it); the systems' the thrusters' recharge (half with none, half as much again with all). */
 export const roverEngK = (pips) => 0.85 + 0.0375 * (pips || [4, 4, 4])[1];
 export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
-/** Coasting with drive assist off: the wheels' own drag (km/s²). */
+/** Coasting with drive assist on: the wheels' own drag (km/s²). */
 const ROLL_DRAG = 0.0005;
 
 /**
- * The rover: wheels on the ground, throttle and steering, the slope tilting it. Drive assist (c.assist, on unless
- * false) holds it to the throttle's speed, up hill and down, and brakes it with the throttle off; off, the wheels only
- * drive (never hold it back), it coasts, and the slope speeds it or slows it. input.up fires the thrusters: in the air
+ * The rover: wheels on the ground, throttle and steering, the slope tilting it. Drive assist off (as it starts: c.assist
+ * not true), the wheels hold it to the throttle's speed, up hill and down, and brake it with the throttle off; on, they
+ * only drive (never hold it back): let go and it rolls on, the slope speeding it or slowing it. input.up fires the thrusters: in the air
  * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, and it carries on as it left the ground.
  */
 function drive(scene, c, input, dt) {
@@ -640,7 +640,7 @@ function drive(scene, c, input, dt) {
   }
   if (!air) {
     const goal = input.brake ? 0 : c.throttle > 0.02 ? c.throttle * vmax : c.throttle < -0.02 ? -S.rev : 0, v = c.speedRover;
-    if (c.assist !== false || input.brake) {
+    if (c.assist !== true || input.brake) {
       const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
       c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
     } else {
