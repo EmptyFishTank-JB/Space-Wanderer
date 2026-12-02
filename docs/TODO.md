@@ -21,6 +21,47 @@ open with what's wrong).
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
 
+## From Codex's December review (2026-12-02)
+
+Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Codex_2026-12-02.md`. In this order.
+
+### Correctness bugs (confirmed)
+- [ ] The Wanderer sandbox writes the playable career (`save()` and the page-hide save ignore `game`).
+- [ ] Stowing the rover saves mid-way: the flight saved with the rover still out, the cargo already in the hold.
+      Save once, after the whole stow.
+- [ ] The terrain cache keys a body by its local ID (`p0`), so another system's ground can be drawn. Key it by
+      system, body and terrain revision; check the dressing and texture caches the same way.
+- [ ] A ship can set down on a water world: make it all sea to the flight, as the map says.
+- [ ] A few settlements stand on open water (about 1 in 300): pick a dry site, keeping the port's ID.
+- [ ] The atlas counts `earthlike` (the generator says `earth_like`), so earth-like worlds don't count as water.
+- [ ] The Beetle's leftovers are a bare number: a pallet's minerals become lab samples after a refit. Keep them by
+      kit or commodity, with the fraction.
+- [ ] A hovering lab gathers: gathering needs the wheels on the ground.
+
+### Resuming
+- [ ] Probes in flight, the coverage so far, a ship on its way to the rover and the rover's return to the helm are
+      lost on reload: save them, or cancel them plainly on loading.
+- [ ] Reloading inside a job on foot drops the encounter: a checkpoint at entry.
+- [ ] An export of the real game's progress (career, flight, fleet, discoveries), with the same checkpoint.
+
+### The Beetle as a vehicle you sit in
+- [ ] Six-wheel steering from one curvature: front and rear axles in counter-phase, the middle straight; the
+      path and the wheels agree.
+- [ ] The cab drawn in 3D through the lit cockpit pass (seat, wheel, console, canopy pillars), from the model's
+      own eye point; the wheel turns with the steering.
+- [ ] The aft camera from the model's lens (now 0.30 m, the housing ~1.1–1.2 m up), on its own monitor.
+- [ ] The suspension solver in the game: each wheel on its own ground; parked entry kneels, opens, boards,
+      seals and rises.
+
+### Water, fauna, the giant, the galaxy
+- [ ] A test coast: one shoreline field (height, sea level, depth, distance from shore) for the map, the
+      landing and the renderer; swell, foam and run-up at rover height.
+- [ ] A habitat and one coastal animal that forages, rests and shies from headlights; a lab objective to find it.
+- [ ] The painted red gas giant: an atmosphere (pressure, wind, cloud layers) shared by the renderer and the
+      flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract.
+- [ ] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below).
+- [ ] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first.
+
 ## Requested (the latest list)
 
 ### Controls
