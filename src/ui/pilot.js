@@ -2696,6 +2696,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
       if (c.kind === 'suit' && h.ok) o.prompts.push(`${K('E', 'suit.aboard')} BACK ABOARD`);
       if (h.ok && c.kind !== 'suit') o.prompts.push(c.kind === 'skiff' ? `${K('B', 'ship.dock')} DOCK WITH THE SHIP` : `${K('B', 'rover.stow')} STOW THE ROVER`);
+      if (c.kind === 'rover' && roverLift(c).canSwap) o.prompts.push(`${K('M', 'rover.utility')} SWAP ROOF KIT`);
       if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
     }
     if (toast && now() < toast.until) o.toast = toast.text;

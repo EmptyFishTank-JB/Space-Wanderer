@@ -46,6 +46,6 @@ export function drawRoverCab(ctx, rear, rover, lift, swapKey) {
   text(ctx, 'AFT CAMERA', 255, 125, ink);
   // (what the roof kit says, the lift's distance and bearing or the work light, is on the HUD's flags: the dashboard has
   // the console's foot now)
-  if (lift.canSwap) text(ctx, `${swapKey} SWAP ROOF KIT`, 126, 171, [239, 181, 111]);
+  // (the roof kit's swap at the lift is among the HUD's prompts: the dashboard has the console's middle)
   ctx.restore();
 }
