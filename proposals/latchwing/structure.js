@@ -101,7 +101,7 @@ function aperture(faces, hole, segment, outward, room, backSegment) {
   const wallIn = (points, amount) => points.map((p) => offset(p,outward,-amount));
   const [a,b] = segment;
   const tangent = norm(delta(b,a));
-  const trim = window ? (hole.frame ?? .067) : .10;
+  const trim = window ? (hole.frame ?? .067) : (hole.hatchFrame ?? .10);
   const extended = [offset(a,tangent,-trim),offset(b,tangent,trim)];
   const border = ring(wallIn(extended,.011),Math.max(room.floor,bottom-trim),Math.min(room.ceiling,top+trim),trim);
   const lip = ring(wallIn(segment,.032),bottom,top,trim*.8);

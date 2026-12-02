@@ -1,0 +1,38 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Surveyor Refit · Walkthrough</title>
+<style>
+:root{color-scheme:dark;font-family:system-ui,sans-serif;background:#10161b;color:#e4e2d9}
+body{max-width:1200px;margin:auto;padding:18px}
+header{display:flex;align-items:center;gap:14px;justify-content:space-between;flex-wrap:wrap;padding-bottom:12px}
+h1{font-size:1.2rem;margin:0}a{color:#a2d4c4}
+.stage{position:relative;max-width:100%;background:#060d14;isolation:isolate;aspect-ratio:16/9}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated}
+canvas:focus-visible{outline:2px solid #aacabc}
+#place,#prompt{position:absolute;pointer-events:none;background:#101619da;padding:.5rem .7rem;font-size:clamp(.66rem,2vw,.94rem)}
+#place{left:1%;top:2%;letter-spacing:.07em;color:#d5dfd4}
+#prompt{bottom:3%;left:50%;translate:-50% 0;text-align:center;min-width:9rem;color:#ecc890}
+#aim{position:absolute;top:50%;left:50%;width:6px;height:6px;translate:-50% -50%;border:1px solid #e2dfc18a;border-radius:50%;pointer-events:none}
+footer{display:flex;flex-wrap:wrap;gap:14px;align-items:center;padding:12px 0;font-size:.86rem;color:#b7c3be}
+select,button{font:inherit;padding:.35em .65em;background:#25333a;color:#e4e2d9;border:1px solid #576a6e;border-radius:.25rem}
+#message{font-size:.85rem;color:#c0cdca}
+</style>
+<script type="module" src="walk.js"></script>
+</head>
+<body>
+<header><h1>Surveyor Refit</h1><a href="../../ship-editor/?asset=surveyor-refit">Open in asset editor</a></header>
+<div class="stage">
+  <canvas id="scene" tabindex="0" aria-label="First-person Surveyor walkthrough"></canvas>
+  <div id="place">Loading ship…</div><div id="aim" aria-hidden="true"></div>
+  <div id="prompt">Click to look around</div>
+</div>
+<footer>
+  <span><b>WASD</b> walk · <b>Mouse</b> look · <b>E</b> use · <b>R / F</b> climb / descend · <b>Ctrl</b> crouch</span>
+  <label>Viewpoint <select id="viewpoint" disabled></select></label>
+  <span id="message" role="status"></span>
+</footer>
+</body>
+</html>

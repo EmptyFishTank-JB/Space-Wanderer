@@ -8,6 +8,8 @@ export const assetGroups = [
     } },
     { id: 'glassjack', name: 'Glassjack' },
     { id: 'sounder', name: 'Sounder' },
+    { id: 'surveyor-refit', name: 'Surveyor · Refit', cutaway: true,
+      load: async () => (await import('../proposals/surveyor/project.js')).loadSurveyor() },
     { id: 'spar', name: 'Spar · layout study', cutaway: true, load: () => study('sparStudy') },
   ] },
   { label: 'Ground vehicles', type: 'vehicle', entries: [

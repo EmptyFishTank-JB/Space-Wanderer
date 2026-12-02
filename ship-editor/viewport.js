@@ -265,7 +265,7 @@ function compileScene(project, selection, options, { rover, g }) {
     lampPower.set(lamp.fixture, Boolean(options.runtime?.nodes?.[lamp.light]?.outputs.active));
   }
   const focused = options.room && options.room !== 'all' ? options.room : null;
-  const visible = (room) => !focused || room===focused;
+  const visible = (room) => (!options.walkRooms || options.walkRooms.has(room)) && (!focused || room===focused);
   const refByIndex = [null], indexOf = new Map(), faces = [], anchors = [];
   const materialCache = new Map();
   const scenePoints = [];
@@ -273,6 +273,14 @@ function compileScene(project, selection, options, { rover, g }) {
   const ambient = ({ NIGHT:.63, WATCH:1, WORK:1.16 })[options.runtime?.cabin?.lighting] ?? 1;
   const selectedKey = keyOf(selection);
   const fit = (p)=>fitPoint(p,g);
+  const lightLevel = new Map();
+  if (g.preview?.localLighting) for (const part of g.interior) {
+    if (!visible(part.room) || !part.id.endsWith('-work-strip') && !part.id.endsWith('-emergency')) continue;
+    if (moved.get('interior:'+part.id)?.active) {
+      lightLevel.set(part.room,Math.max(lightLevel.get(part.room) || 0,part.id.endsWith('-emergency') ? .45 : 1.08));
+    }
+  }
+  const fixtureRooms = g.preview?.localLighting ? new Map(g.interior.map((p)=>[p.editorId || p.id,p.room])) : null;
 
   function index(ref) {
     const k = keyOf(ref);
@@ -330,10 +338,14 @@ function compileScene(project, selection, options, { rover, g }) {
 
     let shade = f.shade ?? (.68+Math.abs(n[0])*.08+Math.abs(n[1])*.03+Math.abs(n[2])*.2);
     if(ref && ref.kind!=='exterior') shade*=ambient;
+    if (fixtureRooms && ref) {
+      const room = ref.kind==='rooms' ? ref.id : ref.kind==='interior' ? fixtureRooms.get(ref.id) : null;
+      if (room) shade *= lightLevel.get(room) ?? (rmap.get(room)?.use==='duct' ? .78 : .48);
+    }
     const emission = clamp(Number(data.emissive)||0,0,1);
     shade = shade * (1-emission)+emission;
     if (light === true) shade=1.28;
-    if (light === false) shade*=.48;
+    if (light === false) shade*=fixtureRooms ? .18 : .48;
     if(level!=null) shade*=level;
     const opacity=clamp(alpha ?? data.alpha ?? (material==='glass' ? .3 : material.includes('glass') ? .36 : 1),0,1);
     const colour = data.palette ? Object.values(data.palette).find((p)=>typeof p==='string'&&p.length>=7) : undefined;
@@ -467,8 +479,9 @@ function compileScene(project, selection, options, { rover, g }) {
   }
 
   const exterior=g.exterior || [];
-  const activeHull=open ? exterior.filter((p)=>keyOf({kind:'exterior',id:p.editorId || p.id})===selectedKey ||
-    (collarParts.has(p.id) && visible(legacyRoom))) : exterior;
+  const localHull=options.walkRooms ? exterior.filter((p)=>p.material?.includes('glass')) : exterior;
+  const activeHull=open ? localHull.filter((p)=>keyOf({kind:'exterior',id:p.editorId || p.id})===selectedKey ||
+    (collarParts.has(p.id) && visible(legacyRoom))) : localHull;
   const sources=new Map(activeHull.map((p)=>[p.id,p]));
   const hatchState=options.runtime?.outerHatch ?? options.runtime?.openDoors?.[legacyID] ??
     (options.runtime?.cabin ? options.runtime.cabin.outer==='OPEN' : moved.get(keyOf({kind:'portals',id:legacyID}))?.position) ?? 0;
@@ -633,9 +646,14 @@ function orbitBasis({ yaw, pitch }) {
   return [forward, right, cross(forward, right)];
 }
 
-function makeCamera(view,width,height) {
+const walkthroughStars = Array.from({length:420},(_,i)=>{
+  const a=i*2.399963229728653, z=1-2*(i+.5)/420, r=Math.sqrt(1-z*z);
+  return [r*Math.cos(a),r*Math.sin(a),z];
+});
+
+function makeCamera(view,width,height,eye) {
   const [cx,cy,cz] = view.target;
-  const focal = Math.min(width,height)*1.24;
+  const focal = Math.min(width,height)*(eye ? .92 : 1.24);
   if(view.mode==='deck'){
     const scale=focal/view.distance;
     const z=cz+Math.max(64,view.distance*4);
@@ -646,8 +664,8 @@ function makeCamera(view,width,height) {
       pan:(dx,dy)=>[-dx/scale,-dy/scale,0],
     };
   }
-  const [direction,right,up]=orbitBasis(view);
-  const position=sub(view.target,mul(direction,view.distance));
+  const [direction,right,up]=orbitBasis(eye || view);
+  const position=eye?.position || sub(view.target,mul(direction,view.distance));
   const scale=focal/view.distance;
   return {
     perspective:true,scale,position,
@@ -764,7 +782,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
   let project,selection=null,options={},scene=null,compiled=false,prepared;
   const context={width,height,depth:new Float32Array(width*height),picks:new Uint32Array(width*height),pixels:null};
   let pointer=null,requested=0,needsFit=true,handles=[],targets=[];
-  let canopyMotion = new Map(), stanceMotion = new Map();
+  let canopyMotion = new Map(), stanceMotion = new Map(), eye = null;
 
   function schedule(){
     if(!requested) requested=requestAnimationFrame(draw);
@@ -775,7 +793,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     if(!compiled){
       if(!prepared) {
         const rover=roverPreview(project,options);
-        prepared={rover,g:bakeGeometry(project,{roverPoses:rover.poses})};
+        prepared={rover,g:options.walkGeometry || bakeGeometry(project,{roverPoses:rover.poses})};
       }
       scene=compileScene(project,selection,options,prepared);
       compiled=true;
@@ -925,7 +943,14 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
     options.canopyTravel = travel;
     options.stanceTravel = stanceTravel;
     build();
-    const camera=makeCamera(view,width,height);
+    const camera=makeCamera(view,width,height,eye);
+    if (eye) for (const [i,star] of walkthroughStars.entries()) {
+      const q=camera.direction(add(eye.position,star));
+      if(q[2]<.2) continue;
+      const [x,y]=camera.screen(q);
+      ctx.fillStyle=i%8===0?'#c5cfcb':'#576671';
+      ctx.fillRect(Math.floor(x),Math.floor(y),1,1);
+    }
     if(options.grid!==false) gridLines(ctx,camera,view,scene.bounds,width,height);
     const frame=ctx.getImageData(0,0,width,height);
     context.pixels=frame.data;
@@ -943,7 +968,21 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
       }
     }
     ctx.putImageData(frame,0,0);
-    overlay(camera);
+    if (!eye) overlay(camera);
+    const airflow=scene.g.preview?.airflow;
+    if (eye && airflow?.rooms.includes(eye.room) && options.runtime?.nodes?.[airflow.node]?.active) {
+      const duct=scene.g.rooms.find((r)=>r.id===eye.room);
+      const {lo,hi}=measure(duct.outline.map(([x,y])=>[x,y,0]));
+      ctx.fillStyle='rgba(189,208,189,.55)';
+      for(let i=0;i<22;i++){
+        const q=camera.direction([lo[0]+.18+((i*.618+at*.00022)%1)*(hi[0]-lo[0]-.36),
+          lo[1]+.18+(i*.381%1)*(hi[1]-lo[1]-.36),duct.floor+.34+(i*.273%1)*(duct.ceiling-duct.floor-.64)]);
+        if(q[2]<.17) continue;
+        const [s,t,z]=camera.screen(q), x=Math.floor(s), y=Math.floor(t);
+        if(x>=0 && x<width && y>=0 && y<height && z<context.depth[y*width+x]) ctx.fillRect(x,y,1,1);
+      }
+      moving=true;
+    }
     if(moving) schedule();
   }
 
@@ -1082,6 +1121,7 @@ export function createViewport(canvas,{onSelect=()=>{},onDrag=()=>{},onChangeVie
   canvas.addEventListener('wheel',wheel,{passive:false});
 
   return {
+    setEye(next){eye=next;schedule();},
     render(next,selected=null,opts={}){
       if(!project && next) needsFit=true;
       if(options.room!==opts.room || options.floor!==opts.floor || options.cutaway!==opts.cutaway) needsFit=true;
