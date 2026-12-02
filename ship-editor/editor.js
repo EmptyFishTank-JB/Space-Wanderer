@@ -8,7 +8,7 @@ import { beetlePayloadKits } from '../src/flight/models.js';
 import { drivePreview, slew, vectorTarget } from './drives.js';
 import { addStarterCircuit, exportShip, fetchProposal, moveAssembly, normalize, placeComponent } from './project-files.js';
 import { cabinState, stepCabin, useControl } from '../src/ships/controls.js';
-import { createViewport } from './viewport.js';
+import { createViewport } from './viewport.js?v=walk';
 import { startAssetWalk } from './walk-mode.js';
 
 const $ = (selector) => document.querySelector(selector);
