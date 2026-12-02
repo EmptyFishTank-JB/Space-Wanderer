@@ -602,7 +602,14 @@ sticks; left alone it turns slowly). Its axis runs out through the poles (N
 and S), its equator is a ring round it, its settlements stand on it where
 they are with their names, and round it run the orbits of its moons and its
 station, each where it is now, and the arc of its own orbit, bending toward
-what it goes round. The panel beside it says what it is: its kind and a line
+what it goes round. A moon goes round in its own plane, as it does in flight:
+near its world's equator (where the rings are), each a few degrees off it. Its
+orbit is drawn in that plane, brighter just ahead of the moon, the way it's going.
+A ringed world's rings are drawn as the flight draws them: banded, with their
+gap, in the equator's plane, the world's shadow across them, the far half behind
+the ball and the near half in front of it. Out to the rings' edge the view is
+to scale; beyond it, distances are squeezed so the farthest moons fit. The chart
+draws a ringed world with its rings too, seen from a little above. The panel beside it says what it is: its kind and a line
 about it, its mass, radius, gravity, temperature, atmosphere, volcanism, what
 it orbits, its year and its distance, its day, its tilt, rings, landfall, its
 moons, and its signals once the scanner has resolved it. A selector floats

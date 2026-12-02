@@ -70,6 +70,16 @@ export function systemScene(seed, systemId, space, mt) {
     });
   }
   for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); b.texSeed = out.texSeed; b.seas = b.type === 'earth_like' && b.relief > 0; }
+  // a moon goes round in its world's equatorial plane (where the rings are), each a few degrees off it, about a
+  // line of nodes of its own: e1, e2 span its orbit (e1 along the nodes), n square to it
+  for (const b of out.bodies) {
+    const P = b.b && b.b.parent && b.b.parent !== 'star' ? out.byId[b.b.parent] : null;
+    if (!P) continue;
+    const h = strHash(`${seed}:${b.id}:orbit`), incl = (hash(h, 1) - 0.5) * 0.12, node = hash(h, 2) * Math.PI * 2;
+    const e1 = v3.add(v3.mul(P.basis[0], Math.cos(node)), v3.mul(P.basis[1], Math.sin(node)));
+    const n = rotate(P.axis, e1, incl);
+    b.orbit = { e1, e2: v3.cross(n, e1), n, incl };
+  }
   // the station: in orbit round its host, its slot facing away from the world
   const stn = stationIn(seed, systemId, space);
   if (stn && out.byId[stn.body]) {
@@ -110,14 +120,29 @@ function siteOf(base, body) {
 /** Move the system on to mission time mt: every world along its orbit and turned on its axis, the station with its host. */
 export function advance(scene, mt) {
   scene.mt = mt;
+  const done = new Set(['star']);
+  const place = (b) => {
+    if (done.has(b.id)) return;
+    done.add(b.id);
+    if (!b.orbit) { const p = bodyPos(scene.sys, b.id, mt); b.c = [p.x * KM_PER_LS, p.y * KM_PER_LS, 0]; return; }
+    // a moon: round its world, in its own tilted plane
+    const P = scene.byId[b.b.parent];
+    place(P);
+    b.c = v3.add(P.c, orbitOffset(b, mt));
+  };
   for (const b of scene.bodies) {
-    if (b.id !== 'star') { const p = bodyPos(scene.sys, b.id, mt); b.c = [p.x * KM_PER_LS, p.y * KM_PER_LS, 0]; }
+    place(b);
     b.spin = ((Math.PI * 2 * mt) / b.period) % (Math.PI * 2);
   }
   const st = scene.station;
   if (st) st.c = v3.add(scene.byId[st.host].c, st.off);
 }
 
+/** A moon's place from its world (km) at mission time mt (s), along its tilted orbit (b.orbit); at angle `ang` (rad) if given. */
+export function orbitOffset(b, mt, ang = null) {
+  const a = b.b.a * KM_PER_LS, q = ang ?? b.b.phase0 + (2 * Math.PI * mt) / b.b.period;
+  return v3.add(v3.mul(b.orbit.e1, a * Math.cos(q)), v3.mul(b.orbit.e2, a * Math.sin(q)));
+}
 /** Two unit vectors square to an axis, so a body's surface has longitude and latitude. */
 function basisOf(a) {
   const ref = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];

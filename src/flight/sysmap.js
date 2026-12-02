@@ -19,9 +19,9 @@
 // The map's first look is kept as the other view: the orrery, the system from
 // above on a log scale (drawOrrery); the pilot switches between the two.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
-import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
-import { v3, rotate, solid } from './world3d.js';
+import { v3, rotate, solid, orbitOffset } from './world3d.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -239,6 +239,50 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
   return cv;
 }
 
+// ───────── a world's rings, as the flight draws them ─────────
+const ringsKept = new Map();
+/**
+ * A world's rings as the flight has them (celestial.js ringGeom: their inner and outer edges and tint; the flight's
+ * bands and gap; the world's shadow laid across them), in its equator's plane, seen by the map's camera (as paintBall).
+ * Only the half nearer the camera than the world's middle (front) or the half beyond it. sq(k): how far out k radii
+ * are drawn, in radii (the map squeezes distance); its inverse is `unsq`. Returns { canvas, ext }: the canvas is
+ * 2 ext + 1 square, the world's middle at its center.
+ */
+export function paintRings(b, sysSeed, Rpx, cam, light, sq, unsq, front, key = null) {
+  const G = ringGeom(b.b || b, sysSeed), ext = Math.ceil(Rpx * sq(G.outer)) + 1, n = ext * 2 + 1;
+  const id = `${b.id}:${front ? 1 : 0}`, got = ringsKept.get(id);
+  if (got && key && got.key === `${key}:${Rpx}`) return got.out;
+  const cv = got && got.out.canvas.width === n ? got.out.canvas : makeCanvas(n, n), g = cv.getContext('2d');
+  const img = g.createImageData(n, n), d = img.data, ax = b.axis || [0, 0, 1];
+  // edge on, the sheet is a line: tipped a hair so it still shows
+  let fA = v3.dot(cam.f, ax);
+  if (Math.abs(fA) < 0.02) fA = fA < 0 ? -0.02 : 0.02;
+  const rA = v3.dot(cam.r, ax), uA = v3.dot(cam.u, ax), L = v3.norm(light), lit0 = 0.62 + 0.38 * Math.abs(v3.dot(L, ax)); // (a touch brighter than the flight's: no glare to see it by)
+  const tint = G.tint, mid = (G.inner + G.outer) * 0.55;
+  for (let j = 0; j < n; j++) {
+    const sy = ext - j;
+    for (let i = 0; i < n; i++) {
+      const sx = i - ext, t = -(sx * rA + sy * uA) / fA;
+      if ((t < 0) !== front) continue; // (t along the camera's look: before the middle, it's the near half)
+      const q = v3.add(v3.add(v3.mul(cam.r, sx), v3.mul(cam.u, sy)), v3.mul(cam.f, t)), s = v3.len(q) / Rpx;
+      const k = unsq(s);
+      if (!(k > G.inner && k < G.outer)) continue;
+      const band = noise3(k * 14, 0, 0, 3);
+      const ra = clamp01(0.25 + band * 0.75) * (k < G.inner + 0.12 ? 0.5 : 1) * (Math.abs(k - mid) < 0.05 ? 0.2 : 1) * 0.9;
+      // the world's shadow: the point, in radii, on the far side of the world from the star and within its radius of the line
+      const P = v3.mul(q, k / (s * Rpx)), along = v3.dot(P, L);
+      const lit = along < 0 && v3.len(v3.sub(P, v3.mul(L, along))) < 1 ? 0.18 : lit0;
+      const o = (j * n + i) * 4;
+      d[o] = tint[0] * lit; d[o + 1] = tint[1] * lit; d[o + 2] = tint[2] * lit; d[o + 3] = Math.round(255 * ra);
+    }
+  }
+  g.putImageData(img, 0, 0);
+  const out = { canvas: cv, ext };
+  ringsKept.set(id, { key: `${key}:${Rpx}`, out });
+  if (ringsKept.size > 12) ringsKept.delete(ringsKept.keys().next().value);
+  return out;
+}
+
 // the schematic's own small marks
 function landRing(ctx, x, y, r, a = 1, small = false) {
   // landfall: a ring open at its foot, and a cradle under it (a little V), as a landing pad's guide
@@ -391,16 +435,21 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   }
   // the worlds and moons, painted; their marks
   const light = [-1, 0, 0.35], cam = { r: [1, 0, 0], u: [0, 0, 1], f: [0, 1, 0] };
+  const el = 0.38, camTilt = { r: [1, 0, 0], u: [0, Math.sin(el), Math.cos(el)], f: [0, Math.cos(el), -Math.sin(el)] };
   for (const it of items) {
     if (!it.at || it.kind === 'star' || it.kind === 'belt' || it.kind === 'companion') continue;
     const [x, y] = it.at;
     if (x < -12 - it.r || x > MW + 12 + it.r) continue;
     if (it.b) {
       const r = it.r;
-      // a world's light comes from the star at the left; shown edge on to its orbit
-      const cv = paintBall(it.b, map.texSeed, r, cam, light, 0.3, `${map.texSeed}:${r}:map`);
+      // a world's light comes from the star at the left; shown edge on to its orbit (one with rings from a little above
+      // it, so its rings show as the flight draws them: the far half, the world, the near half)
+      const ringed = !!it.b.rings, view = ringed ? camTilt : cam, one = (v) => v;
+      const sheet = (front) => { if (!ringed) return; const R = paintRings(it.b, map.texSeed, r, view, light, one, one, front, `${map.texSeed}:map`); ctx.drawImage(R.canvas, Math.round(x - R.ext), Math.round(y - R.ext)); };
+      sheet(false);
+      const cv = paintBall(it.b, map.texSeed, r, view, light, 0.3, `${map.texSeed}:${r}:map${ringed ? ':t' : ''}`);
       ctx.drawImage(cv, Math.round(x - r), Math.round(y - r));
-      if (it.b.rings) for (let k = -r - 4; k <= r + 4; k++) px(ctx, [200, 185, 160], x + k, y + Math.round(k * 0.18), Math.abs(k) <= r ? 0.9 : 0.7);
+      sheet(true);
       if (it.landable) landRing(ctx, x, y, r, it.kind === 'moon' ? 0.65 : 0.9, it.kind === 'moon');
       if (it.populated) peopleRing(ctx, x, y, r + (it.landable ? 2 : 0), FACTION_C[it.faction] || [200, 200, 200], t + it.col);
     } else if (it.kind === 'station') portIcon(ctx, x, y, PORT_C, 1, scene.station && scene.station.type);
@@ -492,7 +541,10 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const st = scene.station && scene.station.host === b.id ? scene.station : null;
   const bases = scene.bases.filter((x) => x.bodyId === b.id);
   const far = Math.max(1.6, ...moons.map((m) => v3.len(v3.sub(m.c, b.c)) / b.R), st ? v3.len(st.off) / b.R : 1);
-  const squeeze = (k) => 1 + 0.55 * Math.log(Math.max(1, k));
+  // (true to scale out to the rings' edge, where it has rings, so they're as wide as they are; beyond, a log of it)
+  const RG = b.rings ? ringGeom(b.b || b, map.texSeed) : null, K0 = RG ? RG.outer + 0.05 : 1;
+  const squeeze = (k) => (k <= K0 ? Math.max(1, k) : K0 + 0.55 * Math.log(k / K0));
+  const unsq = (v) => (v <= K0 ? v : K0 * Math.exp((v - K0) / 0.55));
   const fit = Math.min(MW / 2 - 8, (H - 40) / 2) / squeeze(far * 1.05);
   const Rpx = Math.max(8, Math.round(Math.min(70, fit * (F.zoom || 1))));
   const toScreen = (p, k = null) => {
@@ -547,8 +599,13 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     things.push({ id: 'station', kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: 'station', name: st.name, port: true, kind: 'station' } });
   }
   for (const m of moons) {
-    const off = v3.sub(m.c, b.c), rad = Math.hypot(off[0], off[1]);
-    rings.push({ pts: circle(rad), c: [80, 160, 190], a: 0.5 });
+    const off = v3.sub(m.c, b.c);
+    if (m.orbit && m.b && m.b.period) {
+      // its orbit as it is, in its own tilted plane; brighter ahead of it, the way it's going
+      const q0 = m.b.phase0 + (2 * Math.PI * (scene.mt || 0)) / m.b.period;
+      rings.push({ pts: Array.from({ length: 97 }, (_, i) => toScreen(orbitOffset(m, 0, q0 + (i / 96) * Math.PI * 2))), c: [80, 160, 190], a: 0.5 });
+      rings.push({ pts: Array.from({ length: 13 }, (_, i) => toScreen(orbitOffset(m, 0, q0 + (i / 12) * 0.55))), c: [150, 225, 245], a: 0.9 });
+    } else rings.push({ pts: circle(Math.hypot(off[0], off[1])), c: [80, 160, 190], a: 0.5 });
     const q = toScreen(off), mr = Math.max(2, Math.min(5, Math.round(Rpx * 0.12 * Math.max(0.4, m.R / b.R) * 3)));
     (q.z < 0 ? behind : front).push(() => {
       if (hidden(q)) return;
@@ -567,12 +624,14 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     const p1 = pts[pts.length - 1];
     if (!hidden(p1)) label(lab, p1.x - 1 + Math.sign(p1.x - cx) * 3, p1.y - 3 + Math.sign(p1.y - cy) * 4, LAND_C, false, p1.z < 0 ? 0.6 : 1);
   }
-  if (b.rings) for (const k of [1.45, 1.9, 2.3]) rings.push({ pts: circle(b.R * k, 0), c: [200, 185, 160], a: 0.5 });
-  // behind the world, the world, in front of it
+  // behind the world, the world, in front of it (its rings too: the far half, then the near)
+  const key = `${map.texSeed}:${Rpx}:${F.yaw.toFixed(3)}:${F.pitch.toFixed(3)}:${(b.spin || 0).toFixed(3)}`;
+  const sheet = (front) => { if (!b.rings) return; const R = paintRings(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), squeeze, unsq, front, key); ctx.drawImage(R.canvas, cx - R.ext, cy - R.ext); };
+  sheet(false);
   ringPass(false);
   for (const fn of behind) fn();
-  const key = `${map.texSeed}:${Rpx}:${F.yaw.toFixed(3)}:${F.pitch.toFixed(3)}:${(b.spin || 0).toFixed(3)}`;
   ctx.drawImage(paintBall(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), 0.38, key), cx - Rpx, cy - Rpx);
+  sheet(true);
   ringPass(true);
   for (const fn of front) fn();
   // its settlements, standing on the ground where they are (round the far side, not shown)

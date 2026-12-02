@@ -611,7 +611,8 @@ export class SpaceRenderer {
       if (b.kind === 'star' || !b.b) continue;
       const par = b.b.parent && scene.byId[b.b.parent] && b.b.parent !== 'star' ? scene.byId[b.b.parent] : scene.star;
       const off = v3.sub(b.c, par.c);
-      rings.push({ id: b.id, c: par.c, rad: Math.hypot(off[0], off[1]), z: 0, body: b, col: par === scene.star ? [80, 110, 140] : [96, 120, 128], a: par === scene.star ? 0.5 : 0.42 });
+      // (a moon's in its own tilted plane: world3d.js b.orbit)
+      rings.push({ id: b.id, c: par.c, rad: b.orbit ? v3.len(off) : Math.hypot(off[0], off[1]), z: 0, e1: b.orbit ? b.orbit.e1 : null, e2: b.orbit ? b.orbit.e2 : null, body: b, col: par === scene.star ? [80, 110, 140] : [96, 120, 128], a: par === scene.star ? 0.5 : 0.42 });
     }
     const st = scene.station;
     if (st) rings.push({ id: 'station', c: scene.byId[st.host].c, rad: Math.hypot(st.off[0], st.off[1]), z: st.off[2], body: null, near: st.c, col: [110, 160, 120], a: 0.5 });
@@ -626,8 +627,9 @@ export class SpaceRenderer {
       const c = g.id === o.target ? [220, 190, 120] : g.col;
       let prev = null;
       for (let i = 0; i <= N; i++) {
-        const a = (i / N) * TAU;
-        const dx = g.c[0] + g.rad * Math.cos(a) - cam.p[0], dy = g.c[1] + g.rad * Math.sin(a) - cam.p[1], dz = g.c[2] + g.z - cam.p[2];
+        const a = (i / N) * TAU, ca = Math.cos(a) * g.rad, sa = Math.sin(a) * g.rad;
+        const w = g.e1 ? [g.e1[0] * ca + g.e2[0] * sa, g.e1[1] * ca + g.e2[1] * sa, g.e1[2] * ca + g.e2[2] * sa] : [ca, sa, g.z];
+        const dx = g.c[0] + w[0] - cam.p[0], dy = g.c[1] + w[1] - cam.p[1], dz = g.c[2] + w[2] - cam.p[2];
         const P = [dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2], dx * f[0] + dy * f[1] + dz * f[2]];
         if (prev) this.orbitSeg(prev, P, c, k, col, dep);
         prev = P;
