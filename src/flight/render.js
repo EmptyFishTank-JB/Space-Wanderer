@@ -192,7 +192,7 @@ export class SpaceRenderer {
     for (const m of o.models || []) (this.lensBends(o, m.p, m) ? bent : rest).push(m);
     for (const m of bent) this.model(m, o);
     this.exotic(o);
-    if (scene.station) this.station(o);
+    for (const st of scene.stations || (scene.station ? [scene.station] : [])) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
     for (const m of rest) this.model(m, o);
     this.shadows(o);
     this.plumes(o);
@@ -614,8 +614,7 @@ export class SpaceRenderer {
       // (a moon's in its own tilted plane: world3d.js b.orbit)
       rings.push({ id: b.id, c: par.c, rad: b.orbit ? v3.len(off) : Math.hypot(off[0], off[1]), z: 0, e1: b.orbit ? b.orbit.e1 : null, e2: b.orbit ? b.orbit.e2 : null, body: b, col: par === scene.star ? [80, 110, 140] : [96, 120, 128], a: par === scene.star ? 0.5 : 0.42 });
     }
-    const st = scene.station;
-    if (st) rings.push({ id: 'station', c: scene.byId[st.host].c, rad: Math.hypot(st.off[0], st.off[1]), z: st.off[2], body: null, near: st.c, col: [110, 160, 120], a: 0.5 });
+    for (const st of scene.stations || (scene.station ? [scene.station] : [])) rings.push({ id: st === scene.station ? 'station' : st.id, c: scene.byId[st.host].c, rad: Math.hypot(st.off[0], st.off[1]), z: st.off[2], body: null, near: st.c, col: [110, 160, 120], a: 0.5 });
     const N = 180;
     for (const g of rings) {
       const dc = v3.len(v3.sub(cam.p, g.c)), ang = g.rad / Math.max(dc, 1e-6);
@@ -917,8 +916,8 @@ export class SpaceRenderer {
   }
 
   // ───────── the station ─────────
-  station(o) {
-    const { scene, cam, t } = o, st = scene.station, R = this.R;
+  station(o, st = o.scene.station) {
+    const { cam, t } = o, R = this.R;
     const fr = stationFrame(st, t);
     const d = v3.sub(cam.p, fr.c), dist = v3.len(d);
     if (dist > 90) {

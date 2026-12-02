@@ -21,7 +21,7 @@
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
-import { v3, rotate, solid, orbitOffset } from './world3d.js';
+import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -98,7 +98,7 @@ export function systemTree(scene) {
   const order = [...worlds.map((b) => ({ a: b.b.a, b })), ...belts.map((x) => ({ a: x.a, belt: x }))].sort((p, q) => p.a - q.a);
   const portsOn = (bodyId) => {
     const out = scene.bases.filter((x) => x.bodyId === bodyId).map((site) => ({ id: site.id, name: site.name, kind: 'settlement', site, faction: site.faction, port: true }));
-    if (scene.station && scene.station.host === bodyId) out.push({ id: 'station', name: scene.station.name, kind: 'station', st: scene.station, faction: scene.station.faction, port: true });
+    for (const st of stationsOf(scene)) if (st.host === bodyId) out.push({ id: stationKey(scene, st), name: st.name, kind: 'station', st, faction: st.faction, port: true });
     return out;
   };
   const bodyItem = (b, col, host) => {
@@ -452,7 +452,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       sheet(true);
       if (it.landable) landRing(ctx, x, y, r, it.kind === 'moon' ? 0.65 : 0.9, it.kind === 'moon');
       if (it.populated) peopleRing(ctx, x, y, r + (it.landable ? 2 : 0), FACTION_C[it.faction] || [200, 200, 200], t + it.col);
-    } else if (it.kind === 'station') portIcon(ctx, x, y, PORT_C, 1, scene.station && scene.station.type);
+    } else if (it.kind === 'station') portIcon(ctx, x, y, PORT_C, 1, it.st ? it.st.type : scene.station && scene.station.type);
     else if (it.kind === 'settlement') roof(ctx, x, y);
   }
   // names: each world's (its letter) over it; each moon's and port's beside it
@@ -471,7 +471,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
     let best = null, bd = Infinity;
     for (const it of items) {
       if (it.kind === 'settlement') continue;
-      const c = it.kind === 'station' ? scene.station.c : it.b ? it.b.c : null;
+      const c = it.kind === 'station' ? (it.st || scene.station).c : it.b ? it.b.c : null;
       if (!c) continue;
       const d = v3.len(v3.sub(p, c)) - (it.b ? it.b.R : 0);
       if (d < bd) { bd = d; best = it; }
@@ -538,7 +538,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const f = v3.mul(o, -1), r = v3.norm(v3.cross(f, [0, 0, 1])), u = v3.cross(r, f), cam = { r, u, f };
   // what's round it, out to its farthest moon: sizes squeezed (a log of the distance) so the ball and its moons both fit
   const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id);
-  const st = scene.station && scene.station.host === b.id ? scene.station : null;
+  const sts = stationsOf(scene).filter((x) => x.host === b.id);
   const bases = scene.bases.filter((x) => x.bodyId === b.id);
   const far = Math.max(1.6, ...moons.map((m) => v3.len(v3.sub(m.c, b.c)) / b.R), st ? v3.len(st.off) / b.R : 1);
   // (true to scale out to the rings' edge, where it has rings, so they're as wide as they are; beyond, a log of it)
@@ -590,13 +590,13 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     const n = rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R), 1);
     things.push({ id: base.id, kind: 'settlement', name: base.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: base.id, name: base.name, port: true, base: true, kind: 'settlement' } });
   }
-  if (st) {
-    const rad = Math.hypot(st.off[0], st.off[1]);
+  for (const st of sts) {
+    const rad = Math.hypot(st.off[0], st.off[1]), sid = stationKey(scene, st);
     rings.push({ pts: circle(rad, st.off[2]), c: [200, 210, 220], a: 0.45 });
     const q = toScreen(st.off);
     (q.z < 0 ? behind : front).push(() => { if (!hidden(q)) portIcon(ctx, q.x, q.y, PORT_C, 1, st.type); });
-    if (!hidden(q)) label(String(st.name).toUpperCase().slice(0, 18), q.x + 6, q.y - 2, target === 'station' ? AMBER : [190, 200, 196], true);
-    things.push({ id: 'station', kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: 'station', name: st.name, port: true, kind: 'station' } });
+    if (!hidden(q)) label(String(st.name).toUpperCase().slice(0, 18), q.x + 6, q.y - 2, target === sid ? AMBER : [190, 200, 196], true);
+    things.push({ id: sid, kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: sid, name: st.name, port: true, kind: 'station' } });
   }
   for (const m of moons) {
     const off = v3.sub(m.c, b.c);
@@ -729,7 +729,13 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
     items.push({ id: b.id, name: b.name, b, at });
     const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)));
     moons.forEach((m, i) => { const off = v3.sub(m.c, b.c), a = Math.atan2(off[1], off[0]), rr = 6 + i * 3; items.push({ id: m.id, name: m.name, b: m, at: [at[0] + rr * Math.cos(a), at[1] - rr * Math.sin(a)], moonOf: b }); });
-    if (scene.station && scene.station.host === b.id) { const a = Math.atan2(scene.station.off[1], scene.station.off[0]); items.push({ id: 'station', name: scene.station.name, port: true, at: [at[0] + 4 * Math.cos(a), at[1] - 4 * Math.sin(a) - 1] }); }
+    // its stations (and its moons'), each a little out from it the way it lies
+    for (const st of stationsOf(scene)) {
+      const h = scene.byId[st.host];
+      if (!h || (h.id !== b.id && !(h.b && h.b.parent === b.id))) continue;
+      const off = v3.sub(st.c, b.c), a = Math.atan2(off[1], off[0]), rr = h.id === b.id ? 4 : 7;
+      items.push({ id: stationKey(scene, st), name: st.name, port: true, st, at: [at[0] + rr * Math.cos(a), at[1] - rr * Math.sin(a) - 1] });
+    }
     for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, at: [at[0], at[1] + 4] });
   }
   for (const base of scene.bases) if (!items.some((it) => it.id === base.id)) { const host = items.find((it) => it.id === base.bodyId); if (host) items.push({ id: base.id, name: base.name, port: true, base: true, at: [host.at[0], host.at[1] + 4] }); }
@@ -792,7 +798,7 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   const planets = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star').sort((a, b) => v3.len(a.c) - v3.len(b.c));
   const items = [{ id: 'star', name: scene.star.name, b: scene.star, kind: 'star', p: scene.star.c, R: scene.star.R }];
   const portsOf = (b) => {
-    if (scene.station && scene.station.host === b.id) items.push({ id: 'station', name: scene.station.name, port: true, kind: 'station', p: scene.station.c, R: 0.5, host: b });
+    for (const st of stationsOf(scene)) if (st.host === b.id) items.push({ id: stationKey(scene, st), name: st.name, port: true, kind: 'station', p: st.c, R: 0.5, host: b, st });
     for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, kind: 'settlement', p: v3.add(b.c, v3.mul(rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), b.R + (base.h || 0))), R: 0.1, host: b, nb: base.nb });
   };
   for (const b of planets) {
@@ -871,7 +877,7 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
     if (it.port) {
       // a station once it stands apart from its world; a settlement on the near face of a world big enough to show it
       const hq = proj(it.host.c), apart = hq ? Math.hypot(hq.x - q.x, hq.y - q.y) : 0, hr = hq ? it.host.R * hq.s : 0;
-      if (it.kind === 'station' && apart > Math.max(6, hr + 4)) { portIcon(ctx, x, y, PORT_C, 1, scene.station.type); if (apart > 20) labels.push([String(it.name).toUpperCase().slice(0, 18), x + 6, y - 2, [190, 200, 196]]); }
+      if (it.kind === 'station' && apart > Math.max(6, hr + 4)) { portIcon(ctx, x, y, PORT_C, 1, it.st.type); if (apart > 20) labels.push([String(it.name).toUpperCase().slice(0, 18), x + 6, y - 2, [190, 200, 196]]); }
       else if (it.kind === 'settlement' && hr > 10 && v3.dot(v3.norm(v3.sub(it.p, it.host.c)), v3.norm(v3.sub(C, it.host.c))) > 0.1) { roof(ctx, x, y - 4); labels.push([String(it.name).toUpperCase().slice(0, 18), x + 8, y - 6, SETTLE_C]); }
       else it.at = null;
       continue;

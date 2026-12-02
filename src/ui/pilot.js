@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
-import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt } from '../flight/world3d.js';
+import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
@@ -387,11 +387,30 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   /** Where a port is in the world right now (km). */
   function portPoint(id) {
     const sc = session.scene;
-    if (sc.station && id === sc.station.id) return sc.station.c;
+    const st = stationsOf(sc).find((x) => x.id === id);
+    if (st) return st.c;
     const b = sc.bases.find((x) => x.id === id);
     if (!b) return null;
     const body = sc.byId[b.bodyId];
     return v3.add(body.c, v3.mul(fromBody(body, b.nb), body.R + b.h));
+  }
+  /**
+   * The station the flight works with (scene.station: docking, its pads and slot, its traffic and guns) is the
+   * nearest of the system's: as you fly nearer another than the one it has (well nearer: no flicking between two),
+   * it takes that one; never while you're inside one, docked, or the docking computer's taking you in. The target
+   * goes with it (the one worked with is 'station'; each other by its port id), and a pad cleared at the other is off.
+   */
+  function nearestStation() {
+    const sc = session.scene, list = stationsOf(sc), sh = session.ship;
+    if (list.length < 2 || !sc.station || sh.fr.kind === 'station' || sh.mode === 'docked' || session.ap) return;
+    const me = W(session[flying] || sh).p;
+    let best = sc.station, bd = v3.len(v3.sub(sc.station.c, me));
+    for (const st of list) { const d = v3.len(v3.sub(st.c, me)); if (d < bd * 0.7) { best = st; bd = d; } }
+    if (best === sc.station) return;
+    const old = sc.station;
+    sc.station = best;
+    if (session.target === 'station') session.target = old.id; else if (session.target === best.id) session.target = 'station';
+    if (sh.dock && !sh.dockBase) sh.dock = null;
   }
   /** The port the ship is at: docked at the station, or down on a settlement's pad. */
   function portAt() {
@@ -442,7 +461,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); if (f) return { ...mk(`npc:${f.cls.id}`, npcMesh(f.cls), W(f)), hits: (f.hits || []).map((h) => ({ age: sc.t - h.t, dir: h.dir, shield: h.shield })).filter((h) => h.age >= 0 && h.age < 1.6) }; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), { f: n.f, r: n.r, u: n.u }); }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), ortho(n.dir, [0, 0, 1])); }
-    if (id === 'station' && sc.station) return mk(`station:${sc.station.type}`, stationMesh(sc.station.type), stationFrame(sc.station, sc.t));
+    const stv = stationById(sc, id);
+    if (stv) return mk(`station:${stv.type}`, stationMesh(stv.type), stationFrame(stv, sc.t));
     const base = sc.bases.find((x) => x.id === id);
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
@@ -459,6 +479,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function targetInfo(id) {
     const sc = session.scene;
     if (!id) return null;
+    if (id !== 'station' && id.startsWith('stn:')) { const o = stationById(sc, id); return o ? { name: o.name, kind: 'station', kindLabel: `${(STATION_TYPES[o.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[o.host].name}`, p: o.c, R: 1 } : null; }
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
@@ -500,7 +521,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
   function navEntries(from) {
     const sc = session.scene, out = [];
     const add = (id, kind) => { const ti = targetInfo(id); if (ti && ti.p) out.push({ id, name: ti.name, kind, d: v3.len(v3.sub(ti.p, from)), mission: kind === 'mission' }); };
-    if (sc.station) add('station', 'station');
+    for (const st of stationsOf(sc)) add(stationKey(sc, st), 'station');
     for (const b of sc.bases) add(b.id, 'settlement');
     for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
@@ -1454,7 +1475,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // plotted from this system's map at a port or a world: that's the target now
     const AT = session.arriveTarget;
     if (AT && AT.sys === dest.id) {
-      const id = AT.id, there = id === 'star' || scene.byId[id] || (id === 'station' && scene.station) || scene.bases.some((b) => b.id === id);
+      const id = AT.id, there = id === 'star' || scene.byId[id] || stationById(scene, id) || scene.bases.some((b) => b.id === id);
       if (there) { session.target = id; comm('you', `Targeted: ${AT.name}`); }
       session.arriveTarget = null;
     }
@@ -1464,7 +1485,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       if (i >= 0 && i < session.route.stops.length - 1) { routeNext(i + 1); comm('you', `Route: next ${session.route.stops[i + 1].name}, ${session.route.stops.length - 1 - i} jump${session.route.stops.length - 1 - i > 1 ? 's' : ''} to go`); }
       else if (i === session.route.stops.length - 1) { comm('you', `Route complete: ${session.route.name}`); session.route = null; }
     }
-    comm('you', `Arrived at ${scene.sys.name}: ${scene.bodies.length - 1} world${scene.bodies.length === 2 ? '' : 's'}${scene.station ? `, ${scene.station.name}` : ''}${scene.bases.length ? `, ${scene.bases[0].name}` : ''}`);
+    const nSt = stationsOf(scene).length, nB = scene.bases.length;
+    comm('you', `Arrived at ${scene.sys.name}: ${scene.bodies.length - 1} world${scene.bodies.length === 2 ? '' : 's'}${nSt === 1 ? `, ${scene.station.name}` : nSt ? `, ${nSt} stations` : ''}${nB === 1 ? `, ${scene.bases[0].name}` : nB ? `, ${nB} settlements` : ''}`);
     say(`${scene.sys.name}`, 3);
     save();
   }
@@ -1592,6 +1614,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     roverWork(dt);
     recallStep(dt);
     minerBeams();
+    nearestStation();
     traffic();
     // arriving at a port, and leaving one
     session.at = portAt();
@@ -2711,7 +2734,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });
     // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
     o.bodies = sc.bodies.map((b) => ({ p: b.c, R: b.R, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet' }));
-    if (st) o.bodies.push({ p: st.c, R: 1, kind: 'station' });
+    for (const s2 of stationsOf(sc)) o.bodies.push({ p: s2.c, R: 1, kind: 'station' });
     o.scBlips = (session.scShips || []).map((n) => ({ p: n.p, kind: 'ship', f: n.dir }));
     o.lockKm = TARGET_KM;
     for (const f of session.fighters) { const w = W(f); o.blips.push({ p: w.p, kind: 'ship', f: w.f, hostile: hostileTo(f) }); }
@@ -2935,7 +2958,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     if (o) return o;
     const sc = session.scene, here = W(session[flying] || session.ship).p;
     if (it.port) {
-      const pt = portList().find((p) => p.id === (it.base ? it.id : sc.station.id));
+      const pt = portList().find((p) => p.id === (it.base ? it.id : (stationById(sc, it.id) || sc.station).id));
       const work = board(sc, pt, sc.mt, missionCtx()).length;
       return [it.name, it.base ? 'settlement' : 'station', `${factionName(pt.faction)}`, pt.label, `${work} jobs on the board`, fmtDist(v3.len(v3.sub(portPoint(pt.id), here)))];
     }
@@ -2949,7 +2972,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
       lines.push(solid(b) ? 'can land' : 'no ground: a giant');
       const moons = sc.bodies.filter((m) => m.b && m.b.parent === b.id).length;
       if (moons) lines.push(`${moons} moon${moons > 1 ? 's' : ''}`);
-      if (sc.station && sc.station.host === b.id) lines.push(`${sc.station.name} in orbit`);
+      for (const st of stationsOf(sc)) if (st.host === b.id) lines.push(`${st.name} in orbit`);
       for (const base of sc.bases) if (base.bodyId === b.id) lines.push(`${base.name} on the ground`);
     }
     lines.push(fmtDist(Math.max(0, v3.len(v3.sub(b.c, here)) - b.R)));
@@ -3468,7 +3491,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
     // a world or a moon; a port: the world it's at (the chart's items know theirs; the orrery's are found)
     const sc = mapData().scene;
     const id = it.id === 'star' || it.kind === 'star' ? null : it.b ? it.id : it.host && it.host.b ? it.host.id
-      : it.id === 'station' && sc.station ? sc.station.host : (sc.bases.find((x) => x.id === it.id) || {}).bodyId;
+      : stationById(sc, it.id) ? stationById(sc, it.id).host : (sc.bases.find((x) => x.id === it.id) || {}).bodyId;
     if (!id || !sc.byId[id]) return say('Pick a world or a moon to zoom in on', 1.4);
     panel.focus = { id, yaw: 0.35, pitch: 0.32, zoom: 1, idle: 0 };
     sound.play('beep', { k: 0.4 });

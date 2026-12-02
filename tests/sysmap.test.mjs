@@ -41,7 +41,7 @@ test('a port hangs off its world (beside a moon when it is the moon\'s), and tha
     assert.ok(host && host.b, `${it.name} hangs off a world`);
     if (it.kind === 'settlement') assert.ok(host.populated, `${host.name} has people`); // (a station alone over a world: no people on it)
     assert.equal(it.side, host.kind === 'moon' ? 1 : 0);
-    if (it.kind === 'station') assert.equal(host.id, scene.station.host);
+    if (it.kind === 'station') assert.equal(host.id, it.st.host); // (each station on its own world: a busy system has more than one)
     else assert.equal(host.id, it.site.bodyId);
   }
   // landfall: worlds with ground

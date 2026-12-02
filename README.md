@@ -546,6 +546,16 @@ the station helps you judge the distance:
 - the slot marker gives its distance and how fast you're closing
 - a readout gives the distance to the hull once you're within 3 km
 
+A settled system has its ports by how many people live there: at the edge of
+a settled region, a station and perhaps a settlement; toward its heart, up to
+four stations round the giants and big worlds within reach, and up to four
+settlements on the worlds that can take them (a frontier outpost keeps its one
+station). Each is a port of its own, with its own board and market. Flying
+about the system, the station you're nearest is the one you deal with: fly
+well nearer another and its traffic, its guns and its pads are the ones about
+you (a pad you were given at the other is off), and the target goes with it.
+The others show as specks with their beacons until you come close.
+
 The system is lived in. Every couple of minutes a ship drops in from
 hyperspace, supercruises to the station, flies the slot and sets down on a pad.
 It stays a while, then leaves and jumps out, and the station's traffic control
@@ -576,8 +586,9 @@ zooming into the world shows where it stands. Each wears what it is to a
 pilot:
 - landfall, a world with ground to set down on: a ring open at its foot over
   a little cradle
-- people, a settlement on it or a station round it: six dots turning round it
-  in the faction's color, as on the galaxy map
+- people, a settlement on it: six dots turning round it in the faction's
+  color, as on the galaxy map (a station round a world with nobody living on
+  it, as round a gas giant, puts no dots on it)
 - a station: a little picture of its kind (a drum, twin wheels, pylons, a spire, an
   orb, a cylinder, a rock, a patchwork); a settlement (on a world's own view):
   domes and a mast on the ground

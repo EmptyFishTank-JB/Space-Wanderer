@@ -33,7 +33,7 @@ const PREY = ['Varn the Lesser', 'Mother Kettle', 'Silas Thorne', 'the Widow Ash
 /** The ports in a scene: the station and the settlement. Each { id, name, faction, kind, label }. */
 export function ports(scene) {
   const out = [];
-  if (scene.station) out.push({ id: scene.station.id, name: scene.station.name, faction: scene.station.faction, kind: 'station', label: `${(STATION_TYPES[scene.station.type] || STATION_TYPES.drum).name.toLowerCase()}, orbiting ${scene.byId[scene.station.host].name}` });
+  for (const st of scene.stations || (scene.station ? [scene.station] : [])) out.push({ id: st.id, name: st.name, faction: st.faction, kind: 'station', label: `${(STATION_TYPES[st.type] || STATION_TYPES.drum).name.toLowerCase()}, orbiting ${scene.byId[st.host].name}` });
   for (const b of scene.bases) out.push({ id: b.id, name: b.name, faction: b.faction, kind: 'base', label: `on ${scene.byId[b.bodyId].name}` });
   return out;
 }

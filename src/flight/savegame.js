@@ -43,6 +43,7 @@ export function packSession(s, extra = {}) {
     target: s.target, views: clone(s.views), comms: clone(s.comms.slice(-12)),
     fighters: s.fighters.filter((f) => !f.dead).map((f) => packCraft(f, names)),
     loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null), nv: !!s.nv, policeAt: s.policeAt ?? null,
+    station: s.scene && s.scene.station ? s.scene.station.id : null, // (the one the flight works with: a ship docked or inside is in its frame)
     ...clone(extra),
   };
   for (const k of MINE) out[k] = packCraft(s[k], names);
@@ -62,6 +63,7 @@ export function unpackSession(o, space) {
   const scene = systemScene(o.seed, o.systemId, space, mt);
   scene.t = o.t;
   advance(scene, mt);
+  if (o.station) scene.station = (scene.stations || []).find((x) => x.id === o.station) || scene.station;
   const s = {
     seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, target: o.target || null,
     views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit', ...(o.views || {}) }, comms: o.comms || [],

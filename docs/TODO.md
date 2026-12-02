@@ -47,7 +47,7 @@ open with what's wrong).
 - [x] The map as a tree: stations orbiting the primary hang south of it; anything orbiting a body that isn't the
       primary stems out to its right; a body's stations come first on its stem, then its bodies. *(done, untested)*
 - [x] Station icons by station type (to be drawn), and a settlement icon that looks like a ground settlement. *(done, untested)*
-- [ ] More than one station and settlement in a system (now each has one station and one settlement at most).
+- [x] More than one station and settlement in a system (now each has one station and one settlement at most). *(done, untested)*
 
 ### Galaxy map
 - [x] The plotted route updates as you travel: jumps made shown as a gray dashed line back to where the route was

@@ -141,6 +141,13 @@ export function advance(scene, mt) {
   for (const st of scene.stations || (scene.station ? [scene.station] : [])) st.c = v3.add(scene.byId[st.host].c, st.off);
 }
 
+/**
+ * A system's stations by the ids the flight targets them by: the one it's working with (scene.station, the nearest)
+ * is 'station'; each of the others its port id. stationKey is the other way.
+ */
+export const stationById = (scene, id) => (id === 'station' ? scene.station : (scene.stations || []).find((s) => s.id === id) || null);
+export const stationKey = (scene, st) => (st === scene.station ? 'station' : st.id);
+export const stationsOf = (scene) => scene.stations || (scene.station ? [scene.station] : []);
 /** A moon's place from its world (km) at mission time mt (s), along its tilted orbit (b.orbit); at angle `ang` (rad) if given. */
 export function orbitOffset(b, mt, ang = null) {
   const a = b.b.a * KM_PER_LS, q = ang ?? b.b.phase0 + (2 * Math.PI * mt) / b.b.period;
