@@ -580,7 +580,12 @@ the system: the star at the left (and its companion below it, if it has one),
 the worlds in a row out from it in the order of their orbits, belts among
 them, and hanging down from each world what orbits it, as a tree: its
 stations first, then its moons, each nearest first (a moon's own station
-stems out to its right, beside it). A settlement isn't on a
+stems out to its right, beside it, the stub running through the moon's
+number; several stations round a moon go down a branch of their own, out to
+the right of the moon and then south, one a row, with the moons after them
+moved down to make room). Each column is as wide as the names down it need. A
+port goes by the first word of its name, or the whole name where two ports'
+names start the same. A settlement isn't on a
 stem: it's on its world's ground, so its world wears the people's dots, and
 zooming into the world shows where it stands. Each wears what it is to a
 pilot:

@@ -85,7 +85,7 @@ export function paintStar(star, r, t) {
  * The system as the map lays it out. Returns { cols: [{ kind: 'star' | 'world' | 'belt', item?, belt?, kids: [item] }],
  * items (every one you can pick, column by column, each world before what hangs off it) }. An item: { id, name,
  * kind ('star' | 'planet' | 'moon' | 'station' | 'settlement'), b (the scene's body, for a world), col, row, side (0, or
- * 1 for a port beside its moon), host (the item it hangs off), landable, populated, faction, site (a settlement's) } and,
+ * 1 for a moon's one station beside it, or 2 for each of a moon's several, down a branch of their own), host (the item it hangs off), landable, populated, faction, site (a settlement's) } and,
  * for the panels that read the old map's items, port, base (a settlement), moonOf.
  */
 export function systemTree(scene) {
@@ -123,7 +123,8 @@ export function systemTree(scene) {
     // its station, its moons, nearest first; a moon's own station beside it. (A settlement is on its world's ground,
     // not on a stem: its world has the people's dots round it, and the world's own view shows where it stands.)
     // (a tree: on each stem a body's stations come first, then its moons, each lot nearest first; the primary's stem
-    // runs south, and what orbits a moon stems out to its right, beside it)
+    // runs south, and what orbits a moon stems out to its right, beside it: one station on a stub, several down a branch
+    // that turns south off the stub, each on a row of its own, the moons after them moved down to make room)
     const byD = (p, q) => p.d - q.d;
     const near = [
       ...it.own.filter((p) => p.kind !== 'settlement').map((p) => ({ p, d: v3.len(p.st.off) })).sort(byD),
@@ -136,7 +137,9 @@ export function systemTree(scene) {
       const mi = bodyItem(n.m, col, it);
       mi.row = row;
       kids.push(mi);
-      for (const p of mi.own) if (p.kind !== 'settlement') kids.push({ ...p, host: mi, col, row, side: 1 });
+      const sts = mi.own.filter((p) => p.kind !== 'settlement').sort((p, q) => v3.len(p.st.off) - v3.len(q.st.off));
+      if (sts.length === 1) kids.push({ ...sts[0], host: mi, col, row, side: 1 });
+      else for (const p of sts) kids.push({ ...p, host: mi, col, row: ++row, side: 2 });
     }
     cols.push({ kind: 'world', item: it, kids });
     items.push(it, ...kids);
@@ -343,7 +346,28 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   const z = Math.max(0.6, Math.min(3, ui.czoom || 1)), zr = Math.min(z, 2.4), nCols = tree.cols.length - 1;
   const starR = Math.round(Math.min(40, 16 * z)), x0 = starR + Math.round(30 * z), viewTop = 22, viewBot = H - 34;
   const step = Math.round(Math.max(17, Math.min(34, Math.floor((MW - 70) / Math.max(1, nCols)))) * z);
-  const colX = (c) => x0 + (c - 1) * step;
+  // each column as wide as the names hanging off its stem need (a moon's branch of stations most), at least a step
+  // a port by the first word of its name (Varga Port: VARGA), or its whole name where another port's starts the same
+  const firstOf = (it) => String(it.name).split(' ')[0].toUpperCase(), seen = new Map();
+  for (const it of items) if (it.port || it.kind === 'station' || it.kind === 'settlement') seen.set(firstOf(it), (seen.get(firstOf(it)) || 0) + 1);
+  const nameOf = (it) => (it.kind === 'moon' ? shortName((it.host || {}).name || '', it.name).toUpperCase() : seen.get(firstOf(it)) > 1 ? String(it.name).toUpperCase().slice(0, 18) : firstOf(it));
+  const labelW = (it) => textWidth(nameOf(it));
+  // a moon's branch turns south just past the moon's name (its stub running through it); its stations a tick further on
+  const moonR = (m) => Math.max(1, Math.round(mapRadius(m.b.R, true) * zr));
+  const branchX = (m) => Math.max(Math.round(10 * zr), moonR(m) + 5 + labelW(m) + 3);
+  const offOf = (k) => (k.side === 2 ? branchX(k.host) + Math.round(8 * z) : k.side ? branchX(k.host) + Math.round(4 * z) : 0); // (one station: just past the moon's name too)
+  const xs = [0, x0];
+  for (let ci = 1; ci < tree.cols.length; ci++) {
+    const c = tree.cols[ci];
+    let need = step;
+    if (c.kind === 'world') for (const k of c.kids) {
+      const off = offOf(k), r = k.b ? moonR(k) : 2;
+      need = Math.max(need, off + r + 5 + labelW(k) + Math.round(8 * z));
+    }
+    c.w = need;
+    xs.push(xs[ci] + need);
+  }
+  const colX = (c) => xs[c];
   let bottom = starR + 10;
   for (const c of tree.cols) {
     if (c.kind === 'star') {
@@ -361,7 +385,8 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       if (k.row !== lastRow) { y += lastRow === 0 ? Math.round(4 * z) : Math.round(13 * z); lastRow = k.row; }
       const mr = k.b ? Math.max(1, Math.round(mapRadius(k.b.R, true) * zr)) : 2;
       k.r = mr;
-      k.at = [x + (k.side ? Math.round(10 * z) : 0), y];
+      k.off = offOf(k); // (a branch's ports off it, right of where it runs)
+      k.at = [x + k.off, y];
       bottom = Math.max(bottom, y + mr + 6);
     }
   }
@@ -429,9 +454,25 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       continue;
     }
     if (c.kind !== 'world' || !c.kids.length) continue;
-    const [x] = c.item.at, yEnd = c.kids[c.kids.length - 1].at[1];
+    const [x] = c.item.at, onStem = c.kids.filter((k) => !k.side), yEnd = (onStem.length ? onStem[onStem.length - 1] : c.kids[c.kids.length - 1]).at[1];
     rect(ctx, LINE_C, x, spineY + c.item.r + 2, 1, yEnd - spineY - c.item.r - 2, 0.9);
-    for (const k of c.kids) if (k.side) rect(ctx, LINE_C, x + 1, k.at[1], k.at[0] - x - 3, 1, 0.9);
+    for (const k of c.kids) {
+      if (k.side !== 1) continue;
+      // a moon's one station: the stub out to it, broken where the moon's name sits on it
+      const m = k.host, l1 = x + (m.r || 2) + 4 + labelW(m) + 2;
+      rect(ctx, LINE_C, x + (m.r || 2) + 2, k.at[1], 1, 1, 0.9);
+      rect(ctx, LINE_C, l1, k.at[1], Math.max(1, k.at[0] - (k.r || 2) - 2 - l1), 1, 0.9);
+    }
+    for (const m of c.kids) {
+      const br = c.kids.filter((k) => k.side === 2 && k.host === m);
+      if (!br.length) continue;
+      // out to the right of the moon, then south past each of its stations, a tick off to each
+      const bx = x + branchX(m), my = m.at[1], yLast = br[br.length - 1].at[1], l0 = x + (m.r || 2) + 4, l1 = l0 + labelW(m) + 2;
+      rect(ctx, LINE_C, x + (m.r || 2) + 2, my, 1, 1, 0.9); // (the stub, broken where the moon's name sits on it)
+      rect(ctx, LINE_C, l1, my, Math.max(1, bx - l1), 1, 0.9);
+      rect(ctx, LINE_C, bx, my, 1, yLast - my + 1, 0.9);
+      for (const k of br) rect(ctx, LINE_C, bx + 1, k.at[1], Math.max(1, k.at[0] - bx - 4), 1, 0.9);
+    }
   }
   // the worlds and moons, painted; their marks
   const light = [-1, 0, 0.35], cam = { r: [1, 0, 0], u: [0, 0, 1], f: [0, 1, 0] };
@@ -461,8 +502,8 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
     const [x, y] = it.at, on = it === sel;
     if (it.kind === 'belt') { const l = 'BELT'; text(ctx, l, Math.round(x - textWidth(l) / 2), y - Math.round(12 * zr) - 6, on ? WHITE : [140, 130, 110]); continue; }
     if (it.kind === 'planet') { const l = cut(shortName(scene.sys.name, it.name).toUpperCase(), Math.max(2, Math.floor((step - 2) / 4))); text(ctx, l, Math.round(x - textWidth(l) / 2), y - it.r - (it.populated || it.landable ? 15 : 9), on ? WHITE : [130, 165, 150]); continue; }
-    const l = it.kind === 'moon' ? shortName(it.host.name, it.name).toUpperCase() : String(it.name).split(' ')[0].toUpperCase();
-    const lx = x + (it.r || 2) + (it.landable ? 5 : 4), room = Math.max(1, Math.floor((step - (lx - x) - 6) / 4));
+    const l = nameOf(it);
+    const lx = x + (it.r || 2) + (it.landable ? 5 : 4), cw = (tree.cols[it.col] && tree.cols[it.col].w) || step, room = Math.max(1, Math.floor((cw - (lx - x) - (it.off || 0) - 4) / 4)); // (kept short of the next column)
     text(ctx, cut(l, room), lx, y - 2, on ? WHITE : it.kind === 'moon' ? [110, 140, 130] : it.kind === 'station' ? [160, 175, 170] : [180, 150, 100]);
   }
   text(ctx, scene.star.b.cls || '', Math.round(sx0 - textWidth(scene.star.b.cls || '') / 2), Math.round(sy0 + starR + 3), DIM);

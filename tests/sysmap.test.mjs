@@ -104,3 +104,24 @@ test('a world with only a station round it (a gas giant\'s, say) has no people\'
   const { items } = systemTree(scene);
   for (const it of items.filter((x) => x.b && x.own)) assert.equal(it.populated, it.own.some((p) => p.kind === 'settlement'), it.name);
 });
+
+test('a moon with one station has it on a stub beside it; with several, each on its own row down a branch, the moons after them below', () => {
+  const sc = systemScene(seed, rich.id, data.space, 0);
+  const moons = sc.bodies.filter((b) => b.kind === 'moon' && b.b.parent !== 'star');
+  assert.ok(moons.length, 'a moon');
+  const m = moons[0], other = moons.find((x) => x !== m && x.b.parent === m.b.parent);
+  const at = (host, k) => ({ ...sc.stations[0], id: `stn:test:${host.id}:${k}`, name: `Test${k} Port`, host: host.id, off: [host.R * 1.5 + 900 * k, 0, 0] });
+  sc.stations = [...sc.stations.filter((st) => st.host !== m.id && (!other || st.host !== other.id)), at(m, 3), at(m, 1), at(m, 2), ...(other ? [at(other, 1)] : [])];
+  const { items } = systemTree(sc);
+  const mi = items.find((it) => it.id === m.id), br = items.filter((it) => it.kind === 'station' && it.host === mi);
+  assert.equal(br.length, 3);
+  assert.deepEqual(br.map((it) => it.side), [2, 2, 2], 'down a branch');
+  assert.deepEqual(br.map((it) => it.row), [mi.row + 1, mi.row + 2, mi.row + 3], 'a row each, under the moon');
+  assert.deepEqual(br.map((it) => it.name), ['Test1 Port', 'Test2 Port', 'Test3 Port'], 'nearest first');
+  for (const it of items) if (it !== mi && it.col === mi.col && !br.includes(it) && it.row > mi.row) assert.ok(it.row > mi.row + 3, `${it.name} below the branch`);
+  if (other) { const oi = items.find((it) => it.id === other.id), one = items.filter((it) => it.kind === 'station' && it.host === oi); assert.equal(one.length, 1); assert.equal(one[0].side, 1); assert.equal(one[0].row, oi.row, 'beside it'); }
+  // the pick steps down through the branch and on
+  const i = items.indexOf(mi);
+  assert.equal(stepSel(items, i, 'ArrowDown'), items.indexOf(br[0]));
+  assert.equal(stepSel(items, items.indexOf(br[2]), 'ArrowUp'), items.indexOf(br[1]));
+});
