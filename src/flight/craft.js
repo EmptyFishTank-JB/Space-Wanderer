@@ -612,13 +612,11 @@ export const JET_S = 1.6, JET_UP = 5, JET_RECHARGE = 0.22, LAND_HARD = 7;
 /** The rover's power distributor [systems, engines, weapons] (half pips, as the ship's): the engines' share sets its top speed and pull (85% with none, 115% with all of it); the systems' the thrusters' recharge (half with none, half as much again with all). */
 export const roverEngK = (pips) => 0.85 + 0.0375 * (pips || [4, 4, 4])[1];
 export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
-/** Coasting with drive assist on: the wheels' own drag (km/s²). */
-const ROLL_DRAG = 0.0005;
-
 /**
- * The rover: wheels on the ground, throttle and steering, the slope tilting it. Drive assist off (as it starts: c.assist
- * not true), the wheels hold it to the throttle's speed, up hill and down, and brake it with the throttle off; on, they
- * only drive (never hold it back): let go and it rolls on, the slope speeding it or slowing it. input.up fires the thrusters: in the air
+ * The rover: wheels on the ground, throttle and steering, the slope tilting it. The wheels take it to the throttle's
+ * speed, up hill and down. Let go of the throttle and, drive assist off (as it starts: c.assist not true), it slows
+ * to a stop; on, it holds the speed it had, up hill and down, until you brake or drive it faster or slower (reverse
+ * or the brake slows it). input.up fires the thrusters: in the air
  * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, and it carries on as it left the ground.
  */
 function drive(scene, c, input, dt) {
@@ -640,14 +638,11 @@ function drive(scene, c, input, dt) {
   }
   if (!air) {
     const goal = input.brake ? 0 : c.throttle > 0.02 ? c.throttle * vmax : c.throttle < -0.02 ? -S.rev : 0, v = c.speedRover;
-    if (c.assist !== true || input.brake) {
+    // (assist on, the throttle let go: it holds the speed it has; else to the throttle's, braking to a stop let go)
+    const hold = c.assist === true && !input.brake && Math.abs(c.throttle) <= 0.02;
+    if (!hold) {
       const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
       c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
-    } else {
-      if ((goal > 0 && v < goal) || (goal < 0 && v > goal)) c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt);
-      c.speedRover -= Math.sign(c.speedRover) * Math.min(Math.abs(c.speedRover), ROLL_DRAG * dt);
-      c.speedRover -= (g / 1000) * v3.dot(c.f, n0) * dt; // (nose up hill: it slows; down: it runs on)
-      c.speedRover = Math.max(-vmax, Math.min(vmax * 1.6, c.speedRover));
     }
     turn(c, n0, input.yaw * S.turn * dt * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1));
   }

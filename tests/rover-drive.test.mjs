@@ -59,7 +59,7 @@ test('the rover\'s pips: engines set its top speed, systems the thrusters\' rech
   assert.ok(Math.abs(fast.speedRover) > Math.abs(slow.speedRover) * 1.2, `${fast.speedRover} > ${slow.speedRover}`);
 });
 
-test('drive assist on: the rover coasts with the throttle off, where with it off it brakes', () => {
+test('drive assist on: the rover holds its speed with the throttle off, where with it off it slows to a stop', () => {
   const G = ground(), on = rover(G), off = rover(G);
   off.assist = true; // (on: it coasts; the swapped way round, as asked)
   on.throttle = off.throttle = 1;
@@ -90,4 +90,19 @@ test('the SRV binds: Elite\'s buggy buttons on the rover, none twice', () => {
   }
   const keys = {};
   for (const [id, ks] of Object.entries(KEY_DEFAULTS)) if (id.startsWith('rover.')) for (const k of ks) { assert.ok(!keys[k], `${id} and ${keys[k]} share ${k}`); keys[k] = id; }
+});
+
+test('drive assist on holds the speed it had when the throttle\'s let go, until the brake; off, it slows to a stop', () => {
+  const G = ground(), on = rover(G), off = rover(G);
+  on.assist = true;
+  on.throttle = off.throttle = 0.6;
+  for (let i = 0; i < 120; i++) { flyStep(G.sc, on, { ...I }, 0.05); flyStep(G.sc, off, { ...I }, 0.05); }
+  const v0 = on.speedRover;
+  assert.ok(v0 > 0.01, 'up to speed');
+  on.throttle = off.throttle = 0;
+  for (let i = 0; i < 100; i++) { flyStep(G.sc, on, { ...I }, 0.05); flyStep(G.sc, off, { ...I }, 0.05); }
+  assert.ok(Math.abs(on.speedRover - v0) < 1e-9, 'held');
+  assert.ok(Math.abs(off.speedRover) < 1e-9, 'stopped');
+  for (let i = 0; i < 100; i++) flyStep(G.sc, on, { ...I, brake: true }, 0.05);
+  assert.ok(Math.abs(on.speedRover) < 1e-9, 'the brake stops it');
 });

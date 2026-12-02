@@ -4341,11 +4341,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage =
         addPip(c, { pipSys: 0, pipEng: 1, pipWep: 2 }[cmd]); sound.play('beep', { k: 0.5 }); return;
       case 'pipReset': if (!ship && c.kind !== 'rover') return; c.pips = [4, 4, 4]; sound.play('beep', { k: 0.5 }); return;
       case 'assist':
-        // the rover's drive assist (craft.js drive): on, let go of the throttle and it rolls on, the slope having its way;
-        // off (as it starts), it holds the throttle's speed and stops when you let go
+        // the rover's drive assist (craft.js drive): on, let go of the throttle and it holds the speed it had; off (as
+        // it starts), let go and it slows to a stop
         if (c.kind !== 'rover') return;
         c.assist = c.assist !== true; sound.play('beep', { k: 0.5 });
-        return say(c.assist ? 'Drive assist on: let go of the throttle and it rolls on, hills speeding or slowing it' : 'Drive assist off: it holds the speed you set, and stops when you let go', 2.5);
+        return say(c.assist ? 'Drive assist on: let go of the throttle and it holds its speed, up hill and down; brake to stop' : 'Drive assist off: let go of the throttle and it slows to a stop', 2.5);
       case 'notYet': return say('Not in the game yet: the Beetle has no turret, guns or scoop', 1.6);
       case 'probe': {
         // a surface mapping probe at the world targeted (probes.js): down the nose, from within reach of it, once it's resolved
