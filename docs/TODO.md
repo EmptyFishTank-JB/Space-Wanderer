@@ -31,11 +31,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Save once, after the whole stow. *(done, untested)*
 - [x] The terrain cache keys a body by its local ID (`p0`), so another system's ground can be drawn. Key it by
       system, body and terrain revision; check the dressing and texture caches the same way. *(done, untested)*
-- [ ] A ship can set down on a water world: make it all sea to the flight, as the map says.
-- [ ] A few settlements stand on open water (about 1 in 300): pick a dry site, keeping the port's ID.
+- [x] A ship can set down on a water world: make it all sea to the flight, as the map says. *(done, untested)*
+- [x] A few settlements stand on open water (about 1 in 300): pick a dry site, keeping the port's ID. *(done, untested)*
 - [x] The atlas counts `earthlike` (the generator says `earth_like`), so earth-like worlds don't count as water. *(done, untested)*
-- [ ] The Beetle's leftovers are a bare number: a pallet's minerals become lab samples after a refit. Keep them by
-      kit or commodity, with the fraction.
+- [x] The Beetle's leftovers are a bare number: a pallet's minerals become lab samples after a refit. Keep them by
+      kit or commodity, with the fraction. *(done, untested)*
 - [x] A hovering lab gathers: gathering needs the wheels on the ground. *(done, untested)*
 
 ### Resuming

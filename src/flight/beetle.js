@@ -33,6 +33,15 @@ export const roofOf = (id) => (id === 'worklight' ? 'worklight' : 'survey');
 export const nextKit = (id, dir = 1) => BEETLE_KIT_IDS[(BEETLE_KIT_IDS.indexOf(kitOf(id)) + dir + BEETLE_KIT_IDS.length) % BEETLE_KIT_IDS.length];
 export const nextRoof = (id, dir = 1) => BEETLE_ROOF_IDS[(BEETLE_ROOF_IDS.indexOf(roofOf(id)) + dir + BEETLE_ROOF_IDS.length) % BEETLE_ROOF_IDS.length];
 
+/**
+ * What's left on the Beetle's kits between outings (what wouldn't fit in the hold), by kit: { cargo: t, lab: n }. A
+ * kit's stays with it while another's fitted, so a pallet's minerals never come home as a lab's samples. (A bare number,
+ * as it was kept before, is taken as the fitted kit's.) takeLeft: a kit's, for an outing, and what stays; putLeft: back.
+ */
+export function leftOf(left, kit) { return typeof left === 'number' ? (left > 0 ? { [kitOf(kit)]: left } : {}) : { ...(left || {}) }; }
+export function takeLeft(left, kit) { const L = leftOf(left, kit), k = kitOf(kit), n = L[k] || 0; delete L[k]; return [n, L]; }
+export function putLeft(left, kit, n) { const L = leftOf(left, kit), k = kitOf(kit); if (n > 0) L[k] = (L[k] || 0) + n; return L; }
+
 /** The rover's handling with its kit: a copy of its spec, top speed and acceleration scaled by what's on the deck. */
 export function beetleSpec(spec, kit) {
   const K = BEETLE_KITS[kitOf(kit)];

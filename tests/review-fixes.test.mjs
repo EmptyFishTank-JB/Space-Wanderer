@@ -43,3 +43,43 @@ test('the atlas counts earth-like worlds among its water', () => {
   assert.ok(c, 'a system with an earth-like world and no water world');
   assert.ok(bodiesOf(seed, c.id, data.space).water >= 1);
 });
+
+test('a water world is sea the whole way round: a ship coming down on it doesn\'t land', async () => {
+  const { wetAt } = await import('../src/flight/world3d.js');
+  const { makeCraft, flyStep, placeOnGround } = await import('../src/flight/craft.js');
+  let sc = null, b = null;
+  for (const c of near) { const sys = getSystem(seed, c.id, data.space); if (sys.bodies.some((x) => x.type === 'water_world')) { sc = systemScene(seed, c.id, data.space, 0); b = sc.bodies.find((x) => x.type === 'water_world'); if (b) break; } }
+  assert.ok(b, 'a water world near');
+  for (let k = 0; k < 30; k++) assert.ok(wetAt(b, v3.norm([Math.sin(k), Math.cos(k * 1.3), Math.sin(k * 0.7)])), 'wet everywhere');
+  const c = makeCraft('ship', [0, 0, 0]);
+  placeOnGround(sc, c, b.id, [0, 0, 1], [1, 0, 0]);
+  c.mode = 'normal'; c.gear = true; c.p = v3.mul(v3.norm(c.p), v3.len(c.p) + 0.05);
+  for (let i = 0; i < 600 && c.mode !== 'landed'; i++) flyStep(sc, c, { pitch: 0, yaw: 0, roll: 0, up: -1, side: 0 }, 0.05);
+  assert.notEqual(c.mode, 'landed');
+});
+
+test('every settlement stands on dry ground, its pads and apron too', async () => {
+  const { basesIn } = await import('../src/space/ports.js');
+  const { wetAt } = await import('../src/flight/world3d.js');
+  let n = 0;
+  for (const c of near) {
+    if (!basesIn(seed, c.id, data.space).length) continue;
+    const sc = systemScene(seed, c.id, data.space, 0);
+    for (const base of sc.bases) { n++; const body = sc.byId[base.bodyId]; assert.ok(!wetAt(body, base.nb) && base.pads.every((p) => !wetAt(body, p.nb)), `${base.name} on dry ground`); }
+    if (n > 400) break;
+  }
+  assert.ok(n > 50, `${n} settlements looked at`);
+});
+
+test('the Beetle\'s leftovers stay with their kit: a pallet\'s minerals never come home as lab samples, a part kept', async () => {
+  const { takeLeft, putLeft, leftOf } = await import('../src/flight/beetle.js');
+  let left = putLeft(undefined, 'cargo', 2);
+  let [n, rest] = takeLeft(left, 'lab');
+  assert.equal(n, 0, 'nothing for the lab');
+  assert.deepEqual(rest, { cargo: 2 }, 'the pallet keeps its own');
+  [n, rest] = takeLeft(rest, 'cargo');
+  assert.equal(n, 2); assert.deepEqual(rest, {});
+  left = putLeft(putLeft(rest, 'lab', 0.5), 'cargo', 1.25);
+  assert.deepEqual(left, { lab: 0.5, cargo: 1.25 }, 'a part kept, by kit');
+  assert.deepEqual(leftOf(3, 'lab'), { lab: 3 }, 'an old bare number: the fitted kit\'s');
+});

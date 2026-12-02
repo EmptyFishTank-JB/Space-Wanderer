@@ -69,7 +69,7 @@ export function systemScene(seed, systemId, space, mt) {
       relief: GIANT.includes(b.type) ? 0 : Math.min(8, R * 0.0012) * (b.type === 'icy' ? 0.6 : 1), seed: h % 100000,
     });
   }
-  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); b.texSeed = out.texSeed; b.seas = b.type === 'earth_like' && b.relief > 0; }
+  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); b.texSeed = out.texSeed; b.seas = (b.type === 'earth_like' && b.relief > 0) || b.type === 'water_world'; } // (a water world: sea the whole way round)
   // a moon goes round in its world's equatorial plane (where the rings are), each a few degrees off it, about a
   // line of nodes of its own: e1, e2 span its orbit (e1 along the nodes), n square to it
   for (const b of out.bodies) {
@@ -97,7 +97,10 @@ export function systemScene(seed, systemId, space, mt) {
     const body = out.byId[base.body];
     if (!body) continue;
     const h = strHash(base.id || base.name);
-    const lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
+    // its seeded place, or (on a world with seas, where that's in the water) the first of the next seeded ones with
+    // dry ground under the whole apron; the port keeps its ID wherever it stands
+    let lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
+    for (let k = 0; k < 40 && body.seas && !dryApron(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; }
     out.bases.push(siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
   advance(out, mt);
@@ -121,6 +124,16 @@ function siteOf(base, body) {
   return { ...base, nb: n, f, r, u: n, h, pads };
 }
 
+/** Dry ground round a body-fixed direction, out past a settlement's pads and apron (about 0.6 km). */
+function dryApron(body, n) {
+  if (wetAt(body, n)) return false;
+  const e = v3.norm(v3.cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), f = v3.cross(n, e);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2, rr = (i % 2 ? 0.35 : 0.65) / body.R;
+    if (wetAt(body, v3.norm(v3.add(n, v3.add(v3.mul(e, Math.cos(a) * rr), v3.mul(f, Math.sin(a) * rr)))))) return false;
+  }
+  return true;
+}
 /** Move the system on to mission time mt: every world along its orbit and turned on its axis, the station with its host. */
 export function advance(scene, mt) {
   scene.mt = mt;
@@ -188,6 +201,7 @@ export const SEA_H = 0;
  */
 export function wetAt(body, n) {
   if (!body.seas) return false;
+  if (body.type === 'water_world') return true; // (one ocean, no shore: nowhere to set down)
   const tex = bodyTexture(body.b, body.texSeed), [e1, e2, ax] = body.basis;
   const lat = Math.asin(Math.max(-1, Math.min(1, n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]))), lon = Math.atan2(n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2]);
   let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;

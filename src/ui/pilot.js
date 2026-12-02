@@ -64,7 +64,7 @@ import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN
 import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
-import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload } from '../flight/beetle.js';
+import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
 import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
 import { say } from '../aliens/speech.js';
@@ -661,7 +661,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sh = session.ship;
     r.roverUtility = roofOf(sh.roverUtility); r.roverKit = beetleKit(sh.roverKit);
     r.spec = beetleSpec(SPEC.rover, r.roverKit);
-    r.samples = sh.beetleLeft || 0; sh.beetleLeft = 0; // (what wouldn't fit in the hold last time, still on its deck)
+    [r.samples, sh.beetleLeft] = takeLeft(sh.beetleLeft, r.roverKit); // (what wouldn't fit in the hold last time, on this kit still; the others' stay theirs)
     r.crewAlong = r.roverKit === 'passenger' ? aboard(profile, shipType().id).slice(0, BEETLE_KITS.passenger.seats).map((x) => ({ name: x.name, role: x.role, skill: x.skill })) : [];
   }
   /** The Beetle's rear kit at work, for the HUD's flags: how full the pallet or lab is and why it isn't gathering; who's riding in the pod. */
@@ -728,13 +728,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** What the Beetle brought home, into the hold as it goes up its lift (what won't fit stays aboard it, for next time). */
   function unloadBeetle(r) {
     const K = BEETLE_KITS[beetleKit(r.roverKit)];
-    if (!K.item || !(r.samples >= 1)) return;
+    if (!K.item) return;
+    if (!(r.samples >= 1)) { if (r.samples > 0) session.ship.beetleLeft = putLeft(session.ship.beetleLeft, r.roverKit, r.samples); return; } // (a part sample stays on its kit for next time)
     profile.cargo = profile.cargo || [];
     const u = unload(r.roverKit, r.samples, cargoMax() - profile.cargo.length);
     profile.cargo.push(...u.items);
     if (u.items.length) comm('Rover bay', `${u.items.length} t of ${K.item.name.toLowerCase()} unloaded into the hold${u.left >= 1 ? `; ${Math.floor(u.left)} t more wouldn't fit` : ''}.`);
     else comm('Rover bay', `The hold is full: the ${K.item.name.toLowerCase()} stay on the rover's ${K.name.toLowerCase()}.`);
-    session.ship.beetleLeft = u.left; // (saved with the rest of the stow, once it's all done: stow())
+    session.ship.beetleLeft = putLeft(session.ship.beetleLeft, r.roverKit, u.left); // (kept with its kit; saved with the rest of the stow: stow())
   }
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
   const interiorName = () => `shipint:${shipType().id}`;
