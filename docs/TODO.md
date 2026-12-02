@@ -62,6 +62,19 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below).
 - [ ] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first.
 
+## Places made by hand
+
+- [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds, then an aerostat
+      station in its atmosphere once the giant works properly.
+- [ ] **Mavis 1102's system as a named system**, customized entirely by you: its name, star, worlds, moons and
+      ports to be decided together (now it's the generated system nearest the start that has a gas giant).
+- [ ] **Sol**: the Solar System made in full, everything in it. The Sun; all eight planets; the dwarf planets
+      (Ceres, Pluto and Charon, Eris, Haumea, Makemake and the rest); every major moon and the many small ones;
+      Saturn's rings and the other giants' ring systems; the asteroid belt, the Trojans and Hildas, the near-Earth
+      asteroids; the Kuiper belt and the scattered disc; the Oort cloud far out. Real sizes, orbits (their
+      eccentricities and inclinations, at an epoch) and looks, placed where Sol is in the galaxy (with the finite
+      Milky Way, or as a named system until then).
+
 ## Requested (the latest list)
 
 ### Controls
