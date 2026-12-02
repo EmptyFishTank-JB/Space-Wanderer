@@ -11,7 +11,7 @@
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
-import { FOCAL as FOCAL0, bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -554,7 +554,8 @@ export class SpaceRenderer {
             if (rr > ring.inner && rr < ring.outer) {
               const band = noise3(rr * 14, 0, 0, 3);
               // in among it, the sheet thins to a haze near you, so its rocks show instead (see rocks())
-              const ra = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1) * 0.9 * clamp01((tr - 6) / 90);
+              const ra = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1) * 0.9 * clamp01((tr - 6) / 90)
+                * ringletK(ring, rr, tr / (FOCAL * rad * Math.max(0.1, Math.abs(dA)))); // (its ringlets, as sharp as the pixel can show)
               const along = px * Ld[0] + py * Ld[1] + pz * Ld[2];
               const shadow = along < 0 && Math.hypot(px - Ld[0] * along, py - Ld[1] * along, pz - Ld[2] * along) < rad;
               const lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2]);

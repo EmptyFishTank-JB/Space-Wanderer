@@ -5,7 +5,7 @@
 // the miners, and a hazardous site has no police at all. Positions are in the
 // world's non-spinning frame (its center, its axis), turned into the world's
 // coordinates as it moves along its orbit. Pure: no DOM.
-import { ringGeom } from '../render/celestial.js';
+import { ringGeom, ringletK } from '../render/celestial.js';
 import { hash, strHash, noise3 } from '../render/gfx.js';
 import { v3 } from './world3d.js';
 
@@ -25,7 +25,7 @@ export function ringOf(scene, b) {
   if (!b || !b.rings || b.kind === 'star') return null;
   const g = ringGeom(b.b, scene.texSeed);
   const [e1, e2, axis] = b.basis;
-  return { body: b, axis, e1, e2, inner: g.inner * b.R, outer: g.outer * b.R, tint: g.tint, name: `${b.name} A Ring` };
+  return { body: b, axis, e1, e2, inner: g.inner * b.R, outer: g.outer * b.R, tint: g.tint, ringlets: g.ringlets || 0, geom: g, name: `${b.name} A Ring` };
 }
 /** How thick the ring's rocks are at a distance rr (km) from its world: its bands, its gap, thinning at the edges. Matches the ring as it's drawn. */
 export function ringDensity(ring, rr) {
@@ -34,7 +34,7 @@ export function ringDensity(ring, rr) {
   const band = noise3(x * 14, 0, 0, 3);
   let k = Math.max(0, Math.min(1, 0.25 + band * 0.75)) * (x < inner + 0.12 ? 0.5 : 1) * (Math.abs(x - (inner + outer) * 0.55) < 0.05 ? 0.2 : 1);
   k *= Math.min(1, (x - inner) / 0.04, (outer - x) / 0.04); // fading at the edges
-  return k;
+  return k * ringletK(ring.geom, x); // (its ringlets, where it has a count of them: rocks thin in the gaps between)
 }
 /** Where a world point is in a ring: { x, y (in its plane), z (above it), rr (from the world's center) }. */
 export function ringLocal(ring, W) {

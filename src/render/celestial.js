@@ -262,8 +262,15 @@ function wolfRayetShells(ctx, x, y, R, t) {
 const TEX_W = 384, TEX_H = 192;
 const texCache = new Map();
 
+/**
+ * Mavis 1102's colors, from the painting it's made from (and Codex's reading of it): a deep red disk going maroon, two dark
+ * cloud troughs, pale streaks riding their edges, a thread of gold, the reds bright toward the south, under a
+ * blue-green haze (its rim, c).
+ */
+const MAVIS_PAL = { a: [154, 53, 48], b: [98, 38, 42], c: [61, 88, 97], trough: [48, 40, 52], edge: [191, 190, 206], gold: [192, 122, 64], bright: [206, 62, 48] };
 function typePalette(b) {
   const h = b.hue ?? 0.5;
+  if (b.look === 'mavis') return MAVIS_PAL;
   switch (b.type) {
     case 'gas_giant': return { a: mix([214, 186, 140], [170, 140, 110], h), b: mix([176, 120, 80], [200, 150, 110], h), c: [236, 222, 196], storm: [196, 110, 70] };
     case 'ice_giant': return { a: mix([120, 190, 210], [100, 150, 220], h), b: mix([150, 210, 220], [130, 170, 230], h), c: [200, 235, 240] };
@@ -277,7 +284,27 @@ function typePalette(b) {
   }
 }
 
+/** Mavis 1102's face, as painted (y: north, up the texture's axis). */
+function mavisSurface(P, s, x, y, z) {
+  const lon = Math.atan2(z, x), turb = fbm3(x * 2.2, y * 3, z * 2.2, s, 3) - 0.5;
+  const yy = y + turb * 0.07 + 0.014 * Math.sin(lon * 2 + 0.6);
+  // the red body: maroon toward the north, crimson through the middle, brighter toward the south, mottled with storms
+  let c = mix(P.a, P.b, clamp01(0.45 + yy * 0.9 + (fbm3(x * 5, y * 14, z * 5, s + 3, 3) - 0.5) * 0.9));
+  c = mix(c, P.bright, clamp01((-yy - 0.35) * 2.2) * 0.8);
+  // two dark troughs, each with pale streaks riding along its northern edge, broken where the storms tear them
+  for (const [y0, w] of [[0.1, 0.055], [-0.17, 0.05]]) {
+    const d = (yy - y0) / w, trough = Math.exp(-d * d * 1.6);
+    c = mix(c, P.trough, trough * 0.88);
+    const e = (yy - (y0 + w * 1.05)) / (w * 0.32), streak = Math.exp(-e * e) * clamp01((fbm3(x * 9, y * 34, z * 9, s + 11, 2) - 0.4) * 4);
+    c = mix(c, P.edge, streak * 0.9);
+  }
+  // a thread of gold under the lower trough
+  const gy = (yy + 0.245) / 0.018, gold = Math.exp(-gy * gy) * clamp01((fbm3(x * 7, y * 20, z * 7, s + 21, 2) - 0.45) * 3);
+  return mix(c, P.gold, gold * 0.75);
+}
+
 function surface(b, pal, s, x, y, z) {
+  if (b.look === 'mavis') return mavisSurface(pal, s, x, y, z);
   switch (b.type) {
     case 'gas_giant': case 'ice_giant': case 'ammonia': {
       const turb = fbm3(x * 2, y * 2, z * 2, s, 3);
@@ -352,6 +379,8 @@ const planetCanvasCache = new Map();
 
 function ringGeom(b, sysSeed) {
   const h = strHash(`${sysSeed}:${b.id}:ring`);
+  // a world made by hand with rings of its own (Mavis 1102's: authored.js): its edges and its count of ringlets
+  if (b.ring) return { flat: 0.32, tilt: 0.14, inner: b.ring.inner, outer: b.ring.outer, ringlets: b.ring.ringlets, tint: [198, 190, 206] };
   return { flat: 0.18 + hash(h, 1) * 0.22, tilt: (hash(h, 2) - 0.5) * 0.5, inner: 1.35, outer: 2.2 + hash(h, 3) * 0.4, tint: mix([200, 185, 160], [170, 175, 185], hash(h, 4)) };
 }
 
@@ -733,4 +762,15 @@ export function drawVoid(ctx, t, yaw) {
 
 export { rect };
 
+/**
+ * A ring's ringlets (where it has a count of them) at x radii out: 1 on a ringlet, less in the narrow gap between two.
+ * perPx: how many radii a pixel spans there; where a pixel spans more than a ringlet or two they blur to their average
+ * (so they don't shimmer), and they show only as you come close.
+ */
+export function ringletK(G, x, perPx = 0) {
+  if (!G || !G.ringlets) return 1;
+  const span = G.outer - G.inner, n = G.ringlets, lane = 0.5 + 0.5 * Math.cos(((x - G.inner) / span) * n * Math.PI * 2);
+  const sharp = clamp01(1 - (perPx * n * 2) / span); // (the ringlets a pixel spans: past half of one, fading out)
+  return 1 - sharp * 0.85 * (1 - lane) ** 4;
+}
 export { texture as bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H };

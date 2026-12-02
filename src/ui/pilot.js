@@ -22,6 +22,7 @@ import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
+import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
@@ -413,6 +414,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sc.station = best;
     if (session.target === 'station') session.target = old.id; else if (session.target === best.id) session.target = 'station';
     if (sh.dock && !sh.dockBase) sh.dock = null;
+  }
+  /** Once a career: word of Mavis 1102, the painted red giant (authored.js), bookmarked on the galaxy map, with where it is. */
+  function markMavis() {
+    profile.mavisMarked = true;
+    const e = mavisEntry(session.seed, data.space);
+    if (!e) return;
+    const ly = Math.hypot(...e.pos.map((v, i) => v - sysPos(session.systemId)[i]));
+    const b = { sys: e.id, sysName: systemName(session.seed, e.id), pos: e.pos, id: e.body, name: MAVIS.name, kind: 'world' };
+    if (!isBookmarked(profile, b.sys, b.id)) toggleBookmark(profile, b);
+    comm('Survey office', `Worth the trip: ${MAVIS.name}, a deep red gas giant in ${b.sysName}, ${ly < 0.05 ? 'this system' : `${ly.toFixed(1)} ly from here`}. Bookmarked on your galaxy map; search ${MAVIS.name.toUpperCase()} to find it.`);
+    save();
   }
   /** The port the ship is at: docked at the station, or down on a settlement's pad. */
   function portAt() {
@@ -1397,6 +1409,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function openSearch() {
     const here = session.scene.sys.pos, marks = bookmarkedSystems(profile).filter((b) => b.pos).map((b) => ({ id: b.sys, pos: b.pos, name: b.name, mark: true }));
     panel.search = { q: '', sel: 0, focus: 'keys', kr: 0, kc: 0, pool: searchPool(session.seed, here, data.space, SEARCH_LY, marks), results: [] };
+    // Mavis 1102 by its own name too, wherever it is
+    const cin = mavisEntry(session.seed, data.space);
+    if (cin) { const s = panel.search.pool.find((x) => x.id === cin.id); if (s) s.name = cin.name; else panel.search.pool.push({ ...cin, dist: Math.hypot(...cin.pos.map((v, i) => v - here[i])) }); }
     for (const m of marks) { const s = panel.search.pool.find((x) => x.id === m.id); if (s) s.mark = true; }
     panel.fp = false; panel.bm = false; panel.rs = false;
     sound.play('ui');
@@ -1623,6 +1638,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     recallStep(dt);
     minerBeams();
     nearestStation();
+    if (!profile.mavisMarked) markMavis();
     traffic();
     // arriving at a port, and leaving one
     session.at = portAt();

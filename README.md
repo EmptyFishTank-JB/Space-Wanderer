@@ -546,6 +546,16 @@ the station helps you judge the distance:
 - the slot marker gives its distance and how fast you're closing
 - a readout gives the distance to the hull once you're within 3 km
 
+**Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
+It's 2.023 times Jupiter's radius
+(144,628 km) and 1,102 Earths' mass. Two dark cloud troughs band it, with pale storms
+streaming along their edges, under a blue-green haze. Its rings are 2,023 ringlets,
+202,300 km from the inner edge to the outer; the ringlets show as you come close and
+blur together from afar. It's the gas giant of the settled system nearest where the
+voyage starts, so it's always a jump or two from there, and that system's first station
+orbits it. A new career hears about it from the survey office: it's bookmarked on the
+galaxy map, and searching MAVIS (`/` on the galaxy map) finds its system.
+
 A settled system has its ports by how many people live there: at the edge of
 a settled region, a station and perhaps a settlement; toward its heart, up to
 four stations round the giants and big worlds within reach, and up to four

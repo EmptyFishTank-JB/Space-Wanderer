@@ -5,6 +5,7 @@
 // masses, temperature in kelvin, periods in seconds.
 import { rand, range, int, chance } from '../sim/rng.js';
 import { hrng, starById, systemName, starVariant } from './galaxy.js';
+import { applyAuthored } from './authored.js';
 
 export const LS_PER_AU = 499;
 export const LS_PER_RSUN = 2.32;
@@ -27,7 +28,7 @@ export function getSystem(seed, id, space) {
   const key = `${seed}|${id}`;
   let sys = cache.get(key);
   if (!sys) {
-    sys = generateSystem(seed, id, space);
+    sys = applyAuthored(seed, generateSystem(seed, id, space), space); // (with what's made by hand put in: authored.js)
     if (cache.size > 64) cache.delete(cache.keys().next().value);
     cache.set(key, sys);
   }

@@ -19,7 +19,7 @@
 // The map's first look is kept as the other view: the orrery, the system from
 // above on a log scale (drawOrrery); the pilot switches between the two.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
-import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom } from '../render/celestial.js';
+import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
@@ -188,13 +188,14 @@ export function bodyFacts(scene, b, charted = 0) {
     ['ORBIT RADIUS', s.parent === 'star' ? `${(s.a / 499).toFixed(2)} AU` : `${Math.round((s.a || 0) * 299792).toLocaleString('en-US')} KM`],
     ['ROTATION', days(b.period)],
     ['AXIAL TILT', `${tilt} DEG`],
-    ['RINGS', b.rings ? 'YES' : 'NO'],
-    ['LANDFALL', solid(b) ? 'YES' : 'NO'],
+    ['RINGS', b.rings ? (s.ring && s.ring.ringlets ? `${s.ring.ringlets.toLocaleString('en-US')} RINGLETS` : 'YES') : 'NO'],
+    ['LANDFALL', solid(b) && b.type !== 'water_world' ? 'YES' : 'NO'], // (a water world: sea the whole way round)
   ];
   if (moons) rows.push(['MOONS', `${moons}`]);
   const sig = s.signals || {};
   rows.push(['SIGNALS', charted >= 1 ? [sig.geo ? `${sig.geo} GEO` : '', sig.bio ? `${sig.bio} BIO` : '', sig.anomaly ? 'ODD' : ''].filter(Boolean).join(' ') || 'NONE' : 'UNSCANNED']);
-  return { kind: kind[0], about: kind[1], rows };
+  if (s.ring && s.ring.widthKm) rows.splice(rows.findIndex((r) => r[0] === 'RINGS') + 1, 0, ['RINGS WIDE', `${s.ring.widthKm.toLocaleString('en-US')} KM`]);
+  return { kind: kind[0], about: s.about || kind[1], rows }; // (a world made by hand says what it is in its own words)
 }
 
 // ───────── the ball: a world painted from its texture, turned and lit as the map's camera sees it ─────────
@@ -271,7 +272,7 @@ export function paintRings(b, sysSeed, Rpx, cam, light, sq, unsq, front, key = n
       const k = unsq(s);
       if (!(k > G.inner && k < G.outer)) continue;
       const band = noise3(k * 14, 0, 0, 3);
-      const ra = clamp01(0.25 + band * 0.75) * (k < G.inner + 0.12 ? 0.5 : 1) * (Math.abs(k - mid) < 0.05 ? 0.2 : 1) * 0.9;
+      const ra = clamp01(0.25 + band * 0.75) * (k < G.inner + 0.12 ? 0.5 : 1) * (Math.abs(k - mid) < 0.05 ? 0.2 : 1) * 0.9 * ringletK(G, k, 1 / (Rpx * Math.max(0.1, Math.abs(fA))));
       // the world's shadow: the point, in radii, on the far side of the world from the star and within its radius of the line
       const P = v3.mul(q, k / (s * Rpx)), along = v3.dot(P, L);
       const lit = along < 0 && v3.len(v3.sub(P, v3.mul(L, along))) < 1 ? 0.18 : lit0;
