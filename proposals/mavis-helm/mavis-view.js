@@ -1,5 +1,6 @@
 // Draw only the weather layer into the exterior raster. The ship, helm, HUD and
 // nearby objects are composed by the normal game render path afterwards.
+import { condensate } from './storm.js';
 import { airAt, MAVIS_WEATHER as profile } from '../../src/flight/atmosphere.js';
 import { v3, toBody, fromBody } from '../../src/flight/world3d.js';
 
@@ -50,6 +51,7 @@ export function paintMavis(raster,o,body,focal) {
     layer.colors=new Uint32Array(layer.bytes.buffer); gl.viewport(0,0,w,h);
   }
   const fixed=toBody(body,delta), air=airAt(body,fixed,o.scene.mt);
+  o.weatherOpacity = 1-Math.exp(-air.pressurePa/100000*(3+16*air.clouds));
   o.weatherMotion = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 :
     Math.min(1, .52 * air.clouds + .48 * Math.hypot(...air.windENU) / 105);
   const axes=[body.basis[0],body.axis,body.basis[1]].map(a=>fromBody(body,a));
@@ -57,6 +59,13 @@ export function paintMavis(raster,o,body,focal) {
   const up=v3.norm(delta), east=v3.norm(v3.cross(body.axis,up)), north=v3.cross(up,east);
   for(const [key,v] of Object.entries({cam:v3.mul(delta,1/body.R),up,east,north,forward:o.cam.f,right:o.cam.r,sky:o.cam.u,lightDir:v3.norm(v3.mul(body.c,-1))})) set(key,...project(v));
   const n=project(up), storm=profile.storm;
+  const event = o.discharge;
+  const age = event ? o.t-event.time : 1;
+  const strength = event ? Math.exp(-age*4.8)*(1-Math.exp(-age*35)) : 0;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  set('flash', strength*(reduced ? .18 : 1));
+  set('bolt', ...(event ? project(fromBody(body,v3.norm(v3.sub(event.position,fixed)))) : [0,1,0]));
+  set('ice',condensate(air)); set('pressure',Math.min(8,air.pressurePa/100000));
   set('alt',air.altKm); set('cloud',air.clouds); set('wind',...air.windENU.slice(0,2));
   set('local',body.R*n[2],body.R*n[1]); set('vortex',storm.latitude,storm.longitude+storm.driftRadS*o.scene.mt,storm.width);
   set('size',w,h); set('lens',raster.h/(2*focal)); set('outerRing',body.b.ring.outer);
@@ -67,7 +76,13 @@ export function paintMavis(raster,o,body,focal) {
     const row=(h-1-Math.floor(y*h/raster.h))*w;
     for(let x=0;x<raster.w;x++){
       const color=layer.colors[row+Math.floor(x*w/raster.w)];
-      if(color>>>24) raster.color[y*raster.w+x]=color;
+      const alpha=color>>>24, index=y*raster.w+x;
+      if(alpha===255) raster.color[index]=color;
+      else if(alpha){
+        const dst=raster.color[index], k=alpha/255;
+        const channel=shift=>Math.round(((dst>>>shift)&255)*(1-k)+((color>>>shift)&255)*k);
+        raster.color[index]=(255<<24)|(channel(16)<<16)|(channel(8)<<8)|channel(0);
+      }
     }
   }
 }

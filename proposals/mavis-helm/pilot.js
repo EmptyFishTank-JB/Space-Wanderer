@@ -22,6 +22,7 @@ import { STATION_TYPES, stationTypeOf } from '../../src/flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../../src/flight/world3d.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../../src/flight/craft.js';
 import { neighbors, systemName, density, starById } from '../../src/space/galaxy.js';
+import { MavisStorm } from './storm.js';
 import { MAVIS_WEATHER, airAt } from '../../src/flight/atmosphere.js';
 import { mavisEntry, MAVIS } from '../../src/space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../../src/space/search.js';
@@ -128,6 +129,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   installCursors(); // (the game's own mouse cursors)
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
   const sound = new FlightAudio();
+  const storm = new MavisStorm();
   let beepAt = 0, hitAt = 0, lastMode = null, lastHitSeen = -99;
   /** A sound from somewhere in the system: quieter the farther it is from where you are. */
   const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
@@ -1636,6 +1638,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (e.o2 <= 0) comeAboard('Your air ran out. You made it back to the airlock, gasping');
       if (sh.mode !== 'landed') comeAboard('The ship lifted off: you were hauled aboard');
     }
+    storm.step(sc,me || sh,session.t,dt,audio);
     pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false; pending.boost = false;
     if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
     if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
@@ -2656,7 +2659,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function renderOpts(c, cam, ms) {
     const sc = session.scene;
     return {
-      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
+      scene: sc, discharge: storm.flash, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }

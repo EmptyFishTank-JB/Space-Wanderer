@@ -1,5 +1,7 @@
 precision highp float;
 uniform vec2 size;
+uniform float flash,ice,pressure;
+uniform vec3 bolt;
 uniform float lens, offset;
 uniform vec3 lightDir;
 uniform vec3 cam, east, north, up, forward, right, sky;
@@ -32,6 +34,7 @@ float limb=pow(1.-max(0.,dot(n,-ray)),3.);
 c=mix(paint*(.22+.85*max(0.,dot(n,sun))),haze,limb*.7);}
 float ring=-cam.y/ray.y;vec3 rp=cam+ring*ray;float r=length(rp.xz);
 if(ring>0. && ring<hit && r>1.3 && r<outerRing)c=mix(c,vec3(.65,.51,.45),.15+.27*noise(vec3(r*64.,0,0))+.1*sin(68.*r));
+float coverage=1.;
 float air=1.-smoothstep(28.,175.,alt);
 if(air>.001){vec3 d=vec3(dot(ray,east),dot(ray,up),dot(ray,north));
 vec3 bg=mix(deck*.28,haze*.94,smoothstep(-.32,.62,d.y));
@@ -51,6 +54,25 @@ for(int i=0;i<5;i++){
  float veil=smoothstep(.65,.91,noise(v+2.*noise(v*.24)));
  mist=mix(mist,edge*.95,veil*cloud*.21);
 }
-c=mix(c,mist,air);}
+// Extinction increases along grazing paths and with the column of gas overhead.
+float column=pressure*(3.+cloud*16.)/max(.09,d.y);
+air=max(air,1.-exp(-column));
+vec3 across=normalize(cross(bolt,abs(dot(bolt,up))>.94 ? east : up));
+float bx=dot(ray,across), by=dot(ray,cross(across,bolt));
+float kink=.013*sin(79.*by)+.006*sin(197.*by);
+float channel=exp(-190.*abs(bx-kink))*exp(-10.*abs(by));
+float fork=exp(-230.*abs(bx-kink-.4*by))*smoothstep(0.,.04,by)*exp(-18.*abs(by));
+float facing=max(0.,dot(ray,bolt));
+mist+=vec3(.75,.77,1.)*flash*(.07+.7*pow(facing,12.)+(channel+fork)*pow(facing,64.));
+// Wind-driven ice flecks pass through a near-field volume in tangent coordinates.
+for(int i=0;i<3;i++){
+ float reach=.7+float(i)*.65;
+ vec3 cell=d*reach*13.+mod(origin*40.,256.)-vec3(wind.x*.19,-7.,wind.y*.19)*t;
+ vec3 seed=floor(cell);vec3 drift=normalize(vec3(wind.x,-36.,wind.y)+vec3(.001));
+ vec3 point=fract(cell)-.5; point-=drift*clamp(dot(point,drift),-.33,.33);
+ float shard=(1.-smoothstep(.035,.14,length(point)))*step(.69,hash(seed));
+ mist+=vec3(.62,.69,.72)*shard*ice;
+}
+if(hit==1e5){c=mist;coverage=air;}else c=mix(c,mist,air);}
 if (air<.001 && (hit==1e5 || (ring>0. && ring<hit && r>1.3 && r<outerRing))) discard;
-gl_FragColor=vec4(c,1.);}
+gl_FragColor=vec4(c,coverage);}

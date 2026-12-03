@@ -1418,7 +1418,7 @@ export class SpaceRenderer {
     // the star's glare, when you can see it
     const s = this.starAt;
     this.starAt = null;
-    if (s && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
+    if (s && !(o.weatherOpacity > .9) && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
       const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
       if (seen) { ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5); glowS(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35); ctx.globalCompositeOperation = 'source-over'; }
     }
