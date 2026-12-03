@@ -1,0 +1,4624 @@
+// Flying it yourself. Walk to the bridge and take the helm (E), or go down to
+// the flyer bay and board the skiff, or to the rover bay and take the rover
+// out once the ship is down on a world. The flight starts where the ship
+// really is in its system, at that moment, and from then on it's yours: a
+// sandbox beside the voyage, which carries on in the cameras unchanged. While
+// a flight is going the ship's windows show where it actually is.
+//
+// The system is lived in: ships come and go at the station, its traffic
+// control talks to them and to you, and the station and the settlement on the
+// ground (land on one of its pads) have work on their boards. Your record
+// (credits, rank, standing, missions in hand, the ship's fuel and hull) is
+// kept in the browser between flights.
+//
+// Ship and skiff: mouse (or arrows) pitch and yaw, A/D roll, W/S throttle, X
+// cut it, Q/E slide, Space/C up and down, Tab boost, L gear, J the frame-shift
+// drive, G request docking (the station, or the settlement below), N/Shift-N
+// cycle the target, 1 the navigation list, 2 the system map, O orbit lines,
+// Enter a port's services when docked, V the view, H help, Esc leave the seat.
+// The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
+// takes the skiff back into its bay or the rover up its lift.
+import { STATION_TYPES, stationTypeOf } from '../../src/flight/stationtypes.js';
+import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../../src/flight/world3d.js';
+import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../../src/flight/craft.js';
+import { neighbors, systemName, density, starById } from '../../src/space/galaxy.js';
+import { MAVIS_WEATHER, airAt } from '../../src/flight/atmosphere.js';
+import { mavisEntry, MAVIS } from '../../src/space/authored.js';
+import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../../src/space/search.js';
+import { systemProfile, regionsNear, fmtPopulation } from '../../src/space/atlas.js';
+import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../../src/space/route.js';
+import { drawSystemMap, drawWorldFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar } from '../../src/flight/sysmap.js';
+import { installCursors } from '../../src/ui/cursor.js';
+import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../../src/space/mapfilter.js';
+import { inhabited, stationIn, baseIn } from '../../src/space/ports.js';
+import { drawHyperspace, makeCanvas, zoomBlur } from '../../src/render/celestial.js';
+import { FlightAudio } from '../../src/audio/flightsound.js';
+import { dockingStep } from '../../src/flight/autopilot.js';
+import { pad, BTN } from '../../src/ui/gamepad.js';
+import { flyTouch } from '../../src/ui/flytouch.js';
+import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from '../../src/ui/controls.js';
+import * as UI from '../../src/render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES } from '../../src/render/ui.js';
+import { concourseLayout } from '../../src/walk/concourse.js';
+import { interiorLayout } from '../../src/walk/shipint.js';
+import { siteLayout, OPS } from '../../src/walk/site.js';
+import { kitOf, buyFoot } from '../../src/walk/fight.js';
+import { siteRunner } from '../../src/ui/infiltrate.js';
+import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../../src/flight/combat.js';
+import { SpaceRenderer } from '../../src/flight/render.js';
+import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../../src/flight/rover-cab.js';
+import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../../src/flight/hud.js';
+import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../../src/flight/traffic.js';
+import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../../src/flight/rings.js';
+import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../../src/flight/mining.js';
+import { zonesIn, CZ, newFight, shipLost, warIn } from '../../src/flight/conflict.js';
+import { hardpoints, armament, muzzleAt } from '../../src/flight/hardpoints.js';
+import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../../src/flight/weapons.js';
+import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip, transferCost, transferTime, settleTransfers } from '../../src/flight/shiptypes.js';
+import { cockpitMesh } from '../../src/flight/cockpit.js';
+import { hullOf } from '../../src/ships/index.js';
+import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../../src/ships/controls.js';
+import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../../src/flight/market.js';
+import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../../src/flight/explore.js';
+import { getSystem } from '../../src/space/system.js';
+import { settlersOf, settlerAt } from '../../src/flight/settlers.js';
+import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../../src/flight/finance.js';
+import { previewShip } from '../../src/flight/preview.js';
+import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../../src/flight/models.js';
+import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../../src/flight/probes.js';
+import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft } from '../../src/flight/beetle.js';
+import { shipModel } from '../../src/render/hull3d.js';
+import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../../src/render/film.js';
+import { say } from '../../src/aliens/speech.js';
+import { heard, buyParley, PARLEY } from '../../src/aliens/tongue.js';
+import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../../src/flight/crew.js';
+import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../../src/flight/kit.js';
+import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../../src/flight/career.js';
+import { board, ports, nextStep, check, goalPoint } from '../../src/flight/missions.js';
+import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../../src/flight/panels.js';
+import { shipModules, powerUse } from '../../src/flight/shipsys.js';
+import { skyFor } from '../../src/render/sky.js';
+import { hash, strHash, hex, rect, W as FW, H as FH } from '../../src/render/gfx.js';
+import { missionSeconds } from '../../src/sim/clock.js';
+import { shipPos, orbitArrive } from '../../src/space/flight.js';
+import { KM_PER_LS } from '../../src/space/system.js';
+import { portHere } from '../../src/space/ports.js';
+import { roomPoint } from '../../src/walk/world.js';
+import { alienOf, describe as describePerson, lookOf as lookOfPerson } from '../../src/aliens/alien.js';
+import { packSession, unpackSession, loadFlight, saveFlight } from '../../src/flight/savegame.js';
+import { toggleBookmark, isBookmarked, removeBookmark, bookmarkList, bookmarkedSystems, bookmarksIn } from '../../src/flight/bookmarks.js';
+
+const IDLE = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
+const GUN_RANGE = 3; // km, as the lasers reach (combat.js LASER.range)
+const TARGET_KM = 8; // how far the sensors lock a ship or a canister (beyond it, gray on the radar)
+const RECALL_M = 300; // from the rover, the ship farther off than this (m) can be called to you
+/** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
+const CMDS = {
+  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']],
+  rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.utility', 'roverUtility'], ['rover.nv', 'nv'],
+    ['rover.galaxy', 'galaxy'], ['rover.comms', 'comms'], ['rover.role', 'role'], ['rover.right', 'right'], ['rover.assist', 'assist'],
+    ['rover.pipSys', 'pipSys'], ['rover.pipEng', 'pipEng'], ['rover.pipWep', 'pipWep'], ['rover.pipReset', 'pipReset'],
+    ['rover.fire', 'notYet'], ['rover.fire2', 'notYet'], ['rover.turret', 'notYet'], ['rover.groupNext', 'notYet'], ['rover.groupPrev', 'notYet'], ['rover.scoop', 'notYet'],
+    ['rover.hudMode', 'notYet'], ['rover.codex', 'notYet'], ['rover.camera', 'notYet'], ['rover.eject', 'notYet']],
+  ship: [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
+    ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
+    ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
+    ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
+    ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
+    ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
+    ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
+    // not in the game yet: each says so
+    ...['subNext', 'subPrev', 'wing1', 'wing2', 'wing3', 'targetsTarget', 'wingNav', 'hudMode', 'codex', 'mic', 'hmd', 'orderDock', 'orderDefend', 'orderAttack', 'orderFocus', 'orderHoldFire', 'orderHold', 'orderFollow', 'orders', 'crewMode', 'crewFire', 'crewFire2'].map((n) => [`ship.${n}`, `todo:ship.${n}`])],
+};
+const CMD_OF = Object.fromEntries(Object.values(CMDS).flat());
+/** The keys no binding moves: pause, the scanner's range, and F1 for the help. */
+const FIXED_KEYS = { p: 'pause', PageUp: 'radarUp', PageDown: 'radarDown', F1: 'help' };
+/** Which page of the bindings a craft is on. */
+const placeOf = (c) => (c.kind === 'suit' ? 'suit' : c.kind === 'rover' ? 'rover' : 'ship');
+/** A key as the bindings write it: with Shift, `shift+j`, or the key itself where nothing is bound with Shift (`?`). */
+const keyNames = (k, shift) => (shift && k !== 'Shift' ? [`shift+${k}`, k] : [k]);
+const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Escape', 'Delete', 'Backspace'];
+const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
+const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
+const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
+
+export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = globalThis.localStorage, game = false }) {
+  // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here
+  const storage = game ? store : readOnlyStore(store);
+  installCursors(); // (the game's own mouse cursors)
+  // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
+  const sound = new FlightAudio();
+  let beepAt = 0, hitAt = 0, lastMode = null, lastHitSeen = -99;
+  /** A sound from somewhere in the system: quieter the farther it is from where you are. */
+  const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
+  const world = walk.world, hooks = walk.hooks, walker = walk.walker;
+  const renderer = new SpaceRenderer();
+  let rearCamera = null;
+  // a job inside a site, on foot (src/ui/infiltrate.js)
+  const siteRun = siteRunner({ walk, sound });
+  // where things are aboard (ship frame, m): the helm seat, the skiff and the rover in their bays
+  const bridge = world.rooms.bridge, helmItem = bridge && bridge.items.find((i) => i.kind === 'helm');
+  const helmU = helmItem ? (helmItem.u0 + helmItem.u1) / 2 : bridge ? bridge.len / 2 : 0;
+  const seat = bridge ? roomPoint(bridge, helmU, (helmItem ? helmItem.d : 0.7) + 1.1) : [0, 0, 0];
+  const consoleAt = bridge ? roomPoint(bridge, helmU, 0.2) : [1, 0, 0];
+  const seatYaw = Math.atan2(consoleAt[1] - seat[1], consoleAt[0] - seat[0]);
+  const mod = (id) => (ship3d.modules || []).find((m) => m.id === id);
+  const mid = (m, fall) => (m ? [(m.x[0] + m.x[1]) / 2, (m.y[0] + m.y[1]) / 2, (m.z[0] + m.z[1]) / 2] : fall);
+  const SKIFF_AT = mid(mod('skiff'), [20.2, 0, -3.8]), ROVER_AT = mid(mod('rover'), [-15.5, -10.25, -3.7]);
+  const BELLY = -9.8; // the ground, under the gear
+  // the airlock's outer hatch, and the foot of its ladder on the ground (ship frame, m)
+  const lock = world.rooms.airlock;
+  const HATCH = lock ? [(lock.x[0] + lock.x[1]) / 2, lock.y[0] - 3, BELLY] : [-21.5, -24.5, BELLY];
+  const look = { dx: 0, dy: 0 };
+
+  const profile = loadProfile(storage);
+  let session = null, flying = null, toast = null, helpUntil = 0, showOrbits = true, panel = null, savedAt = 0;
+  const keys = new Set();
+  const stick = [0, 0];
+  let drag = null;
+  const now = () => performance.now() / 1000;
+  const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; };
+  const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; profile.mag = session.ship.mag ?? null; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
+  const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
+
+  // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
+  fleetOf(profile);
+  const shipType = () => typeOf((session && session.ship && session.ship.type) || activeShip(profile).type);
+  const survey = () => shipType().id === 'survey';
+  const jumpRange = () => shipType().jump.range;
+  const jumpFuelNow = (d) => jumpFuelFor(shipType(), d) * crewFx().jumpFuel; // (a navigator aboard plots it a little shorter)
+  const cargoMax = () => shipType().cargo;
+  const kitFitted = () => utilitiesOf(profile.outfit, shipType().utility);
+  /** A full load of rounds for a kinetic weapon's guns. */
+  const fullMag = (c) => (isKinetic(c.weapon) ? WEAPONS[c.weapon].ammo * gunPoints(c).length : null);
+  /** At a port: the launchers and banks made up again, for a price; and a kinetic weapon's rounds. */
+  function rearmKit() {
+    const sh = session.ship;
+    if (isKinetic(sh.weapon) && sh.mag < fullMag(sh)) {
+      const wp = WEAPONS[sh.weapon], cost = Math.ceil((fullMag(sh) - sh.mag) * wp.rearm);
+      if (spend(profile, cost)) { sh.mag = fullMag(sh); comm(portName(session.at), `${wp.name} rounds made up: ${cost.toLocaleString('en-US')} cr.`); }
+      else comm(portName(session.at), `Making up your ${wp.name.toLowerCase()} rounds would cost ${cost.toLocaleString('en-US')} cr. Come back when you have it.`);
+    }
+    const r = rearm(sh.ammo || {}, kitFitted());
+    if (r.cost <= 0) { sh.ammo = r.ammo; return; }
+    if (!spend(profile, r.cost)) return comm(portName(session.at), `Restocking your launchers would cost ${r.cost.toLocaleString('en-US')} cr. Come back when you have it.`);
+    sh.ammo = r.ammo;
+    comm(portName(session.at), `Heat sinks, chaff and shield cells made up: ${r.cost.toLocaleString('en-US')} cr.`);
+  }
+  /** A craft made the ship of its type: the handling, and the outfit's numbers with the type's build on them. */
+  function applyShip(c) {
+    const T = typeOf(c.type || activeShip(profile).type);
+    c.type = T.id; c.spec = T.spec;
+    Object.assign(c, outfitK(profile));
+    c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK * crewEffects(aboard(profile, T.id)).dmg; c.armor = T.armor; // (a gunner aboard lays the guns)
+    if (!c.ammo) c.ammo = fullLoad(utilitiesOf(profile.outfit, T.utility)); // a full load for what's on the mounts
+    // the guns: lasers, or kinetic ones and their rounds (kept between flights; a full load when first fitted)
+    c.weapon = (profile.outfit || {}).laser || 'pulse';
+    c.mag = isKinetic(c.weapon) ? (c.mag ?? profile.mag ?? fullMag(c)) : null;
+    return c;
+  }
+
+  // ───────── the flight: the system as it is, the ship where it really is ─────────
+  function start(s, opts = {}) {
+    const f = s.ship.flight, sp = s.space;
+    // a new game while the voyage is between the stars starts where it's bound, out of the tunnel
+    const inJump = ['hyperspace', 'void'].includes(f.mode);
+    if (inJump && !opts.fresh) return 'In hyperspace: the autopilot keeps the helm until the ship drops out';
+    const mt = missionSeconds(s);
+    const surveyStart = opts.fresh && mavisEntry(sp.galaxySeed, data.space);
+    const systemId = surveyStart ? surveyStart.id : inJump && f.mode === 'hyperspace' && f.jump && f.jump.to ? f.jump.to : sp.systemId;
+    const scene = systemScene(sp.galaxySeed, systemId, data.space, mt);
+    const ship = makeCraft('ship', [0, 0, 0]);
+    ship.type = activeShip(profile).type;
+    applyShip(ship); // its own handling and size before it's placed (a pad, the ground)
+    const st = scene.station;
+    const at = f.at && scene.byId[f.at];
+    let target = null;
+    const facing = (P, toward) => { const o = ortho(v3.sub(toward, P), [0, 0, 1]); ship.f = o.f; ship.r = o.r; ship.u = o.u; };
+    if (surveyStart) {
+      const body = scene.byId[surveyStart.body];
+      const site = new URLSearchParams(location.search).get('start');
+      const storm = MAVIS_WEATHER.storm;
+      const lat = site === 'quiet' ? 0.59 : -0.18;
+      const lon = storm.longitude + storm.driftRadS * mt + 0.09;
+      const height = site === 'orbit' ? body.R * 0.65 : site === 'quiet' || site === 'storm' ? 5 : 48;
+      const up = atLatLon(body, lat, lon), east = v3.norm(v3.cross(body.axis, up));
+      ship.fr = { kind: 'spin', id: body.id };
+      ship.p = v3.mul(up, body.R + height);
+      Object.assign(ship, ortho(v3.add(east, v3.mul(up, site === 'orbit' ? -3 : -0.42)), up));
+      target = body.id;
+    } else if (inJump) { placeArrival(scene, ship, [1, 0, 0]); target = st ? 'station' : 'star'; }
+    else if (st && (f.mode === 'docked' || (f.mode === 'docking' && f.phases && f.phases.list[f.phases.i].name === 'pad'))) { placeOnPad(scene, ship, 1); target = 'station'; }
+    else if (st && (f.mode === 'docking' || f.mode === 'undocking')) { const P = v3.add(st.c, v3.mul(st.axis, 5)); ship.p = P; facing(P, st.c); target = 'station'; }
+    else if (at && f.mode === 'landed') {
+      const port = f.port ? portHere(s, data) : null;
+      const base = port && port.kind === 'base' ? scene.bases.find((b) => b.bodyId === at.id) : null;
+      const h = strHash(`${sp.systemId}:${at.id}:land`);
+      const n = base ? base.pads[0].nb : atLatLon(at, (hash(h, 1) - 0.5) * 1.2, hash(h, 2) * Math.PI * 2);
+      placeOnGround(scene, ship, at.id, n, base ? base.f : v3.cross([0, 0, 1], n));
+      ship.gear = true; target = base ? base.id : at.id;
+      if (base) { ship.atBase = base.id; ship.dockBase = { base: base.id, pad: 1 }; }
+    } else if (at && ['orbit', 'descent', 'ascent'].includes(f.mode)) {
+      const toStar = v3.norm(v3.mul(at.c, -1));
+      const dir = [toStar[0] * Math.cos(1.05) - toStar[1] * Math.sin(1.05), toStar[0] * Math.sin(1.05) + toStar[1] * Math.cos(1.05), 0.05];
+      const stand = f.mode === 'orbit' ? orbitArrive(scene.sys, at.id) * KM_PER_LS : at.R + Math.max(5, f.altitudeKm || 50);
+      const P = v3.add(at.c, v3.mul(v3.norm(dir), stand));
+      ship.p = P; facing(P, at.c); target = at.id;
+    } else {
+      const p = shipPos(s, data);
+      const P = [p.x * KM_PER_LS, p.y * KM_PER_LS, 0];
+      ship.p = P;
+      if (f.mode === 'cruise' && f.target && scene.byId[f.target.body]) {
+        target = f.target.body; facing(P, scene.byId[target].c);
+        ship.mode = 'super'; ship.sc = 1000; ship.throttle = 0.75;
+      } else { facing(P, [0, 0, 0]); const o = ortho(v3.add(ship.f, v3.mul(ship.r, 0.6)), [0, 0, 1]); ship.f = o.f; ship.r = o.r; ship.u = o.u; }
+    }
+    if (!target) {
+      // the station if there is one, else the nearest world
+      const W0 = ship.fr.kind === 'star' ? ship.p : null;
+      target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
+    }
+    ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
+    session.at = portAt();
+    hooks.outside = outside;
+    placeCrew();
+    if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
+    return null;
+  }
+  function end() {
+    save();
+    if (walk.place !== 'ship') { if (survey()) backAboard(); else walk.setPlace('ship'); }
+    session = null; flying = null; panel = null;
+    hooks.outside = null;
+    walk.say('The autopilot has the helm again', 3);
+  }
+
+  // ───────── the game, saved as it goes ─────────
+  let flightAt = 0, pauseSel = 0, pauseBoxes = [];
+  const MINE = ['ship', 'skiff', 'rover', 'suit'];
+  /** Where you stand: aboard or on a concourse, the room, the spot and the way you face. */
+  function standing() {
+    const wk = walk.here.walker, r = wk.room;
+    return { place: walk.place, room: r ? r.id : null, x: wk.x, y: wk.y, yaw: wk.yaw, pitch: wk.pitch };
+  }
+  function saveGame() {
+    if (!game || !session) return;
+    saveFlight(packSession(session, { flying: MINE.includes(flying) ? flying : null, walk: standing(), savedAt: Date.now() }), storage);
+    flightAt = now();
+  }
+  /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
+  function restore(o) {
+    const s = unpackSession(o, data.space);
+    s.sky = skyFor(s.seed, s.scene.sys, data.space);
+    s.ship.type = s.ship.type || activeShip(profile).type;
+    applyShip(s.ship);
+    if (s.rover) s.rover.spec = beetleSpec(s.rover.spec, s.rover.roverKit); // (the Beetle's handling with what's on its deck)
+    session = s;
+    // a clearance (or a pad) this ship doesn't fit, kept from before the pads had sizes: asked for again, or moved
+    if (!fitsOwnPad(s.ship)) { if (s.ship.mode === 'docked') placeOnPad(s.scene, s.ship, (padFor(s.scene, s.ship) || PADS[0]).n); else s.ship.dock = null; }
+    session.at = portAt();
+    hooks.outside = outside;
+    lastMode = s.ship.mode;
+    const w = o.walk || {}, st = s.scene.station;
+    if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
+    else if (!survey()) enterInterior('seat'); // a shipyard ship: its own rooms (where you stood is put back below)
+    else walk.setPlace('ship');
+    const wk = walk.here.walker;
+    if (w.room && wk.world.rooms[w.room]) { wk.place(w.room, w.x, w.y); wk.yaw = w.yaw || 0; wk.pitch = w.pitch || 0; }
+    placeCrew();
+    flying = o.flying === 'ship' || (MINE.includes(o.flying) && s[o.flying]) ? o.flying : null;
+    if (flying === 'ship') seatWalker();
+    helpUntil = flying ? now() + 6 : 0;
+  }
+  /** Where the ship is, in a few words. */
+  function whereabouts() {
+    const sh = session.ship, sc = session.scene;
+    if (sh.mode === 'docked' && sc.station) return `docked at ${sc.station.name}, pad ${sh.dock}`;
+    if (sh.mode === 'landed') return sh.atBase ? `down at ${portName(sh.atBase)}` : `down on ${sc.byId[sh.fr.id] ? sc.byId[sh.fr.id].name : 'a world'}`;
+    return sh.mode === 'super' ? 'in supercruise' : sh.mode === 'hyper' ? 'in hyperspace' : 'in normal space';
+  }
+  /** The start of a visit: the saved flight as you left it, or the first time, a new one from wherever the voyage has the ship. */
+  function resume(s) {
+    const o = loadFlight(storage);
+    if (o) {
+      try { restore(o); walk.say(`${session.scene.sys.name}: ${whereabouts()}. The game saves as you go`, 5); return 'restored'; }
+      catch (e) { console.warn('terrarium: the saved flight would not load; starting a new one', e); session = null; flying = null; walk.setPlace('ship'); }
+    }
+    const why = start(s, { fresh: true });
+    if (why) { walk.say(why, 4); return null; }
+    lastMode = session.ship.mode;
+    takeHelm(s);
+    walk.say(`Mavis atmospheric flight · W/S throttle · arrows pitch and roll · H for controls`, 6);
+    save();
+    return 'new';
+  }
+  // in the game, leaving the walk pauses it instead. The ship's cameras (the wanderer's feeds, cycling) aren't on it now:
+  // they're to come back as a monitor at the helm. Their way out is kept, behind CAMERAS_ON.
+  const CAMERAS_ON = false, CAMERAS = 'WATCH THE WANDERER (CAMERAS)';
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', ...(CAMERAS_ON ? [CAMERAS] : [])];
+  let pauseNote = null;
+  /**
+   * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
+   * buttons don't count): turned down, the pause screen says so and the next touch or key does it.
+   */
+  function toggleFullscreen() {
+    const d = document, el = d.documentElement;
+    if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d).catch?.(() => {}); pauseNote = null; return; }
+    const req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req) { pauseNote = 'This browser has no fullscreen: add the page to the home screen instead'; return; }
+    const go = () => Promise.resolve(req.call(el)).then(() => { pauseNote = null; return true; }, () => false);
+    go().then((ok) => {
+      if (ok) return;
+      pauseNote = 'Tap the screen or press a key to go fullscreen';
+      const once = () => { window.removeEventListener('pointerdown', once, true); window.removeEventListener('keydown', once, true); go(); };
+      window.addEventListener('pointerdown', once, true); window.addEventListener('keydown', once, true);
+    });
+  }
+  let ctlUi = null, pauseFrom = null;
+  hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; pauseFrom = null; flying = 'pause'; save(); return true; };
+  /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
+  function unpause() { flying = pauseFrom && (pauseFrom === 'ship' || (session && session[pauseFrom])) ? pauseFrom : null; pauseFrom = null; if (flying === 'ship') seatWalker(); }
+  function pauseKey(k) {
+    if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
+    else if (k === 'ArrowDown') pauseSel = (pauseSel + 1) % PAUSE.length;
+    else if (k === 'Escape' || k === 'p') unpause();
+    else if (k === 'Enter' || k === 'e' || k === ' ') {
+      if (pauseSel === 0) unpause();
+      if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
+      if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
+      if (pauseSel === 3) { flying = 'options'; optSel = 0; }
+      if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
+      if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
+    }
+  }
+  // the options: the UI's size, invert Y on foot and flying
+  let optSel = 0, optionBoxes = [], optDrag = false;
+  function optionsKey(k) {
+    const N = 11;
+    if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
+    else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
+    else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
+    else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
+      const d = k === 'ArrowLeft' ? -1 : 1;
+      if (optSel === 0) setUiSize(uiSize() + d * UI_STEP);
+      else if (optSel === 1) { const i = RENDER_SCALES.indexOf(renderScale()); setRenderScale(RENDER_SCALES[(i + d + RENDER_SCALES.length) % RENDER_SCALES.length]); }
+      else if (optSel === 2) setFilmLook((filmLook() + d + FILM_LOOKS.length) % FILM_LOOKS.length);
+      else if (optSel === 3) { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
+      else if (optSel === 4) { controls.invertWalk = !controls.invertWalk; saveControls(); }
+      else if (optSel === 5) { controls.invertFly = !controls.invertFly; saveControls(); }
+      else if (optSel === 6) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
+      else if (optSel === 7) { controls.invertLookX = !controls.invertLookX; saveControls(); }
+      else if (optSel === 8) { controls.invertLookY = !controls.invertLookY; saveControls(); }
+      else if (optSel === 9) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
+      else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
+    }
+  }
+  let onCameras = null;
+  if (game) walk.view.escLabel = 'PAUSE';
+  window.addEventListener('pagehide', () => save());
+  document.addEventListener('visibilitychange', () => { if (document.hidden) save(); });
+
+  // ───────── ports, targets, missions ─────────
+  const portList = () => ports(session.scene);
+  const portName = (id) => (portList().find((p) => p.id === id) || { name: id }).name;
+  /** Where a port is in the world right now (km). */
+  function portPoint(id) {
+    const sc = session.scene;
+    const st = stationsOf(sc).find((x) => x.id === id);
+    if (st) return st.c;
+    const b = sc.bases.find((x) => x.id === id);
+    if (!b) return null;
+    const body = sc.byId[b.bodyId];
+    return v3.add(body.c, v3.mul(fromBody(body, b.nb), body.R + b.h));
+  }
+  /**
+   * The station the flight works with (scene.station: docking, its pads and slot, its traffic and guns) is the
+   * nearest of the system's: as you fly nearer another than the one it has (well nearer: no flicking between two),
+   * it takes that one; never while you're inside one, docked, or the docking computer's taking you in. The target
+   * goes with it (the one worked with is 'station'; each other by its port id), and a pad cleared at the other is off.
+   */
+  function nearestStation() {
+    const sc = session.scene, list = stationsOf(sc), sh = session.ship;
+    if (list.length < 2 || !sc.station || sh.fr.kind === 'station' || sh.mode === 'docked' || session.ap) return;
+    const me = W(session[flying] || sh).p;
+    let best = sc.station, bd = v3.len(v3.sub(sc.station.c, me));
+    for (const st of list) { const d = v3.len(v3.sub(st.c, me)); if (d < bd * 0.7) { best = st; bd = d; } }
+    if (best === sc.station) return;
+    const old = sc.station;
+    sc.station = best;
+    if (session.target === 'station') session.target = old.id; else if (session.target === best.id) session.target = 'station';
+    if (sh.dock && !sh.dockBase) sh.dock = null;
+  }
+  /** Once a career: word of Mavis 1102, the painted red giant (authored.js), bookmarked on the galaxy map, with where it is. */
+  function markMavis() {
+    profile.mavisMarked = true;
+    const e = mavisEntry(session.seed, data.space);
+    if (!e) return;
+    const ly = Math.hypot(...e.pos.map((v, i) => v - sysPos(session.systemId)[i]));
+    const b = { sys: e.id, sysName: systemName(session.seed, e.id), pos: e.pos, id: e.body, name: MAVIS.name, kind: 'world' };
+    if (!isBookmarked(profile, b.sys, b.id)) toggleBookmark(profile, b);
+    comm('Survey office', `Worth the trip: ${MAVIS.name}, a deep red gas giant in ${b.sysName}, ${ly < 0.05 ? 'this system' : `${ly.toFixed(1)} ly from here`}. Bookmarked on your galaxy map; search ${MAVIS.name.toUpperCase()} to find it.`);
+    save();
+  }
+  /** The port the ship is at: docked at the station, or down on a settlement's pad. */
+  function portAt() {
+    const sh = session.ship, sc = session.scene;
+    if (sh.mode === 'docked' && sh.fr.kind === 'station' && sc.station) return sc.station.id;
+    if (sh.mode === 'landed' && sh.atBase) return sh.atBase;
+    return null;
+  }
+  const missionHere = (m) => (m.kind === 'delivery' ? m.dest.system === session.systemId : m.system === session.systemId);
+  const missionsHere = () => profile.missions.filter(missionHere);
+  /** What the board needs to offer the new kinds: the ores, the war, the ports in reach in other systems, what's made here, the hold. */
+  function missionCtx() {
+    const seed = session.seed, sys = session.systemId;
+    if (!session.nearbyPorts || session.nearbyPorts.sys !== sys) {
+      const list = neighbors(seed, session.scene.sys.pos, 25, data.space).filter((x) => x.id !== sys).map((x) => ({ x, st: stationIn(seed, x.id, data.space) })).filter((o) => o.st)
+        .map(({ x, st }) => ({ id: x.id, name: systemName(seed, x.id), portId: st.id, portName: st.name, d: Math.hypot(...x.pos.map((v, i) => v - session.scene.sys.pos[i])) })).slice(0, 12);
+      session.nearbyPorts = { sys, list };
+    }
+    const tr = tradeSummary(economiesOf(systemProfile(seed, sys, data.space)));
+    return { ores: ORES, war: warIn(seed, sys, data.space), nearby: session.nearbyPorts.list, goods: tr.exports, hold: cargoMax() };
+  }
+  /** The hold as counts by name (your own cargo, not what a mission's given you to carry). */
+  const holdCounts = () => (profile.cargo || []).filter((x) => x.kind !== 'mission').reduce((m, x) => ((m[x.name] = (m[x.name] || 0) + 1), m), {});
+
+  // a hull's outline for the dashboard's holograms: its outer faces only, without the gear, lights and inside (a
+  // station's lamps too: its approach beacons run kilometers out and would shrink it to a dot), cached
+  const holos = new Map();
+  function holoOf(id, mesh) {
+    if (!holos.has(id) && mesh) {
+      let polys = mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3).map((q) => q.pts);
+      // a very dense hull (the survey ship's thousands of triangles): only its biggest faces, which carry its shape,
+      // so the hologram's faint fills add up to a glow rather than a white blot
+      if (polys.length > 900) {
+        const area = (P) => { let a = 0; for (let i = 1; i + 1 < P.length; i++) a += v3.len(v3.cross(v3.sub(P[i], P[0]), v3.sub(P[i + 1], P[0]))); return a; };
+        polys = polys.map((P) => [area(P), P]).sort((x, y) => y[0] - x[0]).slice(0, 700).map((x) => x[1]);
+      }
+      holos.set(id, { id, polys });
+    }
+    return holos.get(id) || null;
+  }
+  /**
+   * The target as the dashboard shows it, seen from you (me: your craft's world frame): a hull, a station, a
+   * settlement or a canister as a hologram ({ holo, b: its axes, v: the view }), turned as it is; a world as its own
+   * lit, turning ball ({ ball: a canvas }); a star ({ star }). Null for what has no shape (a signal, a mission's mark).
+   */
+  function targetView(id, ti, me) {
+    const sc = session.scene, v = ortho(v3.sub(ti.p, me.p), me.u), mk = (key, mesh, b) => ({ holo: holoOf(key, mesh), b, v });
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); if (f) return { ...mk(`npc:${f.cls.id}`, npcMesh(f.cls), W(f)), hits: (f.hits || []).map((h) => ({ age: sc.t - h.t, dir: h.dir, shield: h.shield })).filter((h) => h.age >= 0 && h.age < 1.6) }; }
+    if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), { f: n.f, r: n.r, u: n.u }); }
+    if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); if (n) return mk(`npc:${n.cls.id}`, npcMesh(n.cls), ortho(n.dir, [0, 0, 1])); }
+    const stv = stationById(sc, id);
+    if (stv) return mk(`station:${stv.type}`, stationMesh(stv.type), stationFrame(stv, sc.t));
+    const base = sc.bases.find((x) => x.id === id);
+    if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
+    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
+    const b = sc.byId[id];
+    // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
+    const br = targetBig() ? 15 : 9;
+    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}` };
+    if (b) {
+      const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${br}:${[...v.f, ...v.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
+      return { ball: paintBall(b, sc.texSeed, br, v, v3.mul(b.c, -1), 0.22, key), ballKey: key };
+    }
+    return null;
+  }
+  function targetInfo(id) {
+    const sc = session.scene;
+    if (!id) return null;
+    if (id !== 'station' && id.startsWith('stn:')) { const o = stationById(sc, id); return o ? { name: o.name, kind: 'station', kindLabel: `${(STATION_TYPES[o.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[o.host].name}`, p: o.c, R: 1 } : null; }
+    if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
+    const base = sc.bases.find((b) => b.id === id);
+    if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
+    if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
+    if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: f.repo ? 'recovery agent · on a lawful claim' : f.role === 'combatant' ? `${f.faction}${session.czSide ? (f.side === session.czSide ? ' · your side' : ' · enemy') : ''}` : `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
+    if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
+    if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
+    if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
+    if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
+    if (id.startsWith('mission:')) {
+      const m = profile.missions.find((x) => `mission:${x.id}` === id);
+      if (!m || !missionHere(m)) return null;
+      if (m.kind === 'cz' && m.stage === 'go') { const z = (session.zones || [])[0]; return z ? { name: z.name, kind: 'mission', kindLabel: `mission: fight for ${m.side} (${m.kills}/${m.need})`, p: z.p, R: 0 } : null; }
+      const ns = nextStep(sc, m, portPoint);
+      return ns && ns.p ? { name: ns.name, kind: 'mission', kindLabel: ns.kindLabel, p: ns.p, R: ns.R } : null;
+    }
+    const b = sc.byId[id];
+    if (!b) return null;
+    // (the star by its class: "K class star · orange dwarf")
+    const label = b.kind === 'star' ? `${b.b && b.b.cls ? `${b.b.cls} class ` : ''}star${b.b && b.b.label ? ` · ${String(b.b.label).toLowerCase()}` : ''}` : `${String(b.type || b.kind).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`;
+    return { name: b.name, kind: b.kind, kindLabel: label, p: b.c, R: b.R };
+  }
+  /** The world (or the star) between a point and a target, if the line to it passes through one before getting there. */
+  function occluder(sc, P, T, targetId) {
+    const D = v3.sub(T, P), L = v3.len(D);
+    if (L < 1e-9) return null;
+    const dir = v3.mul(D, 1 / L);
+    let best = null;
+    for (const b of sc.bodies) {
+      if (b.id === targetId) continue;
+      const d = v3.sub(b.c, P), t = v3.dot(d, dir), m2 = v3.dot(d, d) - t * t, R = b.R * 0.999;
+      if (m2 >= R * R) continue;
+      const s1 = t - Math.sqrt(R * R - m2); // where the line goes into it
+      if (s1 > 0 && s1 < L - 0.05 && (!best || s1 < best.s)) best = { name: b.name, s: s1 };
+    }
+    return best;
+  }
+  /** Everything worth flying to, nearest first: { id, name, kind, d, mission? }. */
+  function navEntries(from) {
+    const sc = session.scene, out = [];
+    const add = (id, kind) => { const ti = targetInfo(id); if (ti && ti.p) out.push({ id, name: ti.name, kind, d: v3.len(v3.sub(ti.p, from)), mission: kind === 'mission' }); };
+    for (const st of stationsOf(sc)) add(stationKey(sc, st), 'station');
+    for (const b of sc.bases) add(b.id, 'settlement');
+    for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
+    for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
+    for (const n of session.scShips || []) if (v3.len(v3.sub(n.p, from)) < 6e6) add(n.id, 'ship');
+    for (const f of session.fighters) add(f.id, f.role);
+    for (const l of session.loot) add(l.id, 'cargo');
+    for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
+    for (const st of session.sites || []) add(st.id, 'signal');
+    for (const z of session.zones || []) add(z.id, 'signal');
+    return out.sort((a, b) => a.d - b.d);
+  }
+  /** Whether a thing can be targeted from here: a ship or a canister only within the sensors' reach (TARGET_KM). */
+  function lockable(id, from = W(session[flying] || session.ship).p) {
+    if (!/^(npc|f|loot):/.test(id)) return true;
+    const ti = targetInfo(id);
+    return !!ti && !!ti.p && v3.len(v3.sub(ti.p, from)) <= TARGET_KM;
+  }
+  function setTarget(id) {
+    const ti = targetInfo(id);
+    if (ti && !lockable(id)) return say(`${ti.name}: out of range to target (within ${TARGET_KM} km)`, 1.8);
+    session.target = id;
+    if (ti) say(`Target: ${ti.name}`, 1.5);
+  }
+  /** Whatever is nearest the middle of the view (a world counts by its size), as the target. */
+  function targetAhead() {
+    const cam = session.cam;
+    if (!cam) return;
+    let best = null, bs = 0.3;
+    for (const e of navEntries(cam.p)) {
+      const ti = targetInfo(e.id);
+      if (!ti || !ti.p || !lockable(e.id)) continue;
+      const d = v3.sub(ti.p, cam.p), dist = v3.len(d);
+      if (dist < 1e-6) continue;
+      const ang = Math.acos(Math.max(-1, Math.min(1, v3.dot(d, cam.f) / dist))) - Math.atan((ti.R || 0) / dist);
+      if (ang < bs) { bs = ang; best = e.id; }
+    }
+    if (best) setTarget(best);
+    else if (session.target) { session.target = null; say('Target cleared', 1.2); } // (pressed on nothing: let the target go)
+    else say('Nothing there to target', 1.2);
+  }
+  function cycleTarget(dir) {
+    const list = navEntries(W(session[flying] || session.ship).p).map((e) => e.id).filter((id) => lockable(id));
+    if (!list.length) return;
+    const i = list.indexOf(session.target);
+    setTarget(list[(i + dir + list.length) % list.length]);
+  }
+
+  // ───────── aboard: the ship's own frame ─────────
+  const W = (c) => worldOf(session.scene, c);
+  /** A point fixed to the ship (ship frame, m) in the world, km. */
+  const shipPoint = (m) => { const s = W(session.ship); return v3.add(s.p, v3.mul(v3.add(v3.add(v3.mul(s.f, m[0]), v3.mul(s.r, m[1])), v3.mul(s.u, m[2])), 0.001)); };
+  const onGround = () => session.ship.mode === 'landed' || session.ship.mode === 'docked';
+  const bayPoint = () => shipPoint([SKIFF_AT[0], SKIFF_AT[1], onGround() ? BELLY + 1.6 : BELLY - 7]);
+  const liftPoint = () => (survey() ? shipPoint([ROVER_AT[0], ROVER_AT[1], BELLY]) : shipPoint(shipType().roverAt || [0, -10, -4]));
+
+  /** Put a craft into the ship's frame of reference at a point fixed to the ship, turned as the ship is. */
+  function besideShip(c, m) {
+    const sh = session.ship, sc = session.scene;
+    c.fr = sh.fr;
+    c.p = fromWorld(sc, sh.fr, shipPoint(m));
+    c.f = sh.f.slice(); c.r = sh.r.slice(); c.u = sh.u.slice(); c.v = sh.v.slice();
+  }
+
+  function boardSkiff(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    const sh = session.ship;
+    if (sh.mode === 'super' || sh.mode === 'charging') return walk.say('Drop to normal space before the skiff goes out', 3);
+    const k = makeCraft('skiff', [0, 0, 0]);
+    besideShip(k, SKIFF_AT);
+    k.launch = { t: 0, dur: 3.5, z0: SKIFF_AT[2], z1: onGround() ? BELLY + 1.55 : BELLY - 7 };
+    k.mode = 'landed';
+    session.skiff = k;
+    flying = 'skiff';
+    helpUntil = now() + 8;
+    say('The bay lift lowers the skiff out through the doors', 3);
+  }
+  function boardRover(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    const sh = session.ship;
+    if (sh.mode !== 'landed' || sh.fr.kind !== 'spin') return walk.say('The rover goes out only with the ship down on a world', 3);
+    const body = session.scene.byId[sh.fr.id];
+    const r = makeCraft('rover', [0, 0, 0]);
+    const P = liftPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
+    placeOnGround(session.scene, r, body.id, n, sh.f);
+    beetleFit(r);
+    session.rover = r;
+    session.look = null;
+    panel = null;
+    flying = 'rover';
+    helpUntil = now() + 8;
+    say(`The lift sets the ${BEETLE_NAME} down on the ground: ${BEETLE_KITS[r.roverKit].name.toLowerCase()} on its deck`, 3);
+  }
+  /**
+   * The mapping probes in flight, a step: each on along its line; one that meets its world's ground maps the cap round
+   * where it lands (in the world's own frame, turning with it); once enough is covered, the world's mapped. One that
+   * misses is lost past it.
+   */
+  function probesStep(dt) {
+    if (!session.probes || !session.probes.length) return;
+    const sc = session.scene;
+    session.probes = session.probes.filter((pr) => {
+      const b = sc.byId[pr.body];
+      if (!b) return false;
+      const c = fromWorld(sc, pr.fr, b.c), step = v3.len(pr.v) * dt, d = v3.norm(pr.v), at = hitSphere(pr.p, d, c, b.R);
+      if (at && v3.len(v3.sub(at, pr.p)) <= step) {
+        // landed: where, in the world's own frame
+        const M = session.mapRuns[b.id], n = probesFor(b.R), dirW = v3.norm(v3.sub(toWorld(sc, pr.fr, at), b.c));
+        M.impacts.push(toBody(b, dirW));
+        const cov = coverage(M.impacts, n, M.view, M.face);
+        sound.play('scoop', { k: 0.6 });
+        if (cov >= MAPPED && chart(profile, session.systemId, b.id, 2, scanOpts())) {
+          comm('Scanner', `Mapped: ${b.name}, ${M.fired} probe${M.fired === 1 ? '' : 's'}${M.fired <= n ? ' (efficient)' : ` (${n} would do)`}. ${worldValue(b.type, 2, scanOpts()).toLocaleString('en-US')} cr of data`);
+          save();
+        } else say(`${b.name}: ${Math.round(cov * 100)}% mapped`, 1.4);
+        return false;
+      }
+      pr.p = v3.add(pr.p, v3.mul(pr.v, dt)); pr.left -= step;
+      return pr.left > 0;
+    });
+  }
+  /** The probes as the renderer draws them: tracers, cyan. */
+  const probesSeen = () => (session.probes || []).map((pr) => ({ p: toWorld(session.scene, pr.fr, pr.p), d: v3.norm(dirToWorld(session.scene, pr.fr, pr.v)), len: Math.min(2, v3.len(pr.v) * 0.04), c: [120, 225, 255], big: false }));
+  /** The mapping under way on the world targeted, for the HUD: how much is covered, the probes fired and the number it takes. */
+  function mapLine() {
+    const b = session.target && session.scene.byId[session.target], M = b && session.mapRuns && session.mapRuns[b.id];
+    if (!b || !M) return null;
+    const lvl = ((chartOf(profile, session.systemId) || { bodies: {} }).bodies[b.id]) || 0, n = probesFor(b.R);
+    return lvl >= 2 ? null : `PROBES ${b.name.toUpperCase()}: ${Math.round(coverage(M.impacts, n, M.view, M.face) * 100)}% · ${M.fired}/${n}`;
+  }
+  /**
+   * The Beetle as the ship has it fitted (beetle.js): its roof kit and its rear kit, the handling that goes with what's on
+   * its deck, what it's gathered, and the crew riding in a passenger pod.
+   */
+  function beetleFit(r) {
+    const sh = session.ship;
+    r.roverUtility = roofOf(sh.roverUtility); r.roverKit = beetleKit(sh.roverKit);
+    r.spec = beetleSpec(SPEC.rover, r.roverKit);
+    [r.samples, sh.beetleLeft] = takeLeft(sh.beetleLeft, r.roverKit); // (what wouldn't fit in the hold last time, on this kit still; the others' stay theirs)
+    r.crewAlong = r.roverKit === 'passenger' ? aboard(profile, shipType().id).slice(0, BEETLE_KITS.passenger.seats).map((x) => ({ name: x.name, role: x.role, skill: x.skill })) : [];
+  }
+  /** The Beetle's rear kit at work, for the HUD's flags: how full the pallet or lab is and why it isn't gathering; who's riding in the pod. */
+  function beetleLine(r) {
+    const k = beetleKit(r.roverKit), K = BEETLE_KITS[k];
+    if (K.item) { const n = (r.samples || 0); return `${K.name.toUpperCase()} ${n >= K.cap ? 'FULL' : `${n.toFixed(1)}/${K.cap}`}${r.gatherWhy && r.gatherWhy !== 'full' ? ` · ${r.gatherWhy === 'moving' ? 'STOP TO GATHER' : r.gatherWhy.toUpperCase()}` : r.gatherRate > 0 ? ' · GATHERING' : ''}`; }
+    if (k === 'passenger') return `POD: ${(r.crewAlong || []).length ? r.crewAlong.map((x) => x.name.toUpperCase()).join(', ') : 'EMPTY'}`;
+    return null;
+  }
+  /** Swap the Beetle's rear kit (or its roof kit) aboard: only while it's up its lift. */
+  function swapBeetle(which, dir = 1) {
+    const sh = session.ship;
+    if (session.rover) return say('The rover is out: swap its kit once it\'s back up its lift', 2);
+    if (which === 'roof') { sh.roverUtility = nextRoof(sh.roverUtility, dir); sound.play('clamp'); save(); return say(`Roof kit fitted: ${ROVER_UTILITIES[roofOf(sh.roverUtility)]}`, 2); }
+    sh.roverKit = nextKit(sh.roverKit, dir); sound.play('clamp'); save();
+    return say(`Rear kit fitted: ${BEETLE_KITS[beetleKit(sh.roverKit)].name}`, 2);
+  }
+  /** The Beetle at work, each frame it's out: its pallet or lab gathering while it stands still; an engineer riding in its pod mending it. */
+  function roverWork(dt) {
+    const r = session.rover;
+    if (!r) return;
+    const sc = session.scene, body = r.fr.kind === 'spin' ? sc.byId[r.fr.id] : null, K = BEETLE_KITS[beetleKit(r.roverKit)];
+    const world = body && { solid: solid(body), geo: (body.b && body.b.signals && body.b.signals.geo) || 0, bio: (body.b && body.b.signals && body.b.signals.bio) || 0 };
+    const was = r.samples || 0, g = gatherStep(r.roverKit, was, dt, { world: r.hop > 0 ? null : world, speed: Math.abs(r.speedRover || 0) }); // (off the ground on its thrusters: nothing to gather)
+    r.samples = g.have; r.gatherRate = g.rate; r.gatherWhy = g.why;
+    if (r.landed) { if (r.landed > 2.5) sound.play('clamp', { k: Math.min(1, r.landed / 10) }); r.landed = 0; } // (down off its thrusters)
+    if (K.item && Math.floor(g.have + 1e-9) > Math.floor(was + 1e-9)) { sound.play('scoop'); say(`${K.item.name}: ${Math.floor(g.have + 1e-9)} of ${K.cap} aboard the rover`, 2); }
+    const eng = (r.crewAlong || []).find((x) => x.role === 'engineer');
+    if (eng && r.hull !== undefined && r.hull < 1) r.hull = Math.min(1, r.hull + (0.0006 + 0.0003 * (eng.skill || 0)) * dt);
+  }
+  /**
+   * Elite's recall: from the rover, far from the ship, ask twice and it lifts off and comes to you, setting down beside
+   * you (on firm ground, clear of the sea) a while later, by how far it has to come.
+   */
+  function recallShip(r, d) {
+    const sh = session.ship;
+    if (session.recall) return say(`The ship is on its way: down in ${Math.ceil(session.recall.t)} s`, 2);
+    if (sh.mode !== 'landed' || sh.fr.kind !== 'spin' || sh.fr.id !== r.fr.id) return say('The ship can\'t come to you from where it is', 2);
+    if (!(session.recallAsk > now())) { session.recallAsk = now() + 4; return say(`The ship is ${fmtDist(d / 1000)} away: again to call it to you`, 3); }
+    session.recallAsk = 0;
+    const t = Math.max(8, Math.min(45, 6 + d / 120));
+    session.recall = { t };
+    comm('Ship', `Lifting off. Down beside you in ${Math.round(t)} seconds.`);
+    sound.play('beep', { k: 0.6 });
+  }
+  /** The ship called to the rover, a step: when it's due, down it comes beside it (to its right, or failing that round it). */
+  function recallStep(dt) {
+    const R = session.recall;
+    if (!R) return;
+    const r = session.rover, sh = session.ship, sc = session.scene;
+    if (!r || sh.mode !== 'landed') { session.recall = null; return; }
+    if ((R.t -= dt) > 0) return;
+    session.recall = null;
+    const body = sc.byId[r.fr.id];
+    const spots = [[0.1, 'r'], [-0.1, 'r'], [-0.1, 'f'], [0.1, 'f'], [0.15, 'r'], [-0.15, 'r']].map(([k, ax]) => v3.norm(v3.add(r.p, v3.mul(r[ax], k))));
+    const n = spots.find((m) => !wetAt(body, m)) || v3.norm(r.p);
+    placeOnGround(sc, sh, body.id, n, r.f);
+    sh.atBase = null; sh.dockBase = null;
+    sh.shake = 0.3;
+    sound.play('clamp');
+    comm('Ship', 'Down beside you. The lift is ready.');
+    save();
+  }
+  /** What the Beetle brought home, into the hold as it goes up its lift (what won't fit stays aboard it, for next time). */
+  function unloadBeetle(r) {
+    const K = BEETLE_KITS[beetleKit(r.roverKit)];
+    if (!K.item) return;
+    if (!(r.samples >= 1)) { if (r.samples > 0) session.ship.beetleLeft = putLeft(session.ship.beetleLeft, r.roverKit, r.samples); return; } // (a part sample stays on its kit for next time)
+    profile.cargo = profile.cargo || [];
+    const u = unload(r.roverKit, r.samples, cargoMax() - profile.cargo.length);
+    profile.cargo.push(...u.items);
+    if (u.items.length) comm('Rover bay', `${u.items.length} t of ${K.item.name.toLowerCase()} unloaded into the hold${u.left >= 1 ? `; ${Math.floor(u.left)} t more wouldn't fit` : ''}.`);
+    else comm('Rover bay', `The hold is full: the ${K.item.name.toLowerCase()} stay on the rover's ${K.name.toLowerCase()}.`);
+    session.ship.beetleLeft = putLeft(session.ship.beetleLeft, r.roverKit, u.left); // (kept with its kit; saved with the rest of the stow: stow())
+  }
+  // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
+  const interiorName = () => `shipint:${shipType().id}`;
+  const SEAT_EYE = 1.2; // m over the deck, sitting at the helm
+  const inInterior = () => walk.place.startsWith('shipint:');
+  /** Into the small ship's rooms, at a spot (the seat, the airlock, the rover bay). */
+  function enterInterior(spot = 'seat') {
+    const L = interiorLayout(shipType());
+    walk.setPlace(interiorName(), L);
+    const BH = builtHull();
+    if (BH && spot === 'lock') aboardThroughLock(cabinSt());
+    if (BH) { cabinPose(0); const w = walk.here.walker, sp = L.spots[spot] || L.spots.seat; w.place(sp.room, sp.x, sp.y); w.yaw = sp.yaw || 0; w.pitch = 0; placeCrew(); return; }
+    // the cockpit's forward wall is open on its cockpit: the console, the canopy's frame and the system outside,
+    // all as they are from the seat (drawn with the view outside: see cockpitFor), with no mullions of the room's own
+    const ck = walk.here.world.rooms[L.spots.seat.room];
+    if (ck && ck.openings && ck.openings.x1 && !ck.openings.x1.some((o) => o.kind === 'canopy')) ck.openings.x1.push({ kind: 'canopy', bare: true, s0: 0.2, s1: ck.y[1] - ck.y[0] - 0.2, z0: 0.3, z1: ck.h - 0.12, win: { id: 'glass:canopy', name: 'Canopy', info: 'The console and the canopy over it, and the system beyond.' } });
+    const w = walk.here.walker, sp = L.spots[spot] || L.spots.seat;
+    w.place(sp.room, sp.x, sp.y); w.yaw = sp.yaw || 0; w.pitch = 0;
+    placeCrew();
+  }
+  // ───────── a hull built from its own parts (src/ships/): its own controls, worked on foot ─────────
+  const builtHull = () => { const T = shipType(); return T.cabin ? hullOf(T.cabin) : null; };
+  const cabinSt = () => { const H = builtHull(); return H ? cabinState(activeShip(profile), H.ACTIONS) : null; };
+  /** The control in reach: within its radius, in its room, more or less ahead of you. */
+  function controlNear(wk) {
+    const H = builtHull();
+    if (!H || !wk.room) return null;
+    let best = null, bd = Infinity;
+    for (const a of H.cabin().interactions) {
+      if (a.room !== wk.room.id) continue;
+      const dx = a.point[0] - wk.x, dy = a.point[1] - wk.y, d = Math.hypot(dx, dy);
+      if (d > (a.radius || 1.4)) continue;
+      const ahead = (dx * Math.cos(wk.yaw) + dy * Math.sin(wk.yaw)) / (d || 1);
+      if (d > 0.6 && ahead < 0.2) continue;
+      if (d - ahead * 0.4 < bd) { bd = d - ahead * 0.4; best = a; }
+    }
+    return best;
+  }
+  /** What a readout shows, from the ship itself: the chart desk's pages, the recycler, the breaker, the coolant. */
+  function cabinReadout(id, st) {
+    const c = session && session.ship, T = shipType();
+    if (id === 'nav') {
+      if (!session) return 'The chart desk is dark.';
+      if (st.nav === 'LOCAL') { const n = session.traffic.length + session.fighters.length, t = session.target && targetInfo(session.target); return `Local: ${n} ship${n === 1 ? '' : 's'} on the plot.${t ? ` Target ${t.name}, ${fmtDist(v3.len(v3.sub(t.p, W(c).p)))}.` : ''}`; }
+      if (st.nav === 'SALVAGE') { const held = (profile.cargo || []).length; return `Salvage manifest: ${held} of ${cargoMax()} t in the hold. ${session.loot.length ? `${session.loot.length} thing${session.loot.length === 1 ? '' : 's'} adrift nearby to recover.` : 'Nothing adrift nearby.'}`; }
+      const r = session.route;
+      return r ? `Route: ${r.name}, ${r.stops.length - 1} jump${r.stops.length > 2 ? 's' : ''}, next ${(r.stops[1] || r.stops[0]).name}.` : 'Route: none plotted. The galaxy map plots one.';
+    }
+    if (id === 'life_support') return { CREW: 'Recycler, crew profile: oxygen 21%, CO2 0.4%, the water loop 96%.', ECO: 'Recycler, economy: scrubbing slower, the reserve bottle spared. Oxygen 20%.', PURGE: 'Recycler purging: the cabin air flushed through the scrubbers. Oxygen 22%.' }[st.life];
+    if (id === 'breaker') {
+      if (!c) return `Bus: hotel loads on the ${st.bus === 'MAIN' ? 'main' : 'auxiliary'} bus.`;
+      const P = powerUse(shipModules(profile, c, T), T.plant);
+      return `Hotel loads on the ${st.bus === 'MAIN' ? 'main' : 'auxiliary'} bus. Power ${P.used.toFixed(1)} of ${P.cap} MW in use.`;
+    }
+    if (id === 'coolant') return `Coolant on the ${st.coolant === 'PRIMARY' ? 'primary loop' : 'bypass'}. Ship heat ${Math.round(((c && c.heat) || 0) * 100)}%.`;
+    return '';
+  }
+  /** How the hull stands, for drawing it: its controls, its lights, the star, the gear, the scoop, the control in reach. */
+  function cabinPose(dt) {
+    const H = builtHull();
+    if (!H || !inInterior()) return;
+    const st = cabinSt(), wk = walk.here.walker, world = walk.here.world, c = session && session.ship;
+    if (stepCabin(st, now())) { sound.play('clamp'); walk.say(st.pressure === 'VACUUM' ? 'The lock is at vacuum.' : 'The lock is at cabin pressure.', 2.5); }
+    const hatch = world.doors.find((d) => d.seal);
+    if (hatch) hatch.wantOpen = st.inner === 'OPEN';
+    let sun = null;
+    if (c) { const w = W(c), L = v3.norm(v3.mul(w.p, -1)); sun = [v3.dot(L, w.f), v3.dot(L, w.r), v3.dot(L, w.u)]; }
+    const page = !c ? 'DIAGNOSTIC' : c.mode === 'docked' || c.mode === 'landed' ? 'DIAGNOSTIC' : c.gear ? 'APPROACH' : 'TRIM';
+    world.pose = { state: { ...st, pilot: page, pressure: st.cycleTo ? 'VACUUM' : st.pressure }, light: CABIN_LIGHT[st.lighting] ?? 1, sun, gear: c ? !!c.gear || c.mode === 'landed' || c.mode === 'docked' : true, scoop: !!(c && c.hatch), vector: (c && c.vector) || 0, roll: c && c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0, near: (controlNear(wk) || {}).id };
+    void dt;
+  }
+  /** What E does at a built hull's controls; and through its collar, once it's open, what lies beyond. */
+  function builtActions(s, wk, out) {
+    const st = cabinSt(), a = controlNear(wk), sh = session && session.ship, H = builtHull();
+    if (a) {
+      const A = H.ACTIONS.actions[a.action] || {}, pos = A.state && A.state !== 'pilot' ? st[A.state] : null;
+      out.push({ key: 'E', label: a.action === 'pilot' ? 'TAKE THE HELM' : `${a.label.toUpperCase()}${pos ? `: ${pos}` : ''}`, run: () => {
+        const r = useControl(st, H.ACTIONS, a.action, { docked: !!(sh && sh.mode === 'docked'), t: now() });
+        if (r.helm) return takeHelm(s);
+        sound.play('clamp');
+        walk.say(r.readout ? cabinReadout(r.readout, st) : r.say, 4);
+        save();
+      } });
+    }
+    // the collar open: out of it, to wherever the ship is
+    const sp = H.cabin().spots.outer;
+    if (st.outer === 'OPEN' && wk.room.id === sp.room && Math.hypot(wk.x - sp.x, wk.y - sp.y) < 1.4 && sh) {
+      tunnelAction(out);
+      if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'DOWN THE GANGWAY TO THE CONCOURSE', run: () => goConcourse(s) });
+      else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'OUT THROUGH THE COLLAR (EVA)' : 'THE COLLAR (LAND FIRST)', run: () => goOutside(s) });
+    }
+    return out;
+  }
+  /** What E does in there: the helm at the seat, the outer hatch in the airlock, the rover in its bay. */
+  function interiorActions(s, wk, out) {
+    if (builtHull()) return builtActions(s, wk, out);
+    const sp = interiorLayout(shipType()).spots, id = wk.room.id, sh = session && session.ship;
+    const near = (q, r) => q && id === q.room && Math.hypot(wk.x - q.x, wk.y - q.y) < r;
+    if (near(sp.seat, 1.6)) out.push({ key: 'E', label: 'TAKE THE HELM', run: () => takeHelm(s) });
+    if (near(sp.outer, 2) && sh) {
+      tunnelAction(out);
+      if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
+    }
+    if (sp.roverbay && near(sp.roverbay, 2.6) && sh) {
+      if (session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself home and up its lift', 3); } });
+      else out.push({ key: 'E', label: 'BOARD THE ROVER', run: () => boardRover(s) });
+      if (!session.rover) out.push({ key: 'Q', label: `REAR KIT: ${BEETLE_KITS[beetleKit(sh.roverKit)].name.toUpperCase()} (SWAP)`, run: () => { swapBeetle('kit'); walk.say(`Rear kit: ${BEETLE_KITS[beetleKit(sh.roverKit)].name}`, 2.5); } });
+    }
+    return out;
+  }
+
+  // ───────── a job inside a port, on foot ─────────
+  /** The job you have inside this port (in this system, not done yet), or null. */
+  const jobInside = (portId) => profile.missions.find((m) => m.kind === 'infiltrate' && m.stage === 'go' && !m.done && m.dest.id === portId && m.system === session.systemId) || null;
+  /** Landed at a settlement with a job inside: the service tunnel up from the pads, from the ship's hatch. */
+  function tunnelAction(out) {
+    const sh = session && session.ship, m = sh && sh.mode === 'landed' && sh.atBase && jobInside(sh.atBase);
+    if (m) out.push({ key: 'E', label: `THE SERVICE TUNNEL: ${OPS[m.op].name.toUpperCase()}`, run: () => goSite(m, 'ship') });
+    // a derelict alongside: stopped within a kilometer of it, the collar reaches
+    const d = sh && profile.missions.find((x) => x.kind === 'derelict' && x.stage === 'go' && !x.done && x.system === session.systemId);
+    if (d && sh.mode === 'normal') {
+      const gap = v3.len(v3.sub(W(sh).p, goalPoint(session.scene, d))), slow = v3.len(sh.v) < 0.02;
+      if (gap < 1.0 && slow) out.push({ key: 'E', label: `BOARD THE ${d.hulk.name.toUpperCase()}`, run: () => goSite(d, 'ship') });
+      else if (gap < 5) out.push({ key: 'E', label: gap < 1.0 ? 'BOARDING: STOP THE SHIP FIRST' : 'BOARDING: WITHIN A KILOMETER', run: () => walk.say(`The collar reaches a hull within a kilometer, with the ship still. You're ${gap < 1 ? 'close enough' : `${gap.toFixed(1)} km off`}.`, 4) });
+    }
+  }
+  /** Into the site, from the concourse's service lock or the ship's hatch; back there after. */
+  function goSite(m, from) {
+    const port = m.kind === 'derelict' ? { id: m.id, name: m.hulk.name, faction: null, kind: 'derelict' } : { id: m.dest.id, name: m.dest.name, faction: m.dest.faction, kind: m.dest.kind };
+    const layout = siteLayout({ seed: session.seed, port, op: m.kind === 'derelict' ? 'recorder' : m.op, level: m.level, id: m.id, who: m.who, what: m.what });
+    sound.play('clamp');
+    siteRun.start({ layout, kit: kitOf(profile), mission: m, seed: (session.seed * 31 + (m.tries = (m.tries || 0) + 1)) >>> 0, onEnd: (res) => siteDone(m, res, from) });
+  }
+  /** Out of the site, however it went: back where you came in, and the job as it now stands. */
+  function siteDone(m, res, from) {
+    const st = session.scene.station;
+    if (from === 'concourse' && st && session.ship.mode === 'docked') {
+      walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
+      const w = walk.here.walker; w.place('cc_service', 30, -6); w.yaw = Math.PI / 2; w.pitch = 0;
+    } else if (!survey()) enterInterior('lock');
+    else { walk.setPlace('ship'); const r = world.rooms.airlock; if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; } }
+    placeCrew();
+    sound.play('clamp');
+    if (res.alarm && m.dest) { adjustStanding(profile, m.dest.faction, -3); comm(m.dest.name, 'Security alert: an intruder on the restricted decks. All ships, report anything unusual.'); }
+    const wreck = m.kind === 'derelict';
+    if (res.how === 'done' && res.goal && wreck) {
+      m.done = true;
+      walk.say(`Back aboard with the ${m.hulk.name}'s flight recorder, the collar sealed behind you. ${m.issuer.name} pays ${m.reward.toLocaleString('en-US')} CR for it.`, 6);
+    } else if (res.how === 'down' && wreck) {
+      profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2);
+      walk.say('Your suit\'s medical cut in and its servos walked you back to the collar. You\'re alive. The job isn\'t: the brood has the hulk.', 7);
+    } else if (res.how === 'done' && res.goal) {
+      m.done = true;
+      if (!res.seen) { m.reward = Math.round((m.reward * 1.25) / 100) * 100; m.clean = true; }
+      walk.say(`Out${res.seen ? '' : ', unseen'}. ${m.op === 'rescue' ? `${m.who} is with you. ` : ''}Back to ${m.issuer.name} for the ${m.reward.toLocaleString('en-US')} CR.`, 6);
+    } else if (res.how === 'down') {
+      const fine = Math.min(profile.credits, 2000 + m.level * 1000);
+      profile.credits -= fine;
+      profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2);
+      walk.say(`Security dragged you out to the pads and fined you ${fine.toLocaleString('en-US')} CR. The job's off.`, 7);
+    } else walk.say('You came out with the job undone. It\'s still yours until it runs out.', 5);
+    save();
+  }
+
+  // ───────── the station's concourse ─────────
+  /** Down the gangway from the pad onto the station's concourse. */
+  function goConcourse(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    const st = session.scene.station;
+    if (!st || session.ship.mode !== 'docked') return walk.say('Dock at a station first', 3);
+    walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
+    placeCrew();
+    const w = walk.here.walker;
+    w.place('cc_gate', 1.4, 3); w.yaw = 0; w.pitch = 0;
+    sound.play('clamp');
+    walk.say(`Down the gangway from pad ${session.ship.dock || ''} onto the concourse of ${st.name}`, 4);
+  }
+  function backAboard() {
+    walk.setPlace('ship');
+    if (session && !survey()) { sound.play('clamp'); enterInterior('lock'); walk.say(`Up the gangway and aboard the ${shipType().name}`, 3); return; }
+    const r = world.rooms.airlock;
+    if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.4); walker.yaw = Math.PI / 2; walker.pitch = 0; }
+    sound.play('clamp');
+    walk.say('Back up the gangway and aboard', 3);
+  }
+  /** Sit down at a terminal: a port's services, over the concourse. */
+  let kioskAt = -1;
+  function kiosk(tab) {
+    flying = 'kiosk'; kioskAt = performance.now(); // (the E that opened it is the same key event the panel's about to see: not a tab change)
+    const ready = tab === 'MISSIONS' && session && profile.missions.some((m) => m.ready === session.at);
+    panel = { kind: 'services', tab: Math.max(0, TABS.indexOf(ready ? 'HAND IN' : tab)), sel: 0, focus: 'list' };
+  }
+  /** Somebody you're facing, near enough to talk to: what they've got to say, a line at a time. */
+  function talkAction(out) {
+    const look = walk.here.view.look;
+    if (!look || look.kind !== 'person' || !look.npc || look.dist >= 3 || !(look.npc.lines || []).length) return;
+    const q = look.npc;
+    out.push({ key: 'E', label: `TALK TO ${q.name.split(',')[0].toUpperCase()}`, run: () => {
+      q.said = ((q.said ?? -1) + 1) % q.lines.length;
+      // in their own tongue, unless you've the Parley (or they're human)
+      const who = q.name.split(',')[0], h = heard(profile, q.alien && q.alien.species, q.lines[q.said]);
+      if (h.heard) walk.say(`${who}: "${h.text}"`, 6);
+      else walk.say(`${who}, in ${h.tongue}: "${h.text}" (You don't follow a word. An outfitter sells a translator, the ${PARLEY.name}.)`, 7);
+      // they stop (a walker on their rounds too) and turn to you while they talk
+      const t = performance.now() / 1000; q.talk = q.talk && q.talk.until > t ? { ...q.talk, until: t + 6 } : { start: t, until: t + 6 };
+    } });
+  }
+  function concourseActions(s, wk, out) {
+    const id = wk.room && wk.room.id;
+    const atDesk = ((id === 'cc_board' || id === 'cc_outfit') && wk.y > 12) || (id === 'cc_market' && wk.y > 11.6) || (id === 'cc_lounge' && wk.y < -8.4);
+    // (unless you're at a terminal)
+    if (!atDesk) talkAction(out);
+    if (id === 'cc_market' && wk.y > 11.6) out.push({ key: 'E', label: 'THE MARKET STALL', run: () => kiosk('MARKET') });
+    if (id === 'cc_lounge' && wk.y < -8.4) out.push({ key: 'E', label: 'THE CREW BOARD', run: () => kiosk('CREW') });
+    if (id === 'cc_gate' && wk.x < 2.6) out.push({ key: 'E', label: `BACK ABOARD (PAD ${session && session.ship.dock ? session.ship.dock : ''})`, run: backAboard });
+    if (id === 'cc_service' && wk.y < -8.4) {
+      const st = session && session.scene.station, m = st && jobInside(st.id);
+      if (m) out.push({ key: 'E', label: `THE SERVICE LOCK: ${OPS[m.op].name.toUpperCase()}`, run: () => goSite(m, 'concourse') });
+      else out.push({ key: 'E', label: 'SERVICE LOCK: STAFF ONLY', run: () => walk.say('Staff only. The lock into the restricted decks won\'t open for you without a reason to be there.', 4) });
+    }
+    if (id === 'cc_board' && wk.y > 12) out.push({ key: 'E', label: 'CONTRACTS TERMINAL', run: () => kiosk('MISSIONS') });
+    if (id === 'cc_outfit' && wk.y > 12) out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
+    if (id === 'cc_bar' && wk.y < -7.5) out.push({ key: 'E', label: 'A DRINK (15 CR)', run: () => {
+      if (!spend(profile, 15)) return walk.say('"Credit\'s no good here till you\'ve got some."', 3);
+      const sc = session.scene, pick = sc.bodies[1 + Math.floor(Math.random() * Math.max(1, sc.bodies.length - 1))];
+      const rumor = [`Heard there's salvage drifting off ${pick ? pick.name : 'the outer worlds'}. Pirates heard too.`, `A courier went missing between here and ${sc.bases[0] ? sc.bases[0].name : 'the next system'}.`, 'The patrols are short-handed this month. Watch yourself out past the station.', `They're paying well for survey runs out to ${pick ? pick.name : 'the giants'}.`,
+        'A hauler came in last week with its hold sealed, and the crew would not say why. The word on the docks is Ossuar.', 'Don\'t take salvage off a derelict that\'s gone quiet. Quiet means something is nesting in it.'][Math.floor(Math.random() * 6)];
+      // a bartender of the other peoples tells it in their own tongue, unless you've the Parley
+      const bt = (walk.here.world.npcs || []).find((q) => q.role === 'bartender'), h = heard(profile, bt && bt.alien && bt.alien.species, rumor);
+      save(); walk.say(h.heard ? `You drink. The bartender leans in: "${h.text}"` : `You drink. The bartender leans in and says, in ${h.tongue}: "${h.text}" You nod as if you follow.`, 7);
+    } });
+    return out;
+  }
+
+  /** Out through the airlock and down its ladder: on foot on the ground beside the ship. */
+  function goOutside(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    const sh = session.ship;
+    if (sh.mode !== 'landed' || sh.fr.kind !== 'spin') return walk.say(sh.mode === 'docked' ? 'Docked: the hangar is no place for a walk. Land on a world first' : 'The outer hatch opens only with the ship down on a world', 3.5);
+    const body = session.scene.byId[sh.fr.id];
+    const e = makeCraft('suit', [0, 0, 0]);
+    const P = hatchPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
+    const out = v3.mul(W(sh).r, -1); // away from the ship, out of the port side
+    placeOnGround(session.scene, e, body.id, n, dirFromW(body, out));
+    e.o2 = 1; e.hz = 0; e.look = -0.05; e.v = [0, 0, 0];
+    session.suit = e;
+    flying = 'suit';
+    helpUntil = now() + 8;
+    sound.play('clamp');
+    comm('you', `Out on ${body.name}. Gravity ${(body.g / 9.81).toFixed(2)} g, ${body.atmosphere ? `${body.atmosphere} air` : 'no air'}. Suit sealed.`);
+  }
+  const dirFromW = (body, d) => toBody(body, d);
+  const hatchPoint = () => (survey() ? shipPoint(HATCH) : shipPoint(shipType().hatch || [0, -15, -1]));
+  function comeAboard(why) {
+    session.suit = null; flying = null; panel = null;
+    if (!survey()) { sound.play('clamp'); enterInterior('lock'); walk.say(why || 'Back aboard: the outer hatch cycles shut behind you', 3); return; }
+    const r = world.rooms.airlock;
+    if (r) { walker.place('airlock', (r.x[0] + r.x[1]) / 2, r.y[0] + 1.2); walker.yaw = Math.PI / 2; walker.pitch = 0; }
+    sound.play('clamp');
+    walk.say(why || 'Back aboard: the outer hatch cycles shut behind you', 3);
+  }
+  /** Back aboard with a vehicle: its cargo unloaded, it gone from the flight, you where it leaves you; saved once, whole. */
+  function stow(kind) {
+    const out = stowSteps(kind);
+    save();
+    return out;
+  }
+  function stowSteps(kind) {
+    if (kind === 'rover' && session.rover) unloadBeetle(session.rover);
+    session[kind] = null;
+    flying = null; panel = null;
+    // sent out from the helm: back to the helm when it's up its lift
+    if (kind === 'rover' && session.roverFromHelm) {
+      session.roverFromHelm = false;
+      if (!survey()) enterInterior('seat');
+      flying = 'ship'; seatWalker();
+      return say(`The ${BEETLE_NAME} is back up its lift: you're at the helm`, 3);
+    }
+    if (!survey()) { enterInterior(kind === 'rover' ? 'roverbay' : 'seat'); walk.say(kind === 'rover' ? 'The rover is back up its lift' : 'Back aboard', 3); return; }
+    const room = kind === 'skiff' ? 'flyerbay' : 'roverbay', at = kind === 'skiff' ? SKIFF_AT : ROVER_AT;
+    const r = world.rooms[room];
+    if (r) { walker.place(room, Math.max(r.x[0] + 0.6, Math.min(r.x[1] - 0.6, at[0] - 5)), Math.max(r.y[0] + 0.6, Math.min(r.y[1] - 0.6, at[1]))); walker.yaw = 0; walker.pitch = -0.1; }
+    walk.say(kind === 'skiff' ? 'The skiff is back in its bay' : 'The rover is back up its lift', 3);
+  }
+  function takeHelm(s) {
+    if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    if (builtHull()) { const done = readyToFly(cabinSt()); if (done) walk.say(`Ready to fly: ${done}.`, 3.5); save(); }
+    flying = 'ship';
+    helpUntil = now() + 9;
+    seatWalker();
+  }
+  function seatWalker() {
+    if (!bridge) return;
+    walker.place('bridge', seat[0], seat[1]);
+    walker.crouch = false;
+    const L = session && session.look && session.look.on ? session.look : null; // free look turns your head in the seat
+    walker.yaw = seatYaw - (L ? L.yaw : 0); walker.pitch = 0.02 + (L ? L.pitch : 0);
+  }
+  /** Near enough the ship to come aboard: the skiff under its bay, the rover at its lift. */
+  function roverLift(c) {
+    const w = W(c), delta = v3.sub(liftPoint(), w.p);
+    const distance = v3.len(delta) * 1000;
+    const bearing = Math.atan2(v3.dot(delta, w.r), v3.dot(delta, w.f)) * 180 / Math.PI;
+    return { distance, bearing, canSwap: distance < 12 && Math.abs(c.speedRover) < .00025 };
+  }
+  function nearHome(c) {
+    const sc = session.scene, cw = W(c).p;
+    const home = c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint();
+    const d = v3.len(v3.sub(cw, home)) * 1000;
+    const rv = c.kind === 'rover' ? Math.abs(c.speedRover) * 1000 : c.kind === 'suit' ? 0 : v3.len(v3.sub(dirToWorld(sc, c.fr, c.v), dirToWorld(sc, session.ship.fr, session.ship.v))) * 1000;
+    return { d, ok: d < (c.kind === 'skiff' ? 30 : c.kind === 'suit' ? 7 : 35) && rv < 6, rv };
+  }
+
+  // the walk's E and Q, at the helm and beside the vehicles
+  hooks.actions = (s, wk) => {
+    const out = [];
+    if (wk.mode !== 'room' || !wk.room) return out;
+    if (walk.place.startsWith('site:')) return siteRun.actions(wk, out);
+    const id = wk.room.id;
+    const near = (p, r) => Math.hypot(wk.x - p[0], wk.y - p[1]) < r;
+    if (id === 'bridge' && near(seat, 1.4)) {
+      out.push({ key: 'E', label: 'TAKE THE HELM', run: () => takeHelm(s) });
+      if (session && !game) out.push({ key: 'Q', label: 'HAND BACK TO THE AUTOPILOT', run: end });
+    }
+    if (id === 'flyerbay' && near(SKIFF_AT, 5.5)) {
+      if (session && session.skiff) out.push({ key: 'E', label: 'RECALL THE SKIFF', run: () => { stow('skiff'); walk.say('The skiff flies itself home and into its bay', 3); } });
+      else out.push({ key: 'E', label: 'BOARD THE SKIFF', run: () => boardSkiff(s) });
+    }
+    if (walk.place === 'ship' && id === 'airlock' && lock && wk.y < lock.y[0] + 1.8) {
+      const docked = session && session.ship.mode === 'docked' && session.scene.station;
+      tunnelAction(out);
+      if (docked) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
+    }
+    if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);
+    talkAction(out); // your crew, aboard
+    if (inInterior()) return interiorActions(s, wk, out);
+    if (id === 'roverbay' && near(ROVER_AT, 5)) {
+      if (session && session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself back and up its lift', 3); } });
+      else out.push({ key: 'E', label: session && session.ship.mode === 'landed' ? 'BOARD THE ROVER' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
+      // the bay's console: the Beetle's rear kit swapped while it's up its lift
+      if (session && !session.rover) out.push({ key: 'Q', label: `REAR KIT: ${BEETLE_KITS[beetleKit(session.ship.roverKit)].name.toUpperCase()} (SWAP)`, run: () => { swapBeetle('kit'); walk.say(`Rear kit: ${BEETLE_KITS[beetleKit(session.ship.roverKit)].name}`, 2.5); } });
+    }
+    return out;
+  };
+  hooks.flying = () => !!flying;
+  hooks.hull = () => (session ? { landed: session.ship.mode === 'landed' || session.ship.mode === 'docked', gearDown: session.ship.gear, drive: session.ship.mode === 'super' ? 1 : session.ship.throttle > 0.05 ? 0.8 : 0 } : null);
+
+  // ───────── each frame ─────────
+  function input(kind, dt) {
+    const k = (n) => keys.has(n) && !(panel && (panel.search || PANEL_KEYS.includes(n) || ((panel.kind === 'galaxy' || (panel.kind === 'map' && panel.focus)) && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
+    const kb = (id) => keysOf(id).some((n) => n && k(n)), kv = (plus, minus) => (kb(plus) ? 1 : 0) - (kb(minus) ? 1 : 0);
+    const decay = Math.exp(-dt * 2.2);
+    stick[0] *= decay; stick[1] *= decay;
+    // the controller, through its bindings (controls.js); nothing from it while a panel is up
+    const A = (id) => (panel ? 0 : caxis(id)), Hd = (id) => !panel && cheld(id);
+    const cl = (v) => Math.max(-1, Math.min(1, v));
+    const L = session.look && session.look.on ? session.look : null;
+    // free look turns your head by its own inverts: the ship's Y invert (in what comes in) taken off, free look's put on
+    const head = (yx, py) => {
+      const kx = controls.invertLookX ? -1 : 1, ky = (controls.invertFly ? -1 : 1) * (controls.invertLookY ? -1 : 1);
+      L.yaw = Math.max(-2.6, Math.min(2.6, L.yaw + (yx + stick[0]) * kx * 2.2 * dt)); L.pitch = Math.max(-1.2, Math.min(1.2, L.pitch + (py + stick[1]) * ky * 1.6 * dt)); stick[0] = 0; stick[1] = 0;
+    };
+    if (kind === 'rover') {
+      if (L) head(A('ship.yaw') || caxis('ship.yaw'), -(A('ship.pitch') || caxis('ship.pitch')));
+      const r = session.rover;
+      return { ...IDLE, yaw: cl((L ? 0 : stick[0]) + kv('rover.kRight', 'rover.kLeft') + A('rover.steer') + touch.roll + touch.aim[0]), brake: kb('rover.brake') || !!(r && r.handbrake), up: kb('rover.thrust') || Hd('rover.thrust') ? 1 : 0 };
+    }
+    if (kind === 'suit') {
+      const e = session.suit, turnK = 0.0026, inv = controls.invertWalk ? -1 : 1;
+      const yawIn = look.dx * turnK + kv('suit.kTurnRight', 'suit.kTurnLeft') * 1.8 * dt + A('suit.lookX') * 2.2 * dt;
+      e.look = Math.max(-1.3, Math.min(1.3, (e.look || 0) - look.dy * turnK * inv + kv('suit.kLookUp', 'suit.kLookDown') * 1.2 * dt - A('suit.lookY') * 1.6 * dt));
+      look.dx = 0; look.dy = 0;
+      const jump = kb('suit.jump') || pending.hop; pending.hop = false;
+      const fwd = cl(kv('suit.kFwd', 'suit.kBack') - A('suit.moveY')), side = cl(kv('suit.kRight', 'suit.kLeft') + A('suit.moveX'));
+      if (Math.hypot(fwd, side) < 0.2) e.sprint = false; // the run (a toggle on the stick's click) stops when you do
+      return { ...IDLE, yaw: yawIn, fwd, side, run: kb('suit.kRun') || !!e.sprint, jump };
+    }
+    // the ship and the skiff. The right stick pitches and yaws (or, in free look, turns your head); the left stick rolls,
+    // or switched (its click), thrusts sideways and up and down; landing (gear down) the left stick thrusts sideways,
+    // the bumpers roll and the triggers thrust up and down. Keys: A/D yaw, arrows pitch and roll, Q/E and R/F thrust.
+    const c = session[kind], landing = kind === 'ship' && c && c.gear && c.mode === 'normal';
+    let ps = A('ship.pitch'), ys = A('ship.yaw');
+    if (L) { head(ys, -ps); ps = 0; ys = 0; }
+    if (L) head(touch.aim[0], touch.aim[1]); // (free look: the aim pad turns your head)
+    else { ps += touch.aim[1]; ys += touch.aim[0]; } // the touch screen's aim pad
+    const pitch = cl(stick[1] + kv('ship.kPitchUp', 'ship.kPitchDown') + ps);
+    const yaw = cl((stick[0] + ys) * (controls.invertFlyX ? -1 : 1) + kv('ship.kYawRight', 'ship.kYawLeft')); // (the X invert: the stick and the mouse, not the keys)
+    let roll = kv('ship.kRollRight', 'ship.kRollLeft');
+    let side = kv('ship.kRight', 'ship.kLeft') + A('ship.lat');
+    let up = kv('ship.kUp', 'ship.kDown') - A('ship.vert');
+    if (landing) { side += A('ship.roll'); roll += (Hd('ship.thrUp') ? 1 : 0) - (Hd('ship.thrDown') ? 1 : 0); if (pad.connected && !panel) up += pad.rt - pad.lt; }
+    else if (session.altFlight) { side += A('ship.altLat'); up += A('ship.altVert'); }
+    else roll += A('ship.roll');
+    roll += touch.roll;
+    return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost: kb('ship.boost') || pending.boost };
+  }
+  const pending = { sc: false, gear: false, launch: false, jump: false, boost: false };
+  // the touch screen's flying controls (flytouch.js): their state, read in input(); their buttons run commands
+  const touch = flyTouch((cmd) => { if (session && flying && !panel) command(cmd); }).fly;
+
+  // ───────── hyperspace ─────────
+  // ───────── exploration: the full-spectrum scanner, close passes that map a world, the data to sell ─────────
+  const bodyType = (() => { const cache = new Map(); return (sys, id) => { if (session && sys === session.systemId && session.scene.byId[id]) return session.scene.byId[id].type; if (!cache.has(sys)) cache.set(sys, Object.fromEntries(getSystem(session.seed, sys, data.space).bodies.map((b) => [b.id, b.type]))); return cache.get(sys)[id] || 'rocky'; }; })();
+  const firstHere = () => !inhabited(session.seed, starById(session.seed, session.systemId, data.space) || { id: session.systemId, pos: session.scene.sys.pos });
+  const scanOpts = () => ({ first: firstHere(), survey: survey() });
+  /** The system's worlds as the scanner's signals. */
+  const signals = () => session.scene.bodies.filter((b) => b.kind !== 'star').map((b) => ({ ...signalOf(b), b }));
+  function fssStep(dt) {
+    const F = panel, sig = signals(), held = (n) => keys.has(n);
+    const tuneIn = (held('d') || held('ArrowRight') ? 1 : 0) - (held('a') || held('ArrowLeft') ? 1 : 0) + caxis('fss.tune');
+    // zoom: Q out, E in (the triggers), the band narrowing round the tuner, and the tuning finer with it
+    const zIn = (held('e') ? 1 : 0) - (held('q') ? 1 : 0) + Math.max(0, caxis('fss.zoomIn')) - Math.max(0, caxis('fss.zoomOut'));
+    F.zoom = Math.max(1, Math.min(8, (F.zoom || 1) * Math.exp(zIn * 1.6 * dt)));
+    const near = sig.find((x) => Math.abs(x.at - F.tune) < 0.05 / F.zoom);
+    F.tune = Math.max(0, Math.min(1, F.tune + (tuneIn * (near ? 0.12 : 0.35) * dt) / F.zoom)); // slower as a signal comes in
+    if (F.res) {
+      const x = sig.find((q) => q.id === F.res.id);
+      if (!x || Math.abs(x.at - F.tune) > 0.04) { F.res = null; return; }
+      F.res.t += dt * crewFx().scan; // (faster with a navigator)
+      if (F.res.t >= 1.2) {
+        F.res = null;
+        if (chart(profile, session.systemId, x.id, 1, scanOpts())) { comm('Scanner', `Resolved: ${x.b.name}, ${x.label.toLowerCase()}. ${worldValue(x.b.type, 1, scanOpts()).toLocaleString('en-US')} cr of data`); sound.play('beep', { k: 0.8 }); save(); }
+      }
+    }
+  }
+  function fssKey(k) {
+    const sys = session.systemId, C = chartOf(profile, sys);
+    if (k === "'" || k === 'Escape' || k === 'Backspace') { if (panel.help && k !== "'") { panel.help = false; return; } panel = null; return; }
+    if (k === 'h' || k === 'help') { panel.help = !panel.help; return; }
+    if (k === 't' || k === 'target') {
+      // the signal tuned, once resolved: targeted, to fly to
+      const x = signals().find((q) => Math.abs(q.at - panel.tune) < 0.03 / (panel.zoom || 1) + 0.01);
+      if (!x) return say('Tune to a signal first', 1.4);
+      if (!((C && C.bodies[x.id]) >= 1)) return say('Resolve it first: then it can be targeted', 1.6);
+      setTarget(x.id); sound.play('beep', { k: 0.6 });
+      return say(`Target: ${x.b.name}`, 1.4);
+    }
+    if (k === ' ' || k === 'Enter') {
+      if (!C || !C.honk) {
+        honk(profile, sys, scanOpts()); sound.play('scIn');
+        const n = signals().length;
+        comm('Scanner', `Discovery scan: ${n} signal${n === 1 ? '' : 's'} besides the star${firstHere() ? '. Nobody has charted this system: first discovery' : ''}`);
+        save(); return;
+      }
+      const x = signals().find((q) => Math.abs(q.at - panel.tune) < 0.03);
+      if (!x) return say('Tune to a signal first (A/D or the left stick)', 1.6);
+      if ((C.bodies[x.id] || 0) >= 1) return say(`${x.b.name}: resolved already`, 1.4);
+      panel.res = { id: x.id, t: 0 };
+    }
+  }
+  /** The scanner's view, for panels.js. */
+  function fssData() {
+    const C = chartOf(profile, session.systemId) || { honk: false, bodies: {} }, sig = signals();
+    const focus = sig.reduce((b, x) => (Math.abs(x.at - panel.tune) < (b ? Math.abs(b.at - panel.tune) : 0.05) ? x : b), null);
+    const L = labelOf;
+    return {
+      sysName: session.scene.sys.name, honked: C.honk, tune: panel.tune, prog: panel.res ? panel.res.t / 1.2 : 0, texSeed: session.scene.texSeed, t: session.t,
+      signals: sig.map((x) => ({ at: x.at, c: x.c, h: Math.max(3, Math.min(14, Math.log10(x.b.R) * 3)), level: C.bodies[x.id] || 0 })),
+      zoom: panel.zoom || 1, help: !!panel.help, keys: pad.connected ? { resolve: L('fss.resolve'), close: L('fss.close'), target: L('fss.target'), help: L('fss.help'), zoom: `${L('fss.zoomOut')}/${L('fss.zoomIn')}`, tune: 'LEFT STICK' } : { resolve: 'SPACE', close: "'", target: 'T', help: 'H', zoom: 'Q/E', tune: 'A/D' },
+      focus: focus ? { b: focus.b.b, name: (C.bodies[focus.id] || 0) >= 1 ? focus.b.name : 'Unresolved signal', label: (C.bodies[focus.id] || 0) >= 1 ? focus.label : '', level: C.bodies[focus.id] || 0 } : null,
+      resolved: sig.filter((x) => (C.bodies[x.id] || 0) >= 1).length, total: sig.length,
+      value: (unsold(profile, bodyType).find((u) => u.sys === session.systemId) || { value: 0 }).value,
+      hint: pad.connected ? `${L('fss.resolve')} ${C.honk ? 'RESOLVE' : 'DISCOVERY SCAN'}  LEFT STICK TUNE  ${L('fss.zoomOut')}/${L('fss.zoomIn')} ZOOM  ${L('fss.target')} TARGET  ${L('fss.help')} HELP  ${L('fss.close')} CLOSE` : `SPACE ${C.honk ? 'RESOLVE' : 'DISCOVERY SCAN'}  A/D TUNE  Q/E ZOOM  T TARGET  H HELP  ' CLOSE`,
+    };
+  }
+  /** A close pass over a world maps it: a few seconds low over it, in normal space or slow supercruise. */
+  function mapStepClose(dt) {
+    const sh = session.ship, sc = session.scene;
+    if (flying !== 'ship' || (sh.mode !== 'normal' && sh.mode !== 'super')) { session.mapping = null; return; }
+    const w = W(sh).p;
+    let best = null;
+    for (const b of sc.bodies) { if (b.kind === 'star') continue; const alt = v3.len(v3.sub(w, b.c)) - b.R; if (alt < b.R * 0.6 && (!best || alt / b.R < best.k)) best = { b, k: alt / b.R }; }
+    const C = chartOf(profile, session.systemId);
+    if (!best || (C && (C.bodies[best.b.id] || 0) >= 2)) { session.mapping = null; return; }
+    if (!session.mapping || session.mapping.id !== best.b.id) session.mapping = { id: best.b.id, name: best.b.name, t: 0 };
+    session.mapping.t += dt * (sh.mode === 'super' ? 0.6 : 1);
+    if (session.mapping.t >= 9) {
+      chart(profile, session.systemId, best.b.id, 2, scanOpts());
+      comm('Scanner', `Mapped: ${best.b.name}. ${worldValue(best.b.type, 2, scanOpts()).toLocaleString('en-US')} cr of data, to sell at a station's cartographics`);
+      sound.play('beep', { k: 0.9 }); session.mapping = null; save();
+    }
+  }
+
+  // ───────── the galaxy map ─────────
+  // what the map shows: the filter panel (Tab, RB), kept with the record (see mapfilter.js)
+  const mapFilter = () => (profile.mapFilter = cleanFilter(profile.mapFilter));
+  const FILTER_ROWS = filterRows({
+    cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
+    faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
+  });
+  const popCache = new Map();
+  /** A system's population, worked out once (the profile is the same every time). */
+  const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
+  /** The filter panel's state for drawing: its rows, each one's state, the selection, the stars' colors. */
+  function filterPanel() {
+    const F = mapFilter();
+    panel.fpSel = Math.max(0, Math.min(FILTER_ROWS.length - 1, panel.fpSel || 0));
+    const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, hex(v.color || '#ffffff')]));
+    const L = labelOf;
+    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => rowState(F, r)), sel: panel.fpSel, colors,
+      hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, 'D-PAD LEFT, RIGHT: SLIDE'] : ['ENTER SWITCH  TAB CLOSE', 'LEFT, RIGHT: SLIDERS'] };
+  }
+  const starInfo = new Map();
+  /** A star's details for the map's panel: its name, class, where it is, and its profile (who's there, how many, their factions, its worlds). */
+  function starLines(s) {
+    const seed = session.seed, cls = data.space.starClasses[s.cls] || {};
+    let base = starInfo.get(s.id);
+    if (!base) {
+      const P = systemProfile(seed, s.id, data.space), b = P.bodies;
+      const rest = [];
+      if (P.inhabited) {
+        const tr = tradeSummary(economiesOf(P));
+        rest.push(`${P.allegiance}`, `${P.government} · ${P.security} security`, `Economy: ${P.economy}`, `Population ${fmtPopulation(P.population)}`);
+        if (tr.exports.length) rest.push(`Exports: ${tr.exports.join(', ')}`);
+        if (tr.imports.length) rest.push(`Imports: ${tr.imports.join(', ')}`);
+        rest.push('Factions:');
+        for (const m of P.minor.slice(0, 4)) rest.push(` ${m.controlling ? '*' : ''}${m.name} ${m.influence}%${m.state !== 'None' ? ` ${m.state}` : ''}`);
+      } else rest.push('Uninhabited');
+      rest.push(`${b.planets} planet${b.planets === 1 ? '' : 's'}, ${b.moons} moon${b.moons === 1 ? '' : 's'}${b.belts ? `, ${b.belts} belt${b.belts > 1 ? 's' : ''}` : ''} · ${b.landable} to land on`);
+      if (P.station) rest.push(`${P.station.name} (${(STATION_TYPES[stationTypeOf(P.station)] || STATION_TYPES.drum).name.toLowerCase()})`);
+      if (P.base) rest.push(`${P.base.name} on ${P.base.world}`);
+      rest.push(cls.scoopable ? 'Fuel can be scooped' : 'No fuel to scoop');
+      const C = chartOf(profile, s.id);
+      if (C) rest.push(`Charted by you: ${C.honk ? 'discovery scan, ' : ''}${Object.values(C.bodies).filter((v) => v >= 1).length} resolved, ${Object.values(C.bodies).filter((v) => v >= 2).length} mapped`);
+      base = { name: systemName(seed, s.id), rest, profile: P };
+      starInfo.set(s.id, base);
+    }
+    const coords = `${s.pos.map((v) => v.toFixed(1)).join(', ')} LY`;
+    const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, ...base.rest];
+    if (session.ship.fuel < s.fuel && s.reach) lines.push('Not enough fuel');
+    return { name: base.name, lines };
+  }
+  /** A star as the galaxy map has it: where, its class and color, how far from you and the fuel to get there, who lives there. */
+  function starRec(s) {
+    const seed = session.seed, here = session.scene.sys.pos;
+    const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), fuel = jumpFuelNow(d), reach = d <= jumpRange();
+    const cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
+    return { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel, reach, inhabited: !!who, faction: who && who.faction, station: who ? !!stationIn(seed, s.id, data.space) : false, scoop: !!cls.scoopable, name: null, lines: null, raw: s };
+  }
+  /** Center the map on a star: the camera glides to it, so the crosshair in the middle sits on it. */
+  function centerOn(s) {
+    const cam = panel.cam;
+    if (cam && s) { cam.goTo = s.pos.slice(); cam.zTarget = null; }
+  }
+  function galaxyData() {
+    const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
+    const cam = panel.cam || (panel.cam = { focus: here.slice(), yaw: 0.45, pitch: 0.55, dist: 26 });
+    const far = cam.dist > 120, F = mapFilter();
+    let stars = panel.galStars || [], regions = null, haze = null;
+    if (!far) {
+      const R = Math.max(14, Math.min(60, cam.dist * 1.3));
+      const key = `${cam.focus.map((v) => Math.round(v / 4)).join(',')}:${Math.round(R / 6)}`;
+      if (panel.galKey !== key) {
+        panel.galKey = key;
+        const near = neighbors(seed, cam.focus, R, data.space).filter((s) => s.id !== sc.sys.id).slice(0, 600);
+        panel.galStars = near.map(starRec);
+        stars = panel.galStars;
+      }
+      // the picked star and the jump's stay on the map, however far the camera goes from them
+      for (const id of [panel.selId, sh.jumpTo && sh.jumpTo.id]) {
+        if (!id || id === sc.sys.id || stars.some((s) => s.id === id)) continue;
+        const keep = (panel.kept || (panel.kept = new Map())).get(id) || (() => { const st = starById(seed, id, data.space); return st ? starRec(st) : null; })();
+        if (keep) { panel.kept.set(id, keep); stars = [...stars, keep]; }
+      }
+    } else {
+      // zoomed far out: the settled regions, and the stars' density as a haze over the plane
+      const key = `${cam.focus.map((v) => Math.round(v / (cam.dist / 8))).join(',')}:${Math.round(Math.log2(cam.dist) * 2)}`;
+      if (panel.farKey !== key) {
+        panel.farKey = key;
+        panel.regions = regionsNear(seed, cam.focus, cam.dist * 2.2);
+        const N = 26, span = cam.dist * 1.7, out = [];
+        for (let i = 0; i <= N; i++) for (let j = 0; j <= N; j++) {
+          const p = [cam.focus[0] - span + (2 * span * i) / N, cam.focus[1] - span + (2 * span * j) / N, cam.focus[2]];
+          const dn = density(seed, p, data.space.galaxy);
+          if (dn > data.space.galaxy.riftThreshold) out.push({ p, k: dn });
+        }
+        panel.haze = out;
+      }
+      regions = panel.regions; haze = panel.haze;
+    }
+    // what the filter lets through (the pick, the jump and the route always show)
+    for (const s of stars) s.hidden = !passes(F, s, popOf);
+    // the picked star by id, so it stays picked as the stars round the focus change
+    let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
+    // (none picked yet: the nearest to you; unpicked on purpose, none, till you pick again)
+    if (sel < 0 && stars.length && !panel.selId && !panel.unpicked) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; }
+    panel.sel = sel;
+    // names where the camera's looking: the stars nearest its focus (and those in reach), named on the map
+    {
+      const fc = cam.focus, df = (s) => Math.hypot(s.pos[0] - fc[0], s.pos[1] - fc[1], s.pos[2] - fc[2]);
+      const near = stars.filter((s) => s.name === null && !s.hidden).sort((a, b) => df(a) - df(b)).slice(0, 40);
+      for (const s of near) s.name = systemName(seed, s.id);
+      for (const s of stars) if (s.name === null && s.reach) s.name = systemName(seed, s.id);
+    }
+    if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines({ ...stars[sel].raw, d: stars[sel].d, fuel: stars[sel].fuel, reach: stars[sel].reach }));
+    let fuelRange = 0;
+    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= sh.fuel) fuelRange = d;
+    // the jump lanes, worked out again only as the stars on the map change (or what the filter lets through)
+    let lanes = null;
+    if (!far && routeSet().lanes) {
+      const lk = `${panel.galKey}:${stars.length}:${stars.filter((s) => s.hidden).length}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
+      if (!panel.lanes || panel.lanes.key !== lk) panel.lanes = { key: lk, list: jumpLanes(stars, here) };
+      lanes = panel.lanes.list;
+    }
+    const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
+    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
+  }
+  /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
+  function mapStep(dt) {
+    holdStep();
+    const cam = panel.cam;
+    if (!cam) return;
+    // Elite's keys: WASD over the plane, R and F (or Space and C) up and down, Q and E turn, T and G tilt
+    const kk = (n) => !panel.search && keys.has(n); // (typing a search moves nothing)
+    const fwdIn = (kk('w') ? 1 : 0) - (kk('s') ? 1 : 0) - (panel.vert ? 0 : caxis('map.moveY'));
+    const sideIn = (kk('d') ? 1 : 0) - (kk('a') ? 1 : 0) + caxis('map.moveX');
+    const upIn = (kk('r') || kk(' ') ? 1 : 0) - (kk('f') || kk('c') ? 1 : 0) - (panel.vert ? caxis('map.moveY') : 0);
+    cam.yaw += ((kk('e') ? 1 : 0) - (kk('q') ? 1 : 0)) * 1.4 * dt;
+    cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + ((kk('g') ? 1 : 0) - (kk('t') ? 1 : 0)) * 1.1 * dt));
+    const sp = cam.dist * 0.9 * dt, fw = [-Math.sin(cam.yaw), Math.cos(cam.yaw)], rt = [Math.cos(cam.yaw), Math.sin(cam.yaw)];
+    if (Math.abs(fwdIn) + Math.abs(sideIn) > 0.05) { cam.goTo = null; panel.stepFrom = null; } // moving it yourself ends a glide
+    if (Math.abs(upIn) > 0.05) { cam.goTo = null; cam.zTarget = null; }
+    cam.focus = [cam.focus[0] + (fw[0] * fwdIn + rt[0] * sideIn) * sp, cam.focus[1] + (fw[1] * fwdIn + rt[1] * sideIn) * sp, cam.focus[2] + upIn * sp];
+    // gliding: back to you, or the plane down (or up) to the picked star's height
+    const k = Math.min(1, dt * 3.5);
+    if (cam.goTo) { cam.focus = cam.focus.map((v, i) => v + (cam.goTo[i] - v) * k); if (Math.hypot(...cam.focus.map((v, i) => v - cam.goTo[i])) < 0.05) cam.goTo = null; }
+    else if (cam.zTarget != null) { cam.focus[2] += (cam.zTarget - cam.focus[2]) * k; if (Math.abs(cam.zTarget - cam.focus[2]) < 0.02) cam.zTarget = null; }
+    cam.yaw += caxis('map.orbitX') * 1.8 * dt;
+    cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + caxis('map.orbitY') * 1.4 * dt));
+    const z = Math.max(0, caxis('map.zoomOut')) - Math.max(0, caxis('map.zoomIn'));
+    if (z) { cam.dist = Math.max(3, Math.min(MAP_FAR, cam.dist * Math.exp(z * 1.6 * dt))); cam.distTarget = null; }
+    // sent back to you: zooming to about 10 ly out on the way
+    else if (cam.distTarget) { const lr = Math.log(cam.distTarget / cam.dist); cam.dist *= Math.exp(lr * k); if (Math.abs(lr) < 0.01) { cam.dist = cam.distTarget; cam.distTarget = null; } }
+  }
+  /** Pick the star nearest a point on the map (the middle, for the controller); picked already, it's the jump. */
+  /** The star drawn nearest a point on the galaxy map (within 12 units), or null. */
+  function starAt(x, y) {
+    const list = panel.gal ? panel.gal.stars : [];
+    let best = null, bd = 12;
+    for (const s of list) if (s.at && !s.hidden) { const d = Math.hypot(s.at[0] - x, s.at[1] - y); if (d < bd) { bd = d; best = s; } }
+    return best;
+  }
+  /** A press on the galaxy map (src: what pressed: 'pad', 'mouse', 'key'): a star picked, or on the one picked, a hold begun. */
+  function mapPick(x, y, src = 'pad') {
+    const best = starAt(x, y);
+    if (!best) return say('No star there', 1.2);
+    // on the picked star again: a hold plots (or clears) its route, a tap lets it go (your own system: let go at once)
+    if (panel.selId === best.id) { if (best.id === session.scene.sys.id) return unpick(); return startHold(best, src); }
+    panel.selId = best.id;
+    panel.stepFrom = null;
+    centerOn(best); // the camera glides to the picked star, the crosshair onto it
+  }
+  /**
+   * The galaxy map's search: what's typed, the stars it looks through (those within SEARCH_LY of you, named, and the
+   * bookmarked systems), what it found, and the controller's keyboard.
+   */
+  function openSearch() {
+    const here = session.scene.sys.pos, marks = bookmarkedSystems(profile).filter((b) => b.pos).map((b) => ({ id: b.sys, pos: b.pos, name: b.name, mark: true }));
+    panel.search = { q: '', sel: 0, focus: 'keys', kr: 0, kc: 0, pool: searchPool(session.seed, here, data.space, SEARCH_LY, marks), results: [] };
+    // Mavis 1102 by its own name too, wherever it is
+    const cin = mavisEntry(session.seed, data.space);
+    if (cin) { const s = panel.search.pool.find((x) => x.id === cin.id); if (s) s.name = cin.name; else panel.search.pool.push({ ...cin, dist: Math.hypot(...cin.pos.map((v, i) => v - here[i])) }); }
+    for (const m of marks) { const s = panel.search.pool.find((x) => x.id === m.id); if (s) s.mark = true; }
+    panel.fp = false; panel.bm = false; panel.rs = false;
+    sound.play('ui');
+  }
+  /** The search's query changed: look again. */
+  function searchFor(q) {
+    const S = panel.search;
+    S.q = q.slice(0, 22); S.results = searchSystems(S.pool, S.q); S.sel = 0;
+  }
+  /** Go to what the search found: the map picks it and glides there (zoomed in to stars if it was out past them). */
+  function searchPick(r) {
+    panel.search = null;
+    if (!r) return;
+    panel.selId = r.id; panel.unpicked = false; panel.stepFrom = null; panel.preview = null;
+    if (panel.cam) { panel.cam.goTo = r.pos.slice(); panel.cam.zTarget = null; if (panel.cam.dist > 60) panel.cam.distTarget = 26; }
+    sound.play('ui');
+    say(`The map: ${r.name}`, 1.2);
+  }
+  /** A key in the search: typing, Backspace rubbing out (closing it, empty), up and down through what it found, Enter going there. */
+  function searchKey(k) {
+    const S = panel.search, n = S.results.length;
+    if (k === 'Escape' || k === '/') { panel.search = null; return; }
+    if (k === 'Backspace') { if (!S.q) panel.search = null; else searchFor(S.q.slice(0, -1)); return; }
+    // (typed on the keyboard, the list is what the arrows move in; the controller's keyboard is above it)
+    if (k === 'ArrowDown') { if (S.focus === 'keys' && n && pad.connected) { S.focus = 'list'; S.sel = 0; } else { S.focus = 'list'; S.sel = Math.min(Math.max(0, n - 1), S.sel + 1); } return; }
+    if (k === 'ArrowUp') { if (S.focus === 'list' && S.sel === 0 && pad.connected) S.focus = 'keys'; else S.sel = Math.max(0, S.sel - 1); return; }
+    if (k === 'Enter') return searchPick(S.results[S.focus === 'list' || !pad.connected ? S.sel : 0]);
+    if (k.length === 1 && /[a-z0-9 ]/i.test(k)) { searchFor(S.q + k); S.focus = pad.connected ? 'keys' : 'list'; }
+  }
+  /** The search with a controller: the D-pad over its keyboard and down into what it found, A typing or going, B rubbing out. */
+  function searchPad() {
+    const S = panel.search, rows = SEARCH_KEYS;
+    const d = cnav('menu.up') ? 'up' : cnav('menu.down') ? 'down' : cnav('menu.left') ? 'left' : cnav('menu.right') ? 'right' : null;
+    if (S.focus === 'keys') {
+      if (d === 'left') S.kc = Math.max(0, S.kc - 1);
+      else if (d === 'right') S.kc = Math.min(rows[S.kr].length - 1, S.kc + 1);
+      else if (d === 'up') { S.kr = Math.max(0, S.kr - 1); S.kc = Math.min(rows[S.kr].length - 1, S.kc); }
+      else if (d === 'down') { if (S.kr < rows.length - 1) { S.kr++; S.kc = Math.min(rows[S.kr].length - 1, S.kc); } else if (S.results.length) { S.focus = 'list'; S.sel = 0; } }
+      if (ctap('map.choose')) { const ch = rows[S.kr][S.kc]; if (ch === '<') searchFor(S.q.slice(0, -1)); else searchFor(S.q + ch.toLowerCase()); sound.play('ui', { k: 0.5 }); }
+    } else {
+      if (d === 'up') { if (S.sel === 0) S.focus = 'keys'; else S.sel--; }
+      else if (d === 'down') S.sel = Math.min(S.results.length - 1, S.sel + 1);
+      if (ctap('map.choose')) return searchPick(S.results[S.sel]);
+    }
+    if (ctap('map.back')) { if (S.q) searchFor(S.q.slice(0, -1)); else panel.search = null; }
+    if (ctap('map.search')) panel.search = null;
+  }
+  /** Let go of the picked star (none picked). */
+  function unpick() { panel.selId = null; panel.unpicked = true; panel.hold = null; panel.preview = null; sound.play('ui'); }
+  /** How long a press is held on the picked star to plot a route to it, or to clear the one there (s); a tap, under TAP_S, unpicks it. */
+  const HOLD_S = 1, TAP_S = 0.35;
+  /** Begin holding on the picked star: plotting a route to it, or clearing the route that goes there. */
+  function startHold(s, src) {
+    if (!s) return;
+    if (s.id === session.scene.sys.id) return say('You are here', 1.2);
+    const action = session.route && session.route.to === s.id ? 'clear' : 'plot';
+    panel.hold = { id: s.id, t0: now(), src, action, k: 0, done: false };
+  }
+  /** The hold, each frame: a tap lets the star go; let go partway and nothing happens; held its second, the route is plotted (or cleared). */
+  function holdStep() {
+    const h = panel.hold;
+    if (!h) return;
+    const still = h.src === 'pad' ? cheld('map.choose') : h.src === 'mouse' ? !!panel.mouseHeld : keys.has('Enter');
+    if (!still) { const tap = !h.done && now() - h.t0 < TAP_S; panel.hold = null; if (tap) unpick(); return; }
+    if (h.done) return;
+    h.k = Math.min(1, (now() - h.t0) / HOLD_S);
+    if (h.k < 1) return;
+    h.done = true;
+    const s = panel.gal && panel.gal.stars.find((x) => x.id === h.id);
+    if (h.action === 'clear') clearRoute();
+    else if (s) { if (!s.lines) Object.assign(s, starLines({ ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach })); setJump(s); sound.play('beep', { k: 0.8 }); }
+  }
+  /** Out of the tunnel into the new system: near its star, in supercruise, from the side you came. */
+  function arrive(dest) {
+    const oldPos = session.scene.sys.pos;
+    const scene = systemScene(session.seed, dest.id, data.space, session.scene.mt);
+    scene.t = session.t;
+    const sh = session.ship;
+    placeArrival(scene, sh, v3.norm(v3.sub(oldPos, scene.sys.pos)));
+    sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
+    session.arrivedAt = now(); // (the new system streaks into view and settles: spaceView)
+    Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
+    profile.jumps = (profile.jumps || 0) + 1;
+    // plotted from this system's map at a port or a world: that's the target now
+    const AT = session.arriveTarget;
+    if (AT && AT.sys === dest.id) {
+      const id = AT.id, there = id === 'star' || scene.byId[id] || stationById(scene, id) || scene.bases.some((b) => b.id === id);
+      if (there) { session.target = id; comm('you', `Targeted: ${AT.name}`); }
+      session.arriveTarget = null;
+    }
+    // on a route: the next hop is the jump now, or the route's done
+    if (session.route) {
+      const i = session.route.stops.findIndex((x) => x.id === dest.id);
+      if (i >= 0 && i < session.route.stops.length - 1) { routeNext(i + 1); comm('you', `Route: next ${session.route.stops[i + 1].name}, ${session.route.stops.length - 1 - i} jump${session.route.stops.length - 1 - i > 1 ? 's' : ''} to go`); }
+      else if (i === session.route.stops.length - 1) { comm('you', `Route complete: ${session.route.name}`); session.route = null; }
+    }
+    const nSt = stationsOf(scene).length, nB = scene.bases.length;
+    comm('you', `Arrived at ${scene.sys.name}: ${scene.bodies.length - 1} world${scene.bodies.length === 2 ? '' : 's'}${nSt === 1 ? `, ${scene.station.name}` : nSt ? `, ${nSt} stations` : ''}${nB === 1 ? `, ${scene.bases[0].name}` : nB ? `, ${nB} settlements` : ''}`);
+    say(`${scene.sys.name}`, 3);
+    save();
+  }
+  /** Out of the tunnel near a system's star, on the side `back` points to, in supercruise and turned to fly in. */
+  function placeArrival(scene, sh, back) {
+    const R = scene.star.R;
+    const P = v3.add(v3.mul(back, R * 6 + 2e5), [0, 0, R * 0.4]);
+    sh.fr = { kind: 'star' }; sh.p = P;
+    const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
+    const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
+    sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null;
+  }
+  /** The docking computer hands the ship back, for the rest of this approach or departure. */
+  function cancelAp(why) {
+    const sh = session.ship, leaving = !!sh.undock;
+    sh.apOff = true; sh.undock = false; sh.ap = null;
+    session.ap = null; session.apWas = null; session.grab = 0;
+    comm('Docking computer', `Off: ${why}. You have control.`);
+    say(leaving ? 'Docking computer off: you fly her out' : 'Docking computer off: you fly her in. Y to hand it back', 3.5);
+  }
+  const tunnelColor = () => (session.ship.jumpTo && data.space.starClasses[session.ship.jumpTo.cls] ? data.space.starClasses[session.ship.jumpTo.cls].color : '#cfe0ff');
+  function step(dt) {
+    if (!session) return;
+    const sc = session.scene;
+    session.t += dt;
+    sc.t = session.t;
+    // an engineer aboard mends the hull in flight, a little at a time, up to a point
+    { const fx = crewFx(), sh = session.ship; if (fx.mend > 0 && sh.mode !== 'docked' && sh.hull > 0 && sh.hull < fx.mendTo) sh.hull = Math.min(fx.mendTo, sh.hull + fx.mend * dt); }
+    const jt = session.ship.jumpTo;
+    if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
+    advance(sc, session.mt0 + session.t);
+    // the mission signals a ship can drop out right beside
+    sc.signals = missionsHere().filter((m) => (m.kind === 'salvage' || m.kind === 'bounty' || m.kind === 'derelict') && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: m.kind === 'bounty' ? `${m.prey.name}'s signal` : m.kind === 'derelict' ? `The ${m.hulk.name}'s beacon` : 'Canister signal' }));
+    // the resource extraction sites in the rings: places to drop out at too
+    session.sites = sitesInSystem(sc);
+    for (const st of session.sites) sc.signals.push({ p: st.p, name: st.name });
+    // and the combat zones, where the system's at war
+    session.zones = zonesIn(sc, session.seed, data.space);
+    for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
+    const me = flying && session[flying];
+    if (me) {
+      const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
+      const kb = (id) => keysOf(id).some((n) => n && k(n));
+      const gp = pad.connected && !panel;
+      const drive = gp ? Math.max(0, caxis('rover.drive')) : 0, back = gp ? Math.max(0, caxis('rover.reverse')) : 0;
+      if (me.kind === 'rover') me.throttle = kb('rover.kDrive') ? 1 : kb('rover.kReverse') ? -1 : drive > 0.08 ? drive : back > 0.08 ? -back : Math.abs(touch.thr) > 0.1 ? touch.thr : 0;
+      else {
+        // the touch screen's stick: forward and back move the throttle, and it stays where it's left
+        if (Math.abs(touch.thr) > 0.05) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, Math.min(1, me.throttle + touch.thr * dt * 0.8));
+        if (kb('ship.thrUp')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
+        if (kb('ship.thrDown')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
+        // the controller: the bumpers hold it up and down, and it stays where they leave it (not landing: then they roll);
+        // the left stick's forward and back is a sprung throttle, as far as it's pushed, back to nothing when let go (not switched to thrust)
+        const landing = me.kind === 'ship' && me.gear && me.mode === 'normal', low = me.mode === 'super' ? 0 : -0.4;
+        // the bumpers set the throttle; the stick pushes it about while it's moved, and when it's let go the throttle goes back
+        // to what they set (they still set it while the stick has it)
+        const rate = gp ? (!landing && cheld('ship.thrUp') ? 1 : 0) - (!landing && cheld('ship.thrDown') ? 1 : 0) : 0;
+        if (Math.abs(rate) > 0.05) {
+          if (session.stickThr) session.setThr = Math.max(low, Math.min(1, (session.setThr ?? 0) + rate * dt * 0.8));
+          else me.throttle = Math.max(low, Math.min(1, me.throttle + rate * dt * 0.8));
+        }
+        const st = gp && !session.altFlight ? -caxis('ship.ahead') : 0;
+        if (Math.abs(st) > 0.05) { if (!session.stickThr) session.setThr = me.throttle; me.throttle = Math.max(low, Math.min(1, st >= 0 ? st : st * 0.4)); session.stickThr = true; }
+        else if (session.stickThr) { me.throttle = Math.max(low, Math.min(1, session.setThr ?? 0)); session.stickThr = false; }
+      }
+    }
+    const wasAt = session.at, sh = session.ship;
+    // the docking computer: when it's on, it takes the ship in once a pad is given, and out on launch;
+    // Y, or a firm push on the stick held a moment, hands the ship back for the rest of the way (sh.apOff)
+    if (session.apWas && me === sh) {
+      const hand = input('ship', 0);
+      session.grab = Math.max(Math.abs(hand.pitch), Math.abs(hand.yaw), Math.abs(hand.roll)) > 0.5 ? (session.grab || 0) + dt : 0;
+      if (session.grab > 0.4) cancelAp('you took the stick');
+    }
+    session.ap = null;
+    if (profile.dockComputer !== false && sc.station) {
+      if (sh.mode === 'docked' && pending.launch && me === sh) sh.undock = true; // (only when you launch: the throttle on the pad does nothing)
+      const near = sh.fr.kind === 'station' || v3.len(v3.sub(W(sh).p, sc.station.c)) < 8.5;
+      if ((sh.dock && near && sh.mode === 'normal' && !sh.apOff) || sh.undock) {
+        const ap = dockingStep(sc, sh, dt);
+        if (ap) {
+          session.ap = ap.phase;
+          if (ap.done) { comm(sc.station.name, 'You are clear. The controls are yours. Fly safe.'); session.ap = null; }
+          else if (ap.phase !== session.apWas) { if (!session.apWas) comm('Docking computer', `${sh.undock ? 'Taking you out.' : 'Taking you in.'} Y to take over.`); }
+          session.apWas = session.ap;
+          if (!ap.done) { session.apInput = ap.input; }
+        }
+      }
+    }
+    if (!session.ap) session.apWas = null;
+    for (const kind of ['ship', 'skiff', 'rover', 'suit']) {
+      const c = session[kind];
+      if (!c) continue;
+      if (c.launch) { launchStep(c, dt); continue; }
+      let inp = c === me ? { ...input(kind, dt), sc: pending.sc, gear: pending.gear, launch: pending.launch, jump: pending.jump } : IDLE;
+      if (c === sh && session.ap) inp = { ...session.apInput, sc: false, jump: false, launch: !!session.apInput.launch }; // (the computer launches off the pad when it's taking you out)
+      flyStep(sc, c, inp, dt);
+    }
+    if (sh.mode === 'docked') { sh.undock = false; sh.apOff = false; }
+    ringStep(dt);
+    zoneStep(dt);
+    mapStepClose(dt);
+    // the cargo scoop stows itself for the frame-shift drive, and on the pad
+    if (sh.hatch && (sh.mode === 'charging' || sh.mode === 'super' || sh.mode === 'docked')) { sh.hatch = false; if (sh.mode !== 'docked') say('Cargo scoop retracted for the frame-shift drive', 1.6); }
+    // the suit's air
+    const e = session.suit;
+    if (e) {
+      if (e.o2 < 0.2 && !e.warned) { e.warned = true; comm('Suit', `Air at ${Math.round(e.o2 * 100)}%. Head back to the ship.`); }
+      if (e.o2 <= 0) comeAboard('Your air ran out. You made it back to the airlock, gasping');
+      if (sh.mode !== 'landed') comeAboard('The ship lifted off: you were hauled aboard');
+    }
+    pending.sc = false; pending.gear = false; pending.launch = false; pending.jump = false; pending.boost = false;
+    if (sh.mode === 'hyper' && sh.hyperT >= HYPER_S) return arrive(sh.jumpTo);
+    if (sh.overheat) { sh.hull = Math.max(0, sh.hull - 0.02 * dt); if (sh.hull <= 0) hullFailure(); }
+    // knocks: the hull takes them
+    if (sh.impact) {
+      const dmg = damageFor(sh.impact, sh.fr.kind === 'spin');
+      sh.impact = 0;
+      if (dmg > 0) { sh.hull = Math.max(0, sh.hull - dmg); say(`Hull ${Math.round(sh.hull * 100)}%`, 2); if (sh.hull <= 0) hullFailure(); save(); }
+    }
+    if (sh.fuel < 0.2 && !session.lowFuel) { session.lowFuel = true; comm('you', `Fuel low: ${Math.round(sh.fuel * 100)}%. Refuel at a port`); }
+    if (sh.fuel >= 0.2) session.lowFuel = false;
+    combat(dt);
+    probesStep(dt);
+    roverWork(dt);
+    recallStep(dt);
+    minerBeams();
+    nearestStation();
+    if (!profile.mavisMarked) markMavis();
+    traffic();
+    // arriving at a port, and leaving one
+    session.at = portAt();
+    if (session.at !== wasAt) {
+      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); rearmKit(); }
+      else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
+    }
+    if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Request docking (G), or clear the slot.'); }
+    if (sh.fr.kind !== 'station') session.inside = false;
+    missionStep();
+    if (now() - savedAt > 5) save();
+  }
+  /** The skiff on its way out through the bay doors: carried down with the ship. */
+  function launchStep(k, dt) {
+    const L = k.launch;
+    L.t += dt;
+    const u = Math.min(1, L.t / L.dur);
+    besideShip(k, [SKIFF_AT[0], SKIFF_AT[1], L.z0 + (L.z1 - L.z0) * (u * u * (3 - 2 * u))]);
+    if (u >= 1) {
+      k.launch = null;
+      if (onGround()) { k.mode = 'landed'; k.v = [0, 0, 0]; say('Clear of the bay: lift off with Space', 3); }
+      else { k.mode = 'normal'; say('Clear of the ship', 2); }
+    }
+  }
+  /** The ship broke up: towed in, patched up, billed. */
+  function hullFailure() {
+    const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, PRICES.salvage);
+    profile.credits -= fee;
+    sh.hull = 1; sh.fuel = Math.max(sh.fuel, 0.3);
+    if (sc.station) placeOnPad(sc, sh, GUEST[0]);
+    say(`Hull failure. Towed in to ${sc.station ? sc.station.name : 'safety'} and patched up: ${fee.toLocaleString('en-US')} CR`, 6);
+    comm(sc.station ? sc.station.name : 'Rescue', 'We have you. Hold still while we tow you in.');
+  }
+
+  // ───────── fighting ─────────
+  const wantedHere = () => wantedIn(profile, session.systemId, session.scene.mt);
+  /** Who a ship is after: pirates go for you; patrols for whoever is wanted; traders run from whoever shot them. */
+  function enemyOf(f) {
+    const me = session[flying] && flying !== 'rover' ? session[flying] : session.ship;
+    if (f.lostUntil > session.t) return null; // an ECM pulse: it's lost its lock
+    if (me.silent && v3.len(v3.sub(W(me).p, W(f).p)) > 1 && f.role !== 'combatant') return null; // silent running: unseen past a kilometer
+    if (f.role === 'pirate') return me;
+    if (f.role === 'trader') return f.lastBy || me;
+    if (f.role === 'miner') return f.lastBy || null; // at work, unless shot at
+    if (f.role === 'combatant') {
+      // the nearest ship of the other side; you, if you're with them (or fired on this one)
+      const meToo = (session.czSide && session.czSide !== f.side) || (f.lastBy === me && session.czSide !== f.side);
+      let best = meToo ? me : null, bd = meToo ? v3.len(v3.sub(W(me).p, W(f).p)) * 1.3 : 40;
+      for (const g of session.fighters) if (g.role === 'combatant' && g.side !== f.side && !g.dead && !g.leaving) { const d = v3.len(v3.sub(W(g).p, W(f).p)); if (d < bd) { bd = d; best = g; } }
+      return best;
+    }
+    if (wantedHere()) return me;
+    let best = null, bd = 40;
+    for (const g of session.fighters) if (g.role === 'pirate' && !g.dead) { const d = v3.len(v3.sub(W(g).p, W(f).p)); if (d < bd) { bd = d; best = g; } }
+    return best;
+  }
+  function combat(dt) {
+    const sc = session.scene, sh = session.ship;
+    session.beams = [];
+    session.booms = session.booms.filter((b) => session.t - b.t < 3);
+    // the ships that fight
+    for (const f of session.fighters) {
+      if (f.dead) continue;
+      const enemy = enemyOf(f);
+      const { input, fire } = aiInput(sc, f, enemy, dt);
+      flyStep(sc, f, input, dt);
+      if (f.weapon === undefined) f.weapon = npcWeapon(f.role, f.id);
+      if (fire && enemy && isKinetic(f.weapon)) {
+        // a pirate's cannons: laid where you'll be (within a little of its nose), the stream walked onto you; chaff spoils the lead
+        const wp = WEAPONS[f.weapon], fw = W(f), ep = W(enemy).p, chaffed = enemy === sh && sh.chaffUntil > session.t;
+        const guns = npcGuns(f).map((from, i) => {
+          const L = chaffed ? ep : lead(from, ep, v3.sub(velOf(enemy), velOf(f)), wp.speed), d = v3.norm(v3.sub(L, from));
+          return { i, from, dir: angleOf(d, fw.f) < 0.2 ? d : fw.f };
+        });
+        if (fireKinetic(f, guns, dt, { col: f.role === 'pirate' ? [255, 140, 90] : null })) { f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = f.weapon === 'cannon' ? 0 : 0.07; hear(f.weapon === 'cannon' ? 'cannon' : 'mc', fw.p, { k: 0.6 }); } }
+      } else if (fire && enemy && !(enemy === sh && sh.chaffUntil > session.t && Math.random() < 0.8)) { // chaff: most of their shots go wide
+        const shot = shoot(sc, f, [enemy, ...session.fighters.filter((g) => g !== f && (g.role !== f.role || (f.side && g.side !== f.side)))], dt, npcGuns(f));
+        if (shot) { const col = f.role === 'patrol' ? [120, 180, 255] : f.role === 'combatant' ? (f.side === 'a' ? [120, 230, 160] : [255, 150, 70]) : [255, 80, 60]; for (const b of shot.beams) session.beams.push({ ...b, c: col }); f.zapT = (f.zapT || 0) - dt; if (f.zapT <= 0) { f.zapT = 0.14; hear('npcZap', shot.from, { k: 0.7 }); } }
+      }
+      if (!(fire && enemy)) restGuns(f, dt);
+      recover(sc, f, dt);
+    }
+    // your guns: the ship's, held down
+    const me = flying === 'ship' ? sh : null;
+    sh.heatIn = 0;
+    if (sh.cellUntil > session.t) { sh.shield = Math.min(1, (sh.shield || 0) + (0.65 / CELL_S) * dt); sh.heatIn += HEAT.cell / CELL_S; }
+    const grp = me ? firingGroup() : null;
+    // the hardpoints: firing (or the button) puts them out, and the guns fire once they are; the frame-shift drive and
+    // a pad take them in; asked for in supercruise, the ship dropped out, and out they come
+    if (grp != null && me.mode === 'normal' && !session.hardpoints) { session.hardpoints = true; sound.play('gear', { k: 0.4 }); }
+    if (session.deployOnDrop && sh.mode === 'normal') { session.deployOnDrop = false; session.hardpoints = true; sound.play('gear', { k: 0.5 }); }
+    { const hp = hardpointStep({ out: session.hardpoints, k: session.hpK }, dt, sh.mode); session.hardpoints = hp.out; session.hpK = hp.k; }
+    const armed = session.hpK >= 1;
+    session.aims = me && me.mode === 'normal' ? aimGuns(me, dt) : null; // the guns laid, each by its mount
+    if (me && grp === 0 && me.mode === 'normal' && armed && !(me.off && me.off.weapons) && me.cap > 0.02) sh.heatIn += HEAT.gun * shipGuns(me).lasers.length * (me.drainK ?? 1);
+    if (me && grp === 1 && me.mode === 'normal' && armed) mineStep(me, dt);
+    else if (me && grp != null && me.mode === 'normal' && me.off && me.off.weapons) { if (!session.gunsOffSaid || session.t - session.gunsOffSaid > 3) { session.gunsOffSaid = session.t; say('The weapons are switched off (the ship\'s panel, 4: modules)', 2); } }
+    else if (me && me.mode === 'normal' && armed && !(me.off && me.off.weapons) && (grp === 0 || (session.turretMode === 'auto' && me.mount === 'turret'))) {
+      // the guns as they're laid (aimGuns): held down, every one whose line is clear; turrets on auto fire, by
+      // themselves while the hardpoints are out, each that's on a hostile
+      const aims = session.aims || aimGuns(me, 0), held = grp === 0;
+      const firing = aims.filter((a) => a.clear && (held || (a.on && a.who && hostileTo(a.who))));
+      if (held && !firing.length) sayOnce('blocked', 'The turrets can\'t fire: the hull is in the way', 1.4);
+      const mk = (MOUNTS[me.mount] || MOUNTS.fixed).dmg;
+      if (isKinetic(me.weapon)) {
+        // rounds out of each firing gun, on its rhythm; the rest come back to ready
+        const fired = me.mag > 0 ? fireKinetic(me, firing.map((a) => ({ i: aims.indexOf(a), from: a.from, dir: a.dir })), dt, { of: aims.length, k: mk }) : 0;
+        me.gunT = (me.gunT || []).map((t, i) => (firing.some((a) => aims.indexOf(a) === i) ? t : Math.max(0, t - dt)));
+        if (held && me.mag <= 0) sayOnce('dry', `Out of ${WEAPONS[me.weapon].name.toLowerCase()} rounds: a port makes them up`, 2);
+        if (fired) {
+          if (!held) session.autoFiring = session.t;
+          if (me.weapon === 'cannon') sound.play('cannon');
+          else if (!(session.mcT > session.t - 0.055)) { session.mcT = session.t; sound.play('mc'); }
+        }
+      } else {
+        const proxies = trafficProxies();
+        const shot = firing.length ? shoot(sc, me, [...session.fighters, ...proxies], dt, firing.map((a) => a.from), { dirs: firing.map((a) => a.dir), of: aims.length, k: mk }) : null;
+        if (shot && !held) session.autoFiring = session.t;
+        if (shot) {
+          for (const b of shot.beams) session.beams.push({ ...b, c: [255, 220, 140] }); // a beam from each hardpoint
+          playerStruck(shot.hit);
+        }
+      }
+    } else if (me) restGuns(me, dt);
+    roundsStep(dt);
+    recover(sc, sh, dt);
+    // the dead and the gone
+    for (const f of session.fighters) {
+      if (f.dead && !f.counted) {
+        f.counted = true;
+        session.booms.push({ fr: f.fr, pf: f.p.slice(), t: session.t, size: f.cls.len, seed: 1 + Math.floor(Math.random() * 999) });
+        hear('boom', W(f).p, { size: f.cls.len });
+        // what's left of it: a pirate's stolen cargo, and from any wreck materials to scoop, more from a bigger ship
+        const drop = (i, name, value, kind, spread) => session.loot.push({ id: `loot:${Math.floor(session.t * 100)}:${i}`, fr: f.fr, p: v3.add(f.p, [(Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread, (Math.random() - 0.5) * spread]), name, value, kind, t: session.t });
+        let n = 0;
+        if (f.role === 'pirate' && !f.repo) for (let i = 0; i < 1 + Math.floor(Math.random() * 2); i++) drop(n++, ['Salvaged machine parts', 'Stolen medical stores', 'Pirated data cores', 'Salvaged alloys'][Math.floor(Math.random() * 4)], 300 + Math.round(Math.random() * 9) * 100, 'cargo', 0.06);
+        for (let i = 0; i < 1 + Math.floor(f.cls.len / 40) + Math.floor(Math.random() * 2); i++) drop(n++, ['Hull scrap', 'Salvaged alloys', 'Reactor parts', 'Circuit salvage', 'Drive coils', 'Shield emitter shards'][Math.floor(Math.random() * 6)], 120 + Math.round(Math.random() * 12) * 40, 'material', 0.1);
+        if (f.role === 'combatant' && f.lastBy === sh && !session.czSide && session.zone) joinSide(f.side === 'a' ? 'b' : 'a'); // a kill picks your side too
+        if (f.missionId && f.lastBy === sh) { const m = profile.missions.find((x) => x.id === f.missionId); if (m) m.killed = true; }
+        if (f.role === 'combatant') combatantLost(f, f.lastBy === sh);
+        if (f.lastBy === sh && f.role === 'combatant' && session.czSide && f.side !== session.czSide) { profile.kills = (profile.kills || 0) + 1; save(); }
+        else if (f.lastBy === sh) {
+          if (f.wanted) { profile.vouchers.push({ system: session.systemId, amount: f.bounty, name: `${f.cls.name} ${f.name}` }); comm('you', `${f.name} destroyed. Bounty: ${f.bounty.toLocaleString('en-US')} cr, to claim at a port here.`); }
+          else { crime(profile, session.systemId, 'murder', sc.mt); comm(sc.station ? sc.station.name : 'Authority', `You destroyed a clean ship. Every patrol here has your name.`); }
+          profile.kills = (profile.kills || 0) + 1;
+          save();
+        } else comm('you', `${f.cls.name} ${f.name} destroyed`);
+        if (session.target === f.id) session.target = null;
+      }
+    }
+    const here = W(sh).p;
+    session.fighters = session.fighters.filter((f) => {
+      if (f.dead) return false;
+      const d = v3.len(v3.sub(W(f).p, here));
+      if (d > 40) { if (f.role === 'pirate') comm('you', `${f.name} got away`); return false; }
+      return true;
+    });
+    if (sh.hull <= 0) return destroyed();
+    // what the wrecks left: scoop it up, slow and close
+    const scoopers = [session.ship, session.skiff].filter((x) => x && !x.launch);
+    session.loot = session.loot.filter((l) => {
+      if (session.t - l.t > 300) return false;
+      const lp = toWorld(sc, l.fr, l.p);
+      for (const x of scoopers) {
+        if (x.kind === 'ship' && !x.hatch) continue; // the ship scoops only with its cargo scoop out; the skiff's is always open
+        if (v3.len(v3.sub(W(x).p, lp)) < 0.06 && v3.len(x.v) < 0.05) {
+          if ((profile.cargo || []).length >= cargoMax()) { say('The hold is full', 2); return true; }
+          (profile.cargo = profile.cargo || []).push({ name: l.name, value: l.value });
+          comm('you', `Scooped: ${l.name}, worth about ${l.value.toLocaleString('en-US')} cr at a port`);
+          sound.play('scoop');
+          save();
+          return false;
+        }
+      }
+      return true;
+    });
+    // the law: patrols come for the wanted, and help against pirates, near the station
+    const st = sc.station, nearSt = st && v3.len(v3.sub(here, st.c)) < 30;
+    const patrols = session.fighters.filter((f) => f.role === 'patrol').length;
+    if (nearSt && patrols < 2 && (wantedHere() || session.fighters.some((f) => f.role === 'pirate'))) {
+      const fr = stationFrame(st, sc.t), slot = fromStation(fr, [STATION.L / 2 + 300, 0, 0]);
+      const f = makeFighter(sc, 'patrol', `${session.systemId}:patrol:${Math.floor(session.t)}:${patrols}`, sh, v3.sub(slot, here), v3.len(v3.sub(slot, here)), v3.sub(here, slot));
+      session.fighters.push(f);
+      comm(st.name, wantedHere() ? `${f.cls.name} ${f.name}, launch and intercept the wanted ship.` : `${f.cls.name} ${f.name} launching. Hold on, we're coming.`);
+    }
+    // the System Authority: arriving when their time's up; and once there's nothing to fight, back to their patrol
+    if (session.policeAt != null && session.t >= session.policeAt && sh.mode !== 'super' && sh.mode !== 'hyper' && sh.mode !== 'docked') {
+      if (session.fighters.some((f) => f.role === 'pirate' && !f.dead) || wantedHere()) policeArrive(); else session.policeAt = null;
+    }
+    for (const f of session.fighters) {
+      if (!f.authority || f.dead) continue;
+      const busy = wantedHere() || session.fighters.some((g) => g.role === 'pirate' && !g.dead) || (f.resident && session.siteAt === f.resident);
+      f.idle = busy ? 0 : (f.idle || 0) + dt;
+      if (f.idle > 12 && !f.leaving) { f.leaving = session.t; comm(f.name, 'Area secure. Returning to patrol. Fly safe, commander.'); }
+      if (f.leaving && session.t - f.leaving > 4) f.gone = true; // the flash of its jump, and it's gone
+    }
+    // a beaten side's ships, breaking off: the flash of their jump, and gone
+    for (const f of session.fighters) if (f.role === 'combatant' && f.leaving && session.t - f.leaving > 4) f.gone = true;
+    session.fighters = session.fighters.filter((f) => !f.gone);
+    // lapses: bounties on you, notoriety
+    const w = profile.wanted[session.systemId];
+    if (w && w.until <= sc.mt && !w.lapsed) { w.lapsed = true; delete profile.wanted[session.systemId]; comm(st ? st.name : 'Authority', 'Your bounty here has lapsed. Behave.'); save(); }
+    profile.notoT = (profile.notoT || 0) + dt;
+    if (profile.notoT > NOTORIETY_S) { profile.notoT = 0; profile.notoriety = Math.max(0, profile.notoriety - 1); }
+    encounters(dt);
+    planStep(dt);
+  }
+  // ───────── combat zones: two factions at war, their ships in waves; pick a side and be paid for it ─────────
+  const sideName = (z, side) => (side ? z[side] : 'nobody');
+  /** Join a side in the zone you're in (or none). */
+  function joinSide(side) {
+    const z = session.zone;
+    if (!z) return;
+    session.czSide = side;
+    comm(side ? z[side] : 'you', side ? `Welcome to the fight, commander. Combat bonds for every ${z[side === 'a' ? 'b' : 'a']} ship you bring down.` : 'Standing down from the fight.');
+    say(side ? `You fight for ${z[side]}` : 'You fight for nobody', 3);
+  }
+  function zoneStep(dt) {
+    const sc = session.scene, sh = session.ship, w = W(sh).p;
+    const z = (session.zones || []).find((x) => v3.len(v3.sub(x.p, w)) < 20) || null;
+    if (z && session.zoneAt !== z.id && sh.mode === 'normal') {
+      session.zoneAt = z.id; session.czSide = null;
+      session.fights = session.fights || {};
+      session.fights[z.id] = session.fights[z.id] || newFight();
+      session.czNext = { a: session.t + 2, b: session.t + 3 };
+      comm(z.a, `All ships: hold the line against ${z.b}!`);
+      comm(z.b, `${z.a} will not take this system. Engage!`);
+      say(`${z.name}: pick a side (4, then FUNCTIONS), or fire on one`, 5);
+    }
+    if (!z) { session.zoneAt = null; session.czSide = null; }
+    session.zone = z;
+    if (!z) return;
+    const fight = session.fights[z.id], C = CZ[z.intensity];
+    if (fight.over) return;
+    // the waves: each side keeps its ships in the field, a new one dropping in a while after one's lost
+    for (const side of ['a', 'b']) {
+      const n = session.fighters.filter((f) => f.role === 'combatant' && f.side === side && !f.dead).length;
+      if (n >= C.ships || session.t < (session.czNext[side] || 0)) continue;
+      session.czNext[side] = session.t + 6 + Math.random() * 7;
+      const h = strHash(`${z.id}:${side}`), ax = v3.norm([Math.cos(hash(h, 1) * 6.28), Math.sin(hash(h, 1) * 6.28), 0.2]), from = v3.mul(ax, side === 'a' ? 1 : -1);
+      const spread = v3.norm(v3.add(from, [(Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.6, (Math.random() - 0.5) * 0.4]));
+      const cls = SHIP_CLASSES.find((c) => c.id === C.classes[Math.floor(Math.random() * C.classes.length)]);
+      const at = v3.sub(v3.add(z.p, v3.mul(spread, 4 + Math.random() * 2)), w); // from the zone's middle, on its side
+      const f = makeFighter(sc, 'combatant', `${z.id}:${side}:${Math.floor(session.t * 10)}`, sh, at, v3.len(at), v3.mul(from, -1), cls);
+      f.side = side; f.faction = z[side]; f.wanted = false; f.bounty = 0; f.dmgK = 0.38; f.arrive = session.t; f.throttle = 0.9;
+      f.name = `${['Lance', 'Spear', 'Bulwark', 'Hammer', 'Talon', 'Vanguard', 'Arrow', 'Shrike'][Math.floor(Math.random() * 8)]} ${Math.floor(10 + Math.random() * 90)}`;
+      session.fighters.push(f);
+    }
+  }
+  /** A combatant destroyed: the tally, a bond if it was yours to take, and the end of the fight if that was the last straw. */
+  function combatantLost(f, byMe) {
+    const z = (session.zones || []).find((x) => session.fights && session.fights[x.id] && x.id === session.zoneAt), sc = session.scene;
+    if (!z) return;
+    const fight = session.fights[z.id];
+    if (byMe && session.czSide && f.side !== session.czSide) {
+      // a war contract for this side: one more of theirs
+      for (const m of missionsHere()) if (m.kind === 'cz' && m.stage === 'go' && m.side === z[session.czSide] && m.enemy === f.faction) { m.kills++; if (m.kills < m.need) comm('you', `War contract: ${m.kills} of ${m.need}`); }
+      const amt = CZ[z.intensity].bond;
+      (profile.bonds = profile.bonds || []).push({ system: session.systemId, faction: z[session.czSide], amount: amt });
+      fight.mine++;
+      comm('you', `${f.name} (${f.faction}) destroyed. Combat bond: ${amt.toLocaleString('en-US')} cr, from ${z[session.czSide]}.`);
+    }
+    const won = shipLost(fight, f.side, z.intensity);
+    if (won) {
+      comm(z[won], `The field is ours. ${z[won === 'a' ? 'b' : 'a']} is in retreat!`);
+      if (session.czSide === won && fight.mine > 0) {
+        const bonus = CZ[z.intensity].bonus;
+        profile.bonds.push({ system: session.systemId, faction: z[won], amount: bonus });
+        comm(z[won], `Your part in this victory is noted, commander: a ${bonus.toLocaleString('en-US')} cr bonus.`);
+      }
+      say(`${z[won]} wins the battle`, 4);
+      // the losers break off and jump out
+      for (const g of session.fighters) if (g.role === 'combatant' && g.side !== won && !g.dead) g.leaving = session.t;
+    }
+    save();
+    void sc;
+  }
+
+  // ───────── the rings: their rocks round you, solid; the resource sites and the life at them ─────────
+  /** The rocks near the craft you're in, kept between frames (in the ring's own coordinates, as its world moves on), and the knocks off them. */
+  function ringStep(dt) {
+    const sc = session.scene, me = session[flying] && flying !== 'suit' && flying !== 'rover' ? session[flying] : session.ship, w = W(me).p;
+    const at = ringAt(sc, w, 8);
+    if (!at) { session.rocks = null; session.ringIn = null; }
+    else {
+      const R = session.rocks, here = [at.x, at.y, at.z];
+      if (!R || R.ring !== at.ring.body.id || Math.hypot(here[0] - R.at[0], here[1] - R.at[1], here[2] - R.at[2]) > 0.6) {
+        session.rocks = { ring: at.ring.body.id, at: here, list: rocksNear(at.ring, w, 5.5, session.sites || []) };
+      }
+      for (const k of session.rocks.list) { k.p = rockAt(at.ring, k.l); k.tint = at.ring.tint; }
+      session.ringIn = at.ring;
+      // solid: a craft that runs into one bounces off, the hull taking the knock
+      for (const c of [session.ship, session.skiff]) {
+        if (!c || c.mode !== 'normal' || c.launch) continue;
+        const cw = W(c).p, rad = c.kind === 'ship' ? 0.03 : 0.004;
+        for (const k of session.rocks.list) {
+          const d = v3.sub(cw, k.p), dl = v3.len(d), min = k.r * 0.85 + rad;
+          if (dl >= min || dl < 1e-9) continue;
+          const n = v3.mul(d, 1 / dl), vin = -v3.dot(c.v, n);
+          c.p = fromWorld(sc, c.fr, v3.add(k.p, v3.mul(n, min + 0.001)));
+          if (vin > 0) { c.v = v3.add(c.v, v3.mul(n, vin * 1.35)); if (c === session.ship) c.impact = Math.max(c.impact || 0, vin * 1000); c.shake = Math.max(c.shake || 0, Math.min(1, vin * 8)); }
+        }
+      }
+    }
+    // a resource site: arriving at one, the miners at work and the law (if it has any) on watch
+    const site = (session.sites || []).find((st) => v3.len(v3.sub(st.p, W(session.ship).p)) < 25) || null;
+    if (site && session.siteAt !== site.id && session.ship.mode === 'normal') {
+      session.siteAt = site.id; session.calm = Math.min(session.calm, 35);
+      const I = INTENSITY[site.intensity], sh = session.ship;
+      const nm = 2 + Math.floor(Math.random() * 2);
+      for (let i = 0; i < nm; i++) {
+        const dir = v3.norm([Math.random() - 0.5, Math.random() - 0.5, (Math.random() - 0.5) * 0.3]);
+        const f = makeFighter(sc, 'miner', `${site.id}:miner:${Math.floor(session.t)}:${i}`, sh, dir, 1.2 + Math.random() * 2.5, [Math.random() - 0.5, Math.random() - 0.5, 0.1], SHIP_CLASSES.find((c) => c.id === 'barrow'));
+        f.throttle = 0; f.v = [0, 0, 0]; f.wanted = false; f.bounty = 0; f.name = `Barrow ${['Prospect', 'Bedrock', 'Lode', 'Seam', 'Assay', 'Nugget'][Math.floor(Math.random() * 6)]}`; f.site = site.id;
+        session.fighters.push(f);
+      }
+      if (I.police && !wantedHere()) {
+        const dir = v3.norm([Math.random() - 0.5, Math.random() - 0.5, 0.2]);
+        const f = makeFighter(sc, 'patrol', `${site.id}:watch:${Math.floor(session.t)}`, sh, dir, 2.5, v3.mul(dir, -1));
+        f.authority = true; f.resident = site.id; f.throttle = 0.15;
+        session.fighters.push(f);
+      }
+      comm(site.name, site.intensity === 'Hazardous' ? 'Warning: no security presence at this site. Pirate activity is high. Extract at your own risk.' : `Welcome to the extraction site. ${I.police ? 'A System Authority vessel is on station.' : ''}`);
+      say(`${site.name}: ${site.ring.name}`, 3);
+    }
+    if (!site) session.siteAt = null;
+    session.site = site;
+  }
+  const hasMiningLaser = () => (profile.outfit || {}).mining === 'mining';
+  // ───────── the guns: each on its own hardpoint ─────────
+  const HARDPOINTS = hardpoints(ship3d);
+  /** The ship's guns where they are now (world km): { lasers: [muzzle], mining: muzzle | null }. */
+  function shipGuns(c) {
+    const w = W(c), T = typeOf(c.type);
+    if (T.hardpoints) return { lasers: T.hardpoints.map((h) => muzzleAt(w, h.muzzle)), mining: hasMiningLaser() ? muzzleAt(w, [T.len * 0.36, 0, -T.spec.box[2] * 0.4]) : null };
+    const A = armament(HARDPOINTS, { mining: hasMiningLaser() });
+    return { lasers: A.lasers.map((h) => muzzleAt(w, h.muzzle)), mining: A.mining ? muzzleAt(w, A.mining.muzzle) : null };
+  }
+  /** The ship's gun hardpoints, in its own frame (m): [{ muzzle, face }]. */
+  function gunPoints(c) {
+    const T = typeOf(c.type);
+    return (T.hardpoints || armament(HARDPOINTS).lasers).map((h) => ({ muzzle: h.muzzle, face: mountFace(h) }));
+  }
+  /**
+   * Where each of the ship's guns points this frame, as its mount lets it (weapons.js): a gimbal laid on the target
+   * while it's within its cone of the nose; a turret slewing after the target (or, firing at will, any hostile in
+   * reach), wherever its own hull doesn't block it, by its mode; a fixed gun, and anything with nothing to follow,
+   * down the nose. [{ from, dir (world), clear (its line out clear of the hull), on (laid on something), who }]
+   */
+  function aimGuns(c, dt) {
+    const w = W(c), T = typeOf(c.type), mount = MOUNTS[c.mount] || MOUNTS.fixed, pts = gunPoints(c), nose = [1, 0, 0];
+    const wp = isKinetic(c.weapon) ? WEAPONS[c.weapon] : null, reach = wp ? wp.range : GUN_RANGE;
+    const mode = mount.id === 'turret' ? session.turretMode || 'target' : null;
+    if (!c.aims || c.aims.length !== pts.length) c.aims = pts.map(() => nose);
+    const local = (d) => [v3.dot(d, w.f), v3.dot(d, w.r), v3.dot(d, w.u)], world = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
+    // what they'd follow: the target, if it's a ship; and firing at will, the hostiles round it, nearest first
+    const tf = session.target && session.fighters.find((f) => f.id === session.target && !f.dead);
+    const after = mount.id === 'fixed' || mode === 'forward' ? [] : [tf, ...(mode === 'atwill' || mode === 'auto' ? session.fighters.filter((f) => !f.dead && f !== tf && hostileTo(f)).sort((a, b) => v3.len(v3.sub(W(a).p, w.p)) - v3.len(v3.sub(W(b).p, w.p))) : [])].filter(Boolean);
+    return pts.map((h, i) => {
+      const from = muzzleAt(w, h.muzzle);
+      let goal = null, who = null, hidden = null;
+      for (const f of after) {
+        // (a kinetic gun is laid where its rounds will meet the target, not where it is)
+        const d = v3.sub(wp ? lead(from, W(f).p, v3.sub(velOf(f), velOf(c)), wp.speed) : W(f).p, from);
+        if (v3.len(d) > reach + sizeOf(f)) continue;
+        const g = local(v3.norm(d));
+        if (angleOf(nose, g) > mount.cone) continue;
+        if (mount.id === 'turret' && !clearOfHull(h.muzzle, g, T.spec.box, T.spec.boxC, h.face)) { hidden = hidden || f; continue; }
+        goal = g; who = f; break;
+      }
+      const dir = mount.id === 'fixed' ? nose : turnToward(c.aims[i], goal || nose, mount.turn * dt);
+      c.aims[i] = dir;
+      // a turret holds its fire with what it's after in reach but its own hull in the way (with nothing, it fires ahead)
+      const clear = mount.id !== 'turret' || (!(hidden && !goal) && clearOfHull(h.muzzle, dir, T.spec.box, T.spec.boxC, h.face));
+      return { from, dir: world(dir), clear, on: !!goal && angleOf(dir, goal) < 0.03, who: who || hidden };
+    });
+  }
+  /** A craft's velocity in the world's axes (km/s, its frame's own motion left out: near enough between two ships in one frame). */
+  const velOf = (c) => (c.v ? dirToWorld(session.scene, c.fr, c.v) : [0, 0, 0]);
+  /**
+   * A kinetic weapon firing: each gun (guns: [{ i, from, dir }], world) on its own rhythm, a round out of its barrel
+   * at the weapon's speed on top of the ship's own, in the ship's frame, carrying its share of the damage (of: how
+   * many guns there are in all; k: their mount's share). The player's come out of the magazine. Returns the rounds fired.
+   */
+  function fireKinetic(c, guns, dt, { of = guns.length, k = 1, col = null } = {}) {
+    const wp = WEAPONS[c.weapon], sc = session.scene;
+    if (!c.gunT || c.gunT.length !== of) c.gunT = Array.from({ length: of }, (_, i) => i / (of * wp.rof)); // (staggered)
+    if (c.cap <= 0.02) return 0;
+    c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt * (guns.length / of));
+    const per = (LASER.dps * (c.dmgK ?? 1) * k) / of / wp.rof;
+    session.rounds = session.rounds || [];
+    let n = 0;
+    for (const g of guns) {
+      c.gunT[g.i] -= dt;
+      while (c.gunT[g.i] <= 0) {
+        if (c.mag != null && c.mag <= 0) return n;
+        c.gunT[g.i] += (1 / wp.rof) * (0.92 + Math.random() * 0.16);
+        const j = () => (Math.random() - 0.5) * 2 * wp.spread, dir = v3.norm(v3.add(g.dir, [j(), j(), j()]));
+        session.rounds.push({ fr: { ...c.fr }, p: fromWorld(sc, c.fr, g.from), v: v3.add(c.v || [0, 0, 0], v3.mul(dirFromWorld(sc, c.fr, dir), wp.speed)), left: wp.range, owner: c, dmg: per, w: c.weapon, c: col || wp.c });
+        if (c.mag != null) c.mag--;
+        n++;
+      }
+    }
+    return n;
+  }
+  /** The guns not firing come back to ready, so a fresh press fires at once. */
+  const restGuns = (c, dt) => { if (c.gunT) c.gunT = c.gunT.map((t) => Math.max(0, t - dt)); };
+  /** Rounds in flight, a step: on, into what they meet (ships, you, the station's traffic), or spent at their range. */
+  function roundsStep(dt) {
+    if (!session.rounds || !session.rounds.length) return;
+    const sc = session.scene, sh = session.ship, mine = session.rounds.some((r) => r.owner === sh);
+    const all = [...session.fighters.filter((f) => !f.dead), ...(sh.mode === 'normal' ? [sh] : []), ...(mine ? trafficProxies() : [])];
+    const at = all.map((t) => W(t).p), byFrame = new Map();
+    const targetsFor = (r) => {
+      const key = `${r.fr.kind}:${r.fr.id || ''}`;
+      if (!byFrame.has(key)) byFrame.set(key, all.map((t, i) => ({ who: t, p: fromWorld(sc, r.fr, at[i]), R: Math.max(0.012, sizeOf(t)) })));
+      return byFrame.get(key).filter((t) => !(t.who.proxy && r.owner !== sh)); // (the traffic is only yours to hit)
+    };
+    session.impacts = (session.impacts || []).filter((im) => session.t - im.t < 0.2);
+    session.rounds = stepRounds(session.rounds, dt, targetsFor, (r, who) => {
+      const wp = WEAPONS[r.w], shielded = who.shield > 0;
+      if (who.proxy) divert(who);
+      else damage(sc, who, r.dmg, r.owner, { shield: wp.shieldK, hull: wp.hullK });
+      session.impacts.push({ fr: r.fr, p: r.p.slice(), t: session.t, k: wp.size > 1 ? 0.6 : 0.25, shield: shielded });
+      if (r.owner === sh) playerStruck(who);
+    });
+  }
+  /** The rounds in flight as the renderer draws them: where each is (world), the way it's going, its tracer's length and color. */
+  function roundsSeen() {
+    const sc = session.scene;
+    return (session.rounds || []).map((r) => { const wp = WEAPONS[r.w]; return { p: toWorld(sc, r.fr, r.p), d: v3.norm(dirToWorld(sc, r.fr, r.v)), len: wp.size > 1 ? 0.03 : 0.055, c: r.c, big: wp.size > 1 }; });
+  }
+  /** Something you hit: a visitor turns and runs, a combat zone's other side makes yours, a clean ship makes you wanted. */
+  function playerStruck(hit) {
+    if (!hit) return;
+    const sc = session.scene;
+    if (hit.proxy) divert(hit);
+    else if (hit.role === 'combatant' && session.zone && hit.side !== session.czSide) { if (!session.czSide) joinSide(hit.side === 'a' ? 'b' : 'a'); }
+    else if (!hit.wanted && !hit.crimed) { hit.crimed = true; crime(profile, session.systemId, 'assault', sc.mt); callPolice('assault'); comm(sc.station ? sc.station.name : 'Authority', hit.repo ? 'Those are recovery agents on a lawful claim. Cease fire. There is a bounty on you now.' : `${hit.cls.name} ${hit.name} is a clean ship. Cease fire. There is a bounty on you now.`); save(); }
+    hit.lastBy = session.ship;
+  }
+  /** Another ship's pair of guns, out on its wings a little ahead of its middle (from its class's size). */
+  function npcGuns(f) {
+    const w = W(f), L = f.cls.len, Wd = f.cls.wid;
+    return [-1, 1].map((s) => muzzleAt(w, [L * 0.42, s * Wd * 0.32, -f.cls.hgt * 0.1]));
+  }
+  /** The turrets' mode, a step on (Elite's: target only, fire at will, and forward fixed; and auto fire). */
+  function turretMode(dir) {
+    if (session.ship.mount !== 'turret') return say('No turrets fitted: the outfitter has them', 1.6);
+    const i = TURRET_MODES.indexOf(session.turretMode || 'target');
+    session.turretMode = TURRET_MODES[(i + dir + TURRET_MODES.length) % TURRET_MODES.length];
+    sound.play('beep', { k: 0.5 });
+    return say({ target: 'Turrets: target only. They fire at what you\'ve targeted, with the trigger', atwill: 'Turrets: fire at will. With the trigger, at any hostile in reach', auto: 'Turrets: auto fire. By themselves at hostiles in reach while the hardpoints are out', forward: 'Turrets: forward fixed. Held to the nose, as fixed guns' }[session.turretMode], 2.4);
+  }
+  /** Once in a while, not every frame. */
+  const sayOnce = (key, text, s = 2) => { session.saidAt = session.saidAt || {}; if (!(session.t - (session.saidAt[key] ?? -99) < 3)) { session.saidAt[key] = session.t; say(text, s); } };
+  /** Fire group B held: the mining laser's beam, and on a rock, the ore it breaks off. */
+  function mineStep(me, dt) {
+    if (!hasMiningLaser()) return sayOnce('nolaser', 'No mining laser fitted: outfitting sells one. N back to the lasers');
+    if (me.off && me.off.mining) return sayOnce('mineoff', 'The mining laser is switched off (the ship\'s panel, 4: modules)');
+    const w = W(me), from = shipGuns(me).mining; // from its own hardpoint, the port ventral one
+    const hit = session.rocks ? beamHit(from, w.f, session.rocks.list, MINE_RANGE) : null;
+    session.beams.push({ from, to: hit ? hit.p : v3.add(from, v3.mul(w.f, MINE_RANGE)), c: [255, 175, 90] });
+    if (!hit) return;
+    const all = session.mined || (session.mined = {}), k = hit.rock;
+    const m = all[k.id] || (all[k.id] = { prog: 0, taken: 0, content: rockContent(k, session.site ? session.site.intensity : null) });
+    if (!m.said) { m.said = true; comm('Prospector', `${m.content.ore.name} ${m.content.pct}%: ${m.content.yield} fragment${m.content.yield > 1 ? 's' : ''} in this rock`); }
+    if (m.taken >= m.content.yield) return sayOnce('spent', 'That rock is spent: find another');
+    m.prog += dt;
+    if (m.prog < MINE_S) return;
+    // a fragment breaks off, drifting a little out from the rock, toward you
+    m.prog = 0; m.taken++;
+    const out = v3.norm(v3.add(hit.n, v3.mul(v3.norm(v3.sub(from, hit.p)), 0.7)));
+    const p = v3.add(hit.p, v3.mul(out, 0.02 + Math.random() * 0.015));
+    session.loot.push({ id: `loot:ore:${k.id}:${m.taken}`, fr: { ...me.fr }, p: fromWorld(session.scene, me.fr, p), name: m.content.ore.name, value: m.content.ore.value, kind: 'ore', ore: m.content.ore.id, t: session.t });
+    sound.play('beep', { k: 0.8 });
+    sayOnce('frag', `A fragment of ${m.content.ore.name.toLowerCase()}: scoop it up${me.hatch ? '' : ' (Home: the cargo scoop)'}`, 2.5);
+  }
+  /** The miners at work: a beam now and then to the rock nearest them (after the fight's beams are drawn up). */
+  function minerBeams() {
+    if (session.rocks) for (const f of session.fighters) {
+      if (f.role !== 'miner' || f.dead || f.lastBy) continue;
+      const fw = W(f).p;
+      if (((session.t * 0.25 + (f.id.length % 7) * 0.13) % 1) > 0.55) continue;
+      let best = null, bd = 1.2;
+      for (const k of session.rocks.list) { const d = v3.len(v3.sub(k.p, fw)); if (d < bd) { bd = d; best = k; } }
+      if (best) session.beams.push({ from: v3.add(fw, v3.mul(W(f).f, 0.04)), to: best.p, c: [255, 160, 70] });
+    }
+  }
+  /** The station's traffic as targets your guns can find (they become real ships once shot at). */
+  function trafficProxies() {
+    const sc = session.scene, sh = session.ship;
+    return session.traffic.filter((n) => n.phase !== 'in' && n.phase !== 'away' && v3.len(v3.sub(n.p, W(sh).p)) < 4).map((n) => {
+      const c = makeFighter(sc, 'trader', `${session.systemId}:${n.k}`, sh, v3.sub(n.p, W(sh).p), v3.len(v3.sub(n.p, W(sh).p)), n.f, n.cls);
+      c.proxy = n; c.name = n.name; c.id = `f:t${n.k}`;
+      return c;
+    });
+  }
+  /** A visiting ship you fired on leaves the schedule and runs, for real. */
+  function divert(c) {
+    const n = c.proxy;
+    session.diverted.add(n.k);
+    c.proxy = null; c.crimed = true;
+    session.fighters.push(c);
+    crime(profile, session.systemId, 'assault', session.scene.mt);
+    comm(`${n.cls.name} ${n.name}`, 'Mayday, mayday, we are under fire!');
+    callPolice('assault');
+    comm(session.scene.station ? session.scene.station.name : 'Authority', 'Cease fire on that ship. There is a bounty on you now.');
+    save();
+  }
+  // ───────── the System Authority: police who answer trouble away from the station, as fast as the system's security allows ─────────
+  /** How long the police take to come (s), by the system's security; none in anarchy, or where nobody lives. */
+  const POLICE_DELAY = { High: [22, 36], Medium: [45, 75], Low: [95, 150] };
+  function securityHere() {
+    if (!session.security || session.security.sys !== session.systemId) {
+      const P = systemProfile(session.seed, session.systemId, data.space);
+      session.security = { sys: session.systemId, level: P ? P.security : 'None' };
+    }
+    return session.security.level;
+  }
+  /** Trouble away from the station (pirates on you, or your own crime): the police are on their way, if the system has any. */
+  function callPolice(why) {
+    const d = POLICE_DELAY[securityHere()];
+    if (!d || session.policeAt != null) return;
+    if (session.site && !INTENSITY[session.site.intensity].police) return; // a hazardous site: nobody's coming
+    const st = session.scene.station;
+    if (st && v3.len(v3.sub(W(session.ship).p, st.c)) < 30) return; // the station's own patrols have it
+    session.policeAt = session.t + d[0] + Math.random() * (d[1] - d[0]);
+    session.policeWhy = why;
+  }
+  /** The police drop in near you: one or two, with the flash of their arrival. */
+  function policeArrive() {
+    const sc = session.scene, sh = session.ship, w = W(sh), lvl = securityHere(), n = lvl === 'High' ? 2 : 1;
+    session.policeAt = null;
+    for (let i = 0; i < n; i++) {
+      const a = Math.random() * Math.PI * 2, dir = v3.norm(v3.add(v3.mul(w.f, 0.6), v3.add(v3.mul(w.r, Math.cos(a)), v3.mul(w.u, Math.sin(a) * 0.5))));
+      const f = makeFighter(sc, 'patrol', `${session.systemId}:auth:${Math.floor(session.t)}:${i}`, sh, dir, 3.5 + i * 1.2, v3.mul(dir, -1));
+      f.authority = true; f.arrive = session.t; f.throttle = 0.9;
+      session.fighters.push(f);
+    }
+    sound.play('arrive');
+    const wanted = wantedHere(), who = `System Authority, ${factionName((inhabited(session.seed, starById(session.seed, session.systemId, data.space)) || {}).faction) || sc.sys.name}`;
+    comm(who, wanted ? 'You are wanted in this system. Power down and submit, or be destroyed.' : session.fighters.some((f) => f.role === 'pirate') ? 'System Authority vessels responding. Engaging the hostiles.' : 'Responding to a report of a disturbance. Stand by.');
+    say(wanted ? 'The police are here, and they want you' : 'The police have arrived', 3);
+  }
+  /** Pirates: now and then, away from the station, one finds you; in supercruise it can pull you out. */
+  function encounters(dt) {
+    const sc = session.scene, sh = session.ship;
+    if (flying === 'rover' || sh.mode === 'docked' || sh.mode === 'landed' || sh.mode === 'hyper') return;
+    if (sh.mode === 'super' && session.interdict && !session.interdict.drop) {
+      const it = session.interdict;
+      if (it && !it.drop) {
+        // the tug of war: hold the nose on the escape vector while they pull
+        const w = W(sh), off = Math.acos(Math.max(-1, Math.min(1, v3.dot(w.f, it.esc))));
+        it.esc = v3.norm(v3.add(it.esc, v3.mul(it.drift, dt * 0.22)));
+        if (off < 0.35) it.me += dt * (0.07 + 0.13 * (1 - off / 0.35));
+        it.them += dt * 0.07 * (1 + profile.notoriety * 0.05);
+        if (it.me >= 1) { comm(it.name, 'Slippery. Next time.'); say('You broke free of the interdiction', 3); session.interdict = null; session.calm = 0; session.scT = 0; }
+        else if (it.them >= 1) { it.drop = true; pending.sc = true; sh.hull = Math.max(0, sh.hull - 0.04); sh.fsdCool = sc.t + 12; sh.shake = 1; say('Interdicted: pulled out of supercruise. The drive needs a moment', 4); }
+      }
+      return;
+    }
+    // pulled out, or you dropped out to face them: here they come
+    if (sh.mode !== 'super' && session.interdict) return session.interdict.repo ? spawnRecovery() : spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
+    const here = W(sh).p, st = sc.station;
+    if (st && v3.len(v3.sub(here, st.c)) < 40) return;
+    if (session.zone) return; // a battle: no pirates come to that
+    // a resource site: pirates hunting the miners, as often as its intensity says, in packs where it's hazardous
+    if (session.site && sh.mode === 'normal') {
+      const I = INTENSITY[session.site.intensity];
+      if (session.fighters.some((f) => f.role === 'pirate')) return;
+      session.calm += dt;
+      if (session.calm > 25 && Math.random() < (I.pirates / 60) * dt) spawnPirates(1 + Math.floor(Math.random() * I.group));
+      return;
+    }
+    if (session.fighters.some((f) => f.role === 'pirate')) return;
+    const lawless = !sc.station && !sc.bases.length;
+    session.calm += dt;
+    if (session.calm < 60) return; // a breather after the last fight, or after arriving
+    const perMin = (lawless ? 0.16 : 0.06) * (1 + profile.notoriety * 0.1) * (sh.silent ? 0.3 : 1);
+    if (sh.mode === 'super') {
+      session.scT += dt;
+      if (!session.interdict && session.scT > 45 && Math.random() < (perMin / 60) * dt) startInterdiction();
+      return;
+    }
+    session.scT = 0;
+    if (Math.random() < (perMin / 60) * dt) spawnPirates(Math.random() < 0.3 + profile.notoriety * 0.05 ? 2 : 1);
+  }
+  /** A pirate reaches for you in supercruise: an escape vector off your nose to hold, a contest to win or lose. */
+  function startInterdiction() {
+    const sc = session.scene, sh = session.ship, w = W(sh);
+    const a = Math.random() * Math.PI * 2, perp = v3.add(v3.mul(w.r, Math.cos(a)), v3.mul(w.u, Math.sin(a)));
+    const esc = v3.norm(v3.add(v3.mul(w.f, Math.cos(0.9)), v3.mul(perp, Math.sin(0.9))));
+    const name = makeFighter(sc, 'pirate', `${session.systemId}:${Math.floor(session.t)}`, sh, [1, 0, 0], 3, [1, 0, 0]).name;
+    session.interdict = { t: session.t, name, esc, drift: v3.norm(v3.cross(esc, w.f)), me: 0, them: 0 };
+    comm(name, 'Drop your cargo. Or don\'t, and we\'ll take it off the wreck.');
+    say('Interdiction! Hold the escape vector, or J to drop and fight', 5);
+  }
+  function spawnPirates(n) {
+    const sc = session.scene, sh = session.ship, here = W(sh).p;
+    {
+      for (let i = 0; i < n; i++) {
+        const from = behind(sc, sh, i ? -0.6 : 0.6);
+        const f = makeFighter(sc, 'pirate', `${session.systemId}:${Math.floor(session.t)}:${i}`, sh, from, 3 + i, v3.mul(from, -1)); // coming up behind, facing you
+        session.fighters.push(f);
+        if (!session.target || !String(session.target).startsWith('f:')) session.target = f.id;
+      }
+      session.interdict = null; session.calm = 0;
+      callPolice('pirates');
+      comm(session.fighters[session.fighters.length - 1].name, ['Nice ship. Ours now.', 'Cut your engines and nobody gets hurt. Much.', 'Wrong system, pilot.'][Math.floor(Math.random() * 3)]);
+      say('Pirates: click or B to fire, Z to target them', 4);
+    }
+  }
+  // ───────── a payment plan: interest, reminders, and in default the recovery agents ─────────
+  /** The plan's clock: real time (s), whether you're playing or not. A plan opened on the game's clock is moved onto it. */
+  const wallNow = () => Date.now() / 1000;
+  function planClock() {
+    const plan = profile.plan, t = wallNow();
+    if (plan && !plan.real) { const d = t - session.scene.mt; plan.opened += d; plan.due += d; plan.accrued += d; plan.real = true; }
+    return t;
+  }
+  /** Each frame: interest by the day, the creditors' reminders, and past the due date, a team sent after you (never onto a pad). */
+  function planStep(dt) {
+    const plan = profile.plan;
+    if (!plan) return;
+    const mt = planClock();
+    if (accrue(plan, mt)) save();
+    const msg = reminder(profile, mt);
+    if (msg) { comm(`${plan.issuer.name} Finance`, msg); if (planState(profile, mt).state === 'overdue') say('Payment plan overdue: recovery agents are coming for the ship', 5); save(); }
+    if (planState(profile, mt).state !== 'overdue') return;
+    const sh = session.ship;
+    if (sh.mode === 'docked' || sh.mode === 'hyper' || flying === 'rover' || session.fighters.some((f) => f.repo)) return;
+    if (session.t < (session.repoNext || 0)) return;
+    session.repoNext = session.t + 150; // the next team, if this one's lost or beaten
+    if (sh.mode === 'super') {
+      // out of supercruise: they pull you down to them
+      if (session.interdict) return;
+      startInterdiction();
+      Object.assign(session.interdict, { repo: true, name: `${plan.issuer.name} Recovery` });
+      comm(`${plan.issuer.name} Recovery`, `Pilot, your plan on the ${plan.name} is in default. Drop out and power down. This does not have to hurt.`);
+      return;
+    }
+    spawnRecovery();
+  }
+  /** The recovery team: two or three heavy fighters, in the issuer's name, after you and nobody else. */
+  function spawnRecovery() {
+    const sc = session.scene, sh = session.ship, plan = profile.plan;
+    if (!plan) { session.interdict = null; return; }
+    const n = typeOf(plan.typeId).price > 50000 ? 3 : 2;
+    for (let i = 0; i < n; i++) {
+      const from = behind(sc, sh, i % 2 ? -0.6 : 0.6);
+      const f = makeFighter(sc, 'pirate', `repo:${Math.floor(session.t)}:${i}`, sh, from, 2.5 + i, v3.mul(from, -1), SHIP_CLASSES.find((c) => c.id === 'kestrel'));
+      Object.assign(f, { repo: true, name: `Recovery ${['One', 'Two', 'Three'][i]}`, faction: plan.issuer.faction, wanted: false, bounty: 0, dmgK: 0.85 });
+      session.fighters.push(f);
+      if (!session.target || !String(session.target).startsWith('f:')) session.target = f.id;
+    }
+    session.interdict = null; session.calm = 0;
+    comm(`${plan.issuer.name} Recovery`, `${plan.owed.toLocaleString('en-US')} cr overdue on the ${plan.name}. We are here to collect it, one way or the other.`);
+    say('Recovery agents: they\'ve come to take the ship back', 4);
+  }
+  /** Caught in default: the ship and the one on the plan taken, the hold emptied; you come round at the issuer's station in a Linnet. */
+  function repossessed() {
+    const sh = session.ship, plan = profile.plan;
+    session.booms.push({ fr: sh.fr, pf: sh.p.slice(), t: session.t, size: 140, seed: 7 });
+    sound.play('boom', { size: 160 });
+    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
+    const msg = repossess(profile);
+    // to the issuer's station (its system, if it's another), docked
+    if (plan.issuer.system !== session.systemId) {
+      const scene = systemScene(session.seed, plan.issuer.system, data.space, session.scene.mt);
+      scene.t = session.t;
+      Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: plan.issuer.system, traffic: [], phases: {}, at: null, inside: false, target: 'station', route: null, policeAt: null });
+    }
+    Object.assign(session, { fighters: [], beams: [], loot: [], interdict: null, calm: 0, scT: 0, rover: null, skiff: null, suit: null, repoNext: 0 });
+    if (flying && flying !== 'ship') flying = 'ship';
+    replaceShip();
+    say(msg, 9);
+    comm(`${plan.issuer.name} Finance`, 'The debt is settled. The Linnet is ours to give and yours to keep. Try to keep up with your payments next time.');
+    save();
+  }
+  /** The selected ship turning in the shipyard's window: drawn into a small picture (a canvas) each frame. */
+  let yardCanvas = null, surveyFaces = null;
+  function yardPreview(type) {
+    if (!type) return null;
+    let faces = type.id === 'survey' ? surveyFaces : shipTypeMesh(type.mesh);
+    if (type.id === 'survey' && !faces) { const M = shipModel(); if (M) faces = surveyFaces = M.tris.map((t) => ({ pts: [t.a, t.b, t.c], n: t.n, noCull: t.noCull, c: t.color, kind: t.kind === 'window' ? 'lamp' : t.kind })); }
+    if (!faces) return null;
+    const w = 96, h = 54, bytes = previewShip(faces, w, h, now() * 0.55);
+    if (!yardCanvas) { yardCanvas = document.createElement('canvas'); yardCanvas.width = w; yardCanvas.height = h; }
+    yardCanvas.getContext('2d').putImageData(new ImageData(bytes, w, h), 0, 0);
+    return yardCanvas;
+  }
+  /** Your ship broken up: the insurer pulls you out, at a price; unless you're in default on a payment plan, and the creditors take everything back. */
+  function destroyed() {
+    if (profile.plan && planState(profile, planClock()).state === 'overdue') return repossessed();
+    const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, rebuyOf(shipType(), PRICES.rebuy));
+    profile.credits -= fee;
+    const lost = profile.vouchers.filter((v) => v.system === session.systemId).length;
+    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
+    session.booms.push({ fr: sh.fr, pf: sh.p.slice(), t: session.t, size: 140, seed: 7 });
+    sound.play('boom', { size: 160 });
+    session.fighters = [];
+    sh.hull = 1; sh.shield = 1; sh.fuel = Math.max(sh.fuel, 0.5);
+    if (sc.station && !wantedHere()) placeOnPad(sc, sh, GUEST[0]);
+    say(`Ship destroyed. The insurer has you back, for ${fee.toLocaleString('en-US')} cr${lost ? `; ${lost} unclaimed bount${lost > 1 ? 'ies' : 'y'} lost` : ''}`, 7);
+    comm('Insurer', 'Claim settled. Try to bring this one back in one piece.');
+    save();
+  }
+  function sellCargo() {
+    // salvage sells itself on docking; commodities and ore wait for the market (MARKET in services)
+    const all = profile.cargo || [], c = all.filter((x) => !isCommodity(x.name));
+    if (!c.length) return;
+    profile.cargo = all.filter((x) => isCommodity(x.name));
+    const total = c.reduce((a, x) => a + x.value, 0);
+    const cut = earn(total);
+    comm(portName(session.at), `${c.length} canister${c.length > 1 ? 's' : ''} of salvage sold: ${total.toLocaleString('en-US')} cr${shareNote(cut)}. Commodities and ore: the market, in services.`);
+    save();
+  }
+  function claimVouchers() {
+    const bonds = (profile.bonds || []).filter((v) => v.system === session.systemId);
+    if (bonds.length) {
+      const total = bonds.reduce((a, v) => a + v.amount, 0);
+      const cut = earn(total);
+      profile.bonds = profile.bonds.filter((v) => v.system !== session.systemId);
+      comm(portName(session.at), `${bonds.length} combat bond${bonds.length > 1 ? 's' : ''} redeemed: ${total.toLocaleString('en-US')} cr paid${shareNote(cut)}.`);
+      say(`Combat bonds: +${total.toLocaleString('en-US')} CR`, 4);
+      save();
+    }
+    const mine = profile.vouchers.filter((v) => v.system === session.systemId);
+    if (!mine.length) return;
+    const total = mine.reduce((a, v) => a + v.amount, 0);
+    const cut = earn(total);
+    profile.vouchers = profile.vouchers.filter((v) => v.system !== session.systemId);
+    comm(portName(session.at), `${mine.length} bount${mine.length > 1 ? 'ies' : 'y'} claimed: ${total.toLocaleString('en-US')} cr paid${shareNote(cut)}.`);
+    say(`Bounties claimed: +${total.toLocaleString('en-US')} CR`, 4);
+    save();
+  }
+  let mouseDown = false;
+  const firing = () => !panel && (mouseDown || (flying === 'ship' && !session.ship.gear && (cheld('ship.fire') || touch.fire))); // gear down, the triggers are for landing
+  const firing2 = () => !panel && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
+  /** The weapon firing now: the fire group's (0 the lasers, 1 the mining laser), or with secondary fire the other's; null. */
+  const firingGroup = () => (firing() ? session.fireGroup || 0 : firing2() ? 1 - (session.fireGroup || 0) : null);
+
+  /** The station's traffic, and what its control says to it while you're near enough to hear. */
+  function traffic() {
+    const sc = session.scene;
+    session.traffic = trafficAt(sc, sc.t).filter((n) => !session.diverted.has(n.k));
+    session.scShips = supercruiseAt(sc, sc.mt, session.systemId); // ships crossing the system in supercruise, on their own errands
+    const st = sc.station;
+    if (!st) return;
+    const hear = v3.len(v3.sub(W(session.ship).p, st.c)) < 80;
+    for (const n of session.traffic) {
+      const was = session.phases[n.id];
+      session.phases[n.id] = n.phase;
+      if (!was || was === n.phase || !hear) continue;
+      const who = `${n.cls.name} ${n.name}`;
+      if (n.phase === 'approach') comm(st.name, `${who}, cleared to land, pad ${n.pad}.`);
+      else if (n.phase === 'docked') comm(who, `Down on pad ${n.pad}. Thanks, ${st.name}.`);
+      else if (n.phase === 'out') comm(st.name, `${who}, cleared for departure. Mind the slot.`);
+      else if (n.phase === 'away') comm(who, 'Jumping out. Good flying, all.');
+    }
+  }
+
+  /** The missions in hand: has any moved on? */
+  function missionStep() {
+    const sc = session.scene, mt = sc.mt;
+    bountyStep();
+    const crafts = [];
+    for (const kind of ['ship', 'skiff', 'rover']) { const c = session[kind]; if (c && !c.launch) crafts.push({ c, w: W(c).p, v: c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v) }); }
+    for (const m of [...profile.missions]) {
+      const here = missionHere(m);
+      if (!here && mt <= m.deadline) continue;
+      const r = check(sc, m, here ? crafts : [], here ? session.at : null, mt, { hold: holdCounts(), system: session.systemId });
+      if (r === 'killed') { comm('you', `${m.prey.name} is dead. Back to ${m.issuer.name} for the reward.`); say('Bounty target destroyed: hand it in where you took it', 4); save(); }
+      if (r === 'fought') { comm(m.side, `That's ${m.need} of theirs. Report back to ${m.issuer.name}.`); say('War contract done: hand it in where you took it', 4); save(); }
+      if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
+      if (r === 'infiltrated') { comm('you', `Out of ${m.dest.name}. Back to ${m.issuer.name}.`); save(); }
+      if (r === 'recovered') { comm('you', `The ${m.hulk.name}'s flight recorder is aboard. Back to ${m.issuer.name}.`); save(); }
+      else if (r === 'collected') { comm('you', m.kind === 'salvage' ? `Canister aboard. Back to ${m.issuer.name}.` : `Core sample taken. Back to ${m.issuer.name}.`); say(m.kind === 'salvage' ? 'Canister scooped' : 'Sample taken', 3); save(); }
+      else if (r === 'complete') {
+        // done: it's handed in by hand, at the port's services, where the pay is
+        m.ready = session.at;
+        comm(portName(session.at), `"${m.title}": that's everything. Hand it in at Services, Hand in, for your ${m.reward.toLocaleString('en-US')} CR.`);
+        say('Mission done: hand it in at Services > Hand in', 5);
+        save();
+      }
+      else if (r === 'expired') { dropMissionCargo(m); profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -2); comm(m.issuer.name, `Too late for "${m.title}". We gave it to someone else.`); save(); }
+    }
+  }
+  /** A bounty's quarry: waiting at its signal, and there when you come within a few km of it (again, if it got away). */
+  function bountyStep() {
+    const sc = session.scene, sh = session.ship;
+    if (sh.mode !== 'normal') return;
+    for (const m of missionsHere()) {
+      if (m.kind !== 'bounty' || m.stage !== 'go' || session.fighters.some((f) => f.missionId === m.id)) continue;
+      const gp = goalPoint(sc, m), w = W(sh).p;
+      if (!gp || v3.len(v3.sub(gp, w)) > 12) continue;
+      const dir = v3.norm(v3.sub(gp, w));
+      const f = makeFighter(sc, 'pirate', `${m.id}:prey`, sh, dir, Math.max(1.5, v3.len(v3.sub(gp, w))), v3.mul(dir, -1), SHIP_CLASSES.find((c) => c.id === 'kestrel'));
+      Object.assign(f, { missionId: m.id, name: m.prey.name, bounty: m.prey.bounty, wanted: true, dmgK: 0.55 });
+      session.fighters.push(f);
+      session.target = f.id;
+      comm(m.prey.name, ['So they sent you. They always send someone.', 'Turn around, pilot. This is not your fight.', 'I know that ship. I know what it costs to fix.'][Math.floor(Math.random() * 3)]);
+      say(`${m.prey.name}: the bounty target`, 3);
+    }
+  }
+  /** Hand a finished mission in: the pay, the standing, and what it came to, shown on the services panel. */
+  function complete(m) {
+    if (m.kind === 'mining') {
+      if ((holdCounts()[m.ore] || 0) < m.qty) { if (panel) note(`You need ${m.qty} t of ${m.ore} in the hold`); return; }
+      let n = m.qty; profile.cargo = profile.cargo.filter((x) => !(n > 0 && x.name === m.ore && x.kind !== 'mission' && n-- > 0));
+    }
+    dropMissionCargo(m);
+    profile.missions = profile.missions.filter((x) => x !== m);
+    const cut = earn(m.reward); profile.done++;
+    adjustStanding(profile, m.issuer.faction, m.stand);
+    comm(portName(session.at), `"${m.title}": handed in. ${m.reward.toLocaleString('en-US')} CR paid${shareNote(cut)}.`);
+    sound.play('clamp', { k: 0.6 });
+    if (panel) panel.handed = { title: m.title, reward: m.reward, stand: m.stand, faction: m.issuer.faction, credits: profile.credits, at: now() };
+    save();
+  }
+  /** A mission's own cargo out of the hold (delivered, abandoned, or run out of time). */
+  const dropMissionCargo = (m) => { profile.cargo = (profile.cargo || []).filter((x) => x.mission !== m.id); };
+  function accept(m) {
+    if (profile.missions.some((x) => x.id === m.id)) return 'Already in hand';
+    if (profile.missions.length >= MAX_MISSIONS) return `You can carry ${MAX_MISSIONS} at a time`;
+    if (m.kind === 'delivery') {
+      const free = cargoMax() - (profile.cargo || []).length;
+      if (free < m.qty) return `Not enough room in the hold: ${m.qty} t needed, ${free} t free`;
+      for (let i = 0; i < m.qty; i++) (profile.cargo = profile.cargo || []).push({ name: m.commodity, value: 0, kind: 'mission', mission: m.id });
+    }
+    profile.missions.push({ ...m });
+    setTarget(`mission:${m.id}`);
+    save();
+    return `Accepted: ${m.title}`;
+  }
+
+  /** The camera for the craft being flown, in the world (km, unit axes). */
+  /** Free look: the head turned from straight ahead (session.look: yaw right, pitch up). */
+  function headTurn(o) {
+    const L = session.look;
+    if (!L || !L.on || (!L.yaw && !L.pitch)) return o;
+    const f1 = rotate3(o.f, o.u, L.yaw), r1 = rotate3(o.r, o.u, L.yaw);
+    return { ...o, f: rotate3(f1, r1, -L.pitch), r: r1, u: rotate3(o.u, r1, -L.pitch) };
+  }
+  function camera(c, view) {
+    const o = camera0(c, view), L = session.look;
+    if (view !== 'chase' || !L || !L.on || (!L.yaw && !L.pitch) || c.kind === 'suit') return headTurn(o);
+    // the chase view in free look: round the craft's middle (its center of mass), looking at it
+    const w = W(c), bc = (c.spec && c.spec.boxC) || [0, 0, 0];
+    const C = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, bc[0]), v3.mul(w.r, bc[1])), v3.mul(w.u, bc[2])), 0.001));
+    const r1 = rotate3(w.r, w.u, L.yaw), turn = (v) => rotate3(rotate3(v, w.u, L.yaw), r1, -L.pitch);
+    const p = keepInside(c, v3.add(C, turn(v3.sub(o.p, C)))), up = turn(w.u), b = ortho(v3.sub(C, p), up);
+    return { p, f: b.f, r: b.r, u: b.u };
+  }
+  /** A chase camera in the station's hangar (or its tunnel) kept inside it: drawn in toward the craft where it would be out through a wall. */
+  function keepInside(c, p) {
+    const st = session.scene.station;
+    if (c.fr.kind !== 'station' || !st) return p;
+    const fr = stationFrame(st, session.scene.t), w = W(c).p, H = STATION.hangar;
+    const loc = (x) => { const d = v3.sub(x, fr.c); return [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000]; };
+    // (a craft on a pad is a few meters off its face: the camera may come that close too)
+    const ok = (q) => (q[0] > H.x[0] + 6 && q[0] < H.x[1] - 4 && octR(q[1], q[2]) < H.A - 2) || (q[0] >= H.x[1] - 8 && q[0] < STATION.L / 2 + 400 && Math.abs(q[1]) < STATION.slotW / 2 - 6 && Math.abs(q[2]) < STATION.slotH / 2 - 4);
+    if (ok(loc(p))) return p;
+    // through a face (or an end wall): slid back inside along it, its distance kept, rather than drawn in onto the craft
+    const q = loc(p);
+    if (q[0] < H.x[1] - 4) {
+      for (let it = 0; it < 3; it++) { const d = FACES[faceOf(q[1], q[2])], over = q[1] * d[1] + q[2] * d[2] - (H.A - 3); if (over > 0) { q[1] -= d[1] * over; q[2] -= d[2] * over; } }
+      q[0] = Math.max(H.x[0] + 7, q[0]);
+      if (ok(q)) return v3.add(fr.c, v3.mul(v3.add(v3.add(v3.mul(fr.f, q[0]), v3.mul(fr.r, q[1])), v3.mul(fr.u, q[2])), 0.001));
+    }
+    for (let t = 1; t > 0.1; t -= 0.05) { const P = v3.add(w, v3.mul(v3.sub(p, w), t)); if (ok(loc(P))) return P; }
+    return v3.add(w, v3.mul(v3.sub(p, w), 0.1));
+  }
+  function camera0(c, view) {
+    const w = W(c);
+    if (c.kind === 'suit') {
+      // eyes: 1.7 m over your boots, the head turned up or down
+      const p = v3.add(w.p, v3.mul(w.u, 0.0017));
+      const f = rotate3(w.f, w.r, -(c.look || 0)), u = rotate3(w.u, w.r, -(c.look || 0));
+      const o = ortho(f, u);
+      return { p, f: o.f, r: o.r, u: o.u };
+    }
+    if (view === 'chase') {
+      const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
+      const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005;
+      const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(w.f, -back), v3.mul(w.u, up))));
+      const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(w.f, back * 0.6)), p));
+      const o = ortho(look, w.u);
+      return { p, f: o.f, r: o.r, u: o.u };
+    }
+    // from the seat
+    const T = c.kind === 'ship' ? typeOf(c.type) : null;
+    const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : c.kind === 'rover' ? ROVER_EYE : T && T.seat ? T.seat : [0.6, 0, 0.95];
+    const p = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, seatAt[0]), v3.mul(w.r, seatAt[1])), v3.mul(w.u, seatAt[2])), 0.001));
+    const o = ortho(v3.add(w.f, v3.mul(w.u, T && T.seat ? 0 : -0.08)), w.u); // a shipyard ship's seat looks straight down its nose
+    return { p, f: o.f, r: o.r, u: o.u };
+  }
+  function models(except, from) {
+    const sc = session.scene, out = [];
+    for (const kind of ['ship', 'skiff', 'rover']) {
+      const c = session[kind];
+      if (!c || c === except) continue;
+      const own = kind === 'ship' && typeOf(c.type).cabin, cst = own ? cabinSt() : null;
+      // (its burn: only in normal space, as hard as its drives push)
+      const burning = c.mode === 'normal' && kind !== 'rover';
+      out.push({ id: kind, mesh: kind === 'ship' ? typeOf(c.type).mesh : kind, ...W(c), fr: c.fr, gearDown: !!c.gear || c.mode === 'landed' || c.mode === 'docked', thrust: c.mode === 'super' ? 1 : Math.max(0, c.throttle), burn: burning, burnK: burning ? c.burn || 0 : 0,
+        ...(kind === 'rover' ? { roverUtility: c.roverUtility, roverKit: c.roverKit, wheelRoll: c.wheelRoll, wheelSteer: c.wheelSteer, lights: c.lights } : {}),
+        ...(own ? { fit: profile.outfit || {}, pose: { gear: !!c.gear || c.mode === 'landed' || c.mode === 'docked', scoop: !!c.hatch, collar: cst && cst.outer === 'OPEN' ? 1 : 0, vector: c.vector || 0, roll: c.rot ? c.rot[2] / ((c.spec && c.spec.rates[2]) || 1) : 0 } } : {}) });
+    }
+    for (const f of session.fighters) {
+      const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
+      out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
+    }
+    for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
+    for (const b of sc.bases) {
+      const body = sc.byId[b.bodyId], p = portPoint(b.id);
+      if (v3.len(v3.sub(p, from)) > 150) continue;
+      const bf = fromBody(body, b.f), br = fromBody(body, b.r), bu = fromBody(body, b.u);
+      out.push({ mesh: 'base', p, f: bf, r: br, u: bu, pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
+      // its people, out on the apron in their suits, near enough to see
+      if (v3.len(v3.sub(p, from)) < 2.5) {
+        b.settlers = b.settlers || settlersOf(b);
+        for (const q of b.settlers) {
+          const w = settlerAt(q, sc.mt), at = v3.add(p, v3.add(v3.add(v3.mul(bf, w.x / 1000), v3.mul(br, w.y / 1000)), v3.mul(bu, 0.0003)));
+          out.push({ mesh: 'settler', p: at, ...ortho(v3.add(v3.mul(bf, w.dir[0]), v3.mul(br, w.dir[1])), bu), suit: q.suit, frame: w.moving ? Math.floor(w.stride / 0.45) % 4 : 0 });
+        }
+      }
+    }
+    for (const l of session.loot) { if (l.kind === 'ore') continue; const p = toWorld(sc, l.fr, l.p); if (v3.len(v3.sub(p, from)) < 40) { const t = session.t * 0.3 + l.t; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1]) }); } }
+    for (const m of missionsHere()) {
+      if (m.kind === 'derelict' && m.stage === 'go') {
+        const p = goalPoint(sc, m), cls = SHIP_CLASSES.find((c) => c.id === m.hulk.cls) || SHIP_CLASSES[0];
+        if (v3.len(v3.sub(p, from)) < 60) { const t = session.t * 0.02; out.push({ mesh: 'npc', cls, p, dark: true, ...ortho([Math.cos(t), Math.sin(t), 0.25], [Math.sin(t * 0.7) * 0.4, 0.2, 1]) }); }
+        continue;
+      }
+      if (m.stage !== 'go' || (m.kind !== 'salvage' && m.kind !== 'sample')) continue;
+      const p = goalPoint(sc, m);
+      if (v3.len(v3.sub(p, from)) > 40) continue;
+      if (m.kind === 'salvage') { const t = session.t * 0.2; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.3], [0, 0, 1]) }); }
+      else { const body = sc.byId[m.target.bodyId], up = v3.norm(v3.sub(p, body.c)); out.push({ mesh: 'marker', p, ...ortho(v3.cross(up, [0, 0, 1]), up) }); }
+    }
+    return out;
+  }
+  /** The lights each craft throws on the ground: the rover's headlights, the landing lights with the gear down. */
+  function lamps() {
+    const out = [];
+    for (const kind of ['ship', 'skiff', 'rover']) {
+      const c = session[kind];
+      if (!c || c.fr.kind !== 'spin') continue;
+      const w = W(c);
+      if (kind === 'rover') {
+        if (c.lights === false) continue;
+        out.push({ p: v3.add(w.p, v3.add(v3.mul(w.f, 0.003), v3.mul(w.u, 0.0005))), d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.25))), range: 70, k: 1.1 });
+        if (c.roverUtility === 'worklight') {
+          const p = v3.add(w.p, v3.add(v3.mul(w.f, -.00085), v3.mul(w.u, .00183)));
+          const d = v3.norm(v3.add(w.f, v3.mul(w.u, -.14)));
+          out.push({ p, d, range: 145, k: 1.35 });
+        }
+      } else if (c.gear) out.push({ p: w.p, d: v3.mul(w.u, -1), range: kind === 'ship' ? 260 : 60, k: 0.9 });
+    }
+    return out;
+  }
+  /**
+   * A shipyard ship's cockpit round you: from its seat, flying; or, walking its cockpit room (eye: where you
+   * stand, m in the rooms' frame), the same cockpit where the seat is, seen from behind it through the canopy.
+   */
+  function cockpitFor(c, eye = null) {
+    if (!c || c.kind !== 'ship') return null;
+    if (eye ? !inInterior() || (walk.here.walker.room || {}).id !== interiorLayout(shipType()).spots.seat.room : session.views.ship !== 'bridge' || flying !== 'ship') return null;
+    const T = typeOf(c.type);
+    if (!T.cockpit || (eye && T.cabin)) return null; // (a built hull's cabin is its cockpit, walked)
+    const w = W(c), seat = eye && interiorLayout(T).spots.seat;
+    const off = eye ? [seat.x - eye[0], seat.y - eye[1], SEAT_EYE - eye[2]] : null; // the seated eye's place, from yours
+    return { mesh: cockpitMesh(T.cockpit), f: w.f, r: w.r, u: w.u, off, L: v3.norm(v3.mul(w.p, -1)), lampK: c.mode === 'docked' || session.inside ? 0.3 : 0.16 }; // the cockpit's own lights, and the hangar's
+  }
+  /** The ring's rocks to draw, and the ore fragments drifting among them (little rocks of their ore's color). */
+  function rocksToDraw() {
+    const sc = session.scene, list = session.rocks ? session.rocks.list.slice() : [];
+    for (const l of session.loot) {
+      if (l.kind !== 'ore') continue;
+      const ore = ORES.find((o) => o.id === l.ore) || ORES[0];
+      list.push({ p: toWorld(sc, l.fr, l.p), r: 0.0035, seed: strHash(l.id), tint: ore.c });
+    }
+    return list.length ? list : null;
+  }
+  /** The craft's own lights, switched on (the ship's and the skiff's; the rover's headlights are on the ground's lamps), as beams for the renderer. */
+  function spots() {
+    const out = [];
+    for (const kind of ['ship', 'skiff']) {
+      const c = session[kind];
+      if (!c || !c.lights || c.mode === 'docked' && kind === 'skiff' || c.launch) continue;
+      const w = W(c), ship = kind === 'ship', lp = ship && typeOf(c.type).lamp;
+      // under the nose, a little down (where a hull has its own lamp, there)
+      const p = lp ? v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, lp[0]), v3.mul(w.r, lp[1])), v3.mul(w.u, lp[2])), 0.001)) : v3.add(w.p, v3.add(v3.mul(w.f, ship ? 0.066 : 0.0035), v3.mul(w.u, ship ? -0.004 : -0.0004)));
+      out.push({ p, d: v3.norm(v3.add(w.f, v3.mul(w.u, -0.07))), range: ship ? 950 : 320, k: ship ? 1.25 : 1, inner: 0.16, outer: 0.42 });
+    }
+    return out;
+  }
+  function renderOpts(c, cam, ms) {
+    const sc = session.scene;
+    return {
+      scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+    };
+  }
+  /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
+  function ownCasters(ms) {
+    if (ms && ms.some((m) => m.id === 'ship')) return null;
+    const c = session.ship;
+    if (!c || c.mode === 'docked' || c.fr.kind === 'station') return null;
+    return [{ id: 'ship', mesh: typeOf(c.type).mesh, ...W(c), fit: profile.outfit || {} }];
+  }
+  /** The windows, while walking: the world outside, from where the ship is. */
+  function outside(ctx, eye, R) {
+    if (!session) return;
+    const st = session.scene.station;
+    if (walk.place.startsWith('concourse') && st) {
+      // on the concourse: it's set in behind the hangar's back wall, half way up, its x down the station's axis, so the
+      // bay gallery's glass looks down the docking bay at the pads all round (concourse m to station m: CONCOURSE_AT)
+      const fr = stationFrame(st, session.scene.t), toS = (d) => v3.add(v3.add(v3.mul(fr.f, d[0]), v3.mul(fr.r, d[1])), v3.mul(fr.u, d[2]));
+      const q = v3.add(eye, CONCOURSE_AT);
+      const cam = { p: v3.add(fr.c, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
+      return spaceView(ctx, renderOpts(session.ship, cam, models(null, cam.p)));
+    }
+    const s = W(session.ship);
+    const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
+    const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
+    spaceView(ctx, { ...renderOpts(session.ship, cam, models(session.ship, cam.p)), cockpit: cockpitFor(session.ship, eye) });
+  }
+  /** Where a station's concourse sits in it (m, station frame, from the concourse's own origin): its bay gallery's glass (x 68) just behind the hangar's back wall, half way up. */
+  const CONCOURSE_AT = [STATION.hangar.x[0] - 69, -3, -40];
+  /** How long the system takes to streak away into a jump, and to streak back into view out of one (s). */
+  const JUMP_IN = 1.3, JUMP_OUT = 1.6;
+  /**
+   * Space, from a camera, and a jump's transitions: going in, the system you're leaving streaks past you (a zoom blur
+   * growing) as the tunnel comes up over it; coming out, the new system starts streaked and bright and draws in and
+   * settles.
+   */
+  function spaceView(ctx, opts) {
+    const sh = session.ship, ease = (x) => x * x * (3 - 2 * x);
+    if (sh.mode === 'hyper') {
+      const k = Math.min(1, (sh.hyperT || 0) / JUMP_IN);
+      if (k >= 1) return drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t);
+      renderer.render(ctx, opts);
+      zoomBlur(ctx, ease(k));
+      ctx.save(); ctx.globalAlpha = ease(Math.max(0, (k - 0.35) / 0.65)); drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t); ctx.restore();
+      return;
+    }
+    renderer.render(ctx, opts);
+    const a = session.arrivedAt != null ? 1 - (now() - session.arrivedAt) / JUMP_OUT : 0;
+    if (a > 0) {
+      zoomBlur(ctx, ease(a));
+      ctx.save(); ctx.globalAlpha = Math.max(0, a - 0.55) * 1.6; drawHyperspace(ctx, { tunnelColor: tunnelColor() }, session.t); ctx.restore(); // the tunnel's last of it
+    }
+  }
+
+  function hudOpts(c, cam) {
+    const sc = session.scene, cw = W(c).p;
+    const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
+    if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
+    o.nightVision = !!session.nv;
+    o.probeLine = c.kind === 'ship' ? mapLine() : null;
+    o.figures = renderer.figureLabels || []; // (the constellations' names, where the sky pass put them this frame)
+    // the reticle: on the nose's line, far ahead; and a dot for each gun, where its line is at the target's distance
+    // (a ship ahead within reach), or 500 m: so you see where each weapon, on its own hardpoint, will put its shot
+    if (c.kind === 'ship' && (c.mode === 'normal' || c.mode === 'landed')) {
+      const g = shipGuns(c), w = W(c), ti = targetInfo(session.target);
+      let D = 0.5;
+      if (ti && ti.kind === 'ship' && ti.p) { const d = v3.sub(ti.p, w.p), along = v3.dot(d, w.f), dl = v3.len(d); if (along > 0.08 && along < GUN_RANGE && along / dl > 0.92) D = along; }
+      const B = session.fireGroup === 1;
+      o.gunDots = [];
+      const dot = (m, kind, f = w.f, d = D) => { const q = SpaceRenderer.projectPicture(cam, v3.add(m, v3.mul(f, d))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
+      // each gun along its own line, as its mount has laid it: on the target (gimbal or turret), or blocked by the hull
+      const aims = c === session.ship && session.aims ? session.aims : null;
+      if (aims) for (const a of aims) dot(a.from, B ? 'dim' : !a.clear ? 'blocked' : a.on ? 'lock' : 'laser', a.dir, a.who && a.clear ? Math.max(0.08, v3.dot(v3.sub(W(a.who).p, a.from), a.dir)) : D);
+      else for (const m of g.lasers) dot(m, B ? 'dim' : 'laser');
+      if (g.mining) dot(g.mining, B ? 'mining' : 'dim');
+      // a kinetic weapon's lead: where to put the nose for the rounds to meet the target (a ship in reach)
+      if (isKinetic(c.weapon) && ti && ti.kind === 'ship' && ti.p) {
+        const wp = WEAPONS[c.weapon], tf = session.fighters.find((f) => f.id === session.target);
+        if (tf && v3.len(v3.sub(ti.p, w.p)) < wp.range * 1.3) o.lead = SpaceRenderer.projectPicture(cam, lead(w.p, ti.p, v3.sub(velOf(tf), velOf(c)), wp.speed));
+      }
+      o.mount = c.mount && c.mount !== 'fixed' ? (c.mount === 'turret' ? `TURRETS: ${TURRET_MODE_NAMES[session.turretMode || 'target'].toUpperCase()}` : 'GIMBALLED') : null;
+      o.boresight = SpaceRenderer.projectPicture(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
+    }
+    o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
+    if (c.kind === 'ship') {
+      const K = kitFitted(), A = c.ammo || {};
+      o.kit = [isKinetic(c.weapon) && `${WEAPONS[c.weapon].short} ${c.mag ?? 0}`, K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
+      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = c.mode !== 'normal' ? null : session.hardpoints ? (session.hpK >= 1 ? 'DEPLOYED' : 'DEPLOYING') : session.hpK > 0 ? 'RETRACTING' : null;
+    }
+    if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
+    o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
+    o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
+    if (session.zone && session.fights && session.fights[session.zone.id]) {
+      const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
+      o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
+    }
+    if (c.kind === 'rover') { o.holo = holoOf(`own:rover:${beetleKit(c.roverKit)}`, beetleMesh(roofOf(c.roverUtility), beetleKit(c.roverKit))); o.roverLine = roverStatus(c, roverLift(c)); o.roverKitLine = beetleLine(c); } // (the rover's dashboard has its hologram too)
+    if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
+    if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
+    o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
+    if ((c.kind === 'ship' || c.kind === 'rover') && !c.pips) c.pips = [4, 4, 4];
+    if (c.kind === 'rover') o.roverJet = { jet: c.jet ?? 1, on: !!c.jetOn, assistOn: c.assist === true, recall: session.recall ? Math.ceil(session.recall.t) : null };
+    // a target round the far side of a world: marked as such
+    if (o.target && o.target.p) { const occ = occluder(sc, cam.p, o.target.p, session.target); if (occ) o.target = { ...o.target, behind: occ.name }; }
+    const st = sc.station;
+    if (st) {
+      const fr = stationFrame(st, sc.t), d = v3.len(v3.sub(cw, st.c));
+      if (c.fr.kind !== 'station' && d < 20 && c.kind !== 'rover') o.slot = fromStation(fr, [STATION.L / 2, 0, 0]);
+      if (c.fr.kind === 'station' && c.dock) { const pad = PADS.find((p) => p.n === c.dock); o.pad = { n: pad.n, p: fromStation(fr, pad.c) }; }
+      if (d < 10) o.blips.push({ p: st.c, kind: 'station' });
+    }
+    const near = c.kind !== 'rover' && baseNear(sc, c);
+    if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
+    for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });
+    // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
+    o.bodies = sc.bodies.map((b) => ({ p: b.c, R: b.R, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet' }));
+    for (const s2 of stationsOf(sc)) o.bodies.push({ p: s2.c, R: 1, kind: 'station' });
+    o.scBlips = (session.scShips || []).map((n) => ({ p: n.p, kind: 'ship', f: n.dir }));
+    o.lockKm = TARGET_KM;
+    for (const f of session.fighters) { const w = W(f); o.blips.push({ p: w.p, kind: 'ship', f: w.f, hostile: hostileTo(f) }); }
+    // what's drifting to be scooped: wreck materials and cargo, and a salvage mission's canister
+    for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), kind: 'object' });
+    for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, kind: 'object' }); }
+    for (const m of missionsHere()) if (m.kind === 'derelict' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, kind: 'object' }); }
+    // the rocks about you (a ring's, a belt's), for the radar, to its scale
+    o.rocks = session.rocks ? session.rocks.list : null;
+    o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
+    o.shieldHits = c.kind === 'ship' ? (c.hits || []).map((h) => ({ age: sc.t - h.t, dir: h.dir, shield: h.shield })).filter((h) => h.age >= 0 && h.age < 1.6) : null;
+    o.wanted = wantedHere();
+    if (session.ap) o.ap = session.ap;
+    o.dockComputer = profile.dockComputer !== false;
+    if (st && o.slot) {
+      // how far, and how fast you're closing: the station is big enough that its size fools the eye
+      const toSlot = v3.sub(o.slot, cw), d = v3.len(toSlot), vW = dirToWorld(sc, c.fr, c.v);
+      o.slotInfo = { d, closing: v3.dot(vW, v3.mul(toSlot, 1 / (d || 1))) * 1000, hull: Math.max(0, v3.len(v3.sub(cw, st.c)) * 1000 - STATION.R) };
+    }
+    // near a world: the pitch ladder, and the altitude gauge with the line supercruise needs
+    if ((c.kind === 'ship' || c.kind === 'skiff') && c.fr.kind !== 'station' && c.mode !== 'hyper' && c.mode !== 'docked' && !(st && v3.len(v3.sub(cw, st.c)) < 20)) {
+      const g = scCeiling(sc, cw);
+      // near a star (within three of its radii): the same gauge, the line the one where supercruise drops you out of it
+      if (g.body && g.body.kind === 'star' && g.alt < g.body.R * 3) o.gauge = { ...g, shown: g.alt, star: true, warn: c.mode === 'super' && g.alt < g.min * 1.6 };
+      else if (g.body && g.body.kind !== 'star' && g.alt < g.body.R * 3) {
+        if (!session.ringIn) o.horizon = { up: v3.norm(v3.sub(cw, g.body.c)), body: g.body }; // in a ring, the world's horizon is only clutter
+        // (the gauge reads what's below you: from the ground under you to your gear, so it reads 0 as you touch down)
+        const gu = groundUnder(sc, cw);
+        if (c.kind !== 'rover') o.gauge = { ...g, shown: gu && gu.body === g.body ? gu.alt - (c.spec.clear || 0) : g.alt };
+      }
+    }
+    if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
+    for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
+    for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
+    // each prompt names the key, or with a controller connected the button (as it's bound now)
+    const K = (key, id) => promptOf(id, key);
+    if (c.kind === 'ship') {
+      if (session.at) { const nReady = profile.missions.filter((m) => m.ready === session.at).length; o.prompts.push(`${K('ENTER', 'ship.start')} SERVICES${nReady ? `: ${nReady} MISSION${nReady > 1 ? 'S' : ''} TO HAND IN` : ''}`); }
+      if (c.mode === 'docked') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
+      if (session.ap) o.prompts.push(`${K('Y', 'ship.dock')} OR TAKE THE STICK: FLY IT YOURSELF`);
+      else if (c.dock && c.mode === 'normal' && c.apOff && profile.dockComputer !== false) o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: TAKE ME IN`);
+      else if (c.dock && c.mode === 'normal') o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
+      if (c.mode === 'normal' && !session.ap && !c.dock && !c.dockBase && ((st && v3.len(v3.sub(cw, st.c)) < 8) || c.fr.kind === 'station' || near)) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`);
+      let lined = false;
+      if (c.jcharge != null) o.prompts.push(`${K('J', 'ship.sc')} CANCEL THE JUMP`);
+      else if (c.jumpTo && (c.mode === 'normal' || c.mode === 'super')) {
+        const jc = jumpCheck(sc, c), nm = c.jumpTo.name.toUpperCase();
+        lined = !jc || (jc.off <= JUMP_ALIGN && !jc.block);
+        if (lined) o.prompts.push(`${K('J', 'ship.sc')} JUMP TO ${nm}`);
+        else if (jc.off > JUMP_ALIGN) o.prompts.push(`FACE ${nm} TO JUMP: ${Math.round((jc.off * 180) / Math.PI)} DEG OFF`);
+        else o.prompts.push(`${jc.block.name.toUpperCase()} IN THE WAY: FLY ROUND IT`);
+      }
+      // the jump marker: where the star is, and whether the way to it is clear
+      if (c.jumpTo && c.mode !== 'hyper') { const jc = jumpCheck(sc, c); if (jc) o.jump = { dir: jc.dir, aligned: jc.off <= JUMP_ALIGN, block: jc.block && jc.block.name, name: c.jumpTo.name }; }
+      const ceil = scCeiling(sc, cw), scKey = lined ? K('SHIFT+J', 'ship.sconly') : K('J', 'ship.sc'); // lined up with a jump, the combination jumps: supercruise is its own key then
+      if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR SUPERCRUISE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} SUPERCRUISE` : `${scKey} SUPERCRUISE`);
+      if (c.mode === 'super') o.prompts.push(`${scKey} DROP TO NORMAL SPACE`);
+      // something to scoop near: the cargo scoop
+      if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
+      if (c.mode === 'landed') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
+    } else {
+      const h = nearHome(c);
+      o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
+      if (c.kind === 'suit' && h.ok) o.prompts.push(`${K('E', 'suit.aboard')} BACK ABOARD`);
+      if (h.ok && c.kind !== 'suit') o.prompts.push(c.kind === 'skiff' ? `${K('B', 'ship.dock')} DOCK WITH THE SHIP` : `${K('B', 'rover.stow')} STOW THE ROVER`);
+      if (c.kind === 'rover' && roverLift(c).canSwap) o.prompts.push(`${K('M', 'rover.utility')} SWAP ROOF KIT`);
+      if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
+    }
+    if (toast && now() < toast.until) o.toast = toast.text;
+    if (now() < helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
+    return o;
+  }
+
+  // ───────── the panels ─────────
+  // ───────── the crew: who's signed on, who's aboard, what they do and take ─────────
+  const crewAboard = () => aboard(profile, shipType().id);
+  const crewFx = () => crewEffects(crewAboard());
+  /** Earned: paid, less the crew's share. Returns the share. */
+  function earn(cr) { pay(profile, cr); return crewCut(cr); }
+  /** The crew's share of an amount just earned, taken. */
+  function crewCut(cr) {
+    const { cut } = takeShare(profile.crew || [], cr);
+    if (cut > 0) { profile.credits -= cut; profile.crewPaid = (profile.crewPaid || 0) + cut; }
+    return cut;
+  }
+  const shareNote = (cut) => (cut > 0 ? ` (the crew's share: ${cut.toLocaleString('en-US')} cr)` : '');
+  /** Who's looking for a berth at this station today (anyone signed on already left off); none at a settlement. */
+  function crewHere() {
+    const sc = session && session.scene;
+    if (!sc || !sc.station || session.at !== sc.station.id) return [];
+    const mine = new Set((profile.crew || []).map((c) => c.id));
+    return crewBoard(session.seed, sc.station.id, sc.mt).filter((c) => !mine.has(c.id));
+  }
+  /** The crew lounge's rows: yours first (aboard or waiting on the survey ship), then those for hire. */
+  function crewRows() {
+    const berths = BERTHS[shipType().id] ?? 0;
+    const rows = (profile.crew || []).map((r, i) => ({ key: `mine:${r.id}`, kind: 'mine', rec: r, text: `${r.species ? `${r.species}. ` : ''}${CREW_ROLES[r.role].text}`, label: `Crew: ${r.name}, ${r.roleName.toLowerCase()}`, right: i < berths ? 'aboard' : 'waiting', col: [150, 240, 190] }));
+    for (const c of crewHere()) rows.push({ key: `hire:${c.id}`, kind: 'hire', rec: c, text: `${c.species ? `${c.species}. ` : ''}${CREW_ROLES[c.role].text}`, label: `For hire: ${c.name}, ${c.roleName.toLowerCase()}`, right: `${c.skillName} ${c.fee.toLocaleString('en-US')} cr`, col: profile.credits >= c.fee ? [225, 235, 230] : [110, 150, 130] });
+    return rows;
+  }
+  /** The crew changed: the guns as they're laid now, and the crew where they stand (aboard, in the lounge). */
+  function crewChanged() {
+    if (session) applyShip(session.ship);
+    placeCrew();
+  }
+  /** Your crew where they work aboard: the survey ship's (bridge, fire control, engineering), or the Courser's cabin; and the day's crew in the lounge. */
+  function placeCrew() {
+    const spots = { navigator: ['bridge', -25.6, 2.6, 9.6], gunner: ['firecontrol', -3.3, -11.6, 0], engineer: ['engineering', -27.8, 2.8, 0] };
+    const said = { engineer: ['The plates are holding. I\'ll keep at them.', 'Hull\'s my job. Flying\'s yours.'], gunner: ['Guns are laid and ready.', 'Find me something to shoot at.'], navigator: ['The scanner\'s tuned. Signals come in clean.', 'Plotted us a little short on every jump. You\'re welcome.'] };
+    const npc = (c, room, x, y, z) => ({ role: 'crew', crewId: c.id, room, at: [x, y, z], facing: 1, name: c.name, sub: `Your ${c.roleName.toLowerCase()} · ${c.skillName}${c.species ? ` · ${c.species}` : ''}`, info: '', lines: c.person || c.alien ? said[c.role].map((l, k) => say((c.person || c.alien).dialect, l, (c.person || c.alien).seed, k)) : said[c.role], look: c.look, alien: c.alien || null, person: c.person || c.alien || null });
+    const all = profile.crew || [];
+    // aboard the survey ship: those of them it carries (all of them, flying it; otherwise the ones waiting there)
+    const onSurvey = survey() ? all.slice(0, BERTHS.survey) : all.slice(BERTHS[shipType().id] ?? 0);
+    walk.world.npcs = onSurvey.map((c) => { const [room, x, y, z] = spots[c.role]; return walk.world.rooms[room] ? npc(c, room, x, y, z) : null; }).filter(Boolean);
+    // and in the xeno containment's first enclosure, the survey's standing contract: an Ossuar, in stasis
+    const sp = specimen();
+    if (sp) walk.world.npcs.push(sp);
+    // in a shipyard ship's own rooms: its berth (the Courser's cabin)
+    if (inInterior()) walk.here.world.npcs = crewAboard().map((c, i) => npc(c, 'cx_cabin', 2.2 + i * 1.4, 3.2, 0));
+    // the station's lounge: who's looking for a berth today
+    if (walk.place.startsWith('concourse') && session && session.scene.station) walk.here.world.npcs = concourseLayout(session.scene.station, session.seed, { crew: crewHere() }).npcs;
+  }
+
+  /** The specimen the survey ship carries in its xeno containment: an Ossuar drone, cold and asleep, facing out of its enclosure. */
+  function specimen() {
+    const xr = walk.world.rooms.xeno;
+    if (!xr) return null;
+    const ind = alienOf(strHash(`${(session && session.seed) || 1}:specimen`), { species: 'ossuar', role: 'drone' }), d = describePerson(ind);
+    const a = roomPoint(xr, 0.95, 0.8), b = roomPoint(xr, 0.95, 1.8);
+    return {
+      role: 'specimen', room: 'xeno', at: a, yaw: Math.atan2(b[1] - a[1], b[0] - a[0]), name: `${ind.name}, in stasis`, sub: `${d.sub} · drone`,
+      info: 'Kept cold and asleep. A buyer wants it alive.', lines: [], look: lookOfPerson(ind), alien: ind, person: ind,
+    };
+  }
+
+  // ───────── the shipyard: ships to buy, and yours stored here ─────────
+  const portHere = () => ({ system: session.systemId, port: session.at, name: portName(session.at) });
+  /** The shipyard's rows: your payment plan (if you have one), the ships for sale outright and on a plan, then yours stored at this port. */
+  function yardRows() {
+    const rows = [];
+    if (profile.plan) {
+      const st = planState(profile, planClock()), days = Math.max(0, st.left / PLAN_DAY);
+      rows.push({ key: 'pay', kind: 'pay', type: typeOf(profile.plan.typeId), label: `Your plan: ${profile.plan.name} (${profile.plan.issuer.name})`, right: `${st.owed.toLocaleString('en-US')} cr · ${st.state === 'overdue' ? 'overdue' : `${days < 1 ? days.toFixed(1) : Math.ceil(days)}d`}`, col: st.state === 'ok' ? [240, 214, 150] : [255, 110, 90] });
+    }
+    for (const t of FOR_SALE) {
+      rows.push({ key: `buy:${t.id}`, kind: 'buy', type: t, label: `Buy: ${t.name} (${t.role})`, right: `${t.price.toLocaleString('en-US')} cr`, col: profile.credits >= t.price ? [225, 235, 230] : [110, 150, 130] });
+      const q = quote(t);
+      rows.push({ key: `plan:${t.id}`, kind: 'plan', type: t, q, label: `On a plan: ${t.name}`, right: `${q.down.toLocaleString('en-US')} cr down`, col: !profile.plan && profile.credits >= q.down ? [200, 215, 235] : [110, 130, 150] });
+    }
+    return rows;
+  }
+  /**
+   * YOUR SHIPS: every ship of yours, wherever it is. The one flown; those stored here (fly one instead, or sell it);
+   * those on their way here; and those stored elsewhere, which can be sent for (a fee, and a while to come).
+   */
+  function fleetRows() {
+    const t = wallNow(), here = portHere();
+    for (const s of settleTransfers(profile, t)) if (s.at.system === here.system && s.at.port === here.port) note(`The ${shipName(s)} has come in: stored here`);
+    const lyTo = (sys) => (sys === session.systemId ? 0 : v3.len(v3.sub(sysPos(sys), sysPos(session.systemId))));
+    const rows = [];
+    for (const r of fleetOf(profile)) {
+      const type = typeOf(r.type), base = { key: `fleet:${r.id}`, rec: r, type };
+      if (r.id === profile.shipId) { rows.push({ ...base, kind: 'flown', label: `${shipName(r)} (flying)`, right: 'here', col: [150, 240, 190] }); continue; }
+      const at = r.at || here, ly = lyTo(at.system), sysN = systemName(session.seed, at.system);
+      if (at.system === here.system && at.port === here.port) {
+        if (at.arrives) { const left = Math.max(0, at.arrives - t); rows.push({ ...base, kind: 'coming', label: shipName(r), right: `arrives in ${left >= 60 ? `${Math.ceil(left / 60)} min` : `${Math.ceil(left)} s`}`, col: [240, 214, 150] }); }
+        else rows.push({ ...base, kind: 'stored', label: shipName(r), right: 'stored here', col: [150, 240, 190] });
+        continue;
+      }
+      rows.push({ ...base, kind: 'away', ly, label: shipName(r), right: `${at.arrives ? 'to ' : ''}${sysN}${ly > 0 ? ` · ${ly.toFixed(1)} ly` : ''}`, where: `${at.name ? `${at.name}, ` : ''}${sysN}`, cost: transferCost(type, ly), time: transferTime(ly), col: [200, 215, 235] });
+    }
+    return rows;
+  }
+  /** The ship you're to fly now, on the pad the last one stood on: made from the record's type, its fuel and hull. */
+  function replaceShip() {
+    const old = session.ship, c = makeCraft('ship', [0, 0, 0]);
+    c.type = activeShip(profile).type;
+    applyShip(c);
+    // on the pad the old ship had, if the new one fits it; else on one it does
+    placeOnPad(session.scene, c, old.dock || 1);
+    if (!fitsOwnPad(c)) placeOnPad(session.scene, c, (padFor(session.scene, c, padsBusy(session.systemId, session.scene.t)) || PADS[0]).n);
+    Object.assign(c, { fuel: profile.fuel, hull: profile.hull, shield: 1, cap: 1, lastHit: -99, pips: [4, 4, 4] });
+    session.ship = c; session.route = null; session.views.ship = 'bridge';
+    session.at = portAt();
+    placeCrew();
+    sound.play('clamp');
+    save();
+  }
+  /** This port's market today, less what you've bought of its stock. */
+  function marketHere() {
+    const sc = session.scene, day = Math.floor(sc.mt / 86400), key = `${session.at}:${day}`;
+    const P = systemProfile(session.seed, session.systemId, data.space);
+    session.bought = session.bought && session.bought.key === key ? session.bought : { key, n: {} };
+    return marketAt(session.at, economiesOf(P), sc.mt, session.bought.n);
+  }
+  function services() {
+    const sc = session.scene, port = portList().find((p) => p.id === session.at);
+    const atStation = sc.station && session.at === sc.station.id;
+    const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
+    return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null,
+      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: panel && TABS[panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+  }
+  /** A world or port in another system, for its map (from the galaxy map). */
+  /** A belt's or a companion star's lines (they're not worlds), or null. */
+  function describeOther(it) {
+    if (it.kind === 'belt') return [it.name, 'asteroid belt', `${(it.belt.a / 499).toFixed(2)} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble'];
+    if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
+    return null;
+  }
+  function describeIn(sc, it) {
+    const o = describeOther(it);
+    if (o) return o;
+    if (it.port) return [it.name, it.base ? 'settlement' : 'station', `in ${sc.sys.name}`];
+    const b = it.b, sim = b.b || {};
+    const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`, `radius ${Math.round(b.R).toLocaleString('en-US')} km`];
+    if (b.kind !== 'star') { lines.push(`gravity ${(b.g / 9.81).toFixed(2)} g`); if (b.atmosphere) lines.push(`${b.atmosphere} atmosphere`); if (b.rings) lines.push('rings'); lines.push(solid(b) ? 'can land' : 'no ground: a giant'); }
+    return lines;
+  }
+  function describe(it) {
+    const o = describeOther(it);
+    if (o) return o;
+    const sc = session.scene, here = W(session[flying] || session.ship).p;
+    if (it.port) {
+      const pt = portList().find((p) => p.id === (it.base ? it.id : (stationById(sc, it.id) || sc.station).id));
+      const work = board(sc, pt, sc.mt, missionCtx()).length;
+      return [it.name, it.base ? 'settlement' : 'station', `${factionName(pt.faction)}`, pt.label, `${work} jobs on the board`, fmtDist(v3.len(v3.sub(portPoint(pt.id), here)))];
+    }
+    const b = it.b, sim = b.b || {};
+    const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`];
+    lines.push(`radius ${Math.round(b.R).toLocaleString('en-US')} km`);
+    if (b.kind !== 'star') {
+      lines.push(`gravity ${(b.g / 9.81).toFixed(2)} g`);
+      if (b.atmosphere) lines.push(`${b.atmosphere} atmosphere`);
+      if (b.rings) lines.push('rings');
+      lines.push(solid(b) ? 'can land' : 'no ground: a giant');
+      const moons = sc.bodies.filter((m) => m.b && m.b.parent === b.id).length;
+      if (moons) lines.push(`${moons} moon${moons > 1 ? 's' : ''}`);
+      for (const st of stationsOf(sc)) if (st.host === b.id) lines.push(`${st.name} in orbit`);
+      for (const base of sc.bases) if (base.bodyId === b.id) lines.push(`${base.name} on the ground`);
+    }
+    lines.push(fmtDist(Math.max(0, v3.len(v3.sub(b.c, here)) - b.R)));
+    return lines;
+  }
+  function mapData() {
+    if (panel && panel.sysId && panel.sysId !== session.scene.sys.id) {
+      // another system's map, opened from the galaxy map: its worlds as they are now, nothing of yours there
+      if (!panel.otherScene) panel.otherScene = systemScene(session.seed, panel.sysId, data.space, session.scene.mt);
+      const o = panel.otherScene;
+      const bm = new Set(bookmarksIn(profile, panel.sysId).map((b) => b.id));
+      return { scene: o, ship: null, marks: [], bookmarked: bm, describe: (it) => [...describeIn(o, it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], other: true, charted: (chartOf(profile, panel.sysId) || { bodies: {} }).bodies };
+    }
+    const sc = session.scene, c = session[flying] || session.ship, w = W(c);
+    const marks = missionsHere().map((m) => { const ns = nextStep(sc, m, portPoint); return ns && ns.p ? { p: ns.p } : null; }).filter(Boolean);
+    const bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id));
+    return { scene: sc, ship: { p: w.p, f: w.f }, marks, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], charted: (chartOf(profile, sc.sys.id) || { bodies: {} }).bodies };
+  }
+  /**
+   * A panel (laid out for 320×180) on the UI layer: centered in it, the world dimmed round it if it's one that fills
+   * the screen. Returns what the panel's drawing returns (its boxes, for a pointer).
+   */
+  function onPanel(ctx, fn, dim = 0.6) {
+    if (UI.PX || UI.PY) { if (dim) rect(ctx, [0, 0, 0], 0, 0, UI.UW, UI.UH, dim); ctx.save(); ctx.translate(UI.PX, UI.PY); }
+    try { return fn(); } finally { if (UI.PX || UI.PY) ctx.restore(); }
+  }
+  /** The maps fill the whole UI layer whatever its size (a smaller UI shows more of them, not a smaller window). */
+  const fullMap = () => panel && (panel.kind === 'galaxy' || panel.kind === 'map');
+  function drawPanel(ctx) {
+    if (!panel) return;
+    // (each panel records its tabs and rows as it draws, for the mouse)
+    const hits = []; recordHits(hits);
+    try {
+      if (fullMap()) return drawPanelIn(ctx, { w: UI.UW, h: UI.UH });
+      // the cockpit's side panels sit over the flight; the rest fill the screen
+      return onPanel(ctx, () => { const r = drawPanelIn(ctx); hoverMark(ctx, hits); return r; }, 0); // (each panel that fills the screen draws its own backdrop, out to the layer's edges)
+    } finally { recordHits(null); if (panel) panel.hits = hits; }
+  }
+  // ── the mouse over the menus: what it's over lights up, and a click on it does it, with a click to hear ──
+  let mouseUi = null; // where the pointer is on the UI layer (while it isn't captured for flying), and when
+  const pointerFree = () => document.pointerLockElement !== canvas;
+  const hoverOf = (hits, off) => (mouseUi && pointerFree() && now() - mouseUi.t < 30 ? hitUnder(hits, mouseUi.x - off[0], mouseUi.y - off[1]) : null);
+  /** A tab or a menu item under the pointer, outlined (a row under it is picked instead). */
+  function hoverMark(ctx, hits) {
+    const h = hoverOf(hits, [UI.PX, UI.PY]);
+    if (!h || h.kind === 'row') return;
+    const c = [150, 240, 190];
+    const x = h.x - 1, y = h.y - 1, w = h.w + 2, hh = h.h + 2;
+    rect(ctx, c, x, y, w, 1, 0.8); rect(ctx, c, x, y + hh - 1, w, 1, 0.8); rect(ctx, c, x, y, 1, hh, 0.8); rect(ctx, c, x + w - 1, y, 1, hh, 0.8);
+  }
+  const boxIndex = (boxes, x, y) => boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+  /** The pointer moved over a menu (q: UI.pointerUi): the row under it becomes the pick. */
+  function hoverAt(q) {
+    if (flying === 'pause') { const i = boxIndex(pauseBoxes, q.px, q.py); if (i >= 0) pauseSel = i; return; }
+    if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
+    if (flying === 'controls') { if (ctlUi.wait) return; const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py); if (h) { if (ctlUi.sel !== h.i) ctlUi.confirm = null; ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; } return; }
+    if (!panel) return;
+    if (panel.kind === 'galaxy') {
+      // the route settings and the filters down the right
+      const g = panel.gal, list = panel.search ? g && g.search && g.search.boxes : panel.rs ? g && g.rs && g.rs.boxes : panel.fp ? g && g.fp && g.fp.boxes : null;
+      if (list && q.x >= UI.UW - 106) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.search) { panel.search.sel = b.i; panel.search.focus = 'list'; } else if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
+      return;
+    }
+    const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
+    if (panel.act) { if (h && h.kind === 'act') panel.act.sel = h.i; return; } // (a port's menu open: only its items)
+    if (!h || h.kind !== 'row') return;
+    if (panel.sel !== h.i || (panel.kind === 'services' && panel.focus !== 'list')) { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
+  }
+  /** A click on a menu (q: UI.pointerUi): a tab or a menu item opens, a row does what Enter does. True if it hit something. */
+  function clickAt(q) {
+    if (flying === 'controls') {
+      const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py);
+      if (!h || ctlUi.wait) return false;
+      sound.play('ui');
+      if (ctlUi.sel === h.i && (h.c == null || ctlUi.col === h.c)) controlsInput(ctlUi, now(), 'Enter');
+      else { ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; }
+      return true;
+    }
+    if (!panel || panel.kind === 'galaxy' || panel.kind === 'map') return false;
+    const h = hitUnder(panel.hits, q.px, q.py);
+    if (panel.act && (!h || h.kind !== 'act')) { panel.act = null; if (!h) return true; } // (a click off a port's menu closes it)
+    if (!h) return false;
+    sound.play('ui');
+    if (h.kind === 'act') { panel.act.sel = h.i; panelKey('Enter'); return true; }
+    if (h.kind === 'tab') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } }
+    else if (h.kind === 'menu') { if (panel.tab !== h.i) { panel.tab = h.i; panel.sel = 0; panel.top = 0; panel.confirm = null; } panel.focus = 'menu'; }
+    else if (h.kind === 'row') {
+      if (panel.sel === h.i && (panel.kind !== 'services' || panel.focus === 'list')) panelKey('Enter');
+      else { panel.sel = h.i; panel.confirm = null; if (panel.kind === 'services') panel.focus = 'list'; }
+    }
+    return true;
+  }
+  function drawPanelIn(ctx, size = null) {
+    if (!panel) return;
+    const from = W(session[flying] || session.ship).p;
+    if (panel.kind === 'nav') {
+      const L = leftData(from), t = panel.tab || 0;
+      // each tab's own list, for selection: the navigation entries, the transactions, the contacts
+      panel.entries = t === 0 ? L.nav : t === 1 ? L.missions : t === 2 ? L.contacts : [];
+      panel.hint = L.hint;
+      drawLeft(ctx, L, panel);
+    } else if (panel.kind === 'ship') {
+      const R = rightData(), t = panel.tab || 0;
+      panel.rows = t === 1 ? R.mods : t === 2 ? R.cargo : t === 3 ? R.funcs : [];
+      drawRight(ctx, R, panel);
+    } else if (panel.kind === 'comms') {
+      const C = commsData();
+      panel.n = C.log.length;
+      drawComms(ctx, C, panel);
+    } else if (panel.kind === 'role') {
+      const R = roleData(), t = panel.tab || 0;
+      panel.rows = t === 0 ? R.helm : t === 1 ? R.crew : R.vehicles;
+      drawRole(ctx, R, panel);
+    } else if (panel.kind === 'map') {
+      const M = mapData(), L = labelOf;
+      M.texSeed = M.scene.texSeed; M.t = session.t;
+      if (panel.focus) {
+        M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
+        M.zoomKey = pad.connected ? L('menu.choose') : 'SPACE';
+        M.hint = pad.connected ? `STICKS TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} PICK  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  Q/E PICK  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
+        panel.things = drawWorldFocus(ctx, M, panel, session.target, size);
+      } else {
+        // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
+        const view = mapView(), sw = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
+        M.viewLine = `VIEW: ${view.toUpperCase()} · ${sw} ${MAP_VIEWS[(MAP_VIEWS.indexOf(view) + 1) % MAP_VIEWS.length].toUpperCase()}`;
+        M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
+        if (view === '3d') {
+          M.hint = pad.connected ? `D-PAD PICK  STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  ${L('menu.choose')} TARGET  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE';
+          panel.items = drawOrrery3d(ctx, M, panel, session.target, size);
+        } else if (view === 'orrery') {
+          M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
+          panel.items = drawOrrery(ctx, M, panel, session.target, size);
+        } else {
+          M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
+          panel.items = drawSystemMap(ctx, M, panel, session.target, size);
+        }
+      }
+      // opened from a bookmark: picked on it
+      if (panel.wantId && panel.items) { const i = panel.items.findIndex((it) => it.id === panel.wantId); if (i >= 0) panel.sel = i; panel.wantId = null; }
+    }
+    else if (panel.kind === 'galaxy') {
+      panel.gal = galaxyData();
+      panel.gal.t = session.t;
+      panel.gal.marks = bookmarkedSystems(profile);
+      panel.gal.hold = panel.hold && !panel.hold.done ? { id: panel.hold.id, k: panel.hold.k, action: panel.hold.action } : null;
+      {
+        const sel = panel.gal.stars[panel.sel], hk = pad.connected ? labelOf('map.choose') : 'ENTER';
+        panel.gal.selHint = sel && sel.id !== session.scene.sys.id ? `HOLD ${hk}: ${session.route && session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;
+      }
+      panel.gal.clearKey = pad.connected ? labelOf('map.clearRoute') : 'X';
+      panel.gal.search = panel.search ? { q: panel.search.q, results: panel.search.results, sel: panel.search.sel, focus: pad.connected ? panel.search.focus : 'list', keys: pad.connected ? SEARCH_KEYS : null, kr: panel.search.kr, kc: panel.search.kc, range: SEARCH_LY,
+        hints: pad.connected ? [`D-PAD KEYS  ${labelOf('map.choose')} TYPE, GO`, `${labelOf('map.back')} RUB OUT  ${labelOf('map.search')} CLOSE`] : ['UP/DOWN PICK  ENTER GO', 'BKSP RUB OUT  ESC CLOSE'] } : null;
+      panel.gal.fp = panel.fp ? filterPanel() : null;
+      panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
+      panel.gal.bm = panel.bm ? { list: bookmarkList(profile, session.scene.sys.pos), sel: panel.bmSel || 0, hints: pad.connected ? [`${labelOf('map.choose')} GO  ${labelOf('map.bookmark')} TAKE OFF`, `${labelOf('map.back')} CLOSE`] : null } : null;
+      const L = labelOf;
+      const hints = pad.connected ? [`${L('map.moveX').split(' ')[0]} STICK MOVE  ${L('map.vertical')} UP/DOWN  ${L('map.orbitX').split(' ')[0]} STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('map.route')}/${L('map.filters')} PANELS  ${L('map.bookmark')} MARK  ${L('map.search')} SEARCH`, `${L('map.choose')} PICK (TAP AGAIN: UNPICK, HOLD: ROUTE)  ${L('map.sysmap')} SYSTEM  ${L('map.bookmarks')} MARKS  ${L('map.recenter')} YOU  ${L('map.back')} CLOSE`] : null;
+      drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
+    }
+    else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
+    else if (panel.kind === 'fss') { if (flying !== 'ship') { panel = null; return; } drawFss(ctx, fssData()); }
+  }
+  const note = (s) => { panel.note = s; panel.noteUntil = now() + 2.5; };
+  /** The way routes are plotted, as the route settings have it (economical unless set to fastest), and the lanes shown. */
+  const routeSet = () => {
+    const o = profile.routeSet || {};
+    // maxJump: the fastest route's longest jump (ly), up to the ship's reach on a full tank (none set: that reach)
+    return (profile.routeSet = { mode: routeMode(o.mode), lanes: o.lanes !== false, maxJump: typeof o.maxJump === 'number' ? o.maxJump : null });
+  };
+  /** The longest jump a route plots: the fastest's slider (the ship's reach on a full tank unless it's set shorter); economical, the ship's reach. */
+  const routeHop = () => { const R = routeSet(), full = jumpRange(); return R.mode === 'fastest' && R.maxJump ? Math.max(full * 0.25, Math.min(full, R.maxJump)) : full; };
+  /** The route from here to a star, plotted as the route settings say. */
+  function routeTo(s) {
+    const sc = session.scene;
+    return plotRoute(session.seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: routeHop(), fuel: session.ship.fuel, jumpFuel: jumpFuelNow, mode: routeSet().mode });
+  }
+  /**
+   * The picked star's route as it would be plotted, for the map to draw thin before it's plotted: worked out once the
+   * pick has settled a moment (not for every star stepped past), kept until the pick, the setting or the ship changes.
+   */
+  function routePreview(s) {
+    if (!s || s.id === session.scene.sys.id || (session.route && session.route.to === s.id)) return null;
+    const key = `${s.id}:${routeSet().mode}:${routeHop().toFixed(1)}:${session.scene.sys.id}:${shipType().id}:${Math.round(session.ship.fuel * 50)}`;
+    const P = panel.preview;
+    if (P && P.key === key) return P.r;
+    if (!P || P.want !== key) { panel.preview = { want: key, at: now() }; return null; }
+    if (now() - P.at < 0.25) return null;
+    const r = routeTo(s);
+    panel.preview = { key, r: r.error ? { error: r.error } : { stops: r.stops, jumps: r.jumps, ly: r.ly, fuel: r.stops.reduce((a, x) => a + x.fuel, 0), mode: r.mode } };
+    return panel.preview.r;
+  }
+  /**
+   * The jump lanes among the map's stars: each pair of neighbors with no star nearer to both (a relative neighborhood
+   * graph, sparse and even), no longer than a hop as the route settings would make it (economical: its shorter hops).
+   */
+  /**
+   * The jump lanes, as the route settings would run them, from where you are: fastest, every system within the
+   * longest jump allowed (and, that set shorter than the ship's reach, on from those hop by hop while the fuel
+   * lasts); economical, short hops on and on as far as the fuel goes.
+   */
+  function jumpLanes(stars, here) {
+    const R = routeSet(), full = jumpRange(), econ = R.mode === 'economical';
+    const hop = econ ? full * ECON_HOP : routeHop(), multi = econ || hop < full - 1e-6;
+    return laneTree({ id: session.scene.sys.id, pos: here, here: true }, stars.filter((s) => !s.hidden), { hop, fuel: session.ship.fuel, jumpFuel: jumpFuelNow, multi });
+  }
+  /** The galaxy map's side panel, a step on (dir 1) or back (-1) round none, the route settings, the filters. */
+  function galPanelStep(dir) {
+    const order = [null, 'rs', 'fp'], now = panel.rs ? 'rs' : panel.fp ? 'fp' : null;
+    const next = order[(order.indexOf(now) + dir + order.length) % order.length];
+    panel.rs = next === 'rs'; panel.fp = next === 'fp'; panel.bm = false;
+    sound.play('ui');
+  }
+  /** The route settings, for the galaxy map's panel. */
+  function routePanel() {
+    const R = routeSet(), sh = session.ship, L = labelOf;
+    panel.rsSel = Math.max(0, Math.min(ROUTE_ROWS.length - 1, panel.rsSel || 0));
+    let fuelRange = 0;
+    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= sh.fuel) fuelRange = d;
+    const sel = panel.gal && panel.gal.stars[panel.sel];
+    return {
+      mode: R.mode, lanes: R.lanes, sel: panel.rsSel, modes: ROUTE_MODES, hop: { econ: jumpRange() * ECON_HOP, max: R.mode === 'fastest' ? routeHop() : (R.maxJump ? Math.min(jumpRange(), R.maxJump) : jumpRange()), full: jumpRange() },
+      data: [['JUMP RANGE', `${jumpRange().toFixed(1)} LY`], ['FUEL REACH', `${fuelRange.toFixed(1)} LY`], ['FUEL', `${Math.round(sh.fuel * 100)}%`], ['CARGO', `${(profile.cargo || []).length} / ${cargoMax()} T`]],
+      preview: sel ? routePreview(sel) : null,
+      hints: pad.connected ? [`${L('map.choose')} SET  D-PAD SLIDE`, `${L('map.back')} CLOSE`] : ['ENTER SET  L/R SLIDE', 'N CLOSE'],
+    };
+  }
+  /** Choose a route settings row: the way to plot, or the lanes on and off. Kept with your record. */
+  function routeRow(i, step = 0) {
+    const R = routeSet(), id = ROUTE_ROWS[i];
+    if (id === 'maxJump') {
+      // the fastest's longest jump: a light-year a step (from a quarter of the ship's reach up to all of it); Enter: all of it
+      const full = jumpRange(), cur = R.maxJump ? Math.min(full, R.maxJump) : full;
+      R.maxJump = step ? Math.max(Math.round(full * 0.25), Math.min(full, Math.round(cur) + step)) : full;
+      if (R.maxJump >= full) R.maxJump = null;
+      R.mode = 'fastest';
+      profile.routeSet = R; panel.preview = null;
+      filterChanged();
+      return;
+    }
+    if (id === 'lanes') R.lanes = !R.lanes; else R.mode = id;
+    profile.routeSet = R;
+    panel.galKey = null; panel.lanes = null; // (the lanes again, as set)
+    filterChanged();
+    if (id !== 'lanes') say(`${ROUTE_MODES[id].label} routes: ${ROUTE_MODES[id].about}`, 1.6);
+  }
+  /**
+   * The route as the galaxy map draws it, as far as you've come: where it was plotted from, how far along it you are
+   * (at: the last stop reached, -1 at the start), and what's left of it worked out again on the fuel aboard now (a
+   * stop the tank won't reach is dashed; scoop on the way and it comes back solid).
+   */
+  const routeView = () => (session.route ? routeProgress(session.route, session.scene.sys.id, session.ship.fuel) : null);
+  /** Plot a route to a star (one jump if it's in reach), and set its first hop as the jump. */
+  function setJump(s) {
+    const sc = session.scene, seed = session.seed;
+    const r = routeTo(s);
+    if (r.error) return say(r.error, 3);
+    session.route = { to: s.id, name: s.name || systemName(seed, s.id), stops: r.stops.map((x) => ({ ...x, name: systemName(seed, x.id) })), ly: r.ly, jumps: r.jumps, runsOutAt: r.runsOutAt, mode: r.mode, from: { id: sc.sys.id, pos: sc.sys.pos.slice() } };
+    routeNext(0);
+    const fuelSay = r.runsOutAt < 0 ? 'the tank covers it' : `fuel runs out at jump ${r.runsOutAt + 1}: scoop on the way`;
+    say(r.jumps === 1 ? `Jump target: ${s.name}, ${r.ly.toFixed(1)} ly. Face its marker, then J` : `${ROUTE_MODES[r.mode].label} route to ${session.route.name}: ${r.jumps} jumps, ${Math.round(r.ly)} ly; ${fuelSay}`, 4);
+  }
+  /** The filter's changed: kept with the record (a moment later, so a slider's run of steps saves once). */
+  function filterChanged() {
+    sound.play('beep', { k: 0.35 });
+    clearTimeout(filterChanged.t);
+    filterChanged.t = setTimeout(() => saveProfile(profile, storage), 600);
+  }
+  /** Clear the plotted route, and the jump it set (not one already charging or under way). */
+  function clearRoute() {
+    const sh = session.ship;
+    if (!session.route && !sh.jumpTo) return say('No route to clear', 1.2);
+    session.route = null;
+    if (sh.jumpTo && sh.jcharge == null && sh.mode !== 'hyper') sh.jumpTo = null;
+    sound.play('beep', { k: 0.4 });
+    say('Route cleared', 1.2);
+    save();
+  }
+  /** The route's hop `i` as the jump, from the system you're in. */
+  function routeNext(i) {
+    const R = session.route, st = R && R.stops[i];
+    if (!st) return;
+    const here = session.scene.sys.pos, d = Math.hypot(...st.pos.map((v, k) => v - here[k]));
+    session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuelNow(d), cls: st.cls, dir: jumpDir(here, st.pos) };
+  }
+  // ───────── the cockpit's panels: the left (navigation, transactions, contacts, target) and the right (the ship's systems) ─────────
+  const C_GREEN = [150, 240, 190], C_DIM = [110, 150, 130], C_WHITE = [225, 235, 230], C_RED = [255, 110, 90], C_BLUE = [140, 190, 255];
+  const pctS = (v) => `${Math.round(Math.max(0, v) * 100)}%`;
+  /** The target's details for the left panel's TARGET tab: lines, and its shield and hull if it's a ship. */
+  function targetDetail(id, from) {
+    const ti = targetInfo(id), sc = session.scene;
+    if (!ti) return null;
+    const lines = [[ti.name], [ti.kindLabel, C_WHITE]];
+    if (ti.p) lines.push([`distance ${fmtDist(Math.max(0, v3.len(v3.sub(ti.p, from)) - (ti.kind === 'ship' ? 0 : ti.R || 0)))}`]);
+    // what the system map would say of it, less what's said already
+    const more = sc.byId[id] ? describe({ id, b: sc.byId[id], name: ti.name }) : id === 'station' || ti.kind === 'base' ? describe({ id, name: ti.name, port: true, base: ti.kind === 'base' }) : [];
+    for (const l of more.slice(2, -1)) if (!String(ti.kindLabel).toLowerCase().includes(String(l).toLowerCase())) lines.push([l]);
+    const f = id.startsWith('f:') && session.fighters.find((x) => x.id === id);
+    if (f) { lines.push([f.role === 'pirate' ? 'hostile' : f.role === 'patrol' && wantedHere() ? 'hostile: you are wanted here' : 'not hostile', f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) ? C_RED : C_GREEN]); }
+    if (id.startsWith('mission:')) { const m = profile.missions.find((x) => `mission:${x.id}` === id); if (m) lines.push([m.title, C_WHITE], [`${m.reward.toLocaleString('en-US')} cr`]); }
+    if (isBookmarked(profile, sc.sys.id, id)) lines.push(['bookmarked']);
+    return { lines, ship: f ? { shield: f.shield, hull: f.hull } : null };
+  }
+  const CONTACT_KM = 30; // how near a ship, a canister or a port is to be among the contacts
+  const CONTACT_ACTS = ['Request docking', 'Target'];
+  /** From the contacts: ask the port picked for a pad (it must be the one in range), and target it. */
+  function dockAt(id) {
+    const sc = session.scene, c = session.ship, here = W(c).p;
+    setTarget(id);
+    if (id === 'station') {
+      const d = sc.station ? v3.len(v3.sub(here, sc.station.c)) : Infinity;
+      if (d > 8 && c.fr.kind !== 'station') return say(`Too far to request docking: ${fmtDist(d)} out, come within 8 km`, 3);
+    } else {
+      const near = baseNear(sc, c);
+      if (!near || near.id !== id) return say('Too far to request docking: come down near the settlement', 3);
+    }
+    command('dock');
+  }
+  function leftData(from) {
+    const sc = session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
+    const all = navEntries(from), isShip = (e) => /^(npc|sc|f):/.test(e.id), isPort = (e) => e.kind === 'station' || e.kind === 'settlement';
+    // navigation: where to travel (the ports among them, to target); what's about you (ships, canisters, and the ports
+    // near enough to deal with) is under contacts
+    const nav = all.filter((e) => !isShip(e) && e.kind !== 'cargo').map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
+    const missions = profile.missions.map((m) => ({
+      id: `mission:${m.id}`, here: missionHere(m), title: m.title,
+      status: !missionHere(m) ? (m.kind === 'delivery' ? `to ${m.dest.sysName}` : 'elsewhere') : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : m.kind === 'cz' ? `${m.kills}/${m.need}` : 'under way',
+      col: m.ready ? C_GREEN : !missionHere(m) ? C_DIM : C_WHITE, reward: m.reward,
+      left: m.ready ? `ready: hand it in at ${portName(m.ready)}` : `${Math.max(0, Math.round((m.deadline - sc.mt) / 60))} min left`,
+      from: `from ${m.issuer.name}${m.system !== session.systemId ? ` in ${systemName(session.seed, m.system)}` : ''}`, text: m.text,
+    }));
+    for (const v of profile.bonds || []) missions.push({ title: `Combat bond: ${v.faction}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Redeem it at a port in this system' : `Redeem it at a port in ${systemName(session.seed, v.system)}` });
+    for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
+    for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
+    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo') && e.d < CONTACT_KM).map((e) => {
+      if (isPort(e)) return { ...e, what: e.kind, port: true, col: [150, 220, 255] };
+      if (e.kind === 'cargo') return { ...e, what: 'canister', col: [250, 200, 120] };
+      const f = e.id.startsWith('f:') && session.fighters.find((x) => x.id === e.id), n = e.id.startsWith('sc:') ? (session.scShips || []).find((x) => x.id === e.id) : e.id.startsWith('npc:') ? session.traffic.find((x) => x.id === e.id) : null;
+      const what = f ? (f.wanted ? `${f.role} wanted` : f.role) : n ? (e.id.startsWith('sc:') ? `${n.role}, supercruise` : n.cls.role) : e.kind;
+      return { ...e, what, col: f && hostileTo(f) ? C_RED : undefined };
+    });
+    const what = LEFT_TABS[(panel && panel.tab) || 0] === 'CONTACTS' ? 'TARGET, DOCK' : 'TARGET';
+    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${L('menu.choose')} ${what}  ${L('menu.back')} CLOSE` : `Q/E TABS  ENTER ${what}  ${(panel.tab || 0) === 0 ? 'SHIFT+B MARK  ' : ''}1 CLOSE`;
+    const act = panel && panel.act && contacts.find((e) => e.id === panel.act.id) ? { ...panel.act, items: CONTACT_ACTS } : null;
+    if (panel && panel.act && !act) panel.act = null; // (out of range now, or gone)
+    return { nav, target: session.target, credits: profile.credits, missions, contacts, contactKm: CONTACT_KM, act, tgt: targetDetail(session.target, from), hint };
+  }
+  /** The ship's functions, for the right panel's FUNCTIONS tab: [{ id, label, value, on }]. */
+  function shipFunctions() {
+    const c = session[flying] && session[flying].kind !== 'rover' ? session[flying] : session.ship, ship = c.kind === 'ship';
+    const out = [
+      { id: 'fa', label: 'Flight assist', value: c.faOff ? 'off' : 'on', on: !c.faOff },
+      { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
+      { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
+    ];
+    if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
+    if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
+    if (ship && c.mount === 'turret') out.push({ id: 'turretMode', label: 'Turret mode', value: TURRET_MODE_NAMES[session.turretMode || 'target'].toLowerCase(), on: null });
+    if (ship) out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B: mining laser' : 'A: lasers', on: null });
+    out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
+    if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
+    out.push(
+      { id: 'orbits', label: 'Orbit and well lines', value: showOrbits ? 'shown' : 'hidden', on: showOrbits },
+      { id: 'alt', label: 'Left stick', value: session.altFlight ? 'thrust' : 'roll, throttle', on: null },
+      { id: 'radarUp', label: 'Scanner range', value: `${Math.round(8 * (session.radarK || 1))} km`, on: null },
+      { id: 'view', label: 'View', value: session.views[flying] || 'bridge', on: null },
+    );
+    return out;
+  }
+  /** The comms panel: every message heard this flight, with when (the ship's clock) and who. */
+  function commsData() {
+    const clock = (mt) => { if (mt == null) return '--:--'; const d = ((mt % 86400) + 86400) % 86400; return `${String(Math.floor(d / 3600)).padStart(2, '0')}:${String(Math.floor((d % 3600) / 60)).padStart(2, '0')}`; };
+    const log = session.comms.map((m) => ({ who: m.who === 'you' ? 'you' : m.who, text: m.text, when: clock(m.mt), col: m.who === 'you' ? C_GREEN : C_BLUE }));
+    const L = labelOf;
+    return { log, hint: pad.connected ? `${L('menu.up')}/${L('menu.down')} SCROLL  ${L('menu.back')} CLOSE` : 'UP/DOWN SCROLL  M CLOSE' };
+  }
+  /** The role panel: the helm's duties, the crew, the vehicles. */
+  function roleData() {
+    const c = session.ship, sc = session.scene, down = c.mode === 'docked' || c.mode === 'landed', L = labelOf;
+    const st = sc.station, near = (st && v3.len(v3.sub(W(c).p, st.c)) < 8) || c.fr.kind === 'station' || baseNear(sc, c);
+    const helm = [
+      { id: 'launch', label: c.mode === 'landed' ? 'Lift off' : 'Launch', value: down ? 'ready' : 'flying', on: down ? null : false, off: !down },
+      ...(session.apWas ? [{ id: 'dock', label: 'Take over from the computer', value: 'computer flying', on: null }] : []), // (a pad: requested from the contacts)
+      { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false },
+      { id: 'gear', label: 'Landing gear', value: c.gear ? 'down' : 'up', on: !!c.gear },
+      { id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch },
+      { id: 'lights', label: 'Ship lights', value: c.lights ? 'on' : 'off', on: !!c.lights },
+      // the rover out from here, without walking down to it (and back up its lift)
+      ...(survey() || shipType().roverAt ? [{ id: 'roverOut', label: session.rover ? `Recall the ${BEETLE_NAME}` : `Deploy the ${BEETLE_NAME}`, value: session.rover ? 'out' : c.mode === 'landed' && c.fr.kind === 'spin' ? 'ready' : 'land first', on: null, off: !session.rover && !(c.mode === 'landed' && c.fr.kind === 'spin') }] : []),
+      { id: 'leave', label: down ? 'Leave the seat' : 'Leave the seat (the ship holds)', value: '', on: null },
+    ];
+    const berths = BERTHS[shipType().id] ?? 0;
+    const crew = (profile.crew || []).map((r, i) => ({ name: r.name, role: r.roleName, text: `${r.species ? `${r.species}. ` : ''}${CREW_ROLES[r.role].text}`, where: i < berths ? 'aboard' : 'waiting', share: r.share }));
+    const vehicles = [];
+    if (survey()) {
+      const k = session.skiff, r = session.rover;
+      vehicles.push({ name: 'Skiff', out: !!k, where: k ? `out, ${fmtDist(v3.len(v3.sub(W(k).p, W(c).p)))}` : 'in the bay', text: k ? 'Out flying: bring it back under the ship and dock it at the bay.' : 'In the bay below the deck: walk down to it and take it out (the ship in normal space).' });
+      vehicles.push(...beetleRows(r, c));
+    } else if (shipType().roverAt) {
+      const r = session.rover;
+      vehicles.push(...beetleRows(r, c));
+    }
+    const tab = ROLE_TABS[panel.tab || 0];
+    const hint = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'HELM' ? `${L('menu.choose')} DO IT  ` : tab === 'VEHICLES' ? `${L('menu.choose')} OUT, BACK  D-PAD SWAP  ` : ''}${L('menu.back')} CLOSE` : `Q/E TABS  ${tab === 'HELM' ? 'ENTER DO IT  ' : tab === 'VEHICLES' ? 'ENTER OUT, BACK  L/R SWAP  ' : ''}SHIFT+C CLOSE`;
+    return { helm, crew, berths, vehicles, hint };
+  }
+  /** The Beetle's rows on the role panel: the rover itself (Enter: out, or back), its rear kit and its roof kit (left, right or Enter: swap, while it's up its lift). */
+  function beetleRows(r, c) {
+    const landed = c.mode === 'landed' && c.fr.kind === 'spin', K = BEETLE_KITS[beetleKit(c.roverKit)];
+    return [
+      { id: 'roverOut', name: BEETLE_NAME, out: !!r, where: r ? `out, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : landed ? 'ready: enter' : 'on its lift', text: r ? 'Out on the ground. Enter recalls it: it drives itself home and up its lift.' : landed ? 'On its lift. Enter deploys it: the lift sets it down and you drive it from here.' : 'On its lift: land on a world to deploy it (from here, or at its lift).' },
+      { id: 'roverKit', name: 'Rear kit', out: false, where: K.name, text: `${K.text} ${r ? 'Swapped once the rover is back up its lift.' : 'Left, right or Enter: swap it.'}` },
+      { id: 'roverRoof', name: 'Roof kit', out: false, where: ROVER_UTILITIES[roofOf(c.roverUtility)], text: `The lift survey antenna (it points you home, with the lift's distance and bearing) or a roof work light for the dark. ${r ? 'Swapped once the rover is back, or at the lift.' : 'Left, right or Enter: swap it.'}` },
+    ];
+  }
+  function rightData() {
+    const c = session.ship, sc = session.scene, mods = shipModules(profile, c, shipType()), P = powerUse(mods, shipType().plant), L = labelOf;
+    let fuelRange = 0;
+    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= c.fuel) fuelRange = d;
+    const rk = rankOf(profile.earned), cargo = profile.cargo || [], wanted = wantedHere();
+    const status = [
+      [[shipName(activeShip(profile)).toUpperCase(), null], ['HULL', pctS(c.hull), c.hull < 0.5 ? C_RED : undefined], ['SHIELDS', c.off && c.off.shield ? 'off' : pctS(c.shield ?? 1), c.off && c.off.shield ? C_RED : C_BLUE], ['FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`], ['CARGO', `${cargo.length} / ${cargoMax()} t`],
+        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${jumpRange()} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${rebuyOf(shipType(), PRICES.rebuy).toLocaleString('en-US')} cr`],
+        ['ASSIST', c.faOff ? 'off' : 'on', c.faOff ? C_RED : C_GREEN], ['PIPS', `${c.pips.map((p) => p / 2).join(' / ')}`]],
+      [['PILOT', null], ['CREDITS', profile.credits.toLocaleString('en-US')], ['RANK', rk.name], ['NEXT RANK', rk.next ? `${rk.toNext.toLocaleString('en-US')} cr` : '-'], ['LEGAL HERE', wanted ? 'wanted' : 'clean', wanted ? C_RED : C_GREEN],
+        ['NOTORIETY', `${profile.notoriety || 0}`], ['KILLS', `${profile.kills || 0}`], ['MISSIONS', `${profile.done || 0} done`], ['FAILED', `${profile.failed || 0}`], ['JUMPS', `${profile.jumps || 0}`], ['SYSTEM', sc.sys.name]],
+    ];
+    // in the rover, its own status in the ship's place (the ship's hold and modules are its own, from its helm)
+    const r = flying === 'rover' && session.rover;
+    if (r) {
+      const K = BEETLE_KITS[beetleKit(r.roverKit)], lift = roverLift(r), rp = r.pips || [4, 4, 4];
+      status[0] = [[BEETLE_NAME.toUpperCase(), null], ['HULL', pctS(r.hull ?? 1), (r.hull ?? 1) < 0.5 ? C_RED : undefined], ['REAR KIT', K.name.toLowerCase()], ['ROOF KIT', roofOf(r.roverUtility) === 'worklight' ? 'work light' : 'survey antenna'],
+        ...(K.item ? [['GATHERED', `${Math.floor((r.samples || 0) + 1e-9)} / ${K.cap}`]] : K.seats ? [['POD', `${(r.crewAlong || []).length} / ${K.seats}`]] : []),
+        ['SPEED', `${Math.round(Math.abs(r.speedRover) * 1000)} m/s`], ['DRIVE ASSIST', r.assist === true ? 'on' : 'off', r.assist === true ? C_GREEN : undefined], ['THRUSTERS', pctS(r.jet ?? 1)],
+        ['PIPS', `${rp.map((p) => p / 2).join(' / ')}`], ['THE SHIP', `${fmtDist(lift.distance / 1000)} · ${String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0')}`], ['SHIP FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`]];
+    }
+    const held = [...cargo.map((x, i) => ({ ...x, i, ...(x.kind === 'mission' ? { mission: true, name: `${x.name} (mission)` } : {}) })), ...profile.missions.filter((m) => m.kind === 'courier' || m.kind === 'passenger' || (m.kind === 'salvage' && m.stage === 'return')).map((m) => ({ name: m.kind === 'passenger' ? `Passenger: ${m.title.replace(/^Passage: /, '')}` : m.title, mission: true }))];
+    const tab = RIGHT_TABS[panel.tab || 0];
+    const hint = pad.connected
+      ? `${L('menu.tabPrev')}/${L('menu.tabNext')} TABS  ${tab === 'MODULES' ? `${L('menu.choose')} POWER  ` : tab === 'INVENTORY' ? `${L('menu.choose')} JETTISON  ` : tab === 'FUNCTIONS' ? `${L('menu.choose')} SWITCH  ` : ''}${L('menu.back')} CLOSE`
+      : `Q/E TABS  ${tab === 'MODULES' ? 'ENTER POWER ON, OFF  ' : tab === 'INVENTORY' ? 'ENTER JETTISON  ' : tab === 'FUNCTIONS' ? 'ENTER SWITCH  ' : ''}4 CLOSE`;
+    return { status, mods, power: P, cargo: held, cargoMax: cargoMax(), funcs: shipFunctions(), confirm: panel.confirm != null && now() < (panel.confirmUntil || 0) ? 'Enter again to jettison it' : null, hint };
+  }
+  /** Jettison a canister from the hold: it drifts out behind the ship, to scoop again if you like. */
+  function jettison(i) {
+    const c = session.ship, item = (profile.cargo || [])[i];
+    if (!item) return;
+    profile.cargo.splice(i, 1);
+    session.loot.push({ id: `loot:j${Math.round(session.t * 1000)}`, name: item.name, value: item.value, kind: 'cargo', fr: { ...c.fr }, p: v3.add(c.p, v3.mul(c.f, -0.09)), t: session.t });
+    comm('you', `Jettisoned: ${item.name}`);
+    sound.play('beep', { k: 0.4 });
+    save();
+  }
+
+  // ───────── bookmarks ─────────
+  /** Bookmark something (or take its bookmark off), and say so. */
+  function mark(b) {
+    const r = toggleBookmark(profile, b);
+    say(r === 'full' ? 'Bookmarks full: take one off first (M on the galaxy map)' : r === 'added' ? `Bookmarked: ${b.name}` : `Bookmark off: ${b.name}`, 1.8);
+    if (r !== 'full') { sound.play('beep', { k: 0.6 }); save(); }
+  }
+  const sysPos = (id) => (id === session.scene.sys.id ? session.scene.sys.pos : (starById(session.seed, id, data.space) || { pos: [0, 0, 0] }).pos);
+  /** A system map's item (or the navigation list's entry) as a bookmark, in system `sys`. */
+  function itemMark(sys, it) {
+    const kind = it.id === 'star' || it.kind === 'star' ? 'star' : it.port || it.kind === 'station' || it.kind === 'settlement' ? (it.base || it.kind === 'settlement' ? 'settlement' : 'station') : it.moonOf || it.kind === 'moon' ? 'moon' : 'world';
+    return { sys, sysName: systemName(session.seed, sys), pos: sysPos(sys), id: it.id, name: it.name, kind };
+  }
+  /** The bookmark list's pick: the map flies to its system, or opens the system's map at it. */
+  function goBookmark(b) {
+    panel.bm = false;
+    if (!b.id) { panel.selId = b.sys; if (panel.cam) { panel.cam.goTo = b.pos.slice(); panel.cam.zTarget = null; } return say(`The map: ${b.name}`, 1.2); }
+    const back = panel, here = b.sys === session.scene.sys.id;
+    panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
+  }
+  /**
+   * From another system's map: plot the route to that system, and on arriving there, target what was picked on its map
+   * (a station, a settlement, a world).
+   */
+  function plotToPick(it) {
+    const sysId = panel.sysId, st = starById(session.seed, sysId, data.space);
+    if (!st || !it) return;
+    if (it.kind === 'belt' || it.kind === 'companion') return say('Pick a world or a port to plot to', 1.6);
+    setJump({ ...st, name: systemName(session.seed, sysId) });
+    if (session.route && session.route.to === sysId) {
+      session.arriveTarget = { sys: sysId, id: it.id, name: it.name };
+      comm('you', `Route plotted to ${systemName(session.seed, sysId)}; ${it.name} targeted on arrival`);
+    }
+  }
+  /** The system map's views: the chart (the default), the orrery (flat, on a log scale) and the system in 3D, to scale; the one last used kept with the record. */
+  const MAP_VIEWS = ['chart', 'orrery', '3d'];
+  const mapView = () => (MAP_VIEWS.includes(profile.mapView) ? profile.mapView : 'chart');
+  /**
+   * Zoom the system map's view (the chart or the orrery) by k about a point on screen (at: [x, y], else the view's
+   * middle); the chart zoomed all the way in, zooming in again goes into the pick (or the world under the pointer).
+   */
+  function mapZoom(k, at = null, under = null) {
+    if (mapView() === '3d') {
+      // the camera in toward the pick, or out; in as close as it comes, on into the pick's own view
+      const o3 = panel.o3;
+      if (!o3) return;
+      if (k > 1 && o3.dist <= (o3.minD || 0) * 1.02) return focusOn(under || (panel.items || [])[panel.sel || 0]);
+      o3.dist = Math.max(o3.minD || 0, Math.min(o3.maxD || Infinity, o3.dist / k));
+      return;
+    }
+    const chart = mapView() === 'chart', key = chart ? 'czoom' : 'ozoom', lo = chart ? 0.6 : 0.5, hi = chart ? 3 : 8;
+    const z0 = panel[key] || 1, z1 = Math.max(lo, Math.min(hi, z0 * k));
+    if (z1 === z0) { if (k > 1) focusOn(under || (panel.items || [])[panel.sel || 0]); return; }
+    // the point under the pointer (or the middle) stays put
+    const W = UI.UW, H = UI.UH, ax = at ? at[0] : (W - 108) / 2, ay = at ? at[1] : H / 2, f = z1 / z0;
+    if (chart && panel.scroll != null) { panel.scroll = (panel.scroll + ax) * f - ax; panel.panY = (panel.panY + ay) * f - ay; }
+    if (!chart) { const cx0 = Math.round((W - 112) / 2), cy0 = Math.round(H / 2) + 6, Cx = cx0 - (panel.scroll || 0), Cy = cy0 - (panel.panY || 0); panel.scroll = cx0 - ax + (ax - Cx) * f; panel.panY = cy0 - ay + (ay - Cy) * f; }
+    panel[key] = z1; panel.follow = false;
+  }
+  /** Zoom the system map into a world or a moon (a port: the world it's at), to turn it and read it. */
+  function focusOn(it) {
+    if (!it) return;
+    // a world or a moon; a port: the world it's at (the chart's items know theirs; the orrery's are found)
+    const sc = mapData().scene;
+    const id = it.id === 'star' || it.kind === 'star' ? null : it.b ? it.id : it.host && it.host.b ? it.host.id
+      : stationById(sc, it.id) ? stationById(sc, it.id).host : (sc.bases.find((x) => x.id === it.id) || {}).bodyId;
+    if (!id || !sc.byId[id]) return say('Pick a world or a moon to zoom in on', 1.4);
+    panel.focus = { id, yaw: 0.35, pitch: 0.32, zoom: 1, idle: 0 };
+    sound.play('beep', { k: 0.4 });
+  }
+  /** The chart, each frame: moved about by the right stick, or the arrows with Shift held. */
+  function chartStep(dt) {
+    const kk = (n) => keys.has(n), sh = kk('Shift');
+    // the triggers zoom (all the way in, a fresh pull of the right one goes into the pick)
+    const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
+    if (Math.abs(zIn) > 0.1) {
+      const view = mapView(), chart = view === 'chart', hi = chart ? 3 : 8, key = chart ? 'czoom' : 'ozoom';
+      const full = view === '3d' ? panel.o3 && panel.o3.dist <= (panel.o3.minD || 0) * 1.02 : (panel[key] || 1) >= hi;
+      if (zIn > 0 && full) { if (!panel.rtFocused) { panel.rtFocused = true; focusOn((panel.items || [])[panel.sel || 0]); } }
+      else mapZoom(Math.exp(zIn * (view === '3d' ? 2.2 : 1.4) * dt));
+    } else panel.rtFocused = false;
+    if (mapView() === '3d' && panel.o3) {
+      // the 3D view: the keys (WASD, or Shift and the arrows) and the sticks turn the camera round the pick
+      const kk2 = (n) => keys.has(n), sh2 = kk2('Shift'), o3 = panel.o3;
+      const yawIn = (kk2('d') || (sh2 && kk2('ArrowRight')) ? 1 : 0) - (kk2('a') || (sh2 && kk2('ArrowLeft')) ? 1 : 0) + caxis('map.orbitX') + caxis('map.moveX');
+      const pitchIn = (kk2('w') || (sh2 && kk2('ArrowUp')) ? 1 : 0) - (kk2('s') || (sh2 && kk2('ArrowDown')) ? 1 : 0) - caxis('map.orbitY') - caxis('map.moveY');
+      o3.yaw += yawIn * 1.6 * dt; o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch + pitchIn * 1.2 * dt));
+      return;
+    }
+    const x = caxis('map.orbitX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0);
+    const y = caxis('map.orbitY') + (sh ? (kk('ArrowDown') ? 1 : 0) - (kk('ArrowUp') ? 1 : 0) : 0);
+    if (Math.abs(x) + Math.abs(y) < 0.15) return;
+    panel.scroll = (panel.scroll || 0) + x * 150 * dt; panel.panY = (panel.panY || 0) + y * 150 * dt;
+    panel.follow = false;
+  }
+  /** A world in focus, each frame: turned by the held keys and the sticks, zoomed by the triggers; left alone, it turns slowly. */
+  function focusStep(dt) {
+    const F = panel.focus;
+    if (!F) return;
+    const kk = (n) => keys.has(n);
+    const yawIn = (kk('ArrowRight') || kk('d') ? 1 : 0) - (kk('ArrowLeft') || kk('a') ? 1 : 0) + caxis('map.orbitX') + caxis('map.moveX');
+    const pitchIn = (kk('ArrowUp') || kk('w') ? 1 : 0) - (kk('ArrowDown') || kk('s') ? 1 : 0) - caxis('map.orbitY') - caxis('map.moveY');
+    const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
+    F.yaw += yawIn * 1.6 * dt;
+    F.pitch = Math.max(-1.45, Math.min(1.45, F.pitch + pitchIn * 1.2 * dt));
+    if (Math.abs(zIn) > 0.1) {
+      F.zoom = Math.max(0.6, Math.min(3, (F.zoom || 1) * Math.exp(zIn * 1.4 * dt)));
+      // held out past the farthest: back to the whole system
+      if (zIn < -0.5 && F.zoom <= 0.6) { F.outT = (F.outT || 0) + dt; if (F.outT > 0.35) { panel.focus = null; return; } } else F.outT = 0;
+    }
+    const turning = Math.abs(yawIn) + Math.abs(pitchIn) > 0.05 || (panel.fdrag && panel.fdrag.moved > 3);
+    F.idle = turning || Math.abs(zIn) > 0.05 ? 0 : (F.idle || 0) + dt;
+    if (turning) F.seek = false;
+    if (F.seek && F.seekTo) {
+      // the selector's pick round the far side: the world turns to bring it round
+      const dy = Math.atan2(Math.sin(F.seekTo.yaw - F.yaw), Math.cos(F.seekTo.yaw - F.yaw)), dp = F.seekTo.pitch - F.pitch, k = Math.min(1, dt * 4);
+      F.yaw += dy * k; F.pitch += dp * k;
+      if (Math.abs(dy) < 0.02 && Math.abs(dp) < 0.02) F.seek = false;
+      F.idle = 0;
+    } else if (F.idle > 2.5) F.yaw += 0.12 * dt;
+  }
+  function panelKey(k) {
+    if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) { panel.fp = !panel.fp; panel.bm = false; panel.rs = false; return; }
+    if (panel.kind === 'galaxy' && (k === 'panelNext' || k === 'panelPrev')) return galPanelStep(k === 'panelNext' ? 1 : -1);
+    if (panel.kind === 'galaxy' && k === 'n') { panel.rs = !panel.rs; panel.fp = false; panel.bm = false; return; }
+    if (panel.kind === 'galaxy' && panel.rs) {
+      // the route settings, over the map's panel: up and down pick a row, Enter (or left, right) sets it
+      if (k === 'ArrowUp') panel.rsSel = Math.max(0, (panel.rsSel || 0) - 1);
+      else if (k === 'ArrowDown') panel.rsSel = Math.min(ROUTE_ROWS.length - 1, (panel.rsSel || 0) + 1);
+      else if ((k === 'ArrowLeft' || k === 'ArrowRight') && ROUTE_ROWS[panel.rsSel || 0] === 'maxJump') routeRow(panel.rsSel, k === 'ArrowRight' ? 1 : -1);
+      else if (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight') routeRow(panel.rsSel || 0);
+      else if (k === 'Escape') panel.rs = false;
+      else if (k === 'm') { panel.rs = false; panel.bm = true; panel.bmSel = 0; }
+      return;
+    }
+    if (panel.kind === 'galaxy' && panel.bm) {
+      // the bookmark list, over the map's panel
+      const list = bookmarkList(profile, session.scene.sys.pos);
+      panel.bmSel = Math.max(0, Math.min(list.length - 1, panel.bmSel || 0));
+      if (k === 'ArrowUp') panel.bmSel = Math.max(0, panel.bmSel - 1);
+      else if (k === 'ArrowDown') panel.bmSel = Math.min(Math.max(0, list.length - 1), panel.bmSel + 1);
+      else if (k === 'Enter' && list[panel.bmSel]) goBookmark(list[panel.bmSel]);
+      else if ((k === 'Delete' || k === 'x' || k === 'b') && list[panel.bmSel]) { removeBookmark(profile, list[panel.bmSel]); say(`Bookmark off: ${list[panel.bmSel].name}`, 1.5); save(); }
+      else if (k === 'm' || k === 'Escape') panel.bm = false;
+      return;
+    }
+    if (panel.kind === 'galaxy' && panel.fp) {
+      // the filter panel, over the map's: up and down pick a row, Enter switches it, left and right slide
+      const row = FILTER_ROWS[panel.fpSel || 0], F = mapFilter();
+      if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
+      else if (k === 'ArrowDown') panel.fpSel = Math.min(FILTER_ROWS.length - 1, (panel.fpSel || 0) + 1);
+      else if (k === 'Enter') { toggleRow(F, row); filterChanged(); }
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') { stepRow(F, row, k === 'ArrowRight' ? 1 : -1); filterChanged(); }
+      else if (k === 'Escape') panel.fp = false;
+      else if (k === 'm') { panel.fp = false; panel.bm = true; panel.bmSel = 0; }
+      return;
+    }
+    if (panel.kind === 'galaxy' && k === 'm') { panel.bm = true; panel.bmSel = 0; panel.fp = false; panel.rs = false; return; }
+    if (panel.kind === 'galaxy' && k === 'b') {
+      const id = panel.selId;
+      if (!id) return say('Pick a star to bookmark', 1.2);
+      const s = (panel.gal && panel.gal.stars.find((x) => x.id === id)) || null;
+      return mark({ sys: id, sysName: systemName(session.seed, id), pos: s ? s.pos : sysPos(id), id: null, name: systemName(session.seed, id), kind: 'system' });
+    }
+    if (panel.kind === 'nav' && (k === 'tabNext' || k === 'tabPrev')) { panel.tab = ((panel.tab || 0) + (k === 'tabNext' ? 1 : LEFT_TABS.length - 1)) % LEFT_TABS.length; panel.sel = 0; return; }
+    if (panel.kind === 'nav' && panel.act) {
+      // a port's menu, from the contacts: request docking, or target it
+      if (k === 'ArrowUp') panel.act.sel = Math.max(0, panel.act.sel - 1);
+      else if (k === 'ArrowDown') panel.act.sel = Math.min(CONTACT_ACTS.length - 1, panel.act.sel + 1);
+      else if (k === 'Enter') { const a = panel.act; panel.act = null; if (a.sel === 0) dockAt(a.id); else setTarget(a.id); }
+      else if (k === 'Escape' || k === 'tabNext' || k === 'tabPrev') { panel.act = null; if (k !== 'Escape') return panelKey(k); }
+      return;
+    }
+    if (panel.kind === 'nav' && (panel.tab || 0) > 0) {
+      const list = panel.entries || [], it = list[panel.sel];
+      if (k === 'Enter' && it && it.port && LEFT_TABS[panel.tab || 0] === 'CONTACTS') { panel.act = { id: it.id, sel: 0 }; return; }
+      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
+      else if (k === 'Enter' && it && it.id) { if (it.here === false) say('That mission is in another system', 2); else setTarget(it.id); }
+      else if (k === 'Escape' || k === '1') panel = null;
+      return;
+    }
+    if (panel.kind === 'comms') {
+      const n = panel.n || 0;
+      if (panel.sel == null) panel.sel = n - 1;
+      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, n - 1), panel.sel + 1);
+      else if (k === 'Escape') panel = null;
+      return;
+    }
+    if (panel.kind === 'role') {
+      const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
+      if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : ROLE_TABS.length - 1)) % ROLE_TABS.length; panel.sel = 0; return; }
+      // from the rover the helm's switches are to look at
+      if (flying === 'rover' && it && ROLE_TABS[t] === 'HELM' && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) return say('From the ship\'s helm: the rover only shows them', 1.6);
+      // on the helm's switches, left and right turn them off and on
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'HELM' && typeof it.on === 'boolean' && !it.off && ['dockpc', 'gear', 'hatch', 'lights'].includes(it.id)) { if ((k === 'ArrowRight') !== it.on) command(it.id); return; }
+      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
+      else if (k === 'Escape') panel = null;
+      else if ((k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'VEHICLES') {
+        // the Beetle from the helm: out or back; its kits swapped
+        const dir = k === 'ArrowLeft' ? -1 : 1;
+        if (it.id === 'roverOut' && k === 'Enter') command('roverOut');
+        else if (it.id === 'roverKit') swapBeetle('kit', dir);
+        else if (it.id === 'roverRoof') swapBeetle('roof', dir);
+      }
+      else if (k === 'Enter' && it && ROLE_TABS[t] === 'HELM') {
+        if (it.off && it.id === 'roverOut') return say(`Land on a world to deploy the ${BEETLE_NAME}`, 2);
+        if (it.off) return say(it.id === 'launch' ? 'Already flying: launch is for leaving a pad or the ground' : it.id === 'dock' && session.ship.mode === 'docked' ? 'Docked already' : 'Too far to request docking: come within 8 km of the station, or near the settlement', 2);
+        const id = it.id;
+        if (id === 'launch' || id === 'leave') panel = null;
+        command(id);
+      }
+      return;
+    }
+    if (panel.kind === 'ship') {
+      const t = panel.tab || 0, list = panel.rows || [], it = list[panel.sel];
+      if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : RIGHT_TABS.length - 1)) % RIGHT_TABS.length; panel.sel = 0; panel.confirm = null; return; }
+      // from the rover the ship's modules, hold and functions are to look at: they're worked from its helm
+      if (flying === 'rover' && it && t > 0 && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) return say('From the ship\'s helm: the rover only shows them', 1.6);
+      // left and right change the pick's value (the scanner's range down and up, a switch on or off); up and down move
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'FUNCTIONS') {
+        if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
+        if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
+        if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+        if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
+        if (it.on === true && k === 'ArrowRight') return; // (on already)
+        if (it.on === false && k === 'ArrowLeft') return; // (off already)
+        return command(it.id);
+      }
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'MODULES') { if (it.canSwitch && ((k === 'ArrowRight') !== !!it.on)) panelKey('Enter'); return; }
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
+      else if (k === 'Escape' || k === '4') panel = null;
+      else if (k === 'Enter' && it) {
+        const sh = session.ship;
+        if (RIGHT_TABS[t] === 'MODULES') {
+          if (!it.canSwitch) return say(`${it.name}: it can't be switched off`, 1.6);
+          if (it.id === 'dockpc') return command('dockpc');
+          sh.off = { ...(sh.off || {}) }; sh.off[it.id] = !sh.off[it.id];
+          sound.play('beep', { k: 0.5 });
+          say(`${it.name}: ${sh.off[it.id] ? 'off' : 'on'}${it.id === 'shield' && sh.off.shield ? '. No shields' : it.id === 'shield' ? ': the shields come back up' : ''}`, 2);
+        } else if (RIGHT_TABS[t] === 'INVENTORY') {
+          if (it.mission) return say('Mission cargo: it goes where the mission says', 1.8);
+          if (panel.confirm === it.i && now() < (panel.confirmUntil || 0)) { jettison(it.i); panel.confirm = null; }
+          else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
+        } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
+          if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+          else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
+          else command(it.id);
+        }
+      }
+      return;
+    }
+    if ((panel.kind === 'map' || panel.kind === 'nav') && k === 'bookmark') {
+      const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [], it = panel.kind === 'map' && panel.focus ? list.find((x) => x.id === (panel.focus.pick || panel.focus.id)) || ((panel.things || []).find((x) => x.id === panel.focus.pick) || {}).item : list[panel.sel];
+      if (!it) return;
+      if (panel.kind === 'nav' && !['star', 'planet', 'moon', 'station', 'settlement'].includes(it.kind)) return say('Only worlds, stars and ports can be bookmarked', 1.6);
+      return mark(itemMark(panel.sysId || session.scene.sys.id, it));
+    }
+    if (panel.kind === 'galaxy') {
+      // up and down step through the stars nearest the middle of the map, nearest first
+      const list = panel.gal ? panel.gal.stars : [], cam = panel.cam;
+      if ((k === 'ArrowUp' || k === 'ArrowDown') && list.length && cam) {
+        // nearest first from where the stepping began (the camera follows each pick, so not from where it is now)
+        const from = panel.stepFrom || (panel.stepFrom = cam.focus.slice());
+        const order = list.map((s, i) => [i, Math.hypot(s.pos[0] - from[0], s.pos[1] - from[1], s.pos[2] - from[2])]).sort((a, b) => a[1] - b[1]).slice(0, 40).map(([i]) => i);
+        const at = order.indexOf(panel.sel), next = list[at < 0 ? order[0] : order[(at + (k === 'ArrowDown' ? 1 : order.length - 1)) % order.length]];
+        panel.selId = next.id;
+        centerOn(next);
+      } else if (k === 'Enter' && list[panel.sel]) startHold(list[panel.sel], 'key'); // (held a second: the route)
+      else if (k === 'Escape' || k === '3') panel = null;
+      else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; cam.distTarget = 10; panel.stepFrom = null; say('The map: back to where you are', 1.2); }
+      else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; }
+      else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(MAP_FAR, cam.dist * 1.4); cam.distTarget = null; }
+      else if (k === 'Delete' || k === 'x') clearRoute();
+      else if (k === '2') { const id = panel.selId || session.scene.sys.id; const back = panel; panel = { kind: 'map', sel: 0, sysId: id, sysName: systemName(session.seed, id), back }; }
+      return;
+    }
+    if (panel.kind === 'map' && k !== 'bookmark') {
+      const list = panel.items || [], other = panel.sysId && panel.sysId !== session.scene.sys.id;
+      if (panel.focus) {
+        // a world in focus: the arrows (held) turn it; + and - zoom; Q and E step the selector over the world, its
+        // settlements, its station, its moons (round the far side, the world turns to bring the pick round); Enter
+        // targets the pick, Space zooms to a moon picked; Escape back out to the whole system
+        const F = panel.focus, things = panel.things || [], at = Math.max(0, things.findIndex((th) => th.id === F.pick)), pick = things[at];
+        if (k === 'Escape' || k === 'Backspace') panel.focus = null;
+        else if (k === '2') panel = panel.back || null;
+        else if ((k === 'tabNext' || k === 'tabPrev') && things.length) { F.pick = things[(at + (k === 'tabNext' ? 1 : things.length - 1)) % things.length].id; F.seek = true; sound.play('beep', { k: 0.3 }); }
+        else if (k === ' ' && pick && pick.kind === 'moon') { panel.focus = { id: pick.id, yaw: F.yaw, pitch: F.pitch, zoom: 1, idle: 0 }; sound.play('beep', { k: 0.4 }); }
+        else if (k === '+' || k === '=' || k === ' ') F.zoom = Math.min(3, (F.zoom || 1) * 1.25);
+        else if (k === '-' || k === '_') { if ((F.zoom || 1) <= 0.62) panel.focus = null; else F.zoom = Math.max(0.6, (F.zoom || 1) / 1.25); }
+        else if (k === 'Enter') { if (other) plotToPick(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' }); else setTarget(pick ? pick.id : F.id); }
+        return;
+      }
+      if (k === 'tabNext' || k === 'tabPrev' || k === 'v') {
+        // the other view, on the same pick
+        profile.mapView = MAP_VIEWS[(MAP_VIEWS.indexOf(mapView()) + (k === 'tabPrev' ? MAP_VIEWS.length - 1 : 1)) % MAP_VIEWS.length];
+        panel.wantId = list[panel.sel] ? list[panel.sel].id : null; panel.scroll = null; panel.panY = null;
+        sound.play('beep', { k: 0.35 });
+        return;
+      }
+      if (k.startsWith('Arrow')) panel.follow = true; // (a pick by the keys: the chart brings it into view)
+      const listed = mapView() !== 'chart'; // (the orrery and the 3D view: a list, stepped through)
+      if (listed && (k === 'ArrowUp' || k === 'ArrowLeft')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (listed && (k === 'ArrowDown' || k === 'ArrowRight')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
+      else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
+      else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
+      else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8);
+      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (other) plotToPick(it); else if (it.kind === 'belt' || it.kind === 'companion') say(it.kind === 'belt' ? 'A belt is no place to drop to: target a world near it' : 'The companion is too far to fly to', 2); else setTarget(it.id); }
+      else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
+      return;
+    }
+    if (panel.kind === 'nav' || panel.kind === 'map') {
+      const list = panel.kind === 'nav' ? panel.entries || [] : panel.items || [];
+      if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
+      else if (k === 'Enter' && list[panel.sel]) { if (panel.sysId && panel.sysId !== session.scene.sys.id) say('That system is a jump away: plot a route to it on the galaxy map', 2.5); else setTarget(list[panel.sel].id); }
+      else if (k === 'Escape' || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map')) panel = panel.back || null; // from the galaxy map: back to it
+      return;
+    }
+    // services
+    const svc = services();
+    if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (panel.tab + (k === 'tabNext' ? 1 : TABS.length - 1)) % TABS.length; panel.focus = 'menu'; panel.sel = 0; return; }
+    if (panel.focus === 'menu') {
+      if (k === 'ArrowUp') panel.tab = (panel.tab + TABS.length - 1) % TABS.length;
+      else if (k === 'ArrowDown') panel.tab = (panel.tab + 1) % TABS.length;
+      else if (k === 'Escape') panel = null;
+      else if (k === 'Enter' || k === 'ArrowRight') {
+        const tab = TABS[panel.tab];
+        if (tab === 'CARTOGRAPHICS') { if (!svc.carto) note('No cartographers at a settlement: a station has them'); else { const n = sellData(profile, bodyType), cut = crewCut(n); note(n > 0 ? `Exploration data sold: ${n.toLocaleString('en-US')} cr${shareNote(cut)}` : 'No exploration data to sell'); if (n > 0) { sound.play('beep', { k: 0.8 }); save(); } } return; }
+        if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'YOUR SHIPS' || tab === 'MARKET' || tab === 'CREW') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
+        else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
+        else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
+        else if (tab === 'CONCOURSE') {
+          // up from the helm and down the gangway: the station's concourse
+          if (flying === 'kiosk') note('You are on the concourse already');
+          else if (!session.scene.station || session.at !== session.scene.station.id || session.ship.mode !== 'docked') note('No concourse at a settlement: a station has one');
+          else { panel = null; flying = null; session.look = null; goConcourse(null); } // (the session's there: goConcourse needs no state)
+        }
+        else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
+        else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
+      }
+      return;
+    }
+    if (TABS[panel.tab] === 'MARKET') {
+      const rows = svc.market, it = rows[panel.sel];
+      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, rows.length - 1), panel.sel + 1);
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (it && k === 'Enter') { const m = buyOne(profile, it, cargoMax()); if (m.startsWith('Bought')) { session.bought.n[it.name] = (session.bought.n[it.name] || 0) + 1; sound.play('beep', { k: 0.4 }); } note(m); save(); }
+      else if (it && (k === 'Delete' || k === 'sell')) { const r = sellOne(profile, it), cut = r.profit > 0 ? crewCut(r.profit) : 0; note(r.msg + shareNote(cut)); if (r.profit != null) sound.play('beep', { k: 0.55 }); save(); }
+      return;
+    }
+    if (TABS[panel.tab] === 'CREW') {
+      if (!svc.crew) { if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu'; return; }
+      const rows = svc.crew.rows, it = rows[panel.sel];
+      const sure = () => panel.confirm === it.key && now() < (panel.confirmUntil || 0);
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(rows.length - 1, panel.sel + 1); panel.confirm = null; }
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (it && k === 'Enter' && it.kind === 'hire') {
+        if (sure()) { panel.confirm = null; const msg = hire(profile, it.rec); note(msg); if (msg.startsWith('Signed')) { sound.play('clamp', { k: 0.5 }); crewChanged(); save(); comm(it.rec.name, it.rec.lines[0]); } }
+        else if ((profile.crew || []).length >= MAX_CREW) note(`A full crew already (${MAX_CREW}): let someone go first`);
+        else if (profile.credits < it.rec.fee) note(`Not enough credits: ${it.rec.fee.toLocaleString('en-US')} cr`);
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to sign on ${it.rec.name} for ${it.rec.fee.toLocaleString('en-US')} cr and ${it.rec.share}%`); }
+      } else if (it && (k === 'Delete' || k === 'Backspace' || k === 'sell') && it.kind === 'mine') {
+        if (sure()) { panel.confirm = null; note(dismiss(profile, it.rec.id)); panel.sel = 0; crewChanged(); save(); }
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Delete again to let ${it.rec.name} go (the fee isn't paid back)`); }
+      }
+      return;
+    }
+    if (TABS[panel.tab] === 'SHIPYARD') {
+      if (!svc.yard) { if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu'; return; }
+      const rows = svc.yard.rows, it = rows[panel.sel];
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(rows.length - 1, panel.sel + 1); panel.confirm = null; }
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (it && k === 'Enter' && it.kind === 'buy') {
+        // a big purchase: Enter twice
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
+          panel.confirm = null;
+          const msg = buyShip(profile, it.type.id, portHere());
+          note(msg);
+          if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. Fly her well.`); }
+        } else if (profile.credits < it.type.price) note(`Not enough credits: ${it.type.price.toLocaleString('en-US')} cr`);
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to buy the ${it.type.name} for ${it.type.price.toLocaleString('en-US')} cr`); }
+      } else if (it && k === 'Enter' && it.kind === 'plan') {
+        // on a payment plan: Enter twice, for the terms
+        const q = it.q;
+        if (profile.plan) note(`You already have a plan with ${profile.plan.issuer.name}: pay it off first`);
+        else if (profile.credits < q.down) note(`Not enough for the down payment: ${q.down.toLocaleString('en-US')} cr`);
+        else if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) {
+          panel.confirm = null;
+          const msg = buyOnPlan(profile, it.type.id, { ...portHere(), name: svc.port.name, faction: svc.port.faction }, wallNow());
+          if (profile.plan) profile.plan.real = true;
+          note(msg.split('. ')[0]);
+          if (msg.startsWith('Bought')) { replaceShip(); comm(svc.port.name, `Your ${it.type.name} is on pad ${session.ship.dock}. ${q.owed.toLocaleString('en-US')} cr owed, ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days. Do not make us come and find you.`); }
+        } else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again: ${q.down.toLocaleString('en-US')} cr down, ${q.owed.toLocaleString('en-US')} cr owed at ${(PLAN.rate * 100).toFixed(1)}% a day, ${PLAN.term / PLAN_DAY} days to pay`); }
+      } else if (it && k === 'Enter' && it.kind === 'pay') {
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(payPlan(profile, planClock())); sound.play('beep', { k: 0.6 }); save(); panel.sel = 0; }
+        else if (profile.credits <= 0) note('Nothing to pay with');
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(`Enter again to pay ${Math.min(profile.credits, profile.plan.owed).toLocaleString('en-US')} cr toward the plan`); }
+      } else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
+      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored' && profile.plan && profile.plan.shipId === it.rec.id) note('Still on a payment plan: pay it off before you sell it');
+      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
+      }
+      return;
+    }
+    if (TABS[panel.tab] === 'YOUR SHIPS') {
+      const rows = svc.fleet ? svc.fleet.rows : [], it = rows[panel.sel];
+      if (k === 'ArrowUp') { panel.sel = Math.max(0, panel.sel - 1); panel.confirm = null; }
+      else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, rows.length - 1), panel.sel + 1); panel.confirm = null; }
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (!svc.fleet) note('No shipyard at a settlement: a station has one');
+      else if (it && k === 'Enter' && it.kind === 'flown') note(`You're flying the ${shipName(it.rec)}`);
+      else if (it && k === 'Enter' && it.kind === 'coming') note(`The ${shipName(it.rec)} is on its way: ${it.right}`);
+      else if (it && k === 'Enter' && it.kind === 'stored') { note(switchShip(profile, it.rec.id, portHere())); replaceShip(); panel.sel = 0; }
+      else if (it && k === 'Enter' && it.kind === 'away') {
+        // sent for: Enter twice, for the fee and the time
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; const msg = transferShip(profile, it.rec.id, portHere(), it.ly, wallNow()); note(msg); if (msg.startsWith('Transfer')) { sound.play('beep', { k: 0.6 }); save(); } }
+        else if (profile.credits < it.cost) note(`Not enough credits: bringing it here costs ${it.cost.toLocaleString('en-US')} cr`);
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 4; note(`Enter again to bring the ${shipName(it.rec)} here: ${it.cost.toLocaleString('en-US')} cr, ${Math.ceil(it.time / 60)} min`); }
+      } else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored' && profile.plan && profile.plan.shipId === it.rec.id) note('Still on a payment plan: pay it off before you sell it');
+      else if (it && (k === 'Delete' || k === 'Backspace') && it.kind === 'stored') {
+        if (panel.confirm === it.key && now() < (panel.confirmUntil || 0)) { panel.confirm = null; note(sellShip(profile, it.rec.id, portHere())); panel.sel = 0; save(); }
+        else { panel.confirm = it.key; panel.confirmUntil = now() + 3; note(it.type.id !== 'survey' ? `Delete again to sell the ${shipName(it.rec)} for ${Math.round(it.type.price * 0.8).toLocaleString('en-US')} cr` : 'The survey ship is not yours to sell'); }
+      } else if (it && (k === 'Delete' || k === 'Backspace')) note('Only a ship stored here can be sold');
+      return;
+    }
+    if (TABS[panel.tab] === 'OUTFIT') {
+      const rows = outfitRows(profile, shipType().utility);
+      if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+      else if (k === 'ArrowDown') panel.sel = Math.min(rows.length - 1, panel.sel + 1);
+      else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+      else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].foot) { note(buyFoot(profile, rows[panel.sel])); save(); }
+      else if (k === 'Enter' && rows[panel.sel] && rows[panel.sel].personal) { note(buyParley(profile)); save(); }
+      else if (k === 'Enter' && rows[panel.sel]) { const was = (profile.outfit || {}).laser; note(fit(profile, rows[panel.sel].slot, rows[panel.sel].id)); session.ship.ammo = null; if ((profile.outfit || {}).laser !== was) { session.ship.mag = null; profile.mag = null; } applyShip(session.ship); save(); }
+      return;
+    }
+    const list = TABS[panel.tab] === 'MISSIONS' ? svc.board : TABS[panel.tab] === 'HAND IN' ? svc.ready : svc.active;
+    if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
+    else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), panel.sel + 1);
+    else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
+    else if (k === 'Enter' && list[panel.sel]) {
+      if (TABS[panel.tab] === 'MISSIONS') note(accept(list[panel.sel]));
+      else if (TABS[panel.tab] === 'HAND IN') { complete(list[panel.sel]); panel.sel = 0; }
+      else {
+        const m = list[panel.sel];
+        if (missionHere(m)) { setTarget(`mission:${m.id}`); note(`Target: ${m.title}`); }
+        else {
+          // in another system: the route there, on the galaxy map
+          const to = m.kind === 'delivery' ? m.dest.system : m.system, st = starById(session.seed, to, data.space);
+          if (st) { setJump({ id: to, pos: st.pos, cls: st.cls, name: systemName(session.seed, to) }); note(`Route plotted to ${systemName(session.seed, to)}`); }
+          else note('That one is in another system');
+        }
+      }
+    } else if ((k === 'Delete' || k === 'Backspace') && TABS[panel.tab] === 'ACTIVE' && list[panel.sel]) {
+      const m = list[panel.sel];
+      dropMissionCargo(m);
+      profile.missions = profile.missions.filter((x) => x !== m); profile.failed++; adjustStanding(profile, m.issuer.faction, -1);
+      note(`Abandoned: ${m.title}`); save();
+    }
+  }
+
+  /** A controller's buttons, as the keys they stand for (see gamepad.js for the layout). */
+  function padButtons() {
+    if (!flying || !pad.connected || !session) return;
+    if (flying === 'controls') {
+      if (controlsInput(ctlUi, now()) === 'close') { flying = 'pause'; pad.consume(BTN.B); pad.consume(BTN.START); }
+      return;
+    }
+    if (flying === 'options') {
+      const n = pad.nav();
+      if (n) optionsKey(n);
+      if (pad.tap(BTN.A)) { pad.consume(BTN.A); optionsKey('Enter'); }
+      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); optionsKey('Escape'); }
+      return;
+    }
+    if (flying === 'pause') {
+      const n = pad.nav();
+      if (n) pauseKey(n);
+      if (pad.tap(BTN.A)) { pad.consume(BTN.A); pauseKey('Enter'); }
+      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); pauseKey('Escape'); }
+      return;
+    }
+    const c = session[flying];
+    if (!c && flying !== 'kiosk') return;
+    if (panel && panel.kind === 'fss') {
+      if (ctap('fss.resolve')) fssKey(' ');
+      if (ctap('fss.target')) fssKey('target');
+      if (ctap('fss.help')) fssKey('help');
+      if (ctap('fss.close') || ctap('ship.fss')) fssKey('Escape');
+      return;
+    }
+    if (panel && panel.kind === 'galaxy') {
+      if (panel.search) return searchPad();
+      if (ctap('map.search')) return openSearch();
+      if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
+      if (ctap('map.recenter')) panelKey('h');
+      if (ctap('map.sysmap')) { panelKey('2'); return; }
+      // the bumpers step through the side panels: none, the route settings, the filters (RB on, LB back)
+      if (ctap('map.filters')) galPanelStep(1);
+      if (ctap('map.route')) galPanelStep(-1);
+      if (panel.rs) {
+        // the route settings: the D-pad up and down, A to set, B to close them
+        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
+        return;
+      }
+      if (panel.fp) {
+        // the filter panel: the D-pad up and down, left and right to slide, A to switch, B to close it
+        for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
+        return;
+      }
+      if (ctap('map.bookmarks')) panelKey('m');
+      if (panel.bm) {
+        // the bookmark list: up and down, A to go, B to close it
+        if (cnav('menu.up')) panelKey('ArrowUp');
+        if (cnav('menu.down')) panelKey('ArrowDown');
+        if (ctap('map.choose')) panelKey('Enter');
+        if (ctap('map.bookmark')) panelKey('Delete');
+        if (ctap('map.back')) panelKey('Escape');
+        return;
+      }
+      if (ctap('map.bookmark')) panelKey('b');
+      if (ctap('map.clearRoute')) clearRoute();
+      if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'pad');
+      if (cnav('menu.up')) panelKey('ArrowUp');
+      if (cnav('menu.down')) panelKey('ArrowDown');
+      if (ctap('map.jump')) { panel = null; command('jump'); return; }
+      if (ctap('map.back')) panel = null;
+      return;
+    }
+    if (panel) {
+      // the menus' bindings, and a flick of the left stick
+      const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : pad.flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[pad.flick] : null;
+      if (n) onKey(n);
+      if (ctap('menu.choose')) onKey('Enter');
+      if (ctap('menu.back')) onKey('Escape');
+      if (ctap('menu.tabNext')) onKey('e');
+      if (ctap('menu.tabPrev')) onKey('q');
+      if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || (panel.kind === 'nav' && !(panel.tab > 0)))) panelKey('bookmark');
+      if (ctap('menu.bookmark') && panel && panel.kind === 'services' && TABS[panel.tab] === 'MARKET' && panel.focus === 'list') panelKey('sell');
+      return;
+    }
+    // each function through its binding (a button or a combo): the command it stands for
+    const map = CMDS[placeOf(c)];
+    for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
+    if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
+  }
+  /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
+  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || ['pause', 'options', 'controls'].includes(flying)));
+  hooks.menuOpen = menuOpen;
+  hooks.tick = (dt) => {
+    document.body.classList.toggle('flying', MINE.includes(flying));
+    const m = menuOpen();
+    document.body.classList.toggle('menu', m);
+    if (m && document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
+    padButtons();
+    if (session && panel && panel.kind === 'galaxy' && flying !== 'pause' && flying !== 'controls') mapStep(dt);
+    if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
+    if (session && panel && panel.kind === 'map' && panel.focus && flying !== 'pause' && flying !== 'controls') focusStep(dt);
+    else if (session && panel && panel.kind === 'map' && !panel.focus && flying !== 'pause' && flying !== 'controls') chartStep(dt);
+    if (session && walk.view && walk.on && flying !== 'pause' && flying !== 'controls') step(dt);
+    if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
+    if (walk.on && inInterior()) cabinPose(dt);
+    if (game && session && now() - flightAt > 5) save();
+    sounds(dt);
+  };
+  /** What's to be heard this frame: the drive, the guns, the hits, the changes of mode, and the music's mood. */
+  function sounds(dt) {
+    if (audio && audio.ctx && !sound.ctx) sound.attach(audio.ctx, audio.master);
+    if (!sound.ctx) return;
+    if (!session) { sound.update({ active: false }, dt); return; }
+    const sc = session.scene, sh = session.ship, me = (flying && session[flying]) || sh, here = W(me).p;
+    // the ship's changes of mode
+    if (lastMode !== sh.mode) {
+      if (lastMode === 'normal' && sh.mode === 'super') sound.play('scIn');
+      else if (lastMode === 'super' && sh.mode === 'normal') sound.play('drop');
+      else if (sh.mode === 'hyper') sound.play('jump');
+      else if (lastMode === 'hyper') sound.play('arrive');
+      else if (sh.mode === 'docked' && lastMode === 'normal') sound.play('clamp');
+      else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
+      lastMode = sh.mode;
+    }
+    // a boost, as it kicks in (yours, or the skiff's)
+    if ((me.boosts || 0) > (me.boostsHeard || 0)) sound.play('boost');
+    me.boostsHeard = me.boosts || 0;
+    // footsteps, on foot
+    if (flying === 'suit' && session.suit) { const e = session.suit; if (Math.floor((e.stride || 0) / 0.8) !== (e.lastStep || 0)) { e.lastStep = Math.floor((e.stride || 0) / 0.8); sound.play('step', { k: 0.8 }); } }
+    // hits on you
+    if (sh.lastHit !== lastHitSeen && sh.lastHit > 0) { lastHitSeen = sh.lastHit; if (now() - hitAt > 0.15) { hitAt = now(); sound.play(sh.shield > 0 ? 'shieldHit' : 'hullHit'); } }
+    const hostile = session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
+    const st = sc.station, atPort = session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20));
+    sound.update({
+      active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
+      charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
+      firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && !((firingGroup() ?? 0) === 0 && isKinetic(sh.weapon)), // (kinetic guns sound their own rounds) laser: (profile.outfit || {}).laser || 'pulse',
+      alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
+      mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
+    }, dt);
+  }
+  function rearView(rover) {
+    const scale = .25;
+    if (!rearCamera) {
+      const canvas = makeCanvas(FW * scale, FH * scale);
+      rearCamera = { canvas, ctx: canvas.getContext('2d'), renderer: new SpaceRenderer() };
+    }
+    const feed = rearCamera;
+    if (feed.rover !== rover || feed.time > session.t || session.t - feed.time >= .1) {
+      const w = W(rover), [x, , z] = ROVER_REAR_LENS;
+      const p = v3.add(w.p, v3.add(v3.mul(w.f, x / 1000), v3.mul(w.u, z / 1000)));
+      const cam = { p, ...ortho(v3.add(v3.mul(w.f, -1), v3.mul(w.u, -.15)), w.u) };
+      feed.renderer.render(feed.ctx, { ...renderOpts(rover, cam, models(rover, p)), orbits: false }, scale);
+      feed.rover = rover;
+      feed.time = session.t;
+    }
+    return feed.canvas;
+  }
+  hooks.frame = (ctx, m) => {
+    const ui = m.ui || ctx; // the HUD and the panels: on the UI layer (src/render/ui.js)
+    // (the touch screen's flying controls show while flying, out of the way of a panel; flytouch.js)
+    if (typeof document !== 'undefined') {
+      const fl = !!flying && !['pause', 'controls', 'options', 'kiosk', 'suit'].includes(flying);
+      if (document.body.classList.contains('flying') !== fl) document.body.classList.toggle('flying', fl);
+      if (document.body.classList.contains('panel-up') !== !!panel) document.body.classList.toggle('panel-up', !!panel);
+    }
+    if (flying === 'pause' || flying === 'controls' || flying === 'options') {
+      // the game held still behind the pause screen
+      const here = walk.here, aboard = walk.place === 'ship';
+      here.view.prompts = [];
+      here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
+      const sc = session.scene;
+      if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
+      const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
+      pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
+      return;
+    }
+    if (flying === 'kiosk') {
+      // at a terminal on the concourse: the room behind, the port's services in front
+      const here = walk.here;
+      here.view.prompts = [];
+      here.view.render(ctx, { ...m, noHud: true }, here.walker);
+      if (!panel) { flying = null; return; }
+      drawPanel(ui);
+      return;
+    }
+    const c = session && flying && session[flying];
+    if (!c) { flying = null; return; }
+    const view = session.views[flying];
+    let cam;
+    if (flying === 'ship' && view === 'bridge' && bridge && survey()) {
+      // at the helm: the bridge around you, the system through the canopy
+      seatWalker();
+      walk.view.prompts = [];
+      walk.view.render(ctx, { ...m, outside, hull: hooks.hull(), noHud: true }, walker);
+      const s = W(c), toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
+      const R = walk.view.raster;
+      cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
+    } else {
+      cam = camera(c, view);
+      const rear = c.kind === 'rover' && view !== 'chase' ? rearView(c) : null;
+      spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
+      if (c.kind === 'suit') visor(ctx);
+      else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'));
+      else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
+    }
+    session.cam = cam;
+    const readout = document.getElementById('weather');
+    const sc = session.scene, giant = sc.byId[c.fr.id];
+    if (readout && c.fr.kind === 'spin' && giant?.b?.authored === 'mavis') {
+      const air = airAt(giant, c.p, sc.mt), wind = Math.hypot(...air.windENU);
+      const turbulence = Math.min(1, .52 * air.clouds + .48 * wind / 105);
+      const bar = air.pressurePa / 100000;
+      readout.textContent = `${air.altKm.toFixed(1)} km  ·  ${bar < .0001 ? '<0.0001' : bar.toPrecision(3)} bar  ·  ${wind.toFixed(0)} m/s  ·  ${air.temperatureK.toFixed(0)} K  ·  TURB ${Math.round(turbulence * 100)}/100`;
+    } else if (readout) readout.textContent = 'Outside Mavis atmosphere survey range';
+    // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's), in the upper half (the help gives way)
+    const wheel = !panel && comboHud(placeOf(c));
+    if (!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) { const o = hudOpts(c, cam); if (wheel) o.help = null; drawHud(ui, o); }
+    if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
+    drawPanel(ui);
+  };
+  /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
+  function visor(ctx) {
+    ctx.save();
+    ctx.fillStyle = 'rgba(8,10,12,0.92)';
+    ctx.beginPath(); ctx.rect(0, 0, FW, FH);
+    if (ctx.roundRect) ctx.roundRect(10, 8, FW - 20, FH - 16, 34); else ctx.rect(10, 8, FW - 20, FH - 16);
+    ctx.fill('evenodd');
+    ctx.strokeStyle = 'rgba(120,140,150,0.35)'; ctx.lineWidth = 1;
+    ctx.beginPath(); if (ctx.roundRect) ctx.roundRect(10.5, 8.5, FW - 21, FH - 17, 34); else ctx.rect(10.5, 8.5, FW - 21, FH - 17); ctx.stroke();
+    ctx.fillStyle = 'rgba(200,230,255,0.05)'; ctx.beginPath(); ctx.ellipse(70, 34, 40, 10, -0.3, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+  /** Struts and dash for the skiff and ships without a modeled cockpit. */
+  function cockpitFrame(ctx, kind) {
+    ctx.fillStyle = 'rgba(30,32,36,0.95)';
+    if (kind === 'skiff') {
+      ctx.beginPath(); ctx.moveTo(0, 180); ctx.lineTo(0, 150); ctx.lineTo(90, 142); ctx.lineTo(160, 146); ctx.lineTo(230, 142); ctx.lineTo(320, 150); ctx.lineTo(320, 180); ctx.fill();
+      ctx.fillRect(0, 0, 320, 8);
+      ctx.beginPath(); ctx.moveTo(0, 8); ctx.lineTo(30, 8); ctx.lineTo(8, 150); ctx.lineTo(0, 150); ctx.fill();
+      ctx.beginPath(); ctx.moveTo(320, 8); ctx.lineTo(290, 8); ctx.lineTo(312, 150); ctx.lineTo(320, 150); ctx.fill();
+    } else {
+      ctx.fillRect(0, 150, 320, 30); ctx.fillRect(0, 0, 320, 14); ctx.fillRect(0, 0, 14, 180); ctx.fillRect(306, 0, 14, 180);
+      ctx.fillStyle = 'rgba(60,64,70,0.95)'; ctx.fillRect(110, 150, 100, 4);
+    }
+  }
+
+  // ───────── keys and the mouse ─────────
+  const cur = () => session && flying && session[flying];
+  // ───────── commands: the keys and the controller both come here ─────────
+  // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
+  // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
+  // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
+  const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
+  function onKey(k, shift = false) {
+    if (flying === 'controls') { if (controlsInput(ctlUi, now(), k, shift) === 'close') flying = 'pause'; return; }
+    if (flying === 'pause') return pauseKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
+    const c = cur();
+    if (!c) return;
+    if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter', 't', 'h'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = keyCmd(c, k, shift); if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
+    if (panel && panel.kind === 'galaxy' && panel.search) return searchKey(k);
+    if (panel && panel.kind === 'galaxy' && k === '/') return openSearch();
+    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'n', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
+    if (panel && panel.kind !== 'galaxy') {
+      const kk = panel.kind === 'map' && k === ' ' ? ' ' : PANEL_ALIAS[k] || k; // (Space zooms the system map in)
+      if (panel.kind === 'map' && !panel.focus && shift && k.startsWith('Arrow')) return; // (held: Shift and the arrows move the chart)
+      if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (k === '4' && panel.kind === 'ship')) return panelKey(kk);
+      if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_', 'v'].includes(k)) return panelKey(k);
+      // B bookmarks on a system map; Shift+B on the navigation list (B alone still requests docking)
+      if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
+    }
+    if (c.kind === 'suit' && keyNames(k, shift).some((n) => keyActions('suit', n).includes('suit.jump'))) { pending.hop = true; return; }
+    const cmd = keyCmd(c, k, shift);
+    if (cmd) command(cmd);
+  }
+  /** What a key does where you are, through its bindings (controls.js): the first of its names that's bound (Shift+J, then J). */
+  function keyCmd(c, k, shift) {
+    for (const n of keyNames(k, shift)) {
+      const ids = keyActions(placeOf(c), n).filter((id) => CMD_OF[id]);
+      if (ids.length) return CMD_OF[ids[0]];
+    }
+    return FIXED_KEYS[k] || null;
+  }
+  /** Pause the game from the seat (or anywhere): the pause screen, and back to where you were after. */
+  function pauseHere() { if (!game || !session) return; pauseFrom = flying; pauseSel = 0; flying = 'pause'; save(); }
+  /** One of the game's functions, whatever key or button asked for it. */
+  function command(cmd) {
+    const c = cur();
+    if (!c) return;
+    if (cmd.startsWith('todo:')) { const a = CONTROL_ACTIONS.find((x) => x.id === cmd.slice(5)); return say(`${a ? a.label.replace(/ \(not in the game yet\)$/, '') : cmd.slice(5)}: not in the game yet`, 2); }
+    const sc = session.scene, ship = c.kind === 'ship', vehicle = c.kind === 'skiff' || c.kind === 'rover';
+    switch (cmd) {
+      case 'nav': panel = { kind: 'nav', sel: 0, tab: 0 }; return;
+      case 'right': if (c.kind !== 'ship' && c.kind !== 'skiff' && c.kind !== 'rover') return say('The ship\'s panel is at its helm', 1.6); panel = { kind: 'ship', sel: 0, tab: 0 }; return;
+      case 'comms': panel = panel && panel.kind === 'comms' ? null : { kind: 'comms', sel: null }; return;
+      case 'role': if (c.kind !== 'ship' && c.kind !== 'rover') return say('The role panel is at the ship\'s helm', 1.6); panel = panel && panel.kind === 'role' ? null : { kind: 'role', sel: 0, tab: c.kind === 'rover' ? ROLE_TABS.indexOf('VEHICLES') : 0 }; return;
+      case 'fa':
+        if (!ship && c.kind !== 'skiff') return;
+        c.faOff = !c.faOff; sound.play('beep', { k: c.faOff ? 0.3 : 0.6 });
+        return say(c.faOff ? 'Flight assist off: nothing holds your speed or stops your turn' : 'Flight assist on', 2);
+      case 'lights':
+        if (c.kind === 'suit') return say('The suit\'s lamp is always on', 1.4);
+        c.lights = c.kind === 'rover' ? c.lights === false : !c.lights; sound.play('beep', { k: 0.5 });
+        return say(`${c.kind === 'rover' ? 'Headlights' : 'Ship lights'} ${c.lights !== false && (c.kind === 'rover' || c.lights) ? 'on' : 'off'}`, 1.4);
+      case 'heatsink': case 'chaff': case 'cell': case 'ecm': {
+        if (!ship || c.mode === 'docked' || c.mode === 'landed') return;
+        const kind = cmd === 'cell' ? 'cells' : cmd, U = UTIL[kind], n = kitFitted()[kind];
+        if (!n) return say(`No ${U.name.toLowerCase()} fitted (outfitting, a utility mount)`, 2);
+        if (kind === 'ecm') {
+          if (c.ecmReady > session.t) return say(`ECM recharging: ${Math.ceil(c.ecmReady - session.t)} s`, 1.2);
+          c.ecmReady = session.t + U.cool; c.flash = Math.max(c.flash || 0, 0.15);
+          let n2 = 0;
+          for (const f of session.fighters) if (hostileTo(f) && v3.len(v3.sub(W(f).p, W(c).p)) < ECM_RANGE) { f.lostUntil = session.t + ECM_LOST_S; f.ai.state = 'break'; f.ai.t = 0; n2++; }
+          if (session.interdict && c.mode === 'super' && !session.interdict.drop) { comm(session.interdict.name, 'What was that? I\'ve lost the tether!'); session.interdict = null; session.calm = 0; session.scT = 0; return say('ECM: the interdictor\'s pull broken', 3); }
+          sound.play('scIn', { k: 0.5 });
+          return say(n2 ? `ECM: ${n2} hostile${n2 > 1 ? 's' : ''} lost their lock` : 'ECM pulse', 1.8);
+        }
+        if (kind === 'cells' && (c.shield <= 0 || (c.off && c.off.shield) || c.silent)) return say('A shield cell needs the shields up', 1.8);
+        if (!useRound(c.ammo, kind)) return say(`${U.name}: empty. A port makes it up`, 2);
+        sound.play('beep', { k: 0.7 });
+        if (kind === 'heatsink') { c.heat = 0; c.sinkUntil = session.t + SINK_S; return say(`Heat sink launched (${c.ammo.heatsink} left)`, 1.6); }
+        if (kind === 'chaff') { c.chaffUntil = session.t + CHAFF_S; return say(`Chaff (${c.ammo.chaff} left)`, 1.6); }
+        c.cellUntil = session.t + CELL_S; return say(`Shield cell (${c.ammo.cells} left): the shields come up, the heat with them`, 2);
+      }
+      case 'silent':
+        if (!ship) return;
+        c.silent = !c.silent; sound.play('beep', { k: c.silent ? 0.3 : 0.6 });
+        return say(c.silent ? 'Silent running: no shields, the heat stays in, and you\'re hard to see' : 'Silent running off: the shields come back', 2.5);
+      case 'fss':
+        if (!ship) return say('The scanner is the ship\'s', 1.4);
+        if (c.mode !== 'normal' && c.mode !== 'super') return say('The scanner works in flight: in normal space or supercruise', 2);
+        panel = { kind: 'fss', tune: 0.5, res: null }; return;
+      case 'turretMode': return turretMode(1);
+      case 'groupNext': case 'groupPrev':
+        if (!ship) return;
+        session.fireGroup = session.fireGroup === 1 ? 0 : 1; sound.play('beep', { k: 0.5 });
+        return say(session.fireGroup === 1 ? (hasMiningLaser() ? 'Fire group B: the mining laser' : 'Fire group B: empty (no mining laser fitted)') : 'Fire group A: the lasers', 1.6);
+      case 'nv':
+        session.nv = !session.nv; sound.play('beep', { k: session.nv ? 0.7 : 0.4 });
+        return say(session.nv ? 'Night vision on' : 'Night vision off', 1.4);
+      case 'hatch':
+        if (!ship) return;
+        if (!c.hatch && c.mode === 'super') return say('Not in supercruise: the cargo scoop is for normal space', 1.8);
+        c.hatch = !c.hatch; sound.play('beep', { k: 0.5 });
+        return say(c.hatch ? 'Cargo scoop deployed: come in slow over what you want' : 'Cargo scoop retracted', 1.8);
+      case 'sysmap': panel = { kind: 'map', sel: 0 }; return;
+      case 'galaxy': panel = { kind: 'galaxy', sel: 0 }; return;
+      case 'jump':
+        if (!ship) return say('The skiff and the rover have no hyperspace drive', 2);
+        if (session.skiff || session.rover) return say(`Recall the ${session.skiff ? 'skiff' : 'rover'} before jumping`, 3);
+        pending.jump = true; return;
+      case 'sc': {
+        // Elite's combination: hyperspace when you're lined up with a jump target (or to cancel its charge), else supercruise
+        const jc = ship && c.jumpTo ? jumpCheck(sc, c) : null;
+        if (ship && (c.jcharge != null || (jc && jc.off <= JUMP_ALIGN && !jc.block && (c.mode === 'normal' || c.mode === 'super') && !session.skiff && !session.rover))) { pending.jump = true; return; }
+        pending.sc = true; return;
+      }
+      case 'sconly': pending.sc = true; return;
+      case 'start':
+        if (session.at && ship) { const ready = profile.missions.some((m) => m.ready === session.at); panel = { kind: 'services', tab: ready ? TABS.indexOf('HAND IN') : 0, sel: 0, focus: ready ? 'list' : 'menu' }; return; }
+        if (game) return pauseHere();
+        return say(ship ? 'Services are for when you are docked or down on a pad' : 'Services are aboard the ship', 2);
+      case 'pause': return pauseHere();
+      case 'aboard': { const h = nearHome(c); if (h.ok) comeAboard(); else say(`The hatch is ${Math.round(h.d)} m away: walk back to it`, 2.5); return; }
+      case 'leave': {
+        if (c.kind === 'suit') return command('aboard');
+        if (flying === 'ship' && !survey()) {
+          // up out of the seat, into its few rooms; in flight it holds its course
+          flying = null; session.look = null; panel = null; enterInterior('seat'); save();
+          walk.say(c.mode === 'docked' || c.mode === 'landed' ? `You get up from the seat. The airlock is ${shipType().id === 'linnet' ? 'just behind you' : shipType().id === 'latchwing' ? 'at the stern, through engineering and the pressure hatch' : 'aft, to port'}` : 'You leave the seat. The ship holds its course', 3);
+          return;
+        }
+        if (flying === 'ship') { flying = null; session.look = null; seatWalker(); save(); walk.say('You leave the helm. The ship holds its course', 3); return; }
+        const h = nearHome(c);
+        if (h.ok) return stow(flying);
+        return say(`Take ${c.kind === 'skiff' ? 'the skiff back under the ship\'s bay' : 'the rover back to the ship\'s lift'} first (${Math.round(h.d)} m away)`, 3);
+      }
+      case 'stop': c.throttle = 0; session.setThr = 0; return;
+      case 'gear': pending.gear = true; return;
+      case 'launch':
+        // the one way off a pad or the ground: the throttle and the thrusters do nothing while you're down
+        if (c.mode !== 'docked' && c.mode !== 'landed') return say(c.kind === 'skiff' ? 'Already flying' : 'Already flying: launch is for leaving a pad or the ground', 1.6);
+        pending.launch = true; return;
+      case 'boost': pending.boost = true; return;
+      case 'dock': {
+        if (vehicle) {
+          const h = nearHome(c);
+          if (h.ok) stow(flying);
+          else if (c.kind === 'rover' && h.d > RECALL_M) recallShip(c, h.d);
+          else say(h.d < 120 ? `Slower, and closer: ${Math.round(h.d)} m, ${h.rv.toFixed(1)} m/s` : `The ship is ${Math.round(h.d)} m away`, 2);
+          return;
+        }
+        if (!ship) return;
+        if (session.apWas) return cancelAp('as asked');
+        if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
+        c.apOff = false;
+        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t));
+        say(r, 4);
+        const who = baseNear(sc, c);
+        comm(who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
+        return;
+      }
+      case 'dockpc':
+        if (!ship) return;
+        if (session.apWas) return cancelAp('as asked');
+        if (c.apOff && c.dock && profile.dockComputer !== false) { c.apOff = false; comm('Docking computer', 'Engaged again. Taking you in.'); return; }
+        profile.dockComputer = profile.dockComputer === false; if (!profile.dockComputer) c.undock = false; save();
+        return say(`Docking computer ${profile.dockComputer ? 'on: it takes you in once you have a pad, and out on launch' : 'off: you fly it in yourself'}`, 3);
+      case 'threat': {
+        const me = W(c).p;
+        let best = null, bd = Infinity;
+        for (const f of session.fighters) { if (!lockable(f.id)) continue; const d = v3.len(v3.sub(W(f).p, me)) * (hostileTo(f) ? 0.2 : 1); if (d < bd) { bd = d; best = f; } }
+        return best ? setTarget(best.id) : say('No ships in range', 1.5);
+      }
+      case 'hostile': case 'hostilePrev': {
+        const list = session.fighters.filter((f) => !f.dead && hostileTo(f) && lockable(f.id)).map((f) => f.id);
+        if (!list.length) return say('No hostiles in range', 1.5);
+        const i = list.indexOf(session.target);
+        return setTarget(list[cmd === 'hostile' ? (i + 1) % list.length : (i < 0 ? list.length - 1 : (i + list.length - 1) % list.length)]);
+      }
+      case 'routeNext': {
+        const R = session.route;
+        if (!R) return say('No route plotted (the galaxy map)', 1.6);
+        const n = R.stops.findIndex((x) => x.id === sc.sys.id) + 1;
+        if (n >= R.stops.length) return say('The route ends here', 1.4);
+        routeNext(n);
+        return say(`Next on the route: ${R.stops[n].name}`, 1.6);
+      }
+      case 'rotcorr': c.rotCorr = c.rotCorr === false; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4);
+      case 'hardpoints':
+        if (!ship) return;
+        // in supercruise, as in Elite: putting them out drops you out of it, and out they come in normal space
+        if (c.mode === 'super') { pending.sc = true; session.deployOnDrop = true; return say('Hardpoints deploying: dropping out of supercruise', 2); }
+        if (c.mode !== 'normal') return say('The hardpoints come out in flight', 1.4);
+        session.hardpoints = !session.hardpoints; sound.play('gear', { k: 0.5 });
+        return say(`Hardpoints ${session.hardpoints ? 'deploying' : 'retracting'}`, 1.4);
+      case 'next': return cycleTarget(1);
+      case 'prev': return cycleTarget(-1);
+      case 'ahead': return targetAhead();
+      case 'orbits': showOrbits = !showOrbits; return say(`Orbit and gravity well lines ${showOrbits ? 'on' : 'off'}`, 1.4);
+      case 'view': { const v = session.views; v[flying] = flying === 'ship' ? (v.ship === 'bridge' ? 'chase' : 'bridge') : v[flying] === 'chase' ? 'cockpit' : 'chase'; return say(`View: ${v[flying]}`, 1.2); }
+      case 'help': helpUntil = now() < helpUntil ? 0 : now() + 12; return;
+      case 'look': {
+        // free look: the right stick (or the mouse) turns your head, not the ship; again, and you look ahead
+        const on = !(session.look && session.look.on);
+        session.look = { on, yaw: 0, pitch: 0 };
+        return say(on ? 'Free look: the right stick (or the mouse) turns your head. Again to look ahead' : 'Looking ahead', 2);
+      }
+      case 'alt': session.altFlight = !session.altFlight; return say(session.altFlight ? 'Left stick: thrust sideways and up, down' : 'Left stick: roll and throttle', 1.6);
+      case 'radarUp': case 'radarDown': session.radarK = Math.max(0.25, Math.min(4, (session.radarK || 1) * (cmd === 'radarUp' ? 2 : 0.5))); return say(`Scanner range ${Math.round(8 * session.radarK)} km`, 1.2);
+      case 'pipSys': case 'pipEng': case 'pipWep':
+        if (!ship && c.kind !== 'rover') return;
+        if (c.kind === 'rover' && cmd === 'pipWep') return say(`The ${BEETLE_NAME} has no weapons yet: its power is for the engines and the thrusters`, 2);
+        addPip(c, { pipSys: 0, pipEng: 1, pipWep: 2 }[cmd]); sound.play('beep', { k: 0.5 }); return;
+      case 'pipReset': if (!ship && c.kind !== 'rover') return; c.pips = [4, 4, 4]; sound.play('beep', { k: 0.5 }); return;
+      case 'assist':
+        // the rover's drive assist (craft.js drive): on, let go of the throttle and it holds the speed it had; off (as
+        // it starts), let go and it slows to a stop
+        if (c.kind !== 'rover') return;
+        c.assist = c.assist !== true; sound.play('beep', { k: 0.5 });
+        return say(c.assist ? 'Drive assist on: let go of the throttle and it holds its speed, up hill and down; brake to stop' : 'Drive assist off: let go of the throttle and it slows to a stop', 2.5);
+      case 'notYet': return say('Not in the game yet: the Beetle has no turret, guns or scoop', 1.6);
+      case 'probe': {
+        // a surface mapping probe at the world targeted (probes.js): down the nose, from within reach of it, once it's resolved
+        if (!ship) return;
+        if (c.mode !== 'normal' && c.mode !== 'super') return say('Probes go out in flight', 1.4);
+        const sc = session.scene, b = session.target && sc.byId[session.target];
+        if (!b || b.kind === 'star') return say('Target a world to map it with probes', 1.6);
+        const lvl = ((chartOf(profile, session.systemId) || { bodies: {} }).bodies[b.id]) || 0;
+        if (lvl < 1) return say(`Resolve ${b.name} with the scanner first ('), then probe it`, 2.2);
+        if (lvl >= 2) return say(`${b.name} is mapped already`, 1.6);
+        const w = W(c), d = v3.len(v3.sub(b.c, w.p));
+        if (d > probeRange(b.R)) return say(`Too far to probe ${b.name}: come within ${fmtDist(probeRange(b.R) - b.R)} of it`, 2.2);
+        const sp = probeSpeed(d - b.R), own = c.mode === 'super' ? v3.mul(c.f, c.sc || 0) : c.v || [0, 0, 0];
+        session.probes = session.probes || [];
+        session.probes.push({ fr: { ...c.fr }, p: fromWorld(sc, c.fr, w.p), v: v3.add(own, dirFromWorld(sc, c.fr, v3.mul(w.f, sp))), body: b.id, left: d + b.R * 2 });
+        // (the face you fire at: the half of it toward you as you began, in its own frame)
+        const M = (session.mapRuns = session.mapRuns || {})[b.id] || (session.mapRuns[b.id] = { fired: 0, impacts: [], view: toBody(b, v3.norm(v3.sub(w.p, b.c))), face: probeFace(b.R, d) });
+        M.fired++;
+        sound.play('beep', { k: 0.5 });
+        return;
+      }
+      case 'roverOut': {
+        // the Beetle out (or back) from wherever you are aboard: the lift does it, you take the wheel
+        if (!survey() && !shipType().roverAt) return say('No rover in this ship', 1.6);
+        if (session.rover && flying === 'rover') return say(`You're driving it: take it to the lift (${promptOf('rover.stow', 'B')} far off calls the ship to you)`, 2.5);
+        if (session.rover) { stow('rover'); return say(`The ${BEETLE_NAME} drives itself home and up its lift`, 3); }
+        if (session.ship.mode !== 'landed' || session.ship.fr.kind !== 'spin') return say(`Land on a world to deploy the ${BEETLE_NAME}`, 2);
+        session.roverFromHelm = flying === 'ship'; // (stowed again, you're back at the helm)
+        return boardRover();
+      }
+      case 'roverUtility': {
+        if (c.kind !== 'rover') return;
+        if (!roverLift(c).canSwap) return say('Stop within 12 m of the lift to swap the roof kit', 2.5);
+        const fit = roverUtility(c.roverUtility) === 'survey' ? 'worklight' : 'survey';
+        c.roverUtility = session.ship.roverUtility = fit;
+        sound.play('clamp');
+        save();
+        return say(`Roof kit fitted: ${ROVER_UTILITIES[fit]}`, 2.5);
+      }
+      case 'brake': if (c.kind === 'rover') { c.handbrake = !c.handbrake; say(c.handbrake ? 'Handbrake on' : 'Handbrake off', 1.2); } return;
+      default:
+    }
+  }
+  const hostileTo = (f) => f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) || (f.role === 'combatant' && ((session.czSide && f.side !== session.czSide) || f.lastBy === session.ship));
+  window.addEventListener('keydown', (e) => {
+    if (!flying || e.ctrlKey || e.altKey || e.metaKey) return;
+    const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    if ([' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Backspace'].includes(k)) e.preventDefault();
+    if (e.repeat && !(panel && ['ArrowUp', 'ArrowDown'].includes(k))) return;
+    keys.add(k);
+    onKey(k, e.shiftKey);
+  });
+  window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); });
+  window.addEventListener('blur', () => keys.clear());
+  const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
+  window.addEventListener('mousemove', (e) => {
+    if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; if (!e.buttons) hoverAt(q); }
+    // dragging the UI size slider in the options
+    if (flying === 'options' && optDrag && optionBoxes[0] && optionBoxes[0].slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = optionBoxes[0].slider; setUiSize(UI_MIN + Math.max(0, Math.min(1, (px - t0) / (t1 - t0))) * (UI_MAX - UI_MIN)); return; }
+    if (flying && panel && panel.kind === 'map' && panel.cdrag && !panel.focus) {
+      const q = UI.pointerUi(e, canvas.getBoundingClientRect()), d = panel.cdrag, dx = q.x - d.ux, dy = q.y - d.uy;
+      d.ux = q.x; d.uy = q.y; d.moved += Math.abs(dx) + Math.abs(dy);
+      if (d.moved >= 3 && mapView() === '3d' && panel.o3) { panel.o3.yaw -= dx * 0.02; panel.o3.pitch = Math.max(-1.45, Math.min(1.45, panel.o3.pitch + dy * 0.02)); }
+      else if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; }
+      return;
+    }
+    if (flying && panel && panel.kind === 'map' && panel.fdrag && panel.focus) {
+      const dx = e.clientX - panel.fdrag.x, dy = e.clientY - panel.fdrag.y;
+      panel.fdrag.x = e.clientX; panel.fdrag.y = e.clientY; panel.fdrag.moved += Math.abs(dx) + Math.abs(dy);
+      panel.focus.yaw -= dx * 0.01;
+      panel.focus.pitch = Math.max(-1.45, Math.min(1.45, panel.focus.pitch + dy * 0.01));
+      return;
+    }
+    if (flying && panel && panel.kind === 'galaxy' && panel.drag && panel.cam) {
+      const locked = document.pointerLockElement === canvas, dx = locked ? e.movementX : e.clientX - panel.drag.x, dy = locked ? e.movementY : e.clientY - panel.drag.y;
+      panel.drag.x = e.clientX; panel.drag.y = e.clientY; panel.drag.moved += Math.abs(dx) + Math.abs(dy);
+      panel.cam.yaw -= dx * 0.008;
+      panel.cam.pitch = Math.max(-1.45, Math.min(1.45, panel.cam.pitch + dy * 0.008 * (controls.invertFly ? -1 : 1)));
+      return;
+    }
+    if (!flying || (panel && panel.kind !== 'nav')) return;
+    if (flying === 'suit') { if (document.pointerLockElement === canvas) { look.dx += e.movementX; look.dy += e.movementY; } else if (drag) { look.dx += (e.clientX - drag[0]) * 1.4; look.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
+    const iy = (flying === 'suit' ? controls.invertWalk : controls.invertFly) ? -1 : 1;
+    if (document.pointerLockElement === canvas) nudge(e.movementX * 0.006, -e.movementY * 0.006 * iy);
+    else if (drag) { nudge((e.clientX - drag[0]) * 0.008, -(e.clientY - drag[1]) * 0.008 * iy); drag = [e.clientX, e.clientY]; }
+  });
+  window.addEventListener('mouseup', () => { mouseDown = false; });
+  canvas.addEventListener('contextmenu', (e) => { if (flying) e.preventDefault(); });
+  canvas.addEventListener('pointerdown', (e) => {
+    if (!flying) return;
+    if (flying === 'pause' || flying === 'options') {
+      const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+      const boxes = flying === 'pause' ? pauseBoxes : optionBoxes;
+      const i = boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
+      if (i >= 0) sound.play('ui');
+      if (i >= 0 && flying === 'pause') { pauseSel = i; pauseKey('Enter'); }
+      else if (i >= 0) { optSel = i; const b = boxes[i]; if (b.slider) { setUiSize(UI_MIN + ((x - b.slider[0]) / (b.slider[1] - b.slider[0])) * (UI_MAX - UI_MIN)); optDrag = true; } else optionsKey('Enter'); }
+      return;
+    }
+    if (flying === 'controls') { if (e.button === 0) clickAt(UI.pointerUi(e, canvas.getBoundingClientRect())); return; }
+    if (e.button === 0 && panel && pointerFree() && clickAt(UI.pointerUi(e, canvas.getBoundingClientRect()))) return;
+    if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
+    if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
+    if (panel && panel.kind === 'galaxy' && e.button === 0) {
+      const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect()); // (the maps are laid out on the whole layer)
+      panel.mouseHeld = true;
+      if (x < UI.UW - 106 || document.pointerLockElement === canvas) {
+        // pressed on the picked star (or, the pointer captured, with it in the middle): held, its route
+        const at = document.pointerLockElement === canvas ? ((panel.gal && panel.gal.center) || [106, 96]) : [x, y], s = starAt(at[0], at[1]);
+        if (s && s.id === panel.selId) { startHold(s, 'mouse'); return; }
+      }
+      const se = panel.search && panel.gal && panel.gal.search;
+      if (se && se.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
+        const b = se.boxes.find((o) => y >= o.y0 && y < o.y1);
+        if (b) searchPick(panel.search.results[b.i]);
+        return;
+      }
+      const rs = panel.rs && panel.gal && panel.gal.rs;
+      if (rs && rs.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
+        const b = rs.boxes.find((o) => y >= o.y0 && y < o.y1);
+        if (b) sound.play('ui');
+        if (b && b.track) {
+          // a click on the max jump slider: set where it lands
+          panel.rsSel = b.i;
+          const R = routeSet(), full = jumpRange(), k = Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0)));
+          R.maxJump = Math.round(full * (0.25 + 0.75 * k)); if (R.maxJump >= full) R.maxJump = null;
+          R.mode = 'fastest'; profile.routeSet = R; panel.preview = null; filterChanged();
+        } else if (b) { panel.rsSel = b.i; routeRow(b.i); }
+        return;
+      }
+      const fp = panel.fp && panel.gal && panel.gal.fp;
+      if (fp && fp.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
+        const b = fp.boxes.find((o) => y >= o.y0 && y < o.y1);
+        if (b) {
+          sound.play('ui');
+          const row = FILTER_ROWS[b.i], F = mapFilter();
+          panel.fpSel = b.i;
+          if (row.kind === 'slider' && b.track && y >= b.track.y - 3) { F[row.id] = Math.round(Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) * (POP_STEPS.length - 1)); stepRow(F, row, 0); }
+          else if (row.kind !== 'slider') toggleRow(F, row);
+          filterChanged();
+        }
+        return;
+      }
+      panel.drag = { x: e.clientX, y: e.clientY, moved: 0, locked: document.pointerLockElement === canvas }; return;
+    }
+    if (panel && panel.kind === 'map' && panel.focus) {
+      // a world in focus: drag to turn it; a click on a moon, its station or a settlement targets it
+      const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+      panel.fdrag = { x: e.clientX, y: e.clientY, moved: 0, ux: x, uy: y };
+      return;
+    }
+    if (panel && panel.kind === 'map' && panel.items) {
+      // a drag moves the chart about; a click (on letting go, not having moved) picks what's nearest, again targets it
+      const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+      panel.cdrag = { ux: x, uy: y, x0: x, y0: y, moved: 0 };
+      return;
+    }
+    if (e.pointerType === 'mouse') drag = [e.clientX, e.clientY];
+  });
+  window.addEventListener('pointerup', (e) => {
+    drag = null; optDrag = false;
+    if (panel) panel.mouseHeld = false;
+    if (panel && panel.kind === 'map' && panel.cdrag) {
+      const d = panel.cdrag; panel.cdrag = null;
+      if (d.moved < 3 && panel.items && !panel.focus) {
+        let best = -1, bd = 8;
+        panel.items.forEach((it, i) => { if (!it.at) return; const dd = Math.hypot(it.at[0] - d.x0, it.at[1] - d.y0); if (dd < bd) { bd = dd; best = i; } });
+        if (best >= 0) sound.play('ui');
+        if (best >= 0) { if (panel.sel === best && !(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(panel.items[best].id); panel.sel = best; }
+      }
+    }
+    if (panel && panel.kind === 'map' && panel.fdrag) {
+      const d = panel.fdrag; panel.fdrag = null;
+      if (d.moved < 4 && panel.focus) {
+        // a click on something round the world picks it (the selector goes to it); on the pick again, targets it
+        let best = null, bd = 9;
+        for (const th of panel.things || []) { if (th.hidden || th.kind === 'world') continue; const dd = Math.hypot(th.at[0] - d.ux, th.at[1] - d.uy); if (dd < bd) { bd = dd; best = th; } }
+        if (!best) best = (panel.things || []).find((th) => th.kind === 'world');
+        if (best) sound.play('ui');
+        if (best && best.id === panel.focus.pick) { if (!(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(best.id); }
+        else if (best) { panel.focus.pick = best.id; panel.focus.seek = false; }
+      }
+    }
+    if (panel && panel.kind === 'galaxy' && panel.drag) {
+      const d = panel.drag; panel.drag = null;
+      if (d.moved < 4) sound.play('ui');
+      if (d.moved < 4) { if (d.locked) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'mouse'); else { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mapPick(q.x, q.y, 'mouse'); } }
+    }
+  });
+  canvas.addEventListener('wheel', (e) => {
+    if (flying && panel && panel.kind === 'map') {
+      // the system map: in toward the world under the pointer (or the pick), and back out
+      e.preventDefault();
+      const now2 = performance.now();
+      if (now2 - (panel.wheelAt || 0) < 120) return;
+      panel.wheelAt = now2;
+      if (!panel.focus) {
+        // the chart (or the orrery) zooms about the pointer; zoomed all the way in, on in to the world under it
+        const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
+        let under = null, bd = 10;
+        (panel.items || []).forEach((it) => { if (!it.at) return; const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd + (it.r || 0)) { bd = d; under = it; } });
+        if (under && e.deltaY < 0) panel.sel = panel.items.indexOf(under);
+        mapZoom(e.deltaY < 0 ? 1.25 : 0.8, [x, y], under);
+      } else panelKey(e.deltaY < 0 ? '+' : '-');
+      return;
+    }
+    if (!flying || !panel || panel.kind !== 'galaxy' || !panel.cam) return;
+    e.preventDefault();
+    panel.cam.dist = Math.max(3, Math.min(MAP_FAR, panel.cam.dist * Math.exp(e.deltaY * 0.0015))); panel.cam.distTarget = null;
+  }, { passive: false });
+
+  return {
+    get session() { return session; },
+    get flying() { return flying; },
+    get panel() { return panel; },
+    start, end, resume, saveGame, takeHelm, game,
+    /** Called when the pause screen hands over to the cameras. */
+    set onCameras(fn) { onCameras = fn; },
+    /** For testing: credits up to at least n (never fewer than you have), saved at once. */
+    grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
+    pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
+    sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
+    goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
+    /** For tests and the tester: fly a craft by hand. */
+    keys, stick,
+  };
+}
+
+export { rankOf, relief, altitude };

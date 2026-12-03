@@ -1,0 +1,755 @@
+// Flying the ship, the skiff and the rover in the system. Each craft lives in
+// the frame of whatever dominates its space: free space round the star; a
+// planet's frame (moving with it round the star), turning with its ground
+// once you're within a few radii so the surface holds still under you; or the
+// station's turning frame once you're through its slot. Normal space is six
+// axes with flight assist: the throttle sets a speed and the thrusters hold
+// it (they hold you up against a world's gravity too). Supercruise is a
+// different animal: always moving, its speed limited by how deep you are in a
+// gravity well, building and falling away exponentially, and the ship turns
+// like a liner. The frame-shift drive charges before it takes you in;
+// dropping out near the station leaves you a few km off its slot.
+// Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
+// with u = f × r, the same basis the cameras use. Pure: no DOM.
+import { DEEP_KM } from '../../src/flight/atmosphere.js';
+import { STATION_TYPES } from '../../src/flight/stationtypes.js';
+import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from '../../src/flight/world3d.js';
+/** A craft's size class (the pads it can use), from its hull's footprint. */
+export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
+
+export const C_KMS = 299792.458;
+// box: half extents (m) along fore, starboard, up; boxC: the box's center off the craft's origin (m);
+// clear: how high the origin sits over the ground on its gear or wheels (km)
+export const SPEC = {
+  ship: { vmax: 0.26, boost: 0.46, rev: 0.1, accel: 0.045, lat: 0.06, rates: [0.75, 0.4, 1.3], sc: true, box: [70.5, 31, 13.7], boxC: [3, 0, 3.9], clear: 0.0098, name: 'the ship' },
+  skiff: { vmax: 0.12, boost: 0.18, rev: 0.04, accel: 0.06, lat: 0.04, rates: [1.3, 0.9, 2.0], sc: false, box: [4, 3.2, 1.15], boxC: [0, 0, 0], clear: 0.00155, name: 'the skiff' },
+  rover: { vmax: 0.025, rev: 0.008, accel: 0.006, turn: 0.7, box: [3.45, 2.05, 2.22], boxC: [-0.15, 0, 0.92], clear: 0.0013, name: 'the Trailglass Beetle' }, // (the Beetle: models.js beetleMesh)
+  suit: { vmax: 0.0016, run: 0.0042, box: [0.3, 0.3, 0.9], boxC: [0, 0, 0], clear: 0, name: 'your suit' },
+};
+export const CHARGE_S = 4;
+export const FUEL_CHARGE = 0.004; // of a tank, to charge the frame-shift drive
+export const FUEL_SC = 0.0001; // of a tank a second in supercruise: nearly three hours on a full tank (the jumps are what drink it)
+export const MASS_LOCK_KM = 5;
+export const TANK_T = 64; // the ship's tank, as the voyage's own (t)
+export const JUMP_RANGE_LY = 36;
+export const JUMP_CHARGE_S = 6;
+export const HYPER_S = 10;
+/** Fuel (of a tank) a hyperspace jump of d ly takes: the drive's own curve, 8 t at full range. */
+export const jumpFuel = (d) => (8 * Math.min(1, d / JUMP_RANGE_LY) ** 2.45) / TANK_T;
+// scooping: in the zone round a scoopable star (3.5 radii in), fuel comes in faster the deeper you go, and so does the heat
+const SCOOP_OUT = 3.5, SCOOP_IN = 1.3, SCOOP_MAX = 0.012, HEAT_IN = 0.055, COOL = 0.03;
+export const DROP_KM = 25; // near the station at under this distance and SAFE_DROP_KMS: a safe drop, where you are
+export const SAFE_DROP_KMS = 12;
+/** The nearest a safe drop leaves you (km): clear of the station's structure, however it's built. */
+export const safeDropMin = (st) => Math.max(4, stationReach(st) + 1.5);
+
+const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; };
+
+/** A craft at a frame position and attitude. */
+// ───────── lining up a jump ─────────
+/** How near the nose must point at the jump star to start the charge (rad, about 7°), and to keep it (12°). */
+export const JUMP_ALIGN = 0.12, JUMP_HOLD = 0.21;
+/** Which way a star lies from a system, as the sky draws it: a unit vector in the system's frame. */
+export function jumpDir(fromPos, toPos) { return v3.norm(v3.sub(toPos, fromPos)); }
+/** The first thing on the line from P out toward a jump star: a world or the star ({ name, id, t km }), or the station; null if clear. */
+export function jumpBlock(scene, P, dir) {
+  let best = null;
+  const hit = (c, R, name, id) => { const d = v3.sub(c, P), t = v3.dot(d, dir); if (t > 0 && v3.len(v3.sub(d, v3.mul(dir, t))) < R && (!best || t < best.t)) best = { name, id, t }; };
+  for (const b of scene.bodies) hit(b.c, b.R * 1.001, b.name, b.id);
+  if (scene.station) hit(scene.station.c, Math.max((STATION.R * 1.6) / 1000, stationReach(scene.station)), scene.station.name, 'station');
+  return best;
+}
+/** How far a station's structure reaches from its middle (km). */
+const stationReach = (st) => (STATION_TYPES[st.type] || STATION_TYPES.drum).reach;
+/** For a craft with a jump target: how far its nose is off the star (rad), and what's in the way. Null with no target (or no way to it known). */
+export function jumpCheck(scene, c) {
+  if (!c.jumpTo || !c.jumpTo.dir) return null;
+  const w = worldOf(scene, c), dir = c.jumpTo.dir;
+  return { off: Math.acos(Math.max(-1, Math.min(1, v3.dot(w.f, dir)))), block: jumpBlock(scene, w.p, dir), dir };
+}
+
+/**
+ * The power distributor [systems, engines, weapons], kept in half pips (12 in all, at most 8 to one) but moved a
+ * whole pip at a time: a pip to one comes from whichever of the others has most; of two with the same, the one
+ * that was given a pip first (longest ago). c.pipAt: when each was last given one (a count).
+ */
+export function addPip(c, i) {
+  let P = (c.pips || [4, 4, 4]).slice();
+  if (P.some((v) => v % 2)) P = [4, 4, 4]; // (half pips from before: balanced again)
+  if (P[i] >= 8) { c.pips = P; return P; }
+  const at = c.pipAt || [0, 0, 0];
+  const from = [0, 1, 2].filter((j) => j !== i && P[j] >= 2).sort((a, b) => P[b] - P[a] || at[a] - at[b] || a - b)[0];
+  if (from == null) { c.pips = P; return P; }
+  P[from] -= 2; P[i] += 2;
+  c.pipSeq = (c.pipSeq || 0) + 1;
+  c.pipAt = at.slice(); c.pipAt[i] = c.pipSeq;
+  c.pips = P;
+  return P;
+}
+
+/** A boost lasts BOOST_S seconds and takes BOOST_COOL more to recharge. */
+export const BOOST_S = 3, BOOST_COOL = 3;
+
+export function makeCraft(kind, pos, f = [1, 0, 0], u = [0, 0, 1], fr = { kind: 'star' }) {
+  const b = ortho(f, u);
+  return { kind, spec: SPEC[kind], fr, p: pos.slice(), v: [0, 0, 0], f: b.f, r: b.r, u: b.u, rot: [0, 0, 0], throttle: 0, mode: kind === 'rover' ? 'ground' : 'normal', sc: 0, charge: 0, gear: kind !== 'ship', boostT: 0, dock: null, msg: null, msgT: 0, shake: 0, flash: 0, speedRover: 0 };
+}
+
+// ───────── frames ─────────
+/** Frame → world: a point, and a direction. */
+export function toWorld(scene, fr, p) {
+  if (fr.kind === 'star') return p.slice();
+  if (fr.kind === 'station') { const s = stationFrame(scene.station, scene.t); return v3.add(s.c, v3.add(v3.add(v3.mul(s.f, p[0]), v3.mul(s.r, p[1])), v3.mul(s.u, p[2]))); }
+  const b = scene.byId[fr.id];
+  return v3.add(b.c, fr.kind === 'spin' ? rotate(p, b.axis, b.spin) : p);
+}
+export function dirToWorld(scene, fr, d) {
+  if (fr.kind === 'star' || fr.kind === 'body') return d.slice();
+  if (fr.kind === 'station') { const s = stationFrame(scene.station, scene.t); return v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2])); }
+  const b = scene.byId[fr.id];
+  return rotate(d, b.axis, b.spin);
+}
+export function fromWorld(scene, fr, p) {
+  if (fr.kind === 'star') return p.slice();
+  if (fr.kind === 'station') { const s = stationFrame(scene.station, scene.t); const d = v3.sub(p, s.c); return [v3.dot(d, s.f), v3.dot(d, s.r), v3.dot(d, s.u)]; }
+  const b = scene.byId[fr.id], d = v3.sub(p, b.c);
+  return fr.kind === 'spin' ? rotate(d, b.axis, -b.spin) : d;
+}
+export function dirFromWorld(scene, fr, d) {
+  if (fr.kind === 'star' || fr.kind === 'body') return d.slice();
+  if (fr.kind === 'station') { const s = stationFrame(scene.station, scene.t); return [v3.dot(d, s.f), v3.dot(d, s.r), v3.dot(d, s.u)]; }
+  const b = scene.byId[fr.id];
+  return rotate(d, b.axis, -b.spin);
+}
+const sameFrame = (a, b) => a.kind === b.kind && a.id === b.id;
+
+/** Move a craft into another frame, keeping where it is and which way it points. */
+export function rehome(scene, c, fr) {
+  if (sameFrame(c.fr, fr)) return;
+  const P = toWorld(scene, c.fr, c.p), V = dirToWorld(scene, c.fr, c.v), F = dirToWorld(scene, c.fr, c.f), U = dirToWorld(scene, c.fr, c.u);
+  c.fr = fr;
+  c.p = fromWorld(scene, fr, P); c.v = dirFromWorld(scene, fr, V);
+  const b = ortho(dirFromWorld(scene, fr, F), dirFromWorld(scene, fr, U));
+  c.f = b.f; c.r = b.r; c.u = b.u;
+}
+
+/**
+ * Which frame a craft should be in: the station's inside it; near the station,
+ * its host world's (where the station holds still); near a world's ground,
+ * turning with it; near a world, moving with it; else the star's.
+ */
+function frameFor(scene, c, W) {
+  if (c.fr.kind === 'station') return c.fr; // left only by flying back out through the slot (stationContact)
+  return openFrame(scene, W);
+}
+/** The frame for a point outside the station: as frameFor, for a craft that isn't inside. */
+function openFrame(scene, W) {
+  const st = scene.station;
+  if (st && v3.len(v3.sub(W, st.c)) < 60) return { kind: 'body', id: st.host };
+  const near = nearestSurface(scene, W);
+  if (near.body && near.body.kind !== 'star') {
+    const d = near.d;
+    if (near.body.b?.authored === 'mavis' && d < near.body.R) return { kind: 'spin', id: near.body.id };
+    if (solid(near.body) && d < near.body.R * 0.5) return { kind: 'spin', id: near.body.id };
+    if (d < near.body.R * 40) return { kind: 'body', id: near.body.id };
+  }
+  return { kind: 'star' };
+}
+
+/** World-space position and attitude of a craft, for drawing. */
+export function worldOf(scene, c) {
+  return { p: toWorld(scene, c.fr, c.p), f: dirToWorld(scene, c.fr, c.f), r: dirToWorld(scene, c.fr, c.r), u: dirToWorld(scene, c.fr, c.u) };
+}
+
+/** A craft's altitude over the world it's turning with (km), the ground's up, and that world; null away from any ground. */
+export function altitude(scene, c) {
+  if (c.fr.kind !== 'spin') return null;
+  const body = scene.byId[c.fr.id], n = v3.norm(c.p);
+  return { body, n, alt: v3.len(c.p) - body.R - relief(body, n) - c.spec.clear, vs: v3.dot(c.v, n) };
+}
+
+const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; };
+export const turn = (c, axis, a) => { c.f = rotate(c.f, axis, a); c.r = rotate(c.r, axis, a); c.u = rotate(c.u, axis, a); const b = ortho(c.f, c.u); c.f = b.f; c.r = b.r; c.u = b.u; };
+
+/** The supercruise speed limit here (km/s): how deep in a gravity well, and how near the station. */
+export function wellLimit(scene, W) {
+  const near = nearestSurface(scene, W);
+  let lim = near.d / 4;
+  if (scene.station) lim = Math.min(lim, v3.len(v3.sub(W, scene.station.c)) / 3);
+  return Math.max(scFloor(scene, W), Math.min(2001 * C_KMS, lim));
+}
+/** The slowest supercruise goes here: 30 km/s in open space, less down a world's well or near the station, so you can come in close. */
+function scFloor(scene, W) {
+  const near = nearestSurface(scene, W), dst = scene.station ? v3.len(v3.sub(W, scene.station.c)) : Infinity;
+  return Math.min(30, Math.max(0.6, Math.min(near.d, dst) / 5));
+}
+/** The altitude supercruise needs over the nearest world: { body, alt (km), min (km), below }. */
+export function scCeiling(scene, W) {
+  const near = nearestSurface(scene, W);
+  if (!near.body) return { body: null, alt: Infinity, min: 0, below: false };
+  const min = dropAltitude(near.body) * 1.15;
+  return { body: near.body, alt: near.d, min, below: near.d < min };
+}
+/** How low over a world supercruise holds before it drops you (km). */
+export function dropAltitude(b) {
+  if (b.kind === 'star') return b.R * 0.3;
+  return solid(b) ? Math.max(6, b.R * 0.0015) : Math.max(60, b.R * 0.02);
+}
+
+/**
+ * One step. input: { pitch, yaw, roll (−1..1; pitch + nose up, yaw + to
+ * starboard, roll + starboard wing down), up, side (−1..1), boost, sc
+ * (toggle), gear (toggle), launch }. The throttle is the craft's own setting
+ * (c.throttle, −0.4..1). scene.t is the session time (s), for the station.
+ */
+export function flyStep(scene, c, input, dt) {
+  if (c.msgT > 0) c.msgT -= dt;
+  c.shake = Math.max(0, c.shake - dt);
+  c.flash = Math.max(0, c.flash - dt);
+  if (c.kind === 'rover') return drive(scene, c, input, dt);
+  if (c.kind === 'suit') return walkStep(scene, c, input, dt);
+  if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
+  const S = c.spec;
+  // ── the hyperspace drive: a target star, a longer charge, then away ──
+  if (input.jump && S.sc) {
+    const W0 = toWorld(scene, c.fr, c.p);
+    if (c.jcharge != null) { c.jcharge = null; say(c, 'Hyperspace jump cancelled', 1.5); }
+    else if (!c.jumpTo) say(c, 'No jump target: pick a star on the galaxy map (3)');
+    else if (c.mode !== 'normal' && c.mode !== 'super') say(c, c.mode === 'charging' ? 'The drive is charging for supercruise' : 'Not from here');
+    else if (c.fr.kind === 'station' || (scene.station && v3.len(v3.sub(W0, scene.station.c)) < MASS_LOCK_KM)) say(c, 'Mass locked: clear of the station first');
+    else if (c.gear) say(c, 'Raise the landing gear first (L)');
+    else if (c.fuel !== undefined && c.fuel < c.jumpTo.fuel) say(c, `Not enough fuel for ${c.jumpTo.name}: it takes ${Math.ceil(c.jumpTo.fuel * 100)}%`);
+    else {
+      // face the star, with nothing in the way
+      const jc = jumpCheck(scene, c);
+      if (jc && jc.off > JUMP_ALIGN) say(c, `Face ${c.jumpTo.name} to jump: ${Math.round((jc.off * 180) / Math.PI)} degrees off. Turn to the jump marker`, 3);
+      else if (jc && jc.block) say(c, `${jc.block.name} is in the way of ${c.jumpTo.name}: fly round it`, 3);
+      else { c.jcharge = 0; say(c, `Hyperspace jump to ${c.jumpTo.name}: charging. Hold her steady`, JUMP_CHARGE_S); }
+    }
+  }
+  if (c.jcharge != null) {
+    // swing off the star, or let something come between, and the charge is lost
+    const jc = jumpCheck(scene, c);
+    if (jc && jc.off > JUMP_HOLD) { c.jcharge = null; say(c, `Lost the line to ${c.jumpTo.name}: jump cancelled`, 2.5); }
+    else if (jc && jc.block) { c.jcharge = null; say(c, `${jc.block.name} came between: jump cancelled`, 2.5); }
+  }
+  if (c.jcharge != null) {
+    c.jcharge += dt;
+    c.shake = Math.max(c.shake, 0.25 * c.jcharge / JUMP_CHARGE_S);
+    if (c.jcharge >= JUMP_CHARGE_S) {
+      c.jcharge = null; c.mode = 'hyper'; c.hyperT = 0; c.flash = 0.8; c.v = [0, 0, 0];
+      if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - c.jumpTo.fuel);
+      return;
+    }
+  }
+  // ── scooping, and the heat that comes with it ──
+  if (c.fuel !== undefined) {
+    const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
+    const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
+    c.scoop = (c.mode === 'super' || c.mode === 'normal') && !(c.off && c.off.scoop) ? k : 0; // the fuel scoop switched off scoops nothing
+    if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
+    const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
+    // the star's heat while scooping, and what the ship makes itself (c.heatIn: the guns, a shield cell), against what it sheds:
+    // little under silent running, a lot with a heat sink just thrown
+    const shed = COOL * (c.silent ? 0.06 : 1) * (c.sinkUntil > scene.t ? 5 : 1);
+    c.heat = Math.max(0, Math.min(1.2, (c.heat || 0) + (HEAT_IN * hot ** 3 + (c.heatIn || 0) - shed * (1 - hot * 0.5)) * dt));
+    if (c.heat >= 1) { c.burn = (c.burn || 0) + dt; c.impact = 0; c.overheat = true; if (Math.floor(c.burn * 2) !== Math.floor((c.burn - dt) * 2)) say(c, 'Heat critical: pull away from the star', 1.5); }
+    else c.overheat = false;
+  }
+  let W = toWorld(scene, c.fr, c.p);
+  // the right frame for where we are
+  const want = frameFor(scene, c, W);
+  if (!sameFrame(want, c.fr) && c.mode !== 'landed' && c.mode !== 'docked') rehome(scene, c, want);
+  if (input.gear) { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); }
+  // docked or landed, only a deliberate launch takes it up: the throttle and the thrusters do nothing there
+  if (c.mode === 'docked') {
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); c.dock = null; // (up off the pad: its own up, whichever face it's on)
+      say(c, 'Launching: up off the pad, then out through the slot', 4); }
+    else return;
+  }
+  if (c.mode === 'landed') {
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } say(c, 'Lifting off', 1.5); }
+    else return;
+  }
+  // ── the frame-shift drive ──
+  if (input.sc) {
+    if (!S.sc) say(c, `${S.name[0].toUpperCase()}${S.name.slice(1)} has no frame-shift drive`);
+    else if (c.mode === 'super') dropOut(scene, c, W);
+    else if (c.mode === 'charging') { c.mode = 'normal'; say(c, 'Frame-shift charge cancelled', 1.5); }
+    else if (c.fsdCool > scene.t) say(c, `The frame-shift drive is cooling: ${Math.ceil(c.fsdCool - scene.t)} s`);
+    else if (c.fr.kind === 'station') say(c, 'Mass locked: inside the station');
+    else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < MASS_LOCK_KM) say(c, 'Mass locked: too close to the station');
+    else if (c.gear) say(c, 'Raise the landing gear first (L)');
+    else if (c.fuel !== undefined && c.fuel < FUEL_CHARGE * (S.fuelK ?? 1)) say(c, 'Not enough fuel to charge the frame-shift drive');
+    else if (scCeiling(scene, W).below) { const s2 = scCeiling(scene, W); say(c, `Too low for supercruise: climb above ${s2.min < 10 ? s2.min.toFixed(1) : Math.round(s2.min)} km`); }
+    else { c.mode = 'charging'; c.charge = 0; say(c, 'Frame-shift drive charging', CHARGE_S); }
+  }
+  if (c.mode === 'charging') {
+    c.charge += dt;
+    c.shake = Math.max(c.shake, 0.15 * c.charge / CHARGE_S);
+    if (c.charge >= CHARGE_S) {
+      // supercruise speeds are through the nearest world's frame (it moves with that world round the star), or the star's
+      c.mode = 'super'; c.sc = scFloor(scene, W); c.v = [0, 0, 0]; c.shake = 0.7; c.flash = 0.6; c.throttle = Math.max(0, c.throttle);
+      if (c.fuel !== undefined) c.fuel = Math.max(0, c.fuel - FUEL_CHARGE * (S.fuelK ?? 1)); // a smaller tank: a bigger share of it
+      c.dock = null;
+      say(c, 'Supercruise', 1.5);
+    }
+  }
+  // ── turning: flight assist damps it; supercruise turns slowly ──
+  // with flight assist off (normal space only), the stick fires the attitude thrusters and the turn carries on until you stop it
+  const k = c.mode === 'super' ? 0.38 : 1, faOff = c.faOff && c.mode === 'normal';
+  const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
+  if (faOff) for (let i = 0; i < 3; i++) c.rot[i] = Math.max(-S.rates[i] * 1.2, Math.min(S.rates[i] * 1.2, c.rot[i] + target[i] * 1.6 * dt));
+  else for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
+  turn(c, c.r, -c.rot[0] * dt); turn(c, c.u, c.rot[1] * dt); turn(c, c.f, -c.rot[2] * dt);
+  // inside a station, flight assist's rotational correction: let go of pitch and roll and the ship levels itself
+  // to the station (it turns with it already, in its frame), so it lines up with the tunnel and the pads
+  // (to the slot, near the axis and in the tunnel; out over a face of the hangar, to that face, its pads' up)
+  if (c.fr.kind === 'station' && c.mode === 'normal' && !faOff && c.rotCorr !== false && Math.abs(input.pitch || 0) < 0.05 && Math.abs(input.roll || 0) < 0.05) {
+    const Q = c.p.map((x) => x * 1000), axial = !inHangar(Q) || Q[0] > STATION.hangar.x[1] - 160 || octR(Q[1], Q[2]) < 150;
+    const up = axial ? [0, 0, 1] : v3.mul(FACES[faceOf(Q[1], Q[2])], -1);
+    if (Math.abs(v3.dot(c.f, up)) < 0.9) {
+      const ax = v3.cross(c.u, up), sn = v3.len(ax);
+      if (sn > 1e-5) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 0.4 * dt));
+    }
+  }
+  if (c.mode === 'super' && c.fuel !== undefined) {
+    c.fuel = Math.max(0, c.fuel - FUEL_SC * (S.fuelK ?? 1) * dt);
+    if (c.fuel <= 0) { dropOut(scene, c, W, 'Fuel exhausted: dropped to normal space'); return; }
+  }
+  if (c.mode === 'super') {
+    // always moving; the well limits how fast; speed builds and falls away exponentially
+    if (c.throttle < 0) c.throttle = 0;
+    const lim = wellLimit(scene, W), floor = scFloor(scene, W), goal = Math.max(floor, c.throttle * lim);
+    c.scLim = lim; // (for the speed bar: how fast the throttle would take you here)
+    const ln = Math.log(c.sc), lg = Math.log(goal);
+    c.sc = Math.exp(ln + Math.max(-1.6 * dt, Math.min(0.75 * dt, lg - ln)));
+    c.p = v3.add(c.p, v3.mul(c.f, c.sc * dt));
+    W = toWorld(scene, c.fr, c.p);
+    const near = nearestSurface(scene, W);
+    if (near.body && near.d < dropAltitude(near.body)) {
+      dropOut(scene, c, W, near.body.kind === 'star' ? 'Too close to the star: emergency drop' : `Dropped out over ${near.body.name}`);
+    }
+    // coming in on the station too close for supercruise: dropped out, clear of it
+    else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < safeDropMin(scene.station)) dropOut(scene, c, W);
+    return;
+  }
+  // ── normal space: thrusters hold the speed the throttle asks for ──
+  // a boost: a kick, then every thruster flat out forward whatever the throttle, for a few seconds; then it recharges
+  c.boostCD = Math.max(0, (c.boostCD || 0) - dt);
+  if (input.boost && c.boostT <= 0 && c.boostCD <= 0) {
+    const eng = (c.pips || [4, 4, 4])[1];
+    c.boostT = BOOST_S; c.boostCD = BOOST_S + BOOST_COOL * (1.4 - 0.1 * eng); c.boosts = (c.boosts || 0) + 1; // engines' power recharges it sooner
+    if (c.heat !== undefined || c.fuel !== undefined) c.heat = (c.heat || 0) + 0.1; // the boost's kick heats the ship
+    c.v = v3.add(c.v, v3.mul(c.f, S.boost * 0.4)); c.shake = Math.max(c.shake || 0, 0.35);
+  } else c.boostT = Math.max(0, c.boostT - dt);
+  const boosting = c.boostT > 0;
+  const engK = 0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]; // the engines' power: top speed 85% with none, 115% with all of it
+  const fwd = boosting ? S.boost : c.throttle >= 0 ? c.throttle * S.vmax * engK : (c.throttle / 0.4) * S.rev;
+  const v0 = c.v;
+  if (faOff && !boosting) {
+    // flight assist off: the throttle and the thrusters push, nothing holds the speed; it drifts, up to the top speed
+    const push = v3.add(v3.add(v3.mul(c.f, c.throttle >= 0 ? c.throttle : c.throttle / 0.4 * (S.rev / S.vmax)), v3.mul(c.u, (input.up || 0) * (S.lat / S.vmax))), v3.mul(c.r, (input.side || 0) * (S.lat / S.vmax)));
+    c.v = v3.add(c.v, v3.mul(push, S.accel * dt));
+    const sp = v3.len(c.v), top = S.vmax * engK;
+    if (sp > top) c.v = v3.mul(c.v, Math.max(top, sp - S.accel * dt) / sp); // past top speed (after a boost) it eases back
+  } else {
+    const goal = v3.add(v3.add(v3.mul(c.f, fwd), v3.mul(c.u, (input.up || 0) * S.lat)), v3.mul(c.r, (input.side || 0) * S.lat));
+    const dv = v3.sub(goal, c.v), dl = v3.len(dv), amax = S.accel * dt * (boosting ? 4 : 1);
+    c.v = dl > amax ? v3.add(c.v, v3.mul(dv, amax / dl)) : goal;
+  }
+  pushOf(c, v3.mul(v3.sub(c.v, v0), 1 / Math.max(1e-9, S.accel * dt)), dt);
+  const prev = c.p;
+  c.p = v3.add(c.p, v3.mul(c.v, dt));
+  if (scene.station) stationContact(scene, c, prev);
+  if (c.fr.kind === 'spin') groundContact(scene, c, input, dt);
+  // the star: its heat pushes you back
+  W = toWorld(scene, c.fr, c.p);
+  if (v3.len(W) < scene.star.R * 1.15) { c.p = prev; c.v = v3.mul(c.v, -0.2); say(c, 'Heat critical: pull away from the star', 2); }
+}
+
+function dropOut(scene, c, W, why = null) {
+  c.mode = 'normal';
+  c.shake = 0.8; c.flash = 0.5;
+  // a signal you're closing on (a mission's canister): drop out right by it
+  const sig = !why && (scene.signals || []).find((s) => v3.len(v3.sub(W, s.p)) < 2500 && c.sc < 2500);
+  if (sig) {
+    const away = v3.norm(v3.sub(W, sig.p)), P = v3.add(sig.p, v3.mul(away, 2));
+    c.fr = { kind: 'star' }; c.p = P;
+    const b = ortho(v3.sub(sig.p, P), Math.abs(away[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]); c.f = b.f; c.r = b.r; c.u = b.u;
+    c.v = v3.mul(c.f, 0.05); c.throttle = 0.2; c.sc = 0;
+    rehome(scene, c, frameFor(scene, c, P));
+    say(c, `Dropped out at the ${sig.name.toLowerCase()}, 2 km off`, 4);
+    return;
+  }
+  const st = scene.station;
+  if (!why && st && v3.len(v3.sub(W, st.c)) < DROP_KM && c.sc < SAFE_DROP_KMS) {
+    // a safe drop: right where you were (from behind it, behind it: its back to you), never inside its structure, facing it
+    const fr = stationFrame(st, scene.t), d0 = v3.len(v3.sub(W, st.c)), away = d0 > 1e-6 ? v3.mul(v3.sub(W, st.c), 1 / d0) : st.axis;
+    const P = v3.add(st.c, v3.mul(away, Math.max(d0, safeDropMin(st))));
+    c.fr = { kind: 'star' }; c.p = P;
+    const b = ortho(v3.sub(st.c, P), Math.abs(v3.dot(away, fr.u)) < 0.95 ? fr.u : fr.r); c.f = b.f; c.r = b.r; c.u = b.u;
+    c.v = v3.mul(c.f, 0.1); c.throttle = 0.35; c.sc = 0;
+    rehome(scene, c, frameFor(scene, c, P));
+    const behind = v3.dot(away, st.axis) < -0.2;
+    const dd = Math.max(d0, safeDropMin(st));
+    say(c, `Dropped out ${dd.toFixed(1)} km from ${st.name}${behind ? ', behind it' : ''}. Request docking within 8 km`, 5);
+    return;
+  }
+  const fast = c.sc > 1500;
+  c.v = v3.mul(c.f, Math.min(0.2, c.sc)); c.throttle = Math.min(Math.max(0, c.throttle), 0.7); c.sc = 0;
+  rehome(scene, c, frameFor(scene, c, W));
+  say(c, why || (fast ? 'Emergency drop' : 'Dropped to normal space'), 2.5);
+}
+
+/** A craft's half extents (m) along three axes, given those axes in the craft's own frame of reference. */
+function extentsAlong(c, axes) {
+  // the hull as a rounded body (an ellipsoid in its box), not the box's corners: a little tilt doesn't make a 140 m hull touch
+  const [hl, hw, hh] = c.spec.box;
+  return axes.map((a) => Math.hypot(hl * v3.dot(c.f, a), hw * v3.dot(c.r, a), hh * v3.dot(c.u, a)));
+}
+const boxCenter = (c, p) => { const o = c.spec.boxC; return v3.add(p, v3.mul(v3.add(v3.add(v3.mul(c.f, o[0]), v3.mul(c.r, o[1])), v3.mul(c.u, o[2])), 0.001)); };
+
+/** Where a craft is in the station's own frame (m), and its half extents along the station's axes. */
+export function inStation(scene, c) {
+  const st = scene.station, fr = stationFrame(st, scene.t);
+  if (c.fr.kind === 'station') return { q: boxCenter(c, c.p).map((x) => x * 1000), e: extentsAlong(c, [[1, 0, 0], [0, 1, 0], [0, 0, 1]]), fr, sup: reachOf(c, c.f, c.r, c.u) };
+  const W = boxCenter({ ...c, f: dirToWorld(scene, c.fr, c.f), r: dirToWorld(scene, c.fr, c.r), u: dirToWorld(scene, c.fr, c.u) }, toWorld(scene, c.fr, c.p));
+  const d = v3.mul(v3.sub(W, fr.c), 1000);
+  const F = dirToWorld(scene, c.fr, c.f), R = dirToWorld(scene, c.fr, c.r), U = dirToWorld(scene, c.fr, c.u);
+  const inSt = (v) => [v3.dot(v, fr.f), v3.dot(v, fr.r), v3.dot(v, fr.u)];
+  return { q: inSt(d), e: extentsAlong({ ...c, f: F, r: R, u: U }, [fr.f, fr.r, fr.u]), fr, sup: reachOf(c, inSt(F), inSt(R), inSt(U)) };
+}
+/** How far a craft reaches from its middle along a direction d (station terms), by its hull (an ellipsoid in its box): f, r, u its axes there. */
+const reachOf = (c, f, r, u) => { const [hl, hw, hh] = c.spec.box; return (d) => Math.hypot(hl * v3.dot(f, d), hw * v3.dot(r, d), hh * v3.dot(u, d)); };
+/** Whether a craft (center q, its reach) is into a ship parked on its pad (each one solid, in its pad's own frame). */
+const parkedHit = (q, sup) => PARKED.some((n) => {
+  const p = PADS.find((x) => x.n === n), F = padFrame(p), rel = v3.sub(q, p.c), V = visitorSize(p);
+  return Math.abs(rel[0]) < V.len / 2 + sup(F.x) && Math.abs(v3.dot(rel, F.t)) < V.wid / 2 + sup(F.t) && v3.dot(rel, F.up) < V.top + sup(F.up);
+});
+/** The ship parked on a pad, by the pad's size: its length, width, and how high it stands (m). */
+export const visitorSize = (p) => ({ len: p.len * 0.62, wid: p.wid * 0.55, top: 10 + p.len * 0.12 });
+
+/** Whether a craft (in the station's frame) is clear of the walls and the ships parked on their pads. */
+function clearInside(scene, c) {
+  const { q, e, sup } = inStation(scene, c);
+  if (!stationClear(q, e, scene.station.type, sup)) return false;
+  return !parkedHit(q, sup);
+}
+/**
+ * Inside the station, touching a wall: slide along it. Whatever part of the move along the station's axes
+ * stays clear is kept, the part into the wall stops (with a little give), and only that part's speed is an
+ * impact. Turned into a wall where it stood: eased back out, a meter or so at a time.
+ */
+function slideInside(scene, c, prev) {
+  const moved = v3.sub(c.p, prev);
+  let blocked = [1, 1, 1], ok = false;
+  for (const mask of [[1, 1, 0], [1, 0, 1], [0, 1, 1], [1, 0, 0], [0, 1, 0], [0, 0, 1]]) {
+    c.p = prev.map((v, i) => v + moved[i] * mask[i]);
+    if (clearInside(scene, c)) { blocked = mask.map((m) => 1 - m); ok = true; break; }
+  }
+  if (!ok) {
+    c.p = prev;
+    if (!clearInside(scene, c)) {
+      // already in the wall (a turn did it): find the nearest clear spot
+      out: for (const d of [1, 2, 4, 8, 16]) for (let i = 0; i < 3; i++) for (const sgn of [1, -1]) {
+        const P = prev.slice(); P[i] += (sgn * d) / 1000; c.p = P;
+        if (clearInside(scene, c)) break out;
+        c.p = prev;
+      }
+    }
+  }
+  const vin = Math.hypot(...c.v.map((v, i) => v * blocked[i])) * 1000;
+  c.v = c.v.map((v, i) => (blocked[i] ? -v * 0.15 : v));
+  c.impact = Math.max(c.impact || 0, vin);
+  if (vin > 2) { c.shake = 0.5; say(c, 'Collision: the station', 1.5); }
+}
+
+/** The station: its hull is solid; its slot leads in; inside, the craft turns with it; the pads take a docked craft. */
+function stationContact(scene, c, prev) {
+  const st = scene.station;
+  if (c.fr.kind !== 'station' && v3.len(v3.sub(toWorld(scene, c.fr, c.p), st.c)) > Math.max(2.5, stationReach(st) + 0.3)) return;
+  const { q, e, sup } = inStation(scene, c);
+  // the ships parked on their pads are solid too
+  const parked = c.fr.kind === 'station' && parkedHit(q, sup);
+  if (!stationClear(q, e, st.type, sup) || parked) {
+    if (c.fr.kind === 'station') return slideInside(scene, c, prev);
+    // struck the hull or the slot's frame: back off, bounce, a jolt
+    c.impact = Math.max(c.impact || 0, v3.len(c.v) * 1000);
+    c.p = prev; c.v = v3.mul(c.v, -0.25); c.shake = 0.5; say(c, 'Collision: the station', 1.5);
+    return;
+  }
+  // through the slot: into the station's turning frame; back out: into the star's
+  const inSlot = Math.abs(q[1]) < STATION.slotW / 2 && Math.abs(q[2]) < STATION.slotH / 2;
+  if (c.fr.kind !== 'station' && q[0] < STATION.L / 2 - 5 && inSlot) { rehome(scene, c, { kind: 'station' }); say(c, `Entering ${st.name}`, 2); }
+  else if (c.fr.kind === 'station' && q[0] > STATION.L / 2 + 60) { rehome(scene, c, openFrame(scene, toWorld(scene, c.fr, c.p))); say(c, `Clear of ${st.name}`, 2); }
+  // a pad: gear down, slow, level, on your assigned pad
+  // (whichever face it's on: a pad's "level" is its own up, toward the axis)
+  if (c.fr.kind === 'station' && inHangar(q)) {
+    const P = c.p.map((x) => x * 1000), clear = c.spec.clear * 1000;
+    let pad = null, h = 0;
+    for (const p of PADS) {
+      const rel = v3.sub(P, p.c), hp = v3.dot(rel, p.up);
+      if (hp < -5 || hp > clear + 40) continue;
+      if (overPad(p, rel) && (!pad || hp < h)) { pad = p; h = hp; }
+    }
+    const above = pad ? h - clear : 99;
+    if (pad && above < 0.6) {
+      const vs = -v3.dot(c.v, pad.up) * 1000;
+      const fits = fitsPad(craftSize(c), pad);
+      if (pad.n === c.dock && fits && c.gear && vs < 4 && v3.dot(c.u, pad.up) > 0.85) {
+        c.mode = 'docked'; c.v = [0, 0, 0];
+        c.p = v3.sub(P, v3.mul(pad.up, above)).map((x) => x / 1000);
+        const b = ortho(v3.sub(c.f, v3.mul(pad.up, v3.dot(c.f, pad.up))), pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
+        say(c, `Docked: pad ${pad.n}, ${st.name}`, 6);
+      } else {
+        c.p = v3.add(P, v3.mul(pad.up, 0.6 - above)).map((x) => x / 1000);
+        const vn = v3.dot(c.v, pad.up);
+        c.v = v3.add(v3.mul(v3.sub(c.v, v3.mul(pad.up, vn)), 0.6), v3.mul(pad.up, Math.abs(vn) * 0.2));
+        if (vs > 6) c.shake = 0.4;
+        say(c, !c.dock ? `No pad assigned: request docking${fits ? '' : ` (pad ${pad.n} is ${PAD_SIZES[pad.size].name}, too small for ${c.spec.name || 'the ship'})`}` : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !fits ? `Pad ${pad.n} is ${PAD_SIZES[pad.size].name}: too small for ${c.spec.name || 'the ship'}. Request docking again for one it fits` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
+      }
+    }
+  }
+}
+
+/** Near a world's ground: the terrain under you, a landing if gear down and gentle, a scrape if not; a giant's clouds turn you back. */
+function groundContact(scene, c, input, dt) {
+  const body = scene.byId[c.fr.id];
+  if (!body || body.kind === 'star') return;
+  const n = v3.norm(c.p), h = relief(body, n), r = v3.len(c.p);
+  if (!solid(body)) {
+    if (body.b?.authored === 'mavis') {
+      if (r < body.R - DEEP_KM) {
+        c.p = v3.mul(n, body.R - DEEP_KM);
+        c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n))));
+        say(c, 'Atmospheric survey depth limit · climb to ascend', 2);
+      }
+      return;
+    }
+    if (r < body.R + 2) { c.p = v3.mul(n, body.R + 2); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)) * 1.2)); say(c, `${body.name}: the cloud deck is crushing. Pull up`, 2); }
+    return;
+  }
+  const alt = r - body.R - h - c.spec.clear;
+  // landing assist: with the gear down near the ground, the ship levels itself
+  if (c.gear && alt < 2.5 && input.roll === 0) {
+    const ax = v3.cross(c.u, n), s = v3.len(ax);
+    if (s > 1e-4) turn(c, v3.mul(ax, 1 / s), Math.min(Math.asin(Math.min(1, s)), 0.5 * dt));
+  }
+  // and the last few tens of meters down are gentle, whatever the thrusters were told
+  if (c.gear && alt < 0.06) { const vd = v3.dot(c.v, n); if (vd < -0.004) c.v = v3.add(c.v, v3.mul(n, -0.004 - vd)); }
+  if (alt >= 0) return;
+  const vr = v3.dot(c.v, n);
+  c.p = v3.mul(n, body.R + h + c.spec.clear);
+  if (wetAt(body, n)) {
+    // open water: nothing to stand the gear on; the ship's held just off the swell
+    c.p = v3.mul(n, body.R + h + c.spec.clear + 0.002);
+    if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr * 1.05));
+    say(c, `Open water: no landing on the sea. Find the shore`, 2);
+    return;
+  }
+  if (c.gear && -vr < 0.007 && v3.dot(c.u, n) > 0.82 && !(input.up > 0)) {
+    c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0;
+    const b = ortho(v3.sub(c.f, v3.mul(n, v3.dot(c.f, n))), n); c.f = b.f; c.r = b.r; c.u = b.u;
+    // on the pad a settlement gave you?
+    const base = c.dockBase && scene.bases.find((x) => x.id === c.dockBase.base);
+    const pad = base && base.pads.find((p) => p.n === c.dockBase.pad);
+    if (pad && Math.acos(Math.min(1, v3.dot(n, pad.nb))) * body.R < pad.r) { c.atBase = base.id; say(c, `Landed at ${base.name}, pad ${pad.n}`, 5); }
+    else say(c, `Touchdown on ${body.name}`, 3);
+  } else {
+    c.impact = Math.max(c.impact || 0, -vr * 1000 * (c.gear ? 0.5 : 1));
+    c.v = v3.sub(c.v, v3.mul(n, vr * 1.3)); c.shake = 0.4;
+    say(c, c.gear ? 'Hard contact: come down slower, level' : 'Ground contact: gear down to land (L)', 1.5);
+  }
+}
+
+/** The settlement whose field is near a craft (within 8 km), or null. */
+export function baseNear(scene, c, km = 8) {
+  if (c.fr.kind !== 'spin') return null;
+  for (const b of scene.bases) {
+    if (b.bodyId !== c.fr.id) continue;
+    const body = scene.byId[b.bodyId];
+    if (v3.len(v3.sub(c.p, v3.mul(b.nb, body.R + b.h))) < km) return b;
+  }
+  return null;
+}
+
+/** Ask the station (or a settlement on the ground below) for a pad. busy: pads someone else is using. */
+export function requestDocking(scene, c, busy = []) {
+  const base = baseNear(scene, c);
+  if (base) {
+    if (c.atBase) return `Landed at ${base.name}`;
+    if (c.mode !== 'normal') return 'Drop to normal space first';
+    if (c.dockBase) return `Already cleared for ${base.name}, pad ${c.dockBase.pad}`;
+    c.dockBase = { base: base.id, pad: 1 + Math.floor((scene.t * 3.7) % base.pads.length) };
+    return `${base.name}: cleared for pad ${c.dockBase.pad}. Gear down and set down on it`;
+  }
+  const st = scene.station;
+  if (!st) return 'There is no station in this system';
+  if (c.mode === 'docked') return `Docked at ${st.name}`;
+  if (c.mode !== 'normal') return 'Drop to normal space first';
+  const W = toWorld(scene, c.fr, c.p);
+  if (v3.len(v3.sub(W, st.c)) > 8 && c.fr.kind !== 'station') return `Too far from ${st.name}: come within 8 km`;
+  const size = craftSize(c);
+  if (c.dock) {
+    // a clearance kept from before (another ship's, or one given before the pads had sizes) that this ship doesn't fit:
+    // asked for again
+    const held = PADS.find((p) => p.n === c.dock);
+    if (held && fitsPad(size, held)) return `Already cleared for pad ${c.dock}, ${PAD_SIZES[held.size].name}`;
+    c.dock = null;
+  }
+  const pad = padFor(scene, c, busy);
+  if (!pad) return `${st.name}: no ${PAD_SIZES[size].name} pad free. Hold off the slot and ask again`;
+  c.dock = pad.n;
+  return `${st.name}: cleared for pad ${c.dock}, ${PAD_SIZES[pad.size].name}. Roll to the slot's turn and fly in`;
+}
+/** The pad a station gives a craft: the smallest size it fits, of those free (busy: pad numbers taken); null if none. */
+export function padFor(scene, c, busy = []) {
+  const size = craftSize(c), free = PADS.filter((p) => GUEST.includes(p.n) && !busy.includes(p.n) && fitsPad(size, p));
+  if (!free.length) return null;
+  const least = Math.min(...free.map((p) => SIZE_RANK[p.size])), pick = free.filter((p) => SIZE_RANK[p.size] === least);
+  return pick[Math.floor(((scene.t || 0) * 7.3) % pick.length)];
+}
+/** Whether a craft fits the pad it's cleared for (or sits on); true with none. */
+export const fitsOwnPad = (c) => { const p = c.dock && PADS.find((q) => q.n === c.dock); return !p || fitsPad(craftSize(c), p); };
+
+/**
+ * The rover's vertical thrusters (Elite's SRV jump): held, they push it up at JET_UP m/s² more than the world pulls,
+ * while their charge lasts (JET_S seconds from full); it comes back at JET_RECHARGE of a full charge a second, times
+ * the systems' power (roverSysK). Coming down faster than LAND_HARD m/s is a hard landing.
+ */
+export const JET_S = 1.6, JET_UP = 5, JET_RECHARGE = 0.22, LAND_HARD = 7;
+/** The rover's power distributor [systems, engines, weapons] (half pips, as the ship's): the engines' share sets its top speed and pull (85% with none, 115% with all of it); the systems' the thrusters' recharge (half with none, half as much again with all). */
+export const roverEngK = (pips) => 0.85 + 0.0375 * (pips || [4, 4, 4])[1];
+export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
+/**
+ * The rover: wheels on the ground, throttle and steering, the slope tilting it. The wheels take it to the throttle's
+ * speed, up hill and down. Let go of the throttle and, drive assist off (as it starts: c.assist not true), it slows
+ * to a stop; on, it holds the speed it had, up hill and down, until you brake or drive it faster or slower (reverse
+ * or the brake slows it). input.up fires the thrusters: in the air
+ * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, and it carries on as it left the ground.
+ */
+function drive(scene, c, input, dt) {
+  const body = scene.byId[c.fr.id];
+  if (!body) return;
+  const S = c.spec, g = body.g || 1.6, engK = roverEngK(c.pips), vmax = S.vmax * engK, accel = S.accel * engK;
+  const n0 = v3.norm(c.p), air = (c.hop || 0) > 0;
+  // the thrusters
+  c.jet = Math.min(1, c.jet ?? 1);
+  c.jetOn = !!(input.up > 0) && c.jet > 0;
+  c.jet = c.jetOn ? Math.max(0, c.jet - dt / JET_S) : Math.min(1, c.jet + JET_RECHARGE * roverSysK(c.pips) * dt);
+  if (c.jetOn || air) {
+    c.vh = (c.vh || 0) + ((c.jetOn ? g + JET_UP : 0) - g) * dt;
+    c.hop = (c.hop || 0) + c.vh * dt;
+    if (c.hop <= 0) {
+      if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
+      c.landed = -c.vh; c.hop = 0; c.vh = 0;
+    }
+  }
+  if (!air) {
+    const goal = input.brake ? 0 : c.throttle > 0.02 ? c.throttle * vmax : c.throttle < -0.02 ? -S.rev : 0, v = c.speedRover;
+    // (assist on, the throttle let go: it holds the speed it has; else to the throttle's, braking to a stop let go)
+    const hold = c.assist === true && !input.brake && Math.abs(c.throttle) <= 0.02;
+    if (!hold) {
+      const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
+      c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
+    }
+    turn(c, n0, input.yaw * S.turn * dt * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1));
+  }
+  // along the ground, then down onto it
+  const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
+  const was = c.p;
+  c.p = v3.add(c.p, v3.mul(fwd, c.speedRover * dt));
+  c.v = v3.add(v3.mul(fwd, c.speedRover), v3.mul(n0, (c.vh || 0) / 1000)); // (and up or down, on its thrusters)
+  // the sea: the rover stops at the water's edge
+  if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
+  c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / .64) % (2 * Math.PI);
+  c.wheelSteer = (c.wheelSteer || 0) + (input.yaw * .45 - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
+  const n = v3.norm(c.p);
+  const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
+  const ground = at(n);
+  c.p = v3.add(ground, v3.mul(n, S.clear + (c.hop || 0) / 1000));
+  if (c.hop > 0) return; // (in the air it keeps the attitude it left the ground with)
+  // tilt with the slope: the ground normal from two neighbors a few meters off
+  const e = 0.003, side = v3.norm(v3.cross(n, fwd));
+  const a = at(v3.add(v3.mul(n, body.R), v3.mul(fwd, e))), b = at(v3.add(v3.mul(n, body.R), v3.mul(side, e)));
+  const gn = v3.norm(v3.cross(v3.sub(a, ground), v3.sub(b, ground)));
+  const up = v3.dot(gn, n) > 0 ? gn : v3.mul(gn, -1);
+  const o = ortho(fwd, up); c.f = o.f; c.r = o.r; c.u = o.u;
+}
+
+/**
+ * On foot: walk and run over the ground (input.fwd, input.side, input.run),
+ * turn (input.yaw, rad), jump (input.jump) under the world's own gravity,
+ * always upright. c.hz is the height of your boots over the ground (m).
+ */
+export const O2_S = 1500; // the suit's air, in seconds
+function walkStep(scene, c, input, dt) {
+  const body = scene.byId[c.fr.id];
+  if (!body) return;
+  const S = c.spec, g = body.g || 1.6;
+  const n0 = v3.norm(c.p);
+  if (input.yaw) turn(c, n0, input.yaw);
+  const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0)))), side = v3.norm(v3.cross(n0, fwd));
+  const sp = input.run ? S.run : S.vmax;
+  let mv = v3.add(v3.mul(fwd, input.fwd || 0), v3.mul(side, input.side || 0));
+  const ml = v3.len(mv);
+  if (ml > 1) mv = v3.mul(mv, 1 / ml);
+  const air = (c.hz || 0) > 0.01;
+  // on the ground your feet set the pace; in the air you carry on as you left
+  c.v = air ? c.v : v3.mul(mv, sp);
+  const was = c.p;
+  c.p = v3.add(c.p, v3.mul(c.v, dt));
+  // no wading out to sea
+  if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; say(c, 'The water is too deep to wade into', 2); }
+  if (input.jump && !air) c.vz = 2.6;
+  c.vz = (c.vz || 0) - g * dt;
+  c.hz = Math.max(0, (c.hz || 0) + c.vz * dt);
+  if (c.hz === 0) c.vz = Math.max(0, c.vz);
+  const n = v3.norm(c.p);
+  c.p = v3.mul(n, body.R + relief(body, n) + (c.hz || 0) / 1000);
+  const o = ortho(v3.sub(fwd, v3.mul(n, v3.dot(fwd, n))), n); c.f = o.f; c.r = o.r; c.u = o.u;
+  c.o2 = Math.max(0, (c.o2 ?? 1) - dt / O2_S);
+  c.stride = (c.stride || 0) + (air ? 0 : v3.len(c.v) * 1000 * dt);
+}
+
+/**
+ * What the drives are doing (a: the change of velocity this step, as a share of what they can give): c.push, the push in
+ * the craft's own axes (fore, starboard, up), smoothed; c.burn, how hard (0 .. 1, more with the boost); and c.vector
+ * (rad), where drives that swivel point, easing round to push the way it's pushing: aft for ahead (0), down for up
+ * (+pi/2), forward for astern; left alone with nothing to push, they settle aft (or, gear down, down, to hover on).
+ */
+export function pushOf(c, a, dt) {
+  const p = [v3.dot(a, c.f), v3.dot(a, c.r), v3.dot(a, c.u)], k = 1 - Math.exp(-dt * 8);
+  c.push = c.push ? c.push.map((v, i) => v + (p[i] - v) * k) : p;
+  const [fo, , up] = c.push, mag = Math.hypot(fo, up);
+  c.burn = Math.min(1.3, Math.max(Math.hypot(...c.push), Math.max(0, c.throttle) * 0.55));
+  const want = mag > 0.12 ? Math.atan2(up, fo) : c.gear ? Math.PI / 2 : 0;
+  let d = want - (c.vector || 0);
+  d = Math.atan2(Math.sin(d), Math.cos(d));
+  const v = (c.vector || 0) + Math.max(-2.2 * dt, Math.min(2.2 * dt, d));
+  c.vector = Math.atan2(Math.sin(v), Math.cos(v));
+}
+
+/** Put a craft down on a body's ground at a body-fixed direction, pointing along the ground. */
+export function placeOnGround(scene, c, bodyId, nBody, heading = [1, 0, 0]) {
+  const body = scene.byId[bodyId];
+  c.fr = { kind: 'spin', id: bodyId };
+  const n = v3.norm(nBody);
+  c.p = v3.mul(n, body.R + relief(body, n) + c.spec.clear);
+  const f = v3.sub(heading, v3.mul(n, v3.dot(heading, n)));
+  const o = ortho(v3.len(f) > 1e-6 ? f : v3.cross(n, [0, 0, 1]), n);
+  c.f = o.f; c.r = o.r; c.u = o.u; c.v = [0, 0, 0]; c.throttle = 0;
+  if (c.kind !== 'rover') c.mode = 'landed';
+}
+
+/** Put a craft on a pad in the station, docked. */
+export function placeOnPad(scene, c, n = 1) {
+  const pad = PADS.find((p) => p.n === n) || PADS[0];
+  c.fr = { kind: 'station' };
+  c.p = v3.add(pad.c, v3.mul(pad.up, c.spec.clear * 1000)).map((x) => x / 1000);
+  const o = ortho([1, 0, 0], pad.up); c.f = o.f; c.r = o.r; c.u = o.u;
+  c.v = [0, 0, 0]; c.mode = 'docked'; c.dock = pad.n; c.gear = true; c.throttle = 0; c.undock = false; // (on the pad: nothing's taking it out until you launch)
+}
+
+export { ortho };
