@@ -193,6 +193,7 @@ export function scCeiling(scene, W) {
 /** How low over a world supercruise holds before it drops you (km). */
 export function dropAltitude(b) {
   if (b.kind === 'star') return b.R * 0.3;
+  if (b.b?.authored === 'mavis') return 8; // hand over to atmospheric flight inside the visible cloud deck
   return solid(b) ? Math.max(6, b.R * 0.0015) : Math.max(60, b.R * 0.02);
 }
 
