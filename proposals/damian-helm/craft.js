@@ -1,6 +1,6 @@
 export * from '../../src/flight/craft.js?game';
 import {flyStep as fly,ortho} from '../../src/flight/craft.js?game';
-import {coords,swell,bed,stormWeight} from './ocean.js';
+import {coords,swell,bed,stormWeight,windAt} from './ocean.js';
 import {v3} from '../../src/flight/world3d.js';
 export function flyStep(scene,c,input,dt){
  const before=c.p,frame=c.fr.id;
@@ -8,7 +8,12 @@ export function flyStep(scene,c,input,dt){
  const b=scene.byId[c.fr.id];
  if(!b?.damian||c.fr.kind!=='spin'||c.mode!=='normal')return;
  const [x,y,h]=coords(b,c.p),t=scene.t;
- if(Math.hypot(x,y)>20000||v3.dot(c.p,b.basis[0])<0)return;
+ if(Math.hypot(x,y)>86000||v3.dot(c.p,b.basis[0])<0)return;
+ const wind=windAt(x,y,h,t);
+ if(wind.rain>0){
+   const drift=v3.sub(v3.mul(b.axis,wind.north),v3.mul(b.basis[1],wind.east));
+   c.v=v3.add(c.v,v3.mul(drift,dt*.00022));
+ }
  const height=(dx,dy)=>Math.max(bed(x+dx,y+dy),swell(x+dx,y+dy,t)+3);
  const hull=c.spec.clear*1000,level=height(0,0)+hull;
  // The stock water contact lifts the hull to mean sea level in a trough.
