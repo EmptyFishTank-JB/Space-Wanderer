@@ -7,10 +7,12 @@ export function flyStep(scene,c,input,dt){
  const b=scene.byId[c.fr.id];
  if(!b?.damian||c.fr.kind!=='spin'||c.mode!=='normal')return;
  const [x,y,h]=coords(b,c.p),t=scene.t;
- if(Math.hypot(x,y)>3000)return;
+ if(Math.hypot(x,y)>20000||v3.dot(c.p,b.basis[0])<0)return;
  const height=(dx,dy)=>Math.max(bed(x+dx,y+dy),swell(x+dx,y+dy,t)+3);
  const hull=c.spec.clear*1000,level=height(0,0)+hull;
- if(h>level+1.8||input.up>0)return;
+ // The stock water contact lifts the hull to mean sea level in a trough.
+ // Accept that contact too, so the hull follows the trough down.
+ if(h>Math.max(level+1.8,hull+2.01)||input.up>0)return;
  const up=v3.norm(c.p),radius=b.R+level*.001;
  c.p=v3.mul(up,radius); c.v=v3.sub(c.v,v3.mul(up,v3.dot(c.v,up)));
  const slopeX=(height(18,0)-height(-18,0))/36,slopeY=(height(0,36)-height(0,-36))/72;

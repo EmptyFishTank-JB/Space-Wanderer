@@ -1,7 +1,7 @@
 import {SpaceRenderer as GameRenderer} from '../../src/flight/render.js?game';
 export {CELLS} from '../../src/flight/render.js?game';
 import {toBody,fromBody,v3} from '../../src/flight/world3d.js';
-import {coords,night} from './ocean.js';
+import {coords,night,waveSumGLSL} from './ocean.js';
 import {drawFlora} from './flora.js';
 let layer;
 async function prepare(){
@@ -10,7 +10,7 @@ async function prepare(){
  const canvas=document.createElement('canvas'),gl=canvas.getContext('webgl',{antialias:false,alpha:false});
  if(!gl)throw Error('WebGL is required for the coastal survey');
  const pg=gl.createProgram();
- for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'],[gl.FRAGMENT_SHADER,await response.text()]]){
+ for(const [type,source] of [[gl.VERTEX_SHADER,'attribute vec2 p;void main(){gl_Position=vec4(p,0.,1.);}'],[gl.FRAGMENT_SHADER,(await response.text()).replace('WAVE_TRAIN_SUM',waveSumGLSL)]]){
  const s=gl.createShader(type);gl.shaderSource(s,source);gl.compileShader(s);if(!gl.getShaderParameter(s,gl.COMPILE_STATUS))throw Error(gl.getShaderInfoLog(s));gl.attachShader(pg,s);}
  gl.linkProgram(pg);if(!gl.getProgramParameter(pg,gl.LINK_STATUS))throw Error(gl.getProgramInfoLog(pg));gl.useProgram(pg);
  gl.bindBuffer(gl.ARRAY_BUFFER,gl.createBuffer());gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
