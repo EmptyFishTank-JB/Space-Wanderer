@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>LV-DAMIAN 1020 · Ocean survey</title>
+  <meta name="description" content="A passive observation window into a solitary traveler's life aboard a deep-space vessel.">
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+    body { display: grid; place-items: center; }
+    /* The pixel-art feed: a 320×180 framebuffer blitted at whole-number scale. */
+    #feed { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; touch-action: none; cursor: default; }
+    /* Camera menu and telemetry styles live in src/ui/switcher.js and src/ui/telemetry.js. */
+    body.passive, body.passive #feed { cursor: none; }
+    .sound-hint { position: fixed; right: 14px; bottom: 10px; font: 10px/1.2 ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.08em;
+      color: rgba(190, 210, 200, 0.4); opacity: 0; transition: opacity 1.2s ease; pointer-events: none; }
+    .sound-hint.shown { opacity: 1; }
+    /* Log captions: only while an entry is being written, in the room where it is written. */
+    .caption { position: fixed; left: 50%; bottom: 8vh; transform: translateX(-50%); width: min(64ch, 86vw); text-align: center;
+      font: 13px/1.5 ui-monospace, Menlo, Consolas, monospace; color: rgba(206, 224, 214, 0.78); text-shadow: 0 0 6px #000, 0 0 2px #000;
+      opacity: 0; transition: opacity 2.2s ease; pointer-events: none; }
+    .caption.shown { opacity: 1; transition-duration: 1.4s; }
+    .boot-status { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); font: 11px ui-monospace, Menlo, Consolas, monospace; letter-spacing: 0.1em;
+      color: rgba(170, 230, 205, 0.6); opacity: 0; transition: opacity 1.2s ease; pointer-events: none; text-align: center; }
+    .boot-status.hint { top: auto; bottom: 14vh; }
+    .boot-status.shown { opacity: 1; }
+    .caption-head { font-size: 10px; letter-spacing: 0.08em; color: rgba(150, 200, 170, 0.55); min-height: 1.2em; }
+  </style>
+</head>
+<body>
+  <canvas id="feed" width="320" height="180" aria-label="Observation feed"></canvas>
+  <details style="position:fixed;left:8px;top:6px;color:#dce6dc;background:#101818df;padding:6px;font:12px monospace;z-index:8">
+    <summary style="cursor:pointer">LV-DAMIAN 1020 · <span id="habitat">Ocean survey</span></summary>
+    <p>Restart at <a href="?site=reef">Tideglass reef</a> · <a href="?site=lagoon">Lanterntide lagoon</a> · <a href="?site=shelf">Saltfold shelf</a> · <a href="?site=orbit">Orbit</a></p>
+    <p>W/S throttle · X stop · R/F rise and descend · A/D roll · arrows pitch and yaw · click for mouse steering · Esc releases mouse · V view</p>
+    <p id="field"></p>
+  </details>
+  <style>details a{color:#99e1d1}details p{max-width: min(55ch,90vw)}</style>
+  <script type="importmap">{"imports":{"../../src/ui/pilot.js":"./pilot.js","../../src/flight/render.js":"./render.js","../../src/flight/craft.js":"./craft.js"}}</script>
+  <script type="module" src="../mavis-helm/main.js"></script>
+</body></html>
