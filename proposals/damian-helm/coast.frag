@@ -19,8 +19,12 @@ vec3 sky(vec3 d){
  vec3 sun=normalize(vec3(-.63,1.,.32));float b=max(0.,dot(d,sun));return col+vec3(.38,.28,.15)*pow(b,96.)+vec3(.6)*smoothstep(.999,.9998,b);}
 void main(){vec2 uv=(2.*gl_FragCoord.xy-size)/size.y;vec3 d=normalize(fw+lens*(rt*uv.x+up*uv.y));
 vec3 col=sky(d);float dist=0.;bool hit=false;
-if(d.z<.16){for(int i=0;i<96;i++){vec3 p=eye+d*dist;float gap=p.z-top(p.xy);if(gap<.09){hit=true;break;}if(dist>3800.)break;
+// Skip empty air above the highest shelf before tracing nearby waves.
+if(d.z<0.)dist=max(0.,(eye.z-24.)/-d.z);
+if(d.z<.16){for(int i=0;i<96;i++){vec3 p=eye+d*dist;float gap=p.z-top(p.xy);if(dist>3800.)break;if(gap<.09){hit=true;break;}
 dist+=max(.16,gap/(max(0.,-d.z)+.48));}}
+// At distance, individual wave crests are subpixel. Intersect mean sea level.
+if(!hit && d.z<0.){float sea=eye.z/-d.z;if(sea>0. && sea<20000.){dist=sea;hit=true;}}
 if(hit){vec3 q=eye+d*dist;vec2 p=q.xy;float floorH=bed(p),w=wave(p),deep=w-floorH;
  vec3 n=normalize(vec3(top(p-vec2(.35,0))-top(p+vec2(.35,0)),top(p-vec2(0,.35))-top(p+vec2(0,.35)),.7));
  float grain=fb(p*.5);vec3 sun=normalize(vec3(-.63,1.,.32));
@@ -35,5 +39,5 @@ if(hit){vec3 q=eye+d*dist;vec2 p=q.xy;float floorH=bed(p),w=wave(p),deep=w-floor
  float foam=(1.-smoothstep(.1,2.4,deep))*smoothstep(.26,.64,lace)+smoothstep(.85,2.1,w)*(1.-smoothstep(3.,12.,deep))*smoothstep(.45,.69,lace);
  col=mix(col,vec3(.86,.96,.85),clamp(foam,0.,1.));}
  col*=mix(vec3(1.),vec3(.39,.43,.61),dusk);
- col=mix(col,sky(vec3(d.xy,0.)),1.-exp(-dist*.0009));}
+ col=mix(col,sky(vec3(d.xy,0.)),1.-exp(-dist*.00017));}
 gl_FragColor=vec4(col,1.);}

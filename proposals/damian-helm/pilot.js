@@ -20,5 +20,38 @@ export function mountPilot(options){
    document.querySelector('#field').textContent=site.note;
    return result;
  };
+ enableMouseHelm(options.canvas,pilot);
  return pilot;
+}
+
+// Embedded browsers can decline pointer lock. In that case use cursor position
+// relative to the activation click as a virtual stick, including after mouseup.
+function enableMouseHelm(canvas, pilot) {
+ const atHelm = () => pilot.flying === 'ship' && !pilot.panel;
+ let origin = null;
+ function release() {
+   origin = null;
+   pilot.stick.fill(0);
+ }
+ canvas.addEventListener('click', event => {
+   if (event.button !== 0 || !atHelm()) return;
+   if (document.pointerLockElement === canvas) return;
+   origin = [event.clientX, event.clientY];
+   event.stopImmediatePropagation();
+   try { canvas.requestPointerLock?.()?.catch?.(() => {}); } catch {}
+ }, true);
+ canvas.addEventListener('mousemove', event => {
+   if (!origin || document.pointerLockElement === canvas || event.buttons) return;
+   if (!atHelm()) return release();
+   const radius = Math.max(45, canvas.clientHeight * .2);
+   const clamp = value => Math.max(-1, Math.min(1, value));
+   pilot.stick[0] = clamp((event.clientX-origin[0])/radius);
+   pilot.stick[1] = clamp((origin[1]-event.clientY)/radius)*(controls.invertFly ? -1 : 1);
+ });
+ document.addEventListener('pointerlockchange', () => {
+   if (!document.pointerLockElement) release();
+ });
+ window.addEventListener('keydown', event => { if(event.key==='Escape') release(); }, true);
+ window.addEventListener('blur', release);
+ document.addEventListener('pointerdown', event => { if(event.target!==canvas && origin) release(); });
 }

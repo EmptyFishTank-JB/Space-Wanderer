@@ -24,13 +24,13 @@ export class SpaceRenderer extends GameRenderer{
  sphere(b,o,...rest){
  if(!layer||!b.damian)return super.sphere(b,o,...rest);
  const delta=v3.sub(o.cam.p,b.c),fixed=toBody(b,delta),eye=coords(b,fixed);
- if(eye[2]>2600||Math.hypot(eye[0],eye[1])>3600||v3.dot(fixed,b.basis[0])<0)return super.sphere(b,o,...rest);
+ if(eye[2]>9000||Math.hypot(eye[0],eye[1])>20000||v3.dot(fixed,b.basis[0])<0)return super.sphere(b,o,...rest);
  const axes=[v3.mul(b.basis[1],-1),b.axis,b.basis[0]].map(a=>fromBody(b,a)), local=v=>axes.map(a=>v3.dot(v,a));
- const {gl,set,canvas}=layer,R=this.R,w=Math.min(320,R.w),h=Math.round(w*R.h/R.w);
+ const {gl,set,canvas}=layer,R=this.R,w=R.w,h=R.h;
  if(canvas.width!==w||canvas.height!==h||!layer.bytes){canvas.width=w;canvas.height=h;layer.bytes=new Uint8Array(w*h*4);layer.pixels=new Uint32Array(layer.bytes.buffer);gl.viewport(0,0,w,h);}
  set('eye',...eye);set('fw',...local(o.cam.f));set('rt',...local(o.cam.r));set('up',...local(o.cam.u));set('time',o.scene.t);set('dusk',Number(night));set('size',w,h);set('lens',R.h/(2*R.focal));
  gl.drawArrays(gl.TRIANGLES,0,3);gl.readPixels(0,0,w,h,gl.RGBA,gl.UNSIGNED_BYTE,layer.bytes);
- for(let y=0;y<R.h;y++){const row=(h-1-Math.floor(y*h/R.h))*w;for(let x=0;x<R.w;x++)R.color[y*R.w+x]=layer.pixels[row+Math.floor(x*w/R.w)];}
+ for(let y=0;y<R.h;y++){const row=(h-1-y)*w;R.color.set(layer.pixels.subarray(row,row+w),y*w);}
  this.starAt=null; R.depth.fill(0);
  // Use the game raster's depth-tested polygons for each individual plant.
  const old=[R.at,R.f,R.r,R.u];R.look(eye,local(o.cam.f),local(o.cam.r),local(o.cam.u));
