@@ -4,13 +4,15 @@ export const sites={
   lagoon:{x:75,y:20,h:13,name:'Lanterntide lagoon',note:'The sheltered lagoon at dusk. Passing close wakes the colonies’ blue light.'},
   shelf:{x:-99,y:-47,h:18,name:'Saltfold shelf',note:'Copper rosettes grow above the wash. Watch their leaves fold as spray crosses the shelf.'},
   reach:{x:790,y:-690,h:22,name:'Windward Reach',note:'Fly north toward the reef to cross the edge of the rough water. Look across the crests for streaks of drifting foam.'},
+  storm:{x:4000,y:9400,h:20,pitch:0,name:'Blackwater squall',note:'Wind-driven rain and crossing seas. Hold R to climb above the crest line.'},
+  lookout:{x:4000,y:-1000,h:54,pitch:0,name:'Clearwater approach',note:'Clear air. The Blackwater squall is 10.4 km ahead. Stay on the starting heading to fly into the rain.'},
   orbit:{x:0,y:0,h:800000,name:'Orbital survey',note:'Select a coastal waypoint to visit its habitat.'}
 };
 export const site=sites[new URLSearchParams(location.search).get('site')]||sites.reef;
 export const night=site===sites.lagoon;
 export function bed(x,y){
  const ridge=(x+112-19*Math.sin(y*.016))/29;
- return -16+23*Math.exp(-ridge*ridge-((y-85)/156)**2)
+ return -16-140*Math.min(1,(x*x+y*y)/4e6)+23*Math.exp(-ridge*ridge-((y-85)/156)**2)
  +14*Math.exp(-1*((y-20-15*Math.sin(x*.024))/29)**2-(x/160)**2)
  +2*Math.sin(x*.13+y*.09)*Math.sin(y*.08)*Math.exp(-ridge*ridge);
 }
@@ -38,11 +40,29 @@ export function exposure(x,y,t){
   const front = .5+.5*Math.sin(x*.0017-y*.0023-t*.009);
   return (.27+.66*fetch+.39*front)*(1-.89*lee);
 }
+// The compact rain core and its broader swell field share this fixed storm center.
+export const stormCenter = [4000,9400];
+export function stormWeight(x,y){
+  const r=Math.hypot((x-stormCenter[0])/4400,(y-stormCenter[1])/3700);
+  const k=Math.max(0,Math.min(1,1-r));
+  return k*k*(3-2*k);
+}
+const stormTrains=[
+  [19, .007, -.015, .40, .9],
+  [13,-.004, -.021, .46, 1.6],
+  [ 7, .020, -.014, .49, 2.4]
+];
+export const stormSumGLSL=stormTrains.map(([a,kx,ky,w,phase])=>
+  `${a.toFixed(1)}*cos(dot(q,vec2(${kx},${ky}))-time*${w}+${phase})`).join('+');
 export function swell(x,y,t){
   let height=0;
   for(const {kx,ky,omega,amplitude,phase} of trains)
     height+=amplitude*Math.sin(x*kx+y*ky-t*omega+phase);
-  return height*exposure(x,y,t);
+  let stormSea=0;
+  const weight=stormWeight(x,y);
+  if(weight>0) for(const [a,kx,ky,w,phase] of stormTrains)
+    stormSea+=a*Math.cos((x-stormCenter[0])*kx+(y-stormCenter[1])*ky-t*w+phase);
+  return height*exposure(x,y,t)+weight*stormSea;
 }
 export function coords(b,p){return [-v3.dot(p,b.basis[1])*1000,v3.dot(p,b.axis)*1000,(v3.len(p)-b.R)*1000];}
 export function point(b,x,y,h){return v3.mul(v3.norm(v3.add(v3.mul(b.basis[0],b.R),v3.add(v3.mul(b.basis[1],-x*.001),v3.mul(b.axis,y*.001)))),b.R+h*.001);}

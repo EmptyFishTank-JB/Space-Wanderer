@@ -1,33 +1,51 @@
 precision highp float;
 uniform vec3 eye,fw,rt,up;
-uniform vec2 size;
+uniform vec2 size,cell;
 uniform float lens,time,dusk;
 float hash(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*4375.545);}
 float noise(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(hash(i),hash(i+vec2(1,0)),f.x),mix(hash(i+vec2(0,1)),hash(i+1.),f.x),f.y);}
 float fb(vec2 p){return .55*noise(p)+.27*noise(2.04*p)+.13*noise(4.1*p)+.05*noise(8.2*p);}
 float bed(vec2 p){float x=p.x,y=p.y,r=(x+112.-19.*sin(y*.016))/29.;
-return -16.+23.*exp(-r*r-pow(abs(y-85.)/156.,2.))+14.*exp(-pow(abs(y-20.-15.*sin(x*.024))/29.,2.)-x*x/25600.)+2.*sin(x*.13+y*.09)*sin(y*.08)*exp(-r*r);}
+return -16.-140.*min(1.,dot(p,p)/4e6)+23.*exp(-r*r-pow(abs(y-85.)/156.,2.))+14.*exp(-pow(abs(y-20.-15.*sin(x*.024))/29.,2.)-x*x/25600.)+2.*sin(x*.13+y*.09)*sin(y*.08)*exp(-r*r);}
 float exposure(vec2 p){
  vec2 lee=(p-vec2(75.,35.))/vec2(215.,125.);
  float fetch=.5+.5*cos(dot(p-vec2(790.,-690.),vec2(.0019,.0011)));
  float front=.5+.5*sin(dot(p,vec2(.0017,-.0023))-time*.009);
  return (.27+.66*fetch+.39*front)*(1.-.89*exp(-dot(lee,lee)));
 }
-float wave(vec2 p){return exposure(p)*(WAVE_TRAIN_SUM);}
+float wave(vec2 p){vec2 q=p-cell;
+ float k=1.-smoothstep(0.,1.,length(q/vec2(4400.,3700.)));
+ return exposure(p)*(WAVE_TRAIN_SUM)+k*(STORM_SUM);}
 float top(vec2 p){return max(bed(p),wave(p)+.11*sin(dot(p,vec2(.46,.27))-time*2.2));}
+// Sample billowing cloud volumes along the view ray in world coordinates.
+float bank(vec3 d,vec3 center,vec3 radii){
+ vec3 start=(eye-center)/radii, ray=d/radii;
+ float range=max(0.,-dot(start,ray)/dot(ray,ray));
+ vec3 point=start+ray*range;
+ float billow=fb(point.xy*4.+point.z*2.+time*.012);
+ return 1.-smoothstep(.74,1.03,length(point)-.61*(billow-.5));
+}
 vec3 sky(vec3 d){
  vec3 horizon=mix(vec3(.79,.85,.77),vec3(.51,.34,.47),dusk), zenith=mix(vec3(.13,.49,.64),vec3(.065,.073,.19),dusk);
  vec3 col=mix(horizon,zenith,pow(max(0.,d.z),.54));
  vec2 p=d.xy/max(.045,d.z+.065)*2.;
  float n=fb(p-time*vec2(.0016,.0037));float clouds=smoothstep(.47,.69,n)*smoothstep(-.035,.14,d.z);
  col=mix(col,mix(vec3(.73,.75,.73),vec3(1.,.94,.81),smoothstep(.46,.67,n)),clouds*(1.-dusk*.57));
- vec3 sun=normalize(vec3(-.63,1.,.32));float b=max(0.,dot(d,sun));return col+vec3(.38,.28,.15)*pow(b,96.)+vec3(.6)*smoothstep(.999,.9998,b);}
+ vec3 sun=normalize(vec3(-.63,1.,.32));float b=max(0.,dot(d,sun));col+=vec3(.38,.28,.15)*pow(b,96.)+vec3(.6)*smoothstep(.999,.9998,b);
+ vec3 core=vec3(cell,0.);
+ float anvil=bank(d,core+vec3(350.,100.,1950.),vec3(3600.,2800.,740.));
+ float cloud=bank(d,core+vec3(0.,0.,1100.),vec3(2550.,2150.,850.));
+ float veil=bank(d,core+vec3(0.,0.,400.),vec3(2120.,1800.,650.));
+ float billows=fb(d.xy*6.+d.z*13.+vec2(time*.013,0.));
+ col=mix(col,mix(vec3(.23,.27,.35),vec3(.77,.81,.80),billows),anvil);
+ col=mix(col,mix(vec3(.085,.13,.19),vec3(.39,.43,.46),billows),cloud);
+ return mix(col,mix(vec3(.16,.205,.25),vec3(.34,.39,.42),fb(vec2(d.x*39.+d.z*5.,d.z*2.)+time*.009)),veil*(.67+.25*billows));}
 void main(){vec2 uv=(2.*gl_FragCoord.xy-size)/size.y;vec3 d=normalize(fw+lens*(rt*uv.x+up*uv.y));
 vec3 col=sky(d);float dist=0.;bool hit=false;
 // Skip empty air above the highest shelf before tracing nearby waves.
-if(d.z<0.)dist=max(0.,(eye.z-24.)/-d.z);
-if(d.z<.60){for(int i=0;i<96;i++){vec3 p=eye+d*dist;float gap=p.z-top(p.xy);if(dist>3800.)break;if(gap<.09){hit=true;break;}
-dist+=max(.16,gap/(max(0.,-d.z)+.48));}}
+if(d.z<0.)dist=max(0.,(eye.z-54.)/-d.z);
+if(d.z<.90){for(int i=0;i<96;i++){vec3 p=eye+d*dist;float gap=p.z-top(p.xy);if(dist>3800.)break;if(gap<.09){hit=true;break;}
+dist+=max(.16,gap/(max(0.,-d.z)+.55+(.85*(1.-smoothstep(4000.,8500.,length(eye.xy-cell))))));}}
 // At distance, individual wave crests are subpixel. Intersect mean sea level.
 if(!hit && d.z<0.){float sea=eye.z/-d.z;if(sea>0. && sea<20000.){dist=sea;hit=true;}}
 if(hit){vec3 q=eye+d*dist;vec2 p=q.xy;float floorH=bed(p),w=wave(p),deep=w-floorH;
@@ -54,4 +72,21 @@ if(hit){vec3 q=eye+d*dist;vec2 p=q.xy;float floorH=bed(p),w=wave(p),deep=w-floor
  col=mix(col,vec3(.86,.96,.85),clamp(foam,0.,1.));}
  col*=mix(vec3(1.),vec3(.39,.43,.61),dusk);
  col=mix(col,sky(vec3(d.xy,0.)),1.-exp(-dist*.00017));}
-gl_FragColor=vec4(col,1.);}
+// Rain stays over the cell, with clear air outside the rain curtain.
+ float rain=(1.-smoothstep(850.,3000.,length(eye.xy-cell)))*(1.-smoothstep(1600.,2500.,eye.z));
+ if(rain>0.){
+   float haze=hit?1.-exp(-dist*.0013):.4;
+   col=mix(col,vec3(.13,.19,.23),rain*(.24+.55*haze));
+   vec3 fall=normalize(vec3(.33,-.22,-1.));
+   vec2 axis=vec2(dot(fall,rt),dot(fall,up));
+   axis=normalize(axis+vec2(.0001));
+   vec2 uvRain=vec2(dot(uv,vec2(-axis.y,axis.x)),dot(uv,axis));
+   vec2 drops=uvRain*vec2(200.,18.);
+   float lane=floor(drops.x);
+   drops.y-=time*(9.+4.*hash(vec2(lane,1.)));
+   float streak=(1.-smoothstep(.03,.24,abs(fract(drops.x)-.5)))*smoothstep(.62,1.,fract(drops.y));
+   col+=vec3(.33,.40,.44)*rain*streak*step(.74,hash(floor(drops)));
+   float immersion=wave(eye.xy)-eye.z;
+   if(immersion>0.)col=mix(col,vec3(.018,.12,.14)+.052*fb(uv*7.+time),smoothstep(0.,2.5,immersion));
+ }
+ gl_FragColor=vec4(col,1.);}

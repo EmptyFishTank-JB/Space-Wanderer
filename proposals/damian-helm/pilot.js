@@ -14,7 +14,7 @@ export function mountPilot(options){
    Object.assign(b,fields,{damian:true,seas:true,relief:0,rings:false});Object.assign(b.b,fields,{rings:false,look:'water_world'});
    const c=s.ship;
    Object.assign(c,{fr:{kind:'spin',id:b.id},p:point(b,site.x,site.y,site.h),mode:'normal',dock:null,gear:false,throttle:0,v:[0,0,0],rot:[0,0,0]});
-   Object.assign(c,ortho(v3.add(b.axis,v3.mul(b.basis[0],site.h>10000?-2:-.17)),b.basis[0]));
+   Object.assign(c,ortho(v3.add(b.axis,v3.mul(b.basis[0],site.h>10000?-2:(site.pitch??-.17))),b.basis[0]));
    s.at=null;s.target=b.id;pilot.takeHelm(state);
    document.querySelector('#habitat').textContent=site.name;
    document.querySelector('#field').textContent=site.note;
