@@ -14,6 +14,7 @@ export class RainField {
   advance(eye,t,wind){
     const old=this.previous;
     const reset=!old || t<old.t || t-old.t>2 || Math.hypot(...eye.map((v,i)=>v-old.eye[i]))>70;
+    this.velocity=old && t>old.t && !reset ? eye.map((v,i)=>(v-old.eye[i])/(t-old.t)) : [0,0,0];
     let dt=reset ? 1 : t-old.t;
     this.previous={eye,t};
     if(reset){this.drops.length=0;this.hits.length=0;this.spawnCredit=0;}
@@ -27,12 +28,14 @@ export class RainField {
     for(const hit of this.hits)this.stamp(hit,t-hit.t);
   }
   step(eye,t,dt,wind){
-    this.spawnCredit+=dt*760*wind.rain;
+    this.spawnCredit+=dt*(760+Math.min(2600,Math.hypot(...this.velocity)*12))*wind.rain;
     while(this.spawnCredit>=1){
       this.spawnCredit--;
-      const height=6+Math.random()*21;
-      const x=eye[0]+(Math.random()-.5)*64-wind.east*.75;
-      const y=eye[1]+(Math.random()-.5)*64-wind.north*.75;
+      // Seed incoming air ahead of a moving observer, including at eye level.
+      const lead=Math.random()*.25;
+      const height=(Math.random()-.32)*30+lead*this.velocity[2];
+      const x=eye[0]+(Math.random()-.5)*64+lead*this.velocity[0]-wind.east*.26;
+      const y=eye[1]+(Math.random()-.5)*64+lead*this.velocity[1]-wind.north*.26;
       const z=eye[2]+height;
       if(z>swell(x,y,t))this.drops.push({x,y,z,age:0,speed:9+Math.random()*5});
     }
@@ -65,17 +68,32 @@ export class RainField {
       }
   }
   draw(R,wind,depth){
+    for(const hit of this.hits){
+      const age=this.previous.t-hit.t;
+      if(age>.20 || Math.hypot(hit.x-R.at[0],hit.y-R.at[1])>32)continue;
+      const h=swell(hit.x,hit.y,this.previous.t),q=R.project([hit.x,hit.y,h+.12]);
+      if(!q || q.z<.5 || q.x<0 || q.y<0 || q.x>=R.w || q.y>=R.h)continue;
+      const D=depth[((R.h-1-Math.floor(q.y))*R.w+Math.floor(q.x))*4+3];
+      if(D<255 && Math.hypot(hit.x-R.at[0],hit.y-R.at[1],h-R.at[2])>D*.5+.5)continue;
+      const radius=.055+age*.95,lift=age*(4.5-20*age);
+      for(let k=0;k<3;k++){
+        const az=k*2.094+hit.x,dx=Math.cos(az),dy=Math.sin(az);
+        R.poly([[hit.x+dx*radius-.055,hit.y+dy*radius,h+.04],
+                [hit.x+dx*radius+.055,hit.y+dy*radius,h+.04],
+                [hit.x+dx*radius*1.5,hit.y+dy*radius*1.5,h+lift+.05]],null,dropMaterial);
+      }
+    }
     for(const d of this.drops){
       const head=[d.x,d.y,d.z],p=R.project(head);
       if(!p || p.z<.4 || p.x<0 || p.x>=R.w || p.y<0 || p.y>=R.h)continue;
       const sample=((R.h-1-Math.floor(p.y))*R.w+Math.floor(p.x))*4;
       // The ocean pass stores near-surface ray distance in its alpha channel.
       if(depth[sample+3]<255 && Math.hypot(d.x-R.at[0],d.y-R.at[1],d.z-R.at[2])>depth[sample+3]*.5+.25)continue;
-      const grow=Math.min(1,d.age/.12), width=Math.max(.009,p.z/R.focal*.55)*grow;
-      const length=.013*grow;
+      const grow=Math.min(1,d.age/.12), width=Math.max(.009,p.z/R.focal*.88)*grow;
+      const length=.019*grow;
       const rim=head.map((v,i)=>v+R.r[i]*width);
       const left=head.map((v,i)=>v-R.r[i]*width);
-      const tail=[d.x-wind.east*length,d.y-wind.north*length,d.z+d.speed*length];
+      const tail=[d.x-(wind.east-this.velocity[0])*length,d.y-(wind.north-this.velocity[1])*length,d.z+(d.speed+this.velocity[2])*length];
       R.poly([left,rim,tail],null,dropMaterial);
     }
   }

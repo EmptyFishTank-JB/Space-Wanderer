@@ -5,6 +5,7 @@ import {coords,night,waveSumGLSL,stormSumGLSL,stormCenter,windAt,swell} from './
 import {drawFlora} from './flora.js';
 import {RainField} from './rain.js';
 const reducedMotion=matchMedia('(prefers-reduced-motion: reduce)');
+import {WetGlass} from './glass.js';
 let layer;
 async function prepare(){
  const response=await fetch(new URL('./coast.frag',import.meta.url));
@@ -27,6 +28,8 @@ async function prepare(){
 }
 prepare().catch(e=>{document.querySelector('#habitat').textContent=e.message;console.error(e);});
 export class SpaceRenderer extends GameRenderer{
+ render(ctx,o,scale){this.localRain=0;return super.render(ctx,o,scale);}
+ dust(o){if(!this.localRain)super.dust(o);}
  sphere(b,o,...rest){
  if(!layer||!b.damian)return super.sphere(b,o,...rest);
  const delta=v3.sub(o.cam.p,b.c),fixed=toBody(b,delta),eye=coords(b,fixed);
@@ -35,6 +38,7 @@ export class SpaceRenderer extends GameRenderer{
  const {gl,set,canvas}=layer,R=this.R,w=R.w,h=R.h;
  if(canvas.width!==w||canvas.height!==h||!layer.bytes){canvas.width=w;canvas.height=h;layer.bytes=new Uint8Array(w*h*4);layer.pixels=new Uint32Array(layer.bytes.buffer);gl.viewport(0,0,w,h);}
  const t=o.scene.t,wind=windAt(...eye,t);
+ this.localRain=wind.rain;
  const rain=this.rainField??=new RainField();
  rain.advance(eye,t,wind);
  if(wind.rain>0 || rain.hits.length || this.hadRain)
@@ -54,6 +58,8 @@ export class SpaceRenderer extends GameRenderer{
  this.starAt=null; R.depth.fill(0);
  // Use the game raster's depth-tested polygons for each individual plant.
  const old=[R.at,R.f,R.r,R.u];R.look(eye,f,r,u);
- drawFlora(R,o.scene.t,eye);if(wind.rain>0 && eye[2]>swell(eye[0],eye[1],t))rain.draw(R,wind,layer.bytes);R.look(...old);
+ drawFlora(R,o.scene.t,eye);if(wind.rain>0 && eye[2]>swell(eye[0],eye[1],t))rain.draw(R,wind,layer.bytes);const glass=this.wetGlass??=new WetGlass();
+ glass.draw(R,o,wind.rain,1000*v3.len(o.craft?.v||[0,0,0]),this.bridgePane?.(o)??o.cockpit);
+ R.look(...old);
  }
 }

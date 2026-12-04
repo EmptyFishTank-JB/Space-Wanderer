@@ -20,6 +20,11 @@ float wave(vec2 p){vec2 q=p-cell;
  return exposure(p)*(WAVE_TRAIN_SUM)+k*(STORM_SUM);}
 float top(vec2 p){return max(bed(p),wave(p)+.11*sin(dot(p,vec2(.46,.27))-time*2.2));}
 // Sample billowing cloud volumes along the view ray in world coordinates.
+// Horizontal wind advects a common cloud field past both eye and sun rays.
+float cloudMass(vec2 p){
+ vec2 moving=(p-cell-time*vec2(27.,-18.))*.0013;
+ return smoothstep(.23,.77,fb(moving)+.10*noise(moving*3.3));
+}
 float bank(vec3 d,vec3 center,vec3 radii){
  vec3 start=(eye-center)/radii, ray=d/radii;
  float range=max(0.,-dot(start,ray)/dot(ray,ray));
@@ -34,7 +39,7 @@ vec3 sky(vec3 d){
  float n=fb(p-time*vec2(.0016,.0037));float clouds=smoothstep(.47,.69,n)*smoothstep(-.035,.14,d.z);
  col=mix(col,mix(vec3(.73,.75,.73),vec3(1.,.94,.81),smoothstep(.46,.67,n)),clouds*(1.-dusk*.57));
  vec3 sun=normalize(vec3(-.63,1.,.32));float b=max(0.,dot(d,sun));col+=vec3(.38,.28,.15)*pow(b,96.)+vec3(.6)*smoothstep(.999,.9998,b);
- vec3 core=vec3(cell,0.);
+ vec3 core=vec3(cell+vec2(1100.*sin(time*.003),650.*sin(time*.004)),0.);
  float anvil=bank(d,core+vec3(350.,100.,1950.),vec3(28800.,22400.,1680.));
  float cloud=bank(d,core+vec3(0.,0.,1100.),vec3(20400.,17200.,1500.));
  float veil=bank(d,core+vec3(0.,0.,400.),vec3(16960.,14400.,900.));
@@ -79,15 +84,26 @@ if(hit){vec3 q=eye+d*dist;vec2 p=q.xy;float floorH=bed(p),w=wave(p),deep=w-floor
  vec2 streak=vec2(dot(p,wind)-time*(2.+4.*force+12.*storm),dot(p,vec2(-wind.y,wind.x)));
  float threads=smoothstep(.51,.78,noise(streak*vec2(.056,.56)));
  float caps=smoothstep(.75,3.9,w)*smoothstep(.42,.98,force);
- foam+=threads*(caps+.17*force)*(1.-smoothstep(360.,1600.,dist));
+ foam+=threads*(.18*caps+.015*force)*(1.-smoothstep(360.,1600.,dist));
  col=mix(col,vec3(.86,.96,.85),clamp(foam,0.,1.));}
  col*=mix(vec3(1.),vec3(.39,.43,.61),dusk);
  col=mix(col,sky(vec3(d.xy,0.)),1.-exp(-dist*.00017));}
 // Rain stays over the cell, with clear air outside the rain curtain.
  float rain=(1.-smoothstep(6800.,24000.,length(eye.xy-cell)))*(1.-smoothstep(1600.,2500.,eye.z));
  if(rain>0.){
-   float haze=hit?1.-exp(-dist*.0013):.4;
-   col=mix(col,vec3(.13,.19,.23),rain*(.24+.55*haze));
+   // March through slanted, drifting rain shafts; near crests stay legible.
+   float span=hit?min(dist,4200.):4200.;
+   float optical=0.;
+   for(int i=0;i<5;i++){
+     vec3 pos=eye+d*(span*(float(i)+.5)/5.);
+     float density=cloudMass(pos.xy+vec2(.75,-.55)*pos.z);
+     optical+=(.14+1.7*density)*(1.-smoothstep(1700.,3100.,pos.z));
+   }
+   float haze=1.-exp(-optical*span*.00022);
+   vec3 receiver=hit?eye+d*dist:eye+d*1200.;
+   float shadow=cloudMass(receiver.xy+vec2(-640.,1020.));
+   col*=1.-rain*(.17+.53*shadow);
+   col=mix(col,vec3(.13,.19,.23),rain*(.09+.80*haze));
    float immersion=wave(eye.xy)-eye.z;
    if(immersion>0.)col=mix(col,vec3(.018,.12,.14)+.052*fb(uv*7.+time),smoothstep(0.,2.5,immersion));
  }
