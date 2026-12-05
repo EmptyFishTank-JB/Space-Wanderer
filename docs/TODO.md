@@ -76,6 +76,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] Real star systems, added in passes (nearest and best known first): Alpha Centauri, Sirius, Barnard's Star,
       Wolf 359 ... then Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
 - [ ] Mavis 1102 in a system of its own: not Sol, not a well known star.
+- [ ] Permits, as Elite has them: some systems need one to enter (Sol among them), earned or bought; the galaxy
+      map shows which, and a jump without one is refused.
+- [ ] Careers start in one of a few chosen systems (not Sol): real or generated, settled, with plenty to do (a
+      station or two, settlements, worlds to land on, a belt or rings, work on the boards).
 - [ ] The renderer on the GPU (WebGL) if it can be done, keeping the pixel look.
 
 ### Terrain and the rover (the terrain/SRV spec, adapted to the 3D planets the game already has)
@@ -92,6 +96,18 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       the ship is moving.
 - [ ] The hardpoint dots orange.
 - [ ] Hardpoints out and in with X; a setting for whether the fire triggers put them out.
+- [ ] A compass for flying near worlds (a heading tape along the top of the view, as Elite's).
+- [ ] The hardpoints' HUD when they're out, as Elite's: curved brackets either side of the reticle, the primary
+      group's weapons down one side and the secondary's down the other, each with its ammunition or charge.
+- [ ] Hardpoints sized (small, medium, large, huge) and slots sized the same; a weapon fits a slot its size or
+      bigger; more than one kind of weapon on a ship; weapons bought, sold and moved between slots at a station's
+      outfitting.
+- [ ] A fire groups panel, as Elite's: each weapon set to the primary trigger, the secondary or neither, in groups.
+- [ ] Weapons fire with a little jitter and spread rather than dead straight (to be gone over).
+
+### Flora
+- [ ] Plants on worlds with life at a larger, livelier scale than Elite's, toward No Man's Sky's in time: whole
+      biomes (forests, fields, reefs), plants of every size, made from rules per world.
 
 ### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
 - [ ] Aero-glint (0.1–0.5 bar, 15–30 cm, drifting swarms that glint), Vesper Ray (0.6–1.4 bar, 9 m span, contact
