@@ -606,7 +606,15 @@ Docking there: within 8 km, request docking (`B`) and it clears you for a pad (i
 marks it). Come down on it gear down, slow and level. A sealed boarding tube runs out along its gantry from the pad's
 arm to your ship; in four seconds it's sealed to your airlock, the pressure's equal, and you're docked: Enter for its
 services (a port of its own, with its own board, market, outfitting and the rest). Never out in the air. Lift off
-(`Shift`+`L`) and the tube draws back. Its own promenade concourse is still to come (CONCOURSE is the usual one for now).
+(`Shift`+`L`) and the tube draws back. Through the tube is its own concourse, the **Ring Promenade**
+(`src/walk/promenade.js`): a promenade wrapped all the way round the station's core, walked as one curving hall. On its
+inner wall, a weathered off-white airlock gate in a hazard-yellow frame for each pad, its number lit over it, each one
+facing its own pad; along its outer wall, tall canted windows the whole way round, leaning out over the cantilevered
+pads and the clouds (the real view: the pads, the ships coming down onto them, your own on yours, the cables climbing to
+the envelope). Between the gates, the port's counters: the contracts terminals, the Updraft (a long bar on the
+best side of the ring; a drink buys a rumor), the market stall and the outfitter, the crew board by the lounge's
+benches, planters of ferns and citrus. Its people work its counters, wait by the glass, and walk the ring. E at your own
+pad's gate takes you back aboard; the others are shut. CONCOURSE in the services, or the airlock, takes you there.
 
 It has traffic of its own: every couple of minutes a ship drops out of supercruise high off to one side, flies in
 along a pad's arm, slows over the pad, turns to face out and sets down, gear down. It stays a few minutes, lifts,

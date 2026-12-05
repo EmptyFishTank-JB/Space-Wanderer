@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
-import { spireOf, spireWorld, spireMesh, spireHoloMesh, SAGAN } from '../flight/aerostat.js';
+import { spireOf, spireWorld, spireMesh, spireHoloMesh, SAGAN, SPIRE } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -40,6 +40,7 @@ import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS a
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
+import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
 import { kitOf, buyFoot } from '../walk/fight.js';
@@ -290,6 +291,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     lastMode = s.ship.mode;
     const w = o.walk || {}, st = s.scene.station;
     if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
+    else if (w.place && w.place.startsWith('promenade') && spireDocked()) { const sp = spireOf(s.scene); walk.setPlace(`promenade:${sp.id}`, promenadeLayout(sp, s.seed)); }
     else if (!survey()) enterInterior('seat'); // a shipyard ship: its own rooms (where you stood is put back below)
     else walk.setPlace('ship');
     const wk = walk.here.walker;
@@ -872,6 +874,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (st.outer === 'OPEN' && wk.room.id === sp.room && Math.hypot(wk.x - sp.x, wk.y - sp.y) < 1.4 && sh) {
       tunnelAction(out);
       if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'DOWN THE GANGWAY TO THE CONCOURSE', run: () => goConcourse(s) });
+      else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
       else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'OUT THROUGH THE COLLAR (EVA)' : 'THE COLLAR (LAND FIRST)', run: () => goOutside(s) });
     }
     return out;
@@ -885,6 +888,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (near(sp.outer, 2) && sh) {
       tunnelAction(out);
       if (sh.mode === 'docked' && session.scene.station) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
       else out.push({ key: 'E', label: sh.mode === 'landed' && sh.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (sp.roverbay && near(sp.roverbay, 2.6) && sh) {
@@ -952,6 +956,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Down the gangway from the pad onto the station's concourse. */
   function goConcourse(s) {
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
+    if (spireDocked()) return goPromenade();
     const st = session.scene.station;
     if (!st || session.ship.mode !== 'docked') return walk.say('Dock at a station first', 3);
     walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
@@ -960,6 +965,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     w.place('cc_gate', 1.4, 3); w.yaw = 0; w.pitch = 0;
     sound.play('clamp');
     walk.say(`Down the gangway from pad ${session.ship.dock || ''} onto the concourse of ${st.name}`, 4);
+  }
+  /** Docked at an aerostat, the boarding tube sealed to the ship: its port, by the tube. */
+  function spireDocked() { const p = session && portAt(); return !!p && p.startsWith('spire:'); }
+  /** Along the boarding tube and up through the pad's arm into the aerostat's ring promenade, at your pad's gate. */
+  function goPromenade() {
+    const sp = spireOf(session.scene), pad = session.ship.atSpire || 1;
+    walk.setPlace(`promenade:${sp.id}`, promenadeLayout(sp, session.seed));
+    placeCrew();
+    const w = walk.here.walker, a = [45, 135, 225, 315][pad - 1] * Math.PI / 180, r = PROM_RING.ri + 1.4, x = Math.cos(a) * r, y = Math.sin(a) * r;
+    w.place(wedgeOf(a), x, y); w.yaw = a; w.pitch = 0;
+    sound.play('clamp');
+    walk.say(`Along the boarding tube from pad ${pad} and up through its arm, into the ring promenade of ${sp.name}. Your gate's behind you.`, 5);
   }
   function backAboard() {
     walk.setPlace('ship');
@@ -990,6 +1007,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // they stop (a walker on their rounds too) and turn to you while they talk
       const t = performance.now() / 1000; q.talk = q.talk && q.talk.until > t ? { ...q.talk, until: t + 6 } : { start: t, until: t + 6 };
     } });
+  }
+  /** On an aerostat's promenade: your pad's gate back aboard, the counters, the bar, the crew board; someone to talk to. */
+  function promenadeActions(s, wk, out) {
+    const spot = promenadeSpot(wk.x, wk.y), sh = session && session.ship;
+    if (!spot || spot.kind === 'bar') talkAction(out);
+    if (!spot) return out;
+    if (spot.kind === 'gate') {
+      if (sh && spot.pad === sh.atSpire) out.push({ key: 'E', label: `BACK ABOARD (PAD ${spot.pad})`, run: backAboard });
+      else out.push({ key: 'E', label: `GATE ${spot.pad}: PAD ${spot.pad}`, run: () => walk.say(`Gate ${spot.pad} is shut: no tube of yours on pad ${spot.pad}. Yours is gate ${sh ? sh.atSpire : '?'}.`, 4) });
+    }
+    if (spot.kind === 'board') out.push({ key: 'E', label: 'CONTRACTS TERMINAL', run: () => kiosk('MISSIONS') });
+    if (spot.kind === 'market') out.push({ key: 'E', label: 'THE MARKET STALL', run: () => kiosk('MARKET') });
+    if (spot.kind === 'outfit') out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
+    if (spot.kind === 'crew') out.push({ key: 'E', label: 'THE CREW BOARD', run: () => kiosk('CREW') });
+    if (spot.kind === 'bar') out.push({ key: 'E', label: 'A DRINK AT THE UPDRAFT (15 CR)', run: () => {
+      if (!spend(profile, 15)) return walk.say('"Credit\'s no good here till you\'ve got some."', 3);
+      const rumor = ['The storm\'s eye drifted west again. The sampling crews follow it like gulls.', 'Something big moves under the clouds, down where the light gives out. The deep crews hear it before they see it.', 'A hauler lost its scoop in the haze last week. Came up with half a ton of ice in the intake.', 'They\'re paying double for deep samples this month. Nobody wants to go that far down.', 'The tube on pad three sways in a crosswind. Don\'t look down.', 'When the lightning gets close, count the seconds. Up here sound runs quick: a second\'s nearly a kilometer.'][Math.floor(Math.random() * 6)];
+      const bt = (walk.here.world.npcs || []).find((q) => q.role === 'bartender'), h = heard(profile, bt && bt.alien && bt.alien.species, rumor);
+      save(); walk.say(h.heard ? `You drink. The bartender leans in: "${h.text}"` : `You drink. The bartender leans in and says, in ${h.tongue}: "${h.text}" You nod as if you follow.`, 7);
+    } });
+    return out;
   }
   function concourseActions(s, wk, out) {
     const id = wk.room && wk.room.id;
@@ -1118,9 +1156,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const docked = session && session.ship.mode === 'docked' && session.scene.station;
       tunnelAction(out);
       if (docked) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);
+    if (walk.place.startsWith('promenade')) return promenadeActions(s, wk, out);
     talkAction(out); // your crew, aboard
     if (inInterior()) return interiorActions(s, wk, out);
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
@@ -2773,6 +2813,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const cam = { p: v3.add(fr.c, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
       return spaceView(ctx, renderOpts(session.ship, cam, models(null, cam.p)));
     }
+    if (walk.place.startsWith('promenade')) {
+      // on an aerostat's promenade: out through the glass from the deck's own rim (its ring drawn small, so the eye's
+      // put out to the real deck's edge, the same way round), just above the pads
+      const sp = spireOf(session.scene);
+      if (sp) {
+        const w = spireWorld(session.scene, sp), toS = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
+        const k = (SPIRE.deck.r + 4) / PROM_RING.ro, q = [eye[0] * k, eye[1] * k, SPIRE.pad.top + 16 + eye[2]];
+        const cam = { p: v3.add(w.p, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
+        return spaceView(ctx, renderOpts(session.ship, cam, models(null, cam.p)));
+      }
+    }
     const s = W(session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
@@ -2966,9 +3017,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Who's looking for a berth at this station today (anyone signed on already left off); none at a settlement. */
   function crewHere() {
     const sc = session && session.scene;
-    if (!sc || !sc.station || session.at !== sc.station.id) return [];
+    const port = sc && (sc.station && session.at === sc.station.id ? sc.station.id : spireDocked() ? portAt() : null);
+    if (!port) return [];
     const mine = new Set((profile.crew || []).map((c) => c.id));
-    return crewBoard(session.seed, sc.station.id, sc.mt).filter((c) => !mine.has(c.id));
+    return crewBoard(session.seed, port, sc.mt).filter((c) => !mine.has(c.id));
   }
   /** The crew lounge's rows: yours first (aboard or waiting on the survey ship), then those for hire. */
   function crewRows() {
@@ -2998,6 +3050,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (inInterior()) walk.here.world.npcs = crewAboard().map((c, i) => npc(c, 'cx_cabin', 2.2 + i * 1.4, 3.2, 0));
     // the station's lounge: who's looking for a berth today
     if (walk.place.startsWith('concourse') && session && session.scene.station) walk.here.world.npcs = concourseLayout(session.scene.station, session.seed, { crew: crewHere() }).npcs;
+    if (walk.place.startsWith('promenade') && session && spireDocked()) walk.here.world.npcs = promenadeLayout(spireOf(session.scene), session.seed, { crew: crewHere() }).npcs;
   }
 
   /** The specimen the survey ship carries in its xeno containment: an Ossuar drone, cold and asleep, facing out of its enclosure. */
@@ -3913,6 +3966,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         else if (tab === 'CONCOURSE') {
           // up from the helm and down the gangway: the station's concourse
           if (flying === 'kiosk') note('You are on the concourse already');
+          else if (spireDocked()) { panel = null; flying = null; session.look = null; goConcourse(null); }
           else if (!session.scene.station || session.at !== session.scene.station.id || session.ship.mode !== 'docked') note('No concourse at a settlement: a station has one');
           else { panel = null; flying = null; session.look = null; goConcourse(null); } // (the session's there: goConcourse needs no state)
         }
