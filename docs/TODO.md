@@ -122,8 +122,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - Near where careers start, not hundreds of light-years out.
       - A bright, massive white A-type star (as Elite's GD 140; scoopable), with a white dwarf companion inside
         its planetary nebula (the painting's haze: oxygen green toward the middle, red-purple hydrogen at the
-        rim), as Sirius A and B but with the nebula still glowing. The A star is **Jacqueline** (1.999 solar
-        masses); the white dwarf is yours (0.993 solar masses), its name still to choose.
+        rim), as Sirius A and B but with the nebula still glowing. The A star is **Acqueline-0910** (1.999
+        solar masses); the white dwarf is **Sevryn-1101** (0.993 solar masses).
       - Mavis 1102 in the A star's habitable zone; the four creatures from your sheets live in its air.
       - **Damian 1020**, a water world, a moon of Mavis 1102 on a tilted orbit so the rings show open from its
         seas, with flora and fauna of its own (seeded life, as a mystery), and the ocean spaceport from your
