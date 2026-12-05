@@ -40,6 +40,7 @@ import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS a
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
+import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
 import { CARRIER } from '../flight/carrier.js';
@@ -331,7 +332,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // in the game, leaving the walk pauses it instead. The ship's cameras (the wanderer's feeds, cycling) aren't on it now:
   // they're to come back as a monitor at the helm. Their way out is kept, behind CAMERAS_ON.
   const CAMERAS_ON = false, CAMERAS = 'WATCH THE WANDERER (CAMERAS)';
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', ...(CAMERAS_ON ? [CAMERAS] : [])];
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(CAMERAS_ON ? [CAMERAS] : [])];
   let pauseNote = null;
   /**
    * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
@@ -352,6 +353,29 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   let ctlUi = null, pauseFrom = null;
   hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; pauseFrom = null; flying = 'pause'; save(); return true; };
+  /** The game's progress to a file (the career, the fleet, the discoveries, the flight and any on-foot checkpoint). */
+  function exportSave() {
+    save();
+    const blob = new Blob([buildGameExport(storage)], { type: 'application/json' }), a = document.createElement('a');
+    a.href = URL.createObjectURL(blob); a.download = `space-wanderer-${new Date().toISOString().slice(0, 10)}.json`;
+    document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+    walk.say('Saved game exported to a file', 3);
+  }
+  /** A file exported before, in place of this game (asked first: it replaces it), then the game started from it. */
+  function importSave() {
+    const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
+    inp.onchange = () => {
+      const f = inp.files && inp.files[0];
+      if (!f) return;
+      f.text().then((txt) => {
+        const r = readGameExport(txt);
+        if (!r.ok) return walk.say(`That file won't load: ${r.why}`, 5);
+        if (!window.confirm('Replace this game with the one in the file? This game\'s progress is lost unless you exported it.')) return;
+        applyGameExport(r, storage); location.reload();
+      });
+    };
+    inp.click();
+  }
   /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
   function unpause() { flying = pauseFrom && (pauseFrom === 'ship' || (session && session[pauseFrom])) ? pauseFrom : null; pauseFrom = null; if (flying === 'ship') seatWalker(); }
   function pauseKey(k) {
@@ -364,6 +388,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
       if (pauseSel === 3) { flying = 'options'; optSel = 0; fetchCommit(); }
       if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
+      if (PAUSE[pauseSel] === 'EXPORT SAVE') exportSave();
+      if (PAUSE[pauseSel] === 'IMPORT SAVE') importSave();
       if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
   }

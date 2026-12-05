@@ -42,7 +42,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] Probes in flight, the coverage so far, a ship on its way to the rover and the rover's return to the helm are
       lost on reload: save them, or cancel them plainly on loading. *(done, untested)*
 - [x] Reloading inside a job on foot drops the encounter: a checkpoint at entry. *(done, untested)*
-- [ ] An export of the real game's progress (career, flight, fleet, discoveries), with the same checkpoint.
+- [x] An export of the real game's progress (career, flight, fleet, discoveries), with the same checkpoint. *(done, untested)*
 
 ### The Beetle as a vehicle you sit in
 - [ ] Six-wheel steering from one curvature: front and rear axles in counter-phase, the middle straight; the
