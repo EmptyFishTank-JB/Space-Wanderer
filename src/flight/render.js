@@ -106,6 +106,57 @@ function exhaustsOf(m) {
 }
 const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
 /** How deep a world's air is (km). */
+// ───────── a giant's weather, moving ─────────
+/** How much faster than life a giant's clouds are seen to move (at life's pace, from orbit, they'd seem still). */
+export const FLOW_SPEED = 1200;
+/** s: how long each of a giant's two drifting samples runs before it fades out and starts over (a flow map's period). */
+const FLOW_P = 240;
+const flowCache = new Map();
+/** A giant's drift by texture row: how many texels a second its clouds run east, by its jets. */
+export function flowOf(b) {
+  const key = `${b.id}:${b.R}:${b.seed}`;
+  let f = flowCache.get(key);
+  if (f) return f;
+  const Wx = weatherOf(b);
+  f = new Float32Array(TEX_H);
+  for (let j = 0; j < TEX_H; j++) {
+    const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
+    let east = 0;
+    for (const jt of Wx.jets) east += jt.eastMS * Math.exp(-(((lat - jt.latitude) / jt.width) ** 2));
+    f[j] = ((east * FLOW_SPEED) / (b.R * 1000 * Math.max(0.15, Math.cos(lat)))) * (TEX_W / TAU);
+  }
+  if (flowCache.size > 32) flowCache.delete(flowCache.keys().next().value);
+  flowCache.set(key, f);
+  return f;
+}
+/** A texture's color at (fu, fv) texels, smoothly between them, into out[0..2], and its glow (0..1) into out[3]. */
+function texAt(tex, fu, fv, out) {
+  fu %= TEX_W; if (fu < 0) fu += TEX_W;
+  const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = j0 + 1 < TEX_H ? j0 + 1 : j0, wu = fu - i0, wv = fv - j0;
+  const D = tex.data, p00 = (j0 * TEX_W + i0) * 3, p10 = (j0 * TEX_W + i1) * 3, p01 = (j1 * TEX_W + i0) * 3, p11 = (j1 * TEX_W + i1) * 3;
+  for (let q = 0; q < 3; q++) out[q] = (D[p00 + q] * (1 - wu) + D[p10 + q] * wu) * (1 - wv) + (D[p01 + q] * (1 - wu) + D[p11 + q] * wu) * wv;
+  out[3] = tex.glow ? tex.glow[j0 * TEX_W + i0] / 255 : 0;
+  return out;
+}
+const tA = [0, 0, 0, 0];
+/**
+ * A giant's color where its clouds are at time t (s), for (fu, fv) the texels fixed to the world: each band carried
+ * east or west by its jet (two samples, each drifting a while then fading as the other takes over, so the drift goes
+ * on without smearing the bands), and the bands' edges rippling as the weather passes. Into out[0..3] as texAt.
+ */
+export function giantAt(tex, flow, fu, fv, t, out) {
+  const lat = (fv / (TEX_H - 1) - 0.5) * Math.PI, lon = (fu / TEX_W) * TAU, tw = t * 0.04;
+  fv += 0.55 * Math.sin(lon * 6 + lat * 9 + tw * 1.3) + 0.3 * Math.sin(lon * 13 - lat * 21 - tw * 0.9);
+  fu += 0.9 * Math.sin(lat * 17 + lon * 3 - tw * 0.7);
+  fv = Math.max(0, Math.min(TEX_H - 1.001, fv));
+  const r = flow[Math.round(fv)], ph = ((t % FLOW_P) + FLOW_P) % FLOW_P, ph2 = (ph + FLOW_P / 2) % FLOW_P;
+  const a = 1 - Math.abs((ph * 2) / FLOW_P - 1);
+  texAt(tex, fu - r * ph, fv, tA);
+  texAt(tex, fu - r * ph2, fv, out);
+  for (let q = 0; q < 4; q++) out[q] = tA[q] * a + out[q] * (1 - a);
+  return out;
+}
+
 /** How near a giant's cloud tops (km) its cloud layers are drawn in place of its painted sphere. */
 export const CLOUD_KM = 600;
 /** A giant you're near enough to that its clouds are drawn as layers to fly among. */
@@ -473,16 +524,15 @@ export class SpaceRenderer {
     const step = Math.max(2, Math.round(2 * SCALE)), seedD = (b.seed % 977) + 40;
     // a storm's lightning, now and then, lighting the cloud round you
     const flashI = here.storm > 0.2 && alt < 60 && hash(Math.floor((o.t || 0) * 6), 17, b.seed % 1000) < 0.03 * here.storm ? 0.6 : 0;
+    const flow = flowOf(b), q4 = [0, 0, 0, 0];
     const tex3 = (n) => {
-      // the painting's color at a body-fixed direction
+      // the painting's color at a body-fixed direction, its clouds on the move as from orbit
       const lat = Math.asin(Math.max(-1, Math.min(1, n[2]))), lon = Math.atan2(n[1], n[0]);
       let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
       const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
-      const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = j0 + 1, wu = fu - i0, wv = fv - j0;
-      const p00 = (j0 * TEX_W + i0) * 3, p10 = (j0 * TEX_W + i1) * 3, p01 = (j1 * TEX_W + i0) * 3, p11 = (j1 * TEX_W + i1) * 3;
-      const c = [0, 0, 0];
-      for (let q = 0; q < 3; q++) c[q] = (D[p00 + q] * (1 - wu) + D[p10 + q] * wu) * (1 - wv) + (D[p01 + q] * (1 - wu) + D[p11 + q] * wu) * wv;
-      c.glow = tex.glow ? tex.glow[j0 * TEX_W + i0] / 255 : 0;
+      giantAt(tex, flow, fu, fv, o.t || 0, q4);
+      const c = [q4[0], q4[1], q4[2]];
+      c.glow = q4[3];
       return c;
     };
     const hits = [];
@@ -611,7 +661,8 @@ export class SpaceRenderer {
     const tex = star ? null : bodyTexture(b.b, scene.texSeed);
     const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W;
     const rimC = atmo ? rimColor(b) : null;
-    const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb; // (a world whose limb burns a color of its own: Mavis 1102's)
+    const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
+    const flow = !star && !solid(b) ? flowOf(b) : null, px4 = [0, 0, 0, 0]; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
     const tt = o.t * 0.04;
@@ -653,11 +704,10 @@ export class SpaceRenderer {
                 const lat = Math.asin(Math.max(-1, Math.min(1, bz))), lon = Math.atan2(by, bx);
                 let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
                 const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
-                const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = j0 + 1 < TEX_H ? j0 + 1 : j0, wu = fu - i0, wv = fv - j0;
-                const D = tex.data, p00 = (j0 * TEX_W + i0) * 3, p10 = (j0 * TEX_W + i1) * 3, p01 = (j1 * TEX_W + i0) * 3, p11 = (j1 * TEX_W + i1) * 3;
-                cr = (D[p00] * (1 - wu) + D[p10] * wu) * (1 - wv) + (D[p01] * (1 - wu) + D[p11] * wu) * wv;
-                cg = (D[p00 + 1] * (1 - wu) + D[p10 + 1] * wu) * (1 - wv) + (D[p01 + 1] * (1 - wu) + D[p11 + 1] * wu) * wv;
-                cb = (D[p00 + 2] * (1 - wu) + D[p10 + 2] * wu) * (1 - wv) + (D[p01 + 2] * (1 - wu) + D[p11 + 2] * wu) * wv;
+                const i0 = fu | 0, j0 = fv | 0;
+                if (flow) giantAt(tex, flow, fu, fv, o.t || 0, px4); // (a giant: its clouds on the move)
+                else texAt(tex, fu, fv, px4);
+                cr = px4[0]; cg = px4[1]; cb = px4[2];
                 // finer and finer detail as you come in, fixed to the ground
                 if (detail) {
                   const foot = t / FOCAL;
@@ -683,7 +733,7 @@ export class SpaceRenderer {
                 }
                 if (tex.glow) {
                   // what glows of its own, on the night side as on the day
-                  const gl = tex.glow[j0 * TEX_W + i0] / 255;
+                  const gl = px4[3];
                   if (gl > 0) { const G = tex.glowC, gk = gl * (0.6 + 0.6 * (1 - clamp01(sh))); cr += G[0] * gk; cg += G[1] * gk; cb += G[2] * gk; }
                 }
                 if (atmo) {

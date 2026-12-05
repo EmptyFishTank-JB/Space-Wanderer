@@ -327,8 +327,9 @@ function mavisFace(P, s, x, y, z) {
   c = mix(c, P.black, g(-33.8, 1.2 * w2) * 0.75);
   c = mix(c, P.sheen, g(-42.5, 3.2 * w2) * 0.75);
   c = mix(c, P.edge, g(-42, 1) * stroke(49, 0.5) * 0.7);
-  // the band lit from within near the south pole (−66°): bright red, glowing, in long arcs
-  const glow = Math.min(1, g(-66, 2.8) * 1.15) * (0.3 + 0.7 * stroke(51, 0.4, 2.5));
+  // the band lit from within near the south pole (−66°): bright red, glowing, thin, thinning and swelling along its length
+  const gw = 0.6 + 1.8 * clamp01((fbm3(x * 1.4, y * 0.3, z * 1.4, s + 53, 3) - 0.36) / 0.28);
+  const glow = g(-66, gw) * (0.6 + 0.4 * stroke(51, 0.4, 2.5));
   c = mix(c, P.bright, glow * 0.9);
   return { c, glow };
 }

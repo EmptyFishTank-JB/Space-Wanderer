@@ -50,3 +50,19 @@ test('Mavis 1102 as painted: its dark bands in the south with pale streaks benea
   assert.ok(glowAt(-66) > 60 && glowAt(0) === 0 && glowAt(-40) === 0, 'only the band near the south pole glows');
   assert.deepEqual(t.glowC, [189, 99, 102]);
 });
+
+test('a giant\'s clouds move: its bands carried along by its jets and their edges rippling, the same at the same time', async () => {
+  const { bodyTexture } = await import('../src/render/celestial.js');
+  const { giantAt, flowOf } = await import('../src/flight/render.js');
+  const b = { id: 'mavis-flow', R: 144628, seed: 3, b: { authored: 'mavis' }, type: 'gas_giant' };
+  const tex = bodyTexture({ id: 'mavis-flow', look: 'mavis', type: 'gas_giant', atmosphere: 'giant' }, 1), flow = flowOf(b);
+  const row = Math.round(((-0.23 / Math.PI) + 0.5) * 191);
+  assert.ok(flow[row] > 0 && flow[Math.round(((-0.63 / Math.PI) + 0.5) * 191)] < 0, 'east along the upper dark band, west along the lower');
+  let moved = 0;
+  for (let i = 0; i < 64; i++) {
+    const a = giantAt(tex, flow, i * 6, 40 + (i % 100), 0, [0, 0, 0, 0]), c = giantAt(tex, flow, i * 6, 40 + (i % 100), 60, [0, 0, 0, 0]);
+    moved += Math.abs(a[0] - c[0]) + Math.abs(a[1] - c[1]) + Math.abs(a[2] - c[2]);
+    assert.deepEqual(a, giantAt(tex, flow, i * 6, 40 + (i % 100), 0, [0, 0, 0, 0]));
+  }
+  assert.ok(moved / 64 > 1, `a minute on, the clouds have moved: ${moved / 64}`);
+});

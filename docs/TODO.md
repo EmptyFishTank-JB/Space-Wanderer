@@ -118,6 +118,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds (the air and its cloud
       layers drawn, done, untested in play), then an aerostat
       station in its atmosphere once the giant works properly.
+- [ ] **Mavis 1102 in its own nebula**, as the painting shows (the purple and green haze round it): a small nebula
+      about its star, a light-year or so across, seen from inside the system as a haze over the sky and from
+      the galaxy map as a glow. The system stays near where careers start, not hundreds of light-years out.
 - [ ] **Mavis 1102's system as a named system**, customized entirely by you: its name, star, worlds, moons and
       ports to be decided together (now it's the generated system nearest the start that has a gas giant).
 - [ ] **Sol**: the Solar System made in full, everything in it. The Sun; all eight planets; the dwarf planets
