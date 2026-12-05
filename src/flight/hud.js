@@ -446,6 +446,9 @@ export function speedZone(c, tg, W0) {
  */
 export function dashboard(ctx, o, c, tg, W0, t) {
   const cam = o.cam, rcx = Math.round(W / 2), rcy = H - 20, rx = 36, ry = 12;
+  // (the craft's axes in the world, as the blips are: its own are in the frame it flies in, a world's turning or a
+  // station's, which would turn the radar with that frame)
+  const A = o.nose && o.nose.f ? o.nose : c;
   // the console: a dark band behind the instruments, fading out upward, so they read over a bright world
   const gr = ctx.createLinearGradient(0, H - 52, 0, H);
   gr.addColorStop(0, 'rgba(10,6,2,0)'); gr.addColorStop(0.35, 'rgba(10,6,2,0.35)'); gr.addColorStop(1, 'rgba(10,6,2,0.6)');
@@ -455,7 +458,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   // scale out to about 200 light-seconds: the star, the worlds, the station, the ships in supercruise
   const sc = c.mode === 'super', range = 8 * (o.radarK || 1), SC_R0 = 3e4, SC_MAX = 6e7, LOGM = Math.log(1 + SC_MAX / SC_R0);
   const place = (p) => {
-    const d = v3.sub(p, W0), lx = v3.dot(d, c.r), lz = v3.dot(d, c.f), ly = v3.dot(d, c.u);
+    const d = v3.sub(p, W0), lx = v3.dot(d, A.r), lz = v3.dot(d, A.f), ly = v3.dot(d, A.u);
     if (!sc) return Math.hypot(lx, lz) > range ? null : { lx: lx / range, lz: lz / range, ly: ly / range };
     const h = Math.hypot(lx, lz);
     if (h > SC_MAX) return null;
@@ -505,7 +508,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       if (b.kind === 'station') continue;
       const d = v3.sub(b.p, W0), dist = v3.len(d);
       if (dist - b.R > 50 || dist < 1e-6) continue;
-      const lx = v3.dot(d, c.r), lz = v3.dot(d, c.f), h = Math.hypot(lx, lz) || 1, qx = Math.round(rcx + (lx / h) * rx * 0.92), qy = Math.round(rcy - (lz / h) * ry * 0.92);
+      const lx = v3.dot(d, A.r), lz = v3.dot(d, A.f), h = Math.hypot(lx, lz) || 1, qx = Math.round(rcx + (lx / h) * rx * 0.92), qy = Math.round(rcy - (lz / h) * ry * 0.92);
       ctx.strokeStyle = css(BODY_C[b.kind] || DIM, 0.85); ctx.beginPath(); ctx.arc(qx + 0.5, qy + 0.5, 2.5, 0, Math.PI * 2); ctx.stroke();
     }
     // the rocks about you, each as big as it is to the radar's scale
@@ -899,7 +902,7 @@ export function drawHud(ctx, o) {
     rect(ctx, DIM, sx, sy - sry, 1, sry * 2, 0.3); rect(ctx, DIM, sx - srx, sy, srx * 2, 1, 0.3);
     for (const b of o.blips || []) {
       const d = v3.sub(b.p, W0);
-      const lx = v3.dot(d, c.r) / range, lz = v3.dot(d, c.f) / range, ly = v3.dot(d, c.u) / range;
+      const A = o.nose && o.nose.f ? o.nose : c, lx = v3.dot(d, A.r) / range, lz = v3.dot(d, A.f) / range, ly = v3.dot(d, A.u) / range;
       if (Math.hypot(lx, lz) > 1) continue;
       const qx = sx + lx * srx, qy = sy - lz * sry, top = qy - Math.max(-8, Math.min(8, ly * 10)), bc = b.c || (b.hostile ? RED : [255, 160, 60]);
       rect(ctx, bc, qx, Math.min(qy, top), 1, Math.abs(qy - top) + 1, 0.6);

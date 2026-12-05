@@ -90,7 +90,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] The wave scanner on the rover's dash, with directional sound.
 
 ### HUD and controls
-- [ ] The radar: check the flip (it looked flipped top to bottom and turned 90° anticlockwise).
+- [x] The radar: check the flip (it looked flipped top to bottom and turned 90° anticlockwise). *(done, untested: it read the blips against the ship's axes in the frame it flies in, a world's turning frame or a station's, so it turned with that frame; now the world's axes)*
 - [ ] Automatic leveling near the ground: a switch on the ship's panel (FUNCTIONS).
 - [x] Chase view: the reticle, the horizon line and the speed fence placed for the chase camera, along the way
       the ship is moving. *(done, untested)*
