@@ -672,7 +672,14 @@ export function drawHud(ctx, o) {
   const stD = st ? v3.len(v3.sub(W0, st.c)) : Infinity;
   const flags = [];
   if (c.kind === 'ship' && c.mode === 'normal' && (stD < MASS_LOCK_KM || c.fr.kind === 'station')) flags.push(['MASS LOCKED', AMBER]);
-  if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
+  if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : c.air && c.air.skim > 0 ? 'SKIMMING FUEL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
+  // in a giant's air: the pressure against what the hull's rated for, the wind
+  if (c.air) {
+    const A = c.air, frac = A.bar / A.rated, blink = Math.sin(t * 8) > 0;
+    flags.push([`PRESSURE ${A.bar < 10 ? A.bar.toFixed(2) : A.bar.toFixed(1)} BAR / ${A.rated}`, A.over > 0 ? (blink ? RED : AMBER) : frac > 0.75 ? AMBER : GREEN]);
+    if (A.windMS > 3) flags.push([`WIND ${Math.round(A.windMS)} M/S${A.storm > 0.3 ? ' · STORM' : ''}`, A.storm > 0.3 ? AMBER : DIM]);
+    if (A.over > 0) flags.push(['HULL STRESS: CLIMB', blink ? RED : AMBER]);
+  }
   if (c.jumpTo && c.mode !== 'hyper') flags.push([`JUMP: ${c.jumpTo.name.toUpperCase()}`, BLUE]);
   if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (o.debt) flags.push([o.debt, o.debtLate ? RED : AMBER]);

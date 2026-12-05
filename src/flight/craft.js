@@ -12,6 +12,7 @@
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
+import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -149,6 +150,8 @@ function openFrame(scene, W) {
   if (near.body && near.body.kind !== 'star') {
     const d = near.d;
     if (solid(near.body) && d < near.body.R * 0.5) return { kind: 'spin', id: near.body.id };
+    // a giant: turning with its clouds near them, so its weather holds still round you and only its winds move you
+    if (!solid(near.body) && d < Math.min(near.body.R * 0.05, 8000)) return { kind: 'spin', id: near.body.id };
     if (d < near.body.R * 40) return { kind: 'body', id: near.body.id };
   }
   return { kind: 'star' };
@@ -191,7 +194,7 @@ export function scCeiling(scene, W) {
 /** How low over a world supercruise holds before it drops you (km). */
 export function dropAltitude(b) {
   if (b.kind === 'star') return b.R * 0.3;
-  return solid(b) ? Math.max(6, b.R * 0.0015) : Math.max(60, b.R * 0.02);
+  return solid(b) ? Math.max(6, b.R * 0.0015) : Math.max(60, b.R * 0.0006); // (a giant: a little over its haze, to fly down into it)
 }
 
 /**
@@ -207,7 +210,8 @@ export function flyStep(scene, c, input, dt) {
   if (c.kind === 'rover') return drive(scene, c, input, dt);
   if (c.kind === 'suit') return walkStep(scene, c, input, dt);
   if (c.mode === 'hyper') { c.hyperT = (c.hyperT || 0) + dt; return; } // in the tunnel: the controller brings you out
-  const S = c.spec;
+  const S = c.spec, air0 = c.air;
+  c.air = null; // (the air round you: set again below if you're in a giant's)
   // ── the hyperspace drive: a target star, a longer charge, then away ──
   if (input.jump && S.sc) {
     const W0 = toWorld(scene, c.fr, c.p);
@@ -244,7 +248,7 @@ export function flyStep(scene, c, input, dt) {
   if (c.fuel !== undefined) {
     const star = scene.star, d = v3.len(toWorld(scene, c.fr, c.p)) / star.R;
     const k = star.scoopable && d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
-    c.scoop = (c.mode === 'super' || c.mode === 'normal') && !(c.off && c.off.scoop) ? k : 0; // the fuel scoop switched off scoops nothing
+    c.scoop = (c.mode === 'super' || c.mode === 'normal') && !(c.off && c.off.scoop) ? Math.max(k, air0 ? air0.skim : 0) : 0; // the fuel scoop switched off scoops nothing; a giant's air skims
     if (c.scoop > 0 && c.fuel < 1) c.fuel = Math.min(1, c.fuel + SCOOP_MAX * (c.scoopK ?? 1) * c.scoop * c.scoop * dt);
     const hot = d < SCOOP_OUT ? Math.min(1, Math.max(0, (SCOOP_OUT - d) / (SCOOP_OUT - SCOOP_IN))) : 0;
     // the star's heat while scooping, and what the ship makes itself (c.heatIn: the guns, a shield cell), against what it sheds:
@@ -511,15 +515,44 @@ function stationContact(scene, c, prev) {
   }
 }
 
-/** Near a world's ground: the terrain under you, a landing if gear down and gentle, a scrape if not; a giant's clouds turn you back. */
+/**
+ * In a giant's air (atmosphere.js): the wind carrying you and the air holding you back (drag, toward the air's own
+ * speed), buffeting in storms and at speed, and the hull feeling the pressure past what it's rated for (c.spec.ratedBar,
+ * 8 bar unless said; it gives way the deeper you go). The fuel scoop skims the air from a twentieth of a bar down
+ * (c.air.skim, used by the scooping above next step). The deepest the model goes is a floor. Leaves c.air for the HUD.
+ */
+export const RATED_BAR = 8, BALLISTIC = 1500;
+function airStep(scene, c, dt, body) {
+  const a = airAt(body, c.p, scene.mt || 0);
+  if (a.altKm > 400) return;
+  const S = c.spec, bar = a.pressurePa / PA_PER_BAR, rated = S.ratedBar ?? RATED_BAR;
+  const d = airDrag(c.v, a.wind, a.density, S.ballistic ?? BALLISTIC, dt);
+  c.v = d.velocity;
+  // buffeting: the storm's eddies and the air rushing past, a small shove each way that the stick has to hold
+  const buffet = Math.min(0.6, a.storm * a.clouds * 0.6 + d.qPa / 50000);
+  if (buffet > 0.02) {
+    c.shake = Math.max(c.shake, buffet);
+    const t = scene.t || 0, w = (k) => Math.sin(t * (5.3 + k) + k * 2.1) * Math.sin(t * (2.9 + k * 0.7) + k);
+    turn(c, c.r, w(1) * buffet * 0.6 * dt); turn(c, c.f, w(2) * buffet * 0.8 * dt);
+  }
+  // the hull under pressure: past its rating it gives way, faster the deeper
+  const over = overPressure(a.pressurePa, rated), was = c.air0Bar || 0;
+  if (over > 0 && c.hull !== undefined) { c.hull = Math.max(0, c.hull - over * 0.04 * dt); c.impact = Math.max(c.impact || 0, 0); }
+  if (bar > rated * 0.75 && was <= rated * 0.75) say(c, `Hull stress: ${bar.toFixed(1)} bar of ${rated}. Climb`, 3);
+  else if (over > 0 && Math.floor(scene.t || 0) !== Math.floor((scene.t || 0) - dt)) say(c, `The hull is giving: ${bar.toFixed(1)} bar. Climb now`, 1.2);
+  c.air0Bar = bar;
+  // the floor: no deeper than the model goes
+  const n = v3.norm(c.p);
+  if (a.altKm < -DEEP_KM + 5) { c.p = v3.mul(n, body.R - DEEP_KM + 5); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)))); }
+  const skim = bar < 0.05 ? 0 : Math.min(1, (bar - 0.05) / 0.95);
+  c.air = { body: body.id, bar, rated, tempK: a.temperatureK, alt: a.altKm, wind: a.wind, windMS: v3.len(a.wind) * 1000, q: d.qPa, clouds: a.clouds, storm: a.storm, skim, over };
+}
+/** Near a world's ground: the terrain under you, a landing if gear down and gentle, a scrape if not; in a giant's air, its weather (airStep). */
 function groundContact(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body || body.kind === 'star') return;
   const n = v3.norm(c.p), h = relief(body, n), r = v3.len(c.p);
-  if (!solid(body)) {
-    if (r < body.R + 2) { c.p = v3.mul(n, body.R + 2); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)) * 1.2)); say(c, `${body.name}: the cloud deck is crushing. Pull up`, 2); }
-    return;
-  }
+  if (!solid(body)) return airStep(scene, c, dt, body);
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself
   if (c.gear && alt < 2.5 && input.roll === 0) {
