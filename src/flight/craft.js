@@ -621,7 +621,7 @@ export function baseNear(scene, c, km = 8) {
 }
 
 /** Ask the station (or a settlement on the ground below) for a pad. busy: pads someone else is using. */
-export function requestDocking(scene, c, busy = []) {
+export function requestDocking(scene, c, busy = [], spireBusy = []) {
   // an aerostat in a giant's air (aerostat.js): a pad on one of its arms, a sealed tube out to you once you're down
   const sp = spireOf(scene);
   if (sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id && v3.len(v3.sub(c.p, sp.P)) < 8) {
@@ -629,7 +629,10 @@ export function requestDocking(scene, c, busy = []) {
     if (c.mode !== 'normal' && c.mode !== 'landed') return 'Drop to normal space first';
     if (c.atSpire) { c.dockSpire = c.atSpire; return `${sp.name}: you're down on pad ${c.atSpire}. Cleared: the boarding tube is coming out to you`; }
     if (c.dockSpire) return `Already cleared for ${sp.name}, pad ${c.dockSpire}`;
-    c.dockSpire = 1 + Math.floor((scene.t * 3.7) % sp.pads.length);
+    // (a pad no visiting ship wants soon; if every one is, the one turned to)
+    const n0 = Math.floor((scene.t * 3.7) % sp.pads.length), free = sp.pads.map((_, i) => 1 + ((n0 + i) % sp.pads.length)).filter((n) => !spireBusy.includes(n));
+    if (!free.length) return `${sp.name}: all pads are taken. Hold off and ask again shortly`;
+    c.dockSpire = free[0];
     return `${sp.name}: cleared for pad ${c.dockSpire}. Gear down and set down on it; the boarding tube comes out to you`;
   }
   const base = baseNear(scene, c);

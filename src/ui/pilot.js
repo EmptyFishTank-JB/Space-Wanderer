@@ -49,6 +49,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
+import { spireTrafficAt, spirePadsBusy } from '../flight/spiretraffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
@@ -2199,7 +2200,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The station's traffic as targets your guns can find (they become real ships once shot at). */
   function trafficProxies() {
     const sc = session.scene, sh = session.ship;
-    return session.traffic.filter((n) => n.phase !== 'in' && n.phase !== 'away' && v3.len(v3.sub(n.p, W(sh).p)) < 4).map((n) => {
+    return session.traffic.filter((n) => n.phase !== 'in' && n.phase !== 'away' && n.phase !== 'jump' && v3.len(v3.sub(n.p, W(sh).p)) < 4).map((n) => {
       const c = makeFighter(sc, 'trader', `${session.systemId}:${n.k}`, sh, v3.sub(n.p, W(sh).p), v3.len(v3.sub(n.p, W(sh).p)), n.f, n.cls);
       c.proxy = n; c.name = n.name; c.id = `f:t${n.k}`;
       return c;
@@ -2455,6 +2456,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene;
     session.traffic = trafficAt(sc, sc.t).filter((n) => !session.diverted.has(n.k));
     session.scShips = supercruiseAt(sc, sc.mt, session.systemId); // ships crossing the system in supercruise, on their own errands
+    // an aerostat's own, down to its pads and away (one given your pad, before it's left, goes elsewhere)
+    const sp = spireOf(sc);
+    if (sp) {
+      const sh = session.ship, mine = sh.atSpire || sh.dockSpire;
+      const st2 = spireTrafficAt(sc, sp, session.systemId, sc.t, (v) => session.diverted.has(v.k) || (mine && v.pad === mine && sc.t < v.t.out));
+      session.traffic.push(...st2);
+      const hear = v3.len(v3.sub(W(sh).p, spireWorld(sc, sp).p)) < 40;
+      for (const n of st2) {
+        const was = session.phases[n.id];
+        session.phases[n.id] = n.phase;
+        if (!was || was === n.phase || !hear) continue;
+        const who = `${n.cls.name} ${n.name}`;
+        if (n.phase === 'approach') comm(sp.name, `${who}, cleared to land, pad ${n.pad}. Come in along its arm.`);
+        else if (n.phase === 'docked') comm(who, `Down on pad ${n.pad}. Tube's on. Thanks, ${sp.name}.`);
+        else if (n.phase === 'out') comm(sp.name, `${who}, cleared to lift. Climb out along the arm.`);
+        else if (n.phase === 'jump') comm(who, 'Clear of the clouds. Jumping out.');
+      }
+    }
     const st = sc.station;
     if (!st) return;
     const hear = v3.len(v3.sub(W(session.ship).p, st.c)) < 80;
@@ -2640,7 +2659,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
-    for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
+    for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: null, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
     // an aerostat station high in a giant's air, turning with its world
     const sp = spireOf(sc);
     if (sp) { const w = spireWorld(sc, sp), sh = session.ship; if (v3.len(v3.sub(w.p, from)) < 30000) { out.push({ mesh: 'spire', ...w, pad: sh.dockSpire || sh.atSpire || null }); if (sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'spiretube', ...w, padN: sh.atSpire, k: sh.tubeT }); } }
@@ -4411,7 +4430,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (session.apWas) return cancelAp('as asked');
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
-        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t));
+        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), spirePadsBusy(session.systemId, sc.t));
         say(r, 4);
         const who = baseNear(sc, c), sp = spireOf(sc), atSpire = sp && r.startsWith(sp.name);
         comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
