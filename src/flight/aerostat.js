@@ -326,3 +326,21 @@ export function tubeMesh(n, k) {
   tubeCache.set(key, out);
   return out;
 }
+
+/**
+ * The spire as the target hologram draws it: its mesh without the small parts, and each pad as a few big faces (its deck
+ * a single round face, its rim and its arm), marked keep, so the hologram (which keeps only a dense mesh's biggest faces)
+ * always shows the pads.
+ */
+export function spireHoloMesh() {
+  const out = spireMesh().filter((q) => !q.fine && q.tag !== 'far'), P = SPIRE.pad, D = SPIRE.deck, N = 16;
+  for (const pd of SPIRE_PADS) {
+    const at = (r, t, z) => [pd.x + Math.cos(t) * r, pd.y + Math.sin(t) * r, z], ts = [...Array(N).keys()].map((k) => (k / N) * Math.PI * 2);
+    out.push({ pts: ts.map((t) => at(P.r, t, P.top)), n: [0, 0, 1], c: [200, 200, 200], kind: 'ext', keep: true });
+    out.push({ pts: ts.map((t) => at(P.r * 0.3, t, P.top - 16 * SPIRE_K)), n: [0, 0, -1], c: [120, 120, 120], kind: 'ext', keep: true });
+    for (let k = 0; k < N; k += 2) { const a = ts[k], b = ts[(k + 2) % N]; out.push({ pts: [at(P.r, a, P.top), at(P.r, b, P.top), at(P.r * 0.3, b, P.top - 16 * SPIRE_K), at(P.r * 0.3, a, P.top - 16 * SPIRE_K)], n: null, c: [150, 150, 150], kind: 'ext', keep: true }); }
+    const ang = Math.atan2(pd.y, pd.x), d = [Math.cos(ang), Math.sin(ang)], s = [-d[1] * 12 * SPIRE_K, d[0] * 12 * SPIRE_K], r0 = D.r, r1 = Math.hypot(pd.x, pd.y) - P.r * 0.8, z = P.top - 8 * SPIRE_K;
+    out.push({ pts: [[d[0] * r0 - s[0], d[1] * r0 - s[1], z], [d[0] * r1 - s[0], d[1] * r1 - s[1], z], [d[0] * r1 + s[0], d[1] * r1 + s[1], z], [d[0] * r0 + s[0], d[1] * r0 + s[1], z]], n: [0, 0, 1], c: [150, 150, 150], kind: 'ext', keep: true });
+  }
+  return out;
+}
