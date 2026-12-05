@@ -185,6 +185,36 @@ export function giantAt(tex, flow, fu, fv, t, out) {
   return out;
 }
 
+/**
+ * A giant's cloud detail at a body-fixed direction (bx, by, bz; bz along its axis), for its band drifting `rate`
+ * texels a second, at time t, seen with pixels `foot` km a km away... (foot: km a pixel per km of distance, times the
+ * distance gives the pixel's size); R the world's radius. About -1..1, 0 where it's too far to show any. The octaves
+ * start at a few thousand kilometers and fade in as the pixel gets small enough to show them; each is domain-warped (so
+ * it billows rather than streaks) and stretched along the band. Two drifting samples crossfade, as giantAt's do.
+ */
+function giantDetail(bx, by, bz, rate, t, foot, R, seed) {
+  const px = foot; // km a pixel, there
+  let total = 0, wsum = 0;
+  const ph = ((t % FLOW_P) + FLOW_P) % FLOW_P, ph2 = (ph + FLOW_P / 2) % FLOW_P, a = 1 - Math.abs((ph * 2) / FLOW_P - 1);
+  for (const [phase, wt] of [[ph, a], [ph2, 1 - a]]) {
+    if (wt < 0.02) continue;
+    // carried east with the band: turned about the axis by the drift so far
+    const ang = (-rate * phase * TAU) / TEX_W, c = Math.cos(ang), s = Math.sin(ang), x = bx * c - by * s, y = bx * s + by * c;
+    let v = 0, ws = 0, amp = 1, wx = 0;
+    for (let q = 0, cell = 6000; q < 6; q++, cell /= 2.6, amp *= 0.7) {
+      const w = Math.min(1, cell / (px * 4) - 0.5);
+      if (w <= 0) break;
+      const F = R / cell;
+      // the coarse octaves warp the lookup (so the cloud curls into billows and eddies); the fine ones ride the warp
+      if (q < 2) wx += (noise3(x * F * 0.6, y * F * 0.6, bz * F * 2, seed + 90 + q) - 0.5) * 2.4;
+      const n = noise3(x * F + wx, y * F - wx * 0.6, bz * F * (q < 2 ? 4.5 : 1.8), seed + 100 + q) - 0.5;
+      v += w * amp * n; ws += amp * w;
+    }
+    if (ws > 0) { total += wt * (v / ws); wsum += wt; }
+  }
+  return wsum > 0 ? Math.max(-1, Math.min(1, (total / wsum) * 7)) : 0;
+}
+
 /** How near a giant's cloud tops (km) its cloud layers are drawn in place of its painted sphere. */
 export const CLOUD_KM = 600;
 /** A giant you're near enough to that its clouds are drawn as layers to fly among. */
@@ -691,7 +721,8 @@ export class SpaceRenderer {
     const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W;
     const rimC = atmo ? rimColor(b) : null;
     const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
-    const flow = !star && !solid(b) ? flowOf(b) : null, px4 = [0, 0, 0, 0]; // (a world whose limb burns a color of its own: Mavis 1102's)
+    const flow = !star && !solid(b) ? flowOf(b) : null, px4 = [0, 0, 0, 0];
+    const edgeC = flow ? weatherOf(b).edge : null, dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
     const tt = o.t * 0.04;
@@ -737,6 +768,19 @@ export class SpaceRenderer {
                 if (flow) giantAt(tex, flow, fu, fv, o.t || 0, px4); // (a giant: its clouds on the move)
                 else texAt(tex, fu, fv, px4);
                 cr = px4[0]; cg = px4[1]; cb = px4[2];
+                if (flow) {
+                  // a giant close up: the cloud's own texture, finer as you come in (billows, eddies and streaks drawn
+                  // out along the bands, pale tops, dark lanes between), carried along with its band
+                  // (worked out once a 2×2 block: on the block's first row and column, then shared)
+                  let dk;
+                  if ((y & 1) === 0 || dkRow[x] === undefined || dkRowY[x] !== (y & ~1)) { dk = (x & 1) === 1 && dkRowY[x - 1] === y ? dkRow[x - 1] : giantDetail(bx, by, bz, flow[j0], o.t || 0, t / FOCAL, rad, seedD); dkRow[x] = dk; dkRowY[x] = y; }
+                  else dk = dkRow[x];
+                  if (dk) {
+                    const k = 1 + dk * 0.45;
+                    cr *= k; cg *= k; cb *= k;
+                    if (dk > 0.55) { const e = (dk - 0.55) * 0.8; cr += (edgeC[0] - cr) * e; cg += (edgeC[1] - cg) * e; cb += (edgeC[2] - cb) * e; }
+                  }
+                }
                 // finer and finer detail as you come in, fixed to the ground
                 if (detail) {
                   const foot = t / FOCAL;
