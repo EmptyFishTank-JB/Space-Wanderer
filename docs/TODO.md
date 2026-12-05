@@ -276,6 +276,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
       Likely cause: the trail's puffs are kept in the system's world coordinates, while the ship near a world or a
       station flies in that body's moving frame, so the puffs are left behind at the body's orbital speed. Keep
       them in the frame the ship flies in.
+- [ ] A true widescreen view: the picture itself drawn wider on a wider screen (more of the world seen to the sides,
+      nothing stretched), for phones like the S23 Ultra (about 19.5:9) and ultrawide monitors. Needs the picture's
+      width to follow the screen in every view (flight, walking, maps), so it goes with the GPU renderer. Until then:
+      the SCREEN option's FIT and FILL SCREEN.
 - [ ] Ships in supercruise show through worlds. Anything drawn as a marker or speck (ships, their labels and
       brackets, stations far off) should be hidden by whatever is between it and you: a world, a moon, rings, the
       station.

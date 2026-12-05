@@ -23,6 +23,28 @@ const RS_KEY = 'space-wanderer.renderScale';
 let rscale = 1;
 try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(RS_KEY)); if (RENDER_SCALES.includes(v)) rscale = v; } catch { /* the default */ }
 export const renderScale = () => rscale;
+/**
+ * How the picture fills the screen: 'pixel' (whole-number scaling, every pixel the same size, black bars round it),
+ * 'fit' (as big as fits, keeping its shape: bars only where the screen's shape differs) or 'fill' (stretched to the
+ * whole screen, nothing left black). Kept in the browser.
+ */
+export const SCREEN_FITS = ['pixel', 'fit', 'fill'];
+export const SCREEN_FIT_NAMES = { pixel: 'PIXEL PERFECT', fit: 'FIT', fill: 'FILL SCREEN' };
+const FIT_KEY = 'space-wanderer.screenFit';
+let fit = 'fit';
+try { const v = globalThis.localStorage && globalThis.localStorage.getItem(FIT_KEY); if (SCREEN_FITS.includes(v)) fit = v; } catch { /* the default */ }
+export const screenFit = () => fit;
+const fitListeners = [];
+/** Set how the picture fills the screen (one of SCREEN_FITS), keep it, and lay the screen out again. */
+export function setScreenFit(v) {
+  if (!SCREEN_FITS.includes(v)) return fit;
+  fit = v;
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(FIT_KEY, v); } catch { /* fine */ }
+  for (const f of fitListeners) f();
+  return fit;
+}
+/** Called whenever the fit changes (the app lays its canvas out again). */
+export const onScreenFit = (f) => fitListeners.push(f);
 /** Set the render scale (one of RENDER_SCALES), and keep it. */
 export function setRenderScale(v) {
   if (!RENDER_SCALES.includes(v)) return rscale;

@@ -37,7 +37,7 @@ import { pad, BTN } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES } from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
@@ -360,22 +360,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the options: the UI's size, invert Y on foot and flying
   let optSel = 0, optionBoxes = [], optDrag = false;
   function optionsKey(k) {
-    const N = 11;
+    const N = 12;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1;
       if (optSel === 0) setUiSize(uiSize() + d * UI_STEP);
-      else if (optSel === 1) { const i = RENDER_SCALES.indexOf(renderScale()); setRenderScale(RENDER_SCALES[(i + d + RENDER_SCALES.length) % RENDER_SCALES.length]); }
-      else if (optSel === 2) setFilmLook((filmLook() + d + FILM_LOOKS.length) % FILM_LOOKS.length);
-      else if (optSel === 3) { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
-      else if (optSel === 4) { controls.invertWalk = !controls.invertWalk; saveControls(); }
-      else if (optSel === 5) { controls.invertFly = !controls.invertFly; saveControls(); }
-      else if (optSel === 6) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
-      else if (optSel === 7) { controls.invertLookX = !controls.invertLookX; saveControls(); }
-      else if (optSel === 8) { controls.invertLookY = !controls.invertLookY; saveControls(); }
-      else if (optSel === 9) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
+      else if (optSel === 1) setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
+      else if (optSel === 2) { const i = RENDER_SCALES.indexOf(renderScale()); setRenderScale(RENDER_SCALES[(i + d + RENDER_SCALES.length) % RENDER_SCALES.length]); }
+      else if (optSel === 3) setFilmLook((filmLook() + d + FILM_LOOKS.length) % FILM_LOOKS.length);
+      else if (optSel === 4) { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
+      else if (optSel === 5) { controls.invertWalk = !controls.invertWalk; saveControls(); }
+      else if (optSel === 6) { controls.invertFly = !controls.invertFly; saveControls(); }
+      else if (optSel === 7) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
+      else if (optSel === 8) { controls.invertLookX = !controls.invertLookX; saveControls(); }
+      else if (optSel === 9) { controls.invertLookY = !controls.invertLookY; saveControls(); }
+      else if (optSel === 10) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
   }
@@ -4112,7 +4113,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;

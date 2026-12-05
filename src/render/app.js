@@ -46,25 +46,28 @@ export class TerrariumRenderer {
     this.feed = null;
     this.resize();
     window.addEventListener('resize', () => this.resize());
+    UI.onScreenFit(() => this.resize());
   }
 
   /** Sim events arrive here (the director reacts to some of them). */
   push(events) { for (const e of events) this.events.push(e); if (this.events.length > 500) this.events.splice(0, this.events.length - 500); }
 
   resize() {
-    const dpr = window.devicePixelRatio || 1;
-    const scale = Math.max(1, Math.floor(Math.min((innerWidth * dpr) / W, (innerHeight * dpr) / H)));
-    this.canvas.width = W * scale;
-    this.canvas.height = H * scale;
-    this.canvas.style.width = `${(W * scale) / dpr}px`;
-    this.canvas.style.height = `${(H * scale) / dpr}px`;
+    const dpr = window.devicePixelRatio || 1, mode = UI.screenFit();
+    // the canvas's own pixels: a whole number of them a picture pixel (pixel perfect), or as many as fit (fit, fill)
+    const best = Math.min((innerWidth * dpr) / W, (innerHeight * dpr) / H);
+    const scale = mode === 'pixel' ? Math.max(1, Math.floor(best)) : Math.max(1, best);
+    this.canvas.width = Math.round(W * scale);
+    this.canvas.height = Math.round(H * scale);
+    if (mode === 'fill') { this.canvas.style.width = `${innerWidth}px`; this.canvas.style.height = `${innerHeight}px`; } // (stretched to the screen's whole shape)
+    else { this.canvas.style.width = `${(W * scale) / dpr}px`; this.canvas.style.height = `${(H * scale) / dpr}px`; }
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     this.scale = scale;
     // the UI's own layer, at the screen's pixels: the HUD and panels drawn on it in UI units (src/render/ui.js)
-    this.ui = makeCanvas(W * scale, H * scale);
+    this.ui = makeCanvas(this.canvas.width, this.canvas.height);
     this.uix = this.ui.getContext('2d');
-    UI.layoutUi(W * scale, H * scale, scale);
+    UI.layoutUi(this.canvas.width, this.canvas.height, scale);
   }
   /** The UI layer, cleared and set to draw in UI units, for this frame. */
   uiLayer() {
