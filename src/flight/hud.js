@@ -135,6 +135,33 @@ function rimArrow(ctx, a, c, label) {
  * drawn where those directions are, so they tilt as you roll and slide as you
  * climb or dive. Below the horizon, dashed. Your nose's pitch beside them.
  */
+/**
+ * The compass near a world: a heading tape along the top of the view, as Elite's. The nose's heading over the ground
+ * (0 north, toward the world's north pole; 90 east), its ticks every 5 degrees, the quarters lettered, the rest
+ * numbered every 30, a caret over the middle and the heading itself under it.
+ */
+function compass(ctx, hz, nose) {
+  const up = hz.up, ax = hz.body.axis;
+  let north = v3.sub(ax, v3.mul(up, v3.dot(ax, up)));
+  if (v3.len(north) < 1e-6) return; // (right over a pole: no north to point to)
+  north = v3.norm(north);
+  const east = v3.cross(north, up);
+  let fwd = v3.sub(nose.f, v3.mul(up, v3.dot(nose.f, up)));
+  if (v3.len(fwd) < 1e-3) fwd = v3.sub(nose.u, v3.mul(up, v3.dot(nose.u, up))); // (nose straight up or down: by the ship's top)
+  const hd = ((Math.atan2(v3.dot(fwd, east), v3.dot(fwd, north)) * 180) / Math.PI + 360) % 360;
+  const cx = Math.round(W / 2), y = 4, half = 60, span = 50; // (60 px each way shows 50 degrees each way)
+  rect(ctx, [0, 0, 0], cx - half - 2, y - 1, half * 2 + 5, 12, 0.3);
+  for (let d = Math.ceil((hd - span) / 5) * 5; d <= hd + span; d += 5) {
+    const x = Math.round(cx + ((d - hd) / span) * half), dd = ((d % 360) + 360) % 360, major = dd % 30 === 0;
+    const a = 1 - Math.abs(d - hd) / span * 0.6;
+    rect(ctx, AMBER, x, y, 1, major ? 4 : 2, 0.75 * a);
+    if (major) { const lab = { 0: 'N', 90: 'E', 180: 'S', 270: 'W' }[dd] ?? String(dd / 10).padStart(2, '0'); text(ctx, lab, x - Math.floor(textWidth(lab) / 2), y + 5, AMBER, 0.85 * a); }
+  }
+  rect(ctx, [255, 255, 255], cx, y - 1, 1, 5, 0.9);
+  const hs = String(Math.round(hd) % 360).padStart(3, '0');
+  box(ctx, cx - Math.ceil(textWidth(hs) / 2) - 2, y + 12, textWidth(hs) + 4, 8);
+  text(ctx, hs, cx - Math.floor(textWidth(hs) / 2), y + 13, [255, 255, 255], 0.95);
+}
 function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
   // (round the nose's heading, not the camera's: from behind the ship, the camera looks down at it)
@@ -933,6 +960,7 @@ export function drawHud(ctx, o) {
   }
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
+  if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam);
   if (o.gauge) gauge(ctx, o.gauge);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
