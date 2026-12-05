@@ -118,7 +118,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds (the air and its cloud
       layers drawn, done, untested in play), then an aerostat
       station in its atmosphere once the giant works properly.
-- [ ] **The family system** (Mavis 1102's), the one you customize in full. Agreed so far:
+- [ ] **The family system, Acqueline-0910** (named for its star), the one you customize in full, with more worlds
+      and features to come. Agreed so far:
       - Near where careers start, not hundreds of light-years out.
       - A bright, massive white A-type star (as Elite's GD 140; scoopable), with a white dwarf companion inside
         its planetary nebula (the painting's haze: oxygen green toward the middle, red-purple hydrogen at the
@@ -188,14 +189,23 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - an icy world: a geodesic dome with aurora overhead, a canteen, hydroponics, steam stacks outside;
       - a desert canyon: a canteen with the pad and the garage (SRV access) below the windows.
       More concepts to come (submerged concourses, terrain).
-- [ ] **A water world spaceport** from your concepts (`docs/concepts/water-spaceport/`): a rusted gray steel
-      platform standing on braced columns in a heavy sea:
-      - one big landing deck on one side and two smaller ones on the other;
-      - in the middle, a control tower with masts and dishes, an octagonal hub, round tanks, pipework and four
-        yellow cranes;
-      - a cargo yard of containers;
-      - red and amber deck lights.
-      Seen from orbit as a dot of lights on the sea; landed on and walked about as a settlement.
+- [ ] **Surface and atmospheric stations** from your concepts (`docs/concepts/stations/`, a view and a plan of each):
+      - water worlds:
+        - the ocean rig (`ocean-rig/`): a rusted platform on braced columns, big and small decks, tower, tanks,
+          cranes, a cargo yard;
+        - an offshore ring with a moon pool harbor inside a wave-breaker skirt, a leaning control tower,
+          cantilevered pads, gantry cranes, a docking bay below;
+        - a refinery platform on submerged caissons, a flight deck, refinery and propellant tanks, a shuttle pad;
+      - in the air (gas giants and stormy worlds):
+        - a sky carrier held up by four ducted lift turbines, two pads, a control island, a hangar bay;
+        - an aerostat carrier, a flight deck slung between two armored lifting-gas envelopes, vectored
+          ducted-fan pods, cables and a sampler hanging below;
+        - an aerostat tower under one great envelope, four pads round its middle, gas tanks, an intake
+          funnel reaching down into the clouds;
+      - an icy world: a geothermal dome over a glowing fissure, steam stacks, transit tubes to octagonal pads
+        and a rover garage;
+      - an airless moon: a research hub on a crater rim, tubes to two pads, a rover garage, solar arrays and a dish;
+      - a desert canyon: a spaceport walled into the canyon, a tower, a rover pad and a ship pad, a garage ramp.
 - [ ] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
       missions too) and more, seen in supercruise and within some range in normal space.
 - [ ] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
