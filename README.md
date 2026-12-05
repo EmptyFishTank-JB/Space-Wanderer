@@ -600,8 +600,15 @@ Mavis 1102. Its tower, deck, funnel and envelope are solid; come down on a pad g
 land. Docking with its services, and the pressurized way in to its promenade, are still to come.
 
 **Lightning** in a giant's storms: from above and from orbit, storm cells flicker, lit from inside, brightest on the
-night side; down in the storm, flashes light the cloud round you, with the bolt itself: a forked channel down from
-high in the cloud, or a crawler webbing sideways across it, or only the flash.
+night side. Down in the storm each bolt is grown as real lightning grows, by the dielectric breakdown model
+(`src/flight/lightning.js`): the electric field round the forming channel is worked out on a small grid, and the
+channel steps out a cell at a time toward where the field pulls hardest, so it forks and wanders as lightning does.
+One number (η) sets its shape, and each bolt gets its own: low, a bushy tree; high, one long stroke; between, the
+forked bolt you know. You see it happen: the faint leader stepping out over a few frames, then the return stroke
+blazing down the struck path, then a few flickering re-strikes down the same channel. A bolt reaches down through the
+cloud, or a crawler webs out sideways across it; now and then there's only the flash, the channel hidden in cloud.
+
+Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what it is, and target it.
 
 There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's
 hull is rated for its own pressure (the Linnet 6 bar, the Courser 8, the Latchwing 9, the survey ship 10, the Kestrel
@@ -841,6 +848,8 @@ SWITCH: each face button as Nintendo draws it, four small rings in a diamond
 with the one meant filled (so the swapped letters never mislead), L R ZL ZR,
 − +. GENERIC: the same diamonds, by where the button sits, with L1 R1 L2 R2
 and SELECT START, for a pad whose letters are its maker's own.
+
+**FPS counter** (pause, Options): frames a second at the top of the screen, green, amber below 50, red below 30.
 
 **Screen** (pause, Options): how the picture fills the screen. FIT (the default) makes it as big as fits, keeping its
 shape. PIXEL PERFECT keeps every pixel the same size, a whole number of the screen's pixels each, with black bars round

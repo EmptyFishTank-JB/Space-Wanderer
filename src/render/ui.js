@@ -43,6 +43,12 @@ export function setScreenFit(v) {
   for (const f of fitListeners) f();
   return fit;
 }
+/** The frames-a-second counter, shown or not (the options), kept in the browser. */
+const FPS_KEY = 'space-wanderer.fps';
+let fpsOn = false;
+try { fpsOn = globalThis.localStorage && globalThis.localStorage.getItem(FPS_KEY) === '1'; } catch { /* off */ }
+export const fpsShown = () => fpsOn;
+export function setFpsShown(v) { fpsOn = !!v; try { if (globalThis.localStorage) globalThis.localStorage.setItem(FPS_KEY, fpsOn ? '1' : '0'); } catch { /* fine */ } return fpsOn; }
 /** Called whenever the fit changes (the app lays its canvas out again). */
 export const onScreenFit = (f) => fitListeners.push(f);
 /** Set the render scale (one of RENDER_SCALES), and keep it. */

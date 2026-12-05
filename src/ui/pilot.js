@@ -38,7 +38,7 @@ import { pad, BTN } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES } from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
@@ -361,7 +361,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the options: the UI's size, invert Y on foot and flying
   let optSel = 0, optionBoxes = [], optDrag = false;
   function optionsKey(k) {
-    const N = 12;
+    const N = 13;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
@@ -377,6 +377,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (optSel === 7) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
       else if (optSel === 8) { controls.invertLookX = !controls.invertLookX; saveControls(); }
       else if (optSel === 9) { controls.invertLookY = !controls.invertLookY; saveControls(); }
+      else if (optSel === 11) setFpsShown(!fpsShown());
       else if (optSel === 10) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
@@ -499,6 +500,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
+    if (id.startsWith('spire:')) { const sp = spireOf(sc); return sp ? { name: sp.name, kind: 'base', kindLabel: `aerostat · over the clouds of ${sp.body.name}`, p: spireWorld(sc, sp).p, R: 0.6 } : null; }
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: f.repo ? 'recovery agent · on a lawful claim' : f.role === 'combatant' ? `${f.faction}${session.czSide ? (f.side === session.czSide ? ' · your side' : ' · enemy') : ''}` : `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
@@ -3021,6 +3023,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const o = describeOther(it);
     if (o) return o;
     const sc = session.scene, here = W(session[flying] || session.ship).p;
+    if (it.kind === 'aerostat') {
+      const sp = spireOf(sc), ti = targetInfo(it.id);
+      return [it.name, 'aerostat station', `over the clouds of ${sp ? sp.body.name : 'its world'}`, sp ? `${sp.altKm} km over the cloud tops` : '', 'four pads; docking to come', ti ? fmtDist(v3.len(v3.sub(ti.p, here))) : ''];
+    }
     if (it.port) {
       const pt = portList().find((p) => p.id === (it.base ? it.id : (stationById(sc, it.id) || sc.station).id));
       const work = board(sc, pt, sc.mt, missionCtx()).length;
@@ -4127,7 +4133,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, fps: fpsShown(), screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;

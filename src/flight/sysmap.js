@@ -22,6 +22,7 @@ import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 }
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
+import { spireOf } from './aerostat.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -632,6 +633,12 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     const n = rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R), 1);
     things.push({ id: base.id, kind: 'settlement', name: base.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: base.id, name: base.name, port: true, base: true, kind: 'settlement' } });
   }
+  // an aerostat high in its air (Sagan Spire, over Mavis 1102), over the clouds where it holds station
+  const sp = spireOf(scene);
+  if (sp && sp.body === b) {
+    const n = rotate(v3.norm(sp.P), b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R + sp.altKm), 1);
+    things.push({ id: `spire:${sp.id}`, kind: 'aerostat', name: sp.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: `spire:${sp.id}`, name: sp.name, kind: 'aerostat' } });
+  }
   for (const st of sts) {
     const rad = Math.hypot(st.off[0], st.off[1]), sid = stationKey(scene, st);
     rings.push({ pts: circle(rad, st.off[2]), c: [200, 210, 220], a: 0.45 });
@@ -678,6 +685,13 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   for (const fn of front) fn();
   // its settlements, standing on the ground where they are (round the far side, not shown)
   for (const th of things) {
+    if (th.kind === 'aerostat' && !th.hidden) {
+      // its icon: the envelope, a stem down to the pads
+      const x = Math.round(th.at[0]), y = Math.round(th.at[1]);
+      rect(ctx, PORT_C, x - 2, y - 6, 5, 2); rect(ctx, PORT_C, x - 1, y - 7, 3, 1); rect(ctx, PORT_C, x, y - 4, 1, 4); rect(ctx, PORT_C, x - 2, y - 1, 5, 1);
+      label(String(th.name).toUpperCase().slice(0, 18), x + 6, y - 6, th.id === target ? AMBER : [190, 200, 196], true);
+      continue;
+    }
     if (th.kind !== 'settlement' || th.hidden) continue;
     const x = Math.round(th.at[0]), y = Math.round(th.at[1]);
     roof(ctx, x, y - 4);

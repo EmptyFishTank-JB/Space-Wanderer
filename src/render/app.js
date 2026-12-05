@@ -144,6 +144,18 @@ export class TerrariumRenderer {
     drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
+    // the frames-a-second counter (the options): averaged over the last half second, top middle, small
+    const nowMs = performance.now();
+    this.fpsN = (this.fpsN || 0) + 1;
+    if (!this.fpsT || nowMs - this.fpsT > 500) { this.fps = this.fpsT ? (this.fpsN * 1000) / (nowMs - this.fpsT) : 0; this.fpsT = nowMs; this.fpsN = 0; }
+    if (UI.fpsShown() && this.fps) {
+      const s = `${Math.round(this.fps)} FPS`, k = Math.max(1, Math.round(this.canvas.height / 360));
+      ctx.save(); ctx.font = `${10 * k}px ui-monospace, Menlo, Consolas, monospace`; ctx.textBaseline = 'top';
+      const w = ctx.measureText(s).width;
+      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(this.canvas.width / 2 - w / 2 - 4 * k, 2 * k, w + 8 * k, 13 * k);
+      ctx.fillStyle = this.fps >= 50 ? '#7fe0a0' : this.fps >= 30 ? '#f0c060' : '#ff6a50';
+      ctx.fillText(s, this.canvas.width / 2 - w / 2, 4 * k); ctx.restore();
+    }
     this.uiDrawn = false;
   }
 }

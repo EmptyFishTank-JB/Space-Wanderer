@@ -15,6 +15,7 @@ import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TE
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
 import { spireMesh } from './aerostat.js';
+import { boltStart, boltGrow, boltPhase } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -203,17 +204,17 @@ function giantDetail(bx, by, bz, rate, t, foot, R, seed) {
     const ang = (-rate * phase * TAU) / TEX_W, c = Math.cos(ang), s = Math.sin(ang), x = bx * c - by * s, y = bx * s + by * c;
     let v = 0, ws = 0, amp = 1, wx = 0;
     for (let q = 0, cell = 6000; q < 6; q++, cell /= 2.6, amp *= 0.7) {
-      const w = Math.min(1, cell / (px * 4) - 0.5);
+      const w = Math.min(1, (cell / (px * 14) - 1) * 0.5); // (only once its features span many pixels: never a speckle)
       if (w <= 0) break;
       const F = R / cell;
       // the coarse octaves warp the lookup (so the cloud curls into billows and eddies); the fine ones ride the warp
       if (q < 2) wx += (noise3(x * F * 0.6, y * F * 0.6, bz * F * 2, seed + 90 + q) - 0.5) * 2.4;
       const n = noise3(x * F + wx, y * F - wx * 0.6, bz * F * (q < 2 ? 4.5 : 1.8), seed + 100 + q) - 0.5;
-      v += w * amp * n; ws += amp * w;
+      v += w * amp * n; ws += amp; // (a layer half faded in shows at half strength)
     }
     if (ws > 0) { total += wt * (v / ws); wsum += wt; }
   }
-  return wsum > 0 ? Math.max(-1, Math.min(1, (total / wsum) * 7)) : 0;
+  return wsum > 0 ? Math.max(-1, Math.min(1, (total / wsum) * 5)) : 0;
 }
 
 /**
@@ -607,7 +608,8 @@ export class SpaceRenderer {
     // and the bolt itself where it struck
     const tick = Math.floor((o.t || 0) * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
     const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
-    const flashI = strike ? 0.35 + 0.4 * hash(tick, 18, 5) : 0;
+    if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, o.t || 0); }
+    const flashI = this.stepBolts(o.t || 0); // (the bolts growing, striking and flickering: how much they light the cloud)
     const flow = flowOf(b), q4 = [0, 0, 0, 0];
     const tex3 = (n) => {
       // the painting's color at a body-fixed direction, its clouds on the move as from orbit
@@ -702,48 +704,61 @@ export class SpaceRenderer {
         }
       }
     }
-    if (strike) this.bolt(tick, b.seed);
+    this.drawBolts(o.t || 0);
   }
 
-  /** A lightning bolt across the view (seeded by its moment): a jagged channel down from high in the cloud, forking. */
-  bolt(tick, seed) {
+  /**
+   * A new bolt in the storm round you (seeded by its moment), grown by the dielectric breakdown model (lightning.js): a
+   * bolt reaching down through the cloud, or a crawler webbing out across it, each its own shape (its η); or now and
+   * then only a flash, the channel hidden in the cloud. It's placed on the view, a stretch of it its own.
+   */
+  spawnBolt(tick, seed, t) {
+    this.bolts = (this.bolts || []).filter((q) => !q.over);
+    if (this.bolts.length >= 2) return;
+    const h = (k) => hash(tick, 300 + k, seed % 977), kind = h(0);
+    if (kind < 0.15) { this.bolts.push({ sheet: true, doneAt: t }); return; }
+    const crawl = kind < 0.45;
+    const st = boltStart(crawl ? { w: 56, h: 24, eta: 1.0 + 0.8 * h(1), mode: 'crawl', seed: tick * 131 + seed, maxSteps: 260 } : { w: 32, h: 48, eta: 1.0 + 1.5 * h(1), mode: 'down', seed: tick * 131 + seed, maxSteps: 420 });
+    const rw = crawl ? W * (0.6 + 0.3 * h(2)) : W * (0.2 + 0.22 * h(2)), rh = crawl ? H * (0.3 + 0.2 * h(3)) : H * (0.75 + 0.3 * h(3));
+    const rx = (W - rw) * h(4), ry = crawl ? H * (0.05 + 0.4 * h(5)) : -H * 0.05;
+    this.bolts.push({ st, rx, ry, cw: rw / st.w, ch: rh / st.h, doneAt: null });
+  }
+  /** Grow the bolts a little, each frame (their leaders stepping out), and how much they light the cloud now. */
+  stepBolts(t) {
+    let flash = 0;
+    for (const q of this.bolts || []) {
+      if (q.st && !q.st.done) { boltGrow(q.st, 10); if (q.st.done) q.doneAt = t; q.ph = { leader: 0.32, stroke: 0, flash: 0.05 }; }
+      else { q.ph = boltPhase(t - q.doneAt, { leader: 0, stroke: q.sheet ? 0.1 : 0.08, after: q.sheet ? 0.35 : 0.5 }); if (!q.ph) q.over = true; }
+      if (q.ph) flash = Math.max(flash, q.ph.flash);
+    }
+    return flash;
+  }
+  /** The bolts on the view: the leader's channels faint as they grow, the struck path blinding in the return stroke. */
+  drawBolts() {
     const col = this.R.color, dep = this.R.depth;
     const plot = (x, y, a) => {
       x = Math.round(x); y = Math.round(y);
-      if (x < 0 || y < 0 || x >= W || y >= H || dep[y * W + x] > 5e-4) return; // (behind anything within 2 km: a ship, the station; not the cloud it lights)
+      if (a <= 0.01 || x < 0 || y < 0 || x >= W || y >= H || dep[y * W + x] > 5e-4) return; // (behind anything within 2 km: a ship, the station; not the cloud it lights)
       const k = y * W + x, p = col[k];
-      col[k] = pack([(p & 255) + (235 - (p & 255)) * a, ((p >>> 8) & 255) + (228 - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (255 - ((p >>> 16) & 255)) * a]);
+      col[k] = pack([(p & 255) + (238 - (p & 255)) * a, ((p >>> 8) & 255) + (230 - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (255 - ((p >>> 16) & 255)) * a]);
     };
-    // its kind, by the moment: a bolt down from high in the cloud, forking; a crawler (spider lightning) webbing across
-    // the cloud sideways, branching often; or (no channel seen) only the flash lighting the cloud
-    const kind = hash(tick, 34, seed % 991), crawl = kind < 0.4;
-    if (kind > 0.85) return;
-    const walk = (x, y, len, dx, dy, w, depth, s) => {
-      for (let i = 0; i < len; i++) {
-        const jx = (hash(tick, s, i) - 0.5) * 6 * SCALE, jy = (hash(tick, s + 1, i) - 0.5) * 6 * SCALE;
-        const nx = x + (dx * (2 + hash(tick, s + 4, i) * 3) + (crawl ? 0 : jx)) * SCALE, ny = y + (dy * (2 + hash(tick, s + 4, i) * 3) + (crawl ? jy : 0)) * SCALE;
-        const n = Math.ceil(Math.max(Math.abs(nx - x), Math.abs(ny - y)));
-        for (let q = 0; q <= n; q++) {
-          const px = x + ((nx - x) * q) / n, py = y + ((ny - y) * q) / n;
-          plot(px, py, 0.95); if (w > 1) { plot(px + 1, py, 0.55); plot(px - 1, py, 0.35); plot(px, py + 1, crawl ? 0.4 : 0); }
-          plot(px + 2, py, 0.12); plot(px - 2, py, 0.12);
+    for (const q of this.bolts || []) {
+      if (!q.st || !q.ph) continue;
+      const { cells, main } = q.st, ph = q.ph;
+      for (let i = 1; i < cells.length; i++) {
+        const c = cells[i], p = cells[c.parent], onMain = main && main.has(i);
+        const a = onMain && ph.stroke > 0 ? ph.stroke : ph.leader * (main ? 0.6 : 1);
+        if (a <= 0.01) continue;
+        const x0 = q.rx + (p.ox + 0.5) * q.cw, y0 = q.ry + (p.oy + 0.5) * q.ch, x1 = q.rx + (c.ox + 0.5) * q.cw, y1 = q.ry + (c.oy + 0.5) * q.ch;
+        const n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1));
+        const wide = onMain && ph.stroke > 0.4;
+        for (let s = 0; s <= n; s++) {
+          const x = x0 + ((x1 - x0) * s) / n, y = y0 + ((y1 - y0) * s) / n;
+          plot(x, y, a);
+          if (wide) { plot(x + 1, y, a * 0.6); plot(x - 1, y, a * 0.4); plot(x + 2, y, a * 0.15); plot(x - 2, y, a * 0.15); }
         }
-        x = nx; y = ny;
-        // forks: a bolt's lean away and keep going down; a crawler's web out every which way across
-        if (depth < (crawl ? 3 : 2) && hash(tick, s + 2, i) < (crawl ? 0.22 : 0.12)) {
-          const t2 = (hash(tick, s + 3, i) - 0.5) * 2.4;
-          if (crawl) walk(x, y, Math.floor(len * 0.5), dx * Math.cos(t2) - dy * Math.sin(t2), dx * Math.sin(t2) + dy * Math.cos(t2), 1, depth + 1, s + 37 * (i + 1));
-          else walk(x, y, Math.floor(len * 0.4), dx + t2 * 0.6, dy, 1, depth + 1, s + 37 * (i + 1));
-        }
-        if (y > H || x < -20 || x > W + 20) return;
       }
-    };
-    if (crawl) {
-      // from somewhere in the cloud, out both ways
-      const x0 = W * (0.2 + 0.6 * hash(tick, 30, seed % 997)), y0 = H * (0.15 + 0.5 * hash(tick, 31, 1)), len = 16 + Math.floor(hash(tick, 32, 2) * 20);
-      walk(x0, y0, len, 1, (hash(tick, 33, 3) - 0.5) * 0.5, 2, 0, 40);
-      walk(x0, y0, len, -1, (hash(tick, 35, 3) - 0.5) * 0.5, 2, 0, 140);
-    } else walk(W * (0.15 + 0.7 * hash(tick, 30, seed % 997)), H * hash(tick, 31, 1) * 0.3, 18 + Math.floor(hash(tick, 32, 2) * 22), (hash(tick, 33, 3) - 0.5) * 0.6, 1, 2, 0, 40);
+    }
   }
 
   /** A world as a ball, its rings and its air's glow; ringsOnly: the rings alone (a giant whose clouds are drawn). */
