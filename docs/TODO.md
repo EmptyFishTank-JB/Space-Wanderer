@@ -118,13 +118,17 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds (the air and its cloud
       layers drawn, done, untested in play), then an aerostat
       station in its atmosphere once the giant works properly.
-- [ ] **Mavis 1102 in its own nebula**, as the painting shows (the purple and green haze round it): a small nebula
-      about its star, a light-year or so across, seen from inside the system as a haze over the sky and from
-      the galaxy map as a glow. The system stays near where careers start, not hundreds of light-years out.
-      Decided: a planetary nebula, its star a white dwarf (oxygen green toward the middle, hydrogen red-purple at
-      the rim). The white dwarf can't be scooped, so fuel there comes from skimming Mavis 1102's air.
-- [ ] **Mavis 1102's system as a named system**, customized entirely by you: its name, star, worlds, moons and
-      ports to be decided together (now it's the generated system nearest the start that has a gas giant).
+- [ ] **The family system** (Mavis 1102's), the one you customize in full. Agreed so far:
+      - Near where careers start, not hundreds of light-years out.
+      - A bright, massive white A-type star (as Elite's GD 140; scoopable), with a white dwarf companion inside
+        its planetary nebula (the painting's haze: oxygen green toward the middle, red-purple hydrogen at the
+        rim), as Sirius A and B but with the nebula still glowing. Both stars to be named for the parents;
+        details to settle.
+      - Mavis 1102 in the A star's habitable zone; the four creatures from your sheets live in its air.
+      - **Damian 1020**, a water world, a moon of Mavis 1102 on a tilted orbit so the rings show open from its
+        seas, with flora and fauna of its own (seeded life, as a mystery), and the ocean spaceport from your
+        concepts. Its numbers to settle.
+      - The stations named for people who changed humanity (names to choose together).
 - [ ] **Sol**: the Solar System made in full, everything in it. The Sun; all eight planets; the dwarf planets
       (Ceres, Pluto and Charon, Eris, Haumea, Makemake and the rest); every major moon and the many small ones;
       Saturn's rings and the other giants' ring systems; the asteroid belt, the Trojans and Hildas, the near-Earth
