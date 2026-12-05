@@ -1110,7 +1110,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // free look turns your head by its own inverts: the ship's Y invert (in what comes in) taken off, free look's put on
     const head = (yx, py) => {
       const kx = controls.invertLookX ? -1 : 1, ky = (controls.invertFly ? -1 : 1) * (controls.invertLookY ? -1 : 1);
-      L.yaw = Math.max(-2.6, Math.min(2.6, L.yaw + (yx + stick[0]) * kx * 2.2 * dt)); L.pitch = Math.max(-1.2, Math.min(1.2, L.pitch + (py + stick[1]) * ky * 1.6 * dt)); stick[0] = 0; stick[1] = 0;
+      const dy = (yx + stick[0]) * kx * 2.2 * dt, dp = (py + stick[1]) * ky * 1.6 * dt;
+      stick[0] = 0; stick[1] = 0;
+      // the chase view: the camera goes all the way round the craft, any way, as many turns as you like (camera() turns it)
+      if (session.views[kind] === 'chase' && kind !== 'suit') { L.dyaw = (L.dyaw || 0) + dy; L.dpitch = (L.dpitch || 0) + dp; return; }
+      L.yaw = Math.max(-2.6, Math.min(2.6, L.yaw + dy)); L.pitch = Math.max(-1.2, Math.min(1.2, L.pitch + dp));
     };
     if (kind === 'rover') {
       if (L) head(A('ship.yaw') || caxis('ship.yaw'), -(A('ship.pitch') || caxis('ship.pitch')));
@@ -2486,12 +2490,28 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   function camera(c, view) {
     const o = camera0(c, view), L = session.look;
-    if (view !== 'chase' || !L || !L.on || (!L.yaw && !L.pitch) || c.kind === 'suit') return headTurn(o);
-    // the chase view in free look: round the craft's middle (its center of mass), looking at it
+    if (view !== 'chase' || !L || !L.on || c.kind === 'suit') return headTurn(o);
+    if (!L.off && !L.dyaw && !L.dpitch) return o; // (not turned yet: the chase view as it is)
+    // the chase view in free look: round the craft's middle (its center of mass), looking at it. Like a trackball: each
+    // turn is about the camera's own up and right as they are now, so it goes all the way round, over the top and under,
+    // as many turns as you like, never flipping. Where it is (its way out from the middle, and its up) is kept in the
+    // craft's own frame, so it turns with the craft.
     const w = W(c), bc = (c.spec && c.spec.boxC) || [0, 0, 0];
     const C = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, bc[0]), v3.mul(w.r, bc[1])), v3.mul(w.u, bc[2])), 0.001));
-    const r1 = rotate3(w.r, w.u, L.yaw), turn = (v) => rotate3(rotate3(v, w.u, L.yaw), r1, -L.pitch);
-    const p = keepInside(c, v3.add(C, turn(v3.sub(o.p, C)))), up = turn(w.u), b = ortho(v3.sub(C, p), up);
+    const toL = (v) => [v3.dot(v, w.f), v3.dot(v, w.r), v3.dot(v, w.u)], toW = (l) => v3.add(v3.add(v3.mul(w.f, l[0]), v3.mul(w.r, l[1])), v3.mul(w.u, l[2]));
+    const reach = v3.len(v3.sub(o.p, C));
+    if (!L.off) { L.off = toL(v3.norm(v3.sub(o.p, C))); L.up = toL(w.u); }
+    let off = toW(L.off), up = toW(L.up);
+    if (L.dyaw || L.dpitch) {
+      off = rotate3(off, up, L.dyaw || 0); // (round the camera's up)
+      const b0 = ortho(v3.mul(off, -1), up);
+      off = rotate3(off, b0.r, -(L.dpitch || 0)); up = rotate3(up, b0.r, -(L.dpitch || 0)); // (and over, round its right)
+      L.dyaw = 0; L.dpitch = 0;
+      // kept square and whole, turn after turn
+      off = v3.norm(off); up = v3.norm(v3.sub(up, v3.mul(off, v3.dot(up, off))));
+      L.off = toL(off); L.up = toL(up);
+    }
+    const p = keepInside(c, v3.add(C, v3.mul(off, reach))), b = ortho(v3.sub(C, p), up);
     return { p, f: b.f, r: b.r, u: b.u };
   }
   /** A chase camera in the station's hangar (or its tunnel) kept inside it: drawn in toward the craft where it would be out through a wall. */

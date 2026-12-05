@@ -438,7 +438,7 @@ means hold X, press D-down.
 | RS+D-LEFT, RS+D-UP | request docking (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
-| RS click | free look (in the chase view, round the ship's middle); again to look ahead |
+| RS click | free look (in the chase view, all the way round the ship's middle, any way, as many turns as you like); again to look ahead |
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; services when docked, otherwise pause |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
