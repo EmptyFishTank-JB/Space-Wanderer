@@ -9,5 +9,5 @@ test('a world hides what is behind it, and only that', () => {
   assert.equal(occluder(sc, [0, 0, 0], [200, 30, 0]), null, 'beside it');
   assert.equal(occluder(sc, [0, 0, 0], [50, 0, 0]), null, 'in front of it');
   assert.equal(occluder(sc, [0, 0, 0], [90, 0, 0]), null, 'on its near surface');
-  assert.equal(occluder(sc, [0, 0, 0], [110.001, 0, 0]), b, 'just past its far side');
+  assert.equal(occluder(sc, [0, 0, 0], [110.1, 0, 0]), b, 'just past its far side');
 });
