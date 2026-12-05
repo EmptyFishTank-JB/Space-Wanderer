@@ -13,7 +13,7 @@ export const MAVIS = {
   id: 'mavis', name: 'Mavis 1102', radiusKm: Math.round(2.023 * JUPITER_KM), mass: 1102,
   // the rings: 2,023 ringlets, the whole of them 202,300 km from the inner edge to the outer
   rings: { inner: 1.3, widthKm: 202_300, ringlets: 2023 },
-  about: 'A huge deep red gas giant banded by two dark cloud troughs, pale storms streaming along their edges, under a blue-green haze, ringed by 2,023 ringlets.',
+  about: 'A huge deep red gas giant, its north a muddy dark streaked white round a white storm, its south banded by two broad dark troughs with pale streaks beneath them, a band near its south pole glowing as if lit from within, its limb burning orange under a violet haze, ringed by 2,023 ringlets.',
 };
 const REACH_LY = 160;
 const found = new Map();

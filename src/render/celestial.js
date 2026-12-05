@@ -263,11 +263,18 @@ const TEX_W = 384, TEX_H = 192;
 const texCache = new Map();
 
 /**
- * Mavis 1102's colors, from the painting it's made from (and Codex's reading of it): a deep red disk going maroon, two dark
- * cloud troughs, pale streaks riding their edges, a thread of gold, the reds bright toward the south, under a
- * blue-green haze (its rim, c).
+ * Mavis 1102's colors, from the painting it's made from (seen from about 16° south of its equator): a muddy dark north
+ * with white streaks and a white storm spot, a red middle, and in the south two broad dark bands, each with pale
+ * streaks along its southern edge (white under the upper, a lavender-silver sheen under the lower), a thread of gold
+ * between them, red below, and near the south pole a band lit from within (`glow`, the color picked off the painting).
+ * Its limb burns orange-red (`limb`); a violet haze rings it (`halo`); `c` is the haze's blue-green.
  */
-const MAVIS_PAL = { a: [154, 53, 48], b: [98, 38, 42], c: [61, 88, 97], trough: [48, 40, 52], edge: [191, 190, 206], gold: [192, 122, 64], bright: [206, 62, 48] };
+const MAVIS_PAL = {
+  a: [150, 64, 58], mud: [84, 50, 50], mudDark: [62, 38, 42], brown: [104, 70, 54], c: [61, 88, 97],
+  trough: [46, 38, 48], black: [26, 22, 28], edge: [222, 218, 232], sheen: [168, 166, 198], lavender: [142, 120, 160],
+  gold: [188, 132, 78], south: [128, 50, 46], bright: [214, 74, 64], pole: [108, 42, 40], glow: [189, 99, 102],
+  limb: [212, 88, 62], halo: [125, 96, 168],
+};
 function typePalette(b) {
   const h = b.hue ?? 0.5;
   if (b.look === 'mavis') return MAVIS_PAL;
@@ -284,24 +291,48 @@ function typePalette(b) {
   }
 }
 
-/** Mavis 1102's face, as painted (y: north, up the texture's axis). */
-function mavisSurface(P, s, x, y, z) {
+/** Mavis 1102's face, as painted (y: north, up the texture's axis). Its color, and how much of its glow (0..1). */
+function mavisFace(P, s, x, y, z) {
   const lon = Math.atan2(z, x), turb = fbm3(x * 2.2, y * 3, z * 2.2, s, 3) - 0.5;
-  const yy = y + turb * 0.07 + 0.014 * Math.sin(lon * 2 + 0.6);
-  // the red body: maroon toward the north, crimson through the middle, brighter toward the south, mottled with storms
-  let c = mix(P.a, P.b, clamp01(0.45 + yy * 0.9 + (fbm3(x * 5, y * 14, z * 5, s + 3, 3) - 0.5) * 0.9));
-  c = mix(c, P.bright, clamp01((-yy - 0.35) * 2.2) * 0.8);
-  // two dark troughs, each with pale streaks riding along its northern edge, broken where the storms tear them
-  for (const [y0, w] of [[0.1, 0.055], [-0.17, 0.05]]) {
-    const d = (yy - y0) / w, trough = Math.exp(-d * d * 1.6);
-    c = mix(c, P.trough, trough * 0.88);
-    const e = (yy - (y0 + w * 1.05)) / (w * 0.32), streak = Math.exp(-e * e) * clamp01((fbm3(x * 9, y * 34, z * 9, s + 11, 2) - 0.4) * 4);
-    c = mix(c, P.edge, streak * 0.9);
-  }
-  // a thread of gold under the lower trough
-  const gy = (yy + 0.245) / 0.018, gold = Math.exp(-gy * gy) * clamp01((fbm3(x * 7, y * 20, z * 7, s + 21, 2) - 0.45) * 3);
-  return mix(c, P.gold, gold * 0.75);
+  const D = 180 / Math.PI, lat = Math.asin(Math.max(-1, Math.min(1, y))) * D + turb * 3 + 1.2 * Math.sin(lon * 2 + 0.6);
+  const g = (l0, w) => Math.exp(-(((lat - l0) / w) ** 2)); // (a band round a latitude, degrees)
+  // strokes: broken along their length, as a brush leaves them
+  const stroke = (k, cut, sx = 9) => clamp01((fbm3(x * sx, y * 40, z * sx, s + k, 2) - cut) * 4);
+  // the bands swell and taper round the world
+  const swell = (k) => 0.6 + 0.8 * fbm3(x * 1.6, y * 0.5, z * 1.6, s + k, 2);
+  const mott = fbm3(x * 5, y * 14, z * 5, s + 3, 3) - 0.5;
+  // the north: a muddy dark, mottled with brown; redder toward the middle, red again south of the bands
+  let c = mix(P.mud, P.mudDark, clamp01(0.5 + mott * 1.6));
+  c = mix(c, P.brown, clamp01((fbm3(x * 3, y * 8, z * 3, s + 5, 2) - 0.55) * 3) * 0.6);
+  c = mix(c, P.a, clamp01((8 - lat) / 14) * 0.85);
+  c = mix(c, P.south, clamp01((-48 - lat) / 6));
+  c = mix(c, P.bright, g(-60, 4) * 0.2);
+  c = mix(c, P.pole, clamp01((-77 - lat) / 6));
+  // white streaks in the north, and its white storm spot (with a speck beside it)
+  c = mix(c, P.edge, g(10, 1.6) * stroke(31, 0.6, 3) * 0.85);
+  c = mix(c, P.edge, g(5, 1.1) * stroke(33, 0.64, 3) * 0.6);
+  const spot = (la, lo, r) => { const dl = (lat - la) / r, dn = Math.atan2(Math.sin(lon - lo), Math.cos(lon - lo)) * D * Math.cos(la / D) / (r * 1.6); return Math.exp(-(dl * dl + dn * dn) * 2.5); };
+  c = mix(c, [236, 234, 240], Math.max(spot(15.6, 0.8, 1.3), spot(13.2, 0.86, 0.45) * 0.8));
+  // the upper dark band (−13°), white streaks along its southern edge in a lavender haze
+  const w1 = swell(41);
+  c = mix(c, P.trough, g(-13, 3.4 * w1) * 0.9);
+  c = mix(c, P.black, g(-11.5, 1.3 * w1) * 0.6);
+  c = mix(c, P.lavender, g(-20, 2.6) * 0.45);
+  c = mix(c, P.edge, g(-20.5, 1.1) * stroke(43, 0.45) * 0.95);
+  // a thread of gold between the bands
+  c = mix(c, P.gold, g(-28, 1.4) * stroke(45, 0.5, 6) * 0.8);
+  // the lower dark band (−36°), black along its northern edge, a lavender-silver sheen under it with white in it
+  const w2 = swell(47);
+  c = mix(c, P.trough, g(-35.5, 2.8 * w2) * 0.92);
+  c = mix(c, P.black, g(-33.8, 1.2 * w2) * 0.75);
+  c = mix(c, P.sheen, g(-42.5, 3.2 * w2) * 0.75);
+  c = mix(c, P.edge, g(-42, 1) * stroke(49, 0.5) * 0.7);
+  // the band lit from within near the south pole (−66°): bright red, glowing, in long arcs
+  const glow = Math.min(1, g(-66, 2.8) * 1.15) * (0.3 + 0.7 * stroke(51, 0.4, 2.5));
+  c = mix(c, P.bright, glow * 0.9);
+  return { c, glow };
 }
+const mavisSurface = (P, s, x, y, z) => mavisFace(P, s, x, y, z).c;
 
 function surface(b, pal, s, x, y, z) {
   if (b.look === 'mavis') return mavisSurface(pal, s, x, y, z);
@@ -357,18 +388,21 @@ function texture(b, sysSeed) {
   const data = new Uint8ClampedArray(TEX_W * TEX_H * 3);
   const clouds = new Uint8ClampedArray(TEX_W * TEX_H);
   const cloudy = b.atmosphere === 'thick' && !['gas_giant', 'ice_giant'].includes(b.type);
+  const glow = b.look === 'mavis' ? new Uint8ClampedArray(TEX_W * TEX_H) : null; // (what glows of its own, 0..255)
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
       const lon = (i / TEX_W) * Math.PI * 2;
       const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
-      const c = surface(b, pal, s, x, y, z);
+      let c;
+      if (glow) { const f = mavisFace(pal, s, x, y, z); c = f.c; glow[j * TEX_W + i] = f.glow * 255; }
+      else c = surface(b, pal, s, x, y, z);
       const o = (j * TEX_W + i) * 3;
       data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
       if (cloudy) clouds[j * TEX_W + i] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;
     }
   }
-  t = { data, clouds: cloudy ? clouds : null };
+  t = { data, clouds: cloudy ? clouds : null, glow, glowC: glow ? pal.glow : null };
   if (texCache.size > 48) texCache.delete(texCache.keys().next().value);
   texCache.set(key, t);
   return t;

@@ -16,12 +16,16 @@ const GAS_CP = 13_000; // J/(kg K)
 /** How deep the model goes (km below the 1-bar level): past it, the air's as it is there. */
 export const DEEP_KM = 220;
 
-/** Mavis 1102's weather, as painted: two dark bands with jets along them, a storm in the southern band. */
+/**
+ * Mavis 1102's weather, as painted (its colors from celestial.js's palette): a jet under the white streaks of the north,
+ * one along each of the two dark bands in the south (−13° and −36°), and its storm the white spot in the north (15.6°).
+ */
 export const MAVIS_WEATHER = {
   id: 'mavis', referenceTempK: 165,
-  jets: [{ latitude: 0.1, width: 0.095, eastMS: 105 }, { latitude: -0.17, width: 0.1, eastMS: -85 }],
-  storm: { latitude: -0.21, longitude: 1.25, width: 0.15, driftRadS: -0.000002, windMS: 85 },
-  haze: [61, 88, 97], deck: [154, 53, 48], trough: [48, 40, 52], edge: [191, 190, 206],
+  jets: [{ latitude: 0.17, width: 0.1, eastMS: 150 }, { latitude: -0.23, width: 0.09, eastMS: 105 }, { latitude: -0.63, width: 0.1, eastMS: -85 }],
+  // (a northern anticyclone, turning clockwise seen from above: its windMS negative)
+  storm: { latitude: 0.272, longitude: 0.8, width: 0.07, driftRadS: -0.000002, windMS: -85 },
+  haze: [61, 88, 97], deck: [150, 64, 58], trough: [46, 38, 48], edge: [222, 218, 232],
 };
 
 /** A giant's weather: Mavis 1102's own, or one made from the world's seed (its jets and its storm where they fall). */
@@ -60,7 +64,7 @@ export function sampleAir(W, g, lat, lon, altKm, mt) {
   }
   const S = W.storm, slon = S.longitude + S.driftRadS * mt;
   const dx = (wrap(lon - slon) * Math.cos(lat)) / (S.width * 1.5), dy = (lat - S.latitude) / S.width, storm = Math.exp(-(dx * dx + dy * dy));
-  // (round the storm's eye: anticlockwise seen from above, as a southern anticyclone turns)
+  // (round the storm's eye: anticlockwise seen from above for a positive windMS, clockwise for a negative)
   const windENU = [(east - S.windMS * dy * storm) * envelope, S.windMS * dx * storm * envelope, 12 * storm * Math.sin(3 * dx) * envelope];
   const clouds = clamp((0.12 + 0.44 * band + 0.8 * storm) * envelope, 0, 1);
   return { pressurePa, temperatureK, density, band, storm, clouds, windENU };

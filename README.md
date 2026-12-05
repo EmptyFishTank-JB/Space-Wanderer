@@ -548,8 +548,14 @@ the station helps you judge the distance:
 
 **Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
 It's 2.023 times Jupiter's radius
-(144,628 km) and 1,102 Earths' mass. Two dark cloud troughs band it, with pale storms
-streaming along their edges, under a blue-green haze. Its rings are 2,023 ringlets,
+(144,628 km) and 1,102 Earths' mass, and looks as the painting does:
+- its north is a muddy dark, streaked white, with a white storm spot;
+- two broad dark bands cross its south, each with pale streaks beneath it (white under
+  the upper one, a lavender-silver sheen under the lower), and a thread of gold between them;
+- near its south pole, a band glows as if lit from within, and shows on the night side too;
+- its limb burns orange-red under a violet haze.
+
+Its rings are 2,023 ringlets,
 202,300 km from the inner edge to the outer; the ringlets show as you come close and
 blur together from afar. It's the gas giant of the settled system nearest where the
 voyage starts, so it's always a jump or two from there, and that system's first station

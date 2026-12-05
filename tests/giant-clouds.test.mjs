@@ -38,3 +38,15 @@ test('under the decks: cloud overhead hides the sky, and the rings are still dra
   const t = shot(30, 0.05);
   assert.doesNotThrow(() => t.Rn.sphere(t.b, { cam: t.cam, scene: t.scene, t: 0 }, false, null, true)); // (inside the 1-bar radius too)
 });
+
+test('Mavis 1102 as painted: its dark bands in the south with pale streaks beneath, a glowing band near its south pole', async () => {
+  const { bodyTexture, TEX_W, TEX_H } = await import('../src/render/celestial.js');
+  const t = bodyTexture({ id: 'mavis-test', look: 'mavis', type: 'gas_giant', atmosphere: 'giant' }, 1);
+  const row = (deg) => Math.round((deg / 180 + 0.5) * (TEX_H - 1));
+  const lum = (deg) => { const j = row(deg); let s = 0; for (let i = 0; i < TEX_W; i++) { const o = (j * TEX_W + i) * 3; s += t.data[o] + t.data[o + 1] + t.data[o + 2]; } return s / TEX_W / 3; };
+  assert.ok(lum(-13) < lum(-20.5) && lum(-35.5) < lum(-42.5), 'pale streaks south of each dark band');
+  assert.ok(lum(-13) < lum(0) && lum(-35.5) < lum(-28), 'the bands darker than the red round them');
+  const glowAt = (deg) => { const j = row(deg); let s = 0; for (let i = 0; i < TEX_W; i++) s += t.glow[j * TEX_W + i]; return s / TEX_W; };
+  assert.ok(glowAt(-66) > 60 && glowAt(0) === 0 && glowAt(-40) === 0, 'only the band near the south pole glows');
+  assert.deepEqual(t.glowC, [189, 99, 102]);
+});

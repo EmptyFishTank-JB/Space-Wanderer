@@ -111,7 +111,7 @@ export const CLOUD_KM = 600;
 /** A giant you're near enough to that its clouds are drawn as layers to fly among. */
 const inClouds = (b, cam) => b.kind !== 'star' && !solid(b) && v3.len(v3.sub(cam.p, b.c)) - b.R < CLOUD_KM;
 export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
-const rimColor = (b) => { const pal = typePalette(b.b); return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
+const rimColor = (b) => { const pal = typePalette(b.b); if (pal.halo) return pal.halo; return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
 const baseColor = (b) => { const pal = typePalette(b.b); return pal.a || pal.ocean || pal.base || [180, 180, 180]; };
 
 /** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
@@ -482,6 +482,7 @@ export class SpaceRenderer {
       const p00 = (j0 * TEX_W + i0) * 3, p10 = (j0 * TEX_W + i1) * 3, p01 = (j1 * TEX_W + i0) * 3, p11 = (j1 * TEX_W + i1) * 3;
       const c = [0, 0, 0];
       for (let q = 0; q < 3; q++) c[q] = (D[p00 + q] * (1 - wu) + D[p10 + q] * wu) * (1 - wv) + (D[p01 + q] * (1 - wu) + D[p11 + q] * wu) * wv;
+      c.glow = tex.glow ? tex.glow[j0 * TEX_W + i0] / 255 : 0;
       return c;
     };
     const hits = [];
@@ -520,11 +521,11 @@ export class SpaceRenderer {
             det += ww * (noise3(nb[0] * F, nb[1] * F, nb[2] * F * 3, seedD + q * 7 + ly.kind) - 0.5); wsum += ww * 0.5; // (drawn out along the bands, as the jets stretch them)
           }
           const nz = wsum > 0 ? det / wsum : 0; // (about -1..1)
-          let c, a = ly.a;
+          let c, a = ly.a, glw = 0;
           if (ly.kind === 0) { c = hz.slice(); a *= 0.6 + 0.8 * Math.max(0, nz); }
           else if (ly.kind === 3) { c = mul(tr, 0.5); }
           else {
-            c = tex3(nb);
+            c = tex3(nb); glw = c.glow;
             const k = 1 + nz * 0.5;
             if (ly.kind === 2) { c = mix(c, tr, 0.35); c[0] *= 0.75 * k; c[1] *= 0.7 * k; c[2] *= 0.7 * k; }
             else {
@@ -545,7 +546,8 @@ export class SpaceRenderer {
           sh += flashI;
           // and the air between you and it
           const fz = 1 - Math.exp(-Math.max(0, t - t0) / vis);
-          const lr = c[0] * sh, lg = c[1] * sh, lb = c[2] * sh;
+          let lr = c[0] * sh, lg = c[1] * sh, lb = c[2] * sh;
+          if (glw) { const G = tex.glowC, gk = glw * (ly.kind === 1 ? 0.6 : 0.35); lr += G[0] * gk; lg += G[1] * gk; lb += G[2] * gk; } // (the band lit from within)
           const fr = fogC[0] + sunC[0] * scat, fg = fogC[1] + sunC[1] * scat, fb = fogC[2] + sunC[2] * scat;
           cr += T * a * (lr + (fr - lr) * fz); cg += T * a * (lg + (fg - lg) * fz); cb += T * a * (lb + (fb - lb) * fz);
           T *= 1 - a;
@@ -609,6 +611,7 @@ export class SpaceRenderer {
     const tex = star ? null : bodyTexture(b.b, scene.texSeed);
     const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W;
     const rimC = atmo ? rimColor(b) : null;
+    const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
     const tt = o.t * 0.04;
@@ -674,6 +677,15 @@ export class SpaceRenderer {
                 const lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
                 const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
                 cr *= sh; cg *= sh; cb *= sh;
+                if (limbW) {
+                  const lw = (1 - mu) ** 1.25 * 0.85 * clamp01(lam * 1.3 + 0.45);
+                  cr += (limbW[0] - cr) * lw; cg += (limbW[1] - cg) * lw; cb += (limbW[2] - cb) * lw;
+                }
+                if (tex.glow) {
+                  // what glows of its own, on the night side as on the day
+                  const gl = tex.glow[j0 * TEX_W + i0] / 255;
+                  if (gl > 0) { const G = tex.glowC, gk = gl * (0.6 + 0.6 * (1 - clamp01(sh))); cr += G[0] * gk; cg += G[1] * gk; cb += G[2] * gk; }
+                }
                 if (atmo) {
                   const rim = (1 - mu) ** 3 * atmo * clamp01(lam + 0.35);
                   cr += (rimC[0] - cr) * rim; cg += (rimC[1] - cg) * rim; cb += (rimC[2] - cb) * rim;

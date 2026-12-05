@@ -169,6 +169,14 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       land on: no seas to fly low over as the earth-like worlds have, nothing to set down on, and little to see close
       in. To work out together: their seas and weather up close, islands or floating platforms to land on, what
       lives there, and what the rover and the suit can do.
+- [ ] **A water world spaceport** from your concepts (`docs/concepts/water-spaceport/`): a rusted gray steel
+      platform standing on braced columns in a heavy sea:
+      - one big landing deck on one side and two smaller ones on the other;
+      - in the middle, a control tower with masts and dishes, an octagonal hub, round tanks, pipework and four
+        yellow cranes;
+      - a cargo yard of containers;
+      - red and amber deck lights.
+      Seen from orbit as a dot of lights on the sea; landed on and walked about as a settlement.
 - [ ] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
       missions too) and more, seen in supercruise and within some range in normal space.
 - [ ] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
