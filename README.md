@@ -608,6 +608,13 @@ arm to your ship; in four seconds it's sealed to your airlock, the pressure's eq
 services (a port of its own, with its own board, market, outfitting and the rest). Never out in the air. Lift off
 (`Shift`+`L`) and the tube draws back. Its own promenade concourse is still to come (CONCOURSE is the usual one for now).
 
+It has traffic of its own: every couple of minutes a ship drops out of supercruise high off to one side, flies in
+along a pad's arm, slows over the pad, turns to face out and sets down, gear down. It stays a few minutes, lifts,
+turns about over the pad and climbs away out along the arm, then jumps out. Near enough, you hear the spire clear
+them in and out. They're on the radar, in Contacts, and can be targeted. The pads go round in turn, so no two
+ships share one, and the pad you're given is one none of them wants soon (if all four are spoken for, you're told to
+hold off and ask again).
+
 **Lightning** in a giant's storms: from above and from orbit, storm cells flicker, lit from inside, brightest on the
 night side. Down in the storm each bolt is grown as real lightning grows, by the dielectric breakdown model
 (`src/flight/lightning.js`): the electric field round the forming channel is worked out on a small grid, and the
