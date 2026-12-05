@@ -10,7 +10,7 @@ import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
 import { getSystem, bodyPos, KM_PER_LS } from '../space/system.js';
 import { stationsIn, basesIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
-import { bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
+import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -222,14 +222,43 @@ export function relief(body, n) {
   }
   return h;
 }
+/** A world's craters in its own (body-fixed) frame, from the texture's (craterSpots: y up the pole there). Cached. */
+function cratersOf(body) {
+  if (body._craters) return body._craters;
+  if (!body.b || !body.basis) return (body._craters = []);
+  const [e1, e2, ax] = body.basis;
+  return (body._craters = craterSpots(body.b, body.texSeed).map(({ c, rad }) => ({ n: v3.norm(v3.add(v3.add(v3.mul(e1, c[0]), v3.mul(e2, c[2])), v3.mul(ax, c[1]))), cosOut: Math.cos(rad * 1.15), rad })));
+}
+/**
+ * The craters stamped in the ground where the texture paints them: a bowl (a twentieth of its width deep, on a world
+ * with relief), its rim raised round it, fading out beyond.
+ */
+function craterRelief(body, n) {
+  let h = 0;
+  for (const C of cratersOf(body)) {
+    const d = n[0] * C.n[0] + n[1] * C.n[1] + n[2] * C.n[2];
+    if (d < C.cosOut) continue;
+    const th = Math.acos(Math.min(1, d)) / C.rad, depth = Math.min(body.R * C.rad * 0.05, body.relief * 1.2);
+    h += th < 0.84 ? -depth * (1 - (th / 0.84) ** 2) * 0.9 + depth * 0.1 : depth * 0.35 * Math.max(0, 1 - Math.abs(th - 0.92) / 0.23);
+  }
+  return h;
+}
+/** How steep the ground is at a body-fixed direction (rad): from the heights a little way off either way. Shared by whatever needs a slope. */
+export function slopeAt(body, n, stepKm = 0.05) {
+  const t1 = v3.norm(v3.cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), t2 = v3.cross(n, t1), e = stepKm / body.R;
+  const h0 = relief(body, n), ha = relief(body, v3.norm(v3.add(n, v3.mul(t1, e)))), hb = relief(body, v3.norm(v3.add(n, v3.mul(t2, e))));
+  return Math.atan(Math.hypot(ha - h0, hb - h0) / stepKm);
+}
 function rawRelief(body, n) {
   const s = body.seed, R = body.relief, [x, y, z] = n;
+  // (long ridged spines, a few hundred km apart: the crest of a folded noise, sharpened)
+  const spine = (1 - Math.abs(fbm3(x * 9 + 3, y * 9, z * 9 - 2, s + 13, 3) * 2 - 1)) ** 4;
   const big = fbm3(x * 3 + 11, y * 3 + 7, z * 3, s, 4) - 0.5;
   const mid = fbm3(x * 40, y * 40, z * 40, s + 5, 3) - 0.5;
   const ridge = 0.5 - Math.abs(fbm3(x * 300, y * 300, z * 300, s + 7, 3) - 0.5) * 2; // sharp crests
   const hill = fbm3(x * 2500, y * 2500, z * 2500, s + 9, 2) - 0.5;
   const bump = noise3(x * 30000, y * 30000, z * 30000, s + 11) - 0.5;
-  return R * (big * 1.4 + mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08) + bump * Math.min(0.02, R * 0.0025);
+  return R * (big * 1.4 + mid * 0.3 + ridge * 0.24 * (0.5 + Math.max(0, mid) * 3) + hill * 0.08 + spine * 0.35) + bump * Math.min(0.02, R * 0.0025) + craterRelief(body, n);
 }
 
 /** The ground under a world point: { body, n (world up), h (ground height km above R), alt (km above the ground) }, for the nearest body. */

@@ -87,8 +87,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] The renderer on the GPU (WebGL) if it can be done, keeping the pixel look.
 
 ### Terrain and the rover (the terrain/SRV spec, adapted to the 3D planets the game already has)
-- [ ] Ridged spines and stamped craters in the height function, the craters the texture draws; a shared slope;
-      seeded by system and body.
+- [x] Ridged spines and stamped craters in the height function, the craters the texture draws; a shared slope;
+      seeded by system and body. *(done, untested)*
 - [ ] The six-wheel chassis as data: counter-steering, grip by gravity, a slope limit, each wheel on its own ground.
       *(counter-steering, grip by gravity and the slope limit (34°) done, untested; each wheel on its own ground is the
       suspension solver's, above)*

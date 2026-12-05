@@ -420,6 +420,21 @@ function surface(b, pal, s, x, y, z) {
   }
 }
 
+/**
+ * The craters the texture paints on a cratered world (the surface's default look: not a giant, not a world of seas or
+ * ice), for the height function to stamp the same ones in the ground: [{ c: [x, y, z] (the texture's own frame: y up
+ * the pole), rad (its angular radius, rad) }]. The same seed and the same draw as the texture's.
+ */
+export function craterSpots(b, sysSeed) {
+  if (b.look === 'mavis' || ['gas_giant', 'ice_giant', 'ammonia', 'earth_like', 'water_world', 'icy'].includes(b.type)) return [];
+  const s = strHash(`${sysSeed}:${b.id}`) % 100000, out = [];
+  for (let k = 0; k < 9; k++) {
+    const cx = hash(k, 1, s) * 2 - 1, cy = hash(k, 2, s) * 2 - 1, cz = hash(k, 3, s) * 2 - 1, cl = Math.hypot(cx, cy, cz) || 1;
+    out.push({ c: [cx / cl, cy / cl, cz / cl], rad: 0.06 + hash(k, 4, s) * 0.12 });
+  }
+  return out;
+}
+
 /** Equirectangular texture per body, computed once. */
 function texture(b, sysSeed) {
   const key = `${sysSeed}:${b.id}`;
