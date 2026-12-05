@@ -155,11 +155,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 ### Controls
 - [x] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim). *(done, untested)*
-- [ ] **The sticks' buttons as modifiers, like A/B/X/Y held.** LS held shows the A/B/X/Y functions on screen; RS
+- [x] **The sticks' buttons as modifiers, like A/B/X/Y held.** LS held shows the A/B/X/Y functions on screen; RS
       held shows the D-pad functions. LS also works with the D-pad for players who don't mind reaching over. While
       a stick is held, A/B/X/Y take the D-pad's place in the middle, and the D-pad's functions show as single
       direction buttons farther out, clear of them. Every overlay a modifier brings up is translucent. Clicked and
-      let go, each stick button still does its own job; held, it doesn't (as A/B/X/Y behave now).
+      let go, each stick button still does its own job; held, it doesn't (as A/B/X/Y behave now). *(done, untested)*
 
 ### HUD
 - [x] The reticle can be turned off, or drawn as a dot. The weapons' aim dots show either way. *(done, untested)*

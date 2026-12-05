@@ -444,7 +444,9 @@ const SHORT_LABEL = {
   'map.sysmap': 'SYSTEM MAP', 'map.bookmarks': 'BOOKMARKS', 'map.clearRoute': 'CLEAR ROUTE', 'map.search': 'SEARCH', 'map.route': 'PANEL BACK', 'map.filters': 'PANEL NEXT',
 };
 export const shortLabel = (id) => SHORT_LABEL[id] || byId[id].label.split(/[(:;,]/)[0].trim().toUpperCase().slice(0, 14);
-const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'right', [B.LB]: 'lb', [B.RB]: 'rb' };
+const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'right', [B.LB]: 'lb', [B.RB]: 'rb', [B.A]: 'a', [B.B]: 'b', [B.X]: 'x', [B.Y]: 'y' };
+/** The sticks' buttons: modifiers too, held (LS shows what A, B, X and Y do with it; RS, the D-pad). */
+const STICKS = [B.LS, B.RS];
 /**
  * The wheel, if one is up: a face button (A, B, X, Y) that's a modifier here, held a moment (`after` s) with
  * no combo pressed yet. What each button does with the modifiers held now: { held: 'B', spots: { up, down, left,
@@ -453,7 +455,7 @@ const SPOT = { [B.UP]: 'up', [B.DOWN]: 'down', [B.LEFT]: 'left', [B.RIGHT]: 'rig
 export function comboHud(place, now = performance.now(), after = WHEEL_S) {
   if (!pad.connected) return null;
   const M = modsIn(place), H = [...pad.held].filter((b) => M.has(b));
-  const face = H.filter((b) => FACE.includes(b));
+  const face = H.filter((b) => FACE.includes(b) || STICKS.includes(b));
   if (!face.length || face.some((b) => !pad.pressedAt || now - (pad.pressedAt[b] || now) < after * 1000)) return null;
   const spots = {}, more = [];
   for (const [id, b] of allIn(place)) {
@@ -508,7 +510,32 @@ export function drawComboHud(ctx, w, cx, cy) {
       text(ctx, l, x0, y0 + i * 8, LIT);
     });
   };
-  const s = w.spots;
+  const s = w.spots, faceMid = !!(s.a || s.b || s.x || s.y);
+  if (faceMid) {
+    // a stick held, and A, B, X, Y doing something with it: they take the middle, as a diamond, each lit where it does
+    // something, its function beside it; the D-pad's functions as single arrows farther out, clear of them
+    for (const [k2, dx, dy, b] of [['y', 0, -11, B.Y], ['a', 0, 11, B.A], ['x', -11, 0, B.X], ['b', 11, 0, B.B]]) {
+      const col = s[k2] ? (FACE_COLORS[buttonStyle()] ? FACE_COLOR[b] : ON) : OFF;
+      rect(ctx, D, cx + dx - 6, cy + dy - 6, 13, 13, 0.6); disc(ctx, col, cx + dx, cy + dy, 5);
+      text(ctx, nm(b), cx + dx - Math.floor(textWidth(nm(b)) / 2) + 1, cy + dy - 2, D);
+    }
+    tag(s.y, cx, cy - 25, 'c', 2 * cx - 8); tag(s.a, cx, cy + 19, 'c', 2 * cx - 8);
+    tag(s.x, cx - 19, cy - 2, 'r', cx - 19 - 3); tag(s.b, cx + 19, cy - 2, 'l', cx - 19 - 3);
+    const arrow = (x, y, dir, on) => {
+      rect(ctx, D, x - 4, y - 4, 9, 9, 0.6); rect(ctx, on ? ON : OFF, x - 3, y - 3, 7, 7);
+      const ax = x + (dir === 'left' ? -1 : dir === 'right' ? 1 : 0), ay = y + (dir === 'up' ? -1 : dir === 'down' ? 1 : 0);
+      rect(ctx, D, ax, ay, 1, 1); if (dir === 'up' || dir === 'down') rect(ctx, D, ax - 1, ay + (dir === 'up' ? 1 : -1), 3, 1); else rect(ctx, D, ax + (dir === 'left' ? 1 : -1), ay - 1, 1, 3);
+    };
+    // (the D-pad's, a short list under the diamond: each direction's arrow and what it does)
+    let row = 0;
+    for (const dir of ['up', 'down', 'left', 'right']) {
+      if (!s[dir]) continue;
+      const y = cy + 36 + row++ * 11;
+      arrow(cx - 30, y, dir, true); tag(s[dir], cx - 22, y - 2, 'l', cx + 22 - 8);
+    }
+    w.more = [...(w.more || [])].slice(0, Math.max(0, 4 - row)); // (the rest, under the list)
+    w.moreY = row * 11;
+  } else {
   // the D-pad: a cross, its arms lit where held with these they do something
   rect(ctx, D, cx - 6, cy - 15, 13, 31, 0.82); rect(ctx, D, cx - 15, cy - 6, 31, 13, 0.82);
   rect(ctx, OFF, cx - 3, cy - 3, 7, 7);
@@ -523,6 +550,7 @@ export function drawComboHud(ctx, w, cx, cy) {
   // (the wheel sits in the middle of the layer, so the room to either edge is about cx)
   tag(s.up, cx, cy - 25, 'c', 2 * cx - 8); tag(s.down, cx, cy + 19, 'c', 2 * cx - 8);
   tag(s.left, cx - 19, cy - 2, 'r', cx - 19 - 3); tag(s.right, cx + 19, cy - 2, 'l', cx - 19 - 3);
+  }
   // the bumpers: a pad's shoulder buttons, above the D-pad to either side, with what each does
   const bumper = (x, y, label, on) => {
     const bw = 19, bh = 9;
@@ -553,7 +581,7 @@ export function drawComboHud(ctx, w, cx, cy) {
   // (a button drawn by where it sits, the diamond, reads best on its own, light on the dark; a lettered one on its disc)
   for (const b of faces) { if (FACE_COLORS[buttonStyle()]) { disc(ctx, FACE_COLOR[b], x + 4, ty + 3, 4.5); text(ctx, nm(b), x + 4 - Math.floor(textWidth(nm(b)) / 2) + 1, ty + 1, D); } else text(ctx, nm(b), x + 1, ty + 1, LIT); x += 11; }
   text(ctx, title, x + 1, ty + 1, LIT);
-  w.more.slice(0, 4).forEach((m, i) => tag(m, cx, cy + 31 + i * 9, 'c'));
+  w.more.slice(0, 4).forEach((m, i) => tag(m, cx, cy + 31 + (w.moreY || 0) + i * 9, 'c'));
 }
 
 // ───────── the Controls screen ─────────
