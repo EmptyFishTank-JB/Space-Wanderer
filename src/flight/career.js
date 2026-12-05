@@ -30,6 +30,11 @@ export const OUTFIT = {
     { id: 'charged', name: 'Charged capacitor', price: 7000, k: { capK: 1.5 }, text: 'The guns come back half as fast again.' }],
   scoop: [{ id: 'standard', name: 'Standard fuel scoop', price: 0, k: { scoopK: 1 }, text: 'Scoops at the usual rate.' },
     { id: 'wide', name: 'Wide-mouth fuel scoop', price: 5000, k: { scoopK: 2 }, text: 'Fills the tank twice as fast near a star.' }],
+  // the hull's pressure rating, raised: how deep into a giant's air it can be taken (each ship's own rating, times this)
+  pressure: [{ id: 'standard', name: 'Standard hull', price: 0, k: { pressureK: 1 }, text: 'The hull as built: rated for its own pressure (the ship\'s, 6 to 12 bar).' },
+    { id: 'braced', name: 'Braced pressure hull', price: 8000, k: { pressureK: 1.6 }, text: 'Ribbed and braced: takes 60% more pressure. Down to a giant\'s lower cloud deck in most ships.' },
+    { id: 'deep', name: 'Deep-atmosphere hull', price: 24000, k: { pressureK: 2.4 }, text: 'A thick inner pressure shell: more than twice the ship\'s rating. Where the storms and the deep fauna are.' },
+    { id: 'abyssal', name: 'Abyssal hull', price: 65000, k: { pressureK: 5 }, text: 'Built for the deep: five times the ship\'s rating, down past where the light gives out, where the Crush-Anchors hunt.' }],
   mining: [{ id: 'none', name: 'No mining laser', price: 0, k: {}, text: 'The utility mount left empty.' },
     { id: 'mining', name: 'Mining laser', price: 6800, k: { mining: 1 }, text: 'Breaks ore off the rocks in a ring: fire group B. Scoop the fragments and sell them at a port.' }],
 };
@@ -40,7 +45,7 @@ const UTIL_OPTS = [{ id: 'none', name: 'Nothing', price: 0, k: {}, text: 'The mo
   { id: 'cells', name: 'Shield cell bank', price: 6000, k: {}, text: 'Two cells, each most of a shield back over four seconds, and heat (LS+B, or -).' },
   { id: 'ecm', name: 'Electronic countermeasure', price: 5500, k: {}, text: 'Breaks the lock of hostiles near you, and an interdictor\'s pull (LS+X, or ]).' }];
 for (let i = 1; i <= 4; i++) OUTFIT[`util${i}`] = UTIL_OPTS;
-export const SLOT_NAMES = { laser: 'Weapons', mount: 'Mounts', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', mining: 'Mining', util1: 'Utility 1', util2: 'Utility 2', util3: 'Utility 3', util4: 'Utility 4' };
+export const SLOT_NAMES = { laser: 'Weapons', mount: 'Mounts', shield: 'Shield', power: 'Capacitor', scoop: 'Fuel scoop', pressure: 'Pressure hull', mining: 'Mining', util1: 'Utility 1', util2: 'Utility 2', util3: 'Utility 3', util4: 'Utility 4' };
 /** The ship's numbers from what's fitted. */
 export function outfitK(p) {
   const out = {};

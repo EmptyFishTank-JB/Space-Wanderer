@@ -585,6 +585,13 @@ The HUD shows:
 - HULL STRESS, once you're past your hull's rating: the hull takes damage, so climb;
 - SKIMMING FUEL while the scoop fills your tank from the air.
 
+There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's
+hull is rated for its own pressure (the Linnet 6 bar, the Courser 8, the Latchwing 9, the survey ship 10, the Kestrel
+12; its PRESSURE on the ship's status panel). Outfitting sells stronger ones: a braced pressure hull (1.6 times the
+rating), a deep-atmosphere hull (2.4 times) and an abyssal hull (5 times). Past the rating the hull gives way fast: a
+little past it, a slow creak; half again past it, about ten seconds; twice it, about three. On Mavis 1102 a standard
+hull's 8 bar is about 80 km below the cloud tops; an abyssal survey ship's 50 bar is about 200 km down, in the dark.
+
 A settled system has its ports by how many people live there: at the edge of
 a settled region, a station and perhaps a settlement; toward its heart, up to
 four stations round the giants and big worlds within reach, and up to four

@@ -21,7 +21,7 @@ import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, GRAIN } from './grain.js';
-import { weatherOf, sampleAir, DEEP_KM } from './atmosphere.js';
+import { weatherOf, sampleAir, DARK_KM } from './atmosphere.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -576,7 +576,7 @@ export class SpaceRenderer {
       { R: b.R + 45, a: 0.1, kind: 0 },
       { R: b.R + 10, a: 0.93, kind: 1 },
       { R: b.R - 30, a: 0.97, kind: 2 },
-      { R: b.R - DEEP_KM - 3, a: 1, kind: 3 },
+      { R: b.R - DARK_KM - 3, a: 1, kind: 3 },
     ];
     const top = b.R + 60; // (the top of the air drawn: past it, a ray's out of it)
     const gapK = clamp01(1 - alt / 450); // (the gaps open as you come down to them: from far, the deck's the painting)
@@ -651,7 +651,7 @@ export class SpaceRenderer {
           const lam = n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2];
           let sh = 0.04 + clamp01(lam * 1.05 + 0.08);
           if (h.under) sh *= 0.5;
-          if (ly.R < b.R) sh *= 0.35 + 0.65 * clamp01((ly.R - b.R + DEEP_KM) / DEEP_KM) * 0.6;
+          if (ly.R < b.R) sh *= 0.35 + 0.65 * clamp01((ly.R - b.R + DARK_KM) / DARK_KM) * 0.6;
           sh += flashI;
           // and the air between you and it
           const fz = 1 - Math.exp(-Math.max(0, t - t0) / vis);

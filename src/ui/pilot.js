@@ -189,7 +189,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const T = typeOf(c.type || activeShip(profile).type);
     c.type = T.id; c.spec = T.spec;
     Object.assign(c, outfitK(profile));
-    c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK * crewEffects(aboard(profile, T.id)).dmg; c.armor = T.armor; // (a gunner aboard lays the guns)
+    c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK * crewEffects(aboard(profile, T.id)).dmg; c.armor = T.armor; c.ratedBar = (T.ratedBar ?? 8) * (c.pressureK ?? 1); // (a gunner aboard lays the guns; the hull's pressure rating, as fitted)
     if (!c.ammo) c.ammo = fullLoad(utilitiesOf(profile.outfit, T.utility)); // a full load for what's on the mounts
     // the guns: lasers, or kinetic ones and their rounds (kept between flights; a full load when first fitted)
     c.weapon = (profile.outfit || {}).laser || 'pulse';
@@ -3444,7 +3444,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const rk = rankOf(profile.earned), cargo = profile.cargo || [], wanted = wantedHere();
     const status = [
       [[shipName(activeShip(profile)).toUpperCase(), null], ['HULL', pctS(c.hull), c.hull < 0.5 ? C_RED : undefined], ['SHIELDS', c.off && c.off.shield ? 'off' : pctS(c.shield ?? 1), c.off && c.off.shield ? C_RED : C_BLUE], ['FUEL', `${(c.fuel * shipType().tank).toFixed(1)} / ${shipType().tank} t`], ['CARGO', `${cargo.length} / ${cargoMax()} t`],
-        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${jumpRange()} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${rebuyOf(shipType(), PRICES.rebuy).toLocaleString('en-US')} cr`],
+        ['JUMP RANGE', `${fuelRange.toFixed(1)} / ${jumpRange()} ly`], ['HEAT', pctS(c.heat || 0), (c.heat || 0) > 0.8 ? C_RED : undefined], ['PRESSURE', `${Math.round((c.ratedBar ?? 8) * 10) / 10} bar rated`], ['POWER', `${P.used.toFixed(1)} / ${P.cap} mw`], ['REBUY', `${rebuyOf(shipType(), PRICES.rebuy).toLocaleString('en-US')} cr`],
         ['ASSIST', c.faOff ? 'off' : 'on', c.faOff ? C_RED : C_GREEN], ['PIPS', `${c.pips.map((p) => p / 2).join(' / ')}`]],
       [['PILOT', null], ['CREDITS', profile.credits.toLocaleString('en-US')], ['RANK', rk.name], ['NEXT RANK', rk.next ? `${rk.toNext.toLocaleString('en-US')} cr` : '-'], ['LEGAL HERE', wanted ? 'wanted' : 'clean', wanted ? C_RED : C_GREEN],
         ['NOTORIETY', `${profile.notoriety || 0}`], ['KILLS', `${profile.kills || 0}`], ['MISSIONS', `${profile.done || 0} done`], ['FAILED', `${profile.failed || 0}`], ['JUMPS', `${profile.jumps || 0}`], ['SYSTEM', sc.sys.name]],

@@ -112,6 +112,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
 - [ ] Aero-glint (0.1–0.5 bar, 15–30 cm, drifting swarms that glint), Vesper Ray (0.6–1.4 bar, 9 m span, contact
       call), Keelhook (storm fauna, 3–7 bar, grips hulls), Knockbell (lower clouds, 8–18 bar, 4 m, a double knock).
+- [ ] **The Crush-Anchor** (your sheet, Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
+      150–200 km below the cloud tops, past the light), reached only with a deep-atmosphere or abyssal hull. A long
+      armored body, a heavy wedge head, curved gravitational anchor arms, glowing pressure sensors and pulsed jet
+      vents down its flanks. Drifts, then strikes; it clamps onto a hull with its arms, its weight and the pressure
+      working on the ship together. Heard before it's seen: a low-frequency pulse. Seen through the canopy in the
+      storm's lightning, debris whirling round it.
 
 ## Places made by hand
 

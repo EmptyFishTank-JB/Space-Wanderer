@@ -1,8 +1,8 @@
 // A gas giant's air, for flying in it: pressure, temperature, density, wind, cloud, from Codex's reference model
 // (claude_review/Space-Wanderer_Codex_Milky_Way_and_Gas_Giant_2026-12-02.md), reviewed and fitted to the game:
 // - the world's own gravity (body.g) sets the scale height, not a fixed 24 m/s², so the model and the flight agree;
-// - below the 1-bar level the adiabatic branch is clamped at the deepest a hull can be taken (DEEP_KM), where the
-//   shallow model stops being honest;
+// - below the 1-bar level the adiabatic branch runs on down, the pressure climbing past anything a hull can take (no
+//   floor: the hull's the limit), clamped only far below (DEEP_KM, thousands of bar) to keep the numbers finite;
 // - the wind comes back as a vector in the world's own turning frame (east, north and up at the point made into
 //   body-fixed directions), the frame the flight is in near a giant;
 // - every giant has a profile: Mavis 1102 its painted one (bands, jets, its storm), any other one made from its seed.
@@ -13,8 +13,10 @@ import { hash, strHash } from '../render/gfx.js';
 export const PA_PER_BAR = 100_000;
 const GAS_R = 3615; // J/(kg K): a hydrogen-helium mix
 const GAS_CP = 13_000; // J/(kg K)
-/** How deep the model goes (km below the 1-bar level): past it, the air's as it is there. */
-export const DEEP_KM = 220;
+/** How deep the model goes (km below the 1-bar level): past it, the air's as it is there (some 5,000 bar on Mavis 1102). */
+export const DEEP_KM = 1500;
+/** How deep the light goes (km below the 1-bar level): below it, the dark. */
+export const DARK_KM = 220;
 
 /**
  * Mavis 1102's weather, as painted (its colors from celestial.js's palette): a jet under the white streaks of the north,

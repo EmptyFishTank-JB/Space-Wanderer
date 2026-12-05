@@ -525,7 +525,7 @@ export const RATED_BAR = 8, BALLISTIC = 1500;
 function airStep(scene, c, dt, body) {
   const a = airAt(body, c.p, scene.mt || 0);
   if (a.altKm > 400) return;
-  const S = c.spec, bar = a.pressurePa / PA_PER_BAR, rated = S.ratedBar ?? RATED_BAR;
+  const S = c.spec, bar = a.pressurePa / PA_PER_BAR, rated = c.ratedBar ?? S.ratedBar ?? RATED_BAR; // (the ship's own, as outfitted: applyShip)
   const d = airDrag(c.v, a.wind, a.density, S.ballistic ?? BALLISTIC, dt);
   c.v = d.velocity;
   // buffeting: the storm's eddies and the air rushing past, a small shove each way that the stick has to hold
@@ -535,15 +535,17 @@ function airStep(scene, c, dt, body) {
     const t = scene.t || 0, w = (k) => Math.sin(t * (5.3 + k) + k * 2.1) * Math.sin(t * (2.9 + k * 0.7) + k);
     turn(c, c.r, w(1) * buffet * 0.6 * dt); turn(c, c.f, w(2) * buffet * 0.8 * dt);
   }
-  // the hull under pressure: past its rating it gives way, faster the deeper
+  // the hull under pressure: past its rating it gives way, and fast: a little past, a slow creak; half again its rating,
+  // about ten seconds; twice it, about three. No hull goes far past its rating and lives (there's no floor below)
   const over = overPressure(a.pressurePa, rated), was = c.air0Bar || 0;
-  if (over > 0 && c.hull !== undefined) { c.hull = Math.max(0, c.hull - over * 0.04 * dt); c.impact = Math.max(c.impact || 0, 0); }
+  if (over > 0 && c.hull !== undefined) { c.hull = Math.max(0, c.hull - (0.05 * over + 0.3 * over * over) * dt); c.impact = Math.max(c.impact || 0, 0); }
   if (bar > rated * 0.75 && was <= rated * 0.75) say(c, `Hull stress: ${bar.toFixed(1)} bar of ${rated}. Climb`, 3);
   else if (over > 0 && Math.floor(scene.t || 0) !== Math.floor((scene.t || 0) - dt)) say(c, `The hull is giving: ${bar.toFixed(1)} bar. Climb now`, 1.2);
   c.air0Bar = bar;
-  // the floor: no deeper than the model goes
+  // the bottom of the model (thousands of bar: only a hull without a rating's hull gets here)
   const n = v3.norm(c.p);
-  if (a.altKm < -DEEP_KM + 5) { c.p = v3.mul(n, body.R - DEEP_KM + 5); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)))); }
+  if (a.altKm < -DEEP_KM + 5) {
+    c.p = v3.mul(n, body.R - DEEP_KM + 5); c.v = v3.add(c.v, v3.mul(n, Math.max(0, -v3.dot(c.v, n)))); }
   const skim = bar < 0.05 ? 0 : Math.min(1, (bar - 0.05) / 0.95);
   c.air = { body: body.id, bar, rated, tempK: a.temperatureK, alt: a.altKm, wind: a.wind, windMS: v3.len(a.wind) * 1000, q: d.qPa, clouds: a.clouds, storm: a.storm, skim, over };
 }
