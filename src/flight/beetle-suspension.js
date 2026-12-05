@@ -35,3 +35,22 @@ export function solveBeetleStance(terrain, lowered = false) {
     return { travel, center: beetleWheelCenter(i, travel), contact: Math.abs(body + travel - height) < 1e-6 };
   }) };
 }
+
+/**
+ * Six-wheel steering from one curvature: the turn's center abreast the middle axle, each wheel turned square to its
+ * line from there. front: the front axle's angle (rad, + to starboard), the one the path asks for; dx: the wheel's
+ * axle ahead of the middle (m; behind, less than 0); side: its side (+1 starboard); halfTrack, L: the stance's half
+ * track and the front axle's distance ahead of the middle. The front and the rear turn opposite ways, the middle
+ * stays straight, and the wheel on the inside of the turn turns more than the outside one.
+ */
+export function wheelAngle(front, dx, side, halfTrack = beetleStance.halfTrack, L = beetleStance.axles[2] - beetleStance.axles[1]) {
+  if (!front || !dx) return 0;
+  const k = Math.tan(front) / L; // (the curvature: 1 / the turn's radius, + to starboard)
+  return Math.atan((dx * k) / (1 - side * halfTrack * k));
+}
+/** The front axle's angle a turn at `rate` (rad/s, + to starboard) asks for at `speed` (m/s), within the steering's lock. */
+export function frontAngleFor(rate, speed, lock = 0.6, L = beetleStance.axles[2] - beetleStance.axles[1]) {
+  // (backing up, the same turn takes the wheels the other way: the signed speed sees to it)
+  const v = (speed < 0 ? -1 : 1) * Math.max(0.6, Math.abs(speed));
+  return Math.max(-lock, Math.min(lock, Math.atan((L * rate) / v)));
+}

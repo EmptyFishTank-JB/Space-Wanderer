@@ -45,8 +45,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] An export of the real game's progress (career, flight, fleet, discoveries), with the same checkpoint. *(done, untested)*
 
 ### The Beetle as a vehicle you sit in
-- [ ] Six-wheel steering from one curvature: front and rear axles in counter-phase, the middle straight; the
-      path and the wheels agree.
+- [x] Six-wheel steering from one curvature: front and rear axles in counter-phase, the middle straight; the
+      path and the wheels agree. *(done, untested)*
 - [ ] The cab drawn in 3D through the lit cockpit pass (seat, wheel, console, canopy pillars), from the model's
       own eye point; the wheel turns with the steering.
 - [x] The aft camera from the model's lens (now 0.30 m, the housing ~1.1–1.2 m up), on its own monitor. *(done, untested)*

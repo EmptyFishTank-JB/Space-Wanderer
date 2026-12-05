@@ -735,7 +735,7 @@ export function roverMesh(utility = 'survey', form = 'standard') {
       rail([x + .28, side * .94, -.27], center, .065, dark);
       rail([x - .09, side * 1.08, .02], [x, side * 1.39, -.55], .06, enamel);
     }
-    const wheel = { center, steer: x > 0 };
+    const mid = stance.axles[1], wheel = { center, steer: x > 0, dx: x - mid, side, halfTrack: stance.halfTrack, L: stance.axles[2] - mid }; // (its place for six-wheel steering: beetle-suspension.js wheelAngle)
     for (const face of roverWheelMesh(center, side)) out.push({ ...face, wheel });
   }
   const gearEnd = out.length;

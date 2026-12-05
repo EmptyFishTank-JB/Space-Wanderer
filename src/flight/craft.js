@@ -17,6 +17,7 @@ import { ringAt, ringDensity } from './rings.js';
 const RING_DROP_KM = 150;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
+import { frontAngleFor } from './beetle-suspension.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -737,7 +738,8 @@ function drive(scene, c, input, dt) {
       const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
       c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
     }
-    turn(c, n0, input.yaw * S.turn * dt * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1));
+    c.yawRate = input.yaw * S.turn * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1);
+    turn(c, n0, c.yawRate * dt);
   }
   // along the ground, then down onto it
   const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
@@ -747,7 +749,9 @@ function drive(scene, c, input, dt) {
   // the sea: the rover stops at the water's edge
   if (wetAt(body, v3.norm(c.p)) && !wetAt(body, n0)) { c.p = was; c.v = [0, 0, 0]; c.speedRover = 0; say(c, 'The rover stops at the water\'s edge', 2); }
   c.wheelRoll = ((c.wheelRoll || 0) + c.speedRover * dt * 1000 / .64) % (2 * Math.PI);
-  c.wheelSteer = (c.wheelSteer || 0) + (input.yaw * .45 - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
+  // the wheels as the path turns: the front angle that turn asks for at this speed (sharp slow, slight fast)
+  const want = air ? 0 : frontAngleFor(c.yawRate || 0, c.speedRover * 1000);
+  c.wheelSteer = (c.wheelSteer || 0) + (want - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
   const n = v3.norm(c.p);
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
   const ground = at(n);

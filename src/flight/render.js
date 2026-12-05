@@ -15,6 +15,7 @@ import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TE
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder, occluder } from './world3d.js';
 import { AERO_KINDS } from './aerostat.js';
+import { wheelAngle } from './beetle-suspension.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
@@ -1410,9 +1411,10 @@ export class SpaceRenderer {
         if (p0.tag === 'far' && dm <= fineAt) continue; // (and what stands in for them from afar)
         let p = p0;
         if (p0.wheel && (m.wheelRoll || m.wheelSteer)) {
-          const { center, steer } = p0.wheel;
+          const { center, steer, dx, side, halfTrack, L } = p0.wheel;
           if (!wheelPoses.has(center)) {
-            const spin = m.wheelRoll || 0, heading = steer ? (m.wheelSteer || 0) : 0;
+            // (all six steered from the one curvature: front and rear opposite, the middle straight, the inside more)
+            const spin = m.wheelRoll || 0, heading = dx != null ? wheelAngle(m.wheelSteer || 0, dx, side, halfTrack, L) : steer ? (m.wheelSteer || 0) : 0;
             const pose = (d) => rotate(rotate(d, [0, 1, 0], spin), [0, 0, 1], heading);
             wheelPoses.set(center, pose);
           }
