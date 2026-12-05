@@ -115,7 +115,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 ## Places made by hand
 
-- [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds, then an aerostat
+- [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds (the air and its cloud
+      layers drawn, done, untested in play), then an aerostat
       station in its atmosphere once the giant works properly.
 - [ ] **Mavis 1102's system as a named system**, customized entirely by you: its name, star, worlds, moons and
       ports to be decided together (now it's the generated system nearest the start that has a gas giant).

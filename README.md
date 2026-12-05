@@ -556,6 +556,22 @@ voyage starts, so it's always a jump or two from there, and that system's first 
 orbits it. A new career hears about it from the survey office: it's bookmarked on the
 galaxy map, and searching MAVIS (`/` on the galaxy map) finds its system.
 
+You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
+and fly down. Its clouds become layers you fly among:
+- a thin blue-green haze high up;
+- the red main deck, its gaps opening as you come down to it, its tallest tops catching the light;
+- a darker deck under that;
+- far below, a dim floor at the deepest a hull can be taken.
+
+The air thickens to a fog in the cloud and below it. The rings still show overhead through the gaps, and in the storm
+lightning now and then lights the cloud round you.
+
+The HUD shows:
+- PRESSURE: the pressure against what your hull is rated for (8 bar as standard);
+- WIND, which pushes you along the bands, or STORM in the storm;
+- HULL STRESS, once you're past your hull's rating: the hull takes damage, so climb;
+- SKIMMING FUEL while the scoop fills your tank from the air.
+
 A settled system has its ports by how many people live there: at the edge of
 a settled region, a station and perhaps a settlement; toward its heart, up to
 four stations round the giants and big worlds within reach, and up to four

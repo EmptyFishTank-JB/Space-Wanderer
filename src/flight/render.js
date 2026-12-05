@@ -21,6 +21,7 @@ import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, GRAIN } from './grain.js';
+import { weatherOf, sampleAir, DEEP_KM } from './atmosphere.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -105,6 +106,10 @@ function exhaustsOf(m) {
 }
 const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
 /** How deep a world's air is (km). */
+/** How near a giant's cloud tops (km) its cloud layers are drawn in place of its painted sphere. */
+export const CLOUD_KM = 600;
+/** A giant you're near enough to that its clouds are drawn as layers to fly among. */
+const inClouds = (b, cam) => b.kind !== 'star' && !solid(b) && v3.len(v3.sub(cam.p, b.c)) - b.R < CLOUD_KM;
 export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
 const rimColor = (b) => { const pal = typePalette(b.b); return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
 const baseColor = (b) => { const pal = typePalette(b.b); return pal.a || pal.ocean || pal.base || [180, 180, 180]; };
@@ -181,7 +186,9 @@ export class SpaceRenderer {
     for (const { b } of list) {
       // the ground near the eye first, so its world's sphere shades only what the mesh doesn't cover
       if (near && near.body === b) { const t1 = performance.now(); this.ground(near, o, air); tm('ground', t1); }
-      this.sphere(b, o, near && near.body === b, air);
+      // a giant near enough to fly in: its cloud layers, then its rings over them (the layers hide what they cover)
+      if (inClouds(b, cam)) { this.giantClouds(b, o); this.sphere(b, o, false, air, true); }
+      else this.sphere(b, o, near && near.body === b, air);
     }
     tm('worlds', t0); t0 = performance.now();
     if (o.orbits !== false && !(air && air.k > 0.15)) { this.orbits(o); this.wells(o); }
@@ -430,14 +437,147 @@ export class SpaceRenderer {
     return best;
   }
 
-  sphere(b, o, meshed, air) {
+  /**
+   * A giant's clouds near it, as layers to fly among (drawn in blocks, a ray each): a high haze, the main deck in the
+   * painting's colors with gaps in it, a lower deck, and a dim floor at the deepest the model goes; each lit by the star,
+   * finer detail coming in as you near it, the air between thickening to a fog in the cloud and below it. What's behind
+   * shows through the gaps, fogged; the depth is set where the cloud's thick enough to hide what's behind it.
+   */
+  giantClouds(b, o) {
+    const R = this.R, col = R.color, dep = R.depth, { cam, scene } = o;
+    const f = cam.f, r = cam.r, u = cam.u;
+    const O = v3.sub(cam.p, b.c), dist = v3.len(O), alt = dist - b.R, up = v3.mul(O, 1 / dist);
+    const Wx = weatherOf(b), Ld = v3.norm(v3.mul(b.c, -1));
+    const [e1, e2, ax] = b.basis, T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax;
+    const tex = bodyTexture(b.b, scene.texSeed), D = tex.data;
+    // the air where you are: how far you see through it
+    const ub = [v3.dot(up, T0), v3.dot(up, T1), v3.dot(up, T2)];
+    const here = sampleAir(Wx, b.g || 24, Math.asin(Math.max(-1, Math.min(1, ub[2]))), Math.atan2(ub[1], ub[0]), alt, o.t || 0);
+    const inDeck = Math.exp(-(((alt - 10) / 7) ** 2)), inLow = Math.exp(-(((alt + 30) / 9) ** 2));
+    const dens = 0.002 + here.clouds * 0.12 + inDeck * 0.9 + inLow * 1.1 + (alt < 0 ? Math.min(0.6, -alt / 200) : 0);
+    const vis = Math.max(6, Math.min(6000, 30 / dens));
+    const sunUp = clamp01(v3.dot(up, Ld) * 2.2 + 0.25);
+    const deep = clamp01(-alt / 180); // (below the decks the light's what filters down, reddened)
+    const hz = Wx.haze, dk = Wx.deck, tr = Wx.trough;
+    const fogC = [0, 1, 2].map((i) => ((hz[i] * (1 - deep) + dk[i] * 0.45 * deep) * (0.12 + 0.88 * sunUp)) * (1 - deep * 0.6));
+    const sunC = [255, 220, 170];
+    // the layers: radius, how thick, its color source, and whether it has gaps
+    const L = [
+      { R: b.R + 45, a: 0.1, kind: 0 },
+      { R: b.R + 10, a: 0.93, kind: 1 },
+      { R: b.R - 30, a: 0.97, kind: 2 },
+      { R: b.R - DEEP_KM - 3, a: 1, kind: 3 },
+    ];
+    const top = b.R + 60; // (the top of the air drawn: past it, a ray's out of it)
+    const gapK = clamp01(1 - alt / 450); // (the gaps open as you come down to them: from far, the deck's the painting)
+    const step = Math.max(2, Math.round(2 * SCALE)), seedD = (b.seed % 977) + 40;
+    // a storm's lightning, now and then, lighting the cloud round you
+    const flashI = here.storm > 0.2 && alt < 60 && hash(Math.floor((o.t || 0) * 6), 17, b.seed % 1000) < 0.03 * here.storm ? 0.6 : 0;
+    const tex3 = (n) => {
+      // the painting's color at a body-fixed direction
+      const lat = Math.asin(Math.max(-1, Math.min(1, n[2]))), lon = Math.atan2(n[1], n[0]);
+      let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
+      const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
+      const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = j0 + 1, wu = fu - i0, wv = fv - j0;
+      const p00 = (j0 * TEX_W + i0) * 3, p10 = (j0 * TEX_W + i1) * 3, p01 = (j1 * TEX_W + i0) * 3, p11 = (j1 * TEX_W + i1) * 3;
+      const c = [0, 0, 0];
+      for (let q = 0; q < 3; q++) c[q] = (D[p00 + q] * (1 - wu) + D[p10 + q] * wu) * (1 - wv) + (D[p01 + q] * (1 - wu) + D[p11 + q] * wu) * wv;
+      return c;
+    };
+    const hits = [];
+    for (let by = 0; by < H; by += step) {
+      const dy = -(by + step / 2 - H / 2) / FOCAL;
+      for (let bx = 0; bx < W; bx += step) {
+        const dx = (bx + step / 2 - W / 2) / FOCAL;
+        const il = 1 / Math.sqrt(1 + dx * dx + dy * dy);
+        const d = [(f[0] + r[0] * dx + u[0] * dy) * il, (f[1] + r[1] * dx + u[1] * dy) * il, (f[2] + r[2] * dx + u[2] * dy) * il];
+        const bq = v3.dot(O, d), foot = step / FOCAL;
+        // where the ray meets each layer: from above, the near side; from under it, the far (its underside)
+        hits.length = 0;
+        for (const ly of L) {
+          const c = dist * dist - ly.R * ly.R, disc = bq * bq - c;
+          if (disc < 0) continue;
+          const sq = Math.sqrt(disc), t = c > 0 ? -bq - sq : -bq + sq;
+          if (t > 0) hits.push({ t, ly, under: c < 0 });
+        }
+        hits.sort((p, q) => p.t - q.t);
+        // how far the ray goes through the air before its first hit or its way out
+        const cT = dist * dist - top * top, dT = bq * bq - cT;
+        const t0 = cT > 0 ? (dT > 0 ? -bq - Math.sqrt(dT) : Infinity) : 0;
+        const tOut = dT > 0 ? -bq + Math.sqrt(dT) : 0;
+        const scat = Math.max(0, v3.dot(d, Ld)) ** 10 * 0.5 * sunUp;
+        let cr = 0, cg = 0, cb = 0, T = 1, tSolid = 0;
+        for (const h of hits) {
+          const ly = h.ly, t = h.t;
+          const P = [O[0] + d[0] * t, O[1] + d[1] * t, O[2] + d[2] * t], inv = 1 / ly.R;
+          const n = [P[0] * inv, P[1] * inv, P[2] * inv], nb = [n[0] * T0[0] + n[1] * T0[1] + n[2] * T0[2], n[0] * T1[0] + n[1] * T1[1] + n[2] * T1[2], n[0] * T2[0] + n[1] * T2[1] + n[2] * T2[2]];
+          // finer detail as you near it, fixed to the cloud
+          let det = 0, wsum = 0;
+          for (let q = 0, cell = 2400; q < 6; q++, cell /= 4) {
+            const w = cell / (foot * t * 1.5) - 1;
+            if (w <= 0) break;
+            const ww = Math.min(1, w), F = ly.R / cell;
+            det += ww * (noise3(nb[0] * F, nb[1] * F, nb[2] * F * 3, seedD + q * 7 + ly.kind) - 0.5); wsum += ww * 0.5; // (drawn out along the bands, as the jets stretch them)
+          }
+          const nz = wsum > 0 ? det / wsum : 0; // (about -1..1)
+          let c, a = ly.a;
+          if (ly.kind === 0) { c = hz.slice(); a *= 0.6 + 0.8 * Math.max(0, nz); }
+          else if (ly.kind === 3) { c = mul(tr, 0.5); }
+          else {
+            c = tex3(nb);
+            const k = 1 + nz * 0.5;
+            if (ly.kind === 2) { c = mix(c, tr, 0.35); c[0] *= 0.75 * k; c[1] *= 0.7 * k; c[2] *= 0.7 * k; }
+            else {
+              c[0] *= k; c[1] *= k; c[2] *= k;
+              const tops = clamp01((nz - 0.35) * 2) * 0.55; // (the tallest tops catch the light, pale as the painting's storm edges)
+              c = mix(c, Wx.edge, tops);
+              a *= 1 - gapK * clamp01((0.0 - nz) * 2.5);
+            }
+          }
+          // thicker seen edge-on (the limb's glow, a deck's edge)
+          const mu = Math.abs(n[0] * d[0] + n[1] * d[1] + n[2] * d[2]);
+          a = 1 - (1 - Math.min(0.999, a)) ** (1 / Math.max(ly.kind === 0 ? 0.3 : 0.08, mu));
+          // the light on it: the star's, less under a deck, less again below the decks
+          const lam = n[0] * Ld[0] + n[1] * Ld[1] + n[2] * Ld[2];
+          let sh = 0.04 + clamp01(lam * 1.05 + 0.08);
+          if (h.under) sh *= 0.5;
+          if (ly.R < b.R) sh *= 0.35 + 0.65 * clamp01((ly.R - b.R + DEEP_KM) / DEEP_KM) * 0.6;
+          sh += flashI;
+          // and the air between you and it
+          const fz = 1 - Math.exp(-Math.max(0, t - t0) / vis);
+          const lr = c[0] * sh, lg = c[1] * sh, lb = c[2] * sh;
+          const fr = fogC[0] + sunC[0] * scat, fg = fogC[1] + sunC[1] * scat, fb = fogC[2] + sunC[2] * scat;
+          cr += T * a * (lr + (fr - lr) * fz); cg += T * a * (lg + (fg - lg) * fz); cb += T * a * (lb + (fb - lb) * fz);
+          T *= 1 - a;
+          if (!tSolid && T < 0.5) tSolid = t;
+          if (T < 0.02) break;
+        }
+        // what's beyond, through what's left, fogged by the air the ray crosses on its way out
+        const fzB = T > 0.02 ? 1 - Math.exp(-(tSolid ? 0 : Math.max(0, (hits.length ? Math.min(tOut, hits[hits.length - 1].t) : tOut) - t0)) / vis) : 0;
+        const fr = (fogC[0] + sunC[0] * scat) * fzB, fg = (fogC[1] + sunC[1] * scat) * fzB, fb = (fogC[2] + sunC[2] * scat) * fzB;
+        const iz = tSolid ? 1 / (tSolid * 1000) : 0, izFirst = hits.length ? 1 / (hits[0].t * 1000) : 0;
+        if (T >= 0.999 && fzB < 0.004) continue; // (nothing of the air on this ray)
+        for (let yy = by; yy < by + step && yy < H; yy++) for (let xx = bx; xx < bx + step && xx < W; xx++) {
+          const k = yy * W + xx;
+          if (izFirst && dep[k] > izFirst) continue; // (something nearer than the cloud already drawn)
+          const p = col[k], br = p & 255, bg = (p >>> 8) & 255, bb = (p >>> 16) & 255;
+          col[k] = pack([cr + T * (br * (1 - fzB) + fr), cg + T * (bg * (1 - fzB) + fg), cb + T * (bb * (1 - fzB) + fb)]);
+          if (iz > dep[k]) dep[k] = iz;
+        }
+      }
+    }
+  }
+
+  /** A world as a ball, its rings and its air's glow; ringsOnly: the rings alone (a giant whose clouds are drawn). */
+  sphere(b, o, meshed, air, ringsOnly = false) {
     const R = this.R, col = R.color, dep = R.depth, { cam, scene } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     const ox = cam.p[0] - b.c[0], oy = cam.p[1] - b.c[1], oz = cam.p[2] - b.c[2];
     // a world drawn with its ground as a mesh: its sphere sits at the lowest the ground goes, behind the mesh everywhere
     const rad = meshed ? b.R - b.relief * 1.15 : b.R, dist = Math.hypot(ox, oy, oz), hgt = dist - rad;
     const t0 = performance.now();
-    if (hgt <= 0) return;
+    if (hgt <= 0 && !ringsOnly) return;
+    if (ringsOnly && !b.rings) return;
     const star = b.kind === 'star';
     if (star && b.b && (b.b.cls === 'BH' || b.b.cls === 'N')) return; // (drawn their own way: exotic)
     const ring = b.rings ? ringGeom(b.b, scene.texSeed) : null;
@@ -487,7 +627,7 @@ export class SpaceRenderer {
         const disc = bq * bq - a * c2;
         const k = y * W + x;
         let hitT = -1, cr = 0, cg = 0, cb = 0, alpha = 0;
-        if (disc >= 0) {
+        if (disc >= 0 && !ringsOnly) {
           const t = (-bq - Math.sqrt(disc)) / a;
           if (t > 0) {
             const iz = 1 / (t * zK);
@@ -568,7 +708,7 @@ export class SpaceRenderer {
           }
         }
         // the air: a glow round the limb, lit on the day side
-        if (atmo && hitT < 0 && !(air && air.b === b)) {
+        if (atmo && hitT < 0 && !ringsOnly && !(air && air.b === b)) {
           const tc = -bq / a;
           if (tc > 0 && dep[k] < 1 / (tc * 1000)) {
             const q2 = oo - (bq * bq) / a, hmin = Math.sqrt(Math.max(0, q2)) - rad;
