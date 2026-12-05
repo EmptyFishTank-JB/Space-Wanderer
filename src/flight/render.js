@@ -1564,7 +1564,7 @@ export class SpaceRenderer {
         const X0 = xf(m.fr);
         last.set(key, { p: tail, lp: X0 ? X0.toLocal(tail) : null, fr: m.fr, t });
         if (dt > 0 && dm < 8 && trail.length < 1600) {
-          const from = was && t - was.t < 0.2 ? (X0 && was.lp && was.fr === m.fr ? X0.toWorld(was.lp) : was.p) : tail, gap = v3.len(v3.sub(tail, from)) * 1000, np = Math.min(10, Math.max(1, Math.ceil(gap / (e.r * 0.9))));
+          const from = was && t - was.t < 0.2 ? (X0 && was.lp && was.fr && was.fr.kind === m.fr.kind && was.fr.id === m.fr.id ? X0.toWorld(was.lp) : was.p) : tail, gap = v3.len(v3.sub(tail, from)) * 1000, np = Math.min(10, Math.max(1, Math.ceil(gap / (e.r * 0.9))));
           const X = xf(m.fr), v = v3.mul(D, 0.004 + 0.008 * k), lv = X ? v3.sub(X.toLocal(v3.add(tail, v)), X.toLocal(tail)) : null;
           for (let i = 1; i <= np; i++) { const pp = v3.lerp(from, tail, i / np); trail.push({ p: pp, v, r: e.r, k: Math.min(1, k), age: (dt * (np - i)) / np, ...(X ? { fr: m.fr, lp: X.toLocal(pp), lv } : {}) }); }
         }
