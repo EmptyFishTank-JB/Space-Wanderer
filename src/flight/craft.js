@@ -707,6 +707,8 @@ export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
  * or the brake slows it). input.up fires the thrusters: in the air
  * (c.hop m over the ground, rising at c.vh m/s) the wheels do nothing, and it carries on as it left the ground.
  */
+/** The rover in the air: how fast it rolls and pitches on its thrusters (rad/s), and how far off level it can come down (deg). */
+const AIR_RATE = 1.1, LAND_TILT = 22;
 function drive(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body) return;
@@ -720,8 +722,11 @@ function drive(scene, c, input, dt) {
     c.vh = (c.vh || 0) + ((c.jetOn ? g + JET_UP : 0) - g) * dt;
     c.hop = (c.hop || 0) + c.vh * dt;
     if (c.hop <= 0) {
-      if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
-      c.landed = -c.vh; c.hop = 0; c.vh = 0;
+      // down: how far off level it came down (its up against the world's), as hard as coming down fast
+      const tilt = Math.acos(Math.max(-1, Math.min(1, v3.dot(c.u, n0)))) * 180 / Math.PI;
+      if (tilt > LAND_TILT) { c.shake = Math.min(1, 0.4 + (tilt - LAND_TILT) * 0.02); c.speedRover *= 0.4; say(c, `Came down ${Math.round(tilt)}° off level: level it before touchdown`, 2.5); }
+      else if (-c.vh > LAND_HARD) { c.shake = Math.min(1, (-c.vh - LAND_HARD) * 0.12 + 0.3); say(c, `Hard landing: ${(-c.vh).toFixed(0)} m/s`, 2); }
+      c.landed = -c.vh + (tilt > LAND_TILT ? (tilt - LAND_TILT) * 0.2 : 0); c.hop = 0; c.vh = 0;
     }
   }
   if (!air) {
@@ -747,7 +752,16 @@ function drive(scene, c, input, dt) {
   const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
   const ground = at(n);
   c.p = v3.add(ground, v3.mul(n, S.clear + (c.hop || 0) / 1000));
-  if (c.hop > 0) return; // (in the air it keeps the attitude it left the ground with)
+  if (c.hop > 0) {
+    // in the air, on its thrusters: the steering rolls it and the drive pitches it (the wheels do nothing up here), so
+    // it can be leveled before it comes down
+    const roll = (input.yaw || 0) * AIR_RATE * dt, pitch = (c.throttle || 0) * AIR_RATE * dt;
+    // (r is to starboard: a turn about the nose by -roll drops the right side; about r by +pitch, the nose)
+    if (roll) { const rr = rotate(c.r, c.f, -roll), uu = rotate(c.u, c.f, -roll); c.r = rr; c.u = uu; }
+    if (pitch) { const ff = rotate(c.f, c.r, pitch), uu = rotate(c.u, c.r, pitch); c.f = ff; c.u = uu; }
+    const o = ortho(c.f, c.u); c.f = o.f; c.r = o.r; c.u = o.u;
+    return;
+  }
   // tilt with the slope: the ground normal from two neighbors a few meters off
   const e = 0.003, side = v3.norm(v3.cross(n, fwd));
   const a = at(v3.add(v3.mul(n, body.R), v3.mul(fwd, e))), b = at(v3.add(v3.mul(n, body.R), v3.mul(side, e)));
