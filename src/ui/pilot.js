@@ -1873,7 +1873,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const grp = me ? firingGroup() : null;
     // the hardpoints: firing (or the button) puts them out, and the guns fire once they are; the frame-shift drive and
     // a pad take them in; asked for in supercruise, the ship dropped out, and out they come
-    if (grp != null && me.mode === 'normal' && !session.hardpoints) { session.hardpoints = true; sound.play('gear', { k: 0.4 }); }
+    if (grp != null && me.mode === 'normal' && !session.hardpoints && controls.hpTriggers !== false) { session.hardpoints = true; sound.play('gear', { k: 0.4 }); } // (unless the triggers are set to leave them: X only)
     if (session.deployOnDrop && sh.mode === 'normal') { session.deployOnDrop = false; session.hardpoints = true; sound.play('gear', { k: 0.5 }); }
     { const hp = hardpointStep({ out: session.hardpoints, k: session.hpK }, dt, sh.mode); session.hardpoints = hp.out; session.hpK = hp.k; }
     const armed = session.hpK >= 1;
@@ -3589,6 +3589,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
       { id: 'autolevel', label: 'Automatic leveling', value: c.autoLevel === false ? 'off' : 'on', on: c.autoLevel !== false },
     ];
+    if (ship) out.push({ id: 'hpTriggers', label: 'Triggers deploy hardpoints', value: controls.hpTriggers === false ? 'no: X only' : 'yes', on: controls.hpTriggers !== false });
     if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
     if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
     if (ship && c.mount === 'turret') out.push({ id: 'turretMode', label: 'Turret mode', value: TURRET_MODE_NAMES[session.turretMode || 'target'].toLowerCase(), on: null });
@@ -3914,6 +3915,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
         if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
         if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+        if (it.id === 'hpTriggers') { controls.hpTriggers = k === 'ArrowRight'; saveControls(); return say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
         if (it.id === 'autolevel') { const c = cur(); c.autoLevel = k === 'ArrowRight'; return say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
         if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
         if (it.on === true && k === 'ArrowRight') return; // (on already)
@@ -3938,6 +3940,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
         } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
           if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+          else if (it.id === 'hpTriggers') { controls.hpTriggers = controls.hpTriggers === false; saveControls(); say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
           else if (it.id === 'autolevel') { const c = cur(); c.autoLevel = c.autoLevel === false; say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
           else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
           else command(it.id);
