@@ -122,8 +122,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - Near where careers start, not hundreds of light-years out.
       - A bright, massive white A-type star (as Elite's GD 140; scoopable), with a white dwarf companion inside
         its planetary nebula (the painting's haze: oxygen green toward the middle, red-purple hydrogen at the
-        rim), as Sirius A and B but with the nebula still glowing. Both stars to be named for the parents;
-        details to settle.
+        rim), as Sirius A and B but with the nebula still glowing. The A star is **Jacqueline** (1.999 solar
+        masses); the white dwarf is yours (0.993 solar masses), its name still to choose.
       - Mavis 1102 in the A star's habitable zone; the four creatures from your sheets live in its air.
       - **Damian 1020**, a water world, a moon of Mavis 1102 on a tilted orbit so the rings show open from its
         seas, with flora and fauna of its own (seeded life, as a mystery), and the ocean spaceport from your
@@ -178,6 +178,16 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       land on: no seas to fly low over as the earth-like worlds have, nothing to set down on, and little to see close
       in. To work out together: their seas and weather up close, islands or floating platforms to land on, what
       lives there, and what the rover and the suit can do.
+- [ ] **Concourses by world** from your concepts (`docs/concepts/concourses/`), each with its own outlook on
+      its world through the glass:
+      - water worlds: an undersea dome with a bar on two levels, a deep-sea view, subs going by and vents
+        glowing below; a transit corridor under the sea; a sub pen with a moon pool in the ocean platform;
+      - gas giants: aerostat galleries over the clouds (a storm with lightning; a gondola deck under its
+        envelope with a landing platform slung beside it), and a storm gallery with a great turbine in the wind;
+      - an airless moon: a survey room over a crater, a holo table of it, the SRV bay;
+      - an icy world: a geodesic dome with aurora overhead, a canteen, hydroponics, steam stacks outside;
+      - a desert canyon: a canteen with the pad and the garage (SRV access) below the windows.
+      More concepts to come (submerged concourses, terrain).
 - [ ] **A water world spaceport** from your concepts (`docs/concepts/water-spaceport/`): a rusted gray steel
       platform standing on braced columns in a heavy sea:
       - one big landing deck on one side and two smaller ones on the other;
