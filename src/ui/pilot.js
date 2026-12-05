@@ -2700,6 +2700,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene, cw = W(c).p;
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
+    o.chase = session.views[c.kind] === 'chase'; // (the camera behind the craft: what reads off the nose is laid out round it)
     o.nightVision = !!session.nv;
     o.probeLine = c.kind === 'ship' ? mapLine() : null;
     o.figures = renderer.figureLabels || []; // (the constellations' names, where the sky pass put them this frame)
@@ -2725,6 +2726,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       o.mount = c.mount && c.mount !== 'fixed' ? (c.mount === 'turret' ? `TURRETS: ${TURRET_MODE_NAMES[session.turretMode || 'target'].toUpperCase()}` : 'GIMBALLED') : null;
       o.boresight = SpaceRenderer.projectPicture(cam, v3.add(w.p, v3.mul(w.f, 1e5)));
     }
+    // the nose's line, far ahead, whatever the drive's doing (the reticle and what reads off the nose are drawn round it)
+    if (!o.boresight && c.kind !== 'suit') o.boresight = SpaceRenderer.projectPicture(cam, v3.add(cw, v3.mul(W(c).f, 1e5)));
+    // where the ship's course leads (its motion over the ground, or the station, or the star), when it's moving
+    if (c.kind !== 'suit' && c.mode === 'normal' && c.v && v3.len(c.v) > 0.005) o.path = SpaceRenderer.projectPicture(cam, v3.add(cw, v3.mul(v3.norm(dirToWorld(sc, c.fr, c.v)), 1e5)));
     o.fireGroup = c.kind === 'ship' && session.fireGroup === 1 ? 'B' : null;
     if (c.kind === 'ship') {
       const K = kitFitted(), A = c.ammo || {};

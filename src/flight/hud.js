@@ -61,17 +61,26 @@ export function fmtEta(s) {
  */
 const runs = new WeakMap();
 export const TICK_UNITS = [{ ls: 1, label: 'LS' }, { ls: 60, label: 'LM' }];
-function distanceTicks(ctx, c, t) {
+function distanceTicks(ctx, c, t, cam, nose, at) {
   const R = runs.get(c) || { t, d: 0 };
   const dt = Math.max(0, Math.min(0.5, t - R.t));
   R.d += (c.sc * dt) / C_KMS; R.t = t;
   runs.set(c, R);
-  const col = TICK_C, cx = W / 2, cy = Math.round(H / 2), half = W / 2;
+  const col = TICK_C, half = W / 2, K = FOCAL * UK;
+  // drawn in the world, a tunnel along the ship's way: a point `off` pixels out from the middle as the helm sees it (at
+  // the nose's distance S·K/off, S to the side, `up` pixels up) is put there, from the ship, and seen by the camera. From
+  // the helm it's where it always was; from behind the ship the lines run in from beside it toward where it's going.
+  const S = Math.max(1e-4, v3.len(v3.sub(cam.p, at)) * 0.7);
+  const pt = (off, side, up = 0) => {
+    const z = (S * K) / Math.max(1, off), q = v3.add(at, v3.add(v3.mul(nose.f, z), v3.add(v3.mul(nose.r, side * S), v3.mul(nose.u, (up * z) / K))));
+    const s = screenOf(cam, q);
+    return s.on ? s : null;
+  };
   // the line, faint, clear of the middle and fading out before either edge
   const gap = half * 0.15, end = half * 0.92, fadeIn = half * 0.22;
-  for (let x = gap; x < end; x += 2) {
+  for (let x = gap; x < end; x += 4) {
     const a = 0.2 * clamp01((end - x) / fadeIn) * clamp01((x - gap) / 6);
-    for (const sx of [-1, 1]) rect(ctx, col, Math.round(cx + sx * x) - (sx < 0 ? 1 : 0), cy, 2, 1, a);
+    for (const sx of [-1, 1]) { const p = pt(x, sx), q = pt(x + 4, sx); if (p && q) line(ctx, col, p.x, p.y, q.x, q.y, a); }
   }
   const rate = c.sc / C_KMS; // light-seconds a second
   // faster, the posts spread farther out sooner: the bunching near the middle eases as the ship speeds up
@@ -87,9 +96,10 @@ function distanceTicks(ctx, c, t) {
       if (z <= 0.01 || z >= N) continue;
       const q = (1 - z / N) ** pw, off = a + (outer - a) * q;
       const hgt = (k ? 7 : 3) + (k ? 14 : 9) * q, al = fade * clamp01((outer - off) / (half * 0.06)) * clamp01((N - z) * 1.5);
-      for (const sx of [-1, 1]) rect(ctx, col, Math.round(cx + sx * off), Math.round(cy - hgt / 2), 1, Math.round(hgt), al);
+      for (const sx of [-1, 1]) { const p0 = pt(off, sx, -hgt / 2), p1 = pt(off, sx, hgt / 2); if (p0 && p1) line(ctx, col, p0.x, p0.y, p1.x, p1.y, al); }
     }
-    text(ctx, u.label, Math.round(cx - a - textWidth(u.label) - 2), cy + 3, col, fade * 0.6);
+    const lp = pt(a, -1);
+    if (lp) text(ctx, u.label, Math.round(lp.x - textWidth(u.label) - 2), Math.round(lp.y) + 3, col, fade * 0.6);
   });
 }
 /** The supercruise ticks' color: the warm orange of a ship's instruments. */
@@ -125,9 +135,10 @@ function rimArrow(ctx, a, c, label) {
  * drawn where those directions are, so they tilt as you roll and slide as you
  * climb or dive. Below the horizon, dashed. Your nose's pitch beside them.
  */
-function ladder(ctx, cam, hz, nose) {
-  const up = hz.up;
-  let fwd = v3.sub(cam.f, v3.mul(up, v3.dot(cam.f, up)));
+function ladder(ctx, cam, hz, nose, aim = null) {
+  const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
+  // (round the nose's heading, not the camera's: from behind the ship, the camera looks down at it)
+  let fwd = v3.sub(nose.f, v3.mul(up, v3.dot(nose.f, up)));
   if (v3.len(fwd) < 1e-3) fwd = v3.sub(cam.u, v3.mul(up, v3.dot(cam.u, up)));
   fwd = v3.norm(fwd);
   const side = v3.norm(v3.cross(up, fwd));
@@ -139,7 +150,7 @@ function ladder(ctx, cam, hz, nose) {
   };
   const col = [150, 240, 190];
   // faded toward the edges of the view, as the supercruise ticks are: full in the middle third, gone near the rim
-  const fadeAt = (x, y) => clamp01((0.88 - Math.hypot((x - W / 2) / (W / 2), (y - H / 2) / (H / 2))) / 0.55);
+  const fadeAt = (x, y) => clamp01((0.88 - Math.hypot((x - ax) / (W / 2), (y - ay) / (H / 2))) / 0.55);
   const fline = (p, q, a) => {
     const n = 6;
     for (let i = 0; i < n; i++) {
@@ -163,7 +174,7 @@ function ladder(ctx, cam, hz, nose) {
   // the nose's pitch over the ground
   const pitch = Math.round((Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))) * 180) / Math.PI);
   const s = `${pitch > 0 ? '+' : ''}${pitch}°`.replace('°', '');
-  text(ctx, `PITCH ${s}`, W / 2 + 12, H / 2 + 6, col, 0.7);
+  text(ctx, `PITCH ${s}`, Math.round(ax) + 12, Math.round(ay) + 6, col, 0.7);
 }
 
 /**
@@ -648,6 +659,10 @@ export function drawHud(ctx, o) {
   const { scene, craft: c, cam, t } = o;
   const W0 = o.craftWorld;
   const dash = c.kind === 'ship' || c.kind === 'rover'; // a ship and the rover have the dashboard along the foot; the suit keeps the old layout
+  // where the nose aims, on screen: the middle from the helm, above the ship in the chase view. What reads off the nose
+  // (the pitch ladder, the supercruise ticks, the stick) is drawn round it, clear of the ship itself.
+  const aim0 = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null;
+  const aim = aim0 && aim0.x > 30 && aim0.x < W - 30 && aim0.y > 20 && aim0.y < H - 60 ? aim0 : { x: W / 2, y: H / 2 };
   // the constellations' names, faint, under their figures on the sky (under everything else the HUD draws)
   for (const fg of o.figures || []) {
     const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
@@ -794,7 +809,7 @@ export function drawHud(ctx, o) {
   }
 
   // ── supercruise: the distance ticks streaming past either side ──
-  if (c.mode === 'super' && c.kind === 'ship') distanceTicks(ctx, c, t);
+  if (c.mode === 'super' && c.kind === 'ship') distanceTicks(ctx, c, t, cam, o.nose || cam, o.chase && W0 ? W0 : cam.p);
 
   // ── the target: brackets on it, or an arrow on the rim; the panel, the compass ──
   const tg = o.target;
@@ -894,9 +909,9 @@ export function drawHud(ctx, o) {
   }
   // the stick, for the mouse
   if (o.stick && (Math.abs(o.stick[0]) > 0.02 || Math.abs(o.stick[1]) > 0.02)) {
-    const mx = W / 2 + o.stick[0] * 24, my = H / 2 - o.stick[1] * 24;
-    for (let a = 0; a < Math.PI * 2; a += 0.5) px(ctx, DIM, W / 2 + Math.cos(a) * 24, H / 2 + Math.sin(a) * 24, 0.35);
-    line(ctx, GREEN, W / 2, H / 2, mx, my, 0.35);
+    const mx = aim.x + o.stick[0] * 24, my = aim.y - o.stick[1] * 24;
+    for (let a = 0; a < Math.PI * 2; a += 0.5) px(ctx, DIM, aim.x + Math.cos(a) * 24, aim.y + Math.sin(a) * 24, 0.35);
+    line(ctx, GREEN, aim.x, aim.y, mx, my, 0.35);
     rect(ctx, GREEN, mx - 1, my - 1, 3, 3, 0.8);
   }
   // taking hits: the shield flares blue, the hull red
@@ -914,7 +929,7 @@ export function drawHud(ctx, o) {
     else rimArrow(ctx, s6.a, BLUE, 'ESCAPE');
   }
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
-  if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam);
+  if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.gauge) gauge(ctx, o.gauge);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
@@ -924,6 +939,14 @@ export function drawHud(ctx, o) {
     const bx = Math.round(bs.x), by = Math.round(bs.y);
     if (reticleStyle === 'dot') { rect(ctx, [0, 0, 0], bx - 1, by - 1, 3, 3, 0.4); rect(ctx, GREEN, bx, by, 1, 1, 0.95); }
     else { rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
+  }
+  // where the ship is going: a ring with wings where its course leads, when that's off the nose (sliding, drifting)
+  if (o.path) {
+    const px0 = Math.round(o.path.x * UK), py0 = Math.round(o.path.y * UK), off = Math.hypot(px0 - aim.x, py0 - aim.y);
+    if (off > 3 && px0 > 8 && py0 > 8 && px0 < W - 8 && py0 < H - 8) {
+      pixelEllipse(ctx, GREEN, px0, py0, 3, 3, 0.85);
+      rect(ctx, GREEN, px0 - 7, py0, 4, 1, 0.85); rect(ctx, GREEN, px0 + 4, py0, 4, 1, 0.85); rect(ctx, GREEN, px0, py0 - 6, 1, 3, 0.85);
+    }
   }
   // a kinetic weapon's lead: a small ring where the nose must point for the rounds to meet the target
   if (o.lead) {

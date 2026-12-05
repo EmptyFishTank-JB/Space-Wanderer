@@ -753,6 +753,11 @@ lift while driving (`M`). With the ship landed, the rover goes out from the helm
 the role panel's HELM or VEHICLES tab, Enter; it drives itself back up its lift from
 there, and stowed, you're back at the helm.
 
+**In the chase view** what reads off the nose is laid out round where the nose points (above the ship, not on it): the
+reticle, the pitch ladder and its pitch, and the stick. A small ring with wings marks where the ship is actually going
+when that's off the nose (sliding or drifting); from the helm too. In supercruise the distance ticks run as a tunnel
+from beside the ship toward where it's headed (from the helm, straight across the view as before).
+
 **The dashboard** (a ship, in the cockpit and the chase view; the rover too, its speed over the ground on the arc, its own hologram and no shield rings, the roof kit's word among the flags): the
 instruments sit along the foot of the view on a dark band, as a ship's
 console has them. In the middle is the radar. Each contact stands on a stem

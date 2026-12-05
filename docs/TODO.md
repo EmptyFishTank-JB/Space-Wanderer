@@ -92,8 +92,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ### HUD and controls
 - [ ] The radar: check the flip (it looked flipped top to bottom and turned 90° anticlockwise).
 - [ ] Automatic leveling near the ground: a switch on the ship's panel (FUNCTIONS).
-- [ ] Chase view: the reticle, the horizon line and the speed fence placed for the chase camera, along the way
-      the ship is moving.
+- [x] Chase view: the reticle, the horizon line and the speed fence placed for the chase camera, along the way
+      the ship is moving. *(done, untested)*
 - [ ] The hardpoint dots orange.
 - [ ] Hardpoints out and in with X; a setting for whether the fire triggers put them out.
 - [ ] A compass for flying near worlds (a heading tape along the top of the view, as Elite's).
