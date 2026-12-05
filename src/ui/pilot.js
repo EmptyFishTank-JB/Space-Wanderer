@@ -2158,9 +2158,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       c.aims[i] = dir;
       // a turret holds its fire with what it's after in reach but its own hull in the way (with nothing, it fires ahead)
       const clear = mount.id !== 'turret' || (!(hidden && !goal) && clearOfHull(h.muzzle, dir, T.spec.box, T.spec.boxC, h.face));
-      return { from, dir: world(dir), clear, on: !!goal && angleOf(dir, goal) < 0.03, who: who || hidden };
+      // a laser's line isn't dead straight: a small quick wobble about it, each gun its own (a kinetic gun has its
+      // rounds' spread instead), about a milliradian
+      const J = wp ? 0 : LASER_JITTER, tt = session.t, fired = J ? v3.norm(v3.add(dir, [0, J * Math.sin(tt * 23 + i * 2.1) * Math.cos(tt * 7.3 + i), J * Math.sin(tt * 17 + i * 1.7 + 1)])) : dir;
+      return { from, dir: world(fired), clear, on: !!goal && angleOf(dir, goal) < 0.03, who: who || hidden };
     });
   }
+  /** How far a laser's line wobbles about where it's laid (rad). */
+  const LASER_JITTER = 0.0012;
   /** A craft's velocity in the world's axes (km/s, its frame's own motion left out: near enough between two ships in one frame). */
   const velOf = (c) => (c.v ? dirToWorld(session.scene, c.fr, c.v) : [0, 0, 0]);
   /**

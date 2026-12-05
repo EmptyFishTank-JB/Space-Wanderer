@@ -103,7 +103,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       bigger; more than one kind of weapon on a ship; weapons bought, sold and moved between slots at a station's
       outfitting.
 - [ ] A fire groups panel, as Elite's: each weapon set to the primary trigger, the secondary or neither, in groups.
-- [ ] Weapons fire with a little jitter and spread rather than dead straight (to be gone over).
+- [x] Weapons fire with a little jitter and spread rather than dead straight (to be gone over). *(done, untested)*
 
 ### Flora
 - [ ] Plants on worlds with life at a larger, livelier scale than Elite's, toward No Man's Sky's in time: whole
