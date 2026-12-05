@@ -91,7 +91,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       *(counter-steering, grip by gravity and the slope limit (34°) done, untested; each wheel on its own ground is the
       suspension solver's, above)*
 - [x] The rover rolls and pitches in the air (thrusters), the player leveling it before touchdown. *(done, untested)*
-- [ ] The wave scanner on the rover's dash, with directional sound.
+- [x] The wave scanner on the rover's dash, with directional sound. *(done, untested)*
 
 ### HUD and controls
 - [x] The radar: check the flip (it looked flipped top to bottom and turned 90° anticlockwise). *(done, untested: it read the blips against the ship's axes in the frame it flies in, a world's turning frame or a station's, so it turned with that frame; now the world's axes)*

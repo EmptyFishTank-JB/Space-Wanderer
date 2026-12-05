@@ -4341,6 +4341,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);
   }
+  /**
+   * The rover's wave scanner: what's round it within 3 km (the ship, the settlements, a mission's signal, a canister on
+   * the ground), each as its bearing off the nose and its strength; and a ping now and then from the strongest, panned
+   * to its side, quicker and higher the nearer it is.
+   */
+  const SCAN_KM = 3;
+  function waveScan(rv) {
+    const sc = session.scene, w = W(rv), out = [];
+    const add = (p, c) => { const d = v3.sub(p, w.p), dist = v3.len(d); if (dist > SCAN_KM || dist < 0.005) return; out.push({ a: Math.atan2(v3.dot(d, w.r), v3.dot(d, w.f)), k: 1 - dist / SCAN_KM, c }); };
+    if (session.ship && session.ship.mode === 'landed') add(W(session.ship).p, [120, 230, 255]);
+    for (const b of sc.bases) add(portPoint(b.id), [240, 200, 120]);
+    for (const sg of sc.signals || []) if (sg.p) add(sg.p, [255, 120, 90]);
+    for (const l of session.loot || []) add(toWorld(sc, l.fr, l.p), [190, 255, 160]);
+    const top = out.reduce((m, q) => (!m || q.k > m.k ? q : m), null);
+    if (top && session.t >= (session.scanPingAt || 0)) { sound.ping(Math.sin(top.a), 0.4 + 0.6 * top.k, top.k); session.scanPingAt = session.t + 1.6 - 1.2 * top.k; }
+    return out;
+  }
   function rearView(rover) {
     const scale = .25;
     if (!rearCamera) {
@@ -4404,7 +4421,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const rear = c.kind === 'rover' && view !== 'chase' ? rearView(c) : null;
       spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
       if (c.kind === 'suit') visor(ctx);
-      else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'));
+      else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
       else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
     }
     session.cam = cam;

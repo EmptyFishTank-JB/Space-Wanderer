@@ -25,7 +25,37 @@ export function roverStatus(rover, lift) {
   if (fit !== 'survey') return rover.lights === false ? 'WORK LIGHT OFF' : 'WORK LIGHT ON';
   return `LIFT ${Math.round(lift.distance)} M · ${String((Math.round(lift.bearing) + 360) % 360).padStart(3, '0')} DEG`;
 }
-export function drawRoverCab(ctx, rear, rover, lift, swapKey) {
+/**
+ * The wave scanner on the dash's left: the signals round the rover (scan: [{ a (rad, its bearing off the nose, + to
+ * starboard), k (0..1, its strength: nearer, stronger), c (its color) }]) as peaks along a strip, the nose at its
+ * middle and behind you at its ends, over a restless baseline. As Elite's, to find things on the ground by.
+ */
+function waveScanner(ctx, scan, t) {
+  const x0 = 6, y0 = 122, w = 72, h = 15, mid = x0 + w / 2, base = y0 + h - 2; // (up the left side, clear of the HUD's target panel under it)
+  ctx.fillStyle = '#0c1419'; ctx.fillRect(x0 - 2, y0 - 8, w + 4, h + 9);
+  ctx.fillStyle = '#55646b'; ctx.fillRect(x0 - 1, y0 - 1, w + 2, h + 1);
+  ctx.fillStyle = '#071012'; ctx.fillRect(x0, y0, w, h - 1);
+  text(ctx, 'WAVE SCANNER', x0, y0 - 7, [136, 228, 196]);
+  // the column each signal lifts: the strongest at each pixel, spread a little either side of its bearing
+  const col = new Array(w).fill(null);
+  for (const sg of scan || []) {
+    const cx = (sg.a / Math.PI) * (w / 2);
+    for (let i = -3; i <= 3; i++) {
+      const xi = Math.round(w / 2 + cx + i);
+      if (xi < 0 || xi >= w) continue;
+      const v = sg.k * Math.exp(-(i * i) / 3);
+      if (!col[xi] || v > col[xi].v) col[xi] = { v, c: sg.c };
+    }
+  }
+  for (let i = 0; i < w; i++) {
+    const noise = (Math.sin(i * 1.7 + t * 9) + Math.sin(i * 0.63 - t * 5.3)) * 0.6 + 1.3, q = col[i];
+    const hh = Math.max(1, Math.round(noise + (q ? q.v * (h - 5) : 0)));
+    const c = q && q.v > 0.08 ? q.c : [70, 140, 120];
+    ctx.fillStyle = `rgb(${c[0]},${c[1]},${c[2]})`; ctx.fillRect(x0 + i, base - hh + 1, 1, hh);
+  }
+  ctx.fillStyle = '#ae7844'; ctx.fillRect(mid, y0, 1, 2); // (the nose)
+}
+export function drawRoverCab(ctx, rear, rover, lift, swapKey, scan = null, t = 0) {
   ctx.save();
   // A thin header and two swept pillars leave the sides and low center open.
   const dark = '#171e24', trim = '#55646b', accent = '#ae7844';
@@ -44,6 +74,7 @@ export function drawRoverCab(ctx, rear, rover, lift, swapKey) {
   ctx.drawImage(rear, 251, 132, 63, 32);
   const ink = [136, 228, 196];
   text(ctx, 'AFT CAMERA', 255, 125, ink);
+  waveScanner(ctx, scan, t);
   // (what the roof kit says, the lift's distance and bearing or the work light, is on the HUD's flags: the dashboard has
   // the console's foot now)
   // (the roof kit's swap at the lift is among the HUD's prompts: the dashboard has the console's middle)

@@ -115,6 +115,16 @@ export class FlightAudio {
     }
   }
 
+  /** The wave scanner's ping: a short tone, panned to where the signal lies (-1 port .. 1 starboard), higher when near. */
+  ping(pan, k = 1, near = 0.5) {
+    if (!this.ctx) return;
+    const c = this.ctx, t = c.currentTime + 0.01, o = c.createOscillator(), g = gain(c, 0), p = c.createStereoPanner ? c.createStereoPanner() : null;
+    o.type = 'sine'; o.frequency.value = 520 + 900 * near;
+    o.connect(g); if (p) { p.pan.value = Math.max(-1, Math.min(1, pan)); g.connect(p).connect(this.sfx); } else g.connect(this.sfx);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.06 * k, t + 0.005); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.18);
+    o.start(t); o.stop(t + 0.22);
+  }
+
   /** A one-shot. k: loudness (0..1), for distance. */
   play(name, { k = 1, size = 60 } = {}) {
     if (!this.ctx || k <= 0.01) return;
