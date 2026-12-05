@@ -126,7 +126,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
         rim), as Sirius A and B but with the nebula still glowing. The A star is **Acqueline-0910** (1.999
         solar masses); the white dwarf is **Sevryn-1101** (0.993 solar masses).
       - Mavis 1102 in the A star's habitable zone; the four creatures from your sheets live in its air.
-      - **Damian 1020**, a water world, a moon of Mavis 1102 on a tilted orbit so the rings show open from its
+      - **Damian 1020** *(placed and drawn, its swells, done, untested in play; its life, port and concourses to
+        come)*, a water world, a moon of Mavis 1102 on a tilted orbit so the rings show open from its
         seas, with flora and fauna of its own (seeded life, as a mystery), and the ocean spaceport from your
         concepts. Its numbers to settle.
       - The stations named for people who changed humanity (names to choose together).

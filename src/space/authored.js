@@ -9,12 +9,24 @@ import { generateSystem, LS_PER_REARTH } from './system.js';
 import { inhabited } from './ports.js';
 
 const JUPITER_KM = 71492;
+const C_KMS_LS = 299_792.458; // km in a light-second
 export const MAVIS = {
   id: 'mavis', name: 'Mavis 1102', radiusKm: Math.round(2.023 * JUPITER_KM), mass: 1102,
   // the rings: 2,023 ringlets, the whole of them 202,300 km from the inner edge to the outer
   rings: { inner: 1.3, widthKm: 202_300, ringlets: 2023 },
   about: 'A huge deep red gas giant, its north a muddy dark streaked white round a white storm, its south banded by two broad dark troughs with pale streaks beneath them, a band near its south pole glowing as if lit from within, its limb burning orange under a violet haze, ringed by 2,023 ringlets.',
 };
+/**
+ * Damian 1020: a water world, a moon of Mavis 1102. One ocean the whole way round, deep blues over the abyss and
+ * turquoise over drowned plateaus and reefs, under white storm spirals. 1.020 Earth masses, a little bigger than Earth
+ * for being water (1.07 Earth radii, so 0.89 g), 2,020,000 km out from Mavis 1102 on an orbit tilted 20° to its rings
+ * (so from its seas they're seen open), turning once an orbit (about ten days) so Mavis 1102 hangs still in its sky.
+ */
+export const DAMIAN = {
+  id: 'damian', name: 'Damian 1020', mass: 1.02, radiusEarth: 1.07, orbitKm: 2_020_000, inclRad: 0.35, tempK: 291,
+  about: 'A water world, one ocean the whole way round: deep blue over the abyss, turquoise over drowned plateaus and reefs, white storm spirals over it, Mavis 1102 and its rings hanging still in its sky.',
+};
+const GM_EARTH = 3.986004e14; // m³/s²
 const REACH_LY = 160;
 const found = new Map();
 
@@ -64,6 +76,19 @@ export function applyAuthored(seed, sys, space) {
     m.name = `${MAVIS.name} ${n}`;
     const a = Math.max(m.a * k, radius * (outer + 0.6 + n * 0.5));
     m.period *= (a / m.a) ** 1.5; m.a = a;
+  }
+  // Damian 1020, a moon of its own beside them (a body of its own id, so the generated ones keep theirs)
+  if (!sys.bodies.some((b) => b.authored === DAMIAN.id)) {
+    const aKm = DAMIAN.orbitKm, period = 2 * Math.PI * Math.sqrt((aKm * 1000) ** 3 / (MAVIS.mass * GM_EARTH));
+    const dm = {
+      id: `${g.id}d`, name: DAMIAN.name, kind: 'moon', parent: g.id, type: 'water_world', authored: DAMIAN.id, look: DAMIAN.id,
+      a: aKm / C_KMS_LS, period, phase0: 1.1, incl: DAMIAN.inclRad, locked: true,
+      radius: DAMIAN.radiusEarth * LS_PER_REARTH, radiusKm: Math.round(DAMIAN.radiusEarth * 6371), mass: DAMIAN.mass, gravity: DAMIAN.mass / DAMIAN.radiusEarth ** 2,
+      tempK: DAMIAN.tempK, atmosphere: 'thick', volcanism: false, rings: false, landable: false,
+      signals: { geo: 0, bio: 4, anomaly: null }, ore: 0.1, ice: false, beauty: 1, rarity: 0.9, hue: 0.5, about: DAMIAN.about,
+    };
+    sys.bodies.push(dm);
+    if (sys.byId) sys.byId[dm.id] = dm;
   }
   return sys;
 }

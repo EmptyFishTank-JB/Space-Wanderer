@@ -275,9 +275,15 @@ const MAVIS_PAL = {
   gold: [188, 132, 78], south: [128, 50, 46], bright: [214, 74, 64], pole: [108, 42, 40], glow: [189, 99, 102],
   limb: [212, 88, 62], halo: [125, 96, 168],
 };
+/** Damian 1020's colors: its ocean by depth (the abyss, the open sea, drowned plateaus, reefs), its ice, its storms. */
+const DAMIAN_PAL = {
+  abyss: [14, 30, 78], deep: [22, 58, 118], open: [30, 92, 146], shelf: [38, 140, 162], reef: [86, 196, 186], ice: [222, 236, 246],
+  ocean: [22, 58, 118], shallow: [38, 140, 162], land: [38, 140, 162], desert: [38, 140, 162],
+};
 function typePalette(b) {
   const h = b.hue ?? 0.5;
   if (b.look === 'mavis') return MAVIS_PAL;
+  if (b.look === 'damian') return DAMIAN_PAL;
   switch (b.type) {
     case 'gas_giant': return { a: mix([214, 186, 140], [170, 140, 110], h), b: mix([176, 120, 80], [200, 150, 110], h), c: [236, 222, 196], storm: [196, 110, 70] };
     case 'ice_giant': return { a: mix([120, 190, 210], [100, 150, 220], h), b: mix([150, 210, 220], [130, 170, 230], h), c: [200, 235, 240] };
@@ -334,6 +340,41 @@ function mavisFace(P, s, x, y, z) {
   return { c, glow };
 }
 const mavisSurface = (P, s, x, y, z) => mavisFace(P, s, x, y, z).c;
+
+/**
+ * Damian 1020's face (y: north): one ocean, its color by the depth of the water, the abyss's indigo to the turquoise
+ * over drowned plateaus, reefs ringing their crests; a little ice at the poles. Its clouds (0..1): storm tracks along
+ * the middle latitudes and white spirals turning round their eyes, anticlockwise in the north, clockwise in the south.
+ */
+function damianFace(P, s, x, y, z) {
+  const lat = Math.asin(Math.max(-1, Math.min(1, y))), lon = Math.atan2(z, x);
+  // the sea floor: broad basins and ridges, drowned plateaus standing up toward the surface here and there
+  const floor = fbm3(x * 1.6 + 3, y * 1.6, z * 1.6, s + 61, 5), plateau = clamp01((fbm3(x * 3.2, y * 3.2, z * 3.2 + 7, s + 63, 4) - 0.56) * 5);
+  const depth = clamp01(1 - floor * 1.15 - plateau * 0.75); // (0 shallow .. 1 the abyss)
+  let c = depth > 0.6 ? mix(P.deep, P.abyss, (depth - 0.6) / 0.4) : depth > 0.3 ? mix(P.open, P.deep, (depth - 0.3) / 0.3) : mix(P.shelf, P.open, depth / 0.3);
+  // reefs: bright rings round the plateaus' crests, broken
+  const crest = Math.exp(-(((depth - 0.08) / 0.05) ** 2)) * clamp01((fbm3(x * 14, y * 14, z * 14, s + 65, 2) - 0.42) * 4);
+  c = mix(c, P.reef, crest * 0.8);
+  // currents: faint streaks of lighter and darker water drawn out along the latitudes
+  c = mul(c, 0.94 + 0.12 * fbm3(x * 4, y * 22, z * 4, s + 67, 3));
+  // ice at the poles, ragged
+  const ice = clamp01((Math.abs(y) - 0.9 + (fbm3(x * 6, y * 6, z * 6, s + 69, 3) - 0.5) * 0.12) * 30);
+  c = mix(c, P.ice, ice);
+  // the clouds: storm tracks, broken cloud, and the spirals
+  const track = Math.exp(-(((Math.abs(lat) - 0.62) / 0.16) ** 2)) * 0.5 + Math.exp(-((lat / 0.12) ** 2)) * 0.35;
+  let cloud = clamp01((fbm3(x * 3 + 11, y * 5, z * 3, s + 71, 4) - 0.55 + track * 0.3) * 2.6) * 0.85;
+  for (let k = 0; k < 7; k++) {
+    const sl = (hash(s + 73, k) - 0.5) * 1.5, slo = hash(s + 74, k) * Math.PI * 2, sr = 0.07 + hash(s + 75, k) * 0.1;
+    const dl = lat - sl, dn = Math.atan2(Math.sin(lon - slo), Math.cos(lon - slo)) * Math.cos(sl), r = Math.hypot(dl, dn) / sr;
+    if (r > 2.2) continue;
+    const turn = sl >= 0 ? 1 : -1, th = Math.atan2(dl, dn) * turn;
+    // arms winding in to the eye (log spirals), a clear eye in the middle
+    const arms = 0.5 + 0.5 * Math.cos(2 * th - Math.log(r + 0.05) * 4.2);
+    const body = Math.exp(-r * r * 0.7) * (0.45 + 0.75 * arms) * clamp01((r - 0.08) * 9);
+    cloud = Math.max(cloud, clamp01(body * 1.15));
+  }
+  return { c, cloud };
+}
 
 function surface(b, pal, s, x, y, z) {
   if (b.look === 'mavis') return mavisSurface(pal, s, x, y, z);
@@ -397,10 +438,11 @@ function texture(b, sysSeed) {
       const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
       let c;
       if (glow) { const f = mavisFace(pal, s, x, y, z); c = f.c; glow[j * TEX_W + i] = f.glow * 255; }
+      else if (b.look === 'damian') { const f = damianFace(pal, s, x, y, z); c = f.c; clouds[j * TEX_W + i] = f.cloud * 235; }
       else c = surface(b, pal, s, x, y, z);
       const o = (j * TEX_W + i) * 3;
       data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
-      if (cloudy) clouds[j * TEX_W + i] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;
+      if (cloudy && b.look !== 'damian') clouds[j * TEX_W + i] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;
     }
   }
   t = { data, clouds: cloudy ? clouds : null, glow, glowC: glow ? pal.glow : null };

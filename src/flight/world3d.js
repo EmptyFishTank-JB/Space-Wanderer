@@ -75,10 +75,12 @@ export function systemScene(seed, systemId, space, mt) {
   for (const b of out.bodies) {
     const P = b.b && b.b.parent && b.b.parent !== 'star' ? out.byId[b.b.parent] : null;
     if (!P) continue;
-    const h = strHash(`${seed}:${b.id}:orbit`), incl = (hash(h, 1) - 0.5) * 0.12, node = hash(h, 2) * Math.PI * 2;
+    const h = strHash(`${seed}:${b.id}:orbit`), incl = b.b.incl ?? (hash(h, 1) - 0.5) * 0.12, node = hash(h, 2) * Math.PI * 2;
     const e1 = v3.add(v3.mul(P.basis[0], Math.cos(node)), v3.mul(P.basis[1], Math.sin(node)));
     const n = rotate(P.axis, e1, incl);
     b.orbit = { e1, e2: v3.cross(n, e1), n, incl };
+    // a moon locked to its world: turning about its orbit's axis once an orbit, the same face always toward its world
+    if (b.b.locked) { b.axis = n; b.basis = basisOf(n); b.period = b.b.period; }
   }
   // the stations: each in orbit round its host, its slot facing away from the world; the first is the one the flight
   // works with to begin with (scene.station: the nearest, as you fly about the system)

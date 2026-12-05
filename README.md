@@ -562,6 +562,13 @@ voyage starts, so it's always a jump or two from there, and that system's first 
 orbits it. A new career hears about it from the survey office: it's bookmarked on the
 galaxy map, and searching MAVIS (`/` on the galaxy map) finds its system.
 
+**Damian 1020**, a water world, is one of Mavis 1102's moons, 2,020,000 km out (about ten days round) on an orbit
+tilted to the rings, so from its seas they're seen open, with Mavis 1102 hanging still in its sky (it keeps one face
+toward it). It's 1.02 Earths' mass, a little bigger than Earth (0.89 g), and one ocean the whole way round: deep blue
+over the abyss, turquoise over drowned plateaus ringed with reefs, ice at the poles, white storm spirals over it. Fly
+down low and the sea runs in swells (any water world's does), whitecaps breaking on their crests and the sun's glint
+on them. There's nowhere to set down yet.
+
 You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
 and fly down. Its clouds become layers you fly among:
 - a thin blue-green haze high up;

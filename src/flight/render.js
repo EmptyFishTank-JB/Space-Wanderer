@@ -106,6 +106,34 @@ function exhaustsOf(m) {
 }
 const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
 /** How deep a world's air is (km). */
+// ───────── a water world's swells ─────────
+/** Wave trains: wavelength (m), height (m, half the crest-to-trough), heading (rad). Longer swells run faster. */
+const SWELLS = [[210, 2.4, 0.3], [130, 1.4, 1.1], [68, 0.7, -0.5], [31, 0.32, 2.2], [14, 0.13, 0.9]];
+const swellCache = new Map();
+/**
+ * A water world's swells for a ground grid with cells `cell` m across: each as { k (rad/m, a body-fixed wave vector),
+ * om (rad/s, deep water's own speed for its length under the world's pull), a (m), st (its steepness, for the foam) },
+ * leaving out those too short for the grid to show (they'd only shimmer).
+ */
+function swellOf(body, cell) {
+  const key = `${body.id}:${Math.round(cell * 10)}`;
+  let out = swellCache.get(key);
+  if (out) return out;
+  out = [];
+  const g = body.g || 9.8, seaK = body.b.authored === 'damian' ? 1.25 : 1; // (Damian's seas run high, under its storms)
+  SWELLS.forEach(([lam, a, hd], j) => {
+    const fade = clamp01(lam / (cell * 4) - 0.5);
+    if (fade <= 0) return;
+    // a heading made into a direction (body-fixed, near enough level wherever the grid is: its up part only bends the
+    // crests a little over thousands of kilometers)
+    const h = hash(body.seed || 0, 40 + j), dir = v3.norm([Math.cos(hd + h), Math.sin(hd + h), 0.35 * (h - 0.5)]), k = (2 * Math.PI) / lam;
+    out.push({ k: v3.mul(dir, k), om: Math.sqrt(g * k), a: a * fade * seaK, st: Math.min(1, a * k * 2.2) });
+  });
+  if (swellCache.size > 64) swellCache.delete(swellCache.keys().next().value);
+  swellCache.set(key, out);
+  return out;
+}
+
 // ───────── a giant's weather, moving ─────────
 /** How much faster than life a giant's clouds are seen to move (at life's pace, from orbit, they'd seem still). */
 export const FLOW_SPEED = 1200;
@@ -958,10 +986,20 @@ export class SpaceRenderer {
       const step = g.g / body.R, ringTile = pow2(g.g * 4000), half = CELLS / 2;
       const uvAt = (i, tile) => [((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN];
       const vx = new Float64Array(n * n * 3), cols = new Array(n * n);
+      const ocean = body.b.type === 'water_world', t = o.t || 0, swell = ocean ? swellOf(body, g.g * 1000) : null, crest = new Float32Array(ocean ? n * n : 0);
       for (let i = 0; i < n * n; i++) {
         vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
+        if (swell) {
+          // the sea rising and falling as its swells pass: the surface moved up and down, so the light, the glints and
+          // the foam come off the waves' own shapes
+          const x = P[i * 3] * 1000, y = P[i * 3 + 1] * 1000, z = P[i * 3 + 2] * 1000;
+          let h = 0, top = 0;
+          for (const w of swell) { const ph = w.k[0] * x + w.k[1] * y + w.k[2] * z - w.om * t; h += w.a * Math.sin(ph); top += w.a * w.st * Math.max(0, Math.sin(ph)) ** 6; }
+          vx[i * 3] += g.dir[i * 3] * h; vx[i * 3 + 1] += g.dir[i * 3 + 1] * h; vx[i * 3 + 2] += g.dir[i * 3 + 2] * h;
+          crest[i] = top;
+        }
       }
-      const wetAt = new Uint8Array(n * n), t = o.t || 0, alive = body.b.type === 'earth_like';
+      const wetAt = new Uint8Array(n * n), alive = body.b.type === 'earth_like';
       const colorAt = (i) => {
         if (cols[i]) return cols[i];
         const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
@@ -975,6 +1013,11 @@ export class SpaceRenderer {
         // and close up, grit at a few tens of meters, so the ground has a grain to it
         const fine = near.alt < 4 ? 0.12 * (noise3(d[0] * body.R * 40, d[1] * body.R * 40, d[2] * body.R * 40, 24) - 0.5) : 0;
         const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5) + fine;
+        if (ocean) {
+          // the open ocean: its color from the map, deeper in the troughs, white where the crests break
+          wetAt[i] = 1;
+          return (cols[i] = mix(mul(base, 0.92 + 0.1 * al), [228, 238, 240], clamp01(crest[i] * 1.4 - 0.25)));
+        }
         if (alive) {
           // a living world's seas, moving: ripples running over them; and rivers winding through the low land
           const sea = base[2] > base[0] * 1.6 && base[2] > base[1] * 1.08;
@@ -1042,6 +1085,7 @@ export class SpaceRenderer {
     // the world's own map, to keep things off its seas
     const [e1, e2, ax] = body.basis;
     const wet = (d) => {
+      if (body.b.type === 'water_world') return true; // (one ocean: no rocks, plants or herds on it)
       if (body.b.type !== 'earth_like' || !tex) return false;
       const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
       let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;

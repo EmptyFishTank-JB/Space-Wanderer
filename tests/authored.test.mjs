@@ -30,7 +30,7 @@ for (const name of ['mavis-a', 'mavis-b', 'mavis-c']) {
     assert.ok(Math.abs(ring.outer - ring.inner - 202_300) < 1, `${Math.round(ring.outer - ring.inner)} km across`);
     assert.equal(ring.ringlets, 2023);
     let n = 0;
-    for (const m of sys.bodies.filter((x) => x.parent === g.id)) { n++; assert.equal(m.name, `Mavis 1102 ${n}`); assert.ok(m.a > g.radius * g.ring.outer, `${m.name} out past the rings`); }
+    for (const m of sys.bodies.filter((x) => x.parent === g.id && !x.authored)) { n++; assert.equal(m.name, `Mavis 1102 ${n}`); assert.ok(m.a > g.radius * g.ring.outer, `${m.name} out past the rings`); }
     assert.match(mavisEntry(seed, data.space).name, /Mavis 1102/, 'found by name on the galaxy map');
     assert.ok(MAVIS.about.length > 20);
   });
