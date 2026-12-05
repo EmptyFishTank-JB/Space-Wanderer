@@ -596,8 +596,13 @@ latitude north of the storm, holding station against the wind. It's the cloud sp
 - a ring of gas tanks under the deck, and a ribbed intake funnel reaching down toward the storm bands, glowing in its
   mouth.
 Its small parts (cables, ribs, panes, lamps, bracing) draw within 4 km. It's marked on the HUD from anywhere near
-Mavis 1102. Its tower, deck, funnel and envelope are solid; come down on a pad gear down, slow and level, and you
-land. Docking with its services, and the pressurized way in to its promenade, are still to come.
+Mavis 1102. Its tower, deck, funnel and envelope are solid.
+
+Docking there: within 8 km, request docking (`B`) and it clears you for a pad (its ring lights blink, and the HUD
+marks it). Come down on it gear down, slow and level. A sealed boarding tube runs out along its gantry from the pad's
+arm to your ship; in four seconds it's sealed to your airlock, the pressure's equal, and you're docked: Enter for its
+services (a port of its own, with its own board, market, outfitting and the rest). Never out in the air. Lift off
+(`Shift`+`L`) and the tube draws back. Its own promenade concourse is still to come (CONCOURSE is the usual one for now).
 
 **Lightning** in a giant's storms: from above and from orbit, storm cells flicker, lit from inside, brightest on the
 night side. Down in the storm each bolt is grown as real lightning grows, by the dielectric breakdown model

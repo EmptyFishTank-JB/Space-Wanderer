@@ -37,3 +37,19 @@ test('a ship comes down gear down and slow onto a pad and lands; the tower and t
   const z4 = v3.dot(v3.sub(c4.p, sp.P), sp.u) * 1000, x4 = Math.hypot(v3.dot(v3.sub(c4.p, sp.P), sp.f), v3.dot(v3.sub(c4.p, sp.P), sp.r)) * 1000;
   assert.ok((x4 / SPIRE.env.rx) ** 2 + ((z4 - SPIRE.env.z) / SPIRE.env.rz) ** 2 >= 0.99);
 });
+
+test('docking at the spire: a pad cleared when near, the spire a port of its own, and the boarding tube to the pad', async () => {
+  const { requestDocking } = await import('../src/flight/craft.js');
+  const { ports } = await import('../src/flight/missions.js');
+  const { tubeMesh } = await import('../src/flight/aerostat.js');
+  const scene = setup(), sp = spireOf(scene);
+  const c = { ...craftAt(sp, -900, 0, 300), fr: { kind: 'spin', id: sp.body.id }, mode: 'normal', f: sp.f, r: sp.r };
+  const r = requestDocking(scene, c);
+  assert.match(r, /Sagan Spire: cleared for pad \d/);
+  assert.ok(c.dockSpire >= 1 && c.dockSpire <= 4);
+  assert.match(requestDocking(scene, c), /Already cleared/);
+  const far = { ...c, p: sp.L(-20000, 0, 0), dockSpire: null };
+  assert.doesNotMatch(requestDocking(scene, far), /Sagan/, 'too far: not the spire');
+  assert.ok(ports(scene).some((p) => p.id === 'spire:sagan' && p.name === 'Sagan Spire'));
+  assert.ok(tubeMesh(1, 1).length > tubeMesh(1, 0.2).length, 'the tube grows out');
+});

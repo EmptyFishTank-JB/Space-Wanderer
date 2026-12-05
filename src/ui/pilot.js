@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
-import { spireOf, spireWorld } from '../flight/aerostat.js';
+import { spireOf, spireWorld, SAGAN } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -395,6 +395,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene;
     const st = stationsOf(sc).find((x) => x.id === id);
     if (st) return st.c;
+    if (String(id).startsWith('spire:')) { const sp = spireOf(sc); return sp ? spireWorld(sc, sp).p : null; }
     const b = sc.bases.find((x) => x.id === id);
     if (!b) return null;
     const body = sc.byId[b.bodyId];
@@ -434,6 +435,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sh = session.ship, sc = session.scene;
     if (sh.mode === 'docked' && sh.fr.kind === 'station' && sc.station) return sc.station.id;
     if (sh.mode === 'landed' && sh.atBase) return sh.atBase;
+    if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) >= 1) { const sp = spireOf(sc); if (sp) return `spire:${sp.id}`; } // (once the boarding tube's on)
     return null;
   }
   const missionHere = (m) => (m.kind === 'delivery' ? m.dest.system === session.systemId : m.system === session.systemId);
@@ -1656,6 +1658,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     nearestStation();
     if (!profile.mavisMarked) markMavis();
     traffic();
+    // the boarding tube out to a ship cleared and down on an aerostat's pad, sealing in four seconds
+    { const sh = session.ship; if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) < 1) { sh.tubeT = Math.min(1, (sh.tubeT || 0) + dt / 4); if (sh.tubeT >= 1) { sound.play('beep', { k: 0.5 }); comm(SAGAN.name, 'Boarding tube sealed to your airlock. Pressure equal: come aboard.'); } } }
     // arriving at a port, and leaving one
     session.at = portAt();
     if (session.at !== wasAt) {
@@ -2589,7 +2593,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
     // an aerostat station high in a giant's air, turning with its world
     const sp = spireOf(sc);
-    if (sp) { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, from)) < 30000) out.push({ mesh: 'spire', ...w, pad: session.ship.atSpire || null }); }
+    if (sp) { const w = spireWorld(sc, sp), sh = session.ship; if (v3.len(v3.sub(w.p, from)) < 30000) { out.push({ mesh: 'spire', ...w, pad: sh.dockSpire || sh.atSpire || null }); if (sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'spiretube', ...w, padN: sh.atSpire, k: sh.tubeT }); } }
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
@@ -2795,6 +2799,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (d < 10) o.blips.push({ p: st.c, kind: 'station' });
     }
     const near = c.kind !== 'rover' && baseNear(sc, c);
+    { const sp = spireOf(sc); if (sp && c.dockSpire && !c.atSpire) { const w = spireWorld(sc, sp), pd = sp.pads[c.dockSpire - 1]; o.pad = { n: c.dockSpire, p: v3.add(w.p, v3.sub(rotate3(pd.P, sp.body.axis, sp.body.spin), rotate3(sp.P, sp.body.axis, sp.body.spin))) }; } }
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
     for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });
     // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
@@ -4353,8 +4358,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         c.apOff = false;
         const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t));
         say(r, 4);
-        const who = baseNear(sc, c);
-        comm(who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
+        const who = baseNear(sc, c), sp = spireOf(sc), atSpire = sp && r.startsWith(sp.name);
+        comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
         return;
       }
       case 'dockpc':

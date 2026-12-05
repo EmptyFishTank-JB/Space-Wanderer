@@ -271,7 +271,7 @@ export function flyStep(scene, c, input, dt) {
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; say(c, 'Lifting off', 1.5); }
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
     else return;
   }
   // ── the frame-shift drive ──
@@ -564,7 +564,9 @@ function groundContact(scene, c, input, dt) {
       if (hit && hit.landed) {
         c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0; c.atSpire = hit.pad;
         const b = ortho(v3.sub(c.f, v3.mul(sp.u, v3.dot(c.f, sp.u))), sp.u); c.f = b.f; c.r = b.r; c.u = b.u;
-        say(c, `Landed at ${sp.name}, pad ${hit.pad}`, 5);
+        if (c.dockSpire && c.dockSpire !== hit.pad) { c.dockSpire = hit.pad; say(c, `Down on pad ${hit.pad}, not the one given: ${sp.name} lets it go. The boarding tube is coming out to you`, 5); }
+        else say(c, c.dockSpire ? `Landed at ${sp.name}, pad ${hit.pad}. The boarding tube is coming out to you` : `Down on ${sp.name}'s pad ${hit.pad}, uncleared: request docking for the boarding tube`, 5);
+        c.tubeT = 0;
       }
     }
     return;
@@ -615,6 +617,16 @@ export function baseNear(scene, c, km = 8) {
 
 /** Ask the station (or a settlement on the ground below) for a pad. busy: pads someone else is using. */
 export function requestDocking(scene, c, busy = []) {
+  // an aerostat in a giant's air (aerostat.js): a pad on one of its arms, a sealed tube out to you once you're down
+  const sp = spireOf(scene);
+  if (sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id && v3.len(v3.sub(c.p, sp.P)) < 8) {
+    if (c.atSpire && c.dockSpire) return `Docked at ${sp.name}, pad ${c.atSpire}`;
+    if (c.mode !== 'normal' && c.mode !== 'landed') return 'Drop to normal space first';
+    if (c.atSpire) { c.dockSpire = c.atSpire; return `${sp.name}: you're down on pad ${c.atSpire}. Cleared: the boarding tube is coming out to you`; }
+    if (c.dockSpire) return `Already cleared for ${sp.name}, pad ${c.dockSpire}`;
+    c.dockSpire = 1 + Math.floor((scene.t * 3.7) % sp.pads.length);
+    return `${sp.name}: cleared for pad ${c.dockSpire}. Gear down and set down on it; the boarding tube comes out to you`;
+  }
   const base = baseNear(scene, c);
   if (base) {
     if (c.atBase) return `Landed at ${base.name}`;

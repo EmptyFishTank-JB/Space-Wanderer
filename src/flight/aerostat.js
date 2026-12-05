@@ -276,3 +276,39 @@ export function spireMesh() {
   for (let i = m0; i < out.length; i++) out[i].kind = 'lamp';
   return (meshCache = out);
 }
+
+// ───────── the boarding tube ─────────
+const tubeCache = new Map();
+/**
+ * The sealed boarding tube out to a ship on pad n, extended k (0..1) of its run: from where the pad's arm meets it,
+ * along over the deck toward the pad's middle, a ribbed pressure tube on a gantry, lit, its collar at the end (m, the
+ * spire's frame). From the deck to your ship's airlock, never out in the air.
+ */
+export function tubeMesh(n, k) {
+  const q = Math.round(Math.max(0, Math.min(1, k)) * 24), key = `${n}:${q}`;
+  if (tubeCache.has(key)) return tubeCache.get(key);
+  const out = [], pad = SPIRE_PADS[n - 1], P = SPIRE.pad;
+  const dir = v3.norm([pad.x, pad.y, 0]), side = [-dir[1], dir[0], 0];
+  const z = P.top + 4.5, r = 3.2, s0 = P.d - P.r * 0.92, s1 = s0 + (P.r * 0.62) * (q / 24);
+  const at = (s, a, rr = r) => v3.add(v3.mul(dir, s), [side[0] * Math.cos(a) * rr, side[1] * Math.cos(a) * rr, z + Math.sin(a) * rr]);
+  const segs = Math.max(1, Math.ceil(((s1 - s0) / (P.r * 0.62)) * 8));
+  for (let i = 0; i < segs; i++) {
+    const a0 = s0 + ((s1 - s0) * i) / segs, a1 = s0 + ((s1 - s0) * (i + 1)) / segs;
+    for (let j = 0; j < 8; j++) {
+      const t0 = (j / 8) * Math.PI * 2, t1 = ((j + 1) / 8) * Math.PI * 2, pts = [at(a0, t0), at(a1, t0), at(a1, t1), at(a0, t1)];
+      const mid = v3.add(v3.mul(dir, (a0 + a1) / 2), [0, 0, z]), cx = v3.mul(v3.add(v3.add(pts[0], pts[1]), v3.add(pts[2], pts[3])), 0.25);
+      out.push({ pts, n: v3.norm(v3.sub(cx, mid)), c: j === 2 ? [212, 176, 52] : i % 2 ? [176, 172, 165] : [198, 194, 186], kind: 'ext' });
+    }
+    // a rib, and a lamp along its top, every section
+    for (let j = 0; j < 8; j++) { const t0 = (j / 8) * Math.PI * 2, t1 = ((j + 1) / 8) * Math.PI * 2; out.push({ pts: [at(a1, t0, r + 0.5), at(a1 - 0.8, t0, r + 0.5), at(a1 - 0.8, t1, r + 0.5), at(a1, t1, r + 0.5)], n: null, c: [96, 98, 104], kind: 'ext' }); }
+    const L = at((a0 + a1) / 2, Math.PI / 2, r + 0.6);
+    out.push({ pts: [[L[0] - 0.6, L[1], L[2]], [L[0], L[1] - 0.6, L[2]], [L[0] + 0.6, L[1], L[2]], [L[0], L[1] + 0.6, L[2]]], n: null, c: [255, 196, 110], kind: 'lamp' });
+    // its gantry leg down to the deck
+    const g = v3.add(v3.mul(dir, (a0 + a1) / 2), [0, 0, 0]);
+    out.push({ pts: [[g[0] - side[0] * 0.8, g[1] - side[1] * 0.8, P.top], [g[0] + side[0] * 0.8, g[1] + side[1] * 0.8, P.top], [g[0] + side[0] * 0.8, g[1] + side[1] * 0.8, z - r], [g[0] - side[0] * 0.8, g[1] - side[1] * 0.8, z - r]], n: null, c: [58, 60, 66], kind: 'ext' });
+  }
+  // the collar at its end: a ring, green lit once it's on
+  for (let j = 0; j < 8; j++) { const t0 = (j / 8) * Math.PI * 2, t1 = ((j + 1) / 8) * Math.PI * 2; out.push({ pts: [at(s1, t0, r + 1), at(s1 + 0.6, t0, r + 1), at(s1 + 0.6, t1, r + 1), at(s1, t1, r + 1)], n: null, c: q >= 24 ? [90, 230, 140] : [255, 150, 60], kind: 'lamp' }); }
+  tubeCache.set(key, out);
+  return out;
+}
