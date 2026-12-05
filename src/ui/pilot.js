@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
-import { spireOf, spireWorld, SAGAN } from '../flight/aerostat.js';
+import { spireOf, spireWorld, spireMesh, SAGAN } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -507,6 +507,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (stv) return mk(`station:${stv.type}`, stationMesh(stv.type), stationFrame(stv, sc.t));
     const base = sc.bases.find((x) => x.id === id);
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
+    if (id.startsWith('spire:')) { const sp = spireOf(sc); if (sp) { const w = spireWorld(sc, sp); return mk('spire', spireMesh().filter((q) => !q.fine && q.tag !== 'far'), { f: w.f, r: w.r, u: w.u }); } }
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
