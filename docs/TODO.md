@@ -75,7 +75,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       powers-of-ten grid, Sol and the selected system exempt from culling, the grid 1 ly under a selected system.
 - [ ] Real star systems, added in passes (nearest and best known first): Alpha Centauri, Sirius, Barnard's Star,
       Wolf 359 ... then Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
-- [ ] Mavis 1102 in a system of its own: not Sol, not a well known star.
+- [x] Mavis 1102 in a system of its own: not Sol, not a well known star. *(so it is: the nearest settled generated
+      system to the start with a gas giant (`mavisAt`, src/space/authored.js). When the Milky Way comes, keep it to a
+      generated star, clear of the real ones.)*
 - [ ] Permits, as Elite has them: some systems need one to enter (Sol among them), earned or bought; the galaxy
       map shows which, and a jump without one is refused.
 - [ ] Careers start in one of a few chosen systems (not Sol): real or generated, settled, with plenty to do (a
