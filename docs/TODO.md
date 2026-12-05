@@ -97,8 +97,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] The hardpoint dots orange. *(done, untested)*
 - [x] Hardpoints out and in with X; a setting for whether the fire triggers put them out. *(done, untested)*
 - [x] A compass for flying near worlds (a heading tape along the top of the view, as Elite's). *(done, untested)*
-- [ ] The hardpoints' HUD when they're out, as Elite's: curved brackets either side of the reticle, the primary
-      group's weapons down one side and the secondary's down the other, each with its ammunition or charge.
+- [x] The hardpoints' HUD when they're out, as Elite's: curved brackets either side of the reticle, the primary
+      group's weapons down one side and the secondary's down the other, each with its ammunition or charge. *(done, untested)*
 - [ ] Hardpoints sized (small, medium, large, huge) and slots sized the same; a weapon fits a slot its size or
       bigger; more than one kind of weapon on a ship; weapons bought, sold and moved between slots at a station's
       outfitting.

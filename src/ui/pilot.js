@@ -2952,6 +2952,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (c.kind === 'ship') {
       const K = kitFitted(), A = c.ammo || {};
       o.kit = [isKinetic(c.weapon) && `${WEAPONS[c.weapon].short} ${c.mag ?? 0}`, K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
+      // the fire groups, for the hardpoints' brackets: the primary trigger's group down the left, the other's down the right
+      {
+        const kin = isKinetic(c.weapon), full = fullMag(c) || 1, cap = Math.max(0, Math.min(1, c.cap ?? 1)), nGuns = Math.max(1, gunPoints(c).length);
+        const guns = Array.from({ length: nGuns }, () => kin ? { k: (c.mag ?? 0) / full, txt: null, c: [255, 190, 110] } : { k: cap, txt: null });
+        guns[guns.length - 1].txt = kin ? String(c.mag ?? 0) : `${Math.round(cap * 100)}%`;
+        const mining = [{ k: cap, txt: 'MINE', c: [255, 190, 110] }];
+        o.hpGroups = (session.fireGroup || 0) === 1 ? [mining, guns] : [guns, mining];
+      }
       o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = c.mode !== 'normal' ? null : session.hardpoints ? (session.hpK >= 1 ? 'DEPLOYED' : 'DEPLOYING') : session.hpK > 0 ? 'RETRACTING' : null;
     }
     if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }

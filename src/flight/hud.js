@@ -971,6 +971,28 @@ export function drawHud(ctx, o) {
     if (reticleStyle === 'dot') { rect(ctx, [0, 0, 0], bx - 1, by - 1, 3, 3, 0.4); rect(ctx, GREEN, bx, by, 1, 1, 0.95); }
     else { rect(ctx, GREEN, bx - 5, by, 3, 1, 0.7); rect(ctx, GREEN, bx + 3, by, 3, 1, 0.7); rect(ctx, GREEN, bx, by - 5, 1, 3, 0.7); rect(ctx, GREEN, bx, by + 3, 1, 3, 0.7); }
   }
+  // the hardpoints out: curved brackets either side of the reticle, as Elite's: down the left the primary trigger's
+  // weapons, down the right the secondary's, each a stretch of the arc lit as far as its charge or its rounds go, the
+  // count beside its end; faint while they're coming out or going in
+  if (bs && o.hpGroups && o.hardpoints) {
+    const bx = Math.round(bs.x), by = Math.round(bs.y), R = 24, al = o.hardpoints === 'DEPLOYED' ? 1 : 0.45;
+    o.hpGroups.forEach((g, side) => {
+      const sgn = side ? 1 : -1, n = Math.max(1, g.length), span = 0.95, gap = 0.06, seg = (span - gap * (n - 1)) / n;
+      g.forEach((w, i) => {
+        const a0 = -span / 2 + i * (seg + gap), a1 = a0 + seg, steps = Math.max(4, Math.round(seg * R));
+        for (let k = 0; k <= steps; k++) {
+          const a = a0 + ((a1 - a0) * k) / steps, x = Math.round(bx + sgn * Math.cos(a) * R), y = Math.round(by + Math.sin(a) * R);
+          const lit = k / steps <= clamp01(w.k);
+          rect(ctx, [0, 0, 0], x - 1, y, 3, 1, 0.25 * al);
+          rect(ctx, lit ? (w.c || AMBER) : DIM, x, y, 1, 1, (lit ? 0.9 : 0.35) * al);
+        }
+        // the count, at its lower end, outside the arc
+        if (w.txt) { const a = a1, x = Math.round(bx + sgn * (Math.cos(a) * R + 3)), y = Math.round(by + Math.sin(a) * R - 2); text(ctx, w.txt, sgn > 0 ? x : x - textWidth(w.txt), y, w.c || AMBER, 0.75 * al); }
+      });
+      // a short cap at each end of the bracket
+      for (const a of [-span / 2 - 0.04, span / 2 + 0.04]) rect(ctx, DIM, Math.round(bx + sgn * Math.cos(a) * (R - 1)), Math.round(by + Math.sin(a) * (R - 1)), 1, 1, 0.6 * al);
+    });
+  }
   // where the ship is going: a ring with wings where its course leads, when that's off the nose (sliding, drifting)
   if (o.path) {
     const px0 = Math.round(o.path.x * UK), py0 = Math.round(o.path.y * UK), off = Math.hypot(px0 - aim.x, py0 - aim.y);
