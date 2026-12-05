@@ -624,6 +624,13 @@ forked bolt you know. You see it happen: the faint leader stepping out over a fe
 blazing down the struck path, then a few flickering re-strikes down the same channel. A bolt reaches down through the
 cloud, or a crawler webs out sideways across it; now and then there's only the flash, the channel hidden in cloud.
 
+**Thunder** follows, worked out from each bolt's own channel. The whole channel cracks at once, but each stretch of
+it is its own distance from you, and its sound reaches you at its own time: a stretch side-on to you arrives all
+together, the loud clap; one running away from you arrives a bit at a time, the long roll; the far end last. Sound
+is quick in Mavis 1102's hydrogen and helium air (about 900 m/s, near three times Earth's), so count the seconds
+from the flash and that's roughly the distance in km. The air takes the high notes first: a near bolt cracks before
+it rumbles, a far one only rumbles. Heard through the hull, duller.
+
 Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what it is, and target it.
 
 There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's

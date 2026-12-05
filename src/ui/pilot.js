@@ -4163,6 +4163,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
       lastMode = sh.mode;
     }
+    // thunder from the storm's bolts round you, each heard as its own channel lay (lightning.js)
+    if (renderer.thunder && renderer.thunder.length) { for (const th of renderer.thunder) sound.thunder(th, { inside: flying !== 'suit' }); renderer.thunder.length = 0; }
     // a boost, as it kicks in (yours, or the skiff's)
     if ((me.boosts || 0) > (me.boostsHeard || 0)) sound.play('boost');
     me.boostsHeard = me.boosts || 0;

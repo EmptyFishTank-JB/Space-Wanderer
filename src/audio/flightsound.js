@@ -84,6 +84,37 @@ export class FlightAudio {
     this.music.setMood(s.mood);
   }
 
+  /**
+   * Thunder (lightning.js's thunderOf): after its delay, the crack of the nearest stretch of channel (if it's near
+   * enough for the high notes to reach you), then the roll, loud where the channel lay side-on to you, its loudness
+   * following the channel's arrivals bin by bin, through a filter only as bright as the distance leaves it. Inside a
+   * hull, duller and quieter.
+   */
+  thunder(th, { inside = false } = {}) {
+    if (!this.ctx || !th || !th.bins || th.delay > 30) return;
+    const c = this.ctx, t = c.currentTime + th.delay, k = th.loud * (inside ? 0.55 : 0.8), lp = th.lp * (inside ? 0.45 : 1);
+    if (th.crack > 0.05) {
+      const s = c.createBufferSource(); s.buffer = this.N.white; const fl = filter(c, 'highpass', 900), g = gain(c, 0);
+      s.connect(fl).connect(g).connect(this.sfx);
+      g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(0.5 * k * th.crack, t + 0.004); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.25);
+      s.start(t, Math.random()); s.stop(t + 0.3);
+    }
+    // the roll: the arrivals, smoothed a little (the air blurs them), then a long tail
+    const n = th.bins.length, curve = new Float32Array(n + 1);
+    for (let i = 0; i < n; i++) curve[i] = 0.0001 + k * 1.2 * (0.25 * (th.bins[i - 1] || 0) + 0.5 * th.bins[i] + 0.25 * (th.bins[i + 1] || 0)) ** 0.7;
+    curve[n] = Math.max(0.0001, curve[n - 1] * 0.7, k * 0.25); // (the roll goes on after the channel's last arrival: echoes off the cloud)
+    const dur = Math.max(0.05, th.dur), tail = 2.5 + dur;
+    for (const [kind, f, q] of [['brown', lp, 0.7], ['pink', lp * 0.5, 0.9]]) {
+      const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true;
+      const fl = filter(c, 'lowpass', f, q), g = gain(c, 0);
+      s.connect(fl).connect(g).connect(this.sfx);
+      g.gain.setValueCurveAtTime(curve.map((v) => (kind === 'pink' ? v * 0.35 : v)), t, dur); // (nothing else may fall inside it)
+      g.gain.setTargetAtTime(0.0001, t + dur + 0.001, tail / 2.5);
+      fl.frequency.setValueAtTime(f, t); fl.frequency.exponentialRampToValueAtTime(Math.max(60, f * 0.4), t + dur + tail);
+      s.start(t, Math.random() * 2); s.stop(t + dur + tail + 0.1);
+    }
+  }
+
   /** A one-shot. k: loudness (0..1), for distance. */
   play(name, { k = 1, size = 60 } = {}) {
     if (!this.ctx || k <= 0.01) return;

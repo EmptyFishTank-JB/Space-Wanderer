@@ -126,3 +126,60 @@ export function boltPhase(age, life = { leader: 0.22, stroke: 0.08, after: 0.5 }
   const k = 1 - a / after, fl = Math.max(0, Math.sin(a * 46)) ** 3 * k;
   return { reach: 1, leader: 0.25 * k, stroke: 0.35 * k + 0.65 * fl, flash: 0.5 * fl };
 }
+
+// ───────── thunder: the bolt's own channel, heard ─────────
+//
+// A bolt heats its channel in an instant, all along it, and each stretch of the channel sends out its own crack. They
+// all start together, but they reach you at different times: each from its own distance, at the speed of sound. So
+// thunder is the channel's shape, heard: a stretch side-on to you arrives all at once, a loud clap; a stretch running
+// away from you arrives a bit at a time, the long roll; the far end last, the rumble dying away. And the air takes
+// the high notes first: a near bolt cracks like a whip, a far one only rumbles.
+
+/** The speed of sound in Mavis's air (km/s): hydrogen and helium at about 165 K carry it near three times as fast as Earth's. */
+export const SOUND_KMS = 0.9;
+const BIN_S = 0.02;
+
+/**
+ * Thunder from a bolt's channel segments, each { d (km from you), L (km long), w (1 the struck channel, less a branch) }:
+ * { delay (s, till the first of it arrives), bins (loudness, every 20 ms, from then on; its loudest 1), dur (s),
+ * crack (0..1: how much of the near crack is left), loud (0..1), lp (Hz: how high the notes that reach you go) }.
+ */
+export function thunderFrom(segs, c = SOUND_KMS) {
+  let dmin = Infinity, dmax = 0;
+  for (const s of segs) { dmin = Math.min(dmin, s.d); dmax = Math.max(dmax, s.d); }
+  const t0 = dmin / c, n = Math.max(1, Math.ceil((dmax - dmin) / c / BIN_S) + 1), bins = new Float32Array(n);
+  for (const s of segs) bins[Math.min(n - 1, Math.floor((s.d - dmin) / c / BIN_S))] += (s.w * s.L) / Math.max(0.2, s.d);
+  let mx = 0;
+  for (const b of bins) mx = Math.max(mx, b);
+  if (mx > 0) for (let i = 0; i < n; i++) bins[i] /= mx;
+  return { delay: t0, bins, dur: n * BIN_S, crack: Math.exp(-dmin / 1.2), loud: Math.min(1, 2.5 / Math.max(0.5, dmin)), lp: 140 + 3800 * Math.exp(-dmin / 1.8) };
+}
+
+/**
+ * A grown bolt's thunder, the bolt placed in the air round you: o: { distKm (to its middle), spanKm (its length, top to
+ * bottom or side to side), turn (rad: how far its plane is turned from facing you), seed }. Its cells laid out in its
+ * plane, each a little in front or behind (a real channel isn't flat).
+ */
+export function thunderOf(st, { distKm = 5, spanKm = 5, turn = 0.5, seed = 1 } = {}) {
+  const cell = spanKm / (st.mode === 'down' ? st.h : st.w), ct = Math.cos(turn), sn = Math.sin(turn);
+  const at = (q, i) => { const x = (q.ox - st.w / 2) * cell, y = (st.h / 2 - q.oy) * cell, dz = (hash01(seed, i) - 0.5) * cell * 3; return [x * ct, y, distKm + x * sn + dz]; };
+  const P = st.cells.map(at), segs = [];
+  for (let i = 1; i < st.cells.length; i++) {
+    const a = P[i], b = P[st.cells[i].parent], m = [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2];
+    segs.push({ d: Math.hypot(m[0], m[1], m[2]), L: Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), w: st.main && st.main.has(i) ? 1 : 0.22 });
+  }
+  return thunderFrom(segs.length ? segs : [{ d: distKm, L: 1, w: 1 }]);
+}
+/** Thunder from a flash whose channel stayed hidden in the cloud: a wandering channel of its own, out of sight. */
+export function hiddenThunder(seed, distKm = 9, spanKm = 6) {
+  const R = rng(seed), segs = [];
+  let p = [(R() - 0.5) * spanKm, spanKm / 2, distKm + (R() - 0.5) * 2];
+  const dir = [(R() - 0.5) * 0.8, -1, (R() - 0.5) * 1.2];
+  for (let i = 0; i < 60; i++) {
+    const L = spanKm / 60, q = [p[0] + (dir[0] + (R() - 0.5)) * L, p[1] + dir[1] * L, p[2] + (dir[2] + (R() - 0.5)) * L];
+    segs.push({ d: Math.hypot((p[0] + q[0]) / 2, (p[1] + q[1]) / 2, (p[2] + q[2]) / 2), L, w: 1 });
+    p = q;
+  }
+  return thunderFrom(segs);
+}
+const hash01 = (a, b) => { let t = Math.imul(a ^ 0x9e3779b9, 0x85ebca6b) ^ Math.imul(b + 0x632be5ab, 0xc2b2ae35); t ^= t >>> 15; t = Math.imul(t, 0x2c1b3c6d); t ^= t >>> 12; return (t >>> 0) / 4294967296; };

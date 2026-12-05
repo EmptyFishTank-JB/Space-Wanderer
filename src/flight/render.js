@@ -15,7 +15,7 @@ import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TE
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
 import { spireMesh, tubeMesh } from './aerostat.js';
-import { boltStart, boltGrow, boltPhase } from './lightning.js';
+import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -716,18 +716,22 @@ export class SpaceRenderer {
     this.bolts = (this.bolts || []).filter((q) => !q.over);
     if (this.bolts.length >= 2) return;
     const h = (k) => hash(tick, 300 + k, seed % 977), kind = h(0);
-    if (kind < 0.15) { this.bolts.push({ sheet: true, doneAt: t }); return; }
+    // (where it is in the air round you, for its thunder: how far, how long, how turned)
+    const snd = { distKm: 1.5 + 11 * h(6) ** 1.5, turn: (h(7) - 0.5) * 2.6, seed: tick * 7 + (seed % 977) };
+    this.thunder = this.thunder || [];
+    if (this.thunder.length > 8) this.thunder.splice(0, this.thunder.length - 8); // (nobody listening: not kept)
+    if (kind < 0.15) { this.bolts.push({ sheet: true, doneAt: t }); this.thunder.push(hiddenThunder(snd.seed, snd.distKm + 4)); return; }
     const crawl = kind < 0.45;
     const st = boltStart(crawl ? { w: 56, h: 24, eta: 1.0 + 0.8 * h(1), mode: 'crawl', seed: tick * 131 + seed, maxSteps: 260 } : { w: 32, h: 48, eta: 1.0 + 1.5 * h(1), mode: 'down', seed: tick * 131 + seed, maxSteps: 420 });
     const rw = crawl ? W * (0.6 + 0.3 * h(2)) : W * (0.2 + 0.22 * h(2)), rh = crawl ? H * (0.3 + 0.2 * h(3)) : H * (0.75 + 0.3 * h(3));
     const rx = (W - rw) * h(4), ry = crawl ? H * (0.05 + 0.4 * h(5)) : -H * 0.05;
-    this.bolts.push({ st, rx, ry, cw: rw / st.w, ch: rh / st.h, doneAt: null });
+    this.bolts.push({ st, rx, ry, cw: rw / st.w, ch: rh / st.h, doneAt: null, snd: { ...snd, spanKm: crawl ? 6 + 9 * h(8) : 3 + 5 * h(8) } });
   }
   /** Grow the bolts a little, each frame (their leaders stepping out), and how much they light the cloud now. */
   stepBolts(t) {
     let flash = 0;
     for (const q of this.bolts || []) {
-      if (q.st && !q.st.done) { boltGrow(q.st, 10); if (q.st.done) q.doneAt = t; q.ph = { leader: 0.32, stroke: 0, flash: 0.05 }; }
+      if (q.st && !q.st.done) { boltGrow(q.st, 10); if (q.st.done) { q.doneAt = t; this.thunder.push(thunderOf(q.st, q.snd)); } q.ph = { leader: 0.32, stroke: 0, flash: 0.05 }; }
       else { q.ph = boltPhase(t - q.doneAt, { leader: 0, stroke: q.sheet ? 0.1 : 0.08, after: q.sheet ? 0.35 : 0.5 }); if (!q.ph) q.over = true; }
       if (q.ph) flash = Math.max(flash, q.ph.flash);
     }
