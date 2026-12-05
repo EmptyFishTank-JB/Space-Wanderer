@@ -232,8 +232,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       blowing dust, with a spaceport set into it (a tower, a ship pad and a rover pad, a garage ramp). More to come.
 - [x] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
       missions too) and more, seen in supercruise and within some range in normal space. *(done, untested)*
-- [ ] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
-      the system. Surface detail later, with a specialized module.
+- [x] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
+      the system. Surface detail later, with a specialized module. *(done, untested: in a system no one lives in, a world's
+      in the Navigation list and on the system map once it's resolved, by the scanner or by coming within 30 radii
+      (200,000 km at least), which resolves it; a settled system's nav beacon has them all. The orrery still shows
+      everything.)*
 - [x] Constellations: faint lines and names on the sky while flying in a system. *(done, untested)*
 
 ### Graphics

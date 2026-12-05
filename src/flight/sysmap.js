@@ -90,12 +90,14 @@ export function paintStar(star, r, t) {
  * 1 for a moon's one station beside it, or 2 for each of a moon's several, down a branch of their own), host (the item it hangs off), landable, populated, faction, site (a settlement's) } and,
  * for the panels that read the old map's items, port, base (a settlement), moonOf.
  */
-export function systemTree(scene) {
+export function systemTree(scene, known = null) {
+  // (known(b): whether a world's been found yet: one not found isn't on the map; a port tells you its world)
+  const isKnown = (b) => !known || known(b) || stationsOf(scene).some((st) => st.host === b.id) || scene.bases.some((x) => x.bodyId === b.id);
   const items = [], cols = [];
   const star = { id: 'star', name: scene.star.name, kind: 'star', b: scene.star, col: 0, row: 0, side: 0 };
   cols.push({ kind: 'star', item: star, kids: [] });
   items.push(star);
-  const worlds = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star');
+  const worlds = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && isKnown(b));
   const belts = ((scene.sys && scene.sys.bodies) || []).filter((b) => b.kind === 'belt');
   const order = [...worlds.map((b) => ({ a: b.b.a, b })), ...belts.map((x) => ({ a: x.a, belt: x }))].sort((p, q) => p.a - q.a);
   const portsOn = (bodyId) => {
@@ -130,7 +132,7 @@ export function systemTree(scene) {
     const byD = (p, q) => p.d - q.d;
     const near = [
       ...it.own.filter((p) => p.kind !== 'settlement').map((p) => ({ p, d: v3.len(p.st.off) })).sort(byD),
-      ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })).sort(byD),
+      ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id && isKnown(m)).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })).sort(byD),
     ];
     let row = 0;
     for (const n of near) {
@@ -341,7 +343,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320, MW = W - 108;
   const { scene } = map, t = map.t || 0;
   rect(ctx, [2, 4, 8], 0, 0, W, H, 0.95);
-  const tree = map.tree || systemTree(scene), items = tree.items;
+  const tree = map.tree || systemTree(scene, map.known || null), items = tree.items;
   ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
   const sel = items[ui.sel];
   // the chart laid out first as a chart of its own (zoomed: ui.czoom spreads it and grows the worlds), then moved as the

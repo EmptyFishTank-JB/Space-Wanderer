@@ -608,7 +608,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const st of stationsOf(sc)) add(stationKey(sc, st), 'station');
     for (const b of sc.bases) add(b.id, 'settlement');
     for (const sp of aerostatsOf(sc)) add(`spire:${sp.id}`, 'settlement'); // (an aerostat: a port, listed with the settlements)
-    for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
+    for (const b of sc.bodies) if (knownBody(b)) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
     for (const n of session.scShips || []) if (v3.len(v3.sub(n.p, from)) < 6e6) add(n.id, 'ship');
     for (const f of session.fighters) add(f.id, f.role);
@@ -619,8 +619,32 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const z of session.zones || []) add(z.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
+  /**
+   * Whether a world in this system has been found: the star always; every world in a settled system (its nav beacon
+   * has them); elsewhere, one resolved (the full-spectrum scanner, or coming near it), or one with a port. A system
+   * no one lives in starts uncharted.
+   */
+  function knownBody(b) {
+    const sc = session.scene;
+    if (!b || b.kind === 'star') return true;
+    if (sc.station || (sc.stations && sc.stations.length) || sc.bases.length) return true;
+    const ch = chartOf(profile, session.systemId);
+    return !!(ch && ch.bodies && ch.bodies[b.id] >= 1);
+  }
+  /** Worlds found by coming near them: within 30 radii (or 200,000 km), resolved as the scanner would. */
+  function discoverStep() {
+    const sc = session.scene, c = session[flying] || session.ship;
+    if (!c || (sc.station || sc.bases.length) || session.t < (session.discoverAt || 0)) return;
+    session.discoverAt = session.t + 1;
+    const here = W(c).p;
+    for (const b of sc.bodies) {
+      if (b.kind === 'star' || knownBody(b)) continue;
+      if (v3.len(v3.sub(b.c, here)) < Math.max(30 * b.R, 2e5) && chart(profile, session.systemId, b.id, 1, scanOpts())) { comm('Scanner', `Found: ${b.name}, close enough to resolve. ${worldValue(b.type, 1, scanOpts()).toLocaleString('en-US')} cr of data`); save(); }
+    }
+  }
   /** Whether a thing can be targeted from here: a ship or a canister only within the sensors' reach (TARGET_KM). */
   function lockable(id, from = W(session[flying] || session.ship).p) {
+    if (session && session.scene.byId[id] && !knownBody(session.scene.byId[id])) return false; // (a world not found yet)
     if (!/^(npc|f|loot):/.test(id)) return true;
     const ti = targetInfo(id);
     return !!ti && !!ti.p && v3.len(v3.sub(ti.p, from)) <= TARGET_KM;
@@ -1712,6 +1736,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.zones = zonesIn(sc, session.seed, data.space);
     for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
     // and the system's points of interest: satellites, debris fields, escape pods, distress calls
+    discoverStep();
     session.pois = poisIn(sc, session.seed);
     for (const q of session.pois) sc.signals.push({ p: q.p, name: q.name });
     poiStep();
@@ -3336,7 +3361,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene, c = session[flying] || session.ship, w = W(c);
     const marks = missionsHere().map((m) => { const ns = nextStep(sc, m, portPoint); return ns && ns.p ? { p: ns.p } : null; }).filter(Boolean);
     const bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id));
-    return { scene: sc, ship: { p: w.p, f: w.f }, marks, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], charted: (chartOf(profile, sc.sys.id) || { bodies: {} }).bodies };
+    return { scene: sc, ship: { p: w.p, f: w.f }, marks, known: knownBody, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], charted: (chartOf(profile, sc.sys.id) || { bodies: {} }).bodies };
   }
   /**
    * A panel (laid out for 320×180) on the UI layer: centered in it, the world dimmed round it if it's one that fills
