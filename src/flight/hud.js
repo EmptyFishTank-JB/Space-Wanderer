@@ -881,7 +881,7 @@ export function drawHud(ctx, o) {
     if (si && si.hull < 3000) { const hs = `HULL ${Math.round(si.hull)} M`; box(ctx, W / 2 - textWidth(hs) / 2 - 3, 13, textWidth(hs) + 6, 9); text(ctx, hs, W / 2 - textWidth(hs) / 2, 15, si.hull < 300 ? AMBER : GREEN); }
   }
   if (o.pad) { const s = screenOf(cam, o.pad.p); const lab = `PAD ${o.pad.n}`; if (s.on) { brackets(ctx, s.x, s.y, Math.max(4, Math.min(40, (FOCAL * UK * 0.085) / s.z)), [120, 230, 255]); text(ctx, lab, s.x - textWidth(lab) / 2, s.y + 8, [120, 230, 255]); } else rimArrow(ctx, s.a, [120, 230, 255], lab); }
-  for (const mk of o.marks || []) { const s = screenOf(cam, mk.p); if (!s.on) continue; const x = Math.round(s.x), y = Math.round(s.y); for (const [dx, dy] of [[0, -3], [-3, 0], [3, 0], [0, 3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(ctx, [240, 170, 110], x + dx, y + dy, 0.9); text(ctx, mk.label.toUpperCase().slice(0, 20), x + 6, y - 2, [240, 170, 110], 0.8); }
+  for (const mk of o.marks || []) { const s = screenOf(cam, mk.p); if (!s.on || (o.hidden && o.hidden(mk.p))) continue; const x = Math.round(s.x), y = Math.round(s.y); for (const [dx, dy] of [[0, -3], [-3, 0], [3, 0], [0, 3], [-1, -2], [1, -2], [-2, -1], [2, -1], [-2, 1], [2, 1], [-1, 2], [1, 2]]) px(ctx, [240, 170, 110], x + dx, y + dy, 0.9); text(ctx, mk.label.toUpperCase().slice(0, 20), x + 6, y - 2, [240, 170, 110], 0.8); }
   // the jump: a diamond where the star is, green when you face it with the way clear, red with something in the way
   if (o.jump) {
     const s = screenOf(cam, v3.add(cam.p, v3.mul(o.jump.dir, 1e7))), col = o.jump.block ? RED : o.jump.aligned ? GREEN : AMBER;

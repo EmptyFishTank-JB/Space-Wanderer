@@ -246,6 +246,20 @@ export function groundUnder(scene, p) {
 }
 
 /** The nearest body's surface distance from a point, km (for supercruise's gravity-well limit). */
+/** The world (or star) standing between two points (km, world), if any: the first whose sphere the line from `from`
+ * to `to` passes through short of `to`. For hiding what's behind a world: ships, their markers, far stations. */
+export function occluder(scene, from, to) {
+  const d = v3.sub(to, from), L = v3.len(d);
+  if (L < 1e-9) return null;
+  const u = v3.mul(d, 1 / L);
+  for (const b of scene.bodies) {
+    const oc = v3.sub(b.c, from), t = v3.dot(oc, u);
+    if (t <= 0 || t - b.R >= L) continue; // (behind the eye, or past the point)
+    const miss = v3.len(v3.sub(oc, v3.mul(u, t)));
+    if (miss < b.R && v3.len(v3.sub(to, b.c)) > b.R * 1.0005 && v3.len(oc) > b.R) return b;
+  }
+  return null;
+}
 export function nearestSurface(scene, p) {
   let best = Infinity, body = null;
   for (const b of scene.bodies) { const d = v3.len(v3.sub(p, b.c)) - b.R; if (d < best) { best = d; body = b; } }

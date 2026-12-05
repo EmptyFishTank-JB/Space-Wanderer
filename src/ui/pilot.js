@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
-import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
+import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
@@ -2909,6 +2909,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function hudOpts(c, cam) {
     const sc = session.scene, cw = W(c).p;
     const o = { scene: sc, craft: c, cam, nose: W(c), t: session.t, craftWorld: cw, target: targetInfo(session.target), stick, prompts: [], blips: [], marks: [], comms: session.comms.slice(-6).map((m) => ({ ...m, age: session.t - m.t })) };
+    // what's behind a world from here: its marks hidden, the target's brackets in the far side's color
+    o.hidden = (p) => !!occluder(sc, cam.p, p);
+    if (o.target && !o.target.behind && o.target.kind !== 'planet' && o.target.kind !== 'moon' && o.target.kind !== 'star' && o.hidden(o.target.p)) o.target = { ...o.target, behind: true };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
     o.chase = session.views[c.kind] === 'chase'; // (the camera behind the craft: what reads off the nose is laid out round it)
     o.nightVision = !!session.nv;

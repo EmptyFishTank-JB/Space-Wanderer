@@ -13,7 +13,7 @@
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder, occluder } from './world3d.js';
 import { AERO_KINDS } from './aerostat.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
@@ -1368,6 +1368,7 @@ export class SpaceRenderer {
       // too far to see its shape: a point of light, if it's near enough to catch the eye
       if (m.mesh === 'base' || dm > 3e9) return;
       if (m.mesh === 'aerostat' && dm > 3e7) return;
+      if (occluder(o.scene, cam.p, m.p)) return; // (a point of light behind a world: hidden)
       const z = -v3.dot(d, cam.f);
       if (z <= 0) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
@@ -1851,6 +1852,7 @@ export class SpaceRenderer {
     const bent = this.lensBends(o, sh.p), see = bent ? (x, y) => this.lensed(x, y) : (x, y) => [[x, y, 1]];
     const xi = Math.floor(q.x), yi = Math.floor(q.y);
     if (!bent && xi >= 0 && yi >= 0 && xi < W && yi < H && this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return; // behind a world or the station
+    if (!bent && occluder(o.scene, cam.p, sh.p)) return; // (behind a world drawn too small or far to have filled the depth)
     const back = SpaceRenderer.project(cam, v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05))));
     let tx = 0, ty = 0;
     if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
