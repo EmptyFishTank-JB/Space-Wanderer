@@ -1,7 +1,7 @@
 // Browser renderer: owns the visible canvas, the 320×180 framebuffer and the
 // frame loop. Reads the live sim (never writes it), asks the director which
 // feed to show, and blits at the largest whole-number scale that fits.
-import { W, H, PPM, rect, setPictureWidth, W_BASE } from './gfx.js';
+import { W, H, PPM, rect, text, textWidth, setPictureWidth, W_BASE } from './gfx.js';
 import { Director, interestingRooms, EVA } from './director.js';
 import { spaceView } from './spaceview.js';
 import { TravelerTracker } from './actor.js';
@@ -138,24 +138,23 @@ export class TerrariumRenderer {
     }
     const fade = this.walk && this.walk.on ? 0 : this.director.fadeAmount(now);
     if (fade > 0) rect(this.fbx, [0, 0, 0], 0, 0, W, H, fade);
+    // the frames-a-second counter (the options): averaged over the last half second, small at the top middle, in the
+    // game's own pixel font: on the UI layer when there is one, else in the picture
+    const nowMs = performance.now();
+    this.fpsN = (this.fpsN || 0) + 1;
+    if (!this.fpsT || nowMs - this.fpsT > 500) { this.fps = this.fpsT ? (this.fpsN * 1000) / (nowMs - this.fpsT) : 0; this.fpsT = nowMs; this.fpsN = 0; }
+    if (UI.fpsShown() && this.fps) {
+      const onUi = this.walk && this.walk.on && this.uiDrawn, g2 = onUi ? this.uix : this.fbx, gw = onUi ? UI.UW : W;
+      const s = `${Math.round(this.fps)} FPS`, tw = textWidth(s), x = Math.round(gw / 2 - tw / 2);
+      rect(g2, [0, 0, 0], x - 2, 1, tw + 4, 8, 0.55);
+      text(g2, s, x, 2, this.fps >= 50 ? [127, 224, 160] : this.fps >= 30 ? [240, 192, 96] : [255, 106, 80]);
+    }
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     // the picture, with the film look: its colors split a little toward the edges, grain, dark corners (src/render/film.js)
     drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
-    // the frames-a-second counter (the options): averaged over the last half second, top middle, small
-    const nowMs = performance.now();
-    this.fpsN = (this.fpsN || 0) + 1;
-    if (!this.fpsT || nowMs - this.fpsT > 500) { this.fps = this.fpsT ? (this.fpsN * 1000) / (nowMs - this.fpsT) : 0; this.fpsT = nowMs; this.fpsN = 0; }
-    if (UI.fpsShown() && this.fps) {
-      const s = `${Math.round(this.fps)} FPS`, k = Math.max(1, Math.round(this.canvas.height / 360));
-      ctx.save(); ctx.font = `${10 * k}px ui-monospace, Menlo, Consolas, monospace`; ctx.textBaseline = 'top';
-      const w = ctx.measureText(s).width;
-      ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.fillRect(this.canvas.width / 2 - w / 2 - 4 * k, 2 * k, w + 8 * k, 13 * k);
-      ctx.fillStyle = this.fps >= 50 ? '#7fe0a0' : this.fps >= 30 ? '#f0c060' : '#ff6a50';
-      ctx.fillText(s, this.canvas.width / 2 - w / 2, 4 * k); ctx.restore();
-    }
     this.uiDrawn = false;
   }
 }

@@ -854,7 +854,13 @@ with the one meant filled (so the swapped letters never mislead), L R ZL ZR,
 − +. GENERIC: the same diamonds, by where the button sits, with L1 R1 L2 R2
 and SELECT START, for a pad whose letters are its maker's own.
 
-**FPS counter** (pause, Options): frames a second at the top of the screen, green, amber below 50, red below 30.
+**FPS counter** (pause, Options): frames a second, small at the top of the screen in the game's own pixel font;
+green, amber below 50, red below 30.
+
+**Version** (pause, Options): the latest commit on GitHub's main branch, asked of GitHub when you open the options
+(Enter on it asks again): its short hash, and below it how long ago and what it was. Any push shows here, whatever it
+changed. The page you're playing is what GitHub Pages last published, usually a minute or two behind it: reload once
+the hash changes.
 
 **Screen** (pause, Options): how the picture fills the screen. FIT (the default) makes it as big as fits, keeping its
 shape. PIXEL PERFECT keeps every pixel the same size, a whole number of the screen's pixels each, with black bars round

@@ -353,15 +353,35 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (pauseSel === 0) unpause();
       if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
       if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
-      if (pauseSel === 3) { flying = 'options'; optSel = 0; }
+      if (pauseSel === 3) { flying = 'options'; optSel = 0; fetchCommit(); }
       if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
       if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
   }
   // the options: the UI's size, invert Y on foot and flying
   let optSel = 0, optionBoxes = [], optDrag = false;
+  /**
+   * The game's version: the latest commit on the repository's main branch, asked of GitHub (once a session, again on
+   * Enter), whatever it changed, so a new push shows here as soon as it lands. Its short hash, and when and what.
+   */
+  const commitInfo = { text: '...', note: 'THE LATEST COMMIT ON GITHUB', at: 0 };
+  function fetchCommit(again = false) {
+    if (commitInfo.busy || (commitInfo.at && !again)) return;
+    commitInfo.busy = true; commitInfo.text = '...';
+    fetch('https://api.github.com/repos/EmptyFishTank-JB/space-wanderer/commits/main', { headers: { Accept: 'application/vnd.github+json' } })
+      .then((r) => (r.ok ? r.json() : Promise.reject(new Error(`HTTP ${r.status}`))))
+      .then((j) => {
+        const when = new Date(j.commit.committer.date), msg = String(j.commit.message).split('\n')[0];
+        const ago = Math.max(0, (Date.now() - when.getTime()) / 60000), agoS = ago < 60 ? `${Math.round(ago)} MIN AGO` : ago < 48 * 60 ? `${Math.round(ago / 60)} H AGO` : `${Math.round(ago / 1440)} DAYS AGO`;
+        commitInfo.text = String(j.sha).slice(0, 7).toUpperCase();
+        commitInfo.note = `${agoS}: ${msg}`.toUpperCase().slice(0, 52);
+        commitInfo.at = Date.now();
+      })
+      .catch(() => { commitInfo.text = 'OFFLINE'; commitInfo.note = 'GITHUB NOT REACHED: ENTER TO TRY AGAIN'; commitInfo.at = Date.now(); })
+      .finally(() => { commitInfo.busy = false; });
+  }
   function optionsKey(k) {
-    const N = 13;
+    const N = 14;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
@@ -378,6 +398,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (optSel === 8) { controls.invertLookX = !controls.invertLookX; saveControls(); }
       else if (optSel === 9) { controls.invertLookY = !controls.invertLookY; saveControls(); }
       else if (optSel === 11) setFpsShown(!fpsShown());
+      else if (optSel === 12) fetchCommit(true);
       else if (optSel === 10) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
@@ -4138,7 +4159,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, fps: fpsShown(), screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, fps: fpsShown(), version: commitInfo.text, versionNote: commitInfo.note, screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;
