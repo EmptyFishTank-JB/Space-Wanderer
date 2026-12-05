@@ -49,7 +49,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       path and the wheels agree.
 - [ ] The cab drawn in 3D through the lit cockpit pass (seat, wheel, console, canopy pillars), from the model's
       own eye point; the wheel turns with the steering.
-- [ ] The aft camera from the model's lens (now 0.30 m, the housing ~1.1–1.2 m up), on its own monitor.
+- [x] The aft camera from the model's lens (now 0.30 m, the housing ~1.1–1.2 m up), on its own monitor. *(done, untested)*
 - [ ] The suspension solver in the game: each wheel on its own ground; parked entry kneels, opens, boards,
       seals and rises.
 

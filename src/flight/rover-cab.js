@@ -3,7 +3,7 @@ import { text } from '../render/gfx.js';
 
 // (the Trailglass Beetle's: its driver's eye under the canopy, models.js beetleDrivingPosition; its rear camera housing)
 export const ROVER_EYE = [-0.64, 0, 2.61];
-export const ROVER_REAR_LENS = [-3.52, 0, .30];
+export const ROVER_REAR_LENS = [-3.52, 0, -.15]; // (about 1.15 m over the ground: the Beetle's origin rides 1.3 m up)
 export const ROVER_UTILITIES = {
   survey: 'Lift survey antenna',
   worklight: 'Roof work light',

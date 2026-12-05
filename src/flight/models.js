@@ -749,7 +749,7 @@ export function roverMesh(utility = 'survey', form = 'standard') {
     rail([x-.54,y*.84,-.19],[x-.18,y,z-.94],.065,alloy);
     beetleLamp(out,[x,y,z-.85],'headlights',.119);
   }
-  box(out, beetle ? [-3.56, -3.47] : [-3.24, -3.14], [-.12, .12], [.24, .35], dark, 'ext'); // rear camera housing
+  box(out, beetle ? [-3.56, -3.47] : [-3.24, -3.14], [-.12, .12], beetle ? [-.21, -.09] : [.24, .35], dark, 'ext'); // rear camera housing (the Beetle's 1.1-1.2 m over the ground: its origin rides 1.3 m up)
   if (beetle) {
     // Fixed utility hardpoint beside the aft canopy hinge, clear of the opening arc.
     rail([-1.09, 1.03, .30], [-1.09, 1.26, .81], .085, alloy);
