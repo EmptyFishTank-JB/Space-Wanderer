@@ -18,15 +18,22 @@ export const SPIRE_K = 2.5;
 const SPIRE0 = {
   env: { rx: 270, rz: 165, z: 560 }, // the lifting envelope: an oblate spheroid
   deck: { r: 98, z0: -12, z1: 22 }, // the ring deck with its promenade
-  tower: { r: 52, z0: -110, z1: 395 }, // the core, up to the envelope's foot
+  tower: { r: 52, z0: -110, z1: 318 }, // the core, up to its head (the envelope floats above it, on its cables)
   funnel: { r0: 40, r1: 12, z0: -110, z1: -420 }, // the intake, tapering down
   pad: { r: 58, d: 205, top: 6 }, // four round pads, each 205 m out on its arm, their tops 6 m up
 };
+/** Each pad's arm platform (in the drawing's units, out along the pad's direction): from the ring deck's wall to the pad's
+ * edge, its half width and depth; the tube head at its end (its length, half width, height). */
+const ARM0 = { r0: 96, r1: 149, hw: 14, depth: 8, len: 7, headW: 4.2, headH: 5 };
+/** The boarding tube: its radius and its height over the pad (m). */
+const TUBE = { r: 3.2, z: 4.5 };
 const PADS0 = [0, 1, 2, 3].map((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return { n: i + 1, x: Math.cos(a) * SPIRE0.pad.d, y: Math.sin(a) * SPIRE0.pad.d }; });
 const scaled = (o) => (typeof o === 'number' ? o * SPIRE_K : Object.fromEntries(Object.entries(o).map(([k, v]) => [k, scaled(v)])));
 /** The spire's shape as built (m), SPIRE_K times its drawing. */
 export const SPIRE = scaled(SPIRE0);
 export const SPIRE_PADS = PADS0.map((q) => ({ n: q.n, x: q.x * SPIRE_K, y: q.y * SPIRE_K }));
+/** The arm platforms, built (m). */
+export const SPIRE_ARM = scaled(ARM0);
 
 /** Mavis 1102's spire: its name, where on the world it stands (rad) and how high over the 1-bar level (km). */
 export const SAGAN = { id: 'sagan', name: 'Sagan Spire', lat: 0.42, lon: 2.35, altKm: 18 };
@@ -80,6 +87,18 @@ export function spireContact(sp, c, input) {
     const up = sp.u, vr = v3.dot(c.v, up);
     if (c.gear && -vr < 0.007 && v3.dot(c.u, up) > 0.82 && !(input && input.up > 0)) return { landed: true, pad: pad.n };
     if (vr < 0) knock([0, 0, 1]);
+    return null;
+  }
+  // the arms' platforms, flush with the pads: their tops walked on (not landed on), their tube heads solid
+  const A = SPIRE_ARM;
+  for (const pad of SPIRE_PADS) {
+    const dl = Math.hypot(pad.x, pad.y), ux = pad.x / dl, uy = pad.y / dl, u = x * ux + y * uy, v = -x * uy + y * ux;
+    if (u < A.r0 || u > A.r1 || Math.abs(v) > A.hw + hull) continue;
+    const top = u > A.r1 - A.len && Math.abs(v) < A.headW + hull ? S.pad.top + A.headH : S.pad.top, above = z - top;
+    if (above >= clear || above < -A.depth - clear - (top - S.pad.top)) continue;
+    if (above < -(top - S.pad.top) - A.depth * 0.5) { c.p = toW(x, y, S.pad.top - A.depth - clear); knock([0, 0, -1]); return null; } // (up into its underside)
+    c.p = toW(x, y, top + clear);
+    if (v3.dot(c.v, sp.u) < 0) knock([0, 0, 1]);
     return null;
   }
   // the ring deck, the core and the funnel: upright cylinders (the funnel tapering)
@@ -154,6 +173,7 @@ export function spireMesh() {
     const d = v3.norm(v3.sub(B, A)), s1 = v3.norm(v3.cross(d, Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), s2 = v3.cross(d, s1);
     for (const s of [s1, s2]) { const o = v3.mul(s, w / 2); push([v3.sub(A, o), v3.add(A, o), v3.add(B, o), v3.sub(B, o)], c, 'ext', null, null); }
   };
+  const box = (cx, cy, z0, sx, sy, sz, c) => { const p = (x, y, z) => [cx + x, cy + y, z]; const C = [cx, cy, z0 + sz / 2]; for (const q of [[p(-sx, -sy, z0), p(sx, -sy, z0), p(sx, -sy, z0 + sz), p(-sx, -sy, z0 + sz)], [p(sx, -sy, z0), p(sx, sy, z0), p(sx, sy, z0 + sz), p(sx, -sy, z0 + sz)], [p(sx, sy, z0), p(-sx, sy, z0), p(-sx, sy, z0 + sz), p(sx, sy, z0 + sz)], [p(-sx, sy, z0), p(-sx, -sy, z0), p(-sx, -sy, z0 + sz), p(-sx, sy, z0 + sz)], [p(-sx, -sy, z0 + sz), p(sx, -sy, z0 + sz), p(sx, sy, z0 + sz), p(-sx, sy, z0 + sz)]]) face(q, c, C); };
   const lamp = (p, c, s = 1.6, tag) => push([[p[0] - s, p[1], p[2]], [p[0], p[1] - s, p[2] + s * 0.4], [p[0] + s, p[1], p[2]], [p[0], p[1] + s, p[2] - s * 0.4]], c, 'lamp', tag, null);
 
   // ── the envelope: an oblate spheroid of panels, weathered off-white, rust running down its lower curve ──
@@ -184,18 +204,30 @@ export function spireMesh() {
   const spike = (base, tip, w, c) => { const d = v3.norm(v3.sub(tip, base)), s = v3.norm(v3.cross(d, [0, 0, 1].map((v, i) => (i === 0 ? 0.3 : v)))), t = v3.cross(d, s); for (let q = 0; q < 3; q++) { const a = (q / 3) * Math.PI * 2, b = ((q + 1) / 3) * Math.PI * 2, A = v3.add(base, v3.add(v3.mul(s, Math.cos(a) * w), v3.mul(t, Math.sin(a) * w))), B = v3.add(base, v3.add(v3.mul(s, Math.cos(b) * w), v3.mul(t, Math.sin(b) * w))); face([A, B, tip], c, base); } };
   small(() => { for (let k = 0; k < 12; k++) { const b = at(k * 3 + 1.5, NA - 3), tip = v3.add(b, v3.mul(v3.norm(v3.sub(b, [0, 0, E.z - 80])), 38)); spike(b, tip, 2.2, STEEL); }
   for (let k = 0; k < 20; k++) { const b = ring(E.rx + 2, E.z - 10, k + 0.25, 20), tip = [b[0] * 1.03, b[1] * 1.03, b[2] - 55]; spike(b, tip, 2, STEEL); } });
+  // on each of those rods, a little wind rotor: a hub and three blades, turning in the wind (each its own pace and way)
+  small(() => { for (let k = 0; k < 20; k++) {
+    const b = ring(E.rx + 2, E.z - 10, k + 0.25, 20), c = [b[0] * 1.015, b[1] * 1.015, b[2] - 26], w = (1.6 + hash(k, 5, 31) * 2.4) * (k % 3 ? 1 : -1);
+    const spin = { c, ax: [0, 0, 1], w };
+    for (let i = 0; i < 3; i++) {
+      const a = (i / 3) * Math.PI * 2 + k, d = [Math.cos(a), Math.sin(a), 0], sd = [-d[1], d[0], 0], tip = v3.add(c, v3.mul(d, 9)), root = v3.add(c, v3.mul(d, 1.2));
+      // (pitched a little, as a blade is)
+      const p0 = v3.add(root, v3.add(v3.mul(sd, 1.1), [0, 0, 0.4])), p1 = v3.add(tip, v3.add(v3.mul(sd, 0.7), [0, 0, 0.3])), p2 = v3.add(tip, v3.add(v3.mul(sd, -0.7), [0, 0, -0.3])), p3 = v3.add(root, v3.add(v3.mul(sd, -1.1), [0, 0, -0.4]));
+      out.push({ pts: [p0, p1, p2, p3], n: null, c: i === 0 ? YELLOW : WHITE2, kind: 'ext', fine: true, spin });
+    }
+    for (let i = 0; i < 6; i++) { const a = (i / 6) * Math.PI * 2, a2 = ((i + 1) / 6) * Math.PI * 2; face([[c[0] + Math.cos(a) * 1.4, c[1] + Math.sin(a) * 1.4, c[2] - 1.2], [c[0] + Math.cos(a2) * 1.4, c[1] + Math.sin(a2) * 1.4, c[2] - 1.2], [c[0] + Math.cos(a2) * 1.4, c[1] + Math.sin(a2) * 1.4, c[2] + 1.2], [c[0] + Math.cos(a) * 1.4, c[1] + Math.sin(a) * 1.4, c[2] + 1.2]], DARK, c); }
+  } });
 
   // ── the tension cables: from under the envelope down to the tower's collar, and from its rim to the ring deck ──
-  small(() => { for (let k = 0; k < 16; k++) {
-    beam(at(k * (NL / 16), 3, -1), ring(30, 300, k + 0.5, 16), 1.4, CABLE);
-    beam(ring(E.rx * 0.93, E.z - E.rz * 0.4, k + 0.2, 16), ring(SPIRE0.deck.r - 6, SPIRE0.deck.z1 + 2, k + 0.2, 16), 1.2, CABLE);
-  } });
+  // (the envelope isn't joined to the tower: the station hangs from it by these alone)
+  for (let k = 0; k < 24; k++) beam(at(k * (NL / 24), 3, -1), ring(29, 304, k + 0.5, 24), 1.4, CABLE);
+  for (let k = 0; k < 16; k++) beam(ring(E.rx * 0.93, E.z - E.rz * 0.4, k + 0.2, 16), ring(SPIRE0.deck.r - 6, SPIRE0.deck.z1 + 2, k + 0.2, 16), 1.2, CABLE);
+  small(() => { for (let k = 0; k < 24; k++) { const a = ring(29, 304, k + 0.5, 24); box(a[0], a[1], 300, 1.6, 1.6, 4, DARK); } }); // (their anchor shackles round the head)
 
   // ── the tower: its sections up from the deck, banded, windowed, piped ──
   const T = 28;
   const sec = (r0, z0, r1, z1, col) => band(r0, z0, r1, z1, T, col);
-  sec(18, 395, 18, 300, (k) => shade(STEEL, jit(k, 1, 9))); // the neck into the envelope
-  band(32, 300, 18, 312, T, DARK); disc(32, 300, T, DARK, false);
+  // its head: a capped drum, open to the sky between it and the envelope
+  band(32, 300, 30, 304, T, DARK); disc(30, 304, T, DARK, true);
   sec(32, 300, 32, 230, (k) => shade(WHITE2, jit(k, 2, 9)));
   band(33, 262, 33, 270, T, (k) => (k % 2 ? [255, 214, 150] : DARK), (k) => (k % 2 ? 'lamp' : 'ext')); // a lit window band
   band(44, 230, 32, 236, T, STEEL);
@@ -210,11 +242,11 @@ export function spireMesh() {
   sec(60, 60, 60, SPIRE0.deck.z1, (k) => shade(WHITE2, jit(k, 5, 9)));
   // pipes up its sides, and a few boxes of plant on it
   small(() => { for (let k = 0; k < 8; k++) { const a = ring(54, 0, k + 0.5, 8); beam([a[0], a[1], SPIRE0.deck.z1], [a[0] * 0.86, a[1] * 0.86, 228], 2.4, k % 2 ? STEEL : RUST); } });
-  const box = (cx, cy, z0, sx, sy, sz, c) => { const p = (x, y, z) => [cx + x, cy + y, z]; const C = [cx, cy, z0 + sz / 2]; for (const q of [[p(-sx, -sy, z0), p(sx, -sy, z0), p(sx, -sy, z0 + sz), p(-sx, -sy, z0 + sz)], [p(sx, -sy, z0), p(sx, sy, z0), p(sx, sy, z0 + sz), p(sx, -sy, z0 + sz)], [p(sx, sy, z0), p(-sx, sy, z0), p(-sx, sy, z0 + sz), p(sx, sy, z0 + sz)], [p(-sx, sy, z0), p(-sx, -sy, z0), p(-sx, -sy, z0 + sz), p(-sx, sy, z0 + sz)], [p(-sx, -sy, z0 + sz), p(sx, -sy, z0 + sz), p(sx, sy, z0 + sz), p(-sx, sy, z0 + sz)]]) face(q, c, C); };
-  for (let k = 0; k < 6; k++) { const a = ring(36, 0, k, 6); box(a[0], a[1], 312, 5, 5, 8 + (k % 3) * 4, k % 2 ? STEEL : WHITE2); }
+  for (let k = 0; k < 6; k++) { const a = ring(19, 0, k, 6); box(a[0], a[1], 304, 4, 4, 6 + (k % 3) * 3, k % 2 ? STEEL : WHITE2); }
   // antennas and a dish on the tower's head
-  beam([12, 0, 312], [12, 0, 360], 1.5, STEEL); beam([-10, 8, 312], [-10, 8, 345], 1.2, STEEL);
-  for (let k = 0; k < 8; k++) face([[ -16, -12, 330], [-16 + Math.cos((k / 8) * 6.283) * 8, -12, 330 + Math.sin((k / 8) * 6.283) * 8], [-16 + Math.cos(((k + 1) / 8) * 6.283) * 8, -12, 330 + Math.sin(((k + 1) / 8) * 6.283) * 8]], WHITE, [-16, -20, 330]);
+  beam([8, 0, 304], [8, 0, 350], 1.5, STEEL); beam([-6, 6, 304], [-6, 6, 336], 1.2, STEEL);
+  lamp([8, 0, 351], [255, 50, 40], 1.6, 'beacon');
+  for (let k = 0; k < 8; k++) face([[-12, -10, 322], [-12 + Math.cos((k / 8) * 6.283) * 7, -10, 322 + Math.sin((k / 8) * 6.283) * 7], [-12 + Math.cos(((k + 1) / 8) * 6.283) * 7, -10, 322 + Math.sin(((k + 1) / 8) * 6.283) * 7]], WHITE, [-12, -18, 322]);
 
   // ── the ring deck: its rim, the promenade's tall canted windows lit warm, its roof and floor ──
   const D = SPIRE0.deck;
@@ -268,6 +300,33 @@ export function spireMesh() {
       small(() => { for (let i = 0; i < 6; i++) { const a = v3.add(A0, v3.mul(v3.sub(B0, A0), i / 6)), b = v3.add(A0, v3.mul(v3.sub(B0, A0), (i + 1) / 6)); beam(top(a), bot(b), 1.5, DARK); beam(bot(a), top(b), 1.5, DARK); } });
     }
     beam(v3.add(v3.mul(dir, 64), [0, 0, -80]), [cx * 0.82, cy * 0.82, P.top - 16], 3.5, STEEL);
+    // the arm's platform: a plated deck on the girders, from the ring deck's wall out to the pad's edge, flush with the
+    // pad, where the structure branches out to it; railed, its edges lit; and at its end the tube head, where the
+    // boarding tube comes out of the arm to the ship on the pad
+    const A = ARM0, Q = (u, v, z) => [dir[0] * u + side[0] * v, dir[1] * u + side[1] * v, z], zt = P.top - 0.3, zb = P.top - A.depth;
+    const mid = Q((A.r0 + A.r1) / 2, 0, (zt + zb) / 2);
+    face([Q(A.r0, -A.hw, zt), Q(A.r1, -A.hw, zt), Q(A.r1, A.hw, zt), Q(A.r0, A.hw, zt)], DECK, mid);
+    for (let i = 0; i < 6; i++) { const u0 = A.r0 + ((A.r1 - A.r0) * i) / 6, u1 = A.r0 + ((A.r1 - A.r0) * (i + 1)) / 6; for (const s of [-1, 1]) face([Q(u0, s * A.hw, zt), Q(u1, s * A.hw, zt), Q(u1, s * A.hw, zb), Q(u0, s * A.hw, zb)], i % 2 ? WHITE2 : YELLOW, mid); }
+    face([Q(A.r0, -A.hw, zb), Q(A.r1, -A.hw, zb), Q(A.r1, A.hw, zb), Q(A.r0, A.hw, zb)], STEEL, mid);
+    face([Q(A.r1, -A.hw, zt), Q(A.r1, A.hw, zt), Q(A.r1, A.hw, zb), Q(A.r1, -A.hw, zb)], STEEL, mid);
+    // a walkway stripe down the middle, and the rails and lights along the edges
+    face([Q(A.r0, -1.2, zt + 0.08), Q(A.r1 - A.len, -1.2, zt + 0.08), Q(A.r1 - A.len, 1.2, zt + 0.08), Q(A.r0, 1.2, zt + 0.08)], YELLOW, Q((A.r0 + A.r1) / 2, 0, zt - 5));
+    small(() => { for (const s of [-1, 1]) {
+      beam(Q(A.r0, s * (A.hw - 0.4), zt + 1.6), Q(A.r1, s * (A.hw - 0.4), zt + 1.6), 0.4, STEEL);
+      for (let i = 0; i <= 8; i++) { const u = A.r0 + ((A.r1 - A.r0) * i) / 8; beam(Q(u, s * (A.hw - 0.4), zt), Q(u, s * (A.hw - 0.4), zt + 1.6), 0.3, STEEL); if (i % 2) lamp(Q(u, s * (A.hw + 0.3), zt - 1), i === 7 ? [255, 60, 40] : [255, 190, 90], 0.9); }
+    } });
+    // the tube head: a squat block at the platform's end, banded, a dark round port in its face toward the pad
+    const h0 = A.r1 - A.len, hw = A.headW, top = zt + A.headH, hc = Q((h0 + A.r1) / 2, 0, (zt + top) / 2);
+    face([Q(h0, -hw, top), Q(A.r1, -hw, top), Q(A.r1, hw, top), Q(h0, hw, top)], STEEL, hc);
+    for (const s of [-1, 1]) face([Q(h0, s * hw, zt), Q(A.r1, s * hw, zt), Q(A.r1, s * hw, top), Q(h0, s * hw, top)], WHITE, hc);
+    face([Q(h0, -hw, zt), Q(h0, hw, zt), Q(h0, hw, top), Q(h0, -hw, top)], WHITE2, hc);
+    face([Q(A.r1, -hw, zt), Q(A.r1, hw, zt), Q(A.r1, hw, top), Q(A.r1, -hw, top)], WHITE2, hc);
+    for (const s of [-1, 1]) face([Q(h0 - 0.05, s * hw * 1.002, top - 1.4), Q(A.r1 + 0.05, s * hw * 1.002, top - 1.4), Q(A.r1 + 0.05, s * hw * 1.002, top - 0.6), Q(h0 - 0.05, s * hw * 1.002, top - 0.6)], YELLOW, hc);
+    // (its port: an octagon, dark, a lit rim; the tube runs out of it)
+    const pc = Q(A.r1 + 0.06, 0, P.top + TUBE.z / SPIRE_K), pr = TUBE.r / SPIRE_K + 0.5;
+    for (let j = 0; j < 8; j++) { const t0 = (j / 8) * Math.PI * 2, t1 = ((j + 1) / 8) * Math.PI * 2, o = (t, rr) => v3.add(pc, [side[0] * Math.cos(t) * rr, side[1] * Math.cos(t) * rr, Math.sin(t) * rr]);
+      push([pc, o(t0, pr), o(t1, pr)], [30, 32, 36], 'ext', null, null); push([o(t0, pr), o(t0, pr + 0.4), o(t1, pr + 0.4), o(t1, pr)], [255, 190, 90], 'lamp', null, null); }
+    lamp(Q(A.r1 - 1, 0, top + 0.8), [255, 60, 40], 1, 'beacon');
   }
 
   // ── the tank ring under the deck: spheres, banded ──
@@ -287,7 +346,7 @@ export function spireMesh() {
   disc(F.r1, F.z1, 12, [255, 120, 50], false);
   for (let i = m0; i < out.length; i++) out[i].kind = 'lamp';
   // built SPIRE_K times its drawing
-  for (const p of out) p.pts = p.pts.map((v) => [v[0] * SPIRE_K, v[1] * SPIRE_K, v[2] * SPIRE_K]);
+  for (const p of out) { p.pts = p.pts.map((v) => [v[0] * SPIRE_K, v[1] * SPIRE_K, v[2] * SPIRE_K]); if (p.spin && !p.spin.done) { p.spin.c = v3.mul(p.spin.c, SPIRE_K); p.spin.done = true; } }
   return (meshCache = out);
 }
 
@@ -303,7 +362,7 @@ export function tubeMesh(n, k) {
   if (tubeCache.has(key)) return tubeCache.get(key);
   const out = [], pad = SPIRE_PADS[n - 1], P = SPIRE.pad;
   const dir = v3.norm([pad.x, pad.y, 0]), side = [-dir[1], dir[0], 0];
-  const z = P.top + 4.5, r = 3.2, s0 = P.d - P.r * 0.92, s1 = s0 + (P.r * 0.62) * (q / 24);
+  const z = P.top + TUBE.z, r = TUBE.r, s0 = SPIRE_ARM.r1, s1 = s0 + (P.r * 0.7) * (q / 24); // (out of the tube head's port)
   const at = (s, a, rr = r) => v3.add(v3.mul(dir, s), [side[0] * Math.cos(a) * rr, side[1] * Math.cos(a) * rr, z + Math.sin(a) * rr]);
   const segs = Math.max(1, Math.ceil(((s1 - s0) / (P.r * 0.62)) * 8));
   for (let i = 0; i < segs; i++) {

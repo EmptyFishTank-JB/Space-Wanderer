@@ -1418,6 +1418,7 @@ export class SpaceRenderer {
           const pose = wheelPoses.get(center);
           p = { ...p0, pts: p0.pts.map((v) => v3.add(center, pose(v3.sub(v, center)))), n: pose(p0.n) };
         }
+        if (p0.spin) { const S = p0.spin, ang = t * S.w; p = { ...p, pts: p.pts.map((v) => v3.add(S.c, rotate(v3.sub(v, S.c), S.ax, ang))) }; } // (a rotor, turning)
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
           const gp = poses[p0.grp] !== undefined ? poses[p0.grp] : (poses[p0.grp] = HB.groupPose(p0.grp, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));

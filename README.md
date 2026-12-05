@@ -590,9 +590,14 @@ The HUD shows:
 latitude north of the storm, holding station against the wind. It's the cloud spire of your concept, built in detail:
 - a ribbed, oblate lifting envelope, weathered off-white with rust running down it, hazard panels, two girder belts
   with running lights, lightning arrestors round its crown and hanging round its rim, a mast with a beacon;
-- tension cables down to an industrial tower banded in hazard yellow, its windows lit, pipes up its sides;
+- wind rotors on the rods hanging round its rim, small three-bladed ones, each turning at its own pace;
+- the envelope isn't joined to the tower: the station hangs from it by its tension cables alone, open sky between the
+  envelope and the tower's capped head (you can fly through the gap);
+- an industrial tower banded in hazard yellow, its windows lit, pipes up its sides;
 - a ring deck at its middle, the promenade's two rows of lit panes in its canted wall;
-- four round pads on trussed arms, each with its touchdown ring, cross and rim lights;
+- four round pads on trussed arms, each with its touchdown ring, cross and rim lights; on each arm a plated platform
+  from the ring deck out to the pad, flush with it, railed and lit, with the tube head at its end that the boarding
+  tube runs out of;
 - a ring of gas tanks under the deck, and a ribbed intake funnel reaching down toward the storm bands, glowing in its
   mouth.
 Its small parts (cables, ribs, panes, lamps, bracing) draw within 4 km. It's marked on the HUD from anywhere near
