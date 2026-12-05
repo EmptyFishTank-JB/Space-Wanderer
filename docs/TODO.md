@@ -88,6 +88,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] Ridged spines and stamped craters in the height function, the craters the texture draws; a shared slope;
       seeded by system and body.
 - [ ] The six-wheel chassis as data: counter-steering, grip by gravity, a slope limit, each wheel on its own ground.
+      *(counter-steering, grip by gravity and the slope limit (34°) done, untested; each wheel on its own ground is the
+      suspension solver's, above)*
 - [x] The rover rolls and pitches in the air (thrusters), the player leveling it before touchdown. *(done, untested)*
 - [ ] The wave scanner on the rover's dash, with directional sound.
 

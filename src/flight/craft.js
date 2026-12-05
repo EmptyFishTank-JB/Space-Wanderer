@@ -710,10 +710,13 @@ export const roverSysK = (pips) => 0.5 + 0.125 * (pips || [4, 4, 4])[0];
  */
 /** The rover in the air: how fast it rolls and pitches on its thrusters (rad/s), and how far off level it can come down (deg). */
 const AIR_RATE = 1.1, LAND_TILT = 22;
+/** The steepest slope the rover's wheels will climb (deg). */
+export const SLOPE_MAX = 34;
 function drive(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body) return;
-  const S = c.spec, g = body.g || 1.6, engK = roverEngK(c.pips), vmax = S.vmax * engK, accel = S.accel * engK;
+  // grip by gravity: on a light world the wheels hold the ground less, so it speeds up and stops slower
+  const S = c.spec, g = body.g || 1.6, grip = Math.min(1, 0.35 + 0.65 * Math.sqrt(g / 9.81)), engK = roverEngK(c.pips), vmax = S.vmax * engK, accel = S.accel * engK * grip;
   const n0 = v3.norm(c.p), air = (c.hop || 0) > 0;
   // the thrusters
   c.jet = Math.min(1, c.jet ?? 1);
@@ -738,6 +741,9 @@ function drive(scene, c, input, dt) {
       const brake = input.brake ? 4 : goal === 0 ? 1.5 : 1;
       c.speedRover += Math.sign(goal - v) * Math.min(Math.abs(goal - v), accel * dt * brake);
     }
+    // the slope: past SLOPE_MAX it won't climb (it slides back, slowly); downhill, it runs on a little
+    const grade = Math.asin(Math.max(-1, Math.min(1, v3.dot(c.f, n0)))) * Math.sign(c.speedRover || 1) * 180 / Math.PI;
+    if (grade > SLOPE_MAX && Math.abs(c.speedRover) > 0) { c.speedRover -= Math.sign(c.speedRover) * Math.min(Math.abs(c.speedRover) + 0.0005, g * 0.0004 * dt * 10); if (!c.msgT || c.msgT < 0.2) say(c, `Too steep: ${Math.round(grade)}°, more than the wheels will climb`, 1.6); }
     c.yawRate = input.yaw * S.turn * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1);
     turn(c, n0, c.yawRate * dt);
   }
