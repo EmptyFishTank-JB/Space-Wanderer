@@ -1,0 +1,278 @@
+// The Cloud Spire: an aerostat station hanging in a giant's air like a deep-sea buoy, from the user's concept (and
+// docs/concepts/stations/aerostat-tower*.jpg). A great ribbed, oblate lifting envelope with lightning arrestors round
+// it; tension cables down to an industrial tower banded in hazard yellow; at its middle a ring deck with its windows
+// (the promenade), four round pads on trussed arms out from it, a ring of gas tanks under it, and a tapered intake
+// funnel reaching down into the storm bands to draw off their volatiles.
+//
+// Sagan Spire, over Mavis 1102: named for Carl Sagan, who with Edwin Salpeter imagined life floating in a giant's
+// clouds. It holds station (its fans against the wind) high in the air over the cloud tops, so it's fixed to the
+// world's turning frame: where a ship flying near it is, its pads stand still under it.
+//
+// Its model is in meters, x fore, y starboard, z up from the pads' deck; its place in km, body-fixed. Pure.
+import { v3, atLatLon, rotate } from './world3d.js';
+import { hash } from '../render/gfx.js';
+
+/** The spire's shape (m): what's solid, and where the pads are. */
+export const SPIRE = {
+  env: { rx: 270, rz: 165, z: 560 }, // the lifting envelope: an oblate spheroid
+  deck: { r: 98, z0: -12, z1: 22 }, // the ring deck with its promenade
+  tower: { r: 52, z0: -110, z1: 395 }, // the core, up to the envelope's foot
+  funnel: { r0: 40, r1: 12, z0: -110, z1: -420 }, // the intake, tapering down
+  pad: { r: 58, d: 205, top: 6 }, // four round pads, each 205 m out on its arm, their tops 6 m up
+};
+export const SPIRE_PADS = [0, 1, 2, 3].map((i) => { const a = Math.PI / 4 + (i * Math.PI) / 2; return { n: i + 1, x: Math.cos(a) * SPIRE.pad.d, y: Math.sin(a) * SPIRE.pad.d }; });
+
+/** Mavis 1102's spire: its name, where on the world it stands (rad) and how high over the 1-bar level (km). */
+export const SAGAN = { id: 'sagan', name: 'Sagan Spire', lat: 0.42, lon: 2.35, altKm: 18 };
+
+/**
+ * The spire in a scene, if its world is there: { name, body, P (its middle, body-fixed km), f, r, u (body-fixed),
+ * pads: [{ n, P (each pad's top, body-fixed km) }] }; its world place with at(scene) as { p, f, r, u }.
+ */
+export function spireOf(scene) {
+  if (scene._spire !== undefined) return scene._spire;
+  const body = scene.bodies.find((b) => b.b && b.b.authored === 'mavis');
+  if (!body) return (scene._spire = null);
+  const n = atLatLon(body, SAGAN.lat, SAGAN.lon), ax = body.basis[2];
+  const north = v3.norm(v3.sub(ax, v3.mul(n, v3.dot(ax, n)))), f = north, r = v3.norm(v3.cross(n, f)), u = n;
+  const P = v3.mul(n, body.R + SAGAN.altKm);
+  const L = (x, y, z) => v3.add(P, v3.add(v3.add(v3.mul(f, x / 1000), v3.mul(r, y / 1000)), v3.mul(u, z / 1000)));
+  const pads = SPIRE_PADS.map((q) => ({ n: q.n, P: L(q.x, q.y, SPIRE.pad.top) }));
+  return (scene._spire = { ...SAGAN, body, P, f, r, u, L, pads });
+}
+/** Where the spire is in the world now: its middle (km) and its axes, turned with its world. */
+export function spireWorld(scene, sp) {
+  const b = sp.body, w = (v) => rotate(v, b.axis, b.spin);
+  return { p: v3.add(b.c, w(sp.P)), f: w(sp.f), r: w(sp.r), u: w(sp.u) };
+}
+
+/**
+ * A craft near the spire (in its world's turning frame): kept out of what's solid, set down on a pad. The tower, the
+ * ring deck, the funnel and the envelope push it back out (hard, a knock to the hull); a pad's top is ground: come
+ * down on it gear down, slow and level, and the ship lands. Returns 'landed' with the pad, or null.
+ */
+export function spireContact(sp, c, input) {
+  const d = v3.sub(c.p, sp.P), x = v3.dot(d, sp.f) * 1000, y = v3.dot(d, sp.r) * 1000, z = v3.dot(d, sp.u) * 1000;
+  if (x * x + y * y > 700 * 700 || z < -500 || z > 800) return null; // (nowhere near it)
+  const toW = (lx, ly, lz) => v3.add(sp.P, v3.add(v3.add(v3.mul(sp.f, lx / 1000), v3.mul(sp.r, ly / 1000)), v3.mul(sp.u, lz / 1000)));
+  const knock = (nrm) => {
+    // pushed out along nrm (local), its speed into the surface taken away; a knock if it came in hard
+    const nw = v3.norm(v3.add(v3.add(v3.mul(sp.f, nrm[0]), v3.mul(sp.r, nrm[1])), v3.mul(sp.u, nrm[2])));
+    const vin = v3.dot(c.v, nw);
+    if (vin < 0) { c.v = v3.sub(c.v, v3.mul(nw, vin * 1.3)); c.impact = Math.max(c.impact || 0, -vin * 1000 * 0.8); c.shake = 0.4; }
+  };
+  const rr = Math.hypot(x, y), S = SPIRE, clear = (c.spec.clear || 0.003) * 1000, hull = Math.max(4, clear);
+  // the pads: their tops ground, their rims and undersides solid
+  for (const pad of SPIRE_PADS) {
+    const dx = x - pad.x, dy = y - pad.y, dr = Math.hypot(dx, dy);
+    if (dr > S.pad.r) continue;
+    const above = z - S.pad.top;
+    if (above >= clear || above < -14 - clear) continue;
+    if (above < -7) { c.p = toW(x, y, S.pad.top - 14 - clear); knock([0, 0, -1]); return null; } // (up into its underside)
+    c.p = toW(x, y, S.pad.top + clear);
+    const up = sp.u, vr = v3.dot(c.v, up);
+    if (c.gear && -vr < 0.007 && v3.dot(c.u, up) > 0.82 && !(input && input.up > 0)) return { landed: true, pad: pad.n };
+    if (vr < 0) knock([0, 0, 1]);
+    return null;
+  }
+  // the ring deck, the core and the funnel: upright cylinders (the funnel tapering)
+  const solid = (r0, z0, z1) => z > z0 - hull && z < z1 + hull && rr < r0 + hull;
+  let R0 = 0;
+  if (solid(S.deck.r, S.deck.z0, S.deck.z1)) R0 = S.deck.r;
+  else if (solid(S.tower.r, S.tower.z0, S.tower.z1)) R0 = S.tower.r;
+  else if (z < S.funnel.z0 && z > S.funnel.z1 - hull) { const k = (S.funnel.z0 - z) / (S.funnel.z0 - S.funnel.z1); R0 = S.funnel.r0 + (S.funnel.r1 - S.funnel.r0) * Math.min(1, k); if (rr > R0 + hull) R0 = 0; }
+  if (R0 && rr > 1e-3) { const k = (R0 + hull) / rr; c.p = toW(x * k, y * k, z); knock([x / rr, y / rr, 0]); return null; }
+  // the envelope
+  const E = S.env, ex = rr / (E.rx + hull), ez = (z - E.z) / (E.rz + hull), e2 = ex * ex + ez * ez;
+  if (e2 < 1 && e2 > 1e-6) {
+    const k = 1 / Math.sqrt(e2), nx = (x / (E.rx * E.rx)), ny = (y / (E.rx * E.rx)), nz = ((z - E.z) / (E.rz * E.rz)), nl = Math.hypot(nx, ny, nz) || 1;
+    c.p = toW(x * k, y * k, E.z + (z - E.z) * k); knock([nx / nl, ny / nl, nz / nl]);
+  }
+  return null;
+}
+
+// ───────── its model ─────────
+let meshCache = null;
+const WHITE = [198, 194, 186], WHITE2 = [176, 172, 165], RIB = [118, 118, 116], STEEL = [96, 98, 104], DARK = [58, 60, 66];
+const YELLOW = [212, 176, 52], RUST = [128, 92, 70], DECK = [70, 72, 78], CABLE = [52, 54, 58];
+const shade = (c, k) => [c[0] * k, c[1] * k, c[2] * k];
+const jit = (i, j, s, k = 0.08) => 1 + (hash(i, j, s) - 0.5) * k;
+
+/**
+ * The spire's polygons ({ pts, n, c, kind, tag }, in m). Detailed rather than blocky: the envelope's panels and ribs,
+ * its belts and arrestors; the cables; the tower's sections, bands, windows and pipes; the ring deck's promenade
+ * glazing; the pads with their markings, rims, lights and trussed arms; the tank ring; the funnel's ribs and rings.
+ */
+export function spireMesh() {
+  if (meshCache) return meshCache;
+  const out = [];
+  let fine = false; // (the small parts, drawn only near: fine(() => ...))
+  const small = (f) => { fine = true; f(); fine = false; };
+  const push = (pts, c, kind = 'ext', tag, n) => {
+    if (n === undefined) {
+      const a = pts[0], b = pts[1], cc = pts[2], nn = v3.cross(v3.sub(b, a), v3.sub(cc, a)), l = v3.len(nn);
+      n = l > 1e-9 ? v3.mul(nn, 1 / l) : null;
+    }
+    out.push({ pts, n, c, kind, ...(tag ? { tag } : {}), ...(fine ? { fine: true } : {}) });
+  };
+  // a face whose normal points away from `from` (a point inside): turned the right way whichever order it came in
+  const face = (pts, c, from, kind, tag) => {
+    const a = pts[0], b = pts[1], cc = pts[2], nn = v3.norm(v3.cross(v3.sub(b, a), v3.sub(cc, a)));
+    const mid = pts.reduce((s, p) => v3.add(s, v3.mul(p, 1 / pts.length)), [0, 0, 0]);
+    if (v3.dot(nn, v3.sub(mid, from)) < 0) { pts = pts.slice().reverse(); push(pts, c, kind, tag, v3.mul(nn, -1)); }
+    else push(pts, c, kind, tag, nn);
+  };
+  const ring = (r, z, k, N) => [Math.cos((k / N) * Math.PI * 2) * r, Math.sin((k / N) * Math.PI * 2) * r, z];
+  // a band of a surface of revolution between two rings (r0, z0) and (r1, z1), N sides, colored by side
+  const band = (r0, z0, r1, z1, N, col, kind = 'ext', tag) => {
+    for (let k = 0; k < N; k++) {
+      const c = typeof col === 'function' ? col(k) : col;
+      if (!c) continue;
+      face([ring(r0, z0, k, N), ring(r0, z0, k + 1, N), ring(r1, z1, k + 1, N), ring(r1, z1, k, N)], c, [0, 0, (z0 + z1) / 2], typeof kind === 'function' ? kind(k) : kind, tag);
+    }
+  };
+  const disc = (r, z, N, c, up, tag, cx = 0, cy = 0) => {
+    for (let k = 0; k < N; k++) {
+      const a = ring(r, z, k, N), b = ring(r, z, k + 1, N);
+      const pts = [[cx, cy, z], [cx + a[0], cy + a[1], z], [cx + b[0], cy + b[1], z]];
+      push(up ? pts : pts.reverse(), c, 'ext', tag, [0, 0, up ? 1 : -1]);
+    }
+  };
+  // a beam between two points, w wide (m): two crossed flat strips, seen from any side
+  const beam = (A, B, w, c) => {
+    const d = v3.norm(v3.sub(B, A)), s1 = v3.norm(v3.cross(d, Math.abs(d[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), s2 = v3.cross(d, s1);
+    for (const s of [s1, s2]) { const o = v3.mul(s, w / 2); push([v3.sub(A, o), v3.add(A, o), v3.add(B, o), v3.sub(B, o)], c, 'ext', null, null); }
+  };
+  const lamp = (p, c, s = 1.6, tag) => push([[p[0] - s, p[1], p[2]], [p[0], p[1] - s, p[2] + s * 0.4], [p[0] + s, p[1], p[2]], [p[0], p[1] + s, p[2] - s * 0.4]], c, 'lamp', tag, null);
+
+  // ── the envelope: an oblate spheroid of panels, weathered off-white, rust running down its lower curve ──
+  const E = SPIRE.env, NL = 36, NA = 16;
+  const at = (k, j, lift = 0) => { const th = -Math.PI / 2 + (j / NA) * Math.PI, rr = (E.rx + lift) * Math.cos(th); return [Math.cos((k / NL) * Math.PI * 2) * rr, Math.sin((k / NL) * Math.PI * 2) * rr, E.z + (E.rz + lift) * Math.sin(th)]; };
+  for (let j = 0; j < NA; j++) for (let k = 0; k < NL; k++) {
+    let c = shade((k + j) % 2 ? WHITE : WHITE2, jit(k, j, 3));
+    if (j >= 6 && j <= 7 && (k % 9 === 2 || k % 9 === 3)) c = shade(YELLOW, jit(k, j, 4)); // hazard panels
+    if (j < 5 && hash(k, j, 7) < 0.3) c = v3.add(v3.mul(c, 0.55), v3.mul(RUST, 0.45)); // streaks under it
+    face([at(k, j), at(k + 1, j), at(k + 1, j + 1), at(k, j + 1)], c, [0, 0, E.z]);
+  }
+  // its ribs: raised meridians, every third panel line
+  small(() => { for (let k = 0; k < NL; k += 3) for (let j = 1; j < NA - 1; j++) {
+    const a0 = at(k, j, 2.5), a1 = at(k, j + 1, 2.5), t0 = at(k + 0.12, j, 2.5), t1 = at(k + 0.12, j + 1, 2.5);
+    face([a0, t0, t1, a1], RIB, [0, 0, E.z]);
+  } });
+  // two belts round it: the equator's girder and a lower one, with their running lights
+  for (const [th, hgt] of [[0, 14], [-0.48, 9]]) {
+    const r0 = E.rx * Math.cos(th) + 3, z0 = E.z + E.rz * Math.sin(th);
+    band(r0, z0 - hgt / 2, r0, z0 + hgt / 2, 48, (k) => (k % 2 ? STEEL : DARK));
+    small(() => { for (let k = 0; k < 24; k++) lamp(ring(r0 + 1, z0, k + 0.5, 24), k % 6 === 0 ? [255, 60, 40] : [255, 190, 90], 1.8, k % 6 === 0 ? 'beacon' : null); });
+  }
+  // the crown: a cap ring and a mast with its beacon; lightning arrestors round the top and hanging round the rim
+  band(40, E.z + E.rz - 2, 30, E.z + E.rz + 10, 16, STEEL);
+  disc(30, E.z + E.rz + 10, 16, DARK, true);
+  beam([0, 0, E.z + E.rz + 10], [0, 0, E.z + E.rz + 70], 3, STEEL);
+  lamp([0, 0, E.z + E.rz + 72], [255, 50, 40], 3, 'beacon');
+  const spike = (base, tip, w, c) => { const d = v3.norm(v3.sub(tip, base)), s = v3.norm(v3.cross(d, [0, 0, 1].map((v, i) => (i === 0 ? 0.3 : v)))), t = v3.cross(d, s); for (let q = 0; q < 3; q++) { const a = (q / 3) * Math.PI * 2, b = ((q + 1) / 3) * Math.PI * 2, A = v3.add(base, v3.add(v3.mul(s, Math.cos(a) * w), v3.mul(t, Math.sin(a) * w))), B = v3.add(base, v3.add(v3.mul(s, Math.cos(b) * w), v3.mul(t, Math.sin(b) * w))); face([A, B, tip], c, base); } };
+  small(() => { for (let k = 0; k < 12; k++) { const b = at(k * 3 + 1.5, NA - 3), tip = v3.add(b, v3.mul(v3.norm(v3.sub(b, [0, 0, E.z - 80])), 38)); spike(b, tip, 2.2, STEEL); }
+  for (let k = 0; k < 20; k++) { const b = ring(E.rx + 2, E.z - 10, k + 0.25, 20), tip = [b[0] * 1.03, b[1] * 1.03, b[2] - 55]; spike(b, tip, 2, STEEL); } });
+
+  // ── the tension cables: from under the envelope down to the tower's collar, and from its rim to the ring deck ──
+  small(() => { for (let k = 0; k < 16; k++) {
+    beam(at(k * (NL / 16), 3, -1), ring(30, 300, k + 0.5, 16), 1.4, CABLE);
+    beam(ring(E.rx * 0.93, E.z - E.rz * 0.4, k + 0.2, 16), ring(SPIRE.deck.r - 6, SPIRE.deck.z1 + 2, k + 0.2, 16), 1.2, CABLE);
+  } });
+
+  // ── the tower: its sections up from the deck, banded, windowed, piped ──
+  const T = 28;
+  const sec = (r0, z0, r1, z1, col) => band(r0, z0, r1, z1, T, col);
+  sec(18, 395, 18, 300, (k) => shade(STEEL, jit(k, 1, 9))); // the neck into the envelope
+  band(32, 300, 18, 312, T, DARK); disc(32, 300, T, DARK, false);
+  sec(32, 300, 32, 230, (k) => shade(WHITE2, jit(k, 2, 9)));
+  band(33, 262, 33, 270, T, (k) => (k % 2 ? [255, 214, 150] : DARK), (k) => (k % 2 ? 'lamp' : 'ext')); // a lit window band
+  band(44, 230, 32, 236, T, STEEL);
+  sec(44, 230, 44, 150, (k) => shade(k % 7 === 3 ? WHITE2 : WHITE, jit(k, 3, 9)));
+  band(45, 196, 45, 206, T, (k) => (k % 2 ? YELLOW : shade(YELLOW, 0.6))); // the hazard band, chevroned
+  band(45, 168, 45, 174, T, (k) => (k % 3 ? [255, 214, 150] : DARK), (k) => (k % 3 ? 'lamp' : 'ext'));
+  band(52, 150, 44, 158, T, STEEL);
+  sec(52, 150, 52, 60, (k) => shade(WHITE, jit(k, 4, 9)));
+  band(53, 96, 53, 104, T, YELLOW);
+  band(53, 120, 53, 126, T, (k) => (k % 2 ? [255, 214, 150] : DARK), (k) => (k % 2 ? 'lamp' : 'ext'));
+  band(60, 60, 52, 66, T, STEEL);
+  sec(60, 60, 60, SPIRE.deck.z1, (k) => shade(WHITE2, jit(k, 5, 9)));
+  // pipes up its sides, and a few boxes of plant on it
+  small(() => { for (let k = 0; k < 8; k++) { const a = ring(54, 0, k + 0.5, 8); beam([a[0], a[1], SPIRE.deck.z1], [a[0] * 0.86, a[1] * 0.86, 228], 2.4, k % 2 ? STEEL : RUST); } });
+  const box = (cx, cy, z0, sx, sy, sz, c) => { const p = (x, y, z) => [cx + x, cy + y, z]; const C = [cx, cy, z0 + sz / 2]; for (const q of [[p(-sx, -sy, z0), p(sx, -sy, z0), p(sx, -sy, z0 + sz), p(-sx, -sy, z0 + sz)], [p(sx, -sy, z0), p(sx, sy, z0), p(sx, sy, z0 + sz), p(sx, -sy, z0 + sz)], [p(sx, sy, z0), p(-sx, sy, z0), p(-sx, sy, z0 + sz), p(sx, sy, z0 + sz)], [p(-sx, sy, z0), p(-sx, -sy, z0), p(-sx, -sy, z0 + sz), p(-sx, sy, z0 + sz)], [p(-sx, -sy, z0 + sz), p(sx, -sy, z0 + sz), p(sx, sy, z0 + sz), p(-sx, sy, z0 + sz)]]) face(q, c, C); };
+  for (let k = 0; k < 6; k++) { const a = ring(36, 0, k, 6); box(a[0], a[1], 312, 5, 5, 8 + (k % 3) * 4, k % 2 ? STEEL : WHITE2); }
+  // antennas and a dish on the tower's head
+  beam([12, 0, 312], [12, 0, 360], 1.5, STEEL); beam([-10, 8, 312], [-10, 8, 345], 1.2, STEEL);
+  for (let k = 0; k < 8; k++) face([[ -16, -12, 330], [-16 + Math.cos((k / 8) * 6.283) * 8, -12, 330 + Math.sin((k / 8) * 6.283) * 8], [-16 + Math.cos(((k + 1) / 8) * 6.283) * 8, -12, 330 + Math.sin(((k + 1) / 8) * 6.283) * 8]], WHITE, [-16, -20, 330]);
+
+  // ── the ring deck: its rim, the promenade's tall canted windows lit warm, its roof and floor ──
+  const D = SPIRE.deck;
+  band(D.r - 6, D.z1, 60, D.z1 + 8, 40, STEEL);
+  // the canted wall, steel, and in it two rows of small panes, lit warm from the promenade, framed between
+  band(D.r, D.z0 + 8, D.r - 6, D.z1, 40, (k) => shade(STEEL, jit(k, 8, 9)));
+  // (from afar, the wall's a band of warm light)
+  band(D.r + 0.2, D.z0 + 10, D.r - 4.6, D.z1 - 2, 40, [190, 160, 110], 'lamp', 'far');
+  small(() => { for (const [za, zb] of [[D.z0 + 10, D.z0 + 15], [D.z0 + 17, D.z0 + 22]]) {
+    const N = 120;
+    for (let k = 0; k < N; k++) {
+      if (k % 4 === 3) continue; // (a frame every fourth)
+      const t0 = (k + 0.12) / N, t1 = (k + 0.88) / N, rr = (z) => D.r - ((z - D.z0 - 8) / (D.z1 - D.z0 - 8)) * 6 + 0.4;
+      const pt = (t, z) => [Math.cos(t * Math.PI * 2) * rr(z), Math.sin(t * Math.PI * 2) * rr(z), z];
+      const lit = hash(k, za, 21) < 0.8;
+      face([pt(t0, za), pt(t1, za), pt(t1, zb), pt(t0, zb)], lit ? [232, 196, 132] : [70, 90, 100], [0, 0, (za + zb) / 2], lit ? 'lamp' : 'glass');
+    }
+  } });
+  band(D.r, D.z0, D.r, D.z0 + 8, 40, (k) => (k % 10 < 5 ? YELLOW : DARK));
+  disc(D.r, D.z0, 40, DECK, false);
+  small(() => { for (let k = 0; k < 20; k++) lamp(ring(D.r + 1, D.z0 + 4, k + 0.5, 20), [255, 190, 90], 1.4); });
+
+  // ── the pads: each a round deck on its trussed arms, its marks, its rim and lights ──
+  const P = SPIRE.pad;
+  for (const pd of SPIRE_PADS) {
+    const cx = pd.x, cy = pd.y, ang = Math.atan2(cy, cx);
+    disc(P.r, P.top, 24, DECK, true, null, cx, cy);
+    // the touchdown ring and the pad's own ring (lit for the pad you're given), and a cross
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, b = ((k + 1) / 24) * Math.PI * 2, rr = [P.r * 0.62, P.r * 0.7];
+      const q = (r, t) => [cx + Math.cos(t) * r, cy + Math.sin(t) * r, P.top + 0.1];
+      push([q(rr[0], a), q(rr[1], a), q(rr[1], b), q(rr[0], b)], YELLOW, 'ext', null, [0, 0, 1]);
+      const r2 = [P.r * 0.88, P.r * 0.93];
+      out.push({ pts: [q(r2[0], a), q(r2[1], a), q(r2[1], b), q(r2[0], b)], n: [0, 0, 1], c: [200, 200, 200], kind: 'ext', tag: 'padring', pad: pd.n });
+    }
+    for (const t of [0, Math.PI / 2]) { const c0 = Math.cos(ang + t), s0 = Math.sin(ang + t), w = 2.2, L2 = P.r * 0.4; push([[cx - c0 * L2 - s0 * w, cy - s0 * L2 + c0 * w, P.top + 0.15], [cx - c0 * L2 + s0 * w, cy - s0 * L2 - c0 * w, P.top + 0.15], [cx + c0 * L2 + s0 * w, cy + s0 * L2 - c0 * w, P.top + 0.15], [cx + c0 * L2 - s0 * w, cy + s0 * L2 + c0 * w, P.top + 0.15]], [220, 220, 210], 'ext', null, [0, 0, 1]); }
+    // its rim and underside
+    for (let k = 0; k < 24; k++) {
+      const a = (k / 24) * Math.PI * 2, b = ((k + 1) / 24) * Math.PI * 2, q = (r, t, z) => [cx + Math.cos(t) * r, cy + Math.sin(t) * r, z];
+      face([q(P.r, a, P.top), q(P.r, b, P.top), q(P.r, b, P.top - 7), q(P.r, a, P.top - 7)], k % 4 < 2 ? WHITE2 : YELLOW, [cx, cy, P.top - 3]);
+      face([q(P.r, a, P.top - 7), q(P.r, b, P.top - 7), q(P.r * 0.3, b, P.top - 16), q(P.r * 0.3, a, P.top - 16)], STEEL, [cx, cy, P.top + 20]);
+      if (k % 2 === 0) out.push({ pts: [q(P.r + 0.5, a, P.top + 0.6), q(P.r + 0.5, a + 0.08, P.top + 0.6), q(P.r + 0.5, a + 0.08, P.top + 2.4), q(P.r + 0.5, a, P.top + 2.4)], n: null, c: k % 6 === 0 ? [255, 60, 40] : [255, 185, 80], kind: 'lamp', tag: 'padlight', pad: pd.n, i: k });
+    }
+    // the arms: a trussed girder pair from the ring deck, crossed between, and a strut under each
+    const dir = [Math.cos(ang), Math.sin(ang), 0], side = [-Math.sin(ang), Math.cos(ang), 0];
+    for (const s of [-1, 1]) {
+      const o = v3.mul(side, s * 12), A0 = v3.add(v3.mul(dir, D.r - 2), [o[0], o[1], 0]), B0 = v3.add(v3.mul(dir, P.d - P.r * 0.8), [o[0], o[1], 0]);
+      const top = (p) => [p[0], p[1], P.top - 8], bot = (p) => [p[0], p[1], P.top - 24];
+      beam(top(A0), top(B0), 3, STEEL); beam(bot(A0), bot(B0), 3, STEEL);
+      small(() => { for (let i = 0; i < 6; i++) { const a = v3.add(A0, v3.mul(v3.sub(B0, A0), i / 6)), b = v3.add(A0, v3.mul(v3.sub(B0, A0), (i + 1) / 6)); beam(top(a), bot(b), 1.5, DARK); beam(bot(a), top(b), 1.5, DARK); } });
+    }
+    beam(v3.add(v3.mul(dir, 64), [0, 0, -80]), [cx * 0.82, cy * 0.82, P.top - 16], 3.5, STEEL);
+  }
+
+  // ── the tank ring under the deck: spheres, banded ──
+  const sphere = (cx, cy, cz, r, c, band2) => { const N = 10, M = 6; for (let j = 0; j < M; j++) for (let k = 0; k < N; k++) { const pt = (kk, jj) => { const th = -Math.PI / 2 + (jj / M) * Math.PI, ph = (kk / N) * Math.PI * 2; return [cx + Math.cos(th) * Math.cos(ph) * r, cy + Math.cos(th) * Math.sin(ph) * r, cz + Math.sin(th) * r]; }; face([pt(k, j), pt(k + 1, j), pt(k + 1, j + 1), pt(k, j + 1)], j === 3 && band2 ? band2 : shade(c, jit(k, j, 11, 0.12)), [cx, cy, cz]); } };
+  band(76, D.z0, 66, -34, 32, STEEL);
+  sec(66, -34, 50, -110, (k) => shade(WHITE2, jit(k, 6, 9)));
+  for (let k = 0; k < 10; k++) { const a = ring(70, 0, k + 0.5, 10); sphere(a[0], a[1], -58, 17, WHITE, YELLOW); }
+  // ── the intake funnel: tapering down into the storm, ribbed and ringed, an orange glow in its mouth ──
+  const F = SPIRE.funnel, FN = 8;
+  for (let i = 0; i < FN; i++) {
+    const z0 = F.z0 + ((F.z1 - F.z0) * i) / FN, z1 = F.z0 + ((F.z1 - F.z0) * (i + 1)) / FN, r0 = F.r0 + ((F.r1 - F.r0) * i) / FN, r1 = F.r0 + ((F.r1 - F.r0) * (i + 1)) / FN;
+    sec(r0, z0, r1, z1, (k) => shade(i % 2 ? WHITE2 : STEEL, jit(k, i, 13)));
+    band(r1 + 2, z1 + 4, r1 + 2, z1 - 2, T, DARK);
+  }
+  small(() => { for (let k = 0; k < 12; k++) { const a = ring(F.r0 + 2, F.z0, k, 12), b = ring(F.r1 + 2, F.z1 + 10, k, 12); beam(a, b, 2, RIB); } });
+  const m0 = out.length;
+  disc(F.r1, F.z1, 12, [255, 120, 50], false);
+  for (let i = m0; i < out.length; i++) out[i].kind = 'lamp';
+  return (meshCache = out);
+}

@@ -439,6 +439,7 @@ means hold X, press D-down.
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
 | RS click | free look (in the chase view, all the way round the ship's middle, any way, as many turns as you like); again to look ahead |
+| LS (in chase free look) | roll the camera (left, right), draw it in or out from the ship (up, down) |
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; services when docked, otherwise pause |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
@@ -584,6 +585,23 @@ The HUD shows:
 - WIND, which pushes you along the bands, or STORM in the storm;
 - HULL STRESS, once you're past your hull's rating: the hull takes damage, so climb;
 - SKIMMING FUEL while the scoop fills your tank from the air.
+
+**Sagan Spire**, an aerostat station, hangs in Mavis 1102's air 18 km over the cloud tops (about half a bar), at a calm
+latitude north of the storm, holding station against the wind. It's the cloud spire of your concept, built in detail:
+- a ribbed, oblate lifting envelope, weathered off-white with rust running down it, hazard panels, two girder belts
+  with running lights, lightning arrestors round its crown and hanging round its rim, a mast with a beacon;
+- tension cables down to an industrial tower banded in hazard yellow, its windows lit, pipes up its sides;
+- a ring deck at its middle, the promenade's two rows of lit panes in its canted wall;
+- four round pads on trussed arms, each with its touchdown ring, cross and rim lights;
+- a ring of gas tanks under the deck, and a ribbed intake funnel reaching down toward the storm bands, glowing in its
+  mouth.
+Its small parts (cables, ribs, panes, lamps, bracing) draw within 4 km. It's marked on the HUD from anywhere near
+Mavis 1102. Its tower, deck, funnel and envelope are solid; come down on a pad gear down, slow and level, and you
+land. Docking with its services, and the pressurized way in to its promenade, are still to come.
+
+**Lightning** in a giant's storms: from above and from orbit, storm cells flicker, lit from inside, brightest on the
+night side; down in the storm, flashes light the cloud round you, with the bolt itself: a forked channel down from
+high in the cloud, or a crawler webbing sideways across it, or only the flash.
 
 There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's
 hull is rated for its own pressure (the Linnet 6 bar, the Courser 8, the Latchwing 9, the survey ship 10, the Kestrel

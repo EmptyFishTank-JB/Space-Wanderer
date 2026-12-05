@@ -20,6 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
+import { spireOf, spireWorld } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -1139,6 +1140,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     let ps = A('ship.pitch'), ys = A('ship.yaw');
     if (L) { head(ys, -ps); ps = 0; ys = 0; }
     if (L) head(touch.aim[0], touch.aim[1]); // (free look: the aim pad turns your head)
+    // the chase camera in free look: the left stick rolls it (about its line to the ship) and draws it in or out
+    const camLS = L && session.views[kind] === 'chase';
+    if (camLS) { L.droll = (L.droll || 0) + A('ship.roll') * 1.6 * dt; L.zoom = Math.max(0.25, Math.min(6, (L.zoom || 1) * Math.exp(A('ship.ahead') * 1.4 * dt))); }
     else { ps += touch.aim[1]; ys += touch.aim[0]; } // the touch screen's aim pad
     const pitch = cl(stick[1] + kv('ship.kPitchUp', 'ship.kPitchDown') + ps);
     const yaw = cl((stick[0] + ys) * (controls.invertFlyX ? -1 : 1) + kv('ship.kYawRight', 'ship.kYawLeft')); // (the X invert: the stick and the mouse, not the keys)
@@ -1147,7 +1151,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     let up = kv('ship.kUp', 'ship.kDown') - A('ship.vert');
     if (landing) { side += A('ship.roll'); roll += (Hd('ship.thrUp') ? 1 : 0) - (Hd('ship.thrDown') ? 1 : 0); if (pad.connected && !panel) up += pad.rt - pad.lt; }
     else if (session.altFlight) { side += A('ship.altLat'); up += A('ship.altVert'); }
-    else roll += A('ship.roll');
+    else if (!camLS) roll += A('ship.roll');
     roll += touch.roll;
     return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost: kb('ship.boost') || pending.boost };
   }
@@ -1576,7 +1580,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           if (session.stickThr) session.setThr = Math.max(low, Math.min(1, (session.setThr ?? 0) + rate * dt * 0.8));
           else me.throttle = Math.max(low, Math.min(1, me.throttle + rate * dt * 0.8));
         }
-        const st = gp && !session.altFlight ? -caxis('ship.ahead') : 0;
+        const camLS = session.look && session.look.on && session.views[flying] === 'chase'; // (the left stick's the camera's, in chase free look)
+        const st = gp && !session.altFlight && !camLS ? -caxis('ship.ahead') : 0;
         if (Math.abs(st) > 0.05) { if (!session.stickThr) session.setThr = me.throttle; me.throttle = Math.max(low, Math.min(1, st >= 0 ? st : st * 0.4)); session.stickThr = true; }
         else if (session.stickThr) { me.throttle = Math.max(low, Math.min(1, session.setThr ?? 0)); session.stickThr = false; }
       }
@@ -2492,7 +2497,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function camera(c, view) {
     const o = camera0(c, view), L = session.look;
     if (view !== 'chase' || !L || !L.on || c.kind === 'suit') return headTurn(o);
-    if (!L.off && !L.dyaw && !L.dpitch) return o; // (not turned yet: the chase view as it is)
+    if (!L.off && !L.dyaw && !L.dpitch && !L.droll && (L.zoom || 1) === 1) return o; // (not turned yet: the chase view as it is)
     // the chase view in free look: round the craft's middle (its center of mass), looking at it. Like a trackball: each
     // turn is about the camera's own up and right as they are now, so it goes all the way round, over the top and under,
     // as many turns as you like, never flipping. Where it is (its way out from the middle, and its up) is kept in the
@@ -2503,6 +2508,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const reach = v3.len(v3.sub(o.p, C));
     if (!L.off) { L.off = toL(v3.norm(v3.sub(o.p, C))); L.up = toL(w.u); }
     let off = toW(L.off), up = toW(L.up);
+    if (L.droll) { up = rotate3(up, off, -L.droll); L.droll = 0; L.up = toL(v3.norm(v3.sub(up, v3.mul(off, v3.dot(up, off))))); } // (rolled about its line to the ship)
     if (L.dyaw || L.dpitch) {
       off = rotate3(off, up, L.dyaw || 0); // (round the camera's up)
       const b0 = ortho(v3.mul(off, -1), up);
@@ -2512,7 +2518,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       off = v3.norm(off); up = v3.norm(v3.sub(up, v3.mul(off, v3.dot(up, off))));
       L.off = toL(off); L.up = toL(up);
     }
-    const p = keepInside(c, v3.add(C, v3.mul(off, reach))), b = ortho(v3.sub(C, p), up);
+    const p = keepInside(c, v3.add(C, v3.mul(off, reach * (L.zoom || 1)))), b = ortho(v3.sub(C, p), up);
     return { p, f: b.f, r: b.r, u: b.u };
   }
   /** A chase camera in the station's hangar (or its tunnel) kept inside it: drawn in toward the craft where it would be out through a wall. */
@@ -2575,6 +2581,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
     for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null });
+    // an aerostat station high in a giant's air, turning with its world
+    const sp = spireOf(sc);
+    if (sp) { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, from)) < 30000) out.push({ mesh: 'spire', ...w, pad: session.ship.atSpire || null }); }
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
@@ -2818,6 +2827,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
+    { const sp = spireOf(sc); if (sp && c.kind !== 'suit') { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, cw)) < 20000) o.marks.push({ p: w.p, label: sp.name }); } } // (the aerostat, marked from anywhere near its world)
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     // each prompt names the key, or with a controller connected the button (as it's bound now)
     const K = (key, id) => promptOf(id, key);

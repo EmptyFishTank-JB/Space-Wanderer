@@ -13,6 +13,7 @@
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
+import { spireOf, spireContact } from './aerostat.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -270,7 +271,7 @@ export function flyStep(scene, c, input, dt) {
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } say(c, 'Lifting off', 1.5); }
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; say(c, 'Lifting off', 1.5); }
     else return;
   }
   // ── the frame-shift drive ──
@@ -554,7 +555,20 @@ function groundContact(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body || body.kind === 'star') return;
   const n = v3.norm(c.p), h = relief(body, n), r = v3.len(c.p);
-  if (!solid(body)) return airStep(scene, c, dt, body);
+  if (!solid(body)) {
+    airStep(scene, c, dt, body);
+    // an aerostat station in the air: kept out of it, and its pads to land on
+    const sp = spireOf(scene);
+    if (sp && sp.body === body) {
+      const hit = spireContact(sp, c, input);
+      if (hit && hit.landed) {
+        c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0; c.atSpire = hit.pad;
+        const b = ortho(v3.sub(c.f, v3.mul(sp.u, v3.dot(c.f, sp.u))), sp.u); c.f = b.f; c.r = b.r; c.u = b.u;
+        say(c, `Landed at ${sp.name}, pad ${hit.pad}`, 5);
+      }
+    }
+    return;
+  }
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself
   if (c.gear && alt < 2.5 && input.roll === 0) {

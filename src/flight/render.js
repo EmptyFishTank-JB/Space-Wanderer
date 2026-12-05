@@ -14,6 +14,7 @@ import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, lin
 import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder } from './world3d.js';
+import { spireMesh } from './aerostat.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -213,6 +214,26 @@ function giantDetail(bx, by, bz, rate, t, foot, R, seed) {
     if (ws > 0) { total += wt * (v / ws); wsum += wt; }
   }
   return wsum > 0 ? Math.max(-1, Math.min(1, (total / wsum) * 7)) : 0;
+}
+
+/**
+ * Lightning in a giant's storms this moment, as seen from above: [x, y, z (a body-fixed direction), reach (1 - cos of
+ * its angular size), strength]. A few cells at a time in the storm and along the bands, each lit for a moment, a
+ * fresh draw each eighth of a second.
+ */
+function stormFlashes(b, t) {
+  const Wx = weatherOf(b), S = Wx.storm, tick = Math.floor(t * 8), out = [], seed = (b.seed || 1) % 997;
+  const slon = S.longitude + S.driftRadS * t;
+  for (let k = 0; k < 10; k++) {
+    if (hash(tick, 60 + k, seed) > 0.45) continue;
+    const inStorm = k < 6;
+    const jet = Wx.jets[k % Wx.jets.length];
+    const lat = inStorm ? S.latitude + (hash(tick, 70 + k, seed) - 0.5) * S.width * 1.6 : jet.latitude + (hash(tick, 70 + k, seed) - 0.5) * jet.width;
+    const lon = inStorm ? slon + (hash(tick, 80 + k, seed) - 0.5) * S.width * 3 : hash(tick, 80 + k, seed) * TAU;
+    const cl = Math.cos(lat), size = 0.0012 + hash(tick, 90 + k, seed) * 0.0028;
+    out.push([cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat), (size * size) / 2, 0.35 + 0.5 * hash(tick, 95 + k, seed)]);
+  }
+  return out;
 }
 
 /** How near a giant's cloud tops (km) its cloud layers are drawn in place of its painted sphere. */
@@ -582,7 +603,11 @@ export class SpaceRenderer {
     const gapK = clamp01(1 - alt / 450); // (the gaps open as you come down to them: from far, the deck's the painting)
     const step = Math.max(2, Math.round(2 * SCALE)), seedD = (b.seed % 977) + 40;
     // a storm's lightning, now and then, lighting the cloud round you
-    const flashI = here.storm > 0.2 && alt < 60 && hash(Math.floor((o.t || 0) * 6), 17, b.seed % 1000) < 0.03 * here.storm ? 0.6 : 0;
+    // a storm's lightning near you: a flash now and then (more often deeper in the storm), lighting the cloud round you,
+    // and the bolt itself where it struck
+    const tick = Math.floor((o.t || 0) * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
+    const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
+    const flashI = strike ? 0.35 + 0.4 * hash(tick, 18, 5) : 0;
     const flow = flowOf(b), q4 = [0, 0, 0, 0];
     const tex3 = (n) => {
       // the painting's color at a body-fixed direction, its clouds on the move as from orbit
@@ -677,6 +702,48 @@ export class SpaceRenderer {
         }
       }
     }
+    if (strike) this.bolt(tick, b.seed);
+  }
+
+  /** A lightning bolt across the view (seeded by its moment): a jagged channel down from high in the cloud, forking. */
+  bolt(tick, seed) {
+    const col = this.R.color, dep = this.R.depth;
+    const plot = (x, y, a) => {
+      x = Math.round(x); y = Math.round(y);
+      if (x < 0 || y < 0 || x >= W || y >= H || dep[y * W + x] > 5e-4) return; // (behind anything within 2 km: a ship, the station; not the cloud it lights)
+      const k = y * W + x, p = col[k];
+      col[k] = pack([(p & 255) + (235 - (p & 255)) * a, ((p >>> 8) & 255) + (228 - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (255 - ((p >>> 16) & 255)) * a]);
+    };
+    // its kind, by the moment: a bolt down from high in the cloud, forking; a crawler (spider lightning) webbing across
+    // the cloud sideways, branching often; or (no channel seen) only the flash lighting the cloud
+    const kind = hash(tick, 34, seed % 991), crawl = kind < 0.4;
+    if (kind > 0.85) return;
+    const walk = (x, y, len, dx, dy, w, depth, s) => {
+      for (let i = 0; i < len; i++) {
+        const jx = (hash(tick, s, i) - 0.5) * 6 * SCALE, jy = (hash(tick, s + 1, i) - 0.5) * 6 * SCALE;
+        const nx = x + (dx * (2 + hash(tick, s + 4, i) * 3) + (crawl ? 0 : jx)) * SCALE, ny = y + (dy * (2 + hash(tick, s + 4, i) * 3) + (crawl ? jy : 0)) * SCALE;
+        const n = Math.ceil(Math.max(Math.abs(nx - x), Math.abs(ny - y)));
+        for (let q = 0; q <= n; q++) {
+          const px = x + ((nx - x) * q) / n, py = y + ((ny - y) * q) / n;
+          plot(px, py, 0.95); if (w > 1) { plot(px + 1, py, 0.55); plot(px - 1, py, 0.35); plot(px, py + 1, crawl ? 0.4 : 0); }
+          plot(px + 2, py, 0.12); plot(px - 2, py, 0.12);
+        }
+        x = nx; y = ny;
+        // forks: a bolt's lean away and keep going down; a crawler's web out every which way across
+        if (depth < (crawl ? 3 : 2) && hash(tick, s + 2, i) < (crawl ? 0.22 : 0.12)) {
+          const t2 = (hash(tick, s + 3, i) - 0.5) * 2.4;
+          if (crawl) walk(x, y, Math.floor(len * 0.5), dx * Math.cos(t2) - dy * Math.sin(t2), dx * Math.sin(t2) + dy * Math.cos(t2), 1, depth + 1, s + 37 * (i + 1));
+          else walk(x, y, Math.floor(len * 0.4), dx + t2 * 0.6, dy, 1, depth + 1, s + 37 * (i + 1));
+        }
+        if (y > H || x < -20 || x > W + 20) return;
+      }
+    };
+    if (crawl) {
+      // from somewhere in the cloud, out both ways
+      const x0 = W * (0.2 + 0.6 * hash(tick, 30, seed % 997)), y0 = H * (0.15 + 0.5 * hash(tick, 31, 1)), len = 16 + Math.floor(hash(tick, 32, 2) * 20);
+      walk(x0, y0, len, 1, (hash(tick, 33, 3) - 0.5) * 0.5, 2, 0, 40);
+      walk(x0, y0, len, -1, (hash(tick, 35, 3) - 0.5) * 0.5, 2, 0, 140);
+    } else walk(W * (0.15 + 0.7 * hash(tick, 30, seed % 997)), H * hash(tick, 31, 1) * 0.3, 18 + Math.floor(hash(tick, 32, 2) * 22), (hash(tick, 33, 3) - 0.5) * 0.6, 1, 2, 0, 40);
   }
 
   /** A world as a ball, its rings and its air's glow; ringsOnly: the rings alone (a giant whose clouds are drawn). */
@@ -722,6 +789,7 @@ export class SpaceRenderer {
     const rimC = atmo ? rimColor(b) : null;
     const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
     const flow = !star && !solid(b) ? flowOf(b) : null, px4 = [0, 0, 0, 0];
+    const storms = flow ? stormFlashes(b, o.t || 0) : [];
     const edgeC = flow ? weatherOf(b).edge : null, dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
@@ -768,6 +836,7 @@ export class SpaceRenderer {
                 if (flow) giantAt(tex, flow, fu, fv, o.t || 0, px4); // (a giant: its clouds on the move)
                 else texAt(tex, fu, fv, px4);
                 cr = px4[0]; cg = px4[1]; cb = px4[2];
+                let flashK = 0;
                 if (flow) {
                   // a giant close up: the cloud's own texture, finer as you come in (billows, eddies and streaks drawn
                   // out along the bands, pale tops, dark lanes between), carried along with its band
@@ -779,6 +848,11 @@ export class SpaceRenderer {
                     const k = 1 + dk * 0.45;
                     cr *= k; cg *= k; cb *= k;
                     if (dk > 0.55) { const e = (dk - 0.55) * 0.8; cr += (edgeC[0] - cr) * e; cg += (edgeC[1] - cg) * e; cb += (edgeC[2] - cb) * e; }
+                  }
+                  // lightning in its storms, seen from above: a cell lit from inside for a moment, brightest at night
+                  for (const L2 of storms) {
+                    const dd = 1 - (bx * L2[0] + by * L2[1] + bz * L2[2]);
+                    if (dd < L2[3]) flashK += (1 - dd / L2[3]) ** 2 * L2[4];
                   }
                 }
                 // finer and finer detail as you come in, fixed to the ground
@@ -804,6 +878,7 @@ export class SpaceRenderer {
                   const lw = (1 - mu) ** 1.25 * 0.85 * clamp01(lam * 1.3 + 0.45);
                   cr += (limbW[0] - cr) * lw; cg += (limbW[1] - cg) * lw; cb += (limbW[2] - cb) * lw;
                 }
+                if (flashK) { cr += 225 * flashK; cg += 215 * flashK; cb += 255 * flashK; } // (lightning's its own light)
                 if (tex.glow) {
                   // what glows of its own, on the night side as on the day
                   const gl = px4[3];
@@ -1270,9 +1345,10 @@ export class SpaceRenderer {
     const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
     if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
     if (m.mesh === 'settler' && dm > 1500) return; // a figure in a suit: nothing at all from any way off
-    if (dm > (m.mesh === 'base' ? 150000 : 40000)) {
+    if (dm > (m.mesh === 'base' ? 150000 : m.mesh === 'spire' ? 600000 : 40000)) {
       // too far to see its shape: a point of light, if it's near enough to catch the eye
       if (m.mesh === 'base' || dm > 3e9) return;
+      if (m.mesh === 'spire' && dm > 3e7) return;
       const z = -v3.dot(d, cam.f);
       if (z <= 0) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
@@ -1302,13 +1378,15 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'spire' ? spireMesh() : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;
       const wheelPoses = new Map();
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
+        if (p0.fine && dm > 4000) continue; // (its small parts: only near)
+        if (p0.tag === 'far' && dm <= 4000) continue; // (and what stands in for them from afar)
         let p = p0;
         if (p0.wheel && (m.wheelRoll || m.wheelSteer)) {
           const { center, steer } = p0.wheel;
