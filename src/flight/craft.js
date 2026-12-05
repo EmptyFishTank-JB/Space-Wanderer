@@ -12,6 +12,9 @@
 // Units: km, km/s, seconds. Attitudes are { f (fore), r (starboard), u (up) }
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
+import { ringAt, ringDensity } from './rings.js';
+/** How near a ring's plane (km), over its band, supercruise drops you out. */
+const RING_DROP_KM = 150;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
@@ -340,6 +343,15 @@ export function flyStep(scene, c, input, dt) {
     }
     // coming in on the station too close for supercruise: dropped out, clear of it
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < safeDropMin(scene.station)) dropOut(scene, c, W);
+    // into a world's rings, closing on their plane over the band: dropped out short of them (as at a world); heading
+    // away from the plane (out of a ring you were in) you're let go
+    else {
+      const rg = ringAt(scene, W, RING_DROP_KM);
+      if (rg && ringDensity(rg.ring, rg.rr) > 0.02) {
+        const fw = dirToWorld(scene, c.fr, c.f), closing = v3.dot(fw, rg.ring.axis) * Math.sign(rg.z || 1) < 0;
+        if (closing) dropOut(scene, c, W, `Too close to ${rg.ring.name}: dropped out`);
+      }
+    }
     return;
   }
   // ── normal space: thrusters hold the speed the throttle asks for ──
