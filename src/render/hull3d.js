@@ -167,8 +167,8 @@ function buildModel(ship) {
 }
 
 // ───────── the raster ─────────
-const zbuf = new Float32Array(W * H);
-const idbuf = new Int32Array(W * H);
+let zbuf = new Float32Array(W * H);
+let idbuf = new Int32Array(W * H);
 let img = null, layer = null;
 const NEAR = 0.3;
 const LIGHT = (() => { const l = [0.35, -0.45, 0.82]; const n = Math.hypot(...l); return l.map((v) => v / n); })();
@@ -187,9 +187,10 @@ export function camAngles(cam) {
 export function renderShip(ctx, cam, o = {}) {
   const M = MODEL;
   if (!M) return [];
-  if (!img) { img = new ImageData(W, H); layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }); }
+  if (!img || img.width !== W) { img = new ImageData(W, H); layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }); }
   const px = img.data;
   px.fill(0);
+  if (zbuf.length !== W * H) { zbuf = new Float32Array(W * H); idbuf = new Int32Array(W * H); } // (the picture's width changed)
   zbuf.fill(Infinity);
   idbuf.fill(-1);
   // camera basis: forward along look, right to starboard, up

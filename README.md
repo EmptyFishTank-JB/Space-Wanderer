@@ -819,8 +819,9 @@ and SELECT START, for a pad whose letters are its maker's own.
 
 **Screen** (pause, Options): how the picture fills the screen. FIT (the default) makes it as big as fits, keeping its
 shape. PIXEL PERFECT keeps every pixel the same size, a whole number of the screen's pixels each, with black bars round
-it. FILL SCREEN stretches it to the whole screen, nothing left black (on a phone wider than 16:9, the picture a little
-wider than it should be).
+it. FILL SCREEN uses the whole screen while you walk or fly: on a screen wider than 16:9 (a phone like the S23 Ultra,
+an ultrawide) the picture is drawn wider, up to 21:9, showing more of the world to the sides with nothing stretched.
+The ship's cameras keep their 16:9.
 
 **Render scale** (pause, Options): the flight view drawn at 1× (the game's
 own 320×180), 1.5× (480×270) or 2× (640×360). More pixels across the same

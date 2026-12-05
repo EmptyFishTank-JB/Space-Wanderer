@@ -232,10 +232,11 @@ export class SpaceRenderer {
   /** The raster, its image and its layer for a render scale (made once each), and the module's sizes set to it. */
   use(s) {
     setScale(s);
-    let b = this.bufs[s];
+    const key = `${s}:${W}`; // (the scale and the picture's width as it is now)
+    let b = this.bufs[key];
     if (!b) {
       const R = new Raster(W, H, FOCAL), img = typeof ImageData !== 'undefined' ? new ImageData(R.bytes, W, H) : null;
-      b = this.bufs[s] = { R, img, layer: img ? makeCanvas(W, H) : null };
+      b = this.bufs[key] = { R, img, layer: img ? makeCanvas(W, H) : null };
     }
     this.R = b.R; this.img = b.img; this.layer = b.layer; this.scale = s;
   }

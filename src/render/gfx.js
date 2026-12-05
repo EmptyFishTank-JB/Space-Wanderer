@@ -1,7 +1,11 @@
 // Low-level pixel drawing for the 320×180 framebuffer. Everything snaps to
 // whole pixels; colors are [r, g, b] arrays (0..255).
 
-export const W = 320;
+/** The picture's width: 320, or wider on a wider screen (FILL SCREEN: more of the world to the sides). Read it live. */
+export let W = 320;
+export const W_BASE = 320;
+/** Set the picture's width (the app does, as the screen and the SCREEN option ask). */
+export function setPictureWidth(w) { W = Math.max(W_BASE, Math.round(w)); }
 export const H = 180;
 export const PPM = 32; // pixels per meter inside the ship
 export const FLOOR = 150; // floor line (screen y)

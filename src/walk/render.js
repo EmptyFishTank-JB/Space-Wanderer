@@ -13,7 +13,8 @@ import { spriteOf, spriteBudget, viewFor, PPM as APPM } from '../aliens/sprite.j
 import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css } from '../render/gfx.js';
 import { UW, UH } from '../render/ui.js';
 
-const FBW = W, FBH = H; // the picture's own size (the UI layer has its own: UW × UH)
+const PW = () => W; // (the picture's width as it is now)
+const FBH = H; // the picture's own height (its width, W, follows the screen; the UI layer has its own: UW × UH)
 /** A shadow's texture: a round patch, every other pixel dark (half the pixels at its rim's edge). */
 function shadowTexture() {
   const n = 16, data = new Uint32Array(n * n), dark = ((255 << 24) | (8 << 16) | (8 << 8) | 10) >>> 0;
@@ -579,6 +580,12 @@ export class WalkView {
 
   render(ctx, m, walker) {
     const { state, data, view, t, tracker, dt } = m;
+    if (this.raster.w !== W) {
+      // the picture's width changed (the screen, or the SCREEN option): a raster and a layer as wide
+      this.raster = new Raster(W, H);
+      this.layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
+      this.img = new ImageData(this.raster.bytes, W, H);
+    }
     const R = this.raster;
     this.animate(state, walker, dt || 0);
     // (a built hull is drawn as its author leans it: the eye goes where it's drawn from too)
@@ -1105,7 +1112,7 @@ export class WalkView {
   // ───────── the HUD, in the feeds' pixel font ─────────
   hud(ctx, m, walker) {
     const { state, t } = m;
-    const W = m.ui ? UW : FBW, H = m.ui ? UH : FBH; // on the UI layer (its own units), or in the picture
+    const W = m.ui ? UW : PW(), H = m.ui ? UH : FBH; // on the UI layer (its own units), or in the picture
     const box = (x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.55);
     // where you are
     const where = walker.mode === 'duct' ? walker.duct.name : walker.room ? walker.room.name : '';
@@ -1156,7 +1163,7 @@ export class WalkView {
 
   /** A passing message, above the prompts: wrapped to the screen's width, a few lines at most (a long line of talk, all of it). */
   toastDraw(ctx, s, ui = false) {
-    const W = ui ? UW : FBW, H = ui ? UH : FBH;
+    const W = ui ? UW : PW(), H = ui ? UH : FBH;
     const cols = Math.max(20, Math.floor((Math.min(W - 24, 300) + 1) / 4)), lines = wrapText(s.toUpperCase(), cols).slice(0, 5);
     const w = Math.max(...lines.map(textWidth)), top = H - 38 - lines.length * 7;
     rect(ctx, [0, 0, 0], W / 2 - w / 2 - 3, top - 2, w + 6, lines.length * 7 + 3, 0.6);
@@ -1164,7 +1171,7 @@ export class WalkView {
   }
 
   /** The deck plan: every space on this deck, the doors, you and the traveler. */
-  map(ctx, state, walker, W = FBW, H = FBH) {
+  map(ctx, state, walker, W = PW(), H = FBH) {
     const deck = walker.mode === 'room' && walker.room ? (walker.room.car ? walker.room.car.dockDeck || walker.room.car.stops[0].deck : walker.room.deck) : walker.duct && walker.duct.floor > 3 ? (walker.duct.floor > 8 ? 'living' : 'main') : walker.duct && walker.duct.floor < -3 ? 'lower' : 'main';
     const rooms = Object.values(this.world.rooms).filter((r) => r.deck === deck);
     const xs = rooms.flatMap((r) => r.x), ys = rooms.flatMap((r) => r.y);

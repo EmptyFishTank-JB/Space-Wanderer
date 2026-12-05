@@ -1,7 +1,7 @@
 // Browser renderer: owns the visible canvas, the 320×180 framebuffer and the
 // frame loop. Reads the live sim (never writes it), asks the director which
 // feed to show, and blits at the largest whole-number scale that fits.
-import { W, H, PPM, rect } from './gfx.js';
+import { W, H, PPM, rect, setPictureWidth, W_BASE } from './gfx.js';
 import { Director, interestingRooms, EVA } from './director.js';
 import { spaceView } from './spaceview.js';
 import { TravelerTracker } from './actor.js';
@@ -54,13 +54,18 @@ export class TerrariumRenderer {
 
   resize() {
     const dpr = window.devicePixelRatio || 1, mode = UI.screenFit();
+    // FILL SCREEN, playing (walking the ship or flying): the picture as wide as the screen's shape, so more of the world
+    // shows to the sides and nothing's stretched (up to a 21:9 screen's); otherwise the 320 the cameras are drawn for
+    const playing = !!(this.walk && this.walk.on);
+    setPictureWidth(mode === 'fill' && playing ? Math.min(420, Math.max(W_BASE, (H * innerWidth) / innerHeight)) : W_BASE);
+    this.wide = W;
+    if (!this.fb || this.fb.width !== W) { this.fb = makeCanvas(W, H); this.fbx = this.fb.getContext('2d', { willReadFrequently: true }); }
     // the canvas's own pixels: a whole number of them a picture pixel (pixel perfect), or as many as fit (fit, fill)
     const best = Math.min((innerWidth * dpr) / W, (innerHeight * dpr) / H);
     const scale = mode === 'pixel' ? Math.max(1, Math.floor(best)) : Math.max(1, best);
     this.canvas.width = Math.round(W * scale);
     this.canvas.height = Math.round(H * scale);
-    if (mode === 'fill') { this.canvas.style.width = `${innerWidth}px`; this.canvas.style.height = `${innerHeight}px`; } // (stretched to the screen's whole shape)
-    else { this.canvas.style.width = `${(W * scale) / dpr}px`; this.canvas.style.height = `${(H * scale) / dpr}px`; }
+    { this.canvas.style.width = `${(W * scale) / dpr}px`; this.canvas.style.height = `${(H * scale) / dpr}px`; }
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     this.scale = scale;
@@ -93,6 +98,8 @@ export class TerrariumRenderer {
     this.last = now;
     const state = this.runner.state;
     if (this.runner.catchingUp) return; // still catching up: the screen stays dark
+    // walking or flying started or stopped, with FILL SCREEN: the picture's width follows
+    if (UI.screenFit() === 'fill' && (W !== W_BASE) !== !!(this.walk && this.walk.on) && innerWidth / innerHeight > W_BASE / H + 0.01) this.resize();
     pad.poll();
     if (pad.justConnected) { pad.justConnected = false; if (this.walk) this.walk.say(`Controller connected. ${this.walk.on ? '' : 'Start to walk the ship'}`, 4); }
     if (this.walk && !this.walk.on && pad.tap(BTN.START)) { pad.consume(BTN.START); this.walk.enter(state); } // from the cameras, Start walks the ship
