@@ -958,7 +958,7 @@ export function drawHud(ctx, o) {
     const x = Math.round(d.x * UK), y = Math.round(d.y * UK);
     if (x < 1 || y < 1 || x >= W - 2 || y >= H - 2) continue;
     // (a gun laid on the target by its gimbal or turret, red; one its own hull blocks, dim with a cross)
-    const col = d.kind === 'laser' ? [255, 220, 140] : d.kind === 'lock' ? [255, 90, 70] : d.kind === 'mining' ? [255, 170, 80] : DIM;
+    const col = d.kind === 'laser' ? [255, 140, 40] : d.kind === 'lock' ? [255, 90, 70] : d.kind === 'mining' ? [255, 190, 110] : DIM; // (orange, as the HUD's own)
     if (d.kind === 'blocked') { for (const k of [-1, 0, 1]) { rect(ctx, DIM, x + k, y + k, 1, 1, 0.8); rect(ctx, DIM, x + k, y - k, 1, 1, 0.8); } continue; }
     // a small ring with a dark middle, on a dark backing so it holds over a bright hull or star
     const a = d.kind === 'dim' ? 0.5 : 1;
