@@ -2596,7 +2596,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const r = check(sc, m, here ? crafts : [], here ? session.at : null, mt, { hold: holdCounts(), system: session.systemId });
       if (r === 'killed') { comm('you', `${m.prey.name} is dead. Back to ${m.issuer.name} for the reward.`); say('Bounty target destroyed: hand it in where you took it', 4); save(); }
       if (r === 'fought') { comm(m.side, `That's ${m.need} of theirs. Report back to ${m.issuer.name}.`); say('War contract done: hand it in where you took it', 4); save(); }
-      if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
+      if (r === 'sampled') { comm('you', `Sample sealed: ${m.target.bar[0]}-${m.target.bar[1]} bar gas aboard. Back to ${m.issuer.name}.`); say('Air sample taken: climb out, and hand it in where you took it', 4); sound.play('scoop'); save(); }
+      else if (r === 'surveyed') { comm('you', `Survey readings taken. Back to ${m.issuer.name}.`); say('Survey complete: hand it in where you took it', 4); save(); }
       if (r === 'infiltrated') { comm('you', `Out of ${m.dest.name}. Back to ${m.issuer.name}.`); save(); }
       if (r === 'recovered') { comm('you', `The ${m.hulk.name}'s flight recorder is aboard. Back to ${m.issuer.name}.`); save(); }
       else if (r === 'collected') { comm('you', m.kind === 'salvage' ? `Canister aboard. Back to ${m.issuer.name}.` : `Core sample taken. Back to ${m.issuer.name}.`); say(m.kind === 'salvage' ? 'Canister scooped' : 'Sample taken', 3); save(); }

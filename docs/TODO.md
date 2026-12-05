@@ -58,7 +58,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       landing and the renderer; swell, foam and run-up at rover height.
 - [ ] A habitat and one coastal animal that forages, rests and shies from headlights; a lab objective to find it.
 - [ ] The painted red gas giant: an atmosphere (pressure, wind, cloud layers) shared by the renderer and the
-      flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract.
+      flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract. *(the sampling
+      contract done, untested: down to a band (1, 3 or 6-ish bar), the scoop out, held there; aerostat boards offer it
+      most)*
 - [ ] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below).
 - [x] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first. *(done, untested: its fit, kits, gathering,
       the ship's recall, unloading and the wave scanner are in `src/ui/pilot-rover.js`; boarding and stowing stay, as they

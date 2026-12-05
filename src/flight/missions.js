@@ -51,10 +51,12 @@ export function board(scene, port, mt, ctx = null) {
   const others = ports(scene).filter((p) => p.id !== port.id);
   const worlds = scene.bodies.filter((b) => b.kind !== 'star');
   const ground = worlds.filter((b) => solid(b) && b.relief > 0);
+  const giants = worlds.filter((b) => !solid(b) && b.kind === 'planet' && b.kind !== 'star');
+  const aero = String(port.id).startsWith('spire:'); // (an aerostat's board: mostly the air below it)
   const out = [];
   for (let i = 0; i < 6; i++) {
     const r = (k) => hash(h, i * 17 + k);
-    const kinds = [...(others.length ? ['courier', 'passenger'] : []), 'survey', 'salvage', ...(ground.length ? ['sample'] : [])];
+    const kinds = aero && giants.length ? ['airsample', 'airsample', 'airsample', 'survey', ...(others.length ? ['courier'] : [])] : [...(others.length ? ['courier', 'passenger'] : []), 'survey', 'salvage', ...(ground.length ? ['sample'] : []), ...(giants.length ? ['airsample'] : [])];
     const kind = kinds[Math.floor(r(1) * kinds.length)];
     const id = `${port.id}:${period}:${i}`;
     const deadline = mt + (2 + Math.floor(r(2) * 5)) * 3600;
@@ -80,6 +82,15 @@ export function board(scene, port, mt, ctx = null) {
       m.title = `Survey: ${b.name}`;
       m.text = `Pass within ${within.toLocaleString('en-US')} km of ${b.name}'s ${solid(b) ? 'surface' : 'cloud tops'}, then bring the readings back here.`;
       m.reward = 2000 + Math.round(r(6) * 40) * 100;
+    } else if (kind === 'airsample') {
+      // the air of a giant: down to a pressure band and held there with the scoop out, a sample of the deep gas
+      const b = aero ? giants.find((g) => g.b && g.b.authored) || giants[0] : giants[Math.floor(r(4) * giants.length)];
+      const band = AIR_BANDS[Math.floor(r(5) * AIR_BANDS.length)];
+      m.target = { bodyId: b.id, bar: band.bar, need: band.need };
+      m.filled = 0;
+      m.title = `Sample: ${band.name} gas, ${b.name}`;
+      m.text = `Take a sample of ${b.name}'s ${band.name} gas: down to ${band.bar[0]}-${band.bar[1]} bar, the cargo scoop out, and hold there ${band.need} seconds. Mind the hull's rating. Then bring it back.`;
+      m.reward = band.reward + Math.round(r(6) * 20) * 100;
     } else if (kind === 'salvage') {
       const b = worlds[Math.floor(r(4) * worlds.length)];
       const az = r(5) * Math.PI * 2, el = (r(7) - 0.5) * 0.5, d = b.R * (1.4 + r(8) * 1.2) + 800;
@@ -183,13 +194,19 @@ function derelict(scene, port, mt, period, h, out) {
   });
 }
 
+/** The bands of a giant's air an air sample's taken from: its pressure (bar), how long it takes, what it pays. */
+export const AIR_BANDS = [
+  { name: 'upper deck', bar: [0.8, 1.5], need: 20, reward: 3500 },
+  { name: 'storm deck', bar: [2, 4], need: 25, reward: 6500 },
+  { name: 'deep', bar: [5, 8], need: 30, reward: 12000 },
+];
 /** Where a mission's goal is right now (world km), or null when it's a port. */
 export function goalPoint(scene, m) {
   const tg = m.target, b = tg && scene.byId[tg.bodyId];
   if (!b) return null;
   if (m.kind === 'salvage' || m.kind === 'bounty' || m.kind === 'derelict') return v3.add(b.c, tg.off);
   if (m.kind === 'sample') { const n = atLatLon(b, tg.lat, tg.lon); return groundPoint(scene, b, n); }
-  if (m.kind === 'survey') return b.c;
+  if (m.kind === 'survey' || m.kind === 'airsample') return b.c;
   return null;
 }
 /** A body-fixed direction's point on the ground, in the world (turned with the world). */
@@ -214,6 +231,7 @@ export function nextStep(scene, m, portPoint) {
   const p = goalPoint(scene, m);
   const b = scene.byId[m.target.bodyId];
   if (m.kind === 'survey') return { name: `Survey ${b.name}`, p, R: b.R, kindLabel: `mission: within ${m.target.within.toLocaleString('en-US')} km` };
+  if (m.kind === 'airsample') return { name: `Sample ${b.name}'s air`, p, R: b.R, kindLabel: `mission: ${m.target.bar[0]}-${m.target.bar[1]} bar, scoop out: ${Math.floor(m.filled || 0)}/${m.target.need} s` };
   if (m.kind === 'salvage') return { name: 'Canister signal', p, kindLabel: `mission: off ${b.name}`, signal: true };
   return { name: 'Core sample marker', p, kindLabel: `mission: on ${b.name}` };
 }
@@ -240,6 +258,15 @@ export function check(scene, m, crafts, at, mt, ctx = {}) {
   const b = scene.byId[m.target.bodyId];
   if (m.kind === 'survey') {
     for (const { w } of crafts) if (v3.len(v3.sub(w, b.c)) - b.R < m.target.within) { m.stage = 'return'; return 'surveyed'; }
+    return null;
+  }
+  if (m.kind === 'airsample') {
+    // held in the band, the scoop out: the sample fills (by the mission clock: a second's gap or so at most counted)
+    const inBand = crafts.some(({ c }) => c.air && c.air.body === b.id && c.hatch && c.air.bar >= m.target.bar[0] && c.air.bar <= m.target.bar[1]);
+    const gap = m.lastMt != null ? Math.max(0, Math.min(1, mt - m.lastMt)) : 0;
+    m.lastMt = mt;
+    if (inBand) m.filled = (m.filled || 0) + gap;
+    if ((m.filled || 0) >= m.target.need) { m.stage = 'return'; return 'sampled'; }
     return null;
   }
   const g = goalPoint(scene, m);

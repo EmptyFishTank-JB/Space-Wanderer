@@ -628,6 +628,11 @@ them in and out. They're on the radar, in Contacts, and can be targeted. The pad
 ships share one, and the pad you're given is one none of them wants soon (if all four are spoken for, you're told to
 hold off and ask again).
 
+**Air samples**: a giant's air is work too. Contracts (an aerostat's board is mostly these) ask for a sample of the
+gas at a band of pressure: the upper deck (0.8 to 1.5 bar), the storm deck (2 to 4) or the deep (5 to 8, near what most
+hulls are rated for). Get down to it, put the cargo scoop out, and hold there until the sample's full (the HUD counts
+the seconds), then climb out and hand it in.
+
 **Points of interest** (`src/flight/poi.js`): every system has a few signal sources off its worlds, in the Navigation
 list and dropped out at from supercruise like any signal: a survey satellite, still reporting; a debris field from a
 faction war, dark wrecks tumbling with their materials adrift to scoop; an escape pod with someone in cryo, to scoop
