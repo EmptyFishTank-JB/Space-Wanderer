@@ -42,6 +42,7 @@ import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, s
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
+import { roverOps } from './pilot-rover.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
 import { CARRIER } from '../flight/carrier.js';
@@ -761,90 +762,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const lvl = ((chartOf(profile, session.systemId) || { bodies: {} }).bodies[b.id]) || 0, n = probesFor(b.R);
     return lvl >= 2 ? null : `PROBES ${b.name.toUpperCase()}: ${Math.round(coverage(M.impacts, n, M.view, M.face) * 100)}% · ${M.fired}/${n}`;
   }
-  /**
-   * The Beetle as the ship has it fitted (beetle.js): its roof kit and its rear kit, the handling that goes with what's on
-   * its deck, what it's gathered, and the crew riding in a passenger pod.
-   */
-  function beetleFit(r) {
-    const sh = session.ship;
-    r.roverUtility = roofOf(sh.roverUtility); r.roverKit = beetleKit(sh.roverKit);
-    r.spec = beetleSpec(SPEC.rover, r.roverKit);
-    [r.samples, sh.beetleLeft] = takeLeft(sh.beetleLeft, r.roverKit); // (what wouldn't fit in the hold last time, on this kit still; the others' stay theirs)
-    r.crewAlong = r.roverKit === 'passenger' ? aboard(profile, shipType().id).slice(0, BEETLE_KITS.passenger.seats).map((x) => ({ name: x.name, role: x.role, skill: x.skill })) : [];
-  }
-  /** The Beetle's rear kit at work, for the HUD's flags: how full the pallet or lab is and why it isn't gathering; who's riding in the pod. */
-  function beetleLine(r) {
-    const k = beetleKit(r.roverKit), K = BEETLE_KITS[k];
-    if (K.item) { const n = (r.samples || 0); return `${K.name.toUpperCase()} ${n >= K.cap ? 'FULL' : `${n.toFixed(1)}/${K.cap}`}${r.gatherWhy && r.gatherWhy !== 'full' ? ` · ${r.gatherWhy === 'moving' ? 'STOP TO GATHER' : r.gatherWhy.toUpperCase()}` : r.gatherRate > 0 ? ' · GATHERING' : ''}`; }
-    if (k === 'passenger') return `POD: ${(r.crewAlong || []).length ? r.crewAlong.map((x) => x.name.toUpperCase()).join(', ') : 'EMPTY'}`;
-    return null;
-  }
-  /** Swap the Beetle's rear kit (or its roof kit) aboard: only while it's up its lift. */
-  function swapBeetle(which, dir = 1) {
-    const sh = session.ship;
-    if (session.rover) return say('The rover is out: swap its kit once it\'s back up its lift', 2);
-    if (which === 'roof') { sh.roverUtility = nextRoof(sh.roverUtility, dir); sound.play('clamp'); save(); return say(`Roof kit fitted: ${ROVER_UTILITIES[roofOf(sh.roverUtility)]}`, 2); }
-    sh.roverKit = nextKit(sh.roverKit, dir); sound.play('clamp'); save();
-    return say(`Rear kit fitted: ${BEETLE_KITS[beetleKit(sh.roverKit)].name}`, 2);
-  }
-  /** The Beetle at work, each frame it's out: its pallet or lab gathering while it stands still; an engineer riding in its pod mending it. */
-  function roverWork(dt) {
-    const r = session.rover;
-    if (!r) return;
-    const sc = session.scene, body = r.fr.kind === 'spin' ? sc.byId[r.fr.id] : null, K = BEETLE_KITS[beetleKit(r.roverKit)];
-    const world = body && { solid: solid(body), geo: (body.b && body.b.signals && body.b.signals.geo) || 0, bio: (body.b && body.b.signals && body.b.signals.bio) || 0 };
-    const was = r.samples || 0, g = gatherStep(r.roverKit, was, dt, { world: r.hop > 0 ? null : world, speed: Math.abs(r.speedRover || 0) }); // (off the ground on its thrusters: nothing to gather)
-    r.samples = g.have; r.gatherRate = g.rate; r.gatherWhy = g.why;
-    if (r.landed) { if (r.landed > 2.5) sound.play('clamp', { k: Math.min(1, r.landed / 10) }); r.landed = 0; } // (down off its thrusters)
-    if (K.item && Math.floor(g.have + 1e-9) > Math.floor(was + 1e-9)) { sound.play('scoop'); say(`${K.item.name}: ${Math.floor(g.have + 1e-9)} of ${K.cap} aboard the rover`, 2); }
-    const eng = (r.crewAlong || []).find((x) => x.role === 'engineer');
-    if (eng && r.hull !== undefined && r.hull < 1) r.hull = Math.min(1, r.hull + (0.0006 + 0.0003 * (eng.skill || 0)) * dt);
-  }
-  /**
-   * Elite's recall: from the rover, far from the ship, ask twice and it lifts off and comes to you, setting down beside
-   * you (on firm ground, clear of the sea) a while later, by how far it has to come.
-   */
-  function recallShip(r, d) {
-    const sh = session.ship;
-    if (session.recall) return say(`The ship is on its way: down in ${Math.ceil(session.recall.t)} s`, 2);
-    if (sh.mode !== 'landed' || sh.fr.kind !== 'spin' || sh.fr.id !== r.fr.id) return say('The ship can\'t come to you from where it is', 2);
-    if (!(session.recallAsk > now())) { session.recallAsk = now() + 4; return say(`The ship is ${fmtDist(d / 1000)} away: again to call it to you`, 3); }
-    session.recallAsk = 0;
-    const t = Math.max(8, Math.min(45, 6 + d / 120));
-    session.recall = { t };
-    comm('Ship', `Lifting off. Down beside you in ${Math.round(t)} seconds.`);
-    sound.play('beep', { k: 0.6 });
-  }
-  /** The ship called to the rover, a step: when it's due, down it comes beside it (to its right, or failing that round it). */
-  function recallStep(dt) {
-    const R = session.recall;
-    if (!R) return;
-    const r = session.rover, sh = session.ship, sc = session.scene;
-    if (!r || sh.mode !== 'landed') { session.recall = null; return; }
-    if ((R.t -= dt) > 0) return;
-    session.recall = null;
-    const body = sc.byId[r.fr.id];
-    const spots = [[0.1, 'r'], [-0.1, 'r'], [-0.1, 'f'], [0.1, 'f'], [0.15, 'r'], [-0.15, 'r']].map(([k, ax]) => v3.norm(v3.add(r.p, v3.mul(r[ax], k))));
-    const n = spots.find((m) => !wetAt(body, m)) || v3.norm(r.p);
-    placeOnGround(sc, sh, body.id, n, r.f);
-    sh.atBase = null; sh.dockBase = null;
-    sh.shake = 0.3;
-    sound.play('clamp');
-    comm('Ship', 'Down beside you. The lift is ready.');
-    save();
-  }
-  /** What the Beetle brought home, into the hold as it goes up its lift (what won't fit stays aboard it, for next time). */
-  function unloadBeetle(r) {
-    const K = BEETLE_KITS[beetleKit(r.roverKit)];
-    if (!K.item) return;
-    if (!(r.samples >= 1)) { if (r.samples > 0) session.ship.beetleLeft = putLeft(session.ship.beetleLeft, r.roverKit, r.samples); return; } // (a part sample stays on its kit for next time)
-    profile.cargo = profile.cargo || [];
-    const u = unload(r.roverKit, r.samples, cargoMax() - profile.cargo.length);
-    profile.cargo.push(...u.items);
-    if (u.items.length) comm('Rover bay', `${u.items.length} t of ${K.item.name.toLowerCase()} unloaded into the hold${u.left >= 1 ? `; ${Math.floor(u.left)} t more wouldn't fit` : ''}.`);
-    else comm('Rover bay', `The hold is full: the ${K.item.name.toLowerCase()} stay on the rover's ${K.name.toLowerCase()}.`);
-    session.ship.beetleLeft = putLeft(session.ship.beetleLeft, r.roverKit, u.left); // (kept with its kit; saved with the rest of the stow: stow())
-  }
+  // the rover's own (src/ui/pilot-rover.js): its fit, kits, work, the ship's recall, unloading, the wave scanner
+  const { beetleFit, beetleLine, swapBeetle, roverWork, recallShip, recallStep, unloadBeetle, waveScan } = roverOps({
+    get session() { return session; }, profile, say, comm, save, now, fmtDist, W, portPoint, cargoMax, shipType, sound,
+  });
+
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
   const interiorName = () => `shipint:${shipType().id}`;
   const SEAT_EYE = 1.2; // m over the deck, sitting at the helm
@@ -4428,23 +4350,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
       mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
     }, dt);
-  }
-  /**
-   * The rover's wave scanner: what's round it within 3 km (the ship, the settlements, a mission's signal, a canister on
-   * the ground), each as its bearing off the nose and its strength; and a ping now and then from the strongest, panned
-   * to its side, quicker and higher the nearer it is.
-   */
-  const SCAN_KM = 3;
-  function waveScan(rv) {
-    const sc = session.scene, w = W(rv), out = [];
-    const add = (p, c) => { const d = v3.sub(p, w.p), dist = v3.len(d); if (dist > SCAN_KM || dist < 0.005) return; out.push({ a: Math.atan2(v3.dot(d, w.r), v3.dot(d, w.f)), k: 1 - dist / SCAN_KM, c }); };
-    if (session.ship && session.ship.mode === 'landed') add(W(session.ship).p, [120, 230, 255]);
-    for (const b of sc.bases) add(portPoint(b.id), [240, 200, 120]);
-    for (const sg of sc.signals || []) if (sg.p) add(sg.p, [255, 120, 90]);
-    for (const l of session.loot || []) add(toWorld(sc, l.fr, l.p), [190, 255, 160]);
-    const top = out.reduce((m, q) => (!m || q.k > m.k ? q : m), null);
-    if (top && session.t >= (session.scanPingAt || 0)) { sound.ping(Math.sin(top.a), 0.4 + 0.6 * top.k, top.k); session.scanPingAt = session.t + 1.6 - 1.2 * top.k; }
-    return out;
   }
   function rearView(rover) {
     const scale = .25;

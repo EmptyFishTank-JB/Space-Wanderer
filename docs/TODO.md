@@ -60,7 +60,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] The painted red gas giant: an atmosphere (pressure, wind, cloud layers) shared by the renderer and the
       flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract.
 - [ ] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below).
-- [ ] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first.
+- [x] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first. *(done, untested)*
 
 ## Decided 2026-12-05 (the galaxy, terrain, HUD)
 
