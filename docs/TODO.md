@@ -62,6 +62,41 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below).
 - [ ] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first.
 
+## Decided 2026-12-05 (the galaxy, terrain, HUD)
+
+### The new galaxy (replaces the galaxy-map items you listed; following the galaxy map spec and the density file)
+- [ ] A new galaxy, the Milky Way, for new careers (the old one's progress needn't carry over). Z is height (the
+      third coordinate); Sol at (0, 0, 0) on the grid; the core 26,000 ly away; the bar's near end at +28°
+      galactic longitude; arms placed from published maps (two major, two minor, the Orion Spur through Sol);
+      a thin and a thick disk and a sparse halo.
+- [ ] Star counts per ~20 ly cube drawn at random around the density (seeded), scaled by the cube's volume; the
+      project's own integer hash, not Math.sin, so every browser builds the same galaxy.
+- [ ] The galaxy map per the spec: 140,000 ly zoom-out, the zoom tiers of stars, labels, stems and footprints, the
+      powers-of-ten grid, Sol and the selected system exempt from culling, the grid 1 ly under a selected system.
+- [ ] Real star systems, added in passes (nearest and best known first): Alpha Centauri, Sirius, Barnard's Star,
+      Wolf 359 ... then Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
+- [ ] Mavis 1102 in a system of its own: not Sol, not a well known star.
+- [ ] The renderer on the GPU (WebGL) if it can be done, keeping the pixel look.
+
+### Terrain and the rover (the terrain/SRV spec, adapted to the 3D planets the game already has)
+- [ ] Ridged spines and stamped craters in the height function, the craters the texture draws; a shared slope;
+      seeded by system and body.
+- [ ] The six-wheel chassis as data: counter-steering, grip by gravity, a slope limit, each wheel on its own ground.
+- [ ] The rover rolls and pitches in the air (thrusters), the player leveling it before touchdown.
+- [ ] The wave scanner on the rover's dash, with directional sound.
+
+### HUD and controls
+- [ ] The radar: check the flip (it looked flipped top to bottom and turned 90° anticlockwise).
+- [ ] Automatic leveling near the ground: a switch on the ship's panel (FUNCTIONS).
+- [ ] Chase view: the reticle, the horizon line and the speed fence placed for the chase camera, along the way
+      the ship is moving.
+- [ ] The hardpoint dots orange.
+- [ ] Hardpoints out and in with X; a setting for whether the fire triggers put them out.
+
+### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
+- [ ] Aero-glint (0.1–0.5 bar, 15–30 cm, drifting swarms that glint), Vesper Ray (0.6–1.4 bar, 9 m span, contact
+      call), Keelhook (storm fauna, 3–7 bar, grips hulls), Knockbell (lower clouds, 8–18 bar, 4 m, a double knock).
+
 ## Places made by hand
 
 - [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds, then an aerostat
