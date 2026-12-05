@@ -628,6 +628,22 @@ them in and out. They're on the radar, in Contacts, and can be targeted. The pad
 ships share one, and the pad you're given is one none of them wants soon (if all four are spoken for, you're told to
 hold off and ask again).
 
+**Huygens Carrier** (`src/flight/carrier.js`), Mavis 1102's second aerostat, rides lower (14 km over the cloud tops)
+at the storm's northern edge, its deck along the wind. It's the twin-envelope carrier of your concept: a long
+steel-truss flight deck slung between two armored lifting-gas envelopes, each a ribbed cigar banded in orange with a
+fin at its tail and a spike at its nose; four outrigger ducted-fan pods, their fans turning, holding it head to wind;
+five pads down the deck's middle with their blast deflectors and elevator plates; a glassed control bridge under the
+bow; and under the middle of the deck the Keel Gallery's windows, and the winch lines dropping a sampler pod far down
+into the storm. Its pads land on like the spire's, its envelopes, deck and pods are solid, and it has traffic of its
+own, coming in high along the deck from the nearer end and down onto its pads. Request docking within 8 km; a boarding
+tube runs out from a tube head on the deck beside your pad.
+
+Through it, down the pad's lift through the truss, is its concourse, the **Keel Gallery** (`src/walk/keel.js`): a
+long hall under the deck whose sides are glass from the floor to the overhead, leaning out as they rise, so you lean
+on the rail and look straight down at the storm deck. White-and-orange trusses overhead, departure boards at either
+end, the lifts to the pads (two at each end, the middle pad's in the core), a spacer's coffee counter (the Ballast
+Cup: coffee buys a rumor), the contracts terminals, the market stall, the outfitter, the crew board on the core.
+
 **Lightning** in a giant's storms: from above and from orbit, storm cells flicker, lit from inside, brightest on the
 night side. Down in the storm each bolt is grown as real lightning grows, by the dielectric breakdown model
 (`src/flight/lightning.js`): the electric field round the forming channel is worked out on a small grid, and the

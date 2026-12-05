@@ -11,6 +11,7 @@
 // Its model is in meters, x fore, y starboard, z up from the pads' deck; its place in km, body-fixed. Pure.
 import { v3, atLatLon, rotate } from './world3d.js';
 import { hash } from '../render/gfx.js';
+import { carrierMesh, carrierContact, carrierTubeMesh, carrierHoloMesh, carrierLanes, CARRIER, CARRIER_PADS } from './carrier.js';
 
 /** How much bigger the built spire is than its drawing (the pads big enough for the biggest ships to come). */
 export const SPIRE_K = 2.5;
@@ -38,25 +39,69 @@ export const SPIRE_ARM = scaled(ARM0);
 /** Mavis 1102's spire: its name, where on the world it stands (rad) and how high over the 1-bar level (km). */
 export const SAGAN = { id: 'sagan', name: 'Sagan Spire', lat: 0.42, lon: 2.35, altKm: 18 };
 
+// ───────── the aerostats: Mavis 1102's stations in its air ─────────
+/** The Huygens Carrier (carrier.js): over the storm's northern edge, lower, its deck along the wind. */
+export const HUYGENS = { id: 'huygens', name: 'Huygens Carrier', lat: 0.335, lon: 0.62, altKm: 14, kind: 'carrier', heading: Math.PI / 2 };
+/** Every aerostat there is: where on its world, how high, which way it heads, and of what kind. */
+export const AEROSTATS = [{ ...SAGAN, kind: 'spire', heading: 0 }, HUYGENS];
 /**
- * The spire in a scene, if its world is there: { name, body, P (its middle, body-fixed km), f, r, u (body-fixed),
- * pads: [{ n, P (each pad's top, body-fixed km) }] }; its world place with at(scene) as { p, f, r, u }.
+ * What each kind of aerostat is: its pads (m, its frame: { n, x, y }), their tops and size, its model, its hologram,
+ * its boarding tube, its contact (what's solid, what's landed on), its traffic's lanes, and its concourse.
  */
-export function spireOf(scene) {
-  if (scene._spire !== undefined) return scene._spire;
+export const AERO_KINDS = {
+  spire: { label: 'aerostat', pads: () => SPIRE_PADS, padTop: () => SPIRE.pad.top, padR: () => SPIRE.pad.r, mesh: () => spireMesh(), holo: () => spireHoloMesh(), tube: (n, k) => tubeMesh(n, k), contact: (ap, c, input) => spireContact(ap, c, input), lanes: (pad, hgt, az, az2) => spireLanes(pad, hgt, az, az2), concourse: 'promenade', reachM: 1600 },
+  carrier: { label: 'aerostat carrier', pads: () => CARRIER_PADS, padTop: () => CARRIER.pad.top, padR: () => CARRIER.pad.half, mesh: () => carrierMesh(), holo: () => carrierHoloMesh(), tube: (n, k) => carrierTubeMesh(n, k), contact: (ap, c, input) => carrierContact(ap, c, input), lanes: (pad, hgt, az, az2) => carrierLanes(pad, hgt, az, az2), concourse: 'keel', reachM: 1300 },
+};
+/** An aerostat's kind. */
+export const kindOf = (ap) => AERO_KINDS[ap.kind];
+/**
+ * The aerostats in a scene, where their world is there: each { id, name, kind, body, P (its middle, body-fixed km),
+ * f, r, u (its axes, body-fixed), L (its frame, m, to body-fixed km), pads: [{ n, P }] }.
+ */
+export function aerostatsOf(scene) {
+  if (scene._aero !== undefined) return scene._aero;
   const body = scene.bodies.find((b) => b.b && b.b.authored === 'mavis');
-  if (!body) return (scene._spire = null);
-  const n = atLatLon(body, SAGAN.lat, SAGAN.lon), ax = body.basis[2];
-  const north = v3.norm(v3.sub(ax, v3.mul(n, v3.dot(ax, n)))), f = north, r = v3.norm(v3.cross(n, f)), u = n;
-  const P = v3.mul(n, body.R + SAGAN.altKm);
-  const L = (x, y, z) => v3.add(P, v3.add(v3.add(v3.mul(f, x / 1000), v3.mul(r, y / 1000)), v3.mul(u, z / 1000)));
-  const pads = SPIRE_PADS.map((q) => ({ n: q.n, P: L(q.x, q.y, SPIRE.pad.top) }));
-  return (scene._spire = { ...SAGAN, body, P, f, r, u, L, pads });
+  if (!body) return (scene._aero = []);
+  return (scene._aero = AEROSTATS.map((def) => {
+    const n = atLatLon(body, def.lat, def.lon), ax = body.basis[2];
+    const north = v3.norm(v3.sub(ax, v3.mul(n, v3.dot(ax, n)))), f = rotate(north, n, def.heading || 0), r = v3.norm(v3.cross(n, f)), u = n;
+    const P = v3.mul(n, body.R + def.altKm);
+    const L = (x, y, z) => v3.add(P, v3.add(v3.add(v3.mul(f, x / 1000), v3.mul(r, y / 1000)), v3.mul(u, z / 1000)));
+    const K = AERO_KINDS[def.kind], pads = K.pads().map((q) => ({ n: q.n, P: L(q.x, q.y, K.padTop()) }));
+    return { ...def, body, P, f, r, u, L, pads };
+  }));
 }
+/** An aerostat by its id, or null. */
+export const aerostatById = (scene, id) => aerostatsOf(scene).find((a) => a.id === id) || null;
+/** The aerostat a craft is near (within km, in its world's air), or null. */
+export function aerostatNear(scene, c, km = 8) {
+  if (!c.fr || c.fr.kind !== 'spin') return null;
+  let best = null, bd = km;
+  for (const a of aerostatsOf(scene)) { if (a.body.id !== c.fr.id) continue; const d = v3.len(v3.sub(c.p, a.P)); if (d < bd) { bd = d; best = a; } }
+  return best;
+}
+/** The spire, Sagan Spire, if its world is there (as aerostatsOf has it). */
+export const spireOf = (scene) => aerostatById(scene, 'sagan');
 /** Where the spire is in the world now: its middle (km) and its axes, turned with its world. */
 export function spireWorld(scene, sp) {
   const b = sp.body, w = (v) => rotate(v, b.axis, b.spin);
   return { p: v3.add(b.c, w(sp.P)), f: w(sp.f), r: w(sp.r), u: w(sp.u) };
+}
+
+/**
+ * The legs a visiting ship flies to and from a spire's pad (m, the spire's frame): in along the pad's arm (so it never
+ * crosses the tower or the envelope) from a drop point high out on that side; out, up and away along the arm.
+ */
+export function spireLanes(pad, hgt, az, az2) {
+  const P = SPIRE.pad, dl = Math.hypot(pad.x, pad.y), out = [pad.x / dl, pad.y / dl];
+  const sit = [pad.x, pad.y, P.top + hgt / 2 + 2], hover = [pad.x, pad.y, P.top + 140];
+  const lane = (k, z) => [pad.x + out[0] * k, pad.y + out[1] * k, z];
+  const ang = Math.atan2(pad.y, pad.x), drop = [Math.cos(ang + az) * 14000, Math.sin(ang + az) * 14000, 3500], away = [Math.cos(ang + az2) * 16000, Math.sin(ang + az2) * 16000, 6000];
+  return {
+    drop, sit, face: [-out[0], -out[1], 0], turnAt: 0.78, out,
+    inLegs: [[0, drop], [0.55, lane(2200, 900)], [0.78, lane(500, 300)], [0.9, hover], [1, sit]],
+    outLegs: [[0, sit], [0.12, hover], [0.3, lane(600, 400)], [0.55, lane(2600, 1500)], [1, away]],
+  };
 }
 
 /**

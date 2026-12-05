@@ -18,7 +18,7 @@
 // and now and then a derelict drifting off a world, gone quiet, with something nesting aboard:
 //   derelict   stop alongside it, board it from your ship's hatch, pull its flight recorder off the bridge, bring it back
 // Pure: no DOM.
-import { spireOf } from './aerostat.js';
+import { aerostatsOf, kindOf } from './aerostat.js';
 import { STATION_TYPES } from './stationtypes.js';
 import { v3, atLatLon, solid, relief, fromBody } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
@@ -37,8 +37,7 @@ export function ports(scene) {
   for (const st of scene.stations || (scene.station ? [scene.station] : [])) out.push({ id: st.id, name: st.name, faction: st.faction, kind: 'station', label: `${(STATION_TYPES[st.type] || STATION_TYPES.drum).name.toLowerCase()}, orbiting ${scene.byId[st.host].name}` });
   for (const b of scene.bases) out.push({ id: b.id, name: b.name, faction: b.faction, kind: 'base', label: `on ${scene.byId[b.bodyId].name}` });
   // an aerostat in a giant's air: a port of its own, of the faction that holds the world's station (or the first port's)
-  const sp = spireOf(scene);
-  if (sp) { const host = (scene.stations || []).find((st) => st.host === sp.body.id) || (scene.stations || [])[0] || scene.bases[0]; out.push({ id: `spire:${sp.id}`, name: sp.name, faction: host ? host.faction : 'independent', kind: 'base', label: `aerostat over ${sp.body.name}'s clouds` }); }
+  for (const sp of aerostatsOf(scene)) { const host = (scene.stations || []).find((st) => st.host === sp.body.id) || (scene.stations || [])[0] || scene.bases[0]; out.push({ id: `spire:${sp.id}`, name: sp.name, faction: host ? host.faction : 'independent', kind: 'base', label: `${kindOf(sp).label} over ${sp.body.name}'s clouds` }); }
   return out;
 }
 

@@ -124,7 +124,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Mavis 1102** (the painted red gas giant): built and bookmarked; flying in its clouds (the air and its cloud
       layers drawn, done, untested in play); an aerostat, Sagan Spire (built, solid, its pads landable, done, untested
       in play; docking, its boarding tube and services done, untested in play; its traffic and its ring promenade
-      concourse done, untested in play); lightning and its thunder (done, untested); then an aerostat
+      concourse done, untested in play); a second aerostat, the Huygens Carrier (the twin-envelope carrier, with
+      its traffic and the Keel Gallery concourse: done, untested in play); lightning and its thunder (done, untested); then an aerostat
       station in its atmosphere once the giant works properly.
 - [ ] **The family system, Acqueline-0910** (named for its star), the one you customize in full, with more worlds
       and features to come. Agreed so far:

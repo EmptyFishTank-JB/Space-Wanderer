@@ -7,7 +7,9 @@
 import { v3 } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
 import { CLASSES } from './traffic.js';
-import { SPIRE, SPIRE_PADS, spireWorld } from './aerostat.js';
+import { spireWorld, AERO_KINDS } from './aerostat.js';
+
+const SAGAN_AP = { id: 'sagan', kind: 'spire' }; // (the spire, the default: the first aerostat there was)
 
 export const SPIRE_SLOT_S = 110; // a new visit every 110 s
 // a visit's legs (s): the drop from supercruise, the approach, the stay, the climb away, the jump
@@ -26,35 +28,35 @@ function along(legs, u) {
   return legs[legs.length - 1][1].slice();
 }
 
-/** The k-th visit to a system's spire: who, which pad, and when each leg starts (s). */
-export function spireVisit(sysId, k) {
-  const h = strHash(`${sysId}:spire:${k}`);
+/** The k-th visit to a system's aerostat (the spire if none's given): who, which pad, and when each leg starts (s). */
+export function spireVisit(sysId, k, ap = SAGAN_AP) {
+  const sagan = ap.id === 'sagan', h = strHash(sagan ? `${sysId}:spire:${k}` : `${sysId}:${ap.id}:${k}`), nPads = AERO_KINDS[ap.kind].pads().length;
   const cls = CLASSES[Math.floor(hash(h, 2) * CLASSES.length)];
   const A = k * SPIRE_SLOT_S + hash(h, 1) * 20, stay = STAY[0] + hash(h, 3) * (STAY[1] - STAY[0]);
   const t = { in: A, app: A + T_DROP, pad: A + T_DROP + T_APP };
   t.out = t.pad + stay; t.jump = t.out + T_OUT; t.gone = t.jump + T_JUMP;
   return {
-    k: `s${k}`, id: `npc:s${k}`, cls, name: `${ADJ[Math.floor(hash(h, 4) * ADJ.length)]} ${NOUN[Math.floor(hash(h, 5) * NOUN.length)]}`,
-    callsign: `${cls.name.toUpperCase().slice(0, 2)}-${100 + Math.floor(hash(h, 10) * 900)}`, pad: 1 + (((k % 4) + 4) % 4), t,
+    k: sagan ? `s${k}` : `${ap.id}${k}`, id: sagan ? `npc:s${k}` : `npc:${ap.id}${k}`, kind: ap.kind, cls, name: `${ADJ[Math.floor(hash(h, 4) * ADJ.length)]} ${NOUN[Math.floor(hash(h, 5) * NOUN.length)]}`,
+    callsign: `${cls.name.toUpperCase().slice(0, 2)}-${100 + Math.floor(hash(h, 10) * 900)}`, pad: 1 + (((k % nPads) + nPads) % nPads), t,
     az: (hash(h, 6) - 0.5) * 1.2, az2: (hash(h, 8) - 0.5) * 1.2, // where it comes in from, and climbs away to (rad off its pad's arm)
   };
 }
 
 /** The visits under way at time t. */
-export function spireVisitsAt(sysId, t) {
+export function spireVisitsAt(sysId, t, ap = SAGAN_AP) {
   const out = [], span = 20 + T_DROP + T_APP + STAY[1] + T_OUT + T_JUMP;
   for (let k = Math.floor((t - span) / SPIRE_SLOT_S); k <= Math.floor(t / SPIRE_SLOT_S); k++) {
-    const v = spireVisit(sysId, k);
+    const v = spireVisit(sysId, k, ap);
     if (t >= v.t.in && t < v.t.gone) out.push(v);
   }
   return out;
 }
 
 /** The spire's pads that traffic is on, or will be within `ahead` s. */
-export function spirePadsBusy(sysId, t, ahead = 300) {
+export function spirePadsBusy(sysId, t, ahead = 300, ap = SAGAN_AP) {
   const busy = new Set();
   for (let k = Math.floor((t - 600) / SPIRE_SLOT_S); k <= Math.floor((t + ahead) / SPIRE_SLOT_S); k++) {
-    const v = spireVisit(sysId, k);
+    const v = spireVisit(sysId, k, ap);
     if (v.t.app < t + ahead && v.t.jump > t) busy.add(v.pad);
   }
   return [...busy];
@@ -65,14 +67,9 @@ export function spirePadsBusy(sysId, t, ahead = 300) {
  * { phase ('in' | 'approach' | 'docked' | 'out' | 'jump'), p, face, up, thrust, flash, gear }.
  */
 export function spireLegAt(v, t) {
-  const pad = SPIRE_PADS[v.pad - 1], P = SPIRE.pad, out = [pad.x, pad.y].map((q) => q / Math.hypot(pad.x, pad.y));
-  const sit = [pad.x, pad.y, P.top + v.cls.hgt / 2 + 2], hover = [pad.x, pad.y, P.top + 140];
-  // in over the pad from out along its arm (so it never crosses the tower or the envelope), from a drop point high
-  // out on that side
-  const lane = (k, z) => [pad.x + out[0] * k, pad.y + out[1] * k, z];
-  const ang = Math.atan2(pad.y, pad.x), drop = [Math.cos(ang + v.az) * 14000, Math.sin(ang + v.az) * 14000, 3500], away = [Math.cos(ang + v.az2) * 16000, Math.sin(ang + v.az2) * 16000, 6000];
-  const inLegs = [[0, drop], [0.55, lane(2200, 900)], [0.78, lane(500, 300)], [0.9, hover], [1, sit]];
-  const outLegs = [[0, sit], [0.12, hover], [0.3, lane(600, 400)], [0.55, lane(2600, 1500)], [1, away]];
+  // its lanes, as its aerostat's kind lays them (the spire's along a pad's arm; the carrier's down the deck)
+  const K = AERO_KINDS[v.kind || 'spire'], pad = K.pads()[v.pad - 1], Ln = K.lanes(pad, v.cls.hgt, v.az, v.az2);
+  const { drop, inLegs, outLegs, sit, out } = Ln, away = outLegs[outLegs.length - 1][1];
   const at = (legs, u) => along(legs, Math.max(0, Math.min(1, u)));
   // facing where it's going (a moment ahead along the path, level), or out along its arm when it's still
   const facing = (legs, u, T) => { const a = at(legs, u - 1 / T), b = at(legs, u + 1 / T), d = [b[0] - a[0], b[1] - a[1], (b[2] - a[2]) * 0.3]; return Math.hypot(d[0], d[1]) > 1.5 ? v3.norm(d) : [out[0], out[1], 0]; };
@@ -82,14 +79,14 @@ export function spireLegAt(v, t) {
     Object.assign(o, { phase: 'in', p: drop, face: v3.norm([-drop[0], -drop[1], 0]), flash: Math.max(0, 1 - u * 3), thrust: 0.6 });
   } else if (t < v.t.pad) {
     const u = (t - v.t.app) / T_APP;
-    Object.assign(o, { phase: 'approach', p: at(inLegs, u), face: u > 0.78 ? [-out[0], -out[1], 0] : facing(inLegs, u, T_APP), gear: u > 0.8 });
+    Object.assign(o, { phase: 'approach', p: at(inLegs, u), face: u > Ln.turnAt ? Ln.face : facing(inLegs, u, T_APP), gear: u > 0.8 });
   } else if (t < v.t.out) {
-    Object.assign(o, { phase: 'docked', p: sit, face: [-out[0], -out[1], 0], thrust: 0, gear: true });
+    Object.assign(o, { phase: 'docked', p: sit, face: Ln.face, thrust: 0, gear: true });
   } else if (t < v.t.jump) {
     const u = (t - v.t.out) / T_OUT;
     // up off the pad, turning about over it to face out along its arm, then away and up
     const turn = u < 0.12 ? 0 : u < 0.3 ? ease((u - 0.12) / 0.18) : 1, side = [-out[1], out[0], 0];
-    const f = u < 0.3 ? v3.norm(v3.add(v3.mul([-out[0], -out[1], 0], Math.cos(turn * Math.PI)), v3.mul(side, Math.sin(turn * Math.PI)))) : facing(outLegs, u, T_OUT);
+    const f = u < 0.3 ? v3.norm(v3.add(v3.mul(Ln.face, Math.cos(turn * Math.PI)), v3.mul(side, Math.sin(turn * Math.PI)))) : facing(outLegs, u, T_OUT);
     Object.assign(o, { phase: 'out', p: at(outLegs, u), face: f, gear: u < 0.2, thrust: 0.4 + 0.5 * u });
   } else {
     const u = (t - v.t.jump) / T_JUMP;
@@ -108,11 +105,11 @@ export function spireTrafficAt(scene, sp, sysId, t, skip = () => false) {
   if (!sp) return [];
   const w = spireWorld(scene, sp), toW = (q) => v3.add(v3.add(v3.mul(w.f, q[0]), v3.mul(w.r, q[1])), v3.mul(w.u, q[2]));
   const out = [];
-  for (const v of spireVisitsAt(sysId, t)) {
+  for (const v of spireVisitsAt(sysId, t, sp)) {
     if (skip(v)) continue;
     const L = spireLegAt(v, t), f = v3.norm(toW(L.face)), r = v3.norm(v3.cross(toW(L.up), f));
     const s = STATUS[L.phase];
-    out.push({ ...v, phase: L.phase, p: v3.add(w.p, v3.mul(toW(L.p), 1 / 1000)), f, r, u: v3.cross(f, r), thrust: L.thrust, flash: L.flash, charge: L.charge, gearDown: L.gear, sc: false, spire: true, host: sp.body.id, status: `${typeof s === 'function' ? s(v) : s} · ${sp.name}` });
+    out.push({ ...v, phase: L.phase, p: v3.add(w.p, v3.mul(toW(L.p), 1 / 1000)), f, r, u: v3.cross(f, r), thrust: L.thrust, flash: L.flash, charge: L.charge, gearDown: L.gear, sc: false, spire: true, spireId: sp.id, host: sp.body.id, status: `${typeof s === 'function' ? s(v) : s} · ${sp.name}` });
   }
   return out;
 }

@@ -22,7 +22,7 @@ import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 }
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
-import { spireOf } from './aerostat.js';
+import { aerostatsOf } from './aerostat.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -634,8 +634,8 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     things.push({ id: base.id, kind: 'settlement', name: base.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: base.id, name: base.name, port: true, base: true, kind: 'settlement' } });
   }
   // an aerostat high in its air (Sagan Spire, over Mavis 1102), over the clouds where it holds station
-  const sp = spireOf(scene);
-  if (sp && sp.body === b) {
+  for (const sp of aerostatsOf(scene)) {
+    if (sp.body !== b) continue;
     const n = rotate(v3.norm(sp.P), b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R + sp.altKm), 1);
     things.push({ id: `spire:${sp.id}`, kind: 'aerostat', name: sp.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: `spire:${sp.id}`, name: sp.name, kind: 'aerostat' } });
   }

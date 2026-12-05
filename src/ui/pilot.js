@@ -20,7 +20,7 @@
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf } from '../flight/world3d.js';
-import { spireOf, spireWorld, spireMesh, spireHoloMesh, SAGAN, SPIRE } from '../flight/aerostat.js';
+import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S } from '../flight/craft.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -41,6 +41,8 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
+import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
+import { CARRIER } from '../flight/carrier.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
 import { kitOf, buyFoot } from '../walk/fight.js';
@@ -292,6 +294,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const w = o.walk || {}, st = s.scene.station;
     if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
     else if (w.place && w.place.startsWith('promenade') && spireDocked()) { const sp = spireOf(s.scene); walk.setPlace(`promenade:${sp.id}`, promenadeLayout(sp, s.seed)); }
+    else if (w.place && w.place.startsWith('keel') && spireDocked()) { const sp = aerostatById(s.scene, s.ship.spireId); if (sp) walk.setPlace(`keel:${sp.id}`, keelLayout(sp, s.seed)); }
     else if (!survey()) enterInterior('seat'); // a shipyard ship: its own rooms (where you stood is put back below)
     else walk.setPlace('ship');
     const wk = walk.here.walker;
@@ -421,7 +424,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene;
     const st = stationsOf(sc).find((x) => x.id === id);
     if (st) return st.c;
-    if (String(id).startsWith('spire:')) { const sp = spireOf(sc); return sp ? spireWorld(sc, sp).p : null; }
+    if (String(id).startsWith('spire:')) { const sp = aerostatById(sc, String(id).slice(6)); return sp ? spireWorld(sc, sp).p : null; }
     const b = sc.bases.find((x) => x.id === id);
     if (!b) return null;
     const body = sc.byId[b.bodyId];
@@ -461,7 +464,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sh = session.ship, sc = session.scene;
     if (sh.mode === 'docked' && sh.fr.kind === 'station' && sc.station) return sc.station.id;
     if (sh.mode === 'landed' && sh.atBase) return sh.atBase;
-    if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) >= 1) { const sp = spireOf(sc); if (sp) return `spire:${sp.id}`; } // (once the boarding tube's on)
+    if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) >= 1) { const sp = aerostatById(sc, sh.spireId || 'sagan'); if (sp) return `spire:${sp.id}`; } // (once the boarding tube's on)
     return null;
   }
   const missionHere = (m) => (m.kind === 'delivery' ? m.dest.system === session.systemId : m.system === session.systemId);
@@ -513,7 +516,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (stv) return mk(`station:${stv.type}`, stationMesh(stv.type), stationFrame(stv, sc.t));
     const base = sc.bases.find((x) => x.id === id);
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
-    if (id.startsWith('spire:')) { const sp = spireOf(sc); if (sp) { const w = spireWorld(sc, sp); return mk('spire', spireHoloMesh(), { f: w.f, r: w.r, u: w.u }); } }
+    if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); if (sp) { const w = spireWorld(sc, sp); return mk(`aero:${sp.kind}`, kindOf(sp).holo(), { f: w.f, r: w.r, u: w.u }); } }
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
@@ -532,7 +535,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id === 'station') return sc.station ? { name: sc.station.name, kind: 'station', kindLabel: `${(STATION_TYPES[sc.station.type] || STATION_TYPES.drum).name.toLowerCase()} · orbiting ${sc.byId[sc.station.host].name}`, p: sc.station.c, R: 0.9 } : null;
     const base = sc.bases.find((b) => b.id === id);
     if (base) return { name: base.name, kind: 'base', kindLabel: `settlement on ${sc.byId[base.bodyId].name}`, p: portPoint(id), R: 0.5 };
-    if (id.startsWith('spire:')) { const sp = spireOf(sc); return sp ? { name: sp.name, kind: 'base', kindLabel: `aerostat · over the clouds of ${sp.body.name}`, p: spireWorld(sc, sp).p, R: 0.6 } : null; }
+    if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); return sp ? { name: sp.name, kind: 'base', kindLabel: `${kindOf(sp).label} · over the clouds of ${sp.body.name}`, p: spireWorld(sc, sp).p, R: 0.6 } : null; }
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); return l ? { name: l.name, kind: 'cargo', kindLabel: l.kind === 'material' ? 'wreck material: scoop it slow and close' : l.kind === 'ore' ? `ore, ${l.value.toLocaleString('en-US')} cr a tonne: scoop it slow and close` : 'a canister: scoop it slow and close', p: toWorld(sc, l.fr, l.p) } : null; }
     if (id.startsWith('f:')) { const f = session.fighters.find((x) => x.id === id); return f ? { name: `${f.cls.name} ${f.name}`, kind: 'ship', kindLabel: f.repo ? 'recovery agent · on a lawful claim' : f.role === 'combatant' ? `${f.faction}${session.czSide ? (f.side === session.czSide ? ' · your side' : ' · enemy') : ''}` : `${f.role}${f.wanted ? ` · wanted ${f.bounty.toLocaleString('en-US')} cr` : ' · clean'}`, p: W(f).p, R: sizeOf(f), shield: f.shield, hull: f.hull, hostile: f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) } : null; }
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
@@ -573,7 +576,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const add = (id, kind) => { const ti = targetInfo(id); if (ti && ti.p) out.push({ id, name: ti.name, kind, d: v3.len(v3.sub(ti.p, from)), mission: kind === 'mission' }); };
     for (const st of stationsOf(sc)) add(stationKey(sc, st), 'station');
     for (const b of sc.bases) add(b.id, 'settlement');
-    { const sp = spireOf(sc); if (sp) add(`spire:${sp.id}`, 'settlement'); } // (an aerostat: a port, listed with the settlements)
+    for (const sp of aerostatsOf(sc)) add(`spire:${sp.id}`, 'settlement'); // (an aerostat: a port, listed with the settlements)
     for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
     for (const n of session.scShips || []) if (v3.len(v3.sub(n.p, from)) < 6e6) add(n.id, 'ship');
@@ -970,13 +973,44 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function spireDocked() { const p = session && portAt(); return !!p && p.startsWith('spire:'); }
   /** Along the boarding tube and up through the pad's arm into the aerostat's ring promenade, at your pad's gate. */
   function goPromenade() {
-    const sp = spireOf(session.scene), pad = session.ship.atSpire || 1;
+    const sp = aerostatById(session.scene, session.ship.spireId || 'sagan'), pad = session.ship.atSpire || 1;
+    if (sp.kind === 'carrier') return goKeel(sp, pad);
     walk.setPlace(`promenade:${sp.id}`, promenadeLayout(sp, session.seed));
     placeCrew();
     const w = walk.here.walker, a = [45, 135, 225, 315][pad - 1] * Math.PI / 180, r = PROM_RING.ri + 1.4, x = Math.cos(a) * r, y = Math.sin(a) * r;
     w.place(wedgeOf(a), x, y); w.yaw = a; w.pitch = 0;
     sound.play('clamp');
     walk.say(`Along the boarding tube from pad ${pad} and up through its arm, into the ring promenade of ${sp.name}. Your gate's behind you.`, 5);
+  }
+  /** Along the boarding tube and down the pad's lift through the truss, into the carrier's Keel Gallery. */
+  function goKeel(sp, pad) {
+    walk.setPlace(`keel:${sp.id}`, keelLayout(sp, session.seed));
+    placeCrew();
+    const a = keelArrival(pad), w = walk.here.walker;
+    w.place('kg_hall', a.x, a.y); w.yaw = a.yaw; w.pitch = 0;
+    sound.play('clamp');
+    walk.say(`Along the boarding tube from pad ${pad} and down its lift through the deck's truss, into the Keel Gallery of ${sp.name}. The storm's under the glass.`, 5);
+  }
+  /** In the carrier's Keel Gallery: your pad's lift back aboard, the counters, the coffee, the crew board; someone to talk to. */
+  function keelActions(s, wk, out) {
+    const spot = keelSpot(wk.x, wk.y), sh = session && session.ship;
+    if (!spot || spot.kind === 'bar') talkAction(out);
+    if (!spot) return out;
+    if (spot.kind === 'gate') {
+      if (sh && spot.pad === sh.atSpire) out.push({ key: 'E', label: `BACK ABOARD (PAD ${spot.pad})`, run: backAboard });
+      else out.push({ key: 'E', label: `LIFT: PAD ${spot.pad}`, run: () => walk.say(`The lift to pad ${spot.pad} won't take you: no tube of yours up there. Yours is pad ${sh ? sh.atSpire : '?'}.`, 4) });
+    }
+    if (spot.kind === 'board') out.push({ key: 'E', label: 'CONTRACTS TERMINAL', run: () => kiosk('MISSIONS') });
+    if (spot.kind === 'market') out.push({ key: 'E', label: 'THE MARKET STALL', run: () => kiosk('MARKET') });
+    if (spot.kind === 'outfit') out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
+    if (spot.kind === 'crew') out.push({ key: 'E', label: 'THE CREW BOARD', run: () => kiosk('CREW') });
+    if (spot.kind === 'bar') out.push({ key: 'E', label: 'A COFFEE AT THE BALLAST CUP (8 CR)', run: () => {
+      if (!spend(profile, 8)) return walk.say('"Credit first, coffee after."', 3);
+      const rumor = ['The winch crews say something brushed the pod last week, down past the light. Something big.', 'The storm\'s pushing north. If it reaches us, the fans will have to work for their keep.', 'A deep sample fetches three times a shallow one. Nobody wants to fly that low.', 'The spire to the north pays better for water. We pay better for metal.', 'When the lightning\'s close, the whole gallery goes white for a heartbeat. Then the thunder comes up through the floor.'][Math.floor(Math.random() * 5)];
+      const bt = (walk.here.world.npcs || []).find((q) => q.role === 'bartender'), h = heard(profile, bt && bt.alien && bt.alien.species, rumor);
+      save(); walk.say(h.heard ? `You drink. The barista leans in: "${h.text}"` : `You drink. The barista leans in and says, in ${h.tongue}: "${h.text}" You nod as if you follow.`, 7);
+    } });
+    return out;
   }
   function backAboard() {
     walk.setPlace('ship');
@@ -1063,7 +1097,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (sh.mode !== 'landed' || sh.fr.kind !== 'spin') return walk.say(sh.mode === 'docked' ? 'Docked: the hangar is no place for a walk. Land on a world first' : 'The outer hatch opens only with the ship down on a world', 3.5);
     const body = session.scene.byId[sh.fr.id];
     // no ground to stand on: a giant's air, high over its clouds (an aerostat's pad is reached by its boarding tube)
-    if (!body || !solid(body)) return walk.say(sh.atSpire ? 'The hatch stays shut: outside is thin hydrogen at -110 C, 18 km over the clouds. Request docking for the boarding tube' : 'The hatch stays shut: there is no ground out there, only a giant\'s air', 4);
+    if (!body || !solid(body)) return walk.say(sh.atSpire ? `The hatch stays shut: outside is thin hydrogen at -110 C, ${(aerostatById(session.scene, sh.spireId || 'sagan') || { altKm: 18 }).altKm} km over the clouds. Request docking for the boarding tube` : 'The hatch stays shut: there is no ground out there, only a giant\'s air', 4);
     const e = makeCraft('suit', [0, 0, 0]);
     const P = hatchPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
     const out = v3.mul(W(sh).r, -1); // away from the ship, out of the port side
@@ -1161,6 +1195,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);
     if (walk.place.startsWith('promenade')) return promenadeActions(s, wk, out);
+    if (walk.place.startsWith('keel')) return keelActions(s, wk, out);
     talkAction(out); // your crew, aboard
     if (inInterior()) return interiorActions(s, wk, out);
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
@@ -1741,14 +1776,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (session.suit && flying === 'suit') { const sb = session.scene.byId[session.suit.fr.id]; if (!sb || !solid(sb)) comeAboard('Hauled back in through the hatch: there is no ground out there, only a giant\'s air'); }
     // the boarding tube out to a ship cleared and down on an aerostat's pad, sealing in four seconds
     // down on an aerostat's pad uncleared: told to request docking or lift off, then fined, then wanted
+    const apName = (aerostatById(session.scene, session.ship.spireId || 'sagan') || {}).name || 'Aerostat control';
     { const sh = session.ship; if (sh.mode === 'landed' && sh.atSpire && !sh.dockSpire) {
       const was = sh.unauthT || 0; sh.unauthT = was + dt;
       const at = (s2) => was < s2 && sh.unauthT >= s2;
-      if (at(15)) comm(SAGAN.name, `Uncleared ship on pad ${sh.atSpire}: request docking or lift off. You have one minute before a fine.`);
-      if (at(75)) { profile.credits = Math.max(0, profile.credits - 500); comm(SAGAN.name, `Fined 500 cr for landing without clearance. Lift off now, or the station's security will act.`); sound.play('beep', { k: 0.6 }); save(); }
-      if (at(135)) { crime(profile, session.systemId, 'assault', session.scene.mt); callPolice('assault'); comm(SAGAN.name, 'Security has been called. There is a bounty on you here.'); save(); }
+      if (at(15)) comm(apName, `Uncleared ship on pad ${sh.atSpire}: request docking or lift off. You have one minute before a fine.`);
+      if (at(75)) { profile.credits = Math.max(0, profile.credits - 500); comm(apName, `Fined 500 cr for landing without clearance. Lift off now, or the station's security will act.`); sound.play('beep', { k: 0.6 }); save(); }
+      if (at(135)) { crime(profile, session.systemId, 'assault', session.scene.mt); callPolice('assault'); comm(apName, 'Security has been called. There is a bounty on you here.'); save(); }
     } else if (session.ship.unauthT) session.ship.unauthT = 0; }
-    { const sh = session.ship; if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) < 1) { sh.tubeT = Math.min(1, (sh.tubeT || 0) + dt / 4); if (sh.tubeT >= 1) { sound.play('beep', { k: 0.5 }); comm(SAGAN.name, 'Boarding tube sealed to your airlock. Pressure equal: come aboard.'); } } }
+    { const sh = session.ship; if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) < 1) { sh.tubeT = Math.min(1, (sh.tubeT || 0) + dt / 4); if (sh.tubeT >= 1) { sound.play('beep', { k: 0.5 }); comm(apName, 'Boarding tube sealed to your airlock. Pressure equal: come aboard.'); } } }
     // arriving at a port, and leaving one
     session.at = portAt();
     if (session.at !== wasAt) {
@@ -2497,9 +2533,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.traffic = trafficAt(sc, sc.t).filter((n) => !session.diverted.has(n.k));
     session.scShips = supercruiseAt(sc, sc.mt, session.systemId); // ships crossing the system in supercruise, on their own errands
     // an aerostat's own, down to its pads and away (one given your pad, before it's left, goes elsewhere)
-    const sp = spireOf(sc);
-    if (sp) {
-      const sh = session.ship, mine = sh.atSpire || sh.dockSpire;
+    for (const sp of aerostatsOf(sc)) {
+      const sh = session.ship, mine = sh.spireId === sp.id || (!sh.spireId && sp.id === 'sagan') ? sh.atSpire || sh.dockSpire : null;
       const st2 = spireTrafficAt(sc, sp, session.systemId, sc.t, (v) => session.diverted.has(v.k) || (mine && v.pad === mine && sc.t < v.t.out));
       session.traffic.push(...st2);
       const hear = v3.len(v3.sub(W(sh).p, spireWorld(sc, sp).p)) < 40;
@@ -2701,8 +2736,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: null, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
     // an aerostat station high in a giant's air, turning with its world
-    const sp = spireOf(sc);
-    if (sp) { const w = spireWorld(sc, sp), sh = session.ship; if (v3.len(v3.sub(w.p, from)) < 30000) { out.push({ mesh: 'spire', ...w, pad: sh.dockSpire || sh.atSpire || null }); if (sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'spiretube', ...w, padN: sh.atSpire, k: sh.tubeT }); } }
+    for (const sp of aerostatsOf(sc)) {
+      const w = spireWorld(sc, sp), sh = session.ship, mine = (sh.spireId || 'sagan') === sp.id;
+      if (v3.len(v3.sub(w.p, from)) > 30000) continue;
+      out.push({ mesh: 'aerostat', kind: sp.kind, ...w, pad: mine ? sh.dockSpire || sh.atSpire || null : null });
+      if (mine && sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'aerotube', kind: sp.kind, ...w, padN: sh.atSpire, k: sh.tubeT });
+    }
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
@@ -2824,6 +2863,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         return spaceView(ctx, renderOpts(session.ship, cam, models(null, cam.p)));
       }
     }
+    if (walk.place.startsWith('keel')) {
+      // in the carrier's Keel Gallery: out through its glass from under the deck (the gallery drawn small: the eye's put
+      // out to the real one's size, the same way round), the storm deck below
+      const sp = aerostatById(session.scene, session.ship.spireId);
+      if (sp) {
+        const w = spireWorld(session.scene, sp), toS = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
+        const K = CARRIER.keel, k = (K.x1 - K.x0) / 2 / 30, q = [eye[0] * k, eye[1] * k, K.z0 + 4 + eye[2]];
+        const cam = { p: v3.add(w.p, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
+        return spaceView(ctx, renderOpts(session.ship, cam, models(null, cam.p)));
+      }
+    }
     const s = W(session.ship);
     const toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
     const cam = { p: v3.add(s.p, v3.mul(toW(eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
@@ -2919,7 +2969,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (d < 10) o.blips.push({ p: st.c, kind: 'station' });
     }
     const near = c.kind !== 'rover' && baseNear(sc, c);
-    { const sp = spireOf(sc); if (sp && c.dockSpire && !c.atSpire) { const w = spireWorld(sc, sp), pd = sp.pads[c.dockSpire - 1]; o.pad = { n: c.dockSpire, p: v3.add(w.p, v3.sub(rotate3(pd.P, sp.body.axis, sp.body.spin), rotate3(sp.P, sp.body.axis, sp.body.spin))) }; } }
+    { const sp = aerostatById(sc, c.spireId || 'sagan'); if (sp && c.dockSpire && !c.atSpire) { const w = spireWorld(sc, sp), pd = sp.pads[c.dockSpire - 1]; o.pad = { n: c.dockSpire, p: v3.add(w.p, v3.sub(rotate3(pd.P, sp.body.axis, sp.body.spin), rotate3(sp.P, sp.body.axis, sp.body.spin))) }; } }
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
     for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });
     // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
@@ -2958,7 +3008,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
-    { const sp = spireOf(sc); if (sp && c.kind !== 'suit' && session.target !== `spire:${sp.id}`) { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, cw)) < 20000) o.marks.push({ p: w.p, label: sp.name }); } } // (as the target, its own brackets say it) // (the aerostat, marked from anywhere near its world)
+    for (const sp of aerostatsOf(sc)) { if (c.kind !== 'suit' && session.target !== `spire:${sp.id}`) { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, cw)) < 20000) o.marks.push({ p: w.p, label: sp.name }); } } // (as the target, its own brackets say it) // (the aerostat, marked from anywhere near its world)
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     // each prompt names the key, or with a controller connected the button (as it's bound now)
     const K = (key, id) => promptOf(id, key);
@@ -2987,7 +3037,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
       if (c.mode === 'landed') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
       // an aerostat near: request docking for a pad (and, down on one uncleared, for the boarding tube)
-      { const sp = spireOf(sc); if (sp && !c.dockSpire && c.fr.kind === 'spin' && c.fr.id === sp.body.id && v3.len(v3.sub(c.p, sp.P)) < 8 && (c.mode === 'normal' || c.mode === 'landed')) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`); }
+      { const sp = aerostatNear(sc, c, 8); if (sp && !(c.dockSpire && c.spireId === sp.id) && (c.mode === 'normal' || c.mode === 'landed')) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`); }
     } else {
       const h = nearHome(c);
       o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
@@ -3051,6 +3101,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the station's lounge: who's looking for a berth today
     if (walk.place.startsWith('concourse') && session && session.scene.station) walk.here.world.npcs = concourseLayout(session.scene.station, session.seed, { crew: crewHere() }).npcs;
     if (walk.place.startsWith('promenade') && session && spireDocked()) walk.here.world.npcs = promenadeLayout(spireOf(session.scene), session.seed, { crew: crewHere() }).npcs;
+    if (walk.place.startsWith('keel') && session && spireDocked()) { const sp = aerostatById(session.scene, session.ship.spireId); if (sp) walk.here.world.npcs = keelLayout(sp, session.seed, { crew: crewHere() }).npcs; }
   }
 
   /** The specimen the survey ship carries in its xeno containment: an Ossuar drone, cold and asleep, facing out of its enclosure. */
@@ -3153,8 +3204,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (o) return o;
     const sc = session.scene, here = W(session[flying] || session.ship).p;
     if (it.kind === 'aerostat') {
-      const sp = spireOf(sc), ti = targetInfo(it.id);
-      return [it.name, 'aerostat station', `over the clouds of ${sp ? sp.body.name : 'its world'}`, sp ? `${sp.altKm} km over the cloud tops` : '', 'four pads; docking to come', ti ? fmtDist(v3.len(v3.sub(ti.p, here))) : ''];
+      const sp = aerostatById(sc, String(it.id).slice(6)), ti = targetInfo(it.id);
+      return [it.name, sp ? kindOf(sp).label : 'aerostat', `over the clouds of ${sp ? sp.body.name : 'its world'}`, sp ? `${sp.altKm} km over the cloud tops` : '', sp ? `${sp.pads.length} pads; request docking within 8 km` : '', ti ? fmtDist(v3.len(v3.sub(ti.p, here))) : ''];
     }
     if (it.port) {
       const pt = portList().find((p) => p.id === (it.base ? it.id : (stationById(sc, it.id) || sc.station).id));
@@ -3484,7 +3535,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const d = sc.station ? v3.len(v3.sub(here, sc.station.c)) : Infinity;
       if (d > 8 && c.fr.kind !== 'station') return say(`Too far to request docking: ${fmtDist(d)} out, come within 8 km`, 3);
     } else if (String(id).startsWith('spire:')) {
-      const sp = spireOf(sc), d = sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id ? v3.len(v3.sub(c.p, sp.P)) : Infinity;
+      const sp = aerostatById(sc, String(id).slice(6)), d = sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id ? v3.len(v3.sub(c.p, sp.P)) : Infinity;
       if (d > 8) return say(`Too far to request docking: come within 8 km of ${sp ? sp.name : 'it'}`, 3);
     } else {
       const near = baseNear(sc, c);
@@ -4486,9 +4537,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (session.apWas) return cancelAp('as asked');
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
-        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), spirePadsBusy(session.systemId, sc.t));
+        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), (ap) => spirePadsBusy(session.systemId, sc.t, 300, ap));
         say(r, 4);
-        const who = baseNear(sc, c), sp = spireOf(sc), atSpire = sp && r.startsWith(sp.name);
+        const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name);
         comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
         return;
       }

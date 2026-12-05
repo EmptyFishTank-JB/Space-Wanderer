@@ -58,6 +58,8 @@ const ATLAS = {
   cable: { tileMeters: 1, palette: { '.': '#34363a', '#': '#24262a' }, tile: tile(4, 4, (x) => (x === 0 ? '#' : '.')) },
 };
 const M = () => materialSet(ATLAS);
+/** The finishes (for the other aerostats' concourses, walk/keel.js). */
+export const aerostatMaterials = M;
 
 /**
  * The promenade: a layout for src/walk/world.js ({ name, mesh: { polys }, rooms, portals, solids, npcs, ... }) and what's

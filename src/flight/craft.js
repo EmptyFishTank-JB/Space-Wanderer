@@ -13,7 +13,7 @@
 // with u = f × r, the same basis the cameras use. Pure: no DOM.
 import { STATION_TYPES } from './stationtypes.js';
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
-import { spireOf, spireContact } from './aerostat.js';
+import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -271,7 +271,7 @@ export function flyStep(scene, c, input, dt) {
     else return;
   }
   if (c.mode === 'landed') {
-    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
+    if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.spireId = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
     else {
       // down on an aerostat's pad: the air round you still read (pressure, wind), the ship held where it stands
       const lb = c.fr.kind === 'spin' && scene.byId[c.fr.id];
@@ -563,15 +563,18 @@ function groundContact(scene, c, input, dt) {
   if (!solid(body)) {
     airStep(scene, c, dt, body);
     // an aerostat station in the air: kept out of it, and its pads to land on
-    const sp = spireOf(scene);
-    if (sp && sp.body === body) {
-      const hit = spireContact(sp, c, input);
+    for (const sp of aerostatsOf(scene)) {
+      if (sp.body !== body || v3.len(v3.sub(c.p, sp.P)) > 4) continue;
+      const hit = kindOf(sp).contact(sp, c, input);
       if (hit && hit.landed) {
-        c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0; c.atSpire = hit.pad;
+        // (a clearance given by another aerostat doesn't hold here)
+        if (c.spireId && c.spireId !== sp.id) c.dockSpire = null;
+        c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0; c.atSpire = hit.pad; c.spireId = sp.id;
         const b = ortho(v3.sub(c.f, v3.mul(sp.u, v3.dot(c.f, sp.u))), sp.u); c.f = b.f; c.r = b.r; c.u = b.u;
         if (c.dockSpire && c.dockSpire !== hit.pad) { c.dockSpire = hit.pad; say(c, `Down on pad ${hit.pad}, not the one given: ${sp.name} lets it go. The boarding tube is coming out to you`, 5); }
         else say(c, c.dockSpire ? `Landed at ${sp.name}, pad ${hit.pad}. The boarding tube is coming out to you` : `Down on ${sp.name}'s pad ${hit.pad}, uncleared: request docking for the boarding tube`, 5);
         c.tubeT = 0;
+        break;
       }
     }
     return;
@@ -622,9 +625,13 @@ export function baseNear(scene, c, km = 8) {
 
 /** Ask the station (or a settlement on the ground below) for a pad. busy: pads someone else is using. */
 export function requestDocking(scene, c, busy = [], spireBusy = []) {
-  // an aerostat in a giant's air (aerostat.js): a pad on one of its arms, a sealed tube out to you once you're down
-  const sp = spireOf(scene);
-  if (sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id && v3.len(v3.sub(c.p, sp.P)) < 8) {
+  // an aerostat in a giant's air (aerostat.js): a pad, a sealed tube out to you once you're down
+  // (spireBusy: the pads its traffic wants, as a list, or a function of the aerostat)
+  const sp = aerostatNear(scene, c, 8);
+  if (sp) {
+    if (c.spireId && c.spireId !== sp.id) { c.dockSpire = null; c.atSpire = null; }
+    c.spireId = sp.id;
+    spireBusy = typeof spireBusy === 'function' ? spireBusy(sp) : spireBusy;
     if (c.atSpire && c.dockSpire) return `Docked at ${sp.name}, pad ${c.atSpire}`;
     if (c.mode !== 'normal' && c.mode !== 'landed') return 'Drop to normal space first';
     if (c.atSpire) { c.dockSpire = c.atSpire; return `${sp.name}: you're down on pad ${c.atSpire}. Cleared: the boarding tube is coming out to you`; }
