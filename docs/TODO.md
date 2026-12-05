@@ -279,6 +279,9 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 ## Flight and HUD
 
+- [x] The system map's world close-up shows where you are over it: a small pointer down to the spot, zoomed out; an
+      arrowhead turned the way you're heading, zoomed in; set to one side and faded where it would sit on a port's icon;
+      round the far side, a faint caret at the edge. *(done, untested)*
 - [x] Supercruising into a world's rings should drop you out when you come too close to them, as coming too close
       to a world or the station does (now you can supercruise straight through the ring plane). *(done, untested)*
 - [x] The engines' trail sometimes streams off in a direction the ship isn't coming from (seen near a station).

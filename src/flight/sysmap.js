@@ -19,6 +19,7 @@
 // The map's first look is kept as the other view: the orrery, the system from
 // above on a log scale (drawOrrery); the pilot switches between the two.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
+const rectOf = rect; // (rect by another name, where a local rect gathers pixels)
 import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
@@ -570,6 +571,8 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
  * world's middle), item (as the map's items are, for the panels) }]. With ui.focus.seek set and the pick round the far
  * side, ui.focus.seekTo is left with the yaw and pitch that would bring it round.
  */
+/** Your own marker's color on the maps: a pale cyan, apart from the ports' and the settlements'. */
+const YOU_C = [190, 255, 235];
 export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320, MW = W - 108;
   const { scene } = map, F = ui.focus, b = scene.byId[F.id], t = map.t || 0;
@@ -699,6 +702,38 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     label(String(th.name).toUpperCase().slice(0, 18), x + 8, y - 6, th.id === target ? AMBER : SETTLE_C, true); // (clear of its icon)
   }
   if (target === b.id) corners(ctx, cx, cy, Rpx + 5, AMBER);
+  // you, where you are over it (on it, or round it out to its farthest moon): small, in your own color. Zoomed out, a
+  // pointer down to the spot; zoomed in, an arrowhead turned the way you're heading. Faded and set to one side where it
+  // would sit on another icon, and round the far side, a faint caret at the edge in its direction.
+  const you = map.ship && map.ship.p ? v3.sub(map.ship.p, b.c) : null;
+  if (you && v3.len(you) < b.R * far * 1.2) {
+    const q = toScreen(you), x = Math.round(q.x), y = Math.round(q.y);
+    // (its pixels gathered, then laid on a thin dark backing so it reads over the orbit lines and the world)
+    const pix = [], rect = (_c, _col, px, py, w, h, al = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) pix.push([Math.round(px) + i, Math.round(py) + j, al]); };
+    if (hidden(q)) {
+      const a2 = Math.atan2(q.y - cy, q.x - cx), ex = Math.round(cx + Math.cos(a2) * (Rpx + 3)), ey = Math.round(cy + Math.sin(a2) * (Rpx + 3));
+      rect(ctx, YOU_C, ex, ey, 1, 1, 0.5); rect(ctx, YOU_C, ex + Math.round(Math.cos(a2 + 2.4) * 1.5), ey + Math.round(Math.sin(a2 + 2.4) * 1.5), 1, 1, 0.4); rect(ctx, YOU_C, ex + Math.round(Math.cos(a2 - 2.4) * 1.5), ey + Math.round(Math.sin(a2 - 2.4) * 1.5), 1, 1, 0.4);
+    } else {
+      const crowd = things.some((th) => th.kind !== 'world' && !th.hidden && Math.hypot(th.at[0] - x, th.at[1] - y) < 9), a = crowd ? 0.8 : 0.95;
+      rect(ctx, YOU_C, x, y, 1, 1, a); // (the spot itself)
+      if (Rpx < 40) {
+        // a pointer over it: a small wedge, its tip a pixel above the spot (to its left if something's there already)
+        const px0 = crowd ? x - 5 : x, py0 = crowd ? y - 2 : y - 2;
+        for (let k = 0; k < 3; k++) rect(ctx, YOU_C, px0 - 2 + k, py0 - 3 + k, 5 - 2 * k, 1, a);
+        if (crowd) rect(ctx, YOU_C, x - 3, y - 1, 2, 1, a * 0.6);
+      } else {
+        // an arrowhead the way you're heading, over the ground, a little above the spot
+        const fw = map.ship.f || [1, 0, 0], hx = v3.dot(fw, r), hy = -v3.dot(fw, u), hl = Math.hypot(hx, hy) || 1, dx = hx / hl, dy = hy / hl;
+        const ox = crowd ? x - 6 : x, oy = crowd ? y - 3 : y - 5;
+        for (let k = -2; k <= 3; k++) rect(ctx, YOU_C, Math.round(ox + dx * k), Math.round(oy + dy * k), 1, 1, a);
+        for (const s2 of [-1, 1]) for (let k = 1; k <= 2; k++) rect(ctx, YOU_C, Math.round(ox + dx * (3 - k) - dy * s2 * k), Math.round(oy + dy * (3 - k) + dx * s2 * k), 1, 1, a);
+        if (!crowd) rect(ctx, YOU_C, x, y - 2, 1, 1, 0.5);
+      }
+      if (!crowd && Rpx >= 24) label('YOU', x + 4, y + 2, YOU_C, true, 0.85);
+    }
+    for (const [px, py, al] of pix) rectOf(ctx, [0, 0, 0], px - 1, py - 1, 3, 3, 0.35 * al);
+    for (const [px, py, al] of pix) rectOf(ctx, YOU_C, px, py, 1, 1, al);
+  }
   for (const L of labels) {
     if (L.bg) rect(ctx, [4, 8, 10], L.x - 1, L.y - 1, textWidth(L.s) + 2, 7, 0.75);
     text(ctx, L.s, L.x, L.y, L.c, L.a);
