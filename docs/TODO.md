@@ -189,7 +189,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - an icy world: a geodesic dome with aurora overhead, a canteen, hydroponics, steam stacks outside;
       - a desert canyon: a canteen with the pad and the garage (SRV access) below the windows.
       More concepts to come (submerged concourses, terrain).
-- [ ] **Surface and atmospheric stations** from your concepts (`docs/concepts/stations/`, a view and a plan of each):
+- [ ] **Surface and atmospheric stations** from your concepts (`docs/concepts/stations/`, a view and a plan of each;
+      what each is for and its matching concourse in `docs/concepts/concepts-info-gemini.md`):
       - water worlds:
         - the ocean rig (`ocean-rig/`): a rusted platform on braced columns, big and small decks, tower, tanks,
           cranes, a cargo yard;
