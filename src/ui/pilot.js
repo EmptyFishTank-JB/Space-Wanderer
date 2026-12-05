@@ -3579,6 +3579,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       { id: 'fa', label: 'Flight assist', value: c.faOff ? 'off' : 'on', on: !c.faOff },
       { id: 'rotcorr', label: 'Rotational correction', value: c.rotCorr === false ? 'off' : 'on', on: c.rotCorr !== false },
       { id: 'gear', label: ship ? 'Landing gear' : 'Skids', value: c.gear ? 'down' : 'up', on: !!c.gear },
+      { id: 'autolevel', label: 'Automatic leveling', value: c.autoLevel === false ? 'off' : 'on', on: c.autoLevel !== false },
     ];
     if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
     if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
@@ -3905,6 +3906,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
         if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
         if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+        if (it.id === 'autolevel') { const c = cur(); c.autoLevel = k === 'ArrowRight'; return say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
         if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
         if (it.on === true && k === 'ArrowRight') return; // (on already)
         if (it.on === false && k === 'ArrowLeft') return; // (off already)
@@ -3928,6 +3930,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
         } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
           if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+          else if (it.id === 'autolevel') { const c = cur(); c.autoLevel = c.autoLevel === false; say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
           else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
           else command(it.id);
         }

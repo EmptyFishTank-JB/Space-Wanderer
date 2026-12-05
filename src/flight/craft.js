@@ -580,8 +580,8 @@ function groundContact(scene, c, input, dt) {
     return;
   }
   const alt = r - body.R - h - c.spec.clear;
-  // landing assist: with the gear down near the ground, the ship levels itself
-  if (c.gear && alt < 2.5 && input.roll === 0) {
+  // landing assist: with the gear down near the ground, the ship levels itself (unless that's switched off: autoLevel)
+  if (c.gear && alt < 2.5 && input.roll === 0 && c.autoLevel !== false) {
     const ax = v3.cross(c.u, n), s = v3.len(ax);
     if (s > 1e-4) turn(c, v3.mul(ax, 1 / s), Math.min(Math.asin(Math.min(1, s)), 0.5 * dt));
   }
