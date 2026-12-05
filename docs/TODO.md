@@ -230,8 +230,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - Spaceport concepts to come.
 - [ ] **Terrain** from your concepts (`docs/concepts/terrain/`): a desert canyon, layered sandstone walls, scree and
       blowing dust, with a spaceport set into it (a tower, a ship pad and a rover pad, a garage ramp). More to come.
-- [ ] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
-      missions too) and more, seen in supercruise and within some range in normal space.
+- [x] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
+      missions too) and more, seen in supercruise and within some range in normal space. *(done, untested)*
 - [ ] A new system starts uncharted: bodies are found by coming within range of them, or with the FSS scanning
       the system. Surface detail later, with a specialized module.
 - [x] Constellations: faint lines and names on the sky while flying in a system. *(done, untested)*

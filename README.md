@@ -628,6 +628,12 @@ them in and out. They're on the radar, in Contacts, and can be targeted. The pad
 ships share one, and the pad you're given is one none of them wants soon (if all four are spoken for, you're told to
 hold off and ask again).
 
+**Points of interest** (`src/flight/poi.js`): every system has a few signal sources off its worlds, in the Navigation
+list and dropped out at from supercruise like any signal: a survey satellite, still reporting; a debris field from a
+faction war, dark wrecks tumbling with their materials adrift to scoop; an escape pod with someone in cryo, to scoop
+and carry to a port; a distress call, a ship gone dark with its cargo drifting free. The first time you come within
+10 km of one, what's there to take is set adrift and it says its piece on the comms.
+
 **Huygens Carrier** (`src/flight/carrier.js`), Mavis 1102's second aerostat, rides lower (14 km over the cloud tops)
 at the storm's northern edge, its deck along the wind. It's the twin-envelope carrier of your concept: a long
 steel-truss flight deck slung between two armored lifting-gas envelopes, each a ribbed cigar banded in orange with a

@@ -41,6 +41,7 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
+import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
 import { CARRIER } from '../flight/carrier.js';
@@ -570,6 +571,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
+    if (id.startsWith('poi:')) { const q = (session.pois || []).find((x) => x.id === id); return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
@@ -613,6 +615,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const l of session.loot) add(l.id, 'cargo');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     for (const st of session.sites || []) add(st.id, 'signal');
+    for (const q of session.pois || []) add(q.id, 'signal');
     for (const z of session.zones || []) add(z.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
@@ -1708,6 +1711,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // and the combat zones, where the system's at war
     session.zones = zonesIn(sc, session.seed, data.space);
     for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
+    // and the system's points of interest: satellites, debris fields, escape pods, distress calls
+    session.pois = poisIn(sc, session.seed);
+    for (const q of session.pois) sc.signals.push({ p: q.p, name: q.name });
+    poiStep();
     const me = flying && session[flying];
     if (me) {
       const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
@@ -2310,6 +2317,26 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (best) session.beams.push({ from: v3.add(fw, v3.mul(W(f).f, 0.04)), to: best.p, c: [255, 160, 70] });
     }
   }
+  /**
+   * Coming near a point of interest (within 10 km), the first time this flight: what's there to scoop is set adrift
+   * round it (a debris field's materials, a distress call's cargo, the escape pod), and a word on the comms.
+   */
+  function poiStep() {
+    const sh = session.ship;
+    if (!sh || sh.mode !== 'normal') return;
+    session.poiSeen = session.poiSeen || [];
+    const here = W(sh).p;
+    for (const q of session.pois || []) {
+      const key = `${session.systemId}:${q.id}`;
+      if (session.poiSeen.includes(key) || v3.len(v3.sub(q.p, here)) > 10) continue;
+      session.poiSeen.push(key);
+      poiLoot(q).forEach((l, i) => session.loot.push({ id: `loot:poi:${q.id}:${i}`, fr: { kind: 'body', id: q.body }, p: v3.add(q.off, l.off), name: l.name, value: l.value, kind: l.kind, t: session.t }));
+      if (q.kind === 'sos') comm(`The ${q.tag}`, 'Automated distress beacon. No life signs aboard. Cargo bay breached.');
+      else if (q.kind === 'pod') comm('Escape pod', 'Beacon active. One occupant, in cryo. Please recover.');
+      else if (q.kind === 'debris') comm('Scanner', 'Wreckage: warship hulls, burned out. Materials drifting in the field.');
+      else comm(q.name, 'Survey telemetry: nominal. Nothing to report.');
+    }
+  }
   /** The station's traffic as targets your guns can find (they become real ships once shot at). */
   function trafficProxies() {
     const sc = session.scene, sh = session.ship;
@@ -2800,6 +2827,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           const w = settlerAt(q, sc.mt), at = v3.add(p, v3.add(v3.add(v3.mul(bf, w.x / 1000), v3.mul(br, w.y / 1000)), v3.mul(bu, 0.0003)));
           out.push({ mesh: 'settler', p: at, ...ortho(v3.add(v3.mul(bf, w.dir[0]), v3.mul(br, w.dir[1])), bu), suit: q.suit, frame: w.moving ? Math.floor(w.stride / 0.45) % 4 : 0 });
         }
+      }
+    }
+    // the points of interest near: a satellite turning slowly; a debris field's wrecks, dark and tumbling; a dead ship
+    // at a distress call; an escape pod, a canister with its beacon
+    for (const q of session.pois || []) {
+      if (v3.len(v3.sub(q.p, from)) > 40) continue;
+      const t = session.t * 0.05 + q.seed % 7;
+      if (q.kind === 'satellite') out.push({ mesh: 'satellite', p: q.p, ...ortho([Math.cos(t), Math.sin(t), 0.1], [0, 0.2, 1]) });
+      else if (q.kind === 'debris' || q.kind === 'sos') {
+        const n = q.kind === 'debris' ? 3 : 1;
+        for (let i = 0; i < n; i++) { const a = (q.seed % 11) + i * 2.1, cls = SHIP_CLASSES[(q.seed + i) % SHIP_CLASSES.length], off = i ? [Math.cos(a) * 0.6, Math.sin(a) * 0.6, (i - 1) * 0.25] : [0, 0, 0], tt = t * (1 + i * 0.4); out.push({ mesh: 'npc', cls, p: v3.add(q.p, off), dark: true, ...ortho([Math.cos(tt), Math.sin(tt), 0.3], [Math.sin(tt * 0.7) * 0.4, 0.2, 1]) }); }
       }
     }
     for (const l of session.loot) { if (l.kind === 'ore') continue; const p = toWorld(sc, l.fr, l.p); if (v3.len(v3.sub(p, from)) < 40) { const t = session.t * 0.3 + l.t; out.push({ mesh: 'canister', p, ...ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1]) }); } }

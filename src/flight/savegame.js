@@ -45,7 +45,7 @@ export function packSession(s, extra = {}) {
     loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null), nv: !!s.nv, policeAt: s.policeAt ?? null,
     // what's under way: mapping probes in flight and each world's run so far, the ship on its way down to the rover,
     // the rover sent out from the helm (back to it when it's stowed)
-    probes: clone(s.probes || []), mapRuns: clone(s.mapRuns || {}), recall: clone(s.recall || null), roverFromHelm: !!s.roverFromHelm, deployOnDrop: !!s.deployOnDrop,
+    poiSeen: clone(s.poiSeen || []), probes: clone(s.probes || []), mapRuns: clone(s.mapRuns || {}), recall: clone(s.recall || null), roverFromHelm: !!s.roverFromHelm, deployOnDrop: !!s.deployOnDrop,
     station: s.scene && s.scene.station ? s.scene.station.id : null, // (the one the flight works with: a ship docked or inside is in its frame)
     ...clone(extra),
   };
@@ -73,7 +73,7 @@ export function unpackSession(o, space) {
     traffic: [], phases: {}, at: null, lowFuel: !!o.lowFuel, inside: !!o.inside,
     fighters: (o.fighters || []).map(unpackCraft), beams: [], booms: [], diverted: new Set(o.diverted || []),
     calm: o.calm || 0, scT: o.scT || 0, interdict: o.interdict || null, loot: o.loot || [], route: o.route || null, nv: !!o.nv, policeAt: o.policeAt ?? null,
-    probes: o.probes || [], mapRuns: o.mapRuns || {}, recall: o.recall || null, roverFromHelm: !!o.roverFromHelm, deployOnDrop: !!o.deployOnDrop,
+    poiSeen: o.poiSeen || [], probes: o.probes || [], mapRuns: o.mapRuns || {}, recall: o.recall || null, roverFromHelm: !!o.roverFromHelm, deployOnDrop: !!o.deployOnDrop,
   };
   for (const k of MINE) s[k] = unpackCraft(o[k]);
   // who shot whom, by name again
