@@ -1568,8 +1568,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else {
         // the touch screen's stick: forward and back move the throttle, and it stays where it's left
         if (Math.abs(touch.thr) > 0.05) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, Math.min(1, me.throttle + touch.thr * dt * 0.8));
-        if (kb('ship.thrUp')) me.throttle = Math.min(1, me.throttle + dt * 0.6);
-        if (kb('ship.thrDown')) me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6);
+        // the keyboard: with Shift held, W and S set the throttle (and it stays where it's left); W and S alone are a
+        // sprung throttle, as the left stick's: full ahead (or back) while held, back to the set throttle when let go
+        const shiftK = keys.has('Shift');
+        if (shiftK && kb('ship.thrUp')) { me.throttle = Math.min(1, me.throttle + dt * 0.6); if (session.stickThr) session.setThr = me.throttle; }
+        if (shiftK && kb('ship.thrDown')) { me.throttle = Math.max(me.mode === 'super' ? 0 : -0.4, me.throttle - dt * 0.6); if (session.stickThr) session.setThr = me.throttle; }
+        const keySt = shiftK ? 0 : (kb('ship.thrUp') ? 1 : 0) - (kb('ship.thrDown') ? 1 : 0);
         // the controller: the bumpers hold it up and down, and it stays where they leave it (not landing: then they roll);
         // the left stick's forward and back is a sprung throttle, as far as it's pushed, back to nothing when let go (not switched to thrust)
         const landing = me.kind === 'ship' && me.gear && me.mode === 'normal', low = me.mode === 'super' ? 0 : -0.4;
@@ -1581,7 +1585,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           else me.throttle = Math.max(low, Math.min(1, me.throttle + rate * dt * 0.8));
         }
         const camLS = session.look && session.look.on && session.views[flying] === 'chase'; // (the left stick's the camera's, in chase free look)
-        const st = gp && !session.altFlight && !camLS ? -caxis('ship.ahead') : 0;
+        const st = (gp && !session.altFlight && !camLS ? -caxis('ship.ahead') : 0) || keySt;
         if (Math.abs(st) > 0.05) { if (!session.stickThr) session.setThr = me.throttle; me.throttle = Math.max(low, Math.min(1, st >= 0 ? st : st * 0.4)); session.stickThr = true; }
         else if (session.stickThr) { me.throttle = Math.max(low, Math.min(1, session.setThr ?? 0)); session.stickThr = false; }
       }

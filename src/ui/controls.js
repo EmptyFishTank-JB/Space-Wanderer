@@ -385,7 +385,7 @@ const HELP_ITEMS = {
     [['walk.kRun'], 'RUN', ['walk.run']], [['walk.crouch'], 'CROUCH'], [['walk.use'], 'USE (HOLD AT LOCKS)'], [['walk.reload'], 'RELOAD'], [['walk.throw'], 'THROW'],
     [['walk.grenade'], 'GRENADE TYPE'], [['walk.arm'], 'WEAPON'], [['walk.medkit'], 'MEDKIT'], [['walk.plan'], 'PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
   ship: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
-    [['ship.thrUp', 'ship.thrDown'], 'THROTTLE'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
+    [['ship.thrUp', 'ship.thrDown'], 'THROTTLE (SHIFT: SET IT)'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
     [['ship.gear'], 'GEAR'], [['ship.launch'], 'LAUNCH'], [['ship.sc'], 'JUMP OR SUPERCRUISE'], [['ship.sconly'], 'SUPERCRUISE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
     [['ship.threat'], 'THREAT'], [['ship.dock'], 'REQUEST DOCKING'], [['ship.dockpc'], 'DOCK PC'], [['ship.fire'], 'FIRE'], [['ship.nav'], 'NAV'], [['ship.sysmap'], 'SYSTEM'], [['ship.galaxy'], 'GALAXY'],
     [['ship.right'], 'SHIP'], [['ship.pipSys', 'ship.pipEng', 'ship.pipWep', 'ship.pipReset'], 'POWER'], [['ship.orbits'], 'ORBITS'], [['ship.fa'], 'FLIGHT ASSIST'], [['ship.hatch'], 'CARGO SCOOP'],

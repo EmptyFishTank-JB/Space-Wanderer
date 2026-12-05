@@ -1259,7 +1259,7 @@ and if you fought for the winners there's a bonus bond. Bonds are redeemed at
 a port in the system, with your bounties. The HUD keeps the score.
 
 The keyboard follows the same binds where they set a key (A/D yaw, Q/E and
-R/F thrust, W/S throttle, J jump or supercruise, T target ahead, G next
+R/F thrust, W/S sprung throttle (Shift+W/S set it), J jump or supercruise, T target ahead, G next
 target, H highest threat, `=` orbit lines, P pause); the rest are on keys of
 their own.
 
@@ -1268,7 +1268,8 @@ their own.
 | mouse (click to capture it) | pitch and yaw (free look: turn your head) | steer |
 | `A` `D` | yaw | steer |
 | ↑ ↓, ← → | pitch, roll | steer |
-| `W` `S`, `X` | throttle up, down (into reverse in normal space), stop | drive, reverse |
+| `W` `S` | flying: a sprung throttle, full ahead (or back) while held, back to the set throttle when let go | drive, reverse |
+| `Shift`+`W` `S`, `X` | set the throttle up, down (into reverse in normal space), where it stays; stop | |
 | `Q` `E`, `R` `F` (or `Space` `C`) | thrust sideways, up and down | (`Space`) brake |
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
