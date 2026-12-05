@@ -1530,8 +1530,15 @@ export class SpaceRenderer {
         col[k] = pack([(p & 255) + c[0] * w, ((p >>> 8) & 255) + c[1] * w, ((p >>> 16) & 255) + c[2] * w]);
       }
     };
-    // the trail: aged, drifting with the stream it left in, and gone after its time
-    for (const q of trail) { q.p = v3.add(q.p, v3.mul(q.v, dt)); q.age += dt; }
+    // the trail: aged, drifting with the stream it left in, and gone after its time. Each puff is kept in the frame
+    // its craft flies in (a world's turning frame, a station's), so it isn't left behind as that frame moves
+    // (o.frameXf(fr): { toLocal(p), toWorld(q) }, per frame)
+    const xfs = new Map(), xf = (fr) => { if (!fr || !o.frameXf || fr.kind === 'star') return null; const k = `${fr.kind}:${fr.id || ''}`; if (!xfs.has(k)) xfs.set(k, o.frameXf(fr)); return xfs.get(k); };
+    for (const q of trail) {
+      const X = xf(q.fr);
+      if (X && q.lp) { q.lp = v3.add(q.lp, v3.mul(q.lv, dt)); q.p = X.toWorld(q.lp); } else q.p = v3.add(q.p, v3.mul(q.v, dt));
+      q.age += dt;
+    }
     while (trail.length && trail[0].age > TRAIL_S) trail.shift();
     for (const m of o.models || []) {
       if (m.burn === false || m.sc || m.dark) continue;
@@ -1554,10 +1561,12 @@ export class SpaceRenderer {
         // the trail: puffs from the plume's end, laid along the way it came since the last frame (so a fast ship leaves
         // a stream, not beads), drifting on down the stream
         const tail = v3.add(P, v3.mul(D, (L * 0.8) / 1000)), key = `${m.id || m.mesh}:${ei}`, was = last.get(key);
-        last.set(key, { p: tail, t });
+        const X0 = xf(m.fr);
+        last.set(key, { p: tail, lp: X0 ? X0.toLocal(tail) : null, fr: m.fr, t });
         if (dt > 0 && dm < 8 && trail.length < 1600) {
-          const from = was && t - was.t < 0.2 ? was.p : tail, gap = v3.len(v3.sub(tail, from)) * 1000, np = Math.min(10, Math.max(1, Math.ceil(gap / (e.r * 0.9))));
-          for (let i = 1; i <= np; i++) trail.push({ p: v3.lerp(from, tail, i / np), v: v3.mul(D, 0.004 + 0.008 * k), r: e.r, k: Math.min(1, k), age: (dt * (np - i)) / np });
+          const from = was && t - was.t < 0.2 ? (X0 && was.lp && was.fr === m.fr ? X0.toWorld(was.lp) : was.p) : tail, gap = v3.len(v3.sub(tail, from)) * 1000, np = Math.min(10, Math.max(1, Math.ceil(gap / (e.r * 0.9))));
+          const X = xf(m.fr), v = v3.mul(D, 0.004 + 0.008 * k), lv = X ? v3.sub(X.toLocal(v3.add(tail, v)), X.toLocal(tail)) : null;
+          for (let i = 1; i <= np; i++) { const pp = v3.lerp(from, tail, i / np); trail.push({ p: pp, v, r: e.r, k: Math.min(1, k), age: (dt * (np - i)) / np, ...(X ? { fr: m.fr, lp: X.toLocal(pp), lv } : {}) }); }
         }
       });
     }

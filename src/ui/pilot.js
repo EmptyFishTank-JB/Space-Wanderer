@@ -2734,7 +2734,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const jump = f.arrive != null && session.t - f.arrive < 0.8 ? 1 - (session.t - f.arrive) / 0.8 : f.leaving ? Math.max(0, (session.t - f.leaving - 3) / 1) : 0; // dropping in, and jumping out
       out.push({ id: f.id, mesh: 'npc', cls: f.cls, ...W(f), fr: f.fr, thrust: Math.max(0.2, f.throttle), flash: Math.max(jump, session.t - f.lastHit < 0.1 ? (f.shield > 0 ? 0.3 : 0.6) : 0) });
     }
-    for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: null, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
+    for (const n of session.traffic) out.push({ id: n.id, mesh: 'npc', cls: n.cls, p: n.p, f: n.f, r: n.r, u: n.u, thrust: n.thrust, charge: n.charge, flash: n.flash, sc: n.sc, ...(n.spire ? { fr: { kind: 'spin', id: n.host }, gearDown: n.gearDown } : { fr: n.phase === 'docked' || n.phase === 'approach' || n.phase === 'out' ? { kind: 'station' } : null }) });
     // an aerostat station high in a giant's air, turning with its world
     for (const sp of aerostatsOf(sc)) {
       const w = spireWorld(sc, sp), sh = session.ship, mine = (sh.spireId || 'sagan') === sp.id;
@@ -2830,7 +2830,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), frameXf: (fr) => ({ toLocal: (p) => fromWorld(sc, fr, p), toWorld: (q) => toWorld(sc, fr, q) }), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
     };
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */

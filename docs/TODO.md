@@ -281,10 +281,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 - [ ] Supercruising into a world's rings should drop you out when you come too close to them, as coming too close
       to a world or the station does (now you can supercruise straight through the ring plane).
-- [ ] The engines' trail sometimes streams off in a direction the ship isn't coming from (seen near a station).
+- [x] The engines' trail sometimes streams off in a direction the ship isn't coming from (seen near a station).
       Likely cause: the trail's puffs are kept in the system's world coordinates, while the ship near a world or a
       station flies in that body's moving frame, so the puffs are left behind at the body's orbital speed. Keep
-      them in the frame the ship flies in.
+      them in the frame the ship flies in. *(done, untested)*
 - [x] A true widescreen view: FILL SCREEN draws the picture wider on a wider screen (up to 21:9) while walking or
       flying, more of the world to the sides, nothing stretched. *(done, untested)* Still to do: the ship's cameras
       (16:9 still), and a taller picture on a screen narrower than 16:9.
