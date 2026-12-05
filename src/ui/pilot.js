@@ -381,7 +381,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       .finally(() => { commitInfo.busy = false; });
   }
   function optionsKey(k) {
-    const N = 14;
+    const N = 16;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
@@ -397,8 +397,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (optSel === 7) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
       else if (optSel === 8) { controls.invertLookX = !controls.invertLookX; saveControls(); }
       else if (optSel === 9) { controls.invertLookY = !controls.invertLookY; saveControls(); }
-      else if (optSel === 11) setFpsShown(!fpsShown());
-      else if (optSel === 12) fetchCommit(true);
+      else if (optSel === 11) { controls.invertChaseX = !controls.invertChaseX; saveControls(); }
+      else if (optSel === 12) { controls.invertChaseY = !controls.invertChaseY; saveControls(); }
+      else if (optSel === 13) setFpsShown(!fpsShown());
+      else if (optSel === 14) fetchCommit(true);
       else if (optSel === 10) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
@@ -564,6 +566,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const add = (id, kind) => { const ti = targetInfo(id); if (ti && ti.p) out.push({ id, name: ti.name, kind, d: v3.len(v3.sub(ti.p, from)), mission: kind === 'mission' }); };
     for (const st of stationsOf(sc)) add(stationKey(sc, st), 'station');
     for (const b of sc.bases) add(b.id, 'settlement');
+    { const sp = spireOf(sc); if (sp) add(`spire:${sp.id}`, 'settlement'); } // (an aerostat: a port, listed with the settlements)
     for (const b of sc.bodies) add(b.id, b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet');
     for (const n of session.traffic) if (v3.len(v3.sub(n.p, from)) < 200) add(n.id, 'ship');
     for (const n of session.scShips || []) if (v3.len(v3.sub(n.p, from)) < 6e6) add(n.id, 'ship');
@@ -1016,6 +1019,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sh = session.ship;
     if (sh.mode !== 'landed' || sh.fr.kind !== 'spin') return walk.say(sh.mode === 'docked' ? 'Docked: the hangar is no place for a walk. Land on a world first' : 'The outer hatch opens only with the ship down on a world', 3.5);
     const body = session.scene.byId[sh.fr.id];
+    // no ground to stand on: a giant's air, high over its clouds (an aerostat's pad is reached by its boarding tube)
+    if (!body || !solid(body)) return walk.say(sh.atSpire ? 'The hatch stays shut: outside is thin hydrogen at -110 C, 18 km over the clouds. Request docking for the boarding tube' : 'The hatch stays shut: there is no ground out there, only a giant\'s air', 4);
     const e = makeCraft('suit', [0, 0, 0]);
     const P = hatchPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
     const out = v3.mul(W(sh).r, -1); // away from the ship, out of the port side
@@ -1136,7 +1141,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const L = session.look && session.look.on ? session.look : null;
     // free look turns your head by its own inverts: the ship's Y invert (in what comes in) taken off, free look's put on
     const head = (yx, py) => {
-      const kx = controls.invertLookX ? -1 : 1, ky = (controls.invertFly ? -1 : 1) * (controls.invertLookY ? -1 : 1);
+      const chase = session.views[kind] === 'chase' && kind !== 'suit';
+      const kx = (chase ? controls.invertChaseX : controls.invertLookX) ? -1 : 1, ky = (controls.invertFly ? -1 : 1) * ((chase ? controls.invertChaseY : controls.invertLookY) ? -1 : 1);
       const dy = (yx + stick[0]) * kx * 2.2 * dt, dp = (py + stick[1]) * ky * 1.6 * dt;
       stick[0] = 0; stick[1] = 0;
       // the chase view: the camera goes all the way round the craft, any way, as many turns as you like (camera() turns it)
@@ -1167,18 +1173,25 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (L) head(touch.aim[0], touch.aim[1]); // (free look: the aim pad turns your head)
     // the chase camera in free look: the left stick rolls it (about its line to the ship) and draws it in or out
     const camLS = L && session.views[kind] === 'chase';
-    if (camLS) { L.droll = (L.droll || 0) + A('ship.roll') * 1.6 * dt; L.zoom = Math.max(0.25, Math.min(6, (L.zoom || 1) * Math.exp(A('ship.ahead') * 1.4 * dt))); }
+    // in free look the roll (keys or stick) is the camera's, not the ship's: the chase camera's about its line to the
+    // ship, your head's from the seat
+    const lookRoll = L ? kv('ship.kRollRight', 'ship.kRollLeft') + A('ship.roll') : 0;
+    if (camLS) { L.droll = (L.droll || 0) + lookRoll * 1.6 * dt; L.zoom = Math.max(0.25, Math.min(6, (L.zoom || 1) * Math.exp(A('ship.ahead') * 1.4 * dt))); }
+    else if (L) L.roll = Math.max(-1.2, Math.min(1.2, (L.roll || 0) + lookRoll * 1.6 * dt));
     else { ps += touch.aim[1]; ys += touch.aim[0]; } // the touch screen's aim pad
     const pitch = cl(stick[1] + kv('ship.kPitchUp', 'ship.kPitchDown') + ps);
     const yaw = cl((stick[0] + ys) * (controls.invertFlyX ? -1 : 1) + kv('ship.kYawRight', 'ship.kYawLeft')); // (the X invert: the stick and the mouse, not the keys)
-    let roll = kv('ship.kRollRight', 'ship.kRollLeft');
+    let roll = L ? 0 : kv('ship.kRollRight', 'ship.kRollLeft');
     let side = kv('ship.kRight', 'ship.kLeft') + A('ship.lat');
     let up = kv('ship.kUp', 'ship.kDown') - A('ship.vert');
     if (landing) { side += A('ship.roll'); roll += (Hd('ship.thrUp') ? 1 : 0) - (Hd('ship.thrDown') ? 1 : 0); if (pad.connected && !panel) up += pad.rt - pad.lt; }
     else if (session.altFlight) { side += A('ship.altLat'); up += A('ship.altVert'); }
-    else if (!camLS) roll += A('ship.roll');
+    else if (!L) roll += A('ship.roll');
     roll += touch.roll;
-    return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost: kb('ship.boost') || pending.boost };
+    // no boost with the gear down (on a controller its B is close to hand while landing)
+    let boost = kb('ship.boost') || pending.boost;
+    if (boost && c && c.gear) { boost = false; pending.boost = false; }
+    return { pitch, yaw, roll: cl(roll), side: cl(side), up: cl(up), boost };
   }
   const pending = { sc: false, gear: false, launch: false, jump: false, boost: false };
   // the touch screen's flying controls (flytouch.js): their state, read in input(); their buttons run commands
@@ -1679,7 +1692,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     nearestStation();
     if (!profile.mavisMarked) markMavis();
     traffic();
+    // someone out in a suit with no ground under them (a giant's air: a walk that should never have started): back aboard
+    if (session.suit && flying === 'suit') { const sb = session.scene.byId[session.suit.fr.id]; if (!sb || !solid(sb)) comeAboard('Hauled back in through the hatch: there is no ground out there, only a giant\'s air'); }
     // the boarding tube out to a ship cleared and down on an aerostat's pad, sealing in four seconds
+    // down on an aerostat's pad uncleared: told to request docking or lift off, then fined, then wanted
+    { const sh = session.ship; if (sh.mode === 'landed' && sh.atSpire && !sh.dockSpire) {
+      const was = sh.unauthT || 0; sh.unauthT = was + dt;
+      const at = (s2) => was < s2 && sh.unauthT >= s2;
+      if (at(15)) comm(SAGAN.name, `Uncleared ship on pad ${sh.atSpire}: request docking or lift off. You have one minute before a fine.`);
+      if (at(75)) { profile.credits = Math.max(0, profile.credits - 500); comm(SAGAN.name, `Fined 500 cr for landing without clearance. Lift off now, or the station's security will act.`); sound.play('beep', { k: 0.6 }); save(); }
+      if (at(135)) { crime(profile, session.systemId, 'assault', session.scene.mt); callPolice('assault'); comm(SAGAN.name, 'Security has been called. There is a bounty on you here.'); save(); }
+    } else if (session.ship.unauthT) session.ship.unauthT = 0; }
     { const sh = session.ship; if (sh.mode === 'landed' && sh.atSpire && sh.dockSpire && (sh.tubeT || 0) < 1) { sh.tubeT = Math.min(1, (sh.tubeT || 0) + dt / 4); if (sh.tubeT >= 1) { sound.play('beep', { k: 0.5 }); comm(SAGAN.name, 'Boarding tube sealed to your airlock. Pressure equal: come aboard.'); } } }
     // arriving at a port, and leaving one
     session.at = portAt();
@@ -2521,9 +2544,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Free look: the head turned from straight ahead (session.look: yaw right, pitch up). */
   function headTurn(o) {
     const L = session.look;
-    if (!L || !L.on || (!L.yaw && !L.pitch)) return o;
+    if (!L || !L.on || (!L.yaw && !L.pitch && !L.roll)) return o;
     const f1 = rotate3(o.f, o.u, L.yaw), r1 = rotate3(o.r, o.u, L.yaw);
-    return { ...o, f: rotate3(f1, r1, -L.pitch), r: r1, u: rotate3(o.u, r1, -L.pitch) };
+    const f2 = rotate3(f1, r1, -L.pitch), u2 = rotate3(o.u, r1, -L.pitch);
+    // and tilted, your head rolled about where you look
+    return { ...o, f: f2, r: rotate3(r1, f2, L.roll || 0), u: rotate3(u2, f2, L.roll || 0) };
   }
   function camera(c, view) {
     const o = camera0(c, view), L = session.look;
@@ -2859,7 +2884,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
-    { const sp = spireOf(sc); if (sp && c.kind !== 'suit') { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, cw)) < 20000) o.marks.push({ p: w.p, label: sp.name }); } } // (the aerostat, marked from anywhere near its world)
+    { const sp = spireOf(sc); if (sp && c.kind !== 'suit' && session.target !== `spire:${sp.id}`) { const w = spireWorld(sc, sp); if (v3.len(v3.sub(w.p, cw)) < 20000) o.marks.push({ p: w.p, label: sp.name }); } } // (as the target, its own brackets say it) // (the aerostat, marked from anywhere near its world)
     for (const m of missionsHere()) { if (`mission:${m.id}` === session.target) continue; const ns = nextStep(sc, m, portPoint); if (ns && ns.p) o.marks.push({ p: ns.p, label: ns.name }); }
     // each prompt names the key, or with a controller connected the button (as it's bound now)
     const K = (key, id) => promptOf(id, key);
@@ -2887,6 +2912,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
       if (c.mode === 'landed') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
+      // an aerostat near: request docking for a pad (and, down on one uncleared, for the boarding tube)
+      { const sp = spireOf(sc); if (sp && !c.dockSpire && c.fr.kind === 'spin' && c.fr.id === sp.body.id && v3.len(v3.sub(c.p, sp.P)) < 8 && (c.mode === 'normal' || c.mode === 'landed')) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`); }
     } else {
       const h = nearHome(c);
       o.home = { p: c.kind === 'skiff' ? bayPoint() : c.kind === 'suit' ? hatchPoint() : liftPoint(), label: c.kind === 'suit' ? 'HATCH' : 'SHIP' };
@@ -3380,6 +3407,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id === 'station') {
       const d = sc.station ? v3.len(v3.sub(here, sc.station.c)) : Infinity;
       if (d > 8 && c.fr.kind !== 'station') return say(`Too far to request docking: ${fmtDist(d)} out, come within 8 km`, 3);
+    } else if (String(id).startsWith('spire:')) {
+      const sp = spireOf(sc), d = sp && c.fr.kind === 'spin' && c.fr.id === sp.body.id ? v3.len(v3.sub(c.p, sp.P)) : Infinity;
+      if (d > 8) return say(`Too far to request docking: come within 8 km of ${sp ? sp.name : 'it'}`, 3);
     } else {
       const near = baseNear(sc, c);
       if (!near || near.id !== id) return say('Too far to request docking: come down near the settlement', 3);
@@ -4159,7 +4189,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, fps: fpsShown(), version: commitInfo.text, versionNote: commitInfo.note, screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, reticle: reticle() }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, fps: fpsShown(), version: commitInfo.text, versionNote: commitInfo.note, screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, reticle: reticle() }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;

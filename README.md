@@ -439,7 +439,7 @@ means hold X, press D-down.
 | RS+D-DOWN | docking computer on, off |
 | B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
 | RS click | free look (in the chase view, all the way round the ship's middle, any way, as many turns as you like); again to look ahead |
-| LS (in chase free look) | roll the camera (left, right), draw it in or out from the ship (up, down) |
+| LS (in chase free look) | roll the camera (left, right), draw it in or out from the ship (up, down); in free look the roll keys roll the camera (your head, from the seat), not the ship. Options: INVERT CHASE LOOK X, Y |
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
 | Back, Start | leave the seat; services when docked, otherwise pause |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
@@ -597,6 +597,10 @@ latitude north of the storm, holding station against the wind. It's the cloud sp
   mouth.
 Its small parts (cables, ribs, panes, lamps, bracing) draw within 4 km. It's marked on the HUD from anywhere near
 Mavis 1102. Its tower, deck, funnel and envelope are solid.
+
+It's big: its pads are 290 m across, room for the biggest ships. It's in the Navigation and Contacts lists (dock from
+Contacts too). Down on its pad uncleared, you're told to request docking or lift off; stay a minute and you're fined
+500 cr, and a minute more brings a bounty and security. There's no going outside up here: the hatch stays shut.
 
 Docking there: within 8 km, request docking (`B`) and it clears you for a pad (its ring lights blink, and the HUD
 marks it). Come down on it gear down, slow and level. A sealed boarding tube runs out along its gantry from the pad's

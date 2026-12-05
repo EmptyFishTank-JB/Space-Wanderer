@@ -272,7 +272,12 @@ export function flyStep(scene, c, input, dt) {
   }
   if (c.mode === 'landed') {
     if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.01); if (c.atBase) { c.atBase = null; c.dockBase = null; } c.atSpire = null; c.dockSpire = null; c.tubeT = 0; say(c, 'Lifting off', 1.5); }
-    else return;
+    else {
+      // down on an aerostat's pad: the air round you still read (pressure, wind), the ship held where it stands
+      const lb = c.fr.kind === 'spin' && scene.byId[c.fr.id];
+      if (lb && !solid(lb)) { const p0 = c.p, v0 = c.v; airStep(scene, c, 0, lb); c.p = p0; c.v = v0; }
+      return;
+    }
   }
   // ── the frame-shift drive ──
   if (input.sc) {

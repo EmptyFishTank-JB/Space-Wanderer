@@ -1400,8 +1400,9 @@ export class SpaceRenderer {
       const wheelPoses = new Map();
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
-        if (p0.fine && dm > 4000) continue; // (its small parts: only near)
-        if (p0.tag === 'far' && dm <= 4000) continue; // (and what stands in for them from afar)
+        const fineAt = m.mesh === 'spire' ? 10000 : 4000;
+        if (p0.fine && dm > fineAt) continue; // (its small parts: only near)
+        if (p0.tag === 'far' && dm <= fineAt) continue; // (and what stands in for them from afar)
         let p = p0;
         if (p0.wheel && (m.wheelRoll || m.wheelSteer)) {
           const { center, steer } = p0.wheel;
@@ -1813,8 +1814,8 @@ export class SpaceRenderer {
       glowS(ctx, fl.c || [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
       ctx.globalCompositeOperation = 'source-over';
     }
-    // skimming a star: its light floods in, hotter as the heat climbs
-    if (c && c.scoop > 0.03) {
+    // skimming a star: its light floods in, hotter as the heat climbs (not a giant's air: its fuel's skimmed in the dark)
+    if (c && c.scoop > 0.03 && !(c.air && c.air.skim >= c.scoop - 1e-6)) {
       const k = Math.min(1, c.scoop), hot = Math.min(1, c.heat || 0);
       ctx.fillStyle = `rgba(255,${Math.round(150 - 60 * hot)},60,${(0.06 + 0.16 * k + 0.12 * hot).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
       for (let i = 0; i < 10; i++) { rect(ctx, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(ctx, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }

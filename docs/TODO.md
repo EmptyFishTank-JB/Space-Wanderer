@@ -287,6 +287,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [x] A true widescreen view: FILL SCREEN draws the picture wider on a wider screen (up to 21:9) while walking or
       flying, more of the world to the sides, nothing stretched. *(done, untested)* Still to do: the ship's cameras
       (16:9 still), and a taller picture on a screen narrower than 16:9.
+- [ ] **Authority stations and prisons**: where you're taken when you're arrested or your ship is destroyed with a
+      bounty on you (your respawn point then): a holding facility, fines and sentences to work off or pay, your ship
+      impounded until they're settled. Station security that acts on an uncleared ship that won't lift off (now:
+      warned, fined, then a bounty and the police called).
 - [ ] Ships in supercruise show through worlds. Anything drawn as a marker or speck (ships, their labels and
       brackets, stations far off) should be hidden by whatever is between it and you: a world, a moon, rings, the
       station.

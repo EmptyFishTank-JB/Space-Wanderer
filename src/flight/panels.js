@@ -992,11 +992,11 @@ export { clamp01, css };
  */
 export function drawOptions(ctx, o) {
   backdrop(ctx, [0, 0, 0], 0.55);
-  const ROW = 10, w = 220, h = 36 + 14 * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+  const ROW = 9, w = 220, h = 36 + 16 * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
   panel(ctx, x, y, w, h, 0.94);
   text(ctx, 'OPTIONS', x + 8, y + 7, GREEN);
   const rs = o.renderScale || 1, rsText = `${rs}X  ${Math.round(320 * rs)}×${Math.round(180 * rs)}`;
-  const rows = [['UI SIZE', null], ['SCREEN', o.screen || 'FIT'], ['RENDER SCALE (FLYING)', rsText], ['FILM LOOK', o.film || 'OFF'], ['CONTROLLER', o.buttons || 'AUTO'], ['INVERT Y ON FOOT', o.invertWalk ? 'ON' : 'OFF'], ['INVERT Y FLYING', o.invertFly ? 'ON' : 'OFF'], ['INVERT X FLYING', o.invertFlyX ? 'ON' : 'OFF'], ['INVERT FREE LOOK X', o.invertLookX ? 'ON' : 'OFF'], ['INVERT FREE LOOK Y', o.invertLookY ? 'ON' : 'OFF'], ['RETICLE', String(o.reticle || 'cross').toUpperCase()], ['FPS COUNTER', o.fps ? 'ON' : 'OFF'], ['VERSION', o.version || '...'], ['BACK', null]];
+  const rows = [['UI SIZE', null], ['SCREEN', o.screen || 'FIT'], ['RENDER SCALE (FLYING)', rsText], ['FILM LOOK', o.film || 'OFF'], ['CONTROLLER', o.buttons || 'AUTO'], ['INVERT Y ON FOOT', o.invertWalk ? 'ON' : 'OFF'], ['INVERT Y FLYING', o.invertFly ? 'ON' : 'OFF'], ['INVERT X FLYING', o.invertFlyX ? 'ON' : 'OFF'], ['INVERT FREE LOOK X', o.invertLookX ? 'ON' : 'OFF'], ['INVERT FREE LOOK Y', o.invertLookY ? 'ON' : 'OFF'], ['RETICLE', String(o.reticle || 'cross').toUpperCase()], ['INVERT CHASE LOOK X', o.invertChaseX ? 'ON' : 'OFF'], ['INVERT CHASE LOOK Y', o.invertChaseY ? 'ON' : 'OFF'], ['FPS COUNTER', o.fps ? 'ON' : 'OFF'], ['VERSION', o.version || '...'], ['BACK', null]];
   const boxes = rows.map(([label, v], i) => {
     const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel;
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
@@ -1012,7 +1012,7 @@ export function drawOptions(ctx, o) {
     } else if (v) text(ctx, v, x + w - 10 - textWidth(v), yy, on ? WHITE : AMBER);
     return box;
   });
-  const note = o.sel === 12 ? (o.versionNote || 'THE LATEST COMMIT ON GITHUB') : o.sel === 11 ? 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' : o.sel === 1 ? (o.screen === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : o.screen === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT') : o.sel === 10 ? 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY' : o.sel === 8 || o.sel === 9 ? 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM' : o.sel === 7 ? 'THE SHIP\'S YAW: THE STICK AND THE MOUSE' : o.sel === 4 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 3 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 2 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
+  const note = o.sel === 11 || o.sel === 12 ? 'THE CHASE CAMERA IN FREE LOOK: ITS OWN WAY ROUND' : o.sel === 14 ? (o.versionNote || 'THE LATEST COMMIT ON GITHUB') : o.sel === 13 ? 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' : o.sel === 1 ? (o.screen === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : o.screen === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT') : o.sel === 10 ? 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY' : o.sel === 8 || o.sel === 9 ? 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM' : o.sel === 7 ? 'THE SHIP\'S YAW: THE STICK AND THE MOUSE' : o.sel === 4 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 3 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 2 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
   text(ctx, note, x + 8, y + h - 9, DIM);
   return boxes;
 }
