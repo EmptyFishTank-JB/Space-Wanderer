@@ -106,7 +106,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] Hardpoints sized (small, medium, large, huge) and slots sized the same; a weapon fits a slot its size or
       bigger; more than one kind of weapon on a ship; weapons bought, sold and moved between slots at a station's
       outfitting.
-- [ ] A fire groups panel, as Elite's: each weapon set to the primary trigger, the secondary or neither, in groups.
+- [x] A fire groups panel, as Elite's: each weapon set to the primary trigger, the secondary or neither, in groups. *(done, untested)*
 - [x] Weapons fire with a little jitter and spread rather than dead straight (to be gone over). *(done, untested)*
 
 ### Flora

@@ -2561,8 +2561,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   let mouseDown = false;
   const firing = () => !panel && (mouseDown || (flying === 'ship' && !session.ship.gear && (cheld('ship.fire') || touch.fire))); // gear down, the triggers are for landing
   const firing2 = () => !panel && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
-  /** The weapon firing now: the fire group's (0 the lasers, 1 the mining laser), or with secondary fire the other's; null. */
-  const firingGroup = () => (firing() ? session.fireGroup || 0 : firing2() ? 1 - (session.fireGroup || 0) : null);
+  /**
+   * The fire groups, as Elite's: in each group (A, B), each weapon (the guns, the mining laser) on the primary trigger
+   * ('P'), the secondary ('S') or neither ('-'). Kept with the career. As they first were: A the guns on the primary and
+   * the mining laser on the secondary; B the other way round.
+   */
+  const FG_WEAPONS = [['guns', 'Lasers'], ['mining', 'Mining laser']];
+  const fireGroups = () => (profile.fireGroups = profile.fireGroups || [{ guns: 'P', mining: 'S' }, { guns: 'S', mining: 'P' }]);
+  /** The weapon a trigger fires in the group selected (0 the guns, 1 the mining laser), or null: the guns first, where both are on it. */
+  const onTrigger = (t) => { const G = fireGroups()[session.fireGroup || 0] || {}; return G.guns === t ? 0 : G.mining === t ? 1 : null; };
+  /** The weapon firing now: the primary trigger's in the selected group, or the secondary's; null. */
+  const firingGroup = () => (firing() ? onTrigger('P') : firing2() ? onTrigger('S') : null);
 
   /** The station's traffic, and what its control says to it while you're near enough to hear. */
   function traffic() {
@@ -2960,7 +2969,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const g = shipGuns(c), w = W(c), ti = targetInfo(session.target);
       let D = 0.5;
       if (ti && ti.kind === 'ship' && ti.p) { const d = v3.sub(ti.p, w.p), along = v3.dot(d, w.f), dl = v3.len(d); if (along > 0.08 && along < GUN_RANGE && along / dl > 0.92) D = along; }
-      const B = session.fireGroup === 1;
+      const B = onTrigger('P') === 1; // (the mining laser on the primary trigger: its dot lit, the guns' dimmed)
       o.gunDots = [];
       const dot = (m, kind, f = w.f, d = D) => { const q = SpaceRenderer.projectPicture(cam, v3.add(m, v3.mul(f, d))); if (q) o.gunDots.push({ x: q.x, y: q.y, kind }); };
       // each gun along its own line, as its mount has laid it: on the target (gimbal or turret), or blocked by the hull
@@ -2990,7 +2999,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         const guns = Array.from({ length: nGuns }, () => kin ? { k: (c.mag ?? 0) / full, txt: null, c: [255, 190, 110] } : { k: cap, txt: null });
         guns[guns.length - 1].txt = kin ? String(c.mag ?? 0) : `${Math.round(cap * 100)}%`;
         const mining = [{ k: cap, txt: 'MINE', c: [255, 190, 110] }];
-        o.hpGroups = (session.fireGroup || 0) === 1 ? [mining, guns] : [guns, mining];
+        // (down each side, the weapons on that trigger in the group selected)
+        const G = fireGroups()[session.fireGroup || 0] || {}, on = (t) => [...(G.guns === t ? guns : []), ...(G.mining === t ? mining : [])];
+        o.hpGroups = [on('P'), on('S')];
       }
       o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = c.mode !== 'normal' ? null : session.hardpoints ? (session.hpK >= 1 ? 'DEPLOYED' : 'DEPLOYING') : session.hpK > 0 ? 'RETRACTING' : null;
     }
@@ -3620,6 +3631,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel && panel.act && !act) panel.act = null; // (out of range now, or gone)
     return { nav, target: session.target, credits: profile.credits, missions, contacts, contactKm: CONTACT_KM, act, tgt: targetDetail(session.target, from), hint };
   }
+  /** A weapon in a fire group to the next trigger round (primary, secondary, neither). id: 'fg:<group>:<weapon>'. */
+  function cycleFireGroup(id, d) {
+    const [, gi, w] = id.split(':'), order = ['P', 'S', '-'], G = fireGroups()[+gi];
+    G[w] = order[(order.indexOf(G[w] || '-') + d + order.length) % order.length];
+    save(); sound.play('beep', { k: 0.4 });
+    return say(`Group ${'AB'[+gi]}: the ${FG_WEAPONS.find((x) => x[0] === w)[1].toLowerCase()} on ${({ P: 'the primary trigger', S: 'the secondary trigger', '-': 'neither trigger' })[G[w]]}`, 2);
+  }
   /** The ship's functions, for the right panel's FUNCTIONS tab: [{ id, label, value, on }]. */
   function shipFunctions() {
     const c = session[flying] && session[flying].kind !== 'rover' ? session[flying] : session.ship, ship = c.kind === 'ship';
@@ -3633,7 +3651,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (ship && session.zone) out.push({ id: 'czSide', label: 'Combat zone side', value: session.czSide ? session.zone[session.czSide] : 'none', on: null });
     if (ship) out.push({ id: 'silent', label: 'Silent running', value: c.silent ? 'on' : 'off', on: !!c.silent });
     if (ship && c.mount === 'turret') out.push({ id: 'turretMode', label: 'Turret mode', value: TURRET_MODE_NAMES[session.turretMode || 'target'].toLowerCase(), on: null });
-    if (ship) out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B: mining laser' : 'A: lasers', on: null });
+    if (ship) {
+      out.push({ id: 'groupNext', label: 'Fire group', value: session.fireGroup === 1 ? 'B' : 'A', on: null });
+      // each group's weapons, each on a trigger or neither (left and right: primary, secondary, neither)
+      const T = { P: 'primary', S: 'secondary', '-': 'neither' };
+      fireGroups().forEach((G, gi) => FG_WEAPONS.forEach(([w, name]) => out.push({ id: `fg:${gi}:${w}`, label: `  Group ${'AB'[gi]}: ${name.toLowerCase()}`, value: T[G[w] || '-'], on: null })));
+    }
     out.push({ id: 'lights', label: ship ? 'Ship lights' : 'Lights', value: c.lights ? 'on' : 'off', on: !!c.lights }, { id: 'nv', label: 'Night vision', value: session.nv ? 'on' : 'off', on: !!session.nv });
     if (ship) out.push({ id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch }, { id: 'dockpc', label: 'Docking computer', value: profile.dockComputer !== false ? 'on' : 'off', on: profile.dockComputer !== false });
     out.push(
@@ -3955,6 +3978,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
         if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
         if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+        if (it.id.startsWith('fg:')) return cycleFireGroup(it.id, k === 'ArrowLeft' ? -1 : 1);
         if (it.id === 'hpTriggers') { controls.hpTriggers = k === 'ArrowRight'; saveControls(); return say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
         if (it.id === 'autolevel') { const c = cur(); c.autoLevel = k === 'ArrowRight'; return say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
         if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
@@ -3980,6 +4004,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           else { panel.confirm = it.i; panel.confirmUntil = now() + 3; }
         } else if (RIGHT_TABS[t] === 'FUNCTIONS') {
           if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = c.rotCorr === false; say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
+          else if (it.id.startsWith('fg:')) cycleFireGroup(it.id, 1);
           else if (it.id === 'hpTriggers') { controls.hpTriggers = controls.hpTriggers === false; saveControls(); say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
           else if (it.id === 'autolevel') { const c = cur(); c.autoLevel = c.autoLevel === false; say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
           else if (it.id === 'czSide') joinSide(session.czSide === 'a' ? 'b' : session.czSide === 'b' ? null : 'a');
@@ -4548,7 +4573,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       case 'groupNext': case 'groupPrev':
         if (!ship) return;
         session.fireGroup = session.fireGroup === 1 ? 0 : 1; sound.play('beep', { k: 0.5 });
-        return say(session.fireGroup === 1 ? (hasMiningLaser() ? 'Fire group B: the mining laser' : 'Fire group B: empty (no mining laser fitted)') : 'Fire group A: the lasers', 1.6);
+        { const G = fireGroups()[session.fireGroup || 0], nm = (t) => FG_WEAPONS.filter(([w]) => G[w] === t).map(([, n]) => n.toLowerCase()).join(' and ') || 'nothing';
+          return say(`Fire group ${'AB'[session.fireGroup || 0]}: primary ${nm('P')}, secondary ${nm('S')}${G.mining !== '-' && !hasMiningLaser() ? ' (no mining laser fitted)' : ''}`, 2); }
       case 'nv':
         session.nv = !session.nv; sound.play('beep', { k: session.nv ? 0.7 : 0.4 });
         return say(session.nv ? 'Night vision on' : 'Night vision off', 1.4);
