@@ -275,7 +275,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   function saveGame() {
     if (!game || !session) return;
-    saveFlight(packSession(session, { flying: MINE.includes(flying) ? flying : null, walk: standing(), savedAt: Date.now() }), storage);
+    saveFlight(packSession(session, { flying: MINE.includes(flying) ? flying : null, walk: standing(), savedAt: Date.now(), site: session.siteCheckpoint || null }), storage);
     flightAt = now();
   }
   /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
@@ -303,6 +303,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     flying = o.flying === 'ship' || (MINE.includes(o.flying) && s[o.flying]) ? o.flying : null;
     if (flying === 'ship') seatWalker();
     helpUntil = flying ? now() + 6 : 0;
+    // saved inside a job on foot: back at its entry, the same encounter from the start
+    const cp = o.site, m = cp && (profile.missions || []).find((x) => x.id === cp.id && !x.done);
+    if (m) { flying = null; m.tries = Math.max(0, (cp.tries || 1) - 1); goSite(m, cp.from); walk.say('Back at the way in: the job starts over from the entry', 5); }
   }
   /** Where the ship is, in a few words. */
   function whereabouts() {
@@ -922,10 +925,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const port = m.kind === 'derelict' ? { id: m.id, name: m.hulk.name, faction: null, kind: 'derelict' } : { id: m.dest.id, name: m.dest.name, faction: m.dest.faction, kind: m.dest.kind };
     const layout = siteLayout({ seed: session.seed, port, op: m.kind === 'derelict' ? 'recorder' : m.op, level: m.level, id: m.id, who: m.who, what: m.what });
     sound.play('clamp');
+    // (its entry is a checkpoint: a flight saved while you're in there comes back to this, the same encounter)
+    session.siteCheckpoint = { id: m.id, from, tries: (m.tries || 0) + 1 };
     siteRun.start({ layout, kit: kitOf(profile), mission: m, seed: (session.seed * 31 + (m.tries = (m.tries || 0) + 1)) >>> 0, onEnd: (res) => siteDone(m, res, from) });
   }
   /** Out of the site, however it went: back where you came in, and the job as it now stands. */
   function siteDone(m, res, from) {
+    session.siteCheckpoint = null;
     const st = session.scene.station;
     if (from === 'concourse' && st && session.ship.mode === 'docked') {
       walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
