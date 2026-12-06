@@ -558,6 +558,46 @@ across the deck and in height, the distance is squeezed so you still show and st
 left: `GEAR DOWN`, `LEVEL n°`, `TURN n°`, `OFF PAD`, `ALIGNED`, `DOCKED`. Round pads (a settlement's, an
 aerostat's) ask no heading, and take a ship tipped up to about 35°, as they always have.
 
+**Sol**, the Solar System, is made by hand from its real numbers (`data/sol.json`, built by `src/space/sol.js`), at the
+Milky Way's origin (star `real:sol`; the old galaxy has no Sol). It has the Sun, the eight planets, the dwarf planets
+(Ceres, Pluto, Eris, Haumea, Makemake, Gonggong), sixty-odd moons, asteroids, centaurs, bodies past Neptune and two
+comets, each its real size:
+- Every world goes round on its real orbit, eccentric and inclined (Kepler's, solved out to Hale-Bopp's 0.995),
+  in the ecliptic of J2000; a moon's is tilted to its planet's equator, or to the ecliptic for the Moon, the irregular
+  moons and most dwarf planets' moons. Triton goes round backward.
+- The planets stand where they really are on 2026-12-06: the mission second a career begins (`data/config.json`'s
+  `missionStart`, Y31 D139 05:24) is 2026-12-06 05:24 UTC, and mission time runs on from there a second a second, so the
+  ship's clock reads UTC's hour. The Moon is where it really is that day too (three days before a new moon).
+- Each world turns about its IAU pole, its prime meridian where the IAU puts it; Venus, Uranus and Pluto turn backward.
+  A locked moon keeps its face to its world, rocking a little on an eccentric orbit, as the Moon does.
+- Saturn's rings are its real bands (the D, C, B and A rings, the Cassini Division, the F ring), with the Colombo,
+  Maxwell, Huygens, Laplace, Encke and Keeler gaps; Jupiter, Uranus, Neptune, Haumea, Chariklo and Quaoar have theirs.
+  Fly down into the B or A ring and you're among its rocks (the HUD names the band you're in); the gaps and the dusty
+  rings (D, G, E) have none. The same profile draws them in flight, on the system map and in the rocks.
+- The belts: the main belt's clusters are its asteroid families (Flora, Vesta, Nysa-Polana, Eunomia, Koronis, Eos,
+  Themis), each at its own distance clear of the Kirkwood gaps; Jupiter's Trojans sit 60° ahead of it and behind, the
+  Hildas at the corners of their triangle, placed from where Jupiter is when you arrive; the Kuiper belt has its
+  plutinos a quarter turn either side of Neptune, its kernel and cold classicals; the scattered disc's fields are
+  steep; the Oort cloud's near edge has four fields 2,000 to 5,000 AU out, and the rest of it is the sky. **The
+  supercruise out to the Oort cloud is long**: about ten minutes from Earth to 2,000 AU, over twenty to 5,000, a seventh
+  of a tank each way, with no star out there to scoop.
+- Its ports are placed by hand (their names placeholders, to rename): Tsiolkovsky Station round Earth (the first, where
+  the dock is), Korolev Port round the Moon, Schiaparelli Orbital round Mars, Galileo Dock round Ganymede, Cassini
+  Exchange round Titan; Tranquility Base on the Moon (Mare Tranquillitatis) and Jezero Settlement on Mars (Jezero
+  crater).
+- The work boards, points of interest and combat zones leave out the small bodies (moonlets under 150 km, asteroids,
+  centaurs, comets); their orbits and gravity wells show only when they're the target, and the moons' wells only then
+  too. On the system map the small bodies hang under their belts (the near-Earth asteroids, the main belt, the Trojans,
+  the centaurs, the Kuiper belt, the scattered disc, the comets) as moons do under their worlds, the dwarf planets
+  keeping columns of their own; a world's facts give its class, eccentricity, inclination, perihelion and aphelion.
+  The orreries draw the orbits as the ellipses they are, and the 3D one goes out to the Oort cloud.
+- Sol's frame is its ecliptic (`sys.frame`, from the IAU's galactic rotation and the obliquity, 23.4392911°): a jump's
+  direction and where you come out of the tunnel are turned into it, so the stars lie where they do in the real sky.
+- Without `data/sol.json` Sol is generated as any star is; a career never starts there and Mavis 1102 is never there.
+
+The bodies' looks (each by its `look` in `data/sol.json`) are their own work; until they come, each is drawn as its
+type is.
+
 **Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
 It's 2.023 times Jupiter's radius
 (144,628 km) and 1,102 Earths' mass, and looks as the painting does:
@@ -1468,6 +1508,7 @@ src/sim/              headless simulation — zero DOM, deterministic
 src/space/            spaceflight & exploration — zero DOM, deterministic
   galaxy.js           hash-seeded star cells, density field with rifts, neighbor search
   system.js           star + planets + moons + belts, Kepler orbits, signals, beauty/rarity
+  sol.js              Sol made by hand from data/sol.json: real orbits and poles, rings, belts, ports, its frame
   flight.js           flight modes: supercruise, scooping, charging/hyperspace, descent/ascent
   navigator.js        route plotting (fuel-safe), in-system agendas, rift detection
   discovery.js        survey/scan results, wonder & novelty, keepsakes, confirmed life

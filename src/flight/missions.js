@@ -41,6 +41,9 @@ export function ports(scene) {
   return out;
 }
 
+/** A world worth work: any but the star and the small bodies (Sol's moonlets, asteroids and comets: b.minor). */
+const major = (b) => b.kind !== 'star' && !(b.b && b.b.minor);
+
 /**
  * The board at a port at mission time mt. ctx (from the flight, optional): { ores: [{ name, value }], war: { a, b } | null,
  * nearby: [{ id (system), name, portId, portName, d (ly) }], goods: [commodity names made here], hold (t) }; with it, more kinds.
@@ -49,7 +52,7 @@ export function board(scene, port, mt, ctx = null) {
   const period = Math.floor(mt / BOARD_S);
   const h = strHash(`${scene.sys.id}:${port.id}:board:${period}`);
   const others = ports(scene).filter((p) => p.id !== port.id);
-  const worlds = scene.bodies.filter((b) => b.kind !== 'star');
+  const worlds = scene.bodies.filter(major);
   const ground = worlds.filter((b) => solid(b) && b.relief > 0);
   const giants = worlds.filter((b) => !solid(b) && b.kind === 'planet' && b.kind !== 'star');
   const aero = String(port.id).startsWith('spire:'); // (an aerostat's board: mostly the air below it)
@@ -119,7 +122,7 @@ export function board(scene, port, mt, ctx = null) {
 /** The work the market, the rings, the war and the neighbors bring: three more on the board, from a hash of their own. */
 function moreWork(scene, port, mt, ctx, period) {
   const h = strHash(`${scene.sys.id}:${port.id}:more:${period}`), out = [];
-  const worlds = scene.bodies.filter((b) => b.kind !== 'star');
+  const worlds = scene.bodies.filter(major);
   const kinds = [...(ctx.ores && ctx.ores.length ? ['mining'] : []), ...(worlds.length ? ['bounty'] : []), ...(ctx.war ? ['cz', 'cz'] : []), ...(ctx.nearby && ctx.nearby.length && ctx.goods && ctx.goods.length ? ['delivery', 'delivery'] : [])];
   inside(scene, port, mt, period, h, out);
   derelict(scene, port, mt, period, h, out);
@@ -182,7 +185,7 @@ const HULKS = [['mule', 'hauler'], ['heron', 'liner'], ['barrow', 'mining ship']
 const HULK_NAMES = ['Patient Ledger', 'Quiet Harvest', 'Late Kettle', 'Lucky Errand', 'Gray Orchard', 'Long Promise', 'Small Lantern', 'Far Harbor', 'Honest Margin', 'Slow Compass'];
 /** Now and then, a derelict off one of the system's worlds, and someone who wants its flight recorder. */
 function derelict(scene, port, mt, period, h, out) {
-  const worlds = scene.bodies.filter((b) => b.kind !== 'star'), r = (k) => hash(h, 600 + k);
+  const worlds = scene.bodies.filter(major), r = (k) => hash(h, 600 + k);
   if (!worlds.length || r(0) > 0.35) return;
   const b = worlds[Math.floor(r(1) * worlds.length)], az = r(2) * Math.PI * 2, el = (r(3) - 0.5) * 0.5, d = b.R * (1.5 + r(4)) + 1000;
   const [cls, what] = HULKS[Math.floor(r(5) * HULKS.length)], name = HULK_NAMES[Math.floor(r(6) * HULK_NAMES.length)], level = 1 + Math.floor(r(7) * 3);

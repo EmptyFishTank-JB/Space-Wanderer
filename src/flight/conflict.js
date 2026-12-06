@@ -33,7 +33,7 @@ export function warIn(seed, sysId, space) {
 export function zonesIn(scene, seed, space) {
   const war = warIn(seed, scene.sys.id, space);
   if (!war) return [];
-  const worlds = scene.bodies.filter((b) => b.kind !== 'star' && b.kind !== 'belt');
+  const worlds = scene.bodies.filter((b) => b.kind !== 'star' && b.kind !== 'belt' && !(b.b && b.b.minor)); // (not a small body: Sol's moonlets, asteroids, comets)
   if (!worlds.length) return [];
   const h = strHash(`${scene.sys.id}:cz`), n = 1 + Math.floor(hash(h, 1) * 3);
   const out = [];

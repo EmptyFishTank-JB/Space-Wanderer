@@ -161,7 +161,13 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Saturn's rings and the other giants' ring systems; the asteroid belt, the Trojans and Hildas, the near-Earth
       asteroids; the Kuiper belt and the scattered disc; the Oort cloud far out. Real sizes, orbits (their
       eccentricities and inclinations, at an epoch) and looks, placed where Sol is in the galaxy (with the finite
-      Milky Way, or as a named system until then).
+      Milky Way, or as a named system until then). *(done, untested: the Sun; the eight planets; the dwarf planets;
+      sixty-odd moons, the major ones and many small; Saturn's real bands and gaps, and Jupiter's, Uranus's, Neptune's,
+      Haumea's, Chariklo's and Quaoar's rings; the main belt's families clear of the Kirkwood gaps, the Trojans and
+      Hildas with Jupiter, the near-Earth asteroids, the Kuiper belt with its plutinos, the scattered disc, the Oort
+      cloud's near edge (2,000 to 5,000 AU; beyond, the sky); real sizes, Kepler orbits and IAU poles, the planets where
+      they are on 2026-12-06 when a career begins; at the Milky Way's origin, its frame the ecliptic; its ports placed
+      by hand. The looks are to come.)*
 
 ## Requested (the latest list)
 

@@ -5,8 +5,8 @@
 // the miners, and a hazardous site has no police at all. Positions are in the
 // world's non-spinning frame (its center, its axis), turned into the world's
 // coordinates as it moves along its orbit. Pure: no DOM.
-import { ringGeom, ringletK } from '../render/celestial.js';
-import { hash, strHash, noise3 } from '../render/gfx.js';
+import { ringGeom, ringletK, ringProfile, ringRocks, ringBandAt, ringGapAt } from '../render/celestial.js';
+import { hash, strHash } from '../render/gfx.js';
 import { v3 } from './world3d.js';
 import { clusterAt, beltSites } from './belts.js';
 
@@ -21,20 +21,26 @@ export const INTENSITY = {
 };
 const KINDS = ['Low', 'Normal', 'Normal', 'High', 'Hazardous'];
 
-/** The ring round a world, if it has one: its axis and in-plane axes, inner and outer edge (km), tint. */
+/**
+ * The ring round a world, if it has one: its axis and in-plane axes, inner and outer edge (km), tint. A world with real
+ * rings (Sol's) names the band you're in: nameAt(rr).
+ */
 export function ringOf(scene, b) {
   if (!b || !b.rings || b.kind === 'star') return null;
   const g = ringGeom(b.b, scene.texSeed);
   const [e1, e2, axis] = b.basis;
-  return { body: b, axis, e1, e2, inner: g.inner * b.R, outer: g.outer * b.R, tint: g.tint, ringlets: g.ringlets || 0, geom: g, name: `${b.name} A Ring` };
+  const ring = { body: b, axis, e1, e2, inner: g.inner * b.R, outer: g.outer * b.R, tint: g.tint, ringlets: g.ringlets || 0, geom: g, name: g.bands ? `${b.name}'s rings` : `${b.name} A Ring` };
+  if (g.bands) ring.nameAt = (rr) => { const x = rr / b.R, at = ringGapAt(g, x) || ringBandAt(g, x); return at ? (at.name.startsWith(b.name) ? at.name : `${b.name}'s ${at.name}`) : ring.name; };
+  return ring;
 }
 /** How thick the ring's rocks are at a distance rr (km) from its world: its bands, its gap, thinning at the edges. Matches the ring as it's drawn. */
 export function ringDensity(ring, rr) {
   if (ring.density) return ring.density(rr); // (an asteroid cluster in a belt: belts.js)
   const x = rr / ring.body.R, inner = ring.inner / ring.body.R, outer = ring.outer / ring.body.R;
   if (x <= inner || x >= outer) return 0;
-  const band = noise3(x * 14, 0, 0, 3);
-  let k = Math.max(0, Math.min(1, 0.25 + band * 0.75)) * (x < inner + 0.12 ? 0.5 : 1) * (Math.abs(x - (inner + outer) * 0.55) < 0.05 ? 0.2 : 1);
+  // (real rings, Sol's: each band's own, none in a gap or a band of dust; celestial.js ringRocks)
+  if (ring.geom.bands) return ringRocks(ring.geom, x) * ringletK(ring.geom, x);
+  let k = ringProfile(ring.geom, x); // (the noise bands every generated ring has: celestial.js)
   k *= Math.min(1, (x - inner) / 0.04, (outer - x) / 0.04); // fading at the edges
   return k * ringletK(ring.geom, x); // (its ringlets, where it has a count of them: rocks thin in the gaps between)
 }
@@ -76,7 +82,7 @@ export function sitesIn(scene, b) {
     const kind = KINDS[Math.floor(hash(h, 40 + i) * KINDS.length)];
     const local = [Math.cos(best.a) * best.rr, Math.sin(best.a) * best.rr, 0];
     const lab = INTENSITY[kind].label;
-    out.push({ id: `res:${b.id}:${i}`, name: `Resource Extraction Site${lab ? ` [${lab}]` : ''}`, intensity: kind, ring, local, p: toWorld(ring, ...local) });
+    out.push({ id: `res:${b.id}:${i}`, name: `Resource Extraction Site${lab ? ` [${lab}]` : ''}`, intensity: kind, ring, where: ring.nameAt ? ring.nameAt(best.rr) : ring.name, local, p: toWorld(ring, ...local) });
   }
   return out;
 }

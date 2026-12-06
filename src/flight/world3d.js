@@ -1,13 +1,14 @@
 // The ship's own star system in three dimensions, at its real scale: the
 // star and every planet and moon as spheres of their actual radius, where the
-// simulation has them right now (the system plane is z = 0), each turning on
-// its own axis; the station in orbit round its host world, an eight-sided drum
-// turning on its axis with its slot in the forward face; settlements on the
-// ground. Distances in km (doubles carry a whole system to under a millimeter);
-// a planet's ground has relief, the same function for the eye and the wheels.
-// Pure: no DOM.
+// simulation has them right now (a generated system's plane is z = 0; Sol's
+// worlds go round on Kepler orbits of their own, eccentric and inclined, in its
+// ecliptic frame), each turning on its own axis; the station in orbit round its
+// host world, an eight-sided drum turning on its axis with its slot in the
+// forward face; settlements on the ground. Distances in km (doubles carry a
+// whole system to under a millimeter); a planet's ground has relief, the same
+// function for the eye and the wheels. Pure: no DOM.
 import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
-import { getSystem, bodyPos, KM_PER_LS } from '../space/system.js';
+import { getSystem, bodyPos, KM_PER_LS, keplerAt, keplerEAt } from '../space/system.js';
 import { stationsIn, basesIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
@@ -53,28 +54,47 @@ export const solid = (b) => b.kind !== 'star' && !GIANT.includes(b.type);
 export function systemScene(seed, systemId, space, mt) {
   const sys = getSystem(seed, systemId, space);
   const out = { sys, seed, mt, t: 0, bodies: [], byId: {}, station: null, bases: [], texSeed: strHash(sys.id) };
-  // the star by name: the system's own, or with a companion star (" B"), the primary's " A"
-  const star = { id: 'star', name: sys.star.companion ? `${sys.name} A` : sys.name, kind: 'star', type: 'star', b: sys.star, c: [0, 0, 0], R: sys.star.radius * KM_PER_LS, axis: [0, 0, 1], period: 600 * 3600, spin: 0, landable: false, relief: 0, seed: strHash(`${seed}:${systemId}:star`) % 100000, scoopable: !!sys.star.scoopable };
+  // the star by name: its own (Sol's Sun), else the system's, or with a companion star (" B"), the primary's " A"; its
+  // pole and turning as the data has them (Sol's), else upright, a turn in 600 hours
+  const SS = sys.star;
+  const star = { id: 'star', name: SS.name || (SS.companion ? `${sys.name} A` : sys.name), kind: 'star', type: 'star', b: SS, c: [0, 0, 0], R: SS.radius * KM_PER_LS, axis: SS.pole ? SS.pole.slice() : [0, 0, 1], period: SS.rotS || 600 * 3600, spin: 0, landable: false, relief: 0, seed: strHash(`${seed}:${systemId}:star`) % 100000, scoopable: !!SS.scoopable };
+  if (SS.meridian0) star.spin0 = SS.meridian0;
   out.star = star;
   out.bodies.push(star);
   for (const b of sys.bodies) {
     if (b.kind === 'belt' || !(b.radius > 0)) continue;
     const h = strHash(`${seed}:${b.id}`);
     const tilt = (hash(h, 5) - 0.5) * 0.6, tiltDir = hash(h, 6) * Math.PI * 2;
-    const axis = [Math.sin(tilt) * Math.cos(tiltDir), Math.sin(tilt) * Math.sin(tiltDir), Math.cos(tilt)];
+    // (its pole and its turning where they're known, Sol's worlds' (sol.js); else a tilt and a day from its hash)
+    const axis = b.pole ? b.pole.slice() : [Math.sin(tilt) * Math.cos(tiltDir), Math.sin(tilt) * Math.sin(tiltDir), Math.cos(tilt)];
     const R = b.radiusKm || b.radius * KM_PER_LS;
-    out.bodies.push({
-      id: b.id, name: b.name, kind: b.kind, type: b.type, b, c: [0, 0, 0], R, axis, period: (10 + hash(h, 7) * 40) * 3600, spin: 0,
+    const body = {
+      id: b.id, name: b.name, kind: b.kind, type: b.type, b, c: [0, 0, 0], R, axis, period: b.rotS || (10 + hash(h, 7) * 40) * 3600, spin: 0,
       g: (b.gravity || 0.1) * G0, landable: !!b.landable, rings: b.rings, atmosphere: b.atmosphere,
       relief: GIANT.includes(b.type) ? 0 : Math.min(8, R * 0.0012) * (b.type === 'icy' ? 0.6 : 1), seed: h % 100000,
-    });
+    };
+    if (b.meridian0) body.spin0 = b.meridian0; // (its prime meridian's angle at mission second 0)
+    out.bodies.push(body);
   }
-  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = basisOf(b.axis); b.texSeed = out.texSeed; b.seas = (b.type === 'earth_like' && b.relief > 0) || b.type === 'water_world'; } // (a water world: sea the whole way round)
-  // a moon goes round in its world's equatorial plane (where the rings are), each a few degrees off it, about a
-  // line of nodes of its own: e1, e2 span its orbit (e1 along the nodes), n square to it
+  // (longitude east from e1: the node of its equator on Earth's where the data has its pole, else any square to the axis)
+  for (const b of out.bodies) { out.byId[b.id] = b; b.basis = b.b && b.b.poleNode ? basisRef(b.axis, b.b.poleNode) : basisOf(b.axis); b.texSeed = out.texSeed; b.seas = (b.type === 'earth_like' && b.relief > 0) || b.type === 'water_world'; } // (a water world: sea the whole way round)
+  // a body on a Kepler orbit of its own (Sol's, round the Sun or its world): e1, e2 toward its periapsis and on along
+  // its way, n its orbit's axis; a locked one turning about that axis once an orbit, its prime meridian toward its world
+  for (const b of out.bodies) {
+    const o = b.b && b.b.orbit;
+    if (!o) continue;
+    b.orbit = { kepler: o, e1: o.P, e2: o.Q, n: o.N, incl: o.iDeg * (Math.PI / 180) };
+    if (b.b.locked) {
+      b.axis = o.N.slice(); b.basis = basisOf(b.axis); b.period = b.b.period;
+      // (facing its world at the mean anomaly: the far side of where it'd be on a circle, M on from periapsis)
+      b.spin0 = Math.atan2(v3.dot(o.P, b.basis[1]), v3.dot(o.P, b.basis[0])) + Math.PI + o.M0;
+    }
+  }
+  // a generated moon goes round in its world's equatorial plane (where the rings are), each a few degrees off it, about
+  // a line of nodes of its own: e1, e2 span its orbit (e1 along the nodes), n square to it
   for (const b of out.bodies) {
     const P = b.b && b.b.parent && b.b.parent !== 'star' ? out.byId[b.b.parent] : null;
-    if (!P) continue;
+    if (!P || b.orbit) continue;
     const h = strHash(`${seed}:${b.id}:orbit`), incl = b.b.incl ?? (hash(h, 1) - 0.5) * 0.12, node = hash(h, 2) * Math.PI * 2;
     const e1 = v3.add(v3.mul(P.basis[0], Math.cos(node)), v3.mul(P.basis[1], Math.sin(node)));
     const n = rotate(P.axis, e1, incl);
@@ -89,7 +109,8 @@ export function systemScene(seed, systemId, space, mt) {
     const host = out.byId[stn.body];
     if (!host) continue;
     const h = strHash(stn.id), first = !out.stations.length;
-    const ang = hash(h, 1) * Math.PI * 2, rOrb = host.R * (first ? 1.5 : 1.5 + hash(h, 3) * 1.2) + 1800;
+    // (one placed by hand (Sol's) at its own angle round its world, and distance out where it says)
+    const ang = stn.angle ?? hash(h, 1) * Math.PI * 2, rOrb = stn.orbitKm ?? host.R * (first ? 1.5 : 1.5 + hash(h, 3) * 1.2) + 1800;
     const off = [rOrb * Math.cos(ang), rOrb * Math.sin(ang), host.R * 0.05];
     out.stations.push({ ...stn, type: stn.type || stationTypeOf(stn), host: host.id, off, c: [0, 0, 0], axis: v3.norm(off), spin: hash(h, 2) * Math.PI * 2, rate: STATION.spin });
   }
@@ -100,9 +121,11 @@ export function systemScene(seed, systemId, space, mt) {
     if (!body) continue;
     const h = strHash(base.id || base.name);
     // its seeded place, or (on a world with seas, where that's in the water) the first of the next seeded ones with
-    // dry ground under the whole apron; the port keeps its ID wherever it stands
+    // dry ground under the whole apron; the port keeps its ID wherever it stands. One placed by hand (Sol's) stands at
+    // its own latitude and longitude.
     let lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
-    for (let k = 0; k < 40 && body.seas && !dryApron(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; }
+    if (base.lat != null && base.lon != null) { lat = base.lat; lon = base.lon; }
+    else for (let k = 0; k < 40 && body.seas && !dryApron(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; }
     out.bases.push(siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
   advance(out, mt);
@@ -144,14 +167,14 @@ export function advance(scene, mt) {
     if (done.has(b.id)) return;
     done.add(b.id);
     if (!b.orbit) { const p = bodyPos(scene.sys, b.id, mt); b.c = [p.x * KM_PER_LS, p.y * KM_PER_LS, 0]; return; }
-    // a moon: round its world, in its own tilted plane
+    // a moon (or any body on a Kepler orbit, Sol's): round its world (or the star), in its own tilted plane
     const P = scene.byId[b.b.parent];
     place(P);
     b.c = v3.add(P.c, orbitOffset(b, mt));
   };
   for (const b of scene.bodies) {
     place(b);
-    b.spin = ((Math.PI * 2 * mt) / b.period) % (Math.PI * 2);
+    b.spin = ((b.spin0 || 0) + (Math.PI * 2 * mt) / b.period) % (Math.PI * 2); // (spin0: where its prime meridian starts, Sol's)
   }
   for (const st of scene.stations || (scene.station ? [scene.station] : [])) st.c = v3.add(scene.byId[st.host].c, st.off);
 }
@@ -163,15 +186,31 @@ export function advance(scene, mt) {
 export const stationById = (scene, id) => (id === 'station' ? scene.station : (scene.stations || []).find((s) => s.id === id) || null);
 export const stationKey = (scene, st) => (st === scene.station ? 'station' : st.id);
 export const stationsOf = (scene) => scene.stations || (scene.station ? [scene.station] : []);
-/** A moon's place from its world (km) at mission time mt (s), along its tilted orbit (b.orbit); at angle `ang` (rad) if given. */
+/**
+ * A moon's place from its world (km) at mission time mt (s), along its tilted orbit (b.orbit); at angle `ang` (rad) if
+ * given. On a Kepler orbit (Sol's: b.orbit.kepler), from its focus, and `ang` is the eccentric anomaly, so a path
+ * sampled by it is the ellipse.
+ */
 export function orbitOffset(b, mt, ang = null) {
+  const o = b.orbit.kepler;
+  if (o) return v3.mul(keplerAt(o, ang ?? keplerEAt(o, mt)), KM_PER_LS);
   const a = b.b.a * KM_PER_LS, q = ang ?? b.b.phase0 + (2 * Math.PI * mt) / b.b.period;
   return v3.add(v3.mul(b.orbit.e1, a * Math.cos(q)), v3.mul(b.orbit.e2, a * Math.sin(q)));
+}
+/** The angle orbitOffset takes for where a body is now on its orbit (the eccentric anomaly, on a Kepler one). */
+export function orbitAngle(b, mt) {
+  const o = b.orbit && b.orbit.kepler;
+  return o ? keplerEAt(o, mt) : b.b.phase0 + (2 * Math.PI * mt) / b.b.period;
 }
 /** Two unit vectors square to an axis, so a body's surface has longitude and latitude. */
 function basisOf(a) {
   const ref = Math.abs(a[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0];
   const e1 = v3.norm(v3.cross(ref, a));
+  return [e1, v3.cross(a, e1), a];
+}
+/** The same, longitude measured from a given direction (its part square to the axis): a pole's IAU node. */
+function basisRef(a, ref) {
+  const e1 = v3.norm(v3.sub(ref, v3.mul(a, v3.dot(ref, a))));
   return [e1, v3.cross(a, e1), a];
 }
 /** Latitude and longitude (rad) of a body-fixed unit direction. */

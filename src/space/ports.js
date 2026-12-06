@@ -10,7 +10,7 @@
 // derived from the galaxy seed except what the voyage did (the state).
 import { hrng, starById, neighbors, dist3, systemName, nearestStar, starVariant } from './galaxy.js';
 import { isMw1 } from './world.js';
-import { getSystem } from './system.js';
+import { getSystem, authoredSystemAt } from './system.js';
 import { rand, range, int, chance, pick } from '../sim/rng.js';
 import { clamp } from '../sim/util.js';
 import { emit } from '../sim/events.js';
@@ -95,11 +95,16 @@ export function inhabited(seed, star) {
   return null;
 }
 
+/** The ports placed by hand in a system made whole by hand (Sol's: sys.ports, sol.js), or null: they come before the rules. */
+const portsByHand = (seed, starId, space) => (authoredSystemAt(seed, starId, space) ? getSystem(seed, starId, space).ports || null : null);
+
 const portCache = new Map();
 /** The station in a system, or null: { id, name, faction, body (host world id), kind, outpost }. */
 export function stationIn(seed, starId, space) {
   const key = `${seed}|${starId}`;
   if (portCache.has(key)) return portCache.get(key);
+  const hand = portsByHand(seed, starId, space);
+  if (hand) return hand.stations[0] || null;
   const star = starById(seed, starId, space);
   const who = star && inhabited(seed, star);
   let stn = null;
@@ -127,6 +132,8 @@ const baseCache = new Map();
 export function baseIn(seed, starId, space) {
   const key = `${seed}|${starId}`;
   if (baseCache.has(key)) return baseCache.get(key);
+  const hand = portsByHand(seed, starId, space);
+  if (hand) return hand.bases[0] || null;
   const star = starById(seed, starId, space);
   const who = star && inhabited(seed, star);
   let base = null;
@@ -153,6 +160,8 @@ const stationsCache = new Map();
 export function stationsIn(seed, starId, space) {
   const key = `${seed}|${starId}`;
   if (stationsCache.has(key)) return stationsCache.get(key);
+  const hand = portsByHand(seed, starId, space);
+  if (hand) return hand.stations;
   const first = stationIn(seed, starId, space), out = first ? [first] : [];
   const star = first && starById(seed, starId, space), who = star && inhabited(seed, star);
   if (first && who && !who.outpost) {
@@ -181,6 +190,8 @@ const basesCache = new Map();
 export function basesIn(seed, starId, space) {
   const key = `${seed}|${starId}`;
   if (basesCache.has(key)) return basesCache.get(key);
+  const hand = portsByHand(seed, starId, space);
+  if (hand) return hand.bases;
   const first = baseIn(seed, starId, space), out = first ? [first] : [];
   const star = starById(seed, starId, space), who = star && inhabited(seed, star);
   if (who && !who.outpost) {

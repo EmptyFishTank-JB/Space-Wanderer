@@ -6,6 +6,8 @@
 import { rand, range, int, chance } from '../sim/rng.js';
 import { hrng, starById, systemName, starVariant } from './galaxy.js';
 import { applyAuthored } from './authored.js';
+import { isMw1 } from './world.js';
+import { solSystem } from './sol.js';
 
 export const LS_PER_AU = 499;
 export const LS_PER_RSUN = 2.32;
@@ -24,11 +26,18 @@ export function exemptFromVariants(seed, id) {
   cache.delete(key);
 }
 
+/**
+ * Whether a star's system is made by hand whole rather than generated: Sol, in the Milky Way, when the Solar System's
+ * data is loaded (space.sol, data/sol.json); without it, Sol is generated as any star is.
+ */
+export const authoredSystemAt = (seed, id, space) => isMw1(seed) && id === 'real:sol' && !!(space && space.sol);
+
 export function getSystem(seed, id, space) {
   const key = `${seed}|${id}`;
   let sys = cache.get(key);
   if (!sys) {
-    sys = applyAuthored(seed, generateSystem(seed, id, space), space); // (with what's made by hand put in: authored.js)
+    // a system made by hand whole (Sol: sol.js), or generated, with what's made by hand put in (authored.js)
+    sys = authoredSystemAt(seed, id, space) ? solSystem(starById(seed, id, space), space) : applyAuthored(seed, generateSystem(seed, id, space), space);
     if (cache.size > 64) cache.delete(cache.keys().next().value);
     cache.set(key, sys);
   }
@@ -68,9 +77,9 @@ function pickType(st, T, frost, aAU, star) {
   return r < 0.65 ? 'icy' : 'rocky';
 }
 
-const ORE = { metal_rich: 1, high_metal: 0.7, rocky: 0.4, icy: 0.1, earth_like: 0.3, water_world: 0.1, ammonia: 0.2 };
-const BEAUTY = { earth_like: 1, water_world: 0.75, ammonia: 0.55, gas_giant: 0.5, ice_giant: 0.45, icy: 0.3, rocky: 0.2, metal_rich: 0.25, high_metal: 0.22 };
-const RARITY = { earth_like: 0.95, water_world: 0.7, ammonia: 0.65, metal_rich: 0.45, gas_giant: 0.15, ice_giant: 0.2, icy: 0.1, rocky: 0.08, high_metal: 0.12 };
+export const ORE = { metal_rich: 1, high_metal: 0.7, rocky: 0.4, icy: 0.1, earth_like: 0.3, water_world: 0.1, ammonia: 0.2 };
+export const BEAUTY = { earth_like: 1, water_world: 0.75, ammonia: 0.55, gas_giant: 0.5, ice_giant: 0.45, icy: 0.3, rocky: 0.2, metal_rich: 0.25, high_metal: 0.22 };
+export const RARITY = { earth_like: 0.95, water_world: 0.7, ammonia: 0.65, metal_rich: 0.45, gas_giant: 0.15, ice_giant: 0.2, icy: 0.1, rocky: 0.08, high_metal: 0.12 };
 
 function physical(st, type, T) {
   let mass;
@@ -203,15 +212,66 @@ function addCompanion(star, cls, b, st) {
   star.companion = { cls: ccls, sepAU, angle: rand(st) * Math.PI * 2 };
 }
 
-/** Body center in the system plane (Ls) at mission time `mt` (s). */
+/**
+ * Body center (Ls) at mission time `mt` (s): in the system plane, { x, y }, on a generated system's circular orbits; in
+ * three dimensions, { x, y, z }, for a body on a Kepler orbit of its own (b.orbit: Sol's, in its ecliptic frame).
+ */
 export function bodyPos(sys, bodyId, mt) {
   if (bodyId === 'star') return { x: 0, y: 0 };
   const b = sys.byId[bodyId];
-  const ang = b.phase0 + (2 * Math.PI * mt) / b.period;
-  const local = { x: b.a * Math.cos(ang), y: b.a * Math.sin(ang) };
+  let local;
+  if (b.orbit) { const k = keplerXYZ(b.orbit, mt); local = { x: k[0], y: k[1], z: k[2] }; }
+  else { const ang = b.phase0 + (2 * Math.PI * mt) / b.period; local = { x: b.a * Math.cos(ang), y: b.a * Math.sin(ang) }; }
   if (b.parent === 'star') return local;
   const p = bodyPos(sys, b.parent, mt);
-  return { x: p.x + local.x, y: p.y + local.y };
+  return local.z === undefined && p.z === undefined ? { x: p.x + local.x, y: p.y + local.y } : { x: p.x + local.x, y: p.y + local.y, z: (p.z || 0) + (local.z || 0) };
+}
+
+// ───────── Kepler orbits (Sol's: sol.js builds them) ─────────
+// An orbit: { a (Ls), e, n (mean motion, rad/s), M0 (the mean anomaly at mission second 0, rad), P, Q (unit vectors in
+// the system's frame: toward periapsis, and 90° on along the way it goes) }.
+const TAU = Math.PI * 2;
+/**
+ * The eccentric anomaly E (rad) for a mean anomaly M and eccentricity e (0 <= e < 1): Kepler's equation E - e sin E = M,
+ * by Newton's method from Danby's start, each step held inside the half turn the answer is in, so it converges for any
+ * e up to 0.995 and beyond (Hale-Bopp's). Returns E on the same turn as M.
+ */
+export function keplerE(M, e) {
+  const turns = Math.floor((M + Math.PI) / TAU), m = M - turns * TAU; // (m in [-π, π))
+  if (e === 0) return M;
+  const sg = m < 0 ? -1 : 1, am = Math.abs(m);
+  let E = am + 0.85 * e; // (Danby's start, for m in [0, π])
+  if (E > Math.PI) E = Math.PI;
+  for (let k = 0; k < 60; k++) {
+    const f = E - e * Math.sin(E) - am, d = 1 - e * Math.cos(E);
+    let step = f / d;
+    if (!Number.isFinite(step)) break;
+    let next = E - step;
+    if (next < 0) next = E / 2; else if (next > Math.PI) next = (E + Math.PI) / 2; // (kept in [0, π], where the root is)
+    step = E - next;
+    E = next;
+    if (Math.abs(step) < 1e-14) break;
+  }
+  return turns * TAU + sg * E;
+}
+/** A point on an orbit at eccentric anomaly E, from its focus (Ls, the system's frame). */
+export function keplerAt(o, E) {
+  const c = o.a * (Math.cos(E) - o.e), s = o.a * Math.sqrt(1 - o.e * o.e) * Math.sin(E);
+  return [c * o.P[0] + s * o.Q[0], c * o.P[1] + s * o.Q[1], c * o.P[2] + s * o.Q[2]];
+}
+/** The eccentric anomaly of a body on its orbit at mission time mt. */
+export const keplerEAt = (o, mt) => keplerE(o.M0 + o.n * mt, o.e);
+/** Where a body on a Kepler orbit is at mission time mt, from what it goes round (Ls, the system's frame). */
+export const keplerXYZ = (o, mt) => keplerAt(o, keplerEAt(o, mt));
+
+/**
+ * A galaxy direction in a system's own frame: the same for a generated system (they share the galaxy's); for one with a
+ * frame of its own (Sol: its ecliptic, sys.frame, rows the ecliptic axes in the galaxy's frame), turned into it.
+ */
+export function sysDir(sys, d) {
+  const F = sys && sys.frame;
+  if (!F) return d;
+  return [F[0][0] * d[0] + F[0][1] * d[1] + F[0][2] * d[2], F[1][0] * d[0] + F[1][1] * d[1] + F[1][2] * d[2], F[2][0] * d[0] + F[2][1] * d[1] + F[2][2] * d[2]];
 }
 
 export function bodyRadius(sys, bodyId) {

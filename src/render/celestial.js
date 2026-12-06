@@ -471,8 +471,9 @@ const planetCanvasCache = new Map();
 
 function ringGeom(b, sysSeed) {
   const h = strHash(`${sysSeed}:${b.id}:ring`);
-  // a world made by hand with rings of its own (Mavis 1102's: authored.js): its edges and its count of ringlets
-  if (b.ring) return { flat: 0.32, tilt: 0.14, inner: b.ring.inner, outer: b.ring.outer, ringlets: b.ring.ringlets, tint: [198, 190, 206] };
+  // a world made by hand with rings of its own (Mavis 1102's: authored.js): its edges and its count of ringlets; or its
+  // real bands and gaps (Sol's worlds': sol.js), read by ringProfile
+  if (b.ring) return { flat: 0.32, tilt: 0.14, inner: b.ring.inner, outer: b.ring.outer, ringlets: b.ring.ringlets, tint: b.ring.tint || [198, 190, 206], bands: b.ring.bands, gaps: b.ring.gaps };
   return { flat: 0.18 + hash(h, 1) * 0.22, tilt: (hash(h, 2) - 0.5) * 0.5, inner: 1.35, outer: 2.2 + hash(h, 3) * 0.4, tint: mix([200, 185, 160], [170, 175, 185], hash(h, 4)) };
 }
 
@@ -561,8 +562,7 @@ function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring) {
         const v = -dx * sinT + dy * cosT;
         const rr = Math.sqrt(u * u + (v / ring.flat) * (v / ring.flat));
         if (rr > ring.inner && rr < ring.outer) {
-          const band = noise3(rr * 14, 0, 0, 3);
-          ringA = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1);
+          ringA = ringProfile(ring, rr, 1 / r);
           ringFront = v > 0;
           ringC = mul(ring.tint, 0.55 + 0.6 * clamp01(Lz * 0.5 + 0.6));
         }
@@ -864,5 +864,54 @@ export function ringletK(G, x, perPx = 0) {
   const span = G.outer - G.inner, n = G.ringlets, lane = 0.5 + 0.5 * Math.cos(((x - G.inner) / span) * n * Math.PI * 2);
   const sharp = clamp01(1 - (perPx * n * 2) / span); // (the ringlets a pixel spans: past half of one, fading out)
   return 1 - sharp * 0.85 * (1 - lane) ** 4;
+}
+
+// ───────── a ring's profile: the one every view of it draws from, and the rocks in it ─────────
+/** The band of a world's real rings (G.bands, Sol's) that x radii out falls in, or null (between them, or a ring without). */
+export function ringBandAt(G, x) {
+  if (!G || !G.bands) return null;
+  for (const b of G.bands) if (x >= b.inner && x < b.outer) return b;
+  return null;
+}
+/** The gap in a world's real rings that x radii out falls in (the Cassini Division's Huygens Gap...), or null. */
+export const ringGapAt = (G, x) => (G && G.gaps ? G.gaps.find((g) => x >= g.inner && x < g.outer) || null : null);
+/**
+ * How opaque a ring is x radii out from its world's middle, 0..1: shared by the flight (render.js), the system map
+ * (sysmap.js), the old space view (paintBody) and the rocks (rings.js). A world with real rings (G.bands and G.gaps:
+ * Sol's) has its bands' own opacities, its gaps empty, each averaged over the perPx radii a pixel spans there (so the
+ * Encke Gap, 300 km across, is a dark line from afar and a lane you can fly down up close, never a shimmer), with a
+ * fine grain of ringlets showing as you come near. Any other has the noise bands every generated ring has: dim at its
+ * inner edge, a gap a little past its middle.
+ */
+export function ringProfile(G, x, perPx = 0) {
+  if (!G.bands) {
+    const band = noise3(x * 14, 0, 0, 3);
+    return clamp01(0.25 + band * 0.75) * (x < G.inner + 0.12 ? 0.5 : 1) * (Math.abs(x - (G.inner + G.outer) * 0.55) < 0.05 ? 0.2 : 1);
+  }
+  let k;
+  if (perPx <= 0) { const b = ringBandAt(G, x); k = b && !ringGapAt(G, x) ? b.k : 0; }
+  else {
+    // the pixel's span: each band's share of it, less the gaps' share of the bands they cut
+    const lo = x - perPx / 2, hi = x + perPx / 2;
+    let sum = 0;
+    for (const b of G.bands) { const ov = Math.min(hi, b.outer) - Math.max(lo, b.inner); if (ov > 0) sum += ov * b.k; }
+    for (const g of G.gaps || []) {
+      const ov = Math.min(hi, g.outer) - Math.max(lo, g.inner);
+      if (ov > 0) { const b = ringBandAt(G, (g.inner + g.outer) / 2); if (b) sum -= ov * b.k; }
+    }
+    k = Math.max(0, sum / perPx);
+  }
+  if (k <= 0) return 0;
+  // (the ringlets within a band: a grain about 100 km across, seen only where a pixel is finer than it)
+  const grain = clamp01(1 - perPx * 1200);
+  return grain > 0 ? clamp01(k * (1 + grain * 0.5 * (noise3(x * 600, 0, 0, 11) - 0.5))) : k;
+}
+/** A ring's color x radii out: its band's tint (Sol's), else the ring's own. */
+export const ringTintAt = (G, x) => { const b = ringBandAt(G, x); return b ? b.tint : G.tint; };
+/** How thick a ring's rocks are x radii out: its band's (none in a dusty band or a gap: Sol's), else its opacity. */
+export function ringRocks(G, x) {
+  if (!G.bands) return ringProfile(G, x);
+  const b = ringBandAt(G, x);
+  return b && !ringGapAt(G, x) ? b.rock : 0;
 }
 export { texture as bodyTexture, ringGeom, ATMO, typePalette, TEX_W, TEX_H };

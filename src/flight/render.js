@@ -11,9 +11,10 @@
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
-import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringTintAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder, occluder } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
+import { KM_PER_LS } from '../space/system.js';
 import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
 import { satelliteMesh } from './poi.js';
@@ -925,14 +926,14 @@ export class SpaceRenderer {
             const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
             const px = ox + d0 * tr, py = oy + d1 * tr, pz = oz + d2 * tr, rr = Math.hypot(px, py, pz) / rad;
             if (rr > ring.inner && rr < ring.outer) {
-              const band = noise3(rr * 14, 0, 0, 3);
-              // in among it, the sheet thins to a haze near you, so its rocks show instead (see rocks())
-              const ra = clamp01(0.25 + band * 0.75) * (rr < ring.inner + 0.12 ? 0.5 : 1) * (Math.abs(rr - (ring.inner + ring.outer) * 0.55) < 0.05 ? 0.2 : 1) * 0.9 * clamp01((tr - 6) / 90)
-                * ringletK(ring, rr, tr / (FOCAL * rad * Math.max(0.1, Math.abs(dA)))); // (its ringlets, as sharp as the pixel can show)
+              // its bands (celestial.js ringProfile: the same for every view of it), as sharp as the pixel can show; in
+              // among it, the sheet thins to a haze near you, so its rocks show instead (see rocks())
+              const pp = tr / (FOCAL * rad * Math.max(0.1, Math.abs(dA))); // (how many radii a pixel spans there)
+              const ra = ringProfile(ring, rr, pp) * 0.9 * clamp01((tr - 6) / 90) * ringletK(ring, rr, pp);
               const along = px * Ld[0] + py * Ld[1] + pz * Ld[2];
               const shadow = along < 0 && Math.hypot(px - Ld[0] * along, py - Ld[1] * along, pz - Ld[2] * along) < rad;
               const lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2]);
-              const rc = ring.tint;
+              const rc = ring.bands ? ringTintAt(ring, rr) : ring.tint;
               if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
               cr += (rc[0] * lit - cr) * ra; cg += (rc[1] * lit - cg) * ra; cb += (rc[2] * lit - cb) * ra;
               alpha = 1;
@@ -975,7 +976,9 @@ export class SpaceRenderer {
    * planet, the station's round its host. Faint, behind any world in front of
    * them, only for the orbits big enough on screen to read, and not for the
    * world you're right beside (its line would cut straight across the view).
-   * The target's is brighter.
+   * The target's is brighter. An orbit of Sol's is the ellipse it is, tilted as
+   * it is (world3d.js orbitOffset); a small body's (b.minor) is drawn only when
+   * it's the target.
    */
   orbits(o) {
     const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth;
@@ -983,10 +986,12 @@ export class SpaceRenderer {
     const rings = [];
     for (const b of scene.bodies) {
       if (b.kind === 'star' || !b.b) continue;
+      if (b.b.minor && b.id !== o.target) continue;
       const par = b.b.parent && scene.byId[b.b.parent] && b.b.parent !== 'star' ? scene.byId[b.b.parent] : scene.star;
       const off = v3.sub(b.c, par.c);
-      // (a moon's in its own tilted plane: world3d.js b.orbit)
-      rings.push({ id: b.id, c: par.c, rad: b.orbit ? v3.len(off) : Math.hypot(off[0], off[1]), z: 0, e1: b.orbit ? b.orbit.e1 : null, e2: b.orbit ? b.orbit.e2 : null, body: b, col: par === scene.star ? [80, 110, 140] : [96, 120, 128], a: par === scene.star ? 0.5 : 0.42 });
+      // (a moon's in its own tilted plane: world3d.js b.orbit; a Kepler orbit's (Sol's), its ellipse round its focus)
+      const kep = b.orbit && b.orbit.kepler ? b : null;
+      rings.push({ id: b.id, c: par.c, rad: kep ? kep.orbit.kepler.a * KM_PER_LS : b.orbit ? v3.len(off) : Math.hypot(off[0], off[1]), z: 0, e1: b.orbit ? b.orbit.e1 : null, e2: b.orbit ? b.orbit.e2 : null, kep, body: b, col: par === scene.star ? [80, 110, 140] : [96, 120, 128], a: par === scene.star ? 0.5 : 0.42 });
     }
     for (const st of scene.stations || (scene.station ? [scene.station] : [])) rings.push({ id: st === scene.station ? 'station' : st.id, c: scene.byId[st.host].c, rad: Math.hypot(st.off[0], st.off[1]), z: st.off[2], body: null, near: st.c, col: [110, 160, 120], a: 0.5 });
     const N = 180;
@@ -1001,7 +1006,7 @@ export class SpaceRenderer {
       let prev = null;
       for (let i = 0; i <= N; i++) {
         const a = (i / N) * TAU, ca = Math.cos(a) * g.rad, sa = Math.sin(a) * g.rad;
-        const w = g.e1 ? [g.e1[0] * ca + g.e2[0] * sa, g.e1[1] * ca + g.e2[1] * sa, g.e1[2] * ca + g.e2[2] * sa] : [ca, sa, g.z];
+        const w = g.kep ? orbitOffset(g.kep, 0, a) : g.e1 ? [g.e1[0] * ca + g.e2[0] * sa, g.e1[1] * ca + g.e2[1] * sa, g.e1[2] * ca + g.e2[2] * sa] : [ca, sa, g.z];
         const dx = g.c[0] + w[0] - cam.p[0], dy = g.c[1] + w[1] - cam.p[1], dz = g.c[2] + w[2] - cam.p[2];
         const P = [dx * r[0] + dy * r[1] + dz * r[2], dx * u[0] + dy * u[1] + dz * u[2], dx * f[0] + dy * f[1] + dz * f[2]];
         if (prev) this.orbitSeg(prev, P, c, k, col, dep);
@@ -1014,12 +1019,15 @@ export class SpaceRenderer {
    * where its well holds supercruise to the speed of light and to a tenth of
    * it (the well caps it at a quarter of your height a second), and, dashed,
    * the lowest supercruise holds before it drops you. Rings you're inside
-   * aren't drawn; the target's are brighter.
+   * aren't drawn; the target's are brighter. In a system with classes of body
+   * (Sol's), only the star's, the planets' and the dwarf planets' and the
+   * target's: its many moons' would crowd round a giant.
    */
   wells(o) {
     const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth;
     const f = cam.f, r = cam.r, u = cam.u, N = 96;
     for (const b of scene.bodies) {
+      if (b.b && b.b.class && b.b.class !== 'planet' && b.b.class !== 'dwarf' && b.id !== o.target) continue;
       const toB = v3.sub(b.c, cam.p), dc = v3.len(toB);
       if (dc < 1e-6) continue;
       const n = v3.mul(toB, 1 / dc), e1 = v3.norm(Math.abs(n[2]) < 0.9 ? v3.cross(n, [0, 0, 1]) : v3.cross(n, [1, 0, 0])), e2 = v3.cross(n, e1);

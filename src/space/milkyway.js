@@ -239,7 +239,7 @@ export function starsInCube(seed, cx, cy, cz, space) {
 // ───────── the catalog: real stars where they are ─────────
 // Each from its J2000 right ascension and declination (hours, degrees) and distance (ly), turned into the galactic frame
 // by the IAU's rotation: the game's own (x toward the center, y toward l = 90°, z toward the north galactic pole).
-const EQ2GAL = [
+export const EQ2GAL = [
   [-0.0548755604, -0.873437090, -0.4838350155],
   [0.4941094279, -0.4448296300, 0.7469822445],
   [-0.8676661490, -0.1980763734, 0.4559837762],

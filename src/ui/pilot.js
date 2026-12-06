@@ -74,7 +74,7 @@ import { hullOf } from '../ships/index.js';
 import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../ships/controls.js';
 import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
 import { signalOf, honk, chart, chartOf, worldValue, unsold, sellData, WORLD } from '../flight/explore.js';
-import { getSystem } from '../space/system.js';
+import { getSystem, sysDir } from '../space/system.js';
 import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
@@ -264,7 +264,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!target) {
       // the station if there is one, else the nearest world
       const W0 = ship.fr.kind === 'star' ? ship.p : null;
-      target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star').sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
+      target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star' && !(b.b && b.b.minor)).sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
     session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
@@ -617,7 +617,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('fauna:')) { const m = faunaOf(id), S = m && SPECIES[m.sp]; return m ? { name: m.swarm ? 'Aero-glint spawn' : S.name, kind: 'fauna', kindLabel: `fauna · ${m.swarm ? `${m.swarm} spawn, 15-30 cm: few live` : S.label}${m.calling ? ' · calling' : ''}`, p: m.p, R: m.swarm ? 0.012 : S.size / 2000 } : null; }
     if (id.startsWith('poi:')) { const q = (session.pois || []).find((x) => x.id === id); return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
     if (id.startsWith('belt:')) { const c = beltClusters(sc).find((x) => x.id === id); return c ? { name: c.name, kind: 'signal', kindLabel: `asteroid cluster · ${c.ice ? 'ice and rock' : 'rock and metal: good mining'}${c.site ? ` · ${c.site.name.toLowerCase()}` : ''}`, p: c.p, R: 0 } : null; }
-    if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
+    if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.where || st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
       if (!m || !missionHere(m)) return null;
@@ -628,7 +628,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const b = sc.byId[id];
     if (!b) return null;
     // (the star by its class: "K class star · orange dwarf")
-    const label = b.kind === 'star' ? `${b.b && b.b.cls ? `${b.b.cls} class ` : ''}star${b.b && b.b.label ? ` · ${String(b.b.label).toLowerCase()}` : ''}` : `${String(b.type || b.kind).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`;
+    const label = b.kind === 'star' ? `${b.b && b.b.cls ? `${b.b.cls} class ` : ''}star${b.b && b.b.label ? ` · ${String(b.b.label).toLowerCase()}` : ''}` : `${String(b.type || b.kind).replace(/_/g, ' ')}${b.b && b.b.classLabel ? ` · ${b.b.classLabel}` : b.kind === 'moon' ? ' moon' : ''}`;
     return { name: b.name, kind: b.kind, kindLabel: label, p: b.c, R: b.R };
   }
   /** The world (or the star) between a point and a target, if the line to it passes through one before getting there. */
@@ -1714,7 +1714,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const scene = systemScene(session.seed, dest.id, data.space, session.scene.mt);
     scene.t = session.t;
     const sh = session.ship;
-    placeArrival(scene, sh, v3.norm(v3.sub(oldPos, scene.sys.pos)));
+    placeArrival(scene, sh, sysDir(scene.sys, v3.norm(v3.sub(oldPos, scene.sys.pos)))); // (from the galaxy's frame into the system's own: Sol's ecliptic)
     sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
     session.arrivedAt = now(); // (the new system streaks into view and settles: spaceView)
     Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
@@ -1763,7 +1763,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // an engineer aboard mends the hull in flight, a little at a time, up to a point
     { const fx = crewFx(), sh = session.ship; if (fx.mend > 0 && sh.mode !== 'docked' && sh.hull > 0 && sh.hull < fx.mendTo) sh.hull = Math.min(fx.mendTo, sh.hull + fx.mend * dt); }
     const jt = session.ship.jumpTo;
-    if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = jumpDir(sc.sys.pos, st.pos); }
+    if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = sysDir(sc.sys, jumpDir(sc.sys.pos, st.pos)); }
     advance(sc, session.mt0 + session.t);
     // the mission signals a ship can drop out right beside
     sc.signals = missionsHere().filter((m) => (m.kind === 'salvage' || m.kind === 'bounty' || m.kind === 'derelict') && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: m.kind === 'bounty' ? `${m.prey.name}'s signal` : m.kind === 'derelict' ? `The ${m.hulk.name}'s beacon` : 'Canister signal' }));
@@ -2180,7 +2180,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         session.rocks = { ring: at.ring.body.id, at: here, list: rocksNear(at.ring, w, 5.5, session.sites || []) };
       }
       for (const k of session.rocks.list) { k.p = rockAt(at.ring, k.l); k.tint = at.ring.tint; }
-      session.ringIn = at.ring;
+      session.ringIn = at.ring; session.ringRr = at.rr;
       // solid: a craft that runs into one bounces off, the hull taking the knock
       for (const c of [session.ship, session.skiff]) {
         if (!c || c.mode !== 'normal' || c.launch) continue;
@@ -2213,7 +2213,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         session.fighters.push(f);
       }
       comm(site.name, site.intensity === 'Hazardous' ? 'Warning: no security presence at this site. Pirate activity is high. Extract at your own risk.' : `Welcome to the extraction site. ${I.police ? 'A System Authority vessel is on station.' : ''}`);
-      say(`${site.name}: ${site.ring.name}`, 3);
+      say(`${site.name}: ${site.where || site.ring.name}`, 3);
     }
     if (!site) session.siteAt = null;
     session.site = site;
@@ -3184,7 +3184,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
-    o.siteName = session.site ? session.site.name : session.ringIn ? session.ringIn.name : null;
+    o.siteName = session.site ? session.site.name : session.ringIn ? (session.ringIn.nameAt ? session.ringIn.nameAt(session.ringRr) : session.ringIn.name) : null; // (in real rings, Sol's, the band you're in)
     if (session.zone && session.fights && session.fights[session.zone.id]) {
       const z = session.zone, F = session.fights[z.id], first = (n) => n.split(' ')[0].toUpperCase();
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
@@ -3434,7 +3434,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** A world or port in another system, for its map (from the galaxy map). */
   /** A belt's or a companion star's lines (they're not worlds), or null. */
   function describeOther(it) {
-    if (it.kind === 'belt') return [it.name, 'asteroid belt', `${(it.belt.a / 499).toFixed(2)} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble'];
+    if (it.kind === 'belt') { const au = it.belt.a / 499; return [it.name, it.belt.shape === 'group' ? 'small bodies' : it.belt.shape === 'shell' ? 'a shell of icy bodies' : 'asteroid belt', `${au < 100 ? au.toFixed(2) : Math.round(au).toLocaleString('en-US')} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble', ...(it.belt.about ? [it.belt.about] : [])]; }
     if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
     return null;
   }
@@ -3443,7 +3443,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (o) return o;
     if (it.port) return [it.name, it.base ? 'settlement' : 'station', `in ${sc.sys.name}`];
     const b = it.b, sim = b.b || {};
-    const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`, `radius ${Math.round(b.R).toLocaleString('en-US')} km`];
+    const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${sim.classLabel ? ` · ${sim.classLabel}` : b.kind === 'moon' ? ' moon' : ''}`, `radius ${Math.round(b.R).toLocaleString('en-US')} km`];
     if (b.kind !== 'star') { lines.push(`gravity ${(b.g / 9.81).toFixed(2)} g`); if (b.atmosphere) lines.push(`${b.atmosphere} atmosphere`); if (b.rings) lines.push('rings'); lines.push(solid(b) ? 'can land' : 'no ground: a giant'); }
     return lines;
   }
@@ -3461,7 +3461,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return [it.name, it.base ? 'settlement' : 'station', `${factionName(pt.faction)}`, pt.label, `${work} jobs on the board`, fmtDist(v3.len(v3.sub(portPoint(pt.id), here)))];
     }
     const b = it.b, sim = b.b || {};
-    const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${b.kind === 'moon' ? ' moon' : ''}`];
+    const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${sim.classLabel ? ` · ${sim.classLabel}` : b.kind === 'moon' ? ' moon' : ''}`];
     lines.push(`radius ${Math.round(b.R).toLocaleString('en-US')} km`);
     if (b.kind !== 'star') {
       lines.push(`gravity ${(b.g / 9.81).toFixed(2)} g`);
@@ -3756,7 +3756,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const R = session.route, st = R && R.stops[i];
     if (!st) return;
     const here = session.scene.sys.pos, d = Math.hypot(...st.pos.map((v, k) => v - here[k]));
-    session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuelNow(d), cls: st.cls, dir: jumpDir(here, st.pos) };
+    session.ship.jumpTo = { id: st.id, name: st.name, d, fuel: jumpFuelNow(d), cls: st.cls, dir: sysDir(session.scene.sys, jumpDir(here, st.pos)) };
   }
   // ───────── the cockpit's panels: the left (navigation, transactions, contacts, target) and the right (the ship's systems) ─────────
   const C_GREEN = [150, 240, 190], C_DIM = [110, 150, 130], C_WHITE = [225, 235, 230], C_RED = [255, 110, 90], C_BLUE = [140, 190, 255];

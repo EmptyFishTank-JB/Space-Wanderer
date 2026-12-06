@@ -18,11 +18,18 @@
 //
 // The map's first look is kept as the other view: the orrery, the system from
 // above on a log scale (drawOrrery); the pilot switches between the two.
+//
+// Sol (sol.js) has more than any generated system: its small bodies hang under
+// the belts they belong to (the main belt's asteroids, the Trojans, the Kuiper
+// belt's, the comets) as moons hang under their worlds, the dwarf planets keeping
+// columns of their own; its orbits are drawn as the ellipses they are, and the
+// orreries leave out the small bodies (b.minor) to show the worlds.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
 const rectOf = rect; // (rect by another name, where a local rect gathers pixels)
-import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK } from '../render/celestial.js';
+import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK, ringProfile, ringTintAt } from '../render/celestial.js';
 import { backdrop } from '../render/ui.js';
-import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
+import { v3, rotate, solid, orbitOffset, orbitAngle, stationById, stationKey, stationsOf } from './world3d.js';
+import { beltClusters } from './belts.js';
 import { aerostatsOf } from './aerostat.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
@@ -97,8 +104,11 @@ export function systemTree(scene, known = null) {
   const star = { id: 'star', name: scene.star.name, kind: 'star', b: scene.star, col: 0, row: 0, side: 0 };
   cols.push({ kind: 'star', item: star, kids: [] });
   items.push(star);
-  const worlds = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && isKnown(b));
-  const belts = ((scene.sys && scene.sys.bodies) || []).filter((b) => b.kind === 'belt');
+  const belts = ((scene.sys && scene.sys.bodies) || []).filter((b) => b.kind === 'belt'), beltIds = new Set(belts.map((x) => x.id));
+  // (a small body in one of the system's belts (Sol's: its group) hangs under the belt, as a moon under its world; a
+  // dwarf planet keeps a column of its own)
+  const grouped = (b) => !!(b.b.group && beltIds.has(b.b.group) && b.b.class !== 'dwarf' && b.b.class !== 'planet');
+  const worlds = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && isKnown(b) && !grouped(b));
   const order = [...worlds.map((b) => ({ a: b.b.a, b })), ...belts.map((x) => ({ a: x.a, belt: x }))].sort((p, q) => p.a - q.a);
   const portsOn = (bodyId) => {
     const out = scene.bases.filter((x) => x.bodyId === bodyId).map((site) => ({ id: site.id, name: site.name, kind: 'settlement', site, faction: site.faction, port: true }));
@@ -120,7 +130,9 @@ export function systemTree(scene, known = null) {
     if (o.belt) {
       // a belt: picked like a world, on the row with them
       const bi = { id: o.belt.id, name: o.belt.name, kind: 'belt', belt: o.belt, col: cols.length, row: 0, side: 0 };
-      cols.push({ kind: 'belt', belt: o.belt, item: bi, kids: [] }); items.push(bi);
+      const kids = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && b.b.group === o.belt.id && isKnown(b) && grouped(b))
+        .sort((p, q) => p.b.a - q.b.a).map((b, i) => ({ ...bodyItem(b, bi.col, bi), row: i + 1, grouped: true }));
+      cols.push({ kind: 'belt', belt: o.belt, item: bi, kids }); items.push(bi, ...kids);
       continue;
     }
     const col = cols.length, it = bodyItem(o.b, col, null), kids = [];
@@ -178,7 +190,8 @@ export function bodyFacts(scene, b, charted = 0) {
   const s = b.b || {}, kind = WORLD_KIND[b.type] || [String(b.type).replace(/_/g, ' '), ''];
   const parent = s.parent && s.parent !== 'star' ? scene.byId[s.parent] : scene.star;
   const days = (sec) => (sec >= 2 * 365.25 * 86400 ? `${(sec / (365.25 * 86400)).toFixed(1)} YR` : sec >= 2 * 86400 ? `${(sec / 86400).toFixed(1)} D` : `${(sec / 3600).toFixed(1)} H`);
-  const tilt = Math.round((Math.acos(Math.max(-1, Math.min(1, b.axis ? b.axis[2] : 1))) * 180) / Math.PI);
+  // (to its orbit, where that's known (Sol's); else to the system's plane)
+  const tilt = s.tiltDeg != null ? Math.round(s.tiltDeg) : Math.round((Math.acos(Math.max(-1, Math.min(1, b.axis ? b.axis[2] : 1))) * 180) / Math.PI);
   const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id).length;
   const rows = [
     ['EARTH MASSES', s.mass != null ? (s.mass < 0.01 ? s.mass.toFixed(4) : s.mass.toFixed(2)) : '-'],
@@ -190,11 +203,20 @@ export function bodyFacts(scene, b, charted = 0) {
     ['ORBITS', shortName(scene.sys.name, parent ? parent.name : '-').toUpperCase() || 'THE STAR'],
     ['ORBITAL PERIOD', s.period ? days(s.period) : '-'],
     ['ORBIT RADIUS', s.parent === 'star' ? `${(s.a / 499).toFixed(2)} AU` : `${Math.round((s.a || 0) * 299792).toLocaleString('en-US')} KM`],
-    ['ROTATION', days(b.period)],
+    ['ROTATION', s.chaotic ? `CHAOTIC, ~${days(Math.abs(b.period))}` : `${days(Math.abs(b.period))}${b.period < 0 ? ' BACKWARD' : ''}`],
     ['AXIAL TILT', `${tilt} DEG`],
     ['RINGS', b.rings ? (s.ring && s.ring.ringlets ? `${s.ring.ringlets.toLocaleString('en-US')} RINGLETS` : 'YES') : 'NO'],
     ['LANDFALL', solid(b) && b.type !== 'water_world' ? 'YES' : 'NO'], // (a water world: sea the whole way round)
   ];
+  if (s.orbit) {
+    // an orbit of its own (Sol's): its shape, how it's tilted, how near it comes and how far it goes
+    const o = s.orbit, round = s.parent === 'star', far = (ls) => (round ? `${(ls / 499).toFixed(ls < 4990 ? 3 : 1)} AU` : `${Math.round(ls * 299792).toLocaleString('en-US')} KM`);
+    const at = rows.findIndex((r) => r[0] === 'ORBIT RADIUS');
+    rows[at] = ['SEMI-MAJOR AXIS', far(o.a)];
+    rows.splice(at + 1, 0, ['ECCENTRICITY', o.e.toFixed(o.e < 0.01 ? 4 : 3)], ['INCLINATION', `${o.iDeg.toFixed(o.iDeg < 10 ? 2 : 1)} DEG${o.frame === 'equator' ? ' TO EQUATOR' : ''}`],
+      [round ? 'PERIHELION' : 'PERIAPSIS', far(o.a * (1 - o.e))], [round ? 'APHELION' : 'APOAPSIS', far(o.a * (1 + o.e))]);
+  }
+  if (s.classLabel) rows.unshift(['CLASS', s.classLabel.toUpperCase()]);
   if (moons) rows.push(['MOONS', `${moons}`]);
   const sig = s.signals || {};
   rows.push(['SIGNALS', charted >= 1 ? [sig.geo ? `${sig.geo} GEO` : '', sig.bio ? `${sig.bio} BIO` : '', sig.anomaly ? 'ODD' : ''].filter(Boolean).join(' ') || 'NONE' : 'UNSCANNED']);
@@ -250,8 +272,8 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
 // ───────── a world's rings, as the flight draws them ─────────
 const ringsKept = new Map();
 /**
- * A world's rings as the flight has them (celestial.js ringGeom: their inner and outer edges and tint; the flight's
- * bands and gap; the world's shadow laid across them), in its equator's plane, seen by the map's camera (as paintBall).
+ * A world's rings as the flight has them (celestial.js ringGeom: their inner and outer edges and tint; ringProfile, the
+ * flight's bands and gaps; the world's shadow laid across them), in its equator's plane, seen by the map's camera (as paintBall).
  * Only the half nearer the camera than the world's middle (front) or the half beyond it. sq(k): how far out k radii
  * are drawn, in radii (the map squeezes distance); its inverse is `unsq`. Returns { canvas, ext }: the canvas is
  * 2 ext + 1 square, the world's middle at its center.
@@ -266,7 +288,7 @@ export function paintRings(b, sysSeed, Rpx, cam, light, sq, unsq, front, key = n
   let fA = v3.dot(cam.f, ax);
   if (Math.abs(fA) < 0.02) fA = fA < 0 ? -0.02 : 0.02;
   const rA = v3.dot(cam.r, ax), uA = v3.dot(cam.u, ax), L = v3.norm(light), lit0 = 0.62 + 0.38 * Math.abs(v3.dot(L, ax)); // (a touch brighter than the flight's: no glare to see it by)
-  const tint = G.tint, mid = (G.inner + G.outer) * 0.55;
+  const tint = G.tint;
   for (let j = 0; j < n; j++) {
     const sy = ext - j;
     for (let i = 0; i < n; i++) {
@@ -275,13 +297,13 @@ export function paintRings(b, sysSeed, Rpx, cam, light, sq, unsq, front, key = n
       const q = v3.add(v3.add(v3.mul(cam.r, sx), v3.mul(cam.u, sy)), v3.mul(cam.f, t)), s = v3.len(q) / Rpx;
       const k = unsq(s);
       if (!(k > G.inner && k < G.outer)) continue;
-      const band = noise3(k * 14, 0, 0, 3);
-      const ra = clamp01(0.25 + band * 0.75) * (k < G.inner + 0.12 ? 0.5 : 1) * (Math.abs(k - mid) < 0.05 ? 0.2 : 1) * 0.9 * ringletK(G, k, 1 / (Rpx * Math.max(0.1, Math.abs(fA))));
+      const pp = 1 / (Rpx * Math.max(0.1, Math.abs(fA))); // (how many radii a pixel spans there)
+      const ra = ringProfile(G, k, pp) * 0.9 * ringletK(G, k, pp), tc = G.bands ? ringTintAt(G, k) : tint;
       // the world's shadow: the point, in radii, on the far side of the world from the star and within its radius of the line
       const P = v3.mul(q, k / (s * Rpx)), along = v3.dot(P, L);
       const lit = along < 0 && v3.len(v3.sub(P, v3.mul(L, along))) < 1 ? 0.18 : lit0;
       const o = (j * n + i) * 4;
-      d[o] = tint[0] * lit; d[o + 1] = tint[1] * lit; d[o + 2] = tint[2] * lit; d[o + 3] = Math.round(255 * ra);
+      d[o] = tc[0] * lit; d[o + 1] = tc[1] * lit; d[o + 2] = tc[2] * lit; d[o + 3] = Math.round(255 * ra);
     }
   }
   g.putImageData(img, 0, 0);
@@ -355,7 +377,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   // a port by the first word of its name (Varga Port: VARGA), or its whole name where another port's starts the same
   const firstOf = (it) => String(it.name).split(' ')[0].toUpperCase(), seen = new Map();
   for (const it of items) if (it.port || it.kind === 'station' || it.kind === 'settlement') seen.set(firstOf(it), (seen.get(firstOf(it)) || 0) + 1);
-  const nameOf = (it) => (it.kind === 'moon' ? shortName((it.host || {}).name || '', it.name).toUpperCase() : seen.get(firstOf(it)) > 1 ? String(it.name).toUpperCase().slice(0, 18) : firstOf(it));
+  const nameOf = (it) => (it.kind === 'moon' ? shortName((it.host || {}).name || '', it.name).toUpperCase() : it.grouped ? String(it.name).toUpperCase() : seen.get(firstOf(it)) > 1 ? String(it.name).toUpperCase().slice(0, 18) : firstOf(it));
   const labelW = (it) => textWidth(nameOf(it));
   // a moon's branch turns south just past the moon's name (its stub running through it); its stations a tick further on
   const moonR = (m) => Math.max(1, Math.round(mapRadius(m.b.R, true) * zr));
@@ -365,7 +387,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   for (let ci = 1; ci < tree.cols.length; ci++) {
     const c = tree.cols[ci];
     let need = step;
-    if (c.kind === 'world') for (const k of c.kids) {
+    if (c.kind === 'world' || c.kind === 'belt') for (const k of c.kids) {
       const off = offOf(k), r = k.b ? moonR(k) : 2;
       need = Math.max(need, off + r + 5 + labelW(k) + Math.round(8 * z));
     }
@@ -381,9 +403,9 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       continue;
     }
     const x = colX(tree.cols.indexOf(c));
-    if (c.kind === 'belt') { c.at = [x, 0]; c.item.at = [x, 0]; c.item.r = Math.round(4 * zr); continue; }
-    const r = Math.max(2, Math.round(mapRadius(c.item.b.R) * zr));
-    c.item.at = [x, 0]; c.item.r = r;
+    let r;
+    if (c.kind === 'belt') { c.at = [x, 0]; c.item.at = [x, 0]; c.item.r = Math.round(4 * zr); if (!c.kids.length) continue; r = Math.round(8 * zr); } // (its rubble, and what's in it below)
+    else { r = Math.max(2, Math.round(mapRadius(c.item.b.R) * zr)); c.item.at = [x, 0]; c.item.r = r; }
     let y = r + Math.round(8 * z);
     let lastRow = 0;
     for (const k of c.kids) {
@@ -456,9 +478,9 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       // a belt: a scatter of rubble across the line
       const [x, y] = c.at;
       for (let k = 0; k < 14 + Math.round(10 * zr); k++) px(ctx, [150, 140, 120], x + (hash(k, 1, 7) - 0.5) * 5 * zr, y + (hash(k, 2, 7) - 0.5) * 16 * zr, 0.8);
-      continue;
+      if (!c.kids.length) continue; // (else its stem down through the small bodies in it, as a world's)
     }
-    if (c.kind !== 'world' || !c.kids.length) continue;
+    if (!c.kids.length) continue;
     const [x] = c.item.at, onStem = c.kids.filter((k) => !k.side), yEnd = (onStem.length ? onStem[onStem.length - 1] : c.kids[c.kids.length - 1]).at[1];
     rect(ctx, LINE_C, x, spineY + c.item.r + 2, 1, yEnd - spineY - c.item.r - 2, 0.9);
     for (const k of c.kids) {
@@ -505,8 +527,8 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   for (const it of items) {
     if (!it.at || it.kind === 'star' || it.kind === 'companion') continue;
     const [x, y] = it.at, on = it === sel;
-    if (it.kind === 'belt') { const l = 'BELT'; text(ctx, l, Math.round(x - textWidth(l) / 2), y - Math.round(12 * zr) - 6, on ? WHITE : [140, 130, 110]); continue; }
-    if (it.kind === 'planet') { const l = cut(shortName(scene.sys.name, it.name).toUpperCase(), Math.max(2, Math.floor((step - 2) / 4))); text(ctx, l, Math.round(x - textWidth(l) / 2), y - it.r - (it.populated || it.landable ? 15 : 9), on ? WHITE : [130, 165, 150]); continue; }
+    if (it.kind === 'belt') { const l = it.belt.short || 'BELT'; text(ctx, l, Math.round(x - textWidth(l) / 2), y - Math.round(12 * zr) - 6, on ? WHITE : [140, 130, 110]); continue; }
+    if (it.kind === 'planet' && !it.grouped) { const l = cut(shortName(scene.sys.name, it.name).toUpperCase(), Math.max(2, Math.floor((step - 2) / 4))); text(ctx, l, Math.round(x - textWidth(l) / 2), y - it.r - (it.populated || it.landable ? 15 : 9), on ? WHITE : [130, 165, 150]); continue; }
     const l = nameOf(it);
     const lx = x + (it.r || 2) + (it.landable ? 5 : 4), cw = (tree.cols[it.col] && tree.cols[it.col].w) || step, room = Math.max(1, Math.floor((cw - (lx - x) - (it.off || 0) - 4) / 4)); // (kept short of the next column)
     text(ctx, cut(l, room), lx, y - 2, on ? WHITE : it.kind === 'moon' ? [110, 140, 130] : it.kind === 'station' ? [160, 175, 170] : [180, 150, 100]);
@@ -653,10 +675,10 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     things.push({ id: sid, kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: sid, name: st.name, port: true, kind: 'station' } });
   }
   for (const m of moons) {
-    const off = v3.sub(m.c, b.c);
-    if (m.orbit && m.b && m.b.period) {
+    const off = v3.sub(m.c, b.c), small = m.b && m.b.minor && m.id !== target; // (a moonlet (Sol's): its dot only, unless it's the target)
+    if (small) { /* (no orbit line, no name: Saturn's twenty would hide the world) */ } else if (m.orbit && m.b && m.b.period) {
       // its orbit as it is, in its own tilted plane; brighter ahead of it, the way it's going
-      const q0 = m.b.phase0 + (2 * Math.PI * (scene.mt || 0)) / m.b.period;
+      const q0 = orbitAngle(m, scene.mt || 0);
       rings.push({ pts: Array.from({ length: 97 }, (_, i) => toScreen(orbitOffset(m, 0, q0 + (i / 96) * Math.PI * 2))), c: [80, 160, 190], a: 0.5 });
       rings.push({ pts: Array.from({ length: 13 }, (_, i) => toScreen(orbitOffset(m, 0, q0 + (i / 12) * 0.55))), c: [150, 225, 245], a: 0.9 });
     } else rings.push({ pts: circle(Math.hypot(off[0], off[1])), c: [80, 160, 190], a: 0.5 });
@@ -666,7 +688,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
       const cv = paintBall(m, map.texSeed, mr, cam, v3.mul(m.c, -1), 0.3, `${map.texSeed}:${mr}:f:${F.yaw.toFixed(2)}:${F.pitch.toFixed(2)}`);
       ctx.drawImage(cv, Math.round(q.x - mr), Math.round(q.y - mr));
     });
-    if (!hidden(q)) label(shortName(b.name, m.name).toUpperCase(), q.x + mr + 2, q.y - 2, m.id === target ? AMBER : [150, 185, 170]);
+    if (!hidden(q) && !small) label(shortName(b.name, m.name).toUpperCase(), q.x + mr + 2, q.y - 2, m.id === target ? AMBER : [150, 185, 170]);
     things.push({ id: m.id, kind: 'moon', name: m.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(off), r: mr, item: { id: m.id, name: m.name, b: m, moonOf: b, kind: 'moon' } });
   }
   // the axis through the poles, the equator as a ring round it, rings if it has them
@@ -804,12 +826,13 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   const cx0 = Math.round((W - 112) / 2), cy0 = Math.round(H / 2) + 6;
   const cx = cx0 - (ui.scroll || 0), cy = cy0 - (ui.panY || 0), Rmax = Math.round(Math.min(cx0 - 24, cy0 - 16) * (ui.ozoom || 1));
   ctx.save(); ctx.beginPath(); ctx.rect(0, 14, W - 108, H - 32); ctx.clip();
-  const planets = scene.bodies.filter((b) => b.kind === 'planet' || (b.kind !== 'star' && b.b.parent === 'star')).sort((a, b) => v3.len(a.c) - v3.len(b.c));
+  const planets = scene.bodies.filter((b) => (b.kind === 'planet' || (b.kind !== 'star' && b.b.parent === 'star')) && !b.b.minor).sort((a, b) => v3.len(a.c) - v3.len(b.c));
   const rFar = Math.max(1, ...planets.map((b) => v3.len(b.c))) * 1.12, r0 = scene.star.R * 3;
   const K = Rmax / Math.log10(1 + rFar / r0);
   const to = (p) => { const r = Math.hypot(p[0], p[1]), a = Math.atan2(p[1], p[0]), rs = K * Math.log10(1 + r / r0); return [cx + rs * Math.cos(a), cy - rs * Math.sin(a)]; };
   // the orbits
   for (const b of planets) {
+    if (b.orbit && b.orbit.kepler) { for (let i = 0; i < 240; i++) { const [x, y] = to(orbitOffset(b, 0, (i / 240) * Math.PI * 2)); px(ctx, [40, 60, 70], x, y); } continue; } // (an ellipse: Sol's)
     const rs = K * Math.log10(1 + v3.len(b.c) / r0);
     for (let a = 0; a < Math.PI * 2; a += 1.6 / Math.max(8, rs)) px(ctx, [40, 60, 70], cx + rs * Math.cos(a), cy - rs * Math.sin(a));
   }
@@ -820,7 +843,7 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   for (const b of planets) {
     const at = to(b.c);
     items.push({ id: b.id, name: b.name, b, at });
-    const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)));
+    const moons = scene.bodies.filter((m) => m.b && m.b.parent === b.id && !m.b.minor).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)));
     moons.forEach((m, i) => { const off = v3.sub(m.c, b.c), a = Math.atan2(off[1], off[0]), rr = 6 + i * 3; items.push({ id: m.id, name: m.name, b: m, at: [at[0] + rr * Math.cos(a), at[1] - rr * Math.sin(a)], moonOf: b }); });
     // its stations (and its moons'), each a little out from it the way it lies
     for (const st of stationsOf(scene)) {
@@ -888,8 +911,10 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   const { scene } = map, t = map.t || 0, seed = map.texSeed;
   rect(ctx, [2, 4, 8], 0, 0, W, H, 0.96);
   // the items, in the orrery's order: the star, then each world (nearest first) with its moons and its ports
-  const planets = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star').sort((a, b) => v3.len(a.c) - v3.len(b.c));
+  const planets = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && !b.b.minor).sort((a, b) => v3.len(a.c) - v3.len(b.c));
   const items = [{ id: 'star', name: scene.star.name, b: scene.star, kind: 'star', p: scene.star.c, R: scene.star.R }];
+  // (a system of Kepler orbits, Sol's: framed on its planets, and the camera free to go out to the Oort cloud)
+  const wide = planets.some((b) => b.orbit && b.orbit.kepler);
   const portsOf = (b) => {
     for (const st of stationsOf(scene)) if (st.host === b.id) items.push({ id: stationKey(scene, st), name: st.name, port: true, kind: 'station', p: st.c, R: 0.5, host: b, st });
     for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, kind: 'settlement', p: v3.add(b.c, v3.mul(rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), b.R + (base.h || 0))), R: 0.1, host: b, nb: base.nb });
@@ -897,7 +922,7 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   for (const b of planets) {
     items.push({ id: b.id, name: b.name, b, kind: 'planet', p: b.c, R: b.R });
     portsOf(b);
-    for (const m of scene.bodies.filter((x) => x.b && x.b.parent === b.id).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)))) {
+    for (const m of scene.bodies.filter((x) => x.b && x.b.parent === b.id && !x.b.minor).sort((m1, m2) => v3.len(v3.sub(m1.c, b.c)) - v3.len(v3.sub(m2.c, b.c)))) {
       items.push({ id: m.id, name: m.name, b: m, moonOf: b, kind: 'moon', p: m.c, R: m.R });
       portsOf(m);
     }
@@ -905,14 +930,14 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
   const sel = items[ui.sel];
   // the camera: round the pick, easing across to it; in to a few of its radii, out past the farthest world
-  const far = Math.max(scene.star.R * 20, ...planets.map((b) => v3.len(b.c)));
+  const far = Math.max(scene.star.R * 20, ...planets.filter((b) => !wide || b.b.class === 'planet').map((b) => v3.len(b.c)));
   const o3 = ui.o3 || (ui.o3 = { yaw: 0.5, pitch: 0.6, dist: far * 2.4 });
   const dt = Math.max(0, Math.min(0.1, t - (o3.t ?? t))); o3.t = t;
   const goal = sel ? sel.p : [0, 0, 0];
   if (!o3.at) o3.at = goal.slice();
   const ease = 1 - Math.exp(-dt * 5);
   o3.at = o3.at.map((v, i) => v + (goal[i] - v) * ease);
-  o3.minD = Math.max(sel && sel.b ? sel.R * 2.6 : 400, 40); o3.maxD = far * 6;
+  o3.minD = Math.max(sel && sel.b ? sel.R * 2.6 : 400, 40); o3.maxD = wide ? 20000 * AU_KM : far * 6;
   o3.dist = Math.max(o3.minD, Math.min(o3.maxD, o3.dist));
   o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch));
   const cp = Math.cos(o3.pitch), o = [cp * Math.sin(o3.yaw), -cp * Math.cos(o3.yaw), Math.sin(o3.pitch)];
@@ -923,9 +948,10 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   const loop = (pt, n, c, a) => { let prev = null; for (let i = 0; i <= n; i++) { const q = proj(pt(i / n)); if (q && prev && (onScreen(q, 40) || onScreen(prev, 40))) line(ctx, c, prev.x, prev.y, q.x, q.y, a); prev = q; } };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
   // the system's plane: rings a round number of AU out, for the scale
-  for (const au of [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200]) {
+  const ringsTo = wide ? Math.max(far, o3.dist / 2.4) : far; // (out as far as the camera is)
+  for (const au of [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, ...(wide ? [500, 1000, 2000, 5000, 10000] : [])]) {
     const rad = au * AU_KM;
-    if (rad < far * 0.06 || rad > far * 1.6) continue;
+    if (rad < ringsTo * 0.06 || rad > ringsTo * 1.6) continue;
     loop((k) => [Math.cos(k * Math.PI * 2) * rad, Math.sin(k * Math.PI * 2) * rad, 0], 96, [60, 80, 100], 0.16);
     const q = proj([0, -rad, 0]);
     if (onScreen(q)) text(ctx, `${au} AU`, Math.round(q.x) + 2, Math.round(q.y) + 1, [70, 90, 110], 0.6);
@@ -933,13 +959,16 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   // the orbits: the worlds' round the star; the moons' in their tilted planes, where they're big enough to see
   for (const b of planets) {
     const rad = Math.hypot(b.c[0], b.c[1]), on = (sel && (sel.id === b.id || (sel.moonOf && sel.moonOf.id === b.id))) || target === b.id;
-    loop((k) => [Math.cos(k * Math.PI * 2) * rad, Math.sin(k * Math.PI * 2) * rad, 0], 160, on ? [110, 160, 190] : [60, 100, 120], on ? 0.7 : 0.4);
+    if (b.orbit && b.orbit.kepler) loop((k) => orbitOffset(b, 0, k * Math.PI * 2), 160, on ? [110, 160, 190] : [60, 100, 120], on ? 0.7 : 0.4); // (its ellipse, tilted as it is: Sol's)
+    else loop((k) => [Math.cos(k * Math.PI * 2) * rad, Math.sin(k * Math.PI * 2) * rad, 0], 160, on ? [110, 160, 190] : [60, 100, 120], on ? 0.7 : 0.4);
   }
+  // the belts' clusters, faint, where there's a system of them made by hand (Sol's)
+  if (wide) for (const c of beltClusters(scene)) { const q = proj(c.p); if (onScreen(q)) rect(ctx, c.ice ? [120, 150, 170] : [150, 130, 100], Math.round(q.x), Math.round(q.y), 1, 1, 0.7); }
   for (const it of items) {
     if (it.kind !== 'moon' || !it.b.orbit) continue;
     const P = it.moonOf, qp = proj(P.c);
     if (!qp || v3.len(v3.sub(it.p, P.c)) * qp.s < 5) continue;
-    const q0 = it.b.b.phase0 + (2 * Math.PI * (scene.mt || 0)) / it.b.b.period;
+    const q0 = orbitAngle(it.b, scene.mt || 0);
     loop((k) => v3.add(P.c, orbitOffset(it.b, 0, q0 + k * Math.PI * 2)), 96, sel === it || target === it.id ? [140, 210, 235] : [70, 140, 170], 0.5);
     loop((k) => v3.add(P.c, orbitOffset(it.b, 0, q0 + k * 0.55)), 12, [150, 225, 245], 0.85);
   }

@@ -351,7 +351,7 @@ export function flyStep(scene, c, input, dt) {
       const rg = ringAt(scene, W, RING_DROP_KM);
       if (rg && ringDensity(rg.ring, rg.rr) > 0.02) {
         const fw = dirToWorld(scene, c.fr, c.f), closing = v3.dot(fw, rg.ring.axis) * Math.sign(rg.z || 1) < 0;
-        if (closing) dropOut(scene, c, W, `Too close to ${rg.ring.name}: dropped out`);
+        if (closing) dropOut(scene, c, W, `Too close to ${rg.ring.nameAt ? rg.ring.nameAt(rg.rr) : rg.ring.name}: dropped out`);
       }
     }
     return;

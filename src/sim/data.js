@@ -3,11 +3,13 @@
 // browser, fs in Node) and pass the raw objects here.
 import { buildNav } from './traveler/nav.js';
 
-export const DATA_FILES = ['config', 'ship', 'components', 'crops', 'routines', 'traveler', 'space'];
+export const DATA_FILES = ['config', 'ship', 'components', 'crops', 'routines', 'traveler', 'space', 'sol'];
+/** Data the game does without: sol.json (the Solar System made by hand; without it Sol is generated as any star is). */
+export const OPTIONAL_FILES = ['sol'];
 
 export function prepareData(raw) {
   for (const k of DATA_FILES) {
-    if (!raw[k]) throw new Error(`missing data file: ${k}.json`);
+    if (!raw[k] && !OPTIONAL_FILES.includes(k)) throw new Error(`missing data file: ${k}.json`);
   }
   const rooms = {};
   for (const r of raw.ship.rooms) rooms[r.id] = r;
@@ -40,6 +42,8 @@ export function prepareData(raw) {
     photoperiod: raw.crops.photoperiod,
     routines: raw.routines.routines,
     traveler: raw.traveler,
-    space: raw.space,
+    // (the Solar System's data with the space data, and the mission second a career begins at, which its calendar
+    // date is: src/space/sol.js)
+    space: raw.sol ? { ...raw.space, sol: { ...raw.sol, missionStart: raw.config.missionStart } } : raw.space,
   };
 }
