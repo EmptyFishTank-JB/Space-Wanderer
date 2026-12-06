@@ -42,6 +42,8 @@ import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, s
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
+import { hasVesperRays, vesperRaysNear, vesperMesh, VESPER } from '../flight/fauna.js';
+const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
@@ -548,6 +550,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const base = sc.bases.find((x) => x.id === id);
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
     if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); if (sp) { const w = spireWorld(sc, sp); return mk(`aero:${sp.kind}`, kindOf(sp).holo(), { f: w.f, r: w.r, u: w.u }); } }
+    if (id.startsWith('fauna:')) { const ray = rayOf(id); if (ray) return mk(`vesper:${ray.frame}`, vesperMesh(ray.frame), { f: ray.f, r: ray.r, u: ray.u }); } // (its wings beating in the hologram too)
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
@@ -559,6 +562,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     return null;
   }
+  const rayOf = (id) => (session.rays || []).find((r) => `fauna:${r.id}` === id);
   function targetInfo(id) {
     const sc = session.scene;
     if (!id) return null;
@@ -572,6 +576,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
+    if (id.startsWith('fauna:')) { const ray = rayOf(id); return ray ? { name: VESPER.name, kind: 'fauna', kindLabel: `fauna · ${VESPER.span} m${ray.calling ? ' · calling' : ''}`, p: ray.p, R: VESPER.span / 2000 } : null; }
     if (id.startsWith('poi:')) { const q = (session.pois || []).find((x) => x.id === id); return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
@@ -617,6 +622,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     for (const st of session.sites || []) add(st.id, 'signal');
     for (const q of session.pois || []) add(q.id, 'signal');
+    for (const ray of session.rays || []) if (v3.len(v3.sub(ray.p, from)) < FAUNA_KM) add(`fauna:${ray.id}`, 'fauna'); // (fauna near enough to see)
     for (const z of session.zones || []) add(z.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
@@ -646,7 +652,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Whether a thing can be targeted from here: a ship or a canister only within the sensors' reach (TARGET_KM). */
   function lockable(id, from = W(session[flying] || session.ship).p) {
     if (session && session.scene.byId[id] && !knownBody(session.scene.byId[id])) return false; // (a world not found yet)
-    if (!/^(npc|f|loot):/.test(id)) return true;
+    if (!/^(npc|f|loot|fauna):/.test(id)) return true;
     const ti = targetInfo(id);
     return !!ti && !!ti.p && v3.len(v3.sub(ti.p, from)) <= TARGET_KM;
   }
@@ -2763,6 +2769,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       out.push({ mesh: 'aerostat', kind: sp.kind, ...w, pad: mine ? sh.dockSpire || sh.atSpire || null : null });
       if (mine && sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'aerotube', kind: sp.kind, ...w, padN: sh.atSpire, k: sh.tubeT });
     }
+    // the Vesper Rays in Mavis 1102's air, wheeling in their pods (fauna.js)
+    const giant = sc.bodies.find(hasVesperRays);
+    if (giant && v3.len(v3.sub(from, giant.c)) < giant.R + 200) {
+      session.rays = vesperRaysNear(sc, giant, rotate3(v3.sub(from, giant.c), giant.axis, -giant.spin), session.t, session.seed);
+      for (const ray of session.rays) out.push({ id: `fauna:${ray.id}`, mesh: 'vesper', p: ray.p, f: ray.f, r: ray.r, u: ray.u, frame: ray.frame, amb: 0.5 }); // (lit all round by the cloud it swims in)
+    } else session.rays = [];
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
@@ -4332,6 +4344,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (sh.mode === 'docked' && lastMode === 'normal') sound.play('clamp');
       else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
       lastMode = sh.mode;
+    }
+    // a Vesper Ray's contact call, now and then, from the nearest calling within a couple of km
+    if (session.rays && session.rays.length) {
+      const cl = session.rays.filter((r) => r.calling).map((r) => ({ r, d: v3.len(v3.sub(r.p, here)) })).sort((a, b) => a.d - b.d)[0];
+      const key = cl && `${cl.r.id.split(':').slice(0, -1).join(':')}:${Math.floor(session.t / 11)}`;
+      if (cl && cl.d < 2.5 && session.rayHeard !== key) { session.rayHeard = key; sound.play('rayCall', { k: Math.min(1, 0.25 + 0.6 / Math.max(0.1, cl.d)) }); }
     }
     // thunder from the storm's bolts round you, each heard as its own channel lay (lightning.js)
     if (renderer.thunder && renderer.thunder.length) { for (const th of renderer.thunder) sound.thunder(th, { inside: flying !== 'suit' }); renderer.thunder.length = 0; }

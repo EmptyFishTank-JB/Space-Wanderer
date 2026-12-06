@@ -118,7 +118,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       biomes (forests, fields, reefs), plants of every size, made from rules per world.
 
 ### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
-- [ ] Aero-glint (0.1–0.5 bar, 15–30 cm, drifting swarms that glint), Vesper Ray (0.6–1.4 bar, 9 m span, contact
+- [ ] Aero-glint (0.1–0.5 bar, 15–30 cm, drifting swarms that glint), Vesper Ray (built: `fauna.js`; 0.6–1.4 bar, 9 m span, contact
       call), Keelhook (storm fauna, 3–7 bar, grips hulls), Knockbell (lower clouds, 8–18 bar, 4 m, a double knock).
 - [ ] **The Crush-Anchor** (your sheet and canopy view, `docs/concepts/fauna/crush-anchor-*.webp`; Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
       150–200 km below the cloud tops, past the light), reached only with a deep-atmosphere or abyssal hull. A long
@@ -156,6 +156,18 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Milky Way, or as a named system until then).
 
 ## Requested (the latest list)
+
+### 2026-12-06
+- [ ] **Touch controls, redone to your layout.** Waiting on the layout you're drawing up.
+- [ ] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on
+      screen, instead of cycling through them one by one. Over something, it splits and morphs into the four corner
+      brackets used now. Plotting a course to a world or station from the system map is a hold of A, with the
+      filling ring the galaxy map uses.
+- [ ] **Controller prompts everywhere while a pad is connected.** Every function shown on screen names the
+      controller's button, not the key.
+- [ ] **Up to 10 lettered fire groups (A–J).** In each, any weapon or utility fitted (guns, the mining laser,
+      chaff, shield cells, the heat sink launcher, the ECM) goes on 1 (the right trigger), 2 (the left) or neither.
+- [x] **The Vesper Ray in game,** to look at (see Mavis 1102's fauna). *(done, untested)*
 
 ### Controls
 - [x] Invert free look, X and Y each, apart from the ship's own aim inversion (and both axes of the ship's aim). *(done, untested)*

@@ -673,6 +673,15 @@ it rumbles, a far one only rumbles. Heard through the hull, duller.
 
 Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what it is, and target it.
 
+**The Vesper Ray** (`src/flight/fauna.js`) is Mavis 1102's first fauna: a 9 m flyer of the main cloud deck, between
+0.6 and 1.4 bar. A broad flat wing of a body, dusky violet above and pale beneath, cephalic lobes curled forward, a
+whip of a tail, and rows of soft lights along its wings that pulse as it goes. They keep in pods of three to seven,
+wheeling slow circles together, a wingbeat every five seconds or so with the tips lagging the root. There's a pod a
+few km under each aerostat, and others scattered over the world. Now and then one gives its contact call, a low
+two-note moan, heard within a couple of km. In the deck the cloud hides them past a few dozen meters; below it, the
+air's clear. Within 3 km they're in the nav list and can be targeted, their hologram beating its wings on the
+dashboard.
+
 There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's
 hull is rated for its own pressure (the Linnet 6 bar, the Courser 8, the Latchwing 9, the survey ship 10, the Kestrel
 12; its PRESSURE on the ship's status panel). Outfitting sells stronger ones: a braced pressure hull (1.6 times the
