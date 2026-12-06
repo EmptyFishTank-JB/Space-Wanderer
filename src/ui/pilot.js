@@ -27,7 +27,7 @@ import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn } from '../space/ports.js';
@@ -1598,6 +1598,71 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const s = panel.gal && panel.gal.stars.find((x) => x.id === h.id);
     if (h.action === 'clear') clearRoute();
     else if (s) { if (!s.lines) Object.assign(s, starLines({ ...s.raw, d: s.d, fuel: s.fuel, reach: s.reach })); setJump(s); sound.play('beep', { k: 0.8 }); }
+  }
+  /**
+   * The system map's plotting, as the galaxy map's: hold the button on the pick and a ring fills round it; held its
+   * second, the course is plotted (the pick targeted; in another system, the route there). On what's targeted already,
+   * the hold clears it. Let go early, nothing.
+   */
+  function startMapHold(it) {
+    if (!it || (panel.mhold && panel.mhold.id === it.id)) return; // (the key's repeat: the hold's going already)
+    if (panel.cursorOn && panel.cur && panel.cur.k < 0.5) return say('Point the cursor at something first', 1.2);
+    const other = panel.sysId && panel.sysId !== session.scene.sys.id;
+    const src = pad.connected && (cheld('menu.choose') || cheld('map.choose')) ? 'pad' : 'key';
+    panel.mhold = { id: it.id, it, other, src, t0: now(), k: 0, action: !other && session.target === it.id ? 'clear' : 'plot' };
+  }
+  function mapHoldStep() {
+    const h = panel && panel.mhold;
+    if (!h) return;
+    const still = h.src === 'pad' ? cheld('menu.choose') || cheld('map.choose') : keys.has('Enter');
+    if (!still) { panel.mhold = null; if (now() - h.t0 < TAP_S) say(`Hold ${pad.connected ? labelOf('menu.choose') : 'Enter'} to ${h.action === 'clear' ? 'clear the course' : 'plot a course'}`, 1.4); return; }
+    h.k = Math.min(1, (now() - h.t0) / HOLD_S);
+    if (h.k < 1 || h.done) return;
+    h.done = true; panel.mhold = null;
+    if (h.action === 'clear') { session.target = null; sound.play('beep', { k: 0.5 }); return say('Course cleared', 1.4); }
+    sound.play('beep', { k: 0.8 });
+    if (h.other) plotToPick(h.it); else setTarget(h.id);
+  }
+  /** Where the pick is on the map now ({ x, y, s }), for the hold's ring. */
+  function mapHoldAt() {
+    const h = panel.mhold, list = panel.focus ? panel.things || [] : panel.items || [], it = list.find((x) => x.id === h.id) || (panel.focus && list[0]);
+    return it && it.at ? { x: it.at[0], y: it.at[1], s: pickSize(it, UI.UH) } : { x: -99, y: -99, s: 6 };
+  }
+  /**
+   * The cursor, with a controller (drawn over the map, each frame): moved with the left stick, it picks what it's
+   * over (the nearest, the smallest first where things crowd), drifting onto it when the stick's let go, and morphs
+   * from its ring into the pick's brackets; a pick stepped to by the D-pad or the bumpers brings it there.
+   */
+  function mapCursor(ctx, size) {
+    const t = now(), C = panel.cur || (panel.cur = { x: null, y: null, k: 0, s: 6, t, id: null }), dt = Math.min(0.1, t - C.t);
+    C.t = t;
+    const view = panel.focus ? `focus:${panel.focus.id}` : `map:${mapView()}`;
+    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; } // (into a world or out, or another view: the cursor starts on the pick)
+    const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108;
+    const list = panel.focus ? (panel.things || []).filter((th) => !th.hidden && th.at) : (panel.items || []).filter((it) => it.at);
+    const pickId = panel.focus ? panel.focus.pick : (panel.items || [])[panel.sel || 0] && panel.items[panel.sel || 0].id;
+    const pick = list.find((it) => it.id === pickId);
+    // the pick moved some other way (stepped, or a click): the cursor goes with it
+    if (C.x == null || (pick && C.id !== pickId)) { if (pick) { C.x = pick.at[0]; C.y = pick.at[1]; } else if (C.x == null) { C.x = MW / 2; C.y = H / 2; } }
+    const mx = caxis('map.moveX'), my = caxis('map.moveY'), moving = Math.hypot(mx, my) > 0.12;
+    if (moving) { C.x += mx * 150 * dt; C.y += my * 150 * dt; }
+    C.x = Math.max(4, Math.min(MW - 4, C.x)); C.y = Math.max(18, Math.min(H - 22, C.y));
+    let best = null, bs = Infinity;
+    for (const it of list) { const d = Math.hypot(it.at[0] - C.x, it.at[1] - C.y), r = (it.kind === 'world' && it.r ? it.r : it.r || it.rp || 2) + 6, sc = d / r; if (d < r && sc < bs) { bs = sc; best = it; } }
+    if (best && best.id !== pickId) {
+      if (panel.focus) { panel.focus.pick = best.id; panel.focus.seek = false; } else panel.sel = panel.items.indexOf(best);
+      sound.play('ui', { k: 0.25 });
+    }
+    C.id = best ? best.id : pickId;
+    if (panel.mhold && (!best || best.id !== panel.mhold.id)) panel.mhold = null; // (moved off what was being held on)
+    if (best && !moving && best.kind !== 'world') { const e = 1 - Math.exp(-dt * 10); C.x += (best.at[0] - C.x) * e; C.y += (best.at[1] - C.y) * e; } // (drifting onto it)
+    C.k += ((best ? 1 : 0) - C.k) * Math.min(1, dt * 9);
+    if (best) C.s = pickSize(best, H);
+    const at = best ? best.at : [C.x, C.y], x = C.x + (at[0] - C.x) * C.k, y = C.y + (at[1] - C.y) * C.k;
+    const hold = panel.mhold && best && panel.mhold.id === best.id ? panel.mhold : null;
+    ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
+    drawMapCursor(ctx, { x, y, k: C.k, s: C.s, hold }, session.t);
+    ctx.restore();
   }
   /** Out of the tunnel into the new system: near its star, in supercruise, from the side you came. */
   function arrive(dest) {
@@ -3405,10 +3470,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     } else if (panel.kind === 'map') {
       const M = mapData(), L = labelOf;
       M.texSeed = M.scene.texSeed; M.t = session.t;
+      panel.cursorOn = pad.connected; // (a controller: the cursor picks, its brackets the selector)
       if (panel.focus) {
         M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
         M.zoomKey = pad.connected ? L('menu.choose') : 'SPACE';
-        M.hint = pad.connected ? `STICKS TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} PICK  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  Q/E PICK  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
+        M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  Q/E PICK  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
         panel.things = drawWorldFocus(ctx, M, panel, session.target, size);
       } else {
         // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
@@ -3416,18 +3482,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         M.viewLine = `VIEW: ${view.toUpperCase()} · ${sw} ${MAP_VIEWS[(MAP_VIEWS.indexOf(view) + 1) % MAP_VIEWS.length].toUpperCase()}`;
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
         if (view === '3d') {
-          M.hint = pad.connected ? `D-PAD PICK  STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  ${L('menu.choose')} TARGET  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE';
+          M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  HOLD ${L('menu.choose')} PLOT  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE';
           panel.items = drawOrrery3d(ctx, M, panel, session.target, size);
         } else if (view === 'orrery') {
-          M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
+          M.hint = pad.connected ? `LEFT STICK POINT  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
           panel.items = drawOrrery(ctx, M, panel, session.target, size);
         } else {
-          M.hint = pad.connected ? `D-PAD PICK  ${L('map.zoomIn')} ZOOM IN  ${L('menu.choose')} TARGET  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
+          M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK MOVE  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
           panel.items = drawSystemMap(ctx, M, panel, session.target, size);
         }
       }
       // opened from a bookmark: picked on it
       if (panel.wantId && panel.items) { const i = panel.items.findIndex((it) => it.id === panel.wantId); if (i >= 0) panel.sel = i; panel.wantId = null; }
+      if (panel.cursorOn) mapCursor(ctx, size);
+      else if (panel.mhold) drawMapCursor(ctx, { ...mapHoldAt(), k: 1, hold: panel.mhold }, session.t); // (the keyboard's hold: its ring round the pick)
     }
     else if (panel.kind === 'galaxy') {
       panel.gal = galaxyData();
@@ -3837,6 +3905,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The chart, each frame: moved about by the right stick, or the arrows with Shift held. */
   function chartStep(dt) {
     const kk = (n) => keys.has(n), sh = kk('Shift');
+    mapHoldStep();
     // the triggers zoom (all the way in, a fresh pull of the right one goes into the pick)
     const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
     if (Math.abs(zIn) > 0.1) {
@@ -3848,8 +3917,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (mapView() === '3d' && panel.o3) {
       // the 3D view: the keys (WASD, or Shift and the arrows) and the sticks turn the camera round the pick
       const kk2 = (n) => keys.has(n), sh2 = kk2('Shift'), o3 = panel.o3;
-      const yawIn = (kk2('d') || (sh2 && kk2('ArrowRight')) ? 1 : 0) - (kk2('a') || (sh2 && kk2('ArrowLeft')) ? 1 : 0) + caxis('map.orbitX') + caxis('map.moveX');
-      const pitchIn = (kk2('w') || (sh2 && kk2('ArrowUp')) ? 1 : 0) - (kk2('s') || (sh2 && kk2('ArrowDown')) ? 1 : 0) - caxis('map.orbitY') - caxis('map.moveY');
+      const ls = pad.connected ? 0 : 1; // (with a controller the left stick moves the cursor)
+      const yawIn = (kk2('d') || (sh2 && kk2('ArrowRight')) ? 1 : 0) - (kk2('a') || (sh2 && kk2('ArrowLeft')) ? 1 : 0) + caxis('map.orbitX') + ls * caxis('map.moveX');
+      const pitchIn = (kk2('w') || (sh2 && kk2('ArrowUp')) ? 1 : 0) - (kk2('s') || (sh2 && kk2('ArrowDown')) ? 1 : 0) - caxis('map.orbitY') - ls * caxis('map.moveY');
       o3.yaw += yawIn * 1.6 * dt; o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch + pitchIn * 1.2 * dt));
       return;
     }
@@ -3864,9 +3934,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const F = panel.focus;
     if (!F) return;
     const kk = (n) => keys.has(n);
-    const yawIn = (kk('ArrowRight') || kk('d') ? 1 : 0) - (kk('ArrowLeft') || kk('a') ? 1 : 0) + caxis('map.orbitX') + caxis('map.moveX');
-    const pitchIn = (kk('ArrowUp') || kk('w') ? 1 : 0) - (kk('ArrowDown') || kk('s') ? 1 : 0) - caxis('map.orbitY') - caxis('map.moveY');
+    const ls = pad.connected ? 0 : 1; // (with a controller the left stick moves the cursor)
+    const yawIn = (kk('ArrowRight') || kk('d') ? 1 : 0) - (kk('ArrowLeft') || kk('a') ? 1 : 0) + caxis('map.orbitX') + ls * caxis('map.moveX');
+    const pitchIn = (kk('ArrowUp') || kk('w') ? 1 : 0) - (kk('ArrowDown') || kk('s') ? 1 : 0) - caxis('map.orbitY') - ls * caxis('map.moveY');
     const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
+    mapHoldStep();
     F.yaw += yawIn * 1.6 * dt;
     F.pitch = Math.max(-1.45, Math.min(1.45, F.pitch + pitchIn * 1.2 * dt));
     if (Math.abs(zIn) > 0.1) {
@@ -4066,7 +4138,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         else if (k === ' ' && pick && pick.kind === 'moon') { panel.focus = { id: pick.id, yaw: F.yaw, pitch: F.pitch, zoom: 1, idle: 0 }; sound.play('beep', { k: 0.4 }); }
         else if (k === '+' || k === '=' || k === ' ') F.zoom = Math.min(3, (F.zoom || 1) * 1.25);
         else if (k === '-' || k === '_') { if ((F.zoom || 1) <= 0.62) panel.focus = null; else F.zoom = Math.max(0.6, (F.zoom || 1) / 1.25); }
-        else if (k === 'Enter') { if (other) plotToPick(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' }); else setTarget(pick ? pick.id : F.id); }
+        else if (k === 'Enter') startMapHold(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' });
         return;
       }
       if (k === 'tabNext' || k === 'tabPrev' || k === 'v') {
@@ -4083,7 +4155,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
       else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
       else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8);
-      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (other) plotToPick(it); else if (it.kind === 'belt' || it.kind === 'companion') say(it.kind === 'belt' ? 'A belt is no place to drop to: target a world near it' : 'The companion is too far to fly to', 2); else setTarget(it.id); }
+      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (it.kind === 'belt' || it.kind === 'companion') say(it.kind === 'belt' ? 'A belt is no place to drop to: target a world near it' : 'The companion is too far to fly to', 2); else startMapHold(it); }
       else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
       return;
     }

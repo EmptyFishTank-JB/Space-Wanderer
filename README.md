@@ -717,6 +717,12 @@ port, `Enter` opens its services:
 - repairs (knocks on the station and hard landings dent the hull)
 - your record: credits, rank, standing with each faction
 
+With a controller, the system map and a world's close-up have a cursor: a small round sight moved with the left
+stick (the right stick moves the chart, or turns the world). Brought over a world, a moon, a station or a
+settlement, it picks it, splitting and bending into the four corner brackets round it. To plot a course there, hold
+A: a ring fills round the pick as on the galaxy map, and held its second, the course is set (on what's targeted
+already, the hold clears it). The keyboard holds Enter the same way.
+
 That record is kept in the browser between flights. The navigation list (`1`)
 has everything worth flying to, nearest first. The system map (`2`) is a chart of
 the system: the star at the left (and its companion below it, if it has one),

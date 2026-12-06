@@ -159,10 +159,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 ### 2026-12-06
 - [ ] **Touch controls, redone to your layout.** Waiting on the layout you're drawing up.
-- [ ] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on
+- [x] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on
       screen, instead of cycling through them one by one. Over something, it splits and morphs into the four corner
       brackets used now. Plotting a course to a world or station from the system map is a hold of A, with the
-      filling ring the galaxy map uses.
+      filling ring the galaxy map uses. *(done, untested)*
 - [x] **Controller prompts everywhere while a pad is connected.** Every function shown on screen names the
       controller's button, not the key. *(done, untested)*
 - [x] **Up to 10 lettered fire groups (A–J).** In each, any weapon or utility fitted (guns, the mining laser,

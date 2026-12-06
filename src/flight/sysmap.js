@@ -538,7 +538,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   // the target, the pick
   const tgt = items.find((it) => it.id === target);
   if (tgt && tgt.at) { const [x, y] = tgt.at, s = (tgt.r || 2) + 4; for (const [dx, dy] of [[-s, 0], [s, 0], [0, -s], [0, s]]) px(ctx, AMBER, x + dx, y + dy); }
-  if (sel && sel.at) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), (sel.r || 2) + 4, WHITE);
+  if (sel && sel.at && !ui.cursorOn) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), (sel.r || 2) + 4, WHITE); // (with the cursor, its brackets are the selector)
   ctx.restore();
   // the header, the key to the marks, the hints
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
@@ -632,7 +632,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   }
   // the orbits of its moons and its station, in the plane they turn in, each where it is now
   const circle = (rad, z = 0) => Array.from({ length: 73 }, (_, i) => { const a = (i / 72) * Math.PI * 2; return toScreen([Math.cos(a) * rad, Math.sin(a) * rad, z]); });
-  const things = [{ id: b.id, kind: 'world', name: b.name, at: [cx, cy], hidden: false, dir: null, item: { id: b.id, name: b.name, b, kind: b.kind === 'moon' ? 'moon' : 'planet' } }];
+  const things = [{ id: b.id, kind: 'world', name: b.name, at: [cx, cy], r: Rpx, hidden: false, dir: null, item: { id: b.id, name: b.name, b, kind: b.kind === 'moon' ? 'moon' : 'planet' } }];
   const behind = [], front = [];
   for (const base of bases) {
     const n = rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R), 1);
@@ -743,7 +743,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   // the selector, floating over the pick (round the far side: the world turns to bring it round)
   const pick = things.find((th) => th.id === F.pick) || things[0];
   F.pick = pick.id;
-  if (pick.kind === 'world') {
+  if (ui.cursorOn) { /* (the cursor's brackets are the selector) */ } else if (pick.kind === 'world') {
     const s = Rpx + 7 + Math.round(Math.sin(t * 3) * 1.5);
     corners(ctx, cx, cy, s, WHITE);
   } else if (!pick.hidden) {
@@ -861,7 +861,7 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
   const sel = items[ui.sel], tgt = items.find((it) => it.id === target);
   if (tgt) { const [x, y] = tgt.at; for (const [dx, dy] of [[-4, 0], [4, 0], [0, -4], [0, 4]]) px(ctx, AMBER, x + dx, y + dy); if (sh) line(ctx, [120, 110, 70], sh[0], sh[1], x, y, 0.4); }
-  if (sel) { const [x, y] = sel.at; for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, x + dx * 5 - (dx > 0 ? 1 : 0), y + dy * 5, 2, 1); rect(ctx, WHITE, x + dx * 5, y + dy * 5 - (dy > 0 ? 1 : 0), 1, 2); } }
+  if (sel && !ui.cursorOn) { const [x, y] = sel.at; for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, x + dx * 5 - (dx > 0 ? 1 : 0), y + dy * 5, 2, 1); rect(ctx, WHITE, x + dx * 5, y + dy * 5 - (dy > 0 ? 1 : 0), 1, 2); } }
   // what's selected
   ctx.restore();
   box(ctx, 214 + SX, 14, 102, H - 30, 0.85);
@@ -1007,7 +1007,7 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   // the target and the pick
   const tg = items.find((it) => it.id === target);
   if (tg && tg.at) { const [x, y] = tg.at, s = Math.round(tg.r) + 4; for (const [dx, dy] of [[-s, 0], [s, 0], [0, -s], [0, s]]) px(ctx, AMBER, x + dx, y + dy); }
-  if (sel && sel.at) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), Math.round(Math.max(2, Math.min(H / 2, sel.rp || 0))) + 4 + Math.round(Math.sin(t * 3) * 1.2), WHITE);
+  if (sel && sel.at && !ui.cursorOn) corners(ctx, Math.round(sel.at[0]), Math.round(sel.at[1]), Math.round(Math.max(2, Math.min(H / 2, sel.rp || 0))) + 4 + Math.round(Math.sin(t * 3) * 1.2), WHITE);
   ctx.restore();
   // the header, and the pick's facts
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
@@ -1021,4 +1021,39 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   }
   text(ctx, sep(map.hint || 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE'), 4, H - 8, DIM);
   return items;
+}
+
+/** How big the brackets round a pick are (px from its middle), in whichever view it's from. */
+export function pickSize(it, H = 180) {
+  if (!it) return 6;
+  if (it.kind === 'world' && it.r) return Math.round(it.r) + 7;
+  if (it.rp != null) return Math.round(Math.max(2, Math.min(H / 2, it.rp))) + 4;
+  return (it.r || 2) + 4;
+}
+
+/**
+ * The maps' cursor, for a controller: a round sight moved with the stick. Over something it splits, its four arcs
+ * sliding out and bending into the four corner brackets round it (k: 0 the ring, 1 the brackets; s their size).
+ * hold: { k, action ('plot' | 'clear') }: a ring round it filling while the button's held, as the galaxy map's.
+ */
+export function drawMapCursor(ctx, cur, t = 0) {
+  const { x, y } = cur, k = Math.max(0, Math.min(1, cur.k || 0)), s = cur.s || 6, r0 = 5;
+  const L = Math.max(2, Math.min(7, Math.round(s / 9))) + 1, N = 14, e = k * k * (3 - 2 * k);
+  for (const [dx, dy] of [[1, -1], [-1, -1], [-1, 1], [1, 1]]) {
+    // a quarter of the ring (short of the diagonals' gaps), and the bracket it becomes
+    const a0 = Math.atan2(dy * 0.22, dx), a1 = Math.atan2(dy, dx * 0.22);
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, a = a0 + (a1 - a0) * u;
+      const ring = [Math.cos(a) * r0, Math.sin(a) * r0];
+      const br = u < 0.5 ? [dx * (s - L + (u / 0.5) * L), dy * s] : [dx * s, dy * (s - ((u - 0.5) / 0.5) * L)];
+      px(ctx, WHITE, Math.round(x + ring[0] + (br[0] - ring[0]) * e), Math.round(y + ring[1] + (br[1] - ring[1]) * e));
+    }
+  }
+  if (k < 0.6) px(ctx, WHITE, Math.round(x), Math.round(y), 1 - k / 0.6); // (its middle, while it's a ring)
+  if (cur.hold) {
+    const c = cur.hold.action === 'clear' ? RED : AMBER, n = 32, lit = Math.floor(cur.hold.k * n), R = s + 4;
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(ctx, c, x + Math.cos(a) * R, y + Math.sin(a) * R, i < lit ? 1 : 0.22); }
+    const l = cur.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
+    text(ctx, l, Math.round(x - textWidth(l) / 2), Math.round(y + R + 3), c);
+  }
 }
