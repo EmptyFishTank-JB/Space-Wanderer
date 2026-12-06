@@ -41,7 +41,7 @@ test('near a pole the world stays north up, whichever way you are rolled', () =>
 test('a star\'s grid lies on its painted surface: the frame paintStar paints in', () => {
   // paintStar: lat = asin(dy), lon = atan2(dx, nz) + t·0.05, the same from anywhere
   const vN = northUp([0.3, 0.8, -0.5], [0, 0, 1]), t = 14, r = 10, n = 2 * r + 1;
-  const b = { axis: vN.u, basis: [vN.f.map((x) => -x), vN.r, vN.u], spin: t * 0.05 }, g = globeCoords(b, vN, r);
+  const b = { axis: vN.u, basis: [vN.f.map((x) => -x), vN.r, vN.u], spin: -t * 0.05 }, g = globeCoords(b, vN, r); // (the view right-handed now: the turn about the axis runs the other way)
   const wrap = (x) => Math.atan2(Math.sin(x), Math.cos(x));
   for (const [i, j] of [[r, r], [r + 4, r - 3], [r - 6, r + 2], [r + 1, r + 8]]) {
     const dx = (i - r) / (r + 0.5), dy = (r - j) / (r + 0.5), nz = Math.sqrt(1 - dx * dx - dy * dy), k = j * n + i;

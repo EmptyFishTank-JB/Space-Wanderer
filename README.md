@@ -683,6 +683,9 @@ comets, each its real size:
   The orreries draw the orbits as the ellipses they are, and the 3D one goes out to the Oort cloud.
 - Sol's frame is its ecliptic (`sys.frame`, from the IAU's galactic rotation and the obliquity, 23.4392911°): a jump's
   direction and where you come out of the tunnel are turned into it, so the stars lie where they do in the real sky.
+- The flight's view is right-handed (right is forward × up), as the system map's 3D views always were, so the real
+  things read as they are and not as in a mirror: Earth's continents, Orion with Betelgeuse to the upper left of
+  Rigel, the planets turning and going round the way they do. The controls turn the ship as they always did.
 - Without `data/sol.json` Sol is generated as any star is; a career never starts there and Mavis 1102 is never there.
 
 The bodies' looks (each by its `look` in `data/sol.json`) are their own work; until they come, each is drawn as its

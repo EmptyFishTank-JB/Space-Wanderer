@@ -27,7 +27,7 @@ function slew(c, fWant, uWant, rate, dt) {
   if (Math.abs(roll) > 1e-5) { const ang = Math.sign(roll) * Math.min(Math.abs(roll), lim); c.u = rotate(c.u, c.f, ang); c.r = rotate(c.r, c.f, ang); }
   const ok = (x) => x.every(Number.isFinite);
   if (!ok(c.f) || !ok(c.u)) return Math.PI;
-  c.u = v3.norm(v3.sub(c.u, v3.mul(c.f, v3.dot(c.u, c.f)))); c.r = v3.cross(c.u, c.f); // keep it square
+  c.u = v3.norm(v3.sub(c.u, v3.mul(c.f, v3.dot(c.u, c.f)))); c.r = v3.cross(c.f, c.u); // keep it square (right-handed, as craft.js's ortho)
   return a + Math.abs(roll);
 }
 

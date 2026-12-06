@@ -134,8 +134,8 @@ export function northUp(dir, axis, fallback = [0, 0, 1]) {
     if (v3.dot(g, u) < 0) g = v3.mul(g, -1);
     u = v3.add(u, v3.mul(g, T - l));
   }
-  const r = v3.norm(v3.cross(u, f));
-  return { f, r, u: v3.cross(f, r) };
+  const r = v3.norm(v3.cross(f, u));
+  return { f, r, u: v3.cross(r, f) }; // (right-handed, as the flight's camera)
 }
 
 /**

@@ -613,7 +613,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
     // (north up, whichever way you're rolled: the ball turns only as you move round it and as it spins)
     const br = targetBig() ? 15 : 9, vN = b && northUp(v3.sub(ti.p, me.p), b.axis || [0, 0, 1], me.u);
-    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}`, globe: { b: { axis: vN.u, basis: [v3.mul(vN.f, -1), vN.r, vN.u], spin: session.t * 0.05 }, cam: vN } }; // (the grid in the frame paintStar paints in: its equator across the middle, turning as its surface does)
+    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}`, globe: { b: { axis: vN.u, basis: [v3.mul(vN.f, -1), vN.r, vN.u], spin: -session.t * 0.05 }, cam: vN } }; // (the grid in the frame paintStar paints in: its equator across the middle, turning as its surface does; in the right-handed view the turn about its axis runs the other way)
     if (b) {
       const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${br}:${[...vN.f, ...vN.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
       return { ball: paintBall(b, sc.texSeed, br, vN, v3.mul(b.c, -1), 0.22, key), ballKey: key, globe: { b, cam: vN } };

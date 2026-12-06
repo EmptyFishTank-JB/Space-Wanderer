@@ -36,8 +36,11 @@ for (let i = 0; i < 1400; i++) {
 export function drawStarfield(ctx, seed, yaw, pitch, { speed = 0, dim = 1, band = true, sky = null, chart = false } = {}) {
   const rot = sky ? 0 : (seed % 1000) / 1000 * Math.PI * 2;
   const wrapA = (b) => ((b + Math.PI) % (2 * Math.PI) + 2 * Math.PI) % (2 * Math.PI) - Math.PI;
+  // (the Milky Way's real sky drawn as seen, not in a mirror: east of where you look is to the left, as the flight's
+  // right-handed view has it; panning goes as it always did)
+  const mirror = sky && sky.band ? -1 : 1;
   const toScreen = (az, el) => {
-    const b = wrapA(az - yaw + rot);
+    const b = wrapA(mirror * az - yaw + rot);
     if (Math.abs(b) > FOV / 2 + 0.3) return null;
     return [W / 2 + FOCAL * Math.tan(b), H / 2 - FOCAL * Math.tan(el - pitch)];
   };

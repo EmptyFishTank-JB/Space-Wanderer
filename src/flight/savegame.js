@@ -8,7 +8,7 @@
 // is kept beside it by career.js. Pure: no DOM.
 import { worldOf } from '../space/world.js';
 import { systemScene, advance } from './world3d.js';
-import { SPEC } from './craft.js';
+import { SPEC, ortho } from './craft.js';
 import { specFor } from './combat.js';
 import { typeOf } from './shiptypes.js';
 
@@ -30,6 +30,9 @@ export function packCraft(c, names = new Map()) {
 function unpackCraft(o) {
   if (!o) return null;
   const c = clone(o);
+  // (its attitude squared right-handed, as frames are made now: one saved the old way, r = u × f, would show the view
+  // as in a mirror)
+  if (c.f && c.u && c.r) { const b = ortho(c.f, c.u); c.f = b.f; c.r = b.r; c.u = b.u; }
   c.spec = c.kind === 'npc' ? specFor(c.cls) : c.kind === 'ship' && c.type ? typeOf(c.type).spec : SPEC[c.kind]; // a shipyard ship: its own handling
   return c;
 }

@@ -49,7 +49,15 @@ export const SAFE_DROP_KMS = 12;
 /** The nearest a safe drop leaves you (km): clear of the station's structure, however it's built. */
 export const safeDropMin = (st) => Math.max(4, stationReach(st) + 1.5);
 
-const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; };
+/**
+ * An attitude from a forward and an up: { f, r, u }, r to the right as you look along f with u up, a right-handed
+ * frame (r = f × u), so the view's left and right are the real world's and not its mirror image (Earth's continents,
+ * the real sky). The turning below goes by each frame's own hand (hand()), so one made the old way (r = u × f, from
+ * an old save) turns as it always did until it's squared again.
+ */
+const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; };
+/** A frame's hand: -1 for a right-handed one (r = f × u, as ortho makes them), +1 for the old left-handed kind. */
+export const hand = (c) => (v3.dot(v3.cross(c.u, c.f), c.r) >= 0 ? 1 : -1);
 
 /** A craft at a frame position and attitude. */
 // ───────── lining up a jump ─────────
@@ -176,7 +184,9 @@ export function altitude(scene, c) {
 }
 
 const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; };
-export const turn = (c, axis, a) => { c.f = rotate(c.f, axis, a); c.r = rotate(c.r, axis, a); c.u = rotate(c.u, axis, a); const b = ortho(c.f, c.u); c.f = b.f; c.r = b.r; c.u = b.u; };
+/** Square a craft's attitude again, keeping its hand (a right-handed frame stays so; an old one stays as it was). */
+export const square = (c) => { const h = hand(c), b = ortho(c.f, c.u); c.f = b.f; c.u = b.u; c.r = h > 0 ? v3.mul(b.r, -1) : b.r; };
+export const turn = (c, axis, a) => { c.f = rotate(c.f, axis, a); c.r = rotate(c.r, axis, a); c.u = rotate(c.u, axis, a); square(c); };
 
 /** The supercruise speed limit here (km/s): how deep in a gravity well, and how near the station. */
 export function wellLimit(scene, W) {
@@ -314,7 +324,8 @@ export function flyStep(scene, c, input, dt) {
   const target = [input.pitch * S.rates[0] * k, input.yaw * S.rates[1] * k, input.roll * S.rates[2] * k];
   if (faOff) for (let i = 0; i < 3; i++) c.rot[i] = Math.max(-S.rates[i] * 1.2, Math.min(S.rates[i] * 1.2, c.rot[i] + target[i] * 1.6 * dt));
   else for (let i = 0; i < 3; i++) c.rot[i] += (target[i] - c.rot[i]) * Math.min(1, dt * (c.mode === 'super' ? 2.2 : 4.5));
-  turn(c, c.r, -c.rot[0] * dt); turn(c, c.u, c.rot[1] * dt); turn(c, c.f, -c.rot[2] * dt);
+  // (pitch up toward u, yaw toward r, roll the right side down, whichever hand the frame is)
+  { const h = hand(c); turn(c, c.r, -h * c.rot[0] * dt); turn(c, c.u, h * c.rot[1] * dt); turn(c, c.f, -h * c.rot[2] * dt); }
   // inside a station, flight assist's rotational correction: let go of pitch and roll and the ship levels itself
   // to the station (it turns with it already, in its frame), so it lines up with the tunnel and the pads
   // (to the slot, near the axis and in the tunnel; out over a face of the hangar, to that face, its pads' up)
@@ -800,7 +811,7 @@ function drive(scene, c, input, dt) {
     const grade = Math.asin(Math.max(-1, Math.min(1, v3.dot(c.f, n0)))) * Math.sign(c.speedRover || 1) * 180 / Math.PI;
     if (grade > SLOPE_MAX && Math.abs(c.speedRover) > 0) { c.speedRover -= Math.sign(c.speedRover) * Math.min(Math.abs(c.speedRover) + 0.0005, g * 0.0004 * dt * 10); if (!c.msgT || c.msgT < 0.2) say(c, `Too steep: ${Math.round(grade)}°, more than the wheels will climb`, 1.6); }
     c.yawRate = input.yaw * S.turn * Math.min(1, Math.abs(c.speedRover) / 0.004 + 0.2) * Math.sign(c.speedRover || 1);
-    turn(c, n0, c.yawRate * dt);
+    turn(c, n0, hand(c) * c.yawRate * dt);
   }
   // along the ground, then down onto it
   const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0))));
@@ -820,11 +831,11 @@ function drive(scene, c, input, dt) {
   if (c.hop > 0) {
     // in the air, on its thrusters: the steering rolls it and the drive pitches it (the wheels do nothing up here), so
     // it can be leveled before it comes down
-    const roll = (input.yaw || 0) * AIR_RATE * dt, pitch = (c.throttle || 0) * AIR_RATE * dt;
+    const h = hand(c), roll = h * (input.yaw || 0) * AIR_RATE * dt, pitch = h * (c.throttle || 0) * AIR_RATE * dt;
     // (r is to starboard: a turn about the nose by -roll drops the right side; about r by +pitch, the nose)
     if (roll) { const rr = rotate(c.r, c.f, -roll), uu = rotate(c.u, c.f, -roll); c.r = rr; c.u = uu; }
     if (pitch) { const ff = rotate(c.f, c.r, pitch), uu = rotate(c.u, c.r, pitch); c.f = ff; c.u = uu; }
-    const o = ortho(c.f, c.u); c.f = o.f; c.r = o.r; c.u = o.u;
+    square(c);
     return;
   }
   // tilt with the slope: the ground normal from two neighbors a few meters off
@@ -846,8 +857,8 @@ function walkStep(scene, c, input, dt) {
   if (!body) return;
   const S = c.spec, g = body.g || 1.6;
   const n0 = v3.norm(c.p);
-  if (input.yaw) turn(c, n0, input.yaw);
-  const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0)))), side = v3.norm(v3.cross(n0, fwd));
+  if (input.yaw) turn(c, n0, hand(c) * input.yaw);
+  const fwd = v3.norm(v3.sub(c.f, v3.mul(n0, v3.dot(c.f, n0)))), side = v3.mul(v3.norm(v3.cross(n0, fwd)), hand(c)); // (to the right)
   const sp = input.run ? S.run : S.vmax;
   let mv = v3.add(v3.mul(fwd, input.fwd || 0), v3.mul(side, input.side || 0));
   const ml = v3.len(mv);

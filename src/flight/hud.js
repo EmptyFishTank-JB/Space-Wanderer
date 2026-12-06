@@ -271,7 +271,7 @@ function pixelsCanvas(data, w, h) {
   return cv;
 }
 // ───────── your ship's hologram: seen from behind and above, tipped by its turning; its shield round it ─────────
-const vbasis = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(u, f)); return { f, r, u: v3.cross(f, r) }; }; // (as craft.js's ortho)
+const vbasis = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; }; // (as craft.js's ortho: right-handed)
 /** The view of your own hull, in its own frame: from behind it, a little to port and above. */
 export const OWN_VIEW = vbasis([0.85, 0.42, -0.42], [0, 0, 1]);
 const turnAbout = (v, a, ang) => { const c = Math.cos(ang), s = Math.sin(ang), d = v3.dot(a, v), x = v3.cross(a, v); return v3.add(v3.add(v3.mul(v, c), v3.mul(x, s)), v3.mul(a, d * (1 - c))); };
@@ -493,7 +493,7 @@ export function padScope(ctx, pv, holo, cx, cy, rx, ry, k, t) {
   line(ctx, good, gx, gy, at[0], at[1], 0.45 * al);
   let half = 2;
   if (holo && holo.polys) {
-    const b = { f: pv.f, u: pv.u, r: v3.cross(pv.u, pv.f) }, cv = padShipCanvas(holo, b, s, [120, 200, 255]);
+    const b = { f: pv.f, u: pv.u, r: v3.cross(pv.f, pv.u) }, cv = padShipCanvas(holo, b, s, [120, 200, 255]);
     ctx.globalAlpha = al; ctx.drawImage(cv, Math.round(at[0] - cv.width / 2), Math.round(at[1] - cv.height / 2)); ctx.globalAlpha = 1;
     half = Math.max(3, Math.min(16, cv.width * 0.38));
   } else rect(ctx, BLUE, Math.round(at[0]) - 1, Math.round(at[1]) - 1, 3, 3, al);

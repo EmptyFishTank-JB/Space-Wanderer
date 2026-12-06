@@ -97,9 +97,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       every world (give each world a sky orientation); the first sky in a crowded region takes up to about half a
       second on arrival (warm it while the jump charges); the catalog lacks Achernar, Hadar, Acrux, Mimosa and
       Orion's belt.
-- [ ] The flight view is drawn mirrored (its camera takes right as up × forward, a left-handed frame; the system
+- [x] The flight view is drawn mirrored (its camera takes right as up × forward, a left-handed frame; the system
       map's 3D views are right-handed): Earth's continents, the real sky and the planets' turning all show as in a
-      mirror. Make the flight camera right-handed throughout.
+      mirror. Make the flight camera right-handed throughout. *(done, untested)*
 - [x] Mavis 1102 in a system of its own: not Sol, not a well known star. *(so it is: the nearest settled generated
       system to the start with a gas giant (`mavisAt`, src/space/authored.js). When the Milky Way comes, keep it to a
       generated star, clear of the real ones.)*
