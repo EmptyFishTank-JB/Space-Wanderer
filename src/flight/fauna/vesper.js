@@ -37,11 +37,11 @@ const STATIONS = Array.from({ length: N + 1 }, (_, i) => {
   const s = station(i / N), rr = s.r * (i % 2 ? 0.8 : 1);
   return { ...s, ring: Array.from({ length: K }, (_, k) => { const a = (k / K) * Math.PI * 2; return v3.add(s.P, v3.add(v3.mul(s.o, Math.cos(a) * rr), v3.mul(s.u, Math.sin(a) * rr))); }) };
 });
-// its three lamps, on the outside just behind the widest, facing out and a little up
-const SPOTS = [0.5, 0.56, 0.62].map((t) => {
-  const s = station(t), a = 0.6, n = v3.add(v3.mul(s.o, Math.cos(a)), v3.mul(s.u, Math.sin(a))), w = v3.add(v3.mul(s.o, -Math.sin(a)), v3.mul(s.u, Math.cos(a)));
+// its three lamps, on the outer flank about the widest, facing out and up
+const SPOTS = [0.42, 0.475, 0.53].map((t) => {
+  const s = station(t), a = 0.75, n = v3.add(v3.mul(s.o, Math.cos(a)), v3.mul(s.u, Math.sin(a))), w = v3.add(v3.mul(s.o, -Math.sin(a)), v3.mul(s.u, Math.cos(a)));
   const c = v3.add(s.P, v3.mul(n, s.r * 0.97 + 0.04)), P = (dt, dw) => v3.add(c, v3.add(v3.mul(s.T, dt), v3.mul(w, dw)));
-  return [P(0.22, 0), P(0, 0.17), P(-0.22, 0), P(0, -0.17)];
+  return [P(0.24, 0), P(0, 0.19), P(-0.24, 0), P(0, -0.19)];
 });
 // (widened or narrowed a hair so the tips stand exactly at half the span: the beat lifts them, never draws them in)
 const YK = SPAN / 2 / Math.max(...STATIONS.flatMap((s) => s.ring.map((p) => p[1])), ...SPOTS.flat().map((p) => p[1]));
@@ -55,7 +55,7 @@ function bodyAt(x) {
   for (let i = 0; i + 1 < BODY.length; i++) if (x <= BODY[i][0] && x >= BODY[i + 1][0]) { const f = (BODY[i][0] - x) / (BODY[i][0] - BODY[i + 1][0]); return [1, 2, 3].map((k) => BODY[i][k] + (BODY[i + 1][k] - BODY[i][k]) * f); }
   return [0, 0, 0];
 }
-// the rudder sails' middle line, starboard, from the body's rear: bowed out, in a little, the tip hooked outward and down
+// the rudder sails' middle line, starboard, from the body's rear: bowing out, the tip hooked outward, trailing down
 const RUDDER = [[-1.95, 0.14, -0.04], [-2.75, 0.42, -0.3], [-3.5, 0.68, -0.64], [-4.2, 0.84, -0.98], [-4.85, 1.0, -1.26], [-5.45, 1.42, -1.42]];
 
 // (the beat's shape skewed: the downstroke quick, the upstroke slow)
@@ -66,8 +66,8 @@ const lift = (y, ph) => { const s = Math.max(0, y - 0.3) / (SPAN / 2 - 0.3); ret
 /**
  * A Vesper Ray (m: x forward, y to starboard, z up), at a frame of its slow wingbeat: two lift bladders 9 m across,
  * ringed tubes from a thin tip ahead of the body out and round to its rear, each holding a veined orange sail out
- * from the body's side; a fringe of filter combs under each bladder and three lamps on its outer rear; a dark ridged
- * body with a row of spines; two long rudder sails trailing. The bladders rise and fall like wings, the tips lagging
+ * from the body's side; a fringe of filter combs under each bladder's rear half and three lamps on its outer flank; a
+ * dark ridged body with a row of spines; two long leaf-shaped rudder sails trailing. The bladders rise and fall like wings, the tips lagging
  * the roots, and a ripple runs down the rudder sails.
  */
 export function vesperMesh(frame = 0) {
@@ -117,15 +117,15 @@ export function vesperMesh(frame = 0) {
       const a = wing(v3.add(r0, v3.mul(s.T, 0.06)), side), b = wing(v3.add(r0, v3.mul(s.T, -0.06)), side), m = wing(r0, side);
       const len = 1.1 + 0.35 * Math.sin(Math.PI * (k / 27)) + 0.1 * Math.sin(k * 2.7), sway = 0.12 * Math.sin(ph - 1.2 * (Math.abs(m[1]) / 4.5) - 0.8);
       // (splayed out and back from under the rim, by turns more and less, so the fringe shows from above too)
-      const sp = k % 2 ? 0.12 : 0.5;
-      out.push({ pts: [a, b, [m[0] + sp * s.o[0] - 0.15 - sway, m[1] + side * sp * s.o[1], m[2] - len]], n: null, c: [PURPLE, PLUM, mix(PURPLE, LAVENDER, 0.4)][k % 3], kind: 'ext' });
+      const sp = (k % 2 ? 0.3 : 0.55) * Math.min(1, 0.3 + (t - 0.46) / 0.12);
+      out.push({ pts: [a, b, [m[0] + sp * s.o[0] - 0.25 - sway, m[1] + side * sp * s.o[1], m[2] - len]], n: null, c: [PURPLE, PLUM, mix(PURPLE, LAVENDER, 0.4)][k % 3], kind: 'ext' });
     }
 
-    // the lamps on the bladder's outer rear, pulsing one after another (render.js's 'glow')
+    // the lamps on the bladder's outer flank, pulsing one after another (render.js's 'glow')
     SPOTS.forEach((q, k) => out.push({ pts: q.map((p) => wing(p, side)), n: null, c: k === 1 ? AMBER : mix(AMBER, ORANGE, 0.4), kind: 'lamp', tag: 'glow', i: k * 0.8 + (side > 0 ? 0 : 0.4) }));
 
-    // the rudder sail: a broad leaf of a ribbon, a ripple running down it, twisting a little as it goes, a tone either
-    // side of a glowing midrib
+    // the rudder sail: a broad leaf of a ribbon, a ripple running down it, twisting as it goes, a tone either side of a
+    // glowing midrib
     const RS = 9, RIB = 0.06;
     const mid = (u) => { const c = along(RUDDER, u), w = ph - 5 * u; return [c[0], c[1] + 0.2 * u * Math.sin(w - 0.8), c[2] + 0.38 * Math.max(u, 0) ** 1.2 * Math.sin(w)]; };
     const rib = Array.from({ length: RS + 1 }, (_, i) => {

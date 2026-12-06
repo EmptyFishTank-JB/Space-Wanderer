@@ -163,9 +163,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ## Requested (the latest list)
 
 ### 2026-12-06
-- [ ] **Asteroid belts to go to:** now they're only on the system map (not in the 3D system: nothing to drop to). Make
+- [x] **Asteroid belts to go to:** now they're only on the system map (not in the 3D system: nothing to drop to). Make
       each a place: clusters along it to drop out at from supercruise, the rocks to fly among and mine (ice, or rock and
-      metal, as the map says), resource extraction sites and pirates as in the rings, and an outpost in a hollowed rock.
+      metal, as the map says), resource extraction sites and pirates as in the rings, and an outpost in a hollowed rock. *(done, untested)*
 - [ ] **A hurricane ocean world:** one ocean the whole way round under a storm that never ends: a world-wide cyclone,
       its spiral bands and a calm eye to come down into, lightning everywhere, swells hundreds of meters high, spray and
       rain on the canopy, the wind shoving the ship about (the giants' wind and buffeting, brought down to the sea).

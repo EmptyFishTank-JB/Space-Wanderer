@@ -8,6 +8,7 @@
 import { ringGeom, ringletK } from '../render/celestial.js';
 import { hash, strHash, noise3 } from '../render/gfx.js';
 import { v3 } from './world3d.js';
+import { clusterAt, beltSites } from './belts.js';
 
 export const ROCK_CELL = 1.2; // km: the grid the rocks are laid out on
 export const RING_THICK = 0.9; // km: how thick the ring is at its densest
@@ -29,6 +30,7 @@ export function ringOf(scene, b) {
 }
 /** How thick the ring's rocks are at a distance rr (km) from its world: its bands, its gap, thinning at the edges. Matches the ring as it's drawn. */
 export function ringDensity(ring, rr) {
+  if (ring.density) return ring.density(rr); // (an asteroid cluster in a belt: belts.js)
   const x = rr / ring.body.R, inner = ring.inner / ring.body.R, outer = ring.outer / ring.body.R;
   if (x <= inner || x >= outer) return 0;
   const band = noise3(x * 14, 0, 0, 3);
@@ -54,7 +56,7 @@ export function ringAt(scene, W, slab = 30) {
     const L = ringLocal(ring, W);
     if (Math.abs(L.z) < slab && L.rr > ring.inner - 5 && L.rr < ring.outer + 5) return { ring, ...L };
   }
-  return null;
+  return clusterAt(scene, W, slab); // (or a belt's cluster, laid out as a ring is)
 }
 
 /** The resource extraction sites in a world's ring: [{ id, name, intensity, ring, local: [x, y, z], p (world) }]. */
@@ -80,7 +82,7 @@ export function sitesIn(scene, b) {
 }
 /** Every resource site in the system. */
 export function sitesInSystem(scene) {
-  return scene.bodies.flatMap((b) => sitesIn(scene, b));
+  return [...scene.bodies.flatMap((b) => sitesIn(scene, b)), ...beltSites(scene)];
 }
 
 /**
@@ -89,7 +91,8 @@ export function sitesInSystem(scene) {
  */
 export function rocksNear(ring, W, range, sites = []) {
   const L = ringLocal(ring, W), out = [];
-  if (Math.abs(L.z) > range + RING_THICK) return out;
+  const thick = ring.thick ?? RING_THICK;
+  if (Math.abs(L.z) > range + thick) return out;
   const C = ROCK_CELL, i0 = Math.floor((L.x - range) / C), i1 = Math.floor((L.x + range) / C), j0 = Math.floor((L.y - range) / C), j1 = Math.floor((L.y + range) / C);
   const near = sites.filter((s) => s.ring === ring && Math.hypot(s.local[0] - L.x, s.local[1] - L.y) < 40);
   for (let i = i0; i <= i1; i++) for (let j = j0; j <= j1; j++) {
@@ -100,7 +103,7 @@ export function rocksNear(ring, W, range, sites = []) {
     for (const s of near) { const ds = Math.hypot(s.local[0] - cx, s.local[1] - cy); if (ds < 25) boost = Math.max(boost, 1 + INTENSITY[s.intensity].rocks * (1 - ds / 25)); }
     const h = strHash(`${ring.body.id}:rock:${i}:${j}`), n = Math.floor(dens * 6 * boost + hash(h, 0));
     for (let k = 0; k < n; k++) {
-      const x = (i + hash(h, k * 7 + 1)) * C, y = (j + hash(h, k * 7 + 2)) * C, z = (hash(h, k * 7 + 3) - 0.5) * RING_THICK * (0.4 + 0.6 * dens);
+      const x = (i + hash(h, k * 7 + 1)) * C, y = (j + hash(h, k * 7 + 2)) * C, z = (hash(h, k * 7 + 3) - 0.5) * thick * (0.4 + 0.6 * dens);
       const p = toWorld(ring, x, y, z);
       const d = v3.len(v3.sub(p, W));
       if (d > range) continue;

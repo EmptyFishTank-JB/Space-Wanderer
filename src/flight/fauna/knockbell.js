@@ -1,13 +1,13 @@
 // The Knockbell's shape (fauna.js has its life), from its sheet (docs/concepts/fauna/knockbell-sheet.webp). Pure: no DOM.
 import { v3, FLAP_FRAMES, faceOut, ringAt, meshCache } from './shape.js';
 
-const VANE = [80, 64, 148], VANE_RIB = [118, 98, 186], GILL = [42, 32, 76], GILL_RIB = [70, 54, 110], CILIA = [232, 140, 70];
+const VANE = [74, 62, 136], VANE_RIB = [108, 94, 168], GILL = [42, 32, 76], GILL_RIB = [70, 54, 110], CILIA = [232, 140, 70];
 const STEM = [212, 122, 66], STEM_DARK = [160, 86, 46], CROWN = [196, 116, 66], TINE = [238, 222, 188];
 const WEIGHT = [224, 108, 60], PIT = [128, 54, 32], RUST = [244, 162, 106], GLOW = [110, 255, 150];
 // the tiers, crown down: the node's height on the stem, the vanes' reach open, their middle's and rim's radius shut (m),
-// and how many vanes
-const TIERS = [[1.14, 1.06, 0.34, 0.4, 7], [0.61, 1.12, 0.37, 0.36, 7], [0.08, 1.04, 0.38, 0.26, 7], [-0.38, 0.93, 0.33, 0.12, 7], [-0.8, 0.72, 0.23, 0.02, 6], [-1.14, 0.26, 0.1, 0.05, 5]];
-const STEM_R = 0.06, HUB = 0.29, STEM_TOP = 1.46, STEM_FOOT = -1.38;
+// how many vanes, and how high over the node their hinge stands (the small tiers' caps shallower)
+const TIERS = [[1.14, 1.06, 0.34, 0.4, 7, 0.29], [0.61, 1.12, 0.37, 0.36, 7, 0.29], [0.08, 1.04, 0.38, 0.26, 7, 0.29], [-0.37, 0.93, 0.33, 0.12, 7, 0.27], [-0.72, 0.72, 0.23, 0.02, 6, 0.22], [-1.0, 0.26, 0.1, 0.05, 5, 0.12]];
+const STEM_R = 0.06, STEM_TOP = 1.46, STEM_FOOT = -1.38;
 /**
  * A Knockbell (m: z up through its crown), at a frame of its opening, not cyclic: 0 shut (diving), FLAP_FRAMES - 1
  * open (feeding). Six tiers of resonant vanes on a segmented stem, each tier a ring of petals hinged at its hub: shut,
@@ -25,32 +25,32 @@ export function knockbellMesh(frame = 0) {
     const n = v3.norm(v3.cross(v3.sub(pts[1], pts[0]), v3.sub(pts[2], pts[0])));
     out.push({ pts, n: v3.dot(n, ref) >= 0 ? n : v3.mul(n, -1), c, kind, ...extra });
   };
-  // (a profile point (out from the stem, up from the node) swung between shut and open, about the hinge at the hub)
-  const swing = (a, b, u) => {
-    const h = [STEM_R, HUB], A = [a[0] - h[0], a[1] - h[1]], B = [b[0] - h[0], b[1] - h[1]];
+  // (a profile point (out from the stem, up from the node) swung between shut and open, about the hinge at the hub, hb up)
+  const swing = (a, b, u, hb) => {
+    const h = [STEM_R, hb], A = [a[0] - h[0], a[1] - h[1]], B = [b[0] - h[0], b[1] - h[1]];
     const ra = Math.hypot(...A), rb = Math.hypot(...B), ta = Math.atan2(A[1], A[0]), tb = Math.atan2(B[1], B[0]);
     const r = ra + (rb - ra) * u, t = ta + (tb - ta) * u;
     return [h[0] + r * Math.cos(t), h[1] + r * Math.sin(t)];
   };
-  TIERS.forEach(([z0, R, rm, rc, P], ti) => {
+  TIERS.forEach(([z0, R, rm, rc, P, hub], ti) => {
     // (each tier a little behind the one above it, opening; eased at both ends)
     const s = Math.max(0, Math.min(1, open * 1.25 - ti * 0.05)), u = s * s * (3 - 2 * s);
     const Lc = 0.97 * Math.sqrt(R * R - rc * rc);
-    const root = [STEM_R, HUB];
+    const root = [STEM_R, hub];
     // shut, a pointed scale: its sides end halfway down, its tip standing a little off the tier below (a pinecone's
     // ragged outline); open, a cap: nearly level in, then its rim curling down, each vane's tip lowest
-    const midS = [rm, HUB - 0.32 * Lc], tipS = [rc + 0.03, HUB - Lc], edgeS = [(midS[0] + tipS[0]) / 2, (midS[1] + tipS[1]) / 2];
-    const mid = swing(midS, [0.55 * R, HUB + 0.06], u), tip = swing(tipS, [R, HUB - 0.1], u), edge = swing(edgeS, [0.85 * R, HUB], u);
+    const midS = [rm, hub - 0.32 * Lc], tipS = [rc + 0.03, hub - Lc], edgeS = [(midS[0] + tipS[0]) / 2, (midS[1] + tipS[1]) / 2];
+    const mid = swing(midS, [0.55 * R, hub + 0.06], u, hub), tip = swing(tipS, [R, hub - 0.1], u, hub), edge = swing(edgeS, [0.85 * R, hub], u, hub);
     const h = Math.PI / P, a0 = ti * h, tilt = 0.05 * u, ta = ti * 2.4;
     // (open, the cap is wavy, three slow waves round its rim and a ripple on them, and tipped a little off level)
-    const wave = (a) => u * Math.min(1, R) * (0.07 * Math.sin(3 * a + ti * 1.3) + 0.03 * Math.sin(5 * a + ti * 2.1));
+    const wave = (a) => u * Math.min(1, R) * (0.06 * Math.sin(3 * a + ti * 1.3) + 0.025 * Math.sin(5 * a + ti * 2.1));
     const at = (q, a, k = 0) => [q[0] * Math.cos(a), q[0] * Math.sin(a), z0 + q[1] + k * wave(a) + tilt * q[0] * Math.cos(a - ta)];
     for (let p = 0; p < P; p++) {
       const a = a0 + p * 2 * h, al = a - h, ar = a + h;
       const rL = at(edge, al, 1), rR = at(edge, ar, 1), tC = at(tip, a, 1), tN = at(tip, a + 2 * h, 1);
       const mL = at(mid, al, 0.35), mR = at(mid, ar, 0.35), mC = at([mid[0] * Math.cos(h), mid[1]], a, 0.35), oL = at(root, al), oR = at(root, ar);
       // its upper side, facing out from the line hinge to tip (lit: the crease between its halves reads as a rib)
-      const d = [tip[0] - STEM_R, tip[1] - HUB], up = v3.norm([-d[1] * Math.cos(a), -d[1] * Math.sin(a), d[0]]);
+      const d = [tip[0] - STEM_R, tip[1] - hub], up = v3.norm([-d[1] * Math.cos(a), -d[1] * Math.sin(a), d[0]]);
       face([oL, oR, mR, mL], up, VANE);
       face([mL, mC, tC, rL], up, VANE_RIB);
       face([mC, mR, rR, tC], up, VANE);
@@ -66,6 +66,16 @@ export function knockbellMesh(frame = 0) {
       for (const [A, B] of [[rL, tC], [tC, rR]]) {
         const w = 0.5 - 0.43 * u, m = v3.lerp(A, B, 0.5), o = v3.norm([m[0], m[1], 0]), dl = (0.07 + 0.15 * u) * Math.min(1, R), ds = 0.03 + 0.03 * u;
         out.push({ pts: [v3.lerp(A, B, 0.5 - w), v3.lerp(A, B, 0.5 + w), [m[0] + o[0] * ds, m[1] + o[1] * ds, m[2] - dl]], n: null, c: CILIA, kind: 'ext', fine: true });
+      }
+      // shut, the top tier's long scales are marked off into two more rows of scales above their tips, a copper edge
+      // to each (from the hinge down to the middle, from the middle down to the sides' end), so the cone reads scaled
+      // to its point under the crown
+      if (ti === 0 && u < 0.25) {
+        const mP = at([mid[0] * Math.cos(h), mid[1]], a - 2 * h, 0.35), lift = (q) => { const o = v3.norm([q[0], q[1], 0]); return [q[0] + o[0] * 0.012, q[1] + o[1] * 0.012, q[2]]; };
+        for (const [A, B] of [[oL, mC], [mC, oR], [mP, rL], [rL, mC]]) {
+          const m = v3.lerp(A, B, 0.5), o = v3.norm([m[0], m[1], 0]);
+          out.push({ pts: [lift(A), lift(B), [m[0] + o[0] * 0.03, m[1] + o[1] * 0.03, m[2] - 0.06]], n: null, c: CILIA, kind: 'ext', fine: true });
+        }
       }
       // shut, the node's glow showing in the notch between this scale's tip and the next (every other seam)
       if (u < 0.5 && ti < TIERS.length - 1 && (p + ti) % 2 === 0) {
@@ -95,16 +105,18 @@ export function knockbellMesh(frame = 0) {
     const A = ring(kn[i][1], kn[i][0]), B = ring(kn[i + 1][1], kn[i + 1][0]);
     for (let k = 0; k < K; k++) faceOut(out, i === 0 ? [A[0], B[(k + 1) % K], B[k]] : i === kn.length - 2 ? [A[k], A[(k + 1) % K], B[0]] : [A[k], A[(k + 1) % K], B[(k + 1) % K], B[k]], [0, 0, 1.55], CROWN);
   }
-  // (a rod from A to B, w wide: two crossed strips, so it reads from any side)
+  // (the trident stands in the plane across x and y, so it reads from ahead and abeam alike: TE along it, TN across it)
+  const TE = [Math.SQRT1_2, Math.SQRT1_2, 0], TN = [-Math.SQRT1_2, Math.SQRT1_2, 0], T = (e, z) => [e * TE[0], e * TE[1], z];
+  // (a rod from A to B, w wide: two crossed strips, one in the trident's plane and one across it, so it reads from any side)
   const rod = (A, B, w, c) => {
-    const d = v3.norm(v3.sub(B, A)), s1 = v3.mul(v3.norm(v3.cross(d, [0, 1, 0])), w / 2), s2 = [0, w / 2, 0];
+    const d = v3.norm(v3.sub(B, A)), s1 = v3.mul(v3.norm(v3.cross(d, TN)), w / 2), s2 = v3.mul(TN, w / 2);
     for (const s of [s1, s2]) out.push({ pts: [v3.sub(A, s), v3.add(A, s), v3.add(B, s), v3.sub(B, s)], n: null, c, kind: 'ext' });
   };
   // (a trident: the middle tine straight up, the outer two leaning far out, and each ending in a tuning fork's U, its
   // prongs standing up, the outer ones splayed a little)
   for (const sg of [0, -1, 1]) {
-    const base = [sg * 0.05, 0, 1.6], J = sg ? [sg * 0.27, 0, 1.76] : [0, 0, 1.86], ax = v3.norm([sg * 0.25, 0, 1]);
-    const side = [ax[2], 0, -ax[0]], fw = sg ? 0.055 : 0.065, pl = sg ? 0.15 : 0.16;
+    const base = T(sg * 0.05, 1.6), J = sg ? T(sg * 0.27, 1.76) : T(0, 1.86), ax = v3.norm(T(sg * 0.25, 1));
+    const side = v3.norm(v3.cross(ax, TN)), fw = sg ? 0.055 : 0.065, pl = sg ? 0.15 : 0.16;
     rod(base, J, 0.04, TINE);
     const A = v3.add(J, v3.mul(side, -fw)), B = v3.add(J, v3.mul(side, fw));
     rod(v3.add(A, v3.mul(side, -0.017)), v3.add(B, v3.mul(side, 0.017)), 0.034, TINE);

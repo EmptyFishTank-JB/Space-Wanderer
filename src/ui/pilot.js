@@ -43,6 +43,7 @@ import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
+import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep } from '../flight/fauna.js';
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
@@ -592,6 +593,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
     if (id.startsWith('fauna:')) { const m = faunaOf(id), S = m && SPECIES[m.sp]; return m ? { name: m.swarm ? 'Aero-glint spawn' : S.name, kind: 'fauna', kindLabel: `fauna · ${m.swarm ? `${m.swarm} spawn, 15-30 cm: few live` : S.label}${m.calling ? ' · calling' : ''}`, p: m.p, R: m.swarm ? 0.012 : S.size / 2000 } : null; }
     if (id.startsWith('poi:')) { const q = (session.pois || []).find((x) => x.id === id); return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
+    if (id.startsWith('belt:')) { const c = beltClusters(sc).find((x) => x.id === id); return c ? { name: c.name, kind: 'signal', kindLabel: `asteroid cluster · ${c.ice ? 'ice and rock' : 'rock and metal: good mining'}${c.site ? ` · ${c.site.name.toLowerCase()}` : ''}`, p: c.p, R: 0 } : null; }
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
       const m = profile.missions.find((x) => `mission:${x.id}` === id);
@@ -635,6 +637,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const l of session.loot) add(l.id, 'cargo');
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     for (const st of session.sites || []) add(st.id, 'signal');
+    for (const c of beltClusters(sc)) add(c.id, 'signal');
     for (const q of session.pois || []) add(q.id, 'signal');
     {
       // fauna near enough to see: each creature, an Aero-glint swarm as one; the nearest few
@@ -1744,6 +1747,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the resource extraction sites in the rings: places to drop out at too
     session.sites = sitesInSystem(sc);
     for (const st of session.sites) sc.signals.push({ p: st.p, name: st.name });
+    // and the asteroid belts' clusters, to drop out at (belts.js)
+    for (const c of beltClusters(sc)) sc.signals.push({ p: c.p, name: c.name });
     // and the combat zones, where the system's at war
     session.zones = zonesIn(sc, session.seed, data.space);
     for (const z of session.zones) sc.signals.push({ p: z.p, name: z.name });
@@ -4232,7 +4237,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
       else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
       else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8);
-      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (it.kind === 'belt' || it.kind === 'companion') say(it.kind === 'belt' ? 'A belt is no place to drop to: target a world near it' : 'The companion is too far to fly to', 2); else startMapHold(it); }
+      else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (it.kind === 'companion') say('The companion is too far to fly to', 2); else if (it.kind === 'belt') { const c = other ? null : nearestCluster(session.scene, it.id, W(session.ship).p); if (c) startMapHold({ id: c.id, name: c.name, kind: 'signal' }); else say(other ? 'Plot to the system first: its belts are found once you\'re there' : 'No clusters found in that belt', 2); } else startMapHold(it); }
       else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
       return;
     }
