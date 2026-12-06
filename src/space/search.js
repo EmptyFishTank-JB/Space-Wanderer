@@ -1,17 +1,21 @@
 // Finding a system by name on the galaxy map. The galaxy has no end to list, so a search looks through the stars
 // within reach of a point (SEARCH_LY round you), named, and any others worth finding wherever they are (the
-// bookmarked ones); it returns those whose names hold what's typed, best first: a name that starts with it, then one
+// bookmarked ones; in the Milky Way, every real star the catalog has, Betelgeuse and Deneb and Sagittarius A*, at
+// any distance); it returns those whose names hold what's typed, best first: a name that starts with it, then one
 // with a word that does ("87" finds "Yarr 8721"), then any with it inside; nearer first each way. Pure.
 import { neighbors, systemName } from './galaxy.js';
+import { isMw1 } from './world.js';
+import { CATALOG } from './milkyway.js';
 
 export const SEARCH_LY = 120;
 const norm = (s) => String(s).toLowerCase().replace(/\s+/g, ' ').trim();
 
-/** The stars a search looks through: those within `range` ly of `around`, each { id, pos, cls, dist, name }; then `extra` ({ id, pos, name }) not among them. */
+/** The stars a search looks through: those within `range` ly of `around`, each { id, pos, cls, dist, name }; then `extra` ({ id, pos, name }) not among them, and in the Milky Way the catalog's real stars. */
 export function searchPool(seed, around, space, range = SEARCH_LY, extra = []) {
   const pool = neighbors(seed, around, range, space).map((s) => ({ id: s.id, pos: s.pos, cls: s.cls, dist: s.dist, name: systemName(seed, s.id) }));
   const have = new Set(pool.map((s) => s.id));
-  for (const e of extra) if (e && !have.has(e.id)) { have.add(e.id); pool.push({ ...e, dist: Math.hypot(...e.pos.map((v, i) => v - around[i])) }); }
+  const real = isMw1(seed) ? CATALOG.map((s) => ({ id: `real:${s.key}`, pos: s.pos, cls: s.cls, name: s.name })) : [];
+  for (const e of [...extra, ...real]) if (e && !have.has(e.id)) { have.add(e.id); pool.push({ ...e, dist: Math.hypot(...e.pos.map((v, i) => v - around[i])) }); }
   return pool;
 }
 

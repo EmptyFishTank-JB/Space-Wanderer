@@ -30,7 +30,8 @@ import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } 
 import { drawSystemMap, drawWorldFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
-import { inhabited, stationIn, baseIn, mw1Start } from '../space/ports.js';
+import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
+import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
@@ -269,6 +270,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
     session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
     session.at = portAt();
+    // (the Milky Way's map picture made ahead, while the game's idle, so its first opening doesn't stall)
+    if (isMw1(sp.galaxySeed) && typeof window !== 'undefined') setTimeout(() => import('../render/galmacro.js').then((m) => { m.macroTexture(); m.macroPoints(); }).catch(() => {}), 1500);
     hooks.outside = outside;
     placeCrew();
     if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
@@ -1451,9 +1454,115 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Center the map on a star: the camera glides to it, so the crosshair in the middle sits on it. */
   function centerOn(s) {
     const cam = panel.cam;
+    if (isMw1(session.seed)) { if (cam && s) { const keep = panel.stepFrom; mapGo(focusFor(s.pos, s.id === 'real:sol')); panel.stepFrom = keep; } return; } // (stepping goes on from where it began)
     if (cam && s) { cam.goTo = s.pos.slice(); cam.zTarget = null; }
   }
+  /**
+   * The Milky Way's map zooming out past 15,000 ly tips the camera to look down on the disk (to about 60° by 90,000 ly),
+   * so its arms and bar read; only as it zooms out, so it can be tilted back after.
+   */
+  function mwTilt(cam) {
+    if (!cam.fly && cam.lastDist && cam.dist > cam.lastDist && cam.dist > 15000) { // (not on a flight across the map)
+      // (lifted by the floor's rise, and only a camera at the floor: one tilted below it, to look edge on, stays so)
+      const floorAt = (d) => DEFAULT_PITCH + 0.5 * smoothstep(15000, 90000, d), f0 = floorAt(cam.lastDist), f1 = floorAt(cam.dist), a = Math.abs(cam.pitch);
+      if (a >= f0 - 1e-3 && a < f1) cam.pitch = Math.sign(cam.pitch || 1) * f1;
+    }
+    cam.lastDist = cam.dist;
+  }
+  /** How far the map zooms out: the Milky Way's whole width and more; the old galaxy's 8,000 ly. */
+  const mapFar = () => (isMw1(session.seed) ? MAP_FAR_MW : MAP_FAR);
+  /**
+   * The Milky Way's map to a place (a focus): a glide if it's near, a flight out, over and in if it's far; `zoom`, the
+   * zoom to arrive at (none: as it is, or 26 ly coming from far out).
+   */
+  function mapGo(to, zoom = null) {
+    const cam = panel && panel.cam;
+    if (!cam) return;
+    cam.zTarget = null; panel.stepFrom = null;
+    if (farFrom(cam.focus, cam.dist, to)) { cam.goTo = null; cam.distTarget = null; cam.fly = { plan: flyPlan(cam.focus, cam.dist, to, zoom || (cam.dist > 60 ? 26 : cam.dist)), t: 0 }; return; }
+    cam.fly = null; cam.goTo = to.slice();
+    if (zoom) cam.distTarget = zoom;
+  }
+  // the Milky Way's map: the galaxy's own stars by the zoom tiers to a budget (src/flight/galview.js), each star's
+  // record kept while you're in the same system with the same drive
+  let mwField = null, mwRecsKey = '';
+  const mwRecs = new Map();
+  const MW_MARKS = landmarks(MW1_REGIONS);
+  /** A star as the Milky Way's map has it: as starRec, but its station looked for only when something asks. */
+  function mwRec(s) {
+    let r = mwRecs.get(s.id);
+    if (r) return r;
+    const seed = session.seed, here = session.scene.sys.pos;
+    const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
+    let stn;
+    r = { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel: jumpFuelNow(d), reach: d <= jumpRange(), inhabited: !!who, faction: who && who.faction, scoop: !!cls.scoopable, name: null, lines: null, raw: s, vis: 0,
+      get station() { if (stn === undefined) stn = who ? !!stationIn(seed, s.id, data.space) : false; return stn; } };
+    if (mwRecs.size > 20000) mwRecs.clear();
+    mwRecs.set(s.id, r);
+    return r;
+  }
+  /**
+   * The Milky Way's galaxy map, each frame: the camera's view; the stars of the zoom's tier, chosen to the budget and
+   * each faded by how far in it it is; Sol, the pick, the jump and the route's stops always (and Sagittarius A*); the
+   * names where the spec writes them; the lanes from where you are; the landmarks.
+   */
+  function galaxyDataMw() {
+    const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
+    const cam = panel.cam || (panel.cam = { focus: focusFor(here, sc.sys.id === 'real:sol'), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26 });
+    const v = galView(cam, { w: UI.UW, h: UI.UH }), tier = microTier(cam.dist), F = mapFilter();
+    if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
+    mwField.f.update(v, tier, { budget: BUDGET });
+    const drawn = mwField.f.drawn(); // (the chosen, and those just dropped, fading out: none pops)
+    const rk = `${sc.sys.id}|${shipType().id}|${jumpRange()}|${jumpFuelNow(10).toFixed(5)}`;
+    if (rk !== mwRecsKey) { mwRecs.clear(); mwRecsKey = rk; panel.lanes = null; }
+    const stars = [];
+    for (const { st, w } of drawn) if (st.id !== sc.sys.id) { const r = mwRec(st); r.vis = starAlpha(v, tier, r.pos) * tier.k * w; r.exempt = false; stars.push(r); }
+    // never culled, always pickable: Sol, the pick, the jump, the route's stops; and Sagittarius A*, a landmark
+    const have = new Map(stars.map((s) => [s.id, s]));
+    for (const id of exemptIds({ hereId: sc.sys.id, selId: panel.selId, jumpId: sh.jumpTo && sh.jumpTo.id, route: session.route })) {
+      let s = have.get(id);
+      if (!s) {
+        let st = null;
+        try { st = starById(seed, id, data.space); } catch { st = null; }
+        if (!st) continue;
+        s = mwRec(st); stars.push(s); have.set(id, s);
+      }
+      s.vis = 1; s.exempt = true;
+    }
+    for (const s of stars) s.hidden = !passes(F, s, popOf) && !s.exempt;
+    let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
+    // (none picked yet: the nearest to you, once the stars round you have come in)
+    if (sel < 0 && stars.length && !panel.selId && !panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol')); } // (the grid glides under it, as under any pick)
+    panel.sel = sel;
+    // names: where the spec writes them (round the grid's center close in), and always the pick's and the jump's
+    for (const s of stars) {
+      s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0;
+      if (s.name === null && (s.labelA > 0.01 || s.exempt)) s.name = systemName(seed, s.id);
+    }
+    if (stars[sel] && !stars[sel].lines) Object.assign(stars[sel], starLines({ ...stars[sel].raw, d: stars[sel].d, fuel: stars[sel].fuel, reach: stars[sel].reach }));
+    let fuelRange = 0;
+    for (let d = 0; d <= jumpRange(); d += 0.5) if (jumpFuelNow(d) <= sh.fuel) fuelRange = d;
+    // the jump lanes from where you are, among the stars round you (not the ones in view), faded out as the map zooms out
+    let lanes = null;
+    const laneA = 1 - smoothstep(150, 400, cam.dist);
+    if (routeSet().lanes && laneA > 0) {
+      const lk = `${sc.sys.id}:${JSON.stringify(F)}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
+      if (!panel.lanes || panel.lanes.key !== lk) {
+        // (the 400 nearest, as the old map's lanes take: within 30 ly round Sol, farther where the stars are sparse)
+        let ring = neighbors(seed, here, 30, data.space);
+        if (ring.length < 400) ring = neighbors(seed, here, 60, data.space);
+        const near = ring.filter((s) => s.id !== sc.sys.id).slice(0, 400).map(mwRec);
+        for (const s of near) s.hidden = !passes(F, s, popOf);
+        panel.lanes = { key: lk, list: jumpLanes(near, here) };
+      }
+      lanes = panel.lanes.list;
+    }
+    const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
+    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+      mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
+  }
   function galaxyData() {
+    if (isMw1(session.seed)) return galaxyDataMw();
     const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
     const cam = panel.cam || (panel.cam = { focus: here.slice(), yaw: 0.45, pitch: 0.55, dist: 26 });
     const far = cam.dist > 120, F = mapFilter();
@@ -1529,9 +1638,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     cam.yaw += ((kk('e') ? 1 : 0) - (kk('q') ? 1 : 0)) * 1.4 * dt;
     cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + ((kk('g') ? 1 : 0) - (kk('t') ? 1 : 0)) * 1.1 * dt));
     const sp = cam.dist * 0.9 * dt, fw = [-Math.sin(cam.yaw), Math.cos(cam.yaw)], rt = [Math.cos(cam.yaw), Math.sin(cam.yaw)];
-    if (Math.abs(fwdIn) + Math.abs(sideIn) > 0.05) { cam.goTo = null; panel.stepFrom = null; } // moving it yourself ends a glide
-    if (Math.abs(upIn) > 0.05) { cam.goTo = null; cam.zTarget = null; }
-    cam.focus = [cam.focus[0] + (fw[0] * fwdIn + rt[0] * sideIn) * sp, cam.focus[1] + (fw[1] * fwdIn + rt[1] * sideIn) * sp, cam.focus[2] + upIn * sp];
+    if (Math.abs(fwdIn) + Math.abs(sideIn) > 0.05) { cam.goTo = null; panel.stepFrom = null; cam.fly = null; } // moving it yourself ends a glide
+    if (Math.abs(upIn) > 0.05) { cam.goTo = null; cam.zTarget = null; cam.fly = null; }
+    const spZ = isMw1(session.seed) ? sp * (1 - smoothstep(1000, 3000, cam.dist)) : sp; // (the Milky Way's grid lies on the plane out there: up and down would move nothing you see)
+    cam.focus = [cam.focus[0] + (fw[0] * fwdIn + rt[0] * sideIn) * sp, cam.focus[1] + (fw[1] * fwdIn + rt[1] * sideIn) * sp, cam.focus[2] + upIn * spZ];
+    // the Milky Way's map: a flight to somewhere far (out, over and in), and the focus kept within reach of the core
+    if (isMw1(session.seed)) {
+      if (cam.fly) { cam.fly.t += dt; const q = flyAt(cam.fly.plan, cam.fly.t); cam.focus = q.focus; cam.dist = q.dist; if (q.done) cam.fly = null; }
+      cam.focus = clampFocus(cam.focus);
+      cam.focus[2] = Math.max(-6000, Math.min(6000, cam.focus[2])); // (never far above or below the disk)
+    }
     // gliding: back to you, or the plane down (or up) to the picked star's height
     const k = Math.min(1, dt * 3.5);
     if (cam.goTo) { cam.focus = cam.focus.map((v, i) => v + (cam.goTo[i] - v) * k); if (Math.hypot(...cam.focus.map((v, i) => v - cam.goTo[i])) < 0.05) cam.goTo = null; }
@@ -1539,9 +1655,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     cam.yaw += caxis('map.orbitX') * 1.8 * dt;
     cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + caxis('map.orbitY') * 1.4 * dt));
     const z = Math.max(0, caxis('map.zoomOut')) - Math.max(0, caxis('map.zoomIn'));
-    if (z) { cam.dist = Math.max(3, Math.min(MAP_FAR, cam.dist * Math.exp(z * 1.6 * dt))); cam.distTarget = null; }
+    if (z) { cam.dist = Math.max(3, Math.min(mapFar(), cam.dist * Math.exp(z * 1.6 * dt))); cam.distTarget = null; cam.fly = null; }
     // sent back to you: zooming to about 10 ly out on the way
     else if (cam.distTarget) { const lr = Math.log(cam.distTarget / cam.dist); cam.dist *= Math.exp(lr * k); if (Math.abs(lr) < 0.01) { cam.dist = cam.distTarget; cam.distTarget = null; } }
+    if (isMw1(session.seed)) mwTilt(cam);
   }
   /** Pick the star nearest a point on the map (the middle, for the controller); picked already, it's the jump. */
   /** The star drawn nearest a point on the galaxy map (within 12 units), or null. */
@@ -1549,6 +1666,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const list = panel.gal ? panel.gal.stars : [];
     let best = null, bd = 12;
     for (const s of list) if (s.at && !s.hidden) { const d = Math.hypot(s.at[0] - x, s.at[1] - y); if (d < bd) { bd = d; best = s; } }
+    // (the Milky Way's map close in: a star's footprint on the grid picks it too, the controller's way to pick)
+    for (const s of list) if (s.foot && !s.hidden) { const d = Math.hypot(s.foot[0] - x, s.foot[1] - y); if (d < bd) { bd = d; best = s; } }
     return best;
   }
   /** A press on the galaxy map (src: what pressed: 'pad', 'mouse', 'key'): a star picked, or on the one picked, a hold begun. */
@@ -1585,7 +1704,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     panel.search = null;
     if (!r) return;
     panel.selId = r.id; panel.unpicked = false; panel.stepFrom = null; panel.preview = null;
-    if (panel.cam) { panel.cam.goTo = r.pos.slice(); panel.cam.zTarget = null; if (panel.cam.dist > 60) panel.cam.distTarget = 26; }
+    if (isMw1(session.seed)) mapGo(focusFor(r.pos, r.id === 'real:sol'), panel.cam && panel.cam.dist > 60 ? 26 : null); // (far: the map flies there)
+    else if (panel.cam) { panel.cam.goTo = r.pos.slice(); panel.cam.zTarget = null; if (panel.cam.dist > 60) panel.cam.distTarget = 26; }
     sound.play('ui');
     say(`The map: ${r.name}`, 1.2);
   }
@@ -3624,7 +3744,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         panel.gal.selHint = sel && sel.id !== session.scene.sys.id ? `HOLD ${hk}: ${session.route && session.route.to === sel.id ? 'CLEAR ROUTE' : 'PLOT ROUTE'}` : null;
       }
       panel.gal.clearKey = pad.connected ? labelOf('map.clearRoute') : 'X';
-      panel.gal.search = panel.search ? { q: panel.search.q, results: panel.search.results, sel: panel.search.sel, focus: pad.connected ? panel.search.focus : 'list', keys: pad.connected ? SEARCH_KEYS : null, kr: panel.search.kr, kc: panel.search.kc, range: SEARCH_LY,
+      panel.gal.search = panel.search ? { q: panel.search.q, results: panel.search.results, sel: panel.search.sel, focus: pad.connected ? panel.search.focus : 'list', keys: pad.connected ? SEARCH_KEYS : null, kr: panel.search.kr, kc: panel.search.kc, range: SEARCH_LY, catalog: isMw1(session.seed),
         hints: pad.connected ? [`D-PAD KEYS  ${labelOf('map.choose')} TYPE, GO`, `${labelOf('map.back')} RUB OUT  ${labelOf('map.search')} CLOSE`] : ['UP/DOWN PICK  ENTER GO', 'BKSP RUB OUT  ESC CLOSE'] } : null;
       panel.gal.fp = panel.fp ? filterPanel() : null;
       panel.gal.rs = panel.rs && !panel.fp ? routePanel() : null;
@@ -3965,6 +4085,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The bookmark list's pick: the map flies to its system, or opens the system's map at it. */
   function goBookmark(b) {
     panel.bm = false;
+    if (!b.id && isMw1(session.seed)) { panel.selId = b.sys; mapGo(focusFor(b.pos, b.sys === 'real:sol')); return say(`The map: ${b.name}`, 1.2); }
     if (!b.id) { panel.selId = b.sys; if (panel.cam) { panel.cam.goTo = b.pos.slice(); panel.cam.zTarget = null; } return say(`The map: ${b.name}`, 1.2); }
     const back = panel, here = b.sys === session.scene.sys.id;
     panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
@@ -4235,9 +4356,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         centerOn(next);
       } else if (k === 'Enter' && list[panel.sel]) startHold(list[panel.sel], 'key'); // (held a second: the route)
       else if (k === 'Escape' || k === '3') panel = null;
+      else if ((k === 'h' || k === 'Home') && cam && isMw1(session.seed)) { mapGo(focusFor(session.scene.sys.pos, session.scene.sys.id === 'real:sol'), 10); say('The map: back to where you are', 1.2); }
       else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; cam.distTarget = 10; panel.stepFrom = null; say('The map: back to where you are', 1.2); }
-      else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; }
-      else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(MAP_FAR, cam.dist * 1.4); cam.distTarget = null; }
+      else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; cam.fly = null; }
+      else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(mapFar(), cam.dist * 1.4); cam.distTarget = null; cam.fly = null; }
       else if (k === 'Delete' || k === 'x') clearRoute();
       else if (k === '2') { const id = panel.selId || session.scene.sys.id; const back = panel; panel = { kind: 'map', sel: 0, sysId: id, sysName: systemName(session.seed, id), back }; }
       return;
@@ -5102,7 +5224,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (!flying || !panel || panel.kind !== 'galaxy' || !panel.cam) return;
     e.preventDefault();
-    panel.cam.dist = Math.max(3, Math.min(MAP_FAR, panel.cam.dist * Math.exp(e.deltaY * 0.0015))); panel.cam.distTarget = null;
+    panel.cam.dist = Math.max(3, Math.min(mapFar(), panel.cam.dist * Math.exp(e.deltaY * 0.0015))); panel.cam.distTarget = null; panel.cam.fly = null;
   }, { passive: false });
 
   return {

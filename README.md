@@ -946,6 +946,38 @@ fuel aboard will take you, and the stars wherever you look, not only round you.
 For each star it tells you its class, distance, the fuel a jump takes, who
 lives there and whether it can be scooped.
 
+In the Milky Way (a new career's galaxy) the map takes in the whole galaxy. It
+opens looking toward the core and zooms out to 140,000 ly, its middle kept
+within 75,000 ly of the core. Close in (to about 80 ly out) it shows the stars
+in a cube 150 ly across round the grid's center; farther out, the stars in
+front of the camera, within 150 ly of it (200 ly from 500 ly out) and 30 ly of
+the grid, and on the screen. It never shows more than 3,000 at once, the
+nearest and brightest first, chosen again every few light years the view moves,
+each fading in and out (at the volume's edges, and as it joins or leaves the
+3,000) rather than popping. Sol, the picked
+star, the jump's target and the route's stops are always on the map to pick,
+at any zoom, and so is Sagittarius A*. From about 150 ly out the whole galaxy
+fades in behind them, drawn from its density: the warm core and the bar, the
+blue-white arms, the dark dust lanes between, and a scatter of its stars. By
+1,000 ly out it's all there, and farther out the arms are named, with Sol,
+Sagittarius A* and the settled regions (the Sol bubble, the Lantern Worlds, the
+Hale Directorate, the Cobalt Reach and the colonies out along the Local Arm).
+Zooming out past 15,000 ly tips the camera to look down on the disk (unless
+you've tilted it lower yourself); zoomed out, the landmarks' names come before
+the picked star's, and up and down (R and F) stop moving the view past
+3,000 ly, where the grid lies on the plane. Up and down on the arrows or the
+D-pad step outward through the stars nearest where you began.
+
+Stars' names show only round the grid's center: within 10 ly of it at 50 ly
+out, and from 30 ly in, in a cylinder 20 ly round and 5 ly either side of the
+grid. Their stems and footprints show from 25 ly in, and a star's footprint on
+the grid picks it as the star does (the controller's crosshair lands on it).
+The grid steps in powers of ten as you zoom (10 and 1 ly, then 100 and 10,
+1,000 and 100, then 10,000 and 1,000, held from there and faint), each step
+fading into the next. Picking a star brings the grid to 1 ly under it (Sol
+sits on it), the star picked as the map opens too; zoomed out past 1,000 ly the
+grid settles back onto the galactic plane. The old galaxy's map is as it was.
+
 | Galaxy map | Keyboard and mouse | Controller (default) |
 |---|---|---|
 | move over the plane | `W` `A` `S` `D` | left stick |
@@ -962,10 +994,13 @@ lives there and whether it can be scooped.
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 | search for a system by name or number | `/`, then type (↑ ↓ a match, `Enter` go there, `Backspace` rub out, `Esc` close; or click a match) | Y+D-UP: an on-screen keyboard (the D-pad picks a key, A types it; down past it into the matches, A goes there; B rubs out) |
 
-The search looks through the stars within 120 ly of you, and your bookmarked
-systems wherever they are. Matches come best first (a name that starts with
-what you typed, then one with a word that does, so `87` finds "Yarr 8721"),
-nearer first each way; picking one picks it on the map and glides there.
+The search looks through the stars within 120 ly of you, your bookmarked
+systems wherever they are, and in the Milky Way every real star the catalog
+has, however far (Betelgeuse, Deneb, Sagittarius A*). Matches come best first
+(a name that starts with what you typed, then one with a word that does, so
+`87` finds "Yarr 8721"), nearer first each way; picking one picks it on the map
+and glides there, or for one far away, flies there: out over the galaxy and
+back in.
 
 A plotted route keeps where it started as you fly it: the jumps made gray and
 dashed behind you, the rest solid where the fuel aboard covers them and dashed
@@ -1601,6 +1636,8 @@ src/render/           pixel-art renderer — reads the sim, never writes it
   eva.js              helmet cam (visor, suit LED, dust, frost, breath, head-bob)
   director.js         autonomous camera director + viewer feed/pan controls (no DOM)
   app.js              frame loop, integer-scale blit
+  galmacro.js         the Milky Way's galaxy map's picture of the whole galaxy: its density map cast on the
+                      plane, a fixed cloud of proxy points, the map's stars added in, one ImageData a frame
 src/audio/            procedural Web Audio — no samples
   mix.js              pure acoustic model: per-layer gain/low-pass for the camera being watched
   synth.js            noise buffers, room impulse responses, one-shot recipes (footsteps by floor…)
@@ -1639,6 +1676,8 @@ src/ships/            hulls built from their own authored parts (the builder, th
   missions.js         the ports' boards and what each kind of mission takes
   career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull
   panels.js           the navigation list, the galaxy map and its route settings, the comms and role panels, a port's services
+  galview.js          the Milky Way's galaxy map worked out: its camera, zoom tiers, star budget, grid tiers, names (pure)
+  galmw.js            the Milky Way's galaxy map drawn: its grid, its stars in the galaxy's picture, its landmarks
   sysmap.js           the system map: the chart of the star, its worlds and what hangs off each; a world in focus, turned and lit
   combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels

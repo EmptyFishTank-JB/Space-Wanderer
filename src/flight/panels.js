@@ -6,6 +6,13 @@
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep } from '../render/gfx.js';
+/** A name that may end in an asterisk (Sagittarius A*): the font has none (a ' *' marks a faction elsewhere), so it's drawn here, small and raised. */
+function textStar(ctx, s, x, y, c, a = 1) {
+  if (!s.endsWith('*')) return text(ctx, s, x, y, c, a);
+  const t = s.slice(0, -1), ax = x + textWidth(t) + 1;
+  text(ctx, t, x, y, c, a);
+  for (const [dx, dy] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) px(ctx, c, ax + dx, y + dy, a);
+}
 const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be given the whole layer's
 import { PARLEY } from '../aliens/tongue.js';
 import { drawBody } from '../render/celestial.js';
@@ -16,6 +23,7 @@ import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
+import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -304,9 +312,10 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (size) rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95); else backdrop(ctx, [2, 3, 7], 0.95);
   const MW = W - 108, cx = Math.round(MW / 2), cy = Math.round(H / 2) + 6, FOC = 184;
   gal.center = [cx, cy]; // (where A picks)
-  const cam = ui.cam, z0 = cam.focus[2];
+  // (the Milky Way's map, gal.mw: its grid's height relaxing to the galactic plane zoomed out, the camera round that)
+  const cam = ui.cam, M = gal.mw || null, z0 = M ? M.planeZ : cam.focus[2];
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
-  const C = cam.focus.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
+  const C = (M ? M.view.center : cam.focus).map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
   const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const proj = (p) => { const d = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z < 0.3) return null; return { x: cx + (FOC * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, y: cy - (FOC * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z, z }; };
@@ -317,7 +326,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const g = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((x) => x >= cam.dist / 7) || 2000, ext = Math.ceil((cam.dist * 1.7) / g) * g;
   const gx = Math.round(cam.focus[0] / g) * g, gy = Math.round(cam.focus[1] / g) * g;
   const gridLines = [];
-  for (let k = -ext; k <= ext; k += g) {
+  // (the Milky Way's: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges as here)
+  if (M) gridLines.push(...drawMwGrid(ctx, M.view, z0, proj));
+  else for (let k = -ext; k <= ext; k += g) {
     const al = Math.abs(k) < 1e-9 ? 0.5 : 0.28, c = [40, 80, 70], n = 16;
     const xl = Array.from({ length: n + 1 }, (_, i) => [gx + k, gy - ext + (2 * ext * i) / n, z0]), yl = Array.from({ length: n + 1 }, (_, i) => [gx - ext + (2 * ext * i) / n, gy + k, z0]);
     path(xl, c, al); path(yl, c, al);
@@ -362,7 +373,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   // the jump lanes: the hops between neighboring stars, faint; brighter where they meet the picked star
   const selStar = gal.stars[ui.sel];
-  if (gal.lanes && !gal.far) {
+  // the Milky Way's: the whole galaxy's picture with the tier's stars in it, their stems, rings and the lanes
+  if (M) drawMwLayer(ctx, gal, ui, jumpTo, proj, z0);
+  if (gal.lanes && !gal.far && !M) {
     for (const [a, b] of gal.lanes) {
       const pa = proj(a.pos), pb = proj(b.pos);
       if (!pa || !pb) continue;
@@ -393,13 +406,14 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       if (rr > 6) text(ctx, r.name.toUpperCase().split(' ').slice(0, 2).join(' '), q.x - textWidth(r.name.toUpperCase().split(' ').slice(0, 2).join(' ')) / 2, q.y - 2, c, 0.9);
     }
   }
+  if (M) drawMwRegions(ctx, gal, ui, proj);
   // your reach and your fuel's, as rings round where you are, level with you
   const here = gal.here.pos;
   for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
   // the stars, each on its stem down (or up) to the plane
   const sel = gal.stars[ui.sel];
   if (gal.far) for (const s of gal.stars) s.at = null; // the stars aren't drawn this far out
-  for (const s of gal.far ? [] : gal.stars) {
+  for (const s of gal.far || M ? [] : gal.stars) { // (the Milky Way's are in its picture, drawn above)
     s.at = null;
     if (s.hidden && s !== sel && !(jumpTo && s.id === jumpTo.id)) continue;
     const q = proj(s.pos);
@@ -459,15 +473,23 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
   // (nearest the middle of the view first, where the camera's looking; an inhabited one a little ahead of the rest)
   const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0);
-  const named = gal.stars.filter((s) => s.at && s.name && !s.hidden)
-    .sort((a, b) => (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || mid(a) - mid(b));
+  // (the Milky Way's: a star's name where the spec writes them, by how far in that it is; the landmarks' zoomed out)
+  const lmA = M ? landmarkAlpha(cam.dist) : 0, landmark = (s) => s.id === 'real:sol' || s.id === 'real:sagittarius-a';
+  const nameA = (s) => (!M || s === sel || s === J || s.mark ? 1 : Math.max(s.labelA || 0, landmark(s) ? lmA : 0));
+  // (zoomed out on the Milky Way, the landmarks first: Sol, Sagittarius A*, the settled regions and the arms, and the
+  // pick's name (in the side panel too) only where it's clear of them)
+  const lmFirst = M && lmA > 0.5;
+  const named = gal.stars.filter((s) => s.at && s.name && !s.hidden && nameA(s) > 0.03 && (!M || s.at[1] > 24 || s === sel || s === J))
+    .sort((a, b) => (lmFirst ? landmark(b) - landmark(a) : 0) || (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || mid(a) - mid(b));
+  if (lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
   let shown = 0;
   for (const s of named) {
-    const isSel = s === sel, isJump = s === J, label = s.name.toUpperCase(), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label) + 1, 7];
-    if (!isSel && !isJump && (shown >= 18 || !free(b))) continue;
+    const isSel = s === sel, isJump = s === J, label = s.name.toUpperCase(), b = [s.at[0] + 4, s.at[1] - 3, textWidth(label.replace(/\*$/, '')) + (label.endsWith('*') ? 5 : 1), 7];
+    if ((lmFirst || (!isSel && !isJump)) && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
-    text(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90]);
+    textStar(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : M && landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
   }
+  if (M && !lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
   // bookmarked systems with no star drawn for them (out of the loaded stars, or the map zoomed far out): their names by the ribbon
   const drawnIds = new Set(gal.stars.filter((s) => s.at).map((s) => s.id));
   for (const m of marked.values()) {
@@ -489,7 +511,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   for (const [dx, dy] of [[-4, 0], [-3, 0], [3, 0], [4, 0], [0, -4], [0, -3], [0, 3], [0, 4]]) px(ctx, [120, 140, 130], cx + dx, cy + dy);
   ctx.restore();
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
-  text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
+  if (M) text(ctx, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
+  else text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
     const R = gal.route, left = R.left ?? R.jumps, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${left < R.jumps ? `${left}/${R.jumps} JUMPS LEFT` : `${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}`}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(ctx, cut(l, 52), 4, 19, AMBER);
@@ -709,7 +732,7 @@ function drawSearch(ctx, se, SX = 0, H = H0) {
   // what it found, nearest first among the best matches
   const list = se.results, rows = Math.max(3, Math.floor((H - 34 - y) / 9));
   se.boxes = [];
-  if (!se.q) ['TYPE A NAME OR A NUMBER:', `STARS WITHIN ${se.range} LY,`, 'AND YOUR BOOKMARKS.'].forEach((l, i) => text(ctx, l, x, y + i * 7, DIM));
+  if (!se.q) ['TYPE A NAME OR A NUMBER:', `STARS WITHIN ${se.range} LY,`, ...(se.catalog ? ['THE KNOWN STARS, ANYWHERE,'] : []), 'AND YOUR BOOKMARKS.'].forEach((l, i) => text(ctx, l, x, y + i * 7, DIM));
   else if (!list.length) text(ctx, 'NO SYSTEM BY THAT NAME', x, y, DIM);
   else text(ctx, `${list.length}${list.length >= 40 ? '+' : ''} FOUND`, 312 + SX - textWidth(`${list.length}${list.length >= 40 ? '+' : ''} FOUND`), 18, DIM);
   const sel = Math.max(0, Math.min(list.length - 1, se.sel)), top = Math.max(0, Math.min(list.length - rows, sel - Math.floor(rows / 2)));
