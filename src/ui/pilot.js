@@ -91,7 +91,7 @@ import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, M
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, GRAPHICS_ROWS, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
+import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, GRAPHICS_ROWS, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, rect, clamp01, W as FW, H as FH } from '../render/gfx.js';
@@ -1486,7 +1486,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Center the map on a star: the camera glides to it, so the crosshair in the middle sits on it. */
   function centerOn(s) {
     const cam = panel.cam;
-    if (isMw1(session.seed)) { if (cam && s) { const keep = panel.stepFrom; mapGo(focusFor(s.pos, s.id === 'real:sol')); panel.stepFrom = keep; } return; } // (stepping goes on from where it began)
+    if (isMw1(session.seed)) { if (cam && s) { const keep = panel.stepFrom; mapGo(focusFor(s.pos, s.id === 'real:sol'), null, s.id === 'real:sol'); panel.stepFrom = keep; } return; } // (stepping goes on from where it began)
     if (cam && s) { cam.goTo = s.pos.slice(); cam.zTarget = null; }
   }
   /**
@@ -1507,9 +1507,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    * The Milky Way's map to a place (a focus): a glide if it's near, a flight out, over and in if it's far; `zoom`, the
    * zoom to arrive at (none: as it is, or 26 ly coming from far out).
    */
-  function mapGo(to, zoom = null) {
+  function mapGo(to, zoom = null, sol = false) {
     const cam = panel && panel.cam;
     if (!cam) return;
+    cam.dropTo = sol ? 0 : 1; // (the grid 1 ly under the pick, on it at Sol: eased in mapStep; panning leaves it be)
     cam.zTarget = null; panel.stepFrom = null;
     if (farFrom(cam.focus, cam.dist, to)) { cam.goTo = null; cam.distTarget = null; cam.fly = { plan: flyPlan(cam.focus, cam.dist, to, zoom || (cam.dist > 60 ? 26 : cam.dist)), t: 0 }; return; }
     cam.fly = null; cam.goTo = to.slice();
@@ -1540,7 +1541,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function galaxyDataMw() {
     const sc = session.scene, seed = session.seed, here = sc.sys.pos, sh = session.ship;
-    const cam = panel.cam || (panel.cam = { focus: focusFor(here, sc.sys.id === 'real:sol'), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26 });
+    const cam = panel.cam || (panel.cam = { focus: focusFor(here, sc.sys.id === 'real:sol'), yaw: DEFAULT_YAW, pitch: DEFAULT_PITCH, dist: 26, drop: sc.sys.id === 'real:sol' ? 0 : 1, dropTo: sc.sys.id === 'real:sol' ? 0 : 1 });
     const v = galView(cam, { w: UI.UW, h: UI.UH }), tier = microTier(cam.dist), F = mapFilter();
     if (!mwField || mwField.seed !== seed) mwField = { seed, f: starField(seed, data.space) };
     mwField.f.update(v, tier, { budget: BUDGET });
@@ -1564,7 +1565,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const s of stars) s.hidden = !passes(F, s, popOf) && !s.exempt;
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
-    if (sel < 0 && stars.length && !panel.selId && !panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol')); } // (the grid glides under it, as under any pick)
+    if (sel < 0 && stars.length && !panel.selId && !panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
     panel.sel = sel;
     // names: where the spec writes them (round the grid's center close in), and always the pick's and the jump's
     for (const s of stars) {
@@ -1682,7 +1683,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     // gliding: back to you, or the plane down (or up) to the picked star's height
     const k = Math.min(1, dt * 3.5);
-    if (cam.goTo) { cam.focus = cam.focus.map((v, i) => v + (cam.goTo[i] - v) * k); if (Math.hypot(...cam.focus.map((v, i) => v - cam.goTo[i])) < 0.05) cam.goTo = null; }
+    if (cam.goTo) { cam.focus = cam.focus.map((v, i) => v + (cam.goTo[i] - v) * k); if (Math.hypot(...cam.focus.map((v, i) => v - cam.goTo[i])) < 0.05) { cam.focus = cam.goTo.slice(); cam.goTo = null; } } // (ending on it: the star right on the middle)
     else if (cam.zTarget != null) { cam.focus[2] += (cam.zTarget - cam.focus[2]) * k; if (Math.abs(cam.zTarget - cam.focus[2]) < 0.02) cam.zTarget = null; }
     cam.yaw += caxis('map.orbitX') * 1.8 * dt;
     cam.pitch = Math.max(-1.45, Math.min(1.45, cam.pitch + caxis('map.orbitY') * 1.4 * dt));
@@ -1691,12 +1692,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // sent back to you: zooming to about 10 ly out on the way
     else if (cam.distTarget) { const lr = Math.log(cam.distTarget / cam.dist); cam.dist *= Math.exp(lr * k); if (Math.abs(lr) < 0.01) { cam.dist = cam.distTarget; cam.distTarget = null; } }
     if (isMw1(session.seed)) mwTilt(cam);
+    if (cam.dropTo != null) cam.drop = (cam.drop ?? cam.dropTo) + (cam.dropTo - (cam.drop ?? cam.dropTo)) * k; // (the grid easing to 1 ly under the pick, or onto Sol)
   }
   /** Pick the star nearest a point on the map (the middle, for the controller); picked already, it's the jump. */
   /** The star drawn nearest a point on the galaxy map (within 12 units), or null. */
   function starAt(x, y) {
     const list = panel.gal ? panel.gal.stars : [];
-    let best = null, bd = 12;
+    let best = null, bd = MAP_PICK_R; // (the same reach the sight splits at: A picks what it frames)
     for (const s of list) if (s.at && !s.hidden) { const d = Math.hypot(s.at[0] - x, s.at[1] - y); if (d < bd) { bd = d; best = s; } }
     // (the Milky Way's map close in: a star's footprint on the grid picks it too, the controller's way to pick)
     for (const s of list) if (s.foot && !s.hidden) { const d = Math.hypot(s.foot[0] - x, s.foot[1] - y); if (d < bd) { bd = d; best = s; } }
@@ -1736,7 +1738,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     panel.search = null;
     if (!r) return;
     panel.selId = r.id; panel.unpicked = false; panel.stepFrom = null; panel.preview = null;
-    if (isMw1(session.seed)) mapGo(focusFor(r.pos, r.id === 'real:sol'), panel.cam && panel.cam.dist > 60 ? 26 : null); // (far: the map flies there)
+    if (isMw1(session.seed)) mapGo(focusFor(r.pos, r.id === 'real:sol'), panel.cam && panel.cam.dist > 60 ? 26 : null, r.id === 'real:sol'); // (far: the map flies there)
     else if (panel.cam) { panel.cam.goTo = r.pos.slice(); panel.cam.zTarget = null; if (panel.cam.dist > 60) panel.cam.distTarget = 26; }
     sound.play('ui');
     say(`The map: ${r.name}`, 1.2);
@@ -1833,18 +1835,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const t = now(), C = panel.cur || (panel.cur = { x: null, y: null, k: 0, s: 6, t, id: null }), dt = Math.min(0.1, t - C.t);
     C.t = t;
     const view = panel.focus ? `focus:${panel.focus.id}` : `map:${mapView()}`;
-    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; C.dx = null; } // (into a world or out, or another view: the cursor starts on the pick)
+    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; C.ox = null; C.lock = null; } // (into a world or out, or another view: the cursor starts on the pick)
     const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108;
     const list = panel.focus ? (panel.things || []).filter((th) => !th.hidden && th.at) : (panel.items || []).filter((it) => it.at);
     const pickId = panel.focus ? panel.focus.pick : (panel.items || [])[panel.sel || 0] && panel.items[panel.sel || 0].id;
     const pick = list.find((it) => it.id === pickId);
     // the pick moved some other way (stepped, or a click): the cursor goes with it
     if (C.x == null || (pick && C.id !== pickId)) { if (pick) { C.x = pick.at[0]; C.y = pick.at[1]; } else if (C.x == null) { C.x = MW / 2; C.y = H / 2; } }
+    // (stepped to by the D-pad, the bumpers or a click: the cursor holds on that pick, even one hidden or turning into
+    // view, until the stick moves; picking by where it is waits till then)
+    if (C.id != null && C.id !== pickId) C.lock = pickId;
     const mx = caxis('map.moveX'), my = caxis('map.moveY'), moving = Math.hypot(mx, my) > 0.12;
-    if (moving) { C.x += mx * 150 * dt; C.y += my * 150 * dt; }
+    if (moving) { C.x += mx * 150 * dt; C.y += my * 150 * dt; C.lock = null; }
+    else if (C.lock === pickId && pick) { C.x = pick.at[0]; C.y = pick.at[1]; }
     C.x = Math.max(4, Math.min(MW - 4, C.x)); C.y = Math.max(18, Math.min(H - 22, C.y));
     let best = null, bs = Infinity;
-    for (const it of list) { const d = Math.hypot(it.at[0] - C.x, it.at[1] - C.y), r = (it.kind === 'world' && it.r ? it.r : it.r || it.rp || 2) + 6, sc = d / r; if (d < r && sc < bs) { bs = sc; best = it; } }
+    if (C.lock != null && C.lock === pickId) best = pick || null;
+    else for (const it of list) { const d = Math.hypot(it.at[0] - C.x, it.at[1] - C.y), r = (it.kind === 'world' && it.r ? it.r : it.r || it.rp || 2) + 6, sc = d / r; if (d < r && sc < bs) { bs = sc; best = it; } }
     if (best && best.id !== pickId) {
       // (picked where it is: the chart isn't scrolled to it, so nothing moves under the cursor)
       if (panel.focus) { panel.focus.pick = best.id; panel.focus.seek = false; } else { panel.sel = panel.items.indexOf(best); panel.follow = false; }
@@ -1854,12 +1861,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel.mhold && (!best || best.id !== panel.mhold.id)) panel.mhold = null; // (moved off what was being held on)
     if (best && !moving && best.kind !== 'world') { const e = 1 - Math.exp(-dt * 10); C.x += (best.at[0] - C.x) * e; C.y += (best.at[1] - C.y) * e; } // (drifting onto it)
     C.k += ((best ? 1 : 0) - C.k) * Math.min(1, dt * 9);
-    // (where it's drawn, and its brackets' size, glide after what it's on, or the stick's point off anything: from one
-    // pick straight to the next, or off one, it never jumps)
-    const T = best ? best.at : [C.x, C.y], sT = best ? pickSize(best, H) : C.s || 6, g = 1 - Math.exp(-dt * 16);
-    if (C.dx == null) { C.dx = T[0]; C.dy = T[1]; }
-    C.dx += (T[0] - C.dx) * g; C.dy += (T[1] - C.dy) * g; C.s += (sT - C.s) * g;
-    const x = C.dx, y = C.dy;
+    // (where it's drawn: on what it's on, or on the stick's point off anything, exactly; a change of target (onto a
+    // pick, off it, or from one straight to the next) is taken up by an offset that dies away, so it never jumps and
+    // never trails the stick; its brackets' size glides too)
+    const T = best ? best.at : [C.x, C.y], tid = best ? best.id : null, sT = best ? pickSize(best, H) : C.s || 6, g = 1 - Math.exp(-dt * 16);
+    if (C.ox == null) { C.ox = 0; C.oy = 0; } else if (C.tid !== tid) { C.ox += C.tx - T[0]; C.oy += C.ty - T[1]; }
+    C.tid = tid; C.tx = T[0]; C.ty = T[1];
+    C.ox *= 1 - g; C.oy *= 1 - g; C.s += (sT - C.s) * g;
+    const x = T[0] + C.ox, y = T[1] + C.oy;
+    C.dx = x; C.dy = y; // (where it's drawn: what the zoom goes about)
     const hold = panel.mhold && best && panel.mhold.id === best.id ? panel.mhold : null;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
     drawMapCursor(ctx, { x, y, k: C.k, s: C.s, hold }, session.t);
@@ -4132,7 +4142,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The bookmark list's pick: the map flies to its system, or opens the system's map at it. */
   function goBookmark(b) {
     panel.bm = false;
-    if (!b.id && isMw1(session.seed)) { panel.selId = b.sys; mapGo(focusFor(b.pos, b.sys === 'real:sol')); return say(`The map: ${b.name}`, 1.2); }
+    if (!b.id && isMw1(session.seed)) { panel.selId = b.sys; mapGo(focusFor(b.pos, b.sys === 'real:sol'), null, b.sys === 'real:sol'); return say(`The map: ${b.name}`, 1.2); }
     if (!b.id) { panel.selId = b.sys; if (panel.cam) { panel.cam.goTo = b.pos.slice(); panel.cam.zTarget = null; } return say(`The map: ${b.name}`, 1.2); }
     const back = panel, here = b.sys === session.scene.sys.id;
     panel = { kind: 'map', sel: 0, wantId: b.id, back, ...(here ? {} : { sysId: b.sys, sysName: b.sysName }) };
@@ -4163,6 +4173,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // the camera in toward the pick, or out; in as close as it comes, on into the pick's own view
       const o3 = panel.o3;
       if (!o3) return;
+      if (k > 1) panel.follow = true; // (zooming in brings the camera round to the pick, a cursor's pick too)
       if (k > 1 && o3.dist <= (o3.minD || 0) * 1.02) return focusOn(under || (panel.items || [])[panel.sel || 0]);
       o3.dist = Math.max(o3.minD || 0, Math.min(o3.maxD || Infinity, o3.dist / k));
       return;
@@ -4196,9 +4207,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (Math.abs(zIn) > 0.1) {
       const view = mapView(), chart = view === 'chart', hi = chart ? 3 : 8, key = chart ? 'czoom' : 'ozoom';
       const full = view === '3d' ? panel.o3 && panel.o3.dist <= (panel.o3.minD || 0) * 1.02 : (panel[key] || 1) >= hi;
-      if (zIn > 0 && full) { if (!panel.rtFocused) { panel.rtFocused = true; focusOn((panel.items || [])[panel.sel || 0]); } }
-      else mapZoom(Math.exp(zIn * (view === '3d' ? 2.2 : 1.4) * dt));
-    } else panel.rtFocused = false;
+      // (the pick as the pull began: what a zoom all the way in goes into, whatever slides by on the way)
+      if (panel.rtPick == null) panel.rtPick = ((panel.items || [])[panel.sel || 0] || {}).id ?? null;
+      const held = (panel.items || []).find((it) => it.id === panel.rtPick) || (panel.items || [])[panel.sel || 0];
+      if (zIn > 0 && full) { if (!panel.rtFocused) { panel.rtFocused = true; focusOn(held); } }
+      else {
+        // (with the cursor, about the cursor: what's under it stays under it, so the pick doesn't wander)
+        const C = panel.cursorOn && panel.cur && panel.cur.dx != null ? panel.cur : null;
+        mapZoom(Math.exp(zIn * (view === '3d' ? 2.2 : 1.4) * dt), C && view !== '3d' ? [C.dx, C.dy] : null, held);
+      }
+    } else { panel.rtFocused = false; panel.rtPick = null; }
     if (mapView() === '3d' && panel.o3) {
       // the 3D view: the keys (WASD, or Shift and the arrows) and the sticks turn the camera round the pick
       const kk2 = (n) => keys.has(n), sh2 = kk2('Shift'), o3 = panel.o3;
@@ -4403,7 +4421,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         centerOn(next);
       } else if (k === 'Enter' && list[panel.sel]) startHold(list[panel.sel], 'key'); // (held a second: the route)
       else if (k === 'Escape' || k === '3') panel = null;
-      else if ((k === 'h' || k === 'Home') && cam && isMw1(session.seed)) { mapGo(focusFor(session.scene.sys.pos, session.scene.sys.id === 'real:sol'), 10); say('The map: back to where you are', 1.2); }
+      else if ((k === 'h' || k === 'Home') && cam && isMw1(session.seed)) { mapGo(focusFor(session.scene.sys.pos, session.scene.sys.id === 'real:sol'), 10, session.scene.sys.id === 'real:sol'); say('The map: back to where you are', 1.2); }
       else if ((k === 'h' || k === 'Home') && cam) { cam.goTo = session.scene.sys.pos.slice(); cam.zTarget = null; cam.distTarget = 10; panel.stepFrom = null; say('The map: back to where you are', 1.2); }
       else if ((k === '+' || k === '=') && cam) { cam.dist = Math.max(3, cam.dist / 1.4); cam.distTarget = null; cam.fly = null; }
       else if ((k === '-' || k === '_') && cam) { cam.dist = Math.min(mapFar(), cam.dist * 1.4); cam.distTarget = null; cam.fly = null; }
@@ -4429,7 +4447,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
       if (k === 'tabNext' || k === 'tabPrev' || k === 'v') {
         // the other view, on the same pick
-        profile.mapView = MAP_VIEWS[(MAP_VIEWS.indexOf(mapView()) + (k === 'tabPrev' ? MAP_VIEWS.length - 1 : 1)) % MAP_VIEWS.length];
+        profile.mapView = MAP_VIEWS[(MAP_VIEWS.indexOf(mapView()) + (k === 'tabPrev' ? MAP_VIEWS.length - 1 : 1)) % MAP_VIEWS.length]; panel.follow = true; // (another view: its camera on the pick)
         panel.wantId = list[panel.sel] ? list[panel.sel].id : null; panel.scroll = null; panel.panY = null;
         sound.play('beep', { k: 0.35 });
         return;
@@ -4671,7 +4689,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel) {
       // the menus' bindings, and a flick of the left stick (not on the system map, where the left stick moves the cursor:
       // a flick there stepped the pick along the chart's tree under it, and the cursor jumped after it)
-      const flick = panel.kind === 'map' && panel.cursorOn ? null : pad.flick;
+      const flick = panel.kind === 'map' ? null : pad.flick;
       const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[flick] : null;
       if (n) onKey(n);
       if (ctap('menu.choose')) onKey('Enter');

@@ -940,11 +940,14 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   const far = Math.max(scene.star.R * 20, ...planets.filter((b) => !wide || b.b.class === 'planet').map((b) => v3.len(b.c)));
   const o3 = ui.o3 || (ui.o3 = { yaw: 0.5, pitch: 0.6, dist: far * 2.4 });
   const dt = Math.max(0, Math.min(0.1, t - (o3.t ?? t))); o3.t = t;
-  const goal = sel ? sel.p : [0, 0, 0];
+  // (a pick by the cursor leaves the camera where it is (ui.follow false), so nothing slides from under it; a step by
+  // the keys or the D-pad, or a zoom in, brings it round to the pick)
+  const goal = ui.follow === false && o3.at ? o3.at : sel ? sel.p : [0, 0, 0];
   if (!o3.at) o3.at = goal.slice();
   const ease = 1 - Math.exp(-dt * 5);
   o3.at = o3.at.map((v, i) => v + (goal[i] - v) * ease);
-  o3.minD = Math.max(sel && sel.b ? sel.R * 2.6 : 400, 40); o3.maxD = wide ? 20000 * AU_KM : far * 6;
+  if (!(ui.follow === false && o3.minD != null)) o3.minD = Math.max(sel && sel.b ? sel.R * 2.6 : 400, 40); // (held while the camera stays put)
+  o3.maxD = wide ? 20000 * AU_KM : far * 6;
   o3.dist = Math.max(o3.minD, Math.min(o3.maxD, o3.dist));
   o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch));
   const cp = Math.cos(o3.pitch), o = [cp * Math.sin(o3.yaw), -cp * Math.cos(o3.yaw), Math.sin(o3.pitch)];

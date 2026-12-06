@@ -32,8 +32,8 @@ export function clampFocus(p) {
 }
 
 /**
- * The grid's height: where the focus is while the map is close in (the focus glides to 1 ly under a picked star, so the
- * star floats 1 ly over the grid), relaxing to the galactic plane (z = 0) as the map zooms out past 1,000 ly.
+ * A height on the map as zoom has it: as it is close in, relaxing to the galactic plane (z = 0) as the map zooms out
+ * past 1,000 ly (the grid's, 1 ly under the picked star close in, and the camera's target, the star itself).
  */
 export const gridPlaneZ = (focusZ, dist) => focusZ * (1 - smoothstep(1000, 3000, dist));
 /**
@@ -54,7 +54,7 @@ export function mapView(cam, size = { w: 320, h: 180 }) {
   const W = size.w, H = size.h, MWd = W - 108;
   // (the camera turns round the focus, a star when one's picked; the grid 1 ly under it; both settling onto the
   // galactic plane zoomed out)
-  const planeZ = gridPlaneZ(cam.focus[2] - gridDrop(cam.focus), cam.dist), center = [cam.focus[0], cam.focus[1], planeZ];
+  const planeZ = gridPlaneZ(cam.focus[2] - (cam.drop ?? gridDrop(cam.focus)), cam.dist), center = [cam.focus[0], cam.focus[1], planeZ]; // (cam.drop: the pick's, 1 or Sol's 0, eased by the pilot; a bare camera, by its distance from Sol)
   const target = [cam.focus[0], cam.focus[1], gridPlaneZ(cam.focus[2], cam.dist)];
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
   const C = target.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
