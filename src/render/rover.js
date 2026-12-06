@@ -51,7 +51,7 @@ export function renderRoverFeed(ctx, m) {
   const facing = ph.name === 'board' || ph.name === 'dock' ? -1 : p.returning ? -1 : 1;
   drawSurfaceScene(ctx, {
     body, sys, t, altitudeKm: 0, yaw: Math.sin(t * 0.07) * 0.05, pitch: -0.03 + bob / 300,
-    walkX: p.x, facing, features: p.features, shipX: 0,
+    walkX: p.x, facing, features: p.features, shipX: 0, sky: m.view && m.view.sky,
   });
   // parked at a site: the traveler, suited, out ahead of the cab
   if (p.site) {

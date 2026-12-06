@@ -259,9 +259,10 @@ function skyPoints(sky, key) {
   let s = skyCache.get(key);
   if (s) return s;
   const dir = (az, el) => [Math.cos(el) * Math.cos(az), Math.cos(el) * Math.sin(az), Math.sin(el)];
-  const stars = sky.stars.map((st) => ({ d: dir(st.az, st.el), c: st.c, a: clamp01(0.25 + (6.2 - st.m) / 5), big: st.m < 1.2 }));
-  const band = [];
-  for (let i = 0; i < 5200; i++) {
+  const stars = sky.stars.map((st) => ({ d: dir(st.az, st.el), c: st.c, a: clamp01(0.25 + (6.2 - st.m) / 5), big: st.m < 1.2, m: st.m }));
+  // the band: in the Milky Way, its points as seen from this system (render/skyband.js); in the old galaxy, along the plane
+  const band = sky.band ? sky.band.points.slice() : [];
+  for (let i = 0; !sky.band && i < 5200; i++) {
     const az = hash(i, 1, 404) * TAU;
     const core = 0.45 + 1.1 * Math.max(0, Math.cos(az - sky.coreAz)) ** 3;
     const g = (hash(i, 2, 404) + hash(i, 3, 404) + hash(i, 4, 404) - 1.5) * 0.16 * (0.7 + 0.5 * core);
@@ -270,9 +271,11 @@ function skyPoints(sky, key) {
     if (n < 0.45) continue;
     band.push({ d: dir(az, el), a: Math.min(0.55, (n - 0.45) * 1.2) * Math.min(1, core), c: hash(i, 5, 404) < 0.2 ? [150, 130, 170] : [128, 120, 148] });
   }
+  // the faint field of distant stars (in the Milky Way, as thick as the galaxy's light round this system)
+  const fieldK = sky.band ? sky.band.field : 1;
   for (let i = 0; i < 900; i++) {
     const az = hash(i, 6, 404) * TAU, el = Math.asin(hash(i, 7, 404) * 2 - 1);
-    band.push({ d: dir(az, el), a: 0.08 + hash(i, 8, 404) * 0.25, c: [200, 200, 220] });
+    band.push({ d: dir(az, el), a: (0.08 + hash(i, 8, 404) * 0.25) * fieldK, c: [200, 200, 220] });
   }
   const nebulae = sky.nebulae.filter((n) => !n.inside).map((n) => ({ d: dir(n.az, n.el), ang: n.ang, c: Array.isArray(n.color) ? n.color : hex(n.color || '#8866aa'), a: 0.35 * n.bright, seed: strHash(n.id) % 1000 }));
   // the constellations (sky.js's asterisms): each a short figure of bright stars, and its name
@@ -425,7 +428,19 @@ export class SpaceRenderer {
         }
       }
     }
-    for (const s of sk.stars) put(s.d, s.c, s.a, s.big);
+    for (const s of sk.stars) {
+      put(s.d, s.c, s.a, s.big);
+      // (the Milky Way's sky: the brightest by how bright they are, a soft halo growing past magnitude 1.2, Sirius's the
+      // biggest of Earth's; a blazing neighbor's capped)
+      if (sk.band && s.m < 1.2) {
+        const z = s.d[0] * f[0] + s.d[1] * f[1] + s.d[2] * f[2];
+        if (z < 0.05) continue;
+        const x = Math.floor(W / 2 + (FOCAL * (s.d[0] * r[0] + s.d[1] * r[1] + s.d[2] * r[2])) / z), y = Math.floor(H / 2 - (FOCAL * (s.d[0] * u[0] + s.d[1] * u[1] + s.d[2] * u[2])) / z);
+        const k = Math.min(1, (1.2 - s.m) / 3) * dim * s.a;
+        for (const [dx, dy] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) this.add(x + dx, y + dy, s.c, 0.22 * k);
+        for (const [dx, dy] of [[2, 0], [-2, 0], [0, 2], [0, -2]]) this.add(x + dx, y + dy, s.c, 0.16 * k);
+      }
+    }
     // a wide companion star: hundreds of AU out in the system's plane, the brightest point in the sky, a small cross of light
     const comp = o.scene.sys.star && o.scene.sys.star.companion;
     if (comp) {

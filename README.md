@@ -1012,6 +1012,22 @@ stars joined by faint lines, its name under it (the Plough Horse, the Harp, the
 Comb...). They're picked by their brightest star, so the same figures turn up
 from system to system nearby, their shapes drifting as you travel.
 
+In the Milky Way (a new career's galaxy) the sky is the galaxy's own, seen from
+wherever you are. The band across it is the galaxy's light summed along each
+line of sight out to its edge, dimmed by the dust in front: a layer thinner
+than the stars', thicker toward the inner galaxy, in clouds, and along the
+arms. From Sol it's brightest toward Sagittarius, where the bulge shows above
+and below a dark rift along the plane, and fainter toward the anticenter; deep
+in the bulge the whole sky shines, and out on the rim the galaxy is a glow over
+one side of a black sky. The real stars are where they are and as bright as
+they look from where you are, at any distance: from Sol, Sirius is the
+brightest, then Canopus, Alpha Centauri, Arcturus and Vega, and Deneb shows
+from 2,600 ly away; from Alpha Centauri the Sun is a first-magnitude star. No
+made-up star near Sol outshines the real bright ones there. A system with a
+frame of its own (Sol's ecliptic) turns its whole sky into it. The band's map
+(`src/render/skyband.js`) takes about 40 ms on arrival and is shared by every
+system within the same 250 ly; the old galaxy's sky is as it was.
+
 The ship's messages (what a button did, what just happened) show in the upper
 left, under where you are, clear of the middle of the view; the flags go on
 below them.

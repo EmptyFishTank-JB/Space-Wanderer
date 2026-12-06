@@ -31,7 +31,7 @@ export function renderEvaFeed(ctx, m) {
   if (near) { yaw *= 0.3; pitch = -0.09; }
   drawSurfaceScene(ctx, {
     body, sys, t, altitudeKm: 0, yaw, pitch: pitch + bob / 400, walkX, facing,
-    features: plan.features, shipX: 0,
+    features: plan.features, shipX: 0, sky: m.view && m.view.sky,
   });
   // heat shimmer on hot worlds: rows slide a little
   if (body.tempK > 420) {
