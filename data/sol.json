@@ -1,0 +1,1835 @@
+{
+ "_comment": "The Solar System's real numbers, in plain units, for the authored Sol (src/space/sol.js turns them into the game's system). Planets: J2000 mean elements from JPL's 'Approximate Positions of the Planets' (a in AU, angles in degrees: L mean longitude, varpi longitude of perihelion, node longitude of the ascending node), to the ecliptic. Small bodies: a, e, i, node, peri (argument of perihelion), M (mean anomaly) near J2000, approximate where not well pinned. Moons: a in km, i to the primary's equator (above 90 is retrograde), period in days. Radii are mean radii in km; masses in Earth masses; rotation in hours (negative is retrograde); tilt in degrees. Rings in km from the primary's center. Belts and clouds in AU.",
+ "epoch": "J2000",
+ "sun": {
+  "id": "sun",
+  "name": "Sun",
+  "cls": "G",
+  "sub": "G2V",
+  "radiusKm": 695700,
+  "massSun": 1.0,
+  "tempK": 5772,
+  "lumSun": 1.0,
+  "rotH": 609.12,
+  "tiltDeg": 7.25
+ },
+ "planets": [
+  {
+   "id": "mercury",
+   "name": "Mercury",
+   "a": 0.38709927,
+   "e": 0.20563593,
+   "i": 7.00497902,
+   "L": 252.2503235,
+   "varpi": 77.45779628,
+   "node": 48.33076593,
+   "radiusKm": 2439.7,
+   "massEarth": 0.0553,
+   "rotH": 1407.6,
+   "tiltDeg": 0.034,
+   "type": "high_metal",
+   "atmosphere": "none",
+   "look": "mercury"
+  },
+  {
+   "id": "venus",
+   "name": "Venus",
+   "a": 0.72333566,
+   "e": 0.00677672,
+   "i": 3.39467605,
+   "L": 181.9790995,
+   "varpi": 131.60246718,
+   "node": 76.67984255,
+   "radiusKm": 6051.8,
+   "massEarth": 0.815,
+   "rotH": -5832.5,
+   "tiltDeg": 177.36,
+   "type": "rocky",
+   "atmosphere": "crushing",
+   "look": "venus"
+  },
+  {
+   "id": "earth",
+   "name": "Earth",
+   "a": 1.00000261,
+   "e": 0.01671123,
+   "i": -1.531e-05,
+   "L": 100.46457166,
+   "varpi": 102.93768193,
+   "node": 0.0,
+   "radiusKm": 6371.0,
+   "massEarth": 1.0,
+   "rotH": 23.9345,
+   "tiltDeg": 23.44,
+   "type": "earth_like",
+   "atmosphere": "thick",
+   "look": "earth"
+  },
+  {
+   "id": "mars",
+   "name": "Mars",
+   "a": 1.52371034,
+   "e": 0.0933941,
+   "i": 1.84969142,
+   "L": -4.55343205,
+   "varpi": -23.94362959,
+   "node": 49.55953891,
+   "radiusKm": 3389.5,
+   "massEarth": 0.107,
+   "rotH": 24.6229,
+   "tiltDeg": 25.19,
+   "type": "rocky",
+   "atmosphere": "thin",
+   "look": "mars"
+  },
+  {
+   "id": "jupiter",
+   "name": "Jupiter",
+   "a": 5.202887,
+   "e": 0.04838624,
+   "i": 1.30439695,
+   "L": 34.39644051,
+   "varpi": 14.72847983,
+   "node": 100.47390909,
+   "radiusKm": 69911,
+   "massEarth": 317.83,
+   "rotH": 9.925,
+   "tiltDeg": 3.13,
+   "type": "gas_giant",
+   "atmosphere": "giant",
+   "look": "jupiter"
+  },
+  {
+   "id": "saturn",
+   "name": "Saturn",
+   "a": 9.53667594,
+   "e": 0.05386179,
+   "i": 2.48599187,
+   "L": 49.95424423,
+   "varpi": 92.59887831,
+   "node": 113.66242448,
+   "radiusKm": 58232,
+   "massEarth": 95.16,
+   "rotH": 10.656,
+   "tiltDeg": 26.73,
+   "type": "gas_giant",
+   "atmosphere": "giant",
+   "look": "saturn"
+  },
+  {
+   "id": "uranus",
+   "name": "Uranus",
+   "a": 19.18916464,
+   "e": 0.04725744,
+   "i": 0.77263783,
+   "L": 313.23810451,
+   "varpi": 170.9542763,
+   "node": 74.01692503,
+   "radiusKm": 25362,
+   "massEarth": 14.54,
+   "rotH": -17.24,
+   "tiltDeg": 97.77,
+   "type": "ice_giant",
+   "atmosphere": "giant",
+   "look": "uranus"
+  },
+  {
+   "id": "neptune",
+   "name": "Neptune",
+   "a": 30.06992276,
+   "e": 0.00859048,
+   "i": 1.77004347,
+   "L": -55.12002969,
+   "varpi": 44.96476227,
+   "node": 131.78422574,
+   "radiusKm": 24622,
+   "massEarth": 17.15,
+   "rotH": 16.11,
+   "tiltDeg": 28.32,
+   "type": "ice_giant",
+   "atmosphere": "giant",
+   "look": "neptune"
+  }
+ ],
+ "small": [
+  {
+   "id": "ceres",
+   "name": "Ceres",
+   "a": 2.7675,
+   "e": 0.0758,
+   "i": 10.59,
+   "node": 80.31,
+   "peri": 73.6,
+   "M": 95.99,
+   "radiusKm": 469.7,
+   "massEarth": 0.000157,
+   "rotH": 9.074,
+   "tiltDeg": 4.0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "ceres",
+   "dwarf": true
+  },
+  {
+   "id": "vesta",
+   "name": "Vesta",
+   "a": 2.3615,
+   "e": 0.0887,
+   "i": 7.142,
+   "node": 103.81,
+   "peri": 151.2,
+   "M": 205.55,
+   "radiusKm": 262.7,
+   "massEarth": 4.34e-05,
+   "rotH": 5.342,
+   "tiltDeg": 29.0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "vesta"
+  },
+  {
+   "id": "pallas",
+   "name": "Pallas",
+   "a": 2.773,
+   "e": 0.2302,
+   "i": 34.84,
+   "node": 172.92,
+   "peri": 310.87,
+   "M": 34.84,
+   "radiusKm": 256.0,
+   "massEarth": 3.43e-05,
+   "rotH": 7.813,
+   "tiltDeg": 84.0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid"
+  },
+  {
+   "id": "hygiea",
+   "name": "Hygiea",
+   "a": 3.1393,
+   "e": 0.1125,
+   "i": 3.83,
+   "node": 283.2,
+   "peri": 312.32,
+   "M": 152.18,
+   "radiusKm": 216.0,
+   "massEarth": 1.46e-05,
+   "rotH": 13.83,
+   "tiltDeg": 60.0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid"
+  },
+  {
+   "id": "juno",
+   "name": "Juno",
+   "a": 2.669,
+   "e": 0.2562,
+   "i": 12.99,
+   "node": 169.85,
+   "peri": 248.41,
+   "M": 33.08,
+   "radiusKm": 123.0,
+   "massEarth": 4.5e-06,
+   "rotH": 7.21,
+   "tiltDeg": 50.0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid"
+  },
+  {
+   "id": "psyche",
+   "name": "Psyche",
+   "a": 2.924,
+   "e": 0.134,
+   "i": 3.1,
+   "node": 150.03,
+   "peri": 229.46,
+   "M": 48.23,
+   "radiusKm": 111.0,
+   "massEarth": 3.8e-06,
+   "rotH": 4.196,
+   "tiltDeg": 95.0,
+   "type": "metal_rich",
+   "atmosphere": "none",
+   "look": "asteroid"
+  },
+  {
+   "id": "eros",
+   "name": "433 Eros",
+   "a": 1.4579,
+   "e": 0.2229,
+   "i": 10.83,
+   "node": 304.3,
+   "peri": 178.88,
+   "M": 190.0,
+   "radiusKm": 8.4,
+   "massEarth": 1.1e-09,
+   "rotH": 5.27,
+   "tiltDeg": 89.0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid",
+   "group": "near-earth"
+  },
+  {
+   "id": "apophis",
+   "name": "99942 Apophis",
+   "a": 0.9224,
+   "e": 0.1914,
+   "i": 3.34,
+   "node": 204.06,
+   "peri": 126.67,
+   "M": 180.0,
+   "radiusKm": 0.17,
+   "massEarth": 1e-11,
+   "rotH": 30.56,
+   "tiltDeg": 0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid",
+   "group": "near-earth"
+  },
+  {
+   "id": "bennu",
+   "name": "101955 Bennu",
+   "a": 1.1264,
+   "e": 0.2037,
+   "i": 6.035,
+   "node": 2.06,
+   "peri": 66.22,
+   "M": 101.7,
+   "radiusKm": 0.245,
+   "massEarth": 1.3e-11,
+   "rotH": 4.296,
+   "tiltDeg": 178,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid",
+   "group": "near-earth"
+  },
+  {
+   "id": "ryugu",
+   "name": "162173 Ryugu",
+   "a": 1.1896,
+   "e": 0.1902,
+   "i": 5.88,
+   "node": 251.62,
+   "peri": 211.43,
+   "M": 20.0,
+   "radiusKm": 0.45,
+   "massEarth": 7.5e-11,
+   "rotH": 7.63,
+   "tiltDeg": 172,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid",
+   "group": "near-earth"
+  },
+  {
+   "id": "hektor",
+   "name": "624 Hektor",
+   "a": 5.234,
+   "e": 0.0236,
+   "i": 18.17,
+   "node": 342.8,
+   "peri": 185.0,
+   "M": 60.0,
+   "radiusKm": 112.5,
+   "massEarth": 1.3e-06,
+   "rotH": 6.92,
+   "tiltDeg": 0,
+   "type": "rocky",
+   "atmosphere": "none",
+   "look": "asteroid",
+   "group": "trojan-l4"
+  },
+  {
+   "id": "patroclus",
+   "name": "617 Patroclus",
+   "a": 5.215,
+   "e": 0.1386,
+   "i": 22.05,
+   "node": 44.4,
+   "peri": 307.7,
+   "M": 300.0,
+   "radiusKm": 70.0,
+   "massEarth": 2.3e-07,
+   "rotH": 102.8,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "asteroid",
+   "group": "trojan-l5"
+  },
+  {
+   "id": "chiron",
+   "name": "2060 Chiron",
+   "a": 13.71,
+   "e": 0.379,
+   "i": 6.93,
+   "node": 209.2,
+   "peri": 339.3,
+   "M": 137.0,
+   "radiusKm": 108.0,
+   "massEarth": 7e-07,
+   "rotH": 5.918,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "icy",
+   "group": "centaur"
+  },
+  {
+   "id": "chariklo",
+   "name": "10199 Chariklo",
+   "a": 15.82,
+   "e": 0.171,
+   "i": 23.4,
+   "node": 300.4,
+   "peri": 242.0,
+   "M": 42.0,
+   "radiusKm": 124.0,
+   "massEarth": 1e-06,
+   "rotH": 7.004,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "icy",
+   "group": "centaur",
+   "rings": [
+    {
+     "name": "2013C1R",
+     "innerKm": 386,
+     "outerKm": 393
+    },
+    {
+     "name": "2013C2R",
+     "innerKm": 403,
+     "outerKm": 405
+    }
+   ]
+  },
+  {
+   "id": "pluto",
+   "name": "Pluto",
+   "a": 39.482,
+   "e": 0.2488,
+   "i": 17.16,
+   "node": 110.3,
+   "peri": 113.83,
+   "M": 14.53,
+   "radiusKm": 1188.3,
+   "massEarth": 0.00218,
+   "rotH": -153.29,
+   "tiltDeg": 122.53,
+   "type": "icy",
+   "atmosphere": "thin",
+   "look": "pluto",
+   "dwarf": true,
+   "group": "kuiper"
+  },
+  {
+   "id": "orcus",
+   "name": "Orcus",
+   "a": 39.42,
+   "e": 0.226,
+   "i": 20.59,
+   "node": 268.7,
+   "peri": 72.3,
+   "M": 181.7,
+   "radiusKm": 455.0,
+   "massEarth": 0.0001,
+   "rotH": 13.19,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "icy",
+   "group": "kuiper"
+  },
+  {
+   "id": "haumea",
+   "name": "Haumea",
+   "a": 43.22,
+   "e": 0.191,
+   "i": 28.2,
+   "node": 122.2,
+   "peri": 239.0,
+   "M": 218.2,
+   "radiusKm": 780.0,
+   "axesKm": [
+    1050,
+    840,
+    537
+   ],
+   "massEarth": 0.00067,
+   "rotH": 3.915,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "haumea",
+   "dwarf": true,
+   "group": "kuiper",
+   "rings": [
+    {
+     "name": "Haumea ring",
+     "innerKm": 2252,
+     "outerKm": 2322
+    }
+   ]
+  },
+  {
+   "id": "quaoar",
+   "name": "Quaoar",
+   "a": 43.69,
+   "e": 0.04,
+   "i": 7.99,
+   "node": 188.8,
+   "peri": 147.5,
+   "M": 301.1,
+   "radiusKm": 555.0,
+   "massEarth": 0.00023,
+   "rotH": 17.68,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "icy",
+   "group": "kuiper",
+   "rings": [
+    {
+     "name": "Q1R",
+     "innerKm": 4030,
+     "outerKm": 4140
+    },
+    {
+     "name": "Q2R",
+     "innerKm": 2510,
+     "outerKm": 2530
+    }
+   ]
+  },
+  {
+   "id": "makemake",
+   "name": "Makemake",
+   "a": 45.43,
+   "e": 0.161,
+   "i": 28.98,
+   "node": 79.6,
+   "peri": 294.8,
+   "M": 165.5,
+   "radiusKm": 715.0,
+   "massEarth": 0.00052,
+   "rotH": 22.83,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "makemake",
+   "dwarf": true,
+   "group": "kuiper"
+  },
+  {
+   "id": "salacia",
+   "name": "Salacia",
+   "a": 42.18,
+   "e": 0.106,
+   "i": 23.9,
+   "node": 280.0,
+   "peri": 309.0,
+   "M": 126.0,
+   "radiusKm": 423.0,
+   "massEarth": 8e-05,
+   "rotH": 6.1,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "icy",
+   "group": "kuiper"
+  },
+  {
+   "id": "gonggong",
+   "name": "Gonggong",
+   "a": 67.38,
+   "e": 0.5,
+   "i": 30.87,
+   "node": 336.8,
+   "peri": 206.6,
+   "M": 106.9,
+   "radiusKm": 615.0,
+   "massEarth": 0.0003,
+   "rotH": 22.4,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "gonggong",
+   "dwarf": true,
+   "group": "scattered"
+  },
+  {
+   "id": "eris",
+   "name": "Eris",
+   "a": 67.86,
+   "e": 0.4361,
+   "i": 44.04,
+   "node": 35.95,
+   "peri": 151.64,
+   "M": 205.99,
+   "radiusKm": 1163.0,
+   "massEarth": 0.0028,
+   "rotH": 378.9,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "eris",
+   "dwarf": true,
+   "group": "scattered"
+  },
+  {
+   "id": "sedna",
+   "name": "Sedna",
+   "a": 506.0,
+   "e": 0.855,
+   "i": 11.93,
+   "node": 144.25,
+   "peri": 311.3,
+   "M": 358.1,
+   "radiusKm": 500.0,
+   "massEarth": 0.0002,
+   "rotH": 10.27,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "sedna",
+   "group": "detached"
+  },
+  {
+   "id": "halley",
+   "name": "1P/Halley",
+   "a": 17.83,
+   "e": 0.96714,
+   "i": 162.26,
+   "node": 58.42,
+   "peri": 111.33,
+   "M": 38.38,
+   "radiusKm": 5.5,
+   "massEarth": 3.7e-11,
+   "rotH": 52.8,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "comet",
+   "group": "comet"
+  },
+  {
+   "id": "hale-bopp",
+   "name": "C/1995 O1 Hale-Bopp",
+   "a": 186.0,
+   "e": 0.9951,
+   "i": 89.43,
+   "node": 282.47,
+   "peri": 130.59,
+   "M": 0.5,
+   "radiusKm": 30.0,
+   "massEarth": 2e-09,
+   "rotH": 11.35,
+   "tiltDeg": 0,
+   "type": "icy",
+   "atmosphere": "none",
+   "look": "comet",
+   "group": "comet"
+  }
+ ],
+ "moons": [
+  {
+   "parent": "earth",
+   "id": "moon",
+   "name": "Moon",
+   "aKm": 384400,
+   "e": 0.0549,
+   "i": 5.145,
+   "periodD": 27.3217,
+   "radiusKm": 1737.4,
+   "massEarth": 0.0123,
+   "type": "rocky",
+   "look": "moon"
+  },
+  {
+   "parent": "mars",
+   "id": "phobos",
+   "name": "Phobos",
+   "aKm": 9376,
+   "e": 0.0151,
+   "i": 1.09,
+   "periodD": 0.31891,
+   "radiusKm": 11.27,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "mars",
+   "id": "deimos",
+   "name": "Deimos",
+   "aKm": 23463,
+   "e": 0.00033,
+   "i": 0.93,
+   "periodD": 1.26244,
+   "radiusKm": 6.2,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "metis",
+   "name": "Metis",
+   "aKm": 128000,
+   "e": 0.0002,
+   "i": 0.06,
+   "periodD": 0.2948,
+   "radiusKm": 21.5,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "adrastea",
+   "name": "Adrastea",
+   "aKm": 129000,
+   "e": 0.0015,
+   "i": 0.03,
+   "periodD": 0.2983,
+   "radiusKm": 8.2,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "amalthea",
+   "name": "Amalthea",
+   "aKm": 181366,
+   "e": 0.0032,
+   "i": 0.374,
+   "periodD": 0.4982,
+   "radiusKm": 83.5,
+   "type": "rocky",
+   "look": "amalthea"
+  },
+  {
+   "parent": "jupiter",
+   "id": "thebe",
+   "name": "Thebe",
+   "aKm": 221889,
+   "e": 0.0175,
+   "i": 1.076,
+   "periodD": 0.6745,
+   "radiusKm": 49.3,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "io",
+   "name": "Io",
+   "aKm": 421700,
+   "e": 0.0041,
+   "i": 0.05,
+   "periodD": 1.769138,
+   "radiusKm": 1821.6,
+   "massEarth": 0.015,
+   "type": "rocky",
+   "look": "io"
+  },
+  {
+   "parent": "jupiter",
+   "id": "europa",
+   "name": "Europa",
+   "aKm": 671034,
+   "e": 0.0094,
+   "i": 0.471,
+   "periodD": 3.551181,
+   "radiusKm": 1560.8,
+   "massEarth": 0.008,
+   "type": "icy",
+   "look": "europa"
+  },
+  {
+   "parent": "jupiter",
+   "id": "ganymede",
+   "name": "Ganymede",
+   "aKm": 1070412,
+   "e": 0.0011,
+   "i": 0.204,
+   "periodD": 7.154553,
+   "radiusKm": 2634.1,
+   "massEarth": 0.025,
+   "type": "icy",
+   "look": "ganymede"
+  },
+  {
+   "parent": "jupiter",
+   "id": "callisto",
+   "name": "Callisto",
+   "aKm": 1882709,
+   "e": 0.0074,
+   "i": 0.205,
+   "periodD": 16.689018,
+   "radiusKm": 2410.3,
+   "massEarth": 0.018,
+   "type": "icy",
+   "look": "callisto"
+  },
+  {
+   "parent": "jupiter",
+   "id": "himalia",
+   "name": "Himalia",
+   "aKm": 11461000,
+   "e": 0.162,
+   "i": 27.5,
+   "periodD": 250.56,
+   "radiusKm": 69.8,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "elara",
+   "name": "Elara",
+   "aKm": 11741000,
+   "e": 0.217,
+   "i": 26.6,
+   "periodD": 259.64,
+   "radiusKm": 43.0,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "pasiphae",
+   "name": "Pasiphae",
+   "aKm": 23624000,
+   "e": 0.409,
+   "i": 151.4,
+   "periodD": -743.6,
+   "radiusKm": 30.0,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "carme",
+   "name": "Carme",
+   "aKm": 23404000,
+   "e": 0.253,
+   "i": 164.9,
+   "periodD": -734.2,
+   "radiusKm": 23.0,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "jupiter",
+   "id": "ananke",
+   "name": "Ananke",
+   "aKm": 21276000,
+   "e": 0.244,
+   "i": 148.9,
+   "periodD": -629.8,
+   "radiusKm": 14.5,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "pan",
+   "name": "Pan",
+   "aKm": 133584,
+   "e": 3.5e-05,
+   "i": 0.0,
+   "periodD": 0.575,
+   "radiusKm": 14.1,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "daphnis",
+   "name": "Daphnis",
+   "aKm": 136505,
+   "e": 3.31e-05,
+   "i": 0.0036,
+   "periodD": 0.594,
+   "radiusKm": 3.8,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "atlas",
+   "name": "Atlas",
+   "aKm": 137670,
+   "e": 0.0012,
+   "i": 0.003,
+   "periodD": 0.6019,
+   "radiusKm": 15.1,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "prometheus",
+   "name": "Prometheus",
+   "aKm": 139380,
+   "e": 0.0022,
+   "i": 0.008,
+   "periodD": 0.613,
+   "radiusKm": 43.1,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "pandora",
+   "name": "Pandora",
+   "aKm": 141720,
+   "e": 0.0042,
+   "i": 0.05,
+   "periodD": 0.6285,
+   "radiusKm": 40.7,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "epimetheus",
+   "name": "Epimetheus",
+   "aKm": 151422,
+   "e": 0.0098,
+   "i": 0.335,
+   "periodD": 0.6942,
+   "radiusKm": 58.1,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "janus",
+   "name": "Janus",
+   "aKm": 151472,
+   "e": 0.0068,
+   "i": 0.165,
+   "periodD": 0.6945,
+   "radiusKm": 89.5,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "saturn",
+   "id": "mimas",
+   "name": "Mimas",
+   "aKm": 185539,
+   "e": 0.0196,
+   "i": 1.574,
+   "periodD": 0.942422,
+   "radiusKm": 198.2,
+   "type": "icy",
+   "look": "mimas"
+  },
+  {
+   "parent": "saturn",
+   "id": "enceladus",
+   "name": "Enceladus",
+   "aKm": 237948,
+   "e": 0.0047,
+   "i": 0.009,
+   "periodD": 1.370218,
+   "radiusKm": 252.1,
+   "type": "icy",
+   "look": "enceladus"
+  },
+  {
+   "parent": "saturn",
+   "id": "tethys",
+   "name": "Tethys",
+   "aKm": 294619,
+   "e": 0.0001,
+   "i": 1.12,
+   "periodD": 1.887802,
+   "radiusKm": 531.1,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "saturn",
+   "id": "telesto",
+   "name": "Telesto",
+   "aKm": 294619,
+   "e": 0.0,
+   "i": 1.18,
+   "periodD": 1.887802,
+   "radiusKm": 12.4,
+   "type": "icy",
+   "look": "asteroid",
+   "note": "leads Tethys by 60°",
+   "lead": 60,
+   "coorbital": "tethys"
+  },
+  {
+   "parent": "saturn",
+   "id": "calypso",
+   "name": "Calypso",
+   "aKm": 294619,
+   "e": 0.0,
+   "i": 1.47,
+   "periodD": 1.887802,
+   "radiusKm": 10.7,
+   "type": "icy",
+   "look": "asteroid",
+   "note": "trails Tethys by 60°",
+   "lead": -60,
+   "coorbital": "tethys"
+  },
+  {
+   "parent": "saturn",
+   "id": "dione",
+   "name": "Dione",
+   "aKm": 377396,
+   "e": 0.0022,
+   "i": 0.019,
+   "periodD": 2.736915,
+   "radiusKm": 561.4,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "saturn",
+   "id": "helene",
+   "name": "Helene",
+   "aKm": 377396,
+   "e": 0.0071,
+   "i": 0.199,
+   "periodD": 2.736915,
+   "radiusKm": 18.0,
+   "type": "icy",
+   "look": "asteroid",
+   "lead": 60,
+   "coorbital": "dione"
+  },
+  {
+   "parent": "saturn",
+   "id": "rhea",
+   "name": "Rhea",
+   "aKm": 527108,
+   "e": 0.0013,
+   "i": 0.345,
+   "periodD": 4.518212,
+   "radiusKm": 763.8,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "saturn",
+   "id": "titan",
+   "name": "Titan",
+   "aKm": 1221870,
+   "e": 0.0288,
+   "i": 0.34854,
+   "periodD": 15.945,
+   "radiusKm": 2574.7,
+   "massEarth": 0.0225,
+   "type": "icy",
+   "atmosphere": "thick",
+   "look": "titan"
+  },
+  {
+   "parent": "saturn",
+   "id": "hyperion",
+   "name": "Hyperion",
+   "aKm": 1481010,
+   "e": 0.123,
+   "i": 0.43,
+   "periodD": 21.276,
+   "radiusKm": 135.0,
+   "type": "icy",
+   "look": "hyperion",
+   "rotH": 0
+  },
+  {
+   "parent": "saturn",
+   "id": "iapetus",
+   "name": "Iapetus",
+   "aKm": 3560820,
+   "e": 0.0286,
+   "i": 15.47,
+   "periodD": 79.3215,
+   "radiusKm": 734.5,
+   "type": "icy",
+   "look": "iapetus"
+  },
+  {
+   "parent": "saturn",
+   "id": "phoebe",
+   "name": "Phoebe",
+   "aKm": 12960000,
+   "e": 0.1562,
+   "i": 175.3,
+   "periodD": -550.31,
+   "radiusKm": 106.5,
+   "type": "rocky",
+   "look": "asteroid",
+   "rotH": 9.274
+  },
+  {
+   "parent": "uranus",
+   "id": "cordelia",
+   "name": "Cordelia",
+   "aKm": 49770,
+   "e": 0.00026,
+   "i": 0.08,
+   "periodD": 0.335,
+   "radiusKm": 20.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "uranus",
+   "id": "ophelia",
+   "name": "Ophelia",
+   "aKm": 53790,
+   "e": 0.0099,
+   "i": 0.1,
+   "periodD": 0.376,
+   "radiusKm": 21.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "uranus",
+   "id": "puck",
+   "name": "Puck",
+   "aKm": 86004,
+   "e": 0.00012,
+   "i": 0.32,
+   "periodD": 0.7618,
+   "radiusKm": 81.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "uranus",
+   "id": "miranda",
+   "name": "Miranda",
+   "aKm": 129390,
+   "e": 0.0013,
+   "i": 4.232,
+   "periodD": 1.413479,
+   "radiusKm": 235.8,
+   "type": "icy",
+   "look": "miranda"
+  },
+  {
+   "parent": "uranus",
+   "id": "ariel",
+   "name": "Ariel",
+   "aKm": 191020,
+   "e": 0.0012,
+   "i": 0.26,
+   "periodD": 2.520379,
+   "radiusKm": 578.9,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "uranus",
+   "id": "umbriel",
+   "name": "Umbriel",
+   "aKm": 266000,
+   "e": 0.0039,
+   "i": 0.128,
+   "periodD": 4.144177,
+   "radiusKm": 584.7,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "uranus",
+   "id": "titania",
+   "name": "Titania",
+   "aKm": 435910,
+   "e": 0.0011,
+   "i": 0.34,
+   "periodD": 8.705872,
+   "radiusKm": 788.9,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "uranus",
+   "id": "oberon",
+   "name": "Oberon",
+   "aKm": 583520,
+   "e": 0.0014,
+   "i": 0.058,
+   "periodD": 13.463239,
+   "radiusKm": 761.4,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "uranus",
+   "id": "sycorax",
+   "name": "Sycorax",
+   "aKm": 12179000,
+   "e": 0.522,
+   "i": 159.4,
+   "periodD": -1288.3,
+   "radiusKm": 75.0,
+   "type": "rocky",
+   "look": "asteroid"
+  },
+  {
+   "parent": "neptune",
+   "id": "naiad",
+   "name": "Naiad",
+   "aKm": 48227,
+   "e": 0.0003,
+   "i": 4.75,
+   "periodD": 0.2944,
+   "radiusKm": 33.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "neptune",
+   "id": "galatea",
+   "name": "Galatea",
+   "aKm": 61953,
+   "e": 2e-05,
+   "i": 0.05,
+   "periodD": 0.4287,
+   "radiusKm": 88.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "neptune",
+   "id": "larissa",
+   "name": "Larissa",
+   "aKm": 73548,
+   "e": 0.0014,
+   "i": 0.2,
+   "periodD": 0.5547,
+   "radiusKm": 97.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "neptune",
+   "id": "proteus",
+   "name": "Proteus",
+   "aKm": 117647,
+   "e": 0.0005,
+   "i": 0.075,
+   "periodD": 1.1223,
+   "radiusKm": 210.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "neptune",
+   "id": "triton",
+   "name": "Triton",
+   "aKm": 354759,
+   "e": 1.6e-05,
+   "i": 156.885,
+   "periodD": -5.876854,
+   "radiusKm": 1353.4,
+   "massEarth": 0.00359,
+   "type": "icy",
+   "atmosphere": "thin",
+   "look": "triton"
+  },
+  {
+   "parent": "neptune",
+   "id": "nereid",
+   "name": "Nereid",
+   "aKm": 5513818,
+   "e": 0.7507,
+   "i": 7.09,
+   "periodD": 360.13,
+   "radiusKm": 170.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "pluto",
+   "id": "charon",
+   "name": "Charon",
+   "aKm": 19591,
+   "e": 0.0002,
+   "i": 0.08,
+   "periodD": 6.3872,
+   "radiusKm": 606.0,
+   "massEarth": 0.000254,
+   "type": "icy",
+   "look": "charon"
+  },
+  {
+   "parent": "pluto",
+   "id": "styx",
+   "name": "Styx",
+   "aKm": 42656,
+   "e": 0.0058,
+   "i": 0.81,
+   "periodD": 20.16,
+   "radiusKm": 5.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "pluto",
+   "id": "nix",
+   "name": "Nix",
+   "aKm": 48694,
+   "e": 0.002,
+   "i": 0.133,
+   "periodD": 24.85,
+   "radiusKm": 24.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "pluto",
+   "id": "kerberos",
+   "name": "Kerberos",
+   "aKm": 57783,
+   "e": 0.0033,
+   "i": 0.389,
+   "periodD": 32.17,
+   "radiusKm": 7.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "pluto",
+   "id": "hydra",
+   "name": "Hydra",
+   "aKm": 64738,
+   "e": 0.0059,
+   "i": 0.242,
+   "periodD": 38.2,
+   "radiusKm": 25.0,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "eris",
+   "id": "dysnomia",
+   "name": "Dysnomia",
+   "aKm": 37273,
+   "e": 0.0062,
+   "i": 78.3,
+   "periodD": 15.786,
+   "radiusKm": 307.0,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "haumea",
+   "id": "hiiaka",
+   "name": "Hi'iaka",
+   "aKm": 49880,
+   "e": 0.0513,
+   "i": 126.36,
+   "periodD": 49.12,
+   "radiusKm": 160.0,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "haumea",
+   "id": "namaka",
+   "name": "Namaka",
+   "aKm": 25657,
+   "e": 0.249,
+   "i": 113.01,
+   "periodD": 18.28,
+   "radiusKm": 85.0,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "makemake",
+   "id": "mk2",
+   "name": "S/2015 (136472) 1",
+   "aKm": 22250,
+   "e": 0.0,
+   "i": 83.0,
+   "periodD": 12.4,
+   "radiusKm": 87.5,
+   "type": "icy",
+   "look": "asteroid"
+  },
+  {
+   "parent": "gonggong",
+   "id": "xiangliu",
+   "name": "Xiangliu",
+   "aKm": 24021,
+   "e": 0.29,
+   "i": 83.0,
+   "periodD": 25.22,
+   "radiusKm": 50.0,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "quaoar",
+   "id": "weywot",
+   "name": "Weywot",
+   "aKm": 13289,
+   "e": 0.056,
+   "i": 15.0,
+   "periodD": 12.43,
+   "radiusKm": 85.0,
+   "type": "icy",
+   "look": "icy"
+  },
+  {
+   "parent": "orcus",
+   "id": "vanth",
+   "name": "Vanth",
+   "aKm": 9000,
+   "e": 0.007,
+   "i": 105.0,
+   "periodD": 9.54,
+   "radiusKm": 221.0,
+   "type": "icy",
+   "look": "icy"
+  }
+ ],
+ "rings": {
+  "jupiter": [
+   {
+    "name": "Halo ring",
+    "innerKm": 89400,
+    "outerKm": 123000,
+    "density": 0.05,
+    "tint": [
+     170,
+     140,
+     120
+    ]
+   },
+   {
+    "name": "Main ring",
+    "innerKm": 123000,
+    "outerKm": 128940,
+    "density": 0.15,
+    "tint": [
+     180,
+     150,
+     125
+    ]
+   },
+   {
+    "name": "Amalthea gossamer ring",
+    "innerKm": 128940,
+    "outerKm": 181350,
+    "density": 0.02,
+    "tint": [
+     160,
+     140,
+     120
+    ]
+   },
+   {
+    "name": "Thebe gossamer ring",
+    "innerKm": 181350,
+    "outerKm": 225900,
+    "density": 0.015,
+    "tint": [
+     160,
+     140,
+     120
+    ]
+   }
+  ],
+  "saturn": [
+   {
+    "name": "D ring",
+    "innerKm": 66900,
+    "outerKm": 74510,
+    "density": 0.06,
+    "tint": [
+     190,
+     175,
+     150
+    ]
+   },
+   {
+    "name": "C ring",
+    "innerKm": 74658,
+    "outerKm": 92000,
+    "density": 0.35,
+    "tint": [
+     175,
+     160,
+     140
+    ]
+   },
+   {
+    "name": "B ring",
+    "innerKm": 92000,
+    "outerKm": 117580,
+    "density": 1.0,
+    "tint": [
+     226,
+     210,
+     178
+    ]
+   },
+   {
+    "name": "Cassini Division",
+    "innerKm": 117580,
+    "outerKm": 122170,
+    "density": 0.12,
+    "tint": [
+     150,
+     140,
+     125
+    ]
+   },
+   {
+    "name": "A ring",
+    "innerKm": 122170,
+    "outerKm": 136775,
+    "density": 0.75,
+    "tint": [
+     214,
+     200,
+     172
+    ],
+    "gaps": [
+     {
+      "name": "Encke Gap",
+      "innerKm": 133423,
+      "outerKm": 133745
+     },
+     {
+      "name": "Keeler Gap",
+      "innerKm": 136505,
+      "outerKm": 136547
+     }
+    ]
+   },
+   {
+    "name": "F ring",
+    "innerKm": 140180,
+    "outerKm": 140680,
+    "density": 0.5,
+    "tint": [
+     220,
+     210,
+     190
+    ]
+   },
+   {
+    "name": "G ring",
+    "innerKm": 166000,
+    "outerKm": 175000,
+    "density": 0.03,
+    "tint": [
+     190,
+     180,
+     165
+    ]
+   },
+   {
+    "name": "E ring",
+    "innerKm": 180000,
+    "outerKm": 480000,
+    "density": 0.01,
+    "tint": [
+     200,
+     215,
+     235
+    ]
+   }
+  ],
+  "uranus": [
+   {
+    "name": "6 ring",
+    "innerKm": 41837,
+    "outerKm": 41839,
+    "density": 0.3,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "5 ring",
+    "innerKm": 42234,
+    "outerKm": 42236,
+    "density": 0.4,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "4 ring",
+    "innerKm": 42571,
+    "outerKm": 42573,
+    "density": 0.4,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "Alpha ring",
+    "innerKm": 44718,
+    "outerKm": 44728,
+    "density": 0.4,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "Beta ring",
+    "innerKm": 45661,
+    "outerKm": 45672,
+    "density": 0.4,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "Eta ring",
+    "innerKm": 47176,
+    "outerKm": 47178,
+    "density": 0.3,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "Gamma ring",
+    "innerKm": 47627,
+    "outerKm": 47631,
+    "density": 0.6,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "Delta ring",
+    "innerKm": 48300,
+    "outerKm": 48307,
+    "density": 0.5,
+    "tint": [
+     110,
+     110,
+     115
+    ]
+   },
+   {
+    "name": "Epsilon ring",
+    "innerKm": 51149,
+    "outerKm": 51207,
+    "density": 0.9,
+    "tint": [
+     120,
+     120,
+     125
+    ]
+   },
+   {
+    "name": "Nu ring",
+    "innerKm": 66100,
+    "outerKm": 69900,
+    "density": 0.01,
+    "tint": [
+     160,
+     120,
+     110
+    ]
+   },
+   {
+    "name": "Mu ring",
+    "innerKm": 86000,
+    "outerKm": 103000,
+    "density": 0.01,
+    "tint": [
+     150,
+     175,
+     225
+    ]
+   }
+  ],
+  "neptune": [
+   {
+    "name": "Galle ring",
+    "innerKm": 40900,
+    "outerKm": 42900,
+    "density": 0.02,
+    "tint": [
+     150,
+     140,
+     140
+    ]
+   },
+   {
+    "name": "Le Verrier ring",
+    "innerKm": 53150,
+    "outerKm": 53250,
+    "density": 0.2,
+    "tint": [
+     150,
+     140,
+     140
+    ]
+   },
+   {
+    "name": "Lassell ring",
+    "innerKm": 53200,
+    "outerKm": 57200,
+    "density": 0.02,
+    "tint": [
+     150,
+     140,
+     140
+    ]
+   },
+   {
+    "name": "Arago ring",
+    "innerKm": 57150,
+    "outerKm": 57250,
+    "density": 0.05,
+    "tint": [
+     150,
+     140,
+     140
+    ]
+   },
+   {
+    "name": "Adams ring",
+    "innerKm": 62907,
+    "outerKm": 62957,
+    "density": 0.25,
+    "tint": [
+     150,
+     140,
+     140
+    ],
+    "arcs": [
+     "Courage",
+     "Liberté",
+     "Egalité",
+     "Fraternité"
+    ]
+   }
+  ]
+ },
+ "belts": [
+  {
+   "id": "main-belt",
+   "name": "Main asteroid belt",
+   "innerAU": 2.06,
+   "outerAU": 3.27,
+   "incl": 8,
+   "ice": false,
+   "kind": "belt",
+   "gaps": [
+    {
+     "name": "Kirkwood 3:1",
+     "au": 2.502
+    },
+    {
+     "name": "Kirkwood 5:2",
+     "au": 2.825
+    },
+    {
+     "name": "Kirkwood 7:3",
+     "au": 2.958
+    },
+    {
+     "name": "Kirkwood 2:1",
+     "au": 3.279
+    }
+   ],
+   "note": "about a million bodies over 1 km; Ceres a third of its mass"
+  },
+  {
+   "id": "hildas",
+   "name": "Hilda asteroids",
+   "innerAU": 3.7,
+   "outerAU": 4.2,
+   "incl": 8,
+   "ice": false,
+   "kind": "hildas",
+   "resonance": "3:2 with Jupiter",
+   "note": "a triangle with corners at Jupiter's L3, L4 and L5"
+  },
+  {
+   "id": "trojans-l4",
+   "name": "Jupiter's Greek camp (L4 Trojans)",
+   "host": "jupiter",
+   "lead": 60,
+   "spreadDeg": 26,
+   "incl": 12,
+   "ice": true,
+   "kind": "trojans"
+  },
+  {
+   "id": "trojans-l5",
+   "name": "Jupiter's Trojan camp (L5 Trojans)",
+   "host": "jupiter",
+   "lead": -60,
+   "spreadDeg": 26,
+   "incl": 12,
+   "ice": true,
+   "kind": "trojans"
+  },
+  {
+   "id": "kuiper-belt",
+   "name": "Kuiper belt",
+   "innerAU": 30,
+   "outerAU": 50,
+   "incl": 10,
+   "ice": true,
+   "kind": "belt",
+   "note": "the classical belt 42 to 48 AU; plutinos at 39.4 AU in 3:2 with Neptune"
+  },
+  {
+   "id": "scattered-disc",
+   "name": "Scattered disc",
+   "innerAU": 50,
+   "outerAU": 1000,
+   "incl": 30,
+   "ice": true,
+   "kind": "disc",
+   "note": "eccentric orbits flung out by Neptune; perihelia near 30 to 40 AU"
+  },
+  {
+   "id": "oort-cloud",
+   "name": "Oort cloud",
+   "innerAU": 2000,
+   "outerAU": 100000,
+   "incl": 90,
+   "ice": true,
+   "kind": "cloud",
+   "note": "hypothetical: an inner Hills cloud from about 2,000 to 20,000 AU and a spherical outer cloud to about 100,000 AU (1.6 ly), trillions of icy bodies"
+  }
+ ]
+}
