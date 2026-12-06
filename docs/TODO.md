@@ -177,6 +177,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       bioluminescent nights); a dune world (sand seas, storms that close the view; your canyon spaceport); a crystal
       world (glassy plains fused by impacts, light split into colors); a shattered world (a planet broken into pieces
       orbiting together, stations on the pieces).
+- [ ] **Space elevators** (a concept): a tether from a port on the ground up to a counterweight station in orbit,
+      climber cars running up and down it with cargo and people, lights along it into the sky; to fly alongside, dock
+      at its stations top and bottom, ride a car. On a gas giant, the tether's foot an aerostat in its air (Sagan
+      Spire's kind), hauling up what's skimmed and sampled from the clouds without a ship having to.
 - [ ] **Methane worlds:** a new kind of world, its air and seas methane (orange haze, hydrocarbon lakes), for the
       fauna and the ports below to live on.
 - [ ] **The Voraxis as chitinous creatures** (from your Voraxis sheet): armored, chitin-plated, to be met on such worlds.
@@ -185,8 +189,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       ships to come in through; four evenly spaced pillars from that frame up to a watch tower; a turret on each of the
       wall's corners against hostile fauna. A military base's size (2 km across, a base inside: pads, hangars,
       barracks, a command block, tank farms, radar, roads); small outposts a single bulb, 300 m. Two styles of tower: the
-      pillars climbing in to the watch tower; or straight up, the tower a canopy over the opening, a ship coming in
-      under it between the pillars and down through the iris once it's been given clearance. *(the models built:
+      pillars climbing in to the watch tower; or straight up, the tower a canopy over the opening, a small station
+      of its own over the canopy's whole width (decks of lit windows, a roof pad, a comms mast), a ship coming in under it
+      between the pillars and down through the iris once it's been given clearance. *(the models built:
       `src/flight/bastion.js`; to place on methane worlds, ships landing in through the door, the turrets firing on fauna)*
 - [ ] **Touch controls, redone to your layout.** Waiting on the layout you're drawing up.
 - [x] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on

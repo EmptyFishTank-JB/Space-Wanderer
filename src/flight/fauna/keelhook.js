@@ -5,7 +5,7 @@ import { v3, FLAP_FRAMES, wrapFrame, faceOut, meshCache } from './shape.js';
 // veins, red gills, black hooks)
 const GOLD = [226, 170, 72], BRONZE = [178, 122, 54], UMBER = [104, 70, 38], BELLY = [228, 208, 166], BELLY_DARK = [190, 168, 128];
 const CLAW = [76, 54, 128], CLAW_PLATE = [104, 80, 166], BONE = [236, 224, 198], BONE_DARK = [204, 190, 160];
-const FIN = [244, 184, 72], FIN_ROOT = [184, 150, 178], VEIN = [168, 102, 40], LEG = [212, 170, 98], SHIN = [232, 200, 136];
+const FIN = [244, 184, 72], FIN_ROOT = [190, 138, 152], VEIN = [168, 102, 40], LEG = [212, 170, 98], SHIN = [232, 200, 136];
 const GILL = [240, 50, 40], GILL_DARK = [184, 28, 34], EYE = [24, 18, 28], HOOK = [24, 20, 30], BEAK = [214, 184, 124];
 const mix = (a, b, f) => a.map((x, i) => Math.round(x + (b[i] - x) * f));
 
@@ -40,11 +40,11 @@ const CN = 8, CK = 5;
 // the starboard fin's rows, front to back (root's x, edge's x, edge's reach out from the middle): a straight leading
 // edge swept a little forward, a rounded corner, a broad front lobe, a shallow notch, a rear lobe nearly as wide, a
 // blunt trailing edge in to the tail
-const FIN_ROWS = [[0.94, 1.08, 2.08], [0.86, 0.95, 2.34], [0.74, 0.72, 2.42], [0.58, 0.47, 2.36], [0.4, 0.22, 2.14], [0.2, -0.02, 1.96], [0, -0.24, 2.02], [-0.2, -0.46, 2.06], [-0.4, -0.66, 1.92], [-0.6, -0.84, 1.48], [-0.8, -0.99, 1.02], [-0.98, -1.12, 0.56], [-1.14, -1.21, 0.2]];
-// (the wave: its rise held a little up, its swing, the outer half's extra swing, how many waves along the fin, and
-// where it starts: the crest over the broad front lobe at frame 6 and the trough at 18, so the fins lie flattest, and
-// spread widest, as the claws open widest)
-const DIHEDRAL = 0.2, SWING = 0.16, WHIP = 0.18, WAVES = 1.2, WAVE_AT = 0.9;
+const FIN_ROWS = [[0.94, 1.08, 1.98], [0.86, 0.95, 2.22], [0.74, 0.72, 2.3], [0.58, 0.47, 2.24], [0.4, 0.22, 2.0], [0.2, -0.02, 1.72], [0, -0.24, 1.84], [-0.2, -0.46, 1.9], [-0.4, -0.66, 1.78], [-0.6, -0.84, 1.41], [-0.8, -0.99, 0.97], [-0.98, -1.12, 0.53], [-1.14, -1.21, 0.19]];
+// (the wave: its rise, the fins held up in a wide V, its swing, the outer half's extra swing, how many waves along the
+// fin, and where it starts: the crest over the broad front lobe at frame 6 and the trough at 18, so the fins lie
+// flattest, and spread widest, as the claws open widest)
+const DIHEDRAL = 0.26, SWING = 0.2, WHIP = 0.2, WAVES = 1.2, WAVE_AT = 1.6;
 
 /** A limb's segment from P to Q, a three-sided prism, radius r at P and r1 at Q. */
 function limb(out, P, Q, r, r1, c) {
@@ -107,7 +107,7 @@ export function keelhookMesh(frame = 0) {
   for (const side of [-1, 1]) {
     // the gills: two red fans behind the head, frilled, fluttering
     for (const [root, rays] of [[[1.04, 0.13, -0.08], [[0.04, 0.22, -0.22], [-0.06, 0.3, -0.13], [-0.13, 0.33, -0.02], [-0.16, 0.27, 0.07]]], [[0.9, 0.15, -0.04], [[-0.02, 0.32, -0.24], [-0.13, 0.43, -0.1], [-0.2, 0.43, 0.05], [-0.22, 0.34, 0.19]]]]) {
-      const tips = rays.map((d, k) => flip(v3.add(root, v3.add(d, [0, 0.03 * Math.sin(ph * 2 + k), 0.02 * Math.sin(ph * 2 + k + 1)])), side));
+      const tips = rays.map((d, k) => flip(v3.add(root, v3.add(v3.mul(d, 1.3), [0, 0.03 * Math.sin(ph * 2 + k), 0.02 * Math.sin(ph * 2 + k + 1)])), side));
       for (let k = 0; k + 1 < tips.length; k++) out.push({ pts: [flip(root, side), tips[k], tips[k + 1]], n: null, c: k % 2 ? GILL_DARK : GILL, kind: 'ext' });
     }
 
@@ -120,7 +120,7 @@ export function keelhookMesh(frame = 0) {
     });
     const crings = Array.from({ length: CN }, (_, i) => {
       const t = i / CN, P = along(path, t), T = v3.norm(v3.sub(along(path, t + 0.01), along(path, t - 0.01)));
-      const s = v3.norm(v3.cross(T, [0, 0, 1])), u = v3.cross(s, T), r = 0.15 * (1 - t) ** 0.6;
+      const s = v3.norm(v3.cross(T, [0, 0, 1])), u = v3.cross(s, T), r = 0.17 * (1 - t * t) ** 0.75;
       return { P, pts: Array.from({ length: CK }, (_, k) => { const a = (k / CK) * Math.PI * 2; return v3.add(P, v3.add(v3.mul(s, Math.cos(a) * r), v3.mul(u, Math.sin(a) * r * 0.85))); }) };
     });
     const ctip = along(path, 1), root = crings[0].pts;
@@ -135,33 +135,34 @@ export function keelhookMesh(frame = 0) {
     }
 
     // the wave fin: rows from the body's upper flank out to the edge, each hinged at its root and bent half-way out,
-    // a wave of rise and fall running down it front to back; a dark vein at the back of each row's strip
+    // a wave of rise and fall running down it front to back; the inner half a translucent mauve, the outer half gold,
+    // a vein at the back of each row's strip (gold on the mauve, dark on the gold)
     const rows = FIN_ROWS.map(([xr, xe, reach], j) => {
       const u = j / (FIN_ROWS.length - 1), [ry, rz, zc] = bodyAt(xr), root = [xr, ry * 0.92, zc + rz * 0.45], L = reach - root[1];
       const w = ph - WAVES * Math.PI * 2 * u + WAVE_AT, a1 = DIHEDRAL + SWING * Math.sin(w), a2 = a1 + WHIP * Math.sin(w - 0.8);
-      const mid = v3.add(root, [0.42 * (xe - xr), 0.42 * L * Math.cos(a1), 0.42 * L * Math.sin(a1)]);
-      const edge = v3.add(mid, [0.58 * (xe - xr), 0.58 * L * Math.cos(a2), 0.58 * L * Math.sin(a2)]);
+      const mid = v3.add(root, [0.5 * (xe - xr), 0.5 * L * Math.cos(a1), 0.5 * L * Math.sin(a1)]);
+      const edge = v3.add(mid, [0.5 * (xe - xr), 0.5 * L * Math.cos(a2), 0.5 * L * Math.sin(a2)]);
       return [root, mid, edge].map((p) => flip(p, side));
     });
     for (let j = 0; j + 1 < rows.length; j++) {
       const A = rows[j], C = rows[j + 1], B = A.map((p, k) => v3.add(p, v3.mul(v3.sub(C[k], p), 0.86))), dim = j % 2 ? 0.94 : 1;
       out.push({ pts: [A[0], B[0], B[1], A[1]], n: null, c: FIN_ROOT.map((x) => x * dim), kind: 'ext' });
       out.push({ pts: [A[1], B[1], B[2], A[2]], n: null, c: FIN.map((x) => x * dim), kind: 'ext' });
-      out.push({ pts: [B[0], C[0], C[1], B[1]], n: null, c: mix(VEIN, FIN_ROOT, 0.3), kind: 'ext' });
+      out.push({ pts: [B[0], C[0], C[1], B[1]], n: null, c: mix(FIN, VEIN, 0.35), kind: 'ext' });
       out.push({ pts: [B[1], C[1], C[2], B[2]], n: null, c: VEIN, kind: 'ext' });
     }
 
-    // the legs: seven pairs under the body, out and down, the rear ones smaller; a wave of flexing runs back along
-    // them, and each ends in a black hook curling forward
+    // the legs: seven pairs under the body, stout, splayed out and down, the rear ones smaller; a wave of flexing
+    // runs back along them, and each ends in a big black hook curling forward (the grappling feet)
     for (let i = 0; i < 7; i++) {
       const x = 0.66 - 0.265 * i, s = 1 - 0.055 * i, [ry, rz, zc] = bodyAt(x), f = Math.sin(ph - 0.9 * i);
-      const hip = [x, ry * 0.6, zc - rz * 0.72], knee = v3.add(hip, [s * (-0.07 + 0.03 * f), s * 0.24, s * (0.01 + 0.04 * f)]);
-      const foot = v3.add(knee, [s * (0.08 + 0.07 * f), s * 0.07, -s * 0.34]);
-      limb(out, flip(hip, side), flip(knee, side), 0.035 * s, 0.028 * s, LEG);
-      limb(out, flip(knee, side), flip(foot, side), 0.028 * s, 0.016 * s, SHIN);
+      const hip = [x, ry * 0.62, zc - rz * 0.7], knee = v3.add(hip, [s * (-0.06 + 0.03 * f), s * 0.3, s * (-0.05 + 0.05 * f)]);
+      const foot = v3.add(knee, [s * (0.08 + 0.07 * f), s * 0.1, -s * 0.36]);
+      limb(out, flip(hip, side), flip(knee, side), 0.05 * s, 0.04 * s, LEG);
+      limb(out, flip(knee, side), flip(foot, side), 0.04 * s, 0.022 * s, SHIN);
       // (the hook: its inner curve's corner first, so the face fans out from it)
-      const h = 1.4 * s, curl = 0.02 * f;
-      out.push({ pts: [[0.03, 0, -0.005], [0.1 + curl, -0.03, 0.02 + curl], [0.045, 0.02, -0.075], [-0.025, 0, 0.01]].map((d) => flip(v3.add(foot, v3.mul(d, h)), side)), n: null, c: HOOK, kind: 'ext', fine: true });
+      const h = 1.9 * s, curl = 0.02 * f;
+      out.push({ pts: [[0.03, 0, -0.005], [0.1 + curl, -0.03, 0.02 + curl], [0.045, 0.02, -0.075], [-0.025, 0, 0.01]].map((d) => flip(v3.add(foot, v3.mul(d, h)), side)), n: null, c: HOOK, kind: 'ext' });
     }
   }
 
