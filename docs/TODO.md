@@ -199,8 +199,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       held still and the ship shown over it in 3D, live, as it hovers and lines up. *(done, untested)*
 - [x] **Holograms that show only what faces you:** the target's and your ship's holograms drawn as solid holograms,
       only the side toward the viewpoint; a targeted world's hologram without the scan-line look, its north up. *(done, untested)*
-- [ ] **The rover deployed only at ports on the ground:** not from a station in space, an ocean port or one on the
-      water, or an aerostat in a giant's air; only from a port standing on terrain (a settlement, a surface station).
+- [x] **The rover deployed only at ports on the ground:** not from a station in space, an ocean port or one on the
+      water, or an aerostat in a giant's air; only from a port standing on terrain (a settlement, a surface station). *(done, untested)*
 - [ ] **The glide after dropping from supercruise at a world:** dropping out toward a target on a world (a port, a
       settlement, a marked spot), the ship glides on down toward it in its own fast, steep descent, the controls
       limited to steering it; the glide ends by itself once it's come near the target. Worlds only.

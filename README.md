@@ -1120,7 +1120,9 @@ below them.
 **The Trailglass Beetle** is the survey ship's rover (the Courser's too): a raised six-wheeled
 SRV under a glass canopy. It carries a roof kit (the lift survey antenna, which points you
 home with the lift's distance and bearing, or a work light) and a rear kit on the deck
-behind the canopy, each weighing on its handling:
+behind the canopy, each weighing on its handling. It goes out only with the ship down on dry ground, a
+world's own or a port standing on it: never from a station in space, an aerostat's pad in a giant's air, or over
+water (an ocean port, a sea, a water world).
 
 | Rear kit | What it does |
 |---|---|

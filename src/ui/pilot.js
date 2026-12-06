@@ -81,7 +81,7 @@ import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN
 import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
-import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft } from '../flight/beetle.js';
+import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
 import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
@@ -793,10 +793,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     helpUntil = now() + 8;
     say('The bay lift lowers the skiff out through the doors', 3);
   }
+  /** Why the Beetle can't go out where the ship is, or null (beetle.js roverBlockedAt: only onto dry ground). */
+  const roverBlocked = () => (session ? roverBlockedAt(session.scene, session.ship) : 'Land on a world first');
   function boardRover(s) {
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
-    const sh = session.ship;
-    if (sh.mode !== 'landed' || sh.fr.kind !== 'spin') return walk.say('The rover goes out only with the ship down on a world', 3);
+    const sh = session.ship, why = roverBlocked();
+    if (why) return walk.say(why, 3);
     const body = session.scene.byId[sh.fr.id];
     const r = makeCraft('rover', [0, 0, 0]);
     const P = liftPoint(), n = toBody(body, v3.norm(v3.sub(P, body.c)));
@@ -958,7 +960,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (sp.roverbay && near(sp.roverbay, 2.6) && sh) {
       if (session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself home and up its lift', 3); } });
-      else out.push({ key: 'E', label: 'BOARD THE ROVER', run: () => boardRover(s) });
+      else out.push({ key: 'E', label: !roverBlocked() ? 'BOARD THE ROVER' : sh.mode === 'landed' ? 'THE ROVER (NO GROUND HERE)' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
       if (!session.rover) out.push({ key: 'Q', label: `REAR KIT: ${BEETLE_KITS[beetleKit(sh.roverKit)].name.toUpperCase()} (SWAP)`, run: () => { swapBeetle('kit'); walk.say(`Rear kit: ${BEETLE_KITS[beetleKit(sh.roverKit)].name}`, 2.5); } });
     }
     return out;
@@ -1265,7 +1267,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (inInterior()) return interiorActions(s, wk, out);
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
       if (session && session.rover) out.push({ key: 'E', label: 'RECALL THE ROVER', run: () => { stow('rover'); walk.say('The rover drives itself back and up its lift', 3); } });
-      else out.push({ key: 'E', label: session && session.ship.mode === 'landed' ? 'BOARD THE ROVER' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
+      else out.push({ key: 'E', label: session && !roverBlocked() ? 'BOARD THE ROVER' : session && session.ship.mode === 'landed' ? 'THE ROVER (NO GROUND HERE)' : 'THE ROVER (LAND FIRST)', run: () => boardRover(s) });
       // the bay's console: the Beetle's rear kit swapped while it's up its lift
       if (session && !session.rover) out.push({ key: 'Q', label: `REAR KIT: ${BEETLE_KITS[beetleKit(session.ship.roverKit)].name.toUpperCase()} (SWAP)`, run: () => { swapBeetle('kit'); walk.say(`Rear kit: ${BEETLE_KITS[beetleKit(session.ship.roverKit)].name}`, 2.5); } });
     }
@@ -4048,7 +4050,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       { id: 'hatch', label: 'Cargo scoop', value: c.hatch ? 'deployed' : 'retracted', on: !!c.hatch },
       { id: 'lights', label: 'Ship lights', value: c.lights ? 'on' : 'off', on: !!c.lights },
       // the rover out from here, without walking down to it (and back up its lift)
-      ...(survey() || shipType().roverAt ? [{ id: 'roverOut', label: session.rover ? `Recall the ${BEETLE_NAME}` : `Deploy the ${BEETLE_NAME}`, value: session.rover ? 'out' : c.mode === 'landed' && c.fr.kind === 'spin' ? 'ready' : 'land first', on: null, off: !session.rover && !(c.mode === 'landed' && c.fr.kind === 'spin') }] : []),
+      ...(survey() || shipType().roverAt ? [{ id: 'roverOut', label: session.rover ? `Recall the ${BEETLE_NAME}` : `Deploy the ${BEETLE_NAME}`, value: session.rover ? 'out' : !roverBlocked() ? 'ready' : c.mode === 'landed' ? 'no ground' : 'land first', on: null, off: !session.rover && !!roverBlocked() }] : []),
       { id: 'leave', label: down ? 'Leave the seat' : 'Leave the seat (the ship holds)', value: '', on: null },
     ];
     const berths = BERTHS[shipType().id] ?? 0;
@@ -4068,9 +4070,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** The Beetle's rows on the role panel: the rover itself (Enter: out, or back), its rear kit and its roof kit (left, right or Enter: swap, while it's up its lift). */
   function beetleRows(r, c) {
-    const landed = c.mode === 'landed' && c.fr.kind === 'spin', K = BEETLE_KITS[beetleKit(c.roverKit)];
+    const landed = !roverBlocked(), K = BEETLE_KITS[beetleKit(c.roverKit)]; // (down on dry ground: where it can go out)
     return [
-      { id: 'roverOut', name: BEETLE_NAME, out: !!r, where: r ? `out, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : landed ? 'ready: enter' : 'on its lift', text: r ? 'Out on the ground. Enter recalls it: it drives itself home and up its lift.' : landed ? 'On its lift. Enter deploys it: the lift sets it down and you drive it from here.' : 'On its lift: land on a world to deploy it (from here, or at its lift).' },
+      { id: 'roverOut', name: BEETLE_NAME, out: !!r, where: r ? `out, ${fmtDist(v3.len(v3.sub(W(r).p, W(c).p)))}` : landed ? 'ready: enter' : 'on its lift', text: r ? 'Out on the ground. Enter recalls it: it drives itself home and up its lift.' : landed ? 'On its lift. Enter deploys it: the lift sets it down and you drive it from here.' : `On its lift: ${roverBlocked() || 'land on a world to deploy it'} (from here, or at its lift).` },
       { id: 'roverKit', name: 'Rear kit', out: false, where: K.name, text: `${K.text} ${r ? 'Swapped once the rover is back up its lift.' : 'Left, right or Enter: swap it.'}` },
       { id: 'roverRoof', name: 'Roof kit', out: false, where: ROVER_UTILITIES[roofOf(c.roverUtility)], text: `The lift survey antenna (it points you home, with the lift's distance and bearing) or a roof work light for the dark. ${r ? 'Swapped once the rover is back, or at the lift.' : 'Left, right or Enter: swap it.'}` },
     ];
@@ -4327,7 +4329,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         else if (it.id === 'roverRoof') swapBeetle('roof', dir);
       }
       else if (k === 'Enter' && it && ROLE_TABS[t] === 'HELM') {
-        if (it.off && it.id === 'roverOut') return say(`Land on a world to deploy the ${BEETLE_NAME}`, 2);
+        if (it.off && it.id === 'roverOut') return say(roverBlocked() || `Land on a world to deploy the ${BEETLE_NAME}`, 2.5);
         if (it.off) return say(it.id === 'launch' ? 'Already flying: launch is for leaving a pad or the ground' : it.id === 'dock' && session.ship.mode === 'docked' ? 'Docked already' : 'Too far to request docking: come within 8 km of the station, or near the settlement', 2);
         const id = it.id;
         if (id === 'launch' || id === 'leave') panel = null;
@@ -5093,7 +5095,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (!survey() && !shipType().roverAt) return say('No rover in this ship', 1.6);
         if (session.rover && flying === 'rover') return say(`You're driving it: take it to the lift (${promptOf('rover.stow', 'B')} far off calls the ship to you)`, 2.5);
         if (session.rover) { stow('rover'); return say(`The ${BEETLE_NAME} drives itself home and up its lift`, 3); }
-        if (session.ship.mode !== 'landed' || session.ship.fr.kind !== 'spin') return say(`Land on a world to deploy the ${BEETLE_NAME}`, 2);
+        { const why = roverBlocked(); if (why) return say(why, 2.5); }
         session.roverFromHelm = flying === 'ship'; // (stowed again, you're back at the helm)
         return boardRover();
       }

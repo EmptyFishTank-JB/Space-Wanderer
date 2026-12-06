@@ -4,8 +4,24 @@
 // console, or from the helm on the role panel. Each kit weighs on the handling; the pallet and the lab gather what a
 // world has while the Beetle stands still on it, carried home and unloaded into the hold when it's stowed. Pure.
 import { ROVER_UTILITIES } from './rover-cab.js';
+import { solid, wetAt } from './world3d.js';
 
 export const BEETLE_NAME = 'Trailglass Beetle';
+/**
+ * Why the Beetle can't go out where the ship is (scene, the ship), or null: it goes out only with the ship down on dry
+ * ground, a world's own or a port standing on it; never docked at a station in space, from an aerostat's pad in a
+ * giant's air (or anywhere on a giant), nor over water (an ocean port, a sea, a water world).
+ */
+export function roverBlockedAt(scene, sh) {
+  if (!sh) return 'Land on a world first';
+  if (sh.mode === 'docked') return `Docked at a station in space: the ${BEETLE_NAME} goes out only onto a world's ground`;
+  if (sh.mode !== 'landed' || !sh.fr || sh.fr.kind !== 'spin') return `Land on a world to deploy the ${BEETLE_NAME}`;
+  const body = scene.byId[sh.fr.id];
+  if (sh.atSpire || !body || !solid(body)) return `No ground under an aerostat's pad: the ${BEETLE_NAME} goes out only onto solid ground`;
+  const l = Math.hypot(sh.p[0], sh.p[1], sh.p[2]) || 1;
+  if (body.type === 'water_world' || wetAt(body, [sh.p[0] / l, sh.p[1] / l, sh.p[2] / l])) return `Water under the ship: the ${BEETLE_NAME} goes out only onto dry ground`;
+  return null;
+}
 /** The rear kits. speed, accel: shares of the bare Beetle's; gathers: what it takes (geo: minerals anywhere on solid ground, faster where the world has geological signals; bio: samples where it has life); cap: how many (each a tonne in the hold); item: what goes in the hold. */
 export const BEETLE_KITS = {
   empty: { name: 'Bare deck', text: 'Nothing on the deck: the Beetle at its lightest and quickest.', speed: 1, accel: 1 },
