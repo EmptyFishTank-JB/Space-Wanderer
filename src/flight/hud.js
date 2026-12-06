@@ -15,6 +15,7 @@ import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI laye
 import { FOCAL } from '../render/celestial.js';
 import { v3, solid } from './world3d.js';
 import { holoRaster, holoGlobe } from './holo.js';
+import { DOCK_TOL, deg } from './padview.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
@@ -416,6 +417,7 @@ const padShips = new Map(), padExt = new Map();
 function padShipCanvas(holo, b, s, col) {
   let ext = padExt.get(holo.id);
   if (!ext) { ext = 1; for (const P of holo.polys) for (const q of P) ext = Math.max(ext, Math.hypot(q[0], q[1], q[2])); padExt.set(holo.id, ext); }
+  s = Math.max(s, 7 / ext); // (never smaller than about 14 across, so how it's turned still shows on a big pad)
   const n = Math.max(3, Math.min(160, Math.ceil(ext * s * 2) + 4)), ax = (a) => [v3.dot(a, PAD_VIEW.r), v3.dot(a, PAD_VIEW.u), v3.dot(a, PAD_VIEW.f)];
   const k = `${holo.id}:${n}:${s.toFixed(3)}:${col.join(',')}:${[...ax(b.f), ...ax(b.u)].map((x) => Math.round(x * 24)).join(',')}`;
   let cv = padShips.get(k);
@@ -474,28 +476,32 @@ export function padScope(ctx, pv, holo, cx, cy, rx, ry, k, t) {
   if (!pv.round && !pv.free) { const tip = scr([hl * 0.86, 0, 0]); for (const sg of [-1, 1]) { const arm = scr([hl * 0.62, sg * hw * 0.45, 0]); line(ctx, [230, 230, 220], arm[0], arm[1], tip[0], tip[1], 0.7 * al); } }
   // its number, at the near end
   { const lb = `${pv.size || ''}${pv.n}`, q = scr([-hl * 0.7, 0, 0]); text(ctx, lb, Math.round(q[0] - textWidth(lb) / 2), Math.round(q[1] - 3), DASH, 0.8 * al); }
-  // your ship: where it is (squeezed beyond the pad, so it still shows), its footprint on the deck below it
-  const R0 = Math.max(hl, hw) * 1.2, R1 = R0 * 0.5, d = Math.hypot(...pv.p), kq = d > R0 ? (R0 + R1 * Math.log(1 + (d - R0) / R1)) / d : 1;
-  const pc = pv.p.map((x) => x * kq), good = pv.aligned ? GREEN : AMBER;
-  const fx = [Math.cos(pv.yaw), Math.sin(pv.yaw)], fy = [-fx[1], fx[0]], L = pv.box[0] / 2, Wd = pv.box[1] / 2;
-  const foot = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => scr([pc[0] + fx[0] * L * a + fy[0] * Wd * b, pc[1] + fx[1] * L * a + fy[1] * Wd * b, 0]));
+  // your ship: the spot on the deck under it (to scale near the pad, squeezed beyond it so it still shows, and kept in
+  // the radar's room, the footprint, stem and hull shifted with it), its footprint there, and the ship above it on a stem
+  // (its height to scale close down, squeezed higher up so it rises the whole way out to where the view comes up)
+  const R0 = Math.max(hl, hw) * 1.2, R1 = R0 * 0.5, dh = Math.hypot(pv.p[0], pv.p[1]), kq = dh > R0 ? (R0 + R1 * Math.log(1 + (dh - R0) / R1)) / dh : 1;
+  const good = pv.aligned ? GREEN : AMBER, top = cy - ry + 1, bottom = cy + ry - 1, keep = (v, lo, hi) => Math.max(lo, Math.min(hi, v));
+  const g0 = scr([pv.p[0] * kq, pv.p[1] * kq, 0]), gx = keep(g0[0], cx - rx + 4, cx + rx - 4), gy = keep(g0[1], top + 4, bottom);
+  const on = (q) => { const a = scr(q); return [a[0] + gx - g0[0], a[1] + gy - g0[1]]; };
+  const fx = [Math.cos(pv.yaw), Math.sin(pv.yaw)], fy = [-fx[1], fx[0]], L = pv.box[0] / 2, Wd = pv.box[1] / 2, px0 = pv.p[0] * kq, py0 = pv.p[1] * kq;
+  const foot = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => on([px0 + fx[0] * L * a + fy[0] * Wd * b, py0 + fx[1] * L * a + fy[1] * Wd * b, 0]));
   ctx.fillStyle = css(good, 0.22 * al); ctx.beginPath(); foot.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill();
   for (let i = 0; i < 4; i++) { const a = foot[i], b = foot[(i + 1) % 4]; line(ctx, good, a[0], a[1], b[0], b[1], 0.7 * al); }
-  let at = scr(pc);
-  const base = scr([pc[0], pc[1], 0]);
-  at = [Math.max(cx - rx + 4, Math.min(cx + rx - 4, at[0])), Math.max(cy - ry + 1, Math.min(cy + ry - 1, at[1]))]; // (kept inside the radar's room)
-  line(ctx, good, base[0], base[1], at[0], Math.min(at[1], base[1]), 0.45 * al);
+  const upPx = s * V.u[2], room = Math.max(1, (gy - top) / upPx), Hk = Math.max(hl, hw) * 0.25, h0 = pv.p[2];
+  const hv = h0 <= 0 ? h0 : Math.min(h0, (room * Math.log(1 + h0 / Hk)) / Math.log(1 + DOCK_TOL.showM / Hk));
+  const at = [gx, keep(gy - hv * upPx, top, bottom)];
+  line(ctx, good, gx, gy, at[0], at[1], 0.45 * al);
   let half = 2;
   if (holo && holo.polys) {
     const b = { f: pv.f, u: pv.u, r: v3.cross(pv.u, pv.f) }, cv = padShipCanvas(holo, b, s, [120, 200, 255]);
     ctx.globalAlpha = al; ctx.drawImage(cv, Math.round(at[0] - cv.width / 2), Math.round(at[1] - cv.height / 2)); ctx.globalAlpha = 1;
     half = Math.max(3, Math.min(16, cv.width * 0.38));
   } else rect(ctx, BLUE, Math.round(at[0]) - 1, Math.round(at[1]) - 1, 3, 3, al);
-  // its height off the deck, beside it (on whichever side has the room)
-  const hM = `${Math.max(0, Math.round(pv.p[2]))}M`, hw2 = textWidth(hM);
+  // its gear's height off the deck (0 on it, as the altitude reads), beside it, on whichever side has the room
+  const hM = `${Math.round(pv.p[2] - (pv.clear || 0))}M`, hw2 = textWidth(hM);
   text(ctx, hM, Math.round(at[0] + half + 2 + hw2 > cx + rx ? at[0] - half - 2 - hw2 : at[0] + half + 2), Math.round(at[1] - 3), DIM, al);
   // what's left to do
-  const say = pv.docked ? ['DOCKED', GREEN] : !pv.gear ? ['GEAR DOWN', AMBER] : !pv.ok.level ? [`LEVEL ${Math.round((pv.tilt * 180) / Math.PI)}°`, RED] : !pv.ok.yaw ? [`TURN ${Math.round((pv.off * 180) / Math.PI)}°`, RED] : !pv.ok.over ? ['OFF PAD', AMBER] : ['ALIGNED', GREEN];
+  const say = pv.docked ? ['DOCKED', GREEN] : !pv.gear ? ['GEAR DOWN', AMBER] : !pv.ok.level ? [`LEVEL ${deg(pv.tilt)}°`, RED] : !pv.ok.yaw ? [`TURN ${deg(pv.off)}°`, RED] : !pv.ok.over ? ['OFF PAD', AMBER] : ['ALIGNED', GREEN];
   text(ctx, say[0], Math.round(cx - textWidth(say[0]) / 2), Math.round(cy - ry - 9), say[1], al * (say[1] === RED ? 0.75 + 0.25 * Math.sin(t * 8) : 1));
 }
 /**

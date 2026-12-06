@@ -553,9 +553,10 @@ down. The clamps square the ship up as it docks. Within 500 m of the pad you wer
 or an aerostat's), the radar turns into it: its ring draws itself out into the pad's outline, and the pad stays still
 in the radar's place, seen from a little to one side and above, its chevron toward the right. Your ship is the
 hologram over it, where it is and turned as it is, live, with its footprint dropped onto the deck on a stem (green
-once it lies right) and its height beside it. Close to the pad it's to scale; farther off, the distance is squeezed
-so you still show. A word over it says what's left: `GEAR DOWN`, `LEVEL n°`, `TURN n°`, `OFF PAD`, `ALIGNED`,
-`DOCKED`. Round pads (a settlement's, an aerostat's) ask no heading.
+once it lies right) and its gear's height beside it (0 on the deck). Close to the pad it's to scale; farther off,
+across the deck and in height, the distance is squeezed so you still show and still move. A word over it says what's
+left: `GEAR DOWN`, `LEVEL n°`, `TURN n°`, `OFF PAD`, `ALIGNED`, `DOCKED`. Round pads (a settlement's, an
+aerostat's) ask no heading, and take a ship tipped up to about 35°, as they always have.
 
 **Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
 It's 2.023 times Jupiter's radius

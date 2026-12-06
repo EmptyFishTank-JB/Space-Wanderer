@@ -1720,7 +1720,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sh.fr = { kind: 'star' }; sh.p = P;
     const look = v3.norm(v3.add(v3.norm(v3.mul(P, -1)), v3.mul(v3.norm(v3.cross([0, 0, 1], P)), 0.45)));
     const o = ortho(look, [0, 0, 1]); sh.f = o.f; sh.r = o.r; sh.u = o.u;
-    sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null;
+    sh.mode = 'super'; sh.sc = 30; sh.throttle = 0.3; sh.v = [0, 0, 0]; sh.dock = null; sh.dockBase = null; sh.atBase = null; sh.dockSpire = null; sh.spireId = null; sh.atSpire = null; // (no clearance carried to another system)
   }
   /** The docking computer hands the ship back, for the rest of this approach or departure. */
   function cancelAp(why) {
@@ -3185,11 +3185,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
     // close to the pad you've been given, the radar turns into it: the pad held still, your ship over it, live
     {
+      // (for the ship only, and its own: switching to the rover, the ship's pad doesn't linger on its dashboard)
+      if (session.padOf !== c) { session.padOf = c; session.padMorph = 0; session.padLast = null; }
       const pv = c.kind === 'ship' && c.mode !== 'super' ? padView(sc, c) : null, dt = Math.max(0, Math.min(0.1, session.t - (session.padT ?? session.t)));
       session.padT = session.t;
       session.padMorph = clamp01((session.padMorph || 0) + (pv ? dt : -dt) * 2.5);
       if (pv) session.padLast = pv;
-      if (session.padMorph > 0 && (pv || session.padLast)) { o.padView = pv || session.padLast; o.padMorph = session.padMorph; }
+      // (fading out, off the pad, it's no longer down on it)
+      if (session.padMorph > 0 && (pv || session.padLast)) { o.padView = pv || { ...session.padLast, docked: false }; o.padMorph = session.padMorph; }
       else session.padLast = null;
     }
     for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });

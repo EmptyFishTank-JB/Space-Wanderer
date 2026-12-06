@@ -515,7 +515,8 @@ function stationContact(scene, c, prev) {
       if (hp < -5 || hp > clear + 40) continue;
       if (overPad(p, rel) && (!pad || hp < h)) { pad = p; h = hp; }
     }
-    const above = pad ? h - clear : 99;
+    // (tipped, the hull can reach the deck before the gear's clearance does: whichever is nearer it is the contact)
+    const above = pad ? Math.min(h - clear, v3.dot(v3.sub(q, pad.c), pad.up) - sup(pad.up)) : 99;
     if (pad && above < 0.6) {
       const vs = -v3.dot(c.v, pad.up) * 1000;
       const fits = fitsPad(craftSize(c), pad);
@@ -523,7 +524,7 @@ function stationContact(scene, c, prev) {
       const ps = padState(stationPad(pad), P, c.f, c.u);
       if (pad.n === c.dock && fits && c.gear && vs < 4 && ps.ok.yaw && ps.ok.level) {
         c.mode = 'docked'; c.v = [0, 0, 0];
-        c.p = v3.sub(P, v3.mul(pad.up, above)).map((x) => x / 1000);
+        c.p = v3.sub(P, v3.mul(pad.up, h - clear)).map((x) => x / 1000);
         // the clamps square it up: along the pad's line, the end it was nearer, and level
         const b = ortho([ps.back ? -1 : 1, 0, 0], pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
         say(c, `Docked: pad ${pad.n}, ${st.name}`, 6);
