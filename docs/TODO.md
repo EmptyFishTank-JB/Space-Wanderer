@@ -184,7 +184,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       side a faceted energy shield rising and curving inward to an upper octagon frame, a mechanical door in it for
       ships to come in through; four evenly spaced pillars from that frame up to a watch tower; a turret on each of the
       wall's corners against hostile fauna. A military base's size (2 km across, a base inside: pads, hangars,
-      barracks, a command block, tank farms, radar, roads); small outposts a single bulb, 300 m. *(the models built:
+      barracks, a command block, tank farms, radar, roads); small outposts a single bulb, 300 m. Two styles of tower: the
+      pillars climbing in to the watch tower; or straight up, the tower a canopy over the opening, a ship coming in
+      under it between the pillars and down through the iris once it's been given clearance. *(the models built:
       `src/flight/bastion.js`; to place on methane worlds, ships landing in through the door, the turrets firing on fauna)*
 - [ ] **Touch controls, redone to your layout.** Waiting on the layout you're drawing up.
 - [x] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on

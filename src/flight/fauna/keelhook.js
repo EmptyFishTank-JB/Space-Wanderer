@@ -3,10 +3,10 @@ import { v3, FLAP_FRAMES, wrapFrame, faceOut, meshCache } from './shape.js';
 
 // (its sheet's colors: golden-brown plates over a pale belly, purple claws tipped with bone, golden fins with darker
 // veins, red gills, black hooks)
-const GOLD = [214, 160, 74], BRONZE = [170, 118, 56], UMBER = [104, 70, 38], BELLY = [228, 208, 166], BELLY_DARK = [190, 168, 128];
+const GOLD = [226, 170, 72], BRONZE = [178, 122, 54], UMBER = [104, 70, 38], BELLY = [228, 208, 166], BELLY_DARK = [190, 168, 128];
 const CLAW = [76, 54, 128], CLAW_PLATE = [104, 80, 166], BONE = [236, 224, 198], BONE_DARK = [204, 190, 160];
-const FIN = [238, 182, 78], FIN_ROOT = [196, 156, 150], VEIN = [164, 104, 44], LEG = [206, 166, 102], SHIN = [226, 196, 140];
-const GILL = [228, 52, 42], GILL_DARK = [170, 30, 36], EYE = [24, 18, 28], HOOK = [24, 20, 30], BEAK = [214, 184, 124];
+const FIN = [244, 184, 72], FIN_ROOT = [184, 150, 178], VEIN = [168, 102, 40], LEG = [212, 170, 98], SHIN = [232, 200, 136];
+const GILL = [240, 50, 40], GILL_DARK = [184, 28, 34], EYE = [24, 18, 28], HOOK = [24, 20, 30], BEAK = [214, 184, 124];
 const mix = (a, b, f) => a.map((x, i) => Math.round(x + (b[i] - x) * f));
 
 /** A point along a smooth curve through the points P (Catmull-Rom), t from 0 at the first to 1 at the last. */
@@ -38,8 +38,9 @@ const CLAW_PATH = [[0.9, 0.16, -0.07], [1.04, 0.5, -0.09], [1.27, 0.83, -0.11], 
 const CN = 8, CK = 5;
 
 // the starboard fin's rows, front to back (root's x, edge's x, edge's reach out from the middle): a straight leading
-// edge, a broad front lobe, a notch, a smaller rear lobe, in to the tail
-const FIN_ROWS = [[0.92, 1.02, 1.3], [0.82, 1.0, 1.9], [0.64, 0.8, 2.08], [0.44, 0.5, 2.0], [0.22, 0.2, 1.75], [0, -0.08, 1.5], [-0.22, -0.34, 1.66], [-0.44, -0.58, 1.7], [-0.66, -0.82, 1.48], [-0.86, -1.0, 1.08], [-1.04, -1.13, 0.6], [-1.17, -1.19, 0.14]];
+// edge swept a little forward, a rounded corner, a broad front lobe, a shallow notch, a rear lobe nearly as wide, a
+// blunt trailing edge in to the tail
+const FIN_ROWS = [[0.94, 1.08, 2.08], [0.86, 0.95, 2.34], [0.74, 0.72, 2.42], [0.58, 0.47, 2.36], [0.4, 0.22, 2.14], [0.2, -0.02, 1.96], [0, -0.24, 2.02], [-0.2, -0.46, 2.06], [-0.4, -0.66, 1.92], [-0.6, -0.84, 1.48], [-0.8, -0.99, 1.02], [-0.98, -1.12, 0.56], [-1.14, -1.21, 0.2]];
 // (the wave: its rise held a little up, its swing, the outer half's extra swing, how many waves along the fin, and
 // where it starts: the crest over the broad front lobe at frame 6 and the trough at 18, so the fins lie flattest, and
 // spread widest, as the claws open widest)
