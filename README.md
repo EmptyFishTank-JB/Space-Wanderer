@@ -547,6 +547,16 @@ the station helps you judge the distance:
 - the slot marker gives its distance and how fast you're closing
 - a readout gives the distance to the hull once you're within 3 km
 
+Setting down on a station's pad yourself, the ship has to lie along the pad, either end toward the chevron painted on
+it, within 15° of its line, and level with it within 15°; inside the station, flight assist levels you as you come
+down. The clamps square the ship up as it docks. Within 500 m of the pad you were given (a station's, a settlement's
+or an aerostat's), the radar turns into it: its ring draws itself out into the pad's outline, and the pad stays still
+in the radar's place, seen from a little to one side and above, its chevron toward the right. Your ship is the
+hologram over it, where it is and turned as it is, live, with its footprint dropped onto the deck on a stem (green
+once it lies right) and its height beside it. Close to the pad it's to scale; farther off, the distance is squeezed
+so you still show. A word over it says what's left: `GEAR DOWN`, `LEVEL n°`, `TURN n°`, `OFF PAD`, `ALIGNED`,
+`DOCKED`. Round pads (a settlement's, an aerostat's) ask no heading.
+
 **Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
 It's 2.023 times Jupiter's radius
 (144,628 km) and 1,102 Earths' mass, and looks as the painting does:
@@ -914,12 +924,15 @@ then the middle, then the inner, and they fill back the other way as it
 recovers. The shield itself shows as a holographic bubble only where you're
 being fired on: the patch a hit struck lights up, and ripples spread out
 over the bubble from the spot like drops on still water (red on the hull once
-the shield's down). The shield's percent is over it, the hull's under it;
+the shield's down). The holograms (yours and the target's) show only the side turned toward you, drawn as a faint
+solid glow with its outline and sharp creases over it: what's behind the near side stays hidden until it turns
+toward you. The shield's percent is over it, the hull's under it;
 then the fuel. Up to the radar's left is the
 compass, a ball of grid with the target a solid dot ahead or a hollow one
 behind. Then the target itself: a ship, the station, a settlement or a
 canister as an orange hologram turned exactly as it faces you (red for a
-hostile), a world as its own lit, turning surface, a star in its own light;
+hostile), a world or a star as the half of its ball facing you, its north kept up
+whichever way you roll, its surface faint under its lines of latitude and longitude;
 and, left of that, its name, what it is, how far, and for a ship its shield
 and hull. The rover and the suit keep the old layout.
 
@@ -1507,7 +1520,9 @@ src/ships/            hulls built from their own authored parts (the builder, th
   stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
   savegame.js         your flight as plain data, saved and picked up again
   render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
-  hud.js              the ship's dashboard (radar, speed arc, pips, holograms, compass, heat, fuel), target, altitude, slot and pad markers, comms
+  hud.js              the ship's dashboard (radar, speed arc, pips, holograms, compass, heat, fuel, the pad in the radar's place), target, altitude, slot and pad markers, comms
+  holo.js             the dashboard's holograms: a depth-buffered hull (only its near side), a world's ball north up under its grid
+  padview.js          the pad you're given: its frame, docking's heading and level tolerance, the pad view's state
   traffic.js          ships coming and going at the station, each visit a pure function of time
   missions.js         the ports' boards and what each kind of mission takes
   career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull

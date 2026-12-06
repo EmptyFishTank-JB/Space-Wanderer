@@ -408,6 +408,96 @@ export function speedZone(c, tg, W0) {
   if (c.mode === 'normal' && c.spec) return [0.5, 0.75];
   return null;
 }
+// ───────── the pad you're setting down on, in the radar's place ─────────
+// (seen from a little to one side of it and above, its chevron toward the right: held still, your ship moving over it)
+const PAD_VIEW = vbasis([0.279, -0.765, -0.581], [0, 0, 1]);
+const padShips = new Map(), padExt = new Map();
+/** Your hull as a hologram at a given scale (pixels a meter), turned by its axes in the pad's frame, seen as the pad is. */
+function padShipCanvas(holo, b, s, col) {
+  let ext = padExt.get(holo.id);
+  if (!ext) { ext = 1; for (const P of holo.polys) for (const q of P) ext = Math.max(ext, Math.hypot(q[0], q[1], q[2])); padExt.set(holo.id, ext); }
+  const n = Math.max(3, Math.min(160, Math.ceil(ext * s * 2) + 4)), ax = (a) => [v3.dot(a, PAD_VIEW.r), v3.dot(a, PAD_VIEW.u), v3.dot(a, PAD_VIEW.f)];
+  const k = `${holo.id}:${n}:${s.toFixed(3)}:${col.join(',')}:${[...ax(b.f), ...ax(b.u)].map((x) => Math.round(x * 24)).join(',')}`;
+  let cv = padShips.get(k);
+  if (cv) return cv;
+  cv = pixelsCanvas(holoRaster(holo.polys, b, PAD_VIEW, n, n, col, { sc: s }).data, n, n);
+  padShips.set(k, cv);
+  if (padShips.size > 60) padShips.delete(padShips.keys().next().value);
+  return cv;
+}
+/** Where a ray from o at angle a (screen, y down) leaves a closed outline (screen points), or null. */
+function rayOut(poly, o, a) {
+  const dx = Math.cos(a), dy = -Math.sin(a);
+  let best = null;
+  for (let i = 0; i < poly.length; i++) {
+    const p = poly[i], q = poly[(i + 1) % poly.length], ex = q[0] - p[0], ey = q[1] - p[1], den = dx * ey - dy * ex;
+    if (Math.abs(den) < 1e-9) continue;
+    const t = ((p[0] - o[0]) * ey - (p[1] - o[1]) * ex) / den, u = ((p[0] - o[0]) * dy - (p[1] - o[1]) * dx) / den;
+    if (t > 0 && u >= 0 && u <= 1 && (best === null || t > best)) best = t;
+  }
+  return best === null ? null : [o[0] + dx * best, o[1] + dy * best];
+}
+/**
+ * The pad you've been given (pv: padview.js padView) in the radar's place, as you close on it: the pad held still,
+ * its outline, deck, middle and (a station's) the chevron toward the slot; your ship over it as a hologram, where it
+ * is and turned as it is, live, its footprint dropped onto the deck (green once it lies right) on a stem from it; and
+ * a word on what's left to do. Near the pad it's to scale; farther off, the distance is squeezed so you still show.
+ * k: how far the radar has turned into it (0 the radar, 1 the pad), the radar's ring drawn out into the pad's outline.
+ */
+export function padScope(ctx, pv, holo, cx, cy, rx, ry, k, t) {
+  const V = PAD_VIEW, e = k * k * (3 - 2 * k), P2 = (q) => [v3.dot(q, V.r), v3.dot(q, V.u)];
+  const hl = pv.round || pv.len / 2, hw = pv.round || pv.wid / 2;
+  const deck = pv.round ? Array.from({ length: 40 }, (_, i) => { const a = (i / 40) * Math.PI * 2; return [Math.cos(a) * pv.round, Math.sin(a) * pv.round, 0]; }) : [[hl, -hw, 0], [hl, hw, 0], [-hl, hw, 0], [-hl, -hw, 0]];
+  let ex = 1e-6, ey = 1e-6;
+  for (const q of deck) { const a = P2(q); ex = Math.max(ex, Math.abs(a[0])); ey = Math.max(ey, Math.abs(a[1])); }
+  const s = Math.min((rx * 0.8) / ex, (ry * 0.62) / ey), ox = cx, oy = cy + 4;
+  const scr = (q) => { const a = P2(q); return [ox + a[0] * s, oy - a[1] * s]; };
+  const outline = deck.map(scr);
+  // the radar's ring drawn out into the pad's outline
+  if (e < 1) {
+    let prev = null, first = null;
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2, E = [cx + Math.cos(a) * rx, cy - Math.sin(a) * ry], Q = rayOut(outline, [ox, oy], a) || E;
+      const M = [E[0] + (Q[0] - E[0]) * e, E[1] + (Q[1] - E[1]) * e];
+      if (prev) line(ctx, DASH, prev[0], prev[1], M[0], M[1], 0.75); else first = M;
+      prev = M;
+    }
+    if (e < 0.35) return;
+  }
+  const al = clamp01((e - 0.35) / 0.65);
+  // the deck: faint, a few lines across it, its middle; its edge
+  ctx.fillStyle = css([60, 30, 0], 0.55 * al); ctx.beginPath(); outline.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill();
+  if (!pv.round) for (const f of [-0.5, 0, 0.5]) { const a = scr([f * hl, -hw, 0]), b = scr([f * hl, hw, 0]); line(ctx, DASH, a[0], a[1], b[0], b[1], 0.18 * al); }
+  { const a = scr([-hl * 0.12, 0, 0]), b = scr([hl * 0.12, 0, 0]), c2 = scr([0, -hw * 0.12, 0]), d2 = scr([0, hw * 0.12, 0]); line(ctx, DASH, a[0], a[1], b[0], b[1], 0.5 * al); line(ctx, DASH, c2[0], c2[1], d2[0], d2[1], 0.5 * al); }
+  if (e >= 1) for (let i = 0; i < outline.length; i++) { const a = outline[i], b = outline[(i + 1) % outline.length]; line(ctx, DASH, a[0], a[1], b[0], b[1], 0.85); }
+  // a station pad's chevron, toward the slot
+  if (!pv.round && !pv.free) { const tip = scr([hl * 0.86, 0, 0]); for (const sg of [-1, 1]) { const arm = scr([hl * 0.62, sg * hw * 0.45, 0]); line(ctx, [230, 230, 220], arm[0], arm[1], tip[0], tip[1], 0.7 * al); } }
+  // its number, at the near end
+  { const lb = `${pv.size || ''}${pv.n}`, q = scr([-hl * 0.7, 0, 0]); text(ctx, lb, Math.round(q[0] - textWidth(lb) / 2), Math.round(q[1] - 3), DASH, 0.8 * al); }
+  // your ship: where it is (squeezed beyond the pad, so it still shows), its footprint on the deck below it
+  const R0 = Math.max(hl, hw) * 1.2, R1 = R0 * 0.5, d = Math.hypot(...pv.p), kq = d > R0 ? (R0 + R1 * Math.log(1 + (d - R0) / R1)) / d : 1;
+  const pc = pv.p.map((x) => x * kq), good = pv.aligned ? GREEN : AMBER;
+  const fx = [Math.cos(pv.yaw), Math.sin(pv.yaw)], fy = [-fx[1], fx[0]], L = pv.box[0] / 2, Wd = pv.box[1] / 2;
+  const foot = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => scr([pc[0] + fx[0] * L * a + fy[0] * Wd * b, pc[1] + fx[1] * L * a + fy[1] * Wd * b, 0]));
+  ctx.fillStyle = css(good, 0.22 * al); ctx.beginPath(); foot.forEach((q, i) => (i ? ctx.lineTo(q[0], q[1]) : ctx.moveTo(q[0], q[1]))); ctx.closePath(); ctx.fill();
+  for (let i = 0; i < 4; i++) { const a = foot[i], b = foot[(i + 1) % 4]; line(ctx, good, a[0], a[1], b[0], b[1], 0.7 * al); }
+  let at = scr(pc);
+  const base = scr([pc[0], pc[1], 0]);
+  at = [Math.max(cx - rx + 4, Math.min(cx + rx - 4, at[0])), Math.max(cy - ry + 1, Math.min(cy + ry - 1, at[1]))]; // (kept inside the radar's room)
+  line(ctx, good, base[0], base[1], at[0], Math.min(at[1], base[1]), 0.45 * al);
+  let half = 2;
+  if (holo && holo.polys) {
+    const b = { f: pv.f, u: pv.u, r: v3.cross(pv.u, pv.f) }, cv = padShipCanvas(holo, b, s, [120, 200, 255]);
+    ctx.globalAlpha = al; ctx.drawImage(cv, Math.round(at[0] - cv.width / 2), Math.round(at[1] - cv.height / 2)); ctx.globalAlpha = 1;
+    half = Math.max(3, Math.min(16, cv.width * 0.38));
+  } else rect(ctx, BLUE, Math.round(at[0]) - 1, Math.round(at[1]) - 1, 3, 3, al);
+  // its height off the deck, beside it (on whichever side has the room)
+  const hM = `${Math.max(0, Math.round(pv.p[2]))}M`, hw2 = textWidth(hM);
+  text(ctx, hM, Math.round(at[0] + half + 2 + hw2 > cx + rx ? at[0] - half - 2 - hw2 : at[0] + half + 2), Math.round(at[1] - 3), DIM, al);
+  // what's left to do
+  const say = pv.docked ? ['DOCKED', GREEN] : !pv.gear ? ['GEAR DOWN', AMBER] : !pv.ok.level ? [`LEVEL ${Math.round((pv.tilt * 180) / Math.PI)}°`, RED] : !pv.ok.yaw ? [`TURN ${Math.round((pv.off * 180) / Math.PI)}°`, RED] : !pv.ok.over ? ['OFF PAD', AMBER] : ['ALIGNED', GREEN];
+  text(ctx, say[0], Math.round(cx - textWidth(say[0]) / 2), Math.round(cy - ry - 9), say[1], al * (say[1] === RED ? 0.75 + 0.25 * Math.sin(t * 8) : 1));
+}
 /**
  * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its
  * speed round the radar's right side (the bar what you're making, a tick what the throttle's set to), the power
@@ -438,6 +528,10 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   };
   // (in whole pixels, its rings stepped as the rest of the picture is)
   pixelEllipseFill(ctx, [30, 14, 0], rcx, rcy, rx, ry, 0.5);
+  // close to the pad you've been given, the radar turns into it (padScope)
+  const padK = o.padView ? clamp01(o.padMorph ?? 1) : 0;
+  if (padK > 0) padScope(ctx, o.padView, o.holo, rcx, rcy, rx, ry, padK, t);
+  else {
   for (const k of [1, 0.66, 0.33]) pixelEllipse(ctx, DASH, rcx, rcy, rx * k, ry * k, k === 1 ? 0.75 : 0.3);
   rect(ctx, DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
   // you, at its middle: a small chevron
@@ -496,6 +590,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       const [qx, top] = contact(q, blipCol(b, far), b.kind);
       if (isTarget(b.p)) chevrons(qx, top);
     }
+  }
   }
   // ── its speed, round the radar's right side: from about five o'clock up to one (the rover's over the ground) ──
   const rover = c.kind === 'rover', speed = c.mode === 'super' ? c.sc : rover ? Math.abs(c.speedRover || 0) : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;

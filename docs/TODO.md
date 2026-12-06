@@ -166,6 +166,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ## Requested (the latest list)
 
 ### 2026-12-06
+- [x] **Oriented to the pad to dock, and the pad in the radar's place:** manual docking asks the ship to lie along the
+      pad and be level with it, within a tolerance; within a distance of the pad given, the radar morphs into it, the pad
+      held still and the ship shown over it in 3D, live, as it hovers and lines up. *(done, untested)*
+- [x] **Holograms that show only what faces you:** the target's and your ship's holograms drawn as solid holograms,
+      only the side toward the viewpoint; a targeted world's hologram without the scan-line look, its north up. *(done, untested)*
 - [ ] **The glide after dropping from supercruise at a world:** dropping out toward a target on a world (a port, a
       settlement, a marked spot), the ship glides on down toward it in its own fast, steep descent, the controls
       limited to steering it; the glide ends by itself once it's come near the target. Worlds only.

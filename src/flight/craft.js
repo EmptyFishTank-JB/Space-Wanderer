@@ -18,6 +18,7 @@ const RING_DROP_KM = 150;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { frontAngleFor } from './beetle-suspension.js';
+import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
@@ -518,17 +519,20 @@ function stationContact(scene, c, prev) {
     if (pad && above < 0.6) {
       const vs = -v3.dot(c.v, pad.up) * 1000;
       const fits = fitsPad(craftSize(c), pad);
-      if (pad.n === c.dock && fits && c.gear && vs < 4 && v3.dot(c.u, pad.up) > 0.85) {
+      // lying along the pad (either end to its chevron) and level with it, each within the tolerance (padview.js)
+      const ps = padState(stationPad(pad), P, c.f, c.u);
+      if (pad.n === c.dock && fits && c.gear && vs < 4 && ps.ok.yaw && ps.ok.level) {
         c.mode = 'docked'; c.v = [0, 0, 0];
         c.p = v3.sub(P, v3.mul(pad.up, above)).map((x) => x / 1000);
-        const b = ortho(v3.sub(c.f, v3.mul(pad.up, v3.dot(c.f, pad.up))), pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
+        // the clamps square it up: along the pad's line, the end it was nearer, and level
+        const b = ortho([ps.back ? -1 : 1, 0, 0], pad.up); c.f = b.f; c.r = b.r; c.u = b.u;
         say(c, `Docked: pad ${pad.n}, ${st.name}`, 6);
       } else {
         c.p = v3.add(P, v3.mul(pad.up, 0.6 - above)).map((x) => x / 1000);
         const vn = v3.dot(c.v, pad.up);
         c.v = v3.add(v3.mul(v3.sub(c.v, v3.mul(pad.up, vn)), 0.6), v3.mul(pad.up, Math.abs(vn) * 0.2));
         if (vs > 6) c.shake = 0.4;
-        say(c, !c.dock ? `No pad assigned: request docking${fits ? '' : ` (pad ${pad.n} is ${PAD_SIZES[pad.size].name}, too small for ${c.spec.name || 'the ship'})`}` : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !fits ? `Pad ${pad.n} is ${PAD_SIZES[pad.size].name}: too small for ${c.spec.name || 'the ship'}. Request docking again for one it fits` : !c.gear ? 'Lower the landing gear (L)' : 'Too fast, or not level with the pad', 2);
+        say(c, !c.dock ? `No pad assigned: request docking${fits ? '' : ` (pad ${pad.n} is ${PAD_SIZES[pad.size].name}, too small for ${c.spec.name || 'the ship'})`}` : pad.n !== c.dock ? `Wrong pad: yours is pad ${c.dock}` : !fits ? `Pad ${pad.n} is ${PAD_SIZES[pad.size].name}: too small for ${c.spec.name || 'the ship'}. Request docking again for one it fits` : !c.gear ? 'Lower the landing gear (L)' : !ps.ok.level ? `Not level with the pad: ${deg(ps.tilt)}° off, ${DOCK_TOL.levelDeg}° at most` : !ps.ok.yaw ? `Turn to lie along the pad: ${deg(ps.off)}° off its line, ${DOCK_TOL.yawDeg}° at most` : 'Too fast: come down slower', 2);
       }
     }
   }

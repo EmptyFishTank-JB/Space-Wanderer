@@ -59,6 +59,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
+import { padView } from '../flight/padview.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { spireTrafficAt, spirePadsBusy } from '../flight/spiretraffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
@@ -90,7 +91,7 @@ import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js'
 import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
-import { hash, strHash, hex, rect, W as FW, H as FH } from '../render/gfx.js';
+import { hash, strHash, hex, rect, clamp01, W as FW, H as FH } from '../render/gfx.js';
 import { missionSeconds } from '../sim/clock.js';
 import { shipPos, orbitArrive } from '../space/flight.js';
 import { KM_PER_LS } from '../space/system.js';
@@ -3181,6 +3182,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const near = c.kind !== 'rover' && baseNear(sc, c);
     { const sp = aerostatById(sc, c.spireId || 'sagan'); if (sp && c.dockSpire && !c.atSpire) { const w = spireWorld(sc, sp), pd = sp.pads[c.dockSpire - 1]; o.pad = { n: c.dockSpire, p: v3.add(w.p, v3.sub(rotate3(pd.P, sp.body.axis, sp.body.spin), rotate3(sp.P, sp.body.axis, sp.body.spin))) }; } }
     if (near && c.dockBase && c.dockBase.base === near.id && !c.atBase) { const pad = near.pads.find((p) => p.n === c.dockBase.pad), body = sc.byId[near.bodyId]; o.pad = { n: pad.n, p: v3.add(body.c, v3.mul(fromBody(body, pad.nb), body.R + near.h)) }; }
+    // close to the pad you've been given, the radar turns into it: the pad held still, your ship over it, live
+    {
+      const pv = c.kind === 'ship' && c.mode !== 'super' ? padView(sc, c) : null, dt = Math.max(0, Math.min(0.1, session.t - (session.padT ?? session.t)));
+      session.padT = session.t;
+      session.padMorph = clamp01((session.padMorph || 0) + (pv ? dt : -dt) * 2.5);
+      if (pv) session.padLast = pv;
+      if (session.padMorph > 0 && (pv || session.padLast)) { o.padView = pv || session.padLast; o.padMorph = session.padMorph; }
+      else session.padLast = null;
+    }
     for (const n of session.traffic) o.blips.push({ p: n.p, kind: 'ship', f: n.f });
     // for the radar in supercruise (and a world close by in normal space): the star, the worlds, the station, the ships in supercruise
     o.bodies = sc.bodies.map((b) => ({ p: b.c, R: b.R, kind: b.kind === 'star' ? 'star' : b.kind === 'moon' ? 'moon' : 'planet' }));
