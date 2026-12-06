@@ -52,15 +52,24 @@ export function spireVisitsAt(sysId, t, ap = SAGAN_AP) {
   return out;
 }
 
+/** How far round a pad's middle a ship lifting off holds it, past the pad's own edge (m). */
+export const PAD_CLEAR_M = 40;
 /**
- * The pads an aerostat can't give you now: one a visiting ship is on or coming down to (dropped in, or dropping in
- * within `lead` s), until it lifts off. A ship due later to the pad you're given goes elsewhere (the pilot's traffic
- * diverts it), so these are all that count; spirePadsBusy's look far ahead took every pad nearly all the time.
+ * The pads an aerostat can't give you now: one a visiting ship is coming down to (dropped in, or dropping in within
+ * `lead` s) or sitting on, and one it has lifted off until it's clear of the pad and a small radius round its middle
+ * (the pad's own radius and PAD_CLEAR_M more). A ship due later to the pad you're given goes elsewhere (the pilot's
+ * traffic diverts it), so these are all that count. Every pad can be taken at once; a pad's free again as soon as the
+ * ship on it has flown clear.
  */
 export function spirePadsTaken(sysId, t, ap = SAGAN_AP, lead = 30) {
-  const taken = new Set();
+  const K = AERO_KINDS[ap.kind], pads = K.pads(), R = K.padR() + PAD_CLEAR_M, top = K.padTop(), taken = new Set();
   for (const v of spireVisitsAt(sysId, t + lead, ap)) if (v.t.in <= t + lead && t < v.t.out) taken.add(v.pad);
-  for (const v of spireVisitsAt(sysId, t, ap)) if (t < v.t.out) taken.add(v.pad);
+  for (const v of spireVisitsAt(sysId, t, ap)) {
+    if (t < v.t.out) { taken.add(v.pad); continue; }
+    // (lifted off: still over it, or close round it)
+    const P = pads[v.pad - 1], q = spireLegAt(v, t).p;
+    if (Math.hypot(q[0] - P.x, q[1] - P.y, q[2] - top) < R) taken.add(v.pad);
+  }
   return [...taken];
 }
 
