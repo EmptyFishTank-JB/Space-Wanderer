@@ -208,6 +208,7 @@ export function wetAt(body, n) {
   const lat = Math.asin(Math.max(-1, Math.min(1, n[0] * ax[0] + n[1] * ax[1] + n[2] * ax[2]))), lon = Math.atan2(n[0] * e2[0] + n[1] * e2[1] + n[2] * e2[2], n[0] * e1[0] + n[1] * e1[1] + n[2] * e1[2]);
   let fu = ((lon / (Math.PI * 2)) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
   const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1)))), k = (fv * TEX_W + (fu | 0)) * 3;
+  if (tex.sea) return tex.sea[k / 3] === 1; // (a world drawn from a map: the map's own seas, Earth's)
   return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
 }
 export function relief(body, n) {

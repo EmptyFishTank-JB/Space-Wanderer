@@ -714,6 +714,57 @@ rating), a deep-atmosphere hull (2.4 times) and an abyssal hull (5 times). Past 
 little past it, a slow creak; half again past it, about ten seconds; twice it, about three. On Mavis 1102 a standard
 hull's 8 bar is about 80 km below the cloud tops; an abyssal survey ship's 50 bar is about 200 km down, in the dark.
 
+**The Sun's worlds** have real looks (`src/render/looks.js`, a registry of looks by name; a body takes one by its
+`look`, as `data/sol.json` names them). Each is painted at the game's own texture resolution (384 × 192, about a
+degree a texel), so it reads at a glance:
+- **Jupiter**: cream zones and red-brown belts by their real latitudes, the North and South Equatorial Belts darkest,
+  their edges churned; the Great Red Spot at 22°S in its pale hollow, white ovals along 40°S, Oval BA, dark blue
+  festoons along the North Equatorial Belt with white plumes between, white rifts in the belt west of the spot.
+- **Saturn**: muted butterscotch bands and the north polar hexagon at 78°N, blue-gray inside it round a dark eye.
+- **Uranus** a pale cyan, nearly featureless, its north pole hooded brighter; **Neptune** a deep blue with the Great
+  Dark Spot and its bright white companion clouds, the Scooter, the second dark spot and bright cirrus.
+- The giants fly in their real weather too: their jets (Jupiter's strongest at 24°N, Saturn's 400 m/s equator,
+  Neptune's retrograde one) and their storms (the Great Red Spot an anticyclone turning anticlockwise).
+- **Venus**: its whole sky clouded yellow-white, the dark Y of its cloud tops faint across it, and its air glowing at
+  the limb (any world with a look and a crushing atmosphere glows so); under the clouds its ground is dark basalt.
+- **Titan** an orange haze hiding the dunes, Xanadu and the methane seas beneath.
+- **Earth**: its real continents, from a map (below), with forests, steppes, deserts, tundra, the ice sheets, the
+  pack ice, snow on the high ranges, the seas shaded by their depth, and its clouds drifting over them (the tropics'
+  towers, the clear subtropics, cyclones winding in the storm tracks). Its seas are the map's: the water you see is
+  the water you can't land on, and settlements stand on dry land.
+- **Mars**: rust, its dark markings (Syrtis Major, Acidalium, Erythraeum and the rest), Hellas and Argyre, Olympus
+  Mons and the Tharsis volcanoes, Valles Marineris, the polar caps (the north's spiraled); a butterscotch sky.
+- **The Moon**: its maria where they are, bright cratered highlands, Tycho's rays across the near side, Copernicus,
+  Kepler, Aristarchus, dark-floored Plato and Grimaldi. **Mercury** gray and cratered, Caloris, rayed Hokusai.
+- **Io** yellow sulfur with black volcanoes and Pele's red ring; **Europa** cracked ice under red-brown lineae, its
+  trailing side stained; **Ganymede** dark and light terrain; **Callisto** dark and thick with craters, Valhalla's
+  bright middle; **Amalthea** red.
+- **Mimas** with Herschel; **Enceladus** white with its four tiger stripes; **Hyperion** a sponge; **Iapetus**
+  two-toned; **Miranda** with its racetrack coronae; **Triton** pinkish under its south cap and dark streaks,
+  cantaloupe terrain to the north.
+- **Pluto**: its bright heart, Tombaugh Regio, on a reddish-tan world, the dark red Cthulhu along the equator;
+  **Charon** gray with its red north cap; **Ceres** dark with Occator's bright spots; **Vesta** with Rheasilvia and its
+  equatorial troughs; **Haumea** bright ice with a red spot; **Eris** and **Makemake** bright; **Gonggong** and
+  **Sedna** red.
+- The many small bodies take one of three shared looks, each body its own from its id: `asteroid` (stony, dark,
+  metallic or icy by its type), `icy` (the middling icy moons, a few by name: dark Umbriel, Oberon's dark-floored
+  craters, Dione's wisps, Tethys's chasm) and `comet` (a nucleus as dark as soot).
+
+The real craters (Tycho, Herschel, Caloris, Occator...) are stamped in the ground where the texture paints them.
+A look's texture is the same in any system (it's seeded by the look's name). Mavis 1102 and Damian 1020 are looks
+in the registry too, painted exactly as before.
+
+**Earth's map** (`src/render/earthmap.js`, 14 KB) is made by `tools/earth-map.mjs` from Natural Earth's
+public-domain vectors (land, lakes, glaciers and ice shelves, the sea deeper than 200 m and 3,000 m, and the named
+regions: deserts, steppes, basins, ranges), rasterized to a 384 × 192 map of sixteen kinds of ground and water and run-
+length coded, so node and the browser have it with nothing fetched. Land, ice, lakes and depths are Natural Earth's;
+the kinds of ground are the tool's approximation (latitude belts, each continent's dry interiors and wet coasts, the
+named regions). The map is laid out as the textures are: row 0 is the south pole, column 0 the prime meridian
+(Greenwich), longitude growing east. So for Earth, and for every look painted from real positions (the Moon's maria,
+Mars's markings, the moons' craters), texture longitude 0, along the body's `e1` axis at spin 0, is the prime
+meridian: the system's builder turns the body so that it faces where it should (for a locked moon, longitude 0 faces
+its planet).
+
 A settled system has its ports by how many people live there: at the edge of
 a settled region, a station and perhaps a settlement; toward its heart, up to
 four stations round the giants and big worlds within reach, and up to four
@@ -1437,6 +1488,7 @@ node tools/run.mjs --days 7 --memories     # watch memories form
 python3 -m http.server 8080                # then http://localhost:8080/  (or /?debug, /dev/gallery.html, /dev/tester.html)
 # for testing purchases: /?credits=1000000 tops your saved game's credits up to a million, once
 python3 tools/sheet2sprite.py tools/sheets/krathul.json   # a people's sprites, off its concept sheet (needs Pillow and NumPy)
+node tools/earth-map.mjs <folder of Natural Earth GeoJSON>  # Earth's map again (the files it wants are named in the tool)
 ```
 
 No build step, no dependencies. Deploys to GitHub Pages as static files.
@@ -1481,6 +1533,9 @@ src/render/           pixel-art renderer — reads the sim, never writes it
   celestial.js        starfield, stars (limb darkening, granulation, prominences),
                       textured planets (terminator, atmosphere rim, clouds, rings),
                       hyperspace tunnel, the void
+  looks.js            the looks of worlds made by hand, by name: Mavis 1102, Damian 1020 and the
+                      Sun's worlds (palette, face, clouds, seas, craters, air, a giant's weather)
+  earthmap.js         Earth's map (made by tools/earth-map.mjs): land, ice, seas and kinds of ground
   terrain.js          planetary skies, parallax ridges, ground clutter, EVA features
   rooms.js            twelve compartments: shell, doors, windows, props, diegetic cues
   traveler.js         procedural pixel figure, ~15 poses, walk cycle, yawns, slouch
@@ -1537,6 +1592,7 @@ src/main.js           browser entry
 tools/run.mjs         terminal runner
 tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
 tools/ship-import.mjs a ship proposal (proposals/<id>/) brought in as src/ships/data/<id>.js, the proposal untouched
+tools/earth-map.mjs   Earth's map (src/render/earthmap.js) from Natural Earth's public-domain GeoJSON, offline
 ```
 
 ### Determinism

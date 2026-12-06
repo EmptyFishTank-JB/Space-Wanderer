@@ -20,7 +20,8 @@
 // above on a log scale (drawOrrery); the pilot switches between the two.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
 const rectOf = rect; // (rect by another name, where a local rect gathers pixels)
-import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK } from '../render/celestial.js';
+import { bodyTexture, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK, CLOUD_C } from '../render/celestial.js';
+import { lookOf, lookAir } from '../render/looks.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid, orbitOffset, stationById, stationKey, stationsOf } from './world3d.js';
 import { aerostatsOf } from './aerostat.js';
@@ -221,7 +222,10 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
   const dots = (e) => [v3.dot(R, e), v3.dot(U, e), v3.dot(B, e)];
   const E1 = dots(basis[0]), E2 = dots(basis[1]), A = dots(basis[2]);
   const Lw = v3.norm(light), Lr = v3.dot(cam.r, Lw), Lu = v3.dot(cam.u, Lw), Lb = -v3.dot(cam.f, Lw);
-  const thick = sim.atmosphere === 'thick' || sim.atmosphere === 'giant', rim = sim.type === 'earth_like' || sim.type === 'water_world' ? [120, 170, 255] : [190, 210, 240];
+  // the air at the limb: a look's own color and thickness (Venus's glow, Mars's thin haze), else thick air's blue
+  const L = lookOf(sim), lk = lookAir(sim), CC = tex.cloudC || CLOUD_C;
+  const thick = lk != null ? lk > 0.2 : sim.atmosphere === 'thick' || sim.atmosphere === 'giant', rimK = lk != null ? 0.75 * lk : 0.7;
+  const rim = L && L.rim ? L.rim : sim.type === 'earth_like' || sim.type === 'water_world' ? [120, 170, 255] : [190, 210, 240];
   for (let j = 0; j < n; j++) {
     const dy = (r - j) / (r + 0.5);
     for (let i = 0; i < n; i++) {
@@ -233,10 +237,10 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
       const fu = Math.floor((((lon / (Math.PI * 2)) * TEX_W) % TEX_W + TEX_W) % TEX_W), fv = Math.max(0, Math.min(TEX_H - 1, Math.floor((lat / Math.PI + 0.5) * (TEX_H - 1))));
       const t = (fv * TEX_W + fu) * 3;
       let c0 = tex.data[t], c1 = tex.data[t + 1], c2 = tex.data[t + 2];
-      if (tex.clouds) { const k = tex.clouds[fv * TEX_W + fu] / 255; c0 += (240 - c0) * k; c1 += (242 - c1) * k; c2 += (245 - c2) * k; }
+      if (tex.clouds) { const k = tex.clouds[fv * TEX_W + fu] / 255; c0 += (CC[0] - c0) * k; c1 += (CC[1] - c1) * k; c2 += (CC[2] - c2) * k; }
       const lam = Lr * dx + Lu * dy + Lb * nz, sh = amb + (1 - amb) * clamp01(lam * 1.05 + 0.05);
       let o0 = c0 * sh, o1 = c1 * sh, o2 = c2 * sh;
-      if (thick) { const k = Math.pow(1 - nz, 3) * 0.7; o0 += (rim[0] - o0) * k; o1 += (rim[1] - o1) * k; o2 += (rim[2] - o2) * k; }
+      if (thick) { const k = Math.pow(1 - nz, 3) * rimK; o0 += (rim[0] - o0) * k; o1 += (rim[1] - o1) * k; o2 += (rim[2] - o2) * k; }
       const o = (j * n + i) * 4;
       d[o] = o0; d[o + 1] = o1; d[o + 2] = o2; d[o + 3] = q > 0.94 ? 200 : 255;
     }

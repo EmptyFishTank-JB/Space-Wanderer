@@ -2,6 +2,7 @@
 // terminators, atmospheres, clouds and rings), hyperspace, the void.
 import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text } from './gfx.js';
 import { registerSkyPick } from './picks.js';
+import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
 
 export const FOV = 1.25; // horizontal field of view (radians)
 export const FOCAL = W / 2 / Math.tan(FOV / 2);
@@ -262,28 +263,11 @@ function wolfRayetShells(ctx, x, y, R, t) {
 const TEX_W = 384, TEX_H = 192;
 const texCache = new Map();
 
-/**
- * Mavis 1102's colors, from the painting it's made from (seen from about 16° south of its equator): a muddy dark north
- * with white streaks and a white storm spot, a red middle, and in the south two broad dark bands, each with pale
- * streaks along its southern edge (white under the upper, a lavender-silver sheen under the lower), a thread of gold
- * between them, red below, and near the south pole a band lit from within (`glow`, the color picked off the painting).
- * Its limb burns orange-red (`limb`); a violet haze rings it (`halo`); `c` is the haze's blue-green.
- */
-const MAVIS_PAL = {
-  a: [150, 64, 58], mud: [84, 50, 50], mudDark: [62, 38, 42], brown: [104, 70, 54], c: [61, 88, 97],
-  trough: [46, 38, 48], black: [26, 22, 28], edge: [222, 218, 232], sheen: [168, 166, 198], lavender: [142, 120, 160],
-  gold: [188, 132, 78], south: [128, 50, 46], bright: [214, 74, 64], pole: [108, 42, 40], glow: [189, 99, 102],
-  limb: [212, 88, 62], halo: [125, 96, 168],
-};
-/** Damian 1020's colors: its ocean by depth (the abyss, the open sea, drowned plateaus, reefs), its ice, its storms. */
-const DAMIAN_PAL = {
-  abyss: [14, 30, 78], deep: [22, 58, 118], open: [30, 92, 146], shelf: [38, 140, 162], reef: [86, 196, 186], ice: [222, 236, 246],
-  ocean: [22, 58, 118], shallow: [38, 140, 162], land: [38, 140, 162], desert: [38, 140, 162],
-};
+/** A world's colors: its look's (looks.js), or its type's, mixed by its hue. */
 function typePalette(b) {
   const h = b.hue ?? 0.5;
-  if (b.look === 'mavis') return MAVIS_PAL;
-  if (b.look === 'damian') return DAMIAN_PAL;
+  const L = lookOf(b);
+  if (L) return L.palette;
   switch (b.type) {
     case 'gas_giant': return { a: mix([214, 186, 140], [170, 140, 110], h), b: mix([176, 120, 80], [200, 150, 110], h), c: [236, 222, 196], storm: [196, 110, 70] };
     case 'ice_giant': return { a: mix([120, 190, 210], [100, 150, 220], h), b: mix([150, 210, 220], [130, 170, 230], h), c: [200, 235, 240] };
@@ -297,87 +281,8 @@ function typePalette(b) {
   }
 }
 
-/** Mavis 1102's face, as painted (y: north, up the texture's axis). Its color, and how much of its glow (0..1). */
-function mavisFace(P, s, x, y, z) {
-  const lon = Math.atan2(z, x), turb = fbm3(x * 2.2, y * 3, z * 2.2, s, 3) - 0.5;
-  const D = 180 / Math.PI, lat = Math.asin(Math.max(-1, Math.min(1, y))) * D + turb * 3 + 1.2 * Math.sin(lon * 2 + 0.6);
-  const g = (l0, w) => Math.exp(-(((lat - l0) / w) ** 2)); // (a band round a latitude, degrees)
-  // strokes: broken along their length, as a brush leaves them
-  const stroke = (k, cut, sx = 9) => clamp01((fbm3(x * sx, y * 40, z * sx, s + k, 2) - cut) * 4);
-  // the bands swell and taper round the world
-  const swell = (k) => 0.6 + 0.8 * fbm3(x * 1.6, y * 0.5, z * 1.6, s + k, 2);
-  const mott = fbm3(x * 5, y * 14, z * 5, s + 3, 3) - 0.5;
-  // the north: a muddy dark, mottled with brown; redder toward the middle, red again south of the bands
-  let c = mix(P.mud, P.mudDark, clamp01(0.5 + mott * 1.6));
-  c = mix(c, P.brown, clamp01((fbm3(x * 3, y * 8, z * 3, s + 5, 2) - 0.55) * 3) * 0.6);
-  c = mix(c, P.a, clamp01((8 - lat) / 14) * 0.85);
-  c = mix(c, P.south, clamp01((-48 - lat) / 6));
-  c = mix(c, P.bright, g(-60, 4) * 0.2);
-  c = mix(c, P.pole, clamp01((-77 - lat) / 6));
-  // white streaks in the north, and its white storm spot (with a speck beside it)
-  c = mix(c, P.edge, g(10, 1.6) * stroke(31, 0.6, 3) * 0.85);
-  c = mix(c, P.edge, g(5, 1.1) * stroke(33, 0.64, 3) * 0.6);
-  const spot = (la, lo, r) => { const dl = (lat - la) / r, dn = Math.atan2(Math.sin(lon - lo), Math.cos(lon - lo)) * D * Math.cos(la / D) / (r * 1.6); return Math.exp(-(dl * dl + dn * dn) * 2.5); };
-  c = mix(c, [236, 234, 240], Math.max(spot(15.6, 0.8, 1.3), spot(13.2, 0.86, 0.45) * 0.8));
-  // the upper dark band (−13°), white streaks along its southern edge in a lavender haze
-  const w1 = swell(41);
-  c = mix(c, P.trough, g(-13, 3.4 * w1) * 0.9);
-  c = mix(c, P.black, g(-11.5, 1.3 * w1) * 0.6);
-  c = mix(c, P.lavender, g(-20, 2.6) * 0.45);
-  c = mix(c, P.edge, g(-20.5, 1.1) * stroke(43, 0.45) * 0.95);
-  // a thread of gold between the bands
-  c = mix(c, P.gold, g(-28, 1.4) * stroke(45, 0.5, 6) * 0.8);
-  // the lower dark band (−36°), black along its northern edge, a lavender-silver sheen under it with white in it
-  const w2 = swell(47);
-  c = mix(c, P.trough, g(-35.5, 2.8 * w2) * 0.92);
-  c = mix(c, P.black, g(-33.8, 1.2 * w2) * 0.75);
-  c = mix(c, P.sheen, g(-42.5, 3.2 * w2) * 0.75);
-  c = mix(c, P.edge, g(-42, 1) * stroke(49, 0.5) * 0.7);
-  // the band lit from within near the south pole (−66°): bright red, glowing, thin, thinning and swelling along its length
-  const gw = 0.6 + 1.8 * clamp01((fbm3(x * 1.4, y * 0.3, z * 1.4, s + 53, 3) - 0.36) / 0.28);
-  const glow = g(-66, gw) * (0.6 + 0.4 * stroke(51, 0.4, 2.5));
-  c = mix(c, P.bright, glow * 0.9);
-  return { c, glow };
-}
-const mavisSurface = (P, s, x, y, z) => mavisFace(P, s, x, y, z).c;
-
-/**
- * Damian 1020's face (y: north): one ocean, its color by the depth of the water, the abyss's indigo to the turquoise
- * over drowned plateaus, reefs ringing their crests; a little ice at the poles. Its clouds (0..1): storm tracks along
- * the middle latitudes and white spirals turning round their eyes, anticlockwise in the north, clockwise in the south.
- */
-function damianFace(P, s, x, y, z) {
-  const lat = Math.asin(Math.max(-1, Math.min(1, y))), lon = Math.atan2(z, x);
-  // the sea floor: broad basins and ridges, drowned plateaus standing up toward the surface here and there
-  const floor = fbm3(x * 1.6 + 3, y * 1.6, z * 1.6, s + 61, 5), plateau = clamp01((fbm3(x * 3.2, y * 3.2, z * 3.2 + 7, s + 63, 4) - 0.56) * 5);
-  const depth = clamp01(1 - floor * 1.15 - plateau * 0.75); // (0 shallow .. 1 the abyss)
-  let c = depth > 0.6 ? mix(P.deep, P.abyss, (depth - 0.6) / 0.4) : depth > 0.3 ? mix(P.open, P.deep, (depth - 0.3) / 0.3) : mix(P.shelf, P.open, depth / 0.3);
-  // reefs: bright rings round the plateaus' crests, broken
-  const crest = Math.exp(-(((depth - 0.08) / 0.05) ** 2)) * clamp01((fbm3(x * 14, y * 14, z * 14, s + 65, 2) - 0.42) * 4);
-  c = mix(c, P.reef, crest * 0.8);
-  // currents: faint streaks of lighter and darker water drawn out along the latitudes
-  c = mul(c, 0.94 + 0.12 * fbm3(x * 4, y * 22, z * 4, s + 67, 3));
-  // ice at the poles, ragged
-  const ice = clamp01((Math.abs(y) - 0.9 + (fbm3(x * 6, y * 6, z * 6, s + 69, 3) - 0.5) * 0.12) * 30);
-  c = mix(c, P.ice, ice);
-  // the clouds: storm tracks, broken cloud, and the spirals
-  const track = Math.exp(-(((Math.abs(lat) - 0.62) / 0.16) ** 2)) * 0.5 + Math.exp(-((lat / 0.12) ** 2)) * 0.35;
-  let cloud = clamp01((fbm3(x * 3 + 11, y * 5, z * 3, s + 71, 4) - 0.55 + track * 0.3) * 2.6) * 0.85;
-  for (let k = 0; k < 7; k++) {
-    const sl = (hash(s + 73, k) - 0.5) * 1.5, slo = hash(s + 74, k) * Math.PI * 2, sr = 0.07 + hash(s + 75, k) * 0.1;
-    const dl = lat - sl, dn = Math.atan2(Math.sin(lon - slo), Math.cos(lon - slo)) * Math.cos(sl), r = Math.hypot(dl, dn) / sr;
-    if (r > 2.2) continue;
-    const turn = sl >= 0 ? 1 : -1, th = Math.atan2(dl, dn) * turn;
-    // arms winding in to the eye (log spirals), a clear eye in the middle
-    const arms = 0.5 + 0.5 * Math.cos(2 * th - Math.log(r + 0.05) * 4.2);
-    const body = Math.exp(-r * r * 0.7) * (0.45 + 0.75 * arms) * clamp01((r - 0.08) * 9);
-    cloud = Math.max(cloud, clamp01(body * 1.15));
-  }
-  return { c, cloud };
-}
-
+/** A generated world's face by its type (a world with a look is painted from looks.js instead). */
 function surface(b, pal, s, x, y, z) {
-  if (b.look === 'mavis') return mavisSurface(pal, s, x, y, z);
   switch (b.type) {
     case 'gas_giant': case 'ice_giant': case 'ammonia': {
       const turb = fbm3(x * 2, y * 2, z * 2, s, 3);
@@ -420,13 +325,19 @@ function surface(b, pal, s, x, y, z) {
   }
 }
 
+/** The texture's key for a body: its cache key and the source of its seed (a look's own, or the system's and the body's). */
+const texKey = (b, sysSeed, L = lookOf(b)) => (L ? lookKey(b, L, sysSeed) : `${sysSeed}:${b.id}`);
+
 /**
- * The craters the texture paints on a cratered world (the surface's default look: not a giant, not a world of seas or
- * ice), for the height function to stamp the same ones in the ground: [{ c: [x, y, z] (the texture's own frame: y up
- * the pole), rad (its angular radius, rad) }]. The same seed and the same draw as the texture's.
+ * The craters the texture paints on a cratered world, for the height function to stamp the same ones in the ground:
+ * [{ c: [x, y, z] (the texture's own frame: y up the pole), rad (its angular radius, rad) }]. A generated world's are
+ * the surface's default look's (not a giant, not a world of seas or ice), the same seed and the same draw as the
+ * texture's; a world with a look has its look's (looks.js: real ones by name where it has them, or none).
  */
 export function craterSpots(b, sysSeed) {
-  if (b.look === 'mavis' || ['gas_giant', 'ice_giant', 'ammonia', 'earth_like', 'water_world', 'icy'].includes(b.type)) return [];
+  const L = lookOf(b);
+  if (L) return lookCraters(L, strHash(texKey(b, sysSeed, L)) % 100000, b);
+  if (['gas_giant', 'ice_giant', 'ammonia', 'earth_like', 'water_world', 'icy'].includes(b.type)) return [];
   const s = strHash(`${sysSeed}:${b.id}`) % 100000, out = [];
   for (let k = 0; k < 9; k++) {
     const cx = hash(k, 1, s) * 2 - 1, cy = hash(k, 2, s) * 2 - 1, cz = hash(k, 3, s) * 2 - 1, cl = Math.hypot(cx, cy, cz) || 1;
@@ -435,36 +346,80 @@ export function craterSpots(b, sysSeed) {
   return out;
 }
 
-/** Equirectangular texture per body, computed once. */
+/**
+ * Equirectangular texture per body, computed once: { data (RGB), clouds (0..255 a texel, or null), cloudC (their color,
+ * or null for white), glow (0..255, or null) and glowC, sea (1 where it's water, or null: then the map's blue is) }.
+ * Row 0 is the south pole; longitude runs east from the body's e1 axis. A world with a look is painted from looks.js,
+ * keyed by its look (the same in any system); one without, from its type, its hue and its system's and its own seed.
+ */
 function texture(b, sysSeed) {
-  const key = `${sysSeed}:${b.id}`;
+  const L = lookOf(b);
+  const key = texKey(b, sysSeed, L);
   let t = texCache.get(key);
   if (t) return t;
   const s = strHash(key) % 100000;
+  t = L ? lookTexture(b, L, s) : typeTexture(b, s);
+  if (texCache.size > 48) texCache.delete(texCache.keys().next().value);
+  texCache.set(key, t);
+  return t;
+}
+/** A generated world's texture: its type's surface, and white clouds if its air is thick (and it isn't a giant). */
+function typeTexture(b, s) {
   const pal = typePalette(b);
   const data = new Uint8ClampedArray(TEX_W * TEX_H * 3);
   const clouds = new Uint8ClampedArray(TEX_W * TEX_H);
   const cloudy = b.atmosphere === 'thick' && !['gas_giant', 'ice_giant'].includes(b.type);
-  const glow = b.look === 'mavis' ? new Uint8ClampedArray(TEX_W * TEX_H) : null; // (what glows of its own, 0..255)
   for (let j = 0; j < TEX_H; j++) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     for (let i = 0; i < TEX_W; i++) {
       const lon = (i / TEX_W) * Math.PI * 2;
       const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
-      let c;
-      if (glow) { const f = mavisFace(pal, s, x, y, z); c = f.c; glow[j * TEX_W + i] = f.glow * 255; }
-      else if (b.look === 'damian') { const f = damianFace(pal, s, x, y, z); c = f.c; clouds[j * TEX_W + i] = f.cloud * 235; }
-      else c = surface(b, pal, s, x, y, z);
+      const c = surface(b, pal, s, x, y, z);
       const o = (j * TEX_W + i) * 3;
       data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
-      if (cloudy && b.look !== 'damian') clouds[j * TEX_W + i] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;
+      if (cloudy) clouds[j * TEX_W + i] = clamp01((fbm3(x * 3 + 4, y * 5, z * 3, s + 50, 4) - 0.52) * 3) * 230;
     }
   }
-  t = { data, clouds: cloudy ? clouds : null, glow, glowC: glow ? pal.glow : null };
-  if (texCache.size > 48) texCache.delete(texCache.keys().next().value);
-  texCache.set(key, t);
-  return t;
+  return { data, clouds: cloudy ? clouds : null, glow: null, glowC: null };
 }
+/** A world's texture from its look: its face's colors, and its clouds, glow and seas where the look has them. */
+function lookTexture(b, L, s) {
+  const pal = L.palette, N = TEX_W * TEX_H;
+  const data = new Uint8ClampedArray(N * 3);
+  const clouds = L.clouds === 'face' ? new Uint8ClampedArray(N) : null, cloudK = L.cloudK ?? 235;
+  const glow = L.glow ? new Uint8ClampedArray(N) : null; // (what glows of its own, 0..255)
+  const sea = L.sea ? new Uint8Array(N) : null;
+  for (let j = 0; j < TEX_H; j++) {
+    const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
+    for (let i = 0; i < TEX_W; i++) {
+      const lon = (i / TEX_W) * Math.PI * 2;
+      const x = Math.cos(lat) * Math.cos(lon), y = Math.sin(lat), z = Math.cos(lat) * Math.sin(lon);
+      const f = L.face(pal, s, x, y, z, b), c = f.c || f, k = j * TEX_W + i, o = k * 3;
+      data[o] = c[0]; data[o + 1] = c[1]; data[o + 2] = c[2];
+      if (glow) glow[k] = f.glow * 255;
+      if (clouds) clouds[k] = f.cloud * cloudK;
+      if (sea) sea[k] = f.sea ? 1 : 0;
+    }
+  }
+  return { data, clouds, cloudC: L.cloudC || null, glow, glowC: glow ? pal.glow : null, sea };
+}
+/** The white of clouds, or a look's own color for its haze (Venus's, Titan's). */
+export const CLOUD_C = [240, 242, 245];
+const cloudColor = (tex) => tex.cloudC || CLOUD_C;
+/** How thick a world's air is drawn at its limb (0..1): its look's, or by its atmosphere (or a giant's own). */
+export function airK(b) {
+  const k = lookAir(b);
+  return k != null ? k : ATMO[b.atmosphere] || 0;
+}
+/** The color of a world's air at its limb: its look's, Mavis 1102's violet haze, blue for a living world's, else from its colors. */
+export function rimOf(b) {
+  const L = lookOf(b), pal = typePalette(b);
+  if (L && L.rim) return L.rim;
+  if (pal.halo) return pal.halo;
+  return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5);
+}
+/** The color of a world's sky seen from inside its air: its look's, or its limb's. */
+export const skyOf = (b) => { const L = lookOf(b); return (L && L.sky) || rimOf(b); };
 
 const ATMO = { thin: 0.35, thick: 0.8, giant: 0.6 };
 const planetCanvasCache = new Map();
@@ -538,9 +493,9 @@ function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring) {
   const tex = texture(b, sysSeed);
   const spin = (t / 600) % (Math.PI * 2) + hash(strHash(b.id), 9) * 6;
   const cloudSpin = spin * 1.35;
-  const atmo = ATMO[b.atmosphere] || 0;
-  const pal = typePalette(b);
-  const rimC = b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5);
+  const atmo = airK(b);
+  const pal = typePalette(b), L = lookOf(b), cloudC = cloudColor(tex);
+  const rimC = L && L.rim ? L.rim : b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5);
   const [lx, ly, lz] = light;
   const ll = Math.hypot(lx, ly, lz) || 1;
   const Lx = lx / ll, Ly = ly / ll, Lz = lz / ll;
@@ -581,7 +536,7 @@ function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring) {
         if (tex.clouds) {
           const cu = ((((Math.atan2(nz, nx) + cloudSpin) / (Math.PI * 2)) * TEX_W) % TEX_W + TEX_W) % TEX_W;
           const ca = sampleCloud(tex.clouds, cu, fv) / 255;
-          if (ca > 0) c = mix(c, [240, 242, 245], ca);
+          if (ca > 0) c = mix(c, cloudC, ca);
         }
         const lam = nx * Lx + ny * Ly + nz * Lz;
         const shade = clamp01(lam * 1.05 + 0.04);

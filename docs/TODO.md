@@ -161,7 +161,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Saturn's rings and the other giants' ring systems; the asteroid belt, the Trojans and Hildas, the near-Earth
       asteroids; the Kuiper belt and the scattered disc; the Oort cloud far out. Real sizes, orbits (their
       eccentricities and inclinations, at an epoch) and looks, placed where Sol is in the galaxy (with the finite
-      Milky Way, or as a named system until then).
+      Milky Way, or as a named system until then). *(the looks done, untested: every look sol.json names, in a registry
+      of looks (`src/render/looks.js`) that Mavis 1102 and Damian 1020 are in too, unchanged; the giants' real bands,
+      storms and weather, Venus's and Titan's hazes, Earth's real continents and seas from Natural Earth's map
+      (`tools/earth-map.mjs`), the Moon's maria, Mars's markings and caps, the moons' and dwarfs' own faces, the real
+      craters stamped in the ground. Haumea is drawn round: its elongated shape waits for the renderer and the ground
+      to take ellipsoids.)*
 
 ## Requested (the latest list)
 
