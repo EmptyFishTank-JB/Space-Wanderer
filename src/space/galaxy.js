@@ -4,6 +4,9 @@
 // a smooth density field. Low-density "rifts" in that field are the voids the
 // traveler crosses in torpor.
 import { seedRng, rand, hashString } from '../sim/rng.js';
+import { isMw1 } from './world.js';
+import { mwStarById, mwNeighbors, mwDensity, mwName } from './galaxy-mw1.js';
+import { densityAt } from './milkyway.js';
 
 export const hrng = (...parts) => seedRng(hashString(parts.join('|')));
 
@@ -28,6 +31,7 @@ function valueNoise(seed, tag, p, scale) {
 
 /** Stellar density field, 0..1. The neighborhood of the origin is kept populated. */
 export function density(seed, p, g) {
+  if (isMw1(seed)) return mwDensity(seed, p);
   const L = g.densityLatticeLy;
   let d = 0.65 * valueNoise(seed, 'dA', p, L) + 0.35 * valueNoise(seed, 'dB', p, L / 3);
   const r = Math.hypot(p[0], p[1], p[2]);
@@ -82,6 +86,7 @@ export function starsInCell(seed, cx, cy, cz, space) {
 }
 
 export function starById(seed, id, space) {
+  if (isMw1(seed)) return mwStarById(seed, id, space);
   const [cx, cy, cz, i] = id.split('.').map(Number);
   const s = starsInCell(seed, cx, cy, cz, space)[i];
   if (!s) throw new Error(`no star ${id}`);
@@ -92,6 +97,7 @@ export const dist3 = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2])
 
 /** All stars within `range` ly of `pos`, nearest first. */
 export function neighbors(seed, pos, range, space) {
+  if (isMw1(seed)) return mwNeighbors(seed, pos, range, space);
   const C = space.galaxy.cellLy;
   const r = Math.ceil(range / C);
   const c = pos.map((v) => Math.floor(v / C));
@@ -122,6 +128,7 @@ const NAMES = ['Aster', 'Coll', 'Dray', 'Fenn', 'Halde', 'Ivra', 'Ker', 'Lumen',
   'Rhee', 'Sable', 'Thal', 'Ulm', 'Vesk', 'Wren', 'Yarr', 'Brask', 'Cindra', 'Esk', 'Gauss', 'Hollin', 'Joss', 'Lysk', 'Merrow'];
 
 export function systemName(seed, id) {
+  if (isMw1(seed)) { const n = mwName(id); if (n) return n; }
   const h = hashString(`${seed}|name|${id}`);
   return `${NAMES[h % NAMES.length]} ${1000 + ((h >>> 8) % 8999)}`;
 }
@@ -144,6 +151,7 @@ export function riftLength(seed, pos, dir, space) {
  * class pick, so adding kinds leaves every other star where and what it was.
  */
 export function starVariant(seed, id, cls, space) {
+  if (id.startsWith('real:')) return null; // (a real star is what it is)
   const vs = space.variants;
   if (!vs) return null;
   const r = rand(hrng(seed, 'variant', id));
@@ -170,6 +178,7 @@ export function nebulaeNear(seed, pos, range, space) {
     const rr = kind[1].radiusLy || nb.radiusLy;
     const p = [(x + rand(st)) * C, (y + rand(st)) * C, (z + 0.3 + 0.4 * rand(st)) * C * 0.25];
     const n = { id: `${x}.${y}.${z}`, kind: kind[0], pos: p, radius: rr[0] + (rr[1] - rr[0]) * rand(st), color: kind[1].color, shape: rand(st) };
+    if (isMw1(seed) && densityAt(n.pos, true).density < 0.15) continue; // (in the Milky Way, only where there are stars to light them)
     if (dist3(n.pos, pos) - n.radius <= range) out.push(n);
   }
   return out;

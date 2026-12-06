@@ -10,7 +10,7 @@ test('Sol is at the origin, the core 26,000 ly away along y, and Sagittarius A* 
   assert.deepEqual(catalogStar('sol').pos, [0, 0, 0]);
   assert.equal(Math.hypot(...MW.core), 26000);
   assert.deepEqual(catalogStar('sagittarius-a').pos, MW.core);
-  assert.equal(catalogId('sol'), '0.0.0.0');
+  assert.equal(catalogId('sol'), 'real:sol');
   const { R, beta } = polar(0, 0);
   assert.ok(near(R, 26000, 1e-6) && near(beta, 0, 1e-9), 'Sol at azimuth 0');
   assert.deepEqual(fromPolar(26000, 0).map((v) => Math.round(v)), [0, 0]);
@@ -22,8 +22,8 @@ test('the real stars sit at their real galactic coordinates and distances', () =
     assert.ok(near(g.l, l, 0.05) && near(g.b, b, 0.05), `${key}: l ${g.l.toFixed(2)}, b ${g.b.toFixed(2)}`);
     assert.ok(near(Math.hypot(...s.pos), ly, 1e-6), key);
   }
-  // the center is toward l = 0; l = 90° (the way the disk turns) is -x
-  assert.ok(near(galLonLat([0, 1, 0]).l, 0, 1e-9) && near(galLonLat([-1, 0, 0]).l, 90, 1e-9));
+  // the center is toward l = 0 (+x); l = 90° (the way the disk turns) is +y
+  assert.ok(near(galLonLat([1, 0, 0]).l, 0, 1e-9) && near(galLonLat([0, 1, 0]).l, 90, 1e-9));
 });
 
 test('the bar\'s near end lies on the positive-longitude side, 28° off Sol\'s line to the core', () => {

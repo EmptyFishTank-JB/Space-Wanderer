@@ -1,7 +1,8 @@
 // The Milky Way, finite and at its real size: the galaxy of the 'milky-way-v1' world model (new careers). Positions are
-// in light-years in the game's own frame: Sol at (0, 0, 0); z is height, toward the north galactic pole; y points at the
-// galactic center (Sagittarius A*), 26,000 ly away; x completes it, so galactic longitude 90° (the way the disk turns at
-// Sol) is -x. Seen from above (north up), the disk turns clockwise.
+// in light-years in the game's own frame, heliocentric galactic: Sol at (0, 0, 0); x points at the galactic center
+// (Sagittarius A*, galactic longitude 0), 26,000 ly away; y toward longitude 90°, the way the disk turns at Sol; z is
+// height, toward the north galactic pole. So a direction's azimuth in x-y is its galactic longitude, and its elevation
+// its latitude. Seen from the north, the disk turns clockwise.
 //
 // The density (after the galaxy map spec and its density file): a top-down map baked once into a 512 × 512 RGBA array
 // (R the base density: the bulge, the bar, the disk falling off to its rim; G the spiral arms; B the dust lanes on the
@@ -11,18 +12,19 @@
 //
 // The arms follow a published map: the log spirals fitted to masers by Reid et al. (2019, ApJ 885, 131), scaled so the
 // core is 26,000 ly from Sol: the two major arms (Scutum-Centaurus and Perseus), two minor ones (Sagittarius-Carina and
-// Norma-Outer) and the Local Arm, the Orion Spur, through Sol. The bar is 27,000 ly long, its near end 28° to the
-// positive-longitude side of the line from Sol to the core.
+// Norma-Outer) and the Local Arm, the Orion Spur, through Sol. The bar is 27,000 ly long, its near end seen from Sol at
+// galactic longitude +28°.
 //
 // Stars come in 20 ly cubes: each cube's count drawn around the density at its middle (about 30 near Sol), seeded from
-// the cube's integer coordinates by the project's own integer hash, so every browser builds the same galaxy. The real
-// stars near Sol (and the best-known ones farther out) are a catalog placed where they are; generated stars keep out of
-// the bubble the catalog covers. Pure: no DOM.
+// the cube's integer coordinates by the project's own integer hash, so every browser builds the same galaxy. Their ids:
+// `mw1:cx.cy.cz.n` (n the draw, so a star left out never moves another's id). The real stars near Sol (and the best-known
+// ones farther out) are a catalog placed where they are, ids `real:<key>` ('real:sol'); generated stars keep out of the
+// bubble the catalog covers. Pure: no DOM.
 import { hashString, seedRng, rand } from '../sim/rng.js';
 
 export const MW = {
   id: 'milky-way-v1',
-  core: [0, 26000, 0], // Sagittarius A*
+  core: [26000, 0, 0], // Sagittarius A*
   R0: 26000, // Sol to the core
   radius: 50000, // the disk's edge (its stars fading out over the last fifth)
   mapSize: 100000, // the top-down map's side, on the core
@@ -33,7 +35,7 @@ export const MW = {
   thinHalfH: 550, // ... and in the arms
   thickH: 2900, // the thick disk's scale height
   thickK: 0.12,
-  barAngle: (28 * Math.PI) / 180,
+  barTipLon: 28, // (deg: where the bar's near end is seen from Sol)
   barHalfLen: 13500,
   barHalfWid: 3600,
   cubeLy: 20,
@@ -64,11 +66,21 @@ export function armRadius(arm, beta) {
 /** A point (x, y: ly from Sol, in the plane) as galactocentric radius (ly) and azimuth β (deg). */
 export function polar(x, y) {
   const dx = x - MW.core[0], dy = y - MW.core[1];
-  // (at β, the point is the core + R (-sin β, -cos β): β = 0 toward Sol, β = 90 toward -x, the way the disk turns)
-  return { R: Math.hypot(dx, dy), beta: Math.atan2(-dx, -dy) / D2R };
+  // (at β, the point is the core + R (-cos β, sin β): β = 0 toward Sol, β = 90 toward +y, the way the disk turns)
+  return { R: Math.hypot(dx, dy), beta: Math.atan2(dy, -dx) / D2R };
 }
 /** A point in the plane from galactocentric radius (ly) and azimuth β (deg). */
-export const fromPolar = (R, beta) => [MW.core[0] - R * Math.sin(beta * D2R), MW.core[1] - R * Math.cos(beta * D2R)];
+export const fromPolar = (R, beta) => [MW.core[0] - R * Math.cos(beta * D2R), MW.core[1] + R * Math.sin(beta * D2R)];
+/**
+ * The bar's angle φ (deg) to the line from the core to Sol, its near end on the positive-longitude side: the one that puts
+ * the near end (half its length out) at galactic longitude MW.barTipLon as seen from Sol.
+ */
+export const BAR_PHI = (() => {
+  const want = Math.tan(MW.barTipLon * D2R), a = MW.barHalfLen;
+  let lo = 0, hi = 89.9;
+  for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2, t = (a * Math.sin(m * D2R)) / (MW.R0 - a * Math.cos(m * D2R)); if (t < want) lo = m; else hi = m; }
+  return (lo + hi) / 2;
+})();
 
 const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
 const smooth = (t) => t * t * (3 - 2 * t);
@@ -117,8 +129,8 @@ let MAP = null;
 export function galaxyMap() {
   if (MAP) return MAP;
   const N = MW.mapPx, data = new Uint8Array(N * N * 4);
-  // the bar's axis: from the core toward its near end, at azimuth 28° (the positive-longitude side of Sol's line)
-  const nearEnd = fromPolar(1, 28), ax = [nearEnd[0] - MW.core[0], nearEnd[1] - MW.core[1]];
+  // the bar's axis: from the core toward its near end, at azimuth BAR_PHI (its tip at longitude +28° from Sol)
+  const nearEnd = fromPolar(1, BAR_PHI), ax = [nearEnd[0] - MW.core[0], nearEnd[1] - MW.core[1]];
   for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
     const x = MW.core[0] + ((i + 0.5) / N - 0.5) * MW.mapSize, y = MW.core[1] + ((j + 0.5) / N - 0.5) * MW.mapSize, o = (j * N + i) * 4;
     const dx = x - MW.core[0], dy = y - MW.core[1], r = Math.hypot(dx, dy);
@@ -199,8 +211,8 @@ function classAt(st, classes, arm) {
 const cubeCache = new Map();
 /**
  * The stars in one 20 ly cube (cx, cy, cz its integer coordinates): the catalog's real stars in it first, then the
- * generated ones, each { id: `cx.cy.cz.i`, pos (ly), cls, real? (its catalog entry), name? }. Seeded by the galaxy's seed
- * and the cube, so every visit finds the same stars in the same order.
+ * generated ones, each { id (`real:<key>` or `mw1:cx.cy.cz.n`), pos (ly), cls, real? (its catalog entry), name? }.
+ * Seeded by the galaxy's seed and the cube, so every visit finds the same stars in the same order.
  */
 export function starsInCube(seed, cx, cy, cz, space) {
   const key = `${MW.id}|${seed}|${cx}|${cy}|${cz}`;
@@ -208,7 +220,7 @@ export function starsInCube(seed, cx, cy, cz, space) {
   if (hit) return hit;
   const C = MW.cubeLy, mid = [(cx + 0.5) * C, (cy + 0.5) * C, (cz + 0.5) * C];
   const out = [];
-  for (const s of catalogIn(cx, cy, cz)) out.push({ id: `${cx}.${cy}.${cz}.${out.length}`, pos: s.pos, cls: s.cls, real: s, name: s.name });
+  for (const s of catalogIn(cx, cy, cz)) out.push({ id: `real:${s.key}`, pos: s.pos, cls: s.cls, real: s, name: s.name });
   const D = densityAt(mid), lambda = Math.min(MW.maxPerCube, MW.starsAtSol * D.density);
   const st = seedRng(hashString(`${MW.id}|${seed}|${cx}|${cy}|${cz}`));
   const n = poisson(st, lambda);
@@ -217,7 +229,7 @@ export function starsInCube(seed, cx, cy, cz, space) {
     const cls = classAt(st, space.starClasses, D.arm);
     if (Math.hypot(pos[0], pos[1], pos[2]) < MW.catalogLy) continue; // (the catalog's bubble round Sol: real stars only)
     if (Math.hypot(pos[0] - MW.core[0], pos[1] - MW.core[1], pos[2] - MW.core[2]) < 3) continue; // (nothing on Sagittarius A*)
-    out.push({ id: `${cx}.${cy}.${cz}.${out.length}`, pos, cls });
+    out.push({ id: `mw1:${cx}.${cy}.${cz}.${i}`, pos, cls });
   }
   if (cubeCache.size > 20000) cubeCache.clear();
   cubeCache.set(key, out);
@@ -226,7 +238,7 @@ export function starsInCube(seed, cx, cy, cz, space) {
 
 // ───────── the catalog: real stars where they are ─────────
 // Each from its J2000 right ascension and declination (hours, degrees) and distance (ly), turned into the galactic frame
-// (the IAU's rotation) and then the game's: y toward the center, z toward the north galactic pole, x = -(toward l = 90°).
+// by the IAU's rotation: the game's own (x toward the center, y toward l = 90°, z toward the north galactic pole).
 const EQ2GAL = [
   [-0.0548755604, -0.873437090, -0.4838350155],
   [0.4941094279, -0.4448296300, 0.7469822445],
@@ -235,12 +247,11 @@ const EQ2GAL = [
 /** A position (ly, the game's frame) from J2000 right ascension (h), declination (deg) and distance (ly). */
 export function fromRaDec(raH, decDeg, ly) {
   const a = raH * 15 * D2R, d = decDeg * D2R, e = [Math.cos(d) * Math.cos(a), Math.cos(d) * Math.sin(a), Math.sin(d)];
-  const g = EQ2GAL.map((r) => r[0] * e[0] + r[1] * e[1] + r[2] * e[2]);
-  return [-g[1] * ly, g[0] * ly, g[2] * ly];
+  return EQ2GAL.map((r) => (r[0] * e[0] + r[1] * e[1] + r[2] * e[2]) * ly);
 }
 /** Galactic longitude and latitude (deg) of a direction in the game's frame. */
 export function galLonLat(p) {
-  const l = Math.atan2(-p[0], p[1]) / D2R, b = Math.atan2(p[2], Math.hypot(p[0], p[1])) / D2R;
+  const l = Math.atan2(p[1], p[0]) / D2R, b = Math.atan2(p[2], Math.hypot(p[0], p[1])) / D2R;
   return { l: (l + 360) % 360, b };
 }
 const hms = (h, m, s) => h + m / 60 + s / 3600;
@@ -311,10 +322,5 @@ for (const s of CATALOG) {
 export const catalogIn = (cx, cy, cz) => byCube.get(`${cx}|${cy}|${cz}`) || [];
 /** A catalog star by its key ('sol', 'sirius' ...), or null. */
 export const catalogStar = (key) => CATALOG.find((s) => s.key === key) || null;
-/** The id a catalog star has in the galaxy (`cx.cy.cz.i`: it comes first in its cube, in the catalog's order). */
-export function catalogId(key) {
-  const s = catalogStar(key);
-  if (!s) return null;
-  const c = s.pos.map((v) => Math.floor(v / MW.cubeLy)), i = catalogIn(c[0], c[1], c[2]).indexOf(s);
-  return `${c[0]}.${c[1]}.${c[2]}.${i}`;
-}
+/** The id a catalog star has in the galaxy ('real:sol'), or null. */
+export const catalogId = (key) => (catalogStar(key) ? `real:${key}` : null);

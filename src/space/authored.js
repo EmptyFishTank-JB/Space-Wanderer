@@ -41,6 +41,7 @@ export function mavisAt(seed, space) {
     const near = neighbors(seed, [0, 0, 0], r, space).filter((s) => !seen.has(s.id)).sort((a, b) => a.dist - b.dist);
     for (const s of near) {
       seen.add(s.id);
+      if (s.real) continue; // (never a real star: Mavis is a world of its own, clear of the catalog's)
       const who = inhabited(seed, s);
       if (!who || who.outpost) continue;
       const sys = generateSystem(seed, s.id, space); // (not getSystem: this runs inside it)

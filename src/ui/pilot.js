@@ -30,7 +30,7 @@ import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } 
 import { drawSystemMap, drawWorldFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
-import { inhabited, stationIn, baseIn } from '../space/ports.js';
+import { inhabited, stationIn, baseIn, mw1Start } from '../space/ports.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
@@ -59,6 +59,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
+import { MW1, MW1_SEED, isMw1, worldOf as galaxyOf, chosenWorld, chooseWorld, worldStore } from '../space/world.js';
 import { padView } from '../flight/padview.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { spireTrafficAt, spirePadsBusy } from '../flight/spiretraffic.js';
@@ -136,8 +137,9 @@ const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
 const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = globalThis.localStorage, game = false }) {
-  // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here
-  const storage = game ? store : readOnlyStore(store);
+  // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
+  // Which galaxy (world.js): the old one, or the Milky Way, its career kept under its own keys
+  const galaxy = chosenWorld(store), storage = game ? worldStore(store, galaxy) : readOnlyStore(worldStore(store, galaxy));
   installCursors(); // (the game's own mouse cursors)
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
   const sound = new FlightAudio();
@@ -213,6 +215,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
 
   // ───────── the flight: the system as it is, the ship where it really is ─────────
   function start(s, opts = {}) {
+    // a Milky Way career: its own galaxy, not the voyage's; new, docked at the station of the settled system nearest Sol
+    // that suits a start (ports.js mw1Start)
+    if (galaxy === MW1 && !isMw1(s.space.galaxySeed)) {
+      const st = mw1Start(MW1_SEED, data.space);
+      s = { ...s, space: { ...s.space, galaxySeed: MW1_SEED, systemId: st.id, pos: st.pos.slice() }, ship: { ...s.ship, flight: { mode: 'docked' } } };
+    }
     const f = s.ship.flight, sp = s.space;
     // a new game while the voyage is between the stars starts where it's bound, out of the tunnel
     const inJump = ['hyperspace', 'void'].includes(f.mode);
@@ -340,7 +348,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // in the game, leaving the walk pauses it instead. The ship's cameras (the wanderer's feeds, cycling) aren't on it now:
   // they're to come back as a monitor at the helm. Their way out is kept, behind CAMERAS_ON.
   const CAMERAS_ON = false, CAMERAS = 'WATCH THE WANDERER (CAMERAS)';
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(CAMERAS_ON ? [CAMERAS] : [])];
+  // the other galaxy's career: from the old one, the Milky Way (new, or carried on); from the Milky Way, back to the old
+  // one if there's a career there
+  const otherWorld = galaxy === MW1 ? 'legacy' : MW1, otherHas = (() => { try { return !!worldStore(store, otherWorld).getItem('terrarium.pilot'); } catch { return false; } })();
+  const GALAXY = otherWorld === MW1 ? (otherHas ? 'MILKY WAY CAREER' : 'NEW CAREER: MILKY WAY') : 'OLD GALAXY CAREER';
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : [])];
   let pauseNote = null;
   /**
    * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
@@ -369,6 +381,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
     walk.say('Saved game exported to a file', 3);
   }
+  /**
+   * To the other galaxy's career (asked first): this one saved as it is, kept under its own keys for coming back to; the
+   * game started again in the other.
+   */
+  function switchGalaxy() {
+    const to = otherWorld === MW1 ? 'the Milky Way' : 'the old galaxy';
+    if (!window.confirm(`${otherHas ? 'Carry on your career in' : 'Start a new career in'} ${to}? This career is saved and kept for coming back to.`)) return;
+    save(); chooseWorld(otherWorld, store); location.reload();
+  }
   /** A file exported before, in place of this game (asked first: it replaces it), then the game started from it. */
   function importSave() {
     const inp = document.createElement('input'); inp.type = 'file'; inp.accept = '.json,application/json';
@@ -379,7 +400,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         const r = readGameExport(txt);
         if (!r.ok) return walk.say(`That file won't load: ${r.why}`, 5);
         if (!window.confirm('Replace this game with the one in the file? This game\'s progress is lost unless you exported it.')) return;
-        applyGameExport(r, storage); location.reload();
+        // (into the galaxy its flight was saved in)
+        const w = r.flight && Number.isFinite(r.flight.seed) ? galaxyOf(r.flight.seed) : galaxy;
+        applyGameExport(r, worldStore(store, w)); chooseWorld(w, store); location.reload();
       });
     };
     inp.click();
@@ -398,6 +421,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
       if (PAUSE[pauseSel] === 'EXPORT SAVE') exportSave();
       if (PAUSE[pauseSel] === 'IMPORT SAVE') importSave();
+      if (PAUSE[pauseSel] === GALAXY) switchGalaxy();
       if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
   }
