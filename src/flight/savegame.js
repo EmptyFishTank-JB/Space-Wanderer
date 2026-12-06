@@ -34,6 +34,15 @@ function unpackCraft(o) {
   // as in a mirror)
   if (c.f && c.u && c.r) { const b = ortho(c.f, c.u); c.f = b.f; c.r = b.r; c.u = b.u; }
   c.spec = c.kind === 'npc' ? specFor(c.cls) : c.kind === 'ship' && c.type ? typeOf(c.type).spec : SPEC[c.kind]; // a shipyard ship: its own handling
+  // saved mid-glide: it goes on from where it was (the target's resolved again as it flies); one that can't (its state
+  // gone, or out of its world's turning frame) is put into normal flight, no faster than the ship's top speed
+  if (c.mode === 'glide' && !(c.glide && c.glide.body && c.glide.to && c.glide.v > 0 && c.fr && c.fr.kind === 'spin' && c.fr.id === c.glide.body)) {
+    c.mode = 'normal'; c.glide = null;
+    if (!Array.isArray(c.v) || !c.v.every(Number.isFinite)) c.v = [0, 0, 0];
+    const sp = Math.hypot(...c.v), top = (c.spec && c.spec.vmax) || 0.26;
+    if (sp > top) c.v = c.v.map((x) => (x * top) / sp);
+    c.throttle = Math.min(1, Math.max(0, Math.min(sp, top) / top));
+  }
   return c;
 }
 
