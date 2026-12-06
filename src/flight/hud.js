@@ -13,7 +13,7 @@ export const reticle = () => reticleStyle;
 export function setReticle(v) { reticleStyle = RETICLES.includes(v) ? v : 'cross'; try { if (globalThis.localStorage) globalThis.localStorage.setItem(RETICLE_KEY, reticleStyle); } catch { /* fine */ } }
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
-import { v3 } from './world3d.js';
+import { v3, solid } from './world3d.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
@@ -39,6 +39,13 @@ export function fmtDist(km) {
   if (km < 1e6) return `${Math.round(km).toLocaleString('en-US')} KM`;
   const ls = km / C_KMS;
   return ls < 1000 ? `${ls.toFixed(ls < 10 ? 2 : 1)} LS` : `${(ls / 499).toFixed(2)} AU`;
+}
+/**
+ * An altitude: over solid ground never below 0 (a craft resting on it); over a giant, where heights are from its
+ * 1-bar level, below that level with a minus (down in its air, 3.4 km under the 1-bar level reads -3.4 KM).
+ */
+export function fmtAlt(km, body = null) {
+  return km < 0 && body && body.kind !== 'star' && !solid(body) ? `-${fmtDist(-km)}` : fmtDist(Math.max(0, km));
 }
 export function fmtSpeed(kms) {
   if (kms < 1) return `${Math.round(kms * 1000)} M/S`;
@@ -228,7 +235,7 @@ function gauge(ctx, g) {
   const ya = Math.max(y0, Math.min(y0 + hgt, yOf(at))), ok = g.alt >= g.min;
   rect(ctx, ok ? GREEN : AMBER, x, ya, 3, y0 + hgt - ya, 0.5);
   rect(ctx, ok ? GREEN : AMBER, x - 2, ya, 7, 1);
-  const lab = fmtDist(Math.max(0, at)), ly = Math.abs(ya - ys) < 8 ? (ya <= ys ? ys - 9 : ys + 7) : ya - 2; // (clear of the line's own label)
+  const lab = fmtAlt(at, g.body), ly = Math.abs(ya - ys) < 8 ? (ya <= ys ? ys - 9 : ys + 7) : ya - 2; // (clear of the line's own label)
   text(ctx, lab, x - textWidth(lab) - 4, ly, ok ? GREEN : AMBER, 0.8);
 }
 
@@ -830,7 +837,7 @@ export function drawHud(ctx, o) {
   // ── over a world: altitude, how fast you're coming down ──
   const al = altitude(scene, c);
   if (al && al.alt < 200) {
-    const a1 = `ALT ${fmtDist(Math.max(0, al.alt))}`, a2 = `V/S ${Math.round(al.vs * 1000)} M/S`, a3 = `G ${(al.body.g / 9.81).toFixed(2)}`;
+    const a1 = `ALT ${fmtAlt(al.alt, al.body)}`, a2 = `V/S ${Math.round(al.vs * 1000)} M/S`, a3 = `G ${(al.body.g / 9.81).toFixed(2)}`;
     const ww = Math.max(textWidth(a1), textWidth(a2), textWidth(a3)) + 6;
     box(ctx, W - ww - 2, 2, ww, 24);
     text(ctx, a1, W - ww + 1, 4, GREEN);
