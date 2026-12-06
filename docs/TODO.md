@@ -82,6 +82,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       powers-of-ten grid, Sol and the selected system exempt from culling, the grid 1 ly under a selected system.
 - [ ] Real star systems, added in passes (nearest and best known first): Alpha Centauri, Sirius, Barnard's Star,
       Wolf 359 ... then Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
+- [x] The Milky Way in the sky of its systems: the band from the galaxy's light as seen from where you are (the
+      density summed to the galaxy's edge through the dust: bright toward Sagittarius, a dark rift along the plane,
+      dimmer toward the anticenter, a glow over one side from the rim), the core in its true direction, the
+      catalog's stars by their real magnitudes from anywhere (Sirius the brightest from Sol), and a system's own
+      frame (Sol's ecliptic) turning all of it. *(done, untested)*
 - [x] Mavis 1102 in a system of its own: not Sol, not a well known star. *(so it is: the nearest settled generated
       system to the start with a gas giant (`mavisAt`, src/space/authored.js). When the Milky Way comes, keep it to a
       generated star, clear of the real ones.)*

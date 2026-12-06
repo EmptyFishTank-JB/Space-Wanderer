@@ -5,8 +5,20 @@
 //
 // Directions are in the galaxy frame: azimuth in the x-y plane, elevation
 // toward +z (the galactic plane is z = 0). The in-system frame shares those
-// axes, so a body's bearing and a star's azimuth line up on screen.
+// axes, so a body's bearing and a star's azimuth line up on screen. A system
+// with a frame of its own (sys.frame: a 3x3 matrix taking the galaxy's
+// directions into the system's, as Sol's ecliptic) has every direction in its
+// sky turned by it.
+//
+// In the Milky Way (src/space/milkyway.js) the sky is the galaxy's own: the
+// band from the galaxy's light as seen from here (render/skyband.js), the core
+// in its true direction, and the catalog's real stars by their real brightness
+// from wherever you are, at any distance, so from Sol the bright stars are
+// where they are in Earth's sky.
 import { neighbors, nebulaeNear, starVariant } from '../space/galaxy.js';
+import { isMw1 } from '../space/world.js';
+import { MW, CATALOG, densityAt } from '../space/milkyway.js';
+import { bandMap, bandPoints, bandLight, applyFrame } from './skyband.js';
 import { hex, hash, strHash } from './gfx.js';
 
 const STAR_RANGE_LY = 90;
@@ -14,9 +26,10 @@ const NEBULA_RANGE_LY = 1600;
 const MAG_LIMIT = 6.2;
 const cache = new Map();
 
-const dirTo = (from, to) => {
-  const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
+const dirTo = (from, to, F = null) => {
+  let d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]];
   const r = Math.hypot(d[0], d[1], d[2]) || 1;
+  if (F) d = applyFrame(F, d);
   return { az: Math.atan2(d[1], d[0]), el: Math.asin(Math.max(-1, Math.min(1, d[2] / r))), r };
 };
 
@@ -31,6 +44,7 @@ export function skyFor(seed, sys, space) {
   const key = `${seed}|${sys.id}`;
   const hit = cache.get(key);
   if (hit) return hit;
+  if (isMw1(seed)) return keep(key, milkyWaySky(seed, sys, space));
   const stars = [];
   for (const c of neighbors(seed, sys.pos, STAR_RANGE_LY, space)) {
     const def = space.starClasses[c.cls];
@@ -57,10 +71,77 @@ export function skyFor(seed, sys, space) {
   nebulae.sort((a, b) => b.dist - a.dist);
   const asterisms = findAsterisms(stars);
   const coreAz = space.galaxy.missionHeading ? Math.atan2(space.galaxy.missionHeading[1], space.galaxy.missionHeading[0]) : 0;
-  const sky = { stars, nebulae, coreAz, asterisms };
+  return keep(key, { stars, nebulae, coreAz, asterisms });
+}
+function keep(key, sky) {
   if (cache.size > 24) cache.delete(cache.keys().next().value);
   cache.set(key, sky);
   return sky;
+}
+
+const PC10 = 32.6156; // ly in 10 parsecs, where a star's absolute magnitude is its brightness
+const SOL_BRIGHT = 2; // Earth's sky has only a few dozen stars brighter than this, the brightest of them the catalog's
+
+/**
+ * The sky from a Milky Way system: the generated stars near enough to matter, the catalog's real stars at any distance
+ * by their real brightness, the nebulae, the core's true direction and the band of the galaxy's light, all turned into
+ * the system's frame if it has one.
+ */
+function milkyWaySky(seed, sys, space) {
+  const F = sys.frame || null, stars = [];
+  // (fewer ly round in the crowded inner galaxy, so the count stays about what it is round Sol)
+  const range = Math.max(40, Math.min(STAR_RANGE_LY, STAR_RANGE_LY / Math.cbrt(Math.max(1e-6, densityAt(sys.pos, true).density))));
+  for (const c of neighbors(seed, sys.pos, range, space)) {
+    if (c.real) continue; // (the catalog's, below, by their real brightness)
+    const def = space.starClasses[c.cls];
+    const v = starVariant(seed, c.id, c.cls, space);
+    const vd = v && space.variants[v];
+    const lum = Math.min(typicalLum(vd && vd.lum ? vd : def) * (0.5 + hash(strHash(c.id), 7)), solCap(c));
+    if (!(lum > 0)) continue;
+    const m = 4.83 - 2.5 * Math.log10(lum) + 5 * Math.log10(Math.max(c.dist, 0.3) / PC10);
+    if (m > MAG_LIMIT) continue;
+    const { az, el } = dirTo(sys.pos, c.pos, F);
+    stars.push({ az, el, m, c: hex((vd && vd.color) || def.color), id: c.id, pulsar: v === 'PSR' });
+  }
+  for (const s of CATALOG) {
+    const r = Math.hypot(s.pos[0] - sys.pos[0], s.pos[1] - sys.pos[1], s.pos[2] - sys.pos[2]);
+    if (s.absMag == null || r < 1e-6) continue; // (Sagittarius A*, dark; the system's own star)
+    const m = s.absMag + 5 * Math.log10(Math.max(r, 0.01) / PC10);
+    if (m > MAG_LIMIT) continue;
+    const { az, el } = dirTo(sys.pos, s.pos, F);
+    stars.push({ az, el, m, c: hex(space.starClasses[s.cls].color), id: `real:${s.key}`, name: s.name, pulsar: false });
+  }
+  stars.sort((a, b) => b.m - a.m); // faint first, bright on top
+  const nebulae = [];
+  for (const n of nebulaeNear(seed, sys.pos, NEBULA_RANGE_LY, space)) {
+    const { az, el, r } = dirTo(sys.pos, n.pos, F);
+    const inside = r < n.radius;
+    if (!inside && n.radius / r < (n.kind === 'planetary' ? 0.002 : 0.015)) continue;
+    const ang = inside ? Math.PI : Math.asin(Math.min(1, n.radius / r));
+    const bright = inside ? 1 : Math.min(1, 0.25 + (2.5 * n.radius) / Math.max(r, 1));
+    nebulae.push({ id: n.id, kind: n.kind, az, el, ang, inside, depth: inside ? 1 - r / n.radius : 0, bright, color: n.color, shape: n.shape, dist: r });
+  }
+  nebulae.sort((a, b) => b.dist - a.dist);
+  const asterisms = findAsterisms(stars);
+  const core = dirTo(sys.pos, MW.core, F);
+  const map = bandMap(sys.pos);
+  // (the faint field of distant stars follows the galaxy's light too, against Sol's: sparse out on the rim, thick in
+  // the bulge)
+  const field = Math.max(0.12, Math.min(1.6, bandLight(map) / bandLight(bandMap([0, 0, 0]))));
+  return { stars, nebulae, coreAz: core.az, coreEl: core.el, asterisms, band: { map, points: bandPoints(map, F), field } };
+}
+
+/**
+ * The brightest a generated star may be: the sky seen from Earth is known, with only a few dozen stars in it brighter
+ * than 2nd magnitude, the brightest of them the catalog's real ones; so a made-up star near Sol is never brighter than
+ * that from Sol (each a different few tenths fainter, so they don't all line up at one brightness). It's a luminosity,
+ * so the star looks the same from everywhere else, and it holds back only stars near Sol, the more luminous kinds the
+ * farther out (an O star's to a few thousand ly).
+ */
+function solCap(c) {
+  const m = SOL_BRIGHT + 1.5 * hash(strHash(c.id), 13);
+  const M = m - 5 * Math.log10(Math.max(1, Math.hypot(c.pos[0], c.pos[1], c.pos[2])) / PC10);
+  return 10 ** ((4.83 - M) / 2.5);
 }
 
 const FIGURES = ['the Lantern', 'the Heron', 'the Anvil', 'the Kettle', 'the Two Sisters', 'the Plough Horse', 'the Harp', 'the Long Road', 'the Key',

@@ -41,7 +41,13 @@ export function drawStarfield(ctx, seed, yaw, pitch, { speed = 0, dim = 1, band 
     return [W / 2 + FOCAL * Math.tan(b), H / 2 - FOCAL * Math.tan(el - pitch)];
   };
   if (sky) drawNebulae(ctx, sky, toScreen, yaw, pitch, dim, 'behind');
-  if (band) {
+  if (band && sky && sky.band) {
+    // the Milky Way's band as seen from this system (render/skyband.js): its points, by their true directions
+    for (const b of sky.band.points) {
+      const p = toScreen(b.az, b.el);
+      if (p && p[0] >= 0 && p[0] < W && p[1] >= 0 && p[1] < H) px(ctx, b.c, p[0], p[1], b.a * dim);
+    }
+  } else if (band) {
     for (let x = 0; x < W; x += 2) {
       const az = Math.atan((x - W / 2) / FOCAL) + yaw - rot;
       const el0 = sky ? 0.03 * Math.sin(2 * az + 0.4) : 0.25 * Math.sin(az * 1.0 + 0.7);
@@ -55,7 +61,7 @@ export function drawStarfield(ctx, seed, yaw, pitch, { speed = 0, dim = 1, band 
       }
     }
   }
-  const fieldK = sky ? 0.55 : 1;
+  const fieldK = sky ? 0.55 * (sky.band ? sky.band.field : 1) : 1;
   for (const s of FIELD) {
     const p = toScreen(s.az, s.el);
     if (!p) continue;

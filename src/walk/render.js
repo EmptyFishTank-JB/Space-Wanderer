@@ -728,7 +728,7 @@ export class WalkView {
       const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
       // a flight in progress: the real system outside, seen from where the ship is
       if (m.outside) m.outside(ctx, eye, R);
-      else if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base });
+      else if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base, sky: view.sky });
       else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
       if (outside && !this.world.noHull) {
         const f = state.ship.flight, hs = m.hull || {};

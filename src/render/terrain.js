@@ -25,7 +25,8 @@ export function surfacePalette(body) {
 
 /**
  * opts: { body, sys, t, altitudeKm, yaw, pitch, walkX, facing (1 ahead / -1 back toward ship),
- *         features: [{kind, x}], shipX, phase, entryHeat, buffeting, local: {starElev, starAng} }
+ *         features: [{kind, x}], shipX, phase, entryHeat, buffeting, local: {starElev, starAng},
+ *         sky (render/sky.js's, for this system) }
  */
 export function drawSurfaceScene(ctx, o) {
   const b = o.body;
@@ -43,7 +44,9 @@ export function drawSurfaceScene(ctx, o) {
   }
   const airless = b.atmosphere === 'none' || !b.atmosphere;
   const starDim = airless ? 1 : b.atmosphere === 'thin' ? 0.45 : 0.08;
-  if (starDim > 0.05) drawStarfield(ctx, seed, yaw, 0.35, { dim: starDim, band: airless });
+  // (a Milky Way sky puts the galaxy's band and the real stars where they are; the old galaxy keeps each world's own sky)
+  const sky = o.sky && o.sky.band ? o.sky : null;
+  if (starDim > 0.05) drawStarfield(ctx, seed, yaw, 0.35, { dim: starDim, band: airless, sky });
 
   // the sun in this sky
   const starAz = hash(seed, 1) * Math.PI * 2 - Math.PI;

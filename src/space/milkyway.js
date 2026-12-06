@@ -257,61 +257,71 @@ export function galLonLat(p) {
 const hms = (h, m, s) => h + m / 60 + s / 3600;
 const dms = (d, m, s) => Math.sign(d || 1) * (Math.abs(d) + m / 60 + s / 3600);
 /**
- * The real stars: { key, name, ra (h), dec (deg), ly, cls (the game's class), spec (its spectral type), companions? }.
- * The nearest first (all the systems within about 13 ly the catalog knows), then the best known farther out.
+ * The real stars: { key, name, ra (h), dec (deg), ly, cls (the game's class), spec (its spectral type), v (its visual
+ * magnitude as seen from Earth, a pair's or a triple's together), companions? }; Sol has its absolute magnitude (absMag)
+ * instead. The nearest first (all the systems within about 13 ly the catalog knows), then the best known farther out.
  */
 export const CATALOG_SRC = [
-  { key: 'sol', name: 'Sol', pos: [0, 0, 0], cls: 'G', spec: 'G2V' },
-  { key: 'proxima', name: 'Proxima Centauri', ra: hms(14, 29, 43), dec: dms(-62, 40, 46), ly: 4.246, cls: 'M', spec: 'M5.5Ve' },
-  { key: 'alpha-centauri', name: 'Alpha Centauri', ra: hms(14, 39, 36), dec: dms(-60, 50, 2), ly: 4.37, cls: 'G', spec: 'G2V + K1V' },
-  { key: 'barnard', name: "Barnard's Star", ra: hms(17, 57, 48.5), dec: dms(4, 41, 36), ly: 5.96, cls: 'M', spec: 'M4V' },
-  { key: 'wolf-359', name: 'Wolf 359', ra: hms(10, 56, 29), dec: dms(7, 0, 53), ly: 7.86, cls: 'M', spec: 'M6V' },
-  { key: 'lalande-21185', name: 'Lalande 21185', ra: hms(11, 3, 20), dec: dms(35, 58, 12), ly: 8.31, cls: 'M', spec: 'M2V' },
-  { key: 'sirius', name: 'Sirius', ra: hms(6, 45, 8.9), dec: dms(-16, 42, 58), ly: 8.6, cls: 'A', spec: 'A1V + DA2' },
-  { key: 'luyten-726-8', name: 'Luyten 726-8', ra: hms(1, 39, 1), dec: dms(-17, 57, 1), ly: 8.73, cls: 'M', spec: 'M5.5V + M6V' },
-  { key: 'ross-154', name: 'Ross 154', ra: hms(18, 49, 49), dec: dms(-23, 50, 10), ly: 9.7, cls: 'M', spec: 'M3.5V' },
-  { key: 'ross-248', name: 'Ross 248', ra: hms(23, 41, 55), dec: dms(44, 10, 30), ly: 10.29, cls: 'M', spec: 'M5.5V' },
-  { key: 'epsilon-eridani', name: 'Epsilon Eridani', ra: hms(3, 32, 55.8), dec: dms(-9, 27, 30), ly: 10.48, cls: 'K', spec: 'K2V' },
-  { key: 'lacaille-9352', name: 'Lacaille 9352', ra: hms(23, 5, 52), dec: dms(-35, 51, 11), ly: 10.72, cls: 'M', spec: 'M0.5V' },
-  { key: 'ross-128', name: 'Ross 128', ra: hms(11, 47, 44), dec: dms(0, 48, 16), ly: 11.01, cls: 'M', spec: 'M4V' },
-  { key: 'ez-aquarii', name: 'EZ Aquarii', ra: hms(22, 38, 33), dec: dms(-15, 18, 7), ly: 11.11, cls: 'M', spec: 'M5V' },
-  { key: '61-cygni', name: '61 Cygni', ra: hms(21, 6, 54), dec: dms(38, 44, 58), ly: 11.4, cls: 'K', spec: 'K5V + K7V' },
-  { key: 'procyon', name: 'Procyon', ra: hms(7, 39, 18), dec: dms(5, 13, 30), ly: 11.46, cls: 'F', spec: 'F5IV-V + DQZ' },
-  { key: 'struve-2398', name: 'Struve 2398', ra: hms(18, 42, 47), dec: dms(59, 37, 49), ly: 11.49, cls: 'M', spec: 'M3V + M3.5V' },
-  { key: 'groombridge-34', name: 'Groombridge 34', ra: hms(0, 18, 23), dec: dms(44, 1, 23), ly: 11.62, cls: 'M', spec: 'M1.5V' },
-  { key: 'dx-cancri', name: 'DX Cancri', ra: hms(8, 29, 49), dec: dms(26, 46, 37), ly: 11.68, cls: 'M', spec: 'M6.5V' },
-  { key: 'epsilon-indi', name: 'Epsilon Indi', ra: hms(22, 3, 22), dec: dms(-56, 47, 10), ly: 11.87, cls: 'K', spec: 'K5V' },
-  { key: 'tau-ceti', name: 'Tau Ceti', ra: hms(1, 44, 4), dec: dms(-15, 56, 15), ly: 11.91, cls: 'G', spec: 'G8V' },
-  { key: 'gj-1061', name: 'GJ 1061', ra: hms(3, 36, 0), dec: dms(-44, 30, 46), ly: 11.98, cls: 'M', spec: 'M5.5V' },
-  { key: 'yz-ceti', name: 'YZ Ceti', ra: hms(1, 12, 31), dec: dms(-16, 59, 56), ly: 12.11, cls: 'M', spec: 'M4.5V' },
-  { key: 'luyten', name: "Luyten's Star", ra: hms(7, 27, 24), dec: dms(5, 13, 33), ly: 12.35, cls: 'M', spec: 'M3.5V' },
-  { key: 'teegarden', name: "Teegarden's Star", ra: hms(2, 53, 1), dec: dms(16, 52, 53), ly: 12.5, cls: 'M', spec: 'M7V' },
-  { key: 'kapteyn', name: "Kapteyn's Star", ra: hms(5, 11, 40.6), dec: dms(-45, 1, 6), ly: 12.83, cls: 'M', spec: 'M1VI' },
-  { key: 'lacaille-8760', name: 'Lacaille 8760', ra: hms(21, 17, 15), dec: dms(-38, 52, 3), ly: 12.95, cls: 'M', spec: 'M0V' },
-  { key: 'kruger-60', name: 'Kruger 60', ra: hms(22, 27, 59), dec: dms(57, 41, 45), ly: 13.07, cls: 'M', spec: 'M3V + M4V' },
-  { key: 'wolf-1061', name: 'Wolf 1061', ra: hms(16, 30, 18), dec: dms(-12, 39, 45), ly: 14.0, cls: 'M', spec: 'M3V' },
-  { key: 'van-maanen', name: "Van Maanen's Star", ra: hms(0, 49, 10), dec: dms(5, 23, 19), ly: 14.1, cls: 'D', spec: 'DZ8' },
-  { key: 'altair', name: 'Altair', ra: hms(19, 50, 47), dec: dms(8, 52, 6), ly: 16.73, cls: 'A', spec: 'A7V' },
-  { key: 'vega', name: 'Vega', ra: hms(18, 36, 56), dec: dms(38, 47, 1), ly: 25.04, cls: 'A', spec: 'A0V' },
-  { key: 'fomalhaut', name: 'Fomalhaut', ra: hms(22, 57, 39), dec: dms(-29, 37, 20), ly: 25.13, cls: 'A', spec: 'A3V' },
-  { key: 'pollux', name: 'Pollux', ra: hms(7, 45, 19), dec: dms(28, 1, 34), ly: 33.8, cls: 'K', spec: 'K0III' },
-  { key: 'arcturus', name: 'Arcturus', ra: hms(14, 15, 40), dec: dms(19, 10, 57), ly: 36.7, cls: 'K', spec: 'K1.5III' },
-  { key: 'zeta-2-reticuli', name: 'Zeta² Reticuli', ra: hms(3, 18, 13), dec: dms(-62, 30, 23), ly: 39.3, cls: 'G', spec: 'G1V' },
-  { key: 'capella', name: 'Capella', ra: hms(5, 16, 41), dec: dms(45, 59, 53), ly: 42.9, cls: 'G', spec: 'G3III + G0III' },
-  { key: 'castor', name: 'Castor', ra: hms(7, 34, 36), dec: dms(31, 53, 18), ly: 51, cls: 'A', spec: 'A1V' },
-  { key: 'aldebaran', name: 'Aldebaran', ra: hms(4, 35, 55), dec: dms(16, 30, 33), ly: 65.3, cls: 'K', spec: 'K5III' },
-  { key: 'regulus', name: 'Regulus', ra: hms(10, 8, 22), dec: dms(11, 58, 2), ly: 79.3, cls: 'B', spec: 'B8IVn' },
-  { key: 'spica', name: 'Spica', ra: hms(13, 25, 12), dec: dms(-11, 9, 41), ly: 250, cls: 'B', spec: 'B1V' },
-  { key: 'canopus', name: 'Canopus', ra: hms(6, 23, 57), dec: dms(-52, 41, 45), ly: 310, cls: 'F', spec: 'A9II' },
-  { key: 'polaris', name: 'Polaris', ra: hms(2, 31, 49), dec: dms(89, 15, 51), ly: 433, cls: 'F', spec: 'F7Ib' },
-  { key: 'betelgeuse', name: 'Betelgeuse', ra: hms(5, 55, 10), dec: dms(7, 24, 25), ly: 548, cls: 'M', spec: 'M1-2Ia' },
-  { key: 'antares', name: 'Antares', ra: hms(16, 29, 24), dec: dms(-26, 25, 55), ly: 550, cls: 'M', spec: 'M1.5Iab' },
-  { key: 'rigel', name: 'Rigel', ra: hms(5, 14, 32), dec: dms(-8, 12, 6), ly: 860, cls: 'B', spec: 'B8Ia' },
-  { key: 'deneb', name: 'Deneb', ra: hms(20, 41, 26), dec: dms(45, 16, 49), ly: 2615, cls: 'A', spec: 'A2Ia' },
+  { key: 'sol', name: 'Sol', pos: [0, 0, 0], cls: 'G', spec: 'G2V', absMag: 4.83 },
+  { key: 'proxima', name: 'Proxima Centauri', ra: hms(14, 29, 43), dec: dms(-62, 40, 46), ly: 4.246, cls: 'M', spec: 'M5.5Ve', v: 11.13 },
+  { key: 'alpha-centauri', name: 'Alpha Centauri', ra: hms(14, 39, 36), dec: dms(-60, 50, 2), ly: 4.37, cls: 'G', spec: 'G2V + K1V', v: -0.27 },
+  { key: 'barnard', name: "Barnard's Star", ra: hms(17, 57, 48.5), dec: dms(4, 41, 36), ly: 5.96, cls: 'M', spec: 'M4V', v: 9.51 },
+  { key: 'wolf-359', name: 'Wolf 359', ra: hms(10, 56, 29), dec: dms(7, 0, 53), ly: 7.86, cls: 'M', spec: 'M6V', v: 13.51 },
+  { key: 'lalande-21185', name: 'Lalande 21185', ra: hms(11, 3, 20), dec: dms(35, 58, 12), ly: 8.31, cls: 'M', spec: 'M2V', v: 7.52 },
+  { key: 'sirius', name: 'Sirius', ra: hms(6, 45, 8.9), dec: dms(-16, 42, 58), ly: 8.6, cls: 'A', spec: 'A1V + DA2', v: -1.46 },
+  { key: 'luyten-726-8', name: 'Luyten 726-8', ra: hms(1, 39, 1), dec: dms(-17, 57, 1), ly: 8.73, cls: 'M', spec: 'M5.5V + M6V', v: 12.0 },
+  { key: 'ross-154', name: 'Ross 154', ra: hms(18, 49, 49), dec: dms(-23, 50, 10), ly: 9.7, cls: 'M', spec: 'M3.5V', v: 10.44 },
+  { key: 'ross-248', name: 'Ross 248', ra: hms(23, 41, 55), dec: dms(44, 10, 30), ly: 10.29, cls: 'M', spec: 'M5.5V', v: 12.29 },
+  { key: 'epsilon-eridani', name: 'Epsilon Eridani', ra: hms(3, 32, 55.8), dec: dms(-9, 27, 30), ly: 10.48, cls: 'K', spec: 'K2V', v: 3.73 },
+  { key: 'lacaille-9352', name: 'Lacaille 9352', ra: hms(23, 5, 52), dec: dms(-35, 51, 11), ly: 10.72, cls: 'M', spec: 'M0.5V', v: 7.34 },
+  { key: 'ross-128', name: 'Ross 128', ra: hms(11, 47, 44), dec: dms(0, 48, 16), ly: 11.01, cls: 'M', spec: 'M4V', v: 11.13 },
+  { key: 'ez-aquarii', name: 'EZ Aquarii', ra: hms(22, 38, 33), dec: dms(-15, 18, 7), ly: 11.11, cls: 'M', spec: 'M5V', v: 12.3 },
+  { key: '61-cygni', name: '61 Cygni', ra: hms(21, 6, 54), dec: dms(38, 44, 58), ly: 11.4, cls: 'K', spec: 'K5V + K7V', v: 4.8 },
+  { key: 'procyon', name: 'Procyon', ra: hms(7, 39, 18), dec: dms(5, 13, 30), ly: 11.46, cls: 'F', spec: 'F5IV-V + DQZ', v: 0.34 },
+  { key: 'struve-2398', name: 'Struve 2398', ra: hms(18, 42, 47), dec: dms(59, 37, 49), ly: 11.49, cls: 'M', spec: 'M3V + M3.5V', v: 8.47 },
+  { key: 'groombridge-34', name: 'Groombridge 34', ra: hms(0, 18, 23), dec: dms(44, 1, 23), ly: 11.62, cls: 'M', spec: 'M1.5V', v: 8.02 },
+  { key: 'dx-cancri', name: 'DX Cancri', ra: hms(8, 29, 49), dec: dms(26, 46, 37), ly: 11.68, cls: 'M', spec: 'M6.5V', v: 14.81 },
+  { key: 'epsilon-indi', name: 'Epsilon Indi', ra: hms(22, 3, 22), dec: dms(-56, 47, 10), ly: 11.87, cls: 'K', spec: 'K5V', v: 4.69 },
+  { key: 'tau-ceti', name: 'Tau Ceti', ra: hms(1, 44, 4), dec: dms(-15, 56, 15), ly: 11.91, cls: 'G', spec: 'G8V', v: 3.5 },
+  { key: 'gj-1061', name: 'GJ 1061', ra: hms(3, 36, 0), dec: dms(-44, 30, 46), ly: 11.98, cls: 'M', spec: 'M5.5V', v: 13.03 },
+  { key: 'yz-ceti', name: 'YZ Ceti', ra: hms(1, 12, 31), dec: dms(-16, 59, 56), ly: 12.11, cls: 'M', spec: 'M4.5V', v: 12.07 },
+  { key: 'luyten', name: "Luyten's Star", ra: hms(7, 27, 24), dec: dms(5, 13, 33), ly: 12.35, cls: 'M', spec: 'M3.5V', v: 9.87 },
+  { key: 'teegarden', name: "Teegarden's Star", ra: hms(2, 53, 1), dec: dms(16, 52, 53), ly: 12.5, cls: 'M', spec: 'M7V', v: 15.13 },
+  { key: 'kapteyn', name: "Kapteyn's Star", ra: hms(5, 11, 40.6), dec: dms(-45, 1, 6), ly: 12.83, cls: 'M', spec: 'M1VI', v: 8.85 },
+  { key: 'lacaille-8760', name: 'Lacaille 8760', ra: hms(21, 17, 15), dec: dms(-38, 52, 3), ly: 12.95, cls: 'M', spec: 'M0V', v: 6.67 },
+  { key: 'kruger-60', name: 'Kruger 60', ra: hms(22, 27, 59), dec: dms(57, 41, 45), ly: 13.07, cls: 'M', spec: 'M3V + M4V', v: 9.59 },
+  { key: 'wolf-1061', name: 'Wolf 1061', ra: hms(16, 30, 18), dec: dms(-12, 39, 45), ly: 14.0, cls: 'M', spec: 'M3V', v: 10.07 },
+  { key: 'van-maanen', name: "Van Maanen's Star", ra: hms(0, 49, 10), dec: dms(5, 23, 19), ly: 14.1, cls: 'D', spec: 'DZ8', v: 12.38 },
+  { key: 'altair', name: 'Altair', ra: hms(19, 50, 47), dec: dms(8, 52, 6), ly: 16.73, cls: 'A', spec: 'A7V', v: 0.76 },
+  { key: 'vega', name: 'Vega', ra: hms(18, 36, 56), dec: dms(38, 47, 1), ly: 25.04, cls: 'A', spec: 'A0V', v: 0.03 },
+  { key: 'fomalhaut', name: 'Fomalhaut', ra: hms(22, 57, 39), dec: dms(-29, 37, 20), ly: 25.13, cls: 'A', spec: 'A3V', v: 1.16 },
+  { key: 'pollux', name: 'Pollux', ra: hms(7, 45, 19), dec: dms(28, 1, 34), ly: 33.8, cls: 'K', spec: 'K0III', v: 1.14 },
+  { key: 'arcturus', name: 'Arcturus', ra: hms(14, 15, 40), dec: dms(19, 10, 57), ly: 36.7, cls: 'K', spec: 'K1.5III', v: -0.05 },
+  { key: 'zeta-2-reticuli', name: 'Zeta² Reticuli', ra: hms(3, 18, 13), dec: dms(-62, 30, 23), ly: 39.3, cls: 'G', spec: 'G1V', v: 5.24 },
+  { key: 'capella', name: 'Capella', ra: hms(5, 16, 41), dec: dms(45, 59, 53), ly: 42.9, cls: 'G', spec: 'G3III + G0III', v: 0.08 },
+  { key: 'castor', name: 'Castor', ra: hms(7, 34, 36), dec: dms(31, 53, 18), ly: 51, cls: 'A', spec: 'A1V', v: 1.58 },
+  { key: 'aldebaran', name: 'Aldebaran', ra: hms(4, 35, 55), dec: dms(16, 30, 33), ly: 65.3, cls: 'K', spec: 'K5III', v: 0.86 },
+  { key: 'regulus', name: 'Regulus', ra: hms(10, 8, 22), dec: dms(11, 58, 2), ly: 79.3, cls: 'B', spec: 'B8IVn', v: 1.35 },
+  { key: 'spica', name: 'Spica', ra: hms(13, 25, 12), dec: dms(-11, 9, 41), ly: 250, cls: 'B', spec: 'B1V', v: 0.97 },
+  { key: 'canopus', name: 'Canopus', ra: hms(6, 23, 57), dec: dms(-52, 41, 45), ly: 310, cls: 'F', spec: 'A9II', v: -0.74 },
+  { key: 'polaris', name: 'Polaris', ra: hms(2, 31, 49), dec: dms(89, 15, 51), ly: 433, cls: 'F', spec: 'F7Ib', v: 1.98 },
+  { key: 'betelgeuse', name: 'Betelgeuse', ra: hms(5, 55, 10), dec: dms(7, 24, 25), ly: 548, cls: 'M', spec: 'M1-2Ia', v: 0.42 },
+  { key: 'antares', name: 'Antares', ra: hms(16, 29, 24), dec: dms(-26, 25, 55), ly: 550, cls: 'M', spec: 'M1.5Iab', v: 0.96 },
+  { key: 'rigel', name: 'Rigel', ra: hms(5, 14, 32), dec: dms(-8, 12, 6), ly: 860, cls: 'B', spec: 'B8Ia', v: 0.13 },
+  { key: 'deneb', name: 'Deneb', ra: hms(20, 41, 26), dec: dms(45, 16, 49), ly: 2615, cls: 'A', spec: 'A2Ia', v: 1.25 },
   { key: 'sagittarius-a', name: 'Sagittarius A*', pos: MW.core, cls: 'BH', spec: 'supermassive black hole, about 4 million solar masses' },
 ];
-/** The catalog in the game's frame: [{ key, name, pos, cls, spec }]. */
-export const CATALOG = CATALOG_SRC.map((s) => ({ ...s, pos: s.pos || fromRaDec(s.ra, s.dec, s.ly) }));
+/** A star's absolute visual magnitude (as seen from 10 pc), from its magnitude seen from Earth and its distance (ly). */
+export const absMagnitude = (v, ly) => v - 5 * Math.log10(ly / 32.6156);
+/**
+ * The catalog in the game's frame: [{ key, name, pos, cls, spec, v?, absMag (null for Sagittarius A*, which shines in
+ * nothing the eye sees) }].
+ */
+export const CATALOG = CATALOG_SRC.map((s) => ({
+  ...s,
+  pos: s.pos || fromRaDec(s.ra, s.dec, s.ly),
+  absMag: s.absMag ?? (s.v != null && s.ly > 0 ? absMagnitude(s.v, s.ly) : null),
+}));
 const byCube = new Map();
 for (const s of CATALOG) {
   const k = s.pos.map((v) => Math.floor(v / MW.cubeLy)).join('|');
