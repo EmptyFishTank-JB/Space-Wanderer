@@ -1,0 +1,312 @@
+// The Milky Way's galaxy map, worked out apart from its drawing (after the galaxy map spec): the camera and its
+// projection, the zoom tiers that say which of the galaxy's own stars are shown (a cube round the grid's center close
+// in, a frustum in front of the camera farther out), the fixed budget of stars chosen from them by nearness and
+// brightness, the grid in powers of ten, where names are written, and how the whole galaxy's picture fades in as the
+// map zooms out. The old galaxy's map is drawn as it was (src/flight/panels.js); only a Milky Way career's uses this.
+// Pure but for the stars it loads (src/space/milkyway.js): no DOM.
+import { MW, ARMS, armRadius, fromPolar, starsInCube } from '../space/milkyway.js';
+
+/** The farthest the map zooms out (ly), and how far from the core its focus may go. */
+export const MAP_FAR_MW = MW.maxZoom;
+export const FOCUS_R = 75000;
+/** The map's focal length (UI units), as the old map has it. */
+export const FOC = 184;
+/** The most of the galaxy's own stars shown at once (Sol, the pick, the jump and the route's stops come on top). */
+export const BUDGET = 3000;
+/** The camera a Milky Way map opens with: looking toward the core (+x), tipped down over the plane. */
+export const DEFAULT_YAW = -Math.PI / 2, DEFAULT_PITCH = 0.55;
+
+const clamp01 = (v) => (v < 0 ? 0 : v > 1 ? 1 : v);
+const smooth = (t) => { t = clamp01(t); return t * t * (3 - 2 * t); };
+/** 0 below a, 1 above b, smooth between. */
+export const smoothstep = (a, b, x) => smooth((x - a) / (b - a));
+/** A soft edge: 0 at or past it (x ≤ 0), 1 once `e` inside it. */
+const edge = (x, e) => (x <= 0 ? 0 : x >= e ? 1 : smooth(x / e));
+
+/** The focus kept within FOCUS_R of the core (a copy). */
+export function clampFocus(p) {
+  const d = [p[0] - MW.core[0], p[1] - MW.core[1], p[2] - MW.core[2]], l = Math.hypot(d[0], d[1], d[2]);
+  if (l <= FOCUS_R) return p.slice();
+  const k = FOCUS_R / l;
+  return [MW.core[0] + d[0] * k, MW.core[1] + d[1] * k, MW.core[2] + d[2] * k];
+}
+
+/**
+ * The grid's height: where the focus is while the map is close in (the focus glides to 1 ly under a picked star, so the
+ * star floats 1 ly over the grid), relaxing to the galactic plane (z = 0) as the map zooms out past 1,000 ly.
+ */
+export const gridPlaneZ = (focusZ, dist) => focusZ * (1 - smoothstep(1000, 3000, dist));
+/** Where the map's focus goes to center a star: 1 ly under it, so the grid is 1 ly under it (Sol: on it, at z = 0). */
+export const focusFor = (pos, sol = false) => (sol ? pos.slice() : [pos[0], pos[1], pos[2] - 1]);
+
+/**
+ * The camera and its projection for a map window (size: the UI layer's, in UI units): { C (the camera), f, r, u (its
+ * forward, right and up), center (the grid's center: the focus at the grid's height), planeZ, dist, cx, cy (the
+ * screen's middle), MW (the window's width, the side panel beside it), top, bottom (the window's rows) }.
+ */
+export function mapView(cam, size = { w: 320, h: 180 }) {
+  const W = size.w, H = size.h, MWd = W - 108;
+  const planeZ = gridPlaneZ(cam.focus[2], cam.dist), center = [cam.focus[0], cam.focus[1], planeZ];
+  const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
+  const C = center.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
+  const rl = Math.hypot(f[1], f[0]) || 1, r = [f[1] / rl, -f[0] / rl, 0];
+  const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  return { C, f, r, u, center, planeZ, dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch, W, H, MW: MWd, cx: Math.round(MWd / 2), cy: Math.round(H / 2) + 6, top: 18, bottom: H - 18 };
+}
+/** A point on the screen (UI units, and its depth), or null behind the camera. */
+export function project(v, p) {
+  const d0 = p[0] - v.C[0], d1 = p[1] - v.C[1], d2 = p[2] - v.C[2], z = d0 * v.f[0] + d1 * v.f[1] + d2 * v.f[2];
+  if (z < 0.3) return null;
+  return { x: v.cx + (FOC * (d0 * v.r[0] + d1 * v.r[1] + d2 * v.r[2])) / z, y: v.cy - (FOC * (d0 * v.u[0] + d1 * v.u[1] + d2 * v.u[2])) / z, z };
+}
+
+/**
+ * The zoom tier (the spec's table, without a seam between them): { wCube (how much the cube round the grid's center
+ * counts, against the frustum: all of it to a zoom of 70 ly, none past 90), cubeHalf (its half-side, ly), depth (the
+ * frustum's, from the camera: 150 ly up to a zoom of 150 ly, 200 past 500, smoothly between), halfZ (the frustum held
+ * this near the grid's plane), k (the stars' brightness: past 500 ly the few foreground stars left fade to a quiet
+ * half) }.
+ */
+export function microTier(dist) {
+  const wCube = 1 - smoothstep(70, 90, dist);
+  const depth = dist <= 150 ? 150 : dist >= 500 ? 200 : 150 + 50 * smooth(Math.log(dist / 150) / Math.log(500 / 150));
+  const k = 1 - 0.5 * smoothstep(500, 2000, dist);
+  return { wCube, cubeHalf: 75, depth, halfZ: 30, k };
+}
+
+/**
+ * How much a star at p is in the tier's volume (0..1), each volume's edge a soft fade so nothing pops; `pad` (ly)
+ * widens it (the budget chooses from a little more than is shown, so a star moving in is there already).
+ */
+export function starAlpha(v, tier, p, pad = 0) {
+  let a = 0;
+  if (tier.wCube > 0) {
+    const m = Math.max(Math.abs(p[0] - v.center[0]), Math.abs(p[1] - v.center[1]), Math.abs(p[2] - v.center[2]));
+    a += tier.wCube * edge(tier.cubeHalf + pad - m, 10);
+  }
+  if (tier.wCube < 1) {
+    const zc = (p[0] - v.C[0]) * v.f[0] + (p[1] - v.C[1]) * v.f[1] + (p[2] - v.C[2]) * v.f[2];
+    const fr = edge(tier.depth + pad - zc, 20) * edge(zc - 0.5 + pad, 2) * edge(tier.halfZ + pad - Math.abs(p[2] - v.planeZ), 6);
+    a += (1 - tier.wCube) * fr;
+  }
+  return a;
+}
+
+/**
+ * The stars never culled, whatever the zoom, and always pickable: Sol, the pick, the jump's target, the plotted
+ * route's stops, and Sagittarius A* (a landmark); not the system you're in (the map marks it as you). Ids, each once.
+ */
+export function exemptIds({ hereId = null, selId = null, jumpId = null, route = null } = {}) {
+  const ids = ['real:sol', 'real:sagittarius-a', selId, jumpId, ...(route && route.stops ? route.stops.map((x) => x.id) : [])];
+  return [...new Set(ids.filter((id) => id && id !== hereId))];
+}
+
+/** The half-angles' tangents of the map's view (across and up), for its frustum. */
+export function viewTans(v) {
+  return { th: (v.MW / 2 + 4) / FOC, tv: (Math.max(v.cy - v.top, v.bottom - v.cy) + 4) / FOC };
+}
+
+/**
+ * The 20 ly cubes the tier's volume reaches (widened by `pad` ly), nearest the grid's center first: [[cx, cy, cz]].
+ * The cube round the center while it counts; the frustum's, clipped to the slab round the grid's plane, while it does.
+ */
+export function cubesInView(v, tier, pad = 20) {
+  const C = MW.cubeLy, out = new Map();
+  const add = (x, y, z) => { const k = `${x},${y},${z}`; if (!out.has(k)) out.set(k, [x, y, z]); };
+  if (tier.wCube > 0) {
+    const h = tier.cubeHalf + pad, lo = v.center.map((c) => Math.floor((c - h) / C)), hi = v.center.map((c) => Math.floor((c + h) / C));
+    for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) add(x, y, z);
+  }
+  if (tier.wCube < 1) {
+    const D = tier.depth + pad, { th, tv } = viewTans(v), pts = [v.C];
+    for (const sx of [-1, 1]) for (const sy of [-1, 1]) pts.push([0, 1, 2].map((i) => v.C[i] + D * (v.f[i] + sx * th * v.r[i] + sy * tv * v.u[i])));
+    const zlo = Math.max(Math.min(...pts.map((p) => p[2])), v.planeZ - tier.halfZ - pad), zhi = Math.min(Math.max(...pts.map((p) => p[2])), v.planeZ + tier.halfZ + pad);
+    if (zlo <= zhi) {
+      const lo = [Math.min(...pts.map((p) => p[0])), Math.min(...pts.map((p) => p[1])), zlo].map((c) => Math.floor(c / C));
+      const hi = [Math.max(...pts.map((p) => p[0])), Math.max(...pts.map((p) => p[1])), zhi].map((c) => Math.floor(c / C));
+      const R = C * 0.87; // (a cube's half diagonal)
+      for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
+        const d = [(x + 0.5) * C - v.C[0], (y + 0.5) * C - v.C[1], (z + 0.5) * C - v.C[2]];
+        const zc = d[0] * v.f[0] + d[1] * v.f[1] + d[2] * v.f[2];
+        if (zc < -R || zc > D + R) continue;
+        const sx = d[0] * v.r[0] + d[1] * v.r[1] + d[2] * v.r[2], sy = d[0] * v.u[0] + d[1] * v.u[1] + d[2] * v.u[2];
+        if (Math.abs(sx) > Math.max(0, zc) * th + R * 1.5 + pad || Math.abs(sy) > Math.max(0, zc) * tv + R * 1.5 + pad) continue;
+        add(x, y, z);
+      }
+    }
+  }
+  const c = v.center, d2 = (q) => ((q[0] + 0.5) * C - c[0]) ** 2 + ((q[1] + 0.5) * C - c[1]) ** 2 + ((q[2] + 0.5) * C - c[2]) ** 2;
+  return [...out.values()].sort((a, b) => d2(a) - d2(b));
+}
+
+/** How bright each class reads to the budget: its luminosity's middle, squeezed (a giant counts for more, not for all). */
+export function lumWeights(classes) {
+  const w = {};
+  for (const k in classes) { const l = classes[k].lum || [0, 0], mid = Math.sqrt(Math.max(1e-9, l[0]) * Math.max(1e-9, l[1] || l[0])); w[k] = Math.max(0.3, Math.min(12, mid ** 0.25)); }
+  return w;
+}
+/**
+ * A star's claim on the budget: brighter and nearer the grid's center first (a real, catalog star a good deal ahead),
+ * times how much it's in the volume. `scale` (ly): how quickly nearness counts for less.
+ */
+export function starPriority(s, center, alpha, lumW, scale) {
+  if (alpha <= 0) return 0;
+  const d = Math.hypot(s.pos[0] - center[0], s.pos[1] - center[1], s.pos[2] - center[2]) / scale;
+  return (alpha * (lumW[s.cls] || 0.5) * (s.real ? 4 : 1)) / (1 + d * d);
+}
+/** The `budget` best of `cands` by `pri` (parallel arrays), in no order; all of them if there are no more than that. */
+export function pickBudget(cands, pri, budget) {
+  const n = cands.length;
+  let m = 0;
+  for (let i = 0; i < n; i++) if (pri[i] > 0) m++;
+  if (m <= budget) return cands.filter((_, i) => pri[i] > 0);
+  // the budget-th largest priority (a quickselect on a copy), then everything above it and enough of it
+  const a = new Float64Array(m);
+  for (let i = 0, j = 0; i < n; i++) if (pri[i] > 0) a[j++] = pri[i];
+  let lo = 0, hi = m - 1;
+  const k = budget - 1;
+  while (lo < hi) {
+    const piv = a[(lo + hi) >> 1];
+    let i = lo, j = hi;
+    while (i <= j) { while (a[i] > piv) i++; while (a[j] < piv) j--; if (i <= j) { const t = a[i]; a[i] = a[j]; a[j] = t; i++; j--; } }
+    if (k <= j) hi = j; else if (k >= i) lo = i; else break;
+  }
+  const th = a[k], out = [];
+  for (let i = 0; i < n; i++) if (pri[i] > th) out.push(cands[i]);
+  for (let i = 0; i < n && out.length < budget; i++) if (pri[i] === th) out.push(cands[i]);
+  return out;
+}
+
+/**
+ * The galaxy's own stars for the map, loaded a few cubes a frame (nearest the grid's center first, so the dense core
+ * never stalls a frame) and chosen to the budget whenever the view moves on: field.update(v, tier, opts) → the stars
+ * chosen (starsInCube's own records). opts: { budget, genMs (the time a frame may spend making cubes), maxStars (the
+ * most it looks through: in the crowded core the nearest cubes fill it), now() }.
+ */
+export function starField(seed, space) {
+  const loaded = new Map(); // `cx,cy,cz` → its stars
+  let wantKey = '', want = [], chosen = [], dirty = true, pickedAt = -1e9, complete = false;
+  const lumW = lumWeights(space.starClasses);
+  const keyOf = (v, tier) => {
+    const C = MW.cubeLy, q = (x, s) => Math.round(x / s);
+    const parts = [tier.wCube > 0 ? `c${v.center.map((c) => Math.floor(c / C)).join(',')}` : '', tier.wCube < 1 ? `f${v.C.map((c) => q(c, 10)).join(',')}:${q(v.yaw, 0.02)}:${q(v.pitch, 0.02)}:${q(tier.depth, 5)}:${q(v.planeZ, 5)}:${q(v.MW, 8)}` : ''];
+    return parts.join('|');
+  };
+  return {
+    get loadedCubes() { return loaded.size; },
+    /** Whether everything the view wants is loaded (or enough of it to fill the look). */
+    get complete() { return complete; },
+    update(v, tier, { budget = BUDGET, genMs = 3, maxStars = 24000, now = () => performance.now() } = {}) {
+      const key = keyOf(v, tier), t0 = now();
+      if (key !== wantKey) { wantKey = key; want = cubesInView(v, tier, 20).map((q) => [q[0], q[1], q[2], `${q[0]},${q[1]},${q[2]}`]); dirty = true; pickedAt = -1e9; }
+      // load the cubes still to come, nearest first, while the frame's time lasts (and until there are enough to choose from)
+      let seen = 0, more = false, fresh = false;
+      for (const q of want) {
+        let s = loaded.get(q[3]);
+        if (!s) {
+          if (now() - t0 > genMs) { more = true; break; }
+          s = starsInCube(seed, q[0], q[1], q[2], space);
+          loaded.set(q[3], s); fresh = true;
+        }
+        seen += s.length;
+        if (seen >= maxStars) break;
+      }
+      complete = !more;
+      if (loaded.size > 6000) { const keep = new Set(want.map((q) => q[3])); for (const k of loaded.keys()) if (!keep.has(k)) loaded.delete(k); }
+      if (fresh) dirty = true;
+      // (while cubes are still coming, chosen again a few times a second, not every frame)
+      if (!dirty || (more && t0 - pickedAt < 150)) return chosen;
+      dirty = false; pickedAt = t0;
+      // choose: every loaded star in the (widened) volume, brightest and nearest first, to the budget
+      const cands = [], pri = [], scale = Math.max(10, 0.3 * Math.min(v.dist, 150) + 0.15 * Math.max(0, v.dist - 150));
+      for (const q of want) {
+        const s = loaded.get(q[3]);
+        if (!s) continue;
+        for (const st of s) { const a = starAlpha(v, tier, st.pos, 12); if (a > 0) { cands.push(st); pri.push(starPriority(st, v.center, a, lumW, scale)); } }
+        if (cands.length >= maxStars) break;
+      }
+      chosen = pickBudget(cands, pri, budget);
+      return chosen;
+    },
+  };
+}
+
+/**
+ * The grid in powers of ten: the two tiers either side of the zoom cross-faded by log10 of it (10 and 1 ly close in,
+ * then 100 and 10, 1,000 and 100, 10,000 and 1,000, held there and faint out to 140,000). Each set of lines:
+ * { s (spacing, ly), a (its alpha), ext (how far out from the center it's drawn, ly), major }. Lines that would crowd
+ * closer than a few units on the screen fade, and no set draws more than 55 lines either side of the center.
+ */
+export function gridTiers(dist) {
+  const L = Math.log10(Math.max(1, dist) / 5), k = Math.max(0, Math.min(2, Math.floor(L)));
+  // (each decade's own two tiers for most of it, the next coming in over its last third)
+  const phi = clamp01(L - k), t = smooth((phi - 0.65) / 0.35);
+  const aMaj = 0.42, aMin = 0.2, far = 1 - 0.55 * smoothstep(10000, 140000, dist); // (faint, held, past 10,000)
+  const sets = [
+    { s: 10 ** k, a: aMin * (1 - t), major: false },
+    { s: 10 ** (k + 1), a: aMin + (aMaj - aMin) * (1 - t), major: t < 0.5 },
+    { s: 10 ** (k + 2), a: aMaj * t, major: t >= 0.5 },
+  ];
+  for (const g of sets) {
+    const px = (FOC * g.s) / Math.max(1, dist); // (the spacing on the screen at the center, units)
+    g.a *= smoothstep(2.5, 6, px) * far;
+    // (out to the edge of the view, at least five lines, at most 55 either side: the spec's 50 and 55 ly close in;
+    // never past 100,000 ly, the galaxy's width, from the center)
+    g.ext = Math.min(55 * g.s, 100000, Math.max(5 * g.s, 2.75 * dist));
+  }
+  return sets.filter((g) => g.a > 0.004);
+}
+
+/**
+ * How much a star's name shows (0..1), from where it is against the grid's center and plane: none farther out than
+ * 55 ly; from 50 ly in, the stars within 10 ly of the center; from 30 ly in, a cylinder 20 ly round and 5 ly either side
+ * of the plane, the zone growing between the two.
+ */
+export function labelAlpha(dist, p, center, planeZ) {
+  const on = 1 - smoothstep(50, 56, dist);
+  if (on <= 0) return 0;
+  const t = 1 - smoothstep(30, 50, dist); // (0: the 10 ly ball, 1: the cylinder)
+  const dx = p[0] - center[0], dy = p[1] - center[1], dz = p[2] - planeZ, rh = Math.hypot(dx, dy);
+  const ball = edge(10 - Math.hypot(dx, dy, p[2] - center[2]), 2), cyl = edge(20 - rh, 3) * edge(5 - Math.abs(dz), 1.5);
+  return on * (ball + (cyl - ball) * t);
+}
+/**
+ * A flight across the map to somewhere far (a search's find, a bookmark): out, over and in, the zoom rising to take
+ * in the whole way and coming down at the end. { from, to (foci), d0, d1 (the zooms), peak, T (s) }; flyAt(plan, t)
+ * → { focus, dist, done }.
+ */
+export function flyPlan(from, d0, to, d1) {
+  const span = Math.hypot(to[0] - from[0], to[1] - from[1], to[2] - from[2]);
+  return { from: from.slice(), to: to.slice(), d0, d1, peak: Math.min(MAP_FAR_MW, Math.max(d0, d1, span * 0.9)), T: 1 + 0.3 * Math.log10(1 + span) };
+}
+export function flyAt(P, t) {
+  const s = clamp01(t / P.T), m = smooth(smooth(s)), l0 = Math.log(P.d0), l1 = Math.log(P.d1), mid = (l0 + l1) / 2;
+  const ld = l0 + (l1 - l0) * s + 4 * s * (1 - s) * (Math.log(P.peak) - mid);
+  return { focus: P.from.map((v, i) => v + (P.to[i] - v) * m), dist: Math.exp(ld), done: s >= 1 };
+}
+/** Whether a place is far enough from the view to fly to rather than glide. */
+export const farFrom = (focus, dist, to) => Math.hypot(to[0] - focus[0], to[1] - focus[1], to[2] - focus[2]) > Math.max(300, dist * 8);
+
+/**
+ * What the map names zoomed out: Sol and Sagittarius A* (stars, pickable), the arms by name (each at a few places along
+ * it, so one of them is in view), and the settled regions (`regions`: ports.js MW1_REGIONS). [{ kind ('star' | 'arm' |
+ * 'region'), name, pos, id?, radius?, faction? }]
+ */
+export function landmarks(regions = []) {
+  const out = [{ kind: 'star', name: 'Sol', pos: [0, 0, 0], id: 'real:sol' }, { kind: 'star', name: 'Sagittarius A*', pos: MW.core.slice(), id: 'real:sagittarius-a' }];
+  for (const A of ARMS) {
+    for (let b = A.from + 15; b <= A.to - 10; b += 25) {
+      const R = armRadius(A, b);
+      if (R < 0.25 * MW.R0 || R > 0.95 * MW.radius) continue;
+      const p = fromPolar(R, b);
+      out.push({ kind: 'arm', name: A.name, pos: [p[0], p[1], 0] });
+    }
+  }
+  for (const r of regions) out.push({ kind: 'region', name: r.name, pos: r.pos.slice(), radius: r.radius, faction: r.faction });
+  return out;
+}
+
+/** Stems and footprints: only at 25 ly and closer (fading in from there). */
+export const stemAlpha = (dist) => 1 - smoothstep(21, 25, dist);
+/** The whole galaxy's picture (the macro layer), from faint at 150 ly to all of it at 1,000. */
+export const macroAlpha = (dist) => 0.1 + 0.9 * smoothstep(150, 1000, dist);

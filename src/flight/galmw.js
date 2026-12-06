@@ -1,0 +1,208 @@
+// The Milky Way's galaxy map, drawn: the grid in powers of ten (strokes, a few per frame, each line's segments faded
+// toward the grid's edge), then one picture of the whole galaxy with the stars of the zoom's tier in it (src/render/
+// galmacro.js: the galaxy's light, the proxy points, each star a dot, the settled ones ringed, their stems and
+// footprints close in, the jump lanes), then the landmarks: the settled regions, the arms' names, Sol and Sagittarius
+// A*. drawGalaxy (panels.js) draws the rest as for the old galaxy: the route, you, the names, the side panel.
+import { text, textWidth, css, mix } from '../render/gfx.js';
+import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
+import { gridTiers, smoothstep, FOC } from './galview.js';
+
+const GRID_C = [50, 105, 92], ABOVE = [60, 140, 100], BELOW = [150, 70, 60];
+const ARM_C = [130, 170, 230];
+/** The landmark stars' names (Sol, Sagittarius A*) zoomed out. */
+export const LANDMARK_C = [235, 215, 150];
+let LAYER = null; // the galaxy's picture (src/render/galmacro.js mapLayer), kept from frame to frame
+
+let GRID = null; // the grid as last laid out: { key, buckets, lines }
+/**
+ * The grid: each power-of-ten set of lines (galview.js gridTiers), as segments from the center out, each segment as
+ * bright as its set, fainter toward the set's edge, and fading where its lines crowd closer than a few units on the
+ * screen (toward the horizon: the canvas's stand-in for the spec's fwidth, so the far grid never shimmers), gathered
+ * by brightness into a few strokes. Laid out again only when the camera moves. Returns the lines of the brightest
+ * major set, for their coordinates along the view's edges: [{ pts, label }].
+ */
+export function drawMwGrid(ctx, v, z0, proj, near = 0.3) {
+  const scale = (ctx.getTransform && ctx.getTransform().a) || 1;
+  const key = [...v.C, ...v.f, ...v.u, z0, v.dist, v.cx, v.cy].map((x) => x.toFixed(4)).join(',');
+  if (!GRID || GRID.key !== key) GRID = { key, ...layGrid(v, z0, proj, near) };
+  ctx.save();
+  for (const [k, segs] of GRID.buckets) {
+    const major = k & 1, a = (k >> 1) / 40;
+    ctx.strokeStyle = css(GRID_C, Math.min(1, a));
+    ctx.lineWidth = major ? Math.max(1 / scale, 0.67) : Math.max(1 / scale, 0.34);
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i += 4) { ctx.moveTo(segs[i], segs[i + 1]); ctx.lineTo(segs[i + 2], segs[i + 3]); }
+    ctx.stroke();
+  }
+  ctx.restore();
+  return GRID.lines;
+}
+function layGrid(v, z0, proj, near) {
+  const sets = gridTiers(v.dist), buckets = new Map(), cx = v.center[0], cy = v.center[1], { C, f, r, u } = v, m = 10;
+  // (how far a step along x, and along y, moves on the screen at unit depth: the lines' crowding)
+  const kx = FOC * Math.hypot(r[0], u[0]), ky = FOC * Math.hypot(r[1], u[1]);
+  const X = new Float64Array(m + 1), Y = new Float64Array(m + 1), Z = new Float64Array(m + 1), P = [];
+  let best = null;
+  for (const G of sets) {
+    const s = G.s, ext = G.ext, n = Math.ceil(ext / s), gx = Math.round(cx / s) * s, gy = Math.round(cy / s) * s, lines = [], bump = G.major ? 1 : 0;
+    for (let k = -n; k <= n; k++) {
+      for (let axis = 0; axis < 2; axis++) {
+        const at = (axis ? gy : gx) + k * s, spread = s * (axis ? ky : kx), zero = Math.abs(at) < 1e-6 ? 1.6 : 1;
+        // the line's points: where they are, their depth, and on the screen (projected once each)
+        P.length = 0;
+        for (let i = 0; i <= m; i++) {
+          const w = -ext + (2 * ext * i) / m, x = axis ? gx + w : at, y = axis ? at : gy + w;
+          X[i] = x; Y[i] = y;
+          const d0 = x - C[0], d1 = y - C[1], d2 = z0 - C[2];
+          Z[i] = d0 * f[0] + d1 * f[1] + d2 * f[2];
+          P.push([x, y, z0]);
+        }
+        lines.push({ pts: P.slice(), get label() { return `${axis ? 'Y' : 'X'} ${commas(at)}`; } }); // (written only for the lines that get a label)
+        if (G.a * zero * smoothstep(2.5, 6, spread / Math.max(near, Math.min(...Z))) <= 0.0125) continue; // (all of it too crowded)
+        let pa = null, ia = -1;
+        for (let i = 0; i < m; i++) {
+          const za = Z[i], zb = Z[i + 1];
+          if (za < near && zb < near) continue;
+          const rr = Math.hypot((X[i] + X[i + 1]) / 2 - cx, (Y[i] + Y[i + 1]) / 2 - cy), zm = Math.max(near, (za + zb) / 2);
+          const q8 = Math.round(G.a * zero * (1 - smoothstep(0.6 * ext, ext, rr)) * smoothstep(2.5, 6, spread / zm) * 40);
+          if (q8 <= 0) continue;
+          let a = P[i], b = P[i + 1], p, q;
+          // (cut where it passes behind the camera; the points in front projected once, shared by the segments either side)
+          if (za < near) { const t = (near - za) / (zb - za); p = proj(a.map((x, j) => x + (b[j] - x) * t)); } else p = ia === i ? pa : proj(a);
+          if (zb < near) { const t = (near - zb) / (za - zb); q = proj(b.map((x, j) => x + (a[j] - x) * t)); } else { q = proj(b); pa = q; ia = i + 1; }
+          if (!p || !q) continue;
+          const bk = (q8 << 1) | bump;
+          let path = buckets.get(bk);
+          if (!path) buckets.set(bk, (path = []));
+          path.push(p.x, p.y, q.x, q.y);
+        }
+      }
+    }
+    if (G.major && (!best || G.a > best.a)) best = { a: G.a, lines };
+  }
+  return { buckets, lines: best ? best.lines : [] };
+}
+
+/** The grid's spacing as the header gives it: the brightest major set's and the minor under it ("1,000 / 100"). */
+export function gridLabel(dist) {
+  const sets = gridTiers(dist), maj = sets.filter((g) => g.major).sort((a, b) => b.a - a.a)[0];
+  if (!maj) return '';
+  const f = commas;
+  return `${f(maj.s)} / ${f(maj.s / 10)}`;
+}
+
+/**
+ * The galaxy's picture with the stars in it: the macro layer (its strength gal.mw.macro), the lanes, and each star
+ * shown (its dot as bright as it's in the tier's volume; the pick, the jump, the route's stops and the landmarks
+ * always), ringed if settled, on its stem with its footprint at 25 ly and closer. Leaves each star's place on the screen
+ * in s.at (and its footprint's in s.foot), for picking.
+ */
+export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
+  const M = gal.mw, v = M.view, cam = ui.cam;
+  if (!LAYER) LAYER = mapLayer();
+  const R = LAYER.begin(v, M.macro);
+  const inWin = (q) => q && q.x > -4 && q.x < v.MW + 4 && q.y > 14 && q.y < v.H;
+  const sel = gal.stars[ui.sel];
+  // the jump lanes, faint; brighter where they meet the pick
+  if (gal.lanes && M.laneA > 0) {
+    for (const [a, b] of gal.lanes) {
+      const pa = proj(a.pos), pb = proj(b.pos);
+      if (!pa || !pb) continue;
+      const hot = sel && (a.id === sel.id || b.id === sel.id), fade = Math.max(0.04, Math.min(0.16, (0.16 * cam.dist) / Math.min(pa.z, pb.z)));
+      addLine(R, pa.x, pa.y, pb.x, pb.y, hot ? [120, 210, 220] : [70, 150, 160], (hot ? 0.5 : fade) * M.laneA);
+    }
+  }
+  const t0 = (gal.t || 0) * 0.8;
+  for (const s of gal.stars) {
+    s.at = null; s.foot = null;
+    const isJ = jumpTo && s.id === jumpTo.id, k = s.exempt || s === sel || isJ ? 1 : s.vis;
+    if ((s.hidden && s !== sel && !isJ) || k < 0.02) continue;
+    const q = proj(s.pos);
+    if (!inWin(q)) continue;
+    if (k > 0.25) s.at = [q.x, q.y];
+    const c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
+    // close in, every star on its stem down (or up) to the grid, a footprint where it meets it
+    if (M.stems > 0) {
+      const foot = proj([s.pos[0], s.pos[1], z0]);
+      // (fainter the farther from the camera, as the old map's, and from the grid's center, so the near ones read and
+      // the far side of the cube isn't a forest of them)
+      const off = Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1]);
+      const fade = Math.max(0.03, Math.min(0.3, (0.25 * cam.dist) / q.z)) * M.stems * k * (1 - smoothstep(28, 55, off)), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
+      if (foot && fade > 0.035) {
+        addLine(R, q.x, q.y, foot.x, foot.y, sc, fade);
+        // (the footprint: a small circle on the grid, seen as the grid is: its two axes projected, the circle from them)
+        const rr = Math.max(0.12, cam.dist * 0.01), ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
+        if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, fade * 2); }
+        if (k > 0.25) s.foot = [foot.x, foot.y];
+      }
+    }
+    // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
+    const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
+    addDot(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth), s.inhabited && cam.dist < 70 ? 2 : 1);
+    // a settled system: a ring of its faction's color turning round it (close enough in to tell them apart)
+    if (s.inhabited && cam.dist < 90) {
+      const fc = FACTION_RING[s.faction] || [200, 200, 200], ph = t0 + (s.pos[0] % 7), al = (s.reach ? 0.75 : 0.35) * k * depth * (1 - smoothstep(45, 90, cam.dist));
+      for (let j = 0; j < 6; j++) { const a = ph + (j * Math.PI) / 3; addPx(R, q.x + Math.cos(a) * 3, q.y + Math.sin(a) * 3 * 0.8, fc, al); }
+    }
+  }
+  LAYER.end(ctx);
+}
+const FACTION_RING = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
+/** A whole number with commas between its thousands (as toLocaleString('en-US') writes it, far quicker). */
+export const commas = (n) => { const s = String(Math.abs(Math.round(n))).replace(/\B(?=(\d{3})+(?!\d))/g, ','); return n < -0.5 ? `-${s}` : s; };
+const COS8 = Array.from({ length: 8 }, (_, i) => Math.cos((i / 8) * Math.PI * 2)), SIN8 = Array.from({ length: 8 }, (_, i) => Math.sin((i / 8) * Math.PI * 2));
+
+/** The settled regions, zoomed out: discs of their faction's color, under the route and the names. */
+export function drawMwRegions(ctx, gal, ui, proj) {
+  const M = gal.mw, v = M.view, regA = smoothstep(90, 220, ui.cam.dist);
+  M.regionsAt = [];
+  if (regA <= 0) return;
+  for (const r of M.marks) {
+    if (r.kind !== 'region') continue;
+    const q = proj(r.pos);
+    if (!q) continue;
+    const rr = (FOC * r.radius) / q.z, c = FACTION_RING[r.faction] || [200, 200, 200];
+    if (rr < 1 || q.x + rr < 0 || q.x - rr > v.MW || q.y + rr < 14 || q.y - rr > v.H) continue;
+    ctx.fillStyle = css(c, 0.1 * regA); ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = css(c, 0.4 * regA); ctx.lineWidth = 0.5; ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.stroke();
+    M.regionsAt.push({ r, q, rr, c, a: regA });
+  }
+}
+
+/**
+ * The landmarks' names zoomed out: the settled regions' (over their discs, while there's room), and the arms', each
+ * where one of its places is nearest the middle of the view. Their boxes go into `boxes`, clear of the stars' names.
+ */
+export function drawMwMarks(ctx, gal, ui, proj, boxes) {
+  const M = gal.mw, v = M.view, dist = ui.cam.dist, free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
+  for (const { r, q, rr, c, a } of M.regionsAt || []) {
+    const name = r.name.toUpperCase(), tw = textWidth(name), b = [Math.round(q.x - tw / 2) - 1, Math.round(q.y - rr - 9), tw + 2, 7];
+    if ((rr > 5 || dist > 1500) && b[1] > 20 && free(b)) { boxes.push(b); text(ctx, name, b[0] + 1, b[1] + 1, c, 0.85 * a); }
+  }
+  const armA = smoothstep(2500, 7000, dist);
+  if (armA > 0) {
+    // (each arm at the first of its places where its name fits, those a little out from the middle of the view first:
+    // clear of the names round the pick, and spread round the disk zoomed far out)
+    const ring = 0.3 * Math.min(v.MW, v.H);
+    const places = new Map();
+    for (const r of M.marks) {
+      if (r.kind !== 'arm') continue;
+      const q = proj(r.pos);
+      if (!q || q.x < 20 || q.x > v.MW - 20 || q.y < 30 || q.y > v.H - 30) continue;
+      if (!places.has(r.name)) places.set(r.name, []);
+      places.get(r.name).push({ q, d: Math.hypot(q.x - v.cx, q.y - v.cy) });
+    }
+    for (const [name, list] of places) {
+      const label = name.toUpperCase(), tw = textWidth(label);
+      for (const { q } of list.sort((a, b) => Math.abs(a.d - ring) - Math.abs(b.d - ring))) {
+        const b = [Math.round(q.x - tw / 2) - 1, Math.round(q.y) - 3, tw + 2, 7];
+        if (!free(b)) continue;
+        boxes.push(b);
+        text(ctx, label, b[0] + 1, b[1] + 1, ARM_C, 0.8 * armA);
+        break;
+      }
+    }
+  }
+}
+/** A landmark star's name (Sol, Sagittarius A*) shows zoomed out, past where the stars' own names have gone. */
+export const landmarkAlpha = (dist) => smoothstep(45, 60, dist);

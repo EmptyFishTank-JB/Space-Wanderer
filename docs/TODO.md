@@ -78,8 +78,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       a thin and a thick disk and a sparse halo.
 - [ ] Star counts per ~20 ly cube drawn at random around the density (seeded), scaled by the cube's volume; the
       project's own integer hash, not Math.sin, so every browser builds the same galaxy.
-- [ ] The galaxy map per the spec: 140,000 ly zoom-out, the zoom tiers of stars, labels, stems and footprints, the
+- [x] The galaxy map per the spec: 140,000 ly zoom-out, the zoom tiers of stars, labels, stems and footprints, the
       powers-of-ten grid, Sol and the selected system exempt from culling, the grid 1 ly under a selected system.
+      *(done, untested: src/flight/galview.js works it out, src/flight/galmw.js and src/render/galmacro.js draw it, on
+      the Canvas 2D; a budget of 3,000 stars loaded a few cubes a frame; the whole galaxy cast from its density map on
+      the plane plus 24,000 proxy points, faded in from 150 to 1,000 ly; the arms, Sol, Sagittarius A* and the settled
+      regions named zoomed out; every catalog star found by the search at any distance, the map flying there)*
 - [ ] Real star systems, added in passes (nearest and best known first): Alpha Centauri, Sirius, Barnard's Star,
       Wolf 359 ... then Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
 - [x] Mavis 1102 in a system of its own: not Sol, not a well known star. *(so it is: the nearest settled generated
