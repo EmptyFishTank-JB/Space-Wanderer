@@ -3225,7 +3225,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), frameXf: (fr) => ((fr.kind === 'station' ? sc.station : sc.byId[fr.id]) ? { toLocal: (p) => fromWorld(sc, fr, p), toWorld: (q) => toWorld(sc, fr, q) } : null), // (null: a frame not in this system, as a puff left from the last one) beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), frameXf: (fr) => ((fr.kind === 'station' ? sc.station : sc.byId[fr.id]) ? { toLocal: (p) => fromWorld(sc, fr, p), toWorld: (q) => toWorld(sc, fr, q) } : null) /* (null: a frame not in this system, as a puff left from the last one) */, beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
       post: postOpts(c, cam),
     };
   }
