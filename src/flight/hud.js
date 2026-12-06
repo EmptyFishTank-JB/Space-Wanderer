@@ -14,6 +14,7 @@ export function setReticle(v) { reticleStyle = RETICLES.includes(v) ? v : 'cross
 import { UW as W, UH as H, UK } from '../render/ui.js'; // (drawn on the UI layer, in its units: the picture's pixel is UK of them)
 import { FOCAL } from '../render/celestial.js';
 import { v3, solid } from './world3d.js';
+import { holoRaster, holoGlobe } from './holo.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
@@ -241,87 +242,31 @@ function gauge(ctx, g) {
 
 // ───────── the dashboard: a ship's instruments along the foot of the view, as a cockpit's console has them ─────────
 const DASH = [255, 140, 40]; // the instruments' frames, a ship's orange
-const holoCache = new Map();
-/** A wireframe of polygons ([[x, y, z]...] in a hull's frame, m) turned (yaw) and tipped toward you, on a canvas w × h, cached by key. */
-function holoCanvas(key, polys, w, h, yaw, col) {
-  const k = `${key}:${w}:${h}:${Math.round(yaw * 20)}`;
-  let got = holoCache.get(k);
-  if (got) return got;
-  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-  const g = cv.getContext('2d');
-  let ext = 1;
-  for (const P of polys) for (const q of P) ext = Math.max(ext, Math.abs(q[0]), Math.abs(q[1]) * 1.3, Math.abs(q[2]) * 2);
-  const cy = Math.cos(yaw), sy = Math.sin(yaw), tip = 0.45, ct = Math.cos(tip), st = Math.sin(tip), sc = Math.min(w, h * 1.6) / (2.15 * ext);
-  const pr = (q) => { const x = q[0] * cy - q[1] * sy, y = q[0] * sy + q[1] * cy; return [w / 2 + y * sc, h / 2 - (q[2] * ct - x * st) * sc]; };
-  // a hologram: each face a faint fill, adding up where the hull is thick, and its edges over that (a dense mesh,
-  // thousands of triangles, only the fill, or it's a solid scribble)
-  holoFaces(g, polys.map((P) => P.map(pr)), col);
-  got = cv;
-  holoCache.set(k, got);
-  if (holoCache.size > 160) holoCache.delete(holoCache.keys().next().value);
-  return got;
-}
-/**
- * A hologram's faces on a canvas: each a faint fill, adding up where the thing is thick, and its edges over that. How
- * faint, by how deep the faces stack (their area over the space they cover), so a hull of a few hundred faces and one
- * of thousands both come out a glow, not a white blot.
- */
-function holoFaces(g, faces, col) {
-  let area = 0, x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity, edgeLen = 0;
-  const big = [];
-  for (const a of faces) {
-    // (a face smaller than a pixel still lights about one when drawn: counted so, or a fine mesh would blot)
-    let fa = 0;
-    for (let i = 1; i + 1 < a.length; i++) fa += Math.abs((a[i][0] - a[0][0]) * (a[i + 1][1] - a[0][1]) - (a[i + 1][0] - a[0][0]) * (a[i][1] - a[0][1])) / 2;
-    area += Math.max(fa, 1);
-    let u0 = Infinity, u1 = -Infinity, v0 = Infinity, v1 = -Infinity;
-    for (const q of a) { u0 = Math.min(u0, q[0]); u1 = Math.max(u1, q[0]); v0 = Math.min(v0, q[1]); v1 = Math.max(v1, q[1]); }
-    x0 = Math.min(x0, u0); x1 = Math.max(x1, u1); y0 = Math.min(y0, v0); y1 = Math.max(y1, v1);
-    // only faces big enough on the canvas to show get their edges (tiny ones' lines would pile up into a blot)
-    if (Math.max(u1 - u0, v1 - v0) > 3) { big.push(a); for (let i = 0; i < a.length; i++) { const b = a[(i + 1) % a.length]; edgeLen += Math.hypot(b[0] - a[i][0], b[1] - a[i][1]); } }
-  }
-  const box = Math.max(1, (x1 - x0) * (y1 - y0) * 0.6), depth = Math.max(1, area / box);
-  const path = (c, a) => { c.beginPath(); c.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) c.lineTo(a[i][0], a[i][1]); c.closePath(); };
-  if (faces.length > 600) {
-    // a dense mesh (thousands of triangles, most smaller than a pixel here): its silhouette, solid, laid down faint;
-    // adding up so many faint fills would only blot
-    const w = g.canvas.width, h = g.canvas.height, m = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h }), mg = m.getContext('2d');
-    mg.fillStyle = `rgb(${col.join(',')})`;
-    for (const a of faces) { path(mg, a); mg.fill(); }
-    g.globalCompositeOperation = 'lighter'; g.globalAlpha = 0.3; g.drawImage(m, 0, 0); g.globalAlpha = 1;
-  } else {
-    g.globalCompositeOperation = 'lighter';
-    g.fillStyle = `rgba(${col.join(',')},${Math.max(0.008, Math.min(0.1, 0.45 / depth)).toFixed(3)})`;
-    for (const a of faces) { path(g, a); g.fill(); }
-  }
-  // the edges as bright as there's room for them: much line in a small space, each fainter
-  g.strokeStyle = `rgba(${col.join(',')},${Math.max(0.04, Math.min(0.45, (0.45 * box) / Math.max(1, edgeLen * 0.6 * 2))).toFixed(3)})`; g.lineWidth = 0.6;
-  for (const a of big) { g.beginPath(); g.moveTo(a[0][0], a[0][1]); for (let i = 1; i < a.length; i++) g.lineTo(a[i][0], a[i][1]); g.closePath(); g.stroke(); }
-}
-const viewCache = new Map(), extents = new Map();
+const viewCache = new Map();
 /**
  * A hologram of a thing as you see it: its polygons (in its own frame: x along its f, y along r, z along u) turned by
  * its axes in the world (b: { f, r, u }) and seen along the view (v: { f, r, u }: from you to it, your up its up), on a
- * w × h canvas. Cached by the turn, a few degrees at a time, so a slowly turning station costs little.
+ * w × h canvas: only the side of it turned toward you (holo.js). Cached by the turn, a few degrees at a time, so a
+ * slowly turning station costs little.
  */
 /** Where a point in a thing's own frame (q: along its f, r, u) shows in a view of it ([right, up]), turned by its axes b. */
 export const holoPoint = (q, b, v) => { const X = (a) => v3.dot(a, v.r), Y = (a) => v3.dot(a, v.u); return [q[0] * X(b.f) + q[1] * X(b.r) + q[2] * X(b.u), q[0] * Y(b.f) + q[1] * Y(b.r) + q[2] * Y(b.u)]; };
 export function holoView(key, polys, b, v, w, h, col) {
-  const ax = (a) => [v3.dot(a, v.r), v3.dot(a, v.u)], F = ax(b.f), R = ax(b.r), U = ax(b.u);
+  const ax = (a) => [v3.dot(a, v.r), v3.dot(a, v.u), v3.dot(a, v.f)], F = ax(b.f), R = ax(b.r), U = ax(b.u);
   const k = `${key}:${w}:${h}:${col.join(',')}:${[...F, ...R, ...U].map((x) => Math.round(x * 24)).join(',')}`;
   let cv = viewCache.get(k);
   if (cv) return cv;
-  let ext = extents.get(key);
-  if (!ext) { ext = 1; for (const P of polys) for (const q of P) ext = Math.max(ext, Math.hypot(q[0], q[1], q[2])); extents.set(key, ext); }
-  cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-  // (to the size it shows from here, so a long station seen end-on still fills the frame; never zoomed past twice)
-  let ex = 0, ey = 0;
-  for (const P of polys) for (const q of P) { ex = Math.max(ex, Math.abs(q[0] * F[0] + q[1] * R[0] + q[2] * U[0])); ey = Math.max(ey, Math.abs(q[0] * F[1] + q[1] * R[1] + q[2] * U[1])); }
-  const sc = Math.min((w / 2.1) / Math.max(ex, ext * 0.45), (h / 2.1) / Math.max(ey, ext * 0.45)), pr = (q) => [w / 2 + (q[0] * F[0] + q[1] * R[0] + q[2] * U[0]) * sc, h / 2 - (q[0] * F[1] + q[1] * R[1] + q[2] * U[1]) * sc];
-  holoFaces(cv.getContext('2d'), polys.map((P) => P.map(pr)), col);
-  cv.holo = { sc, F, R, U }; // (how it's drawn: for what's drawn round it, the shield, in step)
+  const got = holoRaster(polys, b, v, w, h, col);
+  cv = pixelsCanvas(got.data, w, h);
+  cv.holo = { sc: got.sc, F: got.F, R: got.R, U: got.U }; // (how it's drawn: for what's drawn round it, the shield, in step)
   viewCache.set(k, cv);
   if (viewCache.size > 90) viewCache.delete(viewCache.keys().next().value);
+  return cv;
+}
+/** RGBA pixels on a canvas of their own. */
+function pixelsCanvas(data, w, h) {
+  const cv = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
+  cv.getContext('2d').putImageData(new ImageData(data, w, h), 0, 0);
   return cv;
 }
 // ───────── your ship's hologram: seen from behind and above, tipped by its turning; its shield round it ─────────
@@ -413,25 +358,17 @@ function drawShield(ctx, ox, oy, w, h, P, shell, b, strength, hits, t, V = OWN_V
 /** Where the target panel has room for a big hologram, as big as your ship's (the words beside it still fitting). */
 export const targetBig = () => W / 2 - 36 - 24 - 9 - 75 >= 60;
 /**
- * A world's (or a star's) lit surface as a hologram: each pixel its brightness in the hologram's color, every other
- * row dimmer (its scan lines, drifting down a row a beat), its rim brighter. Cached against the surface it was made from.
+ * A world's (or a star's) hologram: the half of its ball facing you, north up, its surface faint in the hologram's color
+ * under its lines of latitude and longitude (holo.js holoGlobe), from its painted surface (src: a canvas, 2r + 1
+ * square) and how it's seen (G: { b: its axis, basis and spin, cam: the view }). Cached against the surface it was made from.
  */
-const holoBalls = new WeakMap();
-function holoBall(src, key, col, beat = 0) {
-  const k = `${key}:${col.join(',')}:${beat % 2}`, got = holoBalls.get(src);
+const globes = new WeakMap();
+function globeCanvas(src, G, key, col) {
+  const k = `${key}:${col.join(',')}`, got = globes.get(src);
   if (got && got.key === k) return got.cv;
-  const w = src.width, h = src.height, cv = got ? got.cv : typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(w, h) : Object.assign(document.createElement('canvas'), { width: w, height: h });
-  const sd = src.getContext('2d').getImageData(0, 0, w, h).data, g = cv.getContext('2d'), out = g.createImageData(w, h), d = out.data;
-  const A = (x, y) => (x < 0 || y < 0 || x >= w || y >= h ? 0 : sd[(y * w + x) * 4 + 3]);
-  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    const o = (y * w + x) * 4;
-    if (!sd[o + 3]) continue;
-    const lum = (0.3 * sd[o] + 0.59 * sd[o + 1] + 0.11 * sd[o + 2]) / 255, rim = !A(x - 1, y) || !A(x + 1, y) || !A(x, y - 1) || !A(x, y + 1);
-    const k2 = rim ? 1.15 : (0.22 + 0.95 * lum) * ((y + beat) % 2 ? 0.62 : 1);
-    d[o] = Math.min(255, col[0] * k2); d[o + 1] = Math.min(255, col[1] * k2); d[o + 2] = Math.min(255, col[2] * k2); d[o + 3] = rim ? 255 : 215;
-  }
-  g.putImageData(out, 0, 0);
-  holoBalls.set(src, { cv, key: k });
+  const n = src.width, sd = src.getContext('2d').getImageData(0, 0, n, n).data;
+  const cv = pixelsCanvas(holoGlobe(sd, G.b, G.cam, (n - 1) / 2, col), n, n);
+  globes.set(src, { cv, key: k });
   return cv;
 }
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
@@ -660,10 +597,10 @@ export function dashboard(ctx, o, c, tg, W0, t) {
       }
     }
     else if (V && V.ball) {
-      // a world (or a star) as a hologram, as a ship's is: its own surface in the hologram's light, scan lines across
-      // it, its rim bright, and a faint ring round it
+      // a world (or a star) as a hologram, as a ship's is: the half of it facing you, north up, its own surface faint
+      // under its lines of latitude and longitude, its rim bright, and a faint ring round it
       const r = Math.floor(V.ball.width / 2), hc = V.star ? [255, 200, 120] : [255, 150, 60];
-      ctx.drawImage(holoBall(V.ball, V.ballKey || '', hc, Math.floor(t * 8)), Math.round(tx - r), Math.round(tyc - r));
+      ctx.drawImage(V.globe ? globeCanvas(V.ball, V.globe, V.ballKey || '', hc) : V.ball, Math.round(tx - r), Math.round(tyc - r));
       pixelEllipse(ctx, hc, tx, tyc, r + 2, r + 2, 0.35);
     }
     else if (V && V.star) {

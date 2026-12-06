@@ -58,6 +58,7 @@ import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } f
 import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
+import { northUp } from '../flight/holo.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { spireTrafficAt, spirePadsBusy } from '../flight/spiretraffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
@@ -525,14 +526,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!holos.has(id) && mesh) {
       const shown = mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3);
       const kept = shown.filter((q) => q.keep).map((q) => q.pts); // (faces that always show, whatever their size)
-      let polys = shown.filter((q) => !q.keep).map((q) => q.pts);
-      // a very dense hull (the survey ship's thousands of triangles): only its biggest faces, which carry its shape,
-      // so the hologram's faint fills add up to a glow rather than a white blot
-      if (polys.length > 900) {
-        const area = (P) => { let a = 0; for (let i = 1; i + 1 < P.length; i++) a += v3.len(v3.cross(v3.sub(P[i], P[0]), v3.sub(P[i + 1], P[0]))); return a; };
-        polys = polys.map((P) => [area(P), P]).sort((x, y) => y[0] - x[0]).slice(0, 700).map((x) => x[1]);
-      }
-      polys = polys.concat(kept);
+      // (all of it, however dense: the hologram shows only the side turned toward you, and a face left out would be a
+      // hole to see the far side through)
+      const polys = shown.filter((q) => !q.keep).map((q) => q.pts).concat(kept);
       holos.set(id, { id, polys });
     }
     return holos.get(id) || null;
@@ -556,11 +552,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
-    const br = targetBig() ? 15 : 9;
-    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}` };
+    // (north up, whichever way you're rolled: the ball turns only as you move round it and as it spins)
+    const br = targetBig() ? 15 : 9, vN = b && northUp(v3.sub(ti.p, me.p), b.axis || [0, 0, 1], me.u);
+    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}`, globe: { b: { axis: b.axis || [0, 0, 1], basis: b.basis, spin: session.t * 0.05 }, cam: vN } };
     if (b) {
-      const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${br}:${[...v.f, ...v.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
-      return { ball: paintBall(b, sc.texSeed, br, v, v3.mul(b.c, -1), 0.22, key), ballKey: key };
+      const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${br}:${[...vN.f, ...vN.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
+      return { ball: paintBall(b, sc.texSeed, br, vN, v3.mul(b.c, -1), 0.22, key), ballKey: key, globe: { b, cam: vN } };
     }
     return null;
   }
@@ -3167,7 +3164,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       o.siteName = F.over ? `${first(z[F.over])} WON` : `${first(z.a)} ${CZ[z.intensity].lose - F.lost.a} : ${CZ[z.intensity].lose - F.lost.b} ${first(z.b)}${session.czSide ? ` · YOU: ${first(z[session.czSide])}` : ' · NO SIDE'}`;
     }
     if (c.kind === 'rover') { o.holo = holoOf(`own:rover:${beetleKit(c.roverKit)}`, beetleMesh(roofOf(c.roverUtility), beetleKit(c.roverKit))); o.roverLine = roverStatus(c, roverLift(c)); o.roverKitLine = beetleLine(c); } // (the rover's dashboard has its hologram too)
-    if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
+    if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
     if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if ((c.kind === 'ship' || c.kind === 'rover') && !c.pips) c.pips = [4, 4, 4];
