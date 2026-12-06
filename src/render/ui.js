@@ -15,10 +15,11 @@ let size = UI_DEFAULT, screen = { w: 320, h: 180, s: 1 };
 try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(KEY)); if (v >= UI_MIN && v <= UI_MAX) size = v; } catch { /* a private window: the default */ }
 
 /**
- * The render scale: how many of the picture's pixels the flight view draws across each of its own 320×180 (1, 1.5 or
- * 2: 320×180, 480×270, 640×360), for a sharper view at the cost of speed; kept in the browser.
+ * The render scale: how many of the picture's pixels the 3D views (flying and walking) draw across each of its own
+ * 320×180 (1, 1.5, 2 or 3: 320×180, 480×270, 640×360, 960×540), for a sharper view at the cost of speed; kept in the
+ * browser. (The graphics settings' AUTO picks one itself: src/render/graphics.js.)
  */
-export const RENDER_SCALES = [1, 1.5, 2];
+export const RENDER_SCALES = [1, 1.5, 2, 3];
 const RS_KEY = 'space-wanderer.renderScale';
 let rscale = 1;
 try { const v = parseFloat(globalThis.localStorage && globalThis.localStorage.getItem(RS_KEY)); if (RENDER_SCALES.includes(v)) rscale = v; } catch { /* the default */ }

@@ -39,7 +39,7 @@ import { pad, BTN } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, renderScale, setRenderScale, RENDER_SCALES, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
@@ -83,14 +83,15 @@ import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh 
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
-import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from '../render/film.js';
+import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
+import { GraphicsRenderer } from '../flight/render-post.js';
 import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
+import { drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, GRAPHICS_ROWS, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, rect, clamp01, W as FW, H as FH } from '../render/gfx.js';
@@ -148,7 +149,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** A sound from somewhere in the system: quieter the farther it is from where you are. */
   const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
   const world = walk.world, hooks = walk.hooks, walker = walk.walker;
-  const renderer = new SpaceRenderer();
+  const renderer = new GraphicsRenderer(); // (the flight renderer, with the graphics settings applied: src/flight/render-post.js)
   let rearCamera = null;
   // a job inside a site, on foot (src/ui/infiltrate.js)
   const siteRun = siteRunner({ walk, sound });
@@ -355,7 +356,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // one if there's a career there
   const otherWorld = galaxy === MW1 ? 'legacy' : MW1, otherHas = (() => { try { return !!worldStore(store, otherWorld).getItem('terrarium.pilot'); } catch { return false; } })();
   const GALAXY = otherWorld === MW1 ? (otherHas ? 'MILKY WAY CAREER' : 'NEW CAREER: MILKY WAY') : 'OLD GALAXY CAREER';
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : [])];
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'GRAPHICS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : [])];
+  /** The pause screen and the screens opened from it: the game is held still under each. */
+  const PAUSED = ['pause', 'controls', 'options', 'graphics'];
   let pauseNote = null;
   /**
    * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
@@ -421,6 +424,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
       if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
       if (pauseSel === 3) { flying = 'options'; optSel = 0; fetchCommit(); }
+      if (PAUSE[pauseSel] === 'GRAPHICS') { flying = 'graphics'; gfxSel = 0; }
       if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
       if (PAUSE[pauseSel] === 'EXPORT SAVE') exportSave();
       if (PAUSE[pauseSel] === 'IMPORT SAVE') importSave();
@@ -450,30 +454,56 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       .catch(() => { commitInfo.text = 'OFFLINE'; commitInfo.note = 'GITHUB NOT REACHED: ENTER TO TRY AGAIN'; commitInfo.at = Date.now(); })
       .finally(() => { commitInfo.busy = false; });
   }
+  /** The options' invert rows: each id is the controls' own setting of that name, on or off. */
+  const INVERTS = ['invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'invertChaseX', 'invertChaseY'];
   function optionsKey(k) {
-    const N = 16;
+    const N = OPTION_ROWS.length, id = (OPTION_ROWS[optSel] || OPTION_ROWS[N - 1]).id;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1;
-      if (optSel === 0) setUiSize(uiSize() + d * UI_STEP);
-      else if (optSel === 1) setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
-      else if (optSel === 2) { const i = RENDER_SCALES.indexOf(renderScale()); setRenderScale(RENDER_SCALES[(i + d + RENDER_SCALES.length) % RENDER_SCALES.length]); }
-      else if (optSel === 3) setFilmLook((filmLook() + d + FILM_LOOKS.length) % FILM_LOOKS.length);
-      else if (optSel === 4) { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
-      else if (optSel === 5) { controls.invertWalk = !controls.invertWalk; saveControls(); }
-      else if (optSel === 6) { controls.invertFly = !controls.invertFly; saveControls(); }
-      else if (optSel === 7) { controls.invertFlyX = !controls.invertFlyX; saveControls(); }
-      else if (optSel === 8) { controls.invertLookX = !controls.invertLookX; saveControls(); }
-      else if (optSel === 9) { controls.invertLookY = !controls.invertLookY; saveControls(); }
-      else if (optSel === 11) { controls.invertChaseX = !controls.invertChaseX; saveControls(); }
-      else if (optSel === 12) { controls.invertChaseY = !controls.invertChaseY; saveControls(); }
-      else if (optSel === 13) setFpsShown(!fpsShown());
-      else if (optSel === 14) fetchCommit(true);
-      else if (optSel === 10) setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
+      if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
+      else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
+      else if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
+      else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
+      else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
+      else if (id === 'fps') setFpsShown(!fpsShown());
+      else if (id === 'version') fetchCommit(true);
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
     }
+  }
+  /** What each of the options' rows shows, by its id (OPTION_ROWS). */
+  function optionValues() {
+    const v = { screen: SCREEN_FIT_NAMES[screenFit()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), fps: fpsShown(), version: commitInfo.text };
+    for (const id of INVERTS) v[id] = !!controls[id];
+    return v;
+  }
+  // the graphics settings (src/render/graphics.js): the preset, each setting, a row on what a browser can't do, back
+  let gfxSel = 0, gfxBoxes = [];
+  function graphicsKey(k) {
+    const N = GRAPHICS_ROWS.length, id = GRAPHICS_ROWS[gfxSel];
+    if (k === 'ArrowUp') gfxSel = (gfxSel + N - 1) % N;
+    else if (k === 'ArrowDown') gfxSel = (gfxSel + 1) % N;
+    else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = 'pause';
+    else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
+      const d = k === 'ArrowLeft' ? -1 : 1;
+      if (id === 'preset') stepPreset(d);
+      else if (id === 'back') { if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause'; }
+      else if (id !== 'browser') stepGfx(id, d);
+    }
+  }
+  /** The GRAPHICS screen's rows by id: each its label, its value and its note (some saying what it comes to here, now). */
+  function graphicsRows() {
+    const rows = {}, rs = gfx('renderScale'), preset = presetOf(), hz = Math.round(gfxLive.hz), px = (s) => `${Math.round(FW * s)}X${Math.round(FH * s)}`; // (X: the pixel font has no ×)
+    rows.preset = { label: 'PRESET', value: preset, note: preset === 'CUSTOM' ? 'CUSTOM: SET ROW BY ROW. LEFT/RIGHT PICKS LOW, MEDIUM, HIGH OR ULTRA' : 'SETS THE NINE ROWS UNDER IT. THE ROWS BELOW THE LINE ARE YOURS TO SET' };
+    for (const r of GFX) rows[r.id] = { label: r.label, value: gfxName(r.id), note: r.note };
+    if (rs === 'auto') { rows.renderScale.value = `AUTO ${gfxLive.scale}X`; rows.renderScale.note = `AUTO: AS SHARP AS KEEPS THE FRAMES COMING, 1X TO 3X (NOW ${gfxLive.scale}X, ${px(gfxLive.scale)})`; }
+    else rows.renderScale.note = rs > 1 ? `${rs}X: ${px(rs)}, ${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320X180 PIXELS. MORE ARE SHARPER, AND SLOWER';
+    if (hz && gfxLive.ms < 900 / hz) rows.fpsCap.note = `AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS (THIS ONE ${hz} HZ)`;
+    rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
+    rows.back = { label: 'BACK', value: null, note: null };
+    return rows;
   }
   let onCameras = null;
   if (game) walk.view.escLabel = 'PAUSE';
@@ -3171,7 +3201,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
       vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), frameXf: (fr) => ({ toLocal: (p) => fromWorld(sc, fr, p), toWorld: (q) => toWorld(sc, fr, q) }), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+      post: postOpts(c, cam),
     };
+  }
+  /**
+   * The graphics settings the flight renderer applies (src/flight/render-post.js): the effects on or off, and for depth
+   * of field the chase camera's focus (m: your craft, from the camera), 0 in any other view.
+   */
+  function postOpts(c, cam) {
+    const chase = !!flying && session[flying] === c && session.views[flying] === 'chase';
+    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0 };
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
   function ownCasters(ms) {
@@ -3646,6 +3685,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function hoverAt(q) {
     if (flying === 'pause') { const i = boxIndex(pauseBoxes, q.px, q.py); if (i >= 0) pauseSel = i; return; }
     if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
+    if (flying === 'graphics') { const i = boxIndex(gfxBoxes, q.px, q.py); if (i >= 0) gfxSel = i; return; }
     if (flying === 'controls') { if (ctlUi.wait) return; const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py); if (h) { if (ctlUi.sel !== h.i) ctlUi.confirm = null; ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; } return; }
     if (!panel) return;
     if (panel.kind === 'galaxy') {
@@ -4560,11 +4600,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (controlsInput(ctlUi, now()) === 'close') { flying = 'pause'; pad.consume(BTN.B); pad.consume(BTN.START); }
       return;
     }
-    if (flying === 'options') {
-      const n = pad.nav();
-      if (n) optionsKey(n);
-      if (pad.tap(BTN.A)) { pad.consume(BTN.A); optionsKey('Enter'); }
-      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); optionsKey('Escape'); }
+    if (flying === 'options' || flying === 'graphics') {
+      const key = flying === 'options' ? optionsKey : graphicsKey, n = pad.nav();
+      if (n) key(n);
+      if (pad.tap(BTN.A)) { pad.consume(BTN.A); key('Enter'); }
+      else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); key('Escape'); }
       return;
     }
     if (flying === 'pause') {
@@ -4639,7 +4679,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
-  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || ['pause', 'options', 'controls'].includes(flying)));
+  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || PAUSED.includes(flying)));
   hooks.menuOpen = menuOpen;
   hooks.tick = (dt) => {
     document.body.classList.toggle('flying', MINE.includes(flying));
@@ -4647,11 +4687,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     document.body.classList.toggle('menu', m);
     if (m && document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
     padButtons();
-    if (session && panel && panel.kind === 'galaxy' && flying !== 'pause' && flying !== 'controls') mapStep(dt);
+    // the pause screen and the screens off it hold the game still: the flight, and the maps' own motion
+    const held = PAUSED.includes(flying);
+    if (session && panel && panel.kind === 'galaxy' && !held) mapStep(dt);
     if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
-    if (session && panel && panel.kind === 'map' && panel.focus && flying !== 'pause' && flying !== 'controls') focusStep(dt);
-    else if (session && panel && panel.kind === 'map' && !panel.focus && flying !== 'pause' && flying !== 'controls') chartStep(dt);
-    if (session && walk.view && walk.on && flying !== 'pause' && flying !== 'controls') step(dt);
+    if (session && panel && panel.kind === 'map' && panel.focus && !held) focusStep(dt);
+    else if (session && panel && panel.kind === 'map' && !panel.focus && !held) chartStep(dt);
+    if (session && walk.view && walk.on && !held) step(dt);
     if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
     if (walk.on && inInterior()) cabinPose(dt);
     if (game && session && now() - flightAt > 5) save();
@@ -4722,18 +4764,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const ui = m.ui || ctx; // the HUD and the panels: on the UI layer (src/render/ui.js)
     // (the touch screen's flying controls show while flying, out of the way of a panel; flytouch.js)
     if (typeof document !== 'undefined') {
-      const fl = !!flying && !['pause', 'controls', 'options', 'kiosk', 'suit'].includes(flying);
+      const fl = !!flying && !['kiosk', 'suit', ...PAUSED].includes(flying);
       if (document.body.classList.contains('flying') !== fl) document.body.classList.toggle('flying', fl);
       if (document.body.classList.contains('panel-up') !== !!panel) document.body.classList.toggle('panel-up', !!panel);
     }
-    if (flying === 'pause' || flying === 'controls' || flying === 'options') {
+    if (PAUSED.includes(flying)) {
       // the game held still behind the pause screen
       const here = walk.here, aboard = walk.place === 'ship';
       here.view.prompts = [];
       here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, fps: fpsShown(), version: commitInfo.text, versionNote: commitInfo.note, screen: SCREEN_FIT_NAMES[screenFit()], size: uiSize(), shown: uiSizeShown(), renderScale: renderScale(), film: FILM_NAMES[filmLook()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })(), invertFly: controls.invertFly, invertWalk: controls.invertWalk, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, reticle: reticle() }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, values: optionValues(), versionNote: commitInfo.note, size: uiSize(), shown: uiSizeShown(), buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
+      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, rows: graphicsRows(), ms: gfxLive.ms }), 0); return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;
@@ -4811,6 +4854,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'controls') { if (controlsInput(ctlUi, now(), k, shift) === 'close') flying = 'pause'; return; }
     if (flying === 'pause') return pauseKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'graphics') return graphicsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
@@ -5074,7 +5118,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   window.addEventListener('mousemove', (e) => {
     if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; if (!e.buttons) hoverAt(q); }
     // dragging the UI size slider in the options
-    if (flying === 'options' && optDrag && optionBoxes[0] && optionBoxes[0].slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = optionBoxes[0].slider; setUiSize(UI_MIN + Math.max(0, Math.min(1, (px - t0) / (t1 - t0))) * (UI_MAX - UI_MIN)); return; }
+    const slider = flying === 'options' && optDrag && optionBoxes.find((b) => b.slider);
+    if (slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = slider.slider; setUiSize(UI_MIN + Math.max(0, Math.min(1, (px - t0) / (t1 - t0))) * (UI_MAX - UI_MIN)); return; }
     if (flying && panel && panel.kind === 'map' && panel.cdrag && !panel.focus) {
       const q = UI.pointerUi(e, canvas.getBoundingClientRect()), d = panel.cdrag, dx = q.x - d.ux, dy = q.y - d.uy;
       d.ux = q.x; d.uy = q.y; d.moved += Math.abs(dx) + Math.abs(dy);
@@ -5106,12 +5151,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   canvas.addEventListener('contextmenu', (e) => { if (flying) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!flying) return;
-    if (flying === 'pause' || flying === 'options') {
+    if (flying === 'pause' || flying === 'options' || flying === 'graphics') {
       const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
-      const boxes = flying === 'pause' ? pauseBoxes : optionBoxes;
+      const boxes = flying === 'pause' ? pauseBoxes : flying === 'graphics' ? gfxBoxes : optionBoxes;
       const i = boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
       if (i >= 0) sound.play('ui');
       if (i >= 0 && flying === 'pause') { pauseSel = i; pauseKey('Enter'); }
+      else if (i >= 0 && flying === 'graphics') { gfxSel = i; graphicsKey(e.button === 2 ? 'ArrowLeft' : 'Enter'); } // (a right click steps a setting back)
       else if (i >= 0) { optSel = i; const b = boxes[i]; if (b.slider) { setUiSize(UI_MIN + ((x - b.slider[0]) / (b.slider[1] - b.slider[0])) * (UI_MAX - UI_MIN)); optDrag = true; } else optionsKey('Enter'); }
       return;
     }

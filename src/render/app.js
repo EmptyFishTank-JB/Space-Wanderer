@@ -12,7 +12,9 @@ import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
-import { drawPicture } from './film.js';
+import { drawPicture, filmLook } from './film.js';
+import { gfx, autoScale, live as gfxLive } from './graphics.js';
+import { bloomPass, fxaaPass, sharpenPass } from './post.js';
 import { picks } from './picks.js';
 import { pad, BTN } from '../ui/gamepad.js';
 
@@ -85,15 +87,90 @@ export class TerrariumRenderer {
   }
 
   start() {
-    const frame = () => {
-      try { this.frame(); } catch (err) { console.error('terrarium: render error', err); }
+    let drawnAt = null, lastTs = null;
+    const frame = (ts) => {
       requestAnimationFrame(frame);
+      // the screen's own rate, from the shortest time between the browser's frames lately (slowly let go of, should
+      // the screen change); while the game draws slower than the screen, it's the game's rate (the GRAPHICS screen
+      // says the screen's only when the frames keep up)
+      const gap = lastTs === null ? 0 : ts - lastTs;
+      if (gap > 2 && gap < 100) { this.gapMin = Math.min((this.gapMin || gap) * 1.001, gap); gfxLive.hz = 1000 / this.gapMin; }
+      lastTs = ts;
+      // the frame rate's cap: a frame only once its time has come, kept in step (so 60 on a 144 Hz screen is 60)
+      const cap = gfx('fpsCap');
+      if (cap) {
+        const every = 1000 / cap;
+        if (drawnAt !== null && ts - drawnAt < every - 1) return;
+        drawnAt = drawnAt !== null && ts - drawnAt < every * 2 ? drawnAt + every : ts;
+      }
+      try { this.frame(); } catch (err) { console.error('terrarium: render error', err); }
     };
     requestAnimationFrame(frame);
   }
+  /** A canvas of the picture's kept by name, made again when its size changes; cpu: kept in memory, for reading back (getImageData). */
+  pic(name, w, h, cpu = false) {
+    const p = (this.pics ||= {})[name];
+    if (p && p.canvas.width === w && p.canvas.height === h && p.cpu === cpu) return p;
+    const canvas = makeCanvas(w, h);
+    return (this.pics[name] = { canvas, ctx: canvas.getContext('2d', cpu ? { willReadFrequently: true } : undefined), cpu });
+  }
+  /**
+   * The render scale AUTO has picked (dynamic resolution): looked at again every second and a half, a step down when
+   * the frames take nearly all the time the frame rate allows (the cap's, or 60 a second's), a step up when they take
+   * well under half of it; never above the screen's own pixels to a picture pixel.
+   */
+  autoPick() {
+    const t = performance.now();
+    if (!this.autoAt || t - this.autoAt > 1500) {
+      this.autoAt = t;
+      const was = gfxLive.scale;
+      gfxLive.scale = autoScale(was, this.msAvg || 0, 1000 / (gfx('fpsCap') || 60), this.canvas.width / W);
+      if (gfxLive.scale !== was) this.msAvg = null; // (measured afresh at the new scale)
+    }
+    return gfxLive.scale;
+  }
+  /**
+   * The picture's own effects, on the finished picture (src/render/post.js): bloom, FXAA, sharpening, read back from
+   * its canvas, worked on, and put back. s: the render scale (so they reach as far at any).
+   */
+  picturePasses(pic, s) {
+    const bloom = gfx('bloom'), fxaa = gfx('aa') === 'fxaa', sharp = gfx('sharpen');
+    if (!bloom && !fxaa && !sharp) return;
+    const x = pic.getContext('2d'), w = pic.width, h = pic.height, img = x.getImageData(0, 0, w, h), S = (this.postScratch ||= {});
+    if (bloom) bloomPass(img.data, w, h, bloom === 1 ? { k: 0.7, threshold: 205, passes: 2, scale: s } : { k: 1.1, threshold: 180, passes: 3, scale: s }, S);
+    if (fxaa) fxaaPass(img.data, w, h, S);
+    if (sharp) sharpenPass(img.data, w, h, { k: 0.6 }, S);
+    x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(img, 0, 0); x.restore();
+  }
+  /**
+   * Motion blur: the last frames' picture laid over this one, fading, so what moves leaves a trail (k: how much of it
+   * stays from a frame at 60 a second; fewer frames a second, less of it each). Off: the copy let go.
+   */
+  motionBlur(pic, dt) {
+    const mb = gfx('motionBlur');
+    if (!mb) { this.prevPic = null; return; }
+    const prev = this.pic('prev', pic.width, pic.height), x = pic.getContext('2d');
+    // (a cut, to another place or view: the picture's 8 × 8 likeness changed a lot, and the last frame's let go, so
+    // the old scene never fades out over the new)
+    const tiny = this.pic('mbTiny', 8, 8, true);
+    tiny.ctx.drawImage(pic, 0, 0, 8, 8);
+    const sig = tiny.ctx.getImageData(0, 0, 8, 8).data;
+    let diff = 0;
+    if (this.mbSig) for (let i = 0; i < sig.length; i += 4) diff += Math.abs(sig[i] - this.mbSig[i]) + Math.abs(sig[i + 1] - this.mbSig[i + 1]) + Math.abs(sig[i + 2] - this.mbSig[i + 2]);
+    this.mbSig = sig.slice();
+    if (diff / 192 > 28) this.prevPic = null;
+    if (this.prevPic === prev.canvas) {
+      x.save(); x.setTransform(1, 0, 0, 1, 0, 0);
+      x.globalAlpha = (mb === 1 ? 0.3 : 0.5) ** Math.max(1, Math.min(4, (dt || 1 / 60) * 60));
+      x.drawImage(prev.canvas, 0, 0);
+      x.restore();
+    }
+    prev.ctx.globalCompositeOperation = 'copy'; prev.ctx.drawImage(pic, 0, 0); prev.ctx.globalCompositeOperation = 'source-over';
+    this.prevPic = prev.canvas;
+  }
 
   frame() {
-    const now = performance.now() / 1000;
+    const nowMs0 = performance.now(), now = nowMs0 / 1000;
     const dt = this.last === null ? 0 : Math.min(0.1, now - this.last);
     this.last = now;
     const state = this.runner.state;
@@ -115,15 +192,20 @@ export class TerrariumRenderer {
     if (feed !== this.feed) { this.feed = feed; if (this.onFeedChange) this.onFeedChange(feed); }
     const view = spaceView(state, this.data);
     if (this.walk) this.walk.see(state);
-    // a flight under way at a render scale: the picture drawn on a wider canvas (in its own 320×180 terms, scaled; the
-    // flight's 3D in the canvas's own pixels, src/flight/render.js)
-    const rs = UI.renderScale(), hi = rs > 1 && this.walk && this.walk.on && this.pilot && this.pilot.session;
+    // the game under way at a render scale: the picture drawn on a bigger canvas (in its own 320×180 terms, scaled; the
+    // 3D, flying and walking, in the canvas's own pixels: src/flight/render.js, src/walk/render.js). The scale as set,
+    // or AUTO's pick; with SSAA drawn twice as fine again (at most 4X) and averaged down to it after
+    // (never finer than the screen has pixels for: a picture bigger than the canvas only costs, and scaling it down
+    // unevenly makes it worse)
+    const cap = Math.max(1, this.canvas.width / W), set = gfx('renderScale'), rs = Math.min(set === 'auto' ? this.autoPick() : set, cap), ss = gfx('aa') === 'ssaa' ? Math.min(4, rs * 2, Math.max(rs, cap)) : rs;
+    const hi = ss > 1 && this.walk && this.walk.on && this.pilot && this.pilot.session;
+    // (read back for the picture's own effects: kept in memory then, not on the graphics card)
+    const cpu = !!(gfx('bloom') || gfx('aa') === 'fxaa' || gfx('sharpen'));
     let g = this.fbx, fb = this.fb;
     if (hi) {
-      const w = Math.round(W * rs), h = Math.round(H * rs);
-      if (!this.fbHi || this.fbHi.width !== w) { this.fbHi = makeCanvas(w, h); this.fbHix = this.fbHi.getContext('2d'); }
-      g = this.fbHix; fb = this.fbHi;
-      g.setTransform(rs, 0, 0, rs, 0, 0);
+      const p = this.pic('hi', Math.round(W * ss), Math.round(H * ss), cpu && ss === rs);
+      g = p.ctx; fb = p.canvas;
+      g.setTransform(ss, 0, 0, ss, 0, 0);
       g.imageSmoothingEnabled = false;
     }
     if (this.walk && this.walk.on) {
@@ -136,6 +218,18 @@ export class TerrariumRenderer {
       renderFeed(this.fbx, feed, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt }, this.director);
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: feed, feedDef: this.director.feedDef(feed), pos, tracker: this.tracker, view, t: now, dt });
     }
+    // SSAA: the picture drawn twice as fine, averaged down to the render scale
+    if (hi && ss > rs) {
+      const out = rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx };
+      out.ctx.save(); out.ctx.setTransform(1, 0, 0, 1, 0, 0);
+      out.ctx.imageSmoothingEnabled = true; out.ctx.imageSmoothingQuality = 'high';
+      out.ctx.drawImage(fb, 0, 0, out.canvas.width, out.canvas.height);
+      out.ctx.restore();
+      fb = out.canvas;
+    }
+    // the picture's own effects (bloom, FXAA, sharpening), then the motion blur's trail
+    this.picturePasses(fb, hi ? rs : 1);
+    this.motionBlur(fb, dt);
     const fade = this.walk && this.walk.on ? 0 : this.director.fadeAmount(now);
     if (fade > 0) rect(this.fbx, [0, 0, 0], 0, 0, W, H, fade);
     // the frames-a-second counter (the options): averaged over the last half second, small at the top middle, in the
@@ -151,10 +245,15 @@ export class TerrariumRenderer {
     }
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
-    // the picture, with the film look: its colors split a little toward the edges, grain, dark corners (src/render/film.js)
-    drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now);
+    // the picture, with the film look (its colors split a little toward the edges, grain, dark corners), onto the
+    // screen by the upscaling filter (src/render/film.js)
+    drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now, filmLook(), gfx('upscale'));
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
     this.uiDrawn = false;
+    // how long a frame takes to draw (averaged): for AUTO's scale and the GRAPHICS screen
+    const took = performance.now() - nowMs0;
+    this.msAvg = this.msAvg ? this.msAvg * 0.9 + took * 0.1 : took;
+    gfxLive.ms = this.msAvg;
   }
 }

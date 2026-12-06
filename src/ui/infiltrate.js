@@ -192,7 +192,7 @@ export function siteRunner({ walk, sound }) {
       const x = cx + Math.sin(a) * r * 1.0, y = H / 2 - Math.cos(a) * r;
       rect(ui, c, Math.round(x) - 1, Math.round(y) - 1, 3, 3, 0.4 + 0.6 * w.aware);
       const gd = f.guards.find((q) => q.id === w.id), head = [gd.x, gd.y, (gd.person ? gd.person.height : 1.8) + 0.3], p = R.project(head);
-      if (p && clearLine(f.world, me.eye, head)) { const s = w.state === 'alert' ? '!' : '?'; text(ui, s, Math.round(p.x * k) - 1, Math.round(p.y * k) - 6, c); }
+      if (p && clearLine(f.world, me.eye, head)) { const s = w.state === 'alert' ? '!' : '?'; text(ui, s, Math.round((p.x / R.scale) * k) - 1, Math.round((p.y / R.scale) * k) - 6, c); }
     }
     // holding E at something: how far along
     if (holding) {

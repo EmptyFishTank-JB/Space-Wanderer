@@ -39,6 +39,8 @@ function wrapText(s, n) {
   return out;
 }
 import { drawSpaceScene, FOCAL } from '../render/celestial.js';
+import { gfx } from '../render/graphics.js';
+import { fogPass, aoPass, averageColor } from '../render/post.js';
 import { drawSurfaceScene } from '../render/terrain.js';
 import { renderShip } from '../render/hull3d.js';
 import { travelerPose } from '../render/actor.js';
@@ -580,11 +582,14 @@ export class WalkView {
 
   render(ctx, m, walker) {
     const { state, data, view, t, tracker, dt } = m;
-    if (this.raster.w !== W) {
-      // the picture's width changed (the screen, or the SCREEN option): a raster and a layer as wide
-      this.raster = new Raster(W, H);
-      this.layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H });
-      this.img = new ImageData(this.raster.bytes, W, H);
+    // the render scale: a canvas wider than the picture (src/render/app.js) is drawn in its own pixels, the raster as
+    // many more across the same view (its focal length with them), as the flight's is
+    const cw = ctx && ctx.canvas && ctx.canvas.width, s = cw && cw > W ? Math.round((cw / W) * 2) / 2 : 1, rw = Math.round(W * s), rh = Math.round(H * s);
+    if (this.raster.w !== rw || this.raster.h !== rh) {
+      // the picture's width changed (the screen, or the SCREEN option), or the scale: a raster and a layer to match
+      this.raster = new Raster(rw, rh, FOCAL * s);
+      this.layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(rw, rh) : Object.assign(document.createElement('canvas'), { width: rw, height: rh });
+      this.img = new ImageData(this.raster.bytes, rw, rh);
     }
     const R = this.raster;
     this.animate(state, walker, dt || 0);
@@ -740,9 +745,13 @@ export class WalkView {
         });
       }
     }
+    this.post(R, s);
     const lc = this.layer.getContext('2d');
     lc.putImageData(this.img, 0, 0);
+    // (at a render scale, in the canvas's own pixels: drawn untransformed)
+    ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.drawImage(this.layer, 0, 0);
+    ctx.restore();
     // the room's tint, and caution strobes when the ship runs hot, as in the feeds
     const here = walker.room && walker.mode === 'room' ? this.light(state, walker.room, t) : null;
     if (here && here.tint) { ctx.fillStyle = css(here.tint.c, here.tint.a); ctx.fillRect(0, 0, W, H); }
@@ -930,7 +939,7 @@ export class WalkView {
       if (a[2] < 0.06 && b[2] < 0.06) return null;
       if (a[2] < 0.06) { const k = (0.06 - a[2]) / (b[2] - a[2]); a = a.map((v, i) => v + (b[i] - v) * k); }
       if (b[2] < 0.06) { const k = (0.06 - b[2]) / (a[2] - b[2]); b = b.map((v, i) => v + (a[i] - v) * k); }
-      const pr = (v) => ({ x: wpx / 2 + (FOCAL * v[0]) / v[2], y: hpx / 2 - (FOCAL * v[1]) / v[2], z: v[2] });
+      const pr = (v) => ({ x: wpx / 2 + (R.focal * v[0]) / v[2], y: hpx / 2 - (R.focal * v[1]) / v[2], z: v[2] });
       return [pr(a), pr(b)];
     };
     for (const e of this.fx) {
@@ -956,7 +965,7 @@ export class WalkView {
           const off = i ? R0 * 0.55 * Math.min(1, u * 4) : 0, c0 = [e.at[0] + Math.cos(a1) * off * Math.cos(a2), e.at[1] + Math.sin(a1) * off * Math.cos(a2), e.at[2] + Math.sin(a2) * off * 0.8 + u * 0.4];
           const p = R.project(c0);
           if (!p) continue;
-          const pr = R0 * (i ? 0.45 : 0.6) * Math.min(1, 0.3 + u * 3) * (u > 0.6 ? 1 - (u - 0.6) * 1.6 : 1), rad = (FOCAL * pr) / p.z;
+          const pr = R0 * (i ? 0.45 : 0.6) * Math.min(1, 0.3 + u * 3) * (u > 0.6 ? 1 - (u - 0.6) * 1.6 : 1), rad = (R.focal * pr) / p.z;
           if (rad < 0.5) continue;
           const col = emp ? mix([200, 240, 255], [40, 90, 230], u) : fl ? mix([255, 255, 255], [200, 200, 190], u) : u < 0.15 ? [255, 250, 220] : u < 0.5 ? mix([255, 200, 90], [220, 80, 20], (u - 0.15) / 0.35) : mix([200, 70, 20], [60, 56, 54], (u - 0.5) / 0.5);
           // each puff a shade of its own, lit at its heart and darker at its rim, so the ball has some body
@@ -971,7 +980,7 @@ export class WalkView {
         // a grenade in the air: a dark lump, its light blinking
         const p = R.project(e.at);
         if (!p) continue;
-        const rr = Math.max(1, Math.round((FOCAL * 0.05) / p.z));
+        const rr = Math.max(1, Math.round((R.focal * 0.05) / p.z));
         for (let dy = -rr; dy <= rr; dy++) for (let dx = -rr; dx <= rr; dx++) if (dx * dx + dy * dy <= rr * rr) plot(p.x + dx, p.y + dy, p.z, pack([40, 44, 40]));
         if (Math.sin(t * 24) > 0) plot(p.x, p.y - rr, p.z * 0.99, pack([255, 70, 50]));
       } else if (e.kind === 'flash') {
@@ -1091,6 +1100,20 @@ export class WalkView {
       for (const [p, q] of [[[x0, y0], [x1, y0]], [[x1, y0], [x1, y1]], [[x1, y1], [x0, y1]], [[x0, y1], [x0, y0]]]) R.poly([[p[0], p[1], z], [q[0], q[1], z], [q[0], q[1], zt], [p[0], p[1], zt]], [[0, (zt - z) * 32], [29, (zt - z) * 32], [29, 0], [0, 0]], { tex: this.tex.shared.duct, shade: 0.5 }, t2);
       R.poly([[x0, y0, zt], [x1, y0, zt], [x1, y1, zt], [x0, y1, zt]], [[0, 0], [32, 0], [32, 32], [0, 32]], { tex: this.tex.shared.hazard, shade: 0.6 }, t2);
     }
+  }
+
+  /**
+   * The graphics settings' depth effects on the room's own pixels (src/render/graphics.js, src/render/post.js): its
+   * corners and creases darker (ambient occlusion), and per pixel the far end of a big hall fading into the air's own
+   * light (the frame's average color). What's seen through the glass has its own, from the flight renderer. s: the
+   * render scale.
+   */
+  post(R, s) {
+    const fog = gfx('fog') === 'pixels', ao = gfx('ao');
+    if (!fog && !ao) return;
+    const S = this.scratch || (this.scratch = {});
+    if (ao) aoPass(R.bytes, R.depth, R.w, R.h, { focal: R.focal, scale: s }, S);
+    if (fog) { const c = averageColor(R.bytes, R.depth, R.w, R.h); if (c) fogPass(R.bytes, R.depth, R.w, R.h, { color: c, near: 6, far: 140, max: 0.4, power: 1.3 }, S); }
   }
 
   /** What's under the crosshair: a thing on a wall the feeds can name, a door, a window, a person, the room itself. */
