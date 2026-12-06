@@ -118,8 +118,13 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       biomes (forests, fields, reefs), plants of every size, made from rules per world.
 
 ### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
-- [ ] Aero-glint (0.1–0.5 bar, 15–30 cm, drifting swarms that glint), Vesper Ray (built: `fauna.js`; 0.6–1.4 bar, 9 m span, contact
-      call), Keelhook (storm fauna, 3–7 bar, grips hulls), Knockbell (lower clouds, 8–18 bar, 4 m, a double knock).
+- [x] Aero-glint, Vesper Ray, Keelhook, Knockbell, each from its sheet (`docs/concepts/fauna/*-sheet.webp`), at its
+      pressure: the Aero-glint's adults huge (56 m) with their spawn as swarms of specks round them; the Keelhook gripping
+      hulls in the storm; the Knockbell's double knock its vanes snapping shut. *(done, untested)*
+- [ ] Shapes made before the sheets were found, kept to reuse for more fauna (`src/flight/fauna/`): a manta-like
+      flyer, 9 m (`mantaMesh`, the first Vesper Ray); a hooked beetle-like hanger, 3 m (`hookbeetleMesh`, the first
+      Keelhook); a jellyfish-like drifting bell, 4 m (`driftbellMesh`, the first Knockbell); a great ribbed bell, 56 m
+      (`veilbellMesh`, the first Aero-glint adult).
 - [ ] **The Crush-Anchor** (your sheet and canopy view, `docs/concepts/fauna/crush-anchor-*.webp`; Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
       150–200 km below the cloud tops, past the light), reached only with a deep-atmosphere or abyssal hull. A long
       armored body, a heavy wedge head, curved gravitational anchor arms, glowing pressure sensors and pulsed jet
@@ -158,6 +163,25 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ## Requested (the latest list)
 
 ### 2026-12-06
+- [ ] **A hurricane ocean world:** one ocean the whole way round under a storm that never ends: a world-wide cyclone,
+      its spiral bands and a calm eye to come down into, lightning everywhere, swells hundreds of meters high, spray and
+      rain on the canopy, the wind shoving the ship about (the giants' wind and buffeting, brought down to the sea).
+      Ports: platforms anchored in the sea (your ocean platform concepts), or a station in the eye.
+- [ ] **More kinds of world** (suggested): a lava world, tidally heated (a cracked black crust over glowing rivers,
+      eruptions, heat that limits how long you stay low; your geothermal dome); a tidally locked world (a burning day
+      side, a frozen night side, settlements along the twilight band between); an ice moon with geysers (an ocean
+      under its crust, plumes jetting into orbit to scoop from); a spore jungle world (a living canopy, drifting spores,
+      bioluminescent nights); a dune world (sand seas, storms that close the view; your canyon spaceport); a crystal
+      world (glassy plains fused by impacts, light split into colors); a shattered world (a planet broken into pieces
+      orbiting together, stations on the pieces).
+- [ ] **Methane worlds:** a new kind of world, its air and seas methane (orange haze, hydrocarbon lakes), for the
+      fauna and the ports below to live on.
+- [ ] **The Voraxis as chitinous creatures** (from your Voraxis sheet): armored, chitin-plated, to be met on such worlds.
+- [ ] **A ground station, the octagon bastion** (your design): an octagonal industrial barrier wall; from the top of each
+      side a faceted energy shield rising and curving inward to an upper octagon frame, a mechanical door in it for
+      ships to come in through; four evenly spaced pillars from that frame up to a watch tower; a turret on each of the
+      wall's corners against hostile fauna. *(the model built: `src/flight/bastion.js`; to place on methane worlds,
+      ships landing in through the door, and the turrets firing on fauna)*
 - [ ] **Touch controls, redone to your layout.** Waiting on the layout you're drawing up.
 - [x] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on
       screen, instead of cycling through them one by one. Over something, it splits and morphs into the four corner

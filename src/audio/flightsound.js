@@ -136,6 +136,12 @@ export class FlightAudio {
       case 'burst': tone('sawtooth', 1300, 240, 0.09, 0.002, 0.13); tone('square', 2600, 600, 0.03, 0.002, 0.08); break;
       // a Vesper Ray's contact call: a low moan sliding down, then a second note up, soft, with breath through it
       case 'rayCall': tone('sine', 150, 96, 0.1, 0.35, 1.3); tone('triangle', 300, 190, 0.025, 0.35, 1.2); tone('sine', 118, 176, 0.08, 0.3, 1.1, t + 1.5); tone('triangle', 236, 352, 0.02, 0.3, 1.0, t + 1.5); burst('pink', 'bandpass', 420, 260, 0.025, 0.4, 2.2, 1.2); break;
+      // a Knockbell's call, through the hull: a double knock, hollow and low, the second a touch softer
+      case 'knock': for (const [w, g] of [[0, 1], [0.24, 0.75]]) { tone('sine', 190, 120, 0.16 * g, 0.004, 0.22, t + w); tone('triangle', 410, 260, 0.05 * g, 0.003, 0.12, t + w); burst('brown', 'bandpass', 700, 300, 0.12 * g, 0.002, 0.1, 1.4, t + w); } break;
+      // a Keelhook taking hold: a clang through the hull; letting go: a scraping tear; holding on: a slow scrape
+      case 'hookClang': tone('square', 260, 120, 0.06, 0.002, 0.25); tone('triangle', 1170, 900, 0.04, 0.002, 0.6); burst('white', 'bandpass', 1800, 900, 0.1, 0.002, 0.18, 2); break;
+      case 'hookOff': burst('pink', 'bandpass', 900, 2400, 0.1, 0.01, 0.35, 1.2); tone('triangle', 700, 300, 0.03, 0.005, 0.3); break;
+      case 'hookScrape': burst('brown', 'bandpass', 520, 380, 0.09, 0.15, 0.7, 3); burst('white', 'bandpass', 2600, 1900, 0.025, 0.12, 0.6, 4); break;
       case 'npcZap': tone('square', 1200, 260, 0.05, 0.002, 0.1); break;
       // kinetic guns: a multi-cannon's rattle, a round at a time; a cannon's heavy thump
       case 'mc': burst('white', 'bandpass', 1800, 700, 0.12, 0.001, 0.05, 1.4); tone('square', 160, 90, 0.06, 0.001, 0.04); break;

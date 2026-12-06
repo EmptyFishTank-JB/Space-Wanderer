@@ -743,6 +743,7 @@ export function drawHud(ctx, o) {
   if (c.lights && c.kind !== 'rover') flags.push(['LIGHTS ON', AMBER]);
   if (o.nightVision) flags.push(['NIGHT VISION', GREEN]);
   if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}`, AMBER]);
+  if (o.hooks) flags.push([`KEELHOOK${o.hooks > 1 ? `S ON THE HULL: ${o.hooks}` : ' ON THE HULL'} · BOOST TO SHAKE OFF`, Math.sin(performance.now() / 160) > 0 ? RED : AMBER]);
   if (o.mapping) flags.push([o.mapping, BLUE]);
   if (o.probeLine) flags.push([o.probeLine, BLUE]);
   if (o.silent) flags.push(['SILENT RUNNING', BLUE]);

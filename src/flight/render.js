@@ -17,7 +17,8 @@ import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , in
 import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
 import { satelliteMesh } from './poi.js';
-import { vesperMesh } from './fauna.js';
+import { bastionMesh } from './bastion.js';
+import { faunaMesh } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
@@ -1367,10 +1368,22 @@ export class SpaceRenderer {
     const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
     if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
     if (m.mesh === 'settler' && dm > 1500) return;
-    if (m.mesh === 'vesper' && dm > 6000) return; // (a 9 m flyer: lost in the haze past a few km) // a figure in a suit: nothing at all from any way off
-    if (dm > (m.mesh === 'base' ? 150000 : m.mesh === 'aerostat' ? 600000 : 40000)) {
+    if (m.mesh === 'fauna' && dm > (m.sp === 'glintAdult' ? 12000 : m.sp === 'vesper' ? 6000 : m.sp === 'knockbell' ? 3000 : 2000)) return; // (lost in the haze past a few km)
+    if (m.mesh === 'speck') {
+      // a speck too small to be a shape (an Aero-glint): one pixel, faint, flashing bright as it catches the light
+      if (dm > 1600) return;
+      const z = -v3.dot(d, cam.f);
+      if (z <= 0.3) return;
+      const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
+      if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
+      const i = y * W + x, q = this.R.color[i], was = [q & 255, (q >>> 8) & 255, (q >>> 16) & 255];
+      const near = clamp01(1 - dm / 1600), a = Math.min(1, (0.25 + 0.75 * (m.glint || 0)) * (0.35 + 0.65 * near));
+      this.R.color[i] = pack(mix(was, m.glint > 0.2 ? [255, 250, 225] : [170, 180, 190], a));
+      return;
+    } // a figure in a suit: nothing at all from any way off
+    if (dm > (m.mesh === 'base' ? 150000 : m.mesh === 'bastion' ? 400000 : m.mesh === 'aerostat' ? 600000 : 40000)) {
       // too far to see its shape: a point of light, if it's near enough to catch the eye
-      if (m.mesh === 'base' || dm > 3e9) return;
+      if (m.mesh === 'base' || m.mesh === 'bastion' || dm > 3e9) return;
       if (m.mesh === 'aerostat' && dm > 3e7) return;
       if (occluder(o.scene, cam.p, m.p)) return; // (a point of light behind a world: hidden)
       const z = -v3.dot(d, cam.f);
@@ -1402,14 +1415,14 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'vesper' ? vesperMesh(m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0) : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;
       const wheelPoses = new Map();
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
-        const fineAt = m.mesh === 'aerostat' ? 10000 : 4000;
+        const fineAt = m.mesh === 'aerostat' ? 10000 : m.mesh === 'bastion' ? 6000 : 4000;
         if (p0.fine && dm > fineAt) continue; // (its small parts: only near)
         if (p0.tag === 'far' && dm <= fineAt) continue; // (and what stands in for them from afar)
         let p = p0;
@@ -1431,6 +1444,12 @@ export class SpaceRenderer {
           if (gp) p = { ...p0, pts: (p0.apts || p0.pts).map((v) => (HB.fit ? HB.fit(HB.posed(v, gp)) : HB.posed(v, gp))), n: gp.turn || gp.pitch !== undefined ? null : p0.n };
         }
         if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
+        if (p.kind === 'shield') {
+          // an energy shield: drawn through its lattice (the alpha test leaves its cells clear), glowing, from either
+          // side, near or far; a slow shimmer along it
+          if (p.uv) R.poly(p.pts, p.uv, { tex: p.tex, shade: 0.8 + 0.2 * Math.sin(t * 1.7 + p.pts[0][2] * 0.05) });
+          continue;
+        }
         if (p.tex && p.kind === 'ext') {
           // (a flat plate, turned either way, is lit from whichever side the star is)
           const ln = p.ln || p.n || [0, 0, 1], lam = p.n ? Math.max(0, v3.dot(ln, L)) : Math.abs(v3.dot(ln, L));
@@ -1444,7 +1463,7 @@ export class SpaceRenderer {
         if (p.tag === 'padring' && m.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
         else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
-        else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'glow' ? mul(p.c, 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - (p.i || 0)))) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
+        else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'glow' ? mul(p.c, 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - (p.i || 0)))) : p.tag === 'sparkle' ? mul(p.c, 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.3 + (p.i || 0))) ** 10) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
         else if (p.kind === 'glass') c = mul(p.c, 0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
         // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark

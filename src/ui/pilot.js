@@ -43,7 +43,7 @@ import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
-import { hasVesperRays, vesperRaysNear, vesperMesh, VESPER } from '../flight/fauna.js';
+import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep } from '../flight/fauna.js';
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
@@ -551,7 +551,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const base = sc.bases.find((x) => x.id === id);
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
     if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); if (sp) { const w = spireWorld(sc, sp); return mk(`aero:${sp.kind}`, kindOf(sp).holo(), { f: w.f, r: w.r, u: w.u }); } }
-    if (id.startsWith('fauna:')) { const ray = rayOf(id); if (ray) return mk(`vesper:${ray.frame}`, vesperMesh(ray.frame), { f: ray.f, r: ray.r, u: ray.u }); } // (its wings beating in the hologram too)
+    if (id.startsWith('fauna:')) { const m = faunaOf(id); if (m) return mk(`${m.sp}:${m.frame}`, faunaMesh(m.sp, m.frame), { f: m.f, r: m.r, u: m.u }); } // (its wings beating, its limbs gripping, its bell pulsing in the hologram too)
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
@@ -563,7 +563,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     return null;
   }
-  const rayOf = (id) => (session.rays || []).find((r) => `fauna:${r.id}` === id);
+  /**
+   * How far a creature is from a point in the world (km), measured in its world's own turning frame: the list is made
+   * as the picture's drawn, and by the next step the world has moved on along its orbit (hundreds of meters).
+   */
+  const faunaDist = (m, worldP) => { const g = session.faunaBody; return g ? v3.len(v3.sub(m.fixed, rotate3(v3.sub(worldP, g.c), g.axis, -g.spin))) : v3.len(v3.sub(m.p, worldP)); };
+  /** A creature by its target id (an Aero-glint swarm: the one nearest its middle, standing for it). */
+  const faunaOf = (id) => {
+    const list = session.fauna || [], m = list.find((r) => `fauna:${r.id}` === id);
+    if (m || !id.startsWith('fauna:glint:')) return m;
+    const g = id.slice(6), mine = list.filter((r) => r.swarm === g);
+    if (!mine.length) return null;
+    const c = mine.reduce((s, r) => v3.add(s, v3.mul(r.p, 1 / mine.length)), [0, 0, 0]);
+    return { ...mine[0], id: g, p: c, swarm: mine.length };
+  };
   function targetInfo(id) {
     const sc = session.scene;
     if (!id) return null;
@@ -577,7 +590,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('sc:')) { const n = (session.scShips || []).find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.role}, ${n.errand} · in supercruise, ${n.from} to ${n.to}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
-    if (id.startsWith('fauna:')) { const ray = rayOf(id); return ray ? { name: VESPER.name, kind: 'fauna', kindLabel: `fauna · ${VESPER.span} m${ray.calling ? ' · calling' : ''}`, p: ray.p, R: VESPER.span / 2000 } : null; }
+    if (id.startsWith('fauna:')) { const m = faunaOf(id), S = m && SPECIES[m.sp]; return m ? { name: m.swarm ? 'Aero-glint spawn' : S.name, kind: 'fauna', kindLabel: `fauna · ${m.swarm ? `${m.swarm} spawn, 15-30 cm: few live` : S.label}${m.calling ? ' · calling' : ''}`, p: m.p, R: m.swarm ? 0.012 : S.size / 2000 } : null; }
     if (id.startsWith('poi:')) { const q = (session.pois || []).find((x) => x.id === id); return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
@@ -623,7 +636,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const m of missionsHere()) add(`mission:${m.id}`, 'mission');
     for (const st of session.sites || []) add(st.id, 'signal');
     for (const q of session.pois || []) add(q.id, 'signal');
-    for (const ray of session.rays || []) if (v3.len(v3.sub(ray.p, from)) < FAUNA_KM) add(`fauna:${ray.id}`, 'fauna'); // (fauna near enough to see)
+    {
+      // fauna near enough to see: each creature, an Aero-glint swarm as one; the nearest few
+      const near = [], swarms = new Set();
+      for (const m of session.fauna || []) { const d = v3.len(v3.sub(m.p, from)); if (d >= FAUNA_KM) continue; if (m.sp === 'glint') { if (!swarms.has(m.swarm)) { swarms.add(m.swarm); near.push([d, `fauna:${m.swarm}`]); } } else near.push([d, `fauna:${m.id}`]); }
+      for (const [, id] of near.sort((a, b) => a[0] - b[0]).slice(0, 8)) add(id, 'fauna');
+    }
     for (const z of session.zones || []) add(z.id, 'signal');
     return out.sort((a, b) => a.d - b.d);
   }
@@ -1734,6 +1752,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.pois = poisIn(sc, session.seed);
     for (const q of session.pois) sc.signals.push({ p: q.p, name: q.name });
     poiStep();
+    hookStep(dt);
     const me = flying && session[flying];
     if (me) {
       const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
@@ -2341,6 +2360,56 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    * Coming near a point of interest (within 10 km), the first time this flight: what's there to scoop is set adrift
    * round it (a debris field's materials, a distress call's cargo, the escape pod), and a word on the comms.
    */
+  /**
+   * The Keelhooks on the hull (fauna.js's gripStep): flying slow near them in the storm, they take hold; each one on
+   * drags the ship back and wears the hull; a boost shakes them all off, a hard run tears them off one by one, and
+   * up out of the thick air they let go. Down on a pad, docked, or out of the giant: gone.
+   */
+  function hookStep(dt) {
+    const sh = session.ship;
+    session.hooks = session.hooks || []; session.hookGone = session.hookGone || new Set();
+    const body = sh.fr.kind === 'spin' ? session.scene.byId[sh.fr.id] : null;
+    if (!body || !hasFauna(body) || sh.mode !== 'normal' || !sh.air) { if (session.hooks.length && sh.mode !== 'normal') session.hooks = []; return; }
+    const airMS = v3.len(v3.sub(sh.v, sh.air.wind)) * 1000;
+    const hr = hullRadius(), wild = (session.fauna || []).filter((m) => m.sp === 'keelhook').map((m) => ({ id: m.id, d: Math.max(0, v3.len(v3.sub(m.fixed, sh.p)) * 1000 - hr) })); // (how far from the hull, near enough)
+    const boost = (sh.boosts || 0) > (session.hookBoosts ?? (sh.boosts || 0)); session.hookBoosts = sh.boosts || 0;
+    const r = gripStep(session.hooks, wild, { airMS, bar: sh.air.bar, boost }, session.t, dt, () => hullPoint());
+    session.hooks = r.hooks;
+    for (const id of r.latched) { session.hookGone.add(id); sound.play('hookClang', { k: 0.8 }); sh.shake = Math.max(sh.shake || 0, 0.35); }
+    if (r.latched.length) say(`${r.latched.length > 1 ? `${r.latched.length} Keelhooks have` : 'A Keelhook has'} taken hold of the hull. Boost to shake ${r.latched.length > 1 ? 'them' : 'it'} off`, 3);
+    if (r.shed) { sound.play('hookOff', { k: 0.6 }); say(r.why === 'boost' ? 'Shaken off: the Keelhooks let go' : r.why === 'thin' ? 'The air\'s too thin for them: the Keelhooks drop away' : 'A Keelhook torn off by the wind', 2.2); }
+    const n = session.hooks.length;
+    if (!n) return;
+    // (their weight and their grip: a drag on the ship, a slow wear on the hull, a scrape now and then)
+    sh.v = v3.mul(sh.v, Math.max(0, 1 - HOOK.drag * n * dt));
+    if (sh.hull !== undefined) sh.hull = Math.max(0, sh.hull - HOOK.wear * n * dt);
+    if (session.t >= (session.scrapeAt || 0)) { session.scrapeAt = session.t + 2.5 + Math.random() * 3; sound.play('hookScrape', { k: Math.min(1, 0.3 + 0.12 * n) }); }
+  }
+  /** Your ship's faces (its model's, m, the ship's frame), for the hooks to take hold of. */
+  function hullFaces() {
+    const T = shipType(), M = T.mesh === 'ship' ? shipModel() : null;
+    return M ? M.tris.filter((q) => q.kind !== 'gear' && q.kind !== 'window').map((q) => ({ pts: [q.a, q.b, q.c], n: q.n })) : (shipTypeMesh(T.mesh) || []).filter((q) => q.kind === 'ext' && q.pts && q.pts.length >= 3);
+  }
+  /** Roughly how far your ship's hull is from its middle (m): three quarters of the way out to its farthest point. */
+  function hullRadius() {
+    const key = shipType().id;
+    if (session.hullR && session.hullR.key === key) return session.hullR.r;
+    let r = 0; for (const q of hullFaces()) for (const p of q.pts) r = Math.max(r, v3.len(p));
+    session.hullR = { key, r: r * 0.75 };
+    return session.hullR.r;
+  }
+  /** A point on your ship's hull ({ at (m, the ship's frame), n }): a face of its model, picked by its size. */
+  function hullPoint() {
+    const faces = hullFaces() || [];
+    if (!faces.length) return { at: [0, 0, 0], n: [0, 0, 1] };
+    const area = (P) => v3.len(v3.cross(v3.sub(P[1], P[0]), v3.sub(P[2], P[0]))) / 2;
+    let total = 0; const w = faces.map((q) => (total += area(q.pts)));
+    const x = Math.random() * total, q = faces[Math.max(0, w.findIndex((v) => v >= x))];
+    const c = q.pts.reduce((s, p) => v3.add(s, v3.mul(p, 1 / q.pts.length)), [0, 0, 0]);
+    let n = q.n || v3.norm(v3.cross(v3.sub(q.pts[1], q.pts[0]), v3.sub(q.pts[2], q.pts[0])));
+    if (v3.dot(n, c) < 0) n = v3.mul(n, -1); // (outward: away from the ship's middle)
+    return { at: c, n: v3.norm(n) };
+  }
   function poiStep() {
     const sh = session.ship;
     if (!sh || sh.mode !== 'normal') return;
@@ -2841,12 +2910,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       out.push({ mesh: 'aerostat', kind: sp.kind, ...w, pad: mine ? sh.dockSpire || sh.atSpire || null : null });
       if (mine && sh.atSpire && sh.dockSpire && sh.tubeT > 0) out.push({ mesh: 'aerotube', kind: sp.kind, ...w, padN: sh.atSpire, k: sh.tubeT });
     }
-    // the Vesper Rays in Mavis 1102's air, wheeling in their pods (fauna.js)
-    const giant = sc.bodies.find(hasVesperRays);
+    // Mavis 1102's fauna, each kind at its depth (fauna.js): the Aero-glint swarms as specks, the rest as themselves
+    // (lit all round by the cloud they swim in); a Keelhook that's taken hold of the hull, on it
+    const giant = sc.bodies.find(hasFauna);
     if (giant && v3.len(v3.sub(from, giant.c)) < giant.R + 200) {
-      session.rays = vesperRaysNear(sc, giant, rotate3(v3.sub(from, giant.c), giant.axis, -giant.spin), session.t, session.seed);
-      for (const ray of session.rays) out.push({ id: `fauna:${ray.id}`, mesh: 'vesper', p: ray.p, f: ray.f, r: ray.r, u: ray.u, frame: ray.frame, amb: 0.5 }); // (lit all round by the cloud it swims in)
-    } else session.rays = [];
+      const gone = session.hookGone || new Set();
+      session.faunaBody = giant;
+      session.fauna = faunaNear(sc, giant, rotate3(v3.sub(from, giant.c), giant.axis, -giant.spin), session.t, session.seed, sc.mt).filter((m) => !gone.has(m.id));
+      for (const m of session.fauna) out.push(m.sp === 'glint' ? { mesh: 'speck', p: m.p, glint: m.glint } : { id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, amb: m.sp === 'knockbell' ? 0.35 : m.sp === 'glintAdult' ? 0.6 : 0.5 });
+    } else session.fauna = [];
+    for (const h of session.hooks || []) {
+      const w = W(session.ship), N = v3.norm(v3.add(v3.add(v3.mul(w.f, h.n[0]), v3.mul(w.r, h.n[1])), v3.mul(w.u, h.n[2]))), f0 = Math.abs(v3.dot(N, w.f)) < 0.9 ? w.f : w.u;
+      out.push({ id: `hook:${h.id}`, mesh: 'fauna', sp: 'keelhook', p: shipPoint(h.at.map((x, i) => x + h.n[i] * 0.45)), ...ortho(v3.sub(f0, v3.mul(N, v3.dot(f0, N))), N), frame: Math.floor((session.t - h.t0) * 2) % 3 === 0 ? 4 : 6, amb: 0.4 });
+    }
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
@@ -3060,6 +3136,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // where the ship's course leads (its motion over the ground, or the station, or the star), when it's moving
     if (c.kind !== 'suit' && c.mode === 'normal' && c.v && v3.len(c.v) > 0.005) o.path = SpaceRenderer.projectPicture(cam, v3.add(cw, v3.mul(v3.norm(dirToWorld(sc, c.fr, c.v)), 1e5)));
     o.fireGroup = c.kind === 'ship' && fireGroups().length > 1 ? FG_LETTERS[session.fireGroup || 0] : null;
+    o.hooks = c.kind === 'ship' ? (session.hooks || []).length : 0;
     if (c.kind === 'ship') {
       const K = kitFitted(), A = c.ammo || {};
       o.kit = [isKinetic(c.weapon) && `${WEAPONS[c.weapon].short} ${c.mag ?? 0}`, K.heatsink && `HS ${A.heatsink ?? 0}`, K.chaff && `CH ${A.chaff ?? 0}`, K.cells && `SC ${A.cells ?? 0}`, K.ecm && (c.ecmReady > session.t ? 'ECM ..' : 'ECM')].filter(Boolean).join('  ');
@@ -4434,11 +4511,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (sh.mode === 'landed' && lastMode === 'normal') sound.play('gear');
       lastMode = sh.mode;
     }
-    // a Vesper Ray's contact call, now and then, from the nearest calling within a couple of km
-    if (session.rays && session.rays.length) {
-      const cl = session.rays.filter((r) => r.calling).map((r) => ({ r, d: v3.len(v3.sub(r.p, here)) })).sort((a, b) => a.d - b.d)[0];
-      const key = cl && `${cl.r.id.split(':').slice(0, -1).join(':')}:${Math.floor(session.t / 11)}`;
+    // a Vesper Ray's contact call, now and then, from the nearest calling within a couple of km; a Knockbell's double
+    // knock, through the hull, from one within a few hundred meters
+    if (session.fauna && session.fauna.length) {
+      const calls = (sp) => session.fauna.filter((r) => r.sp === sp && r.calling).map((r) => ({ r, d: faunaDist(r, here) })).sort((a, b) => a.d - b.d)[0];
+      const cl = calls('vesper'), key = cl && `${cl.r.group}:${Math.floor(session.t / 11)}`;
       if (cl && cl.d < 2.5 && session.rayHeard !== key) { session.rayHeard = key; sound.play('rayCall', { k: Math.min(1, 0.25 + 0.6 / Math.max(0.1, cl.d)) }); }
+      const kb = calls('knockbell'), kkey = kb && `${kb.r.id}:${kb.r.callAt}`;
+      if (kb && kb.d < 0.6 && session.knockHeard !== kkey) { session.knockHeard = kkey; sound.play('knock', { k: Math.min(1, 0.2 + 0.08 / Math.max(0.02, kb.d)) }); }
     }
     // thunder from the storm's bolts round you, each heard as its own channel lay (lightning.js)
     if (renderer.thunder && renderer.thunder.length) { for (const th of renderer.thunder) sound.thunder(th, { inside: flying !== 'suit' }); renderer.thunder.length = 0; }

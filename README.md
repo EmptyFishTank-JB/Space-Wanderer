@@ -673,14 +673,28 @@ it rumbles, a far one only rumbles. Heard through the hull, duller.
 
 Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what it is, and target it.
 
-**The Vesper Ray** (`src/flight/fauna.js`) is Mavis 1102's first fauna: a 9 m flyer of the main cloud deck, between
-0.6 and 1.4 bar. A broad flat wing of a body, dusky violet above and pale beneath, cephalic lobes curled forward, a
-whip of a tail, and rows of soft lights along its wings that pulse as it goes. They keep in pods of three to seven,
-wheeling slow circles together, a wingbeat every five seconds or so with the tips lagging the root. There's a pod a
-few km under each aerostat, and others scattered over the world. Now and then one gives its contact call, a low
-two-note moan, heard within a couple of km. In the deck the cloud hides them past a few dozen meters; below it, the
-air's clear. Within 3 km they're in the nav list and can be targeted, their hologram beating its wings on the
-dashboard.
+**Mavis 1102's fauna** (`src/flight/fauna.js`; each kind's shape under `src/flight/fauna/`, from its sheet in
+`docs/concepts/fauna/`) lives in its air, each kind at its own depth:
+
+- **Aero-glint** (0.1–0.5 bar, high over the clouds): the adults are huge, golden jellyfish 56 m across, a gas-filled
+  cap over iridescent feathered sails and long spore-beaded tentacles trailing far below, glittering as they pulse.
+  Their spawn are tiny at birth, 15–30 cm, released by the hundreds since so few live: clouds of glittering specks
+  drifting off round each adult, thinner the farther they've gone. Some swarm round Sagan Spire, an adult a couple of
+  km off.
+- **Vesper Ray** (0.6–1.4 bar, the cloud deck): 9 m across, two crescent lift bladders curling round veined sails, a
+  spiny body between them, filter combs hanging under, two rudder sails trailing. In pods of three to seven, wheeling
+  slow circles; a pod a few km under each aerostat. Now and then one gives its contact call, a low two-note moan.
+- **Keelhook** (3–7 bar, only in the storm): a 3 m armored body under golden wave fins, two great curved claws at its
+  head, rows of small hooked grappling feet. It grips hulls: fly slow near one and it latches on, a drag on the ship
+  and a slow wear on the hull. A boost shakes them all off; a hard run tears them off one by one; up out of the thick
+  air they let go.
+- **Knockbell** (8–18 bar, the lower clouds): 4 m, tiers of wavy resonant vanes on a stem, a forked crown, a balance
+  weight hanging under it. Open, feeding, it's a stack of mushroom caps; shut, diving, a green pinecone. It calls with a
+  double knock, its vanes snapping shut twice, heard through the hull.
+
+In the cloud deck the cloud hides them past a few dozen meters; below it, and above, the air's clear. Within 3 km
+they're in the nav list and can be targeted, their hologram moving on the dashboard as they do (an Aero-glint cloud
+of spawn targeted as one).
 
 There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's
 hull is rated for its own pressure (the Linnet 6 bar, the Courser 8, the Latchwing 9, the survey ship 10, the Kestrel
