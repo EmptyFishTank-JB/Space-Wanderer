@@ -735,7 +735,7 @@ export function drawHud(ctx, o) {
   if (c.faOff && c.mode === 'normal') flags.push(['FLIGHT ASSIST OFF', RED]);
   if (c.lights && c.kind !== 'rover') flags.push(['LIGHTS ON', AMBER]);
   if (o.nightVision) flags.push(['NIGHT VISION', GREEN]);
-  if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}: MINING`, AMBER]);
+  if (o.fireGroup) flags.push([`FIRE GROUP ${o.fireGroup}`, AMBER]);
   if (o.mapping) flags.push([o.mapping, BLUE]);
   if (o.probeLine) flags.push([o.probeLine, BLUE]);
   if (o.silent) flags.push(['SILENT RUNNING', BLUE]);

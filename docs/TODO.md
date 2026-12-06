@@ -165,8 +165,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       filling ring the galaxy map uses.
 - [ ] **Controller prompts everywhere while a pad is connected.** Every function shown on screen names the
       controller's button, not the key.
-- [ ] **Up to 10 lettered fire groups (A–J).** In each, any weapon or utility fitted (guns, the mining laser,
-      chaff, shield cells, the heat sink launcher, the ECM) goes on 1 (the right trigger), 2 (the left) or neither.
+- [x] **Up to 10 lettered fire groups (A–J).** In each, any weapon or utility fitted (guns, the mining laser,
+      chaff, shield cells, the heat sink launcher, the ECM) goes on 1 (the right trigger), 2 (the left) or neither. *(done, untested)*
 - [x] **The Vesper Ray in game,** to look at (see Mavis 1102's fauna). *(done, untested)*
 
 ### Controls

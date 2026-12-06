@@ -1379,7 +1379,7 @@ their own.
 | `Z` | flight assist on, off: off, nothing holds your speed or stops a turn | drive assist on, off: off (as it starts), let go of the throttle and it slows to a stop; on, let go and it holds the speed it had, up hill and down, until you brake (`Space`) or drive it faster or slower (DRIVE ASSIST ON on the HUD) |
 | `I` (or `Insert`) | the ship's lights on, off: a warm beam from under the nose, out to about a kilometer, lighting the ground, rocks, the station and ships | the skiff's, the rover's headlights |
 | `Shift`+`I` | night vision on, off: the dark amplified into green, with a grain, every edge outlined | the same, and on foot |
-| `N` | the next fire group: A the lasers, B the mining laser (if one's fitted) | |
+| `N` | the next fire group (A to J: up to ten, set in the ship panel's FUNCTIONS; each puts the weapons, the mining laser and each utility fitted, the heat sink, chaff, shield cells and ECM, on 1 the right trigger, 2 the left, or neither; a utility goes off as its trigger goes down) | |
 | `Home` | the cargo scoop out, in: the ship scoops cargo only with it out (the skiff always can); it stows itself for supercruise | |
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
