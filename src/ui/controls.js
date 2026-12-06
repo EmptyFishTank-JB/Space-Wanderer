@@ -13,7 +13,7 @@
 // combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
 import { backdrop } from '../render/ui.js';
 import { pad, BTN } from './gamepad.js';
-import { W, H, rect, text, textWidth, disc, sep } from '../render/gfx.js';
+import { W, H, rect, text, textWidth, disc, sep, setHintFn } from '../render/gfx.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -374,6 +374,23 @@ export function promptOf(id, fallback = '-') {
   return keyText(id) || fallback;
 }
 
+/**
+ * A hint line written for the keyboard, with a controller connected: each part ("ENTER BUY IT", "1 CLOSE") that
+ * starts with a key the menus use, started with the button instead. Parts are split by two spaces (as sep shows
+ * them, with a dot); what isn't a menu key is left as it is.
+ */
+export function padHint(str) {
+  const L = (id, f) => { const b = bindsOf(id)[0]; return b ? bindLabel(b) : f; };
+  const back = L('menu.back', 'B'), choose = L('menu.choose', 'A'), mark = L('menu.bookmark', 'X');
+  const RULES = [
+    [/^(?:\d|M|N|TAB|SHIFT\+[A-Z]|ESC) (CLOSE|BACK|EXIT)\b/, (m, w) => `${back} ${w}`],
+    [/^ENTER(?=:|\s|$)/, () => choose], [/^(?:ESC|BKSP)\b/, () => back], [/^DEL(?: \(X\))?(?=\s|$)/, () => mark], [/^SHIFT\+B (MARK|BOOKMARK)\b/, (m, w) => `${mark} ${w}`],
+    [/^Q\/E\b/, () => `${L('menu.tabPrev', 'LB')}/${L('menu.tabNext', 'RB')}`], [/^(?:UP\/DOWN|ARROWS|L\/R)\b/, () => 'D-PAD'], [/^LEFT, RIGHT:/, () => 'D-PAD LEFT, RIGHT:'],
+  ];
+  return str.split(/( {2,}|\n)/).map((part) => { for (const [re, f] of RULES) if (re.test(part)) return part.replace(re, f); return part; }).join('');
+}
+setHintFn((s) => (pad.connected ? padHint(s) : s));
+
 // ───────── the help overlays, written from the bindings ─────────
 /** [the keyboard's functions, what they do, the controller's (if not the same)]; no functions: the mouse's, keyboard only. */
 const HELP_ITEMS = {
@@ -385,7 +402,7 @@ const HELP_ITEMS = {
     [['walk.kRun'], 'RUN', ['walk.run']], [['walk.crouch'], 'CROUCH'], [['walk.use'], 'USE (HOLD AT LOCKS)'], [['walk.reload'], 'RELOAD'], [['walk.throw'], 'THROW'],
     [['walk.grenade'], 'GRENADE TYPE'], [['walk.arm'], 'WEAPON'], [['walk.medkit'], 'MEDKIT'], [['walk.plan'], 'PLAN'], [['walk.help'], 'HELP'], [['walk.pause'], 'PAUSE']],
   ship: [[null, 'MOUSE PITCH, YAW'], [['ship.kYawLeft', 'ship.kYawRight'], 'YAW', ['ship.yaw']], [['ship.kPitchUp', 'ship.kPitchDown'], 'PITCH', ['ship.pitch']], [['ship.kRollLeft', 'ship.kRollRight'], 'ROLL', ['ship.roll']],
-    [['ship.thrUp', 'ship.thrDown'], 'THROTTLE (SHIFT: SET IT)'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS'], [['ship.kUp', 'ship.kDown'], 'UP, DOWN'], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
+    [['ship.thrUp', 'ship.thrDown'], 'THROTTLE (SHIFT: SET IT)'], [['ship.kLeft', 'ship.kRight'], 'SIDEWAYS', ['ship.lat']], [['ship.kUp', 'ship.kDown'], 'UP, DOWN', ['ship.vert']], [['ship.boost'], 'BOOST'], [['ship.stop'], 'STOP'],
     [['ship.gear'], 'GEAR'], [['ship.launch'], 'LAUNCH'], [['ship.sc'], 'JUMP OR SUPERCRUISE'], [['ship.sconly'], 'SUPERCRUISE'], [['ship.jump'], 'JUMP'], [['ship.ahead'], 'TARGET AHEAD'], [['ship.next'], 'NEXT'],
     [['ship.threat'], 'THREAT'], [['ship.dock'], 'REQUEST DOCKING'], [['ship.dockpc'], 'DOCK PC'], [['ship.fire'], 'FIRE'], [['ship.nav'], 'NAV'], [['ship.sysmap'], 'SYSTEM'], [['ship.galaxy'], 'GALAXY'],
     [['ship.right'], 'SHIP'], [['ship.pipSys', 'ship.pipEng', 'ship.pipWep', 'ship.pipReset'], 'POWER'], [['ship.orbits'], 'ORBITS'], [['ship.fa'], 'FLIGHT ASSIST'], [['ship.hatch'], 'CARGO SCOOP'],
@@ -412,11 +429,14 @@ export function helpFor(kind, tail = [], width = 62, rename = {}) {
     if (rename.omit && rename.omit.includes(what)) continue; // (a function the place hasn't now: finding the traveler, in the game)
     if (!kids) { if (!P) items.push(what); continue; }
     const ids = P && pids ? pids : kids;
-    const names = [...new Set(ids.map((id) => (P ? labelOf(id) : keyText(id) || (id === 'ship.fire' ? 'CLICK' : '-'))).filter((v) => v && v !== '-'))];
+    // (with a controller, only what's on it: a function with only a key isn't named by its key)
+    const padName = (id) => (IS_BUTTON.has(id) ? (bindsOf(id)[0] ? bindLabel(bindsOf(id)[0]) : null) : IS_AXIS.has(id) && controls.axes[id] !== 'NONE' ? axisName(controls.axes[id]) : null);
+    const names = [...new Set(ids.map((id) => (P ? padName(id) : keyText(id) || (id === 'ship.fire' ? 'CLICK' : '-'))).filter((v) => v && v !== '-'))];
     if (!names.length) continue;
     // four single keys: WASD, or 5-8 for a run of numbers
     const one = names.length === 4 && names.every((n) => n.length === 1), run = one && names.every((n, i) => /\d/.test(n) && (i === 0 || +n === +names[i - 1] + 1));
-    items.push(`${run ? `${names[0]}-${names[3]}` : names.join(one ? '' : '/')} ${what === 'PAUSE' && (kind === 'walk' || kind === 'site') && rename.pause ? rename.pause : what}`);
+    const said = what === 'PAUSE' && (kind === 'walk' || kind === 'site') && rename.pause ? rename.pause : P ? what.replace(/ \(SHIFT: [^)]*\)/, '') : what;
+    items.push(`${run ? `${names[0]}-${names[3]}` : names.join(one ? '' : '/')} ${said}`);
   }
   items.push(...tail);
   const lines = [];

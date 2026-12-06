@@ -12,7 +12,7 @@ import { Walker } from '../walk/walker.js';
 import { WalkView } from '../walk/render.js';
 import { setShut, setAllShut, isShut, manualShut } from '../render/shutters.js';
 import { pad as gpad } from './gamepad.js';
-import { tap, held, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud, wheelY } from './controls.js';
+import { promptOf, tap, held, axis, controls, keyActions, keyHeld, helpFor, comboHud, drawComboHud, wheelY } from './controls.js';
 import * as UI from '../render/ui.js';
 
 const STYLE = `
@@ -206,8 +206,10 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (walker.busy) return [walker.move.kind === 'lift' ? 'RIDING THE LIFT' : walker.move.kind === 'grille' ? 'THROUGH THE GRILLE' : 'CLIMBING'];
     const acts = actions(s);
     const e = acts.find((a) => a.key === 'E'), q = acts.find((a) => a.key === 'Q');
-    const eText = e && (e.hold ? (holding && holding.label === e.label ? `${e.label} ${Math.round((holding.t / holding.need) * 100)}%` : `E (HOLD) ${e.label}`) : `E ${e.label}`);
-    return [eText, q && `Q ${q.label}`, walker.crouch ? 'C STAND UP' : walker.mode === 'duct' ? 'CRAWLING' : null].filter(Boolean).map((x) => x.slice(0, 46));
+    // (each names its key, or with a controller connected its button)
+    const E = promptOf('walk.use', 'E'), Q = promptOf('walk.down', 'Q'), C = promptOf('walk.crouch', 'C');
+    const eText = e && (e.hold ? (holding && holding.label === e.label ? `${e.label} ${Math.round((holding.t / holding.need) * 100)}%` : `${E} (HOLD) ${e.label}`) : `${E} ${e.label}`);
+    return [eText, q && `${Q} ${q.label}`, walker.crouch ? `${C} STAND UP` : walker.mode === 'duct' ? 'CRAWLING' : null].filter(Boolean).map((x) => x.slice(0, 46));
   }
   function act(s, key) {
     const a = actions(s).find((x) => x.key === key);

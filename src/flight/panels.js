@@ -124,7 +124,7 @@ export function drawLeft(ctx, L, ui) {
         hit('act', i, mx + 2, yy - 2, mw - 4, 9);
         text(ctx, a.toUpperCase(), mx + 6, yy, on ? WHITE : GREEN);
       });
-    } else if (it && it.port) text(ctx, 'ENTER: REQUEST DOCKING OR TARGET', x + 4, y + h - 18, AMBER);
+    } else if (it && it.port) text(ctx, sep('ENTER: REQUEST DOCKING OR TARGET'), x + 4, y + h - 18, AMBER);
   } else {
     const T = L.tgt;
     if (!T) text(ctx, 'NO TARGET', x + 4, y + 16, DIM);
@@ -799,7 +799,7 @@ export function drawServices(ctx, svc, ui) {
     const taken = new Set(profile.missions.map((m) => m.id));
     const it = listRows(svc.board, (m) => [m.title.toUpperCase(), taken.has(m.id) ? 'TAKEN' : `${m.reward.toLocaleString('en-US')} CR`, taken.has(m.id) ? DIM : WHITE]);
     if (it) { wrap(it.text, 60).slice(0, 5).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `${Math.round((it.deadline - svc.mt) / 3600)} H TO DO IT · +${it.stand} STANDING`, X, Y + 112, DIM); }
-    text(ctx, ui.focus === 'list' ? `ENTER ACCEPT (${profile.missions.length}/${MAX_MISSIONS} IN HAND)` : 'ENTER OR RIGHT: THE BOARD', X, Y + 136, AMBER);
+    text(ctx, sep(ui.focus === 'list' ? `ENTER ACCEPT (${profile.missions.length}/${MAX_MISSIONS} IN HAND)` : 'ENTER OR RIGHT: THE BOARD'), X, Y + 136, AMBER);
   } else if (tab === 'HAND IN') {
     // the missions finished here, to be paid for; and what the last one came to
     const h = svc.handed;
@@ -816,13 +816,13 @@ export function drawServices(ctx, svc, ui) {
       const away = svc.active.filter((m) => !m.ready);
       if (away.length) text(ctx, `${away.length} UNDER WAY: SEE ACTIVE`, X, Y + 9, DIM);
     } else if (it && !h) { wrap(it.text, 60).slice(0, 3).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `+${it.stand} STANDING · FROM ${it.issuer.name.toUpperCase()}`, X, Y + 96, DIM); }
-    text(ctx, ui.focus === 'list' ? (svc.ready.length ? 'ENTER HAND IN AND BE PAID' : 'LEFT: BACK') : `ENTER OR RIGHT: ${svc.ready.length} TO HAND IN`, X, Y + 136, AMBER);
+    text(ctx, sep(ui.focus === 'list' ? (svc.ready.length ? 'ENTER HAND IN AND BE PAID' : 'LEFT: BACK') : `ENTER OR RIGHT: ${svc.ready.length} TO HAND IN`), X, Y + 136, AMBER);
   } else if (tab === 'ACTIVE') {
     const away = (m) => (m.kind === 'delivery' ? m.dest.system !== svc.system : m.system !== svc.system);
     const it = listRows(svc.active, (m) => [m.title.toUpperCase(), away(m) ? (m.kind === 'delivery' ? `TO ${m.dest.sysName.toUpperCase()}` : 'ELSEWHERE') : m.ready ? 'READY: HAND IN' : m.stage === 'return' ? 'GO BACK' : m.kind === 'cz' ? `${m.kills}/${m.need} SHIPS` : 'UNDER WAY', m.ready ? GREEN : WHITE]);
     if (it) { wrap(it.text, 60).slice(0, 4).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `${Math.max(0, Math.round((it.deadline - svc.mt) / 60))} MIN LEFT · ${it.reward.toLocaleString('en-US')} CR · FROM ${it.issuer.name.toUpperCase()}`, X, Y + 104, DIM); }
     if (!svc.active.length) text(ctx, 'NO MISSIONS IN HAND', X, Y, DIM);
-    text(ctx, ui.focus === 'list' ? 'ENTER TARGET IT (ELSEWHERE: PLOT THE ROUTE)  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS', X, Y + 136, AMBER);
+    text(ctx, sep(ui.focus === 'list' ? 'ENTER TARGET IT (ELSEWHERE: PLOT THE ROUTE)  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS'), X, Y + 136, AMBER);
   } else if (tab === 'OUTFIT') {
     const rows = outfitRows(profile, svc.utilMounts ?? 4);
     ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
@@ -837,7 +837,7 @@ export function drawServices(ctx, svc, ui) {
     });
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
-    text(ctx, ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : it && it.foot ? 'ENTER BUY IT (CARRIED ON FOOT, FOR A JOB INSIDE)' : it && it.personal ? (it.fitted ? 'YOURS: IT GOES WHEREVER YOU GO, WHATEVER YOU FLY' : 'ENTER BUY IT (YOURS, WHATEVER SHIP YOU FLY)') : 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)', X, Y + 136, AMBER);
+    text(ctx, sep(ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : it && it.foot ? 'ENTER BUY IT (CARRIED ON FOOT, FOR A JOB INSIDE)' : it && it.personal ? (it.fitted ? 'YOURS: IT GOES WHEREVER YOU GO, WHATEVER YOU FLY' : 'ENTER BUY IT (YOURS, WHATEVER SHIP YOU FLY)') : 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)'), X, Y + 136, AMBER);
   } else if (tab === 'CARTOGRAPHICS') {
     if (!svc.carto) text(ctx, 'NO CARTOGRAPHERS AT A SETTLEMENT: A STATION HAS THEM', X, Y, DIM);
     else {
@@ -852,7 +852,7 @@ export function drawServices(ctx, svc, ui) {
       if (svc.carto.length > 10) text(ctx, `AND ${svc.carto.length - 10} MORE`, X, Y + 92, DIM);
       text(ctx, `IN ALL: ${total.toLocaleString('en-US')} CR`, X, Y + 104, GREEN);
       ['RARE WORLDS PAY MOST; A MAPPED ONE SEVERAL TIMES ITS SCAN.', 'FIRST TO CHART A SYSTEM NOBODY LIVES IN: HALF AGAIN.'].forEach((l, i) => text(ctx, l, X, Y + 116 + i * 7, DIM));
-      text(ctx, total > 0 ? 'ENTER SELL IT ALL' : '', X, Y + 136, AMBER);
+      text(ctx, sep(total > 0 ? 'ENTER SELL IT ALL' : ''), X, Y + 136, AMBER);
     }
   } else if (tab === 'MARKET') {
     const M = svc.market || [], held = svc.held || {};
@@ -881,7 +881,7 @@ export function drawServices(ctx, svc, ui) {
       }
       text(ctx, `HOLD ${(profile.cargo || []).length} / ${svc.cargoMax} T`, X, Y + 112, WHITE);
       text(ctx, 'GREEN: MADE HERE, CHEAP  AMBER: WANTED HERE, DEAR', X, Y + 122, DIM);
-      text(ctx, ui.focus === 'list' ? 'ENTER BUY 1 T  DEL (X) SELL 1 T' : 'ENTER OR RIGHT: THE MARKET', X, Y + 136, AMBER);
+      text(ctx, sep(ui.focus === 'list' ? 'ENTER BUY 1 T  DEL (X) SELL 1 T' : 'ENTER OR RIGHT: THE MARKET'), X, Y + 136, AMBER);
     }
   } else if (tab === 'SHIPYARD') {
     const Y2 = svc.yard ? svc.yard : null;
@@ -908,7 +908,7 @@ export function drawServices(ctx, svc, ui) {
         wrap(T.text, 36).slice(0, 2).forEach((l, i) => text(ctx, l.toUpperCase(), X, Y + 119 + i * 7, DIM));
       }
       const hint = !it ? '' : it.kind === 'buy' ? 'ENTER BUY IT OUTRIGHT (AGAIN TO BE SURE)' : it.kind === 'plan' ? 'ENTER BUY IT ON THE PLAN (AGAIN TO BE SURE)' : it.kind === 'pay' ? 'ENTER PAY ALL YOU CAN (AGAIN TO BE SURE)' : '';
-      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: THE SHIPYARD (YOUR OWN: YOUR SHIPS)', X, Y + 136, AMBER);
+      text(ctx, sep(ui.focus === 'list' ? hint : 'ENTER OR RIGHT: THE SHIPYARD (YOUR OWN: YOUR SHIPS)'), X, Y + 136, AMBER);
     }
   } else if (tab === 'YOUR SHIPS') {
     // every ship of yours: flown, stored here, on its way, or stored elsewhere to send for
@@ -928,7 +928,7 @@ export function drawServices(ctx, svc, ui) {
         L.forEach(([l, c], i) => text(ctx, cut(l, 36), X, Y + 76 + i * 7, c));
       }
       const hint = !it ? '' : it.kind === 'stored' ? (it.type.id === 'survey' ? 'ENTER FLY IT INSTEAD' : 'ENTER FLY IT INSTEAD  DEL SELL IT (80%)') : it.kind === 'away' ? 'ENTER SEND FOR IT (AGAIN TO BE SURE)' : '';
-      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: YOUR SHIPS', X, Y + 136, AMBER);
+      text(ctx, sep(ui.focus === 'list' ? hint : 'ENTER OR RIGHT: YOUR SHIPS'), X, Y + 136, AMBER);
     }
   } else if (tab === 'CREW') {
     // svc.crew: { rows: [{ kind: 'mine' | 'hire', rec, label, right, col }], berths, aboard }; null at a settlement
@@ -946,7 +946,7 @@ export function drawServices(ctx, svc, ui) {
         text(ctx, it.kind === 'hire' ? `SIGNS ON FOR ${R.fee.toLocaleString('en-US')} CR, THEN TAKES ${R.share}%` : `TAKES ${R.share}% OF WHAT YOU EARN`, X, Y + 112, WHITE);
       }
       const hint = !it ? '' : it.kind === 'hire' ? 'ENTER SIGN THEM ON (AGAIN TO BE SURE)' : 'DEL LET THEM GO (AGAIN TO BE SURE)';
-      text(ctx, ui.focus === 'list' ? sep(hint) : 'ENTER OR RIGHT: THE CREW LOUNGE', X, Y + 136, AMBER);
+      text(ctx, sep(ui.focus === 'list' ? hint : 'ENTER OR RIGHT: THE CREW LOUNGE'), X, Y + 136, AMBER);
     }
   } else if (tab === 'REFUEL') {
     const c = fuelCost(profile, svc.fuelK);
@@ -954,14 +954,14 @@ export function drawServices(ctx, svc, ui) {
     rect(ctx, DIM, X, Y + 10, 100, 4, 0.4); rect(ctx, profile.fuel < 0.25 ? RED : GREEN, X, Y + 10, 100 * profile.fuel, 4);
     text(ctx, c > 0 ? `FILL THE TANK: ${c.toLocaleString('en-US')} CR` : 'THE TANK IS FULL', X, Y + 22, AMBER);
     text(ctx, 'SUPERCRUISE BURNS FUEL; THE THRUSTERS DO NOT.', X, Y + 40, DIM);
-    text(ctx, 'ENTER REFUEL', X, Y + 136, AMBER);
+    text(ctx, sep('ENTER REFUEL'), X, Y + 136, AMBER);
   } else if (tab === 'REPAIR') {
     const c = repairCost(profile, svc.repairK);
     text(ctx, `HULL ${Math.round(profile.hull * 100)}%`, X, Y, WHITE);
     rect(ctx, DIM, X, Y + 10, 100, 4, 0.4); rect(ctx, profile.hull < 0.5 ? RED : GREEN, X, Y + 10, 100 * profile.hull, 4);
     text(ctx, c > 0 ? `REPAIR THE HULL: ${c.toLocaleString('en-US')} CR` : 'THE HULL IS SOUND', X, Y + 22, AMBER);
     text(ctx, 'KNOCKS ON THE STATION AND HARD LANDINGS DAMAGE IT.', X, Y + 40, DIM);
-    text(ctx, 'ENTER REPAIR', X, Y + 136, AMBER);
+    text(ctx, sep('ENTER REPAIR'), X, Y + 136, AMBER);
   } else if (tab === 'PILOT') {
     const rk = rankOf(profile.earned);
     const lines = [[`RANK: ${rk.name.toUpperCase()}`, WHITE], [rk.next ? `${rk.toNext.toLocaleString('en-US')} CR MORE TO ${rk.next.toUpperCase()}` : 'THE TOP RANK', DIM], [`CREDITS ${Math.round(profile.credits).toLocaleString('en-US')}  EARNED ${Math.round(profile.earned).toLocaleString('en-US')}`, DIM], [`MISSIONS DONE ${profile.done}  FAILED ${profile.failed}`, DIM], [`KILLS ${profile.kills || 0}  NOTORIETY ${profile.notoriety || 0}/10  JUMPS ${profile.jumps || 0}`, (profile.notoriety || 0) > 3 ? RED : DIM], [`BOUNTIES TO CLAIM: ${(profile.vouchers || []).reduce((a, v) => a + v.amount, 0).toLocaleString('en-US')} CR`, DIM], [`CARGO ${(profile.cargo || []).length}/${svc.cargoMax ?? CARGO_MAX}: ${(profile.cargo || []).reduce((a, v) => a + v.value, 0).toLocaleString('en-US')} CR OF SALVAGE`, DIM], [`CREW ${(profile.crew || []).length}  PAID IN SHARES ${Math.round(profile.crewPaid || 0).toLocaleString('en-US')} CR`, DIM], [profile.plan ? `PAYMENT PLAN: ${Math.round(profile.plan.owed).toLocaleString('en-US')} CR OWED ON THE ${profile.plan.name.toUpperCase()}` : 'NO PAYMENT PLAN', profile.plan ? AMBER : DIM], ['', DIM], ['STANDING', GREEN]];
@@ -971,13 +971,13 @@ export function drawServices(ctx, svc, ui) {
   } else if (tab === 'CONCOURSE') {
     if (port.kind !== 'station') text(ctx, 'NO CONCOURSE AT A SETTLEMENT: A STATION HAS ONE', X, Y, DIM);
     else {
-      text(ctx, 'ENTER: UP FROM THE HELM AND DOWN THE GANGWAY', X, Y, AMBER);
+      text(ctx, sep('ENTER: UP FROM THE HELM AND DOWN THE GANGWAY'), X, Y, AMBER);
       text(ctx, 'ONTO THE CONCOURSE: THE CONTRACTS OFFICE, THE', X, Y + 16, DIM);
       text(ctx, 'OUTFITTER, THE MARKET, THE BAR AND THE LOUNGE.', X, Y + 24, DIM);
       text(ctx, 'THE GANGWAY AT THE PAD GATE BRINGS YOU BACK.', X, Y + 40, DIM);
     }
   } else if (tab === 'LAUNCH') {
-    text(ctx, port.kind === 'station' ? 'ENTER LAUNCH: UP OFF THE PAD, OUT THROUGH THE SLOT' : 'ENTER LAUNCH: LIFT OFF THE PAD', X, Y, AMBER);
+    text(ctx, sep(port.kind === 'station' ? 'ENTER LAUNCH: UP OFF THE PAD, OUT THROUGH THE SLOT' : 'ENTER LAUNCH: LIFT OFF THE PAD'), X, Y, AMBER);
   }
   if (svc.note) { const s = svc.note.toUpperCase(), w = textWidth(s); rect(ctx, [0, 0, 0], W / 2 - w / 2 - 3, H - 11, w + 6, 9, 0.8); text(ctx, s, W / 2 - w / 2, H - 9, WHITE); }
   else text(ctx, 'UP/DOWN  RIGHT/ENTER  LEFT BACK  ESC CLOSE', 4, H - 8, DIM);
@@ -1013,7 +1013,7 @@ export function drawOptions(ctx, o) {
     return box;
   });
   const note = o.sel === 11 || o.sel === 12 ? 'THE CHASE CAMERA IN FREE LOOK: ITS OWN WAY ROUND' : o.sel === 14 ? (o.versionNote || 'THE LATEST COMMIT ON GITHUB') : o.sel === 13 ? 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' : o.sel === 1 ? (o.screen === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : o.screen === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT') : o.sel === 10 ? 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY' : o.sel === 8 || o.sel === 9 ? 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM' : o.sel === 7 ? 'THE SHIP\'S YAW: THE STICK AND THE MOUSE' : o.sel === 4 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 3 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 2 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
-  text(ctx, note, x + 8, y + h - 9, DIM);
+  text(ctx, sep(note), x + 8, y + h - 9, DIM);
   return boxes;
 }
 

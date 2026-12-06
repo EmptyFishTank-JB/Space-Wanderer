@@ -177,5 +177,8 @@ export function pixelEllipseFill(ctx, c, cx, cy, rx, ry, a = 1) {
   for (let y = -Math.round(ry); y <= Math.round(ry); y++) { const k = y / ry, w = Math.round(rx * Math.sqrt(Math.max(0, 1 - k * k))); ctx.fillRect(cx - w, cy + y, 2 * w + 1, 1); }
 }
 /** A line of hints with its items set apart: where two spaces ran them together, a dot between. */
-export const sep = (str) => String(str).replace(/ {2,}/g, ' · ');
+let hintFn = null;
+/** A pass over every hint line before it's drawn (controls.js's: with a controller connected, keys named as its buttons). */
+export const setHintFn = (f) => { hintFn = f; };
+export const sep = (str) => (hintFn ? hintFn(String(str)) : String(str)).replace(/ {2,}/g, ' · ');
 export const textWidth = (str) => { let n = 0; for (const ch of String(str)) n += glyphW(ch); return n - 1; };
