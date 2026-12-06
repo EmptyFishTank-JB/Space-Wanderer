@@ -1,10 +1,13 @@
 // The octagon bastion: a fortified ground port for worlds whose fauna would tear an open settlement apart (methane
-// worlds, first). An octagonal industrial barrier wall some 300 m across, buttressed at its corners, a turret on each
-// corner scanning for anything coming at it. From the top of each side an energy shield rises in three facets,
-// curving inward to an upper octagon frame 150 m up; in that frame a mechanical iris, eight armored petals that draw
-// back into it to let a ship down through. From four of the frame's corners, evenly round it, pillars climb inward to
-// a watch tower, its windows lit and a beacon on its mast. Inside, on the ground: the landing pad and the tanks of the
-// works that keep it going.
+// worlds, first). An octagonal industrial barrier wall, buttressed at its corners, a turret on each corner scanning for
+// anything coming at it. From the top of each side an energy shield rises in facets, curving inward to an upper
+// octagon frame; in that frame a mechanical iris, eight armored petals that draw back into it to let a ship down
+// through. From four of the frame's corners, evenly round it, pillars climb inward to a watch tower, its windows lit
+// and a beacon on its mast. Two sizes:
+// - the military base: the wall 2 km across, the shield a broad dome over all of it, the iris 520 m up; inside, a
+//   base: the main pad under the iris, a ring of pads, hangars, barracks, a command block, tank farms, a comms mast,
+//   the roads between;
+// - the outpost: a single bulb 300 m across, the iris 150 m up, one pad and the tanks of its works.
 //
 // The model only, in its own frame (m: x and y across the ground, z up, the middle of the pad at the origin);
 // placing it on a world, the landing through the iris and the turrets' fire are to come (docs/TODO.md). Pure: no DOM.
@@ -12,14 +15,26 @@ import { v3 } from './world3d.js';
 import { pack } from '../walk/raster.js';
 import { hash } from '../render/gfx.js';
 
-/** Its dimensions (m). */
-export const BASTION = {
-  wallR: 150, wallH: 30, wallT: 6, // the barrier wall: its corners' radius, its height, its thickness
-  frameR: 92, frameZ: 150, frameW: 9, frameH: 7, // the upper frame: its corners' radius, its height, its beams
-  towerZ: 236, towerR: 15, // the watch tower: the floor of its cabin, its radius
-  padR: 58, // the landing pad, under the iris
+/**
+ * The two sizes (m): the barrier wall (its corners' radius, height, thickness; its panels, stripes and ribs along a
+ * side); the corner towers (radius, how far over the wall) and their turrets' scale; the shield's facets (rings: radius
+ * and height, from the wall's top in to the frame); the upper frame (its corners' radius, height, beams); the watch
+ * tower (its cabin's floor, its radius); the pad under the iris; the shield texel (m).
+ */
+export const BASTION_KINDS = {
+  outpost: {
+    id: 'outpost', wallR: 150, wallH: 30, wallT: 6, panels: 6, stripes: 14, lamps: 3, cornerR: 13, cornerUp: 10, turret: 1.5,
+    rings: (Ri, H, F) => [[Ri + 1, H + 1], [Ri - 6, H + 52], [F.frameR + 26, H + 98], [F.frameR + 1, F.frameZ]],
+    frameR: 92, frameZ: 150, frameW: 9, frameH: 7, towerZ: 236, towerR: 15, beam: 2.4, padR: 58, texM: 1.4,
+  },
+  base: {
+    id: 'base', wallR: 1000, wallH: 45, wallT: 12, panels: 16, stripes: 40, lamps: 8, cornerR: 34, cornerUp: 18, turret: 3.8,
+    rings: (Ri, H, F) => [[Ri + 1, H + 1], [Ri * 0.955, H + 170], [Ri * 0.76, H + 330], [Ri * 0.48, H + 440], [F.frameR + 1, F.frameZ]],
+    frameR: 220, frameZ: 520, frameW: 18, frameH: 12, towerZ: 760, towerR: 32, beam: 7, padR: 150, texM: 5,
+  },
 };
-const B = BASTION;
+/** The outpost's dimensions (the size bastionMesh draws unless told otherwise). */
+export const BASTION = BASTION_KINDS.outpost;
 const WALL = [80, 83, 90], WALL_DARK = [62, 65, 72], RUST = [116, 76, 50], STRIPE_Y = [226, 182, 46], STRIPE_K = [34, 34, 38];
 const STEEL = [104, 108, 116], STEEL_DARK = [72, 76, 84], PAD = [52, 55, 61], PAD_MARK = [230, 190, 60];
 const SHIELD_EDGE = [120, 235, 255], WINDOW = [255, 205, 130];
@@ -80,33 +95,35 @@ const cache = new Map();
  * The bastion (faces as models.js's: { pts, n, c, kind, tag, fine, spin }), its iris open by doorK (0 shut, 1 open).
  * The shield's faces are kind 'shield' (render.js draws them through their lattice, glowing, from either side).
  */
-export function bastionMesh(doorK = 0) {
-  const dk = Math.round(Math.max(0, Math.min(1, doorK)) * 8) / 8;
-  if (cache.has(dk)) return cache.get(dk);
-  const out = [], Ro = B.wallR, Ri = B.wallR - B.wallT, H = B.wallH;
+export function bastionMesh(doorK = 0, size = 'outpost') {
+  const B = BASTION_KINDS[size] || BASTION, dk = Math.round(Math.max(0, Math.min(1, doorK)) * 8) / 8, key = `${B.id}:${dk}`;
+  if (cache.has(key)) return cache.get(key);
+  const out = [], Ro = B.wallR, Ri = B.wallR - B.wallT, H = B.wallH, sc = B.towerR / 15; // (sc: the tower's and the lights' scale)
   // ── the barrier wall: each side its outer face (rust panels between steel), inner face, top; a band of hazard
   // stripes under its top outside; ribs down its outer face; amber lamps along its top ──
   for (let k = 0; k < 8; k++) {
     const k1 = k + 1, mid = ang(k + 0.5), outDir = [Math.cos(mid), Math.sin(mid), 0];
     const o0 = at(Ro, k, 0), o1 = at(Ro, k1, 0), i0 = at(Ri, k, 0), i1 = at(Ri, k1, 0), up = (p, z) => [p[0], p[1], z];
     // (the outer face in three bands: a plinth, the panels, the stripe band and a coping)
-    face(out, [o0, o1, up(o1, 6), up(o0, 6)], outDir, WALL_DARK);
-    for (let j = 0; j < 6; j++) { const a = lerp(o0, o1, j / 6), b = lerp(o0, o1, (j + 1) / 6); face(out, [up(a, 6), up(b, 6), up(b, H - 5), up(a, H - 5)], outDir, j % 2 ? RUST : WALL); }
-    for (let j = 0; j < 14; j++) { const a = lerp(o0, o1, j / 14), b = lerp(o0, o1, (j + 1) / 14); face(out, [up(a, H - 5), up(b, H - 5), up(b, H - 2), up(a, H - 2)], outDir, j % 2 ? STRIPE_K : STRIPE_Y); }
-    face(out, [up(o0, H - 2), up(o1, H - 2), up(o1, H), up(o0, H)], outDir, WALL_DARK);
+    const P = B.panels, S = B.stripes, b0 = H * 0.2, s0 = H - H / 6, s1 = H - H / 15;
+    face(out, [o0, o1, up(o1, b0), up(o0, b0)], outDir, WALL_DARK);
+    for (let j = 0; j < P; j++) { const a = lerp(o0, o1, j / P), b = lerp(o0, o1, (j + 1) / P); face(out, [up(a, b0), up(b, b0), up(b, s0), up(a, s0)], outDir, j % 2 ? RUST : WALL); }
+    for (let j = 0; j < S; j++) { const a = lerp(o0, o1, j / S), b = lerp(o0, o1, (j + 1) / S); face(out, [up(a, s0), up(b, s0), up(b, s1), up(a, s1)], outDir, j % 2 ? STRIPE_K : STRIPE_Y); }
+    face(out, [up(o0, s1), up(o1, s1), up(o1, H), up(o0, H)], outDir, WALL_DARK);
     face(out, [i1, i0, up(i0, H), up(i1, H)], v3.mul(outDir, -1), WALL);
     face(out, [up(o0, H), up(o1, H), up(i1, H), up(i0, H)], [0, 0, 1], WALL_DARK);
     // ribs: buttress plates standing out from the panels
-    for (let j = 1; j < 6; j++) { const p = lerp(o0, o1, j / 6); box(out, p[0] + outDir[0] * 1, p[1] + outDir[1] * 1, mid, 1.2, 1.5, 0, H - 4, STEEL_DARK, { fine: true }); }
+    const rib = B.wallT / 5;
+    for (let j = 1; j < P; j++) { const p = lerp(o0, o1, j / P); box(out, p[0] + outDir[0] * rib, p[1] + outDir[1] * rib, mid, rib * 1.2, rib * 1.5, 0, s0 + 1, STEEL_DARK, { fine: true }); }
     // lamps along its top, inside and out
-    for (let j = 1; j < 4; j++) { const p = lerp(at(Ro + 0.2, k, H - 3.5), at(Ro + 0.2, k1, H - 3.5), j / 4); const s = 0.9, t = [-Math.sin(mid), Math.cos(mid), 0]; out.push({ pts: [v3.add(p, v3.mul(t, -s)), v3.add(p, [0, 0, s]), v3.add(p, v3.mul(t, s)), v3.add(p, [0, 0, -s])], n: null, c: [255, 190, 90], kind: 'lamp', fine: true }); }
+    for (let j = 1; j <= B.lamps; j++) { const p = lerp(at(Ro + 0.2, k, (s0 + s1) / 2), at(Ro + 0.2, k1, (s0 + s1) / 2), j / (B.lamps + 1)); const s = 0.9 * sc, t = [-Math.sin(mid), Math.cos(mid), 0]; out.push({ pts: [v3.add(p, v3.mul(t, -s)), v3.add(p, [0, 0, s]), v3.add(p, v3.mul(t, s)), v3.add(p, [0, 0, -s])], n: null, c: [255, 190, 90], kind: 'lamp', fine: true }); }
   }
   // ── the corners: a buttress tower each, and a turret on it, scanning ──
   for (let k = 0; k < 8; k++) {
-    const c = at(Ro - 1, k, 0), a = ang(k), tz = H + 10, T = 1.5; // (T: the turret's scale)
-    prism(out, c[0], c[1], 13, 8, 0, tz, WALL_DARK);
+    const c = at(Ro - 1, k, 0), a = ang(k), tz = H + B.cornerUp, T = B.turret, cr = B.cornerR; // (T: the turret's scale)
+    prism(out, c[0], c[1], cr, 8, 0, tz, WALL_DARK);
     // a stripe round its crown
-    prism(out, c[0], c[1], 13.2, 8, tz - 4, tz - 1.5, STRIPE_Y, {}, false);
+    prism(out, c[0], c[1], cr * 1.015, 8, tz - cr * 0.3, tz - cr * 0.12, STRIPE_Y, {}, false);
     // the turret: a ring, a head, twin barrels out over the ground; all of it turning on its ring
     const spin = { c: [c[0], c[1], 0], ax: [0, 0, 1], w: (k % 2 ? 0.22 : -0.17) * (1 + (k % 3) * 0.15) };
     prism(out, c[0], c[1], 5 * T, 8, tz, tz + 2.5 * T, STEEL_DARK, { spin });
@@ -116,17 +133,17 @@ export function bastionMesh(doorK = 0) {
       beam(out, from, to, 0.55 * T, STEEL_DARK, { spin });
     }
     const eye = [c[0] + Math.cos(a) * 4.6 * T, c[1] + Math.sin(a) * 4.6 * T, tz + 5.4 * T];
-    out.push({ pts: [eye, [eye[0] - Math.sin(a) * 1.2, eye[1] + Math.cos(a) * 1.2, eye[2]], [eye[0], eye[1], eye[2] + 1]], n: null, c: [255, 60, 40], kind: 'lamp', tag: 'beacon', spin });
+    out.push({ pts: [eye, [eye[0] - Math.sin(a) * 0.8 * T, eye[1] + Math.cos(a) * 0.8 * T, eye[2]], [eye[0], eye[1], eye[2] + 0.7 * T]], n: null, c: [255, 60, 40], kind: 'lamp', tag: 'beacon', spin });
   }
-  // ── the shield: from the top of each side, three facets curving in to the frame; glowing seams at its corners ──
-  const tex = shieldTexture(), rings = [[Ri + 1, H + 1], [Ri - 6, H + 52], [B.frameR + 26, H + 98], [B.frameR + 1, B.frameZ]];
-  for (let k = 0; k < 8; k++) for (let i = 0; i < 3; i++) {
+  // ── the shield: from the top of each side, facets curving in to the frame; glowing seams at its corners ──
+  const tex = shieldTexture(), rings = B.rings(Ri, H, B);
+  for (let k = 0; k < 8; k++) for (let i = 0; i + 1 < rings.length; i++) {
     const [r0, z0] = rings[i], [r1, z1] = rings[i + 1], a0 = at(r0, k, z0), b0 = at(r0, k + 1, z0), a1 = at(r1, k, z1), b1 = at(r1, k + 1, z1);
-    const TX = 1.4, L0 = v3.len(v3.sub(b0, a0)) / TX, L1 = v3.len(v3.sub(b1, a1)) / TX, sl = v3.len(v3.sub(a1, a0)) / TX, v0 = i * 26;
-    // (texels: 1.4 m each, so the hexagons are some twenty meters across; each side's own tiling)
+    const TX = B.texM, L0 = v3.len(v3.sub(b0, a0)) / TX, L1 = v3.len(v3.sub(b1, a1)) / TX, sl = v3.len(v3.sub(a1, a0)) / TX, v0 = i * 26;
+    // (texels a meter and a half each, the hexagons some twenty meters across; at the base's size, twice that)
     out.push({ pts: [a0, b0, b1, a1], uv: [[0, v0], [L0, v0], [(L0 + L1) / 2, v0 + sl], [(L0 - L1) / 2, v0 + sl]], n: null, c: SHIELD_EDGE, kind: 'shield', tex });
     // the seam up its corner, glowing
-    const s0 = at(r0, k, z0), s1 = at(r1, k, z1), tg = [-Math.sin(ang(k)) * 0.7, Math.cos(ang(k)) * 0.7, 0];
+    const s0 = at(r0, k, z0), s1 = at(r1, k, z1), tg = [-Math.sin(ang(k)) * 0.7 * sc, Math.cos(ang(k)) * 0.7 * sc, 0];
     out.push({ pts: [v3.sub(s0, tg), v3.add(s0, tg), v3.add(s1, tg), v3.sub(s1, tg)], n: null, c: SHIELD_EDGE, kind: 'lamp', tag: 'glow', i: k * 0.6 + i });
   }
   // ── the upper frame: eight beams round the iris ──
@@ -140,7 +157,8 @@ export function bastionMesh(doorK = 0) {
     face(out, [o1, o0, i0, i1], [0, 0, -1], STEEL_DARK);
     // landing lights round the iris, pointing the way in
     const lp = lerp(at(Fi - 0.3, k, Fz + Fh * 0.5), at(Fi - 0.3, k + 1, Fz + Fh * 0.5), 0.5);
-    out.push({ pts: [v3.add(lp, [0, 0, 1.2]), v3.add(lp, [Math.sin(mid) * 1.2, -Math.cos(mid) * 1.2, 0]), v3.add(lp, [0, 0, -1.2]), v3.add(lp, [-Math.sin(mid) * 1.2, Math.cos(mid) * 1.2, 0])], n: null, c: [120, 230, 255], kind: 'lamp', tag: 'nav' });
+    const g = 1.2 * sc;
+    out.push({ pts: [v3.add(lp, [0, 0, g]), v3.add(lp, [Math.sin(mid) * g, -Math.cos(mid) * g, 0]), v3.add(lp, [0, 0, -g]), v3.add(lp, [-Math.sin(mid) * g, Math.cos(mid) * g, 0])], n: null, c: [120, 230, 255], kind: 'lamp', tag: 'nav' });
   }
   // ── the iris: eight armored petals, each from a side of the frame to the middle; drawn back into the frame as it
   // opens, turning a little as they go ──
@@ -158,39 +176,129 @@ export function bastionMesh(doorK = 0) {
   const Tz = B.towerZ, Tr = B.towerR, tops = [];
   for (const k of [0, 2, 4, 6]) {
     const foot = at(Rf - B.frameW / 2, k, Fz + Fh), top = at(Tr - 1, k, Tz);
-    beam(out, foot, top, 2.4, STEEL_DARK);
+    beam(out, foot, top, B.beam, STEEL_DARK);
     tops.push(lerp(foot, top, 0.5));
   }
-  for (let i = 0; i < 4; i++) beam(out, tops[i], tops[(i + 1) % 4], 1.2, STEEL, { fine: true });
+  for (let i = 0; i < 4; i++) beam(out, tops[i], tops[(i + 1) % 4], B.beam / 2, STEEL, { fine: true });
   // ── the watch tower: a deck, a band of lit windows, a roof, a mast and its beacon ──
-  prism(out, 0, 0, Tr, 8, Tz - 4, Tz + 4, WALL_DARK);
+  prism(out, 0, 0, Tr, 8, Tz - 4 * sc, Tz + 4 * sc, WALL_DARK);
   for (let k = 0; k < 8; k++) {
     // windows: each side a lit pane between posts
-    const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2, R = Tr - 0.6, P = (a, z) => [Math.cos(a) * R, Math.sin(a) * R, z];
+    const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2, R = Tr - 0.6 * sc, P = (a, z) => [Math.cos(a) * R, Math.sin(a) * R, z];
     const mid = (a0 + a1) / 2, d = [Math.cos(mid), Math.sin(mid), 0];
-    face(out, [P(a0 + 0.06, Tz + 4), P(a1 - 0.06, Tz + 4), P(a1 - 0.06, Tz + 10), P(a0 + 0.06, Tz + 10)], d, WINDOW, { kind: 'lamp' });
-    face(out, [P(a1 - 0.06, Tz + 4), P(a1 + 0.06, Tz + 4), P(a1 + 0.06, Tz + 10), P(a1 - 0.06, Tz + 10)], d, STEEL_DARK);
+    face(out, [P(a0 + 0.06, Tz + 4 * sc), P(a1 - 0.06, Tz + 4 * sc), P(a1 - 0.06, Tz + 10 * sc), P(a0 + 0.06, Tz + 10 * sc)], d, WINDOW, { kind: 'lamp' });
+    face(out, [P(a1 - 0.06, Tz + 4 * sc), P(a1 + 0.06, Tz + 4 * sc), P(a1 + 0.06, Tz + 10 * sc), P(a1 - 0.06, Tz + 10 * sc)], d, STEEL_DARK);
   }
-  prism(out, 0, 0, Tr + 1.5, 8, Tz + 10, Tz + 12, STEEL);
-  for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2, R = Tr + 1.5; face(out, [[Math.cos(a0) * R, Math.sin(a0) * R, Tz + 12], [Math.cos(a1) * R, Math.sin(a1) * R, Tz + 12], [0, 0, Tz + 20]], [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 0.6], WALL_DARK); }
-  box(out, 0, 0, 0, 0.6, 0.6, Tz + 20, Tz + 40, STEEL);
-  out.push({ pts: [[-1.2, 0, Tz + 41], [0, 1.2, Tz + 40], [1.2, 0, Tz + 41], [0, -1.2, Tz + 42]], n: null, c: [255, 50, 40], kind: 'lamp', tag: 'beacon' });
+  prism(out, 0, 0, Tr + 1.5 * sc, 8, Tz + 10 * sc, Tz + 12 * sc, STEEL);
+  for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2, R = Tr + 1.5 * sc; face(out, [[Math.cos(a0) * R, Math.sin(a0) * R, Tz + 12 * sc], [Math.cos(a1) * R, Math.sin(a1) * R, Tz + 12 * sc], [0, 0, Tz + 20 * sc]], [Math.cos((a0 + a1) / 2), Math.sin((a0 + a1) / 2), 0.6], WALL_DARK); }
+  box(out, 0, 0, 0, 0.6 * sc, 0.6 * sc, Tz + 20 * sc, Tz + 40 * sc, STEEL);
+  out.push({ pts: [[-1.2 * sc, 0, Tz + 41 * sc], [0, 1.2 * sc, Tz + 40 * sc], [1.2 * sc, 0, Tz + 41 * sc], [0, -1.2 * sc, Tz + 42 * sc]], n: null, c: [255, 50, 40], kind: 'lamp', tag: 'beacon' });
   // its floor, from under it
-  face(out, Array.from({ length: 8 }, (_, i) => [Math.cos((i / 8) * Math.PI * 2) * Tr, Math.sin((i / 8) * Math.PI * 2) * Tr, Tz - 4]), [0, 0, -1], STEEL_DARK);
+  face(out, Array.from({ length: 8 }, (_, i) => [Math.cos((i / 8) * Math.PI * 2) * Tr, Math.sin((i / 8) * Math.PI * 2) * Tr, Tz - 4 * sc]), [0, 0, -1], STEEL_DARK);
   // ── inside, on the ground: the pad under the iris, its ring and its lights; the works' tanks round the wall ──
   face(out, Array.from({ length: 8 }, (_, i) => at(B.padR, i, 0.3)), [0, 0, 1], PAD);
   for (let k = 0; k < 8; k++) {
-    const a0 = at(B.padR - 6, k, 0.4), a1 = at(B.padR - 6, k + 1, 0.4), b0 = at(B.padR - 9, k, 0.4), b1 = at(B.padR - 9, k + 1, 0.4);
+    const a0 = at(B.padR * 0.9, k, 0.4), a1 = at(B.padR * 0.9, k + 1, 0.4), b0 = at(B.padR * 0.85, k, 0.4), b1 = at(B.padR * 0.85, k + 1, 0.4);
     face(out, [a0, a1, b1, b0], [0, 0, 1], PAD_MARK);
-    const L = at(B.padR - 1, k, 0.6);
-    out.push({ pts: [[L[0] - 0.9, L[1], 0.6], [L[0], L[1] + 0.9, 0.6], [L[0] + 0.9, L[1], 0.6], [L[0], L[1] - 0.9, 0.6]], n: null, c: [120, 230, 255], kind: 'lamp', tag: 'nav', fine: true });
+    const L = at(B.padR - 1, k, 0.6), g = 0.9 * sc;
+    out.push({ pts: [[L[0] - g, L[1], 0.6], [L[0], L[1] + g, 0.6], [L[0] + g, L[1], 0.6], [L[0], L[1] - g, 0.6]], n: null, c: [120, 230, 255], kind: 'lamp', tag: 'nav', fine: true });
   }
+  if (B.id === 'base') baseWorks(out, B, Ri);
+  else {
   for (let k = 0; k < 8; k++) {
     // round each side's inner face: two tanks and a pump house
     const a = ang(k + 0.5), r = Ri - 22, x = Math.cos(a) * r, y = Math.sin(a) * r, t = [-Math.sin(a), Math.cos(a)];
     for (const s of [-1, 1]) prism(out, x + t[0] * s * 20, y + t[1] * s * 20, 8, 8, 0, 18 + (k % 3) * 4, k % 2 ? [150, 132, 96] : [124, 128, 134], { fine: true });
     box(out, x, y, a, 6, 9, 0, 9, WALL, { fine: true });
   }
-  cache.set(dk, out);
+  }
+  cache.set(key, out);
   return out;
+}
+
+const ROAD = [46, 48, 53], APRON = [92, 88, 82], HANGAR = [96, 100, 108], HANGAR_DOOR = [132, 136, 142];
+/** An octagonal pad on the ground: its plate, a ring of hazard yellow, lights round it. */
+function pad(out, x, y, r) {
+  const P = (rr, k, z) => [x + Math.cos(ang(k)) * rr, y + Math.sin(ang(k)) * rr, z];
+  face(out, Array.from({ length: 8 }, (_, k) => P(r, k, 0.35)), [0, 0, 1], PAD);
+  for (let k = 0; k < 8; k++) {
+    face(out, [P(r * 0.9, k, 0.45), P(r * 0.9, k + 1, 0.45), P(r * 0.84, k + 1, 0.45), P(r * 0.84, k, 0.45)], [0, 0, 1], PAD_MARK, { fine: true });
+    const L = P(r + 1, k, 0.7), g = 1.4;
+    out.push({ pts: [[L[0] - g, L[1], 0.7], [L[0], L[1] + g, 0.7], [L[0] + g, L[1], 0.7], [L[0], L[1] - g, 0.7]], n: null, c: [120, 230, 255], kind: 'lamp', tag: 'nav', fine: true });
+  }
+}
+/** A strip of road on the ground from a to b (x, y), w wide. */
+function road(out, a, b, w) {
+  const d = v3.norm([b[0] - a[0], b[1] - a[1], 0]), s = [-d[1] * w / 2, d[0] * w / 2, 0], A = [a[0], a[1], 0.2], Bp = [b[0], b[1], 0.2];
+  face(out, [v3.sub(A, s), v3.add(A, s), v3.add(Bp, s), v3.sub(Bp, s)], [0, 0, 1], ROAD);
+}
+/**
+ * The military base inside the wall: the main pad under the iris, roads out from it to a ring road, a ring of pads
+ * beyond, hangars facing in to the main pad, a command block with its lit windows and mast, barracks in rows along
+ * the wall, tank farms in the corners, a comms mast and its dish.
+ */
+function baseWorks(out, B, Ri) {
+  const sec = (k, r) => [Math.cos(ang(k + 0.5)) * r, Math.sin(ang(k + 0.5)) * r], cor = (k, r) => [Math.cos(ang(k)) * r, Math.sin(ang(k)) * r];
+  // the apron: the whole floor inside the wall paved
+  face(out, Array.from({ length: 8 }, (_, k) => [...cor(k, Ri - 1), 0.1]), [0, 0, 1], APRON);
+  // the roads: a ring road, spokes from the main pad out to it and on to the ring of pads
+  for (let k = 0; k < 8; k++) {
+    road(out, cor(k, 440), cor(k + 1, 440), 22);
+    road(out, sec(k, B.padR + 4), sec(k, 430), 16);
+    road(out, cor(k, 450), cor(k, 560), 14);
+  }
+  // the pads: the main one under the iris, eight more on a ring
+  pad(out, 0, 0, B.padR);
+  for (let k = 0; k < 8; k++) { const [x, y] = cor(k, 620); pad(out, x, y, 44); }
+  // hangars, between the spokes, their doors toward the middle
+  for (let k = 0; k < 8; k++) {
+    if (k === 0 || k === 4) continue; // (the command block and the comms mast have those)
+    const a = ang(k + 0.5), [x, y] = sec(k, 300), ca = Math.cos(a), sa = Math.sin(a);
+    box(out, x, y, a + Math.PI / 2, 45, 32, 0, 26, HANGAR);
+    // its roof: a low ridge along it
+    const P = (u, v, z) => [x + u * -sa + v * ca, y + u * ca + v * sa, z];
+    face(out, [P(-45, -32, 26), P(45, -32, 26), P(45, 0, 36), P(-45, 0, 36)], [-ca, -sa, 1], STEEL_DARK);
+    face(out, [P(45, 32, 26), P(-45, 32, 26), P(-45, 0, 36), P(45, 0, 36)], [ca, sa, 1], STEEL);
+    // its great door, toward the main pad, and a hazard stripe over it
+    face(out, [P(-36, -32.4, 0), P(36, -32.4, 0), P(36, -32.4, 22), P(-36, -32.4, 22)], [-ca, -sa, 0], HANGAR_DOOR, { fine: true });
+    face(out, [P(-36, -32.6, 22), P(36, -32.6, 22), P(36, -32.6, 24), P(-36, -32.6, 24)], [-ca, -sa, 0], STRIPE_Y, { fine: true });
+  }
+  // warehouses either side of each outer pad, and the base's vehicles parked by each hangar
+  for (let k = 0; k < 8; k++) {
+    const a = ang(k), ca = Math.cos(a), sa = Math.sin(a);
+    for (const s of [-1, 1]) { const r = 620, t = s * 95; box(out, ca * r - sa * t, sa * r + ca * t, a, 22, 34, 0, 18, k % 2 ? WALL : WALL_DARK, { fine: true }); }
+    if (k === 0 || k === 4) continue;
+    const b = ang(k + 0.5);
+    for (let j = 0; j < 6; j++) { const r = 245 - (j % 2) * 9, t = -25 + Math.floor(j / 2) * 25, x = Math.cos(b) * r - Math.sin(b) * t, y = Math.sin(b) * r + Math.cos(b) * t; box(out, x, y, b, 3, 7, 0, 3.5, j % 3 ? [120, 116, 84] : [84, 92, 78], { fine: true }); }
+  }
+  // radar domes, on two of the corners' sides
+  for (const k of [2, 6]) { const [x, y] = sec(k, 760); prism(out, x, y, 22, 12, 0, 12, WALL_DARK); prism(out, x, y, 16, 12, 12, 22, [214, 216, 218]); prism(out, x, y, 9, 12, 22, 28, [214, 216, 218]); }
+  // the command block: a tall slab, bands of lit windows, a mast on its roof
+  { const a = ang(0.5), [x, y] = sec(0, 290);
+    box(out, x, y, a, 30, 30, 0, 64, WALL);
+    for (const z of [18, 34, 50]) box(out, x, y, a, 30.4, 30.4, z, z + 4, WINDOW, { kind: 'lamp', fine: true });
+    box(out, x, y, 0, 1.5, 1.5, 64, 110, STEEL);
+    out.push({ pts: [[x - 2.5, y, 111], [x, y + 2.5, 110], [x + 2.5, y, 111], [x, y - 2.5, 112]], n: null, c: [255, 50, 40], kind: 'lamp', tag: 'beacon' }); }
+  // the comms mast and its dish
+  { const [x, y] = sec(4, 290);
+    beam(out, [x, y, 0], [x, y, 150], 3, STEEL_DARK);
+    for (let k = 0; k < 8; k++) { const a0 = (k / 8) * Math.PI * 2, a1 = ((k + 1) / 8) * Math.PI * 2; out.push({ pts: [[x, y + 6, 140], [x + Math.cos(a0) * 22, y + 14, 140 + Math.sin(a0) * 22], [x + Math.cos(a1) * 22, y + 14, 140 + Math.sin(a1) * 22]], n: null, c: [190, 194, 200], kind: 'ext' }); }
+    out.push({ pts: [[x - 2, y, 152], [x, y + 2, 151], [x + 2, y, 152], [x, y - 2, 153]], n: null, c: [255, 50, 40], kind: 'lamp', tag: 'beacon' }); }
+  // barracks: rows of long blocks inside each side of the wall, their windows lit
+  for (let k = 0; k < 8; k++) {
+    const a = ang(k + 0.5);
+    for (let row = 0; row < 2; row++) for (let j = -2; j <= 2; j++) {
+      const r = Ri - 110 - row * 46, t = j * 120, x = Math.cos(a) * r - Math.sin(a) * t, y = Math.sin(a) * r + Math.cos(a) * t;
+      box(out, x, y, a + Math.PI / 2, 46, 13, 0, 13, row ? WALL_DARK : WALL, { fine: true });
+      box(out, x, y, a + Math.PI / 2, 46.3, 13.3, 7, 9, WINDOW, { kind: 'lamp', fine: true });
+    }
+  }
+  // tank farms in the corners: methane and fuel, a cluster of six each
+  for (let k = 0; k < 8; k++) {
+    const [x0, y0] = cor(k, Ri - 120);
+    for (let j = 0; j < 6; j++) {
+      const a = (j / 6) * Math.PI * 2, x = x0 + Math.cos(a) * 34, y = y0 + Math.sin(a) * 34;
+      prism(out, x, y, 13, 8, 0, 26 + (j % 2) * 8, j % 3 === 0 ? [160, 140, 100] : [140, 144, 150], { fine: true });
+    }
+  }
 }

@@ -1,12 +1,12 @@
 // The Knockbell's shape (fauna.js has its life), from its sheet (docs/concepts/fauna/knockbell-sheet.webp). Pure: no DOM.
 import { v3, FLAP_FRAMES, faceOut, ringAt, meshCache } from './shape.js';
 
-const VANE = [90, 72, 160], VANE_RIB = [122, 100, 190], GILL = [62, 46, 104], GILL_RIB = [100, 76, 146], CILIA = [232, 140, 70];
+const VANE = [80, 64, 148], VANE_RIB = [118, 98, 186], GILL = [42, 32, 76], GILL_RIB = [70, 54, 110], CILIA = [232, 140, 70];
 const STEM = [212, 122, 66], STEM_DARK = [160, 86, 46], CROWN = [196, 116, 66], TINE = [238, 222, 188];
-const WEIGHT = [192, 90, 50], PIT = [118, 50, 30], RUST = [226, 138, 80], GLOW = [110, 255, 150];
+const WEIGHT = [224, 108, 60], PIT = [128, 54, 32], RUST = [244, 162, 106], GLOW = [110, 255, 150];
 // the tiers, crown down: the node's height on the stem, the vanes' reach open, their middle's and rim's radius shut (m),
 // and how many vanes
-const TIERS = [[1.14, 1.06, 0.34, 0.4, 7], [0.61, 1.12, 0.37, 0.42, 7], [0.08, 1.04, 0.38, 0.37, 7], [-0.4, 0.93, 0.33, 0.26, 7], [-0.82, 0.72, 0.23, 0.1, 6], [-1.08, 0.26, 0.1, 0.05, 5]];
+const TIERS = [[1.14, 1.06, 0.34, 0.4, 7], [0.61, 1.12, 0.37, 0.36, 7], [0.08, 1.04, 0.38, 0.26, 7], [-0.38, 0.93, 0.33, 0.12, 7], [-0.8, 0.72, 0.23, 0.02, 6], [-1.14, 0.26, 0.1, 0.05, 5]];
 const STEM_R = 0.06, HUB = 0.29, STEM_TOP = 1.46, STEM_FOOT = -1.38;
 /**
  * A Knockbell (m: z up through its crown), at a frame of its opening, not cyclic: 0 shut (diving), FLAP_FRAMES - 1
@@ -37,13 +37,13 @@ export function knockbellMesh(frame = 0) {
     const s = Math.max(0, Math.min(1, open * 1.25 - ti * 0.05)), u = s * s * (3 - 2 * s);
     const Lc = 0.97 * Math.sqrt(R * R - rc * rc);
     const root = [STEM_R, HUB];
-    const mid = swing([rm, HUB - 0.32 * Lc], [0.45 * R, HUB + 0.11], u);
-    const tip = swing([rc, HUB - Lc], [R, 0.2], u);
-    // (the vane's sides end short of its tip: a pointed scale shut, the rim near whole open)
-    const lam = 0.5 + 0.46 * u, edge = [mid[0] + (tip[0] - mid[0]) * lam, mid[1] + (tip[1] - mid[1]) * lam];
-    const h = Math.PI / P, a0 = ti * h, tilt = 0.03 * u, ta = ti * 2.4;
-    // (open, the dish is wavy, three or four slow waves round its rim, and tipped a little off level)
-    const wave = (a) => u * R * (0.045 * Math.sin(3 * a + ti * 1.3) + 0.02 * Math.sin(5 * a + ti * 2.1));
+    // shut, a pointed scale: its sides end halfway down, its tip standing a little off the tier below (a pinecone's
+    // ragged outline); open, a cap: nearly level in, then its rim curling down, each vane's tip lowest
+    const midS = [rm, HUB - 0.32 * Lc], tipS = [rc + 0.03, HUB - Lc], edgeS = [(midS[0] + tipS[0]) / 2, (midS[1] + tipS[1]) / 2];
+    const mid = swing(midS, [0.55 * R, HUB + 0.06], u), tip = swing(tipS, [R, HUB - 0.1], u), edge = swing(edgeS, [0.85 * R, HUB], u);
+    const h = Math.PI / P, a0 = ti * h, tilt = 0.05 * u, ta = ti * 2.4;
+    // (open, the cap is wavy, three slow waves round its rim and a ripple on them, and tipped a little off level)
+    const wave = (a) => u * Math.min(1, R) * (0.07 * Math.sin(3 * a + ti * 1.3) + 0.03 * Math.sin(5 * a + ti * 2.1));
     const at = (q, a, k = 0) => [q[0] * Math.cos(a), q[0] * Math.sin(a), z0 + q[1] + k * wave(a) + tilt * q[0] * Math.cos(a - ta)];
     for (let p = 0; p < P; p++) {
       const a = a0 + p * 2 * h, al = a - h, ar = a + h;
@@ -64,12 +64,12 @@ export function knockbellMesh(frame = 0) {
       }
       // the cilia: a copper fringe at the rim, strands hanging open, an edging along each scale's tip shut
       for (const [A, B] of [[rL, tC], [tC, rR]]) {
-        const w = 0.5 - 0.35 * u, m = v3.lerp(A, B, 0.5), o = v3.norm([m[0], m[1], 0]), dl = 0.07 + 0.05 * u;
-        out.push({ pts: [v3.lerp(A, B, 0.5 - w), v3.lerp(A, B, 0.5 + w), [m[0] + o[0] * 0.03, m[1] + o[1] * 0.03, m[2] - dl]], n: null, c: CILIA, kind: 'ext', fine: true });
+        const w = 0.5 - 0.43 * u, m = v3.lerp(A, B, 0.5), o = v3.norm([m[0], m[1], 0]), dl = (0.07 + 0.15 * u) * Math.min(1, R), ds = 0.03 + 0.03 * u;
+        out.push({ pts: [v3.lerp(A, B, 0.5 - w), v3.lerp(A, B, 0.5 + w), [m[0] + o[0] * ds, m[1] + o[1] * ds, m[2] - dl]], n: null, c: CILIA, kind: 'ext', fine: true });
       }
       // shut, the node's glow showing in the notch between this scale's tip and the next (every other seam)
       if (u < 0.5 && ti < TIERS.length - 1 && (p + ti) % 2 === 0) {
-        const f = 0.5 * (1 - u / 0.5);
+        const f = 0.4 * (1 - u / 0.5);
         out.push({ pts: [rR, v3.lerp(rR, tC, f), v3.lerp(rR, tN, f)], n: null, c: GLOW, kind: 'lamp', tag: 'glow', i: ti * 0.9 });
       }
     }
@@ -78,7 +78,7 @@ export function knockbellMesh(frame = 0) {
       const g = 3;
       for (let k = 0; k < g; k++) {
         const a = (k / g) * Math.PI * 2 + ti, b = ((k + 1) / g) * Math.PI * 2 + ti, r0 = 0.06, r1 = 0.13;
-        out.push({ pts: [[r1 * Math.cos(a), r1 * Math.sin(a), z0], [r1 * Math.cos(b), r1 * Math.sin(b), z0], [r0 * Math.cos(b), r0 * Math.sin(b), z0 - 0.14], [r0 * Math.cos(a), r0 * Math.sin(a), z0 - 0.14]], n: null, c: GLOW, kind: 'lamp', tag: 'glow', i: ti * 0.9 });
+        out.push({ pts: [[r1 * Math.cos(a), r1 * Math.sin(a), z0], [r1 * Math.cos(b), r1 * Math.sin(b), z0], [r0 * Math.cos(b), r0 * Math.sin(b), z0 - 0.09], [r0 * Math.cos(a), r0 * Math.sin(a), z0 - 0.09]], n: null, c: GLOW, kind: 'lamp', tag: 'glow', i: ti * 0.9 });
       }
     }
   });
@@ -100,12 +100,16 @@ export function knockbellMesh(frame = 0) {
     const d = v3.norm(v3.sub(B, A)), s1 = v3.mul(v3.norm(v3.cross(d, [0, 1, 0])), w / 2), s2 = [0, w / 2, 0];
     for (const s of [s1, s2]) out.push({ pts: [v3.sub(A, s), v3.add(A, s), v3.add(B, s), v3.sub(B, s)], n: null, c, kind: 'ext' });
   };
-  for (const [dx, lean, len] of [[0, 0, 0.26], [-1, 0.86, 0.28], [1, 0.86, 0.28]]) {
-    const base = [dx * 0.04, 0, 1.62], dir = v3.norm([dx * lean, 0, 1]), J = v3.add(base, v3.mul(dir, len));
-    const side = v3.norm(v3.cross(dir, [0, 1, 0])), fw = 0.05, pl = 0.14;
+  // (a trident: the middle tine straight up, the outer two leaning far out, and each ending in a tuning fork's U, its
+  // prongs standing up, the outer ones splayed a little)
+  for (const sg of [0, -1, 1]) {
+    const base = [sg * 0.05, 0, 1.6], J = sg ? [sg * 0.27, 0, 1.76] : [0, 0, 1.86], ax = v3.norm([sg * 0.25, 0, 1]);
+    const side = [ax[2], 0, -ax[0]], fw = sg ? 0.055 : 0.065, pl = sg ? 0.15 : 0.16;
     rod(base, J, 0.04, TINE);
-    rod(v3.add(J, v3.mul(side, -fw)), v3.add(J, v3.mul(side, fw)), 0.035, TINE);
-    for (const sg of [-1, 1]) { const P0 = v3.add(J, v3.mul(side, sg * fw)); rod(P0, v3.add(P0, v3.add(v3.mul(dir, pl), v3.mul(side, sg * 0.015))), 0.035, TINE); }
+    const A = v3.add(J, v3.mul(side, -fw)), B = v3.add(J, v3.mul(side, fw));
+    rod(v3.add(A, v3.mul(side, -0.017)), v3.add(B, v3.mul(side, 0.017)), 0.034, TINE);
+    rod(A, v3.add(A, v3.mul(ax, pl)), 0.034, TINE);
+    rod(B, v3.add(B, v3.mul(ax, pl)), 0.034, TINE);
   }
   // the ring at the stem's foot, a loop the weight hangs from
   const RC = [0, 0, STEM_FOOT - 0.06], M = 6;
@@ -114,13 +118,13 @@ export function knockbellMesh(frame = 0) {
     out.push({ pts: [P(a, 0.035), P(b, 0.035), P(b, 0.07), P(a, 0.07)], n: null, c: STEM_DARK, kind: 'ext' });
     out.push({ pts: [P(a, 0.07, -0.02), P(b, 0.07, -0.02), P(b, 0.07, 0.02), P(a, 0.07, 0.02)], n: null, c: STEM, kind: 'ext' });
   }
-  // the balance weight: a rust-red teardrop, pitted, hanging from the ring
-  const wz = STEM_FOOT - 0.12, prof = [[0.03, 0], [0.12, -0.07], [0.18, -0.2], [0.19, -0.34], [0.14, -0.48], [0.0, -0.58]], W = 7;
+  // the balance weight: a rust-red egg, narrow at the ring and fullest low down, pitted, hanging from the ring
+  const wz = STEM_FOOT - 0.12, prof = [[0.03, 0], [0.1, -0.07], [0.165, -0.22], [0.165, -0.39], [0.085, -0.52], [0.0, -0.58]], W = 7;
   const wring = (r, z) => Array.from({ length: W }, (_, k) => { const a = (k / W) * Math.PI * 2; return [Math.cos(a) * r, Math.sin(a) * r, wz + z]; });
   const WR = prof.map(([r, z]) => wring(r, z)), WC = [0, 0, wz - 0.3];
   for (let i = 0; i + 1 < WR.length; i++) for (let k = 0; k < W; k++) {
     const A = WR[i][k], B = WR[i][(k + 1) % W], C = WR[i + 1][(k + 1) % W], D = WR[i + 1][k];
-    const pit = (k * 5 + i * 3) % 7, c = pit === 0 ? PIT : pit === 3 ? RUST : WEIGHT;
+    const pit = (k * 5 + i * 3) % 7, c = pit === 0 ? PIT : pit === 3 || pit === 5 ? RUST : WEIGHT;
     faceOut(out, i === WR.length - 2 ? [A, B, D] : [A, B, C, D], WC, c);
   }
   meshCache.set(key, out);

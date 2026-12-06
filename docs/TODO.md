@@ -163,6 +163,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ## Requested (the latest list)
 
 ### 2026-12-06
+- [ ] **Asteroid belts to go to:** now they're only on the system map (not in the 3D system: nothing to drop to). Make
+      each a place: clusters along it to drop out at from supercruise, the rocks to fly among and mine (ice, or rock and
+      metal, as the map says), resource extraction sites and pirates as in the rings, and an outpost in a hollowed rock.
 - [ ] **A hurricane ocean world:** one ocean the whole way round under a storm that never ends: a world-wide cyclone,
       its spiral bands and a calm eye to come down into, lightning everywhere, swells hundreds of meters high, spray and
       rain on the canopy, the wind shoving the ship about (the giants' wind and buffeting, brought down to the sea).
@@ -180,8 +183,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **A ground station, the octagon bastion** (your design): an octagonal industrial barrier wall; from the top of each
       side a faceted energy shield rising and curving inward to an upper octagon frame, a mechanical door in it for
       ships to come in through; four evenly spaced pillars from that frame up to a watch tower; a turret on each of the
-      wall's corners against hostile fauna. *(the model built: `src/flight/bastion.js`; to place on methane worlds,
-      ships landing in through the door, and the turrets firing on fauna)*
+      wall's corners against hostile fauna. A military base's size (2 km across, a base inside: pads, hangars,
+      barracks, a command block, tank farms, radar, roads); small outposts a single bulb, 300 m. *(the models built:
+      `src/flight/bastion.js`; to place on methane worlds, ships landing in through the door, the turrets firing on fauna)*
 - [ ] **Touch controls, redone to your layout.** Waiting on the layout you're drawing up.
 - [x] **A cursor on the system map and the world view.** A round cursor moved with the stick picks things on
       screen, instead of cycling through them one by one. Over something, it splits and morphs into the four corner
