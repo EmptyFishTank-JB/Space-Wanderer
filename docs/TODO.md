@@ -9,14 +9,17 @@ open with what's wrong).
 
 - [ ] **Landing that follows the ground.** Every vehicle (the ship, the skiff, the rover, and other ships setting
       down) settles at the angle of the ground under it, not level to the world: the terrain decides the landing.
-  - [ ] A landing angle each vehicle accepts (by its gear: a ship's legs take less slope than the rover's wheels);
+  - [x] A landing angle each vehicle accepts (by its gear: a ship's legs take less slope than the rover's wheels);
         trying to set down on ground steeper than that doesn't work. Say so, and keep the craft from settling, or let
-        it slide or tip as the slope demands.
+        it slide or tip as the slope demands. *(done, untested: a ship 14°, the skiff 20°, the rover 34°; too steep, it
+        says so and slides off downhill)*
   - [ ] What's on the ground counts too: buildings and pads at settlements, fauna, and every terrain element (rocks,
         boulders, outcrops). A craft can't land through or on top of something it doesn't fit on, and rests on what
-        it can.
-  - [ ] Each leg or wheel finds its own ground, so a craft rests on uneven ground as it would (the hull tilted to
-        the contact points, the gear compressing).
+        it can. *(the boulders count now: a foot on one tips the craft; buildings, fauna and outcrops still to do)*
+  - [x] Each leg or wheel finds its own ground, so a craft rests on uneven ground as it would (the hull tilted to
+        the contact points, the gear compressing). *(done, untested: four feet each on its own ground, the hull
+        tilted to the plane through them, the landing assist leveling to it near the ground; the gear's compressing
+        not drawn yet)*
 - [x] Controller button styles: Xbox, PlayStation (✕ ○ □ △, L1/R1/L2/R2), Switch (the face buttons as a diamond of
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.

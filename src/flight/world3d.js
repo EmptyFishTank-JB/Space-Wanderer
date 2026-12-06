@@ -244,6 +244,29 @@ function craterRelief(body, n) {
   return h;
 }
 /** How steep the ground is at a body-fixed direction (rad): from the heights a little way off either way. Shared by whatever needs a slope. */
+/**
+ * How high a boulder stands at a body-fixed direction (km over the relief there; 0 where there's none): the same
+ * boulders render.js's detail() draws, found the same way (a 40 m latitude and longitude grid from the world's seed,
+ * one boulder at most to a cell, 2 to 11 m across its foot), each a low cone for whatever stands on it.
+ */
+export const BOULDER_CELL_M = 40;
+const STONY = { rocky: 1, high_metal: 1, metal_rich: 1.1, icy: 0.6, ammonia: 0.5, earth_like: 0.35 };
+export function boulderTop(body, n) {
+  if (!body || !body.b || !(body.relief > 0) || body.b.type === 'water_world') return 0;
+  const R0 = body.R, dth = BOULDER_CELL_M / 1000 / R0, seed = body.seed || 1, dens = 0.32 * (STONY[body.b.type] ?? 0.7);
+  const { lat, lon } = latLon(body, n), i0 = Math.floor(lat / dth);
+  let top = 0;
+  for (let i = i0 - 1; i <= i0 + 1; i++) {
+    const rowLat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(rowLat)), j0 = Math.floor(lon / dph);
+    for (let j = j0 - 1; j <= j0 + 1; j++) {
+      if (hash(i, j, seed) >= dens) continue;
+      const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph, h1 = hash(i, j, seed + 13), h2 = hash(i, j, seed + 14);
+      const s0 = 2 + h1 * h1 * 9, peak = s0 * (0.5 + h2 * 0.5), d = Math.hypot((lat - la) * R0, (lon - lo) * R0 * Math.cos(lat)) * 1000;
+      if (d < s0) top = Math.max(top, (peak * (1 - d / s0)) / 1000);
+    }
+  }
+  return top;
+}
 export function slopeAt(body, n, stepKm = 0.05) {
   const t1 = v3.norm(v3.cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), t2 = v3.cross(n, t1), e = stepKm / body.R;
   const h0 = relief(body, n), ha = relief(body, v3.norm(v3.add(n, v3.mul(t1, e)))), hb = relief(body, v3.norm(v3.add(n, v3.mul(t2, e))));

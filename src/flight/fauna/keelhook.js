@@ -1,11 +1,11 @@
 // The Keelhook's shape (fauna.js has its life), from its sheet (docs/concepts/fauna/keelhook-sheet.webp). Pure: no DOM.
 import { v3, FLAP_FRAMES, wrapFrame, faceOut, meshCache } from './shape.js';
 
-// (its sheet's colors: golden-brown plates over a pale belly, purple claws tipped with bone, golden fins with darker
-// veins, red gills, black hooks)
+// (its sheet's colors: golden-brown plates over a pale belly, purple claws tipped with bone, fins of translucent mauve
+// rimmed and veined with gold, red gills, black hooks)
 const GOLD = [226, 170, 72], BRONZE = [178, 122, 54], UMBER = [104, 70, 38], BELLY = [228, 208, 166], BELLY_DARK = [190, 168, 128];
-const CLAW = [76, 54, 128], CLAW_PLATE = [104, 80, 166], BONE = [236, 224, 198], BONE_DARK = [204, 190, 160];
-const FIN = [244, 184, 72], FIN_ROOT = [190, 138, 152], VEIN = [168, 102, 40], LEG = [212, 170, 98], SHIN = [232, 200, 136];
+const CLAW = [72, 54, 120], CLAW_PLATE = [100, 78, 156], BONE = [236, 224, 198], BONE_DARK = [204, 190, 160];
+const FIN = [246, 174, 64], FIN_ROOT = [176, 120, 124], VEIN = [168, 102, 40], LEG = [212, 170, 98], SHIN = [232, 200, 136];
 const GILL = [240, 50, 40], GILL_DARK = [184, 28, 34], EYE = [24, 18, 28], HOOK = [24, 20, 30], BEAK = [214, 184, 124];
 const mix = (a, b, f) => a.map((x, i) => Math.round(x + (b[i] - x) * f));
 
@@ -31,20 +31,22 @@ const section = (x, s = 1) => { const [ry, rz, zc] = bodyAt(x); return HULL.map(
 // its plates' fronts, neck to tail: each plate widest at its rear, over the front of the next
 const PLATES = [0.95, 0.68, 0.41, 0.14, -0.13, -0.4, -0.67, -0.94, -1.2, -1.5];
 // the head's rings ahead of the neck (x, half-width, half-height, middle's height), then the beak's point
-const HEAD = [[1.12, 0.2, 0.18, -0.01], [1.26, 0.1, 0.085, -0.03]], BEAK_TIP = [1.5, 0, -0.08];
+const HEAD = [[1.13, 0.215, 0.2, 0], [1.27, 0.11, 0.095, -0.03]], BEAK_TIP = [1.51, 0, -0.08];
 
-// the starboard claw's middle line, half open: out from beside the neck, round forward and in to the tip, hooking down
-const CLAW_PATH = [[0.9, 0.16, -0.07], [1.04, 0.5, -0.09], [1.27, 0.83, -0.11], [1.52, 0.92, -0.15], [1.7, 0.76, -0.25], [1.8, 0.47, -0.41], [1.82, 0.2, -0.6]];
+// the starboard claw's middle line, part open: out from beside the neck, round forward and in to the tip, hooking down
+const CLAW_PATH = [[0.9, 0.16, -0.07], [1.04, 0.5, -0.09], [1.27, 0.83, -0.11], [1.5, 0.92, -0.15], [1.65, 0.76, -0.25], [1.74, 0.47, -0.41], [1.76, 0.2, -0.6]];
 const CN = 8, CK = 5;
+// (its swing about the root and about its bend, shut and how much more open: rad)
+const CLAW_ROOT = [-0.12, 0.36], CLAW_BEND = [-0.06, 0.36];
 
 // the starboard fin's rows, front to back (root's x, edge's x, edge's reach out from the middle): a straight leading
 // edge swept a little forward, a rounded corner, a broad front lobe, a shallow notch, a rear lobe nearly as wide, a
 // blunt trailing edge in to the tail
-const FIN_ROWS = [[0.94, 1.08, 1.98], [0.86, 0.95, 2.22], [0.74, 0.72, 2.3], [0.58, 0.47, 2.24], [0.4, 0.22, 2.0], [0.2, -0.02, 1.72], [0, -0.24, 1.84], [-0.2, -0.46, 1.9], [-0.4, -0.66, 1.78], [-0.6, -0.84, 1.41], [-0.8, -0.99, 0.97], [-0.98, -1.12, 0.53], [-1.14, -1.21, 0.19]];
-// (the wave: its rise, the fins held up in a wide V, its swing, the outer half's extra swing, how many waves along the
-// fin, and where it starts: the crest over the broad front lobe at frame 6 and the trough at 18, so the fins lie
+const FIN_ROWS = [[0.94, 1.14, 1.98], [0.86, 1.02, 2.22], [0.74, 0.72, 2.3], [0.58, 0.47, 2.24], [0.4, 0.24, 1.94], [0.2, -0.02, 1.62], [0, -0.22, 1.76], [-0.2, -0.46, 1.9], [-0.4, -0.66, 1.8], [-0.6, -0.84, 1.41], [-0.8, -0.99, 0.97], [-0.98, -1.12, 0.53], [-1.14, -1.21, 0.19]];
+// (the wave: its rise, the fins held up in a shallow V, its swing, the outer half's extra swing, how many waves along
+// the fin, and where it starts: the crest over the broad front lobe at frame 6 and the trough at 18, so the fins lie
 // flattest, and spread widest, as the claws open widest)
-const DIHEDRAL = 0.26, SWING = 0.2, WHIP = 0.2, WAVES = 1.2, WAVE_AT = 1.6;
+const DIHEDRAL = 0.22, SWING = 0.16, WHIP = 0.22, WAVES = 1.6, WAVE_AT = 2.1;
 
 /** A limb's segment from P to Q, a three-sided prism, radius r at P and r1 at Q. */
 function limb(out, P, Q, r, r1, c) {
@@ -100,7 +102,7 @@ export function keelhookMesh(frame = 0) {
   }
   // its eyes, dark, high on the skull's sides
   for (const side of [-1, 1]) {
-    const e = [1.16, 0.175, 0.05], n = v3.norm([0.35, side, 0.2]);
+    const e = [1.17, 0.19, 0.06], n = v3.norm([0.35, side, 0.2]);
     out.push({ pts: [[e[0] + 0.06, side * (e[1] - 0.02), e[2]], [e[0], side * (e[1] + 0.008), e[2] + 0.05], [e[0] - 0.06, side * e[1], e[2]], [e[0], side * (e[1] + 0.008), e[2] - 0.05]], n, c: EYE, kind: 'ext', fine: true });
   }
 
@@ -111,12 +113,13 @@ export function keelhookMesh(frame = 0) {
       for (let k = 0; k + 1 < tips.length; k++) out.push({ pts: [flip(root, side), tips[k], tips[k + 1]], n: null, c: k % 2 ? GILL_DARK : GILL, kind: 'ext' });
     }
 
-    // the claw: swung out about its root as it opens (and lifted a little), in as it closes; plated purple, the last
-    // part bone
-    const beta = -0.14 + 0.58 * open, lift = 0.12 * open, R0 = CLAW_PATH[0];
-    const path = CLAW_PATH.map((p) => {
-      const dx = p[0] - R0[0], dy = p[1] - R0[1], x = dx * Math.cos(beta) - dy * Math.sin(beta), y = dx * Math.sin(beta) + dy * Math.cos(beta);
-      return flip([R0[0] + x * Math.cos(lift), R0[1] + y, p[2] + x * Math.sin(lift)], side);
+    // the claw: as it opens, swung out a little about its root and more about its bend, so the tips spread wide while
+    // the arm stays out ahead of the fin (and lifted a little); in as it closes; plated purple, the last part bone
+    const turn = (p, C, a) => { const dx = p[0] - C[0], dy = p[1] - C[1]; return [C[0] + dx * Math.cos(a) - dy * Math.sin(a), C[1] + dx * Math.sin(a) + dy * Math.cos(a), p[2]]; };
+    const lift = 0.12 * open, R0 = CLAW_PATH[0], swung = CLAW_PATH.map((p) => turn(p, R0, CLAW_ROOT[0] + CLAW_ROOT[1] * open)), W = swung[2];
+    const path = swung.map((p, i) => {
+      const q = i > 2 ? turn(p, W, CLAW_BEND[0] + CLAW_BEND[1] * open) : p, x = q[0] - R0[0];
+      return flip([R0[0] + x * Math.cos(lift), q[1], q[2] + x * Math.sin(lift)], side);
     });
     const crings = Array.from({ length: CN }, (_, i) => {
       const t = i / CN, P = along(path, t), T = v3.norm(v3.sub(along(path, t + 0.01), along(path, t - 0.01)));
@@ -158,8 +161,8 @@ export function keelhookMesh(frame = 0) {
       const x = 0.66 - 0.265 * i, s = 1 - 0.055 * i, [ry, rz, zc] = bodyAt(x), f = Math.sin(ph - 0.9 * i);
       const hip = [x, ry * 0.62, zc - rz * 0.7], knee = v3.add(hip, [s * (-0.06 + 0.03 * f), s * 0.3, s * (-0.05 + 0.05 * f)]);
       const foot = v3.add(knee, [s * (0.08 + 0.07 * f), s * 0.1, -s * 0.36]);
-      limb(out, flip(hip, side), flip(knee, side), 0.05 * s, 0.04 * s, LEG);
-      limb(out, flip(knee, side), flip(foot, side), 0.04 * s, 0.022 * s, SHIN);
+      limb(out, flip(hip, side), flip(knee, side), 0.064 * s, 0.05 * s, LEG);
+      limb(out, flip(knee, side), flip(foot, side), 0.05 * s, 0.026 * s, SHIN);
       // (the hook: its inner curve's corner first, so the face fans out from it)
       const h = 1.9 * s, curl = 0.02 * f;
       out.push({ pts: [[0.03, 0, -0.005], [0.1 + curl, -0.03, 0.02 + curl], [0.045, 0.02, -0.075], [-0.025, 0, 0.01]].map((d) => flip(v3.add(foot, v3.mul(d, h)), side)), n: null, c: HOOK, kind: 'ext' });
@@ -174,11 +177,11 @@ export function keelhookMesh(frame = 0) {
 
   // the tail fan: rays spread out to both sides, the fan tipped up and cupped, webbed, swaying with the fins
   const [, , tz] = bodyAt(-1.5), troot = [-1.48, 0, tz], sway = 0.14 * Math.sin(ph - 2.6), RAYS = 7;
-  const ray = (k, len) => { const a = -0.95 + (k / (RAYS - 1)) * 1.9, d = v3.norm([-Math.cos(a) * Math.cos(0.6), Math.sin(a), Math.cos(a) * Math.sin(0.6) + 0.3 * Math.abs(Math.sin(a))]); return v3.add(troot, v3.mul([d[0] * Math.cos(sway) - d[1] * Math.sin(sway), d[0] * Math.sin(sway) + d[1] * Math.cos(sway), d[2]], len)); };
+  const ray = (k, len) => { const a = -0.95 + (k / (RAYS - 1)) * 1.9, d = v3.norm([-Math.cos(a) * Math.cos(0.75), Math.sin(a), Math.cos(a) * Math.sin(0.75) + 0.3 * Math.abs(Math.sin(a))]); return v3.add(troot, v3.mul([d[0] * Math.cos(sway) - d[1] * Math.sin(sway), d[0] * Math.sin(sway) + d[1] * Math.cos(sway), d[2]], len)); };
   for (let k = 0; k + 1 < RAYS; k++) {
-    const notch = ray(k + 0.5, 0.36);
-    out.push({ pts: [troot, ray(k, 0.46), notch], n: null, c: mix(FIN, VEIN, 0.25), kind: 'ext' });
-    out.push({ pts: [troot, notch, ray(k + 1, 0.46)], n: null, c: FIN, kind: 'ext' });
+    const notch = ray(k + 0.5, 0.42);
+    out.push({ pts: [troot, ray(k, 0.54), notch], n: null, c: mix(FIN, VEIN, 0.25), kind: 'ext' });
+    out.push({ pts: [troot, notch, ray(k + 1, 0.54)], n: null, c: FIN, kind: 'ext' });
   }
   meshCache.set(key, out);
   return out;

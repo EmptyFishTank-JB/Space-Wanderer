@@ -18,7 +18,7 @@ const RING_DROP_KM = 150;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { frontAngleFor } from './beetle-suspension.js';
-import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK } from './world3d.js';
+import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
 /** A craft's size class (the pads it can use), from its hull's footprint. */
 export const craftSize = (c) => sizeOf(c.spec.box[0] * 2, c.spec.box[1] * 2);
 
@@ -595,7 +595,9 @@ function groundContact(scene, c, input, dt) {
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself (unless that's switched off: autoLevel)
   if (c.gear && alt < 2.5 && input.roll === 0 && c.autoLevel !== false) {
-    const ax = v3.cross(c.u, n), s = v3.len(ax);
+    // (close in, to the ground under its feet as it lies; higher up, to the world's up)
+    const up = alt < 0.3 && c.kind !== 'rover' ? groundUnderLegs(body, c).N : n;
+    const ax = v3.cross(c.u, up), s = v3.len(ax);
     if (s > 1e-4) turn(c, v3.mul(ax, 1 / s), Math.min(Math.asin(Math.min(1, s)), 0.5 * dt));
   }
   // and the last few tens of meters down are gentle, whatever the thrusters were told
@@ -610,9 +612,20 @@ function groundContact(scene, c, input, dt) {
     say(c, `Open water: no landing on the sea. Find the shore`, 2);
     return;
   }
+  const st = c.gear && c.kind !== 'rover' ? settleOn(body, c) : null;
+  if (st && !st.ok && -vr < 0.007) {
+    // too steep for its gear: no settling here; it slides off down the slope
+    if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr));
+    c.v = v3.add(c.v, v3.mul(st.downhill, ((body.g || 9.8) / 1000) * Math.sin(st.slope) * dt));
+    say(c, `Too steep to set down: ${Math.round((st.slope * 180) / Math.PI)}°, the gear takes ${Math.round((st.max * 180) / Math.PI)}°. Find flatter ground`, 1.2);
+    return;
+  }
   if (c.gear && -vr < 0.007 && v3.dot(c.u, n) > 0.82 && !(input.up > 0)) {
     c.mode = 'landed'; c.v = [0, 0, 0]; c.throttle = 0;
-    const b = ortho(v3.sub(c.f, v3.mul(n, v3.dot(c.f, n))), n); c.f = b.f; c.r = b.r; c.u = b.u;
+    // its feet on the ground as it lies: the hull tilted to the plane through them, resting on them
+    const up = st ? st.N : n;
+    if (st) c.p = st.p;
+    const b = ortho(v3.sub(c.f, v3.mul(up, v3.dot(c.f, up))), up); c.f = b.f; c.r = b.r; c.u = b.u;
     // on the pad a settlement gave you?
     const base = c.dockBase && scene.bases.find((x) => x.id === c.dockBase.base);
     const pad = base && base.pads.find((p) => p.n === c.dockBase.pad);
@@ -623,6 +636,43 @@ function groundContact(scene, c, input, dt) {
     c.v = v3.sub(c.v, v3.mul(n, vr * 1.3)); c.shake = 0.4;
     say(c, c.gear ? 'Hard contact: come down slower, level' : 'Ground contact: gear down to land (L)', 1.5);
   }
+}
+
+// ───────── landing on the ground as it lies ─────────
+/** The steepest ground each kind of craft's gear takes (degrees): a ship's legs less than the skiff's skids. */
+export const MAX_SLOPE_DEG = { ship: 14, skiff: 20 };
+export const maxSlopeOf = (c) => ((c.spec && c.spec.maxSlope) ?? MAX_SLOPE_DEG[c.kind] ?? 14) * (Math.PI / 180);
+/** The four feet a craft stands on, in its own frame (m: x forward, y to starboard), from its box. */
+export function gearLegs(c) {
+  const [L, W] = c.spec.box || [10, 5];
+  return [[0.55 * L, 0.62 * W], [0.55 * L, -0.62 * W], [-0.55 * L, -0.62 * W], [-0.55 * L, 0.62 * W]];
+}
+/**
+ * The ground under a craft's feet as it is now: { feet (body-fixed km, each foot's ground), N (the plane through them,
+ * up), mid (their middle), slope (rad, from the world's own up there), n (that up) }. hAt(n): the ground's height
+ * there (km over the radius: the relief and the boulders on it, unless given another for the tests).
+ */
+export function groundUnderLegs(body, c, hAt = (n) => relief(body, n) + boulderTop(body, n)) {
+  const feet = gearLegs(c).map(([x, y]) => {
+    const P = v3.add(c.p, v3.mul(v3.add(v3.mul(c.f, x), v3.mul(c.r, y)), 0.001)), n = v3.norm(P);
+    return v3.mul(n, body.R + hAt(n));
+  });
+  // (the plane's normal by Newell's sum round the four, turned outward)
+  let N = [0, 0, 0];
+  for (let i = 0; i < feet.length; i++) { const a = feet[i], b = feet[(i + 1) % feet.length]; N = v3.add(N, [(a[1] - b[1]) * (a[2] + b[2]), (a[2] - b[2]) * (a[0] + b[0]), (a[0] - b[0]) * (a[1] + b[1])]); }
+  const mid = v3.mul(feet.reduce((s, q) => v3.add(s, q), [0, 0, 0]), 1 / feet.length), n = v3.norm(mid);
+  N = v3.norm(N);
+  if (v3.dot(N, n) < 0) N = v3.mul(N, -1);
+  return { feet, N, mid, n, slope: Math.acos(Math.max(-1, Math.min(1, v3.dot(N, n)))) };
+}
+/**
+ * Whether a craft can settle where it's coming down, and how: { ok, slope (rad), max (rad), N, p (where its middle
+ * rests: its feet on the ground, its body tilted to it), downhill (the way it slides where it can't) }.
+ */
+export function settleOn(body, c, hAt) {
+  const g = groundUnderLegs(body, c, hAt), max = maxSlopeOf(c);
+  const across = v3.sub(g.N, v3.mul(g.n, v3.dot(g.N, g.n))), downhill = v3.len(across) > 1e-9 ? v3.norm(across) : [0, 0, 0];
+  return { ok: g.slope <= max, slope: g.slope, max, N: g.N, p: v3.add(g.mid, v3.mul(g.N, c.spec.clear)), downhill };
 }
 
 /** The settlement whose field is near a craft (within 8 km), or null. */

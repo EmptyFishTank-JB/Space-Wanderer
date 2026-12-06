@@ -177,7 +177,7 @@ test('landing: gear down and gentle sets you down; gear up bounces', () => {
   c.mode = 'normal'; c.gear = true; c.p = v3.mul(v3.norm(c.p), v3.len(c.p) + 0.5);
   for (let i = 0; i < 4000 && c.mode !== 'landed'; i++) flyStep(sc, c, { ...I, up: -0.08 }, 0.05);
   assert.equal(c.mode, 'landed', c.msg);
-  assert.ok(Math.abs(altitude(sc, c).alt) < 0.001);
+  assert.ok(Math.abs(altitude(sc, c).alt) < 0.005); // (on its feet: the ground under its middle a few meters off)
   const d = makeCraft('ship', [0, 0, 0]);
   placeOnGround(sc, d, b.id, [0.3, 0.5, 0.8]);
   d.mode = 'normal'; d.gear = false; d.p = v3.mul(v3.norm(d.p), v3.len(d.p) + 0.05);
