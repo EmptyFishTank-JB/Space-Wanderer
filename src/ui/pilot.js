@@ -323,7 +323,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     placeCrew();
     flying = o.flying === 'ship' || (MINE.includes(o.flying) && s[o.flying]) ? o.flying : null;
     if (flying === 'ship') seatWalker();
-    helpUntil = flying ? now() + 6 : 0;
+    helpUntil = 0; // (the help's off at the start: H, F1 or its binding shows it, the pause screen's Help too)
     // saved inside a job on foot: back at its entry, the same encounter from the start
     const cp = o.site, m = cp && (profile.missions || []).find((x) => x.id === cp.id && !x.done);
     if (m) { flying = null; m.tries = Math.max(0, (cp.tries || 1) - 1); goSite(m, cp.from); walk.say('Back at the way in: the job starts over from the entry', 5); }
@@ -796,7 +796,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     k.mode = 'landed';
     session.skiff = k;
     flying = 'skiff';
-    helpUntil = now() + 8;
     say('The bay lift lowers the skiff out through the doors', 3);
   }
   /** Why the Beetle can't go out where the ship is, or null (beetle.js roverBlockedAt: only onto dry ground). */
@@ -814,7 +813,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.look = null;
     panel = null;
     flying = 'rover';
-    helpUntil = now() + 8;
     say(`The lift sets the ${BEETLE_NAME} down on the ground: ${BEETLE_KITS[r.roverKit].name.toLowerCase()} on its deck`, 3);
   }
   /**
@@ -1178,7 +1176,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     e.o2 = 1; e.hz = 0; e.look = -0.05; e.v = [0, 0, 0];
     session.suit = e;
     flying = 'suit';
-    helpUntil = now() + 8;
     sound.play('clamp');
     comm('you', `Out on ${body.name}. Gravity ${(body.g / 9.81).toFixed(2)} g, ${body.atmosphere ? `${body.atmosphere} air` : 'no air'}. Suit sealed.`);
   }
@@ -1219,7 +1216,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
     if (builtHull()) { const done = readyToFly(cabinSt()); if (done) walk.say(`Ready to fly: ${done}.`, 3.5); save(); }
     flying = 'ship';
-    helpUntil = now() + 9;
     seatWalker();
   }
   function seatWalker() {

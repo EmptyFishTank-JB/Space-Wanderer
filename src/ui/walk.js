@@ -104,8 +104,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     const room = currentRoom && currentRoom();
     if (room && world.rooms[room] && placeInRoom(room, s)) placed = true;
     else if (!placed && s) { if (wanderer) nearTraveler(s); else walker.place('bridge'); placed = true; }
-    view.helpUntil = performance.now() / 1000 + 9;
-    onChange(true);
+    onChange(true); // (no help on its own: its key shows it)
   }
   function exit(force = false) {
     if (!on) return false;
@@ -257,7 +256,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
     if (ids.has('walk.plan')) view.mapOn = !view.mapOn;
     if (ids.has('walk.shutters')) allShutters(state);
     if (ids.has('walk.find') && wanderer) { if (place !== 'ship') say('The traveler is aboard the ship'); else if (nearTraveler(state)) say('Beside the traveler'); else say('The traveler is not aboard: the bridge'); }
-    if (ids.has('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
+    if (ids.has('walk.help')) { const t0 = performance.now() / 1000; view.helpUntil = t0 < view.helpUntil ? 0 : t0 + 9; } // (again: put away)
     if (ids.has('walk.run')) sprint = !sprint;
     if (hooks.combat) for (const id of COMBAT) if (ids.has(id)) hooks.combat(id);
   });
@@ -327,7 +326,7 @@ export function mountWalk({ canvas, data, ship3d, onChange = () => {}, currentRo
         if (tap('walk.crouch')) walker.toggleCrouch();
         if (tap('walk.plan')) view.mapOn = !view.mapOn;
         if (tap('walk.shutters') && place === 'ship') allShutters(state);
-        if (tap('walk.help')) view.helpUntil = performance.now() / 1000 + 9;
+        if (tap('walk.help')) { const t0 = performance.now() / 1000; view.helpUntil = t0 < view.helpUntil ? 0 : t0 + 9; }
         if (tap('walk.find') && place === 'ship' && wanderer) nearTraveler(state);
         if (tap('walk.pause')) { exit(); return; }
         if (tap('walk.run')) sprint = !sprint; // a toggle, as Elite's on foot; stopping ends it

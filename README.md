@@ -592,7 +592,9 @@ The screen's own buttons (D-pad, A, B, Start) are fixed, so no binding can
 lock you out of it. The bindings are kept in the browser.
 
 The prompts and the help (`?`, or its binding) are written from the bindings
-as they stand. With a controller connected they name its buttons, and where a
+as they stand. The help isn't shown on its own, at the start or on taking a
+seat: its key shows it (and again puts it away), as does the pause screen's
+**Help**. With a controller connected they name its buttons, and where a
 function has no button, its key.
 
 **The wheel:** hold A, B, X or Y a moment (0.3 s) and what each button does
