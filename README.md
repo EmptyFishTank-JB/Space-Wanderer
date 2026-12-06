@@ -1549,6 +1549,19 @@ ECM mast, or a blanking cap. Other pilots fly them too.
 
 #### Down near a world
 
+Come down to a world in supercruise with your target on it (a settlement, an aerostat in a giant's air, a mission's
+mark on the ground), heading for it and within reach, and the drop at the world's drop altitude is a glide instead
+(GLIDE on the HUD): the ship carries on down along its nose in the world's turning frame, fast at first and slowing as
+it gets lower (from a moon's 6 km about 800 m/s, down to 250 at its end; from a giant's 90 km over 10 km/s, down to
+about 1 km/s), and the stick only steers it: pitch and yaw at reduced rates, no throttle, boost, thrusters or gear. Let go and it flies
+itself toward the target. Keep the nose 5° to 60° below the horizon: the pitch ladder marks the band and says how far
+you can still pull up, and steeper is held at the limit; held shallower for a second and a half, the glide breaks (an
+emergency drop: a shake, 3% of the hull, normal flight at a crawl, the frame-shift drive ten seconds recovering). It
+ends by itself near the target, 3.5 km off or 1.5 km over the ground on a moon (8 km off or 5 km over its level for an
+aerostat), into normal flight at three quarters of the ship's top speed, the throttle set to hold it, with word of how
+far the target is and which way. A target anywhere else (a station, a ship, the world itself, a ring's site), or
+heading away from it, and the drop is the one it always was. A flight saved mid-glide comes back gliding.
+
 The ground shows more as you come down. Its mesh gets finer near you as ever,
 and over its colors lies a grain (pebbles and cracks on rock, crazing on ice, a
 speckle of growth on a living world), laid so that wherever it is there are
@@ -1665,6 +1678,7 @@ their own.
 | click (mouse captured) | fire the lasers | |
 | `O` or `=` | orbit and gravity well lines on or off: round each world and the star, rings where its well holds supercruise to light speed and to a tenth of it, and dashed, the lowest supercruise holds | |
 | near a world | the pitch ladder (horizon and every 10°) in front of you, fading toward the edges of the view, and an altitude gauge marking the height supercruise needs; near a star (within three of its radii) the same gauge marks DROP, where supercruise throws you out of it, and warns as you come close | |
+| gliding | GLIDE; under the compass the target, how far, and your height (over the ground, or over an aerostat's level); on the pitch ladder the glide's band (its LIMIT 5° down, its STEEPEST 60°) and how far you can still pull up; on the altitude gauge END, where the glide ends; past the limit, red, NOSE DOWN with the seconds left before it breaks | |
 | a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
 | supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
 | `Enter` | the port's services, docked or on a settlement's pad (`Q` and `E` change tabs) | |

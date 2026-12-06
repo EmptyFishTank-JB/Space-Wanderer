@@ -201,9 +201,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       only the side toward the viewpoint; a targeted world's hologram without the scan-line look, its north up. *(done, untested)*
 - [x] **The rover deployed only at ports on the ground:** not from a station in space, an ocean port or one on the
       water, or an aerostat in a giant's air; only from a port standing on terrain (a settlement, a surface station). *(done, untested)*
-- [ ] **The glide after dropping from supercruise at a world:** dropping out toward a target on a world (a port, a
+- [x] **The glide after dropping from supercruise at a world:** dropping out toward a target on a world (a port, a
       settlement, a marked spot), the ship glides on down toward it in its own fast, steep descent, the controls
-      limited to steering it; the glide ends by itself once it's come near the target. Worlds only.
+      limited to steering it; the glide ends by itself once it's come near the target. Worlds only. *(done, untested)*
 - [x] **Asteroid belts to go to:** now they're only on the system map (not in the 3D system: nothing to drop to). Make
       each a place: clusters along it to drop out at from supercruise, the rocks to fly among and mine (ice, or rock and
       metal, as the map says), resource extraction sites and pirates as in the rings, and an outpost in a hollowed rock. *(done, untested)*

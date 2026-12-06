@@ -187,12 +187,12 @@ function ladder(ctx, cam, hz, nose, aim = null) {
   const col = [150, 240, 190];
   // faded toward the edges of the view, as the supercruise ticks are: full in the middle third, gone near the rim
   const fadeAt = (x, y) => clamp01((0.88 - Math.hypot((x - ax) / (W / 2), (y - ay) / (H / 2))) / 0.55);
-  const fline = (p, q, a) => {
+  const fline = (p, q, a, c = col) => {
     const n = 6;
     for (let i = 0; i < n; i++) {
       const x0 = p[0] + ((q[0] - p[0]) * i) / n, y0 = p[1] + ((q[1] - p[1]) * i) / n, x1 = p[0] + ((q[0] - p[0]) * (i + 1)) / n, y1 = p[1] + ((q[1] - p[1]) * (i + 1)) / n;
       const k = fadeAt((x0 + x1) / 2, (y0 + y1) / 2);
-      if (k > 0.02) line(ctx, col, x0, y0, x1, y1, a * k);
+      if (k > 0.02) line(ctx, c, x0, y0, x1, y1, a * k);
     }
   };
   for (let deg = -80; deg <= 80; deg += 10) {
@@ -207,10 +207,51 @@ function ladder(ctx, cam, hz, nose, aim = null) {
       if (!horizon) { const tk = at(th - Math.sign(deg) * 0.025, sgn * outer), kb = fadeAt(b[0], b[1]); if (tk && kb > 0.02) line(ctx, col, b[0], b[1], tk[0], tk[1], 0.4 * kb); if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 20 && b[1] > 4 && b[1] < H - 8) text(ctx, String(Math.abs(deg)), b[0] + 3, b[1] - 2, col, 0.55 * kb); }
     }
   }
-  // the nose's pitch over the ground
+  // gliding: the band the nose is kept in, its two limits across it, longer and bolder than the rungs, joined down either
+  // side, so you see how far you can pull up before the glide breaks (red and flashing once you're past it)
+  const G = hz.glide;
+  if (G) {
+    const past = G.breakIn != null, bc = past ? [255, 110, 90] : [140, 190, 255], lit = !past || Math.sin(performance.now() / 90) > -0.2;
+    const top = (-G.band[0] * Math.PI) / 180, bottom = (-G.band[1] * Math.PI) / 180, W1 = 0.3;
+    for (const [th, lab] of [[top, `LIMIT ${G.band[0]}`], [bottom, `STEEPEST ${G.band[1]}`]]) {
+      for (const sgn of [-1, 1]) {
+        const a = at(th, sgn * 0.02), b = at(th, sgn * W1);
+        if (!a || !b) continue;
+        if (lit) { fline(a, b, 0.95, bc); fline([a[0], a[1] + 1], [b[0], b[1] + 1], 0.5, bc); }
+        // a tick into the band at each end, and the label at the end the rungs have their numbers
+        const tk = at(th + (th === top ? -0.04 : 0.04), sgn * W1), kb = fadeAt(b[0], b[1]);
+        if (tk && kb > 0.02) line(ctx, bc, b[0], b[1], tk[0], tk[1], 0.8 * kb);
+        if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 50 && b[1] > 12 && b[1] < H - 8) text(ctx, lab, b[0] + 3, b[1] + (th === top ? -8 : 3), bc, 0.85 * kb); // (outside the band)
+      }
+    }
+    // the band's sides, dotted, every 5 degrees down from its limit to its steepest
+    for (const sgn of [-1, 1]) for (let d = G.band[0]; d < G.band[1]; d += 5) {
+      const p = at((-d * Math.PI) / 180, sgn * W1), q = at((-Math.min(G.band[1], d + 2.5) * Math.PI) / 180, sgn * W1);
+      if (p && q) fline(p, q, 0.6, bc);
+    }
+  }
+  // the nose's pitch over the ground (gliding, and how far it can come up before the band's limit)
   const pitch = Math.round((Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))) * 180) / Math.PI);
   const s = `${pitch > 0 ? '+' : ''}${pitch}°`.replace('°', '');
   text(ctx, `PITCH ${s}`, Math.round(ax) + 12, Math.round(ay) + 6, col, 0.7);
+  if (G) { const r = G.room >= 0 ? `PULL UP ${Math.round(G.room)} MORE` : 'PAST THE LIMIT'; text(ctx, r, Math.round(ax) - 12 - textWidth(r), Math.round(ay) + 6, G.room >= 0 ? [140, 190, 255] : [255, 110, 90], 0.8); } // (across the reticle from the pitch, clear of the target's name)
+}
+
+/**
+ * The glide's readout, under the compass at the top: where it's taking you and how far, and how high you are over
+ * what it comes down to (the ground, or an aerostat's own level); and while the nose is past the band's limit, a
+ * warning in the middle, as the star's is, with the time left before the glide breaks.
+ */
+function glidePanel(ctx, G, t) {
+  const s = `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ${G.air ? `${fmtDist(Math.max(0, G.h))} ABOVE IT` : `ALT ${fmtDist(Math.max(0, G.h))}`}`;
+  const w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2), y = 26;
+  box(ctx, x, y, w, 9);
+  text(ctx, s, x + 3, y + 2, BLUE);
+  if (G.breakIn != null && Math.sin(t * 10) > -0.3) {
+    const s2 = `NOSE DOWN: THE GLIDE BREAKS IN ${G.breakIn.toFixed(1)} S`;
+    box(ctx, W / 2 - textWidth(s2) / 2 - 3, H / 2 + 34, textWidth(s2) + 6, 9);
+    text(ctx, s2, W / 2 - textWidth(s2) / 2, H / 2 + 36, RED);
+  }
 }
 
 /**
@@ -229,12 +270,13 @@ function gauge(ctx, g) {
   // decades
   for (let e = Math.floor(lo); e <= hi; e++) { const y = yOf(10 ** e); if (y >= y0 && y <= y0 + hgt) rect(ctx, DIM, x - 1, y, 2, 1, 0.6); }
   // what supercruise needs (by a star: where it drops you out, an emergency drop, the heat with it)
-  const ys = yOf(Math.max(0.01, g.min - off)), lc = g.star ? RED : BLUE;
+  // (gliding: where the glide ends, in its place)
+  const glide = g.glideEnd != null, ys = yOf(Math.max(0.01, glide ? g.glideEnd : g.min - off)), lc = g.star ? RED : BLUE;
   rect(ctx, lc, x - 3, ys, 9, 1);
-  text(ctx, g.star ? 'DROP' : 'SC', x - (g.star ? 21 : 13), ys - 2, lc);
+  text(ctx, g.star ? 'DROP' : glide ? 'END' : 'SC', x - (g.star ? 21 : glide ? 17 : 13), ys - 2, lc);
   if (g.star && g.warn && Math.sin(performance.now() / 120) > -0.2) { const s2 = 'STAR CLOSE: PULL UP OR DROP'; box(ctx, W / 2 - textWidth(s2) / 2 - 3, H / 2 + 34, textWidth(s2) + 6, 9); text(ctx, s2, W / 2 - textWidth(s2) / 2, H / 2 + 36, RED); }
   // where you are
-  const ya = Math.max(y0, Math.min(y0 + hgt, yOf(at))), ok = g.alt >= g.min;
+  const ya = Math.max(y0, Math.min(y0 + hgt, yOf(at))), ok = glide ? at > g.glideEnd : g.alt >= g.min;
   rect(ctx, ok ? GREEN : AMBER, x, ya, 3, y0 + hgt - ya, 0.5);
   rect(ctx, ok ? GREEN : AMBER, x - 2, ya, 7, 1);
   const lab = fmtAlt(at, g.body), ly = Math.abs(ya - ys) < 8 ? (ya <= ys ? ys - 9 : ys + 7) : ya - 2; // (clear of the line's own label)
@@ -600,10 +642,12 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   }
   // ── its speed, round the radar's right side: from about five o'clock up to one (the rover's over the ground) ──
   const rover = c.kind === 'rover', speed = c.mode === 'super' ? c.sc : rover ? Math.abs(c.speedRover || 0) : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
-  const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : rover ? (c.speedRover || 0) / ((c.spec && c.spec.vmax) || 0.025) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
+  // (gliding: the speed as a share of what it started at, falling as it comes down)
+  const glide = c.mode === 'glide' && c.glide;
+  const fwd = c.mode === 'super' ? clamp01((c.sc || 0) / Math.max(1e-6, c.scLim || c.sc || 1)) : glide ? clamp01(v3.len(c.v) / Math.max(1e-6, c.glide.v0 || 1)) : rover ? (c.speedRover || 0) / ((c.spec && c.spec.vmax) || 0.025) : c.spec && c.spec.vmax ? v3.dot(c.v, c.f) / c.spec.vmax : 0;
   const ARC0 = Math.PI * 0.32, ARC1 = -Math.PI / 3; // (screen angles: y down, so the top is −π/2; one o'clock is −π/3)
   const at = (k) => { const a = ARC0 + k * (ARC1 - ARC0); return [rcx + Math.cos(a) * arcRx, rcy + Math.sin(a) * arcRy]; };
-  const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' ? BLUE : [255, 190, 110];
+  const N = 36, lit = Math.round(clamp01(Math.abs(fwd) / 1.1) * N), scol = fwd < 0 ? RED : c.mode === 'super' || glide ? BLUE : [255, 190, 110];
   for (let i = 0; i <= N; i++) { const [x, y] = at(i / N); rect(ctx, i <= lit && lit > 0 ? scol : DASH, Math.round(x), Math.round(y), 2, 2, i <= lit && lit > 0 ? 1 : 0.3); }
   // the safe range, a blue band just outside the arc: where to hold the speed. In supercruise with a target, between
   // arriving in about twelve seconds and in six, so it slides down the arc as you close on it; without one, a brisk
@@ -614,7 +658,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     const M = 72, z0 = Math.round((zone[0] / 1.1) * M), z1 = Math.round((zone[1] / 1.1) * M);
     for (let i = z0; i <= z1; i++) { const [x, y] = at2(i / M); rect(ctx, BLUE, Math.round(x), Math.round(y), 2, 1, 0.85); }
   }
-  if (!rover) { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); } // (the throttle's mark; the rover drives on the stick)
+  if (!rover && !glide) { const [x, y] = at(clamp01(Math.abs(c.throttle || 0) / 1.1)); rect(ctx, [255, 255, 255], Math.round(x) - 1, Math.round(y) - 1, 4, 4, 0.9); rect(ctx, [0, 0, 0], Math.round(x), Math.round(y), 2, 2, 0.8); } // (the throttle's mark; the rover drives on the stick)
   const sp = fmtSpeed(speed), [sx0, sy0] = at(1);
   text(ctx, sp, Math.round(sx0 + 3), Math.round(sy0 - 7), scol);
   if (c.boostT > 0) text(ctx, 'BOOST', Math.round(sx0 + 7 + textWidth(sp)), Math.round(sy0 - 7), AMBER);
@@ -745,12 +789,13 @@ export function drawHud(ctx, o) {
   }
   // ── top left: what the drive is doing, and where you are ──
   const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
-  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
+  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'glide' ? 'GLIDE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
   const head = c.kind === 'suit' ? 'ON FOOT' : c.kind === 'rover' ? 'ROVER' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
   const lines = [head, String(where).toUpperCase().slice(0, 40)];
   const w = Math.max(...lines.map(textWidth)) + 6;
   box(ctx, 2, 2, w, 17);
-  text(ctx, lines[0], 5, 4, c.mode === 'super' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
+  const breaking = c.mode === 'glide' && o.glide && o.glide.breakIn != null; // (the glide's nose past its limit: the mode flashes)
+  text(ctx, lines[0], 5, 4, breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : c.mode === 'super' || c.mode === 'glide' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
   text(ctx, lines[1], 5, 11, DIM);
   // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
   // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
@@ -1008,6 +1053,7 @@ export function drawHud(ctx, o) {
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam);
   if (o.gauge) gauge(ctx, o.gauge);
+  if (o.glide) glidePanel(ctx, o.glide, t);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
   const bs = bsk && bsk.x > 4 && bsk.x < W - 4 && bsk.y > 4 && bsk.y < H - 4 ? bsk : bsk ? null : { x: W / 2, y: H / 2 };

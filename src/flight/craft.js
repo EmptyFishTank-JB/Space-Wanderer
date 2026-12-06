@@ -233,7 +233,7 @@ export function flyStep(scene, c, input, dt) {
     const W0 = toWorld(scene, c.fr, c.p);
     if (c.jcharge != null) { c.jcharge = null; say(c, 'Hyperspace jump cancelled', 1.5); }
     else if (!c.jumpTo) say(c, 'No jump target: pick a star on the galaxy map (3)');
-    else if (c.mode !== 'normal' && c.mode !== 'super') say(c, c.mode === 'charging' ? 'The drive is charging for supercruise' : 'Not from here');
+    else if (c.mode !== 'normal' && c.mode !== 'super') say(c, c.mode === 'charging' ? 'The drive is charging for supercruise' : c.mode === 'glide' ? 'Not while gliding: the glide ends by itself near the target' : 'Not from here');
     else if (c.fr.kind === 'station' || (scene.station && v3.len(v3.sub(W0, scene.station.c)) < MASS_LOCK_KM)) say(c, 'Mass locked: clear of the station first');
     else if (c.gear) say(c, 'Raise the landing gear first (L)');
     else if (c.fuel !== undefined && c.fuel < c.jumpTo.fuel) say(c, `Not enough fuel for ${c.jumpTo.name}: it takes ${Math.ceil(c.jumpTo.fuel * 100)}%`);
@@ -277,8 +277,11 @@ export function flyStep(scene, c, input, dt) {
   let W = toWorld(scene, c.fr, c.p);
   // the right frame for where we are
   const want = frameFor(scene, c, W);
-  if (!sameFrame(want, c.fr) && c.mode !== 'landed' && c.mode !== 'docked') rehome(scene, c, want);
-  if (input.gear) { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); }
+  if (!sameFrame(want, c.fr) && c.mode !== 'landed' && c.mode !== 'docked' && c.mode !== 'glide') rehome(scene, c, want); // (a glide keeps to its world's turning frame)
+  if (input.gear) {
+    if (c.mode === 'glide') say(c, 'No gear in the glide: it comes down after', 1.5);
+    else { c.gear = !c.gear; say(c, c.gear ? 'Landing gear down' : 'Landing gear up', 1.5); }
+  }
   // docked or landed, only a deliberate launch takes it up: the throttle and the thrusters do nothing there
   if (c.mode === 'docked') {
     if (input.launch) { c.mode = 'normal'; c.v = v3.mul(c.u, 0.012); c.dock = null; // (up off the pad: its own up, whichever face it's on)
@@ -294,6 +297,8 @@ export function flyStep(scene, c, input, dt) {
       return;
     }
   }
+  // gliding down to a target on a world: its own motion, the stick steering it and nothing else
+  if (c.mode === 'glide') return glideStep(scene, c, input, dt);
   // ── the frame-shift drive ──
   if (input.sc) {
     if (!S.sc) say(c, `${S.name[0].toUpperCase()}${S.name.slice(1)} has no frame-shift drive`);
@@ -352,7 +357,10 @@ export function flyStep(scene, c, input, dt) {
     W = toWorld(scene, c.fr, c.p);
     const near = nearestSurface(scene, W);
     if (near.body && near.d < dropAltitude(near.body)) {
-      dropOut(scene, c, W, near.body.kind === 'star' ? 'Too close to the star: emergency drop' : `Dropped out over ${near.body.name}`);
+      // down to a world's drop altitude with the target on it, and heading for it: a glide down to it instead
+      const gl = near.body.kind !== 'star' ? glideFrom(scene, c, near.body) : null;
+      if (gl) startGlide(scene, c, near.body, gl);
+      else dropOut(scene, c, W, near.body.kind === 'star' ? 'Too close to the star: emergency drop' : `Dropped out over ${near.body.name}`);
     }
     // coming in on the station too close for supercruise: dropped out, clear of it
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < safeDropMin(scene.station)) dropOut(scene, c, W);
@@ -433,6 +441,234 @@ function dropOut(scene, c, W, why = null) {
   c.v = v3.mul(c.f, Math.min(0.2, c.sc)); c.throttle = Math.min(Math.max(0, c.throttle), 0.7); c.sc = 0;
   rehome(scene, c, frameFor(scene, c, W));
   say(c, why || (fast ? 'Emergency drop' : 'Dropped to normal space'), 2.5);
+}
+
+// ───────── the glide: down from supercruise to a target on a world ─────────
+// Coming down to a world's drop altitude in supercruise with the target on or in that world (c.glideTo: a settlement,
+// an aerostat in a giant's air, a mission's mark on the ground, set by whoever resolves the target: { id, name, body
+// (its world's id), p (where it is in that world's turning frame, km), air (true for one in a giant's air, whose level
+// is its own height, not the ground) }), heading roughly for it and not too far round the world, the drop is a glide
+// instead: the ship carries on down along its nose in the world's turning frame, fast high up and slowing as it gets
+// lower, and the stick only steers it (pitch and yaw at reduced rates; no throttle, boost, thrusters or gear). The nose
+// is kept between GLIDE_BAND degrees below the horizon: steeper is held at the limit; held shallower for more than
+// GLIDE_BREAK_S it breaks the glide (an emergency drop). It ends by itself near the target, into normal flight toward it.
+// Worlds only: a target anywhere else (a station, a ship, the world itself, a ring's site) gets the drop it always had.
+const D2R = Math.PI / 180;
+/** How far below the horizon the nose is kept in the glide (degrees): no shallower than the first, no steeper than the second. */
+export const GLIDE_BAND = [5, 60];
+/** How long the nose can be held shallower than the band before the glide breaks (s). */
+export const GLIDE_BREAK_S = 1.5;
+/** The first moments of a glide (s), while the drive puts the nose into the band (a shallow approach is let off). */
+export const GLIDE_GRACE = 2;
+/** How far off the bearing to the target the ship's way over the ground can be for a drop to become a glide (degrees). */
+export const GLIDE_HEADING = 45;
+/** The stick's rates in the glide, a share of the ship's own (pitch, yaw): reduced, as supercruise's are. */
+export const GLIDE_TURN = 0.4;
+/** The share of the hull a broken glide costs. */
+export const GLIDE_BREAK_HULL = 0.03;
+/**
+ * Where a glide over a world ends by itself (km): alt, this high over what it's coming down to (the ground, or an
+ * aerostat's own level), or km, this near the target, whichever comes first. A fifth of the world's drop altitude,
+ * 1.5 to 5 km: a moon's (dropping out 6 km up) ends 1.5 km over the ground, a giant's (dropping 60 km or more over
+ * its clouds) 5 km over the aerostat, clear of its envelope; the distance a little over twice that, at most 8 km, so a
+ * glide to an aerostat ends where it will clear you for a pad.
+ */
+export function glideEnds(b) {
+  const alt = Math.min(5, Math.max(1.5, dropAltitude(b) * 0.2));
+  return { alt, km: Math.min(8, Math.max(3.5, alt * 2.2)) };
+}
+/**
+ * The glide's speed (km/s) at a height h (km) over what it's coming down to: the height over a time constant of 6 s,
+ * so the ground comes up at the same pace on every world, the height the drop leaves you at setting how fast that is
+ * (from a moon's 6 km, about 800 m/s, down to 250 m/s at its end; from a giant's 80 km and more, over 10 km/s, down to
+ * about 1 km/s), a little brisker on a heavy world and slower on a light one (gK), with a floor of some 60 to 100 m/s.
+ * A small moon isn't a blur, a giant isn't a crawl.
+ */
+export const glideSpeed = (b, h) => gK(b) * (0.08 + Math.max(0, h) / 6);
+/** How the glide's pace goes with the world's gravity: as its fifteenth root (sixth of Earth's: 0.76), 0.7 to 1.3. */
+const gK = (b) => Math.min(1.3, Math.max(0.7, ((b.g || 9.81) / 9.81) ** 0.15));
+/** The shallowest the glide flies itself (degrees below the horizon): a little inside the band, clear of its limit. */
+const ASSIST_TOP = GLIDE_BAND[0] + 1.5;
+/** How far along the ground (km) a glide from a height h can reach: down to its end at the shallowest it flies itself, and on to its end distance. */
+const glideReach = (h, e) => Math.max(0, h - e.alt) / Math.tan(ASSIST_TOP * D2R) + e.km;
+/** How high (km) a point in a world's turning frame is over what a glide to `to` comes down to: the ground under it, or the aerostat's own level. */
+function glideHeight(body, to, p) {
+  return to.air ? v3.len(p) - v3.len(to.p) : v3.len(p) - body.R - relief(body, v3.norm(p));
+}
+/** A direction's part along the ground (square to the up n), unit; null if it's straight up or down. */
+const level = (d, n) => { const h = v3.sub(d, v3.mul(n, v3.dot(d, n))), l = v3.len(h); return l > 1e-9 ? v3.mul(h, 1 / l) : null; };
+const clamp1 = (x) => Math.max(-1, Math.min(1, x));
+const kmText = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 100 ? km.toFixed(1) : Math.round(km)} km`);
+/** Where something lies from the ship's way over the ground, in a word: ahead, behind, to port or to starboard. */
+function whereFrom(c, n, at) {
+  const hd = level(c.f, n), bt = level(v3.sub(at, c.p), n);
+  if (!hd || !bt) return 'below';
+  const a = Math.atan2(v3.dot(bt, v3.cross(hd, n)), v3.dot(bt, hd)) / D2R;
+  return Math.abs(a) < 35 ? 'ahead' : Math.abs(a) > 145 ? 'behind' : a > 0 ? 'to starboard' : 'to port';
+}
+
+/**
+ * Whether a target can be glided down to: { id, name, body, p, air } (c.glideTo's form) for one on or in a world, below
+ * where supercruise can go there (a settlement, an aerostat, a mission's mark on the ground), or null. t: { id, name,
+ * kind, p (where it is in the world now, km) }, as the HUD's target is. A station, a ship, a canister, a creature, a
+ * world or a star is never one, nor anything up in space (a ring's site, a signal off a world, the middle of a world).
+ */
+export function glideToFor(scene, t) {
+  if (!t || !t.p || !t.p.every(Number.isFinite) || ['station', 'ship', 'cargo', 'fauna', 'planet', 'moon', 'star'].includes(t.kind)) return null;
+  const near = nearestSurface(scene, t.p), b = near.body;
+  if (!b || b.kind === 'star' || scene.byId[t.id]) return null;
+  const alt = v3.len(v3.sub(t.p, b.c)) - b.R;
+  if (alt < -(b.relief || 0) - 1 || alt >= dropAltitude(b) + (b.relief || 0)) return null; // (on the ground, its highest too, or in the air below the drop)
+  return { id: t.id, name: t.name, body: b.id, p: fromWorld(scene, { kind: 'spin', id: b.id }, t.p), air: !solid(b) };
+}
+
+/**
+ * Whether a drop at a world can be a glide: { h (km over what it comes down to), d (km along the ground to the
+ * target) }, or null for the drop as it always was. The target (c.glideTo) on or in this world; the nose below the
+ * horizon, its way over the ground within GLIDE_HEADING of the bearing to the target (or the target right under
+ * you); the target within the glide's reach and not already close; and high enough over the ground here (a mountain
+ * under the drop leaves nothing to glide).
+ */
+export function glideFrom(scene, c, body) {
+  const to = c.glideTo;
+  if (!to || to.body !== body.id || !Array.isArray(to.p) || !to.p.every(Number.isFinite) || !c.spec.sc) return null;
+  const fr = { kind: 'spin', id: body.id }, p = sameFrame(c.fr, fr) ? c.p : fromWorld(scene, fr, toWorld(scene, c.fr, c.p));
+  const f = sameFrame(c.fr, fr) ? c.f : dirFromWorld(scene, fr, dirToWorld(scene, c.fr, c.f));
+  const n = v3.norm(p), e = glideEnds(body), h = glideHeight(body, to, p);
+  if (!(h > e.alt * 1.5) || v3.dot(f, n) >= 0) return null;
+  if (v3.len(v3.sub(to.p, p)) <= e.km) return null; // (already by it: the drop leaves you there)
+  const d = Math.acos(clamp1(v3.dot(n, v3.norm(to.p)))) * body.R;
+  if (d > glideReach(h, e)) return null; // (too far round the world to glide to)
+  if (d > 0.5) {
+    const hd = level(f, n), bt = level(v3.sub(to.p, p), n);
+    if (!hd || !bt || Math.acos(clamp1(v3.dot(hd, bt))) > GLIDE_HEADING * D2R) return null;
+  }
+  return { h, d };
+}
+
+/** Into the glide, from supercruise: in the world's turning frame, at about the speed the glide wants there (no faster than a quarter over it). */
+function startGlide(scene, c, body, gl) {
+  const fr = { kind: 'spin', id: body.id };
+  if (!sameFrame(c.fr, fr)) rehome(scene, c, fr);
+  const to = c.glideTo, v0 = glideSpeed(body, gl.h);
+  c.mode = 'glide';
+  c.glide = { to: to.id, name: to.name, body: body.id, air: !!to.air, t: 0, shallow: 0, v: Math.min(Math.max(c.sc || 0, v0 * 0.5), v0 * 1.25), v0, bank: 0 };
+  c.sc = 0; c.rot = [0, 0, 0]; c.v = v3.mul(c.f, c.glide.v);
+  c.shake = Math.max(c.shake, 0.6); c.flash = Math.max(c.flash, 0.35);
+  say(c, `Gliding down to ${to.name}, ${kmText(v3.len(v3.sub(to.p, c.p)))} off. Keep the nose ${GLIDE_BAND[0]} to ${GLIDE_BAND[1]} degrees down`, 5);
+}
+
+/**
+ * A step of the glide. The stick turns the nose (pitch) and its way over the ground (yaw; a roll banks it into the same
+ * turn) at GLIDE_TURN of the ship's rates; let go, the glide flies itself toward the target, easing its way round to
+ * the bearing and the nose to the line down to it (within the band), so a glide left alone comes down by it. The
+ * wings are kept level, banked into a turn. It moves along the nose a piece at a time, a quarter of its end height at
+ * most, so the ground can't come up between two looks at it, and ends when it's near the target or low enough.
+ */
+function glideStep(scene, c, input, dt) {
+  const g = c.glide, body = g && scene.byId[g.body], S = c.spec;
+  if (!body || !(g.v > 0) || c.fr.kind !== 'spin' || c.fr.id !== body.id) return endGlide(scene, c, 'lost');
+  const to = c.glideTo;
+  if (!to || to.id !== g.to || to.body !== g.body) return endGlide(scene, c, to ? 'changed' : 'lost'); // (a new target, or none: ended gently)
+  if (input.sc) say(c, 'Gliding: the frame-shift drive is spent until the glide ends', 2);
+  g.t += dt;
+  const n = v3.norm(c.p), sinP = clamp1(v3.dot(c.f, n)), pitch0 = Math.asin(sinP);
+  let hd = level(c.f, n) || level(c.u, n) || level([1, 0, 0], n) || [0, 1, 0];
+  const side = v3.cross(hd, n); // (to starboard, level)
+  const top = -GLIDE_BAND[0] * D2R, bottom = -GLIDE_BAND[1] * D2R, maxP = S.rates[0] * GLIDE_TURN, maxY = S.rates[1] * GLIDE_TURN;
+  const pIn = clamp1(input.pitch || 0), yIn = clamp1((input.yaw || 0) + (input.roll || 0) * 0.6);
+  let wantP = pIn * maxP, wantY = yIn * maxY;
+  if (Math.abs(pIn) < 0.05 && Math.abs(yIn) < 0.05) {
+    // left alone: toward the target, gently (a few degrees a second), the nose on the line down to a point a little
+    // under the glide's end height over it, so the glide comes to its end by the target and not short of it
+    const e0 = glideEnds(body), aim = v3.add(to.p, v3.mul(v3.norm(to.p), e0.alt * 0.9));
+    const toT = v3.sub(aim, c.p), dT = v3.len(toT), bt = level(v3.sub(to.p, c.p), n), ASSIST = 0.1;
+    if (bt) wantY = Math.max(-ASSIST, Math.min(ASSIST, Math.atan2(v3.dot(bt, side), v3.dot(bt, hd))));
+    const line = Math.asin(clamp1(v3.dot(toT, n) / Math.max(1e-9, dT))), goal = Math.max(bottom + 2 * D2R, Math.min(-ASSIST_TOP * D2R, line));
+    wantP = Math.max(-ASSIST, Math.min(ASSIST, goal - pitch0));
+  }
+  // at first the drive puts the nose into the band, whatever the stick says
+  if (g.t < GLIDE_GRACE) { if (pitch0 > top - 3 * D2R) wantP = Math.min(wantP, -0.35); else if (pitch0 < bottom) wantP = Math.max(wantP, 0.35); }
+  if (!c.rot) c.rot = [0, 0, 0];
+  const k = Math.min(1, dt * 3);
+  c.rot[0] += (wantP - c.rot[0]) * k; c.rot[1] += (wantY - c.rot[1]) * k; c.rot[2] = 0;
+  // the nose: steeper than the band, held at its limit
+  let pitch = Math.min(80 * D2R, pitch0 + c.rot[0] * dt);
+  if (pitch < bottom && g.t >= GLIDE_GRACE) { pitch = bottom; if (c.rot[0] < 0) c.rot[0] = 0; }
+  const ya = c.rot[1] * dt;
+  hd = v3.norm(v3.add(v3.mul(hd, Math.cos(ya)), v3.mul(side, Math.sin(ya))));
+  const f = v3.norm(v3.add(v3.mul(hd, Math.cos(pitch)), v3.mul(n, Math.sin(pitch))));
+  // the wings level, banked into a turn (up to about 23 degrees, the starboard wing down turning to starboard)
+  g.bank = (g.bank || 0) + ((maxY > 0 ? clamp1(c.rot[1] / maxY) : 0) * 0.4 - (g.bank || 0)) * k;
+  const uL = v3.norm(v3.sub(n, v3.mul(f, v3.dot(f, n)))), rL = v3.cross(f, uL);
+  const o = ortho(f, v3.add(v3.mul(uL, Math.cos(g.bank)), v3.mul(rL, Math.sin(g.bank))));
+  c.f = o.f; c.r = o.r; c.u = o.u;
+  // shallower than the band for more than a moment: the glide breaks
+  if (g.t >= GLIDE_GRACE && pitch > top) g.shallow += dt; else g.shallow = 0;
+  if (g.shallow > GLIDE_BREAK_S) return breakGlide(scene, c);
+  // the speed: easing to what the glide wants at this height
+  const e = glideEnds(body), vGoal = glideSpeed(body, glideHeight(body, to, c.p));
+  g.v = vGoal + (g.v - vGoal) * Math.exp(-dt / 1.2);
+  const run = g.v * dt, nSub = Math.max(1, Math.ceil(run / (e.alt * 0.25)));
+  for (let i = 0; i < nSub; i++) {
+    c.p = v3.add(c.p, v3.mul(c.f, run / nSub));
+    if (v3.len(v3.sub(to.p, c.p)) <= e.km) return endGlide(scene, c, 'near');
+    if (glideHeight(body, to, c.p) <= e.alt) return endGlide(scene, c, 'low');
+  }
+  c.v = v3.mul(c.f, g.v);
+  // in a giant's air: its pressure, wind and weather read for the instruments (and a shake), the glide's way kept
+  if (!solid(body)) { const keep = { p: c.p, v: c.v, f: c.f, r: c.r, u: c.u }; airStep(scene, c, dt, body); Object.assign(c, keep); }
+}
+
+/**
+ * Out of the glide into normal flight. 'near' and 'low': it's done, near the target or low enough; 'changed' and
+ * 'lost': the target changed or went, ended gently. Either way at a modest speed (three quarters of the ship's top
+ * speed, or slower if the glide was) the throttle holds, so it carries on, the nose no steeper than 20 degrees down
+ * (a glide's 60 would have the ship in the ground before you'd taken it), and a message where the target is.
+ */
+function endGlide(scene, c, how) {
+  const g = c.glide || {}, to = c.glideTo && c.glideTo.id === g.to ? c.glideTo : null, body = scene.byId[g.body], S = c.spec;
+  const top = S.vmax * (0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]); // (the engines' power, as in normal flight)
+  if (c.fr.kind === 'spin') {
+    const n = v3.norm(c.p), hd = level(c.f, n);
+    if (hd && v3.dot(c.f, n) < -Math.sin(20 * D2R)) { const o = ortho(v3.add(v3.mul(hd, Math.cos(20 * D2R)), v3.mul(n, -Math.sin(20 * D2R))), n); c.f = o.f; c.r = o.r; c.u = o.u; }
+  }
+  const v = Math.min(g.v > 0 ? g.v : top * 0.5, top * 0.75);
+  c.mode = 'normal'; c.glide = null; c.sc = 0; c.rot = [0, 0, 0];
+  c.v = v3.mul(c.f, v); c.throttle = v / top;
+  c.shake = Math.max(c.shake, how === 'near' || how === 'low' ? 0.35 : 0.2);
+  if (how === 'near' || how === 'low') {
+    c.flash = Math.max(c.flash, 0.25);
+    const d = to ? v3.len(v3.sub(to.p, c.p)) : null;
+    say(c, to ? `Glide complete: ${to.name} ${kmText(d)} ${whereFrom(c, v3.norm(c.p), to.p)}` : 'Glide complete', 5);
+  } else say(c, how === 'changed' ? 'Glide ended: the target changed' : `Glide ended: no target on ${body ? body.name : 'the world'}`, 4);
+}
+
+/** The glide broken (the nose held up out of it): an emergency drop. A hard shake, a little of the hull, normal flight at a low speed, and the drive a moment to recover. */
+function breakGlide(scene, c) {
+  const S = c.spec, v = Math.min(c.glide && c.glide.v > 0 ? c.glide.v : 0.1, S.vmax * 0.3);
+  c.mode = 'normal'; c.glide = null; c.sc = 0; c.rot = [0, 0, 0];
+  c.v = v3.mul(c.f, v); c.throttle = 0.3;
+  c.shake = 1; c.flash = 0.5;
+  if (c.hull !== undefined) c.hull = Math.max(Math.min(c.hull, 0.01), c.hull - GLIDE_BREAK_HULL);
+  c.fsdCool = (scene.t || 0) + 10;
+  say(c, `Emergency drop: pulled up out of the glide. ${c.hull !== undefined ? `Hull ${Math.round(c.hull * 100)}%` : 'The hull shaken'}`, 5);
+}
+
+/**
+ * The glide as the instruments show it: { name, d (km to the target), h (km over what it comes down to), air, pitch
+ * (degrees, the nose over the horizon), band (degrees below the horizon), room (degrees the nose can come up before
+ * the limit; below 0 past it), breakIn (s left before it breaks, while it's past the limit), endAlt (km, where it ends,
+ * over the ground or over the 1-bar level as the altitude gauge reads), endKm }; null if it isn't gliding.
+ */
+export function glideInfo(scene, c) {
+  const g = c.glide, body = g && scene.byId[g.body], to = c.glideTo;
+  if (c.mode !== 'glide' || !body || !to || to.id !== g.to) return null;
+  const n = v3.norm(c.p), e = glideEnds(body), pitch = Math.asin(clamp1(v3.dot(c.f, n))) / D2R;
+  return {
+    name: g.name, d: v3.len(v3.sub(to.p, c.p)), h: glideHeight(body, to, c.p), air: !!to.air, pitch, band: GLIDE_BAND.slice(), room: -pitch - GLIDE_BAND[0],
+    breakIn: g.shallow > 0 ? Math.max(0, GLIDE_BREAK_S - g.shallow) : null, endAlt: to.air ? v3.len(to.p) - body.R + e.alt : e.alt, endKm: e.km, speed: g.v, v0: g.v0,
+  };
 }
 
 /** A craft's half extents (m) along three axes, given those axes in the craft's own frame of reference. */

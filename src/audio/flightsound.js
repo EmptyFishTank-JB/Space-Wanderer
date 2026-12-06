@@ -47,7 +47,8 @@ export class FlightAudio {
 
   /**
    * Each frame. s: { active, inside (walking, not at the controls), mode, throttle,
-   * boost, sc (km/s), scoop, heat, charge (0..1), firing, laser ('pulse' | 'burst' | 'beam'), mood, alarm }.
+   * boost, sc (km/s), scoop, heat, charge (0..1), glide (0..1: the glide's speed, a share of what it began at), firing,
+   * laser ('pulse' | 'burst' | 'beam'), mood, alarm }.
    */
   update(s, dt) {
     if (!this.ctx) return;
@@ -68,8 +69,9 @@ export class FlightAudio {
     this.set(L.drone.f.frequency, 400 + 120 * lsc);
     this.set(L.streak.g.gain, sup ? (0.015 + 0.006 * lsc) * k : s.mode === 'hyper' ? 0.12 : 0);
     this.set(L.streak.f.frequency, s.mode === 'hyper' ? 600 + 400 * Math.sin(c.currentTime * 2) : 1200 + 300 * lsc);
-    this.set(L.roar.g.gain, (s.scoop > 0.03 ? 0.05 + 0.18 * s.scoop : 0) + (s.mode === 'hyper' ? 0.16 : 0));
-    this.set(L.roar.f.frequency, 300 + 900 * (s.scoop || 0) + (s.heat || 0) * 600);
+    // (gliding: the air, or the drive's wash, rushing past, louder and brighter the faster it's going)
+    this.set(L.roar.g.gain, (s.scoop > 0.03 ? 0.05 + 0.18 * s.scoop : 0) + (s.mode === 'hyper' ? 0.16 : 0) + (s.mode === 'glide' ? (0.04 + 0.08 * (s.glide || 0)) * k : 0));
+    this.set(L.roar.f.frequency, 300 + 900 * (s.scoop || 0) + (s.heat || 0) * 600 + (s.mode === 'glide' ? 250 + 500 * (s.glide || 0) : 0));
     this.set(L.whine.g.gain, s.charge > 0 ? 0.03 + 0.06 * s.charge : 0);
     L.whine.o.forEach((o, i) => this.set(o.frequency, (180 + 900 * (s.charge || 0)) * [1, 2.01][i]));
     this.set(L.whine.f.frequency, 400 + 2400 * (s.charge || 0));
