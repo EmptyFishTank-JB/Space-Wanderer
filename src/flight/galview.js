@@ -36,22 +36,31 @@ export function clampFocus(p) {
  * star floats 1 ly over the grid), relaxing to the galactic plane (z = 0) as the map zooms out past 1,000 ly.
  */
 export const gridPlaneZ = (focusZ, dist) => focusZ * (1 - smoothstep(1000, 3000, dist));
-/** Where the map's focus goes to center a star: 1 ly under it, so the grid is 1 ly under it (Sol: on it, at z = 0). */
-export const focusFor = (pos, sol = false) => (sol ? pos.slice() : [pos[0], pos[1], pos[2] - 1]);
+/**
+ * Where the map's focus goes to center a star: on the star itself, so the camera turns round it and the middle of the
+ * view is on it (the grid lies 1 ly under it: gridDrop; Sol sits on it). `sol` is kept for the callers' sake.
+ */
+export const focusFor = (pos, sol = false) => pos.slice(); // eslint-disable-line no-unused-vars
+/** How far under the focus the grid lies (ly): 1 under any star, none at Sol (on the grid at z = 0), easing between. */
+export const gridDrop = (focus) => smoothstep(0.5, 3, Math.hypot(focus[0], focus[1], focus[2]));
 
 /**
  * The camera and its projection for a map window (size: the UI layer's, in UI units): { C (the camera), f, r, u (its
- * forward, right and up), center (the grid's center: the focus at the grid's height), planeZ, dist, cx, cy (the
+ * forward, right and up), center (the grid's center: the focus at the grid's height), target (what the camera turns
+ * round and the middle of the view is on: the focus), planeZ, dist, cx, cy (the
  * screen's middle), MW (the window's width, the side panel beside it), top, bottom (the window's rows) }.
  */
 export function mapView(cam, size = { w: 320, h: 180 }) {
   const W = size.w, H = size.h, MWd = W - 108;
-  const planeZ = gridPlaneZ(cam.focus[2], cam.dist), center = [cam.focus[0], cam.focus[1], planeZ];
+  // (the camera turns round the focus, a star when one's picked; the grid 1 ly under it; both settling onto the
+  // galactic plane zoomed out)
+  const planeZ = gridPlaneZ(cam.focus[2] - gridDrop(cam.focus), cam.dist), center = [cam.focus[0], cam.focus[1], planeZ];
+  const target = [cam.focus[0], cam.focus[1], gridPlaneZ(cam.focus[2], cam.dist)];
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
-  const C = center.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
+  const C = target.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
   const rl = Math.hypot(f[1], f[0]) || 1, r = [f[1] / rl, -f[0] / rl, 0];
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
-  return { C, f, r, u, center, planeZ, dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch, W, H, MW: MWd, cx: Math.round(MWd / 2), cy: Math.round(H / 2) + 6, top: 18, bottom: H - 18 };
+  return { C, f, r, u, center, target, planeZ, dist: cam.dist, yaw: cam.yaw, pitch: cam.pitch, W, H, MW: MWd, cx: Math.round(MWd / 2), cy: Math.round(H / 2) + 6, top: 18, bottom: H - 18 };
 }
 /** A point on the screen (UI units, and its depth), or null behind the camera. */
 export function project(v, p) {

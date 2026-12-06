@@ -123,7 +123,7 @@ test('the grid in powers of ten: 10/1, 100/10, 1,000/100, then 10,000/1,000 held
 });
 
 test('the grid sits 1 ly under a picked star (Sol on it) and relaxes to the galactic plane zoomed out', () => {
-  assert.deepEqual(focusFor([10, 20, 30]), [10, 20, 29]);
+  assert.deepEqual(focusFor([10, 20, 30]), [10, 20, 30]); // (the focus on the star now; the grid's 1 ly under it is mapView's)
   assert.deepEqual(focusFor([0, 0, 0], true), [0, 0, 0]);
   assert.equal(gridPlaneZ(29, 50), 29);
   assert.equal(gridPlaneZ(29, 1000), 29);

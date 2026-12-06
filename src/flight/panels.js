@@ -306,6 +306,40 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
 /** The major factions' colors, for their stars' auras and their regions on the map. */
 export const FACTION_C = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
 const MAP_GRID_LABEL_FAR = 2000; // ly out: the grid's coordinates show up to here
+/**
+ * The galaxy map's sight, lying flat on the grid: a ring round where the view's middle comes down on the grid, and over
+ * a star (the one A would pick, at the middle) it splits as the system map's cursor does (sysmap.js drawMapCursor):
+ * its four arcs sliding out and bending into four corner brackets round the star's foot, square to the grid's lines.
+ * P: its middle on the grid (ly); R: the ring's radius, S: the brackets' half-size (ly); k: 0 the ring, 1 the brackets.
+ */
+export function flatSight(ctx, proj, P, R, S, k, col, a = 1) {
+  const L = S * 0.42, N = 12, e = k * k * (3 - 2 * k);
+  for (const [dx, dy] of [[1, -1], [-1, -1], [-1, 1], [1, 1]]) {
+    const a0 = Math.atan2(dy * 0.22, dx), a1 = Math.atan2(dy, dx * 0.22);
+    let last = null;
+    for (let i = 0; i <= N; i++) {
+      const u = i / N, ang = a0 + (a1 - a0) * u, ring = [Math.cos(ang) * R, Math.sin(ang) * R];
+      const br = u < 0.5 ? [dx * (S - L + (u / 0.5) * L), dy * S] : [dx * S, dy * (S - ((u - 0.5) / 0.5) * L)];
+      const q = proj([P[0] + ring[0] + (br[0] - ring[0]) * e, P[1] + ring[1] + (br[1] - ring[1]) * e, P[2]]);
+      if (q && last) line(ctx, col, last.x, last.y, q.x, q.y, a);
+      last = q;
+    }
+  }
+}
+/**
+ * The sight's state from frame to frame (kept on the map's camera): what it's over, its middle eased there and its
+ * split (k) eased in and out. over: the star under the view's middle, or null; P0: where the middle comes down on the
+ * grid. Returns { P, k }.
+ */
+export function sightStep(cam, over, P0, z0, now) {
+  const dt = cam.sightT == null ? 1 : Math.min(0.1, Math.max(0, (now - cam.sightT) / 1000));
+  cam.sightT = now;
+  const want = over ? [over.pos[0], over.pos[1], z0] : [P0[0], P0[1], z0], kk = Math.min(1, dt * 10);
+  if (!cam.sightP || Math.hypot(cam.sightP[0] - want[0], cam.sightP[1] - want[1]) > Math.max(30, cam.dist)) cam.sightP = want.slice(); // (far off, or the first frame: there at once)
+  cam.sightP = [cam.sightP[0] + (want[0] - cam.sightP[0]) * kk, cam.sightP[1] + (want[1] - cam.sightP[1]) * kk, z0];
+  cam.sightK = (cam.sightK || 0) + ((over ? 1 : 0) - (cam.sightK || 0)) * Math.min(1, dt * 8);
+  return { P: cam.sightP, k: cam.sightK };
+}
 export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // (size: the whole UI layer's, in its units: a smaller UI shows more of the galaxy, the zoom the same, the window the screen)
   const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
@@ -315,7 +349,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // (the Milky Way's map, gal.mw: its grid's height relaxing to the galactic plane zoomed out, the camera round that)
   const cam = ui.cam, M = gal.mw || null, z0 = M ? M.planeZ : cam.focus[2];
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
-  const C = (M ? M.view.center : cam.focus).map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
+  const C = (M ? M.view.target : cam.focus).map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
   const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const proj = (p) => { const d = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z < 0.3) return null; return { x: cx + (FOC * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, y: cy - (FOC * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z, z }; };
@@ -499,7 +533,16 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     boxes.push(b);
     text(ctx, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
   }
-  if (sel && sel.at) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
+  // the sight, flat on the grid: a ring where the view's middle comes down on it, splitting into brackets round the foot
+  // of the star under the middle (the one A picks); while it's round the picked star, its brackets are the selector
+  let over = null, od = 9;
+  for (const s of gal.stars) { if (s.hidden) continue; for (const q of [s.at, s.foot]) if (q) { const d = Math.hypot(q[0] - cx, q[1] - cy); if (d < od) { od = d; over = s; } } }
+  const sightC = M ? M.view.center : [cam.focus[0], cam.focus[1], z0];
+  const { P: sP, k: sK } = sightStep(cam, over, sightC, z0, typeof performance !== 'undefined' ? performance.now() : Date.now());
+  const sR = (5 * cam.dist) / FOC, sS = (8 * cam.dist) / FOC;
+  flatSight(ctx, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
+  if (sK < 0.6) px(ctx, [120, 140, 130], cx, cy, 0.8 * (1 - sK / 0.6)); // (the view's middle, where A picks, while it's a ring)
+  if (sel && sel.at && !(over === sel && sK > 0.5)) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
   // holding to plot (or clear) the route: a ring round the picked star filling as it's held
   if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
     const c = gal.hold.action === 'clear' ? RED : AMBER, n = 28, lit = Math.floor(gal.hold.k * n);
@@ -507,8 +550,6 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
     text(ctx, l, Math.round(sel.at[0] - textWidth(l) / 2), Math.round(sel.at[1] + 10), c);
   }
-  // the middle, where A picks
-  for (const [dx, dy] of [[-4, 0], [-3, 0], [3, 0], [4, 0], [0, -4], [0, -3], [0, 3], [0, 4]]) px(ctx, [120, 140, 130], cx + dx, cy + dy);
   ctx.restore();
   text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   if (M) text(ctx, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);

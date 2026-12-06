@@ -1831,7 +1831,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const t = now(), C = panel.cur || (panel.cur = { x: null, y: null, k: 0, s: 6, t, id: null }), dt = Math.min(0.1, t - C.t);
     C.t = t;
     const view = panel.focus ? `focus:${panel.focus.id}` : `map:${mapView()}`;
-    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; } // (into a world or out, or another view: the cursor starts on the pick)
+    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; C.dx = null; } // (into a world or out, or another view: the cursor starts on the pick)
     const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108;
     const list = panel.focus ? (panel.things || []).filter((th) => !th.hidden && th.at) : (panel.items || []).filter((it) => it.at);
     const pickId = panel.focus ? panel.focus.pick : (panel.items || [])[panel.sel || 0] && panel.items[panel.sel || 0].id;
@@ -1844,15 +1844,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     let best = null, bs = Infinity;
     for (const it of list) { const d = Math.hypot(it.at[0] - C.x, it.at[1] - C.y), r = (it.kind === 'world' && it.r ? it.r : it.r || it.rp || 2) + 6, sc = d / r; if (d < r && sc < bs) { bs = sc; best = it; } }
     if (best && best.id !== pickId) {
-      if (panel.focus) { panel.focus.pick = best.id; panel.focus.seek = false; } else panel.sel = panel.items.indexOf(best);
+      // (picked where it is: the chart isn't scrolled to it, so nothing moves under the cursor)
+      if (panel.focus) { panel.focus.pick = best.id; panel.focus.seek = false; } else { panel.sel = panel.items.indexOf(best); panel.follow = false; }
       sound.play('ui', { k: 0.25 });
     }
     C.id = best ? best.id : pickId;
     if (panel.mhold && (!best || best.id !== panel.mhold.id)) panel.mhold = null; // (moved off what was being held on)
     if (best && !moving && best.kind !== 'world') { const e = 1 - Math.exp(-dt * 10); C.x += (best.at[0] - C.x) * e; C.y += (best.at[1] - C.y) * e; } // (drifting onto it)
     C.k += ((best ? 1 : 0) - C.k) * Math.min(1, dt * 9);
-    if (best) C.s = pickSize(best, H);
-    const at = best ? best.at : [C.x, C.y], x = C.x + (at[0] - C.x) * C.k, y = C.y + (at[1] - C.y) * C.k;
+    // (where it's drawn, and its brackets' size, glide after what it's on, or the stick's point off anything: from one
+    // pick straight to the next, or off one, it never jumps)
+    const T = best ? best.at : [C.x, C.y], sT = best ? pickSize(best, H) : C.s || 6, g = 1 - Math.exp(-dt * 16);
+    if (C.dx == null) { C.dx = T[0]; C.dy = T[1]; }
+    C.dx += (T[0] - C.dx) * g; C.dy += (T[1] - C.dy) * g; C.s += (sT - C.s) * g;
+    const x = C.dx, y = C.dy;
     const hold = panel.mhold && best && panel.mhold.id === best.id ? panel.mhold : null;
     ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
     drawMapCursor(ctx, { x, y, k: C.k, s: C.s, hold }, session.t);
@@ -4662,8 +4667,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return;
     }
     if (panel) {
-      // the menus' bindings, and a flick of the left stick
-      const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : pad.flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[pad.flick] : null;
+      // the menus' bindings, and a flick of the left stick (not on the system map, where the left stick moves the cursor:
+      // a flick there stepped the pick along the chart's tree under it, and the cursor jumped after it)
+      const flick = panel.kind === 'map' && panel.cursorOn ? null : pad.flick;
+      const n = cnav('menu.up') ? 'ArrowUp' : cnav('menu.down') ? 'ArrowDown' : cnav('menu.left') ? 'ArrowLeft' : cnav('menu.right') ? 'ArrowRight' : flick ? { up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight' }[flick] : null;
       if (n) onKey(n);
       if (ctap('menu.choose')) onKey('Enter');
       if (ctap('menu.back')) onKey('Escape');

@@ -64,7 +64,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract. *(the sampling
       contract done, untested: down to a band (1, 3 or 6-ish bar), the scoop out, held there; aerostat boards offer it
       most)*
-- [ ] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below).
+- [x] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below). *(done, untested)*
 - [x] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first. *(done, untested: its fit, kits, gathering,
       the ship's recall, unloading and the wave scanner are in `src/ui/pilot-rover.js`; boarding and stowing stay, as they
       change what you're flying and the panel)*
@@ -72,12 +72,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ## Decided 2026-12-05 (the galaxy, terrain, HUD)
 
 ### The new galaxy (replaces the galaxy-map items you listed; following the galaxy map spec and the density file)
-- [ ] A new galaxy, the Milky Way, for new careers (the old one's progress needn't carry over). Z is height (the
+- [x] A new galaxy, the Milky Way, for new careers (the old one's progress needn't carry over). Z is height (the
       third coordinate); Sol at (0, 0, 0) on the grid; the core 26,000 ly away; the bar's near end at +28°
       galactic longitude; arms placed from published maps (two major, two minor, the Orion Spur through Sol);
-      a thin and a thick disk and a sparse halo.
-- [ ] Star counts per ~20 ly cube drawn at random around the density (seeded), scaled by the cube's volume; the
-      project's own integer hash, not Math.sin, so every browser builds the same galaxy.
+      a thin and a thick disk and a sparse halo. *(done, untested)*
+- [x] Star counts per ~20 ly cube drawn at random around the density (seeded), scaled by the cube's volume; the
+      project's own integer hash, not Math.sin, so every browser builds the same galaxy. *(done, untested)*
 - [x] The galaxy map per the spec: 140,000 ly zoom-out, the zoom tiers of stars, labels, stems and footprints, the
       powers-of-ten grid, Sol and the selected system exempt from culling, the grid 1 ly under a selected system.
       *(done, untested: src/flight/galview.js works it out, src/flight/galmw.js and src/render/galmacro.js draw it, on
@@ -174,7 +174,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
         seas, with flora and fauna of its own (seeded life, as a mystery), and the ocean spaceport from your
         concepts. Its numbers to settle.
       - The stations named for people who changed humanity (names to choose together).
-- [ ] **Sol**: the Solar System made in full, everything in it. The Sun; all eight planets; the dwarf planets
+- [x] **Sol**: the Solar System made in full, everything in it. The Sun; all eight planets; the dwarf planets
       (Ceres, Pluto and Charon, Eris, Haumea, Makemake and the rest); every major moon and the many small ones;
       Saturn's rings and the other giants' ring systems; the asteroid belt, the Trojans and Hildas, the near-Earth
       asteroids; the Kuiper belt and the scattered disc; the Oort cloud far out. Real sizes, orbits (their
@@ -273,10 +273,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] The plotted route updates as you travel: jumps made shown as a gray dashed line back to where the route was
       plotted from; the jumps left solid, turning dashed past where the fuel runs out (if none is scooped on the
       way). *(done, untested)*
-- [ ] **A finite galaxy, the Milky Way's real size:** its real diameter and thickness, Sagittarius A* (a
+- [x] **A finite galaxy, the Milky Way's real size:** its real diameter and thickness, Sagittarius A* (a
       supermassive black hole) at its center, real star data and well known systems where they really are (Sol,
       Betelgeuse, Polaris and more), with real body sizes, rings and belts (and the Oort cloud). No endless
-      faction spheres.
+      faction spheres. *(done, untested)*
 
 ### Systems and exploration
 - [ ] **Water worlds** (a reminder to work on them). Now each is one ocean the whole way round with no ground to
