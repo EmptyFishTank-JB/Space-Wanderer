@@ -636,6 +636,18 @@ The first step toward a game you play rather than watch: a space-trading-and-exp
 - Leading: lead() solves where a round meets a target moving steadily; gimbals and turrets lay on that point, and the HUD rings it for fixed guns. Pirates carry them by their id (about 40% multi-cannons, 15% cannons) and lead you, unless your chaff is out.
 - Rounds are counted (the magazine, saved with the ship) and made up at a port on docking.
 
+### Graphics settings, with presets (2026-12-06)
+
+- The pause menu's GRAPHICS screen (src/render/graphics.js; drawn by panels.js drawGraphics): a PRESET row (LOW, MEDIUM, HIGH, ULTRA, or CUSTOM when the rows match none, worked out each time, never kept), then the nine settings the presets set (render scale, anti-aliasing, bloom, fog and haze, light shafts, ambient occlusion, shadows, ground detail, depth of field), then the matters of taste they leave alone (upscaling, sharpening, motion blur, film look, frame rate), a row saying what a browser can't do, and back. It sits at the screen's left with no backdrop, so the game behind shows each change.
+- All kept as JSON under one browser key; the render scale and the film look still through ui.js and film.js, under the keys they had. The render scale and the film look moved here from OPTIONS, whose rows are now picked by id (OPTION_ROWS), as GRAPHICS's are, not by their place in a list.
+- The game no longer goes on behind OPTIONS (or GRAPHICS): the flight, the maps' motion, all held while any screen off the pause menu is up (it used to hold only under PAUSE and CONTROLS).
+- Render scale: flying and walking alike now (the walk view's raster at the scale, its focal length with it, drawn untransformed), up to 3×, and AUTO: dynamic resolution, a step down when the frames run over 90% of the frame rate's time, up when under 40%, every 1.5 s, in half steps (the flight renderer reads its scale off the canvas it's given).
+- SSAA draws the 3D at twice the render scale (4× at most) and averages it down on the canvas. FXAA, sharpening (CAS) and bloom run on the finished picture, read back from a canvas kept in memory, so they take in the glows and flashes drawn on the canvas too. Motion blur lays the last picture over the new one.
+- The depth effects run in the rasterizers before their frame goes on the canvas (post.js on the raster's bytes and depth): in flight (src/flight/render-post.js, a SpaceRenderer with the settings applied) the air's haze over what's in it, told from the worlds by the depth kept as the worlds finish; light shafts from the star's place (starAt), its bright sky gathered small and smeared toward it; the chase camera's depth of field, focused on your craft. On foot (walk/render.js) ambient occlusion from opposite pairs of depths (a plane's 1/z is linear on screen, so a flat wall is never darkened) and fog toward the frame's average color.
+- Upscaling: PIXEL as before; SHARP scales up by the largest whole number first, then smoothly; SMOOTH blends. The film look's half-size buffer is the picture's own size when that's bigger, so a render scale above 2× isn't thrown away.
+- The frame rate's cap skips the browser's frames until a frame's time has come, kept in step (60 on a 144 Hz screen is 60); the screen's own rate is measured from the frames.
+- Not here: DLSS, XeSS and FSR 2+ (vendor libraries and motion vectors on the GPU), hardware ray tracing (no browser API), real-time global illumination (no budget on the processor), VSync off and a choice of refresh rate (the browser syncs to the screen itself). A WebGL path for the effects at the screen's resolution stays on the TODO list.
+
 ### Still to come
 
 The list of what's left is `docs/TODO.md`.

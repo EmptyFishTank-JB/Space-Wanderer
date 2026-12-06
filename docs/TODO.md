@@ -302,10 +302,15 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] Constellations: faint lines and names on the sky while flying in a system. *(done, untested)*
 
 ### Graphics
-- [ ] Higher resolutions and graphics settings with presets: bloom, upscalers (DLSS, FSR, XeSS), refresh rate and
+- [x] Higher resolutions and graphics settings with presets: bloom, upscalers (DLSS, FSR, XeSS), refresh rate and
       VSync, global illumination, volumetric lighting, fog, ray tracing where there is any, depth of field, motion
       blur, anti-aliasing and post-processing. (Most of these need the picture drawn on the GPU, by WebGL or
-      WebGPU in the browser, instead of the software rasterizer.)
+      WebGPU in the browser, instead of the software rasterizer.) *(done, untested: the pause menu's GRAPHICS
+      screen, LOW to ULTRA presets; render scale up to 3× for flying and walking, and AUTO; FXAA and SSAA; bloom;
+      fog per pixel; light shafts; ambient occlusion in its place of global illumination; shadows and ground detail
+      on or off; depth of field in the chase view; motion blur; PIXEL, SHARP and SMOOTH upscaling; sharpening; a 30,
+      60 or uncapped frame rate. Still in software. DLSS, XeSS, FSR 2+, hardware ray tracing, real-time global
+      illumination, VSync off and a choice of refresh rate can't be done in a browser; the screen and the README say so.)*
 - [ ] Planet surface textures less repetitive; rocks with real surfaces.
 
 ## Waiting on a decision

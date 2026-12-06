@@ -1,0 +1,125 @@
+// The graphics settings: how the picture is drawn (its scale, anti-aliasing, the effects after it) and how often,
+// each one a row of the pause menu's GRAPHICS screen, with presets (LOW, MEDIUM, HIGH, ULTRA) that set the costly
+// ones together. Kept in the browser under one key; the render scale and the film look keep the keys they always had
+// (src/render/ui.js, src/render/film.js), so a setting made before this screen existed still holds. Pure apart from
+// that storage: the renderers read each setting where they use it, every frame (gfx(id)).
+import { renderScale, setRenderScale, RENDER_SCALES } from './ui.js';
+import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from './film.js';
+
+const KEY = 'space-wanderer.graphics';
+
+/**
+ * The settings: id, label, the values it takes and their names on screen, and a line on what it does. First the ones
+ * the presets set, then the matters of taste. The render scale's AUTO picks the scale itself as the frames take more
+ * or less time (dynamic resolution).
+ */
+export const GFX = [
+  { id: 'renderScale', label: 'RENDER SCALE', values: [...RENDER_SCALES, 'auto'], names: [...RENDER_SCALES.map((s) => `${s}X`), 'AUTO'], note: 'MORE PIXELS ACROSS THE SAME VIEW: SHARPER, SLOWER' },
+  { id: 'aa', label: 'ANTI-ALIASING', values: ['off', 'fxaa', 'ssaa'], names: ['OFF', 'FXAA', 'SSAA 2X'], note: 'FXAA: EDGES SMOOTHED AFTER. SSAA: DRAWN TWICE AS FINE, AVERAGED DOWN (SLOW)' },
+  { id: 'bloom', label: 'BLOOM', values: [0, 1, 2], names: ['OFF', 'LOW', 'HIGH'], note: 'BRIGHT LIGHTS GLOW INTO WHAT IS ROUND THEM' },
+  { id: 'fog', label: 'FOG AND HAZE', values: ['faces', 'pixels'], names: ['PER FACE', 'PER PIXEL'], note: 'PER PIXEL: SHIPS AND PORTS IN A WORLD\'S AIR, AND BIG HALLS, FADE WITH DISTANCE' },
+  { id: 'shafts', label: 'LIGHT SHAFTS', values: [false, true], names: ['OFF', 'ON'], note: 'RAYS OF THE STAR\'S LIGHT PAST WHATEVER STANDS IN FRONT OF IT' },
+  { id: 'ao', label: 'AMBIENT OCCLUSION', values: [false, true], names: ['OFF', 'ON'], note: 'ON FOOT, CORNERS AND CREASES DARKER: THE STAND-IN FOR GLOBAL ILLUMINATION' },
+  { id: 'shadows', label: 'SHADOWS', values: [false, true], names: ['OFF', 'ON'], note: 'SHIPS CAST THEIR SHADOWS ON THE GROUND' },
+  { id: 'detail', label: 'GROUND DETAIL', values: ['low', 'high'], names: ['LOW', 'HIGH'], note: 'HIGH: ROCKS, PLANTS AND HERDS ON THE GROUND CLOSE UP' },
+  { id: 'dof', label: 'DEPTH OF FIELD', values: [false, true], names: ['OFF', 'ON'], note: 'THE CHASE CAMERA ONLY: IN FOCUS AT YOUR CRAFT, WHAT IS FAR BEHIND IT BLURRED' },
+  { id: 'upscale', label: 'UPSCALING', values: ['pixel', 'sharp', 'smooth'], names: ['PIXEL', 'SHARP', 'SMOOTH'], note: 'PIXEL: HARD SQUARES. SHARP: SQUARES ALL ONE SIZE, SOFT JOINS. SMOOTH: BLENDED' },
+  { id: 'sharpen', label: 'SHARPENING', values: [false, true], names: ['OFF', 'ON'], note: 'EDGES AND DETAIL CRISPER, AFTER THE ANTI-ALIASING' },
+  { id: 'motionBlur', label: 'MOTION BLUR', values: [0, 1, 2], names: ['OFF', 'LOW', 'HIGH'], note: 'A TRAIL BEHIND WHAT MOVES ACROSS THE SCREEN' },
+  { id: 'film', label: 'FILM LOOK', values: FILM_LOOKS, names: FILM_NAMES, note: 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' },
+  { id: 'fpsCap', label: 'FRAME RATE', values: [30, 60, 0], names: ['30', '60', 'DISPLAY'], note: 'AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS' },
+];
+const BY_ID = Object.fromEntries(GFX.map((r) => [r.id, r]));
+
+/** What can't be done in a browser's software renderer, for the screen's note row and the README. */
+export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATION, VSYNC OFF OR A SET HZ';
+
+/**
+ * The presets: the costly settings, set together. They leave the matters of taste alone (the upscaling, the frame
+ * rate, sharpening, motion blur, the film look).
+ */
+export const PRESETS = {
+  LOW: { renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', dof: false },
+  MEDIUM: { renderScale: 1.5, aa: 'off', bloom: 1, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', dof: false },
+  HIGH: { renderScale: 2, aa: 'fxaa', bloom: 2, fog: 'pixels', shafts: true, ao: false, shadows: true, detail: 'high', dof: true },
+  ULTRA: { renderScale: 3, aa: 'ssaa', bloom: 2, fog: 'pixels', shafts: true, ao: true, shadows: true, detail: 'high', dof: true },
+};
+export const PRESET_NAMES = Object.keys(PRESETS);
+
+/** A new player's settings: the picture as it always was (the render scale and film look from their own keys). */
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', sharpen: false, dof: false, motionBlur: 0 };
+let held = { ...DEFAULTS }, auto = false;
+try {
+  const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');
+  if (s && typeof s === 'object') {
+    for (const id of Object.keys(DEFAULTS)) if (BY_ID[id].values.includes(s[id])) held[id] = s[id];
+    auto = s.autoScale === true;
+  }
+} catch { /* a private window, or a value that won't parse: the defaults */ }
+function keep() {
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(KEY, JSON.stringify({ ...held, autoScale: auto })); } catch { /* fine */ }
+}
+
+/** A setting's value now (the render scale's is 'auto' while the game picks it). */
+export function gfx(id) {
+  if (id === 'renderScale') return auto ? 'auto' : renderScale();
+  if (id === 'film') return filmLook();
+  return held[id];
+}
+/** Every setting's value now, as { id: value }. */
+export const gfxAll = () => Object.fromEntries(GFX.map((r) => [r.id, gfx(r.id)]));
+/** Set one (and keep it). A value the row doesn't take is refused: the setting stays as it was. Returns the value held. */
+export function setGfx(id, v) {
+  const row = BY_ID[id];
+  if (!row || !row.values.includes(v)) return row ? gfx(id) : undefined;
+  if (id === 'renderScale') { auto = v === 'auto'; if (!auto) setRenderScale(v); keep(); }
+  else if (id === 'film') setFilmLook(v);
+  else { held[id] = v; keep(); }
+  return gfx(id);
+}
+/** The next or the previous value of a row (d: +1 or -1), round in a loop. */
+export function stepGfx(id, d) {
+  const row = BY_ID[id], i = row.values.indexOf(gfx(id));
+  return setGfx(id, row.values[(Math.max(0, i) + d + row.values.length) % row.values.length]);
+}
+/** A value's name on screen. */
+export const gfxName = (id, v = gfx(id)) => { const r = BY_ID[id], i = r.values.indexOf(v); return i >= 0 ? r.names[i] : String(v).toUpperCase(); };
+
+/** Set every setting a preset has. */
+export function applyPreset(name) {
+  const p = PRESETS[name];
+  if (!p) return presetOf();
+  for (const [id, v] of Object.entries(p)) setGfx(id, v);
+  return name;
+}
+/** The preset the settings match (s: { id: value }, the ones now by default), or 'CUSTOM' when they match none. */
+export function presetOf(s = gfxAll()) {
+  return PRESET_NAMES.find((n) => Object.entries(PRESETS[n]).every(([id, v]) => s[id] === v)) || 'CUSTOM';
+}
+/** The preset after or before the one the settings match, round in a loop (from CUSTOM: LOW forward, ULTRA back). */
+export function stepPreset(d) {
+  const i = PRESET_NAMES.indexOf(presetOf());
+  return applyPreset(PRESET_NAMES[i < 0 ? (d > 0 ? 0 : PRESET_NAMES.length - 1) : (i + d + PRESET_NAMES.length) % PRESET_NAMES.length]);
+}
+
+// ── dynamic resolution (the render scale's AUTO) ──
+/** The scales AUTO moves among (half steps, as the flight renderer reads its scale from the canvas it's given). */
+export const AUTO_SCALES = [1, 1.5, 2, 2.5, 3];
+/**
+ * AUTO's next scale, from the frames' time (ms, averaged) against the time a frame may take (budget, ms): a step down
+ * when the frames are over 90% of it, a step up when they're under 40% (a step up costs about twice the pixels), never
+ * above max (the screen's own pixels to a picture pixel: more would only be averaged away).
+ */
+export function autoScale(cur, ms, budget, max = 3) {
+  const steps = AUTO_SCALES.filter((s) => s <= Math.max(1, max));
+  let i = steps.indexOf(cur);
+  if (i < 0) i = Math.max(0, steps.filter((s) => s < cur).length - 1);
+  if (ms > budget * 0.9 && i > 0) return steps[i - 1];
+  if (ms < budget * 0.4 && i < steps.length - 1) return steps[i + 1];
+  return steps[i];
+}
+/**
+ * How the picture is being drawn right now, for the screen's notes: the scale AUTO has picked, the screen's own frame
+ * rate (Hz, measured from the browser's frames) and a frame's time (ms). The app keeps it up to date.
+ */
+export const live = { scale: 1, hz: 0, ms: 0 };

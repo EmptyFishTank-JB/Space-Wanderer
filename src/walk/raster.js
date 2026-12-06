@@ -16,6 +16,7 @@ export const pack = (c, a = 255) => ((a & 255) << 24) | ((Math.max(0, Math.min(2
 export class Raster {
   constructor(w = W, h = H, focal = FOCAL) {
     this.focal = focal; // (a render scale's raster: more pixels across the same view, its focal length scaled with it)
+    this.scale = focal / FOCAL; // (how many of its pixels to one of the picture's: 1, or the render scale)
     this.w = w; this.h = h;
     this.buf = new ArrayBuffer(w * h * 4);
     this.color = new Uint32Array(this.buf);

@@ -10,7 +10,7 @@ const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be give
 import { PARLEY } from '../aliens/tongue.js';
 import { drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
-import { backdrop } from '../render/ui.js';
+import { backdrop, PX } from '../render/ui.js';
 import { shipSize } from './shiptypes.js';
 import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
@@ -985,23 +985,47 @@ export function drawServices(ctx, svc, ui) {
 
 export { clamp01, css };
 
+/** The options' rows, in order, each by its id (the keys and the pointer act on the id: src/ui/pilot.js optionsKey). */
+export const OPTION_ROWS = [
+  { id: 'uiSize', label: 'UI SIZE' }, { id: 'screen', label: 'SCREEN' }, { id: 'buttons', label: 'CONTROLLER' },
+  { id: 'invertWalk', label: 'INVERT Y ON FOOT' }, { id: 'invertFly', label: 'INVERT Y FLYING' }, { id: 'invertFlyX', label: 'INVERT X FLYING' },
+  { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' },
+  { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'fps', label: 'FPS COUNTER' },
+  { id: 'version', label: 'VERSION' }, { id: 'back', label: 'BACK' },
+];
+/** A row's line at the foot of the options, when it's picked. */
+function optionNote(id, o) {
+  const v = o.values || {};
+  if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK: ITS OWN WAY ROUND';
+  if (id === 'version') return o.versionNote || 'THE LATEST COMMIT ON GITHUB';
+  if (id === 'fps') return 'FRAMES A SECOND, AT THE TOP OF THE SCREEN';
+  if (id === 'screen') return v.screen === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : v.screen === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT';
+  if (id === 'reticle') return 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY';
+  if (id === 'invertLookX' || id === 'invertLookY') return 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM';
+  if (id === 'invertFlyX') return 'THE SHIP\'S YAW: THE STICK AND THE MOUSE';
+  if (id === 'buttons') return `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}`;
+  if (id === 'uiSize' && Math.abs(o.shown - o.size) > 0.02) return `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)`;
+  return sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
+}
+
 /**
- * The options: the UI's size (a slider), the render scale, the film look, the controller's buttons, the inverts (Y on
- * foot; Y and X flying; free look's X and Y), and back. o: { sel, size (asked, 0..1), shown (what this screen can draw),
- * invertWalk, invertFly, invertFlyX, invertLookX, invertLookY }. Returns each row's box (the slider's with its track's ends).
+ * The options: the UI's size (a slider), how the picture fills the screen, the controller's buttons, the inverts (Y on
+ * foot; Y and X flying; free look's and the chase camera's), the reticle, the FPS counter, the version, and back (the
+ * picture's own settings are on the GRAPHICS screen). o: { sel, size (asked, 0..1), shown (what this screen can draw),
+ * values: { id: its value's text, or true/false for ON/OFF }, versionNote, buttonSample }. Returns each row's box (the
+ * slider's with its track's ends), in OPTION_ROWS' order.
  */
 export function drawOptions(ctx, o) {
   backdrop(ctx, [0, 0, 0], 0.55);
-  const ROW = 9, w = 220, h = 36 + 16 * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+  const ROW = 9, w = 220, h = 36 + OPTION_ROWS.length * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2), vals = o.values || {};
   panel(ctx, x, y, w, h, 0.94);
   text(ctx, 'OPTIONS', x + 8, y + 7, GREEN);
-  const rs = o.renderScale || 1, rsText = `${rs}X  ${Math.round(320 * rs)}×${Math.round(180 * rs)}`;
-  const rows = [['UI SIZE', null], ['SCREEN', o.screen || 'FIT'], ['RENDER SCALE (FLYING)', rsText], ['FILM LOOK', o.film || 'OFF'], ['CONTROLLER', o.buttons || 'AUTO'], ['INVERT Y ON FOOT', o.invertWalk ? 'ON' : 'OFF'], ['INVERT Y FLYING', o.invertFly ? 'ON' : 'OFF'], ['INVERT X FLYING', o.invertFlyX ? 'ON' : 'OFF'], ['INVERT FREE LOOK X', o.invertLookX ? 'ON' : 'OFF'], ['INVERT FREE LOOK Y', o.invertLookY ? 'ON' : 'OFF'], ['RETICLE', String(o.reticle || 'cross').toUpperCase()], ['INVERT CHASE LOOK X', o.invertChaseX ? 'ON' : 'OFF'], ['INVERT CHASE LOOK Y', o.invertChaseY ? 'ON' : 'OFF'], ['FPS COUNTER', o.fps ? 'ON' : 'OFF'], ['VERSION', o.version || '...'], ['BACK', null]];
-  const boxes = rows.map(([label, v], i) => {
-    const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel;
+  const boxes = OPTION_ROWS.map(({ id, label }, i) => {
+    const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel, v = vals[id];
+    box.id = id;
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
     text(ctx, label, x + 10, yy, on ? WHITE : GREEN);
-    if (i === 0) {
+    if (id === 'uiSize') {
       // the slider: its track, its fill, the knob, the size it's at (and what this screen can draw of it)
       const t0 = x + 64, t1 = x + w - 52, k = (o.size - 0.4) / 0.6, kx = Math.round(t0 + k * (t1 - t0));
       rect(ctx, [30, 44, 40], t0, yy + 1, t1 - t0, 3); rect(ctx, on ? [120, 230, 170] : [80, 150, 120], t0, yy + 1, kx - t0, 3);
@@ -1009,11 +1033,45 @@ export function drawOptions(ctx, o) {
       const pct = `${Math.round(o.size * 100)}%`;
       text(ctx, pct, x + w - 10 - textWidth(pct), yy, on ? WHITE : AMBER);
       box.slider = [t0, t1];
-    } else if (v) text(ctx, v, x + w - 10 - textWidth(v), yy, on ? WHITE : AMBER);
+    } else if (v != null) {
+      const s = typeof v === 'boolean' ? (v ? 'ON' : 'OFF') : String(v);
+      text(ctx, s, x + w - 10 - textWidth(s), yy, on ? WHITE : AMBER);
+    }
     return box;
   });
-  const note = o.sel === 11 || o.sel === 12 ? 'THE CHASE CAMERA IN FREE LOOK: ITS OWN WAY ROUND' : o.sel === 14 ? (o.versionNote || 'THE LATEST COMMIT ON GITHUB') : o.sel === 13 ? 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' : o.sel === 1 ? (o.screen === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : o.screen === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT') : o.sel === 10 ? 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY' : o.sel === 8 || o.sel === 9 ? 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM' : o.sel === 7 ? 'THE SHIP\'S YAW: THE STICK AND THE MOUSE' : o.sel === 4 ? `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}` : o.sel === 3 ? 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' : o.sel === 2 ? (rs > 1 ? `${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320×180 PIXELS') : Math.abs(o.shown - o.size) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)` : sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
-  text(ctx, sep(note), x + 8, y + h - 9, DIM);
+  const row = OPTION_ROWS[o.sel];
+  text(ctx, sep(optionNote(row ? row.id : 'back', o)), x + 8, y + h - 9, DIM);
+  return boxes;
+}
+
+/**
+ * The GRAPHICS screen's rows, in order: the preset first; the settings it sets; then the ones that are a matter of
+ * taste (a line between); a row on what a browser can't do; and back. The ids are graphics.js's (src/render/graphics.js).
+ */
+export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'fpsCap', 'browser', 'back'];
+
+/**
+ * The graphics settings, at the left (no backdrop: the game is drawn on behind, so a change shows as it's made): each
+ * row and its value, the picked one's note at the foot (two lines at most), a frame's time in the corner. o: { sel,
+ * rows: { id: { label, value, note } }, ms }. Returns each row's box, in GRAPHICS_ROWS' order.
+ */
+export function drawGraphics(ctx, o) {
+  const ROW = 8, w = 184, h = 22 + GRAPHICS_ROWS.length * ROW + 16, x = 4 - PX, y = Math.max(0, Math.round((H - h) / 2)); // (at the screen's own left edge)
+  panel(ctx, x, y, w, h, 0.94);
+  text(ctx, 'GRAPHICS', x + 8, y + 6, GREEN);
+  if (o.ms) { const s = `${o.ms.toFixed(1)} MS A FRAME`; text(ctx, s, x + w - 8 - textWidth(s), y + 6, DIM); }
+  const boxes = GRAPHICS_ROWS.map((id, i) => {
+    const r = o.rows[id] || { label: id.toUpperCase() }, yy = y + 18 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW], on = i === o.sel;
+    box.id = id;
+    // a faint line under the preset, and between the settings it sets and the rest
+    if (id === 'renderScale' || id === 'upscale' || id === 'browser') rect(ctx, DIM, x + 6, yy - 2, w - 12, 1, 0.3);
+    if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
+    text(ctx, r.label, x + 10, yy, on ? WHITE : id === 'browser' ? DIM : GREEN);
+    if (r.value != null) { const s = String(r.value); text(ctx, s, x + w - 10 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); }
+    return box;
+  });
+  const row = o.rows[GRAPHICS_ROWS[o.sel]];
+  wrap(row && row.note ? row.note : sep('LEFT/RIGHT CHANGE  ESC BACK'), Math.floor((w - 14) / 4)).slice(0, 2).forEach((l, i) => text(ctx, l, x + 8, y + h - 15 + i * 7, DIM));
   return boxes;
 }
 

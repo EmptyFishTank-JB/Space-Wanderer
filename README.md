@@ -111,8 +111,9 @@ the ship at that moment.
 
 `Esc` (or Start) while walking pauses the game: the pause screen shows where
 you are and that it's saved, and offers **Resume**, **Help**, **Controls**,
-**Options** and **Fullscreen** (it says whether it's on; pick it again to
-leave). Where a browser won't go fullscreen from a controller's button (a phone,
+**Options**, **Graphics** and **Fullscreen** (it says whether it's on; pick it again to
+leave). The game is held still under the pause screen and every screen opened from it (Controls, Options,
+Graphics): the flight doesn't go on behind them. Where a browser won't go fullscreen from a controller's button (a phone,
 say), it asks for a tap or a key, and goes fullscreen on that; on a phone that
 can't at all (an iPhone), it says to add the page to the home screen instead.
 (**Watch the wanderer**, the cameras of the ship's own voyage, is kept but off,
@@ -130,7 +131,85 @@ its own page in Controls), **invert X flying** (the ship's yaw from the stick
 and the mouse), and free look's own **invert X** and **invert Y**, which turn
 your head apart from however the ship's aim is set. **Reticle** draws the
 boresight as a cross, a dot, or not at all; the guns' own aim dots show
-either way.
+either way. The picture's own settings (the render scale, the film look and the rest) are on Graphics.
+
+**Graphics** sets how the picture is drawn. It is still the game's own software renderer, a pixel at a time on the
+processor (no WebGL): the settings choose how many pixels it draws and what's done to the picture after
+(`src/render/graphics.js`, the effects in `src/render/post.js`). The screen sits at the left with the game drawn on
+behind it, uncovered, so a change shows as you make it. Up and Down pick a row; Left and Right (A/D, the D-pad), Enter
+or a click change it (a right-click steps back). The foot of the screen says what the picked row does, the top corner
+how long a frame takes to draw. It's all kept in the browser (the render scale and the film look under the keys they
+always had, so a choice made before still holds).
+
+- **Preset**: LOW, MEDIUM, HIGH or ULTRA set the nine rows under it together; it reads **CUSTOM** when they match
+  none (as they do to start: the picture as it always was, 1× with shadows and ground detail). The rows below the
+  line (upscaling, sharpening, motion blur, film look, frame rate) are matters of taste the presets leave alone.
+
+  | | LOW | MEDIUM | HIGH | ULTRA |
+  |---|---|---|---|---|
+  | Render scale | 1× | 1.5× | 2× | 3× |
+  | Anti-aliasing | off | off | FXAA | SSAA |
+  | Bloom | off | low | high | high |
+  | Fog and haze | per face | per face | per pixel | per pixel |
+  | Light shafts | off | off | on | on |
+  | Ambient occlusion | off | off | off | on |
+  | Shadows | off | on | on | on |
+  | Ground detail | low | high | high | high |
+  | Depth of field | off | off | on | on |
+- **Render scale**: 1×, 1.5×, 2× or 3× (320×180 up to 960×540 pixels across the same view), flying and walking
+  alike, or **AUTO** (dynamic resolution): every second and a half it looks at how long the frames take and steps the
+  scale (1× to 3×, in half steps) down when they take nearly all the time the frame rate allows (the cap's, or 60 a
+  second's), up when they take well under half of it, never past the screen's own pixels. The row says what it has
+  picked. More pixels cost about as much more as there are: 2× is four times the drawing.
+- **Anti-aliasing**: FXAA finds the hard steps in the finished picture and blends across them, more toward the ends
+  of a long shallow edge, so a staircase becomes a slope (a few milliseconds; it softens a little). SSAA 2X draws the
+  3D at twice the render scale each way (4× at most) and averages it down: the smoothest edges, at up to four times
+  the drawing.
+- **Bloom**: bright lights (lamps, the drives' plumes, a sun, a lit window) glow into what's round them; LOW only the
+  brightest, HIGH wider and stronger. A lamp a single pixel wide still glows.
+- **Fog and haze**: PER FACE is the haze as it always was, a step of color for each triangle of the ground. PER PIXEL
+  works it out for every pixel from the depth: in a world's air the ships, stations and settlements fade into the
+  haze with distance just as the hills do, and on foot the far end of a big hall fades into the room's own light.
+- **Light shafts**: the star's light streams out in rays past whatever stands in front of it (a world's limb, a
+  station, a ship), from the bright sky round it, in its color.
+- **Ambient occlusion**: on foot, the inside corners where the walls, the floor and the ceiling meet, and the creases
+  round doors and furniture, a shade darker. It's worked out from the depth alone, so a flat wall at any slant is
+  never darkened. It stands in for global illumination, which can't be done here (below).
+- **Shadows**: the ships near the ground cast their shadows on it.
+- **Ground detail**: HIGH draws the boulders, stones, plants and grazing herds close to the ground; LOW leaves the
+  bare relief.
+- **Depth of field**: the chase camera only (and its free look): in focus at your craft, what's well behind it, and
+  the sky, blurred, the more the farther. The first-person views are never blurred.
+- **Upscaling**: how the picture is scaled up to your screen. PIXEL, as always: hard square pixels (on a screen that
+  isn't a whole number of them, FIT, a column here and there a screen pixel wider). SHARP: scaled up by the largest
+  whole number that fits, then the rest of the way smoothly, so every pixel is the same size and only the joins are
+  soft. SMOOTH: blended all the way.
+- **Sharpening**: contrast-adaptive, as AMD's CAS does it: edges and detail crisper, without halos round the hard
+  edges; worth it after SSAA or a smooth upscale.
+- **Motion blur**: the last frames laid over each new one, fading (LOW, HIGH), so what moves across the screen
+  leaves a trail. The HUD stays sharp.
+- **Film look**: below.
+- **Frame rate**: at most 30 or 60 frames a second, or DISPLAY, as many as the screen shows. A cap saves power and
+  steadies a slow machine; the screen's own rate is measured and shown.
+- **Not in a browser** (the screen's last row says so): DLSS, XeSS and FSR 2 and later need the graphics card
+  maker's own libraries and a GPU pipeline feeding them motion vectors; there's no hardware ray tracing in a browser
+  (WebGL2 and WebGPU have none); real-time global illumination is far more than the processor can draw in a frame; and
+  a browser always syncs to the screen and picks its refresh rate itself, so there's no VSync off and no choice of
+  refresh rate, only the cap above.
+
+What each preset costs, in milliseconds a frame (headless Chromium at 1280×720 on a 4-core machine; its graphics
+card is software too, so the canvas work is slower there than on a real one, while the drawing itself is the same
+JavaScript):
+
+| | LOW | MEDIUM | HIGH | ULTRA |
+|---|---|---|---|---|
+| Docked at a station (walking aboard) | 16.5 | 30 | 45 | 144 |
+| In supercruise (at the helm) | 14 | 17.5 | 33 | 77.5 |
+| Low over a world (at the helm) | 21.5 | 29.5 | 54 | 134 |
+
+(Each the median of three, after a warm-up; on the shared machine runs differ by up to a fifth. The 3D drawing grows
+with its pixels: ULTRA's SSAA draws 1280×720 of them. AUTO, at any preset, is the way to as sharp a picture as the
+machine keeps up with.)
 
 ### Flying it yourself
 
@@ -937,7 +1016,7 @@ whichever way you roll, its surface faint under its lines of latitude and longit
 and, left of that, its name, what it is, how far, and for a ship its shield
 and hull. The rover and the suit keep the old layout.
 
-**Film look** (pause, Options: off, subtle, strong; subtle to start): the
+**Film look** (pause, Graphics: off, subtle, strong; subtle to start): the
 picture as an old camera would show it, for a retro sci-fi monitor feel. Its
 colors split a hair toward the edges (red outward, blue inward, as a cheap
 lens fringes), a grain flickers over it, and the corners are a shade darker.
@@ -969,11 +1048,14 @@ it. FILL SCREEN uses the whole screen while you walk or fly: on a screen wider t
 an ultrawide) the picture is drawn wider, up to 21:9, showing more of the world to the sides with nothing stretched.
 The ship's cameras keep their 16:9.
 
-**Render scale** (pause, Options): the flight view drawn at 1× (the game's
-own 320×180), 1.5× (480×270) or 2× (640×360). More pixels across the same
-view make edges, far ships and thin lines sharper, at the cost of speed (2×
-is four times the pixels to draw). The HUD, the panels and the walk view are
-drawn as before.
+**Render scale** (pause, Graphics): the 3D drawn at 1× (the game's own
+320×180), 1.5× (480×270), 2× (640×360) or 3× (960×540), or AUTO, which picks
+the scale as the frames allow. More pixels across the same view make edges,
+far ships and thin lines sharper, at the cost of speed (2× is four times the
+pixels to draw). Flying and walking alike; the HUD and the panels are drawn
+on their own layer as before. With the film look on, the picture keeps all
+its pixels above 2× too (it used to be put together at half the screen's
+size).
 
 Invert Y flips the turning too. Picking a star (a click, A, or ↑ ↓) glides
 the map to center on it, so the crosshair in the middle sits on it, and back

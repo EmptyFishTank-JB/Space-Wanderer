@@ -47,23 +47,49 @@ function grainFrames() {
   return grains;
 }
 
-let mid = null; // the picture at half the screen's size, where the look is put together before it's scaled up
+let mid = null; // the picture at half the screen's size (or its own, if bigger), where the look is put together before it's scaled up
+let pre = null; // the picture scaled up a whole number of times, for the SHARP filter
+
+/**
+ * SHARP's first step: the picture scaled up by the largest whole number that fits w × h, every pixel kept square (the
+ * rest of the way is smooth, so no column of pixels comes out wider than the next). The picture itself if that's 1.
+ */
+function wholeScaled(src, w, h) {
+  const n = Math.max(1, Math.floor(Math.min(w / src.width, h / src.height)));
+  if (n === 1) return src;
+  const pw = src.width * n, ph = src.height * n;
+  if (!pre || pre.width !== pw || pre.height !== ph) pre = canvas(pw, ph);
+  const x = pre.getContext('2d');
+  x.imageSmoothingEnabled = false;
+  x.drawImage(src, 0, 0, pw, ph);
+  return pre;
+}
 
 /**
  * Draw the picture (src) onto the screen's canvas (ctx, w × h) with the look: its colors split toward the edges (red
  * a hair larger than green, green a hair larger than blue), the grain, the dark corners. Put together at half the
- * screen's size and scaled up once, so it costs little; the UI is drawn over it afterward, crisp. t: seconds, for the
- * grain's flicker. Off: the picture as it is.
+ * screen's size (or the picture's own size, when that's bigger: a high render scale isn't thrown away) and scaled up
+ * once, so it costs little; the UI is drawn over it afterward, crisp. t: seconds, for the grain's flicker. Off: the
+ * picture as it is. filter: how it's scaled up (the graphics settings' UPSCALING): 'pixel' hard-edged squares, 'sharp' squares all the same
+ * size with soft joins, 'smooth' blended.
  */
-export function drawPicture(ctx, src, w, h, t = 0, v = look) {
-  const P = filmParams(v);
-  ctx.imageSmoothingEnabled = false;
-  if (!P) { ctx.drawImage(src, 0, 0, w, h); return; }
-  const mw = Math.max(1, Math.ceil(w / 2)), mh = Math.max(1, Math.ceil(h / 2));
+export function drawPicture(ctx, src, w, h, t = 0, v = look, filter = 'pixel') {
+  const P = filmParams(v), smooth = filter !== 'pixel';
+  if (!P) {
+    if (filter === 'sharp') src = wholeScaled(src, w, h);
+    ctx.imageSmoothingEnabled = smooth;
+    ctx.drawImage(src, 0, 0, w, h);
+    ctx.imageSmoothingEnabled = false;
+    return;
+  }
+  const big = src.width > w / 2;
+  const mw = big ? Math.min(w, src.width) : Math.max(1, Math.ceil(w / 2)), mh = big ? Math.min(h, src.height) : Math.max(1, Math.ceil(h / 2));
   if (!mid || mid.width !== mw || mid.height !== mh) { mid = canvas(mw, mh); vig = null; }
+  // (SHARP: whole steps up to the look's own size, the rest smooth; its last doubling to the screen is whole too)
+  if (filter === 'sharp') src = wholeScaled(src, mw, mh);
   const m = mid.getContext('2d'), C = channels(src), s = P.ca;
   m.save();
-  m.imageSmoothingEnabled = false;
+  m.imageSmoothingEnabled = smooth;
   m.globalCompositeOperation = 'source-over'; m.fillStyle = '#000'; m.fillRect(0, 0, mw, mh);
   // (blue as it is, green a hair larger, red twice that: each still covers the screen, so no edge goes without one)
   m.globalCompositeOperation = 'lighter';
@@ -85,5 +111,7 @@ export function drawPicture(ctx, src, w, h, t = 0, v = look) {
     vig = { k: P.vignette, c };
   }
   m.drawImage(vig.c, 0, 0);
+  ctx.imageSmoothingEnabled = filter === 'smooth' || (filter === 'sharp' && w !== mw && w !== mw * 2);
   ctx.drawImage(mid, 0, 0, w, h);
+  ctx.imageSmoothingEnabled = false;
 }
