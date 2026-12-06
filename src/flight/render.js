@@ -11,7 +11,8 @@
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
-import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringTintAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas } from '../render/celestial.js';
+import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringTintAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
+import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
 import { KM_PER_LS } from '../space/system.js';
@@ -111,7 +112,7 @@ function exhaustsOf(m) {
   exCache.set(mesh, ex);
   return ex;
 }
-const atmoOf = (b) => (b.kind === 'star' ? 0 : ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0));
+const atmoOf = (b) => (b.kind === 'star' ? 0 : lookAir(b.b) ?? (ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0)));
 /** How deep a world's air is (km). */
 // ───────── a water world's swells ─────────
 /** Wave trains: wavelength (m), height (m, half the crest-to-trough), heading (rad). Longer swells run faster. */
@@ -127,7 +128,7 @@ function swellOf(body, cell) {
   let out = swellCache.get(key);
   if (out) return out;
   out = [];
-  const g = body.g || 9.8, seaK = body.b.authored === 'damian' ? 1.25 : 1; // (Damian's seas run high, under its storms)
+  const g = body.g || 9.8, seaK = (lookOfAny(body.b) || {}).seaK ?? 1; // (a look's own: Damian's seas run high, under its storms)
   SWELLS.forEach(([lam, a, hd], j) => {
     const fade = clamp01(lam / (cell * 4) - 0.5);
     if (fade <= 0) return;
@@ -158,7 +159,7 @@ export function flowOf(b) {
     const lat = (j / (TEX_H - 1) - 0.5) * Math.PI;
     let east = 0;
     for (const jt of Wx.jets) east += jt.eastMS * Math.exp(-(((lat - jt.latitude) / jt.width) ** 2));
-    f[j] = ((east * FLOW_SPEED) / (b.R * 1000 * Math.max(0.15, Math.cos(lat)))) * (TEX_W / TAU);
+    f[j] = ((east * FLOW_SPEED * (Wx.flowK ?? 1)) / (b.R * 1000 * Math.max(0.15, Math.cos(lat)))) * (TEX_W / TAU); // (flowK: a giant whose winds are fast for its size seen drifting slower)
   }
   if (flowCache.size > 32) flowCache.delete(flowCache.keys().next().value);
   flowCache.set(key, f);
@@ -247,7 +248,9 @@ export const CLOUD_KM = 600;
 /** A giant you're near enough to that its clouds are drawn as layers to fly among. */
 const inClouds = (b, cam) => b.kind !== 'star' && !solid(b) && v3.len(v3.sub(cam.p, b.c)) - b.R < CLOUD_KM;
 export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
-const rimColor = (b) => { const pal = typePalette(b.b); if (pal.halo) return pal.halo; return b.type === 'earth_like' || b.type === 'water_world' ? [120, 170, 255] : mix(pal.c || pal.base || [200, 200, 220], [200, 220, 255], 0.5); };
+const rimColor = (b) => rimOf(b.b);
+/** A world's sky from inside its air (and the haze over its ground): its look's own, or its limb's color. */
+const skyColor = (b) => skyOf(b.b);
 const baseColor = (b) => { const pal = typePalette(b.b); return pal.a || pal.ocean || pal.base || [180, 180, 180]; };
 
 /** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
@@ -361,8 +364,8 @@ export class SpaceRenderer {
       if (alt > D) continue;
       const up = v3.norm(v3.sub(cam.p, b.c)), L = v3.norm(v3.mul(cam.p, -1));
       const sun = clamp01(v3.dot(up, L) * 2.5 + 0.3);
-      const k = a * Math.min(1, 1.3 * (1 - Math.max(0, alt) / D)) * sun;
-      if (!best || k > best.k) best = { b, k, up, L, c: rimColor(b) };
+      const L0 = lookOfAny(b.b), k = (L0 && L0.skyK != null ? L0.skyK : a) * Math.min(1, 1.3 * (1 - Math.max(0, alt) / D)) * sun; // (skyK: a look's sky drawn stronger than its thin air, Mars's)
+      if (!best || k > best.k) best = { b, k, up, L, c: skyColor(b) };
     }
     return best;
   }
@@ -809,12 +812,12 @@ export class SpaceRenderer {
     const [e1, e2, ax] = b.basis;
     const T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax;
     const tex = star ? null : bodyTexture(b.b, scene.texSeed);
-    const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W;
+    const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W, CC = (tex && tex.cloudC) || CLOUD_C; // (the clouds' color: white, or a haze's own)
     const rimC = atmo ? rimColor(b) : null;
     const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
     const flow = !star && !solid(b) ? flowOf(b) : null, px4 = [0, 0, 0, 0];
     const storms = flow ? stormFlashes(b, o.t || 0) : [];
-    const edgeC = flow ? weatherOf(b).edge : null, dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a world whose limb burns a color of its own: Mavis 1102's)
+    const edgeC = flow ? weatherOf(b).edge : null, dK = flow ? weatherOf(b).detailK ?? 1 : 1, dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
     const tt = o.t * 0.04;
@@ -869,9 +872,9 @@ export class SpaceRenderer {
                   if ((y & 1) === 0 || dkRow[x] === undefined || dkRowY[x] !== (y & ~1)) { dk = (x & 1) === 1 && dkRowY[x - 1] === y ? dkRow[x - 1] : giantDetail(bx, by, bz, flow[j0], o.t || 0, t / FOCAL, rad, seedD); dkRow[x] = dk; dkRowY[x] = y; }
                   else dk = dkRow[x];
                   if (dk) {
-                    const k = 1 + dk * 0.45;
+                    const k = 1 + dk * 0.45 * dK; // (dK: a weather's own, Uranus's almost featureless)
                     cr *= k; cg *= k; cb *= k;
-                    if (dk > 0.55) { const e = (dk - 0.55) * 0.8; cr += (edgeC[0] - cr) * e; cg += (edgeC[1] - cg) * e; cb += (edgeC[2] - cb) * e; }
+                    if (dk > 0.55) { const e = (dk - 0.55) * 0.8 * dK; cr += (edgeC[0] - cr) * e; cg += (edgeC[1] - cg) * e; cb += (edgeC[2] - cb) * e; }
                   }
                   // lightning in its storms, seen from above: a cell lit from inside for a moment, brightest at night
                   for (const L2 of storms) {
@@ -893,7 +896,7 @@ export class SpaceRenderer {
                 if (tex.clouds) {
                   let cu = fu + cloudOff; cu %= TEX_W;
                   const ca = tex.clouds[j0 * TEX_W + (cu | 0)] / 255;
-                  if (ca > 0) { cr += (240 - cr) * ca; cg += (242 - cg) * ca; cb += (245 - cb) * ca; }
+                  if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                 }
                 const lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
                 const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
@@ -1119,7 +1122,7 @@ export class SpaceRenderer {
     const [e1, e2, ax] = body.basis;
     const pal = typePalette(body.b);
     const rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
-    const atmo = atmoOf(body), hazeC = atmo ? rimColor(body) : null;
+    const atmo = atmoOf(body), hazeC = atmo ? skyColor(body) : null;
     const hor = Math.sqrt(2 * body.R * Math.max(0.05, near.alt) + 1);
     // into camera space: the camera's axes in the world's own frame, so the vertices needn't turn
     const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
@@ -1172,7 +1175,7 @@ export class SpaceRenderer {
         }
         if (alive) {
           // a living world's seas, moving: ripples running over them; and rivers winding through the low land
-          const sea = base[2] > base[0] * 1.6 && base[2] > base[1] * 1.08;
+          const sea = tex.sea ? tex.sea[o3 / 3] === 1 : base[2] > base[0] * 1.6 && base[2] > base[1] * 1.08; // (a map's own sea mask, else its blue)
           const rv = !sea && hk < 0.62 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014;
           if (sea || rv) {
             wetAt[i] = 1;
@@ -1242,6 +1245,7 @@ export class SpaceRenderer {
       const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
       let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
       const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1)))), k = (fv * TEX_W + (fu | 0)) * 3;
+      if (tex.sea) return tex.sea[k / 3] === 1; // (a map's own sea mask, as wetAt reads it: Earth's pack ice is sea)
       return tex.data[k + 2] > tex.data[k] * 1.6 && tex.data[k + 2] > tex.data[k + 1] * 1.08;
     };
     const R = this.R, R0 = body.R, eyeN = v3.norm(eyeB), ll = latLon(body, eyeN), t = o.t || 0;

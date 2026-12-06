@@ -167,7 +167,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Hildas with Jupiter, the near-Earth asteroids, the Kuiper belt with its plutinos, the scattered disc, the Oort
       cloud's near edge (2,000 to 5,000 AU; beyond, the sky); real sizes, Kepler orbits and IAU poles, the planets where
       they are on 2026-12-06 when a career begins; at the Milky Way's origin, its frame the ecliptic; its ports placed
-      by hand. The looks are to come.)*
+      by hand. The looks done too: every look sol.json names, in a registry of looks (`src/render/looks.js`) that
+      Mavis 1102 and Damian 1020 are in too, unchanged; the giants' real bands, storms and weather, Venus's and Titan's
+      hazes, Earth's real continents and seas from Natural Earth's map (`tools/earth-map.mjs`), the Moon's maria, Mars's
+      markings and caps, the moons' and dwarfs' own faces, the real craters stamped in the ground. Haumea is drawn
+      round: its elongated shape waits for the renderer and the ground to take ellipsoids.)*
 
 ## Requested (the latest list)
 

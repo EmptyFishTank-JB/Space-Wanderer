@@ -5,10 +5,12 @@
 //   floor: the hull's the limit), clamped only far below (DEEP_KM, thousands of bar) to keep the numbers finite;
 // - the wind comes back as a vector in the world's own turning frame (east, north and up at the point made into
 //   body-fixed directions), the frame the flight is in near a giant;
-// - every giant has a profile: Mavis 1102 its painted one (bands, jets, its storm), any other one made from its seed.
+// - every giant has a profile: one with a look has its look's (Mavis 1102 its painted one: bands, jets, its storm;
+//   Jupiter, Saturn, Uranus and Neptune their real jets and storms: render/looks.js), any other one made from its seed.
 // Heights are km above the 1-bar radius (body.R), pressure in Pa, wind in m/s, time in mission seconds. Pure.
 import { latLon, v3 } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
+import { LOOKS, lookOfAny } from '../render/looks.js';
 
 export const PA_PER_BAR = 100_000;
 const GAS_R = 3615; // J/(kg K): a hydrogen-helium mix
@@ -19,21 +21,18 @@ export const DEEP_KM = 1500;
 export const DARK_KM = 220;
 
 /**
- * Mavis 1102's weather, as painted (its colors from celestial.js's palette): a jet under the white streaks of the north,
- * one along each of the two dark bands in the south (−13° and −36°), and its storm the white spot in the north (15.6°).
+ * Mavis 1102's weather, as painted (its look's, in render/looks.js): a jet under the white streaks of the north, one
+ * along each of the two dark bands in the south (−13° and −36°), and its storm the white spot in the north (15.6°).
  */
-export const MAVIS_WEATHER = {
-  id: 'mavis', referenceTempK: 165,
-  jets: [{ latitude: 0.17, width: 0.1, eastMS: 150 }, { latitude: -0.23, width: 0.09, eastMS: 105 }, { latitude: -0.63, width: 0.1, eastMS: -85 }],
-  // (a northern anticyclone, turning clockwise seen from above: its windMS negative)
-  storm: { latitude: 0.272, longitude: 0.8, width: 0.07, driftRadS: -0.000002, windMS: -85 },
-  haze: [61, 88, 97], deck: [150, 64, 58], trough: [46, 38, 48], edge: [222, 218, 232],
-};
+export const MAVIS_WEATHER = LOOKS.mavis.weather;
 
-/** A giant's weather: Mavis 1102's own, or one made from the world's seed (its jets and its storm where they fall). */
+/**
+ * A giant's weather: its look's own (Mavis 1102's, Jupiter's...), or one made from the world's seed (its jets and its
+ * storm where they fall). A weather may carry flowK: how fast its clouds are seen to drift, against its winds' speed.
+ */
 export function weatherOf(body) {
-  const sim = body.b || body;
-  if (sim.authored === 'mavis') return MAVIS_WEATHER;
+  const sim = body.b || body, L = lookOfAny(sim);
+  if (L && L.weather) return L.weather;
   const h = strHash(`${body.seed || 0}:${body.id}:weather`), ice = body.type === 'ice_giant';
   const jets = [0, 1, 2].map((k) => ({ latitude: (hash(h, 1 + k) - 0.5) * 1.2, width: 0.06 + hash(h, 5 + k) * 0.08, eastMS: (hash(h, 9 + k) - 0.4) * (ice ? 160 : 220) }));
   return {
