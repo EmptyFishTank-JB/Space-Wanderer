@@ -68,9 +68,12 @@ export function holoRaster(polys, b, v, w, h, col, opts = {}) {
       const j = Y * W2 + X, g = id[j];
       if (!g) { e = Math.max(e, 1); continue; } // its outline
       if (g === f) continue;
-      if (zb[j] - zb[i] > dz) { e = Math.max(e, 0.85); continue; } // in front of something farther off
-      if (zb[i] - zb[j] > dz) continue; // (behind: the nearer one draws the line)
+      // (each face's own surface carried on to the other's sample, so a steep run of faces of one surface doesn't
+      // read as one in front of the next; its slope held short of edge-on)
       const a = nrm[f - 1], c = nrm[g - 1];
+      const pf = zb[i] + (a[1] * oy - a[0] * ox) / (S * Math.min(a[2], -0.1)), pg = zb[j] + (c[0] * ox - c[1] * oy) / (S * Math.min(c[2], -0.1));
+      if (zb[j] - pf > dz) { e = Math.max(e, 0.85); continue; } // in front of something farther off
+      if (zb[i] - pg > dz) continue; // (behind: the nearer one draws the line)
       if (a[0] * c[0] + a[1] * c[1] + a[2] * c[2] < 0.77) e = Math.max(e, 0.42); // a crease (a sharp one: a curved hull's facets don't count)
     }
     edge[i] = e; lev[i] = Math.max(shade[f - 1], e);
@@ -116,17 +119,20 @@ function toPixels(lev, edge, w, h, col) {
 
 /**
  * A view of a world from you with its north up: f along `dir` (from you to it), up its axis as near as can be, so the
- * ball doesn't roll as you do. Looking down on a pole, where its axis is no guide, your own up (fallback) takes over,
- * smoothly. As craft.js's ortho: r = up × f, u = f × r.
+ * ball doesn't roll as you do. Only with its pole within about a degree of where you look, where its axis is little
+ * guide, does your own up (fallback) have a say, and never toward its south: rolling can't turn the ball over. As
+ * craft.js's ortho: r = up × f, u = f × r.
  */
 export function northUp(dir, axis, fallback = [0, 0, 1]) {
   const f = v3.norm(dir), perp = (a) => v3.sub(a, v3.mul(f, v3.dot(a, f)));
   let u = perp(axis);
-  const l = v3.len(u);
-  if (l < 0.25) {
+  const l = v3.len(u), T = 0.02;
+  if (l < T) {
     let g = perp(fallback);
     if (v3.len(g) < 1e-6) g = perp(Math.abs(f[0]) < 0.9 ? [1, 0, 0] : [0, 1, 0]);
-    u = v3.add(u, v3.mul(v3.norm(g), (0.25 - l) * 4));
+    g = v3.norm(g);
+    if (v3.dot(g, u) < 0) g = v3.mul(g, -1);
+    u = v3.add(u, v3.mul(g, T - l));
   }
   const r = v3.norm(v3.cross(u, f));
   return { f, r, u: v3.cross(f, r) };
@@ -159,7 +165,8 @@ export function globeCoords(b, cam, r) {
 
 /**
  * A world (or a star) as a hologram: the half of its ball facing you (seen from cam, its north up: northUp), its lit
- * surface (src: the RGBA pixels of it as painted, 2r + 1 square, as paintBall or paintStar make it) faint in the
+ * surface (src: the RGBA pixels of it as painted, 2r + 1 square, as paintBall or paintStar make it, b and cam the frame
+ * it was painted in) faint in the
  * hologram's color, brighter toward its rim; its lines of latitude and longitude every `step` (rad) over it, the equator
  * the brightest, turning with it; its rim a bright line. Returns RGBA pixels, the same size.
  */

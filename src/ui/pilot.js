@@ -523,9 +523,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // a hull's outline for the dashboard's holograms: its outer faces only, without the gear, lights and inside (a
   // station's lamps too: its approach beacons run kilometers out and would shrink it to a dot), cached
   const holos = new Map();
-  function holoOf(id, mesh) {
+  function holoOf(id, mesh, lamps = false) {
     if (!holos.has(id) && mesh) {
-      const shown = mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass') && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3);
+      // (a creature's glowing parts are its skin: kept, or its hologram shows the far side through the gaps)
+      const shown = mesh.filter((q) => (q.kind === 'ext' || q.kind === 'glass' || (lamps && q.kind === 'lamp')) && !q.gear && !q.inner && !q.both && q.pts && q.pts.length >= 3);
       const kept = shown.filter((q) => q.keep).map((q) => q.pts); // (faces that always show, whatever their size)
       // (all of it, however dense: the hologram shows only the side turned toward you, and a face left out would be a
       // hole to see the far side through)
@@ -549,13 +550,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const base = sc.bases.find((x) => x.id === id);
     if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
     if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); if (sp) { const w = spireWorld(sc, sp); return mk(`aero:${sp.kind}`, kindOf(sp).holo(), { f: w.f, r: w.r, u: w.u }); } }
-    if (id.startsWith('fauna:')) { const m = faunaOf(id); if (m) return mk(`${m.sp}:${m.frame}`, faunaMesh(m.sp, m.frame), { f: m.f, r: m.r, u: m.u }); } // (its wings beating, its limbs gripping, its bell pulsing in the hologram too)
+    if (id.startsWith('fauna:')) { const m = faunaOf(id); if (m) return { holo: holoOf(`${m.sp}:${m.frame}`, faunaMesh(m.sp, m.frame), true), b: { f: m.f, r: m.r, u: m.u }, v }; } // (its wings beating, its limbs gripping, its bell pulsing in the hologram too)
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
     const b = sc.byId[id];
     // a world or a star as its own surface, the dashboard turning it to a hologram (as big as the panel's room allows)
     // (north up, whichever way you're rolled: the ball turns only as you move round it and as it spins)
     const br = targetBig() ? 15 : 9, vN = b && northUp(v3.sub(ti.p, me.p), b.axis || [0, 0, 1], me.u);
-    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}`, globe: { b: { axis: b.axis || [0, 0, 1], basis: b.basis, spin: session.t * 0.05 }, cam: vN } };
+    if (b && b.kind === 'star') return { star: { cls: b.b && b.b.cls, c: b.b && b.b.color ? hex(b.b.color) : [255, 230, 170] }, ball: b.b && (b.b.cls === 'BH' || b.b.cls === 'N') ? null : paintStar(b, br, session.t), ballKey: `star:${br}:${Math.floor(session.t * 4)}`, globe: { b: { axis: vN.u, basis: [v3.mul(vN.f, -1), vN.r, vN.u], spin: session.t * 0.05 }, cam: vN } }; // (the grid in the frame paintStar paints in: its equator across the middle, turning as its surface does)
     if (b) {
       const q = (x) => Math.round(x * 30), key = `${sc.texSeed}:hud:${br}:${[...vN.f, ...vN.u].map(q).join(',')}:${Math.round((b.spin || 0) * 60)}`;
       return { ball: paintBall(b, sc.texSeed, br, vN, v3.mul(b.c, -1), 0.22, key), ballKey: key, globe: { b, cam: vN } };
@@ -3166,7 +3167,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (c.kind === 'rover') { o.holo = holoOf(`own:rover:${beetleKit(c.roverKit)}`, beetleMesh(roofOf(c.roverUtility), beetleKit(c.roverKit))); o.roverLine = roverStatus(c, roverLift(c)); o.roverKitLine = beetleLine(c); } // (the rover's dashboard has its hologram too)
     if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
-    if (o.target && o.target.p && c.kind === 'ship') o.target.view = targetView(session.target, o.target, W(c));
+    if (o.target && o.target.p && (c.kind === 'ship' || c.kind === 'rover')) o.target.view = targetView(session.target, o.target, W(c)); // (the rover's dashboard shows it as the ship's does)
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
     if ((c.kind === 'ship' || c.kind === 'rover') && !c.pips) c.pips = [4, 4, 4];
     if (c.kind === 'rover') o.roverJet = { jet: c.jet ?? 1, on: !!c.jetOn, assistOn: c.assist === true, recall: session.recall ? Math.ceil(session.recall.t) : null };
