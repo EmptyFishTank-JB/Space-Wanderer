@@ -85,9 +85,12 @@ export function systemScene(seed, systemId, space, mt) {
     if (!o) continue;
     b.orbit = { kepler: o, e1: o.P, e2: o.Q, n: o.N, incl: o.iDeg * (Math.PI / 180) };
     if (b.b.locked) {
-      b.axis = o.N.slice(); b.basis = basisOf(b.axis); b.period = b.b.period;
+      // (its pole on the ecliptic's north side, as every Sol texture's north is (looks.js): one going round backward
+      // (Triton, Uranus's moons, Charon) turns backward about it)
+      const back = o.N[2] < 0;
+      b.axis = back ? o.N.map((v) => -v) : o.N.slice(); b.basis = basisOf(b.axis); b.period = back ? -b.b.period : b.b.period;
       // (facing its world at the mean anomaly: the far side of where it'd be on a circle, M on from periapsis)
-      b.spin0 = Math.atan2(v3.dot(o.P, b.basis[1]), v3.dot(o.P, b.basis[0])) + Math.PI + o.M0;
+      b.spin0 = Math.atan2(v3.dot(o.P, b.basis[1]), v3.dot(o.P, b.basis[0])) + Math.PI + (back ? -o.M0 : o.M0);
     }
   }
   // a generated moon goes round in its world's equatorial plane (where the rings are), each a few degrees off it, about

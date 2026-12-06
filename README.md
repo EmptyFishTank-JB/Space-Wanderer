@@ -564,19 +564,26 @@ Milky Way's origin (star `real:sol`; the old galaxy has no Sol). It has the Sun,
 comets, each its real size:
 - Every world goes round on its real orbit, eccentric and inclined (Kepler's, solved out to Hale-Bopp's 0.995),
   in the ecliptic of J2000; a moon's is tilted to its planet's equator, or to the ecliptic for the Moon, the irregular
-  moons and most dwarf planets' moons. Triton goes round backward.
+  moons and most dwarf planets' moons. A regular moon goes round the way its world turns (Uranus's and Pluto's, whose
+  worlds turn backward, too); Triton goes round backward.
 - The planets stand where they really are on 2026-12-06: the mission second a career begins (`data/config.json`'s
   `missionStart`, Y31 D139 05:24) is 2026-12-06 05:24 UTC, and mission time runs on from there a second a second, so the
   ship's clock reads UTC's hour. The Moon is where it really is that day too (three days before a new moon).
-- Each world turns about its IAU pole, its prime meridian where the IAU puts it; Venus, Uranus and Pluto turn backward.
-  A locked moon keeps its face to its world, rocking a little on an eccentric orbit, as the Moon does.
+- Each world turns about its IAU pole, its prime meridian where the IAU puts it, at the IAU's rate to ten figures so it
+  stays there for decades (the Sun stands over 96.7°E when a career begins, as it really does at 05:24 UTC); Venus,
+  Uranus and Pluto turn backward. A locked moon keeps its face to its world, rocking a little on an eccentric orbit, as
+  the Moon does; Pluto and Charon are locked face to face. Every pole is on the ecliptic's north side (a texture's
+  north), its turning signed; the tilt read out is the acute angle to the orbit's axis.
+- Ceres and Halley's Comet stand where they really are (from their perihelion passages, 2022-12-07 and 1986-02-09); the
+  other small bodies' places along their orbits are approximate, and every moon's but the Moon's is seeded.
 - Saturn's rings are its real bands (the D, C, B and A rings, the Cassini Division, the F ring), with the Colombo,
   Maxwell, Huygens, Laplace, Encke and Keeler gaps; Jupiter, Uranus, Neptune, Haumea, Chariklo and Quaoar have theirs.
   Fly down into the B or A ring and you're among its rocks (the HUD names the band you're in); the gaps and the dusty
   rings (D, G, E) have none. The same profile draws them in flight, on the system map and in the rocks.
 - The belts: the main belt's clusters are its asteroid families (Flora, Vesta, Nysa-Polana, Eunomia, Koronis, Eos,
   Themis), each at its own distance clear of the Kirkwood gaps; Jupiter's Trojans sit 60° ahead of it and behind, the
-  Hildas at the corners of their triangle, placed from where Jupiter is when you arrive; the Kuiper belt has its
+  Hildas at the corners of their triangle, placed from where Jupiter was at the start of the month (so they're the
+  same each time you come, and keep with Jupiter over the years); the Kuiper belt has its
   plutinos a quarter turn either side of Neptune, its kernel and cold classicals; the scattered disc's fields are
   steep; the Oort cloud's near edge has four fields 2,000 to 5,000 AU out, and the rest of it is the sky. **The
   supercruise out to the Oort cloud is long**: about ten minutes from Earth to 2,000 AU, over twenty to 5,000, a seventh
@@ -586,8 +593,8 @@ comets, each its real size:
   Exchange round Titan; Tranquility Base on the Moon (Mare Tranquillitatis) and Jezero Settlement on Mars (Jezero
   crater).
 - The work boards, points of interest and combat zones leave out the small bodies (moonlets under 150 km, asteroids,
-  centaurs, comets); their orbits and gravity wells show only when they're the target, and the moons' wells only then
-  too. On the system map the small bodies hang under their belts (the near-Earth asteroids, the main belt, the Trojans,
+  centaurs, comets); their orbits and gravity wells show only when they're the target, and the moons' wells only for
+  the big ones (1,000 km and more) or the target. The Kuiper belt and the scattered disc read as belts of icy bodies. On the system map the small bodies hang under their belts (the near-Earth asteroids, the main belt, the Trojans,
   the centaurs, the Kuiper belt, the scattered disc, the comets) as moons do under their worlds, the dwarf planets
   keeping columns of their own; a world's facts give its class, eccentricity, inclination, perihelion and aphelion.
   The orreries draw the orbits as the ellipses they are, and the 3D one goes out to the Oort cloud.

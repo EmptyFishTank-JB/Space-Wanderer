@@ -18,7 +18,7 @@
 //   belongs to, for the map) and minor: the small ones the work boards and the map's orrery leave out.
 //
 // Pure: built once for the data, the same every time.
-import { LS_PER_AU, KM_PER_LS, ORE, BEAUTY, RARITY } from './system.js';
+import { LS_PER_AU, KM_PER_LS, ORE, BEAUTY, RARITY, keplerE } from './system.js';
 import { baseSecondsFor } from '../sim/clock.js';
 import { hashString, seedRng, rand } from '../sim/rng.js';
 import { EQ2GAL } from './milkyway.js';
@@ -228,7 +228,10 @@ export function solSystem(entry, space) {
       M = L - node - peri - (360 / m.periodD) * daysToStart;
     }
     const frame = m.frame === 'ecliptic' || !P.pole ? 'ecliptic' : 'equator';
-    const ref = frame === 'equator' ? { x: P.poleNode, y: cross(P.pole, P.poleNode), z: P.pole } : null;
+    // (about the way the world turns: its pole, or the pole opposite where it turns backward (Uranus, Pluto), so a
+    // regular moon goes round with its world's day and an inclination over 90° alone makes one retrograde (Triton))
+    const sp = P.rotS < 0 ? P.pole.map((v) => -v) : P.pole;
+    const ref = frame === 'equator' ? { x: P.poleNode, y: cross(sp, P.poleNode), z: sp } : null;
     const orbit = orbitOf({ a: m.aKm / KM_PER_LS, e: m.e, i: m.i, node, peri, M, period, frame, ref }, epochMt);
     const b = add(bodyFrom(m, { kind: 'moon', parent: m.parent, cls: m.irregular ? 'irregular' : 'moon', orbit, aLs: orbit.a, sunA: P.a, period, parentName: P.name }));
     if (!m.locked) spinOf(b, m, orbit, epochMt);
@@ -245,6 +248,24 @@ export function solSystem(entry, space) {
       Object.assign(b, { pole, poleNode: poleNodeOf(pole), rotS, meridian0: wrap(W0 - (TAU / rotS) * epochMt) });
       b.tiltDeg = Math.round((Math.acos(Math.max(-1, Math.min(1, dot(pole, b.orbit.N)))) / D2R) * 100) / 100;
     } else spinOf(b, src, b.orbit, epochMt);
+  }
+  // a world locked to its moon as its moon is to it (Pluto, Charon: sol.json's faces): its day the moon's month, its
+  // prime meridian under the moon
+  for (const b of bodies) {
+    const src = S.small.find((s) => s.id === b.id) || S.planets.find((s) => s.id === b.id);
+    const m = src && src.faces && byId[src.faces];
+    if (!m || !b.pole) continue;
+    const o = m.orbit, E = keplerE(o.M0, o.e), r = norm(comb(Math.cos(E) - o.e, o.P, Math.sqrt(1 - o.e * o.e) * Math.sin(E), o.Q));
+    b.rotS = Math.sign(b.rotS || 1) * m.period;
+    b.meridian0 = wrap(Math.atan2(dot(r, cross(b.pole, b.poleNode)), dot(r, b.poleNode)));
+  }
+  // one pole convention for the textures (looks.js): the pole on the ecliptic's north side (the IAU's, for the worlds
+  // that have one), the turning signed; one that came out south (a dwarf planet's from its moon's orbit) turned over,
+  // its prime meridian kept where it was. The tilt read out is the acute angle to its orbit's axis.
+  for (const b of [star, ...bodies]) {
+    if (!b.pole) continue;
+    if (b.pole[2] < 0) Object.assign(b, { pole: b.pole.map((v) => -v), poleNode: b.poleNode.map((v) => -v), rotS: -b.rotS, meridian0: wrap(Math.PI - b.meridian0) });
+    if (b.orbit) { const t = Math.acos(Math.max(-1, Math.min(1, dot(b.pole, b.orbit.N)))) / D2R; b.tiltDeg = Math.round(Math.min(t, 180 - t) * 100) / 100; }
   }
   // the rings, on the worlds that have them
   for (const [id, rs] of Object.entries(ringsOf)) { const b = byId[id]; if (b) { b.rings = true; b.ring = ringFrom(b.radiusKm, rs); } }

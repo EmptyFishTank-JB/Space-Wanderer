@@ -1020,14 +1020,15 @@ export class SpaceRenderer {
    * it (the well caps it at a quarter of your height a second), and, dashed,
    * the lowest supercruise holds before it drops you. Rings you're inside
    * aren't drawn; the target's are brighter. In a system with classes of body
-   * (Sol's), only the star's, the planets' and the dwarf planets' and the
-   * target's: its many moons' would crowd round a giant.
+   * (Sol's), only the star's, the planets', the dwarf planets', the big
+   * moons' (1,000 km and more: they hold a ship back as a dwarf planet does)
+   * and the target's: the many small moons' would crowd round a giant.
    */
   wells(o) {
     const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth;
     const f = cam.f, r = cam.r, u = cam.u, N = 96;
     for (const b of scene.bodies) {
-      if (b.b && b.b.class && b.b.class !== 'planet' && b.b.class !== 'dwarf' && b.id !== o.target) continue;
+      if (b.b && b.b.class && b.b.class !== 'planet' && b.b.class !== 'dwarf' && !(b.R >= 1000) && b.id !== o.target) continue;
       const toB = v3.sub(b.c, cam.p), dc = v3.len(toB);
       if (dc < 1e-6) continue;
       const n = v3.mul(toB, 1 / dc), e1 = v3.norm(Math.abs(n[2]) < 0.9 ? v3.cross(n, [0, 0, 1]) : v3.cross(n, [1, 0, 0])), e2 = v3.cross(n, e1);

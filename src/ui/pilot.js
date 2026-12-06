@@ -1112,7 +1112,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id === 'cc_outfit' && wk.y > 12) out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
     if (id === 'cc_bar' && wk.y < -7.5) out.push({ key: 'E', label: 'A DRINK (15 CR)', run: () => {
       if (!spend(profile, 15)) return walk.say('"Credit\'s no good here till you\'ve got some."', 3);
-      const sc = session.scene, pick = sc.bodies[1 + Math.floor(Math.random() * Math.max(1, sc.bodies.length - 1))];
+      const sc = session.scene, pool = sc.bodies.filter((b) => b.kind !== 'star' && !(b.b && b.b.minor)), pick = pool[Math.floor(Math.random() * pool.length)]; // (a world worth the name, not a rock)
       const rumor = [`Heard there's salvage drifting off ${pick ? pick.name : 'the outer worlds'}. Pirates heard too.`, `A courier went missing between here and ${sc.bases[0] ? sc.bases[0].name : 'the next system'}.`, 'The patrols are short-handed this month. Watch yourself out past the station.', `They're paying well for survey runs out to ${pick ? pick.name : 'the giants'}.`,
         'A hauler came in last week with its hold sealed, and the crew would not say why. The word on the docks is Ossuar.', 'Don\'t take salvage off a derelict that\'s gone quiet. Quiet means something is nesting in it.'][Math.floor(Math.random() * 6)];
       // a bartender of the other peoples tells it in their own tongue, unless you've the Parley
@@ -3434,7 +3434,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** A world or port in another system, for its map (from the galaxy map). */
   /** A belt's or a companion star's lines (they're not worlds), or null. */
   function describeOther(it) {
-    if (it.kind === 'belt') { const au = it.belt.a / 499; return [it.name, it.belt.shape === 'group' ? 'small bodies' : it.belt.shape === 'shell' ? 'a shell of icy bodies' : 'asteroid belt', `${au < 100 ? au.toFixed(2) : Math.round(au).toLocaleString('en-US')} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble', ...(it.belt.about ? [it.belt.about] : [])]; }
+    if (it.kind === 'belt') { const au = it.belt.a / 499; return [it.name, it.belt.shape === 'group' ? 'small bodies' : it.belt.shape === 'shell' ? 'a shell of icy bodies' : it.belt.authored === 'sol' && it.belt.ice && it.belt.shape !== 'trojan' ? 'a belt of icy bodies' : 'asteroid belt', `${au < 100 ? au.toFixed(2) : Math.round(au).toLocaleString('en-US')} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble', ...(it.belt.about ? [it.belt.about] : [])]; }
     if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
     return null;
   }

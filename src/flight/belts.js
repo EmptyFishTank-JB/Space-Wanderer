@@ -15,7 +15,7 @@
 // as every cluster is, while you're there: a planet's 0.1° a day is nothing to a visit); the scattered disc's are steep;
 // the Oort cloud's lie any way round, 2,000 to 5,000 AU out. Pure: no DOM.
 import { v3, rotate } from './world3d.js';
-import { KM_PER_LS, LS_PER_AU } from '../space/system.js';
+import { KM_PER_LS, LS_PER_AU, bodyPos } from '../space/system.js';
 import { hash, strHash } from '../render/gfx.js';
 
 export const CLUSTER_KM = 28; // a cluster's radius, its rocks thinning out to it
@@ -78,11 +78,15 @@ function clusterRecord(belt, id, name, p, h, k) {
  * follow?, inclDeg? }]), placed by the belt's shape: following a world (the Trojans, the Hildas, the plutinos), round
  * the system at a longitude of their own (a ring, a disc), or any way round (a shell, the Oort cloud).
  */
+const FOLLOW_STEP = 30 * 86400; // (a swarm following a world is moved on with it a month at a time)
 function namedClusters(scene, belt) {
   const h = strHash(`${scene.sys.id}:${belt.id}:clusters`), AU = LS_PER_AU * KM_PER_LS, out = [];
   belt.clusters.forEach((def, k) => {
     const host = def.follow && scene.byId[def.follow];
-    const r = def.au ? def.au * AU : host ? v3.len(host.c) : belt.a * KM_PER_LS;
+    // (where the world it follows was at the start of this month of mission time: the same each time the scene is
+    // built, and following the world round its orbit over the years, never sweeping past a ship among the rocks)
+    const at = host && bodyPos(scene.sys, host.id, Math.floor((scene.mt || 0) / FOLLOW_STEP) * FOLLOW_STEP), hc = at && [at.x * KM_PER_LS, at.y * KM_PER_LS, (at.z || 0) * KM_PER_LS];
+    const r = def.au ? def.au * AU : host ? v3.len(hc) : belt.a * KM_PER_LS;
     const tilt = ((def.inclDeg || 0) * Math.PI) / 180 * (hash(h, 30 + k) < 0.5 ? -1 : 1);
     let p;
     if (belt.shape === 'shell') {
@@ -91,7 +95,7 @@ function namedClusters(scene, belt) {
       p = [r * s * Math.cos(az), r * s * Math.sin(az), r * z];
     } else if (host) {
       // (where its world is now, turned on round the world's orbit by its lead, tipped off that orbit's plane)
-      const n = host.orbit ? host.orbit.n : [0, 0, 1], d = rotate(v3.norm(host.c), n, ((def.lead || 0) * Math.PI) / 180);
+      const n = host.orbit ? host.orbit.n : [0, 0, 1], d = rotate(v3.norm(hc), n, ((def.lead || 0) * Math.PI) / 180);
       p = v3.add(v3.mul(d, r * Math.cos(tilt)), v3.mul(n, r * Math.sin(tilt)));
     } else {
       const lon = ((k + 0.25 + hash(h, 10 + k) * 0.5) / belt.clusters.length) * Math.PI * 2;
