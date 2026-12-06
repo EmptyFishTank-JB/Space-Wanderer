@@ -52,6 +52,18 @@ export function spireVisitsAt(sysId, t, ap = SAGAN_AP) {
   return out;
 }
 
+/**
+ * The pads an aerostat can't give you now: one a visiting ship is on or coming down to (dropped in, or dropping in
+ * within `lead` s), until it lifts off. A ship due later to the pad you're given goes elsewhere (the pilot's traffic
+ * diverts it), so these are all that count; spirePadsBusy's look far ahead took every pad nearly all the time.
+ */
+export function spirePadsTaken(sysId, t, ap = SAGAN_AP, lead = 30) {
+  const taken = new Set();
+  for (const v of spireVisitsAt(sysId, t + lead, ap)) if (v.t.in <= t + lead && t < v.t.out) taken.add(v.pad);
+  for (const v of spireVisitsAt(sysId, t, ap)) if (t < v.t.out) taken.add(v.pad);
+  return [...taken];
+}
+
 /** The spire's pads that traffic is on, or will be within `ahead` s. */
 export function spirePadsBusy(sysId, t, ahead = 300, ap = SAGAN_AP) {
   const busy = new Set();

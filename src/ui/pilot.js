@@ -63,7 +63,7 @@ import { northUp } from '../flight/holo.js';
 import { MW1, MW1_SEED, isMw1, worldOf as galaxyOf, chosenWorld, chooseWorld, worldStore } from '../space/world.js';
 import { padView } from '../flight/padview.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
-import { spireTrafficAt, spirePadsBusy } from '../flight/spiretraffic.js';
+import { spireTrafficAt, spirePadsTaken } from '../flight/spiretraffic.js';
 import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/rings.js';
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
@@ -5002,7 +5002,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (session.apWas) return cancelAp('as asked');
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
-        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), (ap) => spirePadsBusy(session.systemId, sc.t, 300, ap));
+        const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), (ap) => spirePadsTaken(session.systemId, sc.t, ap)); // (a pad no ship is on or coming down to: one due later goes elsewhere)
         say(r, 4);
         const who = baseNear(sc, c), sp = aerostatNear(sc, c, 8), atSpire = sp && r.startsWith(sp.name);
         comm(atSpire ? sp.name : who ? who.name : sc.station ? sc.station.name : 'you', r.replace(/^[^:]+: /, ''));
