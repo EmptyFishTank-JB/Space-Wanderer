@@ -221,7 +221,7 @@ function ladder(ctx, cam, hz, nose, aim = null) {
         // a tick into the band at each end, and the label at the end the rungs have their numbers
         const tk = at(th + (th === top ? -0.04 : 0.04), sgn * W1), kb = fadeAt(b[0], b[1]);
         if (tk && kb > 0.02) line(ctx, bc, b[0], b[1], tk[0], tk[1], 0.8 * kb);
-        if (sgn > 0 && kb > 0.05 && b[0] > 4 && b[0] < W - 50 && b[1] > 12 && b[1] < H - 8) text(ctx, lab, b[0] + 3, b[1] + (th === top ? -8 : 3), bc, 0.85 * kb); // (outside the band)
+        if (sgn > 0 && kb > 0.05 && Math.abs(b[1] - ay) > 12 && b[0] > 4 && b[0] < W - 50 && b[1] > 12 && b[1] < H - 8) text(ctx, lab, b[0] + 3, b[1] + (th === top ? -8 : 3), bc, 0.85 * kb); // (outside the band; not while the nose is on that limit, where the readout by the reticle says so)
       }
     }
     // the band's sides, dotted, every 5 degrees down from its limit to its steepest
@@ -233,8 +233,11 @@ function ladder(ctx, cam, hz, nose, aim = null) {
   // the nose's pitch over the ground (gliding, and how far it can come up before the band's limit)
   const pitch = Math.round((Math.asin(Math.max(-1, Math.min(1, v3.dot(nose.f, up)))) * 180) / Math.PI);
   const s = `${pitch > 0 ? '+' : ''}${pitch}°`.replace('°', '');
+  box(ctx, Math.round(ax) + 10, Math.round(ay) + 5, textWidth(`PITCH ${s}`) + 4, 8); // (a dark backing, so a rung's tick can't turn its minus into a plus)
   text(ctx, `PITCH ${s}`, Math.round(ax) + 12, Math.round(ay) + 6, col, 0.7);
-  if (G) { const r = G.room >= 0 ? `PULL UP ${Math.round(G.room)} MORE` : 'PAST THE LIMIT'; text(ctx, r, Math.round(ax) - 12 - textWidth(r), Math.round(ay) + 6, G.room >= 0 ? [140, 190, 255] : [255, 110, 90], 0.8); } // (across the reticle from the pitch, clear of the target's name)
+  // (the room left before the limit, not an order to pull up; on a dark backing so the band's lines and labels can't hide
+  // it; across the reticle from the pitch, clear of the target's name)
+  if (G) { const r = G.room >= 0 ? `${Math.round(G.room)} TO LIMIT` : 'PAST THE LIMIT', rx = Math.round(ax) - 12 - textWidth(r), ry = Math.round(ay) + 6; box(ctx, rx - 2, ry - 1, textWidth(r) + 4, 8); text(ctx, r, rx, ry, G.room >= 0 ? [140, 190, 255] : [255, 110, 90], 0.8); }
 }
 
 /**

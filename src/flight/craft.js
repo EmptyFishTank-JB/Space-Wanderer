@@ -489,6 +489,8 @@ export const glideSpeed = (b, h) => gK(b) * (0.08 + Math.max(0, h) / 6);
 const gK = (b) => Math.min(1.3, Math.max(0.7, ((b.g || 9.81) / 9.81) ** 0.15));
 /** The shallowest the glide flies itself (degrees below the horizon): a little inside the band, clear of its limit. */
 const ASSIST_TOP = GLIDE_BAND[0] + 1.5;
+/** How fast the glide turns itself, left alone (rad/s, in pitch and in its way round). */
+const ASSIST = 0.1;
 /** How far along the ground (km) a glide from a height h can reach: down to its end at the shallowest it flies itself, and on to its end distance. */
 const glideReach = (h, e) => Math.max(0, h - e.alt) / Math.tan(ASSIST_TOP * D2R) + e.km;
 /** How high (km) a point in a world's turning frame is over what a glide to `to` comes down to: the ground under it, or the aerostat's own level. */
@@ -499,10 +501,11 @@ function glideHeight(body, to, p) {
 const level = (d, n) => { const h = v3.sub(d, v3.mul(n, v3.dot(d, n))), l = v3.len(h); return l > 1e-9 ? v3.mul(h, 1 / l) : null; };
 const clamp1 = (x) => Math.max(-1, Math.min(1, x));
 const kmText = (km) => (km < 1 ? `${Math.round(km * 1000)} m` : `${km < 100 ? km.toFixed(1) : Math.round(km)} km`);
-/** Where something lies from the ship's way over the ground, in a word: ahead, behind, to port or to starboard. */
+/** Where something lies from the ship's way over the ground, in a word: ahead, behind, to port or to starboard, or below (more than 60 degrees under the horizon). */
 function whereFrom(c, n, at) {
-  const hd = level(c.f, n), bt = level(v3.sub(at, c.p), n);
-  if (!hd || !bt) return 'below';
+  const dv = v3.sub(at, c.p), down = -v3.dot(dv, n), flat = v3.len(v3.sub(dv, v3.mul(n, v3.dot(dv, n))));
+  const hd = level(c.f, n), bt = level(dv, n);
+  if (!hd || !bt || down > flat * Math.tan(60 * D2R)) return 'below';
   const a = Math.atan2(v3.dot(bt, v3.cross(hd, n)), v3.dot(bt, hd)) / D2R;
   return Math.abs(a) < 35 ? 'ahead' : Math.abs(a) > 145 ? 'behind' : a > 0 ? 'to starboard' : 'to port';
 }
@@ -539,6 +542,14 @@ export function glideFrom(scene, c, body) {
   if (v3.len(v3.sub(to.p, p)) <= e.km) return null; // (already by it: the drop leaves you there)
   const d = Math.acos(clamp1(v3.dot(n, v3.norm(to.p)))) * body.R;
   if (d > glideReach(h, e)) return null; // (too far round the world to glide to)
+  // too steeply under you: the steepest line the glide flies itself (a little inside the band) passes it by more than
+  // its end distance, so the band would carry you past it (an aerostat near the middle of a giant's disk on the way in)
+  const st = (GLIDE_BAND[1] - 3) * D2R;
+  if (h * Math.cos(st) - d * Math.sin(st) > e.km * 1.3) return null;
+  // the nose far shallower than the line down to it: the ground covered while the glide turns the nose down to the line
+  // (at its own pace) mustn't take it past
+  const line = Math.atan2(h - e.alt * 0.9, d), nose = -Math.asin(clamp1(v3.dot(f, n))); // (the line it flies itself, as glideStep has it)
+  if (line > nose && glideSpeed(body, h) * ((line - nose) / ASSIST) * Math.cos((line + nose) / 2) > d) return null;
   if (d > 0.5) {
     const hd = level(f, n), bt = level(v3.sub(to.p, p), n);
     if (!hd || !bt || Math.acos(clamp1(v3.dot(hd, bt))) > GLIDE_HEADING * D2R) return null;
@@ -581,10 +592,11 @@ function glideStep(scene, c, input, dt) {
   if (Math.abs(pIn) < 0.05 && Math.abs(yIn) < 0.05) {
     // left alone: toward the target, gently (a few degrees a second), the nose on the line down to a point a little
     // under the glide's end height over it, so the glide comes to its end by the target and not short of it
-    const e0 = glideEnds(body), aim = v3.add(to.p, v3.mul(v3.norm(to.p), e0.alt * 0.9));
-    const toT = v3.sub(aim, c.p), dT = v3.len(toT), bt = level(v3.sub(to.p, c.p), n), ASSIST = 0.1;
+    // (the line taken over the ground, along the world's curve: on a small moon the straight line through it would dive
+    // far steeper than the descent needs, and end low and short)
+    const e0 = glideEnds(body), bt = level(v3.sub(to.p, c.p), n), dAl = Math.acos(clamp1(v3.dot(n, v3.norm(to.p)))) * body.R;
     if (bt) wantY = Math.max(-ASSIST, Math.min(ASSIST, Math.atan2(v3.dot(bt, side), v3.dot(bt, hd))));
-    const line = Math.asin(clamp1(v3.dot(toT, n) / Math.max(1e-9, dT))), goal = Math.max(bottom + 2 * D2R, Math.min(-ASSIST_TOP * D2R, line));
+    const line = -Math.atan2(glideHeight(body, to, c.p) - e0.alt * 0.9, dAl), goal = Math.max(bottom + 2 * D2R, Math.min(-ASSIST_TOP * D2R, line));
     wantP = Math.max(-ASSIST, Math.min(ASSIST, goal - pitch0));
   }
   // at first the drive puts the nose into the band, whatever the stick says
@@ -623,15 +635,20 @@ function glideStep(scene, c, input, dt) {
 /**
  * Out of the glide into normal flight. 'near' and 'low': it's done, near the target or low enough; 'changed' and
  * 'lost': the target changed or went, ended gently. Either way at a modest speed (three quarters of the ship's top
- * speed, or slower if the glide was) the throttle holds, so it carries on, the nose no steeper than 20 degrees down
- * (a glide's 60 would have the ship in the ground before you'd taken it), and a message where the target is.
+ * speed, or slower if the glide was) the throttle holds, so it carries on; the nose no steeper than 20 degrees down (a glide's 60
+ * would have the ship in the ground before you'd taken it), except a target ahead and steeper than that under you, which
+ * the nose is put on (up to the band's 60), so it's in front of you and not under the dashboard or flown past; and a
+ * message where the target is.
  */
 function endGlide(scene, c, how) {
   const g = c.glide || {}, to = c.glideTo && c.glideTo.id === g.to ? c.glideTo : null, body = scene.byId[g.body], S = c.spec;
   const top = S.vmax * (0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]); // (the engines' power, as in normal flight)
   if (c.fr.kind === 'spin') {
-    const n = v3.norm(c.p), hd = level(c.f, n);
-    if (hd && v3.dot(c.f, n) < -Math.sin(20 * D2R)) { const o = ortho(v3.add(v3.mul(hd, Math.cos(20 * D2R)), v3.mul(n, -Math.sin(20 * D2R))), n); c.f = o.f; c.r = o.r; c.u = o.u; }
+    const n = v3.norm(c.p), hd = level(c.f, n), dv = to ? v3.sub(to.p, c.p) : null, bt = dv && level(dv, n);
+    const tgt = dv ? Math.asin(clamp1(-v3.dot(v3.norm(dv), n))) : 0, ahead = !!(hd && bt && v3.dot(bt, hd) > 0);
+    // (a target ahead and steeper than 20 degrees under you: the nose put on it, up to the band's 60; otherwise no steeper than 20)
+    const pitchTo = ahead && tgt > 20 * D2R ? Math.min(tgt, GLIDE_BAND[1] * D2R) : v3.dot(c.f, n) < -Math.sin(20 * D2R) ? 20 * D2R : null;
+    if (hd && pitchTo != null) { const o = ortho(v3.add(v3.mul(hd, Math.cos(pitchTo)), v3.mul(n, -Math.sin(pitchTo))), n); c.f = o.f; c.r = o.r; c.u = o.u; }
   }
   const v = Math.min(g.v > 0 ? g.v : top * 0.5, top * 0.75);
   c.mode = 'normal'; c.glide = null; c.sc = 0; c.rot = [0, 0, 0];

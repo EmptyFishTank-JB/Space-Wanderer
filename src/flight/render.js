@@ -1589,7 +1589,8 @@ export class SpaceRenderer {
     const xfs = new Map(), xf = (fr) => { if (!fr || !o.frameXf || fr.kind === 'star') return null; const k = `${fr.kind}:${fr.id || ''}`; if (!xfs.has(k)) xfs.set(k, o.frameXf(fr)); return xfs.get(k); };
     for (const q of trail) {
       const X = xf(q.fr);
-      if (X && q.lp) { q.lp = v3.add(q.lp, v3.mul(q.lv, dt)); q.p = X.toWorld(q.lp); } else q.p = v3.add(q.p, v3.mul(q.v, dt));
+      if (X && q.lp) { q.lp = v3.add(q.lp, v3.mul(q.lv, dt)); q.p = X.toWorld(q.lp); } else if (q.lp && X === null && o.frameXf && q.fr && q.fr.kind !== 'star') q.age = TRAIL_S; // (its frame's gone: a puff left from another system, let go)
+      else q.p = v3.add(q.p, v3.mul(q.v, dt));
       q.age += dt;
     }
     while (trail.length && trail[0].age > TRAIL_S) trail.shift();

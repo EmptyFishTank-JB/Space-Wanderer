@@ -1554,13 +1554,17 @@ mark on the ground), heading for it and within reach, and the drop at the world'
 (GLIDE on the HUD): the ship carries on down along its nose in the world's turning frame, fast at first and slowing as
 it gets lower (from a moon's 6 km about 800 m/s, down to 250 at its end; from a giant's 90 km over 10 km/s, down to
 about 1 km/s), and the stick only steers it: pitch and yaw at reduced rates, no throttle, boost, thrusters or gear. Let go and it flies
-itself toward the target. Keep the nose 5° to 60° below the horizon: the pitch ladder marks the band and says how far
-you can still pull up, and steeper is held at the limit; held shallower for a second and a half, the glide breaks (an
+itself toward the target. Keep the nose 5° to 60° below the horizon: the pitch ladder marks the band and, by the reticle, how
+many degrees are left to its limit, and steeper is held at the limit; held shallower for a second and a half, the glide breaks (an
 emergency drop: a shake, 3% of the hull, normal flight at a crawl, the frame-shift drive ten seconds recovering). It
 ends by itself near the target, 3.5 km off or 1.5 km over the ground on a moon (8 km off or 5 km over its level for an
 aerostat), into normal flight at three quarters of the ship's top speed, the throttle set to hold it, with word of how
 far the target is and which way. A target anywhere else (a station, a ship, the world itself, a ring's site), or
-heading away from it, and the drop is the one it always was. A flight saved mid-glide comes back gliding.
+heading away from it, or the target so steeply under you that the band would carry you past it (an aerostat near
+the middle of a giant's disk as you come in: come in shallower), and the drop is the one it always was. Ending with the
+target ahead and more than 20° under you, the nose is put on it (up to 60°), so it's in front of you. No pirates or
+recovery agents come for you mid-glide (they wait till it's over), and an interdiction in progress gets the ordinary
+drop. A flight saved mid-glide comes back gliding.
 
 The ground shows more as you come down. Its mesh gets finer near you as ever,
 and over its colors lies a grain (pebbles and cracks on rock, crazing on ice, a

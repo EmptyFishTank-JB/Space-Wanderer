@@ -158,7 +158,7 @@ test('left alone, a glide ends by itself in normal flight near the target, above
     // toward the target, the nose no steeper than 20 degrees down
     const toT = v3.norm(v3.sub(to.p, c.p));
     assert.ok(v3.dot(c.f, toT) > Math.cos(45 * D), 'toward it');
-    assert.ok(pitchOf(c) >= -20.5, `nose ${pitchOf(c).toFixed(1)}`);
+    assert.ok(pitchOf(c) >= -Math.max(20, Math.asin(-v3.dot(toT, v3.norm(c.p))) / D) - 0.5, `nose ${pitchOf(c).toFixed(1)}: no steeper than 20 degrees or the line to the target`);
     // and it flies on in normal flight, the throttle holding the speed
     fly(sc, c, { max: 2 });
     assert.ok(Math.abs(v3.len(c.v) - sp) < 0.02, 'carries on');

@@ -2013,8 +2013,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!session.ap) session.apWas = null;
     // the target, as the ship's glide wants it: one on or in a world (a settlement, an aerostat, a mission's mark on the
     // ground) where it is in that world's turning frame, or none (craft.js: a drop at a world glides down to it); only
-    // in supercruise and the glide, where it's wanted
-    sh.glideTo = sh.mode === 'super' || sh.mode === 'glide' ? glideTarget() : null;
+    // in supercruise and the glide, where it's wanted (not while you're being interdicted: that drop is theirs); mid-glide,
+    // a target picked that can't be glided to (a ship, a station) is a changed one, not none
+    sh.glideTo = sh.mode === 'super' && !session.interdict ? glideTarget() : sh.mode === 'glide' ? glideTarget() || (session.target ? { id: null } : null) : null;
     for (const kind of ['ship', 'skiff', 'rover', 'suit']) {
       const c = session[kind];
       if (!c) continue;
@@ -2691,7 +2692,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Pirates: now and then, away from the station, one finds you; in supercruise it can pull you out. */
   function encounters(dt) {
     const sc = session.scene, sh = session.ship;
-    if (flying === 'rover' || sh.mode === 'docked' || sh.mode === 'landed' || sh.mode === 'hyper') return;
+    if (flying === 'rover' || sh.mode === 'docked' || sh.mode === 'landed' || sh.mode === 'hyper' || sh.mode === 'glide') return; // (no ambush mid-glide, as none in supercruise; one pending comes once it's over)
     if (sh.mode === 'super' && session.interdict && !session.interdict.drop) {
       const it = session.interdict;
       if (it && !it.drop) {
@@ -2774,7 +2775,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (msg) { comm(`${plan.issuer.name} Finance`, msg); if (planState(profile, mt).state === 'overdue') say('Payment plan overdue: recovery agents are coming for the ship', 5); save(); }
     if (planState(profile, mt).state !== 'overdue') return;
     const sh = session.ship;
-    if (sh.mode === 'docked' || sh.mode === 'hyper' || flying === 'rover' || session.fighters.some((f) => f.repo)) return;
+    if (sh.mode === 'docked' || sh.mode === 'hyper' || sh.mode === 'glide' || flying === 'rover' || session.fighters.some((f) => f.repo)) return; // (the recovery team comes once a glide's over)
     if (session.t < (session.repoNext || 0)) return;
     session.repoNext = session.t + 150; // the next team, if this one's lost or beaten
     if (sh.mode === 'super') {
@@ -3228,7 +3229,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene;
     return {
       scene: sc, sky: session.sky, cam, t: session.t, craft: c, models: ms, casters: ownCasters(ms), pad: c.kind === 'ship' ? c.dock : null, lamps: lamps(), spots: spots(), rocks: rocksToDraw(), cockpit: cockpitFor(c), nightVision: !!session.nv, target: session.target, orbits: showOrbits, scShips: session.scShips,
-      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), frameXf: (fr) => ({ toLocal: (p) => fromWorld(sc, fr, p), toWorld: (q) => toWorld(sc, fr, q) }), beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
+      vel: c.v, camFrame: c.p, frameToWorld: (d) => dirToWorld(sc, c.fr, d), frameXf: (fr) => ((fr.kind === 'station' ? sc.station : sc.byId[fr.id]) ? { toLocal: (p) => fromWorld(sc, fr, p), toWorld: (q) => toWorld(sc, fr, q) } : null), // (null: a frame not in this system, as a puff left from the last one) beams: session.beams, rounds: [...roundsSeen(), ...probesSeen()], impacts: (session.impacts || []).map((im) => ({ p: toWorld(sc, im.fr, im.p), k: im.k * (1 - (session.t - im.t) / 0.2), shield: im.shield })), booms: session.booms.map((b) => ({ ...b, p: toWorld(sc, b.fr, b.pf), age: session.t - b.t })),
       post: postOpts(c, cam),
     };
   }
