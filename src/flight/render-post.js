@@ -47,7 +47,8 @@ export class GraphicsRenderer extends SpaceRenderer {
     const R = this.R, P = o.post, S = this.scratch, scale = this.scale;
     // the air's haze, pixel by pixel, over what's in it (the ground has its own, by faces): the same reach and color
     // as the ground's (the horizon's distance from this height), so a ship far off fades into it as the hills do
-    if (P.fog && this.worldZ && air && air.b && air.k > 0.02) {
+    // (not in a giant's air: that's fogged by the air itself, render.js airOver)
+    if (P.fog && this.worldZ && air && air.b && air.k > 0.02 && !this.airFrame) {
       const b = air.b, atmo = atmoOf(b), alt = Math.max(0.05, v3.len(v3.sub(o.cam.p, b.c)) - b.R), hor = Math.sqrt(2 * b.R * alt + 1);
       const keep = S.keep && S.keep.length === R.depth.length ? S.keep : (S.keep = new Uint8Array(R.depth.length));
       const D = R.depth, Z = this.worldZ;
@@ -64,7 +65,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // left sharp, so what you fly by stays readable
     if (P.dof > 0) {
       const keep = this.worldZ ? (S.dofKeep && S.dofKeep.length === R.depth.length ? S.dofKeep : (S.dofKeep = new Uint8Array(R.depth.length))) : null;
-      if (keep) { const D = R.depth, Z = this.worldZ; for (let k = 0; k < D.length; k++) keep[k] = D[k] === Z[k] ? 1 : 0; }
+      if (keep) { const D = R.depth, Z = this.worldZ, A = this.airFrame && this.airMask; for (let k = 0; k < D.length; k++) keep[k] = D[k] === Z[k] || (A && A[k]) ? 1 : 0; } // (a giant's air left sharp, as the worlds are)
       dofPass(R.bytes, R.depth, R.w, R.h, { focus: P.dof, scale, near: 30, full: 300, log: true, max: 0.4, sky: false, keep }, S);
     }
   }
