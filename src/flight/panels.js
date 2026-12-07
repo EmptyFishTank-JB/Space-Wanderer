@@ -1123,9 +1123,10 @@ export function drawOptions(ctx, o) {
 
 /**
  * The GRAPHICS screen's rows, in order: the preset first; the settings it sets; then the ones that are a matter of
- * taste (a line between); a row on what a browser can't do; and back. The ids are graphics.js's (src/render/graphics.js).
+ * taste (a line between); what draws (the renderer: the processor or the graphics card) and a row on what a browser
+ * can't do (a line above them); and back. The ids are graphics.js's (src/render/graphics.js).
  */
-export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'palette', 'dither', 'fpsCap', 'browser', 'back'];
+export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
 
 /**
  * The graphics settings, at the left (no backdrop: the game is drawn on behind, so a change shows as it's made): each
@@ -1153,8 +1154,8 @@ export function drawGraphics(ctx, o) {
     if (k < 0 || k >= fit) { const b = [x + 4, k < 0 ? y0 - 2 : y0 - 2 + fit * ROW, rw, 0]; b.id = id; return b; } // (out of view)
     const yy = y0 + k * ROW, box = [x + 4, yy - 2, rw, ROW], on = i === sel;
     box.id = id;
-    // a faint line under the preset, and between the settings it sets and the rest
-    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'browser')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
+    // a faint line under the preset, between the settings it sets and the matters of taste, and above what draws
+    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'renderer')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
     text(ctx, r.label, x + 10, yy, on ? WHITE : id === 'browser' ? DIM : GREEN);
     if (r.value != null) { const s = String(r.value); text(ctx, s, x + 4 + rw - 6 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); }

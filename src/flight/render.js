@@ -39,6 +39,8 @@ function setScale(s) { SCALE = s; W = Math.round(W0 * s); H = Math.round(H0 * s)
 /** A glow, its reach kept the same on screen at any render scale. */
 const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
 const TAU = Math.PI * 2;
+/** ms since t0, to a tenth (the renderer's own timings, this.stats). */
+const since = (t0) => +(performance.now() - t0).toFixed(1);
 /** A companion star's light, by its class. */
 const COMPANION_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255], F: [245, 245, 255], G: [255, 240, 210], K: [255, 205, 150], M: [255, 165, 115], D: [225, 235, 255] };
 const exCache = new WeakMap(), castCache = new WeakMap();
@@ -256,6 +258,32 @@ const rimColor = (b) => rimOf(b.b);
 /** A world's sky from inside its air (and the haze over its ground): its look's own, or its limb's color. */
 const skyColor = (b) => skyOf(b.b);
 const baseColor = (b) => { const pal = typePalette(b.b); return pal.a || pal.ocean || pal.base || [180, 180, 180]; };
+/**
+ * A world too far to show a disc, as a speck: at (sx, sy) on the screen, pr its radius in pixels (under one), cz how
+ * far ahead (km). Returns { kind: 'speck', b, x, y (its pixel), iz (its depth), star, c, a (its color and how bright:
+ * a world's by its size and phase; a star's its glow's), sx, sy, pr }, or null off the screen. Reads nothing drawn.
+ */
+function speckOf(b, o, sx, sy, pr, cz) {
+  const x = Math.floor(sx), y = Math.floor(sy);
+  if (x < 0 || y < 0 || x >= W || y >= H) return null;
+  const iz = 1 / (cz * 1000);
+  if (b.kind === 'star') return { kind: 'speck', b, x, y, iz, star: true, c: hex(b.b.color || '#ffffff'), a: 0.7, sx, sy, pr };
+  const toCam = v3.norm(v3.sub(o.cam.p, b.c)), Ld = v3.norm(v3.mul(b.c, -1));
+  const phase = (1 + v3.dot(toCam, Ld)) / 2;
+  const a = clamp01(0.1 + pr * 14) * (0.25 + 0.75 * phase);
+  const c = mix(baseColor(b), [255, 255, 255], 0.35);
+  return { kind: 'speck', b, x, y, iz, star: false, c, a, sx, sy, pr };
+}
+/**
+ * A star's corona round its disc (sphereSetup's record; w the picture's width): the glow cloud() lays on the sky behind
+ * anything solid, { x, y (its middle), rad, c, a }, or null for none (only where the star's middle really is ahead: never
+ * a corner of the screen). The GPU's worlds draw it from here too (gpu-worlds.js).
+ */
+export function coronaOf(S, w) {
+  if (!(S.star && S.cz > 0 && S.centered)) return null;
+  const pr0 = S.prad === Infinity ? w : S.prad;
+  return { x: S.sx, y: S.sy, rad: Math.min(400, pr0 * 2.4 + 10), c: hex(S.b.b.color || '#ffffff'), a: 0.55 };
+}
 
 /** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
 const skyCache = new Map();
@@ -329,17 +357,9 @@ export class SpaceRenderer {
     // the worlds, farthest first
     const near = this.groundBody(o);
     const list = scene.bodies.map((b) => ({ b, d: v3.len(v3.sub(b.c, cam.p)) })).sort((a, b) => b.d - a.d);
-    const tm = (k, t0) => { this.stats[k] = +(performance.now() - t0).toFixed(1); };
+    const tm = (k, t0) => { this.stats[k] = since(t0); };
     let t0 = performance.now();
-    for (const { b } of list) {
-      // the ground near the eye first, so its world's sphere shades only what the mesh doesn't cover
-      if (near && near.body === b) { const t1 = performance.now(); this.ground(near, o, air); tm('ground', t1); }
-      // a giant near enough to fly in: its air marched (laid over everything once the rest is drawn: airOver), and its
-      // rings, seen through it
-      // (high over it, the painted sphere as well, the air faded in over it as you come down: airOver)
-      if (inClouds(b, cam)) { const t1 = performance.now(); this.giantAir(b, o); tm('air', t1); this.sphere(b, o, false, air, !(this.airFrame.fade > 0)); }
-      else this.sphere(b, o, near && near.body === b, air);
-    }
+    this.worlds(o, air, list, near);
     tm('worlds', t0); t0 = performance.now();
     if (o.orbits !== false && !(air && air.k > 0.15) && !list.some(({ b }) => inClouds(b, cam))) { this.orbits(o); this.wells(o); } // (none in the air, nor down in a giant's clouds, day or night)
     // a black hole bends the light from behind it: drawn now, over the sky, the worlds and their orbits, and the ships
@@ -771,24 +791,43 @@ export class SpaceRenderer {
     }
   }
 
-  /** A world as a ball, its rings and its air's glow; ringsOnly: the rings alone (a giant whose clouds are drawn). */
+  /**
+   * A world as a ball, its rings and its air's glow; ringsOnly: the rings alone (a giant whose clouds are drawn). In
+   * parts, each one a renderer can take over: what it is from here (sphereSetup: nothing, a speck or a disc), the
+   * speck (speckDraw) or the disc's pixels (sphereFill), then the star's corona and its place for the glare (sphereAfter).
+   */
   sphere(b, o, meshed, air, ringsOnly = false) {
-    const R = this.R, col = R.color, dep = R.depth, { cam, scene } = o;
+    const S = this.sphereSetup(b, o, meshed, air, ringsOnly);
+    if (!S) return;
+    if (S.kind === 'speck') { this.speckDraw(S); return; }
+    this.sphereFill(S, o);
+    this.sphereAfter(S, o);
+  }
+  /**
+   * A world as it is from here, before a pixel is drawn: null for nothing to draw (behind you, off the screen, under
+   * you, a black hole or a neutron star), a speck (speckOf's), or a disc: { kind: 'disc', b, and everything its
+   * pixels need: where it is from the eye (ox, oy, oz; ocf, ocr, ocu along the view's axes; cz ahead), its size (rad,
+   * dist, hgt, c2 = hgt(2 rad + hgt), oo = dist²), the box it's drawn in (x0, y0, x1, y1), where its middle is on the
+   * screen (sx, sy, centered) and how big (prad: Infinity close up), the light (Ld), its turned axes (T0, T1, T2), its
+   * texture, clouds, colors, flow and storms, its rings (ring, ringA, ocA, fA, rA, uA), and halo: its air's glow
+   * drawn round it (not the air you're in, nor with the rings alone) }. Reads nothing drawn: it can be set up ahead.
+   */
+  sphereSetup(b, o, meshed, air, ringsOnly = false) {
+    const { cam, scene } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     const ox = cam.p[0] - b.c[0], oy = cam.p[1] - b.c[1], oz = cam.p[2] - b.c[2];
     // a world drawn with its ground as a mesh: its sphere sits at the lowest the ground goes, behind the mesh everywhere
     const rad = meshed ? b.R - b.relief * 1.15 : b.R, dist = Math.hypot(ox, oy, oz), hgt = dist - rad;
-    const t0 = performance.now();
-    if (hgt <= 0 && !ringsOnly) return;
-    if (ringsOnly && !b.rings) return;
+    if (hgt <= 0 && !ringsOnly) return null;
+    if (ringsOnly && !b.rings) return null;
     const star = b.kind === 'star';
-    if (star && b.b && (b.b.cls === 'BH' || b.b.cls === 'N')) return; // (drawn their own way: exotic)
+    if (star && b.b && (b.b.cls === 'BH' || b.b.cls === 'N')) return null; // (drawn their own way: exotic)
     const ring = b.rings ? ringGeom(b.b, scene.texSeed) : null;
     const atmo = atmoOf(b), aD = atmo ? airDepth(b) : 0;
     const ext = rad * (ring ? ring.outer : 1) + aD;
     const ocf = ox * f[0] + oy * f[1] + oz * f[2], ocr = ox * r[0] + oy * r[1] + oz * r[2], ocu = ox * u[0] + oy * u[1] + oz * u[2];
     const cz = -ocf;
-    if (cz < -ext) return; // all of it behind
+    if (cz < -ext) return null; // all of it behind
     let x0 = 0, x1 = W - 1, y0 = 0, y1 = H - 1, prad = Infinity, sx = 0, sy = 0, centered = false;
     if (cz > ext * 1.02) {
       centered = true;
@@ -803,9 +842,9 @@ export class SpaceRenderer {
       const [xa, xb] = reach(-ocr), [ya, yb] = reach(-ocu);
       x0 = Math.max(0, Math.min(Math.floor(sx - pr), Math.floor(W / 2 + FOCAL * xa - 0.5) - 1)); x1 = Math.min(W - 1, Math.max(Math.ceil(sx + pr), Math.ceil(W / 2 + FOCAL * xb - 0.5) + 1));
       y0 = Math.max(0, Math.min(Math.floor(sy - pr), Math.floor(H / 2 - FOCAL * yb - 0.5) - 1)); y1 = Math.min(H - 1, Math.max(Math.ceil(sy + pr), Math.ceil(H / 2 - FOCAL * ya - 0.5) + 1));
-      if (x0 > x1 || y0 > y1) return;
+      if (x0 > x1 || y0 > y1) return null;
       const pr0 = (FOCAL * rad) / Math.sqrt(cz * cz - rad * rad);
-      if (pr0 < 1.2 && !ring) return this.speck(b, o, sx, sy, pr0, cz);
+      if (pr0 < 1.2 && !ring) return speckOf(b, o, sx, sy, pr0, cz);
     } else if (cz > 0.2 * dist) {
       // close enough that it fills the view round you: its middle still ahead, so its glow centers there
       sx = W / 2 + (FOCAL * -ocr) / cz; sy = H / 2 - (FOCAL * -ocu) / cz; centered = true;
@@ -819,20 +858,28 @@ export class SpaceRenderer {
     const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W, CC = (tex && tex.cloudC) || CLOUD_C; // (the clouds' color: white, or a haze's own)
     const rimC = atmo ? rimColor(b) : null;
     const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
-    const flow = !star && !solid(b) ? flowOf(b) : null, px4 = [0, 0, 0, 0];
+    const flow = !star && !solid(b) ? flowOf(b) : null;
     const storms = flow ? stormFlashes(b, o.t || 0) : [];
-    const edgeC = flow ? weatherOf(b).edge : null, dK = flow ? weatherOf(b).detailK ?? 1 : 1, dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a world whose limb burns a color of its own: Mavis 1102's)
+    const edgeC = flow ? weatherOf(b).edge : null, dK = flow ? weatherOf(b).detailK ?? 1 : 1; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
     const tt = o.t * 0.04;
     const c2 = hgt * (2 * rad + hgt), oo = dist * dist;
-    const zK = 1000;
     const detail = !star && solid(b);
     const seedD = b.seed % 977;
     const ringA = ring ? ax : null, ocA = ring ? ox * ax[0] + oy * ax[1] + oz * ax[2] : 0;
+    const fA = ring ? f[0] * ax[0] + f[1] * ax[1] + f[2] * ax[2] : 0, rA = ring ? r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2] : 0, uA = ring ? u[0] * ax[0] + u[1] * ax[1] + u[2] * ax[2] : 0;
+    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, halo: !!atmo && !ringsOnly && !(air && air.b === b) };
+  }
+  /** A disc's pixels (sphereSetup's record): the ball, its rings and its air's glow, each behind anything nearer. */
+  sphereFill(S, o) {
+    const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, halo } = S;
+    const R = this.R, col = R.color, dep = R.depth, { cam } = o;
+    const f = cam.f, r = cam.r, u = cam.u;
+    const t0 = performance.now(), zK = 1000, px4 = [0, 0, 0, 0];
+    const dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a giant's close detail, worked out once a 2×2 block: kept a row)
     // (in a giant's own air, its rings drawn alone: where the air hides them every way it's laid over, not shaded)
     const airA = ringsOnly && ring && this.airFrame && this.airFrame.b === b ? this.airFrame.A : null;
-    const fA = ring ? f[0] * ax[0] + f[1] * ax[1] + f[2] * ax[2] : 0, rA = ring ? r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2] : 0, uA = ring ? u[0] * ax[0] + u[1] * ax[1] + u[2] * ax[2] : 0;
     for (let y = y0; y <= y1; y++) {
       const dy = -(y + 0.5 - H / 2) / FOCAL;
       for (let x = x0; x <= x1; x++) {
@@ -951,7 +998,7 @@ export class SpaceRenderer {
           }
         }
         // the air: a glow round the limb, lit on the day side
-        if (atmo && hitT < 0 && !ringsOnly && !(air && air.b === b)) {
+        if (halo && hitT < 0) {
           const tc = -bq / a;
           if (tc > 0 && dep[k] < 1 / (tc * 1000)) {
             const q2 = oo - (bq * bq) / a, hmin = Math.sqrt(Math.max(0, q2)) - rad;
@@ -970,13 +1017,53 @@ export class SpaceRenderer {
         if (alpha) col[k] = pack([cr, cg, cb]);
       }
     }
-    this.stats[b.id] = +(performance.now() - t0).toFixed(1);
-    if (star && cz > 0 && centered) {
-      // the corona, behind anything nearer (only where the star's middle really is: never a corner of the screen)
-      const pr0 = prad === Infinity ? W : prad;
-      this.cloud(sx, sy, Math.min(400, pr0 * 2.4 + 10), hex(b.b.color || '#ffffff'), 0.55, 0, 0);
-      const xi = Math.floor(sx), yi = Math.floor(sy);
-      this.starAt = { x: sx, y: sy, r: pr0, c: hex(b.b.color || '#ffffff'), k: xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1, iz: xi >= 0 && yi >= 0 && xi < W && yi < H ? dep[yi * W + xi] : 0 };
+    this.stats[b.id] = since(t0);
+  }
+  /** After a disc: a star's corona, behind anything nearer, and its place for the glare (starAt). */
+  sphereAfter(S, o) {
+    const C = coronaOf(S, W);
+    if (!C) return;
+    this.cloud(C.x, C.y, C.rad, C.c, C.a, 0, 0);
+    const xi = Math.floor(S.sx), yi = Math.floor(S.sy), k = xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1;
+    this.starAt = this.starMark(S, k >= 0 ? this.R.depth[k] : 0);
+  }
+  /**
+   * A star's place for the glare (compose): where its middle is, how big, its color, its pixel (-1 off the screen) and
+   * iz, the depth there (the glare shows when nothing nearer is drawn over it). S: sphereSetup's record, a disc or a speck.
+   */
+  starMark(S, iz) {
+    const xi = Math.floor(S.sx), yi = Math.floor(S.sy);
+    return { x: S.sx, y: S.sy, r: S.kind === 'speck' ? S.pr : S.prad === Infinity ? W : S.prad, c: hex(S.b.b.color || '#ffffff'), k: xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1, iz };
+  }
+  /**
+   * The worlds, farthest first (list: { b, d }, sorted so; near: groundBody's, the world whose ground is a mesh), all
+   * drawn here, a step a world (drawSteps). A renderer that draws some of them another way sets those up first
+   * (sphereSetup) and hands the rest back to drawSteps, in the same order.
+   */
+  worlds(o, air, list, near) {
+    const steps = list.map(({ b }) => ({ b, cpu: true }));
+    this.drawSteps(steps, 0, steps.length, o, air, near);
+  }
+  /**
+   * Steps i up to j of a worlds list, drawn: { b, cpu: true }, a world as the worlds have always been drawn (its ground
+   * first when it's the near one, a giant you're down in its air and its rings); { b, S }, one set up already
+   * (sphereSetup's record, or null for nothing to draw): its speck, or its disc and then the star's corona.
+   */
+  drawSteps(steps, i, j, o, air, near) {
+    for (let n = i; n < j; n++) {
+      const { b, cpu, S } = steps[n];
+      if (cpu) {
+        // the ground near the eye first, so its world's sphere shades only what the mesh doesn't cover
+        if (near && near.body === b) { const t1 = performance.now(); this.ground(near, o, air); this.stats.ground = since(t1); }
+        // a giant near enough to fly in: its air marched (laid over everything once the rest is drawn: airOver), and its
+        // rings, seen through it
+        // (high over it, the painted sphere as well, the air faded in over it as you come down: airOver)
+        if (inClouds(b, o.cam)) { const t1 = performance.now(); this.giantAir(b, o); this.stats.air = since(t1); this.sphere(b, o, false, air, !(this.airFrame.fade > 0)); }
+        else this.sphere(b, o, near && near.body === b, air);
+      } else if (S) {
+        if (S.kind === 'speck') this.speckDraw(S);
+        else { this.sphereFill(S, o); this.sphereAfter(S, o); }
+      }
     }
   }
 
@@ -1096,24 +1183,22 @@ export class SpaceRenderer {
 
   /** A world too far to show a disc: a point of light, brighter for bigger, waxing with its phase. */
   speck(b, o, sx, sy, pr, cz) {
-    const x = Math.floor(sx), y = Math.floor(sy);
-    if (x < 0 || y < 0 || x >= W || y >= H) return;
-    const k = y * W + x, iz = 1 / (cz * 1000);
-    if (iz <= this.R.depth[k]) return;
-    if (b.kind === 'star') {
-      const c = hex(b.b.color || '#ffffff');
-      this.R.color[k] = pack([255, 255, 255]);
-      this.R.depth[k] = iz;
-      this.cloud(sx, sy, 7, c, 0.7);
-      this.starAt = { x: sx, y: sy, r: pr, c, k, iz };
+    const S = speckOf(b, o, sx, sy, pr, cz);
+    if (S) this.speckDraw(S);
+  }
+  /** A speck (speckOf's record) drawn, behind anything nearer: a star's a white point in its glow, and its glare's place. */
+  speckDraw(S) {
+    const { x, y, iz } = S, k = y * W + x, R = this.R;
+    if (iz <= R.depth[k]) return;
+    if (S.star) {
+      R.color[k] = pack([255, 255, 255]);
+      R.depth[k] = iz;
+      this.cloud(S.sx, S.sy, 7, S.c, S.a);
+      this.starAt = this.starMark(S, iz);
       return;
     }
-    const toCam = v3.norm(v3.sub(o.cam.p, b.c)), Ld = v3.norm(v3.mul(b.c, -1));
-    const phase = (1 + v3.dot(toCam, Ld)) / 2;
-    const a = clamp01(0.1 + pr * 14) * (0.25 + 0.75 * phase);
-    const c = mix(baseColor(b), [255, 255, 255], 0.35);
-    this.add(x, y, c, a);
-    this.R.depth[k] = Math.max(this.R.depth[k], a > 0.4 ? iz : 0);
+    this.add(x, y, S.c, S.a);
+    R.depth[k] = Math.max(R.depth[k], S.a > 0.4 ? iz : 0);
   }
 
   // ───────── the ground, near ─────────

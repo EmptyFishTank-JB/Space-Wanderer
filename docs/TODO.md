@@ -107,7 +107,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       map shows which, and a jump without one is refused.
 - [ ] Careers start in one of a few chosen systems (not Sol): real or generated, settled, with plenty to do (a
       station or two, settlements, worlds to land on, a belt or rings, work on the boards).
-- [ ] The renderer on the GPU (WebGL) if it can be done, keeping the pixel look.
+- [ ] The renderer on the GPU (WebGL) if it can be done, keeping the pixel look. *(stage 1 done, untested on real
+      graphics cards (tried only on SwiftShader, the processor standing in for one): GRAPHICS → RENDERER: GPU, by
+      hand only, SOFTWARE the default; the stars, the solid worlds without rings, their air and the specks among them
+      drawn by WebGL2, the same pixels, where it's quicker than the processor; no WebGL2, a lost card or a failure and
+      the processor draws the frame. Next, stage 2: the giants and the rings, then proving it on real cards and an
+      AUTO.)*
 
 ### Terrain and the rover (the terrain/SRV spec, adapted to the 3D planets the game already has)
 - [x] Ridged spines and stamped craters in the height function, the craters the texture draws; a shared slope;
@@ -339,8 +344,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       screen, LOW to ULTRA presets; render scale up to 3× for flying and walking, and AUTO; FXAA and SSAA; bloom;
       fog per pixel; light shafts; ambient occlusion in its place of global illumination; shadows and ground detail
       on or off; depth of field in the chase view; motion blur; PIXEL, SHARP and SMOOTH upscaling; sharpening; a 30,
-      60 or uncapped frame rate. Still in software. DLSS, XeSS, FSR 2+, hardware ray tracing, real-time global
-      illumination, VSync off and a choice of refresh rate can't be done in a browser; the screen and the README say so.)*
+      60 or uncapped frame rate. Still in software, but for RENDERER: GPU's worlds (above). DLSS, XeSS, FSR 2+,
+      hardware ray tracing, real-time global illumination, VSync off and a choice of refresh rate can't be done in a
+      browser; the screen and the README say so.)*
 - [ ] Planet surface textures less repetitive; rocks with real surfaces.
 
 ## Waiting on a decision
