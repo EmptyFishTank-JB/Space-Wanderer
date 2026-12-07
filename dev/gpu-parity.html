@@ -1,0 +1,326 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>GPU parity (dev)</title>
+  <style>
+    :root { --bg: #0b0c10; --panel: #12151b; --rule: #222831; --ink: #cfe3dc; --muted: #7d8f8a; --accent: #6fd3b5; --warn: #e7b25c; --bad: #e76f5c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 12px 16px; background: var(--bg); color: var(--ink); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+    h1 { font-size: 13px; margin: 0 0 6px; color: var(--accent); }
+    p { color: var(--muted); margin: 0 0 10px; max-width: 980px; }
+    button { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); padding: 4px 10px; font: inherit; cursor: pointer; }
+    #status { margin: 8px 0; color: var(--warn); }
+    table { border-collapse: collapse; margin: 8px 0; }
+    td, th { border-bottom: 1px solid var(--rule); padding: 2px 8px; text-align: right; white-space: nowrap; }
+    th { color: var(--muted); font-weight: normal; }
+    td:first-child, th:first-child { text-align: left; }
+    .bad { color: var(--bad); }
+    .pair { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0; align-items: flex-start; }
+    .pair figure { margin: 0; }
+    .pair figcaption { color: var(--muted); }
+    canvas { image-rendering: pixelated; display: block; max-width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>The worlds on the graphics card, against the processor</h1>
+  <p>Sol's worlds drawn twice by the flight renderer (src/flight/render-post.js), RENDERER on SOFTWARE and on GPU, at
+  render scales 1, 2 and 3, and the rasters compared pixel by pixel: colors, depths, what's covered, the star's glare,
+  and the picture scaled up. The fog, light shafts and depth of field are off; the time is pinned. Run headless by
+  <code>node tools/gpu-parity.mjs</code>, which also tries the ways back to the processor (no WebGL2, the card lost, the
+  address asking for software, and SOFTWARE making no card at all).</p>
+  <button id="go">Run</button> <span id="status">loading</span>
+  <table id="table"></table>
+  <div id="shots"></div>
+<script type="module">
+import { loadData } from '/src/load.js';
+import { MW1_SEED } from '/src/space/world.js';
+import { getSystem } from '/src/space/system.js';
+import { systemScene, advance, v3 } from '/src/flight/world3d.js';
+import { ortho } from '/src/flight/craft.js';
+import { skyFor } from '/src/render/sky.js';
+import { W as W0, H as H0 } from '/src/render/gfx.js';
+import { drawPicture } from '/src/render/film.js';
+import { GraphicsRenderer } from '/src/flight/render-post.js';
+import { gpuDecide, gpuDevice, gpuMade } from '/src/render/gpu/context.js';
+import { gpuWorlds, setGpuWorldsForTest } from '/src/flight/gpu-worlds-draw.js';
+import { planRun, COST } from '/src/flight/gpu-worlds.js';
+import { inClouds } from '/src/flight/render.js';
+
+const $ = (id) => document.getElementById(id);
+const say = (s) => { $('status').textContent = s; };
+const D2R = Math.PI / 180;
+const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+const tick = () => new Promise((ok) => setTimeout(ok, 0));
+
+// ───────── Sol, and where each shot looks from ─────────
+const data = await loadData();
+const sol = getSystem(MW1_SEED, 'real:sol', data.space);
+const scene = systemScene(MW1_SEED, 'real:sol', data.space, sol.startMt);
+advance(scene, sol.startMt);
+const sky = skyFor(MW1_SEED, scene.sys, data.space);
+const B = scene.byId;
+/** k radii from a world, phase degrees round from its sunward side, looking past its middle (nudge: off to the side). */
+function far(id, k, phase, nudge = 0.15) {
+  const b = B[id], Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1]));
+  const dir = v3.norm(v3.add(v3.mul(Ld, Math.cos(phase * D2R)), v3.mul(side, Math.sin(phase * D2R))));
+  const p = v3.add(b.c, v3.mul(dir, b.R * k)), fr = ortho(v3.mul(dir, -1), [0, 0, 1]);
+  return { p, ...ortho(v3.norm(v3.add(fr.f, v3.mul(fr.r, -nudge))), [0, 0, 1]) };
+}
+/** alt km over a world, phase degrees round from its sunward side, looking east and down degrees under its horizon. */
+function near(id, alt, phase, down) {
+  const b = B[id], Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1]));
+  const up = v3.norm(v3.add(v3.mul(Ld, Math.cos(phase * D2R)), v3.mul(side, Math.sin(phase * D2R))));
+  const east = v3.norm(v3.cross([0, 0, 1], up)), f = v3.norm(v3.add(v3.mul(east, Math.cos(down * D2R)), v3.mul(up, -Math.sin(down * D2R))));
+  return { p: v3.add(b.c, v3.mul(up, b.R + alt)), ...ortho(f, up) };
+}
+/** alt km over a world's sunward side (a little round), looking at another body (tools/render-hash.mjs above()). */
+function above(id, alt, look) {
+  const b = B[id], up = v3.norm(v3.add(v3.norm(v3.mul(b.c, -1)), [0, 0.3, 0.2])), p = v3.add(b.c, v3.mul(up, b.R + alt));
+  return { p, ...ortho(v3.norm(v3.sub(B[look].c, p)), [0, 0, 1]) };
+}
+/** k radii behind a near world from a far one, looking at the far one past it (off a hair, side). */
+function behind(nearId, farId, k, side = 0) {
+  const n = B[nearId], f = B[farId], dir = v3.norm(v3.sub(n.c, f.c)), s = v3.norm(v3.cross(dir, [0, 0, 1]));
+  const p = v3.add(v3.add(n.c, v3.mul(dir, n.R * k)), v3.mul(s, n.R * side));
+  return { p, ...ortho(v3.norm(v3.sub(f.c, p)), [0, 0, 1]) };
+}
+/** km from the star, out toward a world, looking back at it. */
+function nearStar(km, toward) {
+  const dir = v3.norm(B[toward].c), p = v3.mul(dir, km);
+  return { p, ...ortho(v3.mul(dir, -1), [0, 0, 1]) };
+}
+/** The shots: the stage's own cases (the GPU plan's stage 1), each with what it's for. */
+const SHOTS = [
+  { name: 'earthFar', why: 'Earth far: its box 45% of the screen', cam: far('earth', 3.2, 65) },
+  { name: 'earthClose', why: 'Earth close, off center: the box cuts its halo', cam: far('earth', 1.6, 50, 0.5) },
+  { name: 'earth800', why: 'Earth at 800 km', cam: near('earth', 800, 70, 22) },
+  { name: 'marsFar', why: 'Mars far', cam: far('mars', 3.0, 40) },
+  { name: 'mercury250', why: 'Mercury at 250 km: its detail', cam: near('mercury', 250, 55, 35) },
+  { name: 'venusBackward', why: 'Venus turning backward (spin -2.4): its clouds wrap', cam: above('venus', 4000, 'venus'), spin: { venus: -2.4 } },
+  { name: 'starMercury', why: 'the star from Mercury: its disc and corona (a small run: the processor)', cam: above('mercury', 2000, 'star') },
+  { name: 'starNear', why: 'the star from 3 million km: its disc and corona on the card, late in the day (its granules\' time split)', cam: nearStar(3e6, 'mercury'), t: 98765.4321 },
+  { name: 'marsPhobos', why: 'Mars from Phobos: the star and Mars (and a speck) in one run', cam: above('phobos', 50, 'mars') },
+  { name: 'lunaOverStar', why: 'the Moon in front of the star: the glare hidden', cam: behind('luna', 'star', 12) },
+  { name: 'lunaOverEarth', why: 'the Moon in front of Earth', cam: behind('luna', 'earth', 14, 0.6) },
+];
+
+// ───────── drawing, twice ─────────
+/** The renderer, keeping what compose was handed: the glare's place and whether it shows (compose's own test). */
+class Probe extends GraphicsRenderer {
+  compose(ctx, o, air) {
+    const s = this.starAt;
+    this.glare = s ? { k: s.k, x: s.x, y: s.y, seen: s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001 } : null;
+    super.compose(ctx, o, air);
+  }
+}
+const POST = { fog: false, shafts: false, dof: 0, shadows: true, detail: true };
+const canvases = {};
+function canvasAt(s, key) {
+  const k = `${key}:${s}`;
+  return canvases[k] || (canvases[k] = Object.assign(document.createElement('canvas'), { width: Math.round(W0 * s), height: Math.round(H0 * s) }));
+}
+const sw = new Probe(), gp = new Probe(), cpuRun = new Probe();
+/**
+ * One frame of a shot: the renderer, its options, the scale, the canvas key; its time (ms). force: every run sent to
+ * the card (COST.always), not only those worth the trip by its own cost (the parity frames, the card's own time).
+ */
+function frame(r, shot, s, gpu, key, force = false) {
+  const saved = {}, G = force ? gpuWorlds() : null, cost = G && G.cost;
+  for (const [id, sp] of Object.entries(shot.spin || {})) { saved[id] = B[id].spin; B[id].spin = sp; }
+  if (G) G.cost = COST.always;
+  try {
+    const c = canvasAt(s, key), t0 = performance.now();
+    r.render(c.getContext('2d'), { scene, sky, cam: shot.cam, t: shot.t ?? 12.5, orbits: false, post: { ...POST, gpu } }, s);
+    return performance.now() - t0;
+  } finally {
+    for (const [id, sp] of Object.entries(saved)) B[id].spin = sp;
+    if (G) G.cost = cost;
+  }
+}
+const snap = (r) => ({ bytes: r.R.bytes.slice(), depth: r.R.depth.slice(), w: r.R.w, h: r.R.h, glare: r.glare, run: r.stats.gpuRun });
+
+/**
+ * Two rasters compared (A the processor's, G the card's), box the run's (or null): differences outside it, alpha,
+ * color (the largest channel's difference), coverage (depth > 0) one way and not the other, depth where both cover,
+ * and the glare's pixel and whether it shows.
+ */
+function compare(A, G, box) {
+  const n = A.w * A.h;
+  let eq = 0, max = 0, over2 = 0, over8 = 0, outside = 0, alpha = 0, cov = 0, zRel = 0, covered = 0;
+  for (let k = 0; k < n; k++) {
+    const o = k * 4, x = k % A.w, y = (k / A.w) | 0;
+    const d = Math.max(Math.abs(A.bytes[o] - G.bytes[o]), Math.abs(A.bytes[o + 1] - G.bytes[o + 1]), Math.abs(A.bytes[o + 2] - G.bytes[o + 2]));
+    const za = A.depth[k], zg = G.depth[k];
+    const inBox = box && x >= box[0] && y >= box[1] && x <= box[2] && y <= box[3];
+    if (!inBox && (d || A.bytes[o + 3] !== G.bytes[o + 3] || !Object.is(za, zg))) outside++;
+    if (A.bytes[o + 3] !== G.bytes[o + 3]) alpha++;
+    if (d === 0) eq++;
+    if (d > max) max = d;
+    if (d > 2) over2++;
+    if (d > 8) over8++;
+    if ((za > 0) !== (zg > 0)) cov++;
+    if (za > 0) covered++;
+    if (za > 0 && zg > 0) zRel = Math.max(zRel, Math.abs(za - zg) / za);
+  }
+  const pct = (v) => (100 * v) / n;
+  return { eqPct: pct(eq), max, over2Pct: pct(over2), over8Pct: pct(over8), outside, alpha, covXor: cov, covXorPct: pct(cov), covered, zRel, glareSame: JSON.stringify(A.glare && [A.glare.k, A.glare.seen]) === JSON.stringify(G.glare && [G.glare.k, G.glare.seen]), glare: G.glare };
+}
+/** The picture on the canvas scaled up ×4 by the film's PIXEL scaling (its look off): every 4×4 block one color? */
+function blocksWhole(c) {
+  const k = 4, big = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k }), x = big.getContext('2d');
+  drawPicture(x, c, big.width, big.height, 0, 0, 'pixel');
+  const d = x.getImageData(0, 0, big.width, big.height).data, w = big.width;
+  let bad = 0;
+  for (let by = 0; by < c.height; by++) for (let bx = 0; bx < c.width; bx++) {
+    const o0 = ((by * k) * w + bx * k) * 4;
+    for (let j = 0; j < k; j++) for (let i = 0; i < k; i++) { const o = ((by * k + j) * w + bx * k + i) * 4; if (d[o] !== d[o0] || d[o + 1] !== d[o0 + 1] || d[o + 2] !== d[o0 + 2]) { bad++; j = k; break; } }
+  }
+  return bad;
+}
+/** The worlds' run as the card would get it, drawn by the processor's own drawers: what the same stretch costs there. */
+const cpuStand = { cost: COST.always, drawRun(R, run, o) { cpuRun.drawSteps(run.steps, run.i0, run.i1, o, null, null); return true; } };
+
+/**
+ * One shot at one scale: the parity frame (each drawn twice first, so the card has its textures; every run sent to the
+ * card, worth the trip or not, so each is compared), whether the card's own cost would send it (route), then reps
+ * frames each way timed. Returns the comparison, the run (entries, box, its share of the screen, sent) and the times
+ * (median ms): the whole frame and the worlds (render.js's stats.worlds) both ways as the game would draw them (the
+ * card's run only where it's worth the trip), and the run itself on the card (sent whatever its cost) and on the
+ * processor.
+ */
+async function shotAt(shot, s, reps) {
+  for (let i = 0; i < 2; i++) { frame(sw, shot, s, false, 'sw'); frame(gp, shot, s, true, 'gp', true); }
+  const A = snap(sw), G = snap(gp), run = G.run, box = run ? run.box : null;
+  const cmp = compare(A, G, run && run.ok ? box : null);
+  cmp.blocksSw = blocksWhole(canvasAt(s, 'sw')); cmp.blocksGp = blocksWhole(canvasAt(s, 'gp'));
+  frame(gp, shot, s, true, 'gp');
+  const sent = !!(gp.stats.gpuRun && gp.stats.gpuRun.sent);
+  const t = { swFrame: [], gpFrame: [], swWorlds: [], gpWorlds: [], gpRun: [], cpuRun: [] };
+  for (let i = 0; i < reps; i++) {
+    t.swFrame.push(frame(sw, shot, s, false, 'sw')); t.swWorlds.push(sw.stats.worlds);
+    t.gpFrame.push(frame(gp, shot, s, true, 'gp')); t.gpWorlds.push(gp.stats.worlds);
+    frame(gp, shot, s, true, 'gp', true); if (gp.stats.gpuWorlds != null) t.gpRun.push(gp.stats.gpuWorlds);
+    setGpuWorldsForTest(cpuStand);
+    try { frame(cpuRun, shot, s, true, 'cpu'); } finally { setGpuWorldsForTest(undefined); }
+    if (cpuRun.stats.gpuWorlds != null) t.cpuRun.push(cpuRun.stats.gpuWorlds);
+    await tick();
+  }
+  const ms = Object.fromEntries(Object.entries(t).map(([k, v]) => [k, median(v)]));
+  return { shot: shot.name, why: shot.why, s, w: A.w, h: A.h, run: run ? { n: run.n, ok: run.ok, sent, box, pct: (100 * run.px) / (A.w * A.h) } : null, cmp, ms };
+}
+
+/** The tolerances (the GPU plan's stage 1): each a name and whether this result meets it. */
+function verdicts(r) {
+  const c = r.cmp, v = [];
+  v.push(['outside the run: 0 different', c.outside === 0]);
+  v.push(['alpha the same', c.alpha === 0]);
+  v.push(['99.9% within 2', 100 - c.over2Pct >= 99.9]);
+  v.push(['0.05% at most over 8', c.over8Pct <= 0.05]);
+  v.push([r.s === 1 ? 'coverage the same at 1x' : 'coverage 0.05% at most', r.s === 1 ? c.covXor === 0 : c.covXorPct <= 0.05]);
+  v.push(['depth within 1e-3', c.zRel <= 1e-3]);
+  v.push(['the glare the same', c.glareSame]);
+  v.push(['scaled up whole', c.blocksSw === 0 && c.blocksGp === 0]);
+  return v;
+}
+
+function show(results) {
+  const f = (x, d = 1) => (x == null ? '-' : x.toFixed(d));
+  const head = ['shot', 's', 'run', 'box %', 'route', 'same %', 'max', '>2 %', '>8 %', 'cov xor', 'z rel', 'glare', 'run cpu', 'run gpu', 'worlds cpu', 'worlds gpu', 'frame cpu', 'frame gpu', ''];
+  $('table').innerHTML = `<tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>` + results.map((r) => {
+    const bad = verdicts(r).filter(([, ok]) => !ok).map(([n]) => n);
+    const c = r.cmp, m = r.ms;
+    const cells = [r.shot, r.s, r.run ? `${r.run.n}${r.run.ok ? '' : ' (failed)'}` : 'none', r.run ? f(r.run.pct) : '-', r.run ? (r.run.sent ? 'card' : 'cpu') : '-', f(c.eqPct, 3), c.max, f(c.over2Pct, 3), f(c.over8Pct, 3), c.covXor, c.zRel.toExponential(1), c.glare ? (c.glare.seen ? 'seen' : 'hidden') : '-', f(m.cpuRun), f(m.gpRun), f(m.swWorlds), f(m.gpWorlds), f(m.swFrame), f(m.gpFrame), bad.join('; ')];
+    return `<tr>${cells.map((x, i) => `<td${i === cells.length - 1 && bad.length ? ' class="bad"' : ''}>${x}</td>`).join('')}</tr>`;
+  }).join('');
+}
+
+/** Every shot at every scale. opts: { scales, reps, only (shot names) }. */
+async function run({ scales = [1, 2, 3], reps = 5, only = null } = {}) {
+  const decision = gpuDecide('gpu', location.search);
+  if (decision.path !== 'gpu') return { decision, results: [] };
+  const results = [];
+  for (const shot of SHOTS) {
+    if (only && !only.includes(shot.name)) continue;
+    for (const s of scales) { say(`${shot.name} ${s}x`); results.push(await shotAt(shot, s, reps)); show(results); }
+  }
+  say('done');
+  for (const r of results) r.verdicts = verdicts(r);
+  return { decision, renderer: gpuDevice() && gpuDevice().probe.renderer, results };
+}
+
+/** Both pictures of a shot side by side, ×2, on the page (and for a screenshot): the GPU's with its run sent to the card. */
+function pair(name, s = 1) {
+  const shot = SHOTS.find((x) => x.name === name);
+  frame(sw, shot, s, false, 'sw'); frame(gp, shot, s, true, 'gp', true);
+  const fig = (key, label) => { const c = canvasAt(s, key), b = Object.assign(document.createElement('canvas'), { width: c.width * 2, height: c.height * 2 }); drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel'); const f = document.createElement('figure'); f.append(b); const cap = document.createElement('figcaption'); cap.textContent = label; f.append(cap); return f; };
+  const div = document.createElement('div'); div.className = 'pair'; div.id = `pair-${name}-${s}`;
+  div.append(fig('sw', `${name} ${s}x SOFTWARE`), fig('gp', `${name} ${s}x GPU (${gp.stats.gpuRun ? `${gp.stats.gpuRun.n} on the card` : 'no run'})`));
+  $('shots').append(div);
+  return div.id;
+}
+
+// ───────── the ways back to the processor ─────────
+/**
+ * A frame each way for a shot, the GPU's as the app would ask for it (gpu: its decision's; force: its run sent to the
+ * card whatever its cost), and whether they're the same.
+ */
+function same(shot, s, gpu, force = false) {
+  frame(sw, shot, s, false, 'sw'); frame(gp, shot, s, gpu, 'gp', force);
+  const A = snap(sw), G = snap(gp);
+  let diff = 0;
+  for (let k = 0; k < A.bytes.length; k++) if (A.bytes[k] !== G.bytes[k]) diff++;
+  for (let k = 0; k < A.depth.length; k++) if (!Object.is(A.depth[k], G.depth[k])) diff++;
+  return { identical: diff === 0, diff, run: G.run };
+}
+const fallback = {
+  /** No WebGL2 (the tool blocks it): the decision, and the frames as SOFTWARE's even with the GPU forced on. */
+  noWebgl2() {
+    const d = gpuDecide('gpu', '');
+    return { decision: d, made: gpuMade(), asked: same(SHOTS[0], 1, d.path === 'gpu', true), forced: same(SHOTS[0], 1, true, true) };
+  },
+  /** The card lost between frames: the next frame the processor's (no black frame), 'lost'; back, and parity again. */
+  async lost() {
+    const shot = SHOTS[0], d0 = gpuDecide('gpu', '');
+    const before = same(shot, 1, d0.path === 'gpu', true);
+    const G = gpuWorlds(), dev = gpuDevice(), ext = dev.gl.getExtension('WEBGL_lose_context');
+    ext.loseContext();
+    // the very next frame, the decision not yet changed (the event comes after): drawn on the processor
+    const d1 = gpuDecide('gpu', ''), next = same(shot, 1, d1.path === 'gpu', true);
+    // the drawer kept from before, handed a run on the lost card: false, the raster untouched
+    const o = { scene, sky, cam: shot.cam, t: 12.5, orbits: false }, R = gp.R, before2 = R.bytes.slice();
+    const steps = [...scene.bodies].sort((a, b) => v3.len(v3.sub(b.c, shot.cam.p)) - v3.len(v3.sub(a.c, shot.cam.p))).map((b) => (inClouds(b, shot.cam) ? { b, cpu: true } : { b, S: gp.sphereSetup(b, o, false, null) }));
+    const run = planRun(steps, { W: R.w, H: R.h, FOCAL: R.focal, cam: shot.cam });
+    const drawRunLost = run ? G.drawRun(R, run, o) : null, untouched = R.bytes.every((v, k) => v === before2[k]);
+    const black = [...gp.R.bytes].every((v, k) => (k & 3) === 3 || v === 0);
+    await new Promise((ok) => setTimeout(ok, 100));
+    const d2 = gpuDecide('gpu', '');
+    ext.restoreContext();
+    await new Promise((ok) => setTimeout(ok, 300));
+    const d3 = gpuDecide('gpu', '');
+    for (let i = 0; i < 2; i++) frame(gp, shot, 1, d3.path === 'gpu', 'gp', true);
+    frame(sw, shot, 1, false, 'sw');
+    const after = compare(snap(sw), snap(gp), gp.stats.gpuRun && gp.stats.gpuRun.ok ? gp.stats.gpuRun.box : null);
+    return { before: before.run, decisionNext: d1, next, drawRunLost, untouched, black, decisionAfterEvent: d2, decisionRestored: d3, runAfter: gp.stats.gpuRun, after: { ...after, ok: verdicts({ s: 1, cmp: { ...after, blocksSw: 0, blocksGp: 0 } }).every(([, ok]) => ok) } };
+  },
+  /** ?renderer=software (the tool loads the page so): the processor, by the address, with no card made. */
+  url() {
+    const d = gpuDecide('gpu', location.search);
+    return { decision: d, made: gpuMade(), frames: same(SHOTS[0], 1, d.path === 'gpu', true) };
+  },
+  /** RENDERER on SOFTWARE: no card made at all (the tool counts every WebGL2 context asked for). */
+  software() {
+    const d = gpuDecide('software', '');
+    same(SHOTS[0], 1, d.path === 'gpu');
+    return { decision: d, made: gpuMade(), contexts: window.__gl2 ?? null };
+  },
+};
+
+window.parity = { run, pair, fallback, SHOTS: SHOTS.map((s) => s.name) };
+$('go').onclick = () => run();
+say('ready');
+window.parityReady = true;
+</script>
+</body>
+</html>

@@ -135,9 +135,9 @@ your head apart from however the ship's aim is set. **Reticle** draws the
 boresight as a cross, a dot, or not at all; the guns' own aim dots show
 either way. The picture's own settings (the render scale, the film look and the rest) are on Graphics.
 
-**Graphics** sets how the picture is drawn. It is still the game's own software renderer, a pixel at a time on the
-processor (no WebGL): the settings choose how many pixels it draws and what's done to the picture after
-(`src/render/graphics.js`, the effects in `src/render/post.js`). The screen sits at the left with the game drawn on
+**Graphics** sets how the picture is drawn. It is the game's own software renderer, a pixel at a time on the
+processor, unless RENDERER (below) hands the worlds to the graphics card: the settings choose how many pixels it draws
+and what's done to the picture after (`src/render/graphics.js`, the effects in `src/render/post.js`). The screen sits at the left with the game drawn on
 behind it, uncovered, so a change shows as you make it. Up and Down pick a row; Left and Right (A/D, the D-pad), Enter
 or a click change it (a right-click steps back). The foot of the screen says what the picked row does, the top corner
 how long a frame takes to draw (with the settings as they are: the frames the picture behind was last drawn in). It's
@@ -220,6 +220,23 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   3.5 ms at 2× (headless Chromium, 1280×720).
 - **Frame rate**: at most 30 or 60 frames a second, or DISPLAY, as many as the screen shows. A cap saves power and
   steadies a slow machine; the screen's own rate is measured and shown.
+- **Renderer**: SOFTWARE, as always and to start: all of it on the processor, a pixel at a time, with no WebGL at
+  all (not so much as a graphics context is made). GPU: the worlds drawn on the graphics card by WebGL2 (the stars'
+  discs and coronas, the solid worlds without rings, their air's rim and the halo round them, the specks of the worlds
+  among them), the same pixels as SOFTWARE's, near enough (a level or two off in a few pixels in ten thousand); the
+  rest is still the processor's: the giants and the ringed worlds, the ground under you, a giant's air you're down in,
+  the sky, the ships and the stations. It's only ever picked by hand (no preset sets it, nothing switches it on by
+  itself) and takes effect at once. Where it can't run (no WebGL2, the card lost, three failures running, its shader
+  not building here, a card whose floats or limits are too small) the processor draws the frame instead, the row
+  reads GPU (OFF) and its note says why; on a software card (SwiftShader, llvmpipe) the note says that too. The card
+  only gets the worlds when that's quicker: the box they're drawn in goes up to it and comes back each frame, so a
+  world small on the screen stays the processor's (on SwiftShader, at 1× most do). `?renderer=gpu` or
+  `?renderer=software` in the address wins over the row (for tests); `node tools/gpu-parity.mjs` draws Sol both ways
+  in headless Chromium and compares them pixel by pixel (`dev/gpu-parity.html`). Stage 1 of the plan to move the
+  renderer onto the card, tried on SwiftShader only, not yet on a real graphics card. There (the processor standing
+  in for a card, so a real one should do better), the worlds at 2×: Earth from 13,600 km 17-23 ms to 8-10, close by
+  43 to 15, Mercury from 250 km 74 to 18, Earth through the bridge's windows 59 to 17; at 1× a world filling the
+  screen 12-17 ms to 5-6, one far off as it was (kept on the processor).
 - **Not in a browser** (the screen's last row says so): DLSS, XeSS and FSR 2 and later need the graphics card
   maker's own libraries and a GPU pipeline feeding them motion vectors; there's no hardware ray tracing in a browser
   (WebGL2 and WebGPU have none); real-time global illumination is far more than the processor can draw in a frame; and
