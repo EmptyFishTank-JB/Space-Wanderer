@@ -5,9 +5,9 @@
 // between), coming and going across the ground by noise and by the painting's own colors (its bright zones thick and
 // high, its dark belts thin and low), towering in the storm with anvils spread at the towers' tops. Each block of
 // pixels marches its ray through it (Beer-Lambert: how much light gets through, how much the air along the way
-// scatters toward you, lit by the star above, dimmer and redder the deeper), keeping what it found at distances
-// doubling out from the eye, so what's drawn in the air (a ship, the aerostat, the fauna, your own hull) is fogged by
-// just the air between: more of it the farther in, never cut off at a line. The gas drifts with the wind
+// scatters toward you, lit by the star above, dimmer and redder the deeper), keeping each step it took, so what's
+// drawn in the air (a ship, the aerostat, the fauna, your own hull) is fogged by just the air between, worked out
+// within the step it's in: more of it the farther in, never cut off at a line. The gas drifts with the wind
 // (atmosphere.js sampleAir's winds carry the noise, with the eddies between the jets), forming and thinning as it goes,
 // churning where the winds shear (turbulenceAt), whether you move or not; near the eye, specks of it are carried past
 // (render.js airSpecks). Its buffers are kept between frames; no DOM.
@@ -132,6 +132,7 @@ class Ray {
     this.age = 0; this.ageB = 0; this.wNow = 1; this.oA0 = 0; this.oA1 = 0; this.oA2 = 0; this.oB0 = 0; this.oB1 = 0; this.oB2 = 0;
     this.hR = 0; this.hG = 0; this.hB = 0; this.trR = 0; this.trG = 0; this.trB = 0; this.eR = 0; this.eG = 0; this.eB = 0;
     this.gcR = 0; this.gcG = 0; this.gcB = 0; this.ambR = 0; this.ambG = 0; this.ambB = 0; this.gasR = 0; this.gasG = 0; this.gasB = 0;
+    this.uR = 0; this.uG = 0; this.uB = 0;
     this.sigD = 0; this.sigL = 0; this.sigH = 0; this.sigT = 0;
     // the ray's
     this.cover = 0; this.coverL = 0; this.lift = 0; this.towerH = 0; this.stormC = 0; this.deckK = 1; this.hAnvil = 0;
@@ -140,7 +141,7 @@ class Ray {
     this.dR = 0; this.dG = 0; this.dB = 0; this.lR = 0; this.lG = 0; this.lB = 0; this.pR = 0; this.pG = 0; this.pB = 0; this.tR = 1; this.tG = 1; this.tB = 1;
     // the noise at the last point, and the air there
     this.px = 0; this.py = 0; this.pz = 0; this.ph = 0; this.pd = 0; this.clear = 0; this.poss = false; this.turb = 0; this.nx = 0; this.ny = 0; this.nz = 0; this.nv = 0; this.qx = 0; this.qy = 0; this.qz = 0; this.mv = 0; this.fv = 0; this.rv = 0; this.lay = 0; this.wf = 0; this.foot = 0.01; this.cLow = 11; this.cMid = 2.6;
-    this.sig = 0; this.Sr = 0; this.Sg = 0; this.Sb = 0; this.rh = 0; this.rd = 0; this.rt = 0; this.rl = 0; this.rp = 0;
+    this.sig = 0; this.Sr = 0; this.Sg = 0; this.Sb = 0; this.rh = 0; this.rd = 0; this.rt = 0; this.rl = 0; this.rp = 0; this.sunA = 1;
   }
 }
 
@@ -247,6 +248,7 @@ function sampleAt(S) {
   // the cloud from within and from under, falling off far slower, taking on the cloud's color as it goes; the sky's)
   // (the star's straight light as on the painted sphere from afar, by its height: the tops match it as you come down)
   const a = nexp(0.12 * col * S.invMu), a2 = a * a, a3 = a2 * a, sunD = 1.05 / S.invMu + 0.08, sun = (sunD < S.sunK ? sunD : S.sunK) * S.phase * 255;
+  S.sunA = a;
   // (the light trapped in a cloud, scattered round and round in it, brighter there than what comes down to its top)
   const ramp = (T.ramp[i] + (T.ramp[i + 1] - T.ramp[i]) * fr) * S.ambK, dif = (170 * ramp * (0.6 + 1.7 * (1 - nexp(col / 12)))) / (1 + 0.012 * col), sky = ramp / (1 + 0.05 * col), tq = col < 40 ? col * 0.015 : 0.6;
   const lr = sun * a3 + dif * (1 - tq * (1 - S.tR)) + sky * S.ambR, lg = sun * a3 * Math.sqrt(a) + dif * (1 - tq * (1 - S.tG)) + sky * S.ambG, lb = sun * a2 * a2 + dif * (1 - tq * (1 - S.tB)) + sky * S.ambB;
@@ -256,9 +258,11 @@ function sampleAt(S) {
   const dr = S.dR + (S.eR - S.dR) * top, dg = S.dG + (S.eG - S.dG) * top, db = S.dB + (S.eB - S.dB) * top;
   // (the decks' thicker knots in their own shade, their thinner wisps brighter: what shows their shape from inside)
   const shd = 1 + 0.9 * (0.5 - nm) + 0.7 * (0.5 - nf) * fw, rdS = rd * shd, rlS = rl * shd;
-  let sr = (rh * S.hR + rdS * dr + rt * S.trR + rlS * S.lR + rp * S.pR + ra * S.eR) * lr + gas * S.gasR * ramp;
-  let sg = (rh * S.hG + rdS * dg + rt * S.trG + rlS * S.lG + rp * S.pG + ra * S.eG) * lg + gas * S.gasG * ramp;
-  let sb = (rh * S.hB + rdS * db + rt * S.trB + rlS * S.lB + rp * S.pB + ra * S.eB) * lb + gas * S.gasB * ramp;
+  // (the high haze and the clear gas, seen from over them, as the painted sphere has them: lookDown's u)
+  const hg = rh + gas;
+  let sr = (rh * S.hR + rdS * dr + rt * S.trR + rlS * S.lR + rp * S.pR + ra * S.eR) * lr + gas * S.gasR * ramp + hg * S.uR;
+  let sg = (rh * S.hG + rdS * dg + rt * S.trG + rlS * S.lG + rp * S.pG + ra * S.eG) * lg + gas * S.gasG * ramp + hg * S.uG;
+  let sb = (rh * S.hB + rdS * db + rt * S.trB + rlS * S.lB + rp * S.pB + ra * S.eB) * lb + gas * S.gasB * ramp + hg * S.uB;
   // its own light: a band lit from within (Mavis 1102's, near its south pole), and the lightning's, near the eye
   if (S.glow > 0) { const q = rd * S.glow * 0.6; sr += q * S.gcR; sg += q * S.gcG; sb += q * S.gcB; }
   if (S.flash > 0 && dist < 25) { const q = S.flash * (sig - gas) * nexp(dist / 5) * 0.9; sr += q * 225; sg += q * 215; sb += q * 255; }
@@ -266,11 +270,11 @@ function sampleAt(S) {
 }
 
 // ───────── a ray's settings ─────────
-const NP = 16;
+const NP = 22;
 /**
  * The settings that change from ray to ray but slowly (the air where it meets the deck, or a way along it: its cover,
- * its winds, its storm, the painting's color there, the star's height) into out[o..o+NP), from the frame's F; at the
- * eye's own place with F.rep0.
+ * its winds, its storm, the painting's color there, the star's height, the look of the haze and the gas from over
+ * them) into out[o..o+NP), from the frame's F; at the eye's own place with F.rep0.
  */
 function propsAt(F, d0, d1, d2, out, o) {
   const { OB, R, B } = F, bq = OB[0] * d0 + OB[1] * d1 + OB[2] * d2, dist2 = F.dist * F.dist;
@@ -308,15 +312,47 @@ function propsAt(F, d0, d1, d2, out, o) {
   out[o + 7] = ((ex * we + Nx * wn + nx * wu) / env) * 0.001; out[o + 8] = ((ey * we + Ny * wn + ny * wu) / env) * 0.001; out[o + 9] = ((Nz * wn + nz * wu) / env) * 0.001;
   out[o + 10] = p[0]; out[o + 11] = p[1]; out[o + 12] = p[2]; out[o + 13] = p[3] || 0;
   out[o + 14] = ws.band; out[o + 15] = tr;
+  // (the star's height there as it is, and how slant the way looks down on it: for the air seen from above; the eye's
+  // own place no way at all, its air lit as it is)
+  out[o + 16] = mu; out[o + 17] = F.rep0 ? -1 : -(nx * d0 + ny * d1 + nz * d2);
+  lookDown(F, out, o);
 }
 
+/** How lit a world's face is by the star at a height (mu, its sine) as render.js sphere() paints it (sh), from far off. */
+const litOf = (mu) => 0.03 + clamp01(mu * 1.05 + 0.04);
+/** The same, against the star at 0.75. */
+const litK = (mu) => litOf(mu) / litOf(0.75);
+/**
+ * Looking down on them from over the haze, the high haze and the gas take on what the painted sphere shows there
+ * (render.js sphere(): its face lit by the star's height, edged with its limb's color and its air's the slanter you
+ * look): the color that, laid over the deck as seen through all of them, comes to that, so the world coming in from
+ * orbit keeps its colors. Coming down into the haze, less and less of it; from under the haze, and on a way looking up
+ * through them, the haze and the gas their own. Into q[o+18..21]: what they scatter for each of their thickness, and
+ * how much it's the sphere's look rather than their own (up).
+ */
+function lookDown(F, q, o) {
+  const B = F.B, up = smooth(-0.02, 0.04, q[o + 17]) * smooth(B.haze.mid - B.haze.down, B.haze.mid + B.haze.up, F.dist - F.R);
+  q[o + 21] = up;
+  if (up <= 0) { q[o + 18] = q[o + 19] = q[o + 20] = 0; return; }
+  const mu = q[o + 16], mv = q[o + 17] > 0.05 ? q[o + 17] : 0.05, sh = litOf(mu), x = 1 - mv;
+  const lw = F.limb ? x ** 1.25 * 0.85 * clamp01(mu * 1.3 + 0.45) : 0, rw = F.atmo ? x * x * x * F.atmo * clamp01(mu + 0.35) : 0;
+  const Th = Math.exp(-shapeAt(F.tab, F.tab.col, B.deck.mid + 0.4 * B.deck.up + q[o + 1]) / mv), al = 1 - Th > 0.02 ? 1 - Th : 0.02;
+  const kD = 0.95 + 0.5 * clamp01(mu); // (how bright the deck's top comes out against the sphere's face: measured)
+  const L = F.limb || F.rim, rc = F.rim || L;
+  for (let c = 0; c < 3; c++) {
+    const P = q[o + 10 + c] * sh, want = (P * (1 - lw) + (L ? L[c] * lw : 0)) * (1 - rw) + (rc ? rc[c] * rw : 0), u = ((want - Th * kD * P) / al) * up;
+    q[o + 18 + c] = u > 0 ? u : 0;
+  }
+}
 /** A ray's settings S from its (interpolated) props q, the frame's F, and how near it looks to the star (cosT). */
 function setRay(S, F, q, cosT) {
   const B = F.B;
   S.cover = q[0]; S.coverL = 0.5 + 0.15 * q[14] + 0.2 * q[3]; S.lift = q[1]; S.towerH = q[2] > 0.05 ? q[2] : 0; S.stormC = q[3];
   S.deckK = 0.7 + 0.8 * q[0];
   S.hAnvil = B.deck.mid + B.deck.up * 0.9 + q[1] + q[2] * 0.85;
-  S.sunK = q[4]; S.invMu = q[5]; S.hturb = q[6]; S.ambK = 0.06 + 0.94 * q[4];
+  // (the light scattered round in the cloud as the star's straight light falls on its top: as on the painted sphere,
+  // by the star's height, all of it at 0.75)
+  S.sunK = q[4]; S.invMu = q[5]; S.hturb = q[6]; S.ambK = 0.06 + 0.94 * litK(q[16]);
   S.w0 = q[7]; S.w1 = q[8]; S.w2 = q[9];
   const wl = Math.hypot(q[7], q[8], q[9]) || 1; S.wd0 = q[7] / wl; S.wd1 = q[8] / wl; S.wd2 = q[9] / wl;
   // the colors (0..1): the deck's the painting's, the lower deck's darker and nearer the trough's, the murk's dim
@@ -326,33 +362,45 @@ function setRay(S, F, q, cosT) {
   S.pR = ((tr[0] * 0.6 + pr * 0.4) * 0.8) / 255; S.pG = ((tr[1] * 0.6 + pg * 0.4) * 0.8) / 255; S.pB = ((tr[2] * 0.6 + pb * 0.4) * 0.8) / 255;
   const mx = Math.max(pr, pg, pb, 1); S.tR = pr / mx; S.tG = pg / mx; S.tB = pb / mx; // (the light under the deck: its color)
   S.glow = q[13];
+  // the high haze and the gas: looking down on them, as the painted sphere has them (lookDown), the less their own
+  const own = 1 - q[21];
+  S.uR = q[18]; S.uG = q[19]; S.uB = q[20];
+  S.hR = F.hR * own; S.hG = F.hG * own; S.hB = F.hB * own; S.gasR = F.gasR * own; S.gasG = F.gasG * own; S.gasB = F.gasB * own;
   // the phase: a little more light scattered forward, a bright aureole round the star seen through the haze
   const c = cosT > 0 ? cosT : 0, c2 = c * c, c4 = c2 * c2, c8 = c4 * c4, c16 = c8 * c8, c64 = c16 * c16 * c16 * c16;
   S.phase = 0.78 + 0.35 * cosT * cosT + 1.4 * c8 + 4 * c64 * c16;
 }
 
 // ───────── the frame ─────────
-/** The checkpoints along each ray: K of them, doubling out from D0 km. */
-const K = 15, D0 = 0.02;
-/** A giant's air marched for a frame: each ray's transmittance and light at checkpoints along it, and at its end. */
+/**
+ * What's kept of each step a ray took (stV, SV to a step; where it began in stT): how much got through to it, how
+ * thick it was, the light so far, and the most it could add (were it thick enough: what it scatters toward the eye,
+ * through the air before it, over how thick it is).
+ */
+const SV = 8;
+/** A giant's air marched for a frame: each ray's steps (where each began, the air along it), and its end. */
 export class GiantAir {
-  constructor() { this.n = 0; this.S = new Ray(); this.q = new Float32Array(NP); this.qa = new Float32Array(NP); this.t4 = [0, 0, 0, 0]; this.samples = 0; this.nSamples = 0; }
+  constructor() { this.n = 0; this.S = new Ray(); this.q = new Float32Array(NP); this.qa = new Float32Array(NP); this.t4 = [0, 0, 0, 0]; this.samples = 0; this.nSamples = 0; this.nst = 0; this.stCap = 0; }
   /**
    * March the frame's rays (one a block of `step` pixels), from F: { w, h, focal, step, f, r, u (the camera's axes),
    * O (the eye from the world's middle, world km), T0, T1, T2 (the world's axes turned with it), R, W (its weather), g, mt
    * (mission time, its weather's), t (time, its drift's), Ld (toward the star), paint (n → [r, g, b, glow]: the
    * painting where its clouds are, its detail as fine as a pixel a km off shows), flash (the lightning's light now),
-   * glowC (the color of what glows) }.
+   * glowC (the color of what glows), limb, rim, atmo (how the painted sphere's edged: its limb's own color, its air's
+   * at the rim, and how thick that is) }.
    */
   march(F) {
     const { w, h, step } = F, nbx = Math.ceil(w / step), nby = Math.ceil(h / step), nr = nbx * nby;
     this.nbx = nbx; this.nby = nby; this.step = step; this.w = w; this.h = h; this.focal = F.focal;
     if (this.cap !== nr) {
       this.cap = nr;
-      this.cpTau = new Float32Array(nr * K); this.cpL = new Float32Array(nr * K * 3);
+      this.st0 = new Int32Array(nr); this.stN = new Uint8Array(nr); this.stLast = new Uint8Array(nr);
       this.endTau = new Float32Array(nr); this.endT = new Float32Array(nr); this.endL = new Float32Array(nr * 3); this.tEnd = new Float32Array(nr);
       this.bg = new Float32Array(nr); this.half = new Float32Array(nr);
     }
+    // (the steps, all the rays' one after another: room for a frame's worth, grown if a frame wants more)
+    if (this.stCap < nr * 16) this.growSteps(nr * 16);
+    this.nst = 0;
     const O = F.O, T0 = F.T0, T1 = F.T1, T2 = F.T2;
     F.OB = [O[0] * T0[0] + O[1] * T0[1] + O[2] * T0[2], O[0] * T1[0] + O[1] * T1[1] + O[2] * T1[2], O[0] * T2[0] + O[1] * T2[1] + O[2] * T2[2]];
     const L = F.Ld;
@@ -371,13 +419,14 @@ export class GiantAir {
     S.foot = step / F.focal; // (km a block, a km off)
     S.sigD = B.deck.sigma; S.sigL = B.low.sigma; S.sigH = B.haze.sigma; S.sigT = B.trough.sigma;
     S.rollA = 0.5 * B.k; S.rollK = (2 * Math.PI) / (4 * B.k);
-    S.hR = (hz[0] / 255) * 0.45; S.hG = (hz[1] / 255) * 0.45; S.hB = (hz[2] / 255) * 0.45;
+    S.hR = F.hR = (hz[0] / 255) * 0.45; S.hG = F.hG = (hz[1] / 255) * 0.45; S.hB = F.hB = (hz[2] / 255) * 0.45;
     S.trR = F.tr[0] / 255; S.trG = F.tr[1] / 255; S.trB = F.tr[2] / 255;
     S.eR = ed[0] / 255; S.eG = ed[1] / 255; S.eB = ed[2] / 255;
     S.gcR = F.glowC ? F.glowC[0] : 0; S.gcG = F.glowC ? F.glowC[1] : 0; S.gcB = F.glowC ? F.glowC[2] : 0;
     // the sky's light from above (its haze's color, lighter), by day; the clear gas's own faint scatter
     S.ambR = (hz[0] * 0.7 + 255 * 0.3) * 0.32; S.ambG = (hz[1] * 0.7 + 255 * 0.3) * 0.32; S.ambB = (hz[2] * 0.7 + 255 * 0.3) * 0.32;
-    S.gasR = hz[0] * 1.4; S.gasG = hz[1] * 1.4; S.gasB = hz[2] * 1.4;
+    S.gasR = F.gasR = hz[0] * 1.4; S.gasG = F.gasG = hz[1] * 1.4; S.gasB = F.gasB = hz[2] * 1.4;
+    F.tab = tab; // (for the look from over the haze: lookDown)
     S.flash = F.flash || 0;
     // the drift: the noise carried by the wind for the time since this drift began; at the handover, the last one too
     const t = F.t || 0, tc = t + CYC / 2, cyc = Math.floor(tc / CYC), age = tc - cyc * CYC; // (half a drift in at the start)
@@ -402,10 +451,10 @@ export class GiantAir {
     const OB = F.OB, R = F.R, alt = F.dist - R, q = this.q;
     F.rep0 = true; propsAt(F, 1, 0, 0, q, 0); F.rep0 = false;
     setRay(S, F, q, 0);
-    S.px = OB[0]; S.py = OB[1]; S.pz = OB[2]; S.ph = alt; S.pd = 0;
-    sampleAt(S);
-    const lt = S.sig > 0.004 ? 1 / S.sig : 0;
-    this.eye = { sig: S.sig, rh: S.rh, rd: S.rd, rt: S.rt, rl: S.rl, rp: S.rp, turb: S.turb, storm: q[3], wind: [q[7], q[8], q[9]], light: [S.Sr * lt, S.Sg * lt, S.Sb * lt], sunK: q[4], alt };
+    // (its settings kept apart, for what's lit by the air round the eye: lightAt)
+    this.R = R; this.SE = Object.assign(this.SE || new Ray(), S);
+    const E = this.lightAt(OB[0], OB[1], OB[2], 0), SE = this.SE;
+    this.eye = { sig: E.sig, rh: SE.rh, rd: SE.rd, rt: SE.rt, rl: SE.rl, rp: SE.rp, turb: SE.turb, storm: q[3], wind: [q[7], q[8], q[9]], light: E.light, sunT: E.sunT, sunK: q[4], alt };
     // each ray: its settings from the grid, then marched
     const Rt = R + B.top, Rf = R - DARK_KM - 3, dist = F.dist, dist2 = dist * dist, qa = this.qa;
     for (let j = 0; j < nby; j++) {
@@ -424,15 +473,36 @@ export class GiantAir {
     this.samples = this.nSamples; this.nSamples = 0; // (how many points of the air were taken this frame)
   }
 
-  /** One ray (d, body-fixed, unit) from the eye, into ray index k's checkpoints and end. */
+  /**
+   * The air's light at a point near the eye (body-fixed km from the middle, d km from the eye), with the eye's place's
+   * settings (its cover, its storm, the star's height there): for what's lit there (render.js model: the craft in the
+   * air, your own hull). How much of the star's straight light gets through the column overhead (sunT, 0..1, low as it
+   * sets), what the air there scatters if it's thick (light: its color as lit, the light round it), and how thick it is.
+   */
+  lightAt(px, py, pz, d) {
+    const S = this.SE;
+    S.px = px; S.py = py; S.pz = pz; S.ph = Math.sqrt(px * px + py * py + pz * pz) - this.R; S.pd = d;
+    sampleAt(S);
+    const lt = S.sig > 0.004 ? 1 / S.sig : 0, a3 = S.sunA * S.sunA * S.sunA;
+    return { sig: S.sig, light: [S.Sr * lt, S.Sg * lt, S.Sb * lt], sunT: a3 * (S.sunK < 1 ? S.sunK : 1) };
+  }
+
+  /** Room for n steps in all, what's kept so far kept. */
+  growSteps(n) {
+    const t = new Float32Array(n), v = new Float32Array(n * SV);
+    if (this.stT) { t.set(this.stT.subarray(0, this.nst)); v.set(this.stV.subarray(0, this.nst * SV)); }
+    this.stT = t; this.stV = v; this.stCap = n;
+  }
+
+  /** One ray (d, body-fixed, unit) from the eye, into ray index k's steps and end. */
   ray(S, k, d0, d1, d2, jit, OB, R, dist, dist2, Rt, Rf) {
-    const cpTau = this.cpTau, cpL = this.cpL, tab = S.tab, kk = S.k, bq = OB[0] * d0 + OB[1] * d1 + OB[2] * d2;
+    const tab = S.tab, kk = S.k, bq = OB[0] * d0 + OB[1] * d1 + OB[2] * d2;
     let t0 = 0, t1, bg = 1;
+    this.st0[k] = this.nst; this.stN[k] = 0;
     if (dist > Rt) {
       const dT = bq * bq - (dist2 - Rt * Rt);
       t0 = dT > 0 ? -bq - Math.sqrt(dT) : -1;
       if (t0 < 0) { // (it never comes into the air)
-        for (let c = 0; c < K; c++) { cpTau[k * K + c] = 0; cpL[(k * K + c) * 3] = cpL[(k * K + c) * 3 + 1] = cpL[(k * K + c) * 3 + 2] = 0; }
         this.endTau[k] = 0; this.endL[k * 3] = this.endL[k * 3 + 1] = this.endL[k * 3 + 2] = 0; this.tEnd[k] = 1e9; this.bg[k] = 1; this.half[k] = 0;
         return;
       }
@@ -442,13 +512,16 @@ export class GiantAir {
     const dF = bq * bq - (dist2 - Rf * Rf);
     if (dist <= Rf) { t1 = 0; bg = 0; } // (in the dark itself)
     else if (dF > 0) { const tf = -bq - Math.sqrt(dF); if (tf > 0 && tf < t1) { t1 = tf; bg = 0; } }
-    let t = t0, T = 1, tau = 0, Lr = 0, Lg = 0, Lb = 0, cp = 0, cpd = D0, half = 0, steps = 0;
-    while (cp < K && cpd <= t0) { cpTau[k * K + cp] = 0; const o = (k * K + cp) * 3; cpL[o] = cpL[o + 1] = cpL[o + 2] = 0; cp++; cpd *= 2; }
+    let t = t0, T = 1, tau = 0, Lr = 0, Lg = 0, Lb = 0, half = 0, steps = 0;
     const far = 0.33 * CELL_LOW * kk, hazeMid = S.B.haze.mid, hazeReach = 2.6 * S.B.haze.up;
     // (the last step's start: to take it again, shorter, when it went from clear air deep into a cloud)
-    let pt = 0, pT = 1, ptau = 0, pLr = 0, pLg = 0, pLb = 0, pcp = 0, pcpd = D0, phalf = 0, psig = 0, pSr = 0, pSg = 0, pSb = 0, pdt = 0, holdT = 0, holdDt = 0;
+    let pt = 0, pT = 1, ptau = 0, pLr = 0, pLg = 0, pLb = 0, phalf = 0, psig = 0, pSr = 0, pSg = 0, pSb = 0, pdt = 0, holdT = 0, holdDt = 0;
     // (a step cap, for the frame's time: 40, 48 in a storm, whose towers want shorter steps; enough for nearly every ray)
     const capN = S.towerH > 0 ? 48 : 40;
+    // (each step kept as it's taken: where it began, and the air along it; one taken again written over)
+    if (this.nst + capN + 2 > this.stCap) this.growSteps(Math.ceil((this.nst + capN + 2) * 1.5));
+    const stT = this.stT, stV = this.stV, base = this.nst;
+    let ns = 0;
     while (t < t1 && T > 0.01 && steps < capN) {
       steps++;
       // the air here, taken as the same along the step
@@ -461,7 +534,7 @@ export class GiantAir {
       let dt;
       if (pdt > 0.06 && sig * pdt > 1.2 && psig * pdt < 0.6) {
         // (the last step came from thin air into thick: it's taken again, a third as long, to find where the cloud begins)
-        t = pt; T = pT; tau = ptau; Lr = pLr; Lg = pLg; Lb = pLb; cp = pcp; cpd = pcpd; half = phalf;
+        t = pt; T = pT; tau = ptau; Lr = pLr; Lg = pLg; Lb = pLb; half = phalf; ns--;
         sig = psig; Sr = pSr; Sg = pSg; Sb = pSb; dt = pdt * 0.33;
         holdT = pt + pdt; holdDt = dt; // (and no longer steps till past where the long one ended)
       } else if (S.clear > 0.15) {
@@ -494,40 +567,28 @@ export class GiantAir {
       if (dt < 0.015) dt = 0.015;
       if (steps === 1) dt *= 0.5 + jit * 0.5;
       if (t + dt > t1) dt = t1 - t;
-      pt = t; pT = T; ptau = tau; pLr = Lr; pLg = Lg; pLb = Lb; pcp = cp; pcpd = cpd; phalf = half; psig = sig; pSr = Sr; pSg = Sg; pSb = Sb; pdt = dt;
-      // checkpoints passed in this step
-      while (cp < K && cpd <= t + dt) {
-        const x = cpd - t, e = nexp(sig * x), kx = (1 - e) / sig;
-        cpTau[k * K + cp] = tau + sig * x;
-        const o = (k * K + cp) * 3;
-        cpL[o] = Lr + T * Sr * kx; cpL[o + 1] = Lg + T * Sg * kx; cpL[o + 2] = Lb + T * Sb * kx;
-        cp++; cpd *= 2;
-      }
-      const e = nexp(sig * dt), kx = (1 - e) / sig;
-      Lr += T * Sr * kx; Lg += T * Sg * kx; Lb += T * Sb * kx;
+      pt = t; pT = T; ptau = tau; pLr = Lr; pLg = Lg; pLb = Lb; phalf = half; psig = sig; pSr = Sr; pSg = Sg; pSb = Sb; pdt = dt;
+      // the step kept: where it begins, what gets through to there, how thick it is, the light so far, and the most it
+      // could add (ar, ag, ab: what it scatters toward the eye, through the air before it, over how thick it is; along
+      // the step, the share of that that gets through it comes in)
+      const ts = T / sig, ar = ts * Sr, ag = ts * Sg, ab = ts * Sb, e = nexp(sig * dt), u = 1 - e;
+      { const j = base + ns++, o = j * SV; stT[j] = t; stV[o] = T; stV[o + 1] = sig; stV[o + 2] = Lr; stV[o + 3] = Lg; stV[o + 4] = Lb; stV[o + 5] = ar; stV[o + 6] = ag; stV[o + 7] = ab; }
+      Lr += ar * u; Lg += ag * u; Lb += ab * u;
       if (!half && T * e < 0.5) half = t + Math.log(T / 0.5) / sig;
       T *= e; tau += sig * dt; t += dt;
     }
     if (T > 0.01 && t < t1) {
       // (out of steps with air still to see: the rest of the way taken as the last point of it, not as empty, so a ray
       // stopped a little into a deck's top isn't drawn as the dark floor behind it)
-      const sig = S.sig > 1e-6 ? S.sig : 1e-6, Sr = S.Sr, Sg = S.Sg, Sb = S.Sb;
-      while (cp < K && cpd <= t1) {
-        const x = cpd - t, e = nexp(sig * x), kx = (1 - e) / sig;
-        cpTau[k * K + cp] = tau + sig * x;
-        const o = (k * K + cp) * 3;
-        cpL[o] = Lr + T * Sr * kx; cpL[o + 1] = Lg + T * Sg * kx; cpL[o + 2] = Lb + T * Sb * kx;
-        cp++; cpd *= 2;
-      }
-      const dt = t1 - t, e = nexp(sig * dt), kx = (1 - e) / sig;
-      Lr += T * Sr * kx; Lg += T * Sg * kx; Lb += T * Sb * kx;
+      const sig = S.sig > 1e-6 ? S.sig : 1e-6, ts = T / sig, ar = ts * S.Sr, ag = ts * S.Sg, ab = ts * S.Sb, dt = t1 - t, e = nexp(sig * dt), u = 1 - e;
+      { const j = base + ns++, o = j * SV; stT[j] = t; stV[o] = T; stV[o + 1] = sig; stV[o + 2] = Lr; stV[o + 3] = Lg; stV[o + 4] = Lb; stV[o + 5] = ar; stV[o + 6] = ag; stV[o + 7] = ab; }
+      Lr += ar * u; Lg += ag * u; Lb += ab * u;
       if (!half && T * e < 0.5) half = t + Math.log(T / 0.5) / sig;
       if (T * e <= 0.01) t = t + Math.min(dt, Math.log(T / 0.01) / sig); else t = t1; // (where it's all but gone, if it is)
       T *= e; tau += sig * dt;
     }
     this.nSamples += steps;
-    // the rest of the checkpoints: as at the end
-    for (; cp < K; cp++) { cpTau[k * K + cp] = tau; const o = (k * K + cp) * 3; cpL[o] = Lr; cpL[o + 1] = Lg; cpL[o + 2] = Lb; }
+    this.stN[k] = ns; this.nst = base + ns;
     const done = T <= 0.01;
     this.endTau[k] = done ? 30 : tau; this.endL[k * 3] = Lr; this.endL[k * 3 + 1] = Lg; this.endL[k * 3 + 2] = Lb;
     this.tEnd[k] = done ? t : t1; this.bg[k] = done ? 1 : bg; this.half[k] = half;
@@ -552,26 +613,23 @@ export class GiantAir {
     return true;
   }
 
-  /** The air along ray k up to s km: its light into out[0..2], its transmittance into out[3]. */
+  /**
+   * The air along ray k up to s km: its light into out[0..2], its transmittance into out[3]. Worked out within the
+   * step s is in, as the march took it (the air the same along a step): exact to the march, wherever a cloud begins.
+   */
   along(k, s, out) {
-    const tE = this.tEnd[k];
-    if (s >= tE) { out[0] = this.endL[k * 3]; out[1] = this.endL[k * 3 + 1]; out[2] = this.endL[k * 3 + 2]; out[3] = this.endT[k]; return out; }
-    const cpTau = this.cpTau, cpL = this.cpL;
-    let tauA = 0, l0 = 0, l1 = 0, l2 = 0, sA = 0, sB = D0, c = 0;
-    if (s >= D0) {
-      const m = Math.floor(Math.log2(s / D0));
-      if (m >= K - 1) { // (past the last checkpoint: toward the end)
-        const o = (k * K + K - 1) * 3, s0 = D0 * 2 ** (K - 1), x = Math.min(1, (s - s0) / Math.max(1e-6, tE - s0)), ta = cpTau[k * K + K - 1];
-        out[0] = cpL[o] + (this.endL[k * 3] - cpL[o]) * x; out[1] = cpL[o + 1] + (this.endL[k * 3 + 1] - cpL[o + 1]) * x; out[2] = cpL[o + 2] + (this.endL[k * 3 + 2] - cpL[o + 2]) * x;
-        out[3] = Math.exp(-(ta + (this.endTau[k] - ta) * x));
-        return out;
-      }
-      sA = D0 * 2 ** m; sB = sA * 2; c = m + 1;
-      tauA = cpTau[k * K + m]; const o = (k * K + m) * 3; l0 = cpL[o]; l1 = cpL[o + 1]; l2 = cpL[o + 2];
+    if (s >= this.tEnd[k]) { out[0] = this.endL[k * 3]; out[1] = this.endL[k * 3 + 1]; out[2] = this.endL[k * 3 + 2]; out[3] = this.endT[k]; return out; }
+    const n = this.stN[k], b0 = this.st0[k], stT = this.stT;
+    if (n === 0 || s <= stT[b0]) { out[0] = out[1] = out[2] = 0; out[3] = 1; return out; } // (before it comes into the air)
+    // (the last step that begins before s: the one found last on this ray, most often, as a pixel's neighbors ask)
+    let lo = this.stLast[k];
+    if (!(lo < n && stT[b0 + lo] <= s && (lo === n - 1 || stT[b0 + lo + 1] > s))) {
+      lo = 0; let hi = n - 1;
+      while (lo < hi) { const m = (lo + hi + 1) >> 1; if (stT[b0 + m] <= s) lo = m; else hi = m - 1; }
+      this.stLast[k] = lo;
     }
-    const span = Math.min(sB, tE) - sA, x = span > 1e-9 ? Math.min(1, (s - sA) / span) : 1, o = (k * K + c) * 3;
-    out[0] = l0 + (cpL[o] - l0) * x; out[1] = l1 + (cpL[o + 1] - l1) * x; out[2] = l2 + (cpL[o + 2] - l2) * x;
-    out[3] = Math.exp(-(tauA + (cpTau[k * K + c] - tauA) * x));
+    const V = this.stV, o = (b0 + lo) * SV, e = nexp(V[o + 1] * (s - stT[b0 + lo])), u = 1 - e;
+    out[0] = V[o + 2] + V[o + 5] * u; out[1] = V[o + 3] + V[o + 6] * u; out[2] = V[o + 4] + V[o + 7] * u; out[3] = V[o] * e;
     return out;
   }
 
@@ -582,45 +640,101 @@ export class GiantAir {
    * where it's half hidden (for what's drawn over it after: the lightning, the specks, the star's glare), and marked.
    */
   over(color, depth, mask) {
-    const { w, h, step, nbx, nby, focal } = this, endT = this.endT, endL = this.endL, bgA = this.bg, half = this.half, tEnd = this.tEnd, t4 = this.t4;
-    if (!this.ax || this.ax.length !== w) { this.ax = new Int32Array(w); this.bx = new Int32Array(w); this.fxs = new Float32Array(w); }
-    const ax = this.ax, bx = this.bx, fxs = this.fxs;
-    for (let x = 0; x < w; x++) { let g = (x + 0.5) / step - 0.5; if (g < 0) g = 0; let i0 = Math.floor(g); if (i0 > nbx - 1) i0 = nbx - 1; ax[x] = i0; bx[x] = Math.min(i0 + 1, nbx - 1); fxs[x] = Math.min(1, g - i0); }
+    const { w, h, step, nbx, nby, focal } = this, endT = this.endT, endL = this.endL, bgA = this.bg, half = this.half, tEnd = this.tEnd;
+    if (!this.ax || this.ax.length !== w || !this.colV || this.colV.length !== nbx * 5) {
+      this.ax = new Int32Array(w); this.bx = new Int32Array(w); this.fxs = new Float32Array(w); this.dx2 = new Float32Array(w);
+      this.colV = new Float64Array(nbx * 5); this.colH = new Float32Array(nbx);
+    }
+    const ax = this.ax, bx = this.bx, fxs = this.fxs, dx2 = this.dx2, V = this.colV, H = this.colH;
+    const stN = this.stN, st0 = this.st0, stT = this.stT, stV = this.stV, stLast = this.stLast;
+    for (let x = 0; x < w; x++) {
+      let g = (x + 0.5) / step - 0.5; if (g < 0) g = 0; let i0 = Math.floor(g); if (i0 > nbx - 1) i0 = nbx - 1;
+      ax[x] = i0; bx[x] = Math.min(i0 + 1, nbx - 1); fxs[x] = Math.min(1, g - i0);
+      const dx = (x + 0.5 - w / 2) / focal; dx2[x] = 1 + dx * dx;
+    }
     for (let y = 0; y < h; y++) {
       let g = (y + 0.5) / step - 0.5; if (g < 0) g = 0; let j0 = Math.floor(g); if (j0 > nby - 1) j0 = nby - 1;
-      const j1 = Math.min(j0 + 1, nby - 1), fy = Math.min(1, g - j0), dy = -(y + 0.5 - h / 2) / focal;
+      const j1 = Math.min(j0 + 1, nby - 1), fy = Math.min(1, g - j0), gy = 1 - fy, dy = -(y + 0.5 - h / 2) / focal, dy2 = dy * dy;
+      // the sky's way (nothing drawn), each column of rays blended down to this row once, not at every pixel: what
+      // gets through, the light, the floor's (T, L0, L1, L2, bg at i*5), and the nearer ray's half-depth (as 1/m)
+      for (let i = 0, a = j0 * nbx, c = j1 * nbx; i < nbx; i++, a++, c++) {
+        const q = i * 5;
+        V[q] = endT[a] * gy + endT[c] * fy; V[q + 4] = bgA[a] * gy + bgA[c] * fy;
+        V[q + 1] = endL[a * 3] * gy + endL[c * 3] * fy; V[q + 2] = endL[a * 3 + 1] * gy + endL[c * 3 + 1] * fy; V[q + 3] = endL[a * 3 + 2] * gy + endL[c * 3 + 2] * fy;
+        const hf = half[fy <= 0.5 ? a : c];
+        H[i] = hf > 0 ? 1 / (hf * 1000) : 0;
+      }
+      // (and across, between a pixel's two columns: what's at the left one, and how it changes to the right one)
+      let cur = -1, vT = 0, vL0 = 0, vL1 = 0, vL2 = 0, vB = 0, eT = 0, eL0 = 0, eL1 = 0, eL2 = 0, eB = 0;
       for (let x = 0; x < w; x++) {
-        const kp = y * w + x, dep = depth[kp], fx = fxs[x];
-        const ra = j0 * nbx + ax[x], rb = j0 * nbx + bx[x], rc = j1 * nbx + ax[x], rd = j1 * nbx + bx[x];
-        const wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, wd = fx * fy;
+        const kp = y * w + x, dep = depth[kp];
         let T, L0, L1, L2, bgK;
         if (dep > 0) {
           // something drawn: the air up to it, along this pixel's own way
-          const dx = (x + 0.5 - w / 2) / focal, s = (1 / dep / 1000) * Math.sqrt(1 + dx * dx + dy * dy);
+          const fx = fxs[x], ra = j0 * nbx + ax[x], rb = j0 * nbx + bx[x], rc = j1 * nbx + ax[x], rd = j1 * nbx + bx[x];
+          const wa = (1 - fx) * gy, wb = fx * gy, wc = (1 - fx) * fy, wd = fx * fy;
+          const s = Math.sqrt(dx2[x] + dy2) / (dep * 1000);
           T = 0; L0 = 0; L1 = 0; L2 = 0; bgK = 0;
+          // (along() for each of the four, written out here: the same answer, without its calls)
           for (let q = 0; q < 4; q++) {
             const r = q === 0 ? ra : q === 1 ? rb : q === 2 ? rc : rd, wq = q === 0 ? wa : q === 1 ? wb : q === 2 ? wc : wd;
             if (wq <= 0) continue;
-            this.along(r, s, t4);
-            T += t4[3] * wq; L0 += t4[0] * wq; L1 += t4[1] * wq; L2 += t4[2] * wq; bgK += (s < tEnd[r] ? 1 : bgA[r]) * wq;
+            if (s >= tEnd[r]) { T += endT[r] * wq; L0 += endL[r * 3] * wq; L1 += endL[r * 3 + 1] * wq; L2 += endL[r * 3 + 2] * wq; bgK += bgA[r] * wq; continue; }
+            bgK += wq;
+            const n = stN[r], b0 = st0[r];
+            if (n === 0 || s <= stT[b0]) { T += wq; continue; }
+            let lo = stLast[r];
+            if (!(lo < n && stT[b0 + lo] <= s && (lo === n - 1 || stT[b0 + lo + 1] > s))) {
+              lo = 0; let hi = n - 1;
+              while (lo < hi) { const m = (lo + hi + 1) >> 1; if (stT[b0 + m] <= s) lo = m; else hi = m - 1; }
+              stLast[r] = lo;
+            }
+            const o = (b0 + lo) * SV, e = nexp(stV[o + 1] * (s - stT[b0 + lo])), k = (1 - e) * wq;
+            T += stV[o] * e * wq; L0 += stV[o + 2] * wq + stV[o + 5] * k; L1 += stV[o + 3] * wq + stV[o + 6] * k; L2 += stV[o + 4] * wq + stV[o + 7] * k;
           }
         } else {
-          T = endT[ra] * wa + endT[rb] * wb + endT[rc] * wc + endT[rd] * wd;
-          L0 = endL[ra * 3] * wa + endL[rb * 3] * wb + endL[rc * 3] * wc + endL[rd * 3] * wd;
-          L1 = endL[ra * 3 + 1] * wa + endL[rb * 3 + 1] * wb + endL[rc * 3 + 1] * wc + endL[rd * 3 + 1] * wd;
-          L2 = endL[ra * 3 + 2] * wa + endL[rb * 3 + 2] * wb + endL[rc * 3 + 2] * wc + endL[rd * 3 + 2] * wd;
-          bgK = bgA[ra] * wa + bgA[rb] * wb + bgA[rc] * wc + bgA[rd] * wd;
+          const ia = ax[x], fx = fxs[x];
+          if (ia !== cur) {
+            const qa = ia * 5, qb = bx[x] * 5;
+            vT = V[qa]; vL0 = V[qa + 1]; vL1 = V[qa + 2]; vL2 = V[qa + 3]; vB = V[qa + 4];
+            eT = V[qb] - vT; eL0 = V[qb + 1] - vL0; eL1 = V[qb + 2] - vL1; eL2 = V[qb + 3] - vL2; eB = V[qb + 4] - vB; cur = ia;
+          }
+          T = vT + eT * fx; bgK = vB + eB * fx; L0 = vL0 + eL0 * fx; L1 = vL1 + eL1 * fx; L2 = vL2 + eL2 * fx;
           if (T > 0.999 && bgK > 0.999 && L0 + L1 + L2 < 0.05) continue; // (no air on the way)
           if (T < 0.12) {
-            const hf = half[wa >= wb && wa >= wc && wa >= wd ? ra : wb >= wc && wb >= wd ? rb : wc >= wd ? rc : rd];
-            if (hf > 0) { depth[kp] = 1 / (hf * 1000); if (mask) mask[kp] = 1; }
+            // (where it's half hidden, as the depth holds it: 1/z, z along the view, the ray's own way slanting out)
+            const hi = H[fx <= 0.5 ? ia : bx[x]];
+            if (hi > 0) { depth[kp] = Math.sqrt(dx2[x] + dy2) * hi; if (mask) mask[kp] = 1; }
           }
         }
-        const p = color[kp], Tb = T * bgK;
-        const cr = L0 + Tb * (p & 255), cg = L1 + Tb * ((p >>> 8) & 255), cb = L2 + Tb * ((p >>> 16) & 255);
+        const Tb = T * bgK;
+        let cr = L0, cg = L1, cb = L2;
+        if (Tb > 0.001) { const p = color[kp]; cr += Tb * (p & 255); cg += Tb * ((p >>> 8) & 255); cb += Tb * ((p >>> 16) & 255); } // (else nothing behind shows: the air's own light)
         color[kp] = 0xff000000 | ((cb > 255 ? 255 : cb < 0 ? 0 : cb | 0) << 16) | ((cg > 255 ? 255 : cg < 0 ? 0 : cg | 0) << 8) | (cr > 255 ? 255 : cr < 0 ? 0 : cr | 0);
       }
     }
+  }
+
+  /**
+   * The air before what's s km along the way through pixel (x, y), as over() lays it on a thing drawn there (smoothly
+   * between the pixel's four rays): its light into out[0..2], how much of the thing shows into out[3].
+   */
+  fog(x, y, s, out) {
+    const { step, nbx, nby, tEnd, bg } = this, t4 = this.t4;
+    let gx = (x + 0.5) / step - 0.5; if (gx < 0) gx = 0; let i0 = Math.floor(gx); if (i0 > nbx - 1) i0 = nbx - 1;
+    let gy = (y + 0.5) / step - 0.5; if (gy < 0) gy = 0; let j0 = Math.floor(gy); if (j0 > nby - 1) j0 = nby - 1;
+    const i1 = Math.min(i0 + 1, nbx - 1), j1 = Math.min(j0 + 1, nby - 1), fx = Math.min(1, gx - i0), fy = Math.min(1, gy - j0);
+    let T = 0, bgK = 0;
+    out[0] = out[1] = out[2] = 0;
+    for (let q = 0; q < 4; q++) {
+      const w = (q & 1 ? fx : 1 - fx) * (q & 2 ? fy : 1 - fy);
+      if (w <= 0) continue;
+      const r = (q & 2 ? j1 : j0) * nbx + (q & 1 ? i1 : i0);
+      this.along(r, s, t4);
+      out[0] += t4[0] * w; out[1] += t4[1] * w; out[2] += t4[2] * w; T += t4[3] * w; bgK += (s < tEnd[r] ? 1 : bg[r]) * w;
+    }
+    out[3] = T * bgK;
+    return out;
   }
 
   /** How much gets through the air to s km along the way through pixel (x, y) (the nearest ray's). */
