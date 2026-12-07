@@ -14,6 +14,7 @@ import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
 import { drawPicture, filmLook } from './film.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
+import { gpuDecide } from './gpu/context.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
 import { PictureHold } from './hold.js';
 import { picks } from './picks.js';
@@ -195,6 +196,9 @@ export class TerrariumRenderer {
     if (feed !== this.feed) { this.feed = feed; if (this.onFeedChange) this.onFeedChange(feed); }
     const view = spaceView(state, this.data);
     if (this.walk) this.walk.see(state);
+    // what draws the worlds this frame: the processor, or the graphics card when RENDERER says GPU (or the address's
+    // ?renderer=) and it can run (src/render/gpu/context.js: no card made unless it's asked for)
+    gfxLive.renderer = gpuDecide(gfx('renderer'), location.search);
     // the game under way at a render scale: the picture drawn on a bigger canvas (in its own 320×180 terms, scaled; the
     // 3D, flying and walking, in the canvas's own pixels: src/flight/render.js, src/walk/render.js). The scale as set,
     // or AUTO's pick; with SSAA drawn twice as fine again (at most 4X) and averaged down to it after

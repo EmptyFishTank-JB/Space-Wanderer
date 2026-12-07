@@ -1,8 +1,9 @@
-// The graphics settings: how the picture is drawn (its scale, anti-aliasing, the effects after it) and how often,
-// each one a row of the pause menu's GRAPHICS screen, with presets (LOW, MEDIUM, HIGH, ULTRA) that set the costly
-// ones together. Kept in the browser under one key; the render scale and the film look keep the keys they always had
-// (src/render/ui.js, src/render/film.js), so a setting made before this screen existed still holds. Pure apart from
-// that storage: the renderers read each setting where they use it, every frame (gfx(id)).
+// The graphics settings: how the picture is drawn (its scale, anti-aliasing, the effects after it), how often, and on
+// what (the processor, or the graphics card for the worlds), each one a row of the pause menu's GRAPHICS screen, with
+// presets (LOW, MEDIUM, HIGH, ULTRA) that set the costly ones together. Kept in the browser under one key; the render
+// scale and the film look keep the keys they always had (src/render/ui.js, src/render/film.js), so a setting made
+// before this screen existed still holds. Pure apart from that storage: the renderers read each setting where they use
+// it, every frame (gfx(id)).
 import { renderScale, setRenderScale, RENDER_SCALES } from './ui.js';
 import { filmLook, setFilmLook, FILM_LOOKS, FILM_NAMES } from './film.js';
 
@@ -10,8 +11,9 @@ const KEY = 'space-wanderer.graphics';
 
 /**
  * The settings: id, label, the values it takes and their names on screen, and a line on what it does. First the ones
- * the presets set, then the matters of taste. The render scale's AUTO picks the scale itself as the frames take more
- * or less time (dynamic resolution).
+ * the presets set, then the matters of taste, then the renderer. The render scale's AUTO picks the scale itself as the
+ * frames take more or less time (dynamic resolution). The renderer is SOFTWARE until you pick GPU: the GPU is never
+ * used by itself, and where it can't run the processor draws (src/render/gpu/choose.js).
  */
 export const GFX = [
   { id: 'renderScale', label: 'RENDER SCALE', values: [...RENDER_SCALES, 'auto'], names: [...RENDER_SCALES.map((s) => `${s}X`), 'AUTO'], note: 'MORE PIXELS ACROSS THE SAME VIEW: SHARPER, SLOWER' },
@@ -30,6 +32,7 @@ export const GFX = [
   { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },
   { id: 'dither', label: 'DITHER', values: [0, 2, 4], names: ['OFF', 'ORDERED 2X2', 'ORDERED 4X4'], note: 'THE SHADES BETWEEN TWO COLORS MADE OF A FIXED PATTERN OF BOTH. FINER: 4X4' },
   { id: 'fpsCap', label: 'FRAME RATE', values: [30, 60, 0], names: ['30', '60', 'DISPLAY'], note: 'AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS' },
+  { id: 'renderer', label: 'RENDERER', values: ['software', 'gpu'], names: ['SOFTWARE', 'GPU'], note: 'GPU: THE WORLDS ON THE GRAPHICS CARD, SAME PIXELS. SOFTWARE: ALL ON THE PROCESSOR' },
 ];
 const BY_ID = Object.fromEntries(GFX.map((r) => [r.id, r]));
 
@@ -38,7 +41,8 @@ export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATI
 
 /**
  * The presets: the costly settings, set together. They leave the matters of taste alone (the upscaling, the frame
- * rate, sharpening, motion blur, the film look, the palette and the dither: off to start, under any preset).
+ * rate, sharpening, motion blur, the film look, the palette and the dither: off to start, under any preset), and the
+ * renderer (yours to pick).
  */
 export const PRESETS = {
   LOW: { renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', dof: false },
@@ -48,8 +52,8 @@ export const PRESETS = {
 };
 export const PRESET_NAMES = Object.keys(PRESETS);
 
-/** A new player's settings: the picture as it always was (the render scale and film look from their own keys). */
-const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', sharpen: false, dof: false, motionBlur: 0, palette: 'off', dither: 0 };
+/** A new player's settings: the picture as it always was (the render scale and film look from their own keys), on the processor. */
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', sharpen: false, dof: false, motionBlur: 0, palette: 'off', dither: 0, renderer: 'software' };
 let held = { ...DEFAULTS }, auto = false;
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');
@@ -131,6 +135,7 @@ export function autoScale(cur, ms, budget, max = 3) {
 }
 /**
  * How the picture is being drawn right now, for the screen's notes: the scale AUTO has picked, the screen's own frame
- * rate (Hz, measured from the browser's frames) and a frame's time (ms). The app keeps it up to date.
+ * rate (Hz, measured from the browser's frames), a frame's time (ms), and what draws the worlds (renderer: context.js
+ * gpuDecide's { path: 'software' | 'gpu', reason, softwareGpu, gpu (the card's name) }). The app keeps it up to date.
  */
-export const live = { scale: 1, hz: 0, ms: 0 };
+export const live = { scale: 1, hz: 0, ms: 0, renderer: { path: 'software', reason: 'setting', softwareGpu: false, gpu: '' } };

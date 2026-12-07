@@ -1,0 +1,89 @@
+// The graphics card, for the GPU renderer: one WebGL2 context, made the first time the GPU is asked for and never
+// before (with RENDERER on SOFTWARE there is none at all), what the card can do (its probe), whether it's been lost,
+// a count of the failures in a row (at three it's off until a reload), and the decision each frame (gpuDecide, the
+// choice itself choose.js's). The worlds layer draws on it, and warms its shader through onWarm. Importable in Node:
+// nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
+import { chooseRenderer, urlRenderer } from './choose.js';
+
+/** The context's attributes: no alpha, depth or stencil of its own, nothing kept between frames. */
+const ATTRS = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
+
+let dev = null, made = false, generation = 0, failures = 0, broken = false;
+const warmers = [];
+let warmedGen = -1, shaderGen = -1, decided = null, decidedKey = '';
+
+/** What a card can do, as the choice needs it. */
+function probeOf(gl) {
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info'), hp = gl.getShaderPrecisionFormat(gl.FRAGMENT_SHADER, gl.HIGH_FLOAT);
+  return {
+    webgl2: true,
+    renderer: String((dbg && gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL)) || gl.getParameter(gl.RENDERER) || ''),
+    highpBits: hp ? hp.precision : 0,
+    maxLayers: gl.getParameter(gl.MAX_ARRAY_TEXTURE_LAYERS) | 0,
+    maxUbo: gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) | 0,
+  };
+}
+
+/**
+ * The card: { gl, canvas, probe, lost, generation }, made once (on an OffscreenCanvas, else a canvas that's never put
+ * on the page), or null where there's no WebGL2. Lost, it's marked so and its generation moves on; restored, the
+ * same, and whatever was built on it is built again by its owner (each keeps the generation it built for).
+ */
+export function gpuDevice() {
+  if (made) return dev;
+  made = true;
+  const canvases = [() => (typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(1, 1) : null), () => (typeof document !== 'undefined' ? document.createElement('canvas') : null)];
+  for (const make of canvases) {
+    let canvas = null, gl = null;
+    try { canvas = make(); gl = canvas && canvas.getContext('webgl2', ATTRS); } catch { gl = null; }
+    if (!gl) continue;
+    const d = { gl, canvas, probe: probeOf(gl), lost: false, generation };
+    canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); d.lost = true; d.generation = ++generation; });
+    canvas.addEventListener('webglcontextrestored', () => { d.lost = false; d.generation = ++generation; });
+    dev = d;
+    break;
+  }
+  return dev;
+}
+/** Whether a card has been made (with RENDERER on SOFTWARE, never). */
+export const gpuMade = () => made && !!dev;
+
+/** fn(dev), run once a generation when the GPU is first chosen on it (a shader built and tried): a throw, and it isn't. */
+export function onWarm(fn) { warmers.push(fn); }
+
+/** A GPU run failed (the frame drawn on the processor instead): at three in a row, off until a reload. */
+export function gpuFailed(err) {
+  failures++;
+  if (failures >= 3 && !broken) { broken = true; console.warn('The GPU renderer failed three times in a row: the processor draws until a reload.', err); }
+}
+/** A GPU run went through: the failures in a row start again. */
+export function gpuOk() { failures = 0; }
+
+/**
+ * What draws the worlds this frame: setting, the RENDERER row's; search, the page address's query (?renderer= wins).
+ * Returns chooseRenderer's { path, reason, softwareGpu } with gpu, the card's name ('' with none). No card is made
+ * unless the GPU is wanted. Kept until the setting, the address, the card or its health change.
+ */
+export function gpuDecide(setting, search = '') {
+  const url = urlRenderer(search), want = { setting: setting === 'gpu' ? 'gpu' : 'software', url };
+  const key = `${want.setting}|${url}|${generation}|${broken}`;
+  if (decided && key === decidedKey) return decided;
+  let probe = null;
+  const health = { lost: false, broken, shader: false };
+  if ((url || want.setting) === 'gpu') {
+    const d = gpuDevice();
+    if (d) {
+      probe = d.probe;
+      health.lost = d.lost || d.gl.isContextLost();
+      // the first time it'd be chosen on this card: its shader built and tried (a throw: not chosen, 'shader')
+      if (chooseRenderer(want, probe, health).path === 'gpu' && warmedGen !== generation) {
+        warmedGen = generation;
+        try { for (const fn of warmers) fn(d); } catch (e) { shaderGen = generation; console.warn('The GPU renderer\'s shader would not build here: the processor draws.', e); }
+      }
+      health.shader = shaderGen === generation;
+    }
+  }
+  decided = { ...chooseRenderer(want, probe, health), gpu: (probe && probe.renderer) || '' };
+  decidedKey = key;
+  return decided;
+}

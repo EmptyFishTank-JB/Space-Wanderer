@@ -84,6 +84,7 @@ import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probe
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
 import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
+import { rendererNote } from '../render/gpu/choose.js';
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
 import { say } from '../aliens/speech.js';
@@ -511,6 +512,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else rows.renderScale.note = rs > 1 ? `${rs}X: ${px(rs)}, ${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320X180 PIXELS. MORE ARE SHARPER, AND SLOWER';
     if (hz && gfxLive.ms < 900 / hz) rows.fpsCap.note = `AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS (THIS ONE ${hz} HZ)`;
     if (gfx('dither') && gfx('palette') === 'off') rows.dither.note = 'NO PALETTE: A LIGHT DITHER, 32 SHADES A CHANNEL, SEEN IN SMOOTH SHADING';
+    // the renderer: GPU asked for but the processor drawing (no WebGL2, the card lost, ...), and why, in the note
+    rows.renderer.value = gfx('renderer') === 'gpu' && gfxLive.renderer.path !== 'gpu' ? 'GPU (OFF)' : gfxName('renderer');
+    rows.renderer.note = rendererNote(gfx('renderer'), gfxLive.renderer);
     rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
     rows.back = { label: 'BACK', value: null, note: null };
     return rows;
@@ -3252,12 +3256,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     };
   }
   /**
-   * The graphics settings the flight renderer applies (src/flight/render-post.js): the effects on or off, and for depth
-   * of field the chase camera's focus (m: your craft, from the camera), 0 in any other view.
+   * The graphics settings the flight renderer applies (src/flight/render-post.js): the effects on or off, for depth of
+   * field the chase camera's focus (m: your craft, from the camera), 0 in any other view, and gpu: the worlds drawn on
+   * the graphics card (the RENDERER row's GPU, chosen and able to run: the app's gpuDecide).
    */
   function postOpts(c, cam) {
     const chase = !!flying && session[flying] === c && session.views[flying] === 'chase';
-    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0 };
+    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu' };
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
   function ownCasters(ms) {
