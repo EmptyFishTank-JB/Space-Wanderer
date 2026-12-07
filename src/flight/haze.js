@@ -277,15 +277,9 @@ const NP = 22;
  * them) into out[o..o+NP), from the frame's F; at the eye's own place with F.rep0.
  */
 function propsAt(F, d0, d1, d2, out, o) {
-  const { OB, R, B } = F, bq = OB[0] * d0 + OB[1] * d1 + OB[2] * d2, dist2 = F.dist * F.dist;
+  const { OB, B } = F, bq = OB[0] * d0 + OB[1] * d1 + OB[2] * d2;
   // where the ray crosses the deck's middle (or 60 km on from where it comes into the air)
-  const Rm = R + B.deck.mid, Rt = R + B.top;
-  let t0 = 0;
-  if (F.dist > Rt) { const dT = bq * bq - (dist2 - Rt * Rt); t0 = dT > 0 ? Math.max(0, -bq - Math.sqrt(dT)) : 0; }
-  let tr = t0 + 60;
-  const dM = bq * bq - (dist2 - Rm * Rm);
-  if (dM > 0) { const s = Math.sqrt(dM), a = -bq - s, b = -bq + s, tm = a > 0 ? a : b > 0 ? b : -1; if (tm > 0) tr = Math.min(tr, tm); }
-  if (F.rep0) tr = 0;
+  const tr = F.rep0 ? 0 : crossAt(F, d0, d1, d2);
   const px = OB[0] + d0 * tr, py = OB[1] + d1 * tr, pz = OB[2] + d2 * tr, pl = Math.hypot(px, py, pz);
   const nx = px / pl, ny = py / pl, nz = pz / pl, lat = Math.asin(Math.max(-1, Math.min(1, nz))), lon = Math.atan2(ny, nx);
   const ws = windShear(F.W, lat, lon, F.mt), air = sampleAir(F.W, F.g, lat, lon, B.deck.mid, F.mt);
@@ -315,7 +309,22 @@ function propsAt(F, d0, d1, d2, out, o) {
   // (the star's height there as it is, and how slant the way looks down on it: for the air seen from above; the eye's
   // own place no way at all, its air lit as it is)
   out[o + 16] = mu; out[o + 17] = F.rep0 ? -1 : -(nx * d0 + ny * d1 + nz * d2);
-  lookDown(F, out, o);
+  lookDown(F, out, o, F.dist * F.dist - bq * bq);
+}
+/** How far along a way from the eye (d, body-fixed, unit) it crosses the deck's middle, or 60 km on from where it comes into the air (km). */
+function crossAt(F, d0, d1, d2) {
+  const { OB, R, B } = F, bq = OB[0] * d0 + OB[1] * d1 + OB[2] * d2, dist2 = F.dist * F.dist, Rm = R + B.deck.mid, Rt = R + B.top;
+  let t0 = 0;
+  if (F.dist > Rt) { const dT = bq * bq - (dist2 - Rt * Rt); t0 = dT > 0 ? Math.max(0, -bq - Math.sqrt(dT)) : 0; }
+  let tr = t0 + 60;
+  const dM = bq * bq - (dist2 - Rm * Rm);
+  if (dM > 0) { const s = Math.sqrt(dM), a = -bq - s, b = -bq + s, tm = a > 0 ? a : b > 0 ? b : -1; if (tm > 0 && tm < tr) tr = tm; }
+  return tr;
+}
+/** How steeply a way from the eye (d, body-fixed, unit) looks down on the deck where it crosses it (as propsAt's q[17]). */
+function downAt(F, d0, d1, d2) {
+  const OB = F.OB, tr = crossAt(F, d0, d1, d2), px = OB[0] + d0 * tr, py = OB[1] + d1 * tr, pz = OB[2] + d2 * tr;
+  return -(px * d0 + py * d1 + pz * d2) / Math.sqrt(px * px + py * py + pz * pz);
 }
 
 /** How lit a world's face is by the star at a height (mu, its sine) as render.js sphere() paints it (sh), from far off. */
@@ -323,24 +332,44 @@ const litOf = (mu) => 0.03 + clamp01(mu * 1.05 + 0.04);
 /** The same, against the star at 0.75. */
 const litK = (mu) => litOf(mu) / litOf(0.75);
 /**
- * Looking down on them from over the haze, the high haze and the gas take on what the painted sphere shows there
- * (render.js sphere(): its face lit by the star's height, edged with its limb's color and its air's the slanter you
- * look): the color that, laid over the deck as seen through all of them, comes to that, so the world coming in from
- * orbit keeps its colors. Coming down into the haze, less and less of it; from under the haze, and on a way looking up
- * through them, the haze and the gas their own. Into q[o+18..21]: what they scatter for each of their thickness, and
- * how much it's the sphere's look rather than their own (up).
+ * How much a way down takes the painted sphere's look (lookDown), by the eye's height and the star's (mu, over the eye):
+ * all of it from half again the air's height up. Coming down to the haze's top, the air's own let in as the star
+ * sinks, up to half of it: by day the haze's own look from over it is far darker than the sphere's and than the air's
+ * own under it, so none of it, and the haze is crossed with no step; at a low star the air's own look is far darker
+ * than the sphere's all the way down, so it's let go over the longest way. Then the rest let go from the haze's top
+ * down to the deck's top, more of it the nearer the haze, none left at the deck's top. (So no 5 km of the way down
+ * changes the frame by more than about 10 levels, at any star's height: measured.)
  */
-function lookDown(F, q, o) {
-  const B = F.B, up = smooth(-0.02, 0.04, q[o + 17]) * smooth(B.haze.mid - B.haze.down, B.haze.mid + B.haze.up, F.dist - F.R);
-  q[o + 21] = up;
-  if (up <= 0) { q[o + 18] = q[o + 19] = q[o + 20] = 0; return; }
-  const mu = q[o + 16], mv = q[o + 17] > 0.05 ? q[o + 17] : 0.05, sh = litOf(mu), x = 1 - mv;
+const lookFrom = (B, alt, mu) => {
+  const hb = B.haze.mid + B.haze.up, own = 0.5 * (1 - clamp01(mu / 0.75));
+  return (1 - (1 - smooth(B.deck.mid + B.deck.up, hb, alt)) ** 0.6) * (1 - own * (1 - smooth(hb, 1.5 * B.top, alt)));
+};
+/**
+ * Looking down on them from high over the air, the haze and the gas between the eye and the deck take on what the
+ * painted sphere shows there (render.js sphere(): its face lit by the star's height, edged with its limb's color and
+ * its air's the slanter you look): the color that, laid over the deck as seen through as much of them as the way
+ * crosses, comes to that, so the world coming in from orbit keeps its colors, however far into the haze you've come.
+ * How much a way takes that look rather than their own (lookFrom, and none on a way looking up) is the ray's own
+ * (march, setRay). Into q[o+18..20]: what they scatter for each of their thickness, for all of that look.
+ */
+function lookDown(F, q, o, p2) {
+  q[o + 21] = 0;
+  if (!(F.hk > 0) || F.rep0) { q[o + 18] = q[o + 19] = q[o + 20] = 0; return; }
+  const B = F.B, T = F.tab, alt = F.dist - F.R, mu = q[o + 16], mv = q[o + 17] > 0.05 ? q[o + 17] : 0.05, sh = litOf(mu), x = 1 - mv;
   const lw = F.limb ? x ** 1.25 * 0.85 * clamp01(mu * 1.3 + 0.45) : 0, rw = F.atmo ? x * x * x * F.atmo * clamp01(mu + 0.35) : 0;
-  const Th = Math.exp(-shapeAt(F.tab, F.tab.col, B.deck.mid + 0.4 * B.deck.up + q[o + 1]) / mv), al = 1 - Th > 0.02 ? 1 - Th : 0.02;
-  const kD = 0.95 + 0.5 * clamp01(mu); // (how bright the deck's top comes out against the sphere's face: measured)
+  // (the haze and the gas the way crosses between the eye and the deck's top: a kilometer of height at a time, as
+  // slant as the way is there on the round world, flatter the higher)
+  const hD = B.deck.mid + B.deck.up + q[o + 1], hE = Math.min(alt, T.h0 + (T.n - 1) * DH), n = hE > hD ? Math.ceil(hE - hD) : 0, dh = n ? (hE - hD) / n : 0;
+  let col = 0;
+  for (let i = 0; i < n; i++) {
+    const h = hD + (i + 0.5) * dh, r = F.R + h, c = 1 - p2 / (r * r);
+    col += (shapeAt(T, T.sig, h) * dh) / Math.sqrt(c > 0.0025 ? c : 0.0025);
+  }
+  const Th = Math.exp(-col), al = 1 - Th > 0.02 ? 1 - Th : 0.02;
+  const kD = 0.95 + 0.45 * clamp01(mu); // (how bright the deck's top comes out against the sphere's face: measured)
   const L = F.limb || F.rim, rc = F.rim || L;
   for (let c = 0; c < 3; c++) {
-    const P = q[o + 10 + c] * sh, want = (P * (1 - lw) + (L ? L[c] * lw : 0)) * (1 - rw) + (rc ? rc[c] * rw : 0), u = ((want - Th * kD * P) / al) * up;
+    const P = q[o + 10 + c] * sh, want = (P * (1 - lw) + (L ? L[c] * lw : 0)) * (1 - rw) + (rc ? rc[c] * rw : 0), u = (want - Th * kD * P) / al;
     q[o + 18 + c] = u > 0 ? u : 0;
   }
 }
@@ -350,9 +379,10 @@ function setRay(S, F, q, cosT) {
   S.cover = q[0]; S.coverL = 0.5 + 0.15 * q[14] + 0.2 * q[3]; S.lift = q[1]; S.towerH = q[2] > 0.05 ? q[2] : 0; S.stormC = q[3];
   S.deckK = 0.7 + 0.8 * q[0];
   S.hAnvil = B.deck.mid + B.deck.up * 0.9 + q[1] + q[2] * 0.85;
-  // (the light scattered round in the cloud as the star's straight light falls on its top: as on the painted sphere,
-  // by the star's height, all of it at 0.75)
-  S.sunK = q[4]; S.invMu = q[5]; S.hturb = q[6]; S.ambK = 0.06 + 0.94 * litK(q[16]);
+  // (the light scattered round in the cloud as the star's straight light falls on its top: looking down from high up,
+  // as on the painted sphere, by the star's height, all of it at 0.75; as much as the way takes the look from above)
+  const up = q[21], own = 1 - up;
+  S.sunK = q[4]; S.invMu = q[5]; S.hturb = q[6]; S.ambK = 0.06 + 0.94 * (q[4] + (litK(q[16]) - q[4]) * up);
   S.w0 = q[7]; S.w1 = q[8]; S.w2 = q[9];
   const wl = Math.hypot(q[7], q[8], q[9]) || 1; S.wd0 = q[7] / wl; S.wd1 = q[8] / wl; S.wd2 = q[9] / wl;
   // the colors (0..1): the deck's the painting's, the lower deck's darker and nearer the trough's, the murk's dim
@@ -363,8 +393,7 @@ function setRay(S, F, q, cosT) {
   const mx = Math.max(pr, pg, pb, 1); S.tR = pr / mx; S.tG = pg / mx; S.tB = pb / mx; // (the light under the deck: its color)
   S.glow = q[13];
   // the high haze and the gas: looking down on them, as the painted sphere has them (lookDown), the less their own
-  const own = 1 - q[21];
-  S.uR = q[18]; S.uG = q[19]; S.uB = q[20];
+  S.uR = q[18] * up; S.uG = q[19] * up; S.uB = q[20] * up;
   S.hR = F.hR * own; S.hG = F.hG * own; S.hB = F.hB * own; S.gasR = F.gasR * own; S.gasG = F.gasG * own; S.gasB = F.gasB * own;
   // the phase: a little more light scattered forward, a bright aureole round the star seen through the haze
   const c = cosT > 0 ? cosT : 0, c2 = c * c, c4 = c2 * c2, c8 = c4 * c4, c16 = c8 * c8, c64 = c16 * c16 * c16 * c16;
@@ -398,8 +427,9 @@ export class GiantAir {
       this.endTau = new Float32Array(nr); this.endT = new Float32Array(nr); this.endL = new Float32Array(nr * 3); this.tEnd = new Float32Array(nr);
       this.bg = new Float32Array(nr); this.half = new Float32Array(nr);
     }
-    // (the steps, all the rays' one after another: room for a frame's worth, grown if a frame wants more)
-    if (this.stCap < nr * 16) this.growSteps(nr * 16);
+    // (the steps, all the rays' one after another: room for a frame's worth, grown if a frame wants more; looking down
+    // from over the haze, about 28 a ray)
+    if (this.stCap < nr * 30) this.growSteps(nr * 30);
     this.nst = 0;
     const O = F.O, T0 = F.T0, T1 = F.T1, T2 = F.T2;
     F.OB = [O[0] * T0[0] + O[1] * T0[1] + O[2] * T0[2], O[0] * T1[0] + O[1] * T1[1] + O[2] * T1[2], O[0] * T2[0] + O[1] * T2[1] + O[2] * T2[2]];
@@ -408,6 +438,9 @@ export class GiantAir {
     F.dist = Math.hypot(O[0], O[1], O[2]);
     F.B = cloudBands(F.W, F.g);
     const tab = tablesFor(F.W, F.g), B = F.B;
+    this.top = B.top; // (the air's top: over it, what's lit is lit as out in space, lightAt)
+    // (how much a way down takes the painted sphere's look, by the eye's height and the star's over it: lookFrom)
+    F.hk = lookFrom(B, F.dist - F.R, (F.OB[0] * F.Lb[0] + F.OB[1] * F.Lb[1] + F.OB[2] * F.Lb[2]) / F.dist);
     const lum = (c) => (c[0] * 0.3 + c[1] * 0.5 + c[2] * 0.2) / 255;
     // (the trough's color as the painting has it, seen from afar through everything over it, is darker than the haze
     // itself: its hue, as light as a haze of droplets is, for the air under the deck)
@@ -454,9 +487,9 @@ export class GiantAir {
     // (its settings kept apart, for what's lit by the air round the eye: lightAt)
     this.R = R; this.SE = Object.assign(this.SE || new Ray(), S);
     const E = this.lightAt(OB[0], OB[1], OB[2], 0), SE = this.SE;
-    this.eye = { sig: E.sig, rh: SE.rh, rd: SE.rd, rt: SE.rt, rl: SE.rl, rp: SE.rp, turb: SE.turb, storm: q[3], wind: [q[7], q[8], q[9]], light: E.light, sunT: E.sunT, sunK: q[4], alt };
+    this.eye = { sig: SE.sig, rh: SE.rh, rd: SE.rd, rt: SE.rt, rl: SE.rl, rp: SE.rp, turb: SE.turb, storm: q[3], wind: [q[7], q[8], q[9]], light: E.light, sunT: E.sunT, sunK: q[4], alt };
     // each ray: its settings from the grid, then marched
-    const Rt = R + B.top, Rf = R - DARK_KM - 3, dist = F.dist, dist2 = dist * dist, qa = this.qa;
+    const Rt = R + B.top, Rf = R - DARK_KM - 3, dist = F.dist, dist2 = dist * dist, qa = this.qa, hk = F.hk;
     for (let j = 0; j < nby; j++) {
       const gj = Math.max(0, Math.min(Math.floor(j / G), gy - 2)), j0 = by(gj), j1 = by(gj + 1), fy = j1 > j0 ? (j - j0) / (j1 - j0) : 0, gj1 = Math.min(gj + 1, gy - 1);
       for (let i = 0; i < nbx; i++) {
@@ -465,6 +498,9 @@ export class GiantAir {
         const wa = (1 - fx) * (1 - fy), wb = fx * (1 - fy), wc = (1 - fx) * fy, we = fx * fy;
         for (let p = 0; p < NP; p++) qa[p] = P[a + p] * wa + P[b + p] * wb + P[c + p] * wc + P[e + p] * we;
         dirOf(i, j);
+        // (how much it takes the look from above, by how its own way looks down on the deck: the horizon's edge as
+        // sharp as the rays are close, not as the grid's)
+        if (hk > 0) qa[21] = smooth(-0.02, 0.04, downAt(F, dv[0], dv[1], dv[2])) * hk;
         setRay(S, F, qa, dv[3]);
         this.ray(S, j * nbx + i, dv[0], dv[1], dv[2], hash(i, j, 913), OB, R, dist, dist2, Rt, Rf);
       }
@@ -478,13 +514,15 @@ export class GiantAir {
    * settings (its cover, its storm, the star's height there): for what's lit there (render.js model: the craft in the
    * air, your own hull). How much of the star's straight light gets through the column overhead (sunT, 0..1, low as it
    * sets), what the air there scatters if it's thick (light: its color as lit, the light round it), and how thick it is.
+   * Over the air's top nothing stands between a thing and the star: lit as out in space (sunT 1, sig 0), the air's
+   * part fading in over the 15 km under the top.
    */
   lightAt(px, py, pz, d) {
     const S = this.SE;
     S.px = px; S.py = py; S.pz = pz; S.ph = Math.sqrt(px * px + py * py + pz * pz) - this.R; S.pd = d;
     sampleAt(S);
-    const lt = S.sig > 0.004 ? 1 / S.sig : 0, a3 = S.sunA * S.sunA * S.sunA;
-    return { sig: S.sig, light: [S.Sr * lt, S.Sg * lt, S.Sb * lt], sunT: a3 * (S.sunK < 1 ? S.sunK : 1) };
+    const lt = S.sig > 0.004 ? 1 / S.sig : 0, a3 = S.sunA * S.sunA * S.sunA, w = clamp01((this.top - S.ph) / 15);
+    return { sig: S.sig * w, light: [S.Sr * lt, S.Sg * lt, S.Sb * lt], sunT: 1 - (1 - a3 * (S.sunK < 1 ? S.sunK : 1)) * w };
   }
 
   /** Room for n steps in all, what's kept so far kept. */
