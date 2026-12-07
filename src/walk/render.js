@@ -10,7 +10,7 @@
 import { walkerAt, roomAt } from './crowd.js';
 import { modelOf } from '../aliens/alien.js';
 import { spriteOf, spriteBudget, viewFor, PPM as APPM } from '../aliens/sprite.js';
-import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css } from '../render/gfx.js';
+import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css, setGrain } from '../render/gfx.js';
 import { UW, UH } from '../render/ui.js';
 
 const PW = () => W; // (the picture's width as it is now)
@@ -728,17 +728,28 @@ export class WalkView {
     if (this.fx && this.fx.length) this.drawFx(t);
 
     // ── compose: what's outside, the hull, then the interior over both ──
+    // (only when some of it can be seen: the interior covering every pixel, what's behind it is never drawn. A raster
+    // smaller than the canvas leaves an edge uncovered: drawn then too)
+    const cv = ctx && ctx.canvas, seen = (cv && (cv.width > R.w || cv.height > R.h)) || R.seeThrough();
+    this.outsideDrawn = false;
     if (walker.mode === 'duct' || (walker.move && walker.move.kind === 'vent')) { ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H); }
-    else {
+    else if (seen) {
+      this.outsideDrawn = true;
       const look = [Math.cos(walker.pitch) * Math.cos(walker.yaw), Math.cos(walker.pitch) * Math.sin(walker.yaw), Math.sin(walker.pitch)];
       // a flight in progress: the real system outside, seen from where the ship is
       if (m.outside) m.outside(ctx, eye, R);
-      else if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base, sky: view.sky });
-      else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
+      else {
+        // (the voyage's own sky, as fine as the rest of the view at a render scale: src/render/gfx.js GRAIN)
+        const was = setGrain(s);
+        try {
+          if (view.scene === 'surface') drawSurfaceScene(ctx, { body: view.body, sys: view.sys, t, altitudeKm: view.altitudeKm, yaw: walker.yaw, pitch: walker.pitch, entryHeat: view.entryHeat, base: view.base, sky: view.sky });
+          else drawSpaceScene(ctx, view, t, { yaw: walker.yaw, pitch: walker.pitch });
+        } finally { setGrain(was); }
+      }
       if (outside && !this.world.noHull) {
         const f = state.ship.flight, hs = m.hull || {};
         renderShip(ctx, { at: eye, look }, {
-          cull: true, walk: true, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
+          cull: true, walk: true, scale: s, heat: state.ship.thermal.heat, wear: state.ship.components.hull_plating.wear, landed: hs.landed ?? f.mode === 'landed', gearDown: hs.gearDown ?? ['landed', 'descent', 'ascent'].includes(f.mode),
           drive: hs.drive ?? (view.scene === 'hyperspace' ? 1 : Math.max(view.charging || 0, view.speed > 0.0005 ? 0.8 : 0)), lit: (state.ship.power.lightLevel ?? 1) > 0.2,
           shutFor: (part) => isShut(state, part.startsWith('win:') ? part.slice(4) : part.replace(/^hull:/, 'glass:')),
           roverOut: !!(state.ship.rover && state.ship.rover.out), roverX: 0,

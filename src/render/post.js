@@ -361,3 +361,109 @@ export function averageColor(bytes, depth, w, h) {
   for (let k = 0, N = w * h; k < N; k += 7) if (depth[k] > 0) { const i = k * 4; r += bytes[i]; g += bytes[i + 1]; b += bytes[i + 2]; c++; }
   return c ? [r / c, g / c, b / c] : null;
 }
+
+// ───────── palette and dither: the picture in fewer colors ─────────
+/**
+ * The palettes the picture can be drawn in (the GRAPHICS screen's PALETTE row), each one of three kinds: a cube, so
+ * many levels of red, green and blue (`levels`); a ramp, shades from dark to light by brightness (`ramp`, darkest
+ * first); or a set, any colors, each pixel the nearest of them (`set`). The game's own: none is a machine's palette.
+ */
+export const PALETTES = {
+  // 8 reds, 8 greens, 4 blues: 256 colors
+  c256: { levels: [8, 8, 4] },
+  // 4 of each: 64
+  c64: { levels: [4, 4, 4] },
+  // sixteen for the game's look: the dark of space and its blues, the hulls' grays, rust, copper and amber, the
+  // panels' green, a teal and a red
+  c16: { set: [[0, 0, 0], [20, 22, 40], [44, 52, 84], [86, 104, 150], [150, 180, 220], [236, 240, 244], [56, 58, 64], [104, 106, 112], [168, 170, 176],
+    [92, 56, 40], [176, 104, 56], [236, 184, 92], [64, 96, 48], [120, 200, 150], [40, 120, 130], [168, 52, 44]] },
+  // four grays, black to white
+  gray: { ramp: [[10, 10, 12], [88, 90, 94], [168, 170, 174], [240, 240, 236]] },
+  // a monochrome monitor's: eight shades of amber, and of green
+  amber: { ramp: [[0, 0, 0], [40, 20, 0], [84, 44, 0], [128, 70, 0], [172, 100, 8], [212, 132, 20], [244, 170, 44], [255, 214, 120]] },
+  green: { ramp: [[0, 0, 0], [8, 36, 14], [16, 70, 28], [26, 106, 44], [40, 144, 62], [62, 184, 84], [104, 222, 120], [180, 255, 190]] },
+  // no palette, dithered: 32 levels a channel, the pattern only in the smoothest shading
+  light: { levels: [32, 32, 32] },
+};
+/** The ordered dither's thresholds (Bayer's), 2 × 2 and 4 × 4: each cell's place in the order, row by row. */
+const BAYER = { 2: [0, 2, 3, 1], 4: [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5] };
+/** A set's nearest color for every color, 32 levels a channel each way (made once a set). */
+function setTable(P) {
+  if (P.table) return P.table;
+  const T = new Uint8Array(32 * 32 * 32), set = P.set;
+  for (let r = 0; r < 32; r++) for (let g = 0; g < 32; g++) for (let b = 0; b < 32; b++) {
+    const R = r * 8 + 4, G = g * 8 + 4, B = b * 8 + 4;
+    let best = 0, bd = Infinity;
+    for (let i = 0; i < set.length; i++) {
+      // (weighted by the red's mean, nearer to how far apart two colors look than the plain distance)
+      const c = set[i], rm = (R + c[0]) / 2, dr = R - c[0], dg = G - c[1], db = B - c[2];
+      const d = (2 + rm / 256) * dr * dr + 4 * dg * dg + (2 + (255 - rm) / 256) * db * db;
+      if (d < bd) { bd = d; best = i; }
+    }
+    T[(r << 10) | (g << 5) | b] = best;
+  }
+  return (P.table = T);
+}
+/**
+ * The picture in a palette (an id of PALETTES), dithered or not: `dither` 0 (each pixel the nearest color), 2 or 4 (an
+ * ordered dither, Bayer's 2 × 2 or 4 × 4: the shades between two colors made of a fixed pattern of both). The pattern
+ * goes by the picture's own pixels (x, y), so a still view's stands still. Alpha is kept. o: { palette, dither }.
+ * Returns how many pixels it changed.
+ */
+export function quantizePass(bytes, w, h, o = {}, scratch = {}) {
+  const P = PALETTES[o.palette], n = o.dither === 2 || o.dither === 4 ? o.dither : 0;
+  if (!P) return 0;
+  const cells = n ? BAYER[n] : [0], m = cells.length, mask = n ? n - 1 : 0, shift = n === 4 ? 2 : n === 2 ? 1 : 0;
+  // each cell's threshold, -0.4 to 0.4 (0 undithered): a shade within a tenth of a step of one of the colors is that
+  // color, no pattern, so the black of space stays black rather than flecked with the next color up
+  const th = cells.map((c) => (n ? ((c + 0.5) / m - 0.5) * 0.8 : 0));
+  let changed = 0;
+  if (P.levels || P.ramp) {
+    // a cube, each channel to its levels; a ramp, the brightness to its shades: a table a cell (each value with the
+    // cell's threshold added, to the nearest level), made once
+    const key = `quant:${o.palette}:${n}`;
+    let L = scratch[key];
+    if (!L) {
+      const table = (levels) => {
+        const k = levels - 1, step = 255 / k, t = new Uint8Array(m * 256);
+        for (let q = 0; q < m; q++) for (let v = 0; v < 256; v++) { const l = Math.max(0, Math.min(k, Math.round((v + th[q] * step) / step))); t[q * 256 + v] = P.ramp ? l : Math.round(l * step); }
+        return t;
+      };
+      L = scratch[key] = P.ramp ? [table(P.ramp.length)] : P.levels.map(table);
+    }
+    if (P.levels) {
+      const [LR, LG, LB] = L;
+      for (let y = 0, i = 0; y < h; y++) {
+        const ry = (y & mask) << shift;
+        for (let x = 0; x < w; x++, i += 4) {
+          const q = (ry + (x & mask)) << 8, r = LR[q + bytes[i]], g = LG[q + bytes[i + 1]], b = LB[q + bytes[i + 2]];
+          if (r !== bytes[i] || g !== bytes[i + 1] || b !== bytes[i + 2]) { bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b; changed++; }
+        }
+      }
+    } else {
+      const LL = L[0], C = P.ramp;
+      for (let y = 0, i = 0; y < h; y++) {
+        const ry = (y & mask) << shift;
+        for (let x = 0; x < w; x++, i += 4) {
+          const c = C[LL[((ry + (x & mask)) << 8) + lumaAt(bytes, i)]];
+          bytes[i] = c[0]; bytes[i + 1] = c[1]; bytes[i + 2] = c[2]; changed++;
+        }
+      }
+    }
+  } else {
+    // a set: the nearest of its colors, from a table; dithered, each channel nudged by the cell's threshold first, by
+    // about the colors' spacing
+    const T = setTable(P), C = P.set, spread = 56, key = `quant:${o.palette}:${n}`;
+    // (each value, nudged and kept in range, to the table's 32 levels: a table a cell, made once)
+    let I = scratch[key];
+    if (!I) { I = scratch[key] = new Uint8Array(m * 256); for (let q = 0; q < m; q++) for (let v = 0; v < 256; v++) I[q * 256 + v] = Math.max(0, Math.min(255, Math.round(v + th[q] * spread))) >> 3; }
+    for (let y = 0, i = 0; y < h; y++) {
+      const ry = (y & mask) << shift;
+      for (let x = 0; x < w; x++, i += 4) {
+        const q = (ry + (x & mask)) << 8, c = C[T[(I[q + bytes[i]] << 10) | (I[q + bytes[i + 1]] << 5) | I[q + bytes[i + 2]]]];
+        bytes[i] = c[0]; bytes[i + 1] = c[1]; bytes[i + 2] = c[2]; changed++;
+      }
+    }
+  }
+  return changed;
+}

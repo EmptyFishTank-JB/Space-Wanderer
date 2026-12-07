@@ -22,25 +22,39 @@ const cl = (v) => (v < 0 ? 0 : v > 255 ? 255 : Math.round(v));
 export const css = (c, a = 1) => (a >= 1 ? `rgb(${cl(c[0])},${cl(c[1])},${cl(c[2])})` : `rgba(${cl(c[0])},${cl(c[1])},${cl(c[2])},${a})`);
 export const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 
+/**
+ * The grain the pixel drawing keeps to: 1, the picture's own pixels; or a render scale, so many of a canvas's pixels to
+ * each of the picture's (walking with the voyage's own sky outside the glass: src/walk/render.js sets it round the 2D
+ * scenes it draws there). Everything is still placed in the picture's terms; a pixel (px), a line, a disc's rows and a
+ * rectangle's edges are the canvas's finer ones, and the scenes drawn a row or a column at a time step by GRAIN's.
+ */
+export let GRAIN = 1;
+/** Set the grain (1 or more), returning the one it was (to put back after). */
+export function setGrain(g) { const was = GRAIN; GRAIN = g > 1 ? g : 1; return was; }
+
 export function rect(ctx, c, x, y, w, h, a = 1) {
   ctx.fillStyle = css(c, a);
-  ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  if (GRAIN === 1) ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+  else { const g = GRAIN, x0 = Math.round(x * g), y0 = Math.round(y * g); ctx.fillRect(x0 / g, y0 / g, Math.round(w * g) / g, Math.round(h * g) / g); }
 }
 export function px(ctx, c, x, y, a = 1) {
   ctx.fillStyle = css(c, a);
-  ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  if (GRAIN === 1) ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
+  else { const g = GRAIN; ctx.fillRect(Math.round(x * g) / g, Math.round(y * g) / g, 1 / g, 1 / g); }
 }
 export function hline(ctx, c, x0, x1, y, a = 1) { rect(ctx, c, Math.min(x0, x1), y, Math.abs(x1 - x0) + 1, 1, a); }
 export function vline(ctx, c, x, y0, y1, a = 1) { rect(ctx, c, x, Math.min(y0, y1), 1, Math.abs(y1 - y0) + 1, a); }
 
 export function line(ctx, c, x0, y0, x1, y1, a = 1) {
-  x0 = Math.round(x0); y0 = Math.round(y0); x1 = Math.round(x1); y1 = Math.round(y1);
+  // (stepped a pixel at a time: the grain's pixels)
+  const g = GRAIN, q = 1 / g;
+  x0 = Math.round(x0 * g); y0 = Math.round(y0 * g); x1 = Math.round(x1 * g); y1 = Math.round(y1 * g);
   ctx.fillStyle = css(c, a);
   const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0);
   const sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1;
   let err = dx + dy;
-  for (let i = 0; i < 2000; i++) {
-    ctx.fillRect(x0, y0, 1, 1);
+  for (let i = 0, n = 2000 * g; i < n; i++) {
+    ctx.fillRect(x0 * q, y0 * q, q, q);
     if (x0 === x1 && y0 === y1) break;
     const e2 = 2 * err;
     if (e2 >= dy) { err += dy; x0 += sx; }
@@ -48,14 +62,14 @@ export function line(ctx, c, x0, y0, x1, y1, a = 1) {
   }
 }
 
-/** Filled pixel disc. */
+/** Filled pixel disc (its rows the grain's). */
 export function disc(ctx, c, cx, cy, r, a = 1) {
   ctx.fillStyle = css(c, a);
-  const R = Math.max(0.5, r);
+  const g = GRAIN, q = 1 / g, R = Math.max(0.5, r) * g, X = cx * g, Y = cy * g;
   for (let y = -Math.ceil(R); y <= Math.ceil(R); y++) {
     const w = Math.floor(Math.sqrt(Math.max(0, R * R - y * y)));
     if (R * R - y * y < 0) continue;
-    ctx.fillRect(Math.round(cx - w), Math.round(cy + y), 2 * w + 1, 1);
+    ctx.fillRect(Math.round(X - w) * q, Math.round(Y + y) * q, (2 * w + 1) * q, q);
   }
 }
 

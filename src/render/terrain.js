@@ -1,6 +1,6 @@
 // Planetary surfaces: skies, horizons, parallax ridges, ground clutter and
 // EVA features. Used by the descent/landed hull camera and the helmet cam.
-import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, noise1, clamp01, line, disc } from './gfx.js';
+import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, noise1, clamp01, line, disc, GRAIN } from './gfx.js';
 import { drawStarfield, drawStar, drawBody, FOCAL } from './celestial.js';
 
 const GROUND = {
@@ -37,10 +37,11 @@ export function drawSurfaceScene(ctx, o) {
   const yaw = (o.yaw || 0) + (o.facing < 0 ? Math.PI : 0);
   const t = o.t;
 
-  // sky
-  for (let y = 0; y < hy; y++) {
+  // sky (a row at a time: the grain's rows, at a render scale)
+  const q = 1 / GRAIN, fine = (v) => Math.round(v * GRAIN) / GRAIN;
+  for (let y = 0; y < hy; y += q) {
     const k = Math.pow(y / Math.max(1, hy), 1.6);
-    rect(ctx, mix(pal.skyTop, pal.skyHor, k), 0, y, W, 1);
+    rect(ctx, mix(pal.skyTop, pal.skyHor, k), 0, y, W, q);
   }
   const airless = b.atmosphere === 'none' || !b.atmosphere;
   const starDim = airless ? 1 : b.atmosphere === 'thin' ? 0.45 : 0.08;
@@ -90,27 +91,27 @@ export function drawSurfaceScene(ctx, o) {
   ];
   const flat = Math.min(1, alt / 25);
   for (const [li, L] of layers.entries()) {
-    for (let x = 0; x < W; x++) {
+    for (let x = 0; x < W; x += q) {
       const wx = x + yaw * 160 * (li + 1) + walk * L.par * (o.facing < 0 ? -1 : 1);
       const n = noise1(wx * L.freq, seed + li * 13) * 0.7 + noise1(wx * L.freq * 3.1, seed + li * 29) * 0.3;
       const n2 = noise1((wx + 1) * L.freq, seed + li * 13) * 0.7 + noise1((wx + 1) * L.freq * 3.1, seed + li * 29) * 0.3;
-      const h = Math.round((n * L.amp + L.base) * (1 - flat * 0.8));
-      rect(ctx, L.c, x, hy - h, 1, h + 1);
+      const h = fine((n * L.amp + L.base) * (1 - flat * 0.8));
+      rect(ctx, L.c, x, hy - h, q, h + 1);
       // sunlit faces catch a lighter edge
-      if (n2 < n) rect(ctx, mix(L.c, [255, 245, 225], 0.18), x, hy - h, 1, 2);
+      if (n2 < n) rect(ctx, mix(L.c, [255, 245, 225], 0.18), x, hy - h, q, 2);
     }
   }
   // ground
-  for (let y = hy; y < H; y++) {
+  for (let y = hy; y < H; y += q) {
     const k = (y - hy) / (H - hy);
-    rect(ctx, mix(pal.mid, pal.near, Math.min(1, k * 1.4)), 0, y, W, 1);
+    rect(ctx, mix(pal.mid, pal.near, Math.min(1, k * 1.4)), 0, y, W, q);
   }
   // a settlement: domes, a tower and pad lights on the plain, in one direction
   if (o.base) {
     const b0 = 0.55 - yaw;
     const cx = W / 2 + FOCAL * Math.tan(Math.max(-1.3, Math.min(1.3, b0)));
     if (cx > -120 && cx < W + 120) {
-      const dome = (x, r, c) => { for (let dy = 0; dy <= r; dy++) { const w = Math.round(Math.sqrt(r * r - dy * dy)); rect(ctx, mix(c, [255, 255, 255], dy / r * 0.12), x - w, hy - dy, w * 2, 1); } };
+      const dome = (x, r, c) => { for (let dy = 0; dy <= r; dy += q) { const w = fine(Math.sqrt(r * r - dy * dy)); rect(ctx, mix(c, [255, 255, 255], dy / r * 0.12), x - w, hy - dy, w * 2, q); } };
       dome(cx - 34, 9, [150, 156, 164]); dome(cx, 15, [168, 172, 178]); dome(cx + 30, 7, [140, 146, 156]);
       rect(ctx, [120, 124, 132], cx + 46, hy - 30, 3, 30); rect(ctx, [120, 124, 132], cx + 42, hy - 30, 11, 2);
       for (let i = 0; i < 9; i++) px(ctx, [255, 220, 150], cx - 40 + i * 9, hy - 3 - (i % 3), 0.9);
@@ -213,7 +214,7 @@ function drawFeature(ctx, f, d, hy, seed, pal, t, camH) {
       for (let i = -3; i <= 3; i++) {
         const h = (3 + hash(i, 4, seed) * 6) * k;
         const x = sx + i * 1.6 * k;
-        for (let y = 0; y < h; y++) rect(ctx, mix([180, 200, 240], [120, 140, 200], y / h), x - (1 - y / h) * 0.6 * k, sy - y, Math.max(1, (1 - y / h) * 1.2 * k), 1);
+        for (let y = 0, q = 1 / GRAIN; y < h; y += q) rect(ctx, mix([180, 200, 240], [120, 140, 200], y / h), x - (1 - y / h) * 0.6 * k, sy - y, Math.max(q, (1 - y / h) * 1.2 * k), q);
         px(ctx, [255, 255, 255], x, sy - h, 0.5 + 0.5 * Math.sin(t * 2 + i));
       }
       break;

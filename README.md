@@ -113,7 +113,9 @@ the ship at that moment.
 you are and that it's saved, and offers **Resume**, **Help**, **Controls**,
 **Options**, **Graphics** and **Fullscreen** (it says whether it's on; pick it again to
 leave). The game is held still under the pause screen and every screen opened from it (Controls, Options,
-Graphics): the flight doesn't go on behind them. Where a browser won't go fullscreen from a controller's button (a phone,
+Graphics): the flight doesn't go on behind them, and the picture behind is drawn a few frames and then kept, not drawn
+again every frame (it is drawn afresh when a graphics setting, the window's size or the render scale changes); the
+same behind the galaxy map, which all but covers it (`src/render/hold.js`). Where a browser won't go fullscreen from a controller's button (a phone,
 say), it asks for a tap or a key, and goes fullscreen on that; on a phone that
 can't at all (an iPhone), it says to add the page to the home screen instead.
 (**Watch the wanderer**, the cameras of the ship's own voyage, is kept but off,
@@ -138,12 +140,24 @@ processor (no WebGL): the settings choose how many pixels it draws and what's do
 (`src/render/graphics.js`, the effects in `src/render/post.js`). The screen sits at the left with the game drawn on
 behind it, uncovered, so a change shows as you make it. Up and Down pick a row; Left and Right (A/D, the D-pad), Enter
 or a click change it (a right-click steps back). The foot of the screen says what the picked row does, the top corner
-how long a frame takes to draw. It's all kept in the browser (the render scale and the film look under the keys they
+how long a frame takes to draw (with the settings as they are: the frames the picture behind was last drawn in). It's
+as tall as the screen lets it be; where the rows don't all fit (the UI at its largest), it shows as many as do and
+scrolls with the picked row, a bar down its right side showing where you are (the mouse wheel scrolls it, a click on
+the bar a page). It's all kept in the browser (the render scale and the film look under the keys they
 always had, so a choice made before still holds).
+
+Every setting holds for the whole 3D view, walking as well as flying: what's seen through the windows (the flight's
+own picture, at the render scale and with its fog, light shafts, shadows and ground detail), the ship's own hull seen
+from inside (drawn as fine as the rest of the view; it used to keep the picture's own 320×180 pixels), the room
+round you, and over all of it the anti-aliasing, the bloom, the palette and the rest. On the voyage's own walk
+(`?wanderer`), the sky and the ground outside, drawn as pixel art, are drawn at the render scale too, their pixels the
+finer ones. What's outside is drawn only when some of it shows: in a room with no window in view (engineering, the bridge
+facing aft), the flight's picture isn't drawn at all, for the same pixels on screen.
 
 - **Preset**: LOW, MEDIUM, HIGH or ULTRA set the nine rows under it together; it reads **CUSTOM** when they match
   none (as they do to start: the picture as it always was, 1× with shadows and ground detail). The rows below the
-  line (upscaling, sharpening, motion blur, film look, frame rate) are matters of taste the presets leave alone.
+  line (upscaling, sharpening, motion blur, film look, palette, dither, frame rate) are matters of taste the presets
+  leave alone.
 
   | | LOW | MEDIUM | HIGH | ULTRA |
   |---|---|---|---|---|
@@ -191,6 +205,17 @@ always had, so a choice made before still holds).
 - **Motion blur**: the last frames laid over each new one, fading (LOW, HIGH), so what moves across the screen
   leaves a short trail; at a cut to another place or view the trail starts afresh. The HUD stays sharp.
 - **Film look**: below.
+- **Palette**: the 3D picture in fewer colors, each pixel the nearest of them: 256 COLORS (8 reds, 8 greens, 4
+  blues) or 64 COLORS (4 of each), 16 COLORS of the game's own (the dark of space and its blues, the hulls' grays,
+  rust, copper and amber, the panels' green, a teal and a red), 4 GRAYS, or AMBER or GREEN, eight shades each of an
+  old monochrome monitor's. OFF to start; the HUD and the panels keep their own colors over it.
+- **Dither**: the shades between two of the palette's colors made of a fixed pattern of both, ORDERED 2X2 or the
+  finer ORDERED 4X4 (Bayer's). The pattern goes by the picture's own pixels, so a still view's stands still and only
+  what moves changes; a shade within a tenth of a step of one of the colors is that color, so the black of space stays
+  black. With the palette OFF it's a light one: 32 levels a channel, seen only in the smoothest shading (a sky's
+  gradient, a world's limb). The palette and the dither take 0.3 ms a frame at 1×, about 1 ms at 2× and 2-3 ms at 3×,
+  and a read-back of the picture when no other effect needs one: in all, under a millisecond a frame at 1× and 1.5 to
+  3.5 ms at 2× (headless Chromium, 1280×720).
 - **Frame rate**: at most 30 or 60 frames a second, or DISPLAY, as many as the screen shows. A cap saves power and
   steadies a slow machine; the screen's own rate is measured and shown.
 - **Not in a browser** (the screen's last row says so): DLSS, XeSS and FSR 2 and later need the graphics card
@@ -1219,7 +1244,8 @@ The ship's cameras keep their 16:9.
 320×180), 1.5× (480×270), 2× (640×360) or 3× (960×540), or AUTO, which picks
 the scale as the frames allow. More pixels across the same view make edges,
 far ships and thin lines sharper, at the cost of speed (2× is four times the
-pixels to draw). Flying and walking alike; the HUD and the panels are drawn
+pixels to draw). Flying and walking alike, the ship's hull and everything
+outside the windows with it; the HUD and the panels are drawn
 on their own layer as before. With the film look on, the picture keeps all
 its pixels above 2× too (it used to be put together at half the screen's
 size).

@@ -84,6 +84,7 @@ import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probe
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
 import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
+import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
 import { say } from '../aliens/speech.js';
 import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
@@ -481,7 +482,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return v;
   }
   // the graphics settings (src/render/graphics.js): the preset, each setting, a row on what a browser can't do, back
-  let gfxSel = 0, gfxBoxes = [];
+  // (gfxTop: the first row in view, when they don't all fit and the list scrolls)
+  let gfxSel = 0, gfxTop = 0, gfxBoxes = [];
+  /** The GRAPHICS list moved d rows (the wheel, a click on its bar), the picked row kept in view. */
+  function graphicsScroll(d) {
+    const N = GRAPHICS_ROWS.length, fit = gfxBoxes.fit || N;
+    gfxTop = Math.max(0, Math.min(N - fit, gfxTop + d));
+    gfxSel = Math.max(gfxTop, Math.min(gfxTop + fit - 1, gfxSel));
+  }
   function graphicsKey(k) {
     const N = GRAPHICS_ROWS.length, id = GRAPHICS_ROWS[gfxSel];
     if (k === 'ArrowUp') gfxSel = (gfxSel + N - 1) % N;
@@ -502,6 +510,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (rs === 'auto') { rows.renderScale.value = `AUTO ${gfxLive.scale}X`; rows.renderScale.note = `AUTO: AS SHARP AS KEEPS THE FRAMES COMING, 1X TO 3X (NOW ${gfxLive.scale}X, ${px(gfxLive.scale)})`; }
     else rows.renderScale.note = rs > 1 ? `${rs}X: ${px(rs)}, ${rs * rs}X THE PIXELS TO DRAW: SHARPER, SLOWER` : 'THE GAME\'S OWN 320X180 PIXELS. MORE ARE SHARPER, AND SLOWER';
     if (hz && gfxLive.ms < 900 / hz) rows.fpsCap.note = `AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS (THIS ONE ${hz} HZ)`;
+    if (gfx('dither') && gfx('palette') === 'off') rows.dither.note = 'NO PALETTE: A LIGHT DITHER, 32 SHADES A CHANNEL, SEEN IN SMOOTH SHADING';
     rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
     rows.back = { label: 'BACK', value: null, note: null };
     return rows;
@@ -4814,14 +4823,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (document.body.classList.contains('panel-up') !== !!panel) document.body.classList.toggle('panel-up', !!panel);
     }
     if (PAUSED.includes(flying)) {
-      // the game held still behind the pause screen
+      // the game held still behind the pause screen: drawn a few frames, then kept (src/render/hold.js), drawn again
+      // only once a setting, the window or the scale changes
       const here = walk.here, aboard = walk.place === 'ship';
       here.view.prompts = [];
-      here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
+      if (drawBehind(m.hold)) here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       const sc = session.scene;
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
       if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, values: optionValues(), versionNote: commitInfo.note, size: uiSize(), shown: uiSizeShown(), buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
-      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, rows: graphicsRows(), ms: gfxLive.ms }), 0); return; }
+      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
       return;
@@ -4838,22 +4848,26 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const c = session && flying && session[flying];
     if (!c) { flying = null; return; }
     const view = session.views[flying];
+    // (the galaxy map all but covers the view: what's behind it drawn a few frames and then kept, as under the pause)
+    const draw = !(panel && panel.kind === 'galaxy') || drawBehind(m.hold);
     let cam;
     if (flying === 'ship' && view === 'bridge' && bridge && survey()) {
       // at the helm: the bridge around you, the system through the canopy
       seatWalker();
       walk.view.prompts = [];
-      walk.view.render(ctx, { ...m, outside, hull: hooks.hull(), noHud: true }, walker);
+      if (draw) walk.view.render(ctx, { ...m, outside, hull: hooks.hull(), noHud: true }, walker);
       const s = W(c), toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
       const R = walk.view.raster;
       cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
     } else {
       cam = camera(c, view);
-      const rear = c.kind === 'rover' && view !== 'chase' ? rearView(c) : null;
-      spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
-      if (c.kind === 'suit') visor(ctx);
-      else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
-      else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
+      const rear = c.kind === 'rover' && view !== 'chase' && draw ? rearView(c) : null;
+      if (draw) {
+        spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
+        if (c.kind === 'suit') visor(ctx);
+        else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
+        else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
+      }
     }
     session.cam = cam;
     // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's), in the upper half (the help gives way)
@@ -5201,6 +5215,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'pause' || flying === 'options' || flying === 'graphics') {
       const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
       const boxes = flying === 'pause' ? pauseBoxes : flying === 'graphics' ? gfxBoxes : optionBoxes;
+      // (the GRAPHICS list's scroll bar: a click above its thumb a page up, below it a page down)
+      const bar = flying === 'graphics' && gfxBoxes.bar;
+      if (bar && x >= bar[0] && x < bar[0] + bar[2] && y >= bar[1] && y < bar[1] + bar[3]) { sound.play('ui'); graphicsScroll((y < gfxBoxes.thumb[0] ? -1 : y >= gfxBoxes.thumb[1] ? 1 : 0) * gfxBoxes.fit); return; }
       const i = boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
       if (i >= 0) sound.play('ui');
       if (i >= 0 && flying === 'pause') { pauseSel = i; pauseKey('Enter'); }
@@ -5299,6 +5316,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
   });
   canvas.addEventListener('wheel', (e) => {
+    // the GRAPHICS screen's list, when it doesn't all fit: a row a notch
+    if (flying === 'graphics') { e.preventDefault(); if (e.deltaY) graphicsScroll(e.deltaY > 0 ? 1 : -1); return; }
     if (flying && panel && panel.kind === 'map') {
       // the system map: in toward the world under the pointer (or the pick), and back out
       e.preventDefault();

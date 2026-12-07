@@ -17,7 +17,7 @@ const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be give
 import { PARLEY } from '../aliens/tongue.js';
 import { drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
-import { backdrop, PX } from '../render/ui.js';
+import { backdrop, PX, PY, UH } from '../render/ui.js';
 import { shipSize } from './shiptypes.js';
 import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
@@ -1125,29 +1125,50 @@ export function drawOptions(ctx, o) {
  * The GRAPHICS screen's rows, in order: the preset first; the settings it sets; then the ones that are a matter of
  * taste (a line between); a row on what a browser can't do; and back. The ids are graphics.js's (src/render/graphics.js).
  */
-export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'fpsCap', 'browser', 'back'];
+export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'palette', 'dither', 'fpsCap', 'browser', 'back'];
 
 /**
  * The graphics settings, at the left (no backdrop: the game is drawn on behind, so a change shows as it's made): each
- * row and its value, the picked one's note at the foot (two lines at most), a frame's time in the corner. o: { sel,
- * rows: { id: { label, value, note } }, ms }. Returns each row's box, in GRAPHICS_ROWS' order.
+ * row and its value, the picked one's note at the foot (two lines at most), a frame's time in the corner. As tall as
+ * the UI layer lets it be; when the rows don't all fit, a window on them that scrolls, the picked row always in it, a
+ * bar down the right showing where it is. o: { sel, rows: { id: { label, value, note } }, ms, top (the first row
+ * wanted in view) }. Returns each row's box, in GRAPHICS_ROWS' order (one out of view an empty box at the window's
+ * edge), and on the list: top (the first row in view), fit (how many are), bar (the scroll bar's track, or null) and
+ * thumb (its thumb's top and bottom).
  */
 export function drawGraphics(ctx, o) {
-  const ROW = 8, w = 184, h = 22 + GRAPHICS_ROWS.length * ROW + 16, x = 4 - PX, y = Math.max(0, Math.round((H - h) / 2)); // (at the screen's own left edge)
+  const ROW = 8, N = GRAPHICS_ROWS.length, w = 184, x = 4 - PX; // (at the screen's own left edge)
+  // (the layer's height, the panel's window placed in it at PY: as many rows as fit, above the header and the notes)
+  const room = Math.max(H, UH), fit = Math.max(3, Math.min(N, Math.floor((room - 38) / ROW))), h = 38 + fit * ROW;
+  const y = Math.max(-PY, Math.round((room - h) / 2) - PY);
+  const sel = Math.max(0, Math.min(N - 1, o.sel || 0));
+  let top = Math.max(0, Math.min(N - fit, o.top || 0));
+  if (sel < top) top = sel; else if (sel >= top + fit) top = sel - fit + 1;
   panel(ctx, x, y, w, h, 0.94);
   text(ctx, 'GRAPHICS', x + 8, y + 6, GREEN);
   if (o.ms) { const s = `${o.ms.toFixed(1)} MS A FRAME`; text(ctx, s, x + w - 8 - textWidth(s), y + 6, DIM); }
+  const y0 = y + 18, scroll = fit < N, rw = w - (scroll ? 12 : 8);
   const boxes = GRAPHICS_ROWS.map((id, i) => {
-    const r = o.rows[id] || { label: id.toUpperCase() }, yy = y + 18 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW], on = i === o.sel;
+    const r = o.rows[id] || { label: id.toUpperCase() }, k = i - top;
+    if (k < 0 || k >= fit) { const b = [x + 4, k < 0 ? y0 - 2 : y0 - 2 + fit * ROW, rw, 0]; b.id = id; return b; } // (out of view)
+    const yy = y0 + k * ROW, box = [x + 4, yy - 2, rw, ROW], on = i === sel;
     box.id = id;
     // a faint line under the preset, and between the settings it sets and the rest
-    if (id === 'renderScale' || id === 'upscale' || id === 'browser') rect(ctx, DIM, x + 6, yy - 2, w - 12, 1, 0.3);
+    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'browser')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
     text(ctx, r.label, x + 10, yy, on ? WHITE : id === 'browser' ? DIM : GREEN);
-    if (r.value != null) { const s = String(r.value); text(ctx, s, x + w - 10 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); }
+    if (r.value != null) { const s = String(r.value); text(ctx, s, x + 4 + rw - 6 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); }
     return box;
   });
-  const row = o.rows[GRAPHICS_ROWS[o.sel]];
+  boxes.top = top; boxes.fit = fit; boxes.bar = null;
+  if (scroll) {
+    // the scroll bar: its track the window's height, the thumb the share of the rows in view, where they are
+    const tx = x + w - 6, ty = y0 - 2, th = fit * ROW, t0 = ty + Math.round((top / N) * th), t1 = ty + Math.round(((top + fit) / N) * th);
+    rect(ctx, DIM, tx, ty, 2, th, 0.35);
+    rect(ctx, GREEN, tx, t0, 2, Math.max(2, t1 - t0), 0.9);
+    boxes.bar = [tx - 2, ty, 6, th]; boxes.thumb = [t0, t1];
+  }
+  const row = o.rows[GRAPHICS_ROWS[sel]];
   wrap(row && row.note ? row.note : sep('LEFT/RIGHT CHANGE  ESC BACK'), Math.floor((w - 14) / 4)).slice(0, 2).forEach((l, i) => text(ctx, l, x + 8, y + h - 15 + i * 7, DIM));
   return boxes;
 }

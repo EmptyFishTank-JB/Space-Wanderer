@@ -1,6 +1,6 @@
 // Celestial painting: starfield, stars, planets (textured spheres with
 // terminators, atmospheres, clouds and rings), hyperspace, the void.
-import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text } from './gfx.js';
+import { W, H, hex, mix, mul, css, rect, px, glow, hash, strHash, fbm3, noise3, clamp01, line, text, GRAIN } from './gfx.js';
 import { registerSkyPick } from './picks.js';
 import { lookOf, lookKey, lookCraters, lookAir } from './looks.js';
 
@@ -200,10 +200,13 @@ export function drawStar(ctx, x, y, angR, star, t, glareK = 1) {
     px(ctx, c, x - 1, y, 0.7); px(ctx, c, x + 1, y, 0.7); px(ctx, c, x, y - 1, 0.7); px(ctx, c, x, y + 1, 0.7);
     return;
   }
-  // limb-darkened, granulated disc
+  // limb-darkened, granulated disc: painted in the canvas's own pixels, where the canvas's scaled and moved (a render
+  // scale's: each of them a pixel of the disc), so it lands where the rest of the scene does
   const R = Math.min(r, 900);
-  const x0 = Math.max(0, Math.floor(x - R)), x1 = Math.min(W - 1, Math.ceil(x + R));
-  const y0 = Math.max(0, Math.floor(y - R)), y1 = Math.min(H - 1, Math.ceil(y + R));
+  const T = ctx.getTransform ? ctx.getTransform() : null, ks = T ? T.a : 1, ox = T ? T.e : 0, oy = T ? T.f : 0;
+  const cw = ctx.canvas ? ctx.canvas.width : W, ch = ctx.canvas ? ctx.canvas.height : H;
+  const x0 = Math.max(0, Math.floor(ox + (x - R) * ks)), x1 = Math.min(Math.min(cw, Math.round(ox + W * ks)) - 1, Math.ceil(ox + (x + R) * ks));
+  const y0 = Math.max(0, Math.floor(oy + (y - R) * ks)), y1 = Math.min(Math.min(ch, Math.round(oy + H * ks)) - 1, Math.ceil(oy + (y + R) * ks));
   if (x1 < x0 || y1 < y0) return;
   const img = ctx.getImageData(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
   const d = img.data;
@@ -220,7 +223,7 @@ export function drawStar(ctx, x, y, angR, star, t, glareK = 1) {
   const soot = star.variant === 'C'; // carbon stars: dark sooty patches drifting over the disc
   for (let j = y0; j <= y1; j++) {
     for (let i = x0; i <= x1; i++) {
-      const dx = (i - x) / R, dy = (j - y) / R;
+      const dx = ((i - ox) / ks - x) / R, dy = ((j - oy) / ks - y) / R;
       const q = dx * dx + dy * dy;
       if (q > 1) continue;
       const mu = Math.sqrt(1 - q);
@@ -237,7 +240,7 @@ export function drawStar(ctx, x, y, angR, star, t, glareK = 1) {
       d[o] = Math.min(255, col[0] * k + (cool ? 0 : 20)); d[o + 1] = Math.min(255, col[1] * k + (cool ? 0 : 10)); d[o + 2] = Math.min(255, col[2] * k); d[o + 3] = 255;
     }
   }
-  ctx.putImageData(img, x0, y0);
+  ctx.putImageData(img, x0, y0); // (putImageData: in the canvas's pixels, whatever its transform)
   const flareC = mix(c, [255, 120, 60], 0.5); // prominences take the star's own color
   if (star.variant === 'WR') wolfRayetShells(ctx, x, y, R, t);
   if (R > 30) {
@@ -245,7 +248,7 @@ export function drawStar(ctx, x, y, angR, star, t, glareK = 1) {
     for (let k = 0; k < 14; k++) {
       const a = hash(k, 1, 61) * Math.PI * 2 + t * 0.01;
       const hgt = (0.03 + 0.06 * hash(k, 2, 61)) * R * (0.7 + 0.3 * Math.sin(t * 0.3 + k));
-      for (let h = 0; h < hgt; h += 1) {
+      for (let h = 0; h < hgt; h += 1 / GRAIN) {
         const rr = R + h;
         const aa = a + Math.sin(h / hgt * Math.PI) * 0.02;
         px(ctx, flareC, x + Math.cos(aa) * rr, y + Math.sin(aa) * rr, 0.5 * (1 - h / hgt));
@@ -475,21 +478,23 @@ export function drawBody(ctx, x, y, r, b, light, sysSeed, t) {
   const bx0 = Math.max(0, Math.floor(x - ext)), bx1 = Math.min(W - 1, Math.ceil(x + ext));
   const by0 = Math.max(0, Math.floor(y - ext)), by1 = Math.min(H - 1, Math.ceil(y + ext));
   if (bx1 < bx0 || by1 < by0) return;
-  const spinKey = Math.floor(t / 20);
-  const key = `${sysSeed}:${b.id}:${Math.round(x)}:${Math.round(y)}:${Math.round(r * 2)}:${light.map((v) => Math.round(v * 40)).join(',')}:${spinKey}`;
+  const spinKey = Math.floor(t / 20), g = GRAIN; // (painted in the grain's pixels: a render scale's, finer)
+  const key = `${sysSeed}:${b.id}:${Math.round(x)}:${Math.round(y)}:${Math.round(r * 2)}:${light.map((v) => Math.round(v * 40)).join(',')}:${spinKey}:${g}`;
   let cached = planetCanvasCache.get(b.id);
+  const bw = bx1 - bx0 + 1, bh = by1 - by0 + 1;
   if (!cached || cached.key !== key) {
-    const cw = bx1 - bx0 + 1, ch = by1 - by0 + 1;
+    const cw = Math.round(bw * g), ch = Math.round(bh * g);
     const cv = (cached && cached.canvas.width === cw && cached.canvas.height === ch) ? cached.canvas : makeCanvas(cw, ch);
     const cctx = cv.getContext('2d');
     const img = cctx.createImageData(cw, ch);
-    paintBody(img.data, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring);
+    paintBody(img.data, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring, g);
     cctx.putImageData(img, 0, 0);
     cached = { key, canvas: cv };
     planetCanvasCache.set(b.id, cached);
     if (planetCanvasCache.size > 24) planetCanvasCache.delete(planetCanvasCache.keys().next().value);
   }
-  ctx.drawImage(cached.canvas, bx0, by0);
+  if (g === 1) ctx.drawImage(cached.canvas, bx0, by0);
+  else ctx.drawImage(cached.canvas, bx0, by0, bw, bh);
 }
 
 function makeCanvas(w, h) {
@@ -516,7 +521,7 @@ function sampleCloud(data, u, v) {
   return (data[j0 * TEX_W + i0] * (1 - fu) + data[j0 * TEX_W + i1] * fu) * (1 - fv) + (data[j1 * TEX_W + i0] * (1 - fu) + data[j1 * TEX_W + i1] * fu) * fv;
 }
 
-function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring) {
+function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring, g = 1) {
   const tex = texture(b, sysSeed);
   const spin = (t / 600) % (Math.PI * 2) + hash(strHash(b.id), 9) * 6;
   const cloudSpin = spin * 1.35;
@@ -528,9 +533,9 @@ function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring) {
   const Lx = lx / ll, Ly = ly / ll, Lz = lz / ll;
   const cosT = Math.cos(ring ? ring.tilt : 0), sinT = Math.sin(ring ? ring.tilt : 0);
   for (let j = 0; j < ch; j++) {
-    const sy = by0 + j;
+    const sy = by0 + j / g;
     for (let i = 0; i < cw; i++) {
-      const sx = bx0 + i;
+      const sx = bx0 + i / g;
       const dx = (sx - x) / r, dy = (sy - y) / r;
       const q = dx * dx + dy * dy;
       const o = (j * cw + i) * 4;
@@ -543,7 +548,7 @@ function paintBody(d, cw, ch, bx0, by0, x, y, r, b, light, sysSeed, t, ring) {
         const v = -dx * sinT + dy * cosT;
         const rr = Math.sqrt(u * u + (v / ring.flat) * (v / ring.flat));
         if (rr > ring.inner && rr < ring.outer) {
-          ringA = ringProfile(ring, rr, 1 / r);
+          ringA = ringProfile(ring, rr, 1 / (r * g));
           ringFront = v > 0;
           ringC = mul(ring.tint, 0.55 + 0.6 * clamp01(Lz * 0.5 + 0.6));
         }
@@ -767,7 +772,7 @@ export function drawStation(ctx, x, y, r, o, t) {
 /** Inside a station's hangar: walls, gantries, pad lights, another ship on a far pad. */
 export function drawHangar(ctx, view, t, yaw = 0) {
   const off = Math.round(((yaw % (Math.PI * 2)) / (Math.PI * 2)) * W * 2);
-  for (let y = 0; y < H; y++) { const k = y / H; rect(ctx, mix([34, 38, 46], [58, 62, 70], k), 0, y, W, 1); }
+  for (let y = 0, q = 1 / GRAIN; y < H; y += q) { const k = y / H; rect(ctx, mix([34, 38, 46], [58, 62, 70], k), 0, y, W, q); }
   // wall ribs and gantries
   for (let i = -2; i < 12; i++) { const x = ((i * 48 - off) % (W + 96) + W + 96) % (W + 96) - 48; rect(ctx, [26, 28, 34], x, 0, 6, H); rect(ctx, [72, 76, 86], x + 6, 0, 1, H); }
   for (const yy of [26, 58]) rect(ctx, [44, 48, 56], 0, yy, W, 4);
