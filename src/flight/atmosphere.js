@@ -45,10 +45,121 @@ export function weatherOf(body) {
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x));
 const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
+// ───────── the cloud layers ─────────
+/** km: Mavis 1102's scale height (how far up its pressure falls by e), the yardstick the layers are drawn to. */
+const MAVIS_H = (GAS_R * 165) / 20.98;
+const bandsCache = new Map();
+/**
+ * A giant's cloud layers, each a band of cloud with a height to it (km over the 1-bar level), thickest at its middle
+ * and thinning above and below, the bands overlapping where they meet: the high haze, the main deck, the trough's haze
+ * under it, the lower deck, and the murk below them all thickening into the dark. Each { mid, up, down (how far it
+ * reaches above and below its middle), p (its shape: 2 a soft swell, 4 a deck with a body to it), sigma (how thick at
+ * its middle: its extinction, per km; 3.9 over it is how far you see in it) }; the deep's { top, scale, sigma } (its
+ * thickness growing e-fold every `scale` km down from `top`); `top` the highest the air's drawn. Mavis 1102's as here;
+ * any other giant's scaled by its own scale height against Mavis 1102's, so each layer sits at about the same pressure
+ * on every giant, and by its weather's hazeK (a hazier sky: Saturn's, the ice giants'). k: the scale.
+ */
+export function cloudBands(W, g) {
+  const key = `${W.id}:${W.referenceTempK}:${g}`;
+  let B = bandsCache.get(key);
+  if (B) return B;
+  const k = Math.max(0.5, Math.min(2.2, (GAS_R * W.referenceTempK) / Math.max(1, g) / MAVIS_H)), hz = W.hazeK ?? 1;
+  B = {
+    k,
+    haze: { mid: 38 * k, up: 4.5 * k, down: 4 * k, p: 2, sigma: 0.022 * hz },
+    deck: { mid: -5 * k, up: 8 * k, down: 11 * k, p: 4, sigma: 4 * (W.deckK ?? 1) },
+    trough: { mid: -22 * k, up: 10 * k, down: 9 * k, p: 2, sigma: 0.11 * Math.sqrt(hz) },
+    low: { mid: -31 * k, up: 5.5 * k, down: 6 * k, p: 4, sigma: 4.5 },
+    deep: { top: -37 * k, scale: 45 * k, sigma: 0.25 },
+    top: 78 * k,
+  };
+  if (bandsCache.size > 32) bandsCache.delete(bandsCache.keys().next().value);
+  bandsCache.set(key, B);
+  return B;
+}
+/** How much of a band there is at a height (km): 1 at its middle, falling away above and below. */
+export function bandShape(b, h) {
+  const u = (h - b.mid) / (h > b.mid ? b.up : b.down), u2 = u * u;
+  return Math.exp(-(b.p === 4 ? u2 * u2 : u2));
+}
+/** How fast a band's thickness changes with height there, 0..1 (1 where it falls off fastest): its top and its base. */
+export function bandEdge(b, h) {
+  const u = Math.abs((h - b.mid) / (h > b.mid ? b.up : b.down)), u2 = u * u;
+  return b.p === 4 ? (4 * u2 * u * Math.exp(-u2 * u2)) / 1.523 : (2 * u * Math.exp(-u2)) / 0.858;
+}
+/** The deep murk's thickness (per km) at a height: none above its top, growing e-fold every `scale` km below. */
+export const deepSigma = (d, h) => (d.sigma * Math.exp((d.top - h) / d.scale)) / (1 + Math.exp((h - d.top) / 2));
+/**
+ * The layers at a height (km), as the weather has them: { deck, low, haze, trough } (how much of each, 0..1), inCloud
+ * (how much of the height is in one), layer (the shear where layers meet, 0..1: the decks' tops and bases, a little at
+ * the haze's), envelope (where the winds live: round the deck).
+ */
+export function layersAt(B, h) {
+  const deck = bandShape(B.deck, h), low = bandShape(B.low, h), haze = bandShape(B.haze, h), trough = bandShape(B.trough, h);
+  return {
+    deck, low, haze, trough,
+    inCloud: Math.max(deck, low, 0.6 * trough, 0.4 * haze),
+    layer: clamp(Math.max(bandEdge(B.deck, h), 0.9 * bandEdge(B.low, h), 0.35 * bandEdge(B.haze, h)), 0, 1),
+    envelope: Math.exp(-(((h - 5) / 40) ** 2)),
+  };
+}
+/** The turbulence from its parts: the shear between layers, the winds' own (jets' edges, storms) where they blow. */
+export const turbMix = (layer, horiz, envelope, inCloud) => clamp(0.8 * layer + horiz * envelope * (0.3 + 0.7 * inCloud), 0, 1);
+
+const shearCache = new WeakMap();
+/** The most the east wind changes with latitude anywhere on a world (m/s a radian): its fastest band edge. */
+function shearMax(W) {
+  let m = shearCache.get(W);
+  if (m) return m;
+  m = 1e-6;
+  for (let i = 0; i <= 2000; i++) m = Math.max(m, Math.abs(jets(W, (i / 2000 - 0.5) * Math.PI, 0, 0).shear));
+  shearCache.set(W, m);
+  return m;
+}
+/** The jets at a latitude: band (how far into one, 0..1), east (m/s), shear (how fast east changes with latitude). */
+function jets(W, lat, lon, mt) {
+  let band = 0, east = 0, shear = 0;
+  for (const j of W.jets) {
+    const off = 0.018 * Math.sin(2 * lon - mt * 0.00003), x = (lat - j.latitude - off) / j.width, core = Math.exp(-x * x);
+    band = Math.max(band, core);
+    east += j.eastMS * core;
+    shear += (j.eastMS * -2 * x * core) / j.width;
+  }
+  return { band, east, shear };
+}
+/** The storm at a place: storm (0..1, its middle 1), dx and dy (from its eye, in its widths), wall (0..1: round the eye, where its winds blow hardest). */
+function stormAt(W, lat, lon, mt) {
+  const S = W.storm, slon = S.longitude + S.driftRadS * mt;
+  const dx = (wrap(lon - slon) * Math.cos(lat)) / (S.width * 1.5), dy = (lat - S.latitude) / S.width, r2 = dx * dx + dy * dy, storm = Math.exp(-r2);
+  return { storm, dx, dy, wall: (Math.sqrt(r2) * storm) / 0.4289 }; // (the wind round it r e^-r², fastest at r = 0.71)
+}
+/**
+ * The turbulence where the winds shear, the same field the flight's buffeting and the clouds' churning come from:
+ * strongest where layers meet (the decks' tops and bases), along the jets' edges (where the east wind changes fastest
+ * with latitude: the bands' edges) and in a storm (round its eye most); calm in a jet's middle, inside a deck's body and
+ * in the clear air between. Pure. { turb (0..1), shear (the jets', 0..1), storm (the storm's, 0..1), layer (0..1) }.
+ */
+export function turbulenceAt(W, g, lat, lon, altKm, mt) {
+  const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt);
+  return turbulenceOf(W, g, J, S, altKm);
+}
+function turbulenceOf(W, g, J, S, altKm) {
+  const L = layersAt(cloudBands(W, g), altKm);
+  const shear = clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm = clamp(0.3 * S.storm + 0.9 * S.wall, 0, 1);
+  return { turb: turbMix(L.layer, horizTurb(shear, storm), L.envelope, L.inCloud), shear, storm, layer: L.layer };
+}
+/** The winds' own share of the turbulence, from the jets' shear and the storm's (each 0..1). */
+export const horizTurb = (shear, storm) => 0.75 * shear + storm;
+/** The jets' shear and the storm's turbulence at a place (the parts of turbulenceAt that don't change with height). */
+export function windShear(W, lat, lon, mt) {
+  const J = jets(W, lat, lon, mt), S = stormAt(W, lat, lon, mt);
+  return { shear: clamp(Math.abs(J.shear) / shearMax(W), 0, 1), storm: clamp(0.3 * S.storm + 0.9 * S.wall, 0, 1), wall: S.wall, stormK: S.storm, band: J.band };
+}
+
 /**
  * The air at a latitude and longitude (rad, the world's own) and a height (km over the 1-bar level), at mission time
  * mt (s), on a world pulling g (m/s²): { pressurePa, temperatureK, density (kg/m³), band, storm, clouds (0..1),
- * windENU ([east, north, up] m/s, the turning frame's) }.
+ * windENU ([east, north, up] m/s, the turning frame's), turb (the turbulence, 0..1: turbulenceAt) }.
  */
 export function sampleAir(W, g, lat, lon, altKm, mt) {
   altKm = Math.max(-DEEP_KM, altKm);
@@ -57,18 +168,12 @@ export function sampleAir(W, g, lat, lon, altKm, mt) {
   const pressurePa = h >= 0 ? PA_PER_BAR * Math.exp((-g * h) / (GAS_R * T0)) : PA_PER_BAR * (temperatureK / T0) ** (GAS_CP / GAS_R);
   const density = pressurePa / (GAS_R * temperatureK);
   const envelope = Math.exp(-(((altKm - 5) / 40) ** 2)); // (the weather lives round the cloud deck)
-  let band = 0, east = 0;
-  for (const j of W.jets) {
-    const off = 0.018 * Math.sin(2 * lon - mt * 0.00003), core = Math.exp(-(((lat - j.latitude - off) / j.width) ** 2));
-    band = Math.max(band, core);
-    east += j.eastMS * core;
-  }
-  const S = W.storm, slon = S.longitude + S.driftRadS * mt;
-  const dx = (wrap(lon - slon) * Math.cos(lat)) / (S.width * 1.5), dy = (lat - S.latitude) / S.width, storm = Math.exp(-(dx * dx + dy * dy));
+  const J = jets(W, lat, lon, mt), { band, east } = J;
+  const St = stormAt(W, lat, lon, mt), S = W.storm, { dx, dy, storm } = St;
   // (round the storm's eye: anticlockwise seen from above for a positive windMS, clockwise for a negative)
   const windENU = [(east - S.windMS * dy * storm) * envelope, S.windMS * dx * storm * envelope, 12 * storm * Math.sin(3 * dx) * envelope];
   const clouds = clamp((0.12 + 0.44 * band + 0.8 * storm) * envelope, 0, 1);
-  return { pressurePa, temperatureK, density, band, storm, clouds, windENU };
+  return { pressurePa, temperatureK, density, band, storm, clouds, windENU, turb: turbulenceOf(W, g, J, St, altKm).turb };
 }
 
 /**

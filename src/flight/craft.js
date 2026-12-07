@@ -810,14 +810,21 @@ function stationContact(scene, c, prev) {
  * (c.air.skim, used by the scooping above next step). The deepest the model goes is a floor. Leaves c.air for the HUD.
  */
 export const RATED_BAR = 8, BALLISTIC = 1500;
+/**
+ * How hard a giant's air shakes a craft (0..0.6), from the air where it is (atmosphere.js airAt) and the dynamic
+ * pressure (Pa): the storm's eddies in its clouds, the turbulence where the winds shear (the same field the clouds are
+ * drawn churning by: rough even drifting with the wind, rougher the faster through it), and the air rushing past.
+ */
+export const buffetOf = (a, qPa) => Math.min(0.6, a.storm * a.clouds * 0.6 + (a.turb || 0) * (0.22 + Math.min(0.3, qPa / 40000)) + qPa / 50000);
 function airStep(scene, c, dt, body) {
   const a = airAt(body, c.p, scene.mt || 0);
   if (a.altKm > 400) return;
   const S = c.spec, bar = a.pressurePa / PA_PER_BAR, rated = c.ratedBar ?? S.ratedBar ?? RATED_BAR; // (the ship's own, as outfitted: applyShip)
   const d = airDrag(c.v, a.wind, a.density, S.ballistic ?? BALLISTIC, dt);
   c.v = d.velocity;
-  // buffeting: the storm's eddies and the air rushing past, a small shove each way that the stick has to hold
-  const buffet = Math.min(0.6, a.storm * a.clouds * 0.6 + d.qPa / 50000);
+  // buffeting: the storm's eddies, the rough air where the winds shear and the air rushing past, a small shove each way
+  // that the stick has to hold
+  const buffet = buffetOf(a, d.qPa);
   if (buffet > 0.02) {
     c.shake = Math.max(c.shake, buffet);
     const t = scene.t || 0, w = (k) => Math.sin(t * (5.3 + k) + k * 2.1) * Math.sin(t * (2.9 + k * 0.7) + k);
