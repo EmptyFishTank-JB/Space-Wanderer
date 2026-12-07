@@ -112,7 +112,8 @@ function exhaustsOf(m) {
   exCache.set(mesh, ex);
   return ex;
 }
-const atmoOf = (b) => (b.kind === 'star' ? 0 : lookAir(b.b) ?? (ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0)));
+/** How much air a world has, for its glow and its haze (0 for none): its look's own, else its kind's (render-post.js's haze too). */
+export const atmoOf = (b) => (b.kind === 'star' ? 0 : lookAir(b.b) ?? (ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0)));
 /** How deep a world's air is (km). */
 // ───────── a water world's swells ─────────
 /** Wave trains: wavelength (m), height (m, half the crest-to-trough), heading (rad). Longer swells run faster. */
@@ -246,7 +247,7 @@ function stormFlashes(b, t) {
 /** How near a giant's cloud tops (km) its cloud layers are drawn in place of its painted sphere. */
 export const CLOUD_KM = 600;
 /** A giant you're near enough to that its clouds are drawn as layers to fly among. */
-const inClouds = (b, cam) => b.kind !== 'star' && !solid(b) && v3.len(v3.sub(cam.p, b.c)) - b.R < CLOUD_KM;
+export const inClouds = (b, cam) => b.kind !== 'star' && !solid(b) && v3.len(v3.sub(cam.p, b.c)) - b.R < CLOUD_KM;
 export const airDepth = (b) => Math.min(320, Math.max(40, b.R * 0.02)) * (b.atmosphere === 'thin' ? 0.6 : 1);
 const rimColor = (b) => rimOf(b.b);
 /** A world's sky from inside its air (and the haze over its ground): its look's own, or its limb's color. */
@@ -629,10 +630,7 @@ export class SpaceRenderer {
     // a storm's lightning, now and then, lighting the cloud round you
     // a storm's lightning near you: a flash now and then (more often deeper in the storm), lighting the cloud round you,
     // and the bolt itself where it struck
-    const tick = Math.floor((o.t || 0) * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
-    const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
-    if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, o.t || 0); }
-    const flashI = this.stepBolts(o.t || 0); // (the bolts growing, striking and flickering: how much they light the cloud)
+    const flashI = this.storm(b, o, here, alt); // (the bolts growing, striking and flickering: how much they light the cloud)
     const flow = flowOf(b), q4 = [0, 0, 0, 0];
     const tex3 = (n) => {
       // the painting's color at a body-fixed direction, its clouds on the move as from orbit
@@ -750,6 +748,32 @@ export class SpaceRenderer {
     const rx = (W - rw) * h(4), ry = crawl ? H * (0.05 + 0.4 * h(5)) : -H * 0.05;
     this.bolts.push({ st, rx, ry, cw: rw / st.w, ch: rh / st.h, doneAt: null, snd: { ...snd, spanKm: crawl ? 6 + 9 * h(8) : 3 + 5 * h(8) } });
   }
+  /**
+   * A storm's lightning round you, rolled each eighth of a second: a strike now and then, more often the deeper in the
+   * storm (here: the air sampled where you are, alt: km over the cloud tops), and the bolts grown. How much they light
+   * the cloud now. giantClouds runs it as it draws; stormTick when nothing's drawn.
+   */
+  storm(b, o, here, alt) {
+    const t = o.t || 0, tick = Math.floor(t * 8), stormy = Math.max(here.storm, here.clouds * 0.35);
+    const strike = stormy > 0.15 && alt < 80 && hash(tick, 17, b.seed % 1000) < 0.05 * stormy;
+    if (strike && this.boltTick !== tick) { this.boltTick = tick; this.spawnBolt(tick, b.seed, t); }
+    return this.stepBolts(t);
+  }
+  /**
+   * The storm going on with nothing drawn (walking where no window shows, a kept picture behind the galaxy map): its
+   * strikes rolled and its bolts grown as render would, so the thunder still comes through the hull. o: { scene, cam, t }.
+   */
+  stormTick(o) {
+    const { cam, scene } = o;
+    for (const b of scene.bodies) {
+      if (!inClouds(b, cam)) continue;
+      const O = v3.sub(cam.p, b.c), dist = v3.len(O), alt = dist - b.R, up = v3.mul(O, 1 / dist);
+      const [e1, e2, ax] = b.basis, T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax;
+      const ub = [v3.dot(up, T0), v3.dot(up, T1), v3.dot(up, T2)];
+      const here = sampleAir(weatherOf(b), b.g || 24, Math.asin(Math.max(-1, Math.min(1, ub[2]))), Math.atan2(ub[1], ub[0]), alt, o.t || 0);
+      this.storm(b, o, here, alt);
+    }
+  }
   /** Grow the bolts a little, each frame (their leaders stepping out), and how much they light the cloud now. */
   stepBolts(t) {
     let flash = 0;
@@ -813,7 +837,13 @@ export class SpaceRenderer {
       prad = (FOCAL * ext) / Math.sqrt(cz * cz - ext * ext);
       const stretch = 1 + (ocr * ocr + ocu * ocu) / (cz * cz);
       const pr = prad * stretch + 2;
-      x0 = Math.max(0, Math.floor(sx - pr)); x1 = Math.min(W - 1, Math.ceil(sx + pr)); y0 = Math.max(0, Math.floor(sy - pr)); y1 = Math.min(H - 1, Math.ceil(sy + pr));
+      // (and out to where it really reaches: off to the side of the view it's drawn wider than that, the far side most,
+      // so the box takes in every pixel whose ray passes within ext of its middle too, between the planes through the
+      // eye that touch it)
+      const e2 = cz * cz - ext * ext, reach = (c) => { const q = ext * Math.sqrt(c * c + e2); return [(c * cz - q) / e2, (c * cz + q) / e2]; };
+      const [xa, xb] = reach(-ocr), [ya, yb] = reach(-ocu);
+      x0 = Math.max(0, Math.min(Math.floor(sx - pr), Math.floor(W / 2 + FOCAL * xa - 0.5) - 1)); x1 = Math.min(W - 1, Math.max(Math.ceil(sx + pr), Math.ceil(W / 2 + FOCAL * xb - 0.5) + 1));
+      y0 = Math.max(0, Math.min(Math.floor(sy - pr), Math.floor(H / 2 - FOCAL * yb - 0.5) - 1)); y1 = Math.min(H - 1, Math.max(Math.ceil(sy + pr), Math.ceil(H / 2 - FOCAL * ya - 0.5) + 1));
       if (x0 > x1 || y0 > y1) return;
       const pr0 = (FOCAL * rad) / Math.sqrt(cz * cz - rad * rad);
       if (pr0 < 1.2 && !ring) return this.speck(b, o, sx, sy, pr0, cz);
@@ -909,8 +939,8 @@ export class SpaceRenderer {
                   cr *= 1 + dk; cg *= 1 + dk; cb *= 1 + dk;
                 }
                 if (tex.clouds) {
-                  let cu = fu + cloudOff; cu %= TEX_W;
-                  const ca = tex.clouds[j0 * TEX_W + (cu | 0)] / 255;
+                  let cu = Math.floor(fu + cloudOff) % TEX_W; if (cu < 0) cu += TEX_W; // (in the row, a world turning backward too)
+                  const ca = tex.clouds[j0 * TEX_W + cu] / 255;
                   if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                 }
                 const lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
@@ -1242,7 +1272,9 @@ export class SpaceRenderer {
       }
     }
     this.stats.groundTris = tris;
-    if (near.alt < 3) this.detail(body, eyeB, Lb, pal, o, near.alt, tex);
+    // (close detail by the height over the ground under the eye: over high ground the sphere is kilometers further down)
+    const overG = Math.max(0, near.alt - relief(body, nb));
+    if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
   }
 

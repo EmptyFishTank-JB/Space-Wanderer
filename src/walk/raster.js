@@ -47,6 +47,16 @@ export class Raster {
     this.cx = this.w >> 1; this.cy = this.h >> 1;
   }
 
+  /**
+   * Whether anything shows through the frame: a pixel nothing has been drawn on (alpha 0), where glass, a window or a
+   * door open to space was left out, or a hole in a texture. Stops at the first.
+   */
+  seeThrough() {
+    const c = this.color;
+    for (let k = 0, n = c.length; k < n; k++) if (c[k] < 0x1000000) return true;
+    return false;
+  }
+
   /** Move the camera without clearing the frame: the same eye seen from another object's own frame. */
   look(at, f, r, u) { this.at = at; this.f = f; this.r = r; this.u = u; }
 

@@ -13,8 +13,9 @@ import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
 import { drawPicture, filmLook } from './film.js';
-import { gfx, autoScale, live as gfxLive } from './graphics.js';
-import { bloomPass, fxaaPass, sharpenPass } from './post.js';
+import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
+import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
+import { PictureHold } from './hold.js';
 import { picks } from './picks.js';
 import { pad, BTN } from '../ui/gamepad.js';
 
@@ -131,15 +132,17 @@ export class TerrariumRenderer {
   }
   /**
    * The picture's own effects, on the finished picture (src/render/post.js): bloom, FXAA, sharpening, read back from
-   * its canvas, worked on, and put back. s: the render scale (so they reach as far at any).
+   * its canvas, worked on, and put back; then, with q (quantOf: the palette and the dither), the picture in its colors,
+   * in its own pixels. s: the render scale (so they reach as far at any). only: q alone (after the motion blur).
    */
-  picturePasses(pic, s) {
-    const bloom = gfx('bloom'), fxaa = gfx('aa') === 'fxaa', sharp = gfx('sharpen');
-    if (!bloom && !fxaa && !sharp) return;
+  picturePasses(pic, s, q = null, only = false) {
+    const bloom = !only && gfx('bloom'), fxaa = !only && gfx('aa') === 'fxaa', sharp = !only && gfx('sharpen');
+    if (!bloom && !fxaa && !sharp && !q) return;
     const x = pic.getContext('2d'), w = pic.width, h = pic.height, img = x.getImageData(0, 0, w, h), S = (this.postScratch ||= {});
     if (bloom) bloomPass(img.data, w, h, bloom === 1 ? { k: 0.7, threshold: 205, passes: 2, scale: s } : { k: 1.1, threshold: 180, passes: 3, scale: s }, S);
     if (fxaa) fxaaPass(img.data, w, h, S);
     if (sharp) sharpenPass(img.data, w, h, { k: 0.6 }, S);
+    if (q) quantizePass(img.data, w, h, q, S);
     x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(img, 0, 0); x.restore();
   }
   /**
@@ -197,11 +200,19 @@ export class TerrariumRenderer {
     // or AUTO's pick; with SSAA drawn twice as fine again (at most 4X) and averaged down to it after
     // (never finer than the screen has pixels for: a picture bigger than the canvas only costs, and scaling it down
     // unevenly makes it worse)
-    const cap = Math.max(1, this.canvas.width / W), set = gfx('renderScale'), rs = Math.min(set === 'auto' ? this.autoPick() : set, cap), ss = gfx('aa') === 'ssaa' ? Math.min(4, rs * 2, Math.max(rs, cap)) : rs;
-    const hi = ss > 1 && this.walk && this.walk.on && this.pilot && this.pilot.session;
+    // (AUTO doesn't move while a picture's held: the frames it would go by aren't being drawn)
+    const cap = Math.max(1, this.canvas.width / W), set = gfx('renderScale'), rs = Math.min(set === 'auto' ? (this.holding ? gfxLive.scale : this.autoPick()) : set, cap), ss = gfx('aa') === 'ssaa' ? Math.min(4, rs * 2, Math.max(rs, cap)) : rs;
+    // (walking with no flight under way, the voyage's own, the same: the interior, the hull and what's outside it at the scale)
+    const hi = ss > 1 && this.walk && this.walk.on;
+    // the palette and the dither, on the 3D (walking or flying: the cameras' own pictures are left as they are)
+    const quant = this.walk && this.walk.on ? quantOf() : null;
     // (read back for the picture's own effects: kept in memory then, not on the graphics card)
-    const cpu = !!(gfx('bloom') || gfx('aa') === 'fxaa' || gfx('sharpen'));
+    const cpu = !!(gfx('bloom') || gfx('aa') === 'fxaa' || gfx('sharpen') || quant);
     let g = this.fbx, fb = this.fb;
+    // a picture held still (behind the pause screen and the screens off it, the galaxy map): the scene draws its 3D a
+    // few frames and then leaves it undrawn, the kept picture shown instead, until a setting, the window or the scale
+    // changes (src/render/hold.js)
+    const hold = (this.hold ||= new PictureHold()).begin(() => `${W}|${rs}|${ss}|${this.canvas.width}x${this.canvas.height}|${JSON.stringify(gfxAll())}`);
     if (hi) {
       const p = this.pic('hi', Math.round(W * ss), Math.round(H * ss), cpu && ss === rs);
       g = p.ctx; fb = p.canvas;
@@ -210,7 +221,7 @@ export class TerrariumRenderer {
     }
     if (this.walk && this.walk.on) {
       // walking the ship: first person, in place of the cameras
-      this.walk.frame(g, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer() });
+      this.walk.frame(g, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer(), hold });
       this.uiDrawn = true;
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: 'WALK', feedDef: this.walk.feedDef(), pos, tracker: this.tracker, view, t: now, dt });
     } else {
@@ -218,18 +229,32 @@ export class TerrariumRenderer {
       renderFeed(this.fbx, feed, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt }, this.director);
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: feed, feedDef: this.director.feedDef(feed), pos, tracker: this.tracker, view, t: now, dt });
     }
-    // SSAA: the picture drawn twice as fine, averaged down to the render scale
-    if (hi && ss > rs) {
-      const out = rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx };
-      out.ctx.save(); out.ctx.setTransform(1, 0, 0, 1, 0, 0);
-      out.ctx.imageSmoothingEnabled = true; out.ctx.imageSmoothingQuality = 'high';
-      out.ctx.drawImage(fb, 0, 0, out.canvas.width, out.canvas.height);
-      out.ctx.restore();
-      fb = out.canvas;
+    const held = this.hold.end(hold);
+    this.holding = held !== 'none';
+    if (held === 'use' && this.heldPic) fb = this.heldPic; // (the kept picture: nothing drawn under it, nothing to do to it)
+    else {
+      // SSAA: the picture drawn twice as fine, averaged down to the render scale
+      if (hi && ss > rs) {
+        const out = rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx };
+        out.ctx.save(); out.ctx.setTransform(1, 0, 0, 1, 0, 0);
+        out.ctx.imageSmoothingEnabled = true; out.ctx.imageSmoothingQuality = 'high';
+        out.ctx.drawImage(fb, 0, 0, out.canvas.width, out.canvas.height);
+        out.ctx.restore();
+        fb = out.canvas;
+      }
+      // the picture's own effects (bloom, FXAA, sharpening), then the motion blur's trail, then the palette over it all
+      // (in one read-back with the effects when there's no trail)
+      const mb = !!gfx('motionBlur');
+      this.picturePasses(fb, hi ? rs : 1, mb ? null : quant);
+      this.motionBlur(fb, dt);
+      if (mb && quant) this.picturePasses(fb, 1, quant, true);
+      if (held === 'keep') {
+        // kept, for the frames to come: a copy of it as it goes on screen
+        const p = this.pic('held', fb.width, fb.height), x = p.ctx;
+        x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.globalCompositeOperation = 'copy'; x.drawImage(fb, 0, 0); x.restore();
+        this.heldPic = p.canvas;
+      } else this.heldPic = null;
     }
-    // the picture's own effects (bloom, FXAA, sharpening), then the motion blur's trail
-    this.picturePasses(fb, hi ? rs : 1);
-    this.motionBlur(fb, dt);
     const fade = this.walk && this.walk.on ? 0 : this.director.fadeAmount(now);
     if (fade > 0) rect(this.fbx, [0, 0, 0], 0, 0, W, H, fade);
     // the frames-a-second counter (the options): averaged over the last half second, small at the top middle, in the
@@ -252,8 +277,10 @@ export class TerrariumRenderer {
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
     this.uiDrawn = false;
     // how long a frame takes to draw (averaged): for AUTO's scale and the GRAPHICS screen
+    // (while a picture's held, the frames it was drawn in: what a frame costs with the settings as they are)
     const took = performance.now() - nowMs0;
-    this.msAvg = this.msAvg ? this.msAvg * 0.9 + took * 0.1 : took;
-    gfxLive.ms = this.msAvg;
+    this.hold.took(took);
+    if (this.holding) gfxLive.ms = this.hold.drawnMs() ?? gfxLive.ms;
+    else { this.msAvg = this.msAvg ? this.msAvg * 0.9 + took * 0.1 : took; gfxLive.ms = this.msAvg; }
   }
 }

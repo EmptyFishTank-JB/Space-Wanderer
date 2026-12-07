@@ -4,8 +4,8 @@
 // pods, antennas and gear as the design, in the right place. Flat-shaded
 // triangles into the 320×180 framebuffer with a depth buffer; the sky (or the
 // ground) drawn behind it shows wherever there is no ship.
-import { W, H, mix, mul, css } from './gfx.js';
-import { FOCAL } from './celestial.js';
+import { W as W0, H as H0, mix, mul, css } from './gfx.js';
+import { FOCAL as FOCAL0 } from './celestial.js';
 import { hullParts, station, profile, partY, moduleExtent, windowQuads, insideHull } from '../ship3d/geometry.js';
 
 let MODEL = null;
@@ -167,8 +167,8 @@ function buildModel(ship) {
 }
 
 // ───────── the raster ─────────
-let zbuf = new Float32Array(W * H);
-let idbuf = new Int32Array(W * H);
+let zbuf = new Float32Array(W0 * H0);
+let idbuf = new Int32Array(W0 * H0);
 let img = null, layer = null;
 const NEAR = 0.3;
 const LIGHT = (() => { const l = [0.35, -0.45, 0.82]; const n = Math.hypot(...l); return l.map((v) => v / n); })();
@@ -182,15 +182,18 @@ export function camAngles(cam) {
 /**
  * Draw the ship from camera `cam` (a ship3d camera: { at, look }) over what is
  * already on ctx. o: { heat, wear, drive, shut, lit, gearDown, roverOut, roverX,
- * beacon, landed }. Returns the visible parts' screen boxes for selection.
+ * beacon, landed, scale }. Returns the visible parts' screen boxes for selection
+ * (in the picture's own pixels). scale: the render scale, so many of the canvas's
+ * pixels to one of the picture's (walking: drawn as fine as the rest of the view).
  */
 export function renderShip(ctx, cam, o = {}) {
   const M = MODEL;
   if (!M) return [];
-  if (!img || img.width !== W) { img = new ImageData(W, H); layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }); }
+  const s = o.scale > 0 ? o.scale : 1, W = Math.round(W0 * s), H = Math.round(H0 * s), FOCAL = FOCAL0 * s;
+  if (!img || img.width !== W || img.height !== H) { img = new ImageData(W, H); layer = typeof OffscreenCanvas !== 'undefined' ? new OffscreenCanvas(W, H) : Object.assign(document.createElement('canvas'), { width: W, height: H }); }
   const px = img.data;
   px.fill(0);
-  if (zbuf.length !== W * H) { zbuf = new Float32Array(W * H); idbuf = new Int32Array(W * H); } // (the picture's width changed)
+  if (zbuf.length !== W * H) { zbuf = new Float32Array(W * H); idbuf = new Int32Array(W * H); } // (the picture's width changed, or the scale)
   zbuf.fill(Infinity);
   idbuf.fill(-1);
   // camera basis: forward along look, right to starboard, up
@@ -296,8 +299,10 @@ export function renderShip(ctx, cam, o = {}) {
   // compose over the sky
   const lc = layer.getContext('2d');
   lc.putImageData(img, 0, 0);
-  ctx.drawImage(layer, 0, 0);
-  // where each part landed on screen, for selection
+  // (at a render scale, in the canvas's own pixels: drawn untransformed)
+  if (s !== 1) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.drawImage(layer, 0, 0); ctx.restore(); } else ctx.drawImage(layer, 0, 0);
+  if (o.walk) return []; // (seen from inside, walking: nothing to pick)
+  // where each part landed on screen, for selection (in the picture's pixels)
   for (let k = 0; k < W * H; k++) {
     const i = idbuf[k];
     if (i < 0) continue;
@@ -305,7 +310,7 @@ export function renderShip(ctx, cam, o = {}) {
     p.n++;
     if (x < p.x0) p.x0 = x; if (x > p.x1) p.x1 = x; if (y < p.y0) p.y0 = y; if (y > p.y1) p.y1 = y;
   }
-  return partList.filter((p) => p.x1 >= p.x0 && p.n > 6).map((p) => ({ id: p.id, x: p.x0, y: p.y0, w: p.x1 - p.x0 + 1, h: p.y1 - p.y0 + 1, part: M.parts[p.id] || { name: p.id === 'rover' ? 'Surface rover' : 'Rover bay platform', kind: 'module' } }));
+  return partList.filter((p) => p.x1 >= p.x0 && p.n > 6 * s * s).map((p) => ({ id: p.id, x: p.x0 / s, y: p.y0 / s, w: (p.x1 - p.x0 + 1) / s, h: (p.y1 - p.y0 + 1) / s, part: M.parts[p.id] || { name: p.id === 'rover' ? 'Surface rover' : 'Rover bay platform', kind: 'module' } }));
 }
 
 export { css };

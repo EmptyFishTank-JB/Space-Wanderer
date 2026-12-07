@@ -27,6 +27,8 @@ export const GFX = [
   { id: 'sharpen', label: 'SHARPENING', values: [false, true], names: ['OFF', 'ON'], note: 'EDGES AND DETAIL CRISPER, AFTER THE ANTI-ALIASING' },
   { id: 'motionBlur', label: 'MOTION BLUR', values: [0, 1, 2], names: ['OFF', 'LOW', 'HIGH'], note: 'A TRAIL BEHIND WHAT MOVES ACROSS THE SCREEN' },
   { id: 'film', label: 'FILM LOOK', values: FILM_LOOKS, names: FILM_NAMES, note: 'GRAIN, COLOR FRINGES AT THE EDGES, DARK CORNERS' },
+  { id: 'palette', label: 'PALETTE', values: ['off', 'c256', 'c64', 'c16', 'gray', 'amber', 'green'], names: ['OFF', '256 COLORS', '64 COLORS', '16 COLORS', '4 GRAYS', 'AMBER', 'GREEN'], note: 'THE 3D IN FEWER COLORS: A 256 OR 64 CUBE, 16 OF ITS OWN, 4 GRAYS, AMBER, GREEN' },
+  { id: 'dither', label: 'DITHER', values: [0, 2, 4], names: ['OFF', 'ORDERED 2X2', 'ORDERED 4X4'], note: 'THE SHADES BETWEEN TWO COLORS MADE OF A FIXED PATTERN OF BOTH. FINER: 4X4' },
   { id: 'fpsCap', label: 'FRAME RATE', values: [30, 60, 0], names: ['30', '60', 'DISPLAY'], note: 'AT MOST 30 OR 60 FRAMES A SECOND, OR AS MANY AS THE SCREEN SHOWS' },
 ];
 const BY_ID = Object.fromEntries(GFX.map((r) => [r.id, r]));
@@ -36,7 +38,7 @@ export const NOT_HERE = 'DLSS, XESS, FSR 2+, RAY TRACING, LIVE GLOBAL ILLUMINATI
 
 /**
  * The presets: the costly settings, set together. They leave the matters of taste alone (the upscaling, the frame
- * rate, sharpening, motion blur, the film look).
+ * rate, sharpening, motion blur, the film look, the palette and the dither: off to start, under any preset).
  */
 export const PRESETS = {
   LOW: { renderScale: 1, aa: 'off', bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: false, detail: 'low', dof: false },
@@ -47,7 +49,7 @@ export const PRESETS = {
 export const PRESET_NAMES = Object.keys(PRESETS);
 
 /** A new player's settings: the picture as it always was (the render scale and film look from their own keys). */
-const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', sharpen: false, dof: false, motionBlur: 0 };
+const DEFAULTS = { aa: 'off', upscale: 'pixel', fpsCap: 0, bloom: 0, fog: 'faces', shafts: false, ao: false, shadows: true, detail: 'high', sharpen: false, dof: false, motionBlur: 0, palette: 'off', dither: 0 };
 let held = { ...DEFAULTS }, auto = false;
 try {
   const s = JSON.parse((globalThis.localStorage && globalThis.localStorage.getItem(KEY)) || 'null');
@@ -84,6 +86,15 @@ export function stepGfx(id, d) {
 }
 /** A value's name on screen. */
 export const gfxName = (id, v = gfx(id)) => { const r = BY_ID[id], i = r.values.indexOf(v); return i >= 0 ? r.names[i] : String(v).toUpperCase(); };
+
+/**
+ * What the PALETTE and DITHER rows ask of the picture (src/render/post.js quantizePass): { palette, dither }, or null
+ * for the picture as drawn. A dither with no palette is a light one: 32 levels a channel (the palette 'light').
+ */
+export function quantOf(s = gfxAll()) {
+  if (s.palette && s.palette !== 'off') return { palette: s.palette, dither: s.dither || 0 };
+  return s.dither ? { palette: 'light', dither: s.dither } : null;
+}
 
 /** Set every setting a preset has. */
 export function applyPreset(name) {

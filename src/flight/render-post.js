@@ -3,12 +3,9 @@
 // the depth effects (src/render/post.js) run over the frame before it goes on the canvas: the air's haze over the
 // ships and ports in it, light shafts round the star, and the chase camera's depth of field. Without o.post (the
 // rover's rear view, say) it draws exactly as SpaceRenderer does. Kept apart from render.js, which stays the drawing.
-import { SpaceRenderer } from './render.js';
-import { ATMO } from '../render/celestial.js';
+import { SpaceRenderer, atmoOf } from './render.js';
 import { v3 } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
-
-const atmoOf = (b) => ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0);
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
