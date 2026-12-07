@@ -817,7 +817,8 @@ is quick in Mavis 1102's hydrogen and helium air (about 900 m/s, near three time
 from the flash and that's roughly the distance in km. The air takes the high notes first: a near bolt cracks before
 it rumbles, a far one only rumbles. Heard through the hull, duller.
 
-Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what it is, and target it.
+Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what it is, target it, or zoom into it
+for its own view, the aerostat turning over the giant's clouds.
 
 **Mavis 1102's fauna** (`src/flight/fauna.js`; each kind's shape under `src/flight/fauna/`, from its sheet in
 `docs/concepts/fauna/`) lives in its air, each kind at its own depth:
@@ -937,9 +938,12 @@ port, `Enter` opens its services:
 
 With a controller, the system map and a world's close-up have a cursor: a small round sight moved with the left
 stick (the right stick moves the chart, or turns the world). Brought over a world, a moon, a station or a
-settlement, it picks it, splitting and bending into the four corner brackets round it. To plot a course there, hold
-A: a ring fills round the pick as on the galaxy map, and held its second, the course is set (on what's targeted
-already, the hold clears it). The keyboard holds Enter the same way.
+settlement, it picks it, splitting and bending into the four corner brackets round it. In a world's close-up it
+never picks the world itself, only what's round it: over the ball, or over nothing, it stays a plain ring and the
+panel goes back to the world's facts (LB and RB still step to the world). A pick the view frames and follows (below)
+carries the cursor with it, so it stays on it until the stick moves it off. To plot a course there, hold A: a ring
+fills round the pick as on the galaxy map, and held its second, the course is set (on what's targeted already, the
+hold clears it; on nothing, nothing). The keyboard holds Enter the same way.
 
 That record is kept in the browser between flights. The navigation list (`1`)
 has everything worth flying to, nearest first. The system map (`2`) is a chart of
@@ -996,14 +1000,47 @@ draws a ringed world with its rings too, seen from a little above. The panel bes
 about it, its mass, radius, gravity, temperature, atmosphere, volcanism, what
 it orbits, its year and its distance, its day, its tilt, rings, landfall, its
 moons, and its signals once the scanner has resolved it. A selector floats
-over the pick: `Q` `E` (LB, RB) step it from the world to its settlements,
-its station and its moons, or click one (again to target it); one round the
-far side turns the world to bring it round. The panel then says what the pick
-is, `Enter` targets it, `B` bookmarks it, and `Space` on a moon zooms to that
-moon. Whatever passes in front of the world (an orbit, the equator, a moon, a
-name) is drawn in front of it, and behind it what's behind. `+` `-` (the
-wheel, the triggers) zoom; `Esc` (B) goes back to the whole system. Orbit lines
-(`O`) trace each world's path, and the station's, in the view itself.
+over the pick: `Q` `E` (LB, RB) step it from the world to its settlements, an
+aerostat in its air, its stations and its moons, or click one (again to target
+it); one round the far side turns the world to bring it round. A click picks
+only what's round the world, the nearest within reach, never the world itself (a
+click on the ball, or on nothing, leaves the pick as it is); stepping brings the
+world back. A pick round the world is framed: the view's middle glides from the
+world's onto it and comes in a step (half again as close, the world still in the
+picture where it fits), and from then on follows it, so it stays put on the
+screen as the world turns (by hand, or slowly when left alone) and as it goes
+round its orbit. The world picked again, or the pick gone round the far side,
+and the view eases back to the world in the middle. The panel then says what the
+pick is, `Enter` targets it and `B` bookmarks it. Whatever passes in front of the
+world (an orbit, the equator, a moon, a name) is drawn in front of it, and
+behind it what's behind. Orbit lines (`O`) trace each world's path, and the
+station's, in the view itself.
+
+`+` `-`, the wheel and the triggers zoom, in toward the pick. Zoomed all the way
+in, once more goes into it (a fresh turn of the wheel or a fresh pull of RT, as
+on the chart; `Space` goes in at any zoom): a moon becomes the world in focus,
+its own moons and ports round it, and a station, an aerostat or a settlement
+opens its own view. The wheel picks what's round the world under the pointer
+first, so it goes into that. The panel's line for a moon or a port says how
+(`SPACE`, or RT all the way with a controller). Zooming out all the way (held, or
+`-` once more), `Esc` or `Backspace` (B) go back one level: a moon's view to its
+planet's, the moon still picked and framed there; a port's view to its world's;
+a world's to the whole system.
+
+A port's own view shows its model in 3D, drawn by the same software rasterizer
+as the shipyard's turning ship and lit from the system's star. A station hangs
+in front of its world (painted behind it as big as it looks from there, or just
+its limb), turning on its axis as it does in flight; an aerostat floats over a
+floor of its giant's clouds, banded along the wind; a settlement's pads, domes
+and mast stand on a patch of its world's ground in the world's own colors, the
+far ground fading into the haze where there's air. Turn it as you turn a world
+(drag, `W` `A` `S` `D` or the arrows, the sticks; left alone it turns slowly)
+and zoom with `+` `-`, the wheel or the triggers. The header names the system,
+the world and the port; the panel says what it is as the world's view does (its
+kind, faction, jobs and distance) and then the world it orbits, floats over or
+stands on, how many pads it has (a station's by size) and its altitude.
+`Enter` (hold A) plots to it and `B` (X) bookmarks it. There's nothing else to
+pick, so the controller's cursor is put away.
 
 The map's first look is kept as its other view: the orrery, the system from
 above on a log scale so the inner and outer worlds fit, with moons, ports,
@@ -1023,8 +1060,8 @@ every view, and so does zooming in past the closest the view comes (the
 wheel, `+`, RT).
 
 On another system's map (from the galaxy map), `Enter` on a world, a
-station or a settlement plots the route to that system, and arriving there
-targets what you picked.
+station, an aerostat or a settlement (in its world's view or its own) plots the
+route to that system, and arriving there targets what you picked.
 
 Other systems are a jump away. The galaxy map (`3`) is in 3D: a grid plane
 through the point the camera turns round, every star on a stem down or up to
@@ -1804,7 +1841,8 @@ src/ships/            hulls built from their own authored parts (the builder, th
   panels.js           the navigation list, the galaxy map and its route settings, the comms and role panels, a port's services
   galview.js          the Milky Way's galaxy map worked out: its camera, zoom tiers, star budget, grid tiers, names (pure)
   galmw.js            the Milky Way's galaxy map drawn: its grid, its stars in the galaxy's picture, its landmarks
-  sysmap.js           the system map: the chart of the star, its worlds and what hangs off each; a world in focus, turned and lit
+  sysmap.js           the system map: the chart of the star, its worlds and what hangs off each; a world in focus, turned and lit,
+                      its pick framed and followed; a port in focus, its model turned over its world, its ground or its clouds
   combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import

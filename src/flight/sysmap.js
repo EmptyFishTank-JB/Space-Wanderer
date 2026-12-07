@@ -26,12 +26,15 @@
 // orreries leave out the small bodies (b.minor) to show the worlds.
 import { rect, text, textWidth, px, line, mix, hex, clamp01, hash, sep, noise3 } from '../render/gfx.js';
 const rectOf = rect; // (rect by another name, where a local rect gathers pixels)
-import { bodyTextureLater, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK, ringProfile, ringTintAt, CLOUD_C } from '../render/celestial.js';
+import { bodyTextureLater, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ringletK, ringProfile, ringTintAt, CLOUD_C, rimOf, airK } from '../render/celestial.js';
 import { lookOf, lookAir } from '../render/looks.js';
 import { backdrop } from '../render/ui.js';
-import { v3, rotate, solid, orbitOffset, orbitAngle, stationById, stationKey, stationsOf } from './world3d.js';
+import { v3, rotate, solid, orbitOffset, orbitAngle, stationById, stationKey, stationsOf, stationFrame, PADS } from './world3d.js';
 import { beltClusters } from './belts.js';
-import { aerostatsOf } from './aerostat.js';
+import { aerostatsOf, AERO_KINDS } from './aerostat.js';
+import { stationMesh, baseMesh } from './models.js';
+import { STATION_TYPES } from './stationtypes.js';
+import { previewMesh } from './preview.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
@@ -230,16 +233,20 @@ const balls = new Map();
 /**
  * Paint a world as a ball r px across its middle, seen from `cam` ({ r, u, f }: world directions, f from the camera
  * toward the world), turned by its own spin, lit from `light` (world, toward the star) over `amb` of ambient.
- * Returns a canvas 2r+1 square, the world centered on it. key: kept and repainted only when it changes.
+ * Returns a canvas 2r+1 square, the world centered on it. key: kept and repainted only when it changes. win: only a
+ * window of that square painted ({ x, y, w, h }, px from its top left, reaching past it as it likes), onto a canvas the
+ * window's size: a ball much bigger than the view costs only what shows.
  */
-export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
-  const id = `${b.id}:${r}`;
+export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null, win = null) {
+  const id = `${b.id}:${r}${win ? ':w' : ''}`, n = 2 * r + 1;
+  const x0 = win ? win.x : 0, y0 = win ? win.y : 0, w = win ? win.w : n, h = win ? win.h : n;
+  const k = key && win ? `${key}|${x0},${y0},${w},${h}` : key;
   const got = balls.get(id);
-  if (got && key && got.key === key) return got.canvas;
-  const n = 2 * r + 1, cv = got && got.canvas.width === n ? got.canvas : makeCanvas(n, n), cx = cv.getContext('2d');
+  if (got && k && got.key === k) return got.canvas;
+  const cv = got && got.canvas.width === w && got.canvas.height === h ? got.canvas : makeCanvas(w, h), cx = cv.getContext('2d');
   // (its texture if it's built; else, while it's built between frames, the ball in its palette's color, painted again
   // next time whatever the key)
-  const img = cx.createImageData(n, n), d = img.data, sim = b.b || b, tex = bodyTextureLater(sim, sysSeed);
+  const img = cx.createImageData(w, h), d = img.data, sim = b.b || b, tex = bodyTextureLater(sim, sysSeed);
   const P0 = tex ? null : typePalette(sim), flat = tex ? null : P0.a || P0.base || P0.ocean || [150, 150, 150];
   const axis = b.axis || [0, 0, 1], basis = b.basis || [[1, 0, 0], [0, 1, 0], axis], spin = b.spin || 0;
   // the camera's directions in the world's own frame (unturned), so each pixel's ground is three dot products away
@@ -251,9 +258,9 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
   const L = lookOf(sim), lk = lookAir(sim), CC = (tex && tex.cloudC) || CLOUD_C;
   const thick = lk != null ? lk > 0.2 : sim.atmosphere === 'thick' || sim.atmosphere === 'giant', rimK = lk != null ? 0.75 * lk : 0.7;
   const rim = L && L.rim ? L.rim : sim.type === 'earth_like' || sim.type === 'water_world' ? [120, 170, 255] : [190, 210, 240];
-  for (let j = 0; j < n; j++) {
+  for (let j = Math.max(0, y0), j1 = Math.min(n, y0 + h); j < j1; j++) {
     const dy = (r - j) / (r + 0.5);
-    for (let i = 0; i < n; i++) {
+    for (let i = Math.max(0, x0), i1 = Math.min(n, x0 + w); i < i1; i++) {
       const dx = (i - r) / (r + 0.5), q = dx * dx + dy * dy;
       if (q > 1) continue;
       const nz = Math.sqrt(1 - q);
@@ -266,12 +273,12 @@ export function paintBall(b, sysSeed, r, cam, light, amb = 0.4, key = null) {
       const lam = Lr * dx + Lu * dy + Lb * nz, sh = amb + (1 - amb) * clamp01(lam * 1.05 + 0.05);
       let o0 = c0 * sh, o1 = c1 * sh, o2 = c2 * sh;
       if (thick) { const k = Math.pow(1 - nz, 3) * rimK; o0 += (rim[0] - o0) * k; o1 += (rim[1] - o1) * k; o2 += (rim[2] - o2) * k; }
-      const o = (j * n + i) * 4;
+      const o = ((j - y0) * w + i - x0) * 4;
       d[o] = o0; d[o + 1] = o1; d[o + 2] = o2; d[o + 3] = q > 0.94 ? 200 : 255;
     }
   }
   cx.putImageData(img, 0, 0);
-  balls.set(id, { key: tex ? key : null, canvas: cv });
+  balls.set(id, { key: tex ? k : null, canvas: cv });
   if (balls.size > 40) balls.delete(balls.keys().next().value);
   return cv;
 }
@@ -283,39 +290,51 @@ const ringsKept = new Map();
  * flight's bands and gaps; the world's shadow laid across them), in its equator's plane, seen by the map's camera (as paintBall).
  * Only the half nearer the camera than the world's middle (front) or the half beyond it. sq(k): how far out k radii
  * are drawn, in radii (the map squeezes distance); its inverse is `unsq`. Returns { canvas, ext }: the canvas is
- * 2 ext + 1 square, the world's middle at its center.
+ * 2 ext + 1 square, the world's middle at its center. win: only a window of that square painted, as paintBall's.
  */
-export function paintRings(b, sysSeed, Rpx, cam, light, sq, unsq, front, key = null) {
+export function paintRings(b, sysSeed, Rpx, cam, light, sq, unsq, front, key = null, win = null) {
   const G = ringGeom(b.b || b, sysSeed), ext = Math.ceil(Rpx * sq(G.outer)) + 1, n = ext * 2 + 1;
-  const id = `${b.id}:${front ? 1 : 0}`, got = ringsKept.get(id);
-  if (got && key && got.key === `${key}:${Rpx}`) return got.out;
-  const cv = got && got.out.canvas.width === n ? got.out.canvas : makeCanvas(n, n), g = cv.getContext('2d');
-  const img = g.createImageData(n, n), d = img.data, ax = b.axis || [0, 0, 1];
+  const x0 = win ? win.x : 0, y0 = win ? win.y : 0, w = win ? win.w : n, h = win ? win.h : n;
+  const kk = `${key}:${Rpx}${win ? `|${x0},${y0},${w},${h}` : ''}`;
+  const id = `${b.id}:${front ? 1 : 0}${win ? ':w' : ''}`, got = ringsKept.get(id);
+  if (got && key && got.key === kk) return got.out;
+  const cv = got && got.out.canvas.width === w && got.out.canvas.height === h ? got.out.canvas : makeCanvas(w, h), g = cv.getContext('2d');
+  const img = g.createImageData(w, h), d = img.data, ax = b.axis || [0, 0, 1];
   // edge on, the sheet is a line: tipped a hair so it still shows
   let fA = v3.dot(cam.f, ax);
   if (Math.abs(fA) < 0.02) fA = fA < 0 ? -0.02 : 0.02;
   const rA = v3.dot(cam.r, ax), uA = v3.dot(cam.u, ax), L = v3.norm(light), lit0 = 0.62 + 0.38 * Math.abs(v3.dot(L, ax)); // (a touch brighter than the flight's: no glare to see it by)
-  const tint = G.tint;
-  for (let j = 0; j < n; j++) {
+  const tint = G.tint, pp = 1 / (Rpx * Math.max(0.1, Math.abs(fA))); // (how many radii a pixel spans there)
+  // (the sheet runs between these as shown, squared, in px from the middle: what's off it is passed over at once)
+  const lo = Math.min(G.inner, sq(G.inner)) * Rpx * 0.999, hi = Math.max(G.outer, sq(G.outer)) * Rpx * 1.001, lo2 = lo * lo, hi2 = hi * hi;
+  const [rx, ry, rz] = cam.r, [ux, uy, uz] = cam.u, [fx, fy, fz] = cam.f, [Lx, Ly, Lz] = L;
+  // (the sheet's opacity and tint out from the middle, a quarter of a pixel apart: each pixel looks its own up)
+  const dk = 1 / (4 * Rpx), N = Math.ceil((G.outer - G.inner) / dk) + 1, raL = new Float32Array(N), tcL = new Float32Array(N * 3);
+  for (let i = 0; i < N; i++) {
+    const k = Math.min(G.outer, G.inner + i * dk), tc = G.bands ? ringTintAt(G, k) : tint;
+    raL[i] = ringProfile(G, k, pp) * 0.9 * ringletK(G, k, pp); tcL[i * 3] = tc[0]; tcL[i * 3 + 1] = tc[1]; tcL[i * 3 + 2] = tc[2];
+  }
+  for (let j = Math.max(0, y0), j1 = Math.min(n, y0 + h); j < j1; j++) {
     const sy = ext - j;
-    for (let i = 0; i < n; i++) {
+    for (let i = Math.max(0, x0), i1 = Math.min(n, x0 + w); i < i1; i++) {
       const sx = i - ext, t = -(sx * rA + sy * uA) / fA;
       if ((t < 0) !== front) continue; // (t along the camera's look: before the middle, it's the near half)
-      const q = v3.add(v3.add(v3.mul(cam.r, sx), v3.mul(cam.u, sy)), v3.mul(cam.f, t)), s = v3.len(q) / Rpx;
-      const k = unsq(s);
+      const qx = rx * sx + ux * sy + fx * t, qy = ry * sx + uy * sy + fy * t, qz = rz * sx + uz * sy + fz * t, q2 = qx * qx + qy * qy + qz * qz;
+      if (q2 <= lo2 || q2 >= hi2) continue;
+      const ql = Math.sqrt(q2), k = unsq(ql / Rpx);
       if (!(k > G.inner && k < G.outer)) continue;
-      const pp = 1 / (Rpx * Math.max(0.1, Math.abs(fA))); // (how many radii a pixel spans there)
-      const ra = ringProfile(G, k, pp) * 0.9 * ringletK(G, k, pp), tc = G.bands ? ringTintAt(G, k) : tint;
+      const li = Math.min(N - 1, Math.round((k - G.inner) / dk)), ra = raL[li];
       // the world's shadow: the point, in radii, on the far side of the world from the star and within its radius of the line
-      const P = v3.mul(q, k / (s * Rpx)), along = v3.dot(P, L);
-      const lit = along < 0 && v3.len(v3.sub(P, v3.mul(L, along))) < 1 ? 0.18 : lit0;
-      const o = (j * n + i) * 4;
-      d[o] = tc[0] * lit; d[o + 1] = tc[1] * lit; d[o + 2] = tc[2] * lit; d[o + 3] = Math.round(255 * ra);
+      const m = k / ql, Px = qx * m, Py = qy * m, Pz = qz * m, along = Px * Lx + Py * Ly + Pz * Lz;
+      const ex = Px - Lx * along, ey = Py - Ly * along, ez = Pz - Lz * along;
+      const lit = along < 0 && ex * ex + ey * ey + ez * ez < 1 ? 0.18 : lit0;
+      const o = ((j - y0) * w + i - x0) * 4;
+      d[o] = tcL[li * 3] * lit; d[o + 1] = tcL[li * 3 + 1] * lit; d[o + 2] = tcL[li * 3 + 2] * lit; d[o + 3] = Math.round(255 * ra);
     }
   }
   g.putImageData(img, 0, 0);
   const out = { canvas: cv, ext };
-  ringsKept.set(id, { key: `${key}:${Rpx}`, out });
+  ringsKept.set(id, { key: kk, out });
   if (ringsKept.size > 12) ringsKept.delete(ringsKept.keys().next().value);
   return out;
 }
@@ -591,16 +610,118 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   return items;
 }
 
+// ───────── a world in focus, what's round it, and the ports' own views ─────────
 /**
- * A world in focus: its ball in the middle, turned as ui.focus has it ({ id, yaw, pitch, zoom, pick }), lit from its
- * star; its axis through the poles, the equator as a ring; round it the orbits of its station and its moons with each
- * where it is now, and the arc of its own orbit; its settlements on the ground where they stand. Whatever passes behind
- * the world is drawn before it and whatever passes in front after it, and the names over all. A selector floats over
- * the pick (the world itself, a settlement, the station, a moon), and the panel says what that is. map as for
- * drawSystemMap, plus charted (resolved, mapped by id). Returns the things that can be picked, in the order they're
- * stepped through: [{ id, kind ('world' | 'settlement' | 'station' | 'moon'), name, at, hidden, dir (world, from the
- * world's middle), item (as the map's items are, for the panels) }]. With ui.focus.seek set and the pick round the far
- * side, ui.focus.seekTo is left with the yaw and pitch that would bring it round.
+ * How the world view frames a pick round the world: its middle glides onto the pick and the zoom comes in FRAME_ZOOM
+ * times, FRAME_RATE a second (1 - e^(-rate × t) of the way). The ball is no bigger than RPX_CAP px across its middle with
+ * the world centered, RPX_FRAMED framed on a pick (where it may run off the view), either times the zoom past 1 (so
+ * zooming in always comes closer), and never past RPX_MAX.
+ */
+export const FRAME_ZOOM = 1.5, FRAME_RATE = 4;
+const RPX_CAP = 70, RPX_FRAMED = 150, RPX_MAX = 360;
+/** How far a world's view or a port's zooms: out to ZOOM_LO, in to ZOOM_HI (all the way in: zooming on goes into the pick). */
+export const ZOOM_LO = 0.6, ZOOM_HI = 3;
+
+/**
+ * The world view's frame, a step on (dt, s): its middle eased toward `aim` (where `id`, the thing it's framed on, is
+ * shown: the world's radii from its middle, a 3-vector; null for the world's own middle) and its zoom toward FRAME_ZOOM
+ * (or 1). What's eased is the middle's offset from the aim, so once there the view follows the aim exactly as it moves,
+ * and a new aim is glided to from wherever the middle is. F: the focus (F.mid, F.off, F.fOn and F.fz are kept on it).
+ * Returns F.
+ */
+export function frameStep(F, id, aim, dt) {
+  const to = aim || [0, 0, 0], on = aim ? id : null, k = 1 - Math.exp(-Math.max(0, dt) * FRAME_RATE);
+  if (!F.mid) F.mid = [0, 0, 0];
+  if (F.fOn !== on || !F.off) { F.off = v3.sub(F.mid, to); F.fOn = on; }
+  F.off = v3.mul(F.off, 1 - k);
+  F.mid = v3.add(to, F.off);
+  const z = F.fz || 1;
+  F.fz = z + ((aim ? FRAME_ZOOM : 1) - z) * k;
+  return F;
+}
+
+/**
+ * What the maps' cursor at (x, y) is over: of `list` (things with at and r), the one it's nearest in proportion to its
+ * size, within its size and 6 px; or null. In a world's view (round true) the world itself is never pointed at, only
+ * what's round it; nor is anything round the far side.
+ */
+export function cursorPick(list, x, y, round = false) {
+  let best = null, bs = Infinity;
+  for (const it of list) {
+    if (!it.at || it.hidden || (round && it.kind === 'world')) continue;
+    const d = Math.hypot(it.at[0] - x, it.at[1] - y), r = (it.r || it.rp || 2) + 6, sc = d / r;
+    if (d < r && sc < bs) { bs = sc; best = it; }
+  }
+  return best;
+}
+
+/**
+ * A port by the id the map and the flight know it by: { kind ('station' | 'aerostat' | 'settlement'), id, name, body
+ * (its world), st | sp | base, pads (how many), type (a station's kind, an aerostat's) }, or null.
+ */
+export function portIn(scene, id) {
+  if (id == null) return null;
+  const st = stationById(scene, id);
+  if (st) return { kind: 'station', id: stationKey(scene, st), name: st.name, body: scene.byId[st.host], st, pads: PADS.length, type: st.type || 'drum' };
+  const sp = String(id).startsWith('spire:') ? aerostatsOf(scene).find((a) => `spire:${a.id}` === id) : null;
+  if (sp) return { kind: 'aerostat', id, name: sp.name, body: sp.body, sp, pads: AERO_KINDS[sp.kind].pads().length, type: sp.kind };
+  const base = scene.bases.find((x) => x.id === id);
+  if (base) return { kind: 'settlement', id, name: base.name, body: scene.byId[base.bodyId], base, pads: (base.pads || []).length };
+  return null;
+}
+
+/**
+ * A world's own view on the map, its focus: { id, yaw, pitch, zoom, idle, pick, back }, turned a little, with `pick`
+ * picked if given (else the world itself). One level up (back) from a moon's is its planet's, the moon picked there;
+ * from a planet's, the whole system (null). Null if there's no such world.
+ */
+export function worldFocus(scene, id, pick = null) {
+  const b = scene.byId[id];
+  if (!b || b.kind === 'star') return null;
+  const up = b.b && b.b.parent && b.b.parent !== 'star' ? scene.byId[b.b.parent] : null;
+  const F = { id, yaw: 0.35, pitch: 0.32, zoom: 1, idle: 0, back: up && up.kind !== 'star' ? worldFocus(scene, up.id, id) : null };
+  if (pick != null) F.pick = pick;
+  return F;
+}
+
+/**
+ * Into a thing round the world in view F (a world's focus): a moon of it becomes the world in focus, turned as F is; a
+ * port of it (a station, an aerostat, a settlement) opens its own view ({ kind: 'port', id, port (its kind), host }).
+ * Back from either is F, the thing picked there. Returns the new focus, or null if there's nothing to go into.
+ */
+export function focusInto(scene, F, id) {
+  if (!F || F.kind === 'port' || id == null || id === F.id) return null;
+  const b = scene.byId[id];
+  if (b) {
+    if (b.kind === 'star' || !b.b || b.b.parent !== F.id) return null;
+    F.pick = id;
+    return { ...worldFocus(scene, id), yaw: F.yaw, pitch: F.pitch, back: F };
+  }
+  const P = portIn(scene, id);
+  if (!P || !P.body || P.body.id !== F.id) return null;
+  F.pick = P.id;
+  // (first seen from its lit side: a station from out between its world and the star's way, so its world is behind it
+  // where it can be; a port on or over a world with the star at the camera's back, a little to one side)
+  const fr = portFrame(scene, P, scene.t || 0), L = v3.norm(v3.mul(fr.c, -1)), V = fr.view;
+  const toward = P.kind === 'station' ? v3.add(V[0], v3.mul(L, 0.9)) : L, yaw = Math.atan2(v3.dot(toward, V[1]), v3.dot(toward, V[0])) + (P.kind === 'station' ? 0.25 : 0.5);
+  return { kind: 'port', id: P.id, port: P.kind, host: P.body.id, pick: P.id, yaw, pitch: P.kind === 'settlement' ? 0.5 : 0.28, zoom: 1, idle: 0, back: F };
+}
+/** One level back from a view: a moon's to its planet's, a port's to its world's, a world's to the whole system (null). */
+export const focusBack = (F) => (F && F.back) || null;
+
+/**
+ * A world in focus: its ball turned as ui.focus has it ({ id, yaw, pitch, zoom, pick }), lit from its star; its axis
+ * through the poles, the equator as a ring; round it the orbits of its station and its moons with each where it is now,
+ * and the arc of its own orbit; its settlements on the ground where they stand. Whatever passes behind the world is
+ * drawn before it and whatever passes in front after it, and the names over all. A selector floats over the pick (the
+ * world itself, a settlement, the station, a moon), and the panel says what that is. A pick round the world is framed:
+ * the view's middle glides from the world's onto it and comes a step closer (frameStep), and follows it as the world
+ * turns and it goes round, so it stays put on the screen; the world picked again (not merely fallen back to, ui.focus.
+ * loose), or the pick round the far side, and the view eases back to the world centered. map as for drawSystemMap, plus
+ * charted (resolved, mapped by id). Returns the things that can be picked, in the order they're stepped through, the
+ * world first: [{ id, kind ('world' | 'settlement' | 'aerostat' | 'station' | 'moon'), name, at, r, hidden, dir (world,
+ * from the world's middle), item (as the map's items are, for the panels) }]. With ui.focus.seek set and the pick round
+ * the far side, ui.focus.seekTo is left with the yaw and pitch that would bring it round.
  */
 /** Your own marker's color on the maps: a pale cyan, apart from the ports' and the settlements'. */
 const YOU_C = [190, 255, 235];
@@ -623,13 +744,42 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const squeeze = (k) => (k <= K0 ? Math.max(1, k) : K0 + 0.55 * Math.log(k / K0));
   const unsq = (v) => (v <= K0 ? v : K0 * Math.exp((v - K0) / 0.55));
   const fit = Math.min(MW / 2 - 8, (H - 40) / 2) / squeeze(far * 1.05);
-  const Rpx = Math.max(8, Math.round(Math.min(70, fit * (F.zoom || 1))));
+  // where each thing round it is (km from the world's middle; k: its distance as shown, in radii, else squeezed from
+  // it), in the order they're stepped through: its settlements, an aerostat in its air, its stations, its moons
+  const ax = b.axis || [0, 0, 1], spinOf = (v) => rotate(v, ax, b.spin || 0);
+  const spots = [
+    ...bases.map((base) => ({ id: base.id, kind: 'settlement', name: base.name, p: v3.mul(spinOf(base.nb), b.R), k: 1, base })),
+    ...aerostatsOf(scene).filter((sp) => sp.body === b).map((sp) => ({ id: `spire:${sp.id}`, kind: 'aerostat', name: sp.name, p: v3.mul(spinOf(v3.norm(sp.P)), b.R + sp.altKm), k: 1, sp })),
+    ...sts.map((st) => ({ id: stationKey(scene, st), kind: 'station', name: st.name, p: st.off, k: null, st })),
+    ...moons.map((m) => ({ id: m.id, kind: 'moon', name: m.name, p: v3.sub(m.c, b.c), k: null, m })),
+  ];
+  // (as shown: radii from the world's middle; round the far side: behind the world's middle and, for what's off the
+  // ground, behind the ball too; that's the same however the view's moved or zoomed)
+  const shown = (s) => { const d = v3.len(s.p) || 1; return v3.mul(s.p, (s.k ?? squeeze(d / b.R)) / d); };
+  const behindAt = (s, q) => v3.dot(q, f) > 0 && (s.k === 1 || Math.hypot(v3.dot(q, r), v3.dot(q, u)) < 1);
+  // the frame: a new pick round the world is framed; the world picked again lets it go, unless the pick only fell back
+  // to it (the cursor off everything: F.loose), when the view stays as it is; round the far side it's let go until it
+  // comes back round
+  if (F.pick !== F.seen) { F.seen = F.pick; if (spots.some((s) => s.id === F.pick)) F.frame = F.pick; else if (!F.loose) F.frame = null; }
+  F.loose = false;
+  const fs = F.frame != null ? spots.find((s) => s.id === F.frame) : null;
+  if (!fs) F.frame = null;
+  const aim = fs && !behindAt(fs, shown(fs)) ? shown(fs) : null, dt = Math.max(0, Math.min(0.1, t - (F.ft ?? t)));
+  F.ft = t;
+  frameStep(F, fs ? fs.id : null, aim, dt);
+  const fz = F.fz || 1, zoom = F.zoom || 1, cap = Math.min(RPX_MAX, (RPX_CAP + (RPX_FRAMED - RPX_CAP) * clamp01((fz - 1) / (FRAME_ZOOM - 1))) * Math.max(1, zoom));
+  const Rpx = Math.max(8, Math.round(Math.min(cap, fit * zoom * fz)));
+  // the world's middle on the screen: the view's middle (F.mid) is at the view's
+  const bx = cx - v3.dot(F.mid, r) * Rpx, by = cy + v3.dot(F.mid, u) * Rpx, bx0 = Math.round(bx), by0 = Math.round(by);
+  // (a ball or a ring sheet e px out from the middle that runs past the view's edge: only the window of it that shows is
+  // painted, the view's size, laid at the view's corner)
+  const VY = 14, VH = H - 32, winOf = (e) => (bx0 - e < 0 || by0 - e < VY || bx0 + e >= MW || by0 + e >= VY + VH ? { x: e - bx0, y: VY - by0 + e, w: MW, h: VH } : null);
   const toScreen = (p, k = null) => {
     // p: world km from the world's middle; k: its distance in radii as shown (else from p)
     const d = v3.len(p) || 1, s = Rpx * (k != null ? k : squeeze(d / b.R)), q = v3.mul(p, s / d);
-    return { x: cx + v3.dot(q, r), y: cy - v3.dot(q, u), z: -v3.dot(q, f) };
+    return { x: bx + v3.dot(q, r), y: by - v3.dot(q, u), z: -v3.dot(q, f) };
   };
-  const hidden = (q) => q.z < 0 && Math.hypot(q.x - cx, q.y - cy) < Rpx + 0.5;
+  const hidden = (q) => q.z < 0 && Math.hypot(q.x - bx, q.y - by) < Rpx + 0.5;
   // the lines round it, each drawn in two halves: the stretches behind the world before it, the rest after
   const rings = [];
   const ringPass = (front) => {
@@ -653,7 +803,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     for (let k = -40; k <= 40; k++) {
       const a = (k / 40) * 0.9, c = v3.add(v3.mul(dir, big), v3.mul(v3.add(v3.mul(dir, -Math.cos(a)), v3.mul(side, Math.sin(a))), big));
       const q = v3.mul(c, Rpx);
-      pts.push({ x: cx + v3.dot(q, r), y: cy - v3.dot(q, u), z: -v3.dot(q, f) });
+      pts.push({ x: bx + v3.dot(q, r), y: by - v3.dot(q, u), z: -v3.dot(q, f) });
     }
     rings.push({ pts, c: [90, 110, 160], a: 0.55, dash: 1 });
     const tip = toScreen(v3.mul(dir, b.R), 2.4);
@@ -661,35 +811,35 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   }
   // the orbits of its moons and its station, in the plane they turn in, each where it is now
   const circle = (rad, z = 0) => Array.from({ length: 73 }, (_, i) => { const a = (i / 72) * Math.PI * 2; return toScreen([Math.cos(a) * rad, Math.sin(a) * rad, z]); });
-  const things = [{ id: b.id, kind: 'world', name: b.name, at: [cx, cy], r: Rpx, hidden: false, dir: null, item: { id: b.id, name: b.name, b, kind: b.kind === 'moon' ? 'moon' : 'planet' } }];
+  const things = [{ id: b.id, kind: 'world', name: b.name, at: [bx, by], r: Rpx, hidden: false, dir: null, item: { id: b.id, name: b.name, b, kind: b.kind === 'moon' ? 'moon' : 'planet' } }];
   const behind = [], front = [];
-  for (const base of bases) {
-    const n = rotate(base.nb, b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R), 1);
-    things.push({ id: base.id, kind: 'settlement', name: base.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: base.id, name: base.name, port: true, base: true, kind: 'settlement' } });
-  }
-  // an aerostat high in its air (Sagan Spire, over Mavis 1102), over the clouds where it holds station
-  for (const sp of aerostatsOf(scene)) {
-    if (sp.body !== b) continue;
-    const n = rotate(v3.norm(sp.P), b.axis || [0, 0, 1], b.spin || 0), q = toScreen(v3.mul(n, b.R + sp.altKm), 1);
-    things.push({ id: `spire:${sp.id}`, kind: 'aerostat', name: sp.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: { id: `spire:${sp.id}`, name: sp.name, kind: 'aerostat' } });
-  }
-  for (const st of sts) {
-    const rad = Math.hypot(st.off[0], st.off[1]), sid = stationKey(scene, st);
-    rings.push({ pts: circle(rad, st.off[2]), c: [200, 210, 220], a: 0.45 });
-    const q = toScreen(st.off);
-    (q.z < 0 ? behind : front).push(() => { if (!hidden(q)) portIcon(ctx, q.x, q.y, PORT_C, 1, st.type); });
-    if (!hidden(q)) label(String(st.name).toUpperCase().slice(0, 18), q.x + 6, q.y - 2, target === sid ? AMBER : [190, 200, 196], true);
-    things.push({ id: sid, kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: sid, name: st.name, port: true, kind: 'station' } });
-  }
-  for (const m of moons) {
-    const off = v3.sub(m.c, b.c), small = m.b && m.b.minor && m.id !== target; // (a moonlet (Sol's): its dot only, unless it's the target)
+  // (a moon's ball grows as the view comes in on it, past the size it has from out at the whole world)
+  const mCap = Math.round(5 * Math.max(1, Rpx / Math.max(8, Math.min(RPX_CAP, fit))));
+  for (const s of spots) {
+    if (s.kind === 'settlement' || s.kind === 'aerostat') {
+      // a settlement on the ground where it stands; an aerostat high in its air (Sagan Spire, over Mavis 1102), over the
+      // clouds where it holds station
+      const n = v3.norm(s.p), q = toScreen(s.p, 1);
+      things.push({ id: s.id, kind: s.kind, name: s.name, at: [q.x, q.y], hidden: q.z < 0, dir: n, item: s.kind === 'settlement' ? { id: s.id, name: s.name, port: true, base: true, kind: 'settlement' } : { id: s.id, name: s.name, kind: 'aerostat' } });
+      continue;
+    }
+    if (s.kind === 'station') {
+      const st = s.st, rad = Math.hypot(st.off[0], st.off[1]);
+      rings.push({ pts: circle(rad, st.off[2]), c: [200, 210, 220], a: 0.45 });
+      const q = toScreen(st.off);
+      (q.z < 0 ? behind : front).push(() => { if (!hidden(q)) portIcon(ctx, q.x, q.y, PORT_C, 1, st.type); });
+      if (!hidden(q)) label(String(st.name).toUpperCase().slice(0, 18), q.x + 6, q.y - 2, target === s.id ? AMBER : [190, 200, 196], true);
+      things.push({ id: s.id, kind: 'station', name: st.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(st.off), item: { id: s.id, name: st.name, port: true, kind: 'station' } });
+      continue;
+    }
+    const m = s.m, off = s.p, small = m.b && m.b.minor && m.id !== target; // (a moonlet (Sol's): its dot only, unless it's the target)
     if (small) { /* (no orbit line, no name: Saturn's twenty would hide the world) */ } else if (m.orbit && m.b && m.b.period) {
       // its orbit as it is, in its own tilted plane; brighter ahead of it, the way it's going
       const q0 = orbitAngle(m, scene.mt || 0);
       rings.push({ pts: Array.from({ length: 97 }, (_, i) => toScreen(orbitOffset(m, 0, q0 + (i / 96) * Math.PI * 2))), c: [80, 160, 190], a: 0.5 });
       rings.push({ pts: Array.from({ length: 13 }, (_, i) => toScreen(orbitOffset(m, 0, q0 + (i / 12) * 0.55))), c: [150, 225, 245], a: 0.9 });
     } else rings.push({ pts: circle(Math.hypot(off[0], off[1])), c: [80, 160, 190], a: 0.5 });
-    const q = toScreen(off), mr = Math.max(2, Math.min(5, Math.round(Rpx * 0.12 * Math.max(0.4, m.R / b.R) * 3)));
+    const q = toScreen(off), mr = Math.max(2, Math.min(mCap, Math.round(Rpx * 0.12 * Math.max(0.4, m.R / b.R) * 3)));
     (q.z < 0 ? behind : front).push(() => {
       if (hidden(q)) return;
       const cv = paintBall(m, map.texSeed, mr, cam, v3.mul(m.c, -1), 0.3, `${map.texSeed}:${mr}:f:${F.yaw.toFixed(2)}:${F.pitch.toFixed(2)}`);
@@ -699,21 +849,26 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     things.push({ id: m.id, kind: 'moon', name: m.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(off), r: mr, item: { id: m.id, name: m.name, b: m, moonOf: b, kind: 'moon' } });
   }
   // the axis through the poles, the equator as a ring round it, rings if it has them
-  const ax = b.axis || [0, 0, 1], e1 = (b.basis || [[1, 0, 0]])[0], e2 = v3.cross(ax, e1);
+  const e1 = (b.basis || [[1, 0, 0]])[0], e2 = v3.cross(ax, e1);
   rings.push({ pts: Array.from({ length: 97 }, (_, i) => { const a = (i / 96) * Math.PI * 2; return toScreen(v3.add(v3.mul(e1, Math.cos(a) * b.R), v3.mul(e2, Math.sin(a) * b.R)), 1.12); }), c: LAND_C, a: 0.8 });
   for (const [sgn, lab] of [[1, 'N'], [-1, 'S']]) {
     const pts = [1, 1.1, 1.2, 1.3, 1.4, 1.5].map((k) => toScreen(v3.mul(ax, sgn * b.R), k));
     rings.push({ pts, c: LAND_C, a: 0.9 });
     const p1 = pts[pts.length - 1];
-    if (!hidden(p1)) label(lab, p1.x - 1 + Math.sign(p1.x - cx) * 3, p1.y - 3 + Math.sign(p1.y - cy) * 4, LAND_C, false, p1.z < 0 ? 0.6 : 1);
+    if (!hidden(p1)) label(lab, p1.x - 1 + Math.sign(p1.x - bx) * 3, p1.y - 3 + Math.sign(p1.y - by) * 4, LAND_C, false, p1.z < 0 ? 0.6 : 1);
   }
   // behind the world, the world, in front of it (its rings too: the far half, then the near)
   const key = `${map.texSeed}:${Rpx}:${F.yaw.toFixed(3)}:${F.pitch.toFixed(3)}:${(b.spin || 0).toFixed(3)}`;
-  const sheet = (front) => { if (!b.rings) return; const R = paintRings(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), squeeze, unsq, front, key); ctx.drawImage(R.canvas, cx - R.ext, cy - R.ext); };
+  const sheet = (front) => {
+    if (!b.rings) return;
+    const win = winOf(Math.ceil(Rpx * squeeze(RG.outer)) + 1), R = paintRings(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), squeeze, unsq, front, key, win);
+    ctx.drawImage(R.canvas, win ? 0 : bx0 - R.ext, win ? VY : by0 - R.ext);
+  };
   sheet(false);
   ringPass(false);
   for (const fn of behind) fn();
-  ctx.drawImage(paintBall(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), 0.38, key), cx - Rpx, cy - Rpx);
+  const bw = winOf(Rpx);
+  ctx.drawImage(paintBall(b, map.texSeed, Rpx, cam, v3.mul(b.c, -1), 0.38, key, bw), bw ? 0 : bx0 - Rpx, bw ? VY : by0 - Rpx);
   sheet(true);
   ringPass(true);
   for (const fn of front) fn();
@@ -732,7 +887,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     rect(ctx, SETTLE_C, x, y, 1, 1);
     label(String(th.name).toUpperCase().slice(0, 18), x + 8, y - 6, th.id === target ? AMBER : SETTLE_C, true); // (clear of its icon)
   }
-  if (target === b.id) corners(ctx, cx, cy, Rpx + 5, AMBER);
+  if (target === b.id) corners(ctx, bx0, by0, Rpx + 5, AMBER);
   // you, where you are over it (on it, or round it out to its farthest moon): small, in your own color. Zoomed out, a
   // pointer down to the spot; zoomed in, an arrowhead turned the way you're heading. Faded and set to one side where it
   // would sit on another icon, and round the far side, a faint caret at the edge in its direction.
@@ -742,7 +897,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     // (its pixels gathered, then laid on a thin dark backing so it reads over the orbit lines and the world)
     const pix = [], rect = (_c, _col, px, py, w, h, al = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) pix.push([Math.round(px) + i, Math.round(py) + j, al]); };
     if (hidden(q)) {
-      const a2 = Math.atan2(q.y - cy, q.x - cx), ex = Math.round(cx + Math.cos(a2) * (Rpx + 3)), ey = Math.round(cy + Math.sin(a2) * (Rpx + 3));
+      const a2 = Math.atan2(q.y - by, q.x - bx), ex = Math.round(bx + Math.cos(a2) * (Rpx + 3)), ey = Math.round(by + Math.sin(a2) * (Rpx + 3));
       rect(ctx, YOU_C, ex, ey, 1, 1, 0.5); rect(ctx, YOU_C, ex + Math.round(Math.cos(a2 + 2.4) * 1.5), ey + Math.round(Math.sin(a2 + 2.4) * 1.5), 1, 1, 0.4); rect(ctx, YOU_C, ex + Math.round(Math.cos(a2 - 2.4) * 1.5), ey + Math.round(Math.sin(a2 - 2.4) * 1.5), 1, 1, 0.4);
     } else {
       const crowd = things.some((th) => th.kind !== 'world' && !th.hidden && Math.hypot(th.at[0] - x, th.at[1] - y) < 9), a = crowd ? 0.8 : 0.95;
@@ -772,9 +927,10 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   // the selector, floating over the pick (round the far side: the world turns to bring it round)
   const pick = things.find((th) => th.id === F.pick) || things[0];
   F.pick = pick.id;
+  if (F.seen === undefined) F.seen = F.pick;
   if (ui.cursorOn) { /* (the cursor's brackets are the selector) */ } else if (pick.kind === 'world') {
     const s = Rpx + 7 + Math.round(Math.sin(t * 3) * 1.5);
-    corners(ctx, cx, cy, s, WHITE);
+    corners(ctx, bx0, by0, s, WHITE);
   } else if (!pick.hidden) {
     const x = Math.round(pick.at[0]), y = Math.round(pick.at[1]) - (pick.kind === 'settlement' ? 2 : 0), bob = Math.round(Math.sin(t * 3) * 1.5);
     corners(ctx, x, y, (pick.r || 3) + 4 + bob, WHITE);
@@ -783,9 +939,11 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     for (let k = 0; k < 3; k++) rect(ctx, WHITE, x - 2 + k, ty + k, 5 - 2 * k, 1);
   }
   if (F.seek && pick.dir) {
-    // round the far side: the yaw and pitch that face it (a settlement head on; what orbits, a little to the side)
-    const d = pick.dir, yaw = Math.atan2(d[0], -d[1]) + (pick.kind === 'settlement' ? 0 : 0.55), pitch = pick.kind === 'settlement' ? Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, d[2]))))) : F.pitch;
-    F.seekTo = pick.hidden || pick.kind === 'settlement' ? { yaw, pitch } : null;
+    // round the far side: the yaw and pitch that face it (a settlement or an aerostat head on; what orbits, a little to
+    // the side)
+    const surf = pick.kind === 'settlement' || pick.kind === 'aerostat', d = pick.dir, yaw = Math.atan2(d[0], -d[1]) + (surf ? 0 : 0.55);
+    const pitch = surf ? Math.max(-1.2, Math.min(1.2, Math.asin(Math.max(-1, Math.min(1, d[2]))))) : F.pitch;
+    F.seekTo = pick.hidden || surf ? { yaw, pitch } : null;
     if (!F.seekTo) F.seek = false;
   }
   ctx.restore();
@@ -810,10 +968,204 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     }
   } else {
     (map.describe ? map.describe(pick.item) : [pick.name]).forEach((l, i) => { for (const s2 of wrap(l, 24)) { if (yy > H - 34) return; text(ctx, s2.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
-    if (pick.kind === 'moon') text(ctx, `${map.zoomKey || 'SPACE'}: ZOOM TO IT`, 218 + SX, H - 24, LAND_C);
+    // (a moon, or a port: zoomed on in, its own view; map.intoLine says how with a controller)
+    text(ctx, map.intoLine || `${map.zoomKey || 'SPACE'}: ZOOM INTO IT`, 218 + SX, H - 24, LAND_C);
   }
-  text(ctx, sep(map.hint || 'DRAG OR WASD TURN  Q/E PICK  WHEEL ZOOM  ENTER TARGET  ESC BACK'), 4, H - 9, DIM);
+  text(ctx, sep(map.hint || 'DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  ENTER TARGET  ESC BACK'), 4, H - 9, DIM);
   return things;
+}
+
+// ───────── a port in focus: its model, turned, against what it's seen against ─────────
+const framings = new WeakMap(), floors = new Map();
+/**
+ * Where to point the camera at a model, and how far round it reaches (m, its own frame): the middle of its box (a
+ * station's on its axis, so it doesn't wobble as it turns) and its farthest point from there, its lamps left out (a
+ * station's approach lights run far out ahead of it).
+ */
+function framingOf(faces, onAxis = false) {
+  let F = framings.get(faces);
+  if (F) return F;
+  const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+  for (const q of faces) if (q.kind !== 'lamp') for (const p of q.pts) for (let i = 0; i < 3; i++) { lo[i] = Math.min(lo[i], p[i]); hi[i] = Math.max(hi[i], p[i]); }
+  const at = lo.map((v, i) => (onAxis && i > 0 ? 0 : (v + hi[i]) / 2));
+  let R = 1;
+  for (const q of faces) if (q.kind !== 'lamp') for (const p of q.pts) R = Math.max(R, Math.hypot(p[0] - at[0], p[1] - at[1], p[2] - at[2]));
+  F = { at, R };
+  framings.set(faces, F);
+  return F;
+}
+/** A world's own color at a place on it (n: body-fixed): its texture's texel there once it's built, else its palette's. */
+function colorAt(b, sysSeed, n, cloudy = false) {
+  const sim = b.b || b, tex = bodyTextureLater(sim, sysSeed), P0 = typePalette(sim);
+  const flat = P0.land || P0.base || P0.a || P0.ocean || [140, 130, 115];
+  if (!tex) return { c: flat, ready: false };
+  const basis = b.basis || [[1, 0, 0], [0, 1, 0], b.axis || [0, 0, 1]];
+  const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(n, basis[2])))), lon = Math.atan2(v3.dot(n, basis[1]), v3.dot(n, basis[0]));
+  const fu = Math.floor((((lon / (Math.PI * 2)) * TEX_W) % TEX_W + TEX_W) % TEX_W), fv = Math.max(0, Math.min(TEX_H - 1, Math.floor((lat / Math.PI + 0.5) * (TEX_H - 1))));
+  const i = (fv * TEX_W + fu) * 3;
+  let c = [tex.data[i], tex.data[i + 1], tex.data[i + 2]];
+  if (cloudy && tex.clouds) c = mix(c, tex.cloudC || CLOUD_C, tex.clouds[fv * TEX_W + fu] / 255);
+  return { c, ready: true };
+}
+/**
+ * What a port on or over a world stands on, as faces for the rasterizer (m, the port's own frame, z up): a settlement's
+ * patch of its world's ground, out 16 km, mottled; an aerostat's floor of its giant's clouds, banded along the wind, far
+ * below it. Where there's air, the far ground fades into the haze. Kept.
+ */
+function floorOf(P, sysSeed, haze) {
+  const b = P.body, ground = P.kind === 'settlement', n = ground ? P.base.nb : v3.norm(P.sp.P);
+  const here = colorAt(b, sysSeed, n, !ground), key = `${P.id}:${b.id}:${sysSeed}:${here.ready}`;
+  if (floors.has(key)) return floors.get(key);
+  const sim = b.b || b, P0 = typePalette(sim), air = airK(sim) > 0.05, seed = (b.seed || 1) % 997;
+  const N = ground ? 32 : 24, S = ground ? 1000 : 12500, z = ground ? -0.6 : -P.sp.altKm * 1000, out = [];
+  // (the bands run along the wind, east and west: north in the aerostat's frame is its heading turned back)
+  const hd = ground ? 0 : P.sp.heading || 0, north = [Math.cos(hd), -Math.sin(hd)];
+  const A = P0.a || here.c, B = P0.b || A, C = P0.c || A;
+  for (let i = 0; i < N; i++) {
+    for (let j = 0; j < N; j++) {
+      const x0 = (i - N / 2) * S, y0 = (j - N / 2) * S, xm = x0 + S / 2, ym = y0 + S / 2, d = Math.hypot(xm, ym);
+      let c;
+      if (ground) c = here.c.map((v) => v * (0.86 + 0.22 * noise3(xm / 3500, ym / 3500, seed) + 0.06 * hash(i * 37 + j, seed, 3)));
+      else {
+        const s = xm * north[0] + ym * north[1], w = noise3(xm / 40000, ym / 40000, seed) * 2.5;
+        const band = 0.5 + 0.5 * Math.sin(s / 9000 + w);
+        c = mix(mix(mix(A, B, band), C, clamp01((noise3(xm / 15000, ym / 15000, seed + 7) - 0.35) * 2) * 0.6), here.c, 0.3);
+      }
+      if (air || !ground) c = mix(c, haze, clamp01(1 - Math.exp(-d / (ground ? 12000 : 90000))) * (ground ? 0.75 : 0.85));
+      out.push({ pts: [[x0, y0, z], [x0 + S, y0, z], [x0 + S, y0 + S, z], [x0, y0 + S, z]], n: [0, 0, 1], c, kind: 'ext' });
+    }
+  }
+  floors.set(key, out);
+  if (floors.size > 8) floors.delete(floors.keys().next().value);
+  return out;
+}
+
+/**
+ * A port (portIn's) as its own view sees it at time t (s): its model (faces, m), the model's axes in the world (mesh:
+ * x, y, z; a station's turning on its axis as it does in flight), the frame the camera turns round it in (view: the third
+ * its up; a station's out from its world first, its up toward the system's north), and its middle in the world (c, km).
+ */
+export function portFrame(scene, P, t) {
+  const b = P.body, spinOf = (v) => rotate(v, b.axis || [0, 0, 1], b.spin || 0);
+  if (P.kind === 'station') {
+    const st = P.st, fr = stationFrame(st, t), ax = st.axis, n0 = v3.sub([0, 0, 1], v3.mul(ax, ax[2]));
+    const e3 = v3.len(n0) > 1e-3 ? v3.norm(n0) : v3.norm(v3.cross(ax, [1, 0, 0]));
+    return { faces: stationMesh(P.type), mesh: [fr.f, fr.r, fr.u], view: [ax, v3.cross(e3, ax), e3], c: st.c };
+  }
+  if (P.kind === 'aerostat') {
+    const sp = P.sp, mesh = [spinOf(sp.f), spinOf(sp.r), spinOf(sp.u)];
+    return { faces: AERO_KINDS[sp.kind].mesh(), mesh, view: mesh, c: v3.add(b.c, spinOf(sp.P)) };
+  }
+  const base = P.base, mesh = [spinOf(base.f), spinOf(base.r), spinOf(base.u)];
+  return { faces: baseMesh(), mesh, view: mesh, c: v3.add(b.c, v3.mul(spinOf(base.nb), b.R + (base.h || 0))) };
+}
+
+/**
+ * A port in focus (ui.focus: { kind: 'port', id, yaw, pitch, zoom }): its model in 3D, drawn by the software rasterizer
+ * (preview.js previewMesh), turned round as the focus has it, lit from the system's star, against what it's seen
+ * against: a station in front of its world (the world painted behind it as big as it looks from there, or only its
+ * limb), turning on its axis as it does in flight; an aerostat over a floor of its giant's clouds; a settlement on a
+ * patch of its world's ground, its pads and buildings standing on it. The panel says what it is (map.describe), its
+ * world and how many pads it has. map as for drawWorldFocus. Returns the port as the one thing there is to pick: [{ id,
+ * kind, name, at, r, hidden, item }] (none if it isn't there).
+ */
+export function drawPortFocus(ctx, map, ui, target, size = null) {
+  const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320, MW = W - 108;
+  const { scene } = map, F = ui.focus, t = map.t || 0, P = portIn(scene, F.id);
+  rect(ctx, [2, 4, 8], 0, 0, W, H, 0.96);
+  if (!P || !P.body) return [];
+  const b = P.body, sim = b.b || b, vw = MW, vh = H - 32, vx = 0, vy = 14, mx = vx + vw / 2, my = vy + vh / 2, focal = vh * 1.1;
+  const { faces, mesh, view, c } = portFrame(scene, P, scene.t || t);
+  const toM = (v) => [v3.dot(v, mesh[0]), v3.dot(v, mesh[1]), v3.dot(v, mesh[2])], fromM = (q) => v3.add(v3.add(v3.mul(mesh[0], q[0]), v3.mul(mesh[1], q[1])), v3.mul(mesh[2], q[2]));
+  // the camera: round the model's middle at the focus's yaw and pitch (a settlement's never under its ground), as far
+  // out as frames it, nearer as it's zoomed
+  const lo = P.kind === 'settlement' ? 0.06 : P.kind === 'aerostat' ? -1.1 : -1.45;
+  F.pitch = Math.max(lo, Math.min(1.45, F.pitch));
+  const fm = framingOf(faces, P.kind === 'station'), D = (fm.R * focal) / (Math.min(vw, vh) * 0.42) / (F.zoom || 1);
+  const cp = Math.cos(F.pitch), o = v3.add(v3.add(v3.mul(view[0], cp * Math.cos(F.yaw)), v3.mul(view[1], cp * Math.sin(F.yaw))), v3.mul(view[2], Math.sin(F.pitch)));
+  const at = fromM(fm.at), eye = v3.add(at, v3.mul(o, D)), f = v3.mul(o, -1), r = v3.norm(v3.cross(f, view[2])), u = v3.cross(r, f);
+  // the light: the star's way (a world's night side: only what the ground still catches of it, the lamps lit; high over
+  // a giant's clouds, the day lasts a little longer and the clouds throw some back)
+  const Lw = v3.norm(v3.mul(c, -1)), up = P.kind === 'station' ? null : view[2];
+  const day = !up ? 1 : P.kind === 'aerostat' ? clamp01(v3.dot(Lw, up) * 3 + 0.6) : clamp01(v3.dot(Lw, up) * 4 + 0.35);
+  const air = airK(sim) > 0.05 || P.kind === 'aerostat', haze = P.kind === 'aerostat' ? rimOf(sim) : air ? rimOf(sim) : [0, 0, 0];
+  const proj = (d) => { const z = v3.dot(d, f); return z > 1e-6 ? { x: mx + (focal * v3.dot(d, r)) / z, y: my - (focal * v3.dot(d, u)) / z } : null; };
+  ctx.save(); ctx.beginPath(); ctx.rect(vx, vy, vw, vh); ctx.clip();
+  // the sky: space and its stars; a world's air a haze brightest at the horizon (by day)
+  const sky = air && P.kind !== 'station';
+  if (sky) {
+    const hy = my - focal * Math.tan(Math.max(-1.3, Math.min(1.3, F.pitch))), hz = mix([6, 8, 14], haze, 0.85 * day), top = mix([2, 3, 8], mix(haze, [20, 30, 60], 0.6), 0.5 * day);
+    for (let y = vy; y < vy + vh; y += 2) rect(ctx, mix(top, hz, clamp01(1 - (hy - y) / (vh * 0.9))), vx, y, vw, 2);
+  }
+  if (!sky || day < 0.5) {
+    for (let i = 0; i < 160; i++) {
+      const z0 = hash(i, 11, 5) * 2 - 1, a = hash(i, 12, 5) * Math.PI * 2, s0 = Math.sqrt(1 - z0 * z0), d = [s0 * Math.cos(a), s0 * Math.sin(a), z0];
+      if (up && v3.dot(d, up) < 0.02) continue; // (under the horizon: the ground's there)
+      const q = proj(d);
+      if (q) rect(ctx, [200, 210, 230], Math.round(q.x), Math.round(q.y), 1, 1, (0.25 + 0.6 * hash(i, 13, 5)) * (sky ? 1 - day * 2 : 1));
+    }
+  }
+  // a station's world behind it: painted as a ball as big as it looks from there, or past the view's edge its limb
+  if (P.kind === 'station') {
+    const wc = v3.sub(v3.mul(v3.sub(b.c, c), 1000), eye), dist = v3.len(wc), Rm = b.R * 1000, dir = v3.norm(wc);
+    const cz = v3.dot(dir, f), alpha = Math.asin(Math.min(0.9999, Rm / dist)), theta = Math.acos(Math.max(-1, Math.min(1, cz)));
+    if (theta - alpha < 1.2) {
+      // (the disc's middle and size along the line out from the view's middle, from where its near and far limbs land)
+      const side = v3.norm(v3.sub(dir, v3.mul(f, cz))), sx = v3.dot(side, r), sy = v3.dot(side, u);
+      const near = focal * Math.tan(theta - alpha), farA = theta + alpha, farP = farA < 1.45 ? focal * Math.tan(farA) : near + vw * 4;
+      const rr = Math.max(1, (farP - near) / 2), mid = (near + farP) / 2, wx = mx + sx * mid, wy = my - sy * mid;
+      // (as big as it is, only the window of it in the view painted: a limb stays as crisp as a whole ball)
+      const rp = Math.max(4, Math.min(4000, Math.round(rr))), fb = dir, rb = v3.norm(v3.cross(fb, view[2])), camB = { r: rb, u: v3.cross(rb, fb), f: fb };
+      const ox = Math.round(wx) - rp, oy = Math.round(wy) - rp;
+      const cv = paintBall(b, map.texSeed, rp, camB, v3.mul(b.c, -1), 0.12, `${map.texSeed}:${rp}:port:${fb.map((x) => x.toFixed(3)).join(',')}:${(b.spin || 0).toFixed(3)}`, { x: vx - ox, y: vy - oy, w: vw, h: vh });
+      ctx.drawImage(cv, vx, vy);
+    }
+  }
+  // the model (and what it stands on), into a picture the size of the view, laid over it
+  const all = P.kind === 'station' ? faces : [...floorOf(P, map.texSeed, haze), ...faces];
+  const bytes = previewMesh(all, vw, vh, { eye: toM(eye), f: toM(f), r: toM(r), u: toM(u), L: toM(Lw), focal, amb: P.kind === 'station' ? 0.2 : 0.24 + 0.1 * day, lit: P.kind === 'station' ? 0.95 : 0.9 * day });
+  const pic = portPicture(vw, vh), pg = pic.getContext('2d'), img = pg.createImageData(vw, vh);
+  img.data.set(bytes);
+  pg.putImageData(img, 0, 0);
+  ctx.drawImage(pic, vx, vy);
+  ctx.restore();
+  // the header, and the panel: what it is (as the world's view says it), its world, its pads
+  const wn = shortName(scene.sys.name, b.name).toUpperCase();
+  text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()} · ${String(b.name).toUpperCase()} · ${String(P.name).toUpperCase()}`, 4, 3, GREEN);
+  text(ctx, map.bookmarked && map.bookmarked.has(P.id) ? 'BOOKMARKED' : '', 4, 10, BOOKMARK_C);
+  if (target === P.id) text(ctx, 'TARGETED', MW - 4 - textWidth('TARGETED'), 3, AMBER);
+  const item = P.kind === 'station' ? { id: P.id, name: P.name, port: true, kind: 'station' } : P.kind === 'settlement' ? { id: P.id, name: P.name, port: true, base: true, kind: 'settlement' } : { id: P.id, name: P.name, kind: 'aerostat' };
+  box(ctx, 214 + SX, 14, 102, H - 30);
+  let yy = 18;
+  const lines = (map.describe ? map.describe(item) : [P.name]).filter((l) => l !== '');
+  // (its kind of station, for "station", where the lines don't say it already)
+  const kindName = P.kind === 'station' ? String((STATION_TYPES[P.type] || STATION_TYPES.drum).name) : null;
+  if (kindName && lines.length > 1 && !lines.slice(2).some((l) => String(l).toLowerCase().includes(kindName.toLowerCase()))) lines[1] = kindName;
+  lines.forEach((l, i) => { for (const s2 of wrap(l, 24)) { if (yy > H - 62) return; text(ctx, s2.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
+  yy += 3;
+  const sizes = P.kind === 'station' ? ['L', 'M', 'S'].map((k) => `${PADS.filter((p) => p.size === k).length}${k}`).join(' ') : null;
+  const rows = [
+    [P.kind === 'station' ? 'ORBITS' : P.kind === 'aerostat' ? 'OVER' : 'ON', wn],
+    ['PADS', `${P.pads}`],
+    ...(sizes ? [['PAD SIZES', sizes]] : []),
+    ...(P.kind === 'station' ? [['ALTITUDE', `${Math.round(v3.len(P.st.off) - b.R).toLocaleString('en-US')} KM`]] : P.kind === 'aerostat' ? [['ALTITUDE', `${P.sp.altKm} KM`]] : []),
+  ];
+  for (const [k, v] of rows) {
+    if (yy > H - 26) break;
+    text(ctx, k, 218 + SX, yy, DIM);
+    const vv = cut(v, 12);
+    text(ctx, vv, 312 + SX - textWidth(vv), yy, WHITE);
+    yy += 7;
+  }
+  text(ctx, sep(map.hint || 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B BOOKMARK  ESC BACK'), 4, H - 9, DIM);
+  F.pick = P.id;
+  return [{ id: P.id, kind: P.kind, name: P.name, at: [mx, my], r: 18, hidden: false, dir: null, item }];
+}
+let portCanvas = null;
+/** The canvas the port's picture is put on before it's laid over the view (kept, the view's size). */
+function portPicture(w, h) {
+  if (!portCanvas || portCanvas.width !== w || portCanvas.height !== h) portCanvas = makeCanvas(w, h);
+  return portCanvas;
 }
 
 // ───────── the other view: the orrery, the system from above ─────────

@@ -1,5 +1,5 @@
-// Bookmarks: systems, and the stars, worlds, stations and settlements in
-// them, marked to find again. Made from the galaxy map (a system), a system
+// Bookmarks: systems, and the stars, worlds, stations, aerostats and
+// settlements in them, marked to find again. Made from the galaxy map (a system), a system
 // map (anything on it, in this system or another) or the navigation list;
 // listed on the galaxy map, nearest first, to fly the map to or open the
 // system's map at. Kept with the pilot's record (career.js), so they outlast a
@@ -7,7 +7,7 @@
 
 export const MAX_BOOKMARKS = 60;
 /** What each kind is called on the list. */
-export const BOOKMARK_KIND = { system: 'system', star: 'star', world: 'world', moon: 'moon', station: 'station', settlement: 'settlement' };
+export const BOOKMARK_KIND = { system: 'system', star: 'star', world: 'world', moon: 'moon', station: 'station', aerostat: 'aerostat', settlement: 'settlement' };
 
 const same = (b, sys, id) => b.sys === sys && (b.id || null) === (id || null);
 

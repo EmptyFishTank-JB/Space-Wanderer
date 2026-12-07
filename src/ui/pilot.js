@@ -27,7 +27,7 @@ import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
@@ -1806,7 +1806,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function startMapHold(it) {
     if (!it || (panel.mhold && panel.mhold.id === it.id)) return; // (the key's repeat: the hold's going already)
-    if (panel.cursorOn && panel.cur && panel.cur.k < 0.5) return say('Point the cursor at something first', 1.2);
+    if (panel.cursorOn && panel.cur && (panel.cur.k < 0.5 || panel.cur.tid == null)) return say('Point the cursor at something first', 1.2); // (in a world's view, on nothing: the pick has only fallen back to the world)
     const other = panel.sysId && panel.sysId !== session.scene.sys.id;
     const src = pad.connected && (cheld('menu.choose') || cheld('map.choose')) ? 'pad' : 'key';
     panel.mhold = { id: it.id, it, other, src, t0: now(), k: 0, action: !other && session.target === it.id ? 'clear' : 'plot' };
@@ -1831,17 +1831,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /**
    * The cursor, with a controller (drawn over the map, each frame): moved with the left stick, it picks what it's
    * over (the nearest, the smallest first where things crowd), drifting onto it when the stick's let go, and morphs
-   * from its ring into the pick's brackets; a pick stepped to by the D-pad or the bumpers brings it there.
+   * from its ring into the pick's brackets; a pick stepped to by the D-pad or the bumpers brings it there. In a world's
+   * view it never picks the world itself by where it is, only what's round it; off everything the pick falls back to
+   * the world (its facts in the panel), the cursor staying a ring. There it's carried with its pick as the view follows
+   * that (the world turning, the pick gliding to the middle), so it holds on it until the stick moves it off.
    */
   function mapCursor(ctx, size) {
     const t = now(), C = panel.cur || (panel.cur = { x: null, y: null, k: 0, s: 6, t, id: null }), dt = Math.min(0.1, t - C.t);
     C.t = t;
-    const view = panel.focus ? `focus:${panel.focus.id}` : `map:${mapView()}`;
-    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; C.ox = null; C.lock = null; } // (into a world or out, or another view: the cursor starts on the pick)
+    const F = panel.focus, round = !!F && F.kind !== 'port', view = F ? `focus:${F.id}` : `map:${mapView()}`;
     const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108;
-    const list = panel.focus ? (panel.things || []).filter((th) => !th.hidden && th.at) : (panel.items || []).filter((it) => it.at);
-    const pickId = panel.focus ? panel.focus.pick : (panel.items || [])[panel.sel || 0] && panel.items[panel.sel || 0].id;
-    const pick = list.find((it) => it.id === pickId);
+    const list = F ? (panel.things || []).filter((th) => !th.hidden && th.at) : (panel.items || []).filter((it) => it.at);
+    const pickId = F ? F.pick : (panel.items || [])[panel.sel || 0] && panel.items[panel.sel || 0].id;
+    // (into a world or out, or another view: the cursor starts on the pick; in a world's view, held on it only as a
+    // step would hold it, so on the world itself it's a ring in the middle)
+    if (C.view !== view) { C.view = view; C.x = null; C.k = 0; C.ox = null; C.lock = null; C.pk = null; if (round) C.id = pickId; }
+    const pick = list.find((it) => it.id === pickId), worldId = round && panel.things && panel.things[0] ? panel.things[0].id : null;
+    // (on its pick in a world's view, carried along with it as it moves on the screen)
+    if (round && pick && C.pk && C.tid === pickId) { C.x += pick.at[0] - C.pk[0]; C.y += pick.at[1] - C.pk[1]; }
     // the pick moved some other way (stepped, or a click): the cursor goes with it
     if (C.x == null || (pick && C.id !== pickId)) { if (pick) { C.x = pick.at[0]; C.y = pick.at[1]; } else if (C.x == null) { C.x = MW / 2; C.y = H / 2; } }
     // (stepped to by the D-pad, the bumpers or a click: the cursor holds on that pick, even one hidden or turning into
@@ -1851,15 +1858,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (moving) { C.x += mx * 150 * dt; C.y += my * 150 * dt; C.lock = null; }
     else if (C.lock === pickId && pick) { C.x = pick.at[0]; C.y = pick.at[1]; }
     C.x = Math.max(4, Math.min(MW - 4, C.x)); C.y = Math.max(18, Math.min(H - 22, C.y));
-    let best = null, bs = Infinity;
-    if (C.lock != null && C.lock === pickId) best = pick || null;
-    else for (const it of list) { const d = Math.hypot(it.at[0] - C.x, it.at[1] - C.y), r = (it.kind === 'world' && it.r ? it.r : it.r || it.rp || 2) + 6, sc = d / r; if (d < r && sc < bs) { bs = sc; best = it; } }
-    if (best && best.id !== pickId) {
-      // (picked where it is: the chart isn't scrolled to it, so nothing moves under the cursor)
-      if (panel.focus) { panel.focus.pick = best.id; panel.focus.seek = false; } else { panel.sel = panel.items.indexOf(best); panel.follow = false; }
-      sound.play('ui', { k: 0.25 });
+    const locked = C.lock != null && C.lock === pickId, best = locked ? pick || null : cursorPick(list, C.x, C.y, round);
+    // (picked where it is: the chart isn't scrolled to it, so nothing moves under the cursor; in a world's view, off
+    // everything, the pick falls back to the world, the view left as it is)
+    const next = best ? best.id : round && !locked ? worldId : pickId;
+    if (next != null && next !== pickId) {
+      if (F) { F.pick = next; F.seek = false; if (!best) F.loose = true; } else { panel.sel = panel.items.indexOf(best); panel.follow = false; }
+      if (best) sound.play('ui', { k: 0.25 });
     }
-    C.id = best ? best.id : pickId;
+    C.id = next ?? pickId;
     if (panel.mhold && (!best || best.id !== panel.mhold.id)) panel.mhold = null; // (moved off what was being held on)
     if (best && !moving && best.kind !== 'world') { const e = 1 - Math.exp(-dt * 10); C.x += (best.at[0] - C.x) * e; C.y += (best.at[1] - C.y) * e; } // (drifting onto it)
     C.k += ((best ? 1 : 0) - C.k) * Math.min(1, dt * 9);
@@ -1868,7 +1875,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // never trails the stick; its brackets' size glides too)
     const T = best ? best.at : [C.x, C.y], tid = best ? best.id : null, sT = best ? pickSize(best, H) : C.s || 6, g = 1 - Math.exp(-dt * 16);
     if (C.ox == null) { C.ox = 0; C.oy = 0; } else if (C.tid !== tid) { C.ox += C.tx - T[0]; C.oy += C.ty - T[1]; }
-    C.tid = tid; C.tx = T[0]; C.ty = T[1];
+    C.tid = tid; C.tx = T[0]; C.ty = T[1]; C.pk = best ? [best.at[0], best.at[1]] : null;
     C.ox *= 1 - g; C.oy *= 1 - g; C.s += (sT - C.s) * g;
     const x = T[0] + C.ox, y = T[1] + C.oy;
     C.dx = x; C.dy = y; // (where it's drawn: what the zoom goes about)
@@ -1891,7 +1898,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // plotted from this system's map at a port or a world: that's the target now
     const AT = session.arriveTarget;
     if (AT && AT.sys === dest.id) {
-      const id = AT.id, there = id === 'star' || scene.byId[id] || stationById(scene, id) || scene.bases.some((b) => b.id === id);
+      const id = AT.id, there = id === 'star' || scene.byId[id] || stationById(scene, id) || scene.bases.some((b) => b.id === id) || (String(id).startsWith('spire:') && aerostatById(scene, String(id).slice(6))); // (an aerostat too, picked in its world's view or its own)
       if (there) { session.target = id; comm('you', `Targeted: ${AT.name}`); }
       session.arriveTarget = null;
     }
@@ -3633,7 +3640,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function describeIn(sc, it) {
     const o = describeOther(it);
     if (o) return o;
-    if (it.port) return [it.name, it.base ? 'settlement' : 'station', `in ${sc.sys.name}`];
+    if (it.port || it.kind === 'aerostat') return [it.name, it.kind === 'aerostat' ? 'aerostat' : it.base ? 'settlement' : 'station', `in ${sc.sys.name}`];
     const b = it.b, sim = b.b || {};
     const lines = [b.name, b.kind === 'star' ? `${sim.cls || ''} star` : `${String(b.type).replace(/_/g, ' ')}${sim.classLabel ? ` · ${sim.classLabel}` : b.kind === 'moon' ? ' moon' : ''}`, `radius ${Math.round(b.R).toLocaleString('en-US')} km`];
     if (b.kind !== 'star') { lines.push(`gravity ${(b.g / 9.81).toFixed(2)} g`); if (b.atmosphere) lines.push(`${b.atmosphere} atmosphere`); if (b.rings) lines.push('rings'); lines.push(solid(b) ? 'can land' : 'no ground: a giant'); }
@@ -3780,12 +3787,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     } else if (panel.kind === 'map') {
       const M = mapData(), L = labelOf;
       M.texSeed = M.scene.texSeed; M.t = session.t;
-      panel.cursorOn = pad.connected; // (a controller: the cursor picks, its brackets the selector)
-      if (panel.focus) {
+      // (your target is in this system: another's map has nothing of yours targeted, though its ids may be the same)
+      const tgt = M.other ? null : session.target;
+      // (a controller: the cursor picks, its brackets the selector; a port's own view has nothing else to pick)
+      panel.cursorOn = pad.connected && !(panel.focus && panel.focus.kind === 'port');
+      if (panel.focus && panel.focus.kind === 'port') {
+        M.hint = pad.connected ? `STICKS TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
+        panel.things = drawPortFocus(ctx, M, panel, tgt, size);
+      } else if (panel.focus) {
         M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
-        M.zoomKey = pad.connected ? L('menu.choose') : 'SPACE';
-        M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  Q/E PICK  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
-        panel.things = drawWorldFocus(ctx, M, panel, session.target, size);
+        M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
+        M.intoLine = pad.connected ? `${L('map.zoomIn')} ALL THE WAY: INTO IT` : null; // (all the way in, a fresh pull goes in)
+        M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  ENTER TARGET  B MARK  ESC BACK';
+        panel.things = drawWorldFocus(ctx, M, panel, tgt, size);
       } else {
         // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
         const view = mapView(), sw = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
@@ -3793,17 +3807,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
         if (view === '3d') {
           M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  HOLD ${L('menu.choose')} PLOT  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE';
-          panel.items = drawOrrery3d(ctx, M, panel, session.target, size);
+          panel.items = drawOrrery3d(ctx, M, panel, tgt, size);
         } else if (view === 'orrery') {
           M.hint = pad.connected ? `LEFT STICK POINT  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
-          panel.items = drawOrrery(ctx, M, panel, session.target, size);
+          panel.items = drawOrrery(ctx, M, panel, tgt, size);
         } else {
           M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK MOVE  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE` : 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE';
-          panel.items = drawSystemMap(ctx, M, panel, session.target, size);
+          panel.items = drawSystemMap(ctx, M, panel, tgt, size);
         }
       }
       // opened from a bookmark: picked on it
-      if (panel.wantId && panel.items) { const i = panel.items.findIndex((it) => it.id === panel.wantId); if (i >= 0) panel.sel = i; panel.wantId = null; }
+      if (panel.wantId && panel.items) {
+        const i = panel.items.findIndex((it) => it.id === panel.wantId);
+        if (i >= 0) panel.sel = i;
+        else if (portIn(M.scene, panel.wantId)) focusOn({ id: panel.wantId }); // (an aerostat isn't on the chart: its world's view, it picked)
+        panel.wantId = null;
+      }
       if (panel.cursorOn) mapCursor(ctx, size);
       else if (panel.mhold) drawMapCursor(ctx, { ...mapHoldAt(), k: 1, hold: panel.mhold }, session.t); // (the keyboard's hold: its ring round the pick)
     }
@@ -4152,7 +4171,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const sysPos = (id) => (id === session.scene.sys.id ? session.scene.sys.pos : (starById(session.seed, id, data.space) || { pos: [0, 0, 0] }).pos);
   /** A system map's item (or the navigation list's entry) as a bookmark, in system `sys`. */
   function itemMark(sys, it) {
-    const kind = it.id === 'star' || it.kind === 'star' ? 'star' : it.port || it.kind === 'station' || it.kind === 'settlement' ? (it.base || it.kind === 'settlement' ? 'settlement' : 'station') : it.moonOf || it.kind === 'moon' ? 'moon' : 'world';
+    const kind = it.id === 'star' || it.kind === 'star' ? 'star' : it.kind === 'aerostat' ? 'aerostat' : it.port || it.kind === 'station' || it.kind === 'settlement' ? (it.base || it.kind === 'settlement' ? 'settlement' : 'station') : it.moonOf || it.kind === 'moon' ? 'moon' : 'world';
     return { sys, sysName: systemName(session.seed, sys), pos: sysPos(sys), id: it.id, name: it.name, kind };
   }
   /** The bookmark list's pick: the map flies to its system, or opens the system's map at it. */
@@ -4203,16 +4222,36 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!chart) { const cx0 = Math.round((W - 112) / 2), cy0 = Math.round(H / 2) + 6, Cx = cx0 - (panel.scroll || 0), Cy = cy0 - (panel.panY || 0); panel.scroll = cx0 - ax + (ax - Cx) * f; panel.panY = cy0 - ay + (ay - Cy) * f; }
     panel[key] = z1; panel.follow = false;
   }
-  /** Zoom the system map into a world or a moon (a port: the world it's at), to turn it and read it. */
+  /**
+   * Zoom the system map into a world or a moon, to turn it and read it (back from a moon's view: its planet's); a port:
+   * the world it's at, the port picked there (zoomed on in, its own view).
+   */
   function focusOn(it) {
     if (!it) return;
-    // a world or a moon; a port: the world it's at (the chart's items know theirs; the orrery's are found)
-    const sc = mapData().scene;
-    const id = it.id === 'star' || it.kind === 'star' ? null : it.b ? it.id : it.host && it.host.b ? it.host.id
-      : stationById(sc, it.id) ? stationById(sc, it.id).host : (sc.bases.find((x) => x.id === it.id) || {}).bodyId;
+    // a world or a moon; a port: the world it's at (the chart's items know theirs; the orrery's, and an aerostat from a
+    // bookmark, are found)
+    const sc = mapData().scene, port = it.b ? null : portIn(sc, it.id);
+    const id = it.id === 'star' || it.kind === 'star' ? null : it.b ? it.id : it.host && it.host.b ? it.host.id : port && port.body ? port.body.id : null;
     if (!id || !sc.byId[id]) return say('Pick a world or a moon to zoom in on', 1.4);
-    panel.focus = { id, yaw: 0.35, pitch: 0.32, zoom: 1, idle: 0 };
+    panel.focus = worldFocus(sc, id, port ? port.id : null);
+    if (port) panel.focus.seek = true; // (round the far side, or on the ground, the world turns to bring it round)
+    panel.mhold = null;
     sound.play('beep', { k: 0.4 });
+  }
+  /** In a world's view: into a moon or a port round it, its own view. Whether it went. */
+  function zoomInto(id) {
+    const F = panel.focus, th = (panel.things || []).find((x) => x.id === id);
+    if (!F || !th || th.kind === 'world') return false;
+    const next = focusInto(mapData().scene, F, id);
+    if (!next) return false;
+    panel.focus = next; panel.mhold = null;
+    sound.play('beep', { k: 0.4 });
+    return true;
+  }
+  /** Back one level: a moon's view to its planet's, a port's to its world's, a world's to the whole system. */
+  function zoomBack() {
+    panel.focus = focusBack(panel.focus); panel.mhold = null;
+    sound.play('beep', { k: 0.3 });
   }
   /** The chart, each frame: moved about by the right stick, or the arrows with Shift held. */
   function chartStep(dt) {
@@ -4248,12 +4287,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     panel.scroll = (panel.scroll || 0) + x * 150 * dt; panel.panY = (panel.panY || 0) + y * 150 * dt;
     panel.follow = false;
   }
-  /** A world in focus, each frame: turned by the held keys and the sticks, zoomed by the triggers; left alone, it turns slowly. */
+  /**
+   * A world in focus (or a port), each frame: turned by the held keys and the sticks, zoomed by the triggers; left
+   * alone, it turns slowly. In a world's view, zoomed all the way in, a fresh pull of the right trigger goes into the
+   * pick (a moon, a port); held out past the farthest, back one level.
+   */
   function focusStep(dt) {
     const F = panel.focus;
     if (!F) return;
     const kk = (n) => keys.has(n);
-    const ls = pad.connected ? 0 : 1; // (with a controller the left stick moves the cursor)
+    const ls = pad.connected && F.kind !== 'port' ? 0 : 1; // (with a controller the left stick moves the cursor; a port's view has none)
     const yawIn = (kk('ArrowRight') || kk('d') ? 1 : 0) - (kk('ArrowLeft') || kk('a') ? 1 : 0) + caxis('map.orbitX') + ls * caxis('map.moveX');
     const pitchIn = (kk('ArrowUp') || kk('w') ? 1 : 0) - (kk('ArrowDown') || kk('s') ? 1 : 0) - caxis('map.orbitY') - ls * caxis('map.moveY');
     const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
@@ -4261,10 +4304,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     F.yaw += yawIn * 1.6 * dt;
     F.pitch = Math.max(-1.45, Math.min(1.45, F.pitch + pitchIn * 1.2 * dt));
     if (Math.abs(zIn) > 0.1) {
-      F.zoom = Math.max(0.6, Math.min(3, (F.zoom || 1) * Math.exp(zIn * 1.4 * dt)));
-      // held out past the farthest: back to the whole system
-      if (zIn < -0.5 && F.zoom <= 0.6) { F.outT = (F.outT || 0) + dt; if (F.outT > 0.35) { panel.focus = null; return; } } else F.outT = 0;
-    }
+      // (the pull as it began: its pick, and whether it began zoomed all the way in already)
+      const full = (F.zoom || 1) >= ZOOM_HI;
+      if (panel.rtPick == null) { panel.rtPick = F.pick ?? null; panel.rtFull = full && zIn > 0; }
+      if (zIn > 0 && full && panel.rtFull) { if (!panel.rtFocused) { panel.rtFocused = true; if (zoomInto(panel.rtPick)) return; } }
+      else {
+        F.zoom = Math.max(ZOOM_LO, Math.min(ZOOM_HI, (F.zoom || 1) * Math.exp(zIn * 1.4 * dt)));
+        // held out past the farthest: back one level
+        if (zIn < -0.5 && F.zoom <= ZOOM_LO) { F.outT = (F.outT || 0) + dt; if (F.outT > 0.35) { F.outT = 0; zoomBack(); return; } } else F.outT = 0;
+      }
+    } else { panel.rtFocused = false; panel.rtPick = null; panel.rtFull = false; }
     const turning = Math.abs(yawIn) + Math.abs(pitchIn) > 0.05 || (panel.fdrag && panel.fdrag.moved > 3);
     F.idle = turning || Math.abs(zIn) > 0.05 ? 0 : (F.idle || 0) + dt;
     if (turning) F.seek = false;
@@ -4448,16 +4497,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel.kind === 'map' && k !== 'bookmark') {
       const list = panel.items || [], other = panel.sysId && panel.sysId !== session.scene.sys.id;
       if (panel.focus) {
-        // a world in focus: the arrows (held) turn it; + and - zoom; Q and E step the selector over the world, its
-        // settlements, its station, its moons (round the far side, the world turns to bring the pick round); Enter
-        // targets the pick, Space zooms to a moon picked; Escape back out to the whole system
+        // a world in focus (or a port): the arrows (held) turn it; + and - zoom; Q and E step the selector over the
+        // world, its settlements, its station, its moons (round the far side, the world turns to bring the pick round);
+        // Enter targets the pick; Space, or zooming on in all the way, goes into a moon or a port picked (its own view);
+        // Escape, or zooming on out, back one level (a moon's view to its planet's, a port's to its world's, a world's
+        // to the whole system)
         const F = panel.focus, things = panel.things || [], at = Math.max(0, things.findIndex((th) => th.id === F.pick)), pick = things[at];
-        if (k === 'Escape' || k === 'Backspace') panel.focus = null;
+        const into = F.kind !== 'port' && pick && pick.kind !== 'world';
+        if (k === 'Escape' || k === 'Backspace') zoomBack();
         else if (k === '2') panel = panel.back || null;
-        else if ((k === 'tabNext' || k === 'tabPrev') && things.length) { F.pick = things[(at + (k === 'tabNext' ? 1 : things.length - 1)) % things.length].id; F.seek = true; sound.play('beep', { k: 0.3 }); }
-        else if (k === ' ' && pick && pick.kind === 'moon') { panel.focus = { id: pick.id, yaw: F.yaw, pitch: F.pitch, zoom: 1, idle: 0 }; sound.play('beep', { k: 0.4 }); }
-        else if (k === '+' || k === '=' || k === ' ') F.zoom = Math.min(3, (F.zoom || 1) * 1.25);
-        else if (k === '-' || k === '_') { if ((F.zoom || 1) <= 0.62) panel.focus = null; else F.zoom = Math.max(0.6, (F.zoom || 1) / 1.25); }
+        else if ((k === 'tabNext' || k === 'tabPrev') && things.length > 1) { F.pick = things[(at + (k === 'tabNext' ? 1 : things.length - 1)) % things.length].id; F.seek = true; sound.play('beep', { k: 0.3 }); }
+        else if (k === ' ' && into) zoomInto(pick.id);
+        else if (k === '+' || k === '=' || k === ' ') { if ((F.zoom || 1) >= ZOOM_HI && into) zoomInto(pick.id); else F.zoom = Math.min(ZOOM_HI, (F.zoom || 1) * 1.25); }
+        else if (k === '-' || k === '_') { if ((F.zoom || 1) <= ZOOM_LO + 0.02) zoomBack(); else F.zoom = Math.max(ZOOM_LO, (F.zoom || 1) / 1.25); }
         else if (k === 'Enter') startMapHold(pick ? { id: pick.id, name: pick.name, kind: pick.kind } : { id: F.id, name: (session.scene.byId[F.id] || {}).name || '' });
         return;
       }
@@ -5282,11 +5334,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (panel && panel.kind === 'map' && panel.fdrag) {
       const d = panel.fdrag; panel.fdrag = null;
-      if (d.moved < 4 && panel.focus) {
-        // a click on something round the world picks it (the selector goes to it); on the pick again, targets it
-        let best = null, bd = 9;
-        for (const th of panel.things || []) { if (th.hidden || th.kind === 'world') continue; const dd = Math.hypot(th.at[0] - d.ux, th.at[1] - d.uy); if (dd < bd) { bd = dd; best = th; } }
-        if (!best) best = (panel.things || []).find((th) => th.kind === 'world');
+      if (d.moved < 4 && panel.focus && panel.focus.kind !== 'port') {
+        // a click on something round the world picks it (the selector goes to it, the view frames it); on the pick
+        // again, targets it. Not the world itself: a click on the ball, or on nothing, leaves the pick as it is
+        const best = cursorPick(panel.things || [], d.ux, d.uy, true);
         if (best) sound.play('ui');
         if (best && best.id === panel.focus.pick) { if (!(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(best.id); }
         else if (best) { panel.focus.pick = best.id; panel.focus.seek = false; }
@@ -5302,7 +5353,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying && panel && panel.kind === 'map') {
       // the system map: in toward the world under the pointer (or the pick), and back out
       e.preventDefault();
-      const now2 = performance.now();
+      const now2 = performance.now(), fresh = now2 - (panel.wheelLast || 0) > 300; // (a turn of the wheel after a rest)
+      panel.wheelLast = now2;
       if (now2 - (panel.wheelAt || 0) < 120) return;
       panel.wheelAt = now2;
       if (!panel.focus) {
@@ -5312,7 +5364,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         (panel.items || []).forEach((it) => { if (!it.at) return; const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd + (it.r || 0)) { bd = d; under = it; } });
         if (under && e.deltaY < 0) panel.sel = panel.items.indexOf(under);
         mapZoom(e.deltaY < 0 ? 1.25 : 0.8, [x, y], under);
-      } else panelKey(e.deltaY < 0 ? '+' : '-');
+        return;
+      }
+      // (zoomed all the way in or out already, a turn that's still going stops there: only a fresh one goes on, into the
+      // pick or back a level, so one long scroll doesn't fall through view after view)
+      const z = panel.focus.zoom || 1;
+      if (!fresh && (e.deltaY < 0 ? z >= ZOOM_HI : z <= ZOOM_LO + 0.02)) return;
+      if (panel.focus.kind !== 'port' && e.deltaY < 0) {
+        // a world's view: in toward what's round it under the pointer (picked, so the view frames it), and all the way
+        // in, into it; over nothing (the ball too), on toward the pick
+        const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect()), under = cursorPick(panel.things || [], x, y, true);
+        if (under && under.id !== panel.focus.pick) { panel.focus.pick = under.id; panel.focus.seek = false; sound.play('ui', { k: 0.25 }); }
+      }
+      panelKey(e.deltaY < 0 ? '+' : '-');
       return;
     }
     if (!flying || !panel || panel.kind !== 'galaxy' || !panel.cam) return;
