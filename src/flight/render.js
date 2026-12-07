@@ -669,10 +669,13 @@ export class SpaceRenderer {
     const here = sampleAir(Wx, b.g || 24, Math.asin(Math.max(-1, Math.min(1, ub[2]))), Math.atan2(ub[1], ub[0]), alt, mt);
     const flashI = this.storm(b, o, here, alt); // (the bolts growing, striking and flickering: how much they light the cloud)
     const A = this.medium || (this.medium = new GiantAir());
-    A.march({ w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC });
+    // (and how its painted sphere is edged, for the air seen from over it: its limb's own color, its air's at the rim)
+    const atmo = atmoOf(b), limb = typePalette(b.b).limb || null;
+    A.march({ w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo });
     // (fade: how much of the painted sphere is left, high up: all of it at CLOUD_KM, none 180 km lower)
     const fx = clamp01((alt - (CLOUD_KM - 180)) / 180);
     this.airFrame = { b, A, O, T0, T1, T2, alt, fade: fx * fx * (3 - 2 * fx) };
+    if (this.airDots) this.airDots.length = 0; else this.airDots = []; // (the specks drawn in it this frame: model, then airOver)
   }
   /**
    * Lay the giant's air marched this frame over what's drawn (haze.js GiantAir.over): each pixel fogged by the air
@@ -685,7 +688,25 @@ export class SpaceRenderer {
     const R = this.R;
     if (!this.airMask || this.airMask.length !== R.depth.length) this.airMask = new Uint8Array(R.depth.length); else this.airMask.fill(0);
     const fade = F.fade, keep = fade > 0 ? (this.airKeep && this.airKeep.length === R.color.length ? this.airKeep : (this.airKeep = new Uint32Array(R.color.length))) : null;
-    if (keep) keep.set(R.color);
+    if (keep) {
+      keep.set(R.color);
+      // (the painted sphere is the decks seen from afar, not something in front of them or behind: where it's drawn the
+      // air's laid on as where nothing is, the whole of it, and the two crossfaded below; so the frame goes over to the
+      // air alone with nothing changing but how much of each)
+      const D = R.depth, { cam } = o, ox = cam.p[0] - F.b.c[0], oy = cam.p[1] - F.b.c[1], oz = cam.p[2] - F.b.c[2];
+      const ocf = ox * cam.f[0] + oy * cam.f[1] + oz * cam.f[2], ocr = ox * cam.r[0] + oy * cam.r[1] + oz * cam.r[2], ocu = ox * cam.u[0] + oy * cam.u[1] + oz * cam.u[2];
+      const c2 = ox * ox + oy * oy + oz * oz - F.b.R * F.b.R;
+      for (let y = 0, k = 0; y < H; y++) {
+        const dy = -(y + 0.5 - H / 2) / FOCAL;
+        for (let x = 0; x < W; x++, k++) {
+          if (!(D[k] > 0)) continue;
+          const dx = (x + 0.5 - W / 2) / FOCAL, a = 1 + dx * dx + dy * dy, bq = ocf + ocr * dx + ocu * dy, disc = bq * bq - a * c2;
+          if (disc < 0) continue;
+          const t = (-bq - Math.sqrt(disc)) / a;
+          if (t > 0 && D[k] * t * 1000 < 1 + 1e-4) D[k] = 0; // (the sphere's own: nothing nearer than it drawn there)
+        }
+      }
+    }
     F.A.over(R.color, R.depth, this.airMask);
     if (keep) {
       // high up, the air laid over the painted sphere only in part: the sphere as from orbit, the air coming in under it
@@ -695,6 +716,22 @@ export class SpaceRenderer {
         if (p === q) continue;
         C[k] = 0xff000000 | ((((p >>> 16) & 255) * b0 + ((q >>> 16) & 255) * a) << 16) | ((((p >>> 8) & 255) * b0 + ((q >>> 8) & 255) * a) << 8) | (((p & 255) * b0 + (q & 255) * a) | 0);
       }
+    }
+    // the specks in the air (model: the Aero-glints), each over what's seen past it by its own share, fogged by the air
+    // before it as anything drawn there would be; not where something nearer was drawn over it after
+    const dots = this.airDots;
+    if (dots && dots.length) {
+      const C = R.color, D = R.depth, mask = this.airMask, f4 = this.fog4 || (this.fog4 = [0, 0, 0, 0]);
+      for (const d of dots) {
+        const iz = 1 / d.z;
+        if (D[d.k] > iz && !mask[d.k]) continue;
+        const dx = (d.x + 0.5 - W / 2) / FOCAL, dy = -(d.y + 0.5 - H / 2) / FOCAL;
+        F.A.fog(d.x, d.y, (d.z / 1000) * Math.sqrt(1 + dx * dx + dy * dy), f4);
+        const p = C[d.k], was = [p & 255, (p >>> 8) & 255, (p >>> 16) & 255];
+        C[d.k] = pack(mix(was, [f4[0] + f4[3] * d.c[0], f4[1] + f4[3] * d.c[1], f4[2] + f4[3] * d.c[2]], d.a));
+        if (iz > D[d.k]) D[d.k] = iz;
+      }
+      dots.length = 0;
     }
     this.drawBolts(o.t || 0, F.A);
   }
@@ -1422,8 +1459,10 @@ export class SpaceRenderer {
       if (z <= 0) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || R.depth[y * W + x] > 1 / (z * 1000)) return;
-      R.color[y * W + x] = pack([210, 214, 222]);
-      if (Math.sin(t * 3) > 0.5 && x + 1 < W) R.color[y * W + x + 1] = pack([120, 255, 150]);
+      // (in a giant's air, its depth too: fogged by the air before it, not by all of it)
+      const iz = 1 / (z * 1000), air = !!this.airFrame;
+      R.color[y * W + x] = pack([210, 214, 222]); if (air) R.depth[y * W + x] = iz;
+      if (Math.sin(t * 3) > 0.5 && x + 1 < W && R.depth[y * W + x + 1] <= iz) { R.color[y * W + x + 1] = pack([120, 255, 150]); if (air) R.depth[y * W + x + 1] = iz; }
       return;
     }
     const q = [v3.dot(d, fr.f) * 1000, v3.dot(d, fr.r) * 1000, v3.dot(d, fr.u) * 1000];
@@ -1482,9 +1521,12 @@ export class SpaceRenderer {
       if (z <= 0.3) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
-      const i = y * W + x, q = this.R.color[i], was = [q & 255, (q >>> 8) & 255, (q >>> 16) & 255];
-      const near = clamp01(1 - dm / 1600), a = Math.min(1, (0.25 + 0.75 * (m.glint || 0)) * (0.35 + 0.65 * near));
-      this.R.color[i] = pack(mix(was, m.glint > 0.2 ? [255, 250, 225] : [170, 180, 190], a));
+      const i = y * W + x, near = clamp01(1 - dm / 1600), a = Math.min(1, (0.25 + 0.75 * (m.glint || 0)) * (0.35 + 0.65 * near));
+      const c = m.glint > 0.2 ? [255, 250, 225] : [170, 180, 190];
+      // (in a giant's air, laid on once the air is: over what's seen past it, fogged by the air before it, airOver)
+      if (this.airFrame) { this.airDots.push({ k: i, x, y, z, c, a }); return; }
+      const q = this.R.color[i], was = [q & 255, (q >>> 8) & 255, (q >>> 16) & 255];
+      this.R.color[i] = pack(mix(was, c, a));
       return;
     } // a figure in a suit: nothing at all from any way off
     if (dm > (m.mesh === 'base' ? 150000 : m.mesh === 'bastion' ? 400000 : m.mesh === 'aerostat' ? 600000 : 40000)) {
@@ -1497,6 +1539,7 @@ export class SpaceRenderer {
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
       this.R.color[y * W + x] = pack(m.sc ? [170, 200, 255] : mul([220, 220, 230], clamp01(0.4 + 40000 / dm)));
+      if (this.airFrame) this.R.depth[y * W + x] = 1 / z; // (in a giant's air, its own distance: fogged by the air before it, not by all of it)
       return;
     }
     const loc = (v) => [v3.dot(v, m.f), v3.dot(v, m.r), v3.dot(v, m.u)];
@@ -1504,7 +1547,21 @@ export class SpaceRenderer {
     R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
     const inHangar = m.fr && m.fr.kind === 'station';
     const L = inHangar ? loc(stationFrame(o.scene.station, t).u) : loc(v3.norm(v3.mul(m.p, -1)));
-    const sun = m.dark ? 0.15 : 1, amb = m.amb != null ? m.amb : inHangar ? 0.42 : 0.14;
+    let sun = m.dark ? 0.15 : 1, amb = m.amb != null ? m.amb : inHangar ? 0.42 : 0.14, top = 0, U = L, env = 1;
+    // in a giant's air, lit as the air round it is (haze.js lightAt): the star's straight light as much of it as gets
+    // through the cloud overhead (all of it in the clear air over the decks), and under the decks the light scattered
+    // round in them, brighter from above (the deck's underside glowing over it), so it's still a shape in the gloom
+    const AF = !inHangar && this.airFrame;
+    if (AF) {
+      const pc = v3.sub(m.p, AF.b.c), E = AF.A.lightAt(v3.dot(pc, AF.T0), v3.dot(pc, AF.T1), v3.dot(pc, AF.T2), dm / 1000);
+      const sunF = Math.min(1, E.sunT / 0.8);
+      sun *= sunF;
+      if (m.amb == null) {
+        const dif = Math.min(0.6, (0.3 * E.light[0] + 0.5 * E.light[1] + 0.2 * E.light[2]) / 160) * clamp01((E.sig - 0.002) / 0.02);
+        amb = Math.max(amb * Math.max(0.5, sunF), 0.6 * dif); top = 0.5 * dif * (1 - sunF); U = loc(v3.norm(pc)); // (never quite black: at night, half its usual)
+        env = Math.max(0.3, sunF, dif / 0.6); // (what glass gives back of what's round it)
+      }
+    }
     // the gear: as the craft has it (yours, by its pose); another's, down in a station and on the ground, up in flight
     const gearDown = m.gearDown !== undefined ? !!m.gearDown : m.pose && m.pose.gear !== undefined ? !!m.pose.gear : !!((m.fr && m.fr.kind === 'station') || m.landed);
     if (m.mesh === 'ship') {
@@ -1512,7 +1569,7 @@ export class SpaceRenderer {
       if (M) for (const tr of M.tris) {
         if (tr.kind === 'gear' && !gearDown) continue;
         if (!tr.noCull && (q[0] - tr.m[0]) * tr.n[0] + (q[1] - tr.m[1]) * tr.n[1] + (q[2] - tr.m[2]) * tr.n[2] <= 0) continue;
-        const lam = Math.max(0, tr.n[0] * L[0] + tr.n[1] * L[1] + tr.n[2] * L[2]) * sun * (1 - amb) + amb;
+        const lam = Math.max(0, tr.n[0] * L[0] + tr.n[1] * L[1] + tr.n[2] * L[2]) * sun * (1 - amb) + amb + (top && top * Math.max(0, tr.n[0] * U[0] + tr.n[1] * U[1] + tr.n[2] * U[2]));
         let c;
         if (tr.kind === 'window') c = [255, 210, 150];
         else if (tr.kind === 'glass') c = mix([40, 70, 90], [160, 200, 230], lam * 0.5);
@@ -1559,7 +1616,7 @@ export class SpaceRenderer {
         if (p.tex && p.kind === 'ext') {
           // (a flat plate, turned either way, is lit from whichever side the star is)
           const ln = p.ln || p.n || [0, 0, 1], lam = p.n ? Math.max(0, v3.dot(ln, L)) : Math.abs(v3.dot(ln, L));
-          let k = (amb + (1 - amb) * lam * sun) * (p.sh || 1);
+          let k = (amb + (1 - amb) * lam * sun + (top && top * (p.n ? Math.max(0, v3.dot(ln, U)) : Math.abs(v3.dot(ln, U))))) * (p.sh || 1);
           if (m.dark) k *= 0.4;
           if (close && p.uv) R.poly(p.pts, p.uv, { tex: p.tex, shade: k });
           else R.poly(p.pts, null, { color: pack(mul(p.c, k / (p.sh || 1))) });
@@ -1570,8 +1627,8 @@ export class SpaceRenderer {
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
         else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
         else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'glow' ? mul(p.c, 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - (p.i || 0)))) : p.tag === 'sparkle' ? mul(p.c, 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.3 + (p.i || 0))) ** 10) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
-        else if (p.kind === 'glass') c = mul(p.c, 0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
-        else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun);
+        else if (p.kind === 'glass') c = mul(p.c, (0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun) * env);
+        else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun + (top && top * Math.max(0, v3.dot(p.n || [0, 0, 1], U))));
         // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
         if (m.dark) c = p.kind === 'lamp' ? (p.tag === 'beacon' && Math.sin(t * 1.1) > 0.85 ? [150, 30, 20] : [14, 14, 16]) : mul(c, 0.4);
         R.poly(p.pts, null, { color: pack(c) });
@@ -2002,14 +2059,22 @@ export class SpaceRenderer {
     }
     // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
     for (const sh of o.scShips || []) this.streak(ctx, o, sh);
+    // in a giant's air, each flash below seen through as much of it as lies between (as the star's glare is)
+    const thru = (p, q) => (this.airFrame && q ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, q.x)), Math.max(0, Math.min(H - 1, q.y)), v3.len(v3.sub(p, o.cam.p))) : 1);
     // ships blowing up
-    for (const b of o.booms || []) this.boom(ctx, o.cam, b);
-    // ships jumping in and out: a flash where they come and go
+    for (const b of o.booms || []) {
+      const k = thru(b.p, SpaceRenderer.project(o.cam, b.p));
+      if (k < 0.01) continue;
+      ctx.globalAlpha = k; this.boom(ctx, o.cam, b); ctx.globalAlpha = 1;
+    }
+    // ships jumping in and out, hit, struck: a flash where it happens
     for (const fl of this.flashes) {
       const sp = SpaceRenderer.project(o.cam, fl.p);
       if (!sp) continue;
+      const k = thru(fl.p, sp);
+      if (k < 0.01) continue;
       ctx.globalCompositeOperation = 'lighter';
-      glowS(ctx, fl.c || [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k);
+      glowS(ctx, fl.c || [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k * k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k * k);
       ctx.globalCompositeOperation = 'source-over';
     }
     // skimming a star: its light floods in, hotter as the heat climbs (not a giant's air: its fuel's skimmed in the dark)
