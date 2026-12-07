@@ -274,6 +274,16 @@ function speckOf(b, o, sx, sy, pr, cz) {
   const c = mix(baseColor(b), [255, 255, 255], 0.35);
   return { kind: 'speck', b, x, y, iz, star: false, c, a, sx, sy, pr };
 }
+/**
+ * A star's corona round its disc (sphereSetup's record; w the picture's width): the glow cloud() lays on the sky behind
+ * anything solid, { x, y (its middle), rad, c, a }, or null for none (only where the star's middle really is ahead: never
+ * a corner of the screen). The GPU's worlds draw it from here too (gpu-worlds.js).
+ */
+export function coronaOf(S, w) {
+  if (!(S.star && S.cz > 0 && S.centered)) return null;
+  const pr0 = S.prad === Infinity ? w : S.prad;
+  return { x: S.sx, y: S.sy, rad: Math.min(400, pr0 * 2.4 + 10), c: hex(S.b.b.color || '#ffffff'), a: 0.55 };
+}
 
 /** The sky as world directions: the neighbors, the band, the nebulae. Cached per system. */
 const skyCache = new Map();
@@ -1011,12 +1021,10 @@ export class SpaceRenderer {
   }
   /** After a disc: a star's corona, behind anything nearer, and its place for the glare (starAt). */
   sphereAfter(S, o) {
-    const { b, star, cz, centered, prad, sx, sy } = S;
-    if (!(star && cz > 0 && centered)) return;
-    // the corona, behind anything nearer (only where the star's middle really is: never a corner of the screen)
-    const pr0 = prad === Infinity ? W : prad;
-    this.cloud(sx, sy, Math.min(400, pr0 * 2.4 + 10), hex(b.b.color || '#ffffff'), 0.55, 0, 0);
-    const xi = Math.floor(sx), yi = Math.floor(sy), k = xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1;
+    const C = coronaOf(S, W);
+    if (!C) return;
+    this.cloud(C.x, C.y, C.rad, C.c, C.a, 0, 0);
+    const xi = Math.floor(S.sx), yi = Math.floor(S.sy), k = xi >= 0 && yi >= 0 && xi < W && yi < H ? yi * W + xi : -1;
     this.starAt = this.starMark(S, k >= 0 ? this.R.depth[k] : 0);
   }
   /**

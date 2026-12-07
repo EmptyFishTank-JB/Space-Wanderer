@@ -2,10 +2,14 @@
 // o.post, made in src/ui/pilot.js): the ships' shadows and the ground's close detail skipped when they're off, and
 // the depth effects (src/render/post.js) run over the frame before it goes on the canvas: the air's haze over the
 // ships and ports in it, light shafts round the star, and the chase camera's depth of field. Without o.post (the
-// rover's rear view, say) it draws exactly as SpaceRenderer does. Kept apart from render.js, which stays the drawing.
-import { SpaceRenderer, atmoOf } from './render.js';
+// rover's rear view, say) it draws exactly as SpaceRenderer does. With RENDERER on GPU (o.post.gpu), the worlds the
+// graphics card can draw are drawn there (gpu-worlds.js), the same pixels, the rest here as ever. Kept apart from
+// render.js, which stays the drawing.
+import { SpaceRenderer, atmoOf, inClouds } from './render.js';
 import { v3 } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
+import { planRun, starIz, worthSending } from './gpu-worlds.js';
+import { gpuWorlds } from './gpu-worlds-draw.js';
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
@@ -19,6 +23,37 @@ export class GraphicsRenderer extends SpaceRenderer {
     super.use(s);
     const key = `${s}:${this.R.w}`;
     for (const k of Object.keys(this.bufs)) if (k !== key && this.bufs[k].R !== this.R) delete this.bufs[k];
+  }
+  /**
+   * The worlds, far to near. With RENDERER on GPU (o.post.gpu: chosen, and able to run) each is set up first, the
+   * stretch of them the graphics card can draw (gpu-worlds.js planRun: stars, solid worlds without rings, the specks
+   * among them) is drawn there in one go where it's worth the trip (worthSending, by the card's cost), and the rest here
+   * as ever, in the same order (render.js drawSteps). Where the card fails or is lost, the same stretch is drawn here
+   * instead, in the same frame. this.stats.gpuWorlds: the card's run in ms (null with none sent); gpuRun: the run
+   * planned, { n entries, box, px, sent (worth the trip), ok (drawn there) }, or null for none.
+   */
+  worlds(o, air, list, near) {
+    const G = o.post && o.post.gpu ? gpuWorlds() : null;
+    this.stats.gpuWorlds = null; this.stats.gpuRun = null;
+    if (!G) return super.worlds(o, air, list, near);
+    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam };
+    // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
+    const steps = list.map(({ b }) => ((near && near.body === b) || inClouds(b, o.cam) ? { b, cpu: true } : { b, S: this.sphereSetup(b, o, false, air) }));
+    const run = planRun(steps, view), sent = !!run && worthSending(run, G.cost);
+    if (run) this.stats.gpuRun = { n: run.entries.length, box: run.box, px: run.px, sent, ok: false };
+    if (!sent) return this.drawSteps(steps, 0, steps.length, o, air, near);
+    this.drawSteps(steps, 0, run.i0, o, air, near);
+    const t0 = performance.now();
+    // (a star's middle pixel, and its depth before the run: should something nearer be drawn there already, the glare goes by that)
+    const ks = run.stars.map((S) => this.starMark(S, 0).k), pre = ks.map((k) => (k >= 0 ? R.depth[k] : 0));
+    const ok = G.drawRun(R, run, o);
+    // the glare's place, as sphereAfter leaves it: the star's own depth there (a hair nearer, for the card's float32:
+    // compose shows the glare where nothing is drawn nearer than that, and anything really in front is far nearer)
+    if (ok) run.stars.forEach((S, i) => { this.starAt = this.starMark(S, ks[i] >= 0 ? Math.max(pre[i], starIz(S, view) * 1.001) : 0); });
+    else this.drawSteps(steps, run.i0, run.i1, o, air, near);
+    this.stats.gpuWorlds = +(performance.now() - t0).toFixed(2);
+    this.stats.gpuRun.ok = ok;
+    this.drawSteps(steps, run.i1, steps.length, o, air, near);
   }
   /** The ships' shadows on the ground: the graphics settings' SHADOWS. */
   shadows(o) { if (!o.post || o.post.shadows) super.shadows(o); }
