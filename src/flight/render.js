@@ -20,7 +20,7 @@ import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
 import { satelliteMesh } from './poi.js';
 import { bastionMesh } from './bastion.js';
-import { faunaMesh } from './fauna.js';
+import { faunaMesh, faunaFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
@@ -39,6 +39,19 @@ import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
 let W = W0, H = H0, FOCAL = FOCAL0, SCALE = 1;
+/** How far a creature's shape reaches from its middle (m), at a frame of its motion: for the patch it can cover. */
+const meshRadii = new Map();
+function meshRadius(sp, frame) {
+  const key = `${sp}:${frame}`;
+  if (!meshRadii.has(key)) { let r = 0; for (const p of faunaMesh(sp, frame)) for (const q of p.pts) r = Math.max(r, Math.hypot(q[0], q[1], q[2])); meshRadii.set(key, r + 1); }
+  return meshRadii.get(key);
+}
+/** A creature's color, all told (its faces' mean), for when it's only a dot. */
+const meshColors = new Map();
+function meshColor(sp) {
+  if (!meshColors.has(sp)) { const c = [0, 0, 0]; let n = 0; for (const p of faunaMesh(sp, 0)) if (p.c) { for (let i = 0; i < 3; i++) c[i] += p.c[i]; n++; } meshColors.set(sp, n ? c.map((v) => v / n) : [150, 150, 150]); }
+  return meshColors.get(sp);
+}
 function setScale(s) { SCALE = s; W = Math.round(W0 * s); H = Math.round(H0 * s); FOCAL = FOCAL0 * s; }
 /** A glow, its reach kept the same on screen at any render scale. */
 const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
@@ -1558,7 +1571,16 @@ export class SpaceRenderer {
     const d = v3.mul(v3.sub(cam.p, m.p), 1000), dm = v3.len(d);
     if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
     if (m.mesh === 'settler' && dm > 1500) return;
-    if (m.mesh === 'fauna' && dm > (m.sp === 'glintAdult' ? 12000 : m.sp === 'vesper' ? 6000 : m.sp === 'knockbell' ? 3000 : 2000)) return; // (lost in the haze past a few km)
+    let dotA = null;
+    if (m.mesh === 'fauna' && !m.whole) {
+      // (lost in the haze past a few km, each kind its own reach: coming out of it over the last part, going back in;
+      // and while it's less than a couple of pixels across, a dot as faint as it's small, so it grows out of nothing
+      // rather than winking in when its shape first covers a pixel)
+      const a = faunaFade(m.sp, dm / 1000), z = -v3.dot(d, cam.f), px = z > 0 ? (FOCAL * SPECIES[m.sp].size) / z : Infinity;
+      if (a <= 0) return;
+      if (px < 2) dotA = a * (px / 2) * (px / 2);
+      else if (a < 1) { this.faded(m, o, a); return; }
+    }
     if (m.mesh === 'speck') {
       // a speck too small to be a shape (an Aero-glint): one pixel, faint, flashing bright as it catches the light
       if (dm > 1600) return;
@@ -1566,7 +1588,7 @@ export class SpaceRenderer {
       if (z <= 0.3) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
-      const i = y * W + x, near = clamp01(1 - dm / 1600), a = Math.min(1, (0.25 + 0.75 * (m.glint || 0)) * (0.35 + 0.65 * near));
+      const i = y * W + x, near = clamp01(1 - dm / 1600), a = Math.min(1, (0.25 + 0.75 * (m.glint || 0)) * (0.35 + 0.65 * near)) * faunaFade('glint', dm / 1000); // (and fading out at the last)
       const c = m.glint > 0.2 ? [255, 250, 225] : [170, 180, 190];
       // (in a giant's air, laid on once the air is: over what's seen past it, fogged by the air before it, airOver)
       if (this.airFrame) { this.airDots.push({ k: i, x, y, z, c, a }); return; }
@@ -1607,6 +1629,7 @@ export class SpaceRenderer {
         env = Math.max(0.3, sunF, dif / 0.6); // (what glass gives back of what's round it)
       }
     }
+    if (dotA != null) { this.faunaDot(m, d, cam, mul(meshColor(m.sp), amb + (1 - amb) * 0.5 * sun + top * 0.5), dotA); R.look([0, 0, 0], cam.f, cam.r, cam.u); return; }
     // the gear: as the craft has it (yours, by its pose); another's, down in a station and on the ground, up in flight
     const gearDown = m.gearDown !== undefined ? !!m.gearDown : m.pose && m.pose.gear !== undefined ? !!m.pose.gear : !!((m.fr && m.fr.kind === 'station') || m.landed);
     if (m.mesh === 'ship') {
@@ -1680,6 +1703,47 @@ export class SpaceRenderer {
       }
     }
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
+  }
+
+  /**
+   * A creature too small to be a shape from here, as one pixel of its color (lit as it is) laid over what's there by
+   * a share (a), as the specks are: in a giant's air once the air's laid on, fogged by the air before it.
+   */
+  faunaDot(m, d, cam, c, a) {
+    const z = -v3.dot(d, cam.f), x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
+    if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
+    const k = y * W + x;
+    if (this.airFrame) { this.airDots.push({ k, x, y, z, c, a }); return; }
+    const q = this.R.color[k];
+    this.R.color[k] = pack(mix([q & 255, (q >>> 8) & 255, (q >>> 16) & 255], c, a));
+  }
+  /**
+   * A creature partly out of the air (a: how much of it shows, 0..1): drawn whole, then each pixel it took put back
+   * and laid over what's there by that share, as the specks are: in a giant's air once the air's laid on, fogged by
+   * the air before it (airOver); else mixed in now. Only the patch of the screen it can cover is looked at.
+   */
+  faded(m, o, a) {
+    const { cam } = o, C = this.R.color, D = this.R.depth;
+    const d = v3.mul(v3.sub(cam.p, m.p), 1000), z = -v3.dot(d, cam.f), rad = meshRadius(m.sp, m.frame);
+    if (z <= -rad) return; // (behind you)
+    let x0 = 0, y0 = 0, x1 = W - 1, y1 = H - 1;
+    if (z > rad * 1.5) {
+      const cx = W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z, cy = H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z, pr = (FOCAL * rad) / (z - rad) + 2;
+      x0 = Math.max(0, Math.floor(cx - pr)); x1 = Math.min(W - 1, Math.ceil(cx + pr)); y0 = Math.max(0, Math.floor(cy - pr)); y1 = Math.min(H - 1, Math.ceil(cy + pr));
+      if (x0 > x1 || y0 > y1) return;
+    }
+    const n = (x1 - x0 + 1) * (y1 - y0 + 1);
+    if (!this.fadeC || this.fadeC.length < n) { this.fadeC = new Uint32Array(n * 2); this.fadeD = new Float32Array(n * 2); }
+    const sc = this.fadeC, sd = this.fadeD;
+    for (let y = y0, i = 0; y <= y1; y++) for (let k = y * W + x0, k1 = y * W + x1; k <= k1; k++, i++) { sc[i] = C[k]; sd[i] = D[k]; }
+    this.model({ ...m, whole: true }, o);
+    for (let y = y0, i = 0; y <= y1; y++) for (let x = x0, k = y * W + x0; x <= x1; x++, k++, i++) {
+      if (D[k] === sd[i]) continue;
+      const p = C[k], c = [p & 255, (p >>> 8) & 255, (p >>> 16) & 255], iz = D[k], q = sc[i];
+      C[k] = q; D[k] = sd[i];
+      if (this.airFrame) this.airDots.push({ k, x, y, z: 1 / iz, c, a });
+      else C[k] = pack(mix([q & 255, (q >>> 8) & 255, (q >>> 16) & 255], c, a));
+    }
   }
 
   // ───────── shadows on the ground ─────────

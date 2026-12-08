@@ -7,15 +7,17 @@ import { mavisAt } from '../src/space/authored.js';
 import { systemScene, v3, latLon, atLatLon } from '../src/flight/world3d.js';
 import { aerostatsOf } from '../src/flight/aerostat.js';
 import { sampleAir, weatherOf, PA_PER_BAR } from '../src/flight/atmosphere.js';
-import { SPECIES, faunaGroupsNear, faunaNear, membersOf, keelhookMesh, knockbellMesh, gripStep, HOOK, FLAP_FRAMES } from '../src/flight/fauna.js';
+import { SPECIES, faunaGroupsNear, faunaNear, membersOf, keelhookMesh, knockbellMesh, gripStep, HOOK, FLAP_FRAMES, faunaPop, faunaStep, faunaRng } from '../src/flight/fauna.js'; // (edited: the roaming spawns' population)
+// (edited for the roaming spawns: a population stepped once where you are, seeded, as a session's would be)
+const popAt = (sc, mavis, P, mt = 0, pop = faunaPop(faunaRng(5))) => { faunaStep(pop, sc, mavis, P, mt, mt); return pop; };
 
 const setup = () => { const s = fresh('fauna-kinds'), seed = s.space.galaxySeed, at = mavisAt(seed, data.space); const sc = systemScene(seed, at.systemId, data.space, 0); return { sc, mavis: aerostatsOf(sc)[0].body }; };
 const barAt = (body, n, alt) => { const { lat, lon } = latLon(body, n); return sampleAir(weatherOf(body), body.g || 24, lat, lon, alt, 0).pressurePa / PA_PER_BAR; };
 
 test('each kind keeps to its band (the swarms round an aerostat at its edge)', () => {
   const { sc, mavis } = setup(), St = weatherOf(mavis).storm, seen = new Set();
-  const spots = [...aerostatsOf(sc).map((sp) => sp.P), v3.mul(atLatLon(mavis, St.latitude, St.longitude), mavis.R - 50), v3.mul(atLatLon(mavis, -0.3, 2), mavis.R)];
-  for (const P of spots) for (const g of faunaGroupsNear(sc, mavis, P, 3, 0)) {
+  const spots = [...aerostatsOf(sc).map((sp) => sp.P), v3.mul(atLatLon(mavis, St.latitude, St.longitude), mavis.R - 50), v3.mul(atLatLon(mavis, -0.3, 2), mavis.R), v3.mul(atLatLon(mavis, -0.3, 2), mavis.R - 100)]; // (edited: and one down among the Knockbells, who no longer sit in cells to be found from anywhere)
+  for (const P of spots) for (const g of faunaGroupsNear(sc, mavis, P, 3, 0, popAt(sc, mavis, P))) { // (edited: with the groups roaming round you there)
     const S = SPECIES[g.sp], b = barAt(mavis, g.n, g.altKm), edge = g.id.startsWith('glint:sagan') || g.id.startsWith('glint:huygens') ? 1.12 : 1.01;
     assert.ok(b >= S.bar[0] * 0.99 && b <= S.bar[1] * edge, `${g.id}: ${b.toFixed(2)} bar`);
     seen.add(g.sp);
@@ -30,22 +32,22 @@ test('Aero-glint swarms round Sagan Spire, near enough to see from its pads', ()
   assert.ok(near.some((m) => m.glint > 0) || faunaNear(sc, mavis, sp.P, 31.3, 3, 0).some((m) => m.glint > 0), 'some catch the light');
 });
 
-test('the Keelhooks keep to the storm: fixed in the air, found wherever it is now', () => {
+test('the Keelhooks keep to the storm: riding its wind, found wherever it is now', () => { // (edited: they ride the storm now)
   const { sc, mavis } = setup(), St = weatherOf(mavis).storm, alt = mavis.R - 50;
   const at = (mt, dLon = 0) => v3.mul(atLatLon(mavis, St.latitude, St.longitude + St.driftRadS * mt + dLon), alt);
-  const hooks = (P, mt) => faunaGroupsNear(sc, mavis, P, 3, mt).filter((g) => g.sp === 'keelhook');
-  const now = hooks(at(0), 0);
+  const hooks = (P, mt, pop) => faunaGroupsNear(sc, mavis, P, 3, mt, popAt(sc, mavis, P, mt, pop)).filter((g) => g.sp === 'keelhook'); // (edited: the groups roaming round you there)
+  const pop = faunaPop(faunaRng(5)), now = hooks(at(0), 0, pop).map((g) => ({ ...g })); // (edited: one population, stepped on below)
   assert.ok(now.length > 0, 'in the storm now');
-  // (the same group a moment later: not moved; the members drift slowly about it)
-  const again = hooks(at(0), 30);
-  for (const g of now) { const h = again.find((q) => q.id === g.id); if (h) assert.ok(v3.len(v3.sub(g.n, h.n)) < 1e-12); }
+  // (edited: the same group a moment later has ridden on with the storm's wind, slowly, where before it held still)
+  const again = hooks(at(0), 30, pop);
+  for (const g of now) { const h = again.find((q) => q.id === g.id); if (h) assert.ok(v3.len(v3.sub(g.n, h.n)) * mavis.R < 30 * 0.03); }
   // the storm moved on a long way: where it was, none; where it's gone, some
   const later = 1e6;
   assert.equal(hooks(at(0), later).length, 0, 'none where the storm has left');
   assert.ok(hooks(at(later), later).length > 0, 'some where it is now');
   const ms = membersOf(mavis, now[0], 10), ms2 = membersOf(mavis, now[0], 11);
-  assert.ok(v3.len(v3.sub(ms[0].p, ms2[0].p)) * 1000 < 10, 'hanging in the eddies, not racing');
-  const away = faunaGroupsNear(sc, mavis, v3.mul(atLatLon(mavis, -0.6, St.longitude + 2), alt), 3, 0).filter((g) => g.sp === 'keelhook');
+  assert.ok(v3.len(v3.sub(v3.sub(ms2[0].p, ms[0].p), now[0].roam.v)) * 1000 < 10, 'hanging in the eddies, not racing'); // (edited: through the air, which carries them on)
+  const away = hooks(v3.mul(atLatLon(mavis, -0.6, St.longitude + 2), alt), 0); // (edited: with the groups roaming round you there)
   assert.equal(away.length, 0);
 });
 

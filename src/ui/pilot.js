@@ -46,7 +46,7 @@ import { buildGameExport, readGameExport, applyGameExport } from '../flight/game
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
 import { beltClusters, nearestCluster } from '../flight/belts.js';
-import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep } from '../flight/fauna.js';
+import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faunaStep, faunaRng } from '../flight/fauna.js';
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
@@ -3284,7 +3284,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (giant && v3.len(v3.sub(from, giant.c)) < giant.R + 200) {
       const gone = session.hookGone || new Set();
       session.faunaBody = giant;
-      session.fauna = faunaNear(sc, giant, rotate3(v3.sub(from, giant.c), giant.axis, -giant.spin), session.t, session.seed, sc.mt).filter((m) => !gone.has(m.id));
+      // (the roaming groups round the craft you fly, a few times a second: made out of sight ahead, dropped well
+      // behind; never the one targeted, nor one with Keelhooks on the hull. The session's own, not saved)
+      const fixed = (p) => rotate3(v3.sub(p, giant.c), giant.axis, -giant.spin), pop = session.faunaPop || (session.faunaPop = faunaPop(faunaRng((Math.random() * 2 ** 32) >>> 0)));
+      const keep = (session.hooks || []).map((h) => h.id);
+      if (session.target && session.target.startsWith('fauna:')) keep.push(session.target.slice(6));
+      faunaStep(pop, sc, giant, fixed(W(session[flying] || session.ship).p), session.t, sc.mt, keep);
+      session.fauna = faunaNear(sc, giant, fixed(from), session.t, session.seed, sc.mt, pop).filter((m) => !gone.has(m.id));
       for (const m of session.fauna) out.push(m.sp === 'glint' ? { mesh: 'speck', p: m.p, glint: m.glint } : { id: `fauna:${m.id}`, mesh: 'fauna', sp: m.sp, p: m.p, f: m.f, r: m.r, u: m.u, frame: m.frame, amb: m.sp === 'knockbell' ? 0.35 : m.sp === 'glintAdult' ? 0.6 : 0.5 });
     } else session.fauna = [];
     for (const h of session.hooks || []) {
