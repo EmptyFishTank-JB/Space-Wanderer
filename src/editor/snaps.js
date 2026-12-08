@@ -87,10 +87,14 @@ export function unjoin(design, joinId, { scope = null } = {}) {
   return holder.joins.length < n;
 }
 export const joinsOf = (design, objectId, { scope = null } = {}) => scopeOf(design, scope).joins.filter((j) => j.a.object === objectId || j.b.object === objectId);
-/** How far apart each join's two points are now (0 for every join still met): [{ id, gap }]. */
+/**
+ * How far apart each join's two points are now (0 for every join still met) and how squarely they face (1):
+ * [{ id, gap, facing }]; a join whose point has gone (its part taken out of a prefab) has gap null.
+ */
 export function joinGaps(design, { scope = null } = {}) {
   return scopeOf(design, scope).joins.map((j) => {
-    const A = snapOf(design, j.a.object, j.a.snap, { scope }), B = snapOf(design, j.b.object, j.b.snap, { scope });
+    let A, B;
+    try { A = snapOf(design, j.a.object, j.a.snap, { scope }); B = snapOf(design, j.b.object, j.b.snap, { scope }); } catch { return { id: j.id, gap: null, facing: null }; }
     return { id: j.id, gap: len(sub(A.position, B.position)), facing: -dot(A.direction, B.direction) };
   });
 }

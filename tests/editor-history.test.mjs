@@ -1,5 +1,5 @@
 // The editor's undo and redo (src/editor/history.js): every kind of edit taken back exactly and done again exactly;
-// a refused or failed edit leaves no step; a drag is one step, or put back when it's cancelled.
+// a refused or failed edit leaves no step; a drag is one step, or put back when it's canceled.
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import * as H from '../src/editor/history.js';
@@ -96,7 +96,7 @@ test('a refused edit, an edit that throws, or one that changes nothing leaves no
   assert.equal(H.undo(h), false);
 });
 
-test('a drag is one step however many moves it made, put back if it is cancelled; the target stays the same object', () => {
+test('a drag is one step however many moves it made, put back if it is canceled; the target stays the same object', () => {
   const d = D.createDesign(), h = H.createHistory(d), a = D.addPrimitive(d, 'box');
   H.reset(h);
   const start = JSON.stringify(d), objects = d.objects;

@@ -6,7 +6,7 @@
 // with the finishes the faces use; and beside them what the proposal format has no place for yet: each part's
 // solidity and mass, and the axes. Pure: no DOM.
 import { m4Point, m4Dir, norm, tidy } from './vec.js';
-import { DESIGN_FORMAT, DESIGN_SCHEMA, slug, defaultFinishes } from './design.js';
+import { DESIGN_FORMAT, DESIGN_SCHEMA, slug, defaultFinishes, totalMass } from './design.js';
 import { parts, everyObject } from './scene.js';
 import { convexPieces, validateMesh } from './mesh.js';
 import { validateFinish } from './textures.js';
@@ -146,7 +146,7 @@ export function exportProposal(design, meta = {}) {
     id, name: meta.name || design.name, role: meta.role || '', manufacturer: meta.manufacturer || '', sizeClass: meta.sizeClass || 'small',
     axes: { x: 'fore', y: 'starboard', z: 'up' }, units: 'meters', design: meta.design || '',
     bounds, dimensions: { length: r5(bounds[1][0] - bounds[0][0]), beam: r5(bounds[1][1] - bounds[0][1]), height: r5(bounds[1][2] - bounds[0][2]) },
-    mass: partsOut.reduce((s, p) => s + (p.mass || 0), 0), revision: meta.revision || 1,
+    mass: totalMass(design), revision: meta.revision || 1,
   };
   const geometry = { schema: 1, ship, exterior, rooms: [], portals: [], windows: [], interior: [], interactions: [], spawn: null, landmarks: {}, parts: partsOut, axes };
   const mats = { format: `${id}-materials`, version: 1, materials };

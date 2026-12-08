@@ -4,7 +4,7 @@
 // can be unlinked into a group holding its own copy. A prefab can hold instances of other prefabs, never of itself
 // (however deep): placing one that would make a loop is refused. Prefabs also go out to a file of their own and come
 // back into another design. Pure: no DOM.
-import { m4Mul, m4Invert, m4Translation, m4Point } from './vec.js';
+import { m4Mul, m4Invert, m4Translation, m4Point, tidyv } from './vec.js';
 import { newId, scopeOf, getObject, topLevel, descendantsOf, worldMatrix, setWorldMatrix, removeObjects, addObject } from './design.js';
 import { selectionCenter } from './scene.js';
 
@@ -76,7 +76,7 @@ export function makePrefab(design, ids, { name = 'Prefab', scope = null, origin 
     for (const j of keepOuter) for (const side of ['a', 'b']) if (moved.has(j[side].object)) j[side] = { object: null, snap: keyThrough(pathOf(map.get(j[side].object)), j[side].snap) };
     removeObjects(design, top, { scope });
     instance = addObject(design, { name: String(name), parent, prefab: pid }, { scope });
-    getObject(design, instance, { scope }).transform.position = PW ? m4Point(m4Invert(PW), O) : [...O];
+    getObject(design, instance, { scope }).transform.position = tidyv(PW ? m4Point(m4Invert(PW), O) : O);
     for (const j of keepOuter) { for (const side of ['a', 'b']) if (j[side].object === null) j[side].object = instance; holder.joins.push(j); }
   }
   return { ok: true, prefab: pid, instance };

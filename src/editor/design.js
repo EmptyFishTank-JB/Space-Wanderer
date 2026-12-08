@@ -132,9 +132,13 @@ export function addSweep(design, opts, { scope = null, name, transform, parent =
 export function setPrimitiveParams(design, id, params, { scope = null } = {}) {
   const o = getObject(design, id, { scope });
   if (!o.source || o.source.kind === 'sweep') return { ok: false, reason: 'this part is no longer a primitive (it has been changed since)' };
-  const finish = o.mesh?.faces[0]?.finish || DEFAULT_FINISH;
+  const old = o.mesh ? o.mesh.faces : [], finish = old[0]?.finish || DEFAULT_FINISH;
   const all = { ...o.source.params, ...params };
-  o.mesh = primitive(o.source.kind, { ...all, finish });
+  let mesh;
+  try { mesh = primitive(o.source.kind, { ...all, finish }); } catch (e) { return { ok: false, reason: e.message }; }
+  // the same faces (a size changed, not the sides): each keeps the finish it was painted
+  if (mesh.faces.length === old.length) mesh.faces.forEach((f, i) => { f.finish = old[i].finish; });
+  o.mesh = mesh;
   o.source = { kind: o.source.kind, params: all };
   return { ok: true };
 }
