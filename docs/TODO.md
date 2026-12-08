@@ -166,6 +166,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       concourse done, untested in play); a second aerostat, the Huygens Carrier (the twin-envelope carrier, with
       its traffic and the Keel Gallery concourse: done, untested in play); lightning and its thunder (done, untested); then an aerostat
       station in its atmosphere once the giant works properly.
+- [ ] **An ice giant beside Mavis 1102**: the next world out from Mavis 1102, in every galaxy, as an ice giant:
+      light blue and turquoise with white bands and touches of other colors here and there. It keeps the generated
+      system's name for it. (One like it was seen in Codex's preview, whose galaxy is new at every load, so that one is
+      lost; the pause menu now shows the galaxy's seed, so a world seen again can be found.)
 - [ ] **The family system, Acqueline-0910** (named for its star), the one you customize in full, with more worlds
       and features to come. Agreed so far:
       - Near where careers start, not hundreds of light-years out.

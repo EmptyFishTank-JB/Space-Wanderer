@@ -60,7 +60,7 @@ import { SpaceRenderer } from '../flight/render.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
-import { MW1, MW1_SEED, isMw1, worldOf as galaxyOf, chosenWorld, chooseWorld, worldStore } from '../space/world.js';
+import { MW1, MW1_SEED, isMw1, worldOf as galaxyOf, chosenWorld, chooseWorld, worldStore, seedLine } from '../space/world.js';
 import { padView } from '../flight/padview.js';
 import { trafficAt, padsBusy, supercruiseAt, CLASSES as SHIP_CLASSES } from '../flight/traffic.js';
 import { spireTrafficAt, spirePadsTaken } from '../flight/spiretraffic.js';
@@ -4914,7 +4914,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, values: optionValues(), versionNote: commitInfo.note, size: uiSize(), shown: uiSizeShown(), buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
       if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
-      pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])] }), 0);
+      pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])], foot: seedLine(session.seed) }), 0);
       return;
     }
     if (flying === 'kiosk') {

@@ -11,6 +11,11 @@ export const MW1_SEED = hashString(MW1);
 export const isMw1 = (seed) => seed === MW1_SEED;
 /** The world model a galaxy seed belongs to. */
 export const worldOf = (seed) => (isMw1(seed) ? MW1 : 'legacy');
+/**
+ * The galaxy's seed as the pause menu shows it, with the galaxy it belongs to: the number every world in it is made
+ * from, so a player can note it and the same galaxy (and its worlds) can be made again.
+ */
+export const seedLine = (seed) => `SEED ${Number(seed) >>> 0} · ${isMw1(seed) ? 'MILKY WAY' : 'OLD GALAXY'}`;
 
 /** The key that says which galaxy the game is playing in ('legacy' or MW1). */
 export const WORLD_KEY = 'terrarium.world';

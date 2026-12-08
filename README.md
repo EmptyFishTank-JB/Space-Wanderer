@@ -112,7 +112,9 @@ the ship at that moment.
 `Esc` (or Start) while walking pauses the game: the pause screen shows where
 you are and that it's saved, and offers **Resume**, **Help**, **Controls**,
 **Options**, **Graphics** and **Fullscreen** (it says whether it's on; pick it again to
-leave). The game is held still under the pause screen and every screen opened from it (Controls, Options,
+leave). At its foot is the galaxy's seed and which galaxy it is (`SEED 3229451055 · MILKY WAY`, or `OLD GALAXY` for
+a career in the old one): the number the galaxy and all its worlds are made from, so a world seen once can be found
+again. The game is held still under the pause screen and every screen opened from it (Controls, Options,
 Graphics): the flight doesn't go on behind them, and the picture behind is drawn a few frames and then kept, not drawn
 again every frame (it is drawn afresh when a graphics setting, the window's size or the render scale changes); the
 same behind the galaxy map, which all but covers it (`src/render/hold.js`). Where a browser won't go fullscreen from a controller's button (a phone,
