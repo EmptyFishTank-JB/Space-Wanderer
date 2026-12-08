@@ -1036,7 +1036,7 @@ function cometFace(P, s, x, y, z) {
 // ───────────────────────── the registry ─────────────────────────
 const nineSpots = (s) => nineCraters(s);
 export const LOOKS = {
-  mavis: { palette: MAVIS_PAL, face: mavisFace, seed: 'body', glow: true, weather: MAVIS_WEATHER },
+  mavis: { palette: MAVIS_PAL, face: mavisFace, seed: 'body', glow: true, weather: MAVIS_WEATHER, field: { exposure: 1.1, rim: [170, 180, 240], stormPaint: 'field', eyeK: 1 } }, // (field: its clouds' flow, giantflow.js)
   damian: { palette: DAMIAN_PAL, face: damianFace, seed: 'body', clouds: 'face', cloudK: 235, seaK: 1.25, cumulus: 0.22 },
   // the Sun's worlds
   mercury: { palette: MERCURY_PAL, face: mercuryFace, craters: MERCURY_CRATERS },
@@ -1044,10 +1044,10 @@ export const LOOKS = {
   earth: { palette: EARTH_PAL, face: earthFace, clouds: 'face', cloudK: 230, sea: true, rim: [120, 170, 255], sky: [130, 178, 236] },
   moon: { palette: MOON_PAL, face: moonFace, craters: MOON_CRATERS },
   mars: { palette: MARS_PAL, face: marsFace, craters: MARS_CRATERS, air: 0.3, skyK: 0.7, rim: [222, 172, 136], sky: [200, 150, 108] },
-  jupiter: { palette: JUPITER_PAL, face: jupiterFace, weather: JUPITER_WEATHER, rim: [200, 196, 190] },
-  saturn: { palette: SATURN_PAL, face: saturnFace, weather: SATURN_WEATHER, rim: [222, 206, 166] },
-  uranus: { palette: URANUS_PAL, face: uranusFace, weather: URANUS_WEATHER, rim: [180, 230, 238] },
-  neptune: { palette: NEPTUNE_PAL, face: neptuneFace, weather: NEPTUNE_WEATHER, rim: [110, 150, 240] },
+  jupiter: { palette: JUPITER_PAL, face: jupiterFace, weather: JUPITER_WEATHER, rim: [200, 196, 190], field: { exposure: 0.75, rim: [150, 190, 255], stormPaint: 'bake', eyeK: 0.15 } },
+  saturn: { palette: SATURN_PAL, face: saturnFace, weather: SATURN_WEATHER, rim: [222, 206, 166], field: { streakK: 0.6, billK: 0.6, rim: [170, 200, 255], stormPaint: 'bake', ovals: 2 } },
+  uranus: { palette: URANUS_PAL, face: uranusFace, weather: URANUS_WEATHER, rim: [180, 230, 238], field: { streakK: 0.2, billK: 0.2, rim: [190, 235, 255], stormPaint: 'bake', ovals: 1 } },
+  neptune: { palette: NEPTUNE_PAL, face: neptuneFace, weather: NEPTUNE_WEATHER, rim: [110, 150, 240], field: { streakK: 0.5, billK: 0.5, rim: [140, 170, 255], stormPaint: 'bake', ovals: 2 } },
   io: { palette: IO_PAL, face: ioFace },
   europa: { palette: EUROPA_PAL, face: europaFace, craters: [{ la: -25.2, lo: 88.6, r: 0.9 }] },
   ganymede: { palette: GANYMEDE_PAL, face: ganymedeFace, craters: [{ la: -38.6, lo: 193.6, r: 1.2 }, { la: 11, lo: 333, r: 1 }] },

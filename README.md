@@ -768,6 +768,25 @@ that never moves off, its towers standing 10 km high on the horizon, sits 42 km 
 the survey put it) in its own heavy sea. The names are the survey's: the Tideglass reef, the Lanterntide lagoon, the Saltfold shelf, the
 Windward Reach, the Clearwater approach. There's nowhere to set the ship down yet (the islets are too small).
 
+**A giant's clouds flow** (`src/flight/giantflow.js`), every giant's, Mavis 1102's, the Sun's four and the
+generated ones. Each has one field of winds: its jets, its storm and a few smaller ovals turning as vortices, and
+along the band edges where the jets shear hardest, rows of Kelvin-Helmholtz curls that roll up, slide along and
+die away one by one. Its face is drawn from that one field:
+- the bands are combed into fine streaks along the flow, never under 2 pixels across, so they don't shimmer as you
+  turn, and their lengths, the billows and a slow warp of the streamlines are carried along by the winds, the old
+  ones let go and fresh ones taken up so smoothly that nothing jumps;
+- the colors are where the air came from: each band's own colors, from its painting, bent round the storms and
+  rolled up with the curls, so it's one ball of gas, not a painting with texture laid over it;
+- the storms turn (Jupiter's Great Red Spot turns its red with it) and sit where the weather has them, the storm
+  you see from orbit the one its lightning and its winds come from; over the poles, the painting itself, turning
+  as one (Saturn's hexagon);
+- the light: a soft terminator, the limb darkened, a thin blue-white haze at the rim (Mavis 1102 keeps its violet
+  haze and its orange limb), the storms' walls and eyes lit and shadowed.
+
+The clouds run on their own clock: from far out about 1200 times faster than life, so you see them flow, and slower
+the lower you are, at life's own pace 20 km over the tops, so the clouds you fly over drift with the wind that pushes
+your ship. How far ahead of the mission's time they've run is kept with the flight and saved with it.
+
 You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
 and fly down. Its clouds become layers you fly among:
 - a thin blue-green haze high up;
@@ -911,9 +930,9 @@ degree a texel), so it reads at a glance:
   festoons along the North Equatorial Belt with white plumes between, white rifts in the belt west of the spot.
 - **Saturn**: muted butterscotch bands and the north polar hexagon at 78°N, blue-gray inside it round a dark eye.
 - **Uranus** a pale cyan, nearly featureless, its north pole hooded brighter; **Neptune** a deep blue with the Great
-  Dark Spot and its bright white companion clouds, the Scooter, the second dark spot and bright cirrus. Close up, the
-  cloud mottling every giant has is each one's own strength (Uranus's faint, Neptune's and Saturn's muted, Jupiter's
-  full).
+  Dark Spot and its bright white companion clouds, the Scooter, the second dark spot and bright cirrus. Their clouds
+  flow (above, under Mavis 1102), each giant's streaks and billows its own strength (Uranus's faint, Neptune's and
+  Saturn's muted, Jupiter's full), each keeping its own colors.
 - The giants fly in their real weather too: their jets (Jupiter's strongest at 24°N, Saturn's 400 m/s equator,
   Neptune's retrograde one) and their storms (the Great Red Spot an anticyclone turning anticlockwise).
 - **Venus**: its whole sky clouded yellow-white, the dark Y of its cloud tops faint across it, and its air glowing at
@@ -2030,6 +2049,7 @@ src/ships/            hulls built from their own authored parts (the builder, th
   stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
   savegame.js         your flight as plain data, saved and picked up again
   render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
+  giantflow.js        a gas giant's clouds as one flowing field (jets, storms, curls), its face drawn from it; the weather clock
   hud.js              the ship's dashboard (radar, speed arc, pips, holograms, compass, heat, the fuel and the status lights, the
                       hull's meter, the pad in the radar's place), target, altitude, slot and pad markers, comms
   dockmenu.js         the port's menu on the console while docked: its tiles and list from the ship's state, its steps, its fade, its look
@@ -2054,6 +2074,7 @@ tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/co
 tools/ship-import.mjs a ship proposal (proposals/<id>/) brought in as src/ships/data/<id>.js, the proposal untouched
 tools/earth-map.mjs   Earth's map (src/render/earthmap.js) from Natural Earth's public-domain GeoJSON, offline
 tools/sea-bench.mjs   the sea's frame times in Node, Damian 1020 from 30 m to orbit at 1x and 2x (not a test: times vary by machine)
+tools/giant-bench.mjs the gas giants' faces timed at 1x and 2x, against another tree's (--base DIR) turn about
 ```
 
 ### Determinism

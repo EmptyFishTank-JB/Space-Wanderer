@@ -58,6 +58,7 @@ import { kitOf, buyFoot } from '../walk/fight.js';
 import { siteRunner } from './infiltrate.js';
 import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } from '../flight/combat.js';
 import { SpaceRenderer } from '../flight/render.js';
+import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
 import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
@@ -389,7 +390,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       target = st ? 'station' : W0 ? scene.bodies.filter((b) => b.kind !== 'star' && !(b.b && b.b.minor)).sort((a, b) => v3.len(v3.sub(a.c, W0)) - v3.len(v3.sub(b.c, W0)))[0]?.id || 'star' : 'star';
     }
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
-    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [] };
+    session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
+    scene.wlead = 0;
     session.at = portAt();
     // (the Milky Way's map picture made ahead, while the game's idle, so its first opening doesn't stall)
     if (isMw1(sp.galaxySeed) && typeof window !== 'undefined') setTimeout(() => import('../render/galmacro.js').then((m) => { m.macroTexture(); m.macroPoints(); }).catch(() => {}), 1500);
@@ -2039,6 +2041,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const oldPos = session.scene.sys.pos;
     const scene = systemScene(session.seed, dest.id, data.space, session.scene.mt);
     scene.t = session.t;
+    scene.wlead = session.wlead || 0; // (the weather clock goes on through a jump)
     const sh = session.ship;
     placeArrival(scene, sh, sysDir(scene.sys, v3.norm(v3.sub(oldPos, scene.sys.pos)))); // (from the galaxy's frame into the system's own: Sol's ecliptic)
     sh.jumpTo = null; sh.flash = 0.7; sh.shake = 0.5;
@@ -2091,6 +2094,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const jt = session.ship.jumpTo;
     if (jt && !jt.dir) { const st = neighbors(session.seed, sc.sys.pos, jumpRange() + 2, data.space).find((x) => x.id === jt.id); if (st) jt.dir = sysDir(sc.sys, jumpDir(sc.sys.pos, st.pos)); }
     advance(sc, session.mt0 + session.t);
+    // the weather clock (giantflow.js): a giant's clouds run up to 1200 times faster than life seen from afar and at
+    // life's own pace low over them, by how high you are over the nearest giant; what they've gained on the mission's
+    // time is kept with the flight (and saved), and the scene carries it for the renderer
+    { const c = (flying && session[flying]) || session.ship; session.wlead = c ? leadAfter(session.wlead, dt, giantHeight(sc, W(c).p)) : session.wlead || 0; sc.wlead = session.wlead; }
     // the mission signals a ship can drop out right beside
     sc.signals = missionsHere().filter((m) => (m.kind === 'salvage' || m.kind === 'bounty' || m.kind === 'derelict') && m.stage === 'go').map((m) => ({ p: goalPoint(sc, m), name: m.kind === 'bounty' ? `${m.prey.name}'s signal` : m.kind === 'derelict' ? `The ${m.hulk.name}'s beacon` : 'Canister signal' }));
     // the resource extraction sites in the rings: places to drop out at too

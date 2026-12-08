@@ -34,6 +34,7 @@ import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
+import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -174,49 +175,31 @@ export function giantAt(tex, flow, fu, fv, t, out) {
 }
 
 /**
- * A giant's cloud detail at a body-fixed direction (bx, by, bz; bz along its axis), for its band drifting `rate`
- * texels a second, at time t, seen with pixels `foot` km a km away... (foot: km a pixel per km of distance, times the
- * distance gives the pixel's size); R the world's radius. About -1..1, 0 where it's too far to show any. The octaves
- * start at a few thousand kilometers and fade in as the pixel gets small enough to show them; each is domain-warped (so
- * it billows rather than streaks) and stretched along the band. Two drifting samples crossfade, as giantAt's do.
+ * The weather clock for a frame (giantflow.js): the frame's own (o.wt), else the game's (its scene's mission time and
+ * the lead the clouds have gained on it, as the pilot keeps it), else the frame's time at FLOW_SPEED (the tools' and the
+ * tests' pictures, the same as ever for the same o.t).
  */
-function giantDetail(bx, by, bz, rate, t, foot, R, seed) {
-  const px = foot; // km a pixel, there
-  let total = 0, wsum = 0;
-  const ph = ((t % FLOW_P) + FLOW_P) % FLOW_P, ph2 = (ph + FLOW_P / 2) % FLOW_P, a = 1 - Math.abs((ph * 2) / FLOW_P - 1);
-  for (const [phase, wt] of [[ph, a], [ph2, 1 - a]]) {
-    if (wt < 0.02) continue;
-    // carried east with the band: turned about the axis by the drift so far
-    const ang = (-rate * phase * TAU) / TEX_W, c = Math.cos(ang), s = Math.sin(ang), x = bx * c - by * s, y = bx * s + by * c;
-    let v = 0, ws = 0, amp = 1, wx = 0;
-    for (let q = 0, cell = 6000; q < 6; q++, cell /= 2.6, amp *= 0.7) {
-      const w = Math.min(1, (cell / (px * 14) - 1) * 0.5); // (only once its features span many pixels: never a speckle)
-      if (w <= 0) break;
-      const F = R / cell;
-      // the coarse octaves warp the lookup (so the cloud curls into billows and eddies); the fine ones ride the warp
-      if (q < 2) wx += (noise3(x * F * 0.6, y * F * 0.6, bz * F * 2, seed + 90 + q) - 0.5) * 2.4;
-      const n = noise3(x * F + wx, y * F - wx * 0.6, bz * F * (q < 2 ? 4.5 : 1.8), seed + 100 + q) - 0.5;
-      v += w * amp * n; ws += amp; // (a layer half faded in shows at half strength)
-    }
-    if (ws > 0) { total += wt * (v / ws); wsum += wt; }
-  }
-  return wsum > 0 ? Math.max(-1, Math.min(1, (total / wsum) * 5)) : 0;
-}
+export const weatherTime = (o) => (o.wt != null ? o.wt : o.scene && o.scene.wlead != null && o.scene.mt != null ? o.scene.mt + o.scene.wlead : (o.t || 0) * FLOW_SPEED);
 
 /**
  * Lightning in a giant's storms this moment, as seen from above: [x, y, z (a body-fixed direction), reach (1 - cos of
- * its angular size), strength]. A few cells at a time in the storm and along the bands, each lit for a moment, a
- * fresh draw each eighth of a second.
+ * its angular size), strength]. A few cells at a time in the storm's wall (where the weather has the storm at mission
+ * time mt) and along the bands, each lit for a moment, a fresh draw each eighth of a second (of t).
  */
-function stormFlashes(b, t) {
+function stormFlashes(b, mt, t) {
   const Wx = weatherOf(b), S = Wx.storm, tick = Math.floor(t * 8), out = [], seed = (b.seed || 1) % 997;
-  const slon = S.longitude + S.driftRadS * t;
+  const slon = S.longitude + S.driftRadS * mt;
   for (let k = 0; k < 10; k++) {
     if (hash(tick, 60 + k, seed) > 0.45) continue;
-    const inStorm = k < 6;
-    const jet = Wx.jets[k % Wx.jets.length];
-    const lat = inStorm ? S.latitude + (hash(tick, 70 + k, seed) - 0.5) * S.width * 1.6 : jet.latitude + (hash(tick, 70 + k, seed) - 0.5) * jet.width;
-    const lon = inStorm ? slon + (hash(tick, 80 + k, seed) - 0.5) * S.width * 3 : hash(tick, 80 + k, seed) * TAU;
+    let lat, lon;
+    if (k < 6) {
+      // (in the wall round the eye, 0.4 to 0.8 of its width out)
+      const r = 0.4 + 0.4 * hash(tick, 70 + k, seed), th = hash(tick, 80 + k, seed) * TAU;
+      lat = S.latitude + r * Math.sin(th) * S.width; lon = slon + (r * Math.cos(th) * 1.5 * S.width) / Math.max(0.1, Math.cos(lat));
+    } else {
+      const jet = Wx.jets[k % Wx.jets.length];
+      lat = jet.latitude + (hash(tick, 70 + k, seed) - 0.5) * jet.width; lon = hash(tick, 80 + k, seed) * TAU;
+    }
     const cl = Math.cos(lat), size = 0.0012 + hash(tick, 90 + k, seed) * 0.0028;
     out.push([cl * Math.cos(lon), cl * Math.sin(lon), Math.sin(lat), (size * size) / 2, 0.35 + 0.5 * hash(tick, 95 + k, seed)]);
   }
@@ -626,21 +609,13 @@ export class SpaceRenderer {
     const O = v3.sub(cam.p, b.c), dist = v3.len(O), alt = dist - b.R;
     const Wx = weatherOf(b), Ld = v3.norm(v3.mul(b.c, -1));
     const [e1, e2, ax] = b.basis, T0 = rotate(e1, ax, b.spin), T1 = rotate(e2, ax, b.spin), T2 = ax;
-    const tex = bodyTexture(b.b, scene.texSeed), flow = flowOf(b), q4 = [0, 0, 0, 0], seedD = b.seed % 977, edgeC = Wx.edge, dK = Wx.detailK ?? 1;
-    // the painting's color at a body-fixed direction, its clouds on the move as from orbit, with their detail as the
-    // painted sphere has it (billows, eddies, pale tops), as fine as a pixel `foot` km a km off shows
+    const tex = bodyTexture(b.b, scene.texSeed), q4 = [0, 0, 0, 0], { GF, FR } = this.flowFor(b, o, alt);
+    // the face's own clouds where the air meets its deck (giantflow.js), before they're lit: the same field the face
+    // is drawn from, its streaks and billows no finer than the air's settings are taken (every 16 pixels) can hold
+    const sk = 16 * SCALE, bk = 2 * SCALE;
     const paint = (nx, ny, nz, foot) => {
-      const lat = Math.asin(Math.max(-1, Math.min(1, nz))), lon = Math.atan2(ny, nx);
-      let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
-      const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
-      giantAt(tex, flow, fu, fv, t, q4);
-      const dk = giantDetail(nx, ny, nz, flow[fv | 0], t, foot, b.R, seedD);
-      if (dk) {
-        const k = 1 + dk * 0.45 * dK;
-        q4[0] *= k; q4[1] *= k; q4[2] *= k;
-        if (dk > 0.55) { const e = (dk - 0.55) * 0.8 * dK; q4[0] += (edgeC[0] - q4[0]) * e; q4[1] += (edgeC[1] - q4[1]) * e; q4[2] += (edgeC[2] - q4[2]) * e; }
-      }
-      return q4;
+      const lat = Math.asin(Math.max(-1, Math.min(1, nz))), cr = GF.cr[Math.round((lat / Math.PI + 0.5) * (GF.cr.length - 1))];
+      return unlitAt(GF, FR, nx, ny, nz, foot * bk, foot * sk * cr, q4);
     };
     // a storm's lightning near you: a flash now and then (more often deeper in the storm), lighting the cloud round you,
     // and the bolt itself where it struck
@@ -650,7 +625,7 @@ export class SpaceRenderer {
     const A = this.medium || (this.medium = new GiantAir());
     // (and how its painted sphere is edged, for the air seen from over it: its limb's own color, its air's at the rim)
     const atmo = atmoOf(b), limb = typePalette(b.b).limb || null;
-    A.march({ w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo });
+    A.march({ w: W, h: H, focal: FOCAL, step: Math.max(2, Math.round(AIR_BLOCK * SCALE)), f: cam.f, r: cam.r, u: cam.u, O, T0, T1, T2, R: b.R, W: Wx, g: b.g || 24, mt, t, Ld, paint, flash: flashI, glowC: tex.glowC, limb, rim: atmo ? rimColor(b) : null, atmo, face: GF.look });
     // (fade: how much of the painted sphere is left, high up: all of it at CLOUD_KM, none 180 km lower)
     const fx = clamp01((alt - (CLOUD_KM - 180)) / 180);
     this.airFrame = { b, A, O, T0, T1, T2, alt, fade: fx * fx * (3 - 2 * fx) };
@@ -808,6 +783,18 @@ export class SpaceRenderer {
   }
 
   /**
+   * A giant's clouds this frame (giantflow.js): its field (built once and kept), and the frame's settings for it at
+   * the weather clock (weatherTime), mission time and alt km over it; one record a giant, kept between frames.
+   */
+  flowFor(b, o, alt) {
+    const { scene } = o, GF = giantField(b, bodyTexture(b.b, scene.texSeed), scene.texSeed);
+    const frs = this.flowFrames || (this.flowFrames = new Map());
+    let F = frs.get(b.id);
+    if (!F || F.GF !== GF) { F = { GF, FR: null }; frs.set(b.id, F); }
+    F.FR = flowFrame(GF, weatherTime(o), scene.mt ?? o.t ?? 0, alt, F.FR);
+    return F;
+  }
+  /**
    * A world as a ball, its rings and its air's glow; ringsOnly: the rings alone (a giant whose clouds are drawn). In
    * parts, each one a renderer can take over: what it is from here (sphereSetup: nothing, a speck or a disc), the
    * speck (speckDraw) or the disc's pixels (sphereFill), then the star's corona and its place for the glare (sphereAfter).
@@ -874,8 +861,9 @@ export class SpaceRenderer {
     const cloudOff = ((b.spin * 0.35) / TAU) * TEX_W, CC = (tex && tex.cloudC) || CLOUD_C; // (the clouds' color: white, or a haze's own)
     const rimC = atmo ? rimColor(b) : null;
     const pal = star ? null : typePalette(b.b), limbW = pal && pal.limb;
-    const flow = !star && !solid(b) ? flowOf(b) : null;
-    const storms = flow ? stormFlashes(b, o.t || 0) : [];
+    // a giant: its clouds' field (giantflow.js) and the frame's settings for it, and its storms' lightning
+    const flow = !star && !solid(b) ? this.flowFor(b, o, hgt) : null;
+    const storms = flow ? stormFlashes(b, scene.mt ?? o.t ?? 0, o.t || 0) : [];
     const edgeC = flow ? weatherOf(b).edge : null, dK = flow ? weatherOf(b).detailK ?? 1 : 1; // (a world whose limb burns a color of its own: Mavis 1102's)
     const hot = star ? mix(hex(b.b.color || '#ffffff'), [255, 250, 235], 0.35) : null;
     const limbC = star ? mix(hex(b.b.color || '#ffffff'), [255, 100, 25], 0.55) : null;
@@ -907,7 +895,25 @@ export class SpaceRenderer {
     const R = this.R, col = R.color, dep = R.depth, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     const t0 = performance.now(), zK = 1000, px4 = [0, 0, 0, 0];
-    const dkRow = flow ? new Float32Array(W) : null, dkRowY = flow ? new Int32Array(W).fill(-1) : null; // (a giant's close detail, worked out once a 2×2 block: kept a row)
+    // a giant's face (giantflow.js): its field worked out on a grid over the disc first, then each pixel from it
+    let face = null;
+    if (flow && !ringsOnly) {
+      face = this.face || (this.face = new GiantFace());
+      face.begin({ GF: flow.GF, FR: flow.FR, w: W, h: H, focal: FOCAL, scale: SCALE, f, r, u, ox, oy, oz, ocf, ocr, ocu, c2, R: rad, T0, T1, T2, Ld, x0, y0, x1, y1, limb: limbW });
+    }
+    const pxF = this.pxF || (this.pxF = new Float64Array(5)), pxI = this.pxI || (this.pxI = new Float64Array(6));
+    // (the rows its storms' lightning cells can light, this moment: only there each pixel looks for them)
+    let flashRows = null;
+    if (face && storms.length) {
+      flashRows = this.flashRows && this.flashRows.length === H ? this.flashRows.fill(0) : (this.flashRows = new Uint8Array(H));
+      for (const L2 of storms) {
+        const nx = L2[0] * T0[0] + L2[1] * T1[0] + L2[2] * T2[0], ny = L2[0] * T0[1] + L2[1] * T1[1] + L2[2] * T2[1], nz = L2[0] * T0[2] + L2[1] * T1[2] + L2[2] * T2[2];
+        const vx = nx * rad - ox, vy = ny * rad - oy, vz = nz * rad - oz, z = vx * f[0] + vy * f[1] + vz * f[2];
+        if (z <= 0) continue;
+        const sy = H / 2 - (FOCAL * (vx * u[0] + vy * u[1] + vz * u[2])) / z, sr = (FOCAL * Math.sqrt(2 * L2[3]) * rad) / z + 2;
+        for (let y = Math.max(0, Math.floor(sy - sr)); y <= Math.min(H - 1, Math.ceil(sy + sr)); y++) flashRows[y] = 1;
+      }
+    }
     // (in a giant's own air, its rings drawn alone: where the air hides them every way it's laid over, not shaded)
     const airA = ringsOnly && ring && this.airFrame && this.airFrame.b === b ? this.airFrame.A : null;
     for (let y = y0; y <= y1; y++) {
@@ -938,33 +944,31 @@ export class SpaceRenderer {
                 const kk = (0.5 + 0.5 * mu) * gran;
                 const m7 = Math.pow(Math.max(0, mu), 0.7);
                 cr = Math.min(255, (limbC[0] + (hot[0] - limbC[0]) * m7) * kk + 20); cg = Math.min(255, (limbC[1] + (hot[1] - limbC[1]) * m7) * kk + 10); cb = Math.min(255, (limbC[2] + (hot[2] - limbC[2]) * m7) * kk);
+              } else if (face) {
+                // a giant: its clouds from the field, lit (giantflow.js GiantFace)
+                const lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
+                pxI[0] = bx; pxI[1] = by; pxI[2] = bz; pxI[3] = mu; pxI[4] = lam; pxI[5] = (t * Math.sqrt(a)) / FOCAL / Math.sqrt(mu > 0.05 ? mu : 0.05);
+                face.pixel(x, y, pxI, pxF);
+                cr = pxF[0]; cg = pxF[1]; cb = pxF[2];
+                // lightning in its storms, seen from above: a cell lit from inside for a moment, brightest at night
+                let flashK = 0;
+                if (flashRows && flashRows[y]) {
+                  for (let q = 0; q < storms.length; q++) {
+                    const L2 = storms[q], dd = 1 - (bx * L2[0] + by * L2[1] + bz * L2[2]);
+                    if (dd < L2[3]) flashK += (1 - dd / L2[3]) ** 2 * L2[4];
+                  }
+                }
+                if (flashK) { cr += 225 * flashK; cg += 215 * flashK; cb += 255 * flashK; }
+                // what glows of its own (Mavis 1102's band near its south pole), on the night side as on the day
+                const gl = pxF[3];
+                if (gl > 0 && tex.glowC) { const G = tex.glowC, gk = gl * (0.6 + 0.6 * (1 - clamp01(pxF[4]))); cr += G[0] * gk; cg += G[1] * gk; cb += G[2] * gk; }
               } else {
                 const lat = Math.asin(Math.max(-1, Math.min(1, bz))), lon = Math.atan2(by, bx);
                 let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
                 const fv = Math.max(0, Math.min(TEX_H - 1.001, (lat / Math.PI + 0.5) * (TEX_H - 1)));
                 const i0 = fu | 0, j0 = fv | 0;
-                if (flow) giantAt(tex, flow, fu, fv, o.t || 0, px4); // (a giant: its clouds on the move)
-                else texAt(tex, fu, fv, px4);
+                texAt(tex, fu, fv, px4);
                 cr = px4[0]; cg = px4[1]; cb = px4[2];
-                let flashK = 0;
-                if (flow) {
-                  // a giant close up: the cloud's own texture, finer as you come in (billows, eddies and streaks drawn
-                  // out along the bands, pale tops, dark lanes between), carried along with its band
-                  // (worked out once a 2×2 block: on the block's first row and column, then shared)
-                  let dk;
-                  if ((y & 1) === 0 || dkRow[x] === undefined || dkRowY[x] !== (y & ~1)) { dk = (x & 1) === 1 && dkRowY[x - 1] === y ? dkRow[x - 1] : giantDetail(bx, by, bz, flow[j0], o.t || 0, t / FOCAL, rad, seedD); dkRow[x] = dk; dkRowY[x] = y; }
-                  else dk = dkRow[x];
-                  if (dk) {
-                    const k = 1 + dk * 0.45 * dK; // (dK: a weather's own, Uranus's almost featureless)
-                    cr *= k; cg *= k; cb *= k;
-                    if (dk > 0.55) { const e = (dk - 0.55) * 0.8 * dK; cr += (edgeC[0] - cr) * e; cg += (edgeC[1] - cg) * e; cb += (edgeC[2] - cb) * e; }
-                  }
-                  // lightning in its storms, seen from above: a cell lit from inside for a moment, brightest at night
-                  for (const L2 of storms) {
-                    const dd = 1 - (bx * L2[0] + by * L2[1] + bz * L2[2]);
-                    if (dd < L2[3]) flashK += (1 - dd / L2[3]) ** 2 * L2[4];
-                  }
-                }
                 let lam;
                 if (seaS) {
                   // a world with seas: its land as ever (detail), its water as the sea's pass shades it from afar, mixed by
@@ -1031,7 +1035,6 @@ export class SpaceRenderer {
                   const lw = (1 - mu) ** 1.25 * 0.85 * clamp01(lam * 1.3 + 0.45);
                   cr += (limbW[0] - cr) * lw; cg += (limbW[1] - cg) * lw; cb += (limbW[2] - cb) * lw;
                 }
-                if (flashK) { cr += 225 * flashK; cg += 215 * flashK; cb += 255 * flashK; } // (lightning's its own light)
                 if (tex.glow) {
                   // what glows of its own, on the night side as on the day
                   const gl = px4[3];
