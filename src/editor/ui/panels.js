@@ -45,6 +45,17 @@ export function mountPanels(app, el) {
   const sel = (k, options, value, onchange, attrs = {}) => h('select', { 'data-k': k, onchange: (e) => onchange(e.target.value), ...attrs }, options.map(([v, l]) => h('option', { value: v, selected: String(v) === String(value) }, l)));
   const btn = (label, onclick, attrs = {}) => h('button', { onclick, ...attrs }, label);
   const xyz = (k, vals, onchange) => h('div', { class: 'xyz' }, ['x', 'y', 'z'].map((a, i) => h('label', { class: 'ax ax-' + a }, h('span', {}, a.toUpperCase()), txt(`${k}-${a}`, vals[i], (v) => onchange(i, v)))));
+  /**
+   * A direction typed in: applied once the three boxes make one (all zero waits for the next box), or set by a button
+   * (+X … −Z); it's made a unit vector.
+   */
+  const DIRS = [['+X', [1, 0, 0]], ['−X', [-1, 0, 0]], ['+Y', [0, 1, 0]], ['−Y', [0, -1, 0]], ['+Z', [0, 0, 1]], ['−Z', [0, 0, -1]]];
+  const dirXyz = (k, vec, apply) => {
+    const read = () => ['x', 'y', 'z'].map((a) => parseNum((document.querySelector(`[data-k="${k}-${a}"]`) || {}).value ?? ''));
+    return h('div', {},
+      xyz(k, vec.map((v) => num(v, 4)), () => { const v = read(); if (v.some((x) => x === null) || Math.hypot(...v) < 1e-9) return; apply(v); }),
+      h('div', { class: 'presets' }, DIRS.map(([l, v]) => btn(l, () => apply(v), { class: 'small', title: `Along ${l}` }))));
+  };
   const getO = (id) => E.design.getObject(S.design, id, app.o);
 
   function refresh() {
@@ -69,12 +80,12 @@ export function mountPanels(app, el) {
     }
     const one = S.sel.length === 1 ? getO(S.sel[0]) : null, out = [];
     if (one) {
-      const parents = E.design.objectsOf(S.design, S.scope).filter((o) => o.id !== one.id && !o.mesh && !o.prefab && !E.design.ancestorsOf(S.design, o.id, app.o).includes(one.id));
+      const parents = E.design.objectsOf(S.design, S.scope).filter((o) => o.id !== one.id && !o.prefab && !E.design.ancestorsOf(S.design, o.id, app.o).includes(one.id));
       const kind = one.prefab ? `a copy of the prefab ${E.prefabs.getPrefab(S.design, one.prefab).name}` : one.mesh ? `a part${one.source ? ` (${one.source.kind})` : ''}` : `a group of ${E.design.childrenOf(S.design, one.id, app.o).length}`;
       out.push(sec(null,
         field('Name', h('input', { type: 'text', 'data-k': 'obj-name', value: one.name, onchange: (e) => { const v = e.target.value.trim(); if (v) app.edit('Rename', (d) => E.design.renameObject(d, one.id, v, app.o)); } })),
         h('p', { class: 'muted' }, `${one.id} · ${kind}`),
-        field('Inside', sel('obj-parent', [['', '(top level)'], ...parents.map((p) => [p.id, p.name])], one.parent || '', (v) => {
+        field('Inside', sel('obj-parent', [['', '(top level)'], ...parents.map((p) => [p.id, `${p.name}${p.mesh ? ' (a part)' : ''}`])], one.parent || '', (v) => {
           app.edit('Change parent', (d) => E.design.setParent(d, one.id, v || null, { ...app.o, keepWorld: true }));
         }), 'It stays where it is; it moves with the group from now on.')));
       out.push(positionSec(one), rotationSec(one), scaleSec(one));
@@ -377,7 +388,7 @@ export function mountPanels(app, el) {
         h('div', { class: 'row' }, txt(`sn-${s.id}-name`, s.name, (v) => app.edit('Rename snap point', (d) => E.snaps.updateSnap(d, one.id, s.id, { name: v }, app.o)), { class: 'grow', inputmode: 'text' }),
           btn('×', () => app.edit('Remove snap point', (d) => E.snaps.removeSnap(d, one.id, s.id, app.o)), { class: 'small danger', title: 'Remove (and its joins)' })),
         h('small', { class: 'muted' }, 'Where (its own frame)'), xyz(`sn-${s.id}-p`, s.position.map((v) => num(v)), (i, v) => { const n = parseNum(v); if (n === null) return; app.edit('Move snap point', (d) => E.snaps.updateSnap(d, one.id, s.id, { position: s.position.map((q, k) => (k === i ? n : q)) }, app.o)); }),
-        h('small', { class: 'muted' }, 'Facing'), xyz(`sn-${s.id}-d`, s.direction.map((v) => num(v, 4)), (i, v) => { const n = parseNum(v); if (n === null) return; app.edit('Turn snap point', (d) => E.snaps.updateSnap(d, one.id, s.id, { direction: s.direction.map((q, k) => (k === i ? n : q)) }, app.o)); })));
+        h('small', { class: 'muted' }, 'Facing'), dirXyz(`sn-${s.id}-d`, s.direction, (v) => app.edit('Turn snap point', (d) => E.snaps.updateSnap(d, one.id, s.id, { direction: v }, app.o)))));
       out.push(sec(`Snap points on ${one.name}`,
         rows.length ? rows : h('p', { class: 'muted' }, 'None yet.'),
         h('div', { class: 'row-btns' },
@@ -441,7 +452,7 @@ export function mountPanels(app, el) {
         h('div', { class: 'row' }, txt(`ax-${a.id}-name`, a.name, (v) => app.edit('Rename axis', (d) => E.axes.updateAxis(d, one.id, a.id, { name: v }, app.o)), { class: 'grow', inputmode: 'text' }),
           btn('×', () => app.edit('Remove axis', (d) => E.axes.removeAxis(d, one.id, a.id, app.o)), { class: 'small danger' })),
         h('small', { class: 'muted' }, 'Through (its own frame)'), xyz(`ax-${a.id}-o`, a.origin.map((v) => num(v)), (i, v) => { const n = parseNum(v); if (n === null) return; app.edit('Move axis', (d) => E.axes.updateAxis(d, one.id, a.id, { origin: a.origin.map((q, k) => (k === i ? n : q)) }, app.o)); }),
-        h('small', { class: 'muted' }, 'Along'), xyz(`ax-${a.id}-d`, a.direction.map((v) => num(v, 4)), (i, v) => { const n = parseNum(v); if (n === null) return; const dir = a.direction.map((q, k) => (k === i ? n : q)); if (Math.hypot(...dir) < 1e-9) { app.status("An axis's direction can't be zero.", 'error'); app.refresh(); return; } app.edit('Turn axis', (d) => E.axes.updateAxis(d, one.id, a.id, { direction: dir }, app.o)); }),
+        h('small', { class: 'muted' }, 'Along'), dirXyz(`ax-${a.id}-d`, a.direction, (v) => app.edit('Turn axis', (d) => E.axes.updateAxis(d, one.id, a.id, { direction: v }, app.o))),
         h('div', { class: 'row' }, lim('min', 'Least (°)'), lim('max', 'Most (°)'),
           field('Speed (°/s)', txt(`ax-${a.id}-speed`, num(a.speed), (v) => { const n = parseNum(v); if (n === null || n < 0) { app.status('A speed is zero or more.', 'error'); return; } app.edit('Axis speed', (d) => E.axes.updateAxis(d, one.id, a.id, { speed: n }, app.o)); }, { class: 'w4' }))),
         h('div', { class: 'row' }, h('span', { class: 'muted' }, 'Shown turned to'), slider, out));

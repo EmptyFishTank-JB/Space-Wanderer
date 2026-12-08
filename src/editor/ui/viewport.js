@@ -150,7 +150,7 @@ export function mountViewport(app, root) {
     const ctx = cell.bg.getContext('2d');
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     const g = ctx.createLinearGradient(0, 0, 0, hh);
-    g.addColorStop(0, '#0b141b'); g.addColorStop(1, '#04080b');
+    g.addColorStop(0, '#16222b'); g.addColorStop(1, '#0a1015');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, hh);
     if (!S.showGrid) return;
@@ -187,7 +187,7 @@ export function mountViewport(app, root) {
     }
     ctx.fillStyle = 'rgba(110,150,130,0.55)';
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
-    ctx.fillText(`grid ${num(step)} m`, 8, hh - 8);
+    ctx.fillText(`grid ${num(step)} m`, 64, hh - 10);
   }
 
   /** Lines tested against the picture's depth: visible runs solid, hidden ones faint. */
@@ -293,7 +293,7 @@ export function mountViewport(app, root) {
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
     for (const e of all) for (const a of e.object.axes || []) {
       const o = m4Point(e.matrix, a.origin), d = norm(m4Dir(e.matrix, a.direction)), mpp = C.metersPerPixel(cell.B, o);
-      const L = 64 * mpp, R = 24 * mpp;
+      const L = 84 * mpp, R = 34 * mpp;
       const p0 = proj(cell, add(o, scale(d, -L))), p1 = proj(cell, add(o, scale(d, L)));
       ctx.strokeStyle = COL.axis; ctx.fillStyle = COL.axis; ctx.lineWidth = 1.6;
       if (p0 && p1) { ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.moveTo(p0.x, p0.y); ctx.lineTo(p1.x, p1.y); ctx.stroke(); ctx.setLineDash([]); arrowHead(ctx, [p0.x, p0.y], [p1.x, p1.y], 8); }

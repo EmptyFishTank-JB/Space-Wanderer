@@ -336,7 +336,7 @@ function exportGame() {
     clear(out, 
       h('p', {}, `${g.exterior.length} face(s) from ${g.parts.length} part(s), ${Object.keys(x.materials.materials).length} finish(es), ${g.axes.length} axis(es); ${num(g.ship.dimensions.length, 2)} × ${num(g.ship.dimensions.beam, 2)} × ${num(g.ship.dimensions.height, 2)} m; ${num(g.ship.mass, 1)} kg.`),
       x.warnings.length ? h('ul', { class: 'warn' }, x.warnings.map((w) => h('li', {}, w))) : null,
-      h('p', { class: 'muted' }, `Put both files in a folder of their own under designs/${g.ship.id}/ (not proposals/); tools/ship-import.mjs reads them as it reads a proposal.`));
+      h('p', { class: 'muted' }, `Both files in the ship proposals' own shape (as tools/ship-import.mjs reads a proposal's folder). Keep them in a folder of their own, designs/${g.ship.id}/, not proposals/.`));
   };
   const body = [
     field('id', 'Id (the folder name)', h('input', { type: 'text', value: f.id, oninput: show })),
@@ -625,7 +625,7 @@ function start() {
   tree = mountTree(app, document.getElementById('left'));
   panels = mountPanels(app, document.getElementById('right'));
   document.addEventListener('keydown', onKey);
-  window.addEventListener('pagehide', () => { if (S.dirty) saveNow(); });
+  window.addEventListener('pagehide', () => { if (S.dirty) saveNow(); clearTimeout(libTimer); store.writeLibrary(E.textures.exportLibrary(S.lib)); });
   window.addEventListener('beforeunload', () => { if (S.dirty) saveNow(); });
   refreshAll();
   viewport.frameAll();

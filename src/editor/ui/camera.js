@@ -109,5 +109,11 @@ export function frame(cam, bounds, w, h) {
   if (cam.kind === 'persp') {
     const tanHalf = Math.min(w / 2, h / 2) / focalFor(h);
     cam.dist = Math.max(0.5, (r / tanHalf) * 1.25);
-  } else cam.span = Math.max(0.5, 2.5 * r * Math.max(1, h / Math.max(1, w)));
+    return;
+  }
+  // a flat view: what the bounds span across it and up it (a long hull seen end on fills the front view too)
+  const F = FLAT[cam.kind], size = ok ? sub(bounds.max, bounds.min) : [4, 4, 4];
+  const across = Math.abs(F.r[0]) * size[0] + Math.abs(F.r[1]) * size[1] + Math.abs(F.r[2]) * size[2];
+  const up = Math.abs(F.u[0]) * size[0] + Math.abs(F.u[1]) * size[1] + Math.abs(F.u[2]) * size[2];
+  cam.span = Math.max(0.5, 1.4 * Math.max(up, (across * h) / Math.max(1, w)));
 }

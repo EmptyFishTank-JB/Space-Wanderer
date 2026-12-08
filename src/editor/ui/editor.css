@@ -18,6 +18,7 @@ button, a.button { cursor: pointer; white-space: nowrap; color: var(--text); tex
 button:hover:not(:disabled), a.button:hover, select:hover { border-color: #4d6f80; background: var(--hover); }
 button:disabled { opacity: 0.38; cursor: default; }
 button[aria-pressed=true] { color: var(--bg); background: var(--green); border-color: var(--green); }
+button[aria-pressed=true]:hover:not(:disabled) { color: var(--bg); background: #c2f7d9; border-color: #c2f7d9; }
 button.primary { color: #1a1206; background: var(--amber); border-color: var(--amber); font-weight: 700; }
 button.primary:hover:not(:disabled) { background: #ffdca0; }
 button.danger { color: var(--red); }
@@ -126,7 +127,9 @@ label.inline select, label.inline input { color: var(--text); }
 .field > span { font-size: 11px; color: var(--muted); }
 .field input[type=text], .field select { width: 100%; }
 .row { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; }
-.row .field { margin-bottom: 4px; }
+.row .field { margin-bottom: 4px; flex: 1 1 64px; }
+.row .field input.w4, .row .field input.w5, .row .field input.w7 { width: 100%; }
+.presets { display: flex; gap: 3px; flex-wrap: wrap; margin: 2px 0 4px; }
 .row .grow { flex: 1; }
 .align-end { align-self: flex-end; margin-bottom: 4px; }
 .xyz { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 5px; margin-bottom: 4px; }

@@ -31,28 +31,43 @@ open with what's wrong).
       in the distance with a planet beyond, its lights blinking, under film effects (grain, color fringing, scan lines,
       a slight flicker), in the mood of Alien Isolation's menu but the game's own. A trailer (an attract mode flying
       through the game's places) maybe later.
-- [ ] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
+- [x] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
       (boxes, wedges, cylinders, hull sections from outlines), moved, rotated, scaled, mirrored and grouped; any object
       saved as a prefab and reused, every copy following its prefab unless unlinked; snap points on objects to join
       them; whether each is solid (collision) and its mass. Your designs in their own folder (`designs/`), not
-      `proposals/`; drafts kept in the browser, Export writing the files.
+      `proposals/`; drafts kept in the browser, Export writing the files. *(done, untested: the page is
+      `editor/index.html`; Export downloads the files, for you to put in `designs/<id>/`)*
   - [x] Its core (`src/editor/`, no page yet): designs of parts, groups and prefab instances; the primitives, sweeps
         (a profile along a path, scaled and twisted) and chamfers; moving, turning, scaling and mirroring in world,
         object or camera space about a pivot; coordinates typed in, rounded to a chosen tolerance, and the snap nudge
         (exactly the snap increment, nothing rounded); snap points and joins; solid and mass; prefabs (nested,
         unlinked, carried between designs); undo and redo; saving, and the export as a ship proposal. *(done,
         untested: the page is built on it next)*
-- [ ] **Textures in the editor:** the ship finishes are 16×16 palette tiles, so a pixel painter: add, paint, recolor,
+  - [x] Its page (`editor/index.html`, `src/editor/ui/`): perspective, top, front and side views (one or four) drawn
+        by the game's own rasterizer and finishes, at the window's resolution or the game's 320×180; a grid, the axes
+        and gizmos (move, rotate, scale, by axis, in world, object or camera space); objects, faces and edges picked;
+        positions typed in to a tolerance, the snap nudge (buttons and keys), turns by an angle about X, Y or Z in any
+        space and pivot; primitives, the sweep (a profile picked or drawn, a path of points, scale, twist, caps), the
+        chamfer; duplicate, delete, group, mirror; snap points and joins; solid and mass; prefabs made, placed, edited
+        (every copy following) and unlinked; undo and redo; drafts autosaved in the browser, Open, Save, Export and
+        Import, Export for the game; a help overlay. *(done, untested)*
+- [x] **Textures in the editor:** the ship finishes are 16×16 palette tiles, so a pixel painter: add, paint, recolor,
       delete a finish, and apply it to a part or a face.
   - [x] Its core: finishes in the game's own format, pixels painted and filled, palettes edited, a finish applied to
         a part or a face; a texture library exported to a file and imported elsewhere; the game's own finishes
         brought in from a ship's `materials.json`. *(done, untested)*
+  - [x] On the page: the design's finishes and the texture library (kept in the browser), new, duplicate, rename,
+        delete; a pixel painter (pencil, fill, picker; palette colors by hex, added, removed; a tiled preview;
+        tileMeters, glow, glass); applied to parts or faces and seen in the views; the library exported to a file and
+        imported in another browser; the game's own finishes copied in. *(done, untested)*
 - [ ] **Union and cut:** parts merged into one object, the faces buried inside removed and the seams joined; one part
       cut out of another (windows, door openings, intakes).
 - [ ] **Axes:** an object's rotation axes shown in the editor and working in the game: a station turning on its axis,
       a thruster gimballing on its own within limits.
   - [x] Axes as data on objects, with limits, a speed and a preview angle (`src/editor/axes.js`), and in the export.
         *(done, untested; shown in the editor's page and working in the game still to come)*
+  - [x] Shown in the editor's page: a ring and an arrow on the axis, its limits drawn, its turn previewed with a slider
+        or played at its speed. *(done, untested; working in the game still to come)*
 - [ ] **Wiring:** switches, buttons and panels (prefabs too) wired to what they work: lights on and off, a door or the
       rear hatch opening, a thing activated; with interlocks (a hatch that won't open unless another is shut) and
       sequences (cycling the airlock: the inner hatch shut, the chamber emptied, the outer hatch opened), each step

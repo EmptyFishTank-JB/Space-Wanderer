@@ -73,10 +73,11 @@ function rasterOf(w, h, key) {
 }
 /**
  * The polygons drawn from a view basis B ({ eye, f, r, u, focal for this picture }) into a w × h picture: the raster
- * (its bytes, RGBA, clear where nothing is; its depth, 1/z), lit as the shipyard's preview lights a hull. Each view
+ * (its bytes, RGBA, clear where nothing is; its depth, 1/z), lit as the shipyard's preview lights a hull (`amb`,
+ * `lit`), with `head` more on what faces the eye. Each view
  * (`key`) keeps its own raster, so its depth stays good for the lines drawn over it.
  */
-export function drawPolys(polys, B, w, h, { amb = 0.32, lit = 0.8, key = 'view' } = {}) {
+export function drawPolys(polys, B, w, h, { amb = 0.32, lit = 0.8, head = 0.22, key = 'view' } = {}) {
   const R = rasterOf(w, h, key);
   R.focal = B.focal;
   R.beginBasis(B.eye, B.f, B.r, B.u);
@@ -87,7 +88,9 @@ export function drawPolys(polys, B, w, h, { amb = 0.32, lit = 0.8, key = 'view' 
     if (n && n[0] * (eye[0] - p0[0]) + n[1] * (eye[1] - p0[1]) + n[2] * (eye[2] - p0[2]) <= 0) continue; // its back
     const ln = q.ln, facing = n ? 1 : Math.sign(ln[0] * (eye[0] - p0[0]) + ln[1] * (eye[1] - p0[1]) + ln[2] * (eye[2] - p0[2])) || 1;
     const lam = Math.max(0, facing * (ln[0] * L[0] + ln[1] * L[1] + ln[2] * L[2]));
-    if (q.kind === 'ext' && q.uv) R.poly(q.pts, q.uv, { tex: q.tex, shade: (amb + lit * lam) * q.sh });
+    // (and a little more on what faces the eye, so no face turned from the light is lost in the dark)
+    const toEye = Math.max(0, -facing * (ln[0] * f[0] + ln[1] * f[1] + ln[2] * f[2]));
+    if (q.kind === 'ext' && q.uv) R.poly(q.pts, q.uv, { tex: q.tex, shade: (amb + lit * lam + head * toEye) * q.sh });
     else if (q.kind === 'lamp') R.poly(q.pts, null, { color: pack(q.c) });
     else R.poly(q.pts, null, { color: pack(q.c.map((v) => v * q.sh * (0.5 + 0.5 * lam))) });
   }
