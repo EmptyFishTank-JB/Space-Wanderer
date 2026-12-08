@@ -263,9 +263,9 @@ function glidePanel(ctx, G, t) {
  * ground under you, to your gear), body, star (by a star: the line where supercruise drops you), warn }: drawn over the
  * ground, the supercruise line moved to match.
  */
-function gauge(ctx, g) {
+function gauge(ctx, g, foot = null) {
   const at = g.shown ?? g.alt, off = g.alt - at;
-  const x = W - 22, y0 = 44, hgt = 70;
+  const x = W - 22, y0 = 44, hgt = foot != null ? Math.max(24, Math.min(70, foot - 6 - y0)) : 70; // (foot: where something below it starts)
   // (by a star, its own scale round the drop line: a quarter of it up to twelve times it)
   const lo = g.star ? Math.log10(g.min * 0.25) : Math.log10(0.01), hi = g.star ? Math.log10(g.min * 12) : Math.log10(Math.max(g.min * 30, 50));
   const yOf = (km) => y0 + hgt - ((Math.log10(Math.max(10 ** lo, km)) - lo) / (hi - lo)) * hgt;
@@ -453,6 +453,86 @@ export function speedZone(c, tg, W0) {
   }
   if (c.mode === 'normal' && c.spec) return [0.5, 0.75];
   return null;
+}
+// ───────── the ship's status beside its hologram: the fuel, and three lights; the hull's meter under it ─────────
+/** Whether the station's mass holds the drive (as craft.js refuses supercruise): inside it, or within MASS_LOCK_KM of it; docked too. */
+export function massLocked(c, scene, W0) {
+  if (c.kind !== 'ship' || ['super', 'hyper', 'glide'].includes(c.mode)) return false;
+  if (c.fr && c.fr.kind === 'station') return true;
+  const st = scene && scene.station;
+  return !!(st && W0 && v3.len(v3.sub(W0, st.c)) < MASS_LOCK_KM);
+}
+/** The status lights, top to bottom: { id, label, on }. locked: massLocked's answer. */
+export const statusPips = (c, locked) => [
+  { id: 'mass', label: 'MASS LOCKED', on: !!locked },
+  { id: 'gear', label: 'LANDING GEAR', on: !!c.gear },
+  { id: 'scoop', label: 'CARGO SCOOP', on: !!c.hatch },
+];
+/** A rate of fuel use (t an hour) as the gauge writes it: 0.00 T/H, 2.30 T/H, 23.0 T/H. */
+export const fmtRate = (tph) => { const v = Math.max(0, tph || 0); return `${v < 10 ? v.toFixed(2) : v < 100 ? v.toFixed(1) : Math.round(v)} T/H`; };
+/** The fuel gauge: how full the tank is (0..1), its color (red under a fifth), and the rate it's being used at, if known (use: t an hour). */
+export function fuelGauge(c, use = null) {
+  const k = clamp01(c.fuel ?? 1);
+  return { k, col: k < 0.2 ? RED : [255, 170, 80], rate: use == null ? null : fmtRate(use) };
+}
+/** The hull's meter: how much of it there is (0..1), its color (green, amber under 60%, red under 30%), its percent. */
+export function hullMeter(hull) {
+  const k = clamp01(hull ?? 1);
+  return { k, col: k < 0.3 ? RED : k < 0.6 ? AMBER : GREEN, label: `${Math.round(k * 100)}%` };
+}
+/** The status block's size: FUEL with its rate, its bar, and the three lights. */
+export const STATUS_W = 54, STATUS_H = 32;
+/**
+ * Where the dashboard's right side goes on a layer Wd × Hd: the hologram (hx, hy, hw × hh: as big as there's room for,
+ * 40 to 60 wide), its hull meter under it, and for a ship the status block (sx, sy; beside: to the hologram's right, as a
+ * ship's console has it, or, where the layer is too narrow for that, up over the right of the dashboard). hx: where the
+ * hologram starts, after the power distributor (the radar's middle + 96).
+ */
+export function dashRight(Wd = W, Hd = H, ship = true, hx = Math.round(Wd / 2) + 96) {
+  const room = Wd - 2 - STATUS_W - 10 - hx; // (the hologram's rings reach 7 past it each side: the block starts 10 past it)
+  const beside = ship && room >= 40;
+  const hw = beside ? Math.min(60, room) : Wd - hx >= 90 ? 60 : 40, hh = Math.round(hw * 0.6), hy = Hd - 18 - hh;
+  const L = { hx, hy, hw, hh, beside, fuelX: hx + hw + 10 };
+  if (ship) Object.assign(L, beside ? { sx: hx + hw + 10, sy: Hd - 3 - STATUS_H } : { sx: Wd - 3 - STATUS_W, sy: hy - 14 - STATUS_H }); // (its backing 2 out round it)
+  return L;
+}
+/** The fuel and the status lights, at x, y (STATUS_W × STATUS_H), on a dark backing 2 out round it (so they read over a bright deck). */
+function statusBlock(ctx, x, y, c, use, locked) {
+  const g = fuelGauge(c, use);
+  box(ctx, x - 2, y - 2, STATUS_W + 4, STATUS_H + 4);
+  text(ctx, 'FUEL', x, y, DIM);
+  if (g.rate) text(ctx, g.rate, x + STATUS_W - textWidth(g.rate), y, DIM);
+  // the tank: a bar, marked in quarters
+  rect(ctx, DASH, x, y + 7, STATUS_W, 3, 0.2);
+  rect(ctx, g.col, x, y + 7, Math.round(STATUS_W * g.k), 3, g.k < 0.2 && Math.sin(performance.now() / 160) < -0.3 ? 0.5 : 0.95);
+  for (const q of [0.25, 0.5, 0.75]) rect(ctx, [20, 10, 0], x + Math.round(STATUS_W * q), y + 7, 1, 3, 0.6);
+  // the lights: lit, a solid square and its name bright; off, an outline and its name dim
+  statusPips(c, locked).forEach((p, i) => {
+    const yy = y + 13 + i * 7;
+    if (p.on) rect(ctx, [120, 225, 255], x, yy, 4, 5, 0.95);
+    else { rect(ctx, DASH, x, yy, 4, 1, 0.5); rect(ctx, DASH, x, yy + 4, 4, 1, 0.5); rect(ctx, DASH, x, yy + 1, 1, 3, 0.5); rect(ctx, DASH, x + 3, yy + 1, 1, 3, 0.5); }
+    text(ctx, p.label, x + 6, yy, p.on ? [200, 235, 255] : DIM, p.on ? 1 : 0.8);
+  });
+}
+/**
+ * The hull's meter: a band round the foot of the hologram's shield (an ellipse of radii rx, ry about cx, cy), from about
+ * eight o'clock under to four, lit from the left as far as the hull goes, its percent under its middle.
+ */
+function hullArc(ctx, cx, cy, rx, ry, hull) {
+  const m = hullMeter(hull), a0 = Math.PI - 0.55, a1 = 0.55, n = Math.max(24, Math.round((a0 - a1) * (rx + ry) * 0.6)), lit = m.k * n;
+  const seen = new Set();
+  // (two pixels thick all the way round: the ellipse, and one a pixel out from it)
+  for (const d of [0, 1]) for (let i = 0; i <= n; i++) {
+    const a = a0 + ((a1 - a0) * i) / n, x = Math.round(cx + Math.cos(a) * (rx + d)), y = Math.round(cy + Math.sin(a) * (ry + d)), key = x * 4096 + y;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const on = m.k > 0 && i <= lit;
+    rect(ctx, on ? m.col : DASH, x, y, 1, 1, on ? 0.95 : 0.28);
+  }
+  // a cap at each end
+  for (const a of [a0, a1]) rect(ctx, DIM, Math.round(cx + Math.cos(a) * (rx + 0.5)) + (a === a0 ? -1 : 1), Math.round(cy + Math.sin(a) * ry) - 1, 1, 4, 0.6);
+  const blink = m.k < 0.15 && Math.sin(performance.now() / 140) < -0.2;
+  text(ctx, m.label, Math.round(cx - textWidth(m.label) / 2), Math.round(cy + ry + 4), m.col, blink ? 0.45 : 1);
 }
 // ───────── the pad you're setting down on, in the radar's place ─────────
 // (seen from a little to one side of it and above, its chevron toward the right: held still, your ship moving over it)
@@ -680,8 +760,9 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     });
     x += 46;
   }
-  // ── the ship as a hologram, ringed by its shields; the hull under it ──
-  const big = W - x >= 90, hw = big ? 60 : 40, hh = big ? 36 : 24, hx = x, hy = H - hh - 13; // (bigger where the layer has the room; clear of the hull's percent under the rings)
+  // ── the ship as a hologram, ringed by its shields, the hull's meter round their foot; a ship's fuel and status lights
+  // beside it (dashRight: as big as the layer has room for, and the block beside it where it fits, else up over it) ──
+  const ship = c.kind === 'ship', RL = dashRight(W, H, ship, x), { hw, hh, hx, hy } = RL;
   pixelEllipseFill(ctx, [0, 10, 24], hx + hw / 2, hy + hh / 2, hw / 2 + 1, hh / 2, 0.5);
   // your hull, seen from behind and above, tipped the way it's turning (and level again as the turn ends); the shield
   // round it as it is, struck where it's struck
@@ -698,11 +779,13 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     shieldRings(shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, hx + hw / 2, hy + hh / 2, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
     const sl = `${Math.round(shield * 100)}%`; text(ctx, sl, Math.round(hx + hw / 2 - textWidth(sl) / 2), hy - 11, shield <= 0 ? RED : BLUE);
   } else pixelEllipse(ctx, DASH, hx + hw / 2, hy + hh / 2, hw / 2 + 2, hh / 2 + 1, 0.35);
-  const hl = `${Math.round(clamp01(c.hull ?? 1) * 100)}%`;
-  text(ctx, hl, Math.round(hx + hw / 2 - textWidth(hl) / 2), H - 7, (c.hull ?? 1) < 0.3 ? RED : (c.hull ?? 1) < 0.6 ? AMBER : GREEN);
-  x = hx + hw + 10;
-  // ── the fuel ──
-  if (x + 6 < W) {
+  // the hull: a band round the rings' foot, as wide as the outer ring, lit as far as the hull goes, its percent under it
+  hullArc(ctx, hx + hw / 2, hy + hh / 2, hw / 2 + 7, hh / 2 + 7, c.hull ?? 1);
+  x = RL.fuelX;
+  // ── a ship's fuel (and the rate it's burning it) and its status lights: mass locked, the landing gear, the cargo scoop ──
+  if (ship) statusBlock(ctx, RL.sx, RL.sy, c, o.fuelUse ?? null, o.massLocked ?? massLocked(c, o.scene, W0));
+  // ── the rover's fuel ──
+  else if (x + 6 < W) {
     const fl = clamp01(c.fuel ?? 1), fh = 24;
     rect(ctx, DASH, x, H - 8 - fh, 4, fh, 0.2); rect(ctx, fl < 0.2 ? RED : [255, 190, 110], x, Math.round(H - 8 - fh * fl), 4, Math.round(fh * fl), 0.95);
     text(ctx, 'F', x, H - 7, DIM);
@@ -805,11 +888,9 @@ export function drawHud(ctx, o) {
   const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
   const msgLs = msg ? wrapLines(String(msg).toUpperCase(), Math.max(24, Math.floor(Math.min(W * 0.24, 108) / 4))).slice(0, 4) : [];
   const msgH = msgLs.length ? msgLs.length * 7 + 4 : 0; // (drawn last, over the help)
-  // mass lock, heat
-  const st = scene.station;
-  const stD = st ? v3.len(v3.sub(W0, st.c)) : Infinity;
+  // what's going on: the scooping, the air, the jump, the gear... (a ship's mass lock, gear and cargo scoop are its
+  // status lights, on the dashboard beside its hologram: dashRight, statusBlock)
   const flags = [];
-  if (c.kind === 'ship' && c.mode === 'normal' && (stD < MASS_LOCK_KM || c.fr.kind === 'station')) flags.push(['MASS LOCKED', AMBER]);
   if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : c.air && c.air.skim > 0 ? 'SKIMMING FUEL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
   // in a giant's air: the pressure against what the hull's rated for, the wind
   if (c.air) {
@@ -822,7 +903,7 @@ export function drawHud(ctx, o) {
   if (o.wanted) flags.push(['WANTED HERE', RED]);
   if (o.debt) flags.push([o.debt, o.debtLate ? RED : AMBER]);
   if (o.ap) flags.push([`DOCK COMPUTER: ${o.ap}`, BLUE]);
-  if (c.kind !== 'rover' && c.kind !== 'suit') flags.push([c.gear ? (c.kind === 'ship' && c.mode === 'normal' ? 'GEAR DOWN: LANDING' : 'GEAR DOWN') : 'GEAR UP', c.gear ? AMBER : DIM]);
+  if (!dash && c.kind !== 'suit') flags.push([c.gear ? 'GEAR DOWN' : 'GEAR UP', c.gear ? AMBER : DIM]); // (the skiff's; the ship's is a status light)
   if (o.route) flags.push([`ROUTE: ${o.route.left} JUMP${o.route.left === 1 ? '' : 'S'} TO ${o.route.name.toUpperCase()}`, BLUE]);
   if (o.freeLook) flags.push(['FREE LOOK', BLUE]);
   if (c.faOff && c.mode === 'normal') flags.push(['FLIGHT ASSIST OFF', RED]);
@@ -838,7 +919,7 @@ export function drawHud(ctx, o) {
   if (o.chaff) flags.push(['CHAFF', AMBER]);
   if (o.cell) flags.push(['SHIELD CELL', BLUE]);
   if (o.siteName) flags.push([o.siteName.toUpperCase(), /HAZARDOUS/i.test(o.siteName) ? RED : AMBER]);
-  if (c.hatch) flags.push(['CARGO SCOOP OUT', AMBER]);
+  if (c.hatch && c.kind !== 'ship') flags.push(['CARGO SCOOP OUT', AMBER]);
   if (c.off && c.off.shield) flags.push(['SHIELDS OFF', RED]);
   if (c.off && c.off.weapons) flags.push(['WEAPONS OFF', DIM]);
   if (o.altFlight) flags.push(['LEFT STICK: THRUST', BLUE]);
@@ -879,8 +960,9 @@ export function drawHud(ctx, o) {
     // the kit on the utility mounts: rounds left, the ECM recharging
     if (o.kit) { box(ctx, 2, by0 - 1, textWidth(o.kit) + 6, 9); text(ctx, o.kit, 5, by0 + 1, DIM); by0 += 10; }
   }
-  // the comms: the station, traffic, the people you carry; each wrapped to two lines, the last few rows shown
-  const cn = Math.max(64, Math.floor((W * 0.62) / 4)), rows = [];
+  // the comms: the station, traffic, the people you carry; each wrapped to two lines, the last few rows shown (with the
+  // docked menu up in the middle, to the room left of it)
+  const cn = o.dockBox ? Math.max(16, Math.min(64, Math.floor((o.dockBox.x - 10) / 4))) : Math.max(64, Math.floor((W * 0.62) / 4)), rows = [];
   for (const m of (o.comms || []).slice(-4)) {
     const a = clamp01(1.4 - m.age / 14);
     if (a <= 0) continue;
@@ -1055,7 +1137,9 @@ export function drawHud(ctx, o) {
   // near a world: the pitch ladder in front of you, and the altitude gauge with the line supercruise needs
   if (o.horizon) ladder(ctx, cam, o.horizon, o.nose || cam, aim);
   if (o.horizon && o.horizon.body && o.horizon.body.axis) compass(ctx, o.horizon, o.nose || cam);
-  if (o.gauge) gauge(ctx, o.gauge);
+  // (a ship's status block up at the right, where the layer's too narrow to have it beside the hologram: the gauge stops above it)
+  const RL = c.kind === 'ship' ? dashRight(W, H, true) : null, upRight = RL && !RL.beside ? RL.sy : null;
+  if (o.gauge) gauge(ctx, o.gauge, upRight);
   if (o.glide) glidePanel(ctx, o.glide, t);
   // the reticle: on the ship's boresight (the nose's line, far ahead), which is the middle unless you're looking round or from behind
   const bsk = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null; // (projected in the picture's pixels)
@@ -1118,7 +1202,8 @@ export function drawHud(ctx, o) {
   const ps = (o.prompts || []).slice(0, 3);
   if (ps.length) {
     const pw = Math.max(...ps.map(textWidth)) + 6;
-    const py = H - 4 - (dash ? 46 : 0);
+    // (over the dashboard: above the ship's shield percent, or the status block when that's up at the right)
+    const py = upRight != null ? upRight - 3 : RL ? Math.min(H - 50, RL.hy - 14) : H - 4 - (dash ? 46 : 0);
     box(ctx, W - pw - 2, py - ps.length * 7 - 3, pw, ps.length * 7 + 4);
     ps.forEach((s, i) => text(ctx, s, W - pw + 1, py - ps.length * 7 + i * 7, AMBER));
   }

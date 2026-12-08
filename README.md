@@ -383,7 +383,7 @@ travelers waiting on their ships. Others walk the hall and go in and out of
 its rooms (the doors open for them as they come), stopping a while at a
 terminal, the stall or the bar, and stepping round each other. Face anyone
 and `E` talks to them: they stop and turn to you while they talk. From the
-helm, CONCOURSE in services takes you straight down the gangway. Each station has its own bar, faces and names, the
+helm, DISEMBARK on the port's menu (or CONCOURSE in services) takes you straight down the gangway. Each station has its own bar, faces and names, the
 same every visit, and its people are where they were at the same moment.
 
 In the lounge are crew looking for a berth, three each day: engineers,
@@ -560,7 +560,7 @@ means hold X, press D-down.
 | B | boost |
 | Y | hyperspace when lined up with a jump target, otherwise supercruise (Y+D-DOWN supercruise only) |
 | A, A+D-RIGHT / D-LEFT, A+D-UP, A+D-DOWN | target ahead, next / previous target, highest threat, next hostile |
-| D-pad | power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced. Whole pips (two each balanced, four at most to one): a pip comes from whichever of the others has most, and of two with the same, from the one given a pip first |
+| D-pad | docked, with the port's menu up: step through it (A chooses). Otherwise power: LEFT systems (shields), UP engines, RIGHT weapons, DOWN balanced. Whole pips (two each balanced, four at most to one): a pip comes from whichever of the others has most, and of two with the same, from the one given a pip first |
 | X held | the panels and fire groups, shown round the D-pad while you hold it: D-UP the comms panel, D-LEFT the external panel (navigation and the rest), D-RIGHT the internal panel (the ship's systems), D-DOWN the role panel (the helm, the crew, the vehicles); LB, RB the previous, next fire group. In a panel RB, LB change tab |
 | Y+D-LEFT, Y+D-RIGHT | galaxy map, system map |
 | B+LB, B+D-UP | flight assist on, off; cargo scoop out, in |
@@ -571,7 +571,7 @@ means hold X, press D-down.
 | RS click | free look (in the chase view, all the way round the ship's middle, any way, as many turns as you like); again to look ahead |
 | LS (in chase free look) | roll the camera (left, right), draw it in or out from the ship (up, down); in free look the roll keys roll the camera (your head, from the seat), not the ship. Options: INVERT CHASE LOOK X, Y |
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
-| Back, Start | leave the seat; services when docked, otherwise pause |
+| Back, Start | leave the seat; pause (docked in free look, with the port's menu away: the services) |
 | gear down (landing) | the left stick thrusts sideways, the bumpers roll, RT and LT thrust up and down |
 | LT, X | secondary fire (held: the other fire group's weapon, the mining laser while the lasers are picked and the other way round); hardpoints out, in: as in Elite, the guns fire only once they're out (firing puts them out, a moment before the first shot), the frame-shift drive and a pad take them in, and putting them out in supercruise drops you out of it |
 | LS+D-DOWN, RS+RB | the previous hostile; target the next system on the route |
@@ -663,7 +663,7 @@ within 8 km in normal space, it takes over:
 - over your pad and gently down onto it, gear down
 
 Launching is its own control (`Shift`+`L`, RS + D-pad up, LAUNCH on the role
-panel's HELM tab, or LAUNCH in the station's services), so leaning on the throttle on a pad, or on the ground,
+panel's HELM tab, LAUNCH on the port's menu, or LAUNCH in the station's services), so leaning on the throttle on a pad, or on the ground,
 never takes you up by accident. When you launch, it lifts you off, turns you about and flies you out through
 the slot to a few km clear, then hands the controls back. It turns the ship
 with the station only in the slot and inside; out in the open it holds your
@@ -807,8 +807,8 @@ Contacts too). Down on its pad uncleared, you're told to request docking or lift
 
 Docking there: within 8 km, request docking (`B`) and it clears you for a pad (its ring lights blink, and the HUD
 marks it). Come down on it gear down, slow and level. A sealed boarding tube runs out along its gantry from the pad's
-arm to your ship; in four seconds it's sealed to your airlock, the pressure's equal, and you're docked: Enter for its
-services (a port of its own, with its own board, market, outfitting and the rest). Never out in the air. Lift off
+arm to your ship; in four seconds it's sealed to your airlock, the pressure's equal, and you're docked: the port's menu
+comes up, with its services (a port of its own, with its own board, market, outfitting and the rest). Never out in the air. Lift off
 (`Shift`+`L`) and the tube draws back. Through the tube is its own concourse, the **Ring Promenade**
 (`src/walk/promenade.js`): a promenade wrapped all the way round the station's core, walked as one curving hall. On its
 inner wall, a weathered off-white airlock gate in a hazard-yellow frame for each pad, its number lit over it, each one
@@ -817,7 +817,8 @@ pads and the clouds (the real view: the pads, the ships coming down onto them, y
 the envelope). Between the gates, the port's counters: the contracts terminals, the Updraft (a long bar on the
 best side of the ring; a drink buys a rumor), the market stall and the outfitter, the crew board by the lounge's
 benches, planters of ferns and citrus. Its people work its counters, wait by the glass, and walk the ring. E at your own
-pad's gate takes you back aboard; the others are shut. CONCOURSE in the services, or the airlock, takes you there.
+pad's gate takes you back aboard; the others are shut. DISEMBARK on the port's menu (or CONCOURSE in the services), or
+the airlock, takes you there.
 
 It has traffic of its own: every couple of minutes a ship drops out of supercruise high off to one side, flies in
 along a pad's arm, slows over the pad, turns to face out and sets down, gear down. It stays a few minutes, lifts,
@@ -977,8 +978,28 @@ talks to it and to you on the comms. Other pilots are about their own business
 in supercruise between the station, the settlement and the worlds; at those
 speeds a ship is far too small to see, so each shows as a shooting star with a
 dusty tail along its course, and you can target it to read its errand. The settlement on the ground (where there
-is one) has its own pads: ask it for one (`G`) and set down. Docked at either
-port, `Enter` opens its services:
+is one) has its own pads: ask it for one (`G`) and set down.
+
+**The port's menu.** Docked at a station, down on a settlement's pad or sealed to an aerostat's boarding tube, the
+port's menu comes up on the console by itself, in the middle just above the dashboard, with a short fade
+(`src/flight/dockmenu.js`). Its frame names the pad and the port. Along its top are four tiles, each with what it costs
+or that nothing's needed: REFUEL (a drop: the cost to fill the tank, or FULL), REPAIR (a wrench: the cost to mend the
+hull, or 100%), RESTOCK (a round: the heat sinks, chaff and shield cells, and a kinetic weapon's rounds, made up at the
+same prices as on docking, or FULL), and the hangar's lift back up to the surface (an arrow up in a ring), off for now:
+it comes with station hangars. A tile with something to do has a lit notch; one that can't be done (nothing to do, or
+not the credits for it, its cost in red) is grayed. Under the tiles a line says what the pick does, and then what it
+just did. Below are STATION SERVICES (PORT SERVICES at a settlement), which opens the services with the missions to
+hand in counted beside it; LAUNCH, as the launch key does (the docking computer flies you out where it's on); and
+DISEMBARK, down the gangway onto the concourse (an aerostat's promenade or gallery), grayed at a settlement, which has
+none. The pick starts on the services each time the menu comes up at a port. The arrows or `W` `A` `S` `D` step through
+it (along the tiles, down to the list and back up to the tile you left) and `Enter`, `Space` or `E` chooses; while it's
+up those keys are its, not the ship's, and the rest (free look, the view, the panels, pause) work as ever. On a
+controller the D-pad steps it (alone: with B, X or Y held it's the ship's combos, as ever) and A chooses (on its
+release, so A with the D-pad still cycles the targets); the D-pad's power and A's target ahead wait while it's up. The
+mouse lights what it's over and a click chooses, with the menus' click. Free look fades it out quickly (about a fifth of
+a second) and leaving free look brings it back; it's away while a panel, a map, the help or the pause is up, and goes
+as you launch or disembark. There's no key to press for it any more: Start pauses, as anywhere; with the menu away in
+free look, `Enter` or Start still opens the services. The services:
 - a missions board: courier and passenger runs between the two ports, surveys
   of a world, salvage of a canister drifting off one (supercruise drops you
   out beside its signal), and core samples from a marked spot on the ground
@@ -1313,8 +1334,14 @@ being fired on: the patch a hit struck lights up, and ripples spread out
 over the bubble from the spot like drops on still water (red on the hull once
 the shield's down). The holograms (yours and the target's) show only the side turned toward you, drawn as a faint
 solid glow with its outline and sharp creases over it: what's behind the near side stays hidden until it turns
-toward you. The shield's percent is over it, the hull's under it;
-then the fuel. Up to the radar's left is the
+toward you. The shield's percent is over it. Round the foot of its rings is the hull's meter, a curved band lit from
+the left as far as the hull goes, green, amber under 60%, red under 30%, its percent under it. Beside it are the fuel
+and the ship's status lights: FUEL with the rate it's burning (tons an hour: supercruise burns it, the thrusters
+don't), a bar as full as the tank (red under a fifth), and three lights, lit when on: MASS LOCKED (inside a station, or
+within 5 km of one; docked too), LANDING GEAR (down) and CARGO SCOOP (out). They were text flags on the left (the
+skiff keeps its gear's). Where the UI layer is too narrow for them beside the hologram (a big UI size on a 16:9
+screen), they sit up over the right end of the dashboard on a dark backing, and the prompts above them. Up to the
+radar's left is the
 compass, a ball of grid with the target a solid dot ahead or a hollow one
 behind. Then the target itself: a ship, the station, a settlement or a
 canister as an orange hologram turned exactly as it faces you (red for a
@@ -1861,7 +1888,7 @@ their own.
 | `Q` `E`, `R` `F` (or `Space` `C`) | thrust sideways, up and down | (`Space`) brake |
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
-| `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
+| `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, the port's menu, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
 | `J`, `Shift`+`J` | hyperspace when lined up with the jump target, otherwise supercruise in and out; supercruise only | |
 | `K` | hyperspace jump only (again to cancel the charge) | |
 | `B` | request docking: the station (within 8 km), or the settlement below; the skiff: dock under the ship's bay | stow, at the ship's lift; farther than 300 m from it, twice: recall the ship, which lifts off and sets down beside you |
@@ -1888,7 +1915,7 @@ their own.
 | gliding | GLIDE; under the compass the target, how far, and your height (over the ground, or over an aerostat's level); on the pitch ladder the glide's band (its LIMIT 5° down, its STEEPEST 60°) and how far you can still pull up; on the altitude gauge END, where the glide ends; past the limit, red, NOSE DOWN with the seconds left before it breaks | |
 | a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
 | supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
-| `Enter` | the port's services, docked or on a settlement's pad (`Q` and `E` change tabs) | |
+| `Enter` | docked, or on a settlement's or an aerostat's pad, the port's menu is up by itself: the arrows (or `W` `A` `S` `D`) step through it, `Enter` (or `Space`, `E`) chooses; in free look, with it away, the port's services (`Q` and `E` change tabs) | |
 | `V` | bridge or chase view (skiff: chase or cockpit) | chase or cockpit |
 | `?` | help | help |
 | `P` | pause | pause |
@@ -2003,7 +2030,9 @@ src/ships/            hulls built from their own authored parts (the builder, th
   stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
   savegame.js         your flight as plain data, saved and picked up again
   render.js           per-pixel traced worlds, rings and air, the ground mesh, the station, the craft, dust, streaks
-  hud.js              the ship's dashboard (radar, speed arc, pips, holograms, compass, heat, fuel, the pad in the radar's place), target, altitude, slot and pad markers, comms
+  hud.js              the ship's dashboard (radar, speed arc, pips, holograms, compass, heat, the fuel and the status lights, the
+                      hull's meter, the pad in the radar's place), target, altitude, slot and pad markers, comms
+  dockmenu.js         the port's menu on the console while docked: its tiles and list from the ship's state, its steps, its fade, its look
   holo.js             the dashboard's holograms: a depth-buffered hull (only its near side), a world's ball north up under its grid
   padview.js          the pad you're given: its frame, docking's heading and level tolerance, the pad view's state
   traffic.js          ships coming and going at the station, each visit a pure function of time

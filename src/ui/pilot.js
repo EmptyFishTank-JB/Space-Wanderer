@@ -21,7 +21,8 @@
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
-import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, glideInfo } from '../flight/craft.js';
+import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, glideInfo, FUEL_SC } from '../flight/craft.js';
+import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, density, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
@@ -37,7 +38,7 @@ import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
-import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY } from './controls.js';
+import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -139,6 +140,8 @@ const PANEL_KEYS = ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 
 const MAP_KEYS = ['w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 'r', 'f', 't', 'g', 'Tab', 'b']; // the galaxy map's, while it's open
 const MAP_FAR = 8000; // ly: the galaxy map zooms out this far
 const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (tuning, scanning)
+/** The docked menu's keys, while it's up (src/flight/dockmenu.js): the arrows and WASD step through it, Enter, Space or E chooses. */
+const DOCK_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', Enter: 'choose', ' ': 'choose', e: 'choose' };
 
 export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = globalThis.localStorage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
@@ -203,6 +206,121 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!spend(profile, r.cost)) return comm(portName(session.at), `Restocking your launchers would cost ${r.cost.toLocaleString('en-US')} cr. Come back when you have it.`);
     sh.ammo = r.ammo;
     comm(portName(session.at), `Heat sinks, chaff and shield cells made up: ${r.cost.toLocaleString('en-US')} cr.`);
+  }
+
+  // ───────── what a port does for the ship: the services panel's tabs and the docked menu's tiles both come here ─────────
+  // (each says what came of it, for the panel's note or the menu's line)
+  /** The ship's fuel and hull in the record, as save() keeps them (what the prices are reckoned from). */
+  const syncShip = () => { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; };
+  /** Fill the tank, at this port's price for this ship's tank. */
+  function refuelHere() {
+    syncShip();
+    const c = fuelCost(profile, fuelPriceK(shipType()));
+    if (c <= 0) return 'The tank is full';
+    if (!spend(profile, c)) return 'Not enough credits';
+    session.ship.fuel = 1; profile.fuel = 1; save();
+    return `Refueled: ${c} CR`;
+  }
+  /** Mend the hull, at this port's price for this ship. */
+  function repairHere() {
+    syncShip();
+    const c = repairCost(profile, repairPriceK(shipType()));
+    if (c <= 0) return 'The hull is sound';
+    if (!spend(profile, c)) return 'Not enough credits';
+    session.ship.hull = 1; profile.hull = 1; save();
+    return `Repaired: ${c} CR`;
+  }
+  /** What making up the rounds and the launchers comes to (rearmKit's prices): all of it, and the cheaper part (each is made up on its own). */
+  function restockCost() {
+    const sh = session.ship, full = fullMag(sh);
+    const rounds = isKinetic(sh.weapon) && sh.mag < full ? Math.ceil((full - sh.mag) * WEAPONS[sh.weapon].rearm) : 0;
+    const kit = rearm(sh.ammo || {}, kitFitted()).cost, parts = [rounds, kit].filter((x) => x > 0);
+    return { cost: rounds + kit, min: parts.length ? Math.min(...parts) : 0 };
+  }
+  /** Make the rounds and the launchers up, as docking does (rearmKit): what it came to. */
+  function restockHere() {
+    const was = restockCost().cost;
+    if (was <= 0) return 'All stocked';
+    rearmKit();
+    const left = restockCost().cost;
+    if (left >= was) return 'Not enough credits';
+    save();
+    return left > 0 ? `Restocked in part: ${was - left} CR` : `Restocked: ${was} CR`;
+  }
+  /**
+   * The station's hangar under the pad, to take the ship down into and to bring it back up from: none yet. When the
+   * stations have them, this says how ({ why: the menu's line, go: the lift }) and the docked menu's tile comes on.
+   */
+  const hangarHere = () => null;
+  /** Off the pad (the docking computer takes you out where it's on), as the launch key does. */
+  function launchHere() {
+    panel = null; pending.launch = true;
+    if (session.ship.mode === 'landed') session.ship.throttle = 0.1;
+    dock.goneUntil = now() + 3; // (the menu stays away while the ship lifts off; back if it's still down by then)
+    return null;
+  }
+  /** Where disembarking takes you from the pad you're on, or null where there's nowhere to go (a settlement's). */
+  function walkHere() {
+    if (spireDocked()) { const sp = aerostatById(session.scene, session.ship.spireId || 'sagan'); return sp && sp.kind === 'carrier' ? 'KEEL GALLERY' : 'PROMENADE'; }
+    const st = session.scene.station;
+    return st && session.at === st.id && session.ship.mode === 'docked' ? 'CONCOURSE' : null;
+  }
+  /** Up from the helm and down the gangway (or along the boarding tube): the station's concourse, an aerostat's promenade. */
+  function disembarkHere() {
+    if (flying === 'kiosk') return 'You are on the concourse already';
+    if (!walkHere()) return 'No concourse at a settlement: a station has one';
+    panel = null; flying = null; session.look = null; goConcourse(null); // (the session's there: goConcourse needs no state)
+    return null;
+  }
+  /** The port's services panel: on the missions to hand in, if there are any. */
+  function openServices() {
+    const ready = profile.missions.some((m) => m.ready === session.at);
+    panel = { kind: 'services', tab: ready ? TABS.indexOf('HAND IN') : 0, sel: 0, focus: ready ? 'list' : 'menu' };
+    return null;
+  }
+
+  // ───────── the docked menu: up by itself on a port's pad, away in free look (src/flight/dockmenu.js) ─────────
+  const dock = { a: 0, sel: DOCK_FIRST, col: 0, at: null, helm: false, t: 0, goneUntil: 0, note: null, noteUntil: 0, boxes: [] };
+  /** The game's own actions, for the menu's items. */
+  const DOCK_ACT = { refuel: refuelHere, repair: repairHere, restock: restockHere, hangar: () => { const h = hangarHere(); return h && h.go ? h.go() : null; }, services: openServices, launch: launchHere, disembark: disembarkHere };
+  /** Whether it's wanted now: at the helm, the ship down on a port's pad, no panel or help over it, not looking round, not lifting off. */
+  function dockWanted() {
+    return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on), help: now() < helpUntil, leaving: now() < dock.goneUntil });
+  }
+  /** It's up (or coming up): its keys, the D-pad and the pointer are its, not the ship's. */
+  const dockLive = () => dockWanted();
+  /** Each frame: the fade; and the pick back on the services whenever it comes up afresh (at a new port, back at the helm). */
+  function dockStep() {
+    const t = now(), dt = Math.min(0.1, Math.max(0, t - (dock.t || t)));
+    dock.t = t;
+    const at = session ? session.at : null, helm = flying === 'ship' || PAUSED.includes(flying); // (the pause and back: as it was)
+    if (at !== dock.at || (helm && !dock.helm)) { dock.at = at; dock.sel = DOCK_FIRST; dock.col = 0; dock.a = 0; dock.note = null; }
+    dock.helm = helm;
+    dock.a = fadeStep(dock.a, dockWanted(), dt);
+  }
+  /** The pad you're on and its port, for the menu's frame. */
+  function dockHeader() {
+    const sh = session.ship, n = sh.mode === 'docked' ? sh.dock : sh.atSpire || (sh.dockBase && sh.dockBase.pad);
+    return `${n ? `PAD ${n} · ` : ''}${portName(session.at)}`;
+  }
+  /** The menu's items, from the ship and the port as they are now. */
+  function dockState() {
+    const sh = session.ship, port = portList().find((p) => p.id === session.at) || {};
+    syncShip();
+    return dockItems({
+      fuel: sh.fuel, hull: sh.hull, credits: profile.credits,
+      fuelCost: fuelCost(profile, fuelPriceK(shipType())), repairCost: repairCost(profile, repairPriceK(shipType())), restock: restockCost(),
+      hangar: hangarHere(), port: { kind: spireDocked() ? 'spire' : port.kind || 'station' }, ready: profile.missions.filter((m) => m.ready === session.at).length,
+      walk: walkHere(), computer: profile.dockComputer !== false && sh.mode === 'docked', launchKey: promptOf('ship.launch', 'SHIFT+L'),
+    });
+  }
+  /** A key or a button on the menu: 'up', 'down', 'left', 'right' step through it, 'choose' does the pick. */
+  function dockKey(k) {
+    if (k !== 'choose') { const n = dockNav(dock, k); if (n.sel !== dock.sel) dock.note = null; dock.sel = n.sel; dock.col = n.col; return; }
+    sound.play('ui');
+    const r = dockChoose(dockState(), dock.sel, DOCK_ACT);
+    if (r.note) { dock.note = r.note; dock.noteUntil = now() + 2.5; }
+    if (r.ok && /^(Refueled|Repaired|Restocked)/.test(r.note || '')) sound.play('beep', { k: 0.6 });
   }
   /** A craft made the ship of its type: the handling, and the outfit's numbers with the type's build on them. */
   function applyShip(c) {
@@ -277,7 +395,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (isMw1(sp.galaxySeed) && typeof window !== 'undefined') setTimeout(() => import('../render/galmacro.js').then((m) => { m.macroTexture(); m.macroPoints(); }).catch(() => {}), 1500);
     hooks.outside = outside;
     placeCrew();
-    if (session.at) comm(portName(session.at), 'Systems check complete. Enter for services when you want them.');
+    if (session.at) comm(portName(session.at), 'Systems check complete. The port\'s services are on your console.');
     return null;
   }
   function end() {
@@ -1293,7 +1411,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
 
   // ───────── each frame ─────────
   function input(kind, dt) {
-    const k = (n) => keys.has(n) && !(panel && (panel.search || PANEL_KEYS.includes(n) || ((panel.kind === 'galaxy' || (panel.kind === 'map' && panel.focus)) && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
+    const menuK = kind === 'ship' && dockLive(); // (the docked menu up: its keys are its own)
+    const k = (n) => keys.has(n) && !(menuK && DOCK_KEYS[n]) && !(panel && (panel.search || PANEL_KEYS.includes(n) || ((panel.kind === 'galaxy' || (panel.kind === 'map' && panel.focus)) && MAP_KEYS.includes(n)) || (panel.kind === 'fss' && FSS_KEYS.includes(n))));
     const kb = (id) => keysOf(id).some((n) => n && k(n)), kv = (plus, minus) => (kb(plus) ? 1 : 0) - (kb(minus) ? 1 : 0);
     const decay = Math.exp(-dt * 2.2);
     stick[0] *= decay; stick[1] *= decay;
@@ -1990,7 +2109,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     hookStep(dt);
     const me = flying && session[flying];
     if (me) {
-      const k = (n) => keys.has(n) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
+      const menuK = me === session.ship && dockLive(); // (the docked menu up: W and S step it, not the throttle)
+      const k = (n) => keys.has(n) && !(menuK && DOCK_KEYS[n]) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
       const kb = (id) => keysOf(id).some((n) => n && k(n));
       const gp = pad.connected && !panel;
       const drive = gp ? Math.max(0, caxis('rover.drive')) : 0, back = gp ? Math.max(0, caxis('rover.reverse')) : 0;
@@ -2106,7 +2226,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // arriving at a port, and leaving one
     session.at = portAt();
     if (session.at !== wasAt) {
-      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. Enter for services.`); missionStep(); claimVouchers(); sellCargo(); rearmKit(); }
+      if (session.at) { comm(portName(session.at), `Welcome to ${portName(session.at)}. The port's services are on your console.`); missionStep(); claimVouchers(); sellCargo(); rearmKit(); }
       else if (wasAt) comm(portName(wasAt), 'Clear to depart. Fly safe.');
     }
     if (sh.fr.kind === 'station' && !session.inside) { session.inside = true; comm(sc.station.name, sh.dock ? `Pad ${sh.dock} is lit for you. Keep it slow in here.` : 'You have no pad. Request docking (G), or clear the slot.'); }
@@ -3422,6 +3542,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (c.kind === 'ship') { const T = typeOf(c.type), M = T.mesh === 'ship' ? shipModel() : null; o.holo = T.mesh === 'ship' ? holoOf('own:ship', M && M.tris.filter((q) => q.kind !== 'gear').map((q) => ({ kind: 'ext', pts: [q.a, q.b, q.c] }))) : holoOf(`own:${T.mesh}`, shipTypeMesh(T.mesh)); }
     if (o.target && o.target.p && (c.kind === 'ship' || c.kind === 'rover')) o.target.view = targetView(session.target, o.target, W(c)); // (the rover's dashboard shows it as the ship's does)
     o.freeLook = !!(session.look && session.look.on); o.altFlight = !!session.altFlight && c.kind !== 'rover'; o.radarK = session.radarK || 1;
+    // the fuel the ship's burning (t an hour): supercruise drinks it, the thrusters don't (craft.js FUEL_SC; the jumps take theirs at once)
+    if (c.kind === 'ship') o.fuelUse = c.mode === 'super' ? FUEL_SC * ((c.spec && c.spec.fuelK) ?? 1) * 3600 * typeOf(c.type).tank : 0;
+    // the docked menu's room in the middle, for the comms to keep left of
+    o.dockBox = c === session.ship && !panel && dock.a > 0.02 ? dockRect(UI.UW, UI.UH) : null;
     if ((c.kind === 'ship' || c.kind === 'rover') && !c.pips) c.pips = [4, 4, 4];
     if (c.kind === 'rover') o.roverJet = { jet: c.jet ?? 1, on: !!c.jetOn, assistOn: c.assist === true, recall: session.recall ? Math.ceil(session.recall.t) : null };
     // a target round the far side of a world: marked as such
@@ -3497,8 +3621,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // each prompt names the key, or with a controller connected the button (as it's bound now)
     const K = (key, id) => promptOf(id, key);
     if (c.kind === 'ship') {
-      if (session.at) { const nReady = profile.missions.filter((m) => m.ready === session.at).length; o.prompts.push(`${K('ENTER', 'ship.start')} SERVICES${nReady ? `: ${nReady} MISSION${nReady > 1 ? 'S' : ''} TO HAND IN` : ''}`); }
-      if (c.mode === 'docked') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
+      // (on a port's pad the docked menu has the services, launch and the rest: the launch key's prompt only while it's away)
+      const dockUp = c === session.ship && session.at && (dock.a > 0.02 || dockWanted());
+      if (c.mode === 'docked' && !dockUp) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LAUNCH${profile.dockComputer !== false ? ' (THE COMPUTER FLIES YOU OUT)' : ''}`);
       if (session.ap) o.prompts.push(`${K('Y', 'ship.dock')} OR TAKE THE STICK: FLY IT YOURSELF`);
       else if (c.dock && c.mode === 'normal' && c.apOff && profile.dockComputer !== false) o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: TAKE ME IN`);
       else if (c.dock && c.mode === 'normal') o.prompts.push(`${K('Y', 'ship.dockpc')} DOCKING COMPUTER: ${profile.dockComputer !== false ? 'ON (WITHIN 8 KM)' : 'OFF'}`);
@@ -3520,7 +3645,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (c.mode === 'glide') o.prompts.push('GLIDE: PITCH AND YAW STEER');
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
-      if (c.mode === 'landed') o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
+      if (c.mode === 'landed' && !dockUp) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
       // an aerostat near: request docking for a pad (and, down on one uncleared, for the boarding tube)
       { const sp = aerostatNear(sc, c, 8); if (sp && !(c.dockSpire && c.spireId === sp.id) && (c.mode === 'normal' || c.mode === 'landed')) o.prompts.push(`${K('B', 'ship.dock')} REQUEST DOCKING`); }
     } else {
@@ -3775,6 +3900,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
     if (flying === 'graphics') { const i = boxIndex(gfxBoxes, q.px, q.py); if (i >= 0) gfxSel = i; return; }
     if (flying === 'controls') { if (ctlUi.wait) return; const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py); if (h) { if (ctlUi.sel !== h.i) ctlUi.confirm = null; ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; } return; }
+    // the docked menu (drawn on the layer itself, not in a panel's window)
+    if (!panel && flying === 'ship' && dockLive()) { const i = boxIndex(dock.boxes, q.x, q.y); if (i >= 0 && i !== dock.sel) { dock.sel = i; if (i < DOCK_TILES.length) dock.col = i; dock.note = null; } return; }
     if (!panel) return;
     if (panel.kind === 'galaxy') {
       // the route settings and the filters down the right
@@ -4606,17 +4733,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         const tab = TABS[panel.tab];
         if (tab === 'CARTOGRAPHICS') { if (!svc.carto) note('No cartographers at a settlement: a station has them'); else { const n = sellData(profile, bodyType), cut = crewCut(n); note(n > 0 ? `Exploration data sold: ${n.toLocaleString('en-US')} cr${shareNote(cut)}` : 'No exploration data to sell'); if (n > 0) { sound.play('beep', { k: 0.8 }); save(); } } return; }
         if (tab === 'MISSIONS' || tab === 'HAND IN' || tab === 'ACTIVE' || tab === 'OUTFIT' || tab === 'SHIPYARD' || tab === 'YOUR SHIPS' || tab === 'MARKET' || tab === 'CREW') { panel.focus = 'list'; panel.sel = 0; panel.confirm = null; }
-        else if (tab === 'REFUEL') { const c = fuelCost(profile, fuelPriceK(shipType())); if (c <= 0) note('The tank is full'); else if (spend(profile, c)) { session.ship.fuel = 1; profile.fuel = 1; note(`Refueled: ${c} CR`); save(); } else note('Not enough credits'); }
-        else if (tab === 'REPAIR') { const c = repairCost(profile, repairPriceK(shipType())); if (c <= 0) note('The hull is sound'); else if (spend(profile, c)) { session.ship.hull = 1; profile.hull = 1; note(`Repaired: ${c} CR`); save(); } else note('Not enough credits'); }
-        else if (tab === 'CONCOURSE') {
-          // up from the helm and down the gangway: the station's concourse
-          if (flying === 'kiosk') note('You are on the concourse already');
-          else if (spireDocked()) { panel = null; flying = null; session.look = null; goConcourse(null); }
-          else if (!session.scene.station || session.at !== session.scene.station.id || session.ship.mode !== 'docked') note('No concourse at a settlement: a station has one');
-          else { panel = null; flying = null; session.look = null; goConcourse(null); } // (the session's there: goConcourse needs no state)
-        }
+        // (refueling, repairs, the concourse and launching: what the docked menu does too)
+        else if (tab === 'REFUEL') note(refuelHere());
+        else if (tab === 'REPAIR') note(repairHere());
+        else if (tab === 'CONCOURSE') { const r = disembarkHere(); if (r) note(r); } // up from the helm and down the gangway: the station's concourse
         else if (tab === 'LAUNCH' && flying === 'kiosk') note('Back aboard first: the gangway is at the pad gate');
-        else if (tab === 'LAUNCH') { panel = null; pending.launch = true; if (session.ship.mode === 'landed') session.ship.throttle = 0.1; }
+        else if (tab === 'LAUNCH') launchHere();
       }
       return;
     }
@@ -4825,13 +4947,30 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (ctap('menu.bookmark') && panel && panel.kind === 'services' && TABS[panel.tab] === 'MARKET' && panel.focus === 'list') panelKey('sell');
       return;
     }
+    // the docked menu up: the D-pad steps through it (alone: with B, X or Y held it's the ship's combo) and the menu's
+    // choose button does the pick, on its release if nothing was made a combo with it (A with the D-pad still cycles the
+    // targets); the ship's own functions on those buttons alone (the D-pad's power, target ahead) give way to it meanwhile
+    if (c === session.ship && dockLive()) {
+      const nav = [['menu.up', 'up'], ['menu.down', 'down'], ['menu.left', 'left'], ['menu.right', 'right']];
+      const lone = (id) => [controls.bind[id], controls.bind2[id]].filter((b) => b && !(b.mods && b.mods.length) && b.mod == null).map((b) => b.b);
+      const navB = new Set(nav.flatMap(([id]) => lone(id))), chooseB = lone('menu.choose'), mine = new Set([...navB, ...chooseB]);
+      for (const [id, cmd] of CMDS.ship) {
+        if (lone(id).some((b) => mine.has(b))) continue;
+        if (ctap(id)) { command(cmd); if (!session || flying !== 'ship' || !dockLive()) return; }
+      }
+      if ([...pad.held].every((b) => navB.has(b))) for (const [id, kk] of nav) if (cnav(id)) dockKey(kk);
+      if (chooseB.some((b) => pad.released.has(b) && !pad.usedAsMod.has(b) && performance.now() - (pad.pressedAt[b] ?? 0) < WHEEL_S * 1000)) dockKey('choose');
+      return;
+    }
     // each function through its binding (a button or a combo): the command it stands for
     const map = CMDS[placeOf(c)];
     for (const [id, cmd] of map) if (ctap(id)) { command(cmd); if (!session || flying === 'pause') return; }
     if (c.kind === 'suit') { if (ctap('suit.jump')) pending.hop = true; if (ctap('suit.run')) c.sprint = !c.sprint; }
   }
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
-  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || PAUSED.includes(flying)));
+  // (the docked menu too: its pointer, until free look; and the click that chose on it isn't one to capture the mouse
+  // with, for walking or flying, once it's gone)
+  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || PAUSED.includes(flying) || dockLive() || now() - (dock.clickAt ?? -9) < 0.4));
   hooks.menuOpen = menuOpen;
   hooks.tick = (dt) => {
     document.body.classList.toggle('flying', MINE.includes(flying));
@@ -4916,6 +5055,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   hooks.frame = (ctx, m) => {
     const ui = m.ui || ctx; // the HUD and the panels: on the UI layer (src/render/ui.js)
+    if (session) dockStep(); // (the docked menu's fade, by the clock: it goes on under the pause, the panels, free look)
     // (the touch screen's flying controls show while flying, out of the way of a panel; flytouch.js)
     if (typeof document !== 'undefined') {
       const fl = !!flying && !['kiosk', 'suit', ...PAUSED].includes(flying);
@@ -4977,6 +5117,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's), in the upper half (the help gives way)
     const wheel = !panel && comboHud(placeOf(c));
     if (!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) { const o = hudOpts(c, cam); if (wheel) o.help = null; drawHud(ui, o); }
+    // the docked menu, over the dashboard's middle: up by itself on a port's pad, fading as it comes and goes
+    dock.boxes = c === session.ship && !panel && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
     if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
     drawPanel(ui);
   };
@@ -5033,6 +5175,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // B bookmarks on a system map; Shift+B on the navigation list (B alone still requests docking)
       if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
     }
+    // the docked menu up: its keys step through it and choose; the rest (free look, the views, the panels, pause) as ever
+    if (!panel && c === session.ship && DOCK_KEYS[k] && dockLive()) return dockKey(DOCK_KEYS[k]);
     if (c.kind === 'suit' && keyNames(k, shift).some((n) => keyActions('suit', n).includes('suit.jump'))) { pending.hop = true; return; }
     const cmd = keyCmd(c, k, shift);
     if (cmd) command(cmd);
@@ -5122,7 +5266,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
       case 'sconly': pending.sc = true; return;
       case 'start':
-        if (session.at && ship) { const ready = profile.missions.some((m) => m.ready === session.at); panel = { kind: 'services', tab: ready ? TABS.indexOf('HAND IN') : 0, sel: 0, focus: ready ? 'list' : 'menu' }; return; }
+        // docked, the port's menu is on the console by itself: Start pauses, as it does anywhere; with the menu away (free
+        // look) it still opens the services, as it always has
+        if (session.at && ship && game && dockLive()) return pauseHere();
+        if (session.at && ship) { openServices(); return; }
         if (game) return pauseHere();
         return say(ship ? 'Services are for when you are docked or down on a pad' : 'Services are aboard the ship', 2);
       case 'pause': return pauseHere();
@@ -5273,7 +5420,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!flying || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if ([' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Backspace'].includes(k)) e.preventDefault();
-    if (e.repeat && !(panel && ['ArrowUp', 'ArrowDown'].includes(k))) return;
+    if (e.repeat && !(panel ? ['ArrowUp', 'ArrowDown'] : dockLive() ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : []).includes(k)) return; // (held in a list: it steps again)
     keys.add(k);
     onKey(k, e.shiftKey);
   });
@@ -5331,6 +5478,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     if (flying === 'controls') { if (e.button === 0) clickAt(UI.pointerUi(e, canvas.getBoundingClientRect())); return; }
     if (e.button === 0 && panel && pointerFree() && clickAt(UI.pointerUi(e, canvas.getBoundingClientRect()))) return;
+    // a click on the docked menu: that item, chosen (with the menus' click)
+    if (e.button === 0 && !panel && flying === 'ship' && pointerFree() && dockLive()) {
+      const q = UI.pointerUi(e, canvas.getBoundingClientRect()), i = boxIndex(dock.boxes, q.x, q.y);
+      if (i >= 0) { dock.sel = i; if (i < DOCK_TILES.length) dock.col = i; dock.clickAt = now(); dockKey('choose'); return; }
+    }
     if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
@@ -5475,6 +5627,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
+    /** For tests and the tester: the docked menu (its fade, pick and boxes), and a key on it ('up', 'down', 'left', 'right', 'choose'). */
+    dockMenu: dock, dockKey: (k) => dockKey(k),
   };
 }
 
