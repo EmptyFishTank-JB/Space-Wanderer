@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ocean preview: Codex's Damian coast</title>
+  <style>
+    html, body { margin: 0; height: 100%; background: #000; overflow: hidden; color: #dce6dc; font: 12px ui-monospace, Menlo, Consolas, monospace; }
+    body { display: grid; place-items: center; }
+    /* the sea drawn at a low resolution and scaled up with hard pixels, as the game is */
+    #sea { display: block; image-rendering: pixelated; image-rendering: crisp-edges; background: #000; cursor: grab; }
+    #sea.drag { cursor: grabbing; }
+    #panel { position: fixed; left: 8px; top: 8px; background: #101818e0; padding: 8px 10px; max-width: min(46ch, 92vw); line-height: 1.5; }
+    #panel summary { cursor: pointer; color: #99e1d1; }
+    #panel button { font: inherit; background: #1c2a2a; color: #dce6dc; border: 1px solid #3c5a56; margin: 2px 2px 0 0; padding: 1px 6px; cursor: pointer; }
+    #panel button.on { background: #2f5f57; }
+    #panel label { display: block; margin-top: 4px; }
+    #panel input[type=range] { width: 160px; vertical-align: middle; }
+    #info { position: fixed; left: 8px; bottom: 8px; background: #101818c8; padding: 4px 8px; white-space: pre; }
+    #err { position: fixed; inset: 40% 10% auto; text-align: center; color: #f99; }
+  </style>
+</head>
+<body>
+  <canvas id="sea" width="320" height="180" aria-label="Ocean preview"></canvas>
+  <details id="panel" open>
+    <summary>Ocean preview: Codex's Damian coast</summary>
+    <div>Codex's sea (proposals/damian-helm: its shader and wave trains), run on its own, without the game.</div>
+    <div id="sites"></div>
+    <label>Star height <input id="sunH" type="range" min="-10" max="80" value="15"> <span id="sunHv"></span></label>
+    <label>Star heading <input id="sunA" type="range" min="0" max="359" value="120"> <span id="sunAv"></span></label>
+    <label><input id="dusk" type="checkbox"> Dusk light (Codex's night tint)</label>
+    <label>Resolution
+      <button data-res="320">320×180</button><button data-res="480">480×270</button><button data-res="640">640×360</button></label>
+    <label>Time <button data-time="0">pause</button><button data-time="1">1×</button><button data-time="4">4×</button></label>
+    <div style="margin-top:6px;color:#9fb">W/S forward and back · A/D sideways · R/F up and down · arrows or drag to look · Shift faster · H hide this</div>
+  </details>
+  <div id="info"></div>
+  <div id="err"></div>
+  <script type="module" src="./preview.js"></script>
+</body>
+</html>
