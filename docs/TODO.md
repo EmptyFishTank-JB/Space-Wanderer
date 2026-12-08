@@ -24,6 +24,35 @@ open with what's wrong).
       rings, the one meant filled; L/R/ZL/ZR), generic (the diamonds by position, L1/R1); auto by the pad's name.
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
 
+## The main menu and the editor (planned 2026-12-08, in this order)
+
+- [ ] **A main menu** when the game loads: Continue, New career, Ship editor, Options (the graphics and controls
+      screens), exporting and importing progress; pad, mouse and keyboard as the pause menu. Behind it, a station small
+      in the distance with a planet beyond, its lights blinking, under film effects (grain, color fringing, scan lines,
+      a slight flicker), in the mood of Alien Isolation's menu but the game's own. A trailer (an attract mode flying
+      through the game's places) maybe later.
+- [ ] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
+      (boxes, wedges, cylinders, hull sections from outlines), moved, rotated, scaled, mirrored and grouped; any object
+      saved as a prefab and reused, every copy following its prefab unless unlinked; snap points on objects to join
+      them; whether each is solid (collision) and its mass. Your designs in their own folder (`designs/`), not
+      `proposals/`; drafts kept in the browser, Export writing the files.
+- [ ] **Textures in the editor:** the ship finishes are 16×16 palette tiles, so a pixel painter: add, paint, recolor,
+      delete a finish, and apply it to a part or a face.
+- [ ] **Union and cut:** parts merged into one object, the faces buried inside removed and the seams joined; one part
+      cut out of another (windows, door openings, intakes).
+- [ ] **Axes:** an object's rotation axes shown in the editor and working in the game: a station turning on its axis,
+      a thruster gimballing on its own within limits.
+- [ ] **Wiring:** switches, buttons and panels (prefabs too) wired to what they work: lights on and off, a door or the
+      rear hatch opening, a thing activated; with interlocks (a hatch that won't open unless another is shut) and
+      sequences (cycling the airlock: the inner hatch shut, the chamber emptied, the outer hatch opened), each step
+      timed. Written as the hull controls the game already runs (`src/ships/controls.js`, as the Latchwing's), so a
+      wired ship works on board as soon as it's in.
+- [ ] **Interiors in the editor:** floor plans per deck (rooms, floor and ceiling heights, doors, windows), fittings
+      placed from the prefab library, and a walk-through.
+- [ ] **Test flight:** from the editor, the game opens on a sandbox with the ship as it stands (at a station or near a
+      world, the career untouched), Escape back to the editor; the ship's mass, thrust, cockpit eye point, gear and
+      weapon mounts set in the editor.
+
 ## From Codex's December review (2026-12-02)
 
 Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Codex_2026-12-02.md`. In this order.
