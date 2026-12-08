@@ -3,8 +3,8 @@
 A retro 3D space game in a 320×180 pixel window: fly your ship through
 systems at their real scale, dock in turning stations, land on worlds, walk
 the ship and the stations' concourses, take work, fight pirates and jump
-between the stars. Opening the page (`/`) takes you straight aboard, where you
-left off: the game saves as you go (see **The game, saved** below).
+between the stars. Opening the page (`/`) shows the main menu, and CONTINUE takes you aboard,
+where you left off: the game saves as you go (see **The main menu** and **The game, saved** below).
 
 It began as something else, and that is still here at `/?wanderer`: a passive
 observation window into the life of a solitary traveler aboard a deep-space
@@ -90,6 +90,32 @@ levels), and buttons for fire (held), boost, targeting, the jump and
 supercruise, docking, the gear, the hardpoints, the panels and maps, the view,
 stop and pause. The tester (`/dev/tester.html`) can walk any
 staged scene the same way.
+
+### The main menu
+
+The first thing the game shows when it loads (not at `/?wanderer`): the game's name, and down the left
+**Continue**, **New career**, **Ship editor**, **Options**, **Export progress** and **Import progress**, in the game's
+own pixel font and the HUD's colors. The game is picked up under it as you left it, held still as under the pause
+screen; **Continue** takes you aboard just as opening the page used to, and says where you are. **New career** asks
+first, with **No** picked: it offers **Export progress first** (a file, and the question stays), and **Yes, start
+over** clears this galaxy's career (the pilot's record and the flight; the settings and the other galaxy's career are
+kept) and loads the game again, straight aboard a new one, as a first visit starts it. **Ship editor** opens the
+editor's page (`editor/index.html`). **Options** opens the pause menu's own screens (**General**, the OPTIONS screen;
+**Graphics**; **Controls**), each coming back to it, and **Fullscreen**. **Export progress** and **Import progress**
+are the pause menu's export and import (an import loads the game again, straight aboard the imported game). The keys,
+a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
+lit, a click to choose it, with the menus' click) work it as they do the pause screen. The pause screen's last item,
+**Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
+
+Behind it, drawn by the flight's own renderer at the game's 320×180: Mavis 1102, the game's ringed giant, fills the
+right of the picture, lit along its sunward edge and falling away into the dark, its rings a low ellipse across the
+bottom; in front of it, 60 km off, a spire station (the game's own kind) turns on its axis, small but whole, its lamps
+blinking as every station's do (the masts' red beacons, the slot's green and red, the approach corridor's lights
+running in toward the slot). The camera drifts slowly round a two-minute loop, so the station slides a little across
+the giant and back. Over it the film look (grain, the colors split toward the edges) with the menu's own: scan lines,
+one dark line a picture row, a slight flicker (a film frame dimmed now and then, a faint bar rolling down), and darker
+corners, always (whatever the Film look setting on Graphics says). It fades up out of black when it comes up. It costs little: the
+3D is drawn a dozen times a second (nothing in it moves a pixel in that time) and the lamps over it every frame.
 
 ### The game, saved
 
@@ -1965,6 +1991,7 @@ node tools/run.mjs --days 7 --logs         # read the traveler's log entries as 
 node tools/run.mjs --days 7 --memories     # watch memories form
 python3 -m http.server 8080                # then http://localhost:8080/  (or /?debug, /dev/gallery.html, /dev/tester.html)
 # for testing purchases: /?credits=1000000 tops your saved game's credits up to a million, once
+# straight aboard, past the main menu: /?skipmenu
 python3 tools/sheet2sprite.py tools/sheets/krathul.json   # a people's sprites, off its concept sheet (needs Pillow and NumPy)
 node tools/earth-map.mjs <folder of Natural Earth GeoJSON>  # Earth's map again (the files it wants are named in the tool)
 ```
@@ -2080,7 +2107,10 @@ src/ships/            hulls built from their own authored parts (the builder, th
                       pairs side by side under a bracket); a world in focus, turned and lit, its pick framed and followed; a port in
                       focus, its model turned over its world, its ground or its clouds
   combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
+  menuscene.js        the main menu's backdrop: Mavis 1102 and a spire station staged in front of it, the camera's drift,
+                      the station's lamps blinking; the game's name and the menu drawn over it
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
+src/ui/mainmenu.js    the main menu: when it comes up, its pages and items, moving through them and what each does, a new career
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry

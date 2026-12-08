@@ -23,15 +23,15 @@ import { LAYOUT, CONFIRM_TITLE, CONFIRM_LINES } from '../ui/mainmenu.js';
  * How the scene is set (in the Milky Way, whose stars are the same for everyone, so it's the same scene every time):
  * the giant, and the camera's way round it from the sunward side (phase, rad: a little short of round to its night
  * side, so its sunward edge is lit and the rest falls away into the dark), how far out (k, its radii) and above its
- * orbit's plane (elev); the
- * view turned off the giant's middle (yaw, pitch, rad: the giant to the right, space to the left for the menu); where
- * the station sits on the 320×180 picture (at) and how far off (D, km), its kind, and its axis (in the camera's
- * right, forward and up: turned three quarters away, the spine reaching back across the giant).
+ * equator (tilt, rad: its rings a low ellipse across the bottom); the view turned off the giant's middle (yaw, pitch,
+ * rad: the giant to the right, space to the left for the menu); where the station sits on the 320×180 picture (at)
+ * and how far off (D, km), its kind, and its axis (in the camera's right, forward and up: turned three quarters
+ * away, the spine reaching back across the giant).
  */
 export const STAGE = {
   seed: MW1_SEED, mt: 0, fallback: { system: 'real:sol', body: 'saturn' },
-  phase: -1.45, k: 3.0, elev: 0.15, yaw: -0.35, pitch: 0.12,
-  at: [205, 80], D: 60, type: 'spire', axis: [1, -0.4, 0.35], spin: 0.6,
+  phase: -1.45, k: 3.0, tilt: 0.12, yaw: -0.35, pitch: 0.2,
+  at: [205, 88], D: 60, type: 'spire', axis: [1, -0.4, 0.35], spin: 0.6,
 };
 /**
  * The camera's slow drift: once round a loop every `period` seconds, `side` km to either side and `rise` km up and
@@ -52,7 +52,9 @@ export function stageMenu(space, S = STAGE) {
   const planet = scene.byId[bodyId] || scene.bodies.find((b) => b.type === 'gas_giant') || scene.bodies.find((b) => b.kind !== 'star');
   // the camera: out from the giant on the side away from the sun (phase), looking back at it, turned off its middle
   const toStar = v3.norm(v3.mul(planet.c, -1)), side = v3.norm(v3.cross(toStar, [0, 0, 1]));
-  const dir = v3.norm(v3.add(v3.add(v3.mul(toStar, Math.cos(S.phase)), v3.mul(side, Math.sin(S.phase))), [0, 0, S.elev]));
+  // (then put in the giant's own equator, where its rings lie, and lifted out of it by tilt: the rings a low ellipse)
+  const ax = planet.axis, way = v3.add(v3.mul(toStar, Math.cos(S.phase)), v3.mul(side, Math.sin(S.phase))), flat = v3.norm(v3.sub(way, v3.mul(ax, v3.dot(way, ax))));
+  const dir = v3.norm(v3.add(v3.mul(flat, Math.cos(S.tilt)), v3.mul(ax, Math.sin(S.tilt))));
   const p = v3.add(planet.c, v3.mul(dir, planet.R * S.k));
   let o = ortho(v3.sub(planet.c, p), [0, 0, 1]);
   o = ortho(v3.add(v3.add(o.f, v3.mul(o.r, Math.tan(S.yaw))), v3.mul(o.u, Math.tan(S.pitch))), o.u);

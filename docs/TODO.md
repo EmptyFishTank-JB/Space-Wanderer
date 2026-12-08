@@ -26,11 +26,13 @@ open with what's wrong).
 
 ## The main menu and the editor (planned 2026-12-08, in this order)
 
-- [ ] **A main menu** when the game loads: Continue, New career, Ship editor, Options (the graphics and controls
+- [x] **A main menu** when the game loads: Continue, New career, Ship editor, Options (the graphics and controls
       screens), exporting and importing progress; pad, mouse and keyboard as the pause menu. Behind it, a station small
       in the distance with a planet beyond, its lights blinking, under film effects (grain, color fringing, scan lines,
       a slight flicker), in the mood of Alien Isolation's menu but the game's own. A trailer (an attract mode flying
-      through the game's places) maybe later.
+      through the game's places) maybe later. *(done, untested: a spire station 60 km off in front of Mavis 1102, the
+      camera drifting; New career asks with No picked and offers the export first; Ship editor opens
+      `editor/index.html`; Main menu on the pause screen; `?skipmenu` straight aboard)*
 - [ ] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
       (boxes, wedges, cylinders, hull sections from outlines), moved, rotated, scaled, mirrored and grouped; any object
       saved as a prefab and reused, every copy following its prefab unless unlinked; snap points on objects to join
