@@ -95,10 +95,10 @@ export const ACTIONS = [
   ['suit.nav', 'suit', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['suit.sysmap', 'suit', 'System map', k(B.X, B.RB)], ['suit.help', 'suit', 'Help', k(B.X, B.UP)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', k(B.BACK)],
   ['suit.nv', 'suit', 'Night vision on, off', k(B.Y, B.LEFT)],
 
-  ['map.choose', 'map', 'Pick the star in the middle (again, held: plot or clear its route)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
+  ['map.choose', 'map', 'Pick the star the sight is on (again, held: plot or clear its route)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
   ['map.filters', 'map', 'Side panel, next: none, route settings, filters', k(B.RB)], ['map.route', 'map', 'Side panel, back: filters, route settings, none', k(B.LB)],
-  ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)],
+  ['map.sysmap', 'map', 'The picked star\'s system map', k(B.Y, B.RIGHT)], ['map.view', 'map', 'The map\'s view: standard, realistic', k(B.Y, B.RB)],
   ['map.bookmark', 'map', 'Bookmark the picked star (again: off)', k(B.RS)], ['map.bookmarks', 'map', 'The bookmarks', k(B.Y, B.LEFT)],
   ['map.clearRoute', 'map', 'Clear the route (and its jump)', k(B.Y, B.DOWN)], ['map.search', 'map', 'Search for a system by name', k(B.Y, B.UP)],
   // the full-spectrum scanner (Elite's FSS): resolve, close, target what's resolved, its help; zoom and tune on the triggers and the stick
