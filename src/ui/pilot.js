@@ -43,6 +43,8 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
+import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, EDITOR_URL, clearCareer, markAboardOnce } from './mainmenu.js';
+import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
 import { beltClusters, nearestCluster } from '../flight/belts.js';
@@ -181,7 +183,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   let drag = null;
   const now = () => performance.now() / 1000;
   const say = (s, secs = 3) => { toast = { text: s, until: now() + secs }; };
-  const save = () => { if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; profile.mag = session.ship.mag ?? null; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
+  // (frozen: the page about to load again into a game just put in place, a new career's or an import's, so nothing of
+  // this one is written back over it as it goes)
+  let frozen = false;
+  const save = () => { if (frozen) return; if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; profile.mag = session.ship.mag ?? null; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -418,7 +423,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   function saveGame() {
     if (!game || !session) return;
-    saveFlight(packSession(session, { flying: MINE.includes(flying) ? flying : null, walk: standing(), savedAt: Date.now(), site: session.siteCheckpoint || null }), storage);
+    const fl = mm ? pauseFrom : flying; // (under the main menu: what you were doing when it came up)
+    saveFlight(packSession(session, { flying: MINE.includes(fl) ? fl : null, walk: standing(), savedAt: Date.now(), site: session.siteCheckpoint || null }), storage);
     flightAt = now();
   }
   /** The flight back as it was saved: the system at that moment, your craft, where you stood. */
@@ -479,9 +485,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // one if there's a career there
   const otherWorld = galaxy === MW1 ? 'legacy' : MW1, otherHas = (() => { try { return !!worldStore(store, otherWorld).getItem('terrarium.pilot'); } catch { return false; } })();
   const GALAXY = otherWorld === MW1 ? (otherHas ? 'MILKY WAY CAREER' : 'NEW CAREER: MILKY WAY') : 'OLD GALAXY CAREER';
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'GRAPHICS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : [])];
+  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'GRAPHICS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : []), ...(game ? ['MAIN MENU'] : [])];
   /** The pause screen and the screens opened from it: the game is held still under each. */
-  const PAUSED = ['pause', 'controls', 'options', 'graphics'];
+  const PAUSED = ['pause', 'controls', 'options', 'graphics', 'menu'];
   let pauseNote = null;
   /**
    * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
@@ -501,6 +507,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     });
   }
   let ctlUi = null, pauseFrom = null;
+  // the main menu (src/ui/mainmenu.js), the first thing seen in the game: its state while it's up or a screen opened
+  // from it is (null otherwise), when it came up (its fade in), its backdrop (src/flight/menuscene.js: made when first
+  // shown), and a note it shows for a while
+  let mm = null, mmAt = 0, menuView = null;
+  /** Where the settings screens go back to: the main menu if they were opened from it, else the pause screen. */
+  const backTo = () => (mm ? 'menu' : 'pause');
+  /** A line for the player: under the main menu, on it (the walk's own toasts don't show there); and as ever. */
+  const tell = (text, secs = 3) => { if (mm) { mm.note = text; mm.noteUntil = now() + secs; } walk.say(text, secs); };
   hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; pauseFrom = null; flying = 'pause'; save(); return true; };
   /** The game's progress to a file (the career, the fleet, the discoveries, the flight and any on-foot checkpoint). */
   function exportSave() {
@@ -508,7 +522,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const blob = new Blob([buildGameExport(storage)], { type: 'application/json' }), a = document.createElement('a');
     a.href = URL.createObjectURL(blob); a.download = `space-wanderer-${new Date().toISOString().slice(0, 10)}.json`;
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 5000);
-    walk.say('Saved game exported to a file', 3);
+    tell('Progress exported to a file', 3);
   }
   /**
    * To the other galaxy's career (asked first): this one saved as it is, kept under its own keys for coming back to; the
@@ -517,7 +531,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function switchGalaxy() {
     const to = otherWorld === MW1 ? 'the Milky Way' : 'the old galaxy';
     if (!window.confirm(`${otherHas ? 'Carry on your career in' : 'Start a new career in'} ${to}? This career is saved and kept for coming back to.`)) return;
-    save(); chooseWorld(otherWorld, store); location.reload();
+    save(); chooseWorld(otherWorld, store); markAboardOnce(sessionStore()); location.reload();
   }
   /** A file exported before, in place of this game (asked first: it replaces it), then the game started from it. */
   function importSave() {
@@ -527,17 +541,67 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (!f) return;
       f.text().then((txt) => {
         const r = readGameExport(txt);
-        if (!r.ok) return walk.say(`That file won't load: ${r.why}`, 5);
+        if (!r.ok) return tell(`That file won't load: ${r.why}`, 5);
         if (!window.confirm('Replace this game with the one in the file? This game\'s progress is lost unless you exported it.')) return;
         // (into the galaxy its flight was saved in)
         const w = r.flight && Number.isFinite(r.flight.seed) ? galaxyOf(r.flight.seed) : galaxy;
-        applyGameExport(r, worldStore(store, w)); chooseWorld(w, store); location.reload();
+        frozen = true; // (this game isn't saved over the one just put in place as the page goes)
+        applyGameExport(r, worldStore(store, w)); chooseWorld(w, store); markAboardOnce(sessionStore()); location.reload();
       });
     };
     inp.click();
   }
   /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
   function unpause() { flying = pauseFrom && (pauseFrom === 'ship' || (session && session[pauseFrom])) ? pauseFrom : null; pauseFrom = null; if (flying === 'ship') seatWalker(); }
+  // ── the main menu (src/ui/mainmenu.js: its items and pages; src/flight/menuscene.js: what's behind it) ──
+  /** The tab's session store (the once-only mark for going straight aboard after a reload), if the browser lets us. */
+  const sessionStore = () => { try { return window.sessionStorage; } catch { return null; } };
+  /** Up: the game held still under it as under the pause (saved first), what you were doing kept for CONTINUE. */
+  function showMenu() {
+    if (!game) return false;
+    if (!PAUSED.includes(flying)) pauseFrom = flying;
+    flying = 'menu'; panel = null;
+    mm = newMenu({ newCareer: true }); mmAt = now();
+    save();
+    return true;
+  }
+  /** Where you are, said again (the menu kept it from showing when the game was picked up). */
+  function welcome() { if (session) walk.say(`${session.scene.sys.name}: ${whereabouts()}. The game saves as you go`, 5); }
+  /** CONTINUE: back to what you were doing, as the game was when it loaded (or when the pause screen left it). */
+  function continueGame() { mm = null; unpause(); welcome(); }
+  /** A new career (asked, and offered an export, first): this galaxy's cleared, and the game loaded again, straight aboard. */
+  function newCareerNow() {
+    frozen = true;
+    clearCareer(storage);
+    markAboardOnce(sessionStore());
+    location.reload();
+  }
+  /** A key on the main menu, and what its item does. */
+  function menuNav(k) { menuDo(mainMenuKey(mm, k)); }
+  function menuDo(a) {
+    if (!a || !mm) return;
+    if (a === 'continue') continueGame();
+    else if (a === 'newCareer') newCareerNow();
+    else if (a === 'editor') { save(); location.assign(new URL(EDITOR_URL, location.href).href); }
+    else if (a === 'general') { flying = 'options'; optSel = 0; fetchCommit(); }
+    else if (a === 'graphics') { flying = 'graphics'; gfxSel = 0; }
+    else if (a === 'controls') { flying = 'controls'; ctlUi = newControlsUi(); }
+    else if (a === 'fullscreen') toggleFullscreen();
+    else if (a === 'export') exportSave();
+    else if (a === 'import') importSave();
+  }
+  /** The backdrop, on the picture: made the first time (the staged scene), drawn as the clock goes. */
+  function menuBackdrop(ctx) {
+    if (!menuView) menuView = new MenuBackdrop(data.space);
+    menuView.draw(ctx, now() - mmAt, { gpu: gfxLive.renderer.path === 'gpu' });
+  }
+  /** The game's name and the menu's page over it; the foot, where the saved game is. */
+  function drawMainMenu(ctx) {
+    const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : it));
+    const note = mm.note && now() < (mm.noteUntil || 0) ? mm.note : pauseNote;
+    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
+  }
   function pauseKey(k) {
     if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
     else if (k === 'ArrowDown') pauseSel = (pauseSel + 1) % PAUSE.length;
@@ -552,6 +616,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (PAUSE[pauseSel] === 'EXPORT SAVE') exportSave();
       if (PAUSE[pauseSel] === 'IMPORT SAVE') importSave();
       if (PAUSE[pauseSel] === GALAXY) switchGalaxy();
+      if (PAUSE[pauseSel] === 'MAIN MENU') showMenu();
       if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
   }
@@ -583,7 +648,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const N = OPTION_ROWS.length, id = (OPTION_ROWS[optSel] || OPTION_ROWS[N - 1]).id;
     if (k === 'ArrowUp') optSel = (optSel + N - 1) % N;
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
-    else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = 'pause'; return; }
+    else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1;
       if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
@@ -593,7 +658,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
       else if (id === 'version') fetchCommit(true);
-      else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause';
+      else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = backTo();
     }
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
@@ -615,11 +680,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const N = GRAPHICS_ROWS.length, id = GRAPHICS_ROWS[gfxSel];
     if (k === 'ArrowUp') gfxSel = (gfxSel + N - 1) % N;
     else if (k === 'ArrowDown') gfxSel = (gfxSel + 1) % N;
-    else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = 'pause';
+    else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = backTo();
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1;
       if (id === 'preset') stepPreset(d);
-      else if (id === 'back') { if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = 'pause'; }
+      else if (id === 'back') { if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = backTo(); }
       else if (id !== 'browser') stepGfx(id, d);
     }
   }
@@ -3909,6 +3974,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const boxIndex = (boxes, x, y) => boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
   /** The pointer moved over a menu (q: UI.pointerUi): the row under it becomes the pick. */
   function hoverAt(q) {
+    if (flying === 'menu') { menuHover(mm, menuAt(mm, q.x / UI.UK, q.y / UI.UK)); return; } // (the menu's on the picture: UI units to its pixels)
     if (flying === 'pause') { const i = boxIndex(pauseBoxes, q.px, q.py); if (i >= 0) pauseSel = i; return; }
     if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
     if (flying === 'graphics') { const i = boxIndex(gfxBoxes, q.px, q.py); if (i >= 0) gfxSel = i; return; }
@@ -4880,9 +4946,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
 
   /** A controller's buttons, as the keys they stand for (see gamepad.js for the layout). */
   function padButtons() {
-    if (!flying || !pad.connected || !session) return;
+    if (!flying || !pad.connected || (!session && !mm)) return;
+    if (flying === 'menu') {
+      // the main menu, as the pause screen: the D-pad or the stick (held, again and again), A (or Start) to choose, B back
+      const n = pad.nav();
+      if (n) menuNav(n);
+      if (pad.tap(BTN.A) || pad.tap(BTN.START)) { pad.consume(BTN.A); pad.consume(BTN.START); menuNav('Enter'); }
+      else if (pad.tap(BTN.B)) { pad.consume(BTN.B); menuNav('Escape'); }
+      return;
+    }
     if (flying === 'controls') {
-      if (controlsInput(ctlUi, now()) === 'close') { flying = 'pause'; pad.consume(BTN.B); pad.consume(BTN.START); }
+      if (controlsInput(ctlUi, now()) === 'close') { flying = backTo(); pad.consume(BTN.B); pad.consume(BTN.START); }
       return;
     }
     if (flying === 'options' || flying === 'graphics') {
@@ -4984,7 +5058,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
   // (the docked menu too: its pointer, until free look; and the click that chose on it isn't one to capture the mouse
   // with, for walking or flying, once it's gone)
-  const menuOpen = () => !!(session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || PAUSED.includes(flying) || dockLive() || now() - (dock.clickAt ?? -9) < 0.4));
+  const menuOpen = () => !!((mm && PAUSED.includes(flying)) || (session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || PAUSED.includes(flying) || dockLive() || now() - (dock.clickAt ?? -9) < 0.4)));
   hooks.menuOpen = menuOpen;
   hooks.tick = (dt) => {
     document.body.classList.toggle('flying', MINE.includes(flying));
@@ -5079,13 +5153,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (PAUSED.includes(flying)) {
       // the game held still behind the pause screen: drawn a few frames, then kept (src/render/hold.js), drawn again
       // only once a setting, the window or the scale changes
+      // (under the main menu and the screens off it: its backdrop instead, live)
       const here = walk.here, aboard = walk.place === 'ship';
       here.view.prompts = [];
-      if (drawBehind(m.hold, `pause:${walk.place}`)) here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
-      const sc = session.scene;
+      if (mm) menuBackdrop(ctx);
+      else if (drawBehind(m.hold, `pause:${walk.place}`)) here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
+      if (flying === 'menu') { drawMainMenu(ctx); return; }
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
       if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, values: optionValues(), versionNote: commitInfo.note, size: uiSize(), shown: uiSizeShown(), buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
       if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
+      const sc = session.scene;
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])], foot: seedLine(session.seed) }), 0);
       return;
@@ -5170,7 +5247,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
   function onKey(k, shift = false) {
-    if (flying === 'controls') { if (controlsInput(ctlUi, now(), k, shift) === 'close') flying = 'pause'; return; }
+    if (flying === 'controls') { if (controlsInput(ctlUi, now(), k, shift) === 'close') flying = backTo(); return; }
+    if (flying === 'menu') return menuNav(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'pause') return pauseKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'graphics') return graphicsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
@@ -5477,6 +5555,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   canvas.addEventListener('contextmenu', (e) => { if (flying) e.preventDefault(); });
   canvas.addEventListener('pointerdown', (e) => {
     if (!flying) return;
+    if (flying === 'menu') {
+      // the main menu: an item under the pointer, chosen, with the menus' click
+      const q = UI.pointerUi(e, canvas.getBoundingClientRect()), i = e.button === 0 ? menuAt(mm, q.x / UI.UK, q.y / UI.UK) : -1;
+      if (i >= 0) { sound.play('ui'); menuDo(menuClick(mm, i)); }
+      return;
+    }
     if (flying === 'pause' || flying === 'options' || flying === 'graphics') {
       const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
       const boxes = flying === 'pause' ? pauseBoxes : flying === 'graphics' ? gfxBoxes : optionBoxes;
@@ -5632,6 +5716,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get flying() { return flying; },
     get panel() { return panel; },
     start, end, resume, saveGame, takeHelm, game,
+    /** The main menu: up (in the game), whether it's showing (or a screen opened from it), and its state (for tests). */
+    showMenu, get menuShown() { return !!mm; }, get mainMenu() { return mm; }, menuKey: (k) => menuNav(k),
     /** Called when the pause screen hands over to the cameras. */
     set onCameras(fn) { onCameras = fn; },
     /** For testing: credits up to at least n (never fewer than you have), saved at once. */

@@ -3,6 +3,8 @@
 // saved as it goes and picked up where you left it, aboard the ship.
 // Append ?wanderer for the voyage as it was, the ship flying itself in the
 // cameras (a flight there is a sandbox and never touches your saved game).
+// In the game the main menu comes first (src/ui/mainmenu.js), the game picked up and held still under it; ?skipmenu
+// goes straight aboard as before (the tools and tests use it).
 // Append ?debug to the URL for a developer inspector (not part of the experience), and ?credits=N to top
 // your credits up to N for testing (once: the address is tidied after).
 import { bootSimulation, LiveRunner } from './sim/index.js';
@@ -20,6 +22,7 @@ import { mountSelection } from './ui/select.js';
 import { setShipModel } from './render/hull3d.js';
 import { mountWalk } from './ui/walk.js';
 import { mountPilot } from './ui/pilot.js';
+import { menuAtBoot, takeAboardOnce } from './ui/mainmenu.js';
 
 function pickStorage() {
   try {
@@ -122,10 +125,14 @@ async function main() {
   };
   // one quiet hint for a first-time viewer of the wanderer, then never again
   if (firstVisit && !game) hint('move the mouse for cameras · W walk the ship · S select things · T telemetry · F fullscreen', 11);
-  // the game: straight aboard, as you left it (or the first time, where the voyage has the ship)
+  // the game: aboard, as you left it (or the first time, where the voyage has the ship), under the main menu, held still
+  // until CONTINUE; straight aboard with ?skipmenu, or when the page has just loaded again into a game it made (a new
+  // career, an import, the other galaxy's career)
   if (game && walk && renderer.pilot) {
     walk.enter(runner.state);
     renderer.pilot.resume(runner.state);
+    const aboardOnce = takeAboardOnce((() => { try { return sessionStorage; } catch { return null; } })());
+    if (menuAtBoot({ game, params, aboardOnce })) renderer.pilot.showMenu();
     renderer.pilot.onCameras = () => hint('the wanderer: the ship\'s own voyage, apart from your game · W or Start to go back to it', 9);
     // for testing: ?credits=1000000 tops your credits up to that, once (the address is tidied so a reload doesn't do it again)
     const grant = Number(params.get('credits'));

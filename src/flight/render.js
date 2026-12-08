@@ -134,6 +134,19 @@ function exhaustsOf(m) {
   return ex;
 }
 /** How much air a world has, for its glow and its haze (0 for none): its look's own, else its kind's (render-post.js's haze too). */
+/**
+ * A station's lamp, lit as it is at t (s): the slot's lights green and red by turns, the tunnel's chase lights running
+ * in, the beacons blinking, the approach corridor's lights running in toward the slot, a pad's lights flashing for the
+ * pad you're cleared to (pad); the rest steady. Its color, dimmed where it's between flashes.
+ */
+export function lampColor(p, t, pad = null) {
+  if (p.tag === 'slotL' || p.tag === 'slotR') return (Math.sin(t * 4) > 0) === (p.tag === 'slotL') ? p.c : mul(p.c, 0.3);
+  if (p.tag === 'chase') return mul(p.c, ((t * 6 + p.i) % 10) < 1.5 ? 1 : 0.25);
+  if (p.tag === 'beacon') return Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
+  if (p.tag === 'approach') return mul(p.c, (((12 - p.i) - t * 6) % 12 + 12) % 12 < 1.6 ? 1 : 0.28); // running in toward the slot
+  if (p.tag === 'padlight') return pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
+  return p.c;
+}
 export const atmoOf = (b) => (b.kind === 'star' ? 0 : lookAir(b.b) ?? (ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0)));
 /** How deep a world's air is (km). */
 // ───────── a giant's weather, moving ─────────
@@ -1565,14 +1578,8 @@ export class SpaceRenderer {
       else if (inside) continue;
       if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
       let c, k = 1;
-      if (p.kind === 'lamp') {
-        c = p.c;
-        if (p.tag === 'slotL' || p.tag === 'slotR') c = blink === (p.tag === 'slotL') ? p.c : mul(p.c, 0.3);
-        else if (p.tag === 'chase') c = mul(p.c, ((t * 6 + p.i) % 10) < 1.5 ? 1 : 0.25);
-        else if (p.tag === 'beacon') c = Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
-        else if (p.tag === 'approach') c = mul(p.c, (((12 - p.i) - t * 6) % 12 + 12) % 12 < 1.6 ? 1 : 0.28); // running in toward the slot
-        else if (p.tag === 'padlight') c = o.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
-      } else if (p.kind === 'ext') { k = (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L)); c = mul(p.c, k); } // the front face floodlit round the slot
+      if (p.kind === 'lamp') c = lampColor(p, t, o.pad);
+      else if (p.kind === 'ext') { k = (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L)); c = mul(p.c, k); } // the front face floodlit round the slot
       else if (p.kind === 'glass') c = mul(p.c, 0.6);
       else {
         // the hangar's own floodlights: every face of it a floor (pads all round), the end walls a shade darker

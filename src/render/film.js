@@ -18,6 +18,21 @@ export function setFilmLook(v) {
 }
 /** How strong each part is at a setting: ca (the fringe at the edge, a share of the width), grain (its opacity), vignette. */
 export const filmParams = (v = look) => (v <= 0 ? null : v === 1 ? { ca: 0.0028, grain: 0.07, vignette: 0.28 } : { ca: 0.0055, grain: 0.13, vignette: 0.42 });
+/**
+ * The main menu's look, over the film's (src/flight/menuscene.js): scan lines, one dark line a picture row (rows: the
+ * picture's rows; scan: how dark), a slight flicker (its depth, a share of the light: a film frame at a time, and a
+ * faint bar rolling down now and then), and the corners darker (vignette, in place of the film's own when stronger).
+ */
+export const MENU_FX = { rows: 180, scan: 0.3, flicker: 0.05, vignette: 0.58 };
+/** The flicker's dimming at t (s): a share of the light, changing with each film frame (24 a second), 0 to about k. */
+export function flickerAt(t, k) {
+  const f = Math.floor(t * 24), n = (x) => { const v = Math.sin(x * 12.9898 + 78.233) * 43758.5453; return v - Math.floor(v); };
+  // (mostly a little, now and then a deeper dip for a frame)
+  const dip = n(f * 7 + 3) > 0.94 ? 1 : 0.35 * n(f);
+  return k * dip;
+}
+/** The rolling bar's place (0 at the top to 1 at the bottom, by its middle) at t: one down the picture every 9 s. */
+export const barAt = (t) => ((t / 9) % 1) * 1.4 - 0.2;
 
 const canvas = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 let chan = null; // { w, h, r, g, b } : the picture's three channels, each alone
@@ -73,8 +88,9 @@ function wholeScaled(src, w, h) {
  * picture as it is. filter: how it's scaled up (the graphics settings' UPSCALING): 'pixel' hard-edged squares, 'sharp' squares all the same
  * size with soft joins, 'smooth' blended.
  */
-export function drawPicture(ctx, src, w, h, t = 0, v = look, filter = 'pixel') {
-  const P = filmParams(v), smooth = filter !== 'pixel';
+export function drawPicture(ctx, src, w, h, t = 0, v = look, filter = 'pixel', fx = null) {
+  // (fx: the main menu's look, MENU_FX, the film's own under it even where the setting has it off)
+  const P0 = filmParams(fx ? Math.max(1, v) : v), P = P0 && fx ? { ...P0, vignette: Math.max(P0.vignette, fx.vignette) } : P0, smooth = filter !== 'pixel';
   if (!P) {
     if (filter === 'sharp') src = wholeScaled(src, w, h);
     ctx.imageSmoothingEnabled = smooth;
@@ -114,4 +130,32 @@ export function drawPicture(ctx, src, w, h, t = 0, v = look, filter = 'pixel') {
   ctx.imageSmoothingEnabled = filter === 'smooth' || (filter === 'sharp' && w !== mw && w !== mw * 2);
   ctx.drawImage(mid, 0, 0, w, h);
   ctx.imageSmoothingEnabled = false;
+  if (fx) menuLook(ctx, w, h, t, fx);
+}
+
+let scan = null; // the scan lines: a column two pixels a picture row (one clear, one dark), stretched over the screen
+/** The menu's own over the finished picture, at the screen's pixels: scan lines, the flicker, the rolling bar. */
+function menuLook(ctx, w, h, t, fx) {
+  const rows = fx.rows || 180;
+  if (!scan || scan.height !== rows * 2) {
+    scan = canvas(1, rows * 2);
+    const x = scan.getContext('2d');
+    x.clearRect(0, 0, 1, rows * 2); x.fillStyle = '#000';
+    for (let i = 0; i < rows; i++) x.fillRect(0, i * 2 + 1, 1, 1);
+  }
+  ctx.save();
+  // (stretched smoothly: each picture row its own soft dark line at any size of screen)
+  ctx.imageSmoothingEnabled = true; ctx.globalAlpha = fx.scan;
+  ctx.drawImage(scan, 0, 0, w, h);
+  ctx.globalAlpha = 1; ctx.imageSmoothingEnabled = false;
+  const f = flickerAt(t, fx.flicker);
+  if (f > 0.002) { ctx.fillStyle = `rgba(0,0,0,${f.toFixed(3)})`; ctx.fillRect(0, 0, w, h); }
+  // a faint bar of light rolling down, as an old monitor's hum
+  const y = barAt(t) * h, bh = h * 0.12;
+  if (typeof ctx.createLinearGradient === 'function') {
+    const g = ctx.createLinearGradient(0, y - bh, 0, y + bh);
+    g.addColorStop(0, 'rgba(255,255,255,0)'); g.addColorStop(0.5, 'rgba(255,255,255,0.025)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = g; ctx.fillRect(0, y - bh, w, bh * 2);
+  }
+  ctx.restore();
 }

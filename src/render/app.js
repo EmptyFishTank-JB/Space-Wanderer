@@ -12,7 +12,7 @@ import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
-import { drawPicture, filmLook } from './film.js';
+import { drawPicture, filmLook, MENU_FX } from './film.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
 import { gpuDecide } from './gpu/context.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
@@ -275,8 +275,10 @@ export class TerrariumRenderer {
     const ctx = this.canvas.getContext('2d');
     ctx.imageSmoothingEnabled = false;
     // the picture, with the film look (its colors split a little toward the edges, grain, dark corners), onto the
-    // screen by the upscaling filter (src/render/film.js)
-    drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now, filmLook(), gfx('upscale'));
+    // screen by the upscaling filter (src/render/film.js); under the main menu, its own look over that (scan lines, a
+    // flicker, darker corners)
+    const menuFx = this.walk && this.walk.on && this.pilot && this.pilot.menuShown ? { ...MENU_FX, rows: H } : null;
+    drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now, filmLook(), gfx('upscale'), menuFx);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
     this.uiDrawn = false;
