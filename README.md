@@ -902,7 +902,7 @@ for its own view, the aerostat turning over the giant's clouds.
   km off.
 - **Vesper Ray** (0.6–1.4 bar, the cloud deck): 9 m across, two crescent lift bladders curling round veined sails, a
   spiny body between them, filter combs hanging under, two rudder sails trailing. In pods of three to seven, wheeling
-  slow circles; a pod just under each aerostat, within about 1.5 km of the point under it. Now and then one gives its
+  slow circles; a pod below each aerostat at the top of their band (under Sagan Spire, about 6.5 km down, at 11.5 km), within about 1.5 km of the point under it. Now and then one gives its
   contact call, a low two-note moan.
 - **Keelhook** (3–7 bar, only in the storm): a 3 m armored body under golden wave fins, two great curved claws at its
   head, rows of small hooked grappling feet. It grips hulls: fly slow near one and it latches on, a drag on the ship

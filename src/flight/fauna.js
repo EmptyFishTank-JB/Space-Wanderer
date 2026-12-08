@@ -79,7 +79,7 @@ const cached = (key, make) => { if (!podCache.has(key)) { if (podCache.size > 60
 /**
  * A group: { id, sp (its kind), n (the unit up at its middle, body-fixed), altKm, size, seed }, and a roaming one's
  * way (roam: groupAt). A Vesper Ray pod under an aerostat, within a km or so of the point under it, just inside the
- * band's top, so a short way down from the pads it's found.
+ * band's top (under Sagan Spire, some 6.5 km down: go down to the band's top under it and it's there).
  */
 function podUnder(sp) {
   return cached(`${sp.body.id}:${sp.id}:${sp.P.join(',')}`, () => podUnder0(sp));

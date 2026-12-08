@@ -1574,11 +1574,11 @@ export class SpaceRenderer {
     let dotA = null;
     if (m.mesh === 'fauna' && !m.whole) {
       // (lost in the haze past a few km, each kind its own reach: coming out of it over the last part, going back in;
-      // and while it's less than a couple of pixels across, a dot as faint as it's small, so it grows out of nothing
+      // and while it's less than four pixels across, a dot as faint as it's small, so it grows out of nothing
       // rather than winking in when its shape first covers a pixel)
       const a = faunaFade(m.sp, dm / 1000), z = -v3.dot(d, cam.f), px = z > 0 ? (FOCAL * SPECIES[m.sp].size) / z : Infinity;
       if (a <= 0) return;
-      if (px < 2) dotA = a * (px / 2) * (px / 2);
+      if (px < 4) dotA = a * (px / 4) * (px / 4); // (to 4 px: a shape a few pixels across covers too few of them to hold steady)
       else if (a < 1) { this.faded(m, o, a); return; }
     }
     if (m.mesh === 'speck') {
