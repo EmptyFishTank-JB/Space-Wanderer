@@ -343,6 +343,8 @@ function surface(b, pal, s, x, y, z) {
 
 /** The texture's key for a body: its cache key and the source of its seed (a look's own, or the system's and the body's). */
 const texKey = (b, sysSeed, L = lookOf(b)) => (L ? lookKey(b, L, sysSeed) : `${sysSeed}:${b.id}`);
+/** The seed a body's texture is painted with (its face's s): what reads the face again (the sea's depth) uses it too. */
+export const textureSeed = (b, sysSeed) => strHash(texKey(b, sysSeed)) % 100000;
 
 /**
  * The craters the texture paints on a cratered world, for the height function to stamp the same ones in the ground:

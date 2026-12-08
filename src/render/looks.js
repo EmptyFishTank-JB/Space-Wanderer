@@ -252,15 +252,23 @@ const DAMIAN_PAL = {
   ocean: [22, 58, 118], shallow: [38, 140, 162], land: [38, 140, 162], desert: [38, 140, 162],
 };
 /**
+ * How deep Damian 1020's sea floor lies at a point of its face (y: north), 0 (shallow) to 1 (the abyss): broad basins
+ * and ridges, drowned plateaus standing up toward the surface here and there. The face's colors are painted from it,
+ * and the sea (src/flight/sea.js) reads it for the depth in meters, so the shallows seen from orbit are the shallows
+ * the waves feel. s: the texture's seed (textureSeed in celestial.js).
+ */
+export function damianDepth(s, x, y, z) {
+  const floor = fbm3(x * 1.6 + 3, y * 1.6, z * 1.6, s + 61, 5), plateau = clamp01((fbm3(x * 3.2, y * 3.2, z * 3.2 + 7, s + 63, 4) - 0.56) * 5);
+  return clamp01(1 - floor * 1.15 - plateau * 0.75);
+}
+/**
  * Damian 1020's face (y: north): one ocean, its color by the depth of the water, the abyss's indigo to the turquoise
  * over drowned plateaus, reefs ringing their crests; a little ice at the poles. Its clouds (0..1): storm tracks along
  * the middle latitudes and white spirals turning round their eyes, anticlockwise in the north, clockwise in the south.
  */
 function damianFace(P, s, x, y, z) {
   const lat = Math.asin(Math.max(-1, Math.min(1, y))), lon = Math.atan2(z, x);
-  // the sea floor: broad basins and ridges, drowned plateaus standing up toward the surface here and there
-  const floor = fbm3(x * 1.6 + 3, y * 1.6, z * 1.6, s + 61, 5), plateau = clamp01((fbm3(x * 3.2, y * 3.2, z * 3.2 + 7, s + 63, 4) - 0.56) * 5);
-  const depth = clamp01(1 - floor * 1.15 - plateau * 0.75); // (0 shallow .. 1 the abyss)
+  const depth = damianDepth(s, x, y, z); // (0 shallow .. 1 the abyss)
   let c = depth > 0.6 ? mix(P.deep, P.abyss, (depth - 0.6) / 0.4) : depth > 0.3 ? mix(P.open, P.deep, (depth - 0.3) / 0.3) : mix(P.shelf, P.open, depth / 0.3);
   // reefs: bright rings round the plateaus' crests, broken
   const crest = Math.exp(-(((depth - 0.08) / 0.05) ** 2)) * clamp01((fbm3(x * 14, y * 14, z * 14, s + 65, 2) - 0.42) * 4);

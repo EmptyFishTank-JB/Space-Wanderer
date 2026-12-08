@@ -5,7 +5,7 @@
 // the world's surface and step as the eye moves, so the hills don't swim, and
 // each grid's rim is pinned to the coarser grid outside it, so there are no
 // cracks. Pure: no DOM.
-import { relief } from './world3d.js';
+import { relief, standOf } from './world3d.js';
 
 export const CELLS = 16; // cells along each side of each grid
 const cache = new Map();
@@ -38,7 +38,8 @@ export function baseCell(altKm) {
 export function groundGrids(body, nb, altKm) {
   const F = faceOf(nb);
   const g0 = baseCell(altKm);
-  const hor = Math.sqrt(2 * body.R * (Math.max(0, altKm) + body.relief * 1.6 + 0.3)) * 1.15;
+  // (a water world's ground is its sea, and the few islets on it: no hills past the horizon to see over it to)
+  const hor = Math.sqrt(2 * body.R * (Math.max(0, altKm) + standOf(body) * 1.6 + 0.3)) * 1.15;
   const out = [];
   let prev = null;
   for (let L = 0; L < 18; L++) {

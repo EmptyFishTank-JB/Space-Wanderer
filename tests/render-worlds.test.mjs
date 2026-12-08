@@ -55,7 +55,7 @@ test('set up ahead and drawn after: the same picture, depth and glare on every v
 });
 
 test("a disc's record: what its pixels need, and its air's glow only round a world whose air you're not in", () => {
-  const KEYS = ['kind', 'b', 'meshed', 'ringsOnly', 'star', 'ox', 'oy', 'oz', 'rad', 'dist', 'hgt', 'ring', 'atmo', 'aD', 'ocf', 'ocr', 'ocu', 'cz', 'x0', 'y0', 'x1', 'y1', 'prad', 'sx', 'sy', 'centered', 'Ld', 'T0', 'T1', 'T2', 'tex', 'cloudOff', 'CC', 'rimC', 'limbW', 'flow', 'storms', 'edgeC', 'dK', 'hot', 'limbC', 'tt', 'c2', 'oo', 'detail', 'seedD', 'ringA', 'ocA', 'fA', 'rA', 'uA', 'halo'];
+  const KEYS = ['kind', 'b', 'meshed', 'ringsOnly', 'star', 'ox', 'oy', 'oz', 'rad', 'dist', 'hgt', 'ring', 'atmo', 'aD', 'ocf', 'ocr', 'ocu', 'cz', 'x0', 'y0', 'x1', 'y1', 'prad', 'sx', 'sy', 'centered', 'Ld', 'T0', 'T1', 'T2', 'tex', 'cloudOff', 'CC', 'rimC', 'limbW', 'flow', 'storms', 'edgeC', 'dK', 'hot', 'limbC', 'tt', 'c2', 'oo', 'detail', 'seedD', 'ringA', 'ocA', 'fA', 'rA', 'uA', 'seaS', 'halo'];
   const earth = drawn(Spy, VIEWS.earthFar, 1).setups.get('earth');
   assert.deepEqual(Object.keys(earth).sort(), [...KEYS].sort());
   assert.equal(earth.kind, 'disc');

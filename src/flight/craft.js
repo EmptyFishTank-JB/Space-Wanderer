@@ -17,6 +17,7 @@ import { ringAt, ringDensity } from './rings.js';
 const RING_DROP_KM = 150;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
+import { surfaceAt } from './sea.js';
 import { frontAngleFor } from './beetle-suspension.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
 import { v3, rotate, relief, wetAt, nearestSurface, stationFrame, stationClear, inHangar, solid, PADS, PARKED, GUEST, STATION, FACES, octR, faceOf, padFrame, overPad, sizeOf, fitsPad, PAD_SIZES, SIZE_RANK, boulderTop } from './world3d.js';
@@ -868,6 +869,8 @@ function groundContact(scene, c, input, dt) {
     }
     return;
   }
+  // open water: the moving sea (sea.js, the same surface the picture draws), the one contact decision for it
+  if (body.seas && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); return; }
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself (unless that's switched off: autoLevel)
   if (c.gear && alt < 2.5 && input.roll === 0 && c.autoLevel !== false) {
@@ -881,13 +884,6 @@ function groundContact(scene, c, input, dt) {
   if (alt >= 0) return;
   const vr = v3.dot(c.v, n);
   c.p = v3.mul(n, body.R + h + c.spec.clear);
-  if (wetAt(body, n)) {
-    // open water: nothing to stand the gear on; the ship's held just off the swell
-    c.p = v3.mul(n, body.R + h + c.spec.clear + 0.002);
-    if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr * 1.05));
-    say(c, `Open water: no landing on the sea. Find the shore`, 2);
-    return;
-  }
   const st = c.gear && c.kind !== 'rover' ? settleOn(body, c) : null;
   if (st && !st.ok && -vr < 0.007) {
     // too steep for its gear: no settling here; it slides off down the slope
@@ -912,6 +908,64 @@ function groundContact(scene, c, input, dt) {
     c.v = v3.sub(c.v, v3.mul(n, vr * 1.3)); c.shake = 0.4;
     say(c, c.gear ? 'Hard contact: come down slower, level' : 'Ground contact: gear down to land (L)', 1.5);
   }
+}
+
+/** How far off the water a craft rides over open sea (km): its hull's bottom two meters over the waves under it. */
+export const SEA_HOLD = 0.002;
+/** How quickly a craft riding the sea closes on its height over it (s): the gap halved in about a third of a second. */
+const SEA_TAU = 0.5;
+/**
+ * Over open water (Damian's sea, an earth-like world's): the sea's surface where the craft is, as it is at this moment
+ * of the mission's clock (sea.js surfaceAt: the waves the picture draws), and the one decision about it. Nothing to stand
+ * the gear on: within its hold of the water (SEA_HOLD over the waves) the craft is lifted toward that height by its own
+ * thrusters, as fast as they can push it upward and no faster, so a crest rising quicker than that can overtake it
+ * (Blackwater's), and it settles back as a trough passes; with the stick held up it climbs away as it likes. Hitting
+ * the water fast is a knock (c.impact, as the ground's); in it, the water drags at it (½ ρ Cd A v², ρ 1,025 kg/m³). A
+ * craft riding the swell with the stick left alone eases its up to the water's, from the waves under its bow and stern
+ * and either side.
+ */
+function seaContact(scene, body, c, input, dt, n, r) {
+  const mt = scene.mt ?? 0, s = surfaceAt(body, n, mt), top = Math.max(s.waterM, s.bedM) / 1000;
+  const above = r - body.R - top - c.spec.clear;
+  if (above >= SEA_HOLD) return;
+  const S = c.spec, vr = v3.dot(c.v, n);
+  // in the water: a knock coming in fast; then its drag on the way through
+  if (above < 0) {
+    if (vr < -0.004) { c.impact = Math.max(c.impact || 0, -vr * 1000 * (c.gear ? 0.5 : 1)); c.shake = Math.max(c.shake || 0, 0.5); say(c, 'Into the water: pull up', 1.5); }
+    const sp = v3.len(c.v);
+    if (sp > 1e-6) {
+      const [L, W, Hh] = S.box || [10, 5, 2], under = Math.min(1, -above * 1000 / Math.max(1, Hh)), area = W * Hh, mass = 2e4 * L * W * Hh / 600;
+      const k = Math.min(1, ((0.5 * 1025 * 0.8 * area * under * sp * 1000) / mass) * dt); // (the share of its speed the water takes this step)
+      c.v = v3.mul(c.v, 1 - k);
+    }
+  }
+  // held off the swell by its thrusters, unless the stick says up
+  if (!(input.up > 0)) {
+    const aUp = S.accel * ((S.lat || S.accel) / S.vmax), want = (SEA_HOLD - above) / SEA_TAU;
+    const dv = Math.max(-aUp * dt, Math.min(aUp * dt, want - v3.dot(c.v, n)));
+    c.v = v3.add(c.v, v3.mul(n, dv));
+    // never left far under: a crest that buries it more than its height lets it go only as fast as it can climb
+    if (above < -0.03) c.p = v3.mul(n, body.R + top + c.spec.clear - 0.03);
+    // riding it: up eased toward the water's own, from the waves under its bow, stern and sides
+    if (!input.roll && !input.pitch) {
+      const N = seaNormal(body, c, mt);
+      const ax = v3.cross(c.u, N), sn = v3.len(ax);
+      if (sn > 1e-4) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), 2 * dt * Math.asin(Math.min(1, sn))));
+    }
+  }
+  say(c, 'Open water: no landing on the sea. Find the shore', 2);
+}
+/** The water's up under a craft: the plane through the sea's surface under its bow, stern and either side (sea.js). */
+export function seaNormal(body, c, mt) {
+  const [L, W] = c.spec.box || [10, 5], pts = [[0.5 * L, 0], [-0.5 * L, 0], [0, 0.5 * W], [0, -0.5 * W]].map(([x, y]) => {
+    const P = v3.add(c.p, v3.mul(v3.add(v3.mul(c.f, x), v3.mul(c.r, y)), 0.001)), m = v3.norm(P), s = surfaceAt(body, m, mt);
+    return v3.mul(m, body.R + Math.max(s.waterM, s.bedM) / 1000);
+  });
+  const n = v3.norm(c.p);
+  let N = v3.cross(v3.sub(pts[0], pts[1]), v3.sub(pts[2], pts[3]));
+  N = v3.norm(N);
+  if (!(v3.len(N) > 0.5)) return n;
+  return v3.dot(N, n) < 0 ? v3.mul(N, -1) : N;
 }
 
 // ───────── landing on the ground as it lies ─────────
