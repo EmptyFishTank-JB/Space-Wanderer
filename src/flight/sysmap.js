@@ -30,6 +30,7 @@ import { bodyTextureLater, typePalette, TEX_W, TEX_H, makeCanvas, ringGeom, ring
 import { lookOf, lookAir } from '../render/looks.js';
 import { backdrop } from '../render/ui.js';
 import { v3, rotate, solid, orbitOffset, orbitAngle, stationById, stationKey, stationsOf, stationFrame, PADS } from './world3d.js';
+import { KM_PER_LS, LS_PER_AU, LS_PER_RSUN } from '../space/system.js';
 import { beltClusters } from './belts.js';
 import { aerostatsOf, AERO_KINDS } from './aerostat.js';
 import { stationMesh, baseMesh } from './models.js';
@@ -60,6 +61,73 @@ export const WORLD_KIND = {
 };
 /** A world's name within its system: "B", "C 2" (the whole name where it isn't the system's). */
 export const shortName = (sysName, name) => (String(name).startsWith(sysName) ? String(name).slice(sysName.length).trim() : String(name)) || String(name);
+
+// ───────── binary pairs ─────────
+const M_SUN = 332946, KM_PER_AU = LS_PER_AU * KM_PER_LS; // (the Sun's mass in Earth's)
+/**
+ * Where two bodies' shared center lies: masses m1, m2 (in any one unit), radii r1, r2 and their distance apart (km).
+ * Both go round it (their barycenter), on the line between them, as far from each as the other's share of their mass
+ * puts it. Returns { big (0: the first is the heavier, 1: the second), d (km from the heavier's center), out (km past its
+ * surface: below 0, inside it), binary (it lies outside the heavier one: a binary pair, the two going round a point in
+ * the space between them, as Pluto and Charon do; the Moon's with Earth lies inside Earth, so the Moon goes round Earth) }.
+ */
+export function barycenter(m1, r1, m2, r2, sep) {
+  const first = m1 >= m2, M = first ? m1 : m2, m = first ? m2 : m1, R = first ? r1 : r2;
+  const d = M + m > 0 ? (sep * m) / (M + m) : 0;
+  return { big: first ? 0 : 1, d, out: d - R, binary: d > R };
+}
+const pairsKept = new WeakMap(); // (a scene's pairs: its bodies' masses and orbits don't change)
+/**
+ * The scene's binary pairs (barycenter's rule): each body going round the star (a world, a dwarf planet, a small body
+ * in a belt) with the moon it shares a center outside itself with (the heaviest such moon, where more than one would),
+ * and the star with a companion where theirs lies outside the heavier star. A star and its worlds aren't counted (the
+ * Sun's with Jupiter lies just past the Sun's surface, but a planet's column is its own). Returns [{ kind ('moon' |
+ * 'star'), a (the id of the heavier: a world's or 'star' / 'companion'), b (the other's), aName, bName, sepKm, dKm (the
+ * shared center's distance from a's center), aRKm (a's radius), bRKm }].
+ */
+export function binaryPairs(scene) {
+  if (pairsKept.has(scene)) return pairsKept.get(scene);
+  const out = [], sys = scene.sys || {};
+  pairsKept.set(scene, out);
+  for (const w of scene.bodies) {
+    if (!w.b || w.kind === 'star' || w.b.parent !== 'star' || !(w.b.mass > 0)) continue;
+    let best = null;
+    for (const m of scene.bodies) {
+      if (!m.b || m.b.parent !== w.id || !(m.b.mass > 0) || !(m.b.a > 0)) continue;
+      const sepKm = m.b.a * KM_PER_LS, bc = barycenter(w.b.mass, w.R, m.b.mass, m.R, sepKm);
+      if (bc.binary && (!best || m.b.mass > best.m.b.mass)) best = { m, bc, sepKm };
+    }
+    if (!best) continue;
+    const [A, B] = best.bc.big === 0 ? [w, best.m] : [best.m, w];
+    out.push({ kind: 'moon', a: A.id, b: B.id, aName: A.name, bName: B.name, sepKm: best.sepKm, dKm: best.bc.d, aRKm: A.R, bRKm: B.R });
+  }
+  const S = sys.star, C = S && S.companion;
+  if (C && C.mass > 0 && S.mass > 0 && C.sepAU > 0) {
+    const r1 = (S.radius || 0) * KM_PER_LS, r2 = (C.radiusSun || 0) * KM_PER_LS * LS_PER_RSUN, sepKm = C.sepAU * KM_PER_AU;
+    const bc = barycenter(S.mass * M_SUN, r1, C.mass * M_SUN, r2, sepKm), star = scene.star || { name: sys.name }, cname = `${sys.name} B`;
+    if (bc.binary) out.push(bc.big === 0
+      ? { kind: 'star', a: 'star', b: 'companion', aName: star.name, bName: cname, sepKm, dKm: bc.d, aRKm: r1, bRKm: r2 }
+      : { kind: 'star', a: 'companion', b: 'star', aName: cname, bName: star.name, sepKm, dKm: bc.d, aRKm: r2, bRKm: r1 });
+  }
+  return out;
+}
+/** A distance for the panels: km, or AU when it's far. */
+const farKm = (km) => (km >= 1e7 ? `${(km / KM_PER_AU).toFixed(km >= 10 * KM_PER_AU ? 0 : 1)} AU` : `${Math.round(km).toLocaleString('en-US')} KM`);
+/** The pair `id` is in (an item's or a body's id, or 'star' / 'companion'), or null. */
+export const pairOf = (pairs, id) => (pairs || []).find((p) => p.a === id || p.b === id) || null;
+/**
+ * What the chart's panel says of a body in a binary pair (lines, as describe()'s): that it's one of a pair, with what,
+ * and where their shared center lies (from the heavier one's center, and how far out past its surface: between the
+ * two, in the space outside it).
+ */
+export function pairLines(pair, id) {
+  if (!pair) return [];
+  const other = pair.a === id ? pair.bName : pair.aName, d = farKm(pair.dKm).toLowerCase();
+  // (two stars hundreds of AU apart: their shared center is so far out that its height over the heavier one's surface
+  // says nothing more)
+  if (pair.aRKm < 0.01 * pair.dKm) return [`binary pair with ${other}`, `both circle a shared center ${d} from ${pair.aName}, out between the two`];
+  return [`binary pair with ${other}`, `both circle a shared center ${d} from ${pair.aName}'s center: ${farKm(pair.dKm - pair.aRKm).toLowerCase()} out past its surface, between the two`];
+}
 
 /**
  * A star as the map paints it, pixel by pixel like the worlds: its disc darker toward the limb, its surface boiling
@@ -95,11 +163,16 @@ export function paintStar(star, r, t) {
 }
 
 /**
- * The system as the map lays it out. Returns { cols: [{ kind: 'star' | 'world' | 'belt', item?, belt?, kids: [item] }],
- * items (every one you can pick, column by column, each world before what hangs off it) }. An item: { id, name,
- * kind ('star' | 'planet' | 'moon' | 'station' | 'settlement'), b (the scene's body, for a world), col, row, side (0, or
- * 1 for a moon's one station beside it, or 2 for each of a moon's several, down a branch of their own), host (the item it hangs off), landable, populated, faction, site (a settlement's) } and,
- * for the panels that read the old map's items, port, base (a settlement), moonOf.
+ * The system as the map lays it out. Returns { cols: [{ kind: 'star' | 'world' | 'belt' | 'pair', item?, belt?, kids: [item] }],
+ * items (every one you can pick, column by column, each world before what hangs off it), pairs (binaryPairs') }. An item:
+ * { id, name, kind ('star' | 'companion' | 'belt' | 'planet' | 'moon' | 'station' | 'settlement'), b (the scene's body,
+ * for a world), col, row, side (0, or 1 for a moon's one station beside it, or 2 for each of a moon's several, down a
+ * branch of their own, or 3 for a small body's binary partner beside it on its belt's stem), host (the item it hangs
+ * off), landable, populated, faction, site (a settlement's), pair (the binary pair it's one of, as binaryPairs has it),
+ * mate (the item it's paired with) } and, for the panels that read the old map's items, port, base (a settlement),
+ * moonOf. A binary pair sits side by side: a world's partner on the row of worlds just after it (a column of kind
+ * 'pair', what goes round the partner hanging down its own stem), a small body's beside it on its belt's stem (side 3),
+ * a companion star at the left of the star (col -1); a companion that isn't a pair hangs under the star.
  */
 export function systemTree(scene, known = null) {
   // (known(b): whether a world's been found yet: one not found isn't on the map; a port tells you its world)
@@ -124,22 +197,32 @@ export function systemTree(scene, known = null) {
     const ground = solid(b); // (any world with ground: the ship sets down on it, as the flight has it)
     return { id: b.id, name: b.name, kind: b.kind === 'moon' ? 'moon' : 'planet', b, col, row: 0, side: 0, host: host || null, moonOf: host ? host.b : undefined, landable: ground, populated: own.some((p) => p.kind === 'settlement'), faction: own.length ? own[0].faction : null, settled: own.some((p) => p.kind === 'settlement'), own };
   };
-  // a wide companion star: under the primary, on its own
+  // binary pairs: a world's partner (a moon of it in the data, once it's been found) beside it, not on its stem
+  const pairs = binaryPairs(scene);
+  const mateOf = (b) => { const p = pairOf(pairs, b.id); if (!p || p.kind !== 'moon') return null; const m = scene.byId[p.a === b.id ? p.b : p.a]; return m && m.b && m.b.parent === b.id && isKnown(m) ? { m, p } : null; };
+  const join = (x, y, p) => { x.pair = p; y.pair = p; x.mate = y; y.mate = x; };
+  // a wide companion star: at the left of the star, the two joined, where they're a binary pair; else under it
   const comp = scene.sys && scene.sys.star && scene.sys.star.companion;
   if (comp) {
-    const ci = { id: 'companion', name: `${scene.sys.name} B`, kind: 'companion', comp, col: 0, row: 1, side: 0 };
+    const sp = pairOf(pairs, 'companion');
+    const ci = { id: 'companion', name: `${scene.sys.name} B`, kind: 'companion', comp, col: sp ? -1 : 0, row: sp ? 0 : 1, side: 0 };
+    if (sp) join(star, ci, sp);
     cols[0].kids.push(ci); items.push(ci);
   }
   for (const o of order) {
     if (o.belt) {
-      // a belt: picked like a world, on the row with them
-      const bi = { id: o.belt.id, name: o.belt.name, kind: 'belt', belt: o.belt, col: cols.length, row: 0, side: 0 };
-      const kids = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && b.b.group === o.belt.id && isKnown(b) && grouped(b))
-        .sort((p, q) => p.b.a - q.b.a).map((b, i) => ({ ...bodyItem(b, bi.col, bi), row: i + 1, grouped: true }));
+      // a belt: picked like a world, on the row with them (a small body in it with a binary partner: the partner beside it)
+      const bi = { id: o.belt.id, name: o.belt.name, kind: 'belt', belt: o.belt, col: cols.length, row: 0, side: 0 }, kids = [];
+      scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && b.b.group === o.belt.id && isKnown(b) && grouped(b))
+        .sort((p, q) => p.b.a - q.b.a).forEach((b, i) => {
+          const k = { ...bodyItem(b, bi.col, bi), row: i + 1, grouped: true }, mt = mateOf(b);
+          kids.push(k);
+          if (mt) { const mi = { ...bodyItem(mt.m, bi.col, k), row: i + 1, side: 3 }; join(k, mi, mt.p); kids.push(mi); }
+        });
       cols.push({ kind: 'belt', belt: o.belt, item: bi, kids }); items.push(bi, ...kids);
       continue;
     }
-    const col = cols.length, it = bodyItem(o.b, col, null), kids = [];
+    const col = cols.length, it = bodyItem(o.b, col, null), kids = [], mate = mateOf(o.b);
     // its station, its moons, nearest first; a moon's own station beside it. (A settlement is on its world's ground,
     // not on a stem: its world has the people's dots round it, and the world's own view shows where it stands.)
     // (a tree: on each stem a body's stations come first, then its moons, each lot nearest first; the primary's stem
@@ -148,7 +231,7 @@ export function systemTree(scene, known = null) {
     const byD = (p, q) => p.d - q.d;
     const near = [
       ...it.own.filter((p) => p.kind !== 'settlement').map((p) => ({ p, d: v3.len(p.st.off) })).sort(byD),
-      ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id && isKnown(m)).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })).sort(byD),
+      ...scene.bodies.filter((m) => m.b && m.b.parent === o.b.id && isKnown(m) && (!mate || m !== mate.m)).map((m) => ({ m, d: v3.len(v3.sub(m.c, o.b.c)) })).sort(byD),
     ];
     let row = 0;
     for (const n of near) {
@@ -163,8 +246,16 @@ export function systemTree(scene, known = null) {
     }
     cols.push({ kind: 'world', item: it, kids });
     items.push(it, ...kids);
+    if (mate) {
+      // its binary partner: the next on the row, joined to it, its own ports down its own stem, nearest first
+      const pc = cols.length, mi = { ...bodyItem(mate.m, pc, it), row: 0 };
+      join(it, mi, mate.p);
+      const pk = mi.own.filter((p) => p.kind !== 'settlement').sort((p, q) => v3.len(p.st.off) - v3.len(q.st.off)).map((p, i) => ({ ...p, host: mi, col: pc, row: i + 1, side: 0 }));
+      cols.push({ kind: 'pair', item: mi, kids: pk, of: it });
+      items.push(mi, ...pk);
+    }
   }
-  return { cols, items };
+  return { cols, items, pairs };
 }
 
 /**
@@ -221,6 +312,14 @@ export function bodyFacts(scene, b, charted = 0) {
       [round ? 'PERIHELION' : 'PERIAPSIS', far(o.a * (1 - o.e))], [round ? 'APHELION' : 'APOAPSIS', far(o.a * (1 + o.e))]);
   }
   if (s.classLabel) rows.unshift(['CLASS', s.classLabel.toUpperCase()]);
+  const pr = pairOf(binaryPairs(scene), b.id);
+  if (pr) {
+    // one of a binary pair: what with, and where their shared center lies (from this one's center), how far out past
+    // the heavier one's surface
+    const other = pr.a === b.id ? pr.bName : pr.aName, dHere = pr.a === b.id ? pr.dKm : pr.sepKm - pr.dKm;
+    const nm = (n) => shortName(scene.sys.name, n).toUpperCase();
+    rows.splice(rows.findIndex((r) => r[0] === 'ORBITS') + 1, 0, ['BINARY PAIR', `WITH ${nm(other)}`], ['SHARED CENTER', farKm(dHere)], [`OUT PAST ${cut(nm(pr.aName), 8)}`, farKm(pr.dKm - pr.aRKm)]);
+  }
   if (moons) rows.push(['MOONS', `${moons}`]);
   const sig = s.signals || {};
   rows.push(['SIGNALS', charted >= 1 ? [sig.geo ? `${sig.geo} GEO` : '', sig.bio ? `${sig.bio} BIO` : '', sig.anomaly ? 'ODD' : ''].filter(Boolean).join(' ') || 'NONE' : 'UNSCANNED']);
@@ -379,13 +478,127 @@ function corners(ctx, x, y, s, c) {
   const L = Math.max(2, Math.min(7, Math.round(s / 9)));
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, c, x + dx * s - (dx > 0 ? L - 1 : 0), y + dy * s, L, 1); rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? L - 1 : 0), 1, L); }
 }
+/** A binary pair's shared center: a small diamond, its middle lit. */
+function centerMark(ctx, x, y, a = 1) {
+  for (const [dx, dy] of [[0, -2], [-1, -1], [1, -1], [-2, 0], [2, 0], [-1, 1], [1, 1], [0, 2], [0, 0]]) px(ctx, dx || dy ? AMBER : [255, 240, 200], Math.round(x) + dx, Math.round(y) + dy, a);
+}
 /** A world's size on the schematic, from its radius: 2 px for the smallest moons up to 9 for the giants. */
 export const mapRadius = (Rkm, moon = false) => Math.max(moon ? 1 : 2, Math.min(moon ? 4 : 9, Math.round((moon ? 0.6 : 1.2) + Math.log2(Math.max(1, Rkm / (moon ? 400 : 1000))) * (moon ? 0.9 : 1.4))));
 
 /**
+ * The chart's zoom: out to CHART_ZLO, in to CHART_ZHI (zoomed all the way in, zooming on goes into the pick); it opens
+ * at CHART_Z0.
+ */
+export const CHART_ZLO = 0.6, CHART_ZHI = 3, CHART_Z0 = 1;
+/**
+ * A zoom's next notch (the wheel's, a key's): the powers of k (1, 1.25, 1.5625 ... 0.8, 0.64 ...) up (dir 1) or down
+ * (-1) from z, kept between lo and hi, so a notch in and a notch out come back to where they were, even at the ends.
+ */
+export function zoomNotch(z, dir, lo, hi, k = 1.25) {
+  const n = Math.log(Math.max(1e-9, z)) / Math.log(k), m = dir > 0 ? Math.floor(n + 1e-6) + 1 : Math.ceil(n - 1e-6) - 1;
+  return Math.max(lo, Math.min(hi, k ** m));
+}
+/**
+ * The pan that keeps one point of a view where it is on the screen while the view's zoom goes from z0 to z1: `pan` the
+ * view's offset (what's at u in the view's own units is drawn at u × z − pan), `at` that point on the screen. A zoom
+ * in then out about the same point comes back to the same pan.
+ */
+export const panAbout = (pan, at, z0, z1) => ((pan + at) * z1) / z0 - at;
+
+// the chart's own sizes, in its units (a pixel each at zoom 1)
+const STAR_R = 16, COMP_R = 5, COMP_X = -(STAR_R + 24 + COMP_R), PORT_R = 2, EDGE = 44;
+/** So many pixels at the smallest zoom, in the chart's units: room for something drawn its size in pixels at every zoom. */
+const fitPx = (px) => px / CHART_ZLO;
+/** How far past its edge an item's name beside it starts (in pixels): clear of its landfall ring, of its people's dots. */
+const sidePad = (it) => (it.populated ? 9 : it.landable ? 5 : 4);
+/** Whether an item is a world's binary partner on the row of worlds (a column of its own, its name over it). */
+const onRow = (it) => !!(it.mate && it.kind === 'moon' && it.row === 0 && it.side === 0);
+
+/**
+ * The chart's names: a world's (its letter in a generated system, its whole name where it has one: Sol's MERCURY,
+ * PLUTO) over it; a moon's (its number, or its own name: CHARON) beside it; a port's by the first word of its name
+ * (Varga Port: VARGA), or its whole name where another port's starts the same. Returns name(it) and over(it) (whether
+ * it's written over the item, centered, rather than beside it).
+ */
+export function chartNames(scene, items) {
+  const firstOf = (it) => String(it.name).split(' ')[0].toUpperCase(), seen = new Map();
+  for (const it of items) if (it.port || it.kind === 'station' || it.kind === 'settlement') seen.set(firstOf(it), (seen.get(firstOf(it)) || 0) + 1);
+  const sysName = (scene.sys && scene.sys.name) || '';
+  const over = (it) => it.kind === 'belt' || (it.kind === 'planet' && !it.grouped) || onRow(it);
+  const name = (it) => {
+    if (it.kind === 'star' || it.kind === 'companion') return '';
+    if (it.kind === 'belt') return String(it.belt.short || 'BELT').toUpperCase();
+    if (over(it)) return shortName(sysName, it.name).toUpperCase();
+    if (it.grouped) return String(it.name).toUpperCase();
+    if (it.kind === 'moon') return shortName((it.host || {}).name || '', it.name).toUpperCase();
+    return seen.get(firstOf(it)) > 1 ? String(it.name).toUpperCase().slice(0, 18) : firstOf(it);
+  };
+  return { name, over };
+}
+
+/**
+ * The chart laid out once for every zoom, in its own units (a pixel each at zoom 1): drawn, each place is times the
+ * zoom less the pan, so a zoom scales it all alike, across as down, about the point it's zoomed on, and comes back
+ * zoomed out. The names stay their size in pixels, so each column is as wide as the names down it (and the names over
+ * it and the next) need at the smallest zoom, CHART_ZLO: at every zoom they fit, and none runs into another. Sets on
+ * each item bx, by (its place) and br (its size: a port's in pixels, its icon's); on each column x and w. Returns the
+ * chart's box { left, right, top, bottom } (reaching EDGE past what's on it, so a zoom about anything on it never needs
+ * the pan held in) and what's on it, fill (the same box without that margin).
+ */
+export function chartLayout(tree, MW, names) {
+  const nCols = tree.cols.length - 1, lw = (it) => textWidth(names.name(it));
+  const stepB = Math.max(17, Math.min(34, Math.floor((MW - 70) / Math.max(1, nCols))));
+  const worldR = (b) => mapRadius(b.R), moonR = (b) => mapRadius(b.R, true);
+  // sizes: the star, a companion, a belt's rubble, a world (the giants biggest), its partner beside it in proportion,
+  // what hangs off a stem (by the moons' scale), a port (its icon, in pixels)
+  for (const it of tree.items) {
+    it.br = it.kind === 'star' ? STAR_R : it.kind === 'companion' ? COMP_R : it.kind === 'belt' ? 4 : !it.b ? PORT_R
+      : onRow(it) ? Math.max(moonR(it.b), (worldR(it.mate.b) * it.b.R) / it.mate.b.R) : it.kind === 'planet' && !it.grouped ? worldR(it.b) : moonR(it.b);
+  }
+  // a moon's branch turns south just past the moon's name (its stub running through it); its stations a tick further
+  // on; a small body's binary partner sits past its name
+  const branchX = (m) => Math.max(10, m.br + fitPx(sidePad(m) + lw(m) + 3));
+  const offOf = (k) => (k.side === 3 ? k.mate.br + fitPx(sidePad(k.mate) + lw(k.mate) + 6) + k.br : k.side === 2 ? branchX(k.host) + 8 : k.side ? branchX(k.host) + 4 : 0);
+  // (what a kid's name needs to its right: its place, its size, the name and a gap short of the next column's things)
+  const sideNeed = (k) => offOf(k) + (k.b ? k.br + fitPx(sidePad(k) + lw(k) + 10) : fitPx(PORT_R + 4 + lw(k) + 10));
+  const headW = (c) => (c ? lw(c.item) : 0);
+  const x0 = STAR_R + 30, xs = [0, x0];
+  for (let ci = 1; ci < tree.cols.length; ci++) {
+    const c = tree.cols[ci], next = tree.cols[ci + 1];
+    let need = next ? Math.max(stepB, fitPx((headW(c) + headW(next)) / 2 + 6)) : Math.max(30, fitPx(headW(c) / 2 + 4));
+    for (const k of c.kids) need = Math.max(need, sideNeed(k));
+    c.w = need;
+    xs.push(xs[ci] + need);
+  }
+  tree.cols.forEach((c, ci) => { c.x = xs[ci]; });
+  let bottom = STAR_R;
+  for (const c of tree.cols) {
+    if (c.kind === 'star') {
+      c.item.bx = 0; c.item.by = 0;
+      for (const k of c.kids) { if (k.col < 0) { k.bx = COMP_X; k.by = 0; } else { k.bx = 14; k.by = STAR_R + 30; } bottom = Math.max(bottom, k.by + k.br); }
+      continue;
+    }
+    const x = c.x;
+    c.item.bx = x; c.item.by = 0;
+    let y = (c.kind === 'belt' ? 8 : c.item.br) + 8, lastRow = 0;
+    const paired = new Set(c.kids.filter((k) => k.side === 3).map((k) => k.row)); // (a row with a pair on it: room over it for their bracket)
+    for (const k of c.kids) {
+      if (k.row !== lastRow) { y += lastRow === 0 ? 4 : 13; if (paired.has(k.row)) y += 6; lastRow = k.row; }
+      k.off = offOf(k);
+      k.bx = x + k.off; k.by = y;
+      bottom = Math.max(bottom, y + (k.b ? k.br : 4));
+    }
+  }
+  const comp = tree.cols[0].kids.find((k) => k.col < 0), last = tree.cols[tree.cols.length - 1];
+  const fill = { left: (comp ? COMP_X - COMP_R : -STAR_R) - 6, right: nCols ? last.x + last.w : STAR_R + 30, top: -STAR_R - 14, bottom: bottom + 6 };
+  return { left: fill.left - EDGE, right: fill.right + EDGE, top: fill.top - EDGE, bottom: fill.bottom + EDGE, fill };
+}
+
+/**
  * The schematic. map: { scene, texSeed, t, marks: [{ p }] (mission goals, world), ship: { p } | null, bookmarked (ids),
- * describe(item) -> lines, other (another system's: nothing of yours there), counts }; ui: { sel, scroll }; target: an id.
- * size: the UI layer's { w, h } (else 320 × 180). Returns the items, each left with its place on screen (at).
+ * describe(item) -> lines, other (another system's: nothing of yours there), counts }; ui: { sel, scroll, panY, czoom,
+ * follow }; target: an id. size: the UI layer's { w, h } (else 320 × 180). Returns the items, each left with its place on
+ * screen (at) and its size there (r); leaves the names it wrote on ui.labels ([{ id, text, x, y, w, h }]).
  */
 export function drawSystemMap(ctx, map, ui, target, size = null) {
   const W = size ? size.w : 320, H = size ? size.h : 180, SX = W - 320, MW = W - 108;
@@ -394,85 +607,45 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   const tree = map.tree || systemTree(scene, map.known || null), items = tree.items;
   ui.sel = Math.max(0, Math.min(items.length - 1, ui.sel ?? 0));
   const sel = items[ui.sel];
-  // the chart laid out first as a chart of its own (zoomed: ui.czoom spreads it and grows the worlds), then moved as the
-  // pilot has moved it (dragged, the stick), or so the pick stays in view (ui.follow, as the keys step); centered at first
-  const z = Math.max(0.6, Math.min(3, ui.czoom || 1)), zr = Math.min(z, 2.4), nCols = tree.cols.length - 1;
-  const starR = Math.round(Math.min(40, 16 * z)), x0 = starR + Math.round(30 * z), viewTop = 22, viewBot = H - 34;
-  const step = Math.round(Math.max(17, Math.min(34, Math.floor((MW - 70) / Math.max(1, nCols)))) * z);
-  // each column as wide as the names hanging off its stem need (a moon's branch of stations most), at least a step
-  // a port by the first word of its name (Varga Port: VARGA), or its whole name where another port's starts the same
-  const firstOf = (it) => String(it.name).split(' ')[0].toUpperCase(), seen = new Map();
-  for (const it of items) if (it.port || it.kind === 'station' || it.kind === 'settlement') seen.set(firstOf(it), (seen.get(firstOf(it)) || 0) + 1);
-  const nameOf = (it) => (it.kind === 'moon' ? shortName((it.host || {}).name || '', it.name).toUpperCase() : it.grouped ? String(it.name).toUpperCase() : seen.get(firstOf(it)) > 1 ? String(it.name).toUpperCase().slice(0, 18) : firstOf(it));
-  const labelW = (it) => textWidth(nameOf(it));
-  // a moon's branch turns south just past the moon's name (its stub running through it); its stations a tick further on
-  const moonR = (m) => Math.max(1, Math.round(mapRadius(m.b.R, true) * zr));
-  const branchX = (m) => Math.max(Math.round(10 * zr), moonR(m) + 5 + labelW(m) + 3);
-  const offOf = (k) => (k.side === 2 ? branchX(k.host) + Math.round(8 * z) : k.side ? branchX(k.host) + Math.round(4 * z) : 0); // (one station: just past the moon's name too)
-  const xs = [0, x0];
-  for (let ci = 1; ci < tree.cols.length; ci++) {
-    const c = tree.cols[ci];
-    let need = step;
-    if (c.kind === 'world' || c.kind === 'belt') for (const k of c.kids) {
-      const off = offOf(k), r = k.b ? moonR(k) : 2;
-      need = Math.max(need, off + r + 5 + labelW(k) + Math.round(8 * z));
-    }
-    c.w = need;
-    xs.push(xs[ci] + need);
-  }
-  const colX = (c) => xs[c];
-  let bottom = starR + 10;
-  for (const c of tree.cols) {
-    if (c.kind === 'star') {
-      c.item.at = [0, 0]; c.item.r = starR;
-      for (const k of c.kids) { k.r = Math.round(5 * zr); k.at = [Math.round(14 * z), starR + Math.round(30 * z)]; bottom = Math.max(bottom, k.at[1] + 12); }
-      continue;
-    }
-    const x = colX(tree.cols.indexOf(c));
-    let r;
-    if (c.kind === 'belt') { c.at = [x, 0]; c.item.at = [x, 0]; c.item.r = Math.round(4 * zr); if (!c.kids.length) continue; r = Math.round(8 * zr); } // (its rubble, and what's in it below)
-    else { r = Math.max(2, Math.round(mapRadius(c.item.b.R) * zr)); c.item.at = [x, 0]; c.item.r = r; }
-    let y = r + Math.round(8 * z);
-    let lastRow = 0;
-    for (const k of c.kids) {
-      if (k.row !== lastRow) { y += lastRow === 0 ? Math.round(4 * z) : Math.round(13 * z); lastRow = k.row; }
-      const mr = k.b ? Math.max(1, Math.round(mapRadius(k.b.R, true) * zr)) : 2;
-      k.r = mr;
-      k.off = offOf(k); // (a branch's ports off it, right of where it runs)
-      k.at = [x + k.off, y];
-      bottom = Math.max(bottom, y + mr + 6);
-    }
-  }
-  const left = -starR - 6, right = nCols ? colX(nCols) + 30 : 60, top = -starR - 14;
+  // the chart laid out in its own units, the same at every zoom (chartLayout); drawn at its place times the zoom (ui.czoom),
+  // moved as the pilot has moved it (dragged, the stick, zoomed about a point), or so the pick stays in view (ui.follow,
+  // as the keys step); centered at first
+  const z = Math.max(CHART_ZLO, Math.min(CHART_ZHI, ui.czoom || CHART_Z0)), viewTop = 22, viewBot = H - 34;
+  ui.czoom = z; // (what a zoom goes from)
+  const names = chartNames(scene, items), box0 = chartLayout(tree, MW, names);
+  const rOf = (it) => (it.kind === 'star' ? Math.max(2, Math.round(STAR_R * z)) : !it.b && it.kind !== 'companion' && it.kind !== 'belt' ? PORT_R : Math.max(it.kind === 'planet' && !it.grouped ? 2 : 1, Math.round(it.br * z)));
+  const left = box0.left * z, right = box0.right * z, top = box0.top * z, bottom = box0.bottom * z;
   let px0 = ui.scroll, py0 = ui.panY;
   if (px0 == null || py0 == null) {
     // first look: the whole chart centered in the view (too wide for it, from the star's side)
-    const vw = MW - 8, vh = viewBot - viewTop;
-    px0 = right - left <= vw ? (left + right) / 2 - MW / 2 : left - 6;
-    py0 = bottom - top <= vh ? (top + bottom) / 2 - (viewTop + viewBot) / 2 : top - viewTop;
-  } else if (ui.follow !== false && sel && sel.at) {
-    const [sx, sy] = sel.at, sr = (sel.r || 4) + 6;
+    const F = box0.fill, l0 = F.left * z, r0 = F.right * z, t0 = F.top * z, b0 = F.bottom * z, vw = MW - 8, vh = viewBot - viewTop;
+    px0 = r0 - l0 <= vw ? (l0 + r0) / 2 - MW / 2 : l0 - 6;
+    py0 = b0 - t0 <= vh ? (t0 + b0) / 2 - (viewTop + viewBot) / 2 : t0 - viewTop;
+  } else if (ui.follow !== false && sel && sel.bx != null) {
+    const sx = sel.bx * z, sy = sel.by * z, sr = rOf(sel) + 6;
     if (sx + sr - px0 > MW - 8) px0 = sx + sr - (MW - 8);
     if (sx - sr - px0 < 4) px0 = sx - sr - 4;
     if (sy + sr - py0 > viewBot) py0 = sy + sr - viewBot;
     if (sy - sr - py0 < viewTop) py0 = sy - sr - viewTop;
   }
-  // (as far as brings any part of the chart to the middle of the view, and no farther)
-  px0 = Math.max(left - MW / 2, Math.min(right - MW / 2, px0));
-  py0 = Math.max(top - (viewBot - viewTop) / 2, Math.min(bottom - (viewTop + viewBot) / 2, py0));
+  // (held only where the chart would all but leave the view: its box reaches far enough past what's on it that a zoom
+  // about anything on it never comes to this, so what's under the pointer stays there)
+  const keep = 24;
+  px0 = Math.max(left - MW + keep, Math.min(right - keep, px0));
+  py0 = Math.max(top - viewBot + keep, Math.min(bottom - viewTop - keep, py0));
   ui.scroll = px0; ui.panY = py0;
-  for (const it of items) if (it.at) it.at = [it.at[0] - px0, it.at[1] - py0];
-  for (const c of tree.cols) if (c.kind === 'belt') c.at = [c.at[0] - px0, c.at[1] - py0];
-  const ox = -px0, spineY = -py0;
+  for (const it of items) { it.at = [Math.round(it.bx * z - px0), Math.round(it.by * z - py0)]; it.r = rOf(it); }
+  for (const c of tree.cols) if (c.kind === 'belt') c.at = c.item.at;
+  const ox = -px0, spineY = Math.round(-py0), X = (bx) => Math.round(bx * z - px0);
   ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
-  // a faint grid behind it all, moving with the chart
+  // a faint grid behind it all, moving and scaling with the chart
   {
-    const g = Math.max(8, Math.round(20 * z)), gx = ((ox % g) + g) % g, gy = ((spineY % g) + g) % g;
+    const g = 20 * z, gx = ((ox % g) + g) % g, gy = ((-py0 % g) + g) % g;
     for (let x = gx; x < MW; x += g) rect(ctx, [40, 70, 80], Math.round(x), 14, 1, H - 32, 0.12);
     for (let y = gy; y < H; y += g) rect(ctx, [40, 70, 80], 0, Math.round(y), MW, 1, 0.12);
   }
-  // the star, whole, and its glow; a companion below it
-  const starC = hex(scene.star.b.color || '#ffffff'), [sx0, sy0] = tree.cols[0].item.at;
+  // the star, whole, and its glow; a companion beside it (a binary pair) or below it
+  const starC = hex(scene.star.b.color || '#ffffff'), [sx0, sy0] = tree.cols[0].item.at, starR = tree.cols[0].item.r;
   for (let rr = Math.round(starR * 1.8); rr > starR; rr -= 2) { ctx.globalAlpha = 0.05; ctx.fillStyle = `rgb(${starC.map(Math.round).join(',')})`; ctx.beginPath(); ctx.arc(sx0, sy0, rr, 0, Math.PI * 2); ctx.fill(); }
   ctx.globalAlpha = 1;
   const scls = scene.star.b.cls;
@@ -492,27 +665,26 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   }
   for (const k of tree.cols[0].kids) {
     const [cxp, cyp] = k.at;
-    for (let y = sy0 + starR + 2; y < cyp - k.r - 2; y += 3) px(ctx, DIM, cxp, y, 0.6);
+    if (k.col >= 0) for (let y = sy0 + starR + 2; y < cyp - k.r - 2; y += 3) px(ctx, DIM, cxp, y, 0.6);
     ctx.fillStyle = `rgb(${(COMP_C[k.comp.cls] || [255, 190, 150]).join(',')})`; ctx.beginPath(); ctx.arc(cxp, cyp, k.r, 0, Math.PI * 2); ctx.fill();
-    text(ctx, `${k.comp.cls}`, cxp + k.r + 3, cyp - 2, DIM);
   }
   // the line out through the worlds, and each world's stem down through what hangs off it
-  const lastX = tree.cols.length > 1 ? colX(tree.cols.length - 1) + ox : sx0 + starR;
+  const lastX = tree.cols.length > 1 ? tree.cols[tree.cols.length - 1].item.at[0] : sx0 + starR;
   rect(ctx, LINE_C, Math.round(sx0 + starR), spineY, Math.max(0, Math.round(lastX - sx0 - starR)), 1, 0.9);
   for (const c of tree.cols) {
     if (c.kind === 'belt') {
       // a belt: a scatter of rubble across the line
       const [x, y] = c.at;
-      for (let k = 0; k < 14 + Math.round(10 * zr); k++) px(ctx, [150, 140, 120], x + (hash(k, 1, 7) - 0.5) * 5 * zr, y + (hash(k, 2, 7) - 0.5) * 16 * zr, 0.8);
+      for (let k = 0; k < 14 + Math.round(10 * Math.min(z, 2.4)); k++) px(ctx, [150, 140, 120], x + (hash(k, 1, 7) - 0.5) * 5 * z, y + (hash(k, 2, 7) - 0.5) * 16 * z, 0.8);
       if (!c.kids.length) continue; // (else its stem down through the small bodies in it, as a world's)
     }
-    if (!c.kids.length) continue;
+    if (c.kind === 'star' || !c.kids.length) continue;
     const [x] = c.item.at, onStem = c.kids.filter((k) => !k.side), yEnd = (onStem.length ? onStem[onStem.length - 1] : c.kids[c.kids.length - 1]).at[1];
     rect(ctx, LINE_C, x, spineY + c.item.r + 2, 1, yEnd - spineY - c.item.r - 2, 0.9);
     for (const k of c.kids) {
       if (k.side !== 1) continue;
       // a moon's one station: the stub out to it, broken where the moon's name sits on it
-      const m = k.host, l1 = x + (m.r || 2) + 4 + labelW(m) + 2;
+      const m = k.host, l1 = x + (m.r || 2) + sidePad(m) + textWidth(names.name(m)) + 2;
       rect(ctx, LINE_C, x + (m.r || 2) + 2, k.at[1], 1, 1, 0.9);
       rect(ctx, LINE_C, l1, k.at[1], Math.max(1, k.at[0] - (k.r || 2) - 2 - l1), 1, 0.9);
     }
@@ -520,12 +692,34 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       const br = c.kids.filter((k) => k.side === 2 && k.host === m);
       if (!br.length) continue;
       // out to the right of the moon, then south past each of its stations, a tick off to each
-      const bx = x + branchX(m), my = m.at[1], yLast = br[br.length - 1].at[1], l0 = x + (m.r || 2) + 4, l1 = l0 + labelW(m) + 2;
+      const bx = X(c.x + br[0].off - 8), my = m.at[1], yLast = br[br.length - 1].at[1], l0 = x + (m.r || 2) + sidePad(m), l1 = l0 + textWidth(names.name(m)) + 2;
       rect(ctx, LINE_C, x + (m.r || 2) + 2, my, 1, 1, 0.9); // (the stub, broken where the moon's name sits on it)
       rect(ctx, LINE_C, l1, my, Math.max(1, bx - l1), 1, 0.9);
       rect(ctx, LINE_C, bx, my, 1, yLast - my + 1, 0.9);
       for (const k of br) rect(ctx, LINE_C, bx + 1, k.at[1], Math.max(1, k.at[0] - bx - 4), 1, 0.9);
     }
+  }
+  // binary pairs: side by side, joined by a bracket over them, a mark on it over their shared center (dropping to the
+  // line between them), their names over it
+  const lifted = new Map(); // (a pair on the row of worlds: how high its names go, over the bracket)
+  for (const a of items) {
+    const b = a.mate;
+    if (!b || !a.at || !b.at || a.pair.a !== a.id) continue;
+    const reach = (it) => it.r + (it.populated ? 10 : it.landable ? 4 : 2);
+    const barY = Math.round(Math.min(a.at[1] - reach(a), b.at[1] - reach(b)) - 4);
+    const [ax, ay] = a.at, [bx, by] = b.at, dir = Math.sign(bx - ax) || 1;
+    // the shared center, between the two: as far across the gap between their edges as it really is (Pluto's and
+    // Charon's lies just outside Pluto), never on either one
+    const e0 = ax + dir * (a.r + 1), e1 = bx - dir * (b.r + 1), gap = Math.max(0, a.pair.sepKm - a.pair.aRKm - a.pair.bRKm);
+    const u = gap > 0 ? clamp01((a.pair.dKm - a.pair.aRKm) / gap) : 0.5;
+    let cxp = Math.round(e0 + (e1 - e0) * u);
+    if (Math.abs(e1 - e0) >= 4) cxp = dir > 0 ? Math.max(e0 + 2, Math.min(e1 - 2, cxp)) : Math.min(e0 - 2, Math.max(e1 + 2, cxp));
+    const BR = [130, 175, 165], on = sel === a || sel === b;
+    rect(ctx, BR, Math.min(ax, bx), barY, Math.abs(bx - ax) + 1, 1, on ? 1 : 0.75);
+    for (const [x, y, it] of [[ax, ay, a], [bx, by, b]]) rect(ctx, BR, x, barY, 1, Math.max(1, Math.round(y - reach(it)) - barY), on ? 1 : 0.75);
+    for (let y = barY + 3; y < Math.max(ay, by) - 1; y += 2) px(ctx, BR, cxp, y, 0.55);
+    centerMark(ctx, cxp, barY);
+    if (onRow(a) || onRow(b)) { lifted.set(a, barY - 9); lifted.set(b, barY - 9); }
   }
   // the worlds and moons, painted; their marks
   const light = [-1, 0, 0.35], cam = { r: [1, 0, 0], u: [0, 0, 1], f: [0, 1, 0] };
@@ -544,22 +738,35 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       const cv = paintBall(it.b, map.texSeed, r, view, light, 0.3, `${map.texSeed}:${r}:map${ringed ? ':t' : ''}`);
       ctx.drawImage(cv, Math.round(x - r), Math.round(y - r));
       sheet(true);
-      if (it.landable) landRing(ctx, x, y, r, it.kind === 'moon' ? 0.65 : 0.9, it.kind === 'moon');
+      if (it.landable) landRing(ctx, x, y, r, it.kind === 'moon' && !onRow(it) ? 0.65 : 0.9, it.kind === 'moon' && !onRow(it));
       if (it.populated) peopleRing(ctx, x, y, r + (it.landable ? 2 : 0), FACTION_C[it.faction] || [200, 200, 200], t + it.col);
     } else if (it.kind === 'station') portIcon(ctx, x, y, PORT_C, 1, it.st ? it.st.type : scene.station && scene.station.type);
     else if (it.kind === 'settlement') roof(ctx, x, y);
   }
-  // names: each world's (its letter) over it; each moon's and port's beside it
-  for (const it of items) {
-    if (!it.at || it.kind === 'star' || it.kind === 'companion') continue;
+  // names: each world's over it (Sol's whole names, a generated world's letter); each moon's and port's beside it. The
+  // layout leaves room for each at every zoom; written the pick's first, then the worlds', the moons', the ports', none
+  // over another (one that would be is cut short, or left out)
+  const placed = [], hit = (b) => placed.some((q) => b.x < q.x + q.w + 1 && q.x < b.x + b.w + 1 && b.y < q.y + q.h + 1 && q.y < b.y + b.h + 1);
+  const put = (it, l, x, y, c, centered = false) => {
+    for (let s = l; s.length; s = s.length > 2 ? `${s.slice(0, s.length - 2)}.` : '') {
+      const w = textWidth(s) + 1, bx = Math.round(centered ? x - (w - 1) / 2 : x), b = { id: it ? it.id : null, text: s, x: bx, y: Math.round(y), w, h: 5 };
+      if (hit(b)) { if (centered || s.length <= 2) return; continue; }
+      placed.push(b); text(ctx, s, bx, b.y, c); return;
+    }
+  };
+  const order = [...items].filter((it) => it.at).sort((p, q) => rank(p) - rank(q));
+  function rank(it) { return it === sel ? 0 : it.kind === 'star' || it.kind === 'companion' ? 1 : names.over(it) ? 2 : it.b ? 3 : 4; }
+  for (const it of order) {
     const [x, y] = it.at, on = it === sel;
-    if (it.kind === 'belt') { const l = it.belt.short || 'BELT'; text(ctx, l, Math.round(x - textWidth(l) / 2), y - Math.round(12 * zr) - 6, on ? WHITE : [140, 130, 110]); continue; }
-    if (it.kind === 'planet' && !it.grouped) { const l = cut(shortName(scene.sys.name, it.name).toUpperCase(), Math.max(2, Math.floor((step - 2) / 4))); text(ctx, l, Math.round(x - textWidth(l) / 2), y - it.r - (it.populated || it.landable ? 15 : 9), on ? WHITE : [130, 165, 150]); continue; }
-    const l = nameOf(it);
-    const lx = x + (it.r || 2) + (it.landable ? 5 : 4), cw = (tree.cols[it.col] && tree.cols[it.col].w) || step, room = Math.max(1, Math.floor((cw - (lx - x) - (it.off || 0) - 4) / 4)); // (kept short of the next column)
-    text(ctx, cut(l, room), lx, y - 2, on ? WHITE : it.kind === 'moon' ? [110, 140, 130] : it.kind === 'station' ? [160, 175, 170] : [180, 150, 100]);
+    if (x < -60 || x > MW + 60) continue;
+    if (it.kind === 'star') { const l = scene.star.b.cls || ''; if (l) put(it, l, x, y + it.r + 3, DIM, true); continue; }
+    if (it.kind === 'companion') { if (it.col < 0) put(it, `${it.comp.cls}`, x, y + it.r + 3, DIM, true); else put(it, `${it.comp.cls}`, x + it.r + 3, y - 2, DIM); continue; }
+    const l = names.name(it);
+    if (it.kind === 'belt') { put(it, l, x, y - Math.round(12 * z) - 6, on ? WHITE : [140, 130, 110], true); continue; }
+    if (names.over(it)) { put(it, l, x, lifted.has(it) ? lifted.get(it) : y - it.r - (it.populated || it.landable ? 15 : 9), on ? WHITE : [130, 165, 150], true); continue; }
+    put(it, l, x + (it.r || 2) + sidePad(it), y - 2, on ? WHITE : it.kind === 'moon' ? [110, 140, 130] : it.kind === 'station' ? [160, 175, 170] : [180, 150, 100]);
   }
-  text(ctx, scene.star.b.cls || '', Math.round(sx0 - textWidth(scene.star.b.cls || '') / 2), Math.round(sy0 + starR + 3), DIM);
+  ui.labels = placed;
   // bookmarked: a ribbon over it; mission goals: a diamond by what they're nearest; you: an arrow by yours
   const nearestTo = (p) => {
     let best = null, bd = Infinity;
@@ -603,7 +810,10 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
   box(ctx, 214 + SX, 14, 102, H - 30);
   if (sel) {
     let yy = 18;
-    map.describe(sel).forEach((l, i) => { for (const s of wrap(l, 24)) { if (yy > H - 26) return; text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
+    // (one of a binary pair: what it's paired with, and where their shared center is, after what it is)
+    const lines = map.describe(sel), pl = pairLines(sel.pair, sel.id);
+    if (pl.length) lines.splice(Math.min(2, lines.length), 0, ...pl);
+    lines.forEach((l, i) => { for (const s of wrap(l, 24)) { if (yy > H - 26) return; text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
     if (sel.b && sel.kind !== 'star' && sel.kind !== 'companion' && yy < H - 30) text(ctx, map.zoomKey ? `${map.zoomKey}: ZOOM IN` : 'SPACE: ZOOM IN', 218 + SX, H - 24, LAND_C);
   }
   text(ctx, sep(map.hint || 'ARROWS PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE'), 4, H - 9, DIM);
@@ -814,7 +1024,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   // the orbits of its moons and its station, in the plane they turn in, each where it is now
   const circle = (rad, z = 0) => Array.from({ length: 73 }, (_, i) => { const a = (i / 72) * Math.PI * 2; return toScreen([Math.cos(a) * rad, Math.sin(a) * rad, z]); });
   const things = [{ id: b.id, kind: 'world', name: b.name, at: [bx, by], r: Rpx, hidden: false, dir: null, item: { id: b.id, name: b.name, b, kind: b.kind === 'moon' ? 'moon' : 'planet' } }];
-  const behind = [], front = [];
+  const behind = [], front = [], pairHere = pairOf(binaryPairs(scene), b.id);
   // (a moon's ball grows as the view comes in on it, past the size it has from out at the whole world)
   const mCap = Math.round(5 * Math.max(1, Rpx / Math.max(8, Math.min(RPX_CAP, fit))));
   for (const s of spots) {
@@ -848,6 +1058,13 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
       ctx.drawImage(cv, Math.round(q.x - mr), Math.round(q.y - mr));
     });
     if (!hidden(q) && !small) label(shortName(b.name, m.name).toUpperCase(), q.x + mr + 2, q.y - 2, m.id === target ? AMBER : [150, 185, 170]);
+    if (pairHere && (pairHere.a === m.id || pairHere.b === m.id)) {
+      // a binary partner: the shared center they both go round, on the line between them (Pluto's and Charon's just
+      // outside Pluto)
+      const k = pairHere.a === b.id ? pairHere.dKm / pairHere.sepKm : 1 - pairHere.dKm / pairHere.sepKm, cq = toScreen(v3.mul(off, k));
+      (cq.z < 0 ? behind : front).push(() => { if (!hidden(cq)) centerMark(ctx, cq.x, cq.y); });
+      if (!hidden(cq)) label('SHARED CENTER', cq.x + 5, cq.y - 2, AMBER, true, 0.85);
+    }
     things.push({ id: m.id, kind: 'moon', name: m.name, at: [q.x, q.y], hidden: hidden(q), dir: v3.norm(off), r: mr, item: { id: m.id, name: m.name, b: m, moonOf: b, kind: 'moon' } });
   }
   // the axis through the poles, the equator as a ring round it, rings if it has them

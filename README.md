@@ -993,14 +993,18 @@ hold clears it; on nothing, nothing). The keyboard holds Enter the same way.
 
 That record is kept in the browser between flights. The navigation list (`1`)
 has everything worth flying to, nearest first. The system map (`2`) is a chart of
-the system: the star at the left (and its companion below it, if it has one),
+the system: the star at the left (and its companion beside it, if it has one),
 the worlds in a row out from it in the order of their orbits, belts among
 them, and hanging down from each world what orbits it, as a tree: its
 stations first, then its moons, each nearest first (a moon's own station
 stems out to its right, beside it, the stub running through the moon's
 number; several stations round a moon go down a branch of their own, out to
 the right of the moon and then south, one a row, with the moons after them
-moved down to make room). Each column is as wide as the names down it need. A
+moved down to make room). Each world goes by its name over it: Sol's by their
+whole names (MERCURY, PLUTO), a generated system's by its letter (B, C), and
+a moon by its own name beside it (MOON, CHARON) or its number (1, 2). Each
+column is as wide as the names down it, and the names over it and the next,
+need at the smallest zoom, so no name runs into another at any zoom. A
 port goes by the first word of its name, or the whole name where two ports'
 names start the same. A settlement isn't on a
 stem: it's on its world's ground, so its world wears the people's dots, and
@@ -1017,12 +1021,38 @@ pilot:
 - bookmarked: a ribbon; a mission goal: an orange diamond by it; you: a green
   arrow by what you're nearest
 
+Two bodies that go round a shared center (their barycenter) lying outside the
+heavier of them, rather than the lighter going round the heavier, are a binary
+pair, and the chart shows them side by side, joined by a bracket over the two,
+with a small diamond on it over their shared center and a dotted drop from it
+to the line between them. Pluto and Charon are one: Charon has about an eighth
+of Pluto's mass, so their shared center lies about 2,040 km from Pluto's
+center, some 860 km out past its surface, in the space between them (Earth's
+with the Moon lies 4,700 km from Earth's center, inside it, so the Moon hangs
+under Earth as before). Charon stands beside Pluto on the row of worlds, its
+name over it, and Pluto's small moons hang down Pluto's stem; Orcus and Vanth,
+in the Kuiper belt, sit side by side on the belt's stem. In a generated system
+a world and its moon make a pair where the rule holds (a heavy moon far out,
+as Tau Ceti f's), the moon beside the world as Charon is, and a companion star
+(tens to hundreds of AU out) makes one with its star: it stands at the star's
+left, joined to it; one that didn't (a giant star swollen past their shared
+center) would hang under the star. Both of a pair are picked as anything else;
+the panel says it's a binary pair, with what, and where the shared center is,
+and a world's own view marks it, on the line to its partner (SHARED CENTER).
+The flight, the orrery and the 3D view still have the partner going round the
+heavier one's middle.
+
 The chart opens centered, the star whole at its left; belts and a
 companion star (a second, distant star some systems have: it shows in the
 sky as the brightest point) can be picked too. A faint grid lies behind it.
-`+` `-`, the wheel or the triggers zoom it (zoomed all the way in, once more
-goes into the world picked or under the pointer); the orrery zooms and
-moves about the same way.
+`+` `-`, the wheel or the triggers zoom it like a map: what's under the pointer
+(the wheel), the cursor (the triggers) or the pick (the keys, where it's in
+view) stays where it is on the screen, and the whole chart scales alike, across
+as down, the names keeping their size. The wheel and the keys go a notch at a
+time (each a quarter more or less, from 0.6 to 3 times), so a notch in and a
+notch out come back to the same view. Zoomed all the way in, once more goes into
+the world picked or under the pointer. The chart can be dragged till only its
+edge is in view; the orrery zooms and moves about the same way.
 
 The arrows (the D-pad) pick: left and right along the worlds, up and down a
 world's stem. `Enter` targets, `B` bookmarks. Drag the chart (or the right
@@ -1888,8 +1918,9 @@ src/ships/            hulls built from their own authored parts (the builder, th
   panels.js           the navigation list, the galaxy map and its route settings, the comms and role panels, a port's services
   galview.js          the Milky Way's galaxy map worked out: its camera, zoom tiers, star budget, grid tiers, names (pure)
   galmw.js            the Milky Way's galaxy map drawn: its grid, its stars in the galaxy's picture, its landmarks
-  sysmap.js           the system map: the chart of the star, its worlds and what hangs off each; a world in focus, turned and lit,
-                      its pick framed and followed; a port in focus, its model turned over its world, its ground or its clouds
+  sysmap.js           the system map: the chart of the star, its worlds and what hangs off each (laid out once for every zoom, binary
+                      pairs side by side under a bracket); a world in focus, turned and lit, its pick framed and followed; a port in
+                      focus, its model turned over its world, its ground or its clouds
   combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import

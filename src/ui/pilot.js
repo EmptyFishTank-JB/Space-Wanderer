@@ -27,7 +27,7 @@ import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI, CHART_ZLO, CHART_ZHI, zoomNotch, panAbout } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
@@ -4237,10 +4237,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const MAP_VIEWS = ['chart', 'orrery', '3d'];
   const mapView = () => (MAP_VIEWS.includes(profile.mapView) ? profile.mapView : 'chart');
   /**
-   * Zoom the system map's view (the chart or the orrery) by k about a point on screen (at: [x, y], else the view's
-   * middle); the chart zoomed all the way in, zooming in again goes into the pick (or the world under the pointer).
+   * Zoom the system map's view (the chart or the orrery) by k about a point on screen (at: [x, y], the pointer or the
+   * cursor; else the pick, where it's in view; else the view's middle), what's there staying there; notch: a step of
+   * the wheel or a key (k > 1 in), to the next of the zooms a notch apart (zoomNotch), so in and out again comes back.
+   * The chart zoomed all the way in, zooming in again goes into the pick (or the world under the pointer).
    */
-  function mapZoom(k, at = null, under = null) {
+  function mapZoom(k, at = null, under = null, notch = false) {
     if (mapView() === '3d') {
       // the camera in toward the pick, or out; in as close as it comes, on into the pick's own view
       const o3 = panel.o3;
@@ -4250,12 +4252,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       o3.dist = Math.max(o3.minD || 0, Math.min(o3.maxD || Infinity, o3.dist / k));
       return;
     }
-    const chart = mapView() === 'chart', key = chart ? 'czoom' : 'ozoom', lo = chart ? 0.6 : 0.5, hi = chart ? 3 : 8;
-    const z0 = panel[key] || 1, z1 = Math.max(lo, Math.min(hi, z0 * k));
+    const chart = mapView() === 'chart', key = chart ? 'czoom' : 'ozoom', lo = chart ? CHART_ZLO : 0.5, hi = chart ? CHART_ZHI : 8;
+    const z0 = panel[key] || 1, z1 = notch ? zoomNotch(z0, k > 1 ? 1 : -1, lo, hi) : Math.max(lo, Math.min(hi, z0 * k));
     if (z1 === z0) { if (k > 1) focusOn(under || (panel.items || [])[panel.sel || 0]); return; }
-    // the point under the pointer (or the middle) stays put
-    const W = UI.UW, H = UI.UH, ax = at ? at[0] : (W - 108) / 2, ay = at ? at[1] : H / 2, f = z1 / z0;
-    if (chart && panel.scroll != null) { panel.scroll = (panel.scroll + ax) * f - ax; panel.panY = (panel.panY + ay) * f - ay; }
+    // the point under the pointer (or the cursor, or the pick in view, or the middle) stays put
+    const W = UI.UW, H = UI.UH, pk = !at && (panel.items || [])[panel.sel || 0], seen = pk && pk.at && pk.at[0] >= 0 && pk.at[0] <= W - 108 && pk.at[1] >= 14 && pk.at[1] <= H - 18;
+    const ax = at ? at[0] : seen ? pk.at[0] : (W - 108) / 2, ay = at ? at[1] : seen ? pk.at[1] : H / 2, f = z1 / z0;
+    if (chart && panel.scroll != null) { panel.scroll = panAbout(panel.scroll, ax, z0, z1); panel.panY = panAbout(panel.panY, ay, z0, z1); }
     if (!chart) { const cx0 = Math.round((W - 112) / 2), cy0 = Math.round(H / 2) + 6, Cx = cx0 - (panel.scroll || 0), Cy = cy0 - (panel.panY || 0); panel.scroll = cx0 - ax + (ax - Cx) * f; panel.panY = cy0 - ay + (ay - Cy) * f; }
     panel[key] = z1; panel.follow = false;
   }
@@ -4297,7 +4300,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the triggers zoom (all the way in, a fresh pull of the right one goes into the pick)
     const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
     if (Math.abs(zIn) > 0.1) {
-      const view = mapView(), chart = view === 'chart', hi = chart ? 3 : 8, key = chart ? 'czoom' : 'ozoom';
+      const view = mapView(), chart = view === 'chart', hi = chart ? CHART_ZHI : 8, key = chart ? 'czoom' : 'ozoom';
       const full = view === '3d' ? panel.o3 && panel.o3.dist <= (panel.o3.minD || 0) * 1.02 : (panel[key] || 1) >= hi;
       // (the pick as the pull began: what a zoom all the way in goes into, whatever slides by on the way)
       if (panel.rtPick == null) panel.rtPick = ((panel.items || [])[panel.sel || 0] || {}).id ?? null;
@@ -4564,7 +4567,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (listed && (k === 'ArrowDown' || k === 'ArrowRight')) panel.sel = Math.min(list.length - 1, (panel.sel || 0) + 1);
       else if (k === 'ArrowUp' || k === 'ArrowDown' || k === 'ArrowLeft' || k === 'ArrowRight') panel.sel = stepSel(list, panel.sel || 0, k);
       else if (k === ' ' || k === 'f') focusOn(list[panel.sel]);
-      else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8);
+      else if (k === '+' || k === '=' || k === '-' || k === '_') mapZoom(k === '+' || k === '=' ? 1.25 : 0.8, null, null, true);
       else if (k === 'Enter' && list[panel.sel]) { const it = list[panel.sel]; if (it.kind === 'companion') say('The companion is too far to fly to', 2); else if (it.kind === 'belt') { const c = other ? null : nearestCluster(session.scene, it.id, W(session.ship).p); if (c) startMapHold({ id: c.id, name: c.name, kind: 'signal' }); else say(other ? 'Plot to the system first: its belts are found once you\'re there' : 'No clusters found in that belt', 2); } else startMapHold(it); }
       else if (k === 'Escape' || k === '2') panel = panel.back || null; // from the galaxy map: back to it
       return;
@@ -5415,7 +5418,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         let under = null, bd = 10;
         (panel.items || []).forEach((it) => { if (!it.at) return; const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd + (it.r || 0)) { bd = d; under = it; } });
         if (under && e.deltaY < 0) panel.sel = panel.items.indexOf(under);
-        mapZoom(e.deltaY < 0 ? 1.25 : 0.8, [x, y], under);
+        mapZoom(e.deltaY < 0 ? 1.25 : 0.8, [x, y], under, true);
         return;
       }
       // (zoomed all the way in or out already, a turn that's still going stops there: only a fresh one goes on, into the

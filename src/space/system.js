@@ -181,7 +181,7 @@ export function generateSystem(seed, id, space) {
     const gone = new Set(bodies.filter((b) => b.parent === 'star' && b.a < star.radius * 6).map((b) => b.id));
     kept = bodies.filter((b) => !gone.has(b.id) && !gone.has(b.parent));
   }
-  addCompanion(star, entry.cls, space.binary, hrng(seed, 'binary', id));
+  addCompanion(star, entry.cls, space.binary, hrng(seed, 'binary', id), space.starClasses);
   star.type = variant || entry.cls;
   return { id, name, pos: entry.pos, star, bodies: kept, byId: Object.fromEntries(kept.map((b) => [b.id, b])) };
 }
@@ -202,14 +202,20 @@ function applyVariant(star, key, v, st) {
   if (v.pulsar) star.spinS = 0.08 + 1.6 * rand(st) ** 2; // seconds per turn
 }
 
-/** A wide companion star for some systems: drawn in the sky, no effect on the planets' orbits. */
-function addCompanion(star, cls, b, st) {
+/**
+ * A wide companion star for some systems: drawn in the sky, no effect on the planets' orbits. Its mass and radius (in
+ * the Sun's) the middle of its class's (as the sky draws it), for the system map to tell whether the two make a binary
+ * pair (sysmap.js binaryPairs).
+ */
+function addCompanion(star, cls, b, st, classes = null) {
   if (!b || !b.primaries.includes(cls) || rand(st) >= b.chance) return;
   let w = rand(st);
   let ccls = 'M';
   for (const [k, p] of Object.entries(b.companions)) { w -= p; if (w <= 0) { ccls = k; break; } }
   const sepAU = b.sepAU[0] * (b.sepAU[1] / b.sepAU[0]) ** rand(st);
   star.companion = { cls: ccls, sepAU, angle: rand(st) * Math.PI * 2 };
+  const def = classes && classes[ccls];
+  if (def) { star.companion.mass = Math.sqrt(def.mass[0] * def.mass[1]); star.companion.radiusSun = Math.sqrt(def.radius[0] * def.radius[1]); }
 }
 
 /**
