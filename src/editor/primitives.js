@@ -2,6 +2,7 @@
 // (a ramp falling toward +X), a cylinder and a cone (n sides, along Z; a cone with a top radius is a frustum), a
 // low-poly sphere (bands of flat quads, a fan of triangles at each pole), a plate (a slab in the XY plane, its
 // corners cut if asked) and a prism from an outline (a hull section). Sizes in meters. Pure: no DOM.
+import { tidyMesh } from './mesh.js';
 
 export const DEFAULT_FINISH = 'steel';
 
@@ -24,7 +25,7 @@ const whole = (v, min, what) => { if (!Number.isInteger(v) || v < min) throw new
 export function primitive(kind, params = {}) {
   const make = MAKERS[kind];
   if (!make) throw new Error(`no primitive called ${kind}`);
-  return make({ ...PRIMITIVES[kind], ...params });
+  return tidyMesh(make({ ...PRIMITIVES[kind], ...params }));
 }
 
 export function box({ size = [1, 1, 1], finish = DEFAULT_FINISH } = {}) {

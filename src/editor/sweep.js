@@ -5,7 +5,7 @@
 // itself. Every face is flat: a side quad that would bend (from a twist or a change of scale) is split into two
 // triangles. The ends are capped (an open path) or left open. Faces outward. Pure: no DOM.
 import { sub, add, scale, dot, cross, len, norm, dist, qAxisAngle, qRotate, perpendicular, DEG } from './vec.js';
-import { cleanMesh, faceNormal, facePlanarity, meshVolume, meshSize, flipMesh, selfIntersects } from './mesh.js';
+import { cleanMesh, facePlanarity, meshVolume, meshSize, flipMesh, selfIntersects, tidyMesh } from './mesh.js';
 import { DEFAULT_FINISH } from './primitives.js';
 
 /** Profiles: a rectangle, a regular n-gon, or your own points ([[x, y]]). */
@@ -91,7 +91,7 @@ export function sweep({ profile, path, closed = false, scale: sc = 1, twist = 0,
   }
   let mesh = cleanMesh({ vertices, faces }, { eps: 1e-9 * Math.max(1, meshSize({ vertices })) });
   if ((closed || caps) && meshVolume(mesh) < 0) mesh = flipMesh(mesh);
-  return mesh;
+  return tidyMesh(mesh);
 }
 
 /** The profile counterclockwise, three or more points, an area, not crossing itself. */
@@ -100,8 +100,8 @@ function checkProfile(profile) {
   const p = profile.filter((q, i, a) => Math.hypot(q[0] - a[(i + a.length - 1) % a.length][0], q[1] - a[(i + a.length - 1) % a.length][1]) > 1e-12);
   let a = 0;
   for (let i = 0; i < p.length; i++) { const s = p[i], t = p[(i + 1) % p.length]; a += s[0] * t[1] - t[0] * s[1]; }
+  if (p.length >= 4 && selfIntersects(p)) throw new Error('the profile crosses itself');
   if (p.length < 3 || Math.abs(a) < 1e-12) throw new Error('the profile has no area');
-  if (selfIntersects(p)) throw new Error('the profile crosses itself');
   return a > 0 ? p.map((q) => [...q]) : [...p].reverse().map((q) => [...q]);
 }
 
@@ -128,9 +128,4 @@ function scaler(sc, n, along) {
   }
   if (sc && typeof sc === 'object') { const a = pair(sc.from ?? 1), b = pair(sc.to ?? 1); return (k) => [0, 1].map((i) => a[i] + (b[i] - a[i]) * along[k]); }
   throw new Error('scale: a number, { from, to }, one per point, or a function');
-}
-
-/** A sweep's faces all sound (a check for tests and the page): flat, outward, nothing without area. */
-export function sweepFacesOk(mesh) {
-  return mesh.faces.every((f) => len(faceNormal(mesh.vertices, f.loop)) > 0.5);
 }

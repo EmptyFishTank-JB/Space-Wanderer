@@ -13,7 +13,7 @@
 // that would run past its ends into the rest of the part, split a face in two, make a face cross itself, or take a
 // whole face away. Pure: no DOM.
 import { sub, add, scale, dot, cross, len, norm, dist } from './vec.js';
-import { meshEdges, edgeKey, isClosed, faceNormal, faceArea, meshSize, cleanMesh, validateMesh, faceTo2D, selfIntersects } from './mesh.js';
+import { meshEdges, edgeKey, isClosed, faceNormal, faceArea, meshSize, cleanMesh, validateMesh, faceTo2D, selfIntersects, tidyMesh } from './mesh.js';
 
 const refuse = (reason) => ({ ok: false, reason });
 const PAST = 'the cut would run past its ends (into a corner turning inward, or across a face narrower than the distance)';
@@ -57,7 +57,7 @@ export function chamfer(mesh, { edges = 'all', distance, finish = null } = {}) {
   const kept = new Set(work.faces.map((f) => f.src));
   const gone = mesh.faces.findIndex((_, i) => !kept.has(i));
   if (gone >= 0) return refuse(`the distance is too large: face ${gone} would be cut away entirely`);
-  const out = cleanMesh({ vertices: work.vertices, faces: work.faces.map(({ src, ...f }) => f) }, { eps, dissolve: true });
+  const out = tidyMesh(cleanMesh({ vertices: work.vertices, faces: work.faces.map(({ src, ...f }) => f) }, { eps, dissolve: true }));
   const check = validateMesh(out, { closed: true });
   if (!check.ok) return refuse(`the result would not be sound (${check.problems[0]})`);
   return { ok: true, mesh: out, chamfered: done, skipped };

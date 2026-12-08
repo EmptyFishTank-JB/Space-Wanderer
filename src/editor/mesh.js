@@ -75,6 +75,8 @@ export function meshSize(mesh) {
   const b = meshBounds(mesh);
   return Math.max(1e-9, ...sub(b.max, b.min));
 }
+/** The corners kept clean of float noise below a nanometer (6.1e-17 → 0), the faces as they are. */
+export const tidyMesh = (mesh) => ({ vertices: mesh.vertices.map((p) => p.map((v) => { const r = Math.round(v * 1e9) / 1e9; return r === 0 ? 0 : r; })), faces: mesh.faces });
 export const cloneMesh = (mesh) => ({ vertices: mesh.vertices.map((p) => [...p]), faces: mesh.faces.map((f) => ({ ...f, loop: [...f.loop] })) });
 /** Every face turned the other way. */
 export const flipMesh = (mesh) => ({ vertices: mesh.vertices.map((p) => [...p]), faces: mesh.faces.map((f) => ({ ...f, loop: [...f.loop].reverse() })) });
