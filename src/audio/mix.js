@@ -85,7 +85,7 @@ export function computeMix(state, data, hops, listener, opts = {}) {
 
   const pb = P('bridge');
   L.chirps = { rate: 0.12 * (s.power.mode === 'limp' ? 0.3 : 1), gain: 0.09 * pb.g, lp: pb.lp };
-  L.sweep = { gain: 0.035 * pb.g * (s.components.bridge_sensors.fault ? 0.4 : 1), lp: pb.lp };
+  L.sweep = { gain: 0, lp: pb.lp }; // (the sensors' rising sweep tone, silenced: heard on the deck as a whistle every few seconds)
 
   const pg = P('galley');
   L.heater = { gain: s.ops.cooking ? 0.1 * pg.g : 0, lp: pg.lp };

@@ -4193,9 +4193,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function leftData(from) {
     const sc = session.scene, bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id)), L = labelOf;
     const all = navEntries(from), isShip = (e) => /^(npc|sc|f):/.test(e.id), isPort = (e) => e.kind === 'station' || e.kind === 'settlement';
-    // navigation: where to travel (the ports among them, to target); what's about you (ships, canisters, and the ports
-    // near enough to deal with) is under contacts
-    const nav = all.filter((e) => !isShip(e) && e.kind !== 'cargo').map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
+    // navigation: where to travel (the ports among them, to target); what's about you (ships, canisters, creatures in
+    // the air, and the ports near enough to deal with) is under contacts
+    const nav = all.filter((e) => !isShip(e) && e.kind !== 'cargo' && e.kind !== 'fauna').map((e) => (bm.has(e.id) ? { ...e, bm: true } : e));
     const missions = profile.missions.map((m) => ({
       id: `mission:${m.id}`, here: missionHere(m), title: m.title,
       status: !missionHere(m) ? (m.kind === 'delivery' ? `to ${m.dest.sysName}` : 'elsewhere') : m.ready ? 'hand in' : m.stage === 'return' ? 'go back' : m.kind === 'cz' ? `${m.kills}/${m.need}` : 'under way',
@@ -4206,8 +4206,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const v of profile.bonds || []) missions.push({ title: `Combat bond: ${v.faction}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Redeem it at a port in this system' : `Redeem it at a port in ${systemName(session.seed, v.system)}` });
     for (const v of profile.vouchers || []) missions.push({ title: `Bounty voucher: ${v.name}`, status: v.system === session.systemId ? 'claim here' : 'elsewhere', col: [240, 200, 120], reward: v.amount, text: v.system === session.systemId ? 'Claim it at a port in this system' : `Claim it at a port in ${systemName(session.seed, v.system)}` });
     for (const [sys, w] of Object.entries(profile.wanted || {})) if (w.until > sc.mt) missions.push({ title: `A bounty on you in ${systemName(session.seed, sys)}`, status: 'wanted', col: C_RED, reward: w.fine, left: `lapses in ${Math.round((w.until - sc.mt) / 60)} min`, text: 'Patrols there will come for you, and its ports turn you away' });
-    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo') && e.d < CONTACT_KM).map((e) => {
+    const contacts = all.filter((e) => (isShip(e) || isPort(e) || e.kind === 'cargo' || e.kind === 'fauna') && e.d < CONTACT_KM).map((e) => {
       if (isPort(e)) return { ...e, what: e.kind, port: true, col: [150, 220, 255] };
+      if (e.kind === 'fauna') return { ...e, what: 'fauna', col: [150, 230, 170] }; // (a creature in the air, within the 3 km the air shows them at)
       if (e.kind === 'cargo') return { ...e, what: 'canister', col: [250, 200, 120] };
       const f = e.id.startsWith('f:') && session.fighters.find((x) => x.id === e.id), n = e.id.startsWith('sc:') ? (session.scShips || []).find((x) => x.id === e.id) : e.id.startsWith('npc:') ? session.traffic.find((x) => x.id === e.id) : null;
       const what = f ? (f.wanted ? `${f.role} wanted` : f.role) : n ? (e.id.startsWith('sc:') ? `${n.role}, supercruise` : n.cls.role) : e.kind;

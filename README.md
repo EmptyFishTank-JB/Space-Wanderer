@@ -912,7 +912,7 @@ for its own view, the aerostat turning over the giant's clouds.
   double knock, its vanes snapping shut twice, heard through the hull.
 
 In the cloud deck the cloud hides them past a few dozen meters; below it, and above, the air's clear. Within 3 km
-they're in the nav list and can be targeted, their hologram moving on the dashboard as they do (an Aero-glint cloud
+they're among the contacts (the left panel's CONTACTS) and can be targeted, their hologram moving on the dashboard as they do (an Aero-glint cloud
 of spawn targeted as one).
 
 There's no bottom to fly into: the pressure keeps climbing the deeper you go, and the hull is the limit. Each ship's
@@ -1477,7 +1477,7 @@ tabs (`Q` `E`, or RB and LB): NAVIGATION, everything worth flying to (the
 worlds, the station and settlements, the signals: pick one to target it for
 the trip); TRANSACTIONS, your missions with their pay and time left, bounty
 vouchers to claim and any bounty on you; CONTACTS, whatever is within 30 km:
-the ships, canisters, and the station or settlement, where a port's menu has
+the ships, canisters, creatures in a giant's air (within 3 km), and the station or settlement, where a port's menu has
 REQUEST DOCKING (within 8 km, or over the settlement) and TARGET; and TARGET,
 what you've targeted, with a ship's shields and hull. The ship's panel (`4`,
 X+D-RIGHT) has STATUS (the hull, shields, fuel, cargo, jump range, heat,
