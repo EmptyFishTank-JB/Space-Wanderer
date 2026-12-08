@@ -57,6 +57,13 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       seals and rises.
 
 ### Water, fauna, the giant, the galaxy
+- [ ] **The oceans, reworked toward Codex's** *(on hold; to come back to)*. Today's sea reads as a blur of moving blue
+      haze: the water can hardly be seen. Codex's ocean (`proposals/ocean-world/`, `proposals/damian-helm/`; fly it in
+      `dev/ocean-preview/`) is the look to start from: the sea plainly visible, its wave textures there across a wide
+      stretch of it, and looking like it belongs to the game. Bring its textures and wave trains into the sea we have,
+      with far less haze, and keep from ours the waves glowing where the star or a moon shines through their crests (as
+      in Sea of Thieves). Your notes on the preview first, then the work. Still open from Damian's sea as built: the
+      frame time near the surface, the Blackwater storm and the cumulus.
 - [ ] A test coast: one shoreline field (height, sea level, depth, distance from shore) for the map, the
       landing and the renderer; swell, foam and run-up at rover height.
 - [ ] A habitat and one coastal animal that forages, rests and shies from headlights; a lab objective to find it.
