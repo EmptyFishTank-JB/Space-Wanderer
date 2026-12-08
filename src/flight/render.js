@@ -20,7 +20,7 @@ import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
 import { satelliteMesh } from './poi.js';
 import { bastionMesh } from './bastion.js';
-import { faunaMesh, faunaFade, SPECIES } from './fauna.js';
+import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { stationTextures, TEX_M } from './stationtex.js';
@@ -288,6 +288,21 @@ function skyPoints(sky, key) {
   if (skyCache.size > 8) skyCache.delete(skyCache.keys().next().value);
   skyCache.set(key, s);
   return s;
+}
+
+// (a creature's own light: its nodes how many times as bright as a lit surface of their color, and the smudge of light
+// it sheds round it, at its brightest, as a share of that color)
+const GLOW_GAIN = 2.5, SMUDGE = 0.7;
+/** A kind's glowing parts at a frame of its mesh (the 'glow' lamps): each one's middle (m, in the mesh's own axes), color and pulse phase. Kept. */
+const GLOW_NODES = new Map();
+function glowNodes(sp, frame) {
+  const key = `${sp}:${frame}`;
+  if (!GLOW_NODES.has(key)) {
+    const out = [];
+    for (const p of faunaMesh(sp, frame)) if (p.tag === 'glow') { const n = p.pts.length, v = [0, 0, 0]; for (const q of p.pts) { v[0] += q[0] / n; v[1] += q[1] / n; v[2] += q[2] / n; } out.push({ v, c: p.c, i: p.i || 0 }); }
+    GLOW_NODES.set(key, out);
+  }
+  return GLOW_NODES.get(key);
 }
 
 export class SpaceRenderer {
@@ -643,6 +658,7 @@ export class SpaceRenderer {
     const fx = clamp01((alt - (CLOUD_KM - 180)) / 180);
     this.airFrame = { b, A, O, T0, T1, T2, alt, fade: fx * fx * (3 - 2 * fx) };
     if (this.airDots) this.airDots.length = 0; else this.airDots = []; // (the specks drawn in it this frame: model, then airOver)
+    if (this.airGlows) this.airGlows.length = 0; // (and the glows shed round the creatures with lights of their own)
   }
   /**
    * Lay the giant's air marched this frame over what's drawn (haze.js GiantAir.over): each pixel fogged by the air
@@ -699,6 +715,17 @@ export class SpaceRenderer {
         if (iz > D[d.k]) D[d.k] = iz;
       }
       dots.length = 0;
+    }
+    // the glows shed round creatures with lights of their own, through the air before them
+    const glows = this.airGlows;
+    if (glows && glows.length) {
+      const f4 = this.fog4 || (this.fog4 = [0, 0, 0, 0]);
+      for (const g of glows) {
+        const x = Math.max(0, Math.min(W - 1, Math.floor(g.x))), y = Math.max(0, Math.min(H - 1, Math.floor(g.y))), dx = (x + 0.5 - W / 2) / FOCAL, dy = -(y + 0.5 - H / 2) / FOCAL;
+        F.A.fog(x, y, (g.z / 1000) * Math.sqrt(1 + dx * dx + dy * dy), f4);
+        this.glowSmudge(g, f4[3]);
+      }
+      glows.length = 0;
     }
     this.drawBolts(o.t || 0, F.A);
   }
@@ -1577,6 +1604,9 @@ export class SpaceRenderer {
       // and while it's less than four pixels across, a dot as faint as it's small, so it grows out of nothing
       // rather than winking in when its shape first covers a pixel)
       const a = faunaFade(m.sp, dm / 1000), z = -v3.dot(d, cam.f), px = z > 0 ? (FOCAL * SPECIES[m.sp].size) / z : Infinity;
+      // (a kind with a light of its own, the Knockbell's green nodes: seen by it in the dark, farther than its body)
+      const ga = faunaGlowFade(m.sp, dm / 1000);
+      if (ga > 0 && z > 0) this.faunaGlow(m, d, cam, t, ga, px);
       if (a <= 0) return;
       if (px < 4) dotA = a * (px / 4) * (px / 4); // (to 4 px: a shape a few pixels across covers too few of them to hold steady)
       else if (a < 1) { this.faded(m, o, a); return; }
@@ -1705,6 +1735,47 @@ export class SpaceRenderer {
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
   }
 
+  /**
+   * A creature's own light (the Knockbell's glowing nodes, its mesh's 'glow' parts), whatever light there is round it
+   * (a: how much its glow shows at this distance): each node a point of its color, pulsing as the mesh's lamps do, a
+   * light's brightness rather than a lit surface's; and the light it sheds into the cloud round it, a soft smudge
+   * (glowSmudge). Both fogged by the air between, so in the dark of the deep it's seen as a green glow well past where
+   * its body's lost.
+   */
+  faunaGlow(m, d, cam, t, a, px) {
+    const nodes = glowNodes(m.sp, m.frame), z = -v3.dot(d, cam.f);
+    let pulse = 0;
+    for (const nd of nodes) {
+      const k = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - nd.i)), w = v3.add(v3.add(v3.mul(m.f, nd.v[0]), v3.mul(m.r, nd.v[1])), v3.mul(m.u, nd.v[2]));
+      pulse += k / nodes.length;
+      const dn = v3.sub(d, w);
+      if (-v3.dot(dn, cam.f) > 0.3) this.faunaDot(m, dn, cam, mul(nd.c, k * GLOW_GAIN), a);
+    }
+    if (!nodes.length) return;
+    const g = { x: W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z, z, c: mul(nodes[0].c, pulse), a, px };
+    if (g.x < -W / 4 || g.y < -H / 4 || g.x > W * 1.25 || g.y > H * 1.25) return;
+    if (this.airFrame) (this.airGlows || (this.airGlows = [])).push(g); // (laid on with the air: airOver)
+    else this.glowSmudge(g, 1);
+  }
+  /**
+   * The light a glowing creature sheds into the cloud round it (g: where it is on the screen, how far, its light's
+   * color, how much of it shows, how wide its body is there), seen through the air before it (T: how much of the
+   * light comes through): a soft round smudge added to what's there, wider the thicker that air (the more of its
+   * light has been scattered on the way), not where something nearer's drawn over it.
+   */
+  glowSmudge(g, T) {
+    const C = this.R.color, D = this.R.depth, mask = this.airFrame ? this.airMask : null, s = g.a * SMUDGE * Math.pow(T, 0.4);
+    if (s < 0.01) return;
+    const r = Math.max(1.5 * SCALE, g.px * 0.8 + SCALE * (1.5 + 4 * (1 - T))), iz = 1 / Math.max(1, g.z - 20);
+    const x0 = Math.max(0, Math.floor(g.x - r)), x1 = Math.min(W - 1, Math.ceil(g.x + r)), y0 = Math.max(0, Math.floor(g.y - r)), y1 = Math.min(H - 1, Math.ceil(g.y + r));
+    for (let y = y0; y <= y1; y++)
+      for (let x = x0; x <= x1; x++) {
+        const q = ((x + 0.5 - g.x) ** 2 + (y + 0.5 - g.y) ** 2) / (r * r), k = y * W + x;
+        if (q >= 1 || (D[k] > iz && !(mask && mask[k]))) continue;
+        const w = s * (1 - q) * (1 - q), p = C[k];
+        C[k] = pack([(p & 255) + g.c[0] * w, ((p >>> 8) & 255) + g.c[1] * w, ((p >>> 16) & 255) + g.c[2] * w]);
+      }
+  }
   /**
    * A creature too small to be a shape from here, as one pixel of its color (lit as it is) laid over what's there by
    * a share (a), as the specks are: in a giant's air once the air's laid on, fogged by the air before it.

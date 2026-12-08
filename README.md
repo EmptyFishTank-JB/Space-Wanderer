@@ -910,7 +910,9 @@ for its own view, the aerostat turning over the giant's clouds.
   air they let go.
 - **Knockbell** (8–18 bar, the lower clouds): 4 m, tiers of wavy resonant vanes on a stem, a forked crown, a balance
   weight hanging under it. Open, feeding, it's a stack of mushroom caps; shut, diving, a green pinecone. It calls with a
-  double knock, its vanes snapping shut twice, heard through the hull.
+  double knock, its vanes snapping shut twice, heard through the hull. Its nodes glow green, pulsing, a light of their
+  own: in the dark of the deep they're seen as points of green, and the light they shed into the cloud as a soft green
+  glow round it, out to 6 km, twice as far as its body; the thicker the air between, the fainter and wider the glow.
 
 Apart from those at the aerostats they roam: a few live groups are kept round you, of each kind whose depth you're in
 or near (by the air's pressure where you are), each somewhere in its band near your own depth and moving on its own:
@@ -921,7 +923,7 @@ they're out of sight behind you they're dropped (never the one you've targeted, 
 Flying through a band you usually meet its life within a minute or two: Vesper Rays commonly, Keelhooks fairly often
 in the storm, Aero-glints often high up, Knockbells less often; hovering, they drift to you in time. They're the
 session's own, not saved: after a load, new ones come. Each kind fades in out of the air over the last part of its
-reach (an Aero-glint adult 12 km, a Vesper Ray 6, a Knockbell 3, a Keelhook 2), and one too small to be a shape yet is
+reach (an Aero-glint adult 12 km, a Vesper Ray 6, a Knockbell 3 and its glow 6, a Keelhook 2), and one too small to be a shape yet is
 a dot as faint as it's small, so nothing pops in or out.
 
 In the cloud deck the cloud hides them past a few dozen meters; below it, and above, the air's clear. Within 3 km

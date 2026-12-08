@@ -33,6 +33,7 @@ import { hash, strHash } from '../render/gfx.js';
 /**
  * The kinds: name, size (m), bar (the band), group (how many in one), seenKm (how far they're listed from, for the
  * calls and the contacts), drawKm (how far the air lets them be seen: drawn from there, fading in over its last part),
+ * glowKm (a Knockbell's: how far its green glow shows in the dark, farther than its body; listed out to there too),
  * label (for the target panel).
  */
 export const SPECIES = {
@@ -40,7 +41,7 @@ export const SPECIES = {
   glintAdult: { id: 'glintAdult', name: 'Aero-glint', size: 56, bar: [0.1, 0.5], seenKm: 12, drawKm: 12, label: '56 m across, an adult: its spawn round it' },
   vesper: { id: 'vesper', name: 'Vesper Ray', size: 9, bar: [0.6, 1.4], group: [3, 7], seenKm: 12, drawKm: 6, label: '9 m across' },
   keelhook: { id: 'keelhook', name: 'Keelhook', size: 3, bar: [3, 7], group: [4, 9], seenKm: 3, drawKm: 2, label: '3 m, storm fauna: grips hulls' },
-  knockbell: { id: 'knockbell', name: 'Knockbell', size: 4, bar: [8, 18], group: [2, 5], seenKm: 4, drawKm: 3, label: '4 m, of the lower clouds' },
+  knockbell: { id: 'knockbell', name: 'Knockbell', size: 4, bar: [8, 18], group: [2, 5], seenKm: 4, drawKm: 3, glowKm: 6, label: '4 m, of the lower clouds' },
 };
 export const VESPER = { name: 'Vesper Ray', span: 9, bar: [0.6, 1.4] };
 const SEEN_KM = 12;
@@ -49,6 +50,16 @@ export const FADE = 0.4;
 /** How much of a creature shows at d km (0..1): all of it nearer than its reach's last part, none past its reach, smoothly between. */
 export function faunaFade(sp, dKm) {
   const R = (SPECIES[sp] || SPECIES.vesper).drawKm, u = Math.max(0, Math.min(1, (R - dKm) / (R * FADE)));
+  return u * u * (3 - 2 * u);
+}
+/**
+ * How much of a kind's own light shows at d km (0..1), for the kinds that glow (glowKm: the Knockbell's green nodes,
+ * seen in the dark farther than its body is): the same smooth ramp over its glow's reach. 0 for a kind that doesn't.
+ */
+export function faunaGlowFade(sp, dKm) {
+  const R = (SPECIES[sp] || {}).glowKm;
+  if (!R) return 0;
+  const u = Math.max(0, Math.min(1, (R - dKm) / (R * FADE)));
   return u * u * (3 - 2 * u);
 }
 import { FLAP_FRAMES } from './fauna/shape.js';
@@ -168,7 +179,7 @@ export function faunaRng(seed) {
 /** A new population of roaming groups (none yet), drawing on rnd (a session's own; seeded, for a test). */
 export const faunaPop = (rnd = Math.random) => ({ rnd, groups: [], next: 1, t: -Infinity, p: null, body: null, on: {} });
 /** How far a group is seen from (km): its kind's reach (an Aero-glint's adult's, if it has one). */
-const reachOf = (g) => (g.adult ? SPECIES.glintAdult.drawKm : SPECIES[g.sp].drawKm);
+const reachOf = (g) => (g.adult ? SPECIES.glintAdult.drawKm : Math.max(SPECIES[g.sp].drawKm, SPECIES[g.sp].glowKm || 0)); // (made out of sight of its glow too)
 /**
  * How far out a group's out of sight and off the contacts (km, from its middle): past its reach and the contacts', and
  * its members' spread (an Aero-glint adult, seen from far, near its middle; its spawn, seen only near, all round it).
@@ -372,10 +383,10 @@ export function membersOf(body, g, t) {
 export function faunaNear(scene, body, pFixed, t, seed = 0, mt = 0, pop = null) {
   const out = [], w = (q) => rotate(q, body.axis || [0, 0, 1], body.spin || 0);
   for (const g of faunaGroupsNear(scene, body, pFixed, seed, mt, pop)) {
-    const S = SPECIES[g.sp], reach = g.adult ? SPECIES.glintAdult.seenKm : S.seenKm, G = groupAt(body, g, t);
+    const S = SPECIES[g.sp], reach = g.adult ? SPECIES.glintAdult.seenKm : Math.max(S.seenKm, S.glowKm || 0), G = groupAt(body, g, t); // (a Knockbell's glow seen farther than it)
     if (v3.len(v3.sub(v3.mul(G.n, body.R + G.altKm), pFixed)) > reach + 1) continue;
     for (const m of membersOf(body, g, t)) {
-      if (v3.len(v3.sub(m.p, pFixed)) > SPECIES[m.sp].seenKm) continue;
+      if (v3.len(v3.sub(m.p, pFixed)) > Math.max(SPECIES[m.sp].seenKm, SPECIES[m.sp].glowKm || 0)) continue;
       out.push({ ...m, group: g.id, fixed: m.p, p: v3.add(body.c, w(m.p)), f: w(m.f), r: w(m.r), u: w(m.u) });
     }
   }

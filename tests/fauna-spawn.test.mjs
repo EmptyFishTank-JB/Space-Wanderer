@@ -12,7 +12,7 @@ import { SPECIES, ROAM, SPAWN, faunaPop, faunaStep, faunaRng, faunaFade, faunaNe
 
 const setup = () => { const s = fresh('fauna-spawn'), seed = s.space.galaxySeed, at = mavisAt(seed, data.space); const sc = systemScene(seed, at.systemId, data.space, 0); return { sc, mavis: aerostatsOf(sc)[0].body }; };
 const barAt = (body, n, alt) => { const { lat, lon } = latLon(body, n); return sampleAir(weatherOf(body), body.g || 24, lat, lon, alt, 0).pressurePa / PA_PER_BAR; };
-const reach = (g) => (g.adult ? SPECIES.glintAdult.drawKm : SPECIES[g.sp].drawKm);
+const reach = (g) => (g.adult ? SPECIES.glintAdult.drawKm : Math.max(SPECIES[g.sp].drawKm, SPECIES[g.sp].glowKm || 0)); // (edited: a Knockbell's first seen by its glow, from farther than its body)
 const mid = (m, g, t) => { const G = groupAt(m, g, t); return v3.mul(G.n, m.R + G.altKm); };
 /** A place at a pressure (bar), and a straight run east from it at v km/s: where you are at t. */
 const run = (m, lat, lon, bar, v = 0) => { const n0 = atLatLon(m, lat, lon), east = v3.norm(v3.cross(m.axis || [0, 0, 1], n0)), alt = altForBar(m, bar, lat, lon); return (t) => v3.mul(v3.norm(v3.add(v3.mul(n0, m.R), v3.mul(east, v * t))), m.R + alt); };
