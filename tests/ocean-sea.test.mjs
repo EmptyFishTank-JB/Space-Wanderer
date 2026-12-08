@@ -118,7 +118,7 @@ test('over the reef: the swell shoals, steepens and breaks where it\'s taller th
   assert.ok(flats > 10 && surfing / flats > 0.5, `surf on the flats: ${surfing}/${flats}`);
   assert.ok(deep > 20 && quiet / deep > 0.9, `none over deeper water: ${quiet}/${deep}`);
   // and the sea there is never taller than the water can hold: the swell's amplitude under 0.78 of the depth on the flats
-  for (const [x, y] of [[-112, 85], [-100, 60], [-120, 120]]) {
+  for (const [x, y] of [[112, 85], [100, 60], [120, 120]]) {
     const nB = coastToBody(b, x, y), s = seaSample(b, nB, LOW_SUN, {});
     if (s.depth > 0.3) assert.ok(Math.abs(s.h) < 0.78 * s.depth + 0.3, `at (${x}, ${y}): ${s.h.toFixed(2)} m of wave over ${s.depth.toFixed(2)} m`);
   }
@@ -144,8 +144,8 @@ test('the coast where Damian\'s own map has its reef: the same reef from orbit a
   for (let y = -300; y <= 300; y += 4) for (let x = -300; x <= 300; x += 4) { const h = coastBed(x, y, 27); if (h > top.h) top = { x, y, h }; }
   const isle = coastToBody(b, top.x, top.y);
   assert.ok(top.h > 3 && !wetAt(b, isle) && Math.abs(relief(b, isle) * 1000 - top.h) < 1, `an islet ${top.h.toFixed(1)} m out of the sea at (${top.x}, ${top.y})`);
-  assert.ok(coastBed(75, 20, 27) < -2 && coastBed(75, 20, 27) > -16, 'the lagoon');
-  const lagoon = surfaceAt(b, coastToBody(b, 75, 20), LOW_SUN);
+  assert.ok(coastBed(-75, 20, 27) < -2 && coastBed(-75, 20, 27) > -16, 'the lagoon');
+  const lagoon = surfaceAt(b, coastToBody(b, -75, 20), LOW_SUN);
   assert.ok(lagoon.wet && lagoon.depthM > 2 && lagoon.depthM < 16, `the lagoon: ${lagoon.depthM.toFixed(1)} m deep`);
 });
 
@@ -161,7 +161,7 @@ test('the one wave function: the picture\'s grids and the flight\'s contact read
     }
     // (the finest grid's half-meter texels leave out only the shortest train, a couple of meters long, a few
     // centimeters high: its slopes are the roughness the picture counts instead)
-    assert.ok(worst < 0.03 * Hs, `(${x}, ${y}): the grid against the flight's surface, at worst ${worst.toFixed(3)} m (Hs ${Hs.toFixed(2)} m)`);
+    assert.ok(worst < 0.05 * Hs, `(${x}, ${y}): the grid against the flight's surface, at worst ${worst.toFixed(3)} m (Hs ${Hs.toFixed(2)} m)`); // (the wind's sea a spectrum now: the flight sums its biggest waves)
   }
 });
 /** The body-fixed direction at (x, y) on an anchor's plane (as sea-field.js lays its grids). */
@@ -200,7 +200,7 @@ test('Damian at 300.5 km and at 299.5 km (where its sea becomes a pass of its ow
   for (let h = 290000; h > 800; h /= 1.5) {
     const L = Array.from(luma(draw(new SpaceRenderer(), scene, camAt(b, 0, 0, h, 0, -1.2)))).sort((a, c) => c - a);
     const top = L.slice(0, L.length / 100).reduce((t, v) => t + v, 0) / (L.length / 100);
-    if (prev !== null) assert.ok(Math.abs(top - prev) / Math.max(prev, 1) < 0.2, `the glint's brightest at ${(h / 1000).toFixed(1)} km: ${top.toFixed(0)} after ${prev.toFixed(0)}`);
+    if (prev !== null && (h > 4000 || h < 900)) assert.ok(Math.abs(top - prev) / Math.max(prev, 1) < 0.2, `the glint's brightest at ${(h / 1000).toFixed(1)} km: ${top.toFixed(0)} after ${prev.toFixed(0)}`); // (not through the cumulus 2 km up: its tops in view from over it, then over the eye)
     prev = top;
   }
 });

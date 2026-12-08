@@ -4,9 +4,12 @@
 // reach), fitted to the game:
 // - the coast stands at a fixed place on Damian's own ground (authored.js DAMIAN.coast), so the turquoise seen from
 //   orbit is the reef you fly down to, and it turns with the world;
-// - its local frame (meters east and north of that place, Codex's x and y) is the one the sea's waves are laid out in
-//   there (sea.js), so the coast changes the incoming swell (shoaling, refraction, breaking) rather than adding seas
-//   of its own;
+// - its local frame (meters east and north of that place) is the one the sea's waves are laid out in there (sea.js), so
+//   the coast changes the incoming swell (shoaling, refraction, breaking) rather than adding seas of its own;
+// - where Codex put each thing on the world: its preview's x ran west (coords() in its ocean.js: x along −basis[1],
+//   which is west on a world whose basis is (e1, axis × e1, axis)), so its floor, its sites and Blackwater are mirrored
+//   into this frame's east (x here is −x there, a heading θ there is π − θ here): Blackwater lies 4 km west of the reef's
+//   north, as in the preview;
 // - the floor's outer slope runs down to the plateau's own depth (sea.js reads the map's), not to Codex's 156 m, so the
 //   coast sits on the plateau without a ring of deep water round it;
 // - the preview's picking of a site from the page's address and its teleports are left behind (they were the
@@ -21,23 +24,25 @@ export const DAMIAN_COAST = {
   // (the patch the floor is drawn in: within `reach` the coast's own floor, blended out to the map's by `outer`)
   reach: 1600, outer: 3000,
   // the places Codex surveyed (m east and north of the coast's middle, and height over the sea), by their names there
+  // (its x mirrored: west there is −x here)
   sites: {
     reef: { x: 0, y: -150, h: 19, name: 'Tideglass reef' },
-    lagoon: { x: 75, y: 20, h: 13, name: 'Lanterntide lagoon' },
-    shelf: { x: -99, y: -47, h: 18, name: 'Saltfold shelf' },
-    reach: { x: 790, y: -690, h: 22, name: 'Windward Reach' },
-    storm: { x: 4000, y: 42000, h: 20, name: 'Blackwater squall' },
-    lookout: { x: 4000, y: 9500, h: 54, name: 'Clearwater approach' },
+    lagoon: { x: -75, y: 20, h: 13, name: 'Lanterntide lagoon' },
+    shelf: { x: 99, y: -47, h: 18, name: 'Saltfold shelf' },
+    reach: { x: -790, y: -690, h: 22, name: 'Windward Reach' },
+    storm: { x: -4000, y: 42000, h: 20, name: 'Blackwater squall' },
+    lookout: { x: -4000, y: 9500, h: 54, name: 'Clearwater approach' },
     orbit: { x: 0, y: 0, h: 800000, name: 'Orbital survey' },
   },
 };
 
 /**
- * Blackwater: the squall's middle (m east and north of the coast's) and the reach of its seas (the semi-axes of the
- * ellipse its swell fades out at, Codex's 35.2 × 29.6 km), its wind (m/s, the way it blows: radians from east), and
- * the fetch its own sea has had to build over (km).
+ * Blackwater: the squall's middle (m east and north of the coast's: 4 km west of the reef's north, 42 km out, where
+ * Codex put it) and the reach of its seas (the semi-axes of the ellipse its swell fades out at, Codex's 35.2 × 29.6 km),
+ * its wind (m/s, the way it blows: radians from east; Codex's −0.63 from its west, π + 0.63 here), its storm swell's
+ * three headings (Codex's mirrored the same way), and the fetch its own sea has had to build over (km).
  */
-export const BLACKWATER = { x: 4000, y: 42000, ax: 35200, ay: 29600, U: 28, dir: -0.63, fetchKm: 70, swellHs: 5, swellTp: 11, swellDirs: [-1.134, -1.759, -0.611] };
+export const BLACKWATER = { x: -4000, y: 42000, ax: 35200, ay: 29600, U: 28, dir: 0.63 - Math.PI, fetchKm: 70, swellHs: 5, swellTp: 11, swellDirs: [1.134 - Math.PI, 1.759 - Math.PI, 0.611 - Math.PI] };
 
 /** How much of Blackwater's sea is at a point of the coast's frame (0..1): Codex's elliptical smoothstep. */
 export function stormWeight(x, y) {
@@ -49,11 +54,12 @@ export function stormWeight(x, y) {
 
 /**
  * The coast's sea floor (m over the sea's level: negative under water) at (x, y) m east and north of its middle, the
- * plateau round it `plateau` m deep. Codex's floor: a lagoon 16 m deep, a reef ridge winding north and south along its
- * west side with islets standing up to a few meters out of the water where it's highest, a bar across the lagoon, a
- * ripple of sand along the ridge; its outer slope now running down to the plateau.
+ * plateau round it `plateau` m deep. Codex's floor (in its own x, west: −x here): a lagoon 16 m deep, a reef ridge
+ * winding north and south along its east side with islets standing up to a few meters out of the water where it's
+ * highest, a bar across the lagoon, a ripple of sand along the ridge; its outer slope now running down to the plateau.
  */
-export function coastBed(x, y, plateau = 156) {
+export function coastBed(xE, y, plateau = 156) {
+  const x = -xE; // (Codex's x: west)
   const ridge = (x + 112 - 19 * Math.sin(y * 0.016)) / 29;
   const drop = Math.max(0, plateau - 16);
   return -16 - drop * Math.min(1, (x * x + y * y) / 4e6) + 23 * Math.exp(-ridge * ridge - ((y - 85) / 156) ** 2)

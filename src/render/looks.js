@@ -1037,7 +1037,7 @@ function cometFace(P, s, x, y, z) {
 const nineSpots = (s) => nineCraters(s);
 export const LOOKS = {
   mavis: { palette: MAVIS_PAL, face: mavisFace, seed: 'body', glow: true, weather: MAVIS_WEATHER },
-  damian: { palette: DAMIAN_PAL, face: damianFace, seed: 'body', clouds: 'face', cloudK: 235, seaK: 1.25 },
+  damian: { palette: DAMIAN_PAL, face: damianFace, seed: 'body', clouds: 'face', cloudK: 235, seaK: 1.25, cumulus: 0.22 },
   // the Sun's worlds
   mercury: { palette: MERCURY_PAL, face: mercuryFace, craters: MERCURY_CRATERS },
   venus: { palette: VENUS_PAL, face: venusFace, clouds: 'face', cloudK: 255, cloudC: [238, 220, 172], air: 1, rim: [250, 226, 170], sky: [196, 150, 84] },

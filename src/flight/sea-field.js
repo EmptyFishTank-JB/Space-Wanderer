@@ -1,31 +1,33 @@
-// The sea near the eye, as the picture reads it: the waves of sea.js worked out once a frame on four square grids
-// round the point under the eye (a clipmap), each four times as coarse as the last: half-meter texels over 64 m, 2 m
-// over 256 m, 8 m over a kilometer, 32 m over 8 km. Each grid carries the trains long enough for it to show (a wave
-// needs a few texels; a shorter one fades out of a coarser grid, its slopes counted instead as the roughness the
-// grid can't show: sea-draw.js widens the glint by it), and holds the water's height, its slopes, the crests' downward
-// pull (where it passes 0.4 g a crest breaks) and, on the two finest, the foam: where crests have broken in the last few
-// seconds, fading as real foam does, worked out from the waves' own past (the same trains a moment ago), so a fresh
-// renderer at a given moment draws exactly what one that flew there does. The grids are laid out on the plane of the
-// anchor the eye is over (sea.js), each texel at a fixed place on the world (a grid steps two texels at a time as the
-// eye moves), so the waves don't swim. It's the same function the flight reads (seaSample), cached: a texel's height
-// is seaSample's there. Pure: no DOM.
-import { anchorsAt, anchorFor, planeXY, phaseNow, coastWavesOf, bedAt, openFactor, coxMunk, WATER, COAST_GRID, COAST_LAM, trainFade } from './sea.js';
+// The sea near the eye, as the picture reads it:
+// - the swell (sea.js's trains: long, few) worked out once a frame on two square grids round the point under the eye
+//   (a clipmap): 2 m texels over 256 m, 8 m over a kilometer (past them the trains themselves, sea-draw.js), holding the water's height, its slopes and the crests' downward pull; over
+//   Damian's reef the swell as the reef has turned, slowed and broken it (sea.js coastWavesOf), and inside Blackwater's
+//   reach its own storm swell; and for the march over the crests, the height of all of it but the wind's shortest
+//   waves (hm: the swell's and the long grid's of the wind's sea);
+// - the wind's sea (sea-fft.js: a spectrum's every wave by a Fourier transform, on two grids of its own that repeat
+//   across the plane) worked out once a frame too, read a pixel at a time at the pixel's own size (windAt, windH): the
+//   mip level whose texel the pixel spans, the slopes the pixel can't show counted as roughness (the glint's width), the
+//   foam where its crests fold;
+// both laid out on the plane of the anchor the eye is over (sea.js), each texel at a fixed place on the world (a grid
+// steps two texels at a time as the eye moves; the spectrum's grids are fixed to the plane outright), so the waves
+// don't swim. It's the same sea the flight reads (seaSample), cached. Pure: no DOM.
+import { anchorsAt, anchorFor, planeXY, phaseNow, coastWavesOf, bedAt, openFactor, coxMunk, COAST_GRID, COAST_LAM, trainFade, oceanOf } from './sea.js';
+import { BLACKWATER } from './coast.js';
 
 const TAU = Math.PI * 2;
-/** The grids: texel size (m) and texels along a side. */
-export const LEVELS = [{ s: 0.5, N: 128 }, { s: 2, N: 128 }, { s: 8, N: 128 }, { s: 32, N: 256 }];
-/** How far back the foam looks (s), and how it fades: e^(−age / foamTau). */
-const FOAM_AGO = [0, 0.5, 1, 2, 3.5];
+/** The swell's grids: texel size (m) and texels along a side. */
+export const LEVELS = [{ s: 2, N: 128 }, { s: 8, N: 128 }];
 /** How many of the coarse bed's nodes along a grid's side. */
 const BED_N = 33;
 
 const sm = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t * t * (3 - 2 * t));
+const clamp01 = (t) => (t <= 0 ? 0 : t >= 1 ? 1 : t);
 
 export class SeaField {
   constructor() {
     this.levels = LEVELS.map(({ s, N }, L) => ({
       L, s, N, x0: 0, y0: 0, h: new Float32Array(N * N), he: new Float32Array(N * N), hn: new Float32Array(N * N), brk: new Float32Array(N * N),
-      foam: L <= 1 ? new Float32Array((N / 2) * (N / 2)) : null, bed: new Float32Array(BED_N * BED_N), bedKey: '', kOpen: new Float32Array(BED_N * BED_N), shallow: false,
+      foam: null, hm: new Float32Array(N * N), bed: new Float32Array(BED_N * BED_N), bedKey: '', kOpen: new Float32Array(BED_N * BED_N), shallow: false,
       amax: 0, smax: 0, sig2Res: 0, sig2Un: 0, inCoast: false,
       bedD: 1, bedM0: 0, bedN0: 0, bedCache: null, bedCacheA: '', wStorm: null,
     }));
@@ -60,9 +62,187 @@ export class SeaField {
       this.levelWaves(body, A, Lv, mt, G);
       amaxAll = Math.max(amaxAll, Lv.amax); smaxAll = Math.max(smaxAll, Lv.smax);
     }
+    // the wind's seas over the grids: each anchor's there (and Blackwater's, where its reach is), its surface now
+    this.windSeas(body, A, mt);
+    for (const Lv of this.levels) this.marchHeights(Lv);
+    // (the march's: the highest and the steepest of the grids it steps over, the short waves' height on top)
+    let am = 0, sm2 = 0;
+    for (const Lv of this.levels) {
+      const M = Lv.hm, N = Lv.N, s = Lv.s;
+      for (let o = 0; o < M.length; o++) { const v = M[o] < 0 ? -M[o] : M[o]; if (v > am) am = v; }
+      for (let j = 1; j < N - 1; j++) for (let i = 1, o = j * N + 1; i < N - 1; i++, o++) { const gx = (M[o + 1] - M[o - 1]) / (2 * s), gy = (M[o + N] - M[o - N]) / (2 * s), q = gx * gx + gy * gy; if (q > sm2) sm2 = q; }
+    }
+    let aShort = 0;
+    for (const W of this.seas) { const c = W.O.cascades[1]; aShort += 4 * Math.sqrt(c.variance) * W.wMax; }
+    this.amaxM = am + aShort + 0.05; this.smaxM = Math.sqrt(sm2);
+    for (const W of this.seas) {
+      for (const c of W.O.cascades) {
+        const D = c.S.mips[0].d;
+        let a = 0, q = 0;
+        for (let o = 0; o < D.length; o += 5) { const v = D[o] < 0 ? -D[o] : D[o]; if (v > a) a = v; const sl = D[o + 1] * D[o + 1] + D[o + 2] * D[o + 2]; if (sl > q) q = sl; }
+        amaxAll += a * W.wMax; smaxAll += Math.sqrt(q) * W.wMax;
+      }
+    }
     this.amax = amaxAll; this.smax = smaxAll;
     this.ms = typeof performance !== 'undefined' ? +(performance.now() - t0).toFixed(2) : 0;
     return this;
+  }
+  /**
+   * The wind's seas over the coarsest grid: for each anchor there (one but in the bands where cells meet), its spectrum
+   * (sea.js oceanOf) turned to now, its weight at the grid's corners (between them, bilinear), and where a point of the
+   * eye's anchor's plane is on its own plane (near enough linear over the grid: at three corners); Blackwater's too
+   * where its reach comes onto the grid. Into this.seas: [{ O, storm, w00, w10, w01, w11, wMax, x0, y0, span, P0, ax,
+   * ay, bx, by, one, tail }].
+   */
+  windSeas(body, A0, mt) {
+    const Lv = this.levels[this.levels.length - 1], { s, N } = Lv, span = s * (N - 1), d = [0, 0, 0];
+    toBodyDir(A0, Lv.x0 + span / 2, Lv.y0 + span / 2, d);
+    const set = anchorsAt(body, d, []).map((o) => o.A);
+    const cw = [[Lv.x0, Lv.y0], [Lv.x0 + span, Lv.y0], [Lv.x0, Lv.y0 + span], [Lv.x0 + span, Lv.y0 + span]].map(([x, y]) => { toBodyDir(A0, x, y, d); const an = anchorsAt(body, d, []); return set.map((B) => { const f = an.find((o) => o.A === B); return f ? f.w : 0; }); });
+    this.seas = [];
+    set.forEach((B, bi) => {
+      const w = [cw[0][bi], cw[1][bi], cw[2][bi], cw[3][bi]];
+      if (Math.max(...w) < 1e-4) return;
+      const P0 = [0, 0], Pi = [0, 0], Pj = [0, 0];
+      toBodyDir(A0, Lv.x0, Lv.y0, d); planeXY(B, d, P0);
+      toBodyDir(A0, Lv.x0 + span, Lv.y0, d); planeXY(B, d, Pi);
+      toBodyDir(A0, Lv.x0, Lv.y0 + span, d); planeXY(B, d, Pj);
+      // (a meter east and north on the eye's anchor's plane, on B's: its slopes come back through this)
+      const ax = (Pi[0] - P0[0]) / span, ay = (Pi[1] - P0[1]) / span, bx = (Pj[0] - P0[0]) / span, by = (Pj[1] - P0[1]) / span;
+      const one = set.length === 1 && B === A0;
+      const base = { w00: w[0], w10: w[1], w01: w[2], w11: w[3], wMax: Math.max(...w), x0: Lv.x0, y0: Lv.y0, span, P0, ax, ay, bx, by, one };
+      const O = oceanOf(B);
+      for (const c of O.cascades) c.surface(mt, O.foamK);
+      this.seas.push({ ...base, O, storm: false, tail: Math.max(0, coxMunk(B.st.U) - O.sig2) });
+      if (B.stormSea) {
+        // (Blackwater's reach on the grid, on B's own plane)
+        let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
+        for (const [px, py] of [P0, Pi, Pj, [Pi[0] + Pj[0] - P0[0], Pi[1] + Pj[1] - P0[1]]]) { x0 = Math.min(x0, px); x1 = Math.max(x1, px); y0 = Math.min(y0, py); y1 = Math.max(y1, py); }
+        if (!(x1 < BLACKWATER.x - BLACKWATER.ax || x0 > BLACKWATER.x + BLACKWATER.ax || y1 < BLACKWATER.y - BLACKWATER.ay || y0 > BLACKWATER.y + BLACKWATER.ay)) {
+          const S = oceanOf(B, true);
+          for (const c of S.cascades) c.surface(mt, S.foamK);
+          this.seas.push({ ...base, O: S, storm: true, tail: Math.max(0, coxMunk(BLACKWATER.U) - S.sig2) });
+        }
+      }
+    });
+  }
+  /**
+   * The wind's sea at (x, y) of the eye's anchor's plane, read at a pixel's size (foot, m) and cut by k (the depth's,
+   * openFactor's): added into acc [h, he, hn, foam (the most of any sea's), the slope variance the pixel can't show
+   * (the mips' hidden spread and the spectrum's waves shorter than its grids hold, Cox and Munk's total less what the
+   * spectrum carries), the seas' weight]. Each grid at the mip level whose texel the pixel spans, blended with the next
+   * (so a pixel's detail never steps as it moves).
+   */
+  windAt(x, y, foot, k, acc) {
+    for (let e = 0; e < this.seas.length; e++) {
+      const W = this.seas[e];
+      let xb = x, yb = y, w = 1;
+      if (!W.one) {
+        const u = clamp01((x - W.x0) / W.span), v = clamp01((y - W.y0) / W.span);
+        w = (W.w00 * (1 - u) + W.w10 * u) * (1 - v) + (W.w01 * (1 - u) + W.w11 * u) * v;
+        const dx = x - W.x0, dy = y - W.y0;
+        xb = W.P0[0] + W.ax * dx + W.bx * dy; yb = W.P0[1] + W.ay * dx + W.by * dy;
+      }
+      if (W.storm) w *= stormW(xb, yb);
+      w *= k;
+      if (w <= 1e-4) continue;
+      let h = 0, sx = 0, sy = 0, f = 0, vv = 0;
+      const C = W.O.cascades;
+      for (let ci = 0; ci < C.length; ci++) {
+        const c = C[ci], mips = c.S.mips, nm = mips.length - 1;
+        let lod = foot > c.texel ? Math.log2(foot / c.texel) : 0;
+        if (lod >= nm - 1) { const T = mips[nm].d; vv += T[3] + T[1] * T[1] + T[2] * T[2]; f += T[4]; continue; } // (all of it under the pixel: its spread only)
+        const m0 = lod | 0, fr = lod - m0;
+        for (let q = 0; q < 2; q++) {
+          const wq = q ? fr : 1 - fr;
+          if (wq < 0.004) continue;
+          const M = mips[m0 + q > nm ? nm : m0 + q], n = M.n, msk = n - 1;
+          // (a mip's texel (i, j) the average of its children's: its middle half a child in from theirs)
+          const off = 0.5 - 0.5 / (c.N / n), fx = xb / M.texel - off, fy = yb / M.texel - off;
+          const ix = Math.floor(fx), iy = Math.floor(fy), a = fx - ix, b = fy - iy;
+          const r0 = (iy & msk) * n, r1 = ((iy + 1) & msk) * n, c0 = ix & msk, c1 = (ix + 1) & msk;
+          const w00 = (1 - a) * (1 - b) * wq, w10 = a * (1 - b) * wq, w01 = (1 - a) * b * wq, w11 = a * b * wq;
+          const D = M.d, o00 = (r0 + c0) * 5, o10 = (r0 + c1) * 5, o01 = (r1 + c0) * 5, o11 = (r1 + c1) * 5;
+          h += D[o00] * w00 + D[o10] * w10 + D[o01] * w01 + D[o11] * w11;
+          sx += D[o00 + 1] * w00 + D[o10 + 1] * w10 + D[o01 + 1] * w01 + D[o11 + 1] * w11;
+          sy += D[o00 + 2] * w00 + D[o10 + 2] * w10 + D[o01 + 2] * w01 + D[o11 + 2] * w11;
+          vv += D[o00 + 3] * w00 + D[o10 + 3] * w10 + D[o01 + 3] * w01 + D[o11 + 3] * w11;
+          f += D[o00 + 4] * w00 + D[o10 + 4] * w10 + D[o01 + 4] * w01 + D[o11 + 4] * w11;
+        }
+      }
+      // (the slopes back on the eye's anchor's plane)
+      if (!W.one) { const ex = W.ax * sx + W.ay * sy, ny = W.bx * sx + W.by * sy; sx = ex; sy = ny; }
+      acc[0] += w * h; acc[1] += w * sx; acc[2] += w * sy;
+      if (w * f > acc[3]) acc[3] = w * f;
+      acc[4] += w * w * (vv + W.tail);
+      acc[5] += w;
+    }
+    return acc;
+  }
+  /**
+   * A grid's heights for the march (hm): the swell's, and the wind's sea's long grid's at the mip level of the grid's
+   * texel, cut by the depth (windH, its short grid's waves left to the march's nearest steps, windA).
+   */
+  marchHeights(Lv) {
+    const { s, N } = Lv, H = Lv.h, M = Lv.hm, W = this.seas[0];
+    if (this.seas.length === 1 && W.one) {
+      // (the usual case, one sea: its long grid at the mip level nearest the grid's texel, bilinear, cut by the depth)
+      const c = W.O.cascades[0], mips = c.S.mips, m = Math.min(mips.length - 1, s > c.texel * 1.41 ? Math.round(Math.log2(s / c.texel)) : 0), Mm = mips[m];
+      const n = Mm.n, msk = n - 1, off = 0.5 - 0.5 / (c.N / n), R = Mm.h;
+      for (let j = 0, o = 0; j < N; j++) {
+        const fy = (Lv.y0 + j * s) / Mm.texel - off, iy = Math.floor(fy), b = fy - iy, r0 = (iy & msk) * n, r1 = ((iy + 1) & msk) * n;
+        for (let i = 0; i < N; i++, o++) {
+          const fx = (Lv.x0 + i * s) / Mm.texel - off, ix = Math.floor(fx), a = fx - ix, c0 = ix & msk, c1 = (ix + 1) & msk;
+          M[o] = (R[r0 + c0] * (1 - a) + R[r0 + c1] * a) * (1 - b) + (R[r1 + c0] * (1 - a) + R[r1 + c1] * a) * b;
+        }
+      }
+      if (Lv.shallow) {
+        // (the depth's cut, from the grid's floor nodes)
+        const K = Lv.kOpen, f = s / Lv.bedD, ox = Lv.x0 / Lv.bedD - Lv.bedM0, oy = Lv.y0 / Lv.bedD - Lv.bedN0;
+        for (let j = 0, o = 0; j < N; j++) {
+          const fy = oy + j * f, j0 = Math.max(0, Math.min(BED_N - 2, fy | 0)), b = Math.max(0, Math.min(1, fy - j0));
+          for (let i = 0; i < N; i++, o++) {
+            const fx = ox + i * f, i0 = Math.max(0, Math.min(BED_N - 2, fx | 0)), a = Math.max(0, Math.min(1, fx - i0)), q = j0 * BED_N + i0;
+            M[o] *= (K[q] * (1 - a) + K[q + 1] * a) * (1 - b) + (K[q + BED_N] * (1 - a) + K[q + BED_N + 1] * a) * b;
+          }
+        }
+      }
+      for (let o = 0; o < M.length; o++) M[o] += H[o];
+      return;
+    }
+    for (let j = 0, o = 0; j < N; j++) {
+      const y = Lv.y0 + j * s;
+      for (let i = 0; i < N; i++, o++) { const x = Lv.x0 + i * s; M[o] = H[o] + this.windH(x, y, s, Lv.shallow ? this.kOpenAt(Lv, x, y) : 1, 0, 1); }
+    }
+  }
+  /** The wind's sea's short grid's height alone at (x, y), at the mip level whose texel a pixel of foot m spans. */
+  windA(x, y, foot, k) { return this.windH(x, y, foot, k, 1, 2); }
+  /** The wind's sea's height alone at (x, y), for the march: each grid (c0 to c1) at the one mip level whose texel the pixel spans. */
+  windH(x, y, foot, k, c0 = 0, c1 = 2) {
+    let out = 0;
+    for (let e = 0; e < this.seas.length; e++) {
+      const W = this.seas[e];
+      let xb = x, yb = y, w = k;
+      if (!W.one) {
+        const u = clamp01((x - W.x0) / W.span), v = clamp01((y - W.y0) / W.span);
+        w *= (W.w00 * (1 - u) + W.w10 * u) * (1 - v) + (W.w01 * (1 - u) + W.w11 * u) * v;
+        const dx = x - W.x0, dy = y - W.y0;
+        xb = W.P0[0] + W.ax * dx + W.bx * dy; yb = W.P0[1] + W.ay * dx + W.by * dy;
+      }
+      if (W.storm) w *= stormW(xb, yb);
+      if (w <= 1e-4) continue;
+      const C = W.O.cascades;
+      for (let ci = c0; ci < c1; ci++) {
+        const c = C[ci], mips = c.S.mips, nm = mips.length - 1;
+        let m = foot > c.texel * 1.41 ? Math.round(Math.log2(foot / c.texel)) : 0;
+        if (m > nm) m = nm;
+        const M = mips[m], n = M.n, msk = n - 1, off = 0.5 - 0.5 / (c.N / n), fx = xb / M.texel - off, fy = yb / M.texel - off;
+        const ix = Math.floor(fx), iy = Math.floor(fy), a = fx - ix, b = fy - iy;
+        const r0 = (iy & msk) * n, r1 = ((iy + 1) & msk) * n, c0 = ix & msk, c1 = (ix + 1) & msk, H = M.h;
+        out += w * ((H[r0 + c0] * (1 - a) + H[r0 + c1] * a) * (1 - b) + (H[r1 + c0] * (1 - a) + H[r1 + c1] * a) * b);
+      }
+    }
+    return out;
   }
   /**
    * A grid's coarse sea floor (m) and the open sea's depth factor there (openFactor): on nodes fixed to the plane, 32
@@ -90,8 +270,12 @@ export class SeaField {
       if (Lv.kOpen[o] !== 1) shallow = true;
     }
     Lv.shallow = shallow;
+    // (deep everywhere on it: no floor a pixel could see)
+    let deep = true;
+    for (let o = 0; o < Lv.bed.length; o++) if (Lv.bed[o] > -90) { deep = false; break; }
     const G = A.coast ? coastWavesOf(body, A) : null, span = Lv.s * (Lv.N - 1);
     Lv.inCoast = !!G && Lv.x0 < G.x0 + G.s * (G.n - 1) && Lv.x0 + span > G.x0 && Lv.y0 < G.x0 + G.s * (G.n - 1) && Lv.y0 + span > G.x0;
+    Lv.deep = deep && !Lv.inCoast;
   }
   /** A grid's floor at (x, y) of its plane (m), from its coarse nodes. */
   bedAtXY(Lv, x, y) {
@@ -165,8 +349,8 @@ export class SeaField {
     }
     Lv.amax = amax + 0.05; Lv.smax = Math.sqrt(smax);
     Lv.sig2Res = sig2;
-    Lv.sig2Un = Math.max(0.002, this.sig2CM - sig2);
-    if (Lv.foam) this.foamOf(body, A0, Lv, mt, G, set);
+    // (what the swell leaves unseen at this grid's size: the wind's sea counts its own, windAt)
+    Lv.sig2Un = 0;
   }
   /**
    * The trains summed apart (aH, aE, aN, aB) added into the grid's (tH, tE, tN, tB), each texel's cut by the depth there
@@ -191,7 +375,7 @@ export class SeaField {
     const { N } = Lv, span = N - 1;
     let x0 = Infinity, x1 = -Infinity, y0 = Infinity, y1 = -Infinity;
     for (const [i, j] of [[0, 0], [span, 0], [0, span], [span, span]]) { const x = P0[0] + bi_[0] * i + bj_[0] * j, y = P0[1] + bi_[1] * i + bj_[1] * j; x0 = Math.min(x0, x); x1 = Math.max(x1, x); y0 = Math.min(y0, y); y1 = Math.max(y1, y); }
-    if (x1 < 4000 - 35200 || x0 > 4000 + 35200 || y1 < 42000 - 29600 || y0 > 42000 + 29600) return null;
+    if (x1 < BLACKWATER.x - BLACKWATER.ax || x0 > BLACKWATER.x + BLACKWATER.ax || y1 < BLACKWATER.y - BLACKWATER.ay || y0 > BLACKWATER.y + BLACKWATER.ay) return null;
     if (!Lv.wStorm || Lv.wStorm.length !== N * N) { Lv.wStorm = new Float32Array(N * N); Lv.wStorm.rows = new Uint8Array(N); }
     const W = Lv.wStorm, rows = W.rows;
     let any = false;
@@ -289,52 +473,6 @@ export class SeaField {
       }
     }
   }
-  /**
-   * The foam on a fine grid (every other texel): the most a crest's pull has passed 0.4 g there over the last few
-   * seconds, each moment's faded by how long ago it was (e^(−age/3 s)), from the same trains at those moments. A crest
-   * that broke leaves its foam where it broke as the wave runs on.
-   */
-  foamOf(body, A0, Lv, mt, G, set) {
-    const { s, N } = Lv, M = N / 2, F = Lv.foam, nAgo = FOAM_AGO.length;
-    const acc = this.foamAcc && this.foamAcc.length >= M * M * nAgo ? this.foamAcc : (this.foamAcc = new Float32Array(128 * 128 * nAgo));
-    acc.fill(0, 0, M * M * nAgo);
-    const B = set[0], d = [0, 0, 0], P0 = [0, 0], Pi = [0, 0], Pj = [0, 0], span = s * (N - 1);
-    toBodyDir(A0, Lv.x0, Lv.y0, d); planeXY(B, d, P0);
-    toBodyDir(A0, Lv.x0 + span, Lv.y0, d); planeXY(B, d, Pi);
-    toBodyDir(A0, Lv.x0, Lv.y0 + span, d); planeXY(B, d, Pj);
-    const step = 2 * s, bi_ = [((Pi[0] - P0[0]) / (N - 1)) * 2, ((Pi[1] - P0[1]) / (N - 1)) * 2], bj_ = [((Pj[0] - P0[0]) / (N - 1)) * 2, ((Pj[1] - P0[1]) / (N - 1)) * 2];
-    const { sA, cA, sB, cB } = this.tmp, cm = new Float64Array(nAgo), sm2 = new Float64Array(nAgo);
-    const trains = B.storm ? B.trains.concat(B.storm) : B.trains;
-    for (const t of trains) {
-      const fade = trainFade(t.lam / s);
-      if (fade <= 0) continue;
-      const aq = t.a * fade * t.q;
-      const alpha = t.kx * P0[0] + t.ky * P0[1] + phaseNow(t, mt), beta = t.kx * bi_[0] + t.ky * bi_[1], gamma = t.kx * bj_[0] + t.ky * bj_[1];
-      for (let i = 0; i < M; i++) { const p = beta * i; sA[i] = Math.sin(p); cA[i] = Math.cos(p); }
-      for (let j = 0; j < M; j++) { const p = alpha + gamma * j; sB[j] = Math.sin(p); cB[j] = Math.cos(p); }
-      for (let m = 0; m < nAgo; m++) { cm[m] = Math.cos(t.omega * FOAM_AGO[m]); sm2[m] = Math.sin(t.omega * FOAM_AGO[m]); }
-      const storm = t.group === 'storm' || (B.storm && B.storm.includes(t));
-      for (let j = 0; j < M; j++) {
-        const sb = sB[j], cb = cB[j], xj = P0[0] + bj_[0] * j, yj = P0[1] + bj_[1] * j;
-        for (let i = 0; i < M; i++) {
-          let w = aq;
-          if (storm) { w *= stormW(xj + bi_[0] * i, yj + bi_[1] * i); if (w <= 0) continue; }
-          const sn = sA[i] * cb + cA[i] * sb, cs = cA[i] * cb - sA[i] * sb, o = (j * M + i) * nAgo;
-          // (a moment ago the phase was ω·age further on: sin(p + ω age))
-          for (let m = 0; m < nAgo; m++) acc[o + m] += w * (sn * cm[m] + cs * sm2[m]);
-        }
-      }
-    }
-    // (on the reef the waves are the coast's: the swell's height there against the open sea's scales the pull)
-    const T0 = G ? G.C[0] : null;
-    for (let j = 0, o = 0; j < M; j++) for (let i = 0; i < M; i++, o++) {
-      let k = 1;
-      if (T0) { const x = Lv.x0 + i * step, y = Lv.y0 + j * step; if (this.inGrid(G, x, y)) { const q = Math.round((y - G.x0) / G.s) * G.n + Math.round((x - G.x0) / G.s); k = Math.hypot(G.C[0][q], G.S[0][q]) / 8192; } }
-      let f = 0;
-      for (let m = 0; m < nAgo; m++) { const v = (acc[o * nAgo + m] * k - WATER.breakB) / 0.25; if (v > 0) { const e = Math.min(1, v) * Math.exp(-FOAM_AGO[m] / WATER.foamTau); if (e > f) f = e; } }
-      F[o] = f;
-    }
-  }
   /** The grid that holds a point (x, y on the anchor's plane) at a footprint (m): the finest whose texel is at least half of it; -1 for none. */
   levelFor(foot, x, y) {
     for (let L = 0; L < this.levels.length; L++) {
@@ -345,15 +483,22 @@ export class SeaField {
     }
     return -1;
   }
-  /** A grid's height at (x, y) (bilinear). */
+  /** The sea's height at (x, y) as a grid has it (bilinear), the wind's sea at its finest added (cut by the depth there). */
   hAt(L, x, y) {
     const Lv = this.levels[L], N = Lv.N, fx = (x - Lv.x0) / Lv.s, fy = (y - Lv.y0) / Lv.s, i = fx | 0, j = fy | 0, a = fx - i, b = fy - j, o = j * N + i, h = Lv.h;
-    return (h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + N] * (1 - a) + h[o + N + 1] * a) * b;
+    return (h[o] * (1 - a) + h[o + 1] * a) * (1 - b) + (h[o + N] * (1 - a) + h[o + N + 1] * a) * b + this.windH(x, y, 0, this.kOpenAt(Lv, x, y));
+  }
+  /** The depth's cut on the wind's sea at (x, y) (openFactor's: 1 over water 15 m deep or more), from a grid's floor. */
+  kOpenAt(Lv, x, y) {
+    if (!Lv.shallow) return 1;
+    const fx = x / Lv.bedD - Lv.bedM0, fy = y / Lv.bedD - Lv.bedN0, i = Math.max(0, Math.min(BED_N - 2, fx | 0)), j = Math.max(0, Math.min(BED_N - 2, fy | 0));
+    const a = Math.max(0, Math.min(1, fx - i)), b = Math.max(0, Math.min(1, fy - j)), K = Lv.kOpen, o = j * BED_N + i;
+    return (K[o] * (1 - a) + K[o + 1] * a) * (1 - b) + (K[o + BED_N] * (1 - a) + K[o + BED_N + 1] * a) * b;
   }
 }
 /** Blackwater's weight at a point of the coast's frame (coast.js stormWeight, inlined for the grids' loops). */
 function stormW(x, y) {
-  const u = (x - 4000) / 35200, v = (y - 42000) / 29600, r = Math.sqrt(u * u + v * v);
+  const u = (x - BLACKWATER.x) / BLACKWATER.ax, v = (y - BLACKWATER.y) / BLACKWATER.ay, r = Math.sqrt(u * u + v * v);
   if (r >= 1) return 0;
   const k = 1 - r;
   return k * k * (3 - 2 * k);

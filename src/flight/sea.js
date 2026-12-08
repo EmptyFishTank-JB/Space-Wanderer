@@ -5,8 +5,9 @@
 //   pull (Damian 1020's 8.74 m/s², so its seas run taller and slower than Earth's for the same wind) and the depth
 //   of the water under it;
 // - the sea a swell from distant weather (three long trains close in length, so they beat into sets) and a sea raised
-//   by the wind where you are (six trains sampled from a JONSWAP spectrum, sized by the wind's speed and the fetch it
-//   has blown over: fully developed out on the open ocean, short and low on a lake), with three short trains on top;
+//   by the wind where you are: a JONSWAP spectrum sized by the wind's speed and the fetch it has blown over (fully
+//   developed out on the open ocean, short and low on a lake), every wave of it at once by a Fourier transform
+//   (sea-fft.js: two grids of 128 × 128 wave numbers, the crests sharpened by the chop, the foam where they fold);
 // - the winds by latitude: the trades, the westerlies, the calms between (each world's own strength: its look's
 //   seaK), stronger under Damian's storm spirals;
 // - on Damian's surveyed coast (coast.js), the swell slowing, shortening and steepening over the reef as the water
@@ -18,7 +19,9 @@
 // each one's sea fades into the next over a band (their weights' squares summing to one, so the sea's height holds
 // steady across it); the coast is its cell's anchor, moved to it.
 // Where this approximates (said where it's done):
-// - the trains add linearly: no sharpened crests (the FFT stage's chop will add them);
+// - the swell's trains add linearly (no chop: a long swell's crests are round); the wind's sea is sharpened by its chop;
+// - the wind's sea feels the depth only as a cut (shoaling by the swell's peak, never taller than the water holds),
+//   not as the reef's refraction (that's the swell's);
 // - refraction is the phase lost along each train's own way over the bed, not rays: no caustics behind the reef;
 // - off the coast, the depth only weakens or caps the waves (shallows on Earth's shores); their lengths stay deep
 //   water's, Damian's broad drowned plateaus (20 m and deeper) taken as deep for the waves;
@@ -29,9 +32,10 @@ import { bodyTexture, TEX_W, TEX_H } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { hash, noise3 } from '../render/gfx.js';
 import { hasCoast, coastFrame, coastBedXY, coastPlateau, damianDepthM, stormWeight, BLACKWATER, DAMIAN_COAST } from './coast.js';
+import { makeOcean, sampleWaves, PHYS_K } from './sea-fft.js';
 
 /** The wave field's shape, as a number: raised when the sea's waves change, so a tool or a note can tell. */
-export const SEA_REV = 1;
+export const SEA_REV = 2;
 const TAU = Math.PI * 2;
 
 /**
@@ -252,19 +256,20 @@ function erfc(x) { const t = 1 / (1 + 0.5 * Math.abs(x)), y = t * Math.exp(-x * 
  * shorter again, each half the last, steep enough (with the rest) that the share of the sea with a crest's pull past
  * 0.4 g is Monahan's whitecap cover for the wind: the breaking the eye sees is the breaking the wind makes.
  */
-export function makeTrains(st, g, seed = 0) {
-  const out = [];
+export function makeTrains(st, g, seed = 0, groups = null) {
+  const out = [], want = (q) => !groups || groups.includes(q);
   const add = (lam, dir, a, group) => {
     const k = TAU / lam, omega = Math.sqrt(g * k);
     a = Math.min(a, 0.3 / k); // (never steeper than a wave can stand: ak ≤ 0.44, kept well inside it)
     out.push({ lam, k, dir, kx: k * Math.cos(dir), ky: k * Math.sin(dir), omega, a, phi: hash(seed, out.length, 977) * TAU, q: (omega * omega) / g, group });
   };
   // the swell
-  if (st.swell.Hs > 0.01) {
+  if (st.swell.Hs > 0.01 && want('swell')) {
     const lp = (g * st.swell.Tp * st.swell.Tp) / TAU, tot = SWELL_RATIO.reduce((s, r) => s + r[2] * r[2], 0), m0 = (st.swell.Hs / 4) ** 2;
     for (const [lr, turn, share] of SWELL_RATIO) add(lp * lr, st.swell.dir + turn, Math.sqrt((2 * m0 * share * share) / tot), 'swell');
   }
   // the wind sea
+  if (!want('wind')) return out;
   const fp = 1 / st.wind.Tp, E = WIND_F.map((r, i) => {
     const f = r * fp, lo = i ? Math.sqrt(WIND_F[i - 1] * r) * fp : f * 0.92, hi = i < WIND_F.length - 1 ? Math.sqrt(WIND_F[i + 1] * r) * fp : f * 1.2;
     return jonswap(f, fp) * (hi - lo) * Math.cos(WIND_TURN[i]) ** 2;
@@ -281,7 +286,7 @@ export function makeTrains(st, g, seed = 0) {
   // so few trains that isn't the normal distribution a whole spectrum's would be (it has a far shorter tail), so their
   // steepness is found by trying it: the share of a field of random phases that breaks, Monahan's for the wind
   const shorts = [[0.5, -0.35], [0.25, 0.52], [0.125, 0]].map(([r, turn]) => [lamMin * r, turn]).filter(([lam]) => lam >= 1.5);
-  if (shorts.length) {
+  if (shorts.length && want('short')) {
     const ak = shortSteepness(out.map((t) => t.a * t.q), shorts.length, st.whitecap);
     for (const [lam, turn] of shorts) add(lam, st.dir + turn, ak / (TAU / lam), 'short');
   }
@@ -347,18 +352,22 @@ function anchorOf(body, F, ci, cj) {
   e = [e[0] / el, e[1] / el, e[2] / el];
   const n = [n0[1] * e[2] - n0[2] * e[1], n0[2] * e[0] - n0[0] * e[2], n0[0] * e[1] - n0[1] * e[0]];
   const g = body.g || 9.81, st = seaState(body, n0), seed = (body.seed || 1) * 7 + F * 100003 + ci * 1009 + cj;
-  const trains = makeTrains(st, g, seed);
-  let storm = null;
+  // the swell as trains; the wind's sea as a spectrum (oceanOf, made when it's first asked for)
+  const trains = makeTrains(st, g, seed, ['swell']);
+  let storm = null, stormSea = null;
   if (coast) {
-    // Blackwater: its own swell (Codex's three crossing headings) and the sea its 28 m/s wind raises over its fetch
-    const bw = { U: BLACKWATER.U, dir: BLACKWATER.dir, whitecap: whitecapCover(BLACKWATER.U), wind: { ...windSea(BLACKWATER.U, BLACKWATER.fetchKm, g), dir: BLACKWATER.dir }, swell: { Hs: 0, Tp: 1, dir: 0 } };
-    storm = makeTrains(bw, g, seed + 55).filter((t) => t.group === 'wind');
+    // Blackwater: its own swell (Codex's three crossing headings) as trains, and the sea its 28 m/s wind raises over its
+    // fetch as a spectrum of its own
+    storm = [];
     const lp = (g * BLACKWATER.swellTp ** 2) / TAU, m0 = (BLACKWATER.swellHs / 4) ** 2;
     BLACKWATER.swellDirs.forEach((d, i) => { const lam = lp * [1.17, 1, 0.85][i], k = TAU / lam, om = Math.sqrt(g * k), a = Math.sqrt((2 * m0) / 3); storm.push({ lam, k, dir: d, kx: k * Math.cos(d), ky: k * Math.sin(d), omega: om, a, phi: hash(seed, 90 + i, 977) * TAU, q: (om * om) / g, group: 'storm' }); });
-    st.storm = { Hs: hsOf(storm), U: BLACKWATER.U };
+    stormSea = { U: BLACKWATER.U, wind: { ...windSea(BLACKWATER.U, BLACKWATER.fetchKm, g), dir: BLACKWATER.dir } };
+    st.storm = { Hs: Math.hypot(hsOf(storm), stormSea.wind.Hs), U: BLACKWATER.U };
   }
+  // (the depth the wind's waves run in: the plateau's round the coast, the open sea's elsewhere)
+  const depth = coast ? coastPlateau(body) : Math.max(20, -bedAt(body, n0));
   const sig2Trains = trains.reduce((s, t) => s + (t.a * t.k) ** 2 / 2, 0);
-  A = { key, F, ci, cj, n0, e, n, Rm: body.R * 1000, st, trains, storm, coast, sig2Trains, amax: trains.reduce((s, t) => s + t.a, 0) };
+  A = { key, F, ci, cj, n0, e, n, Rm: body.R * 1000, st, trains, storm, stormSea, coast, depth, seed, g, sig2Trains, amax: trains.reduce((s, t) => s + t.a, 0) + 2 * st.wind.Hs, ocean: null, stormOcean: null };
   if (anchorCache.size > 256) anchorCache.delete(anchorCache.keys().next().value);
   anchorCache.set(key, A);
   return A;
@@ -400,6 +409,19 @@ export function anchorsAt(body, nB, out = []) {
   out.sort((p, q) => q.w - p.w);
   return out;
 }
+/**
+ * An anchor's wind sea as a spectrum (sea-fft.js makeOcean: its sea state's wind sea, the wind's whitecap cover), made
+ * once; storm: Blackwater's instead (the coast's anchor only).
+ */
+export function oceanOf(A, storm = false) {
+  if (storm) {
+    if (!A.stormSea) return null;
+    return (A.stormOcean ??= makeOcean(A.stormSea.wind, A.stormSea.U, A.g, Math.max(20, A.depth), A.seed + 55, whitecapCover(A.stormSea.U)));
+  }
+  return (A.ocean ??= makeOcean(A.st.wind, A.st.U, A.g, A.depth, A.seed, A.st.whitecap));
+}
+/** An anchor's whole sea's significant height (m): its swell's and its wind sea's together. */
+export const anchorHs = (A) => Math.hypot(hsOf(A.trains), A.st.wind.Hs);
 /** The anchor a direction mostly belongs to (the frame the picture lays its waves out in there). */
 export const anchorFor = (body, nB) => { const c = cellOf(body, nB); return anchorOf(body, c.F, c.i, c.j); };
 /** A body-fixed direction's place on an anchor's plane (m east and north of its middle): into out. */
@@ -479,7 +501,7 @@ export function coastWavesOf(body, A) {
   const { s, n } = COAST_GRID, x0 = -((n - 1) / 2) * s, g = body.g || 9.81, plateau = coastPlateau(body), N = n * n;
   const bed = new Float32Array(N);
   for (let j = 0; j < n; j++) for (let i = 0; i < n; i++) bed[j * n + i] = coastBedXY(x0 + i * s, x0 + j * s, plateau);
-  const Hs0 = hsOf(A.trains), edge = 300, half = ((n - 1) / 2) * s;
+  const Hs0 = anchorHs(A), edge = 300, half = ((n - 1) / 2) * s;
   const C = [], S = [], K = [], surf = new Uint8Array(N);
   const phase = new Float64Array(N), keep = new Float64Array(N);
   for (const t of A.trains) {
@@ -540,7 +562,7 @@ export function phaseNow(t, mt) {
  */
 export function seaSample(body, nB, mt, out = {}) {
   const anchors = anchorsAt(body, nB, AN), bed = bedAt(body, nB), depth = Math.max(0, -bed);
-  let h = 0, he = 0, hn = 0, brk = 0, surf = 0;
+  let h = 0, he = 0, hn = 0, brk = 0, surf = 0, J = 1;
   for (const { A, w } of anchors) {
     planeXY(A, nB, XY);
     const x = XY[0], y = XY[1], G = A.coast ? coastWavesOf(body, A) : null;
@@ -561,17 +583,33 @@ export function seaSample(body, nB, mt, out = {}) {
       const sn = Math.sin(p), cs = Math.cos(p);
       h += amp * sn; he += amp * t.kx * kf * cs; hn += amp * t.ky * kf * cs; brk += amp * t.q * kf * sn;
     });
+    // the wind's sea: the spectrum's biggest waves (as the picture's grids have them), cut by the depth
+    if (lin > 0) {
+      const O = oceanOf(A);
+      for (let c = 0; c < O.cascades.length; c++) {
+        sampleWaves(O.cascades[c].topWaves(PHYS_K[c]), x, y, mt, FW);
+        h += w * lin * FW[0]; he += w * lin * FW[1]; hn += w * lin * FW[2]; if (FW[3] < J) J = FW[3];
+      }
+    }
     if (A.storm) {
       const sw = stormWeight(x, y);
-      if (sw > 0) for (const t of A.storm) {
-        const p = t.kx * x + t.ky * y + phaseNow(t, mt), amp = t.a * w * sw * lin, sn = Math.sin(p), cs = Math.cos(p);
-        h += amp * sn; he += amp * t.kx * cs; hn += amp * t.ky * cs; brk += amp * t.q * sn;
+      if (sw > 0) {
+        for (const t of A.storm) {
+          const p = t.kx * x + t.ky * y + phaseNow(t, mt), amp = t.a * w * sw * lin, sn = Math.sin(p), cs = Math.cos(p);
+          h += amp * sn; he += amp * t.kx * cs; hn += amp * t.ky * cs; brk += amp * t.q * sn;
+        }
+        const O = oceanOf(A, true);
+        for (let c = 0; c < O.cascades.length; c++) {
+          sampleWaves(O.cascades[c].topWaves(PHYS_K[c]), x, y, mt, FW);
+          h += w * sw * lin * FW[0]; he += w * sw * lin * FW[1]; hn += w * sw * lin * FW[2];
+        }
       }
     }
   }
-  out.h = h; out.he = he; out.hn = hn; out.brk = brk; out.surf = surf; out.depth = depth; out.bed = bed;
+  out.h = h; out.he = he; out.hn = hn; out.brk = brk; out.surf = surf; out.depth = depth; out.bed = bed; out.J = J;
   return out;
 }
+const FW = [0, 0, 0, 1];
 /**
  * Off the coast's grid: how the open sea's trains stand in water depth m deep (one factor for them all): shoaling by
  * the swell's peak, the sea cut to what the depth can hold (0.55 of it for the significant height: about 0.78 for the
@@ -580,7 +618,7 @@ export function seaSample(body, nB, mt, out = {}) {
 export function openFactor(body, A, depth) {
   if (depth >= 15) return 1;
   if (depth <= 0.05) return 0;
-  const t = A.trains[0], g = body.g || 9.81, Ks = t ? shoaling(t.omega, depth, g) : 1, Hs = hsOf(A.trains) * Ks;
+  const t = A.trains[0], g = body.g || 9.81, Ks = t ? shoaling(t.omega, depth, g) : 1, Hs = anchorHs(A) * Ks;
   return Ks * Math.min(1, (0.55 * depth) / Math.max(1e-3, Hs));
 }
 const bil16 = (G, o, n, a, b) => (G[o] * (1 - a) + G[o + 1] * a) * (1 - b) + (G[o + n] * (1 - a) + G[o + n + 1] * a) * b;

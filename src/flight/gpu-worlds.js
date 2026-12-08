@@ -50,6 +50,7 @@ export const worthSending = (run, cost = COST.always) => cost.fixed + cost.perPx
  */
 export function canDraw(S, view) {
   if (!S || S.kind !== 'disc' || S.meshed || S.ringsOnly || S.ring || S.flow) return false;
+  if (S.seaS) return false; // (a world with seas: its water, its clouds' sheet and their light are the processor's own, sea-draw.js seaFar)
   if (!S.star && !S.detail) return false;
   const corner = Math.sqrt(1 + (view.W / 2 / view.FOCAL) ** 2 + (view.H / 2 / view.FOCAL) ** 2);
   return !(S.detail && (S.rad * view.FOCAL * corner) / (1.5 * S.hgt) > DETAIL_MAX * 4);

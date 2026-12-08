@@ -757,11 +757,12 @@ galaxy map, and searching MAVIS (`/` on the galaxy map) finds its system.
 **Damian 1020**, a water world, is one of Mavis 1102's moons, 2,020,000 km out (about ten days round) on an orbit
 tilted to the rings, so from its seas they're seen open, with Mavis 1102 hanging still in its sky (it keeps one face
 toward it). It's 1.02 Earths' mass, a little bigger than Earth (0.89 g), and one ocean the whole way round: deep blue
-over the abyss, turquoise over drowned plateaus ringed with reefs, ice at the poles, white storm spirals over it. One
-of its reefs is surveyed: on a drowned plateau in the southern trades (26.9° S, 164.1° E), the turquoise you see from
-orbit, a ring of reef with a few islets standing out of the water, a lagoon behind it and the shelf round them, the
-swell shoaling and breaking white over the flats; Blackwater, a squall that never moves off, sits 42 km to the north
-in its own heavy sea. The names are the survey's: the Tideglass reef, the Lanterntide lagoon, the Saltfold shelf, the
+over the abyss, lighter over drowned plateaus 20 to 30 m down, ice at the poles, white storm spirals over it, and the
+small cumulus of its trade winds speckling the sea. One of its reefs is surveyed: on a drowned plateau in the southern
+trades (26.9° S, 164.1° E), a ring of reef with a few islets standing out of the water, turquoise over its shallows, a
+lagoon behind it and the shelf round them, the swell shoaling and breaking white over the flats; Blackwater, a squall
+that never moves off, its towers standing 10 km high on the horizon, sits 42 km to the north (4 km west of north, where
+the survey put it) in its own heavy sea. The names are the survey's: the Tideglass reef, the Lanterntide lagoon, the Saltfold shelf, the
 Windward Reach, the Clearwater approach. There's nowhere to set the ship down yet (the islets are too small).
 
 You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
@@ -1669,37 +1670,60 @@ as the ALT readout does, so both read 0 as you touch down.
 Every world with seas (Damian 1020's one ocean, Earth's seas and lakes, a generated living world's or water world's)
 has the same moving water, drawn a pixel at a time and stood on by the same function. It's water as it really
 behaves, as far as a 320 × 180 picture can show it:
-- **The waves.** A dozen trains of waves, each running at the speed the dispersion relation gives it,
-  ω² = g k tanh(k h), with the world's own pull (Damian's 8.74 m/s² makes its seas taller and slower than Earth's in
-  the same wind) and the depth of the water under it. A swell comes in from the storms of the westerlies (three long
-  trains close in length, so they beat into sets), and the wind where you are raises its own sea, sized as a real one
-  is by the wind's speed and how far it has blown over open water (Pierson and Moskowitz's fully developed sea out on
-  the ocean, JONSWAP's shorter, lower one on a lake or behind a shore). The winds follow their belts by latitude: the
-  trades, the westerlies, the calms between. Crests break where they fall faster than their own weight can hold them
-  (a downward pull past 0.4 g), so whitecaps show from about Beaufort 4 and cover as much of the sea as Monahan's
-  measurements say; their foam lingers where they broke and fades over a few seconds. A fresh breeze draws faint
-  windrows along itself; a gale, lines of spume.
+- **The waves.** The wind where you are raises a sea sized as a real one is, by the wind's speed and how far it has
+  blown over open water (Pierson and Moskowitz's fully developed sea out on the ocean, JONSWAP's shorter, lower one on a
+  lake or behind a shore), and that sea is every wave of a JONSWAP spectrum at once: two grids of 128 × 128 wave
+  numbers (one about twelve of its peak's wavelengths across, one 7.93 times smaller, so the two never repeat
+  together), each wave given its height at random about what the spectrum says, spread about the wind's heading, each
+  running at the speed the dispersion relation gives it, ω² = g k tanh(k h), with the world's own pull (Damian's
+  8.74 m/s² makes its seas taller and slower than Earth's in the same wind) and the depth under it, turned into heights
+  and slopes by a Fourier transform every frame. The crests are sharpened by the waves' sideways sway (the chop, as in
+  Gerstner's waves); where the surface folds over, a crest is breaking, and its foam lingers where it broke and fades
+  over a few seconds, so whitecaps show from about Beaufort 4 and, the breaking crests and the foam they left together,
+  cover as much of the sea as Monahan's measurements say (a third of it under Blackwater's gale; a fold is foam or it
+  isn't, with no faint veil over the rest). A swell comes in under it from the storms of the westerlies (three long trains close in length, so they beat
+  into sets). The winds follow their belts by latitude: the trades, the westerlies, the calms between. A fresh breeze
+  draws faint windrows along itself; a gale, lines of spume.
 - **Over the shallows.** On Damian's reef the swell slows, shortens and steepens as the water shoals, its crests bend
   round toward the shallows, and it breaks once it's taller than 0.78 of the depth: the surf over the flats and the wash
-  round the islets. Off any other shore the water shallows the way a sandy beach does (Dean's profile), so every coast
-  has its shallows and its surf.
-- **The light.** Water's own Fresnel reflectance (2% straight down, all of it at grazing), so the sea goes from its
-  own color under you to the sky's at the horizon, with the sky and its clouds in it; the water's color the map's, with
-  the floor showing through where it's shallow and each color taken out by the water as real water takes it (red
-  first: turquoise over sand under a few meters, navy over depth); sunlight through thin crests, seen toward the sun;
-  the sun's glint spread by the slopes of the waves as Cox and Munk measured them, widened by what a pixel can't show,
-  so a low sun lays a path toward you that never sparkles a single pixel at a time.
-- **From orbit down.** The ball from orbit has the same water, glint, clouds and air as the sea near (one function),
-  and the clouds stand as a sheet 2 km up, over the water from above, overhead from below, their shadows on the sea, so
-  nothing changes at the height where the ground becomes a mesh (300 km). Near the eye each ray is followed down over
-  the crests, so a near wave hides the water behind it and a ship flying low over it.
+  round the islets; the wind's sea there is cut to what the depth holds. Off any other shore the water shallows the way
+  a sandy beach does (Dean's profile), so every coast has its shallows and its surf.
+- **The light.** Water's own Fresnel reflectance (2% straight down, nearly all of it at grazing), averaged over the
+  slopes a pixel can't show (a rough sea seen low shows the faces of its waves turned toward you, which reflect less, and
+  a higher sky), so the sea goes from its own color under you to about half the sky's near the horizon, and the haze
+  (Koschmieder's, as thick as a humid sea air's, thinning with height) takes it the rest of the way into the horizon's
+  sky. The water's own color is the water's: deep navy where it's deep (whatever the map paints), and where the floor
+  is within reach, the floor seen through it with each color taken out by the water as real water takes it (red first:
+  turquoise over sand under a few meters, blue over thirty). Sunlight through thin crests, seen toward the sun, glows
+  emerald. The sun's glint is Cox and Munk's spread of slopes for the wind, less what the waves the pixel shows
+  already tilt: near you it breaks up on the waves, far off it's a smooth band, and under a low sun it's a column that
+  narrows toward the horizon. Its light is many times a white wall's; the picture shows it as the eye takes a glare, by
+  its logarithm, so it shades off from its core to its edges and doesn't stand as a block of white.
+- **The clouds.** The world's clouds are one sheet 2 km up: its map's, the fair-weather cumulus of the trades (round
+  cells a kilometer or two across, as many as its look says: Damian's cover a fifth of its sky), and Blackwater's storm,
+  whose towers stand from 700 m to 10 km. From orbit they're the clouds you see on its ball; low over the sea they're
+  overhead and banked toward the horizon, their shadows on the water and their undersides mirrored in it.
+- **Shadows.** A craft's shadow on deep water is faint and soft: the sky's reflection stays, and most of the water's
+  own light comes in sideways from the sunlit water round it. Over a shallow floor the shadow lies on the floor. Under a
+  cloud there's no sun to cast one: the light there is the cloud's glow (and under Blackwater, a dim one).
+- **From orbit down.** The ball from orbit has the same water, glint, clouds and haze as the sea near (one function),
+  so nothing changes at the height where the ground becomes a mesh (300 km). Near the eye each ray is followed down over
+  the crests, so a near wave hides the water behind it and a ship flying low over it. The far sea, where no wave can
+  show within a few pixels, is worked out every second or fourth pixel and blended between.
 - **Riding it.** Over open water the ship's thrusters hold it about two meters over the waves under its hull, as fast
   as they can push it up and no faster, its nose easing to the water's slope; hold the stick up to climb away. Hitting
-  the water fast is as hard as hitting the ground.
+  the water fast is as hard as hitting the ground. The flight reads the same sea the picture draws: the swell's trains,
+  and the spectrum's biggest waves summed where the ship is.
 
-All of it is a function of the place and the mission's clock, so a crest is where it is however the frames fell, and
-a reload or a menu doesn't move it. Damian's surveyed coast, its floor, its sites and Blackwater are after Codex's
-damian-helm preview (`proposals/damian-helm/`).
+All of it is a function of the place and the mission's clock, so a crest (and its foam) is where it is however the
+frames fell, and a reload or a menu doesn't move it. With RENDERER set to GPU, a world with seas is still drawn by the
+processor (its water, clouds and haze are the processor's own), so it looks the same either way. `node
+tools/sea-bench.mjs` times the sea's frames in Node from 30 m to orbit. The sea was built to a whole frame of 30 ms at
+1× and 45 ms at 2× in Chromium on the software renderer, and keeps to it from 300 m to 30 km and from orbit at 1×; at
+30 m it takes about 40 ms (1×) and 50 ms (2×), from orbit at 2× about 65 ms (88 before the sea's pass), and with
+Blackwater in view or overhead (two seas, its towers) 70 to 85 ms at 1× and up to 125 ms at 2×. Damian's surveyed coast, its floor, its sites
+and Blackwater are after Codex's damian-helm preview (`proposals/damian-helm/`); the wind's sea after the user's ocean
+spec (a JONSWAP spectrum by a Fourier transform, from Acerola's ocean video).
 
 #### The burn
 
@@ -1916,9 +1940,11 @@ src/ships/            hulls built from their own authored parts (the builder, th
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
   sea.js              the sea: its waves over depth (the one wave function the picture and the flight read), the winds
                       and the sea they raise, the floor, the shoaling and breaking over Damian's reef
+  sea-fft.js          the wind's sea as a JONSWAP spectrum: two grids of waves by a Fourier transform, their chop,
+                      their foam where they fold, the biggest of them for the flight
   coast.js            Damian 1020's surveyed coast: its floor, its sites and Blackwater, where its map has its reef
-  sea-field.js        the sea near the eye as grids of the same waves, each coarser than the last, and their foam
-  sea-draw.js         the sea drawn a pixel at a time: its light, its foam, the clouds' sheet; the same light from orbit
+  sea-field.js        the sea near the eye: the swell's grids, the spectrum's turned to now, read at a pixel's size
+  sea-draw.js         the sea drawn a pixel at a time: its light, its foam, the clouds and the haze; the same from orbit
   models.js           the station, the skiff, the rover and visiting ships as polygons
   stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
   savegame.js         your flight as plain data, saved and picked up again
@@ -1943,6 +1969,7 @@ tools/run.mjs         terminal runner
 tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
 tools/ship-import.mjs a ship proposal (proposals/<id>/) brought in as src/ships/data/<id>.js, the proposal untouched
 tools/earth-map.mjs   Earth's map (src/render/earthmap.js) from Natural Earth's public-domain GeoJSON, offline
+tools/sea-bench.mjs   the sea's frame times in Node, Damian 1020 from 30 m to orbit at 1x and 2x (not a test: times vary by machine)
 ```
 
 ### Determinism
