@@ -2,18 +2,19 @@
 // points that far from the edge across each of its two faces (so a square edge loses a right triangle d by d, and the
 // new face leans evenly between the old two). The planes are all taken from the part as it was, then cut one by one.
 //
-// Each cut is made one of two ways. Where both ends of the edge are corners of three faces (a box's, a cylinder's rim,
-// and every corner an earlier cut leaves), each end is moved to where the plane meets the two other edges at that
-// corner: along them on a convex corner, along their continuation at a corner turning inward (an L-shaped section's
-// inner corner), where the third face then grows to close the cut. Elsewhere (a cone's tip, a sphere's pole) the cut
-// takes away everything beyond its plane round the edge's own two ends and closes the opening with one new face. On
-// a convex part both ways give exactly the part with each plane's far side cut off.
+// On a convex part each plane cuts away everything beyond it: the result is exactly the part with every plane's far
+// side cut off, whatever order they're cut in. On any other part (its faces lying flat with each other merged first,
+// so a bent sweep's corners are corners of three faces) each cut stays round its own edge. Where both ends of the edge
+// are corners of three faces, each end is moved to where the plane meets the two other edges at that corner: along
+// them on a convex corner, along their continuation at a corner turning inward (an L-shaped section's inner corner),
+// where the third face then grows to close the cut. Elsewhere the cut takes away what lies beyond its plane round the
+// edge's own two ends and closes the opening with one new face.
 //
 // What can't be done cleanly is refused with the reason, and nothing changes: an edge that is concave or flat, a cut
 // that would run past its ends into the rest of the part, split a face in two, make a face cross itself, or take a
 // whole face away. Pure: no DOM.
 import { sub, add, scale, dot, cross, len, norm, dist } from './vec.js';
-import { meshEdges, edgeKey, isClosed, faceNormal, faceArea, meshSize, cleanMesh, validateMesh, faceTo2D, selfIntersects, tidyMesh } from './mesh.js';
+import { meshEdges, edgeKey, isClosed, isConvexMesh, mergeCoplanar, faceNormal, faceArea, meshSize, cleanMesh, validateMesh, faceTo2D, selfIntersects, tidyMesh } from './mesh.js';
 
 const refuse = (reason) => ({ ok: false, reason });
 const PAST = 'the cut would run past its ends (into a corner turning inward, or across a face narrower than the distance)';
@@ -42,11 +43,15 @@ export function chamfer(mesh, { edges = 'all', distance, finish = null } = {}) {
     } else cuts.push({ ...r, finish: finish ?? r.finish });
   }
   if (!cuts.length) return refuse(all ? 'no convex edge to chamfer' : 'nothing to chamfer');
-  let work = { vertices: mesh.vertices.map((p) => [...p]), orig: mesh.vertices.map((_, i) => i), faces: mesh.faces.map((f, i) => ({ ...f, loop: [...f.loop], src: i })) };
+  const convex = isConvexMesh(mesh, eps * 10);
+  // each face of the work knows which faces of the part it is (several, where flat ones were merged)
+  const start = convex ? { vertices: mesh.vertices, faces: mesh.faces.map((f, i) => ({ ...f, srcs: [i] })) } : mergeCoplanar(mesh, { eps });
+  let work = { vertices: start.vertices.map((p) => [...p]), orig: start.vertices.map((_, i) => i), faces: start.faces.map((f) => ({ ...f, loop: [...f.loop] })) };
   let done = 0;
   for (const cut of cuts) {
-    let r = corners(work, cut, eps);
-    if (r.fallback) r = clip(work, cut, eps);
+    let r;
+    if (convex) r = clip(work, cut, eps, { whole: true });
+    else { r = corners(work, cut, eps); if (r.fallback) r = clip(work, cut, eps); }
     if (r.reason) {
       if (all) { skipped.push({ edge: cut.edge, reason: r.reason }); continue; }
       return refuse(`edge ${cut.edge.join('-')}: ${r.reason}`);
@@ -54,10 +59,10 @@ export function chamfer(mesh, { edges = 'all', distance, finish = null } = {}) {
     if (r.work !== work) done++;
     work = weld(r.work, eps);
   }
-  const kept = new Set(work.faces.map((f) => f.src));
+  const kept = new Set(work.faces.flatMap((f) => f.srcs));
   const gone = mesh.faces.findIndex((_, i) => !kept.has(i));
   if (gone >= 0) return refuse(`the distance is too large: face ${gone} would be cut away entirely`);
-  const out = tidyMesh(cleanMesh({ vertices: work.vertices, faces: work.faces.map(({ src, ...f }) => f) }, { eps, dissolve: true }));
+  const out = tidyMesh(cleanMesh({ vertices: work.vertices, faces: work.faces.map(({ srcs, ...f }) => f) }, { eps, dissolve: true }));
   const check = validateMesh(out, { closed: true });
   if (!check.ok) return refuse(`the result would not be sound (${check.problems[0]})`);
   return { ok: true, mesh: out, chamfered: done, skipped };
@@ -91,7 +96,7 @@ const offLine = (p, [a, b]) => len(cross(sub(p, a), norm(sub(b, a))));
  */
 function corners(work, cut, eps) {
   const { vertices: vs, faces } = work;
-  const i1 = faces.findIndex((f) => f.src === cut.f1), i2 = faces.findIndex((f) => f.src === cut.f2);
+  const i1 = faces.findIndex((f) => f.srcs.includes(cut.f1)), i2 = faces.findIndex((f) => f.srcs.includes(cut.f2));
   if (i1 < 0 || i2 < 0) return { work };
   const L1 = faces[i1].loop, L2 = faces[i2].loop, tol = eps * 1000;
   // the edge as it is now: run one way round the first face, the other round the second, on the original line
@@ -142,7 +147,7 @@ function corners(work, cut, eps) {
     return loop === f.loop ? f : { ...f, loop };
   });
   if (next.includes(null)) return { fallback: true };
-  const face = { loop: [ends[to].i1, ends[from].i1, ends[from].i2, ends[to].i2], finish: cut.finish, src: -1 };
+  const face = { loop: [ends[to].i1, ends[from].i1, ends[from].i2, ends[to].i2], finish: cut.finish, srcs: [] };
   if (dot(faceNormal(verts, face.loop), cut.n) < 0.5) return { reason: 'the cut would turn its new face inward' };
   next.push(face);
   // the faces it changed must still be sound: an area, not crossing themselves
@@ -158,23 +163,27 @@ function corners(work, cut, eps) {
 const dedupe = (loop, vs, eps) => loop.filter((v, k) => dist(vs[v], vs[loop[(k + 1) % loop.length]]) > eps);
 
 /**
- * The cut by taking away what lies beyond the plane round the edge's two ends (any number of faces at a corner, but
- * convex there) and closing the opening with one face. { work } or { reason }.
+ * The cut by taking away what lies beyond the plane and closing the opening with one face: everything beyond it on a
+ * convex part (`whole`), else only what's round the edge's two ends (any number of faces at a corner, but convex
+ * there). { work } or { reason }.
  */
-function clip(work, cut, eps) {
+function clip(work, cut, eps, { whole = false } = {}) {
   const { vertices: vs, orig, faces } = work, s = vs.map((p) => dot(cut.n, p) - cut.c);
   const ends = new Set(cut.edge), out = (i) => s[i] > eps;
-  const seeds = vs.map((_, i) => i).filter((i) => out(i) && ends.has(orig[i]));
+  const seeds = vs.map((_, i) => i).filter((i) => out(i) && (whole || ends.has(orig[i])));
   if (!seeds.length) return { work }; // cut away already by the chamfers before it
-  const adj = new Map();
-  for (const f of faces) f.loop.forEach((a, k) => {
-    const b = f.loop[(k + 1) % f.loop.length];
-    if (!adj.has(a)) adj.set(a, []);
-    adj.get(a).push(b);
-  });
-  const region = new Set(seeds), stack = [...seeds];
-  while (stack.length) for (const b of adj.get(stack.pop()) || []) if (out(b) && !region.has(b)) { region.add(b); stack.push(b); }
-  if ([...region].some((i) => !ends.has(orig[i]))) return { reason: PAST };
+  const region = new Set(seeds);
+  if (!whole) {
+    const adj = new Map();
+    for (const f of faces) f.loop.forEach((a, k) => {
+      const b = f.loop[(k + 1) % f.loop.length];
+      if (!adj.has(a)) adj.set(a, []);
+      adj.get(a).push(b);
+    });
+    const stack = [...seeds];
+    while (stack.length) for (const b of adj.get(stack.pop()) || []) if (out(b) && !region.has(b)) { region.add(b); stack.push(b); }
+    if ([...region].some((i) => !ends.has(orig[i]))) return { reason: PAST };
+  }
   const verts = [...vs], orig2 = [...orig], xing = new Map();
   const at = (i, j) => {
     const key = edgeKey(i, j);
@@ -224,15 +233,15 @@ function clip(work, cut, eps) {
   if (dot(faceNormal(verts, loop), cut.n) < 0.5) return { reason: 'the cut would turn its new face inward' };
   const flat = faceTo2D(verts, loop);
   if (selfIntersects(flat.pts)) return { reason: "the cut's new face would cross itself" };
-  // nothing else of the part may pass through the new face (a wall the cut would break into)
+  // nothing else of the part may pass through the new face (a wall the cut would break into; none on a convex part)
   const toFlat = (p) => { const d = sub(p, flat.o); return [dot(d, flat.u), dot(d, flat.v)]; };
-  for (const f of faces) for (let k = 0; k < f.loop.length; k++) {
+  if (!whole) for (const f of faces) for (let k = 0; k < f.loop.length; k++) {
     const i = f.loop[k], j = f.loop[(k + 1) % f.loop.length];
     if (region.has(i) || region.has(j) || !((s[i] > eps && s[j] < -eps) || (s[i] < -eps && s[j] > eps))) continue;
     const p = add(vs[i], scale(sub(vs[j], vs[i]), s[i] / (s[i] - s[j])));
     if (inPoly(toFlat(p), flat.pts)) return { reason: 'the cut would break into another part of the part' };
   }
-  next.push({ loop, finish: cut.finish, src: -1 });
+  next.push({ loop, finish: cut.finish, srcs: [] });
   return { work: compactWork(verts, orig2, next) };
 }
 function inPoly([x, y], pts) {
@@ -252,8 +261,14 @@ function compactWork(verts, orig, faces) {
 }
 /** Corners at the same place made one (a cut meeting a corner exactly), repeats in a loop dropped. */
 function weld(work, eps) {
-  const { vertices: vs } = work, rep = vs.map((_, i) => i);
-  for (let i = 0; i < vs.length; i++) for (let j = 0; j < i; j++) if (rep[j] === j && dist(vs[i], vs[j]) <= eps * 10) { rep[i] = j; break; }
+  const { vertices: vs } = work, rep = vs.map((_, i) => i), tol = eps * 10;
+  // sorted along a slanting line: points that close are that close along it too, and few points tie on it
+  const along = vs.map((p) => p[0] * 0.5773 + p[1] * 0.5871 + p[2] * 0.5675), order = vs.map((_, i) => i).sort((a, b) => along[a] - along[b]);
+  for (let k = 0; k < order.length; k++) {
+    const i = order[k];
+    if (rep[i] !== i) continue;
+    for (let m = k + 1; m < order.length && along[order[m]] - along[i] <= tol * 1.001; m++) { const j = order[m]; if (rep[j] === j && dist(vs[i], vs[j]) <= tol) rep[j] = i; }
+  }
   if (rep.every((r, i) => r === i)) return work;
   const faces = work.faces.map((f) => ({ ...f, loop: f.loop.map((i) => rep[i]).filter((v, k, a) => v !== a[(k + 1) % a.length]) })).filter((f) => f.loop.length >= 3);
   return compactWork(vs, work.orig, faces);

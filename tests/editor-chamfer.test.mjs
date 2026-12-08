@@ -4,6 +4,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { chamfer, convexEdges } from '../src/editor/chamfer.js';
+import { sweep, profiles } from '../src/editor/sweep.js';
 import { box, cylinder, prism, wedge, sphere, cone } from '../src/editor/primitives.js';
 import { validateMesh, meshVolume, meshEdges, faceNormal, meshBounds } from '../src/editor/mesh.js';
 import { createDesign, addPrimitive, addObject, getObject } from '../src/editor/design.js';
@@ -136,4 +137,22 @@ test("a design's part chamfered in meters as it's seen (its scale folded in), wi
   // a group has no faces of its own
   const g = addObject(d, { name: 'Group' });
   assert.match(chamferObject(d, g, { distance: 0.1 }).reason, /no faces of its own/);
+});
+
+test('a bent sweep and a T-shaped section: every convex edge chamfered, the flat and concave ones skipped with why', () => {
+  // a beam bent at a right angle: its top and bottom are each two faces flat with each other, merged before cutting
+  const beam = sweep({ profile: profiles.rect(0.4, 0.2), path: [[0, 0, 0], [2, 0, 0], [2, 2, 0]] });
+  const r = chamfer(beam, { edges: 'all', distance: 0.02 });
+  assert.ok(r.ok, r.reason);
+  sound(r.mesh);
+  assert.equal(r.chamfered, 17);
+  assert.equal(r.skipped.filter((s) => /flat with each other/.test(s.reason)).length, 2);
+  assert.equal(r.skipped.filter((s) => /concave/.test(s.reason)).length, 1);
+  assert.ok(meshVolume(r.mesh) < meshVolume(beam));
+  const T = prism({ outline: [[0, 0], [3, 0], [3, 1], [2, 1], [2, 3], [1, 3], [1, 1], [0, 1]], height: 0.5 });
+  const t = chamfer(T, { edges: 'all', distance: 0.05 });
+  assert.ok(t.ok, t.reason);
+  sound(t.mesh);
+  assert.equal(t.chamfered, 22);
+  assert.ok(t.skipped.length === 2 && t.skipped.every((s) => /concave/.test(s.reason)));
 });

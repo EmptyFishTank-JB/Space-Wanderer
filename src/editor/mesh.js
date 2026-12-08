@@ -145,6 +145,59 @@ function dissolveInline(vs, faces, eps) {
   return faces;
 }
 
+/** Whether a closed mesh is convex: every corner on or behind every face's plane. */
+export function isConvexMesh(mesh, eps = 1e-9) {
+  const vs = mesh.vertices;
+  return mesh.faces.every((f) => {
+    const n = faceNormal(vs, f.loop), c = dot(n, faceCenter(vs, f.loop));
+    return vs.every((p) => dot(n, p) - c <= eps);
+  });
+}
+/**
+ * Faces lying flat with each other (the same plane, the same finish, side by side) merged into one, while the
+ * merged face stays a simple polygon. Corners keep their numbers; each face lists the faces it was made of (`srcs`).
+ */
+export function mergeCoplanar(mesh, { eps = 1e-9 } = {}) {
+  const vs = mesh.vertices;
+  const faces = mesh.faces.map((f, i) => ({ ...f, loop: [...f.loop], srcs: f.srcs ? [...f.srcs] : [i] }));
+  const plane = (f) => { const n = faceNormal(vs, f.loop); return { n, c: dot(n, faceCenter(vs, f.loop)) }; };
+  let planes = faces.map(plane), merged = true;
+  while (merged) {
+    merged = false;
+    const owner = new Map();
+    faces.forEach((f, i) => f.loop.forEach((a, k) => owner.set(a + '>' + f.loop[(k + 1) % f.loop.length], i)));
+    search: for (let i = 0; i < faces.length; i++) {
+      const L = faces[i].loop;
+      for (let k = 0; k < L.length; k++) {
+        const j = owner.get(L[(k + 1) % L.length] + '>' + L[k]);
+        if (j === undefined || j === i || faces[j].finish !== faces[i].finish) continue;
+        if (dot(planes[i].n, planes[j].n) < 1 - 1e-12 || Math.abs(planes[i].c - planes[j].c) > eps) continue;
+        const loop = unspike(mergeAlong(L, faces[j].loop));
+        if (!loop || new Set(loop).size !== loop.length || loop.length < 3 || selfIntersects(faceTo2D(vs, loop).pts)) continue;
+        faces[i] = { ...faces[i], loop, srcs: [...faces[i].srcs, ...faces[j].srcs] };
+        faces.splice(j, 1);
+        planes = faces.map(plane);
+        merged = true;
+        break search;
+      }
+    }
+  }
+  return { vertices: vs, faces };
+}
+/** A loop with its there-and-back runs (... a, b, a ..., left where two merged faces shared several sides) taken out. */
+function unspike(loop) {
+  if (!loop) return null;
+  const l = [...loop];
+  let changed = true;
+  while (changed && l.length >= 3) {
+    changed = false;
+    for (let k = 0; k < l.length; k++) {
+      const a = l[(k + l.length - 1) % l.length], c = l[(k + 1) % l.length];
+      if (a === c) { l.splice(k, 1); l.splice(k % l.length, 1); changed = true; break; }
+    }
+  }
+  return l;
+}
 /** A face laid flat in its own plane: [[u, v]] per corner, and the frame it was laid in. */
 export function faceTo2D(vs, loop, n = faceNormal(vs, loop)) {
   const o = vs[loop[0]];
