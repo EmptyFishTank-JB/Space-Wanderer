@@ -13,6 +13,9 @@
 // (render.js airSpecks). Its buffers are kept between frames; no DOM.
 import { cloudBands, bandShape, deepSigma, layersAt, turbMix, horizTurb, windShear, sampleAir, DARK_KM } from './atmosphere.js';
 import { hash } from '../render/gfx.js';
+import { faceShade } from './giantflow.js';
+
+const LOOK = new Float64Array(3);
 
 const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
 const smooth = (a, b, x) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -348,9 +351,10 @@ const lookFrom = (B, alt, mu) => {
 };
 /**
  * Looking down on them from high over the air, the haze and the gas between the eye and the deck take on what the
- * painted sphere shows there (render.js sphere(): its face lit by the star's height, edged with its limb's color and
- * its air's the slanter you look): the color that, laid over the deck as seen through as much of them as the way
- * crosses, comes to that, so the world coming in from orbit keeps its colors, however far into the haze you've come.
+ * face shows there (giantflow.js faceShade, as render.js draws it from afar: its clouds lit by the star's height, the
+ * limb darkened, edged with its limb's own color and the thin haze at the rim the slanter you look): the color that,
+ * laid over the deck as seen through as much of them as the way crosses, comes to that, so the world coming in from
+ * orbit keeps its colors, however far into the haze you've come.
  * How much a way takes that look rather than their own (lookFrom, and none on a way looking up) is the ray's own
  * (march, setRay). Into q[o+18..20]: what they scatter for each of their thickness, for all of that look.
  */
@@ -359,6 +363,8 @@ function lookDown(F, q, o, p2) {
   if (!(F.hk > 0) || F.rep0) { q[o + 18] = q[o + 19] = q[o + 20] = 0; return; }
   const B = F.B, T = F.tab, alt = F.dist - F.R, mu = q[o + 16], mv = q[o + 17] > 0.05 ? q[o + 17] : 0.05, sh = litOf(mu), x = 1 - mv;
   const lw = F.limb ? x ** 1.25 * 0.85 * clamp01(mu * 1.3 + 0.45) : 0, rw = F.atmo ? x * x * x * F.atmo * clamp01(mu + 0.35) : 0;
+  // (the face's look there, its clouds' color lit as it's drawn from afar)
+  if (F.face) faceShade(q[o + 10], q[o + 11], q[o + 12], mu, mv, 1, F.face, F.limb, LOOK);
   // (the haze and the gas the way crosses between the eye and the deck's top: a kilometer of height at a time, as
   // slant as the way is there on the round world, flatter the higher)
   const hD = B.deck.mid + B.deck.up + q[o + 1], hE = Math.min(alt, T.h0 + (T.n - 1) * DH), n = hE > hD ? Math.ceil(hE - hD) : 0, dh = n ? (hE - hD) / n : 0;
@@ -371,7 +377,7 @@ function lookDown(F, q, o, p2) {
   const kD = 0.95 + 0.45 * clamp01(mu); // (how bright the deck's top comes out against the sphere's face: measured)
   const L = F.limb || F.rim, rc = F.rim || L;
   for (let c = 0; c < 3; c++) {
-    const P = q[o + 10 + c] * sh, want = (P * (1 - lw) + (L ? L[c] * lw : 0)) * (1 - rw) + (rc ? rc[c] * rw : 0), u = (want - Th * kD * P) / al;
+    const P = q[o + 10 + c] * sh, want = F.face ? LOOK[c] : (P * (1 - lw) + (L ? L[c] * lw : 0)) * (1 - rw) + (rc ? rc[c] * rw : 0), u = (want - Th * kD * P) / al;
     q[o + 18 + c] = u > 0 ? u : 0;
   }
 }

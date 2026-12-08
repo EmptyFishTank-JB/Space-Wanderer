@@ -1,7 +1,8 @@
 // The game, saved: your flight as it stands, kept in the browser and picked
 // up where you left it. The system you're in and its clock, the ship and
 // whatever else of yours is out (the skiff, the rover, you in your suit),
-// the ships about you and what's drifting, your target, the comms, and where
+// the ships about you and what's drifting, your target, the comms, how far
+// a giant's clouds have flowed (the weather clock's lead), and where
 // you are aboard or on a station's concourse. The world's clock stops while
 // you're away: the planets, the station's turn and the traffic come back
 // exactly as you left them. Your record (credits, missions and the rest)
@@ -53,6 +54,7 @@ export function packSession(s, extra = {}) {
   for (const f of s.fighters) names.set(f, f.id);
   const out = {
     v: SAVE_VERSION, world: worldOf(s.seed), seed: s.seed, systemId: s.systemId, mt0: s.mt0, t: s.t, // (which galaxy: world.js)
+    wlead: s.wlead || 0, // (the weather clock's lead on the mission's time: how far a giant's clouds have flowed)
     target: s.target, views: clone(s.views), comms: clone(s.comms.slice(-12)),
     fighters: s.fighters.filter((f) => !f.dead).map((f) => packCraft(f, names)),
     loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null), nv: !!s.nv, policeAt: s.policeAt ?? null,
@@ -82,13 +84,14 @@ export function unpackSession(o, space) {
   advance(scene, mt);
   if (o.station) scene.station = (scene.stations || []).find((x) => x.id === o.station) || scene.station;
   const s = {
-    seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, target: o.target || null,
+    seed: o.seed, scene, systemId: o.systemId, mt0: o.mt0, t: o.t, target: o.target || null, wlead: Number.isFinite(o.wlead) ? o.wlead : 0,
     views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit', ...(o.views || {}) }, comms: o.comms || [],
     traffic: [], phases: {}, at: null, lowFuel: !!o.lowFuel, inside: !!o.inside,
     fighters: (o.fighters || []).map(unpackCraft), beams: [], booms: [], diverted: new Set(o.diverted || []),
     calm: o.calm || 0, scT: o.scT || 0, interdict: o.interdict || null, loot: o.loot || [], route: o.route || null, nv: !!o.nv, policeAt: o.policeAt ?? null,
     poiSeen: o.poiSeen || [], probes: o.probes || [], mapRuns: o.mapRuns || {}, recall: o.recall || null, roverFromHelm: !!o.roverFromHelm, deployOnDrop: !!o.deployOnDrop,
   };
+  scene.wlead = s.wlead; // (a save from before the weather clock: its clouds from the mission's time)
   for (const k of MINE) s[k] = unpackCraft(o[k]);
   // who shot whom, by name again
   const byName = new Map([...MINE.filter((k) => s[k]).map((k) => [k, s[k]]), ...s.fighters.map((f) => [f.id, f])]);
