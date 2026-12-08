@@ -99,12 +99,15 @@ own pixel font and the HUD's colors. The game is picked up under it as you left 
 screen; **Continue** takes you aboard just as opening the page used to, and says where you are. **New career** asks
 first, with **No** picked: it offers **Export progress first** (a file, and the question stays), and **Yes, start
 over** clears this galaxy's career (the pilot's record and the flight; the settings and the other galaxy's career are
-kept) and loads the game again, straight aboard a new one, as a first visit starts it. **Ship editor** opens the
-editor's page (`editor/index.html`). **Options** opens the pause menu's own screens (**General**, the OPTIONS screen;
+kept) and loads the game again, straight aboard a new one in the same galaxy (an old-galaxy career from before the
+Milky Way included), as a first visit starts it. **Ship editor** saves and opens the editor's page
+(`editor/index.html`); in a build without that page it doesn't leave the game: picked, it dims, and chosen, it says the
+editor isn't in this build yet. **Options** opens the pause menu's own screens (**General**, the OPTIONS screen;
 **Graphics**; **Controls**), each coming back to it, and **Fullscreen**. **Export progress** and **Import progress**
 are the pause menu's export and import (an import loads the game again, straight aboard the imported game). The keys,
 a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
-lit, a click to choose it, with the menus' click) work it as they do the pause screen. The pause screen's last item,
+lit, a click to choose it, with the menus' click) work it as they do the pause screen; on a touch screen, a tap (the
+walk's stick and buttons step aside under it, and under the pause screen). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
 Behind it, drawn by the flight's own renderer at the game's 320×180: Mavis 1102, the game's ringed giant, fills the
@@ -2111,6 +2114,7 @@ src/ships/            hulls built from their own authored parts (the builder, th
                       the station's lamps blinking; the game's name and the menu drawn over it
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/ui/mainmenu.js    the main menu: when it comes up, its pages and items, moving through them and what each does, a new career
+                      (in the galaxy it was asked in), whether the editor's page is there
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry

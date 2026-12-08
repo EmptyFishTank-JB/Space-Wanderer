@@ -3,9 +3,19 @@
 // Pure: what an item does is an action's name, which the flight (src/ui/pilot.js) carries out with the game's own
 // functions (going aboard, the OPTIONS, GRAPHICS and CONTROLS screens, the progress export and import); the backdrop
 // and the drawing are src/flight/menuscene.js's.
+import { worldStore, chooseWorld } from '../space/world.js';
 
 /** The ship editor's page, from the game's own (a separate page, opened in place of the game). */
 export const EDITOR_URL = 'editor/index.html';
+/** What SHIP EDITOR says, in place of opening a page that isn't there, in a build without the editor. */
+export const EDITOR_MISSING = 'THE SHIP EDITOR ISN\'T IN THIS BUILD YET';
+/**
+ * Whether the editor's page is there, by the status of a HEAD request for it (0: no answer at all). A server that
+ * won't answer a HEAD (405, 501) is given the benefit of the doubt: the page is opened, and it says for itself.
+ */
+export function editorThere(status) {
+  return (status >= 200 && status < 400) || status === 405 || status === 501;
+}
 /** The address's parameter that goes straight aboard, the menu passed by (the tools and tests use it). */
 export const SKIP_PARAM = 'skipmenu';
 /**
@@ -129,4 +139,14 @@ export const CAREER_KEYS = ['terrarium.pilot', 'terrarium.flight'];
  */
 export function clearCareer(store) {
   for (const k of CAREER_KEYS) { try { store.removeItem(k); } catch { /* nothing to clear */ } }
+}
+/**
+ * NEW CAREER (root: the whole local store; world: the galaxy the game is playing in, world.js chosenWorld): that
+ * galaxy's career cleared, and the galaxy chosen, so the next load starts the new career in the same galaxy. (An old
+ * galaxy's career from before there was a choice has no world key: the old galaxy is played because its saves are
+ * there, and with them cleared the next load would go to the Milky Way, the old galaxy out of reach.)
+ */
+export function startNewCareer(root, world) {
+  clearCareer(worldStore(root, world));
+  chooseWorld(world, root);
 }

@@ -21,6 +21,7 @@ body.walking .boot-status.hint { display: none; }
 .walk-touch { position: fixed; inset: 0; pointer-events: none; z-index: 9; display: none; font: 11px ui-monospace, Menlo, Consolas, monospace; }
 body.walking.touch .walk-touch { display: block; }
 body.walking.touch.gamepad .walk-touch { display: none; } /* a controller connected: the touch controls out of the way */
+body.walking.touch.paused .walk-touch { display: none; } /* the game held still under a menu (the main menu, the pause screen and the screens off them; the flight sets body.paused): the menu's own taps reach it */
 .walk-touch .stick { position: absolute; left: 18px; bottom: 18px; width: 120px; height: 120px; border-radius: 50%; border: 1px solid rgba(150, 240, 190, 0.35); background: rgba(0, 0, 0, 0.25); pointer-events: auto; touch-action: none; }
 .walk-touch .knob { position: absolute; left: 40px; top: 40px; width: 40px; height: 40px; border-radius: 50%; background: rgba(150, 240, 190, 0.35); }
 .walk-touch .look { position: absolute; right: 0; top: 0; width: 55%; height: 100%; pointer-events: auto; touch-action: none; }

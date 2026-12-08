@@ -177,7 +177,8 @@ function spaced(ctx, str, x, y, c, sp, a = 1) {
 }
 
 /**
- * The game's name and the menu over the backdrop, down the left of the picture: o.items ({ label }), o.sel, o.page,
+ * The game's name and the menu over the backdrop, down the left of the picture: o.items ({ label, off }: off, an item
+ * that can't do its work here, dimmed), o.sel, o.page,
  * o.boxes (mainmenu.js menuBoxes: where each item is, for the highlight), o.note (a line for a while: an export done,
  * a file that wouldn't load), o.foot (where the saved game is), o.t (seconds the menu's been up: it fades in).
  */
@@ -201,11 +202,12 @@ export function drawMenu(ctx, o) {
     text(ctx, CONFIRM_TITLE, x, L.y0, AMBER, a);
     CONFIRM_LINES.forEach((ln, i) => text(ctx, ln, x, L.y0 + 10 + i * 8, DIM, a));
   }
-  // the items: the pick on its band with a bright edge, in white; the rest in the HUD's green
+  // the items: the pick on its band with a bright edge, in white; the rest in the HUD's green; one that can't do its
+  // work here (SHIP EDITOR in a build without the editor) dimmed, picked or not
   o.items.forEach((it, i) => {
     const b = o.boxes[i], on = i === o.sel;
     if (on) { rect(ctx, SEL, b[0], b[1], b[2], b[3], 0.85 * a); rect(ctx, GREEN, b[0], b[1], 1, b[3], a); }
-    text(ctx, it.label, b[0] + 4, b[1] + 2, on ? WHITE : GREEN, (on ? 1 : 0.85) * a);
+    text(ctx, it.label, b[0] + 4, b[1] + 2, it.off ? DIM : on ? WHITE : GREEN, (on ? 1 : 0.85) * a);
   });
   // at the foot: a note while there is one (an export done, a file that wouldn't load), else where the saved game is
   if (o.note) text(ctx, o.note, x, 168, AMBER, a);

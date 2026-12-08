@@ -31,8 +31,9 @@ open with what's wrong).
       in the distance with a planet beyond, its lights blinking, under film effects (grain, color fringing, scan lines,
       a slight flicker), in the mood of Alien Isolation's menu but the game's own. A trailer (an attract mode flying
       through the game's places) maybe later. *(done, untested: a spire station 60 km off in front of Mavis 1102, the
-      camera drifting; New career asks with No picked and offers the export first; Ship editor opens
-      `editor/index.html`; Main menu on the pause screen; `?skipmenu` straight aboard)*
+      camera drifting; New career asks with No picked and offers the export first, and starts over in the same
+      galaxy; Ship editor opens `editor/index.html`, dimmed with a note while the build has no such page; the walk's
+      touch controls out of the way under it; Main menu on the pause screen; `?skipmenu` straight aboard)*
 - [ ] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
       (boxes, wedges, cylinders, hull sections from outlines), moved, rotated, scaled, mirrored and grouped; any object
       saved as a prefab and reused, every copy following its prefab unless unlinked; snap points on objects to join

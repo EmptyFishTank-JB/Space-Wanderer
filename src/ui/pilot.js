@@ -43,7 +43,7 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
-import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, EDITOR_URL, clearCareer, markAboardOnce } from './mainmenu.js';
+import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, EDITOR_URL, EDITOR_MISSING, editorThere, startNewCareer, markAboardOnce } from './mainmenu.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
@@ -565,14 +565,36 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     save();
     return true;
   }
+  // whether the editor's page is in this build (null until asked: once a load, when SHIP EDITOR is first picked or
+  // chosen, so a build without it logs no missing page at every boot), and the asking (a HEAD request for it)
+  let editorOk = null, editorAsk = null;
+  function editorCheck() {
+    if (!editorAsk) {
+      editorAsk = fetch(new URL(EDITOR_URL, location.href).href, { method: 'HEAD', cache: 'no-store' })
+        .then((r) => editorThere(r.status), () => false)
+        .then((ok) => { editorOk = ok; return ok; });
+    }
+    return editorAsk;
+  }
+  /** SHIP EDITOR: the game saved and the editor's page opened in its place; a note instead if the build has none. */
+  function openEditor() {
+    editorCheck().then((ok) => {
+      if (!mm || flying !== 'menu') return; // (left the menu while it was asked)
+      if (!ok) { tell(EDITOR_MISSING, 4); return; }
+      save(); location.assign(new URL(EDITOR_URL, location.href).href);
+    });
+  }
   /** Where you are, said again (the menu kept it from showing when the game was picked up). */
   function welcome() { if (session) walk.say(`${session.scene.sys.name}: ${whereabouts()}. The game saves as you go`, 5); }
   /** CONTINUE: back to what you were doing, as the game was when it loaded (or when the pause screen left it). */
   function continueGame() { mm = null; unpause(); welcome(); }
-  /** A new career (asked, and offered an export, first): this galaxy's cleared, and the game loaded again, straight aboard. */
+  /**
+   * A new career (asked, and offered an export, first): this galaxy's cleared and chosen (so it's this galaxy's the
+   * next load starts, mainmenu.js startNewCareer), and the game loaded again, straight aboard.
+   */
   function newCareerNow() {
     frozen = true;
-    clearCareer(storage);
+    startNewCareer(store, galaxy);
     markAboardOnce(sessionStore());
     location.reload();
   }
@@ -582,7 +604,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!a || !mm) return;
     if (a === 'continue') continueGame();
     else if (a === 'newCareer') newCareerNow();
-    else if (a === 'editor') { save(); location.assign(new URL(EDITOR_URL, location.href).href); }
+    else if (a === 'editor') openEditor();
     else if (a === 'general') { flying = 'options'; optSel = 0; fetchCommit(); }
     else if (a === 'graphics') { flying = 'graphics'; gfxSel = 0; }
     else if (a === 'controls') { flying = 'controls'; ctlUi = newControlsUi(); }
@@ -598,7 +620,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The game's name and the menu's page over it; the foot, where the saved game is. */
   function drawMainMenu(ctx) {
     const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : it));
+    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : it.id === 'editor' && editorOk === false ? { ...it, off: true } : it));
+    if (editorOk === null && (items[mm.sel] || {}).id === 'editor') editorCheck(); // (SHIP EDITOR picked: dimmed at once if there's no editor)
     const note = mm.note && now() < (mm.noteUntil || 0) ? mm.note : pauseNote;
     drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
   }
@@ -5064,6 +5087,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     document.body.classList.toggle('flying', MINE.includes(flying));
     const m = menuOpen();
     document.body.classList.toggle('menu', m);
+    // the game held still under the main menu, the pause screen or a screen off them: the walk's touch controls out of
+    // the way of the menu's own taps (walk.js, body.paused)
+    document.body.classList.toggle('paused', PAUSED.includes(flying));
     if (m && document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
     padButtons();
     // the pause screen and the screens off it hold the game still: the flight, and the maps' own motion
