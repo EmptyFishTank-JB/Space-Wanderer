@@ -1984,6 +1984,106 @@ their own.
 | `P` | pause | pause |
 | `Esc`, `Backspace` | leave the helm (the ship holds its course) | leave, at the ship |
 
+### The ship and prefab editor's core
+
+The editor for ships, stations and their parts is built on a core of its own in `src/editor/`: pure modules, no
+page or DOM, all in one import (`src/editor/index.js`) for the editor's page to come. Everything is in the ship's
+frame (meters, +X fore, +Y starboard, +Z up).
+
+- **Designs of parts.** A design holds objects: parts (each a mesh of flat faces, a finish on every face), groups
+  holding them, and prefab instances. Each has a name, a parent, a transform (position, a quaternion for its turn,
+  scale), whether it's solid (collides) and its mass. Objects carry **snap points** (a place, the way it faces and an
+  up): joining one object's point to another's brings them together face to face, and the join is kept. They also
+  carry **rotation axes** (a station's spin, a thruster's gimbal: a line, limits, a speed and an angle to preview
+  it at). For now the axes are data and a preview; they don't work in the game yet.
+- **Fabrication.** The primitives are a box, a wedge, an n-sided cylinder, a cone or frustum, a low-poly sphere, a
+  plate with its corners cut, and a prism from an outline (a hull section). A **sweep** carries a profile (a
+  rectangle, an n-gon or your own points) along a path, open or closed, mitered at each bend so the sides stay flat.
+  It can scale and twist along the way and cap or leave open its ends. A side that would bend is split into flat
+  triangles. A **chamfer** bevels chosen edges, or all of them, by a distance in meters. On a convex part it's
+  exactly the part with each cutting plane's far side cut away. On any other part every convex edge can be done,
+  including those ending at an inward corner (an L or T section, a bent sweep). What can't be done cleanly is
+  refused with the reason (a concave edge, a cut that would run past its ends or take a face away), and nothing
+  changes.
+- **Moving and turning.** Objects move, turn about X, Y or Z, scale and mirror in **world**, **object** (their own
+  axes) or **camera** space (the view's own right, up and toward the viewer). They turn about each one's own origin,
+  the selection's center or the world origin. What's inside a group follows it.
+- **Coordinates.** A position typed in is rounded to the chosen tolerance (1, 0.5, 0.1, 0.05, 0.01, 0.005 or
+  0.001 m), and angles to the chosen step (15°, 5°, 1° or 0.1°). A drag snaps to the snap increment, by whole steps
+  or onto the grid. The **snap nudge** moves an object by exactly the snap increment along an axis of the chosen
+  space, whatever its coordinates were: an object at 0.123 nudged 0.5 is at 0.623, and nothing is rounded.
+- **Prefabs.** Any objects become a prefab, and instances of it go anywhere. Editing the prefab changes every
+  instance. An instance can be unlinked into its own copy. A prefab can hold other prefabs, never itself however
+  deep. Prefabs also go out to a file and into another design, bringing their finishes with them.
+- **Undo and redo** for every edit. A whole drag is one step, and a canceled one is put back. A refused edit
+  leaves no step.
+- **Textures.** Finishes are in exactly the game's format (`materials.json`: a palette and a 16×16 tile, or 32 wide
+  laid once across an instrument face; glow and glass). You can set and paint pixels, fill an area or every pixel of
+  a color, and edit, add or remove palette colors (a removed color's pixels take another). A design keeps its own
+  finishes. A **texture library** holds them too, where you can add, copy, rename, delete and check them. It's saved
+  as a file (`{ schema, kind: 'texture-library', finishes }`) and imported elsewhere, merging, with a clashing name
+  renamed. The game's own finishes come in from any ship's `materials.json`, copied, the source untouched.
+- **Files.** A design saves as versioned JSON and loads back checked. It exports in the ship proposals' own shape
+  (`geometry.json` and `materials.json`, as `tools/ship-import.mjs` reads them). Every face of every part (instances
+  opened) becomes an exterior polygon in the ship's frame, wound outward and split into convex pieces where it isn't
+  convex, with the finishes those faces use. Each part's solidity and mass and the axes come along too.
+
+### The ship and station editor
+
+`editor/index.html` is the editor's page, built on that core (serve the repository and open `/editor/`; the main
+menu's Ship editor goes there, and **← Back to the game** comes back). It's laid out as a 3D editor in the HUD's
+colors: the objects and the prefab library on the left, the views in the middle, the tools in tabs on the right
+(Object, Build, Snaps & axes, Textures). **H** (or **? Help**) lists every mouse move and key.
+
+- **The views.** One view, or four at once (perspective, top, front, side; **5 6 7 8**, **0** for four). Each draws
+  the design with the game's own rasterizer and finishes (`src/walk/raster.js`, `src/ships/materials.js`), lit as the
+  shipyard lights a hull, so what you see is how it will look in the game: textured faces, glow, glass. They draw at
+  the window's own resolution, or, with **320×180** (**P**), at the game's own pixels. Behind them a grid and the
+  world's axes, over them the selection (its hidden edges dashed), the chosen faces and edges, snap points (pink), rotation
+  axes (teal rings and arrows, at their preview angle, their limits thicker) and the gizmos. Left or right drag turns
+  the perspective view round (slides a flat one), middle or Shift drag slides, the wheel zooms; **F** frames the
+  selection, **A** everything.
+- **Picking.** Objects (**1**): a click picks the outermost group, a second click goes a level in, Alt+click (or a
+  double-click) picks the part itself, Shift adds. Faces (**2**), to give them a finish. Edges (**3**) of one part,
+  to chamfer them: the ones a chamfer can cut are drawn bright.
+- **Gizmos** (**Q W E R**: none, move, rotate, scale), colored by axis, following the chosen space (world, the
+  object's own, or the camera's: X to the view's right, Y up it, Z the way it looks) and pivot (each one's own origin,
+  the selection's center, the world origin). With **Snap** on, a move drag goes by whole snap increments and a turn by
+  the angle step; **Esc** mid-drag puts it back; a whole drag is one undo step.
+- **Object tab.** The name, the parent (or drag a row onto another in the list), the position typed in and rounded
+  to the tolerance picked (1 m to 1 mm; only the coordinate typed is rounded), in world or the parent's frame; the turn
+  typed in degrees to its angle step; the scale; **Move by** an offset; **Rotate by** an angle about X, Y or Z of the
+  chosen space and pivot; the **snap increment** and its nudge buttons (arrow keys and PgUp/PgDn too), which move by
+  exactly the increment whatever the coordinates (0.123 nudged 0.25 is 0.373); solid and mass (with everything
+  inside it); the shape it was made as (a primitive's measurements, rebuilt), its corners, faces, volume and finishes.
+- **Build tab.** Every primitive with its measurements and finish, placed at the view's center. A **sweep**: a
+  rectangle, an n-gon or a profile you draw on a pad, along a path of points you type (or a preset: straight, L, S,
+  arc, rise, a closed ring), scaled from one end to the other and twisted, capped or open; its path is drawn in the
+  views while the form is open, and a sweep picked can be loaded back, changed and updated. The **chamfer**: the
+  chosen edges, or every edge of a part, by a distance; what can't be cut is said and left. Duplicate, delete, group,
+  ungroup, mirror and a mirrored copy (across Y about the world origin: the ship's other side).
+- **Prefabs.** **+ From selection** makes the selection a prefab (a copy stands where it was); **Place** puts
+  another copy at the view's center; **Edit** opens the prefab on its own (a banner says so) and every copy follows
+  when you're **Done**; a copy can be unlinked into a group of its own. Prefabs go to and from files with their
+  finishes, and can hold other prefabs, never themselves.
+- **Snaps & axes tab.** Snap points on the chosen object (on a chosen face, facing out, or typed in; ±X/±Y/±Z
+  buttons for the way it faces), joining two objects by them (the first moves; a join that has opened shows its gap),
+  and rotation axes (a line, limits, a speed) previewed with a slider or played, turning at their speed.
+- **Textures tab.** The design's own finishes and the **texture library** side by side. New, duplicate, rename
+  (faces follow), delete (faces given another); a **pixel painter** for the 16×16 tile (32×16 for one laid once
+  across a face): pencil, fill (the touching area, or every pixel of a color) and picker (or right-click), the
+  palette's colors edited by hex or a color well, added and removed, a tiled preview, how many meters a tile spans,
+  glow and see-through. Apply a finish to the chosen parts or faces (a library finish is copied into the design).
+  The library is kept in the browser, **Export library** writes it to a `.json` file and **Import library** merges
+  one in (a clashing name gets a new one); the game's own finishes come in from a ship's `materials.json`
+  (Latchwing, Glassjack, Sounder, the station concourse), copied, the game's files untouched.
+- **Undo and redo** (**Ctrl+Z**, **Ctrl+Y**) for every edit, the design's and the library's in the order they were made.
+- **Files.** Designs are kept in the browser as drafts, saved as you work (several, by name: **File → Open**), the
+  one open last back when the page opens; without storage (a private window) it says so and keeps them for the
+  session. **Save as a copy**, **Export design** and **Import design** (`.json`), and **Export for the game**: the
+  design as `geometry.json` and `materials.json` in the ship proposals' shape (from the core), for a folder of its
+  own under `designs/`.
+
 ## Running
 
 ```bash
@@ -2080,6 +2180,12 @@ src/walk/             walking the ship, station concourses and infiltration site
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM
 src/ships/            hulls built from their own authored parts (the builder, the finishes, each ship's module, its controls): flown, walked and sat in as built
+src/editor/           the ship and prefab editor's core, pure (no DOM): designs of parts, primitives, sweeps, chamfers, transforms
+                      in world, object or camera space, typed coordinates and snapping, snap points and joins, axes, prefabs,
+                      undo, finishes and their library, saving and the export as a ship proposal (index.js imports it all)
+src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by the game's rasterizer (camera, render),
+                      gizmos and picking (viewport, gizmo), the object list and prefab library (tree), the tools (panels),
+                      the texture library and painter (texpanel), drafts kept in the browser (drafts), one undo (undo)
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world

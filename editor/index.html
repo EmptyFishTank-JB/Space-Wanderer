@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Ship &amp; station editor</title>
+  <meta name="description" content="The Space Wanderer editor for ships, stations and their parts: parts, prefabs, snap points, axes, sweeps, chamfers and finishes, drawn as the game draws them.">
+  <link rel="stylesheet" href="../src/editor/ui/editor.css">
+</head>
+<body>
+  <div id="app">
+    <header id="top" aria-label="File and edit"></header>
+    <aside id="left" aria-label="Objects and prefabs"></aside>
+    <main id="center">
+      <div id="viewbar" role="toolbar" aria-label="View"></div>
+      <div id="views"></div>
+      <footer id="statusbar"><span id="status-msg" role="status" aria-live="polite"></span><span id="readout"></span></footer>
+    </main>
+    <aside id="right" aria-label="Tools"></aside>
+  </div>
+  <noscript>The editor needs JavaScript.</noscript>
+  <script type="module" src="../src/editor/ui/app.js"></script>
+</body>
+</html>
