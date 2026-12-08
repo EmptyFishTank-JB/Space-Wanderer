@@ -9,7 +9,7 @@
 // anchor the eye is over (sea.js), each texel at a fixed place on the world (a grid steps two texels at a time as the
 // eye moves), so the waves don't swim. It's the same function the flight reads (seaSample), cached: a texel's height
 // is seaSample's there. Pure: no DOM.
-import { anchorsAt, anchorFor, planeXY, phaseNow, coastWavesOf, bedAt, openFactor, coxMunk, WATER, COAST_GRID, COAST_LAM } from './sea.js';
+import { anchorsAt, anchorFor, planeXY, phaseNow, coastWavesOf, bedAt, openFactor, coxMunk, WATER, COAST_GRID, COAST_LAM, trainFade } from './sea.js';
 
 const TAU = Math.PI * 2;
 /** The grids: texel size (m) and texels along a side. */
@@ -132,7 +132,7 @@ export class SeaField {
       const aH = apart ? this.aux.subarray(0, NN) : tH, aE = apart ? this.aux.subarray(NN, 2 * NN) : tE, aN = apart ? this.aux.subarray(2 * NN, 3 * NN) : tN, aB = apart ? this.aux.subarray(3 * NN, 4 * NN) : tB;
       const plain = [], amps = [];
       B.trains.forEach((t, ti) => {
-        const fade = sm((t.lam / s - 2.5) / 2.5);
+        const fade = trainFade(t.lam / s);
         if (fade <= 0) { return; }
         sig2 += (t.a * fade * t.k * wMean) ** 2 / 2;
         if (coastHere && t.lam >= COAST_LAM) this.train(t, ti, P0, bi_, bj_, Lv, mt, t.a * fade, tH, tE, tN, tB, coastHere, null);
@@ -144,7 +144,7 @@ export class SeaField {
       if (wS) {
         // Blackwater's seas, by its reach: weighted per texel
         B.storm.forEach((t) => {
-          const fade = sm((t.lam / s - 2.5) / 2.5);
+          const fade = trainFade(t.lam / s);
           if (fade <= 0) return;
           this.train(t, -1, P0, bi_, bj_, Lv, mt, t.a * fade, tH, tE, tN, tB, null, wS);
         });
@@ -306,7 +306,7 @@ export class SeaField {
     const { sA, cA, sB, cB } = this.tmp, cm = new Float64Array(nAgo), sm2 = new Float64Array(nAgo);
     const trains = B.storm ? B.trains.concat(B.storm) : B.trains;
     for (const t of trains) {
-      const fade = sm((t.lam / s - 2.5) / 2.5);
+      const fade = trainFade(t.lam / s);
       if (fade <= 0) continue;
       const aq = t.a * fade * t.q;
       const alpha = t.kx * P0[0] + t.ky * P0[1] + phaseNow(t, mt), beta = t.kx * bi_[0] + t.ky * bi_[1], gamma = t.kx * bj_[0] + t.ky * bj_[1];

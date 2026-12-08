@@ -138,8 +138,8 @@ export function seaMaskOf(body) {
   return M;
 }
 /** How much of the map is open water round a point (0..1, between texels' middles), for the light from afar. */
-export function wetFrac(body, fu, fv) {
-  const M = seaMaskOf(body), i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = Math.min(TEX_H - 1, j0 + 1), a = fu - i0, b = fv - j0;
+export function wetFrac(body, fu, fv, M = seaMaskOf(body)) {
+  const i0 = fu | 0, j0 = fv | 0, i1 = (i0 + 1) % TEX_W, j1 = Math.min(TEX_H - 1, j0 + 1), a = fu - i0, b = fv - j0;
   return (M[j0 * TEX_W + i0] * (1 - a) + M[j0 * TEX_W + i1] * a) * (1 - b) + (M[j1 * TEX_W + i0] * (1 - a) + M[j1 * TEX_W + i1] * a) * b;
 }
 
@@ -277,15 +277,35 @@ export function makeTrains(st, g, seed = 0) {
     add(lam, st.wind.dir + WIND_TURN[i], a, 'wind');
   });
   for (const t of out) sigW += (t.a * t.q) ** 2 / 2;
-  // the short waves: as steep as the whitecaps need (the crests' pull a sum of many sines: near enough normal)
-  const zb = tailZ(Math.max(1e-6, st.whitecap)), sigB2 = (WATER.breakB / zb) ** 2;
-  const ak = Math.max(0.02, Math.min(0.28, Math.sqrt(Math.max(0, (2 * (sigB2 - sigW)) / 3))));
-  [[0.5, -0.35], [0.25, 0.52], [0.125, 0]].forEach(([r, turn]) => {
-    const lam = lamMin * r;
-    if (lam >= 1.5) add(lam, st.dir + turn, ak / (TAU / lam), 'short');
-  });
+  // the short waves: as steep as the whitecaps need. A crest breaks where all the trains' pulls add past 0.4 g; with
+  // so few trains that isn't the normal distribution a whole spectrum's would be (it has a far shorter tail), so their
+  // steepness is found by trying it: the share of a field of random phases that breaks, Monahan's for the wind
+  const shorts = [[0.5, -0.35], [0.25, 0.52], [0.125, 0]].map(([r, turn]) => [lamMin * r, turn]).filter(([lam]) => lam >= 1.5);
+  if (shorts.length) {
+    const ak = shortSteepness(out.map((t) => t.a * t.q), shorts.length, st.whitecap);
+    for (const [lam, turn] of shorts) add(lam, st.dir + turn, ak / (TAU / lam), 'short');
+  }
   return out;
 }
+/**
+ * How steep (ak) n short trains must be so that, with the others' pulls (aq, in g), the share of the sea whose crests'
+ * pull passes 0.4 g is share: by bisection, over 4,096 sets of phases fixed by a hash (so the same every time).
+ */
+function shortSteepness(aq, n, share) {
+  const M = 4096, m = aq.length + n, S = new Float64Array(M * m);
+  for (let i = 0; i < M * m; i++) S[i] = Math.sin(hash(i, 17, 4243) * TAU);
+  const breaks = (ak) => { let c = 0; for (let i = 0; i < M; i++) { let B = 0, o = i * m; for (let j = 0; j < aq.length; j++) B += aq[j] * S[o + j]; for (let j = 0; j < n; j++) B += ak * S[o + aq.length + j]; if (B > WATER.breakB) c++; } return c / M; };
+  let lo = 0.02, hi = 0.3;
+  if (breaks(lo) >= share) return lo;
+  if (breaks(hi) <= share) return hi;
+  for (let k = 0; k < 18; k++) { const mid = (lo + hi) / 2; if (breaks(mid) < share) lo = mid; else hi = mid; }
+  return (lo + hi) / 2;
+}
+/**
+ * How much of a train a grid of texels s m apart (or a pixel 2 s across) shows, by its length over s: none under four
+ * texels a wave (bilinear between so few would crease it), all of it from eight.
+ */
+export const trainFade = (r) => (r <= 4 ? 0 : r >= 8 ? 1 : ((r - 4) / 4) * ((r - 4) / 4) * (3 - (2 * (r - 4)) / 4));
 /** A train set's significant height (m): four times the surface's standard deviation. */
 export const hsOf = (trains) => 4 * Math.sqrt(trains.reduce((s, t) => s + (t.a * t.a) / 2, 0));
 

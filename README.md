@@ -330,9 +330,10 @@ navigation list and the galaxy map say which kind a station is.
 On a
 world the ground is a mesh with real relief (the same ground the landing gear
 and the rover's wheels stand on), with atmospheres that fill the sky once
-you're down in them. An earth-like world's seas lie flat at sea level, the
-land standing above them: the ship won't set down on open water (find the
-shore), and the rover and your suit stop at the water's edge. The ship's windows show where it actually is, so you
+you're down in them. A world's seas move (see **The sea** below): the ship
+won't set down on open water (find the shore), it rides a couple of meters
+over the waves under it instead, and the rover and your suit stop at the
+water's edge. The ship's windows show where it actually is, so you
 can leave the helm and walk the ship in supercruise, or sit on a pad and look
 out at the hangar.
 
@@ -756,9 +757,12 @@ galaxy map, and searching MAVIS (`/` on the galaxy map) finds its system.
 **Damian 1020**, a water world, is one of Mavis 1102's moons, 2,020,000 km out (about ten days round) on an orbit
 tilted to the rings, so from its seas they're seen open, with Mavis 1102 hanging still in its sky (it keeps one face
 toward it). It's 1.02 Earths' mass, a little bigger than Earth (0.89 g), and one ocean the whole way round: deep blue
-over the abyss, turquoise over drowned plateaus ringed with reefs, ice at the poles, white storm spirals over it. Fly
-down low and the sea runs in swells (any water world's does), whitecaps breaking on their crests and the sun's glint
-on them. There's nowhere to set down yet.
+over the abyss, turquoise over drowned plateaus ringed with reefs, ice at the poles, white storm spirals over it. One
+of its reefs is surveyed: on a drowned plateau in the southern trades (26.9° S, 164.1° E), the turquoise you see from
+orbit, a ring of reef with a few islets standing out of the water, a lagoon behind it and the shelf round them, the
+swell shoaling and breaking white over the flats; Blackwater, a squall that never moves off, sits 42 km to the north
+in its own heavy sea. The names are the survey's: the Tideglass reef, the Lanterntide lagoon, the Saltfold shelf, the
+Windward Reach, the Clearwater approach. There's nowhere to set the ship down yet (the islets are too small).
 
 You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
 and fly down. Its clouds become layers you fly among:
@@ -1660,6 +1664,43 @@ the seat), sharp under it and fading the higher it goes, gone with the sun
 low or set. The altitude gauge reads from the ground under you to your gear,
 as the ALT readout does, so both read 0 as you touch down.
 
+#### The sea
+
+Every world with seas (Damian 1020's one ocean, Earth's seas and lakes, a generated living world's or water world's)
+has the same moving water, drawn a pixel at a time and stood on by the same function. It's water as it really
+behaves, as far as a 320 × 180 picture can show it:
+- **The waves.** A dozen trains of waves, each running at the speed the dispersion relation gives it,
+  ω² = g k tanh(k h), with the world's own pull (Damian's 8.74 m/s² makes its seas taller and slower than Earth's in
+  the same wind) and the depth of the water under it. A swell comes in from the storms of the westerlies (three long
+  trains close in length, so they beat into sets), and the wind where you are raises its own sea, sized as a real one
+  is by the wind's speed and how far it has blown over open water (Pierson and Moskowitz's fully developed sea out on
+  the ocean, JONSWAP's shorter, lower one on a lake or behind a shore). The winds follow their belts by latitude: the
+  trades, the westerlies, the calms between. Crests break where they fall faster than their own weight can hold them
+  (a downward pull past 0.4 g), so whitecaps show from about Beaufort 4 and cover as much of the sea as Monahan's
+  measurements say; their foam lingers where they broke and fades over a few seconds. A fresh breeze draws faint
+  windrows along itself; a gale, lines of spume.
+- **Over the shallows.** On Damian's reef the swell slows, shortens and steepens as the water shoals, its crests bend
+  round toward the shallows, and it breaks once it's taller than 0.78 of the depth: the surf over the flats and the wash
+  round the islets. Off any other shore the water shallows the way a sandy beach does (Dean's profile), so every coast
+  has its shallows and its surf.
+- **The light.** Water's own Fresnel reflectance (2% straight down, all of it at grazing), so the sea goes from its
+  own color under you to the sky's at the horizon, with the sky and its clouds in it; the water's color the map's, with
+  the floor showing through where it's shallow and each color taken out by the water as real water takes it (red
+  first: turquoise over sand under a few meters, navy over depth); sunlight through thin crests, seen toward the sun;
+  the sun's glint spread by the slopes of the waves as Cox and Munk measured them, widened by what a pixel can't show,
+  so a low sun lays a path toward you that never sparkles a single pixel at a time.
+- **From orbit down.** The ball from orbit has the same water, glint, clouds and air as the sea near (one function),
+  and the clouds stand as a sheet 2 km up, over the water from above, overhead from below, their shadows on the sea, so
+  nothing changes at the height where the ground becomes a mesh (300 km). Near the eye each ray is followed down over
+  the crests, so a near wave hides the water behind it and a ship flying low over it.
+- **Riding it.** Over open water the ship's thrusters hold it about two meters over the waves under its hull, as fast
+  as they can push it up and no faster, its nose easing to the water's slope; hold the stick up to climb away. Hitting
+  the water fast is as hard as hitting the ground.
+
+All of it is a function of the place and the mission's clock, so a crest is where it is however the frames fell, and
+a reload or a menu doesn't move it. Damian's surveyed coast, its floor, its sites and Blackwater are after Codex's
+damian-helm preview (`proposals/damian-helm/`).
+
 #### The burn
 
 In normal space every ship's drives show what they're doing: a plume from each
@@ -1873,6 +1914,11 @@ src/ships/            hulls built from their own authored parts (the builder, th
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world
+  sea.js              the sea: its waves over depth (the one wave function the picture and the flight read), the winds
+                      and the sea they raise, the floor, the shoaling and breaking over Damian's reef
+  coast.js            Damian 1020's surveyed coast: its floor, its sites and Blackwater, where its map has its reef
+  sea-field.js        the sea near the eye as grids of the same waves, each coarser than the last, and their foam
+  sea-draw.js         the sea drawn a pixel at a time: its light, its foam, the clouds' sheet; the same light from orbit
   models.js           the station, the skiff, the rover and visiting ships as polygons
   stationtex.js       the station's pixel-art textures (plating, stripes, tunnel, deck, walls, ceiling), in sizes for distance
   savegame.js         your flight as plain data, saved and picked up again

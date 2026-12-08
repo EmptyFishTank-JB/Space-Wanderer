@@ -1,6 +1,6 @@
 // The sea as the eye sees it, a pixel at a time: the waves of sea.js (through the grids of sea-field.js) near the eye,
 // the same sea by its statistics out to the horizon, and from orbit the same light again on the world's ball
-// (render.js sphereFill reads seaLight and cloudCover from here). The light is water's own, as far as a pixel can show
+// (render.js sphereFill reads seaFar and cloudSheet from here). The light is water's own, as far as a pixel can show
 // it:
 // - Fresnel's reflectance for water's index (1.33): a fiftieth straight down, all of it at grazing, so the sea goes
 //   from its own deep color under you to the sky's at the horizon;
@@ -15,17 +15,20 @@
 // - foam where waves break (a crest falling faster than its own weight can hold it, and the surf over the reef), as it
 //   lingers and fades, and the long streaks a stronger wind draws out along itself; whitecaps too small to see from
 //   afar as the brightening they make;
-// - the world's clouds as a sheet 2 km up: under you from above, over you from below, their shadows on the water;
+// - the world's clouds as a sheet 2 km up: under you from above, over you from below, their shadows on the water (a
+//   craft's own shadow on the water takes only the sunlit share of its light, not the sky's reflection);
 // - the air between, as the ground's haze, and from high up its rim, as the ball's.
 // Near the eye each ray is marched over the waves (from the top of the highest crest down, a step at a time, as far as
 // a crest still stands a pixel tall), so a near crest hides the water behind it; past that, the sea's mean level, a
-// sphere, intersected exactly. The march goes a ray to each of the picture's 320 × 180 pixels at any render scale;
-// at a finer scale each pixel takes its own ray and its cell's hit, and is shaded on its own.
+// sphere, intersected exactly. The march goes a ray to each of the picture's 320 × 180 pixels at any render scale, and
+// each of those cells is shaded once (at a finer scale its pixels share the color, each with its own depth, so the
+// shore and a crest's edge are the finer scale's); the far sea, with no wave a pixel could show, once a block of two by
+// two cells.
 // After Codex's damian-helm preview (proposals/damian-helm/coast.frag): its march over the near crests, its depth color
 // and shallow floor, Fresnel sky, glint, shore and crest foam, wind-drawn streaks and haze, here on the processor into
 // the game's own picture and depth, filtered by what a pixel can show.
 import { SeaField } from './sea-field.js';
-import { anchorFor, planeXY, phaseNow, coxMunk, whitecapCover, beltWind, hsOf, WATER } from './sea.js';
+import { anchorFor, planeXY, phaseNow, coxMunk, whitecapCover, beltWind, hsOf, trainFade, WATER } from './sea.js';
 import { stormWeight } from './coast.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
@@ -66,24 +69,6 @@ const SUN_C = [255, 246, 228];
  * blue, as Rayleigh's scattering and a little haze do).
  */
 const SUN_LOW = Float32Array.from({ length: 256 * 3 }, (_, k) => { const am = 1 / ((((k / 3) | 0) + 0.5) / 255 + 0.025); return SUN_C[k % 3] * Math.exp(-[0.03, 0.06, 0.13][k % 3] * am); });
-
-/**
- * gfx.js noise3, the same numbers, written out for the per-pixel loops (no closures): 3D value noise in [0, 1).
- */
-/** gfx.js hash with its y and seed already multiplied in (yh, sb). */
-function hq(xi, yh, sb) { let h = (Math.imul(xi, 374761393) + yh + sb) | 0; h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; }
-export function noise3f(x, y, z, s) {
-  const x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z);
-  let tx = x - x0, ty = y - y0, tz = z - z0;
-  tx = tx * tx * (3 - 2 * tx); ty = ty * ty * (3 - 2 * ty); tz = tz * tz * (3 - 2 * tz);
-  const sb = Math.imul(s | 0, 2147483647), ya = Math.imul(y0 | 0, 668265263), yb = Math.imul((y0 + 1) | 0, 668265263);
-  const xa = (x0 + z0 * 7919) | 0, xb = (x0 + (z0 + 1) * 7919) | 0;
-  const a0 = hq(xa, ya, sb), a1 = hq((xa + 1) | 0, ya, sb), a2 = hq(xa, yb, sb), a3 = hq((xa + 1) | 0, yb, sb);
-  const b0 = hq(xb, ya, sb), b1 = hq((xb + 1) | 0, ya, sb), b2 = hq(xb, yb, sb), b3 = hq((xb + 1) | 0, yb, sb);
-  const p = a0 + (a1 - a0) * tx, q = a2 + (a3 - a2) * tx, r = b0 + (b1 - b0) * tx, w = b2 + (b3 - b2) * tx;
-  const m = p + (q - p) * ty, n = r + (w - r) * ty;
-  return m + (n - m) * tz;
-}
 
 /**
  * The clouds' finer billows: a table of value noise, 256 × 256 (a byte's steps), tiled, read in the map's own texels (so the same at
@@ -184,7 +169,7 @@ export function seaLight(br, bg, bb, ux, uy, uz, vx, vy, vz, Lx, Ly, Lz, sig2, s
         // a low sun's path is blinding where it's thickest and still has the waves in it)
         const p = Math.exp(-e) / (Math.PI * sig2), Fh = fresnel(hx * Lx + hy * Ly + hz * Lz), al = Math.sqrt(sig2);
         const gl = ((Math.PI * Fh * p) / (4 * (mu > 0.02 ? mu : 0.02) * c2 * c2)) * smith(mu, al) * smith(lam, al) * lit;
-        const k = 1 - Math.exp(-0.55 * gl), q = ((lam > 1 ? 1 : lam) * 255) | 0;
+        const k = Math.min(1.15, 0.45 * Math.log(1 + 2 * gl)), q = ((lam > 1 ? 1 : lam) * 255) | 0;
         // (the sun through the air: reddened the lower it stands, as Rayleigh's scattering takes the blue first)
         r += SUN_LOW[q * 3] * k; g += SUN_LOW[q * 3 + 1] * k; b += SUN_LOW[q * 3 + 2] * k;
       }
@@ -192,9 +177,14 @@ export function seaLight(br, bg, bb, ux, uy, uz, vx, vy, vz, Lx, Ly, Lz, sig2, s
   }
   // whitecaps too small to see, by how much of the sea they whiten
   if (whitecap > 0) { const w = whitecap * 0.6, fl = 0.55 * 255 * sh + 0.1 * SKY[2]; r += (fl - r) * w; g += (fl - g) * w; b += (fl * 1.02 - b) * w; }
+  // (how much of it the sun lights, as against the sky's reflection: what a shadow on the water can take away)
+  const all = r + g + b, sky = (SKY[0] + SKY[1] + SKY[2]) * F;
+  SUN_SHARE = all > 1 ? Math.max(0, Math.min(1, 1 - sky / all)) : 1;
   out[0] = r; out[1] = g; out[2] = b;
   return F;
 }
+/** The share of the last seaLight's color that the sun lit (0..1): a shadow on water darkens that much, not the sky in it. */
+export let SUN_SHARE = 1;
 
 /** The wind's strength (m/s) a far pixel of a world's sea is shaded by: its latitude's belt, more under Damian's clouds. */
 export const farWind = (body, latRad, cloud, seaK) => beltWind(body, latRad, seaK) * (body.b && body.b.authored === 'damian' ? 1 + cloud : 1);
@@ -213,7 +203,7 @@ const SF = [0, 0, 0];
  * frame); (Lx, Ly, Lz) the sun; footM the pixel's size there (m); D, C the map's colors and clouds; CC the clouds'
  * color. Into out; returns how much cloud is over it (0..1).
  */
-export function seaFar(body, D, C, CC, tx, ty, tz, fu, fv, vx, vy, vz, Lx, Ly, Lz, footM, rKm, seed, cloudOff, seaK, skyC, skyA, out, cloudA = -1) {
+export function seaFar(body, D, C, CC, tx, ty, tz, fu, fv, vx, vy, vz, Lx, Ly, Lz, footM, rKm, seed, cloudOff, seaK, skyC, skyA, out, cloudA = -1, sheetK = 1) {
   texRGB(D, fu, fv, SF);
   waterMottle(fu, fv, footM, rKm, seed, SF);
   const lam = Lx * tx + Ly * ty + Lz * tz;
@@ -228,7 +218,7 @@ export function seaFar(body, D, C, CC, tx, ty, tz, fu, fv, vx, vy, vz, Lx, Ly, L
   }
   const U = farWind(body, Math.asin(tz > 1 ? 1 : tz < -1 ? -1 : tz), cl0, seaK);
   seaLight(SF[0], SF[1], SF[2], tx, ty, tz, vx, vy, vz, Lx, Ly, Lz, coxMunk(U), skyC, skyA, lit, whitecapCover(U), out);
-  const a = cloudA >= 0 ? cloudA : C ? cloudSheet(C, tx, ty, tz, fu, fv, vx, vy, vz, footM, rKm, seed, cloudOff) : 0;
+  const a = cloudA >= 0 ? cloudA : C ? cloudSheet(C, tx, ty, tz, fu, fv, vx, vy, vz, footM, rKm, seed, cloudOff) * sheetK : 0;
   if (a > 0) {
     const sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0 ? 0 : sun >= 1 ? 1 : sun);
     out[0] += (CC[0] * sh - out[0]) * a; out[1] += (CC[1] * sh - out[1]) * a; out[2] += (CC[2] * sh - out[2]) * a;
@@ -325,6 +315,8 @@ export class SeaPass {
     this.col = new Float64Array(3);
     this.p3 = new Float64Array(2);
     this.cells = { t: new Float64Array(320 * 180), z: new Float64Array(320 * 180), k: new Uint8Array(320 * 180) };
+    // (the far sea's color a block of two by two cells, and the frame it was worked out in)
+    this.farC = new Float64Array(160 * 90 * 5); this.farAt = new Int32Array(160 * 90).fill(-1); this.frame = 0;
     this.stats = {};
     // the frame, worked out once a frame (one shape, so the loops reading it stay quick): the eye's frame (E, Nn, nE:
     // east, north, up at the point under it; their parts in the map's frame Et, Nt, Ut), the camera in it (cf, cr, cu),
@@ -333,7 +325,7 @@ export class SeaPass {
     this.F = {
       body: null, tex: null, D: null, C: null, CC: null, E: null, Nn: null, nE: null, Et: null, Nt: null, Ut: null, cf: null, cr: null, cu: null, L: null, Lt: null,
       XY0: null, J: null, T0: null, dfu: null, dfv: null, H: 0, Rm: 0, rKm: 0, mt: 0, curve: 0, amax: 1, smax: 0, reach: 0, U: 0, sig2CM: 0, seaK: 1, seed: 1,
-      cloudOff: 0, skyC: null, skyA: 0, atmo: 0, hazeC: null, hor: 1, hazeK: 0.4, hazeTo: 0.5, wOrb: 0, limb: null, rimC: null, slide: 0, above: true,
+      cloudOff: 0, sheetK: 1, skyC: null, skyA: 0, atmo: 0, hazeC: null, hor: 1, hazeK: 0.4, hazeTo: 0.5, wOrb: 0, limb: null, rimC: null, slide: 0, above: true,
       wc: 0, trains: null, storm: null, farT: null, farS: null, lamMax: 0, coast: false, G: null, levels: null, windE: 1, windN: 0, drift: 0, streak: 0, spume: 0, Lh: 1,
     };
   }
@@ -392,7 +384,7 @@ export class SeaPass {
     // the waves near: the grids worked out for now (none from so high that even the longest swell is under a pixel)
     const scale = R.scale || 1, F1 = R.focal / scale;
     const lamMax = A0.trains.reduce((m, t) => Math.max(m, t.lam), A0.storm && A0.coast ? A0.storm.reduce((m, t) => Math.max(m, t.lam), 0) : 0);
-    const waves = H < lamMax * R.focal * 0.8;
+    const waves = H < lamMax * R.focal * 0.5;
     const field = waves ? this.field.build(body, nE, H, mt) : NO_FIELD;
     this.field.ms = waves ? this.field.ms : 0;
     F.body = body; F.tex = tex; F.D = tex.data; F.C = tex.clouds || null; F.CC = f.CC; F.E = E; F.Nn = Nn; F.nE = nE; F.Et = Et; F.Nt = Nt; F.Ut = Ut;
@@ -407,6 +399,8 @@ export class SeaPass {
     const airD = f.airD || 100;
     F.wOrb = sm((H / 1000 - airD) / (300 - airD)); F.limb = f.limb || null; F.rimC = f.rimC || null;
     F.slide = (f.vel || 0) / 30; F.above = H > CLOUD_H;
+    // (the clouds' sheet a few hundred meters thick: it thins to nothing as the eye comes up to it, from above or below)
+    F.sheetK = sm(Math.abs(H - CLOUD_H) / 300);
     F.trains = A0.trains; F.storm = A0.storm; F.coast = !!A0.coast; F.G = field.G || null; F.levels = field.levels;
     // (the trains longest first, their phases now: for the sea past the grids)
     A0.farT ??= A0.trains.slice().sort((a, b) => b.lam - a.lam);
@@ -470,37 +464,65 @@ export class SeaPass {
     return { marched, steps };
   }
 
-  /** Every pixel shaded: the sea where its cell has it (near, or far as from orbit), the clouds' underside elsewhere. */
+  /**
+   * Every pixel shaded: the sea where its cell has it (near, or far as from orbit), the clouds' underside elsewhere. The
+   * sea is shaded once a cell of the picture's 320 × 180 (at a finer render scale each of its pixels takes that color,
+   * the edges still its own: its depth by its own ray), and the far sea, with no wave a pixel could show, once a block
+   * of two by two cells.
+   */
   shade(R) {
     const F = this.F, { cf, cr, cu, H, Rm } = F;
-    const W1 = 320, H1 = 180, scale = R.scale || 1, W = R.w, Hh = R.h, FOC = R.focal, col = R.color, dep = R.depth, out = this.col;
+    const W1 = 320, H1 = 180, scale = R.scale || 1, W = R.w, Hh = R.h, FOC = R.focal, F1 = FOC / scale, col = R.color, dep = R.depth, out = this.col;
     const CT = this.cells.t, CZ = this.cells.z, CK = this.cells.k, sky = F.C && !F.above;
+    // (each pixel's sunlit share, for a craft's shadow on the water: 255, all of it, where the sea isn't drawn)
+    if (!this.sunShare || this.sunShare.length !== W * Hh) this.sunShare = new Uint8Array(W * Hh);
+    const sun = this.sunShare;
+    sun.fill(255);
+    this.frame = (this.frame + 1) | 0;
     let seaPx = 0;
-    for (let py = 0; py < Hh; py++) {
-      const dy = -(py + 0.5 - Hh / 2) / FOC, row = Math.min(H1 - 1, Math.floor(py / scale)) * W1;
-      for (let px = 0; px < W; px++) {
-        const k = py * W + px, c = row + Math.min(W1 - 1, Math.floor(px / scale)), kind = CK[c];
-        const dx = (px + 0.5 - W / 2) / FOC;
-        const vx0 = cf[0] + cr[0] * dx + cu[0] * dy, vy0 = cf[1] + cr[1] * dx + cu[1] * dy, vz0 = cf[2] + cr[2] * dx + cu[2] * dy;
+    for (let y = 0; y < H1; y++) {
+      const dy1 = -(y + 0.5 - H1 / 2) / F1, py0 = Math.floor(y * scale), py1 = Math.min(Hh - 1, Math.ceil((y + 1) * scale) - 1);
+      for (let x = 0; x < W1; x++) {
+        const c = y * W1 + x, kind = CK[c], px0 = Math.floor(x * scale), px1 = Math.min(W - 1, Math.ceil((x + 1) * scale) - 1);
         if (!kind) {
-          // no sea on this pixel: seen from under the clouds, their sheet over it
-          if (sky && vz0 > 0.004 && dep[k] === 0) this.skyCloud(R, k, vx0, vy0, vz0, FOC);
+          // no sea here: seen from under the clouds, their sheet over it (a pixel at a time: the sky behind each its own)
+          if (sky) for (let py = py0; py <= py1; py++) for (let px = px0; px <= px1; px++) {
+            const k = py * W + px, dx = (px + 0.5 - W / 2) / FOC, dy = -(py + 0.5 - Hh / 2) / FOC;
+            const vz0 = cf[2] + cr[2] * dx + cu[2] * dy;
+            if (vz0 > 0.004 && dep[k] === 0) this.skyCloud(R, k, cf[0] + cr[0] * dx + cu[0] * dy, cf[1] + cr[1] * dx + cu[1] * dy, vz0, FOC);
+          }
           continue;
         }
-        // this pixel's own hit: on a crest, its ray against the height of its cell's hit; else its own on the sphere
-        let t;
-        if (scale === 1) t = CT[c];
-        else if (kind === 1) { t = vz0 < -1e-6 ? (CZ[c] - H) / vz0 : CT[c]; if (!(t > 0)) t = CT[c]; }
-        else {
-          const a2 = vx0 * vx0 + vy0 * vy0 + vz0 * vz0, bq = vz0 * (Rm + H), cq = H * (2 * Rm + H), disc = bq * bq - a2 * cq;
-          if (disc < 0 || bq >= 0) continue;
-          t = cq / (-bq + Math.sqrt(disc));
+        // the cell's sea, by its own ray (the march's), once
+        const dx1 = (x + 0.5 - W1 / 2) / F1, tc = CT[c];
+        const cx0 = cf[0] + cr[0] * dx1 + cu[0] * dy1, cy0 = cf[1] + cr[1] * dx1 + cu[1] * dy1, cz0 = cf[2] + cr[2] * dx1 + cu[2] * dy1;
+        let shaded = false, izC = 0, color = 0, share = 255;
+        for (let py = py0; py <= py1; py++) for (let px = px0; px <= px1; px++) {
+          const k = py * W + px;
+          // each pixel's own hit: on a crest, its ray against the height of the cell's hit; else its own on the sphere
+          let t = tc;
+          if (scale !== 1) {
+            const dx = (px + 0.5 - W / 2) / FOC, dy = -(py + 0.5 - Hh / 2) / FOC;
+            const vx0 = cf[0] + cr[0] * dx + cu[0] * dy, vy0 = cf[1] + cr[1] * dx + cu[1] * dy, vz0 = cf[2] + cr[2] * dx + cu[2] * dy;
+            if (kind === 1) { t = vz0 < -1e-6 ? (CZ[c] - H) / vz0 : tc; if (!(t > 0)) t = tc; }
+            else {
+              const a2 = vx0 * vx0 + vy0 * vy0 + vz0 * vz0, bq = vz0 * (Rm + H), cq = H * (2 * Rm + H), disc = bq * bq - a2 * cq;
+              if (disc < 0 || bq >= 0) continue;
+              t = cq / (-bq + Math.sqrt(disc));
+            }
+          }
+          if (1 / t <= dep[k]) continue;
+          if (!shaded) {
+            izC = this.pixel(cx0, cy0, cz0, tc, F1, out, x, y);
+            color = 0xff000000 | (cl8(out[2]) << 16) | (cl8(out[1]) << 8) | cl8(out[0]);
+            share = (SUN_SHARE * 255) | 0; shaded = true;
+          }
+          seaPx++;
+          col[k] = color;
+          // (its depth its own, or the clouds' where they hide the water)
+          dep[k] = izC > 1 / tc * 1.0000001 ? izC : 1 / t;
+          sun[k] = share;
         }
-        if (1 / t <= dep[k]) continue;
-        seaPx++;
-        const iz = this.pixel(vx0, vy0, vz0, t, FOC, out);
-        col[k] = 0xff000000 | (cl8(out[2]) << 16) | (cl8(out[1]) << 8) | cl8(out[0]);
-        dep[k] = iz;
       }
     }
     return seaPx;
@@ -510,7 +532,7 @@ export class SeaPass {
    * One pixel of sea: its ray (vx0, vy0, vz0: the eye's frame, as long as its forward part is 1) meeting the water t m
    * ahead. Its color into out; returns its depth (1/z: the water's, or the clouds' over it where they hide it).
    */
-  pixel(vx0, vy0, vz0, t, FOC, out) {
+  pixel(vx0, vy0, vz0, t, FOC, out, cx, cy) {
     const F = this.F, { H, Rm, L } = F;
     const vl = Math.sqrt(vx0 * vx0 + vy0 * vy0 + vz0 * vz0), vx = vx0 / vl, vy = vy0 / vl, vz = vz0 / vl;
     const qx = vx0 * t, qy = vy0 * t, qz = H + vz0 * t, dist = t * vl;
@@ -525,8 +547,15 @@ export class SeaPass {
       const { Et, Nt, Ut, Lt } = F;
       const tx = Et[0] * ux + Nt[0] * uy + Ut[0] * uz, ty = Et[1] * ux + Nt[1] * uy + Ut[1] * uz, tz = Et[2] * ux + Nt[2] * uy + Ut[2] * uz;
       const wx = Et[0] * vx + Nt[0] * vy + Ut[0] * vz, wy = Et[1] * vx + Nt[1] * vy + Ut[1] * vz, wz = Et[2] * vx + Nt[2] * vy + Ut[2] * vz;
-      texUV(tx, ty, tz, this.p3);
-      const a = seaFar(F.body, F.D, F.C, F.CC, tx, ty, tz, this.p3[0], this.p3[1], wx, wy, wz, Lt[0], Lt[1], Lt[2], foot0, F.rKm, F.seed, F.cloudOff, F.seaK, F.skyC, F.skyA, out);
+      // (once a block of two by two cells: the first of them that's far works it out, the rest take it)
+      const blk = (cy >> 1) * 160 + (cx >> 1), FC = this.farC;
+      let a;
+      if (this.farAt[blk] === this.frame) { out[0] = FC[blk * 5]; out[1] = FC[blk * 5 + 1]; out[2] = FC[blk * 5 + 2]; a = FC[blk * 5 + 3]; SUN_SHARE = FC[blk * 5 + 4]; }
+      else {
+        texUV(tx, ty, tz, this.p3);
+        a = seaFar(F.body, F.D, F.C, F.CC, tx, ty, tz, this.p3[0], this.p3[1], wx, wy, wz, Lt[0], Lt[1], Lt[2], foot0, F.rKm, F.seed, F.cloudOff, F.seaK, F.skyC, F.skyA, out, -1, F.above ? F.sheetK : 0);
+        this.farAt[blk] = this.frame; FC[blk * 5] = out[0]; FC[blk * 5 + 1] = out[1]; FC[blk * 5 + 2] = out[2]; FC[blk * 5 + 3] = a; FC[blk * 5 + 4] = SUN_SHARE;
+      }
       if (a > 0.5 && F.above) iz = 1 / Math.max(1, t - Math.min(165000, CLOUD_H / mu) / vl);
     } else iz = this.near(qx, qy, t, vx, vy, vz, vx0, vy0, vz0, ux, uy, uz, mu, lamG, foot0, rho, out);
     this.air(dist, mu, lamG, out);
@@ -608,7 +637,7 @@ export class SeaPass {
         const cxp = vx0 * tc, cyp = vy0 * tc;
         let lx = Ut[0] * Rm + Et[0] * cxp + Nt[0] * cyp, ly = Ut[1] * Rm + Et[1] * cxp + Nt[1] * cyp, lz = Ut[2] * Rm + Et[2] * cxp + Nt[2] * cyp;
         const ll = Math.sqrt(lx * lx + ly * ly + lz * lz); lx /= ll; ly /= ll; lz /= ll;
-        const a = cloudCover(C, T0[0] + dfu[0] * cxp + dfu[1] * cyp + F.cloudOff, T0[1] + dfv[0] * cxp + dfv[1] * cyp, foot0, F.rKm, F.seed);
+        const a = cloudCover(C, T0[0] + dfu[0] * cxp + dfu[1] * cyp + F.cloudOff, T0[1] + dfv[0] * cxp + dfv[1] * cyp, (tc / t) * foot0, F.rKm, F.seed) * F.sheetK;
         if (a > 0) {
           const CC = F.CC, shC = 0.03 + Math.max(0, Math.min(1, lamG * 1.05 + 0.04));
           out[0] += (CC[0] * shC - out[0]) * a; out[1] += (CC[1] * shC - out[1]) * a; out[2] += (CC[2] * shC - out[2]) * a;
@@ -673,7 +702,8 @@ export class SeaPass {
       const U = F.U, across = -F.windN * xp + F.windE * yp, alongW = F.windE * xp + F.windN * yp - F.drift;
       const S1 = 14 + 1.5 * U, w1 = 0.7 + 0.04 * U, idx = Math.round(across / S1), dl = Math.abs(across - idx * S1);
       const cover = Math.max(0, Math.min(dl + foot0 / 2, w1 / 2) - Math.max(dl - foot0 / 2, -w1 / 2)) / Math.max(foot0, 1e-3);
-      if (cover > 0) { const v = Math.min(1, cover) * F.streak * 0.8 * sm((detail(alongW * 0.02 + 149, idx * 0.37) - 0.35) / 0.25); if (v > foam) foam = v; }
+      // (broken into lengths of some tens of meters, fainter where the pixel is wider than the line is long)
+      if (cover > 0) { const v = Math.min(1, cover) * F.streak * 0.45 * sm((detail(alongW * 0.035 + 149, idx * 0.37) - 0.55) / 0.2) * sm(1.5 - foot0 / 6); if (v > foam) foam = v; }
       if (F.spume > 0) {
         const S2 = 5.5, w2 = 0.9, i2 = Math.round(across / S2 + 0.5), d2 = Math.abs(across - (i2 - 0.5) * S2);
         const c2 = Math.max(0, Math.min(d2 + foot0 / 2, w2 / 2) - Math.max(d2 - foot0 / 2, -w2 / 2)) / Math.max(foot0, 1e-3);
@@ -719,11 +749,11 @@ export class SeaPass {
   farWaves(x, y, foot, w) {
     const F = this.F, acc = this.acc, s = foot / 2;
     let h = 0, he = 0, hn = 0, brk = 0, sig = 0;
-    if (F.lamMax > 2.5 * s) {
+    if (F.lamMax > 4 * s) {
       // (longest first: past the first too short to show, none of the rest shows either)
       const T = F.farT;
       for (let i = 0; i < T.length; i++) {
-        const t = T[i], fade = sm((t.lam / s - 2.5) / 2.5);
+        const t = T[i], fade = trainFade(t.lam / s);
         if (fade <= 0) break;
         const p = t.kx * x + t.ky * y + t.ph, a = t.a * fade, sn = Math.sin(p), cs = Math.cos(p), ak = a * t.k;
         h += a * sn; he += a * t.kx * cs; hn += a * t.ky * cs; brk += a * t.q * sn; sig += ak * ak * 0.5;
@@ -732,7 +762,7 @@ export class SeaPass {
       if (S) {
         const sw = stormWeight(x, y);
         if (sw > 0) for (let i = 0; i < S.length; i++) {
-          const t = S[i], fade = sm((t.lam / s - 2.5) / 2.5);
+          const t = S[i], fade = trainFade(t.lam / s);
           if (fade <= 0) break;
           const p = t.kx * x + t.ky * y + t.ph, a = t.a * fade * sw, sn = Math.sin(p), cs = Math.cos(p), ak = a * t.k;
           h += a * sn; he += a * t.kx * cs; hn += a * t.ky * cs; brk += a * t.q * sn; sig += ak * ak * 0.5;
@@ -775,7 +805,8 @@ export class SeaPass {
     if (rc < FAR_M) { fu = T0[0] + dfu[0] * cx + dfu[1] * cy; fv = T0[1] + dfv[0] * cx + dfv[1] * cy; }
     else { texUV(lx, ly, lz, this.p3); fu = this.p3[0]; fv = this.p3[1]; }
     const vl = Math.sqrt(hh + vz0 * vz0), dist = tc * vl;
-    const a = cloudCover(F.C, fu + F.cloudOff, fv, dist / FOC, F.rKm, F.seed);
+    // (and fading into the sky with distance, as the air between hides it: Koschmieder's, about 40 km of seeing)
+    const a = cloudCover(F.C, fu + F.cloudOff, fv, dist / FOC, F.rKm, F.seed) * Math.exp((-3.912 * dist) / 40000) * F.sheetK;
     if (a <= 0) return;
     const col = R.color, p = col[k];
     let r = p & 255, g = (p >>> 8) & 255, b = (p >>> 16) & 255;

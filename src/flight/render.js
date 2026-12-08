@@ -32,7 +32,7 @@ import { grainFor, GRAIN } from './grain.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
 import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet } from './sea-draw.js';
-import { wetFrac, seaKOf } from './sea.js';
+import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -326,6 +326,7 @@ export class SpaceRenderer {
     this.o = o;
     this.flashes = [];
     this.airFrame = null; // (a giant's air this frame, once marched: giantAir)
+    this.seaSun = null; // (the sea's sunlit share by pixel, once its pass has drawn it: a shadow on water takes only that)
     const air = this.skyFill(o);
     this.drawSky(o, air);
     // the worlds, farthest first
@@ -882,13 +883,18 @@ export class SpaceRenderer {
     const fA = ring ? f[0] * ax[0] + f[1] * ax[1] + f[2] * ax[2] : 0, rA = ring ? r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2] : 0, uA = ring ? u[0] * ax[0] + u[1] * ax[1] + u[2] * ax[2] : 0;
     // a world with seas: its water lit as the sea's own pass lights it (sea-draw.js seaFar), its clouds a sheet over it
     const sea = !star && !flow && !!b.seas && !!tex, L0 = sea ? lookOfAny(b.b) : null;
-    const seaS = sea ? { LdT: [v3.dot(Ld, T0), v3.dot(Ld, T1), v3.dot(Ld, T2)], skyC: skyColor(b), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, seaK: seaKOf(b), seed: b.seed % 977 } : null;
+    const seaS = sea ? { LdT: [v3.dot(Ld, T0), v3.dot(Ld, T1), v3.dot(Ld, T2)], skyC: skyColor(b), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, seaK: seaKOf(b), seed: b.seed % 977, mask: seaMaskOf(b) } : null;
     return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b) };
   }
   /** A disc's pixels (sphereSetup's record): the ball, its rings and its air's glow, each behind anything nearer. */
   sphereFill(S, o) {
     const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo } = S;
-    const seaO = [0, 0, 0];
+    // (a world's water from afar, worked out once a block of two by two of the picture's cells, as the sea's own pass does
+    // past its near sea: the first wet pixel of a block works it out, the rest of the block take it)
+    const seaO = [0, 0, 0], BS = Math.max(1, Math.round(2 * SCALE)), nB = Math.ceil(W / BS);
+    const seaC = seaS ? (this.seaBlkC && this.seaBlkC.length >= nB * 3 ? this.seaBlkC : (this.seaBlkC = new Float64Array(nB * 3))) : null;
+    const seaAt = seaS ? (this.seaBlkAt && this.seaBlkAt.length >= nB ? this.seaBlkAt : (this.seaBlkAt = new Int32Array(nB))) : null;
+    if (seaAt) seaAt.fill(-1);
     const R = this.R, col = R.color, dep = R.depth, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     const t0 = performance.now(), zK = 1000, px4 = [0, 0, 0, 0];
@@ -955,8 +961,9 @@ export class SpaceRenderer {
                   // a world with seas: its land as ever (detail), its water as the sea's pass shades it from afar, mixed by
                   // how much of the map round the point is water; one sheet of clouds over both (cloudSheet)
                   const il = 1 / Math.sqrt(a), wx = (d0 * T0[0] + d1 * T0[1] + d2 * T0[2]) * il, wy = (d0 * T1[0] + d1 * T1[1] + d2 * T1[2]) * il, wz = (d0 * T2[0] + d1 * T2[1] + d2 * T2[2]) * il;
-                  const foot = (t * 1000 * Math.sqrt(a)) / FOCAL, wf = wetFrac(b, fu, fv), C = tex.clouds;
-                  const ca = C ? cloudSheet(C, bx, by, bz, fu, fv, wx, wy, wz, foot, rad, seaS.seed, cloudOff) : 0;
+                  const foot = (t * 1000 * Math.sqrt(a)) / FOCAL, wf = wetFrac(b, fu, fv, seaS.mask), C = tex.clouds;
+                  const hit = wf >= 1 && seaAt[(x / BS) | 0] === ((y / BS) | 0); // (all water, its block worked out: no clouds to find again)
+                  const ca = C && !hit ? cloudSheet(C, bx, by, bz, fu, fv, wx, wy, wz, foot, rad, seaS.seed, cloudOff) : 0;
                   lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
                   const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
                   if (wf < 1) {
@@ -973,8 +980,12 @@ export class SpaceRenderer {
                     cr *= sh; cg *= sh; cb *= sh;
                   }
                   if (wf > 0) {
-                    const L = seaS.LdT;
-                    seaFar(b, tex.data, C, CC, bx, by, bz, fu, fv, wx, wy, wz, L[0], L[1], L[2], foot, rad, seaS.seed, cloudOff, seaS.seaK, seaS.skyC, seaS.skyA, seaO, ca);
+                    const L = seaS.LdT, bi = (x / BS) | 0, br = (y / BS) | 0;
+                    if (seaAt[bi] === br) { seaO[0] = seaC[bi * 3]; seaO[1] = seaC[bi * 3 + 1]; seaO[2] = seaC[bi * 3 + 2]; }
+                    else {
+                      seaFar(b, tex.data, C, CC, bx, by, bz, fu, fv, wx, wy, wz, L[0], L[1], L[2], foot, rad, seaS.seed, cloudOff, seaS.seaK, seaS.skyC, seaS.skyA, seaO, ca);
+                      seaAt[bi] = br; seaC[bi * 3] = seaO[0]; seaC[bi * 3 + 1] = seaO[1]; seaC[bi * 3 + 2] = seaO[2];
+                    }
                     cr += (seaO[0] - cr) * wf; cg += (seaO[1] - cg) * wf; cb += (seaO[2] - cb) * wf;
                   }
                 } else {
@@ -1370,7 +1381,7 @@ export class SpaceRenderer {
         skyC: skyColor(body), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, airD: atmo ? airDepth(body) : 100,
         limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
       });
-      this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats;
+      this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare;
     }
   }
 
@@ -1692,7 +1703,7 @@ export class SpaceRenderer {
       for (const kk of hit) {
         if (mask[kk] !== 1) continue;
         mask[kk] = 2;
-        const p = col[kk], d = 1 - 0.62 * k;
+        const p = col[kk], d = 1 - 0.62 * k * (this.seaSun ? this.seaSun[kk] / 255 : 1);
         col[kk] = pack([(p & 255) * d, ((p >>> 8) & 255) * d, ((p >>> 16) & 255) * d]);
       }
       for (const kk of hit) mask[kk] = 0;
