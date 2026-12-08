@@ -58,10 +58,17 @@ export function mountPanels(app, el) {
   };
   const getO = (id) => E.design.getObject(S.design, id, app.o);
 
+  let shownTab = null;
+  const tabScroll = {};
   function refresh() {
     clear(tabs, ...[['object', 'Object'], ['build', 'Build'], ['snaps', 'Snaps & axes'], ['textures', 'Textures']].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(S.tab === k), class: S.tab === k ? 'on' : '', onclick: () => app.setTab(k) }, l)));
     const kids = S.tab === 'object' ? objectTab() : S.tab === 'build' ? buildTab() : S.tab === 'snaps' ? snapsTab() : textures.build();
+    // each tab keeps its own scroll (a rebuild of the same tab keeps it through app.js; another tab opens where it was)
+    const switched = shownTab !== S.tab;
+    if (switched && shownTab) tabScroll[shownTab] = body.scrollTop;
+    body.dataset.scroll = 'right-' + S.tab;
     clear(body, ...kids);
+    if (switched) { body.scrollTop = tabScroll[S.tab] || 0; shownTab = S.tab; }
     // the sweep's path drawn in the views while its form is open
     const prev = S.sweepPreview;
     S.sweepPreview = S.tab === 'build' && S.open.sweep ? sweepPreview() : null;
@@ -255,9 +262,9 @@ export function mountPanels(app, el) {
     const w = S.sw, from = Number(w.from), to = Number(w.to);
     return { profile: sweepProfile(), path: w.path.map((p) => p.map(Number)), closed: !!w.closed, scale: from === to ? from : { from, to }, twist: Number(w.twist) || 0, caps: !!w.caps, finish: S.addFinish };
   }
+  /** The sweep's path for the views (from where it will be placed: the view's center, read as it's drawn). */
   function sweepPreview() {
-    const at = app.placement();
-    return { points: S.sw.path.map((p) => p.map((v, k) => Number(v) + at[k])), closed: !!S.sw.closed };
+    return { points: S.sw.path.map((p) => p.map(Number)), closed: !!S.sw.closed };
   }
   function loadSweep(o) {
     const p = o.source.params;

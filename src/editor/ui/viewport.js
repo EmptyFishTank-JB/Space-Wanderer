@@ -315,7 +315,7 @@ export function mountViewport(app, root) {
     }
   }
   function drawSweepPath(ctx, cell) {
-    const pts = S.sweepPreview.points.map((p) => proj(cell, p));
+    const at = app.placement(), pts = S.sweepPreview.points.map((p) => proj(cell, [p[0] + at[0], p[1] + at[1], p[2] + at[2]]));
     ctx.strokeStyle = '#96f0be'; ctx.fillStyle = '#96f0be'; ctx.lineWidth = 1.6; ctx.setLineDash([5, 4]);
     ctx.beginPath();
     let started = false;

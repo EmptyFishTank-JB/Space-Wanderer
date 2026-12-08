@@ -59,7 +59,9 @@ export function hitHandle(list, x, y, tol = 9) {
     else if (hd.kind === 'ring') {
       for (let i = 0; i + 1 < hd.pts.length; i++) { const e = segDist(x, y, hd.pts[i], hd.pts[i + 1]); if (e < d) { d = e; at = i; } }
     } else {
-      d = segDist(x, y, hd.pts[0], hd.pts[1]);
+      // (an axis is grabbed from a little way out: its first pixels are the middle handle's)
+      const a = hd.pts[0], b = hd.pts[1], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1, k = Math.min(0.5, 14 / l);
+      d = segDist(x, y, [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k], b);
       d = Math.min(d, Math.max(0, Math.hypot(x - hd.at[0], y - hd.at[1]) - 6));
     }
     if (d <= tol && (!best || d < best.d)) best = { handle: hd, d, at };

@@ -191,3 +191,12 @@ test('a face that is not convex is drawn in convex pieces, its finish laid on ea
   const area = caps.reduce((s, p) => s + E.mesh.faceArea(p.pts, p.pts.map((_, i) => i)), 0);
   near(area, 6, 1e-9);
 });
+
+// (added after the page was checked in a browser: the middle handle was being taken for an axis starting there)
+test("a gizmo's middle handle wins over the axes that start there", () => {
+  const B = C.basis(C.makeCamera('persp'), 600), axes = [[1, 0, 0], [0, 1, 0], [0, 0, 1]];
+  for (const [tool, id] of [['move', 'free'], ['scale', 'uniform']]) {
+    const hs = handles(B, 900, 600, [0, 0, 0], axes, tool), mid = hs.find((q) => q.id === id);
+    assert.equal(hitHandle(hs, mid.at[0] + 2, mid.at[1] - 2).id, id);
+  }
+});
