@@ -902,7 +902,8 @@ for its own view, the aerostat turning over the giant's clouds.
   km off.
 - **Vesper Ray** (0.6–1.4 bar, the cloud deck): 9 m across, two crescent lift bladders curling round veined sails, a
   spiny body between them, filter combs hanging under, two rudder sails trailing. In pods of three to seven, wheeling
-  slow circles; a pod a few km under each aerostat. Now and then one gives its contact call, a low two-note moan.
+  slow circles; a pod below each aerostat at the top of their band (under Sagan Spire, about 6.5 km down, at 11.5 km), within about 1.5 km of the point under it. Now and then one gives its
+  contact call, a low two-note moan.
 - **Keelhook** (3–7 bar, only in the storm): a 3 m armored body under golden wave fins, two great curved claws at its
   head, rows of small hooked grappling feet. It grips hulls: fly slow near one and it latches on, a drag on the ship
   and a slow wear on the hull. A boost shakes them all off; a hard run tears them off one by one; up out of the thick
@@ -910,6 +911,18 @@ for its own view, the aerostat turning over the giant's clouds.
 - **Knockbell** (8–18 bar, the lower clouds): 4 m, tiers of wavy resonant vanes on a stem, a forked crown, a balance
   weight hanging under it. Open, feeding, it's a stack of mushroom caps; shut, diving, a green pinecone. It calls with a
   double knock, its vanes snapping shut twice, heard through the hull.
+
+Apart from those at the aerostats they roam: a few live groups are kept round you, of each kind whose depth you're in
+or near (by the air's pressure where you are), each somewhere in its band near your own depth and moving on its own:
+the Vesper pods cruising as they wheel, the Aero-glints and the Keelhooks carried by the wind (the Keelhooks only in the
+storm), the Knockbells slowly rising and sinking. New groups are made out of sight, past the air's reach for their
+kind, on the side they'll come from as they drift and as you fly, so they come into view rather than appear; once
+they're out of sight behind you they're dropped (never the one you've targeted, nor one with Keelhooks on your hull).
+Flying through a band you usually meet its life within a minute or two: Vesper Rays commonly, Keelhooks fairly often
+in the storm, Aero-glints often high up, Knockbells less often; hovering, they drift to you in time. They're the
+session's own, not saved: after a load, new ones come. Each kind fades in out of the air over the last part of its
+reach (an Aero-glint adult 12 km, a Vesper Ray 6, a Knockbell 3, a Keelhook 2), and one too small to be a shape yet is
+a dot as faint as it's small, so nothing pops in or out.
 
 In the cloud deck the cloud hides them past a few dozen meters; below it, and above, the air's clear. Within 3 km
 they're among the contacts (the left panel's CONTACTS) and can be targeted, their hologram moving on the dashboard as they do (an Aero-glint cloud

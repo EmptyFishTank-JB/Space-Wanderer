@@ -17,29 +17,40 @@
 //
 // (Each kind's shape, from its sheet in docs/concepts/fauna/, is in its own file under fauna/.)
 //
-// (The Crush-Anchor, deeper still, is its own item.) Where each is, is a pure function of the world and the time
-// (nothing to step, nothing to save): groups scattered over the world in cells of their own size, some cells with
-// one and most without, each at its own pressure in its band; a Vesper Ray pod a few km under each aerostat and
-// Aero-glint swarms round each, where the air suits them; the Keelhooks in cells that ride along with the storm.
-// Only on a world with this life (Mavis 1102, for now). Pure: no DOM.
-import { v3, rotate, latLon, atLatLon } from './world3d.js';
+// (The Crush-Anchor, deeper still, is its own item.) Each aerostat keeps its own, a pure function of the world: a
+// Vesper Ray pod just under it, at the band's top, and Aero-glint swarms round it. The rest roam: a few live groups
+// kept round the ship (faunaPop, faunaStep), each kind only while you're in or near its band, each group somewhere in
+// its band near your depth, moving on its own (the Vesper pods cruising, the Aero-glints and Keelhooks with the wind,
+// the Knockbells rising and sinking). They're made beyond the haze's reach, upstream of you, so they come into sight
+// as they drift and as you fly; once well behind and out of sight they're dropped. Their randomness is the session's
+// own (not saved: after a load, new ones come). Each kind fades in out of the air over the last part of its reach
+// (faunaFade), so nothing pops in or out. Only on a world with this life (Mavis 1102, for now). Pure: no DOM.
+import { v3, rotate, latLon } from './world3d.js';
 import { sampleAir, weatherOf, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf } from './aerostat.js';
 import { hash, strHash } from '../render/gfx.js';
 
 /**
- * The kinds: name, size (m), bar (the band), cellKm (how wide a cell; a group to a cell at most), chance (a cell has a
- * group), group (how many in one), seenKm (how far they're drawn from), label (for the target panel).
+ * The kinds: name, size (m), bar (the band), group (how many in one), seenKm (how far they're listed from, for the
+ * calls and the contacts), drawKm (how far the air lets them be seen: drawn from there, fading in over its last part),
+ * label (for the target panel).
  */
 export const SPECIES = {
-  glint: { id: 'glint', name: 'Aero-glint spawn', size: 0.25, bar: [0.1, 0.5], cellKm: 24, chance: 0.45, group: [40, 90], seenKm: 2, label: 'hundreds, 15-30 cm at birth: few live' },
-  glintAdult: { id: 'glintAdult', name: 'Aero-glint', size: 56, bar: [0.1, 0.5], seenKm: 12, label: '56 m across, an adult: its spawn round it' },
-  vesper: { id: 'vesper', name: 'Vesper Ray', size: 9, bar: [0.6, 1.4], cellKm: 30, chance: 0.35, group: [3, 7], seenKm: 12, label: '9 m across' },
-  keelhook: { id: 'keelhook', name: 'Keelhook', size: 3, bar: [3, 7], cellKm: 18, chance: 0.55, group: [4, 9], seenKm: 3, label: '3 m, storm fauna: grips hulls' },
-  knockbell: { id: 'knockbell', name: 'Knockbell', size: 4, bar: [8, 18], cellKm: 26, chance: 0.4, group: [2, 5], seenKm: 4, label: '4 m, of the lower clouds' },
+  glint: { id: 'glint', name: 'Aero-glint spawn', size: 0.25, bar: [0.1, 0.5], group: [40, 90], seenKm: 2, drawKm: 1.6, label: 'hundreds, 15-30 cm at birth: few live' },
+  glintAdult: { id: 'glintAdult', name: 'Aero-glint', size: 56, bar: [0.1, 0.5], seenKm: 12, drawKm: 12, label: '56 m across, an adult: its spawn round it' },
+  vesper: { id: 'vesper', name: 'Vesper Ray', size: 9, bar: [0.6, 1.4], group: [3, 7], seenKm: 12, drawKm: 6, label: '9 m across' },
+  keelhook: { id: 'keelhook', name: 'Keelhook', size: 3, bar: [3, 7], group: [4, 9], seenKm: 3, drawKm: 2, label: '3 m, storm fauna: grips hulls' },
+  knockbell: { id: 'knockbell', name: 'Knockbell', size: 4, bar: [8, 18], group: [2, 5], seenKm: 4, drawKm: 3, label: '4 m, of the lower clouds' },
 };
 export const VESPER = { name: 'Vesper Ray', span: 9, bar: [0.6, 1.4] };
-const CELL_KM = 30, POD_CHANCE = 0.35, SEEN_KM = 12;
+const SEEN_KM = 12;
+/** The share of a kind's drawn reach it fades in over, coming out of the air (and out, going). */
+export const FADE = 0.4;
+/** How much of a creature shows at d km (0..1): all of it nearer than its reach's last part, none past its reach, smoothly between. */
+export function faunaFade(sp, dKm) {
+  const R = (SPECIES[sp] || SPECIES.vesper).drawKm, u = Math.max(0, Math.min(1, (R - dKm) / (R * FADE)));
+  return u * u * (3 - 2 * u);
+}
 import { FLAP_FRAMES } from './fauna/shape.js';
 export { FLAP_FRAMES };
 
@@ -64,18 +75,18 @@ const enu = (n, ax) => {
 };
 const podCache = new Map();
 const cached = (key, make) => { if (!podCache.has(key)) { if (podCache.size > 600) podCache.clear(); podCache.set(key, make()); } return podCache.get(key); };
-const lerpBand = (S, k) => S.bar[0] + (S.bar[1] - S.bar[0]) * k;
 
 /**
- * A group: { id, sp (its kind), n (the unit up at its middle, body-fixed), altKm, size, seed }. A Vesper Ray pod under
- * an aerostat, a little off to one side and down in the band's top; in a cell, anywhere in it, anywhere in the band.
+ * A group: { id, sp (its kind), n (the unit up at its middle, body-fixed), altKm, size, seed }, and a roaming one's
+ * way (roam: groupAt). A Vesper Ray pod under an aerostat, within a km or so of the point under it, just inside the
+ * band's top (under Sagan Spire, some 6.5 km down: go down to the band's top under it and it's there).
  */
 function podUnder(sp) {
   return cached(`${sp.body.id}:${sp.id}:${sp.P.join(',')}`, () => podUnder0(sp));
 }
 function podUnder0(sp) {
   const body = sp.body, h = strHash(`vesper:${sp.id}`), ax = body.axis || [0, 0, 1];
-  const n0 = v3.norm(sp.P), B = enu(n0, ax), a = hash(h, 1) * Math.PI * 2, off = (2.5 + hash(h, 2) * 2) / body.R;
+  const n0 = v3.norm(sp.P), B = enu(n0, ax), a = hash(h, 1) * Math.PI * 2, off = (0.4 + hash(h, 2)) / body.R;
   const n = v3.norm(v3.add(n0, v3.add(v3.mul(B.east, Math.cos(a) * off), v3.mul(B.north, Math.sin(a) * off))));
   // (as high as they come: just inside the band's top, so from the aerostat you look down on them)
   const bar = VESPER.bar[0] + 0.03 + hash(h, 3) * 0.08;
@@ -103,79 +114,150 @@ function glintsAt(sp) {
   });
 }
 
-function podsInCell(body, i, j, seed) {
-  return cached(`${seed}:${body.id}:${body.R}:${i}:${j}`, () => podsInCell0(body, i, j, seed));
-}
-function podsInCell0(body, i, j, seed) {
-  const h = strHash(`${seed}:${body.id}:vesper:${i}:${j}`);
-  if (hash(h, 1) > POD_CHANCE) return [];
-  const step = CELL_KM / body.R, lat = (i + hash(h, 2)) * step;
-  if (Math.abs(lat) > 1.4) return [];
-  const lon = ((j + hash(h, 3)) * step) / Math.max(0.15, Math.cos(lat));
-  const bar = VESPER.bar[0] + 0.05 + hash(h, 4) * (VESPER.bar[1] - VESPER.bar[0] - 0.1);
-  return [{ id: `vesper:${i}:${j}`, sp: 'vesper', n: atLatLon(body, lat, lon), altKm: altForBar(body, bar, lat, lon), size: 3 + Math.floor(hash(h, 5) * 5), seed: h }];
-}
-/** Another kind's group in a cell (i, j) of its own size: lat and lon of the cell's corner given, its middle seeded in it. */
-function groupInCell(S, body, i, j, seed, lat0, lon0, step, lonStep) {
-  const h = strHash(`${seed}:${body.id}:${S.id}:${i}:${j}`);
-  if (hash(h, 1) > S.chance) return null;
-  const lat = lat0 + hash(h, 2) * step, lon = lon0 + hash(h, 3) * lonStep, bar = lerpBand(S, 0.05 + hash(h, 4) * 0.9);
-  return { sp: S.id, lat, lon, bar, size: S.group[0] + Math.floor(hash(h, 5) * (S.group[1] - S.group[0] + 1)), seed: h };
-}
-
-/** The Vesper Ray pods near a body-fixed point (km from the world's middle): under each aerostat, and in the cells round it. */
+/** The Vesper Ray pods near a body-fixed point: the one under each aerostat (the roaming ones are faunaPop's). */
 export function vesperPodsNear(scene, body, pFixed, seed = 0) {
   if (!hasFauna(body)) return [];
   const out = [];
   for (const sp of aerostatsOf(scene)) if (sp.body === body || sp.body.id === body.id) out.push(podUnder(sp));
-  const { lat, lon } = latLon(body, v3.norm(pFixed));
-  const step = CELL_KM / body.R, i0 = Math.floor(lat / step), j0 = Math.floor((lon * Math.max(0.15, Math.cos(lat))) / step);
-  for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = j0 - 1; j <= j0 + 1; j++) out.push(...podsInCell(body, i, j, seed));
   return out;
 }
 
 /**
- * Every group near a body-fixed point, of every kind: the Vesper Rays' pods, the Aero-glint swarms (round the
- * aerostats and in their cells), the Knockbells in theirs, and the Keelhooks in cells that ride with the storm (its
- * middle drifting at mission time mt).
+ * Every group near a body-fixed point, of every kind: those that live at the aerostats (a Vesper Ray pod under each,
+ * Aero-glint swarms round it), and, given a population (faunaPop), the roaming ones round the ship on this world.
  */
-export function faunaGroupsNear(scene, body, pFixed, seed = 0, mt = 0) {
+export function faunaGroupsNear(scene, body, pFixed, seed = 0, mt = 0, pop = null) {
   if (!hasFauna(body)) return [];
   const out = vesperPodsNear(scene, body, pFixed, seed);
   for (const sp of aerostatsOf(scene)) if (sp.body === body || sp.body.id === body.id) out.push(...glintsAt(sp));
-  const { lat, lon } = latLon(body, v3.norm(pFixed));
-  // (each row of cells as wide, east to west, as its own latitude makes it: the same cells whoever asks, from wherever)
-  const rowCl = (i, step) => Math.max(0.15, Math.cos((i + 0.5) * step));
-  for (const S of [SPECIES.glint, SPECIES.knockbell]) {
-    const step = S.cellKm / body.R, i0 = Math.floor(lat / step);
-    for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = Math.floor((lon * rowCl(i, step)) / step) - 1, j1 = j + 2; j <= j1; j++) {
-      const cl = rowCl(i, step);
-      const g = cached(`${seed}:${body.id}:${body.R}:${S.id}:${i}:${j}`, () => {
-        const q = groupInCell(S, body, i, j, seed, i * step, (j * step) / cl, step, step / cl);
-        // (an Aero-glint group: most with an adult and two to four clouds of its spawn, some only spawn drifted far)
-        return q && Math.abs(q.lat) < 1.4 ? { id: `${S.id}:${i}:${j}`, sp: S.id, n: atLatLon(body, q.lat, q.lon), altKm: altForBar(body, q.bar, q.lat, q.lon), size: q.size, seed: q.seed, ...(S.id === 'glint' ? { adult: hash(q.seed, 21) < 0.7, swarms: 2 + Math.floor(hash(q.seed, 22) * 3) } : {}) } : null;
-      });
-      if (g) out.push(g);
-    }
-  }
-  // the Keelhooks: in cells of their own, fixed to the world like the rest, but only where the storm is now (it
-  // drifts on, and they live in it: a cell it has left has none; one it comes over, some). Its middle at mission time mt
-  const St = weatherOf(body).storm, S = SPECIES.keelhook;
-  if (St) {
-    const slat = St.latitude, slon = St.longitude + St.driftRadS * mt, near = (la, lo) => { const dx = (Math.atan2(Math.sin(lo - slon), Math.cos(lo - slon)) * Math.cos(slat)) / (St.width * 1.5), dy = (la - slat) / St.width; return dx * dx + dy * dy; };
-    if (near(lat, lon) < 4) {
-      const step = S.cellKm / body.R, i0 = Math.floor(lat / step);
-      for (let i = i0 - 1; i <= i0 + 1; i++) for (let j = Math.floor((lon * rowCl(i, step)) / step) - 1, j1 = j + 2; j <= j1; j++) {
-        const cl = rowCl(i, step);
-        const g = cached(`${seed}:${body.id}:${body.R}:keelhook:${i}:${j}`, () => {
-          const q = groupInCell(S, body, i, j, seed, i * step, (j * step) / cl, step, step / cl);
-          return q ? { id: `keelhook:${i}:${j}`, sp: 'keelhook', lat: q.lat, lon: q.lon, n: atLatLon(body, q.lat, q.lon), altKm: altForBar(body, q.bar), size: q.size, seed: q.seed } : null;
-        });
-        if (g && near(g.lat, g.lon) <= 1.6) out.push(g); // (only within the storm itself: its eye and its walls)
-      }
-    }
-  }
+  if (pop && pop.body === body.id) out.push(...pop.groups);
   return out;
+}
+
+// ───────── the roaming groups ─────────
+/**
+ * The kinds that roam: how many groups of each are kept round you while you're in or near its band (live), how long
+ * after one goes before another comes, about (wait, s), how fast a group's middle moves of its own (m/s), how wide round
+ * the way they come from they're made (spread, rad either side), how far it is across (km, its members round its middle),
+ * whether the wind carries it, whether it keeps to the storm, and how far it rises and sinks (km) and how slowly (s a
+ * cycle).
+ */
+export const ROAM = {
+  vesper: { live: 2, wait: 20, speed: [4, 8], spread: 0.6, across: 0.6 },
+  glint: { live: 2, wait: 20, speed: [2, 4], spread: 0.6, across: 0.8, wind: true },
+  keelhook: { live: 2, wait: 30, speed: [1, 3], spread: 0.6, across: 0.1, wind: true, storm: true },
+  knockbell: { live: 1, wait: 75, speed: [1, 2.5], spread: 0.9, across: 0.2, bob: [0.1, 0.3], period: [400, 900] },
+};
+/**
+ * The spawner's settings: how often it runs (s), how near a band counts (its pressures stretched by this factor each
+ * way), how deep round your own height a group is put (a share of its kind's reach, either way), the contacts' reach
+ * (km: none made inside it either), how far out a new group is made (shares of how far it's hidden from), past which
+ * share it's dropped, and the most kept at once.
+ */
+export const SPAWN = { every: 0.5, margin: 1.4, depth: 0.5, listKm: 3, out: [1.03, 1.25], drop: 2.2, most: 16 };
+/** A seeded random source (mulberry32): 0..1, the same run for the same seed. */
+export function faunaRng(seed) {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+/** A new population of roaming groups (none yet), drawing on rnd (a session's own; seeded, for a test). */
+export const faunaPop = (rnd = Math.random) => ({ rnd, groups: [], next: 1, t: -Infinity, p: null, body: null, on: {} });
+/** How far a group is seen from (km): its kind's reach (an Aero-glint's adult's, if it has one). */
+const reachOf = (g) => (g.adult ? SPECIES.glintAdult.drawKm : SPECIES[g.sp].drawKm);
+/**
+ * How far out a group's out of sight and off the contacts (km, from its middle): past its reach and the contacts', and
+ * its members' spread (an Aero-glint adult, seen from far, near its middle; its spawn, seen only near, all round it).
+ */
+export const hiddenKm = (g) => Math.max(reachOf(g) + (g.adult ? 0.2 : ROAM[g.sp].across), SPAWN.listKm + ROAM[g.sp].across);
+/** Where a group's middle is at time t: { n, altKm } (one at an aerostat stays put; a roaming one goes its way). */
+export function groupAt(body, g, t) {
+  const w = g.roam;
+  if (!w) return g;
+  const dt = t - w.t0, n = v3.norm(v3.add(w.P0, v3.mul(w.v, dt)));
+  return { n, altKm: w.alt0 + (w.bob ? w.bob.a * Math.sin(w.bob.w * dt + w.bob.ph) : 0) };
+}
+/** Whether a place is in the storm (its eye and its walls) at mission time mt. */
+function inStorm(body, lat, lon, mt) {
+  const St = weatherOf(body).storm;
+  if (!St) return false;
+  const slon = St.longitude + St.driftRadS * mt, dx = (Math.atan2(Math.sin(lon - slon), Math.cos(lon - slon)) * Math.cos(St.latitude)) / (St.width * 1.5), dy = (lat - St.latitude) / St.width;
+  return dx * dx + dy * dy <= 1.6;
+}
+const barAt = (body, lat, lon, alt, mt) => sampleAir(weatherOf(body), body.g || 24, lat, lon, alt, mt).pressurePa / PA_PER_BAR;
+/** Whether a kind's band is where you are, or near it (its pressures stretched by SPAWN.margin). */
+export const bandNear = (sp, bar) => bar >= SPECIES[sp].bar[0] / SPAWN.margin && bar <= SPECIES[sp].bar[1] * SPAWN.margin;
+
+/**
+ * A step of the roaming groups round a ship at a body-fixed place (km) at time t (s; mission time mt): those well
+ * behind dropped, new ones made where they're needed. Runs every SPAWN.every seconds at most (else it's left as it
+ * is). keep: ids (a group's, or a member's: 'vesper:r4:2') never to drop: the one targeted, those on the hull.
+ * Returns the population's groups.
+ */
+export function faunaStep(pop, scene, body, pFixed, t, mt = 0, keep = []) {
+  if (!hasFauna(body)) return pop.groups;
+  if (pop.body !== body.id) { pop.groups = []; pop.body = body.id; pop.p = null; pop.on = {}; }
+  if (t - pop.t < SPAWN.every && t >= pop.t) return pop.groups;
+  const dt = t - pop.t, R = body.R, ax = body.axis || [0, 0, 1], rnd = pop.rnd;
+  // (your own way over the ground, from where you were the last step: after a jump or a load, none)
+  const moved = pop.p ? v3.sub(pFixed, pop.p) : null, vShip = moved && dt > 0 && dt < 5 && v3.len(moved) < 50 ? v3.mul(moved, 1 / dt) : [0, 0, 0];
+  pop.t = t; pop.p = pFixed.slice();
+  const n0 = v3.norm(pFixed), B = enu(n0, ax), { lat, lon } = latLon(body, n0), alt = v3.len(pFixed) - R, bar = barAt(body, lat, lon, alt, mt);
+  const kept = (g) => keep.some((k) => k === g.id || k.startsWith(`${g.id}:`));
+  // where each is now; those out of sight and going away (or whose band you've left), or far behind, dropped; never
+  // one kept
+  const count = {};
+  pop.groups = pop.groups.filter((g) => {
+    const G = groupAt(body, g, t);
+    g.n = G.n; g.altKm = G.altKm;
+    const P = v3.mul(G.n, R + G.altKm), d = v3.len(v3.sub(P, pFixed)), hide = hiddenKm(g);
+    if (!kept(g)) {
+      const away = v3.dot(v3.sub(P, pFixed), v3.sub(g.roam.v, vShip)) > 0;
+      if (d > hide * SPAWN.drop || (d > hide * 1.02 && (away || !bandNear(g.sp, bar)))) return false;
+    }
+    count[g.sp] = (count[g.sp] || 0) + 1;
+    return true;
+  });
+  // new ones, for each kind whose band you're in or near: all at once when you've just come to it (anywhere out of
+  // sight round you), else one now and then (about its wait apart), upstream of you (where they'll come from, as they
+  // go and as you fly), at the edge of sight
+  const vs = [v3.dot(vShip, B.east), v3.dot(vShip, B.north)];
+  for (const sp of Object.keys(ROAM)) {
+    const K = ROAM[sp], S = SPECIES[sp], on = bandNear(sp, bar) && (!K.storm || inStorm(body, lat, lon, mt));
+    const fresh = on && !pop.on[sp];
+    pop.on[sp] = on;
+    if (!on || (count[sp] || 0) >= K.live || pop.groups.length >= SPAWN.most || (!fresh && rnd() > 1 - Math.exp(-Math.min(dt, 5) / K.wait))) continue;
+    for (let k = fresh ? K.live - (count[sp] || 0) : 1; k > 0; k--) {
+      const g = { id: `${sp}:r${pop.next++}`, sp, size: S.group[0] + Math.floor(rnd() * (S.group[1] - S.group[0] + 1)), seed: Math.floor(rnd() * 2147483647) };
+      if (sp === 'glint') { g.adult = rnd() < 0.7; g.swarms = 2 + Math.floor(rnd() * 3); }
+      // its depth: somewhere in its band near your own height (the nearest part of it, if you're over or under it),
+      // clear of the band's edges by as far as it rises and sinks
+      const hide = hiddenKm(g), vw = reachOf(g) * SPAWN.depth, A = K.bob ? K.bob[0] + rnd() * (K.bob[1] - K.bob[0]) : 0, inset = (S.bar[1] - S.bar[0]) * 0.03;
+      const top = altForBar(body, S.bar[0] + inset, lat, lon) - A, foot = altForBar(body, S.bar[1] - inset, lat, lon) + A;
+      let lo = Math.max(foot, alt - vw), hi = Math.min(top, alt + vw);
+      if (lo > hi) [lo, hi] = alt > top ? [Math.max(foot, top - vw), top] : [foot, Math.min(top, foot + vw)];
+      const altKm = lo + rnd() * (hi - lo);
+      // its own way (and the wind's, where that carries it), and so where it comes from, as you go: upstream of you
+      const hd = rnd() * Math.PI * 2, s = (K.speed[0] + rnd() * (K.speed[1] - K.speed[0])) / 1000;
+      const wind = K.wind ? sampleAir(weatherOf(body), body.g || 24, lat, lon, altKm, mt).windENU : [0, 0, 0];
+      const ve = Math.cos(hd) * s + wind[0] / 1000, vn = Math.sin(hd) * s + wind[1] / 1000, re = ve - vs[0], rn = vn - vs[1];
+      const from = !fresh && Math.hypot(re, rn) > 0.0005 ? Math.atan2(-rn, -re) + (rnd() * 2 - 1) * K.spread : rnd() * Math.PI * 2;
+      // out of sight: at the edge of it, or (just come to the band) anywhere out to where they'd be dropped
+      const D = hide * (fresh ? SPAWN.out[0] + rnd() * (SPAWN.drop * 0.8 - SPAWN.out[0]) : SPAWN.out[0] + rnd() * (SPAWN.out[1] - SPAWN.out[0]));
+      const dz = altKm - alt, rh = Math.max(Math.sqrt(Math.max(0, D * D - dz * dz)), D * 0.25);
+      const P0 = v3.mul(v3.norm(v3.add(v3.mul(n0, R), v3.add(v3.mul(B.east, Math.cos(from) * rh), v3.mul(B.north, Math.sin(from) * rh)))), R), Bg = enu(v3.norm(P0), ax);
+      g.roam = { P0, v: v3.add(v3.mul(Bg.east, ve), v3.mul(Bg.north, vn)), t0: t, alt0: altKm, bob: A ? { a: A, w: (Math.PI * 2) / (K.period[0] + rnd() * (K.period[1] - K.period[0])), ph: rnd() * Math.PI * 2 } : null };
+      const G = groupAt(body, g, t);
+      g.n = G.n; g.altKm = G.altKm;
+      if (K.storm) { const q = latLon(body, g.n); if (!inStorm(body, q.lat, q.lon, mt)) continue; } // (the storm's edge: none out of it)
+      pop.groups.push(g);
+    }
+  }
+  return pop.groups;
 }
 
 /**
@@ -184,7 +266,7 @@ export function faunaGroupsNear(scene, body, pFixed, seed = 0, mt = 0) {
  * and height, banked into the turn, rising and falling a little with each beat.
  */
 export function vesperRaysOf(body, pod, t) {
-  const B = enu(pod.n, body.axis || [0, 0, 1]), C = v3.mul(pod.n, body.R + pod.altKm), out = [];
+  const M = groupAt(body, pod, t), B = enu(M.n, body.axis || [0, 0, 1]), C = v3.mul(M.n, body.R + M.altKm), out = [];
   for (let k = 0; k < pod.size; k++) {
     const h = pod.seed + k * 977, rad = 140 + hash(h, 11) * 380, v = 6 + hash(h, 12) * 5, dir = hash(pod.seed, 13) > 0.5 ? 1 : -1;
     const a = hash(h, 14) * Math.PI * 2 + (dir * v * t) / rad, dz = (hash(h, 15) - 0.5) * 120 + Math.sin(t * 0.21 + k) * 18;
@@ -228,7 +310,7 @@ const turned = (B, a, b) => {
  */
 export function membersOf(body, g, t) {
   if (g.sp === 'vesper') return vesperRaysOf(body, g, t);
-  const B = enu(g.n, body.axis || [0, 0, 1]), C = v3.mul(g.n, body.R + g.altKm), out = [];
+  const M = groupAt(body, g, t), B = enu(M.n, body.axis || [0, 0, 1]), C = v3.mul(M.n, body.R + M.altKm), out = [];
   const at = (x, y, z) => v3.add(C, v3.mul(v3.add(v3.add(v3.mul(B.east, x), v3.mul(B.north, y)), v3.mul(B.up, z)), 0.001));
   if (g.sp === 'glint') {
     // the adult (if there is one) drifting round the group's middle, pulsing; its spawn in clouds round it, each cloud
@@ -284,13 +366,14 @@ export function membersOf(body, g, t) {
 
 /**
  * The fauna to draw, from a craft's body-fixed place near a world with them, in the world (km): every member near
- * enough to see (each kind its own reach), as membersOf's with p, f, r, u turned with the world (fixed: body-fixed).
+ * enough to see (each kind its own reach), as membersOf's with p, f, r, u turned with the world (fixed: body-fixed);
+ * with a population (faunaPop), its roaming groups too, where they've gone by time t.
  */
-export function faunaNear(scene, body, pFixed, t, seed = 0, mt = 0) {
+export function faunaNear(scene, body, pFixed, t, seed = 0, mt = 0, pop = null) {
   const out = [], w = (q) => rotate(q, body.axis || [0, 0, 1], body.spin || 0);
-  for (const g of faunaGroupsNear(scene, body, pFixed, seed, mt)) {
-    const S = SPECIES[g.sp], reach = g.adult ? SPECIES.glintAdult.seenKm : S.seenKm;
-    if (v3.len(v3.sub(v3.mul(g.n, body.R + g.altKm), pFixed)) > reach + 1) continue;
+  for (const g of faunaGroupsNear(scene, body, pFixed, seed, mt, pop)) {
+    const S = SPECIES[g.sp], reach = g.adult ? SPECIES.glintAdult.seenKm : S.seenKm, G = groupAt(body, g, t);
+    if (v3.len(v3.sub(v3.mul(G.n, body.R + G.altKm), pFixed)) > reach + 1) continue;
     for (const m of membersOf(body, g, t)) {
       if (v3.len(v3.sub(m.p, pFixed)) > SPECIES[m.sp].seenKm) continue;
       out.push({ ...m, group: g.id, fixed: m.p, p: v3.add(body.c, w(m.p)), f: w(m.f), r: w(m.r), u: w(m.u) });
