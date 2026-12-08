@@ -21,7 +21,7 @@ of this README describes both.
 Elite Dangerous-scale spaceflight, the pixel-art observation window, its
 procedural soundscape, and the traveler's episodic memory, written logs and
 living details. Open with `?debug` for a developer-only inspector, or
-`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
+`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
 
 ---
 

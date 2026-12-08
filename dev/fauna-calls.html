@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Mavis 1102's fauna: their calls</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #0b1010; color: #dce6dc; font: 14px/1.5 ui-monospace, Menlo, Consolas, monospace; display: grid; place-items: center; }
+    main { max-width: 60ch; padding: 16px; }
+    h1 { font-size: 16px; color: #99e1d1; }
+    button { font: inherit; display: block; width: 100%; text-align: left; margin: 8px 0; padding: 8px 10px; background: #1c2a2a; color: #dce6dc; border: 1px solid #3c5a56; cursor: pointer; }
+    button:hover { background: #2f5f57; }
+    small { display: block; color: #9fb; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mavis 1102's fauna: their calls</h1>
+    <p>The sounds the game plays for each creature (src/audio/flightsound.js), on their own. Press one to hear it.</p>
+    <div id="list"></div>
+    <p><small>The Aero-glint makes no sound: it's seen, not heard.</small></p>
+  </main>
+  <script type="module">
+    // Each creature's sound as the game plays it in flight (FlightAudio.play), on a page of its own.
+    import { FlightAudio } from '../src/audio/flightsound.js';
+    const CALLS = [
+      ['rayCall', 'Vesper Ray: its contact call', 'A low moan sliding down, then a second note sliding up, with breath through it. Heard within about 2.5 km.'],
+      ['knock', 'Knockbell: its double knock', 'Its vanes snapping shut twice, hollow and low, heard through the hull within about 600 m.'],
+      ['hookClang', 'Keelhook: taking hold', 'A clang through the hull as one grips it.'],
+      ['hookScrape', 'Keelhook: holding on', 'A slow scrape every few seconds while they cling.'],
+      ['hookOff', 'Keelhook: torn off', 'A scraping tear as one lets go.'],
+    ];
+    let fa = null;
+    function audio() {
+      if (fa) return fa;
+      const ctx = new AudioContext();
+      fa = new FlightAudio();
+      fa.attach(ctx, ctx.destination);
+      // (as if flying, so the game's own quieting when nobody flies doesn't mute it)
+      const keep = () => { fa.seen = performance.now(); fa.out.gain.setTargetAtTime(1, ctx.currentTime, 0.02); };
+      keep(); setInterval(keep, 200);
+      return fa;
+    }
+    const list = document.getElementById('list');
+    for (const [id, label, note] of CALLS) {
+      const b = document.createElement('button');
+      b.innerHTML = `${label}<small>${note}</small>`;
+      b.onclick = () => { const a = audio(); a.ctx.resume(); setTimeout(() => a.play(id, { k: 1 }), 60); };
+      list.appendChild(b);
+    }
+  </script>
+</body>
+</html>
