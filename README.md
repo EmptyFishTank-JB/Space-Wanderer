@@ -1176,13 +1176,33 @@ D-pad step outward through the stars nearest where you began.
 
 Stars' names show only round the grid's center: within 10 ly of it at 50 ly
 out, and from 30 ly in, in a cylinder 20 ly round and 5 ly either side of the
-grid. Their stems and footprints show from 25 ly in, and a star's footprint on
-the grid picks it as the star does (the controller's crosshair lands on it).
-The grid steps in powers of ten as you zoom (10 and 1 ly, then 100 and 10,
-1,000 and 100, then 10,000 and 1,000, held from there and faint), each step
-fading into the next. Picking a star brings the grid to 1 ly under it (Sol
-sits on it), the star picked as the map opens too; zoomed out past 1,000 ly the
-grid settles back onto the galactic plane. The old galaxy's map is as it was.
+grid. Their stems and footprints show from 25 ly in. The grid steps in powers
+of ten as you zoom (10 and 1 ly, then 100 and 10, 1,000 and 100, then 10,000
+and 1,000, held from there and faint), each step fading into the next. Picking
+a star brings the grid to 1 ly under it (Sol sits on it), the star picked as
+the map opens too; zoomed out past 1,000 ly the grid settles back onto the
+galactic plane. The old galaxy's map is as it was, but for the sight and the
+realistic view below, which it has too.
+
+The map's sight lies flat in the grid, under the point the camera turns round,
+and never leaves it: over a star's stem foot (where its stem meets the grid) it
+opens into four corner brackets round that foot, foreshortened with the grid,
+while the star itself, above or below, is lit on its stem with a small ring
+round it. It slides along the grid from one foot to the next, and stays on the
+foot as the camera turns. A (or a click with the mouse captured) picks what the
+sight is on, by the stem's foot; a click where the pointer is picks a star by
+its foot or by the star itself, up or down off the grid, and the sight then
+closes on that star's foot.
+
+The map has two views, kept with your record: the standard one, each star a dot
+in its class's map color and the settled ones ringed by their faction's turning
+dots, and a realistic one, calmer: no rings, each star a small glint in the
+color its light really has (blue-white O, B and A stars, white F, yellow G,
+orange K, red M, the brown dwarfs dull red), the brighter classes with a little
+cross flare, shorter the farther off, the dwarfs faint. Its names are only those
+that matter: the pick, the jump, the route's stops, the bookmarks, Sol,
+Sagittarius A* and the real stars. Stems, the grid, the route and the sight are
+as in the standard view.
 
 | Galaxy map | Keyboard and mouse | Controller (default) |
 |---|---|---|
@@ -1192,9 +1212,10 @@ grid settles back onto the galactic plane. The old galaxy's map is as it was.
 | zoom | the wheel, `+` `-` | LT out, RT in |
 | the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB, LB step through the side panels: none, route settings, filters (D-pad, A, B in them) |
 | route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | (RB, LB, as above) |
-| pick a star; unpick it | click it (a quick click again: unpick); ↑ ↓ the nearest to the middle | A, the star in the middle (a quick tap again: unpick) |
+| pick a star; unpick it | click it, up or down off the grid, or its stem's foot (a quick click again: unpick); ↑ ↓ the nearest to the middle | A, the star whose stem foot the sight is on (a quick tap again: unpick) |
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
+| the view: standard, realistic | `V`, or the VIEW row at the top of the filters | Y+RB |
 | back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |

@@ -24,6 +24,7 @@ import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
+import { starGlint, glintPixels, pickAt } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -306,14 +307,14 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
 /** The major factions' colors, for their stars' auras and their regions on the map. */
 export const FACTION_C = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
 const MAP_GRID_LABEL_FAR = 2000; // ly out: the grid's coordinates show up to here
-/** How near the view's middle (UI units) a star's dot or foot is to be the one A picks, and the one the sight splits round. */
+/** How near the sight (UI units) a star's stem foot is to be the one the sight snaps to and A picks (a click: the star itself too). */
 export const MAP_PICK_R = 12;
 /**
- * The galaxy map's sight, lying flat (parallel to the grid, square to its lines): a ring on the grid where the view's
- * middle meets it, and over a star (the one A picks, at the middle) it splits as the system map's cursor does
- * (sysmap.js drawMapCursor), its four arcs sliding out and bending into four corner brackets round the star, at the
- * star's own height. P: its middle (ly; the plane it lies in is P's height); R: the ring's radius, S: the brackets'
- * half-size (ly); k: 0 the ring, 1 the brackets.
+ * The galaxy map's sight, lying flat in the grid (parallel to it, square to its lines): a ring on the grid under what
+ * the camera turns round, and over a star's stem foot (the one A picks) it splits as the system map's cursor does
+ * (sysmap.js drawMapCursor), its four arcs sliding out and bending into four corner brackets round the point where the
+ * star's stem meets the grid, foreshortened with it. P: its middle (ly; the plane it lies in is P's height, the
+ * grid's); R: the ring's radius, S: the brackets' half-size (ly); k: 0 the ring, 1 the brackets.
  */
 export function flatSight(ctx, proj, P, R, S, k, col, a = 1) {
   const L = S * 0.42, N = 12, e = k * k * (3 - 2 * k);
@@ -331,15 +332,16 @@ export function flatSight(ctx, proj, P, R, S, k, col, a = 1) {
 }
 /**
  * The sight's state from frame to frame (kept on the map's camera): what it's over, its middle eased there and its
- * split (k) eased in and out. over: the star under the view's middle, or null (then the sight's on the grid at P0,
- * where the middle meets it; over one, round the star itself). Returns { P, k }.
+ * split (k) eased in and out. over: the star whose stem foot it's on, or null (then the sight's on the grid at P0).
+ * It never leaves the grid (z0, the grid's height this frame): over a star it closes on the star's stem foot, not on
+ * the star, and from one place to the next it slides along the grid. Returns { P, k }.
  */
 export function sightStep(cam, over, P0, z0, now) {
   const dt = cam.sightT == null ? 1 : Math.min(0.1, Math.max(0, (now - cam.sightT) / 1000));
   cam.sightT = now;
-  const want = over ? over.pos.slice() : [P0[0], P0[1], z0], kk = Math.min(1, dt * 10);
-  if (!cam.sightP || Math.hypot(cam.sightP[0] - want[0], cam.sightP[1] - want[1], cam.sightP[2] - want[2]) > Math.max(30, cam.dist)) cam.sightP = want.slice(); // (far off, or the first frame: there at once)
-  cam.sightP = cam.sightP.map((v, i) => v + (want[i] - v) * kk);
+  const want = over ? [over.pos[0], over.pos[1]] : [P0[0], P0[1]], kk = Math.min(1, dt * 10);
+  if (!cam.sightP || Math.hypot(cam.sightP[0] - want[0], cam.sightP[1] - want[1]) > Math.max(30, cam.dist)) cam.sightP = want.slice(); // (far off, or the first frame: there at once)
+  cam.sightP = [cam.sightP[0] + (want[0] - cam.sightP[0]) * kk, cam.sightP[1] + (want[1] - cam.sightP[1]) * kk, z0];
   cam.sightK = (cam.sightK || 0) + ((over ? 1 : 0) - (cam.sightK || 0)) * Math.min(1, dt * 8);
   return { P: cam.sightP, k: cam.sightK };
 }
@@ -348,7 +350,6 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
   if (size) rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95); else backdrop(ctx, [2, 3, 7], 0.95);
   const MW = W - 108, cx = Math.round(MW / 2), cy = Math.round(H / 2) + 6, FOC = 184;
-  gal.center = [cx, cy]; // (where A picks)
   // (the Milky Way's map, gal.mw: the camera round its target, the picked star (view.target), the grid 1 ly under it
   // relaxing to the galactic plane zoomed out)
   const cam = ui.cam, M = gal.mw || null, z0 = M ? M.planeZ : cam.focus[2];
@@ -450,18 +451,24 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
   // the stars, each on its stem down (or up) to the plane
   const sel = gal.stars[ui.sel];
-  if (gal.far) for (const s of gal.stars) s.at = null; // the stars aren't drawn this far out
+  const realV = !!gal.realistic; // (the realistic view: no faction rings, each star a glint in its own light's color)
+  if (gal.far) for (const s of gal.stars) { s.at = null; s.foot = null; } // the stars aren't drawn this far out
   for (const s of gal.far || M ? [] : gal.stars) { // (the Milky Way's are in its picture, drawn above)
-    s.at = null;
+    s.at = null; s.foot = null;
     if (s.hidden && s !== sel && !(jumpTo && s.id === jumpTo.id)) continue;
-    const q = proj(s.pos);
-    if (!q || q.x < -4 || q.x > MW + 4 || q.y < 14 || q.y > H) continue;
+    const q = proj(s.pos), inWin = (p) => p && p.x > -4 && p.x < MW + 4 && p.y > 14 && p.y < H, foot = proj([s.pos[0], s.pos[1], z0]);
+    if (inWin(foot)) s.foot = [foot.x, foot.y]; // (where its stem meets the grid: where the sight closes on it, the star itself on the screen or not)
+    if (!inWin(q)) continue;
     s.at = [q.x, q.y];
     // fainter the farther from the camera, so the near ones read
     const fade = Math.max(0.08, Math.min(0.32, (0.32 * cam.dist) / q.z));
     seg(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], fade);
-    const foot = proj([s.pos[0], s.pos[1], z0]);
     if (foot) px(ctx, s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], foot.x, foot.y, fade * 2);
+    if (realV) {
+      const g = starGlint(s.cls, q.z);
+      for (const [dx, dy, k] of glintPixels(g.n)) px(ctx, g.c, q.x + dx, q.y + dy, k * g.a);
+      continue;
+    }
     const big = s.inhabited ? 2 : 1, c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
     rect(ctx, c, Math.round(q.x - (big > 1 ? 1 : 0)), Math.round(q.y - (big > 1 ? 1 : 0)), big, big);
     // an inhabited system: a ring of its faction's color turning round it
@@ -506,11 +513,15 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (hq) { rect(ctx, GREEN, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, GREEN, hq.x + dx, hq.y + dy); text(ctx, 'YOU', hq.x + 4, hq.y + 2, GREEN); }
   const J = jumpTo && gal.stars.find((s) => s.id === jumpTo.id);
   if (J && J.at) { seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, AMBER, J.at[0] + dx, J.at[1] + dy); }
-  // the star under the view's middle: the one A picks (its dot, or its foot, within MAP_PICK_R of the middle)
-  let over = null, od = MAP_PICK_R;
-  for (const s of gal.stars) { if (s.hidden) continue; for (const q of [s.at, s.foot]) if (q) { const d = Math.hypot(q[0] - cx, q[1] - cy); if (d < od) { od = d; over = s; } } }
+  // the sight's own place: on the grid right under what the camera turns round (so, once the camera's on the picked
+  // star, on that star's stem foot); it snaps to the star whose stem foot is within MAP_PICK_R of it on the screen, the
+  // one A picks, never to a star by its dot up (or down) off the grid
+  const T0 = M ? M.view.target : cam.focus, sightC = [T0[0], T0[1], z0], scq = proj(sightC);
+  gal.center = scq ? [scq.x, scq.y] : [cx, cy]; // (where A picks)
+  const over = pickAt(gal.stars, gal.center[0], gal.center[1], MAP_PICK_R);
   gal.over = over;
-  const selSighted = !!sel && over === sel && (cam.sightK || 0) > 0.5; // (the sight's brackets round the pick: its name clear of them)
+  // (the sight's brackets round the pick's foot, close under the star: its name clear of them)
+  const selSighted = !!sel && over === sel && (cam.sightK || 0) > 0.5 && !!sel.at && !!sel.foot && Math.abs(sel.foot[1] - sel.at[1]) < 12;
   // names: the pick and the jump first, then inhabited stars in reach nearest the middle, none over another
   const boxes = hq ? [[hq.x + 3, hq.y, 14, 7]] : [];
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
@@ -518,7 +529,16 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0);
   // (the Milky Way's: a star's name where the spec writes them, by how far in that it is; the landmarks' zoomed out)
   const lmA = M ? landmarkAlpha(cam.dist) : 0, landmark = (s) => s.id === 'real:sol' || s.id === 'real:sagittarius-a';
-  const nameA = (s) => (!M || s === sel || s === J || s.mark ? 1 : Math.max(s.labelA || 0, landmark(s) ? lmA : 0));
+  // (the realistic view names only what matters: the pick, the jump, the route's stops, the bookmarks, the landmarks
+  // and the real stars, by name, as the catalog has them)
+  const onRoute = new Set(realV && gal.route ? gal.route.stops.map((x) => x.id) : []);
+  const realStar = (s) => !!(s.raw && s.raw.real);
+  const nameA = (s) => {
+    if (s === sel || s === J || s.mark || onRoute.has(s.id)) return 1;
+    if (realV && !realStar(s) && !landmark(s)) return 0;
+    if (!M) return 1;
+    return Math.max(s.labelA || 0, landmark(s) ? lmA : 0, realV && realStar(s) ? 0.8 * Math.min(1, (s.vis || 0) * 1.5) : 0);
+  };
   // (zoomed out on the Milky Way, the landmarks first: Sol, Sagittarius A*, the settled regions and the arms, and the
   // pick's name (in the side panel too) only where it's clear of them)
   const lmFirst = M && lmA > 0.5;
@@ -528,7 +548,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   let shown = 0;
   for (const s of named) {
     const isSel = s === sel, isJump = s === J, label = s.name.toUpperCase(), b = [s.at[0] + (isSel && selSighted ? 11 : 4), s.at[1] - 3, textWidth(label.replace(/\*$/, '')) + (label.endsWith('*') ? 5 : 1), 7];
-    if ((lmFirst || (!isSel && !isJump)) && (shown >= 18 || !free(b))) continue;
+    if ((lmFirst || (!isSel && !isJump)) && (shown >= (realV ? 12 : 18) || !free(b))) continue;
     boxes.push(b); shown++;
     textStar(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : M && landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
   }
@@ -542,17 +562,17 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     boxes.push(b);
     text(ctx, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
   }
-  // the sight, flat: a ring on the grid where the view's middle meets it (a view too level to meet it in front: under
-  // what the camera turns round), splitting over the star under the middle into brackets round that star at its own
-  // height, so they frame its dot at the middle; while it's round the picked star, its brackets are the selector
-  const T0 = M ? M.view.target : cam.focus, tt = Math.abs(f[2]) > 0.05 ? (T0[2] - z0) / -f[2] : 0;
-  const sightC = cam.dist + tt > 0.5 && tt < cam.dist * 6 ? [T0[0] + f[0] * tt, T0[1] + f[1] * tt, z0] : [T0[0], T0[1], z0];
+  // the sight, flat in the grid: a ring under what the camera turns round, splitting over a star's stem foot into
+  // brackets round the foot, on the grid, foreshortened with it (never up or down at the star's height); while it's
+  // round the picked star's foot, its brackets are the selector, the star above (or below) it lit on its stem
+  for (const s of new Set([sel, over])) if (s && s.foot) seg(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [110, 230, 160] : [230, 130, 100], s === sel ? 0.55 : 0.35);
   const { P: sP, k: sK } = sightStep(cam, over, sightC, z0, typeof performance !== 'undefined' ? performance.now() : Date.now());
   const sq = proj(sP), sd = sq ? sq.z : cam.dist, sR = (5 * sd) / FOC, sS = (8 * sd) / FOC; // (about 5 and 8 units across at its own depth)
   flatSight(ctx, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
   if (sK < 0.6 && sq) px(ctx, [120, 140, 130], Math.round(sq.x), Math.round(sq.y), 0.8 * (1 - sK / 0.6)); // (its middle, where A picks, while it's a ring)
   const onSel = !!sel && over === sel && sK > 0.5;
-  if (sel && sel.at && !onSel) for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, WHITE, sel.at[0] + dx * 4 - (dx > 0 ? 1 : 0), sel.at[1] + dy * 4, 2, 1); rect(ctx, WHITE, sel.at[0] + dx * 4, sel.at[1] + dy * 4 - (dy > 0 ? 1 : 0), 1, 2); }
+  // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
+  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(ctx, WHITE, sel.at[0] + Math.cos(a) * 3.5, sel.at[1] + Math.sin(a) * 3.5, 0.85); }
   // holding to plot (or clear) the route: a ring filling as it's held, round the sight just past its brackets when
   // it's on the pick (its word under it, as the system map's cursor has them), else round the picked star
   if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
@@ -564,7 +584,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     text(ctx, l, Math.round(hx - textWidth(l) / 2), Math.round(hy + Rr + 3), c);
   }
   ctx.restore();
-  text(ctx, `GALAXY MAP · ${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
+  text(ctx, `GALAXY MAP · ${realV ? 'REALISTIC · ' : ''}${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
   if (M) text(ctx, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   else text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
@@ -586,7 +606,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
   if (gal.filter && !gal.fp && !gal.bm && !gal.rs && !gal.search) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
+  const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE  V VIEW', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, sep(l), 4, H - 15 + i * 7, DIM));
 }
 

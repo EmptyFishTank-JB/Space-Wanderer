@@ -345,3 +345,55 @@ export function landmarks(regions = []) {
 export const stemAlpha = (dist) => 1 - smoothstep(21, 25, dist);
 /** The whole galaxy's picture (the macro layer), from faint at 150 ly to all of it at 1,000. */
 export const macroAlpha = (dist) => 0.1 + 0.9 * smoothstep(150, 1000, dist);
+
+/**
+ * The map's two views: 'standard' (every star a dot in its class's map color, the settled ones ringed by their
+ * faction's turning dots) and 'realistic' (no rings: each star a small glint in the color its light really has, with a
+ * little cross flare for the bright ones, and only the names that matter). Anything else reads as 'standard'.
+ */
+export const GAL_VIEWS = ['standard', 'realistic'];
+export const galViewOf = (v) => (GAL_VIEWS.includes(v) ? v : 'standard');
+/**
+ * The realistic view's stars by class: the color of the light by its temperature (blue-white O, B and A, white F,
+ * yellow G, orange K, red M, the brown and methane dwarfs dull red and plum, the white dwarfs and neutron stars a cold
+ * white, a black hole only its dim violet disk), how many pixels its cross flare reaches out by its luminosity (n), and
+ * how bright it shows (a: the dwarfs, most of the stars there are, faint, so the bright few stand out).
+ */
+export const GLINT = {
+  O: { c: [146, 176, 255], n: 3, a: 1 }, B: { c: [166, 194, 255], n: 3, a: 1 }, A: { c: [208, 220, 255], n: 2, a: 0.95 }, F: { c: [250, 247, 236], n: 2, a: 0.9 },
+  G: { c: [255, 232, 158], n: 1, a: 0.85 }, K: { c: [255, 176, 92], n: 1, a: 0.7 }, M: { c: [255, 108, 68], n: 0, a: 0.5 }, L: { c: [190, 70, 50], n: 0, a: 0.35 },
+  T: { c: [150, 66, 122], n: 0, a: 0.3 }, D: { c: [226, 234, 255], n: 0, a: 0.5 }, N: { c: [182, 210, 255], n: 0, a: 0.5 }, BH: { c: [130, 96, 170], n: 0, a: 0.45 },
+};
+/**
+ * A star's glint ({ c, n, a }): its class's color, flare and brightness, the flare a pixel shorter past 30 ly from the
+ * camera and another past 90 (z: how far, ly), down to a single pixel (n = -1), so a wide view stays calm.
+ */
+export function starGlint(cls, z = 0) {
+  const g = GLINT[cls] || GLINT.G;
+  return { c: g.c, a: g.a, n: Math.max(-1, g.n - (z > 30 ? 1 : 0) - (z > 90 ? 1 : 0)) };
+}
+/**
+ * A glint's pixels round its middle, [dx, dy, k] (k: its share of the star's light): the middle whole, then a cross
+ * reaching n pixels out each way, fading as it goes; with no flare (n = 0), a soft pixel either side so it reads as a
+ * little star, not a square; far off (n < 0), the middle alone.
+ */
+export function glintPixels(n) {
+  const out = [[0, 0, 1]];
+  const arm = (i, k) => { out.push([i, 0, k], [-i, 0, k], [0, i, k], [0, -i, k]); };
+  if (n === 0) arm(1, 0.2);
+  for (let i = 1; i <= n; i++) arm(i, 0.62 * 0.55 ** (i - 1));
+  return out;
+}
+/**
+ * The star a point on the screen picks (within `R` units), or null: by where its stem meets the grid (s.foot), the
+ * sight's and the controller's way, and with `onStars` by its dot too (s.at), where the mouse points at it above or
+ * below the grid. Hidden stars aren't picked.
+ */
+export function pickAt(stars, x, y, R, onStars = false) {
+  let best = null, bd = R;
+  for (const s of stars) {
+    if (s.hidden) continue;
+    for (const q of onStars ? [s.at, s.foot] : [s.foot]) if (q) { const d = Math.hypot(q[0] - x, q[1] - y); if (d < bd) { bd = d; best = s; } }
+  }
+  return best;
+}

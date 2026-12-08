@@ -5,7 +5,7 @@
 // A*. drawGalaxy (panels.js) draws the rest as for the old galaxy: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
-import { gridTiers, smoothstep, FOC } from './galview.js';
+import { gridTiers, smoothstep, FOC, starGlint, glintPixels } from './galview.js';
 
 const GRID_C = [50, 105, 92], ABOVE = [60, 140, 100], BELOW = [150, 70, 60];
 const ARM_C = [130, 170, 230];
@@ -97,12 +97,22 @@ export function gridLabel(dist) {
  * The galaxy's picture with the stars in it: the macro layer (its strength gal.mw.macro), the lanes, and each star
  * shown (its dot as bright as it's in the tier's volume; the pick, the jump, the route's stops and the landmarks
  * always), ringed if settled, on its stem with its footprint at 25 ly and closer. Leaves each star's place on the screen
- * in s.at (and its footprint's in s.foot), for picking.
+ * in s.at (and where its stem meets the grid in s.foot, at any zoom), for picking and the sight.
  */
 export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
-  const M = gal.mw, v = M.view, cam = ui.cam;
   if (!LAYER) LAYER = mapLayer();
-  const R = LAYER.begin(v, M.macro);
+  const R = LAYER.begin(gal.mw.view, gal.mw.macro);
+  drawMwStars(R, gal, ui, jumpTo, proj, z0);
+  LAYER.end(ctx);
+}
+/**
+ * The lanes and the stars, added into the picture's raster R (galmacro.js mapLayer): in the standard view each star a
+ * dot in its class's map color (dimmed out of reach), the settled ones bigger close in and ringed by their faction's
+ * turning dots; in the realistic view (gal.realistic) no rings, each star a glint in its own light's color with its
+ * little cross flare (galview.js starGlint).
+ */
+export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
+  const M = gal.mw, v = M.view, cam = ui.cam, realV = !!gal.realistic;
   const inWin = (q) => q && q.x > -4 && q.x < v.MW + 4 && q.y > 14 && q.y < v.H;
   const sel = gal.stars[ui.sel];
   // the jump lanes, faint; brighter where they meet the pick
@@ -120,6 +130,8 @@ export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
     const isJ = jumpTo && s.id === jumpTo.id, k = s.exempt || s === sel || isJ ? 1 : s.vis;
     if ((s.hidden && s !== sel && !isJ) || k < 0.02) continue;
     const q = proj(s.pos);
+    // (where its stem meets the grid, drawn or not, even with the star itself off the screen: what the sight snaps to)
+    if (k > 0.25) { const ft = proj([s.pos[0], s.pos[1], z0]); if (inWin(ft)) s.foot = [ft.x, ft.y]; }
     if (!inWin(q)) continue;
     if (k > 0.25) s.at = [q.x, q.y];
     const c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
@@ -135,11 +147,16 @@ export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
         // (the footprint: a small circle on the grid, seen as the grid is: its two axes projected, the circle from them)
         const rr = Math.max(0.12, cam.dist * 0.01), ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
         if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, fade * 2); }
-        if (k > 0.25) s.foot = [foot.x, foot.y];
       }
     }
     // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
     const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
+    if (realV) {
+      // (the realistic view: a glint in the star's own color, its flare a pixel shorter far off; no rings)
+      const g = starGlint(s.cls, q.z), a = Math.min(1, k * 1.15 * depth) * g.a;
+      for (const [dx, dy, f] of glintPixels(g.n)) addPx(R, q.x + dx, q.y + dy, g.c, a * f);
+      continue;
+    }
     addDot(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth), s.inhabited && cam.dist < 70 ? 2 : 1);
     // a settled system: a ring of its faction's color turning round it (close enough in to tell them apart)
     if (s.inhabited && cam.dist < 90) {
@@ -147,7 +164,6 @@ export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
       for (let j = 0; j < 6; j++) { const a = ph + (j * Math.PI) / 3; addPx(R, q.x + Math.cos(a) * 3, q.y + Math.sin(a) * 3 * 0.8, fc, al); }
     }
   }
-  LAYER.end(ctx);
 }
 const FACTION_RING = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
 /** A whole number with commas between its thousands (as toLocaleString('en-US') writes it, far quicker). */
