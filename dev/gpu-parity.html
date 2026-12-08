@@ -284,7 +284,8 @@ const fallback = {
   },
   /** The card lost between frames: the next frame the processor's (no black frame), 'lost'; back, and parity again. */
   async lost() {
-    const shot = SHOTS[0], d0 = gpuDecide('gpu', '');
+    // (a shot whose worlds reach the card: worlds with seas stay on the processor)
+    const shot = SHOTS.find((x) => x.name === 'mercury250'), d0 = gpuDecide('gpu', '');
     const before = same(shot, 1, d0.path === 'gpu', true);
     const G = gpuWorlds(), dev = gpuDevice(), ext = dev.gl.getExtension('WEBGL_lose_context');
     ext.loseContext();

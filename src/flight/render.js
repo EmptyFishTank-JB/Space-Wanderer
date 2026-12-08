@@ -14,7 +14,7 @@ import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, lin
 import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringTintAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
 import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
-import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief , inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
+import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
 import { KM_PER_LS } from '../space/system.js';
 import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
@@ -31,6 +31,9 @@ import { hullOf } from '../ships/index.js';
 import { grainFor, GRAIN } from './grain.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
 import { GiantAir } from './haze.js';
+import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
+const HZ3 = [0, 0, 0, 0];
+import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -61,9 +64,10 @@ function castTris(m) {
 }
 /**
  * Fill a cast triangle (screen x, y and 1/z each) into the shadow mask: only pixels whose drawn depth is the ground's
- * there (within a little of the plane it was cast onto); the pixels marked go on `hit`.
+ * there (within a little of the plane it was cast onto; on the sea, sea: the sea pass's sunShare, within its waves'
+ * reach of the mean level); the pixels marked go on `hit`.
  */
-function fillShadow(a, b, c, dep, mask, hit) {
+function fillShadow(a, b, c, dep, mask, hit, sea = null) {
   const minX = Math.max(0, Math.floor(Math.min(a[0], b[0], c[0]))), maxX = Math.min(W - 1, Math.ceil(Math.max(a[0], b[0], c[0])));
   const minY = Math.max(0, Math.floor(Math.min(a[1], b[1], c[1]))), maxY = Math.min(H - 1, Math.ceil(Math.max(a[1], b[1], c[1])));
   if (minX > maxX || minY > maxY) return;
@@ -76,7 +80,7 @@ function fillShadow(a, b, c, dep, mask, hit) {
     const k = y * W + x;
     if (mask[k]) continue;
     const zs = 1 / (w0 * a[2] + w1 * b[2] + w2 * c[2]), zp = dep[k] > 0 ? 1 / dep[k] : Infinity;
-    if (Math.abs(zp - zs) > 0.6 + zs * 0.025) continue; // not the ground it falls on: the ship itself, something nearer, the sky
+    if (Math.abs(zp - zs) > 0.6 + zs * (sea && sea[k] < 255 ? 0.12 : 0.025)) continue; // not the ground it falls on: the ship itself, something nearer, the sky
     mask[k] = 1; hit.push(k);
   }
 }
@@ -118,34 +122,6 @@ function exhaustsOf(m) {
 /** How much air a world has, for its glow and its haze (0 for none): its look's own, else its kind's (render-post.js's haze too). */
 export const atmoOf = (b) => (b.kind === 'star' ? 0 : lookAir(b.b) ?? (ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0)));
 /** How deep a world's air is (km). */
-// ───────── a water world's swells ─────────
-/** Wave trains: wavelength (m), height (m, half the crest-to-trough), heading (rad). Longer swells run faster. */
-const SWELLS = [[210, 2.4, 0.3], [130, 1.4, 1.1], [68, 0.7, -0.5], [31, 0.32, 2.2], [14, 0.13, 0.9]];
-const swellCache = new Map();
-/**
- * A water world's swells for a ground grid with cells `cell` m across: each as { k (rad/m, a body-fixed wave vector),
- * om (rad/s, deep water's own speed for its length under the world's pull), a (m), st (its steepness, for the foam) },
- * leaving out those too short for the grid to show (they'd only shimmer).
- */
-function swellOf(body, cell) {
-  const key = `${body.id}:${Math.round(cell * 10)}`;
-  let out = swellCache.get(key);
-  if (out) return out;
-  out = [];
-  const g = body.g || 9.8, seaK = (lookOfAny(body.b) || {}).seaK ?? 1; // (a look's own: Damian's seas run high, under its storms)
-  SWELLS.forEach(([lam, a, hd], j) => {
-    const fade = clamp01(lam / (cell * 4) - 0.5);
-    if (fade <= 0) return;
-    // a heading made into a direction (body-fixed, near enough level wherever the grid is: its up part only bends the
-    // crests a little over thousands of kilometers)
-    const h = hash(body.seed || 0, 40 + j), dir = v3.norm([Math.cos(hd + h), Math.sin(hd + h), 0.35 * (h - 0.5)]), k = (2 * Math.PI) / lam;
-    out.push({ k: v3.mul(dir, k), om: Math.sqrt(g * k), a: a * fade * seaK, st: Math.min(1, a * k * 2.2) });
-  });
-  if (swellCache.size > 64) swellCache.delete(swellCache.keys().next().value);
-  swellCache.set(key, out);
-  return out;
-}
-
 // ───────── a giant's weather, moving ─────────
 /** How much faster than life a giant's clouds are seen to move (at life's pace, from orbit, they'd seem still). */
 export const FLOW_SPEED = 1200;
@@ -352,6 +328,7 @@ export class SpaceRenderer {
     this.o = o;
     this.flashes = [];
     this.airFrame = null; // (a giant's air this frame, once marched: giantAir)
+    this.seaSun = null; // (the sea's sunlit share by pixel, once its pass has drawn it: a shadow on water takes only that)
     const air = this.skyFill(o);
     this.drawSky(o, air);
     // the worlds, farthest first
@@ -419,8 +396,10 @@ export class SpaceRenderer {
           const dx = (x + 0.5 - W / 2) / FOCAL;
           const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy, il = 1 / Math.sqrt(1 + dx * dx + dy * dy);
           const h = 1 - Math.max(0, (d0 * up[0] + d1 * up[1] + d2 * up[2]) * il), s = Math.max(0, (d0 * L[0] + d1 * L[1] + d2 * L[2]) * il);
-          const kk = k * (0.4 + 0.6 * h * h) + k * s ** 12 * 0.8;
-          col[y * W + x] = pack([3 + c[0] * kk, 4 + c[1] * kk, 9 + c[2] * kk]);
+          const s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + k * s4 * s4 * s4 * 0.8;
+          // (pack's own sums, without an array a pixel)
+          const r0 = (3 + c[0] * kk) | 0, g0 = (4 + c[1] * kk) | 0, b0 = (9 + c[2] * kk) | 0;
+          col[y * W + x] = (255 << 24) | ((b0 < 0 ? 0 : b0 > 255 ? 255 : b0) << 16) | ((g0 < 0 ? 0 : g0 > 255 ? 255 : g0) << 8) | (r0 < 0 ? 0 : r0 > 255 ? 255 : r0);
         }
       }
     } else col.fill(pack([2, 3, 8]));
@@ -854,7 +833,7 @@ export class SpaceRenderer {
     const f = cam.f, r = cam.r, u = cam.u;
     const ox = cam.p[0] - b.c[0], oy = cam.p[1] - b.c[1], oz = cam.p[2] - b.c[2];
     // a world drawn with its ground as a mesh: its sphere sits at the lowest the ground goes, behind the mesh everywhere
-    const rad = meshed ? b.R - b.relief * 1.15 : b.R, dist = Math.hypot(ox, oy, oz), hgt = dist - rad;
+    const rad = meshed ? b.R - standOf(b) * 1.15 : b.R, dist = Math.hypot(ox, oy, oz), hgt = dist - rad;
     if (hgt <= 0 && !ringsOnly) return null;
     if (ringsOnly && !b.rings) return null;
     const star = b.kind === 'star';
@@ -906,11 +885,25 @@ export class SpaceRenderer {
     const seedD = b.seed % 977;
     const ringA = ring ? ax : null, ocA = ring ? ox * ax[0] + oy * ax[1] + oz * ax[2] : 0;
     const fA = ring ? f[0] * ax[0] + f[1] * ax[1] + f[2] * ax[2] : 0, rA = ring ? r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2] : 0, uA = ring ? u[0] * ax[0] + u[1] * ax[1] + u[2] * ax[2] : 0;
-    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, halo: !!atmo && !ringsOnly && !(air && air.b === b) };
+    // a world with seas: its water lit as the sea's own pass lights it (sea-draw.js seaFar), its clouds a sheet over it
+    const sea = !star && !flow && !!b.seas && !!tex, L0 = sea ? lookOfAny(b.b) : null;
+    const seaS = sea ? { LdT: [v3.dot(Ld, T0), v3.dot(Ld, T1), v3.dot(Ld, T2)], X: seaFarCtx(b, tex, cloudOff, CC, seaKOf(b), skyColor(b), atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0), mask: seaMaskOf(b) } : null;
+    if (seaS) { seaS.clouds = !!(seaS.X.K.C || seaS.X.K.cu || seaS.X.K.storm); seaS.beta = atmo ? hazeBeta(atmo) : 0; }
+    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b) };
   }
   /** A disc's pixels (sphereSetup's record): the ball, its rings and its air's glow, each behind anything nearer. */
   sphereFill(S, o) {
-    const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, halo } = S;
+    const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo } = S;
+    // (a world's water from afar, worked out once a block of two by two of the picture's cells, as the sea's own pass does
+    // past its near sea: the first wet pixel of a block works it out, the rest of the block take it)
+    const seaO = [0, 0, 0], BS = Math.max(1, Math.round(2 * SCALE)), nB = Math.ceil(W / BS);
+    const seaC = seaS ? (this.seaBlkC && this.seaBlkC.length >= nB * 3 ? this.seaBlkC : (this.seaBlkC = new Float64Array(nB * 3))) : null;
+    const seaAt = seaS ? (this.seaBlkAt && this.seaBlkAt.length >= nB ? this.seaBlkAt : (this.seaBlkAt = new Int32Array(nB))) : null;
+    if (seaAt) seaAt.fill(-1);
+    // (the haze over it, once a block too: it changes as slowly)
+    const hzC = seaS ? (this.seaHzC && this.seaHzC.length >= nB * 4 ? this.seaHzC : (this.seaHzC = new Float64Array(nB * 4))) : null;
+    const hzAt = seaS ? (this.seaHzAt && this.seaHzAt.length >= nB ? this.seaHzAt : (this.seaHzAt = new Int32Array(nB))) : null;
+    if (hzAt) hzAt.fill(-1);
     const R = this.R, col = R.color, dep = R.depth, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     const t0 = performance.now(), zK = 1000, px4 = [0, 0, 0, 0];
@@ -972,6 +965,39 @@ export class SpaceRenderer {
                     if (dd < L2[3]) flashK += (1 - dd / L2[3]) ** 2 * L2[4];
                   }
                 }
+                let lam;
+                if (seaS) {
+                  // a world with seas: its land as ever (detail), its water as the sea's pass shades it from afar, mixed by
+                  // how much of the map round the point is water; one sheet of clouds over both (cloudSheet)
+                  const il = 1 / Math.sqrt(a), wx = (d0 * T0[0] + d1 * T0[1] + d2 * T0[2]) * il, wy = (d0 * T1[0] + d1 * T1[1] + d2 * T1[2]) * il, wz = (d0 * T2[0] + d1 * T2[1] + d2 * T2[2]) * il;
+                  const foot = (t * 1000 * Math.sqrt(a)) / FOCAL, wf = wetFrac(b, fu, fv, seaS.mask);
+                  const hit = wf >= 1 && seaAt[(x / BS) | 0] === ((y / BS) | 0); // (all water, its block worked out: no clouds to find again)
+                  const ca = seaS.clouds && !hit ? cloudSheet(seaS.X, bx, by, bz, fu, fv, wx, wy, wz, foot) : 0;
+                  lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
+                  const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
+                  if (wf < 1) {
+                    if (detail) {
+                      let dk = 0;
+                      for (let q = 0, F = 96; q < 6; q++, F *= 4) {
+                        const cell = rad / F, w = cell / ((t / FOCAL) * 1.5) - 1;
+                        if (w <= 0) break;
+                        dk += Math.min(1, w) * 0.15 * (noise3(bx * F, by * F, bz * F, seedD + q) - 0.5);
+                      }
+                      cr *= 1 + dk; cg *= 1 + dk; cb *= 1 + dk;
+                    }
+                    if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
+                    cr *= sh; cg *= sh; cb *= sh;
+                  }
+                  if (wf > 0) {
+                    const L = seaS.LdT, bi = (x / BS) | 0, br = (y / BS) | 0;
+                    if (seaAt[bi] === br) { seaO[0] = seaC[bi * 3]; seaO[1] = seaC[bi * 3 + 1]; seaO[2] = seaC[bi * 3 + 2]; }
+                    else {
+                      seaFar(seaS.X, bx, by, bz, fu, fv, wx, wy, wz, L[0], L[1], L[2], foot, seaO, ca);
+                      seaAt[bi] = br; seaC[bi * 3] = seaO[0]; seaC[bi * 3 + 1] = seaO[1]; seaC[bi * 3 + 2] = seaO[2];
+                    }
+                    cr += (seaO[0] - cr) * wf; cg += (seaO[1] - cg) * wf; cb += (seaO[2] - cb) * wf;
+                  }
+                } else {
                 // finer and finer detail as you come in, fixed to the ground
                 if (detail) {
                   const foot = t / FOCAL;
@@ -988,9 +1014,19 @@ export class SpaceRenderer {
                   const ca = tex.clouds[j0 * TEX_W + cu] / 255;
                   if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                 }
-                const lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
+                lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
                 const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
                 cr *= sh; cg *= sh; cb *= sh;
+                }
+                const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
+                if (seaS && seaS.beta) {
+                  // a world with seas: the haze in its air seen down through it (the same the sea's own pass has near), toward
+                  // the sky's own color at its horizon there (sea-draw.js hazeOver)
+                  const hb = (x / BS) | 0, hr = (y / BS) | 0;
+                  if (hzAt[hb] !== hr) { hazeOver(seaS.beta, mu, nx, ny, nz, d0, d1, d2, Ld, seaS.X.skyC, seaS.X.skyA, HZ3); hzAt[hb] = hr; for (let q = 0; q < 4; q++) hzC[hb * 4 + q] = HZ3[q]; }
+                  const k = hzC[hb * 4 + 3];
+                  cr += (hzC[hb * 4] - cr) * k; cg += (hzC[hb * 4 + 1] - cg) * k; cb += (hzC[hb * 4 + 2] - cb) * k;
+                }
                 if (limbW) {
                   const lw = (1 - mu) ** 1.25 * 0.85 * clamp01(lam * 1.3 + 0.45);
                   cr += (limbW[0] - cr) * lw; cg += (limbW[1] - cg) * lw; cb += (limbW[2] - cb) * lw;
@@ -1269,23 +1305,22 @@ export class SpaceRenderer {
       const step = g.g / body.R, ringTile = pow2(g.g * 4000), half = CELLS / 2;
       const uvAt = (i, tile) => [((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN];
       const vx = new Float64Array(n * n * 3), cols = new Array(n * n);
-      const ocean = body.b.type === 'water_world', t = o.t || 0, swell = ocean ? swellOf(body, g.g * 1000) : null, crest = new Float32Array(ocean ? n * n : 0);
+      // which vertices are in the sea (and which in a river): a face all in the sea isn't drawn here, the sea's own pass
+      // draws the water there (sea-draw.js); a face only partly in it is drawn as land, the water's side sunk under the
+      // sea, so the shore is where the sea's surface meets it
+      const ocean = body.b.type === 'water_world', alive = body.b.type === 'earth_like', seas = !!body.seas;
+      const sea = new Uint8Array(n * n), river = new Uint8Array(n * n), dirAt = (i) => [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
       for (let i = 0; i < n * n; i++) {
         vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
-        if (swell) {
-          // the sea rising and falling as its swells pass: the surface moved up and down, so the light, the glints and
-          // the foam come off the waves' own shapes
-          const x = P[i * 3] * 1000, y = P[i * 3 + 1] * 1000, z = P[i * 3 + 2] * 1000;
-          let h = 0, top = 0;
-          for (const w of swell) { const ph = w.k[0] * x + w.k[1] * y + w.k[2] * z - w.om * t; h += w.a * Math.sin(ph); top += w.a * w.st * Math.max(0, Math.sin(ph)) ** 6; }
-          vx[i * 3] += g.dir[i * 3] * h; vx[i * 3 + 1] += g.dir[i * 3 + 1] * h; vx[i * 3 + 2] += g.dir[i * 3 + 2] * h;
-          crest[i] = top;
-        }
+        if (!seas) continue;
+        if (ocean) { if (!(g.h[i] > 0)) sea[i] = 1; continue; } // (a water world's sea, but where its coast's islets stand out of it)
+        const d = dirAt(i);
+        if (wetAt(body, d)) sea[i] = 1;
+        else if (alive && g.h[i] / (body.relief * 1.6 + 0.01) < 0.12 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014) river[i] = 1; // (rivers winding through the low land)
       }
-      const wetAt = new Uint8Array(n * n), alive = body.b.type === 'earth_like';
       const colorAt = (i) => {
         if (cols[i]) return cols[i];
-        const d = [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
+        const d = dirAt(i);
         const lat = Math.asin(Math.max(-1, Math.min(1, v3.dot(d, ax)))), lon = Math.atan2(v3.dot(d, e2), v3.dot(d, e1));
         let fu = ((lon / TAU) * TEX_W) % TEX_W; if (fu < 0) fu += TEX_W;
         const fv = Math.max(0, Math.min(TEX_H - 1, Math.round((lat / Math.PI + 0.5) * (TEX_H - 1))));
@@ -1296,29 +1331,26 @@ export class SpaceRenderer {
         // and close up, grit at a few tens of meters, so the ground has a grain to it
         const fine = near.alt < 4 ? 0.12 * (noise3(d[0] * body.R * 40, d[1] * body.R * 40, d[2] * body.R * 40, 24) - 0.5) : 0;
         const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5) + fine;
-        if (ocean) {
-          // the open ocean: its color from the map, deeper in the troughs, white where the crests break
-          wetAt[i] = 1;
-          return (cols[i] = mix(mul(base, 0.92 + 0.1 * al), [228, 238, 240], clamp01(crest[i] * 1.4 - 0.25)));
-        }
-        if (alive) {
-          // a living world's seas, moving: ripples running over them; and rivers winding through the low land
-          const sea = tex.sea ? tex.sea[o3 / 3] === 1 : base[2] > base[0] * 1.6 && base[2] > base[1] * 1.08; // (a map's own sea mask, else its blue)
-          const rv = !sea && hk < 0.62 && Math.abs(noise3(d[0] * body.R / 3, d[1] * body.R / 3, d[2] * body.R / 3, 25) - 0.5) < 0.014;
-          if (sea || rv) {
-            wetAt[i] = 1;
-            const k = body.R * 6, ripple = 0.5 + 0.5 * Math.sin(t * 1.4 + noise3(d[0] * k, d[1] * k, d[2] * k, 26) * 12);
-            return (cols[i] = mul(rv ? [60, 110, 150] : base, 0.85 + 0.25 * ripple));
-          }
-        }
+        // a shore's sand where the land goes under the water; a water world's islets, sand and dark coral rock
+        if (sea[i]) return (cols[i] = mul([176, 162, 124], 0.75 + 0.25 * al));
+        if (ocean) return (cols[i] = mul(mix([52, 60, 58], [176, 150, 104], clamp01(noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 27) * 1.4 - 0.1)), 0.7 + 0.3 * al));
+        if (river[i]) return (cols[i] = mul([60, 110, 150], 0.95));
         return (cols[i] = mul(base, (0.7 + 0.5 * hk) * al));
       };
       const [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
         if (i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
         const a = j * n + i, b = a + 1, c = a + n + 1, d = a + n;
+        if (sea[a] && sea[b] && sea[c] && sea[d]) continue; // (all water: neither triangle drawn here, no arrays made for them)
         for (const [p, q, s] of [[a, b, c], [a, c, d]]) {
+          if (sea[p] && sea[q] && sea[s]) continue; // (all water: the sea's pass draws it)
           const A = [vx[p * 3], vx[p * 3 + 1], vx[p * 3 + 2]], B = [vx[q * 3], vx[q * 3 + 1], vx[q * 3 + 2]], C = [vx[s * 3], vx[s * 3 + 1], vx[s * 3 + 2]];
+          if (sea[p] || sea[q] || sea[s]) {
+            // the shore: its water's side sunk below the lowest trough, as deep as its dry side stands (so the water
+            // meets the land about halfway across)
+            const sink = Math.max(6, (Math.max(sea[p] ? 0 : g.h[p], sea[q] ? 0 : g.h[q], sea[s] ? 0 : g.h[s]) || 0) * 1000);
+            for (const [V, w] of [[A, p], [B, q], [C, s]]) if (sea[w]) { V[0] -= g.dir[w * 3] * sink; V[1] -= g.dir[w * 3 + 1] * sink; V[2] -= g.dir[w * 3 + 2] * sink; }
+          }
           let nn = v3.cross(v3.sub(B, A), v3.sub(C, A));
           const nl = v3.len(nn) || 1;
           nn = v3.mul(nn, 1 / nl);
@@ -1336,15 +1368,13 @@ export class SpaceRenderer {
             lit += l.k * (1 - dl / l.range) ** 2 * cone * face;
           }
           cc = mul(cc, lit);
-          // the sun's glint off water
-          if (wetAt[p] && lam > 0) { const vl = Math.hypot(A[0], A[1], A[2]) || 1, vd = (A[0] * nn[0] + A[1] * nn[1] + A[2] * nn[2]) / vl, rr = [A[0] / vl - 2 * vd * nn[0], A[1] / vl - 2 * vd * nn[1], A[2] / vl - 2 * vd * nn[2]]; const sp = Math.max(0, v3.dot(rr, Lb)) ** 24; if (sp > 0.01) cc = mix(cc, [255, 250, 230], Math.min(0.8, sp)); }
           let hz = 0;
           if (atmo) {
             const dist = Math.hypot(A[0], A[1], A[2]) / 1000;
             hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
             cc = mix(cc, mul(hazeC, air && air.b === body ? air.k : 0.5), hz);
           }
-          if (hz < 0.6 && !wetAt[p]) {
+          if (hz < 0.6 && !river[p]) {
             const dm = Math.min(Math.hypot(A[0], A[1], A[2]), Math.hypot(B[0], B[1], B[2]), Math.hypot(C[0], C[1], C[2]));
             const tile = Math.max(0.5, Math.min(ringTile, pow2((2 * GRAIN * Math.max(0.5, dm)) / FOCAL)));
             R.poly([A, B, C], [uvAt(p, tile), uvAt(q, tile), uvAt(s, tile)], { detail: grain, tint: cc });
@@ -1359,6 +1389,18 @@ export class SpaceRenderer {
     const overG = Math.max(0, near.alt - relief(body, nb));
     if (overG < 3) this.detail(body, eyeB, Lb, pal, o, overG, tex);
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
+    // the sea, wherever the land's mesh left the water to it (sea-draw.js)
+    if (body.seas) {
+      const t1 = performance.now(), c = o.craft, L0 = lookOfAny(body.b);
+      const vel = c && c.fr && c.fr.kind === 'spin' && c.fr.id === body.id && c.v ? v3.len(c.v) * 1000 : 0;
+      this.seaPass ??= new SeaPass();
+      this.seaPass.draw(R, {
+        body, eyeB, fB, rB, uB, Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex, atmo, hazeC, hor, air, vel, ax,
+        skyC: skyColor(body), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, airD: atmo ? airDepth(body) : 100,
+        limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
+      });
+      this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare;
+    }
   }
 
   /**
@@ -1674,16 +1716,47 @@ export class SpaceRenderer {
       for (const tr of tris) {
         const a = proj(tr[0]), b = proj(tr[1]), c = proj(tr[2]);
         if (!a || !b || !c) continue;
-        fillShadow(a, b, c, dep, mask, hit);
+        fillShadow(a, b, c, dep, mask, hit, this.seaSun);
       }
+      if (this.seaSun) this.seaShadow(mask, hit, k);
       for (const kk of hit) {
         if (mask[kk] !== 1) continue;
         mask[kk] = 2;
+        if (this.seaSun && this.seaSun[kk] < 255) continue; // (on the water: seaShadow's)
         const p = col[kk], d = 1 - 0.62 * k;
         col[kk] = pack([(p & 255) * d, ((p >>> 8) & 255) * d, ((p >>> 16) & 255) * d]);
       }
       for (const kk of hit) mask[kk] = 0;
       hit.length = 0;
+    }
+  }
+
+  /**
+   * A craft's shadow where it falls on the water (shadows' mask, its pixels hit, its strength k): soft at its edges (the
+   * light in the water comes in sideways from the sunlit water round the shadow, a meter or so), and only as dark as the
+   * share of the water's light the sun's own makes there (the sea pass's sunShare: little on deep water, where the sky's
+   * reflection and the light from the water round it stay; more over a shallow floor, which the shadow falls on).
+   */
+  seaShadow(mask, hit, k) {
+    const col = this.R.color, S = this.seaSun, r = Math.max(1, Math.round(1.5 * SCALE));
+    let x0 = W, y0 = H, x1 = -1, y1 = -1;
+    for (const kk of hit) { const x = kk % W, y = (kk / W) | 0; if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+    if (x1 < 0) return;
+    x0 = Math.max(0, x0 - r); y0 = Math.max(0, y0 - r); x1 = Math.min(W - 1, x1 + r); y1 = Math.min(H - 1, y1 + r);
+    // (the mask's sums over the box, for its blur)
+    const bw = x1 - x0 + 2, bh = y1 - y0 + 2, I = new Float32Array(bw * bh);
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const o = (y - y0 + 1) * bw + (x - x0 + 1);
+      I[o] = (mask[y * W + x] ? 1 : 0) + I[o - 1] + I[o - bw] - I[o - bw - 1];
+    }
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const kk = y * W + x, share = S[kk];
+      if (share >= 255) continue;
+      const ax = Math.max(x0, x - r) - x0, bx = Math.min(x1, x + r) - x0 + 1, ay = Math.max(y0, y - r) - y0, by = Math.min(y1, y + r) - y0 + 1;
+      const cov = (I[by * bw + bx] - I[ay * bw + bx] - I[by * bw + ax] + I[ay * bw + ax]) / ((2 * r + 1) * (2 * r + 1));
+      if (cov <= 0) continue;
+      const p = col[kk], d = 1 - 0.62 * k * (share / 255) * cov;
+      col[kk] = pack([(p & 255) * d, ((p >>> 8) & 255) * d, ((p >>> 16) & 255) * d]);
     }
   }
 

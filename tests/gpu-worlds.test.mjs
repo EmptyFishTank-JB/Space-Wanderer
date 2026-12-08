@@ -94,7 +94,7 @@ function runAt(cam, s) {
   return got;
 }
 test("discWork: a world's pixels as the processor covers them (a grid of rays), dearer with its detail; planRun's work and cpu", () => {
-  for (const [name, cam, s] of [['earthFar', VIEWS.earthFar.cam, 1], ['earthFar', VIEWS.earthFar.cam, 2], ['marsOffCenter', VIEWS.marsOffCenter.cam, 2], ['venusFar', VIEWS.venusFar.cam, 1], ['Mercury at 250 km', above(scene, 'mercury', 250), 1]]) {
+  for (const [name, cam, s] of [['Venus from 13,600 km', above(scene, 'venus', 13600), 1], ['Venus from 13,600 km', above(scene, 'venus', 13600), 2], ['marsOffCenter', VIEWS.marsOffCenter.cam, 2], ['venusFar', VIEWS.venusFar.cam, 1], ['Mercury at 250 km', above(scene, 'mercury', 250), 1]]) { // (a world with seas, Earth, is the processor's: canDraw)
     const { run, hit, view } = runAt(cam, s), S = run.entries[0].S;
     assert.equal(run.entries.length, 1, `${name} ${s}x: one world`);
     const covered = discWork({ ...S, detail: false }, view);
@@ -112,8 +112,8 @@ test("discWork: a world's pixels as the processor covers them (a grid of rays), 
 });
 
 test('worthSending: on a software card a world small at 1x stays the processor\'s; at 2x it goes; a real card takes either; always is always', () => {
-  const far1 = runAt(VIEWS.earthFar.cam, 1).run, far2 = runAt(VIEWS.earthFar.cam, 2).run, near1 = runAt(above(scene, 'mercury', 250), 1).run;
-  assert.equal(worthSending(far1, COST.software), false, 'Earth from 13,600 km at 1x: about as quick on SwiftShader, kept');
+  const far1 = runAt(above(scene, 'venus', 13600), 1).run, far2 = runAt(above(scene, 'venus', 13600), 2).run, near1 = runAt(above(scene, 'mercury', 250), 1).run;
+  assert.equal(worthSending(far1, COST.software), false, 'Venus from 13,600 km at 1x: about as quick on SwiftShader, kept');
   assert.equal(worthSending(far2, COST.software), true, 'at 2x: sent');
   assert.equal(worthSending(near1, COST.software), true, 'Mercury filling the screen at 1x: sent');
   for (const r of [far1, far2, near1]) { assert.equal(worthSending(r, COST.card), true); assert.equal(worthSending(r, COST.always), true); assert.equal(worthSending(r), true); }
@@ -127,7 +127,7 @@ test('a run not worth the trip is drawn by the processor, as SOFTWARE draws it, 
   let calls = 0;
   setGpuWorldsForTest({ cost: { fixed: Infinity, perPx: 0, perWork: 0, margin: 1 }, drawRun() { calls++; return true; } });
   try {
-    for (const v of [VIEWS.earthFar, VIEWS.marsPhobos]) {
+    for (const v of [VIEWS.venusFar, VIEWS.marsPhobos]) { // (Earth, a world with seas, the processor's: canDraw)
       const sw = new SpaceRenderer(), g = new GraphicsRenderer();
       sw.render(null, optsOf(v.cam), 2);
       g.render(null, { ...optsOf(v.cam), post: POST }, 2);
@@ -144,7 +144,7 @@ test('a run not worth the trip is drawn by the processor, as SOFTWARE draws it, 
 // ── 2. canDraw ──
 test('canDraw on Sol: Earth, Mars and the star at 2x; not Jupiter, Saturn or a world too near for its detail', () => {
   const can = (cam, id, s = 2) => { const { S, view } = setupAt(cam, id, s); return canDraw(S, view); };
-  assert.equal(can(VIEWS.earthFar.cam, 'earth'), true);
+  assert.equal(can(VIEWS.earthFar.cam, 'earth'), false, 'a world with seas: its water and clouds the processor\'s (sea-draw.js seaFar)');
   assert.equal(can(VIEWS.marsPhobos.cam, 'mars'), true);
   assert.equal(can(VIEWS.marsPhobos.cam, 'star'), true, 'the star, a disc from Mars at 2x');
   assert.equal(setupAt(VIEWS.marsPhobos.cam, 'star', 1).S.kind, 'speck', '(a speck at 1x: the processor\'s)');
@@ -229,7 +229,7 @@ function hits32(P, view, box) {
   return out;
 }
 test("the shader's hit (float32, the cross form, the near root's steady form) covers what sphereFill does: not a pixel different", () => {
-  const shots = [['Earth far', VIEWS.earthFar.cam, 'earth'], ['Earth close, off center', offCenter(scene, 'earth', 1.6, 50), 'earth'], ['Mars from Phobos', VIEWS.marsPhobos.cam, 'mars'], ['Mars off center', VIEWS.marsOffCenter.cam, 'mars'], ['Mercury at 250 km', above(scene, 'mercury', 250), 'mercury']];
+  const shots = [['Venus far', VIEWS.venusFar.cam, 'venus'], ['Venus close, off center', offCenter(scene, 'venus', 1.6, 50), 'venus'], ['Mars from Phobos', VIEWS.marsPhobos.cam, 'mars'], ['Mars off center', VIEWS.marsOffCenter.cam, 'mars'], ['Mercury at 250 km', above(scene, 'mercury', 250), 'mercury']]; // (Earth's seas: the processor's)
   let px = 0;
   for (const [name, cam, id] of shots) for (const s of [1, 2]) {
     const { r, S, view, o } = setupAt(cam, id, s);
@@ -307,7 +307,7 @@ test('a card that fails every run: the processor draws it the same frame, the sa
     assert.deepEqual(g.starAt, sw.starAt, `${name}: the glare`);
     if (g.stats.gpuRun) assert.equal(g.stats.gpuRun.ok, false);
   });
-  assert.ok(runs >= 10, `runs handed to the card: ${runs}`);
+  assert.ok(runs >= 8, `runs handed to the card: ${runs}`); // (Earth's views, a world with seas, are the processor's)
 });
 
 test('a card that draws exactly as the processor does: the same picture and depth, in the same order; the glare the same', () => {
@@ -316,7 +316,7 @@ test('a card that draws exactly as the processor does: the same picture and dept
     assert.deepEqual(g.starAt, sw.starAt, `${name}: the glare's place and depth`);
     if (sw.starAt && sw.starAt.k >= 0 && g.stats.gpuRun && g.stats.gpuRun.ok) stars++;
   });
-  assert.ok(runs >= 10);
+  assert.ok(runs >= 8); // (Earth's views, a world with seas, are the processor's)
   assert.ok(stars >= 1, 'a star drawn in a run (Mars from Phobos at 2x)');
 });
 
