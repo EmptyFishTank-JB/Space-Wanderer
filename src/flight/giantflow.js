@@ -297,12 +297,13 @@ export function cornerAt(GF, FR, bx, by, bz, kmPx, A, o, gp = G) {
   chi += warp * nr * 3000 * kx;
   A[o] = chi; A[o + 1] = clamp01(0.5 + amp0 * nr * 2.4); A[o + 2] = clamp01(0.5 + amp1 * nr * 2.6);
   A[o + 3] = bill * nr * 1.6 * L.billK * wk;
-  // (the storm's relief for its light: a raised wall round a sunken eye, drawn taller than life from afar (relX), its
-  // profiles broader than its paint's and let go while the storm spans few grid cells, so its shading never shows them)
+  // (the storm's relief for its light: a raised wall round a sunken eye, drawn taller than life from afar (relX) but
+  // never deeper than a few hundredths of its width (a small storm a shallow bowl, not a pit), its profiles broader than
+  // its paint's and let go while the storm spans few grid cells, so its shading never shows them)
   let hvV = 0;
   if (near >= 0) {
     const v = FR.vs[near].v, r = Math.sqrt(nr2), x = (r - 0.6) / 0.3, res = smooth(1.5, 4, (0.55 * v.w * R) / (kmPx * gp));
-    if (res > 0) hvV = FR.relX * k * res * (12 * v.wallK * Math.exp(-x * x) - 15 * v.eyeK * Math.exp(-r * r * 8) + 5 * (1 - v.eyeK) * Math.exp(-r * r * 2.2));
+    if (res > 0) hvV = Math.min(FR.relX * k, 0.006 * v.w * R) * res * (12 * v.wallK * Math.exp(-x * x) - 15 * v.eyeK * Math.exp(-r * r * 8) + 5 * (1 - v.eyeK) * Math.exp(-r * r * 2.2));
   }
   A[o + 4] = hv * nr * L.billK * wk + hvV;
   A[o + 5] = palAt(GF, chi, 9);
@@ -382,8 +383,9 @@ function streaksIn(GF, V, S) {
     if (wq <= 0) { if (a < 0) break; continue; }
     // (the 1D value noise and its slope)
     const x = chi / l, xi = Math.floor(x), fu = x - xi, i = (xi + ST[q]) & 4095;
-    const ha = NT[i], hb = NT[i + 1], n = ha + (hb - ha) * fu * fu * (3 - 2 * fu) - 0.5, dn = (hb - ha) * 6 * fu * (1 - fu);
-    const v = wq * (l > 900 * k ? a0 : a0 * 0.35 + a1 * 0.65); // (coarse streaks run the length of a band; fine ones shorter)
+    // (the finer streaks ridged, 0.15 their mean: thin bright hairs with darker lanes between, the coarser rounded)
+    const ha = NT[i], hb = NT[i + 1], n0 = ha + (hb - ha) * fu * fu * (3 - 2 * fu) - 0.5, d0 = (hb - ha) * 6 * fu * (1 - fu), rg = l < 900 * k, n = rg ? 0.15 - (n0 < 0 ? -n0 : n0) : n0, dn = rg ? (n0 < 0 ? d0 : -d0) : d0;
+    const v = wq * (rg ? a0 * 0.35 + a1 * 0.65 : a0 * 0.5); // (coarse streaks run the length of a band, softly: the bands' own; fine ones shorter)
     st += v * n; sh += v * n * l; dh += v * dn; w2 += wq * wq;
   }
   if (w2 > 0) { const iw = 1 / Math.sqrt(w2); S[0] = st * iw * 3.2 * sk; S[1] = sh * iw * 0.12 * sk; S[2] = dh * iw * 0.12 * sk; } else { S[0] = 0; S[1] = 0; S[2] = 0; }
@@ -407,7 +409,7 @@ export function compose(GF, FR, V, out) {
   let u = (chi - GF.chi0) * GF.iSpan;
   u = u < 0 ? 0 : u > NI - 1.001 ? NI - 1.001 : u;
   const i = u | 0, f = u - i, P = GF.pal, o = i * 10;
-  const near = 1 - smooth(5, 80, FP), s = 0.3 * st + (0.18 + 0.3 * near) * bill + 0.14 * (arm - 0.5) * vm;
+  const near = 1 - smooth(5, 80, FP), s = 0.6 * st + (0.18 + 0.3 * near) * bill + 0.14 * (arm - 0.5) * vm;
   // (the way from the darkest fifth to the lightest, half of it either side of the mean: lighter and darker alike, so
   // however strongly the streaks and billows show, the band's mean color stays its own)
   const m = s * 2.2 > 1 ? 0.5 : s * 2.2 < -1 ? -0.5 : s * 1.1, gk = 1 + 0.45 * s, a = o, f1 = 1 - f;
