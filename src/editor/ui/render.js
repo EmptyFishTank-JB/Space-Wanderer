@@ -3,8 +3,10 @@
 // them, a convex piece at a time as the export writes them), into the game's own software rasterizer
 // (src/walk/raster.js), lit as the shipyard's preview lights a ship (src/flight/preview.js: from over the viewer's
 // shoulder, the face's own shade on top). Lamps (a glow over half) are flat in their color and glass a tint, as in
-// flight. Also: the first face a ray meets (from the same faces), and lines tested against the picture's depth, so
-// what's behind a part shows faint. Pure: no DOM (the picture is RGBA bytes for the page to put on a canvas).
+// flight. Also: the rooms a design keeps from a proposal, built as the game builds them, drawn behind the parts; a cut
+// that takes away everything past a plane (a deck seen from above, a hull opened along any axis), its outline kept;
+// the first face a ray meets (from the same faces), and lines tested against the picture's depth, so what's behind a
+// part shows faint. Pure: no DOM (the picture is RGBA bytes for the page to put on a canvas).
 import { Raster, pack } from '../../walk/raster.js';
 import { materialSet, uvsOf, faceShade } from '../../ships/materials.js';
 import { m4Point, sub, dot, cross, add, scale } from '../vec.js';
@@ -62,6 +64,64 @@ export function buildPolys(design, finishes, cache, { scope = null, posed = true
     });
   }
   return out;
+}
+
+/**
+ * The rooms a design keeps from a proposal (proposal.js roomFaces: as the game builds them) as polygons to draw
+ * behind the parts, each turned to face into its room and seen from that side only: from outside, a room's near walls
+ * and its overhead are out of the way and its floor, far walls and fittings show, as a cutaway does. { pts, uv, tex,
+ * sh, kind, c, n, ln, object: null, path: null, room, name, finish }.
+ */
+export function roomPolys(faces, finishes, cache) {
+  const out = [];
+  for (const f of faces) {
+    const mat = cache.get(finishes, f.finish), kind = mat.glass ? 'glass' : mat.glow > 0.5 ? 'lamp' : 'ext';
+    let points = f.points, n = faceNormal(points, points.map((_, i) => i));
+    if (!(Math.abs(n[0]) + Math.abs(n[1]) + Math.abs(n[2]) > 0)) continue;
+    if (f.center && dot(n, sub(f.center, points[0])) < 0) { points = [...points].reverse(); n = n.map((v) => -v); }
+    const pieces = points.length <= 3 ? [points.map((_, i) => i)] : convexPieces(points, points.map((_, i) => i));
+    for (const piece of pieces) {
+      const pts = piece.map((k) => points[k]);
+      out.push({ pts, uv: kind === 'ext' ? uvsOf({ pts }, mat) : null, tex: mat.tex, sh: faceShade(n) * 0.92, kind, c: mat.avg, n: f.center ? n : null, ln: n, object: null, path: null, room: f.room, name: f.name, finish: f.finish });
+    }
+  }
+  return out;
+}
+
+/**
+ * The polygons cut by a plane square to an axis (cut: { axis: 'x' | 'y' | 'z', at (m), flip }): what lies past it (above
+ * it, or with `flip` below it) taken away, a polygon crossing it clipped (its texels with it), and every face of a part
+ * the cut opens drawn from either side, so the inside of a hull shows. { polys, section: [[a, b]] (where the plane
+ * cuts the faces, for drawing its outline) }.
+ */
+export function cutPolys(polys, cut) {
+  const k = { x: 0, y: 1, z: 2 }[cut.axis] ?? 2, sign = cut.flip ? -1 : 1, at = cut.at;
+  const s = (p) => (p[k] - at) * sign;
+  // the parts the plane passes through or above: their faces drawn both ways
+  const opened = new Set();
+  for (const q of polys) if (q.n && q.path !== null && q.pts.some((p) => s(p) > 0)) opened.add(q.path);
+  const out = [], section = [];
+  for (const q of polys) {
+    let lo = Infinity, hi = -Infinity;
+    for (const p of q.pts) { const v = s(p); if (v < lo) lo = v; if (v > hi) hi = v; }
+    if (lo > 0) continue;
+    const n = q.n && q.path !== null && opened.has(q.path) ? null : q.n;
+    if (hi <= 0) { out.push(n === q.n ? q : { ...q, n }); continue; }
+    const pts = [], uv = q.uv ? [] : null, cross = [];
+    for (let i = 0; i < q.pts.length; i++) {
+      const j = (i + 1) % q.pts.length, a = q.pts[i], b = q.pts[j], sa = s(a), sb = s(b);
+      if (sa <= 0) { pts.push(a); if (uv) uv.push(q.uv[i]); }
+      if ((sa <= 0) !== (sb <= 0)) {
+        const t = sa / (sa - sb), p = [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+        p[k] = at;
+        pts.push(p); cross.push(p);
+        if (uv) uv.push([q.uv[i][0] + (q.uv[j][0] - q.uv[i][0]) * t, q.uv[i][1] + (q.uv[j][1] - q.uv[i][1]) * t]);
+      }
+    }
+    if (cross.length >= 2) section.push([cross[0], cross[1]]);
+    if (pts.length >= 3) out.push({ ...q, pts, uv, n });
+  }
+  return { polys: out, section };
 }
 
 /** A raster kept for each view (`key`), made again when its size changes; its focal length set each frame. */

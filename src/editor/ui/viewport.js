@@ -2,17 +2,19 @@
 // rasterizer and finishes (render.js) at a resolution that fits the window, or at the game's own 320×180 pixels;
 // behind it a grid and the world's axes, over it the selection, the faces and edges chosen, snap points, rotation
 // axes, the sweep's path, and the gizmos (move arrows, rotate rings, scale handles, colored by axis, following the
-// chosen space). The mouse turns, slides and zooms the view, picks objects, faces and edges, and drags the gizmos
-// (one undo step a drag, snapped when snapping is on, Esc puts it back).
+// chosen space). The rooms a design keeps from a proposal are drawn behind the parts, as the game builds them; a cut
+// takes away everything past a plane (a deck seen from above, a hull opened along any axis), its outline drawn, so what
+// is inside can be seen, picked and worked on. The mouse turns, slides and zooms the view, picks objects, faces and
+// edges, and drags the gizmos (one undo step a drag, snapped when snapping is on, Esc puts it back).
 import * as C from './camera.js';
-import { finishCache, buildPolys, drawPolys, pickPoly, depthRuns } from './render.js';
+import { finishCache, buildPolys, drawPolys, pickPoly, depthRuns, roomPolys, cutPolys } from './render.js';
 import { handles, hitHandle, axisParam, planeHit, ringDrag, ringAngle, stretchFactor, cleanAxes, segDist, AXIS_COLORS, AXIS_NAMES } from './gizmo.js';
 import { m4Point, m4Dir, norm, sub, add, scale, dot, cross } from '../vec.js';
 import { meshEdges, faceNormal, faceCenter } from '../mesh.js';
 import { h, clear, num } from './dom.js';
 
 const COL = {
-  sel: '#f0c878', selHidden: 'rgba(240,200,120,0.22)', hover: '#8cf0ff', face: 'rgba(240,200,120,0.30)', edge: '#ff8c28',
+  sel: '#f0c878', selHidden: 'rgba(240,200,120,0.22)', hover: '#8cf0ff', face: 'rgba(240,200,120,0.30)', edge: '#ff8c28', cut: '#ff7a5c', cutHidden: 'rgba(255,122,92,0.25)',
   wire: 'rgba(207,232,220,0.85)', wireDim: 'rgba(207,232,220,0.25)', snap: '#ff86d0', snapUp: '#ffc6ea', axis: '#62e0d0', text: '#cfe8dc', dim: '#6f8f80', active: '#ffe066',
 };
 const LABELS = {
@@ -44,13 +46,25 @@ export function mountViewport(app, root) {
   const cache = finishCache();
   const cells = new Map();
   let polys = [], polysKey = null, wires = null, raf = 0, full = true, drag = null, lastT = 0, banner = null;
+  let partPolys = [], partKey = null, rooms = [], roomFacesList = [], roomKey = null, section = [];
   const axisDirs = new Map();
 
+  /** The cut, when it's on: { axis, at, flip } (S.cut). */
+  const cutOn = () => (S.cut && S.cut.on ? S.cut : null);
   function ensureScene() {
-    const key = `${S.version}|${S.scope}|${S.poseTick || 0}`;
+    const c = cutOn(), key = `${S.version}|${S.scope}|${S.poseTick || 0}|${S.showRooms}|${c ? `${c.axis}${c.at}${c.flip}` : '-'}`;
     if (key === polysKey) return;
-    polys = buildPolys(S.design, S.design.finishes, cache, { scope: S.scope, posed: true });
-    wires = null;
+    const pk = `${S.version}|${S.scope}|${S.poseTick || 0}`;
+    if (pk !== partKey) { partPolys = buildPolys(S.design, S.design.finishes, cache, { scope: S.scope, posed: true }); partKey = pk; wires = null; }
+    // the rooms kept from a proposal: shown with the design (not inside a prefab)
+    const rk = `${S.version}|${S.scope}|${S.showRooms}`;
+    if (rk !== roomKey) {
+      roomFacesList = S.showRooms && !S.scope ? E.proposal.roomFaces(S.design) : [];
+      rooms = roomPolys(roomFacesList, S.design.finishes, cache);
+      roomKey = rk;
+    }
+    const all = rooms.length ? [...partPolys, ...rooms] : partPolys;
+    if (c) { const r = cutPolys(all, c); polys = r.polys; section = r.section; } else { polys = all; section = []; }
     polysKey = key;
   }
   /** Every part's corners in the scope's frame and its edges: [{ object, path, id, vs, edges, normals, mirrored, mesh }]. */
@@ -104,13 +118,20 @@ export function mountViewport(app, root) {
     if (!overlayOnly) full = true;
     if (!raf) raf = requestAnimationFrame(frame);
   }
+  /** How long the last full redraw took (ms): making the polygons (and cutting them), and drawing every view; and the last overlay alone. */
+  const timing = { build: 0, draw: 0, full: 0, overlay: 0, frames: 0, polys: 0 };
   function frame(t) {
     raf = 0;
     if (S.playing) { stepAxes(lastT ? Math.min(0.1, (t - lastT) / 1000) : 0); lastT = t; full = true; } else lastT = 0;
     const redo = full;
     full = false;
+    const t0 = performance.now();
     if (redo) ensureScene();
+    const t1 = performance.now();
     for (const cell of cells.values()) drawCell(cell, redo);
+    const t2 = performance.now();
+    if (redo) Object.assign(timing, { build: t1 - t0, draw: t2 - t1, full: t2 - t0, frames: timing.frames + 1, polys: polys.length });
+    else timing.overlay = t2 - t0;
     if (S.playing) raf = requestAnimationFrame(frame);
   }
   function drawCell(cell, redo) {
@@ -191,9 +212,11 @@ export function mountViewport(app, root) {
   }
 
   /** Lines tested against the picture's depth: visible runs solid, hidden ones faint. */
-  function depthLines(ctx, cell, segs, style, hiddenStyle, width = 1.5) {
-    const vis = new Path2D(), hid = new Path2D();
-    for (const [a, b] of segs) {
+  function depthLines(ctx, cell, segs, style, hiddenStyle, width = 1.5, { clip = true } = {}) {
+    const vis = new Path2D(), hid = new Path2D(), c = clip ? cutOn() : null;
+    for (const seg of segs) {
+      const [a, b] = c ? clipSeg(seg, c) || [] : seg;
+      if (!a) continue;
       for (const r of depthRuns(cell.B, cell.picture, cell.k, a, b, cell.w, cell.h)) {
         const p = r[4] ? vis : hid;
         p.moveTo(r[0], r[1]); p.lineTo(r[2], r[3]);
@@ -202,9 +225,13 @@ export function mountViewport(app, root) {
     if (hiddenStyle) { ctx.strokeStyle = hiddenStyle; ctx.lineWidth = 1; ctx.setLineDash([3, 3]); ctx.stroke(hid); ctx.setLineDash([]); }
     ctx.strokeStyle = style; ctx.lineWidth = width; ctx.stroke(vis);
   }
+  let selKey = null, selSet = null;
   function selectedSet() {
-    const set = new Set();
-    for (const id of S.sel) { set.add(id); for (const k of E.design.descendantsOf(S.design, id, { scope: S.scope })) set.add(k); }
+    const key = `${S.version}|${S.scope}|${S.sel.join(',')}`;
+    if (key === selKey) return selSet;
+    const set = new Set(), kids = E.design.kidsOf(E.design.objectsOf(S.design, S.scope)), stack = [...S.sel];
+    while (stack.length) { const id = stack.pop(); if (set.has(id)) continue; set.add(id); for (const k of kids.get(id) || []) stack.push(k.id); }
+    selKey = key; selSet = set;
     return set;
   }
   function proj(cell, p) { return C.project(cell.B, p, cell.w, cell.h); }
@@ -236,12 +263,13 @@ export function mountViewport(app, root) {
       }
       if (S.hover && S.hover.edge) { const hw = W.find((x) => x.path === S.hover.edgeObj); if (hw) depthLines(ctx, cell, [[hw.vs[S.hover.edge[0]], hw.vs[S.hover.edge[1]]]], COL.hover, 'rgba(140,240,255,0.4)', 2.6); }
     }
+    if (cutOn()) drawCut(ctx, cell);
     if (S.showAxes) drawAxes(ctx, cell);
     if (S.showSnaps) drawSnaps(ctx, cell);
     if (S.sweepPreview) drawSweepPath(ctx, cell);
     drawGizmo(ctx, cell);
     drawTriad(ctx, cell);
-    if (!polys.length && cell.kind === S.active) {
+    if (!partPolys.length && !rooms.length && cell.kind === S.active) {
       ctx.fillStyle = COL.dim; ctx.font = '13px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
       ctx.fillText(S.scope ? 'This prefab is empty: add parts from Build.' : 'Nothing here yet: add a part from Build → Add a part (right).', w / 2, hh / 2);
       ctx.textAlign = 'start';
@@ -266,12 +294,22 @@ export function mountViewport(app, root) {
     ctx.lineTo(b[0] + uy * size * 0.55, b[1] - ux * size * 0.55);
     ctx.closePath(); ctx.fill();
   }
+  /** Every root's snap points, worked out once for each change of the design (none to look for in most). */
+  let snapKey = null, snapList = [];
+  function allSnaps() {
+    const key = `${S.version}|${S.scope}`;
+    if (key === snapKey) return snapList;
+    snapKey = key; snapList = [];
+    const any = [...S.design.objects, ...S.design.prefabs.flatMap((p) => p.objects)].some((o) => o.snaps && o.snaps.length);
+    if (any) for (const rid of E.design.rootsOf(S.design, { scope: S.scope })) { try { snapList.push([rid, E.snaps.snapsOf(S.design, rid, { scope: S.scope })]); } catch { /* a broken one shows nothing */ } }
+    return snapList;
+  }
   function drawSnaps(ctx, cell) {
+    const list0 = allSnaps();
+    if (!list0.length) return;
     const set = selectedSet();
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
-    for (const rid of E.design.rootsOf(S.design, { scope: S.scope })) {
-      let list;
-      try { list = E.snaps.snapsOf(S.design, rid, { scope: S.scope }); } catch { continue; }
+    for (const [rid, list] of list0) {
       for (const s of list) {
         const p = proj(cell, s.position);
         if (!p) continue;
@@ -287,9 +325,16 @@ export function mountViewport(app, root) {
       }
     }
   }
+  let axesKey = null, axesList = [];
   function drawAxes(ctx, cell) {
-    let all;
-    try { all = E.scene.everyObject(S.design, { scope: S.scope }); } catch { return; }
+    const key = `${S.version}|${S.scope}|${S.poseTick || 0}`;
+    if (key !== axesKey) {
+      axesKey = key;
+      const any = [...S.design.objects, ...S.design.prefabs.flatMap((p) => p.objects)].some((o) => o.axes && o.axes.length);
+      try { axesList = any ? E.scene.everyObject(S.design, { scope: S.scope }).filter((e) => e.object.axes && e.object.axes.length) : []; } catch { axesList = []; }
+    }
+    const all = axesList;
+    if (!all.length) return;
     ctx.font = '10px ui-monospace, Menlo, Consolas, monospace';
     for (const e of all) for (const a of e.object.axes || []) {
       const o = m4Point(e.matrix, a.origin), d = norm(m4Dir(e.matrix, a.direction)), mpp = C.metersPerPixel(cell.B, o);
@@ -313,6 +358,29 @@ export function mountViewport(app, root) {
       if (op && pm) { ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(op.x, op.y); ctx.lineTo(pm.x, pm.y); ctx.stroke(); }
       if (p1) ctx.fillText(`${a.name} ${num(a.preview || 0, 1)}°`, p1.x + 6, p1.y);
     }
+  }
+  /**
+   * The cut: its outline where the plane meets the faces, and in a view that sees the plane edge on, the plane itself
+   * as a dashed line with its place.
+   */
+  function drawCut(ctx, cell) {
+    const c = cutOn();
+    depthLines(ctx, cell, section, COL.cut, COL.cutHidden, 1.4, { clip: false });
+    const k = { x: 0, y: 1, z: 2 }[c.axis], B = cell.B;
+    if (!B.flat || Math.abs(B.f[k]) > 0.5) return;
+    // the plane's trace across the view: along the view's other axis, through the cut's place
+    const along = Math.abs(B.r[k]) > 0.5 ? B.u : B.r, mid = [...S.cams[cell.kind].target];
+    mid[k] = c.at;
+    const span = S.cams[cell.kind].span * 2, a = add(mid, scale(along, -span)), b = add(mid, scale(along, span));
+    const pa = proj(cell, a), pb = proj(cell, b);
+    if (!pa || !pb) return;
+    ctx.save();
+    ctx.strokeStyle = COL.cut; ctx.lineWidth = 1.2; ctx.setLineDash([8, 5]);
+    ctx.beginPath(); ctx.moveTo(pa.x, pa.y); ctx.lineTo(pb.x, pb.y); ctx.stroke();
+    ctx.setLineDash([]); ctx.fillStyle = COL.cut; ctx.font = '11px ui-monospace, Menlo, Consolas, monospace';
+    const m = proj(cell, mid);
+    if (m) ctx.fillText(`cut ${c.axis.toUpperCase()} ${num(c.at, 3)} m · ${c.flip ? 'below' : 'above'} hidden`, Math.min(cell.w - 230, Math.max(8, m.x + 8)), m.y - 6);
+    ctx.restore();
   }
   function drawSweepPath(ctx, cell) {
     const at = app.placement(), pts = S.sweepPreview.points.map((p) => proj(cell, [p[0] + at[0], p[1] + at[1], p[2] + at[2]]));
@@ -456,7 +524,14 @@ export function mountViewport(app, root) {
     return chain[0];
   }
   function click(cell, x, y, { shift = false, alt = false } = {}) {
-    const hit = pickAt(cell, x, y);
+    let hit = pickAt(cell, x, y);
+    // a room is there to see by: it says what it is, and isn't picked
+    if (hit && hit.poly.room !== undefined && hit.poly.object === null) {
+      app.status(`${hit.poly.name}: a room kept from the proposal as it was (the editor can't change rooms yet; the export writes it back). Its fittings are parts: pick them.`, 'info');
+      hit = null;
+      if (!shift && S.mode === 'object') app.clearSelection();
+      return;
+    }
     if (S.mode === 'object') {
       if (!hit) { if (!shift) app.clearSelection(); return; }
       const id = alt ? hit.poly.object : drill(hit.poly.object);
@@ -487,7 +562,7 @@ export function mountViewport(app, root) {
   /** The edge nearest the mouse on screen, of the part under it (or the part whose edges are shown). */
   function pickEdgeAt(cell, x, y, hit) {
     const W = getWires();
-    const id = hit && hit.poly.path === hit.poly.object ? hit.poly.object : S.edgeObj;
+    const id = hit && hit.poly.object !== null && hit.poly.path === hit.poly.object ? hit.poly.object : S.edgeObj;
     const wr = id && W.find((q) => q.path === id);
     if (!wr) return null;
     const P = wr.vs.map((v) => proj(cell, v)), eye = cell.B.eye;
@@ -513,15 +588,16 @@ export function mountViewport(app, root) {
       const hh = c.handles.length ? hitHandle(c.handles, hx, hy) : null, hid = hh ? hh.id : null;
       if (hid !== c.hoverHandle) { c.hoverHandle = hid; changed = true; }
       c.ov.style.cursor = hid ? 'pointer' : '';
-      const hit = pickAt(c, hx, hy);
+      const hit0 = pickAt(c, hx, hy), room = hit0 && hit0.poly.object === null ? hit0.poly : null, hit = room ? null : hit0;
       let hv = null;
       if (S.mode === 'face' && hit && hit.poly.path === hit.poly.object) hv = { path: hit.poly.path, face: hit.poly.face };
       if (S.mode === 'edge') { const pk = pickEdgeAt(c, hx, hy, hit); if (pk) hv = { edgeObj: pk.object, edge: pk.edge }; }
       if (JSON.stringify(hv) !== JSON.stringify(S.hover || null)) { S.hover = hv; changed = true; }
       // where the mouse is: on the face under it, else on the grid's plane
-      let p = hit ? hit.point : null;
+      let p = hit0 ? hit0.point : null;
       if (!p) { const n = c.kind === 'front' ? [1, 0, 0] : c.kind === 'side' ? [0, 1, 0] : [0, 0, 1]; p = planeHit([0, 0, 0], n, rayAt(c, hx, hy)); }
-      readout(p ? `${hit ? (hit.poly.path === hit.poly.object ? app.objectName(hit.poly.object) : app.objectName(hit.poly.object) + ' (prefab copy)') + ' · ' : ''}x ${num(p[0], 3)}  y ${num(p[1], 3)}  z ${num(p[2], 3)}` : '');
+      const what = room ? `room: ${room.name} · ` : hit ? (hit.poly.path === hit.poly.object ? app.objectName(hit.poly.object) : app.objectName(hit.poly.object) + ' (prefab copy)') + ' · ' : '';
+      readout(p ? `${what}x ${num(p[0], 3)}  y ${num(p[1], 3)}  z ${num(p[2], 3)}` : '');
       if (changed) invalidate(true);
     });
   }
@@ -596,7 +672,22 @@ export function mountViewport(app, root) {
     }
     invalidate();
   }
-  function frameAll() { frameBounds(E.scene.sceneBounds(S.design, app.o)); }
+  /** Everything framed: the parts, and the rooms kept with them. */
+  function frameAll() {
+    ensureScene();
+    const pb = E.design.objectsOf(S.design, S.scope).length ? E.scene.sceneBounds(S.design, app.o) : null;
+    const lo = pb ? [...pb.min] : [Infinity, Infinity, Infinity], hi = pb ? [...pb.max] : [-Infinity, -Infinity, -Infinity];
+    for (const f of roomFacesList) for (const p of f.points) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+    frameBounds(lo[0] <= hi[0] ? { min: lo, max: hi } : E.scene.sceneBounds(S.design, app.o));
+  }
+  /** The bounds of what the views show (parts and rooms): { min, max }. */
+  function shownBounds() {
+    ensureScene();
+    const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const q of partPolys) for (const p of q.pts) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+    for (const f of roomFacesList) for (const p of f.points) for (let k = 0; k < 3; k++) { if (p[k] < lo[k]) lo[k] = p[k]; if (p[k] > hi[k]) hi[k] = p[k]; }
+    return lo[0] <= hi[0] ? { min: lo, max: hi } : { min: [-1, -1, 0], max: [1, 1, 2] };
+  }
   function frameSelection() { if (!S.sel.length) return frameAll(); frameBounds(E.scene.selectionBounds(S.design, S.sel, app.o)); }
 
   // ───── axes turning ─────
@@ -615,8 +706,16 @@ export function mountViewport(app, root) {
   }
 
   relayout();
-  return { invalidate, relayout, frameAll, frameSelection, cancelDrag, get polys() { ensureScene(); return polys; }, cells };
+  return { invalidate, relayout, frameAll, frameSelection, frameBounds, shownBounds, cancelDrag, get polys() { ensureScene(); return polys; }, get section() { ensureScene(); return section; }, cells, timing };
 }
 
 const toView = (B, p) => { const d = sub(p, B.eye); return [dot(d, B.r), dot(d, B.u), dot(d, B.f)]; };
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+/** A segment cut back to the side of the cut that shows, or null if none of it does. */
+function clipSeg([a, b], c) {
+  const k = { x: 0, y: 1, z: 2 }[c.axis], sg = c.flip ? -1 : 1, sa = (a[k] - c.at) * sg, sb = (b[k] - c.at) * sg;
+  if (sa > 0 && sb > 0) return null;
+  if (sa <= 0 && sb <= 0) return [a, b];
+  const p = lerp(a, b, sa / (sa - sb));
+  return sa <= 0 ? [a, p] : [p, b];
+}

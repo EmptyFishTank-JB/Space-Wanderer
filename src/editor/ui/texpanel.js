@@ -2,7 +2,8 @@
 // files), side by side by a switch. Make, copy, rename and delete finishes; paint one in a pixel painter (its 16×16
 // or 32×16 tile zoomed: pencil, fill, picker; the palette's colors edited by hex, added and removed; a tiled preview;
 // how many meters a tile spans); apply it to the chosen objects or faces; save a design's finish to the library or
-// bring a library finish into the design; bring in the game's own finishes from a ship's materials.json.
+// bring a library finish into the design; bring in the game's own finishes from a ship's materials.json, or every
+// finish of Codex's pack at once.
 import { h, clear, num, parseNum, download, pickFile, prompt, confirmBox, modal } from './dom.js';
 import { fileName } from './drafts.js';
 
@@ -52,10 +53,13 @@ export function mountTextures(app) {
   }
 
   function listSec(lib) {
+    // how many faces use each finish, counted in one pass (a design of thousands of faces, a library of a hundred finishes)
+    const counts = new Map();
+    if (S.texSource === 'design') for (const o of [...S.design.objects, ...S.design.prefabs.flatMap((p) => p.objects)]) if (o.mesh) for (const f of o.mesh.faces) counts.set(f.finish, (counts.get(f.finish) || 0) + 1);
     const items = Object.entries(lib.finishes).map(([id, f]) => {
       const c = h('canvas', { class: 'swatch' });
       drawTile(c, f, { n: 2, px: 1 });
-      const uses = S.texSource === 'design' ? E.design.finishUses(S.design, id).length : null;
+      const uses = S.texSource === 'design' ? counts.get(id) || 0 : null;
       return h('button', { class: 'finish' + (id === S.texId ? ' on' : ''), title: `${id}: ${f.label}${uses !== null ? ` · ${uses} face(s)` : ''}`, 'aria-pressed': String(id === S.texId), onclick: () => { S.texId = id; app.refresh(); } },
         c, h('span', { class: 'fid' }, id), uses !== null ? h('small', {}, `${uses}`) : null);
     });
@@ -224,7 +228,9 @@ export function mountTextures(app) {
           try { const res = await fetch(`../proposals/${gameSet}/materials.json`); if (!res.ok) throw new Error(`${res.status}`); text = await res.text(); } catch (e) { app.status(`Could not read proposals/${gameSet}/materials.json (${e.message}).`, 'error'); return; }
           const r = app.editLib("Import the game's finishes", (L) => T.importGameFinishes(L, text));
           if (r && r.ok) { S.texSource = 'library'; app.status(`The ${gameSet} finishes copied into the library: ${r.added.length} added, ${r.skipped.length} already there${Object.keys(r.renamed).length ? `, ${Object.keys(r.renamed).length} renamed` : ''}. The game's file is untouched.`, 'ok'); app.refresh(); }
-        }, { title: 'Copies them into the texture library; the game\'s file is not changed' })));
+        }, { title: 'Copies them into the texture library; the game\'s file is not changed' })),
+      h('div', { class: 'row-btns' },
+        btn("Add the pack's finishes", async () => { const r = await app.addPackFinishes(); if (r) app.refresh(); }, { title: "Every finish of Codex's pack (proposals/codex-editor-assets/, its fourteen models' materials.json) into the texture library: one already there the same isn't doubled, a different one of a taken name is kept under a new name" })));
   }
 
   return { build };

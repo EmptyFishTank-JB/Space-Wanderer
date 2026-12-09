@@ -87,7 +87,10 @@ export function mountPanels(app, el) {
     }
     const one = S.sel.length === 1 ? getO(S.sel[0]) : null, out = [];
     if (one) {
-      const parents = E.design.objectsOf(S.design, S.scope).filter((o) => o.id !== one.id && !o.prefab && !E.design.ancestorsOf(S.design, o.id, app.o).includes(one.id));
+      // (what it could go inside: not itself, nor anything inside it; in a design of hundreds, the groups only)
+      const inside = new Set(E.design.descendantsOf(S.design, one.id, app.o));
+      let parents = E.design.objectsOf(S.design, S.scope).filter((o) => o.id !== one.id && !o.prefab && !inside.has(o.id));
+      if (parents.length > 300) parents = parents.filter((o) => !o.mesh || o.id === one.parent);
       const kind = one.prefab ? `a copy of the prefab ${E.prefabs.getPrefab(S.design, one.prefab).name}` : one.mesh ? `a part${one.source ? ` (${one.source.kind})` : ''}` : `a group of ${E.design.childrenOf(S.design, one.id, app.o).length}`;
       out.push(sec(null,
         field('Name', h('input', { type: 'text', 'data-k': 'obj-name', value: one.name, onchange: (e) => { const v = e.target.value.trim(); if (v) app.edit('Rename', (d) => E.design.renameObject(d, one.id, v, app.o)); } })),
@@ -95,6 +98,7 @@ export function mountPanels(app, el) {
         field('Inside', sel('obj-parent', [['', '(top level)'], ...parents.map((p) => [p.id, `${p.name}${p.mesh ? ' (a part)' : ''}`])], one.parent || '', (v) => {
           app.edit('Change parent', (d) => E.design.setParent(d, one.id, v || null, { ...app.o, keepWorld: true }));
         }), 'It stays where it is; it moves with the group from now on.')));
+      if (one.proposal) out.push(proposalSec(one));
       out.push(positionSec(one), rotationSec(one), scaleSec(one));
     } else out.push(sec(`${S.sel.length} objects chosen`, h('p', { class: 'muted' }, S.sel.map((id) => app.objectName(id)).join(', '))));
     out.push(moveBySec(), rotateSec(), nudgeSec(), physicalSec(one));
@@ -104,6 +108,14 @@ export function mountPanels(app, el) {
       h('div', { class: 'row-btns' }, btn('Edit the prefab', () => app.editPrefab(one.prefab)), btn('Unlink this copy', () => app.unlink(one.id), { title: 'It becomes a group of its own, no longer following the prefab' }))));
     if (one && !one.mesh && !one.prefab) out.push(sec('Group', h('div', { class: 'row-btns' }, btn('Ungroup', app.ungroup), btn('Make a prefab of it…', app.makePrefab))));
     return out;
+  }
+  /** Where a part (or a room's group) came from in a proposal, and what the export does with it. */
+  function proposalSec(o) {
+    const P = o.proposal;
+    if ('room' in P && !o.mesh) return sec('From the proposal', h('p', { class: 'muted' }, `The fittings of the room ${P.room ?? '(none named)'}. A part put in this group is exported as a fitting of that room.`));
+    const what = P.kind === 'faces' ? `${o.mesh.faces.length} of its ${P.list} polygons` : `a ${P.kind === 'box' ? 'beveled box' : 'panel with a depth'} of its ${P.list} (${P.record.id})`;
+    const room = P.list === 'interior' ? (P.fields && P.fields.room) ?? (P.record && P.record.room) : null;
+    return sec('From the proposal', h('p', { class: 'muted' }, `${what}${room ? `, in the room ${room}` : ''}. ${P.kind === 'faces' ? 'Each face is written back as its own record, with its corners as they are now.' : 'While it is only moved, or painted (one finish for its faces, one for its bevels), it is written back as that record; changed otherwise, as the polygons it is.'}`));
   }
   function positionSec(o) {
     const p = E.coords.getPosition(S.design, o.id, { ...app.o, space: S.posSpace });

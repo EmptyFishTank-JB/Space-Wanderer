@@ -15,4 +15,5 @@ export * as prefabs from './prefabs.js';
 export * as history from './history.js';
 export * as textures from './textures.js';
 export * as io from './io.js';
+export * as proposal from './proposal.js';
 export * as ops from './ops.js';
