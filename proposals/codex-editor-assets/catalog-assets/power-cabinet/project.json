@@ -1,0 +1,660 @@
+{
+  "format": "space-wanderer-editor",
+  "version": 1,
+  "geometry": {
+    "schema": 1,
+    "ship": {
+      "id": "power-cabinet",
+      "name": "Power Distribution Cabinet",
+      "role": "Wall-mounted station and building equipment",
+      "manufacturer": "",
+      "sizeClass": "small",
+      "units": "meters",
+      "axes": {
+        "x": "fore",
+        "y": "starboard",
+        "z": "up"
+      }
+    },
+    "exterior": [
+      {
+        "id": "body",
+        "name": "Enamel enclosure",
+        "box": [
+          -0.45,
+          -0.15,
+          0,
+          0.45,
+          0.15,
+          1.5
+        ],
+        "material": "teal",
+        "bevel": 0.04
+      },
+      {
+        "id": "door",
+        "name": "Service cover",
+        "box": [
+          -0.39,
+          -0.177,
+          0.09,
+          0.39,
+          -0.149,
+          1.41
+        ],
+        "material": "graphite",
+        "bevel": 0.012
+      },
+      {
+        "id": "screen",
+        "name": "Bus status display",
+        "box": [
+          -0.29,
+          -0.191,
+          1.05,
+          0.21,
+          -0.176,
+          1.31
+        ],
+        "material": "cyan",
+        "bevel": false
+      },
+      {
+        "id": "handle",
+        "name": "Latch lever",
+        "box": [
+          0.28,
+          -0.25,
+          0.49,
+          0.33,
+          -0.175,
+          0.81
+        ],
+        "material": "steel",
+        "bevel": 0.008
+      },
+      {
+        "id": "hazard",
+        "name": "High voltage stripe",
+        "box": [
+          -0.31,
+          -0.191,
+          0.19,
+          0.28,
+          -0.177,
+          0.29
+        ],
+        "material": "stencil",
+        "bevel": false
+      },
+      {
+        "id": "grille-0",
+        "name": "Recessed grille blade",
+        "box": [
+          -0.29,
+          -0.191,
+          0.43,
+          0.17,
+          -0.178,
+          0.452
+        ],
+        "material": "steel",
+        "bevel": false
+      },
+      {
+        "id": "grille-1",
+        "name": "Recessed grille blade",
+        "box": [
+          -0.29,
+          -0.191,
+          0.503,
+          0.17,
+          -0.178,
+          0.525
+        ],
+        "material": "steel",
+        "bevel": false
+      },
+      {
+        "id": "grille-2",
+        "name": "Recessed grille blade",
+        "box": [
+          -0.29,
+          -0.191,
+          0.576,
+          0.17,
+          -0.178,
+          0.598
+        ],
+        "material": "steel",
+        "bevel": false
+      },
+      {
+        "id": "grille-3",
+        "name": "Recessed grille blade",
+        "box": [
+          -0.29,
+          -0.191,
+          0.649,
+          0.17,
+          -0.178,
+          0.671
+        ],
+        "material": "steel",
+        "bevel": false
+      },
+      {
+        "id": "grille-4",
+        "name": "Recessed grille blade",
+        "box": [
+          -0.29,
+          -0.191,
+          0.722,
+          0.17,
+          -0.178,
+          0.744
+        ],
+        "material": "steel",
+        "bevel": false
+      },
+      {
+        "id": "grille-5",
+        "name": "Recessed grille blade",
+        "box": [
+          -0.29,
+          -0.191,
+          0.7949999999999999,
+          0.17,
+          -0.178,
+          0.817
+        ],
+        "material": "steel",
+        "bevel": false
+      },
+      {
+        "id": "conduit--0.25",
+        "name": "Conduit entry",
+        "box": [
+          -0.295,
+          -0.035,
+          1.49,
+          -0.20500000000000002,
+          0.045,
+          1.72
+        ],
+        "material": "cable",
+        "bevel": false
+      },
+      {
+        "id": "conduit-0",
+        "name": "Conduit entry",
+        "box": [
+          -0.045,
+          -0.035,
+          1.49,
+          0.045,
+          0.045,
+          1.72
+        ],
+        "material": "cable",
+        "bevel": false
+      },
+      {
+        "id": "conduit-0.25",
+        "name": "Conduit entry",
+        "box": [
+          0.20500000000000002,
+          -0.035,
+          1.49,
+          0.295,
+          0.045,
+          1.72
+        ],
+        "material": "cable",
+        "bevel": false
+      }
+    ],
+    "interior": [],
+    "rooms": [],
+    "portals": [],
+    "windows": [],
+    "interactions": [],
+    "ladders": [],
+    "landmarks": {
+      "mounts": []
+    },
+    "spawn": null,
+    "preview": {
+      "exteriorOnly": true
+    },
+    "assetType": "prop"
+  },
+  "materials": {
+    "graphite": {
+      "label": "Graphite pressure plate",
+      "palette": {
+        ".": "#364049",
+        "-": "#222a32",
+        "+": "#485763",
+        "x": "#859298"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.4
+    },
+    "enamel": {
+      "label": "Cream hull enamel",
+      "palette": {
+        ".": "#bcb5a0",
+        "-": "#777260",
+        "+": "#d8d0b5",
+        "x": "#595f61"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.5
+    },
+    "teal": {
+      "label": "Petrol-blue service cladding",
+      "palette": {
+        ".": "#346068",
+        "-": "#253940",
+        "+": "#538286",
+        "x": "#83aaa4"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.2
+    },
+    "bulkhead": {
+      "label": "Pressure cabin cassette",
+      "palette": {
+        ".": "#93968d",
+        "-": "#5e6868",
+        "+": "#bec2b1",
+        "x": "#4a5d61"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.2
+    },
+    "steel": {
+      "label": "Brushed steel fittings",
+      "palette": {
+        ".": "#747f83",
+        "-": "#3f4d57",
+        "+": "#9eacac",
+        "x": "#53616a"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1
+    },
+    "orange": {
+      "label": "Amber latch enamel",
+      "palette": {
+        ".": "#b77342",
+        "-": "#6d4935",
+        "+": "#dc9e67",
+        "x": "#674336"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 0.65
+    },
+    "deck": {
+      "label": "Pressed deck tread",
+      "palette": {
+        ".": "#424f50",
+        "x": "#586763",
+        "-": "#2f3c3d"
+      },
+      "tile": [
+        "........",
+        ".xx..x..",
+        ".--..x..",
+        ".....-..",
+        "........",
+        ".x..xx..",
+        ".x..--..",
+        ".-......"
+      ],
+      "tileMeters": 0.65
+    },
+    "rubber": {
+      "label": "Fluted pressure seal",
+      "palette": {
+        ".": "#2e383d",
+        "+": "#485354",
+        "-": "#192429"
+      },
+      "tile": [
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+"
+      ],
+      "tileMeters": 0.36
+    },
+    "stencil": {
+      "label": "Angled hazard marking",
+      "palette": {
+        ".": "#334046",
+        "x": "#c68952"
+      },
+      "tile": [
+        "xxxx....",
+        ".xxxx...",
+        "..xxxx..",
+        "...xxxx.",
+        "....xxxx",
+        "x....xxx",
+        "xx....xx",
+        "xxx....x"
+      ],
+      "tileMeters": 0.6
+    },
+    "cable": {
+      "label": "Shielded signal and power loom",
+      "palette": {
+        ".": "#243038",
+        "+": "#57928b",
+        "x": "#bf8758",
+        "-": "#485c61"
+      },
+      "tile": [
+        "........",
+        "++++-+++",
+        "....-...",
+        "xxxx-xxx",
+        "....-...",
+        "++++-+++",
+        "....-...",
+        "........"
+      ],
+      "tileMeters": 0.42
+    },
+    "copper": {
+      "label": "Copper coolant line",
+      "palette": {
+        ".": "#986846",
+        "-": "#5a3b2d",
+        "+": "#c89962",
+        "x": "#7a8175"
+      },
+      "tile": [
+        "---xx---",
+        "+++xx+++",
+        "...xx...",
+        "...xx...",
+        "...xx...",
+        "...xx...",
+        "---xx---",
+        "---xx---"
+      ],
+      "tileMeters": 0.56
+    },
+    "vent": {
+      "label": "Dark return grille",
+      "palette": {
+        ".": "#435153",
+        "-": "#212f33",
+        "+": "#6b7671"
+      },
+      "tile": [
+        "........",
+        ".++++++.",
+        ".------.",
+        "........",
+        ".++++++.",
+        ".------.",
+        "........",
+        "........"
+      ],
+      "tileMeters": 0.8
+    },
+    "cyan": {
+      "label": "Cyan status display",
+      "palette": {
+        ".": "#142830",
+        "+": "#72c6c3",
+        "-": "#305866"
+      },
+      "tile": [
+        "........",
+        ".+...+..",
+        ".--..+..",
+        ".-...+..",
+        ".-+..+..",
+        ".-..++..",
+        ".-----..",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.78
+    },
+    "amber": {
+      "label": "Amber status display",
+      "palette": {
+        ".": "#2b2720",
+        "+": "#ebbc7b",
+        "-": "#6e553c"
+      },
+      "tile": [
+        "........",
+        ".+...+..",
+        ".--..+..",
+        ".-...+..",
+        ".-+..+..",
+        ".-..++..",
+        ".-----..",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.82
+    },
+    "light": {
+      "label": "Warm utility diffuser",
+      "palette": {
+        ".": "#5d5a4f",
+        "+": "#f1e5bc",
+        "-": "#bcb596"
+      },
+      "tile": [
+        "........",
+        ".------+",
+        ".+++++++",
+        ".+++++++",
+        ".+++++++",
+        ".+++++++",
+        ".------+",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.94
+    },
+    "glass": {
+      "label": "Smoked canopy laminate",
+      "palette": {
+        ".": "#325669",
+        "+": "#648690",
+        "-": "#496b79"
+      },
+      "tile": [
+        "--------",
+        "........",
+        ".....+..",
+        "....+...",
+        "...+....",
+        "..+.....",
+        "........",
+        "--------"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "alpha": 0.22
+    },
+    "exit_marker": {
+      "label": "Illuminated exit direction sign",
+      "palette": {
+        ".": "#192c29",
+        "+": "#b7d5aa",
+        "-": "#3e6351"
+      },
+      "tile": [
+        "--------------------------------",
+        "....+++.+.+.+++.+++......+......",
+        "....+...+.+..+...+........+.....",
+        "....++...+...+...+....++++++....",
+        "....+...+.+..+...+........+.....",
+        "....+++.+.+.+++..+.......+......",
+        "................................",
+        "--------------------------------"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.85
+    },
+    "shutter_rib": {
+      "label": "Petrol pressure shutter slats",
+      "palette": {
+        ".": "#3c5257",
+        "-": "#203238",
+        "+": "#587173"
+      },
+      "tile": [
+        "--------",
+        "++++++++",
+        "........",
+        "........",
+        "--------",
+        "++++++++",
+        "........",
+        "........"
+      ],
+      "tileMeters": 0.5
+    }
+  },
+  "actions": {
+    "format": "space-wanderer-actions",
+    "version": 1,
+    "state": {},
+    "actions": {}
+  },
+  "nodes": [],
+  "links": [],
+  "transforms": {},
+  "surfaces": {},
+  "components": {
+    "body": [
+      {
+        "id": "door",
+        "kind": "exterior"
+      },
+      {
+        "id": "screen",
+        "kind": "exterior"
+      },
+      {
+        "id": "handle",
+        "kind": "exterior"
+      },
+      {
+        "id": "hazard",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-0",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-1",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-2",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-3",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-4",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-5",
+        "kind": "exterior"
+      },
+      {
+        "id": "conduit--0.25",
+        "kind": "exterior"
+      },
+      {
+        "id": "conduit-0",
+        "kind": "exterior"
+      },
+      {
+        "id": "conduit-0.25",
+        "kind": "exterior"
+      }
+    ]
+  },
+  "drives": []
+}

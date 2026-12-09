@@ -1,0 +1,64 @@
+{
+  "format": "space-wanderer-wiring",
+  "version": 1,
+  "nodes": [],
+  "links": [],
+  "surfaces": {},
+  "drives": [],
+  "components": {
+    "body": [
+      {
+        "id": "door",
+        "kind": "exterior"
+      },
+      {
+        "id": "screen",
+        "kind": "exterior"
+      },
+      {
+        "id": "handle",
+        "kind": "exterior"
+      },
+      {
+        "id": "hazard",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-0",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-1",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-2",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-3",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-4",
+        "kind": "exterior"
+      },
+      {
+        "id": "grille-5",
+        "kind": "exterior"
+      },
+      {
+        "id": "conduit--0.25",
+        "kind": "exterior"
+      },
+      {
+        "id": "conduit-0",
+        "kind": "exterior"
+      },
+      {
+        "id": "conduit-0.25",
+        "kind": "exterior"
+      }
+    ]
+  }
+}

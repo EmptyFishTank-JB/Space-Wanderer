@@ -1,0 +1,25 @@
+{
+  "format": "space-wanderer-actions",
+  "version": 1,
+  "state": {},
+  "actions": {
+    "srv-bay-hatch-switch": {
+      "label": "SRV bay hatch switch",
+      "description": "Configure this interaction in the game.",
+      "node": "button-a35514f2-abcd-437d-9e28-74d138d03023",
+      "nativeAction": "bay_hatch"
+    },
+    "srv-bay-deploy-or-recall": {
+      "label": "SRV bay deploy or recall",
+      "description": "Configure this interaction in the game.",
+      "node": "button-ec0ff807-0471-4e5e-83e1-275f958e00e6",
+      "nativeAction": "boardRover"
+    },
+    "use-exterior-boarding-handle": {
+      "label": "Use exterior boarding handle",
+      "description": "Configure this interaction in the game.",
+      "node": "button-1ef5c037-817c-4664-916d-e12cfc4e7d84",
+      "nativeAction": "boardBeetleFromOutside"
+    }
+  }
+}

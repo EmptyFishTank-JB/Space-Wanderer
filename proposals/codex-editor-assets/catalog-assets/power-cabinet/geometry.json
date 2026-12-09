@@ -1,0 +1,245 @@
+{
+  "schema": 1,
+  "ship": {
+    "id": "power-cabinet",
+    "name": "Power Distribution Cabinet",
+    "role": "Wall-mounted station and building equipment",
+    "manufacturer": "",
+    "sizeClass": "small",
+    "units": "meters",
+    "axes": {
+      "x": "fore",
+      "y": "starboard",
+      "z": "up"
+    },
+    "bounds": [
+      [
+        -0.45,
+        -0.25,
+        0
+      ],
+      [
+        0.45,
+        0.15,
+        1.72
+      ]
+    ],
+    "dimensions": {
+      "length": 0.9,
+      "beam": 0.4,
+      "height": 1.72
+    }
+  },
+  "exterior": [
+    {
+      "id": "body",
+      "name": "Enamel enclosure",
+      "box": [
+        -0.45,
+        -0.15,
+        0,
+        0.45,
+        0.15,
+        1.5
+      ],
+      "material": "teal",
+      "bevel": 0.04
+    },
+    {
+      "id": "door",
+      "name": "Service cover",
+      "box": [
+        -0.39,
+        -0.177,
+        0.09,
+        0.39,
+        -0.149,
+        1.41
+      ],
+      "material": "graphite",
+      "bevel": 0.012
+    },
+    {
+      "id": "screen",
+      "name": "Bus status display",
+      "box": [
+        -0.29,
+        -0.191,
+        1.05,
+        0.21,
+        -0.176,
+        1.31
+      ],
+      "material": "cyan",
+      "bevel": false
+    },
+    {
+      "id": "handle",
+      "name": "Latch lever",
+      "box": [
+        0.28,
+        -0.25,
+        0.49,
+        0.33,
+        -0.175,
+        0.81
+      ],
+      "material": "steel",
+      "bevel": 0.008
+    },
+    {
+      "id": "hazard",
+      "name": "High voltage stripe",
+      "box": [
+        -0.31,
+        -0.191,
+        0.19,
+        0.28,
+        -0.177,
+        0.29
+      ],
+      "material": "stencil",
+      "bevel": false
+    },
+    {
+      "id": "grille-0",
+      "name": "Recessed grille blade",
+      "box": [
+        -0.29,
+        -0.191,
+        0.43,
+        0.17,
+        -0.178,
+        0.452
+      ],
+      "material": "steel",
+      "bevel": false
+    },
+    {
+      "id": "grille-1",
+      "name": "Recessed grille blade",
+      "box": [
+        -0.29,
+        -0.191,
+        0.503,
+        0.17,
+        -0.178,
+        0.525
+      ],
+      "material": "steel",
+      "bevel": false
+    },
+    {
+      "id": "grille-2",
+      "name": "Recessed grille blade",
+      "box": [
+        -0.29,
+        -0.191,
+        0.576,
+        0.17,
+        -0.178,
+        0.598
+      ],
+      "material": "steel",
+      "bevel": false
+    },
+    {
+      "id": "grille-3",
+      "name": "Recessed grille blade",
+      "box": [
+        -0.29,
+        -0.191,
+        0.649,
+        0.17,
+        -0.178,
+        0.671
+      ],
+      "material": "steel",
+      "bevel": false
+    },
+    {
+      "id": "grille-4",
+      "name": "Recessed grille blade",
+      "box": [
+        -0.29,
+        -0.191,
+        0.722,
+        0.17,
+        -0.178,
+        0.744
+      ],
+      "material": "steel",
+      "bevel": false
+    },
+    {
+      "id": "grille-5",
+      "name": "Recessed grille blade",
+      "box": [
+        -0.29,
+        -0.191,
+        0.7949999999999999,
+        0.17,
+        -0.178,
+        0.817
+      ],
+      "material": "steel",
+      "bevel": false
+    },
+    {
+      "id": "conduit--0.25",
+      "name": "Conduit entry",
+      "box": [
+        -0.295,
+        -0.035,
+        1.49,
+        -0.20500000000000002,
+        0.045,
+        1.72
+      ],
+      "material": "cable",
+      "bevel": false
+    },
+    {
+      "id": "conduit-0",
+      "name": "Conduit entry",
+      "box": [
+        -0.045,
+        -0.035,
+        1.49,
+        0.045,
+        0.045,
+        1.72
+      ],
+      "material": "cable",
+      "bevel": false
+    },
+    {
+      "id": "conduit-0.25",
+      "name": "Conduit entry",
+      "box": [
+        0.20500000000000002,
+        -0.035,
+        1.49,
+        0.295,
+        0.045,
+        1.72
+      ],
+      "material": "cable",
+      "bevel": false
+    }
+  ],
+  "interior": [],
+  "rooms": [],
+  "portals": [],
+  "windows": [],
+  "interactions": [],
+  "ladders": [],
+  "landmarks": {
+    "mounts": []
+  },
+  "spawn": null,
+  "preview": {
+    "exteriorOnly": true
+  },
+  "assetType": "prop"
+}

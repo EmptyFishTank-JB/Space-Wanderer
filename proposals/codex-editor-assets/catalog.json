@@ -1,0 +1,142 @@
+[
+  {
+    "id": "latchwing",
+    "name": "Latchwing",
+    "type": "ship",
+    "group": "Ships",
+    "files": "catalog-assets/latchwing/",
+    "rooms": 7,
+    "exteriorParts": 370,
+    "interiorParts": 213
+  },
+  {
+    "id": "glassjack",
+    "name": "Glassjack",
+    "type": "ship",
+    "group": "Ships",
+    "files": "catalog-assets/glassjack/",
+    "rooms": 5,
+    "exteriorParts": 372,
+    "interiorParts": 124
+  },
+  {
+    "id": "sounder",
+    "name": "Sounder",
+    "type": "ship",
+    "group": "Ships",
+    "files": "catalog-assets/sounder/",
+    "rooms": 8,
+    "exteriorParts": 435,
+    "interiorParts": 165
+  },
+  {
+    "id": "spar",
+    "name": "Spar · layout study",
+    "type": "ship",
+    "group": "Ships",
+    "files": "catalog-assets/spar/",
+    "rooms": 8,
+    "exteriorParts": 0,
+    "interiorParts": 21
+  },
+  {
+    "id": "trailglass",
+    "name": "Trailglass SRV · survey",
+    "type": "vehicle",
+    "group": "Ground vehicles",
+    "files": "catalog-assets/trailglass/",
+    "rooms": 0,
+    "exteriorParts": 2169,
+    "interiorParts": 0
+  },
+  {
+    "id": "trailglass-worklight",
+    "name": "Trailglass SRV · work light",
+    "type": "vehicle",
+    "group": "Ground vehicles",
+    "files": "catalog-assets/trailglass-worklight/",
+    "rooms": 0,
+    "exteriorParts": 2157,
+    "interiorParts": 0
+  },
+  {
+    "id": "srv-bay",
+    "name": "Trailglass Beetle · bay assembly",
+    "type": "vehicle",
+    "group": "Ground vehicles",
+    "files": "catalog-assets/srv-bay/",
+    "rooms": 1,
+    "exteriorParts": 0,
+    "interiorParts": 3024
+  },
+  {
+    "id": "srv-bay-cargo",
+    "name": "Trailglass Beetle · cargo kit",
+    "type": "vehicle",
+    "group": "Ground vehicles",
+    "files": "catalog-assets/srv-bay-cargo/",
+    "rooms": 1,
+    "exteriorParts": 0,
+    "interiorParts": 3066
+  },
+  {
+    "id": "srv-bay-passenger",
+    "name": "Trailglass Beetle · passenger kit",
+    "type": "vehicle",
+    "group": "Ground vehicles",
+    "files": "catalog-assets/srv-bay-passenger/",
+    "rooms": 1,
+    "exteriorParts": 0,
+    "interiorParts": 3085
+  },
+  {
+    "id": "srv-bay-lab",
+    "name": "Trailglass Beetle · xeno-biology lab",
+    "type": "vehicle",
+    "group": "Ground vehicles",
+    "files": "catalog-assets/srv-bay-lab/",
+    "rooms": 1,
+    "exteriorParts": 0,
+    "interiorParts": 3192
+  },
+  {
+    "id": "surface-outpost",
+    "name": "Surface Outpost · exterior",
+    "type": "building",
+    "group": "Buildings and settlements",
+    "files": "catalog-assets/surface-outpost/",
+    "rooms": 0,
+    "exteriorParts": 395,
+    "interiorParts": 0
+  },
+  {
+    "id": "station-concourse",
+    "name": "Lantern Crown Station · concourse",
+    "type": "station",
+    "group": "Stations",
+    "files": "catalog-assets/station-concourse/",
+    "rooms": 21,
+    "exteriorParts": 0,
+    "interiorParts": 48
+  },
+  {
+    "id": "lantern-crown-exterior",
+    "name": "Lantern Crown Station · exterior study",
+    "type": "station",
+    "group": "Stations",
+    "files": "catalog-assets/lantern-crown-exterior/",
+    "rooms": 0,
+    "exteriorParts": 134,
+    "interiorParts": 0
+  },
+  {
+    "id": "power-cabinet",
+    "name": "Power Distribution Cabinet",
+    "type": "prop",
+    "group": "Props and equipment",
+    "files": "catalog-assets/power-cabinet/",
+    "rooms": 0,
+    "exteriorParts": 14,
+    "interiorParts": 0
+  }
+]

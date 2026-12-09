@@ -1,0 +1,2098 @@
+{
+  "format": "space-wanderer-editor",
+  "version": 1,
+  "geometry": {
+    "schema": 1,
+    "ship": {
+      "id": "srv-bay",
+      "name": "Trailglass Beetle · SRV Bay",
+      "role": "Raised survey rover, lift, hatch, and deployment controls",
+      "manufacturer": "",
+      "sizeClass": "small",
+      "units": "meters",
+      "axes": {
+        "x": "fore",
+        "y": "starboard",
+        "z": "up"
+      }
+    },
+    "exterior": [],
+    "interior": [
+      {
+        "id": "srv-bay-lift",
+        "name": "SRV bay lift",
+        "material": "deck",
+        "box": [
+          -0.75,
+          -1.01,
+          -2.7755575615628914e-17,
+          2.75,
+          1.01,
+          0.18999999999999997
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-lift-left-wheel-guide",
+        "name": "SRV bay lift Left wheel guide",
+        "material": "steel",
+        "box": [
+          -0.6799999999999999,
+          -1.01,
+          0.1750000000000001,
+          2.6799999999999997,
+          -0.9299999999999999,
+          0.2750000000000001
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-lift-right-wheel-guide",
+        "name": "SRV bay lift Right wheel guide",
+        "material": "steel",
+        "box": [
+          -0.6799999999999999,
+          0.9299999999999999,
+          0.1750000000000001,
+          2.6799999999999997,
+          1.01,
+          0.2750000000000001
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-lift-approach-lip",
+        "name": "SRV bay lift Approach lip",
+        "material": "stencil",
+        "box": [
+          2.68,
+          -0.985,
+          0.085,
+          2.82,
+          0.985,
+          0.185
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-rover",
+        "name": "SRV bay rover",
+        "material": "teal",
+        "box": [
+          -0.675,
+          -0.93,
+          0.25499999999999995,
+          2.675,
+          0.93,
+          1.105
+        ],
+        "room": "rover-bay",
+        "solid": true,
+        "roverBody": {
+          "form": "beetle",
+          "scale": 0.47,
+          "z": 0.12099999999999989,
+          "separateCanopy": true,
+          "separateArms": true
+        }
+      },
+      {
+        "id": "srv-bay-rover-jet-canopy",
+        "name": "SRV bay rover Jet canopy",
+        "material": "glass",
+        "box": [
+          0.3016000000000001,
+          -0.125,
+          1.9292,
+          0.5516000000000001,
+          0.125,
+          2.0792
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverCanopy": {
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-rover-exterior-boarding-handle",
+        "name": "SRV bay rover Exterior boarding handle",
+        "material": "orange",
+        "box": [
+          0.9708000000000001,
+          -0.5952,
+          1.3394,
+          1.1608,
+          -0.4951999999999999,
+          1.4093999999999998
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverHandle": true
+      },
+      {
+        "id": "srv-bay-rover-rear-port-rover-tire",
+        "name": "SRV bay rover Rear port rover tire",
+        "material": "rubber",
+        "box": [
+          -0.4005999999999999,
+          -0.9259,
+          0.1899999999999999,
+          0.20100000000000012,
+          -0.6345000000000001,
+          0.7915999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverTire": -1,
+        "roverWheelIndex": 0
+      },
+      {
+        "id": "srv-bay-rover-rear-port-suspension-arm",
+        "name": "SRV bay rover Rear port suspension arm",
+        "material": "steel",
+        "box": [
+          -0.1797999999999999,
+          -0.8413999999999999,
+          0.4107999999999999,
+          -0.019799999999999887,
+          -0.6814,
+          0.5707999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverArm": {
+          "index": 0,
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-rover-rear-starboard-rover-tire",
+        "name": "SRV bay rover Rear starboard rover tire",
+        "material": "rubber",
+        "box": [
+          -0.4005999999999999,
+          0.6345000000000001,
+          0.1899999999999999,
+          0.20100000000000012,
+          0.9259,
+          0.7915999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverTire": 1,
+        "roverWheelIndex": 1
+      },
+      {
+        "id": "srv-bay-rover-rear-starboard-suspension-arm",
+        "name": "SRV bay rover Rear starboard suspension arm",
+        "material": "steel",
+        "box": [
+          -0.1797999999999999,
+          0.6814,
+          0.4107999999999999,
+          -0.019799999999999887,
+          0.8413999999999999,
+          0.5707999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverArm": {
+          "index": 1,
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-rover-middle-port-rover-tire",
+        "name": "SRV bay rover Middle port rover tire",
+        "material": "rubber",
+        "box": [
+          0.5817000000000001,
+          -0.9259,
+          0.1899999999999999,
+          1.1833,
+          -0.6345000000000001,
+          0.7915999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverTire": -1,
+        "roverWheelIndex": 2
+      },
+      {
+        "id": "srv-bay-rover-middle-port-suspension-arm",
+        "name": "SRV bay rover Middle port suspension arm",
+        "material": "steel",
+        "box": [
+          0.8025000000000001,
+          -0.8413999999999999,
+          0.4107999999999999,
+          0.9625,
+          -0.6814,
+          0.5707999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverArm": {
+          "index": 2,
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-rover-middle-starboard-rover-tire",
+        "name": "SRV bay rover Middle starboard rover tire",
+        "material": "rubber",
+        "box": [
+          0.5817000000000001,
+          0.6345000000000001,
+          0.1899999999999999,
+          1.1833,
+          0.9259,
+          0.7915999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverTire": 1,
+        "roverWheelIndex": 3
+      },
+      {
+        "id": "srv-bay-rover-middle-starboard-suspension-arm",
+        "name": "SRV bay rover Middle starboard suspension arm",
+        "material": "steel",
+        "box": [
+          0.8025000000000001,
+          0.6814,
+          0.4107999999999999,
+          0.9625,
+          0.8413999999999999,
+          0.5707999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverArm": {
+          "index": 3,
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-rover-front-port-rover-tire",
+        "name": "SRV bay rover Front port rover tire",
+        "material": "rubber",
+        "box": [
+          1.7426000000000001,
+          -0.9259,
+          0.1899999999999999,
+          2.3442000000000003,
+          -0.6345000000000001,
+          0.7915999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverTire": -1,
+        "roverWheelIndex": 4
+      },
+      {
+        "id": "srv-bay-rover-front-port-suspension-arm",
+        "name": "SRV bay rover Front port suspension arm",
+        "material": "steel",
+        "box": [
+          1.9634,
+          -0.8413999999999999,
+          0.4107999999999999,
+          2.1234,
+          -0.6814,
+          0.5707999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverArm": {
+          "index": 4,
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-rover-front-starboard-rover-tire",
+        "name": "SRV bay rover Front starboard rover tire",
+        "material": "rubber",
+        "box": [
+          1.7426000000000001,
+          0.6345000000000001,
+          0.1899999999999999,
+          2.3442000000000003,
+          0.9259,
+          0.7915999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverTire": 1,
+        "roverWheelIndex": 5
+      },
+      {
+        "id": "srv-bay-rover-front-starboard-suspension-arm",
+        "name": "SRV bay rover Front starboard suspension arm",
+        "material": "steel",
+        "box": [
+          1.9634,
+          0.6814,
+          0.4107999999999999,
+          2.1234,
+          0.8413999999999999,
+          0.5707999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverArm": {
+          "index": 5,
+          "scale": 0.47
+        }
+      },
+      {
+        "id": "srv-bay-console",
+        "name": "SRV bay console",
+        "material": "graphite",
+        "box": [
+          2.5900000000000003,
+          0.875,
+          0.935,
+          2.89,
+          1.4449999999999998,
+          1.505
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-console-bay-status",
+        "name": "SRV bay console Bay status",
+        "material": "cyan",
+        "box": [
+          2.8860000000000006,
+          0.945,
+          1.265,
+          2.906,
+          1.375,
+          1.4149999999999998
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-console-release-button",
+        "name": "SRV bay console Release button",
+        "material": "orange",
+        "box": [
+          2.8885000000000005,
+          0.9749999999999998,
+          1.0715,
+          2.9195,
+          1.0849999999999997,
+          1.1764999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "srv-bay-console-lift-button",
+        "name": "SRV bay console Lift button",
+        "material": "amber",
+        "box": [
+          2.8885000000000005,
+          1.2249999999999999,
+          1.0715,
+          2.9195,
+          1.3349999999999997,
+          1.1764999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false
+      },
+      {
+        "id": "passenger-pod",
+        "name": "Passenger pod",
+        "material": "orange",
+        "box": [
+          -0.5997999999999999,
+          -0.5,
+          1.2743,
+          0.4002000000000001,
+          0.5,
+          1.6342999999999999
+        ],
+        "room": "rover-bay",
+        "solid": false,
+        "roverPayload": {
+          "kit": "passenger",
+          "scale": 0.47
+        }
+      }
+    ],
+    "rooms": [
+      {
+        "id": "rover-bay",
+        "name": "Rover bay",
+        "outline": [
+          [
+            -3,
+            -2.5
+          ],
+          [
+            3,
+            -2.5
+          ],
+          [
+            3,
+            2.5
+          ],
+          [
+            -3,
+            2.5
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 3.65,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead"
+      }
+    ],
+    "portals": [
+      {
+        "id": "srv-bay-hatch",
+        "a": "rover-bay",
+        "b": null,
+        "segment": [
+          [
+            3,
+            -1.39
+          ],
+          [
+            3,
+            1.39
+          ]
+        ],
+        "height": 2.4,
+        "label": "SRV bay hatch",
+        "seal": "outer",
+        "outerDepth": 0.28,
+        "door": true
+      }
+    ],
+    "windows": [],
+    "interactions": [
+      {
+        "id": "srv-bay-hatch-switch",
+        "room": "rover-bay",
+        "label": "SRV bay hatch switch",
+        "point": [
+          2.57,
+          1.07,
+          1.25
+        ],
+        "action": "srv-bay-hatch-switch",
+        "radius": 1.35,
+        "parts": [
+          "srv-bay-console",
+          "srv-bay-console-bay-status",
+          "srv-bay-console-release-button",
+          "srv-bay-console-lift-button"
+        ]
+      },
+      {
+        "id": "srv-bay-deploy-or-recall",
+        "room": "rover-bay",
+        "label": "SRV bay deploy or recall",
+        "point": [
+          2.48,
+          1.03,
+          1.14
+        ],
+        "action": "srv-bay-deploy-or-recall",
+        "radius": 1.35,
+        "parts": [
+          "srv-bay-console",
+          "srv-bay-console-bay-status",
+          "srv-bay-console-release-button",
+          "srv-bay-console-lift-button"
+        ]
+      },
+      {
+        "id": "use-exterior-boarding-handle",
+        "room": "rover-bay",
+        "label": "Use exterior boarding handle",
+        "point": [
+          1.0658,
+          -0.5452,
+          1.3744
+        ],
+        "action": "use-exterior-boarding-handle",
+        "radius": 1.35,
+        "parts": [
+          "srv-bay-rover-exterior-boarding-handle"
+        ]
+      }
+    ],
+    "ladders": [],
+    "landmarks": {
+      "mounts": []
+    },
+    "spawn": null,
+    "preview": {
+      "interiorOnly": true
+    },
+    "nativeBindings": [
+      {
+        "id": "rover-1",
+        "kind": "rover",
+        "name": "SRV bay",
+        "room": "rover-bay",
+        "hatch": "srv-bay-hatch",
+        "fixtures": [
+          "srv-bay-lift",
+          "srv-bay-lift-left-wheel-guide",
+          "srv-bay-lift-right-wheel-guide",
+          "srv-bay-lift-approach-lip",
+          "srv-bay-rover",
+          "srv-bay-rover-jet-canopy",
+          "srv-bay-rover-exterior-boarding-handle",
+          "srv-bay-rover-rear-port-rover-tire",
+          "srv-bay-rover-rear-port-suspension-arm",
+          "srv-bay-rover-rear-starboard-rover-tire",
+          "srv-bay-rover-rear-starboard-suspension-arm",
+          "srv-bay-rover-middle-port-rover-tire",
+          "srv-bay-rover-middle-port-suspension-arm",
+          "srv-bay-rover-middle-starboard-rover-tire",
+          "srv-bay-rover-middle-starboard-suspension-arm",
+          "srv-bay-rover-front-port-rover-tire",
+          "srv-bay-rover-front-port-suspension-arm",
+          "srv-bay-rover-front-starboard-rover-tire",
+          "srv-bay-rover-front-starboard-suspension-arm",
+          "srv-bay-console",
+          "srv-bay-console-bay-status",
+          "srv-bay-console-release-button",
+          "srv-bay-console-lift-button",
+          "passenger-pod"
+        ],
+        "controls": [
+          "srv-bay-hatch-switch",
+          "srv-bay-deploy-or-recall",
+          "use-exterior-boarding-handle"
+        ],
+        "nodes": {
+          "power": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+          "context": "context-e536f735-5d64-4afa-aae2-34df85eb5875",
+          "hatch": "door-55b4c34d-98f7-49d2-9d85-5b12d2409fcb",
+          "lift": "servo-16cd14e9-06be-4ae3-a467-9871f97035a8",
+          "rover": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+          "hatchRequest": "button-fca2dc01-78b8-4cf6-8e82-d3b3e8ef00b1",
+          "request": "button-6226706e-df1d-49c0-93c9-71ca3bf8642e",
+          "entry": "button-03e56b68-3c93-45bc-a590-c28d56d94e4e",
+          "lower": "switch-44b4e246-77ba-48ca-a6f9-de02a69f2b75",
+          "motion": "roverMotion-b4f0cb74-91c1-4df6-be65-127504417534",
+          "access": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+          "headlightsSwitch": "switch-a72296ab-8291-4b87-99b2-92bc7845631c",
+          "headlights": "light-8a624315-301f-4d63-891c-75ccd554eadc",
+          "floodsSwitch": "switch-0d8155fa-d067-4b94-bf67-6e9333a8889c",
+          "floods": "light-58e6eb36-f5be-4a98-82ed-568ce1252daf"
+        },
+        "lift": "srv-bay-lift",
+        "rover": "srv-bay-rover",
+        "liftParts": [
+          "srv-bay-lift",
+          "srv-bay-lift-left-wheel-guide",
+          "srv-bay-lift-right-wheel-guide",
+          "srv-bay-lift-approach-lip"
+        ],
+        "roverParts": [
+          "srv-bay-rover",
+          "srv-bay-rover-jet-canopy",
+          "srv-bay-rover-exterior-boarding-handle",
+          "srv-bay-rover-rear-port-rover-tire",
+          "srv-bay-rover-rear-port-suspension-arm",
+          "srv-bay-rover-rear-starboard-rover-tire",
+          "srv-bay-rover-rear-starboard-suspension-arm",
+          "srv-bay-rover-middle-port-rover-tire",
+          "srv-bay-rover-middle-port-suspension-arm",
+          "srv-bay-rover-middle-starboard-rover-tire",
+          "srv-bay-rover-middle-starboard-suspension-arm",
+          "srv-bay-rover-front-port-rover-tire",
+          "srv-bay-rover-front-port-suspension-arm",
+          "srv-bay-rover-front-starboard-rover-tire",
+          "srv-bay-rover-front-starboard-suspension-arm",
+          "passenger-pod"
+        ],
+        "canopy": {
+          "fixture": "srv-bay-rover-jet-canopy",
+          "hingeOffset": [
+            -0.5733999999999999,
+            0,
+            1.3241999999999998
+          ],
+          "axis": [
+            0,
+            -1,
+            0
+          ],
+          "openDegrees": 67,
+          "travelSeconds": 0.78,
+          "accessSide": "either"
+        },
+        "cockpit": {
+          "seat": [
+            -0.28669999999999995,
+            0,
+            0.5909999999999999
+          ],
+          "eye": [
+            -0.3008,
+            0,
+            1.3476999999999997
+          ],
+          "steering": [
+            0.1833,
+            0,
+            0.8588999999999999
+          ],
+          "pedals": [
+            0.6063,
+            0,
+            0.45939999999999986
+          ],
+          "stepPort": [
+            0.517,
+            -0.642208,
+            0.10689999999999987
+          ],
+          "stepStarboard": [
+            0.517,
+            0.642208,
+            0.10689999999999987
+          ]
+        },
+        "lighting": {
+          "headlights": {
+            "fixture": "srv-bay-rover",
+            "toggle": "switch-a72296ab-8291-4b87-99b2-92bc7845631c",
+            "light": "light-8a624315-301f-4d63-891c-75ccd554eadc",
+            "range": 18,
+            "direction": [
+              1,
+              0,
+              -0.23
+            ],
+            "spread": 0.24,
+            "emitters": [
+              [
+                1.4805,
+                -0.3384,
+                0.4922999999999999
+              ],
+              [
+                1.4805,
+                -0.20209999999999997,
+                0.4922999999999999
+              ],
+              [
+                1.4805,
+                0.20209999999999997,
+                0.4922999999999999
+              ],
+              [
+                1.4805,
+                0.3384,
+                0.4922999999999999
+              ]
+            ]
+          },
+          "floods": {
+            "fixture": "srv-bay-rover-jet-canopy",
+            "toggle": "switch-0d8155fa-d067-4b94-bf67-6e9333a8889c",
+            "light": "light-58e6eb36-f5be-4a98-82ed-568ce1252daf",
+            "range": 11,
+            "direction": [
+              1,
+              0,
+              -0.52
+            ],
+            "spread": 0.47,
+            "emitters": [
+              [
+                0.9306,
+                -0.20679999999999998,
+                0.2185499999999999
+              ],
+              [
+                0.9306,
+                0.20679999999999998,
+                0.2185499999999999
+              ]
+            ]
+          }
+        },
+        "suspension": {
+          "scale": 0.47,
+          "wheelRadius": 0.3008,
+          "kneel": 0.2397,
+          "kneelSeconds": 0.88,
+          "bump": 0.32899999999999996,
+          "droop": 0.17859999999999998,
+          "wheelStations": [
+            {
+              "index": 0,
+              "name": "Rear port",
+              "center": [
+                -1.0997999999999999,
+                -0.7614,
+                -0.1892000000000001
+              ],
+              "pivot": [
+                -0.5122999999999999,
+                -0.3478,
+                0.32309999999999983
+              ],
+              "shockMount": [
+                -1.0621999999999998,
+                -0.41359999999999997,
+                0.4405999999999999
+              ],
+              "tire": "srv-bay-rover-rear-port-rover-tire",
+              "arm": "srv-bay-rover-rear-port-suspension-arm"
+            },
+            {
+              "index": 1,
+              "name": "Rear starboard",
+              "center": [
+                -1.0997999999999999,
+                0.7614,
+                -0.1892000000000001
+              ],
+              "pivot": [
+                -0.5122999999999999,
+                0.3478,
+                0.32309999999999983
+              ],
+              "shockMount": [
+                -1.0621999999999998,
+                0.41359999999999997,
+                0.4405999999999999
+              ],
+              "tire": "srv-bay-rover-rear-starboard-rover-tire",
+              "arm": "srv-bay-rover-rear-starboard-suspension-arm"
+            },
+            {
+              "index": 2,
+              "name": "Middle port",
+              "center": [
+                -0.1175,
+                -0.7614,
+                -0.1892000000000001
+              ],
+              "pivot": [
+                -0.705,
+                -0.3478,
+                0.32309999999999983
+              ],
+              "shockMount": [
+                -0.07989999999999998,
+                -0.41359999999999997,
+                0.4405999999999999
+              ],
+              "tire": "srv-bay-rover-middle-port-rover-tire",
+              "arm": "srv-bay-rover-middle-port-suspension-arm"
+            },
+            {
+              "index": 3,
+              "name": "Middle starboard",
+              "center": [
+                -0.1175,
+                0.7614,
+                -0.1892000000000001
+              ],
+              "pivot": [
+                -0.705,
+                0.3478,
+                0.32309999999999983
+              ],
+              "shockMount": [
+                -0.07989999999999998,
+                0.41359999999999997,
+                0.4405999999999999
+              ],
+              "tire": "srv-bay-rover-middle-starboard-rover-tire",
+              "arm": "srv-bay-rover-middle-starboard-suspension-arm"
+            },
+            {
+              "index": 4,
+              "name": "Front port",
+              "center": [
+                1.0434,
+                -0.7614,
+                -0.1892000000000001
+              ],
+              "pivot": [
+                0.4559000000000001,
+                -0.3478,
+                0.32309999999999983
+              ],
+              "shockMount": [
+                1.081,
+                -0.41359999999999997,
+                0.4405999999999999
+              ],
+              "tire": "srv-bay-rover-front-port-rover-tire",
+              "arm": "srv-bay-rover-front-port-suspension-arm"
+            },
+            {
+              "index": 5,
+              "name": "Front starboard",
+              "center": [
+                1.0434,
+                0.7614,
+                -0.1892000000000001
+              ],
+              "pivot": [
+                0.4559000000000001,
+                0.3478,
+                0.32309999999999983
+              ],
+              "shockMount": [
+                1.081,
+                0.41359999999999997,
+                0.4405999999999999
+              ],
+              "tire": "srv-bay-rover-front-starboard-rover-tire",
+              "arm": "srv-bay-rover-front-starboard-suspension-arm"
+            }
+          ]
+        },
+        "access": {
+          "handle": "srv-bay-rover-exterior-boarding-handle",
+          "interaction": "use-exterior-boarding-handle",
+          "side": "port",
+          "boardOutput": "boardReady"
+        },
+        "hooks": {
+          "deploy": "boardRover",
+          "recall": "stow",
+          "groundPosition": "liftPoint"
+        },
+        "payload": {
+          "socket": "beetle-rear-deck",
+          "offset": [
+            -1.0997999999999999,
+            0,
+            0.7742999999999998
+          ],
+          "kit": "passenger",
+          "fixture": "passenger-pod"
+        }
+      }
+    ],
+    "assetType": "vehicle"
+  },
+  "materials": {
+    "graphite": {
+      "label": "Graphite pressure plate",
+      "palette": {
+        ".": "#364049",
+        "-": "#222a32",
+        "+": "#485763",
+        "x": "#859298"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.4
+    },
+    "enamel": {
+      "label": "Cream hull enamel",
+      "palette": {
+        ".": "#bcb5a0",
+        "-": "#777260",
+        "+": "#d8d0b5",
+        "x": "#595f61"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.5
+    },
+    "teal": {
+      "label": "Petrol-blue service cladding",
+      "palette": {
+        ".": "#346068",
+        "-": "#253940",
+        "+": "#538286",
+        "x": "#83aaa4"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.2
+    },
+    "bulkhead": {
+      "label": "Pressure cabin cassette",
+      "palette": {
+        ".": "#93968d",
+        "-": "#5e6868",
+        "+": "#bec2b1",
+        "x": "#4a5d61"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.2
+    },
+    "steel": {
+      "label": "Brushed steel fittings",
+      "palette": {
+        ".": "#747f83",
+        "-": "#3f4d57",
+        "+": "#9eacac",
+        "x": "#53616a"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1
+    },
+    "orange": {
+      "label": "Amber latch enamel",
+      "palette": {
+        ".": "#b77342",
+        "-": "#6d4935",
+        "+": "#dc9e67",
+        "x": "#674336"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 0.65
+    },
+    "deck": {
+      "label": "Pressed deck tread",
+      "palette": {
+        ".": "#424f50",
+        "x": "#586763",
+        "-": "#2f3c3d"
+      },
+      "tile": [
+        "........",
+        ".xx..x..",
+        ".--..x..",
+        ".....-..",
+        "........",
+        ".x..xx..",
+        ".x..--..",
+        ".-......"
+      ],
+      "tileMeters": 0.65
+    },
+    "rubber": {
+      "label": "Fluted pressure seal",
+      "palette": {
+        ".": "#2e383d",
+        "+": "#485354",
+        "-": "#192429"
+      },
+      "tile": [
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+"
+      ],
+      "tileMeters": 0.36
+    },
+    "stencil": {
+      "label": "Angled hazard marking",
+      "palette": {
+        ".": "#334046",
+        "x": "#c68952"
+      },
+      "tile": [
+        "xxxx....",
+        ".xxxx...",
+        "..xxxx..",
+        "...xxxx.",
+        "....xxxx",
+        "x....xxx",
+        "xx....xx",
+        "xxx....x"
+      ],
+      "tileMeters": 0.6
+    },
+    "cable": {
+      "label": "Shielded signal and power loom",
+      "palette": {
+        ".": "#243038",
+        "+": "#57928b",
+        "x": "#bf8758",
+        "-": "#485c61"
+      },
+      "tile": [
+        "........",
+        "++++-+++",
+        "....-...",
+        "xxxx-xxx",
+        "....-...",
+        "++++-+++",
+        "....-...",
+        "........"
+      ],
+      "tileMeters": 0.42
+    },
+    "copper": {
+      "label": "Copper coolant line",
+      "palette": {
+        ".": "#986846",
+        "-": "#5a3b2d",
+        "+": "#c89962",
+        "x": "#7a8175"
+      },
+      "tile": [
+        "---xx---",
+        "+++xx+++",
+        "...xx...",
+        "...xx...",
+        "...xx...",
+        "...xx...",
+        "---xx---",
+        "---xx---"
+      ],
+      "tileMeters": 0.56
+    },
+    "vent": {
+      "label": "Dark return grille",
+      "palette": {
+        ".": "#435153",
+        "-": "#212f33",
+        "+": "#6b7671"
+      },
+      "tile": [
+        "........",
+        ".++++++.",
+        ".------.",
+        "........",
+        ".++++++.",
+        ".------.",
+        "........",
+        "........"
+      ],
+      "tileMeters": 0.8
+    },
+    "cyan": {
+      "label": "Cyan status display",
+      "palette": {
+        ".": "#142830",
+        "+": "#72c6c3",
+        "-": "#305866"
+      },
+      "tile": [
+        "........",
+        ".+...+..",
+        ".--..+..",
+        ".-...+..",
+        ".-+..+..",
+        ".-..++..",
+        ".-----..",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.78
+    },
+    "amber": {
+      "label": "Amber status display",
+      "palette": {
+        ".": "#2b2720",
+        "+": "#ebbc7b",
+        "-": "#6e553c"
+      },
+      "tile": [
+        "........",
+        ".+...+..",
+        ".--..+..",
+        ".-...+..",
+        ".-+..+..",
+        ".-..++..",
+        ".-----..",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.82
+    },
+    "light": {
+      "label": "Warm utility diffuser",
+      "palette": {
+        ".": "#5d5a4f",
+        "+": "#f1e5bc",
+        "-": "#bcb596"
+      },
+      "tile": [
+        "........",
+        ".------+",
+        ".+++++++",
+        ".+++++++",
+        ".+++++++",
+        ".+++++++",
+        ".------+",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.94
+    },
+    "glass": {
+      "label": "Smoked canopy laminate",
+      "palette": {
+        ".": "#325669",
+        "+": "#648690",
+        "-": "#496b79"
+      },
+      "tile": [
+        "--------",
+        "........",
+        ".....+..",
+        "....+...",
+        "...+....",
+        "..+.....",
+        "........",
+        "--------"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "alpha": 0.22
+    },
+    "exit_marker": {
+      "label": "Illuminated exit direction sign",
+      "palette": {
+        ".": "#192c29",
+        "+": "#b7d5aa",
+        "-": "#3e6351"
+      },
+      "tile": [
+        "--------------------------------",
+        "....+++.+.+.+++.+++......+......",
+        "....+...+.+..+...+........+.....",
+        "....++...+...+...+....++++++....",
+        "....+...+.+..+...+........+.....",
+        "....+++.+.+.+++..+.......+......",
+        "................................",
+        "--------------------------------"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.85
+    },
+    "shutter_rib": {
+      "label": "Petrol pressure shutter slats",
+      "palette": {
+        ".": "#3c5257",
+        "-": "#203238",
+        "+": "#587173"
+      },
+      "tile": [
+        "--------",
+        "++++++++",
+        "........",
+        "........",
+        "--------",
+        "++++++++",
+        "........",
+        "........"
+      ],
+      "tileMeters": 0.5
+    }
+  },
+  "actions": {
+    "format": "space-wanderer-actions",
+    "version": 1,
+    "state": {},
+    "actions": {
+      "srv-bay-hatch-switch": {
+        "label": "SRV bay hatch switch",
+        "description": "Configure this interaction in the game.",
+        "node": "button-fca2dc01-78b8-4cf6-8e82-d3b3e8ef00b1",
+        "nativeAction": "bay_hatch"
+      },
+      "srv-bay-deploy-or-recall": {
+        "label": "SRV bay deploy or recall",
+        "description": "Configure this interaction in the game.",
+        "node": "button-6226706e-df1d-49c0-93c9-71ca3bf8642e",
+        "nativeAction": "boardRover"
+      },
+      "use-exterior-boarding-handle": {
+        "label": "Use exterior boarding handle",
+        "description": "Configure this interaction in the game.",
+        "node": "button-03e56b68-3c93-45bc-a590-c28d56d94e4e",
+        "nativeAction": "boardBeetleFromOutside"
+      }
+    }
+  },
+  "nodes": [
+    {
+      "id": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "name": "SRV bay power",
+      "type": "power",
+      "config": {
+        "enabled": true
+      }
+    },
+    {
+      "id": "context-e536f735-5d64-4afa-aae2-34df85eb5875",
+      "name": "SRV bay context",
+      "type": "context",
+      "config": {
+        "landed": true,
+        "docked": false,
+        "groundClear": true,
+        "vacuum": false
+      }
+    },
+    {
+      "id": "door-55b4c34d-98f7-49d2-9d85-5b12d2409fcb",
+      "name": "SRV bay outer hatch",
+      "type": "door",
+      "config": {
+        "nativeAction": "bay_hatch"
+      },
+      "ref": {
+        "kind": "portals",
+        "id": "srv-bay-hatch"
+      }
+    },
+    {
+      "id": "servo-16cd14e9-06be-4ae3-a467-9871f97035a8",
+      "name": "SRV bay lift",
+      "type": "servo",
+      "config": {
+        "nativeAction": "liftPoint"
+      },
+      "ref": {
+        "kind": "interior",
+        "id": "srv-bay-lift"
+      }
+    },
+    {
+      "id": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "name": "SRV deployment",
+      "type": "rover",
+      "config": {
+        "nativeAction": "boardRover"
+      },
+      "ref": {
+        "kind": "interior",
+        "id": "srv-bay-rover"
+      }
+    },
+    {
+      "id": "button-fca2dc01-78b8-4cf6-8e82-d3b3e8ef00b1",
+      "name": "SRV bay hatch switch",
+      "type": "button",
+      "config": {
+        "initial": false,
+        "nativeAction": "bay_hatch"
+      },
+      "ref": {
+        "kind": "interactions",
+        "id": "srv-bay-hatch-switch"
+      }
+    },
+    {
+      "id": "button-6226706e-df1d-49c0-93c9-71ca3bf8642e",
+      "name": "SRV bay deploy or recall",
+      "type": "button",
+      "config": {
+        "initial": false,
+        "nativeAction": "boardRover"
+      },
+      "ref": {
+        "kind": "interactions",
+        "id": "srv-bay-deploy-or-recall"
+      }
+    },
+    {
+      "id": "button-03e56b68-3c93-45bc-a590-c28d56d94e4e",
+      "name": "Use exterior boarding handle",
+      "type": "button",
+      "config": {
+        "initial": false,
+        "nativeAction": "boardBeetleFromOutside"
+      },
+      "ref": {
+        "kind": "interactions",
+        "id": "use-exterior-boarding-handle"
+      }
+    },
+    {
+      "id": "switch-44b4e246-77ba-48ca-a6f9-de02a69f2b75",
+      "name": "Beetle ride height switch",
+      "type": "switch",
+      "config": {
+        "initial": false,
+        "nativeAction": "beetleRideHeight"
+      }
+    },
+    {
+      "id": "roverMotion-b4f0cb74-91c1-4df6-be65-127504417534",
+      "name": "Beetle motion context",
+      "type": "roverMotion",
+      "config": {
+        "parked": true,
+        "outside": true
+      }
+    },
+    {
+      "id": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "name": "Beetle canopy and ride height",
+      "type": "roverAccess",
+      "config": {
+        "nativeAction": "beetleAccess"
+      },
+      "ref": {
+        "kind": "interior",
+        "id": "srv-bay-rover-jet-canopy"
+      }
+    },
+    {
+      "id": "switch-a72296ab-8291-4b87-99b2-92bc7845631c",
+      "name": "Headlight switch",
+      "type": "switch",
+      "config": {
+        "initial": true,
+        "nativeAction": "beetleHeadlights"
+      }
+    },
+    {
+      "id": "light-8a624315-301f-4d63-891c-75ccd554eadc",
+      "name": "Industrial headlights",
+      "type": "light",
+      "config": {
+        "nativeAction": "beetleHeadlights"
+      }
+    },
+    {
+      "id": "switch-0d8155fa-d067-4b94-bf67-6e9333a8889c",
+      "name": "Canopy flood switch",
+      "type": "switch",
+      "config": {
+        "initial": false,
+        "nativeAction": "beetleCanopyFloods"
+      }
+    },
+    {
+      "id": "light-58e6eb36-f5be-4a98-82ed-568ce1252daf",
+      "name": "Canopy flood lamps",
+      "type": "light",
+      "config": {
+        "nativeAction": "beetleCanopyFloods"
+      }
+    }
+  ],
+  "links": [
+    {
+      "id": "link-aceed371-082e-4952-b882-143ed990fb11",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "door-55b4c34d-98f7-49d2-9d85-5b12d2409fcb",
+      "input": "power"
+    },
+    {
+      "id": "link-60358751-d8b9-4c67-b49a-49e61a3c4f7c",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "servo-16cd14e9-06be-4ae3-a467-9871f97035a8",
+      "input": "power"
+    },
+    {
+      "id": "link-b7cfd4e7-d696-4b80-b759-beb8603b4c34",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "input": "power"
+    },
+    {
+      "id": "link-ff8b1982-7200-4bb4-a05f-50e81cef1d80",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "button-fca2dc01-78b8-4cf6-8e82-d3b3e8ef00b1",
+      "input": "power"
+    },
+    {
+      "id": "link-631a352f-2cf2-4dfe-8063-4fc34f72ae14",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "button-6226706e-df1d-49c0-93c9-71ca3bf8642e",
+      "input": "power"
+    },
+    {
+      "id": "link-3c766a1e-6f65-4a74-b119-2f2f2d3f206c",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "button-03e56b68-3c93-45bc-a590-c28d56d94e4e",
+      "input": "power"
+    },
+    {
+      "id": "link-c1769a41-ea88-4c57-8ce4-6fd82f66b9ee",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "switch-44b4e246-77ba-48ca-a6f9-de02a69f2b75",
+      "input": "power"
+    },
+    {
+      "id": "link-dd976766-ccba-4212-8d73-1e7be07c1584",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "input": "power"
+    },
+    {
+      "id": "link-5727e9fc-389b-4336-a1d4-40d1519f7b2f",
+      "from": "button-fca2dc01-78b8-4cf6-8e82-d3b3e8ef00b1",
+      "output": "on",
+      "to": "door-55b4c34d-98f7-49d2-9d85-5b12d2409fcb",
+      "input": "open"
+    },
+    {
+      "id": "link-d9acf609-9a1d-490f-84ef-ae9be714a5ea",
+      "from": "door-55b4c34d-98f7-49d2-9d85-5b12d2409fcb",
+      "output": "open",
+      "to": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "input": "bayOpen"
+    },
+    {
+      "id": "link-f9a1523a-a500-4d10-8e22-6bd8f7144a98",
+      "from": "context-e536f735-5d64-4afa-aae2-34df85eb5875",
+      "output": "landed",
+      "to": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "input": "landed"
+    },
+    {
+      "id": "link-41fd7e0f-9ba9-4d56-9cdc-d6cd25ea85e4",
+      "from": "context-e536f735-5d64-4afa-aae2-34df85eb5875",
+      "output": "groundClear",
+      "to": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "input": "groundClear"
+    },
+    {
+      "id": "link-52f8f5f5-775f-416f-bb9b-32b2b2262e32",
+      "from": "button-6226706e-df1d-49c0-93c9-71ca3bf8642e",
+      "output": "on",
+      "to": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "input": "request"
+    },
+    {
+      "id": "link-4730923a-243d-445e-8e50-a1022959bf04",
+      "from": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "output": "deployed",
+      "to": "servo-16cd14e9-06be-4ae3-a467-9871f97035a8",
+      "input": "extend"
+    },
+    {
+      "id": "link-898cba78-2bb8-4c1b-853f-418f988fd8fb",
+      "from": "rover-0db7efd3-fa29-4028-b842-1a87c22c9f33",
+      "output": "deployed",
+      "to": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "input": "deployed"
+    },
+    {
+      "id": "link-27024821-34a2-4765-8c2b-f36b9b783fc1",
+      "from": "roverMotion-b4f0cb74-91c1-4df6-be65-127504417534",
+      "output": "parked",
+      "to": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "input": "parked"
+    },
+    {
+      "id": "link-571d263f-5163-41cc-8966-87d2f7ab03ac",
+      "from": "roverMotion-b4f0cb74-91c1-4df6-be65-127504417534",
+      "output": "outside",
+      "to": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "input": "outside"
+    },
+    {
+      "id": "link-d3d89129-eb08-4139-be93-56bf5b366696",
+      "from": "button-03e56b68-3c93-45bc-a590-c28d56d94e4e",
+      "output": "on",
+      "to": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "input": "entry"
+    },
+    {
+      "id": "link-640827f0-7ccd-415f-8634-e7ff43b3d889",
+      "from": "switch-44b4e246-77ba-48ca-a6f9-de02a69f2b75",
+      "output": "on",
+      "to": "roverAccess-81fa3580-fb2e-40e4-a7d0-e382ce65c027",
+      "input": "lower"
+    },
+    {
+      "id": "link-d68d3ba5-6c63-46ba-8308-94a3280f76bd",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "switch-a72296ab-8291-4b87-99b2-92bc7845631c",
+      "input": "power"
+    },
+    {
+      "id": "link-05655dd1-b8a4-4e61-b6cc-12db057a7711",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "light-8a624315-301f-4d63-891c-75ccd554eadc",
+      "input": "power"
+    },
+    {
+      "id": "link-ba1164e5-f2d2-45c9-affb-1a8fefd8ac88",
+      "from": "switch-a72296ab-8291-4b87-99b2-92bc7845631c",
+      "output": "on",
+      "to": "light-8a624315-301f-4d63-891c-75ccd554eadc",
+      "input": "enable"
+    },
+    {
+      "id": "link-2a86a4ac-dfdf-4223-97dd-87bd9096cc96",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "switch-0d8155fa-d067-4b94-bf67-6e9333a8889c",
+      "input": "power"
+    },
+    {
+      "id": "link-1ecf2d5b-d1db-41b3-be21-3fccae06b210",
+      "from": "power-5cdb0dc8-e11d-43d2-a664-609da4973c89",
+      "output": "power",
+      "to": "light-58e6eb36-f5be-4a98-82ed-568ce1252daf",
+      "input": "power"
+    },
+    {
+      "id": "link-2c3ccef3-8bf8-4744-af10-cad690b3a4df",
+      "from": "switch-0d8155fa-d067-4b94-bf67-6e9333a8889c",
+      "output": "on",
+      "to": "light-58e6eb36-f5be-4a98-82ed-568ce1252daf",
+      "input": "enable"
+    }
+  ],
+  "transforms": {
+    "interior:srv-bay-lift": {
+      "position": [
+        1,
+        0,
+        0.095
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-lift-left-wheel-guide": {
+      "position": [
+        1,
+        -0.97,
+        0.225
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-lift-right-wheel-guide": {
+      "position": [
+        1,
+        0.97,
+        0.225
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-lift-approach-lip": {
+      "position": [
+        2.75,
+        0,
+        0.135
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover": {
+      "position": [
+        1,
+        0,
+        0.68
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-jet-canopy": {
+      "position": [
+        0.4266,
+        0,
+        2.0042
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-exterior-boarding-handle": {
+      "position": [
+        1.0658,
+        -0.5452,
+        1.3744
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-rear-port-rover-tire": {
+      "position": [
+        -0.0998,
+        -0.7802,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-rear-port-suspension-arm": {
+      "position": [
+        -0.0998,
+        -0.7614,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-rear-starboard-rover-tire": {
+      "position": [
+        -0.0998,
+        0.7802,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-rear-starboard-suspension-arm": {
+      "position": [
+        -0.0998,
+        0.7614,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-middle-port-rover-tire": {
+      "position": [
+        0.8825,
+        -0.7802,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-middle-port-suspension-arm": {
+      "position": [
+        0.8825,
+        -0.7614,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-middle-starboard-rover-tire": {
+      "position": [
+        0.8825,
+        0.7802,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-middle-starboard-suspension-arm": {
+      "position": [
+        0.8825,
+        0.7614,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-front-port-rover-tire": {
+      "position": [
+        2.0434,
+        -0.7802,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-front-port-suspension-arm": {
+      "position": [
+        2.0434,
+        -0.7614,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-front-starboard-rover-tire": {
+      "position": [
+        2.0434,
+        0.7802,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-rover-front-starboard-suspension-arm": {
+      "position": [
+        2.0434,
+        0.7614,
+        0.4908
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-console": {
+      "position": [
+        2.74,
+        1.16,
+        1.22
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-console-bay-status": {
+      "position": [
+        2.896,
+        1.16,
+        1.34
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-console-release-button": {
+      "position": [
+        2.904,
+        1.03,
+        1.124
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:srv-bay-console-lift-button": {
+      "position": [
+        2.904,
+        1.28,
+        1.124
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    },
+    "interior:passenger-pod": {
+      "position": [
+        -0.0998,
+        0,
+        1.4543
+      ],
+      "rotation": [
+        0,
+        0,
+        0
+      ],
+      "scale": [
+        1,
+        1,
+        1
+      ]
+    }
+  },
+  "surfaces": {},
+  "components": {
+    "srv-bay-rover": [
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-jet-canopy"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-exterior-boarding-handle"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-rear-port-rover-tire"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-rear-port-suspension-arm"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-rear-starboard-rover-tire"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-rear-starboard-suspension-arm"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-middle-port-rover-tire"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-middle-port-suspension-arm"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-middle-starboard-rover-tire"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-middle-starboard-suspension-arm"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-front-port-rover-tire"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-front-port-suspension-arm"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-front-starboard-rover-tire"
+      },
+      {
+        "kind": "interior",
+        "id": "srv-bay-rover-front-starboard-suspension-arm"
+      },
+      {
+        "kind": "interior",
+        "id": "passenger-pod"
+      },
+      {
+        "kind": "interactions",
+        "id": "use-exterior-boarding-handle"
+      }
+    ]
+  },
+  "drives": []
+}

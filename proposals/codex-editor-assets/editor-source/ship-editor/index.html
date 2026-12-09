@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Asset Editor · Space Wanderer</title>
+<link rel="stylesheet" href="./styles.css">
+<script type="module" src="./editor.js"></script>
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="mark" aria-hidden="true">◇</span><div><small>SPACE WANDERER</small><strong>Asset Editor</strong></div></div>
+  <input id="project-name" aria-label="Asset name" maxlength="90">
+  <div class="file-actions">
+    <button id="new">New</button>
+    <select id="samples" aria-label="Open a proposal">
+      <option value="">Asset catalog…</option>
+    </select>
+    <button id="preview-link" disabled title="Copy a link to this catalog proposal">Copy preview link</button>
+    <button id="import">Import</button><input id="import-files" type="file" accept=".json,application/json" multiple hidden>
+    <button id="save">Save locally</button>
+    <button id="export" class="primary">Export asset</button>
+  </div>
+</header>
+<main>
+  <aside class="sidebar left" aria-label="Asset parts">
+    <div class="tabs" id="left-tabs"><button data-left="scene">Scene</button><button data-left="library">Library</button></div>
+    <div id="left-content" class="scroll"></div>
+  </aside>
+  <section class="workbench" aria-label="Asset viewport">
+    <div class="viewbar">
+      <div class="tools" id="view-mode"><button data-mode="orbit" title="Orbit around the asset">Orbit</button><button data-mode="deck" title="Look down on the deck">Deck</button></div>
+      <div class="tools"><button id="cutaway">Cutaway</button><button id="grid">Grid</button><button id="wires">Wires</button></div>
+      <div class="tools history"><button id="fit">Fit</button><button id="undo" title="Undo (Ctrl+Z)">↶</button><button id="redo" title="Redo (Ctrl+Shift+Z)">↷</button></div>
+    </div>
+    <div class="stage"><canvas id="viewport" aria-label="Interactive asset model" tabindex="0"></canvas><div class="axes" aria-hidden="true"><span>X Fore</span><span>Y Starboard</span><span>Z Up</span></div></div>
+    <div class="view-status"><span id="status" role="status" aria-live="polite">Loading asset…</span><span id="selection-status"></span></div>
+  </section>
+  <aside class="sidebar right" aria-label="Asset inspector">
+    <div class="tabs" id="right-tabs"><button data-right="placement">Placement</button><button data-right="surface">Surface</button><button data-right="wiring">Wiring</button></div>
+    <div id="right-content" class="scroll"></div>
+  </aside>
+</main>
+<dialog id="dialog">
+  <form id="dialog-form">
+    <h2 id="dialog-title"></h2><div id="dialog-content"></div>
+    <p id="dialog-error" role="alert"></p>
+    <div class="dialog-actions"><button type="button" id="cancel-dialog">Cancel</button><button class="primary" id="confirm-dialog">Apply</button></div>
+  </form>
+</dialog>
+</body>
+</html>

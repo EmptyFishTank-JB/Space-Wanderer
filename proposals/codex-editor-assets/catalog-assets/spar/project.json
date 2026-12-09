@@ -1,0 +1,1066 @@
+{
+  "format": "space-wanderer-editor",
+  "version": 1,
+  "geometry": {
+    "schema": 1,
+    "ship": {
+      "id": "spar",
+      "name": "Spar",
+      "role": "keel runner",
+      "manufacturer": "",
+      "sizeClass": "small",
+      "units": "meters",
+      "axes": {
+        "x": "fore",
+        "y": "starboard",
+        "z": "up"
+      }
+    },
+    "exterior": [],
+    "interior": [
+      {
+        "id": "reactor",
+        "name": "reactor",
+        "room": "heart",
+        "box": [
+          -13.1,
+          -0.49999999999999994,
+          0,
+          -11.700000000000001,
+          0.8999999999999999,
+          2.1
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "scoop_valve",
+        "name": "scoop valve",
+        "room": "heart",
+        "box": [
+          -12.399999999999999,
+          1.4500000000000002,
+          1.1,
+          -12,
+          1.75,
+          1.6
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "heat_dump",
+        "name": "heat dump",
+        "room": "heart",
+        "box": [
+          -13.65,
+          -1.65,
+          1.2,
+          -13.15,
+          -1.35,
+          1.6
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "drive_handle",
+        "name": "drive handle",
+        "room": "heart",
+        "box": [
+          -14.55,
+          -0.25,
+          1.3,
+          -14.25,
+          0.25,
+          1.7000000000000002
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "watch_seat",
+        "name": "watch seat",
+        "room": "heart",
+        "box": [
+          -11.45,
+          -1.95,
+          0,
+          -10.95,
+          -1.45,
+          0.9
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "stern_screen",
+        "name": "stern screen",
+        "room": "heart",
+        "box": [
+          -9.625,
+          0.5249999999999999,
+          1.5,
+          -9.575,
+          0.875,
+          1.75
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "fab",
+        "name": "fab",
+        "room": "belly",
+        "box": [
+          -6.8,
+          2.3000000000000003,
+          1,
+          -5.6000000000000005,
+          2.9,
+          2.4
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "suit",
+        "name": "suit",
+        "room": "mouth",
+        "box": [
+          -7.6000000000000005,
+          -4.6000000000000005,
+          1.2,
+          -7.2,
+          -3.8000000000000003,
+          2.8
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "cycle",
+        "name": "cycle",
+        "room": "mouth",
+        "box": [
+          -6.8500000000000005,
+          -4.199999999999999,
+          1.3,
+          -6.55,
+          -3.9999999999999996,
+          1.7000000000000002
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "keel_cabinet",
+        "name": "keel cabinet",
+        "room": "keel",
+        "box": [
+          3,
+          0.725,
+          1.1,
+          3.4000000000000004,
+          0.975,
+          1.9000000000000001
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "bunk",
+        "name": "bunk",
+        "room": "pocket",
+        "box": [
+          1.2000000000000002,
+          -2.9,
+          0.5,
+          3.2,
+          -2.1,
+          1
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "desk",
+        "name": "desk",
+        "room": "pocket",
+        "box": [
+          3.3000000000000003,
+          -2.4000000000000004,
+          0.9,
+          3.9,
+          -2,
+          0.98
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "wet",
+        "name": "wet",
+        "room": "pocket",
+        "box": [
+          3.65,
+          -2.1,
+          0,
+          4.35,
+          -1.2999999999999998,
+          2
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "locker",
+        "name": "locker",
+        "room": "pocket",
+        "box": [
+          0.7999999999999999,
+          -2.85,
+          0.2,
+          1.6,
+          -2.35,
+          0.6000000000000001
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "pantry_a",
+        "name": "pantry a",
+        "room": "kettle",
+        "box": [
+          1,
+          2.3,
+          1.2,
+          1.4,
+          2.7,
+          1.6
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "pantry_b",
+        "name": "pantry b",
+        "room": "kettle",
+        "box": [
+          1.5,
+          2.3,
+          1.2,
+          1.9,
+          2.7,
+          1.6
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "plate",
+        "name": "plate",
+        "room": "kettle",
+        "box": [
+          2.1999999999999997,
+          2.1999999999999997,
+          0.95,
+          2.6,
+          2.6,
+          1.03
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "spout",
+        "name": "spout",
+        "room": "kettle",
+        "box": [
+          2.8249999999999997,
+          2.525,
+          1.3,
+          2.975,
+          2.6750000000000003,
+          1.6
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "table",
+        "name": "table",
+        "room": "kettle",
+        "box": [
+          1.2000000000000002,
+          1.25,
+          0.75,
+          2,
+          1.75,
+          0.8
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "avionics",
+        "name": "avionics",
+        "room": "throat",
+        "box": [
+          6.199999999999999,
+          0.9750000000000001,
+          1.3,
+          7,
+          1.125,
+          1.9
+        ],
+        "material": "steel"
+      },
+      {
+        "id": "hooks",
+        "name": "hooks",
+        "room": "throat",
+        "box": [
+          6.2,
+          -1.1,
+          1.5,
+          6.6000000000000005,
+          -1,
+          1.7
+        ],
+        "material": "steel"
+      }
+    ],
+    "rooms": [
+      {
+        "id": "heart",
+        "name": "Heart",
+        "outline": [
+          [
+            -15.2,
+            -2.4
+          ],
+          [
+            -9.4,
+            -2.4
+          ],
+          [
+            -9.4,
+            2.4
+          ],
+          [
+            -15.2,
+            2.4
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.5,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "belly",
+        "name": "Belly",
+        "outline": [
+          [
+            -9.4,
+            -3.2
+          ],
+          [
+            -2.2,
+            -3.2
+          ],
+          [
+            -2.2,
+            3.2
+          ],
+          [
+            -9.4,
+            3.2
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.6,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "mouth",
+        "name": "Mouth",
+        "outline": [
+          [
+            -8,
+            -5
+          ],
+          [
+            -5.4,
+            -5
+          ],
+          [
+            -5.4,
+            -3.2
+          ],
+          [
+            -8,
+            -3.2
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.2,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "keel",
+        "name": "Keel",
+        "outline": [
+          [
+            -2.2,
+            -1.05
+          ],
+          [
+            5.6,
+            -1.05
+          ],
+          [
+            5.6,
+            1.05
+          ],
+          [
+            -2.2,
+            1.05
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.15,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "pocket",
+        "name": "Pocket",
+        "outline": [
+          [
+            0.2,
+            -3.15
+          ],
+          [
+            4.4,
+            -3.15
+          ],
+          [
+            4.4,
+            -1.05
+          ],
+          [
+            0.2,
+            -1.05
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.05,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "kettle",
+        "name": "Kettle",
+        "outline": [
+          [
+            0,
+            1.05
+          ],
+          [
+            3.5,
+            1.05
+          ],
+          [
+            3.5,
+            3.05
+          ],
+          [
+            0,
+            3.05
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.05,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "throat",
+        "name": "Throat",
+        "outline": [
+          [
+            5.6,
+            -1.25
+          ],
+          [
+            8,
+            -1.25
+          ],
+          [
+            8,
+            1.25
+          ],
+          [
+            5.6,
+            1.25
+          ]
+        ],
+        "floor": 0,
+        "ceiling": 2.2,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      },
+      {
+        "id": "cup",
+        "name": "Cup",
+        "outline": [
+          [
+            8,
+            -1.55
+          ],
+          [
+            13.8,
+            -1.55
+          ],
+          [
+            13.8,
+            1.55
+          ],
+          [
+            8,
+            1.55
+          ]
+        ],
+        "floor": 0.45,
+        "ceiling": 2.35,
+        "floorMaterial": "deck",
+        "wallMaterial": "bulkhead",
+        "ceilingMaterial": "graphite"
+      }
+    ],
+    "portals": [
+      {
+        "id": "heart_door",
+        "a": "heart",
+        "b": "belly",
+        "segment": [
+          [
+            -9.4,
+            -0.45
+          ],
+          [
+            -9.4,
+            0.45
+          ]
+        ],
+        "height": 1.9,
+        "label": "heart door",
+        "door": true
+      },
+      {
+        "id": "belly_arch",
+        "a": "belly",
+        "b": "keel",
+        "segment": [
+          [
+            -2.2,
+            -0.8
+          ],
+          [
+            -2.2,
+            0.8
+          ]
+        ],
+        "height": 2,
+        "label": "belly arch",
+        "door": false
+      },
+      {
+        "id": "keel_arch",
+        "a": "keel",
+        "b": "throat",
+        "segment": [
+          [
+            5.6,
+            -0.8
+          ],
+          [
+            5.6,
+            0.8
+          ]
+        ],
+        "height": 2,
+        "label": "keel arch",
+        "door": false
+      },
+      {
+        "id": "cup_step",
+        "a": "throat",
+        "b": "cup",
+        "segment": [
+          [
+            8,
+            -0.6
+          ],
+          [
+            8,
+            0.6
+          ]
+        ],
+        "height": 1.8,
+        "label": "cup step",
+        "door": false
+      },
+      {
+        "id": "pocket_mouth",
+        "a": "keel",
+        "b": "pocket",
+        "segment": [
+          [
+            0.6,
+            -1.05
+          ],
+          [
+            3.6,
+            -1.05
+          ]
+        ],
+        "height": 2,
+        "label": "pocket mouth",
+        "door": false
+      },
+      {
+        "id": "kettle_mouth",
+        "a": "keel",
+        "b": "kettle",
+        "segment": [
+          [
+            0.4,
+            1.05
+          ],
+          [
+            3,
+            1.05
+          ]
+        ],
+        "height": 2,
+        "label": "kettle mouth",
+        "door": false
+      },
+      {
+        "id": "mouth_inner",
+        "a": "belly",
+        "b": "mouth",
+        "segment": [
+          [
+            -7.1000000000000005,
+            -3.2
+          ],
+          [
+            -6.3,
+            -3.2
+          ]
+        ],
+        "height": 1.9,
+        "label": "mouth inner",
+        "door": true
+      },
+      {
+        "id": "mouth_outer",
+        "a": "mouth",
+        "b": null,
+        "segment": [
+          [
+            -7.1000000000000005,
+            -5
+          ],
+          [
+            -6.3,
+            -5
+          ]
+        ],
+        "height": 1.9,
+        "label": "mouth outer",
+        "door": true,
+        "seal": "outer"
+      }
+    ],
+    "windows": [],
+    "interactions": [],
+    "ladders": [],
+    "landmarks": {
+      "mounts": []
+    },
+    "spawn": null,
+    "preview": {
+      "interiorOnly": true
+    },
+    "assetType": "ship"
+  },
+  "materials": {
+    "graphite": {
+      "label": "Graphite pressure plate",
+      "palette": {
+        ".": "#364049",
+        "-": "#222a32",
+        "+": "#485763",
+        "x": "#859298"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.4
+    },
+    "enamel": {
+      "label": "Cream hull enamel",
+      "palette": {
+        ".": "#bcb5a0",
+        "-": "#777260",
+        "+": "#d8d0b5",
+        "x": "#595f61"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.5
+    },
+    "teal": {
+      "label": "Petrol-blue service cladding",
+      "palette": {
+        ".": "#346068",
+        "-": "#253940",
+        "+": "#538286",
+        "x": "#83aaa4"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.2
+    },
+    "bulkhead": {
+      "label": "Pressure cabin cassette",
+      "palette": {
+        ".": "#93968d",
+        "-": "#5e6868",
+        "+": "#bec2b1",
+        "x": "#4a5d61"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1.2
+    },
+    "steel": {
+      "label": "Brushed steel fittings",
+      "palette": {
+        ".": "#747f83",
+        "-": "#3f4d57",
+        "+": "#9eacac",
+        "x": "#53616a"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 1
+    },
+    "orange": {
+      "label": "Amber latch enamel",
+      "palette": {
+        ".": "#b77342",
+        "-": "#6d4935",
+        "+": "#dc9e67",
+        "x": "#674336"
+      },
+      "tile": [
+        "--------",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "+......+",
+        "+.x..x.+",
+        "+......+",
+        "++++++++"
+      ],
+      "tileMeters": 0.65
+    },
+    "deck": {
+      "label": "Pressed deck tread",
+      "palette": {
+        ".": "#424f50",
+        "x": "#586763",
+        "-": "#2f3c3d"
+      },
+      "tile": [
+        "........",
+        ".xx..x..",
+        ".--..x..",
+        ".....-..",
+        "........",
+        ".x..xx..",
+        ".x..--..",
+        ".-......"
+      ],
+      "tileMeters": 0.65
+    },
+    "rubber": {
+      "label": "Fluted pressure seal",
+      "palette": {
+        ".": "#2e383d",
+        "+": "#485354",
+        "-": "#192429"
+      },
+      "tile": [
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+",
+        ".+-.+-.+"
+      ],
+      "tileMeters": 0.36
+    },
+    "stencil": {
+      "label": "Angled hazard marking",
+      "palette": {
+        ".": "#334046",
+        "x": "#c68952"
+      },
+      "tile": [
+        "xxxx....",
+        ".xxxx...",
+        "..xxxx..",
+        "...xxxx.",
+        "....xxxx",
+        "x....xxx",
+        "xx....xx",
+        "xxx....x"
+      ],
+      "tileMeters": 0.6
+    },
+    "cable": {
+      "label": "Shielded signal and power loom",
+      "palette": {
+        ".": "#243038",
+        "+": "#57928b",
+        "x": "#bf8758",
+        "-": "#485c61"
+      },
+      "tile": [
+        "........",
+        "++++-+++",
+        "....-...",
+        "xxxx-xxx",
+        "....-...",
+        "++++-+++",
+        "....-...",
+        "........"
+      ],
+      "tileMeters": 0.42
+    },
+    "copper": {
+      "label": "Copper coolant line",
+      "palette": {
+        ".": "#986846",
+        "-": "#5a3b2d",
+        "+": "#c89962",
+        "x": "#7a8175"
+      },
+      "tile": [
+        "---xx---",
+        "+++xx+++",
+        "...xx...",
+        "...xx...",
+        "...xx...",
+        "...xx...",
+        "---xx---",
+        "---xx---"
+      ],
+      "tileMeters": 0.56
+    },
+    "vent": {
+      "label": "Dark return grille",
+      "palette": {
+        ".": "#435153",
+        "-": "#212f33",
+        "+": "#6b7671"
+      },
+      "tile": [
+        "........",
+        ".++++++.",
+        ".------.",
+        "........",
+        ".++++++.",
+        ".------.",
+        "........",
+        "........"
+      ],
+      "tileMeters": 0.8
+    },
+    "cyan": {
+      "label": "Cyan status display",
+      "palette": {
+        ".": "#142830",
+        "+": "#72c6c3",
+        "-": "#305866"
+      },
+      "tile": [
+        "........",
+        ".+...+..",
+        ".--..+..",
+        ".-...+..",
+        ".-+..+..",
+        ".-..++..",
+        ".-----..",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.78
+    },
+    "amber": {
+      "label": "Amber status display",
+      "palette": {
+        ".": "#2b2720",
+        "+": "#ebbc7b",
+        "-": "#6e553c"
+      },
+      "tile": [
+        "........",
+        ".+...+..",
+        ".--..+..",
+        ".-...+..",
+        ".-+..+..",
+        ".-..++..",
+        ".-----..",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.82
+    },
+    "light": {
+      "label": "Warm utility diffuser",
+      "palette": {
+        ".": "#5d5a4f",
+        "+": "#f1e5bc",
+        "-": "#bcb596"
+      },
+      "tile": [
+        "........",
+        ".------+",
+        ".+++++++",
+        ".+++++++",
+        ".+++++++",
+        ".+++++++",
+        ".------+",
+        "........"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.94
+    },
+    "glass": {
+      "label": "Smoked canopy laminate",
+      "palette": {
+        ".": "#325669",
+        "+": "#648690",
+        "-": "#496b79"
+      },
+      "tile": [
+        "--------",
+        "........",
+        ".....+..",
+        "....+...",
+        "...+....",
+        "..+.....",
+        "........",
+        "--------"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "alpha": 0.22
+    },
+    "exit_marker": {
+      "label": "Illuminated exit direction sign",
+      "palette": {
+        ".": "#192c29",
+        "+": "#b7d5aa",
+        "-": "#3e6351"
+      },
+      "tile": [
+        "--------------------------------",
+        "....+++.+.+.+++.+++......+......",
+        "....+...+.+..+...+........+.....",
+        "....++...+...+...+....++++++....",
+        "....+...+.+..+...+........+.....",
+        "....+++.+.+.+++..+.......+......",
+        "................................",
+        "--------------------------------"
+      ],
+      "tileMeters": 0.8,
+      "projection": "fit",
+      "emissive": 0.85
+    },
+    "shutter_rib": {
+      "label": "Petrol pressure shutter slats",
+      "palette": {
+        ".": "#3c5257",
+        "-": "#203238",
+        "+": "#587173"
+      },
+      "tile": [
+        "--------",
+        "++++++++",
+        "........",
+        "........",
+        "--------",
+        "++++++++",
+        "........",
+        "........"
+      ],
+      "tileMeters": 0.5
+    }
+  },
+  "actions": {
+    "format": "space-wanderer-actions",
+    "version": 1,
+    "state": {},
+    "actions": {}
+  },
+  "nodes": [],
+  "links": [],
+  "transforms": {},
+  "surfaces": {},
+  "drives": [],
+  "components": {}
+}
