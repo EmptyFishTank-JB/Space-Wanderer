@@ -18,7 +18,7 @@ test("a new design: versioned, in the ship's frame, empty, with a finish to pain
   assert.equal(d.format, D.DESIGN_FORMAT);
   assert.equal(d.schema, 1);
   assert.equal(d.id, 'cutter_mk_2');
-  assert.deepEqual(d.axes, { x: 'fore', y: 'starboard', z: 'up' });
+  assert.deepEqual(d.axes, { x: 'east, fore', y: 'north, port', z: 'up' }); // (edited: the design's frame is right-handed now)
   assert.deepEqual([d.objects, d.prefabs, d.joins], [[], [], []]);
   assert.deepEqual(validateFinish(d.finishes.steel), []);
 });

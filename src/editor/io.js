@@ -2,7 +2,7 @@
 // (and brought up to date when an older schema needs it). Export writes a design the way the game's ship proposals
 // are written (proposals/<id>/geometry.json and materials.json, as tools/ship-import.mjs reads them): every face of
 // every part (prefab instances opened, rest pose) as an exterior polygon in the ship's frame (meters, +X fore, +Y
-// starboard, +Z up), wound outward, split into convex pieces where it isn't convex (the game draws convex polygons),
+// starboard, +Z up: the design's own frame, +Y north to port, with Y turned over: toShip), wound outward, split into convex pieces where it isn't convex (the game draws convex polygons),
 // with the finishes the faces use; and beside them what the proposal format has no place for yet: each part's
 // solidity and mass, and the axes. Pure: no DOM.
 import { m4Point, m4Dir, norm, tidy } from './vec.js';
@@ -31,7 +31,7 @@ export function loadDesign(text) {
   const warnings = [];
   d.name = d.name || 'Untitled design';
   d.id = d.id || slug(d.name);
-  d.axes = d.axes || { x: 'fore', y: 'starboard', z: 'up' };
+  d.axes = d.axes || { x: 'east, fore', y: 'north, port', z: 'up' };
   d.units = d.units || 'meters';
   d.objects = d.objects || [];
   d.joins = d.joins || [];
@@ -109,6 +109,8 @@ const r5 = (v) => tidy(v, 1e5);
  * face ids) and `axes`, in the ship's frame. `meta` fills the ship's own fields (role, manufacturer, sizeClass,
  * design, revision).
  */
+/** A point or a direction from the design's frame (+Y north, to port) to the game ship's (+Y starboard). */
+const toShip = (v) => [v[0], -v[1], v[2]];
 export function exportProposal(design, meta = {}) {
   const id = slug(meta.id || design.id || design.name), warnings = [];
   const exterior = [], partsOut = [], used = new Set(), taken = new Set(), axes = [];
@@ -116,9 +118,11 @@ export function exportProposal(design, meta = {}) {
     let base = slug(p.name);
     if (taken.has(base)) base = `${base}_${slug(p.path)}`;
     taken.add(base);
-    const vs = p.mesh.vertices.map((v) => m4Point(p.matrix, v).map(r5)), ids = [];
+    const vs = p.mesh.vertices.map((v) => toShip(m4Point(p.matrix, v)).map(r5)), ids = [];
     p.mesh.faces.forEach((f, i) => {
-      const loop = p.mirrored ? [...f.loop].reverse() : f.loop, pieces = convexPieces(vs, loop), material = f.finish || 'steel';
+      // (turning Y over mirrors every face, so each loop is turned round to stay wound outward: back again for a part
+      // that was mirrored already)
+      const loop = p.mirrored ? f.loop : [...f.loop].reverse(), pieces = convexPieces(vs, loop), material = f.finish || 'steel';
       used.add(material);
       pieces.forEach((piece, k) => {
         const fid = pieces.length > 1 ? `${base}_${i}_${k}` : `${base}_${i}`;
@@ -130,7 +134,8 @@ export function exportProposal(design, meta = {}) {
   }
   // the axes, wherever they are (on parts, groups or inside instances), in the ship's frame
   for (const e of everyObject(design)) for (const a of e.object.axes || []) {
-    axes.push({ object: e.path, name: a.name, origin: m4Point(e.matrix, a.origin).map(r5), direction: norm(m4Dir(e.matrix, a.direction)).map(r5), min: a.min, max: a.max, speed: a.speed });
+    // (the direction turned round as well, so the same angles turn the same way once Y is turned over)
+    axes.push({ object: e.path, name: a.name, origin: toShip(m4Point(e.matrix, a.origin)).map(r5), direction: toShip(norm(m4Dir(e.matrix, a.direction))).map((c) => r5(-c)), min: a.min, max: a.max, speed: a.speed });
   }
   const materials = {};
   for (const k of used) {

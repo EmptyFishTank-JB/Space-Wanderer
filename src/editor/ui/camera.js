@@ -1,8 +1,9 @@
 // The editor's views: a perspective camera orbiting a point, and three fixed views (top, front, side) drawn as near
 // to flat as the game's own rasterizer allows (the eye far off, the focal length long to match), so one projection
 // serves every view, its picking and its gizmos. A view's basis follows the game's rasterizer (src/walk/raster.js):
-// f ahead, r to the picture's right, u up it, u = f × r. Seen that way the ship's frame (+X fore, +Y starboard, +Z
-// up) looks as it does in the game: from astern, starboard is on the right. Sizes on screen are in the picture's own
+// f ahead, r to the picture's right, u up it, u = r × f: the design's frame is right-handed, as a CAD program's (+X
+// east, which is fore; +Y north, to port; +Z up), so seen from above east is to the right and north up, and from
+// astern starboard is on the right. Sizes on screen are in the picture's own
 // pixels for a picture `h` tall; the focal length is the game's (its 1.25 rad across 320 pixels, so 180 tall), scaled
 // to the height. Pure: no DOM.
 import { add, sub, scale, dot, cross, norm, len } from '../vec.js';
@@ -16,11 +17,11 @@ export const FLAT_EYE = 4000;
 
 export const VIEW_KINDS = ['persp', 'top', 'front', 'side'];
 export const VIEW_NAMES = { persp: 'Perspective', top: 'Top', front: 'Front', side: 'Side' };
-/** The flat views' fixed bases (u = f × r): top fore to the right, front seen from ahead, side seen from starboard. */
+/** The flat views' fixed bases (u = r × f): top with east to the right and north up, front seen from ahead, side seen from starboard (the south). */
 export const FLAT = {
-  top: { f: [0, 0, -1], r: [1, 0, 0], u: [0, -1, 0] },
-  front: { f: [-1, 0, 0], r: [0, -1, 0], u: [0, 0, 1] },
-  side: { f: [0, -1, 0], r: [1, 0, 0], u: [0, 0, 1] },
+  top: { f: [0, 0, -1], r: [1, 0, 0], u: [0, 1, 0] },
+  front: { f: [-1, 0, 0], r: [0, 1, 0], u: [0, 0, 1] },
+  side: { f: [0, 1, 0], r: [1, 0, 0], u: [0, 0, 1] },
 };
 /** Which world axis a flat view looks along (its grid lies across it). */
 export const FLAT_NORMAL = { top: 2, front: 0, side: 1 };
@@ -43,10 +44,10 @@ export function basis(cam, h) {
   if (cam.kind === 'persp') {
     const cp = Math.cos(cam.pitch), back = [cp * Math.cos(cam.yaw), cp * Math.sin(cam.yaw), Math.sin(cam.pitch)];
     const eye = add(cam.target, scale(back, cam.dist)), f = scale(back, -1);
-    let r = [-f[1], f[0], 0];
+    let r = [f[1], -f[0], 0];
     const rl = Math.hypot(r[0], r[1]);
     r = rl > 1e-9 ? [r[0] / rl, r[1] / rl, 0] : [0, 1, 0];
-    return { eye, f, r, u: cross(f, r), focal: focalFor(h), flat: false };
+    return { eye, f, r, u: cross(r, f), focal: focalFor(h), flat: false };
   }
   const B = FLAT[cam.kind];
   return { eye: sub(cam.target, scale(B.f, FLAT_EYE)), f: [...B.f], r: [...B.r], u: [...B.u], focal: (h / cam.span) * FLAT_EYE, flat: true, base: FLAT_EYE };
@@ -82,7 +83,7 @@ export const cameraSpace = (B) => ({ right: [...B.r], up: [...B.u] });
  */
 export function orbit(cam, dx, dy) {
   if (cam.kind !== 'persp') return;
-  cam.yaw += dx * 0.008;
+  cam.yaw -= dx * 0.008;
   cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.008));
 }
 /** Any camera slid across the view by a drag of dx, dy pixels (the point under the mouse staying under it). */

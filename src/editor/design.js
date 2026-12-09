@@ -31,7 +31,7 @@ export function createDesign({ name = 'Untitled design', id = null } = {}) {
   return {
     format: DESIGN_FORMAT, schema: DESIGN_SCHEMA,
     id: id || slug(name), name,
-    axes: { x: 'fore', y: 'starboard', z: 'up' }, units: 'meters',
+    axes: { x: 'east, fore', y: 'north, port', z: 'up' }, units: 'meters',
     objects: [], joins: [], prefabs: [],
     finishes: defaultFinishes(),
     nextId: 1,

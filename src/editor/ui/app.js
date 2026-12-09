@@ -547,7 +547,7 @@ function help() {
           ['Ctrl+S', 'Save now (drafts save themselves as you work)'], ['H, ?', 'This help'],
         ]),
         h('h3', {}, 'The frame'),
-        h('p', {}, 'Meters. +X is fore, +Y starboard, +Z up, as the game has it. Camera space: X to the view\'s right, Y up it, Z the way it looks.'))),
+        h('p', {}, 'Meters. +X is east (a ship's fore), +Y north (its port side), +Z up, as in a CAD program; Export for the game turns Y over to the game's (+Y starboard). Camera space: X to the view\'s right, Y up it, Z the way it looks.'))),
   ], [{ label: 'Close' }], { wide: true });
 }
 

@@ -8,7 +8,7 @@ import { h, clear, num, parseNum } from './dom.js';
 import { mountTextures } from './texpanel.js';
 
 const TOL_NAMES = { 1: '1 m', 0.5: '0.5 m', 0.1: '0.1 m', 0.05: '5 cm', 0.01: '1 cm', 0.005: '5 mm', 0.001: '1 mm' };
-const SPACE_HINT = { world: "the world's axes (X fore, Y starboard, Z up)", object: "each object's own axes", camera: "the view's axes (X right, Y up, Z the way it looks)" };
+const SPACE_HINT = { world: "the world's axes (X east, Y north, Z up)", object: "each object's own axes", camera: "the view's axes (X right, Y up, Z the way it looks)" };
 const KIND_NAMES = { box: 'Box', wedge: 'Wedge', cylinder: 'Cylinder', cone: 'Cone', sphere: 'Sphere', plate: 'Plate', prism: 'Prism' };
 const WHOLE = new Set(['sides', 'segments', 'rings']);
 

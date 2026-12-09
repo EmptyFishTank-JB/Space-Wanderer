@@ -17,17 +17,18 @@ test("the views look as the game does: from astern starboard is on the right; th
   const cam = C.makeCamera('persp');
   cam.yaw = Math.PI; cam.pitch = 0; cam.target = [0, 0, 0]; cam.dist = 10; // the eye astern, looking fore
   const B = C.basis(cam, 180);
-  nearv(B.f, [1, 0, 0]); nearv(B.r, [0, 1, 0]); nearv(B.u, [0, 0, 1]);
+  nearv(B.f, [1, 0, 0]); nearv(B.r, [0, -1, 0]); nearv(B.u, [0, 0, 1]); // (edited: the frame's right-handed now, +Y north, so starboard's -Y)
   near(B.focal, C.GAME_FOCAL);
-  const p = C.project(B, [0, 1, 0], 320, 180);
+  const p = C.project(B, [0, -1, 0], 320, 180); // (edited: starboard's -Y now)
   assert.ok(p.x > 160, 'starboard to the right');
   for (const k of ['top', 'front', 'side']) {
     const F = C.FLAT[k];
-    nearv(E.vec.cross(F.f, F.r), F.u, 1e-12);
+    nearv(E.vec.cross(F.r, F.f), F.u, 1e-12); // (edited: u = r × f in the right-handed frame)
   }
   // seen from above with fore to the right, starboard is down the picture
-  const T = C.basis(C.makeCamera('top'), 180), q = C.project(T, [0, 1, 0], 320, 180);
+  const T = C.basis(C.makeCamera('top'), 180), q = C.project(T, [0, -1, 0], 320, 180); // (edited: starboard's -Y now)
   assert.ok(q.y > 90 && Math.abs(q.x - 160) < 1e-6);
+  const e = C.project(T, [1, 1, 0], 320, 180); assert.ok(e.x > 160 && e.y < 90, 'east to the right, north up'); // (added: the user's upper right quadrant)
 });
 
 test('a pixel’s ray passes back through the point projected there; panning keeps the point under the mouse', () => {

@@ -1988,7 +1988,9 @@ their own.
 
 The editor for ships, stations and their parts is built on a core of its own in `src/editor/`: pure modules, no
 page or DOM, all in one import (`src/editor/index.js`) for the editor's page to come. Everything is in the ship's
-frame (meters, +X fore, +Y starboard, +Z up).
+frame (meters, +X east, +Y north, +Z up: right-handed, as a CAD program's, so seen from above east is to the right and
+north up; a ship faces east, its port side north). Export for the game turns Y over to the game ships' frame (+X fore,
++Y starboard, +Z up), the faces kept wound outward and the axes turning the same way.
 
 - **Designs of parts.** A design holds objects: parts (each a mesh of flat faces, a finish on every face), groups
   holding them, and prefab instances. Each has a name, a parent, a transform (position, a quaternion for its turn,

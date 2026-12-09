@@ -144,7 +144,7 @@ test('a mirrored part exports wound outward; a concave face is split into convex
   D.addPrimitive(d, 'prism', { outline: L, height: 0.2 }, { transform: { position: [5, 0, 0] } });
   const g = exportProposal(d).geometry;
   const wedgeFaces = g.exterior.filter((e) => g.parts[0].faces.includes(e.id)), c = center(wedgeFaces.flatMap((e) => e.vertices));
-  assert.ok(c[1] < 0);
+  assert.ok(c[1] > 0); // (edited: mirrored to the design's -Y, south, which is starboard: +Y in the game's frame)
   for (const e of wedgeFaces) assert.ok(dot(faceNormal(e.vertices, loopOf(e.vertices)), sub(center(e.vertices), c)) > 0, `${e.id} outward`);
   const caps = g.exterior.filter((e) => /^prism_1_[01](_\d)?$/.test(e.id));
   assert.ok(caps.length > 2, 'the L-shaped caps split');

@@ -1,6 +1,7 @@
 // The editor's math: 3-vectors as [x, y, z], quaternions as [x, y, z, w], 4×4 matrices as 16 numbers in column
-// order (m[col * 4 + row], as WebGL takes them). A design's frame is the ship's: meters, +X forward, +Y starboard,
-// +Z up. A positive angle turns by the right-hand rule in those numbers (about +Z, +X toward +Y). Pure: no DOM.
+// order (m[col * 4 + row], as WebGL takes them). A design's frame is right-handed, as a CAD program's: meters, +X
+// east (a ship's fore), +Y north (its port side), +Z up; the export turns Y over for the game's ships (+Y
+// starboard). A positive angle turns by the right-hand rule (about +Z, east toward north). Pure: no DOM.
 
 export const DEG = Math.PI / 180;
 
