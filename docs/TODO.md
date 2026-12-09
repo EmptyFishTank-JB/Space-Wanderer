@@ -56,6 +56,10 @@ open with what's wrong).
         chamfer; duplicate, delete, group, mirror; snap points and joins; solid and mass; prefabs made, placed, edited
         (every copy following) and unlinked; undo and redo; drafts autosaved in the browser, Open, Save, Export and
         Import, Export for the game; a help overlay. *(done, untested)*
+  - [ ] Left from its review (minor): Stop after an undo or redo during Play leaves the axes at the played angle (and
+        it's saved); Export for the game names the folder and finishes after the design's first name, not its
+        current one; a fresh page shows "saving…" while nothing is being saved; the README says camera-space Z
+        points toward you (it points the way the view looks).
 - [x] **Textures in the editor:** the ship finishes are 16×16 palette tiles, so a pixel painter: add, paint, recolor,
       delete a finish, and apply it to a part or a face.
   - [x] Its core: finishes in the game's own format, pixels painted and filled, palettes edited, a finish applied to

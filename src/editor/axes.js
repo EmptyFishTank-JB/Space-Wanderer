@@ -37,12 +37,21 @@ export function removeAxis(design, objectId, axisId, { scope = null } = {}) {
   const o = getObject(design, objectId, { scope });
   o.axes = o.axes.filter((a) => a.id !== axisId);
 }
+const has = (v) => v !== null && v !== undefined;
+/**
+ * The angles an axis turns through, [least, most], or null when it has no limits (it turns round and round). With one
+ * limit only, the other end is half a turn round (±180°, as the preview's angles go), so it turns up to its limit and
+ * back.
+ */
+export function axisRange(axis) {
+  if (!has(axis.min) && !has(axis.max)) return null;
+  const lo = has(axis.min) ? axis.min : Math.min(-180, axis.max), hi = has(axis.max) ? axis.max : Math.max(180, axis.min);
+  return [lo, hi];
+}
 /** An angle held within an axis's limits. */
 export function clampAngle(axis, angle) {
-  let v = angle;
-  if (axis.min !== null && axis.min !== undefined) v = Math.max(axis.min, v);
-  if (axis.max !== null && axis.max !== undefined) v = Math.min(axis.max, v);
-  return v;
+  const r = axisRange(axis);
+  return r ? Math.min(r[1], Math.max(r[0], angle)) : angle;
 }
 /** The angle an axis is shown at (held within its limits); the angle set. */
 export function setAxisPreview(design, objectId, axisId, angle, { scope = null } = {}) {
@@ -52,17 +61,19 @@ export function setAxisPreview(design, objectId, axisId, angle, { scope = null }
 }
 /**
  * An axis's preview run on by `dt` seconds at its speed: round and round with no limits (kept within ±180°), to and fro
- * between its limits (`dirSign` says which way it's going). { angle, dirSign }.
+ * within its range otherwise (axisRange: between its limits, or between its one limit and half a turn round), turning
+ * back at each end (`dirSign` says which way it's going). { angle, dirSign }.
  */
 export function stepAxis(axis, angle, dt, dirSign = 1) {
-  const lim = axis.min !== null && axis.min !== undefined && axis.max !== null && axis.max !== undefined;
+  const r = axisRange(axis);
   let a = angle + dirSign * (axis.speed || 0) * dt, s = dirSign;
-  if (!lim) return { angle: ((((a + 180) % 360) + 360) % 360) - 180, dirSign: s };
-  for (let i = 0; i < 8 && (a > axis.max || a < axis.min); i++) {
-    if (a > axis.max) { a = 2 * axis.max - a; s = -1; }
-    if (a < axis.min) { a = 2 * axis.min - a; s = 1; }
+  if (!r) return { angle: ((((a + 180) % 360) + 360) % 360) - 180, dirSign: s };
+  const [lo, hi] = r;
+  for (let i = 0; i < 8 && (a > hi || a < lo); i++) {
+    if (a > hi) { a = 2 * hi - a; s = -1; }
+    if (a < lo) { a = 2 * lo - a; s = 1; }
   }
-  return { angle: Math.min(axis.max, Math.max(axis.min, a)), dirSign: s };
+  return { angle: clampAngle(axis, a), dirSign: s };
 }
 /** An axis's line in the scope's frame (for drawing it): { origin, direction }. */
 export function axisWorld(design, objectId, axisId, { scope = null } = {}) {

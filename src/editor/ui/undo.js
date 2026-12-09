@@ -27,17 +27,23 @@ export function createUndo(histories) {
     },
     cancel() { if (r.openName) { H.cancel(histories[r.openName]); r.openName = null; } },
     get open() { return !!r.openName; },
+    // Nothing while a drag or a stroke is open (its history can't step yet, and the steps before it are still
+    // there); a noted step is dropped only when its history has none left (the oldest gone past the limit).
     undo() {
-      while (done.length) {
-        const name = done.pop();
-        if (H.undo(histories[name])) { undone.push(name); return name; }
+      while (done.length && !r.openName) {
+        const name = done[done.length - 1], h = histories[name];
+        if (h.open) return null;
+        done.pop();
+        if (H.undo(h)) { undone.push(name); return name; }
       }
       return null;
     },
     redo() {
-      while (undone.length) {
-        const name = undone.pop();
-        if (H.redo(histories[name])) { done.push(name); return name; }
+      while (undone.length && !r.openName) {
+        const name = undone[undone.length - 1], h = histories[name];
+        if (h.open) return null;
+        undone.pop();
+        if (H.redo(h)) { done.push(name); return name; }
       }
       return null;
     },

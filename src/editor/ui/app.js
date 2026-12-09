@@ -454,8 +454,9 @@ function refreshTop() {
   s.className = store.persistent ? 'muted' : 'status-error';
   document.title = `${S.design.name} · Ship & station editor`;
 }
-function doUndo() { const n = undo.undo(); if (n) { if (n === 'design') changed(); else libChanged(); status(`Undone (${n === 'design' ? 'design' : 'texture library'}).`, 'info'); } else status('Nothing to undo.', 'info'); }
-function doRedo() { const n = undo.redo(); if (n) { if (n === 'design') changed(); else libChanged(); status(`Redone (${n === 'design' ? 'design' : 'texture library'}).`, 'info'); } else status('Nothing to redo.', 'info'); }
+const midDrag = () => { status('Let go first (a drag or a paint stroke is under way); then undo or redo.', 'info'); };
+function doUndo() { if (undo.open) return midDrag(); const n = undo.undo(); if (n) { if (n === 'design') changed(); else libChanged(); status(`Undone (${n === 'design' ? 'design' : 'texture library'}).`, 'info'); } else status('Nothing to undo.', 'info'); }
+function doRedo() { if (undo.open) return midDrag(); const n = undo.redo(); if (n) { if (n === 'design') changed(); else libChanged(); status(`Redone (${n === 'design' ? 'design' : 'texture library'}).`, 'info'); } else status('Nothing to redo.', 'info'); }
 
 // ───── the view bar ─────
 function seg(name, options, value, set, { title = {} } = {}) {
