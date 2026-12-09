@@ -626,7 +626,7 @@ function cutBar() {
   }
   out.push(decks.length > 1
     ? h('select', { 'data-k': 'vb-deck', title: "Deck view: the top view looking down into a deck's rooms, cut above its floor", onchange: (e) => { if (e.target.value !== '') deckView(Number(e.target.value)); } },
-      h('option', { value: '' }, '▤ Deck view…'), decks.map((d, i) => h('option', { value: i }, `Deck ${num(d.z, 2)} m · ${d.rooms.slice(0, 3).join(', ')}${d.rooms.length > 3 ? '…' : ''}`)))
+      h('option', { value: '' }, '▤ Deck view…'), decks.map((d, i) => h('option', { value: i, selected: c.on && c.axis === 'z' && !c.flip && Math.abs(c.at - E.proposal.deckCut(d)) < 1e-6 }, `Deck ${num(d.z, 2)} m · ${d.rooms.slice(0, 3).join(', ')}${d.rooms.length > 3 ? '…' : ''}`)))
     : h('button', { title: decks.length ? `Deck view: looking down into the rooms (${decks[0].rooms.join(', ')}), cut above the floor` : 'Deck view: looking down, cut above the floor', onclick: () => deckView(0) }, '▤ Deck view'));
   if (rooms) out.push(h('button', { 'aria-pressed': String(S.showRooms), title: "The rooms kept from the proposal, as the game builds them (they can't be edited yet; the export writes them back)", onclick: () => toggle('showRooms') }, 'Rooms'));
   return out;

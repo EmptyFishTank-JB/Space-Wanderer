@@ -1,11 +1,13 @@
 // Saving, loading and exporting. A design saves as JSON text, versioned (format and schema), and loads back checked
 // (and brought up to date when an older schema needs it). Export writes a design the way the game's ship proposals
 // are written (proposals/<id>/geometry.json and materials.json, as tools/ship-import.mjs reads them): every face of
-// every part (prefab instances opened, rest pose) as an exterior polygon in the ship's frame (meters, +X fore, +Y
-// starboard, +Z up: the design's own frame, +Y north to port, with Y turned over: toShip), wound outward, split into convex pieces where it isn't convex (the game draws convex polygons),
-// with the finishes the faces use; and beside them what the proposal format has no place for yet: each part's
-// solidity and mass, and the axes. Pure: no DOM.
-import { m4Point, m4Dir, norm, tidy } from './vec.js';
+// every part (prefab instances opened, rest pose) as a polygon in the ship's frame (meters, +X fore, +Y starboard, +Z
+// up: the design's own frame, +Y north to port, with Y turned over: toShip), wound outward, split into convex pieces
+// where it isn't convex (the game draws convex polygons), with the finishes the faces use; a design brought in from a
+// proposal (proposal.js) writes the records it came from and what it keeps of the proposal back as they were; and
+// beside them what the proposal format has no place for yet: each part's records, solidity and mass, and the axes.
+// Pure: no DOM.
+import { m4Point, m4Dir, norm } from './vec.js';
 import { DESIGN_FORMAT, DESIGN_SCHEMA, slug, defaultFinishes, totalMass } from './design.js';
 import { parts, everyObject } from './scene.js';
 import { convexPieces, validateMesh } from './mesh.js';
@@ -154,7 +156,6 @@ export function exportProposal(design, meta = {}) {
       if (Q && o.name !== Q.name && (hadName || 'name' in rec)) rec.name = o.name;
       if (Q && o.solid !== Q.solid) rec.solid = o.solid;
       if (L === 'interior' && room !== undefined && room !== null && rec.room !== room) rec.room = room;
-      if (L === 'interior' && room === undefined && !('room' in rec) && Q && Q.list !== 'interior') rec.room = null;
       return rec;
     };
     // a fitting that is still its shape: the record it was

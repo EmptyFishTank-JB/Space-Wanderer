@@ -98,7 +98,8 @@ export function mountCatalog(app) {
     if (!geo) { app.status(`No geometry among ${files.map((f) => f.name).join(', ')}: pick a proposal's geometry.json (and its materials.json).`, 'error'); return; }
     const mat = parsed.find((f) => f !== geo && f.data && /material/i.test(f.name)) || parsed.find((f) => f !== geo && f.data && E.proposal.splitMaterials(f.data));
     const kept = {};
-    for (const f of parsed) if (f !== geo && f !== mat && KEPT_FILES.includes(f.name)) kept[f.name] = f.data ?? f.text;
+    // (by the end of their names: a downloaded copy may be named "glassjack-actions.json", say)
+    for (const f of parsed) { const k = KEPT_FILES.find((n) => f.name.toLowerCase().endsWith(n)); if (k && f !== geo && f !== mat) kept[k] = f.data ?? f.text; }
     const label = geo.data.ship && geo.data.ship.name ? geo.data.ship.name : geo.name;
     const r = open(geo.text, mat ? mat.text : null, kept, label);
     if (!r.ok) app.status(`${geo.name} could not be imported: ${r.reason}`, 'error');

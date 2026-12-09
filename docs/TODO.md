@@ -69,6 +69,27 @@ open with what's wrong).
         delete; a pixel painter (pencil, fill, picker; palette colors by hex, added, removed; a tiled preview;
         tileMeters, glow, glass); applied to parts or faces and seen in the views; the library exported to a file and
         imported in another browser; the game's own finishes copied in. *(done, untested)*
+- [x] **Everything in the proposal format opens in the editor, and Codex's pack with it** (`proposals/codex-editor-assets/`:
+      fourteen models, 114 finishes, Codex's own editor for reference). *(done, untested)*
+  - [x] Import (core, `src/editor/proposal.js`): a proposal's geometry and materials as a design, turned into the
+        editor's frame (Y over, loops turned round, outward kept); the exterior gathered into named parts by its ids'
+        stems, names or editorId and by what touches, points welded; every fitting the pack uses a part (beveled and
+        plain boxes, panels with a depth, flat polygons), the interior's in a group for each room; each face's finish
+        kept and the finishes added; rooms, portals, windows, interactions, ladders, shafts, landmarks, spawn, every
+        other field, unread records, actions and wiring kept untouched and written back by the export, which writes a
+        fitting still its shape as its record. Tested on all fourteen models and the game's proposals: import, export,
+        the same records within rounding, the same finishes, the kept data back, the frame turned the right way.
+        *(done, untested)*
+  - [x] The Catalog on the page: one click opens any of the pack's models or the game's own proposals as a new design
+        (the current one kept); Import from the game picks a geometry.json and its materials.json from disk. Big ones
+        stay usable (the tree makes only the rows in sight; each part's polygons kept between redraws); a draft too big
+        for the browser's storage is said to be and the other drafts are left alone. The Latchwing, the biggest, opens
+        in about a quarter of a second and redraws in under a tenth. *(done, untested)*
+  - [x] The pack's finishes: one action adds them all to the texture library (the same one not doubled, a different
+        one of a taken name kept under a new name), to paint and apply. *(done, untested)*
+  - [x] Cutaway and deck views: the rooms drawn as the game builds them, seen from inside; a cut along any axis
+        (clipped, the hull opened, its outline drawn), picking and editing what's inside; the deck view, the top view
+        looking down into a deck's rooms. *(done, untested)*
 - [ ] **Union and cut:** parts merged into one object, the faces buried inside removed and the seams joined; one part
       cut out of another (windows, door openings, intakes).
 - [ ] **Axes:** an object's rotation axes shown in the editor and working in the game: a station turning on its axis,
@@ -77,11 +98,19 @@ open with what's wrong).
         *(done, untested; shown in the editor's page and working in the game still to come)*
   - [x] Shown in the editor's page: a ring and an arrow on the axis, its limits drawn, its turn previewed with a slider
         or played at its speed. *(done, untested; working in the game still to come)*
+  - [ ] When this stage comes, read Codex's format for the same thing first: the `drives` in
+        `proposals/codex-editor-assets/catalog-assets/*/editor-wiring.json` (the Latchwing's twin drives: pivot, hinge
+        axis, travel limits by gear, the parts that move, the exhaust) and its editor's
+        `proposals/codex-editor-assets/editor-source/ship-editor/drives.js` and `wiring.js`. The editor already keeps
+        each proposal's `editor-wiring.json` and writes it back untouched.
 - [ ] **Wiring:** switches, buttons and panels (prefabs too) wired to what they work: lights on and off, a door or the
       rear hatch opening, a thing activated; with interlocks (a hatch that won't open unless another is shut) and
       sequences (cycling the airlock: the inner hatch shut, the chamber emptied, the outer hatch opened), each step
       timed. Written as the hull controls the game already runs (`src/ships/controls.js`, as the Latchwing's), so a
-      wired ship works on board as soon as it's in.
+      wired ship works on board as soon as it's in. Read Codex's wiring format first, as the reference:
+      `proposals/codex-editor-assets/catalog-assets/*/editor-wiring.json` (nodes, links, surfaces, drives, components;
+      the rover bay's is the fullest) and its editor's `editor-source/ship-editor/wiring.js` and `drives.js`; a
+      proposal's `editor-wiring.json` is already kept by the editor and written back as it was.
 - [ ] **Parts from CAD:** import DXF meshes (3DFACE, polyface meshes, MESH), STL and OBJ (solids converted to a mesh
       in the CAD program on export, kept coarse), the units read and scaled to meters, points welded, faces turned
       outward and flat triangles merged back into faces; 2D polylines as sweep profiles; re-importing a revised part
@@ -89,7 +118,9 @@ open with what's wrong).
 - [ ] **Stairs and ramps:** floors that slope, walked smoothly (stairs drawn as steps), headroom kept, the crowds
       using them; drawn into floor plans in the editor. Ladders and lifts already work.
 - [ ] **Interiors in the editor:** floor plans per deck (rooms, floor and ceiling heights, doors, windows), fittings
-      placed from the prefab library, and a walk-through.
+      placed from the prefab library, and a walk-through. (A proposal's rooms are shown, kept and written back now,
+      the deck view looks down into them, and its fittings are parts in a group for each room; editing the rooms
+      themselves is still to come.)
 - [ ] **Test flight:** from the editor, the game opens on a sandbox with the ship as it stands (at a station or near a
       world, the career untouched), Escape back to the editor; the ship's mass, thrust, cockpit eye point, gear and
       weapon mounts set in the editor.

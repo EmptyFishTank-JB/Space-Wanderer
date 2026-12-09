@@ -50,18 +50,34 @@ function piecesOf(mesh) {
  * c (its color, unlit), n (outward; null for a part that isn't closed, so it's drawn both ways), object, path, face,
  * finish }], one per convex piece.
  */
+// each part's polygons kept from one build to the next while it is the same (its mesh, where it is, its faces' finishes
+// and what they look like), so an edit to one part of thousands makes only that part's again
+const partPolys = new WeakMap();
+const sameMatrix = (a, b) => { for (let k = 0; k < 16; k++) if (a[k] !== b[k]) return false; return true; };
 export function buildPolys(design, finishes, cache, { scope = null, posed = true } = {}) {
-  const out = [];
+  const out = [], mats = new Map();
+  // (each finish looked up once a build)
+  const matOf = (id) => { let m = mats.get(id); if (m === undefined) { m = cache.get(finishes, id); mats.set(id, m); } return m; };
   for (const p of parts(design, { scope, posed })) {
-    const vs = p.mesh.vertices.map((v) => m4Point(p.matrix, v)), closed = closedOf(p.mesh), pcs = piecesOf(p.mesh);
+    let byPath = partPolys.get(p.mesh);
+    if (!byPath) partPolys.set(p.mesh, (byPath = new Map()));
+    const was = byPath.get(p.path);
+    if (was && was.object === p.object && was.id === p.id && sameMatrix(was.matrix, p.matrix) && p.mesh.faces.every((f, i) => f.finish === was.finishes[i]) && was.mats.every(([id, m]) => matOf(id) === m)) {
+      for (const q of was.polys) out.push(q);
+      continue;
+    }
+    const vs = p.mesh.vertices.map((v) => m4Point(p.matrix, v)), closed = closedOf(p.mesh), pcs = piecesOf(p.mesh), polys = [];
     p.mesh.faces.forEach((f, i) => {
-      const mat = cache.get(finishes, f.finish), kind = mat.glass ? 'glass' : mat.glow > 0.5 ? 'lamp' : 'ext';
+      const mat = matOf(f.finish), kind = mat.glass ? 'glass' : mat.glow > 0.5 ? 'lamp' : 'ext';
       const loop = p.mirrored ? [...f.loop].reverse() : f.loop, n = faceNormal(vs, loop), sh = faceShade(n);
       for (const piece of pcs[i]) {
         const idx = p.mirrored ? [...piece].reverse() : piece, pts = idx.map((k) => vs[k]);
-        out.push({ pts, uv: kind === 'ext' ? uvsOf({ pts }, mat) : null, tex: mat.tex, sh, kind, c: mat.avg, n: closed ? n : null, ln: n, object: p.object, path: p.path, id: p.id, face: i, finish: f.finish });
+        polys.push({ pts, uv: kind === 'ext' ? uvsOf({ pts }, mat) : null, tex: mat.tex, sh, kind, c: mat.avg, n: closed ? n : null, ln: n, object: p.object, path: p.path, id: p.id, face: i, finish: f.finish });
       }
     });
+    const used = [...new Set(p.mesh.faces.map((f) => f.finish))].map((id) => [id, matOf(id)]);
+    byPath.set(p.path, { object: p.object, id: p.id, matrix: [...p.matrix], finishes: p.mesh.faces.map((f) => f.finish), mats: used, polys });
+    for (const q of polys) out.push(q);
   }
   return out;
 }
