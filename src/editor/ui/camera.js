@@ -76,10 +76,13 @@ export function metersPerPixel(B, p) {
 /** The camera's own axes for the editor's camera space: right and up (its z is right × up, the way it looks). */
 export const cameraSpace = (B) => ({ right: [...B.r], up: [...B.u] });
 
-/** The perspective camera turned by a drag of dx, dy pixels. */
+/**
+ * The perspective camera turned by a drag of dx, dy pixels, as if the drag took hold of what's in front of you: a drag
+ * right turns its near side right, a drag down tips its near side down (so you see more of its top).
+ */
 export function orbit(cam, dx, dy) {
   if (cam.kind !== 'persp') return;
-  cam.yaw -= dx * 0.008;
+  cam.yaw += dx * 0.008;
   cam.pitch = Math.max(-1.55, Math.min(1.55, cam.pitch + dy * 0.008));
 }
 /** Any camera slid across the view by a drag of dx, dy pixels (the point under the mouse staying under it). */
