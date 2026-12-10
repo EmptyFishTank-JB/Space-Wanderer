@@ -26,6 +26,15 @@ function playEvent(score, scoreId, track, note, when, stepSeconds) {
   const level = clamp((track.volume ?? 0.7) * (note.volume ?? 0.5), 0, 1);
   if (!level) return;
   const duration = Math.max(0.1, stepSeconds * Math.max(1, note.duration || 1));
+  if (scoreId === 'combat-epic') {
+    const shared = { peak: level * (track.id === 'choir' ? 0.12 : track.id === 'brass' ? 0.095 : 0.065), attack: note.attack, decay: Math.min(8, duration), cutoff: note.cutoff, detune: note.detune };
+    if (track.id === 'timpani') score.timpani(when, note.frequency || 52, 0.12 + level * 0.24);
+    else if (track.id === 'cymbal') score.cymbal(when, { peak: 0.014 + level * 0.065, decay: Math.min(4, duration), frequency: note.frequency || 6800 });
+    else if (track.id === 'choir') score.choir(note.frequency, when, shared);
+    else if (track.id === 'brass') score.brass(note.frequency, when, shared);
+    else score.strings(note.frequency, when, shared);
+    return;
+  }
   const giant = scoreId === 'giant';
   if (giant && track.type === 'kick' && score.impact) { score.impact(when, 0.25 + level * 1.4); return; }
   if (giant && track.type === 'metal' && score.groan) { score.groan(when, 0.35 + level); return; }
