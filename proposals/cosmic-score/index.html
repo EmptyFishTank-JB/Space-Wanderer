@@ -185,6 +185,7 @@
         timelineEditor.setActive(false, false);
         stopCompositions();
         engineActive = true;
+        timelineEditor.engineActive = true;
         scoreOuts[selectedScore].gain.setTargetAtTime(1, ctx.currentTime, 0.04);
         scores[selectedScore].setArrangementActive(true, arrangement, startStep);
         visual.classList.add('active');
