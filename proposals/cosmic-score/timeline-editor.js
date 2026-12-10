@@ -9,6 +9,7 @@ let nextId = 1;
 
 const ev = (step, frequency, { duration = 1, volume = 0.5, wave = 'triangle', label = '' } = {}) => ({
   id: `e${nextId++}`, step, duration, frequency, volume, wave, label,
+  attack: 0.012, release: 0.08, cutoff: 1800, detune: 0,
 });
 const lane = (id, name, color, { volume = 0.8, muted = false, type = 'tone', events = [] } = {}) => ({
   id, name, color, volume, muted, type, events,
@@ -194,6 +195,7 @@ export class TimelineEditor {
     this.nextStepTime = 0;
     this.playStep = 0;
     this.activeVoices = new Set();
+    this.undoStack = []; this.redoStack = [];
     this.onAuditionChange = null;
     this.bind();
     this.render();
@@ -203,22 +205,31 @@ export class TimelineEditor {
     this.root.innerHTML = `
       <div class="timeline-top"><div><div class="tag">ARRANGEMENT EDITOR · 16 BARS</div><h2 id="timelineTitle">Unbounded</h2><p class="timeline-note">One editable arrangement view for the selected score. Click a grid cell to place the cursor; select a block to edit its tone.</p></div>
         <label class="tempo-control">TEMPO <input id="tempoInput" type="number" min="30" max="220" value="104"> BPM</label></div>
-      <div class="timeline-actions"><button type="button" id="timelinePlay">▶ Play timeline</button><button type="button" id="timelineStop" class="quiet">■ Stop</button><button type="button" id="addTone">＋ Add tone</button><button type="button" id="addLane" class="quiet">＋ Add part</button><button type="button" id="exportJson" class="quiet">⇩ Export JSON</button><button type="button" id="copyJson" class="quiet">Copy JSON</button><span id="exportStatus" role="status"></span></div>
+      <div class="timeline-actions"><button type="button" id="timelinePlay">▶ Play timeline</button><button type="button" id="enginePlay">▶ Play with score engine</button><button type="button" id="timelineStop" class="quiet">■ Stop</button><button type="button" id="undoEdit" class="quiet" disabled>↶ Undo</button><button type="button" id="redoEdit" class="quiet" disabled>↷ Redo</button><button type="button" id="addTone">＋ Add tone</button><button type="button" id="addLane" class="quiet">＋ Add part</button><button type="button" id="exportJson" class="quiet">⇩ Export JSON</button><button type="button" id="copyJson" class="quiet">Copy JSON</button><span id="exportStatus" role="status"></span></div>
       <div class="timeline-workspace"><div class="timeline-labels" id="timelineLabels"></div><div class="timeline-scroll"><div class="ruler" id="timelineRuler"></div><div id="timelineRows"></div></div></div>
       <div class="timeline-inspector" id="timelineInspector"><strong>Select a tone block</strong><span>Then edit its waveform, pitch, length, and volume.</span></div>`;
     this.root.querySelector('#timelinePlay').addEventListener('click', () => this.setActive(true));
+    this.root.querySelector('#enginePlay').addEventListener('click', () => this.onEnginePlay?.(!this.engineActive, this.exportData(), this.cursor));
     this.root.querySelector('#timelineStop').addEventListener('click', () => this.setActive(false, false));
+    this.root.querySelector('#undoEdit').addEventListener('click', () => this.undo());
+    this.root.querySelector('#redoEdit').addEventListener('click', () => this.redo());
     this.root.querySelector('#addTone').addEventListener('click', () => this.addEvent());
     this.root.querySelector('#addLane').addEventListener('click', () => this.addTrack());
     this.root.querySelector('#exportJson').addEventListener('click', () => this.export());
     this.root.querySelector('#copyJson').addEventListener('click', () => this.copy());
+    this.root.addEventListener('focusin', (e) => { if (e.target.matches('input, select')) this.recordUndo(); });
+    this.root.addEventListener('keydown', (e) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key.toLowerCase() === 'y' || (e.key.toLowerCase() === 'z' && e.shiftKey)) { e.preventDefault(); this.redo(); }
+      else if (e.key.toLowerCase() === 'z') { e.preventDefault(); this.undo(); }
+    });
     this.root.querySelector('#tempoInput').addEventListener('input', (e) => { this.tempo = clamp(Number(e.target.value) || 72, 30, 220); });
     this.root.querySelector('#timelineLabels').addEventListener('click', (e) => {
       const control = e.target.closest('[data-track-action]');
       const row = e.target.closest('[data-track-id]');
       if (!row) return;
       const t = this.track(row.dataset.trackId);
-      if (control?.dataset.trackAction === 'mute') { t.muted = !t.muted; this.render(); return; }
+      if (control?.dataset.trackAction === 'mute') { this.recordUndo(); t.muted = !t.muted; this.render(); return; }
       this.selectedTrackId = t.id; this.selectedEventId = null; this.renderInspector();
     });
     this.root.querySelector('#timelineLabels').addEventListener('input', (e) => {
@@ -240,7 +251,7 @@ export class TimelineEditor {
       const id = clip.dataset.eventId;
       const event = this.findEvent(id);
       if (!event) return;
-      this.drag = { id, clip, startX: e.clientX, grabOffset: e.clientX - clip.getBoundingClientRect().left, origStep: event.step, origDuration: event.duration, resize: !!e.target.closest('.resize-grip'), moved: false };
+      this.drag = { id, clip, startX: e.clientX, grabOffset: e.clientX - clip.getBoundingClientRect().left, origStep: event.step, origDuration: event.duration, resize: !!e.target.closest('.resize-grip'), moved: false, before: this.snapshot() };
       clip.setPointerCapture(e.pointerId);
     });
     rows.addEventListener('pointermove', (e) => {
@@ -257,6 +268,7 @@ export class TimelineEditor {
       if (!this.drag) return;
       const d = this.drag; this.drag = null;
       if (!d.moved) { this.selectedEventId = d.id; this.selectedTrackId = d.clip.closest('[data-lane-id]').dataset.laneId; this.render(); return; }
+      this.recordUndo(d.before);
       const event = this.findEvent(d.id);
       if (event && d.resize) {
         event.duration = clamp(d.origDuration + Math.round((e.clientX - d.startX) / CELL_PX), 1, TOTAL - event.step);
@@ -277,7 +289,9 @@ export class TimelineEditor {
     this.root.querySelector('#timelineInspector').addEventListener('input', (e) => this.changeInspector(e));
     this.root.querySelector('#timelineInspector').addEventListener('change', (e) => this.changeInspector(e));
     this.root.querySelector('#timelineInspector').addEventListener('click', (e) => {
+      if (e.target.id === 'copyEvent' && this.selectedEventId) { this.copyEvent(); return; }
       if (e.target.id === 'deleteEvent' && this.selectedEventId) {
+        this.recordUndo();
         const t = this.tracks.find((x) => x.events.some((y) => y.id === this.selectedEventId));
         if (t) t.events = t.events.filter((x) => x.id !== this.selectedEventId);
         this.selectedEventId = null; this.render();
@@ -286,6 +300,31 @@ export class TimelineEditor {
   }
 
   get current() { return { tempo: this.tempo, tracks: this.tracks }; }
+  snapshot() { return JSON.stringify({ tempo: this.tempo, tracks: this.tracks }); }
+  recordUndo(state = this.snapshot()) {
+    if (this.undoStack.at(-1) !== state) this.undoStack.push(state);
+    if (this.undoStack.length > 80) this.undoStack.shift();
+    this.redoStack.length = 0; this.updateHistoryButtons();
+  }
+  restore(state) {
+    const data = JSON.parse(state); this.tempo = data.tempo; this.tracks = data.tracks;
+    this.arrangements[this.scoreId] = this.tracks;
+    this.selectedEventId = null; this.updateHistoryButtons(); this.render();
+  }
+  undo() { if (!this.undoStack.length) return; this.redoStack.push(this.snapshot()); this.restore(this.undoStack.pop()); }
+  redo() { if (!this.redoStack.length) return; this.undoStack.push(this.snapshot()); this.restore(this.redoStack.pop()); }
+  updateHistoryButtons() {
+    const undo = this.root.querySelector('#undoEdit'), redo = this.root.querySelector('#redoEdit');
+    if (undo) undo.disabled = !this.undoStack.length;
+    if (redo) redo.disabled = !this.redoStack.length;
+  }
+  copyEvent() {
+    const source = this.findEvent(this.selectedEventId); if (!source) return;
+    this.recordUndo();
+    const clone = { ...source, id: `e${nextId++}`, step: Math.min(TOTAL - 1, source.step + CELLS_PER_BAR), label: `${source.label || 'TONE'} COPY`.slice(0, 24) };
+    const t = this.tracks.find((track) => track.events.includes(source)); t.events.push(clone);
+    this.selectedEventId = clone.id; this.render();
+  }
   track(id) { return this.tracks.find((t) => t.id === id); }
   findEvent(id) { for (const t of this.tracks) { const e = t.events.find((x) => x.id === id); if (e) return e; } return null; }
   setContext(ctx) {
@@ -300,6 +339,7 @@ export class TimelineEditor {
     if (this.active) this.setActive(false, false);
     this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : 72;
     this.root.querySelector('#tempoInput').value = this.tempo;
+    this.root.querySelector('#enginePlay').hidden = id !== 'mining-rings';
     this.selectedTrackId = this.tracks[0]?.id; this.selectedEventId = null; this.cursor = 0;
     this.root.classList.add('visible');
     this.root.querySelector('#timelineTitle').textContent = `${title} · parts`;
@@ -307,28 +347,31 @@ export class TimelineEditor {
   }
   addEvent() {
     const t = this.track(this.selectedTrackId) || this.tracks[0]; if (!t) return;
+    this.recordUndo();
     const pitch = t.id.includes('bass') ? 110 : t.id.includes('kick') ? 90 : 440;
     const item = ev(this.cursor, pitch, { duration: 2, volume: 0.5, wave: 'sine', label: 'NEW TONE' });
     t.events.push(item); this.selectedEventId = item.id; this.render();
   }
   addTrack() {
+    this.recordUndo();
     const id = `extra-${Date.now()}`;
     this.tracks.push(lane(id, `Extra part ${this.tracks.filter((x) => x.id.startsWith('extra-')).length + 1}`, '#b5c3e5'));
     this.selectedTrackId = id; this.selectedEventId = null; this.render();
   }
-  followComposition(bpm) {
+  followComposition(bpm, startStep = 0) {
     if (!this.ctx) return;
     this.stopFollowing();
     this.following = true;
     this.followStartedAt = this.ctx.currentTime;
     this.followBpm = clamp(Number(bpm) || this.tempo, 30, 220);
     this.root.querySelector('#timelinePlay').disabled = true;
-    this.cursor = 0;
+    this.followStartStep = clamp(Math.floor(startStep), 0, TOTAL - 1);
+    this.cursor = this.followStartStep;
     this.renderRows();
     this.followTimer = setInterval(() => {
       if (!this.following || !this.ctx) return;
       const elapsed = this.ctx.currentTime - this.followStartedAt;
-      this.updateCursor(Math.floor(elapsed / (60 / this.followBpm / 2)) % TOTAL);
+      this.updateCursor((this.followStartStep + Math.floor(elapsed / (60 / this.followBpm / 2))) % TOTAL);
     }, 25);
   }
   stopFollowing() {
@@ -337,7 +380,6 @@ export class TimelineEditor {
     this.followTimer = null;
     const playButton = this.root.querySelector('#timelinePlay');
     if (playButton) playButton.disabled = false;
-    if (this.cursor !== 0) { this.cursor = 0; this.renderRows(); }
   }
   changeInspector(e) {
     const item = this.findEvent(this.selectedEventId);
@@ -347,6 +389,10 @@ export class TimelineEditor {
     if (e.target.dataset.prop === 'duration') item.duration = clamp(Math.round(Number(e.target.value) || 1), 1, TOTAL - item.step);
     if (e.target.dataset.prop === 'wave') item.wave = WAVES.includes(e.target.value) ? e.target.value : 'sine';
     if (e.target.dataset.prop === 'label') item.label = e.target.value.slice(0, 24);
+    if (e.target.dataset.prop === 'attack') item.attack = clamp(Number(e.target.value), 0.001, 2);
+    if (e.target.dataset.prop === 'release') item.release = clamp(Number(e.target.value), 0.01, 8);
+    if (e.target.dataset.prop === 'cutoff') item.cutoff = clamp(Number(e.target.value), 80, 12000);
+    if (e.target.dataset.prop === 'detune') item.detune = clamp(Number(e.target.value), -1200, 1200);
     this.renderRows();
     const value = e.target.type === 'range' ? `${Math.round(Number(e.target.value) * 100)}%` : e.target.value;
     if (e.target.nextElementSibling?.matches('output')) e.target.nextElementSibling.textContent = value;
@@ -358,13 +404,13 @@ export class TimelineEditor {
     if (!this.ctx) { this.root.querySelector('#exportStatus').textContent = 'Choose a score to initialize audio first.'; this.active = false; return; }
     if (active) {
       this.stopFollowing();
-      this.ctx.resume(); this.playStep = 0; this.cursor = 0; this.nextStepTime = this.ctx.currentTime + 0.05;
+      this.ctx.resume(); this.playStep = clamp(this.cursor, 0, TOTAL - 1); this.nextStepTime = this.ctx.currentTime + 0.05;
       this.root.querySelector('#timelinePlay').textContent = '▶ Playing timeline';
       if (this.onAuditionChange) this.onAuditionChange(true);
       this.timer = setInterval(() => this.schedule(), 25);
     } else {
       clearInterval(this.timer); this.timer = null;
-      this.stopVoices(); this.playStep = 0; this.cursor = 0; this.renderRows();
+      this.stopVoices(); this.renderRows();
       this.root.querySelector('#timelinePlay').textContent = '▶ Play timeline';
       if (this.onAuditionChange) this.onAuditionChange(false);
     }
@@ -403,6 +449,7 @@ export class TimelineEditor {
   }
   sound(track, note, when, stepSeconds) {
     const length = Math.max(0.04, Math.min(18, note.duration * stepSeconds));
+    const attack = clamp(note.attack ?? 0.012, 0.001, 2), release = clamp(note.release ?? 0.08, 0.01, 8);
     const amp = this.ctx.createGain();
     const voice = { amp, sources: [], pending: 0 };
     this.activeVoices.add(voice);
@@ -414,8 +461,9 @@ export class TimelineEditor {
     const addSource = (source) => { voice.pending++; voice.sources.push(source); source.onended = finish; };
     const level = clamp(note.volume * track.volume * 0.1, 0, 0.12);
     amp.gain.setValueAtTime(0.0001, when);
-    amp.gain.linearRampToValueAtTime(level, when + (track.type === 'kick' ? 0.005 : 0.012));
-    amp.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    amp.gain.linearRampToValueAtTime(level, when + Math.min(length * 0.9, track.type === 'kick' ? Math.min(attack, 0.006) : attack));
+    amp.gain.setValueAtTime(level, when + length);
+    amp.gain.exponentialRampToValueAtTime(0.0001, when + length + release);
     if (track.type === 'noise') {
       const buffer = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * Math.min(length, 1)), this.ctx.sampleRate);
       const data = buffer.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
@@ -451,8 +499,9 @@ export class TimelineEditor {
     osc.type = WAVES.includes(note.wave) ? note.wave : 'triangle';
     osc.frequency.setValueAtTime(clamp(note.frequency, 20, 12000), when);
     if (isKick) osc.frequency.exponentialRampToValueAtTime(43, when + 0.19);
-    const filterNode = this.ctx.createBiquadFilter(); filterNode.type = 'lowpass'; filterNode.frequency.value = isBass ? (isBody ? 260 : 430) : isLead ? 2100 : isPad ? 1200 : 5200;
-    osc.connect(filterNode).connect(amp); addSource(osc); osc.start(when); osc.stop(when + length + 0.03);
+    const filterNode = this.ctx.createBiquadFilter(); filterNode.type = 'lowpass'; filterNode.frequency.value = clamp(note.cutoff ?? (isBass ? (isBody ? 260 : 430) : isLead ? 2100 : isPad ? 1200 : 5200), 80, 12000);
+    osc.detune.value = clamp(note.detune ?? 0, -1200, 1200);
+    osc.connect(filterNode).connect(amp); addSource(osc); osc.start(when); osc.stop(when + length + release + 0.03);
     if (isKick) {
       const body = this.ctx.createOscillator(); const bodyAmp = this.ctx.createGain();
       body.type = 'triangle'; body.frequency.setValueAtTime(82, when);
@@ -477,7 +526,7 @@ export class TimelineEditor {
     const root = this.root.querySelector('#timelineInspector');
     const item = this.findEvent(this.selectedEventId);
     if (!item) { root.innerHTML = `<strong>${this.track(this.selectedTrackId)?.name || 'No part selected'}</strong><span>Click a block to edit its tone, or click a grid cell and use “Add tone”.</span><button type="button" id="deleteEvent" disabled>Delete tone</button>`; return; }
-    root.innerHTML = `<strong>Selected tone · ${esc(this.track(this.selectedTrackId)?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
+    root.innerHTML = `<strong>Selected tone · ${esc(this.track(this.selectedTrackId)?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><label>ATTACK<input type="number" min="0.001" max="2" step="0.01" data-prop="attack" value="${item.attack ?? 0.012}"> sec</label><label>RELEASE<input type="number" min="0.01" max="8" step="0.01" data-prop="release" value="${item.release ?? 0.08}"> sec</label><label>FILTER CUTOFF<input type="number" min="80" max="12000" step="10" data-prop="cutoff" value="${item.cutoff ?? 1800}"> Hz</label><label>DETUNE<input type="number" min="-1200" max="1200" step="1" data-prop="detune" value="${item.detune ?? 0}"> cents</label><button type="button" id="copyEvent" class="quiet">Copy tone</button><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
   }
   exportData() { return { format: 'space-wanderer-arrangement-v1', score: this.scoreId, title: this.root.querySelector('#timelineTitle').textContent, tempo: this.tempo, bars: BARS, grid: '8 eighth-note steps per bar', tracks: this.tracks.map((t) => ({ ...t, events: t.events.map((x) => ({ ...x })) })) }; }
   export() {
