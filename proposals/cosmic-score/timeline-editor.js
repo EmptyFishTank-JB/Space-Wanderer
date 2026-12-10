@@ -42,8 +42,7 @@ function buildMining(heavy = false) {
         if (on([0, 4, 8, 12])) kick.events.push(ev(step, 105, { wave: 'sine', volume: on([0, 8]) ? 0.92 : 0.76, label: 'KICK' }));
         if (heavy && on([7, 15]) && [3, 7, 11, 15].includes(bar)) kick.events.push(ev(step, 82, { wave: 'sine', volume: 0.5, label: 'PICKUP' }));
         if (heavy ? on([2, 6, 10, 14]) : on([2, 7, 10, 15])) {
-          const accents = [230, 628, 961];
-          accents.forEach((f, i) => metal.events.push(ev(step, f, { wave: 'triangle', duration: i + 1, volume: [0.65, 0.4, 0.22][i] * (heavy && section === 'chorus' ? 1.12 : 1), label: 'CLANK' })));
+          metal.events.push(ev(step, 230, { wave: 'triangle', duration: 1, volume: (heavy && section === 'chorus' ? 0.74 : 0.65), label: 'CLANK' }));
         }
         if (beatCell % 2 === 1) hats.events.push(ev(step, 4100, { wave: 'sine', duration: 1, volume: section === 'chorus' ? 0.15 : 0.1, label: 'TICK' }));
       } else if ([0, 4].includes(beatCell)) {
@@ -53,13 +52,13 @@ function buildMining(heavy = false) {
       const bassPattern = heavy && section === 'chorus' ? chorusBass : baseBass;
       const bassSemi = bassPattern[pos];
       if (bassSemi !== null && bassSemi !== undefined) {
-        bass.events.push(ev(step, semitone(bassSemi), { wave: 'sawtooth', duration: 2, volume: section === 'chorus' ? 0.76 : 0.62, label: 'BASS' }));
-        bass.events.push(ev(step, semitone(bassSemi + 12), { wave: 'triangle', duration: 2, volume: section === 'chorus' ? 0.45 : 0.34, label: 'BODY' }));
+        bass.events.push(ev(step, semitone(bassSemi - 12), { wave: 'sawtooth', duration: 2, volume: section === 'chorus' ? 0.76 : 0.62, label: 'BASS' }));
+        bass.events.push(ev(step, semitone(bassSemi), { wave: 'triangle', duration: 2, volume: section === 'chorus' ? 0.45 : 0.34, label: 'BODY' }));
       }
       const leadPattern = heavy && section === 'chorus' ? chorusLead : baseLead;
       const leadSemi = leadPattern[pos];
       if (leadSemi !== null && leadSemi !== undefined && (heavy || (step % 3 !== 1))) {
-        lead.events.push(ev(step, semitone(leadSemi + 24), { wave: 'triangle', duration: section === 'chorus' ? 3 : 2, volume: section === 'chorus' ? 0.65 : 0.44, label: 'LEAD' }));
+        lead.events.push(ev(step, semitone(leadSemi + 12), { wave: 'triangle', duration: section === 'chorus' ? 3 : 2, volume: section === 'chorus' ? 0.65 : 0.44, label: 'LEAD' }));
       }
     }
     if (heavy && (bar === 4 || bar === 5 || bar === 10 || bar === 11)) {
@@ -137,6 +136,7 @@ export class TimelineEditor {
     this.timer = null;
     this.nextStepTime = 0;
     this.playStep = 0;
+    this.activeVoices = new Set();
     this.onAuditionChange = null;
     this.bind();
     this.render();
@@ -150,7 +150,7 @@ export class TimelineEditor {
       <div class="timeline-workspace"><div class="timeline-labels" id="timelineLabels"></div><div class="timeline-scroll"><div class="ruler" id="timelineRuler"></div><div id="timelineRows"></div></div></div>
       <div class="timeline-inspector" id="timelineInspector"><strong>Select a tone block</strong><span>Then edit its waveform, pitch, length, and volume.</span></div>`;
     this.root.querySelector('#timelinePlay').addEventListener('click', () => this.setActive(true));
-    this.root.querySelector('#timelineStop').addEventListener('click', () => this.setActive(false));
+    this.root.querySelector('#timelineStop').addEventListener('click', () => this.setActive(false, false));
     this.root.querySelector('#addTone').addEventListener('click', () => this.addEvent());
     this.root.querySelector('#addLane').addEventListener('click', () => this.addTrack());
     this.root.querySelector('#exportJson').addEventListener('click', () => this.export());
@@ -271,14 +271,15 @@ export class TimelineEditor {
     this.active = active;
     if (!this.ctx) { this.root.querySelector('#exportStatus').textContent = 'Choose a score to initialize audio first.'; this.active = false; return; }
     if (active) {
-      this.ctx.resume(); this.playStep = 0; this.nextStepTime = this.ctx.currentTime + 0.05;
+      this.ctx.resume(); this.playStep = 0; this.cursor = 0; this.nextStepTime = this.ctx.currentTime + 0.05;
       this.root.querySelector('#timelinePlay').textContent = '▶ Playing timeline';
       if (this.onAuditionChange) this.onAuditionChange(true);
       this.timer = setInterval(() => this.schedule(), 25);
     } else {
       clearInterval(this.timer); this.timer = null;
+      this.stopVoices(); this.playStep = 0; this.cursor = 0; this.renderRows();
       this.root.querySelector('#timelinePlay').textContent = '▶ Play timeline';
-      if (this.onAuditionChange) this.onAuditionChange(false, resumeSource);
+      if (this.onAuditionChange) this.onAuditionChange(false);
     }
   }
   schedule() {
@@ -286,6 +287,11 @@ export class TimelineEditor {
     const horizon = this.ctx.currentTime + 0.12;
     while (this.nextStepTime < horizon) {
       const step = this.playStep % TOTAL;
+      this.cursor = step;
+      this.root.querySelectorAll('.play-cursor').forEach((marker) => { marker.style.left = `${step * CELL_PX}px`; });
+      const timeline = this.root.querySelector('.timeline-scroll');
+      const markerX = step * CELL_PX;
+      if (markerX > timeline.scrollLeft + timeline.clientWidth - CELL_PX * 2) timeline.scrollLeft = markerX - timeline.clientWidth + CELL_PX * 4;
       for (const track of this.tracks) {
         if (track.muted) continue;
         for (const note of track.events) if (note.step === step) this.sound(track, note, this.nextStepTime, stepSeconds);
@@ -293,26 +299,75 @@ export class TimelineEditor {
       this.nextStepTime += stepSeconds; this.playStep++;
     }
   }
+  stopVoices() {
+    const now = this.ctx?.currentTime || 0;
+    for (const voice of this.activeVoices) {
+      try {
+        voice.amp.gain.cancelScheduledValues(now);
+        voice.amp.gain.setTargetAtTime(0.0001, now, 0.008);
+        for (const source of voice.sources) source.stop(now + 0.04);
+      } catch {}
+    }
+    this.activeVoices.clear();
+  }
   sound(track, note, when, stepSeconds) {
     const length = Math.max(0.04, Math.min(18, note.duration * stepSeconds));
     const amp = this.ctx.createGain();
-    const level = clamp(note.volume * track.volume * 0.3, 0, 0.35);
+    const voice = { amp, sources: [], pending: 0 };
+    this.activeVoices.add(voice);
+    const bus = this.ctx.createGain();
+    bus.gain.value = 0.25;
+    bus.connect(this.ctx.destination);
+    amp.connect(bus);
+    const finish = () => { voice.pending--; if (voice.pending <= 0) { this.activeVoices.delete(voice); try { bus.disconnect(); } catch {} } };
+    const addSource = (source) => { voice.pending++; voice.sources.push(source); source.onended = finish; };
+    const level = clamp(note.volume * track.volume * 0.1, 0, 0.12);
     amp.gain.setValueAtTime(0.0001, when);
-    amp.gain.linearRampToValueAtTime(level, when + (track.type === 'kick' ? 0.006 : 0.015));
+    amp.gain.linearRampToValueAtTime(level, when + (track.type === 'kick' ? 0.005 : 0.012));
     amp.gain.exponentialRampToValueAtTime(0.0001, when + length);
     if (track.type === 'noise') {
       const buffer = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * Math.min(length, 1)), this.ctx.sampleRate);
       const data = buffer.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
       const src = this.ctx.createBufferSource(); const filterNode = this.ctx.createBiquadFilter();
       src.buffer = buffer; filterNode.type = 'highpass'; filterNode.frequency.value = clamp(note.frequency, 100, 10000);
-      src.connect(filterNode).connect(amp).connect(this.ctx.destination); src.start(when); src.stop(when + length); return;
+      src.connect(filterNode).connect(amp).connect(bus); addSource(src); src.start(when); src.stop(when + length); return;
+    }
+    if (track.type === 'metal') {
+      const base = clamp(note.frequency, 80, 2000);
+      for (const [ratio, partial, decay] of [[1, 0.034, 0.09], [2.73, 0.023, 0.13], [4.18, 0.012, 0.18]]) {
+        const osc = this.ctx.createOscillator(); const partialAmp = this.ctx.createGain(); const lowpass = this.ctx.createBiquadFilter();
+        const start = when + Math.random() * 0.003;
+        osc.type = 'triangle'; osc.frequency.setValueAtTime(base * ratio * (0.97 + Math.random() * 0.06), start);
+        lowpass.type = 'lowpass'; lowpass.frequency.value = 3600;
+        partialAmp.gain.setValueAtTime(0.0001, start);
+        partialAmp.gain.linearRampToValueAtTime(partial / 0.034, start + 0.003);
+        partialAmp.gain.exponentialRampToValueAtTime(0.0001, start + decay);
+        osc.connect(lowpass).connect(partialAmp).connect(amp); addSource(osc); osc.start(start); osc.stop(start + decay + 0.025);
+      }
+      return;
     }
     const osc = this.ctx.createOscillator();
-    osc.type = WAVES.includes(note.wave) ? note.wave : 'sine';
+    const isKick = track.type === 'kick';
+    const isBass = track.id === 'bass';
+    const isBody = isBass && note.label === 'BODY';
+    const isLead = track.id === 'lead';
+    const isPad = track.id.startsWith('pad-');
+    const peak = isKick ? 0.19 * track.volume * note.volume : isBass ? (isBody ? 0.047 * note.volume / 0.34 : 0.04 * note.volume / 0.62) * track.volume : isLead ? 0.055 * track.volume * note.volume : isPad ? 0.12 * track.volume * note.volume : 0.09 * track.volume * note.volume;
+    amp.gain.cancelScheduledValues(when);
+    amp.gain.setValueAtTime(0.0001, when);
+    amp.gain.linearRampToValueAtTime(peak, when + (isKick ? 0.006 : 0.01));
+    amp.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.04, Math.min(length, isBass ? stepSeconds * 1.6 : length)));
+    osc.type = WAVES.includes(note.wave) ? note.wave : 'triangle';
     osc.frequency.setValueAtTime(clamp(note.frequency, 20, 12000), when);
-    if (track.type === 'kick') osc.frequency.exponentialRampToValueAtTime(Math.max(25, note.frequency * 0.42), when + Math.min(0.18, length * 0.6));
-    const filterNode = this.ctx.createBiquadFilter(); filterNode.type = 'lowpass'; filterNode.frequency.value = track.type === 'bass' ? 900 : 5200;
-    osc.connect(filterNode).connect(amp).connect(this.ctx.destination); osc.start(when); osc.stop(when + length + 0.03);
+    if (isKick) osc.frequency.exponentialRampToValueAtTime(43, when + 0.19);
+    const filterNode = this.ctx.createBiquadFilter(); filterNode.type = 'lowpass'; filterNode.frequency.value = isBass ? (isBody ? 260 : 430) : isLead ? 2100 : isPad ? 1200 : 5200;
+    osc.connect(filterNode).connect(amp); addSource(osc); osc.start(when); osc.stop(when + length + 0.03);
+    if (isKick) {
+      const body = this.ctx.createOscillator(); const bodyAmp = this.ctx.createGain();
+      body.type = 'triangle'; body.frequency.setValueAtTime(82, when);
+      bodyAmp.gain.setValueAtTime(0.0001, when); bodyAmp.gain.linearRampToValueAtTime(0.045 * track.volume * note.volume, when + 0.006); bodyAmp.gain.exponentialRampToValueAtTime(0.0001, when + 0.13);
+      body.connect(bodyAmp).connect(amp); addSource(body); body.start(when); body.stop(when + 0.16);
+    }
   }
   render() { this.renderLabels(); this.renderRuler(); this.renderRows(); this.renderInspector(); }
   renderLabels() {

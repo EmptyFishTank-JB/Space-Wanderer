@@ -113,7 +113,7 @@
     <div id="readout" class="readout"><span>NO FIXED TEMPO</span><span>EVOLVING OPEN HARMONIES</span><span>LIVE WEB AUDIO</span></div>
     <div id="visual" class="visual" aria-hidden="true"></div>
     <div class="buttons"><button id="stop" class="stop" type="button">■ Stop</button></div>
-    <p class="small">Choose a score to play it. Selecting another fades the current cue and starts the new one. These are procedural score drafts for comparison. <a href="../combat-score/">Open the original Contact score notes.</a></p>
+    <p class="small">Select a score to load its editable arrangement. Use Play timeline to audition those parts; selecting a score stays silent. Export JSON to hand back your edits. <a href="../combat-score/">Open the original Contact score notes.</a></p>
   </main>
   <script type="module">
     import { CosmicScore } from '../../src/audio/cosmic-score.js';
@@ -142,10 +142,7 @@
     }
     let ctx = null, scores = {}, selectedScore = null;
     const timelineEditor = new TimelineEditor(document.querySelector('#timelineEditor'));
-    timelineEditor.onAuditionChange = (playing, resumeSource = true) => {
-      if (playing) Object.values(scores).forEach((score) => score.setActive(false));
-      else if (resumeSource && selectedScore && scores[selectedScore]) scores[selectedScore].setActive(true);
-    };
+    timelineEditor.onAuditionChange = () => Object.values(scores).forEach((score) => score.setActive(false));
     const select = async (id) => {
       if (!ctx) {
         ctx = new AudioContext();
@@ -154,8 +151,7 @@
       }
       await ctx.resume();
       timelineEditor.setActive(false, false);
-      Object.entries(scores).forEach(([key, score]) => { if (key !== id) score.setActive(false); });
-      scores[id].setActive(true);
+      Object.values(scores).forEach((score) => score.setActive(false));
       selectedScore = id;
       const depthControl = document.querySelector('#depthControl');
       depthControl.classList.toggle('visible', id === 'giant');
@@ -165,7 +161,7 @@
       document.querySelector('#description').textContent = item.description;
       document.querySelector('#readout').innerHTML = item.readout.map((x) => `<span>${x}</span>`).join('');
       document.querySelectorAll('.choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.score === id)));
-      visual.classList.add('active');
+      visual.classList.remove('active');
     };
     document.querySelectorAll('.choice').forEach((button) => button.addEventListener('click', () => select(button.dataset.score)));
     document.querySelector('#depthSlider').addEventListener('input', (event) => {
