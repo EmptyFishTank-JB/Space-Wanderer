@@ -106,6 +106,7 @@
       <button class="choice" data-score="mining-rings" aria-pressed="false"><b>RING HARVEST</b><span>Rings and asteroid belts · slow haul pulse, resonant ore strikes, and open harmonies</span></button>
       <button class="choice" data-score="giant" aria-pressed="false"><b>CRUSH DEPTH</b><span>Gas giant · pressure groans and rising dread</span></button>
       <button class="choice" data-score="combat" aria-pressed="false"><b>CONTACT</b><span>Ship combat · clipped tension and pulsing impact</span></button>
+      <button class="choice" data-score="combat-epic" aria-pressed="false"><b>LAST STAND</b><span>Orchestral combat · choir, strings, brass, timpani, and cymbal swells</span></button>
     </div>
     <div class="buttons"><button id="playComposition" type="button">▶ Play composition</button><button id="stop" class="stop" type="button">■ Stop all</button></div>
     <section id="timelineEditor" class="timeline-editor" aria-label="Selected score arrangement editor"></section>
@@ -126,6 +127,7 @@
     import { MiningRingsScore } from '../../src/audio/mining-rings-score.js';
     import { GiantScore } from '../../src/audio/giant-score.js';
     import { CombatScore } from '../../src/audio/combat-score.js';
+    import { LastStandScore } from '../../src/audio/last-stand-score.js';
     import { startScoreArrangement, stopScoreArrangement } from '../../src/audio/arrangement-playback.js';
     import { TimelineEditor } from './timeline-editor.js';
 
@@ -138,6 +140,7 @@
       'mining-rings': { title: 'RING HARVEST', description: 'A spacious mining groove for working through rings and asteroid belts. A slow hauling pulse, resonant ore strikes, and broad open fifths give the work a steady weight while leaving room to look across the debris field.', readout: ['92 BPM', 'SLOW HAULING PULSE', 'RESONANT ORE + OPEN FIFTHS'], tempo: 92, Class: MiningRingsScore },
       giant: { title: 'CRUSH DEPTH', description: 'A score for dropping beneath a gas giant’s cloud deck. An endless-rising Shepard tone coils beneath a slow, ominous Phrygian motif; pressure drones, sinking metal groans, and irregular impacts make the ship feel small inside a colossal atmosphere. As depth rises, the sound closes in and the dissonance grows.', readout: ['ENDLESS RISING SHEPARD TONE', 'SLOW PHRYGIAN MOTIF', 'DEPTH-RESPONSIVE MIX'], tempo: 72, Class: GiantScore },
       combat: { title: 'CONTACT', description: 'The ship-combat cue begins on the exploration score’s A note, then brings in a clipped motif, half-step tension, and metallic percussion. The opening is clear even if combat begins abruptly.', readout: ['122 BPM', 'A PIVOT → PHRYGIAN COLOR', 'LIVE WEB AUDIO'], tempo: 122, Class: CombatScore },
+      'combat-epic': { title: 'LAST STAND', description: 'A full-scale orchestral battle cue built around a pounding timpani march, urgent bowed-string figures, broad dramatic choir, brass calls, and rising cymbal swells. It moves from a tense opening into a huge final push.', readout: ['116 BPM', 'CHOIR + STRINGS + BRASS', 'FULL ORCHESTRAL BATTLE CUE'], tempo: 116, Class: LastStandScore },
     };
     const visual = document.querySelector('#visual');
     for (let i = 0; i < 61; i++) {
