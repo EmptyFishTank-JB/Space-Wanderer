@@ -34,6 +34,7 @@
     .buttons { display: flex; align-items: center; gap: 12px; }
     .buttons button { border: 1px solid #7796c2; border-radius: 8px; padding: 12px 20px; color: #f2f7ff; background: #192d4b; font: inherit; cursor: pointer; }
     .buttons button:hover { background: #25436d; }
+    .buttons button:disabled, .timeline-actions button:disabled { opacity: .45; cursor: not-allowed; }
     .buttons .stop { border-color: #536178; background: #111a28; }
     button:focus-visible { outline: 2px solid #d2e5ff; outline-offset: 3px; }
     .small { margin-top: 22px; font-size: 11px; color: #8092ad; }
@@ -102,9 +103,11 @@
       <button class="choice" data-score="horizon" aria-pressed="false"><b>FAR HORIZON</b><span>Space or night-side fieldwork · steady deep anchors, slowly drifting harmonies</span></button>
       <button class="choice" data-score="mining" aria-pressed="false"><b>ORE RUN</b><span>Asteroid mining · busy work with pirate tension</span></button>
       <button class="choice" data-score="mining-heavy" aria-pressed="false"><b>ORE RUN: HEAVY SHIFT</b><span>Mining variation · stronger kick/backbeat, syncopation, and a chorus lift</span></button>
+      <button class="choice" data-score="mining-rings" aria-pressed="false"><b>RING HARVEST</b><span>Rings and asteroid belts · slow haul pulse, resonant ore strikes, and open harmonies</span></button>
       <button class="choice" data-score="giant" aria-pressed="false"><b>CRUSH DEPTH</b><span>Gas giant · pressure groans and rising dread</span></button>
       <button class="choice" data-score="combat" aria-pressed="false"><b>CONTACT</b><span>Ship combat · clipped tension and pulsing impact</span></button>
     </div>
+    <div class="buttons"><button id="playComposition" type="button">▶ Play composition</button><button id="stop" class="stop" type="button">■ Stop all</button></div>
     <section id="timelineEditor" class="timeline-editor" aria-label="Selected score arrangement editor"></section>
     <div id="depthControl" class="depth">
       <label for="depthSlider"><span>ATMOSPHERIC DEPTH</span><span id="depthName">Upper cloudbank</span></label>
@@ -112,8 +115,7 @@
     </div>
     <div id="readout" class="readout"><span>NO FIXED TEMPO</span><span>EVOLVING OPEN HARMONIES</span><span>LIVE WEB AUDIO</span></div>
     <div id="visual" class="visual" aria-hidden="true"></div>
-    <div class="buttons"><button id="stop" class="stop" type="button">■ Stop</button></div>
-    <p class="small">Select a score to load its editable arrangement. Use Play timeline to audition those parts; selecting a score stays silent. Export JSON to hand back your edits. <a href="../combat-score/">Open the original Contact score notes.</a></p>
+    <p class="small">Select a score to load its parts silently. Play composition to hear the actual track and watch its progress in the editor. Stop the composition before using Play timeline to hear your edited version. Export JSON to hand back your edits. <a href="../combat-score/">Open the original Contact score notes.</a></p>
   </main>
   <script type="module">
     import { CosmicScore } from '../../src/audio/cosmic-score.js';
@@ -121,18 +123,20 @@
     import { HorizonScore } from '../../src/audio/horizon-score.js';
     import { MiningScore } from '../../src/audio/mining-score.js';
     import { MiningScoreHeavy } from '../../src/audio/mining-score-heavy.js';
+    import { MiningRingsScore } from '../../src/audio/mining-rings-score.js';
     import { GiantScore } from '../../src/audio/giant-score.js';
     import { CombatScore } from '../../src/audio/combat-score.js';
     import { TimelineEditor } from './timeline-editor.js';
 
     const presets = {
-      cosmic: { title: 'UNBOUNDED', description: 'A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.', readout: ['NO FIXED TEMPO', 'EVOLVING OPEN HARMONIES', 'LIVE WEB AUDIO'], Class: CosmicScore },
-      planet: { title: 'NIGHTWARD', description: 'A calm, low-lit score for exploring a planet alone. A gentle rolling pulse gives the music the feel of a night drive, while suspended chords and distant high notes leave a sense of space all around you.', readout: ['SLOW ROLLING PULSE', 'DARK SUSPENDED HARMONY', 'LIVE WEB AUDIO'], Class: PlanetScore },
-      horizon: { title: 'FAR HORIZON', description: 'A shared wandering cue for looking out into open space or collecting quiet samples on a planet’s night side. Steady 42 Hz and 38 Hz sine tones create a soft, slow-beating foundation under broad, unresolved harmonies and occasional distant high notes. No mission pulse or final cadence.', readout: ['42 Hz + 38 Hz SINE ANCHORS', 'SLOW OPEN HARMONIES', 'SPACE OR NIGHT-SIDE EXPLORATION'], Class: HorizonScore },
-      mining: { title: 'ORE RUN', description: 'A busy industrial groove for working an asteroid field: rounded drive pulses, loose metallic clanks, and a restless upper line. Occasional uneasy tones hint that pirates may be closing in; if they attack in the game, the combat cue takes over.', readout: ['104 BPM', 'SYNCOPATED METAL & BASS', 'LIVE WEB AUDIO'], Class: MiningScore },
-      'mining-heavy': { title: 'ORE RUN: HEAVY SHIFT', description: 'A more groove-forward Ore Run variation: a firmer kick and metal backbeat set the pulse, syncopated accents push into the next bar, and an open-chord chorus lifts above the mining riff. It keeps the industrial character and uneasy belt tension while giving the track a clearer verse, chorus, breakdown, and return.', readout: ['104 BPM', 'HEAVY KICK + METAL BACKBEAT', 'VERSE / CHORUS ARRANGEMENT'], Class: MiningScoreHeavy },
-      giant: { title: 'CRUSH DEPTH', description: 'A score for dropping beneath a gas giant’s cloud deck. An endless-rising Shepard tone coils beneath a slow, ominous Phrygian motif; pressure drones, sinking metal groans, and irregular impacts make the ship feel small inside a colossal atmosphere. As depth rises, the sound closes in and the dissonance grows.', readout: ['ENDLESS RISING SHEPARD TONE', 'SLOW PHRYGIAN MOTIF', 'DEPTH-RESPONSIVE MIX'], Class: GiantScore },
-      combat: { title: 'CONTACT', description: 'The ship-combat cue begins on the exploration score’s A note, then brings in a clipped motif, half-step tension, and metallic percussion. The opening is clear even if combat begins abruptly.', readout: ['122 BPM', 'A PIVOT → PHRYGIAN COLOR', 'LIVE WEB AUDIO'], Class: CombatScore },
+      cosmic: { title: 'UNBOUNDED', description: 'A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.', readout: ['NO FIXED TEMPO', 'EVOLVING OPEN HARMONIES', 'LIVE WEB AUDIO'], tempo: 72, Class: CosmicScore },
+      planet: { title: 'NIGHTWARD', description: 'A calm, low-lit score for exploring a planet alone. A gentle rolling pulse gives the music the feel of a night drive, while suspended chords and distant high notes leave a sense of space all around you.', readout: ['SLOW ROLLING PULSE', 'DARK SUSPENDED HARMONY', 'LIVE WEB AUDIO'], tempo: 72, Class: PlanetScore },
+      horizon: { title: 'FAR HORIZON', description: 'A shared wandering cue for looking out into open space or collecting quiet samples on a planet’s night side. Steady 42 Hz and 38 Hz sine tones create a soft, slow-beating foundation under broad, unresolved harmonies and occasional distant high notes. No mission pulse or final cadence.', readout: ['42 Hz + 38 Hz SINE ANCHORS', 'SLOW OPEN HARMONIES', 'SPACE OR NIGHT-SIDE EXPLORATION'], tempo: 72, Class: HorizonScore },
+      mining: { title: 'ORE RUN', description: 'A busy industrial groove for working an asteroid field: rounded drive pulses, loose metallic clanks, and a restless upper line. Occasional uneasy tones hint that pirates may be closing in; if they attack in the game, the combat cue takes over.', readout: ['104 BPM', 'SYNCOPATED METAL & BASS', 'LIVE WEB AUDIO'], tempo: 104, Class: MiningScore },
+      'mining-heavy': { title: 'ORE RUN: HEAVY SHIFT', description: 'A more groove-forward Ore Run variation: a firmer kick and metal backbeat set the pulse, syncopated accents push into the next bar, and an open-chord chorus lifts above the mining riff. It keeps the industrial character and uneasy belt tension while giving the track a clearer verse, chorus, breakdown, and return.', readout: ['104 BPM', 'HEAVY KICK + METAL BACKBEAT', 'VERSE / CHORUS ARRANGEMENT'], tempo: 104, Class: MiningScoreHeavy },
+      'mining-rings': { title: 'RING HARVEST', description: 'A spacious mining groove for working through rings and asteroid belts. A slow hauling pulse, resonant ore strikes, and broad open fifths give the work a steady weight while leaving room to look across the debris field.', readout: ['92 BPM', 'SLOW HAULING PULSE', 'RESONANT ORE + OPEN FIFTHS'], tempo: 92, Class: MiningRingsScore },
+      giant: { title: 'CRUSH DEPTH', description: 'A score for dropping beneath a gas giant’s cloud deck. An endless-rising Shepard tone coils beneath a slow, ominous Phrygian motif; pressure drones, sinking metal groans, and irregular impacts make the ship feel small inside a colossal atmosphere. As depth rises, the sound closes in and the dissonance grows.', readout: ['ENDLESS RISING SHEPARD TONE', 'SLOW PHRYGIAN MOTIF', 'DEPTH-RESPONSIVE MIX'], tempo: 72, Class: GiantScore },
+      combat: { title: 'CONTACT', description: 'The ship-combat cue begins on the exploration score’s A note, then brings in a clipped motif, half-step tension, and metallic percussion. The opening is clear even if combat begins abruptly.', readout: ['122 BPM', 'A PIVOT → PHRYGIAN COLOR', 'LIVE WEB AUDIO'], tempo: 122, Class: CombatScore },
     };
     const visual = document.querySelector('#visual');
     for (let i = 0; i < 61; i++) {
@@ -140,18 +144,40 @@
       bar.style.setProperty('--h', `${9 + ((i * 31 + i * i * 7) % 72)}px`);
       visual.append(bar);
     }
-    let ctx = null, scores = {}, selectedScore = null;
+    let ctx = null, scores = {}, scoreOuts = {}, selectedScore = 'cosmic';
     const timelineEditor = new TimelineEditor(document.querySelector('#timelineEditor'));
-    timelineEditor.onAuditionChange = () => Object.values(scores).forEach((score) => score.setActive(false));
+    const ensureAudio = () => {
+      if (ctx) return;
+      ctx = new AudioContext();
+      scores = Object.fromEntries(Object.entries(presets).map(([key, item]) => {
+        const out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination); scoreOuts[key] = out;
+        return [key, new item.Class(ctx, out)];
+      }));
+      timelineEditor.setContext(ctx);
+    };
+    const syncPlaybackControls = () => {
+      const actual = !!scores[selectedScore]?.active;
+      document.querySelector('#playComposition').textContent = actual ? '▶ Playing composition' : '▶ Play composition';
+      document.querySelector('#playComposition').disabled = actual || timelineEditor.active;
+      const editorPlay = document.querySelector('#timelinePlay');
+      if (editorPlay) editorPlay.disabled = actual;
+    };
+    const stopCompositions = () => {
+      const now = ctx?.currentTime || 0;
+      Object.entries(scores).forEach(([id, score]) => {
+        score.setActive(false);
+        scoreOuts[id]?.gain.setTargetAtTime(0, now, 0.018);
+      });
+    };
+    timelineEditor.onAuditionChange = (active) => {
+      if (active) { stopCompositions(); timelineEditor.stopFollowing(); }
+      syncPlaybackControls();
+    };
     const select = async (id) => {
-      if (!ctx) {
-        ctx = new AudioContext();
-        scores = Object.fromEntries(Object.entries(presets).map(([key, item]) => [key, new item.Class(ctx, ctx.destination)]));
-        timelineEditor.setContext(ctx);
-      }
+      ensureAudio();
       await ctx.resume();
       timelineEditor.setActive(false, false);
-      Object.values(scores).forEach((score) => score.setActive(false));
+      stopCompositions(); timelineEditor.stopFollowing();
       selectedScore = id;
       const depthControl = document.querySelector('#depthControl');
       depthControl.classList.toggle('visible', id === 'giant');
@@ -162,8 +188,20 @@
       document.querySelector('#readout').innerHTML = item.readout.map((x) => `<span>${x}</span>`).join('');
       document.querySelectorAll('.choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.score === id)));
       visual.classList.remove('active');
+      syncPlaybackControls();
     };
     document.querySelectorAll('.choice').forEach((button) => button.addEventListener('click', () => select(button.dataset.score)));
+    document.querySelector('#playComposition').addEventListener('click', async () => {
+      if (!selectedScore || timelineEditor.active) return;
+      ensureAudio();
+      await ctx.resume();
+      stopCompositions();
+      scoreOuts[selectedScore].gain.setTargetAtTime(1, ctx.currentTime, 0.04);
+      scores[selectedScore].setActive(true);
+      visual.classList.add('active');
+      timelineEditor.followComposition(presets[selectedScore].tempo || timelineEditor.tempo);
+      syncPlaybackControls();
+    });
     document.querySelector('#depthSlider').addEventListener('input', (event) => {
       const depth = Number(event.target.value) / 100;
       const name = depth < 0.28 ? 'Upper cloudbank' : depth < 0.62 ? 'Deep storm' : depth < 0.86 ? 'Crush zone' : 'Hull limit';
@@ -171,9 +209,10 @@
       if (scores.giant) scores.giant.setDepth(depth);
     });
     document.querySelector('#stop').addEventListener('click', () => {
-      Object.values(scores).forEach((score) => score.setActive(false));
+      stopCompositions(); timelineEditor.stopFollowing();
       timelineEditor.setActive(false, false);
       visual.classList.remove('active');
+      syncPlaybackControls();
     });
     timelineEditor.selectScore('cosmic', presets.cosmic.title);
   </script>

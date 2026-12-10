@@ -74,6 +74,55 @@ function buildMining(heavy = false) {
   return tracks;
 }
 
+function buildMiningRings() {
+  const tracks = [
+    lane('kick', 'Haul pulse', '#ef8b54', { type: 'kick', volume: 0.8 }),
+    lane('metal', 'Ore resonance', '#e0b95e', { type: 'metal', volume: 0.55 }),
+    lane('hats', 'Dust / ice grit', '#83c7cb', { type: 'noise', volume: 0.28 }),
+    lane('bass', 'Tug line', '#86a9ee', { type: 'tone', volume: 0.72 }),
+    lane('lead', 'Rock glints', '#c193e5', { type: 'tone', volume: 0.48 }),
+    lane('pad-root', 'Open fifth · root', '#e4a5bc', { type: 'tone', volume: 0.4 }),
+    lane('pad-fifth', 'Open fifth · upper', '#dda2bd', { type: 'tone', volume: 0.32 }),
+    lane('tension', 'Belt drift', '#ee887f', { type: 'tone', volume: 0.28 }),
+  ];
+  const [kick, metal, hats, bass, lead, padRoot, padFifth, tension] = tracks;
+  const bassPattern = [0, null, null, -5, 0, null, -7, null, 0, null, -5, null, 2, null, -7, null];
+  const notes = [0, 7, 5, 2, -2, 5, 0, 9, 2, 7, -2, 5, 0, 9, 2, 7];
+  const hz = (n) => 46.25 * 2 ** (n / 12);
+  for (let bar = 0; bar < BARS; bar++) {
+    const section = bar < 4 ? 'work' : bar < 8 ? 'open' : bar < 10 ? 'drift' : bar < 14 ? 'open' : 'return';
+    for (let cell = 0; cell < CELLS_PER_BAR; cell++) {
+      const step = bar * CELLS_PER_BAR + cell;
+      const pos = (bar % 2) * CELLS_PER_BAR + cell;
+      if (section !== 'drift') {
+        if ([0, 8].includes(pos)) kick.events.push(ev(step, 86, { wave: 'sine', volume: 0.84, label: 'HAUL' }));
+        if (section === 'open' && [4, 12].includes(pos)) kick.events.push(ev(step, 68, { wave: 'sine', volume: 0.36, label: 'PUSH' }));
+        if ([3, 11].includes(pos)) metal.events.push(ev(step, 196, { wave: 'triangle', duration: 2, volume: section === 'open' ? 0.72 : 0.55, label: 'ORE' }));
+        if ([7, 15].includes(pos) && bar % 2 === 1) metal.events.push(ev(step, 293.66, { wave: 'triangle', duration: 1, volume: 0.28, label: 'GLINT' }));
+        if (cell === 3 || cell === 7) hats.events.push(ev(step, 2200, { wave: 'sine', duration: 1, volume: 0.12, label: 'GRIT' }));
+      } else if (cell === 0 || cell === 4) {
+        kick.events.push(ev(step, 86, { wave: 'sine', volume: 0.45, label: 'DISTANT HAUL' }));
+      }
+      const bassSemi = bassPattern[pos];
+      if (bassSemi !== null && bassSemi !== undefined && !(section === 'drift' && cell % 4 !== 0)) {
+        bass.events.push(ev(step, hz(bassSemi - 12), { wave: 'sawtooth', duration: 3, volume: 0.54, label: 'TUG' }));
+        bass.events.push(ev(step, hz(bassSemi), { wave: 'triangle', duration: 2, volume: 0.32, label: 'HULL' }));
+      }
+      if ([2, 6].includes(cell) && section !== 'drift') {
+        const semi = notes[(bar * 2 + cell / 2) % notes.length];
+        lead.events.push(ev(step, hz(semi + 24), { wave: 'sine', duration: 3, volume: 0.3, label: 'GLINT' }));
+      }
+    }
+    if ([4, 5, 10, 11].includes(bar)) {
+      const root = notes[(bar === 4 ? 0 : bar === 5 ? 1 : bar === 10 ? 2 : 3)];
+      padRoot.events.push(ev(bar * CELLS_PER_BAR, hz(root + 12), { duration: 8, wave: 'triangle', volume: 0.34, label: 'OPEN FIFTH' }));
+      padFifth.events.push(ev(bar * CELLS_PER_BAR, hz(root + 19), { duration: 8, wave: 'sine', volume: 0.29, label: 'OPEN FIFTH' }));
+    }
+    if (bar === 7 || bar === 15) tension.events.push(ev(bar * CELLS_PER_BAR, hz(31), { duration: 8, wave: 'sine', volume: 0.2, label: 'BELT DRIFT' }));
+  }
+  return tracks;
+}
+
 function buildAmbient(id) {
   const harmonies = lane('harmony', 'Harmony bed', '#89afe7', { volume: 0.7 });
   const shimmer = lane('shimmer', 'Distant tones', '#b5a2ed', { volume: 0.48 });
@@ -118,6 +167,7 @@ function makeArrangements() {
     horizon: buildAmbient('horizon'),
     mining,
     'mining-heavy': buildMining(true),
+    'mining-rings': buildMiningRings(),
     giant: buildAmbient('giant'),
     combat: buildAmbient('combat'),
   };
@@ -135,6 +185,8 @@ export class TimelineEditor {
     this.cursor = 0;
     this.ctx = null;
     this.active = false;
+    this.following = false;
+    this.followTimer = null;
     this.timer = null;
     this.nextStepTime = 0;
     this.playStep = 0;
@@ -243,7 +295,7 @@ export class TimelineEditor {
   selectScore(id, title) {
     if (!this.arrangements[id]) return;
     if (this.active) this.setActive(false, false);
-    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' || id === 'combat' ? 104 : 72;
+    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : 72;
     this.root.querySelector('#tempoInput').value = this.tempo;
     this.selectedTrackId = this.tracks[0]?.id; this.selectedEventId = null; this.cursor = 0;
     this.root.classList.add('visible');
@@ -260,6 +312,29 @@ export class TimelineEditor {
     const id = `extra-${Date.now()}`;
     this.tracks.push(lane(id, `Extra part ${this.tracks.filter((x) => x.id.startsWith('extra-')).length + 1}`, '#b5c3e5'));
     this.selectedTrackId = id; this.selectedEventId = null; this.render();
+  }
+  followComposition(bpm) {
+    if (!this.ctx) return;
+    this.stopFollowing();
+    this.following = true;
+    this.followStartedAt = this.ctx.currentTime;
+    this.followBpm = clamp(Number(bpm) || this.tempo, 30, 220);
+    this.root.querySelector('#timelinePlay').disabled = true;
+    this.cursor = 0;
+    this.renderRows();
+    this.followTimer = setInterval(() => {
+      if (!this.following || !this.ctx) return;
+      const elapsed = this.ctx.currentTime - this.followStartedAt;
+      this.updateCursor(Math.floor(elapsed / (60 / this.followBpm / 2)) % TOTAL);
+    }, 25);
+  }
+  stopFollowing() {
+    this.following = false;
+    clearInterval(this.followTimer);
+    this.followTimer = null;
+    const playButton = this.root.querySelector('#timelinePlay');
+    if (playButton) playButton.disabled = false;
+    if (this.cursor !== 0) { this.cursor = 0; this.renderRows(); }
   }
   changeInspector(e) {
     const item = this.findEvent(this.selectedEventId);
@@ -279,6 +354,7 @@ export class TimelineEditor {
     this.active = active;
     if (!this.ctx) { this.root.querySelector('#exportStatus').textContent = 'Choose a score to initialize audio first.'; this.active = false; return; }
     if (active) {
+      this.stopFollowing();
       this.ctx.resume(); this.playStep = 0; this.cursor = 0; this.nextStepTime = this.ctx.currentTime + 0.05;
       this.root.querySelector('#timelinePlay').textContent = '▶ Playing timeline';
       if (this.onAuditionChange) this.onAuditionChange(true);
@@ -295,17 +371,21 @@ export class TimelineEditor {
     const horizon = this.ctx.currentTime + 0.12;
     while (this.nextStepTime < horizon) {
       const step = this.playStep % TOTAL;
-      this.cursor = step;
-      this.root.querySelectorAll('.play-cursor').forEach((marker) => { marker.style.left = `${step * CELL_PX}px`; });
-      const timeline = this.root.querySelector('.timeline-scroll');
-      const markerX = step * CELL_PX;
-      if (markerX > timeline.scrollLeft + timeline.clientWidth - CELL_PX * 2) timeline.scrollLeft = markerX - timeline.clientWidth + CELL_PX * 4;
+      this.updateCursor(step);
       for (const track of this.tracks) {
         if (track.muted) continue;
         for (const note of track.events) if (note.step === step) this.sound(track, note, this.nextStepTime, stepSeconds);
       }
       this.nextStepTime += stepSeconds; this.playStep++;
     }
+  }
+  updateCursor(step) {
+    this.cursor = step;
+    this.root.querySelectorAll('.play-cursor').forEach((marker) => { marker.style.left = `${step * CELL_PX}px`; });
+    const timeline = this.root.querySelector('.timeline-scroll');
+    if (!timeline) return;
+    const markerX = step * CELL_PX;
+    if (markerX > timeline.scrollLeft + timeline.clientWidth - CELL_PX * 2) timeline.scrollLeft = markerX - timeline.clientWidth + CELL_PX * 4;
   }
   stopVoices() {
     const now = this.ctx?.currentTime || 0;

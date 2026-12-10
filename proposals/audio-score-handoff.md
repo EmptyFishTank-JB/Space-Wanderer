@@ -11,8 +11,9 @@
 - `src/audio/horizon-score.js` — Far Horizon, a shared open-space and quiet night-side fieldwork score anchored by 42 Hz and 38 Hz sine tones.
 - `src/audio/mining-score.js` — Ore Run, for active asteroid mining.
 - `src/audio/mining-score-heavy.js` — Ore Run: Heavy Shift, a separate groove-forward variation. The original `mining-score.js` is preserved unchanged.
+- `src/audio/mining-rings-score.js` — Ring Harvest, a slower, spacious mining cue for rings and asteroid belts.
 - `src/audio/giant-score.js` — Crush Depth, a depth-responsive gas-giant cue with a musical Shepard-tone layer.
-- `proposals/cosmic-score/index.html` — selector and live Web Audio preview for all seven cues, including both Ore Run versions and a depth slider for Crush Depth.
+- `proposals/cosmic-score/index.html` — selector and live Web Audio preview for all eight cues, including both Ore Run versions, Ring Harvest, and a depth slider for Crush Depth.
 
 The scores are synthesized in Web Audio; the preview needs no separate audio files. Serve the repository over HTTP and open `proposals/cosmic-score/` to hear them.
 
@@ -23,6 +24,12 @@ Heavy Shift is an alternate arrangement in `src/audio/mining-score-heavy.js`; it
 ## Far Horizon
 
 The linked Terminal Audio Compendium identifies the archive ambient as a 42 Hz sine at gain 0.04 and the live red layer as a 38 Hz sine with internal gain 0.5, targeting a 5% layer level. Far Horizon holds both frequencies steady at a restrained level, using their four-hertz difference for a soft beating foundation. Slowly changing open harmonies and sparse high tones carry the feeling of vastness. It has no mission pulse, percussion, or final cadence, so it can sit under ordinary space stargazing or low-key planetary sample collection.
+
+## Ring Harvest
+
+Ring Harvest is a separate 92 BPM mining cue for work among dense rings and broad asteroid belts. Its lower hauling pulse, slower resonant ore strikes, sparse grit, and open fifths give the debris field more room than Ore Run's busier, pirate-alert groove.
+
+The preview separates composition playback from editable arrangement audition. **Play composition** uses the actual procedural score and moves the editor playhead silently. **Play timeline** auditions the editable parts and is disabled during composition playback; stop the composition before switching to the editor audition.
 
 ## Integration status
 
