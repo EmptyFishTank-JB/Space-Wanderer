@@ -88,6 +88,7 @@ function buildMiningRings() {
   const [kick, metal, hats, bass, lead, padRoot, padFifth, tension] = tracks;
   const bassPattern = [0, null, null, -5, 0, null, -7, null, 0, null, -5, null, 2, null, -7, null];
   const notes = [0, 7, 5, 2, -2, 5, 0, 9, 2, 7, -2, 5, 0, 9, 2, 7];
+  const openFifthRoots = new Map([[4, -5], [5, -2], [12, -7], [13, 0]]);
   const hz = (n) => 46.25 * 2 ** (n / 12);
   for (let bar = 0; bar < BARS; bar++) {
     const section = bar < 4 ? 'work' : bar < 8 ? 'open' : bar < 10 ? 'drift' : bar < 14 ? 'open' : 'return';
@@ -113,8 +114,10 @@ function buildMiningRings() {
         lead.events.push(ev(step, hz(semi + 24), { wave: 'sine', duration: 3, volume: 0.3, label: 'GLINT' }));
       }
     }
-    if ([4, 5, 10, 11].includes(bar)) {
-      const root = notes[(bar === 4 ? 0 : bar === 5 ? 1 : bar === 10 ? 2 : 3)];
+    // Keep these chord markers on the same phrase bars as MiningRingsScore:
+    // bars 5–6 and 13–14, with the same four root shifts.
+    if (openFifthRoots.has(bar)) {
+      const root = openFifthRoots.get(bar);
       padRoot.events.push(ev(bar * CELLS_PER_BAR, hz(root + 12), { duration: 8, wave: 'triangle', volume: 0.34, label: 'OPEN FIFTH' }));
       padFifth.events.push(ev(bar * CELLS_PER_BAR, hz(root + 19), { duration: 8, wave: 'sine', volume: 0.29, label: 'OPEN FIFTH' }));
     }
