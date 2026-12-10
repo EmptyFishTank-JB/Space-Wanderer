@@ -9,7 +9,7 @@ let nextId = 1;
 
 const ev = (step, frequency, { duration = 1, volume = 0.5, wave = 'triangle', label = '' } = {}) => ({
   id: `e${nextId++}`, step, duration, frequency, volume, wave, label,
-  attack: 0.012, release: 0.08, cutoff: 1800, detune: 0,
+  attack: 0.012, release: 0.08, cutoff: null, detune: 0,
 });
 const lane = (id, name, color, { volume = 0.8, muted = false, type = 'tone', events = [] } = {}) => ({
   id, name, color, volume, muted, type, events,
@@ -308,6 +308,7 @@ export class TimelineEditor {
   }
   restore(state) {
     const data = JSON.parse(state); this.tempo = data.tempo; this.tracks = data.tracks;
+    this.root.querySelector('#tempoInput').value = this.tempo;
     this.arrangements[this.scoreId] = this.tracks;
     this.selectedEventId = null; this.updateHistoryButtons(); this.render();
   }
@@ -321,7 +322,8 @@ export class TimelineEditor {
   copyEvent() {
     const source = this.findEvent(this.selectedEventId); if (!source) return;
     this.recordUndo();
-    const clone = { ...source, id: `e${nextId++}`, step: Math.min(TOTAL - 1, source.step + CELLS_PER_BAR), label: `${source.label || 'TONE'} COPY`.slice(0, 24) };
+    const step = Math.min(TOTAL - 1, source.step + CELLS_PER_BAR);
+    const clone = { ...source, id: `e${nextId++}`, step, duration: Math.min(source.duration, TOTAL - step), label: `${source.label || 'TONE'} COPY`.slice(0, 24) };
     const t = this.tracks.find((track) => track.events.includes(source)); t.events.push(clone);
     this.selectedEventId = clone.id; this.render();
   }
@@ -494,8 +496,11 @@ export class TimelineEditor {
     const peak = isKick ? 0.19 * track.volume * note.volume : isBass ? (isBody ? 0.047 * note.volume / 0.34 : 0.04 * note.volume / 0.62) * track.volume : isLead ? 0.055 * track.volume * note.volume : isPad ? 0.12 * track.volume * note.volume : 0.09 * track.volume * note.volume;
     amp.gain.cancelScheduledValues(when);
     amp.gain.setValueAtTime(0.0001, when);
-    amp.gain.linearRampToValueAtTime(peak, when + (isKick ? 0.006 : 0.01));
-    amp.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(0.04, Math.min(length, isBass ? stepSeconds * 1.6 : length)));
+    const toneAttack = Math.min(length * 0.9, isKick ? 0.006 : attack);
+    const holdUntil = Math.max(toneAttack, isBass ? Math.min(length, stepSeconds * 1.6) : length);
+    amp.gain.linearRampToValueAtTime(peak, when + toneAttack);
+    amp.gain.setValueAtTime(peak, when + holdUntil);
+    amp.gain.exponentialRampToValueAtTime(0.0001, when + holdUntil + release);
     osc.type = WAVES.includes(note.wave) ? note.wave : 'triangle';
     osc.frequency.setValueAtTime(clamp(note.frequency, 20, 12000), when);
     if (isKick) osc.frequency.exponentialRampToValueAtTime(43, when + 0.19);
@@ -526,7 +531,9 @@ export class TimelineEditor {
     const root = this.root.querySelector('#timelineInspector');
     const item = this.findEvent(this.selectedEventId);
     if (!item) { root.innerHTML = `<strong>${this.track(this.selectedTrackId)?.name || 'No part selected'}</strong><span>Click a block to edit its tone, or click a grid cell and use “Add tone”.</span><button type="button" id="deleteEvent" disabled>Delete tone</button>`; return; }
-    root.innerHTML = `<strong>Selected tone · ${esc(this.track(this.selectedTrackId)?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><label>ATTACK<input type="number" min="0.001" max="2" step="0.01" data-prop="attack" value="${item.attack ?? 0.012}"> sec</label><label>RELEASE<input type="number" min="0.01" max="8" step="0.01" data-prop="release" value="${item.release ?? 0.08}"> sec</label><label>FILTER CUTOFF<input type="number" min="80" max="12000" step="10" data-prop="cutoff" value="${item.cutoff ?? 1800}"> Hz</label><label>DETUNE<input type="number" min="-1200" max="1200" step="1" data-prop="detune" value="${item.detune ?? 0}"> cents</label><button type="button" id="copyEvent" class="quiet">Copy tone</button><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
+    const track = this.track(this.selectedTrackId);
+    const defaultCutoff = track?.id === 'bass' ? (item.label === 'HULL' || item.label === 'BODY' ? 260 : 430) : track?.id === 'lead' ? 2100 : track?.id.startsWith('pad-') ? 1200 : 5200;
+    root.innerHTML = `<strong>Selected tone · ${esc(track?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><label>ATTACK<input type="number" min="0.001" max="2" step="0.01" data-prop="attack" value="${item.attack ?? 0.012}"> sec</label><label>RELEASE<input type="number" min="0.01" max="8" step="0.01" data-prop="release" value="${item.release ?? 0.08}"> sec</label><label>FILTER CUTOFF<input type="number" min="80" max="12000" step="10" data-prop="cutoff" value="${item.cutoff ?? defaultCutoff}"> Hz</label><label>DETUNE<input type="number" min="-1200" max="1200" step="1" data-prop="detune" value="${item.detune ?? 0}"> cents</label><button type="button" id="copyEvent" class="quiet">Copy tone</button><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
   }
   exportData() { return { format: 'space-wanderer-arrangement-v1', score: this.scoreId, title: this.root.querySelector('#timelineTitle').textContent, tempo: this.tempo, bars: BARS, grid: '8 eighth-note steps per bar', tracks: this.tracks.map((t) => ({ ...t, events: t.events.map((x) => ({ ...x })) })) }; }
   export() {
