@@ -26,6 +26,18 @@ function playEvent(score, scoreId, track, note, when, stepSeconds) {
   const level = clamp((track.volume ?? 0.7) * (note.volume ?? 0.5), 0, 1);
   if (!level) return;
   const duration = Math.max(0.1, stepSeconds * Math.max(1, note.duration || 1));
+  if (scoreId === 'cosmic-elegy') {
+    if (track.id === 'breath') score.breathSweep(when, { peak: 0.005 + level * 0.025, duration: Math.min(8, duration * 0.6) });
+    else if (track.id === 'bell') score.bell(note.frequency, when, 0.004 + level * 0.03);
+    else score.pad(note.frequency, when, {
+      peak: level * (track.id === 'drone' ? 0.09 : 0.07),
+      attack: note.attack ?? (track.id === 'drone' ? 7.5 : 5.5),
+      release: note.release ?? Math.min(22, duration * 1.8),
+      cutoff: note.cutoff ?? (track.id === 'drone' ? 185 : 1700),
+      shape: track.id === 'drone' ? 'sine' : 'triangle',
+    });
+    return;
+  }
   if (scoreId === 'combat-epic') {
     const shared = { peak: level * (track.id === 'choir' ? 0.12 : track.id === 'brass' ? 0.095 : 0.065), attack: note.attack, decay: Math.min(8, duration), cutoff: note.cutoff, detune: note.detune };
     if (track.id === 'timpani') score.timpani(when, note.frequency || 52, 0.12 + level * 0.24);
