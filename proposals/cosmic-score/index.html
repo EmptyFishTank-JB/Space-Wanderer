@@ -1,0 +1,118 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Wanderer · Score Preview</title>
+  <style>
+    :root { color-scheme: dark; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #030711; color: #e8efff; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; overflow: auto; background: radial-gradient(ellipse at 50% 42%, #172849 0, #091222 42%, #02050a 100%); }
+    body::before, body::after { content: ""; position: fixed; inset: -20%; pointer-events: none; background-image: radial-gradient(1px 1px at 13% 21%, #d5e4ff 98%, transparent), radial-gradient(1px 1px at 72% 18%, #b8d4ff 98%, transparent), radial-gradient(1px 1px at 81% 72%, #ffffff 98%, transparent), radial-gradient(1px 1px at 23% 83%, #a9c9fa 98%, transparent), radial-gradient(1.5px 1.5px at 56% 57%, #ffffff 98%, transparent), radial-gradient(1px 1px at 39% 31%, #bfd4ff 98%, transparent); background-size: 370px 310px; opacity: .55; animation: drift 80s linear infinite; }
+    body::after { background-size: 610px 490px; opacity: .3; animation-duration: 130s; animation-direction: reverse; }
+    main { position: relative; width: min(820px, 100%); padding: clamp(24px, 5vw, 48px); border: 1px solid #40577d; border-radius: 18px; background: linear-gradient(145deg, #0a1425ee, #080d18f2); box-shadow: 0 30px 120px #000c, inset 0 0 54px #15284b2c; }
+    .tag { color: #93b9ec; letter-spacing: .25em; font-size: 11px; }
+    h1 { margin: 16px 0 8px; font-size: clamp(30px, 6vw, 48px); font-weight: 500; letter-spacing: .12em; }
+    p { max-width: 680px; color: #b0bfd5; line-height: 1.7; }
+    .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin: 26px 0; }
+    .choice { min-height: 105px; text-align: left; border: 1px solid #334765; border-radius: 9px; padding: 15px; color: #e9f2ff; background: #0d1a2c; font: inherit; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; }
+    .choice:hover { background: #152844; transform: translateY(-2px); }
+    .choice[aria-pressed="true"] { border-color: #9ac6ff; background: linear-gradient(145deg, #213c60, #102138); box-shadow: 0 0 22px #6ba8e333; }
+    .choice b { display: block; margin-bottom: 8px; letter-spacing: .12em; }
+    .choice span { color: #9eafc9; font-size: 11px; line-height: 1.5; }
+    .readout { display: flex; gap: 10px 22px; flex-wrap: wrap; margin: 21px 0; color: #8ab7ec; font-size: 11px; letter-spacing: .12em; }
+    .depth { display: none; margin: 12px 0 20px; padding: 15px 17px; border: 1px solid #40506a; border-radius: 8px; background: #090f1b; }
+    .depth.visible { display: block; }
+    .depth label { display: flex; justify-content: space-between; gap: 12px; color: #b9c7d9; font-size: 11px; letter-spacing: .08em; }
+    .depth input { width: 100%; margin: 13px 0 4px; accent-color: #bb8495; }
+    #depthName { color: #df9eac; }
+    .visual { height: 76px; display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.2vw, 11px); margin: 18px 0; overflow: hidden; }
+    .visual i { width: 2px; height: var(--h); border-radius: 4px; background: linear-gradient(#e4f4ff, #6399dc 58%, #334b7c); opacity: .48; transform-origin: center; }
+    .active i { animation: breathe 2.6s ease-in-out infinite alternate; }
+    .active i:nth-child(3n) { animation-delay: -1s; }
+    .active i:nth-child(4n) { animation-delay: -1.8s; }
+    .buttons { display: flex; align-items: center; gap: 12px; }
+    .buttons button { border: 1px solid #7796c2; border-radius: 8px; padding: 12px 20px; color: #f2f7ff; background: #192d4b; font: inherit; cursor: pointer; }
+    .buttons button:hover { background: #25436d; }
+    .buttons .stop { border-color: #536178; background: #111a28; }
+    button:focus-visible { outline: 2px solid #d2e5ff; outline-offset: 3px; }
+    .small { margin-top: 22px; font-size: 11px; color: #8092ad; }
+    a { color: #9cc9ff; }
+    @keyframes drift { to { transform: translate3d(3%, -2%, 0); } }
+    @keyframes breathe { to { transform: scaleY(.3); opacity: .18; } }
+    @media (max-width: 620px) { .choices { grid-template-columns: 1fr; } .choice { min-height: auto; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tag">SPACE WANDERER · PROCEDURAL SCORE TEST</div>
+    <h1 id="title">UNBOUNDED</h1>
+    <p id="description">A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.</p>
+    <div class="choices" role="group" aria-label="Choose a score">
+      <button class="choice" data-score="cosmic" aria-pressed="true"><b>UNBOUNDED</b><span>Open space · vast, slow, and endlessly changing</span></button>
+      <button class="choice" data-score="planet" aria-pressed="false"><b>NIGHTWARD</b><span>Planet-side · a quiet, solitary night drive</span></button>
+      <button class="choice" data-score="mining" aria-pressed="false"><b>ORE RUN</b><span>Asteroid mining · busy work with pirate tension</span></button>
+      <button class="choice" data-score="giant" aria-pressed="false"><b>CRUSH DEPTH</b><span>Gas giant · pressure groans and rising dread</span></button>
+      <button class="choice" data-score="combat" aria-pressed="false"><b>CONTACT</b><span>Ship combat · clipped tension and pulsing impact</span></button>
+    </div>
+    <div id="depthControl" class="depth">
+      <label for="depthSlider"><span>ATMOSPHERIC DEPTH</span><span id="depthName">Upper cloudbank</span></label>
+      <input id="depthSlider" type="range" min="0" max="100" value="45" aria-label="Gas giant descent depth">
+    </div>
+    <div id="readout" class="readout"><span>NO FIXED TEMPO</span><span>EVOLVING OPEN HARMONIES</span><span>LIVE WEB AUDIO</span></div>
+    <div id="visual" class="visual" aria-hidden="true"></div>
+    <div class="buttons"><button id="stop" class="stop" type="button">■ Stop</button></div>
+    <p class="small">Choose a score to play it. Selecting another fades the current cue and starts the new one. These are procedural scores prepared for the game. <a href="../combat-score/">Open the original Contact score notes.</a></p>
+  </main>
+  <script type="module">
+    import { CosmicScore } from '../../src/audio/cosmic-score.js';
+    import { PlanetScore } from '../../src/audio/planet-score.js';
+    import { MiningScore } from '../../src/audio/mining-score.js';
+    import { GiantScore } from '../../src/audio/giant-score.js';
+    import { CombatScore } from '../../src/audio/combat-score.js';
+
+    const presets = {
+      cosmic: { title: 'UNBOUNDED', description: 'A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.', readout: ['NO FIXED TEMPO', 'EVOLVING OPEN HARMONIES', 'LIVE WEB AUDIO'], Class: CosmicScore },
+      planet: { title: 'NIGHTWARD', description: 'A calm, low-lit score for exploring a planet alone. A gentle rolling pulse gives the music the feel of a night drive, while suspended chords and distant high notes leave a sense of space all around you.', readout: ['SLOW ROLLING PULSE', 'DARK SUSPENDED HARMONY', 'LIVE WEB AUDIO'], Class: PlanetScore },
+      mining: { title: 'ORE RUN', description: 'A busy industrial groove for working an asteroid field: rounded drive pulses, loose metallic clanks, and a restless upper line. Occasional uneasy tones hint that pirates may be closing in; if they attack in the game, the combat cue takes over.', readout: ['104 BPM', 'SYNCOPATED METAL & BASS', 'LIVE WEB AUDIO'], Class: MiningScore },
+      giant: { title: 'CRUSH DEPTH', description: 'A score for dropping beneath a gas giant’s cloud deck. An endless-rising Shepard tone coils beneath a slow, ominous Phrygian motif; pressure drones, sinking metal groans, and irregular impacts make the ship feel small inside a colossal atmosphere. As depth rises, the sound closes in and the dissonance grows.', readout: ['ENDLESS RISING SHEPARD TONE', 'SLOW PHRYGIAN MOTIF', 'DEPTH-RESPONSIVE MIX'], Class: GiantScore },
+      combat: { title: 'CONTACT', description: 'The ship-combat cue begins on the exploration score’s A note, then brings in a clipped motif, half-step tension, and metallic percussion. The opening is clear even if combat begins abruptly.', readout: ['122 BPM', 'A PIVOT → PHRYGIAN COLOR', 'LIVE WEB AUDIO'], Class: CombatScore },
+    };
+    const visual = document.querySelector('#visual');
+    for (let i = 0; i < 61; i++) {
+      const bar = document.createElement('i');
+      bar.style.setProperty('--h', `${9 + ((i * 31 + i * i * 7) % 72)}px`);
+      visual.append(bar);
+    }
+    let ctx = null, scores = {};
+    const select = async (id) => {
+      if (!ctx) {
+        ctx = new AudioContext();
+        scores = Object.fromEntries(Object.entries(presets).map(([key, item]) => [key, new item.Class(ctx, ctx.destination)]));
+      }
+      await ctx.resume();
+      Object.entries(scores).forEach(([key, score]) => { if (key !== id) score.setActive(false); });
+      scores[id].setActive(true);
+      const depthControl = document.querySelector('#depthControl');
+      depthControl.classList.toggle('visible', id === 'giant');
+      const item = presets[id];
+      document.querySelector('#title').textContent = item.title;
+      document.querySelector('#description').textContent = item.description;
+      document.querySelector('#readout').innerHTML = item.readout.map((x) => `<span>${x}</span>`).join('');
+      document.querySelectorAll('.choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.score === id)));
+      visual.classList.add('active');
+    };
+    document.querySelectorAll('.choice').forEach((button) => button.addEventListener('click', () => select(button.dataset.score)));
+    document.querySelector('#depthSlider').addEventListener('input', (event) => {
+      const depth = Number(event.target.value) / 100;
+      const name = depth < 0.28 ? 'Upper cloudbank' : depth < 0.62 ? 'Deep storm' : depth < 0.86 ? 'Crush zone' : 'Hull limit';
+      document.querySelector('#depthName').textContent = name;
+      if (scores.giant) scores.giant.setDepth(depth);
+    });
+    document.querySelector('#stop').addEventListener('click', () => {
+      Object.values(scores).forEach((score) => score.setActive(false));
+      visual.classList.remove('active');
+    });
+  </script>
+</body>
+</html>
