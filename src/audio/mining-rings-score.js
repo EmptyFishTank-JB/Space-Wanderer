@@ -19,6 +19,9 @@ export class MiningRingsScore {
     this.bus.connect(this.reverb).connect(this.wet).connect(out);
     this.noise = noiseBuffer(ctx, 'white', 1.5);
     this.active = false;
+    this.arrangementMode = false;
+    this.arrangementTracks = [];
+    this.arrangementTempo = BPM;
     this.timer = null;
     this.step = 0;
     this.next = 0;
@@ -28,6 +31,7 @@ export class MiningRingsScore {
     active = !!active;
     if (active === this.active) return;
     this.active = active;
+    if (active) this.arrangementMode = false;
     const now = this.ctx.currentTime;
     this.bus.gain.cancelScheduledValues(now);
     if (active) {
@@ -49,6 +53,7 @@ export class MiningRingsScore {
     const amp = gain(this.ctx, 0);
     osc.type = type;
     osc.frequency.setValueAtTime(frequency, when);
+    osc.detune.value = detune;
     osc.detune.value = detune;
     osc.connect(lowpass).connect(amp).connect(this.bus);
     amp.gain.setValueAtTime(0.0001, when);
@@ -102,6 +107,7 @@ export class MiningRingsScore {
   }
 
   scheduleStep(when, index) {
+    if (this.arrangementMode) { this.scheduleArrangementStep(when, index); return; }
     const pos = index % 16;
     const form = index % 128;
     const bar = Math.floor(index / 8);
@@ -134,12 +140,55 @@ export class MiningRingsScore {
     if (form === 56 || form === 120) this.tone('sine', hz(31), when, { peak: 0.012, attack: 0.5, decay: 2.8, cutoff: 550 });
   }
 
+  // Engine-rendered arrangement playback keeps the editable timeline's notes
+  // and timing while using Ring Harvest's richer sound recipes.
+  setArrangementActive(active, arrangement, startStep = 0) {
+    if (!active) { this.arrangementMode = false; this.setActive(false); return; }
+    this.arrangementMode = true;
+    this.arrangementTracks = arrangement.tracks || [];
+    this.arrangementTempo = Math.max(30, Math.min(220, Number(arrangement.tempo) || BPM));
+    this.step = Math.max(0, Math.min(127, Math.floor(startStep)));
+    const now = this.ctx.currentTime;
+    this.active = true;
+    this.next = now + 0.06;
+    this.bus.gain.cancelScheduledValues(now);
+    this.bus.gain.setTargetAtTime(0.24, now, 1.1);
+    if (!this.timer) this.timer = setInterval(() => this.schedule(), 35);
+    this.schedule();
+  }
+
+  scheduleArrangementStep(when, index) {
+    const step = index % 128;
+    const duration = 60 / this.arrangementTempo / 2;
+    for (const track of this.arrangementTracks) {
+      if (track.muted) continue;
+      for (const note of track.events) {
+        if (note.step !== step) continue;
+        const gain = Math.max(0, Math.min(1.5, (track.volume ?? 0.7) * (note.volume ?? 0.5) / 0.35));
+        if (track.type === 'kick') this.thud(when, 0.35 + gain * 0.65);
+        else if (track.type === 'metal') this.oreStrike(when, gain * (note.label === 'GLINT' ? 0.38 : 0.72));
+        else if (track.type === 'noise') this.grit(when, { frequency: note.frequency || 2100, peak: 0.003 + gain * 0.003, decay: 0.14 });
+        else if (track.id === 'bass') {
+          this.tone(note.label === 'HULL' ? 'triangle' : (note.wave || 'sawtooth'), note.frequency, when, {
+            peak: 0.014 + gain * 0.012, attack: 0.012, decay: Math.max(0.18, duration * Math.min(note.duration || 2, 3)), cutoff: note.cutoff || 360,
+          });
+        } else if (track.id === 'lead') {
+          this.tone(note.wave || 'sine', note.frequency, when, { peak: 0.009 + gain * 0.01, attack: 0.08, decay: 0.72, cutoff: note.cutoff || 2200, detune: note.detune || 0 });
+        } else if (track.id.startsWith('pad-')) {
+          this.tone(note.wave || 'triangle', note.frequency, when, { peak: 0.012 + gain * 0.009, attack: 0.45, decay: 5.4, cutoff: note.cutoff || 1100, detune: note.detune || 0 });
+        } else {
+          this.tone(note.wave || 'sine', note.frequency, when, { peak: 0.009 + gain * 0.009, attack: note.attack || 0.03, decay: Math.max(0.2, duration * (note.duration || 1)), cutoff: note.cutoff || 1800, detune: note.detune || 0 });
+        }
+      }
+    }
+  }
+
   schedule() {
     if (!this.active) return;
     const horizon = this.ctx.currentTime + 0.32;
     while (this.next < horizon) {
       this.scheduleStep(this.next, this.step++);
-      this.next += STEP;
+      this.next += this.arrangementMode ? 60 / this.arrangementTempo / 2 : STEP;
     }
   }
 
