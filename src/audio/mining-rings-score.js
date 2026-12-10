@@ -41,6 +41,7 @@ export class MiningRingsScore {
       if (!this.timer) this.timer = setInterval(() => this.schedule(), 70);
       this.schedule();
     } else {
+      this.arrangementMode = false;
       this.bus.gain.setTargetAtTime(0, now, 0.9);
       if (this.timer) clearInterval(this.timer);
       this.timer = null;
@@ -53,7 +54,6 @@ export class MiningRingsScore {
     const amp = gain(this.ctx, 0);
     osc.type = type;
     osc.frequency.setValueAtTime(frequency, when);
-    osc.detune.value = detune;
     osc.detune.value = detune;
     osc.connect(lowpass).connect(amp).connect(this.bus);
     amp.gain.setValueAtTime(0.0001, when);
@@ -165,6 +165,7 @@ export class MiningRingsScore {
       for (const note of track.events) {
         if (note.step !== step) continue;
         const gain = Math.max(0, Math.min(1.5, (track.volume ?? 0.7) * (note.volume ?? 0.5) / 0.35));
+        if (gain === 0) continue;
         if (track.type === 'kick') this.thud(when, 0.35 + gain * 0.65);
         else if (track.type === 'metal') this.oreStrike(when, gain * (note.label === 'GLINT' ? 0.38 : 0.72));
         else if (track.type === 'noise') this.grit(when, { frequency: note.frequency || 2100, peak: 0.003 + gain * 0.003, decay: 0.14 });
