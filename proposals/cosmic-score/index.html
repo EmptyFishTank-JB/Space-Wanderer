@@ -115,7 +115,7 @@
     </div>
     <div id="readout" class="readout"><span>NO FIXED TEMPO</span><span>EVOLVING OPEN HARMONIES</span><span>LIVE WEB AUDIO</span></div>
     <div id="visual" class="visual" aria-hidden="true"></div>
-    <p class="small">Select a score to load its parts silently. Play composition to hear the actual track and watch its progress in the editor. Stop the composition before using Play timeline to hear your edited version. Export JSON to hand back your edits. <a href="../combat-score/">Open the original Contact score notes.</a></p>
+    <p class="small">Select a score to load its parts silently. Play composition to hear the original track, Play timeline to hear the editable oscillator version, or use Play with score engine for an engine-rendered Ring Harvest arrangement. Both timeline playback modes start at the playhead. Undo/redo and Copy tone are available while editing; export JSON to hand back your edits. <a href="../combat-score/">Open the original Contact score notes.</a></p>
   </main>
   <script type="module">
     import { CosmicScore } from '../../src/audio/cosmic-score.js';
@@ -144,7 +144,7 @@
       bar.style.setProperty('--h', `${9 + ((i * 31 + i * i * 7) % 72)}px`);
       visual.append(bar);
     }
-    let ctx = null, scores = {}, scoreOuts = {}, selectedScore = 'cosmic';
+    let ctx = null, scores = {}, scoreOuts = {}, selectedScore = 'cosmic', engineActive = false;
     const timelineEditor = new TimelineEditor(document.querySelector('#timelineEditor'));
     const ensureAudio = () => {
       if (ctx) return;
@@ -156,13 +156,17 @@
       timelineEditor.setContext(ctx);
     };
     const syncPlaybackControls = () => {
-      const actual = !!scores[selectedScore]?.active;
+      const actual = !!scores[selectedScore]?.active && !engineActive;
       document.querySelector('#playComposition').textContent = actual ? '▶ Playing composition' : '▶ Play composition';
-      document.querySelector('#playComposition').disabled = actual || timelineEditor.active;
+      document.querySelector('#playComposition').disabled = actual || timelineEditor.active || engineActive;
       const editorPlay = document.querySelector('#timelinePlay');
       if (editorPlay) editorPlay.disabled = actual;
+      const enginePlay = document.querySelector('#enginePlay');
+      if (enginePlay) { enginePlay.disabled = actual || timelineEditor.active; enginePlay.textContent = engineActive ? '■ Stop score engine' : '▶ Play with score engine'; }
     };
     const stopCompositions = () => {
+      engineActive = false;
+      timelineEditor.engineActive = false;
       const now = ctx?.currentTime || 0;
       Object.entries(scores).forEach(([id, score]) => {
         score.setActive(false);
@@ -171,6 +175,27 @@
     };
     timelineEditor.onAuditionChange = (active) => {
       if (active) { stopCompositions(); timelineEditor.stopFollowing(); }
+      if (active) { timelineEditor.engineActive = false; }
+      syncPlaybackControls();
+    };
+    timelineEditor.onEnginePlay = async (active, arrangement, startStep) => {
+      ensureAudio(); await ctx.resume();
+      if (active) {
+        engineActive = true; timelineEditor.engineActive = true;
+        timelineEditor.setActive(false, false);
+        stopCompositions();
+        engineActive = true;
+        scoreOuts[selectedScore].gain.setTargetAtTime(1, ctx.currentTime, 0.04);
+        scores[selectedScore].setArrangementActive(true, arrangement, startStep);
+        visual.classList.add('active');
+        timelineEditor.followComposition(arrangement.tempo, startStep);
+      } else {
+        scores[selectedScore]?.setArrangementActive(false);
+        scoreOuts[selectedScore]?.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+        engineActive = false;
+        timelineEditor.engineActive = false;
+        timelineEditor.stopFollowing(); visual.classList.remove('active');
+      }
       syncPlaybackControls();
     };
     const select = async (id) => {
