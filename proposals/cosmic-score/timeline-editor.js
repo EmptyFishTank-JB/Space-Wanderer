@@ -162,6 +162,53 @@ function buildAmbient(id) {
   return tracks;
 }
 
+function buildLastStand() {
+  const tracks = [
+    lane('timpani', 'Timpani / battle drums', '#df825f', { type: 'kick', volume: 0.92 }),
+    lane('cymbal', 'Cymbal swells', '#e0b95e', { type: 'noise', volume: 0.62 }),
+    lane('bass', 'Low strings', '#7893bd', { type: 'tone', volume: 0.9 }),
+    lane('strings', 'String ostinato', '#9aa8dc', { type: 'tone', volume: 0.78 }),
+    lane('choir', 'Choir', '#d19abd', { type: 'tone', volume: 0.82 }),
+    lane('brass', 'Brass calls', '#df9c62', { type: 'tone', volume: 0.72 }),
+    lane('melody', 'High strings / voice', '#e7d28b', { type: 'tone', volume: 0.56 }),
+  ];
+  const [drums, cymbal, bass, strings, choir, brass, melody] = tracks;
+  const hz = (n) => 73.416 * 2 ** (n / 12); // D2 foundation
+  const roots = [0, -1, -5, -7]; // D, Eb, G, A; original minor/Phrygian palette
+  const ostinato = [0, 0, 7, 12, 7, 3, 7, 10, 0, 0, 7, 12, 10, 7, 3, 7];
+  const motif = [0, 3, 7, 10, 12, 10, 7, 3, 1, 7, 10, 12, 15, 12, 10, 7];
+  for (let bar = 0; bar < BARS; bar++) {
+    const section = bar < 4 ? 'march' : bar < 8 ? 'surge' : bar < 10 ? 'void' : bar < 14 ? 'battle' : 'finale';
+    const root = roots[Math.floor(bar / 4)];
+    for (let cell = 0; cell < CELLS_PER_BAR; cell++) {
+      const step = bar * CELLS_PER_BAR + cell;
+      const beat = cell % 2 === 0;
+      if (section !== 'void' && beat && (cell === 0 || cell === 4 || (section !== 'march' && cell === 6))) {
+        drums.events.push(ev(step, cell === 0 ? 48 : 62, { duration: 3, volume: cell === 0 ? 0.95 : 0.68, label: 'TIMPANI' }));
+      }
+      if ((cell === 0 && [4, 8, 10, 14].includes(bar)) || (cell === 7 && [3, 7, 13, 15].includes(bar))) {
+        cymbal.events.push(ev(step, 5200, { duration: section === 'finale' ? 12 : 8, volume: section === 'finale' ? 0.7 : 0.5, label: 'CYMBAL SWELL' }));
+      }
+      if (section !== 'void' && cell % 2 === 0) {
+        const semi = ostinato[(cell + (bar % 2) * 4) % ostinato.length] + root;
+        strings.events.push(ev(step, hz(semi + 12), { duration: 1, volume: cell === 0 ? 0.76 : 0.48, label: 'BOWED OSTINATO' }));
+        bass.events.push(ev(step, hz(root - 12), { duration: 2, volume: cell === 0 ? 0.78 : 0.38, label: 'CELLI' }));
+      }
+      if (section === 'surge' || section === 'battle' || section === 'finale') {
+        if ([0, 4].includes(cell)) {
+          const chord = [0, 7, 12, 15];
+          chord.forEach((n, i) => choir.events.push(ev(step, hz(root + n + 12), { duration: 12, volume: [0.68, 0.43, 0.4, 0.29][i], label: section === 'finale' ? 'FULL CHOIR' : 'CHOIR' })));
+        }
+        if (cell === 0 || (section !== 'surge' && cell === 6)) brass.events.push(ev(step, hz(root + (bar % 4 === 3 ? 10 : 0) + 24), { duration: 3, volume: 0.68, label: 'BRASS CALL' }));
+        const semi = motif[(bar * 2 + cell / 2) % motif.length];
+        if (beat && (cell === 2 || cell === 6)) melody.events.push(ev(step, hz(root + semi + 24), { duration: 2, volume: section === 'finale' ? 0.62 : 0.42, label: 'HIGH LINE' }));
+      }
+    }
+    if (bar === 8 || bar === 9) bass.events.push(ev(bar * CELLS_PER_BAR, hz(root - 24), { duration: 8, volume: 0.58, label: 'LOW DRONE' }));
+  }
+  return tracks;
+}
+
 function makeArrangements() {
   const mining = buildMining(false);
   return {
@@ -173,6 +220,7 @@ function makeArrangements() {
     'mining-rings': buildMiningRings(),
     giant: buildAmbient('giant'),
     combat: buildAmbient('combat'),
+    'combat-epic': buildLastStand(),
   };
 }
 
@@ -346,7 +394,7 @@ export class TimelineEditor {
   selectScore(id, title) {
     if (!this.arrangements[id]) return;
     if (this.active) this.setActive(false, false);
-    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : 72;
+    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : id === 'combat-epic' ? 116 : 72;
     this.root.querySelector('#tempoInput').value = this.tempo;
     this.selectedTrackId = this.tracks[0]?.id; this.selectedEventId = null; this.cursor = 0;
     this.root.classList.add('visible');
