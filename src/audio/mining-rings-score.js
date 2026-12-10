@@ -171,14 +171,14 @@ export class MiningRingsScore {
         else if (track.type === 'noise') this.grit(when, { frequency: note.frequency || 2100, peak: 0.003 + gain * 0.003, decay: 0.14 });
         else if (track.id === 'bass') {
           this.tone(note.label === 'HULL' ? 'triangle' : (note.wave || 'sawtooth'), note.frequency, when, {
-            peak: 0.014 + gain * 0.012, attack: 0.012, decay: Math.max(0.18, duration * Math.min(note.duration || 2, 3)), cutoff: note.cutoff || 360,
+            peak: 0.014 + gain * 0.012, attack: note.attack ?? 0.012, decay: note.release ?? Math.max(0.18, duration * Math.min(note.duration || 2, 3)), cutoff: note.cutoff ?? 360, detune: note.detune || 0,
           });
         } else if (track.id === 'lead') {
-          this.tone(note.wave || 'sine', note.frequency, when, { peak: 0.009 + gain * 0.01, attack: 0.08, decay: 0.72, cutoff: note.cutoff || 2200, detune: note.detune || 0 });
+          this.tone(note.wave || 'sine', note.frequency, when, { peak: 0.009 + gain * 0.01, attack: note.attack ?? 0.08, decay: note.release ?? 0.72, cutoff: note.cutoff ?? 2200, detune: note.detune || 0 });
         } else if (track.id.startsWith('pad-')) {
-          this.tone(note.wave || 'triangle', note.frequency, when, { peak: 0.012 + gain * 0.009, attack: 0.45, decay: 5.4, cutoff: note.cutoff || 1100, detune: note.detune || 0 });
+          this.tone(note.wave || 'triangle', note.frequency, when, { peak: 0.012 + gain * 0.009, attack: note.attack ?? 0.45, decay: note.release ?? 5.4, cutoff: note.cutoff ?? 1100, detune: note.detune || 0 });
         } else {
-          this.tone(note.wave || 'sine', note.frequency, when, { peak: 0.009 + gain * 0.009, attack: note.attack || 0.03, decay: Math.max(0.2, duration * (note.duration || 1)), cutoff: note.cutoff || 1800, detune: note.detune || 0 });
+          this.tone(note.wave || 'sine', note.frequency, when, { peak: 0.009 + gain * 0.009, attack: note.attack ?? 0.03, decay: note.release ?? Math.max(0.2, duration * (note.duration || 1)), cutoff: note.cutoff ?? 1800, detune: note.detune || 0 });
         }
       }
     }
