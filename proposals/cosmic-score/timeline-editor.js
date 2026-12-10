@@ -209,6 +209,37 @@ function buildLastStand() {
   return tracks;
 }
 
+function buildFarShore() {
+  const tracks = [
+    lane('drone', 'Low anchor / surrender', '#7186a9', { volume: 0.84 }),
+    lane('harmony', 'Distant choir / strings', '#988abd', { volume: 0.76 }),
+    lane('bell', 'Falling star motif', '#c3b28c', { volume: 0.58 }),
+    lane('breath', 'Nebula breath', '#78aaa9', { type: 'noise', volume: 0.42 }),
+  ];
+  const [drone, harmony, bell, breath] = tracks;
+  const hz = (n) => 73.416 * 2 ** (n / 12);
+  const roots = [0, -2, -5, -7, -3, -5, -10, -7];
+  const motif = [14, 12, 10, 7, 5, 3, 2, 0];
+  for (let bar = 0; bar < BARS; bar++) {
+    const root = roots[Math.floor(bar / 2) % roots.length];
+    const step = bar * CELLS_PER_BAR;
+    if (bar % 2 === 0) {
+      [0, 7, 14, 17].forEach((n, i) => harmony.events.push(ev(step, hz(root + n + 12), {
+        duration: 16, wave: i === 1 ? 'sine' : 'triangle', volume: [0.38, 0.28, 0.23, 0.17][i], label: 'OPEN ELEGY',
+        attack: 5.5 + i * 0.6, release: 16 + (i % 2) * 3, cutoff: 760 + i * 420,
+      })));
+      if (bar % 4 === 0) drone.events.push(ev(step, hz(root - 12), { duration: 32, wave: 'sine', volume: 0.52, label: 'LOW SURRENDER', attack: 7.5, release: 19, cutoff: 185 }));
+    }
+    if (bar % 2 === 1) {
+      [2, 6].forEach((cell, i) => bell.events.push(ev(step + cell, hz(root + motif[(bar + i * 2) % motif.length] + 36), {
+        duration: 8, wave: 'sine', volume: 0.32, label: 'FALLING STAR', attack: 0.035, release: 5.5, cutoff: 3600,
+      })));
+    }
+    if ([3, 7, 11, 15].includes(bar)) breath.events.push(ev(step, 950, { duration: 14, wave: 'sine', volume: bar === 15 ? 0.5 : 0.32, label: 'NEBULA BREATH' }));
+  }
+  return tracks;
+}
+
 function makeArrangements() {
   const mining = buildMining(false);
   return {
@@ -221,6 +252,7 @@ function makeArrangements() {
     giant: buildAmbient('giant'),
     combat: buildAmbient('combat'),
     'combat-epic': buildLastStand(),
+    'cosmic-elegy': buildFarShore(),
   };
 }
 
@@ -394,7 +426,7 @@ export class TimelineEditor {
   selectScore(id, title) {
     if (!this.arrangements[id]) return;
     if (this.active) this.setActive(false, false);
-    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : id === 'combat-epic' ? 116 : 72;
+    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : id === 'combat-epic' ? 116 : id === 'cosmic-elegy' ? 60 : 72;
     this.root.querySelector('#tempoInput').value = this.tempo;
     this.selectedTrackId = this.tracks[0]?.id; this.selectedEventId = null; this.cursor = 0;
     this.root.classList.add('visible');
@@ -445,8 +477,8 @@ export class TimelineEditor {
     if (e.target.dataset.prop === 'duration') item.duration = clamp(Math.round(Number(e.target.value) || 1), 1, TOTAL - item.step);
     if (e.target.dataset.prop === 'wave') item.wave = WAVES.includes(e.target.value) ? e.target.value : 'sine';
     if (e.target.dataset.prop === 'label') item.label = e.target.value.slice(0, 24);
-    if (e.target.dataset.prop === 'attack') item.attack = clamp(Number(e.target.value), 0.001, 2);
-    if (e.target.dataset.prop === 'release') item.release = clamp(Number(e.target.value), 0.01, 8);
+    if (e.target.dataset.prop === 'attack') item.attack = clamp(Number(e.target.value), 0.001, 10);
+    if (e.target.dataset.prop === 'release') item.release = clamp(Number(e.target.value), 0.01, 24);
     if (e.target.dataset.prop === 'cutoff') item.cutoff = clamp(Number(e.target.value), 80, 12000);
     if (e.target.dataset.prop === 'detune') item.detune = clamp(Number(e.target.value), -1200, 1200);
     this.renderRows();
@@ -505,7 +537,7 @@ export class TimelineEditor {
   }
   sound(track, note, when, stepSeconds) {
     const length = Math.max(0.04, Math.min(18, note.duration * stepSeconds));
-    const attack = clamp(note.attack ?? 0.012, 0.001, 2), release = clamp(note.release ?? 0.08, 0.01, 8);
+    const attack = clamp(note.attack ?? 0.012, 0.001, 10), release = clamp(note.release ?? 0.08, 0.01, 24);
     const amp = this.ctx.createGain();
     const voice = { amp, sources: [], pending: 0 };
     this.activeVoices.add(voice);
@@ -587,7 +619,7 @@ export class TimelineEditor {
     if (!item) { root.innerHTML = `<strong>${this.track(this.selectedTrackId)?.name || 'No part selected'}</strong><span>Click a block to edit its tone, or click a grid cell and use “Add tone”.</span><button type="button" id="deleteEvent" disabled>Delete tone</button>`; return; }
     const track = this.track(this.selectedTrackId);
     const defaultCutoff = track?.id === 'bass' ? (item.label === 'HULL' || item.label === 'BODY' ? 260 : 430) : track?.id === 'lead' ? 2100 : track?.id.startsWith('pad-') ? 1200 : 5200;
-    root.innerHTML = `<strong>Selected tone · ${esc(track?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><label>ATTACK<input type="number" min="0.001" max="2" step="0.01" data-prop="attack" value="${item.attack ?? 0.012}"> sec</label><label>RELEASE<input type="number" min="0.01" max="8" step="0.01" data-prop="release" value="${item.release ?? 0.08}"> sec</label><label>FILTER CUTOFF<input type="number" min="80" max="12000" step="10" data-prop="cutoff" value="${item.cutoff ?? defaultCutoff}"> Hz</label><label>DETUNE<input type="number" min="-1200" max="1200" step="1" data-prop="detune" value="${item.detune ?? 0}"> cents</label><button type="button" id="copyEvent" class="quiet">Copy tone</button><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
+    root.innerHTML = `<strong>Selected tone · ${esc(track?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><label>ATTACK<input type="number" min="0.001" max="10" step="0.01" data-prop="attack" value="${item.attack ?? 0.012}"> sec</label><label>RELEASE<input type="number" min="0.01" max="24" step="0.01" data-prop="release" value="${item.release ?? 0.08}"> sec</label><label>FILTER CUTOFF<input type="number" min="80" max="12000" step="10" data-prop="cutoff" value="${item.cutoff ?? defaultCutoff}"> Hz</label><label>DETUNE<input type="number" min="-1200" max="1200" step="1" data-prop="detune" value="${item.detune ?? 0}"> cents</label><button type="button" id="copyEvent" class="quiet">Copy tone</button><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
   }
   exportData() { return { format: 'space-wanderer-arrangement-v1', score: this.scoreId, title: this.root.querySelector('#timelineTitle').textContent, tempo: this.tempo, bars: BARS, grid: '8 eighth-note steps per bar', tracks: this.tracks.map((t) => ({ ...t, events: t.events.map((x) => ({ ...x })) })) }; }
   export() {
