@@ -105,7 +105,7 @@ export class GiantScore {
     osc.stop(when + span + 3.2);
   }
 
-  impact(when) {
+  impact(when, emphasis = 1) {
     const depth = this.depth;
     const osc = this.ctx.createOscillator(), amp = gain(this.ctx, 0);
     osc.type = 'sine';
@@ -113,7 +113,7 @@ export class GiantScore {
     osc.frequency.exponentialRampToValueAtTime(24 - depth * 4, when + 0.42);
     osc.connect(amp).connect(this.bus);
     amp.gain.setValueAtTime(0.0001, when);
-    amp.gain.linearRampToValueAtTime(0.045 + depth * 0.08, when + 0.035);
+    amp.gain.linearRampToValueAtTime((0.045 + depth * 0.08) * emphasis, when + 0.035);
     amp.gain.exponentialRampToValueAtTime(0.0001, when + 1.25 + depth * 0.45);
     osc.start(when); osc.stop(when + 1.8);
 
@@ -123,7 +123,7 @@ export class GiantScore {
     src.buffer = this.noise;
     src.connect(band).connect(noiseAmp).connect(this.bus);
     noiseAmp.gain.setValueAtTime(0.0001, when);
-    noiseAmp.gain.linearRampToValueAtTime(0.012 + depth * 0.02, when + 0.025);
+    noiseAmp.gain.linearRampToValueAtTime((0.012 + depth * 0.02) * emphasis, when + 0.025);
     noiseAmp.gain.exponentialRampToValueAtTime(0.0001, when + 0.8 + depth * 0.8);
     src.start(when, Math.random() * 0.8);
     src.stop(when + 1.8);
