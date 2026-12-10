@@ -1,3 +1,5 @@
+import { impulse } from '../../src/audio/synth.js';
+
 const BARS = 16;
 const CELLS_PER_BAR = 8; // eighth-note grid; beat labels appear every two cells
 const TOTAL = BARS * CELLS_PER_BAR;
@@ -231,7 +233,13 @@ export class TimelineEditor {
   get current() { return { tempo: this.tempo, tracks: this.tracks }; }
   track(id) { return this.tracks.find((t) => t.id === id); }
   findEvent(id) { for (const t of this.tracks) { const e = t.events.find((x) => x.id === id); if (e) return e; } return null; }
-  setContext(ctx) { this.ctx = ctx; }
+  setContext(ctx) {
+    this.ctx = ctx;
+    this.outputBus = ctx.createGain(); this.outputBus.gain.value = 0.25; this.outputBus.connect(ctx.destination);
+    this.reverb = ctx.createConvolver(); this.reverb.buffer = impulse(ctx, 2.8, 0.7);
+    this.wet = ctx.createGain(); this.wet.gain.value = 0.12;
+    this.outputBus.connect(this.reverb).connect(this.wet).connect(ctx.destination);
+  }
   selectScore(id, title) {
     if (!this.arrangements[id]) return;
     if (this.active) this.setActive(false, false);
@@ -316,8 +324,8 @@ export class TimelineEditor {
     const voice = { amp, sources: [], pending: 0 };
     this.activeVoices.add(voice);
     const bus = this.ctx.createGain();
-    bus.gain.value = 0.25;
-    bus.connect(this.ctx.destination);
+    bus.gain.value = 1;
+    bus.connect(this.outputBus || this.ctx.destination);
     amp.connect(bus);
     const finish = () => { voice.pending--; if (voice.pending <= 0) { this.activeVoices.delete(voice); try { bus.disconnect(); } catch {} } };
     const addSource = (source) => { voice.pending++; voice.sources.push(source); source.onended = finish; };
