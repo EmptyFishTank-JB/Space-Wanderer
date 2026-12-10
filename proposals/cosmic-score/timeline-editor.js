@@ -9,7 +9,6 @@ let nextId = 1;
 
 const ev = (step, frequency, { duration = 1, volume = 0.5, wave = 'triangle', label = '' } = {}) => ({
   id: `e${nextId++}`, step, duration, frequency, volume, wave, label,
-  attack: 0.012, release: 0.08, cutoff: null, detune: 0,
 });
 const lane = (id, name, color, { volume = 0.8, muted = false, type = 'tone', events = [] } = {}) => ({
   id, name, color, volume, muted, type, events,
@@ -205,12 +204,20 @@ export class TimelineEditor {
     this.root.innerHTML = `
       <div class="timeline-top"><div><div class="tag">ARRANGEMENT EDITOR · 16 BARS</div><h2 id="timelineTitle">Unbounded</h2><p class="timeline-note">One editable arrangement view for the selected score. Click a grid cell to place the cursor; select a block to edit its tone.</p></div>
         <label class="tempo-control">TEMPO <input id="tempoInput" type="number" min="30" max="220" value="104"> BPM</label></div>
-      <div class="timeline-actions"><button type="button" id="timelinePlay">▶ Play timeline</button><button type="button" id="enginePlay">▶ Play with score engine</button><button type="button" id="timelineStop" class="quiet">■ Stop</button><button type="button" id="undoEdit" class="quiet" disabled>↶ Undo</button><button type="button" id="redoEdit" class="quiet" disabled>↷ Redo</button><button type="button" id="addTone">＋ Add tone</button><button type="button" id="addLane" class="quiet">＋ Add part</button><button type="button" id="exportJson" class="quiet">⇩ Export JSON</button><button type="button" id="copyJson" class="quiet">Copy JSON</button><span id="exportStatus" role="status"></span></div>
+      <div class="timeline-actions"><button type="button" id="timelinePlay">▶ Play timeline</button><button type="button" id="timelineFromBeginning">▶ Play from beginning</button><button type="button" id="enginePlay">▶ Play with score engine</button><button type="button" id="engineFromBeginning">▶ Engine from beginning</button><button type="button" id="timelineStop" class="quiet">■ Stop</button><button type="button" id="undoEdit" class="quiet" disabled>↶ Undo</button><button type="button" id="redoEdit" class="quiet" disabled>↷ Redo</button><button type="button" id="addTone">＋ Add tone</button><button type="button" id="addLane" class="quiet">＋ Add part</button><button type="button" id="exportJson" class="quiet">⇩ Export JSON</button><button type="button" id="copyJson" class="quiet">Copy JSON</button><span id="exportStatus" role="status"></span></div>
       <div class="timeline-workspace"><div class="timeline-labels" id="timelineLabels"></div><div class="timeline-scroll"><div class="ruler" id="timelineRuler"></div><div id="timelineRows"></div></div></div>
       <div class="timeline-inspector" id="timelineInspector"><strong>Select a tone block</strong><span>Then edit its waveform, pitch, length, and volume.</span></div>`;
     this.root.querySelector('#timelinePlay').addEventListener('click', () => this.setActive(true));
+    this.root.querySelector('#timelineFromBeginning').addEventListener('click', () => {
+      if (this.active) this.setActive(false, false);
+      this.cursor = 0; this.updateCursor(0); this.setActive(true);
+    });
     this.root.querySelector('#enginePlay').addEventListener('click', () => this.onEnginePlay?.(!this.engineActive, this.exportData(), this.cursor));
-    this.root.querySelector('#timelineStop').addEventListener('click', () => this.setActive(false, false));
+    this.root.querySelector('#engineFromBeginning').addEventListener('click', () => this.onEnginePlay?.(true, this.exportData(), 0));
+    this.root.querySelector('#timelineStop').addEventListener('click', () => {
+      if (this.engineActive) this.onEnginePlay?.(false, this.exportData(), this.cursor);
+      else this.setActive(false, false);
+    });
     this.root.querySelector('#undoEdit').addEventListener('click', () => this.undo());
     this.root.querySelector('#redoEdit').addEventListener('click', () => this.redo());
     this.root.querySelector('#addTone').addEventListener('click', () => this.addEvent());
@@ -341,7 +348,6 @@ export class TimelineEditor {
     if (this.active) this.setActive(false, false);
     this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' ? 104 : id === 'mining-rings' ? 92 : id === 'combat' ? 122 : 72;
     this.root.querySelector('#tempoInput').value = this.tempo;
-    this.root.querySelector('#enginePlay').hidden = id !== 'mining-rings';
     this.selectedTrackId = this.tracks[0]?.id; this.selectedEventId = null; this.cursor = 0;
     this.root.classList.add('visible');
     this.root.querySelector('#timelineTitle').textContent = `${title} · parts`;
