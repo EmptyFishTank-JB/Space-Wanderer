@@ -10,7 +10,7 @@
     body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; overflow: auto; background: radial-gradient(ellipse at 50% 42%, #172849 0, #091222 42%, #02050a 100%); }
     body::before, body::after { content: ""; position: fixed; inset: -20%; pointer-events: none; background-image: radial-gradient(1px 1px at 13% 21%, #d5e4ff 98%, transparent), radial-gradient(1px 1px at 72% 18%, #b8d4ff 98%, transparent), radial-gradient(1px 1px at 81% 72%, #ffffff 98%, transparent), radial-gradient(1px 1px at 23% 83%, #a9c9fa 98%, transparent), radial-gradient(1.5px 1.5px at 56% 57%, #ffffff 98%, transparent), radial-gradient(1px 1px at 39% 31%, #bfd4ff 98%, transparent); background-size: 370px 310px; opacity: .55; animation: drift 80s linear infinite; }
     body::after { background-size: 610px 490px; opacity: .3; animation-duration: 130s; animation-direction: reverse; }
-    main { position: relative; width: min(820px, 100%); padding: clamp(24px, 5vw, 48px); border: 1px solid #40577d; border-radius: 18px; background: linear-gradient(145deg, #0a1425ee, #080d18f2); box-shadow: 0 30px 120px #000c, inset 0 0 54px #15284b2c; }
+    main { position: relative; width: min(1080px, 100%); padding: clamp(24px, 5vw, 48px); border: 1px solid #40577d; border-radius: 18px; background: linear-gradient(145deg, #0a1425ee, #080d18f2); box-shadow: 0 30px 120px #000c, inset 0 0 54px #15284b2c; }
     .tag { color: #93b9ec; letter-spacing: .25em; font-size: 11px; }
     h1 { margin: 16px 0 8px; font-size: clamp(30px, 6vw, 48px); font-weight: 500; letter-spacing: .12em; }
     p { max-width: 680px; color: #b0bfd5; line-height: 1.7; }
@@ -38,6 +38,54 @@
     button:focus-visible { outline: 2px solid #d2e5ff; outline-offset: 3px; }
     .small { margin-top: 22px; font-size: 11px; color: #8092ad; }
     a { color: #9cc9ff; }
+    .timeline-editor { display: none; margin: 30px -12px 0; padding: 20px; border: 1px solid #344963; border-radius: 12px; background: #070e1b; }
+    .timeline-editor.visible { display: block; }
+    .timeline-top { display: flex; justify-content: space-between; align-items: start; gap: 20px; }
+    .timeline-top h2 { margin: 8px 0 0; font-size: 22px; letter-spacing: .05em; }
+    .timeline-note { margin: 8px 0 14px; font-size: 12px; }
+    .tempo-control { display: flex; align-items: center; gap: 7px; color: #91a8c5; font-size: 10px; white-space: nowrap; }
+    .tempo-control input { width: 62px; border: 1px solid #40577d; border-radius: 5px; padding: 7px; color: #e8efff; background: #0e1929; font: inherit; }
+    .timeline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+    .timeline-actions button, .timeline-inspector button { border: 1px solid #5e7da9; border-radius: 6px; padding: 8px 10px; color: #e8efff; background: #172c48; font: inherit; font-size: 10px; cursor: pointer; }
+    .timeline-actions button:hover, .timeline-inspector button:hover { background: #234064; }
+    .timeline-actions .quiet, .timeline-inspector .quiet { border-color: #3e5069; background: #0d1726; }
+    #exportStatus { color: #90c7aa; font-size: 10px; margin-left: 5px; }
+    .timeline-workspace { display: grid; grid-template-columns: 192px minmax(0, 1fr); border: 1px solid #2d405a; border-radius: 8px; overflow: hidden; }
+    .timeline-labels { background: #091322; }
+    .track-head { height: 54px; display: flex; align-items: center; padding: 0 10px; color: #7188a5; font-size: 9px; letter-spacing: .16em; border-bottom: 1px solid #283b54; }
+    .track-label { height: 52px; padding: 5px 8px; border-bottom: 1px solid #24364e; background: #0b1727; }
+    .track-label.muted { opacity: .5; }
+    .track-name { height: 20px; display: flex; align-items: center; gap: 6px; color: #c7d3e5; font-size: 9px; white-space: nowrap; }
+    .track-name i { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; }
+    .track-name span { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .track-name button { border: 1px solid #3b4e67; border-radius: 4px; padding: 1px 5px; color: #a7bad2; background: #111d2d; font-size: 9px; cursor: pointer; }
+    .track-gain { display: flex; align-items: center; gap: 5px; color: #6f85a1; font-size: 8px; }
+    .track-gain input { width: 92px; height: 10px; accent-color: #89b9e7; }
+    .track-gain output { width: 26px; color: #9db1cc; text-align: right; }
+    .timeline-scroll { overflow: auto; background: #080f1c; }
+    .ruler { width: calc(128 * 24px); background: #0c1726; }
+    .bar-ruler, .beat-ruler { display: grid; grid-template-columns: repeat(16, calc(8 * 24px)); width: max-content; }
+    .bar-ruler { height: 27px; }
+    .bar-ruler span { padding: 7px 6px 0; color: #8097b5; font-size: 8px; border-left: 1px solid #4a607f; }
+    .beat-ruler { height: 27px; grid-template-columns: repeat(128, 24px); }
+    .beat-ruler span { padding-top: 5px; color: #627895; text-align: center; font-size: 8px; border-top: 1px solid #263a54; }
+    .beat-ruler .beat-start { color: #a3b8d3; border-left: 1px solid #2c405b; }
+    .beat-ruler .bar-start { color: #e3b968; border-left: 1px solid #8397b0; }
+    .timeline-lane { position: relative; width: calc(128 * 24px); height: 52px; border-bottom: 1px solid #24364e; background: repeating-linear-gradient(90deg, transparent 0, transparent 23px, #1b2a40 23px, #1b2a40 24px), repeating-linear-gradient(90deg, transparent 0, transparent 47px, #344965 47px, #344965 48px); }
+    .timeline-lane.muted { opacity: .42; }
+    .clip { position: absolute; top: 8px; height: 34px; min-width: 20px; overflow: hidden; padding: 0 11px 0 4px; border: 1px solid color-mix(in srgb, var(--lane-color) 75%, white); border-radius: 4px; color: #08101b; background: color-mix(in srgb, var(--lane-color) 78%, #101b2b); text-align: left; font: 8px ui-monospace, monospace; white-space: nowrap; touch-action: none; cursor: grab; }
+    .clip.selected { outline: 2px solid #eef6ff; z-index: 2; }
+    .clip span { pointer-events: none; }
+    .resize-grip { position: absolute; top: 0; right: 0; width: 8px; height: 100%; border-left: 1px solid #101a27aa; cursor: ew-resize; }
+    .play-cursor { position: absolute; top: 0; height: 100%; width: 2px; background: #ffde82; opacity: .65; pointer-events: none; }
+    .timeline-inspector { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid #263b56; border-radius: 7px; background: #0b1727; }
+    .timeline-inspector strong { align-self: center; margin-right: 5px; color: #dce8f7; font-size: 10px; }
+    .timeline-inspector > span { align-self: center; color: #7f94b0; font-size: 10px; }
+    .timeline-inspector label { display: grid; gap: 4px; color: #8297b2; font-size: 8px; letter-spacing: .08em; }
+    .timeline-inspector input, .timeline-inspector select { max-width: 125px; border: 1px solid #40577d; border-radius: 4px; padding: 5px; color: #e8efff; background: #0d1a2b; font: 10px ui-monospace, monospace; }
+    .timeline-inspector input[type="range"] { width: 100px; padding: 0; accent-color: #93bee8; }
+    .timeline-inspector output { color: #abc0d8; font-size: 8px; }
+    @media (max-width: 760px) { .timeline-editor { margin-inline: -12px; padding: 12px; } .timeline-workspace { grid-template-columns: 145px minmax(0, 1fr); } .track-gain input { width: 56px; } .timeline-top { display: block; } .tempo-control { margin: 6px 0; } }
     @keyframes drift { to { transform: translate3d(3%, -2%, 0); } }
     @keyframes breathe { to { transform: scaleY(.3); opacity: .18; } }
     @media (max-width: 620px) { .choices { grid-template-columns: 1fr; } .choice { min-height: auto; } }
@@ -57,6 +105,7 @@
       <button class="choice" data-score="giant" aria-pressed="false"><b>CRUSH DEPTH</b><span>Gas giant · pressure groans and rising dread</span></button>
       <button class="choice" data-score="combat" aria-pressed="false"><b>CONTACT</b><span>Ship combat · clipped tension and pulsing impact</span></button>
     </div>
+    <section id="timelineEditor" class="timeline-editor" aria-label="Selected score arrangement editor"></section>
     <div id="depthControl" class="depth">
       <label for="depthSlider"><span>ATMOSPHERIC DEPTH</span><span id="depthName">Upper cloudbank</span></label>
       <input id="depthSlider" type="range" min="0" max="100" value="45" aria-label="Gas giant descent depth">
@@ -74,6 +123,7 @@
     import { MiningScoreHeavy } from '../../src/audio/mining-score-heavy.js';
     import { GiantScore } from '../../src/audio/giant-score.js';
     import { CombatScore } from '../../src/audio/combat-score.js';
+    import { TimelineEditor } from './timeline-editor.js';
 
     const presets = {
       cosmic: { title: 'UNBOUNDED', description: 'A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.', readout: ['NO FIXED TEMPO', 'EVOLVING OPEN HARMONIES', 'LIVE WEB AUDIO'], Class: CosmicScore },
@@ -90,18 +140,27 @@
       bar.style.setProperty('--h', `${9 + ((i * 31 + i * i * 7) % 72)}px`);
       visual.append(bar);
     }
-    let ctx = null, scores = {};
+    let ctx = null, scores = {}, selectedScore = null;
+    const timelineEditor = new TimelineEditor(document.querySelector('#timelineEditor'));
+    timelineEditor.onAuditionChange = (playing, resumeSource = true) => {
+      if (playing) Object.values(scores).forEach((score) => score.setActive(false));
+      else if (resumeSource && selectedScore && scores[selectedScore]) scores[selectedScore].setActive(true);
+    };
     const select = async (id) => {
       if (!ctx) {
         ctx = new AudioContext();
         scores = Object.fromEntries(Object.entries(presets).map(([key, item]) => [key, new item.Class(ctx, ctx.destination)]));
+        timelineEditor.setContext(ctx);
       }
       await ctx.resume();
+      timelineEditor.setActive(false, false);
       Object.entries(scores).forEach(([key, score]) => { if (key !== id) score.setActive(false); });
       scores[id].setActive(true);
+      selectedScore = id;
       const depthControl = document.querySelector('#depthControl');
       depthControl.classList.toggle('visible', id === 'giant');
       const item = presets[id];
+      timelineEditor.selectScore(id, item.title);
       document.querySelector('#title').textContent = item.title;
       document.querySelector('#description').textContent = item.description;
       document.querySelector('#readout').innerHTML = item.readout.map((x) => `<span>${x}</span>`).join('');
@@ -117,8 +176,10 @@
     });
     document.querySelector('#stop').addEventListener('click', () => {
       Object.values(scores).forEach((score) => score.setActive(false));
+      timelineEditor.setActive(false, false);
       visual.classList.remove('active');
     });
+    timelineEditor.selectScore('cosmic', presets.cosmic.title);
   </script>
 </body>
 </html>

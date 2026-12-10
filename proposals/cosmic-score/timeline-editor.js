@@ -1,0 +1,349 @@
+const BARS = 16;
+const CELLS_PER_BAR = 8; // eighth-note grid; beat labels appear every two cells
+const TOTAL = BARS * CELLS_PER_BAR;
+const CELL_PX = 24;
+const WAVES = ['sine', 'triangle', 'sawtooth', 'square'];
+let nextId = 1;
+
+const ev = (step, frequency, { duration = 1, volume = 0.5, wave = 'triangle', label = '' } = {}) => ({
+  id: `e${nextId++}`, step, duration, frequency, volume, wave, label,
+});
+const lane = (id, name, color, { volume = 0.8, muted = false, type = 'tone', events = [] } = {}) => ({
+  id, name, color, volume, muted, type, events,
+});
+
+function buildMining(heavy = false) {
+  const tracks = [
+    lane('kick', 'Kick', '#ef8b54', { type: 'kick', volume: 0.9 }),
+    lane('metal', 'Metal backbeat', '#e0b95e', { type: 'metal', volume: 0.75 }),
+    lane('hats', 'High ticks', '#83c7cb', { type: 'noise', volume: 0.45 }),
+    lane('bass', 'Bass riff', '#86a9ee', { type: 'tone', volume: 0.78 }),
+    lane('lead', 'Lead / response', '#c193e5', { type: 'tone', volume: 0.62 }),
+    lane('pad-root', 'Chorus · root', '#e4a5bc', { type: 'tone', volume: 0.42 }),
+    lane('pad-fifth', 'Chorus · fifth', '#dda2bd', { type: 'tone', volume: 0.38 }),
+    lane('pad-octave', 'Chorus · octave', '#cc9dd2', { type: 'tone', volume: 0.33 }),
+    lane('tension', 'Belt tension', '#ee887f', { type: 'tone', volume: 0.42 }),
+  ];
+  const [kick, metal, hats, bass, lead, padRoot, padFifth, padOctave, tension] = tracks;
+  const baseBass = [0, null, -5, null, -2, null, -7, null, 0, null, -5, null, 2, null, -7, null];
+  const chorusBass = [0, null, null, -5, -2, null, -7, -5, 0, null, null, 2, -5, null, -2, -7];
+  const baseLead = [null, 7, null, 10, 12, null, 7, null, null, 14, null, 10, 7, null, 3, null];
+  const chorusLead = [12, null, 10, 7, null, 3, 7, null, 12, null, 14, 12, 10, null, 7, 3];
+  const semitone = (n) => 55 * 2 ** (n / 12);
+  const padRoots = [0, -5, -2, -7];
+
+  for (let bar = 0; bar < BARS; bar++) {
+    const section = bar < 4 ? 'verse' : bar < 8 ? 'chorus' : bar < 10 ? 'break' : bar < 14 ? 'chorus' : 'turn';
+    for (let beatCell = 0; beatCell < CELLS_PER_BAR; beatCell++) {
+      const step = bar * CELLS_PER_BAR + beatCell;
+      const pos = (bar % 2) * 8 + beatCell;
+      const on = (arr) => arr.includes(pos);
+      if (section !== 'break') {
+        if (on([0, 4, 8, 12])) kick.events.push(ev(step, 105, { wave: 'sine', volume: on([0, 8]) ? 0.92 : 0.76, label: 'KICK' }));
+        if (heavy && on([7, 15]) && [3, 7, 11, 15].includes(bar)) kick.events.push(ev(step, 82, { wave: 'sine', volume: 0.5, label: 'PICKUP' }));
+        if (heavy ? on([2, 6, 10, 14]) : on([2, 7, 10, 15])) {
+          const accents = [230, 628, 961];
+          accents.forEach((f, i) => metal.events.push(ev(step, f, { wave: 'triangle', duration: i + 1, volume: [0.65, 0.4, 0.22][i] * (heavy && section === 'chorus' ? 1.12 : 1), label: 'CLANK' })));
+        }
+        if (beatCell % 2 === 1) hats.events.push(ev(step, 4100, { wave: 'sine', duration: 1, volume: section === 'chorus' ? 0.15 : 0.1, label: 'TICK' }));
+      } else if ([0, 4].includes(beatCell)) {
+        kick.events.push(ev(step, 105, { wave: 'sine', volume: 0.62, label: 'BREAK KICK' }));
+      }
+
+      const bassPattern = heavy && section === 'chorus' ? chorusBass : baseBass;
+      const bassSemi = bassPattern[pos];
+      if (bassSemi !== null && bassSemi !== undefined) {
+        bass.events.push(ev(step, semitone(bassSemi), { wave: 'sawtooth', duration: 2, volume: section === 'chorus' ? 0.76 : 0.62, label: 'BASS' }));
+        bass.events.push(ev(step, semitone(bassSemi + 12), { wave: 'triangle', duration: 2, volume: section === 'chorus' ? 0.45 : 0.34, label: 'BODY' }));
+      }
+      const leadPattern = heavy && section === 'chorus' ? chorusLead : baseLead;
+      const leadSemi = leadPattern[pos];
+      if (leadSemi !== null && leadSemi !== undefined && (heavy || (step % 3 !== 1))) {
+        lead.events.push(ev(step, semitone(leadSemi + 24), { wave: 'triangle', duration: section === 'chorus' ? 3 : 2, volume: section === 'chorus' ? 0.65 : 0.44, label: 'LEAD' }));
+      }
+    }
+    if (heavy && (bar === 4 || bar === 5 || bar === 10 || bar === 11)) {
+      const root = padRoots[(bar === 4 ? 0 : bar === 5 ? 1 : bar === 10 ? 2 : 3) % padRoots.length];
+      [padRoot, padFifth, padOctave].forEach((t, i) => t.events.push(ev(bar * CELLS_PER_BAR, semitone(root + [12, 19, 24][i]), {
+        duration: 8, volume: [0.48, 0.39, 0.31][i], wave: i === 1 ? 'sine' : 'triangle', label: 'CHORUS',
+      })));
+    }
+    if (heavy && (bar === 6 || bar === 14)) tension.events.push(ev(bar * CELLS_PER_BAR, semitone(30), { duration: 8, volume: 0.26, wave: 'sine', label: 'TENSION' }));
+  }
+  return tracks;
+}
+
+function buildAmbient(id) {
+  const harmonies = lane('harmony', 'Harmony bed', '#89afe7', { volume: 0.7 });
+  const shimmer = lane('shimmer', 'Distant tones', '#b5a2ed', { volume: 0.48 });
+  const pulse = lane('pulse', id === 'planet' ? 'Low rolling pulse' : 'Low movement', '#8ec6c4', { volume: 0.56 });
+  const semitone = (root, n) => root * 2 ** (n / 12);
+  const root = id === 'planet' ? 73.416 : id === 'horizon' ? 51.913 : 55;
+  const tracks = [];
+  if (id === 'horizon') {
+    tracks.push(lane('anchor42', '42 Hz anchor', '#72c9c6', { volume: 0.78, events: [ev(0, 42, { duration: TOTAL, wave: 'sine', volume: 0.42, label: '42 Hz' })] }));
+    tracks.push(lane('anchor38', '38 Hz anchor', '#6b9bc9', { volume: 0.82, events: [ev(0, 38, { duration: TOTAL, wave: 'sine', volume: 0.48, label: '38 Hz' })] }));
+  }
+  const path = [0, 7, 2, 9, 5, -2, 4, 0, 9, 2, -3, 7, 0, 10, 5, 2];
+  for (let bar = 0; bar < BARS; bar++) {
+    const chordRoot = path[Math.floor(bar / 2) % path.length];
+    if (bar % 2 === 0) {
+      [0, 7, 12].forEach((n, i) => harmonies.events.push(ev(bar * CELLS_PER_BAR, semitone(root, chordRoot + n + 24), {
+        duration: 16, wave: i === 1 ? 'sine' : 'triangle', volume: [0.3, 0.23, 0.18][i], label: 'CHORD',
+      })));
+    }
+    if (id === 'planet' || id === 'mining' || id === 'contact') {
+      for (const b of [0, 4]) pulse.events.push(ev(bar * CELLS_PER_BAR + b, semitone(root, -12), { duration: 2, wave: 'sine', volume: 0.36, label: 'PULSE' }));
+    }
+    if (bar % 2 === 1) {
+      const note = path[(bar * 3) % path.length] + 48;
+      shimmer.events.push(ev(bar * CELLS_PER_BAR + 3, semitone(root, note), { duration: 3, wave: bar % 4 ? 'triangle' : 'sine', volume: 0.26, label: 'LIGHT' }));
+    }
+  }
+  if (id === 'planet') tracks.push(pulse);
+  tracks.push(harmonies, shimmer);
+  if (id !== 'planet') tracks.push(pulse);
+  if (id === 'giant') tracks.push(lane('pressure', 'Pressure drone', '#d18385', { volume: 0.52, events: [ev(0, 38, { duration: TOTAL, wave: 'sine', volume: 0.4, label: 'DRONE' })] }));
+  if (id === 'combat') tracks.push(lane('impact', 'Impact accents', '#ed8c6f', { type: 'kick', volume: 0.72,
+    events: Array.from({ length: 16 }, (_, i) => ev(i * 8, 92, { wave: 'sine', volume: i % 4 === 0 ? 0.68 : 0.42, label: 'HIT' })) }));
+  return tracks;
+}
+
+function makeArrangements() {
+  const mining = buildMining(false);
+  return {
+    cosmic: buildAmbient('cosmic'),
+    planet: buildAmbient('planet'),
+    horizon: buildAmbient('horizon'),
+    mining,
+    'mining-heavy': buildMining(true),
+    giant: buildAmbient('giant'),
+    combat: buildAmbient('combat'),
+  };
+}
+
+export class TimelineEditor {
+  constructor(root) {
+    this.root = root;
+    this.arrangements = makeArrangements();
+    this.scoreId = 'cosmic';
+    this.tracks = this.arrangements[this.scoreId];
+    this.tempo = 72;
+    this.selectedTrackId = this.tracks[0].id;
+    this.selectedEventId = null;
+    this.cursor = 0;
+    this.ctx = null;
+    this.active = false;
+    this.timer = null;
+    this.nextStepTime = 0;
+    this.playStep = 0;
+    this.onAuditionChange = null;
+    this.bind();
+    this.render();
+  }
+
+  bind() {
+    this.root.innerHTML = `
+      <div class="timeline-top"><div><div class="tag">ARRANGEMENT EDITOR · 16 BARS</div><h2 id="timelineTitle">Unbounded</h2><p class="timeline-note">One editable arrangement view for the selected score. Click a grid cell to place the cursor; select a block to edit its tone.</p></div>
+        <label class="tempo-control">TEMPO <input id="tempoInput" type="number" min="30" max="220" value="104"> BPM</label></div>
+      <div class="timeline-actions"><button type="button" id="timelinePlay">▶ Play timeline</button><button type="button" id="timelineStop" class="quiet">■ Stop</button><button type="button" id="addTone">＋ Add tone</button><button type="button" id="addLane" class="quiet">＋ Add part</button><button type="button" id="exportJson" class="quiet">⇩ Export JSON</button><button type="button" id="copyJson" class="quiet">Copy JSON</button><span id="exportStatus" role="status"></span></div>
+      <div class="timeline-workspace"><div class="timeline-labels" id="timelineLabels"></div><div class="timeline-scroll"><div class="ruler" id="timelineRuler"></div><div id="timelineRows"></div></div></div>
+      <div class="timeline-inspector" id="timelineInspector"><strong>Select a tone block</strong><span>Then edit its waveform, pitch, length, and volume.</span></div>`;
+    this.root.querySelector('#timelinePlay').addEventListener('click', () => this.setActive(true));
+    this.root.querySelector('#timelineStop').addEventListener('click', () => this.setActive(false));
+    this.root.querySelector('#addTone').addEventListener('click', () => this.addEvent());
+    this.root.querySelector('#addLane').addEventListener('click', () => this.addTrack());
+    this.root.querySelector('#exportJson').addEventListener('click', () => this.export());
+    this.root.querySelector('#copyJson').addEventListener('click', () => this.copy());
+    this.root.querySelector('#tempoInput').addEventListener('input', (e) => { this.tempo = clamp(Number(e.target.value) || 72, 30, 220); });
+    this.root.querySelector('#timelineLabels').addEventListener('click', (e) => {
+      const control = e.target.closest('[data-track-action]');
+      const row = e.target.closest('[data-track-id]');
+      if (!row) return;
+      const t = this.track(row.dataset.trackId);
+      if (control?.dataset.trackAction === 'mute') { t.muted = !t.muted; this.render(); return; }
+      this.selectedTrackId = t.id; this.selectedEventId = null; this.renderInspector();
+    });
+    this.root.querySelector('#timelineLabels').addEventListener('input', (e) => {
+      if (e.target.matches('[data-volume]')) {
+        const t = this.track(e.target.dataset.volume);
+        if (t) { t.volume = Number(e.target.value); e.target.nextElementSibling.textContent = `${Math.round(t.volume * 100)}%`; }
+      }
+    });
+    const rows = this.root.querySelector('#timelineRows');
+    rows.addEventListener('click', (e) => {
+      const clip = e.target.closest('[data-event-id]');
+      if (clip) { this.selectedEventId = clip.dataset.eventId; this.selectedTrackId = clip.closest('[data-lane-id]').dataset.laneId; this.render(); return; }
+      const laneEl = e.target.closest('[data-lane-id]');
+      if (laneEl) { const rect = laneEl.getBoundingClientRect(); this.cursor = clamp(Math.floor((e.clientX - rect.left) / CELL_PX), 0, TOTAL - 1); this.selectedTrackId = laneEl.dataset.laneId; this.selectedEventId = null; this.render(); }
+    });
+    rows.addEventListener('pointerdown', (e) => {
+      const clip = e.target.closest('[data-event-id]');
+      if (!clip) return;
+      const id = clip.dataset.eventId;
+      const event = this.findEvent(id);
+      if (!event) return;
+      this.drag = { id, clip, startX: e.clientX, grabOffset: e.clientX - clip.getBoundingClientRect().left, origStep: event.step, origDuration: event.duration, resize: !!e.target.closest('.resize-grip'), moved: false };
+      clip.setPointerCapture(e.pointerId);
+    });
+    rows.addEventListener('pointermove', (e) => {
+      if (!this.drag) return;
+      if (Math.abs(e.clientX - this.drag.startX) > 4) this.drag.moved = true;
+      if (this.drag.resize && this.drag.moved) {
+        const cells = Math.round((e.clientX - this.drag.startX) / CELL_PX);
+        this.drag.clip.style.width = `${Math.max(1, this.drag.origDuration + cells) * CELL_PX - 4}px`;
+      } else if (this.drag.moved) {
+        this.drag.clip.style.left = `${Math.max(0, this.drag.origStep * CELL_PX + e.clientX - this.drag.startX + 1)}px`;
+      }
+    });
+    rows.addEventListener('pointerup', (e) => {
+      if (!this.drag) return;
+      const d = this.drag; this.drag = null;
+      if (!d.moved) { this.selectedEventId = d.id; this.selectedTrackId = d.clip.closest('[data-lane-id]').dataset.laneId; this.render(); return; }
+      const event = this.findEvent(d.id);
+      if (event && d.resize) {
+        event.duration = clamp(d.origDuration + Math.round((e.clientX - d.startX) / CELL_PX), 1, TOTAL - event.step);
+      } else if (event) {
+        const target = document.elementFromPoint(e.clientX, e.clientY)?.closest('[data-lane-id]');
+        const laneRect = target?.getBoundingClientRect();
+        const newTrackId = target?.dataset.laneId;
+        if (newTrackId && newTrackId !== d.clip.closest('[data-lane-id]').dataset.laneId) {
+          const source = this.track(d.clip.closest('[data-lane-id]').dataset.laneId);
+          const destination = this.track(newTrackId);
+          source.events = source.events.filter((x) => x.id !== d.id);
+          destination.events.push(event); this.selectedTrackId = newTrackId;
+        }
+        if (laneRect) event.step = clamp(Math.round((e.clientX - d.grabOffset - laneRect.left) / CELL_PX), 0, TOTAL - 1);
+      }
+      this.render();
+    });
+    this.root.querySelector('#timelineInspector').addEventListener('input', (e) => this.changeInspector(e));
+    this.root.querySelector('#timelineInspector').addEventListener('change', (e) => this.changeInspector(e));
+    this.root.querySelector('#timelineInspector').addEventListener('click', (e) => {
+      if (e.target.id === 'deleteEvent' && this.selectedEventId) {
+        const t = this.tracks.find((x) => x.events.some((y) => y.id === this.selectedEventId));
+        if (t) t.events = t.events.filter((x) => x.id !== this.selectedEventId);
+        this.selectedEventId = null; this.render();
+      }
+    });
+  }
+
+  get current() { return { tempo: this.tempo, tracks: this.tracks }; }
+  track(id) { return this.tracks.find((t) => t.id === id); }
+  findEvent(id) { for (const t of this.tracks) { const e = t.events.find((x) => x.id === id); if (e) return e; } return null; }
+  setContext(ctx) { this.ctx = ctx; }
+  selectScore(id, title) {
+    if (!this.arrangements[id]) return;
+    if (this.active) this.setActive(false, false);
+    this.scoreId = id; this.tracks = this.arrangements[id]; this.tempo = id === 'mining' || id === 'mining-heavy' || id === 'combat' ? 104 : 72;
+    this.root.querySelector('#tempoInput').value = this.tempo;
+    this.selectedTrackId = this.tracks[0]?.id; this.selectedEventId = null; this.cursor = 0;
+    this.root.classList.add('visible');
+    this.root.querySelector('#timelineTitle').textContent = `${title} · parts`;
+    this.render();
+  }
+  addEvent() {
+    const t = this.track(this.selectedTrackId) || this.tracks[0]; if (!t) return;
+    const pitch = t.id.includes('bass') ? 110 : t.id.includes('kick') ? 90 : 440;
+    const item = ev(this.cursor, pitch, { duration: 2, volume: 0.5, wave: 'sine', label: 'NEW TONE' });
+    t.events.push(item); this.selectedEventId = item.id; this.render();
+  }
+  addTrack() {
+    const id = `extra-${Date.now()}`;
+    this.tracks.push(lane(id, `Extra part ${this.tracks.filter((x) => x.id.startsWith('extra-')).length + 1}`, '#b5c3e5'));
+    this.selectedTrackId = id; this.selectedEventId = null; this.render();
+  }
+  changeInspector(e) {
+    const item = this.findEvent(this.selectedEventId);
+    if (!item) return;
+    if (e.target.dataset.prop === 'frequency') item.frequency = clamp(Number(e.target.value) || 20, 20, 12000);
+    if (e.target.dataset.prop === 'volume') item.volume = clamp(Number(e.target.value), 0, 1);
+    if (e.target.dataset.prop === 'duration') item.duration = clamp(Math.round(Number(e.target.value) || 1), 1, TOTAL - item.step);
+    if (e.target.dataset.prop === 'wave') item.wave = WAVES.includes(e.target.value) ? e.target.value : 'sine';
+    if (e.target.dataset.prop === 'label') item.label = e.target.value.slice(0, 24);
+    this.renderRows();
+    const value = e.target.type === 'range' ? `${Math.round(Number(e.target.value) * 100)}%` : e.target.value;
+    if (e.target.nextElementSibling?.matches('output')) e.target.nextElementSibling.textContent = value;
+  }
+  setActive(active, resumeSource = true) {
+    active = !!active;
+    if (active === this.active) return;
+    this.active = active;
+    if (!this.ctx) { this.root.querySelector('#exportStatus').textContent = 'Choose a score to initialize audio first.'; this.active = false; return; }
+    if (active) {
+      this.ctx.resume(); this.playStep = 0; this.nextStepTime = this.ctx.currentTime + 0.05;
+      this.root.querySelector('#timelinePlay').textContent = '▶ Playing timeline';
+      if (this.onAuditionChange) this.onAuditionChange(true);
+      this.timer = setInterval(() => this.schedule(), 25);
+    } else {
+      clearInterval(this.timer); this.timer = null;
+      this.root.querySelector('#timelinePlay').textContent = '▶ Play timeline';
+      if (this.onAuditionChange) this.onAuditionChange(false, resumeSource);
+    }
+  }
+  schedule() {
+    const stepSeconds = 60 / this.tempo / 2;
+    const horizon = this.ctx.currentTime + 0.12;
+    while (this.nextStepTime < horizon) {
+      const step = this.playStep % TOTAL;
+      for (const track of this.tracks) {
+        if (track.muted) continue;
+        for (const note of track.events) if (note.step === step) this.sound(track, note, this.nextStepTime, stepSeconds);
+      }
+      this.nextStepTime += stepSeconds; this.playStep++;
+    }
+  }
+  sound(track, note, when, stepSeconds) {
+    const length = Math.max(0.04, Math.min(18, note.duration * stepSeconds));
+    const amp = this.ctx.createGain();
+    const level = clamp(note.volume * track.volume * 0.3, 0, 0.35);
+    amp.gain.setValueAtTime(0.0001, when);
+    amp.gain.linearRampToValueAtTime(level, when + (track.type === 'kick' ? 0.006 : 0.015));
+    amp.gain.exponentialRampToValueAtTime(0.0001, when + length);
+    if (track.type === 'noise') {
+      const buffer = this.ctx.createBuffer(1, Math.ceil(this.ctx.sampleRate * Math.min(length, 1)), this.ctx.sampleRate);
+      const data = buffer.getChannelData(0); for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
+      const src = this.ctx.createBufferSource(); const filterNode = this.ctx.createBiquadFilter();
+      src.buffer = buffer; filterNode.type = 'highpass'; filterNode.frequency.value = clamp(note.frequency, 100, 10000);
+      src.connect(filterNode).connect(amp).connect(this.ctx.destination); src.start(when); src.stop(when + length); return;
+    }
+    const osc = this.ctx.createOscillator();
+    osc.type = WAVES.includes(note.wave) ? note.wave : 'sine';
+    osc.frequency.setValueAtTime(clamp(note.frequency, 20, 12000), when);
+    if (track.type === 'kick') osc.frequency.exponentialRampToValueAtTime(Math.max(25, note.frequency * 0.42), when + Math.min(0.18, length * 0.6));
+    const filterNode = this.ctx.createBiquadFilter(); filterNode.type = 'lowpass'; filterNode.frequency.value = track.type === 'bass' ? 900 : 5200;
+    osc.connect(filterNode).connect(amp).connect(this.ctx.destination); osc.start(when); osc.stop(when + length + 0.03);
+  }
+  render() { this.renderLabels(); this.renderRuler(); this.renderRows(); this.renderInspector(); }
+  renderLabels() {
+    const labels = this.root.querySelector('#timelineLabels');
+    labels.innerHTML = `<div class="track-head">PART / LEVEL</div>` + this.tracks.map((t) => `<div class="track-label ${t.muted ? 'muted' : ''}" data-track-id="${t.id}"><div class="track-name"><i style="background:${t.color}"></i><span>${esc(t.name)}</span><button type="button" data-track-action="mute" aria-label="${t.muted ? 'Unmute' : 'Mute'} ${esc(t.name)}">${t.muted ? 'M' : '◖'}</button></div><label class="track-gain">VOL <input type="range" min="0" max="1" step="0.01" value="${t.volume}" data-volume="${t.id}"><output>${Math.round(t.volume * 100)}%</output></label></div>`).join('');
+  }
+  renderRuler() {
+    const ruler = this.root.querySelector('#timelineRuler');
+    ruler.innerHTML = `<div class="bar-ruler">${Array.from({ length: BARS }, (_, i) => `<span>BAR ${String(i + 1).padStart(2, '0')}</span>`).join('')}</div><div class="beat-ruler">${Array.from({ length: TOTAL }, (_, i) => `<span class="${i % 8 === 0 ? 'bar-start' : i % 2 === 0 ? 'beat-start' : ''}">${i % 2 === 0 ? ((i % 8) / 2) + 1 : '·'}</span>`).join('')}</div>`;
+  }
+  renderRows() {
+    const rows = this.root.querySelector('#timelineRows');
+    rows.innerHTML = this.tracks.map((t) => `<div class="timeline-lane ${t.muted ? 'muted' : ''}" data-lane-id="${t.id}" style="--lane-color:${t.color}">${t.events.slice().sort((a, b) => a.step - b.step).map((item) => `<button type="button" class="clip ${item.id === this.selectedEventId ? 'selected' : ''}" data-event-id="${item.id}" style="left:${item.step * CELL_PX + 1}px;width:${Math.max(1, item.duration) * CELL_PX - 3}px" title="${esc(item.label || t.name)} · ${item.frequency} Hz · step ${item.step + 1}"><span>${esc(item.label || `${Math.round(item.frequency)} Hz`)}</span><i class="resize-grip" aria-hidden="true"></i></button>`).join('')}${this.cursor >= 0 ? `<i class="play-cursor" style="left:${this.cursor * CELL_PX}px"></i>` : ''}</div>`).join('');
+  }
+  renderInspector() {
+    const root = this.root.querySelector('#timelineInspector');
+    const item = this.findEvent(this.selectedEventId);
+    if (!item) { root.innerHTML = `<strong>${this.track(this.selectedTrackId)?.name || 'No part selected'}</strong><span>Click a block to edit its tone, or click a grid cell and use “Add tone”.</span><button type="button" id="deleteEvent" disabled>Delete tone</button>`; return; }
+    root.innerHTML = `<strong>Selected tone · ${esc(this.track(this.selectedTrackId)?.name || '')}</strong><label>LABEL<input data-prop="label" value="${esc(item.label)}" maxlength="24"></label><label>WAVEFORM<select data-prop="wave">${WAVES.map((w) => `<option ${item.wave === w ? 'selected' : ''}>${w}</option>`).join('')}</select></label><label>PITCH<input type="number" min="20" max="12000" step="1" data-prop="frequency" value="${Math.round(item.frequency)}"> Hz</label><label>LENGTH<input type="number" min="1" max="128" data-prop="duration" value="${item.duration}"> grid steps</label><label>LEVEL<input type="range" min="0" max="1" step="0.01" data-prop="volume" value="${item.volume}"><output>${Math.round(item.volume * 100)}%</output></label><button type="button" id="deleteEvent" class="quiet">Delete tone</button>`;
+  }
+  exportData() { return { format: 'space-wanderer-arrangement-v1', score: this.scoreId, title: this.root.querySelector('#timelineTitle').textContent, tempo: this.tempo, bars: BARS, grid: '8 eighth-note steps per bar', tracks: this.tracks.map((t) => ({ ...t, events: t.events.map((x) => ({ ...x })) })) }; }
+  export() {
+    const json = JSON.stringify(this.exportData(), null, 2); const blob = new Blob([json], { type: 'application/json' });
+    const url = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = url; a.download = `${this.scoreId}-arrangement.json`; a.click(); URL.revokeObjectURL(url);
+    this.root.querySelector('#exportStatus').textContent = 'Arrangement downloaded.';
+  }
+  async copy() {
+    try { await navigator.clipboard.writeText(JSON.stringify(this.exportData(), null, 2)); this.root.querySelector('#exportStatus').textContent = 'Arrangement copied as JSON.'; }
+    catch { this.root.querySelector('#exportStatus').textContent = 'Clipboard unavailable; use Export JSON.'; }
+  }
+}
+
+const clamp = (n, min, max) => Math.max(min, Math.min(max, n));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
