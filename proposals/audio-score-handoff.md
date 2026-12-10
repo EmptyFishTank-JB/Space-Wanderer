@@ -10,10 +10,15 @@
 - `src/audio/planet-score.js` — Nightward, for planetary exploration on foot or in the rover.
 - `src/audio/horizon-score.js` — Far Horizon, a shared open-space and quiet night-side fieldwork score anchored by 42 Hz and 38 Hz sine tones.
 - `src/audio/mining-score.js` — Ore Run, for active asteroid mining.
+- `src/audio/mining-score-heavy.js` — Ore Run: Heavy Shift, a separate groove-forward variation. The original `mining-score.js` is preserved unchanged.
 - `src/audio/giant-score.js` — Crush Depth, a depth-responsive gas-giant cue with a musical Shepard-tone layer.
-- `proposals/cosmic-score/index.html` — selector and live Web Audio preview for all six scores, including a depth slider for Crush Depth.
+- `proposals/cosmic-score/index.html` — selector and live Web Audio preview for all seven cues, including both Ore Run versions and a depth slider for Crush Depth.
 
 The scores are synthesized in Web Audio; the preview needs no separate audio files. Serve the repository over HTTP and open `proposals/cosmic-score/` to hear them.
+
+## Ore Run: Heavy Shift
+
+Heavy Shift is an alternate arrangement in `src/audio/mining-score-heavy.js`; it does not modify the original Ore Run module. The 104 BPM mining groove has a firmer kick on the main beats, metal backbeat, syncopated lead-ins, and a repeating verse / open-chord chorus / breakdown / chorus-return shape. Select either Ore Run entry in the preview to compare them.
 
 ## Far Horizon
 
@@ -30,6 +35,7 @@ Suggested mood routing:
 - `planet` while exploring on foot or driving the rover.
 - `horizon` as an alternate exploration mood in regular space or during quiet planetary fieldwork.
 - `mining` while the player's mining laser is actively working, with a short hold after the last burst.
+- `mining-heavy` can be used instead of `mining` to audition the alternate arrangement; choose one Ore Run version at a time.
 - `giant` during gas-giant descent, passing normalized depth (0–1) to `GiantScore.setDepth()`.
 - Preserve the existing station score and mute/audio graph behavior.
 

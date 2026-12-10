@@ -53,6 +53,7 @@
       <button class="choice" data-score="planet" aria-pressed="false"><b>NIGHTWARD</b><span>Planet-side · a quiet, solitary night drive</span></button>
       <button class="choice" data-score="horizon" aria-pressed="false"><b>FAR HORIZON</b><span>Space or night-side fieldwork · steady deep anchors, slowly drifting harmonies</span></button>
       <button class="choice" data-score="mining" aria-pressed="false"><b>ORE RUN</b><span>Asteroid mining · busy work with pirate tension</span></button>
+      <button class="choice" data-score="mining-heavy" aria-pressed="false"><b>ORE RUN: HEAVY SHIFT</b><span>Mining variation · stronger kick/backbeat, syncopation, and a chorus lift</span></button>
       <button class="choice" data-score="giant" aria-pressed="false"><b>CRUSH DEPTH</b><span>Gas giant · pressure groans and rising dread</span></button>
       <button class="choice" data-score="combat" aria-pressed="false"><b>CONTACT</b><span>Ship combat · clipped tension and pulsing impact</span></button>
     </div>
@@ -63,13 +64,14 @@
     <div id="readout" class="readout"><span>NO FIXED TEMPO</span><span>EVOLVING OPEN HARMONIES</span><span>LIVE WEB AUDIO</span></div>
     <div id="visual" class="visual" aria-hidden="true"></div>
     <div class="buttons"><button id="stop" class="stop" type="button">■ Stop</button></div>
-    <p class="small">Choose a score to play it. Selecting another fades the current cue and starts the new one. These are the procedural scores used by the game. <a href="../combat-score/">Open the original Contact score notes.</a></p>
+    <p class="small">Choose a score to play it. Selecting another fades the current cue and starts the new one. These are procedural score drafts for comparison. <a href="../combat-score/">Open the original Contact score notes.</a></p>
   </main>
   <script type="module">
     import { CosmicScore } from '../../src/audio/cosmic-score.js';
     import { PlanetScore } from '../../src/audio/planet-score.js';
     import { HorizonScore } from '../../src/audio/horizon-score.js';
     import { MiningScore } from '../../src/audio/mining-score.js';
+    import { MiningScoreHeavy } from '../../src/audio/mining-score-heavy.js';
     import { GiantScore } from '../../src/audio/giant-score.js';
     import { CombatScore } from '../../src/audio/combat-score.js';
 
@@ -78,6 +80,7 @@
       planet: { title: 'NIGHTWARD', description: 'A calm, low-lit score for exploring a planet alone. A gentle rolling pulse gives the music the feel of a night drive, while suspended chords and distant high notes leave a sense of space all around you.', readout: ['SLOW ROLLING PULSE', 'DARK SUSPENDED HARMONY', 'LIVE WEB AUDIO'], Class: PlanetScore },
       horizon: { title: 'FAR HORIZON', description: 'A shared wandering cue for looking out into open space or collecting quiet samples on a planet’s night side. Steady 42 Hz and 38 Hz sine tones create a soft, slow-beating foundation under broad, unresolved harmonies and occasional distant high notes. No mission pulse or final cadence.', readout: ['42 Hz + 38 Hz SINE ANCHORS', 'SLOW OPEN HARMONIES', 'SPACE OR NIGHT-SIDE EXPLORATION'], Class: HorizonScore },
       mining: { title: 'ORE RUN', description: 'A busy industrial groove for working an asteroid field: rounded drive pulses, loose metallic clanks, and a restless upper line. Occasional uneasy tones hint that pirates may be closing in; if they attack in the game, the combat cue takes over.', readout: ['104 BPM', 'SYNCOPATED METAL & BASS', 'LIVE WEB AUDIO'], Class: MiningScore },
+      'mining-heavy': { title: 'ORE RUN: HEAVY SHIFT', description: 'A more groove-forward Ore Run variation: a firmer kick and metal backbeat set the pulse, syncopated accents push into the next bar, and an open-chord chorus lifts above the mining riff. It keeps the industrial character and uneasy belt tension while giving the track a clearer verse, chorus, breakdown, and return.', readout: ['104 BPM', 'HEAVY KICK + METAL BACKBEAT', 'VERSE / CHORUS ARRANGEMENT'], Class: MiningScoreHeavy },
       giant: { title: 'CRUSH DEPTH', description: 'A score for dropping beneath a gas giant’s cloud deck. An endless-rising Shepard tone coils beneath a slow, ominous Phrygian motif; pressure drones, sinking metal groans, and irregular impacts make the ship feel small inside a colossal atmosphere. As depth rises, the sound closes in and the dissonance grows.', readout: ['ENDLESS RISING SHEPARD TONE', 'SLOW PHRYGIAN MOTIF', 'DEPTH-RESPONSIVE MIX'], Class: GiantScore },
       combat: { title: 'CONTACT', description: 'The ship-combat cue begins on the exploration score’s A note, then brings in a clipped motif, half-step tension, and metallic percussion. The opening is clear even if combat begins abruptly.', readout: ['122 BPM', 'A PIVOT → PHRYGIAN COLOR', 'LIVE WEB AUDIO'], Class: CombatScore },
     };
