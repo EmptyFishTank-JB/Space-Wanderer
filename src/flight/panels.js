@@ -5,6 +5,8 @@
 // record, and launching). The system map has its own module (sysmap.js).
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
+import { shadeBubbles, bubbleDepth } from '../render/bubbletex.js';
+import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
 /** A name that may end in an asterisk (Sagittarius A*): the font has none (a ' *' marks a faction elsewhere), so it's drawn here, small and raised. */
 function textStar(ctx, s, x, y, c, a = 1) {
@@ -14,28 +16,44 @@ function textStar(ctx, s, x, y, c, a = 1) {
   for (const [dx, dy] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) px(ctx, c, ax + dx, y + dy, a);
 }
 // the faction bubbles as a power diagram (galview.js bubbleOwners): every pixel owned by one bubble, same-faction
-// bubbles one region (no seam), different factions meeting at a wall; each region filled faintly in its faction's
-// color, a brighter rim along the outer edge and along the walls (one pixel wide, on the lower faction's side)
-let bubImg = null, bubCtx = null;
+// bubbles one region (no seam), different factions meeting at a wall. Each region is a translucent shell in its
+// faction's color (render/bubbletex.js): clouds drifting through it, brighter toward each bubble's rim (the cluster's
+// outer edge glows) and a faint lit seam along the walls; quantized, worked out per pixel inside the regions only.
+let bubImg = null, bubCtx = null, bubData = null, bubSig = '';
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
-export function drawBubbles(ctx, groups, W, H) {
-  if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); }
+const BUBBLE_FPS = 6; // the clouds' drift is stepped this often (and the picture is reused while nothing else changed: an idle map costs one drawImage)
+export function drawBubbles(ctx, groups, W, H, t = 0, anchor = null) {
+  if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); bubData = bubCtx && bubCtx.createImageData(W, H); bubSig = ''; }
   if (!bubCtx || !Object.keys(groups).length) return;
-  const { facs, own } = bubbleOwners(groups, W, H), img = bubCtx.createImageData(W, H), d = img.data;
-  const cols = facs.map((f) => FACTION_C[f] || [200, 200, 200]);
-  for (let y = 0; y < H; y++) {
-    for (let x = 0, i = y * W; x < W; x++, i++) {
-      const o = own[i];
-      if (o < 0) continue;
-      let a = 33; // 13%
-      const l = x > 0 ? own[i - 1] : o, r = x < W - 1 ? own[i + 1] : o, u = y > 0 ? own[i - W] : o, b = y < H - 1 ? own[i + W] : o; // (the window edge is no rim)
-      if ((l !== o && (l < 0 || l > o)) || (r !== o && (r < 0 || r > o)) || (u !== o && (u < 0 || u > o)) || (b !== o && (b < 0 || b > o))) a = 128; // rim
-      const c = cols[o], j = i * 4;
-      d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = a;
-    }
+  let sig = `${W},${H},${Math.floor(t * BUBBLE_FPS)},${anchor ? `${Math.round(anchor.x * 4)},${Math.round(anchor.y * 4)},${Math.round(anchor.k * 4)}` : ''}`, hs = 0;
+  for (const f in groups) { sig += f; for (const d of groups[f]) hs = (Math.imul(hs, 31) + Math.round(d.x * 4)) ^ (Math.imul(Math.round(d.y * 4), 7919) + Math.round(d.r * 4)); }
+  sig += `,${hs}`;
+  if (sig !== bubSig) {
+    bubSig = sig;
+    const own = bubbleOwners(groups, W, H);
+    shadeBubbles(own, bubbleDepth(groups, own), own.facs.map((f) => FACTION_C[f] || [200, 200, 200]), Math.floor(t * BUBBLE_FPS) / BUBBLE_FPS, anchor, bubData.data);
+    bubCtx.putImageData(bubData, 0, 0);
   }
-  bubCtx.putImageData(img, 0, 0);
   ctx.drawImage(bubImg, 0, 0);
+}
+/**
+ * Draws the emblem of each system's faction at its star: `stars` (each with .faction), `at(s)` -> [x, y, q] (its screen
+ * place and projection, q.z its depth), foc the map's focal length; the emblem's size follows the zoom (about 0.9 ly
+ * across: 7, 9 or 15 px, none when smaller), placed up and left of the star, those near `mid` first, none over another's
+ * box, at most 40, inside view { w, top, h }. Returns how many were drawn.
+ */
+export function drawSystemEmblems(ctx, stars, at, foc, mid, view) {
+  const list = stars.map((s) => { const [x, y, q] = at(s); return q && EMBLEMS[s.faction] ? { s, x, y, sz: emblemSizeFor((foc * 0.9) / q.z), d: Math.hypot(x - mid[0], y - mid[1]) } : null; }).filter((e) => e && e.sz).sort((a, b) => a.d - b.d);
+  const boxes = []; let n = 0;
+  for (const e of list) {
+    const bx = Math.round(e.x - 3 - e.sz), by = Math.round(e.y - 1 - e.sz);
+    if (bx < 1 || bx + e.sz > view.w - 1 || by < view.top || by + e.sz > view.h) continue;
+    if (boxes.some((o) => bx < o[0] + o[2] + 1 && bx + e.sz + 1 > o[0] && by < o[1] + o[2] + 1 && by + e.sz + 1 > o[1])) continue;
+    boxes.push([bx, by, e.sz]);
+    drawEmblem(ctx, e.s.faction, bx, by, e.sz, 0.95);
+    if (++n >= 40) break;
+  }
+  return n;
 }
 const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be given the whole layer's
 import { PARLEY } from '../aliens/tongue.js';
@@ -49,7 +67,7 @@ import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
-import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, stemReach, drawMarker, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
+import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, stemReach, drawMarker, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -330,7 +348,7 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
  * left on them (`s.at`) for picking.
  */
 /** The major factions' colors, for their stars' auras and their regions on the map. */
-export const FACTION_C = { meridian: [120, 200, 255], lantern: [255, 205, 110], hale: [160, 240, 160], cobalt: [200, 150, 255] };
+export const FACTION_C = FACTION_COLORS;
 const MAP_GRID_LABEL_FAR = 2000; // ly out: the grid's coordinates show up to here
 /** How near the sight (UI units) a star's stem foot is to be the one the sight snaps to and A picks (a click: the star itself too). */
 export const MAP_PICK_R = 12;
@@ -482,7 +500,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the faction bubbles, behind everything else (settled systems, you among them; not drawn zoomed far out, where the regions are)
   if (gal.bubbles !== false && !gal.far) {
     const items = bubbleItems(gal, M);
-    drawBubbles(ctx, bubbleDiscs(items, proj, FOC, { w: MW, h: H - 18, top: 18 }), Math.round(W), Math.round(H));
+    const pv = proj(M ? M.view.target : cam.focus); // (the clouds ride with the map: pinned to what the camera turns round)
+    drawBubbles(ctx, bubbleDiscs(items, proj, FOC, { w: MW, h: H - 18, top: 18 }), Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), pv ? { x: pv.x, y: pv.y, k: FOC / pv.z } : null);
   }
   for (const s of gal.far || M ? [] : gal.stars) { // (the Milky Way's are in its picture, drawn above)
     s.at = null; s.foot = null;
@@ -510,6 +529,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       drawMarker(brush, gal.marker || 'foot', s, q, ft, fc, gal.t || 0, s.pos[0] % 7, 1);
     }
   }
+  // each settled system's emblem, with the bubbles (sized with the zoom, up and left of its star: clear of the name at its right and the stem)
+  if (gal.bubbles !== false && !gal.far) drawSystemEmblems(ctx, bubbleStars(gal, M).filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
   // bookmarked systems: a ribbon over each (loaded or not, near or far)
   const marked = new Map((gal.marks || []).map((m) => [m.sys, m]));
   for (const s of gal.stars) s.mark = marked.has(s.id);
