@@ -39,7 +39,7 @@ export const MENU_SCENES = [
   { id: 'jupiter', name: 'Jupiter and Io, a station near' , label: "JUPITER AND IO" },
   { id: 'drum', name: 'A drum station and its traffic' , label: "DRUM STATION TRAFFIC" },
   { id: 'eclipse', name: 'Earth eclipsing the Sun' , label: "EARTH ECLIPSING THE SUN" },
-  { id: 'sgratrue', name: 'Sagittarius A* with the flight\'s true disk' , label: "SAGITTARIUS A TRUE DISK" },
+  { id: 'sgratrue', name: 'A black hole with a thin bright disk' , label: "BLACK HOLE, BRIGHT DISK" }, // (was 'Sgr A* with the true disk': not what Sgr A* looks like, so a black hole of its own now)
   { id: 'sgratruegap', name: 'Sagittarius A* (as observed)' , label: "SAGITTARIUS A AS OBSERVED" }, // (was 'true disk, v3', the gap style with a ship: now the EHT's ring, no ship)
   { id: 'feeding', name: 'A feeding black hole' , label: "FEEDING BLACK HOLE" },
 ];

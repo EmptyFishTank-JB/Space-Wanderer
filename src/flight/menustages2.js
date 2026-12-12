@@ -62,7 +62,7 @@ export function stageSgrA(space, S = SGRA_SHOT) {
     skyOf: crowd,
   };
 }
-// ───────── 16: Sagittarius A* (true disk) ─────────
+// ───────── 16: a black hole with a thin bright disk (was 'Sagittarius A* (true disk)') ─────────
 /**
  * Scene 6's shot again, with the flight's own disk (accretion.js, traced through the bent light by render.js) in place of
  * scene 6's painted one: the same system, the same crowd of core stars and ship for scale, the hole's disk a volume (a thin

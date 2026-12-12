@@ -191,7 +191,7 @@ round a two-minute loop:
     arc. The flight's worlds draw nothing round a disc lit from behind, so `menurender.js` lays the ring (`backlit`)
     for a scene that asks (`scene.backlit`); no other view is changed.
 
-16. **Sagittarius A\* (true disk)**: scene 6's shot again (same system, crowd of stars and ship for scale) with the flight's own
+16. **A black hole with a thin bright disk** (it was "Sagittarius A\* (true disk)", renamed because Sgr A\* has no such disk; scene 17 is Sgr A\* as the flight draws it): scene 6's shot again (same system, crowd of stars and ship for scale) with the flight's own
     disk in place of scene 6's painted one (see *Black holes* below): a thin flared slab of gas whose far side the bent
     light arches over and under the shadow, a thin photon ring, the side coming toward us brighter and bluer, streaks
     and clumps orbiting at Keplerian rates. Scene 6 is unchanged, to compare the two side by side. (Liberty: in the
