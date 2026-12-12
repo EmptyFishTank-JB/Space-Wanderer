@@ -1736,6 +1736,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene, who = inhabited(session.seed, starById(session.seed, sc.sys.id, data.space) || { id: sc.sys.id, pos: sc.sys.pos });
     return { id: sc.sys.id, name: sc.sys.name, pos: sc.sys.pos, faction: who ? who.faction : null, pop: who && bubblesOn() ? popOf({ id: sc.sys.id }) : 0 };
   }
+  /** Whether the filter lets the system you're in through (its bubble follows the filter, which never hides its star). */
+  function hereShown(F) { const st = starById(session.seed, session.scene.sys.id, data.space); return !!st && passes(F, mwRec(st), popOf); }
   /** A system's population, worked out once (the profile is the same every time). */
   const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
   /** The filter panel's state for drawing: its rows, each one's state, the selection, the stars' colors. */
@@ -1864,7 +1866,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
       s.vis = 1; s.exempt = true;
     }
-    for (const s of stars) s.hidden = !passes(F, s, popOf) && !s.exempt;
+    for (const s of stars) { s.filtered = !passes(F, s, popOf); s.hidden = s.filtered && !s.exempt; } // (filtered: what the filter itself says, for the bubbles, which the exemptions don't excuse)
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
     if (sel < 0 && stars.length && !panel.selId && !panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
@@ -1893,7 +1895,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+    return { here: here0(), hereShown: hereShown(F), stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
       mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, stemRadius()), stemR: stemRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   function galaxyData() {
@@ -1934,7 +1936,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       regions = panel.regions; haze = panel.haze;
     }
     // what the filter lets through (the pick, the jump and the route always show)
-    for (const s of stars) s.hidden = !passes(F, s, popOf);
+    for (const s of stars) s.hidden = s.filtered = !passes(F, s, popOf);
     // the picked star by id, so it stays picked as the stars round the focus change
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you; unpicked on purpose, none, till you pick again)
@@ -1958,7 +1960,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
+    return { here: here0(), hereShown: hereShown(F), stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {

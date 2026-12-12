@@ -1457,12 +1457,18 @@ with): each settled system has a faint bubble round it in its main faction's
 color, its radius from its population on a log scale (1.2 ly for an outpost or
 a thousand people, about 4 ly for a million, 6.6 for a billion, 7.5 for ten
 billion), seen in 3D and scaled with distance, behind the stars and names, in
-both views, and not drawn zoomed far out (the settled regions are there). A
-faction's bubbles are drawn as one union (all into a mask, laid on the map once),
-so touching bubbles merge with no seam and no doubled color, and only the union's
-outer edge has a brighter rim; different factions' unions overlap and blend where
-they meet, each with its own rim. The controller's Y combinations (search, the
-bookmarks, clear the route, the system map, the view) work with the route
+both views, and not drawn zoomed far out (the settled regions are there). The
+bubbles meet like soap bubbles in a cluster, as a power diagram (a weighted
+Voronoi): each pixel inside any bubble belongs to the bubble with the smallest
+power distance (distance squared less radius squared), so bubbles of different
+factions press against each other and share a flat wall (a bright rim, each side
+in its own faction's color, no blending), a bigger bubble pushing the wall
+farther; three meet at a point, like foam. Bubbles of one faction merge with no
+wall at all, and the cluster's outer edge stays each bubble's own circle, with
+its rim. Worked out per pixel on the screen each frame. A bubble follows the
+map's filters: a system the filter hides has none, Sol's and your own included
+(their stars and names stay). The controller's Y
+combinations (search, the bookmarks, clear the route, the system map, the view) work with the route
 settings, the filters or the bookmarks open too.
 
 The search looks through the stars within 120 ly of you, your bookmarked
