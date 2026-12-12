@@ -24,7 +24,7 @@ import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
-import { starGlint, glintPixels, pickAt } from './galview.js';
+import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 import { drawSelCursor, cursorOf, textBox } from '../ui/selcursor.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
@@ -462,12 +462,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     if (!inWin(q)) continue;
     s.at = [q.x, q.y];
     // fainter the farther from the camera, so the near ones read
-    const fade = Math.max(0.08, Math.min(0.32, (0.32 * cam.dist) / q.z));
-    seg(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], fade);
-    if (foot) px(ctx, s.pos[2] >= z0 ? [60, 140, 100] : [150, 70, 60], foot.x, foot.y, fade * 2);
+    const fade = stemFade(cam.dist, q.z), sc = s.pos[2] >= z0 ? STEM_UP : STEM_DOWN;
+    seg(s.pos, [s.pos[0], s.pos[1], z0], sc, fade);
+    if (foot) px(ctx, sc, foot.x, foot.y, Math.min(1, fade * 2.2));
     if (realV) {
-      const g = starGlint(s.cls, q.z);
-      for (const [dx, dy, k] of glintPixels(g.n)) px(ctx, g.c, q.x + dx, q.y + dy, k * g.a);
+      const g = starLook(s, q.z);
+      for (const [dx, dy, k] of lookPixels(g)) px(ctx, g.c, q.x + dx, q.y + dy, k * g.a);
       continue;
     }
     const big = s.inhabited ? 2 : 1, c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
@@ -607,8 +607,33 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
   if (gal.filter && !gal.fp && !gal.bm && !gal.rs && !gal.search) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
   if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
+  if (realV) drawStarLegend(ctx, 4, H - 17);
   const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB FILTER  N ROUTE  V VIEW', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
   lines.forEach((l, i) => text(ctx, sep(l), 4, H - 15 + i * 7, DIM));
+}
+
+/**
+ * The realistic view's legend, its bottom edge at y (above the hints): the types and the colors they are drawn in (a
+ * disc of the size of a main-sequence star of that type, or of the dead star), and under them three sizes for the
+ * scale, a red dwarf, a red giant, a red supergiant, drawn as the map draws them.
+ */
+export function drawStarLegend(ctx, x, y) {
+  const rows = STAR_LEGEND.length, cols = 2, per = Math.ceil(rows / cols), h = per * 7 + 12, w = 150, top = y - h;
+  rect(ctx, [2, 3, 7], x - 2, top - 2, w + 2, h + 3, 0.8);
+  STAR_LEGEND.forEach(([k, name], i) => {
+    const col = (i / per) | 0, row = i % per, lx = x + col * 74, ly = top + row * 7;
+    const look = { rad: Math.min(2.5, starSize(STAR_RADIUS[k] || 1)), n: 0, letter: k };
+    const cx = lx + 3, cy = ly + 3;
+    for (const [dx, dy, f] of lookPixels(look)) px(ctx, GLINT[k].c, cx + dx, cy + dy, f * (k === 'BH' ? 0.9 : 1));
+    text(ctx, k === 'BH' || k === 'D' || k === 'N' ? name : `${k} ${name}`, lx + 9, ly + 1, [170, 190, 185]);
+  });
+  const sy = top + per * 7 + 2;
+  text(ctx, 'SIZE', x, sy + 1, [120, 140, 135]);
+  [['DWARF', 0.29], ['GIANT', 60], ['SUPER', 700]].forEach(([name, r], i) => {
+    const lx = x + 22 + i * 36, rad = starSize(r), cx = lx + 4, cy = sy + 3;
+    for (const [dx, dy, f] of lookPixels({ rad, n: 0, letter: 'M' })) px(ctx, GLINT.M.c, cx + dx, cy + dy, f);
+    text(ctx, name, lx + 10, sy + 1, [120, 140, 135]);
+  });
 }
 
 /**

@@ -448,6 +448,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Betelgeuse, Polaris and more), with real body sizes, rings and belts (and the Oort cloud). No endless
       faction spheres. *(done, untested)*
 
+- [x] Galaxy map: the stems and footprints read clearly in both views (brighter, the footprint larger), and the
+      realistic view draws each star as it really is: its spectral type's color (O to M, white dwarfs, neutron
+      stars, black holes; real stars by their catalog type, giants and supergiants included, a pair by its
+      brighter star), a size by its radius on a compressed log scale (a dot for a red dwarf up to an 8 pixel disc for
+      a red supergiant, the same at every zoom), and a small legend of the types and sizes. *(done, untested)*
+
 ### Systems and exploration
 - [ ] **Water worlds** (a reminder to work on them). Now each is one ocean the whole way round with no ground to
       land on: no seas to fly low over as the earth-like worlds have, nothing to set down on, and little to see close

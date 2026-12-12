@@ -1307,13 +1307,25 @@ closes on that star's foot.
 
 The map has two views, kept with your record: the standard one, each star a dot
 in its class's map color and the settled ones ringed by their faction's turning
-dots, and a realistic one, calmer: no rings, each star a small glint in the
-color its light really has (blue-white O, B and A stars, white F, yellow G,
-orange K, red M, the brown dwarfs dull red), the brighter classes with a little
-cross flare, shorter the farther off, the dwarfs faint. Its names are only those
-that matter: the pick, the jump, the route's stops, the bookmarks, Sol,
-Sagittarius A* and the real stars. Stems, the grid, the route and the sight are
-as in the standard view.
+dots, and a realistic one, calmer: no rings, each star drawn as the star it is.
+Its color is its spectral type's (blue O and B, blue-white A, white F, yellow G,
+orange K, red M, the brown dwarfs dull red and plum, the white dwarfs and neutron
+stars a cold white, a black hole a dark middle in a violet ring); for a real star
+it is read from its catalog type, shaded by the subtype (A9 is nearly an F white),
+a pair showing its brighter star (Sirius is A1V, Capella a G3 giant), and Canopus
+an A giant though the game files it under F. Its size is its radius, on a log
+scale squeezed into a few pixels: from a single dot (red dwarfs, white dwarfs,
+neutron stars) through 3 pixels for a Sun and 5 for a B star, to a disc 7 or 8
+across for a red supergiant such as Betelgeuse (giants and supergiants are those
+the catalog types III, II and I; a generated star has only its class, so a
+dwarf), the same at any zoom. The bright ones, giants and supergiants most, have
+a little cross flare past their disc, shorter the farther off. A small legend at
+the lower left lists the types, their colors, and a dwarf, a giant and a
+supergiant for the sizes. Its names are only those that matter: the pick, the
+jump, the route's stops, the bookmarks, Sol, Sagittarius A* and the real stars.
+Stems, the grid, the route and the sight are as in the standard view. The stems
+and their footprints are drawn brighter than they were (in both views), a stem
+green above the grid and red below it.
 
 | Galaxy map | Keyboard and mouse | Controller (default) |
 |---|---|---|

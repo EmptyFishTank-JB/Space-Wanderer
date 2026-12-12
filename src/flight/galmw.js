@@ -5,9 +5,9 @@
 // A*. drawGalaxy (panels.js) draws the rest as for the old galaxy: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
-import { gridTiers, smoothstep, FOC, starGlint, glintPixels } from './galview.js';
+import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, stemFade } from './galview.js';
 
-const GRID_C = [50, 105, 92], ABOVE = [60, 140, 100], BELOW = [150, 70, 60];
+const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
 const ARM_C = [130, 170, 230];
 /** The landmark stars' names (Sol, Sagittarius A*) zoomed out. */
 export const LANDMARK_C = [235, 215, 150];
@@ -141,20 +141,20 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       // (fainter the farther from the camera, as the old map's, and from the grid's center, so the near ones read and
       // the far side of the cube isn't a forest of them)
       const off = Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1]);
-      const fade = Math.max(0.03, Math.min(0.3, (0.25 * cam.dist) / q.z)) * M.stems * k * (1 - smoothstep(28, 55, off)), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
-      if (foot && fade > 0.035) {
+      const fade = stemFade(cam.dist, q.z) * M.stems * k * (1 - smoothstep(28, 55, off)), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
+      if (foot && fade > 0.05) {
         addLine(R, q.x, q.y, foot.x, foot.y, sc, fade);
         // (the footprint: a small circle on the grid, seen as the grid is: its two axes projected, the circle from them)
-        const rr = Math.max(0.12, cam.dist * 0.01), ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
-        if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, fade * 2); }
+        const rr = Math.max(0.2, cam.dist * 0.016), ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
+        if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, Math.min(1, fade * 2)); }
       }
     }
     // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
     const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
     if (realV) {
       // (the realistic view: a glint in the star's own color, its flare a pixel shorter far off; no rings)
-      const g = starGlint(s.cls, q.z), a = Math.min(1, k * 1.15 * depth) * g.a;
-      for (const [dx, dy, f] of glintPixels(g.n)) addPx(R, q.x + dx, q.y + dy, g.c, a * f);
+      const g = starLook(s, q.z), a = Math.min(1, k * 1.15 * depth) * g.a;
+      for (const [dx, dy, f] of lookPixels(g)) addPx(R, q.x + dx, q.y + dy, g.c, a * f);
       continue;
     }
     addDot(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth), s.inhabited && cam.dist < 70 ? 2 : 1);
