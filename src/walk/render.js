@@ -1164,17 +1164,21 @@ export class WalkView {
     // the crosshair
     const c = [210, 235, 220];
     rect(ctx, c, W / 2 - 4, H / 2, 3, 1, 0.8); rect(ctx, c, W / 2 + 2, H / 2, 3, 1, 0.8); rect(ctx, c, W / 2, H / 2 - 4, 1, 3, 0.8); rect(ctx, c, W / 2, H / 2 + 2, 1, 3, 0.8);
-    // what you're looking at
+    // what you're looking at: wrapped to the room left beside the prompts' box (never under it), as many lines as it takes
+    const ps = this.prompts && this.prompts.length ? this.prompts.slice(0, 3) : [];
     const lk = this.look;
     if (lk && lk.kind !== 'room' && lk.kind !== 'duct' && lk.dist < 9) {
-      const lines = [lk.name, lk.sub, ...(lk.lines || []).slice(0, 2).map(([a, b]) => (a ? `${a}: ${b}` : b)), ...(!lk.lines && lk.info && lk.kind !== 'back' ? [lk.info] : [])].filter(Boolean).map((s) => String(s).slice(0, 52));
+      const raw = [lk.name, lk.sub, ...(lk.lines || []).slice(0, 2).map(([a, b]) => (a ? `${a}: ${b}` : b)), ...(!lk.lines && lk.info && lk.kind !== 'back' ? [lk.info] : [])].filter(Boolean);
+      const room = W - 2 - 6 - (ps.length ? Math.max(...ps.map(textWidth)) + 6 + 2 + 3 : 2); // (the width the text may take)
+      const cols = Math.max(8, Math.floor(room / 4));
+      const lines = [], dim = []; // (the name, wrapped, is bright; the rest dim)
+      raw.forEach((s, k) => wrapText(String(s), cols).forEach((l) => { lines.push(l); dim.push(k > 0); }));
       const w = Math.max(...lines.map(textWidth)) + 6;
       box(2, H - 4 - lines.length * 7 - 3, w, lines.length * 7 + 4);
-      lines.forEach((s, i) => text(ctx, s, 5, H - 4 - lines.length * 7 + i * 7, i ? [150, 180, 165] : [220, 235, 225]));
+      lines.forEach((s, i) => text(ctx, s, 5, H - 4 - lines.length * 7 + i * 7, dim[i] ? [150, 180, 165] : [220, 235, 225]));
     }
     // what you can do here
-    if (this.prompts && this.prompts.length) {
-      const ps = this.prompts.slice(0, 3);
+    if (ps.length) {
       const w = Math.max(...ps.map(textWidth)) + 6;
       box(W - w - 2, H - 4 - ps.length * 7 - 3, w, ps.length * 7 + 4);
       ps.forEach((s, i) => text(ctx, s, W - w + 1, H - 4 - ps.length * 7 + i * 7, [240, 214, 150]));

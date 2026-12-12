@@ -15,6 +15,7 @@ import { backdrop } from '../render/ui.js';
 import { pad, BTN } from './gamepad.js';
 import { W, W_BASE, H, rect, text, textWidth, disc, sep, setHintFn, heading, wrapPx, cutPx } from '../render/gfx.js';
 import { panel } from '../flight/panels.js';
+import { drawSelCursor, cursorOf, textBox } from './selcursor.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -650,15 +651,17 @@ export function drawControls(ctx, ui, now) {
   if (ui.sel < ui.top) ui.top = ui.sel;
   if (ui.sel >= ui.top + vis) ui.top = ui.sel - vis + 1;
   const col = nearestCol(list[ui.sel], place, ui.col);
+  let pick = null; // (the picked row's text, for the cursor: its label, and the picked column's binding)
   list.slice(ui.top, ui.top + vis).forEach((r, k) => {
     const i = ui.top + k, y = 24 + k * 9, on = i === ui.sel;
-    if (on) rect(ctx, [36, 70, 58], 4, y - 2, W_BASE - 8, 9, 0.9);
     ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W_BASE - 8, h: 9, back: r.kind === 'back' });
     if (r.kind !== 'invert' && r.kind !== 'reset' && r.kind !== 'back') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W_BASE - 6 - COLX[c] : COLW, h: 9 });
     const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.kind === 'back' ? 'BACK' : r.a.label.toUpperCase();
     const wide = r.kind === 'invert' || r.kind === 'reset' || r.kind === 'back';
-    text(ctx, cutPx(label, wide ? W_BASE - 16 - 24 : COLX[0] - 12), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
-    if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W_BASE - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
+    const shown = cutPx(label, wide ? W_BASE - 16 - 24 : COLX[0] - 12);
+    text(ctx, shown, 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
+    if (on) pick = [textBox(shown, 8, y)];
+    if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W_BASE - 8 - textWidth(v), y, on ? WHITE : AMBER); if (on) pick[1] = textBox(v, W_BASE - 8 - textWidth(v), y); return; }
     if (r.kind === 'reset' || r.kind === 'back') return;
     for (const c of colsOf(r, place)) {
       const waiting = ui.wait && ui.wait.id === r.a.id && ui.wait.slot === c;
@@ -668,10 +671,12 @@ export function drawControls(ctx, ui, now) {
       else v = c < 2 ? bindLabel(slotOf(r.a.id, c)) : keyLabel(slotOf(r.a.id, c));
       const clash = !waiting && r.kind !== 'axis' && inConflict(r.a.id, c);
       const hot = on && c === col;
-      if (hot) rect(ctx, [70, 110, 92], COLX[c] - 2, y - 2, r.kind === 'axis' ? W_BASE - 6 - COLX[c] : COLW, 9, 0.95);
-      text(ctx, cutPx(v, r.kind === 'axis' ? W_BASE - 8 - COLX[c] : COLW - 2), COLX[c], y, waiting ? AMBER : clash ? CLASH : hot ? WHITE : v === '-' ? DIM : AMBER);
+      const vs = cutPx(v, r.kind === 'axis' ? W_BASE - 8 - COLX[c] : COLW - 2);
+      if (hot) pick[1] = textBox(vs, COLX[c], y);
+      text(ctx, vs, COLX[c], y, waiting ? AMBER : clash ? CLASH : hot ? WHITE : v === '-' ? DIM : AMBER);
     }
   });
+  if (pick) drawSelCursor(ctx, cursorOf('controls'), `${ui.place}:${W_BASE},${H}`, pick, [1, 1, W_BASE - 2, H - 2]);
   // the foot: the whole name of what's picked, and what the buttons and keys do here
   const r = list[ui.sel];
   if (r && r.a) {

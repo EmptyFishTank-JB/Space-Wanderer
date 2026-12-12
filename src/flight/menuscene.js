@@ -17,6 +17,7 @@ import { mavisAt } from '../space/authored.js';
 import { MW1_SEED } from '../space/world.js';
 import { FOCAL } from '../render/celestial.js';
 import { W as PW, H as PH, text, rect, glow, clamp01, heading, cutPx } from '../render/gfx.js';
+import { drawSelCursor, cursorOf, textBox } from '../ui/selcursor.js';
 import { LAYOUT, CONFIRM_TITLE, CONFIRM_LINES, PAGE_TITLES, pageLayout } from '../ui/mainmenu.js';
 
 /**
@@ -115,7 +116,7 @@ export function lampsSeen(stage, lamps, cam, t) {
 // ───────── drawing (the browser's) ─────────
 /** The studio's name, over the game's. */
 export const STUDIO = 'EMPTYFISHTANK';
-const GREEN = [150, 240, 190], WHITE = [225, 235, 230], DIM = [110, 150, 130], AMBER = [240, 200, 120], DASH = [255, 140, 40], SEL = [36, 70, 58];
+const GREEN = [150, 240, 190], WHITE = [225, 235, 230], DIM = [110, 150, 130], AMBER = [240, 200, 120], DASH = [255, 140, 40];
 const canvasOf = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
 /**
@@ -205,13 +206,15 @@ export function drawMenu(ctx, o) {
     heading(ctx, CONFIRM_TITLE, x, L.y0, AMBER, a);
     CONFIRM_LINES.forEach((ln, i) => text(ctx, ln, x, L.y0 + 10 + i * 8, DIM, a));
   }
-  // the items: the pick on its band with a bright edge, in white; the rest in the HUD's green; one that can't do its
-  // work here (SHIP EDITOR in a build without the editor) dimmed, picked or not
+  // the items: the pick in white with the morphing brackets round its text (the system map's cursor), the rest in the
+  // HUD's green; one that can't do its work here (SHIP EDITOR in a build without the editor) dimmed, picked or not
+  let pick = null;
   o.items.forEach((it, i) => {
-    const b = o.boxes[i], on = i === o.sel;
-    if (on) { rect(ctx, SEL, b[0], b[1], b[2], b[3], 0.85 * a); rect(ctx, GREEN, b[0], b[1], 1, b[3], a); }
-    text(ctx, it.label, b[0] + 4, b[1] + Math.round((b[3] - 5) / 2), it.off ? DIM : on ? WHITE : GREEN, (on ? 1 : 0.85) * a);
+    const b = o.boxes[i], on = i === o.sel, tx = b[0] + 4, ty = b[1] + Math.round((b[3] - 5) / 2);
+    text(ctx, it.label, tx, ty, it.off ? DIM : on ? WHITE : GREEN, (on ? 1 : 0.85) * a);
+    if (on) pick = [textBox(it.label, tx, ty)];
   });
+  if (pick) drawSelCursor(ctx, cursorOf('menu'), `${o.page}:${o.items.length}`, pick, [0, 0, PW, PH], a);
   // at the foot: a note while there is one (an export done, a file that wouldn't load), else where the saved game is
   // (on the developer page the picked page's line goes first, the note under it)
   const room = PW - 2 * x; // (as far as the picture's right edge, as far in as the left)
