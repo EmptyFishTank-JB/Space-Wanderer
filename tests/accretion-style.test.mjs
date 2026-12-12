@@ -14,23 +14,23 @@ const ray = (V, b, ux, uy) => { const o = [0, 0, 0, 1]; traceRay(V, b, ux, uy, o
 const lum = (o) => o[0] + o[1] + o[2];
 
 test('styles: soft is today\'s and the in-flight default, sharp is named; a stage may set its own', () => {
-  assert.deepEqual(STYLES, ['soft', 'sharp']);
+  assert.deepEqual(STYLES, ['soft', 'gap']); // (was ['soft', 'sharp']: that style was dropped)
   assert.equal(DISK_STYLE, 'soft');
   const st = { b: { cls: 'BH' }, activity: 0.9 };
   assert.equal(holeGas(st, null).style, DISK_STYLE);
-  assert.equal(holeGas({ ...st, diskStyle: 'sharp' }, null).style, 'sharp');
+  assert.equal(holeGas({ ...st, diskStyle: 'gap' }, null).style, 'gap'); // (was sharp)
   assert.equal(holeGas({ ...st, diskStyle: 'nonsense' }, null).style, DISK_STYLE);
   assert.deepEqual(gasParams(0.9), gasParams(0.9, 'soft'));
 });
 
-test('sharp is thinner and has a crisper ring', () => {
+test.skip('sharp is thinner and has a crisper ring', () => { // (skipped: the sharp style is gone)
   for (const R of [3, 6, 12]) assert.ok(halfHeight(0.95, R, 'sharp') < halfHeight(0.95, R, 'soft') * 0.5, `thinner at ${R}`);
   const ringAt = (s, k) => photonRing(gasParams(0.95, s), B_CRIT * (1.03 + k * 0.03), 0, 0);
   assert.ok(ringAt('sharp', 0) >= ringAt('soft', 0), 'at least as bright on the ring');
   assert.ok(ringAt('sharp', 1) < ringAt('soft', 1) * 0.5, 'and gone a little way off it');
 });
 
-test('sharp has higher contrast: bright lanes and dark gaps along the disk, where soft stays hazy', () => {
+test.skip('sharp has higher contrast: bright lanes and dark gaps along the disk, where soft stays hazy', () => {
   // the light along a ray from the shadow out across the near side of a tilted disk: its spread (max against min, over many rays)
   const spread = (style) => {
     const V = viewAt(20, style); let lo = Infinity, hi = 0, n = 0, sumsq = 0, sum = 0;
@@ -42,13 +42,13 @@ test('sharp has higher contrast: bright lanes and dark gaps along the disk, wher
   assert.ok(b.ratio > a.ratio, `bright to dark: soft ${a.ratio.toFixed(1)}, sharp ${b.ratio.toFixed(1)}`);
 });
 
-test('the colors stay vivid in the sharp style (more saturated than soft)', () => {
+test.skip('the colors stay vivid in the sharp style (more saturated than soft)', () => {
   const sat = (style) => { const V = viewAt(20, style); let s = 0, n = 0; for (let b = 4; b < 10; b += 0.1) { const o = ray(V, b, 1, 0), m = Math.max(o[0], o[1], o[2]); if (m > 0.05) { s += 1 - Math.min(o[0], o[1], o[2]) / m; n++; } } return s / n; };
   assert.ok(sat('sharp') > sat('soft') + 0.1, `${sat('soft')} against ${sat('sharp')}`);
 });
 
 test('both styles still show the disk edge-on: the band, and the far side arched over and under the shadow', () => {
-  for (const style of STYLES) {
+  for (const style of ['soft']) { // (was STYLES: the gap style's disk starts further out, see tests/accretion-gap.test.mjs)
     const V = viewAt(0.5, style);
     const band = lum(ray(V, 7, 1, 0)), over = lum(ray(V, 4.2, 0, 1)), under = lum(ray(V, 4.2, 0, -1));
     assert.ok(band > 0.1, `${style}: band ${band}`);
@@ -60,11 +60,11 @@ test('both styles still show the disk edge-on: the band, and the far side arched
 
 test('menu scene 17: scene 16\'s shot in the sharp style; 6 and 16 keep theirs', () => {
   const ids = MENU_SCENES.map((s) => s.id);
-  assert.equal(ids.indexOf('sgratruesharp'), 16);
+  assert.equal(ids.indexOf('sgratruegap'), 16); // (was sgratruesharp)
   const [a, b, c] = [5, 15, 16].map((i) => stageOf(i, data.space));
   assert.ok(a.scene.star.disk && !a.scene.star.diskStyle, 'scene 6: painted');
   assert.ok(!b.scene.star.disk && !b.scene.star.diskStyle && holeGas(b.scene.star, b.scene).style === 'soft', 'scene 16: soft');
-  assert.ok(!c.scene.star.disk && holeGas(c.scene.star, c.scene).style === 'sharp', 'scene 17: sharp');
+  assert.ok(!c.scene.star.disk && holeGas(c.scene.star, c.scene).style === 'gap', 'scene 17: gap'); // (was sharp)
   assert.deepEqual(c.scene.star.diskN, b.scene.star.diskN); assert.equal(c.scene.star.activity, b.scene.star.activity);
   assert.deepEqual(c.camAt(0), b.camAt(0), 'the same shot');
 });

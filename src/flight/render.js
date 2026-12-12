@@ -587,7 +587,7 @@ export class SpaceRenderer {
    * are left. Light (r, g, b: 0..inf) and what shows through (0..1) in each. cx, cy: the hole's place; rsPx: its radius.
    */
   gasGrid(V, cx, cy, rsPx) {
-    const rb = reachB(V.G.activity) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3;
+    const rb = reachB(V.G.activity, V.G.style) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3;
     const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.style}|${V.G.spin}|${V.G.seed}`;
     let C = this.gasC;
     const fresh = !C || C.key !== key;

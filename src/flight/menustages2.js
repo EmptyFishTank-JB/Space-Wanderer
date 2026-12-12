@@ -78,12 +78,18 @@ export function stageSgrATrue(space, S = SGRA_TRUE_SHOT) {
   star.activity = S.activity; star.diskN = n; star.diskSpin = 1;
   return { ...st, id: 'sgratrue' };
 }
-// ───────── 17: Sagittarius A* (true disk, sharp) ─────────
-/** Scene 16's shot with the disk's sharp style (accretion.js STYLES): thin, banded and streaked with dark gaps, a crisp inner edge and ring, vivid colors. */
-export function stageSgrATrueSharp(space, S = SGRA_TRUE_SHOT) {
+// ───────── 17: Sagittarius A* (true disk, v3) ─────────
+/**
+ * Scene 16's shot with the disk's `gap` style (accretion.js STYLES): the same haze and warmth, the gas's inner edge out
+ * past the innermost stable orbit, so a dark gap lies between the shadow (and its thin photon ring, at its true place) and
+ * the first lensed light, as in scene 6's painted disk. Liberty: a truncated disk (inner edge 9 rs, where the innermost
+ * stable orbit is 3), as a quiet hole's hot flow may be; scene 6's gap is wider than any disk reaching in to the
+ * innermost stable orbit shows.
+ */
+export function stageSgrATrueGap(space, S = SGRA_TRUE_SHOT) {
   const st = stageSgrATrue(space, S);
-  st.scene.star.diskStyle = 'sharp';
-  return { ...st, id: 'sgratruesharp' };
+  st.scene.star.diskStyle = 'gap';
+  return { ...st, id: 'sgratruegap' };
 }
 const rot3 = (cam, axis, base) => v3.add(v3.add(v3.mul(cam.f, v3.dot(axis, base.f)), v3.mul(cam.r, v3.dot(axis, base.r))), v3.mul(cam.u, v3.dot(axis, base.u)));
 /** The sky with a core's crowd in it: thousands more stars, warm and thick, brighter toward the middle of the view. */
@@ -396,4 +402,4 @@ export function stageEclipse(space, S = ECLIPSE_SHOT) {
   return { id: 'eclipse', seed: MW1_SEED, scene, st, base, drift: { period: 120, side: 0.4, rise: 0.1, dolly: 0.6, pan: 0.006 }, fps: 12, wt0: 0, wtRate: 40 };
 }
 
-export const NEW_STAGES = { sgra: stageSgrA, sgratrue: stageSgrATrue, sgratruesharp: stageSgrATrueSharp, blackhole: stageBlackHole, saturn: stageSaturn, mavisdeep: stageMavisDeep, belt: stageBelt, sirius: stageSirius, hangar: stageHangar, jupiter: stageJupiter, drum: stageDrum, eclipse: stageEclipse };
+export const NEW_STAGES = { sgra: stageSgrA, sgratrue: stageSgrATrue, sgratruegap: stageSgrATrueGap, blackhole: stageBlackHole, saturn: stageSaturn, mavisdeep: stageMavisDeep, belt: stageBelt, sirius: stageSirius, hangar: stageHangar, jupiter: stageJupiter, drum: stageDrum, eclipse: stageEclipse };

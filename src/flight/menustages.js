@@ -40,7 +40,7 @@ export const MENU_SCENES = [
   { id: 'drum', name: 'A drum station and its traffic' , label: "DRUM STATION TRAFFIC" },
   { id: 'eclipse', name: 'Earth eclipsing the Sun' , label: "EARTH ECLIPSING THE SUN" },
   { id: 'sgratrue', name: 'Sagittarius A* with the flight\'s true disk' , label: "SAGITTARIUS A TRUE DISK" },
-  { id: 'sgratruesharp', name: 'Sagittarius A* with the flight\'s true disk, sharp' , label: "SAGITTARIUS A TRUE SHARP" },
+  { id: 'sgratruegap', name: 'Sagittarius A* (true disk, v3)' , label: "SAGITTARIUS A TRUE DISK V3" },
 ];
 /** The address's parameter that names a scene, and the key the last one shown is kept under (localStorage). */
 export const SCENE_PARAM = 'menuscene';

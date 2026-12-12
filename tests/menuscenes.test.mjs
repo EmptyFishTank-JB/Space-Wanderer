@@ -18,7 +18,7 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
 const lcg = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 
 test('five scenes, numbered from 1 in the address and named by id', () => {
-  assert.equal(MENU_SCENES.length, 17); // (was 5: ten more scenes, tests/menuscenes2.test.mjs; then 15, a 16th: Sagittarius A* with the true disk, and a 17th: the sharp true disk)
+  assert.equal(MENU_SCENES.length, 17); // (was 5: ten more scenes, tests/menuscenes2.test.mjs; then 15, a 16th: Sagittarius A* with the true disk, and a 17th: the gap-style true disk, v3)
   assert.equal(new Set(MENU_SCENES.map((s) => s.id)).size, 17); // (was 15, then 16)
   assert.deepEqual(MENU_SCENES.slice(0, 5).map((s) => s.id), ['spire', 'earth', 'pluto', 'earthrise', 'aerostat']);
   assert.equal(sceneFromParam('?menuscene=3'), 2);
