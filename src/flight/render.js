@@ -35,11 +35,13 @@ import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './se
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
-import { holeGas, makeView, traceRay, photonRing, reachB, B_CRIT, jetAt, jetImages, JET_LEN, JET_R0 } from './accretion.js';
+import { holeGas, makeView, traceRay, photonRing, reachB, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
 let W = W0, H = H0, FOCAL = FOCAL0, SCALE = 1;
+/** A black hole's gas grid while the view turns (SpaceRenderer.gasGrid): the turn of the picture's axes from the grid's (rad) above which its rows are traced in the grid's own axes and read through a rotation, and how far the eye's direction may move from the one the grid was made for (rad) before it is made afresh. */
+export const ROLL_MIN = 1e-4, C_JUMP = 0.02;
 /** How far a creature's shape reaches from its middle (m), at a frame of its motion: for the patch it can cover. */
 const meshRadii = new Map();
 function meshRadius(sp, frame) {
@@ -529,6 +531,11 @@ export class SpaceRenderer {
     if (-d2 > Ls.shadow * 1.05) out.push([Ls.cx + ux * d2, Ls.cy + uy * d2, 0.45]);
     return out;
   }
+  /**
+   * A black hole drawn on the graphics card (render-post.js, with RENDERER on GPU): true once it's in the raster. Here, never:
+   * the processor's blackHole and jets draw it.
+   */
+  holeOnCard() { return false; }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
     if (cls !== 'BH' && cls !== 'N') return;
@@ -539,10 +546,13 @@ export class SpaceRenderer {
       // (its gas, if it has any: traced through the bent light as the lens is drawn; the menu's painted disk stands in for it where a stage sets one)
       const gas = st.disk ? null : holeGas(st, o.scene);
       const V = gas ? this.gasView(o, gas, st) : null;
-      const jets = !!(V && gas.jets), iz = 1 / (Ls.z * 1000);
-      if (jets) this.jets(o, V, false, iz); // (the jet that points away, before the lens: it is behind the hole)
-      this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, iz, 1 / (Ls.nearZ * 1000), V);
-      if (jets) this.jets(o, V, true, iz); // (and the one that points to us, over it)
+      const jets = !!(V && gas.jets), iz = 1 / (Ls.z * 1000), izNear = 1 / (Ls.nearZ * 1000);
+      // (on the graphics card, where it's chosen and can run: the whole hole in one pass, the gas traced for every pixel; else here)
+      if (!this.holeOnCard(o, Ls, V, jets, iz, izNear)) {
+        if (jets) this.jets(o, V, false, iz); // (the jet that points away, before the lens: it is behind the hole)
+        this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, iz, izNear, V);
+        if (jets) this.jets(o, V, true, iz); // (and the one that points to us, over it)
+      }
       this.starAt = null;
       return;
     }
@@ -589,42 +599,73 @@ export class SpaceRenderer {
    * middle, so the hole may move about the picture without it), each frame re-tracing every K-th row (K from the time
    * the rows take against this.gasBudget ms; a new grid, or a new hole's, is traced whole). Cells off the picture
    * are left. Light (r, g, b: 0..inf) and what shows through (0..1) in each. cx, cy: the hole's place; rsPx: its radius.
+   *
+   * While the view turned, those staggered rows were the trouble: each was traced in the picture's axes of its own frame
+   * (accretion.js makeView's ex, ey), and when the view rolled the rows not yet re-traced showed the disk as it was before
+   * it turned, bands of old and new smearing across it. Now the grid keeps one orientation, the picture's axes of the frame it
+   * was begun in (C.ref: ex, ey, and the eye's direction c): every row is traced in them (makeView again, for those axes),
+   * so rows of any age agree, and the picture's turn is only a rotation m of where the cells are read (C.m: the picture's
+   * point (right, up) is the grid's m times it; blackHole reads the cells there, bilinear, once, so nothing is resampled again
+   * and again and the cells stay sharp). A turn of the camera in place leaves c alone, so this is exact for it (the lens takes
+   * rays as parallel); when c itself moves on by C_JUMP (flying round the hole) the gas is seen from another side and the grid
+   * is made afresh. this.followTurns = false switches it off: every row in the axes of its own frame, as it was.
    */
   gasGrid(V, cx, cy, rsPx) {
     const rb = reachB(V.G.activity, V.G.style) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = Math.max(V.P.cell || 1, area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3, V.P.cells ? Math.sqrt(area / (V.P.cells * g)) : 1);
-    const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.style}|${V.G.spin}|${V.G.seed}`;
+    const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.style}|${V.G.spin}|${V.G.seed}`, follow = this.followTurns !== false;
     let C = this.gasC;
-    const fresh = !C || C.key !== key;
+    const turn = this.gasTurn(V, C && C.key === key ? C.ref : null), fresh = !C || C.key !== key || (follow && turn.jump);
     if (fresh) {
-      C = this.gasC = { key, hw, N, s, buf: new Float32Array(N * N * 4), K: 1, perRow: 0, frame: 0, inside: null };
+      C = this.gasC = { key, hw, N, s, buf: new Float32Array(N * N * 4), K: 1, perRow: 0, frame: 0, inside: null, ref: null, m: [1, 0, 0, 1] };
       if (s > 1.2) { // (on a coarse grid, which cells lie in the shadow, so the shadow's edge stays round: blackHole keeps the two sides apart)
         const ins = C.inside = new Uint8Array(N * N), lim = rsPx * B_CRIT * 0.995;
         for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) ins[iy * N + ix] = Math.hypot((ix - hw) * s, (hw - iy) * s) < lim ? 1 : 0;
       }
       for (let i = 3; i < C.buf.length; i += 4) C.buf[i] = 1;
     }
+    // (the axes the rows are traced in: those the grid was begun in, and the picture's turn from them; the picture's own with no turning)
+    if (fresh || !follow) { C.ref = { c: V.c, ex: V.ex, ey: V.ey }; C.m = [1, 0, 0, 1]; C.V = V; }
+    else {
+      C.m = turn.m;
+      if (turn.angle > ROLL_MIN) C.V = makeView(V.G, C.ref.c, C.ref.ex, C.ref.ey, V.t); else C.V = V;
+    }
+    const Vt = C.V, m = C.m;
+    this.stats.gasTurn = +turn.angle.toFixed(5);
     const t0 = performance.now(), buf = C.buf, out = [0, 0, 0, 1], K = fresh ? (V.P.cells ? 3 : 1) : C.K, ph = C.frame++ % K; // (a new grid of a dear style: every third row now, the rows between copied, the rest in the next frames: no one long frame)
     let rows = 0;
     for (let iy = fresh ? 0 : ph; iy < N; iy += K) {
-      const py = cy + (iy - hw) * s;
-      if (py < -s || py > H + s) continue;
-      rows++;
+      let any = false;
       for (let ix = 0; ix < N; ix++) {
-        const px = cx + (ix - hw) * s;
-        if (px < -s || px > W + s) continue;
-        const dx = (ix - hw) * s, dy = (hw - iy) * s, d = Math.hypot(dx, dy), b = d / rsPx, o4 = (iy * N + ix) * 4;
+        const dx = (ix - hw) * s, dy = (hw - iy) * s;
+        // (where on the picture this cell is seen: the grid's point (dx, dy) is m's inverse (its transpose) times the picture's)
+        const px = cx + m[0] * dx + m[2] * dy, py = cy - (m[1] * dx + m[3] * dy);
+        if (px < -s || px > W + s || py < -s || py > H + s) continue;
+        any = true;
+        const d = Math.hypot(dx, dy), b = d / rsPx, o4 = (iy * N + ix) * 4;
         if (b > rb / rsPx || d < 1e-6) { buf[o4] = buf[o4 + 1] = buf[o4 + 2] = 0; buf[o4 + 3] = 1; continue; }
-        traceRay(V, b, dx / d, dy / d, out);
+        traceRay(Vt, b, dx / d, dy / d, out);
         buf[o4] = out[0]; buf[o4 + 1] = out[1]; buf[o4 + 2] = out[2]; buf[o4 + 3] = out[3];
       }
+      if (any) rows++;
     }
     if (fresh && K > 1) for (let iy = 0; iy < N; iy++) if (iy % K) buf.copyWithin(iy * N * 4, (iy - (iy % K)) * N * 4, (iy - (iy % K) + 1) * N * 4);
     const ms = performance.now() - t0;
     if (rows) { const pr = ms / rows; C.perRow = C.perRow ? C.perRow * 0.7 + pr * 0.3 : pr; }
     // (how many frames a whole pass may take: the rows' cost, each frame's share of the budget)
     C.K = Math.max(1, Math.min(8, Math.ceil((C.perRow * N) / (this.gasBudget || 5))));
-    this.stats.gas = +ms.toFixed(1); this.stats.gasK = C.K; this.stats.gasCells = N * N / (s > 1 ? 1 : 1);
+    this.stats.gas = +ms.toFixed(1); this.stats.gasK = C.K; this.stats.gasCells = N * N; this.stats.gasMode = fresh ? 'new' : follow && turn.angle > ROLL_MIN ? 'turned' : 'rows';
     return C;
+  }
+  /**
+   * How the picture's axes now stand to the grid's reference (ref: { c, ex, ey }, or none): the matrix m (the grid's point =
+   * m times the picture's, both (right, up) from the hole's middle) = [ex_ref · ex, ex_ref · ey, ey_ref · ex, ey_ref · ey]
+   * (a rotation when c is the same), its angle, and whether c itself has moved on past C_JUMP rad (another view of the hole).
+   */
+  gasTurn(V, ref) {
+    const d = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+    if (!ref) return { angle: 0, jump: false, m: [1, 0, 0, 1] };
+    const m = [d(ref.ex, V.ex), d(ref.ex, V.ey), d(ref.ey, V.ex), d(ref.ey, V.ey)];
+    return { angle: Math.abs(Math.atan2(m[2] - m[1], m[0] + m[3])), jump: Math.acos(Math.max(-1, Math.min(1, d(ref.c, V.c)))) > C_JUMP, m };
   }
   /**
    * A feeding hole's two jets (accretion.js jetAt, jetImages): narrow beams along the spin axis, blue-white at the base and
@@ -634,19 +675,13 @@ export class SpaceRenderer {
    * toward us (drawn after the lens, over the shadow), else the one that points away (before it, so the lens bends it too).
    */
   jets(o, V, near, iz) {
-    const Ls = this.lens, rsPx = (Ls.L * 0.42) / B_CRIT, col = this.R.color, dep = this.R.depth, t = o.t || 0, len2 = Math.hypot(V.nx, V.ny);
+    const Ls = this.lens, rsPx = (Ls.L * 0.42) / B_CRIT, col = this.R.color, dep = this.R.depth, t = o.t || 0;
+    const acc = this.jetAcc && this.jetAcc.length === W * H * 3 ? this.jetAcc : (this.jetAcc = new Float32Array(W * H * 3));
+    let ax0 = W, ax1 = -1, ay0 = H, ay1 = -1; // (the box the splats reached)
     for (const sg of [1, -1]) {
-      const cs = sg * V.cn;
-      if ((cs > 0) !== near) continue;
-      const psi = Math.acos(Math.max(-1, Math.min(1, cs))), ex = len2 > 1e-4 ? (sg * V.nx) / len2 : 0, ey = len2 > 1e-4 ? (sg * V.ny) / len2 : 1, sinp = Math.max(0.2, Math.sin(psi));
+      if ((sg * V.cn > 0) !== near) continue;
       // the curve on a coarse grid of s (fine where the paths bend, longer out), each point's two images
-      const S = [], X = [], Y = [], X2 = [], Y2 = [], B1 = [];
-      for (let s = JET_R0; s <= JET_LEN + 1e-6; s += s < 12 ? 0.25 : 1.5) {
-        const [b1, b2] = jetImages(s, psi);
-        S.push(s); B1.push(b1);
-        X.push(Ls.cx + ex * b1 * rsPx); Y.push(Ls.cy - ey * b1 * rsPx);
-        X2.push(Ls.cx - ex * b2 * rsPx); Y2.push(Ls.cy + ey * b2 * rsPx);
-      }
+      const { psi, sinp, S, X, Y, X2, Y2, B1 } = jetCurve(V, Ls.cx, Ls.cy, rsPx, sg);
       const dark = this.R.depth;
       for (let w = 0; w < 2; w++) {
         const XX = w ? X2 : X, YY = w ? Y2 : Y;
@@ -665,13 +700,22 @@ export class SpaceRenderer {
                 const kk = y * W + x, d2 = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / (wpx * wpx);
                 if (d2 > 6.8) continue;
                 if (near ? dark[kk] > iz * 1.05 : dark[kk] > 0) continue;
-                const g = Math.exp(-0.5 * d2), v = I * g, p = col[kk], core = g * g;
-                col[kk] = pack([(p & 255) + (95 + 150 * core) * v, ((p >>> 8) & 255) + (140 + 105 * core) * v, ((p >>> 16) & 255) + 255 * v]);
+                const g = Math.exp(-0.5 * d2), v = I * g, core = g * g, a3 = kk * 3;
+                acc[a3] += (95 + 150 * core) * v; acc[a3 + 1] += (140 + 105 * core) * v; acc[a3 + 2] += 255 * v;
+                if (y < ay0) ay0 = y; if (y > ay1) ay1 = y; if (x < ax0) ax0 = x; if (x > ax1) ax1 = x;
               }
             }
           }
         }
       }
+    }
+    // (laid on the picture once, the sum of every splat: each one added to the 8-bit pixel as it came would lose all it gives under a level, and the wide faint glow of a jet with it)
+    for (let y = ay0; y <= ay1; y++) for (let x = ax0; x <= ax1; x++) {
+      const kk = y * W + x, a3 = kk * 3;
+      if (acc[a3] === 0 && acc[a3 + 1] === 0 && acc[a3 + 2] === 0) continue;
+      const p = col[kk];
+      col[kk] = pack([(p & 255) + acc[a3], ((p >>> 8) & 255) + acc[a3 + 1], ((p >>> 16) & 255) + acc[a3 + 2]]);
+      acc[a3] = acc[a3 + 1] = acc[a3 + 2] = 0;
     }
   }
   blackHole(cx, cy, L, t, iz = 0, izNear = iz * 1.25, V = null) {
@@ -706,7 +750,7 @@ export class SpaceRenderer {
         }
         if (G) {
           // the traced gas here (bilinear between the grid's cells), over what's behind it
-          const fx = dx / G.s + G.hw, fy = dy / G.s + G.hw;
+          const gm = G.m, gx = gm[0] * dx - gm[1] * dy, gy = gm[2] * dx - gm[3] * dy, fx = gx / G.s + G.hw, fy = G.hw - gy / G.s; // (the grid's own axes: the picture's point (right dx, up -dy) turned by m)
           if (fx >= 0 && fy >= 0 && fx < G.N - 1 && fy < G.N - 1) {
             const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
             const B = G.buf, a = (iy * G.N + ix) * 4, b = a + 4, c = a + G.N * 4, d = c + 4;
