@@ -108,6 +108,10 @@ open with what's wrong).
         chamfer; duplicate, delete, group, mirror; snap points and joins; solid and mass; prefabs made, placed, edited
         (every copy following) and unlinked; undo and redo; drafts autosaved in the browser, Open, Save, Export and
         Import, Export for the game; a help overlay. *(done, untested)*
+  - [x] **Reference images** under the Top, Front and Side views (a picture per view from disk or from the concept
+        art in `docs/concepts/ships/`; position, scale with a two-point set-scale helper, turn, opacity, flip, show,
+        lock, behind or in front; saved with the design, kept out of Export for the game). *(done, untested)*
+        - [ ] A reference as a camera-facing plane in the perspective view (optional, not built).
   - [ ] Left from its review (minor): Stop after an undo or redo during Play leaves the axes at the played angle (and
         it's saved); Export for the game names the folder and finishes after the design's first name, not its
         current one; a fresh page shows "saving…" while nothing is being saved; the README says camera-space Z

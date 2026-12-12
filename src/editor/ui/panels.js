@@ -3,9 +3,11 @@
 // about X, Y or Z of the chosen space about the chosen pivot, the snap nudge (exactly the snap increment), solid and
 // mass, the shape it was made as. Build: the primitives, the sweep (a profile picked or drawn, along a path of points,
 // scaled and twisted, capped or open), the chamfer, and arranging (duplicate, delete, group, mirror). Snaps & axes:
-// snap points, joining two objects by them, rotation axes and their turn shown. Textures: texpanel.js.
+// snap points, joining two objects by them, rotation axes and their turn shown. Textures: texpanel.js. Reference: the
+// pictures under the flat views (refpanel.js).
 import { h, clear, num, parseNum } from './dom.js';
 import { mountTextures } from './texpanel.js';
+import { mountReferences } from './refpanel.js';
 
 const TOL_NAMES = { 1: '1 m', 0.5: '0.5 m', 0.1: '0.1 m', 0.05: '5 cm', 0.01: '1 cm', 0.005: '5 mm', 0.001: '1 mm' };
 const SPACE_HINT = { world: "the world's axes (X east, Y north, Z up)", object: "each object's own axes", camera: "the view's axes (X right, Y up, Z the way it looks)" };
@@ -18,6 +20,7 @@ export function mountPanels(app, el) {
   const body = h('div', { class: 'tab-body', 'data-scroll': 'right' });
   el.append(tabs, body);
   const textures = mountTextures(app);
+  const references = mountReferences(app);
   // what the forms hold between rebuilds
   S.moveBy = S.moveBy || ['0', '0', '0'];
   S.addKind = S.addKind || 'box';
@@ -61,8 +64,8 @@ export function mountPanels(app, el) {
   let shownTab = null;
   const tabScroll = {};
   function refresh() {
-    clear(tabs, ...[['object', 'Object'], ['build', 'Build'], ['snaps', 'Snaps & axes'], ['textures', 'Textures']].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(S.tab === k), class: S.tab === k ? 'on' : '', onclick: () => app.setTab(k) }, l)));
-    const kids = S.tab === 'object' ? objectTab() : S.tab === 'build' ? buildTab() : S.tab === 'snaps' ? snapsTab() : textures.build();
+    clear(tabs, ...[['object', 'Object'], ['build', 'Build'], ['snaps', 'Snaps & axes'], ['textures', 'Textures'], ['refs', 'Reference']].map(([k, l]) => h('button', { role: 'tab', 'aria-selected': String(S.tab === k), class: S.tab === k ? 'on' : '', onclick: () => app.setTab(k) }, l)));
+    const kids = S.tab === 'object' ? objectTab() : S.tab === 'build' ? buildTab() : S.tab === 'snaps' ? snapsTab() : S.tab === 'refs' ? references.build() : textures.build();
     // each tab keeps its own scroll (a rebuild of the same tab keeps it through app.js; another tab opens where it was)
     const switched = shownTab !== S.tab;
     if (switched && shownTab) tabScroll[shownTab] = body.scrollTop;

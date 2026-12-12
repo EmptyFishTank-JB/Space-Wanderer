@@ -12,6 +12,7 @@ import { handles, hitHandle, axisParam, planeHit, ringDrag, ringAngle, stretchFa
 import { m4Point, m4Dir, norm, sub, add, scale, dot, cross } from '../vec.js';
 import { meshEdges, faceNormal, faceCenter } from '../mesh.js';
 import { h, clear, num } from './dom.js';
+import * as RI from './refimage.js';
 
 const COL = {
   sel: '#f0c878', selHidden: 'rgba(240,200,120,0.22)', hover: '#8cf0ff', face: 'rgba(240,200,120,0.30)', edge: '#ff8c28', cut: '#ff7a5c', cutHidden: 'rgba(255,122,92,0.25)',
@@ -154,8 +155,71 @@ export function mountViewport(app, root) {
       cell.picEl.getContext('2d').putImageData(new ImageData(cell.picture.bytes, rw, rh), 0, 0);
       cell.picEl.classList.toggle('pixel', S.pixel);
       drawBackground(cell, B, w, hh, dpr);
-    }
+      cell.refTick = S.refTick;
+    } else if (cell.refTick !== S.refTick) { drawBackground(cell, B, w, hh, dpr); cell.refTick = S.refTick; }
     drawOverlay(cell, B, w, hh, dpr);
+  }
+
+  // ───── reference images (src/editor/references.js; the pictures: refimage.js) ─────
+  /** A flat view's map between the plane's meters (u, v) and the cell's pixels: px per meter, and what the view looks at. */
+  function planeXf(cell) {
+    const cam = S.cams[cell.kind], P = C.FLAT[cell.kind], s = cell.h / cam.span, tu = dot(cam.target, P.r), tv = dot(cam.target, P.u), w = cell.w, hh = cell.h;
+    return { s, toScreen: (u, v) => [w / 2 + s * (u - tu), hh / 2 - s * (v - tv)], toPlane: (x, y) => [tu + (x - w / 2) / s, tv - (y - hh / 2) / s] };
+  }
+  const refOf = (kind) => (E.references.REF_VIEWS.includes(kind) && S.design.references && S.design.references[kind]) || null;
+  const refReady = () => { S.refTick++; invalidate(true); if (S.tab === 'refs') app.refresh(); };
+  /** The view's picture, behind the model (on the background canvas) or in front of it, faint (on the overlay). */
+  function drawReference(ctx, cell, front) {
+    const r = refOf(cell.kind);
+    if (!r || !r.visible || !!r.front !== front) return;
+    const im = RI.imageFor(r, refReady, refReady);
+    if (!im) return;
+    const X = planeXf(cell), [cx, cy] = X.toScreen(r.x, r.y), W = r.width * X.s, H = W * r.aspect;
+    ctx.save();
+    ctx.globalAlpha = E.references.shownOpacity(r);
+    ctx.translate(cx, cy); ctx.rotate((-r.rotation * Math.PI) / 180);
+    if (r.flip) ctx.scale(-1, 1);
+    ctx.imageSmoothingQuality = 'high';
+    ctx.drawImage(im, -W / 2, -H / 2, W, H);
+    ctx.restore();
+  }
+  /** The Reference tab's aids: the picture's outline (green when it can be dragged), and the set-scale points. */
+  function drawRefTools(ctx, cell) {
+    const r = refOf(cell.kind), pick = S.refPick && S.refPick.view === cell.kind ? S.refPick : null;
+    if (!r || !r.visible || (S.tab !== 'refs' && !pick)) return;
+    const X = planeXf(cell), pts = E.references.corners(r).map(([u, v]) => X.toScreen(u, v));
+    ctx.save();
+    ctx.beginPath(); pts.forEach((p, i) => (i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]))); ctx.closePath();
+    ctx.strokeStyle = r.locked ? 'rgba(207,232,220,0.35)' : COL.edge; ctx.lineWidth = 1; ctx.setLineDash([5, 4]); ctx.stroke(); ctx.setLineDash([]);
+    if (pick) {
+      const sp = pick.pts.map(([nx, ny]) => { const [u, v] = E.references.pictureToView(r, nx, ny); return X.toScreen(u, v); });
+      ctx.strokeStyle = COL.active; ctx.fillStyle = COL.active; ctx.lineWidth = 1.5; ctx.font = '12px ui-monospace, Menlo, Consolas, monospace';
+      if (sp.length === 2) { ctx.beginPath(); ctx.moveTo(sp[0][0], sp[0][1]); ctx.lineTo(sp[1][0], sp[1][1]); ctx.stroke(); }
+      sp.forEach((p, i) => { ctx.beginPath(); ctx.arc(p[0], p[1], 5, 0, Math.PI * 2); ctx.stroke(); ctx.fillText(String(i + 1), p[0] + 8, p[1] - 6); });
+      ctx.textAlign = 'center';
+      ctx.fillText(`Set scale: click point ${pick.pts.length + 1} of 2 on the picture (Esc cancels)`, cell.w / 2, 20);
+    }
+    ctx.restore();
+  }
+  /** Whether a click at (x, y) in a view lands on its picture, and the picture can be dragged (shown, unlocked). */
+  function refGrab(cell, x, y) {
+    const r = refOf(cell.kind);
+    if (!r || !r.visible || r.locked) return null;
+    const [u, v] = planeXf(cell).toPlane(x, y);
+    return E.references.covers(r, u, v) ? r : null;
+  }
+  /** A view shown (alone, or made the active one of four): for a picture's tools. */
+  function showView(kind) {
+    if (!cells.has(kind)) { if (S.layout === 'quad') return; S.main = kind; S.active = kind; app.savePrefs(); relayout(); return; }
+    setActive(cells.get(kind));
+  }
+  /** The set-scale helper's click: a point of the picture. */
+  function pickRefPoint(cell, x, y) {
+    const r = refOf(cell.kind), [u, v] = planeXf(cell).toPlane(x, y), p = S.refPick;
+    p.pts.push(E.references.viewToPicture(r, u, v));
+    invalidate(true);
+    if (p.pts.length === 2) app.refs.scalePicked(cell.kind, p.pts);
+    else { app.status('Set scale: now click the second point.', 'info'); app.refresh(); }
   }
 
   function line3(ctx, B, a, b, w, hh) {
@@ -174,6 +238,7 @@ export function mountViewport(app, root) {
     g.addColorStop(0, '#16222b'); g.addColorStop(1, '#0a1015');
     ctx.fillStyle = g;
     ctx.fillRect(0, 0, w, hh);
+    drawReference(ctx, cell, false);
     if (!S.showGrid) return;
     // the grid's plane: the deck (z = 0) in perspective and from the top; x = 0 from the front, y = 0 from the side
     const [ia, ib] = { persp: [0, 1], top: [0, 1], front: [1, 2], side: [0, 2] }[cell.kind];
@@ -241,6 +306,7 @@ export function mountViewport(app, root) {
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
     ctx.clearRect(0, 0, w, hh);
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+    drawReference(ctx, cell, true);
     const W = getWires();
     // the selection's wire
     if (S.sel.length && S.mode !== 'edge') {
@@ -268,6 +334,7 @@ export function mountViewport(app, root) {
     if (S.showSnaps) drawSnaps(ctx, cell);
     if (S.sweepPreview) drawSweepPath(ctx, cell);
     drawGizmo(ctx, cell);
+    drawRefTools(ctx, cell);
     drawTriad(ctx, cell);
     if (!partPolys.length && !rooms.length && cell.kind === S.active) {
       ctx.fillStyle = COL.dim; ctx.font = '13px ui-monospace, Menlo, Consolas, monospace'; ctx.textAlign = 'center';
@@ -461,7 +528,7 @@ export function mountViewport(app, root) {
     ov.addEventListener('pointerdown', (e) => onDown(cell, e));
     ov.addEventListener('pointermove', (e) => onMove(cell, e));
     ov.addEventListener('pointerup', (e) => onUp(cell, e));
-    ov.addEventListener('pointercancel', () => { if (drag && drag.kind === 'gizmo') cancelDrag(); drag = null; });
+    ov.addEventListener('pointercancel', () => { if (drag && (drag.kind === 'gizmo' || drag.kind === 'ref')) cancelDrag(); drag = null; });
     ov.addEventListener('wheel', (e) => onWheel(cell, e), { passive: false });
     ov.addEventListener('dblclick', (e) => { const p = pos(cell, e); click(cell, p.x, p.y, { alt: true, shift: e.shiftKey }); });
     ov.addEventListener('pointerleave', () => { if (!drag) { cell.hoverHandle = null; S.hover = null; readout(''); invalidate(true); } });
@@ -471,6 +538,7 @@ export function mountViewport(app, root) {
     if (S.active === cell.kind) return;
     S.active = cell.kind;
     for (const c of cells.values()) c.el.classList.toggle('active', c === cell);
+    if (S.tab === 'refs') app.refresh();
   }
   function onDown(cell, e) {
     setActive(cell);
@@ -481,6 +549,15 @@ export function mountViewport(app, root) {
       if (hit) { startGizmo(cell, hit, x, y); return; }
     }
     if (e.button === 1) e.preventDefault();
+    if (e.button === 0 && !e.altKey && !e.shiftKey && cell.kind !== 'persp') {
+      if (S.refPick) { if (S.refPick.view === cell.kind && refOf(cell.kind)) pickRefPoint(cell, x, y); else app.status(`Set scale: click on the ${C.VIEW_NAMES[S.refPick.view]} view's picture (Esc cancels).`, 'info'); return; }
+      const r = refGrab(cell, x, y);
+      if (r) {
+        app.undo.begin('design', 'Move reference');
+        drag = { kind: 'ref', cell, view: cell.kind, x0: x, y0: y, x, y, rx: r.x, ry: r.y };
+        return;
+      }
+    }
     drag = { kind: 'press', cell, button: e.button, x0: x, y0: y, x, y, shift: e.shiftKey, alt: e.altKey };
   }
   function onMove(cell, e) {
@@ -496,6 +573,10 @@ export function mountViewport(app, root) {
     if (drag.kind === 'orbit') { C.orbit(cam, dx, dy); invalidate(); }
     else if (drag.kind === 'pan') { C.pan(cam, dx, dy, cell.h); invalidate(); }
     else if (drag.kind === 'gizmo') updateGizmo(x, y);
+    else if (drag.kind === 'ref') {
+      const r = refOf(drag.view), s = planeXf(cell).s;
+      if (r) { r.x = drag.rx + (x - drag.x0) / s; r.y = drag.ry - (y - drag.y0) / s; S.refTick++; invalidate(true); readout(`reference at ${num(r.x, 3)}, ${num(r.y, 3)} m`); }
+    }
     drag.x = x; drag.y = y;
   }
   function onUp(cell, e) {
@@ -504,6 +585,7 @@ export function mountViewport(app, root) {
     drag = null;
     if (d.kind === 'press' && d.button === 0) click(cell, x, y, { shift: d.shift || e.shiftKey, alt: d.alt || e.altKey });
     else if (d.kind === 'gizmo') endGizmo(d);
+    else if (d.kind === 'ref') { const made = app.undo.end(); if (made) { app.changed(); app.status('Reference moved (one undo step). Lock it to click through to the model.', 'ok'); } }
   }
   function onWheel(cell, e) {
     e.preventDefault();
@@ -587,7 +669,7 @@ export function mountViewport(app, root) {
       let changed = false;
       const hh = c.handles.length ? hitHandle(c.handles, hx, hy) : null, hid = hh ? hh.id : null;
       if (hid !== c.hoverHandle) { c.hoverHandle = hid; changed = true; }
-      c.ov.style.cursor = hid ? 'pointer' : '';
+      c.ov.style.cursor = hid ? 'pointer' : S.refPick && S.refPick.view === c.kind ? 'crosshair' : c.kind !== 'persp' && refGrab(c, hx, hy) ? 'move' : '';
       const hit0 = pickAt(c, hx, hy), room = hit0 && hit0.poly.object === null ? hit0.poly : null, hit = room ? null : hit0;
       let hv = null;
       if (S.mode === 'face' && hit && hit.poly.path === hit.poly.object) hv = { path: hit.poly.path, face: hit.poly.face };
@@ -654,7 +736,9 @@ export function mountViewport(app, root) {
   }
   /** Esc during a drag: everything put back. Whether there was a drag. */
   function cancelDrag() {
+    if (!drag && app.refs && app.refs.cancelPick()) return true;
     if (!drag) return false;
+    if (drag.kind === 'ref') { app.undo.cancel(); app.changed(); app.status('Reference move canceled.', 'info'); drag = null; invalidate(true); return true; }
     if (drag.kind === 'gizmo') { app.undo.cancel(); app.changed(); app.status(`${drag.label} canceled.`, 'info'); }
     drag = null;
     invalidate();
@@ -706,7 +790,7 @@ export function mountViewport(app, root) {
   }
 
   relayout();
-  return { invalidate, relayout, frameAll, frameSelection, frameBounds, shownBounds, cancelDrag, get polys() { ensureScene(); return polys; }, get section() { ensureScene(); return section; }, cells, timing };
+  return { invalidate, relayout, showView, frameAll, frameSelection, frameBounds, shownBounds, cancelDrag, get polys() { ensureScene(); return polys; }, get section() { ensureScene(); return section; }, cells, timing };
 }
 
 const toView = (B, p) => { const d = sub(p, B.eye); return [dot(d, B.r), dot(d, B.u), dot(d, B.f)]; };

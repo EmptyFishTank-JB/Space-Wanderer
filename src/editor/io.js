@@ -15,6 +15,7 @@ import { partFaces } from '../ships/build.js';
 import { recordKind, fittingRecord, ordered, joinMaterials, rounding } from './proposal.js';
 import { validateFinish } from './textures.js';
 import { prefabContains } from './prefabs.js';
+import { cleanReferences } from './references.js';
 
 /** A design as the text of its file. */
 export function saveDesign(design) {
@@ -53,6 +54,8 @@ export function loadDesign(text) {
     if (o.prefab === undefined) o.prefab = null;
     fill(o, 'solid', true); fill(o, 'mass', 0); fill(o, 'snaps', []); fill(o, 'axes', []);
   }
+  // the reference images (references.js): kept as they are when they read, left out (and said) when they don't
+  if (d.references !== undefined) { const r = cleanReferences(d.references); d.references = r.references; warnings.push(...r.warnings); }
   const problems = validateDesign(d);
   if (problems.errors.length) return { ok: false, reason: problems.errors[0], problems: problems.errors };
   warnings.push(...problems.warnings);

@@ -17,7 +17,7 @@ import { mountCatalog } from './catalog.js';
 const store = createStore(browserStorage());
 const P = store.readPrefs();
 const oneOf = (v, list, dflt) => (list.includes(v) ? v : dflt);
-const TOOLS = ['select', 'move', 'rotate', 'scale'], MODES = ['object', 'face', 'edge'], TABS = ['object', 'build', 'snaps', 'textures'];
+const TOOLS = ['select', 'move', 'rotate', 'scale'], MODES = ['object', 'face', 'edge'], TABS = ['object', 'build', 'snaps', 'textures', 'refs'];
 
 /** Everything the page shows and works on. */
 const S = {
@@ -48,6 +48,7 @@ const S = {
   // the cut: everything past a plane square to an axis hidden (above it, or below it flipped)
   cut: { on: false, axis: oneOf(P.cutAxis, ['x', 'y', 'z'], 'z'), at: 1.5, flip: false },
   notKept: false, unsaved: false, lastOpen: null,
+  refPick: null, refTick: 0, // the reference images' set-scale helper under way, and a count of their changes (refpanel.js)
 };
 S.active = S.main;
 
@@ -296,7 +297,7 @@ const savedSay = (ok) => (ok ? ['Saved in this browser.', 'ok'] : S.notKept ? [`
 function openDesign(design, draftId, { frame = true } = {}) {
   S.design = design; S.draftId = draftId; S.scope = null;
   S.sel = []; S.faces = []; S.edges = []; S.edgeObj = null;
-  S.notKept = false; S.unsaved = false; S.cut.on = false;
+  S.notKept = false; S.unsaved = false; S.cut.on = false; S.refPick = null;
   const hd = E.history.createHistory(design);
   if (undo) undo.replace('design', hd);
   else undo = createUndo({ design: hd, library: E.history.createHistory(S.lib) });
@@ -684,6 +685,7 @@ function help() {
           ['Alt + click, double-click', 'Pick the part itself'],
           ['Shift + click', 'Add to (or take from) the selection'],
           ['Drag a gizmo handle', 'Move, turn or scale; snaps when Snap is on; Esc puts it back'],
+          ['Drag a reference image', 'Moves an unlocked picture (Reference tab); Shift or middle-drag slides the view over it'],
         ]),
         h('h3', {}, 'Picking'),
         rows([['1', 'Objects'], ['2', 'Faces (to give them a finish)'], ['3', 'Edges of a part (to chamfer them)']]),
