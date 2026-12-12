@@ -1,7 +1,8 @@
 // The main menu: the first thing the game shows when it loads (not at ?wanderer, nor with ?skipmenu, which go straight
 // on as before). Its pages and items, moving through them, what each item does, and where each sits on the picture.
 // Pure: what an item does is an action's name, which the flight (src/ui/pilot.js) carries out with the game's own
-// functions (going aboard, the OPTIONS, GRAPHICS and CONTROLS screens, the progress export and import); the backdrop
+// functions (going aboard, the options' AUDIO, VIDEO, GAME and CONTROLS screens, the progress export and import, the
+// developer pages); the backdrop
 // and the drawing are src/flight/menuscene.js's.
 import { worldStore, chooseWorld } from '../space/world.js';
 
@@ -10,12 +11,33 @@ export const EDITOR_URL = 'editor/index.html';
 /** What SHIP EDITOR says, in place of opening a page that isn't there, in a build without the editor. */
 export const EDITOR_MISSING = 'THE SHIP EDITOR ISN\'T IN THIS BUILD YET';
 /**
- * Whether the editor's page is there, by the status of a HEAD request for it (0: no answer at all). A server that
- * won't answer a HEAD (405, 501) is given the benefit of the doubt: the page is opened, and it says for itself.
+ * Whether a page is there, by the status of a HEAD request for it (0: no answer at all). A server that won't answer
+ * a HEAD (405, 501) is given the benefit of the doubt: the page is opened, and it says for itself.
  */
-export function editorThere(status) {
+export function pageThere(status) {
   return (status >= 200 && status < 400) || status === 405 || status === 501;
 }
+export const editorThere = pageThere;
+/**
+ * The developer pages the DEVELOPER page links to, in its order: each its item's id and label, its address (from the
+ * game's own, a separate page opened in place of the game) and the line shown while it's picked. Descriptions are in
+ * the pixel font's letters and 38 columns at most (what fits the shade down the menu's left).
+ */
+export const DEV_PAGES = [
+  { id: 'audioTests', label: 'AUDIO TESTS', url: 'dev/audio.html', desc: 'HEAR THE GAME\'S SOUNDS ON THEIR OWN' },
+  { id: 'editor', label: 'SHIP EDITOR', url: EDITOR_URL, desc: 'BUILD SHIPS, STATIONS AND PARTS' },
+  { id: 'gallery', label: 'FEED GALLERY', url: 'dev/gallery.html', desc: 'CAMERA FEEDS FROM STAGED SCENARIOS' },
+  { id: 'tester', label: 'SHIP TESTER', url: 'dev/tester.html', desc: 'ANY ROOM, ACTIVITY OR SCENE, RUN LIVE' },
+  { id: 'faunaCalls', label: 'FAUNA CALLS', url: 'dev/fauna-calls.html', desc: 'MAVIS 1102\'S CREATURES AND THEIR CALLS' },
+  { id: 'oceanPreview', label: 'OCEAN PREVIEW', url: 'dev/ocean-preview/', desc: 'FLY OVER CODEX\'S DAMIAN COAST' },
+  { id: 'ship3d', label: 'SHIP LAYOUT', url: 'dev/ship3d.html', desc: 'THE SURVEY SHIP\'S 3D ARRANGEMENT' },
+  { id: 'aliens', label: 'ALIEN GALLERY', url: 'dev/aliens.html', desc: 'EVERY SPECIES, IN EVERY VIEW' },
+  { id: 'gpuParity', label: 'GPU PARITY', url: 'dev/gpu-parity.html', desc: 'GPU PICTURE AGAINST THE PROCESSOR\'S' },
+];
+/** What a developer page says, in place of opening a page that isn't there (the editor's own wording kept). */
+export const devMissing = (page) => (page.id === 'editor' ? EDITOR_MISSING : `${page.label} ISN'T IN THIS BUILD YET`);
+/** The developer page an item (by id) opens, or undefined. */
+export const devPage = (id) => DEV_PAGES.find((p) => p.id === id);
 /** The address's parameter that goes straight aboard, the menu passed by (the tools and tests use it). */
 export const SKIP_PARAM = 'skipmenu';
 /**
@@ -38,39 +60,52 @@ export function markAboardOnce(store) {
 }
 
 // ── the pages ──
-// main: what the game can do from here. options: the settings screens the pause menu opens, the same ones.
-// confirm: a new career, asked first (NO picked to begin with), with the progress export offered before it.
+// main: what the game can do from here. options: the settings (the pause menu's the same, as its own page). savedata:
+// the progress export and import. developer: the developer pages. confirm: a new career, asked first (NO picked to
+// begin with), with the progress export offered before it.
 export const MAIN = [
   { id: 'continue', label: 'CONTINUE' },
   { id: 'newCareer', label: 'NEW CAREER' },
-  { id: 'editor', label: 'SHIP EDITOR' },
   { id: 'options', label: 'OPTIONS' },
-  { id: 'export', label: 'EXPORT PROGRESS' },
-  { id: 'import', label: 'IMPORT PROGRESS' },
+  { id: 'developer', label: 'DEVELOPER' },
 ];
 export const OPTIONS = [
-  { id: 'general', label: 'GENERAL' },
-  { id: 'graphics', label: 'GRAPHICS' },
+  { id: 'audio', label: 'AUDIO' },
+  { id: 'video', label: 'VIDEO' },
+  { id: 'game', label: 'GAME' },
   { id: 'controls', label: 'CONTROLS' },
+  { id: 'savedata', label: 'SAVE DATA' },
   { id: 'fullscreen', label: 'FULLSCREEN' },
   { id: 'back', label: 'BACK' },
 ];
+export const SAVEDATA = [
+  { id: 'export', label: 'EXPORT PROGRESS' },
+  { id: 'import', label: 'IMPORT PROGRESS' },
+  { id: 'back', label: 'BACK' },
+];
+export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), { id: 'back', label: 'BACK' }];
 export const CONFIRM = [
   { id: 'no', label: 'NO, KEEP THIS CAREER' },
   { id: 'exportFirst', label: 'EXPORT PROGRESS FIRST' },
   { id: 'yes', label: 'YES, START OVER' },
 ];
+/** Each page's heading (the main page has none: the game's name is its). */
+export const PAGE_TITLES = { options: 'OPTIONS', savedata: 'SAVE DATA', developer: 'DEVELOPER' };
 /** What the confirmation says above its choices. */
 export const CONFIRM_TITLE = 'START A NEW CAREER?';
 export const CONFIRM_LINES = ['THIS GALAXY\'S CAREER IS CLEARED:', 'CREDITS, SHIPS, MISSIONS, CHARTS.', 'EXPORTED PROGRESS CAN BE IMPORTED', 'AGAIN LATER. SETTINGS ARE KEPT.'];
-const PAGES = { main: MAIN, options: OPTIONS, confirm: CONFIRM };
+const PAGES = { main: MAIN, options: OPTIONS, savedata: SAVEDATA, developer: DEVELOPER, confirm: CONFIRM };
+/** Where each page's BACK (or Escape) goes, and which item of that page it comes back to. */
+const PARENT = { options: ['main', 'options'], developer: ['main', 'developer'], confirm: ['main', 'newCareer'], savedata: ['options', 'savedata'] };
 
 /**
  * A menu, on its first page. newCareer: whether the game can start a new career here (NEW CAREER is left out if not).
- * { page, sel, newCareer, note }: note, a line the menu shows for a while (set by the flight).
+ * root: the page it starts on ('main'; the pause menu's options are the same pages from 'options', where BACK leaves
+ * the menu altogether: menuKey returns 'leave'). { page, sel, newCareer, root, note }: note, a line the menu shows for
+ * a while (set by the flight).
  */
-export function newMenu({ newCareer = true } = {}) {
-  return { page: 'main', sel: 0, newCareer: !!newCareer, note: null };
+export function newMenu({ newCareer = true, root = 'main' } = {}) {
+  return { page: root, sel: 0, newCareer: !!newCareer, root, note: null };
 }
 /** The items on the menu's page as it stands. */
 export function menuItems(m) {
@@ -78,30 +113,39 @@ export function menuItems(m) {
   return m.page === 'main' && !m.newCareer ? list.filter((it) => it.id !== 'newCareer') : list;
 }
 const indexOf = (m, page, id) => Math.max(0, menuItems({ ...m, page }).findIndex((it) => it.id === id));
-/** Back a page: the options and the confirmation to the main page, on the item that opened them. */
+/** Back a page, on the item that opened it; from the menu's root page: 'leave' (the pause menu's options close). */
 function back(m) {
-  if (m.page === 'options') { m.page = 'main'; m.sel = indexOf(m, 'main', 'options'); }
-  else if (m.page === 'confirm') { m.page = 'main'; m.sel = indexOf(m, 'main', 'newCareer'); }
+  if (m.page === m.root) return m.root === 'main' ? null : 'leave';
+  const [to, item] = PARENT[m.page] || [m.root, null];
+  m.page = to; m.sel = item ? indexOf(m, to, item) : 0;
+  return null;
+}
+/** The developer page picked (by the item), or null. */
+export function pickedDevPage(m) {
+  if (m.page !== 'developer') return null;
+  const it = menuItems(m)[m.sel];
+  return (it && devPage(it.id)) || null;
 }
 /**
  * A key on the menu (as the pause menu takes them: ArrowUp/ArrowDown step, wrapping; Enter, Space or E choose; Escape
  * or Backspace go back a page). The page and the pick change here; what's to be done, if anything, is returned:
- * 'continue', 'newCareer', 'editor', 'general', 'graphics', 'controls', 'fullscreen', 'export' or 'import'.
+ * 'continue', 'newCareer', 'audio', 'video', 'game', 'controls', 'fullscreen', 'export', 'import', 'leave', or a
+ * developer page's id ('editor', 'audioTests', 'gallery'...: DEV_PAGES).
  */
 export function menuKey(m, k) {
   const items = menuItems(m), N = items.length;
   if (k === 'ArrowUp') { m.sel = (m.sel + N - 1) % N; return null; }
   if (k === 'ArrowDown') { m.sel = (m.sel + 1) % N; return null; }
-  if (k === 'Escape' || k === 'Backspace') { back(m); return null; }
+  if (k === 'Escape' || k === 'Backspace') return back(m);
   if (k !== 'Enter' && k !== ' ' && k !== 'e') return null;
   const it = items[Math.max(0, Math.min(N - 1, m.sel))];
   switch (it.id) {
     case 'newCareer': m.page = 'confirm'; m.sel = 0; return null; // (NO, to begin with)
-    case 'options': m.page = 'options'; m.sel = 0; return null;
-    case 'back': case 'no': back(m); return null;
+    case 'options': case 'developer': case 'savedata': m.page = it.id; m.sel = 0; return null;
+    case 'back': case 'no': return back(m);
     case 'exportFirst': return 'export'; // (and the question stays, for YES or NO after)
     case 'yes': return 'newCareer';
-    default: return it.id; // continue, editor, export, import; general, graphics, controls, fullscreen
+    default: return it.id; // continue, export, import; audio, video, game, controls, fullscreen; a developer page
   }
 }
 /** The pointer over an item: it becomes the pick. */
@@ -114,12 +158,20 @@ export function menuClick(m, i) {
 }
 
 // ── where it's drawn: on the 320×180 picture, the menu down its left side under the game's name ──
-/** The title block and the list, in picture pixels: the list starts at y0, an item every ROW pixels. */
-export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130 };
+/**
+ * The title block and the list, in picture pixels: the list starts at y0, an item every ROW pixels. The developer
+ * page, with its ten items, is set tighter (dev), the picked page's description on the line under it (descY).
+ */
+export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 71, row: 9 }, descY: 161 };
+/** Where a page's list starts and how far apart its items are. */
+export function pageLayout(m) {
+  const L = LAYOUT;
+  return m.page === 'confirm' ? { y0: L.confirmY0, row: L.row } : m.page === 'developer' ? L.dev : { y0: L.y0, row: L.row };
+}
 /** Each item's box on the page as it stands ([x, y, w, h], picture pixels: for the mouse and the highlight). */
 export function menuBoxes(m) {
-  const L = LAYOUT, y0 = m.page === 'confirm' ? L.confirmY0 : L.y0;
-  return menuItems(m).map((it, i) => [L.x - 4, y0 + i * L.row - 2, L.w, L.h]);
+  const L = LAYOUT, { y0, row } = pageLayout(m);
+  return menuItems(m).map((it, i) => [L.x - 4, y0 + i * row - 2, L.w, row - 2]);
 }
 /** The item under a point (picture pixels), or -1. */
 export function menuAt(m, x, y) {

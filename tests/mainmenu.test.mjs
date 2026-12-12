@@ -40,21 +40,20 @@ test('the menu comes up at boot in the game only: not with ?skipmenu, not at ?wa
 });
 
 test('the main page: CONTINUE first, then NEW CAREER (when the game can start one), the editor, the options, export and import', () => {
-  assert.deepEqual(ids(newMenu()), ['continue', 'newCareer', 'editor', 'options', 'export', 'import']);
-  assert.deepEqual(MAIN.map((x) => x.label), ['CONTINUE', 'NEW CAREER', 'SHIP EDITOR', 'OPTIONS', 'EXPORT PROGRESS', 'IMPORT PROGRESS']);
-  assert.deepEqual(ids(newMenu({ newCareer: false })), ['continue', 'editor', 'options', 'export', 'import']);
+  assert.deepEqual(ids(newMenu()), ['continue', 'newCareer', 'options', 'developer']); // (SHIP EDITOR is under DEVELOPER, export and import under OPTIONS)
+  assert.deepEqual(MAIN.map((x) => x.label), ['CONTINUE', 'NEW CAREER', 'OPTIONS', 'DEVELOPER']);
+  assert.deepEqual(ids(newMenu({ newCareer: false })), ['continue', 'options', 'developer']);
   const m = newMenu();
   assert.equal(m.page, 'main');
   assert.equal(m.sel, 0);
   assert.equal(menuKey(m, 'Enter'), 'continue');
   // up and down wrap round; Escape on the main page does nothing
-  menuKey(m, 'ArrowUp'); assert.equal(m.sel, 5);
+  menuKey(m, 'ArrowUp'); assert.equal(m.sel, 3); // (four items now)
   menuKey(m, 'ArrowDown'); assert.equal(m.sel, 0);
   assert.equal(menuKey(m, 'Escape'), null); assert.equal(m.page, 'main'); assert.equal(m.sel, 0);
   // what each does: the editor, the export, the import (Space and E choose too, as on the pause screen)
-  m.sel = 2; assert.equal(menuKey(m, ' '), 'editor');
-  m.sel = 4; assert.equal(menuKey(m, 'e'), 'export');
-  m.sel = 5; assert.equal(menuKey(m, 'Enter'), 'import');
+  // (the editor, the export and the import moved to DEVELOPER and OPTIONS: see mainmenu-pages.test.mjs)
+  m.sel = 2; assert.equal(menuKey(m, ' '), null); assert.equal(m.page, 'options');
   assert.equal(menuKey(m, 'x'), null, 'other keys do nothing');
   assert.equal(EDITOR_URL, 'editor/index.html');
   for (const at of ['http://h/', 'http://h/?skipmenu', 'http://h/index.html']) assert.equal(new URL(EDITOR_URL, at).pathname, '/editor/index.html');
@@ -83,25 +82,25 @@ test('NEW CAREER asks first, NO picked; the export is offered and the question s
   menuKey(n, 'Backspace');
   assert.equal(n.page, 'main'); assert.equal(n.sel, 1);
   // no new career: the item isn't there, and BACK from OPTIONS lands on OPTIONS still
-  const o = newMenu({ newCareer: false }); o.sel = 2; menuKey(o, 'Enter'); assert.equal(o.page, 'options');
+  const o = newMenu({ newCareer: false }); o.sel = 1; menuKey(o, 'Enter'); assert.equal(o.page, 'options'); // (OPTIONS is second without NEW CAREER)
   menuKey(o, 'Escape'); assert.equal(menuItems(o)[o.sel].id, 'options');
 });
 
 test('OPTIONS: the settings screens the pause menu opens, FULLSCREEN, and back', () => {
   const m = newMenu();
-  m.sel = 3;
+  m.sel = 2; // (OPTIONS is third now)
   assert.equal(menuKey(m, 'Enter'), null);
   assert.equal(m.page, 'options');
   assert.deepEqual(ids(m), OPTIONS.map((x) => x.id));
   const got = [];
-  for (let i = 0; i < 4; i++) { m.sel = i; got.push(menuKey(m, 'Enter')); }
-  assert.deepEqual(got, ['general', 'graphics', 'controls', 'fullscreen']);
+  for (const i of [0, 1, 2, 3, 5]) { m.sel = i; got.push(menuKey(m, 'Enter')); } // (AUDIO, VIDEO, GAME, CONTROLS, FULLSCREEN; SAVE DATA between)
+  assert.deepEqual(got, ['audio', 'video', 'game', 'controls', 'fullscreen']);
   assert.equal(m.page, 'options', 'a screen opened from it comes back to it');
-  m.sel = 4;
+  m.sel = 6; // (BACK is seventh)
   assert.equal(menuKey(m, 'Enter'), null);
-  assert.equal(m.page, 'main'); assert.equal(m.sel, 3, 'back on OPTIONS');
+  assert.equal(m.page, 'main'); assert.equal(m.sel, 2, 'back on OPTIONS');
   menuKey(m, 'Enter'); menuKey(m, 'Escape');
-  assert.equal(m.page, 'main'); assert.equal(m.sel, 3);
+  assert.equal(m.page, 'main'); assert.equal(m.sel, 2);
 });
 
 test('the mouse: an item under it is the pick, a click chooses it; the boxes fit the picture and their words', () => {
@@ -122,12 +121,12 @@ test('the mouse: an item under it is the pick, a click chooses it; the boxes fit
   assert.ok(LAYOUT.y0 + 10 + CONFIRM_LINES.length * 8 <= LAYOUT.confirmY0 - 2);
   assert.ok(CONFIRM_LINES.every((l) => LAYOUT.x + textWidth(l) < 170), 'the question kept over the shade');
   const m = newMenu();
-  menuHover(m, 4); assert.equal(m.sel, 4);
-  menuHover(m, 99); assert.equal(m.sel, 4, 'off the list: no change');
-  menuHover(m, -1); assert.equal(m.sel, 4);
-  assert.equal(menuClick(m, 2), 'editor'); assert.equal(m.sel, 2);
+  menuHover(m, 3); assert.equal(m.sel, 3); // (four items on the main page now)
+  menuHover(m, 99); assert.equal(m.sel, 3, 'off the list: no change');
+  menuHover(m, -1); assert.equal(m.sel, 3);
+  assert.equal(menuClick(m, 0), 'continue'); assert.equal(m.sel, 0);
   assert.equal(menuClick(m, -1), null);
-  assert.equal(menuClick(m, 3), null); assert.equal(m.page, 'options');
+  assert.equal(menuClick(m, 2), null); assert.equal(m.page, 'options');
 });
 
 test('a new career clears that galaxy\'s career alone: the record and the flight, not the settings nor the other galaxy', () => {

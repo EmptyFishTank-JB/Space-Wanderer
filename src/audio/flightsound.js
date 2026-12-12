@@ -8,26 +8,35 @@
 // chords for the stations. It plays through the observation window's own
 // audio graph, so mute mutes it.
 import { noiseBuffer, loop, osc, filter, gain } from './synth.js';
+import { gainOf, defaultLevels } from './volume.js';
 
 const TC = 0.08;
 const lerp = (a, b, k) => a + (b - a) * k;
 
 export class FlightAudio {
-  constructor() { this.ctx = null; this.timers = {}; this.mood = null; }
+  constructor() { this.ctx = null; this.timers = {}; this.mood = null; this.levels = defaultLevels(); }
 
-  attach(ctx, out) {
+  /**
+   * Into the observation window's audio graph (out: its master). Everything goes through one of three channel buses
+   * (volume.js): music (the score), effects (the one-shots, the guns' beam) and ambience (the drive, the roar of a
+   * corona, the wind), each at its level (setLevels), under the master's.
+   */
+  attach(ctx, out, levels = null) {
     if (this.ctx || !ctx) return;
     this.ctx = ctx;
+    if (levels) this.levels = { ...this.levels, ...levels };
     this.out = gain(ctx, 0);
     this.out.connect(out);
+    this.bus = {};
+    for (const ch of ['music', 'effects', 'ambience']) { this.bus[ch] = gain(ctx, gainOf(this.levels[ch])); this.bus[ch].connect(this.out); }
     this.N = { white: noiseBuffer(ctx, 'white'), pink: noiseBuffer(ctx, 'pink'), brown: noiseBuffer(ctx, 'brown') };
-    this.sfx = gain(ctx, 0.9); this.sfx.connect(this.out);
-    const tones = (types, freqs, type, f, Q = 0.7) => {
+    this.sfx = gain(ctx, 0.9); this.sfx.connect(this.bus.effects);
+    const tones = (types, freqs, type, f, Q = 0.7, bus = null) => {
       const g = gain(ctx, 0), flt = filter(ctx, type, f, Q), o = types.map((t, i) => { const x = osc(ctx, t, freqs[i]); x.connect(flt); return x; });
-      flt.connect(g).connect(this.out);
+      flt.connect(g).connect(bus || this.bus.ambience);
       return { g, f: flt, o };
     };
-    const noise = (kind, type, f, Q = 0.7) => { const src = loop(ctx, this.N[kind]), flt = filter(ctx, type, f, Q), g = gain(ctx, 0); src.connect(flt).connect(g).connect(this.out); return { g, f: flt }; };
+    const noise = (kind, type, f, Q = 0.7) => { const src = loop(ctx, this.N[kind]), flt = filter(ctx, type, f, Q), g = gain(ctx, 0); src.connect(flt).connect(g).connect(this.bus.ambience); return { g, f: flt }; };
     this.L = {
       engine: tones(['sawtooth', 'sawtooth', 'triangle'], [55, 55.6, 110], 'lowpass', 260),
       thrust: noise('brown', 'lowpass', 380),
@@ -35,15 +44,22 @@ export class FlightAudio {
       streak: noise('pink', 'bandpass', 1500, 0.8),
       roar: noise('pink', 'bandpass', 700, 0.6),
       whine: tones(['sawtooth', 'sine'], [220, 440], 'bandpass', 900, 2),
-      beam: tones(['sawtooth', 'square'], [740, 1110], 'bandpass', 1600, 3),
+      beam: tones(['sawtooth', 'square'], [740, 1110], 'bandpass', 1600, 3, this.bus.effects), // (the guns' hum: an effect)
     };
-    this.music = new Score(ctx, this.out);
+    this.music = new Score(ctx, this.bus.music);
     // nobody flying (the walk closed, the cameras back): fall quiet
     this.seen = performance.now();
     setInterval(() => { if (performance.now() - this.seen > 600) { this.set(this.out.gain, 0); this.music.setMood(null); } }, 300);
   }
 
   set(p, v) { p.setTargetAtTime(v, this.ctx.currentTime, TC); }
+
+  /** The channels' levels (volume.js: { music, effects, ambience }, percent), at once, whether attached yet or not. */
+  setLevels(levels) {
+    this.levels = { ...this.levels, ...levels };
+    if (!this.ctx) return;
+    for (const ch of ['music', 'effects', 'ambience']) this.set(this.bus[ch].gain, gainOf(this.levels[ch]));
+  }
 
   /**
    * Each frame. s: { active, inside (walking, not at the controls), mode, throttle,

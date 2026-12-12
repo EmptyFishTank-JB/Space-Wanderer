@@ -28,6 +28,19 @@ open with what's wrong).
 
 ## The main menu and the editor (planned 2026-12-08, in this order)
 
+- [x] **The main menu and the options reorganized, with real volume settings.** The main menu is Continue, New career,
+      Options, Developer; Options is Audio, Video (the old Graphics screen plus the UI's size, the screen fit and the FPS
+      counter), Game (the old general options: controller, inverts, reticle, version), Controls, Save data (export and
+      import progress), Fullscreen, the same in the main menu and the pause menu; Developer links Audio tests, Ship
+      editor, the feed gallery, the ship tester, the fauna calls, the ocean preview, the ship layout, the alien gallery and
+      GPU parity, each with a line while picked, dimmed with a note when its page isn't in the build. Audio has Master,
+      Music, Effects and Ambience (0 to 100 in steps of 5, 100 the gains the game always had, a squared taper) and a Mute
+      the M key and the SND button agree with, each level kept in the browser and applied to the audio graph live.
+      *(done, untested: in a browser by script only: every page and back, the pause menu's options, the gain nodes' values
+      per slider, levels kept over a reload; `dev/audio.html` comes from another branch, so its item is dimmed here;
+      the score files not yet wired into the game (`src/audio/*-score.js`) will need routing to the music bus
+      (`FlightAudio.bus.music`) when they are)*
+
 - [x] **A main menu** when the game loads: Continue, New career, Ship editor, Options (the graphics and controls
       screens), exporting and importing progress; pad, mouse and keyboard as the pause menu. Behind it, a station small
       in the distance with a planet beyond, its lights blinking, under film effects (grain, color fringing, scan lines,

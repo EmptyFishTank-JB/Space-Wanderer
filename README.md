@@ -41,7 +41,7 @@ selector appears for three seconds; that is the only interface.
 | click a feed code, `[` / `]`, ↑ / ↓ | switch camera (`CAM-01 BRIDGE` … `CAM-08 EXT-HULL` … `EVA-POV`) |
 | drag, ← / → | pan within the current camera's physical bounds |
 | `F` / ⛶ | fullscreen |
-| `M` / `SND` | mute (remembered); the first click anywhere enables sound |
+| `M` / `SND` | mute (remembered, the game's Options → Audio → Mute the same); the first click anywhere enables sound |
 
 After 30 s without camera input the director fades back to the traveler.
 
@@ -94,17 +94,25 @@ staged scene the same way.
 ### The main menu
 
 The first thing the game shows when it loads (not at `/?wanderer`): the game's name, and down the left
-**Continue**, **New career**, **Ship editor**, **Options**, **Export progress** and **Import progress**, in the game's
+**Continue**, **New career**, **Options** and **Developer**, in the game's
 own pixel font and the HUD's colors. The game is picked up under it as you left it, held still as under the pause
 screen; **Continue** takes you aboard just as opening the page used to, and says where you are. **New career** asks
 first, with **No** picked: it offers **Export progress first** (a file, and the question stays), and **Yes, start
 over** clears this galaxy's career (the pilot's record and the flight; the settings and the other galaxy's career are
 kept) and loads the game again, straight aboard a new one in the same galaxy (an old-galaxy career from before the
-Milky Way included), as a first visit starts it. **Ship editor** saves and opens the editor's page
-(`editor/index.html`); in a build without that page it doesn't leave the game: picked, it dims, and chosen, it says the
-editor isn't in this build yet. **Options** opens the pause menu's own screens (**General**, the OPTIONS screen;
-**Graphics**; **Controls**), each coming back to it, and **Fullscreen**. **Export progress** and **Import progress**
-are the pause menu's export and import (an import loads the game again, straight aboard the imported game). The keys,
+Milky Way included), as a first visit starts it. **Options** opens its own page: **Audio**, **Video** (the old
+Graphics screen, with the UI's size, the screen fit and the FPS counter moved into it), **Game** (the old general
+options: the controller's buttons, the inverts, the reticle, the version), **Controls**, **Save data** (**Export
+progress** and **Import progress**: an import loads the game again, straight aboard the imported game), **Fullscreen**
+and **Back**; each screen comes back to it. The pause menu's **Options** is the same page and screens (and **Save
+data** there too). **Developer** lists the developer pages, each with a line under the list while it's picked: **Audio
+tests** (`dev/audio.html`), **Ship editor** (`editor/index.html`), **Feed gallery** (camera feeds from staged
+scenarios), **Ship tester** (any room, activity, flight or surface scene, live), **Fauna calls** (Mavis 1102's
+creatures), **Ocean preview** (Codex's Damian coast), **Ship layout** (the survey ship's 3D arrangement sheet), **Alien
+gallery** and **GPU parity**, then **Back**. Opening one saves the game first and opens the page in place of the game;
+in a build without that page (the editor's and the audio tests', in a build that doesn't have them yet) the item dims
+when picked and, chosen, says the page isn't in this build yet (each is asked of the server once a load, by a HEAD
+request, only when its item is first picked). The keys,
 a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
 lit, a click to choose it, with the menus' click) work it as they do the pause screen; on a touch screen, a tap (the
 walk's stick and buttons step aside under it, and under the pause screen). The pause screen's last item,
@@ -139,12 +147,12 @@ is kept beside it. The first time, the game starts wherever the voyage had
 the ship at that moment.
 
 `Esc` (or Start) while walking pauses the game: the pause screen shows where
-you are and that it's saved, and offers **Resume**, **Help**, **Controls**,
-**Options**, **Graphics** and **Fullscreen** (it says whether it's on; pick it again to
-leave). At its foot is the galaxy's seed and which galaxy it is (`SEED 3229451055 · MILKY WAY`, or `OLD GALAXY` for
+you are and that it's saved, and offers **Resume**, **Help** and **Options** (the main menu's
+options page: **Audio**, **Video**, **Game**, **Controls**, **Save data**, **Fullscreen**, which says whether it's on,
+pick it again to leave, and **Back**). At its foot is the galaxy's seed and which galaxy it is (`SEED 3229451055 · MILKY WAY`, or `OLD GALAXY` for
 a career in the old one): the number the galaxy and all its worlds are made from, so a world seen once can be found
-again. The game is held still under the pause screen and every screen opened from it (Controls, Options,
-Graphics): the flight doesn't go on behind them, and the picture behind is drawn a few frames and then kept, not drawn
+again. The game is held still under the pause screen and every screen opened from it (Controls, Audio,
+Video, Game): the flight doesn't go on behind them, and the picture behind is drawn a few frames and then kept, not drawn
 again every frame (it is drawn afresh when a graphics setting, the window's size or the render scale changes); the
 same behind the galaxy map, which all but covers it (`src/render/hold.js`). Where a browser won't go fullscreen from a controller's button (a phone,
 say), it asks for a tap or a key, and goes fullscreen on that; on a phone that
@@ -152,21 +160,34 @@ can't at all (an iPhone), it says to add the page to the home screen instead.
 (**Watch the wanderer**, the cameras of the ship's own voyage, is kept but off,
 for the cockpit monitor to come.)
 
-**Options** has the UI's size: a slider from 40% to 100% of the old size
+**Audio** has four sliders and a mute. **Master**, **Music**, **Effects** and **Ambience** each go from 0% to 100% in
+steps of 5 (Left and Right, A/D, the D-pad; or the mouse on the track, a click or a drag), 100% being the sound the
+game has always had, so a level of 100 changes nothing. Master is over everything; **Music** covers the score (the
+exploring, combat and station moods, and the in-room speaker); **Effects** the one-shots (the guns and their hum, hits,
+explosions, clamps, beeps, the creatures' calls, comms and the ship's PA, the menus' clicks); **Ambience** what sounds
+on its own (the ship's hum and systems, the drive, the roar of a corona, wind). A level scales its gain with a squared
+taper (50% is a quarter of the amplitude), so the slider's top half isn't wasted, and is applied to the audio graph at
+once, so you hear it as you move it (Master and Effects beep as they go). **Mute** is the M key's and the SND
+button's (the three agree). Each level is kept in this browser (`space-wanderer.volume`); the model is in
+`src/audio/volume.js`, applied in `engine.js` (a channel gain on each layer, the master's on the output, from the mix's
+0.9) and `flightsound.js` (a music, an effects and an ambience bus).
+
+**Game** has the controller's buttons, the inverts and the reticle (the rest of the old Options; its UI size, screen fit
+and FPS counter moved to Video). **Video** has the UI's size: a slider from 40% to 100% of the old size
 (70% to start), for the HUD's text, the panels and the menus alike. The UI is
 drawn on its own layer over the picture, finer than the world's pixels, so
 it's smaller and still sharp. A UI pixel is always a whole number of your
 screen's pixels, so the size you get is the nearest one your screen can draw
 crisply, and the menu says what that is. The HUD keeps to the screen's edges;
-the panels sit centered over the dimmed view. Options also has **invert Y on
+the panels sit centered over the dimmed view. Game has **invert Y on
 foot** and **invert Y flying**, separately (each of them also at the top of
 its own page in Controls), **invert X flying** (the ship's yaw from the stick
 and the mouse), and free look's own **invert X** and **invert Y**, which turn
 your head apart from however the ship's aim is set. **Reticle** draws the
 boresight as a cross, a dot, or not at all; the guns' own aim dots show
-either way. The picture's own settings (the render scale, the film look and the rest) are on Graphics.
+either way. The picture's own settings (the render scale, the film look and the rest) are on Video, as is the UI's size.
 
-**Graphics** sets how the picture is drawn. It is the game's own software renderer, a pixel at a time on the
+**Video** (the old Graphics screen) sets how the picture is drawn, and the UI's size, the screen fit and the FPS counter. It is the game's own software renderer, a pixel at a time on the
 processor, unless RENDERER (below) hands the worlds to the graphics card: the settings choose how many pixels it draws
 and what's done to the picture after (`src/render/graphics.js`, the effects in `src/render/post.js`). The screen sits at the left with the game drawn on
 behind it, uncovered, so a change shows as you make it. Up and Down pick a row; Left and Right (A/D, the D-pad), Enter
@@ -632,7 +653,7 @@ goes back and the bumpers change tabs. Held, the D-pad (or the stick) moves
 once, then after half a second keeps moving down the list, ten steps a second.
 
 Those are the defaults. Every function can be changed or cleared, on the
-**Controls** screen (pause, then Controls), page by page: walking, the ship
+**Controls** screen (pause, Options, then Controls), page by page: walking, the ship
 and skiff, the rover, on foot, the galaxy map and the menus. LB and RB (or Q
 and E) change the page.
 - **Four columns:** each function has a pad binding and an alternate, and a
@@ -1413,14 +1434,14 @@ whichever way you roll, its surface faint under its lines of latitude and longit
 and, left of that, its name, what it is, how far, and for a ship its shield
 and hull. The rover and the suit keep the old layout.
 
-**Film look** (pause, Graphics: off, subtle, strong; subtle to start): the
+**Film look** (Options, Video: off, subtle, strong; subtle to start): the
 picture as an old camera would show it, for a retro sci-fi monitor feel. Its
 colors split a hair toward the edges (red outward, blue inward, as a cheap
 lens fringes), a grain flickers over it, and the corners are a shade darker.
 The HUD is drawn over it, crisp. It's all canvas compositing at half the
 screen's size, scaled up once, so it costs little (`src/render/film.js`).
 
-**Controller** (pause, Options): how the pad's buttons are named on screen,
+**Controller** (Options, Game): how the pad's buttons are named on screen,
 in the prompts, the hold wheels and the Controls screen. AUTO goes by the
 pad's make, from the name the browser reports (a PlayStation or a Nintendo
 pad by name or vendor id; anything else as Xbox, whose layout the browser's
@@ -1431,21 +1452,21 @@ with the one meant filled (so the swapped letters never mislead), L R ZL ZR,
 − +. GENERIC: the same diamonds, by where the button sits, with L1 R1 L2 R2
 and SELECT START, for a pad whose letters are its maker's own.
 
-**FPS counter** (pause, Options): frames a second, small at the top of the screen in the game's own pixel font;
+**FPS counter** (Options, Video): frames a second, small at the top of the screen in the game's own pixel font;
 green, amber below 50, red below 30.
 
-**Version** (pause, Options): the latest commit on GitHub's main branch, asked of GitHub when you open the options
+**Version** (Options, Game): the latest commit on GitHub's main branch, asked of GitHub when you open the options
 (Enter on it asks again): its short hash, and below it how long ago and what it was. Any push shows here, whatever it
 changed. The page you're playing is what GitHub Pages last published, usually a minute or two behind it: reload once
 the hash changes.
 
-**Screen** (pause, Options): how the picture fills the screen. FIT (the default) makes it as big as fits, keeping its
+**Screen** (Options, Video): how the picture fills the screen. FIT (the default) makes it as big as fits, keeping its
 shape. PIXEL PERFECT keeps every pixel the same size, a whole number of the screen's pixels each, with black bars round
 it. FILL SCREEN uses the whole screen while you walk or fly: on a screen wider than 16:9 (a phone like the S23 Ultra,
 an ultrawide) the picture is drawn wider, up to 21:9, showing more of the world to the sides with nothing stretched.
 The ship's cameras keep their 16:9.
 
-**Render scale** (pause, Graphics): the 3D drawn at 1× (the game's own
+**Render scale** (Options, Video): the 3D drawn at 1× (the game's own
 320×180), 1.5× (480×270), 2× (640×360) or 3× (960×540), or AUTO, which picks
 the scale as the frames allow. More pixels across the same view make edges,
 far ships and thin lines sharper, at the cost of speed (2× is four times the
@@ -2162,6 +2183,7 @@ src/audio/            procedural Web Audio — no samples
   mix.js              pure acoustic model: per-layer gain/low-pass for the camera being watched
   synth.js            noise buffers, room impulse responses, one-shot recipes (footsteps by floor…)
   music.js            generative music for the in-room speaker, seeded by track
+  volume.js           the volume levels (master, music, effects, ambience): steps, the gain taper, storage, which channel each layer feeds, the AUDIO screen's keys
   engine.js           ~30 continuous layers + one-shot buses; applies the mix every frame
   flightsound.js      flying's own sound: drive, guns, hits, explosions, and a score for exploring, combat and stations
 src/memory/           episodic memory and the log voice — deterministic, in the sim
@@ -2175,7 +2197,7 @@ src/ui/switcher.js    the auto-hiding camera menu (sectioned; T telemetry, F ful
 src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, location, traveler, ship)
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
-src/ui/sound.js       click-to-enable hint, mute toggle
+src/ui/sound.js       click-to-enable hint, mute toggle, keeping the mute and the volume levels
 src/render/ui.js      the UI's own layer: its size (the options' slider), its units, where panels sit
 src/aliens/           the other peoples: species, individuals from a seed, dialects, bodies made of parts, their flat pictures
 src/walk/             walking the ship, station concourses and infiltration sites: the walkable world from the 3D layout, the walker, the lift, textures, the renderer, the sites and the fight on foot
@@ -2221,8 +2243,9 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
   menuscene.js        the main menu's backdrop: Mavis 1102 and a spire station staged in front of it, the camera's drift,
                       the station's lamps blinking; the game's name and the menu drawn over it
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
-src/ui/mainmenu.js    the main menu: when it comes up, its pages and items, moving through them and what each does, a new career
-                      (in the galaxy it was asked in), whether the editor's page is there
+src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through
+                      them and what each does (the pause menu's options are the same pages), the developer pages and their
+                      lines, a new career (in the galaxy it was asked in), whether a developer page is there
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
 src/main.js           browser entry
