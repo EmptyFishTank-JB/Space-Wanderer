@@ -1,14 +1,18 @@
 // Saving, loading and exporting. A design saves as JSON text, versioned (format and schema), and loads back checked
 // (and brought up to date when an older schema needs it). Export writes a design the way the game's ship proposals
 // are written (proposals/<id>/geometry.json and materials.json, as tools/ship-import.mjs reads them): every face of
-// every part (prefab instances opened, rest pose) as an exterior polygon in the ship's frame (meters, +X fore, +Y
-// starboard, +Z up: the design's own frame, +Y north to port, with Y turned over: toShip), wound outward, split into convex pieces where it isn't convex (the game draws convex polygons),
-// with the finishes the faces use; and beside them what the proposal format has no place for yet: each part's
-// solidity and mass, and the axes. Pure: no DOM.
-import { m4Point, m4Dir, norm, tidy } from './vec.js';
+// every part (prefab instances opened, rest pose) as a polygon in the ship's frame (meters, +X fore, +Y starboard, +Z
+// up: the design's own frame, +Y north to port, with Y turned over: toShip), wound outward, split into convex pieces
+// where it isn't convex (the game draws convex polygons), with the finishes the faces use; a design brought in from a
+// proposal (proposal.js) writes the records it came from and what it keeps of the proposal back as they were; and
+// beside them what the proposal format has no place for yet: each part's records, solidity and mass, and the axes.
+// Pure: no DOM.
+import { m4Point, m4Dir, norm } from './vec.js';
 import { DESIGN_FORMAT, DESIGN_SCHEMA, slug, defaultFinishes, totalMass } from './design.js';
 import { parts, everyObject } from './scene.js';
 import { convexPieces, validateMesh } from './mesh.js';
+import { partFaces } from '../ships/build.js';
+import { recordKind, fittingRecord, ordered, joinMaterials, rounding } from './proposal.js';
 import { validateFinish } from './textures.js';
 import { prefabContains } from './prefabs.js';
 
@@ -101,61 +105,174 @@ export function validateDesign(d) {
   return { errors: [...new Set(errors)], warnings };
 }
 
-const r5 = (v) => tidy(v, 1e5);
-/**
- * The design as a ship proposal: { geometry, materials, files: { 'geometry.json', 'materials.json' }, warnings }.
- * geometry has the proposal's fields (schema, ship, exterior, rooms, portals, windows, interior, interactions, spawn,
- * landmarks; those the editor doesn't make yet are empty), and `parts` (each with its solidity, mass and exterior
- * face ids) and `axes`, in the ship's frame. `meta` fills the ship's own fields (role, manufacturer, sizeClass,
- * design, revision).
- */
 /** A point or a direction from the design's frame (+Y north, to port) to the game ship's (+Y starboard). */
 const toShip = (v) => [v[0], -v[1], v[2]];
+const copy = (x) => JSON.parse(JSON.stringify(x));
+/**
+ * The design as a ship proposal: { geometry, materials, files: { 'geometry.json', 'materials.json', … }, warnings }.
+ * Every part's faces in the ship's frame (meters, +X fore, +Y starboard, +Z up), wound outward, convex: the exterior's
+ * polygons, and the interior's (a part inside a room's group, from an imported proposal, is a fitting of that room).
+ * A part brought in from a proposal (proposal.js) writes the records it came from: a fitting still its shape (moved,
+ * or painted, at most) as the record it was, a face as its record with its corners now; what the design keeps of the
+ * proposal (rooms, portals, windows, interactions, ladders, landmarks, spawn, the ship's own fields, the materials
+ * file's, every other field, its other files: actions, wiring) goes back as it was, so a proposal imported and
+ * exported unchanged comes back the same. Beside them what the proposal format has no place for yet: `parts` (each
+ * part's records, solidity and mass) and `axes`. `meta` sets the ship's own fields (id, name, role, manufacturer,
+ * sizeClass, design, revision); a design of its own gets a new ship record from them.
+ */
 export function exportProposal(design, meta = {}) {
-  const id = slug(meta.id || design.id || design.name), warnings = [];
-  const exterior = [], partsOut = [], used = new Set(), taken = new Set(), axes = [];
-  for (const p of parts(design)) {
-    let base = slug(p.name);
-    if (taken.has(base)) base = `${base}_${slug(p.path)}`;
-    taken.add(base);
-    const vs = p.mesh.vertices.map((v) => toShip(m4Point(p.matrix, v)).map(r5)), ids = [];
+  const P = design.proposal && typeof design.proposal === 'object' ? design.proposal : null, warnings = [];
+  const shipIn = P && P.geometry && P.geometry.ship && typeof P.geometry.ship === 'object' ? P.geometry.ship : null;
+  const id = meta.id ? (/^[a-z0-9][a-z0-9_-]*$/.test(meta.id) ? meta.id : slug(meta.id)) : shipIn && shipIn.id !== undefined ? shipIn.id : slug(design.id || design.name);
+  const out = { exterior: [], interior: [] }, taken = { exterior: new Set(), interior: new Set() }, takenBase = new Set();
+  const rank = { exterior: new Map(), interior: new Map() };
+  if (P && P.order) for (const L of ['exterior', 'interior']) (P.order[L] || []).forEach((rid, i) => { if (rid !== null && !rank[L].has(rid)) rank[L].set(rid, i); });
+  let seq = 0;
+  const fresh = (L, want) => { let rid = want, n = 2; while (taken[L].has(rid)) rid = `${want}_${n++}`; taken[L].add(rid); return rid; };
+  const push = (L, rec) => { const first = !taken[L].has(rec.id); rec.id = fresh(L, rec.id); out[L].push({ rec, key: first && rank[L].has(rec.id) ? rank[L].get(rec.id) : Infinity, seq: seq++ }); return rec.id; };
+  // each scope's objects by id, to find a part's room (its nearest group that is a room's)
+  const byScope = new Map([[null, new Map(design.objects.map((o) => [o.id, o]))], ...design.prefabs.map((p) => [p.id, new Map(p.objects.map((o) => [o.id, o]))])]);
+  const roomGroup = (o, scope, ...more) => {
+    for (const [obj, sc] of [[o, scope], ...more]) {
+      const m = byScope.get(sc) || new Map();
+      for (let q = obj && obj.parent ? m.get(obj.parent) : null, n = 0; q && n < 64; q = q.parent ? m.get(q.parent) : null, n++) if (q.proposal && 'room' in q.proposal) return q;
+      if (obj && obj !== o && obj.proposal && 'room' in obj.proposal) return obj;
+    }
+    return null;
+  };
+  const partsOut = [], axes = [], all = parts(design);
+  // the numbers rounded to the float noise of the design's size (a proposal's own come back as they were)
+  let size = 0;
+  for (const p of all) { p.world = p.mesh.vertices.map((v) => m4Point(p.matrix, v)); for (const v of p.world) size = Math.max(size, Math.abs(v[0]), Math.abs(v[1]), Math.abs(v[2])); }
+  const r9 = rounding(size);
+  for (const p of all) {
+    const o = p.self, Q = o.proposal && typeof o.proposal === 'object' ? o.proposal : null;
+    const rg = roomGroup(o, p.scope, ...(p.scope ? [[byScope.get(null).get(p.object), null]] : []));
+    const L = rg ? 'interior' : Q && Q.list === 'interior' ? 'interior' : 'exterior';
+    const room = rg ? rg.proposal.room : undefined;
+    const world = p.world, ids = [];
+    // a record's own fields set as the part now has them: its name, its solidity, its room
+    const own = (rec, hadName) => {
+      if (Q && o.name !== Q.name && (hadName || 'name' in rec)) rec.name = o.name;
+      if (Q && o.solid !== Q.solid) rec.solid = o.solid;
+      if (L === 'interior' && room !== undefined && room !== null && rec.room !== room) rec.room = room;
+      return rec;
+    };
+    // a fitting that is still its shape: the record it was
+    if (Q && (Q.kind === 'box' || Q.kind === 'panel')) {
+      const loops = p.mesh.faces.map((f) => (p.mirrored ? [...f.loop].reverse() : f.loop));
+      const rec = fittingRecord(o, p.matrix, p.mesh.faces.length, (i) => loops[i].map((k) => world[k]), p.mesh.faces.map((f) => f.finish), r9);
+      if (rec) {
+        ids.push(push(L, ordered(own(rec, 'name' in Q.record), Object.keys(Q.record))));
+        partsOut.push({ id: p.path, name: p.name, solid: p.solid, mass: p.mass, faces: ids, ...(L === 'interior' ? { list: 'interior' } : {}) });
+        continue;
+      }
+    }
+    // anything else: its faces as flat polygons (a face from a proposal as its own record)
+    let base;
+    if (Q && (Q.kind === 'box' || Q.kind === 'panel')) base = String(Q.record.id);
+    else { base = slug(p.name); if (takenBase.has(base)) base = `${base}_${slug(p.path)}`; takenBase.add(base); }
+    const vs = world.map((v) => toShip(v).map(r9));
     p.mesh.faces.forEach((f, i) => {
       // (turning Y over mirrors every face, so each loop is turned round to stay wound outward: back again for a part
       // that was mirrored already)
-      const loop = p.mirrored ? f.loop : [...f.loop].reverse(), pieces = convexPieces(vs, loop), material = f.finish || 'steel';
-      used.add(material);
+      // (a face from a proposal is written whole, as the proposal had it)
+      const loop = p.mirrored ? f.loop : [...f.loop].reverse(), mine = f.ref !== undefined && f.ref !== null;
+      const pieces = mine ? [loop] : convexPieces(vs, loop);
       pieces.forEach((piece, k) => {
-        const fid = pieces.length > 1 ? `${base}_${i}_${k}` : `${base}_${i}`;
-        exterior.push({ id: fid, material, vertices: piece.map((j) => [...vs[j]]) });
-        ids.push(fid);
+        const vertices = piece.map((j) => [...vs[j]]);
+        let rec;
+        if (mine) {
+          rec = { id: k ? `${f.ref}_${k}` : f.ref, ...(Q && Q.fields ? copy(Q.fields) : {}), ...(f.rec ? copy(f.rec) : {}), vertices };
+          if (f.finish !== undefined) rec.material = f.finish;
+          rec = ordered(own(rec, false), Q && Q.order);
+        } else {
+          const rid = pieces.length > 1 ? `${base}_${i}_${k}` : `${base}_${i}`, material = f.finish || 'steel';
+          if (Q && Q.kind === 'faces') rec = ordered(own({ id: rid, ...copy(Q.fields || {}), material, vertices }, false), Q.order);
+          else if (Q && Q.record) {
+            // a fitting no longer its shape: its faces, with its room, name and solidity
+            const keep = {};
+            for (const kk of ['name', 'room', 'solid', 'editorId']) if (kk in Q.record) keep[kk] = copy(Q.record[kk]);
+            rec = own({ id: rid, ...keep, material, vertices }, false);
+          } else rec = L === 'interior' ? own({ id: rid, room: room ?? null, material, vertices }, false) : { id: rid, material, vertices };
+        }
+        ids.push(push(L, rec));
       });
     });
-    partsOut.push({ id: p.path, name: p.name, solid: p.solid, mass: p.mass, faces: ids });
+    partsOut.push({ id: p.path, name: p.name, solid: p.solid, mass: p.mass, faces: ids, ...(L === 'interior' ? { list: 'interior' } : {}) });
   }
+  // records of a shape the editor doesn't read, back where they were
+  if (P && P.unread) for (const L of ['exterior', 'interior']) for (const u of P.unread[L] || []) out[L].push({ rec: copy(u.record), key: u.at, seq: seq++ });
+  const lists = {};
+  for (const L of ['exterior', 'interior']) lists[L] = out[L].sort((a, b) => a.key - b.key || a.seq - b.seq).map((x) => x.rec);
   // the axes, wherever they are (on parts, groups or inside instances), in the ship's frame
   for (const e of everyObject(design)) for (const a of e.object.axes || []) {
     // (the direction turned round as well, so the same angles turn the same way once Y is turned over)
-    axes.push({ object: e.path, name: a.name, origin: toShip(m4Point(e.matrix, a.origin)).map(r5), direction: toShip(norm(m4Dir(e.matrix, a.direction))).map((c) => r5(-c)), min: a.min, max: a.max, speed: a.speed });
+    axes.push({ object: e.path, name: a.name, origin: toShip(m4Point(e.matrix, a.origin)).map(r9), direction: toShip(norm(m4Dir(e.matrix, a.direction))).map((c) => r9(-c)), min: a.min, max: a.max, speed: a.speed });
   }
+  // the finishes: those the faces use (a fitting's bevels and a panel's edges too), and a proposal's own, in its order
+  const used = new Set();
+  for (const L of ['exterior', 'interior']) for (const r of lists[L]) {
+    const kind = recordKind(r);
+    if (!kind) continue;
+    if (kind === 'face') { if (r.material !== undefined || !P) used.add(r.material || 'steel'); continue; }
+    used.add(r.material || 'steel');
+    if (kind === 'box' && r.edgeMaterial) used.add(r.edgeMaterial);
+    if (kind === 'panel') used.add(r.edgeMaterial || 'terminal_trim');
+  }
+  const names = P && P.materials ? [...P.materials.names.filter((k) => design.finishes[k]), ...[...used].filter((k) => !P.materials.names.includes(k))] : [...used];
   const materials = {};
-  for (const k of used) {
-    if (design.finishes[k]) materials[k] = JSON.parse(JSON.stringify(design.finishes[k]));
+  for (const k of names) {
+    if (design.finishes[k]) materials[k] = copy(design.finishes[k]);
     else warnings.push(`a face uses ${k}, which isn't among the design's finishes (the game shows it as steel)`);
   }
+  // the bounds of the exterior as the game builds it
   const lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
-  for (const e of exterior) for (const v of e.vertices) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
-  const empty = !exterior.length;
-  if (empty) warnings.push('nothing to export: the design has no parts');
-  const bounds = empty ? [[0, 0, 0], [0, 0, 0]] : [lo.map(r5), hi.map(r5)];
-  const ship = {
-    id, name: meta.name || design.name, role: meta.role || '', manufacturer: meta.manufacturer || '', sizeClass: meta.sizeClass || 'small',
-    axes: { x: 'fore', y: 'starboard', z: 'up' }, units: 'meters', design: meta.design || '',
-    bounds, dimensions: { length: r5(bounds[1][0] - bounds[0][0]), beam: r5(bounds[1][1] - bounds[0][1]), height: r5(bounds[1][2] - bounds[0][2]) },
-    mass: totalMass(design), revision: meta.revision || 1,
-  };
-  const geometry = { schema: 1, ship, exterior, rooms: [], portals: [], windows: [], interior: [], interactions: [], spawn: null, landmarks: {}, parts: partsOut, axes };
-  const mats = { format: `${id}-materials`, version: 1, materials };
-  return { geometry, materials: mats, files: { 'geometry.json': formatProposal(geometry), 'materials.json': JSON.stringify(mats, null, 2) + '\n' }, warnings };
+  for (const r of lists.exterior) {
+    const kind = recordKind(r);
+    const pts = kind === 'face' ? r.vertices : kind ? partFaces(r).flatMap((f) => f.pts) : [];
+    for (const v of pts) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], v[k]); hi[k] = Math.max(hi[k], v[k]); }
+  }
+  const noExt = !(lo[0] <= hi[0]);
+  if (!lists.exterior.length && !lists.interior.length && !(P && P.geometry && Array.isArray(P.geometry.rooms) && P.geometry.rooms.length)) warnings.push('nothing to export: the design has no parts');
+  const bounds = noExt ? [[0, 0, 0], [0, 0, 0]] : [lo.map(r9), hi.map(r9)];
+  const dims = { length: r9(bounds[1][0] - bounds[0][0]), beam: r9(bounds[1][1] - bounds[0][1]), height: r9(bounds[1][2] - bounds[0][2]) };
+  let ship;
+  if (shipIn) {
+    ship = copy(shipIn);
+    ship.id = id;
+    for (const k of ['name', 'role', 'manufacturer', 'sizeClass', 'design', 'revision']) if (meta[k] !== undefined && meta[k] !== null && meta[k] !== '') ship[k] = meta[k];
+    // the ship's bounds as the proposal had them (its author's, which may reach past the plates: a canopy's rake), moved
+    // as far as the exterior's own have moved since it came in
+    const box = (a) => Array.isArray(a) && a.length === 2 && a.every((q) => Array.isArray(q) && q.length === 3 && q.every(Number.isFinite));
+    const was = P.extent && box(P.extent) ? P.extent : null;
+    if (!noExt && 'bounds' in shipIn && !(was && bounds.every((q, i) => q.every((v, k) => Math.abs(v - was[i][k]) <= 1e-6)))) {
+      ship.bounds = box(shipIn.bounds) && was ? shipIn.bounds.map((q, i) => q.map((v, k) => r9(v + bounds[i][k] - was[i][k]))) : bounds;
+      if ('dimensions' in shipIn) ship.dimensions = { length: r9(ship.bounds[1][0] - ship.bounds[0][0]), beam: r9(ship.bounds[1][1] - ship.bounds[0][1]), height: r9(ship.bounds[1][2] - ship.bounds[0][2]) };
+    }
+    const mass = totalMass(design);
+    if (mass > 0) ship.mass = mass;
+  } else {
+    ship = {
+      id, name: meta.name || design.name, role: meta.role || '', manufacturer: meta.manufacturer || '', sizeClass: meta.sizeClass || 'small',
+      axes: { x: 'fore', y: 'starboard', z: 'up' }, units: 'meters', design: meta.design || '',
+      bounds, dimensions: dims, mass: totalMass(design), revision: meta.revision || 1,
+    };
+  }
+  let geometry;
+  if (P) {
+    geometry = {};
+    for (const k of P.keys || []) geometry[k] = k === 'exterior' ? lists.exterior : k === 'interior' ? lists.interior : k === 'ship' ? ship : copy(P.geometry[k]);
+    if (!('ship' in geometry)) geometry.ship = ship;
+    if (!('exterior' in geometry) && lists.exterior.length) geometry.exterior = lists.exterior;
+    if (!('interior' in geometry) && lists.interior.length) geometry.interior = lists.interior;
+    geometry.parts = partsOut;
+    geometry.axes = axes;
+  } else geometry = { schema: 1, ship, exterior: lists.exterior, rooms: [], portals: [], windows: [], interior: lists.interior, interactions: [], spawn: null, landmarks: {}, parts: partsOut, axes };
+  const mats = (P && P.materials && joinMaterials(P.materials, materials)) || { format: `${id}-materials`, version: 1, materials };
+  const files = { 'geometry.json': formatProposal(geometry), 'materials.json': JSON.stringify(mats, null, 2) + '\n' };
+  if (P && P.files) for (const [name, data] of Object.entries(P.files)) if (!(name in files)) files[name] = typeof data === 'string' ? data : JSON.stringify(data, null, 2) + '\n';
+  return { geometry, materials: mats, files, warnings };
 }
 /** The proposal's layout: each top-level field on a line, each item of a list on its own line. */
 export function formatProposal(g) {

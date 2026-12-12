@@ -1,6 +1,8 @@
 // The left side of the editor: the objects of the design (or of the prefab being edited) as a tree, groups opening
 // to their parts, prefab copies marked with their prefab; a click picks, Shift or Ctrl adds, a double-click renames,
-// dragging one onto another puts it inside (onto the list's foot: back to the top). Below it the prefab library:
+// dragging one onto another puts it inside (onto the list's foot: back to the top). Only the rows in sight are made
+// (a design of thousands of parts scrolls as quickly as one of ten), and what's picked in a view is opened to and
+// scrolled into sight. Below it the prefab library:
 // make a prefab from the selection, place a copy, edit it (every copy follows), rename, copy, delete, carry prefabs
 // to and from files.
 import { h, clear, prompt } from './dom.js';
@@ -31,10 +33,35 @@ export function mountTree(app, el) {
     if (r && r.ok) app.status(parent ? `Put inside ${app.objectName(parent)} (where it was, kept).` : 'Taken out to the top (where it was, kept).', 'ok');
   }
 
+  const ROW_H = 22;
+  let kidsMap = new Map(), rowsAll = [], lastSel = '', drawn = null;
+  /** The rows the tree shows, open groups opened: [{ o, depth }]. */
+  function flatten(roots) {
+    const out = [], stack = roots.map((o) => [o, 0]).reverse();
+    while (stack.length) {
+      const [o, depth] = stack.pop();
+      out.push({ o, depth });
+      if (!S.collapsed.has(o.id)) { const ks = kidsMap.get(o.id) || []; for (let i = ks.length - 1; i >= 0; i--) stack.push([ks[i], depth + 1]); }
+    }
+    return out;
+  }
+  /** The rows in sight (and a few either side) made, the rest stood in for by space. */
+  function drawWindow() {
+    const top = list.scrollTop, hgt = list.clientHeight || 600;
+    const from = Math.max(0, Math.floor(top / ROW_H) - 20), to = Math.min(rowsAll.length, Math.ceil((top + hgt) / ROW_H) + 20);
+    const key = `${from}|${to}|${rowsAll.length}`;
+    if (drawn === key) return;
+    drawn = key;
+    clear(body, h('div', { style: { height: `${from * ROW_H}px` } }), ...rowsAll.slice(from, to).map((r) => row(r.o, r.depth)), h('div', { style: { height: `${(rowsAll.length - to) * ROW_H}px` } }));
+  }
+  let scrollRaf = 0;
+  list.addEventListener('scroll', () => { if (!scrollRaf) scrollRaf = requestAnimationFrame(() => { scrollRaf = 0; drawWindow(); }); });
+  const body = h('div', { class: 'tree-rows' }), empty = h('p', { class: 'muted pad' }), foot = h('div', { class: 'tree-foot muted' });
+
   function row(o, depth) {
-    const kids = E.design.childrenOf(S.design, o.id, app.o), open = !S.collapsed.has(o.id), selected = S.sel.includes(o.id);
+    const kids = (kidsMap.get(o.id) || []).map((k) => k.id), open = !S.collapsed.has(o.id), selected = S.sel.includes(o.id);
     const icon = o.prefab ? '◆' : o.mesh ? '▪' : '▤';
-    const kind = o.prefab ? `copy of ${E.prefabs.getPrefab(S.design, o.prefab).name}` : o.mesh ? (o.source ? o.source.kind : 'part') : 'group';
+    const kind = o.prefab ? `copy of ${E.prefabs.getPrefab(S.design, o.prefab).name}` : o.mesh ? (o.source ? o.source.kind : o.proposal && o.proposal.kind && o.proposal.kind !== 'faces' ? o.proposal.kind : 'part') : o.proposal && 'room' in o.proposal ? 'room' : 'group';
     const r = h('div', {
       class: 'row' + (selected ? ' selected' : '') + (o.prefab ? ' instance' : ''), role: 'treeitem', 'aria-selected': String(selected), draggable: 'true',
       style: { paddingLeft: `${6 + depth * 14}px` }, title: `${o.name} · ${kind}${o.solid ? '' : ' · not solid'}${o.mass ? ` · ${o.mass} kg` : ''}`,
@@ -46,10 +73,8 @@ export function mountTree(app, el) {
       ondrop: (e) => { e.preventDefault(); e.stopPropagation(); r.classList.remove('drop'); const ids = dragIds; dragIds = null; if (ids && !ids.includes(o.id)) reparent(ids, o.id); },
     },
     kids.length ? h('button', { class: 'twist', 'aria-label': open ? 'Close' : 'Open', onclick: (e) => { e.stopPropagation(); if (open) S.collapsed.add(o.id); else S.collapsed.delete(o.id); app.refresh(); } }, open ? '▾' : '▸') : h('span', { class: 'twist' }),
-    h('span', { class: 'icon' }, icon), h('span', { class: 'name' }, o.name), h('span', { class: 'kind' }, kind), o.solid ? null : h('span', { class: 'badge', title: 'Not solid: nothing collides with it' }, '○'));
-    const out = [r];
-    if (open) for (const k of kids) out.push(...row(E.design.getObject(S.design, k, app.o), depth + 1));
-    return out;
+    h('span', { class: 'icon' }, icon), h('span', { class: 'name' }, o.name), h('span', { class: 'kind' }, kids.length && !o.mesh && !o.prefab ? `${kind} · ${kids.length}` : kind), o.solid ? null : h('span', { class: 'badge', title: 'Not solid: nothing collides with it' }, '○'));
+    return r;
   }
 
   function refresh() {
@@ -57,11 +82,30 @@ export function mountTree(app, el) {
     clear(head, 
       h('h2', {}, p ? `Prefab: ${p.name}` : 'Objects'),
       p ? h('button', { class: 'primary small', onclick: app.donePrefab, title: 'Back to the design' }, 'Done') : null);
-    const roots = E.design.rootsOf(S.design, app.o).map((id) => E.design.getObject(S.design, id, app.o));
-    clear(list);
-    if (!roots.length) list.append(h('p', { class: 'muted pad' }, p ? 'This prefab is empty: add parts from Build.' : 'No objects yet. Add a part from Build (right).'));
-    for (const o of roots) list.append(...row(o, 0));
-    list.append(h('div', { class: 'tree-foot muted' }, `${E.scene.parts(S.design, app.o).length} part(s) · ${fmtMass(p ? E.design.prefabMass(S.design, p.id) : E.design.totalMass(S.design))}${roots.length ? ' · drag a row here to take it out of its group' : ''}`));
+    const objs = E.design.objectsOf(S.design, S.scope), byId = new Map(objs.map((o) => [o.id, o]));
+    kidsMap = E.design.kidsOf(objs);
+    const roots = objs.filter((o) => !o.parent || !byId.has(o.parent));
+    // what was just picked (in a view, say): its groups opened and its row scrolled into sight
+    const selNow = S.sel.join(',');
+    let reveal = null;
+    if (selNow !== lastSel && S.sel.length) {
+      for (const id of S.sel) for (let q = byId.get(byId.get(id)?.parent); q; q = byId.get(q.parent)) S.collapsed.delete(q.id);
+      reveal = S.sel[0];
+    }
+    lastSel = selNow;
+    rowsAll = flatten(roots);
+    drawn = null;
+    // (the list itself kept, so its scroll stays where it is)
+    if (!body.isConnected) clear(list, empty, body, foot);
+    empty.hidden = roots.length > 0;
+    empty.textContent = p ? 'This prefab is empty: add parts from Build.' : 'No objects yet. Add a part from Build (right), or open one from the Catalog (top).';
+    foot.textContent = `${E.scene.parts(S.design, app.o).length} part(s) · ${fmtMass(p ? E.design.prefabMass(S.design, p.id) : E.design.totalMass(S.design))}${roots.length ? ' · drag a row here to take it out of its group' : ''}`;
+    drawWindow();
+    if (reveal !== null) {
+      const i = rowsAll.findIndex((r) => r.o.id === reveal);
+      // (after the page has put the scroll back as it was)
+      if (i >= 0) requestAnimationFrame(() => { if (i * ROW_H < list.scrollTop || (i + 1) * ROW_H > list.scrollTop + list.clientHeight) list.scrollTop = Math.max(0, i * ROW_H - list.clientHeight / 3); drawWindow(); });
+    }
 
     // the prefab library
     clear(preHead, h('h2', {}, 'Prefabs'),

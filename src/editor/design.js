@@ -69,9 +69,15 @@ export function findObject(design, id) {
 export const childrenOf = (design, id, { scope = null } = {}) => objectsOf(design, scope).filter((o) => o.parent === id).map((o) => o.id);
 export const rootsOf = (design, { scope = null } = {}) => objectsOf(design, scope).filter((o) => !o.parent).map((o) => o.id);
 export function descendantsOf(design, id, { scope = null } = {}) {
-  const out = [], stack = [id], objs = objectsOf(design, scope);
-  while (stack.length) { const p = stack.pop(); for (const o of objs) if (o.parent === p) { out.push(o.id); stack.push(o.id); } }
+  const out = [], stack = [id], kids = kidsOf(objectsOf(design, scope)), seen = new Set([id]);
+  while (stack.length) { const p = stack.pop(); for (const o of kids.get(p) || []) if (!seen.has(o.id)) { seen.add(o.id); out.push(o.id); stack.push(o.id); } }
   return out;
+}
+/** Each object's children, by its id (in the order of the list): a tree of thousands looked through at once. */
+export function kidsOf(objs) {
+  const m = new Map();
+  for (const o of objs) if (o.parent) { let a = m.get(o.parent); if (!a) m.set(o.parent, (a = [])); a.push(o); }
+  return m;
 }
 export function ancestorsOf(design, id, { scope = null } = {}) {
   const out = [], objs = objectsOf(design, scope), seen = new Set();
@@ -312,19 +318,22 @@ export function setMass(design, id, kg, { scope = null } = {}) {
 }
 /** An object's mass with all inside it (an instance counts its prefab's). */
 export function massOf(design, id, { scope = null, depth = 0 } = {}) {
+  return massIn(design, getObject(design, id, { scope }), kidsOf(objectsOf(design, scope)), depth);
+}
+function massIn(design, o, kids, depth) {
   if (depth > 32) return 0;
-  const o = getObject(design, id, { scope });
   let m = o.mass || 0;
   if (o.prefab) m += prefabMass(design, o.prefab, depth + 1);
-  for (const k of childrenOf(design, id, { scope })) m += massOf(design, k, { scope, depth: depth + 1 });
+  for (const k of kids.get(o.id) || []) m += massIn(design, k, kids, depth + 1);
   return m;
 }
 export function prefabMass(design, prefabId, depth = 0) {
   const p = design.prefabs.find((q) => q.id === prefabId);
   if (!p || depth > 32) return 0;
-  return p.objects.filter((o) => !o.parent).reduce((s, o) => s + massOf(design, o.id, { scope: p.id, depth: depth + 1 }), 0);
+  const kids = kidsOf(p.objects);
+  return p.objects.filter((o) => !o.parent).reduce((s, o) => s + massIn(design, o, kids, depth + 1), 0);
 }
-export const totalMass = (design) => rootsOf(design).reduce((s, id) => s + massOf(design, id), 0);
+export const totalMass = (design) => { const kids = kidsOf(design.objects); return design.objects.filter((o) => !o.parent).reduce((s, o) => s + massIn(design, o, kids, 0), 0); };
 
 /** Every face using a finish, across the design and its prefabs: [{ scope, object, face }]. */
 export function finishUses(design, finish) {

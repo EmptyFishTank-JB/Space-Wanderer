@@ -2045,11 +2045,34 @@ north up; a ship faces east, its port side north). Export for the game turns Y o
   a color, and edit, add or remove palette colors (a removed color's pixels take another). A design keeps its own
   finishes. A **texture library** holds them too, where you can add, copy, rename, delete and check them. It's saved
   as a file (`{ schema, kind: 'texture-library', finishes }`) and imported elsewhere, merging, with a clashing name
-  renamed. The game's own finishes come in from any ship's `materials.json`, copied, the source untouched.
+  renamed. The game's own finishes come in from any ship's `materials.json`, copied, the source untouched; so do
+  every finish of Codex's pack, all fourteen models' at once (one the library has already, the same, isn't doubled;
+  a different one of a name already taken is kept under a new name), and its one-pixel plain colors are read and kept
+  as they are.
+- **The game's proposals in** (`src/editor/proposal.js`). A proposal's `geometry.json` and `materials.json` (the
+  game's own under `proposals/<id>/`, or the models of Codex's pack under `proposals/codex-editor-assets/`, the same
+  format) come in as a design, turned into the design's frame (Y turned over, every face loop turned round so it
+  stays wound outward). The exterior's flat polygons are gathered into parts by their ids' common stems (or their
+  names, or the part an editor gave them) and by what touches, points welded: the Latchwing's 370 exterior records come
+  in as about 120 named parts, the Trailglass's 2169 polygons as its body, roof kit, six wheels and six treads. Every
+  fitting is a part (a box, beveled as the game bevels it; a panel with a depth; flat polygons, gathered), the
+  interior's in a group for each room (a part put in a room's group is a fitting of that room). Each face keeps its
+  finish, and the file's finishes are the design's. What the editor can't edit yet (rooms, portals, windows,
+  interactions, ladders, shafts, landmarks, spawn, the ship's own fields, any other field, a record of a shape it
+  doesn't read, the materials file's own fields, and the proposal's `actions.json` and `editor-wiring.json`) is kept
+  with the design untouched, in the game's frame. The rooms are built as the game builds them (`chamberFaces`) for the
+  views to show.
 - **Files.** A design saves as versioned JSON and loads back checked. It exports in the ship proposals' own shape
   (`geometry.json` and `materials.json`, as `tools/ship-import.mjs` reads them). Every face of every part (instances
-  opened) becomes an exterior polygon in the ship's frame, wound outward and split into convex pieces where it isn't
-  convex, with the finishes those faces use. Each part's solidity and mass and the axes come along too.
+  opened) becomes a polygon in the ship's frame, wound outward and split into convex pieces where it isn't convex,
+  with the finishes those faces use; numbers keep fifteen significant digits of the design's size, the float noise
+  taken off. A part brought in from a proposal writes the records it came from: a fitting that is still its shape
+  (moved, or painted one finish for its faces and one for its bevels) as the record it was, moved; anything else as
+  the polygons it is now, with its room. What the design keeps of the proposal goes back as it was (the ship's bounds
+  moved as far as its exterior has), with every finish of its materials file, so a proposal imported and exported
+  unchanged gives back the same files (tested on all fourteen models of the pack and the game's own proposals). Each
+  part's records, solidity and mass (`parts`, read back on an import, so the parts come back as they were) and the
+  axes come along too.
 
 ### The ship and station editor
 
@@ -2069,6 +2092,55 @@ colors: the objects and the prefab library on the left, the views in the middle,
 - **Picking.** Objects (**1**): a click picks the outermost group, a second click goes a level in, Alt+click (or a
   double-click) picks the part itself, Shift adds. Faces (**2**), to give them a finish. Edges (**3**) of one part,
   to chamfer them: the ones a chamfer can cut are drawn bright.
+- **The Catalog** (**▦ Catalog** in the top bar, or **File → Catalog**). One click opens any of the fourteen models
+  of Codex's pack (its ships, the Trailglass rover plain and with its work light, the rover bay with its cargo, lab and
+  passenger kits, the power cabinet, the Lantern Crown's exterior, the surface outpost, the station concourse) or one
+  of the game's own proposals (the Latchwing, the Glassjack, the Sounder, the concourse's rooms, and Spar, whose
+  own `spar.json` format is read as rooms, doorways and fittings by `src/editor/spar.js`), fetched from
+  `proposals/`, as a new design named for where it came from (so File → Open tells a Codex-pack Latchwing from the
+  game's); the one open before is kept. **File → Import from the game** takes a proposal's `geometry.json` and
+  `materials.json` picked from disk, and every other file picked with them (`actions.json`, `editor-wiring.json`,
+  `project.json`, `bindings.json`, `station.json`, … under their own names) is kept and written back by the export. A
+  room with no fittings still has its group in the object list, so a part can be made a fitting of it. A texture library
+  the browser's storage has no room for is said to be lost (top bar and status line), not dropped silently, and a draft
+  written by another tab of the page shows in File → Open.
+- **Game assets** (the Catalog's top section, with a filter): every 3D thing the game builds in code, opened as an
+  **editable copy; editing it does not change the game** (nothing in the game reads the editor's files, and each copy
+  is made afresh from the game's own modules, `src/editor/gameassets.js`). The game keeps them as lists of polygons in
+  meters, drawn in the frame of its ships (x fore, y to starboard, z up); each comes in with Y turned over and its loops
+  turned round (not mirrored: the survey ship's Port tine, the Latchwing's Port engine link and the red navigation
+  lights end up at +Y, port), a polygon's normal deciding its winding. Plain-colored polygons get plain-color finishes
+  (one pixel, as the pack's are; at most 80 colors a design), lamps a glowing finish, glass and the bastion's energy
+  shield a see-through one, the station's plating its 16 × 16 finishes, the Latchwing its own materials. Faces are
+  gathered into parts named for what they are (a tag, the survey ship's or the Latchwing's own part names, a body color,
+  "Lights, amber") by what touches, in groups. In all (every variant its own button): **Ships** (the survey ship;
+  Linnet, Kestrel, Courser; the Latchwing's hull as it flies with its utility mounts bare, with launchers, with cells
+  and ECM; the five traffic classes Mule, Wren, Heron, Barrow, Tern; four cockpits from the pilot's eye), **Stations**
+  (the eight kinds of station: drum, twin-wheel, pylon ring, spire, refinery orb, habitat cylinder, asteroid base,
+  patchwork, the asteroid and patchwork ones being the frontier outposts; Sagan Spire and the Huygens Carrier with their
+  boarding tubes; the octagon bastion, outpost and base, spire and canopy towers, iris shut and open; the settlement),
+  **Vehicles** (the skiff; the Trailglass Beetle with its two roof fittings by four rear kits; the older standard rover
+  body), **Creatures** (Vesper Ray, Keelhook, Knockbell, adult Aero-glint and its spawn, and the manta, hook beetle,
+  drifting bell and veil bell kept in the code, each at four frames of its motion, the Knockbell shut, half and open) and
+  **Objects** (cargo canister, core-sample marker, survey satellite, settler in a suit at four strides, the six ring
+  rocks, boulder and stone, plant tuft and tree, grazing beast). Not brought in: the walked interiors (the concourse,
+  promenade, keel and site layouts are room plans the walker draws, not meshes; the Latchwing's rooms are in the
+  Catalog's Latchwing, the survey ship's rooms only as boxes in `data/ship3d.json`), the alien and traveler sprites
+  (flat pictures), the planets, moons and rings (textures), and the holograms (reduced copies of the aerostats). The status
+  line says how long its files, its import and its first drawing took (the Latchwing, the biggest: about a quarter of
+  a second in all). A design opened from the catalog is kept as a draft once it's changed. Its groups open shut;
+  the object list makes only the rows in sight, so thousands of parts scroll and pick as quickly as ten, and a part
+  picked in a view is opened to and scrolled into sight in it. The Object tab says where a part came from in the
+  proposal and what the export will write for it.
+- **Rooms, the cut and the deck view.** A design from a proposal shows its rooms as the game builds them (**Rooms**
+  turns them off), each face seen from inside its room only, so from outside the near walls and the overhead are out
+  of the way and the floor, the far walls and the fittings show. A room clicked says what it is; its fittings are
+  parts to pick. **✂ Cut** (**C**) hides everything past a plane square to X, Y or Z: where it is, slid or typed in
+  the bar (**[** and **]** move it by the snap increment), and which side it hides. What it crosses is clipped (its
+  texels with it), a part it opens is drawn from inside too, its outline is drawn, and a flat view that sees the
+  plane edge on shows it as a dashed line; picking, the gizmos and the selection work on what's left, so the inside of
+  a hull can be seen and worked on. **▤ Deck view** is the top view looking down into a deck's rooms, cut above its
+  floor (a list of the decks when there are several, as the station concourse has).
 - **Gizmos** (**Q W E R**: none, move, rotate, scale), colored by axis, following the chosen space (world, the
   object's own, or the camera's: X to the view's right, Y up it, Z the way it looks) and pivot (each one's own origin,
   the selection's center, the world origin). With **Snap** on, a move drag goes by whole snap increments and a turn by
@@ -2099,13 +2171,18 @@ colors: the objects and the prefab library on the left, the views in the middle,
   glow and see-through. Apply a finish to the chosen parts or faces (a library finish is copied into the design).
   The library is kept in the browser, **Export library** writes it to a `.json` file and **Import library** merges
   one in (a clashing name gets a new one); the game's own finishes come in from a ship's `materials.json`
-  (Latchwing, Glassjack, Sounder, the station concourse), copied, the game's files untouched.
+  (Latchwing, Glassjack, Sounder, the station concourse), copied, the game's files untouched. **Add the pack's
+  finishes** brings every finish of Codex's pack into the library at once, to paint and apply.
 - **Undo and redo** (**Ctrl+Z**, **Ctrl+Y**) for every edit, the design's and the library's in the order they were made.
 - **Files.** Designs are kept in the browser as drafts, saved as you work (several, by name: **File → Open**), the
   one open last back when the page opens; without storage (a private window) it says so and keeps them for the
-  session. **Save as a copy**, **Export design** and **Import design** (`.json`), and **Export for the game**: the
-  design as `geometry.json` and `materials.json` in the ship proposals' shape (from the core), for a folder of its
-  own under `designs/`.
+  session. The browser's storage has a quota (about five million characters for the page): a design too big for
+  what's left is said to be, plainly, once, and the top bar says it isn't kept; the work goes on (export it to keep
+  it), the other drafts are never touched to make room, and an older copy of it already kept stays, marked older.
+  **Save as a copy**, **Export design** and **Import design** (`.json`), and **Export for the game**: the design as
+  `geometry.json` and `materials.json` in the ship proposals' shape (from the core), for a folder of its own under
+  `designs/`; a design from a proposal starts from its own ship record and has its `actions.json` and
+  `editor-wiring.json` to download as well.
 
 ## Running
 
@@ -2211,10 +2288,14 @@ src/flight/           flying in the system yourself, and the saved game — the 
 src/ships/            hulls built from their own authored parts (the builder, the finishes, each ship's module, its controls): flown, walked and sat in as built
 src/editor/           the ship and prefab editor's core, pure (no DOM): designs of parts, primitives, sweeps, chamfers, transforms
                       in world, object or camera space, typed coordinates and snapping, snap points and joins, axes, prefabs,
-                      undo, finishes and their library, saving and the export as a ship proposal (index.js imports it all)
-src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by the game's rasterizer (camera, render),
-                      gizmos and picking (viewport, gizmo), the object list and prefab library (tree), the tools (panels),
-                      the texture library and painter (texpanel), drafts kept in the browser (drafts), one undo (undo)
+                      undo, finishes and their library, saving and the export as a ship proposal, a proposal brought in as a
+                      design and its rooms built as the game builds them (proposal.js), spar.json as rooms and fittings
+                      (spar.js), and the game's own meshes as designs (gameassets.js, loaded by the Catalog; index.js
+                      imports the rest)
+src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by the game's rasterizer, the rooms, the cut
+                      (camera, render), gizmos and picking (viewport, gizmo), the object list and prefab library (tree), the
+                      tools (panels), the texture library and painter (texpanel), the catalog of Codex's pack, the game's
+                      proposals and its own meshes (catalog), drafts kept in the browser (drafts), one undo (undo)
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world

@@ -1,8 +1,9 @@
 // The ship and station editor's page (editor/index.html): the design being edited and everything the page shows
 // about it, built on the editor's core (src/editor/). This module holds the state and the actions every panel uses
-// (an edit as one undo step, selection, prefabs, files kept in the browser and written out), the top bar and the
-// view bar, the keys, and starts the page. The viewport (viewport.js), the object list and prefab library (tree.js),
-// the tools (panels.js) and the textures (texpanel.js) are mounted from here.
+// (an edit as one undo step, selection, prefabs, files kept in the browser and written out, a proposal opened from the
+// Catalog), the top bar and the view bar (the views, picking, gizmos, the cut and the deck view), the keys, and starts
+// the page. The viewport (viewport.js), the object list and prefab library (tree.js), the tools (panels.js), the
+// textures (texpanel.js) and the Catalog (catalog.js) are mounted from here.
 import * as E from '../index.js';
 import { h, clear, num, parseNum, download, pickFile, modal, prompt, confirmBox } from './dom.js';
 import { createStore, browserStorage, fileName } from './drafts.js';
@@ -11,6 +12,7 @@ import * as C from './camera.js';
 import { mountViewport } from './viewport.js';
 import { mountTree } from './tree.js';
 import { mountPanels } from './panels.js';
+import { mountCatalog } from './catalog.js';
 
 const store = createStore(browserStorage());
 const P = store.readPrefs();
@@ -42,10 +44,14 @@ const S = {
   texSource: 'design', texId: 'steel', texTool: 'pencil', texColor: null, texContiguous: true,
   version: 0, playing: false, collapsed: new Set(), dirty: false, lastSaved: null,
   sweepPreview: null,
+  showRooms: P.showRooms ?? true,
+  // the cut: everything past a plane square to an axis hidden (above it, or below it flipped)
+  cut: { on: false, axis: oneOf(P.cutAxis, ['x', 'y', 'z'], 'z'), at: 1.5, flip: false },
+  notKept: false, unsaved: false, lastOpen: null,
 };
 S.active = S.main;
 
-let undo = null, viewport = null, tree = null, panels = null;
+let undo = null, viewport = null, tree = null, panels = null, catalog = null;
 const listeners = new Set();
 
 // ───── the app every panel is given ─────
@@ -60,7 +66,8 @@ const app = {
   camera, placement, savePrefs, saveNow, onRefresh: (f) => listeners.add(f),
   makePrefab, placePrefab, editPrefab, donePrefab, unlink, removePrefab, exportPrefabs, importPrefabs,
   duplicate, remove, group, ungroup, mirror, frameSelection: () => viewport && viewport.frameSelection(), frameAll: () => viewport && viewport.frameAll(),
-  objectName, setTab, help,
+  objectName, setTab, help, openImported, addPackFinishes, setCut, deckView,
+  get catalog() { return catalog; },
 };
 export default app;
 
@@ -99,8 +106,20 @@ function changed() {
 let libTimer = null;
 function libChanged() {
   clearTimeout(libTimer);
-  libTimer = setTimeout(() => store.writeLibrary(E.textures.exportLibrary(S.lib)), 400);
+  libTimer = setTimeout(saveLibrary, 400);
   scheduleRefresh();
+}
+/** The texture library written to the browser; said (once) when the storage refuses it, as it would be lost on reload. */
+let libSaid = false;
+function saveLibrary() {
+  clearTimeout(libTimer);
+  const ok = store.writeLibrary(E.textures.exportLibrary(S.lib));
+  if (!ok && store.persistent && !libSaid) {
+    libSaid = true;
+    status("The texture library is too big for what is left of this browser's storage: it is not kept, and will be gone after a reload. Export it (the texture panel's Export library) to keep it.", 'error');
+  } else if (ok) libSaid = false;
+  refreshTop();
+  return ok;
 }
 
 /** A message in the status line: 'info', 'ok' or 'error'. */
@@ -260,16 +279,24 @@ function partsCount() { try { return E.scene.parts(S.design).length; } catch { r
 /** The draft written to the browser now. */
 function saveNow() {
   clearTimeout(saveTimer);
-  const ok = store.write(S.draftId, E.io.saveDesign(S.design), { name: S.design.name, parts: partsCount() });
+  const text = E.io.saveDesign(S.design), ok = store.write(S.draftId, text, { name: S.design.name, parts: partsCount() });
   store.setCurrent(S.draftId);
   S.dirty = false;
+  S.unsaved = false;
   S.lastSaved = Date.now();
+  // too big for what the browser's storage has left: said once, plainly; the work goes on, the other drafts untouched
+  if (!ok && store.persistent && store.tooBig(S.draftId)) {
+    if (!S.notKept) status(`${S.design.name} is too big to keep in this browser's storage (${num(text.length / 1e6, 2)} million characters; the page's drafts share about five): it is not kept as a draft. Keep working, and export it (File → Export design) to keep it. Your other drafts are as they were.`, 'error');
+    S.notKept = true;
+  } else S.notKept = false;
   refreshTop();
   return ok;
 }
+const savedSay = (ok) => (ok ? ['Saved in this browser.', 'ok'] : S.notKept ? [`Not kept: ${S.design.name} is too big for this browser's storage. Export it (File → Export design) to keep it.`, 'error'] : ['Kept for this session only: this browser is not keeping anything. Export the design to keep it.', 'error']);
 function openDesign(design, draftId, { frame = true } = {}) {
   S.design = design; S.draftId = draftId; S.scope = null;
   S.sel = []; S.faces = []; S.edges = []; S.edgeObj = null;
+  S.notKept = false; S.unsaved = false; S.cut.on = false;
   const hd = E.history.createHistory(design);
   if (undo) undo.replace('design', hd);
   else undo = createUndo({ design: hd, library: E.history.createHistory(S.lib) });
@@ -322,28 +349,131 @@ async function importDesign() {
   saveNow();
   status(`Imported ${r.design.name} from ${f.name} as a new draft.${r.warnings.length ? ` ${r.warnings.length} warning(s): ${r.warnings[0]}` : ''}`, r.warnings.length ? 'info' : 'ok');
 }
+/**
+ * A design brought in from a proposal (catalog.js) opened as a new draft, the one before kept: its groups shown shut
+ * (the tree opens to what's picked), framed, and kept as a draft once it's changed (opening the catalog's models fills
+ * no storage). How long its files, its import and its first drawing took is said, and kept in S.lastOpen.
+ */
+function openImported(design, { label, report, ms, materials = true, note = '' }) {
+  if (S.dirty) saveNow();
+  openDesign(design, store.newId(), { frame: false });
+  S.collapsed = new Set(design.objects.filter((o) => !o.mesh && !o.prefab).map((o) => o.id));
+  S.unsaved = true; S.dirty = false; S.lastSaved = null;
+  if (viewport) viewport.frameAll();
+  refreshTop();
+  const before = viewport ? viewport.timing.frames : 0, t0 = performance.now();
+  const say = () => {
+    const t = viewport ? viewport.timing : { full: 0, build: 0, draw: 0, polys: 0 };
+    S.lastOpen = { label, parts: report.parts, groups: report.groups, faces: report.faces, rooms: report.rooms, finishes: report.finishes, fetch: ms.fetch, import: ms.import, draw: t.full, build: t.build, raster: t.draw, polys: t.polys, total: ms.fetch + ms.import + (performance.now() - t0) };
+    const warn = report.warnings.length ? ` ${report.warnings.length} note(s): ${report.warnings[0]}` : '';
+    status(`Opened ${label}: ${report.parts} part(s) in ${report.groups} group(s), ${report.faces} faces, ${report.finishes} finish(es)${report.rooms ? `, ${report.rooms} room(s) kept` : ''}. Files ${num(ms.fetch, 0)} ms, import ${num(ms.import, 0)} ms, first drawing ${num(t.full, 0)} ms. It's kept as a draft once you change it.${warn}${note ? ` ${note}` : ''}${materials ? '' : " It was imported without a materials.json: its faces name finishes the design doesn't have (shown as steel). Import again with both files picked to bring them."}`, materials ? 'ok' : 'error');
+  };
+  // after the views have drawn it once
+  const wait = (n) => requestAnimationFrame(() => ((viewport && viewport.timing.frames > before) || n > 30 ? say() : wait(n + 1)));
+  wait(0);
+}
+/**
+ * Every finish in Codex's pack added to the texture library: one the library has already (the same) not doubled, one
+ * of a taken name but different kept under a new name.
+ */
+async function addPackFinishes() {
+  status("Reading the pack's finishes…", 'info');
+  let sets;
+  try { sets = await catalog.packFinishes(); } catch (e) { status(`The pack's finishes could not be read (${e.message}).`, 'error'); return null; }
+  const all = sets.reduce((n, x) => n + Object.keys(x.finishes).length, 0);
+  const r = editLib("Add the pack's finishes", (L) => {
+    const out = { added: [], renamed: {}, skipped: [], rejected: [] };
+    for (const x of sets) {
+      const m = E.textures.mergeFinishes(L, x.finishes, { variants: true });
+      out.added.push(...m.added); out.skipped.push(...m.skipped); out.rejected.push(...m.rejected.map((q) => ({ ...q, model: x.model })));
+      for (const [a, b] of Object.entries(m.renamed)) if (m.added.includes(b)) out.renamed[`${x.model}: ${a}`] = b;
+    }
+    return out;
+  });
+  if (!r) return null;
+  S.texSource = 'library';
+  const names = new Set(sets.flatMap((x) => Object.keys(x.finishes)));
+  status(`The pack's finishes in the texture library: ${all} across ${sets.length} models (${names.size} names); ${r.added.length} added, ${r.skipped.length} already there the same${Object.keys(r.renamed).length ? `, ${Object.keys(r.renamed).length} kept under a new name (a different finish of a name already taken)` : ''}${r.rejected.length ? `, ${r.rejected.length} unsound left out` : ''}. Paint and apply them from Textures.`, 'ok');
+  scheduleRefresh();
+  return r;
+}
+
+// ───── the cut and the deck view ─────
+/** The cut set (any of on, axis, at, flip), the views drawn again. */
+function setCut(change, { refresh = true } = {}) {
+  Object.assign(S.cut, change);
+  if (change.axis) savePrefs();
+  if (viewport) viewport.invalidate();
+  if (refresh) scheduleRefresh();
+}
+function toggleCut() {
+  if (!S.cut.on) {
+    // first time on: across the middle of what's there
+    const b = viewport.shownBounds(), k = { x: 0, y: 1, z: 2 }[S.cut.axis];
+    if (!(S.cut.at > b.min[k] && S.cut.at < b.max[k])) S.cut.at = E.vec.tidy((b.min[k] + b.max[k]) / 2, 1e3);
+  }
+  setCut({ on: !S.cut.on });
+  status(S.cut.on ? `Cut on: everything ${S.cut.flip ? 'below' : 'above'} ${S.cut.axis.toUpperCase()} ${num(S.cut.at, 3)} m hidden; move it in the bar (or [ and ]), pick and work on what's inside.` : 'Cut off: everything shown.', 'info');
+}
+/** The cut moved by a step (the snap increment) along its axis. */
+function stepCut(sign) {
+  if (!S.cut.on) { toggleCut(); return; }
+  setCut({ at: E.vec.tidy(S.cut.at + sign * S.snapStep, 1e6) });
+  status(`Cut at ${S.cut.axis.toUpperCase()} ${num(S.cut.at, 3)} m.`, 'info');
+}
+/** The deck view: the top view looking down into a deck's rooms, cut above its floor (deck: an index into the design's decks; none: the lowest). */
+function deckView(i = null) {
+  const decks = E.proposal.deckLevels(S.design), d = decks[i ?? 0];
+  let at, frameTo = null;
+  if (d) {
+    at = E.proposal.deckCut(d);
+    const ids = new Set(d.ids), lo = [Infinity, Infinity, Infinity], hi = [-Infinity, -Infinity, -Infinity];
+    for (const f of E.proposal.roomFaces(S.design)) if (ids.has(f.room)) for (const p of f.points) for (let k = 0; k < 3; k++) { lo[k] = Math.min(lo[k], p[k]); hi[k] = Math.max(hi[k], p[k]); }
+    if (lo[0] <= hi[0]) frameTo = { min: lo, max: hi };
+  } else {
+    const b = viewport.shownBounds();
+    at = E.vec.tidy(b.min[2] + Math.min(1.5, (b.max[2] - b.min[2]) * 0.5), 1e3);
+  }
+  S.showRooms = true;
+  setCut({ on: true, axis: 'z', at, flip: false }, { refresh: false });
+  S.layout = 'single'; S.main = 'top'; S.active = 'top';
+  savePrefs();
+  viewport.relayout();
+  if (frameTo) viewport.frameBounds(frameTo); else viewport.frameAll();
+  scheduleRefresh();
+  status(d ? `Deck view: the deck at ${num(d.z, 2)} m (${d.rooms.join(', ')}) seen from above, cut at ${num(at, 2)} m. Pick fittings to work on them; move the cut in the bar ([ and ]).` : `Deck view: seen from above, cut at ${num(at, 2)} m (the design keeps no rooms).`, 'info');
+}
+
 function exportGame() {
-  const d = S.design, f = { id: E.design.slug(d.id || d.name), name: d.name, role: '', manufacturer: '', sizeClass: 'small', design: '', revision: 1 };
+  // a design from a proposal starts from its own ship record (and writes back only what's changed here)
+  const d = S.design, kept = d.proposal && d.proposal.geometry && d.proposal.geometry.ship && typeof d.proposal.geometry.ship === 'object' ? d.proposal.geometry.ship : null;
+  const f = kept
+    ? { id: String(kept.id ?? E.design.slug(d.id || d.name)), name: kept.name ?? d.name, role: kept.role ?? '', manufacturer: kept.manufacturer ?? '', sizeClass: kept.sizeClass ?? 'small', design: kept.design ?? '', revision: kept.revision ?? 1 }
+    : { id: E.design.slug(d.id || d.name), name: d.name, role: '', manufacturer: '', sizeClass: 'small', design: '', revision: 1 };
   const inputs = {};
   const field = (k, label, el) => { inputs[k] = el; return h('label', { class: 'field' }, h('span', {}, label), el); };
   const out = h('div', { class: 'export-out' });
   const make = () => {
     const meta = { id: inputs.id.value, name: inputs.name.value, role: inputs.role.value, manufacturer: inputs.manufacturer.value, sizeClass: inputs.sizeClass.value, design: inputs.design.value, revision: parseNum(inputs.revision.value) || 1 };
+    if (kept) for (const k of Object.keys(meta)) if (String(meta[k]) === String(f[k])) delete meta[k];
     return E.io.exportProposal(S.design, meta);
   };
   const show = () => {
-    const x = make(), g = x.geometry;
-    clear(out, 
-      h('p', {}, `${g.exterior.length} face(s) from ${g.parts.length} part(s), ${Object.keys(x.materials.materials).length} finish(es), ${g.axes.length} axis(es); ${num(g.ship.dimensions.length, 2)} × ${num(g.ship.dimensions.beam, 2)} × ${num(g.ship.dimensions.height, 2)} m; ${num(g.ship.mass, 1)} kg.`),
+    const x = make(), g = x.geometry, dims = g.ship.dimensions;
+    const extra = Object.keys(x.files).filter((n) => n !== 'geometry.json' && n !== 'materials.json');
+    clear(out,
+      h('p', {}, `${(g.exterior || []).length} exterior and ${(g.interior || []).length} interior record(s) from ${g.parts.length} part(s), ${Object.keys(x.materials.materials || {}).length} finish(es), ${g.axes.length} axis(es)${dims ? `; ${num(dims.length, 2)} × ${num(dims.beam, 2)} × ${num(dims.height, 2)} m` : ''}${g.ship.mass !== undefined ? `; ${num(g.ship.mass, 1)} kg` : ''}.`),
+      kept ? h('p', { class: 'muted' }, `From the proposal ${kept.id}: ${['rooms', 'portals', 'windows', 'interactions', 'ladders', 'shafts'].filter((k) => Array.isArray(g[k]) && g[k].length).map((k) => `${g[k].length} ${k}`).join(', ') || 'no rooms'}${extra.length ? `, and ${extra.join(', ')}` : ''}, written back as they were.`) : null,
       x.warnings.length ? h('ul', { class: 'warn' }, x.warnings.map((w) => h('li', {}, w))) : null,
-      h('p', { class: 'muted' }, `Both files in the ship proposals' own shape (as tools/ship-import.mjs reads a proposal's folder). Keep them in a folder of their own, designs/${g.ship.id}/, not proposals/.`));
+      h('p', { class: 'muted' }, `The files in the ship proposals' own shape (as tools/ship-import.mjs reads a proposal's folder). Keep them in a folder of their own, designs/${g.ship.id}/, not proposals/.`),
+      extra.length ? h('div', { class: 'row-btns' }, extra.map((n) => h('button', { onclick: () => download(n, make().files[n]) }, `Download ${n}`))) : null);
   };
   const body = [
     field('id', 'Id (the folder name)', h('input', { type: 'text', value: f.id, oninput: show })),
     field('name', 'Name', h('input', { type: 'text', value: f.name, oninput: show })),
     field('role', 'Role', h('input', { type: 'text', value: f.role, placeholder: 'hauler, scout, station module…' })),
     field('manufacturer', 'Manufacturer', h('input', { type: 'text', value: f.manufacturer })),
-    field('sizeClass', 'Size class', h('select', {}, ['small', 'medium', 'large'].map((s) => h('option', { value: s }, s)))),
+    field('sizeClass', 'Size class', h('select', {}, [...new Set(['small', 'medium', 'large', f.sizeClass])].map((s) => h('option', { value: s, selected: s === f.sizeClass }, s)))),
     field('design', 'Design notes', h('input', { type: 'text', value: f.design })),
     field('revision', 'Revision', h('input', { type: 'number', value: f.revision, min: 1, step: 1 })),
     out,
@@ -411,11 +541,13 @@ function buildTop() {
     menu('File', [
       { label: 'New design…', run: newDesign },
       { label: 'Open…', run: openDialog },
-      { label: 'Save', key: 'Ctrl+S', run: () => { const ok = saveNow(); status(ok ? 'Saved in this browser.' : 'Kept for this session only: this browser is not keeping anything. Export the design to keep it.', ok ? 'ok' : 'error'); } },
+      { label: 'Catalog…', run: () => catalog.show() },
+      { label: 'Save', key: 'Ctrl+S', run: () => status(...savedSay(saveNow())) },
       { label: 'Save as a copy…', run: saveAsCopy },
       '-',
       { label: 'Import design (.json)…', run: importDesign },
       { label: 'Export design (.json)', run: exportDesign },
+      { label: 'Import from the game…', run: () => catalog.fromDisk() },
       { label: 'Export for the game…', run: exportGame },
       '-',
       { label: 'Import prefabs…', run: importPrefabs },
@@ -434,6 +566,7 @@ function buildTop() {
       { label: 'Select all', key: 'Ctrl+A', run: () => select(E.design.rootsOf(S.design, { scope: S.scope })) },
       { label: 'Select none', key: 'Esc', run: clearSelection },
     ]),
+    h('button', { class: 'primary', onclick: () => catalog.show(), title: "Open a model from Codex's pack or one of the game's proposals, as a new design" }, '▦ Catalog'),
     h('button', { id: 'undo-btn', class: 'icon-btn', onclick: doUndo, title: 'Undo (Ctrl+Z)' }, '↶ Undo'),
     h('button', { id: 'redo-btn', class: 'icon-btn', onclick: doRedo, title: 'Redo (Ctrl+Y)' }, '↷ Redo'),
     h('label', { class: 'design-name' }, h('span', {}, 'Design'), h('input', { id: 'design-name', type: 'text', 'data-k': 'design-name', title: 'The design\'s name', onchange: (e) => { const v = e.target.value.trim() || 'Untitled design'; edit('Rename design', (d) => { d.name = v; }); } })),
@@ -450,8 +583,8 @@ function refreshTop() {
   u.title = undo.canUndo() ? `Undo ${undo.undoLabel()} (Ctrl+Z)` : 'Nothing to undo';
   r.title = undo.canRedo() ? `Redo ${undo.redoLabel()} (Ctrl+Y)` : 'Nothing to redo';
   if (document.activeElement !== n) n.value = S.design.name;
-  s.textContent = !store.persistent ? 'not kept: storage is off' : S.dirty ? 'saving…' : S.lastSaved ? 'saved' : '';
-  s.className = store.persistent ? 'muted' : 'status-error';
+  s.textContent = !store.persistent ? 'not kept: storage is off' : S.notKept ? 'not kept: too big for this browser (export it)' : libSaid ? 'texture library not kept: too big (export it)' : S.dirty ? 'saving…' : S.unsaved ? 'from the catalog: kept once changed' : S.lastSaved ? 'saved' : '';
+  s.className = store.persistent && !S.notKept && !libSaid ? 'muted' : 'status-error';
   document.title = `${S.design.name} · Ship & station editor`;
 }
 const midDrag = () => { status('Let go first (a drag or a paint stroke is under way); then undo or redo.', 'info'); };
@@ -484,7 +617,31 @@ function buildViewbar() {
     h('button', { 'aria-pressed': String(S.showAxes), title: 'Show rotation axes', onclick: () => toggle('showAxes') }, 'Axes'),
     h('button', { 'aria-pressed': String(S.pixel), title: "The game's own 320×180 pixels (P)", onclick: () => toggle('pixel') }, '320×180'),
     h('button', { title: 'Frame the selection (F); everything (A)', onclick: () => (S.sel.length ? viewport.frameSelection() : viewport.frameAll()) }, '⌖ Frame'),
+    h('span', { class: 'sep' }),
+    ...cutBar(),
   );
+}
+/** The cut's controls: on and off, its axis, where (a slider across what's shown, and typed), which side it hides; the deck view; the rooms. */
+function cutBar() {
+  const c = S.cut, decks = E.proposal.deckLevels(S.design), rooms = !!(S.design.proposal && S.design.proposal.geometry && Array.isArray(S.design.proposal.geometry.rooms) && S.design.proposal.geometry.rooms.length);
+  const out = [h('button', { 'aria-pressed': String(c.on), title: 'Cut away everything past a plane, to see and work inside (C)', onclick: toggleCut }, '✂ Cut')];
+  if (c.on) {
+    const b = viewport ? viewport.shownBounds() : { min: [-5, -5, -5], max: [5, 5, 5] }, k = { x: 0, y: 1, z: 2 }[c.axis];
+    const lo = E.vec.tidy(Math.min(b.min[k] - 0.1, c.at), 1e3), hi = E.vec.tidy(Math.max(b.max[k] + 0.1, c.at), 1e3);
+    const box = h('input', { type: 'number', class: 'w5', 'data-k': 'vb-cut-at', step: 0.05, value: num(c.at, 3), title: 'Where the cut is (m along its axis)', onchange: (e) => { const v = parseNum(e.target.value); if (v === null) { status('The cut is at a number of meters.', 'error'); scheduleRefresh(); return; } setCut({ at: v }); } });
+    out.push(
+      h('select', { 'data-k': 'vb-cut-axis', title: 'The axis the cut is square to (Z: a deck; X: across the hull; Y: down its length)', onchange: (e) => { const ax = e.target.value, kk = { x: 0, y: 1, z: 2 }[ax]; setCut({ axis: ax, at: E.vec.tidy((b.min[kk] + b.max[kk]) / 2, 1e3) }); } }, ['x', 'y', 'z'].map((a) => h('option', { value: a, selected: c.axis === a }, a.toUpperCase()))),
+      // (dragged: the views follow without the bar being made again under the mouse)
+      h('input', { type: 'range', class: 'cut-range', min: lo, max: hi, step: Math.max(0.001, E.vec.tidy((hi - lo) / 400, 1e3)), value: c.at, title: 'Slide the cut', oninput: (e) => { setCut({ at: E.vec.tidy(Number(e.target.value), 1e3) }, { refresh: false }); box.value = num(S.cut.at, 3); }, onchange: () => scheduleRefresh() }),
+      box, h('span', { class: 'muted' }, 'm'),
+      h('button', { title: 'Which side the cut hides', onclick: () => setCut({ flip: !c.flip }) }, `hides ${c.flip ? '−' : '+'}${c.axis.toUpperCase()}`));
+  }
+  out.push(decks.length > 1
+    ? h('select', { 'data-k': 'vb-deck', title: "Deck view: the top view looking down into a deck's rooms, cut above its floor", onchange: (e) => { if (e.target.value !== '') deckView(Number(e.target.value)); } },
+      h('option', { value: '' }, '▤ Deck view…'), decks.map((d, i) => h('option', { value: i, selected: c.on && c.axis === 'z' && !c.flip && Math.abs(c.at - E.proposal.deckCut(d)) < 1e-6 }, `Deck ${num(d.z, 2)} m · ${d.rooms.slice(0, 3).join(', ')}${d.rooms.length > 3 ? '…' : ''}`)))
+    : h('button', { title: decks.length ? `Deck view: looking down into the rooms (${decks[0].rooms.join(', ')}), cut above the floor` : 'Deck view: looking down, cut above the floor', onclick: () => deckView(0) }, '▤ Deck view'));
+  if (rooms) out.push(h('button', { 'aria-pressed': String(S.showRooms), title: "The rooms kept from the proposal, as the game builds them (they can't be edited yet; the export writes them back)", onclick: () => toggle('showRooms') }, 'Rooms'));
+  return out;
 }
 function refreshViewbar() { if (viewport) buildViewbar(); }
 function setSnapStep(v) {
@@ -508,7 +665,7 @@ function setMode(m) {
 let prefsTimer = null;
 function savePrefs() {
   clearTimeout(prefsTimer);
-  prefsTimer = setTimeout(() => store.writePrefs({ tool: S.tool, space: S.space, pivot: S.pivot, snapOn: S.snapOn, snapStep: S.snapStep, angleSnap: S.angleSnap, tol: S.tol, angleTol: S.angleTol, posSpace: S.posSpace, rotateBy: S.rotateBy, layout: S.layout, main: S.main, pixel: S.pixel, showGrid: S.showGrid, showSnaps: S.showSnaps, showAxes: S.showAxes, tab: S.tab }), 300);
+  prefsTimer = setTimeout(() => store.writePrefs({ tool: S.tool, space: S.space, pivot: S.pivot, snapOn: S.snapOn, snapStep: S.snapStep, angleSnap: S.angleSnap, tol: S.tol, angleTol: S.angleTol, posSpace: S.posSpace, rotateBy: S.rotateBy, layout: S.layout, main: S.main, pixel: S.pixel, showGrid: S.showGrid, showSnaps: S.showSnaps, showAxes: S.showAxes, tab: S.tab, showRooms: S.showRooms, cutAxis: S.cut.axis }), 300);
 }
 
 // ───── help ─────
@@ -531,7 +688,9 @@ function help() {
         h('h3', {}, 'Picking'),
         rows([['1', 'Objects'], ['2', 'Faces (to give them a finish)'], ['3', 'Edges of a part (to chamfer them)']]),
         h('h3', {}, 'Views'),
-        rows([['5 6 7 8', 'Perspective, top, front, side'], ['0', 'Four views at once'], ['F', 'Frame the selection'], ['A, Home', 'Frame everything'], ['G', 'Grid on or off'], ['P', "The game's 320×180 pixels"]])),
+        rows([['5 6 7 8', 'Perspective, top, front, side'], ['0', 'Four views at once'], ['F', 'Frame the selection'], ['A, Home', 'Frame everything'], ['G', 'Grid on or off'], ['P', "The game's 320×180 pixels"]]),
+        h('h3', {}, 'Cut and deck view'),
+        rows([['C', 'The cut on or off: everything past a plane hidden (its axis, place and side in the bar)'], ['[ ]', 'Move the cut by the snap increment'], ['▤ Deck view', "The top view looking down into a deck's rooms, cut above its floor"]])),
       h('div', {},
         h('h3', {}, 'Gizmos and moving'),
         rows([
@@ -546,6 +705,9 @@ function help() {
           ['Ctrl+G', 'Group'], ['Ctrl+Shift+G', 'Ungroup'], ['Ctrl+A', 'Select all'], ['Esc', 'Select none (or cancel a drag)'],
           ['Ctrl+S', 'Save now (drafts save themselves as you work)'], ['H, ?', 'This help'],
         ]),
+        h('h3', {}, 'The catalog'),
+        h('p', {}, "▦ Catalog opens any model of Codex's pack or the game's own proposals as a new design (the one open is kept); File → Import from the game takes a proposal's geometry.json and materials.json from disk. Rooms, doors, windows, interactions, actions and wiring are kept as they were and written back by Export for the game."),
+        h('p', {}, "The Catalog's Game assets are every 3D thing the game builds in code (ships, stations, aerostats, vehicles, creatures, objects), each opened as an editable copy. Editing a copy does not change the game."),
         h('h3', {}, 'The frame'),
         h('p', {}, 'Meters. +X is east (a ship\'s fore), +Y north (its port side), +Z up, as in a CAD program; Export for the game turns Y over to the game\'s (+Y starboard). Camera space: X to the view\'s right, Y up it, Z the way it looks.'))),
   ], [{ label: 'Close' }], { wide: true });
@@ -562,7 +724,7 @@ function onKey(e) {
   }
   if (ctrl && (k === 'z' || k === 'Z') && !e.shiftKey) { e.preventDefault(); doUndo(); return; }
   if (ctrl && (k === 'y' || k === 'Y' || ((k === 'z' || k === 'Z') && e.shiftKey))) { e.preventDefault(); doRedo(); return; }
-  if (ctrl && (k === 's' || k === 'S')) { e.preventDefault(); const ok = saveNow(); status(ok ? 'Saved in this browser.' : 'Not kept: this browser is not keeping anything.', ok ? 'ok' : 'error'); return; }
+  if (ctrl && (k === 's' || k === 'S')) { e.preventDefault(); status(...savedSay(saveNow())); return; }
   if (ctrl && (k === 'd' || k === 'D')) { e.preventDefault(); duplicate(); return; }
   if (ctrl && (k === 'g' || k === 'G')) { e.preventDefault(); if (e.shiftKey) ungroup(); else group(); return; }
   if (ctrl && (k === 'a' || k === 'A')) { e.preventDefault(); select(E.design.rootsOf(S.design, { scope: S.scope })); return; }
@@ -576,6 +738,7 @@ function onKey(e) {
     5: () => viewKey('persp'), 6: () => viewKey('top'), 7: () => viewKey('front'), 8: () => viewKey('side'), 0: () => viewKey('quad'),
     f: () => (S.sel.length ? viewport.frameSelection() : viewport.frameAll()), a: () => viewport.frameAll(), Home: () => viewport.frameAll(),
     g: () => toggle('showGrid'), p: () => toggle('pixel'), s: () => { S.snapOn = !S.snapOn; savePrefs(); scheduleRefresh(); status(`Snapping ${S.snapOn ? 'on' : 'off'}.`, 'info'); },
+    c: toggleCut, '[': () => stepCut(-1), ']': () => stepCut(1),
     h: help, '?': help,
     Escape: () => { if (viewport && viewport.cancelDrag()) return; closeMenus(); clearSelection(); },
   };
@@ -625,13 +788,14 @@ function start() {
   buildViewbar();
   tree = mountTree(app, document.getElementById('left'));
   panels = mountPanels(app, document.getElementById('right'));
+  catalog = mountCatalog(app);
   document.addEventListener('keydown', onKey);
-  window.addEventListener('pagehide', () => { if (S.dirty) saveNow(); clearTimeout(libTimer); store.writeLibrary(E.textures.exportLibrary(S.lib)); });
+  window.addEventListener('pagehide', () => { if (S.dirty) saveNow(); saveLibrary(); });
   window.addEventListener('beforeunload', () => { if (S.dirty) saveNow(); });
   refreshAll();
   viewport.frameAll();
   if (!store.persistent) status('This browser is not keeping anything (storage is off): export your design to keep it.', 'error');
-  else status(`${S.design.name} open. Add parts from Build; H for the mouse and keys.`, 'info');
+  else status(`${S.design.name} open. Add parts from Build, or open a model from ▦ Catalog; H for the mouse and keys.`, 'info');
   window.__editor = app; // (for checking the page from a test or the console)
 }
 start();

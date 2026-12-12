@@ -1,7 +1,8 @@
 // Textures: the game's finishes, in exactly its format (proposals/<id>/materials.json, drawn by
 // src/ships/materials.js): { label, tileMeters, palette: { char: '#rrggbb' }, tile: [16 rows of 16 chars] (32 wide
 // with projection 'fit', an instrument face laid once across its face; the game's own files also have 64×32 'fit'
-// faces and 8×8 tiles, which are read and kept as they are), emissive (0..1, it lights itself), alpha (under 1,
+// faces and 8×8 tiles, and Codex's pack one-pixel plain colors with no tileMeters, which are read and kept as they
+// are), emissive (0..1, it lights itself), alpha (under 1,
 // glass) }. A library is { schema, kind: 'texture-library', finishes: { id: finish } }; a design holds its
 // own finishes the same way (design.finishes), so every call here that takes a library takes a design too. Edit a
 // finish's pixels and palette; add, copy, rename and delete finishes; check them; export a library as a file's text
@@ -15,6 +16,8 @@ export const TILE_H = 16;
 export const SIZES = [8, 16, 32, 64];
 /** Characters a palette may use, in the order new colors take them. */
 export const PALETTE_CHARS = '.#+:-o*=%@&xsdatgcwhkmnpruvyzXSDATGCWHKMNPRUVYZ0123456789$!?~^;<>/|_';
+/** A tile may also be a single pixel (a plain color: the pack's finishes have them, the game lays one as it lays any), read and kept. */
+const PLAIN = (f) => Array.isArray(f.tile) && f.tile.length === 1 && typeof f.tile[0] === 'string' && f.tile[0].length === 1;
 // #rrggbb; the game's own files also have #rrggbbaa (a see-through pixel on a combiner glass), read and kept
 const HEX = /^#[0-9a-fA-F]{6}([0-9a-fA-F]{2})?$/;
 const ID = /^[A-Za-z0-9_-]+$/;
@@ -201,17 +204,18 @@ export function validateFinish(f) {
   const p = [];
   if (!f || typeof f !== 'object') return ['not a finish'];
   if (typeof f.label !== 'string' || !f.label) p.push('no label');
-  if (f.tileMeters !== undefined || f.projection !== 'fit') if (!(typeof f.tileMeters === 'number' && f.tileMeters > 0)) p.push('tileMeters must be a number more than zero');
+  // (a plain color needs no tile size: the game takes 1)
+  if (f.tileMeters !== undefined || (f.projection !== 'fit' && !PLAIN(f))) if (!(typeof f.tileMeters === 'number' && f.tileMeters > 0)) p.push('tileMeters must be a number more than zero');
   if (!f.palette || typeof f.palette !== 'object' || !Object.keys(f.palette).length) p.push('no palette');
   else for (const [k, v] of Object.entries(f.palette)) {
     if (k.length !== 1) p.push(`palette key "${k}" is not one character`);
     if (typeof v !== 'string' || !HEX.test(v)) p.push(`palette color ${k} is not #rrggbb (or #rrggbbaa)`);
   }
   if (f.projection !== undefined && f.projection !== 'fit') p.push("projection is 'fit' or absent");
-  if (!Array.isArray(f.tile) || !SIZES.includes(f.tile.length)) p.push(`tile must be ${SIZES.join(', ')} rows (16 as a rule)`);
+  if (!Array.isArray(f.tile) || !(SIZES.includes(f.tile.length) || PLAIN(f))) p.push(`tile must be ${SIZES.join(', ')} rows (16 as a rule), or one pixel`);
   else {
     const w = typeof f.tile[0] === 'string' ? f.tile[0].length : 0;
-    if (!SIZES.includes(w) || f.tile.some((r) => typeof r !== 'string' || r.length !== w)) p.push(`each row must be the same length, ${SIZES.join(', ')} characters (16 as a rule, 32 for a 'fit' face)`);
+    if (!(SIZES.includes(w) || PLAIN(f)) || f.tile.some((r) => typeof r !== 'string' || r.length !== w)) p.push(`each row must be the same length, ${SIZES.join(', ')} characters (16 as a rule, 32 for a 'fit' face)`);
     const bad = new Set();
     for (const r of f.tile) if (typeof r === 'string') for (const c of r) if (f.palette && !(c in f.palette)) bad.add(c);
     if (bad.size) p.push(`pixels of colors not in the palette: ${[...bad].join(' ')}`);
@@ -241,17 +245,24 @@ export function exportLibrary(lib, ids = null) {
 /**
  * Finishes merged in: each new one added; one the same as a finish already there skipped; one under a taken name but
  * different added under the next free name; an unsound one left out with its problems. { added, renamed: { from: to },
- * skipped, rejected: [{ id, problems }] }.
+ * skipped, rejected: [{ id, problems }] }. With `variants` (finishes from many files, the same name meaning different
+ * finishes in some), one the same as one an earlier merge kept under a new name is skipped too (renamed says where it is).
  */
-export function mergeFinishes(lib, finishes) {
+export function mergeFinishes(lib, finishes, { variants = false } = {}) {
   const added = [], renamed = {}, skipped = [], rejected = [];
   for (const [id, f] of Object.entries(finishes || {})) {
     const problems = validateFinish(f).filter((p) => !p.startsWith("fields the game doesn't read"));
     if (problems.length) { rejected.push({ id, problems }); continue; }
     const clean = { ...copy(f) };
     for (const k of Object.keys(clean)) if (!['label', 'tileMeters', 'palette', 'tile', 'projection', 'emissive', 'alpha'].includes(k)) delete clean[k];
-    const have = lib.finishes[id];
-    if (have && JSON.stringify(have) === JSON.stringify(clean)) { skipped.push(id); continue; }
+    const have = lib.finishes[id], text = JSON.stringify(clean);
+    if (have && JSON.stringify(have) === text) { skipped.push(id); continue; }
+    // with `variants`, one the same as a finish already kept under a new name for it (id_2, id_3 …) isn't doubled either
+    if (variants && have) {
+      const base = String(id).replace(/[^A-Za-z0-9_-]+/g, '_') || 'finish';
+      const twin = Object.keys(lib.finishes).find((k) => k.startsWith(base + '_') && /^\d+$/.test(k.slice(base.length + 1)) && JSON.stringify(lib.finishes[k]) === text);
+      if (twin) { skipped.push(id); renamed[id] = twin; continue; }
+    }
     const key = have || !ID.test(id) ? freeId(lib, id) : id;
     lib.finishes[key] = clean;
     if (key !== id) renamed[id] = key;

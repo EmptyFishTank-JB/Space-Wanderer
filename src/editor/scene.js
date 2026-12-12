@@ -2,18 +2,19 @@
 // (a prefab inside a prefab too), each part's faces in the scope's frame, a ray's first face and nearest edge, and
 // the bounds and center of a selection. Pure: no DOM.
 import { m4Mul, m4Det, m4Identity, m4Point, norm, tidy } from './vec.js';
-import { objectsOf, worldMatrix, descendantsOf, getObject } from './design.js';
+import { objectsOf, worldMatrix, localMatrix, descendantsOf, getObject } from './design.js';
 import { faceNormal, rayFace, raySegment, meshEdges } from './mesh.js';
 
 /**
  * Every part (an object with a mesh) the scope shows: [{ path, object, id, scope, name, matrix, mesh, solid, mass,
- * mirrored }]. `object` is the scope's own object that's picked for it (the part itself, or the instance it is in);
- * `path` names it through the instances ('o7/o3'); `matrix` places it in the scope's frame.
+ * mirrored, self }]. `object` is the scope's own object that's picked for it (the part itself, or the instance it is
+ * in); `path` names it through the instances ('o7/o3'); `matrix` places it in the scope's frame; `self` is the part's
+ * own object.
  */
 export function parts(design, opts = {}) {
   return walkAll(design, opts).filter((e) => e.obj.mesh).map((e) => ({
     path: e.path, object: e.pick, id: e.obj.id, scope: e.scope, name: e.obj.name, matrix: e.matrix, mesh: e.obj.mesh,
-    solid: e.obj.solid, mass: e.obj.mass, mirrored: e.mirrored,
+    solid: e.obj.solid, mass: e.obj.mass, mirrored: e.mirrored, self: e.obj,
   }));
 }
 /**
@@ -28,9 +29,17 @@ function walkAll(design, { scope = null, posed = false } = {}) {
   walk(design, scope, m4Identity(), '', null, out, posed, new Set(scope ? [scope] : []));
   return out;
 }
+/** An object's matrix in its scope's frame, as worldMatrix makes it, its parents found by id (a design of thousands of parts stays quick). */
+function chainMatrix(o, byId, posed) {
+  let m = localMatrix(o, { posed });
+  const seen = new Set([o.id]);
+  for (let p = o.parent ? byId.get(o.parent) : null; p && !seen.has(p.id); p = p.parent ? byId.get(p.parent) : null) { seen.add(p.id); m = m4Mul(localMatrix(p, { posed }), m); }
+  return m;
+}
 function walk(design, scope, base, prefix, owner, out, posed, open) {
-  for (const o of objectsOf(design, scope)) {
-    const m = m4Mul(base, worldMatrix(design, o.id, { scope, posed })), path = prefix + o.id, pick = owner ?? o.id;
+  const objs = objectsOf(design, scope), byId = new Map(objs.map((o) => [o.id, o]));
+  for (const o of objs) {
+    const m = m4Mul(base, chainMatrix(o, byId, posed)), path = prefix + o.id, pick = owner ?? o.id;
     out.push({ path, pick, obj: o, scope, matrix: m, mirrored: m4Det(m) < 0 });
     if (o.prefab && !open.has(o.prefab) && open.size < 32 && design.prefabs.some((p) => p.id === o.prefab)) {
       open.add(o.prefab);
