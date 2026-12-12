@@ -699,5 +699,102 @@ $b('goBubbles').onclick = () => runBubbles();
 window.parityBubbles = { lost: lostBubbles, run: runBubbles, pair: pairB, time: timeCase, cases: CASES.map((c) => c[0]), decide: () => gpuDecide('gpu', location.search), stats: () => ({ ...bubbleStats }) };
 window.parityBubblesReady = true;
 </script>
+
+  <!-- ───────── the galaxy map's geometry (stage 2 of the map's GPU port): the grid, stems, footings, stars, route, lanes, constellations and arrows ───────── -->
+  <h1 id="geo-h">The galaxy map's geometry on the graphics card, against the processor</h1>
+  <p>The whole map through the game's own drawGalaxy (src/flight/panels.js), twice: the 2D canvas as ever, and with the grid, stems,
+  footings, stars, lanes, route, constellations and arrows drawn by the card (src/render/gpu/mapgeo-*.js), the same stars and the
+  same camera, the bubbles off (their own parity is the section above). Compared on the canvas the map draws into. Run headless
+  by <code>node tools/galmap-gpu-geometry.mjs</code>.</p>
+  <button id="goGeo">Run the geometry</button> <span id="gstatus">ready</span>
+  <table id="gtable"></table>
+  <div id="gshots"></div>
+<script type="module">
+import { galmapShooter } from './galmap-shot.js';
+import { GEO_SHOTS } from './galmap-cases.js';
+import { geoStats } from '../src/flight/panels.js';
+import { geoGl } from '../src/render/gpu/mapgl.js';
+import { gpuDecide } from '../src/render/gpu/context.js';
+import { STAR_BUDGET_GPU } from '../src/flight/panels.js';
+
+const $g = (id) => document.getElementById(id);
+const GW = 320, GH = 180;
+const mk = () => Object.assign(document.createElement('canvas'), { width: GW, height: GH });
+const cvA = mk(), cvB = mk(), ctxA = cvA.getContext('2d', { willReadFrequently: true }), ctxB = cvB.getContext('2d', { willReadFrequently: true });
+const shootA = galmapShooter(ctxA), shootB = galmapShooter(ctxB);
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+const fx = (x, d = 2) => (x == null ? '-' : x.toFixed(d));
+/** The two pictures of a case: the processor's, and the card's (bubbles off, same budget). */
+function draw(name, extra = {}) {
+  const c = GEO_SHOTS.find((x) => x.name === name), o = { ...c.o, bubbles: false, gpu: undefined, ...extra };
+  const a = shootA({ ...o, geo: false }), b = shootB({ ...o, geo: true });
+  return { a, b, A: ctxA.getImageData(0, 0, GW, GH).data, B: ctxB.getImageData(0, 0, GW, GH).data };
+}
+/** How the two compare, over the whole picture (the backdrop included) and over the pixels either one lit above the backdrop. */
+function compare(A, B) {
+  const n = GW * GH;
+  let eq = 0, o2 = 0, o8 = 0, o24 = 0, max = 0, lit = 0, sumA = 0, sumB = 0, sumDiff = 0, xor = 0;
+  const bg = [A[0], A[1], A[2]]; // (the corner: the backdrop, nothing drawn there)
+  for (let k = 0; k < n; k++) {
+    const o = k * 4, d = Math.max(Math.abs(A[o] - B[o]), Math.abs(A[o + 1] - B[o + 1]), Math.abs(A[o + 2] - B[o + 2]));
+    const la = Math.max(Math.abs(A[o] - bg[0]), Math.abs(A[o + 1] - bg[1]), Math.abs(A[o + 2] - bg[2])), lb = Math.max(Math.abs(B[o] - bg[0]), Math.abs(B[o + 1] - bg[1]), Math.abs(B[o + 2] - bg[2]));
+    if (d === 0) eq++; if (d <= 2) o2++; if (d <= 8) o8++; if (d <= 24) o24++; if (d > max) max = d;
+    if (la > 4 || lb > 4) { lit++; sumA += la; sumB += lb; sumDiff += Math.abs(la - lb); }
+    if ((la > 12) !== (lb > 12)) xor++;
+  }
+  const pct = (v) => (100 * v) / n;
+  return { same: pct(eq), within2: pct(o2), within8: pct(o8), within24: pct(o24), max, litPct: pct(lit), energyRatio: sumA ? sumB / sumA : 1, litMatch: lit ? 100 * (1 - sumDiff / Math.max(1, sumA + sumB) * 2) : 100, xor, xorPct: pct(xor) };
+}
+function runCase(name) {
+  const r = draw(name);
+  return { name, stars: r.a.stars, drawnStars: r.a.drawnStars, gpuUsed: r.b.geo.gpu && !r.a.geo.gpu, passes: r.b.geo.passes, instances: r.b.geo.instances, replayed: r.b.geo.replayed, cmp: compare(r.A, r.B) };
+}
+function showG(rows) {
+  const head = ['case', 'stars', 'on card', 'passes', 'instances', 'same %', '<=2 %', '<=8 %', '<=24 %', 'max', 'lit %', 'lit match %', 'energy gpu/cpu', 'cover xor px'];
+  $g('gtable').innerHTML = `<tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>` + rows.map((r) => `<tr>${[r.name, `${r.drawnStars}/${r.stars}`, r.gpuUsed ? 'yes' : '<b class="bad">no</b>', r.passes, r.instances, fx(r.cmp.same), fx(r.cmp.within2), fx(r.cmp.within8), fx(r.cmp.within24), r.cmp.max, fx(r.cmp.litPct), fx(r.cmp.litMatch), fx(r.cmp.energyRatio, 3), r.cmp.xor].map((v) => `<td>${v}</td>`).join('')}</tr>`).join('');
+}
+function runGeo(only = null) {
+  const rows = [];
+  for (const c of GEO_SHOTS) { if (only && !only.includes(c.name)) continue; $g('gstatus').textContent = c.name; rows.push(runCase(c.name)); showG(rows); }
+  $g('gstatus').textContent = 'done';
+  return rows;
+}
+/** The two pictures of a case side by side on the page (x2, pixelated). */
+function pairG(name) {
+  const r = draw(name), div = document.createElement('div');
+  div.className = 'pair';
+  for (const [data, label] of [[r.A, 'processor'], [r.B, 'card']]) { const c = mk(); c.getContext('2d').putImageData(new ImageData(new Uint8ClampedArray(data), GW, GH), 0, 0); c.style.width = `${GW * 2}px`; c.style.imageRendering = 'pixelated'; const fig = document.createElement('figure'); fig.append(c); const cap = document.createElement('figcaption'); cap.textContent = `${name} ${label}`; fig.append(cap); div.append(fig); }
+  $g('gshots').append(div);
+}
+/**
+ * Timing (ms, median of reps) of one frame of the whole map on the processor against the card's geometry, the bubbles off:
+ * drawGalaxy's own time (the projections and recording stay the processor's; the card takes the strokes and pixels), the 2D
+ * canvas read back after each so its queued work is counted, and the card waited for (finish). budget: the star budget.
+ */
+function timeGeo(name, budget, reps = 9) {
+  const c = GEO_SHOTS.find((x) => x.name === name), base = { ...c.o, bubbles: false, gpu: undefined, frames: 1, budget };
+  const one = (geo) => { const t = []; let last = null; for (let i = 0; i < reps + 2; i++) { last = shootA({ ...base, geo, finish: geo }); if (i >= 2) t.push(last.ms); } return { ms: med(t), r: last }; };
+  const cpu = one(false), gpu = one(true);
+  return { name, budget, stars: cpu.r.stars, drawnStars: cpu.r.drawnStars, cpuMs: cpu.ms, gpuMs: gpu.ms, gpuDrawnStars: gpu.r.drawnStars, passes: gpu.r.geo.passes, instances: gpu.r.geo.instances, cardMs: gpu.r.geo.ms, onCard: gpu.r.geo.gpu };
+}
+/** The card's geometry lost between frames: that frame the processor's (the same picture), the card again once restored. */
+async function lostGeo() {
+  const c = GEO_SHOTS.find((x) => x.name === 'route-lanes'), o = { ...c.o, bubbles: false, gpu: undefined, frames: 1 }, ext = geoGl().gl.getExtension('WEBGL_lose_context');
+  const used = () => { const r = shootB({ ...o, geo: true }); return { gpu: r.geo.gpu, replayed: r.geo.replayed }; };
+  const ref = (shootA({ ...o, geo: false }), ctxA.getImageData(0, 0, GW, GH).data);
+  const before = used();
+  ext.loseContext();
+  const during = used(), duringPic = ctxB.getImageData(0, 0, GW, GH).data; // (the event not yet in: the card's context is lost: the frame's passes the processor's, replayed)
+  await new Promise((ok) => setTimeout(ok, 150));
+  const lost = used();
+  ext.restoreContext();
+  await new Promise((ok) => setTimeout(ok, 400));
+  const after = used(), again = used();
+  return { before, during, lost, after, again, duringVsProcessor: compare(ref, duringPic) };
+}
+$g('goGeo').onclick = () => runGeo();
+window.parityGeo = { run: runGeo, pair: pairG, time: timeGeo, lost: lostGeo, cases: GEO_SHOTS.map((c) => c.name), decide: () => gpuDecide('gpu', location.search), budgetGpu: STAR_BUDGET_GPU, stats: () => ({ ...geoStats }) };
+window.parityGeoReady = true;
+</script>
 </body>
 </html>

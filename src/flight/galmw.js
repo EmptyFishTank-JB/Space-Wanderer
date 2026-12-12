@@ -99,13 +99,19 @@ export function gridLabel(dist) {
  * always), ringed if settled, on its stem with its footprint at 25 ly and closer. Leaves each star's place on the screen
  * in s.at (and where its stem meets the grid in s.foot, at any zoom), for picking and the sight.
  */
-export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
+export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0, gx = null) {
   if (!LAYER) LAYER = mapLayer();
   const R = LAYER.begin(gal.mw.view, gal.mw.macro);
   const fine = []; // (the stems and footings, fine strokes of the screen's own, under the stars the raster adds on top)
-  drawMwStars(R, gal, ui, jumpTo, proj, z0, fine);
-  for (const draw of fine) draw(ctx);
+  // gx: the frame the card draws the geometry in (render/gpu/mapgeo-gl.js), or null: the stems and footings are recorded
+  // for it in one pass, the stars' pixels and the lanes in another (added to the picture, as the raster's are), and the
+  // galaxy's own picture is still the processor's, laid between them as before (adding is the same in any order)
+  drawMwStars(gx ? { gpu: gx.add, x0: R.x0, y0: R.y0, w: R.w, h: R.h } : R, gal, ui, jumpTo, proj, z0, fine);
+  const G = gx ? gx.rec : ctx;
+  for (const draw of fine) draw(G);
+  if (gx) gx.flush(ctx, gx.rec);
   LAYER.end(ctx);
+  if (gx) gx.flush(ctx, gx.add);
 }
 /**
  * The lanes and the stars, added into the picture's raster R (galmacro.js mapLayer): in the standard view each star a

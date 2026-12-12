@@ -7,13 +7,19 @@
 //   { pick: [x, y, z] }                                  the star the map has picked (its pop, name and sight)
 //   { here: [x, y, z] }                                  where you are (only for the real stars' budget)
 //   { gpu: true | false, cap: n, step: 1..3 }            the card's bubbles (render/gpu/bubbles-gl.js) or the processor's; at most cap bubbles; the processor's ray step
+//   { geo: true | false }                                the card's geometry (render/gpu/mapgeo-gl.js: grid, stems, stars, lines, arrows) or the processor's; gpu alone sets both
+//   { bubbles: false }                                   no faction bubbles (the geometry alone, for its own parity)
+//   { budget: n }                                        the most stars (the map's own 3,000 by default; the card's STAR_BUDGET_GPU is what the game gives it)
+//   { realistic: true, vert: true, show: {...} }         the realistic view, the vertical movement mode's arrows, the DISPLAY switches
+//   { route: { done, fueled, unfueled }, lanes: n }      a plotted route over the nearest stars (the first done, the next fueled, the rest not), and jump lanes among the n nearest
+//   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { inhabited } from '../src/space/ports.js';
 import { systemProfile } from '../src/space/atlas.js';
 import { systemName } from '../src/space/galaxy.js';
-import { starField, mapView, microTier, starAlpha, stemAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, BUDGET, STEM_RADIUS_DEFAULT } from '../src/flight/galview.js';
-import { drawGalaxy, bubbleStats } from '../src/flight/panels.js';
+import { starField, mapView, microTier, starAlpha, stemAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT } from '../src/flight/galview.js';
+import { drawGalaxy, bubbleStats, geoStats } from '../src/flight/panels.js';
 import { hex } from '../src/render/gfx.js';
 import { live as gfxLive } from '../src/render/graphics.js';
 
@@ -33,20 +39,34 @@ export const galmapShooter = (ctx) => (o) => {
   if (o.synthetic) {
     o.synthetic.forEach((s, i) => stars.push({ id: `syn:${i}`, pos: s.pos, cls: 'G', color: [255, 232, 158], d: 10, fuel: 0.1, reach: true, inhabited: true, faction: s.faction, pop: popFor(s.r), station: false, name: null, lines: null, raw: {}, vis: 1, hidden: false, filtered: false, exempt: false }));
   } else {
-    const key = `${o.focus}|${o.dist}|${o.yaw}|${o.pitch}`;
+    const key = `${o.focus}|${o.dist}|${o.yaw}|${o.pitch}|${o.budget}`;
     if (!field || key !== fieldKey) { field = starField(seed, space); fieldKey = key; } // (a new field for each view: none left over from another, fading out)
-    for (let i = 0; i < 400; i++) { field.update(v, tier, { budget: BUDGET, genMs: 50 }); if (field.complete) break; }
+    for (let i = 0; i < 400; i++) { field.update(v, tier, { budget: o.budget || STAR_BUDGET_CPU, genMs: 50 }); if (field.complete) break; }
     for (const { st, w } of field.drawn(0)) { const r = recOf(st, o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
   }
   for (const s of stars) { s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0; if (!s.name && s.labelA > 0.01 && !o.synthetic) s.name = systemName(seed, s.id); }
   let sel = -1;
   if (o.pick) sel = stars.findIndex((s) => Math.hypot(...s.pos.map((x, i) => x - o.pick[i])) < 0.05);
-  const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: false, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route: null, lanes: null, preview: null, marks: [], realistic: false, t: o.t ?? 2, bubbles: true, names: true, show: {}, marker: 'foot', stemR: STEM_RADIUS_DEFAULT,
-    mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, STEM_RADIUS_DEFAULT), stemR: STEM_RADIUS_DEFAULT, marker: 'foot', laneA: 0, marks: landmarks([]), loading: false } };
-  const ui = { cam, sel };
+  // a route over the nearest stars (the first o.route.done jumps behind you, the next o.route.fueled solid, the rest past the fuel), and jump lanes among the nearest
+  const byD = stars.slice().sort((a, b) => a.d - b.d);
+  let route = null, lanes = null;
+  if (o.route) {
+    const n = (o.route.done || 0) + (o.route.fueled || 0) + (o.route.unfueled || 0), chain = [], left = byD.slice(0, 80);
+    let at = o.focus;
+    while (chain.length < n && left.length) { let b = 0; for (let i = 1; i < left.length; i++) if (Math.hypot(...left[i].pos.map((x, k) => x - at[k])) < Math.hypot(...left[b].pos.map((x, k) => x - at[k]))) b = i; const [st] = left.splice(b, 1); chain.push(st); at = st.pos; }
+    route = { mode: 'economical', name: 'Route', jumps: chain.length, left: chain.length - (o.route.done || 0), ly: 40, runsOutAt: o.route.unfueled ? 3 : -1, from: { pos: o.focus },
+      stops: chain.map((st, i) => ({ id: st.id, pos: st.pos, done: i < (o.route.done || 0), fueled: i < (o.route.done || 0) + (o.route.fueled || 0), scoop: i % 2 === 0 })) };
+  }
+  if (o.lanes) { const near = byD.slice(0, o.lanes); lanes = []; for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (Math.hypot(...near[i].pos.map((x, k) => x - near[j].pos[k])) < 9) lanes.push([near[i], near[j]]); }
+  const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', stemR: STEM_RADIUS_DEFAULT,
+    mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, STEM_RADIUS_DEFAULT), stemR: STEM_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
+  const ui = { cam, sel, vert: !!o.vert };
   bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };
-  for (let i = 0; i < 3; i++) { ctx.clearRect(0, 0, 320, 180); drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
-  return { stars: stars.length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats } };
+  geoStats.forceGpu = o.geo != null ? !!o.geo : o.gpu == null ? null : !!o.gpu; geoStats.finish = !!o.finish; // (the card's geometry or the processor's; gpu alone sets both)
+  const frames = o.frames || 3;
+  let ms = 0; // (drawGalaxy's own time, the frames summed: the stars' records, the field's choosing, are the pilot's, not counted)
+  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(); drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) ctx.getImageData(0, 0, 1, 1); ms += performance.now() - t0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
+  return { ms: ms / frames, stars: stars.length, drawnStars: stars.filter((s) => s.at).length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats }, geo: { ...geoStats } };
 };

@@ -12,7 +12,10 @@ export const FOCUS_R = 75000;
 /** The map's focal length (UI units), as the old map has it. */
 export const FOC = 184;
 /** The most of the galaxy's own stars shown at once (Sol, the pick, the jump and the route's stops come on top). */
-export const BUDGET = 3000;
+export const STAR_BUDGET_CPU = 3000;
+export let BUDGET = STAR_BUDGET_CPU;
+/** The most stars the map's drawing is given: 3,000 where the processor draws it, more where the card does (the map's drawing sets it, panels.js; the map reads it as it goes: a live binding). */
+export const setStarBudget = (n) => { BUDGET = n; };
 /** The camera a Milky Way map opens with: looking toward the core (+x), tipped down over the plane. */
 export const DEFAULT_YAW = -Math.PI / 2, DEFAULT_PITCH = 0.55;
 
@@ -708,6 +711,7 @@ export function stemPieces(q, foot, fadePx = 8) {
 const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${Math.max(0, Math.min(1, a))})`;
 /** A stem drawn fine, as the grid's lines are (a stroke of w UI pixels, under a pixel), fading out before the star. */
 export function strokeStem(ctx, q, foot, c, a, w = 0.5, fadePx = 8) {
+  if (ctx.gpu && ctx.gpu.isGeoRec) return ctx.gpu.stem(q, foot, c, a, w, fadePx); // (the card's recorder: the same pieces, drawn there)
   ctx.save(); ctx.lineWidth = w;
   for (const [x0, y0, x1, y1, k] of stemPieces(q, foot, fadePx)) { ctx.strokeStyle = rgba(c, a * k); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
   ctx.restore();
@@ -718,6 +722,7 @@ export function strokeStem(ctx, q, foot, c, a, w = 0.5, fadePx = 8) {
  * ey: [dx, dy] } the footing's center and where its two axes' unit steps land on the screen.
  */
 export function drawFooting(ctx, f, mults, c, a, { n = 24, dot = 0.5, fill = 0.2 } = {}) {
+  if (ctx.gpu && ctx.gpu.isGeoRec && n === 24 && dot === 0.5) return ctx.gpu.footing(f, mults, c, a, { dot, fill });
   const at = (m, i) => { const an = (i / n) * Math.PI * 2, co = Math.cos(an) * m, si = Math.sin(an) * m; return [f.x + f.ex[0] * co + f.ey[0] * si, f.y + f.ex[1] * co + f.ey[1] * si]; };
   ctx.save();
   const big = Math.max(...mults);
