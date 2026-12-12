@@ -20,12 +20,13 @@ import { hash, strHash } from '../render/gfx.js';
 export const RS_ISCO = 3; // (innermost stable orbit, in Schwarzschild radii)
 export const B_CRIT = (3 * Math.sqrt(3)) / 2; // (the shadow's impact parameter, 2.598 rs)
 /**
- * The disk's look, a named style: 'soft' (the first: thick, hazy, warm) or 'sharp' (a thin slab, banded and streaked with
- * real gaps between the lanes, a crisp inner edge and photon ring, vivid colors). The in-flight default is this one
- * constant; a stage may set its own (star.diskStyle: the menu's scene 17 is 'sharp').
+ * The disk's look, a named style: 'soft' (the first: thick, hazy, warm) or 'gap' (the same haze and warmth, the gas's
+ * inner edge out past the innermost stable orbit so a dark gap lies between the shadow's rim and the first lensed light:
+ * see gasParams). The in-flight default is this one constant; a stage may set its own (star.diskStyle: the menu's
+ * scene 17 is 'gap').
  */
 export const DISK_STYLE = 'soft';
-export const STYLES = ['soft', 'sharp'];
+export const STYLES = ['soft', 'gap'];
 /** The quiet hole's activity (Sagittarius A*): a dim thick ring, as the Event Horizon Telescope shows it. */
 export const QUIET = 0.06;
 
@@ -133,7 +134,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Black-body-ish color (0..1 channels, brightest = 1) by temperature, K: a table from 1500 to 20000 K, in log steps. */
-const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), LUT_S = new Float32Array(LUT_N * 3), T_LO = 1500, T_HI = 20000;
+const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), T_LO = 1500, T_HI = 20000;
 (function buildLut() {
   for (let i = 0; i < LUT_N; i++) {
     const T = T_LO * (T_HI / T_LO) ** (i / (LUT_N - 1)), t = T / 100;
@@ -144,8 +145,6 @@ const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), LUT_S = new Float32Array(L
     r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
     const m = Math.max(r, g, b, 1);
     LUT[i * 3] = r / m; LUT[i * 3 + 1] = g / m; LUT[i * 3 + 2] = b / m;
-    // (the sharp style's: the same hues, the weaker channels pulled down so the color stays vivid and does not wash to cream)
-    LUT_S[i * 3] = (r / m) ** 2.4; LUT_S[i * 3 + 1] = (g / m) ** 2.4; LUT_S[i * 3 + 2] = (b / m) ** 2.4;
   }
 })();
 
@@ -190,23 +189,22 @@ export function gasParams(a, style = 'soft') {
     expo: 2.2, // (the renderer's exposure on the gas's light)
     edge: 0.55, // (how far in rs the gas's inner edge fades in)
     outer: 0.55, // (where the outer fade starts, as a fraction of rOut)
-    flat: false, // (a flat-topped, crisp-edged slab rather than a Gaussian)
-    sat: false, // (the vivid colors)
-    bandD: 0, bandK: 0, // (the lanes: their depth and their tightness in log radius)
+    rIn: RS_ISCO, // (the gas's inner edge, rs: the innermost stable orbit)
     gapC: 0.12, // (how much gas the gaps between clumps still hold)
-    punch: 0, // (how hard the streaks' contrast is pushed)
   };
-  if (style === 'sharp') {
-    // thinner and opaque (so a thin slab still reads as a solid band), crisp rims, bright lanes with dark gaps, vivid hues
-    P.kh *= 0.4; P.kappa *= 1.8; P.gain *= 1.35; P.rOut *= 0.9; P.ring = 0.6 + 1.0 * a; P.ringW = 0.016; P.expo = 1.05; P.edge = 0.12; P.outer = 0.8;
-    P.flat = true; P.sat = true; P.bandD = 0.9; P.bandK = 15; P.gapC = 0.0; P.punch = 1;
+  if (style === 'gap') {
+    // The hole's own look kept (the haze, the warm color, the streaks), the inner edge moved out: a truncated disk (the
+    // hot, thin flow inside it is dark here), so the near side and the far side arched over the shadow begin well off the
+    // shadow's rim and a dark gap lies between the shadow (with its thin photon ring) and the first lensed light. Past the
+    // innermost stable orbit, as a hot flow's disk may be truncated; the edge fades in softly so it stays hazy, not cut.
+    P.rIn = 9; P.edge = 3.2; P.kh *= 0.8; P.gain *= 3.0; P.rOut += 3;
   }
   return P;
 }
 export const halfHeight = (a, R, style = 'soft') => halfH(gasParams(a, style), R);
 const halfH = (P, R) => P.kh * R * (0.014 + 0.003 * R);
 /** How far on the picture the gas can reach from the hole's middle, in rs (b). */
-export const reachB = (a) => gasParams(a).rOut * 1.1 + 1.5;
+export const reachB = (a, style = 'soft') => gasParams(a, style).rOut * 1.1 + 1.5;
 
 /**
  * The view for a frame: the gas (holeGas), the direction to the eye c (a unit vector from the hole) and the picture's
@@ -238,7 +236,7 @@ function radial(a, P) {
   RADK = key;
   const f = new Float32Array(RAD_N * 6);
   for (let i = 0; i < RAD_N; i++) {
-    const R = RS_ISCO + i * RAD_STEP, beta = Math.sqrt(0.5 / Math.max(0.8, R - 1));
+    const R = P.rIn + i * RAD_STEP, beta = Math.sqrt(0.5 / Math.max(0.8, R - 1));
     f[i * 6] = SWIRL * Math.pow(R, -1.5); f[i * 6 + 1] = beta; f[i * 6 + 2] = 1 / Math.sqrt(1 - beta * beta);
     f[i * 6 + 3] = P.gain * Math.pow(RS_ISCO / R, 2.1) * 3.4; f[i * 6 + 4] = Math.log((P.T0 * Math.pow(RS_ISCO / R, 0.75)) / T_LO); f[i * 6 + 5] = RS_ISCO / R;
   }
@@ -254,7 +252,7 @@ export function traceRay(V, b, ux, uy, out) {
   const [ib, fb] = bRow(b, T), rowA = ib * NPHI, rowB = rowA + NPHI, fa = 1 - fb;
   const en = ux * V.nx + uy * V.ny, E1 = ux * V.x1 + uy * V.y1, E2 = ux * V.x2 + uy * V.y2, cn = V.cn, c1 = V.c1, c2 = V.c2;
   const falls = b < B_CRIT * 0.995 ? 0 : 1; // (inside the shadow the ray ends in the horizon whatever is in front)
-  const lut = P.sat ? LUT_S : LUT, sw = V.sw, rIn = RS_ISCO, rOut = P.rOut, kap = P.kappa, tA = V.tA, tB = V.tB, wA = V.wA, RD = V.RD, LT = Math.log(T_HI / T_LO), HLN = Math.log(T_LO);
+  const lut = LUT, sw = V.sw, rIn = P.rIn, rOut = P.rOut, kap = P.kappa, tA = V.tA, tB = V.tB, wA = V.wA, RD = V.RD, LT = Math.log(T_HI / T_LO), HLN = Math.log(T_LO);
   const uLo = 1 / (rOut * 1.25), uAtJ = (k) => U[rowA + k] * fa + U[rowB + k] * fb;
   // where along the path the ray can be in the gas: round each crossing of the disk's plane (the angles p0 + kπ) the
   // stretch in which it is within the slab's thickness of the plane; a ray running nearly in the plane has the whole path
@@ -305,7 +303,7 @@ export function traceRay(V, b, ux, uy, out) {
       const dsr = Math.sqrt(rp * rp + r * r), dza = (dz < 0 ? -dz : dz);
       step = Math.max(1, Math.min(14, Math.round(Math.min((0.55 * hh) / (dza + 0.05 * dsr), (0.2 * R0) / dsr) / DPHI)));
       const R = R0 > rIn ? R0 : rIn, ds = dsr * DPHI * step;
-      const zz = z / hh, zq = zz * zz, dens = Math.exp(-0.5 * (P.flat ? zq * zq : zq)) * sstep(rIn - 0.2, rIn + P.edge, R) * (1 - sstep(rOut * P.outer, rOut, R));
+      const zz = z / hh, zq = zz * zz, dens = Math.exp(-0.5 * zq) * sstep(rIn - 0.2, rIn + P.edge, R) * (1 - sstep(rOut * P.outer, rOut, R));
       if (dens > 0.004) {
         const Pa = r * pa, Pb = r * pb;
         // the gas's speed (Keplerian, a static observer's: β = √(1/2(r−1))), its direction n × P, against the light's way out
@@ -318,12 +316,7 @@ export function traceRay(V, b, ux, uy, out) {
         let pv = 0;
         if (wA > 0.03) pv += wA * pattern(ang - om * tA, R);
         if (wA < 0.97) pv += (1 - wA) * pattern(ang - om * tB + 1.7, R);
-        let clump;
-        if (P.punch) {
-          // lanes (concentric, bent by the streaks) and streaks with real gaps between them
-          const lane = sstep(0.3, 0.6, 0.5 + 0.5 * Math.sin(Math.log(R) * P.bandK + pv * 3.1)), x = sstep(0.25, 0.8, pv * 1.9 - 0.15);
-          clump = P.gapC + 3.0 * (1 - P.bandD + P.bandD * lane) * (0.15 + 0.85 * x);
-        } else { const x = Math.max(0, pv * 2.4 - 0.7); clump = P.gapC + 2.6 * x * Math.sqrt(x); }
+        const x = Math.max(0, pv * 2.4 - 0.7), clump = P.gapC + 2.6 * x * Math.sqrt(x);
         const dtau = kap * dens * ds * (0.4 + 0.6 * clump) * (0.3 + 0.7 * RD[ri + 5]), e = Math.exp(-dtau);
         let li = Math.round(((RD[ri + 4] + lg + 0.35 * (pv - 0.5)) / LT) * (LUT_N - 1)); li = (li < 0 ? 0 : li > LUT_N - 1 ? LUT_N - 1 : li) * 3;
         const a = trem * (1 - e) * RD[ri + 3] * clump * Math.exp(3.2 * lg);

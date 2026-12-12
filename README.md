@@ -199,10 +199,14 @@ round a two-minute loop:
     flight Sagittarius A\* is a quiet hole with only a faint ring; here it is fed, as scene 6's was painted.) The disk
     is traced on a finer grid than the flight's, about 25 ms a frame in a desktop browser, the 3D drawn ten times a second.
 
-17. **Sagittarius A\* (true disk, sharp)**: scene 16's shot exactly, with the disk's `sharp` style (see *Black holes*
-    below): thin, with crisp bright lanes and dark gaps like scene 6's painted disk, a sharp inner edge and photon
-    ring, vivid color; still traced through the bent light, so the near side, the far side arched over and under the
-    shadow and the edge-on band are true. Scenes 6 and 16 are unchanged.
+17. **Sagittarius A\* (true disk, v3)**: scene 16's shot exactly, with the disk's `gap` style (see *Black holes* below):
+    scene 16's haze and warmth, with the gas's inner edge moved out so a dark gap lies between the black shadow (and its
+    thin photon ring, at its true place hugging the rim) and the first line of bent light, as in scene 6's painted
+    disk: scene 6's arc stands 2.45 shadow radii from the middle (a gap of 1.45 radii), scene 17's 2.4. Liberty: a
+    truncated disk, its inner edge at 9 Schwarzschild radii rather than the innermost stable orbit's 3 (a disk reaching
+    in to 3 puts its first lensed light at 1.25 shadow radii however it is drawn); a quiet hole's hot flow may be
+    truncated so, but it is chosen here for the picture. Still traced through the bent light, so the near side, the far
+    side arched over and under the shadow and the edge-on band are true. Scenes 6 and 16 are unchanged.
 
 **The MENU SCENES list** (DEVELOPER, last item before BACK) shows all seventeen numbered with their names, the one showing
 marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) leaves the list open: the
@@ -2175,13 +2179,13 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   has, as in the Event Horizon Telescope's image: thick, hot, thin gas out to about 6 radii at a fifteenth of the
   brightness. (The companion's stream of gas into the disk is not drawn.) A scene can set its own (the menu's scene 16) and its style.
 - **Styles** (`STYLES` in `accretion.js`; the in-flight one is the single constant `DISK_STYLE`, now `'soft'`; a scene sets its
-  own with `star.diskStyle`): `soft` is the first look, thick, hazy and warm. `sharp` is the same traced volume tuned for
-  legibility: a slab 0.4 times as thick (and more opaque, so it still reads as a solid band), the outer edge cut off
-  earlier, a crisp inner edge, concentric bright lanes (bent by the streaks) with dark gaps between them and the streaks
-  pushed to real contrast, a photon ring a third as wide and brighter, vivid hues (the weaker color channels pulled
-  down, a lower exposure so the bright gas does not wash to cream). The near side, the far side arched over and under the
-  shadow and the edge-on band are the same in both, they come from the same ray march. To compare, menu scenes 16 (soft)
-  and 17 (sharp) are the same shot; to change the flight's, set `DISK_STYLE`.
+  own with `star.diskStyle`): `soft` is the first look, thick, hazy and warm. `gap` is the same haze, warm color and streaks with the gas's inner
+  edge (`rIn`, a parameter of the style, 3 rs for `soft`) moved out to 9 rs and faded in over 3 rs, the slab 0.8 times as
+  thick, three times the gain and the outer edge 3 rs further out, so the near side and the far side arched over the
+  shadow start well off the shadow's rim: the first lensed light is at some 2.4 shadow radii, the photon ring unchanged
+  at its true place. The near side, the far side arched over and under the shadow and the edge-on band come from the
+  same ray march in both. To compare, menu scenes 16 (soft) and 17 (gap) are the same shot; to change the flight's, set
+  `DISK_STYLE`.
 
 ### The free camera
 
