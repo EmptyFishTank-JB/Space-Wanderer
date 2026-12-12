@@ -83,6 +83,9 @@ export function microTier(dist) {
   return { wCube, cubeHalf: 75, depth, halfZ: 30, k };
 }
 
+/** A point's straight-line distance from the camera's eye (ly). */
+export const eyeDistance = (v, p) => Math.hypot(p[0] - v.C[0], p[1] - v.C[1], p[2] - v.C[2]);
+
 /**
  * How much a star at p is in the tier's volume (0..1), each volume's edge a soft fade so nothing pops; `pad` (ly)
  * widens it (the budget chooses from a little more than is shown, so a star moving in is there already).
@@ -95,7 +98,9 @@ export function starAlpha(v, tier, p, pad = 0) {
   }
   if (tier.wCube < 1) {
     const d0 = p[0] - v.C[0], d1 = p[1] - v.C[1], d2 = p[2] - v.C[2], zc = d0 * v.f[0] + d1 * v.f[1] + d2 * v.f[2];
-    let fr = edge(tier.depth + pad - zc, 20) * edge(zc - 0.5 + pad, 2) * edge(tier.halfZ + pad - Math.abs(p[2] - v.planeZ), 6);
+    // (the far cutoff is the star's distance from the eye, the camera's viewpoint: not its depth along the view axis, which
+    // would let the screen's edges reach farther than the middle, nor its distance along the grid plane)
+    let fr = edge(tier.depth + pad - eyeDistance(v, p), 20) * edge(zc - 0.5 + pad, 2) * edge(tier.halfZ + pad - Math.abs(p[2] - v.planeZ), 6);
     // (and its sides: off the screen left and right, above and below, softly, a few ly's margin)
     if (fr > 0 && v.r && v.u && v.MW) {
       const T = viewTans(v), xr = Math.abs(d0 * v.r[0] + d1 * v.r[1] + d2 * v.r[2]), yu = Math.abs(d0 * v.u[0] + d1 * v.u[1] + d2 * v.u[2]);
@@ -142,7 +147,7 @@ export function cubesInView(v, tier, pad = 20) {
       for (let x = lo[0]; x <= hi[0]; x++) for (let y = lo[1]; y <= hi[1]; y++) for (let z = lo[2]; z <= hi[2]; z++) {
         const d = [(x + 0.5) * C - v.C[0], (y + 0.5) * C - v.C[1], (z + 0.5) * C - v.C[2]];
         const zc = d[0] * v.f[0] + d[1] * v.f[1] + d[2] * v.f[2];
-        if (zc < -R || zc > D + R) continue;
+        if (zc < -R || Math.hypot(d[0], d[1], d[2]) > D + R) continue; // (the far cutoff is the distance from the eye)
         const sx = d[0] * v.r[0] + d[1] * v.r[1] + d[2] * v.r[2], sy = d[0] * v.u[0] + d[1] * v.u[1] + d[2] * v.u[2];
         if (Math.abs(sx) > Math.max(0, zc) * th + R * 1.5 + pad || Math.abs(sy) > Math.max(0, zc) * tv + R * 1.5 + pad) continue;
         add(x, y, z);
@@ -341,8 +346,95 @@ export function landmarks(regions = []) {
   return out;
 }
 
-/** Stems and footprints: only at 25 ly and closer (fading in from there). */
-export const stemAlpha = (dist) => 1 - smoothstep(21, 25, dist);
+/**
+ * Stems and footprints: only on a map zoomed in close enough to see them, fading out from there: 40 ly out (the map opens at 26), or 4 times the
+ * stem radius where that is more (so a wide radius isn't wasted on a map that's gone past it).
+ */
+export const stemAlpha = (dist, radius = STEM_RADIUS_DEFAULT) => { const lim = Math.max(40, 4 * radius); return 1 - smoothstep(0.84 * lim, lim, dist); };
+/**
+ * How far out from the grid's center (ly) systems get a stem and footprint; the rest are only stars. The player's setting
+ * (the galaxy map's filter panel, VIEW), kept with the record; this is what it starts at.
+ */
+export const STEM_RADIUS_DEFAULT = 10;
+/** The slider's stops (ly; 0: no stems at all). */
+export const STEM_RADII = [0, 2, 5, 10, 15, 20, 30, 40, 50, 75, 100];
+/** A stored stem radius, made one of the stops (the nearest; the default when it isn't a number). */
+export function stemRadiusOf(v) {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return STEM_RADIUS_DEFAULT;
+  return STEM_RADII.reduce((b, r) => (Math.abs(r - v) < Math.abs(b - v) ? r : b), STEM_RADII[0]);
+}
+/** The radius a stop (or more) away: dir ±1 steps along the stops, stopping at either end. */
+export function stepStemRadius(v, dir) {
+  const i = STEM_RADII.indexOf(stemRadiusOf(v));
+  return STEM_RADII[Math.max(0, Math.min(STEM_RADII.length - 1, i + dir))];
+}
+/** The stop a fraction (0..1) along the slider's track is. */
+export const stemRadiusAt = (k) => STEM_RADII[Math.max(0, Math.min(STEM_RADII.length - 1, Math.round(k * (STEM_RADII.length - 1))))];
+/** The slider's knob (0..1) for a radius. */
+export const stemRadiusFrac = (v) => STEM_RADII.indexOf(stemRadiusOf(v)) / (STEM_RADII.length - 1);
+/** The slider's words for a radius. */
+export const stemRadiusText = (v) => (stemRadiusOf(v) === 0 ? 'off' : `${stemRadiusOf(v)} ly`);
+/**
+ * How much of a stem and footprint shows at `off` ly out from the grid's center (along the grid), for the radius R: all of
+ * it to 60% of the way out, then fading to nothing at R itself, so the stems thin out rather than stop dead.
+ */
+export const stemRadiusFade = (off, R) => (R <= 0 ? 0 : 1 - smoothstep(0.6 * R, R, off));
+
+/**
+ * How a settled system is marked on the map, a setting (kept with the record; the filter panel's VIEW group): 'dots' (the
+ * faction's dots turning round the star: the map's own, the default) or another to compare.
+ */
+export const MARKERS = [
+  { id: 'dots', label: 'Orbiting dots', note: 'six small dots turning round the star, as the map has always had them' },
+  { id: 'slow', label: 'Slow, faint dots', note: 'four dots turning at a third of the speed, fainter' },
+  { id: 'ring', label: 'Steady ring', note: 'a small still ring of the faction color round the star' },
+  { id: 'halo', label: 'Soft halo', note: 'a faint glow of the faction color round the star, no motion' },
+  { id: 'station', label: 'Station glyph', note: 'a tiny station mark beside the star (a bar and a ring where there is a port)' },
+  { id: 'tick', label: 'Stem tick', note: 'a short crossbar of the faction color on the stem (just under the star where it has none)' },
+  { id: 'foot', label: 'Colored footprint', note: 'the footprint on the grid in the faction color, doubled; a pale mark by the star where there is none' },
+];
+export const markerOf = (v) => (MARKERS.some((m) => m.id === v) ? v : 'dots');
+export const nextMarker = (v, dir = 1) => MARKERS[(MARKERS.findIndex((m) => m.id === markerOf(v)) + dir + MARKERS.length) % MARKERS.length].id;
+/**
+ * A settled system's mark, by the setting, through the caller's brush (the map's raster, or the old map's canvas).
+ * b: { px(x, y, color, alpha), line(x0, y0, x1, y1, color, alpha) }; s: { inhabited, station, reach }; q: the star's
+ * place on the screen; foot: where its stem meets the grid ({x, y, ex: [dx, dy], ey: [dx, dy] (the grid's two axes there,
+ * a footprint's radius long)}), or null with no stem; fc: the faction's color; t: the clock (s); phase: the star's own;
+ * al: how much shows (the zoom's fade, the star's weight); port: whether it has a station (the old map's rings are wider round one). Returns nothing.
+ */
+export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.station) {
+  const reach = s.reach ? 1 : 0.4667, a = al * reach;
+  switch (markerOf(mode)) {
+    case 'dots': { const rr = port ? 4 : 3, t0 = t * 0.8 + phase; for (let k = 0; k < 6; k++) { const an = t0 + (k * Math.PI) / 3; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.75 * a); } break; }
+    case 'slow': { const rr = port ? 4 : 3, t0 = t * 0.8 / 3 + phase; for (let k = 0; k < 4; k++) { const an = t0 + (k * Math.PI) / 2; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.4 * a); } break; }
+    case 'ring': { const rr = port ? 4 : 3; for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.6 * a); } break; }
+    case 'halo': {
+      for (let k = 0; k < 16; k++) { const an = (k / 16) * Math.PI * 2; b.px(q.x + Math.cos(an) * 3, q.y + Math.sin(an) * 3 * 0.8, fc, 0.3 * a); b.px(q.x + Math.cos(an + 0.2) * 5, q.y + Math.sin(an + 0.2) * 5 * 0.8, fc, 0.13 * a); }
+      break;
+    }
+    case 'station': {
+      // a station's glyph: a small ring on a bar, a bar alone for a settlement with no port
+      const x = Math.round(q.x) + 5, y = Math.round(q.y) - 4;
+      for (let k = -1; k <= 1; k++) b.px(x + k, y, fc, 0.85 * a);
+      if (port) for (const [dx, dy] of [[0, -2], [0, 2], [-2, -1], [2, -1], [-2, 1], [2, 1]]) b.px(x + dx, y + dy, fc, 0.7 * a);
+      else b.px(x, y - 1, fc, 0.6 * a);
+      break;
+    }
+    case 'tick': {
+      // across the stem a third of the way down from the star (or, with no stem, a bar just under the star)
+      if (foot) { const x = q.x + (foot.x - q.x) * 0.3, y = q.y + (foot.y - q.y) * 0.3; for (let k = -2; k <= 2; k++) b.px(x + k, y, fc, 0.9 * a); b.px(x, y - 1, fc, 0.6 * a); b.px(x, y + 1, fc, 0.6 * a); }
+      else for (let k = -1; k <= 1; k++) b.px(q.x + k, q.y + 3, fc, 0.7 * a);
+      break;
+    }
+    case 'foot': {
+      // the footprint, in the faction's color, doubled (the stem's own footprint, a second ring a little outside)
+      if (foot) for (const m of [1, 1.7]) for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2, c0 = Math.cos(an) * m, s0 = Math.sin(an) * m; b.px(foot.x + foot.ex[0] * c0 + foot.ey[0] * s0, foot.y + foot.ex[1] * c0 + foot.ey[1] * s0, fc, (m > 1 ? 0.5 : 0.9) * a); }
+      else { b.px(q.x + 3, q.y + 3, fc, 0.5 * a); b.px(q.x + 4, q.y + 3, fc, 0.5 * a); }
+      break;
+    }
+    default: break;
+  }
+}
 /** The whole galaxy's picture (the macro layer), from faint at 150 ly to all of it at 1,000. */
 export const macroAlpha = (dist) => 0.1 + 0.9 * smoothstep(150, 1000, dist);
 

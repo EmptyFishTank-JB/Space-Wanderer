@@ -25,7 +25,7 @@ import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
-import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
+import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, drawMarker, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -453,6 +453,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the stars, each on its stem down (or up) to the plane
   const sel = gal.stars[ui.sel];
   const realV = !!gal.realistic; // (the realistic view: no faction rings, each star a glint in its own light's color)
+  const stemR = gal.stemR == null ? STEM_RADIUS_DEFAULT : gal.stemR, brush = { px: (x, y, c, a) => px(ctx, c, x, y, a), line: (x0, y0, x1, y1, c, a) => line(ctx, c, x0, y0, x1, y1, a) };
   if (gal.far) for (const s of gal.stars) { s.at = null; s.foot = null; } // the stars aren't drawn this far out
   for (const s of gal.far || M ? [] : gal.stars) { // (the Milky Way's are in its picture, drawn above)
     s.at = null; s.foot = null;
@@ -462,9 +463,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     if (!inWin(q)) continue;
     s.at = [q.x, q.y];
     // fainter the farther from the camera, so the near ones read
-    const fade = stemFade(cam.dist, q.z), sc = s.pos[2] >= z0 ? STEM_UP : STEM_DOWN;
-    seg(s.pos, [s.pos[0], s.pos[1], z0], sc, fade);
-    if (foot) px(ctx, sc, foot.x, foot.y, Math.min(1, fade * 2.2));
+    // (only the systems within the stem radius of the grid's center (the focus) have a stem and a footprint, fading out toward its edge)
+    const fade = stemFade(cam.dist, q.z) * stemRadiusFade(Math.hypot(s.pos[0] - cam.focus[0], s.pos[1] - cam.focus[1]), stemR), sc = s.pos[2] >= z0 ? STEM_UP : STEM_DOWN, stemmed = fade > 0.02;
+    if (stemmed) { seg(s.pos, [s.pos[0], s.pos[1], z0], sc, fade); if (foot) px(ctx, sc, foot.x, foot.y, Math.min(1, fade * 2.2)); }
     if (realV) {
       const g = starLook(s, q.z);
       for (const [dx, dy, k] of lookPixels(g)) px(ctx, g.c, q.x + dx, q.y + dy, k * g.a);
@@ -474,8 +475,10 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     rect(ctx, c, Math.round(q.x - (big > 1 ? 1 : 0)), Math.round(q.y - (big > 1 ? 1 : 0)), big, big);
     // an inhabited system: a ring of its faction's color turning round it
     if (s.inhabited) {
-      const fc = FACTION_C[s.faction] || [200, 200, 200], rr = s.station ? 4 : 3, t0 = (gal.t || 0) * 0.8 + (s.pos[0] % 7);
-      for (let k = 0; k < 6; k++) { const a = t0 + (k * Math.PI) / 3; px(ctx, fc, q.x + Math.cos(a) * rr, q.y + Math.sin(a) * rr * 0.8, s.reach ? 0.75 : 0.35); }
+      const fc = FACTION_C[s.faction] || [200, 200, 200], rr = Math.max(0.2, cam.dist * 0.016);
+      let ft = null;
+      if (stemmed && foot) { const ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]); if (ex && ey) ft = { x: foot.x, y: foot.y, ex: [ex.x - foot.x, ex.y - foot.y], ey: [ey.x - foot.x, ey.y - foot.y] }; }
+      drawMarker(brush, gal.marker || 'dots', s, q, ft, fc, gal.t || 0, s.pos[0] % 7, 1);
     }
   }
   // bookmarked systems: a ribbon over each (loaded or not, near or far)
@@ -708,7 +711,7 @@ function drawFilters(ctx, fp, shown, SX = 0, H = H0) {
   let g = null, ln = 0;
   fp.rows.forEach((r, i) => {
     if (r.group !== g) { g = r.group; disp.push({ head: g, ln: ln++ }); }
-    const h = r.kind === 'slider' ? 2 : 1;
+    const h = r.kind === 'slider' || r.kind === 'cycle' ? 2 : 1;
     disp.push({ r, i, h, ln }); ln += h;
   });
   const selD = disp.find((d) => d.i === fp.sel) || disp[1];
@@ -737,6 +740,11 @@ function drawFilters(ctx, fp, shown, SX = 0, H = H0) {
       if (r.id === 'popMin') rect(ctx, AMBER, kx, ty, x1 - kx + 1, 1, 0.8); else rect(ctx, AMBER, x0, ty, kx - x0 + 1, 1, 0.8);
       rect(ctx, on ? WHITE : AMBER, kx - 1, ty - 2, 3, 5);
       box.track = { x0, x1, y: ty };
+    } else if (r.kind === 'cycle') {
+      // a setting with a few values: its name, and the one it's at
+      text(ctx, r.label.toUpperCase(), x, y, on ? WHITE : [200, 215, 210]);
+      const v = cut(st.text.toUpperCase(), 17);
+      text(ctx, v, 312 + SX - textWidth(v), y + 7, AMBER);
     } else {
       text(ctx, `> ${r.label.toUpperCase()}`, x, y, on ? WHITE : AMBER);
     }

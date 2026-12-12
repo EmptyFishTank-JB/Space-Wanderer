@@ -453,6 +453,23 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       stars, black holes; real stars by their catalog type, giants and supergiants included, a pair by its
       brighter star), a size by its radius on a compressed log scale (a dot for a red dwarf up to an 8 pixel disc for
       a red supergiant, the same at every zoom), and a small legend of the types and sizes. *(done, untested)*
+- [x] Galaxy map: the far cutoff of the stars in front of the camera (150 ly, 200 from 500 ly out) is the star's
+      distance from the camera's eye, not its depth along the view axis. *(done, untested)* At the default tip a map
+      zoomed out past about 300 ly has the camera well over the plane, so few plane stars are within reach: the
+      foreground stars come back as the camera is tipped low.
+- [x] Galaxy map: only systems within a radius of the grid's center (the focus, where the selection sits) get a stem
+      and footprint, the rest are just stars, the stems fading out toward the radius's edge. A slider in the map's
+      filter panel (VIEW group, "Stems out to": off, 2 to 100 ly) sets it, kept with the record; it starts at 10 ly
+      (`STEM_RADIUS_DEFAULT`, `src/flight/galview.js`; the player will choose the default). *(done, untested)*
+- [x] Galaxy map: five other ways to mark a settled system, each live behind a setting (the filter panel's "Settled
+      mark" row, kept with the record; `docs/galmap-markers/` has a sheet of the same view in each): slow, faint
+      dots; a steady ring; a soft halo; a station glyph; a stem tick; a colored footprint. Today's orbiting dots stay
+      the default. *(done, untested)* **Open:** the player picks one (or none, and the rest are then removed).
+- [ ] **The whole-galaxy view should look like the real Milky Way** (zoomed out it looks like a snail shell now; its
+      shape is not to be changed until this is planned): a central bar, two major arms (Scutum-Centaurus and
+      Perseus), the minor arms and spurs (Norma, Sagittarius, the Local Arm, the Outer Arm), and the dust lanes.
+      First a plan and its cost (what in the density file and the arm model has to change, what it does to the
+      stars the budget draws and to the settled regions' places, the work and the risk), to be agreed before any work.
 
 ### Systems and exploration
 - [ ] **Water worlds** (a reminder to work on them). Now each is one ocean the whole way round with no ground to
@@ -597,4 +614,6 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [x] The menus keep the filled green selection bar. The mouse pointer there is the system map's morphing cursor in
       place of the arrow: a round sight that follows the mouse and, over an item, morphs into corner brackets round its
       label and value, back to the ring between items; hidden with the keys or a pad, back when the mouse moves, on
-      the main menu, every option screen, CONTROLS and the pause menu. *(done, untested)*
+      the main menu, every option screen, CONTROLS and the pause menu. *(done, untested)* The main menu showed the
+      browser's arrow too (the walking and passive menu rules out-ranked the hiding one); fixed in `src/ui/cursor.js`.
+      *(done, untested)*

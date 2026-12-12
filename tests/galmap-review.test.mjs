@@ -29,7 +29,7 @@ test('the budget follows the view a few ly at a time, and stars chosen or droppe
 });
 
 test("the frustum's sides: a star well off the screen to the side isn't in the volume", () => {
-  const v = mapView(cam(300), size), t = microTier(300);
+  const v = mapView({ ...cam(300), pitch: 0.2 }, size), t = microTier(300); // (tipped low, 0.2: the far cutoff is the distance from the eye, and at the default tip the camera is 157 ly over the plane)
   const ahead = v.C.map((c, i) => c + v.f[i] * 120);
   const onAxis = [ahead[0], ahead[1], v.planeZ], side = [ahead[0] + v.r[0] * 400, ahead[1] + v.r[1] * 400, v.planeZ];
   assert.ok(starAlpha(v, t, onAxis) > 0.5, `ahead: ${starAlpha(v, t, onAxis)}`);

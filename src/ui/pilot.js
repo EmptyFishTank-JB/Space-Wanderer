@@ -33,7 +33,7 @@ import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
-import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, pickAt } from '../flight/galview.js';
+import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, pickAt } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
@@ -1701,7 +1701,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     say(`The map: ${profile.galMapView === 'realistic' ? 'realistic view' : 'standard view'}`, 1.2);
     filterChanged(); // (a beep, and the record saved)
   }
-  const FILTER_ROWS = [VIEW_ROW, ...filterRows({
+  // how far out from the grid's center systems get a stem and a footprint (ly), and how a settled system is marked: the
+  // VIEW group's other two rows, kept with the record
+  const stemRadius = () => stemRadiusOf(profile.galStemR);
+  const marker = () => markerOf(profile.galMarker);
+  const STEM_ROW = { id: 'galStemR', label: 'Stems out to', kind: 'slider', group: 'VIEW' };
+  const MARK_ROW = { id: 'galMarker', label: 'Settled mark', kind: 'cycle', group: 'VIEW' };
+  /** The two view rows' change: dir ±1 steps (the stem radius's stops, the marks), `to` a stem radius's fraction along its track. */
+  function viewRowStep(row, dir, to = null) {
+    if (row === STEM_ROW) profile.galStemR = to != null ? stemRadiusAt(to) : stepStemRadius(profile.galStemR, dir);
+    else profile.galMarker = nextMarker(profile.galMarker, dir || 1);
+    filterChanged();
+  }
+  const FILTER_ROWS = [VIEW_ROW, STEM_ROW, MARK_ROW, ...filterRows({
     cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
     faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
   })];
@@ -1715,7 +1727,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // (the stars' swatches as the view draws them: the realistic view's own light's colors)
     const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, galMapView() === 'realistic' && GLINT[k] ? GLINT[k].c : hex(v.color || '#ffffff')]));
     const L = labelOf;
-    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => (r === VIEW_ROW ? { on: galMapView() === 'realistic' } : rowState(F, r))), sel: panel.fpSel, colors,
+    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => (r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : rowState(F, r))), sel: panel.fpSel, colors,
       hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, 'D-PAD LEFT, RIGHT: SLIDE'] : ['ENTER SWITCH  TAB CLOSE', 'LEFT, RIGHT: SLIDERS'] };
   }
   const starInfo = new Map();
@@ -1864,7 +1876,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
     return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
-      mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
+      mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, stemRadius()), stemR: stemRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   function galaxyData() {
     if (isMw1(session.seed)) return galaxyDataMw();
@@ -4148,6 +4160,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (panel.kind === 'galaxy') {
       panel.gal = galaxyData();
       panel.gal.realistic = galMapView() === 'realistic';
+      panel.gal.stemR = stemRadius(); panel.gal.marker = marker();
       panel.gal.t = session.t;
       panel.gal.marks = bookmarkedSystems(profile);
       panel.gal.hold = panel.hold && !panel.hold.done ? { id: panel.hold.id, k: panel.hold.k, action: panel.hold.action } : null;
@@ -4682,6 +4695,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
       else if (k === 'ArrowDown') panel.fpSel = Math.min(FILTER_ROWS.length - 1, (panel.fpSel || 0) + 1);
       else if (row === VIEW_ROW && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) setGalMapView(k === 'Enter' ? undefined : k === 'ArrowRight' ? 'realistic' : 'standard');
+      else if ((row === STEM_ROW || row === MARK_ROW) && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) viewRowStep(row, k === 'ArrowLeft' ? -1 : 1);
       else if (k === 'Enter') { toggleRow(F, row); filterChanged(); }
       else if (k === 'ArrowLeft' || k === 'ArrowRight') { stepRow(F, row, k === 'ArrowRight' ? 1 : -1); filterChanged(); }
       else if (k === 'Escape') panel.fp = false;
@@ -5837,6 +5851,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           const row = FILTER_ROWS[b.i], F = mapFilter();
           panel.fpSel = b.i;
           if (row === VIEW_ROW) return void setGalMapView();
+          if (row === STEM_ROW && b.track && y >= b.track.y - 3) return void viewRowStep(row, 0, Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))));
+          if (row === STEM_ROW || row === MARK_ROW) return void viewRowStep(row, 1);
           if (row.kind === 'slider' && b.track && y >= b.track.y - 3) { F[row.id] = Math.round(Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) * (POP_STEPS.length - 1)); stepRow(F, row, 0); }
           else if (row.kind !== 'slider') toggleRow(F, row);
           filterChanged();
