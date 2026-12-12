@@ -1434,20 +1434,20 @@ green above the grid and red below it.
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
-| the filters: which stars show | `Tab` (↑ ↓ a row, `Enter` switch, ← → slide, or click) | RB, LB step through the side panels: none, route settings, filters (D-pad, A, B in them) |
+| the map's side panels: MODE, DISPLAY, FILTERS | `Tab` opens them and steps the pages (past the last it closes); `O` the MAP MODE page, `I` the DISPLAY page; ↑ ↓ a row, `Enter` switch, ← → slide or step the mode, or click a row or a page's name | RB, LB step through the side panels: none, route settings, map mode, display, filters (D-pad, A, B in them) |
 | route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | (RB, LB, as above) |
 | pick a star; unpick it | click it, up or down off the grid, or its stem's foot (a quick click again: unpick); ↑ ↓ the nearest to the middle | A, the star whose stem foot the sight is on (a quick tap again: unpick) |
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
-| the view: standard, realistic | `V`, or the VIEW row at the top of the filters | Y+RB |
-| system names, faction bubbles on or off | the NAMES and FACTION BUBBLES rows of the filters' VIEW group (`Enter`, ← →, or click) | (the filter panel: D-pad, A) |
+| the view: standard, realistic | `V`, or the VIEW row at the top of the DISPLAY page | Y+RB |
+| system names, faction bubbles, the grid, region names, constellations, lanes, route, marks on or off | the rows of the DISPLAY page (`Enter`, ← →, or click) | (the DISPLAY page: D-pad, A) |
 | back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 | search for a system by name or number | `/`, then type (↑ ↓ a match, `Enter` go there, `Backspace` rub out, `Esc` close; or click a match) | Y+D-UP: an on-screen keyboard (the D-pad picks a key, A types it; down past it into the matches, A goes there; B rubs out) |
 
 **Names and where you are.** Systems' names show in both views; the **System
-names** row of the filter panel's VIEW group (on to start with, kept with the
+names** row of the DISPLAY page (on to start with, kept with the
 record) switches them off, leaving the pick's, the jump's, the route's stops' and
 the bookmarks'. Your own system always shows its name, in the HUD green: a rule
 under it with a small ship at its left end (a dim line beneath so it reads over
@@ -1675,7 +1675,41 @@ distance, fuel). That route is drawn thin on the map before you plot it, so
 you can see the way it would go; plotting it (`Enter`) draws it bold. The
 jump lanes can be turned off there too.
 
-`Tab` (RB on the controller) opens the filters, to pick what the map shows:
+**Map modes, the display and the filters.** The map's side panel has three pages
+(`Tab` opens it and steps them, RB and LB on the controller, or click a page's
+name): MODE, DISPLAY and FILTERS.
+
+*MODE* picks one map mode at a time (`O` opens it; ← → on its first row, or
+`Enter`, steps through them). Each recolors every star by one category, with a
+legend of its own: a **Toggle all** row, each category with its color swatch
+(`Enter` or a click shows or hides the systems of that category), and **Apply
+filter to route**, which makes the route planner go round the systems this
+mode's filter hides (never the goal itself; if there is no way round, it says
+so). Each mode keeps its own hidden categories and its own route switch. The
+modes: **Default** (stars in their class's color; its route switch applies the
+FILTERS page's filter), **Allegiance** (none, independent, and each of the four
+major factions), **Economy**, **Government**, **Security**, **Star class** (O to
+M, the giants and supergiants the catalog has, brown and methane dwarfs, white
+dwarfs, neutron stars, black holes) and **Visited** (systems you have been in,
+charted or jumped to, from your record, and not). The map's header names the
+mode, and the foot of the star's panel sums up what is hidden. In the realistic view the modes' colors replace the
+stars' own light's, and hidden systems are hidden in both views.
+
+*DISPLAY* holds the view rows (realistic view, faction bubbles, stems, the
+settled mark) and switches, all on to start with and kept with your record: the
+**grid** (and its coordinates), **system names**, **region names** (the
+settled regions' and the arms'), **constellations** (the real constellations'
+lines between their catalog stars, drawn in 3D, with their names where a figure
+is big enough to read: Orion, Gemini, Cygnus, Leo, Centaurus, Cetus, Ophiuchus,
+Piscis Austrinus, Andromeda, Virgo and Canis Minor, as far as the catalog's
+real stars go), **system lanes** (the same switch as the route settings'),
+**navigation route** (the way ahead and the thin route to the picked star),
+**previous route path** (the dashed gray path behind you), **mission marker**
+(an amber diamond over each active mission's system), **ship locations** (a
+small cyan ship under each system where one of your ships is docked or
+stored) and **bookmarks**.
+
+*FILTERS* (the page `Tab` used to open) picks what the map shows:
 each kind of star on its own (O, B, A, F, G, K and M, L and T dwarfs, white
 dwarfs, neutron stars, black holes), inhabited and uninhabited systems, each
 allegiance, only those with a station, fuel to scoop or in jump range, and the
@@ -1691,6 +1725,26 @@ coordinates, the jump and its fuel, and for an inhabited system its faction,
 government, security, economy and population, the minor factions that share
 it with their influence and state (the controlling one starred), its worlds,
 its station and settlement, and whether it can be scooped.
+
+What a settled system is made of (all from the galaxy seed and its id, the
+same every time). **Allegiance**: one of the four major factions, or
+Independent for an outpost out in the dark in no faction's region. **Government**:
+Anarchy, Colony, Democracy, Imperial, Corporate, Communist, Feudal, Dictatorship,
+Theocracy, Cooperative, Patronage, Confederacy, Prison Colony, Workshop,
+Detention Center, Private Ownership or Megaconstruction (None for an empty
+system), each faction with its own weights (Meridian mostly Corporate and
+Patronage, the Lantern Worlds Democracy, Cooperative and Confederacy, Hale
+Dictatorship, Corporate and Imperial, Cobalt Cooperative and Communist), the
+frontier leaning to Colony and Anarchy; the player's "Criminal" is Anarchy's
+place in the list. **Economy**: one or two of Extraction (giants, belts),
+Industrial (worlds to land on), Agriculture (seas), Terraforming (worlds not yet
+fit to live on, or a Megaconstruction), High Tech and Service (the populous),
+Tourism (rings, several seas, a famous or dead star), Military (near the heart
+of a faction's region, hard-handed governments), Refinery (the systems round
+mine) and Colony. **Security** from government and people: High, Medium or Low
+for the policed (police answer trouble in those, as fast as the tier says),
+Unpoliced for the empty and the tiny, and Low, Medium or High Criminal for
+Anarchy by its population (no police there).
 
 A press picks a star. Held a second on the picked star (A, the mouse button,
 or `Enter`), a ring filling round it, it plots a route there, one jump or
@@ -1867,7 +1921,11 @@ cheap (green), what its economy uses it pays well for (amber), and the
 prices drift from day to day. Buy a tonne at a time (`Enter`, A), sell one
 (`Delete`, X); a port's stock of what it makes runs down as you buy and fills
 again the next day. The galaxy map lists each inhabited system's main
-exports and imports, to plan a run by. Salvage still sells itself when you
+exports and imports, to plan a run by. (A system's economy is one or two of
+Extraction, Refinery, Industrial, Agriculture, Terraforming, High Tech, Service,
+Tourism, Military and Colony. The market still trades by the older economies
+only: a system whose economy is Military or Terraforming makes and wants
+nothing of its own yet.) Salvage still sells itself when you
 dock; ore and commodities wait for the market, so take them where they're
 wanted.
 
@@ -2586,6 +2644,8 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
   career.js           the pilot's record: credits, rank, standing, missions in hand, fuel and hull
   panels.js           the navigation list, the galaxy map and its route settings, the comms and role panels, a port's services
   galview.js          the Milky Way's galaxy map worked out: its camera, zoom tiers, star budget, grid tiers, names (pure)
+  mapmode.js          the galaxy map's modes (allegiance, economy, government, security, star class, visited): categories, palettes, legends, hidden sets, route switch, the DISPLAY switches (pure)
+  constellations.js   the real constellations' lines between the catalog's real stars (pure)
   galmw.js            the Milky Way's galaxy map drawn: its grid, its stars in the galaxy's picture, its landmarks
   sysmap.js           the system map: the chart of the star, its worlds and what hangs off each (laid out once for every zoom, binary
                       pairs side by side under a bracket); a world in focus, turned and lit, its pick framed and followed; a port in

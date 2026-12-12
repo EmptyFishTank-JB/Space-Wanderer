@@ -29,12 +29,13 @@ export const ECON_HOP = ECON_X;
 
 /**
  * Plot a route. from, to: { id, pos }. opts: { range (ly), fuel (the tank now, 0..1),
- * jumpFuel (ly -> tank), mode ('fastest' | 'economical', default fastest), maxJumps }. Returns { stops: [{ id, pos,
+ * jumpFuel (ly -> tank), mode ('fastest' | 'economical', default fastest), maxJumps, avoid (a star -> true: a system to
+ * go round, never the goal; the map's hidden ones) }. Returns { stops: [{ id, pos,
  * d (this hop, ly), fuel (it takes), fueled (the tank covers it), scoop, station }], ly, jumps, runsOutAt (the first
  * hop it can't cover, or -1), mode }, or { error } when there's no way on (a gap wider than the drive's reach), or
  * it's farther than the mode plots.
  */
-export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode = 'fastest', maxJumps = 400, maxSearch = null }) {
+export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode = 'fastest', maxJumps = 400, maxSearch = null, avoid = null }) {
   const classes = space.starClasses, econ = mode === 'economical', M = ROUTE_MODES[econ ? 'economical' : 'fastest'];
   const scoopOf = (s) => !!(classes[s.cls] && classes[s.cls].scoopable);
   const stationOf = (s) => !!(inhabited(seed, s) && stationIn(seed, s.id, space));
@@ -59,7 +60,7 @@ export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode =
     // in reach of the goal: the last hop (economical: only once a shorter way in wouldn't be cheaper)
     if (left <= range && (!econ || left <= range * ECON_X * 1.6 || cur.n === 0 || open.length === 0)) { end = { id: to.id, pos: to.pos, cls: to.cls, g: cur.g + hop(left), parent: cur }; break; }
     if (cur.n >= maxJumps) continue;
-    const near = neighbors(seed, cur.pos, range, space).filter((s) => !closed.has(s.id))
+    const near = neighbors(seed, cur.pos, range, space).filter((s) => !closed.has(s.id) && !(avoid && s.id !== to.id && avoid(s)))
       .map((s) => { const rest = dist(s.pos, to.pos), step = hop(s.dist) + (scoopOf(s) ? 0 : 0.15); return { s, rest, step, k: step + h(rest) }; })
       .sort((a, b) => a.k - b.k);
     if (econ && left <= range) near.unshift({ s: { ...to, dist: left }, rest: 0, step: hop(left), k: hop(left) });
@@ -72,7 +73,7 @@ export function plotRoute(seed, from, to, space, { range, fuel, jumpFuel, mode =
       open.push({ id: s.id, pos: s.pos, cls: s.cls, g, n: cur.n + 1, f: g + h(rest), parent: cur });
     }
   }
-  if (!end) return { error: searched >= budget ? 'Too far to plot from here: get nearer and plot again' : 'No way there: a rift wider than the drive can cross' };
+  if (!end) return { error: searched >= budget ? 'Too far to plot from here: get nearer and plot again' : avoid ? 'No way there that keeps clear of the hidden systems' : 'No way there: a rift wider than the drive can cross' };
   const stops = [];
   for (let n = end; n && n.parent; n = n.parent) stops.unshift({ id: n.id, pos: n.pos, d: dist(n.parent.pos, n.pos), cls: n.cls });
   // the fuel, followed along the route (no scooping or refueling assumed)

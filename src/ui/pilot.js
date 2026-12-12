@@ -31,7 +31,8 @@ import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } 
 import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI, CHART_ZLO, CHART_ZHI, zoomNotch, panAbout } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
-import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
+import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../space/mapfilter.js';
+import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel } from '../flight/mapmode.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
 import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
@@ -400,6 +401,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
     session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
     scene.wlead = 0;
+    (profile.visited || (profile.visited = {}))[session.systemId] = 1; // (the map's visited stars: the pilot's records)
     session.at = portAt();
     // (the Milky Way's map picture made ahead, while the game's idle, so its first opening doesn't stall)
     if (isMw1(sp.galaxySeed) && typeof window !== 'undefined') setTimeout(() => import('../render/galmacro.js').then((m) => { m.macroTexture(); m.macroPoints(); }).catch(() => {}), 1500);
@@ -1698,7 +1700,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const galMapView = () => galViewOf(profile.galMapView);
   const VIEW_ROW = { id: 'galView', label: 'Realistic view', kind: 'check', group: 'VIEW' };
   // the names of systems (both views) and the faction bubbles round settled systems: two more rows of the VIEW group, kept with the record
-  const NAMES_ROW = { id: 'galNames', label: 'System names', kind: 'check', group: 'VIEW' };
+  const NAMES_ROW = { id: 'galNames', label: 'System names', kind: 'check', group: 'DISPLAY' };
   const BUBBLES_ROW = { id: 'galBubbles', label: 'Faction bubbles', kind: 'check', group: 'VIEW' };
   const namesOn = () => namesOf(profile.galNames), bubblesOn = () => bubblesOf(profile.galBubbles);
   /** Switch a VIEW check row (names, bubbles) on or off, or to `on`. */
@@ -1726,10 +1728,49 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else profile.galMarker = nextMarker(profile.galMarker, dir || 1);
     filterChanged();
   }
-  const FILTER_ROWS = [VIEW_ROW, NAMES_ROW, BUBBLES_ROW, STEM_ROW, MARK_ROW, ...filterRows({
+  // the DISPLAY page's switches: the grid, the names, the figures, the lanes, the route (and the path behind you), what marks systems
+  // (kept in profile.galShow, all on until switched off; the names and the lanes are the ones that were kept already: galNames, routeSet().lanes)
+  const SHOW_DEFS = [['grid', 'Display grid'], ['galNames', 'System names'], ['regionNames', 'Region names'], ['constellations', 'Constellations'], ['lanes', 'System lanes'], ['navRoute', 'Navigation route'], ['prevRoute', 'Previous route path'], ['missions', 'Mission marker'], ['ships', 'Ship locations'], ['bookmarks', 'Bookmarks']];
+  const SHOW_ROWS = SHOW_DEFS.map(([key, label]) => (key === 'galNames' ? NAMES_ROW : { id: `show:${key}`, label, kind: 'check', group: 'DISPLAY', show: key }));
+  const showOf = (key) => (key === 'galNames' ? namesOn() : key === 'lanes' ? routeSet().lanes : showOn(profile, key));
+  /** Switch a DISPLAY row on or off (`on` null: the other one), and keep it. */
+  function setShow(key, on) {
+    const to = on == null ? !showOf(key) : !!on;
+    if (key === 'galNames') profile.galNames = to;
+    else if (key === 'lanes') { const R = routeSet(); R.lanes = to; profile.routeSet = R; panel.galKey = null; panel.lanes = null; }
+    else setShowKey(profile, key, to);
+    filterChanged();
+  }
+  const showState = () => Object.fromEntries(SHOW_DEFS.map(([key]) => [key === 'galNames' ? 'names' : key, showOf(key)]));
+  // the three pages of the map's filter panel: MAP MODE (its legend, built for the mode), DISPLAY and FILTERS
+  const FILTER_ROWS = filterRows({
     cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
     faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
-  })];
+  });
+  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, STEM_ROW, MARK_ROW, ...SHOW_ROWS];
+  const FP_PAGES = [['mode', 'MODE'], ['display', 'DISPLAY'], ['filters', 'FILTERS']];
+  const fpPage = () => (FP_PAGES.some((p) => p[0] === panel.fpPage) ? panel.fpPage : 'mode');
+  /** The map's mode (which category colors the stars, what it hides, whether it goes to the route): kept with the record. */
+  const mapMode = () => (profile.mapMode = cleanMapMode(profile.mapMode));
+  /** The rows of the open page (the mode's legend as the mode makes it). */
+  const fpRows = () => (fpPage() === 'mode' ? mapModeRows(mapMode()) : fpPage() === 'display' ? DISPLAY_ROWS : FILTER_ROWS);
+  const profCache = new Map();
+  /** A settled system's profile, worked out once (the same every time). */
+  const profOf = (id) => { let p = profCache.get(id); if (!p) { p = systemProfile(session.seed, id, data.space); profCache.set(id, p); if (profCache.size > 20000) profCache.clear(); } return p; };
+  const modeCtx = { profileOf: (r) => profOf(r.id), visited: (id) => id === session.systemId || !!(profile.visited && profile.visited[id]) || !!chartOf(profile, id) };
+  /** Whether the map's mode or filter hides a star record (the filter panel's, and the mode's own legend). */
+  const hiddenOnMap = (F, MM, r) => !passes(F, r, popOf) || (MM.mode !== 'default' && modeHides(MM, r, modeCtx));
+  /** What the mode tells the route planner to go round (a star -> true), or null: its hidden systems, or in the default look the filters'. */
+  function routeAvoid() {
+    const MM = mapMode(), F = mapFilter();
+    if (!modeAppliesToRoute(MM)) return null;
+    const rec = (s) => (isMw1(session.seed) ? mwRec(s) : starRec(s));
+    if (MM.mode === 'default') return isFiltering(F) ? (s) => !passes(F, rec(s), popOf) : null;
+    return modeFiltering(MM) ? (s) => modeHides(MM, rec(s), modeCtx) : null;
+  }
+  const avoidKey = () => { const MM = mapMode(); return modeAppliesToRoute(MM) ? `${MM.mode}:${(MM.hidden[MM.mode] || []).join(',')}:${MM.mode === 'default' ? JSON.stringify(mapFilter()) : ''}` : ''; };
+  /** The map's mode changed: what the route would avoid, the lanes and the picture are worked out again, the record kept. */
+  function mapModeChanged() { panel.preview = null; panel.lanes = null; filterChanged(); }
   const popCache = new Map();
   /** Where you are, for the map: its id, name and place, and (for its bubble) its main faction and population. */
   function here0() {
@@ -1737,18 +1778,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return { id: sc.sys.id, name: sc.sys.name, pos: sc.sys.pos, faction: who ? who.faction : null, pop: who && bubblesOn() ? popOf({ id: sc.sys.id }) : 0 };
   }
   /** Whether the filter lets the system you're in through (its bubble follows the filter, which never hides its star). */
-  function hereShown(F) { const st = starById(session.seed, session.scene.sys.id, data.space); return !!st && passes(F, mwRec(st), popOf); }
+  function hereShown(F) { const st = starById(session.seed, session.scene.sys.id, data.space); return !!st && !hiddenOnMap(F, mapMode(), mwRec(st)); }
   /** A system's population, worked out once (the profile is the same every time). */
   const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
-  /** The filter panel's state for drawing: its rows, each one's state, the selection, the stars' colors. */
+  /** The filter panel's state for drawing: the open page's rows, each one's state, the selection, the stars' colors. */
   function filterPanel() {
-    const F = mapFilter();
-    panel.fpSel = Math.max(0, Math.min(FILTER_ROWS.length - 1, panel.fpSel || 0));
+    const F = mapFilter(), MM = mapMode(), page = fpPage(), rows = fpRows();
+    panel.fpSel = Math.max(0, Math.min(rows.length - 1, panel.fpSel || 0));
     // (the stars' swatches as the view draws them: the realistic view's own light's colors)
     const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, galMapView() === 'realistic' && GLINT[k] ? GLINT[k].c : hex(v.color || '#ffffff')]));
     const L = labelOf;
-    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => (r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === NAMES_ROW ? { on: namesOn() } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : rowState(F, r))), sel: panel.fpSel, colors,
-      hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, 'D-PAD LEFT, RIGHT: SLIDE'] : ['ENTER SWITCH  TAB CLOSE', 'LEFT, RIGHT: SLIDERS'] };
+    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
+    return { pages: FP_PAGES.map(([id, name]) => [id, name]), page, rows, states: rows.map(stateOf), sel: panel.fpSel, colors,
+      hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, `${L('map.route')}/${L('map.filters')} PAGES`] : ['ENTER SWITCH  TAB PAGE', 'O MODE  I DISPLAY'] };
   }
   const starInfo = new Map();
   /** A star's details for the map's panel: its name, class, where it is, and its profile (who's there, how many, their factions, its worlds). */
@@ -1785,7 +1827,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const seed = session.seed, here = session.scene.sys.pos;
     const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), fuel = jumpFuelNow(d), reach = d <= jumpRange();
     const cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
-    return { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel, reach, inhabited: !!who, faction: who && who.faction, station: who ? !!stationIn(seed, s.id, data.space) : false, scoop: !!cls.scoopable, name: null, lines: null, raw: s };
+    return { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel, reach, inhabited: !!who, faction: who && who.faction, frontier: !!(who && who.frontier), station: who ? !!stationIn(seed, s.id, data.space) : false, scoop: !!cls.scoopable, name: null, lines: null, raw: s };
   }
   /** Center the map on a star: the camera glides to it, so the crosshair in the middle sits on it. */
   function centerOn(s) {
@@ -1832,11 +1874,22 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const seed = session.seed, here = session.scene.sys.pos;
     const d = Math.hypot(s.pos[0] - here[0], s.pos[1] - here[1], s.pos[2] - here[2]), cls = data.space.starClasses[s.cls] || {}, who = inhabited(seed, s);
     let stn;
-    r = { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel: jumpFuelNow(d), reach: d <= jumpRange(), inhabited: !!who, faction: who && who.faction, scoop: !!cls.scoopable, name: null, lines: null, raw: s, vis: 0,
+    r = { id: s.id, pos: s.pos, cls: s.cls, color: hex(cls.color || '#ffffff'), d, fuel: jumpFuelNow(d), reach: d <= jumpRange(), inhabited: !!who, faction: who && who.faction, frontier: !!(who && who.frontier), scoop: !!cls.scoopable, name: null, lines: null, raw: s, vis: 0,
       get station() { if (stn === undefined) stn = who ? !!stationIn(seed, s.id, data.space) : false; return stn; } };
     if (mwRecs.size > 20000) mwRecs.clear();
     mwRecs.set(s.id, r);
     return r;
+  }
+  /**
+   * What the map's panels add to its data: the filter's and the mode's summary, the mode's name, the DISPLAY switches, and the
+   * systems to mark: where the active missions go, where your ships are kept (docked or stored).
+   */
+  function mapExtras(F, MM) {
+    const show = showState(), missionMarks = [], shipMarks = [];
+    const put = (list, id, extra = {}) => { if (id && !list.some((m) => m.sys === id)) { let pos = null; try { pos = sysPos(id); } catch { pos = null; } if (pos) list.push({ sys: id, pos, ...extra }); } };
+    if (show.missions) for (const m of profile.missions || []) put(missionMarks, m.kind === 'delivery' ? m.dest && m.dest.system : m.system);
+    if (show.ships) for (const r of fleetOf(profile)) put(shipMarks, r.id === profile.shipId ? (session.at ? session.systemId : null) : r.at && !r.at.arrives ? r.at.system : null);
+    return { filter: [filterSummary(F), modeSummary(MM)].filter(Boolean).join(', '), modeLabel: MM.mode === 'default' ? '' : modeLabel(MM.mode), show, missionMarks, shipMarks };
   }
   /**
    * The Milky Way's galaxy map, each frame: the camera's view; the stars of the zoom's tier, chosen to the budget and
@@ -1866,7 +1919,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
       s.vis = 1; s.exempt = true;
     }
-    for (const s of stars) { s.filtered = !passes(F, s, popOf); s.hidden = s.filtered && !s.exempt; } // (filtered: what the filter itself says, for the bubbles, which the exemptions don't excuse)
+    const MM = mapMode();
+    for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.hidden = s.filtered && !s.exempt; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); } // (filtered: what the filter itself says, for the bubbles, which the exemptions don't excuse)
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
     if (sel < 0 && stars.length && !panel.selId && !panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
@@ -1883,19 +1937,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     let lanes = null;
     const laneA = 1 - smoothstep(150, 400, cam.dist);
     if (routeSet().lanes && laneA > 0) {
-      const lk = `${sc.sys.id}:${JSON.stringify(F)}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
+      const lk = `${sc.sys.id}:${JSON.stringify(F)}:${MM.mode}:${(MM.hidden[MM.mode] || []).join(',')}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
       if (!panel.lanes || panel.lanes.key !== lk) {
         // (the 400 nearest, as the old map's lanes take: within 30 ly round Sol, farther where the stars are sparse)
         let ring = neighbors(seed, here, 30, data.space);
         if (ring.length < 400) ring = neighbors(seed, here, 60, data.space);
         const near = ring.filter((s) => s.id !== sc.sys.id).slice(0, 400).map(mwRec);
-        for (const s of near) s.hidden = !passes(F, s, popOf);
+        for (const s of near) s.hidden = hiddenOnMap(F, MM, s);
         panel.lanes = { key: lk, list: jumpLanes(near, here) };
       }
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), hereShown: hereShown(F), stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
       mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, stemRadius()), stemR: stemRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   function galaxyData() {
@@ -1936,7 +1990,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       regions = panel.regions; haze = panel.haze;
     }
     // what the filter lets through (the pick, the jump and the route always show)
-    for (const s of stars) s.hidden = s.filtered = !passes(F, s, popOf);
+    const MM = mapMode();
+    for (const s of stars) { s.hidden = s.filtered = hiddenOnMap(F, MM, s); s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
     // the picked star by id, so it stays picked as the stars round the focus change
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you; unpicked on purpose, none, till you pick again)
@@ -1955,12 +2010,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the jump lanes, worked out again only as the stars on the map change (or what the filter lets through)
     let lanes = null;
     if (!far && routeSet().lanes) {
-      const lk = `${panel.galKey}:${stars.length}:${stars.filter((s) => s.hidden).length}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
+      const lk = `${panel.galKey}:${MM.mode}:${stars.length}:${stars.filter((s) => s.hidden).length}:${routeSet().mode}:${routeHop().toFixed(2)}:${Math.round(sh.fuel * 100)}`;
       if (!panel.lanes || panel.lanes.key !== lk) panel.lanes = { key: lk, list: jumpLanes(stars, here) };
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: here0(), hereShown: hereShown(F), stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
+    return { here: here0(), hereShown: hereShown(F), ...mapExtras(F, MM), stars, range: jumpRange(), fuelRange, far, regions, haze, shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
@@ -2205,6 +2260,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     session.arrivedAt = now(); // (the new system streaks into view and settles: spaceView)
     Object.assign(session, { scene, sky: skyFor(session.seed, scene.sys, data.space), systemId: dest.id, traffic: [], phases: {}, at: null, inside: false, target: scene.station ? 'station' : 'star', fighters: [], beams: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, policeAt: null });
     profile.jumps = (profile.jumps || 0) + 1;
+    (profile.visited || (profile.visited = {}))[dest.id] = 1;
     // plotted from this system's map at a port or a world: that's the target now
     const AT = session.arriveTarget;
     if (AT && AT.sys === dest.id) {
@@ -4080,7 +4136,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel.kind === 'galaxy') {
       // the route settings and the filters down the right
       const g = panel.gal, list = panel.search ? g && g.search && g.search.boxes : panel.rs ? g && g.rs && g.rs.boxes : panel.fp ? g && g.fp && g.fp.boxes : null;
-      if (list && q.x >= UI.UW - 106) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.search) { panel.search.sel = b.i; panel.search.focus = 'list'; } else if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
+      if (list && q.x >= UI.UW - 106 && !(panel.fp && q.y < 27)) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.search) { panel.search.sel = b.i; panel.search.focus = 'list'; } else if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
       return;
     }
     const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
@@ -4215,7 +4271,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The route from here to a star, plotted as the route settings say. */
   function routeTo(s) {
     const sc = session.scene;
-    return plotRoute(session.seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: routeHop(), fuel: session.ship.fuel, jumpFuel: jumpFuelNow, mode: routeSet().mode });
+    return plotRoute(session.seed, { id: sc.sys.id, pos: sc.sys.pos, cls: sc.sys.star.cls }, { id: s.id, pos: s.pos, cls: s.cls }, data.space, { range: routeHop(), fuel: session.ship.fuel, jumpFuel: jumpFuelNow, mode: routeSet().mode, avoid: routeAvoid() });
   }
   /**
    * The picked star's route as it would be plotted, for the map to draw thin before it's plotted: worked out once the
@@ -4223,7 +4279,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function routePreview(s) {
     if (!s || s.id === session.scene.sys.id || (session.route && session.route.to === s.id)) return null;
-    const key = `${s.id}:${routeSet().mode}:${routeHop().toFixed(1)}:${session.scene.sys.id}:${shipType().id}:${Math.round(session.ship.fuel * 50)}`;
+    const key = `${s.id}:${routeSet().mode}:${routeHop().toFixed(1)}:${session.scene.sys.id}:${shipType().id}:${Math.round(session.ship.fuel * 50)}:${avoidKey()}`;
     const P = panel.preview;
     if (P && P.key === key) return P.r;
     if (!P || P.want !== key) { panel.preview = { want: key, at: now() }; return null; }
@@ -4246,12 +4302,44 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const hop = econ ? full * ECON_HOP : routeHop(), multi = econ || hop < full - 1e-6;
     return laneTree({ id: session.scene.sys.id, pos: here, here: true }, stars.filter((s) => !s.hidden), { hop, fuel: session.ship.fuel, jumpFuel: jumpFuelNow, multi });
   }
-  /** The galaxy map's side panel, a step on (dir 1) or back (-1) round none, the route settings, the filters. */
+  /** The galaxy map's side panel, a step on (dir 1) or back (-1) round none, the route settings, the map mode, the display, the filters. */
   function galPanelStep(dir) {
-    const order = [null, 'rs', 'fp'], now = panel.rs ? 'rs' : panel.fp ? 'fp' : null;
+    const order = [null, 'rs', 'mode', 'display', 'filters'], now = panel.rs ? 'rs' : panel.fp ? fpPage() : null;
     const next = order[(order.indexOf(now) + dir + order.length) % order.length];
-    panel.rs = next === 'rs'; panel.fp = next === 'fp'; panel.bm = false;
+    panel.rs = next === 'rs'; panel.fp = next !== null && next !== 'rs'; panel.bm = false;
+    if (panel.fp) { panel.fpPage = next; panel.fpSel = 0; }
     sound.play('ui');
+  }
+  /** Open the filter family at a page (or, if that page is open, close it): Tab steps the pages, O is MAP MODE, I is DISPLAY. */
+  function fpOpen(page) {
+    if (panel.fp && fpPage() === page) { panel.fp = false; return; }
+    panel.fp = true; panel.rs = false; panel.bm = false;
+    if (page) { panel.fpPage = page; panel.fpSel = 0; }
+  }
+  /** Tab (dir 1) or Shift+Tab: closed, opens at the page last used; open, steps to the next page (past the last, closes). */
+  function fpTab(dir) {
+    if (!panel.fp) return fpOpen(null);
+    const i = FP_PAGES.findIndex((p) => p[0] === fpPage()) + dir;
+    if (i < 0 || i >= FP_PAGES.length) { panel.fp = false; return; }
+    panel.fpPage = FP_PAGES[i][0]; panel.fpSel = 0;
+  }
+  /**
+   * Act on a row of the open page. dir: 0 for Enter or a click, ±1 for the arrows (a check goes off or on, a slider or a
+   * picker steps); to: a slider's fraction along its track, where the mouse clicked it.
+   */
+  function fpAct(row, dir = 0, to = null) {
+    const F = mapFilter(), MM = mapMode();
+    if (fpPage() === 'mode') { chooseModeRow(MM, row, dir); return mapModeChanged(); }
+    if (row === VIEW_ROW) return void setGalMapView(dir === 0 ? undefined : dir > 0 ? 'realistic' : 'standard');
+    if (row === NAMES_ROW || row === BUBBLES_ROW) return void viewCheck(row, dir === 0 ? undefined : dir > 0);
+    if (row.show) return void setShow(row.show, dir === 0 ? undefined : dir > 0);
+    if (row === STEM_ROW && to != null) return void viewRowStep(row, 0, to);
+    if (row === STEM_ROW || row === MARK_ROW) return void viewRowStep(row, dir || 1);
+    if (row.kind === 'slider' && to != null) { F[row.id] = Math.round(to * (POP_STEPS.length - 1)); stepRow(F, row, 0); }
+    else if (dir === 0) toggleRow(F, row);
+    else stepRow(F, row, dir);
+    panel.preview = null; // (what the filter applied to the route avoids)
+    filterChanged();
   }
   /** The route settings, for the galaxy map's panel. */
   function routePanel() {
@@ -4693,7 +4781,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     Object.assign(P, was);
   }
   function panelKey(k) {
-    if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) { panel.fp = !panel.fp; panel.bm = false; panel.rs = false; return; }
+    if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) return fpTab(k === 'Tab' ? 1 : -1);
+    if (panel.kind === 'galaxy' && (k === 'o' || k === 'i')) return fpOpen(k === 'o' ? 'mode' : 'display');
     if (panel.kind === 'galaxy' && k === 'v') return setGalMapView(); // (the view, whatever side panel is open)
     if (panel.kind === 'galaxy' && (k === 'panelNext' || k === 'panelPrev')) return galPanelStep(k === 'panelNext' ? 1 : -1);
     if (panel.kind === 'galaxy' && k === 'n') { panel.rs = !panel.rs; panel.fp = false; panel.bm = false; return; }
@@ -4719,15 +4808,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return;
     }
     if (panel.kind === 'galaxy' && panel.fp) {
-      // the filter panel, over the map's: up and down pick a row, Enter switches it, left and right slide
-      const row = FILTER_ROWS[panel.fpSel || 0], F = mapFilter();
+      // the filter panels (map mode, display, filters), over the map's: up and down pick a row, Enter switches it, left and right slide
+      const rows = fpRows(), row = rows[Math.min(rows.length - 1, panel.fpSel || 0)];
       if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
-      else if (k === 'ArrowDown') panel.fpSel = Math.min(FILTER_ROWS.length - 1, (panel.fpSel || 0) + 1);
-      else if ((row === NAMES_ROW || row === BUBBLES_ROW) && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) viewCheck(row, k === 'Enter' ? undefined : k === 'ArrowRight');
-      else if (row === VIEW_ROW && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) setGalMapView(k === 'Enter' ? undefined : k === 'ArrowRight' ? 'realistic' : 'standard');
-      else if ((row === STEM_ROW || row === MARK_ROW) && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) viewRowStep(row, k === 'ArrowLeft' ? -1 : 1);
-      else if (k === 'Enter') { toggleRow(F, row); filterChanged(); }
-      else if (k === 'ArrowLeft' || k === 'ArrowRight') { stepRow(F, row, k === 'ArrowRight' ? 1 : -1); filterChanged(); }
+      else if (k === 'ArrowDown') panel.fpSel = Math.min(rows.length - 1, (panel.fpSel || 0) + 1);
+      else if (k === 'Enter') fpAct(row, 0);
+      else if (k === 'ArrowLeft' || k === 'ArrowRight') fpAct(row, k === 'ArrowRight' ? 1 : -1);
       else if (k === 'Escape') panel.fp = false;
       else if (k === 'm') { panel.fp = false; panel.bm = true; panel.bmSel = 0; }
       return;
@@ -5386,7 +5472,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter', 't', 'h'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = keyCmd(c, k, shift); if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
     if (panel && panel.kind === 'galaxy' && panel.search) return searchKey(k);
     if (panel && panel.kind === 'galaxy' && k === '/') return openSearch();
-    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'n', 'v', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
+    if (panel && panel.kind === 'galaxy' && (PANEL_KEYS.includes(k) || ['2', '3', '+', '=', '-', '_', 'r', 'f', 'w', 'a', 's', 'd', 'c', ' ', 'q', 'e', 't', 'g', 'h', 'Home', 'x', 'j', 'l', 'b', 'm', 'n', 'o', 'i', 'v', 'Backspace', 'Tab'].includes(k))) return panelKey(k === 'Backspace' ? 'Escape' : k === 'Tab' && shift ? 'shiftTab' : k);
     if (panel && panel.kind !== 'galaxy') {
       const kk = panel.kind === 'map' && k === ' ' ? ' ' : PANEL_ALIAS[k] || k; // (Space zooms the system map in)
       if (panel.kind === 'map' && !panel.focus && shift && k.startsWith('Arrow')) return; // (held: Shift and the arrows move the chart)
@@ -5877,18 +5963,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
       const fp = panel.fp && panel.gal && panel.gal.fp;
       if (fp && fp.boxes && x >= UI.UW - 106 && document.pointerLockElement !== canvas) {
+        // a page's tab along the top
+        const tab = (fp.tabs || []).find((o) => x >= o.x0 && x < o.x1 && y >= o.y0 && y < o.y1);
+        if (tab) { sound.play('ui'); panel.fpPage = tab.page; panel.fpSel = 0; return; }
         const b = fp.boxes.find((o) => y >= o.y0 && y < o.y1);
         if (b) {
           sound.play('ui');
-          const row = FILTER_ROWS[b.i], F = mapFilter();
+          const row = fpRows()[b.i];
           panel.fpSel = b.i;
-          if (row === VIEW_ROW) return void setGalMapView();
-          if (row === NAMES_ROW || row === BUBBLES_ROW) return void viewCheck(row);
-          if (row === STEM_ROW && b.track && y >= b.track.y - 3) return void viewRowStep(row, 0, Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))));
-          if (row === STEM_ROW || row === MARK_ROW) return void viewRowStep(row, 1);
-          if (row.kind === 'slider' && b.track && y >= b.track.y - 3) { F[row.id] = Math.round(Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) * (POP_STEPS.length - 1)); stepRow(F, row, 0); }
-          else if (row.kind !== 'slider') toggleRow(F, row);
-          filterChanged();
+          const along = b.track ? Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) : null;
+          if (row.kind === 'slider' && row !== STEM_ROW && !(b.track && y >= b.track.y - 3)) return; // (a slider's label: nothing, its track slides)
+          fpAct(row, 0, row.kind === 'slider' || row === STEM_ROW ? (b.track && y >= b.track.y - 3 ? along : null) : null);
         }
         return;
       }

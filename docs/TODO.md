@@ -528,6 +528,30 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] Galaxy map: Faction bubbles (VIEW group row, on to start): a transparent bubble round each settled system in its
       main faction's color, radius by population on a log scale, each faction's bubbles one union (no seams), a rim on
       its outer edge only. *(done, untested)* Tests: `tests/galmap-names-bubbles.test.mjs`.
+- [x] Galaxy map: MAP MODE page (Tab pages, `O`; RB/LB on the pad): Default, Allegiance (None, Independent, the four
+      factions), Economy (None and the ten), Government (the full list), Security (the seven tiers), Star class
+      (O to M, giants, supergiants, L, T, white dwarfs, neutron stars, black holes) and Visited (from the record):
+      each recolors every star by its category with its own legend (Toggle all, each category with a swatch,
+      Apply filter to route, which makes the route planner go round the hidden systems). Kept with the record.
+      *(done, untested)* Tests: `tests/galmap-modes.test.mjs`, `tests/galmap-modes-data.test.mjs`.
+- [x] Galaxy map: DISPLAY page: display grid, system names, region names, constellations (the real constellations'
+      lines between the catalog's real stars, in 3D), system lanes, navigation route, previous route path, mission
+      marker, ship locations and bookmarks, each on or off, kept with the record; the old view rows and the names
+      moved there, the filter rows stay on the FILTERS page. *(done, untested)*
+- [x] Systems' data: Tourism, Service, Refinery, High Tech, Military and Terraforming economies beside Extraction,
+      Industrial, Agriculture and Colony; the full government list weighted per faction ("Criminal" is Anarchy's
+      place); Security as High, Medium, Low, Unpoliced and the three Criminal tiers from government and population;
+      Independent allegiance for frontier outposts. *(done, untested)*
+- [ ] **Markets by the new economies**: the market (`src/flight/market.js`) trades by Extraction, Industrial,
+      Agriculture, Refinery, High Tech, Service, Tourism only (a system whose economy is Military, Terraforming or
+      Colony makes and wants nothing of its own yet). Give each new economy what it makes and wants.
+- [ ] **Map mode: State** (a mode with the minor factions' states, and the states themselves reaching the map's
+      legend): None, Retreat, War, Lockdown, Civil Unrest, Civil War, Boom, Expansion, Bust, Outbreak, Famine,
+      Election, Investment, Civil Liberty, Incursion, Blight, Natural Disaster, Infrastructure Failure, Drought,
+      Terrorist Attack, Public Holiday, Counterstrike. (Today a system's factions have None, Boom, Expansion,
+      Investment, Election, Civil unrest, Bust, Lockdown, Outbreak, War, Famine and Retreat.)
+- [ ] **Galactic sectors and sector names** on the galaxy map (a DISPLAY switch for each: the sectors drawn, and their
+      names).
 - [ ] **The whole-galaxy view should look like the real Milky Way** (zoomed out it looks like a snail shell now; its
       shape is not to be changed until this is planned): a central bar, two major arms (Scutum-Centaurus and
       Perseus), the minor arms and spurs (Norma, Sagittarius, the Local Arm, the Outer Arm), and the dust lanes.

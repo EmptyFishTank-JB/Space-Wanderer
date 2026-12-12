@@ -72,8 +72,9 @@ test('bubbles: radius by population on a compressed scale, one group per faction
 
 test('the filter panel has the NAMES and the FACTION BUBBLES rows in its VIEW group, and the pad\'s Y combos come before the side panels', () => {
   const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
-  assert.match(src, /FILTER_ROWS = \[VIEW_ROW, NAMES_ROW, BUBBLES_ROW,/);
-  assert.match(src, /label: 'System names', kind: 'check', group: 'VIEW'/);
+  // (the rows moved to the DISPLAY page of the filter panels: the view rows, the bubbles among them, and the names with the switches)
+  assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW,/);
+  assert.match(src, /label: 'System names', kind: 'check', group: 'DISPLAY'/);
   assert.match(src, /label: 'Faction bubbles', kind: 'check', group: 'VIEW'/);
   const pad = src.slice(src.indexOf("if (panel && panel.kind === 'galaxy') {\n      if (panel.search) return searchPad();"));
   const at = (s) => pad.indexOf(s);
