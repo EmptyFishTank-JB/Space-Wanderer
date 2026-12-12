@@ -123,15 +123,41 @@ keeps all its text inside its frame at every UI size, FILL SCREEN on or off, wit
 (long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
-Behind it, drawn by the flight's own renderer at the game's 320×180: Mavis 1102, the game's ringed giant, fills the
-right of the picture, lit along its sunward edge and falling away into the dark, its rings a low ellipse across the
-bottom; in front of it, 60 km off, a spire station (the game's own kind) turns on its axis, small but whole, its lamps
-blinking as every station's do (the masts' red beacons, the slot's green and red, the approach corridor's lights
-running in toward the slot). The camera drifts slowly round a two-minute loop, so the station slides a little across
-the giant and back. Over it the film look (grain, the colors split toward the edges) with the menu's own: scan lines,
+Behind it, drawn by the flight's own renderer at the game's 320×180, one of **five scenes**, picked at random each time
+the game opens and never the same one twice running (the last is kept in the browser's local storage, `space-wanderer.menuScene`).
+Each is composed as a film shot, the subject on the right and the left clear for the menu's text, and each drifts slowly
+round a two-minute loop:
+
+1. **Sagan Spire before Mavis 1102**: Mavis 1102, the game's ringed giant, fills the right of the picture, lit along its
+   sunward edge and falling away into the dark, its rings a low ellipse across the bottom; in front of it, 60 km off, a
+   spire station (the game's own kind) turns on its axis, small but whole, its lamps blinking as every station's do (the
+   masts' red beacons, the slot's green and red, the approach corridor's lights running in toward the slot).
+2. **Earth and Tsiolkovsky Station**: Sol's own twin-wheel station (placed by hand, `data/sol.json`) 14 km off, turned
+   three quarters to the camera, over the limb of a gibbous Earth, Africa under the Sun's light (the map's
+   real continents), the night side and the black behind it down the left.
+3. **An outpost at Pluto**: a patchwork outpost (made for the menu: Sol's hand-placed ports have none at Pluto) in front of
+   Pluto's sunlit crescent, its dark face filling the lower left, Charon a small gray crescent beside it (drawn three
+   times its true size, as from 25,000 km it would be a few pixels) and the Sun a small bright point in the black beyond,
+   a hair of drift in the camera's turn moving it a few pixels against the stars.
+4. **Earthrise from the Moon**: the camera 6 km over the Moon's gray cratered ground, which fills the lower third under a
+   gently curved horizon, the sky black as in the Apollo 8 photograph (no stars: the exposure is for the sunlit ground),
+   and Earth, half lit, hanging above the horizon (drawn six times its true size: from the Moon it is two degrees across,
+   eight pixels of this picture).
+5. **In Mavis 1102's air at Sagan Spire**: the camera in the giant's air 1.4 km out past pad 1's arm, the spire's tower and
+   pads against the haze and the cloud tops, the rings arching over the sky; its traffic comes and goes (a ship drops out
+   of supercruise, flies in along its pad's arm and sets down; another lifts off and climbs away), Aero-glints and Vesper
+   Rays about. The air and the traffic are the flight's own (`aerostat.js`, `spiretraffic.js`, `fauna.js`), stepping in
+   the menu; the 3D is drawn eight times a second here (about 30 ms a frame, the giant's air being the cost), the film
+   look over it every frame.
+
+`/?menuscene=3` (a number from 1, or an id: `spire`, `earth`, `pluto`, `earthrise`, `aerostat`) shows that scene, for
+testing (the last kept is left as it was). Which one is showing is noted where a developer sees it, not on the menu: the
+`data-menu-scene` attribute (id) and `data-menu-scene-index` (from 1) on the page's `<html>`, `window.__menuScene`
+(`{ index, id, name, forced, renderMs }`, `renderMs` the 3D's cost per drawing, smoothed) and one console line, `[menu] scene …`.
+Over it the film look (grain, the colors split toward the edges) with the menu's own: scan lines,
 one dark line a picture row, a slight flicker (a film frame dimmed now and then, a faint bar rolling down), and darker
 corners, always (whatever the Film look setting on Graphics says). It fades up out of black when it comes up. It costs little: the
-3D is drawn a dozen times a second (nothing in it moves a pixel in that time) and the lamps over it every frame.
+3D is drawn a dozen times a second (nothing in it moves a pixel in that time; eight in the air) and the lamps over it every frame.
 
 ### The game, saved
 
@@ -2395,8 +2421,12 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       pairs side by side under a bracket); a world in focus, turned and lit, its pick framed and followed; a port in
                       focus, its model turned over its world, its ground or its clouds
   combat.js           lasers, shields, damage, and the minds of pirates, patrols and traders
-  menuscene.js        the main menu's backdrop: Mavis 1102 and a spire station staged in front of it, the camera's drift,
-                      the station's lamps blinking; the game's name and the menu drawn over it
+  menuscene.js        the main menu's backdrop: the first scene (Mavis 1102 and a spire station staged in front of it, the
+                      camera's drift, the station's lamps blinking), the backdrop that draws whichever scene is picked,
+                      the game's name and the menu drawn over it
+  menustages.js       the other four scenes (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
+                      air at Sagan Spire with its traffic and fauna) and which scene comes up (random, never twice running,
+                      or `?menuscene=N`)
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through
                       them and what each does (the pause menu's options are the same pages), the developer pages and their

@@ -1,4 +1,6 @@
-// The main menu's backdrop (its items: src/ui/mainmenu.js). Mavis 1102, the game's own ringed giant, fills the right
+// The main menu's backdrop (its items: src/ui/mainmenu.js), one of five scenes picked each time the game opens
+// (src/flight/menustages.js: the other four, and the picking); the first of them is this file's, as it has always been:
+// Mavis 1102, the game's own ringed giant, fills the right
 // of the picture, lit along its sunward edge and dark beyond, its rings sweeping down across the left; in front of it
 // and far off (60 km), a spire station (stationtypes.js) turning on its axis, small but whole, its lamps blinking as every
 // station's do in the game (render.js lampColor): the masts' beacons, the slot's green and red, the approach corridor's
@@ -15,6 +17,7 @@ import { GraphicsRenderer } from './render-post.js';
 import { skyFor } from '../render/sky.js';
 import { mavisAt } from '../space/authored.js';
 import { MW1_SEED } from '../space/world.js';
+import { MENU_SCENES, chooseScene, stageOf, driftCam } from './menustages.js';
 import { FOCAL } from '../render/celestial.js';
 import { W as PW, H as PH, text, rect, glow, clamp01, heading, cutPx } from '../render/gfx.js';
 import { ptrReset, ptrOffer, drawPointer, textBox } from '../ui/ptrcursor.js';
@@ -123,37 +126,52 @@ const canvasOf = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return 
 /**
  * The backdrop, kept between frames: the staged scene, its sky, a renderer of its own (so the flight's is left as it
  * was), the last 3D picture and which lamps showed in it. draw(ctx, t, { gpu }) puts it on the picture (ctx: the
- * game's picture, in its 320×180 terms whatever the render scale).
+ * game's picture, in its 320×180 terms whatever the render scale). Which of the five scenes (menustages.js) it shows is
+ * picked when it's made (opts: the address's search and the store that keeps the last one, for the pick); this.pick says
+ * ({ index, id, name, forced }), and a dev-visible note of it is made (announce): the page's data-menu-scene, the
+ * console, and window.__menuScene.
  */
 export class MenuBackdrop {
-  constructor(space) {
-    this.stage = stageMenu(space);
-    this.sky = skyFor(this.stage.seed, this.stage.scene.sys, space);
+  constructor(space, opts = {}) {
+    this.pick = chooseScene({ search: opts.search || '', store: opts.store || null, rnd: opts.rnd || Math.random });
+    // (the first scene is staged here, as it always was; the others by menustages.js)
+    this.stage = this.pick.index === 0 ? stageMenu(space) : stageOf(this.pick.index, space);
+    const sky = skyFor(this.stage.seed, this.stage.scene.sys, space);
+    this.sky = this.stage.skyOf ? this.stage.skyOf(sky) : sky;
     this.R = new GraphicsRenderer();
-    this.lamps = menuLamps(STAGE.type);
-    this.cache = null; this.at = -1; this.seen = [];
+    this.lamps = this.stage.st ? menuLamps(this.stage.st.type) : [];
+    this.cache = null; this.at = -1; this.seen = []; this.ms = 0;
+    if (opts.announce !== false) announce(this.pick);
   }
+  /** The camera at t seconds in: the scene's own drift round its loop. */
+  camAt(t) { return this.stage.drift ? driftCam(this.stage, t) : menuCam(this.stage, t); }
   /** The 3D, again: drawn at the game's own 320×180 (a dozen times a second), and the lamps it leaves in view. */
   render(t, gpu) {
-    const w = PW, h = PH;
+    const w = PW, h = PH, t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     if (!this.cache || this.cache.width !== w || this.cache.height !== h) this.cache = canvasOf(w, h);
-    const cam = menuCam(this.stage, t), x = this.cache.getContext('2d');
-    // (the giant's weather going on a little faster than the clock, so its bands creep)
-    this.R.render(x, { scene: this.stage.scene, sky: this.sky, cam, t, wt: STAGE.mt + t * 40, craft: null, models: [], lamps: [], spots: [], rocks: [], cockpit: null, orbits: false, figures: false,
+    const cam = this.camAt(t), x = this.cache.getContext('2d'), S = this.stage, air = S.id === 'aerostat'; // (the haze pass left off in the air: a few ms of a heavy frame)
+    // (a giant's weather going on a little faster than the clock, so its bands creep; in its air, at the clock's own pace)
+    this.R.render(x, { scene: S.scene, sky: this.sky, cam, t, wt: (S.mt0 || 0) + t * (air ? 1 : 40), craft: null, models: S.models ? S.models(t, cam) : [], lamps: [], spots: [], rocks: [], cockpit: null, orbits: false, figures: false,
+      frameXf: S.frameXf, frameToWorld: (d) => d,
       post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu } }, 1);
     // which lamps show: facing the camera, and nothing nearer over them in the picture's depth (a hair's room: the
     // lamp's own plate, or the hull it stands on, is at its depth)
     const R = this.R.R, dx = (w - 320) / 2;
-    this.seen = lampsSeen(this.stage, this.lamps, cam, t).filter((s) => {
+    this.seen = !this.lamps.length ? [] : lampsSeen(S, this.lamps, cam, t).filter((s) => {
       const X = Math.floor(s.x + dx), Y = Math.floor(s.y);
       if (X < 0 || Y < 0 || X >= R.w || Y >= R.h) return false;
       s.X = X; s.Y = Y;
       return R.depth[Y * R.w + X] <= s.iz * 1.012;
     });
     this.at = t;
+    if (t0) {
+      // (what the 3D cost this time, ms, smoothed: window.__menuScene.renderMs, for whoever is measuring)
+      this.ms = this.ms ? this.ms * 0.8 + (performance.now() - t0) * 0.2 : performance.now() - t0;
+      if (typeof window !== 'undefined' && window.__menuScene) window.__menuScene.renderMs = +this.ms.toFixed(1);
+    }
   }
   draw(ctx, t, { gpu = false } = {}) {
-    if (!this.cache || this.cache.width !== PW || t - this.at >= 1 / 12 || t < this.at) this.render(t, gpu);
+    if (!this.cache || this.cache.width !== PW || t - this.at >= 1 / (this.stage.fps || 12) || t < this.at) this.render(t, gpu);
     ctx.drawImage(this.cache, 0, 0);
     // the lamps over it, each frame: the steady ones a faint point (once a pixel), the blinking ones a point and, lit,
     // a small glow
@@ -168,6 +186,17 @@ export class MenuBackdrop {
     }
     ctx.restore();
   }
+}
+/**
+ * The note of which scene is showing, where a developer sees it (not on the menu): the document's data-menu-scene
+ * (and data-menu-scene-index, from 1), window.__menuScene, and one console line.
+ */
+export function announce(pick) {
+  try {
+    if (typeof document !== 'undefined' && document.documentElement) { document.documentElement.dataset.menuScene = pick.id; document.documentElement.dataset.menuSceneIndex = String(pick.index + 1); }
+    if (typeof window !== 'undefined') window.__menuScene = { ...pick, number: pick.index + 1 };
+    if (typeof console !== 'undefined') console.info(`[menu] scene ${pick.index + 1} of ${MENU_SCENES.length}: ${pick.id} (${pick.name})${pick.forced ? ', named by the address' : ''}`);
+  } catch { /* a page without them: no note */ }
 }
 
 /** Text drawn n times its size (the pixel font, whole pixels). */
