@@ -17,3 +17,4 @@ export * as textures from './textures.js';
 export * as io from './io.js';
 export * as proposal from './proposal.js';
 export * as ops from './ops.js';
+export * as spar from './spar.js';

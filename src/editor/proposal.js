@@ -347,6 +347,9 @@ export function importProposal(geometry, { materials = null, files = {}, name = 
     return holders.get(key);
   };
   for (const it of made) holderOf(it).items.push(it);
+  // a room with no fittings still has its group (the parts of other rooms can be made fittings of it: a part dropped
+  // into the group is written into that room), at the room's middle
+  for (const r of rooms.keys()) holderOf({ list: 'interior', room: r });
   // rooms in the order the proposal lists them
   const roomRank = new Map([...rooms.keys()].map((k, i) => ['room:' + String(k), i]));
   const hs = [...holders.values()].sort((a, b) => (a.key === 'ext' ? -1 : b.key === 'ext' ? 1 : (roomRank.get(a.key) ?? 1e9) - (roomRank.get(b.key) ?? 1e9)));
@@ -361,13 +364,15 @@ export function importProposal(geometry, { materials = null, files = {}, name = 
     return o;
   };
   /** A group at its members' middle. */
-  const groupAt = (name, parent, members, extra = {}) => {
+  const groupAt = (name, parent, members, extra = {}, middle = null) => {
     const all = members.flatMap((x) => x.mesh ? x.mesh.vertices.map((v) => [v[0] + x.transform.position[0], v[1] + x.transform.position[1], v[2] + x.transform.position[2]]) : [x.transform.position]);
     groupCount++;
-    return add({ name, transform: { position: all.length ? centerOf(all) : [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }, solid: true, ...extra }, parent);
+    return add({ name, transform: { position: all.length ? centerOf(all) : middle || [0, 0, 0], rotation: [0, 0, 0, 1], scale: [1, 1, 1] }, solid: true, ...extra }, parent);
   };
   for (const H of hs) {
-    const room = H.list === 'interior' ? groupAt(H.name, null, H.items.map((it) => it.obj), { proposal: { room: H.room ?? null } }) : null;
+    const rm = H.list === 'interior' ? rooms.get(H.room) : null, mid = rm && Array.isArray(rm.outline) && rm.outline.length && rm.outline.every((q) => Array.isArray(q) && Number.isFinite(q[0]) && Number.isFinite(q[1]))
+      ? toEditor([rm.outline.reduce((t, q) => t + q[0], 0) / rm.outline.length, rm.outline.reduce((t, q) => t + q[1], 0) / rm.outline.length, ((Number.isFinite(rm.floor) ? rm.floor : 0) + (Number.isFinite(rm.ceiling) ? rm.ceiling : (Number.isFinite(rm.floor) ? rm.floor : 0) + 2.5)) / 2]).map((v) => tidy(v, 1e3)) : null;
+    const room = H.list === 'interior' ? groupAt(H.name, null, H.items.map((it) => it.obj), { proposal: { room: H.room ?? null } }, mid) : null;
     // the same name twice or more: side by side in a group of that name, numbered when they share it (their records keep theirs)
     const byBase = new Map();
     for (const it of H.items) { let a = byBase.get(it.base); if (!a) byBase.set(it.base, (a = [])); a.push(it); }

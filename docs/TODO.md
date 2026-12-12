@@ -117,6 +117,12 @@ open with what's wrong).
         stay usable (the tree makes only the rows in sight; each part's polygons kept between redraws); a draft too big
         for the browser's storage is said to be and the other drafts are left alone. The Latchwing, the biggest, opens
         in about a quarter of a second and redraws in under a tenth. *(done, untested)*
+  - [x] **Game assets in the Catalog:** every 3D thing the game builds in code (ships and cockpits, the eight station
+        kinds, the aerostats, the bastion, the settlement, the skiff and the Beetle, the fauna at four frames, the loose
+        objects and ground details) opens as an editable copy (editing it doesn't change the game), in meters, Y turned
+        over, plain colors as plain finishes, lamps and glass kept; Spar's own `spar.json` opens too. The review's fixes
+        with it: drafts seen across tabs, a lost texture library said so, an empty room's group, every proposal file
+        kept, the catalog's drafts named by source, the missing-materials message kept. *(done, untested)*
   - [x] The pack's finishes: one action adds them all to the texture library (the same one not doubled, a different
         one of a taken name kept under a new name), to paint and apply. *(done, untested)*
   - [x] Cutaway and deck views: the rooms drawn as the game builds them, seen from inside; a cut along any axis

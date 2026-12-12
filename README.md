@@ -2095,9 +2095,38 @@ colors: the objects and the prefab library on the left, the views in the middle,
 - **The Catalog** (**▦ Catalog** in the top bar, or **File → Catalog**). One click opens any of the fourteen models
   of Codex's pack (its ships, the Trailglass rover plain and with its work light, the rover bay with its cargo, lab and
   passenger kits, the power cabinet, the Lantern Crown's exterior, the surface outpost, the station concourse) or one
-  of the game's own proposals (the Latchwing, the Glassjack, the Sounder, the concourse's rooms), fetched from
-  `proposals/`, as a new design; the one open before is kept. **File → Import from the game** takes a proposal's
-  `geometry.json` and `materials.json` (and its `actions.json`, `editor-wiring.json`) picked from disk. The status
+  of the game's own proposals (the Latchwing, the Glassjack, the Sounder, the concourse's rooms, and Spar, whose
+  own `spar.json` format is read as rooms, doorways and fittings by `src/editor/spar.js`), fetched from
+  `proposals/`, as a new design named for where it came from (so File → Open tells a Codex-pack Latchwing from the
+  game's); the one open before is kept. **File → Import from the game** takes a proposal's `geometry.json` and
+  `materials.json` picked from disk, and every other file picked with them (`actions.json`, `editor-wiring.json`,
+  `project.json`, `bindings.json`, `station.json`, … under their own names) is kept and written back by the export. A
+  room with no fittings still has its group in the object list, so a part can be made a fitting of it. A texture library
+  the browser's storage has no room for is said to be lost (top bar and status line), not dropped silently, and a draft
+  written by another tab of the page shows in File → Open.
+- **Game assets** (the Catalog's top section, with a filter): every 3D thing the game builds in code, opened as an
+  **editable copy; editing it does not change the game** (nothing in the game reads the editor's files, and each copy
+  is made afresh from the game's own modules, `src/editor/gameassets.js`). The game keeps them as lists of polygons in
+  meters, drawn in the frame of its ships (x fore, y to starboard, z up); each comes in with Y turned over and its loops
+  turned round (not mirrored: the survey ship's Port tine, the Latchwing's Port engine link and the red navigation
+  lights end up at +Y, port), a polygon's normal deciding its winding. Plain-colored polygons get plain-color finishes
+  (one pixel, as the pack's are; at most 80 colors a design), lamps a glowing finish, glass and the bastion's energy
+  shield a see-through one, the station's plating its 16 × 16 finishes, the Latchwing its own materials. Faces are
+  gathered into parts named for what they are (a tag, the survey ship's or the Latchwing's own part names, a body color,
+  "Lights, amber") by what touches, in groups. In all (every variant its own button): **Ships** (the survey ship;
+  Linnet, Kestrel, Courser; the Latchwing's hull as it flies with its utility mounts bare, with launchers, with cells
+  and ECM; the five traffic classes Mule, Wren, Heron, Barrow, Tern; four cockpits from the pilot's eye), **Stations**
+  (the eight kinds of station: drum, twin-wheel, pylon ring, spire, refinery orb, habitat cylinder, asteroid base,
+  patchwork, the asteroid and patchwork ones being the frontier outposts; Sagan Spire and the Huygens Carrier with their
+  boarding tubes; the octagon bastion, outpost and base, spire and canopy towers, iris shut and open; the settlement),
+  **Vehicles** (the skiff; the Trailglass Beetle with its two roof fittings by four rear kits; the older standard rover
+  body), **Creatures** (Vesper Ray, Keelhook, Knockbell, adult Aero-glint and its spawn, and the manta, hook beetle,
+  drifting bell and veil bell kept in the code, each at four frames of its motion, the Knockbell shut, half and open) and
+  **Objects** (cargo canister, core-sample marker, survey satellite, settler in a suit at four strides, the six ring
+  rocks, boulder and stone, plant tuft and tree, grazing beast). Not brought in: the walked interiors (the concourse,
+  promenade, keel and site layouts are room plans the walker draws, not meshes; the Latchwing's rooms are in the
+  Catalog's Latchwing, the survey ship's rooms only as boxes in `data/ship3d.json`), the alien and traveler sprites
+  (flat pictures), the planets, moons and rings (textures), and the holograms (reduced copies of the aerostats). The status
   line says how long its files, its import and its first drawing took (the Latchwing, the biggest: about a quarter of
   a second in all). A design opened from the catalog is kept as a draft once it's changed. Its groups open shut;
   the object list makes only the rows in sight, so thousands of parts scroll and pick as quickly as ten, and a part
@@ -2260,11 +2289,13 @@ src/ships/            hulls built from their own authored parts (the builder, th
 src/editor/           the ship and prefab editor's core, pure (no DOM): designs of parts, primitives, sweeps, chamfers, transforms
                       in world, object or camera space, typed coordinates and snapping, snap points and joins, axes, prefabs,
                       undo, finishes and their library, saving and the export as a ship proposal, a proposal brought in as a
-                      design and its rooms built as the game builds them (proposal.js) (index.js imports it all)
+                      design and its rooms built as the game builds them (proposal.js), spar.json as rooms and fittings
+                      (spar.js), and the game's own meshes as designs (gameassets.js, loaded by the Catalog; index.js
+                      imports the rest)
 src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by the game's rasterizer, the rooms, the cut
                       (camera, render), gizmos and picking (viewport, gizmo), the object list and prefab library (tree), the
-                      tools (panels), the texture library and painter (texpanel), the catalog of Codex's pack and the game's
-                      proposals (catalog), drafts kept in the browser (drafts), one undo (undo)
+                      tools (panels), the texture library and painter (texpanel), the catalog of Codex's pack, the game's
+                      proposals and its own meshes (catalog), drafts kept in the browser (drafts), one undo (undo)
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world

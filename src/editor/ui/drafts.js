@@ -13,22 +13,27 @@ const draftKey = (id) => `${PREFIX}draft.${id}`;
 
 /** A store of drafts over a storage (or none). */
 export function createStore(storage = null) {
-  const mem = new Map(), big = new Set();
+  // `mem` holds what this page wrote when there is no storage, or the storage refused it (`ahead`: newer than any copy
+  // there); anything else is read from the storage every time, so what another tab of the page wrote or removed is seen
+  const mem = new Map(), big = new Set(), ahead = new Set();
   let persistent = !!storage, lastError = null;
   /** Whether the storage still takes a little (so a refusal was the size of what was asked). */
   const takes = () => { try { storage.setItem(PROBE, '1'); storage.removeItem(PROBE); return true; } catch { return false; } };
-  // (what this page wrote comes first: a draft too big for the storage is kept here, newer than an older copy there)
+  // (what this page wrote comes first only where the storage refused it: a draft too big for the storage is kept here,
+  // newer than an older copy there)
   const get = (k) => {
-    if (mem.has(k)) return mem.get(k);
-    if (storage) { try { const v = storage.getItem(k); return v === null || v === undefined ? null : v; } catch (e) { persistent = false; lastError = e.message; } }
-    return null;
+    if (!storage || ahead.has(k)) return mem.has(k) ? mem.get(k) : null;
+    try { const v = storage.getItem(k); return v === null || v === undefined ? null : v; } catch (e) { persistent = false; lastError = e.message; }
+    return mem.has(k) ? mem.get(k) : null;
   };
   const set = (k, v) => {
+    if (storage) {
+      try { storage.setItem(k, v); ahead.delete(k); mem.delete(k); return true; } catch (e) { lastError = e.message; ahead.add(k); if (!takes()) persistent = false; }
+    }
     mem.set(k, v);
-    if (storage) { try { storage.setItem(k, v); return true; } catch (e) { lastError = e.message; if (!takes()) persistent = false; } }
     return false;
   };
-  const del = (k) => { mem.delete(k); if (storage) { try { storage.removeItem(k); } catch (e) { lastError = e.message; } } };
+  const del = (k) => { mem.delete(k); ahead.delete(k); if (storage) { try { storage.removeItem(k); } catch (e) { lastError = e.message; } } };
   const readIndex = () => { try { const v = JSON.parse(get(INDEX) || '[]'); return Array.isArray(v) ? v.filter((d) => d && d.id) : []; } catch { return []; } };
   const writeIndex = (list) => set(INDEX, JSON.stringify(list));
   return {
@@ -74,6 +79,8 @@ export function createStore(storage = null) {
     /** The texture library's file text, or null. */
     readLibrary() { return get(LIBRARY); },
     writeLibrary(text) { return set(LIBRARY, text); },
+    /** Whether the texture library is not being kept in the browser: the storage refused it (too big for what's left) or there is none. */
+    get libraryLost() { return !storage || ahead.has(LIBRARY); },
     /** The page's settings (an object), or {}. */
     readPrefs() { try { const v = JSON.parse(get(PREFS) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; } },
     writePrefs(p) { return set(PREFS, JSON.stringify(p)); },

@@ -106,8 +106,20 @@ function changed() {
 let libTimer = null;
 function libChanged() {
   clearTimeout(libTimer);
-  libTimer = setTimeout(() => store.writeLibrary(E.textures.exportLibrary(S.lib)), 400);
+  libTimer = setTimeout(saveLibrary, 400);
   scheduleRefresh();
+}
+/** The texture library written to the browser; said (once) when the storage refuses it, as it would be lost on reload. */
+let libSaid = false;
+function saveLibrary() {
+  clearTimeout(libTimer);
+  const ok = store.writeLibrary(E.textures.exportLibrary(S.lib));
+  if (!ok && store.persistent && !libSaid) {
+    libSaid = true;
+    status("The texture library is too big for what is left of this browser's storage: it is not kept, and will be gone after a reload. Export it (the texture panel's Export library) to keep it.", 'error');
+  } else if (ok) libSaid = false;
+  refreshTop();
+  return ok;
 }
 
 /** A message in the status line: 'info', 'ok' or 'error'. */
@@ -342,7 +354,7 @@ async function importDesign() {
  * (the tree opens to what's picked), framed, and kept as a draft once it's changed (opening the catalog's models fills
  * no storage). How long its files, its import and its first drawing took is said, and kept in S.lastOpen.
  */
-function openImported(design, { label, report, ms, materials = true }) {
+function openImported(design, { label, report, ms, materials = true, note = '' }) {
   if (S.dirty) saveNow();
   openDesign(design, store.newId(), { frame: false });
   S.collapsed = new Set(design.objects.filter((o) => !o.mesh && !o.prefab).map((o) => o.id));
@@ -354,7 +366,7 @@ function openImported(design, { label, report, ms, materials = true }) {
     const t = viewport ? viewport.timing : { full: 0, build: 0, draw: 0, polys: 0 };
     S.lastOpen = { label, parts: report.parts, groups: report.groups, faces: report.faces, rooms: report.rooms, finishes: report.finishes, fetch: ms.fetch, import: ms.import, draw: t.full, build: t.build, raster: t.draw, polys: t.polys, total: ms.fetch + ms.import + (performance.now() - t0) };
     const warn = report.warnings.length ? ` ${report.warnings.length} note(s): ${report.warnings[0]}` : '';
-    status(`Opened ${label}: ${report.parts} part(s) in ${report.groups} group(s), ${report.faces} faces, ${report.finishes} finish(es)${report.rooms ? `, ${report.rooms} room(s) kept` : ''}. Files ${num(ms.fetch, 0)} ms, import ${num(ms.import, 0)} ms, first drawing ${num(t.full, 0)} ms. It's kept as a draft once you change it.${warn}`, materials ? 'ok' : 'error');
+    status(`Opened ${label}: ${report.parts} part(s) in ${report.groups} group(s), ${report.faces} faces, ${report.finishes} finish(es)${report.rooms ? `, ${report.rooms} room(s) kept` : ''}. Files ${num(ms.fetch, 0)} ms, import ${num(ms.import, 0)} ms, first drawing ${num(t.full, 0)} ms. It's kept as a draft once you change it.${warn}${note ? ` ${note}` : ''}${materials ? '' : " It was imported without a materials.json: its faces name finishes the design doesn't have (shown as steel). Import again with both files picked to bring them."}`, materials ? 'ok' : 'error');
   };
   // after the views have drawn it once
   const wait = (n) => requestAnimationFrame(() => ((viewport && viewport.timing.frames > before) || n > 30 ? say() : wait(n + 1)));
@@ -571,8 +583,8 @@ function refreshTop() {
   u.title = undo.canUndo() ? `Undo ${undo.undoLabel()} (Ctrl+Z)` : 'Nothing to undo';
   r.title = undo.canRedo() ? `Redo ${undo.redoLabel()} (Ctrl+Y)` : 'Nothing to redo';
   if (document.activeElement !== n) n.value = S.design.name;
-  s.textContent = !store.persistent ? 'not kept: storage is off' : S.notKept ? 'not kept: too big for this browser (export it)' : S.dirty ? 'saving…' : S.unsaved ? 'from the catalog: kept once changed' : S.lastSaved ? 'saved' : '';
-  s.className = store.persistent && !S.notKept ? 'muted' : 'status-error';
+  s.textContent = !store.persistent ? 'not kept: storage is off' : S.notKept ? 'not kept: too big for this browser (export it)' : libSaid ? 'texture library not kept: too big (export it)' : S.dirty ? 'saving…' : S.unsaved ? 'from the catalog: kept once changed' : S.lastSaved ? 'saved' : '';
+  s.className = store.persistent && !S.notKept && !libSaid ? 'muted' : 'status-error';
   document.title = `${S.design.name} · Ship & station editor`;
 }
 const midDrag = () => { status('Let go first (a drag or a paint stroke is under way); then undo or redo.', 'info'); };
@@ -695,6 +707,7 @@ function help() {
         ]),
         h('h3', {}, 'The catalog'),
         h('p', {}, "▦ Catalog opens any model of Codex's pack or the game's own proposals as a new design (the one open is kept); File → Import from the game takes a proposal's geometry.json and materials.json from disk. Rooms, doors, windows, interactions, actions and wiring are kept as they were and written back by Export for the game."),
+        h('p', {}, "The Catalog's Game assets are every 3D thing the game builds in code (ships, stations, aerostats, vehicles, creatures, objects), each opened as an editable copy. Editing a copy does not change the game."),
         h('h3', {}, 'The frame'),
         h('p', {}, 'Meters. +X is east (a ship\'s fore), +Y north (its port side), +Z up, as in a CAD program; Export for the game turns Y over to the game\'s (+Y starboard). Camera space: X to the view\'s right, Y up it, Z the way it looks.'))),
   ], [{ label: 'Close' }], { wide: true });
@@ -777,7 +790,7 @@ function start() {
   panels = mountPanels(app, document.getElementById('right'));
   catalog = mountCatalog(app);
   document.addEventListener('keydown', onKey);
-  window.addEventListener('pagehide', () => { if (S.dirty) saveNow(); clearTimeout(libTimer); store.writeLibrary(E.textures.exportLibrary(S.lib)); });
+  window.addEventListener('pagehide', () => { if (S.dirty) saveNow(); saveLibrary(); });
   window.addEventListener('beforeunload', () => { if (S.dirty) saveNow(); });
   refreshAll();
   viewport.frameAll();

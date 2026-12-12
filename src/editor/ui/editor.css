@@ -223,6 +223,13 @@ table.keys td:first-child { white-space: nowrap; width: 1%; }
 .cat-item small { font-size: 11px; }
 .cat-item.busy { border-color: var(--amber); }
 .cat-item.busy::after { content: 'opening…'; color: var(--amber); font-size: 11px; }
+.catalog h5 { margin: 8px 0 3px; font-size: 11px; color: var(--text); font-weight: 600; }
+.cat-filter { width: 100%; box-sizing: border-box; margin: 4px 0 6px; padding: 4px 8px; background: var(--raised); border: 1px solid var(--edge2); border-radius: 3px; }
+.cat-family { display: flex; border: 1px solid var(--edge2); background: var(--raised); border-radius: 3px; cursor: default; }
+.cat-family .cat-variants { display: flex; flex-wrap: wrap; gap: 3px; margin-top: 3px; }
+.cat-variant { padding: 1px 6px; font-size: 11px; }
+.cat-variant.busy { border-color: var(--amber); }
+.cat-item[hidden] { display: none; }
 /* the cut's slider in the view bar */
 .cut-range { width: 130px; }
 #viewbar select[data-k="vb-deck"] { max-width: 230px; }
