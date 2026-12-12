@@ -21,7 +21,7 @@ of this README describes both.
 Elite Dangerous-scale spaceflight, the pixel-art observation window, its
 procedural soundscape, and the traveler's episodic memory, written logs and
 living details. Open with `?debug` for a developer-only inspector, or
-`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/audio.html` (the audio test page) to hear every music track and every sound in the game, each on its own, with where it is used. Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
+`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/audio.html` (the audio test page) to hear every music track and every sound in the game, each on its own, with where it is used; a **Delivered scores** group lists by itself every piece in `proposals/scores/<id>/` (a `score.js` class, a `score.json` and a `README.md`), with a play/stop and a slider for each input its `score.json` declares: after a piece is added run `node tools/scores-index.mjs` (it writes `dev/scores.json`, which the page reads; a test fails while that file is out of date). Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
 
 ---
 
@@ -151,7 +151,7 @@ you are and that it's saved, and offers **Resume**, **Help** and **Options** (th
 options page: **Audio**, **Video**, **Game**, **Controls**, **Save data**, **Fullscreen**, which says whether it's on,
 pick it again to leave, and **Back**). At its foot is the galaxy's seed and which galaxy it is (`SEED 3229451055 · MILKY WAY`, or `OLD GALAXY` for
 a career in the old one): the number the galaxy and all its worlds are made from, so a world seen once can be found
-again. The game is held still under the pause screen and every screen opened from it (Controls, Audio,
+again. Controls (like Audio, Video and Game) ends in a **Back** row, which the pad, the mouse (one click) and Enter use, as Esc does. The game is held still under the pause screen and every screen opened from it (Controls, Audio,
 Video, Game): the flight doesn't go on behind them, and the picture behind is drawn a few frames and then kept, not drawn
 again every frame (it is drawn afresh when a graphics setting, the window's size or the render scale changes); the
 same behind the galaxy map, which all but covers it (`src/render/hold.js`). Where a browser won't go fullscreen from a controller's button (a phone,
@@ -2257,6 +2257,8 @@ src/dev/audio-catalog.js  every music track and sound the audio test page plays,
 src/dev/audiotest.js  the audio test page (dev/audio.html): play/stop for each entry, one thing at a time per group, the master
                       volume, Cosmic Sirens' panel and the original recording's file input
 dev/audio.html        the audio test page
+dev/scores.json       the scores delivered in proposals/scores/, as tools/scores-index.mjs lists them (the audio test page reads it)
+tools/scores-index.mjs writes dev/scores.json from proposals/scores/<id>/ (score.json read, the three files checked); --check only compares
 src/main.js           browser entry
 tools/run.mjs         terminal runner
 tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/

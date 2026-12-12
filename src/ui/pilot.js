@@ -4059,6 +4059,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py);
       if (!h || ctlUi.wait) return false;
       sound.play('ui');
+      if (h.back) { flying = backTo(); return true; } // (the BACK row: one click)
       if (ctlUi.sel === h.i && (h.c == null || ctlUi.col === h.c)) controlsInput(ctlUi, now(), 'Enter');
       else { ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; }
       return true;
@@ -5016,7 +5017,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return;
     }
     if (flying === 'controls') {
-      if (controlsInput(ctlUi, now()) === 'close') { flying = backTo(); pad.consume(BTN.B); pad.consume(BTN.START); }
+      if (controlsInput(ctlUi, now()) === 'close') { flying = backTo(); pad.consume(BTN.A); pad.consume(BTN.B); pad.consume(BTN.START); }
       return;
     }
     if (flying === 'options' || flying === 'graphics' || flying === 'audio' || flying === 'optmenu') {

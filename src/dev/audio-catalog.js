@@ -46,7 +46,7 @@ export const ENTRIES = [
   { id: 'score-giant', group: 'music', title: 'Crush Depth', use: 'Not in the game yet: meant for descending into a gas giant, its depth (0 at the cloud tops to 1 at the bottom) following the descent. A rising Shepard tone, pressure drones, metal groans. Move the slider while it plays. giant-score.js.', how: score('giant'), depth: true },
   { id: 'score-combat', group: 'music', title: 'Contact', use: 'Not in the game yet: meant for ship combat when an NPC is actually engaging you, taking priority over everything else. Clipped motif, half-step tension, metallic percussion, 122 BPM. combat-score.js.', how: score('combat') },
   { id: 'score-last-stand', group: 'music', title: 'Last Stand', use: 'Not in the game yet: no routing was proposed; meant for the biggest fights, as an orchestral alternative to Contact. Choir, strings, brass, timpani, cymbal swells, 116 BPM. last-stand-score.js.', how: score('last-stand') },
-  { id: 'score-far-shore', group: 'music', title: 'Far Shore', use: 'Not in the game yet: no routing was proposed; meant for the edge of the known (a last charted system, a loss, an ending). A slow cosmic elegy: choir-like harmonies, a falling bell motif, a wide release. far-shore-score.js.', how: score('far-shore') },
+  { id: 'score-far-shore', group: 'music', title: 'Far Shore (the first, src/audio/far-shore-score.js)', use: 'Not in the game yet: no routing was proposed; meant for the edge of the known (a last charted system, a loss, an ending). A slow cosmic elegy: choir-like harmonies, a falling bell motif, a wide release. far-shore-score.js.', how: score('far-shore') },
 
   // ───────────── music: Cosmic Sirens ─────────────
   { id: 'sirens', group: 'music', title: 'Cosmic Sirens (rebuilt as code)', use: 'Not in the game yet: meant for deep space at its loneliest. A 3 min 15 s loop rebuilt from a recording: the sub-bass drone, the siren calls, the swarm, the release. Switch parts off, reorder the sections, export what you made. sirens-score.js.', how: { type: 'sirens' }, panel: 'sirens' },
@@ -178,3 +178,42 @@ export const ENTRIES = [
 
 export const entriesOf = (group) => ENTRIES.filter((e) => e.group === group);
 export const entryById = (id) => ENTRIES.find((e) => e.id === id) || null;
+
+// ───────────── delivered scores (proposals/scores/<id>/, listed in dev/scores.json) ─────────────
+// Music that other AIs deliver as a folder of score.js, score.json and README.md shows up on the page by itself:
+// tools/scores-index.mjs writes dev/scores.json from the folders, and the page reads it. No Web Audio here.
+
+/** The group the page adds for them, when dev/scores.json lists any (not in GROUPS: it is not part of what the game has). */
+export const DELIVERED_GROUP = { id: 'delivered', kind: 'delivered', title: 'Delivered scores', note: 'Music delivered in proposals/scores/ (one folder each, listed in dev/scores.json by tools/scores-index.mjs), not in the game yet. Each plays on its own, with a slider for each input its score.json declares. One at a time.' };
+
+/**
+ * One input a score.json declares, as a slider: { id, label, method, min, max, value }. An input is a string ("depth",
+ * "setDepth" or "setDepth(0..1)") or an object ({ id | name | method, label, min, max, default }); the score's method
+ * is `set` and the id with a capital (depth: setDepth) unless the object names `method`.
+ */
+export function inputSpec(input) {
+  let o = input;
+  if (typeof input === 'string') {
+    const m = /^\s*(?:set)?([A-Za-z]\w*)\s*(?:[(:]\s*(-?[\d.]+)\s*(?:\.\.|-|to)\s*(-?[\d.]+))?/.exec(input);
+    if (!m) return null;
+    o = { id: m[1], ...(m[2] !== undefined ? { min: Number(m[2]), max: Number(m[3]) } : {}) };
+  }
+  if (!o || typeof o !== 'object') return null;
+  const raw = String(o.id || o.name || (o.method && String(o.method).replace(/^set/, '')) || '');
+  const id = raw.charAt(0).toLowerCase() + raw.slice(1);
+  if (!id) return null;
+  const min = Number.isFinite(o.min) ? o.min : 0, max = Number.isFinite(o.max) ? o.max : 1;
+  const method = o.method || `set${id.charAt(0).toUpperCase()}${id.slice(1)}`;
+  const value = Number.isFinite(o.default) ? o.default : Number.isFinite(o.value) ? o.value : (min + max) / 2;
+  return { id, label: String(o.label || id.replace(/([A-Z])/g, ' $1').toLowerCase()), method, min, max, value };
+}
+
+/** The page's entries for dev/scores.json's pieces: { id, group: 'delivered', title, use, how: { type: 'delivered', module, inputs } }. */
+export function deliveredEntries(index) {
+  return (Array.isArray(index) ? index : []).map((s) => ({
+    id: `delivered-${s.id}`, group: 'delivered',
+    title: `${s.name} (delivered: proposals/scores/${s.id}/)`,
+    use: `${s.use} ${s.mood ? `Mood: ${s.mood} ` : ''}${s.bpm ? `${s.bpm} BPM, ` : ''}${s.key ? `${s.key}, ` : ''}${s.loops ? 'loops' : 'does not loop'}. Not in the game yet.`,
+    how: { type: 'delivered', module: s.module, inputs: (s.inputs || []).map(inputSpec).filter(Boolean) },
+  }));
+}

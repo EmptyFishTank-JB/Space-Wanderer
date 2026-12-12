@@ -3,7 +3,7 @@
 // plays at a time in each group; Stop all stops everything; the master volume is the page's own.
 // Cosmic Sirens has its own panel: its sections and parts as switches, kept in localStorage and
 // exported/imported as a JSON file; and the original recording can be picked from disk to compare.
-import { GROUPS, ENTRIES, entriesOf } from './audio-catalog.js';
+import { GROUPS, ENTRIES, entriesOf, DELIVERED_GROUP, deliveredEntries } from './audio-catalog.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { AudioEngine } from '../audio/engine.js';
 import { SFX, gain } from '../audio/synth.js';
@@ -116,6 +116,16 @@ const START = {
     score.setActive(true);
     return { stop() { score.setActive(false); out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(0, c.currentTime, 0.05); } };
   },
+  delivered(e) {
+    const c = ensureAudio(), slot = (stuff.delivered ||= {}), Cls = delivery.classes[e.id];
+    if (!Cls) throw new Error('its score.js has no score class');
+    if (!slot[e.id]) { const out = gain(c, 0); out.connect(master); slot[e.id] = { out, score: new Cls(c, out) }; }
+    const { out, score } = slot[e.id];
+    for (const i of e.how.inputs) if (typeof score[i.method] === 'function') score[i.method](delivery.values[e.id][i.id]);
+    out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(1, c.currentTime, 0.03);
+    score.setActive(true);
+    return { stop() { score.setActive(false); out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(0, c.currentTime, 0.05); } };
+  },
   sirens() { return sirensPlay(); },
   wav() { return wavPlay(); },
   speaker(e) {
@@ -161,6 +171,14 @@ const START = {
 };
 
 // the page's state: what plays, per group
+// the delivered scores (dev/scores.json): each one's class (loaded when first played) and its inputs' values
+const delivery = { classes: {}, values: {} };
+async function loadDelivered(e) {
+  if (delivery.classes[e.id] !== undefined) return;
+  const mod = await import(new URL(`../../${e.how.module}`, import.meta.url).href);
+  delivery.classes[e.id] = Object.values(mod).find((v) => typeof v === 'function' && v.prototype && typeof v.prototype.setActive === 'function') || null;
+}
+
 const runs = new Map(); // entry id -> { handle, timer }
 const buttons = new Map(); // entry id -> button
 
@@ -189,6 +207,7 @@ export async function play(id) {
   if (!e) throw new Error(`no entry ${id}`);
   const c = ensureAudio();
   if (c.state !== 'running') await c.resume();
+  if (e.how.type === 'delivered') { try { await loadDelivered(e); } catch (err) { console.error('load failed', id, err); setStatus(`${e.title}: ${err.message}`, true); return; } }
   stopGroup(e.group); // one thing at a time in a group
   let handle;
   try { handle = START[e.how.type](e); } catch (err) { console.error('play failed', id, err); setStatus(`${e.title}: ${err.message}`, true); return; }
@@ -227,9 +246,28 @@ function row(e) {
         oninput: (ev) => { const s = stuff.scores && stuff.scores.giant; if (s) s.score.setDepth(Number(ev.target.value) / 100); $('depth-out').textContent = `${ev.target.value}%`; } }),
       h('output', { id: 'depth-out', text: '45%' }), ' (0 at the cloud tops, 100 at the bottom)'));
   }
+  if (e.how.type === 'delivered') {
+    delivery.values[e.id] = Object.fromEntries(e.how.inputs.map((i) => [i.id, i.value]));
+    for (const i of e.how.inputs) {
+      li.querySelector('.what').append(h('label', { class: 'slider' }, `${i.label} `,
+        h('input', { type: 'range', min: i.min, max: i.max, step: (i.max - i.min) / 100, value: i.value, 'data-input': i.id, 'aria-label': `${e.title}: ${i.label}`,
+          oninput: (ev) => { const v = Number(ev.target.value); delivery.values[e.id][i.id] = v; ev.target.nextElementSibling.textContent = String(Math.round(v * 100) / 100); const run = stuff.delivered && stuff.delivered[e.id]; if (run && typeof run.score[i.method] === 'function') run.score[i.method](v); } }),
+        h('output', { text: String(i.value) }), h('span', { class: 'dim', text: ` (${i.method}, ${i.min} to ${i.max})` })));
+    }
+  }
   if (e.panel === 'sirens') li.append(h('div', { id: 'sirens-panel', class: 'panel' }));
   if (e.panel === 'wav') li.append(wavPanel());
   return li;
+}
+
+async function addDelivered() {
+  try {
+    const res = await fetch(new URL('../../dev/scores.json', import.meta.url));
+    if (!res.ok) throw new Error(`dev/scores.json: HTTP ${res.status}`);
+    const list = deliveredEntries(await res.json());
+    if (!list.length) return;
+    ENTRIES.push(...list); GROUPS.push(DELIVERED_GROUP);
+  } catch (err) { console.warn('no delivered scores', err); }
 }
 
 function build() {
@@ -469,4 +507,4 @@ globalThis.audioTest = {
   play, stop, stopAll, level, entries: ENTRIES, runs: () => [...runs.keys()],
   ctx: () => ctx, sirens: () => sirens, wav: () => wav,
 };
-build();
+addDelivered().then(build);
