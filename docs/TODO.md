@@ -79,6 +79,15 @@ open with what's wrong).
       camera drifting; New career asks with No picked and offers the export first, and starts over in the same
       galaxy; Ship editor opens `editor/index.html`, dimmed with a note while the build has no such page; the walk's
       touch controls out of the way under it; Main menu on the pause screen; `?skipmenu` straight aboard)*
+- [x] **Five main-menu backdrops, one picked at random each time the game opens** (never the same twice running; the
+      last in localStorage), the film look, the title and the items as they were, the slow drift in each: 1 Sagan Spire in
+      front of Mavis 1102 (as it was); 2 Tsiolkovsky Station over Earth's lit limb, Africa below; 3 an outpost at Pluto
+      with Charon and the Sun a bright point beyond; 4 Earthrise over the Moon's cratered ground, black sky, Earth half
+      lit; 5 the air at Sagan Spire, its pads' traffic arriving and leaving, Aero-glints and Vesper Rays about.
+      `?menuscene=1..5` (or an id) picks one for testing; the scene showing is on `<html data-menu-scene>` and
+      `window.__menuScene`, not on the menu. *(done, untested: checked by Playwright screenshots only; Charon is drawn
+      three times its size and Earth in scene 4 six times, to read at 320×180; scene 5's 3D is drawn eight times a
+      second, about 30 ms a frame; the Huygens Carrier was tried for it and left, its envelopes hiding its deck)*
 - [x] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
       (boxes, wedges, cylinders, hull sections from outlines), moved, rotated, scaled, mirrored and grouped; any object
       saved as a prefab and reused, every copy following its prefab unless unlinked; snap points on objects to join

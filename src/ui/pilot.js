@@ -629,7 +629,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** The backdrop, on the picture: made the first time (the staged scene), drawn as the clock goes. */
   function menuBackdrop(ctx) {
-    if (!menuView) menuView = new MenuBackdrop(data.space);
+    if (!menuView) menuView = new MenuBackdrop(data.space, { search: location.search, store: (() => { try { return window.localStorage; } catch { return null; } })() });
     menuView.draw(ctx, now() - mmAt, { gpu: gfxLive.renderer.path === 'gpu' });
   }
   /** The game's name and the menu's page over it; the foot, where the saved game is. */
