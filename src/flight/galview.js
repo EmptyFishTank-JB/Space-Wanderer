@@ -2,7 +2,7 @@
 // projection, the zoom tiers that say which of the galaxy's own stars are shown (a cube round the grid's center close
 // in, a frustum in front of the camera farther out), the fixed budget of stars chosen from them by nearness and
 // brightness, the grid in powers of ten, where names are written, and how the whole galaxy's picture fades in as the
-// map zooms out. The old galaxy's map is drawn as it was (src/flight/panels.js); only a Milky Way career's uses this.
+// map zooms out. The galaxy map (src/flight/panels.js) draws with this.
 // Pure but for the stars it loads (src/space/milkyway.js): no DOM.
 import { MW, ARMS, armRadius, fromPolar, starsInCube } from '../space/milkyway.js';
 

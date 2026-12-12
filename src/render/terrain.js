@@ -45,7 +45,7 @@ export function drawSurfaceScene(ctx, o) {
   }
   const airless = b.atmosphere === 'none' || !b.atmosphere;
   const starDim = airless ? 1 : b.atmosphere === 'thin' ? 0.45 : 0.08;
-  // (a Milky Way sky puts the galaxy's band and the real stars where they are; the old galaxy keeps each world's own sky)
+  // (a sky puts the galaxy's band and the real stars where they are)
   const sky = o.sky && o.sky.band ? o.sky : null;
   if (starDim > 0.05) drawStarfield(ctx, seed, yaw, 0.35, { dim: starDim, band: airless, sky });
 

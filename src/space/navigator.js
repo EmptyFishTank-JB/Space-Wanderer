@@ -61,7 +61,7 @@ export function plotRoute(state, data) {
   }
   // A rift ahead? Look a little down the heading.
   const ahead = [sp.pos[0] + H[0] * 60, sp.pos[1] + H[1] * 60, sp.pos[2] + H[2] * 60];
-  const rift = density(sp.galaxySeed, ahead, space.galaxy) < space.galaxy.riftThreshold;
+  const rift = density(sp.galaxySeed, ahead) < space.galaxy.riftThreshold;
   if (rift && (!best || best.progress < 0.35)) {
     const ly = riftLength(sp.galaxySeed, sp.pos, H, space) + 40;
     const land = [sp.pos[0] + H[0] * ly, sp.pos[1] + H[1] * ly, sp.pos[2] + H[2] * ly];

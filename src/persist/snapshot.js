@@ -8,6 +8,7 @@ import { initCombat } from '../space/combat.js';
 import { initPrisoners } from '../space/prisoners.js';
 import { ensureStories } from '../space/paxstories.js';
 import { getSystem, exemptFromVariants } from '../space/system.js';
+import { MW1_SEED } from '../space/world.js';
 
 export const SNAPSHOT_KEY = 'deep-space-terrarium.snapshot';
 export const BACKUP_KEY = 'deep-space-terrarium.snapshot.prev';
@@ -83,6 +84,10 @@ export function migrate(state, version, data = null) {
   if (version < 10 && state.space) initCombat(state); // the magazine, fire-control servicing, attackers with wingmen
   if (version < 11) initPrisoners(state); // the brig
   if (version < 12) ensureStories(state); // passengers' requests, complaints and farewells
+  if (data && state.space && state.space.galaxySeed !== MW1_SEED) {
+    // a voyage begun in the old galaxy (removed): it carries on in the Milky Way, the ship back at the voyage's start there
+    initSpace(state, data);
+  }
   if (state.space) for (const id of state.space.variantExempt || []) exemptFromVariants(state.space.galaxySeed, id);
   state.version = STATE_VERSION;
   return state;

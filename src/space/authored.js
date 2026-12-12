@@ -1,9 +1,9 @@
-// Places made by hand, set into the generated galaxy. The galaxy is the voyage's own (its seed), so a place made by hand
-// is put where a rule finds it in every galaxy: Mavis 1102, the painted red gas giant, is the gas giant of the settled
+// Places made by hand, set into the generated galaxy: a place made by hand
+// is put where a rule finds it: Mavis 1102, the painted red gas giant, is the gas giant of the settled
 // system nearest the voyage's start (its first station orbits it).
 // Its record is the generated world's, renamed and remade: huge (2.023 times Jupiter's radius), its rings 2,023
 // ringlets across 202,300 km, the painting's look, its moons named for it and moved out to clear it and its rings. Pure,
-// and the same every time for a galaxy.
+// and the same every time.
 import { neighbors, systemName, starById } from './galaxy.js';
 import { generateSystem, LS_PER_REARTH } from './system.js';
 import { inhabited } from './ports.js';
@@ -30,7 +30,7 @@ const GM_EARTH = 3.986004e14; // m³/s²
 const REACH_LY = 160;
 const found = new Map();
 
-/** Where Mavis 1102 is in a galaxy: { systemId, bodyId, name (the system's) } or null (no settled system with a giant near the start). */
+/** Where Mavis 1102 is in the Milky Way: { systemId, bodyId, name (the system's) } or null (no settled system with a giant near the start). */
 export function mavisAt(seed, space) {
   if (found.has(seed)) return found.get(seed);
   let at = null;

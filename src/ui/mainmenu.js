@@ -4,7 +4,7 @@
 // functions (going aboard, the options' AUDIO, VIDEO, GAME and CONTROLS screens, the progress export and import, the
 // developer pages); the backdrop
 // and the drawing are src/flight/menuscene.js's.
-import { worldStore, chooseWorld } from '../space/world.js';
+import { worldStore } from '../space/world.js';
 import { MENU_SCENES } from '../flight/menustages.js';
 
 /** The ship editor's page, from the game's own (a separate page, opened in place of the game). */
@@ -193,25 +193,18 @@ export function menuAt(m, x, y) {
 
 // ── a new career ──
 /**
- * The keys a career keeps in its galaxy's store (src/space/world.js worldStore): the pilot's record (credits, ranks,
- * missions, the fleet, the charts) and the flight. Nothing else: the controls, the graphics and the other galaxy's
- * career are left as they are.
+ * The keys a career keeps in the career's store (src/space/world.js worldStore): the pilot's record (credits, ranks,
+ * missions, the fleet, the charts) and the flight. Nothing else: the controls and the graphics are left as they are.
  */
 export const CAREER_KEYS = ['terrarium.pilot', 'terrarium.flight'];
 /**
- * Clear a galaxy's career (store: that galaxy's, worldStore's), so the next load starts one afresh the way a first
- * visit does (src/ui/pilot.js resume: no saved flight, a new one where the game starts a career; a new pilot's record).
+ * Clear the career (store: worldStore's), so the next load starts one afresh the way a first visit does
+ * (src/ui/pilot.js resume: no saved flight, a new one docked at the Milky Way's starting station; a new pilot's record).
  */
 export function clearCareer(store) {
   for (const k of CAREER_KEYS) { try { store.removeItem(k); } catch { /* nothing to clear */ } }
 }
-/**
- * NEW CAREER (root: the whole local store; world: the galaxy the game is playing in, world.js chosenWorld): that
- * galaxy's career cleared, and the galaxy chosen, so the next load starts the new career in the same galaxy. (An old
- * galaxy's career from before there was a choice has no world key: the old galaxy is played because its saves are
- * there, and with them cleared the next load would go to the Milky Way, the old galaxy out of reach.)
- */
-export function startNewCareer(root, world) {
-  clearCareer(worldStore(root, world));
-  chooseWorld(world, root);
+/** NEW CAREER (root: the whole local store): the career cleared, so the next load starts a new one in the Milky Way. */
+export function startNewCareer(root) {
+  clearCareer(worldStore(root));
 }

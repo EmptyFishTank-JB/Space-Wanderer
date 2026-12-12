@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
 import { MW1_SEED } from '../src/space/world.js';
-import { starById } from '../src/space/galaxy.js';
+import { starById, neighbors } from '../src/space/galaxy.js';
 import { getSystem, generateSystem, bodyPos, keplerE, keplerXYZ, sysDir, authoredSystemAt, LS_PER_AU, KM_PER_LS } from '../src/space/system.js';
 import { solSystem, solEpochMt, solFrame, eqToEcl, raDecToEcl, RESERVED_IDS } from '../src/space/sol.js';
 import { fromRaDec } from '../src/space/milkyway.js';
@@ -40,18 +40,15 @@ test('Sol is made by hand in the Milky Way: its Sun, its planets, its ports; gen
   assert.ok(!authoredSystemAt(MW1_SEED, SOL, bare));
   const gen = generateSystem(MW1_SEED, SOL, bare);
   assert.ok(!gen.authored && gen.bodies.every((b) => !b.orbit));
-  // nor in the old galaxy, whose ids are cells
-  assert.ok(!authoredSystemAt(fresh('sol-legacy').space.galaxySeed, SOL, sp));
 });
 
 test('every body has the fields the generated ones have, of the same kinds', () => {
   const legacy = fresh('sol-fields');
   let gen = getSystem(legacy.space.galaxySeed, legacy.space.systemId, sp);
-  for (let k = 0; !gen.bodies.some((b) => b.kind === 'moon') || !gen.bodies.some((b) => b.kind === 'belt'); k++) {
-    // (a generated system with a moon and a belt to compare with)
-    const s = fresh(`sol-fields-${k}`);
-    gen = getSystem(s.space.galaxySeed, s.space.systemId, sp);
-    if (k > 60) break;
+  // (a generated system with a moon and a belt to compare with: the first round the start that has both)
+  for (const c of neighbors(legacy.space.galaxySeed, legacy.space.pos, 120, sp)) {
+    if (gen.bodies.some((b) => b.kind === 'moon') && gen.bodies.some((b) => b.kind === 'belt')) break;
+    gen = getSystem(legacy.space.galaxySeed, c.id, sp);
   }
   const kinds = (b) => Object.fromEntries(Object.entries(b).map(([k, v]) => [k, v === null ? 'null' : typeof v]));
   const like = { planet: gen.bodies.find((b) => b.kind === 'planet'), moon: gen.bodies.find((b) => b.kind === 'moon') || gen.bodies.find((b) => b.kind === 'planet'), belt: gen.bodies.find((b) => b.kind === 'belt') };

@@ -3,7 +3,8 @@ import assert from 'node:assert/strict';
 import { data, fresh, runCollect, assertFinite, clone, DAY, HOUR } from './helpers.mjs';
 import { step, drain, shipHour, STATE_VERSION } from '../src/sim/index.js';
 import { getSystem, generateSystem, bodyPos } from '../src/space/system.js';
-import { neighbors, density, starsInCell } from '../src/space/galaxy.js';
+import { neighbors, density } from '../src/space/galaxy.js';
+import { starsInCube } from '../src/space/milkyway.js';
 import { currentSystem, setCourse, startJump, shipPos } from '../src/space/flight.js';
 import { plotRoute, heading } from '../src/space/navigator.js';
 import { serialize, deserialize, FORMAT } from '../src/persist/snapshot.js';
@@ -47,7 +48,8 @@ test('galaxy & systems are deterministic and plausibly populated', () => {
   assert.deepEqual(JSON.parse(JSON.stringify(generateSystem(seed, id, space))), JSON.parse(JSON.stringify(generateSystem(seed, id, space))));
   const counts = {};
   let n = 0;
-  for (let x = -6; x <= 6; x++) for (let y = -6; y <= 6; y++) for (const st of starsInCell(seed, x, y, 0, space)) { counts[st.cls] = (counts[st.cls] || 0) + 1; n++; }
+  // (20 ly cubes, 140 ly across)
+  for (let x = -3; x <= 3; x++) for (let y = -3; y <= 3; y++) for (const st of starsInCube(seed, x, y, 0, space)) { counts[st.cls] = (counts[st.cls] || 0) + 1; n++; }
   assert.ok(n > 200, `only ${n} stars`);
   assert.ok(counts.M / n > 0.45, `red dwarfs should dominate: ${JSON.stringify(counts)}`);
   const sys = currentSystem(s, data);
@@ -60,7 +62,7 @@ test('rifts exist along the mission heading', () => {
   let below = 0;
   for (let d = 0; d < 12000; d += 50) {
     const p = s.space.pos.map((v, i) => v + H[i] * d);
-    if (density(s.space.galaxySeed, p, space.galaxy) < space.galaxy.riftThreshold) below++;
+    if (density(s.space.galaxySeed, p) < space.galaxy.riftThreshold) below++;
   }
   assert.ok(below > 5, `no rifts in 12,000 ly (${below})`);
 });

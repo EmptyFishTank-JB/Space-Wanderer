@@ -135,7 +135,7 @@ test('a failed import leaves the current voyage usable', async () => {
 });
 
 test('older (v1) backups still import, rebuilding what they can and saying so', async () => {
-  const { s, j } = await voyageWithArchive('legacy', 2);
+  const { s, j } = await voyageWithArchive('v1-backup', 2); // (the voyage's own seed: a name for it, not a galaxy)
   const events = (await j.exportArchive()).events;
   const v1 = JSON.stringify({ format: 'deep-space-terrarium/backup', exportedAtMs: 1, snapshot: serialize(s), events });
   const dest = new MemoryJournal();

@@ -11,7 +11,7 @@ function ringed() {
   const s = fresh('rings-tests'), seed = s.space.galaxySeed;
   for (const c of [{ id: s.space.systemId }, ...neighbors(seed, s.space.pos, 60, data.space)]) {
     const sc = systemScene(seed, c.id, data.space, 3e6), sites = sitesInSystem(sc);
-    if (sites.length) return { sc, ring: ringOf(sc, sites[0].ring.body) };
+    if (sites.length && ringOf(sc, sites[0].ring.body)) return { sc, ring: ringOf(sc, sites[0].ring.body) }; // (a planet's ring, not a belt's site)
   }
   throw new Error('no ringed world near');
 }

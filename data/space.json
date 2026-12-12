@@ -1,9 +1,6 @@
 {
  "_comment": "Phase 2 spaceflight tuning. Units: light-seconds (Ls) in-system, light-years (ly) between stars, real seconds for durations. 1 AU = 499 Ls; R_sun = 2.32 Ls; R_earth = 0.02125 Ls.",
  "galaxy": {
-  "cellLy": 10,
-  "starsPerCell": 3.2,
-  "densityLatticeLy": 320,
   "riftThreshold": 0.38,
   "missionHeading": [
    0.96,

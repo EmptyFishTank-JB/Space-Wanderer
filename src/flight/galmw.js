@@ -2,7 +2,7 @@
 // toward the grid's edge), then one picture of the whole galaxy with the stars of the zoom's tier in it (src/render/
 // galmacro.js: the galaxy's light, the proxy points, each star a dot, the settled ones ringed, their stems and
 // footprints close in, the jump lanes), then the landmarks: the settled regions, the arms' names, Sol and Sagittarius
-// A*. drawGalaxy (panels.js) draws the rest as for the old galaxy: the route, you, the names, the side panel.
+// A*. drawGalaxy (panels.js) draws the rest: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
 import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, drawMarker, STEM_RADIUS_DEFAULT } from './galview.js';

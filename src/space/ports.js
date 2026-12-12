@@ -9,7 +9,6 @@
 // returns, survey data and, now and then, smuggling. Everything here is
 // derived from the galaxy seed except what the voyage did (the state).
 import { hrng, starById, neighbors, dist3, systemName, nearestStar, starVariant } from './galaxy.js';
-import { isMw1 } from './world.js';
 import { getSystem, authoredSystemAt } from './system.js';
 import { rand, range, int, chance, pick } from '../sim/rng.js';
 import { clamp } from '../sim/util.js';
@@ -31,25 +30,8 @@ const STATION_SUFFIX = ['Station', 'Port', 'Dock', 'Exchange', 'Ring', 'Hub', 'T
 const FOUNDERS = ['Okafor', 'Lindqvist', 'Haldane', 'Moreau', 'Tanaka', 'Achebe', 'Varga', 'Ibarra', 'Kowalczyk', 'Nakamura', 'Ferreira', 'Osei', 'Brandt', 'Quill', 'Serrano', 'Ashby', 'Mbeki', 'Castellan', 'Rook', 'Vance'];
 
 // ───────── where people live ─────────
-const CORE_CELL = 700; // ly: one chance of a settled region per cell
-const coreCache = new Map();
-function coreIn(seed, cx, cy, cz) {
-  const key = `${seed}|${cx},${cy},${cz}`;
-  if (coreCache.has(key)) return coreCache.get(key);
-  const st = hrng(seed, 'settled-core', cx, cy, cz);
-  let core = null;
-  if (rand(st) < 0.55) {
-    core = {
-      pos: [(cx + rand(st)) * CORE_CELL, (cy + rand(st)) * CORE_CELL, (cz + rand(st) - 0.5) * 0.15 * CORE_CELL],
-      radius: range(st, 130, 260), faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id,
-    };
-  }
-  if (coreCache.size > 400) coreCache.delete(coreCache.keys().next().value);
-  coreCache.set(key, core);
-  return core;
-}
 /**
- * In the Milky Way, inhabited space is finite: the bubble round Sol, three neighbors on its edges, and a few colonies out
+ * Inhabited space is finite: the bubble round Sol, three neighbors on its edges, and a few colonies out
  * along the Local Arm (ly, the galaxy's frame). Nothing else is settled; no faction's space goes on forever.
  */
 export const MW1_REGIONS = [
@@ -62,36 +44,19 @@ export const MW1_REGIONS = [
   { pos: [2400, -700, 40], radius: 70, faction: 'cobalt', name: 'Cobalt Spur' },
   { pos: [-900, -2100, 10], radius: 70, faction: 'meridian', name: 'Meridian Reach' },
 ];
-/** Every settled region reaching within `range` ly of a point (the galaxy map, zoomed far out), the one at the origin too. */
-export function settledNear(seed, p, range) {
-  if (isMw1(seed)) return MW1_REGIONS.filter((k) => dist3(k.pos, p) - k.radius < range);
-  const out = [{ pos: [0, 0, 0], radius: 200, faction: FACTIONS[0].id }];
-  const n = Math.ceil(range / CORE_CELL) + 1, c = p.map((v) => Math.floor(v / CORE_CELL));
-  for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) { const k = coreIn(seed, c[0] + i, c[1] + j, 0); if (k) out.push(k); }
-  return out.filter((k) => dist3(k.pos, p) - k.radius < range);
-}
-/** The settled regions near a point, plus the one near the voyage's start (around the galaxy origin). */
-function coresNear(seed, p) {
-  if (isMw1(seed)) return MW1_REGIONS;
-  const out = [{ pos: [0, 0, 0], radius: 200, faction: FACTIONS[0].id }];
-  const c = p.map((v) => Math.floor(v / CORE_CELL));
-  for (let i = -1; i <= 1; i++) for (let j = -1; j <= 1; j++) { const k = coreIn(seed, c[0] + i, c[1] + j, 0); if (k) out.push(k); }
-  return out;
-}
-
 /** Is this star's system inhabited? Cheap: no system generation. Returns { faction, outpost, pop } or null; pop (0..1): how populous, from none at a settled region's edge (and out on the frontier) to the most at its heart. */
 export function inhabited(seed, star) {
   if (star.real && star.real.key === 'sol') return { faction: 'meridian', outpost: false, pop: 1 }; // (home)
   const st = hrng(seed, 'inhabited', star.id);
   const u = rand(st);
-  for (const c of coresNear(seed, star.pos)) {
+  for (const c of MW1_REGIONS) {
     const d = dist3(star.pos, c.pos);
     if (d > c.radius) continue;
     const p = 0.12 + 0.5 * Math.sqrt(1 - d / c.radius);
     if (u < p) return { faction: c.faction, outpost: d > 0.75 * c.radius, pop: clamp((Math.sqrt(Math.max(0, 1 - d / c.radius)) - 0.5) * 2, 0, 1) };
   }
-  // a few frontier outposts out in the dark (in the Milky Way, only within reach of settled space)
-  if (u > 0.985 && (!isMw1(seed) || MW1_REGIONS.some((c) => dist3(star.pos, c.pos) < c.radius + 1200))) return { faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id, outpost: true, pop: 0, frontier: true }; // (frontier: in no faction's bubble, so on the map it's independent)
+  // a few frontier outposts out in the dark (only within reach of settled space)
+  if (u > 0.985 && MW1_REGIONS.some((c) => dist3(star.pos, c.pos) < c.radius + 1200)) return { faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id, outpost: true, pop: 0, frontier: true }; // (frontier: in no faction's bubble, so on the map it's independent)
   return null;
 }
 
@@ -530,7 +495,7 @@ export function missionTarget(state, data) {
 }
 
 /**
- * Where a Milky Way career starts: the nearest settled, generated system to Sol with a sun-like star (G or K, not a rare
+ * Where a career starts: the nearest settled, generated system to Sol with a sun-like star (G or K, not a rare
  * kind) and a station; not Sol, nor any other real star. Null if there's none (there always is).
  */
 export function mw1Start(seed, space) {

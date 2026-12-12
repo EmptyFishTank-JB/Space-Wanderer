@@ -7,6 +7,16 @@ open with what's wrong).
 
 ## Next up
 
+- [x] **The old galaxy is removed; the Milky Way is the only one.** The earlier seeded, infinite procedural galaxy (its
+      10 ly cells, its own density noise and settled cores, its sky, its map with the faction regions and density haze,
+      the pause menu's OLD GALAXY CAREER / MILKY WAY CAREER switch, the seed's galaxy choice) is gone, and every
+      `isMw1` branch with it. New careers start in the Milky Way, docked at its starting station. A career saved in the
+      old galaxy (and an exported file from it) moves into the Milky Way when it loads (`src/persist/legacy.js`): credits,
+      rank and progress, the ships and their fit, cargo, crew, settings and bindings kept; missions that led to old
+      systems, bookmarks, charts, visited marks, bounties, bonds and vouchers there dropped; a stored ship (or a payment
+      plan's issuer) at an old port put at the starting station; the old flight dropped, so the ship starts docked; a
+      one-line notice, "Your career moved to the Milky Way". A career already in the Milky Way loads as it was.
+      *(done, untested in the browser by hand)*
 - [x] **A real accretion disk for black holes** (`src/flight/accretion.js`, `render.js` `blackHole`): a volume, not a
       texture, traced through bent light: a thin flared slab of gas from 3 to about 16 Schwarzschild radii, each pixel's ray
       followed past the hole along a Schwarzschild photon path (a table by impact parameter, made once), so edge-on it
@@ -273,7 +283,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       flight, a guided entry, a climb-out corridor. Then the first atmospheric sampling contract. *(the sampling
       contract done, untested: down to a band (1, 3 or 6-ish bar), the scoop out, held there; aerostat boards offer it
       most)*
-- [x] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below). *(done, untested)*
+- [x] The finite Milky Way as a versioned world model in its own profile (see the finite galaxy item below). *(done, untested; its saves keep the `terrarium.mw1.` keys and the `milky-way-v1` tag)*
 - [x] Split `src/ui/pilot.js`: the rover's entry, stow and sampling first. *(done, untested: its fit, kits, gathering,
       the ship's recall, unloading and the wave scanner are in `src/ui/pilot-rover.js`; boarding and stowing stay, as they
       change what you're flying and the panel)*
@@ -281,7 +291,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 ## Decided 2026-12-05 (the galaxy, terrain, HUD)
 
 ### The new galaxy (replaces the galaxy-map items you listed; following the galaxy map spec and the density file)
-- [x] A new galaxy, the Milky Way, for new careers (the old one's progress needn't carry over). Z is height (the
+- [x] A new galaxy, the Milky Way, for new careers. Z is height (the
       third coordinate); Sol at (0, 0, 0) on the grid; the core 26,000 ly away; the bar's near end at +28°
       galactic longitude; arms placed from published maps (two major, two minor, the Orion Spur through Sol);
       a thin and a thick disk and a sparse halo. *(done, untested)*

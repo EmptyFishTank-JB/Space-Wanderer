@@ -11,7 +11,7 @@ function ringed() {
   for (const c of [{ id: s.space.systemId }, ...neighbors(seed, s.space.pos, 60, data.space)]) {
     const sc = systemScene(seed, c.id, data.space, 3e6);
     const sites = sitesInSystem(sc);
-    if (sites.length) return { sc, sites, seed, id: c.id };
+    if (sites.length && ringOf(sc, sites[0].ring.body)) return { sc, sites, seed, id: c.id }; // (a planet's ring, not a belt's site: the Milky Way's nearer systems have belts)
   }
   throw new Error('no ringed world near');
 }
