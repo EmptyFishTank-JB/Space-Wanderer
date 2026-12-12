@@ -46,6 +46,7 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
+import { PAUSED_STATES, isSuspended, musicMood } from '../flight/suspend.js';
 import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce, sceneOfAction } from './mainmenu.js';
 import { CHANNELS, AUDIO_ROWS, audioKey, audioNote, fractionOf, levelAt, levelText } from '../audio/volume.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
@@ -495,7 +496,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const PAUSE = ['RESUME', 'HELP', 'OPTIONS', ...(CAMERAS_ON ? [CAMERAS] : []), ...(game ? ['MAIN MENU'] : [])];
   /** The pause screen and the screens opened from it: the game is held still under each. */
   // (optmenu: the pause menu's OPTIONS page, and its SAVE DATA page; audio: the AUDIO screen; graphics: VIDEO; options: GAME)
-  const PAUSED = ['pause', 'optmenu', 'audio', 'controls', 'options', 'graphics', 'menu'];
+  const PAUSED = PAUSED_STATES;
   let pauseNote = null;
   /**
    * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
@@ -1577,7 +1578,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     // the ship and the skiff. The right stick pitches and yaws (or, in free look, turns your head); the left stick rolls,
     // or switched (its click), thrusts sideways and up and down; landing (gear down) the left stick thrusts sideways,
-    // the bumpers roll and the triggers thrust up and down. Keys: A/D yaw, arrows pitch and roll, Q/E and R/F thrust.
+    // the bumpers roll and the triggers thrust up and down. Keys: A/D roll, arrows pitch and yaw, Q/E sideways, Space and C up and down.
     const c = session[kind], landing = kind === 'ship' && c && c.gear && c.mode === 'normal';
     let ps = A('ship.pitch'), ys = A('ship.yaw');
     if (L) { head(ys, -ps); ps = 0; ys = 0; }
@@ -5232,15 +5233,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'suit' && session.suit) { const e = session.suit; if (Math.floor((e.stride || 0) / 0.8) !== (e.lastStep || 0)) { e.lastStep = Math.floor((e.stride || 0) / 0.8); sound.play('step', { k: 0.8 }); } }
     // hits on you
     if (sh.lastHit !== lastHitSeen && sh.lastHit > 0) { lastHitSeen = sh.lastHit; if (now() - hitAt > 0.15) { hitAt = now(); sound.play(sh.shield > 0 ? 'shieldHit' : 'hullHit'); } }
-    const hostile = session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
-    const st = sc.station, atPort = session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20));
+    // (held still, under the menu or the pause: the flight's state isn't read for the music: no combat score behind a menu)
+    const held = isSuspended(flying);
+    const hostile = !held && session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
+    const st = sc.station, atPort = !held && (session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20)));
     sound.update({
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
       glide: me.mode === 'glide' && me.glide ? Math.min(1, me.glide.v / Math.max(1e-6, me.glide.v0)) : 0, // (the air rushing past, as fast as it's going)
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
       firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && !((firingGroup() ?? 0) === 0 && isKinetic(sh.weapon)), // (kinetic guns sound their own rounds) laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
-      mood: siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : hostile ? 'combat' : atPort ? 'station' : 'explore',
+      mood: musicMood({ suspended: held, site: !held && siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : undefined, hostile, atPort }),
     }, dt);
   }
   function rearView(rover) {
@@ -5369,8 +5372,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // ───────── keys and the mouse ─────────
   const cur = () => session && flying && session[flying];
   // ───────── commands: the keys and the controller both come here ─────────
-  // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D yaw, Q/E and R/F
-  // thrust, W/S throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
+  // the keyboard, after Elite Dangerous's as the player has it where it binds something (A/D roll, Q/E slide, Space and C
+  // up and down, W/S thrust, Shift+W/S the set throttle, J jump or supercruise, T target ahead, G next target, H threat, = orbits, P pause)
   // in a panel, Elite's menu keys too: WASD moves, Space chooses, Backspace goes back, Q and E change tabs
   const PANEL_ALIAS = { w: 'ArrowUp', s: 'ArrowDown', a: 'ArrowLeft', d: 'ArrowRight', ' ': 'Enter', Backspace: 'Escape', e: 'tabNext', q: 'tabPrev' };
   function onKey(k, shift = false) {

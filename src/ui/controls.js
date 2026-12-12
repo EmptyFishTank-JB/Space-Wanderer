@@ -19,6 +19,20 @@ import { panel } from '../flight/panels.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
+/**
+ * The ship's keyboard layout, by revision (saved as `kv`). 1 (and none saved): A/D yaw, the arrows pitch and roll, R/F or
+ * Space/C thrust. 2: the layout before the Elite binds, restored: A/D roll, the arrows pitch and yaw, Space and C thrust.
+ * Keys saved as exactly revision 1's defaults, all of them, were never customized and move to the new defaults;
+ * any other saved keys are the player's own and stay.
+ */
+export const KEYS_REV = 2;
+export const SHIP_KEYS_REV1 = {
+  'ship.kPitchUp': ['ArrowUp', null], 'ship.kPitchDown': ['ArrowDown', null], 'ship.kRollLeft': ['ArrowLeft', null], 'ship.kRollRight': ['ArrowRight', null],
+  'ship.kYawLeft': ['a', null], 'ship.kYawRight': ['d', null], 'ship.kLeft': ['q', null], 'ship.kRight': ['e', null],
+  'ship.kUp': ['r', ' '], 'ship.kDown': ['f', 'c'],
+};
+/** Whether saved keys are the old defaults throughout (a missing entry is its default too). */
+export const shipKeysUncustomized = (keys) => !keys || Object.entries(SHIP_KEYS_REV1).every(([id, d]) => { const v = keys[id]; return !Array.isArray(v) || ((v[0] ?? null) === d[0] && (v[1] ?? null) === d[1]); });
 const B = BTN;
 /** A binding: the last button pressed while the ones before it are held. */
 const k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
@@ -143,9 +157,10 @@ export const AXES = [
 export const KEY_ACTIONS = [
   ['walk.kFwd', 'walk', 'Walk forward', ['w', 'ArrowUp']], ['walk.kBack', 'walk', 'Walk back', ['s', 'ArrowDown']], ['walk.kLeft', 'walk', 'Step left', ['a']], ['walk.kRight', 'walk', 'Step right', ['d']],
   ['walk.kTurnLeft', 'walk', 'Turn left', ['ArrowLeft']], ['walk.kTurnRight', 'walk', 'Turn right', ['ArrowRight']], ['walk.kRun', 'walk', 'Run (hold)', ['Shift']],
-  ['ship.kPitchUp', 'ship', 'Pitch (nose up)', ['ArrowUp']], ['ship.kPitchDown', 'ship', 'Pitch (nose down)', ['ArrowDown']], ['ship.kRollLeft', 'ship', 'Roll left', ['ArrowLeft']], ['ship.kRollRight', 'ship', 'Roll right', ['ArrowRight']],
-  ['ship.kYawLeft', 'ship', 'Yaw left', ['a']], ['ship.kYawRight', 'ship', 'Yaw right', ['d']], ['ship.kLeft', 'ship', 'Thrust left', ['q']], ['ship.kRight', 'ship', 'Thrust right', ['e']],
-  ['ship.kUp', 'ship', 'Thrust up', ['r', ' ']], ['ship.kDown', 'ship', 'Thrust down', ['f', 'c']],
+  // the ship's keyboard, as it was before the Elite binds: the mouse (or the arrows) pitches and yaws, A/D roll, Q/E slide, Space and C thrust up and down
+  ['ship.kPitchUp', 'ship', 'Pitch (nose up)', ['ArrowUp']], ['ship.kPitchDown', 'ship', 'Pitch (nose down)', ['ArrowDown']], ['ship.kRollLeft', 'ship', 'Roll left', ['a']], ['ship.kRollRight', 'ship', 'Roll right', ['d']],
+  ['ship.kYawLeft', 'ship', 'Yaw left', ['ArrowLeft']], ['ship.kYawRight', 'ship', 'Yaw right', ['ArrowRight']], ['ship.kLeft', 'ship', 'Thrust left', ['q']], ['ship.kRight', 'ship', 'Thrust right', ['e']],
+  ['ship.kUp', 'ship', 'Thrust up', [' ']], ['ship.kDown', 'ship', 'Thrust down', ['c']],
   ['rover.kDrive', 'rover', 'Drive', ['w']], ['rover.kReverse', 'rover', 'Reverse', ['s']], ['rover.kLeft', 'rover', 'Steer left', ['a', 'ArrowLeft']], ['rover.kRight', 'rover', 'Steer right', ['d', 'ArrowRight']],
   ['suit.kFwd', 'suit', 'Walk forward', ['w']], ['suit.kBack', 'suit', 'Walk back', ['s']], ['suit.kLeft', 'suit', 'Step left', ['a']], ['suit.kRight', 'suit', 'Step right', ['d']],
   ['suit.kTurnLeft', 'suit', 'Turn left', ['ArrowLeft']], ['suit.kTurnRight', 'suit', 'Turn right', ['ArrowRight']], ['suit.kLookUp', 'suit', 'Look up', ['ArrowUp']], ['suit.kLookDown', 'suit', 'Look down', ['ArrowDown']],
@@ -243,7 +258,9 @@ export function loadControls(storage = globalThis.localStorage) {
   // a function still on a default that has since moved goes with it (its old place is another's default now)
   for (const [id, olds] of Object.entries(MOVED)) if (o && o.bind && olds.some((b) => same(o.bind[id], b))) controls.bind[id] = copy(byId[id].def);
   for (const a of ACTIONS) controls.bind2[a.id] = o && o.bind2 && o.bind2[a.id] ? copy(o.bind2[a.id]) : null;
-  for (const a of [...ACTIONS, ...KEY_ACTIONS]) controls.keys[a.id] = o && o.keys && Array.isArray(o.keys[a.id]) ? [o.keys[a.id][0] ?? null, o.keys[a.id][1] ?? null] : keyDefault(a.id);
+  // (saved before the ship's keys were restored, and still the old defaults: the new defaults, not the saved ones)
+  const moveShip = !!(o && o.keys && (o.kv ?? 1) < KEYS_REV && shipKeysUncustomized(o.keys));
+  for (const a of [...ACTIONS, ...KEY_ACTIONS]) controls.keys[a.id] = o && o.keys && Array.isArray(o.keys[a.id]) && !(moveShip && a.id in SHIP_KEYS_REV1) ? [o.keys[a.id][0] ?? null, o.keys[a.id][1] ?? null] : keyDefault(a.id);
   for (const a of AXES) { controls.axes[a.id] = (o && o.axes && o.axes[a.id]) || a.def; controls.inv[a.id] = o && o.inv && a.id in o.inv ? !!o.inv[a.id] : a.inv; }
   // (one invert Y, from before they were split, sets both)
   controls.invertWalk = !!(o && (o.invertWalk ?? o.invertY));
@@ -253,7 +270,7 @@ export function loadControls(storage = globalThis.localStorage) {
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, buttons: controls.buttons })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, buttons: controls.buttons })); } catch { /* private window */ }
 }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
