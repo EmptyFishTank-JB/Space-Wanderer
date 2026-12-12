@@ -150,6 +150,7 @@ export class FarShoreScore {
     if (!arrangement || !Array.isArray(arrangement.sections)) throw new TypeError('Arrangement needs a sections array.');
     this.arrangement = arrangement;
     this.position = 0;
+    if (this.active) this.nextTime = this.ctx.currentTime + 0.05;
   }
 
   setActive(on) {
@@ -179,6 +180,11 @@ export class FarShoreScore {
     if (!totalSteps) return;
     const bpm = clamp(Number(this.arrangement.bpm) || 60, 30, 180);
     const stepSeconds = 30 / bpm;
+    if (this.nextTime < this.ctx.currentTime - stepSeconds) {
+      const missed = Math.ceil((this.ctx.currentTime - this.nextTime) / stepSeconds);
+      this.position = (this.position + missed) % totalSteps;
+      this.nextTime += missed * stepSeconds;
+    }
     const horizon = this.ctx.currentTime + LOOKAHEAD_SECONDS;
     while (this.nextTime < horizon) {
       let position = this.position % totalSteps;
@@ -274,14 +280,14 @@ export class FarShoreScore {
 
   playBell(frequency, when, level, pan, release) {
     const route = this.routeVoice(when, pan);
-    const lowpass = filter(this.ctx, 'lowpass', 5200, 0.55);
     const sources = [];
-    const nodes = [route, lowpass];
+    const nodes = [route];
     const partials = [[1, 1], [2.01, 0.44], [2.98, 0.23], [4.17, 0.11]];
     for (const [ratio, amplitude] of partials) {
       const oscillator = this.ctx.createOscillator();
+      const lowpass = filter(this.ctx, 'lowpass', 5200, 0.55);
       const amp = gain(this.ctx, 0);
-      nodes.push(amp);
+      nodes.push(lowpass, amp);
       oscillator.type = 'sine';
       oscillator.frequency.setValueAtTime(frequency * ratio, when);
       oscillator.connect(lowpass).connect(amp).connect(route);
