@@ -13,7 +13,8 @@
 // combos that match, only the most specific acts (B+RS+D-LEFT, not B+D-LEFT).
 import { backdrop } from '../render/ui.js';
 import { pad, BTN } from './gamepad.js';
-import { W, H, rect, text, textWidth, disc, sep, setHintFn } from '../render/gfx.js';
+import { W, W_BASE, H, rect, text, textWidth, disc, sep, setHintFn, heading, wrapPx, cutPx } from '../render/gfx.js';
+import { panel } from '../flight/panels.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -187,6 +188,11 @@ export function padMake(id = '') {
 }
 /** The style the buttons are named in now: as set, or (auto) the connected pad's make; Xbox with none plugged in. */
 export const buttonStyle = () => (controls.buttons && controls.buttons !== 'auto' ? controls.buttons : pad.connected && pad.id ? padMake(pad.id) : 'xbox');
+/** The GAME screen's sample of the buttons as they're named now (or in a style): "A B X Y  LB RB LT RT  BACK START". */
+export function buttonSample(style = buttonStyle()) {
+  const n = BUTTON_NAMES[style] || BUTTON_NAMES.xbox;
+  return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`;
+}
 const nm = (b) => (BUTTON_NAMES[buttonStyle()] || BUTTON_NAMES.xbox)[b] || `BUTTON ${b}`;
 /** A button's name, in the style in use (for text that names one outright). */
 export const buttonName = (b) => nm(b);
@@ -611,7 +617,7 @@ export function drawComboHud(ctx, w, cx, cy) {
  */
 export function newControlsUi() { return { place: 0, sel: 0, top: 0, col: 0, wait: null, confirm: null }; }
 const keyPage = (place) => place !== 'map' && place !== 'menu'; // the menus' and the map's keys are fixed
-function rows(ui) {
+export function rows(ui) {
   const place = PLACES[ui.place][0];
   return [{ kind: 'invert' }, ...ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'button', a })), ...AXES.filter((a) => a.place === place).map((a) => ({ kind: 'axis', a })),
     ...KEY_ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'key', a })), { kind: 'reset' }, { kind: 'back' }];
@@ -621,27 +627,38 @@ const colsOf = (r, place) => (r.kind === 'button' ? (keyPage(place) ? [0, 1, 2, 
 const nearestCol = (r, place, c) => colsOf(r, place).reduce((b, x) => (Math.abs(x - c) < Math.abs(b - c) ? x : b));
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], CLASH = [255, 110, 90];
 const COLX = [128, 176, 224, 270], COLW = 46;
+/** The help line in at most two lines, broken between its parts (not inside one: "B CLOSE" stays whole). */
+function helpLines(help, w) {
+  const parts = sep(help).split(' · '), out = [];
+  let cur = '';
+  for (const p of parts) { const t = cur ? `${cur} · ${p}` : p; if (cur && textWidth(t) > w) { out.push(cur); cur = p; } else cur = t; }
+  if (cur) out.push(cur);
+  if (out.some((l) => textWidth(l) > w)) return wrapPx(sep(help), w).slice(0, 2);
+  return out.length > 2 ? [out[0], ...wrapPx(out.slice(1).join(' · '), w).slice(0, 1)] : out;
+}
 export function drawControls(ctx, ui, now) {
-  backdrop(ctx, [4, 8, 10], 0.94);
+  // (the game dimmed behind it, as under the AUDIO and GAME screens, and the screen's own frame)
+  backdrop(ctx, [0, 0, 0], 0.55);
+  panel(ctx, 0, 0, W_BASE, H, 0.94);
   const place = PLACES[ui.place][0];
-  text(ctx, 'CONTROLS', 8, 6, GREEN);
+  heading(ctx, 'CONTROLS', 8, 6, GREEN);
   const tab = `< ${ui.place + 1}/${PLACES.length}  ${PLACES[ui.place][1]} >`;
-  text(ctx, tab, W - 8 - textWidth(tab), 6, AMBER);
+  text(ctx, tab, W_BASE - 8 - textWidth(tab), 6, AMBER);
   ['PAD', 'ALT PAD', 'KEY', 'ALT KEY'].forEach((h, c) => { if (c < 2 || keyPage(place)) text(ctx, h, COLX[c], 15, c === ui.col ? WHITE : DIM); });
-  const list = rows(ui), vis = 15;
+  const list = rows(ui), vis = 14; // (14 rows: the foot keeps three lines)
   ui.hits = []; // (each row, and each binding's cell, for the mouse)
   if (ui.sel < ui.top) ui.top = ui.sel;
   if (ui.sel >= ui.top + vis) ui.top = ui.sel - vis + 1;
   const col = nearestCol(list[ui.sel], place, ui.col);
   list.slice(ui.top, ui.top + vis).forEach((r, k) => {
     const i = ui.top + k, y = 24 + k * 9, on = i === ui.sel;
-    if (on) rect(ctx, [36, 70, 58], 4, y - 2, W - 8, 9, 0.9);
-    ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W - 8, h: 9, back: r.kind === 'back' });
-    if (r.kind !== 'invert' && r.kind !== 'reset' && r.kind !== 'back') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W - 6 - COLX[c] : COLW, h: 9 });
+    if (on) rect(ctx, [36, 70, 58], 4, y - 2, W_BASE - 8, 9, 0.9);
+    ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W_BASE - 8, h: 9, back: r.kind === 'back' });
+    if (r.kind !== 'invert' && r.kind !== 'reset' && r.kind !== 'back') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W_BASE - 6 - COLX[c] : COLW, h: 9 });
     const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.kind === 'back' ? 'BACK' : r.a.label.toUpperCase();
     const wide = r.kind === 'invert' || r.kind === 'reset' || r.kind === 'back';
-    text(ctx, label.slice(0, wide ? 60 : 29), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
-    if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
+    text(ctx, cutPx(label, wide ? W_BASE - 16 - 24 : COLX[0] - 12), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
+    if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W_BASE - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
     if (r.kind === 'reset' || r.kind === 'back') return;
     for (const c of colsOf(r, place)) {
       const waiting = ui.wait && ui.wait.id === r.a.id && ui.wait.slot === c;
@@ -651,27 +668,27 @@ export function drawControls(ctx, ui, now) {
       else v = c < 2 ? bindLabel(slotOf(r.a.id, c)) : keyLabel(slotOf(r.a.id, c));
       const clash = !waiting && r.kind !== 'axis' && inConflict(r.a.id, c);
       const hot = on && c === col;
-      if (hot) rect(ctx, [70, 110, 92], COLX[c] - 2, y - 2, r.kind === 'axis' ? W - 6 - COLX[c] : COLW, 9, 0.95);
-      text(ctx, v.slice(0, r.kind === 'axis' ? 40 : 11), COLX[c], y, waiting ? AMBER : clash ? CLASH : hot ? WHITE : v === '-' ? DIM : AMBER);
+      if (hot) rect(ctx, [70, 110, 92], COLX[c] - 2, y - 2, r.kind === 'axis' ? W_BASE - 6 - COLX[c] : COLW, 9, 0.95);
+      text(ctx, cutPx(v, r.kind === 'axis' ? W_BASE - 8 - COLX[c] : COLW - 2), COLX[c], y, waiting ? AMBER : clash ? CLASH : hot ? WHITE : v === '-' ? DIM : AMBER);
     }
   });
   // the foot: the whole name of what's picked, and what the buttons and keys do here
   const r = list[ui.sel];
-  rect(ctx, [4, 8, 10], 0, H - 21, W, 21, 0.95);
   if (r && r.a) {
     const others = r.kind !== 'axis' ? conflicts(r.a.id, col, slotOf(r.a.id, col)) : [];
-    const info = others.length ? `ALSO ON THIS: ${others.map((o) => byId[o].label.toUpperCase()).join(', ')}` : r.a.label.toUpperCase();
-    text(ctx, info.slice(0, 78), Math.max(2, (W - textWidth(info.slice(0, 78))) / 2), H - 19, others.length ? CLASH : DIM);
+    const info = cutPx(others.length ? `ALSO ON THIS: ${others.map((o) => byId[o].label.toUpperCase()).join(', ')}` : r.a.label.toUpperCase(), W_BASE - 16);
+    text(ctx, info, Math.round((W_BASE - textWidth(info)) / 2), H - 28, others.length ? CLASH : DIM);
   }
   const help = ui.wait
     ? (ui.wait.kind === 'axis' ? 'MOVE A STICK OR PULL A TRIGGER  (ESC OR WAIT TO CANCEL)' : ui.wait.slot >= 2 ? (ui.wait.shift ? 'NOW A KEY FOR SHIFT+IT, OR SHIFT AGAIN FOR SHIFT ALONE  (ESC CANCELS)' : 'PRESS A KEY (SHIFT, THEN A KEY, FOR SHIFT+IT)  (ESC CANCELS)') : 'PRESS A BUTTON; FOR A COMBO HOLD ONE OR TWO, THEN PRESS')
     : `${nm(B.A)}/ENTER CHANGE  ${nm(B.BACK)}/DEL CLEAR  ${nm(B.Y)} DEFAULT  ${nm(B.X)} INVERT  ${nm(B.LB)} ${nm(B.RB)}/Q E PAGE  ${nm(B.B)} CLOSE`;
-  text(ctx, sep(help), Math.max(2, (W - textWidth(sep(help))) / 2), H - 10, ui.wait ? AMBER : DIM);
+  // (the buttons' line, in the frame's width: two lines at most, as long as a controller's names make it)
+  helpLines(help, W_BASE - 16).forEach((l, i) => text(ctx, l, Math.round((W_BASE - textWidth(l)) / 2), H - 18 + i * 8, ui.wait ? AMBER : DIM));
   // a binding in use elsewhere: take it anyway (both keep it, shown in red), or not
   if (ui.confirm) {
     const q = ui.confirm, what = q.slot < 2 ? bindLabel(q.v) : keyLabel(q.v);
-    const lines = [`${what} IS ALREADY ON:`, ...q.others.slice(0, 3).map((o) => byId[o].label.toUpperCase().slice(0, 72)), 'BIND IT HERE TOO? THE OTHER KEEPS IT, SHOWN IN RED.', 'A/ENTER YES    B/ESC NO'];
-    const bw = Math.min(W - 8, Math.max(...lines.map(textWidth)) + 16), bh = lines.length * 9 + 10, bx = (W - bw) / 2, by = (H - bh) / 2;
+    const lines = [`${what} IS ALREADY ON:`, ...q.others.slice(0, 3).map((o) => cutPx(byId[o].label.toUpperCase(), W_BASE - 24)), 'BIND IT HERE TOO? THE OTHER KEEPS IT, SHOWN IN RED.', 'A/ENTER YES    B/ESC NO'];
+    const bw = Math.min(W_BASE - 8, Math.max(...lines.map(textWidth)) + 16), bh = lines.length * 9 + 10, bx = (W_BASE - bw) / 2, by = (H - bh) / 2;
     rect(ctx, [10, 16, 18], bx, by, bw, bh, 0.98); rect(ctx, CLASH, bx, by, bw, 1); rect(ctx, CLASH, bx, by + bh - 1, bw, 1);
     lines.forEach((l, i) => text(ctx, l, bx + (bw - textWidth(l)) / 2, by + 6 + i * 9, i === 0 ? CLASH : i === lines.length - 1 ? WHITE : AMBER));
   }

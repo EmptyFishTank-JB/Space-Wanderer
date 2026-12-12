@@ -38,7 +38,7 @@ import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
-import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
+import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -5224,7 +5224,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (drawBehind(m.hold, `pause:${walk.place}`)) here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       if (flying === 'menu') { drawMainMenu(ctx); return; }
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { title: 'GAME', sel: optSel, values: optionValues(), versionNote: commitInfo.note, buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { title: 'GAME', sel: optSel, values: optionValues(), versionNote: commitInfo.note, buttonSample: buttonSample() }), 0); return; }
       if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ids: VIDEO_ROWS, title: 'VIDEO', ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
       if (flying === 'audio') { audioBoxes = onPanel(ui, () => drawOptions(ui, { title: 'AUDIO', rows: AUDIO_ROWS, sel: audSel, values: audioValues(), notes: { [AUDIO_ROWS[audSel].id]: audioNote(AUDIO_ROWS[audSel].id, !!(audio && audio.muted)) } }), 0); return; }
       if (flying === 'optmenu') {

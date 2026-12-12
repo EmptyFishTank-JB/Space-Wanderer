@@ -196,3 +196,29 @@ let hintFn = null;
 export const setHintFn = (f) => { hintFn = f; };
 export const sep = (str) => (hintFn ? hintFn(String(str)) : String(str)).replace(/ {2,}/g, ' · ');
 export const textWidth = (str) => { let n = 0; for (const ch of String(str)) n += glyphW(ch); return n - 1; };
+/**
+ * A heading, underlined in the HUD's style (the lead under a target's name: a line a pixel tall two below the letters,
+ * the text's own color, a little faint), as wide as the text.
+ */
+export function heading(ctx, str, x, y, c, a = 1) {
+  text(ctx, str, x, y, c, a);
+  rect(ctx, c, Math.round(x), Math.round(y) + 7, textWidth(str), 1, 0.6 * a);
+}
+/** Words into lines no wider than w pixels (the pixel font's own widths: some letters are wider than 4). */
+export function wrapPx(s, w) {
+  const out = [];
+  let cur = '';
+  for (const word of String(s).split(/\s+/)) {
+    const t = cur ? `${cur} ${word}` : word;
+    if (cur && textWidth(t) > w) { out.push(cur); cur = word; } else cur = t;
+  }
+  if (cur) out.push(cur);
+  return out;
+}
+/** A string cut to no wider than w pixels, ending in a point if it was cut. */
+export function cutPx(s, w) {
+  s = String(s);
+  if (textWidth(s) <= w) return s;
+  while (s.length > 1 && textWidth(`${s}.`) > w) s = s.slice(0, -1);
+  return `${s}.`;
+}
