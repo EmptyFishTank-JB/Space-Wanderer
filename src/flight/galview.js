@@ -381,8 +381,9 @@ export const stemRadiusText = (v) => (stemRadiusOf(v) === 0 ? 'off' : `${stemRad
 export const stemRadiusFade = (off, R) => (R <= 0 ? 0 : 1 - smoothstep(0.6 * R, R, off));
 
 /**
- * How a settled system is marked on the map, a setting (kept with the record; the filter panel's VIEW group): 'dots' (the
- * faction's dots turning round the star: the map's own, the default) or another to compare.
+ * How a settled system is marked on the map, a setting (kept with the record; the filter panel's VIEW group): 'foot' (the
+ * footprint on the grid in the primary faction's color: the default), 'dots' (the faction's dots turning round the star:
+ * the map's first) or another to compare.
  */
 export const MARKERS = [
   { id: 'dots', label: 'Orbiting dots', note: 'six small dots turning round the star, as the map has always had them' },
@@ -391,9 +392,11 @@ export const MARKERS = [
   { id: 'halo', label: 'Soft halo', note: 'a faint glow of the faction color round the star, no motion' },
   { id: 'station', label: 'Station glyph', note: 'a tiny station mark beside the star (a bar and a ring where there is a port)' },
   { id: 'tick', label: 'Stem tick', note: 'a short crossbar of the faction color on the stem (just under the star where it has none)' },
-  { id: 'foot', label: 'Colored footprint', note: 'the footprint on the grid in the faction color, doubled; a pale mark by the star where there is none' },
+  { id: 'foot', label: 'Colored footprint', note: 'the footprint on the grid in the color of the main faction, doubled (the default); nothing but the star where it has no stem' },
 ];
-export const markerOf = (v) => (MARKERS.some((m) => m.id === v) ? v : 'dots');
+/** The mark a record that never chose one gets: the colored footprint (a choice already saved stays as it was). */
+export const MARKER_DEFAULT = 'foot';
+export const markerOf = (v) => (MARKERS.some((m) => m.id === v) ? v : MARKER_DEFAULT);
 export const nextMarker = (v, dir = 1) => MARKERS[(MARKERS.findIndex((m) => m.id === markerOf(v)) + dir + MARKERS.length) % MARKERS.length].id;
 /**
  * A settled system's mark, by the setting, through the caller's brush (the map's raster, or the old map's canvas).
@@ -429,8 +432,7 @@ export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.sta
     case 'foot': {
       // the footprint, in the faction's color, doubled (the stem's own footprint, a second ring a little outside)
       if (foot) for (const m of [1, 1.7]) for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2, c0 = Math.cos(an) * m, s0 = Math.sin(an) * m; b.px(foot.x + foot.ex[0] * c0 + foot.ey[0] * s0, foot.y + foot.ex[1] * c0 + foot.ey[1] * s0, fc, (m > 1 ? 0.5 : 0.9) * a); }
-      else { b.px(q.x + 3, q.y + 3, fc, 0.5 * a); b.px(q.x + 4, q.y + 3, fc, 0.5 * a); }
-      break;
+      break; // (no stem, no footprint: just the star)
     }
     default: break;
   }
@@ -445,6 +447,71 @@ export const macroAlpha = (dist) => 0.1 + 0.9 * smoothstep(150, 1000, dist);
  */
 export const GAL_VIEWS = ['standard', 'realistic'];
 export const galViewOf = (v) => (GAL_VIEWS.includes(v) ? v : 'standard');
+/** Whether the map writes systems' names (the filter panel's NAMES row, in both views): on unless it was switched off. */
+export const namesOf = (v) => v !== false;
+/**
+ * How strongly a star's name shows (0 none, 1 full) on the galaxy map. The pick, the jump, a bookmark and the route's
+ * stops are named always (even with NAMES off, so what you are looking at is never anonymous); the rest, with NAMES on,
+ * as the standard view names them, the realistic view too: everywhere on the old map, on the Milky Way's by where the
+ * spec writes them (labelA), the landmarks (Sol, Sagittarius A*) zoomed out (lmA), the real stars by their catalog name.
+ * s: { sel, jump, mark, onRoute, landmark, real, labelA }, o: { names, mw, lmA, realistic }.
+ */
+export function nameAlpha(s, o) {
+  if (s.sel || s.jump || s.mark || s.onRoute) return 1;
+  if (!o.names) return 0;
+  if (!o.mw) return 1;
+  return Math.max(s.labelA || 0, s.landmark ? o.lmA || 0 : 0, o.realistic && s.real ? 0.8 * Math.min(1, (s.vis || 0) * 1.5) : 0);
+}
+/**
+ * The mark of where you are, round its system's name: the ship's little icon on the left end of a rule under the name
+ * (the HUD's green, a dim shadow line beneath so it reads over stars and the grid, a tick closing the right end). Pixels
+ * relative to its top left: the name's top left at `text`, `icon` and `rule` the bright pixels, `shadow` the dim ones.
+ */
+export const HERE_ICON = ['#.....', '###...', '######', '###...', '#.....'];
+export const BUBBLES_DEFAULT = true;
+/** Whether the faction bubbles show: on unless switched off (the filter panel's VIEW group). */
+export const bubblesOf = (v) => (v == null ? BUBBLES_DEFAULT : v !== false);
+/**
+ * A settled system's bubble radius (ly) from its population, on a compressed scale: a log of it, a little under a
+ * light-year a decade (a thousand people or an outpost: 1.2 ly; a million: 3.9; a billion: 6.6; ten billion: 7.5).
+ */
+export const BUBBLE_MIN = 1.2;
+export const bubbleRadius = (pop) => (pop > 1e3 ? BUBBLE_MIN + 0.9 * Math.log10(pop / 1e3) : BUBBLE_MIN);
+/**
+ * The bubbles to draw, grouped by faction: each settled system (items: { pos, faction, pop }) a disc at its place on the
+ * screen with its radius in pixels (focal length `foc` over its depth), those off the window or under a pixel left out.
+ * proj(pos) -> { x, y, z } | null; view: { w, h, top }. Returns { [faction]: [{ x, y, r }] }.
+ */
+export function bubbleDiscs(items, proj, foc, view) {
+  const out = {};
+  for (const it of items) {
+    if (!it.faction) continue;
+    const q = proj(it.pos);
+    if (!q) continue;
+    const r = (foc * bubbleRadius(it.pop)) / q.z;
+    if (r < 1 || q.x + r < 0 || q.x - r > view.w || q.y + r < view.top || q.y - r > view.h) continue;
+    (out[it.faction] || (out[it.faction] = [])).push({ x: q.x, y: q.y, r });
+  }
+  return out;
+}
+export function hereGlyph(textW) {
+  const tx = 8, end = tx + Math.max(4, textW), icon = [], rule = [], shadow = [];
+  HERE_ICON.forEach((row, j) => { for (let i = 0; i < row.length; i++) if (row[i] === '#') icon.push([i, 2 + j]); });
+  for (let x = 0; x <= end; x++) { rule.push([x, 8]); shadow.push([x, 9]); }
+  rule.push([end, 7]); shadow.push([end + 1, 8]);
+  return { w: end + 2, h: 10, text: [tx, 0], icon, rule, shadow };
+}
+/**
+ * Where the glyph goes for a system's dot at (x, y): beside it, off its stem and the sight at the stem's foot: above
+ * and to the right when the stem runs down (the star over the plane), below and to the right when it runs up; kept
+ * inside the window (w by h, top margin `top`) and shifted left when it would run off the right edge.
+ */
+export function hereGlyphAt(x, y, g, above, view) {
+  let gx = Math.round(x + 4), gy = Math.round(above ? y - 4 - g.h : y + 5);
+  gx = Math.max(2, Math.min(view.w - g.w - 2, gx));
+  gy = Math.max(view.top, Math.min(view.h - g.h - 2, gy));
+  return [gx, gy];
+}
 /**
  * The realistic view's stars by class: the color of the light by its temperature (blue-white O, B and A, white F,
  * yellow G, orange K, red M, the brown and methane dwarfs dull red and plum, the white dwarfs and neutron stars a cold

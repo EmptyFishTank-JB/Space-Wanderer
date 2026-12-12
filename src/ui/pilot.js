@@ -33,7 +33,7 @@ import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
-import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, pickAt } from '../flight/galview.js';
+import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
@@ -1697,6 +1697,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the map's view (standard, realistic), kept with the record; its row heads the filter panel, V (Y+RB) switches it
   const galMapView = () => galViewOf(profile.galMapView);
   const VIEW_ROW = { id: 'galView', label: 'Realistic view', kind: 'check', group: 'VIEW' };
+  // the names of systems (both views) and the faction bubbles round settled systems: two more rows of the VIEW group, kept with the record
+  const NAMES_ROW = { id: 'galNames', label: 'System names', kind: 'check', group: 'VIEW' };
+  const BUBBLES_ROW = { id: 'galBubbles', label: 'Faction bubbles', kind: 'check', group: 'VIEW' };
+  const namesOn = () => namesOf(profile.galNames), bubblesOn = () => bubblesOf(profile.galBubbles);
+  /** Switch a VIEW check row (names, bubbles) on or off, or to `on`. */
+  function viewCheck(row, on) {
+    const key = row === NAMES_ROW ? 'galNames' : 'galBubbles', cur = row === NAMES_ROW ? namesOn() : bubblesOn();
+    profile[key] = on == null ? !cur : !!on;
+    filterChanged();
+  }
   /** Set the map's view ('standard' | 'realistic'; none: the other one), and keep it. */
   function setGalMapView(v = GAL_VIEWS[(GAL_VIEWS.indexOf(galMapView()) + 1) % GAL_VIEWS.length]) {
     if (galViewOf(v) === galMapView()) return;
@@ -1716,11 +1726,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else profile.galMarker = nextMarker(profile.galMarker, dir || 1);
     filterChanged();
   }
-  const FILTER_ROWS = [VIEW_ROW, STEM_ROW, MARK_ROW, ...filterRows({
+  const FILTER_ROWS = [VIEW_ROW, NAMES_ROW, BUBBLES_ROW, STEM_ROW, MARK_ROW, ...filterRows({
     cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
     faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
   })];
   const popCache = new Map();
+  /** Where you are, for the map: its id, name and place, and (for its bubble) its main faction and population. */
+  function here0() {
+    const sc = session.scene, who = inhabited(session.seed, starById(session.seed, sc.sys.id, data.space) || { id: sc.sys.id, pos: sc.sys.pos });
+    return { id: sc.sys.id, name: sc.sys.name, pos: sc.sys.pos, faction: who ? who.faction : null, pop: who && bubblesOn() ? popOf({ id: sc.sys.id }) : 0 };
+  }
   /** A system's population, worked out once (the profile is the same every time). */
   const popOf = (s) => { if (!popCache.has(s.id)) popCache.set(s.id, (systemProfile(session.seed, s.id, data.space) || { population: 0 }).population); return popCache.get(s.id); };
   /** The filter panel's state for drawing: its rows, each one's state, the selection, the stars' colors. */
@@ -1730,7 +1745,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // (the stars' swatches as the view draws them: the realistic view's own light's colors)
     const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, galMapView() === 'realistic' && GLINT[k] ? GLINT[k].c : hex(v.color || '#ffffff')]));
     const L = labelOf;
-    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => (r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : rowState(F, r))), sel: panel.fpSel, colors,
+    return { rows: FILTER_ROWS, states: FILTER_ROWS.map((r) => (r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === NAMES_ROW ? { on: namesOn() } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : rowState(F, r))), sel: panel.fpSel, colors,
       hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, 'D-PAD LEFT, RIGHT: SLIDE'] : ['ENTER SWITCH  TAB CLOSE', 'LEFT, RIGHT: SLIDERS'] };
   }
   const starInfo = new Map();
@@ -1878,7 +1893,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
+    return { here: here0(), stars, range: jumpRange(), fuelRange, far: false, regions: null, haze: null, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden && s.vis > 0.05).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null,
       mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, stemRadius()), stemR: stemRadius(), marker: marker(), laneA, marks: MW_MARKS, loading: !mwField.f.complete } };
   }
   function galaxyData() {
@@ -1943,7 +1958,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       lanes = panel.lanes.list;
     }
     const pv = sel >= 0 && !panel.fp && !panel.bm ? routePreview(stars[sel]) : null;
-    return { here: { name: sc.sys.name, pos: here }, stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
+    return { here: here0(), stars, range: jumpRange(), fuelRange, far, regions, haze, filter: filterSummary(F), shown: stars.filter((s) => !s.hidden).length, route: routeView(), lanes, preview: pv && !pv.error ? pv : null };
   }
   /** The galaxy map's camera, each frame: moved over the plane and up and down, turned round its focus, zoomed; gliding where it's been sent. */
   function mapStep(dt) {
@@ -4163,6 +4178,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (panel.kind === 'galaxy') {
       panel.gal = galaxyData();
       panel.gal.realistic = galMapView() === 'realistic';
+      panel.gal.names = namesOn(); panel.gal.bubbles = bubblesOn();
+      if (panel.gal.bubbles) for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s);
       panel.gal.stemR = stemRadius(); panel.gal.marker = marker();
       panel.gal.t = session.t;
       panel.gal.marks = bookmarkedSystems(profile);
@@ -4666,6 +4683,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       F.idle = 0;
     } else if (F.idle > 2.5) F.yaw += 0.12 * dt;
   }
+  /** A map key as if no side panel were open (the pad's Y functions work over the filters, route settings and bookmarks too); the panel stays as it was. */
+  function mapPlain(k) {
+    const P = panel, was = { fp: P.fp, rs: P.rs, bm: P.bm };
+    P.fp = P.rs = P.bm = false;
+    panelKey(k);
+    Object.assign(P, was);
+  }
   function panelKey(k) {
     if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) { panel.fp = !panel.fp; panel.bm = false; panel.rs = false; return; }
     if (panel.kind === 'galaxy' && k === 'v') return setGalMapView(); // (the view, whatever side panel is open)
@@ -4697,6 +4721,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const row = FILTER_ROWS[panel.fpSel || 0], F = mapFilter();
       if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
       else if (k === 'ArrowDown') panel.fpSel = Math.min(FILTER_ROWS.length - 1, (panel.fpSel || 0) + 1);
+      else if ((row === NAMES_ROW || row === BUBBLES_ROW) && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) viewCheck(row, k === 'Enter' ? undefined : k === 'ArrowRight');
       else if (row === VIEW_ROW && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) setGalMapView(k === 'Enter' ? undefined : k === 'ArrowRight' ? 'realistic' : 'standard');
       else if ((row === STEM_ROW || row === MARK_ROW) && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) viewRowStep(row, k === 'ArrowLeft' ? -1 : 1);
       else if (k === 'Enter') { toggleRow(F, row); filterChanged(); }
@@ -5069,8 +5094,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (panel.search) return searchPad();
       if (ctap('map.search')) return openSearch();
       if (ctap('map.vertical')) { panel.vert = !panel.vert; say(panel.vert ? 'Move stick: up and down moves vertically' : 'Move stick: forward and back again', 1.5); }
-      if (ctap('map.recenter')) panelKey('h');
-      if (ctap('map.sysmap')) { panelKey('2'); return; }
+      if (ctap('map.recenter')) mapPlain('h');
+      if (ctap('map.sysmap')) { mapPlain('2'); return; }
+      // the Y combos (view, bookmarks, clear route) work with a side panel open too: they come before the panels' own D-pad
+      // steps, which would otherwise take the combo's D-pad press (Y+D-DOWN moved the panel's row) or never reach it
+      if (ctap('map.clearRoute')) { clearRoute(); return; }
+      if (ctap('map.bookmarks')) { panelKey('m'); return; }
       if (ctap('map.view')) setGalMapView();
       // the bumpers step through the side panels: none, the route settings, the filters (RB on, LB back)
       if (ctap('map.filters')) galPanelStep(1);
@@ -5085,7 +5114,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         for (const [id, kk] of [['menu.up', 'ArrowUp'], ['menu.down', 'ArrowDown'], ['menu.left', 'ArrowLeft'], ['menu.right', 'ArrowRight'], ['map.choose', 'Enter'], ['map.back', 'Escape']]) if (id.startsWith('menu.') ? cnav(id) : ctap(id)) panelKey(kk);
         return;
       }
-      if (ctap('map.bookmarks')) panelKey('m');
       if (panel.bm) {
         // the bookmark list: up and down, A to go, B to close it
         if (cnav('menu.up')) panelKey('ArrowUp');
@@ -5096,7 +5124,6 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         return;
       }
       if (ctap('map.bookmark')) panelKey('b');
-      if (ctap('map.clearRoute')) clearRoute();
       if (ctap('map.choose')) mapPick(...((panel.gal && panel.gal.center) || [106, 96]), 'pad');
       if (cnav('menu.up')) panelKey('ArrowUp');
       if (cnav('menu.down')) panelKey('ArrowDown');
@@ -5854,6 +5881,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
           const row = FILTER_ROWS[b.i], F = mapFilter();
           panel.fpSel = b.i;
           if (row === VIEW_ROW) return void setGalMapView();
+          if (row === NAMES_ROW || row === BUBBLES_ROW) return void viewCheck(row);
           if (row === STEM_ROW && b.track && y >= b.track.y - 3) return void viewRowStep(row, 0, Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))));
           if (row === STEM_ROW || row === MARK_ROW) return void viewRowStep(row, 1);
           if (row.kind === 'slider' && b.track && y >= b.track.y - 3) { F[row.id] = Math.round(Math.max(0, Math.min(1, (x - b.track.x0) / (b.track.x1 - b.track.x0))) * (POP_STEPS.length - 1)); stepRow(F, row, 0); }

@@ -82,6 +82,7 @@ test('drawn: the sight snaps to the foot under the camera, in the grid, for a st
 test("the realistic view: no rings turning round the settled stars, each star in its own light's color", () => {
   const look = (realistic) => {
     const ctx = fakeCtx(), { gal, ui } = oldMap(realistic, 'up');
+    gal.marker = 'dots'; // (the default mark is the colored footprint now; this test is of the turning dots)
     drawGalaxy(ctx, gal, ui, null, null, { w: 426, h: 240 });
     const s = gal.stars[0], r = (f) => Math.hypot(f.x - s.at[0], (f.y - s.at[1]) / 0.8);
     const ring = ctx.fills.filter((f) => f.w === 1 && f.h === 1 && r(f) > 1.8 && r(f) < 4.6 && (rgbOf(f.style) || []).join() === '120,200,255');
@@ -99,7 +100,7 @@ test("the realistic view in the Milky Way's picture: glints by class, a flare by
   const draw = (realistic) => {
     const R = { data: new Float32Array(w * h * 4), w, h, x0: 0, y0: 0 };
     const mk = (id, x, cls) => ({ id, pos: [x, 0, 0], cls, color: [200, 200, 200], reach: true, inhabited: true, faction: 'meridian', vis: 1, exempt: false });
-    const gal = { realistic, t: 0, lanes: null, stars: [mk('o', -40, 'O'), mk('g', 0, 'G'), mk('m', 40, 'M')], mw: { view: { MW: w, H: h + 20, center: [0, 0, 0] }, stems: 0, laneA: 0 } };
+    const gal = { realistic, t: 0, lanes: null, stars: [mk('o', -40, 'O'), mk('g', 0, 'G'), mk('m', 40, 'M')], mw: { view: { MW: w, H: h + 20, center: [0, 0, 0] }, stems: 0, laneA: 0, marker: 'dots' } }; // (marker: the turning dots, no longer the default)
     drawMwStars(R, gal, { cam: { dist: 30 }, sel: -1 }, null, (p) => ({ x: 100 + p[0], y: 80 - p[1], z: 30 }), 0);
     return { R, gal };
   };
