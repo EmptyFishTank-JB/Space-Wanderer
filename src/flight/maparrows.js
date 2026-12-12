@@ -83,6 +83,6 @@ export function arrowHits(a, box) {
 }
 
 /** The +X arrow's color (light red) and the +Y arrow's (light green); the others keep the sight's. */
-export const ARROW_X_C = [255, 140, 140], ARROW_Y_C = [150, 240, 150];
+export const ARROW_X_C = [150, 240, 150], ARROW_Y_C = [255, 140, 140]; // (+X light green, +Y light red)
 /** An arrow's color by its name: +X light red, +Y light green, -X, -Y and both Z the sight's (`base`, [r, g, b]). The shaft's fade and the overall fade apply on top, as alphas. */
 export const arrowColor = (name, base) => (name === '+x' ? ARROW_X_C : name === '+y' ? ARROW_Y_C : base);

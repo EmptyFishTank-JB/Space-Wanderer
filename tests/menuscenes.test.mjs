@@ -40,7 +40,7 @@ test('the pick: random, every scene comes up, never the one before, the address 
     assert.notEqual(k, last, 'never the same twice running');
     seen.add(k); last = k;
   }
-  assert.equal(seen.size, 18); // (was 5, then 15, then 16, then 17)
+  assert.equal(seen.size, 17); // (was 5, then 15, then 16, then 17, then 18; 17 now that scene 06 is never picked at random)
   // the extremes of the random source still miss the last one, and with none yet any may come
   for (let l = 0; l < 5; l++) for (const r of [0, 0.25, 0.5, 0.75, 0.999999]) assert.notEqual(pickScene({ last: l, rnd: () => r }), l);
   assert.deepEqual([0, 0.21, 0.41, 0.61, 0.81].map((r) => pickScene({ last: null, n: 5, rnd: () => r })), [0, 1, 2, 3, 4]); // (n: 5, the five this checks: the default is all fifteen now)
@@ -187,4 +187,11 @@ test('5: in the air at Sagan Spire: its traffic comes and goes, its fauna in vie
   assert.ok(t && t.x > 140 && t.x < 280, `spire at ${JSON.stringify(t)}`);
   // the weather and the fauna step without throwing for a good while, the frames as the menu draws them
   for (let s = 0; s < 40; s++) st.models(s * 0.125, driftCam(st, s * 0.125));
+});
+
+// (added: scene 06, the old Sgr A* look, is kept for the selector but never picked at random)
+test('a scene marked noRandom is never picked at random, but the address can still ask for it', () => {
+  const i6 = MENU_SCENES.findIndex((s) => s.id === 'sgra');
+  for (let k = 0; k < 200; k++) assert.notEqual(pickScene({ last: null, rnd: () => k / 200 }), i6);
+  assert.equal(pickScene({ param: i6 }), i6);
 });

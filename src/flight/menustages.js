@@ -29,7 +29,7 @@ export const MENU_SCENES = [
   { id: 'pluto', name: 'An outpost at Pluto, with Charon' , label: "PLUTO OUTPOST AND CHARON" },
   { id: 'earthrise', name: 'Earthrise from the Moon' , label: "EARTHRISE FROM THE MOON" },
   { id: 'aerostat', name: 'In the air at Sagan Spire, Mavis 1102' , label: "AIR AT SAGAN SPIRE" },
-  { id: 'sgra', name: 'Sagittarius A*, the galaxy\'s black hole' , label: "SAGITTARIUS A BLACK HOLE" },
+  { id: 'sgra', name: 'Sagittarius A*, the galaxy\'s black hole' , label: "SAGITTARIUS A BLACK HOLE", noRandom: true }, // (an old look: kept for the selector, never picked at random; 17 is Sgr A* as the flight draws it)
   { id: 'blackhole', name: 'A station at a black hole' , label: "BLACK HOLE STATION" },
   { id: 'saturn', name: 'Above Saturn\'s rings' , label: "SATURN'S RINGS" },
   { id: 'mavisdeep', name: 'The deep of Mavis 1102' , label: "DEEP OF MAVIS 1102" },
@@ -78,7 +78,7 @@ export function pickScene({ last = null, param = null, rnd = Math.random, n = ME
   if (param != null && param >= 0 && param < n) return param;
   if (n <= 1) return 0;
   const pool = [];
-  for (let i = 0; i < n; i++) if (i !== last) pool.push(i);
+  for (let i = 0; i < n; i++) if (i !== last && !(MENU_SCENES[i] && MENU_SCENES[i].noRandom)) pool.push(i);
   return pool[Math.min(pool.length - 1, Math.floor(rnd() * pool.length))];
 }
 /**

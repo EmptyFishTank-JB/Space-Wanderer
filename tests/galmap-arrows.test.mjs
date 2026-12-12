@@ -87,7 +87,8 @@ test('an arrow is clear of a name box or not', () => {
 // (added with the axis colors: +X light red, +Y light green, the other four the sight's)
 test('the arrows are colored by axis: +X light red, +Y light green, the rest the sight\'s', () => {
   const sight = [120, 140, 130];
-  assert.deepEqual(arrowColor('+x', sight), [255, 140, 140]);
-  assert.deepEqual(arrowColor('+y', sight), [150, 240, 150]);
+  // (the user swapped them: +X light green, +Y light red)
+  assert.deepEqual(arrowColor('+x', sight), [150, 240, 150]);
+  assert.deepEqual(arrowColor('+y', sight), [255, 140, 140]);
   for (const n of ['-x', '-y', '+z', '-z']) assert.equal(arrowColor(n, sight), sight);
 });
