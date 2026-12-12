@@ -8,6 +8,7 @@
 // Made on the card context.js keeps, apart from the worlds' drawer (gpu-worlds-draw.js): a card whose limits are too small for
 // it, or whose compiler won't build it, only loses the holes (the processor draws those) and keeps the worlds.
 import { gpuDevice, gpuMade, onWarm } from '../render/gpu/context.js';
+import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { HOLE_VS, HOLE_FS, HOLE_FLOATS } from './gpu-hole-glsl.js';
 import { packHole } from './gpu-hole.js';
 import { bendTable, NPHI, GAS_TABLES } from './accretion.js';
@@ -190,6 +191,8 @@ export function gpuHole() {
   if (!gpuMade()) return null;
   const dev = gpuDevice();
   if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  // (a software card, the processor standing in for one, traces the holes slower than the processor's own grid does: left to it)
+  if (SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuHole(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The black hole shader would not build here: the processor draws the holes.', e); return null; }
   }
