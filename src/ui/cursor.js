@@ -56,6 +56,7 @@ export function installCursors() {
   st.textContent = `#feed { cursor: url(${arrow}) 0 0, default; }
 body.walking #feed { cursor: url(${cross}) ${cx} ${cy}, crosshair; }
 body.menu #feed, body.menu.passive #feed, body.menu.walking #feed { cursor: url(${arrow}) 0 0, default !important; }
-html body.menuptr #feed { cursor: none !important; }`;
+/* (more specific than the menu's arrow above whatever else the body is: walking, passive; the main menu is both) */
+html body.menuptr #feed, html body.menuptr.menu #feed, html body.menuptr.menu.passive #feed, html body.menuptr.menu.walking #feed, html body.menuptr.menu.passive.walking #feed { cursor: none !important; }`;
   document.head.appendChild(st);
 }

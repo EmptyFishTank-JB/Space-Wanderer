@@ -5,7 +5,7 @@
 // A*. drawGalaxy (panels.js) draws the rest as for the old galaxy: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
-import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, stemFade } from './galview.js';
+import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, drawMarker, STEM_RADIUS_DEFAULT } from './galview.js';
 
 const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
 const ARM_C = [130, 170, 230];
@@ -124,9 +124,10 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       addLine(R, pa.x, pa.y, pb.x, pb.y, hot ? [120, 210, 220] : [70, 150, 160], (hot ? 0.5 : fade) * M.laneA);
     }
   }
-  const t0 = (gal.t || 0) * 0.8;
+  const stemR = M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, marker = M.marker || 'dots', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a) };
   for (const s of gal.stars) {
     s.at = null; s.foot = null;
+    let stemmed = false, footR = 0;
     const isJ = jumpTo && s.id === jumpTo.id, k = s.exempt || s === sel || isJ ? 1 : s.vis;
     if ((s.hidden && s !== sel && !isJ) || k < 0.02) continue;
     const q = proj(s.pos);
@@ -140,12 +141,14 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       const foot = proj([s.pos[0], s.pos[1], z0]);
       // (fainter the farther from the camera, as the old map's, and from the grid's center, so the near ones read and
       // the far side of the cube isn't a forest of them)
+      // (only the systems within the stem radius of the grid's center have them, fading out toward its edge)
       const off = Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1]);
-      const fade = stemFade(cam.dist, q.z) * M.stems * k * (1 - smoothstep(28, 55, off)), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
+      const fade = stemFade(cam.dist, q.z) * M.stems * k * stemRadiusFade(off, stemR), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
       if (foot && fade > 0.05) {
+        stemmed = true; footR = Math.max(0.2, cam.dist * 0.016);
         addLine(R, q.x, q.y, foot.x, foot.y, sc, fade);
         // (the footprint: a small circle on the grid, seen as the grid is: its two axes projected, the circle from them)
-        const rr = Math.max(0.2, cam.dist * 0.016), ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
+        const rr = footR, ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
         if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, Math.min(1, fade * 2)); }
       }
     }
@@ -159,9 +162,12 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
     }
     addDot(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth), s.inhabited && cam.dist < 70 ? 2 : 1);
     // a settled system: a ring of its faction's color turning round it (close enough in to tell them apart)
+    // (how, is the player's setting: galview.js MARKERS)
     if (s.inhabited && cam.dist < 90) {
-      const fc = FACTION_RING[s.faction] || [200, 200, 200], ph = t0 + (s.pos[0] % 7), al = (s.reach ? 0.75 : 0.35) * k * depth * (1 - smoothstep(45, 90, cam.dist));
-      for (let j = 0; j < 6; j++) { const a = ph + (j * Math.PI) / 3; addPx(R, q.x + Math.cos(a) * 3, q.y + Math.sin(a) * 3 * 0.8, fc, al); }
+      const fc = FACTION_RING[s.faction] || [200, 200, 200], al = k * depth * (1 - smoothstep(45, 90, cam.dist));
+      let foot = null;
+      if (stemmed) { const f0 = proj([s.pos[0], s.pos[1], z0]), ex = proj([s.pos[0] + footR, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + footR, z0]); if (f0 && ex && ey) foot = { x: f0.x, y: f0.y, ex: [ex.x - f0.x, ex.y - f0.y], ey: [ey.x - f0.x, ey.y - f0.y] }; }
+      drawMarker(brush, marker, s, q, foot, fc, gal.t || 0, s.pos[0] % 7, al, marker === 'station' && s.station); // (the station looked for only for the glyph that shows it)
     }
   }
 }

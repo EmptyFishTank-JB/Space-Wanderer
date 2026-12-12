@@ -143,7 +143,7 @@ test('names: within 10 ly of the center at 50 ly, a 20 ly cylinder ±5 ly at 30 
   assert.equal(labelAlpha(30, [10, 0, 7], c, 0), 0, 'too far off the plane');
   assert.equal(labelAlpha(20, [10, 0, 7], c, 0), 0);
   assert.equal(labelAlpha(60, [1, 0, 0], c, 0), 0);
-  assert.equal(stemAlpha(25), 0);
+  assert.equal(stemAlpha(40), 0); // (was 25: the stem radius setting now sets the reach, 40 ly at the default 10 ly radius)
   assert.equal(stemAlpha(20), 1);
   assert.ok(macroAlpha(100) < 0.2 && macroAlpha(1000) === 1);
 });

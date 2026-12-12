@@ -1267,8 +1267,9 @@ In the Milky Way (a new career's galaxy) the map takes in the whole galaxy. It
 opens looking toward the core and zooms out to 140,000 ly, its middle kept
 within 75,000 ly of the core. Close in (to about 80 ly out) it shows the stars
 in a cube 150 ly across round the grid's center; farther out, the stars in
-front of the camera, within 150 ly of it (200 ly from 500 ly out) and 30 ly of
-the grid, and on the screen. It never shows more than 3,000 at once, the
+front of the camera, within 150 ly of the camera's eye (200 ly from 500 ly out; the
+straight distance from the eye, not the depth along the view) and 30 ly of the
+grid, and on the screen. It never shows more than 3,000 at once, the
 nearest and brightest first, chosen again every few light years the view moves,
 each fading in and out (at the volume's edges, and as it joins or leaves the
 3,000) rather than popping. Sol, the picked
@@ -1287,7 +1288,15 @@ D-pad step outward through the stars nearest where you began.
 
 Stars' names show only round the grid's center: within 10 ly of it at 50 ly
 out, and from 30 ly in, in a cylinder 20 ly round and 5 ly either side of the
-grid. Their stems and footprints show from 25 ly in. The grid steps in powers
+grid. Only the systems near the grid's center have a stem and a footprint (the
+rest are just stars): within the **Stems out to** setting, 10 ly to start with,
+fading out toward its edge. It is a slider in the map's filter panel (`Tab`, the
+VIEW group: off, or 2 to 100 ly), kept with the record; on a map zoomed out past
+40 ly (four times the radius, where that is more) none show. Under it, **Settled
+mark** chooses how a settled system is marked: the faction's orbiting dots (the
+default), slow and faint dots, a steady ring, a soft halo, a station glyph beside
+the star, a tick across the stem, or a footprint in the faction's color; the same
+view in each is in `docs/galmap-markers/`. The grid steps in powers
 of ten as you zoom (10 and 1 ly, then 100 and 10, 1,000 and 100, then 10,000
 and 1,000, held from there and faint), each step fading into the next. Picking
 a star brings the grid to 1 ly under it (Sol sits on it), the star picked as
