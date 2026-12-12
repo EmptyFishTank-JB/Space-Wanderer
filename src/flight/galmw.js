@@ -141,8 +141,9 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       const foot = proj([s.pos[0], s.pos[1], z0]);
       // (fainter the farther from the camera, as the old map's, and from the grid's center, so the near ones read and
       // the far side of the cube isn't a forest of them)
-      // (only the systems within the stem radius of the grid's center have them, fading out toward its edge)
-      const off = Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1]);
+      // (only the systems within the stem radius of the grid's center have them, fading out toward its edge: a sphere
+      // round the center, so a system far above or below the grid doesn't stem to it either)
+      const off = Math.hypot(s.pos[0] - v.center[0], s.pos[1] - v.center[1], s.pos[2] - z0);
       const fade = stemFade(cam.dist, q.z) * M.stems * k * stemRadiusFade(off, stemR), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
       if (foot && fade > 0.05) {
         stemmed = true; footR = Math.max(0.2, cam.dist * 0.016);

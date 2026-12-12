@@ -464,7 +464,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     s.at = [q.x, q.y];
     // fainter the farther from the camera, so the near ones read
     // (only the systems within the stem radius of the grid's center (the focus) have a stem and a footprint, fading out toward its edge)
-    const fade = stemFade(cam.dist, q.z) * stemRadiusFade(Math.hypot(s.pos[0] - cam.focus[0], s.pos[1] - cam.focus[1]), stemR), sc = s.pos[2] >= z0 ? STEM_UP : STEM_DOWN, stemmed = fade > 0.02;
+    const fade = stemFade(cam.dist, q.z) * stemRadiusFade(Math.hypot(s.pos[0] - cam.focus[0], s.pos[1] - cam.focus[1], s.pos[2] - z0), stemR), sc = s.pos[2] >= z0 ? STEM_UP : STEM_DOWN, stemmed = fade > 0.02;
     if (stemmed) { seg(s.pos, [s.pos[0], s.pos[1], z0], sc, fade); if (foot) px(ctx, sc, foot.x, foot.y, Math.min(1, fade * 2.2)); }
     if (realV) {
       const g = starLook(s, q.z);

@@ -1290,7 +1290,8 @@ Stars' names show only round the grid's center: within 10 ly of it at 50 ly
 out, and from 30 ly in, in a cylinder 20 ly round and 5 ly either side of the
 grid. Only the systems near the grid's center have a stem and a footprint (the
 rest are just stars): within the **Stems out to** setting, 10 ly to start with,
-fading out toward its edge. It is a slider in the map's filter panel (`Tab`, the
+measured in every direction from the grid's center, height included (a system far
+above or below the grid has none), fading out toward its edge. It is a slider in the map's filter panel (`Tab`, the
 VIEW group: off, or 2 to 100 ly), kept with the record; on a map zoomed out past
 40 ly (four times the radius, where that is more) none show. Under it, **Settled
 mark** chooses how a settled system is marked: the faction's orbiting dots (the
