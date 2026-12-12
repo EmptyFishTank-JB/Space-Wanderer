@@ -1,3 +1,6 @@
+// (The map's bubbles are now real 3D volumes, render/bubbles3d.js, sampling cloudVolume() below by each surface point's
+// place in space. The screen-space functions here, bubbleOwners' regions shaded by shadeBubbles, are kept as the old
+// picture's helpers and no longer drawn by the map.)
 // The galaxy map's faction bubbles, textured: each region of galview.js bubbleOwners is shaded as a thin translucent
 // shell (a fresnel-like falloff: clear toward the middle of the bubble, brighter toward its rim, so the cluster's
 // outer edge glows) with a soft cloud of wisps drifting through it, and a faint lit seam where two factions meet.
@@ -36,6 +39,39 @@ export function cloudTexture() {
   }
   return (cloud = t);
 }
+
+// ───────── the 3D cloud: the same noise style, tileable in all three axes, sampled by a point's place in space ─────────
+export const VOL = 32; // the volume's side (voxels)
+let volume = null;
+const hash3 = (x, y, z, s) => {
+  let h = (Math.imul(x, 374761393) + Math.imul(y, 668265263) + Math.imul(z, 2147483647) + Math.imul(s, 1442695041)) | 0;
+  h = Math.imul(h ^ (h >>> 13), 1274126177);
+  return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+};
+/** Tileable 3D value noise: `per` cells across the volume, smooth between them. */
+function vnoise3(u, v, w, per, seed) {
+  const k = per / VOL, x = u * k, y = v * k, z = w * k, x0 = Math.floor(x), y0 = Math.floor(y), z0 = Math.floor(z), fx = smooth(x - x0), fy = smooth(y - y0), fz = smooth(z - z0);
+  const g = (i, j, l) => hash3(((i % per) + per) % per, ((j % per) + per) % per, ((l % per) + per) % per, seed);
+  const lerp = (a, b, t) => a + (b - a) * t;
+  return lerp(lerp(lerp(g(x0, y0, z0), g(x0 + 1, y0, z0), fx), lerp(g(x0, y0 + 1, z0), g(x0 + 1, y0 + 1, z0), fx), fy),
+    lerp(lerp(g(x0, y0, z0 + 1), g(x0 + 1, y0, z0 + 1), fx), lerp(g(x0, y0 + 1, z0 + 1), g(x0 + 1, y0 + 1, z0 + 1), fx), fy), fz);
+}
+/**
+ * The cloud volume, VOL^3 bytes (0..255, x fastest), tileable and deterministic: the 2D cloud's recipe in three
+ * dimensions (three octaves of value noise, domain-warped so it streaks, a ridged octave for the thin wisps). Built once.
+ */
+export function cloudVolume() {
+  if (volume) return volume;
+  const t = new Uint8Array(VOL * VOL * VOL);
+  for (let z = 0; z < VOL; z++) for (let y = 0; y < VOL; y++) for (let x = 0; x < VOL; x++) {
+    const wx = x + 5 * (vnoise3(x, y, z, 2, 11) - 0.5), wy = y + 5 * (vnoise3(x, y, z, 2, 12) - 0.5), wz = z + 5 * (vnoise3(x, y, z, 2, 13) - 0.5);
+    const f = 0.5 * vnoise3(wx, wy, wz, 2, 1) + 0.3 * vnoise3(wx, wy, wz, 4, 2) + 0.2 * vnoise3(wx, wy, wz, 8, 3);
+    const ridge = 1 - Math.abs(2 * vnoise3(wx, wy, wz, 4, 5) - 1);
+    t[(z * VOL + y) * VOL + x] = Math.max(0, Math.min(255, Math.round(255 * (0.55 * f + 0.45 * ridge * ridge))));
+  }
+  return (volume = t);
+}
+
 /** The texture bilinearly sampled at (u, v) texels, wrapping. 0..1. */
 function sample(tex, u, v) {
   const x0 = Math.floor(u), y0 = Math.floor(v), fx = u - x0, fy = v - y0;
