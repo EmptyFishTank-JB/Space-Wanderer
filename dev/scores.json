@@ -10,5 +10,17 @@
     "inputs": [],
     "module": "proposals/scores/far-shore/score.js",
     "readme": "proposals/scores/far-shore/README.md"
+  },
+  {
+    "id": "station-concourse",
+    "name": "Between Departures",
+    "use": "Station concourses, promenades, and public transit halls.",
+    "mood": "Warm, calm, quietly social, and gently anticipatory.",
+    "bpm": 82,
+    "key": "G major with suspended tones and added ninths",
+    "loops": true,
+    "inputs": [],
+    "module": "proposals/scores/station-concourse/score.js",
+    "readme": "proposals/scores/station-concourse/README.md"
   }
 ]
