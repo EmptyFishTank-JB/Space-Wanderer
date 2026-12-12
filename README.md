@@ -1438,6 +1438,7 @@ green above the grid and red below it.
 | Galaxy map | Keyboard and mouse | Controller (default) |
 |---|---|---|
 | move over the plane | `W` `A` `S` `D` | left stick |
+| the sight's movement arrows | four pale arrows in the sight's color lie on the grid round the sight (forward, back, left, right, foreshortened with the grid and turning with the camera), where the stick moves it over the plane; two arrows, up and down, where it moves it vertically (the controller's X). They show when the map opens and when that mode changes, hold 2.5 s and fade out over 0.8 s, keeping off the name of the star under the sight (`src/flight/maparrows.js`) | the same |
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
