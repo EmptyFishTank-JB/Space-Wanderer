@@ -1,4 +1,4 @@
-// The main menu's fifteen backdrops (the first five here; the other ten in menustages2.js) (src/flight/menuscene.js draws whichever is picked; the first, Sagan Spire in front of
+// The main menu's sixteen backdrops (the first five here; the other ten in menustages2.js) (src/flight/menuscene.js draws whichever is picked; the first, Sagan Spire in front of
 // Mavis 1102, is staged there). Each is a shot staged in the game's own worlds and drawn by its own renderer at 320×180
 // under the film look, the camera drifting slowly on a loop:
 //   1  spire:     Sagan Spire 60 km in front of Mavis 1102 (menuscene.js, as it has always been)
@@ -22,7 +22,7 @@ import { NEW_STAGES } from './menustages2.js';
 export const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; };
 
 // ───────── which scene ─────────
-/** The scenes, in the order the address numbers them (?menuscene=1..15). */
+/** The scenes, in the order the address numbers them (?menuscene=1..16). */
 export const MENU_SCENES = [
   { id: 'spire', name: 'Sagan Spire in front of Mavis 1102' , label: "SAGAN SPIRE, MAVIS 1102" },
   { id: 'earth', name: 'Tsiolkovsky Station and Earth' , label: "TSIOLKOVSKY AND EARTH" },
@@ -39,6 +39,7 @@ export const MENU_SCENES = [
   { id: 'jupiter', name: 'Jupiter and Io, a station near' , label: "JUPITER AND IO" },
   { id: 'drum', name: 'A drum station and its traffic' , label: "DRUM STATION TRAFFIC" },
   { id: 'eclipse', name: 'Earth eclipsing the Sun' , label: "EARTH ECLIPSING THE SUN" },
+  { id: 'sgratrue', name: 'Sagittarius A* with the flight\'s true disk' , label: "SAGITTARIUS A TRUE DISK" },
 ];
 /** The address's parameter that names a scene, and the key the last one shown is kept under (localStorage). */
 export const SCENE_PARAM = 'menuscene';

@@ -61,6 +61,23 @@ export function stageSgrA(space, S = SGRA_SHOT) {
     skyOf: crowd,
   };
 }
+// ───────── 16: Sagittarius A* (true disk) ─────────
+/**
+ * Scene 6's shot again, with the flight's own disk (accretion.js, traced through the bent light by render.js) in place of
+ * scene 6's painted one: the same system, the same crowd of core stars and ship for scale, the hole's disk a volume (a thin
+ * flared slab) whose far side the light bends up over and under the shadow, a thin ring hugging the shadow, the side
+ * coming toward us brighter and bluer, streaks and clumps orbiting at Keplerian rates. Liberty: in the flight Sagittarius A*
+ * is a quiet hole (a faint dim ring: the game's rule for galactic-center holes); here it is fed (activity 0.95), as scene
+ * 6's was painted, so the shot has a disk to show. Seen a little more open than scene 6's, so the lensed far side shows.
+ */
+export const SGRA_TRUE_SHOT = { L: 42, at: [226, 86], yaw: 0.0, pitch: 0.0, tilt: 9, roll: -14, ship: { at: [272, 138], km: 0.8 }, activity: 0.95 };
+export function stageSgrATrue(space, S = SGRA_TRUE_SHOT) {
+  const st = stageSgrA(space, { ...SGRA_SHOT, L: S.L, at: S.at, yaw: S.yaw, pitch: S.pitch, tilt: S.tilt, roll: S.roll, ship: S.ship });
+  const star = st.scene.star, n = star.disk.n;
+  delete star.disk; // (no painted disk: the renderer's own gas)
+  star.activity = S.activity; star.diskN = n; star.diskSpin = 1;
+  return { ...st, id: 'sgratrue' };
+}
 const rot3 = (cam, axis, base) => v3.add(v3.add(v3.mul(cam.f, v3.dot(axis, base.f)), v3.mul(cam.r, v3.dot(axis, base.r))), v3.mul(cam.u, v3.dot(axis, base.u)));
 /** The sky with a core's crowd in it: thousands more stars, warm and thick, brighter toward the middle of the view. */
 function crowd(sky) {
@@ -372,4 +389,4 @@ export function stageEclipse(space, S = ECLIPSE_SHOT) {
   return { id: 'eclipse', seed: MW1_SEED, scene, st, base, drift: { period: 120, side: 0.4, rise: 0.1, dolly: 0.6, pan: 0.006 }, fps: 12, wt0: 0, wtRate: 40 };
 }
 
-export const NEW_STAGES = { sgra: stageSgrA, blackhole: stageBlackHole, saturn: stageSaturn, mavisdeep: stageMavisDeep, belt: stageBelt, sirius: stageSirius, hangar: stageHangar, jupiter: stageJupiter, drum: stageDrum, eclipse: stageEclipse };
+export const NEW_STAGES = { sgra: stageSgrA, sgratrue: stageSgrATrue, blackhole: stageBlackHole, saturn: stageSaturn, mavisdeep: stageMavisDeep, belt: stageBelt, sirius: stageSirius, hangar: stageHangar, jupiter: stageJupiter, drum: stageDrum, eclipse: stageEclipse };

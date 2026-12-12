@@ -22,12 +22,12 @@ const NEW = ['sgra', 'blackhole', 'saturn', 'mavisdeep', 'belt', 'sirius', 'hang
 const idx = (id) => MENU_SCENES.findIndex((s) => s.id === id);
 const stage = (id) => stageOf(idx(id), data.space);
 
-test('fifteen scenes: the ten new ones follow the five, by number and by id, each with a short label for the list', () => {
-  assert.equal(MENU_SCENES.length, 15);
-  assert.deepEqual(MENU_SCENES.slice(5).map((s) => s.id), NEW);
+test('sixteen scenes (fifteen: the ten new ones follow the five, the 16th is tests/accretion.test.mjs\'s), by number and by id, each with a short label for the list', () => {
+  assert.equal(MENU_SCENES.length, 16); // (was 15)
+  assert.deepEqual(MENU_SCENES.slice(5, 15).map((s) => s.id), NEW); // (was slice(5): the 16th follows)
   for (let i = 0; i < 15; i++) { assert.equal(sceneFromParam(`?menuscene=${i + 1}`), i); assert.equal(sceneFromParam(`?menuscene=${MENU_SCENES[i].id}`), i); }
   assert.equal(sceneFromParam('?menuscene=15'), 14);
-  assert.equal(sceneFromParam('?menuscene=16'), null);
+  assert.equal(sceneFromParam('?menuscene=17'), null); // (was 16)
   for (const s of MENU_SCENES) { assert.ok(s.label && s.label === s.label.toUpperCase() && s.label.length <= 26, `${s.id}: ${s.label}`); assert.ok(textWidth(`15 ${s.label} <`) + 8 <= LAYOUT.scenes.w, `${s.id} fits its row`); }
 });
 
@@ -225,9 +225,9 @@ test('MENU SCENES on the DEVELOPER page: a numbered list of the fifteen, BACK, t
   m.sel = 3; go('Enter'); assert.equal(m.page, 'developer');
   m.sel = menuItems(m).findIndex((it) => it.id === 'scenes'); assert.equal(go('Enter'), null); assert.equal(m.page, 'scenes');
   const items = menuItems(m);
-  assert.equal(items.length, 16);
+  assert.equal(items.length, 17); // (was 16: the 16th scene)
   assert.deepEqual(items.slice(0, 15).map((it) => it.id), Array.from({ length: 15 }, (_, i) => `scene:${i}`));
-  assert.equal(items[15].id, 'back');
+  assert.equal(items[15].id, 'scene:15'); assert.equal(items[16].id, 'back'); // (BACK was items[15])
   assert.ok(/^01 /.test(items[0].label) && /^15 /.test(items[14].label));
   for (const [i, it] of items.slice(0, 15).entries()) assert.ok(it.label.startsWith(String(i + 1).padStart(2, '0')) && it.label.includes(MENU_SCENES[i].label), it.label);
   // the scene showing is marked, and the pick starts on it
@@ -236,22 +236,25 @@ test('MENU SCENES on the DEVELOPER page: a numbered list of the fifteen, BACK, t
   go('Enter'); assert.equal(m.sel, 7, 'on the scene showing');
   // keys step through it and wrap
   go('ArrowUp'); assert.equal(m.sel, 6);
-  m.sel = 0; go('ArrowUp'); assert.equal(m.sel, 15);
+  m.sel = 0; go('ArrowUp'); assert.equal(m.sel, 16); // (was 15)
   // BACK returns to DEVELOPER
   assert.equal(go('Enter'), null); assert.equal(m.page, 'developer');
   // choosing a scene: its number comes back, the menu returns to its first page (on DEVELOPER)
   go('Enter'); m.sel = 11;
   const a = go('Enter');
   assert.equal(a, 'scene:11'); assert.equal(sceneOfAction(a), 11);
-  assert.equal(m.page, 'main'); assert.equal(menuItems(m)[m.sel].id, 'developer');
-  assert.equal(sceneOfAction('scene:15'), null); assert.equal(sceneOfAction('audio'), null); assert.equal(sceneOfAction(undefined), null);
+  // (it used to return to the menu's first page: now the list stays open, on the pick, to step on and choose again; BACK leaves)
+  assert.equal(m.page, 'scenes'); assert.equal(m.sel, 11);
+  go('ArrowDown'); assert.equal(m.sel, 12); assert.equal(go('Enter'), 'scene:12'); assert.equal(m.page, 'scenes'); assert.equal(m.sel, 12);
+  go('Escape'); assert.equal(m.page, 'developer'); assert.equal(menuItems(m)[m.sel].id, 'scenes');
+  assert.equal(sceneOfAction('scene:16'), null); // (was scene:15) assert.equal(sceneOfAction('audio'), null); assert.equal(sceneOfAction(undefined), null);
   assert.equal(sceneItems()[0].label.endsWith(' <'), false);
 });
 
 test('the scene list: boxes in the shade down the left, on the picture, none over another, the mouse picks and clicks, the list ends above the bottom', () => {
   const m = { ...newMenu(), page: 'scenes', scene: 3 };
   const boxes = menuBoxes(m), items = menuItems(m), P = pageLayout(m);
-  assert.equal(boxes.length, 16); assert.equal(P, LAYOUT.scenes);
+  assert.equal(boxes.length, 17); assert.equal(P, LAYOUT.scenes); // (was 16)
   boxes.forEach((b, i) => {
     assert.ok(b[0] >= 0 && b[1] > LAYOUT.titleY + 36 && b[0] + b[2] <= 170 && b[1] + b[3] <= 180, `${i} on the picture and inside the shade: ${b}`);
     assert.ok(b[3] >= 6, 'tall enough for the letters');
@@ -260,10 +263,10 @@ test('the scene list: boxes in the shade down the left, on the picture, none ove
     if (i) assert.ok(b[1] >= boxes[i - 1][1] + boxes[i - 1][3], 'no two overlap');
   });
   menuHover(m, 9); assert.equal(m.sel, 9);
-  assert.equal(menuClick(m, 12), 'scene:12'); assert.equal(m.page, 'main');
+  assert.equal(menuClick(m, 12), 'scene:12'); assert.equal(m.page, 'scenes'); // (was 'main': the list stays open)
   // drawn: every piece inside the picture, none past the shade's right but the list's own band
   const rec = []; const ctx = { fillStyle: '', fillRect(x, y, w, h) { rec.push({ x, y, w, h }); }, save() {}, restore() {}, translate() {}, scale() {}, setTransform() {} };
-  const mm = { ...newMenu(), page: 'scenes', scene: 3, sel: 15 };
-  drawMenu(ctx, { items: menuItems(mm), sel: 15, page: 'scenes', boxes: menuBoxes(mm), desc: null, note: 'A NOTE THAT RUNS ON', foot: 'WHERE THE SAVED GAME IS', t: 9 });
+  const mm = { ...newMenu(), page: 'scenes', scene: 3, sel: 16 }; // (sel was 15)
+  drawMenu(ctx, { items: menuItems(mm), sel: 16, page: 'scenes', boxes: menuBoxes(mm), desc: null, note: 'A NOTE THAT RUNS ON', foot: 'WHERE THE SAVED GAME IS', t: 9 });
   for (const q of rec) assert.ok(q.x >= 0 && q.y >= 0 && q.x + q.w <= 320 && q.y + q.h <= 180, JSON.stringify(q));
 });
