@@ -42,6 +42,7 @@ test('OPTIONS by id, without the settings that moved to GRAPHICS', () => {
   assert.equal(new Set(ids).size, ids.length);
   const boxes = drawOptions(ctx(), { sel: 0, size: 0.7, shown: 0.7, values: { screen: 'FIT', invertFly: true } });
   assert.deepEqual(boxes.map((b) => b.id), ids);
-  assert.ok(boxes.find((b) => b.id === 'uiSize').slider, 'the UI size row is the slider');
+  // (the UI size row moved to the VIDEO screen with the screen fit and the FPS counter: no slider here now)
+  assert.ok(!ids.includes('uiSize') && !ids.includes('screen') && !ids.includes('fps'));
   for (const b of boxes) assert.ok(b[1] >= 0 && b[1] + b[3] <= 180);
 });

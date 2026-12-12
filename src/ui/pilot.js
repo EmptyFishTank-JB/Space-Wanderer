@@ -40,10 +40,11 @@ import { pad, BTN } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_MIN, UI_MAX, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
-import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, EDITOR_URL, EDITOR_MISSING, editorThere, startNewCareer, markAboardOnce } from './mainmenu.js';
+import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce } from './mainmenu.js';
+import { CHANNELS, AUDIO_ROWS, audioKey, audioNote, fractionOf, levelAt, levelText } from '../audio/volume.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
@@ -97,7 +98,7 @@ import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, M
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, GRAPHICS_ROWS, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
+import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, rect, text, textWidth, clamp01, W as FW, H as FH } from '../render/gfx.js';
@@ -485,9 +486,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // one if there's a career there
   const otherWorld = galaxy === MW1 ? 'legacy' : MW1, otherHas = (() => { try { return !!worldStore(store, otherWorld).getItem('terrarium.pilot'); } catch { return false; } })();
   const GALAXY = otherWorld === MW1 ? (otherHas ? 'MILKY WAY CAREER' : 'NEW CAREER: MILKY WAY') : 'OLD GALAXY CAREER';
-  const PAUSE = ['RESUME', 'HELP', 'CONTROLS', 'OPTIONS', 'GRAPHICS', 'FULLSCREEN', 'EXPORT SAVE', 'IMPORT SAVE', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : []), ...(game ? ['MAIN MENU'] : [])];
+  const PAUSE = ['RESUME', 'HELP', 'OPTIONS', ...(game && (otherWorld === MW1 || otherHas) ? [GALAXY] : []), ...(CAMERAS_ON ? [CAMERAS] : []), ...(game ? ['MAIN MENU'] : [])];
   /** The pause screen and the screens opened from it: the game is held still under each. */
-  const PAUSED = ['pause', 'controls', 'options', 'graphics', 'menu'];
+  // (optmenu: the pause menu's OPTIONS page, and its SAVE DATA page; audio: the AUDIO screen; graphics: VIDEO; options: GAME)
+  const PAUSED = ['pause', 'optmenu', 'audio', 'controls', 'options', 'graphics', 'menu'];
   let pauseNote = null;
   /**
    * Fullscreen on or off. A browser lets a page go fullscreen only from a click, a touch or a key (a controller's
@@ -512,9 +514,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // shown), and a note it shows for a while
   let mm = null, mmAt = 0, menuView = null;
   /** Where the settings screens go back to: the main menu if they were opened from it, else the pause screen. */
-  const backTo = () => (mm ? 'menu' : 'pause');
+  const backTo = () => (mm ? 'menu' : 'optmenu');
   /** A line for the player: under the main menu, on it (the walk's own toasts don't show there); and as ever. */
-  const tell = (text, secs = 3) => { if (mm) { mm.note = text; mm.noteUntil = now() + secs; } walk.say(text, secs); };
+  const tell = (text, secs = 3) => { const m = mm || (flying === 'optmenu' && om); if (m) { m.note = text; m.noteUntil = now() + secs; } walk.say(text, secs); };
   hooks.leave = () => { if (!game || !session) return false; pauseSel = 0; pauseFrom = null; flying = 'pause'; save(); return true; };
   /** The game's progress to a file (the career, the fleet, the discoveries, the flight and any on-foot checkpoint). */
   function exportSave() {
@@ -552,7 +554,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     inp.click();
   }
   /** Out of the pause: back to whatever you were doing (at the helm, in the skiff, walking). */
-  function unpause() { flying = pauseFrom && (pauseFrom === 'ship' || (session && session[pauseFrom])) ? pauseFrom : null; pauseFrom = null; if (flying === 'ship') seatWalker(); }
+  function unpause() { om = null; flying = pauseFrom && (pauseFrom === 'ship' || (session && session[pauseFrom])) ? pauseFrom : null; pauseFrom = null; if (flying === 'ship') seatWalker(); }
   // ── the main menu (src/ui/mainmenu.js: its items and pages; src/flight/menuscene.js: what's behind it) ──
   /** The tab's session store (the once-only mark for going straight aboard after a reload), if the browser lets us. */
   const sessionStore = () => { try { return window.sessionStorage; } catch { return null; } };
@@ -560,28 +562,28 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function showMenu() {
     if (!game) return false;
     if (!PAUSED.includes(flying)) pauseFrom = flying;
-    flying = 'menu'; panel = null;
+    flying = 'menu'; panel = null; om = null;
     mm = newMenu({ newCareer: true }); mmAt = now();
     save();
     return true;
   }
-  // whether the editor's page is in this build (null until asked: once a load, when SHIP EDITOR is first picked or
-  // chosen, so a build without it logs no missing page at every boot), and the asking (a HEAD request for it)
-  let editorOk = null, editorAsk = null;
-  function editorCheck() {
-    if (!editorAsk) {
-      editorAsk = fetch(new URL(EDITOR_URL, location.href).href, { method: 'HEAD', cache: 'no-store' })
-        .then((r) => editorThere(r.status), () => false)
-        .then((ok) => { editorOk = ok; return ok; });
+  // whether each developer page is in this build (true or false once asked, nothing before: asked once a load, when
+  // the page's item is first picked or chosen, so a build without a page logs no missing page at every boot)
+  const devOk = {}, devAsk = {};
+  function devCheck(pg) {
+    if (!devAsk[pg.id]) {
+      devAsk[pg.id] = fetch(new URL(pg.url, location.href).href, { method: 'HEAD', cache: 'no-store' })
+        .then((r) => pageThere(r.status), () => false)
+        .then((ok) => { devOk[pg.id] = ok; return ok; });
     }
-    return editorAsk;
+    return devAsk[pg.id];
   }
-  /** SHIP EDITOR: the game saved and the editor's page opened in its place; a note instead if the build has none. */
-  function openEditor() {
-    editorCheck().then((ok) => {
+  /** A developer page (SHIP EDITOR, AUDIO TESTS, ...): the game saved and the page opened in its place; a note instead if the build has none. */
+  function openDev(pg) {
+    devCheck(pg).then((ok) => {
       if (!mm || flying !== 'menu') return; // (left the menu while it was asked)
-      if (!ok) { tell(EDITOR_MISSING, 4); return; }
-      save(); location.assign(new URL(EDITOR_URL, location.href).href);
+      if (!ok) { tell(devMissing(pg), 4); return; }
+      save(); location.assign(new URL(pg.url, location.href).href);
     });
   }
   /** Where you are, said again (the menu kept it from showing when the game was picked up). */
@@ -604,13 +606,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!a || !mm) return;
     if (a === 'continue') continueGame();
     else if (a === 'newCareer') newCareerNow();
-    else if (a === 'editor') openEditor();
-    else if (a === 'general') { flying = 'options'; optSel = 0; fetchCommit(); }
-    else if (a === 'graphics') { flying = 'graphics'; gfxSel = 0; }
+    else if (devPage(a)) openDev(devPage(a));
+    else optionDo(a);
+  }
+  /** What the options' items do (the main menu's OPTIONS page and the pause menu's the same): their screens, FULLSCREEN, the progress export and import. */
+  function optionDo(a) {
+    if (a === 'audio') { flying = 'audio'; audSel = 0; }
+    else if (a === 'video') { flying = 'graphics'; gfxSel = 0; }
+    else if (a === 'game') { flying = 'options'; optSel = 0; fetchCommit(); }
     else if (a === 'controls') { flying = 'controls'; ctlUi = newControlsUi(); }
     else if (a === 'fullscreen') toggleFullscreen();
     else if (a === 'export') exportSave();
     else if (a === 'import') importSave();
+  }
+  // the pause menu's OPTIONS (and under it SAVE DATA): the main menu's pages, as a menu of their own (om), BACK to the pause
+  let om = null, optBoxes = [];
+  function hubKey(k) {
+    const a = mainMenuKey(om, k);
+    if (a === 'leave') { om = null; flying = 'pause'; } else if (a) optionDo(a);
   }
   /** The backdrop, on the picture: made the first time (the staged scene), drawn as the clock goes. */
   function menuBackdrop(ctx) {
@@ -620,10 +633,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The game's name and the menu's page over it; the foot, where the saved game is. */
   function drawMainMenu(ctx) {
     const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement);
-    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : it.id === 'editor' && editorOk === false ? { ...it, off: true } : it));
-    if (editorOk === null && (items[mm.sel] || {}).id === 'editor') editorCheck(); // (SHIP EDITOR picked: dimmed at once if there's no editor)
+    const picked = pickedDevPage(mm);
+    if (picked && devOk[picked.id] === undefined) devCheck(picked); // (a developer page picked: dimmed at once if the build has none)
+    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : devOk[it.id] === false ? { ...it, off: true } : it));
     const note = mm.note && now() < (mm.noteUntil || 0) ? mm.note : pauseNote;
-    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
+    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked) : picked.desc) : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
   }
   function pauseKey(k) {
     if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
@@ -632,19 +646,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Enter' || k === 'e' || k === ' ') {
       if (pauseSel === 0) unpause();
       if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
-      if (pauseSel === 2) { flying = 'controls'; ctlUi = newControlsUi(); }
-      if (pauseSel === 3) { flying = 'options'; optSel = 0; fetchCommit(); }
-      if (PAUSE[pauseSel] === 'GRAPHICS') { flying = 'graphics'; gfxSel = 0; }
-      if (PAUSE[pauseSel] === 'FULLSCREEN') toggleFullscreen();
-      if (PAUSE[pauseSel] === 'EXPORT SAVE') exportSave();
-      if (PAUSE[pauseSel] === 'IMPORT SAVE') importSave();
+      if (PAUSE[pauseSel] === 'OPTIONS') { om = newMenu({ root: 'options' }); flying = 'optmenu'; }
       if (PAUSE[pauseSel] === GALAXY) switchGalaxy();
       if (PAUSE[pauseSel] === 'MAIN MENU') showMenu();
       if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
   }
   // the options: the UI's size, invert Y on foot and flying
-  let optSel = 0, optionBoxes = [], optDrag = false;
+  let optSel = 0, optionBoxes = [];
   /**
    * The game's version: the latest commit on the repository's main branch, asked of GitHub (once a session, again on
    * Enter), whatever it changed, so a new push shows here as soon as it lands. Its short hash, and when and what.
@@ -674,19 +683,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1;
-      if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
-      else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
-      else if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
+      if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
       else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
-      else if (id === 'fps') setFpsShown(!fpsShown());
       else if (id === 'version') fetchCommit(true);
       else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = backTo();
     }
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
   function optionValues() {
-    const v = { screen: SCREEN_FIT_NAMES[screenFit()], buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), fps: fpsShown(), version: commitInfo.text };
+    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), version: commitInfo.text };
     for (const id of INVERTS) v[id] = !!controls[id];
     return v;
   }
@@ -695,12 +701,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   let gfxSel = 0, gfxTop = 0, gfxBoxes = [];
   /** The GRAPHICS list moved d rows (the wheel, a click on its bar), the picked row kept in view. */
   function graphicsScroll(d) {
-    const N = GRAPHICS_ROWS.length, fit = gfxBoxes.fit || N;
+    const N = VIDEO_ROWS.length, fit = gfxBoxes.fit || N;
     gfxTop = Math.max(0, Math.min(N - fit, gfxTop + d));
     gfxSel = Math.max(gfxTop, Math.min(gfxTop + fit - 1, gfxSel));
   }
   function graphicsKey(k) {
-    const N = GRAPHICS_ROWS.length, id = GRAPHICS_ROWS[gfxSel];
+    const N = VIDEO_ROWS.length, id = VIDEO_ROWS[gfxSel];
     if (k === 'ArrowUp') gfxSel = (gfxSel + N - 1) % N;
     else if (k === 'ArrowDown') gfxSel = (gfxSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = backTo();
@@ -708,6 +714,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const d = k === 'ArrowLeft' ? -1 : 1;
       if (id === 'preset') stepPreset(d);
       else if (id === 'back') { if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = backTo(); }
+      else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
+      else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
+      else if (id === 'fps') setFpsShown(!fpsShown());
       else if (id !== 'browser') stepGfx(id, d);
     }
   }
@@ -723,9 +732,35 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the renderer: GPU asked for but the processor drawing (no WebGL2, the card lost, ...), and why, in the note
     rows.renderer.value = gfx('renderer') === 'gpu' && gfxLive.renderer.path !== 'gpu' ? 'GPU (OFF)' : gfxName('renderer');
     rows.renderer.note = rendererNote(gfx('renderer'), gfxLive.renderer);
+    // the display's rows, from the old general options (the UI's size, how the picture fills the screen, the FPS counter)
+    const sf = SCREEN_FIT_NAMES[screenFit()];
+    rows.uiSize = { label: 'UI SIZE', value: `${Math.round(uiSize() * 100)}%`, note: Math.abs(uiSizeShown() - uiSize()) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(uiSizeShown() * 100)}% (WHOLE PIXELS)` : 'HOW BIG THE MENUS, THE HUD AND THE PANELS ARE' };
+    rows.screen = { label: 'SCREEN', value: sf, note: sf === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : sf === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT' };
+    rows.fps = { label: 'FPS COUNTER', value: fpsShown() ? 'ON' : 'OFF', note: 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' };
     rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
     rows.back = { label: 'BACK', value: null, note: null };
     return rows;
+  }
+  // ── AUDIO: the volume levels (src/audio/volume.js), on the engine's graph at once, the mute the M key's ──
+  let audSel = 0, audioBoxes = [], audDrag = false;
+  /** The AUDIO screen's rows by id: a slider's fraction and its percent, the mute ON or OFF. */
+  function audioValues() {
+    const lv = audio ? audio.levels : {}, v = { mute: !!(audio && audio.muted) };
+    for (const c of CHANNELS) v[c.id] = { slider: fractionOf(lv[c.id] ?? 100), text: levelText(lv[c.id] ?? 100) };
+    return v;
+  }
+  /** A level set (a key, or the pointer on the track), with a click to hear it by when it's the effects' or the master's. */
+  function setVolume(id, to) {
+    if (!audio || audio.levels[id] === to) return;
+    audio.setLevel(id, to);
+    if (id === 'master' || id === 'effects') sound.play('beep', { k: 0.6 });
+  }
+  function audioDo(k) {
+    const r = audioKey(audSel, k, { levels: audio ? audio.levels : {} });
+    audSel = r.sel;
+    if (r.set) setVolume(...r.set);
+    if (r.mute && audio) audio.setMuted(!audio.muted);
+    if (r.back) flying = backTo();
   }
   let onCameras = null;
   if (game) walk.view.escLabel = 'PAUSE';
@@ -3999,6 +4034,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function hoverAt(q) {
     if (flying === 'menu') { menuHover(mm, menuAt(mm, q.x / UI.UK, q.y / UI.UK)); return; } // (the menu's on the picture: UI units to its pixels)
     if (flying === 'pause') { const i = boxIndex(pauseBoxes, q.px, q.py); if (i >= 0) pauseSel = i; return; }
+    if (flying === 'optmenu') { const i = boxIndex(optBoxes, q.px, q.py); if (i >= 0) om.sel = i; return; }
+    if (flying === 'audio') { const i = boxIndex(audioBoxes, q.px, q.py); if (i >= 0) audSel = i; return; }
     if (flying === 'options') { const i = boxIndex(optionBoxes, q.px, q.py); if (i >= 0) optSel = i; return; }
     if (flying === 'graphics') { const i = boxIndex(gfxBoxes, q.px, q.py); if (i >= 0) gfxSel = i; return; }
     if (flying === 'controls') { if (ctlUi.wait) return; const h = hitUnder((ctlUi.hits || []).filter((x) => x.kind === 'cell'), q.px, q.py) || hitUnder(ctlUi.hits, q.px, q.py); if (h) { if (ctlUi.sel !== h.i) ctlUi.confirm = null; ctlUi.sel = h.i; if (h.c != null) ctlUi.col = h.c; } return; }
@@ -4982,8 +5019,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (controlsInput(ctlUi, now()) === 'close') { flying = backTo(); pad.consume(BTN.B); pad.consume(BTN.START); }
       return;
     }
-    if (flying === 'options' || flying === 'graphics') {
-      const key = flying === 'options' ? optionsKey : graphicsKey, n = pad.nav();
+    if (flying === 'options' || flying === 'graphics' || flying === 'audio' || flying === 'optmenu') {
+      const key = flying === 'options' ? optionsKey : flying === 'audio' ? audioDo : flying === 'optmenu' ? hubKey : graphicsKey, n = pad.nav();
       if (n) key(n);
       if (pad.tap(BTN.A)) { pad.consume(BTN.A); key('Enter'); }
       else if (pad.tap(BTN.B) || pad.tap(BTN.START)) { pad.consume(BTN.B); pad.consume(BTN.START); key('Escape'); }
@@ -5106,7 +5143,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   };
   /** What's to be heard this frame: the drive, the guns, the hits, the changes of mode, and the music's mood. */
   function sounds(dt) {
-    if (audio && audio.ctx && !sound.ctx) sound.attach(audio.ctx, audio.master);
+    if (audio && audio.ctx && !sound.ctx) { sound.attach(audio.ctx, audio.master, audio.levels); audio.onChange((a) => sound.setLevels(a.levels)); }
     if (!sound.ctx) return;
     if (!session) { sound.update({ active: false }, dt); return; }
     const sc = session.scene, sh = session.ship, me = (flying && session[flying]) || sh, here = W(me).p;
@@ -5186,8 +5223,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (drawBehind(m.hold, `pause:${walk.place}`)) here.view.render(ctx, { ...m, dt: 0, outside: aboard ? outside : null, hull: aboard ? hooks.hull() : null, noHud: true }, here.walker);
       if (flying === 'menu') { drawMainMenu(ctx); return; }
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
-      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { sel: optSel, values: optionValues(), versionNote: commitInfo.note, size: uiSize(), shown: uiSizeShown(), buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
-      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
+      if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { title: 'GAME', sel: optSel, values: optionValues(), versionNote: commitInfo.note, buttonSample: (() => { const n = BUTTON_NAMES[buttonStyle()]; return `${n.slice(0, 4).join(' ')}  ${n.slice(4, 8).join(' ')}  ${n[8]} ${n[9]}`; })() }), 0); return; }
+      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ids: VIDEO_ROWS, title: 'VIDEO', ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
+      if (flying === 'audio') { audioBoxes = onPanel(ui, () => drawOptions(ui, { title: 'AUDIO', rows: AUDIO_ROWS, sel: audSel, values: audioValues(), notes: { [AUDIO_ROWS[audSel].id]: audioNote(AUDIO_ROWS[audSel].id, !!(audio && audio.muted)) } }), 0); return; }
+      if (flying === 'optmenu') {
+        const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), note = om.note && now() < (om.noteUntil || 0) ? om.note : pauseNote;
+        optBoxes = onPanel(ui, () => drawPause(ui, { title: PAGE_TITLES[om.page] || 'OPTIONS', items: menuItems(om).map((it) => (it.id === 'fullscreen' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it.label)), sel: om.sel, lines: [], foot: note ? String(note).toUpperCase() : null }), 0);
+        return;
+      }
       const sc = session.scene;
       const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])], foot: seedLine(session.seed) }), 0);
@@ -5276,6 +5319,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'controls') { if (controlsInput(ctlUi, now(), k, shift) === 'close') flying = backTo(); return; }
     if (flying === 'menu') return menuNav(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'pause') return pauseKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'optmenu') return hubKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
+    if (flying === 'audio') return audioDo(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'graphics') return graphicsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
@@ -5547,9 +5592,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
     if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; if (!e.buttons) hoverAt(q); }
-    // dragging the UI size slider in the options
-    const slider = flying === 'options' && optDrag && optionBoxes.find((b) => b.slider);
-    if (slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = slider.slider; setUiSize(UI_MIN + Math.max(0, Math.min(1, (px - t0) / (t1 - t0))) * (UI_MAX - UI_MIN)); return; }
+    // dragging a volume slider on the AUDIO screen
+    const slider = flying === 'audio' && audDrag && audioBoxes[audSel] && audioBoxes[audSel].slider;
+    if (slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = slider; setVolume(AUDIO_ROWS[audSel].id, levelAt((px - t0) / (t1 - t0))); return; }
     if (flying && panel && panel.kind === 'map' && panel.cdrag && !panel.focus) {
       const q = UI.pointerUi(e, canvas.getBoundingClientRect()), d = panel.cdrag, dx = q.x - d.ux, dy = q.y - d.uy;
       d.ux = q.x; d.uy = q.y; d.moved += Math.abs(dx) + Math.abs(dy);
@@ -5587,17 +5632,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (i >= 0) { sound.play('ui'); menuDo(menuClick(mm, i)); }
       return;
     }
-    if (flying === 'pause' || flying === 'options' || flying === 'graphics') {
+    if (flying === 'pause' || flying === 'optmenu' || flying === 'audio' || flying === 'options' || flying === 'graphics') {
       const { px: x, py: y } = UI.pointerUi(e, canvas.getBoundingClientRect());
-      const boxes = flying === 'pause' ? pauseBoxes : flying === 'graphics' ? gfxBoxes : optionBoxes;
+      const boxes = flying === 'pause' ? pauseBoxes : flying === 'optmenu' ? optBoxes : flying === 'audio' ? audioBoxes : flying === 'graphics' ? gfxBoxes : optionBoxes;
       // (the GRAPHICS list's scroll bar: a click above its thumb a page up, below it a page down)
       const bar = flying === 'graphics' && gfxBoxes.bar;
       if (bar && x >= bar[0] && x < bar[0] + bar[2] && y >= bar[1] && y < bar[1] + bar[3]) { sound.play('ui'); graphicsScroll((y < gfxBoxes.thumb[0] ? -1 : y >= gfxBoxes.thumb[1] ? 1 : 0) * gfxBoxes.fit); return; }
       const i = boxes.findIndex((b) => x >= b[0] && x < b[0] + b[2] && y >= b[1] && y < b[1] + b[3]);
       if (i >= 0) sound.play('ui');
       if (i >= 0 && flying === 'pause') { pauseSel = i; pauseKey('Enter'); }
+      else if (i >= 0 && flying === 'optmenu') { om.sel = i; hubKey('Enter'); }
+      else if (i >= 0 && flying === 'audio') { audSel = i; const b = boxes[i]; if (b.slider) { setVolume(AUDIO_ROWS[i].id, levelAt((x - b.slider[0]) / (b.slider[1] - b.slider[0]))); audDrag = true; } else audioDo('Enter'); }
       else if (i >= 0 && flying === 'graphics') { gfxSel = i; graphicsKey(e.button === 2 ? 'ArrowLeft' : 'Enter'); } // (a right click steps a setting back)
-      else if (i >= 0) { optSel = i; const b = boxes[i]; if (b.slider) { setUiSize(UI_MIN + ((x - b.slider[0]) / (b.slider[1] - b.slider[0])) * (UI_MAX - UI_MIN)); optDrag = true; } else optionsKey('Enter'); }
+      else if (i >= 0) { optSel = i; optionsKey('Enter'); }
       return;
     }
     if (flying === 'controls') { if (e.button === 0) clickAt(UI.pointerUi(e, canvas.getBoundingClientRect())); return; }
@@ -5667,7 +5714,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (e.pointerType === 'mouse') drag = [e.clientX, e.clientY];
   });
   window.addEventListener('pointerup', (e) => {
-    drag = null; optDrag = false;
+    drag = null; audDrag = false;
     if (panel) panel.mouseHeld = false;
     if (panel && panel.kind === 'map' && panel.cdrag) {
       const d = panel.cdrag; panel.cdrag = null;

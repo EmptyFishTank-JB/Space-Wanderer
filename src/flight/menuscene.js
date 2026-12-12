@@ -17,7 +17,7 @@ import { mavisAt } from '../space/authored.js';
 import { MW1_SEED } from '../space/world.js';
 import { FOCAL } from '../render/celestial.js';
 import { W as PW, H as PH, text, rect, glow, clamp01 } from '../render/gfx.js';
-import { LAYOUT, CONFIRM_TITLE, CONFIRM_LINES } from '../ui/mainmenu.js';
+import { LAYOUT, CONFIRM_TITLE, CONFIRM_LINES, PAGE_TITLES, pageLayout } from '../ui/mainmenu.js';
 
 /**
  * How the scene is set (in the Milky Way, whose stars are the same for everyone, so it's the same scene every time):
@@ -180,7 +180,8 @@ function spaced(ctx, str, x, y, c, sp, a = 1) {
  * The game's name and the menu over the backdrop, down the left of the picture: o.items ({ label, off }: off, an item
  * that can't do its work here, dimmed), o.sel, o.page,
  * o.boxes (mainmenu.js menuBoxes: where each item is, for the highlight), o.note (a line for a while: an export done,
- * a file that wouldn't load), o.foot (where the saved game is), o.t (seconds the menu's been up: it fades in).
+ * a file that wouldn't load), o.desc (the picked item's line, on the developer page, under the list),
+ * o.foot (where the saved game is), o.t (seconds the menu's been up: it fades in).
  */
 export function drawMenu(ctx, o) {
   const L = LAYOUT, x = L.x, t = o.t ?? 9, a = clamp01((t - 0.4) / 1.2);
@@ -197,7 +198,7 @@ export function drawMenu(ctx, o) {
   rect(ctx, DASH, x, L.titleY + 36, 72, 1, 0.85 * a);
   rect(ctx, DASH, x + 74, L.titleY + 36, 6, 1, 0.4 * a);
   // the page's heading, and the question on the confirmation
-  if (o.page === 'options') text(ctx, 'OPTIONS', x, L.y0 - 12, DIM, a);
+  if (PAGE_TITLES[o.page]) text(ctx, PAGE_TITLES[o.page], x, pageLayout({ page: o.page }).y0 - 12, DIM, a);
   if (o.page === 'confirm') {
     text(ctx, CONFIRM_TITLE, x, L.y0, AMBER, a);
     CONFIRM_LINES.forEach((ln, i) => text(ctx, ln, x, L.y0 + 10 + i * 8, DIM, a));
@@ -207,11 +208,13 @@ export function drawMenu(ctx, o) {
   o.items.forEach((it, i) => {
     const b = o.boxes[i], on = i === o.sel;
     if (on) { rect(ctx, SEL, b[0], b[1], b[2], b[3], 0.85 * a); rect(ctx, GREEN, b[0], b[1], 1, b[3], a); }
-    text(ctx, it.label, b[0] + 4, b[1] + 2, it.off ? DIM : on ? WHITE : GREEN, (on ? 1 : 0.85) * a);
+    text(ctx, it.label, b[0] + 4, b[1] + Math.round((b[3] - 5) / 2), it.off ? DIM : on ? WHITE : GREEN, (on ? 1 : 0.85) * a);
   });
   // at the foot: a note while there is one (an export done, a file that wouldn't load), else where the saved game is
-  if (o.note) text(ctx, o.note, x, 168, AMBER, a);
-  else if (o.foot) text(ctx, o.foot, x, 168, DIM, 0.75 * a);
+  // (on the developer page the picked page's line goes first, the note under it)
+  if (o.desc) text(ctx, o.desc, x, L.descY, DIM, a);
+  if (o.note) text(ctx, o.note, x, o.desc ? L.descY + 8 : 168, AMBER, a);
+  else if (o.foot && !o.desc) text(ctx, o.foot, x, 168, DIM, 0.75 * a);
   // the first moments: up out of black
   if (t < 2) rect(ctx, [0, 0, 0], 0, 0, PW, PH, 1 - clamp01(t / 2));
 }
