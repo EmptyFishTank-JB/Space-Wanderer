@@ -1,4 +1,4 @@
-# Autonomous Deep-Space Terrarium
+# Deep-Space Wanderer
 
 A retro 3D space game in a 320×180 pixel window: fly your ship through
 systems at their real scale, dock in turning stations, land on worlds, walk
@@ -93,7 +93,8 @@ staged scene the same way.
 
 ### The main menu
 
-The first thing the game shows when it loads (not at `/?wanderer`): the game's name, and down the left
+The first thing the game shows when it loads (not at `/?wanderer`): the game's name (**Deep-Space Wanderer**, with the
+studio's, EMPTYFISHTANK, small above it), and down the left
 **Continue**, **New career**, **Options** and **Developer**, in the game's
 own pixel font and the HUD's colors. The game is picked up under it as you left it, held still as under the pause
 screen; **Continue** takes you aboard just as opening the page used to, and says where you are. **New career** asks
@@ -115,7 +116,11 @@ when picked and, chosen, says the page isn't in this build yet (each is asked of
 request, only when its item is first picked). The keys,
 a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
 lit, a click to choose it, with the menus' click) work it as they do the pause screen; on a touch screen, a tap (the
-walk's stick and buttons step aside under it, and under the pause screen). The pause screen's last item,
+walk's stick and buttons step aside under it, and under the pause screen). Each page's heading (OPTIONS, SAVE DATA,
+DEVELOPER, and AUDIO, VIDEO, GAME and CONTROLS on their screens) is underlined as the HUD underlines a target's name.
+Every option screen (CONTROLS too, now in a frame over the dimmed game, from the main menu and the pause menu alike)
+keeps all its text inside its frame at every UI size, FILL SCREEN on or off, with keyboard or controller prompts
+(long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
 Behind it, drawn by the flight's own renderer at the game's 320×180: Mavis 1102, the game's ringed giant, fills the

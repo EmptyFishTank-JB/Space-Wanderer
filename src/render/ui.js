@@ -73,7 +73,8 @@ export function setUiSize(v) {
 /** Lay the layer out for a screen of w × h pixels, the picture drawn s pixels to its pixel. */
 export function layoutUi(w, h, s) {
   screen = { w, h, s };
-  U = Math.max(1, Math.round(s * size));
+  // (never so big that the layer is smaller than the 320×180 the panels are laid out in: that would cut them off)
+  U = Math.max(1, Math.min(Math.round(s * size), Math.floor(w / 320), Math.floor(h / 180)));
   UW = Math.floor(w / U); UH = Math.floor(h / U); UK = s / U;
   PX = Math.max(0, Math.round((UW - 320) / 2)); PY = Math.max(0, Math.round((UH - 180) / 2));
 }

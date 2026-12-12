@@ -5,7 +5,7 @@
 // record, and launching). The system map has its own module (sysmap.js).
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
-import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep } from '../render/gfx.js';
+import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
 /** A name that may end in an asterisk (Sagittarius A*): the font has none (a ' *' marks a faction elsewhere), so it's drawn here, small and raised. */
 function textStar(ctx, s, x, y, c, a = 1) {
   if (!s.endsWith('*')) return text(ctx, s, x, y, c, a);
@@ -27,7 +27,7 @@ import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmar
 import { starGlint, glintPixels, pickAt } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
-const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
+export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
 const cut = (s, n) => { s = String(s); return s.length > n ? `${s.slice(0, n - 1)}.` : s; };
 /** A bookmark's color, and its mark: a little ribbon 3 wide and 4 tall, notched at the foot. */
 export const BOOKMARK_C = [240, 130, 190];
@@ -1115,9 +1115,9 @@ function optionNote(id, o) {
 export function drawOptions(ctx, o) {
   backdrop(ctx, [0, 0, 0], 0.55);
   const rows = o.rows || OPTION_ROWS;
-  const ROW = 9, w = 220, h = 36 + rows.length * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2), vals = o.values || {};
+  const ROW = 9, w = 220, NOTE = 2, h = 29 + NOTE * 7 + rows.length * ROW, x = Math.round((W0 - w) / 2), y = Math.round((H - h) / 2), vals = o.values || {};
   panel(ctx, x, y, w, h, 0.94);
-  text(ctx, o.title || 'GAME', x + 8, y + 7, GREEN);
+  heading(ctx, o.title || 'GAME', x + 8, y + 7, GREEN);
   const boxes = rows.map(({ id, label }, i) => {
     const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel, v = vals[id];
     box.id = id;
@@ -1137,7 +1137,8 @@ export function drawOptions(ctx, o) {
     return box;
   });
   const row = rows[o.sel];
-  text(ctx, sep(optionNote(row ? row.id : 'back', o)), x + 8, y + h - 9, DIM);
+  // (the picked row's note, in the frame's width: two lines at most, the room for both always kept)
+  wrapPx(sep(optionNote(row ? row.id : 'back', o)), w - 16).slice(0, NOTE).forEach((l, i) => text(ctx, l, x + 8, y + h - 8 - NOTE * 7 + i * 7, DIM));
   return boxes;
 }
 
@@ -1173,7 +1174,7 @@ export function drawGraphics(ctx, o) {
   let top = Math.max(0, Math.min(N - fit, o.top || 0));
   if (sel < top) top = sel; else if (sel >= top + fit) top = sel - fit + 1;
   panel(ctx, x, y, w, h, 0.94);
-  text(ctx, o.title || 'GRAPHICS', x + 8, y + 6, GREEN);
+  heading(ctx, o.title || 'GRAPHICS', x + 8, y + 6, GREEN);
   if (o.ms) { const s = `${o.ms.toFixed(1)} MS A FRAME`; text(ctx, s, x + w - 8 - textWidth(s), y + 6, DIM); }
   const y0 = y + 18, scroll = fit < N, rw = w - (scroll ? 12 : 8);
   const boxes = IDS.map((id, i) => {
@@ -1197,7 +1198,7 @@ export function drawGraphics(ctx, o) {
     boxes.bar = [tx - 2, ty, 6, th]; boxes.thumb = [t0, t1];
   }
   const row = o.rows[IDS[sel]];
-  wrap(row && row.note ? row.note : sep('LEFT/RIGHT CHANGE  ESC BACK'), Math.floor((w - 14) / 4)).slice(0, 2).forEach((l, i) => text(ctx, l, x + 8, y + h - 15 + i * 7, DIM));
+  wrapPx(row && row.note ? row.note : sep('LEFT/RIGHT CHANGE  ESC BACK'), w - 16).slice(0, 2).forEach((l, i) => text(ctx, l, x + 8, y + h - 15 + i * 7, DIM));
   return boxes;
 }
 
@@ -1205,12 +1206,12 @@ export function drawGraphics(ctx, o) {
 export function drawPause(ctx, o) {
   backdrop(ctx, [0, 0, 0], 0.55);
   // (o.foot: a dim line under the menu, the galaxy's seed, so a player can note it and find a world again)
-  const w = 196, h = 30 + o.lines.length * 9 + o.items.length * 12 + (o.foot ? 11 : 0), x = Math.round((W - w) / 2), y = Math.round((H - h) / 2);
+  const w = 196, h = 30 + o.lines.length * 9 + o.items.length * 12 + (o.foot ? 11 : 0), x = Math.round((W0 - w) / 2), y = Math.round((H - h) / 2);
   panel(ctx, x, y, w, h, 0.92);
-  text(ctx, o.title || 'PAUSED', x + 8, y + 7, GREEN);
-  o.lines.forEach((l, i) => text(ctx, cut(l, 46), x + 8, y + 18 + i * 9, i === 0 ? WHITE : DIM));
+  heading(ctx, o.title || 'PAUSED', x + 8, y + 7, GREEN);
+  o.lines.forEach((l, i) => text(ctx, cutPx(l, w - 16), x + 8, y + 18 + i * 9, i === 0 ? WHITE : DIM));
   const y0 = y + 22 + o.lines.length * 9;
-  if (o.foot) text(ctx, cut(o.foot, 46), x + 8, y0 + o.items.length * 12 + 2, DIM);
+  if (o.foot) text(ctx, cutPx(o.foot, w - 16), x + 8, y0 + o.items.length * 12 + 2, DIM);
   return o.items.map((it, i) => {
     const yy = y0 + i * 12, box = [x + 4, yy - 3, w - 8, 11];
     if (i === o.sel) rect(ctx, [36, 70, 58], ...box, 0.9);

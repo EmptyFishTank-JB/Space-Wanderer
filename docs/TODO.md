@@ -19,6 +19,11 @@ open with what's wrong).
       from `dev/scores.json` (`node tools/scores-index.mjs` writes it; `tests/scores-index.test.mjs` fails while it is
       stale). The first is the newer Far Shore (`proposals/scores/far-shore/`; the older one on the page is labeled
       "the first"). *(not yet heard by a person)*
+- [x] **Menu polish: the game's name, headings, the Controls frame, nothing outside a frame.** The title reads
+      EMPTYFISHTANK over DEEP-SPACE WANDERER (page title too); page headings are underlined as the HUD underlines a
+      name; CONTROLS has a bordered frame over the dimmed game (main and pause menus); every option screen's text is
+      wrapped or cut to its frame (GAME's note, CONTROLS' help line, the pause lines), the UI layer is never smaller
+      than 320×180 (a large UI SIZE on a non-whole scale used to cut the panels off). `tests/menu-layout.test.mjs`.
 - [x] **A Back row on the Controls screen** (pad, mouse and keyboard, as on the other option screens).
 - [x] **Cosmic Sirens, rebuilt as code** (`src/audio/sirens-score.js`, the arrangement in
       `src/audio/sirens-arrangement.js`): the player's 3 min 15 s recording, section by section (fifteen sections with

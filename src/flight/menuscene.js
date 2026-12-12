@@ -16,7 +16,7 @@ import { skyFor } from '../render/sky.js';
 import { mavisAt } from '../space/authored.js';
 import { MW1_SEED } from '../space/world.js';
 import { FOCAL } from '../render/celestial.js';
-import { W as PW, H as PH, text, rect, glow, clamp01 } from '../render/gfx.js';
+import { W as PW, H as PH, text, rect, glow, clamp01, heading, cutPx } from '../render/gfx.js';
 import { LAYOUT, CONFIRM_TITLE, CONFIRM_LINES, PAGE_TITLES, pageLayout } from '../ui/mainmenu.js';
 
 /**
@@ -113,6 +113,8 @@ export function lampsSeen(stage, lamps, cam, t) {
 }
 
 // ───────── drawing (the browser's) ─────────
+/** The studio's name, over the game's. */
+export const STUDIO = 'EMPTYFISHTANK';
 const GREEN = [150, 240, 190], WHITE = [225, 235, 230], DIM = [110, 150, 130], AMBER = [240, 200, 120], DASH = [255, 140, 40], SEL = [36, 70, 58];
 const canvasOf = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return new OffscreenCanvas(w, h); const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 
@@ -191,16 +193,16 @@ export function drawMenu(ctx, o) {
     g.addColorStop(0, 'rgba(0,0,0,0.62)'); g.addColorStop(0.6, 'rgba(0,0,0,0.28)'); g.addColorStop(1, 'rgba(0,0,0,0)');
     ctx.fillStyle = g; ctx.fillRect(0, 0, 170, PH);
   }
-  // the name, as the README gives it: AUTONOMOUS small and set apart over DEEP-SPACE TERRARIUM, an orange rule under it
-  spaced(ctx, 'AUTONOMOUS', x, L.titleY, DIM, 2, a);
+  // the name, as the README gives it: the studio's, EMPTYFISHTANK, small and set apart over DEEP-SPACE WANDERER, an orange rule under it
+  spaced(ctx, STUDIO, x, L.titleY, DIM, 2, a);
   bigText(ctx, 'DEEP-SPACE', x, L.titleY + 9, WHITE, 2, a);
-  bigText(ctx, 'TERRARIUM', x, L.titleY + 22, WHITE, 2, a);
+  bigText(ctx, 'WANDERER', x, L.titleY + 22, WHITE, 2, a);
   rect(ctx, DASH, x, L.titleY + 36, 72, 1, 0.85 * a);
   rect(ctx, DASH, x + 74, L.titleY + 36, 6, 1, 0.4 * a);
   // the page's heading, and the question on the confirmation
-  if (PAGE_TITLES[o.page]) text(ctx, PAGE_TITLES[o.page], x, pageLayout({ page: o.page }).y0 - 12, DIM, a);
+  if (PAGE_TITLES[o.page]) heading(ctx, PAGE_TITLES[o.page], x, pageLayout({ page: o.page }).y0 - 12, DIM, a);
   if (o.page === 'confirm') {
-    text(ctx, CONFIRM_TITLE, x, L.y0, AMBER, a);
+    heading(ctx, CONFIRM_TITLE, x, L.y0, AMBER, a);
     CONFIRM_LINES.forEach((ln, i) => text(ctx, ln, x, L.y0 + 10 + i * 8, DIM, a));
   }
   // the items: the pick on its band with a bright edge, in white; the rest in the HUD's green; one that can't do its
@@ -212,9 +214,10 @@ export function drawMenu(ctx, o) {
   });
   // at the foot: a note while there is one (an export done, a file that wouldn't load), else where the saved game is
   // (on the developer page the picked page's line goes first, the note under it)
-  if (o.desc) text(ctx, o.desc, x, L.descY, DIM, a);
-  if (o.note) text(ctx, o.note, x, o.desc ? L.descY + 8 : 168, AMBER, a);
-  else if (o.foot && !o.desc) text(ctx, o.foot, x, 168, DIM, 0.75 * a);
+  const room = PW - 2 * x; // (as far as the picture's right edge, as far in as the left)
+  if (o.desc) text(ctx, cutPx(o.desc, room), x, L.descY, DIM, a);
+  if (o.note) text(ctx, cutPx(o.note, room), x, o.desc ? L.descY + 8 : 168, AMBER, a);
+  else if (o.foot && !o.desc) text(ctx, cutPx(o.foot, room), x, 168, DIM, 0.75 * a);
   // the first moments: up out of black
   if (t < 2) rect(ctx, [0, 0, 0], 0, 0, PW, PH, 1 - clamp01(t / 2));
 }
