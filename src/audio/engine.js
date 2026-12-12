@@ -4,6 +4,7 @@
 import { computeMix, roomHops, listenerFor } from './mix.js';
 import { noiseBuffer, impulse, loop, osc, filter, gain, SFX } from './synth.js';
 import { Speaker } from './music.js';
+import { defaultLevels, snapLevel, gainOf, channelOfLayer, masterGain, cleanLevels } from './volume.js';
 import { travelerPose } from '../render/actor.js';
 import { evaActive } from '../render/eva.js';
 /** The sim's events that are the traveler's own doing (in the game, with nobody of the sim's aboard, unheard). */
@@ -20,6 +21,9 @@ export class AudioEngine {
     this.hops = roomHops(data);
     this.ctx = null;
     this.muted = false;
+    this.levels = defaultLevels(); // the volume levels (volume.js), applied to the graph as it's built and at once after
+    this.subs = []; // who's told when the mute or a level changes (the SND button, the stored settings, the flight's sound)
+    this.chans = { music: [], effects: [], ambience: [] }; // each channel's per-layer gain nodes, once built
     this.events = [];
     this.lastStep = null;
     this.lastEvaStep = null;
@@ -36,7 +40,25 @@ export class AudioEngine {
     return this.enabled;
   }
 
-  setMuted(m) { this.muted = !!m; }
+  setMuted(m) { const v = !!m; if (v === this.muted) return; this.muted = v; this.changed(); }
+  /** One channel's level (percent, volume.js): kept, applied to the graph at once if it's built, and told to the listeners. */
+  setLevel(id, v) {
+    if (!(id in this.levels)) return;
+    const n = snapLevel(v);
+    if (n === this.levels[id]) return;
+    this.levels[id] = n; this.applyLevels(); this.changed();
+  }
+  /** Every level at once (the stored ones, at boot). */
+  setLevels(raw) { this.levels = cleanLevels(raw); this.applyLevels(); this.changed(); }
+  /** Listen for a change of the mute or a level: fn(engine). */
+  onChange(fn) { this.subs.push(fn); }
+  changed() { for (const fn of this.subs) { try { fn(this); } catch (e) { console.warn('terrarium: audio listener failed', e); } } }
+  /** The music, effects and ambience levels on the layers' gain nodes (the master's is set each frame, from the mix). */
+  applyLevels() {
+    if (!this.ctx) return;
+    const now = this.ctx.currentTime;
+    for (const ch of Object.keys(this.chans)) for (const g of this.chans[ch]) this.set(g.gain, gainOf(this.levels[ch]), now);
+  }
 
   push(events) { for (const e of events) this.events.push(e); if (this.events.length > 300) this.events.splice(0, this.events.length - 300); }
 
@@ -72,8 +94,12 @@ export class AudioEngine {
     const lp = filter(c, 'lowpass', 16000, 0.5);
     amp.connect(lp);
     shot.connect(lp);
-    lp.connect(this.dry);
-    if (sendAmt > 0) { const s = gain(c, sendAmt); lp.connect(s).connect(this.send); }
+    // (then the layer's channel level, before the room's dry path and its reverb send)
+    const ch = channelOfLayer(name), cg = gain(c, gainOf(this.levels[ch]));
+    this.chans[ch].push(cg);
+    lp.connect(cg);
+    cg.connect(this.dry);
+    if (sendAmt > 0) { const s = gain(c, sendAmt); cg.connect(s).connect(this.send); }
     const L = { amp, shot, lp, p: {} };
     this.L[name] = L;
     return L;
@@ -154,7 +180,7 @@ export class AudioEngine {
       evaBody: plan && sys ? sys.byId[plan.body] : null,
     });
     this.lastMix = mix;
-    this.set(this.master.gain, mix.master, now);
+    this.set(this.master.gain, masterGain(mix.master, this.levels), now);
     this.set(this.wet.gain, mix.reverb.wet, now);
     if (Math.abs(mix.reverb.size - this.verbSize) > 0.2) { this.verbSize = mix.reverb.size; this.verb.buffer = impulse(c, 0.3 + mix.reverb.size * 1.8, 0.6); }
 

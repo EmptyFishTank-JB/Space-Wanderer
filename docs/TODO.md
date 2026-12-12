@@ -7,6 +7,25 @@ open with what's wrong).
 
 ## Next up
 
+- [x] **An audio test page** (`dev/audio.html`; the main menu's Developer page, built on another branch, is to link to
+      it): every music track and every sound in the game, each with a play/stop button and a line on where it is
+      used or "not in the game yet: meant for ...". The game's score in its three moods, Codex's ten scores (Crush
+      Depth with its depth slider), Cosmic Sirens, the original WAV picked from disk; every `FlightAudio.play`
+      sound, thunder, the scanner ping, the flight layers held steady, the ship's bed and `synth.js`'s recipes. One
+      thing at a time per group, Stop all, a master volume, a dark page in the HUD's colors. *(done, untested: 123
+      entries; `tests/audiopage.test.mjs` fails if the audio code gains a sound the page doesn't list)*
+- [x] **Cosmic Sirens, rebuilt as code** (`src/audio/sirens-score.js`, the arrangement in
+      `src/audio/sirens-arrangement.js`): the player's 3 min 15 s recording, section by section (fifteen sections with
+      their times from it), as parts that can be switched off, turned up or down, removed or reordered, with a
+      seamless loop, mono-safe stereo (the recording's was out of phase; this is not), a dark tone, scheduled on the
+      audio clock ahead. On the test page the edited arrangement is kept in the browser and exported/imported as
+      JSON. *(done, untested: not heard by an ear yet; the offline render follows the recording's loudness contour
+      and its sirens line up in time)*
+  - [ ] Hear it against the recording and say what to change (levels of the sirens against the drone, the bass lift,
+        which parts to drop), then hand back the exported arrangement JSON to be made the default.
+  - [ ] Wire the scores into the game (they are only on the test page): Codex's routing in
+        `proposals/audio-score-handoff.md` (explore, planet, mining, giant, combat), and where Last Stand, Far Shore
+        and Cosmic Sirens belong (a bigger fight; the edge of the known; the loneliest stretches of deep space).
 - [ ] **The Huygens Carrier's interior has missing textures** (seen in play): faces inside it (the Keel Gallery and
       the ways in from the pads) drawn without their finishes. Find which and give them their textures.
 - [ ] **Landing that follows the ground.** Every vehicle (the ship, the skiff, the rover, and other ships setting
@@ -27,6 +46,19 @@ open with what's wrong).
 - [x] The galaxy map names systems in full; hints and controls set apart with dots.
 
 ## The main menu and the editor (planned 2026-12-08, in this order)
+
+- [x] **The main menu and the options reorganized, with real volume settings.** The main menu is Continue, New career,
+      Options, Developer; Options is Audio, Video (the old Graphics screen plus the UI's size, the screen fit and the FPS
+      counter), Game (the old general options: controller, inverts, reticle, version), Controls, Save data (export and
+      import progress), Fullscreen, the same in the main menu and the pause menu; Developer links Audio tests, Ship
+      editor, the feed gallery, the ship tester, the fauna calls, the ocean preview, the ship layout, the alien gallery and
+      GPU parity, each with a line while picked, dimmed with a note when its page isn't in the build. Audio has Master,
+      Music, Effects and Ambience (0 to 100 in steps of 5, 100 the gains the game always had, a squared taper) and a Mute
+      the M key and the SND button agree with, each level kept in the browser and applied to the audio graph live.
+      *(done, untested: in a browser by script only: every page and back, the pause menu's options, the gain nodes' values
+      per slider, levels kept over a reload; `dev/audio.html` comes from another branch, so its item is dimmed here;
+      the score files not yet wired into the game (`src/audio/*-score.js`) will need routing to the music bus
+      (`FlightAudio.bus.music`) when they are)*
 
 - [x] **A main menu** when the game loads: Continue, New career, Ship editor, Options (the graphics and controls
       screens), exporting and importing progress; pad, mouse and keyboard as the pause menu. Behind it, a station small

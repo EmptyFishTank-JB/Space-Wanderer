@@ -1082,53 +1082,53 @@ export function drawServices(ctx, svc, ui) {
 
 export { clamp01, css };
 
-/** The options' rows, in order, each by its id (the keys and the pointer act on the id: src/ui/pilot.js optionsKey). */
+/**
+ * The GAME screen's rows (the first of the options' screens, once the options' only one: its UI size, screen fit and FPS
+ * counter are on VIDEO now), in order, each by its id (the keys and the pointer act on the id: src/ui/pilot.js optionsKey).
+ */
 export const OPTION_ROWS = [
-  { id: 'uiSize', label: 'UI SIZE' }, { id: 'screen', label: 'SCREEN' }, { id: 'buttons', label: 'CONTROLLER' },
+  { id: 'buttons', label: 'CONTROLLER' },
   { id: 'invertWalk', label: 'INVERT Y ON FOOT' }, { id: 'invertFly', label: 'INVERT Y FLYING' }, { id: 'invertFlyX', label: 'INVERT X FLYING' },
   { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' },
-  { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'fps', label: 'FPS COUNTER' },
+  { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' },
   { id: 'version', label: 'VERSION' }, { id: 'back', label: 'BACK' },
 ];
 /** A row's line at the foot of the options, when it's picked. */
 function optionNote(id, o) {
-  const v = o.values || {};
+  if (o.notes && o.notes[id]) return o.notes[id];
   if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK: ITS OWN WAY ROUND';
   if (id === 'version') return o.versionNote || 'THE LATEST COMMIT ON GITHUB';
-  if (id === 'fps') return 'FRAMES A SECOND, AT THE TOP OF THE SCREEN';
-  if (id === 'screen') return v.screen === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : v.screen === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT';
   if (id === 'reticle') return 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY';
   if (id === 'invertLookX' || id === 'invertLookY') return 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM';
   if (id === 'invertFlyX') return 'THE SHIP\'S YAW: THE STICK AND THE MOUSE';
   if (id === 'buttons') return `THE BUTTONS SHOWN AS: ${o.buttonSample || ''}`;
-  if (id === 'uiSize' && Math.abs(o.shown - o.size) > 0.02) return `THIS SCREEN DRAWS IT AT ${Math.round(o.shown * 100)}% (WHOLE PIXELS)`;
   return sep('LEFT/RIGHT ADJUST  ENTER TOGGLE  ESC BACK');
 }
 
 /**
- * The options: the UI's size (a slider), how the picture fills the screen, the controller's buttons, the inverts (Y on
- * foot; Y and X flying; free look's and the chase camera's), the reticle, the FPS counter, the version, and back (the
- * picture's own settings are on the GRAPHICS screen). o: { sel, size (asked, 0..1), shown (what this screen can draw),
- * values: { id: its value's text, or true/false for ON/OFF }, versionNote, buttonSample }. Returns each row's box (the
- * slider's with its track's ends), in OPTION_ROWS' order.
+ * An options screen: a title and rows, each a label and its value, the picked row's note at the foot. The GAME screen's
+ * (the default: the controller's buttons, the inverts, the reticle, the version, back) and the AUDIO screen's (its
+ * volume sliders) are this one drawn from different rows. o: { sel, title ('GAME'), rows (OPTION_ROWS), values: { id:
+ * its value's text, true/false for ON/OFF, or { slider: 0..1, text } for a slider }, notes: { id: its line }, versionNote,
+ * buttonSample }. Returns each row's box (a slider's with its track's ends), in the rows' order.
  */
 export function drawOptions(ctx, o) {
   backdrop(ctx, [0, 0, 0], 0.55);
-  const ROW = 9, w = 220, h = 36 + OPTION_ROWS.length * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2), vals = o.values || {};
+  const rows = o.rows || OPTION_ROWS;
+  const ROW = 9, w = 220, h = 36 + rows.length * ROW, x = Math.round((W - w) / 2), y = Math.round((H - h) / 2), vals = o.values || {};
   panel(ctx, x, y, w, h, 0.94);
-  text(ctx, 'OPTIONS', x + 8, y + 7, GREEN);
-  const boxes = OPTION_ROWS.map(({ id, label }, i) => {
+  text(ctx, o.title || 'GAME', x + 8, y + 7, GREEN);
+  const boxes = rows.map(({ id, label }, i) => {
     const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel, v = vals[id];
     box.id = id;
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
     text(ctx, label, x + 10, yy, on ? WHITE : GREEN);
-    if (id === 'uiSize') {
-      // the slider: its track, its fill, the knob, the size it's at (and what this screen can draw of it)
-      const t0 = x + 64, t1 = x + w - 52, k = (o.size - 0.4) / 0.6, kx = Math.round(t0 + k * (t1 - t0));
+    if (v && typeof v === 'object') {
+      // a slider: its track, its fill, the knob, and what it's at in words
+      const t0 = x + 64, t1 = x + w - 52, kx = Math.round(t0 + Math.max(0, Math.min(1, v.slider)) * (t1 - t0));
       rect(ctx, [30, 44, 40], t0, yy + 1, t1 - t0, 3); rect(ctx, on ? [120, 230, 170] : [80, 150, 120], t0, yy + 1, kx - t0, 3);
       rect(ctx, on ? WHITE : [180, 220, 200], kx - 1, yy - 1, 3, 7);
-      const pct = `${Math.round(o.size * 100)}%`;
-      text(ctx, pct, x + w - 10 - textWidth(pct), yy, on ? WHITE : AMBER);
+      text(ctx, v.text, x + w - 10 - textWidth(v.text), yy, on ? WHITE : AMBER);
       box.slider = [t0, t1];
     } else if (v != null) {
       const s = typeof v === 'boolean' ? (v ? 'ON' : 'OFF') : String(v);
@@ -1136,7 +1136,7 @@ export function drawOptions(ctx, o) {
     }
     return box;
   });
-  const row = OPTION_ROWS[o.sel];
+  const row = rows[o.sel];
   text(ctx, sep(optionNote(row ? row.id : 'back', o)), x + 8, y + h - 9, DIM);
   return boxes;
 }
@@ -1147,6 +1147,12 @@ export function drawOptions(ctx, o) {
  * can't do (a line above them); and back. The ids are graphics.js's (src/render/graphics.js).
  */
 export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
+/**
+ * The VIDEO screen's rows (the graphics' above, with the display's: the UI's size, how the picture fills the screen,
+ * the FPS counter, which came from the old general options), in order. Their ids besides graphics.js's are the
+ * options' own (src/ui/pilot.js graphicsRows).
+ */
+export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'uiSize', 'screen', 'fps', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'))];
 
 /**
  * The graphics settings, at the left (no backdrop: the game is drawn on behind, so a change shows as it's made): each
@@ -1158,7 +1164,8 @@ export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'sh
  * thumb (its thumb's top and bottom).
  */
 export function drawGraphics(ctx, o) {
-  const ROW = 8, N = GRAPHICS_ROWS.length, w = 184, x = 4 - PX; // (at the screen's own left edge)
+  const IDS = o.ids || GRAPHICS_ROWS; // (VIDEO_ROWS, on the screen as the game shows it)
+  const ROW = 8, N = IDS.length, w = 184, x = 4 - PX; // (at the screen's own left edge)
   // (the layer's height, the panel's window placed in it at PY: as many rows as fit, above the header and the notes)
   const room = Math.max(H, UH), fit = Math.max(3, Math.min(N, Math.floor((room - 38) / ROW))), h = 38 + fit * ROW;
   const y = Math.max(-PY, Math.round((room - h) / 2) - PY);
@@ -1166,16 +1173,16 @@ export function drawGraphics(ctx, o) {
   let top = Math.max(0, Math.min(N - fit, o.top || 0));
   if (sel < top) top = sel; else if (sel >= top + fit) top = sel - fit + 1;
   panel(ctx, x, y, w, h, 0.94);
-  text(ctx, 'GRAPHICS', x + 8, y + 6, GREEN);
+  text(ctx, o.title || 'GRAPHICS', x + 8, y + 6, GREEN);
   if (o.ms) { const s = `${o.ms.toFixed(1)} MS A FRAME`; text(ctx, s, x + w - 8 - textWidth(s), y + 6, DIM); }
   const y0 = y + 18, scroll = fit < N, rw = w - (scroll ? 12 : 8);
-  const boxes = GRAPHICS_ROWS.map((id, i) => {
+  const boxes = IDS.map((id, i) => {
     const r = o.rows[id] || { label: id.toUpperCase() }, k = i - top;
     if (k < 0 || k >= fit) { const b = [x + 4, k < 0 ? y0 - 2 : y0 - 2 + fit * ROW, rw, 0]; b.id = id; return b; } // (out of view)
     const yy = y0 + k * ROW, box = [x + 4, yy - 2, rw, ROW], on = i === sel;
     box.id = id;
     // a faint line under the preset, between the settings it sets and the matters of taste, and above what draws
-    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'renderer')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
+    if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'renderer' || id === 'uiSize')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
     if (on) rect(ctx, [36, 70, 58], ...box, 0.9);
     text(ctx, r.label, x + 10, yy, on ? WHITE : id === 'browser' ? DIM : GREEN);
     if (r.value != null) { const s = String(r.value); text(ctx, s, x + 4 + rw - 6 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); }
@@ -1189,7 +1196,7 @@ export function drawGraphics(ctx, o) {
     rect(ctx, GREEN, tx, t0, 2, Math.max(2, t1 - t0), 0.9);
     boxes.bar = [tx - 2, ty, 6, th]; boxes.thumb = [t0, t1];
   }
-  const row = o.rows[GRAPHICS_ROWS[sel]];
+  const row = o.rows[IDS[sel]];
   wrap(row && row.note ? row.note : sep('LEFT/RIGHT CHANGE  ESC BACK'), Math.floor((w - 14) / 4)).slice(0, 2).forEach((l, i) => text(ctx, l, x + 8, y + h - 15 + i * 7, DIM));
   return boxes;
 }
