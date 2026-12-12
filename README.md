@@ -623,7 +623,7 @@ means hold X, press D-down.
 | B+D-LEFT, B+RS+D-LEFT | ship lights (the rover's headlights) on, off; night vision on, off |
 | RS+D-LEFT, RS+D-UP | request docking (the skiff: dock with the ship); while the docking computer flies, take over. Launch: off the pad or up off the ground |
 | RS+D-DOWN | docking computer on, off |
-| B+D-DOWN, B+D-RIGHT | landing gear, view (bridge or behind) |
+| B+D-DOWN, B+D-RIGHT | landing gear; the free camera (again: back; see The free camera). The view (bridge, behind) has no pad combination by default: bind it on the Controls screen |
 | RS click | free look (in the chase view, all the way round the ship's middle, any way, as many turns as you like); again to look ahead |
 | LS (in chase free look) | roll the camera (left, right), draw it in or out from the ship (up, down); in free look the roll keys roll the camera (your head, from the seat), not the ship. Options: INVERT CHASE LOOK X, Y |
 | Y+D-UP, Y+LB | orbit and gravity well lines, help |
@@ -645,7 +645,7 @@ means hold X, press D-down.
 | X | use, open, climb up (E) | | back aboard at the hatch |
 | LS click | run (on until you stop) | vertical thrusters (hold) | run |
 | D-pad | D-DOWN crouch | power: D-LEFT systems, D-UP engines, D-RIGHT weapons, D-DOWN balanced | |
-| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship (far from it: recall the ship), B+LB drive assist, B+D-RIGHT view, RS free look, X+D-LEFT/UP/DOWN/RIGHT the left, comms, role and rover panels, Y+D-LEFT galaxy map, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
+| combos | X+RB deck plan, X+LB find the traveler, X+D-RIGHT every shutter, X+D-UP help | B+D-DOWN stow at the ship (far from it: recall the ship), B+LB drive assist, B+D-RIGHT free camera (the rover's view has no pad combination by default), RS free look, X+D-LEFT/UP/DOWN/RIGHT the left, comms, role and rover panels, Y+D-LEFT galaxy map, Y+D-RIGHT system map | X+D-LEFT navigation, X+RB system map |
 | Back, Start | (Start) pause | leave at the ship | back aboard at the hatch |
 
 The rover's buttons are Elite's SRV binds. The ones for what the Beetle hasn't got yet
@@ -2018,10 +2018,50 @@ their own.
 | a target | beside its brackets, its name, how far it is and how long to get there at the speed you're closing on it (0:17:20; > 1 YEAR when you're barely closing, or not at all) | |
 | supercruise | a line across the view at the nose, and either side of the middle ticks streaming outward as you go, like posts along a road: a light-second apart, and farther out, taller and fainter, a light-minute apart; each set fades when its ticks pass too fast to follow | |
 | `Enter` | docked, or on a settlement's or an aerostat's pad, the port's menu is up by itself: the arrows (or `W` `A` `S` `D`) step through it, `Enter` (or `Space`, `E`) chooses; in free look, with it away, the port's services (`Q` and `E` change tabs) | |
-| `V` | bridge or chase view (skiff: chase or cockpit) | chase or cockpit |
+| `V` | the views in turn: bridge, behind, free camera (skiff, rover: cockpit, behind, free camera) | the same |
+| `F9` | the free camera (again: back to the view you came from) | the same |
 | `?` | help | help |
 | `P` | pause | pause |
 | `Esc`, `Backspace` | leave the helm (the ship holds its course) | leave, at the ship |
+
+### The free camera
+
+A camera that roams on its own to frame a shot, from any craft (the ship, the skiff, the rover, on foot).
+Into it: `F9`, B+D-RIGHT on the pad, or the view key (`V`) a third time round (bridge, behind, free camera). It
+starts where you were looking (from the bridge, behind the ship, where the seat can't see her). Out of it: `Esc`,
+`Backspace`, `F9` again, B or B+D-RIGHT, which put you back in the view you came from (free look, if it was on, as
+it was); `V` or the view's own button on to the next view.
+
+**What holds still.** The game is held, as under the pause: the ship, the traffic and the station's turning, the
+clock, the weather and the fighting all stop, nothing can hit you and the guns are off, so a shot can be framed at
+leisure (the ship holding still while the world turned would have the camera chase a moving station). The picture
+is as ever: the film look (grain, glow, bloom), and depth of field on the ship where it's on in VIDEO. The HUD is
+off for a clean shot (`H`, X: on and off; the help line and the docked menu stay away); a line of text says what
+changed, a moment after it does. Start or `P` pauses from the camera, and back from the pause you're still in it.
+
+**Flown as the ship is with the gear down**, in the camera's own frame:
+
+| | Pad | Keyboard and mouse |
+|---|---|---|
+| travel (forward, back, left, right) | left stick | `W` `S` `A` `D` |
+| look (pitch, yaw) | right stick (invert Y and X: the free look ones, INVERT LOOK X and Y in Options and on the camera's Controls page) | the mouse (click to capture it; dragging works too), or the arrows |
+| rise, sink | RT, LT | `R` or `Space`, `F` or `C` |
+| roll | RB, LB (held) | `E`, `Q` (held) |
+| speed: faster, slower (a step) | D-UP, D-DOWN | `=` `-`, or the mouse wheel |
+| fast: four times the speed (held) | A | `Shift` |
+| level the horizon | Y | `L` |
+| HUD on, off | X | `H` |
+| leave | B, B+D-RIGHT | `Esc`, `Backspace`, `F9` |
+| pause | Start | `P`, `Enter` |
+
+Speed has twelve steps, 0.25 m/s (a creep, to frame with; it turns slower too) to 1,000 m/s (across a station in
+seconds), starting at 10 m/s, and the camera eases to it rather than jerking. It may roam 8 km from the ship, as
+far as the sensors reach: what the game keeps modeled round her (a station seen whole, the biggest of them
+reaches 5.9 km from its drum, ships, canisters) and no farther, past which it would be looking at dots and at a
+frame the game isn't running; at its edge it slides along rather than stops. It passes through walls and hulls.
+Every one of these is bindable on the Controls screen (the FREE CAMERA page); its code is `src/flight/freecam.js`.
+Not in yet: zoom, a rotation lock, fixing it to the ship or the world (with the game held it's all one), photo mode.
+
 
 ### The ship and prefab editor's core
 

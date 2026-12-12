@@ -78,7 +78,7 @@ test('the SRV binds: Elite\'s buggy buttons on the rover, none twice', () => {
   const elite = [['rover.brake', B.B], ['rover.ahead', B.A], ['rover.lights', B.B, B.LEFT], ['rover.look', B.RS], ['rover.nav', B.X, B.LEFT],
     ['rover.comms', B.X, B.UP], ['rover.role', B.X, B.DOWN], ['rover.right', B.X, B.RIGHT], ['rover.galaxy', B.Y, B.LEFT], ['rover.sysmap', B.Y, B.RIGHT],
     ['rover.pipSys', B.LEFT], ['rover.pipEng', B.UP], ['rover.pipWep', B.RIGHT], ['rover.pipReset', B.DOWN], ['rover.assist', B.B, B.LB], ['rover.thrust', B.LS],
-    ['rover.stow', B.B, B.DOWN], ['rover.view', B.B, B.RIGHT], ['rover.fire', B.RB], ['rover.fire2', B.LB], ['rover.turret', B.X], ['rover.groupNext', B.X, B.RB], ['rover.groupPrev', B.X, B.LB], ['rover.hudMode', B.Y, B.UP]];
+    ['rover.stow', B.B, B.DOWN], ['rover.fire', B.RB], ['rover.fire2', B.LB], ['rover.turret', B.X], ['rover.groupNext', B.X, B.RB], ['rover.groupPrev', B.X, B.LB], ['rover.hudMode', B.Y, B.UP]];
   for (const [id, ...bs] of elite) assert.deepEqual(by[id] && by[id].def, { mods: bs.slice(0, -1), b: bs[bs.length - 1] }, id);
   assert.ok(by['rover.thrust'].hold, 'the thrusters are held');
   const seen = {};

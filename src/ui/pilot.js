@@ -39,6 +39,7 @@ import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
+import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM } from '../flight/freecam.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
@@ -118,16 +119,16 @@ const TARGET_KM = 8; // how far the sensors lock a ship or a canister (beyond it
 const RECALL_M = 300; // from the rover, the ship farther off than this (m) can be called to you
 /** Each place's functions (controls.js) and the command each stands for, from a key or a button. */
 const CMDS = {
-  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv']],
+  suit: [['suit.aboard', 'aboard'], ['suit.leave', 'aboard'], ['suit.nav', 'nav'], ['suit.sysmap', 'sysmap'], ['suit.help', 'help'], ['suit.nv', 'nv'], ['suit.freecam', 'freecam']],
   rover: [['rover.brake', 'brake'], ['rover.ahead', 'ahead'], ['rover.next', 'next'], ['rover.stow', 'dock'], ['rover.view', 'view'], ['rover.look', 'look'], ['rover.nav', 'nav'], ['rover.sysmap', 'sysmap'], ['rover.help', 'help'], ['rover.leave', 'leave'], ['rover.lights', 'lights'], ['rover.utility', 'roverUtility'], ['rover.nv', 'nv'],
     ['rover.galaxy', 'galaxy'], ['rover.comms', 'comms'], ['rover.role', 'role'], ['rover.right', 'right'], ['rover.assist', 'assist'],
     ['rover.pipSys', 'pipSys'], ['rover.pipEng', 'pipEng'], ['rover.pipWep', 'pipWep'], ['rover.pipReset', 'pipReset'],
     ['rover.fire', 'notYet'], ['rover.fire2', 'notYet'], ['rover.turret', 'notYet'], ['rover.groupNext', 'notYet'], ['rover.groupPrev', 'notYet'], ['rover.scoop', 'notYet'],
-    ['rover.hudMode', 'notYet'], ['rover.codex', 'notYet'], ['rover.camera', 'notYet'], ['rover.eject', 'notYet']],
+    ['rover.hudMode', 'notYet'], ['rover.codex', 'notYet'], ['rover.camera', 'notYet'], ['rover.eject', 'notYet'], ['rover.freecam', 'freecam']],
   ship: [['ship.boost', 'boost'], ['ship.sc', 'sc'], ['ship.sconly', 'sconly'], ['ship.jump', 'jump'], ['ship.stop', 'stop'], ['ship.ahead', 'ahead'], ['ship.next', 'next'], ['ship.prev', 'prev'],
     ['ship.threat', 'threat'], ['ship.hostile', 'hostile'], ['ship.pipSys', 'pipSys'], ['ship.pipEng', 'pipEng'], ['ship.pipWep', 'pipWep'], ['ship.pipReset', 'pipReset'],
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
-    ['ship.look', 'look'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
+    ['ship.look', 'look'], ['ship.freecam', 'freecam'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
     ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
     ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
     ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
@@ -293,7 +294,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const DOCK_ACT = { refuel: refuelHere, repair: repairHere, restock: restockHere, hangar: () => { const h = hangarHere(); return h && h.go ? h.go() : null; }, services: openServices, launch: launchHere, disembark: disembarkHere };
   /** Whether it's wanted now: at the helm, the ship down on a port's pad, no panel or help over it, not looking round, not lifting off. */
   function dockWanted() {
-    return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on), help: now() < helpUntil, leaving: now() < dock.goneUntil });
+    return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on) || !!session.fcam, help: now() < helpUntil, leaving: now() < dock.goneUntil });
   }
   /** It's up (or coming up): its keys, the D-pad and the pointer are its, not the ship's. */
   const dockLive = () => dockWanted();
@@ -3167,8 +3168,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     save();
   }
   let mouseDown = false;
-  const firing = () => !panel && (mouseDown || (flying === 'ship' && !session.ship.gear && (cheld('ship.fire') || touch.fire))); // gear down, the triggers are for landing
-  const firing2 = () => !panel && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
+  const firing = () => !panel && !(session && session.fcam) && (mouseDown || (flying === 'ship' && !session.ship.gear && (cheld('ship.fire') || touch.fire))); // gear down, the triggers are for landing
+  const firing2 = () => !panel && !(session && session.fcam) && flying === 'ship' && !session.ship.gear && cheld('ship.fire2');
   /** The fire groups (firegroups.js): up to ten, A to J, made whole from the save; and the one selected. */
   const fireGroups = () => (profile.fireGroups = normalizeGroups(profile.fireGroups));
   const groupNow = () => { const L = fireGroups(); session.fireGroup = Math.min(session.fireGroup || 0, L.length - 1); return L[session.fireGroup]; };
@@ -3309,6 +3310,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return { ...o, f: f2, r: rotate3(r1, f2, L.roll || 0), u: rotate3(u2, f2, L.roll || 0) };
   }
   function camera(c, view) {
+    if (view === 'free' && session.fcam) { const { p, f, r, u } = session.fcam; return { p, f, r, u }; } // (the free camera: wherever it has roamed to)
     const o = camera0(c, view), L = session.look;
     if (view !== 'chase' || !L || !L.on || c.kind === 'suit') return headTurn(o);
     if (!L.off && !L.dyaw && !L.dpitch && !L.droll && (L.zoom || 1) === 1) return o; // (not turned yet: the chase view as it is)
@@ -3530,7 +3532,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    * the graphics card (the RENDERER row's GPU, chosen and able to run: the app's gpuDecide).
    */
   function postOpts(c, cam) {
-    const chase = !!flying && session[flying] === c && session.views[flying] === 'chase';
+    const chase = !!flying && session[flying] === c && (session.views[flying] === 'chase' || session.views[flying] === 'free'); // (the free camera too: in focus at your craft)
     return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu' };
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
@@ -3619,7 +3621,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     o.hidden = (p) => !!occluder(sc, cam.p, p);
     if (o.target && !o.target.behind && o.target.kind !== 'planet' && o.target.kind !== 'moon' && o.target.kind !== 'star' && o.hidden(o.target.p)) o.target = { ...o.target, behind: true };
     if (session.route && c.kind === 'ship') { const i = session.route.stops.findIndex((x) => x.id === (c.jumpTo && c.jumpTo.id)); o.route = { name: session.route.name, left: i >= 0 ? session.route.stops.length - i : session.route.stops.length }; }
-    o.chase = session.views[c.kind] === 'chase'; // (the camera behind the craft: what reads off the nose is laid out round it)
+    o.chase = session.views[c.kind] === 'chase' || session.views[c.kind] === 'free'; // (the camera behind the craft: what reads off the nose is laid out round it)
     o.nightVision = !!session.nv;
     o.probeLine = c.kind === 'ship' ? mapLine() : null;
     o.figures = renderer.figureLabels || []; // (the constellations' names, where the sky pass put them this frame)
@@ -5038,6 +5040,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     const c = session[flying];
     if (!c && flying !== 'kiosk') return;
+    if (session.fcam && c) return camPad(c);
     if (panel && panel.kind === 'fss') {
       if (ctap('fss.resolve')) fssKey(' ');
       if (ctap('fss.target')) fssKey('target');
@@ -5140,7 +5143,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (session && panel && panel.kind === 'fss' && flying === 'ship') fssStep(dt);
     if (session && panel && panel.kind === 'map' && panel.focus && !held) focusStep(dt);
     else if (session && panel && panel.kind === 'map' && !panel.focus && !held) chartStep(dt);
-    if (session && walk.view && walk.on && !held) step(dt);
+    if (session && walk.view && walk.on && !held) { if (session.fcam) fcamStep(dt); else step(dt); } // (the free camera roams with the game held still)
     if (siteRun.here() && walk.on && !flying) siteRun.tick(dt);
     if (walk.on && inInterior()) cabinPose(dt);
     if (game && session && now() - flightAt > 5) save();
@@ -5269,21 +5272,23 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
     } else {
       cam = camera(c, view);
-      const rear = c.kind === 'rover' && view !== 'chase' && draw ? rearView(c) : null;
+      const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
+      const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
       if (draw) {
-        spaceView(ctx, renderOpts(c, cam, models(view === 'chase' ? null : c, cam.p))); // (the jump's ways in and out with it)
+        spaceView(ctx, renderOpts(c, cam, models(outer ? null : c, cam.p))); // (the jump's ways in and out with it)
         if (c.kind === 'suit') visor(ctx);
         else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
-        else if (view !== 'chase' && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
+        else if (!outer && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
       }
     }
     if (!draw) renderer.stormTick({ scene: session.scene, cam, t: session.t }); // (the kept picture behind the map: the storm goes on, heard)
     session.cam = cam;
     // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's), in the upper half (the help gives way)
-    const wheel = !panel && comboHud(placeOf(c));
-    if (!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) { const o = hudOpts(c, cam); if (wheel) o.help = null; drawHud(ui, o); }
+    const fc = session.fcam, wheel = !panel && !fc && comboHud(placeOf(c));
+    if (fc) drawCamNote(ui, fc);
+    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud)) { const o = hudOpts(c, cam); if (wheel) o.help = null; drawHud(ui, o); }
     // the docked menu, over the dashboard's middle: up by itself on a port's pad, fading as it comes and goes
-    dock.boxes = c === session.ship && !panel && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
+    dock.boxes = c === session.ship && !panel && !fc && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
     if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
     drawPanel(ui);
   };
@@ -5331,6 +5336,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
     const c = cur();
     if (!c) return;
+    if (session.fcam) return camKey(c, k, shift);
     if (panel && panel.kind === 'fss') { if (["'", 'Escape', 'Backspace', ' ', 'Enter', 't', 'h'].includes(k)) return fssKey(k); if (!['a', 'd', 'q', 'e', 'ArrowLeft', 'ArrowRight'].includes(k)) { const cmd = keyCmd(c, k, shift); if (cmd && !['nav', 'sysmap', 'galaxy', 'right'].includes(cmd)) return command(cmd); } return; }
     if (panel && panel.kind === 'galaxy' && panel.search) return searchKey(k);
     if (panel && panel.kind === 'galaxy' && k === '/') return openSearch();
@@ -5357,6 +5363,91 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     return FIXED_KEYS[k] || null;
   }
+  // ───────── the free camera (src/flight/freecam.js) ─────────
+  // A camera that roams on its own while the game is held still: the ship, the traffic, the station's turning, the clock
+  // all stop (step() isn't run: the camera is the only thing that moves), so a shot can be framed at leisure; the
+  // picture, its film look (grain, glow, depth of field on the craft) and the sound are as ever. Out of reach of the
+  // ship (REACH_KM) it won't go. In by its own binding or by the view key (bridge, behind, free camera, round again);
+  // out by its binding, Esc or B (back to the view you came from), or the view key (on to the next view).
+  /** The views the view key cycles through for a craft, the free camera last. */
+  const viewOrder = (kind) => (kind === 'ship' ? ['bridge', 'chase', 'free'] : ['cockpit', 'chase', 'free']);
+  const camLook = { dx: 0, dy: 0, wheelAt: 0 }; // the mouse's turn since the last frame (pixels)
+  function camNote(fc, text, secs = 2.5) { fc.note = { text, until: now() + secs }; }
+  const camSpeedText = (fc) => { const v = speedOf(fc.speed); return `${v < 1 ? v : Math.round(v)} M/S`; };
+  function enterFreeCam() {
+    const c = cur();
+    if (!c || !session || session.fcam || !session.views) return;
+    if (session.ship.mode === 'hyper' || c.launch) return say('The free camera waits: not in the jump or the launch', 2.5);
+    panel = null; helpUntil = 0;
+    const from = session.views[flying], pose = from === 'bridge' || !session.cam ? camera0(c, 'chase') : session.cam; // (from the seat, it starts out behind the ship, where the seat can't see it)
+    const fc = { ...startCam(pose, START_SPEED), kind: flying, from, hud: false, look: session.look, note: null };
+    session.look = null; session.fcam = fc; session.views[flying] = 'free';
+    camLook.dx = 0; camLook.dy = 0;
+    camNote(fc, `FREE CAMERA  ${camSpeedText(fc)}  ${promptOf('cam.exit', 'ESC')} BACK  ${promptOf('cam.hud', 'H')} HUD`, 4);
+  }
+  function leaveFreeCam(to) {
+    const fc = session && session.fcam;
+    if (!fc) return;
+    session.views[fc.kind] = to ?? fc.from; session.look = fc.look; session.fcam = null;
+    camLook.dx = 0; camLook.dy = 0;
+    if (to ?? fc.from) say(`View: ${to ?? fc.from}`, 1.2);
+  }
+  function camSpeed(d) {
+    const fc = session.fcam, was = fc.speed;
+    fc.speed = stepSpeed(fc.speed, d);
+    camNote(fc, `SPEED ${camSpeedText(fc)}${fc.speed === was ? (d > 0 ? ' (TOP)' : ' (SLOWEST)') : ''}`, 1.6);
+  }
+  /** One frame of the free camera: what's held (the pad, the keys, the mouse) moves it; nothing else in the game does. */
+  function fcamStep(dt) {
+    const fc = session.fcam, c = session[fc.kind];
+    if (!c) return leaveFreeCam();
+    const cl = (v) => Math.max(-1, Math.min(1, v));
+    const kh = (id) => keysOf(id).some((n) => n && keys.has(n)), kv = (plus, minus) => (kh(plus) ? 1 : 0) - (kh(minus) ? 1 : 0);
+    const A = (id) => caxis(id), H = (id) => cheld(id) || kh(id);
+    const ix = controls.invertLookX ? -1 : 1, iy = controls.invertLookY ? -1 : 1; // (free look's own inverts: the stick's Y one is in caxis)
+    const inp = {
+      fwd: cl(kv('cam.kFwd', 'cam.kBack') - A('cam.moveY')), side: cl(kv('cam.kRight', 'cam.kLeft') + A('cam.moveX')), up: cl(kv('cam.kUp', 'cam.kDown') + A('cam.up') - A('cam.down')),
+      yaw: cl(kv('cam.kLookRight', 'cam.kLookLeft') + A('cam.lookX') * ix), pitch: cl(kv('cam.kLookUp', 'cam.kLookDown') - A('cam.lookY')),
+      roll: (H('cam.rollR') ? 1 : 0) - (H('cam.rollL') ? 1 : 0), fast: H('cam.fast'),
+      dyaw: camLook.dx * 0.003 * ix, dpitch: -camLook.dy * 0.003 * iy,
+    };
+    camLook.dx = 0; camLook.dy = 0;
+    fc.home = W(c).p; // (the ship's place, the leash's end)
+    stepCam(fc, inp, dt, { home: fc.home, reach: REACH_KM });
+  }
+  /** The free camera's buttons: the controller, tapped. */
+  function camPad(c) {
+    if (ctap('cam.exit') || ctap(`${placeOf(c)}.freecam`)) return leaveFreeCam();
+    if (ctap('cam.view')) return leaveFreeCam(viewOrder(session.fcam.kind)[0]);
+    if (ctap('cam.faster')) camSpeed(1);
+    if (ctap('cam.slower')) camSpeed(-1);
+    if (ctap('cam.hud')) camHud();
+    if (ctap('cam.level')) camLevel();
+    if (ctap('cam.pause')) pauseHere();
+  }
+  /** The free camera's keys. (The ones held, for moving, are read each frame, in fcamStep.) */
+  function camKey(c, k, shift) {
+    const ids = new Set();
+    for (const n of keyNames(k, shift)) { for (const id of keyActions('cam', n)) ids.add(id); for (const id of keyActions(placeOf(c), n)) ids.add(id); }
+    if (ids.has('cam.exit') || ids.has(`${placeOf(c)}.freecam`)) return leaveFreeCam();
+    if (ids.has('cam.view')) return leaveFreeCam(viewOrder(session.fcam.kind)[0]);
+    if (ids.has('cam.faster')) return camSpeed(1);
+    if (ids.has('cam.slower')) return camSpeed(-1);
+    if (ids.has('cam.hud')) return camHud();
+    if (ids.has('cam.level')) return camLevel();
+    if (ids.has('cam.pause') || k === 'p') return pauseHere();
+  }
+  function camHud() { const fc = session.fcam; fc.hud = !fc.hud; camNote(fc, `HUD ${fc.hud ? 'ON' : 'OFF'}`, 1.4); }
+  /** The horizon leveled: the camera's up swung toward the ship's own, looking where it does. */
+  function camLevel() { const fc = session.fcam, c = session[fc.kind]; levelCam(fc, W(c).u); camNote(fc, 'LEVEL', 1.2); }
+  /** What the camera says of itself, a moment after a change, over the picture (the HUD is off for a clean shot). */
+  function drawCamNote(ui, fc) {
+    if (!fc.note || now() >= fc.note.until) return;
+    const a = Math.min(1, (fc.note.until - now()) * 2), w = textWidth(fc.note.text), x = Math.round(UI.UW / 2 - w / 2), y = UI.UH - 16;
+    rect(ui, [0, 0, 0], x - 4, y - 3, w + 8, 12, 0.5 * a);
+    text(ui, fc.note.text, x, y, [210, 235, 220], a);
+  }
+
   /** Pause the game from the seat (or anywhere): the pause screen, and back to where you were after. */
   function pauseHere() { if (!game || !session) return; pauseFrom = flying; pauseSel = 0; flying = 'pause'; save(); }
   /** One of the game's functions, whatever key or button asked for it. */
@@ -5519,7 +5610,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       case 'prev': return cycleTarget(-1);
       case 'ahead': return targetAhead();
       case 'orbits': showOrbits = !showOrbits; return say(`Orbit and gravity well lines ${showOrbits ? 'on' : 'off'}`, 1.4);
-      case 'view': { const v = session.views; v[flying] = flying === 'ship' ? (v.ship === 'bridge' ? 'chase' : 'bridge') : v[flying] === 'chase' ? 'cockpit' : 'chase'; return say(`View: ${v[flying]}`, 1.2); }
+      case 'view': {
+        // the views in turn: the seat, behind, and the free camera (which takes you out of the seat to roam, the game held; its way back is the same key)
+        const v = session.views, order = viewOrder(flying), next = order[(order.indexOf(v[flying]) + 1) % order.length];
+        if (next === 'free') return enterFreeCam();
+        v[flying] = next; return say(`View: ${next}`, 1.2);
+      }
+      case 'freecam': return session.fcam ? leaveFreeCam() : enterFreeCam();
       case 'help': helpUntil = now() < helpUntil ? 0 : now() + 12; return;
       case 'look': {
         // free look: the right stick (or the mouse) turns your head, not the ship; again, and you look ahead
@@ -5665,6 +5762,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return;
     }
     if (!flying || (panel && panel.kind !== 'nav')) return;
+    if (session && session.fcam) { if (document.pointerLockElement === canvas) { camLook.dx += e.movementX; camLook.dy += e.movementY; } else if (drag) { camLook.dx += (e.clientX - drag[0]) * 1.4; camLook.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
     if (flying === 'suit') { if (document.pointerLockElement === canvas) { look.dx += e.movementX; look.dy += e.movementY; } else if (drag) { look.dx += (e.clientX - drag[0]) * 1.4; look.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
     const iy = (flying === 'suit' ? controls.invertWalk : controls.invertFly) ? -1 : 1;
     if (document.pointerLockElement === canvas) nudge(e.movementX * 0.006, -e.movementY * 0.006 * iy);
@@ -5791,6 +5889,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
   });
   canvas.addEventListener('wheel', (e) => {
+    // the free camera: the wheel is its speed, a notch a step
+    if (flying && session && session.fcam && !panel && !PAUSED.includes(flying)) { e.preventDefault(); const t = performance.now(); if (t - (camLook.wheelAt || 0) > 90) { camLook.wheelAt = t; camSpeed(e.deltaY < 0 ? 1 : -1); } return; }
     // the GRAPHICS screen's list, when it doesn't all fit: a row a notch
     if (flying === 'graphics') { e.preventDefault(); if (e.deltaY) graphicsScroll(e.deltaY > 0 ? 1 : -1); return; }
     if (wheelStep(e)) return; // (the other menus' and option screens' lists, CONTROLS, a panel's list)
@@ -5849,6 +5949,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the tester: fly a craft by hand. */
     keys, stick,
+    /** For tests and the tester: the free camera (its state, or null), in and out. */
+    get freeCam() { return session && session.fcam || null; }, enterFreeCam: () => enterFreeCam(), leaveFreeCam: () => leaveFreeCam(),
     /** For tests and the tester: the docked menu (its fade, pick and boxes), and a key on it ('up', 'down', 'left', 'right', 'choose'). */
     dockMenu: dock, dockKey: (k) => dockKey(k),
   };
