@@ -91,7 +91,7 @@ export function inhabited(seed, star) {
     if (u < p) return { faction: c.faction, outpost: d > 0.75 * c.radius, pop: clamp((Math.sqrt(Math.max(0, 1 - d / c.radius)) - 0.5) * 2, 0, 1) };
   }
   // a few frontier outposts out in the dark (in the Milky Way, only within reach of settled space)
-  if (u > 0.985 && (!isMw1(seed) || MW1_REGIONS.some((c) => dist3(star.pos, c.pos) < c.radius + 1200))) return { faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id, outpost: true, pop: 0 };
+  if (u > 0.985 && (!isMw1(seed) || MW1_REGIONS.some((c) => dist3(star.pos, c.pos) < c.radius + 1200))) return { faction: FACTIONS[int(st, 0, FACTIONS.length - 1)].id, outpost: true, pop: 0, frontier: true }; // (frontier: in no faction's bubble, so on the map it's independent)
   return null;
 }
 

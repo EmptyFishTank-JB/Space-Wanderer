@@ -135,7 +135,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
     if (k > 0.25) { const ft = proj([s.pos[0], s.pos[1], z0]); if (inWin(ft)) s.foot = [ft.x, ft.y]; }
     if (!inWin(q)) continue;
     if (k > 0.25) s.at = [q.x, q.y];
-    const c = s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
+    const c = s.mcolor ? (s.reach ? s.mcolor : mix(s.mcolor, [40, 40, 50], 0.3)) : s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6); // (a map mode's color for it, or its class's)
     // close in, every star on its stem down (or up) to the grid, a footprint where it meets it
     if (M.stems > 0) {
       const foot = proj([s.pos[0], s.pos[1], z0]);
@@ -158,6 +158,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
     if (realV) {
       // (the realistic view: a glint in the star's own color, its flare a pixel shorter far off; no rings)
       const g = starLook(s, q.z), a = Math.min(1, k * 1.15 * depth) * g.a;
+      if (s.mcolor) g.c = s.mcolor; // (a map mode's color for it)
       for (const [dx, dy, f] of lookPixels(g)) addPx(R, q.x + dx, q.y + dy, g.c, a * f);
       continue;
     }
@@ -199,6 +200,7 @@ export function drawMwRegions(ctx, gal, ui, proj) {
  * where one of its places is nearest the middle of the view. Their boxes go into `boxes`, clear of the stars' names.
  */
 export function drawMwMarks(ctx, gal, ui, proj, boxes) {
+  if (gal.show && gal.show.regionNames === false) return; // (the DISPLAY panel's region names switch)
   const M = gal.mw, v = M.view, dist = ui.cam.dist, free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
   for (const { r, q, rr, c, a } of M.regionsAt || []) {
     const name = r.name.toUpperCase(), tw = textWidth(name), b = [Math.round(q.x - tw / 2) - 1, Math.round(q.y - rr - 9), tw + 2, 7];
