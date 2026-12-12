@@ -2222,7 +2222,7 @@ north up; a ship faces east, its port side north). Export for the game turns Y o
 `editor/index.html` is the editor's page, built on that core (serve the repository and open `/editor/`; the main
 menu's Ship editor goes there, and **← Back to the game** comes back). It's laid out as a 3D editor in the HUD's
 colors: the objects and the prefab library on the left, the views in the middle, the tools in tabs on the right
-(Object, Build, Snaps & axes, Textures). **H** (or **? Help**) lists every mouse move and key.
+(Object, Build, Snaps & axes, Textures, Reference). **H** (or **? Help**) lists every mouse move and key.
 
 - **The views.** One view, or four at once (perspective, top, front, side; **5 6 7 8**, **0** for four). Each draws
   the design with the game's own rasterizer and finishes (`src/walk/raster.js`, `src/ships/materials.js`), lit as the
@@ -2316,6 +2316,19 @@ colors: the objects and the prefab library on the left, the views in the middle,
   one in (a clashing name gets a new one); the game's own finishes come in from a ship's `materials.json`
   (Latchwing, Glassjack, Sounder, the station concourse), copied, the game's files untouched. **Add the pack's
   finishes** brings every finish of Codex's pack into the library at once, to paint and apply.
+- **Reference images** (the Reference tab; `src/editor/references.js`, `ui/refpanel.js`, `ui/refimage.js`). A picture laid
+  under the Top, Front or Side view to model over, like a CAD underlay: one per view, loaded **From disk** (any
+  picture; one too big to keep with the design is shrunk to 2048 px and about 1.5 million characters) or picked from
+  **Concept art** (a grid of thumbnails of `docs/concepts/ships/`, listed by its `catalog.json`; kept by its path, so
+  the file stays where it is). It sits in the view's plane in meters, so panning and zooming leave it where it is.
+  Per picture: position (the center in the view's own axes, typed in or dragged), width in meters, turn, opacity, flip,
+  show, **lock** (clicks and drags pass through it to the model; unlocked, a drag in the view moves it, and Shift or
+  middle-drag still slides the view), and drawn **behind** the model (default, over the grid) or **in front, faint**
+  (at most 45%). **Set scale from two points**: click two points on the picture (a hull's length, a hatch), type the
+  real distance in meters, and the picture is scaled about the middle between them. Every change is an undo step; the
+  pictures are saved with the design (the file text, so Save as a copy and Export design carry them; an image from
+  disk as a data URL), restored on open, and are never part of Export for the game. Not done: a picture in the
+  perspective view.
 - **Undo and redo** (**Ctrl+Z**, **Ctrl+Y**) for every edit, the design's and the library's in the order they were made.
 - **Files.** Designs are kept in the browser as drafts, saved as you work (several, by name: **File → Open**), the
   one open last back when the page opens; without storage (a private window) it says so and keeps them for the
