@@ -88,6 +88,19 @@ open with what's wrong).
       `window.__menuScene`, not on the menu. *(done, untested: checked by Playwright screenshots only; Charon is drawn
       three times its size and Earth in scene 4 six times, to read at 320×180; scene 5's 3D is drawn eight times a
       second, about 30 ms a frame; the Huygens Carrier was tried for it and left, its envelopes hiding its deck)*
+- [x] **Ten more main-menu backdrops (15 in all) and a scene selector.** 6 Sagittarius A* (the lens bending a core's
+      crowd of stars and a hot disk into a ring, a ship for scale); 7 a station at a generated black hole, a companion
+      star lensed into arcs; 8 Saturn's real rings in perspective, a refinery orb in front; 9 the deep of Mavis 1102,
+      Knockbells glowing green, lightning webbing across now and then; 10 an asteroid belt outpost, a miner working a
+      rock; 11 Sirius, a station silhouetted against A, B a point beside it; 12 a ship in a hangar, the camera circling
+      it; 13 Jupiter with Io crossing, a habitat cylinder; 14 Luna's drum and a queue of ships slipping into its slot; 15
+      Earth eclipsing the Sun, the ring of light through its air (the flight's worlds draw none round a disc lit from
+      behind: added for the menu in `menurender.js`, no other view changed). DEVELOPER, MENU SCENES: the numbered list,
+      choosing one fades the backdrop to black and the new scene in (half a second each way, no reload); `?menuscene=1..15`
+      and the random pick (never twice running) take all fifteen. *(done, untested: checked by Playwright screenshots
+      and frame times only; liberties with scale: Sirius B brought in from 20 AU, Jupiter 3 times and Io 3.5 times their size,
+      the Knockbells a few hundred meters off, Saturn's station 21,000 km over the ring plane; scene 12's 3D is about
+      28 ms a frame at 8 a second, scene 5's older cost being about 30)*
 - [x] **The editor, with a prefab library at its core** (`dev/` page, linked from the main menu): objects made of parts
       (boxes, wedges, cylinders, hull sections from outlines), moved, rotated, scaled, mirrored and grouped; any object
       saved as a prefab and reused, every copy following its prefab unless unlinked; snap points on objects to join

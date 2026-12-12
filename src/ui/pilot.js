@@ -45,7 +45,7 @@ import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
-import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce } from './mainmenu.js';
+import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce, sceneOfAction } from './mainmenu.js';
 import { CHANNELS, AUDIO_ROWS, audioKey, audioNote, fractionOf, levelAt, levelText } from '../audio/volume.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
@@ -609,6 +609,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (a === 'continue') continueGame();
     else if (a === 'newCareer') newCareerNow();
     else if (devPage(a)) openDev(devPage(a));
+    else if (sceneOfAction(a) != null) { if (menuView) menuView.switchTo(sceneOfAction(a), now() - mmAt); } // (MENU SCENES: the backdrop fades out and the chosen scene in)
     else optionDo(a);
   }
   /** What the options' items do (the main menu's OPTIONS page and the pause menu's the same): their screens, FULLSCREEN, the progress export and import. */
@@ -636,10 +637,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function drawMainMenu(ctx) {
     const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement);
     const picked = pickedDevPage(mm);
+    if (menuView) mm.scene = menuView.fade ? menuView.fade.to : menuView.pick.index; // (the scene list marks the one showing, or on its way)
+    const here = menuItems(mm)[mm.sel];
     if (picked && devOk[picked.id] === undefined) devCheck(picked); // (a developer page picked: dimmed at once if the build has none)
     const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : devOk[it.id] === false ? { ...it, off: true } : it));
     const note = mm.note && now() < (mm.noteUntil || 0) ? mm.note : pauseNote;
-    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked) : picked.desc) : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
+    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked) : picked.desc) : mm.page === 'developer' && here && here.desc ? here.desc : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
   }
   function pauseKey(k) {
     if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;

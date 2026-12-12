@@ -1,4 +1,4 @@
-// The main menu's five backdrops (src/flight/menuscene.js draws whichever is picked; the first, Sagan Spire in front of
+// The main menu's fifteen backdrops (the first five here; the other ten in menustages2.js) (src/flight/menuscene.js draws whichever is picked; the first, Sagan Spire in front of
 // Mavis 1102, is staged there). Each is a shot staged in the game's own worlds and drawn by its own renderer at 320×180
 // under the film look, the camera drifting slowly on a loop:
 //   1  spire:     Sagan Spire 60 km in front of Mavis 1102 (menuscene.js, as it has always been)
@@ -17,17 +17,28 @@ import { MW1_SEED } from '../space/world.js';
 import { mavisAt } from '../space/authored.js';
 import { FOCAL } from '../render/celestial.js';
 import { rotate } from './world3d.js';
+import { NEW_STAGES } from './menustages2.js';
 
-const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; };
+export const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; };
 
 // ───────── which scene ─────────
-/** The five scenes, in the order the address numbers them (?menuscene=1..5). */
+/** The scenes, in the order the address numbers them (?menuscene=1..15). */
 export const MENU_SCENES = [
-  { id: 'spire', name: 'Sagan Spire in front of Mavis 1102' },
-  { id: 'earth', name: 'Tsiolkovsky Station and Earth' },
-  { id: 'pluto', name: 'An outpost at Pluto, with Charon' },
-  { id: 'earthrise', name: 'Earthrise from the Moon' },
-  { id: 'aerostat', name: 'In the air at Sagan Spire, Mavis 1102' },
+  { id: 'spire', name: 'Sagan Spire in front of Mavis 1102' , label: "SAGAN SPIRE, MAVIS 1102" },
+  { id: 'earth', name: 'Tsiolkovsky Station and Earth' , label: "TSIOLKOVSKY AND EARTH" },
+  { id: 'pluto', name: 'An outpost at Pluto, with Charon' , label: "PLUTO OUTPOST AND CHARON" },
+  { id: 'earthrise', name: 'Earthrise from the Moon' , label: "EARTHRISE FROM THE MOON" },
+  { id: 'aerostat', name: 'In the air at Sagan Spire, Mavis 1102' , label: "AIR AT SAGAN SPIRE" },
+  { id: 'sgra', name: 'Sagittarius A*, the galaxy\'s black hole' , label: "SAGITTARIUS A BLACK HOLE" },
+  { id: 'blackhole', name: 'A station at a black hole' , label: "BLACK HOLE STATION" },
+  { id: 'saturn', name: 'Above Saturn\'s rings' , label: "SATURN'S RINGS" },
+  { id: 'mavisdeep', name: 'The deep of Mavis 1102' , label: "DEEP OF MAVIS 1102" },
+  { id: 'belt', name: 'An asteroid belt outpost' , label: "ASTEROID BELT OUTPOST" },
+  { id: 'sirius', name: 'Sirius, a station against the pair' , label: "SIRIUS A AND B" },
+  { id: 'hangar', name: 'A ship in a station\'s hangar' , label: "SHIP IN THE HANGAR" },
+  { id: 'jupiter', name: 'Jupiter and Io, a station near' , label: "JUPITER AND IO" },
+  { id: 'drum', name: 'A drum station and its traffic' , label: "DRUM STATION TRAFFIC" },
+  { id: 'eclipse', name: 'Earth eclipsing the Sun' , label: "EARTH ECLIPSING THE SUN" },
 ];
 /** The address's parameter that names a scene, and the key the last one shown is kept under (localStorage). */
 export const SCENE_PARAM = 'menuscene';
@@ -79,19 +90,19 @@ export function chooseScene({ search = '', store = null, rnd = Math.random } = {
 
 // ───────── staging helpers ─────────
 /** A camera frame looking along f (up near `up`), then turned yaw (rad, right positive) and pitch (up positive). */
-function aimed(f, up, yaw = 0, pitch = 0) {
+export function aimed(f, up, yaw = 0, pitch = 0) {
   const o = ortho(f, up);
   return ortho(v3.add(v3.add(o.f, v3.mul(o.r, Math.tan(yaw))), v3.mul(o.u, Math.tan(pitch))), o.u);
 }
 /** The direction (world) through a pixel of the 320×180 picture, from a camera frame. */
-const rayAt = (b, at) => v3.norm(v3.add(v3.add(b.f, v3.mul(b.r, (at[0] - 160) / FOCAL)), v3.mul(b.u, -(at[1] - 90) / FOCAL)));
+export const rayAt = (b, at) => v3.norm(v3.add(v3.add(b.f, v3.mul(b.r, (at[0] - 160) / FOCAL)), v3.mul(b.u, -(at[1] - 90) / FOCAL)));
 /** A camera frame that puts `target` (km) on pixel `at`, D km off, looking the way `b` (a frame) looks: { p, f, r, u }. */
-const placed = (target, b, at, D) => ({ p: v3.sub(target, v3.mul(rayAt(b, at), D)), f: b.f, r: b.r, u: b.u });
-const lonOf = (body, dir) => latLon(body, toBody(body, dir)).lon;
-const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+export const placed = (target, b, at, D) => ({ p: v3.sub(target, v3.mul(rayAt(b, at), D)), f: b.f, r: b.r, u: b.u });
+export const lonOf = (body, dir) => latLon(body, toBody(body, dir)).lon;
+export const wrap = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 
 /** The slow drift every scene has (menuscene.js DRIFT's way, scaled to the scene's distance). */
-const driftOf = (D, k = 1) => ({ period: 120, side: 0.022 * D * k, rise: 0.006 * D * k, dolly: 0.04 * D * k, pan: 0.012 });
+export const driftOf = (D, k = 1) => ({ period: 120, side: 0.022 * D * k, rise: 0.006 * D * k, dolly: 0.04 * D * k, pan: 0.012 });
 
 // ───────── 2: Earth and Tsiolkovsky Station ─────────
 /**
@@ -102,7 +113,7 @@ const driftOf = (D, k = 1) => ({ period: 120, side: 0.022 * D * k, rise: 0.006 *
 export const EARTH_SHOT = { mt: 29224800, D: 14, at: [225, 68], yaw: -0.3, pitch: 0.45, up: [0, 0, 1], station: 'earth', axis: [0.8, -0.5, 0.3] };
 
 /** The Sol of the game, at mission time mt: the scene, with only the one station (the others are far away). */
-function solScene(space, mt, keep) {
+export function solScene(space, mt, keep) {
   const scene = systemScene(MW1_SEED, 'real:sol', space, mt);
   scene.wlead = 0;
   const st = keep ? scene.stations.find((s) => s.id.endsWith(`:${keep}`)) : null;
@@ -226,6 +237,7 @@ export function stageOf(i, space) {
   if (i === 2) return stagePluto(space);
   if (i === 3) return stageEarthrise(space);
   if (i === 4) return stageAerostat(space);
-  return null;
+  const f = NEW_STAGES[MENU_SCENES[i] && MENU_SCENES[i].id];
+  return f ? f(space) : null;
 }
 export { advance };

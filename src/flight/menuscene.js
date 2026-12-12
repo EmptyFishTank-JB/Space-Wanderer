@@ -1,4 +1,4 @@
-// The main menu's backdrop (its items: src/ui/mainmenu.js), one of five scenes picked each time the game opens
+// The main menu's backdrop (its items: src/ui/mainmenu.js), one of fifteen scenes picked each time the game opens
 // (src/flight/menustages.js: the other four, and the picking); the first of them is this file's, as it has always been:
 // Mavis 1102, the game's own ringed giant, fills the right
 // of the picture, lit along its sunward edge and dark beyond, its rings sweeping down across the left; in front of it
@@ -13,11 +13,11 @@ import { systemScene, v3, STATION, stationFrame } from './world3d.js';
 import { ortho } from './craft.js';
 import { stationMesh } from './models.js';
 import { lampColor } from './render.js';
-import { GraphicsRenderer } from './render-post.js';
+import { MenuRenderer } from './menurender.js';
 import { skyFor } from '../render/sky.js';
 import { mavisAt } from '../space/authored.js';
 import { MW1_SEED } from '../space/world.js';
-import { MENU_SCENES, chooseScene, stageOf, driftCam } from './menustages.js';
+import { MENU_SCENES, chooseScene, stageOf, driftCam, rememberScene } from './menustages.js';
 import { FOCAL } from '../render/celestial.js';
 import { W as PW, H as PH, text, rect, glow, clamp01, heading, cutPx } from '../render/gfx.js';
 import { ptrReset, ptrOffer, drawPointer, textBox } from '../ui/ptrcursor.js';
@@ -118,6 +118,16 @@ export function lampsSeen(stage, lamps, cam, t) {
 }
 
 // ───────── drawing (the browser's) ─────────
+/** How long the backdrop takes to fade out (and, again, in) when the scene is changed, seconds. */
+export const FADE_S = 0.5;
+/**
+ * A change of scene that began at t0, at clock t: how dark the backdrop is (0..1: out to black over FADE_S, in again over
+ * FADE_S), whether it's black and the new scene is to be staged now, and whether it's over.
+ */
+export function fadeLevel(t0, t) {
+  const k = (t - t0) / FADE_S;
+  return { dark: k < 1 ? clamp01(k) : 1 - clamp01(k - 1), swap: k >= 1, done: k >= 2 };
+}
 /** The studio's name, over the game's. */
 export const STUDIO = 'EMPTYFISHTANK';
 const GREEN = [150, 240, 190], WHITE = [225, 235, 230], DIM = [110, 150, 130], AMBER = [240, 200, 120], DASH = [255, 140, 40], SEL = [36, 70, 58];
@@ -126,32 +136,47 @@ const canvasOf = (w, h) => { if (typeof OffscreenCanvas !== 'undefined') return 
 /**
  * The backdrop, kept between frames: the staged scene, its sky, a renderer of its own (so the flight's is left as it
  * was), the last 3D picture and which lamps showed in it. draw(ctx, t, { gpu }) puts it on the picture (ctx: the
- * game's picture, in its 320×180 terms whatever the render scale). Which of the five scenes (menustages.js) it shows is
+ * game's picture, in its 320×180 terms whatever the render scale). Which of the fifteen scenes (menustages.js) it shows is
  * picked when it's made (opts: the address's search and the store that keeps the last one, for the pick); this.pick says
  * ({ index, id, name, forced }), and a dev-visible note of it is made (announce): the page's data-menu-scene, the
  * console, and window.__menuScene.
  */
 export class MenuBackdrop {
   constructor(space, opts = {}) {
-    this.pick = chooseScene({ search: opts.search || '', store: opts.store || null, rnd: opts.rnd || Math.random });
-    // (the first scene is staged here, as it always was; the others by menustages.js)
-    this.stage = this.pick.index === 0 ? stageMenu(space) : stageOf(this.pick.index, space);
-    const sky = skyFor(this.stage.seed, this.stage.scene.sys, space);
+    this.space = space; this.store = opts.store || null; this.announceOn = opts.announce !== false;
+    this.pick = chooseScene({ search: opts.search || '', store: this.store, rnd: opts.rnd || Math.random });
+    this.R = new MenuRenderer();
+    this.fade = null; this.t0 = 0; // (a change of scene under way: { to, t0 }; and the clock the scene's own starts from)
+    this.build(this.pick.index);
+    if (this.announceOn) announce(this.pick);
+  }
+  /** Stage scene i (the first is staged here, as it always was; the others by menustages.js): its stage, sky and lamps. */
+  build(i) {
+    this.stage = i === 0 ? stageMenu(this.space) : stageOf(i, this.space);
+    const sky = skyFor(this.stage.seed, this.stage.scene.sys, this.space);
     this.sky = this.stage.skyOf ? this.stage.skyOf(sky) : sky;
-    this.R = new GraphicsRenderer();
     this.lamps = this.stage.st ? menuLamps(this.stage.st.type) : [];
     this.cache = null; this.at = -1; this.seen = []; this.ms = 0;
-    if (opts.announce !== false) announce(this.pick);
+  }
+  /**
+   * Go to scene i (the developer page's MENU SCENES): the picture fades to black over FADE_S, the new scene is staged
+   * while it's black and fades in over FADE_S, from its own beginning. t: the menu's clock now.
+   */
+  switchTo(i, t) {
+    if (!(i >= 0 && i < MENU_SCENES.length) || (this.fade && this.fade.to === i) || (!this.fade && i === this.pick.index)) return false;
+    this.fade = { to: i, t0: t, built: false };
+    return true;
   }
   /** The camera at t seconds in: the scene's own drift round its loop. */
-  camAt(t) { return this.stage.drift ? driftCam(this.stage, t) : menuCam(this.stage, t); }
+  camAt(t) { return this.stage.camAt ? this.stage.camAt(t) : this.stage.drift ? driftCam(this.stage, t) : menuCam(this.stage, t); }
   /** The 3D, again: drawn at the game's own 320×180 (a dozen times a second), and the lamps it leaves in view. */
   render(t, gpu) {
     const w = PW, h = PH, t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     if (!this.cache || this.cache.width !== w || this.cache.height !== h) this.cache = canvasOf(w, h);
-    const cam = this.camAt(t), x = this.cache.getContext('2d'), S = this.stage, air = S.id === 'aerostat'; // (the haze pass left off in the air: a few ms of a heavy frame)
+    const cam = this.camAt(t), x = this.cache.getContext('2d'), S = this.stage, air = S.id === 'aerostat';
+    if (S.update) S.update(t, cam); // (the haze pass left off in the air: a few ms of a heavy frame)
     // (a giant's weather going on a little faster than the clock, so its bands creep; in its air, at the clock's own pace)
-    this.R.render(x, { scene: S.scene, sky: this.sky, cam, t, wt: (S.mt0 || 0) + t * (air ? 1 : 40), craft: null, models: S.models ? S.models(t, cam) : [], lamps: [], spots: [], rocks: [], cockpit: null, orbits: false, figures: false,
+    this.R.render(x, { scene: S.scene, sky: this.sky, cam, t, wt: (S.mt0 || 0) + t * (S.wtRate ?? (air ? 1 : 40)), craft: null, models: S.models ? S.models(t, cam) : [], lamps: [], spots: [], rocks: S.rocks ? S.rocks(t, cam) : [], beams: S.beams ? S.beams(t, cam) : [], cockpit: null, orbits: false, figures: false,
       frameXf: S.frameXf, frameToWorld: (d) => d,
       post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu } }, 1);
     // which lamps show: facing the camera, and nothing nearer over them in the picture's depth (a hair's room: the
@@ -171,6 +196,19 @@ export class MenuBackdrop {
     }
   }
   draw(ctx, t, { gpu = false } = {}) {
+    // a change of scene: out to black (the scene as it was), the new one staged in the dark, then in from black
+    let dark = 0;
+    if (this.fade) {
+      const F = this.fade, L = fadeLevel(F.t0, t);
+      if (L.swap && !F.built) {
+        F.built = true; this.pick = { index: F.to, id: MENU_SCENES[F.to].id, name: MENU_SCENES[F.to].name, forced: false };
+        this.build(F.to); this.t0 = t; rememberScene(this.store, F.to);
+        if (this.announceOn) announce(this.pick);
+      }
+      dark = L.dark;
+      if (L.done) this.fade = null;
+    }
+    t -= this.t0;
     if (!this.cache || this.cache.width !== PW || t - this.at >= 1 / (this.stage.fps || 12) || t < this.at) this.render(t, gpu);
     ctx.drawImage(this.cache, 0, 0);
     // the lamps over it, each frame: the steady ones a faint point (once a pixel), the blinking ones a point and, lit,
@@ -185,6 +223,7 @@ export class MenuBackdrop {
       if (k > 0.8) glow(ctx, c, s.X + 0.5, s.Y + 0.5, 2.2, 0.3);
     }
     ctx.restore();
+    if (dark > 0) rect(ctx, [0, 0, 0], 0, 0, PW, PH, dark);
   }
 }
 /**
@@ -248,9 +287,11 @@ export function drawMenu(ctx, o) {
   // at the foot: a note while there is one (an export done, a file that wouldn't load), else where the saved game is
   // (on the developer page the picked page's line goes first, the note under it)
   const room = PW - 2 * x; // (as far as the picture's right edge, as far in as the left)
-  if (o.desc) text(ctx, cutPx(o.desc, room), x, L.descY, DIM, a);
-  if (o.note) text(ctx, cutPx(o.note, room), x, o.desc ? L.descY + 8 : 168, AMBER, a);
-  else if (o.foot && !o.desc) text(ctx, cutPx(o.foot, room), x, 168, DIM, 0.75 * a);
+  if (o.page === 'scenes') { /* (the scene list runs down to the foot: no line there) */ } else {
+    if (o.desc) text(ctx, cutPx(o.desc, room), x, L.descY, DIM, a);
+    if (o.note) text(ctx, cutPx(o.note, room), x, o.desc ? L.descY + 8 : 168, AMBER, a);
+    else if (o.foot && !o.desc) text(ctx, cutPx(o.foot, room), x, 168, DIM, 0.75 * a);
+  }
   // the first moments: up out of black
   if (t < 2) rect(ctx, [0, 0, 0], 0, 0, PW, PH, 1 - clamp01(t / 2));
   drawPointer(ctx, `${o.page}:${o.items.length}`, 0, 0, UK, [0, 0, PW, PH]); // (the mouse's pointer: the system map's cursor, morphing round an item's text)
