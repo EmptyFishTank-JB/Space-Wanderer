@@ -17,7 +17,8 @@ const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be give
 import { PARLEY } from '../aliens/tongue.js';
 import { drawBody } from '../render/celestial.js';
 import { hash } from '../render/gfx.js';
-import { backdrop, PX, PY, UH } from '../render/ui.js';
+import { backdrop, PX, PY, UH, UW } from '../render/ui.js';
+import { ptrReset, ptrOffer, drawPointer, textBox } from '../ui/ptrcursor.js';
 import { shipSize } from './shiptypes.js';
 import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
@@ -25,7 +26,6 @@ import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, 
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
-import { drawSelCursor, cursorOf, textBox } from '../ui/selcursor.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -1144,11 +1144,12 @@ export function drawOptions(ctx, o) {
   const ROW = 9, w = 220, NOTE = 2, h = 29 + NOTE * 7 + rows.length * ROW, x = Math.round((W0 - w) / 2), y = Math.round((H - h) / 2), vals = o.values || {};
   panel(ctx, x, y, w, h, 0.94);
   heading(ctx, o.title || 'GAME', x + 8, y + 7, GREEN);
-  let pick = null; // (the picked row's text: its label and its value, for the cursor)
+  ptrReset();
+  const bnd = [x + 1, y + 1, w - 2, h - 2];
   const boxes = rows.map(({ id, label }, i) => {
     const yy = y + 21 + i * ROW, box = [x + 4, yy - 2, w - 8, ROW - 1], on = i === o.sel, v = vals[id];
     box.id = id;
-    if (on) pick = [textBox(label, x + 10, yy)];
+    if (on) { rect(ctx, [36, 70, 58], ...box, 0.9); ptrOffer(box, [textBox(label, x + 10, yy)], bnd); }
     text(ctx, label, x + 10, yy, on ? WHITE : GREEN);
     if (v && typeof v === 'object') {
       // a slider: its track, its fill, the knob, and what it's at in words
@@ -1156,19 +1157,19 @@ export function drawOptions(ctx, o) {
       rect(ctx, [30, 44, 40], t0, yy + 1, t1 - t0, 3); rect(ctx, on ? [120, 230, 170] : [80, 150, 120], t0, yy + 1, kx - t0, 3);
       rect(ctx, on ? WHITE : [180, 220, 200], kx - 1, yy - 1, 3, 7);
       text(ctx, v.text, x + w - 10 - textWidth(v.text), yy, on ? WHITE : AMBER);
-      if (on) pick[1] = textBox(v.text, x + w - 10 - textWidth(v.text), yy);
+      if (on) ptrOffer(box, [textBox(label, x + 10, yy), textBox(v.text, x + w - 10 - textWidth(v.text), yy)], bnd);
       box.slider = [t0, t1];
     } else if (v != null) {
       const s = typeof v === 'boolean' ? (v ? 'ON' : 'OFF') : String(v);
       text(ctx, s, x + w - 10 - textWidth(s), yy, on ? WHITE : AMBER);
-      if (on) pick[1] = textBox(s, x + w - 10 - textWidth(s), yy);
+      if (on) ptrOffer(box, [textBox(label, x + 10, yy), textBox(s, x + w - 10 - textWidth(s), yy)], bnd);
     }
     return box;
   });
-  if (pick) drawSelCursor(ctx, cursorOf('options'), `${o.title || 'GAME'}:${x},${y},${w},${h}`, pick, [x + 1, y + 1, w - 2, h - 2]);
   const row = rows[o.sel];
   // (the picked row's note, in the frame's width: two lines at most, the room for both always kept)
   wrapPx(sep(optionNote(row ? row.id : 'back', o)), w - 16).slice(0, NOTE).forEach((l, i) => text(ctx, l, x + 8, y + h - 8 - NOTE * 7 + i * 7, DIM));
+  drawPointer(ctx, `${o.title || 'GAME'}:${x},${y},${w},${h}`, PX, PY, 1, [-PX, -PY, UW, UH]);
   return boxes;
 }
 
@@ -1207,7 +1208,8 @@ export function drawGraphics(ctx, o) {
   heading(ctx, o.title || 'GRAPHICS', x + 8, y + 6, GREEN);
   if (o.ms) { const s = `${o.ms.toFixed(1)} MS A FRAME`; text(ctx, s, x + w - 8 - textWidth(s), y + 6, DIM); }
   const y0 = y + 18, scroll = fit < N, rw = w - (scroll ? 12 : 8);
-  let pick = null;
+  ptrReset();
+  const bnd = [x + 1, y + 1, w - 2, h - 2];
   const boxes = IDS.map((id, i) => {
     const r = o.rows[id] || { label: id.toUpperCase() }, k = i - top;
     if (k < 0 || k >= fit) { const b = [x + 4, k < 0 ? y0 - 2 : y0 - 2 + fit * ROW, rw, 0]; b.id = id; return b; } // (out of view)
@@ -1215,12 +1217,11 @@ export function drawGraphics(ctx, o) {
     box.id = id;
     // a faint line under the preset, between the settings it sets and the matters of taste, and above what draws
     if (k > 0 && (id === 'renderScale' || id === 'upscale' || id === 'renderer' || id === 'uiSize')) rect(ctx, DIM, x + 6, yy - 2, rw - 4, 1, 0.3);
-    if (on) pick = [textBox(r.label, x + 10, yy)];
+    if (on) { rect(ctx, [36, 70, 58], ...box, 0.9); ptrOffer(box, [textBox(r.label, x + 10, yy)], bnd); }
     text(ctx, r.label, x + 10, yy, on ? WHITE : id === 'browser' ? DIM : GREEN);
-    if (r.value != null) { const s = String(r.value); text(ctx, s, x + 4 + rw - 6 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); if (on) pick[1] = textBox(s, x + 4 + rw - 6 - textWidth(s), yy); }
+    if (r.value != null) { const s = String(r.value); text(ctx, s, x + 4 + rw - 6 - textWidth(s), yy, on || id === 'preset' ? WHITE : AMBER); if (on) ptrOffer(box, [textBox(r.label, x + 10, yy), textBox(s, x + 4 + rw - 6 - textWidth(s), yy)], bnd); }
     return box;
   });
-  if (pick) drawSelCursor(ctx, cursorOf('video'), `${o.title || 'GRAPHICS'}:${x},${y},${w},${h}`, pick, [x + 1, y + 1, w - 2, h - 2]);
   boxes.top = top; boxes.fit = fit; boxes.bar = null;
   if (scroll) {
     // the scroll bar: its track the window's height, the thumb the share of the rows in view, where they are
@@ -1231,6 +1232,7 @@ export function drawGraphics(ctx, o) {
   }
   const row = o.rows[IDS[sel]];
   wrapPx(row && row.note ? row.note : sep('LEFT/RIGHT CHANGE  ESC BACK'), w - 16).slice(0, 2).forEach((l, i) => text(ctx, l, x + 8, y + h - 15 + i * 7, DIM));
+  drawPointer(ctx, `${o.title || 'GRAPHICS'}:${x},${y},${w},${h}`, PX, PY, 1, [-PX, -PY, UW, UH]);
   return boxes;
 }
 
@@ -1244,11 +1246,13 @@ export function drawPause(ctx, o) {
   o.lines.forEach((l, i) => text(ctx, cutPx(l, w - 16), x + 8, y + 18 + i * 9, i === 0 ? WHITE : DIM));
   const y0 = y + 22 + o.lines.length * 9;
   if (o.foot) text(ctx, cutPx(o.foot, w - 16), x + 8, y0 + o.items.length * 12 + 2, DIM);
+  ptrReset();
   const boxes = o.items.map((it, i) => {
     const yy = y0 + i * 12, box = [x + 4, yy - 3, w - 8, 11];
+    if (i === o.sel) { rect(ctx, [36, 70, 58], ...box, 0.9); ptrOffer(box, [textBox(it, x + 10, yy)], [x + 1, y + 1, w - 2, h - 2]); }
     text(ctx, it, x + 10, yy, i === o.sel ? WHITE : GREEN);
     return box;
   });
-  if (o.items[o.sel] != null) drawSelCursor(ctx, cursorOf('pause'), `${o.title || 'PAUSED'}:${x},${y},${w},${h}`, [textBox(o.items[o.sel], x + 10, y0 + o.sel * 12)], [x + 1, y + 1, w - 2, h - 2]);
+  drawPointer(ctx, `${o.title || 'PAUSED'}:${x},${y},${w},${h}`, PX, PY, 1, [-PX, -PY, UW, UH]);
   return boxes;
 }
