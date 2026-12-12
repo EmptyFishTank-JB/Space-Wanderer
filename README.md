@@ -1464,8 +1464,30 @@ power distance (distance squared less radius squared), so bubbles of different
 factions press against each other and share a flat wall (a bright rim, each side
 in its own faction's color, no blending), a bigger bubble pushing the wall
 farther; three meet at a point, like foam. Bubbles of one faction merge with no
-wall at all, and the cluster's outer edge stays each bubble's own circle, with
-its rim. Worked out per pixel on the screen each frame. A bubble follows the
+wall at all, and the cluster's outer edge stays each bubble's own circle.
+Each region is a translucent shell, not a flat fill (`src/render/bubbletex.js`):
+a cloud of soft wisps in the faction's color drifts slowly through it (one small
+tileable noise texture built once, two layers drifting different ways, sampled
+per pixel inside the regions only, riding with the map as you pan and scaled
+with the zoom), clear through the middle and brighter toward the rim (the depth
+into the shell, 0 at a bubble's center to 1 at its edge, taken as the smallest
+over the faction's merged discs, so the cluster's outer edge glows and nothing
+glows at a join inside it), with a faint lit seam along each wall between
+factions. The alpha is quantized in twentieths (banded contours, no smooth
+gradient) and lifts toward white at the brightest steps. The picture is made
+again when the map moves or the drift steps (six times a second) and reused
+otherwise. **Faction emblems** (`src/render/emblems.js`, shown with the bubbles):
+each settled system has its faction's emblem up and left of its star, clear of
+its name and stem, sized with the zoom (7, 9 or 15 px; none when there's less
+room than that), the ones nearest the middle first, at most forty and none over
+another. The four emblems are pixel art kept as data in three tones of the
+faction's color (sheet: `docs/galmap-markers/emblems.png`): the Meridian Compact
+a ring with one line run through it (a meridian over its poles); the Free
+Lantern Worlds a hanging lantern, a bright flame in dark glass; the Hale Survey
+Directorate a survey mark, a triangle with the measured point lit; the Cobalt
+Reach Cooperative a cut crystal block, its top face lit. `drawEmblem(ctx,
+faction, x, y, size)` draws one anywhere (a one-pixel dark outline round it so it
+reads over stars), `emblemSizeFor(room)` picks the size. A bubble follows the
 map's filters: a system the filter hides has none, Sol's and your own included
 (their stars and names stay). The controller's Y
 combinations (search, the bookmarks, clear the route, the system map, the view) work with the route
