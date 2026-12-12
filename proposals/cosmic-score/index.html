@@ -1,0 +1,265 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Space Wanderer · Score Preview</title>
+  <style>
+    :root { color-scheme: dark; font-family: ui-monospace, SFMono-Regular, Consolas, monospace; background: #030711; color: #e8efff; }
+    * { box-sizing: border-box; }
+    body { min-height: 100vh; margin: 0; display: grid; place-items: center; padding: 24px; overflow: auto; background: radial-gradient(ellipse at 50% 42%, #172849 0, #091222 42%, #02050a 100%); }
+    body::before, body::after { content: ""; position: fixed; inset: -20%; pointer-events: none; background-image: radial-gradient(1px 1px at 13% 21%, #d5e4ff 98%, transparent), radial-gradient(1px 1px at 72% 18%, #b8d4ff 98%, transparent), radial-gradient(1px 1px at 81% 72%, #ffffff 98%, transparent), radial-gradient(1px 1px at 23% 83%, #a9c9fa 98%, transparent), radial-gradient(1.5px 1.5px at 56% 57%, #ffffff 98%, transparent), radial-gradient(1px 1px at 39% 31%, #bfd4ff 98%, transparent); background-size: 370px 310px; opacity: .55; animation: drift 80s linear infinite; }
+    body::after { background-size: 610px 490px; opacity: .3; animation-duration: 130s; animation-direction: reverse; }
+    main { position: relative; width: min(1080px, 100%); padding: clamp(24px, 5vw, 48px); border: 1px solid #40577d; border-radius: 18px; background: linear-gradient(145deg, #0a1425ee, #080d18f2); box-shadow: 0 30px 120px #000c, inset 0 0 54px #15284b2c; }
+    .tag { color: #93b9ec; letter-spacing: .25em; font-size: 11px; }
+    h1 { margin: 16px 0 8px; font-size: clamp(30px, 6vw, 48px); font-weight: 500; letter-spacing: .12em; }
+    p { max-width: 680px; color: #b0bfd5; line-height: 1.7; }
+    .choices { display: grid; grid-template-columns: repeat(auto-fit, minmax(155px, 1fr)); gap: 12px; margin: 26px 0; }
+    .choice { min-height: 105px; text-align: left; border: 1px solid #334765; border-radius: 9px; padding: 15px; color: #e9f2ff; background: #0d1a2c; font: inherit; cursor: pointer; transition: border-color .2s, background .2s, transform .2s; }
+    .choice:hover { background: #152844; transform: translateY(-2px); }
+    .choice[aria-pressed="true"] { border-color: #9ac6ff; background: linear-gradient(145deg, #213c60, #102138); box-shadow: 0 0 22px #6ba8e333; }
+    .choice b { display: block; margin-bottom: 8px; letter-spacing: .12em; }
+    .choice span { color: #9eafc9; font-size: 11px; line-height: 1.5; }
+    .readout { display: flex; gap: 10px 22px; flex-wrap: wrap; margin: 21px 0; color: #8ab7ec; font-size: 11px; letter-spacing: .12em; }
+    .depth { display: none; margin: 12px 0 20px; padding: 15px 17px; border: 1px solid #40506a; border-radius: 8px; background: #090f1b; }
+    .depth.visible { display: block; }
+    .depth label { display: flex; justify-content: space-between; gap: 12px; color: #b9c7d9; font-size: 11px; letter-spacing: .08em; }
+    .depth input { width: 100%; margin: 13px 0 4px; accent-color: #bb8495; }
+    #depthName { color: #df9eac; }
+    .visual { height: 76px; display: flex; align-items: center; justify-content: center; gap: clamp(4px, 1.2vw, 11px); margin: 18px 0; overflow: hidden; }
+    .visual i { width: 2px; height: var(--h); border-radius: 4px; background: linear-gradient(#e4f4ff, #6399dc 58%, #334b7c); opacity: .48; transform-origin: center; }
+    .active i { animation: breathe 2.6s ease-in-out infinite alternate; }
+    .active i:nth-child(3n) { animation-delay: -1s; }
+    .active i:nth-child(4n) { animation-delay: -1.8s; }
+    .buttons { display: flex; align-items: center; gap: 12px; }
+    .buttons button { border: 1px solid #7796c2; border-radius: 8px; padding: 12px 20px; color: #f2f7ff; background: #192d4b; font: inherit; cursor: pointer; }
+    .buttons button:hover { background: #25436d; }
+    .buttons button:disabled, .timeline-actions button:disabled { opacity: .45; cursor: not-allowed; }
+    .buttons .stop { border-color: #536178; background: #111a28; }
+    button:focus-visible { outline: 2px solid #d2e5ff; outline-offset: 3px; }
+    .small { margin-top: 22px; font-size: 11px; color: #8092ad; }
+    a { color: #9cc9ff; }
+    .timeline-editor { display: none; margin: 30px -12px 0; padding: 20px; border: 1px solid #344963; border-radius: 12px; background: #070e1b; }
+    .timeline-editor.visible { display: block; }
+    .timeline-top { display: flex; justify-content: space-between; align-items: start; gap: 20px; }
+    .timeline-top h2 { margin: 8px 0 0; font-size: 22px; letter-spacing: .05em; }
+    .timeline-note { margin: 8px 0 14px; font-size: 12px; }
+    .tempo-control { display: flex; align-items: center; gap: 7px; color: #91a8c5; font-size: 10px; white-space: nowrap; }
+    .tempo-control input { width: 62px; border: 1px solid #40577d; border-radius: 5px; padding: 7px; color: #e8efff; background: #0e1929; font: inherit; }
+    .timeline-actions { display: flex; align-items: center; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+    .timeline-actions button, .timeline-inspector button { border: 1px solid #5e7da9; border-radius: 6px; padding: 8px 10px; color: #e8efff; background: #172c48; font: inherit; font-size: 10px; cursor: pointer; }
+    .timeline-actions button:hover, .timeline-inspector button:hover { background: #234064; }
+    .timeline-actions .quiet, .timeline-inspector .quiet { border-color: #3e5069; background: #0d1726; }
+    #exportStatus { color: #90c7aa; font-size: 10px; margin-left: 5px; }
+    .timeline-workspace { display: grid; grid-template-columns: 192px minmax(0, 1fr); border: 1px solid #2d405a; border-radius: 8px; overflow: hidden; }
+    .timeline-labels { background: #091322; }
+    .track-head { height: 54px; display: flex; align-items: center; padding: 0 10px; color: #7188a5; font-size: 9px; letter-spacing: .16em; border-bottom: 1px solid #283b54; }
+    .track-label { height: 52px; padding: 5px 8px; border-bottom: 1px solid #24364e; background: #0b1727; }
+    .track-label.muted { opacity: .5; }
+    .track-name { height: 20px; display: flex; align-items: center; gap: 6px; color: #c7d3e5; font-size: 9px; white-space: nowrap; }
+    .track-name i { width: 7px; height: 7px; border-radius: 50%; flex: 0 0 7px; }
+    .track-name span { overflow: hidden; text-overflow: ellipsis; flex: 1; }
+    .track-name button { border: 1px solid #3b4e67; border-radius: 4px; padding: 1px 5px; color: #a7bad2; background: #111d2d; font-size: 9px; cursor: pointer; }
+    .track-gain { display: flex; align-items: center; gap: 5px; color: #6f85a1; font-size: 8px; }
+    .track-gain input { width: 92px; height: 10px; accent-color: #89b9e7; }
+    .track-gain output { width: 26px; color: #9db1cc; text-align: right; }
+    .timeline-scroll { overflow: auto; background: #080f1c; }
+    .ruler { width: calc(128 * 24px); background: #0c1726; }
+    .bar-ruler, .beat-ruler { display: grid; grid-template-columns: repeat(16, calc(8 * 24px)); width: max-content; }
+    .bar-ruler { height: 27px; }
+    .bar-ruler span { padding: 7px 6px 0; color: #8097b5; font-size: 8px; border-left: 1px solid #4a607f; }
+    .beat-ruler { height: 27px; grid-template-columns: repeat(128, 24px); }
+    .beat-ruler span { padding-top: 5px; color: #627895; text-align: center; font-size: 8px; border-top: 1px solid #263a54; }
+    .beat-ruler .beat-start { color: #a3b8d3; border-left: 1px solid #2c405b; }
+    .beat-ruler .bar-start { color: #e3b968; border-left: 1px solid #8397b0; }
+    .timeline-lane { position: relative; width: calc(128 * 24px); height: 52px; border-bottom: 1px solid #24364e; background: repeating-linear-gradient(90deg, transparent 0, transparent 23px, #1b2a40 23px, #1b2a40 24px), repeating-linear-gradient(90deg, transparent 0, transparent 47px, #344965 47px, #344965 48px); }
+    .timeline-lane.muted { opacity: .42; }
+    .clip { position: absolute; top: 8px; height: 34px; min-width: 20px; overflow: hidden; padding: 0 11px 0 4px; border: 1px solid color-mix(in srgb, var(--lane-color) 75%, white); border-radius: 4px; color: #08101b; background: color-mix(in srgb, var(--lane-color) 78%, #101b2b); text-align: left; font: 8px ui-monospace, monospace; white-space: nowrap; touch-action: none; cursor: grab; }
+    .clip.selected { outline: 2px solid #eef6ff; z-index: 2; }
+    .clip span { pointer-events: none; }
+    .resize-grip { position: absolute; top: 0; right: 0; width: 8px; height: 100%; border-left: 1px solid #101a27aa; cursor: ew-resize; }
+    .play-cursor { position: absolute; top: 0; height: 100%; width: 2px; background: #ffde82; opacity: .65; pointer-events: none; }
+    .timeline-inspector { display: flex; align-items: end; flex-wrap: wrap; gap: 10px; margin-top: 12px; padding: 12px; border: 1px solid #263b56; border-radius: 7px; background: #0b1727; }
+    .timeline-inspector strong { align-self: center; margin-right: 5px; color: #dce8f7; font-size: 10px; }
+    .timeline-inspector > span { align-self: center; color: #7f94b0; font-size: 10px; }
+    .timeline-inspector label { display: grid; gap: 4px; color: #8297b2; font-size: 8px; letter-spacing: .08em; }
+    .timeline-inspector input, .timeline-inspector select { max-width: 125px; border: 1px solid #40577d; border-radius: 4px; padding: 5px; color: #e8efff; background: #0d1a2b; font: 10px ui-monospace, monospace; }
+    .timeline-inspector input[type="range"] { width: 100px; padding: 0; accent-color: #93bee8; }
+    .timeline-inspector output { color: #abc0d8; font-size: 8px; }
+    @media (max-width: 760px) { .timeline-editor { margin-inline: -12px; padding: 12px; } .timeline-workspace { grid-template-columns: 145px minmax(0, 1fr); } .track-gain input { width: 56px; } .timeline-top { display: block; } .tempo-control { margin: 6px 0; } }
+    @keyframes drift { to { transform: translate3d(3%, -2%, 0); } }
+    @keyframes breathe { to { transform: scaleY(.3); opacity: .18; } }
+    @media (max-width: 620px) { .choices { grid-template-columns: 1fr; } .choice { min-height: auto; } }
+  </style>
+</head>
+<body>
+  <main>
+    <div class="tag">SPACE WANDERER · PROCEDURAL SCORE TEST</div>
+    <h1 id="title">UNBOUNDED</h1>
+    <p id="description">A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.</p>
+    <div class="choices" role="group" aria-label="Choose a score">
+      <button class="choice" data-score="cosmic" aria-pressed="true"><b>UNBOUNDED</b><span>Open space · vast, slow, and endlessly changing</span></button>
+      <button class="choice" data-score="planet" aria-pressed="false"><b>NIGHTWARD</b><span>Planet-side · a quiet, solitary night drive</span></button>
+      <button class="choice" data-score="horizon" aria-pressed="false"><b>FAR HORIZON</b><span>Space or night-side fieldwork · steady deep anchors, slowly drifting harmonies</span></button>
+      <button class="choice" data-score="mining" aria-pressed="false"><b>ORE RUN</b><span>Asteroid mining · busy work with pirate tension</span></button>
+      <button class="choice" data-score="mining-heavy" aria-pressed="false"><b>ORE RUN: HEAVY SHIFT</b><span>Mining variation · stronger kick/backbeat, syncopation, and a chorus lift</span></button>
+      <button class="choice" data-score="mining-rings" aria-pressed="false"><b>RING HARVEST</b><span>Rings and asteroid belts · slow haul pulse, resonant ore strikes, and open harmonies</span></button>
+      <button class="choice" data-score="giant" aria-pressed="false"><b>CRUSH DEPTH</b><span>Gas giant · pressure groans and rising dread</span></button>
+      <button class="choice" data-score="combat" aria-pressed="false"><b>CONTACT</b><span>Ship combat · clipped tension and pulsing impact</span></button>
+      <button class="choice" data-score="combat-epic" aria-pressed="false"><b>LAST STAND</b><span>Orchestral combat · choir, strings, brass, timpani, and cymbal swells</span></button>
+      <button class="choice" data-score="cosmic-elegy" aria-pressed="false"><b>FAR SHORE</b><span>Cosmic elegy · sorrowful choir-like harmonies, falling tones, and a vast final release</span></button>
+    </div>
+    <div class="buttons"><button id="playComposition" type="button">▶ Play composition</button><button id="stop" class="stop" type="button">■ Stop all</button></div>
+    <section id="timelineEditor" class="timeline-editor" aria-label="Selected score arrangement editor"></section>
+    <div id="depthControl" class="depth">
+      <label for="depthSlider"><span>ATMOSPHERIC DEPTH</span><span id="depthName">Upper cloudbank</span></label>
+      <input id="depthSlider" type="range" min="0" max="100" value="45" aria-label="Gas giant descent depth">
+    </div>
+    <div id="readout" class="readout"><span>NO FIXED TEMPO</span><span>EVOLVING OPEN HARMONIES</span><span>LIVE WEB AUDIO</span></div>
+    <div id="visual" class="visual" aria-hidden="true"></div>
+    <p class="small">Select a score to load its parts silently. Play composition to hear the original track, Play timeline to hear the editable oscillator version, or use Play with score engine to hear the arrangement through that score’s sound engine. Either arrangement mode can start at the playhead or from the beginning. Undo/redo and Copy tone are available while editing; export JSON to hand back your edits. <a href="../combat-score/">Open the original Contact score notes.</a></p>
+  </main>
+  <script type="module">
+    import { CosmicScore } from '../../src/audio/cosmic-score.js';
+    import { PlanetScore } from '../../src/audio/planet-score.js';
+    import { HorizonScore } from '../../src/audio/horizon-score.js';
+    import { MiningScore } from '../../src/audio/mining-score.js';
+    import { MiningScoreHeavy } from '../../src/audio/mining-score-heavy.js';
+    import { MiningRingsScore } from '../../src/audio/mining-rings-score.js';
+    import { GiantScore } from '../../src/audio/giant-score.js';
+    import { CombatScore } from '../../src/audio/combat-score.js';
+    import { LastStandScore } from '../../src/audio/last-stand-score.js';
+    import { FarShoreScore } from '../../src/audio/far-shore-score.js';
+    import { startScoreArrangement, stopScoreArrangement } from '../../src/audio/arrangement-playback.js';
+    import { TimelineEditor } from './timeline-editor.js';
+
+    const presets = {
+      cosmic: { title: 'UNBOUNDED', description: 'A slow, expansive score for open space. Broad harmonies drift without a fixed beat, while occasional high tones glint above them. It keeps unfolding without a final cadence.', readout: ['NO FIXED TEMPO', 'EVOLVING OPEN HARMONIES', 'LIVE WEB AUDIO'], tempo: 72, Class: CosmicScore },
+      planet: { title: 'NIGHTWARD', description: 'A calm, low-lit score for exploring a planet alone. A gentle rolling pulse gives the music the feel of a night drive, while suspended chords and distant high notes leave a sense of space all around you.', readout: ['SLOW ROLLING PULSE', 'DARK SUSPENDED HARMONY', 'LIVE WEB AUDIO'], tempo: 72, Class: PlanetScore },
+      horizon: { title: 'FAR HORIZON', description: 'A shared wandering cue for looking out into open space or collecting quiet samples on a planet’s night side. Steady 42 Hz and 38 Hz sine tones create a soft, slow-beating foundation under broad, unresolved harmonies and occasional distant high notes. No mission pulse or final cadence.', readout: ['42 Hz + 38 Hz SINE ANCHORS', 'SLOW OPEN HARMONIES', 'SPACE OR NIGHT-SIDE EXPLORATION'], tempo: 72, Class: HorizonScore },
+      mining: { title: 'ORE RUN', description: 'A busy industrial groove for working an asteroid field: rounded drive pulses, loose metallic clanks, and a restless upper line. Occasional uneasy tones hint that pirates may be closing in; if they attack in the game, the combat cue takes over.', readout: ['104 BPM', 'SYNCOPATED METAL & BASS', 'LIVE WEB AUDIO'], tempo: 104, Class: MiningScore },
+      'mining-heavy': { title: 'ORE RUN: HEAVY SHIFT', description: 'A more groove-forward Ore Run variation: a firmer kick and metal backbeat set the pulse, syncopated accents push into the next bar, and an open-chord chorus lifts above the mining riff. It keeps the industrial character and uneasy belt tension while giving the track a clearer verse, chorus, breakdown, and return.', readout: ['104 BPM', 'HEAVY KICK + METAL BACKBEAT', 'VERSE / CHORUS ARRANGEMENT'], tempo: 104, Class: MiningScoreHeavy },
+      'mining-rings': { title: 'RING HARVEST', description: 'A spacious mining groove for working through rings and asteroid belts. A slow hauling pulse, resonant ore strikes, and broad open fifths give the work a steady weight while leaving room to look across the debris field.', readout: ['92 BPM', 'SLOW HAULING PULSE', 'RESONANT ORE + OPEN FIFTHS'], tempo: 92, Class: MiningRingsScore },
+      giant: { title: 'CRUSH DEPTH', description: 'A score for dropping beneath a gas giant’s cloud deck. An endless-rising Shepard tone coils beneath a slow, ominous Phrygian motif; pressure drones, sinking metal groans, and irregular impacts make the ship feel small inside a colossal atmosphere. As depth rises, the sound closes in and the dissonance grows.', readout: ['ENDLESS RISING SHEPARD TONE', 'SLOW PHRYGIAN MOTIF', 'DEPTH-RESPONSIVE MIX'], tempo: 72, Class: GiantScore },
+      combat: { title: 'CONTACT', description: 'The ship-combat cue begins on the exploration score’s A note, then brings in a clipped motif, half-step tension, and metallic percussion. The opening is clear even if combat begins abruptly.', readout: ['122 BPM', 'A PIVOT → PHRYGIAN COLOR', 'LIVE WEB AUDIO'], tempo: 122, Class: CombatScore },
+      'combat-epic': { title: 'LAST STAND', description: 'A full-scale orchestral battle cue built around a pounding timpani march, urgent bowed-string figures, broad dramatic choir, brass calls, and rising cymbal swells. It moves from a tense opening into a huge final push.', readout: ['116 BPM', 'CHOIR + STRINGS + BRASS', 'FULL ORCHESTRAL BATTLE CUE'], tempo: 116, Class: LastStandScore },
+      'cosmic-elegy': { title: 'FAR SHORE', description: 'A sorrowful cosmic elegy for the edge of the known. Slow, suspended choir-like harmonies and a deep anchor open into a sparse falling motif, then gradually loosen into a wide, unresolved release.', readout: ['60 BPM · SLOW EIGHTH-NOTE GRID', 'OPEN MINOR HARMONIES + FALLING MOTIF', 'SYNTHESIZED CHOIR AND DISTANT BELLS'], tempo: 60, Class: FarShoreScore },
+    };
+    const visual = document.querySelector('#visual');
+    for (let i = 0; i < 61; i++) {
+      const bar = document.createElement('i');
+      bar.style.setProperty('--h', `${9 + ((i * 31 + i * i * 7) % 72)}px`);
+      visual.append(bar);
+    }
+    let ctx = null, scores = {}, scoreOuts = {}, selectedScore = 'cosmic', engineActive = false;
+    const timelineEditor = new TimelineEditor(document.querySelector('#timelineEditor'));
+    const ensureAudio = () => {
+      if (ctx) return;
+      ctx = new AudioContext();
+      scores = Object.fromEntries(Object.entries(presets).map(([key, item]) => {
+        const out = ctx.createGain(); out.gain.value = 0; out.connect(ctx.destination); scoreOuts[key] = out;
+        return [key, new item.Class(ctx, out)];
+      }));
+      timelineEditor.setContext(ctx);
+    };
+    const syncPlaybackControls = () => {
+      const actual = !!scores[selectedScore]?.active && !engineActive;
+      document.querySelector('#playComposition').textContent = actual ? '▶ Playing composition' : '▶ Play composition';
+      document.querySelector('#playComposition').disabled = actual || timelineEditor.active || engineActive;
+      const editorPlay = document.querySelector('#timelinePlay');
+      if (editorPlay) editorPlay.disabled = actual;
+      const timelineFromBeginning = document.querySelector('#timelineFromBeginning');
+      if (timelineFromBeginning) timelineFromBeginning.disabled = actual;
+      const enginePlay = document.querySelector('#enginePlay');
+      if (enginePlay) { enginePlay.disabled = actual || timelineEditor.active; enginePlay.textContent = engineActive ? '■ Stop score engine' : '▶ Play with score engine'; }
+      const engineFromBeginning = document.querySelector('#engineFromBeginning');
+      if (engineFromBeginning) engineFromBeginning.disabled = actual || timelineEditor.active;
+    };
+    const stopCompositions = () => {
+      if (engineActive) {
+        const engine = scores[selectedScore];
+        if (selectedScore === 'mining-rings') engine?.setArrangementActive(false);
+        else if (engine) stopScoreArrangement(engine);
+      }
+      engineActive = false;
+      timelineEditor.engineActive = false;
+      const now = ctx?.currentTime || 0;
+      Object.entries(scores).forEach(([id, score]) => {
+        score.setActive(false);
+        scoreOuts[id]?.gain.setTargetAtTime(0, now, 0.018);
+      });
+    };
+    timelineEditor.onAuditionChange = (active) => {
+      if (active) { stopCompositions(); timelineEditor.stopFollowing(); }
+      if (active) { timelineEditor.engineActive = false; }
+      syncPlaybackControls();
+    };
+    timelineEditor.onEnginePlay = async (active, arrangement, startStep) => {
+      ensureAudio(); await ctx.resume();
+      if (active) {
+        timelineEditor.setActive(false, false);
+        stopCompositions();
+        engineActive = true;
+        timelineEditor.engineActive = true;
+        scoreOuts[selectedScore].gain.setTargetAtTime(1, ctx.currentTime, 0.04);
+        const engine = scores[selectedScore];
+        if (selectedScore === 'mining-rings') engine.setArrangementActive(true, arrangement, startStep);
+        else startScoreArrangement(engine, selectedScore, arrangement, startStep);
+        visual.classList.add('active');
+        timelineEditor.followComposition(arrangement.tempo, startStep);
+      } else {
+        const engine = scores[selectedScore];
+        if (selectedScore === 'mining-rings') engine?.setArrangementActive(false);
+        else if (engine) stopScoreArrangement(engine);
+        scoreOuts[selectedScore]?.gain.setTargetAtTime(0, ctx.currentTime, 0.04);
+        engineActive = false;
+        timelineEditor.engineActive = false;
+        timelineEditor.stopFollowing(); visual.classList.remove('active');
+      }
+      syncPlaybackControls();
+    };
+    const select = async (id) => {
+      ensureAudio();
+      await ctx.resume();
+      timelineEditor.setActive(false, false);
+      stopCompositions(); timelineEditor.stopFollowing();
+      selectedScore = id;
+      const depthControl = document.querySelector('#depthControl');
+      depthControl.classList.toggle('visible', id === 'giant');
+      const item = presets[id];
+      timelineEditor.selectScore(id, item.title);
+      document.querySelector('#title').textContent = item.title;
+      document.querySelector('#description').textContent = item.description;
+      document.querySelector('#readout').innerHTML = item.readout.map((x) => `<span>${x}</span>`).join('');
+      document.querySelectorAll('.choice').forEach((button) => button.setAttribute('aria-pressed', String(button.dataset.score === id)));
+      visual.classList.remove('active');
+      syncPlaybackControls();
+    };
+    document.querySelectorAll('.choice').forEach((button) => button.addEventListener('click', () => select(button.dataset.score)));
+    document.querySelector('#playComposition').addEventListener('click', async () => {
+      if (!selectedScore || timelineEditor.active) return;
+      ensureAudio();
+      await ctx.resume();
+      stopCompositions();
+      scoreOuts[selectedScore].gain.setTargetAtTime(1, ctx.currentTime, 0.04);
+      scores[selectedScore].setActive(true);
+      visual.classList.add('active');
+      timelineEditor.followComposition(presets[selectedScore].tempo || timelineEditor.tempo);
+      syncPlaybackControls();
+    });
+    document.querySelector('#depthSlider').addEventListener('input', (event) => {
+      const depth = Number(event.target.value) / 100;
+      const name = depth < 0.28 ? 'Upper cloudbank' : depth < 0.62 ? 'Deep storm' : depth < 0.86 ? 'Crush zone' : 'Hull limit';
+      document.querySelector('#depthName').textContent = name;
+      if (scores.giant) scores.giant.setDepth(depth);
+    });
+    document.querySelector('#stop').addEventListener('click', () => {
+      stopCompositions(); timelineEditor.stopFollowing();
+      timelineEditor.setActive(false, false);
+      visual.classList.remove('active');
+      syncPlaybackControls();
+    });
+    timelineEditor.selectScore('cosmic', presets.cosmic.title);
+  </script>
+</body>
+</html>
