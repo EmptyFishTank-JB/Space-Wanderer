@@ -36,9 +36,9 @@ import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, mic
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
-import { pad, BTN } from './gamepad.js';
+import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
-import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
+import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
@@ -5130,6 +5130,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     document.body.classList.toggle('paused', PAUSED.includes(flying));
     if (m && document.pointerLockElement === canvas && document.exitPointerLock) document.exitPointerLock();
     padButtons();
+    keyRepeatStep();
     // the pause screen and the screens off it hold the game still: the flight, and the maps' own motion
     const held = PAUSED.includes(flying);
     if (session && panel && panel.kind === 'galaxy' && !held) mapStep(dt);
@@ -5579,17 +5580,59 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       default:
     }
   }
+  // ── lists: held keys and the wheel ──
+  // W/S or Up/Down held in a menu, an option screen, CONTROLS or a panel's list: a step, then again every REPEAT_EVERY
+  // after REPEAT_DELAY (ms), as the D-pad does (gamepad.js); the browser's own key repeat is left out of it
+  const LIST_KEYS = ['w', 's', 'ArrowUp', 'ArrowDown'], LIST_PANELS = ['nav', 'services', 'ship', 'comms', 'role'];
+  let keyRep = null, wheelAcc = 0;
+  /** Whether a list that takes the held keys is up (not CONTROLS waiting for a key to bind). */
+  const listLive = () => (['menu', 'pause', 'optmenu', 'audio', 'options', 'graphics'].includes(flying) && (flying !== 'menu' || !!mm)) || (flying === 'controls' && !!ctlUi && !ctlUi.wait && !ctlUi.confirm) || (!!session && !!panel && LIST_PANELS.includes(panel.kind) && !PAUSED.includes(flying));
+  function keyRepeatStep() {
+    if (!keyRep) return;
+    if (!listLive() || !keys.has(keyRep.k)) { keyRep = null; return; }
+    const t = performance.now();
+    if (t - keyRep.at >= REPEAT_DELAY && t - keyRep.last >= REPEAT_EVERY) { keyRep.last = t; onKey(keyRep.k, keyRep.shift); }
+  }
+  /** The list the wheel moves: its pick and length (the menus and option screens, CONTROLS, a panel's list), or null. */
+  function wheelList() {
+    if (flying === 'menu' && mm) return { sel: mm.sel, n: menuItems(mm).length };
+    if (flying === 'pause') return { sel: pauseSel, n: PAUSE.length };
+    if (flying === 'optmenu' && om) return { sel: om.sel, n: menuItems(om).length };
+    if (flying === 'audio') return { sel: audSel, n: AUDIO_ROWS.length };
+    if (flying === 'options') return { sel: optSel, n: OPTION_ROWS.length };
+    if (flying === 'controls' && ctlUi && !ctlUi.wait && !ctlUi.confirm) return { sel: ctlUi.sel, n: ctlRows(ctlUi).length };
+    if (session && panel && LIST_PANELS.includes(panel.kind) && !PAUSED.includes(flying) && !panel.act) return { sel: null, n: 0 }; // (a panel's list: its own bounds)
+    return null;
+  }
+  /** A turn of the wheel over a list: one row a notch (a trackpad's small ones added up), stopping at the ends. True if it was one. */
+  function wheelStep(e) {
+    const L = wheelList();
+    if (!L) return false;
+    e.preventDefault();
+    const dy = e.deltaMode === 1 ? e.deltaY * 40 : e.deltaMode === 2 ? e.deltaY * 400 : e.deltaY;
+    if (!dy) return true;
+    if (wheelAcc * dy < 0) wheelAcc = 0;
+    wheelAcc += dy;
+    if (Math.abs(wheelAcc) < 50) return true;
+    const d = wheelAcc > 0 ? 1 : -1;
+    wheelAcc = 0;
+    if (L.sel != null && (L.sel + d < 0 || L.sel + d >= L.n)) return true;
+    sound.play('ui', { k: 0.5 });
+    onKey(d > 0 ? 'ArrowDown' : 'ArrowUp');
+    return true;
+  }
   const hostileTo = (f) => f.role === 'pirate' || (f.role === 'patrol' && wantedHere()) || (f.role === 'combatant' && ((session.czSide && f.side !== session.czSide) || f.lastBy === session.ship));
   window.addEventListener('keydown', (e) => {
     if (!flying || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
     if ([' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Backspace'].includes(k)) e.preventDefault();
-    if (e.repeat && !(panel ? ['ArrowUp', 'ArrowDown'] : dockLive() ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : []).includes(k)) return; // (held in a list: it steps again)
+    if (e.repeat && !(panel && !LIST_PANELS.includes(panel.kind) ? ['ArrowUp', 'ArrowDown'] : !panel && dockLive() ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : []).includes(k)) return; // (held in a list: it steps again; the menus' and panels' lists have their own repeat, below)
+    if (!e.repeat && LIST_KEYS.includes(k) && listLive()) keyRep = { k, shift: e.shiftKey, at: performance.now(), last: performance.now() };
     keys.add(k);
     onKey(k, e.shiftKey);
   });
-  window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); });
-  window.addEventListener('blur', () => keys.clear());
+  window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (keyRep && keyRep.k === k) keyRep = null; });
+  window.addEventListener('blur', () => { keys.clear(); keyRep = null; wheelAcc = 0; });
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
     if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; if (!e.buttons) hoverAt(q); }
@@ -5746,6 +5789,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   canvas.addEventListener('wheel', (e) => {
     // the GRAPHICS screen's list, when it doesn't all fit: a row a notch
     if (flying === 'graphics') { e.preventDefault(); if (e.deltaY) graphicsScroll(e.deltaY > 0 ? 1 : -1); return; }
+    if (wheelStep(e)) return; // (the other menus' and option screens' lists, CONTROLS, a panel's list)
     if (flying && panel && panel.kind === 'map') {
       // the system map: in toward the world under the pointer (or the pick), and back out
       e.preventDefault();

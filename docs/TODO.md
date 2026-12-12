@@ -579,3 +579,11 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [x] Hardpoints as Elite has them: weapons fire only deployed (firing deploys them now), and deploying them in
       supercruise drops you out. *(done, untested)*
 - [x] Bolder shield ripples, if they read too faint in play. *(done, untested)*
+- [x] The walking view's caption (what you look at) grows downward in more lines to hold all its text, beside the
+      prompts' box and never under it, at every UI size and FILL SCREEN on or off. *(done, untested)*
+- [x] Every menu and list scrolls with the mouse wheel (the main menu's pages, the option screens, CONTROLS, the pause
+      menu, the nav, contacts, services, ship and role panels), and W/S or Up/Down held keep stepping through it
+      (a step, then again after a short delay, as the D-pad does). *(done, untested)*
+- [x] The menus' selection is the system map's morphing cursor, not a filled bar: corner brackets round the picked
+      item's label and its value, sliding and morphing to the next item for the mouse, keys and pad alike, on the main
+      menu, every option screen, CONTROLS and the pause menu. *(done, untested)*

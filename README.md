@@ -116,7 +116,7 @@ when picked and, chosen, says the page isn't in this build yet (each is asked of
 request, only when its item is first picked). The keys,
 a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
 lit, a click to choose it, with the menus' click) work it as they do the pause screen; on a touch screen, a tap (the
-walk's stick and buttons step aside under it, and under the pause screen). Each page's heading (OPTIONS, SAVE DATA,
+walk's stick and buttons step aside under it, and under the pause screen). The pick is the system map's cursor, not a filled bar: four corner brackets round the picked item's text (its label, and its value where it has one) that slide and morph to the next item as the pick changes, for the mouse, keys and pad alike, on every menu and option screen (`src/ui/selcursor.js`). Every menu and list scrolls with the mouse wheel (a row a notch), and W/S or Up/Down held keep stepping (a step, then again after a short delay, as the D-pad does). Each page's heading (OPTIONS, SAVE DATA,
 DEVELOPER, and AUDIO, VIDEO, GAME and CONTROLS on their screens) is underlined as the HUD underlines a target's name.
 Every option screen (CONTROLS too, now in a frame over the dimmed game, from the main menu and the pause menu alike)
 keeps all its text inside its frame at every UI size, FILL SCREEN on or off, with keyboard or controller prompts
@@ -485,6 +485,7 @@ sooner. They turn to a noise and go to look, find the fallen, and once sure
 of you call it in. Then everyone comes, shooting in bursts whenever they can
 see you. A `?` over a head is someone wondering; `!` is someone who knows;
 the marks round the crosshair show which way they are.
+The caption at the bottom left (the name of what's under the crosshair and what it is) wraps to as many lines as it needs, growing upward from the screen's foot beside the prompts' box and never under it, at every UI size, FILL SCREEN on or off.
 
 Locked doors (a lamp over them, red, green once open to you) take a keycard
 of their level (guards carry them, and there's the locker) or the lock
@@ -2280,6 +2281,7 @@ src/memory/           episodic memory and the log voice — deterministic, in th
   lint.js             anti-cliché rules enforced on every entry
   captions.js         which sentence is being typed right now
 src/ui/captions.js    quiet subtitles while an entry is being written
+src/ui/selcursor.js   the menus' selection cursor: morphing corner brackets round the picked item's text
 src/ui/switcher.js    the auto-hiding camera menu (sectioned; T telemetry, F fullscreen, C menu)
 src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, location, traveler, ship)
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
