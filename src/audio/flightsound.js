@@ -9,12 +9,14 @@
 // audio graph, so mute mutes it.
 import { noiseBuffer, loop, osc, filter, gain } from './synth.js';
 import { gainOf, defaultLevels } from './volume.js';
+import { createMusicBus } from './levels.js';
 
 const TC = 0.08;
 const lerp = (a, b, k) => a + (b - a) * k;
 
 export class FlightAudio {
-  constructor() { this.ctx = null; this.timers = {}; this.mood = null; this.levels = defaultLevels(); }
+  /** opts (the measuring tool's): { musicTable, musicLimiter: false } to play the score without levels.js's gains or limiter. */
+  constructor(opts = {}) { this.ctx = null; this.timers = {}; this.mood = null; this.levels = defaultLevels(); this.opts = opts; }
 
   /**
    * Into the observation window's audio graph (out: its master). Everything goes through one of three channel buses
@@ -46,7 +48,9 @@ export class FlightAudio {
       whine: tones(['sawtooth', 'sine'], [220, 440], 'bandpass', 900, 2),
       beam: tones(['sawtooth', 'square'], [740, 1110], 'bandpass', 1600, 3, this.bus.effects), // (the guns' hum: an effect)
     };
-    this.music = new Score(ctx, this.bus.music);
+    // the score goes through levels.js's bus (each mood's gain, the bass reinforcement, the limiter) into the music channel
+    this.musicBus = createMusicBus(ctx, this.bus.music, 'mood-explore', { table: this.opts.musicTable, limiter: this.opts.musicLimiter !== false });
+    this.music = new Score(ctx, this.musicBus.input, this.musicBus);
     // nobody flying (the walk closed, the cameras back): fall quiet
     this.seen = performance.now();
     setInterval(() => { if (performance.now() - this.seen > 600) { this.set(this.out.gain, 0); this.music.setMood(null); } }, 300);
@@ -214,8 +218,9 @@ const MOODS = {
 
 /** Generative music, scheduled a little ahead on the audio clock, in whatever mood things are in. */
 class Score {
-  constructor(ctx, out) {
+  constructor(ctx, out, levels = null) {
     this.ctx = ctx;
+    this.levels = levels; // levels.js's bus: told which mood's gain to use
     this.bus = gain(ctx, 0);
     this.lp = filter(ctx, 'lowpass', 4000);
     this.bus.connect(this.lp).connect(out);
@@ -232,6 +237,7 @@ class Score {
     setTimeout(() => {
       if (this.mood !== m) return;
       this.step = 0; this.next = c.currentTime + 0.1;
+      if (this.levels) this.levels.setTrack(`mood-${m}`, 0.5);
       this.bus.gain.setTargetAtTime(MOODS[m].vol, c.currentTime, 1.2);
       if (!this.timer) this.timer = setInterval(() => this.schedule(), 200);
     }, 1500);

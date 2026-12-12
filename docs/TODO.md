@@ -14,6 +14,16 @@ open with what's wrong).
       sound, thunder, the scanner ping, the flight layers held steady, the ship's bed and `synth.js`'s recipes. One
       thing at a time per group, Stop all, a master volume, a dark page in the HUD's colors. *(done, untested: 123
       entries; `tests/audiopage.test.mjs` fails if the audio code gains a sound the page doesn't list)*
+- [x] **Music levels, small speakers and four improved tracks** (the player: "in headphones they vary in volume; on
+      speakers you can't hear some of them, or the details"): every track measured offline in Chromium
+      (`tools/measure-audio.mjs`, K-weighted loudness: 29 LU apart), one table of gains to -17 LUFS-eq
+      (`src/audio/levels.js`; now within 1 LU of each other, final peaks under -0.5 dBFS) with a glue compressor, a
+      limiter and a bass reinforcement (harmonics of the bass line above 150 Hz) on the bus every track plays through,
+      on the audio page and in the game's score; improved explore, Unbounded, Last Stand and Ore Run as separate
+      "(improved)" entries beside the originals (`src/audio/improved/`). *(done, untested: by ear; measured by
+      `tests/levels.test.mjs` against `data/audio-levels-measured.json`)*
+  - [ ] Hear the four improved versions against the originals and say which should replace them (the originals stay the
+        default until then), and whether the levels and the small-speaker bass sound right on a laptop speaker.
 - [x] **Delivered scores on the audio test page**: every folder in `proposals/scores/` (`score.js`, `score.json`,
       `README.md`) is listed under "Delivered scores" with its name and use, play/stop and a slider per declared input,
       from `dev/scores.json` (`node tools/scores-index.mjs` writes it; `tests/scores-index.test.mjs` fails while it is

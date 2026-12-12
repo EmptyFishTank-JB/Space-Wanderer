@@ -2360,6 +2360,8 @@ src/audio/            procedural Web Audio — no samples
   *-score.js          Codex's ten procedural scores (cosmic, planet, horizon, mining, mining-heavy, mining-rings, giant,
                       combat, last-stand, far-shore): each a class (ctx, out) with setActive() and dispose(); none wired into
                       the game yet (see proposals/audio-score-handoff.md), all playable on dev/audio.html
+  levels.js           the music's level table (one gain and bass amount per track, to one target loudness) and the bus every track plays through (bass reinforcement, glue compressor, limiter)
+  improved/           improved versions of four tracks (explore, Unbounded, Last Stand, Ore Run), beside the untouched originals, on the audio test page only; kit.js is their shared voices
   sirens-arrangement.js  Cosmic Sirens as data (sections, parts, levels) and all the logic that reads and edits it: pure, tested
   sirens-score.js     Cosmic Sirens played: the arrangement scheduled on the audio clock a good way ahead, a seamless loop
 src/memory/           episodic memory and the log voice — deterministic, in the sim
@@ -2438,6 +2440,7 @@ src/dev/audiotest.js  the audio test page (dev/audio.html): play/stop for each e
                       volume, Cosmic Sirens' panel and the original recording's file input
 dev/audio.html        the audio test page
 dev/scores.json       the scores delivered in proposals/scores/, as tools/scores-index.mjs lists them (the audio test page reads it)
+tools/measure-audio.mjs renders every music track offline in Chromium (Playwright) and measures it with tools/loudness.mjs (K-weighted loudness, peak, band shares); data/audio-levels-measured.json keeps the results
 tools/scores-index.mjs writes dev/scores.json from proposals/scores/<id>/ (score.json read, the three files checked); --check only compares
 src/main.js           browser entry
 tools/run.mjs         terminal runner
@@ -2621,9 +2624,79 @@ every `FlightAudio.play` sound (guns and hits, explosions, thunder, the drive an
 the fauna's calls), the flight layers held steady (engines, supercruise, hyperspace, scooping, gliding, the beam),
 the ship's bed (every continuous layer of `engine.js`) and `synth.js`'s one-shot recipes. Each entry has a play/stop
 button and a line on where the game uses it, or "Not in the game yet: meant for ...". One thing plays at a time in
-each group; Stop all (or Escape) stops everything; the master volume is the page's own (kept in this browser).
+each group; Stop all (or Escape) stops everything; the master volume is the page's own (kept in this browser). Every
+music track plays through `src/audio/levels.js` (see below), so the level meter in the header reads about the same on
+all of them, and the four tracks with an improved version have a second entry labeled "(improved)" under the original.
 `tests/audiopage.test.mjs` checks the page lists every sound the audio code has, so a new sound that is not on it
 fails the tests.
+
+#### Music levels and small speakers
+
+The tracks were written one at a time and did not match: measured offline (each rendered for 90 s, 195 s for
+Cosmic Sirens, through an `OfflineAudioContext` in Chromium with the schedulers on a virtual clock;
+`tools/measure-audio.mjs`, `tools/loudness.mjs`: ITU-R BS.1770 K-weighted loudness with gating, written "LUFS-eq"
+since nothing is a file) they ranged from -23.9 to -52.6, 29 LU apart (Ore Run's peaks were at -29 dBFS), which is
+what "in headphones they vary in volume, on speakers some can't be heard" was. `src/audio/levels.js` is the fix, one
+table: a gain per track, to a **target of -17 LUFS-eq** (the middle of -16 to -18: music sits under the effects the
+player must hear, so it is quieter than streaming music, but not below about -20, where a laptop speaker, which reads
+5 to 10 LU less, loses it under the fan). Everything that plays music goes through `createMusicBus()`: the gain, a
+reinforcement of the bass, a glue compressor (3:1 from -26 dB, so the sharp hits of the peaky tracks, 20 dB over their
+average, are not 6 dB past full scale once the track is at -17), a limiter (-3 dB threshold, 20:1, 4 ms attack) and a
+soft ceiling at 0.97 (nothing clips; the final peaks are all under -0.5 dBFS). The audio page puts every track
+(the game's score, Codex's, Cosmic Sirens, the delivered ones, the improved ones) through it; the game's score
+(`FlightAudio`, `flightsound.js`) does too, switching the bus to the mood's gain as the mood changes, ahead of the
+MUSIC volume channel. The gains are measured, not guessed: `node tools/measure-audio.mjs --mode final --calibrate`
+renders each track through the bus and rewrites the table by the error against the target (repeat until it settles).
+
+**Small speakers.** A laptop speaker gives nothing under ~150 Hz, and several tracks live there (Last Stand had 97% of
+its energy under 100 Hz, Far Shore (delivered) 93%, Far Horizon 86%). The bus takes the band under 120 Hz, saturates it
+(an asymmetric tanh), keeps only what lands above 150 Hz (the 2nd to 5th harmonics of the bass line) and mixes it in
+by the track's `bass` amount, so the bass is heard as its harmonics, the way psychoacoustic bass enhancers do. The
+table's `bass` amount is set by the same calibration by measurement: the loudness after a 150 Hz high-pass (what a
+laptop plays) must be within 8 LU of the full loudness (it was up to 15.4 LU down), and after a 60 Hz high-pass
+within 5 LU; `tests/levels.test.mjs` checks both on the committed measurements.
+
+| track | raw LUFS | now | peak raw / now (dBFS) | LU lost >60 Hz raw / now | LU lost >150 Hz raw / now | <100 Hz | 100-300 Hz |
+|---|---|---|---|---|---|---|---|
+| explore (game) | -30.1 | -17.0 | -18.5 / -6.0 | 1.9 / 0.6 | 6.6 / 1.7 | 77% | 16% |
+| combat (game) | -30.6 | -17.0 | -18.0 / -0.5 | 2.2 / 2.5 | 8.5 / 5.5 | 82% | 17% |
+| station (game) | -30.3 | -17.0 | -18.8 / -6.2 | 1.9 / 0.6 | 7.6 / 3.3 | 78% | 20% |
+| Unbounded | -39.9 | -17.3 | -26.0 / -6.1 | 0.6 / 0.6 | 0.9 / 0.9 | 39% | 0% |
+| Nightward | -39.6 | -16.4 | -26.5 / -5.3 | 0.7 / 0.7 | 2.3 / 2.3 | 44% | 22% |
+| Far Horizon | -38.1 | -16.9 | -24.3 / -5.4 | 3.7 / 4.1 | 4.7 / 4.9 | 86% | 6% |
+| Ore Run | -52.6 | -17.0 | -29.0 / -0.5 | 1.9 / 1.3 | 6.3 / 4.0 | 73% | 20% |
+| Ore Run: Heavy Shift | -44.9 | -16.9 | -25.2 / -0.5 | 1.1 / 1.1 | 9.8 / 6.7 | 68% | 31% |
+| Ring Harvest | -47.5 | -17.2 | -27.0 / -1.3 | 1.9 / 1.2 | 10.5 / 5.5 | 85% | 13% |
+| Crush Depth | -27.5 | -17.0 | -12.4 / -5.0 | 2.4 / 2.2 | 4.3 / 4.1 | 81% | 10% |
+| Contact | -49.1 | -17.0 | -25.9 / -0.5 | 1.7 / 1.0 | 5.0 / 3.0 | 74% | 18% |
+| Last Stand | -33.3 | -17.0 | -18.9 / -3.5 | 3.3 / 2.6 | 15.4 / 7.1 | 97% | 2% |
+| Far Shore (first) | -46.5 | -16.8 | -32.3 / -5.5 | 0.4 / 0.4 | 2.3 / 2.4 | 33% | 41% |
+| Cosmic Sirens | -23.9 | -17.4 | -9.8 / -4.6 | 5.9 / 2.5 | 7.5 / 5.6 | 95% | 1% |
+| Far Shore (delivered) | -38.7 | -16.9 | -23.8 / -4.5 | 4.7 / 4.3 | 6.5 / 6.4 | 93% | 3% |
+| Between Departures (delivered) | -33.9 | -17.1 | -21.9 / -7.1 | 0.6 / 0.6 | 1.7 / 1.7 | 29% | 32% |
+
+The spread went from 28.7 LU to 1.0. What the gains do not change is the music itself: a few tracks wander in loudness
+inside themselves (Unbounded's 3-second loudness spans 15 LU between a swell and the gap after it, Nightward 11, Ring
+Harvest 9), which a single gain cannot fix; the improved Unbounded is the answer for that one.
+
+**Improved versions** (`src/audio/improved/`, entries labeled "(improved)" right after the original on the audio
+page; the originals are untouched and remain the default, and nothing in the game plays the improved ones until the
+player has heard them and chosen): the game's explore score, Unbounded, Last Stand and Ore Run, the four that measured
+or sounded weakest.
+* **Explore (improved)**: a chord progression that walks (a table of what may follow what) instead of four chords on a
+  loop; the sparse arpeggio became a melody in the 400 to 1600 Hz range that returns transposed, inverted, shortened or
+  not at all, with an echo; the root note carries its octave; an arc 61 s and 97 s long (two slow sines) sets the
+  density and brightness, and the pads overlap so the loudness is steady (3-second swing 3.2 LU, was 7.0).
+* **Unbounded (improved)**: a drone that never stops (55 Hz with its octave and twelfth) gliding to each root, swells on
+  three clocks that overlap, a chord path that never repeats its last three roots, a slow mid-range melody (220 to
+  520 Hz), bells with a long echo, a noise breath once a minute; the 3-second swing fell from 15.3 LU to 3.4.
+* **Last Stand (improved)**: basses at D2 with their octave instead of 37 Hz, timpani with a beater click and a head tone
+  at twice the pitch, ostinato strings an octave up with a bowed attack, brass that open as they swell, a hush instead
+  of a gap, the voices spread over the stereo field, and sixteen-bar laps that differ (four progressions, a motif that
+  reverses, snare rolls, bigger finales for four laps, then a march again): 53% of the energy under 100 Hz, was 97%.
+* **Ore Run (improved)**: the bass an octave up (it was a 27 to 50 Hz saw) with a filter that opens on each note, a kick
+  with a click and an octave-up copy, the lead an octave higher, a 24-bar form (grooves A, B, a breakdown, a build, a
+  heavier chorus), the bass and lead drawn again each two bars from three variants, a minor stab and the tritone wail.
 
 #### Cosmic Sirens
 

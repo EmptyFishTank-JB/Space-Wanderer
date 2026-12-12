@@ -1,0 +1,406 @@
+{
+ "raw": {
+  "mood-explore": {
+   "lufs": -30.108,
+   "lufs60": -31.973,
+   "lufs150": -36.659,
+   "peakDb": -18.457,
+   "below100": 0.771,
+   "mid100_300": 0.157,
+   "above300": 0.072,
+   "swing": 1.39
+  },
+  "mood-combat": {
+   "lufs": -30.601,
+   "lufs60": -32.817,
+   "lufs150": -39.148,
+   "peakDb": -17.995,
+   "below100": 0.822,
+   "mid100_300": 0.165,
+   "above300": 0.012,
+   "swing": 0.498
+  },
+  "mood-station": {
+   "lufs": -30.322,
+   "lufs60": -32.268,
+   "lufs150": -37.902,
+   "peakDb": -18.774,
+   "below100": 0.78,
+   "mid100_300": 0.197,
+   "above300": 0.024,
+   "swing": 0.52
+  },
+  "score-cosmic": {
+   "lufs": -39.899,
+   "lufs60": -40.513,
+   "lufs150": -40.829,
+   "peakDb": -25.952,
+   "below100": 0.388,
+   "mid100_300": 0,
+   "above300": 0.612,
+   "swing": 18.687
+  },
+  "score-planet": {
+   "lufs": -39.614,
+   "lufs60": -40.342,
+   "lufs150": -41.942,
+   "peakDb": -26.527,
+   "below100": 0.439,
+   "mid100_300": 0.22,
+   "above300": 0.341,
+   "swing": 16.197
+  },
+  "score-horizon": {
+   "lufs": -38.066,
+   "lufs60": -41.806,
+   "lufs150": -42.717,
+   "peakDb": -24.306,
+   "below100": 0.864,
+   "mid100_300": 0.057,
+   "above300": 0.079,
+   "swing": 3.974
+  },
+  "score-mining": {
+   "lufs": -52.6,
+   "lufs60": -54.5,
+   "lufs150": -58.864,
+   "peakDb": -29.008,
+   "below100": 0.73,
+   "mid100_300": 0.196,
+   "above300": 0.075,
+   "swing": 2.614
+  },
+  "score-mining-heavy": {
+   "lufs": -44.947,
+   "lufs60": -46.039,
+   "lufs150": -54.767,
+   "peakDb": -25.18,
+   "below100": 0.675,
+   "mid100_300": 0.306,
+   "above300": 0.019,
+   "swing": 4.838
+  },
+  "score-mining-rings": {
+   "lufs": -47.549,
+   "lufs60": -49.429,
+   "lufs150": -58.074,
+   "peakDb": -27.042,
+   "below100": 0.852,
+   "mid100_300": 0.131,
+   "above300": 0.017,
+   "swing": 12.246
+  },
+  "score-giant": {
+   "lufs": -27.534,
+   "lufs60": -29.959,
+   "lufs150": -31.806,
+   "peakDb": -12.39,
+   "below100": 0.808,
+   "mid100_300": 0.104,
+   "above300": 0.088,
+   "swing": 3.965
+  },
+  "score-combat": {
+   "lufs": -49.111,
+   "lufs60": -50.779,
+   "lufs150": -54.133,
+   "peakDb": -25.909,
+   "below100": 0.738,
+   "mid100_300": 0.18,
+   "above300": 0.081,
+   "swing": 3.271
+  },
+  "score-last-stand": {
+   "lufs": -33.302,
+   "lufs60": -36.556,
+   "lufs150": -48.656,
+   "peakDb": -18.865,
+   "below100": 0.974,
+   "mid100_300": 0.019,
+   "above300": 0.007,
+   "swing": 5.565
+  },
+  "score-far-shore": {
+   "lufs": -46.477,
+   "lufs60": -46.912,
+   "lufs150": -48.733,
+   "peakDb": -32.333,
+   "below100": 0.33,
+   "mid100_300": 0.412,
+   "above300": 0.258,
+   "swing": 5.538
+  },
+  "sirens": {
+   "lufs": -23.908,
+   "lufs60": -29.813,
+   "lufs150": -31.413,
+   "peakDb": -9.805,
+   "below100": 0.951,
+   "mid100_300": 0.008,
+   "above300": 0.042,
+   "swing": 8.52
+  },
+  "delivered-far-shore": {
+   "lufs": -38.67,
+   "lufs60": -43.373,
+   "lufs150": -45.17,
+   "peakDb": -23.787,
+   "below100": 0.927,
+   "mid100_300": 0.031,
+   "above300": 0.042,
+   "swing": 3.546
+  },
+  "delivered-station-concourse": {
+   "lufs": -33.942,
+   "lufs60": -34.509,
+   "lufs150": -35.625,
+   "peakDb": -21.859,
+   "below100": 0.29,
+   "mid100_300": 0.315,
+   "above300": 0.395,
+   "swing": 4.014
+  },
+  "improved-mood-explore": {
+   "lufs": -42.179,
+   "lufs60": -42.968,
+   "lufs150": -44.893,
+   "peakDb": -29.796,
+   "below100": 0.468,
+   "mid100_300": 0.197,
+   "above300": 0.335,
+   "swing": 5.28
+  },
+  "improved-score-mining": {
+   "lufs": -46.567,
+   "lufs60": -47.388,
+   "lufs150": -53.19,
+   "peakDb": -23.439,
+   "below100": 0.485,
+   "mid100_300": 0.458,
+   "above300": 0.057,
+   "swing": 4.054
+  },
+  "improved-score-cosmic": {
+   "lufs": -35.058,
+   "lufs60": -36.622,
+   "lufs150": -40.8,
+   "peakDb": -23.888,
+   "below100": 0.657,
+   "mid100_300": 0.242,
+   "above300": 0.101,
+   "swing": 5.144
+  },
+  "improved-score-last-stand": {
+   "lufs": -32.704,
+   "lufs60": -33.777,
+   "lufs150": -40.384,
+   "peakDb": -17.322,
+   "below100": 0.529,
+   "mid100_300": 0.454,
+   "above300": 0.017,
+   "swing": 9.513
+  }
+ },
+ "final": {
+  "mood-combat": {
+   "lufs": -17.005,
+   "lufs60": -19.495,
+   "lufs150": -22.51,
+   "peakDb": -0.505,
+   "below100": 0.731,
+   "mid100_300": 0.2,
+   "above300": 0.069,
+   "swing": 1.22
+  },
+  "mood-explore": {
+   "lufs": -17.041,
+   "lufs60": -17.627,
+   "lufs150": -18.709,
+   "peakDb": -6.038,
+   "below100": 0.381,
+   "mid100_300": 0.083,
+   "above300": 0.537,
+   "swing": 7.02
+  },
+  "mood-station": {
+   "lufs": -17.031,
+   "lufs60": -17.659,
+   "lufs150": -20.329,
+   "peakDb": -6.205,
+   "below100": 0.334,
+   "mid100_300": 0.497,
+   "above300": 0.169,
+   "swing": 1.184
+  },
+  "score-cosmic": {
+   "lufs": -17.324,
+   "lufs60": -17.912,
+   "lufs150": -18.215,
+   "peakDb": -6.069,
+   "below100": 0.361,
+   "mid100_300": 0,
+   "above300": 0.639,
+   "swing": 15.282
+  },
+  "score-mining": {
+   "lufs": -16.987,
+   "lufs60": -18.268,
+   "lufs150": -20.993,
+   "peakDb": -0.533,
+   "below100": 0.595,
+   "mid100_300": 0.269,
+   "above300": 0.137,
+   "swing": 3.143
+  },
+  "score-planet": {
+   "lufs": -16.427,
+   "lufs60": -17.165,
+   "lufs150": -18.709,
+   "peakDb": -5.348,
+   "below100": 0.457,
+   "mid100_300": 0.213,
+   "above300": 0.33,
+   "swing": 11.259
+  },
+  "score-horizon": {
+   "lufs": -16.931,
+   "lufs60": -21.073,
+   "lufs150": -21.862,
+   "peakDb": -5.42,
+   "below100": 0.871,
+   "mid100_300": 0.052,
+   "above300": 0.077,
+   "swing": 2.207
+  },
+  "score-mining-heavy": {
+   "lufs": -16.889,
+   "lufs60": -17.994,
+   "lufs150": -23.59,
+   "peakDb": -0.533,
+   "below100": 0.535,
+   "mid100_300": 0.409,
+   "above300": 0.055,
+   "swing": 5.599
+  },
+  "score-combat": {
+   "lufs": -17.012,
+   "lufs60": -18.047,
+   "lufs150": -20.048,
+   "peakDb": -0.533,
+   "below100": 0.579,
+   "mid100_300": 0.29,
+   "above300": 0.131,
+   "swing": 1.039
+  },
+  "score-mining-rings": {
+   "lufs": -17.158,
+   "lufs60": -18.346,
+   "lufs150": -22.612,
+   "peakDb": -1.319,
+   "below100": 0.568,
+   "mid100_300": 0.386,
+   "above300": 0.046,
+   "swing": 9.378
+  },
+  "score-giant": {
+   "lufs": -17.001,
+   "lufs60": -19.214,
+   "lufs150": -21.056,
+   "peakDb": -5.014,
+   "below100": 0.779,
+   "mid100_300": 0.123,
+   "above300": 0.099,
+   "swing": 1.022
+  },
+  "score-last-stand": {
+   "lufs": -16.969,
+   "lufs60": -19.554,
+   "lufs150": -24.055,
+   "peakDb": -3.5,
+   "below100": 0.761,
+   "mid100_300": 0.228,
+   "above300": 0.011,
+   "swing": 8.241
+  },
+  "score-far-shore": {
+   "lufs": -16.821,
+   "lufs60": -17.253,
+   "lufs150": -19.217,
+   "peakDb": -5.474,
+   "below100": 0.312,
+   "mid100_300": 0.445,
+   "above300": 0.243,
+   "swing": 3.69
+  },
+  "sirens": {
+   "lufs": -17.364,
+   "lufs60": -19.893,
+   "lufs150": -22.916,
+   "peakDb": -4.554,
+   "below100": 0.749,
+   "mid100_300": 0.218,
+   "above300": 0.033,
+   "swing": 4.559
+  },
+  "delivered-far-shore": {
+   "lufs": -16.879,
+   "lufs60": -21.228,
+   "lufs150": -23.271,
+   "peakDb": -4.488,
+   "below100": 0.91,
+   "mid100_300": 0.047,
+   "above300": 0.043,
+   "swing": 2.49
+  },
+  "delivered-station-concourse": {
+   "lufs": -17.141,
+   "lufs60": -17.711,
+   "lufs150": -18.856,
+   "peakDb": -7.139,
+   "below100": 0.29,
+   "mid100_300": 0.332,
+   "above300": 0.378,
+   "swing": 2.414
+  },
+  "improved-mood-explore": {
+   "lufs": -16.736,
+   "lufs60": -17.519,
+   "lufs150": -19.357,
+   "peakDb": -6.287,
+   "below100": 0.457,
+   "mid100_300": 0.194,
+   "above300": 0.349,
+   "swing": 3.199
+  },
+  "improved-score-mining": {
+   "lufs": -16.879,
+   "lufs60": -18.2,
+   "lufs150": -21.422,
+   "peakDb": -0.533,
+   "below100": 0.626,
+   "mid100_300": 0.25,
+   "above300": 0.124,
+   "swing": 3.038
+  },
+  "improved-score-cosmic": {
+   "lufs": -16.885,
+   "lufs60": -18.392,
+   "lufs150": -22.625,
+   "peakDb": -7.437,
+   "below100": 0.621,
+   "mid100_300": 0.275,
+   "above300": 0.105,
+   "swing": 3.429
+  },
+  "improved-score-last-stand": {
+   "lufs": -16.785,
+   "lufs60": -18.326,
+   "lufs150": -24.446,
+   "peakDb": -3.505,
+   "below100": 0.551,
+   "mid100_300": 0.423,
+   "above300": 0.026,
+   "swing": 6.686
+  }
+ }
+}

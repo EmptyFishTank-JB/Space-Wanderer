@@ -9,8 +9,10 @@
 //   `dur`  about how long a one-shot lasts (s), so its button can pop back up
 // Music is one group (one track at a time); each group of sounds also plays one thing at a time.
 
+import { IMPROVED } from '../audio/improved/index.js';
+
 export const GROUPS = [
-  { id: 'music', kind: 'music', title: 'Music', note: 'The game\'s own score (three moods), Codex\'s ten scores (none wired in yet) and Cosmic Sirens, rebuilt from a recording. One at a time. In the game the mood follows what is going on: flying and walking about use "explore", a hostile ship or a site\'s alarm "combat", being docked or landed at a port "station"; on a job inside a site it is silent until the alarm goes.' },
+  { id: 'music', kind: 'music', title: 'Music', note: 'The game\'s own score (three moods), Codex\'s ten scores (none wired in yet) and Cosmic Sirens, rebuilt from a recording. One at a time. Every track plays at the same loudness through src/audio/levels.js (a gain each, a little reinforcement of the bass for small speakers, a limiter). Four have an entry labeled "(improved)" under the original: hear it, then choose; the originals stay the default. In the game the mood follows what is going on: flying and walking about use "explore", a hostile ship or a site\'s alarm "combat", being docked or landed at a port "station"; on a job inside a site it is silent until the alarm goes.' },
   { id: 'guns', kind: 'sound', title: 'Guns and hits', note: 'Ship weapons, as flightsound.js plays them (FlightAudio.play).' },
   { id: 'blasts', kind: 'sound', title: 'Explosions and thunder', note: 'The big bangs, and the weather over a giant\'s clouds.' },
   { id: 'drive', kind: 'sound', title: 'Drive, docking and scooping', note: 'Changes of the ship\'s mode, and what the ship does with the world.' },
@@ -175,6 +177,20 @@ export const ENTRIES = [
   { id: 'rowStroke', group: 'foley', title: 'rowStroke', use: 'The traveler exercising on the rowing machine (observation window only).', how: sfx('rowStroke'), dur: 0.9 },
   { id: 'podHiss', group: 'foley', title: 'podHiss: the sleep pod', use: 'The torpor pod sealing (observation window only).', how: sfx('podHiss'), dur: 4.5 },
 ];
+
+// ───────────── improved versions: a separate entry right after its original, labeled "(improved)" ─────────────
+// The originals stay untouched and are the default; these are for hearing first (src/audio/improved/, src/audio/levels.js).
+const IMPROVED_TEXT = {
+  'improved-mood-explore': { title: 'The game\'s score: explore (improved)', use: 'Not in the game yet: the same mood as the explore score above (Lydian, 62 BPM, flying anywhere), with a walking chord progression, a melody that comes back transposed or inverted in the range of small speakers, a bass note with its octave, and an arc a minute or two long that thins and swells it. explore-v2.js.' },
+  'improved-score-cosmic': { title: 'Unbounded (improved)', use: 'Not in the game yet: the same use as Unbounded (open-space exploration), with a drone that never stops, swells on three clocks that overlap so the level stays even, a slow mid-range melody, bells with an echo, and a chord path that does not come back round. cosmic-v2.js.' },
+  'improved-score-last-stand': { title: 'Last Stand (improved)', use: 'Not in the game yet: the same use as Last Stand (the biggest fights), with the basses and timpani moved up where a laptop speaker can play them (a beater click and a head tone), brass that open as they swell, a hush instead of a gap, and sixteen-bar laps that differ and build for four laps. last-stand-v2.js.' },
+  'improved-score-mining': { title: 'Ore Run (improved)', use: 'Not in the game yet: the same use as Ore Run (asteroid mining), with the bass an octave up and a filter that opens on each note, a kick with a click, a 24-bar form (grooves, a breakdown, a build, a heavier chorus) and bar-by-bar variants of the bass and lead. mining-v2.js.' },
+};
+for (const im of IMPROVED) {
+  const at = ENTRIES.findIndex((e) => e.id === im.of);
+  if (at < 0) throw new Error(`no entry ${im.of} to put ${im.id} after`);
+  ENTRIES.splice(at + 1, 0, { id: im.id, group: 'music', ...IMPROVED_TEXT[im.id], how: { type: 'improved', module: im.module, cls: im.cls } });
+}
 
 export const entriesOf = (group) => ENTRIES.filter((e) => e.group === group);
 export const entryById = (id) => ENTRIES.find((e) => e.id === id) || null;
