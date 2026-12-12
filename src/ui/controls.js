@@ -614,7 +614,7 @@ const keyPage = (place) => place !== 'map' && place !== 'menu'; // the menus' an
 function rows(ui) {
   const place = PLACES[ui.place][0];
   return [{ kind: 'invert' }, ...ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'button', a })), ...AXES.filter((a) => a.place === place).map((a) => ({ kind: 'axis', a })),
-    ...KEY_ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'key', a })), { kind: 'reset' }];
+    ...KEY_ACTIONS.filter((a) => a.place === place).map((a) => ({ kind: 'key', a })), { kind: 'reset' }, { kind: 'back' }];
 }
 /** The columns a row has: a button's four (two on the menus' pages), a stick's one, a keyboard function's two keys. */
 const colsOf = (r, place) => (r.kind === 'button' ? (keyPage(place) ? [0, 1, 2, 3] : [0, 1]) : r.kind === 'key' ? [2, 3] : [0]);
@@ -636,13 +636,13 @@ export function drawControls(ctx, ui, now) {
   list.slice(ui.top, ui.top + vis).forEach((r, k) => {
     const i = ui.top + k, y = 24 + k * 9, on = i === ui.sel;
     if (on) rect(ctx, [36, 70, 58], 4, y - 2, W - 8, 9, 0.9);
-    ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W - 8, h: 9 });
-    if (r.kind !== 'invert' && r.kind !== 'reset') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W - 6 - COLX[c] : COLW, h: 9 });
-    const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.a.label.toUpperCase();
-    const wide = r.kind === 'invert' || r.kind === 'reset';
+    ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W - 8, h: 9, back: r.kind === 'back' });
+    if (r.kind !== 'invert' && r.kind !== 'reset' && r.kind !== 'back') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W - 6 - COLX[c] : COLW, h: 9 });
+    const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.kind === 'back' ? 'BACK' : r.a.label.toUpperCase();
+    const wide = r.kind === 'invert' || r.kind === 'reset' || r.kind === 'back';
     text(ctx, label.slice(0, wide ? 60 : 29), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
     if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
-    if (r.kind === 'reset') return;
+    if (r.kind === 'reset' || r.kind === 'back') return;
     for (const c of colsOf(r, place)) {
       const waiting = ui.wait && ui.wait.id === r.a.id && ui.wait.slot === c;
       let v;
@@ -735,6 +735,7 @@ export function controlsInput(ui, now, key = null, shift = false) {
   else if ((nav === 'Delete' || nav === 'Backspace') && r.a) { if (r.kind === 'axis') setAxis(r.a.id, 'NONE'); else setSlot(r.a.id, col, null); }
   else if (nav === 'x' && r.kind === 'axis') { controls.inv[r.a.id] = !controls.inv[r.a.id]; saveControls(); }
   else if (nav === 'Enter' || nav === ' ') {
+    if (r.kind === 'back') return 'close';
     if (r.kind === 'invert') { if (onFoot(ui)) controls.invertWalk = !controls.invertWalk; else controls.invertFly = !controls.invertFly; saveControls(); }
     else if (r.kind === 'reset') { for (const a of [...ACTIONS, ...AXES, ...KEY_ACTIONS]) if (a.place === place) resetControls(a.id); }
     else ui.wait = { id: r.a.id, kind: r.kind === 'axis' ? 'axis' : 'button', slot: col, at: now, calm: false, order: [], shift: false };

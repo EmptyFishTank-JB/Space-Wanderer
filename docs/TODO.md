@@ -14,6 +14,12 @@ open with what's wrong).
       sound, thunder, the scanner ping, the flight layers held steady, the ship's bed and `synth.js`'s recipes. One
       thing at a time per group, Stop all, a master volume, a dark page in the HUD's colors. *(done, untested: 123
       entries; `tests/audiopage.test.mjs` fails if the audio code gains a sound the page doesn't list)*
+- [x] **Delivered scores on the audio test page**: every folder in `proposals/scores/` (`score.js`, `score.json`,
+      `README.md`) is listed under "Delivered scores" with its name and use, play/stop and a slider per declared input,
+      from `dev/scores.json` (`node tools/scores-index.mjs` writes it; `tests/scores-index.test.mjs` fails while it is
+      stale). The first is the newer Far Shore (`proposals/scores/far-shore/`; the older one on the page is labeled
+      "the first"). *(not yet heard by a person)*
+- [x] **A Back row on the Controls screen** (pad, mouse and keyboard, as on the other option screens).
 - [x] **Cosmic Sirens, rebuilt as code** (`src/audio/sirens-score.js`, the arrangement in
       `src/audio/sirens-arrangement.js`): the player's 3 min 15 s recording, section by section (fifteen sections with
       their times from it), as parts that can be switched off, turned up or down, removed or reordered, with a

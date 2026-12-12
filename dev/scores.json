@@ -1,0 +1,14 @@
+[
+  {
+    "id": "far-shore",
+    "name": "Far Shore",
+    "use": "Quiet cosmic exploration and long-distance free flight; not combat or mission-critical play.",
+    "mood": "Sorrowful, immense, suspended, and gradually releasing.",
+    "bpm": 60,
+    "key": "D minor with open fifths, added ninths, and unresolved suspensions",
+    "loops": true,
+    "inputs": [],
+    "module": "proposals/scores/far-shore/score.js",
+    "readme": "proposals/scores/far-shore/README.md"
+  }
+]
