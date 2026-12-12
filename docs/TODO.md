@@ -590,6 +590,7 @@ Their buttons are on the Controls screen already where noted; pressing them says
 - [x] Every menu and list scrolls with the mouse wheel (the main menu's pages, the option screens, CONTROLS, the pause
       menu, the nav, contacts, services, ship and role panels), and W/S or Up/Down held keep stepping through it
       (a step, then again after a short delay, as the D-pad does). *(done, untested)*
-- [x] The menus' selection is the system map's morphing cursor, not a filled bar: corner brackets round the picked
-      item's label and its value, sliding and morphing to the next item for the mouse, keys and pad alike, on the main
-      menu, every option screen, CONTROLS and the pause menu. *(done, untested)*
+- [x] The menus keep the filled green selection bar. The mouse pointer there is the system map's morphing cursor in
+      place of the arrow: a round sight that follows the mouse and, over an item, morphs into corner brackets round its
+      label and value, back to the ring between items; hidden with the keys or a pad, back when the mouse moves, on
+      the main menu, every option screen, CONTROLS and the pause menu. *(done, untested)*

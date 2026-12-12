@@ -1,5 +1,6 @@
 // The game's own mouse cursors, in its pixel style: a pointer for the menus
 // and the maps (green, outlined dark), and a crosshair for looking about.
+// (in the menus and option screens, body.menuptr, the pointer is the menus' own morphing cursor, src/ui/ptrcursor.js: none here.)
 // Drawn once into small images and set on the game's canvas by CSS; the menus
 // show the pointer whenever they're open (body.menu), even while the cursor
 // would otherwise hide.
@@ -54,6 +55,7 @@ export function installCursors() {
   const st = document.createElement('style');
   st.textContent = `#feed { cursor: url(${arrow}) 0 0, default; }
 body.walking #feed { cursor: url(${cross}) ${cx} ${cy}, crosshair; }
-body.menu #feed, body.menu.passive #feed, body.menu.walking #feed { cursor: url(${arrow}) 0 0, default !important; }`;
+body.menu #feed, body.menu.passive #feed, body.menu.walking #feed { cursor: url(${arrow}) 0 0, default !important; }
+html body.menuptr #feed { cursor: none !important; }`;
   document.head.appendChild(st);
 }

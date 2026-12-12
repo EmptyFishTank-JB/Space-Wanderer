@@ -30,6 +30,7 @@ import { systemProfile, regionsNear, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
 import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI, CHART_ZLO, CHART_ZHI, zoomNotch, panAbout } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
+import { mouse as ptrMouse } from './ptrcursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, POP_STEPS } from '../space/mapfilter.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
 import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, pickAt } from '../flight/galview.js';
@@ -5008,6 +5009,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** A controller's buttons, as the keys they stand for (see gamepad.js for the layout). */
   function padButtons() {
     if (!flying || !pad.connected || (!session && !mm)) return;
+    if (pad.pressed.size || (pad.repeat && pad.repeat.size) || pad.nav()) ptrMouse.active = false; // (a pad button or the stick: the pointer hides)
     if (flying === 'menu') {
       // the main menu, as the pause screen: the D-pad or the stick (held, again and again), A (or Start) to choose, B back
       const n = pad.nav();
@@ -5125,6 +5127,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     document.body.classList.toggle('flying', MINE.includes(flying));
     const m = menuOpen();
     document.body.classList.toggle('menu', m);
+    document.body.classList.toggle('menuptr', PAUSED.includes(flying)); // (the menus and option screens: their own morphing pointer, not the arrow)
     // the game held still under the main menu, the pause screen or a screen off them: the walk's touch controls out of
     // the way of the menu's own taps (walk.js, body.paused)
     document.body.classList.toggle('paused', PAUSED.includes(flying));
@@ -5625,6 +5628,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   window.addEventListener('keydown', (e) => {
     if (!flying || e.ctrlKey || e.altKey || e.metaKey) return;
     const k = e.key.length === 1 ? e.key.toLowerCase() : e.key;
+    ptrMouse.active = false; // (the keys are the way in now: the pointer hides, the green bar shows the pick; the mouse moving brings it back)
     if ([' ', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Enter', 'Backspace'].includes(k)) e.preventDefault();
     if (e.repeat && !(panel && !LIST_PANELS.includes(panel.kind) ? ['ArrowUp', 'ArrowDown'] : !panel && dockLive() ? ['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'] : []).includes(k)) return; // (held in a list: it steps again; the menus' and panels' lists have their own repeat, below)
     if (!e.repeat && LIST_KEYS.includes(k) && listLive()) keyRep = { k, shift: e.shiftKey, at: performance.now(), last: performance.now() };
@@ -5635,7 +5639,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   window.addEventListener('blur', () => { keys.clear(); keyRep = null; wheelAcc = 0; });
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
-    if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; if (!e.buttons) hoverAt(q); }
+    if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; ptrMouse.x = q.x; ptrMouse.y = q.y; ptrMouse.active = true; if (!e.buttons) hoverAt(q); }
     // dragging a volume slider on the AUDIO screen
     const slider = flying === 'audio' && audDrag && audioBoxes[audSel] && audioBoxes[audSel].slider;
     if (slider) { const { px } = UI.pointerUi(e, canvas.getBoundingClientRect()), [t0, t1] = slider; setVolume(AUDIO_ROWS[audSel].id, levelAt((px - t0) / (t1 - t0))); return; }

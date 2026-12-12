@@ -116,7 +116,7 @@ when picked and, chosen, says the page isn't in this build yet (each is asked of
 request, only when its item is first picked). The keys,
 a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
 lit, a click to choose it, with the menus' click) work it as they do the pause screen; on a touch screen, a tap (the
-walk's stick and buttons step aside under it, and under the pause screen). The pick is the system map's cursor, not a filled bar: four corner brackets round the picked item's text (its label, and its value where it has one) that slide and morph to the next item as the pick changes, for the mouse, keys and pad alike, on every menu and option screen (`src/ui/selcursor.js`). Every menu and list scrolls with the mouse wheel (a row a notch), and W/S or Up/Down held keep stepping (a step, then again after a short delay, as the D-pad does). Each page's heading (OPTIONS, SAVE DATA,
+walk's stick and buttons step aside under it, and under the pause screen). The pick is a filled green bar across its row, on every menu and option screen. The mouse pointer there is the system map's cursor in place of the arrow (`src/ui/ptrcursor.js`): a small round sight that follows the mouse and, over an item, splits and morphs into four corner brackets round the item's text (its label, and its value where it has one), then back to the ring between items. With the keys or a pad the pointer hides (the bar shows the pick); it comes back when the mouse moves. Every menu and list scrolls with the mouse wheel (a row a notch), and W/S or Up/Down held keep stepping (a step, then again after a short delay, as the D-pad does). Each page's heading (OPTIONS, SAVE DATA,
 DEVELOPER, and AUDIO, VIDEO, GAME and CONTROLS on their screens) is underlined as the HUD underlines a target's name.
 Every option screen (CONTROLS too, now in a frame over the dimmed game, from the main menu and the pause menu alike)
 keeps all its text inside its frame at every UI size, FILL SCREEN on or off, with keyboard or controller prompts
@@ -2293,7 +2293,7 @@ src/memory/           episodic memory and the log voice — deterministic, in th
   lint.js             anti-cliché rules enforced on every entry
   captions.js         which sentence is being typed right now
 src/ui/captions.js    quiet subtitles while an entry is being written
-src/ui/selcursor.js   the menus' selection cursor: morphing corner brackets round the picked item's text
+src/ui/ptrcursor.js   the menus' mouse pointer: the system map's cursor, a ring that morphs into corner brackets round an item's text
 src/ui/switcher.js    the auto-hiding camera menu (sectioned; T telemetry, F fullscreen, C menu)
 src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, location, traveler, ship)
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
