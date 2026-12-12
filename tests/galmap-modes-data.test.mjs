@@ -16,8 +16,8 @@ const settled = [];
 for (const r of MW1_REGIONS.slice(0, 4)) for (const s of neighbors(seed, r.pos, 70, data.space)) if (inhabited(seed, s)) settled.push(s);
 const profiles = settled.map((s) => systemProfile(seed, s.id, data.space));
 
-test('the lists are the ones the player gave (Anarchy takes Criminal\'s place)', () => {
-  assert.deepEqual(GOVERNMENT_LIST, ['None', 'Anarchy', 'Colony', 'Democracy', 'Imperial', 'Corporate', 'Communist', 'Feudal', 'Dictatorship', 'Theocracy', 'Cooperative', 'Patronage', 'Confederacy', 'Prison Colony', 'Workshop', 'Detention Center', 'Private Ownership', 'Megaconstruction']);
+test('the lists are the ones the player gave (Criminal is its own government, beside Anarchy)', () => {
+  assert.deepEqual(GOVERNMENT_LIST, ['None', 'Anarchy', 'Criminal', 'Colony', 'Democracy', 'Imperial'  /* Criminal added: its own government, no longer folded into Anarchy */, 'Corporate', 'Communist', 'Feudal', 'Dictatorship', 'Theocracy', 'Cooperative', 'Patronage', 'Confederacy', 'Prison Colony', 'Workshop', 'Detention Center', 'Private Ownership', 'Megaconstruction']);
   assert.deepEqual(ECONOMY_LIST, ['None', 'Extraction', 'Refinery', 'Industrial', 'Agriculture', 'Terraforming', 'High Tech', 'Service', 'Tourism', 'Military', 'Colony']);
   assert.deepEqual(SECURITY_LIST, ['High', 'Medium', 'Low', 'Unpoliced', 'Low Criminal', 'Medium Criminal', 'High Criminal']);
 });
@@ -45,7 +45,7 @@ test('the same every time, from the seed and the id alone', () => {
 
 test('security follows government and people: anarchy is criminal by its size, the rest are not criminal', () => {
   for (const p of profiles) {
-    if (p.government === 'Anarchy') assert.equal(p.security, p.population < 1e5 ? 'Low Criminal' : p.population < 1e8 ? 'Medium Criminal' : 'High Criminal');
+    if (p.government === 'Anarchy' || p.government === 'Criminal') assert.equal(p.security, p.population < 1e5 ? 'Low Criminal' : p.population < 1e8 ? 'Medium Criminal' : 'High Criminal');
     else assert.ok(!p.security.endsWith('Criminal'), `${p.government}: ${p.security}`);
     if (p.government === 'Prison Colony' || p.government === 'Detention Center') assert.equal(p.security, 'High');
   }

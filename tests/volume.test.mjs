@@ -88,8 +88,9 @@ test('the AUDIO screen: a row each for the four sliders, the mute and back', () 
   assert.equal(audioKey(0, 'ArrowRight', st).set, null, 'already 100');
   assert.equal(audioKey(2, 'ArrowLeft', st).set, null, 'already 0');
   assert.equal(audioKey(0, 'Enter', st).set, null, 'Enter does nothing to a slider');
-  // the mute: Enter, Space, E, left and right all flip it
-  for (const k of ['Enter', ' ', 'e', 'ArrowLeft', 'ArrowRight']) assert.equal(audioKey(4, k, st).mute, true, k);
+  // the mute: Enter, Space and E flip it; left and right no longer do (the D-pad only navigates: A switches, a toggle row has nothing to step)
+  for (const k of ['Enter', ' ', 'e']) assert.equal(audioKey(4, k, st).mute, true, k);
+  for (const k of ['ArrowLeft', 'ArrowRight']) assert.equal(audioKey(4, k, st).mute, false, k);
   assert.equal(audioKey(1, 'Enter', st).mute, false);
   // back
   assert.equal(audioKey(5, 'Enter', st).back, true);

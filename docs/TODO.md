@@ -538,9 +538,19 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       lines between the catalog's real stars, in 3D), system lanes, navigation route, previous route path, mission
       marker, ship locations and bookmarks, each on or off, kept with the record; the old view rows and the names
       moved there, the filter rows stay on the FILTERS page. *(done, untested)*
+- [x] Galaxy map fixes: Criminal as its own government (own weights, criminal security tiers, own legend color);
+      A toggles a legend row, Toggle all, Apply filter to route and the DISPLAY switches both ways; the D-pad only
+      navigates (left and right step only rows with several values or a slider, in the map's panels, the options,
+      graphics, audio and the ship's panels); Visited cyan, backfilled from the charts, where you are and where you began;
+      what a mode or filter hides is hidden (Sol, here, the pick too; only the plotted route's stops stay drawn); the
+      picked name keeps a constant gap from its star's marks; stems and footings drawn fine. Tests:
+      `tests/galmap-fixes-data.test.mjs`, `tests/galmap-fixes-modes.test.mjs`, `tests/dpad-rule.test.mjs`.
+      **Open:** the user's report that faction bubbles and the modes' colors fail in their own game could not be
+      reproduced on the Milky Way seed, fresh or saved, reloaded and seated at Gauss 2724 (every mode colors its settled
+      systems, the bubbles draw); see claude_review notes if it turns up again.
 - [x] Systems' data: Tourism, Service, Refinery, High Tech, Military and Terraforming economies beside Extraction,
-      Industrial, Agriculture and Colony; the full government list weighted per faction ("Criminal" is Anarchy's
-      place); Security as High, Medium, Low, Unpoliced and the three Criminal tiers from government and population;
+      Industrial, Agriculture and Colony; the full government list weighted per faction (Criminal its own government beside Anarchy,
+      mostly on the frontier and in outposts); Security as High, Medium, Low, Unpoliced and the three Criminal tiers from government and population;
       Independent allegiance for frontier outposts. *(done, untested)*
 - [ ] **Markets by the new economies**: the market (`src/flight/market.js`) trades by Extraction, Industrial,
       Agriculture, Refinery, High Tech, Service, Tourism only (a system whose economy is Military, Terraforming or
