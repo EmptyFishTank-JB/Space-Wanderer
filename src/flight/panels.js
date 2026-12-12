@@ -39,7 +39,8 @@ const BUBBLE_FPS = 6; // the clouds' drift is stepped this often (and the pictur
  */
 export function bubblePath(renderer, opts = {}) {
   if (opts.gpu === true || opts.gpu === false) return opts.gpu ? 'gpu' : 'cpu';
-  return renderer && renderer.path === 'gpu' ? 'gpu' : 'cpu';
+  // (a software card, the processor standing in for one, is slower than the processor's own blocks: left to them)
+  return renderer && renderer.path === 'gpu' && !renderer.softwareGpu ? 'gpu' : 'cpu';
 }
 /**
  * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
