@@ -493,6 +493,21 @@ export function bubbleItems(gal, mw) {
   return items;
 }
 /**
+ * The bubbles as spheres in space, for the 3D bubbles (render/bubbles3d.js): each settled system (items: { pos, faction,
+ * pop }) a sphere at its star's place (ly) with its radius from its population (bubbleRadius), one faction's to a list.
+ * Returns { spheres: [{ pos, r, fi }], facs: [faction ids, fi indexing them] }.
+ */
+export function bubbleSpheres(items) {
+  const facs = [], spheres = [];
+  for (const it of items) {
+    if (!it.faction) continue;
+    let fi = facs.indexOf(it.faction);
+    if (fi < 0) fi = facs.push(it.faction) - 1;
+    spheres.push({ pos: it.pos, r: bubbleRadius(it.pop || 0), fi });
+  }
+  return { spheres, facs };
+}
+/**
  * The bubbles to draw, grouped by faction: each settled system (items: { pos, faction, pop }) a disc at its place on the
  * screen with its radius in pixels (focal length `foc` over its depth), those off the window or under a pixel left out.
  * proj(pos) -> { x, y, z } | null; view: { w, h, top }. Returns { [faction]: [{ x, y, r }] }.

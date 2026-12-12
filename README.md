@@ -1464,27 +1464,42 @@ text is gone (its stem stays). **Faction bubbles** (a VIEW row too, on to start
 with): each settled system has a faint bubble round it in its main faction's
 color, its radius from its population on a log scale (1.2 ly for an outpost or
 a thousand people, about 4 ly for a million, 6.6 for a billion, 7.5 for ten
-billion), seen in 3D and scaled with distance, behind the stars and names, in
-both views, and not drawn zoomed far out (the settled regions are there). The
-bubbles meet like soap bubbles in a cluster, as a power diagram (a weighted
-Voronoi): each pixel inside any bubble belongs to the bubble with the smallest
-power distance (distance squared less radius squared), so bubbles of different
-factions press against each other and share a flat wall (a bright rim, each side
-in its own faction's color, no blending), a bigger bubble pushing the wall
-farther; three meet at a point, like foam. Bubbles of one faction merge with no
-wall at all, and the cluster's outer edge stays each bubble's own circle.
-Each region is a translucent shell, not a flat fill (`src/render/bubbletex.js`):
-a cloud of soft wisps in the faction's color drifts slowly through it (one small
-tileable noise texture built once, two layers drifting different ways, sampled
-per pixel inside the regions only, riding with the map as you pan and scaled
-with the zoom), clear through the middle and brighter toward the rim (the depth
-into the shell, 0 at a bubble's center to 1 at its edge, taken as the smallest
-over the faction's merged discs, so the cluster's outer edge glows and nothing
-glows at a join inside it), with a faint lit seam along each wall between
-factions. The alpha is quantized in twentieths (banded contours, no smooth
-gradient) and lifts toward white at the brightest steps. The picture is made
-again when the map moves or the drift steps (six times a second) and reused
-otherwise. **Faction emblems** (`src/render/emblems.js`, shown with the bubbles):
+billion), behind the stars and names, in both views, and not drawn zoomed far
+out (the settled regions are there). The bubbles are real volumes in space
+(`src/render/bubbles3d.js`), not a filter over the screen: each is a sphere at its
+star's place, drawn as a translucent glass shell, so you can turn the camera
+round them, and a bubble farther away shows through a nearer one, tinted by it.
+Bubbles of one faction that overlap merge into one union, its outer boundary the
+only shell (no seam inside). Bubbles of different factions meet only where the
+spheres really intersect in 3D: the lens they share is split by the radical plane
+(the 3D power diagram restricted to the union of the spheres: each point of a
+bubble belongs to the sphere with the smallest distance squared less radius
+squared), and a lit translucent wall is drawn on it, clipped to the lens; three
+factions meeting split by all three planes. Spheres that do not intersect never
+touch each other's picture, whatever overlaps on the screen (a Meridian outpost
+among the Lantern Worlds is a separate blue bubble, whichever way you look at it). Each pixel casts the camera's ray through
+the spheres its screen bounds cover (a coarse screen grid keeps the lists short),
+keeps the hits on the boundary (a sphere's surface where it lies inside no other
+sphere; a wall where it lies in both cells and the lens) and composites them front
+to back: both faces of a shell count, brighter at grazing angles (the fresnel
+rim), so the middle of a bubble stays clear and its silhouette glows. The cloud
+(`src/render/bubbletex.js` `cloudVolume`: one small tileable 3D noise volume built
+once, two scales drifting different ways) is sampled by each hit's place in
+space, so it sticks to the bubble and turns with the camera instead of sliding
+over the screen. The alpha is quantized in twentieths (banded contours, no dither)
+and lifts toward white at the brightest steps. The picture is made again when the
+camera or the bubbles move or the drift steps (six times a second) and reused
+otherwise; it costs what the crowd costs (about 1 ms for a few bubbles at 320 by
+180), so where a crowded map (near Sol, zoomed out) would take more than 8 ms the
+rays are cast per 2x2 or 3x3 block, repeated (nearest-neighbor), and at most the
+500 nearest bubbles are drawn. `bubbleSpheres(items)` (galview.js) makes the
+spheres, `renderBubbles(spheres, colors, camera, size, view, t, out, opts)` draws
+them, `hitsAt(scene, x, y)` lists a pixel's hits. `tools/galmap-bubbles-shots.mjs`
+photographs them through the game's own map (`docs/galmap-markers/bubbles3d-*.png`:
+Thal 9258's blue bubble among the Lantern Worlds, a blue bubble in front of amber
+and purple ones with no wall, a contact with its wall, a merge). The old
+screen-space power diagram (`bubbleOwners`, `shadeBubbles`) is no longer drawn.
+**Faction emblems** (`src/render/emblems.js`, shown with the bubbles):
 each settled system has its faction's emblem up and left of its star, clear of
 its name and stem, sized with the zoom (7, 9 or 15 px; none when there's less
 room than that), the ones nearest the middle first, at most forty and none over

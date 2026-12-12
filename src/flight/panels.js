@@ -5,7 +5,7 @@
 // record, and launching). The system map has its own module (sysmap.js).
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
-import { shadeBubbles, bubbleDepth } from '../render/bubbletex.js';
+import { renderBubbles, nextStep, BUBBLE_MAX } from '../render/bubbles3d.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
 /** A name that may end in an asterisk (Sagittarius A*): the font has none (a ' *' marks a faction elsewhere), so it's drawn here, small and raised. */
@@ -15,23 +15,36 @@ function textStar(ctx, s, x, y, c, a = 1) {
   text(ctx, t, x, y, c, a);
   for (const [dx, dy] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) px(ctx, c, ax + dx, y + dy, a);
 }
-// the faction bubbles as a power diagram (galview.js bubbleOwners): every pixel owned by one bubble, same-faction
-// bubbles one region (no seam), different factions meeting at a wall. Each region is a translucent shell in its
-// faction's color (render/bubbletex.js): clouds drifting through it, brighter toward each bubble's rim (the cluster's
-// outer edge glows) and a faint lit seam along the walls; quantized, worked out per pixel inside the regions only.
-let bubImg = null, bubCtx = null, bubData = null, bubSig = '';
+// the faction bubbles as real 3D volumes (render/bubbles3d.js): each settled system a sphere in space, a faction's
+// merging into one shell, two factions' meeting at a wall only where the spheres really intersect, every pixel a ray
+// through the glass shells (a farther bubble shows through a nearer), the clouds sampled by place in space so they stick
+// to the bubbles as the camera turns. Worked out per pixel inside the bubbles only, quantized; the picture is reused
+// while the camera, the bubbles and the clouds' drift (stepped BUBBLE_FPS times a second) stand still, and where a
+// crowded map costs more than BUBBLE_MS the rays are cast per 2x2 or 3x3 block instead (and at most BUBBLE_MAX bubbles).
+let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1;
+/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls }; force: a ray step to hold (1, 2 or 3), or 0. */
+export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0 };
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
 const BUBBLE_FPS = 6; // the clouds' drift is stepped this often (and the picture is reused while nothing else changed: an idle map costs one drawImage)
-export function drawBubbles(ctx, groups, W, H, t = 0, anchor = null) {
+/**
+ * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
+ * map's camera: eye, forward, right, up, the screen's middle, the focal length); view: { x0, y0, x1, y1 } the window.
+ * opts.step forces the ray step (1, 2 or 3) for a still shot.
+ */
+export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 0, x1: W, y1: H }, opts = {}) {
   if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); bubData = bubCtx && bubCtx.createImageData(W, H); bubSig = ''; }
-  if (!bubCtx || !Object.keys(groups).length) return;
-  let sig = `${W},${H},${Math.floor(t * BUBBLE_FPS)},${anchor ? `${Math.round(anchor.x * 4)},${Math.round(anchor.y * 4)},${Math.round(anchor.k * 4)}` : ''}`, hs = 0;
-  for (const f in groups) { sig += f; for (const d of groups[f]) hs = (Math.imul(hs, 31) + Math.round(d.x * 4)) ^ (Math.imul(Math.round(d.y * 4), 7919) + Math.round(d.r * 4)); }
-  sig += `,${hs}`;
+  if (!bubCtx || !bubbles.spheres.length) return;
+  const ts = Math.floor(t * BUBBLE_FPS);
+  let sig = `${W},${H},${ts},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force}`, hs = 0;
+  for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
+  for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
+  sig += `,${bubbles.facs.join()},${hs}`;
   if (sig !== bubSig) {
     bubSig = sig;
-    const own = bubbleOwners(groups, W, H);
-    shadeBubbles(own, bubbleDepth(groups, own), own.facs.map((f) => FACTION_C[f] || [200, 200, 200]), Math.floor(t * BUBBLE_FPS) / BUBBLE_FPS, anchor, bubData.data);
+    const t0 = performance.now(), forced = opts.step || bubbleStats.force, step = forced || bubStep;
+    const got = renderBubbles(bubbles.spheres, bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX });
+    bubbleStats.ms = performance.now() - t0; bubbleStats.step = step; bubbleStats.n = got.n; bubbleStats.walls = got.walls;
+    if (!forced) bubStep = nextStep(bubStep, bubbleStats.ms);
     bubCtx.putImageData(bubData, 0, 0);
   }
   ctx.drawImage(bubImg, 0, 0);
@@ -69,7 +82,7 @@ import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowHits } from './maparrows.js';
-import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
+import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -474,8 +487,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the faction bubbles, behind everything else (settled systems, you among them)
   if (gal.bubbles !== false) {
     const items = bubbleItems(gal, M);
-    const pv = proj(M.view.target); // (the clouds ride with the map: pinned to what the camera turns round)
-    drawBubbles(ctx, bubbleDiscs(items, proj, FOC, { w: MW, h: H - 18, top: 18 }), Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), pv ? { x: pv.x, y: pv.y, k: FOC / pv.z } : null);
+    drawBubbles(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) });
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
   const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(ctx, p, q, c, al); };
