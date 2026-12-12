@@ -35,7 +35,7 @@ import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './se
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
-import { holeGas, makeView, traceRay, photonRing, reachB, B_CRIT } from './accretion.js';
+import { holeGas, makeView, traceRay, photonRing, reachB, B_CRIT, jetAt, jetImages, JET_LEN, JET_R0 } from './accretion.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -538,7 +538,11 @@ export class SpaceRenderer {
       if (!Ls) return;
       // (its gas, if it has any: traced through the bent light as the lens is drawn; the menu's painted disk stands in for it where a stage sets one)
       const gas = st.disk ? null : holeGas(st, o.scene);
-      this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, 1 / (Ls.z * 1000), 1 / (Ls.nearZ * 1000), gas ? this.gasView(o, gas, st) : null);
+      const V = gas ? this.gasView(o, gas, st) : null;
+      const jets = !!(V && gas.jets), iz = 1 / (Ls.z * 1000);
+      if (jets) this.jets(o, V, false, iz); // (the jet that points away, before the lens: it is behind the hole)
+      this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, iz, 1 / (Ls.nearZ * 1000), V);
+      if (jets) this.jets(o, V, true, iz); // (and the one that points to us, over it)
       this.starAt = null;
       return;
     }
@@ -587,15 +591,19 @@ export class SpaceRenderer {
    * are left. Light (r, g, b: 0..inf) and what shows through (0..1) in each. cx, cy: the hole's place; rsPx: its radius.
    */
   gasGrid(V, cx, cy, rsPx) {
-    const rb = reachB(V.G.activity, V.G.style) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3;
+    const rb = reachB(V.G.activity, V.G.style) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = Math.max(V.P.cell || 1, area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3, V.P.cells ? Math.sqrt(area / (V.P.cells * g)) : 1);
     const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.style}|${V.G.spin}|${V.G.seed}`;
     let C = this.gasC;
     const fresh = !C || C.key !== key;
     if (fresh) {
-      C = this.gasC = { key, hw, N, s, buf: new Float32Array(N * N * 4), K: 1, perRow: 0, frame: 0 };
+      C = this.gasC = { key, hw, N, s, buf: new Float32Array(N * N * 4), K: 1, perRow: 0, frame: 0, inside: null };
+      if (s > 1.2) { // (on a coarse grid, which cells lie in the shadow, so the shadow's edge stays round: blackHole keeps the two sides apart)
+        const ins = C.inside = new Uint8Array(N * N), lim = rsPx * B_CRIT * 0.995;
+        for (let iy = 0; iy < N; iy++) for (let ix = 0; ix < N; ix++) ins[iy * N + ix] = Math.hypot((ix - hw) * s, (hw - iy) * s) < lim ? 1 : 0;
+      }
       for (let i = 3; i < C.buf.length; i += 4) C.buf[i] = 1;
     }
-    const t0 = performance.now(), buf = C.buf, out = [0, 0, 0, 1], K = fresh ? 1 : C.K, ph = C.frame++ % K;
+    const t0 = performance.now(), buf = C.buf, out = [0, 0, 0, 1], K = fresh ? (V.P.cells ? 3 : 1) : C.K, ph = C.frame++ % K; // (a new grid of a dear style: every third row now, the rows between copied, the rest in the next frames: no one long frame)
     let rows = 0;
     for (let iy = fresh ? 0 : ph; iy < N; iy += K) {
       const py = cy + (iy - hw) * s;
@@ -610,12 +618,61 @@ export class SpaceRenderer {
         buf[o4] = out[0]; buf[o4 + 1] = out[1]; buf[o4 + 2] = out[2]; buf[o4 + 3] = out[3];
       }
     }
+    if (fresh && K > 1) for (let iy = 0; iy < N; iy++) if (iy % K) buf.copyWithin(iy * N * 4, (iy - (iy % K)) * N * 4, (iy - (iy % K) + 1) * N * 4);
     const ms = performance.now() - t0;
     if (rows) { const pr = ms / rows; C.perRow = C.perRow ? C.perRow * 0.7 + pr * 0.3 : pr; }
     // (how many frames a whole pass may take: the rows' cost, each frame's share of the budget)
     C.K = Math.max(1, Math.min(8, Math.ceil((C.perRow * N) / (this.gasBudget || 5))));
     this.stats.gas = +ms.toFixed(1); this.stats.gasK = C.K; this.stats.gasCells = N * N / (s > 1 ? 1 : 1);
     return C;
+  }
+  /**
+   * A feeding hole's two jets (accretion.js jetAt, jetImages): narrow beams along the spin axis, blue-white at the base and
+   * fading out, knots running outward. Each is a curve on the picture: a point s rs out along it is seen where the photon
+   * paths put it (the direct image, and the faint one that went round the other side of the shadow), so near the hole the
+   * far jet is bent over the shadow's rim as the gas is, and far from it the curve is straight. near: the jet that points
+   * toward us (drawn after the lens, over the shadow), else the one that points away (before it, so the lens bends it too).
+   */
+  jets(o, V, near, iz) {
+    const Ls = this.lens, rsPx = (Ls.L * 0.42) / B_CRIT, col = this.R.color, dep = this.R.depth, t = o.t || 0, len2 = Math.hypot(V.nx, V.ny);
+    for (const sg of [1, -1]) {
+      const cs = sg * V.cn;
+      if ((cs > 0) !== near) continue;
+      const psi = Math.acos(Math.max(-1, Math.min(1, cs))), ex = len2 > 1e-4 ? (sg * V.nx) / len2 : 0, ey = len2 > 1e-4 ? (sg * V.ny) / len2 : 1, sinp = Math.max(0.2, Math.sin(psi));
+      // the curve on a coarse grid of s (fine where the paths bend, longer out), each point's two images
+      const S = [], X = [], Y = [], X2 = [], Y2 = [], B1 = [];
+      for (let s = JET_R0; s <= JET_LEN + 1e-6; s += s < 12 ? 0.25 : 1.5) {
+        const [b1, b2] = jetImages(s, psi);
+        S.push(s); B1.push(b1);
+        X.push(Ls.cx + ex * b1 * rsPx); Y.push(Ls.cy - ey * b1 * rsPx);
+        X2.push(Ls.cx - ex * b2 * rsPx); Y2.push(Ls.cy + ey * b2 * rsPx);
+      }
+      const dark = this.R.depth;
+      for (let w = 0; w < 2; w++) {
+        const XX = w ? X2 : X, YY = w ? Y2 : Y;
+        for (let i = 0; i + 1 < S.length; i++) {
+          const x0 = XX[i], y0 = YY[i], x1 = XX[i + 1], y1 = YY[i + 1];
+          if (!(x0 === x0 && y0 === y0 && x1 === x1 && y1 === y1)) continue;
+          const len = Math.hypot(x1 - x0, y1 - y0), n = Math.max(1, Math.ceil(len / 0.5)), dS = S[i + 1] - S[i];
+          for (let k = 0; k < n; k++) {
+            const f = (k + 0.5) / n, s = S[i] + dS * f, cx = x0 + (x1 - x0) * f, cy = y0 + (y1 - y0) * f;
+            const J = jetAt(s, t, near), b = B1[i] + (B1[i + 1] - B1[i]) * f, mt = Math.max(0.8, Math.min(2.6, b / Math.max(0.3, s * Math.sin(psi)))) ;
+            const wpx = Math.max(0.8, J.width * rsPx * (w ? 1 : mt)), I = J.fade * J.knot * (w ? 0.3 : 1) * Math.min(2.2, 1 / sinp) * (0.2 / wpx) * 2.0 * Math.min(1, len / n / 0.5);
+            if (I < 0.004) continue;
+            const r = Math.ceil(wpx * 2.6), xa = Math.floor(cx - r), xb = Math.ceil(cx + r), ya = Math.floor(cy - r), yb = Math.ceil(cy + r);
+            for (let y = Math.max(0, ya); y <= Math.min(H - 1, yb); y++) {
+              for (let x = Math.max(0, xa); x <= Math.min(W - 1, xb); x++) {
+                const kk = y * W + x, d2 = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / (wpx * wpx);
+                if (d2 > 6.8) continue;
+                if (near ? dark[kk] > iz * 1.05 : dark[kk] > 0) continue;
+                const g = Math.exp(-0.5 * d2), v = I * g, p = col[kk], core = g * g;
+                col[kk] = pack([(p & 255) + (95 + 150 * core) * v, ((p >>> 8) & 255) + (140 + 105 * core) * v, ((p >>> 16) & 255) + 255 * v]);
+              }
+            }
+          }
+        }
+      }
+    }
   }
   blackHole(cx, cy, L, t, iz = 0, izNear = iz * 1.25, V = null) {
     const col = this.R.color, dep = this.R.depth, reach = L * 3.2;
@@ -652,7 +709,14 @@ export class SpaceRenderer {
           const fx = dx / G.s + G.hw, fy = dy / G.s + G.hw;
           if (fx >= 0 && fy >= 0 && fx < G.N - 1 && fy < G.N - 1) {
             const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
-            const B = G.buf, a = (iy * G.N + ix) * 4, b = a + 4, c = a + G.N * 4, d = c + 4, w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
+            const B = G.buf, a = (iy * G.N + ix) * 4, b = a + 4, c = a + G.N * 4, d = c + 4;
+            let w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
+            if (G.inside && dd < shadow * 1.3 && dd > shadow * 0.7) {
+              // (a coarse grid: only the cells on this pixel's side of the shadow's edge count, so the edge isn't smeared into blocks)
+              const I = G.inside, me = dd < shadow ? 1 : 0, ia = iy * G.N + ix, m0 = I[ia] === me, m1 = I[ia + 1] === me, m2 = I[ia + G.N] === me, m3 = I[ia + G.N + 1] === me;
+              const tw = (m0 ? w0 : 0) + (m1 ? w1 : 0) + (m2 ? w2 : 0) + (m3 ? w3 : 0);
+              if (tw > 1e-6) { w0 = m0 ? w0 / tw : 0; w1 = m1 ? w1 / tw : 0; w2 = m2 ? w2 / tw : 0; w3 = m3 ? w3 / tw : 0; }
+            }
             const tr = B[a + 3] * w0 + B[b + 3] * w1 + B[c + 3] * w2 + B[d + 3] * w3;
             const e0 = B[a] * w0 + B[b] * w1 + B[c] * w2 + B[d] * w3, e1 = B[a + 1] * w0 + B[b + 1] * w1 + B[c + 1] * w2 + B[d + 1] * w3, e2 = B[a + 2] * w0 + B[b + 2] * w1 + B[c + 2] * w2 + B[d + 2] * w3;
             // (the light tone-mapped: bright gas goes white)

@@ -13,6 +13,7 @@ import { aimed, placed, rayAt, driftOf, solScene, ortho } from './menustages.js'
 import { hasFauna, faunaNear, faunaPop, faunaRng, altForBar } from './fauna.js';
 import { weatherOf } from './atmosphere.js';
 import { mavisAt } from '../space/authored.js';
+import { QUIET } from './accretion.js';
 
 const D2R = Math.PI / 180;
 const cls = (id) => CLASSES.find((c) => c.id === id);
@@ -78,18 +79,42 @@ export function stageSgrATrue(space, S = SGRA_TRUE_SHOT) {
   star.activity = S.activity; star.diskN = n; star.diskSpin = 1;
   return { ...st, id: 'sgratrue' };
 }
-// ───────── 17: Sagittarius A* (true disk, v3) ─────────
+// ───────── 17: Sagittarius A* (as observed) ─────────
 /**
- * Scene 16's shot with the disk's `gap` style (accretion.js STYLES): the same haze and warmth, the gas's inner edge out
- * past the innermost stable orbit, so a dark gap lies between the shadow (and its thin photon ring, at its true place) and
- * the first lensed light, as in scene 6's painted disk. Liberty: a truncated disk (inner edge 9 rs, where the innermost
- * stable orbit is 3), as a quiet hole's hot flow may be; scene 6's gap is wider than any disk reaching in to the
- * innermost stable orbit shows.
+ * Sagittarius A* as the Event Horizon Telescope and GRAVITY show it, in place of the earlier v3 (the gap-style disk and the
+ * ship): Sgr A* feeds on almost nothing (a hot, dim, thick, radiatively inefficient flow, no thin bright disk, no confirmed
+ * jet), and the EHT favors a low inclination, so the picture is a ring: the shadow, a thin photon ring, a crescent brighter
+ * on the side turning toward us (Doppler beaming), the soft haze of the flow round it (accretion.js style 'observed': the
+ * gas's normal is kept 15 to 40 degrees off the line of sight, whichever way the shot's tilt would have it). Now and then
+ * (every 44 s, for 19) a hot spot, a faint brightening blob, circles near the innermost stable orbit, as GRAVITY's flares
+ * did every 30 to 70 minutes (sped up some 140 times for the menu). No jet, no ship: the same crowd of core stars. The
+ * scene's id stays sgratruegap (scenes 6 and 16, the originals, are as they were). Liberties: the flare's pace; the
+ * ring's size, 5 rs across the shadow, drawn as large as the lens is (the same writ-large lens as the other scenes).
  */
-export function stageSgrATrueGap(space, S = SGRA_TRUE_SHOT) {
+export const SGRA_OBSERVED_SHOT = { ...SGRA_TRUE_SHOT, L: 50, at: [228, 92], tilt: 30, roll: -25, activity: QUIET };
+export function stageSgrATrueGap(space, S = SGRA_OBSERVED_SHOT) {
   const st = stageSgrATrue(space, S);
-  st.scene.star.diskStyle = 'gap';
-  return { ...st, id: 'sgratruegap' };
+  st.scene.star.diskStyle = 'observed';
+  return { ...st, id: 'sgratruegap', models: () => [] };
+}
+// ───────── 18: a feeding black hole ─────────
+/**
+ * A stellar black hole fed by a companion star (the flight's 'feeding' style, accretion.js): a huge thick disk, 20-odd rs
+ * across, turbulent and streaky along the orbit, white-hot at the hole and orange farther out, one side much brighter
+ * (Doppler beaming); the far side arching over and under the shadow, a thin photon ring; every few seconds a plasma flare,
+ * a blue-white plume or arch, erupts off the surface, rises, turns with the disk and fades; two narrow jets along the spin
+ * axis, bent over the shadow's rim by the same lens (JETS in accretion.js, st.jets = false for none); and a small dark
+ * planet, lit along its rim by the disk, drifting slowly across the near glow (menurender.js planetAt). Liberties: the
+ * planet (no planet survives so close to a feeding hole: this is an artist's one) and the size of the lens, as in the other
+ * scenes.
+ */
+export const FEEDING_SHOT = { L: 34, at: [212, 88], tilt: 14, roll: -13, activity: 0.92, planet: { x: 148, y: 112, ax: 14, ay: 5, period: 90, r: 7 } };
+export function stageFeeding(space, S = FEEDING_SHOT) {
+  const st = stageSgrA(space, { ...SGRA_SHOT, L: S.L, at: S.at, tilt: S.tilt, roll: S.roll });
+  const star = st.scene.star, n = star.disk.n;
+  delete star.disk;
+  star.activity = S.activity; star.diskN = n; star.diskSpin = 1; star.diskStyle = 'feeding'; star.menuPlanet = S.planet;
+  return { ...st, id: 'feeding', models: () => [] };
 }
 const rot3 = (cam, axis, base) => v3.add(v3.add(v3.mul(cam.f, v3.dot(axis, base.f)), v3.mul(cam.r, v3.dot(axis, base.r))), v3.mul(cam.u, v3.dot(axis, base.u)));
 /** The sky with a core's crowd in it: thousands more stars, warm and thick, brighter toward the middle of the view. */
@@ -402,4 +427,4 @@ export function stageEclipse(space, S = ECLIPSE_SHOT) {
   return { id: 'eclipse', seed: MW1_SEED, scene, st, base, drift: { period: 120, side: 0.4, rise: 0.1, dolly: 0.6, pan: 0.006 }, fps: 12, wt0: 0, wtRate: 40 };
 }
 
-export const NEW_STAGES = { sgra: stageSgrA, sgratrue: stageSgrATrue, sgratruegap: stageSgrATrueGap, blackhole: stageBlackHole, saturn: stageSaturn, mavisdeep: stageMavisDeep, belt: stageBelt, sirius: stageSirius, hangar: stageHangar, jupiter: stageJupiter, drum: stageDrum, eclipse: stageEclipse };
+export const NEW_STAGES = { sgra: stageSgrA, sgratrue: stageSgrATrue, sgratruegap: stageSgrATrueGap, feeding: stageFeeding, blackhole: stageBlackHole, saturn: stageSaturn, mavisdeep: stageMavisDeep, belt: stageBelt, sirius: stageSirius, hangar: stageHangar, jupiter: stageJupiter, drum: stageDrum, eclipse: stageEclipse };

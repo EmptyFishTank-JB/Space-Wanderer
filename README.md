@@ -123,7 +123,7 @@ keeps all its text inside its frame at every UI size, FILL SCREEN on or off, wit
 (long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
-Behind it, drawn by the flight's own renderer at the game's 320×180, one of **seventeen scenes**, picked at random each time
+Behind it, drawn by the flight's own renderer at the game's 320×180, one of **eighteen scenes**, picked at random each time
 the game opens and never the same one twice running (the last is kept in the browser's local storage, `space-wanderer.menuScene`).
 Each is composed as a film shot, the subject on the right and the left clear for the menu's text, and each drifts slowly
 round a two-minute loop:
@@ -199,16 +199,26 @@ round a two-minute loop:
     flight Sagittarius A\* is a quiet hole with only a faint ring; here it is fed, as scene 6's was painted.) The disk
     is traced on a finer grid than the flight's, about 25 ms a frame in a desktop browser, the 3D drawn ten times a second.
 
-17. **Sagittarius A\* (true disk, v3)**: scene 16's shot exactly, with the disk's `gap` style (see *Black holes* below):
-    scene 16's haze and warmth, with the gas's inner edge moved out so a dark gap lies between the black shadow (and its
-    thin photon ring, at its true place hugging the rim) and the first line of bent light, as in scene 6's painted
-    disk: scene 6's arc stands 2.45 shadow radii from the middle (a gap of 1.45 radii), scene 17's 2.4. Liberty: a
-    truncated disk, its inner edge at 9 Schwarzschild radii rather than the innermost stable orbit's 3 (a disk reaching
-    in to 3 puts its first lensed light at 1.25 shadow radii however it is drawn); a quiet hole's hot flow may be
-    truncated so, but it is chosen here for the picture. Still traced through the bent light, so the near side, the far
-    side arched over and under the shadow and the edge-on band are true. Scenes 6 and 16 are unchanged.
+17. **Sagittarius A\* (as observed)** (the scene id, `sgratruegap`, is as it was; it was "true disk, v3": the gap style with a
+    ship): Sagittarius A\* as the Event Horizon Telescope and GRAVITY show it. It feeds on almost nothing, through a
+    dim, hot, geometrically thick, radiatively inefficient flow: no thin bright disk and no confirmed jet. Seen at a low
+    inclination (the `observed` style keeps the flow's axis 15 to 40 degrees off the line of sight) the picture is a ring:
+    the black shadow, a thin photon ring, a brighter crescent on the side turning toward us (Doppler beaming), the soft haze
+    of the flow round it. Every 44 s a hot spot (GRAVITY's flares, which orbit near the innermost stable orbit every 30 to 70
+    minutes; here a lap in 15 to 21 s, some 140 times faster) lights, a faint blob that circles the ring for 19 s and fades.
+    No ship, no jet. Scenes 6 and 16, the other two Sagittarius A\* scenes, are unchanged to compare. About 30 ms a render,
+    the 3D drawn ten times a second.
 
-**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all seventeen numbered with their names, the one showing
+18. **A feeding black hole**: a stellar hole fed by a companion star (the `feeding` style, below), in the flight's own
+    renderer: a huge thick turbulent disk some 20 Schwarzschild radii out, streaks and filaments along the orbit, white-hot
+    at the hole to orange farther out, one side much brighter (Doppler beaming), the far side arching over and under the
+    shadow, a thin photon ring; every few seconds a bright blue-white plasma flare (a plume or an arch) erupts off the
+    surface, rises, turns with the disk and fades over 4.6 s; two narrow jets along the spin axis, bent over the shadow's
+    rim by the lens, bright at the base with faint knots running out; and a small dark planet, lit only along its rim by
+    the disk, drifting slowly across the near glow (an artist's liberty: no planet survives so near). About 20 ms a render.
+    Ideas from reference images of such holes; no frame is copied.
+
+**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all eighteen numbered with their names, the one showing
 marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) leaves the list open: the
 backdrop behind it fades to black over half a second, the new scene is staged in the dark and fades in over half a
 second, from its own beginning, with no reload, and the pick can step to the next scene and choose again (BACK, or
@@ -2261,17 +2271,50 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
 - **Which holes have a disk** (`holeGas`): a *lone* black hole (no other star in its system): none, only the lens. One
   *with a companion star* (the system's `star.companion`, which black holes now get at the same one-in-four chance as
   the other stars, drawn in the sky): a bright full disk, its strength (0.6 to 1) seeded by the system's seed; its tilt
-  and spin direction too. Sagittarius A\* and any other catalog (`real:`) hole: the faint, dim ring a quiet hole
-  has, as in the Event Horizon Telescope's image: thick, hot, thin gas out to about 6 radii at a fifteenth of the
-  brightness. (The companion's stream of gas into the disk is not drawn.) A scene can set its own (the menu's scene 16) and its style.
+  and spin direction too: the `feeding` style, with jets. Sagittarius A\* and any other catalog (`real:`) hole: the `observed`
+  style, the faint dim ring a quiet hole has, as in the Event Horizon Telescope's image, no jets. (The companion's stream of
+  gas into the disk is not drawn.) A scene can set its own (the menu's scenes 16 to 18) and its style (`styleFor`).
+- **`observed`: Sagittarius A\* as observed** (the in-flight look of every quiet catalog hole, and menu scene 17): the radiatively
+  inefficient flow: gas from just inside the innermost stable orbit (2.3 rs) out to 7.5, thick (half height 0.36 of the radius),
+  translucent and smooth, orange-red and dim, the photon ring thin. Whatever the eye's direction, the flow's axis is turned to
+  lie 15 to 40 degrees off it (`ringLike`), so it is always ring-like with a Doppler crescent, never an edge-on band (a
+  normal pointing away is turned about with its spin sense, the same rotation). A **hot spot** (`hotSpotAt`) circles at 3.3 to
+  4.5 rs, a lap in 15 to 21 s, on for 19 s of every 44, beamed like the gas, subtle. No jet. Cost in flight: the whole frame
+  about 9 ms (median, headless Chromium, software), as the older styles.
+- **`feeding`: a hole being fed** (companion-fed holes in flight, and menu scene 18): a thick (a flared half height, 1.6
+  times the old slab's) turbulent disk out to 19 to 25 rs, T ~ r^-3/4 from 8,000 K at the innermost stable orbit (white) to
+  deep orange, the light falling as r^-2.45, Doppler beaming (g^3.7), two scales of streaks along the orbit (the second a
+  finer, faster filament layer), strong contrast. **Flares** (`flaresAt`): three channels, each putting up one flare a
+  cycle of 6 to 9 s, from a fixed schedule from the hole's seed (the same hole at the same time has the same flares):
+  an emissive plume or an arch (a loop standing on the surface), blue-white, born at 5.5 to 10.5 rs, rising off the
+  surface over 4.6 s, growing, fading, and turning with the gas at its Keplerian rate; most on the side of the plane the
+  eye sees; they sit in the same ray march, so the lens bends them and the disk's near side can hide them. **Jets**
+  (`JETS`, `jetAt`, `jetImages`, `render.js` `jets`): two narrow beams along the spin axis, from 1.8 rs out to 60,
+  blue-white at the base and fading out, knots running outward every 9.5 rs, the one coming toward us stronger. Each is a
+  curve on the picture, a point s rs out put where the photon paths (`jetImages`: the same table as the gas) show it, so near
+  the hole the far jet is bent round the shadow's rim and a faint second image runs the other way round it, and far off
+  it is straight; the one pointing away is drawn before the lens (and the disk's near side lies over it), the one pointing
+  to us over everything. A flag turns them off: set `JETS = false` for all, `star.jets = false` for one hole. **Cost**: the
+  hole's gas grid is kept to about 12,000 cells (4 times that in the menu), so a nearer hole is traced coarser (up to a cell
+  2 to 3 pixels across), the whole frame about 8 to 14 ms with the disk in view (a 95th percentile near 25 ms) against 7 ms
+  for `soft` and 2 ms for a lone hole; the jets cost about 1.5 ms. A new grid is traced a third of its rows at a time so
+  there is no single long frame. On a coarse grid the shadow's edge is kept round (only the cells on a pixel's side of it
+  are blended). There is nothing for the WebGL path to do here: the black holes (lens, gas, jets) are drawn by the CPU
+  raster after the worlds, which alone go to the card, so they come out the same with the card on or off.
 - **Styles** (`STYLES` in `accretion.js`; the in-flight one is the single constant `DISK_STYLE`, now `'soft'`; a scene sets its
   own with `star.diskStyle`): `soft` is the first look, thick, hazy and warm. `gap` is the same haze, warm color and streaks with the gas's inner
   edge (`rIn`, a parameter of the style, 3 rs for `soft`) moved out to 9 rs and faded in over 3 rs, the slab 0.8 times as
   thick, three times the gain and the outer edge 3 rs further out, so the near side and the far side arched over the
   shadow start well off the shadow's rim: the first lensed light is at some 2.4 shadow radii, the photon ring unchanged
   at its true place. The near side, the far side arched over and under the shadow and the edge-on band come from the
-  same ray march in both. To compare, menu scenes 16 (soft) and 17 (gap) are the same shot; to change the flight's, set
-  `DISK_STYLE`.
+  same ray march in both. To compare, to change the flight's single default, set `DISK_STYLE` (the in-flight style by kind of
+  hole is `styleFor`: lone none, companion `feeding`, catalog `observed`, a scene's own activity `soft`). (Scene 17 was the `gap`
+  style's shot until it became the observed Sgr A\*; the style is still there for a scene to ask for.)
+- **A developer page** to see them in the flight's own renderer, `dev/blackhole.html` (`?hole=mw1:-1.-1.-1.32` a fed hole,
+  `?hole=real:sagittarius-a`; `L` the lens's size, `el` the eye's height over the disk, `t`, `jets=0`, `style=`), timing
+  its frames into `window.__bh`. Pictures from it and from the menu scenes, at 320 by 180 and scaled up 3 times, are in
+  `docs/blackholes/`: `sgra-observed-1-ring` and `-2-hotspot`, `feeding-1` to `-3` (flares), `flight-feeding-hole`,
+  `flight-sgra-observed`.
 
 ### The free camera
 
@@ -2655,7 +2698,7 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       camera's drift, the station's lamps blinking), the backdrop that draws whichever scene is picked,
                       the game's name and the menu drawn over it
   menustages.js       scenes 2 to 5 (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
-                      air at Sagan Spire with its traffic and fauna), the list of all seventeen and which scene comes up
+                      air at Sagan Spire with its traffic and fauna), the list of all eighteen and which scene comes up
                       (random, never twice running, or `?menuscene=N`)
   menustages2.js      scenes 6 to 16 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
                       an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun,

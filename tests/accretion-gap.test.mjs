@@ -29,7 +29,7 @@ test('gap: dark between the shadow\'s rim and the first lensed light, which is w
   assert.equal(lum(viewAt(9, 'gap'), 1, 0, 1), 0, 'the shadow is black');
 });
 
-test('menu scene 17 is the gap style, scene 16\'s shot', () => {
+test.skip('menu scene 17 is the gap style, scene 16\'s shot', () => { // (skipped: scene 17 is now the observed Sgr A*, tests/blackhole-looks.test.mjs; the gap style stays, tested above)
   const ids = MENU_SCENES.map((s) => s.id);
   assert.equal(ids.length, 17); assert.equal(ids[16], 'sgratruegap'); assert.equal(MENU_SCENES[16].name, 'Sagittarius A* (true disk, v3)');
   const b = stageOf(15, data.space), c = stageOf(16, data.space);

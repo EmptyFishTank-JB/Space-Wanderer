@@ -9,6 +9,15 @@ import { W, H } from '../render/gfx.js';
 
 import { pack } from '../walk/raster.js';
 
+/**
+ * The small planet's place in the feeding scene (star.menuPlanet: x, y the middle, ax, ay how far it drifts, period s,
+ * r its radius, px): a slow loop that never leaves the picture. Pure.
+ */
+export function planetAt(P, t) {
+  const a = (2 * Math.PI * t) / P.period;
+  return { x: P.x + P.ax * Math.sin(a), y: P.y + P.ay * Math.sin(2 * a + 0.8), r: P.r * (1 + 0.04 * Math.sin(a + 1)) };
+}
+
 export class MenuRenderer extends GraphicsRenderer {
   // (a black hole's traced gas, the flight's own: the menu's 3D is drawn ten times a second, so each frame may spend more on it, on a finer grid)
   gasBudget = 30;
@@ -16,10 +25,33 @@ export class MenuRenderer extends GraphicsRenderer {
   exotic(o) {
     if (o.scene.backlit) for (const id of o.scene.backlit) this.backlit(o, o.scene.byId[id]);
     const st = o.scene.star, D = st && st.b && st.b.cls === 'BH' && st.disk;
-    if (!D || !this.lens) { super.exotic(o); return; }
+    if (!D || !this.lens) { super.exotic(o); if (st && st.menuPlanet && this.lens) this.planet(o, st.menuPlanet); return; }
     this.disk(o, D, false);
     super.exotic(o);
     this.disk(o, D, true);
+  }
+  /**
+   * The little planet of the feeding scene: a dark disc over the glow, lit only along the rim that faces the disk (a sliver of
+   * orange-white, thickest on the side toward the hole, a faint haze round the lit edge), drawn after the lens (it is in front).
+   */
+  planet(o, P) {
+    const Ls = this.lens, q = planetAt(P, o.t || 0), col = this.R.color, r = q.r, lx0 = Ls.cx - q.x, ly0 = Ls.cy - q.y, ll = Math.hypot(lx0, ly0) || 1, lx = lx0 / ll, ly = ly0 / ll;
+    const x0 = Math.max(0, Math.floor(q.x - r - 3)), x1 = Math.min(W - 1, Math.ceil(q.x + r + 3)), y0 = Math.max(0, Math.floor(q.y - r - 3)), y1 = Math.min(H - 1, Math.ceil(q.y + r + 3));
+    const lz = -0.32, ln = Math.hypot(lx, ly, lz);
+    for (let y = y0; y <= y1; y++) {
+      for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - q.x, dy = y + 0.5 - q.y, d = Math.hypot(dx, dy), k = y * W + x, p = col[k];
+        if (d > r + 2.5) continue;
+        if (d > r) { // (the lit limb's faint haze)
+          const side = Math.max(0, (dx * lx + dy * ly) / d), h = Math.exp(-(d - r) * 1.1) * side * side * 0.35;
+          col[k] = pack([(p & 255) + 255 * h, ((p >>> 8) & 255) + 190 * h, ((p >>> 16) & 255) + 120 * h]);
+          continue;
+        }
+        const nx = dx / r, ny = dy / r, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny)), lit = Math.max(0, (nx * lx + ny * ly + nz * lz) / ln), edge = Math.min(1, (r - d) / 0.9);
+        const I = Math.pow(lit, 1.3) * 1.5, a = 0.97 * edge + 0.03;
+        col[k] = pack([(p & 255) * (1 - a) + (6 + 255 * I) * a, ((p >>> 8) & 255) * (1 - a) + (4 + 185 * I) * a, ((p >>> 16) & 255) * (1 - a) + (3 + 110 * I) * a]);
+      }
+    }
   }
   /**
    * A world seen from the side away from the star, the star hidden behind it (an eclipse: Earth from behind): the flight's
