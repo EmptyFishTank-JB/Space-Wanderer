@@ -588,7 +588,7 @@ export class SpaceRenderer {
    */
   gasGrid(V, cx, cy, rsPx) {
     const rb = reachB(V.G.activity) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3;
-    const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.spin}|${V.G.seed}`;
+    const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.style}|${V.G.spin}|${V.G.seed}`;
     let C = this.gasC;
     const fresh = !C || C.key !== key;
     if (fresh) {
@@ -625,7 +625,7 @@ export class SpaceRenderer {
     for (let y = y0; y <= y1; y++) src.set(col.subarray(y * W + x0, y * W + x1 + 1), (y - y0) * bw);
     const front = (k) => iz > 0 && dep[k] > izNear;
     const shadow = L * 0.42, ringW = Math.max(1, L * 0.05);
-    const G = V ? this.gasGrid(V, cx, cy, shadow / B_CRIT) : null;
+    const G = V ? this.gasGrid(V, cx, cy, shadow / B_CRIT) : null, xp = V ? V.P.expo : 2.2;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dd = Math.hypot(dx, dy), k = y * W + x;
@@ -656,7 +656,7 @@ export class SpaceRenderer {
             const tr = B[a + 3] * w0 + B[b + 3] * w1 + B[c + 3] * w2 + B[d + 3] * w3;
             const e0 = B[a] * w0 + B[b] * w1 + B[c] * w2 + B[d] * w3, e1 = B[a + 1] * w0 + B[b + 1] * w1 + B[c + 1] * w2 + B[d + 1] * w3, e2 = B[a + 2] * w0 + B[b + 2] * w1 + B[c + 2] * w2 + B[d + 2] * w3;
             // (the light tone-mapped: bright gas goes white)
-            if (tr < 0.999 || e0 + e1 + e2 > 0.002) p = pack([(p & 255) * tr + 255 * (1 - Math.exp(-e0 * 2.2)), ((p >>> 8) & 255) * tr + 255 * (1 - Math.exp(-e1 * 2.2)), ((p >>> 16) & 255) * tr + 255 * (1 - Math.exp(-e2 * 2.2))]);
+            if (tr < 0.999 || e0 + e1 + e2 > 0.002) p = pack([(p & 255) * tr + 255 * (1 - Math.exp(-e0 * xp)), ((p >>> 8) & 255) * tr + 255 * (1 - Math.exp(-e1 * xp)), ((p >>> 16) & 255) * tr + 255 * (1 - Math.exp(-e2 * xp))]);
           }
         }
         col[k] = p;

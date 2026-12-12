@@ -18,15 +18,15 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
 const lcg = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 
 test('five scenes, numbered from 1 in the address and named by id', () => {
-  assert.equal(MENU_SCENES.length, 16); // (was 5: ten more scenes, tests/menuscenes2.test.mjs; then 15, and a 16th: Sagittarius A* with the true disk)
-  assert.equal(new Set(MENU_SCENES.map((s) => s.id)).size, 16); // (was 15)
+  assert.equal(MENU_SCENES.length, 17); // (was 5: ten more scenes, tests/menuscenes2.test.mjs; then 15, a 16th: Sagittarius A* with the true disk, and a 17th: the sharp true disk)
+  assert.equal(new Set(MENU_SCENES.map((s) => s.id)).size, 17); // (was 15, then 16)
   assert.deepEqual(MENU_SCENES.slice(0, 5).map((s) => s.id), ['spire', 'earth', 'pluto', 'earthrise', 'aerostat']);
   assert.equal(sceneFromParam('?menuscene=3'), 2);
   assert.equal(sceneFromParam('?x=1&menuscene=1'), 0);
   assert.equal(sceneFromParam('?menuscene=5'), 4);
   assert.equal(sceneFromParam('?menuscene=earthrise'), 3);
   assert.equal(sceneFromParam('?menuscene=PLUTO'), 2);
-  for (const bad of ['', '?', '?menuscene=', '?menuscene=0', '?menuscene=17', '?menuscene=-1', '?menuscene=moon', '?menuscene=2.5', '?other=3']) assert.equal(sceneFromParam(bad), null, bad); // (6 was bad with five scenes: 16 with fifteen: now 17)
+  for (const bad of ['', '?', '?menuscene=', '?menuscene=0', '?menuscene=18', '?menuscene=-1', '?menuscene=moon', '?menuscene=2.5', '?other=3']) assert.equal(sceneFromParam(bad), null, bad); // (6 was bad with five scenes: 16 with fifteen: then 17, now 18)
   assert.equal(sceneFromParam(undefined), null);
   assert.equal(SCENE_PARAM, 'menuscene');
 });
@@ -36,11 +36,11 @@ test('the pick: random, every scene comes up, never the one before, the address 
   let last = null;
   for (let i = 0; i < 2000; i++) {
     const k = pickScene({ last, rnd });
-    assert.ok(k >= 0 && k < 16); // (was 5, then 15)
+    assert.ok(k >= 0 && k < 17); // (was 5, then 15, then 16)
     assert.notEqual(k, last, 'never the same twice running');
     seen.add(k); last = k;
   }
-  assert.equal(seen.size, 16); // (was 5, then 15)
+  assert.equal(seen.size, 17); // (was 5, then 15, then 16)
   // the extremes of the random source still miss the last one, and with none yet any may come
   for (let l = 0; l < 5; l++) for (const r of [0, 0.25, 0.5, 0.75, 0.999999]) assert.notEqual(pickScene({ last: l, rnd: () => r }), l);
   assert.deepEqual([0, 0.21, 0.41, 0.61, 0.81].map((r) => pickScene({ last: null, n: 5, rnd: () => r })), [0, 1, 2, 3, 4]); // (n: 5, the five this checks: the default is all fifteen now)

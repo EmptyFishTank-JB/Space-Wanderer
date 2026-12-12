@@ -19,6 +19,13 @@ import { hash, strHash } from '../render/gfx.js';
 
 export const RS_ISCO = 3; // (innermost stable orbit, in Schwarzschild radii)
 export const B_CRIT = (3 * Math.sqrt(3)) / 2; // (the shadow's impact parameter, 2.598 rs)
+/**
+ * The disk's look, a named style: 'soft' (the first: thick, hazy, warm) or 'sharp' (a thin slab, banded and streaked with
+ * real gaps between the lanes, a crisp inner edge and photon ring, vivid colors). The in-flight default is this one
+ * constant; a stage may set its own (star.diskStyle: the menu's scene 17 is 'sharp').
+ */
+export const DISK_STYLE = 'soft';
+export const STYLES = ['soft', 'sharp'];
 /** The quiet hole's activity (Sagittarius A*): a dim thick ring, as the Event Horizon Telescope shows it. */
 export const QUIET = 0.06;
 
@@ -101,7 +108,7 @@ export function planeCrossings(b, cn, en, T = bendTable()) {
  *   - A lone black hole (no other star in its system): no disk at all, only the lens.
  *   - One with a companion star (star.b.companion) to feed it: a bright full disk, activity 0.6 to 1 by the system's seed.
  *   - Sagittarius A* and any other real, quiet galactic-center hole (a catalog id 'real:...'): the faint dim ring (QUIET).
- * st.activity / st.diskN (a stage's own) override.
+ * st.activity / st.diskN / st.diskStyle (a stage's own) override.
  */
 export function holeGas(st, scene) {
   if (!st || !st.b || st.b.cls !== 'BH') return null;
@@ -115,7 +122,8 @@ export function holeGas(st, scene) {
   if (!(a > 0)) return null;
   const h = strHash(`${seed}:${id}:disk`), tilt = 0.15 + hash(h, 1, 5) * 1.0, az = hash(h, 2, 5) * Math.PI * 2;
   const n = st.diskN ? norm(st.diskN) : [Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)];
-  return { activity: a, n, spin: st.diskSpin || (hash(h, 3, 5) < 0.5 ? 1 : -1), seed: h };
+  const style = STYLES.includes(st.diskStyle) ? st.diskStyle : DISK_STYLE;
+  return { activity: a, n, spin: st.diskSpin || (hash(h, 3, 5) < 0.5 ? 1 : -1), seed: h, style };
 }
 
 // ───────── the gas ─────────
@@ -125,7 +133,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 const sstep = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 
 /** Black-body-ish color (0..1 channels, brightest = 1) by temperature, K: a table from 1500 to 20000 K, in log steps. */
-const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), T_LO = 1500, T_HI = 20000;
+const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), LUT_S = new Float32Array(LUT_N * 3), T_LO = 1500, T_HI = 20000;
 (function buildLut() {
   for (let i = 0; i < LUT_N; i++) {
     const T = T_LO * (T_HI / T_LO) ** (i / (LUT_N - 1)), t = T / 100;
@@ -136,6 +144,8 @@ const LUT_N = 256, LUT = new Float32Array(LUT_N * 3), T_LO = 1500, T_HI = 20000;
     r = Math.max(0, Math.min(255, r)); g = Math.max(0, Math.min(255, g)); b = Math.max(0, Math.min(255, b));
     const m = Math.max(r, g, b, 1);
     LUT[i * 3] = r / m; LUT[i * 3 + 1] = g / m; LUT[i * 3 + 2] = b / m;
+    // (the sharp style's: the same hues, the weaker channels pulled down so the color stays vivid and does not wash to cream)
+    LUT_S[i * 3] = (r / m) ** 2.4; LUT_S[i * 3 + 1] = (g / m) ** 2.4; LUT_S[i * 3 + 2] = (b / m) ** 2.4;
   }
 })();
 
@@ -167,17 +177,33 @@ export const SWIRL = 2.7;
 const RESET = 40; // (the shear is let go every RESET s, the two copies of the pattern crossfaded, so it never winds into a blur)
 
 /** The parameters the gas has at an activity (0 quiet … 1 feeding). */
-export function gasParams(a) {
-  return {
+export function gasParams(a, style = 'soft') {
+  const P = {
+    style,
     rOut: 6.2 + 9.8 * a, // (a quiet ring reaches a few rs; a full disk some 16)
     kh: 3.0 - 2.4 * a, // (and is thick, a hot flow; a feeding disk thin)
     gain: 0.16 + 1.5 * Math.pow(a, 1.3),
     kappa: 0.3 + 0.8 * a,
     T0: 3900 + 3300 * a,
     ring: 0.25 + 0.8 * a, // (the thin photon ring's strength)
+    ringW: 0.045, // (its width, as a fraction of the shadow's)
+    expo: 2.2, // (the renderer's exposure on the gas's light)
+    edge: 0.55, // (how far in rs the gas's inner edge fades in)
+    outer: 0.55, // (where the outer fade starts, as a fraction of rOut)
+    flat: false, // (a flat-topped, crisp-edged slab rather than a Gaussian)
+    sat: false, // (the vivid colors)
+    bandD: 0, bandK: 0, // (the lanes: their depth and their tightness in log radius)
+    gapC: 0.12, // (how much gas the gaps between clumps still hold)
+    punch: 0, // (how hard the streaks' contrast is pushed)
   };
+  if (style === 'sharp') {
+    // thinner and opaque (so a thin slab still reads as a solid band), crisp rims, bright lanes with dark gaps, vivid hues
+    P.kh *= 0.4; P.kappa *= 1.8; P.gain *= 1.35; P.rOut *= 0.9; P.ring = 0.6 + 1.0 * a; P.ringW = 0.016; P.expo = 1.05; P.edge = 0.12; P.outer = 0.8;
+    P.flat = true; P.sat = true; P.bandD = 0.9; P.bandK = 15; P.gapC = 0.0; P.punch = 1;
+  }
+  return P;
 }
-export const halfHeight = (a, R) => halfH(gasParams(a), R);
+export const halfHeight = (a, R, style = 'soft') => halfH(gasParams(a, style), R);
 const halfH = (P, R) => P.kh * R * (0.014 + 0.003 * R);
 /** How far on the picture the gas can reach from the hole's middle, in rs (b). */
 export const reachB = (a) => gasParams(a).rOut * 1.1 + 1.5;
@@ -190,7 +216,7 @@ export function makeView(G, c, ex, ey, t = 0) {
   const n = G.n, p1 = norm(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), p2 = cross(n, p1);
   const sw = (G.spin || 1);
   // (p1 × p2 = n turns the way the gas goes when spin = 1: for -1 the plane is flipped)
-  const P = gasParams(G.activity), RD = radial(G.activity, P), cn_ = cross(c, n); // (E × c · n = E · (c × n): which way along the picture the gas comes toward us)
+  const P = gasParams(G.activity, G.style), RD = radial(G.activity, P), cn_ = cross(c, n); // (E × c · n = E · (c × n): which way along the picture the gas comes toward us)
   const ph = ((t % RESET) + RESET) % RESET, wA = Math.sin((Math.PI * ph) / RESET) ** 2, tB = (t + RESET / 2) % RESET;
   return {
     G, P, RD, sw, T: bendTable(), cn: dot(n, c), nx: dot(n, ex), ny: dot(n, ey), c1: dot(c, p1), c2: dot(c, p2) * sw, x1: dot(ex, p1), x2: dot(ex, p2) * sw, y1: dot(ey, p1), y2: dot(ey, p2) * sw,
@@ -205,10 +231,11 @@ export function makeView(G, c, ex, ey, t = 0) {
  */
 /** What the gas is at radius R, tabled (every 0.02 rs from 3): its Keplerian pull-round, speed, and the light it gives. Kept for the last activity asked. */
 const RAD_N = 1000, RAD_STEP = 0.02;
-let RADK = null, RAD = null;
+let RADK = null, RAD = null; // (RADK: the activity and style it was made for)
 function radial(a, P) {
-  if (RADK === a) return RAD;
-  RADK = a;
+  const key = `${a}|${P.style}`;
+  if (RADK === key) return RAD;
+  RADK = key;
   const f = new Float32Array(RAD_N * 6);
   for (let i = 0; i < RAD_N; i++) {
     const R = RS_ISCO + i * RAD_STEP, beta = Math.sqrt(0.5 / Math.max(0.8, R - 1));
@@ -227,7 +254,7 @@ export function traceRay(V, b, ux, uy, out) {
   const [ib, fb] = bRow(b, T), rowA = ib * NPHI, rowB = rowA + NPHI, fa = 1 - fb;
   const en = ux * V.nx + uy * V.ny, E1 = ux * V.x1 + uy * V.y1, E2 = ux * V.x2 + uy * V.y2, cn = V.cn, c1 = V.c1, c2 = V.c2;
   const falls = b < B_CRIT * 0.995 ? 0 : 1; // (inside the shadow the ray ends in the horizon whatever is in front)
-  const sw = V.sw, rIn = RS_ISCO, rOut = P.rOut, kap = P.kappa, tA = V.tA, tB = V.tB, wA = V.wA, RD = V.RD, LT = Math.log(T_HI / T_LO), HLN = Math.log(T_LO);
+  const lut = P.sat ? LUT_S : LUT, sw = V.sw, rIn = RS_ISCO, rOut = P.rOut, kap = P.kappa, tA = V.tA, tB = V.tB, wA = V.wA, RD = V.RD, LT = Math.log(T_HI / T_LO), HLN = Math.log(T_LO);
   const uLo = 1 / (rOut * 1.25), uAtJ = (k) => U[rowA + k] * fa + U[rowB + k] * fb;
   // where along the path the ray can be in the gas: round each crossing of the disk's plane (the angles p0 + kπ) the
   // stretch in which it is within the slab's thickness of the plane; a ray running nearly in the plane has the whole path
@@ -278,7 +305,7 @@ export function traceRay(V, b, ux, uy, out) {
       const dsr = Math.sqrt(rp * rp + r * r), dza = (dz < 0 ? -dz : dz);
       step = Math.max(1, Math.min(14, Math.round(Math.min((0.55 * hh) / (dza + 0.05 * dsr), (0.2 * R0) / dsr) / DPHI)));
       const R = R0 > rIn ? R0 : rIn, ds = dsr * DPHI * step;
-      const zz = z / hh, dens = Math.exp(-0.5 * zz * zz) * sstep(rIn - 0.2, rIn + 0.55, R) * (1 - sstep(rOut * 0.55, rOut, R));
+      const zz = z / hh, zq = zz * zz, dens = Math.exp(-0.5 * (P.flat ? zq * zq : zq)) * sstep(rIn - 0.2, rIn + P.edge, R) * (1 - sstep(rOut * P.outer, rOut, R));
       if (dens > 0.004) {
         const Pa = r * pa, Pb = r * pb;
         // the gas's speed (Keplerian, a static observer's: β = √(1/2(r−1))), its direction n × P, against the light's way out
@@ -291,12 +318,17 @@ export function traceRay(V, b, ux, uy, out) {
         let pv = 0;
         if (wA > 0.03) pv += wA * pattern(ang - om * tA, R);
         if (wA < 0.97) pv += (1 - wA) * pattern(ang - om * tB + 1.7, R);
-        const x = Math.max(0, pv * 2.4 - 0.7), clump = 0.12 + 2.6 * x * Math.sqrt(x);
+        let clump;
+        if (P.punch) {
+          // lanes (concentric, bent by the streaks) and streaks with real gaps between them
+          const lane = sstep(0.3, 0.6, 0.5 + 0.5 * Math.sin(Math.log(R) * P.bandK + pv * 3.1)), x = sstep(0.25, 0.8, pv * 1.9 - 0.15);
+          clump = P.gapC + 3.0 * (1 - P.bandD + P.bandD * lane) * (0.15 + 0.85 * x);
+        } else { const x = Math.max(0, pv * 2.4 - 0.7); clump = P.gapC + 2.6 * x * Math.sqrt(x); }
         const dtau = kap * dens * ds * (0.4 + 0.6 * clump) * (0.3 + 0.7 * RD[ri + 5]), e = Math.exp(-dtau);
         let li = Math.round(((RD[ri + 4] + lg + 0.35 * (pv - 0.5)) / LT) * (LUT_N - 1)); li = (li < 0 ? 0 : li > LUT_N - 1 ? LUT_N - 1 : li) * 3;
         const a = trem * (1 - e) * RD[ri + 3] * clump * Math.exp(3.2 * lg);
         trem *= e;
-        C0 += a * LUT[li]; C1 += a * LUT[li + 1]; C2 += a * LUT[li + 2];
+        C0 += a * lut[li]; C1 += a * lut[li + 1]; C2 += a * lut[li + 2];
       }
       j += step;
     }
@@ -310,6 +342,6 @@ export function traceRay(V, b, ux, uy, out) {
  * light (a warm white) at impact parameter b, more on the side coming toward us. s: the side, -1..1.
  */
 export function photonRing(P, b, s, minW = 0) {
-  const x = (b - B_CRIT * 1.03) / Math.max(B_CRIT * 0.045, minW);
+  const x = (b - B_CRIT * 1.03) / Math.max(B_CRIT * (P.ringW || 0.045), minW);
   return P.ring * Math.exp(-x * x) * (0.55 + 0.6 * (s + 1)) * (b >= B_CRIT * 0.99 ? 1 : 0);
 }
