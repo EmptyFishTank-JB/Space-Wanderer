@@ -57,7 +57,7 @@ test('the stem radius and the mark are kept with the record', () => {
   const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const p = newProfile();
   assert.equal(stemRadiusOf(p.galStemR), 10);
-  assert.equal(markerOf(p.galMarker), 'dots');
+  assert.equal(markerOf(p.galMarker), 'foot'); // (the default is the colored footprint now)
   p.galStemR = 30; p.galMarker = 'halo';
   saveProfile(p, storage);
   const q = loadProfile(storage);
@@ -72,8 +72,8 @@ const FC = [120, 200, 255], Q = { x: 100, y: 80 }, FOOT = { x: 104, y: 120, ex: 
 
 test('the settled marks: the dots are the default, and each other option draws its own mark', () => {
   assert.equal(MARKERS[0].id, 'dots');
-  assert.equal(markerOf(undefined), 'dots');
-  assert.equal(markerOf('nonsense'), 'dots');
+  assert.equal(markerOf(undefined), 'foot'); // (the colored footprint is the default now)
+  assert.equal(markerOf('nonsense'), 'foot');
   assert.equal(new Set(MARKERS.map((m) => m.id)).size, MARKERS.length);
   assert.ok(MARKERS.length >= 5);
   assert.equal(nextMarker('dots'), MARKERS[1].id);
@@ -106,7 +106,7 @@ test('the settled marks: the dots are the default, and each other option draws i
   const ft = brush(); drawMarker(ft, 'foot', star(), Q, FOOT, FC, 0, 0, 1);
   assert.ok(ft.px_.every((p) => Math.abs(p.x - FOOT.x) <= 4 * 1.7 + 1e-9 && Math.abs(p.y - FOOT.y) <= 2 * 1.7 + 1e-9));
   const nf = brush(); drawMarker(nf, 'foot', star(), Q, null, FC, 0, 0, 1);
-  assert.ok(nf.px_.length > 0 && nf.px_.every((p) => Math.abs(p.x - Q.x) < 6));
+  assert.equal(nf.px_.length, 0); // (no stem: nothing beside the star now)
   // the tick is on the stem, between the star and its foot; the station glyph is bigger for a port
   const tk = brush(); drawMarker(tk, 'tick', star(), Q, FOOT, FC, 0, 0, 1);
   assert.ok(tk.px_.every((p) => p.y > Q.y && p.y < FOOT.y));

@@ -124,7 +124,7 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       addLine(R, pa.x, pa.y, pb.x, pb.y, hot ? [120, 210, 220] : [70, 150, 160], (hot ? 0.5 : fade) * M.laneA);
     }
   }
-  const stemR = M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, marker = M.marker || 'dots', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a) };
+  const stemR = M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, marker = M.marker || 'foot', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a) };
   for (const s of gal.stars) {
     s.at = null; s.foot = null;
     let stemmed = false, footR = 0;

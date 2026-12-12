@@ -1369,9 +1369,10 @@ measured in every direction from the grid's center, height included (a system fa
 above or below the grid has none), fading out toward its edge. The one exception is the picked system: it gets a single stem from its star to the grid wherever it is (the star under the sight is only brightened if it has a stem already, and never gets a long one of its own). It is a slider in the map's filter panel (`Tab`, the
 VIEW group: off, or 2 to 100 ly), kept with the record; on a map zoomed out past
 40 ly (four times the radius, where that is more) none show. Under it, **Settled
-mark** chooses how a settled system is marked: the faction's orbiting dots (the
-default), slow and faint dots, a steady ring, a soft halo, a station glyph beside
-the star, a tick across the stem, or a footprint in the faction's color; the same
+mark** chooses how a settled system is marked: a footprint in the color of its main
+faction (the default; a system with no stem shows just its star and name), the
+faction's orbiting dots, slow and faint dots, a steady ring, a soft halo, a station
+glyph beside the star, or a tick across the stem (a choice saved earlier stays); the same
 view in each is in `docs/galmap-markers/`. The grid steps in powers
 of ten as you zoom (10 and 1 ly, then 100 and 10, 1,000 and 100, then 10,000
 and 1,000, held from there and faint), each step fading into the next. Picking
@@ -1406,9 +1407,7 @@ the catalog types III, II and I; a generated star has only its class, so a
 dwarf), the same at any zoom. The bright ones, giants and supergiants most, have
 a little cross flare past their disc, shorter the farther off. A small legend at
 the lower left lists the types, their colors, and a dwarf, a giant and a
-supergiant for the sizes. Its names are only those that matter: the pick, the
-jump, the route's stops, the bookmarks, Sol, Sagittarius A* and the real stars.
-Stems, the grid, the route and the sight are as in the standard view. The stems
+supergiant for the sizes. Its names are the standard view's. Stems, the grid, the route and the sight are as in the standard view. The stems
 and their footprints are drawn brighter than they were (in both views), a stem
 green above the grid and red below it.
 
@@ -1424,10 +1423,30 @@ green above the grid and red below it.
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
 | the picked star's system map | `2` | Y+D-RIGHT |
 | the view: standard, realistic | `V`, or the VIEW row at the top of the filters | Y+RB |
+| system names, faction bubbles on or off | the NAMES and FACTION BUBBLES rows of the filters' VIEW group (`Enter`, ← →, or click) | (the filter panel: D-pad, A) |
 | back to where you are, about 10 ly out | `H` | Y |
 | bookmark the picked star (again: take it off) | `B` | RS |
 | the bookmarks (go to one, take one off) | `M` (↑ ↓, `Enter`, `Del`) | Y+D-LEFT (D-pad, A, RS; B closes them) |
 | search for a system by name or number | `/`, then type (↑ ↓ a match, `Enter` go there, `Backspace` rub out, `Esc` close; or click a match) | Y+D-UP: an on-screen keyboard (the D-pad picks a key, A types it; down past it into the matches, A goes there; B rubs out) |
+
+**Names and where you are.** Systems' names show in both views; the **System
+names** row of the filter panel's VIEW group (on to start with, kept with the
+record) switches them off, leaving the pick's, the jump's, the route's stops' and
+the bookmarks'. Your own system always shows its name, in the HUD green: a rule
+under it with a small ship at its left end (a dim line beneath so it reads over
+stars), beside its dot, off its stem and the sight, at any zoom; the old "YOU"
+text is gone (its stem stays). **Faction bubbles** (a VIEW row too, on to start
+with): each settled system has a faint bubble round it in its main faction's
+color, its radius from its population on a log scale (1.2 ly for an outpost or
+a thousand people, about 4 ly for a million, 6.6 for a billion, 7.5 for ten
+billion), seen in 3D and scaled with distance, behind the stars and names, in
+both views, and not drawn zoomed far out (the settled regions are there). A
+faction's bubbles are drawn as one union (all into a mask, laid on the map once),
+so touching bubbles merge with no seam and no doubled color, and only the union's
+outer edge has a brighter rim; different factions' unions overlap and blend where
+they meet, each with its own rim. The controller's Y combinations (search, the
+bookmarks, clear the route, the system map, the view) work with the route
+settings, the filters or the bookmarks open too.
 
 The search looks through the stars within 120 ly of you, your bookmarked
 systems wherever they are, and in the Milky Way every real star the catalog

@@ -491,6 +491,17 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       mark" row, kept with the record; `docs/galmap-markers/` has a sheet of the same view in each): slow, faint
       dots; a steady ring; a soft halo; a station glyph; a stem tick; a colored footprint. Today's orbiting dots stay
       the default. *(done, untested)* **Open:** the player picks one (or none, and the rest are then removed).
+      The player has picked: the colored footprint (by the main faction's color) is now the default, and with no stem
+      a system shows just its star (the pale mark beside it is gone); the others stay. *(done, untested)*
+- [x] Galaxy map: the controller's Y combinations (search, bookmarks, clear route, system map, view, recenter) work with
+      the filters, the route settings or the bookmarks open (they came after the panels' own D-pad steps, which
+      swallowed them; Y+D-DOWN also moved the panel's row). *(done, untested)*
+- [x] Galaxy map: system names in the realistic view as in the standard; a System names row (VIEW group, on, both
+      views). Your own system shows its name with a ship icon on a rule under it instead of "YOU" (stem kept).
+      *(done, untested)*
+- [x] Galaxy map: Faction bubbles (VIEW group row, on to start): a transparent bubble round each settled system in its
+      main faction's color, radius by population on a log scale, each faction's bubbles one union (no seams), a rim on
+      its outer edge only. *(done, untested)* Tests: `tests/galmap-names-bubbles.test.mjs`.
 - [ ] **The whole-galaxy view should look like the real Milky Way** (zoomed out it looks like a snail shell now; its
       shape is not to be changed until this is planned): a central bar, two major arms (Scutum-Centaurus and
       Perseus), the minor arms and spurs (Norma, Sagittarius, the Local Arm, the Outer Arm), and the dust lanes.
