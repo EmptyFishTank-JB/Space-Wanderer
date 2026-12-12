@@ -14,11 +14,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wide flat gunship hull shaped like a broad arrowhead, light gray with amber trim, several small turrets along the deck, a forward cockpit window cluster, landing legs and two large engine pods at the rear.",
    "gameUse": "Federal warship or capital escort; boss-class enemy",
-   "original": "large_human_federal, combat - 002.jpeg"
+   "original": "large_human_federal, combat - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-human-imperial-official-transport-001",
@@ -34,11 +34,11 @@
     "official transport"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long elegant gray and white hull with a dark blue nose, a domed observation or command pod on top, gold-orange swooping trim lines and a glowing bank of windows amidships, with rear engine cluster and walker-style legs. It looks built to carry dignitaries in style.",
    "gameUse": "Imperial VIP transport; NPC traffic or escort mission target",
-   "original": "large_human_imperial, official transport - 001.jpeg"
+   "original": "large_human_imperial, official transport - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-human-industrial-freighter-001",
@@ -53,11 +53,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Squat, boxy flat-deck freighter in gray and cream with a cockpit canopy at the nose, open cargo bays along both sides and four engine pods at the rear on short landing legs. The bays are mostly empty here.",
    "gameUse": "Bulk cargo hauler; NPC trade traffic or player late-game freighter",
-   "original": "large_human_industrial, freighter - 001.jpeg"
+   "original": "large_human_industrial, freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-human-industrial-freighter-002",
@@ -72,11 +72,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Same squat boxy hull as the first freighter but with the side bays filled with stacked brown cargo crates, cockpit at the nose and four rear engine pods on landing legs.",
    "gameUse": "Loaded cargo hauler; NPC trade traffic and piracy target",
-   "original": "large_human_industrial, freighter - 002.jpeg"
+   "original": "large_human_industrial, freighter - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-human-industrial-freighter-003",
@@ -91,11 +91,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long narrow gray hull with a raised bridge tower and radar masts, a middle section of cargo crates in a steel gantry frame, big engine block at the rear and four walking legs. It reads as a rugged bulk hauler.",
    "gameUse": "Heavy freighter; NPC convoy ship",
-   "original": "large_human_industrial, freighter - 003.jpeg"
+   "original": "large_human_industrial, freighter - 003.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-human-survey-expedition-001",
@@ -109,11 +109,11 @@
     "survey-expedition"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Spiky, cluttered gray warship-like hull with long forward antenna booms and lattice nose, a glass cockpit dome, swept wings with small engines and large engine barrels at the back. It carries sensor masts and has a rugged, utilitarian look.",
    "gameUse": "Survey or expedition ship; explorer faction NPC or player option",
-   "original": "large_human_survey-expedition - 001.jpeg"
+   "original": "large_human_survey-expedition - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-imperial-passenger-liner-001",
@@ -127,11 +127,11 @@
     "passenger liner"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long sleek liner in cream and gray with a blue-gray nose, gold swooping trim, rows of lit windows, a long promenade window and dome on top, rear engines and leg landing gear. It is built to move many passengers comfortably.",
    "gameUse": "Imperial passenger liner; NPC traffic between stations",
-   "original": "large_imperial_passenger liner - 001.jpeg"
+   "original": "large_imperial_passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-insectoid-fly-passenger-liner-001",
@@ -145,11 +145,11 @@
     "passenger liner"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Bulbous fly-like hull with a faceted golden compound-eye dome at the front, translucent veined wings sweeping back, window rows along the flank, rear engines and insect-style legs. It seems to carry passengers.",
    "gameUse": "Alien passenger liner; NPC traffic in insectoid space",
-   "original": "large_insectoid-fly_passenger liner - 001.jpeg"
+   "original": "large_insectoid-fly_passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-nautical-whale-freighter-001",
@@ -165,11 +165,11 @@
    "creature": [
     "whale"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Blue-gray whale-shaped hull with a rounded blunt head, small dorsal bridge, fin-like wings, hanging brown cargo containers on the underside and a tail with engine pods. It is clearly a bulk hauler.",
    "gameUse": "Whale-class freighter; NPC cargo traffic",
-   "original": "large_nautical_whale_freighter - 001.jpeg"
+   "original": "large_nautical_whale_freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-orb-freighter-001",
@@ -183,11 +183,11 @@
     "freighter"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Spherical gray and white hull with a side bridge pod, cargo containers in exposed gantry bays around the equator, engine nozzles on the right and a cluster of walking legs below.",
    "gameUse": "Orb freighter; NPC cargo traffic",
-   "original": "large_orb_freighter - 001.jpeg"
+   "original": "large_orb_freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-orb-passenger-liner-001",
@@ -201,11 +201,11 @@
     "passenger liner"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Smooth spherical hull in cream and gray with orange trim lines, bands of lit windows around the middle, round hatches, engine nozzles on one side and walker legs beneath.",
    "gameUse": "Orb liner; NPC passenger traffic",
-   "original": "large_orb_passenger liner - 001.jpeg"
+   "original": "large_orb_passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "large-saucer-passenger-liner-001",
@@ -219,11 +219,11 @@
     "passenger liner"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Large flat disc ship in pale gray with concentric deck rings, many windows and glass domes around the rim, a raised central bridge, rear engines and stubby legs. Looks like a cruise liner.",
    "gameUse": "Saucer liner; NPC passenger traffic",
-   "original": "large_saucer_passenger liner - 001.jpeg"
+   "original": "large_saucer_passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-alien-industrial-multi-purpose-001",
@@ -238,11 +238,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wide, thick gray disc hull with panel-lined deck, small domes and dishes on top, a cockpit window cluster at the front left, rear engine pods and landing legs. It resembles a classic light freighter.",
    "gameUse": "Multi-purpose trader; player ship option or NPC traffic",
-   "original": "medium-large_alien_industrial, multi-purpose - 001.jpeg"
+   "original": "medium-large_alien_industrial, multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-expedition-insectoid-fly-001",
@@ -258,11 +258,11 @@
    "creature": [
     "fly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Dark brown-gray armored fly-shaped ship with a faceted compound-eye nose, clear veined wings, a segmented body with cylindrical tanks and a large engine cluster at the rear on insect legs.",
    "gameUse": "Insectoid expedition ship; NPC in alien space",
-   "original": "medium-large_expedition_insectoid_fly - 001.jpeg"
+   "original": "medium-large_expedition_insectoid_fly - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-human-exploration-passenger-liner-001",
@@ -277,11 +277,11 @@
     "passenger liner"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long thin gray spine with an armed cockpit nose and crew section, two large open rings in the middle and a cluster of engines at the back, on walker legs. The rings look like rotating habitat or spin gravity sections for long voyages.",
    "gameUse": "Long-range exploration liner; NPC traffic or unique ship",
-   "original": "medium-large_human_exploration, passenger liner - 001.jpeg"
+   "original": "medium-large_human_exploration, passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-human-federal-combat-001",
@@ -297,11 +297,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Sleek silver-gray arrowhead warship with a pointed nose, cyan glowing accent lights, several turrets, swept fins and two big engine pods at the rear.",
    "gameUse": "Federal warship; police or patrol cruiser",
-   "original": "medium-large_human_federal, combat - 001.jpeg"
+   "original": "medium-large_human_federal, combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-human-federal-combat-002",
@@ -317,11 +317,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long narrow dagger-shaped gunship in gray and white with orange trim, a long pointed nose, several turrets on the spine, an armored bridge, swept wings and rear engines.",
    "gameUse": "Federal warship; patrol or capital escort",
-   "original": "medium-large_human_federal, combat - 002.jpeg"
+   "original": "medium-large_human_federal, combat - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-human-industrial-combat-freighter-001",
@@ -337,11 +337,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Heavily armed dark gray-brown hauler with a wedge-shaped cockpit, many turrets on the hull and wing booms, side armored engine pods and long legs. Looks scarred and rugged.",
    "gameUse": "Armed freighter or convoy escort; pirate or smuggler",
-   "original": "medium-large_human_industrial, combat, freighter - 001.jpeg"
+   "original": "medium-large_human_industrial, combat, freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-human-industrial-freighter-001",
@@ -356,11 +356,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Boxy gray and cream freighter with a cockpit canopy at the front, stacked cargo crates on the sides and rear, crane arms over the hold and engines at the back on walking legs.",
    "gameUse": "Cargo hauler; NPC trade traffic",
-   "original": "medium-large_human_industrial, freighter - 001.jpeg"
+   "original": "medium-large_human_industrial, freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-human-industrial-freighter-mining-001",
@@ -376,11 +376,11 @@
     "mining"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray-white hull carrying a stack of cargo containers on top and sides, a canopy at the front and two small claw-like grabber arms underneath the nose. Engines in the rear.",
    "gameUse": "Mining or salvage hauler; NPC miner traffic",
-   "original": "medium-large_human_industrial, freighter, mining - 001.jpeg"
+   "original": "medium-large_human_industrial, freighter, mining - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-imperial-freighter-001",
@@ -394,11 +394,11 @@
     "freighter"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Pale hull with a blue-gray nose and orange trim, a domed command pod on the back, a cargo section with dark containers and engine pods at the rear on walker legs. The styling matches the imperial transports.",
    "gameUse": "Imperial cargo hauler; NPC traffic",
-   "original": "medium-large_imperial_freighter - 001.jpeg"
+   "original": "medium-large_imperial_freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-industrial-freighter-001",
@@ -411,11 +411,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Chunky bulbous cargo ship in cream and gray with a raised windowed bridge on top, a gantry cargo section along the rear and twin engines at the back on tall legs.",
    "gameUse": "Cargo hauler; NPC trade traffic",
-   "original": "medium-large_industrial_freighter - 001.jpeg"
+   "original": "medium-large_industrial_freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-industrial-freighter-002",
@@ -428,11 +428,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Armored gray freighter with a pointed cockpit nose, turrets on the hull plates, crates stacked on the side and rear engines. A rugged walker with armor plates.",
    "gameUse": "Armed hauler; NPC convoy or smuggler",
-   "original": "medium-large_industrial_freighter - 002.jpeg"
+   "original": "medium-large_industrial_freighter - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-insectoid-beetle-freighter-001",
@@ -448,11 +448,11 @@
    "creature": [
     "beetle"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Squat, domed gray armored hull with segmented plates like a beetle shell, a small cockpit at the front and a multi-nozzle engine block at the rear, and long jointed legs. Cargo containers are stored underneath.",
    "gameUse": "Armored cargo hauler; NPC traffic or tough hauler target",
-   "original": "medium-large_insectoid_beetle_freighter - 001.jpeg"
+   "original": "medium-large_insectoid_beetle_freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-nautical-manta-ray-multi-purpose-001",
@@ -468,11 +468,11 @@
    "creature": [
     "manta-ray"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wide, flat gray manta-ray shape with broad swept wings, a twin-nosed cockpit body, several turrets on the back and small engines. The wingspan is large for the hull length.",
    "gameUse": "Light cruiser or gunship; police or faction warship",
-   "original": "medium-large_nautical_manta-ray_multi-purpose - 001.jpeg"
+   "original": "medium-large_nautical_manta-ray_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-saucer-exploration-001",
@@ -486,11 +486,11 @@
     "exploration"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Flat gray disc with panel plating, a glass-fronted cockpit pod at the front, several turrets, radar dish and masts, rear engines and four legs. The armament is heavy for a survey ship.",
    "gameUse": "Armed explorer or patrol ship; NPC or player ship",
-   "original": "medium-large_saucer_exploration - 001.jpeg"
+   "original": "medium-large_saucer_exploration - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-large-utility-insectoid-stink-bug-001",
@@ -506,11 +506,11 @@
    "creature": [
     "stink bug"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Low shield-shaped hull like a stink bug in white, gray and orange with a glassed cockpit at the front, side walker legs and a heavy gun or tool pod under the belly. Rear engines.",
    "gameUse": "Utility vessel; NPC traffic or player ship",
-   "original": "medium-large_utility_insectoid_stink bug - 001.jpeg"
+   "original": "medium-large_utility_insectoid_stink bug - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-alien-civilian-industrial-exploration-multi-purpose-001",
@@ -527,11 +527,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long oval disc-like hull in white and gray with orange trim, a faceted glass cockpit at the front left, a raised dorsal turret bump, a side airlock hatch, small engines at the rear and four legs.",
    "gameUse": "Light multi-purpose ship; player starter or NPC trader",
-   "original": "medium_alien_civilian, industrial, exploration, multi-purpose - 001.jpeg"
+   "original": "medium_alien_civilian, industrial, exploration, multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-alien-industrial-multi-purpose-001",
@@ -546,11 +546,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Round gray saucer-like hull with a big radar dish, panel-covered deck, a cockpit window cluster at the front, a row of small engines at the rear and a round side turret hatch. It is built like a classic smuggler's freighter.",
    "gameUse": "Multi-purpose trader or smuggler; player ship or NPC",
-   "original": "medium_alien_industrial, multi-purpose - 001.jpeg"
+   "original": "medium_alien_industrial, multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-civilian-cube-multi-purpose-001",
@@ -565,11 +565,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Large boxy cube hull in gray and white with orange stripes, round turrets or thrusters on the corners, a front hatch with ramp and several small engines. It sits in a hangar with scaffolding, workers and forklifts around it.",
    "gameUse": "Cargo or utility box ship; station hangar scenery or NPC traffic",
-   "original": "medium_civillian_cube_multi-purpose - 001.jpeg"
+   "original": "medium_civillian_cube_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-concept-industrial-alien-derelict-001",
@@ -583,11 +583,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Horseshoe or crescent shaped ship with two long segmented gray tail arms curving back from a central cockpit hull, with engines at the back and short legs. The hull looks clean and intact.",
    "gameUse": "Odd alien or concept ship; unique NPC",
-   "original": "medium_concept_industrial_alien derelict - 001.jpeg"
+   "original": "medium_concept_industrial_alien derelict - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-human-imperial-mining-001",
@@ -603,11 +603,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cream and gray hull with gold-orange ornate trim, a canopy, a pair of glowing round nozzles and several long gun barrels at the nose and engine pods at the back. It looks like an armed gunboat.",
    "gameUse": "Imperial gunboat; faction warship",
-   "original": "medium_human_imperial_mining - 001.jpeg"
+   "original": "medium_human_imperial_mining - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-human-industrial-freighter-001",
@@ -622,11 +622,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Low wide gray hull with orange accents, angular cockpit at the front and a cage-like cargo frame on the side. Four engines at the rear and legs below.",
    "gameUse": "Cargo hauler; NPC trade traffic",
-   "original": "medium_human_industrial, freighter - 001.jpeg"
+   "original": "medium_human_industrial, freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-human-survey-expedition-001",
@@ -640,11 +640,11 @@
     "survey-expedition"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray-blue hull with a glass cockpit and small nose guns, radar dishes and antenna masts on top, swept side wings, rear engines and a lowered rear boarding ramp.",
    "gameUse": "Survey ship; player option or NPC explorer",
-   "original": "medium_human_survey-expedition - 001.jpeg"
+   "original": "medium_human_survey-expedition - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-insectoid-beetle-rhino-planetary-exploration-mining-001",
@@ -662,11 +662,11 @@
     "beetle",
     "rhino"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Rhinoceros beetle walker with a large curved horn at the front, a segmented gray and cream shell with orange edging, a glass cockpit and gatling guns on the front, rear thrusters, and four jointed legs.",
    "gameUse": "Ground or low-flight mining and exploration vehicle; surface vehicle or NPC miner",
-   "original": "medium_insectoid_beetle (rhino)_planetary exploration_mining - 001.jpeg"
+   "original": "medium_insectoid_beetle (rhino)_planetary exploration_mining - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-insectoid-beetle-rhino-planetary-exploration-mining-002",
@@ -684,11 +684,11 @@
     "beetle",
     "rhino"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Same beetle walker with a shorter, flatter horn. Gray and cream shell, glass cockpit, front gatling guns, jointed legs and rear thrusters.",
    "gameUse": "Ground or low-flight mining and exploration vehicle; surface vehicle or NPC miner",
-   "original": "medium_insectoid_beetle (rhino)_planetary exploration_mining - 002.jpeg"
+   "original": "medium_insectoid_beetle (rhino)_planetary exploration_mining - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-nautical-fish-passenger-liner-001",
@@ -704,11 +704,11 @@
    "creature": [
     "fish"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Fish-shaped hull in cream and slate blue with dorsal and tail fins, a row of lit passenger windows on the flank, a cockpit at the front, fin-like wings and an engine at the tail.",
    "gameUse": "Passenger ferry; NPC traffic",
-   "original": "medium_nautical_fish_passenger liner - 001.jpeg"
+   "original": "medium_nautical_fish_passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-saucer-freighter-001",
@@ -722,11 +722,11 @@
     "freighter"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Flat gray disc with cargo crates on the deck and in open bays, railings, a front glass cockpit dome, rear engines and legs. It looks like a utilitarian cargo saucer.",
    "gameUse": "Cargo saucer; NPC trade traffic",
-   "original": "medium_saucer_feighter - 001.jpeg"
+   "original": "medium_saucer_feighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "medium-saucer-passenger-liner-001",
@@ -740,11 +740,11 @@
     "passenger liner"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Pale gray disc with rows of lit windows on the rim, a raised central deck with domes and a mast, a small cockpit on the front left, rear engines and tall legs. It resembles a passenger ferry.",
    "gameUse": "Passenger saucer; NPC traffic",
-   "original": "medium_saucer_passenger liner - 001.jpeg"
+   "original": "medium_saucer_passenger liner - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "personal-utility-001",
@@ -756,11 +756,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "A pickup truck with a rugged gray and cream body, orange trim, a windshield with roll frame, an open cargo bed with straps and a pair of thrusters at the back. It sits on mechanical walker feet instead of wheels.",
    "gameUse": "Ground utility vehicle; surface vehicle or station vehicle",
-   "original": "personal_utility - 001.jpeg"
+   "original": "personal_utility - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "personal-utility-002",
@@ -772,11 +772,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "A sporty enclosed SUV in gray and cream with orange trim, a large windshield, spoiler with antenna and rear thrusters. It stands on walker feet.",
    "gameUse": "Ground vehicle; surface vehicle or station traffic",
-   "original": "personal_utility - 002.jpeg"
+   "original": "personal_utility - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-animal-planetary-exploration-cat-001",
@@ -792,11 +792,11 @@
    "creature": [
     "cat"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cat-shaped four-legged walker in cream and gray with pointed ears, whiskers, a glass cockpit in the head, small wings, nose guns and a rear engine on its back. It is a small armed scout.",
    "gameUse": "Surface scout vehicle or small fighter; NPC or player ground vehicle",
-   "original": "slf_animal_planetary exploration_cat - 001.jpeg"
+   "original": "slf_animal_planetary exploration_cat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-animal-planetary-exploration-dog-001",
@@ -812,11 +812,11 @@
    "creature": [
     "dog"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Dog-like four-legged walker in gray and cream with orange trim, pointed ears on top, a canopy in the head, twin guns on the snout and rear thrusters.",
    "gameUse": "Surface scout or patrol walker; ground vehicle",
-   "original": "slf_animal_planetary exploration_dog - 001.jpeg"
+   "original": "slf_animal_planetary exploration_dog - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-animal-planetary-exploration-lion-001",
@@ -832,11 +832,11 @@
    "creature": [
     "lion"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Mechanical lion walker with an armored mane of plates, a toothy snout with glass cockpit, heavy jointed legs with claws, glowing foot jets and twin thrusters at the back.",
    "gameUse": "Planetary guard or ground assault walker; faction ground vehicle",
-   "original": "slf_animal_planetary exploration_lion - 001.jpeg"
+   "original": "slf_animal_planetary exploration_lion - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-animal-planetary-exploration-pangolin-001",
@@ -852,11 +852,11 @@
    "creature": [
     "pangolin"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Armored pangolin walker with a domed shell of gray and tan hexagon plates, a pointed head with canopy and a chin gun, strong legs and a tapering tail with thrusters.",
    "gameUse": "Planetary survey or armored ground vehicle",
-   "original": "slf_animal_planetary exploration_pangolin - 001.jpeg"
+   "original": "slf_animal_planetary exploration_pangolin - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-animal-planetary-exploration-tiger-001",
@@ -872,11 +872,11 @@
    "creature": [
     "tiger"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Tiger-striped mechanical walker with a gray and cream hull, orange armor trim, a cockpit in the snout, small turrets on the back, clawed feet and twin thrusters on the rump.",
    "gameUse": "Planetary predator walker; ground vehicle or ground boss",
-   "original": "slf_animal_planetary exploration_tiger - 001.jpeg"
+   "original": "slf_animal_planetary exploration_tiger - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-combat-insectoid-beetle-001",
@@ -892,11 +892,11 @@
    "creature": [
     "beetle"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Stubby gray armored craft with a segmented shell, a glass cockpit and gatling guns on the nose and on the swept wings, twin rear engines and short landing legs.",
    "gameUse": "Heavy gunship fighter; faction fighter or pirate",
-   "original": "slf_combat_insectoid_beetle - 001.jpeg"
+   "original": "slf_combat_insectoid_beetle - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-combat-insectoid-cicada-001",
@@ -912,11 +912,11 @@
    "creature": [
     "cicada"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Bulky cicada with a rounded gray and amber body, glassy engine eyes on the front, four large clear veined wings, rear thrusters and insect legs.",
    "gameUse": "Insectoid fighter; enemy NPC wave fighter",
-   "original": "slf_combat_insectoid_cicada - 001.jpeg"
+   "original": "slf_combat_insectoid_cicada - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-combat-insectoid-dragonfly-002",
@@ -932,11 +932,11 @@
    "creature": [
     "dragonfly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long slim gray and amber fighter with a pointed nose and thin spike guns, four transparent wings with guns on the leading edge, twin engines at the tail and thin legs.",
    "gameUse": "Insectoid interceptor; fast enemy fighter",
-   "original": "slf_combat_insectoid_dragonfly - 002.jpeg"
+   "original": "slf_combat_insectoid_dragonfly - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-combat-insectoid-hornet-001",
@@ -952,11 +952,11 @@
    "creature": [
     "hornet"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Black and amber hornet fighter with faceted plates, four angular translucent wings, a long gun on the nose and wing guns, twin tail engines and landing legs.",
    "gameUse": "Insectoid fighter; enemy NPC wave fighter or pirate",
-   "original": "slf_combat_insectoid_hornet - 001.jpeg"
+   "original": "slf_combat_insectoid_hornet - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-combat-insectoid-mosquito-001",
@@ -972,11 +972,11 @@
    "creature": [
     "mosquito"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Mosquito-shaped fighter in gray with a long needle probe on the nose, a canopy, thin transparent wings, a slim abdomen with an engine and long spindly legs.",
    "gameUse": "Light insectoid raider; fast scout fighter",
-   "original": "slf_combat_insectoid_mosquito - 001.jpeg"
+   "original": "slf_combat_insectoid_mosquito - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-combat-insectoid-wasp-001",
@@ -992,11 +992,11 @@
    "creature": [
     "wasp"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wasp fighter with a black and yellow striped body, a long tail with engines, clear wings, a canopy at the front and nose guns on short legs.",
    "gameUse": "Insectoid fighter; enemy NPC fighter",
-   "original": "slf_combat_insectoid_wasp - 001.jpeg"
+   "original": "slf_combat_insectoid_wasp - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-concept-tie-fighter-001",
@@ -1006,13 +1006,13 @@
    "faction": [],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [
     "a well-known film fighter"
    ],
    "description": "Fighter with a round cockpit pod in gray with yellow trim, a pair of large hexagonal dark solar-panel wings on the sides, nose guns and landing legs. It clearly imitates a famous film fighter.",
    "gameUse": "Fighter carried by a larger ship; imperial-style drone fighter",
-   "original": "slf_concept_tie-fighter - 001.jpeg"
+   "original": "slf_concept_tie-fighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-cube-combat-001",
@@ -1026,11 +1026,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cube-shaped gray fighter with orange stripes, a large glass canopy at the front, a turret on the side, twin engines at the back and short landing legs.",
    "gameUse": "Light fighter carried by a larger ship; faction fighter",
-   "original": "slf_cube_combat - 001.jpeg"
+   "original": "slf_cube_combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-cube-utility-001",
@@ -1044,11 +1044,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Boxy gray and orange cube pod with a glass canopy at the front, two claw-like grabber arms on the nose, small rear thrusters and four walker legs.",
    "gameUse": "Utility or salvage drone; station work pod",
-   "original": "slf_cube_utility - 001.jpeg"
+   "original": "slf_cube_utility - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-imperial-001",
@@ -1060,11 +1060,11 @@
    ],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Sleek white and slate-blue fighter with gold-orange trim lines, a long canopy, swept wings, twin gun pods on the wings and engines at the back.",
    "gameUse": "Imperial fighter; faction fighter carried by a larger ship",
-   "original": "slf_imperial - 001.jpeg"
+   "original": "slf_imperial - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-butterfly-001",
@@ -1078,11 +1078,11 @@
    "creature": [
     "butterfly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Butterfly with four angular, faceted wings in iridescent blue-green and dark navy with gold edging, a thin body with twin nose guns and rear engines.",
    "gameUse": "Insectoid elite fighter; rare NPC",
-   "original": "slf_insectoid_butterfly - 001.jpeg"
+   "original": "slf_insectoid_butterfly - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-butterfly-002",
@@ -1096,11 +1096,11 @@
    "creature": [
     "butterfly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Butterfly with large translucent, faceted wings in pale green, blue and gold-yellow, a slim cockpit body and rear engines.",
    "gameUse": "Insectoid light fighter or escort; NPC",
-   "original": "slf_insectoid_butterfly - 002.jpeg"
+   "original": "slf_insectoid_butterfly - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-cockroach-001",
@@ -1114,11 +1114,11 @@
    "creature": [
     "cockroach"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Dark brown and gray low, flat shell-shaped gunboat with a glass canopy, twin antennae, a dorsal turret, side-mounted rotary guns and a rear engine.",
    "gameUse": "Pirate gunboat; light attack craft",
-   "original": "slf_insectoid_cockroach - 001.jpeg"
+   "original": "slf_insectoid_cockroach - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-dragonfly-001",
@@ -1132,11 +1132,11 @@
    "creature": [
     "dragonfly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Dragonfly with four long clear wings, a green-brown camouflaged faceted head and a canopy, nose guns, a long thin tail with engine pod and spindly legs.",
    "gameUse": "Insectoid scout or interceptor; NPC",
-   "original": "slf_insectoid_dragonfly - 001.jpeg"
+   "original": "slf_insectoid_dragonfly - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-fly-001",
@@ -1150,11 +1150,11 @@
    "creature": [
     "fly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Dark gray armored fly with a faceted brown compound-eye canopy, two smoky wings, a segmented body with large engine at the rear and bent landing legs.",
    "gameUse": "Insectoid light fighter; NPC",
-   "original": "slf_insectoid_fly - 001.jpeg"
+   "original": "slf_insectoid_fly - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-centipede-001",
@@ -1170,11 +1170,11 @@
    "creature": [
     "centipede"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long segmented centipede walker in gray with yellow marks, a toothed cutter wheel at the front, a cockpit at the head, many pairs of legs and small engines at the tail.",
    "gameUse": "Ground mining or tunneling vehicle; planetary utility vehicle",
-   "original": "slf_insectoid_planetary exploration_centipede - 001.jpeg"
+   "original": "slf_insectoid_planetary exploration_centipede - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-mantis-001",
@@ -1190,11 +1190,11 @@
    "creature": [
     "mantis"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Praying mantis walker in gray-green with a glass head cockpit, folded clawed forelegs, a long slim body with engines at the rear and thin walking legs.",
    "gameUse": "Ground scout or ambush walker; planetary vehicle",
-   "original": "slf_insectoid_planetary exploration_mantis - 001.jpeg"
+   "original": "slf_insectoid_planetary exploration_mantis - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-scorpion-001",
@@ -1210,11 +1210,11 @@
    "creature": [
     "scorpion"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Scorpion walker in gray and cream with a glass cockpit, two big claws, eight legs and a curled tail ending in a drill tip, with engines on the sides of the hull.",
    "gameUse": "Ground mining or combat walker; planetary vehicle",
-   "original": "slf_insectoid_planetary exploration_scorpion - 001.jpeg"
+   "original": "slf_insectoid_planetary exploration_scorpion - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-spider-001",
@@ -1230,11 +1230,11 @@
    "creature": [
     "spider"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Light gray spider walker with a glass cockpit in front, small nose guns, six thin jointed legs and an abdomen block with rear thrusters.",
    "gameUse": "Ground scout walker; planetary vehicle",
-   "original": "slf_insectoid_planetary exploration_spider - 001.jpeg"
+   "original": "slf_insectoid_planetary exploration_spider - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-spider-002",
@@ -1250,11 +1250,11 @@
    "creature": [
     "spider"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Darker gray, heavier spider walker with thick armored legs, a canopy, nose guns and a large abdomen with rear engines.",
    "gameUse": "Ground assault walker; planetary vehicle",
-   "original": "slf_insectoid_planetary exploration_spider - 002.jpeg"
+   "original": "slf_insectoid_planetary exploration_spider - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-spider-003",
@@ -1270,11 +1270,11 @@
    "creature": [
     "spider"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Dark gray spider walker like the second one, with thick legs, canopy, front guns and a large engine abdomen. The shell is a bit rounder and has heavier armor.",
    "gameUse": "Ground assault walker; planetary vehicle",
-   "original": "slf_insectoid_planetary exploration_spider - 003.jpeg"
+   "original": "slf_insectoid_planetary exploration_spider - 003.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-insectoid-planetary-exploration-tarantula-001",
@@ -1290,11 +1290,11 @@
    "creature": [
     "tarantula"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Blue-gray tarantula walker with a large open glass cockpit, thick jointed legs with braces, small side guns and a large abdomen with thrusters. Looks sturdy and work-like.",
    "gameUse": "Ground utility walker; planetary vehicle",
-   "original": "slf_insectoid_planetary exploration_tarantula - 001.jpeg"
+   "original": "slf_insectoid_planetary exploration_tarantula - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-orb-001",
@@ -1306,11 +1306,11 @@
    "faction": [],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Small spherical pod in cream and gray with orange bands, a large faceted canopy on the front left, a gun on the nose and one on the left side, rear thrusters and three landing legs.",
    "gameUse": "Light fighter or drone carried by a larger ship",
-   "original": "slf_orb - 001.jpeg"
+   "original": "slf_orb - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-orb-003",
@@ -1322,11 +1322,11 @@
    "faction": [],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Same spherical pod with a big faceted canopy, orange bands and a closed dark rear hatch, thrusters and three legs. It carries no weapons.",
    "gameUse": "Unarmed pod or shuttle carried by a larger ship",
-   "original": "slf_orb - 003.jpeg"
+   "original": "slf_orb - 003.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-orb-004",
@@ -1338,11 +1338,11 @@
    "faction": [],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Spherical pod with canopy, orange bands and legs, heavily armed with a dorsal turret and several gun barrels on the sides and the rear.",
    "gameUse": "Armed fighter carried by a larger ship; faction or pirate",
-   "original": "slf_orb - 004.jpeg"
+   "original": "slf_orb - 004.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-orb-concept-tie-fighter-002",
@@ -1354,13 +1354,13 @@
    "faction": [],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [
     "a well-known film fighter"
    ],
    "description": "Spherical cockpit pod in gray and orange with a large canopy and a short gun on the rear, flanked by two tall, dark hexagonal solar-panel wings, on small legs. Closely imitates a famous film fighter.",
    "gameUse": "Drone fighter carried by a larger ship",
-   "original": "slf_orb_concept_tie-fighter - 002.jpeg"
+   "original": "slf_orb_concept_tie-fighter - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-orb-utility-001",
@@ -1374,11 +1374,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Spherical pod with a wide open canopy, orange bands, two claw-like grabber arms under the front, rear thrusters and walker legs.",
    "gameUse": "Work or salvage pod; utility drone carried by a larger ship",
-   "original": "slf_orb_utility - 001.jpeg"
+   "original": "slf_orb_utility - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-saucer-combat-001",
@@ -1392,11 +1392,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Small flat saucer in gray and cream with orange rim trim, a glass bubble canopy, four gun pods on the rim and twin rear engines.",
    "gameUse": "Light saucer fighter; faction fighter or pirate",
-   "original": "slf_saucer_combat - 001.jpeg"
+   "original": "slf_saucer_combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "slf-square-combat-001",
@@ -1410,11 +1410,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Flat square-ish gray gunship with orange edging, a narrow canopy in the center, a turret at each corner and rear engines on legs.",
    "gameUse": "Light fighter or gunboat; faction fighter",
-   "original": "slf_square_combat - 001.jpeg"
+   "original": "slf_square_combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-animal-combat-001",
@@ -1430,11 +1430,11 @@
    "creature": [
     "bat"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Bat-like gunship in dark gray with orange edges, pointed ears or fins, long angular swept wings carrying gun pods and canopy at the front.",
    "gameUse": "Interceptor or raider; pirate or faction fighter",
-   "original": "small-medium_animal_combat - 001.jpeg"
+   "original": "small-medium_animal_combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-civilian-aged-multi-purpose-exploration-001",
@@ -1449,11 +1449,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": true,
    "inspiredBy": [],
    "description": "White and gray space shuttle with a black nose, a windowed cockpit, delta wings with a tail fin, twin engines on the back and landing gear. Clean, orbiter-like.",
    "gameUse": "Shuttle; player starter ship or NPC traffic",
-   "original": "small-medium_civillian_aged_multi-purpose, exploration - 001.jpeg"
+   "original": "small-medium_civillian_aged_multi-purpose, exploration - 001.jpeg",
+   "presentDayTech": true
   },
   {
    "id": "small-medium-human-courier-freighter-shuttle-001",
@@ -1469,11 +1469,11 @@
     "shuttle"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray VTOL transport with a big canopy and four swiveling engine pods on arms, orange accents and four landing legs.",
    "gameUse": "Courier shuttle; NPC traffic or planet-to-orbit shuttle",
-   "original": "small-medium_human_courier, freighter, shuttle - 001.jpeg"
+   "original": "small-medium_human_courier, freighter, shuttle - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-human-courier-freighter-shuttle-002",
@@ -1489,11 +1489,11 @@
     "shuttle"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray VTOL transport with a canopy, long tail boom and fin, two swiveling rotor-like engine pods and orange trim.",
    "gameUse": "Courier or light shuttle; NPC traffic",
-   "original": "small-medium_human_courier, freighter, shuttle - 002.jpeg"
+   "original": "small-medium_human_courier, freighter, shuttle - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-human-federal-combat-001",
@@ -1509,11 +1509,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Angular gray gunship with many turrets across the hull, a forward cockpit window, orange trim and rear engine pods on landing legs.",
    "gameUse": "Federal police or patrol gunship",
-   "original": "small-medium_human_federal, combat - 001.jpeg"
+   "original": "small-medium_human_federal, combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-human-industrial-freighter-001",
@@ -1528,11 +1528,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long cigar-shaped cargo hull in white and gray with a gridded cockpit at the nose, two cargo bays showing crates, rear engines and landing legs.",
    "gameUse": "Cargo hauler; NPC trade traffic",
-   "original": "small-medium_human_industrial, freighter - 001.jpeg"
+   "original": "small-medium_human_industrial, freighter - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-human-mining-001",
@@ -1546,11 +1546,11 @@
     "mining"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wide, squat gray and cream hull with a small central cockpit, four large rotary guns or drills at the front and big engines at the back on short legs.",
    "gameUse": "Armed mining boat; miner NPC or light attack ship",
-   "original": "small-medium_human_mining - 001.jpeg"
+   "original": "small-medium_human_mining - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-human-mining-002",
@@ -1564,11 +1564,11 @@
     "mining"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Barrel-shaped gray hull with a domed cockpit window at the front, a mechanical grabber arm and a drill or gun head on the nose, open cage-like cargo bays on the side and three engines at the back, on walker legs.",
    "gameUse": "Mining or salvage boat; miner NPC",
-   "original": "small-medium_human_mining - 002.jpeg"
+   "original": "small-medium_human_mining - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-human-survey-expedition-001",
@@ -1582,11 +1582,11 @@
     "survey-expedition"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wedge-shaped gray and white gunship-like craft with orange accents, a long pointed nose, a rear boarding ramp, small turret on the back and swept fins with engines.",
    "gameUse": "Survey ship; player option or NPC explorer",
-   "original": "small-medium_human_survey-expedition - 001.jpeg"
+   "original": "small-medium_human_survey-expedition - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-industrial-utility-001",
@@ -1599,11 +1599,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Long boxy gray work hull with orange bands, a wide faceted cockpit at the front, side cargo or equipment containers, four engines at the back and walker legs.",
    "gameUse": "Utility cargo carrier; NPC industrial traffic",
-   "original": "small-medium_industrial, utility - 001.jpeg"
+   "original": "small-medium_industrial, utility - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-insectoid-courier-shuttle-001",
@@ -1618,11 +1618,11 @@
     "shuttle"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Elongated gray and cream hull with segmented shell plates, glowing amber lamps on the sides, a cockpit at the front and engines at the back on long jointed legs.",
    "gameUse": "Courier shuttle; NPC traffic",
-   "original": "small-medium_insectoid_courier, shuttle - 001.jpeg"
+   "original": "small-medium_insectoid_courier, shuttle - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-medium-saucer-multi-purpose-001",
@@ -1636,11 +1636,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Flat gray disc with panel plating, a front cockpit window cluster, a raised center bridge with railings and masts, rear engines and four legs.",
    "gameUse": "Multi-purpose saucer; player ship option or NPC trader",
-   "original": "small-medium_saucer_multi-purpose - 001.jpeg"
+   "original": "small-medium_saucer_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-civilian-federal-concept-galaga-001",
@@ -1654,13 +1654,13 @@
    ],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [
     "an arcade game"
    ],
    "description": "Twin-nosed white and gray fighter with orange trim, a pair of long fuselage spars with a canopy in the center, swept fins and rear engines. It echoes the doubled fighter of a classic arcade shooter.",
    "gameUse": "Federal fighter; player ship or police",
-   "original": "small_civilian, federal_concept_galaga - 001.jpeg"
+   "original": "small_civilian, federal_concept_galaga - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-civilian-industrial-concept-space-invaders-001",
@@ -1674,13 +1674,13 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [
     "an arcade game"
    ],
    "description": "Gray work craft with pixel-art stepped blocks on the wings and back resembling an arcade invader, a canopy in the center, two side-mounted guns and walker legs.",
    "gameUse": "Novelty or arcade-style craft; NPC or event ship",
-   "original": "small_civilian, induatrial_concept_space invaders - 001.jpeg"
+   "original": "small_civilian, induatrial_concept_space invaders - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-civilian-aged-multi-purpose-001",
@@ -1694,11 +1694,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": true,
    "inspiredBy": [],
    "description": "White and gray small gunship with a long canopy, nose guns, a turret on the back and rear engines, with thin orange lines and legs.",
    "gameUse": "Light multi-purpose ship; player starter ship",
-   "original": "small_civillian_aged_multi-purpose - 001.jpeg"
+   "original": "small_civillian_aged_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-civilian-aged-multi-purpose-exploration-001",
@@ -1713,11 +1713,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": true,
    "inspiredBy": [],
    "description": "White space shuttle with a black nose, windowed cockpit, delta wings, tail fin and two engines at the rear. Looks clean.",
    "gameUse": "Shuttle; player starter ship or NPC traffic",
-   "original": "small_civillian_aged_multi-purpose, exploration - 001.jpeg"
+   "original": "small_civillian_aged_multi-purpose, exploration - 001.jpeg",
+   "presentDayTech": true
   },
   {
    "id": "small-civilian-cube-multi-purpose-001",
@@ -1732,11 +1732,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cube-shaped gray and white hull with orange stripes, a large front cargo window and ramp, many guns on corners and rear engines on legs.",
    "gameUse": "Armed cargo cube; NPC trader or player ship",
-   "original": "small_civillian_cube_multi-purpose - 001.jpeg"
+   "original": "small_civillian_cube_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-civilian-cube-multi-purpose-002",
@@ -1751,11 +1751,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cube-shaped hull with orange stripes, a big window and ramp at the front left, several guns and thrusters on the sides, standing on four legs.",
    "gameUse": "Armed cargo cube; NPC trader or player ship",
-   "original": "small_civillian_cube_multi-purpose - 002.jpeg"
+   "original": "small_civillian_cube_multi-purpose - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-civilian-multi-purpose-001",
@@ -1769,11 +1769,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cream, slate-blue and orange blocky gunship with a long windowed cockpit, side hatch, small turrets and rear engines on legs.",
    "gameUse": "Light multi-purpose ship; player ship or NPC trader",
-   "original": "small_civillian_multi-purpose - 001.jpeg"
+   "original": "small_civillian_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-combat-insectoid-mosquito-larva-001",
@@ -1789,11 +1789,11 @@
    "creature": [
     "mosquito larva"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray and tan craft shaped like an insect larva with a gridded glass cockpit dome at the front, small nose guns, a long segmented tail ending in an engine and a few spindly legs.",
    "gameUse": "Insectoid early fighter or scout; NPC",
-   "original": "small_combat_insectoid_mosquito larva - 001.jpeg"
+   "original": "small_combat_insectoid_mosquito larva - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-concept-pacman-ghost-001",
@@ -1803,13 +1803,13 @@
    "faction": [],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [
     "an arcade game"
    ],
    "description": "Dome-shaped craft with a scalloped skirt, like an arcade ghost, with a canopy and two big round lamp eyes on top, small side guns, gray and cream with orange stripes and rear thrusters.",
    "gameUse": "Novelty arcade-style craft; NPC or event ship",
-   "original": "small_concept_pacman ghost - 001.jpeg"
+   "original": "small_concept_pacman ghost - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-aged-combat-interceptor-001",
@@ -1824,11 +1824,11 @@
     "interceptor"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "White and gray interceptor with a black nose, long canopy, swept wings with a tail fin, two big engines on top and light gun pods. The finish is clean.",
    "gameUse": "Interceptor; police or faction fighter",
-   "original": "small_human_aged_combat, interceptor - 001.jpeg"
+   "original": "small_human_aged_combat, interceptor - 001.jpeg",
+   "presentDayTech": true
   },
   {
    "id": "small-human-combat-scout-corvette-001",
@@ -1843,11 +1843,11 @@
     "scout-corvette"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Angular gray fighter-corvette with yellow-orange hazard stripes, a long canopy, many panel details, big side engine pods and rear fins.",
    "gameUse": "Scout corvette; player combat ship or faction patrol",
-   "original": "small_human_combat - scout-corvette - 001.jpeg"
+   "original": "small_human_combat - scout-corvette - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-courier-interceptor-001",
@@ -1862,11 +1862,11 @@
     "interceptor"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "White interceptor with red and gold trim, a pointed twin-barrel nose, a long canopy, swept fins and wings and engines at the back.",
    "gameUse": "Courier or interceptor; fast NPC or player ship",
-   "original": "small_human_courier, interceptor - 001.jpeg"
+   "original": "small_human_courier, interceptor - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-federal-combat-interceptor-001",
@@ -1883,11 +1883,11 @@
     "interceptor"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray-green camouflaged interceptor with orange warning marks, a big canopy, nose cannons, wing guns and missile pods and swept tail fins.",
    "gameUse": "Federal interceptor; police or warship fighter",
-   "original": "small_human_federal, combat, interceptor - 001.jpeg"
+   "original": "small_human_federal, combat, interceptor - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-imperial-combat-001",
@@ -1903,11 +1903,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cream and slate-blue fighter with orange wingtip trim, a long canopy, curved swept wings carrying guns and missile pods, a dorsal turret and twin engines.",
    "gameUse": "Imperial fighter; faction fighter or escort",
-   "original": "small_human_imperial, combat - 001.jpeg"
+   "original": "small_human_imperial, combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-industrial-freighter-002",
@@ -1922,11 +1922,11 @@
     "industrial"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Twin-hulled gray and cream small freighter with a cockpit canopy between the hulls, two open cargo bays with crates and engines at the back of each hull.",
    "gameUse": "Light cargo hauler; NPC trader or player ship",
-   "original": "small_human_industrial, freighter - 002.jpeg"
+   "original": "small_human_industrial, freighter - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-multi-purpose-001",
@@ -1940,11 +1940,11 @@
     "multi-purpose"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wide, flat gray and cream craft with orange panels, a central canopy, small turrets along the edges and rear engines on walker legs.",
    "gameUse": "Multi-purpose ship; player ship or NPC trader",
-   "original": "small_human_multi-purpose - 001.jpeg"
+   "original": "small_human_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-human-raider-001",
@@ -1958,11 +1958,12 @@
     "raider"
    ],
    "creature": [],
-   "aged": true,
    "inspiredBy": [],
    "description": "Rusty, patched fighter in red, orange and cream plating with exposed pipes, a glass canopy, nose guns, big engine pods and bent legs. It looks scavenged and badly repaired.",
    "gameUse": "Pirate or raider; enemy NPC",
-   "original": "small_human_raider - 001.jpeg"
+   "original": "small_human_raider - 001.jpeg",
+   "presentDayTech": false,
+   "weathered": true
   },
   {
    "id": "small-human-utility-001",
@@ -1976,11 +1977,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Wide gray work craft with orange vents, a canopy in the center, small grabber claws at the front, cargo racks on the top and four rear engines.",
    "gameUse": "Utility or tool vessel; station or NPC work ship",
-   "original": "small_human_utility - 001.jpeg"
+   "original": "small_human_utility - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-industrial-utility-001",
@@ -1993,11 +1994,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cockpit pod with a gridded canopy at the front, a long open truss spine and an engine block at the far end, on tall legs. A towing frame with no hull in the middle.",
    "gameUse": "Tug or cargo-frame hauler; NPC industrial traffic",
-   "original": "small_industrial, utility - 001.jpeg"
+   "original": "small_industrial, utility - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-industrial-utility-002",
@@ -2010,11 +2011,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cockpit pod at the front with a long solid gray hull to a large engine block at the back, with orange accents and tall walker legs. It looks like a long cargo carrier.",
    "gameUse": "Cargo carrier or tug; NPC industrial traffic",
-   "original": "small_industrial, utility - 002.jpeg"
+   "original": "small_industrial, utility - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-industrial-utility-tug-001",
@@ -2028,11 +2029,11 @@
     "utility"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Compact gray tug with a big clamp on the front, a small canopy, engines on top and several rear thrusters.",
    "gameUse": "Tug or tow ship; NPC industrial ship and station worker",
-   "original": "small_industrial, utility, tug - 001.jpeg"
+   "original": "small_industrial, utility, tug - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-insectoid-beetle-multi-purpose-001",
@@ -2048,11 +2049,11 @@
    "creature": [
     "beetle"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Slate-blue and cream gunboat with orange-edged wing covers like a beetle's, many turrets and guns, a heavy cockpit at the front and rear engines.",
    "gameUse": "Armed utility gunboat; pirate or faction fighter",
-   "original": "small_insectoid_beetle_multi-purpose - 001.jpeg"
+   "original": "small_insectoid_beetle_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-insectoid-beetle-multi-purpose-002",
@@ -2068,11 +2069,11 @@
    "creature": [
     "beetle"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray and cream gunboat with swept wings, dorsal turrets on swivels, orange trim, nose guns and twin engines at the back.",
    "gameUse": "Armed utility gunboat; pirate or faction fighter",
-   "original": "small_insectoid_beetle_multi-purpose - 002.jpeg"
+   "original": "small_insectoid_beetle_multi-purpose - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-insectoid-dragonfly-001",
@@ -2086,11 +2087,11 @@
    "creature": [
     "dragonfly"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Light cream and gray dragonfly craft with a gridded glass cockpit at the front, four long narrow wings with orange trim, side guns and a long tail with rear engines.",
    "gameUse": "Insectoid scout; NPC or player ship",
-   "original": "small_insectoid_dragonfly - 001.jpeg"
+   "original": "small_insectoid_dragonfly - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-insectoid-grasshopper-001",
@@ -2104,11 +2105,11 @@
    "creature": [
     "grasshopper"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Gray and cream grasshopper craft with a pointed cockpit, two long antennae, orange bands, thick folded rear jump legs and rear engines.",
    "gameUse": "Insectoid scout or courier; NPC",
-   "original": "small_insectoid_grasshopper - 001.jpeg"
+   "original": "small_insectoid_grasshopper - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-insectoid-ladybug-multi-purpose-001",
@@ -2124,11 +2125,11 @@
    "creature": [
     "ladybug"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Rounded ladybug craft with an orange-red shell with black spots, a gray belly, glass cockpit at the front, small guns and thrusters at the back on walker legs.",
    "gameUse": "Light multi-purpose ship; NPC trader or player ship",
-   "original": "small_insectoid_ladybug_multi-purpose - 001.jpeg"
+   "original": "small_insectoid_ladybug_multi-purpose - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-nautical-crustacian-water-exploration-001",
@@ -2144,11 +2145,11 @@
    "creature": [
     "crustacean"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Crab-like gray walker with orange trim, a large gridded glass cockpit at the front, two big claws, several jointed legs and rear thrusters.",
    "gameUse": "Water-world or ground exploration craft; planetary vehicle",
-   "original": "small_nautical_crustacian_water exploration - 001.jpeg"
+   "original": "small_nautical_crustacian_water exploration - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-nautical-shark-combat-001",
@@ -2164,11 +2165,11 @@
    "creature": [
     "shark"
    ],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cream and gray shark-shaped fighter with dorsal and tail fins, gill vents, a glass canopy at the front, several guns and wings with missile racks, rear engines.",
    "gameUse": "Fighter; police or faction fighter",
-   "original": "small_nautical_shark_combat - 001.jpeg"
+   "original": "small_nautical_shark_combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-saucer-civilian-federal-concept-pacman-001",
@@ -2183,13 +2184,13 @@
    ],
    "roles": [],
    "creature": [],
-   "aged": false,
    "inspiredBy": [
     "an arcade game"
    ],
    "description": "Wedge-shaped saucer in gray and cream with orange stripes, an open glass cockpit at the front, several turrets, engines at the back and four legs.",
    "gameUse": "Federal light gunship; patrol ship",
-   "original": "small_saucer_civilian, federal_concept_pacman - 001.jpeg"
+   "original": "small_saucer_civilian, federal_concept_pacman - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-saucer-combat-001",
@@ -2203,11 +2204,11 @@
     "combat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Flat gray and cream saucer with a clear faceted canopy at the center, guns at the rim, twin rear engines and short legs.",
    "gameUse": "Saucer fighter; faction fighter",
-   "original": "small_saucer_combat - 001.jpeg"
+   "original": "small_saucer_combat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "small-slab-raider-001",
@@ -2221,11 +2222,12 @@
     "raider"
    ],
    "creature": [],
-   "aged": true,
    "inspiredBy": [],
    "description": "Flat slab hull covered in mismatched rusty, olive and red patchwork plates, with a small canopy, several turrets, a rocket pod and rear engines on legs. It looks scavenged.",
    "gameUse": "Pirate or raider; enemy NPC",
-   "original": "small_slab_raider - 001.jpeg"
+   "original": "small_slab_raider - 001.jpeg",
+   "presentDayTech": false,
+   "weathered": true
   },
   {
    "id": "station-aero-stat-001",
@@ -2237,11 +2239,11 @@
     "aero-stat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cutaway of a floating station with a big faceted balloon on top, a round hull with open decks and rooms, outrigger landing platforms with small ships and a drone hanging from a cable below.",
    "gameUse": "Atmospheric station; planet-side hub or trading post",
-   "original": "station_aero-stat - 001.jpeg"
+   "original": "station_aero-stat - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "station-aero-stat-002",
@@ -2253,11 +2255,11 @@
     "aero-stat"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Floating cutaway station with a faceted balloon held by rigging cables, a round hull with open decks, landing platforms and a small drone hanging underneath.",
    "gameUse": "Atmospheric station; planet-side hub or trading post",
-   "original": "station_aero-stat - 002.jpeg"
+   "original": "station_aero-stat - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "station-orbital-drum-001",
@@ -2269,11 +2271,11 @@
     "orbital drum"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cutaway drum station in white and gray with orange stripes, a glowing blue hub and docks inside, a ring of hangars and small ships flying around it.",
    "gameUse": "Orbital trade or dock station",
-   "original": "station_orbital drum - 001.jpeg"
+   "original": "station_orbital drum - 001.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "station-orbital-drum-002",
@@ -2285,11 +2287,11 @@
     "orbital drum"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cutaway drum station like the first, with a glowing hub, inner decks and many small ships and debris specks flying around.",
    "gameUse": "Busy orbital station; trade hub",
-   "original": "station_orbital drum - 002.jpeg"
+   "original": "station_orbital drum - 002.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "station-orbital-drum-003",
@@ -2301,11 +2303,11 @@
     "orbital drum"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Cutaway drum station with a big spinning ring behind it, a shaft with solar panels and engines at the rear, a glowing blue window and open interior decks.",
    "gameUse": "Orbital station with docks; hub or base",
-   "original": "station_orbital drum - 003.jpeg"
+   "original": "station_orbital drum - 003.jpeg",
+   "presentDayTech": false
   },
   {
    "id": "station-orbital-drum-004",
@@ -2317,11 +2319,11 @@
     "orbital drum"
    ],
    "creature": [],
-   "aged": false,
    "inspiredBy": [],
    "description": "Large drum station cut open to show many decks and bays, with a ring and a long boom with solar panels and engines at the rear.",
    "gameUse": "Orbital station; main hub",
-   "original": "station_orbital drum - 004.jpeg"
+   "original": "station_orbital drum - 004.jpeg",
+   "presentDayTech": false
   }
  ],
  "characters": [
