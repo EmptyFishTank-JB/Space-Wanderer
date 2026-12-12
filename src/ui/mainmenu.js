@@ -139,7 +139,7 @@ export function pickedDevPage(m) {
  * or Backspace go back a page). The page and the pick change here; what's to be done, if anything, is returned:
  * 'continue', 'newCareer', 'audio', 'video', 'game', 'controls', 'fullscreen', 'export', 'import', 'leave', or a
  * developer page's id ('editor', 'audioTests', 'gallery'...: DEV_PAGES), or 'scene:N' (a scene on the MENU SCENES list: the
- * page goes back to the first, and the flight switches the backdrop).
+ * list stays open, and the flight switches the backdrop behind it).
  */
 export function menuKey(m, k) {
   const items = menuItems(m), N = items.length;
@@ -156,8 +156,7 @@ export function menuKey(m, k) {
     case 'exportFirst': return 'export'; // (and the question stays, for YES or NO after)
     case 'yes': return 'newCareer';
     default:
-      // a scene picked: back to the menu's first page (on DEVELOPER, where it came from), the scene named for the flight to switch to
-      if (sceneOfAction(it.id) != null) { m.page = 'main'; m.sel = indexOf(m, 'main', 'developer'); }
+      // a scene picked: the list stays open (the backdrop changes behind it; the pick can step on and choose again, BACK leaves), the scene named for the flight to switch to
       return it.id; // continue, export, import; audio, video, game, controls, fullscreen; a developer page
   }
 }

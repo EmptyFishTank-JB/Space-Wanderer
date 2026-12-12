@@ -10,6 +10,9 @@ import { W, H } from '../render/gfx.js';
 import { pack } from '../walk/raster.js';
 
 export class MenuRenderer extends GraphicsRenderer {
+  // (a black hole's traced gas, the flight's own: the menu's 3D is drawn ten times a second, so each frame may spend more on it, on a finer grid)
+  gasBudget = 30;
+  gasScale = 4;
   exotic(o) {
     if (o.scene.backlit) for (const id of o.scene.backlit) this.backlit(o, o.scene.byId[id]);
     const st = o.scene.star, D = st && st.b && st.b.cls === 'BH' && st.disk;

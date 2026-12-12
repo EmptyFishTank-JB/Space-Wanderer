@@ -123,7 +123,7 @@ keeps all its text inside its frame at every UI size, FILL SCREEN on or off, wit
 (long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
-Behind it, drawn by the flight's own renderer at the game's 320×180, one of **fifteen scenes**, picked at random each time
+Behind it, drawn by the flight's own renderer at the game's 320×180, one of **sixteen scenes**, picked at random each time
 the game opens and never the same one twice running (the last is kept in the browser's local storage, `space-wanderer.menuScene`).
 Each is composed as a film shot, the subject on the right and the left clear for the menu's text, and each drifts slowly
 round a two-minute loop:
@@ -192,10 +192,18 @@ round a two-minute loop:
     arc. The flight's worlds draw nothing round a disc lit from behind, so `menurender.js` lays the ring (`backlit`)
     for a scene that asks (`scene.backlit`); no other view is changed.
 
-**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all fifteen numbered with their names, the one showing
-marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) returns to the main page of
-the menu (on DEVELOPER) and the backdrop fades to black over half a second, the new scene is staged in the dark and fades
-in over half a second, from its own beginning, with no reload. The menu's text stays up through it. The scene shown is
+16. **Sagittarius A\* (true disk)**: scene 6's shot again (same system, crowd of stars and ship for scale) with the flight's own
+    disk in place of scene 6's painted one (see *Black holes* below): a thin flared slab of gas whose far side the bent
+    light arches over and under the shadow, a thin photon ring, the side coming toward us brighter and bluer, streaks
+    and clumps orbiting at Keplerian rates. Scene 6 is unchanged, to compare the two side by side. (Liberty: in the
+    flight Sagittarius A\* is a quiet hole with only a faint ring; here it is fed, as scene 6's was painted.) The disk
+    is traced on a finer grid than the flight's, about 25 ms a frame in a desktop browser, the 3D drawn ten times a second.
+
+**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all sixteen numbered with their names, the one showing
+marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) leaves the list open: the
+backdrop behind it fades to black over half a second, the new scene is staged in the dark and fades in over half a
+second, from its own beginning, with no reload, and the pick can step to the next scene and choose again (BACK, or
+Escape, leaves, as before). The menu's text stays up through it. The scene shown is
 kept as the last, so the next opening of the game picks another.
 
 `/?menuscene=3` (a number from 1 to 15, or an id: `spire`, `earth`, `pluto`, `earthrise`, `aerostat`, `sgra`, `blackhole`,
@@ -2128,6 +2136,40 @@ their own.
 | `P` | pause | pause |
 | `Esc`, `Backspace` | leave the helm (the ship holds its course) | leave, at the ship |
 
+### Black holes
+
+A black hole in flight bends the light behind it (a lens, `render.js` `blackHole`: the stars, worlds and ships beyond it
+arched round its black shadow, a faint mirrored image inside) and, if it has gas, shows an **accretion disk**
+(`src/flight/accretion.js`), not a texture but a volume traced through the bent light, so edge-on it is still a
+bright band with the lensed far side arched over and under the shadow (the "Interstellar" look):
+
+- **The gas**: a thin slab with real thickness (flaring toward its outer edge, soft top and bottom: a Gaussian in height),
+  from the innermost stable orbit (3 Schwarzschild radii) out to about 16. Hotter and whiter inward (temperature falling
+  as r^-3/4: white, then orange, then red), the side moving toward us brighter and bluer (Doppler beaming and
+  gravitational shift, g^3 on the brightness, g on the temperature), streaks and clumps orbiting at Keplerian speeds
+  (faster inward) so it slowly swirls (the shear is let go every 40 s so it never winds into a blur).
+- **How it is traced**: for each pixel round the hole the light ray is followed back from the eye past the hole as a
+  Schwarzschild photon path. Its bending depends only on the impact parameter b (the pixel's distance from the hole's
+  middle in Schwarzschild radii), so the paths are made once (a table of u = rs/r against the turn angle, from
+  `u'' = -u + 1.5 u^2`, 300 values of b by 1,250 angles, about 10 ms at start) and reused. The ray is marched in the turn
+  angle in a few dozen adaptive steps, long where it is away from the slab, short where it is in it; each step adds the
+  gas's light and dims what is behind (optical depth along the path). The near side, the far side arched over and under
+  the shadow (the plane crossed again past the hole), and the further crossings of the rays wound near the shadow all
+  come out of the one march. A ray that reaches the horizon is black. The thin photon ring hugging the shadow is laid
+  on pixel by pixel (the traced rays wind too little to show it). The lens is drawn far larger than the hole
+  (3,000 times), so the rays are taken as parallel (an observer far off).
+- **What it costs**: only the block round the hole is traced, on the hole's own grid (a cell every pixel, or every
+  second or third pixel for a big hole), each frame re-tracing every K-th row, K picked from the time the rows take against a
+  budget of 5 ms, so a pass of the grid takes up to 8 frames and the cost is the same however near the hole is.
+  Measured in headless Chromium (software rendering): the whole frame about 9 to 12 ms with a disk in view, of which
+  the trace is 2.5 to 6 ms.
+- **Which holes have a disk** (`holeGas`): a *lone* black hole (no other star in its system): none, only the lens. One
+  *with a companion star* (the system's `star.companion`, which black holes now get at the same one-in-four chance as
+  the other stars, drawn in the sky): a bright full disk, its strength (0.6 to 1) seeded by the system's seed; its tilt
+  and spin direction too. Sagittarius A\* and any other catalog (`real:`) hole: the faint, dim ring a quiet hole
+  has, as in the Event Horizon Telescope's image: thick, hot, thin gas out to about 6 radii at a fifteenth of the
+  brightness. (The companion's stream of gas into the disk is not drawn.) A scene can set its own (the menu's scene 16).
+
 ### The free camera
 
 A camera that roams on its own to frame a shot, from any craft (the ship, the skiff, the rover, on foot).
@@ -2506,10 +2548,12 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       camera's drift, the station's lamps blinking), the backdrop that draws whichever scene is picked,
                       the game's name and the menu drawn over it
   menustages.js       scenes 2 to 5 (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
-                      air at Sagan Spire with its traffic and fauna), the list of all fifteen and which scene comes up
+                      air at Sagan Spire with its traffic and fauna), the list of all sixteen and which scene comes up
                       (random, never twice running, or `?menuscene=N`)
-  menustages2.js      scenes 6 to 15 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
-                      an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun)
+  menustages2.js      scenes 6 to 16 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
+                      an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun,
+                      Sagittarius A* with the true disk)
+  accretion.js        a black hole's accretion disk traced through bent light: the photon paths' table, the gas, which holes have one
   menurender.js       the menu's renderer: the flight's, with the accretion disk of scene 6 and the backlit ring of scene 15
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through

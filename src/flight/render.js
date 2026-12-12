@@ -35,6 +35,7 @@ import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './se
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
+import { holeGas, makeView, traceRay, photonRing, reachB, B_CRIT } from './accretion.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -535,7 +536,9 @@ export class SpaceRenderer {
     if (cls === 'BH') {
       const Ls = this.lens;
       if (!Ls) return;
-      this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, 1 / (Ls.z * 1000), 1 / (Ls.nearZ * 1000));
+      // (its gas, if it has any: traced through the bent light as the lens is drawn; the menu's painted disk stands in for it where a stage sets one)
+      const gas = st.disk ? null : holeGas(st, o.scene);
+      this.blackHole(Ls.cx, Ls.cy, Ls.L, o.t, 1 / (Ls.z * 1000), 1 / (Ls.nearZ * 1000), gas ? this.gasView(o, gas, st) : null);
       this.starAt = null;
       return;
     }
@@ -567,7 +570,54 @@ export class SpaceRenderer {
    * thin ring of light round the shadow's edge. iz: the hole's depth (as the depth buffer keeps it, 1/m); izNear: the
    * nearest depth that's bent (what's out in its field, or beyond it); anything nearer is in front of the lens, left as it is.
    */
-  blackHole(cx, cy, L, t, iz = 0, izNear = iz * 1.25) {
+  /**
+   * The gas's view this frame (accretion.js makeView): the eye's direction from the hole, the picture's right and up
+   * made square to it (the rays are taken as parallel: the lens is drawn far larger than the hole is).
+   */
+  gasView(o, gas, st) {
+    const cam = o.cam, c = v3.norm(v3.sub(cam.p, st.c));
+    const ex = v3.norm(v3.sub(cam.r, v3.mul(c, v3.dot(cam.r, c)))), ey = v3.cross(c, ex);
+    return makeView(gas, c, ex, ey, o.t || 0);
+  }
+  /**
+   * The gas traced into a grid round the hole (accretion.js traceRay), kept between frames and refreshed a few rows at a
+   * time so a big disk never costs a whole frame: the grid is the hole's own (a cell every `s` pixels, from the hole's
+   * middle, so the hole may move about the picture without it), each frame re-tracing every K-th row (K from the time
+   * the rows take against this.gasBudget ms; a new grid, or a new hole's, is traced whole). Cells off the picture
+   * are left. Light (r, g, b: 0..inf) and what shows through (0..1) in each. cx, cy: the hole's place; rsPx: its radius.
+   */
+  gasGrid(V, cx, cy, rsPx) {
+    const rb = reachB(V.G.activity) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3;
+    const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.spin}|${V.G.seed}`;
+    let C = this.gasC;
+    const fresh = !C || C.key !== key;
+    if (fresh) {
+      C = this.gasC = { key, hw, N, s, buf: new Float32Array(N * N * 4), K: 1, perRow: 0, frame: 0 };
+      for (let i = 3; i < C.buf.length; i += 4) C.buf[i] = 1;
+    }
+    const t0 = performance.now(), buf = C.buf, out = [0, 0, 0, 1], K = fresh ? 1 : C.K, ph = C.frame++ % K;
+    let rows = 0;
+    for (let iy = fresh ? 0 : ph; iy < N; iy += K) {
+      const py = cy + (iy - hw) * s;
+      if (py < -s || py > H + s) continue;
+      rows++;
+      for (let ix = 0; ix < N; ix++) {
+        const px = cx + (ix - hw) * s;
+        if (px < -s || px > W + s) continue;
+        const dx = (ix - hw) * s, dy = (hw - iy) * s, d = Math.hypot(dx, dy), b = d / rsPx, o4 = (iy * N + ix) * 4;
+        if (b > rb / rsPx || d < 1e-6) { buf[o4] = buf[o4 + 1] = buf[o4 + 2] = 0; buf[o4 + 3] = 1; continue; }
+        traceRay(V, b, dx / d, dy / d, out);
+        buf[o4] = out[0]; buf[o4 + 1] = out[1]; buf[o4 + 2] = out[2]; buf[o4 + 3] = out[3];
+      }
+    }
+    const ms = performance.now() - t0;
+    if (rows) { const pr = ms / rows; C.perRow = C.perRow ? C.perRow * 0.7 + pr * 0.3 : pr; }
+    // (how many frames a whole pass may take: the rows' cost, each frame's share of the budget)
+    C.K = Math.max(1, Math.min(8, Math.ceil((C.perRow * N) / (this.gasBudget || 5))));
+    this.stats.gas = +ms.toFixed(1); this.stats.gasK = C.K; this.stats.gasCells = N * N / (s > 1 ? 1 : 1);
+    return C;
+  }
+  blackHole(cx, cy, L, t, iz = 0, izNear = iz * 1.25, V = null) {
     const col = this.R.color, dep = this.R.depth, reach = L * 3.2;
     const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(W - 1, Math.ceil(cx + reach)), y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(H - 1, Math.ceil(cy + reach));
     if (x0 > x1 || y0 > y1) return;
@@ -575,19 +625,40 @@ export class SpaceRenderer {
     for (let y = y0; y <= y1; y++) src.set(col.subarray(y * W + x0, y * W + x1 + 1), (y - y0) * bw);
     const front = (k) => iz > 0 && dep[k] > izNear;
     const shadow = L * 0.42, ringW = Math.max(1, L * 0.05);
+    const G = V ? this.gasGrid(V, cx, cy, shadow / B_CRIT) : null;
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
         const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dd = Math.hypot(dx, dy), k = y * W + x;
         if (dd > reach || front(k)) continue;
-        if (dd < shadow) { col[k] = pack([0, 0, 0]); dep[k] = Math.max(dep[k], iz || 1e-9); continue; }
-        // where the light came from: L²/d nearer the middle (past it, inside the ring: the other side)
-        const sd = dd - (L * L) / dd, sxp = Math.round(cx + (dx / dd) * sd), syp = Math.round(cy + (dy / dd) * sd);
-        const xi = Math.max(x0, Math.min(x1, sxp)), yi = Math.max(y0, Math.min(y1, syp));
-        if (front(yi * W + xi)) continue; // (the light it would show is hidden behind something in front: left as it is)
-        let p = src[(yi - y0) * bw + (xi - x0)];
-        // the photon ring, a hair outside the shadow, flickering a little
-        const rr = Math.abs(dd - shadow * 1.08);
-        if (rr < ringW) { const g = (1 - rr / ringW) * (0.75 + 0.25 * Math.sin(t * 2 + Math.atan2(dy, dx) * 3)); p = pack([(p & 255) + 255 * g * 0.9, ((p >>> 8) & 255) + 200 * g * 0.9, ((p >>> 16) & 255) + 150 * g * 0.9]); }
+        let p = 0;
+        if (dd < shadow) { p = pack([0, 0, 0]); dep[k] = Math.max(dep[k], iz || 1e-9); }
+        else {
+          // where the light came from: L²/d nearer the middle (past it, inside the ring: the other side)
+          const sd = dd - (L * L) / dd, sxp = Math.round(cx + (dx / dd) * sd), syp = Math.round(cy + (dy / dd) * sd);
+          const xi = Math.max(x0, Math.min(x1, sxp)), yi = Math.max(y0, Math.min(y1, syp));
+          if (front(yi * W + xi)) continue; // (the light it would show is hidden behind something in front: left as it is)
+          p = src[(yi - y0) * bw + (xi - x0)];
+          // the photon ring, a hair outside the shadow, flickering a little (the gas's own ring stands in for it)
+          const rr = Math.abs(dd - shadow * 1.08);
+          if (!G && rr < ringW) { const g = (1 - rr / ringW) * (0.75 + 0.25 * Math.sin(t * 2 + Math.atan2(dy, dx) * 3)); p = pack([(p & 255) + 255 * g * 0.9, ((p >>> 8) & 255) + 200 * g * 0.9, ((p >>> 16) & 255) + 150 * g * 0.9]); }
+        }
+        if (G && dd > shadow * 0.9 && dd < shadow * 1.4) {
+          // the thin photon ring hugging the shadow, too thin for the traced rays to show: laid pixel by pixel (never thinner than a pixel), the side coming toward us stronger
+          const rsPx = shadow / B_CRIT, bb = dd / rsPx, side = Math.max(-1, Math.min(1, ((dx * V.sx - dy * V.sy) / dd) * V.sk * V.sw)), rg = photonRing(V.P, bb, side, 1 / rsPx);
+          if (rg > 0.004) p = pack([(p & 255) + 255 * Math.min(1, rg), ((p >>> 8) & 255) + 215 * Math.min(1, rg), ((p >>> 16) & 255) + 150 * Math.min(1, rg)]);
+        }
+        if (G) {
+          // the traced gas here (bilinear between the grid's cells), over what's behind it
+          const fx = dx / G.s + G.hw, fy = dy / G.s + G.hw;
+          if (fx >= 0 && fy >= 0 && fx < G.N - 1 && fy < G.N - 1) {
+            const ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy;
+            const B = G.buf, a = (iy * G.N + ix) * 4, b = a + 4, c = a + G.N * 4, d = c + 4, w0 = (1 - tx) * (1 - ty), w1 = tx * (1 - ty), w2 = (1 - tx) * ty, w3 = tx * ty;
+            const tr = B[a + 3] * w0 + B[b + 3] * w1 + B[c + 3] * w2 + B[d + 3] * w3;
+            const e0 = B[a] * w0 + B[b] * w1 + B[c] * w2 + B[d] * w3, e1 = B[a + 1] * w0 + B[b + 1] * w1 + B[c + 1] * w2 + B[d + 1] * w3, e2 = B[a + 2] * w0 + B[b + 2] * w1 + B[c + 2] * w2 + B[d + 2] * w3;
+            // (the light tone-mapped: bright gas goes white)
+            if (tr < 0.999 || e0 + e1 + e2 > 0.002) p = pack([(p & 255) * tr + 255 * (1 - Math.exp(-e0 * 2.2)), ((p >>> 8) & 255) * tr + 255 * (1 - Math.exp(-e1 * 2.2)), ((p >>> 16) & 255) * tr + 255 * (1 - Math.exp(-e2 * 2.2))]);
+          }
+        }
         col[k] = p;
       }
     }

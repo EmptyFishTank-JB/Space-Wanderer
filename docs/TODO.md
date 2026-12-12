@@ -7,6 +7,22 @@ open with what's wrong).
 
 ## Next up
 
+- [x] **A real accretion disk for black holes** (`src/flight/accretion.js`, `render.js` `blackHole`): a volume, not a
+      texture, traced through bent light: a thin flared slab of gas from 3 to about 16 Schwarzschild radii, each pixel's ray
+      followed past the hole along a Schwarzschild photon path (a table by impact parameter, made once), so edge-on it
+      is a bright band with the far side arched over and under the shadow, and a thin photon ring; hotter and whiter
+      inward, Doppler beaming (the near-moving side brighter and bluer), streaks and clumps orbiting at Keplerian
+      speeds. A lone black hole has no disk, one with a companion star a bright one, Sagittarius A* and other catalog
+      holes a faint dim ring. Black holes can now have companion stars (`data/space.json` `binary.primaries`).
+      Traced a few rows a frame on the hole's own grid. *(done, untested: checked in Chromium by screenshots and frame
+      times only; the companion's stream of gas into the disk is not drawn; the lens stays drawn 3,000 times the
+      hole, the rays taken as parallel)*
+- [x] **Menu scene 16, Sagittarius A\* (true disk)**: scene 6's shot with the flight's own disk; scene 6 and its painted
+      disk are unchanged to compare. *(done, untested: Sagittarius A\* is fed here, as scene 6's was painted; in the
+      flight it is the quiet ring)*
+- [x] **The menu scene selector stays open**: DEVELOPER, MENU SCENES: choosing a scene no longer returns to the menu's
+      first page; the list stays open, the backdrop behind it fades to black and into the chosen scene, and the pick can
+      step on and choose again; BACK leaves. *(done, untested: checked by Playwright screenshots)*
 - [x] **An audio test page** (`dev/audio.html`; the main menu's Developer page, built on another branch, is to link to
       it): every music track and every sound in the game, each with a play/stop button and a line on where it is
       used or "not in the game yet: meant for ...". The game's score in its three moods, Codex's ten scores (Crush
