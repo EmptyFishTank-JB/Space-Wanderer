@@ -23,9 +23,11 @@ const B = BTN;
 const k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
 
 /** The places, in the order the Controls screen shows them. */
-export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['map', 'GALAXY MAP'], ['fss', 'SCANNER'], ['menu', 'MENUS']];
+export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['cam', 'FREE CAMERA'], ['map', 'GALAXY MAP'], ['fss', 'SCANNER'], ['menu', 'MENUS']];
 /** Whether a controls page is on foot (its invert Y the first-person one). */
 const onFoot = (ui) => ['walk', 'suit'].includes(PLACES[ui.place][0]);
+/** The invert setting a page's first row flips: the free camera's is the look's own Y (free look's), on foot the walk's, else the flight's. */
+const invertKey = (ui) => (PLACES[ui.place][0] === 'cam' ? 'invertLookY' : onFoot(ui) ? 'invertWalk' : 'invertFly');
 
 /** Every button function: id, place, what it does, its default (null: none). `hold` ones act while held. */
 export const ACTIONS = [
@@ -45,7 +47,7 @@ export const ACTIONS = [
   ['ship.nav', 'ship', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['ship.galaxy', 'ship', 'Galaxy map', k(B.Y, B.LEFT)], ['ship.sysmap', 'ship', 'System map', k(B.Y, B.RIGHT)],
   ['ship.dock', 'ship', 'Request docking (skiff: dock); take over from the computer', k(B.RS, B.LEFT)], ['ship.dockpc', 'ship', 'Docking computer on, off', k(B.RS, B.DOWN)],
   ['ship.comms', 'ship', 'The comms panel (messages)', k(B.X, B.UP)], ['ship.role', 'ship', 'The role panel (helm, crew, vehicles)', k(B.X, B.DOWN)],
-  ['ship.gear', 'ship', 'Landing gear', k(B.B, B.DOWN)], ['ship.view', 'ship', 'View: the bridge, or behind', k(B.B, B.RIGHT)], ['ship.look', 'ship', 'Free look (again: look ahead)', k(B.RS)],
+  ['ship.gear', 'ship', 'Landing gear', k(B.B, B.DOWN)], ['ship.view', 'ship', 'View: the bridge, or behind (unbound on the pad: its combination went to the free camera)', null], ['ship.look', 'ship', 'Free look (again: look ahead)', k(B.RS)], ['ship.freecam', 'ship', 'Free camera (again: back)', k(B.B, B.RIGHT)],
   ['ship.alt', 'ship', 'Left stick: thrust sideways and up, or back', k(B.LS)], ['ship.orbits', 'ship', 'Orbit and gravity well lines', k(B.Y, B.UP)], ['ship.help', 'ship', 'Help', k(B.Y, B.LB)],
   ['ship.leave', 'ship', 'Leave the seat (skiff: at the ship)', k(B.BACK)], ['ship.start', 'ship', 'Pause (docked, in free look: services)', k(B.START)],
   ['ship.right', 'ship', 'The ship\'s panel (status, modules, inventory, functions)', k(B.X, B.RIGHT)], ['ship.fa', 'ship', 'Flight assist on, off', k(B.B, B.LB)],
@@ -75,7 +77,7 @@ export const ACTIONS = [
   ['ship.crewMode', 'ship', 'Multicrew: switch mode (not in the game yet)', null], ['ship.crewFire', 'ship', 'Multicrew: primary fire (not in the game yet)', null], ['ship.crewFire2', 'ship', 'Multicrew: secondary fire (not in the game yet)', null],
 
   ['rover.brake', 'rover', 'Handbrake on, off', k(B.B)], ['rover.ahead', 'rover', 'Target ahead', k(B.A)], ['rover.next', 'rover', 'Next target', k(B.A, B.RIGHT)],
-  ['rover.stow', 'rover', 'Stow at the ship (at its lift); far from it, recall the ship (twice)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View', k(B.B, B.RIGHT)], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
+  ['rover.stow', 'rover', 'Stow at the ship (at its lift); far from it, recall the ship (twice)', k(B.B, B.DOWN)], ['rover.view', 'rover', 'View (unbound on the pad: its combination went to the free camera)', null], ['rover.look', 'rover', 'Free look (again: look ahead)', k(B.RS)],
   ['rover.nav', 'rover', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['rover.sysmap', 'rover', 'System map', k(B.Y, B.RIGHT)], ['rover.help', 'rover', 'Help', k(B.Y, B.LB)], ['rover.leave', 'rover', 'Leave (at the ship)', k(B.BACK)],
   ['rover.utility', 'rover', 'Swap roof utility at the lift', k(B.B, B.UP)],
   ['rover.lights', 'rover', 'Headlights on, off', k(B.B, B.LEFT)], ['rover.nv', 'rover', 'Night vision on, off', k(B.B, B.RS, B.LEFT)],
@@ -90,11 +92,18 @@ export const ACTIONS = [
   ['rover.turret', 'rover', 'Turret view (not in the game yet)', k(B.X)], ['rover.groupNext', 'rover', 'Next fire group (not in the game yet)', k(B.X, B.RB)],
   ['rover.groupPrev', 'rover', 'Previous fire group (not in the game yet)', k(B.X, B.LB)], ['rover.scoop', 'rover', 'Cargo scoop (not in the game yet)', null],
   ['rover.hudMode', 'rover', 'HUD mode (not in the game yet)', k(B.Y, B.UP)], ['rover.codex', 'rover', 'Codex (not in the game yet)', null],
-  ['rover.camera', 'rover', 'Camera suite (not in the game yet)', null], ['rover.eject', 'rover', 'Jettison all cargo (not in the game yet)', null],
+  ['rover.camera', 'rover', 'Camera suite (not in the game yet)', null], ['rover.freecam', 'rover', 'Free camera (again: back)', k(B.B, B.RIGHT)], ['rover.eject', 'rover', 'Jettison all cargo (not in the game yet)', null],
 
   ['suit.jump', 'suit', 'Jump', k(B.A)], ['suit.run', 'suit', 'Run (on, off)', k(B.LS)], ['suit.aboard', 'suit', 'Back aboard (at the hatch)', k(B.X)],
   ['suit.nav', 'suit', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['suit.sysmap', 'suit', 'System map', k(B.X, B.RB)], ['suit.help', 'suit', 'Help', k(B.X, B.UP)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', k(B.BACK)],
-  ['suit.nv', 'suit', 'Night vision on, off', k(B.Y, B.LEFT)],
+  ['suit.nv', 'suit', 'Night vision on, off', k(B.Y, B.LEFT)], ['suit.freecam', 'suit', 'Free camera (again: back)', k(B.B, B.RIGHT)],
+
+  // the free camera (src/flight/freecam.js): flown as the ship is with the gear down, the left stick travelling, the
+  // right looking, the triggers up and down, the bumpers rolling. Entered from a craft's own page (its FREE CAMERA row)
+  ['cam.exit', 'cam', 'Leave the camera: back to where you were', k(B.B)], ['cam.view', 'cam', 'View: the next one (leaves the camera)', null],
+  ['cam.faster', 'cam', 'Speed up (a step)', k(B.UP)], ['cam.slower', 'cam', 'Slow down (a step)', k(B.DOWN)], ['cam.fast', 'cam', 'Fast: four times the speed (hold)', k(B.A), true],
+  ['cam.hud', 'cam', 'HUD on, off', k(B.X)], ['cam.level', 'cam', 'Level the horizon (roll it flat)', k(B.Y)],
+  ['cam.rollL', 'cam', 'Roll left (hold)', k(B.LB), true], ['cam.rollR', 'cam', 'Roll right (hold)', k(B.RB), true], ['cam.pause', 'cam', 'Pause', k(B.START)],
 
   ['map.choose', 'map', 'Pick the star the sight is on (again, held: plot or clear its route)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
@@ -119,6 +128,8 @@ export const AXES = [
   ['ship.lat', 'ship', 'Thrust sideways', 'NONE'], ['ship.vert', 'ship', 'Thrust up, down', 'NONE'],
   ['rover.steer', 'rover', 'Steer', 'LX'], ['rover.drive', 'rover', 'Drive', 'RT'], ['rover.reverse', 'rover', 'Reverse', 'LT'],
   ['suit.moveX', 'suit', 'Walk: sideways', 'LX'], ['suit.moveY', 'suit', 'Walk: forward, back', 'LY'], ['suit.lookX', 'suit', 'Look: left, right', 'RX'], ['suit.lookY', 'suit', 'Look: up, down', 'RY', true],
+  ['cam.moveX', 'cam', 'Travel: left, right', 'LX'], ['cam.moveY', 'cam', 'Travel: forward, back', 'LY'], ['cam.lookX', 'cam', 'Look: left, right (yaw)', 'RX'], ['cam.lookY', 'cam', 'Look: up, down (pitch)', 'RY', true],
+  ['cam.up', 'cam', 'Up (rise)', 'RT'], ['cam.down', 'cam', 'Down (sink)', 'LT'],
   ['map.moveX', 'map', 'Move: sideways', 'LX'], ['map.moveY', 'map', 'Move: forward, back', 'LY'], ['map.orbitX', 'map', 'Turn round the middle', 'RX'], ['map.orbitY', 'map', 'Tilt', 'RY', true],
   ['map.zoomIn', 'map', 'Zoom in', 'RT'], ['map.zoomOut', 'map', 'Zoom out', 'LT'],
   ['fss.tune', 'fss', 'Tune along the band', 'LX'], ['fss.zoomIn', 'fss', 'Zoom the band in', 'RT'], ['fss.zoomOut', 'fss', 'Zoom the band out', 'LT'],
@@ -138,6 +149,9 @@ export const KEY_ACTIONS = [
   ['suit.kFwd', 'suit', 'Walk forward', ['w']], ['suit.kBack', 'suit', 'Walk back', ['s']], ['suit.kLeft', 'suit', 'Step left', ['a']], ['suit.kRight', 'suit', 'Step right', ['d']],
   ['suit.kTurnLeft', 'suit', 'Turn left', ['ArrowLeft']], ['suit.kTurnRight', 'suit', 'Turn right', ['ArrowRight']], ['suit.kLookUp', 'suit', 'Look up', ['ArrowUp']], ['suit.kLookDown', 'suit', 'Look down', ['ArrowDown']],
   ['suit.kRun', 'suit', 'Run (hold)', ['Shift']],
+  ['cam.kFwd', 'cam', 'Travel forward', ['w']], ['cam.kBack', 'cam', 'Travel back', ['s']], ['cam.kLeft', 'cam', 'Travel left', ['a']], ['cam.kRight', 'cam', 'Travel right', ['d']],
+  ['cam.kUp', 'cam', 'Rise', ['r', ' ']], ['cam.kDown', 'cam', 'Sink', ['f', 'c']],
+  ['cam.kLookUp', 'cam', 'Look up', ['ArrowUp']], ['cam.kLookDown', 'cam', 'Look down', ['ArrowDown']], ['cam.kLookLeft', 'cam', 'Look left', ['ArrowLeft']], ['cam.kLookRight', 'cam', 'Look right', ['ArrowRight']],
 ].map(([id, place, label, keys]) => ({ id, place, label, keys, keyOnly: true }));
 /** The pad's functions' keys: a first and an alternate. */
 export const KEY_DEFAULTS = {
@@ -153,6 +167,8 @@ export const KEY_DEFAULTS = {
   'rover.galaxy': ['3'], 'rover.right': ['4'], 'rover.comms': ['Enter'], 'rover.role': ['shift+c'], 'rover.pipSys': ['5'], 'rover.pipEng': ['6'], 'rover.pipWep': ['7'], 'rover.pipReset': ['8'],
   'rover.assist': ['z'], 'rover.thrust': ['r'], 'rover.groupNext': ['n'],
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
+  'ship.freecam': ['F9'], 'rover.freecam': ['F9'], 'suit.freecam': ['F9'],
+  'cam.exit': ['Escape', 'Backspace'], 'cam.view': ['v'], 'cam.faster': ['=', '+'], 'cam.slower': ['-', '_'], 'cam.fast': ['Shift'], 'cam.hud': ['h'], 'cam.level': ['l'], 'cam.rollL': ['q'], 'cam.rollR': ['e'], 'cam.pause': ['p', 'Enter'],
   'suit.jump': [' '], 'suit.aboard': ['e', 'b'], 'suit.nav': ['1'], 'suit.sysmap': ['2'], 'suit.help': ['?', '/'], 'suit.leave': ['Escape', 'Backspace'], 'suit.nv': ['shift+i'],
 };
 const KEY_NAME = { ' ': 'SPACE', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Backspace: 'BKSP', Delete: 'DEL', PageUp: 'PGUP', PageDown: 'PGDN', Insert: 'INS' };
@@ -206,7 +222,7 @@ const modsOf = (b) => (b.mods ? b.mods : b.mod != null ? [b.mod] : []);
 const same = (a, b) => !!a && !!b && a.b === b.b && modsOf(a).length === modsOf(b).length && modsOf(a).every((m) => modsOf(b).includes(m));
 
 /** Defaults that have moved: [id]: the bindings it had by default before (X+D-UP and X+D-DOWN went to the comms and role panels). */
-const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)] };
+const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)], 'ship.view': [k(B.B, B.RIGHT)], 'rover.view': [k(B.B, B.RIGHT)] }; // (the views' B+D-RIGHT is the free camera's now)
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
 // the inverts: Y on foot, Y and X flying (the ship's aim), and free look's own X and Y (your head, apart from the ship's aim)
@@ -214,7 +230,7 @@ export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, inve
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
-export const invertFor = (place) => (place === 'walk' || place === 'suit' ? controls.invertWalk : controls.invertFly);
+export const invertFor = (place) => (place === 'walk' || place === 'suit' ? controls.invertWalk : place === 'cam' ? controls.invertLookY : controls.invertFly);
 const copy = (b) => (b ? { mods: [...modsOf(b)], b: b.b } : null);
 export function loadControls(storage = globalThis.localStorage) {
   controls.storage = storage;
@@ -423,6 +439,8 @@ const HELP_ITEMS = {
     [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE (AT THE SHIP)']],
   suit: [[['suit.kFwd', 'suit.kLeft', 'suit.kBack', 'suit.kRight'], 'WALK', ['suit.moveY']], [['suit.kRun'], 'RUN', ['suit.run']], [['suit.jump'], 'JUMP'], [null, 'MOUSE LOOK'],
     [['suit.aboard'], 'BACK ABOARD (AT THE HATCH)'], [['suit.nav'], 'NAVIGATION'], [['suit.sysmap'], 'MAP'], [['suit.nv'], 'NIGHT VISION'], [['suit.help'], 'HELP']],
+  cam: [[['cam.kFwd', 'cam.kLeft', 'cam.kBack', 'cam.kRight'], 'TRAVEL', ['cam.moveY']], [null, 'MOUSE LOOK, WHEEL SPEED'], [['cam.kUp', 'cam.kDown'], 'RISE, SINK', ['cam.up']], [['cam.rollL', 'cam.rollR'], 'ROLL'],
+    [['cam.faster', 'cam.slower'], 'SPEED'], [['cam.fast'], 'FAST'], [['cam.level'], 'LEVEL'], [['cam.hud'], 'HUD'], [['cam.exit'], 'LEAVE THE CAMERA']],
 };
 /**
  * The help overlay for a place (walk, ship, skiff, rover, suit), from the bindings as they are: each function's
@@ -655,10 +673,10 @@ export function drawControls(ctx, ui, now) {
     if (on) rect(ctx, [36, 70, 58], 4, y - 2, W_BASE - 8, 9, 0.9);
     ui.hits.push({ kind: 'row', i, x: 4, y: y - 2, w: W_BASE - 8, h: 9, back: r.kind === 'back' });
     if (r.kind !== 'invert' && r.kind !== 'reset' && r.kind !== 'back') for (const c of colsOf(r, place)) ui.hits.push({ kind: 'cell', i, c, x: COLX[c] - 2, y: y - 2, w: r.kind === 'axis' ? W_BASE - 6 - COLX[c] : COLW, h: 9 });
-    const label = r.kind === 'invert' ? (onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.kind === 'back' ? 'BACK' : r.a.label.toUpperCase();
+    const label = r.kind === 'invert' ? (place === 'cam' ? 'INVERT Y (LOOK UP AND DOWN, AS FREE LOOK)' : onFoot(ui) ? 'INVERT Y ON FOOT (LOOK UP AND DOWN)' : 'INVERT Y FLYING (PITCH, AND THE MAP)') : r.kind === 'reset' ? 'RESET THIS PAGE TO THE DEFAULTS' : r.kind === 'back' ? 'BACK' : r.a.label.toUpperCase();
     const wide = r.kind === 'invert' || r.kind === 'reset' || r.kind === 'back';
     text(ctx, cutPx(label, wide ? W_BASE - 16 - 24 : COLX[0] - 12), 8, y, on ? WHITE : r.kind === 'axis' || r.kind === 'key' ? DIM : GREEN);
-    if (r.kind === 'invert') { const v = (onFoot(ui) ? controls.invertWalk : controls.invertFly) ? 'ON' : 'OFF'; text(ctx, v, W_BASE - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
+    if (r.kind === 'invert') { const v = controls[invertKey(ui)] ? 'ON' : 'OFF'; text(ctx, v, W_BASE - 8 - textWidth(v), y, on ? WHITE : AMBER); return; }
     if (r.kind === 'reset' || r.kind === 'back') return;
     for (const c of colsOf(r, place)) {
       const waiting = ui.wait && ui.wait.id === r.a.id && ui.wait.slot === c;
@@ -753,7 +771,7 @@ export function controlsInput(ui, now, key = null, shift = false) {
   else if (nav === 'x' && r.kind === 'axis') { controls.inv[r.a.id] = !controls.inv[r.a.id]; saveControls(); }
   else if (nav === 'Enter' || nav === ' ') {
     if (r.kind === 'back') return 'close';
-    if (r.kind === 'invert') { if (onFoot(ui)) controls.invertWalk = !controls.invertWalk; else controls.invertFly = !controls.invertFly; saveControls(); }
+    if (r.kind === 'invert') { const key = invertKey(ui); controls[key] = !controls[key]; saveControls(); }
     else if (r.kind === 'reset') { for (const a of [...ACTIONS, ...AXES, ...KEY_ACTIONS]) if (a.place === place) resetControls(a.id); }
     else ui.wait = { id: r.a.id, kind: r.kind === 'axis' ? 'axis' : 'button', slot: col, at: now, calm: false, order: [], shift: false };
   }

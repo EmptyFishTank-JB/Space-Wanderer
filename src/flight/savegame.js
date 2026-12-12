@@ -55,7 +55,7 @@ export function packSession(s, extra = {}) {
   const out = {
     v: SAVE_VERSION, world: worldOf(s.seed), seed: s.seed, systemId: s.systemId, mt0: s.mt0, t: s.t, // (which galaxy: world.js)
     wlead: s.wlead || 0, // (the weather clock's lead on the mission's time: how far a giant's clouds have flowed)
-    target: s.target, views: clone(s.views), comms: clone(s.comms.slice(-12)),
+    target: s.target, views: clone(s.fcam ? { ...s.views, [s.fcam.kind]: s.fcam.from } : s.views), comms: clone(s.comms.slice(-12)),
     fighters: s.fighters.filter((f) => !f.dead).map((f) => packCraft(f, names)),
     loot: clone(s.loot), diverted: [...s.diverted], calm: s.calm, scT: s.scT, interdict: clone(s.interdict), lowFuel: !!s.lowFuel, inside: !!s.inside, route: clone(s.route || null), nv: !!s.nv, policeAt: s.policeAt ?? null,
     // what's under way: mapping probes in flight and each world's run so far, the ship on its way down to the rover,

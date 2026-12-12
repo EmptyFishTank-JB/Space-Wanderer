@@ -536,8 +536,12 @@ Their buttons are on the Controls screen already where noted; pressing them says
 
 - [ ] **Ship:** subsystem targeting (A+RB, A+LB); wings (wingmen 1 to 3, the target's target, wing nav lock);
       HUD combat and analysis modes; the codex; a fighter bay and its eight orders; multicrew (its mode and fire).
-- [ ] **Cameras:** the camera suite (vanity cameras on the numpad, scrolling between them), the free camera (move,
-      roll, speed, rotation lock, fixed to the ship or the world, zoom, depth of field) and photo mode.
+- [x] **Cameras, the free camera:** move, rise and sink, look, roll, speed (steps and fast), level, the HUD off, depth of
+      field and the film look kept, the game held while it roams, 8 km from the ship; the pad as the ship's with the
+      gear down, the keyboard and mouse, all bindable (the FREE CAMERA page); in by its binding or the view key, out
+      back to where you were. *(done, untested)*
+- [ ] **Cameras:** the camera suite (vanity cameras on the numpad, scrolling between them), the free camera's zoom,
+      rotation lock and fixed to the ship or the world (they'd matter if the game ran while it roamed), and photo mode.
 - [x] **The rover:** drive assist, the jump thrusters, the power distributor, recalling the ship, the comms, role
       and right panels, the galaxy map from the rover. *(done, untested)*
 - [ ] **The rover:** the turret (its mode and aim) and a weapon for it, fire groups, the cargo scoop (and things on
