@@ -81,7 +81,7 @@ import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, 
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
-import { arrowStep, arrowShapes, arrowHits } from './maparrows.js';
+import { arrowStep, arrowShapes, arrowShaft, arrowHits } from './maparrows.js';
 import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
@@ -642,11 +642,17 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const aA = arrowStep(ui.arrows || (ui.arrows = {}), ui.vert, typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (aA > 0.01 && sq) {
     const aCol = mix([120, 140, 130], WHITE, sK);
-    for (const ar of arrowShapes(proj, sP, !!ui.vert, cam.yaw, sS, FOC / sd)) {
+    const rg = `rgba(${Math.round(aCol[0])},${Math.round(aCol[1])},${Math.round(aCol[2])},`;
+    ctx.save(); ctx.lineWidth = 0.5; ctx.lineCap = 'butt';
+    for (const ar of arrowShapes(proj, sP, !!ui.vert, sS, FOC / sd)) {
       if (keepClear.some((b) => arrowHits(ar, b))) continue;
-      line(ctx, aCol, ar.base.x, ar.base.y, ar.tip.x, ar.tip.y, aA * 0.9);
-      for (const w of ar.wings) line(ctx, aCol, ar.tip.x, ar.tip.y, w.x, w.y, aA * 0.9);
+      // (fine strokes as the stems': the shaft fades out toward the sight, the small head stays bright)
+      for (const [x0, y0, x1, y1, k] of arrowShaft(ar)) { ctx.strokeStyle = `${rg}${(aA * 0.9 * k).toFixed(3)})`; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+      ctx.strokeStyle = `${rg}${(aA * 0.9).toFixed(3)})`; ctx.beginPath();
+      for (const w of ar.wings) { ctx.moveTo(w.x, w.y); ctx.lineTo(ar.tip.x, ar.tip.y); }
+      ctx.stroke();
     }
+    ctx.restore();
   }
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)

@@ -28,24 +28,24 @@ export function arrowStep(st, vert, now) {
 export const arrowCount = (vert) => (vert ? 2 : 4);
 
 /**
- * The directions the stick moves the sight over the plane at the camera's yaw (as the map's camera steps: forward, back,
- * left, right; unit, on the grid, [x, y]). They turn with the camera, so forward is always up the screen.
+ * The arrows' directions over the plane: the world's +X, -X, +Y and -Y (unit, on the grid, [x, y]). They are the grid's own,
+ * so once projected they turn with the grid as the camera orbits.
  */
-export function planeDirs(yaw) {
-  const fw = [-Math.sin(yaw), Math.cos(yaw)], rt = [Math.cos(yaw), Math.sin(yaw)];
-  return [['up', fw], ['down', [-fw[0], -fw[1]]], ['left', [-rt[0], -rt[1]]], ['right', rt]];
+export function planeDirs() {
+  return [['+x', [1, 0]], ['-x', [-1, 0]], ['+y', [0, 1]], ['-y', [0, -1]]];
 }
 
 /**
  * The arrows' shapes, each { name, base, tip, wings: [a, b] } (points on the screen), round the sight at P (ly, on the
  * grid). proj: the map's projection ({x, y} or null); S: the sight's brackets' half-size (ly), so the arrows are sized with
- * it at every zoom; yaw: the camera's; px: the sight's size on the screen per ly at its depth. Plane arrows are laid on the
- * grid, so they foreshorten with it, head and all; the vertical ones are along the stem's direction on the screen.
+ * it at every zoom; px: the sight's size on the screen per ly at its depth. Plane arrows lie on the grid along the world's
+ * X and Y, so they foreshorten and turn with it, head and all; the two vertical ones run along the world's Z as projected
+ * (up and down), their length per px (the projected Z may be a point when the camera looks straight down).
  */
-export function arrowShapes(proj, P, vert, yaw, S, px) {
-  const r0 = S * 1.5, len = S * 1.1, hl = len * 0.5, hw = len * 0.4, out = [];
+export function arrowShapes(proj, P, vert, S, px) {
+  const r0 = S * 1.5, len = S * 1.1, hl = len * 0.35, hw = len * 0.18, out = [];
   if (!vert) {
-    for (const [name, d] of planeDirs(yaw)) {
+    for (const [name, d] of planeDirs()) {
       const n = [-d[1], d[0]], at = (a, b) => proj([P[0] + d[0] * a + n[0] * b, P[1] + d[1] * a + n[1] * b, P[2]]);
       const base = at(r0, 0), tip = at(r0 + len, 0), w1 = at(r0 + len - hl, hw), w2 = at(r0 + len - hl, -hw);
       if (base && tip && w1 && w2) out.push({ name, base, tip, wings: [w1, w2] });
@@ -56,13 +56,22 @@ export function arrowShapes(proj, P, vert, yaw, S, px) {
   if (!c) return out;
   let dx = up ? up.x - c.x : 0, dy = up ? up.y - c.y : -1;
   const l = Math.hypot(dx, dy);
-  if (l < 1e-6) { dx = 0; dy = -1; } else { dx /= l; dy /= l; }
-  if (dy > 0) { dx = -dx; dy = -dy; } // (up is up the screen, whatever way the camera's tilted)
+  if (l < 1e-6) { dx = 0; dy = -1; } else { dx /= l; dy /= l; } // (straight down the view, the projected Z is a point: up the screen)
   const a = px * r0, b = px * (r0 + len), h = px * hl, w = px * hw;
-  for (const [name, s] of [['up', 1], ['down', -1]]) {
+  for (const [name, s] of [['+z', 1], ['-z', -1]]) {
     const ux = dx * s, uy = dy * s, pt = (t, o) => ({ x: c.x + ux * t - uy * o, y: c.y + uy * t + ux * o });
     out.push({ name, base: pt(a, 0), tip: pt(b, 0), wings: [pt(b - h, w), pt(b - h, -w)] });
   }
+  return out;
+}
+
+/**
+ * An arrow's shaft in pieces [x0, y0, x1, y1, alpha], base (by the sight) to tip: the alpha rises from 0 at the base to 1 at
+ * the tip, so the inner end fades out and the head end stays bright. n pieces (a few, by its length on the screen).
+ */
+export function arrowShaft(ar, n = 0) {
+  const dx = ar.tip.x - ar.base.x, dy = ar.tip.y - ar.base.y, m = n || Math.max(2, Math.min(6, Math.round(Math.hypot(dx, dy) / 3))), out = [];
+  for (let i = 0; i < m; i++) out.push([ar.base.x + (dx * i) / m, ar.base.y + (dy * i) / m, ar.base.x + (dx * (i + 1)) / m, ar.base.y + (dy * (i + 1)) / m, (i + 1) / m]);
   return out;
 }
 
