@@ -123,7 +123,7 @@ keeps all its text inside its frame at every UI size, FILL SCREEN on or off, wit
 (long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
-Behind it, drawn by the flight's own renderer at the game's 320×180, one of **sixteen scenes**, picked at random each time
+Behind it, drawn by the flight's own renderer at the game's 320×180, one of **seventeen scenes**, picked at random each time
 the game opens and never the same one twice running (the last is kept in the browser's local storage, `space-wanderer.menuScene`).
 Each is composed as a film shot, the subject on the right and the left clear for the menu's text, and each drifts slowly
 round a two-minute loop:
@@ -199,7 +199,12 @@ round a two-minute loop:
     flight Sagittarius A\* is a quiet hole with only a faint ring; here it is fed, as scene 6's was painted.) The disk
     is traced on a finer grid than the flight's, about 25 ms a frame in a desktop browser, the 3D drawn ten times a second.
 
-**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all sixteen numbered with their names, the one showing
+17. **Sagittarius A\* (true disk, sharp)**: scene 16's shot exactly, with the disk's `sharp` style (see *Black holes*
+    below): thin, with crisp bright lanes and dark gaps like scene 6's painted disk, a sharp inner edge and photon
+    ring, vivid color; still traced through the bent light, so the near side, the far side arched over and under the
+    shadow and the edge-on band are true. Scenes 6 and 16 are unchanged.
+
+**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all seventeen numbered with their names, the one showing
 marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) leaves the list open: the
 backdrop behind it fades to black over half a second, the new scene is staged in the dark and fades in over half a
 second, from its own beginning, with no reload, and the pick can step to the next scene and choose again (BACK, or
@@ -2168,7 +2173,15 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   the other stars, drawn in the sky): a bright full disk, its strength (0.6 to 1) seeded by the system's seed; its tilt
   and spin direction too. Sagittarius A\* and any other catalog (`real:`) hole: the faint, dim ring a quiet hole
   has, as in the Event Horizon Telescope's image: thick, hot, thin gas out to about 6 radii at a fifteenth of the
-  brightness. (The companion's stream of gas into the disk is not drawn.) A scene can set its own (the menu's scene 16).
+  brightness. (The companion's stream of gas into the disk is not drawn.) A scene can set its own (the menu's scene 16) and its style.
+- **Styles** (`STYLES` in `accretion.js`; the in-flight one is the single constant `DISK_STYLE`, now `'soft'`; a scene sets its
+  own with `star.diskStyle`): `soft` is the first look, thick, hazy and warm. `sharp` is the same traced volume tuned for
+  legibility: a slab 0.4 times as thick (and more opaque, so it still reads as a solid band), the outer edge cut off
+  earlier, a crisp inner edge, concentric bright lanes (bent by the streaks) with dark gaps between them and the streaks
+  pushed to real contrast, a photon ring a third as wide and brighter, vivid hues (the weaker color channels pulled
+  down, a lower exposure so the bright gas does not wash to cream). The near side, the far side arched over and under the
+  shadow and the edge-on band are the same in both, they come from the same ray march. To compare, menu scenes 16 (soft)
+  and 17 (sharp) are the same shot; to change the flight's, set `DISK_STYLE`.
 
 ### The free camera
 
@@ -2550,7 +2563,7 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       camera's drift, the station's lamps blinking), the backdrop that draws whichever scene is picked,
                       the game's name and the menu drawn over it
   menustages.js       scenes 2 to 5 (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
-                      air at Sagan Spire with its traffic and fauna), the list of all sixteen and which scene comes up
+                      air at Sagan Spire with its traffic and fauna), the list of all seventeen and which scene comes up
                       (random, never twice running, or `?menuscene=N`)
   menustages2.js      scenes 6 to 16 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
                       an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun,
