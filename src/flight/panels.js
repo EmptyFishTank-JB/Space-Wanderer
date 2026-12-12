@@ -13,25 +13,29 @@ function textStar(ctx, s, x, y, c, a = 1) {
   text(ctx, t, x, y, c, a);
   for (const [dx, dy] of [[0, 0], [2, 0], [1, 1], [0, 2], [2, 2]]) px(ctx, c, ax + dx, y + dy, a);
 }
-// the faction bubbles: each faction's discs are filled at full strength into one offscreen mask (so where bubbles touch
-// or overlap they are one shape, no seams and no doubled color), the mask laid on the map once, faint; its rim, the mask
-// less the same discs a pixel smaller, once more, brighter: only the union's outer edge
-let bubMask = null, bubRim = null;
+// the faction bubbles as a power diagram (galview.js bubbleOwners): every pixel owned by one bubble, same-faction
+// bubbles one region (no seam), different factions meeting at a wall; each region filled faintly in its faction's
+// color, a brighter rim along the outer edge and along the walls (one pixel wide, on the lower faction's side)
+let bubImg = null, bubCtx = null;
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
-function drawBubbles(ctx, groups, W, H) {
-  if (!bubMask || bubMask.width !== W || bubMask.height !== H) { bubMask = canvasOf(W, H); bubRim = canvasOf(W, H); }
-  if (!bubMask) return;
-  const m = bubMask.getContext('2d'), r = bubRim.getContext('2d'), disc = (c, d, k) => { c.beginPath(); c.arc(d.x, d.y, Math.max(0.5, d.r - k), 0, Math.PI * 2); c.fill(); };
-  for (const [f, ds] of Object.entries(groups)) {
-    const c = FACTION_C[f] || [200, 200, 200];
-    m.globalCompositeOperation = 'source-over'; m.clearRect(0, 0, W, H); m.fillStyle = css(c, 1);
-    for (const d of ds) disc(m, d, 0);
-    ctx.save(); ctx.globalAlpha = 0.13; ctx.drawImage(bubMask, 0, 0); ctx.restore();
-    r.globalCompositeOperation = 'source-over'; r.clearRect(0, 0, W, H); r.drawImage(bubMask, 0, 0);
-    r.globalCompositeOperation = 'destination-out'; r.fillStyle = '#000';
-    for (const d of ds) disc(r, d, 1.2);
-    ctx.save(); ctx.globalAlpha = 0.5; ctx.drawImage(bubRim, 0, 0); ctx.restore();
+export function drawBubbles(ctx, groups, W, H) {
+  if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); }
+  if (!bubCtx || !Object.keys(groups).length) return;
+  const { facs, own } = bubbleOwners(groups, W, H), img = bubCtx.createImageData(W, H), d = img.data;
+  const cols = facs.map((f) => FACTION_C[f] || [200, 200, 200]);
+  for (let y = 0; y < H; y++) {
+    for (let x = 0, i = y * W; x < W; x++, i++) {
+      const o = own[i];
+      if (o < 0) continue;
+      let a = 33; // 13%
+      const l = x > 0 ? own[i - 1] : o, r = x < W - 1 ? own[i + 1] : o, u = y > 0 ? own[i - W] : o, b = y < H - 1 ? own[i + W] : o; // (the window edge is no rim)
+      if ((l !== o && (l < 0 || l > o)) || (r !== o && (r < 0 || r > o)) || (u !== o && (u < 0 || u > o)) || (b !== o && (b < 0 || b > o))) a = 128; // rim
+      const c = cols[o], j = i * 4;
+      d[j] = c[0]; d[j + 1] = c[1]; d[j + 2] = c[2]; d[j + 3] = a;
+    }
   }
+  bubCtx.putImageData(img, 0, 0);
+  ctx.drawImage(bubImg, 0, 0);
 }
 const W0 = W, H0 = H; // the panels' own size (320 × 180); the maps may be given the whole layer's
 import { PARLEY } from '../aliens/tongue.js';
@@ -45,7 +49,7 @@ import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
-import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, stemReach, drawMarker, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
+import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, stemReach, drawMarker, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -477,8 +481,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   if (gal.far) for (const s of gal.stars) { s.at = null; s.foot = null; } // the stars aren't drawn this far out
   // the faction bubbles, behind everything else (settled systems, you among them; not drawn zoomed far out, where the regions are)
   if (gal.bubbles !== false && !gal.far) {
-    const items = gal.stars.filter((s) => s.inhabited && s.faction && (!s.hidden || s === sel) && (!M || (s.vis ?? 1) > 0.25)).map((s) => ({ pos: s.pos, faction: s.faction, pop: s.pop || 0 }));
-    if (gal.here.faction && !gal.stars.some((s) => s.id === gal.here.id)) items.push({ pos: gal.here.pos, faction: gal.here.faction, pop: gal.here.pop });
+    const items = bubbleItems(gal, M);
     drawBubbles(ctx, bubbleDiscs(items, proj, FOC, { w: MW, h: H - 18, top: 18 }), Math.round(W), Math.round(H));
   }
   for (const s of gal.far || M ? [] : gal.stars) { // (the Milky Way's are in its picture, drawn above)

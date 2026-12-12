@@ -480,6 +480,17 @@ export const bubblesOf = (v) => (v == null ? BUBBLES_DEFAULT : v !== false);
 export const BUBBLE_MIN = 1.2;
 export const bubbleRadius = (pop) => (pop > 1e3 ? BUBBLE_MIN + 0.9 * Math.log10(pop / 1e3) : BUBBLE_MIN);
 /**
+ * The settled systems that get a bubble: those the map's filter lets through (a star's `filtered` flag; the exemptions
+ * that keep Sol, the system you're in, the pick, the jump and the route's stops on the map don't give them a bubble),
+ * with a faction, and in the Milky Way view bright enough (vis); the system you're in too when it isn't among the
+ * stars and the filter lets it through (gal.hereShown). -> [{ pos, faction, pop }]
+ */
+export function bubbleItems(gal, mw) {
+  const items = gal.stars.filter((s) => s.inhabited && s.faction && !(s.filtered ?? s.hidden) && (!mw || (s.vis ?? 1) > 0.25)).map((s) => ({ pos: s.pos, faction: s.faction, pop: s.pop || 0 }));
+  if (gal.here.faction && gal.hereShown !== false && !gal.stars.some((s) => s.id === gal.here.id)) items.push({ pos: gal.here.pos, faction: gal.here.faction, pop: gal.here.pop });
+  return items;
+}
+/**
  * The bubbles to draw, grouped by faction: each settled system (items: { pos, faction, pop }) a disc at its place on the
  * screen with its radius in pixels (focal length `foc` over its depth), those off the window or under a pixel left out.
  * proj(pos) -> { x, y, z } | null; view: { w, h, top }. Returns { [faction]: [{ x, y, r }] }.
@@ -495,6 +506,31 @@ export function bubbleDiscs(items, proj, foc, view) {
     (out[it.faction] || (out[it.faction] = [])).push({ x: q.x, y: q.y, r });
   }
   return out;
+}
+/**
+ * Who owns each pixel of the faction bubbles, as a power diagram (Laguerre / weighted Voronoi) restricted to the
+ * discs: a pixel belongs to the disc with the smallest power distance d^2 - r^2, and to nothing where that is not
+ * negative (outside every disc). Where two discs of one faction meet the owner differs but the faction does not, so
+ * they merge; where two factions meet the boundary is the flat wall between them (the radical line), farther from the
+ * bigger bubble's center, and the cluster's outer edge stays each disc's own circle. groups is bubbleDiscs' result;
+ * returns { w, h, facs, own } with own[y * w + x] the index into facs, or -1 for none (pixel centers are sampled).
+ */
+export function bubbleOwners(groups, w, h) {
+  const facs = Object.keys(groups), own = new Int16Array(w * h).fill(-1), best = new Float32Array(w * h);
+  facs.forEach((f, fi) => {
+    for (const d of groups[f]) {
+      const x0 = Math.max(0, Math.floor(d.x - d.r)), x1 = Math.min(w - 1, Math.ceil(d.x + d.r));
+      const y0 = Math.max(0, Math.floor(d.y - d.r)), y1 = Math.min(h - 1, Math.ceil(d.y + d.r)), r2 = d.r * d.r;
+      for (let y = y0; y <= y1; y++) {
+        const dy = y + 0.5 - d.y, dy2 = dy * dy;
+        for (let x = x0, i = y * w + x0; x <= x1; x++, i++) {
+          const dx = x + 0.5 - d.x, p = dx * dx + dy2 - r2;
+          if (p < 0 && (own[i] < 0 || p < best[i])) { own[i] = fi; best[i] = p; }
+        }
+      }
+    }
+  });
+  return { w, h, facs, own };
 }
 export function hereGlyph(textW) {
   const tx = 8, end = tx + Math.max(4, textW), icon = [], rule = [], shadow = [];
