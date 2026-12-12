@@ -4,4 +4,4 @@ An original, slow cosmic elegy built from sustained low anchors, synthetic choir
 
 The 128-second loop moves through eight four-bar sections: Arrival, The Veil, Descent, The Ache, The Return, The Open Sea, Surrender, and Far Shore. Use it for quiet free-flight exploration and looking out into deep space; transition to another score for combat or urgent mission play.
 
-The arrangement is exported as `FAR_SHORE_ARRANGEMENT` in `score.js`. Each section contains independently switchable, level-controlled parts. The implementation was syntax-checked, but its in-game mix and browser-tab suspension behavior could not be auditioned here.
+The arrangement is exported as `FAR_SHORE_ARRANGEMENT` in `score.js`. Each section contains independently switchable, level-controlled parts. Listening note: I could not audition this score in the browser or game mix; syntax and metadata checks passed, but level matching and browser-tab suspension remain unchecked.
