@@ -399,6 +399,12 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   in for a card, so a real one should do better), the worlds at 2×: Earth from 13,600 km 17-23 ms to 8-10, close by
   43 to 15, Mercury from 250 km 74 to 18, Earth through the bridge's windows 59 to 17; at 1× a world filling the
   screen 12-17 ms to 5-6, one far off as it was (kept on the processor).
+  **The galaxy map's faction bubbles** are on the card too under GPU (stage 1 of the map's own port; see the bubbles in the
+  map section): every pixel at the full 320 by 180, no 2x2 or 3x3 blocks and no 500-bubble cap. They are drawn on a WebGL2
+  canvas of the map's own (`src/render/gpu/mapgl.js`, its own context: with alpha, unlike the worlds'), put into the map's
+  2D canvas with `drawImage` where the processor's picture would go, so the stars, stems, names, emblems, route and panels
+  are laid over it as before. Where the card can't draw them (no WebGL2, the card lost, three failures running) the processor
+  draws the same frame; `node tools/galmap-gpu-bubbles.mjs` compares the two (the bubbles section of `dev/gpu-parity.html`).
 - **Not in a browser** (the screen's last row says so): DLSS, XeSS and FSR 2 and later need the graphics card
   maker's own libraries and a GPU pipeline feeding them motion vectors; there's no hardware ray tracing in a browser
   (WebGL2 and WebGPU have none); real-time global illumination is far more than the processor can draw in a frame; and
@@ -1493,15 +1499,35 @@ space, so it sticks to the bubble and turns with the camera instead of sliding
 over the screen. The alpha is quantized in twentieths (banded contours, no dither)
 and lifts toward white at the brightest steps. The picture is made again when the
 camera or the bubbles move or the drift steps (six times a second) and reused
-otherwise; it costs what the crowd costs (about 1 ms for a few bubbles at 320 by
-180), so where a crowded map (near Sol, zoomed out) would take more than 8 ms the
-rays are cast per 2x2 or 3x3 block, repeated (nearest-neighbor), and at most the
-500 nearest bubbles are drawn. `bubbleSpheres(items)` (galview.js) makes the
+otherwise; on the processor it costs what the crowd costs (about 1 ms for a few
+bubbles at 320 by 180), so where a crowded map (near Sol, zoomed out) would take more
+than 8 ms the rays are cast per 2x2 or 3x3 block, repeated (nearest-neighbor), and at
+most the 500 nearest bubbles are drawn: chunky. **On the graphics card** (RENDERER:
+GPU and WebGL2 working) a fragment shader does the same per-pixel work for every
+pixel of the map's window, every time, with none of those concessions
+(`src/render/gpu/bubbles-glsl.js`, uploaded by `bubbles-gl.js`, the data packed by
+`bubbles-pack.js`). The processor still builds the scene (the spheres in view, up to
+6000 of the nearest, which spheres intersect which, the walls, which spheres show any
+surface) and bins it to 8-pixel screen tiles; the spheres, neighbor lists, walls, tile
+lists and faction colors go up as float textures (RGBA32F and R32F), the cloud volume
+as one 3D texture (trilinear, repeating) with the same drift. The shader keeps the
+processor's rules: the same hits kept (a shell outside every neighbor, a wall inside
+its lens and no third bubble's cell), sorted by depth (the nearest 16 layers; 8 left
+a dense view's deep stacks short), the same alpha in twentieths, fresnel, wall look and
+whites. The picture is still made again only when the camera, bubbles or drift step
+change. Against the processor drawing every ray with no cap the two agree on 99.9% of
+the pixels within a few levels (the layouts here, Thal 9258 and the dense Sol view;
+the rest are the 8-bit rounding of the premultiplied canvas and a float rounding the
+other way at the edge of a twentieth), and the processor's share of the card's frame
+is the binning, about 3 ms in Sol. If the card is lost the next frame is the
+processor's; restored, the card's again. `bubbleSpheres(items)` (galview.js) makes the
 spheres, `renderBubbles(spheres, colors, camera, size, view, t, out, opts)` draws
 them, `hitsAt(scene, x, y)` lists a pixel's hits. `tools/galmap-bubbles-shots.mjs`
 photographs them through the game's own map (`docs/galmap-markers/bubbles3d-*.png`:
 Thal 9258's blue bubble among the Lantern Worlds, a blue bubble in front of amber
-and purple ones with no wall, a contact with its wall, a merge). The old
+and purple ones with no wall, a contact with its wall, a merge); `tools/galmap-gpu-bubbles.mjs --shots` the card's
+(`docs/galmap-markers/gpu-bubbles-*.png`: the dense Sol view on the processor at its 3x3 blocks and 500-bubble cap
+against the card's, the layouts beside). The old
 screen-space power diagram (`bubbleOwners`, `shadeBubbles`) is no longer drawn.
 **Faction emblems** (`src/render/emblems.js`, shown with the bubbles):
 each settled system has its faction's emblem up and left of its star, clear of

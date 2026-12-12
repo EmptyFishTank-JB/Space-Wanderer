@@ -6,6 +6,9 @@
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
 import { renderBubbles, nextStep, BUBBLE_MAX } from '../render/bubbles3d.js';
+import { renderBubblesGpu } from '../render/gpu/bubbles-gl.js';
+import { mapGlGeneration } from '../render/gpu/mapgl.js';
+import { live as gfxLive } from '../render/graphics.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
 /** A name that may end in an asterisk (Sagittarius A*): the font has none (a ' *' marks a faction elsewhere), so it's drawn here, small and raised. */
@@ -21,33 +24,60 @@ function textStar(ctx, s, x, y, c, a = 1) {
 // to the bubbles as the camera turns. Worked out per pixel inside the bubbles only, quantized; the picture is reused
 // while the camera, the bubbles and the clouds' drift (stepped BUBBLE_FPS times a second) stand still, and where a
 // crowded map costs more than BUBBLE_MS the rays are cast per 2x2 or 3x3 block instead (and at most BUBBLE_MAX bubbles).
-let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1;
-/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls }; force: a ray step to hold (1, 2 or 3), or 0. */
-export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0 };
+let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1, bubGl = null;
+/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own. */
+export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0 };
+const liveRenderer = () => gfxLive.renderer;
+/** The last picture's inputs { bubbles, cam, W, H, t, view } (for the harness: the parity page draws the same scene both ways from it). */
+export const bubbleLast = {};
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
 const BUBBLE_FPS = 6; // the clouds' drift is stepped this often (and the picture is reused while nothing else changed: an idle map costs one drawImage)
 /**
+ * What draws the bubbles: 'gpu' (WebGL2 on the map's own canvas, render/gpu/bubbles-gl.js: every pixel, no cap to speak of)
+ * when the RENDERER row says GPU and the card can run (renderer: graphics.js live.renderer, the app's gpuDecide), else 'cpu'
+ * (the rays on the processor as ever). opts.gpu (true or false) overrides it, for the tests and the parity page.
+ */
+export function bubblePath(renderer, opts = {}) {
+  if (opts.gpu === true || opts.gpu === false) return opts.gpu ? 'gpu' : 'cpu';
+  return renderer && renderer.path === 'gpu' ? 'gpu' : 'cpu';
+}
+/**
  * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
  * map's camera: eye, forward, right, up, the screen's middle, the focal length); view: { x0, y0, x1, y1 } the window.
- * opts.step forces the ray step (1, 2 or 3) for a still shot.
+ * opts.step forces the ray step (1, 2 or 3) for a still shot (the processor's); opts.max the most bubbles (the processor's
+ * BUBBLE_MAX, the card's GPU_MAX); opts.gpu true or false forces the card or the processor (see bubblePath). The card's
+ * picture is the same rules over every pixel, at full resolution every time; it falls back to the processor's where
+ * there's no card, it was lost or it failed.
  */
 export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 0, x1: W, y1: H }, opts = {}) {
-  if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); bubData = bubCtx && bubCtx.createImageData(W, H); bubSig = ''; }
-  if (!bubCtx || !bubbles.spheres.length) return;
-  const ts = Math.floor(t * BUBBLE_FPS);
-  let sig = `${W},${H},${ts},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force}`, hs = 0;
+  if ((opts.gpu === undefined && bubbleStats.forceGpu != null) || (!opts.max && bubbleStats.cap)) opts = { ...opts, gpu: opts.gpu === undefined && bubbleStats.forceGpu != null ? bubbleStats.forceGpu : opts.gpu, max: opts.max || bubbleStats.cap || undefined };
+  if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); bubData = bubCtx && bubCtx.createImageData(W, H); bubSig = ''; bubGl = null; }
+  if (!bubbles.spheres.length) return;
+  Object.assign(bubbleLast, { bubbles, cam, W, H, t, view });
+  const path = bubblePath(liveRenderer(), opts), ts = Math.floor(t * BUBBLE_FPS);
+  let sig = `${path === 'gpu' ? `g${mapGlGeneration()}` : 'c'},${W},${H},${ts},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0}`, hs = 0;
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
   for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
   sig += `,${bubbles.facs.join()},${hs}`;
   if (sig !== bubSig) {
-    bubSig = sig;
-    const t0 = performance.now(), forced = opts.step || bubbleStats.force, step = forced || bubStep;
-    const got = renderBubbles(bubbles.spheres, bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX });
-    bubbleStats.ms = performance.now() - t0; bubbleStats.step = step; bubbleStats.n = got.n; bubbleStats.walls = got.walls;
-    if (!forced) bubStep = nextStep(bubStep, bubbleStats.ms);
-    bubCtx.putImageData(bubData, 0, 0);
+    const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
+    let drawn = null;
+    if (path === 'gpu') {
+      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max });
+      if (drawn) { bubGl = drawn.canvas; bubbleStats.ms = performance.now() - t0; bubbleStats.step = 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
+    }
+    if (!drawn) { // (the processor's: asked for, or the card could not draw it this time)
+      if (!bubCtx) return;
+      const t1 = performance.now(), forced = opts.step || bubbleStats.force, step = forced || bubStep;
+      const got = renderBubbles(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX });
+      bubbleStats.ms = performance.now() - t1; bubbleStats.step = step; bubbleStats.n = got.n; bubbleStats.walls = got.walls; bubbleStats.gpu = false;
+      if (!forced) bubStep = nextStep(bubStep, bubbleStats.ms);
+      bubCtx.putImageData(bubData, 0, 0);
+      bubGl = null;
+    }
+    bubSig = sig; // (a card that couldn't draw leaves the processor's picture: asked again when something changes, the card's generation included)
   }
-  ctx.drawImage(bubImg, 0, 0);
+  ctx.drawImage(bubGl || bubImg, 0, 0);
 }
 /**
  * Draws the emblem of each system's faction at its star: `stars` (each with .faction), `at(s)` -> [x, y, q] (its screen
