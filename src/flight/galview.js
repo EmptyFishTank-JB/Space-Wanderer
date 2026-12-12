@@ -379,6 +379,8 @@ export const stemRadiusText = (v) => (stemRadiusOf(v) === 0 ? 'off' : `${stemRad
  * it to 60% of the way out, then fading to nothing at R itself, so the stems thin out rather than stop dead.
  */
 export const stemRadiusFade = (off, R) => (R <= 0 ? 0 : 1 - smoothstep(0.6 * R, R, off));
+/** The same for a system at `pos`: its distance in 3D from the grid's center `c` (x, y) at the grid's height z0. */
+export const stemReach = (pos, c, z0, R) => stemRadiusFade(Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - z0), R);
 
 /**
  * How a settled system is marked on the map, a setting (kept with the record; the filter panel's VIEW group): 'dots' (the
