@@ -405,6 +405,10 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   2D canvas with `drawImage` where the processor's picture would go, so the stars, stems, names, emblems, route and panels
   are laid over it as before. Where the card can't draw them (no WebGL2, the card lost, three failures running) the processor
   draws the same frame; `node tools/galmap-gpu-bubbles.mjs` compares the two (the bubbles section of `dev/gpu-parity.html`).
+  **The galaxy map's geometry** is on the card too (stage 2: the grid, stems and footings, stars, lanes, route, constellations
+  and selector arrows, in short WebGL2 passes laid between the map's 2D drawing in the picture's real order, on a second canvas
+  of the map's own; up to 12,000 stars instead of 3,000): see the geometry on the card in the map section. The processor
+  draws the same frame where the card can't, and always on a software card. `node tools/galmap-gpu-geometry.mjs` compares the two.
 - **Not in a browser** (the screen's last row says so): DLSS, XeSS and FSR 2 and later need the graphics card
   maker's own libraries and a GPU pipeline feeding them motion vectors; there's no hardware ray tracing in a browser
   (WebGL2 and WebGPU have none); real-time global illumination is far more than the processor can draw in a frame; and
@@ -1448,7 +1452,7 @@ green above the grid and red below it.
 | Galaxy map | Keyboard and mouse | Controller (default) |
 |---|---|---|
 | move over the plane | `W` `A` `S` `D` | left stick |
-| the sight's movement arrows | four fine arrows lie on the grid round the sight along the world's axes (+X, -X, +Y, -Y), projected through the map's camera, so they foreshorten and turn with the grid as you orbit, where the stick moves the sight over the plane; two arrows along the world's Z, up and down as projected, where it moves it vertically (the controller's X). Drawn with 0.5 px strokes like the stems: each shaft fades out toward the sight and the small head stays bright, in the sight's color. They show when the map opens and when that mode changes, hold 2.5 s and fade out over 0.8 s, keeping off the names of the stars (`src/flight/maparrows.js`; shots `docs/galmap-markers/arrows2-*.png`) | the same |
+| the sight's movement arrows | four fine arrows lie on the grid round the sight along the world's axes (+X, -X, +Y, -Y), projected through the map's camera, so they foreshorten and turn with the grid as you orbit, where the stick moves the sight over the plane; two arrows along the world's Z, up and down as projected, where it moves it vertically (the controller's X). Drawn with 0.5 px strokes like the stems: each shaft fades out toward the sight and the small head stays bright, in the sight's color except the +X arrow (light red) and the +Y arrow (light green). They show when the map opens and when that mode changes, hold 2.5 s and fade out over 0.8 s, keeping off the names of the stars (`src/flight/maparrows.js`; shots `docs/galmap-markers/arrows2-*.png`) | the same |
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
@@ -1529,6 +1533,33 @@ and purple ones with no wall, a contact with its wall, a merge); `tools/galmap-g
 (`docs/galmap-markers/gpu-bubbles-*.png`: the dense Sol view on the processor at its 3x3 blocks and 500-bubble cap
 against the card's, the layouts beside). The old
 screen-space power diagram (`bubbleOwners`, `shadeBubbles`) is no longer drawn.
+**The map's geometry on the card** (stage 2 of the port; RENDERER: GPU on a real card): the grid, the stems and
+footings (the settled ones' ringed too), the stars' dots and glints in both views, the lanes, the route and the
+previous route, the constellations' lines, the range rings and the selector arrows are drawn by WebGL2 in one shader
+(`src/render/gpu/mapgeo-glsl.js`, uploaded by `mapgeo-gl.js`, packed by `mapgeo-pack.js`). The map's drawing code is
+unchanged: where it takes the 2D context it is handed a recorder (the same `rect`, `px`, `line`, strokes,
+`strokeStem` and `drawFooting`), which turns each into one 12-float instance (a fine stroke, a pixel line, a box,
+a footing), and a pass is one instanced draw of quads. No GL lines or points: each line is a quad whose pixels' alpha
+the shader works out, so 0.5 px strokes are the alpha-weighted pixels a canvas stroke is (the area of the pixel the stroke
+covers), the pixel lines light the very pixels the processor's Bresenham walk does, and a footing's 24 half-pixel dots and
+faint fill are worked out per pixel. It draws at the screen's own pixels (the UI's scale), put into the map's context with a
+nearest-neighbor `drawImage`. **Layers** keep the processor's real order, which is not quite the one you'd guess: the grid;
+its labels (2D); the stems and footings; the galaxy's own picture and then the stars and lanes, both added to the picture
+(the stars are under the bubbles, as they always were); the constellations and the route preview; the regions (2D); the
+range rings; the bubbles (stage 1, own canvas); emblems, ribbons and marks (2D); the route, where you are and the jump;
+names (2D); the pick's stems; the sight (2D); the arrows. Because 2D drawing lies between them the geometry is
+eight short passes through the frame, each put into the map at its place, not one: the cost is a few `drawImage`s of the
+window, and a second WebGL2 canvas (`mapgl.js`) so a pass never wipes the bubbles' kept picture. Picking and hover stay
+the processor's (a star's place and foot are worked out as before). If the card can't draw a pass (no WebGL2, lost, an
+error) the processor draws that pass from the same recording, and three frames in a row of it turn the card's geometry
+off until a reload; on a software card (SwiftShader) it stays on the processor, as the bubbles do. With the card the map
+is given up to 12,000 stars (the processor's 3,000; `STAR_BUDGET_GPU` in `panels.js`, set through galview.js's live `BUDGET`).
+`node tools/galmap-gpu-geometry.mjs [--shots]` compares the two in headless Chromium (the geometry section of
+`dev/gpu-parity.html`; cases in `dev/galmap-cases.js`: the dense Sol view, zoomed out, close in, Thal 9258, the realistic
+view, a route with lanes, the vertical arrows, constellations): 99.6 to 99.8% of the pixels within 8 levels (97.6% on the
+route and lanes view), shots `docs/galmap-markers/gpu-map-*.png`. SwiftShader is the processor standing in for a card, so
+its timings say nothing of a real card's (the card's passes there cost more than the canvas's own); not yet tried on a
+real graphics card.
 **Faction emblems** (`src/render/emblems.js`, shown with the bubbles):
 each settled system has its faction's emblem up and left of its star, clear of
 its name and stem, sized with the zoom (7, 9 or 15 px; none when there's less

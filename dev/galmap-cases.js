@@ -19,3 +19,20 @@ export const SHOTS = [
   { name: 'real-sol', o: { real: true, focus: [0, 0, 0], yaw: -1.2, pitch: 0.45, dist: 60 } },
 ];
 
+
+// The geometry's parity cases (stage 2: the grid, stems, footings, stars, route, lanes, constellations and arrows on the
+// card, tools/galmap-gpu-geometry.mjs and dev/gpu-parity.html's geometry section): the same views for both paths, with the
+// bubbles off (their own parity is above) and the same budget of stars, so the two draw the very same stars.
+const SOL = { real: true, focus: [0, 0, 0], yaw: -1.2, pitch: 0.45 };
+export const GEO_SHOTS = [
+  { name: 'sol-dense', o: { ...SOL, dist: 60, budget: 3000 } }, // (the dense Sol view the bubbles' own parity uses, now with the whole picture)
+  { name: 'sol-far', o: { ...SOL, dist: 260, budget: 3000 } }, // (zoomed out: thousands of dots, the constellations' figures, few stems)
+  { name: 'sol-near', o: { ...SOL, dist: 14, budget: 3000 } }, // (close in: stems and footings on every star)
+  { name: 'thal-9258', o: { real: true, focus: THAL, yaw: -1.9, pitch: 0.5, dist: 22, pick: THAL, budget: 3000 } },
+  { name: 'realistic-sol', o: { ...SOL, dist: 40, realistic: true, budget: 3000 } },
+  { name: 'realistic-thal', o: { real: true, focus: THAL, yaw: -1.9, pitch: 0.5, dist: 22, realistic: true, budget: 3000 } },
+  { name: 'route-lanes', o: { ...SOL, dist: 30, pitch: 0.6, route: { done: 1, fueled: 3, unfueled: 2 }, lanes: 45, hereShown: true, budget: 3000 } },
+  { name: 'vertical-arrows', o: { ...SOL, dist: 20, vert: true, pick: THAL.map(() => 0), budget: 3000 } },
+  { name: 'constellations', o: { ...SOL, dist: 420, pitch: 0.9, budget: 3000 } },
+  { name: 'markers-station', o: { ...SOL, dist: 16, budget: 3000, marker: 'ring' } },
+];

@@ -213,6 +213,7 @@ export function mapLayer() {
 export function addPx(R, x, y, c, a = 1) {
   const X = Math.floor(x) - R.x0, Y = Math.floor(y) - R.y0;
   if (X < 0 || Y < 0 || X >= R.w || Y >= R.h) return;
+  if (R.gpu && R.gpu.isGeoRec) return R.gpu.px(X + R.x0, Y + R.y0, c, a); // (the card's recording of the same raster: its pixels, added where it is laid on)
   const o = (Y * R.w + X) * 4, d = R.data;
   d[o] += c[0] * a; d[o + 1] += c[1] * a; d[o + 2] += c[2] * a;
 }
@@ -223,6 +224,7 @@ export function addDot(R, x, y, c, a = 1, n = 1) {
 }
 /** A line a pixel wide (no smoothing), as the map's own are. */
 export function addLine(R, x0, y0, x1, y1, c, a = 1) {
+  if (R.gpu && R.gpu.isGeoRec) return R.gpu.hard(x0, y0, x1, y1, c, a); // (a pixel line: the card's, between the same pixels)
   const n = Math.min(4000, Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0))));
   if (n === 0) return addPx(R, x0, y0, c, a);
   const dx = (x1 - x0) / n, dy = (y1 - y0) / n, d = R.data, w = R.w, h = R.h, cr = c[0] * a, cg = c[1] * a, cb = c[2] * a;

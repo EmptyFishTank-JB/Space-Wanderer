@@ -2,7 +2,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { mapView, project } from '../src/flight/galview.js';
-import { ARROW_HOLD, ARROW_FADE, arrowFade, arrowStep, arrowCount, planeDirs, arrowShapes, arrowShaft, arrowHits } from '../src/flight/maparrows.js';
+import { ARROW_HOLD, ARROW_FADE, arrowFade, arrowStep, arrowCount, planeDirs, arrowShapes, arrowShaft, arrowHits, arrowColor } from '../src/flight/maparrows.js';
 
 test('the arrows are held, then fade out over the fade time, eased and never rising again', () => {
   assert.equal(ARROW_HOLD, 2.5);
@@ -82,4 +82,12 @@ test('an arrow is clear of a name box or not', () => {
   const a = { base: { x: 10, y: 10 }, tip: { x: 20, y: 10 }, wings: [{ x: 17, y: 8 }, { x: 17, y: 12 }] };
   assert.ok(arrowHits(a, [18, 5, 20, 7]));
   assert.ok(!arrowHits(a, [30, 5, 20, 7]));
+});
+
+// (added with the axis colors: +X light red, +Y light green, the other four the sight's)
+test('the arrows are colored by axis: +X light red, +Y light green, the rest the sight\'s', () => {
+  const sight = [120, 140, 130];
+  assert.deepEqual(arrowColor('+x', sight), [255, 140, 140]);
+  assert.deepEqual(arrowColor('+y', sight), [150, 240, 150]);
+  for (const n of ['-x', '-y', '+z', '-z']) assert.equal(arrowColor(n, sight), sight);
 });

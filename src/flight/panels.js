@@ -8,6 +8,7 @@
 import { renderBubbles, nextStep, BUBBLE_MAX } from '../render/bubbles3d.js';
 import { renderBubblesGpu } from '../render/gpu/bubbles-gl.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
+import { beginGeoFrame } from '../render/gpu/mapgeo-gl.js';
 import { live as gfxLive } from '../render/graphics.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
 import { W, H, rect, text, textWidth, px, line, hex, css, mix, clamp01, sep, heading, wrapPx, cutPx } from '../render/gfx.js';
@@ -42,6 +43,19 @@ export function bubblePath(renderer, opts = {}) {
   // (a software card, the processor standing in for one, is slower than the processor's own blocks: left to them)
   return renderer && renderer.path === 'gpu' && !renderer.softwareGpu ? 'gpu' : 'cpu';
 }
+/**
+ * What draws the map's geometry (stage 2: the grid, the stems and footings, the stars, the lanes, the route, the constellations, the arrows):
+ * 'gpu' (WebGL2, render/gpu/mapgeo-gl.js, in a few passes through the frame) or 'cpu' (the 2D canvas, as ever). The same rule as the
+ * bubbles' (bubblePath); opts.geo (true or false) overrides it, for the tests and the parity page.
+ */
+export const geoPath = (renderer, opts = {}) => bubblePath(renderer, { gpu: opts.geo });
+/**
+ * The most stars the map is given (galview.js BUDGET, which the pilot hands the star field): the processor's 3,000 where it draws the
+ * geometry, STAR_BUDGET_GPU where the card does (a star on the card costs a few floats, not a dozen canvas calls).
+ */
+export const STAR_BUDGET_GPU = 12000;
+/** What the last frame's geometry cost, for whoever is measuring: gpu (drawn on the card), ms (the card's passes: recording is in drawGalaxy's own time), passes, instances, replayed (passes the processor drew from the recording); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; finish: wait for the card after each pass (timing). */
+export const geoStats = { gpu: false, ms: 0, passes: 0, instances: 0, replayed: 0, stars: 0, forceGpu: null, finish: false };
 /**
  * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
  * map's camera: eye, forward, right, up, the screen's middle, the focal length); view: { x0, y0, x1, y1 } the window.
@@ -112,8 +126,8 @@ import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, 
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
-import { arrowStep, arrowShapes, arrowShaft, arrowHits } from './maparrows.js';
-import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
+import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
+import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -437,6 +451,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // (size: the whole UI layer's, in its units: a smaller UI shows more of the galaxy, the zoom the same, the window the screen)
   const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
   if (size) rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95); else backdrop(ctx, [2, 3, 7], 0.95);
+  // the geometry on the card (stage 2): gx the frame's passes, or null for the processor; G is what the geometry is drawn into (the card's
+  // recorder, which takes the same calls as the context, or the context), flush() puts a pass on the picture where the 2D drawing resumes
+  const gx = geoPath(liveRenderer(), { geo: geoStats.forceGpu == null ? undefined : geoStats.forceGpu }) === 'gpu' ? beginGeoFrame(Math.round(W), Math.round(H), (ctx.getTransform && ctx.getTransform().a) || 1, { finish: geoStats.finish }) : null;
+  const G = gx ? gx.rec : ctx, flush = () => { if (gx) gx.flush(ctx, gx.rec); };
+  setStarBudget(gx ? STAR_BUDGET_GPU : STAR_BUDGET_CPU);
+  geoStats.gpu = !!gx;
   const MW = W - 108, cx = Math.round(MW / 2), cy = Math.round(H / 2) + 6, FOC = 184;
   // (gal.mw: the camera round its target, the picked star (view.target), the grid 1 ly under it relaxing to the galactic
   // plane zoomed out)
@@ -446,13 +466,14 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const proj = (p) => { const d = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z < 0.3) return null; return { x: cx + (FOC * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, y: cy - (FOC * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z, z }; };
-  const seg = (a, b, c, al = 1) => { const p = proj(a), q = proj(b); if (p && q) line(ctx, c, p.x, p.y, q.x, q.y, al); };
+  const seg = (a, b, c, al = 1) => { const p = proj(a), q = proj(b); if (p && q) line(G, c, p.x, p.y, q.x, q.y, al); };
   const path = (pts, c, al) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i], pts[i + 1], c, al); };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 18, MW, H - 36); ctx.clip();
   // the plane's grid: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges below
   const gridLines = [];
   const show = gal.show || {}, showGrid = show.grid !== false; // (the DISPLAY panel's switches: the grid, region names, constellations, the route, the marks)
-  if (showGrid) gridLines.push(...drawMwGrid(ctx, M.view, z0, proj));
+  if (showGrid) gridLines.push(...drawMwGrid(G, M.view, z0, proj));
+  flush(); // (the grid on the picture, before its labels)
   // each line's coordinate on the plane, where it runs out of the view: lines running up the screen at its foot, lines
   // running across it at its left edge, like a chart's axes (none over another)
   {
@@ -493,7 +514,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the jump lanes: the hops between neighboring stars, faint; brighter where they meet the picked star
   const selStar = gal.stars[ui.sel];
   // the whole galaxy's picture with the tier's stars in it, their stems, rings and the lanes
-  drawMwLayer(ctx, gal, ui, jumpTo, proj, z0);
+  drawMwLayer(ctx, gal, ui, jumpTo, proj, z0, gx);
   // the constellations: lines between the real stars of each figure, in 3D, faint (more so from afar, where they are the map's shapes)
   const figures = show.constellations !== false ? constellations() : [];
   for (const c of figures) for (const [a, b] of c.segs) seg(a, b, [110, 150, 230], 0.4);
@@ -503,14 +524,16 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     for (const st of gal.preview.stops) {
       seg(prev, st.pos, [120, 220, 230], 0.6);
       const q = proj(st.pos);
-      if (q) rect(ctx, [120, 220, 230], Math.round(q.x), Math.round(q.y), 1, 1, 0.9);
+      if (q) rect(G, [120, 220, 230], Math.round(q.x), Math.round(q.y), 1, 1, 0.9);
       prev = st.pos;
     }
   }
+  flush(); // (the constellations and the preview, before the regions)
   drawMwRegions(ctx, gal, ui, proj);
   // your reach and your fuel's, as rings round where you are, level with you
   const here = gal.here.pos;
   for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
+  flush(); // (the rings, before the bubbles)
   // the stars, each on its stem down (or up) to the plane
   const sel = gal.stars[ui.sel];
   const realV = !!gal.realistic; // (the realistic view: no faction rings, each star a glint in its own light's color)
@@ -521,7 +544,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     drawBubbles(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) });
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
-  const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(ctx, p, q, c, al); };
+  const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(G, p, q, c, al); };
   // each settled system's emblem, with the bubbles (sized with the zoom, up and left of its star: clear of the name at its right and the stem)
   if (gal.bubbles !== false) drawSystemEmblems(ctx, bubbleStars(gal, M).filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
   // bookmarked systems: a ribbon over each (loaded or not, near or far)
@@ -559,7 +582,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       else if (st.fueled) seg(prev, st.pos, [240, 190, 90], 0.9);
       else dash(prev, st.pos, [230, 120, 80], 0.85);
       const q = proj(st.pos);
-      if (q) { const c = st.done ? [150, 150, 150] : st.fueled ? [240, 190, 90] : [230, 120, 80]; rect(ctx, c, Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, st.done ? 0.6 : 0.9); if (st.scoop && !st.done) px(ctx, [120, 220, 255], q.x, q.y + 3); }
+      if (q) { const c = st.done ? [150, 150, 150] : st.fueled ? [240, 190, 90] : [230, 120, 80]; rect(G, c, Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, st.done ? 0.6 : 0.9); if (st.scoop && !st.done) px(G, [120, 220, 255], q.x, q.y + 3); }
       prev = st.pos;
     });
   }
@@ -572,11 +595,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const above = here[2] >= z0, c = above ? [110, 230, 160] : [230, 130, 100];
     stemLine(here, [here[0], here[1], z0], c, 0.75);
     const foot = proj([here[0], here[1], z0]);
-    if (foot) { drawFooting(ctx, { x: foot.x, y: foot.y, ex: [2.5, 0], ey: [0, 1.4] }, [1], c, 0.9); px(ctx, c, foot.x, foot.y, 0.9); } // (yours, fine like the rest: a ring of dots with a transparent fill)
+    if (foot) { drawFooting(G, { x: foot.x, y: foot.y, ex: [2.5, 0], ey: [0, 1.4] }, [1], c, 0.9); px(G, c, foot.x, foot.y, 0.9); } // (yours, fine like the rest: a ring of dots with a transparent fill)
   }
-  if (hq) { rect(ctx, HC, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, HC, hq.x + dx, hq.y + dy); }
+  if (hq) { rect(G, HC, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(G, HC, hq.x + dx, hq.y + dy); }
   const J = jumpTo && gal.stars.find((s) => s.id === jumpTo.id);
-  if (J && J.at) { seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(ctx, AMBER, J.at[0] + dx, J.at[1] + dy); }
+  if (J && J.at) { seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(G, AMBER, J.at[0] + dx, J.at[1] + dy); }
+  flush(); // (the route, where you are and the jump, before the sight's own place and the names)
   // the sight's own place: on the grid right under what the camera turns round (so, once the camera's on the picked
   // star, on that star's stem foot); it snaps to the star whose stem foot is within MAP_PICK_R of it on the screen, the
   // one A picks, never to a star by its dot up (or down) off the grid
@@ -665,6 +689,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // round the picked star's foot, its brackets are the selector, the star above (or below) it lit on its stem
   // (the pick gets its one stem to the grid wherever it is; the star under the sight only brightens one that has a stem, within the radius)
   for (const s of new Set([sel, over])) if (s && s.foot && (s === sel || stemReach(s.pos, M.view.center, z0, stemR) > 0.05)) stemLine(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [110, 230, 160] : [230, 130, 100], s === sel ? 0.55 : 0.35);
+  flush(); // (the pick's and the sight's stems, under the sight)
   const { P: sP, k: sK } = sightStep(cam, over, sightC, z0, typeof performance !== 'undefined' ? performance.now() : Date.now());
   const sq = proj(sP), sd = sq ? sq.z : cam.dist, sR = (5 * sd) / FOC, sS = (8 * sd) / FOC; // (about 5 and 8 units across at its own depth)
   flatSight(ctx, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
@@ -673,18 +698,20 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const aA = arrowStep(ui.arrows || (ui.arrows = {}), ui.vert, typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (aA > 0.01 && sq) {
     const aCol = mix([120, 140, 130], WHITE, sK);
-    const rg = `rgba(${Math.round(aCol[0])},${Math.round(aCol[1])},${Math.round(aCol[2])},`;
-    ctx.save(); ctx.lineWidth = 0.5; ctx.lineCap = 'butt';
+    G.save(); G.lineWidth = 0.5; G.lineCap = 'butt';
     for (const ar of arrowShapes(proj, sP, !!ui.vert, sS, FOC / sd)) {
       if (keepClear.some((b) => arrowHits(ar, b))) continue;
+      const ac = arrowColor(ar.name, aCol), rg = `rgba(${Math.round(ac[0])},${Math.round(ac[1])},${Math.round(ac[2])},`; // (+X light red, +Y light green, the rest the sight's)
       // (fine strokes as the stems': the shaft fades out toward the sight, the small head stays bright)
-      for (const [x0, y0, x1, y1, k] of arrowShaft(ar)) { ctx.strokeStyle = `${rg}${(aA * 0.9 * k).toFixed(3)})`; ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
-      ctx.strokeStyle = `${rg}${(aA * 0.9).toFixed(3)})`; ctx.beginPath();
-      for (const w of ar.wings) { ctx.moveTo(w.x, w.y); ctx.lineTo(ar.tip.x, ar.tip.y); }
-      ctx.stroke();
+      for (const [x0, y0, x1, y1, k] of arrowShaft(ar)) { G.strokeStyle = `${rg}${(aA * 0.9 * k).toFixed(3)})`; G.beginPath(); G.moveTo(x0, y0); G.lineTo(x1, y1); G.stroke(); }
+      G.strokeStyle = `${rg}${(aA * 0.9).toFixed(3)})`; G.beginPath();
+      for (const w of ar.wings) { G.moveTo(w.x, w.y); G.lineTo(ar.tip.x, ar.tip.y); }
+      G.stroke();
     }
-    ctx.restore();
+    G.restore();
+    flush();
   }
+  if (gx) { const st = gx.stats; Object.assign(geoStats, { ms: st.ms, passes: st.passes, instances: st.instances, replayed: st.replayed }); gx.end(); }
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
   if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(ctx, WHITE, sel.at[0] + Math.cos(a) * 3.5, sel.at[1] + Math.sin(a) * 3.5, 0.85); }

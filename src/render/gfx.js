@@ -33,11 +33,13 @@ export let GRAIN = 1;
 export function setGrain(g) { const was = GRAIN; GRAIN = g > 1 ? g : 1; return was; }
 
 export function rect(ctx, c, x, y, w, h, a = 1) {
+  if (ctx.gpu && ctx.gpu.isGeoRec) return ctx.gpu.box(Math.round(x), Math.round(y), Math.round(w), Math.round(h), c, a); // (the galaxy map's recorder for the card, render/gpu/mapgeo-pack.js)
   ctx.fillStyle = css(c, a);
   if (GRAIN === 1) ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
   else { const g = GRAIN, x0 = Math.round(x * g), y0 = Math.round(y * g); ctx.fillRect(x0 / g, y0 / g, Math.round(w * g) / g, Math.round(h * g) / g); }
 }
 export function px(ctx, c, x, y, a = 1) {
+  if (ctx.gpu && ctx.gpu.isGeoRec) return ctx.gpu.box(Math.round(x), Math.round(y), 1, 1, c, a);
   ctx.fillStyle = css(c, a);
   if (GRAIN === 1) ctx.fillRect(Math.round(x), Math.round(y), 1, 1);
   else { const g = GRAIN; ctx.fillRect(Math.round(x * g) / g, Math.round(y * g) / g, 1 / g, 1 / g); }
@@ -46,6 +48,7 @@ export function hline(ctx, c, x0, x1, y, a = 1) { rect(ctx, c, Math.min(x0, x1),
 export function vline(ctx, c, x, y0, y1, a = 1) { rect(ctx, c, x, Math.min(y0, y1), 1, Math.abs(y1 - y0) + 1, a); }
 
 export function line(ctx, c, x0, y0, x1, y1, a = 1) {
+  if (ctx.gpu && ctx.gpu.isGeoRec) return ctx.gpu.hard(x0, y0, x1, y1, c, a);
   // (stepped a pixel at a time: the grain's pixels)
   const g = GRAIN, q = 1 / g;
   x0 = Math.round(x0 * g); y0 = Math.round(y0 * g); x1 = Math.round(x1 * g); y1 = Math.round(y1 * g);
