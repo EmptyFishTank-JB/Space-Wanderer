@@ -123,7 +123,7 @@ keeps all its text inside its frame at every UI size, FILL SCREEN on or off, wit
 (long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
-Behind it, drawn by the flight's own renderer at the game's 320×180, one of **five scenes**, picked at random each time
+Behind it, drawn by the flight's own renderer at the game's 320×180, one of **fifteen scenes**, picked at random each time
 the game opens and never the same one twice running (the last is kept in the browser's local storage, `space-wanderer.menuScene`).
 Each is composed as a film shot, the subject on the right and the left clear for the menu's text, and each drifts slowly
 round a two-minute loop:
@@ -150,7 +150,56 @@ round a two-minute loop:
    the menu; the 3D is drawn eight times a second here (about 30 ms a frame, the giant's air being the cost), the film
    look over it every frame.
 
-`/?menuscene=3` (a number from 1, or an id: `spire`, `earth`, `pluto`, `earthrise`, `aerostat`) shows that scene, for
+6. **Sagittarius A\***: the Milky Way's central black hole (the game's own system `real:sagittarius-a`), its lens some
+   forty pixels across on the right, bending a crowd of core stars (2,600 more than the catalog gives the sky: made for the shot)
+   and a hot, banded disk of gas turned nearly edge-on, whose far side the lens throws up over the shadow and round under
+   it as a ring, its near side laid across the shadow, the side coming toward us brighter. A survey ship hangs a km from the
+   camera, lower right, for scale (it is in front of the lens, so the lens does not bend it). The camera sweeps a few degrees
+   round the hole and back; the lens and the shadow are the game's own (`render.js` `blackHole`), the disk the menu's
+   (`menurender.js`, drawn into the picture before the lens bends it).
+7. **A station at a black hole**: a generated stellar black hole (11 solar masses), no disk, a sparse field of stars behind,
+   and a companion star far behind the hole, which the lens bends into a bright arc outside the shadow and a faint one
+   inside it; a ring station with pylons in front. (The companion is the system's origin, so it is the light the station
+   is lit by, from the upper right; the hole is moved off it. The station and the companion are put there for the shot.)
+8. **Above Saturn's rings**: Saturn's real rings (`data/sol.json`: the C and B rings, the Cassini Division, the A ring, the
+   Encke gap) from a few degrees over their plane, lit side up, sweeping across the foreground in toward the lit globe,
+   the planet's shadow across them, a refinery orb in front. (The orb is 20 km from the camera and the camera 21,000 km
+   over the plane: it is above the rings in the picture, not a few km over them.)
+9. **The deep of Mavis 1102**: the giant's air about eleven bar down (100 km under the 1-bar level), in the white spot's
+   storm: the dark of the lower deck, Knockbells hanging round the camera in seven groups, their green nodes pulsing in
+   the dark (`render.js` `faunaGlow`), the storm's lightning (`lightning.js`, as in the flight) webbing across the cloud
+   now and then and lighting it all for a moment. The groups are nearer than the flight spawns them (it keeps them km
+   off). Its thunder is the flight's, which the menu has no sound for: silent.
+10. **An asteroid belt outpost**: Sol's main belt, 2.7 AU out: a hollowed-rock base (`rock`) among 260 drifting rocks from a
+    few meters to a few hundred across, a Barrow (86 m of miner) working a rock with its laser, now on, now off, and the
+    Sun a small bright point at the upper right of the picture (the whole thing is lit from there, so the rocks are mostly
+    dark with a lit edge).
+11. **Sirius**: Sirius A, a brilliant white disc and corona filling the right, a spire station 13 km from the camera
+    silhouetted across it, its lamps the only light on it; Sirius B, the white dwarf, a blue-white point lower right
+    (liberty: it is 20 AU from A; here a few tenths of an AU, and brighter than a dwarf its size would be).
+12. **A ship in a station's hangar**: inside a drum's hangar (the game's: an octagonal prism with a pad on every face), the
+    survey ship on the large pad in the floor and three other ships on pads round the walls, the camera circling the ship
+    at some 150 m over a two-minute loop, higher over its tail where the back wall is close.
+13. **Jupiter and Io**: Jupiter's own banded face (drawn three times its size) at 560,000 km, lit three quarters, Io (3.5
+    times its size) crossing in front of it left to right in 160 seconds (it is near the planet's limb as the scene
+    begins), a habitat cylinder low on the right.
+14. **A drum station and its traffic**: Luna's drum (`data/sol.json`) from 4 km out along its axis, Luna's gray globe behind
+    it, five ships queued along the axis, creeping up to the slot one place at a time, turning with the drum as the
+    game's traffic does, the first slipping in down the slot as a new one drops in at the back of the line with a flash.
+15. **Earth eclipsing the Sun**: from 26,000 km behind Earth, a dark disc 56 pixels in radius with the Sun hidden behind it a
+    few pixels off its middle, and the ring of sunlight bent round through its air: a bright thin edge, orange then red at
+    the very edge, brightest on the Sun's side and faint round the rest. A ring station silhouetted across the brightest
+    arc. The flight's worlds draw nothing round a disc lit from behind, so `menurender.js` lays the ring (`backlit`)
+    for a scene that asks (`scene.backlit`); no other view is changed.
+
+**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all fifteen numbered with their names, the one showing
+marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) returns to the main page of
+the menu (on DEVELOPER) and the backdrop fades to black over half a second, the new scene is staged in the dark and fades
+in over half a second, from its own beginning, with no reload. The menu's text stays up through it. The scene shown is
+kept as the last, so the next opening of the game picks another.
+
+`/?menuscene=3` (a number from 1 to 15, or an id: `spire`, `earth`, `pluto`, `earthrise`, `aerostat`, `sgra`, `blackhole`,
+`saturn`, `mavisdeep`, `belt`, `sirius`, `hangar`, `jupiter`, `drum`, `eclipse`) shows that scene, for
 testing (the last kept is left as it was). Which one is showing is noted where a developer sees it, not on the menu: the
 `data-menu-scene` attribute (id) and `data-menu-scene-index` (from 1) on the page's `<html>`, `window.__menuScene`
 (`{ index, id, name, forced, renderMs }`, `renderMs` the 3D's cost per drawing, smoothed) and one console line, `[menu] scene …`.
@@ -2424,9 +2473,12 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
   menuscene.js        the main menu's backdrop: the first scene (Mavis 1102 and a spire station staged in front of it, the
                       camera's drift, the station's lamps blinking), the backdrop that draws whichever scene is picked,
                       the game's name and the menu drawn over it
-  menustages.js       the other four scenes (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
-                      air at Sagan Spire with its traffic and fauna) and which scene comes up (random, never twice running,
-                      or `?menuscene=N`)
+  menustages.js       scenes 2 to 5 (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
+                      air at Sagan Spire with its traffic and fauna), the list of all fifteen and which scene comes up
+                      (random, never twice running, or `?menuscene=N`)
+  menustages2.js      scenes 6 to 15 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
+                      an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun)
+  menurender.js       the menu's renderer: the flight's, with the accretion disk of scene 6 and the backlit ring of scene 15
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through
                       them and what each does (the pause menu's options are the same pages), the developer pages and their

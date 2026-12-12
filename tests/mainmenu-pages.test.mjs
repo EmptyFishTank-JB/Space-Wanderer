@@ -65,7 +65,7 @@ test('DEVELOPER: the editor, the audio tests and the seven existing pages, then 
     'dev/audio.html', EDITOR_URL, 'dev/gallery.html', 'dev/tester.html', 'dev/fauna-calls.html', 'dev/ocean-preview/', 'dev/ship3d.html', 'dev/aliens.html', 'dev/gpu-parity.html',
   ]);
   assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['AUDIO TESTS', 'SHIP EDITOR']);
-  assert.equal(DEVELOPER.length, DEV_PAGES.length + 1);
+  assert.equal(DEVELOPER.length, DEV_PAGES.length + 2); // (+ MENU SCENES, then BACK: was + 1)
   assert.equal(DEVELOPER[DEVELOPER.length - 1].id, 'back');
   assert.equal(new Set(DEVELOPER.map((x) => x.id)).size, DEVELOPER.length);
   for (const p of DEV_PAGES) {

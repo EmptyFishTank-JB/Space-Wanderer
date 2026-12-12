@@ -5,6 +5,7 @@
 // developer pages); the backdrop
 // and the drawing are src/flight/menuscene.js's.
 import { worldStore, chooseWorld } from '../space/world.js';
+import { MENU_SCENES } from '../flight/menustages.js';
 
 /** The ship editor's page, from the game's own (a separate page, opened in place of the game). */
 export const EDITOR_URL = 'editor/index.html';
@@ -83,7 +84,13 @@ export const SAVEDATA = [
   { id: 'import', label: 'IMPORT PROGRESS' },
   { id: 'back', label: 'BACK' },
 ];
-export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), { id: 'back', label: 'BACK' }];
+/** The MENU SCENES item, last on the developer page before BACK: a numbered list of the backdrops (its own page: SCENES). */
+export const SCENES_ITEM = { id: 'scenes', label: 'MENU SCENES', desc: `PICK THE MENU'S BACKDROP: ${MENU_SCENES.length} SCENES` };
+export const DEVELOPER = [...DEV_PAGES.map((p) => ({ id: p.id, label: p.label, url: p.url })), SCENES_ITEM, { id: 'back', label: 'BACK' }];
+/** The scene list's items: each scene numbered, the one showing marked, then BACK (cur: the showing scene's index). */
+export const sceneItems = (cur = -1) => [...MENU_SCENES.map((s, i) => ({ id: `scene:${i}`, label: `${String(i + 1).padStart(2, '0')} ${s.label}${i === cur ? ' <' : ''}` })), { id: 'back', label: 'BACK' }];
+/** The id of a scene item ('scene:7') as the scene's index, or null. */
+export const sceneOfAction = (a) => (typeof a === 'string' && /^scene:\d+$/.test(a) && Number(a.slice(6)) < MENU_SCENES.length ? Number(a.slice(6)) : null);
 export const CONFIRM = [
   { id: 'no', label: 'NO, KEEP THIS CAREER' },
   { id: 'exportFirst', label: 'EXPORT PROGRESS FIRST' },
@@ -94,9 +101,9 @@ export const PAGE_TITLES = { options: 'OPTIONS', savedata: 'SAVE DATA', develope
 /** What the confirmation says above its choices. */
 export const CONFIRM_TITLE = 'START A NEW CAREER?';
 export const CONFIRM_LINES = ['THIS GALAXY\'S CAREER IS CLEARED:', 'CREDITS, SHIPS, MISSIONS, CHARTS.', 'EXPORTED PROGRESS CAN BE IMPORTED', 'AGAIN LATER. SETTINGS ARE KEPT.'];
-const PAGES = { main: MAIN, options: OPTIONS, savedata: SAVEDATA, developer: DEVELOPER, confirm: CONFIRM };
+const PAGES = { main: MAIN, options: OPTIONS, savedata: SAVEDATA, developer: DEVELOPER, confirm: CONFIRM, scenes: null };
 /** Where each page's BACK (or Escape) goes, and which item of that page it comes back to. */
-const PARENT = { options: ['main', 'options'], developer: ['main', 'developer'], confirm: ['main', 'newCareer'], savedata: ['options', 'savedata'] };
+const PARENT = { options: ['main', 'options'], developer: ['main', 'developer'], confirm: ['main', 'newCareer'], savedata: ['options', 'savedata'], scenes: ['developer', 'scenes'] };
 
 /**
  * A menu, on its first page. newCareer: whether the game can start a new career here (NEW CAREER is left out if not).
@@ -105,10 +112,11 @@ const PARENT = { options: ['main', 'options'], developer: ['main', 'developer'],
  * a while (set by the flight).
  */
 export function newMenu({ newCareer = true, root = 'main' } = {}) {
-  return { page: root, sel: 0, newCareer: !!newCareer, root, note: null };
+  return { page: root, sel: 0, newCareer: !!newCareer, root, note: null, scene: null }; // (scene: the backdrop showing, an index, set by the flight: the scene list marks it)
 }
 /** The items on the menu's page as it stands. */
 export function menuItems(m) {
+  if (m.page === 'scenes') return sceneItems(m.scene == null ? -1 : m.scene);
   const list = PAGES[m.page] || MAIN;
   return m.page === 'main' && !m.newCareer ? list.filter((it) => it.id !== 'newCareer') : list;
 }
@@ -130,7 +138,8 @@ export function pickedDevPage(m) {
  * A key on the menu (as the pause menu takes them: ArrowUp/ArrowDown step, wrapping; Enter, Space or E choose; Escape
  * or Backspace go back a page). The page and the pick change here; what's to be done, if anything, is returned:
  * 'continue', 'newCareer', 'audio', 'video', 'game', 'controls', 'fullscreen', 'export', 'import', 'leave', or a
- * developer page's id ('editor', 'audioTests', 'gallery'...: DEV_PAGES).
+ * developer page's id ('editor', 'audioTests', 'gallery'...: DEV_PAGES), or 'scene:N' (a scene on the MENU SCENES list: the
+ * page goes back to the first, and the flight switches the backdrop).
  */
 export function menuKey(m, k) {
   const items = menuItems(m), N = items.length;
@@ -142,10 +151,14 @@ export function menuKey(m, k) {
   switch (it.id) {
     case 'newCareer': m.page = 'confirm'; m.sel = 0; return null; // (NO, to begin with)
     case 'options': case 'developer': case 'savedata': m.page = it.id; m.sel = 0; return null;
+    case 'scenes': m.page = 'scenes'; m.sel = m.scene != null ? m.scene : 0; return null; // (on the scene showing)
     case 'back': case 'no': return back(m);
     case 'exportFirst': return 'export'; // (and the question stays, for YES or NO after)
     case 'yes': return 'newCareer';
-    default: return it.id; // continue, export, import; audio, video, game, controls, fullscreen; a developer page
+    default:
+      // a scene picked: back to the menu's first page (on DEVELOPER, where it came from), the scene named for the flight to switch to
+      if (sceneOfAction(it.id) != null) { m.page = 'main'; m.sel = indexOf(m, 'main', 'developer'); }
+      return it.id; // continue, export, import; audio, video, game, controls, fullscreen; a developer page
   }
 }
 /** The pointer over an item: it becomes the pick. */
@@ -160,18 +173,19 @@ export function menuClick(m, i) {
 // ── where it's drawn: on the 320×180 picture, the menu down its left side under the game's name ──
 /**
  * The title block and the list, in picture pixels: the list starts at y0, an item every ROW pixels. The developer
- * page, with its ten items, is set tighter (dev), the picked page's description on the line under it (descY).
+ * page, with its eleven items, is set tighter (dev), the picked page's description on the line under it (descY); the
+ * scene list (sixteen rows) tighter still (scenes), the title block kept over it and no foot under it.
  */
-export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 71, row: 9 }, descY: 161 };
+export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 9 }, scenes: { y0: 60, row: 7, h: 6, w: 140 }, descY: 166 };
 /** Where a page's list starts and how far apart its items are. */
 export function pageLayout(m) {
   const L = LAYOUT;
-  return m.page === 'confirm' ? { y0: L.confirmY0, row: L.row } : m.page === 'developer' ? L.dev : { y0: L.y0, row: L.row };
+  return m.page === 'confirm' ? { y0: L.confirmY0, row: L.row } : m.page === 'developer' ? L.dev : m.page === 'scenes' ? L.scenes : { y0: L.y0, row: L.row };
 }
 /** Each item's box on the page as it stands ([x, y, w, h], picture pixels: for the mouse and the highlight). */
 export function menuBoxes(m) {
-  const L = LAYOUT, { y0, row } = pageLayout(m);
-  return menuItems(m).map((it, i) => [L.x - 4, y0 + i * row - 2, L.w, row - 2]);
+  const L = LAYOUT, P = pageLayout(m), { y0, row } = P;
+  return menuItems(m).map((it, i) => (P.h ? [L.x - 4, y0 + i * row - 1, P.w, P.h] : [L.x - 4, y0 + i * row - 2, L.w, row - 2]));
 }
 /** The item under a point (picture pixels), or -1. */
 export function menuAt(m, x, y) {

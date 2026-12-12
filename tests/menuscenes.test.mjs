@@ -18,15 +18,15 @@ const store = (init = {}) => { const m = new Map(Object.entries(init)); return {
 const lcg = (seed) => () => { seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0; return seed / 4294967296; };
 
 test('five scenes, numbered from 1 in the address and named by id', () => {
-  assert.equal(MENU_SCENES.length, 5);
-  assert.equal(new Set(MENU_SCENES.map((s) => s.id)).size, 5);
-  assert.deepEqual(MENU_SCENES.map((s) => s.id), ['spire', 'earth', 'pluto', 'earthrise', 'aerostat']);
+  assert.equal(MENU_SCENES.length, 15); // (was 5: ten more scenes, tests/menuscenes2.test.mjs)
+  assert.equal(new Set(MENU_SCENES.map((s) => s.id)).size, 15);
+  assert.deepEqual(MENU_SCENES.slice(0, 5).map((s) => s.id), ['spire', 'earth', 'pluto', 'earthrise', 'aerostat']);
   assert.equal(sceneFromParam('?menuscene=3'), 2);
   assert.equal(sceneFromParam('?x=1&menuscene=1'), 0);
   assert.equal(sceneFromParam('?menuscene=5'), 4);
   assert.equal(sceneFromParam('?menuscene=earthrise'), 3);
   assert.equal(sceneFromParam('?menuscene=PLUTO'), 2);
-  for (const bad of ['', '?', '?menuscene=', '?menuscene=0', '?menuscene=6', '?menuscene=-1', '?menuscene=moon', '?menuscene=2.5', '?other=3']) assert.equal(sceneFromParam(bad), null, bad);
+  for (const bad of ['', '?', '?menuscene=', '?menuscene=0', '?menuscene=16', '?menuscene=-1', '?menuscene=moon', '?menuscene=2.5', '?other=3']) assert.equal(sceneFromParam(bad), null, bad); // (6 was bad with five scenes: now 16)
   assert.equal(sceneFromParam(undefined), null);
   assert.equal(SCENE_PARAM, 'menuscene');
 });
@@ -36,14 +36,14 @@ test('the pick: random, every scene comes up, never the one before, the address 
   let last = null;
   for (let i = 0; i < 2000; i++) {
     const k = pickScene({ last, rnd });
-    assert.ok(k >= 0 && k < 5);
+    assert.ok(k >= 0 && k < 15); // (was 5)
     assert.notEqual(k, last, 'never the same twice running');
     seen.add(k); last = k;
   }
-  assert.equal(seen.size, 5);
+  assert.equal(seen.size, 15); // (was 5)
   // the extremes of the random source still miss the last one, and with none yet any may come
   for (let l = 0; l < 5; l++) for (const r of [0, 0.25, 0.5, 0.75, 0.999999]) assert.notEqual(pickScene({ last: l, rnd: () => r }), l);
-  assert.deepEqual([0, 0.21, 0.41, 0.61, 0.81].map((r) => pickScene({ last: null, rnd: () => r })), [0, 1, 2, 3, 4]);
+  assert.deepEqual([0, 0.21, 0.41, 0.61, 0.81].map((r) => pickScene({ last: null, n: 5, rnd: () => r })), [0, 1, 2, 3, 4]); // (n: 5, the five this checks: the default is all fifteen now)
   // the address's scene is the one shown, whatever came before and however the dice fall
   assert.equal(pickScene({ last: 2, param: 2, rnd: () => 0.3 }), 2);
   assert.equal(pickScene({ last: null, param: 4 }), 4);
@@ -73,7 +73,7 @@ test('the last scene is kept in the store, in a try/catch, and the address does 
   assert.doesNotThrow(() => rememberScene(bad, 2));
   assert.equal(lastScene(bad), null);
   assert.ok(chooseScene({ search: '', store: null }).index >= 0);
-  for (const junk of ['', 'abc', '9', '-1', '1.5']) assert.equal(lastScene(store({ [SCENE_KEY]: junk })), null, junk);
+  for (const junk of ['', 'abc', '99', '-1', '1.5']) assert.equal(lastScene(store({ [SCENE_KEY]: junk })), null, junk); // ('9' is a scene now: '99')
   assert.doesNotThrow(() => announce({ index: 0, id: 'spire', name: 'x', forced: false }));
 });
 
