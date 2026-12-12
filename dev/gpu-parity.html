@@ -35,19 +35,19 @@
   <table id="table"></table>
   <div id="shots"></div>
 <script type="module">
-import { loadData } from '/src/load.js';
-import { MW1_SEED } from '/src/space/world.js';
-import { getSystem } from '/src/space/system.js';
-import { systemScene, advance, v3 } from '/src/flight/world3d.js';
-import { ortho } from '/src/flight/craft.js';
-import { skyFor } from '/src/render/sky.js';
-import { W as W0, H as H0 } from '/src/render/gfx.js';
-import { drawPicture } from '/src/render/film.js';
-import { GraphicsRenderer } from '/src/flight/render-post.js';
-import { gpuDecide, gpuDevice, gpuMade } from '/src/render/gpu/context.js';
-import { gpuWorlds, setGpuWorldsForTest } from '/src/flight/gpu-worlds-draw.js';
-import { planRun, COST } from '/src/flight/gpu-worlds.js';
-import { inClouds } from '/src/flight/render.js';
+import { loadData } from '../src/load.js';
+import { MW1_SEED } from '../src/space/world.js';
+import { getSystem } from '../src/space/system.js';
+import { systemScene, advance, v3 } from '../src/flight/world3d.js';
+import { ortho } from '../src/flight/craft.js';
+import { skyFor } from '../src/render/sky.js';
+import { W as W0, H as H0 } from '../src/render/gfx.js';
+import { drawPicture } from '../src/render/film.js';
+import { GraphicsRenderer } from '../src/flight/render-post.js';
+import { gpuDecide, gpuDevice, gpuMade } from '../src/render/gpu/context.js';
+import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
+import { planRun, COST } from '../src/flight/gpu-worlds.js';
+import { inClouds } from '../src/flight/render.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (s) => { $('status').textContent = s; };
