@@ -2243,19 +2243,21 @@ bond; when a side has lost enough ships it gives up the field and jumps out,
 and if you fought for the winners there's a bonus bond. Bonds are redeemed at
 a port in the system, with your bounties. The HUD keeps the score.
 
-The keyboard follows the same binds where they set a key (A/D yaw, Q/E and
-R/F thrust, W/S sprung throttle (Shift+W/S set it), J jump or supercruise, T target ahead, G next
-target, H highest threat, `=` orbit lines, P pause); the rest are on keys of
+The keyboard, for the ship: the mouse pitches and yaws, A/D roll, W/S thrust
+forward and back while held, Q/E slide sideways, Space and C thrust up and down,
+Shift+W/S set the throttle and X cuts it; J jump or supercruise, T target ahead, G next
+target, H highest threat, `=` orbit lines, P pause; the rest are on keys of
 their own.
 
 | Input | Ship and skiff | Rover |
 |---|---|---|
 | mouse (click to capture it) | pitch and yaw (free look: turn your head) | steer |
-| `A` `D` | yaw | steer |
-| ↑ ↓, ← → | pitch, roll | steer |
-| `W` `S` | flying: a sprung throttle, full ahead (or back) while held, back to the set throttle when let go | drive, reverse |
-| `Shift`+`W` `S`, `X` | set the throttle up, down (into reverse in normal space), where it stays; stop | |
-| `Q` `E`, `R` `F` (or `Space` `C`) | thrust sideways, up and down | (`Space`) brake |
+| ↑ ↓, ← → | pitch, yaw (the mouse's, on keys) | steer |
+| `A` `D` | roll | steer |
+| `W` `S` | thrust forward, back while held (the throttle springs back to its set value when let go) | drive, reverse |
+| `Shift`+`W` `S`, `X` | raise, lower the set throttle (into reverse in normal space), where it stays; `X` zeroes it | |
+| `Q` `E` | thrust sideways, left and right | |
+| `Space`, `C` | thrust up, down | (`Space`) brake |
 | `Tab` | boost: a kick, then full thrust forward whatever the throttle for 3 s (past top speed); it recharges for 3 s more, shown under BOOST on the HUD | |
 | `L` | landing gear (skids) | |
 | `Shift`+`L` | launch: off the pad, or up off the ground (RS + D-pad up; or LAUNCH on the role panel, the port's menu, or in services). Nothing else does: the throttle and the thrusters do nothing while you're down | |
@@ -2267,7 +2269,7 @@ their own.
 | `G`, `Shift`+`G` | next, previous target | next target |
 | `H` | the highest threat | |
 | `5` `6` `7` `8` | power to systems, engines, weapons; balanced. Systems speed the shields' recharge, engines the top speed and the boost's recharge, weapons the guns' | the same: engines its top speed, systems the thrusters' recharge (no weapons yet) |
-| `R` | (thrust up) | vertical thrusters, held: a hop, or over a low-gravity world a long jump, as long as their charge lasts (THRUSTERS on the HUD) |
+| `R` | | vertical thrusters, held: a hop, or over a low-gravity world a long jump, as long as their charge lasts (THRUSTERS on the HUD) |
 | `PageUp`, `PageDown` | the scanner's range | |
 | `U` | free look (again to look ahead) | |
 | `1`, `2`, `3` | the left panel, the system map, the galaxy map (↑ ↓ or W S to pick, `Enter` or `Space` to target or set the jump; the galaxy map's own keys are above) | the same |
