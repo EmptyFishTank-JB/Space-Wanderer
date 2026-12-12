@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sightStep, flatSight, drawGalaxy, MAP_PICK_R } from '../src/flight/panels.js';
 import { drawMwStars } from '../src/flight/galmw.js';
-import { GLINT, starGlint, glintPixels, galViewOf, GAL_VIEWS, pickAt } from '../src/flight/galview.js';
+import { GLINT, starGlint, starLook, glintPixels, galViewOf, GAL_VIEWS, pickAt } from '../src/flight/galview.js';
 import { newProfile, saveProfile, loadProfile } from '../src/flight/career.js';
 
 const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
@@ -108,7 +108,7 @@ test("the realistic view in the Milky Way's picture: glints by class, a flare by
   // the standard view's turning dots, three pixels out round each settled star (off its own cross); none in the realistic
   const ringLit = (R) => {
     let n = 0;
-    for (const cx of [60, 100, 140]) for (let y = 75; y <= 85; y++) for (let x = cx - 5; x <= cx + 5; x++) if (x !== cx && y !== 80 && lit(R, x, y)) n++;
+    for (const cx of [60, 100, 140]) for (let y = 75; y <= 85; y++) for (let x = cx - 5; x <= cx + 5; x++) if (x !== cx && y !== 80 && Math.hypot(x - cx, y - 80) > 2.3 && lit(R, x, y)) n++; // (beyond the star's own disc: the realistic view draws stars by size)
     return n;
   };
   const { R: S } = draw(false), { R: Q, gal } = draw(true);
@@ -118,7 +118,7 @@ test("the realistic view in the Milky Way's picture: glints by class, a flare by
     const x = Math.floor(s.at[0]), y = Math.floor(s.at[1]), c = at(Q, x, y), g = GLINT[s.cls].c;
     assert.ok(c.every((v, i) => near(v / c[0], g[i] / g[0], 1e-3)), `${s.cls} in its own color: ${c} against ${g}`);
     // (the cross: as far out as its brightness says, and no farther; a dim star just a pixel either side)
-    const n = Math.max(1, starGlint(s.cls).n);
+    const L = starLook(s, 30), n = Math.max(1, Math.floor(L.rad) + L.n); // (the flare starts at the star's disc: src/flight/galview.js starLook)
     for (let i = 1; i <= 4; i++) assert.equal(lit(Q, x + i, y) && lit(Q, x, y - i), i <= n, `${s.cls} flare at ${i}`);
   }
 });

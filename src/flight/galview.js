@@ -385,6 +385,101 @@ export function glintPixels(n) {
   return out;
 }
 /**
+ * A star's spectral type as the realistic view reads it: { letter (O B A F G K M, or its class where it's no ordinary
+ * star: L T D N BH), sub (0..9.9, from the catalog's type, or null), lum ('dwarf', 'giant' or 'super') }. A real star
+ * is read from its catalog type (its first part, the brighter star of a pair: "G3III + G0III" is a G3 giant; Canopus's
+ * A9II an A giant though the game files it under F, Betelgeuse's M1-2Ia an M supergiant); a generated one has only its
+ * class (O is the blue giants), so a dwarf. `star`: { cls, raw?: { real? }, real? } (a map star or a bare record).
+ */
+export function spectralOf(star) {
+  const cls = star.cls, real = star.real || (star.raw && star.raw.real), spec = real && typeof real.spec === 'string' ? real.spec : '';
+  const out = { letter: cls, sub: null, lum: 'dwarf' };
+  if (cls !== 'L' && cls !== 'T' && cls !== 'D' && cls !== 'N' && cls !== 'BH') {
+    const m = /^([OBAFGKM])(\d+(?:\.\d+)?)?(?:-\d+(?:\.\d+)?)?\s*(Iab|Ia\+?|Ib|III|II|IV|VI|V|I)?/.exec(spec.split('+')[0].trim());
+    if (m) {
+      out.letter = m[1];
+      if (m[2] != null) out.sub = Math.min(9.9, Number(m[2]));
+      const L = m[3] || '';
+      out.lum = /^I(ab|a|b)/.test(L) || L === 'I' ? 'super' : L === 'III' || L === 'II' ? 'giant' : 'dwarf';
+    }
+  }
+  return out;
+}
+/**
+ * The realistic view's star radii (suns): a main-sequence star's by its class (the middle, on a log scale, of the
+ * class's range in data/space.json), and where the catalog types a star a giant or a supergiant, that class's radius
+ * for one (Arcturus's K giant 20, Betelgeuse's M supergiant 700), never less than the dwarf's.
+ */
+export const STAR_RADIUS = {
+  O: 9.9, B: 3.4, A: 1.6, F: 1.27, G: 1.05, K: 0.82, M: 0.29, L: 0.098, T: 0.094, D: 0.013, N: 1.5e-5, BH: 5e-5,
+};
+export const GIANT_RADIUS = { O: 15, B: 8, A: 6, F: 5, G: 10, K: 20, M: 60 };
+export const SUPER_RADIUS = { O: 20, B: 50, A: 60, F: 80, G: 100, K: 250, M: 700 };
+/** A star's radius (suns) for the map: see STAR_RADIUS. */
+export function starRadius(star) {
+  const t = star.letter ? star : spectralOf(star), d = STAR_RADIUS[t.letter] ?? 1;
+  return t.lum === 'super' ? Math.max(d, SUPER_RADIUS[t.letter] || d) : t.lum === 'giant' ? Math.max(d, GIANT_RADIUS[t.letter] || d) : d;
+}
+/** The smallest radius the size scale tells apart (a red dwarf's edge, suns) and the largest (a red supergiant's). */
+export const SIZE_R0 = 0.1, SIZE_R1 = 700;
+/**
+ * How big a star is drawn, in pixels from its middle (a radius): a log scale, compressed, from half a pixel (one dot:
+ * the white dwarfs, neutron stars, the reddest dwarfs) to 3.9 (a disc 7 or 8 pixels across: the red supergiants), so a
+ * supergiant is plainly bigger than a red dwarf and neither vanishes nor fills the screen. The same at every zoom.
+ */
+export function starSize(r) {
+  const t = Math.max(0, Math.min(1, Math.log(r / SIZE_R0) / Math.log(SIZE_R1 / SIZE_R0)));
+  return 0.5 + 3.4 * (Number.isFinite(t) ? t : 0);
+}
+const HOT_TO_COOL = ['O', 'B', 'A', 'F', 'G', 'K', 'M'];
+/**
+ * A star's color in the realistic view [r, g, b]: its class's (GLINT), for a real star shaded toward the next cooler
+ * class by its catalog subtype (A7 is nearly an F white, G2 a plain G).
+ */
+export function starColor(star) {
+  const t = star.letter ? star : spectralOf(star), g = GLINT[t.letter] || GLINT.G, i = HOT_TO_COOL.indexOf(t.letter);
+  if (t.sub == null || i < 0 || i === HOT_TO_COOL.length - 1) return g.c.slice();
+  const k = Math.min(1, t.sub / 10) * 0.9, n = GLINT[HOT_TO_COOL[i + 1]].c;
+  return g.c.map((v, j) => Math.round(v + (n[j] - v) * k));
+}
+/**
+ * A star's look in the realistic view ({ c (color), a (brightness), rad (its disc's radius, pixels), n (its cross flare,
+ * pixels past the disc), letter, lum }): the color and size of its own type, the flare and the brightness by its class
+ * (the flare a pixel shorter than the class's for a dwarf, so its disc reads as its size, and shorter past 30 ly from the camera and another past 90, none far off; the disc the same at any zoom).
+ * `z`: how far from the camera, ly.
+ */
+export function starLook(star, z = 0) {
+  const t = spectralOf(star), g = GLINT[t.letter] || GLINT.G;
+  const n = Math.max(0, Math.max(g.n - 1, t.lum === 'super' ? 3 : t.lum === 'giant' ? 2 : 0) - (z > 30 ? 1 : 0) - (z > 90 ? 1 : 0));
+  return { c: starColor(t), a: t.lum === 'dwarf' ? g.a : Math.max(g.a, 0.9), rad: starSize(starRadius(t)), n, letter: t.letter, lum: t.lum };
+}
+/**
+ * A look's pixels round its middle, [dx, dy, k] (k: its share of the star's light): a disc of its radius (the rim a
+ * little dimmer; a black hole only the rim, its middle dark), and its flare's cross past the disc, fading as it goes;
+ * a single dot gets a soft pixel either side so it reads as a little star, not a square.
+ */
+export function lookPixels(look) {
+  const rad = look.rad, R = Math.ceil(rad), out = [];
+  const hole = look.letter === 'BH';
+  for (let dy = -R; dy <= R; dy++) for (let dx = -R; dx <= R; dx++) {
+    const d = Math.hypot(dx, dy);
+    if (d > rad) continue;
+    if (hole && rad > 1 && d < rad - 1) continue;
+    out.push([dx, dy, d > rad - 1 && rad > 1.2 ? 0.7 : 1]);
+  }
+  if (rad < 1) { for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) out.push([dx, dy, 0.2]); }
+  const edge0 = Math.floor(rad);
+  for (let i = 1; i <= look.n; i++) { const k = 0.62 * 0.55 ** (i - 1), e = edge0 + i; out.push([e, 0, k], [-e, 0, k], [0, e, k], [0, -e, k]); }
+  return out;
+}
+/** The legend's types for the realistic view: [letter or class, its name], hottest first, then the dead stars. */
+export const STAR_LEGEND = [['O', 'BLUE'], ['B', 'BLUE-WHITE'], ['A', 'WHITE'], ['F', 'YELLOW-WHITE'], ['G', 'YELLOW'], ['K', 'ORANGE'], ['M', 'RED'], ['D', 'WHITE DWARF'], ['N', 'NEUTRON STAR'], ['BH', 'BLACK HOLE']];
+
+/** The stems' colors (up from the grid, down to it) and how strongly one shows, `dist` the camera's ly out, `z` the star's depth. */
+export const STEM_UP = [96, 214, 150], STEM_DOWN = [226, 108, 92];
+export const stemFade = (dist, z) => Math.max(0.12, Math.min(0.4, (0.34 * dist) / Math.max(0.3, z)));
+
+/**
  * The star a point on the screen picks (within `R` units), or null: by where its stem meets the grid (s.foot), the
  * sight's and the controller's way, and with `onStars` by its dot too (s.at), where the mouse points at it above or
  * below the grid. Hidden stars aren't picked.
