@@ -68,6 +68,7 @@ import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, 
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
+import { arrowStep, arrowShapes, arrowHits } from './maparrows.js';
 import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
@@ -544,7 +545,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const selSighted = !!sel && over === sel && (cam.sightK || 0) > 0.5 && !!sel.at && !!sel.foot && Math.abs(sel.foot[1] - sel.at[1]) < 12;
   // names: the pick and the jump first, then inhabited stars in reach nearest the middle, none over another
   // (yours first: your own system's name under the ship's rule, beside its dot, and the others' clear of it)
-  const boxes = []; let hereBox = null;
+  const boxes = [], keepClear = []; let hereBox = null;
   if (hq) {
     const label = gal.here.name.toUpperCase(), g = hereGlyph(textWidth(label)), [gx, gy] = hereGlyphAt(hq.x, hq.y, g, here[2] >= z0, { w: MW, h: H, top: 14 });
     rect(ctx, [2, 3, 7], gx + g.text[0] - 1, gy - 1, g.w - g.text[0], 8, 0.55); // (a dark plate behind the name, so the stars and the grid don't cut it)
@@ -552,7 +553,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     for (const [dx, dy] of g.shadow) px(ctx, [25, 70, 52], gx + dx, gy + dy, 0.9);
     for (const [dx, dy] of g.rule) px(ctx, GREEN, gx + dx, gy + dy, 0.9);
     for (const [dx, dy] of g.icon) px(ctx, GREEN, gx + dx, gy + dy);
-    hereBox = [gx - 1, gy - 1, g.w + 1, g.h + 1]; boxes.push(hereBox);
+    hereBox = [gx - 1, gy - 1, g.w + 1, g.h + 1]; boxes.push(hereBox); keepClear.push(hereBox);
   }
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
   // (nearest the middle of the view first, where the camera's looking; an inhabited one a little ahead of the rest)
@@ -590,6 +591,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const isSel = s === sel, isJump = s === J, label = s.name.toUpperCase(), b = [s.at[0] + markExt(s) + NAME_GAP, s.at[1] - 3, textWidth(label.replace(/\*$/, '')) + (label.endsWith('*') ? 5 : 1), 7];
     // (the pick's and the jump's names go on whatever else is there, but not over yours: clear of the mark of where you are)
     if ((isSel || isJump) && hereBox && b[0] < hereBox[0] + hereBox[2] && b[0] + b[2] > hereBox[0] && b[1] < hereBox[1] + hereBox[3] && b[1] + b[3] > hereBox[1]) b[1] = hereBox[1] + hereBox[3] + 1;
+    if (s === over || isSel) keepClear.push(b); // (the sight's own star's name, and the pick's: the movement arrows keep off them)
     if ((lmFirst || (!isSel && !isJump)) && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
     textStar(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
@@ -624,6 +626,16 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const sq = proj(sP), sd = sq ? sq.z : cam.dist, sR = (5 * sd) / FOC, sS = (8 * sd) / FOC; // (about 5 and 8 units across at its own depth)
   flatSight(ctx, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
   if (sK < 0.6 && sq) px(ctx, [120, 140, 130], Math.round(sq.x), Math.round(sq.y), 0.8 * (1 - sK / 0.6)); // (its middle, where A picks, while it's a ring)
+  // the movement-mode arrows round it (four on the grid, or two up and down), above the stems and below the panels, clear of the sight's own star's name
+  const aA = arrowStep(ui.arrows || (ui.arrows = {}), ui.vert, typeof performance !== 'undefined' ? performance.now() : Date.now());
+  if (aA > 0.01 && sq) {
+    const aCol = mix([120, 140, 130], WHITE, sK);
+    for (const ar of arrowShapes(proj, sP, !!ui.vert, cam.yaw, sS, FOC / sd)) {
+      if (keepClear.some((b) => arrowHits(ar, b))) continue;
+      line(ctx, aCol, ar.base.x, ar.base.y, ar.tip.x, ar.tip.y, aA * 0.9);
+      for (const w of ar.wings) line(ctx, aCol, ar.tip.x, ar.tip.y, w.x, w.y, aA * 0.9);
+    }
+  }
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
   if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(ctx, WHITE, sel.at[0] + Math.cos(a) * 3.5, sel.at[1] + Math.sin(a) * 3.5, 0.85); }
