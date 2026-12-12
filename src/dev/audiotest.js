@@ -5,6 +5,7 @@
 // exported/imported as a JSON file; and the original recording can be picked from disk to compare.
 import { GROUPS, ENTRIES, entriesOf, DELIVERED_GROUP, deliveredEntries } from './audio-catalog.js';
 import { FlightAudio } from '../audio/flightsound.js';
+import { createMusicBus } from '../audio/levels.js';
 import { AudioEngine } from '../audio/engine.js';
 import { SFX, gain } from '../audio/synth.js';
 import { hiddenThunder } from '../flight/lightning.js';
@@ -39,6 +40,9 @@ const store = {
 // ───────────────────────── the audio graph ─────────────────────────
 let ctx = null, master, analyzer, buf;
 const stuff = {}; // lazily made: fa (FlightAudio for the sounds and the score), fl (for the flight layers), eng (the ship's bed), scores, sirens, wav
+
+/** The bus a music track plays through (levels.js: its gain from the table, bass reinforcement, limiter), one per track, into the master. */
+function musicBus(id) { return ((stuff.buses ||= {})[id] ||= createMusicBus(ensureAudio(), master, id)); }
 
 function ensureAudio() {
   if (ctx) return ctx;
@@ -107,7 +111,7 @@ const START = {
     const c = ensureAudio();
     const slot = (stuff.scores ||= {});
     if (!slot[e.how.key]) {
-      const out = gain(c, 0); out.connect(master);
+      const out = gain(c, 0); out.connect(musicBus(e.id).input); // (levels.js: this track's gain, bass reinforcement, limiter)
       slot[e.how.key] = { out, score: new SCORES[e.how.key](c, out) };
     }
     const { out, score } = slot[e.how.key];
@@ -119,10 +123,20 @@ const START = {
   delivered(e) {
     const c = ensureAudio(), slot = (stuff.delivered ||= {}), Cls = delivery.classes[e.id];
     if (!Cls) throw new Error('its score.js has no score class');
-    if (!slot[e.id]) { const out = gain(c, 0); out.connect(master); slot[e.id] = { out, score: new Cls(c, out) }; }
+    if (!slot[e.id]) { const out = gain(c, 0); out.connect(musicBus(e.id).input); slot[e.id] = { out, score: new Cls(c, out) }; }
     const { out, score } = slot[e.id];
     for (const i of e.how.inputs) if (typeof score[i.method] === 'function') score[i.method](delivery.values[e.id][i.id]);
     out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(1, c.currentTime, 0.03);
+    score.setActive(true);
+    return { stop() { score.setActive(false); out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(0, c.currentTime, 0.05); } };
+  },
+  improved(e) {
+    const c = ensureAudio(), slot = (stuff.improved ||= {}), Cls = delivery.improved[e.id];
+    if (!Cls) throw new Error('its module has no score class');
+    if (!slot[e.id]) { const out = gain(c, 0); out.connect(musicBus(e.id).input); slot[e.id] = { out, score: new Cls(c, out) }; }
+    const { out, score } = slot[e.id];
+    out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(1, c.currentTime, 0.03);
+    if (e.depth && score.setDepth) score.setDepth(Number(document.getElementById('depth-slider').value) / 100);
     score.setActive(true);
     return { stop() { score.setActive(false); out.gain.cancelScheduledValues(c.currentTime); out.gain.setTargetAtTime(0, c.currentTime, 0.05); } };
   },
@@ -172,7 +186,12 @@ const START = {
 
 // the page's state: what plays, per group
 // the delivered scores (dev/scores.json): each one's class (loaded when first played) and its inputs' values
-const delivery = { classes: {}, values: {} };
+const delivery = { classes: {}, values: {}, improved: {} };
+async function loadImproved(e) {
+  if (delivery.improved[e.id] !== undefined) return;
+  const mod = await import(new URL(`../audio/improved/${e.how.module}`, import.meta.url).href);
+  delivery.improved[e.id] = mod[e.how.cls] || null;
+}
 async function loadDelivered(e) {
   if (delivery.classes[e.id] !== undefined) return;
   const mod = await import(new URL(`../../${e.how.module}`, import.meta.url).href);
@@ -207,6 +226,7 @@ export async function play(id) {
   if (!e) throw new Error(`no entry ${id}`);
   const c = ensureAudio();
   if (c.state !== 'running') await c.resume();
+  if (e.how.type === 'improved') { try { await loadImproved(e); } catch (err) { console.error('load failed', id, err); setStatus(`${e.title}: ${err.message}`, true); return; } }
   if (e.how.type === 'delivered') { try { await loadDelivered(e); } catch (err) { console.error('load failed', id, err); setStatus(`${e.title}: ${err.message}`, true); return; } }
   stopGroup(e.group); // one thing at a time in a group
   let handle;
@@ -345,7 +365,7 @@ function loadArr() {
 function sirensScore() {
   if (sirens.score) return sirens.score;
   const c = ensureAudio();
-  sirens.out = gain(c, 1); sirens.out.connect(master);
+  sirens.out = gain(c, 1); sirens.out.connect(musicBus('sirens').input);
   sirens.score = new SirensScore(c, sirens.out, sirens.arr);
   return sirens.score;
 }
