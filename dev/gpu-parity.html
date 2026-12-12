@@ -325,5 +325,141 @@ $('go').onclick = () => run();
 say('ready');
 window.parityReady = true;
 </script>
+
+  <!-- ───────── the galaxy map's faction bubbles (stage 1 of the map's GPU port): a section of its own ───────── -->
+  <h1 id="bubbles-h">The galaxy map's faction bubbles on the graphics card, against the processor</h1>
+  <p>The map's 3D bubbles (src/render/bubbles3d.js) drawn twice from the same spheres, camera and time: the rays on the
+  processor (every ray, no cap on the spheres) and the card's shader (src/render/gpu/bubbles-glsl.js, full resolution).
+  Both pictures are laid over the same flat backdrop the way the map's canvas does it (a drawImage), and compared there:
+  the largest channel's difference, and the alpha's twentieths. Run headless by <code>node tools/galmap-gpu-bubbles.mjs</code>.</p>
+  <button id="goBubbles">Run the bubbles</button> <span id="bstatus">ready</span>
+  <table id="btable"></table>
+  <div id="bshots"></div>
+<script type="module">
+import { galmapShooter } from './galmap-shot.js';
+import { SHOTS as MAP_SHOTS } from './galmap-cases.js';
+import { bubbleLast, bubbleStats, FACTION_C } from '../src/flight/panels.js';
+import { renderBubbles, buildScene } from '../src/render/bubbles3d.js';
+import { packScene, TILE, GPU_MAX } from '../src/render/gpu/bubbles-pack.js';
+import { renderBubblesGpu } from '../src/render/gpu/bubbles-gl.js';
+import { mapGl } from '../src/render/gpu/mapgl.js';
+import { gpuDecide } from '../src/render/gpu/context.js';
+
+const $b = (id) => document.getElementById(id);
+const W = 320, H = 180, BACK = [14, 18, 30];
+const shooter = galmapShooter(Object.assign(document.createElement('canvas'), { width: W, height: H }).getContext('2d'));
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+/** The parity cases: the galaxy map's own, by name (dev/galmap-cases.js), what each is for. */
+const CASES = [
+  ['behind-a', 'separate behind: a blue bubble before amber and purple ones'], ['behind-b', 'separate behind, another side'], ['behind-c', 'separate behind, from above'],
+  ['wall2-a', 'a 3D wall contact: two factions, one wall'], ['wall2-b', 'a 3D wall contact, other side'],
+  ['merge-a', 'a same-faction merge: one union'], ['merge-b', 'a same-faction merge, other side'],
+  ['wall-a', 'a three-way contact'], ['wall-b', 'a three-way contact, other side'],
+  ['real-thal-a', 'Thal 9258 among the Lantern Worlds'],
+  ['real-sol', 'the dense Sol view: the processor at step 1 with no cap'],
+];
+const CPU_OPTS = { step: 1, max: 1e9 };
+/** The scene a shot drew (the map's own drawGalaxy), as the processor draws it (step 1, no cap) and as the card does. */
+function layers(name, gpuOpts = {}) {
+  const shot = MAP_SHOTS.find((s) => s.name === name);
+  shooter({ ...shot.o, gpu: false, step: 1, cap: 1e9 });
+  const L = { ...bubbleLast }, cols = L.bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), size = { w: W, h: H }, ts = Math.floor(L.t * 6) / 6;
+  const out = new Uint8ClampedArray(W * H * 4), t0 = performance.now();
+  const cpu = renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, ts, out, CPU_OPTS), cpuMs = performance.now() - t0;
+  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, ts, { finish: true, ...gpuOpts });
+  return { L, cols, size, ts, out, cpu, cpuMs, g };
+}
+/** An RGBA layer over the flat backdrop on a 2D canvas, as the map does (drawImage): the composite's bytes, and the layer's own alpha. */
+function composite(src) {
+  const c = Object.assign(document.createElement('canvas'), { width: W, height: H }), x = c.getContext('2d', { willReadFrequently: true });
+  x.fillStyle = `rgb(${BACK})`; x.fillRect(0, 0, W, H);
+  x.drawImage(src, 0, 0);
+  const a = Object.assign(document.createElement('canvas'), { width: W, height: H }), y = a.getContext('2d', { willReadFrequently: true });
+  y.drawImage(src, 0, 0);
+  return { bytes: x.getImageData(0, 0, W, H).data, alpha: y.getImageData(0, 0, W, H).data, canvas: c };
+}
+function fromBytes(out) { const c = Object.assign(document.createElement('canvas'), { width: W, height: H }); c.getContext('2d').putImageData(new ImageData(out, W, H), 0, 0); return c; }
+/** The two composites compared: how many pixels agree exactly, within 2, within 8; the alpha's twentieths (the same level), and where only one covers. */
+function compare(A, G) {
+  const n = W * H;
+  let eq = 0, o2 = 0, o8 = 0, max = 0, lvl = 0, cov = 0, drawn = 0, lvlOff = 0;
+  for (let k = 0; k < n; k++) {
+    const o = k * 4, d = Math.max(Math.abs(A.bytes[o] - G.bytes[o]), Math.abs(A.bytes[o + 1] - G.bytes[o + 1]), Math.abs(A.bytes[o + 2] - G.bytes[o + 2]));
+    const la = Math.round((A.alpha[o + 3] * 20) / 255), lg = Math.round((G.alpha[o + 3] * 20) / 255);
+    if (d === 0) eq++; if (d <= 2) o2++; if (d <= 8) o8++; if (d > max) max = d;
+    if (la === lg) lvl++; else if (Math.abs(la - lg) > 1) lvlOff++;
+    if ((la > 0) !== (lg > 0)) cov++;
+    if (la > 0 || lg > 0) drawn++;
+  }
+  const pct = (v) => (100 * v) / n;
+  return { same: pct(eq), within2: pct(o2), within8: pct(o8), max, levelSame: pct(lvl), levelOffBy2: pct(lvlOff), covXor: cov, covXorPct: pct(cov), drawnPct: pct(drawn) };
+}
+function runCase([name, why]) {
+  const r = layers(name);
+  if (!r.g) return { name, why, error: 'the card drew nothing' };
+  const A = composite(fromBytes(r.out)), G = composite(r.g.canvas);
+  return { name, why, cpu: { n: r.cpu.n, walls: r.cpu.walls }, gpu: { n: r.g.n, walls: r.g.walls }, cmp: compare(A, G), cpuCanvas: A.canvas, gpuCanvas: G.canvas };
+}
+const f = (x, d = 2) => (x == null ? '-' : x.toFixed(d));
+function showB(rows) {
+  const head = ['case', 'spheres cpu/gpu', 'walls', 'same %', '<=2 %', '<=8 %', 'max', 'alpha level same %', 'off by 2+ %', 'cover xor px', 'covered %'];
+  $b('btable').innerHTML = `<tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>` + rows.map((r) => (r.error ? `<tr><td>${r.name}</td><td class="bad" colspan="10">${r.error}</td></tr>` : `<tr>${[r.name, `${r.cpu.n} / ${r.gpu.n}`, `${r.cpu.walls}`, f(r.cmp.same), f(r.cmp.within2), f(r.cmp.within8), r.cmp.max, f(r.cmp.levelSame), f(r.cmp.levelOffBy2, 3), r.cmp.covXor, f(r.cmp.drawnPct)].map((x) => `<td>${x}</td>`).join('')}</tr>`)).join('');
+}
+/** Every case, compared. */
+function runBubbles(only = null) {
+  const rows = [];
+  for (const c of CASES) { if (only && !only.includes(c[0])) continue; $b('bstatus').textContent = c[0]; rows.push(runCase(c)); showB(rows); }
+  $b('bstatus').textContent = 'done';
+  return rows.map(({ cpuCanvas, gpuCanvas, ...rest }) => rest);
+}
+/** The two pictures of a case side by side on the page (x2, pixelated). */
+function pairB(name) {
+  const r = runCase(CASES.find((c) => c[0] === name)), div = document.createElement('div');
+  div.className = 'pair';
+  for (const [c, label] of [[r.cpuCanvas, 'processor'], [r.gpuCanvas, 'card']]) { const fig = document.createElement('figure'); c.style.width = `${W * 2}px`; fig.append(c); const cap = document.createElement('figcaption'); cap.textContent = `${name} ${label}`; fig.append(cap); div.append(fig); }
+  $b('bshots').append(div);
+}
+/**
+ * Timing (ms, median of reps): the processor's picture at its own step 1 with the game's cap (500), at step 1 with no
+ * cap, and at step 3, against the card's (binning, upload and the draw, waited for: gpu; gpuPrep is the binning and
+ * packing alone, the processor's share of it). Different t each time, so nothing is reused.
+ */
+function timeCase(name, reps = 9) {
+  const shot = MAP_SHOTS.find((s) => s.name === name);
+  shooter({ ...shot.o, gpu: false, step: 1, cap: 1e9 });
+  const L = { ...bubbleLast }, cols = L.bubbles.facs.map((c) => FACTION_C[c] || [200, 200, 200]), size = { w: W, h: H }, out = new Uint8ClampedArray(W * H * 4);
+  const run = (fn) => { const t = []; for (let i = 0; i < reps + 2; i++) { const t0 = performance.now(); fn(2 + i * 0.17); if (i >= 2) t.push(performance.now() - t0); } return med(t); };
+  const info = { name, spheres: L.bubbles.spheres.length };
+  info.cpuStep1Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 500 }));
+  info.cpuStep1NoCap = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 1e9 }));
+  info.cpuStep3Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 3, max: 500 }));
+  info.gpu = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true }));
+  info.gpuPrep = run(() => { packScene(buildScene(L.bubbles.spheres, cols, L.cam, size, L.view, { cell: TILE, max: GPU_MAX })); }); // (the processor's share of the card's picture: the scene's binning and packing)
+  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, 2, { finish: true });
+  info.gpuSpheres = g && g.n;
+  return info;
+}
+/**
+ * The card lost between frames and back: the next frame the processor's (the same picture, no blank one), the generation
+ * moved on; restored, the card draws again. Returns what each frame used and how the processor's frame compares.
+ */
+async function lostBubbles() {
+  const shot = MAP_SHOTS.find((s) => s.name === 'behind-b'), at = (t, gpu) => shooter({ ...shot.o, gpu, t }), ext = mapGl().gl.getExtension('WEBGL_lose_context');
+  const used = (t, gpu = true) => { const r = at(t, gpu); return { gpu: r.drawn.gpu, n: r.drawn.n }; };
+  const before = used(2);
+  ext.loseContext();
+  const during = used(2.5), sameTime = used(2.5); // (the next frame: the event has not come; and the frame after)
+  await new Promise((ok) => setTimeout(ok, 150));
+  const lost = used(3);
+  ext.restoreContext();
+  await new Promise((ok) => setTimeout(ok, 400));
+  const after = used(3.5), again = used(3.5);
+  // the processor's frame while lost is the same picture as the processor draws on its own
+  return { before, during, sameTime, lost, after, again };
+}
+$b('goBubbles').onclick = () => runBubbles();
+window.parityBubbles = { lost: lostBubbles, run: runBubbles, pair: pairB, time: timeCase, cases: CASES.map((c) => c[0]), decide: () => gpuDecide('gpu', location.search), stats: () => ({ ...bubbleStats }) };
+window.parityBubblesReady = true;
+</script>
 </body>
 </html>

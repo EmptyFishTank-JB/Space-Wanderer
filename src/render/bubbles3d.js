@@ -22,9 +22,11 @@ import { cloudVolume, VOL, BUBBLE_STEPS } from './bubbletex.js';
 export const CELL = 12; // the screen grid's cell (px; a multiple of 2 and 3, so the half- and third-resolution blocks fill it)
 const NEAR = 0.3; // nearer than this (ly) a hit is behind the camera's plane, as the map's projection has it
 const MAXH = 64; // hits kept per pixel
-const SCALE0 = 4, SCALE1 = 2.2; // the cloud layers' voxels per ly (the volume repeats every 8 ly, and every 14.5)
-const WHITE_MIX = [0, 0.12, 0.24, 0.36]; // how far toward white the brightest levels go
-const DRIFT = [[1.0, 0.45, 0.25], [-0.55, 0.3, -0.7]]; // the layers' drift, voxels per second
+export const SCALE0 = 4, SCALE1 = 2.2; // the cloud layers' voxels per ly (the volume repeats every 8 ly, and every 14.5)
+export const CLOUD_OFF1 = [17, 5, 9]; // the second layer's offset (voxels)
+export const WHITE_MIX = [0, 0.12, 0.24, 0.36]; // how far toward white the brightest levels go
+export const WALL_WHITE = 0.18; // a wall is lit this much paler than a shell
+export const DRIFT = [[1.0, 0.45, 0.25], [-0.55, 0.3, -0.7]]; // the layers' drift, voxels per second
 
 
 // ───────── which spheres show any surface at all ─────────
@@ -135,12 +137,12 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   }
   const nw = wl.length;
   sc.nw = nw; sc.wi = new Int32Array(nw); sc.wj = new Int32Array(nw); sc.wk = new Float64Array(nw); sc.wpm = new Float64Array(nw);
-  sc.wnf = new Float64Array(nw); sc.wnr = new Float64Array(nw); sc.wnu = new Float64Array(nw); sc.wcol = new Float32Array(nw * 12);
+  sc.wnx = new Float64Array(nw); sc.wny = new Float64Array(nw); sc.wnz = new Float64Array(nw); sc.wnf = new Float64Array(nw); sc.wnr = new Float64Array(nw); sc.wnu = new Float64Array(nw); sc.wcol = new Float32Array(nw * 12);
   wl.forEach((w, q) => {
-    sc.wi[q] = w.i; sc.wj[q] = w.j; sc.wk[q] = w.k; sc.wpm[q] = w.pm;
+    sc.wnx[q] = w.nx; sc.wny[q] = w.ny; sc.wnz[q] = w.nz; sc.wi[q] = w.i; sc.wj[q] = w.j; sc.wk[q] = w.k; sc.wpm[q] = w.pm;
     sc.wnf[q] = w.nx * f[0] + w.ny * f[1] + w.nz * f[2]; sc.wnr[q] = w.nx * R[0] + w.ny * R[1] + w.nz * R[2]; sc.wnu[q] = w.nx * u[0] + w.ny * u[1] + w.nz * u[2];
     const a = cols[sc.fi[w.i]], b = cols[sc.fi[w.j]];
-    for (let l = 0; l < 4; l++) for (let c = 0; c < 3; c++) { const m = (a[c] + b[c]) / 2, wm = WHITE_MIX[l] + 0.18; sc.wcol[q * 12 + l * 3 + c] = m + (255 - m) * wm; } // (the wall: both colors, lit paler)
+    for (let l = 0; l < 4; l++) for (let c = 0; c < 3; c++) { const m = (a[c] + b[c]) / 2, wm = WHITE_MIX[l] + WALL_WHITE; sc.wcol[q * 12 + l * 3 + c] = m + (255 - m) * wm; } // (the wall: both colors, lit paler)
   });
   sc.rgb = new Float32Array(cols.length * 12);
   cols.forEach((c, fi) => { for (let l = 0; l < 4; l++) for (let k = 0; k < 3; k++) sc.rgb[fi * 12 + l * 3 + k] = c[k] + (255 - c[k]) * WHITE_MIX[l]; });
@@ -158,9 +160,9 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   }
   sc.live = live;
   // the screen grid: each cell's spheres and walls (a wall by its smaller sphere's bounds: the lens lies in both)
-  const gw = Math.max(1, Math.ceil((view.x1 - view.x0) / CELL)), gh = Math.max(1, Math.ceil((view.y1 - view.y0) / CELL));
-  sc.gw = gw; sc.gh = gh;
-  const range = (b) => [Math.max(0, Math.floor((b.x0 - view.x0) / CELL)), Math.min(gw - 1, Math.floor((b.x1 - view.x0) / CELL)), Math.max(0, Math.floor((b.y0 - view.y0) / CELL)), Math.min(gh - 1, Math.floor((b.y1 - view.y0) / CELL))];
+  const cell = opts.cell || CELL, gw = Math.max(1, Math.ceil((view.x1 - view.x0) / cell)), gh = Math.max(1, Math.ceil((view.y1 - view.y0) / cell)); // (opts.cell: the GPU path bins finer)
+  sc.gw = gw; sc.gh = gh; sc.cell = cell;
+  const range = (b) => [Math.max(0, Math.floor((b.x0 - view.x0) / cell)), Math.min(gw - 1, Math.floor((b.x1 - view.x0) / cell)), Math.max(0, Math.floor((b.y0 - view.y0) / cell)), Math.min(gh - 1, Math.floor((b.y1 - view.y0) / cell))];
   const area = (b) => (Math.min(b.x1, view.x1) - Math.max(b.x0, view.x0)) * (Math.min(b.y1, view.y1) - Math.max(b.y0, view.y0));
   const bin = (items, boundOf, keep = () => 1) => {
     const cnt = new Int32Array(gw * gh + 1);
@@ -280,7 +282,7 @@ export function renderScene(sc, t, out, step = 1) {
   for (let gy = 0; gy < sc.gh; gy++) for (let gx = 0; gx < sc.gw; gx++) {
     const cell = gy * sc.gw + gx;
     if (sc.sStart[cell] === sc.sStart[cell + 1]) continue;
-    const x0 = view.x0 + gx * CELL, x1 = Math.min(view.x1, x0 + CELL), y0 = view.y0 + gy * CELL, y1 = Math.min(view.y1, y0 + CELL);
+    const x0 = view.x0 + gx * sc.cell, x1 = Math.min(view.x1, x0 + sc.cell), y0 = view.y0 + gy * sc.cell, y1 = Math.min(view.y1, y0 + sc.cell);
     for (let y = y0; y < y1; y += step) {
       const sy = (y + off - cy) / foc;
       for (let x = x0; x < x1; x += step) {
@@ -321,7 +323,7 @@ export function renderBubbles(spheres, cols, cam, size, view, t, out, opts = {})
 export function hitsAt(sc, x, y, time = 0) {
   const { cam, view } = sc, { f, r: R, u, cx, cy, foc, C } = cam;
   if (!sc.n || x < view.x0 || x >= view.x1 || y < view.y0 || y >= view.y1) return [];
-  const cell = Math.floor((y - view.y0) / CELL) * sc.gw + Math.floor((x - view.x0) / CELL), sx = (x + 0.5 - cx) / foc, sy = (y + 0.5 - cy) / foc;
+  const cell = Math.floor((y - view.y0) / sc.cell) * sc.gw + Math.floor((x - view.x0) / sc.cell), sx = (x + 0.5 - cx) / foc, sy = (y + 0.5 - cy) / foc;
   const dx = f[0] + sx * R[0] - sy * u[0], dy = f[1] + sx * R[1] - sy * u[1], dz = f[2] + sx * R[2] - sy * u[2], nh = trace(sc, cell, sx, sy, dx, dy, dz), out = [];
   for (let q = 0; q < nh; q++) {
     const t = sc.ht[q], p = [C[0] + t * dx, C[1] + t * dy, C[2] + t * dz], cloud = bubbleCloud(p, time), wall = sc.hk[q] === 1;
