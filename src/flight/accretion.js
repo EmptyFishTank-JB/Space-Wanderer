@@ -316,6 +316,27 @@ export function jetImages(s, psi, T = bendTable()) {
   }
   return out;
 }
+/** The points along a jet at which its curve is made (rs from the hole): fine where the paths bend, longer out. */
+export const JET_S = (() => { const a = []; for (let s = JET_R0; s <= JET_LEN + 1e-6; s += s < 12 ? 0.25 : 1.5) a.push(s); return a; })();
+/**
+ * One jet's curve on the picture (render.js jets draws it, and the card's pass takes it as its points): sg the jet (+1 or
+ * -1 along the spin axis), the hole's middle (cx, cy) and radius rsPx in pixels. The jet points toward us (near) when
+ * sg · (n · c) > 0. Each point s of JET_S is seen twice: X, Y the direct image, X2, Y2 the one that went round the other
+ * way (NaN where the shadow hides it), B1 the direct image's impact parameter; psi the angle from the eye's direction,
+ * sinp its sine kept off zero, as the intensity wants it.
+ */
+export function jetCurve(V, cx, cy, rsPx, sg) {
+  const len2 = Math.hypot(V.nx, V.ny), cs = sg * V.cn;
+  const psi = Math.acos(Math.max(-1, Math.min(1, cs))), ex = len2 > 1e-4 ? (sg * V.nx) / len2 : 0, ey = len2 > 1e-4 ? (sg * V.ny) / len2 : 1, sinp = Math.max(0.2, Math.sin(psi));
+  const S = [], X = [], Y = [], X2 = [], Y2 = [], B1 = [];
+  for (const s of JET_S) {
+    const [b1, b2] = jetImages(s, psi);
+    S.push(s); B1.push(b1);
+    X.push(cx + ex * b1 * rsPx); Y.push(cy - ey * b1 * rsPx);
+    X2.push(cx - ex * b2 * rsPx); Y2.push(cy + ey * b2 * rsPx);
+  }
+  return { sg, near: cs > 0, psi, sinp, S, X, Y, X2, Y2, B1 };
+}
 /**
  * The view for a frame: the gas (holeGas), the direction to the eye c (a unit vector from the hole) and the picture's
  * right ex and up ey (world, square to c: ex × ey = c). All the dot products the ray needs, once.
@@ -340,7 +361,7 @@ export function makeView(G, c, ex, ey, t = 0) {
   const sp = P.spot ? hotSpotAt(G.seed, t) : null, spot = sp ? { x: sp.R * Math.cos(sp.ang), y: sp.R * Math.sin(sp.ang), s2: 2 * 0.6 * 0.6, z2: 2 * 0.8 * 0.8, amp: 1.15 * sp.env, tl: Math.log(6800 / T_LO), R: sp.R } : null;
   return {
     G, P, RD, sw, n, FA, nfl: fl.length, spot, T: bendTable(), cn: dot(n, c), nx: dot(n, ex), ny: dot(n, ey), c1: dot(c, p1), c2: dot(c, p2) * sw, x1: dot(ex, p1), x2: dot(ex, p2) * sw, y1: dot(ey, p1), y2: dot(ey, p2) * sw,
-    sx: dot(ex, cn_), sy: dot(ey, cn_), sk: 1 / Math.max(0.15, Math.hypot(cn_[0], cn_[1], cn_[2])), tA: ph, tB, wA, rsInv: 1, seed: (G.seed % 997) * 0.01,
+    c, ex, ey, t, sx: dot(ex, cn_), sy: dot(ey, cn_), sk: 1 / Math.max(0.15, Math.hypot(cn_[0], cn_[1], cn_[2])), tA: ph, tB, wA, rsInv: 1, seed: (G.seed % 997) * 0.01,
   };
 }
 
@@ -384,6 +405,12 @@ function ringLike(n, c, ex, sw) {
 const COS = new Float64Array(NPHI), SIN = new Float64Array(NPHI);
 for (let j = 0; j < NPHI; j++) { COS[j] = Math.cos(j * DPHI); SIN[j] = Math.sin(j * DPHI); }
 const WIN = new Int32Array(16);
+/**
+ * The tables the ray march reads, for the card's copy of it (gpu-hole-draw.js uploads them once): the colors by temperature
+ * (LUT: LUT_N rgb triples, T_LO to T_HI K in log steps), the streaks' texture (PAT: PN_W by PN_H), the gas's radial table's
+ * size (RAD_N entries of 6, RAD_STEP rs apart: makeView's V.RD), and the angles' cosines and sines (j · DPHI).
+ */
+export const GAS_TABLES = { LUT, LUT_N, T_LO, T_HI, PAT, PN_W, PN_H, LNR0, LNR1, RAD_N, RAD_STEP, COS, SIN };
 export function traceRay(V, b, ux, uy, out) {
   const { T, P } = V, U = T.U;
   out[0] = out[1] = out[2] = 0; out[3] = 1;

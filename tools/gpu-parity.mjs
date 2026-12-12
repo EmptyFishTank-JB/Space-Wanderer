@@ -9,6 +9,16 @@
 //   node tools/gpu-parity.mjs --scales 1,2    those scales; --reps 7 frames timed each way (5)
 //   node tools/gpu-parity.mjs --lavapipe      Mesa's lavapipe for the card (ANGLE on Vulkan; skipped where there's none)
 //   node tools/gpu-parity.mjs --shots DIR     the SOFTWARE and GPU pictures side by side, a PNG each shot, into DIR
+//   node tools/gpu-parity.mjs hole            the black holes only (any shot named hole...: holeFeedingFace, holeSgrA, ...)
+//   node tools/gpu-parity.mjs --hole-scales 1,2 --hole-modes port,pixel,flight    the holes' scales and comparisons
+//   node tools/gpu-parity.mjs --hole-shots DIR    the holes' pictures for docs/blackholes (gpu-feeding-face_1x.png, _3x, ...)
+//   node tools/gpu-parity.mjs --turning DIR       the view turning near a feeding hole: cpu-turning-before, cpu-turning, gpu-turning
+//
+// The black holes (the card's pass, gpu-hole.js) are compared in the same page: the processor as ideal as it goes (every cell a
+// pixel, every row a frame) against the card emulating that grid ('port': the shader itself), against the card tracing every
+// pixel's own ray ('pixel': the grid's half-pixel blur is the difference), and the processor as the game flies it (cells of
+// two or three pixels, a few rows a frame) against the card ('flight'); the match is the share of the card's box within 2, 8 and
+// 24 levels (of 255), the mean error, and the share within 8 once both are blurred 3 x 3.
 //
 // Prints a table and the four checks; exits 1 when anything is out of tolerance. The table: the run (its entries, its
 // box's share of the screen, and its route: 'card' where the card's cost sends it there, 'cpu' where the processor
@@ -26,7 +36,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
-const valued = new Set(['--scales', '--reps', '--shots']);
+const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning']);
+const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 
 let chromium;
@@ -85,6 +96,11 @@ async function page(url, init = null) {
 }
 const ready = (p) => p.waitForFunction(() => window.parityReady, null, { timeout: 120000 });
 
+/** A picture on the page (a canvas by id) alone at the top left corner, screenshot at its own size, a pixel of it a pixel of the file. */
+async function shotOf(p, id, file) {
+  const { w, h } = await p.evaluate((id) => window.parityHoles.showAlone(id), id);
+  await p.screenshot({ path: file, clip: { x: 0, y: 0, width: w, height: h } });
+}
 let failed = false;
 const fmt = (x, d = 1) => (x == null ? '-' : x.toFixed(d));
 try {
@@ -122,25 +138,82 @@ try {
     }
     console.log(`pictures in ${shotsDir}`);
   }
+
+  // ── the black holes ──
+  const holeNames = await p.evaluate(() => window.parityHoles.SHOTS);
+  const holeOnly = want.length ? holeNames.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
+  if (!want.length || holeOnly.length) {
+    const H = await p.evaluate((o) => window.parityHoles.holes(o), { scales: holeScales, modes: holeModes, reps: Math.min(reps, 3), only: holeOnly });
+    console.log(`\nblack holes on the card: ${H.hole ? 'built' : 'NOT BUILT (the processor draws them)'}`);
+    if (!H.hole) failed = true;
+    const hc = ['shot', 's', 'comparison', 'box%', '<=2%', '<=8%', '<=24%', 'mae', 'blur<=8%', 'outside', 'covXor', 'zRel', 'cpu ms', 'gpu ms', 'pass ms'];
+    const hr = H.results.map((r) => { const c = r.cmp; return [r.shot, `${r.s}`, r.mode, c ? fmt(c.boxPct) : '-', c ? fmt(c.le2, 2) : '-', c ? fmt(c.le8, 2) : '-', c ? fmt(c.le24, 2) : '-', c ? fmt(c.mae, 2) : '-', c ? fmt(c.blur8, 2) : '-', c ? `${c.outside}` : '-', c ? `${c.covXor}` : '-', c ? (c.zRel ? c.zRel.toExponential(1) : '0') : '-', fmt(r.ms.sw), fmt(r.ms.gp), fmt(r.ms.pass)]; });
+    const hw = hc.map((h, i) => Math.max(h.length, ...hr.map((r) => r[i].length)));
+    const hl = (r) => r.map((v, i) => (i < 3 ? v.padEnd(hw[i]) : v.padStart(hw[i]))).join('  ');
+    console.log(hl(hc)); for (const r of hr) console.log(hl(r));
+    for (const r of H.results) {
+      const bad = [], c = r.cmp;
+      if (!r.ok || !c) bad.push('the card drew nothing');
+      else {
+        if (c.outside) bad.push(`${c.outside} pixels changed outside the pass's box`);
+        if (c.covXor) bad.push(`coverage differs at ${c.covXor} pixels`);
+        if (!(c.zRel <= 1e-3)) bad.push(`depth ${c.zRel}`);
+        if (r.mode === 'port' && !(c.le8 >= 99.9 && c.le2 >= 99.5)) bad.push(`the port is ${fmt(c.le2, 2)}% within 2 and ${fmt(c.le8, 2)}% within 8, under 99.5 and 99.9`);
+        if (r.mode === 'pixel' && !(c.blur8 >= 90)) bad.push(`blurred 3x3 only ${fmt(c.blur8, 2)}% within 8, under 90`);
+      }
+      if (bad.length) { failed = true; console.log(`FAIL ${r.shot} ${r.s}x ${r.mode}: ${bad.join('; ')}`); }
+    }
+    if (holeShotsDir) {
+      fs.mkdirSync(holeShotsDir, { recursive: true });
+      const docName = { holeFeedingFace: 'gpu-feeding-face', holeFeedingEdge: 'gpu-feeding-edge', holeFeedingTilted: 'gpu-feeding-tilted', holeSgrA: 'gpu-sgra-observed', holeLone: 'gpu-lone-lens', holeBehindPlanet: 'gpu-feeding-behind-planet' };
+      for (const n of holeOnly || holeNames) for (const k of [1, 3]) {
+        const id = await p.evaluate(([n, k]) => window.parityHoles.holePicture(n, 1, 'gp', 'pixel', k), [n, k]);
+        await shotOf(p, id, path.join(holeShotsDir, `${docName[n] || n}_${k}x.png`));
+      }
+      for (const n of holeOnly || holeNames) {
+        const id = await p.evaluate((n) => window.parityHoles.holePair(n, 1, 'port', 2), n);
+        await p.locator(`#${id}`).screenshot({ path: path.join(holeShotsDir, `parity-${(docName[n] || n).replace(/^gpu-/, '')}.png`) });
+      }
+      console.log(`hole pictures in ${holeShotsDir}`);
+    }
+    if (turningDir) {
+      fs.mkdirSync(turningDir, { recursive: true });
+      for (const k of [1, 3]) {
+        const T = await p.evaluate((k) => window.parityHoles.turning({ k, frames: 16, yaw: 0.012, pitch: 0.004, roll: 0.03 }), k);
+        if (k === 1) {
+          const f = (x) => (x == null ? '-' : x.toFixed(2));
+          console.log('the view turning (16 frames, rolling 0.03 rad a frame, yawing 0.012, pitching 0.004), the last frame against the one-pixel grid traced afresh:');
+          for (const [n, label] of [['sw', 'processor, rows staggered, as it was'], ['fix', 'processor, the grid kept in its axes and read turned'], ['gp', 'card']]) console.log(`  ${label.padEnd(52)} mean error ${f(T.out[n].mae)} levels, ${f(T.out[n].over24)}% of pixels over 24 off, grid ${T.out[n].gasMode || '-'}`);
+        }
+        const suffix = k === 1 ? '' : '_3x';
+        for (const [n, file] of [['sw', 'cpu-turning-before'], ['fix', 'cpu-turning'], ['gp', 'gpu-turning']]) await shotOf(p, T.ids[n], path.join(turningDir, `${file}${suffix}.png`));
+      }
+      console.log(`turning pictures in ${turningDir}`);
+    }
+  }
   // ── the ways back to the processor ──
   const lost = await p.evaluate(() => window.parity.fallback.lost());
   const lostOk = lost.decisionNext.path === 'gpu' && lost.next.identical && lost.drawRunLost === false && lost.untouched && !lost.black && lost.decisionAfterEvent.reason === 'lost' && lost.decisionRestored.path === 'gpu' && lost.runAfter && lost.runAfter.ok && lost.after.ok;
   console.log(`${lostOk ? 'ok  ' : 'FAIL'} the card lost between frames: the next frame the processor's (same as SOFTWARE: ${lost.next.identical}, black: ${lost.black}), drawRun on the lost card ${lost.drawRunLost} (raster untouched: ${lost.untouched}), then '${lost.decisionAfterEvent.reason}'; restored: ${lost.decisionRestored.path}, its run ${lost.runAfter && lost.runAfter.ok ? 'on the card' : 'not drawn'}, parity ${lost.after.ok ? 'kept' : 'LOST'} (same ${fmt(lost.after.eqPct, 3)}%, max ${lost.after.max})`);
   failed ||= !lostOk;
+  const hl = await p.evaluate(() => window.parity.fallback.holeLost());
+  const hlOk = hl.onCardBefore && hl.next.identical && hl.next.pass == null && hl.decisionRestored.path === 'gpu' && hl.onCardAfter;
+  console.log(`${hlOk ? 'ok  ' : 'FAIL'} the card lost with a black hole on it: the hole was on the card (${hl.onCardBefore}), the next frame the processor's (same as SOFTWARE: ${hl.next.identical}, the card drew it: ${hl.next.pass != null}); restored: ${hl.decisionRestored.path}, the hole on the card again (${hl.onCardAfter})`);
+  failed ||= !hlOk;
   await p.context().close();
 
   const nw = await page('/dev/gpu-parity.html', counting(true));
   await ready(nw);
   const no = await nw.evaluate(() => window.parity.fallback.noWebgl2());
-  const noOk = no.decision.path === 'software' && no.decision.reason === 'no-webgl2' && !no.made && no.asked.identical && no.forced.identical;
-  console.log(`${noOk ? 'ok  ' : 'FAIL'} no WebGL2: ${no.decision.path} / ${no.decision.reason}, a card made: ${no.made}, frames as SOFTWARE's: ${no.asked.identical} (and with the GPU forced on: ${no.forced.identical})`);
+  const noOk = no.decision.path === 'software' && no.decision.reason === 'no-webgl2' && !no.made && no.asked.identical && no.forced.identical && no.hole.identical && no.hole.pass == null;
+  console.log(`${noOk ? 'ok  ' : 'FAIL'} no WebGL2: ${no.decision.path} / ${no.decision.reason}, a card made: ${no.made}, frames as SOFTWARE's: ${no.asked.identical} (and with the GPU forced on: ${no.forced.identical}; a black hole too: ${no.hole.identical})`);
   failed ||= !noOk;
   await nw.context().close();
 
   const pu = await page('/dev/gpu-parity.html?renderer=software', counting(false));
   await ready(pu);
   const url = await pu.evaluate(() => ({ ...window.parity.fallback.url(), contexts: window.__gl2 }));
-  const urlOk = url.decision.path === 'software' && url.decision.reason === 'url' && !url.made && url.contexts === 0 && url.frames.identical;
+  const urlOk = url.decision.path === 'software' && url.decision.reason === 'url' && !url.made && url.contexts === 0 && url.frames.identical && url.hole.identical;
   console.log(`${urlOk ? 'ok  ' : 'FAIL'} ?renderer=software with the row on GPU: ${url.decision.path} / ${url.decision.reason}, WebGL2 contexts made: ${url.contexts}, frames as SOFTWARE's: ${url.frames.identical}`);
   failed ||= !urlOk;
   await pu.context().close();

@@ -10,6 +10,8 @@ import { v3 } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
 import { planRun, starIz, worthSending } from './gpu-worlds.js';
 import { gpuWorlds } from './gpu-worlds-draw.js';
+import { gpuHole } from './gpu-hole-draw.js';
+import { planHole } from './gpu-hole.js';
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
@@ -59,6 +61,23 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuWorlds = +(performance.now() - t0).toFixed(2);
     this.stats.gpuRun.ok = ok;
     this.drawSteps(steps, run.i1, steps.length, o, air, near);
+  }
+  /**
+   * A black hole on the graphics card (gpu-hole.js, gpu-hole-draw.js), where the RENDERER is GPU and the card can run it: the
+   * lens, the shadow, the traced gas for every pixel, the flares and the jets, in one pass over the hole's box, and no grid of
+   * cells to go stale as the view turns. False where it isn't (or the card fails: the raster is then as it was and the
+   * processor draws the hole in this frame). this.stats.gpuHole: the card's pass in ms (null with none).
+   */
+  holeOnCard(o, Ls, V, jets, iz, izNear) {
+    this.stats.gpuHole = null;
+    const G = o.post && o.post.gpu ? gpuHole() : null;
+    if (!G) return false;
+    const R = this.R, plan = planHole({ W: R.w, H: R.h, cx: Ls.cx, cy: Ls.cy, L: Ls.L, iz, izNear, t: o.t || 0, V, jets });
+    if (!plan) return true; // (nothing of it on the picture)
+    const t0 = performance.now(), ok = G.drawHole(R, plan);
+    this.stats.gpuHoleBox = ok ? plan.draw : null;
+    if (ok) this.stats.gpuHole = +(performance.now() - t0).toFixed(2);
+    return ok;
   }
   /** The ships' shadows on the ground: the graphics settings' SHADOWS. */
   shadows(o) { if (!o.post || o.post.shadows) super.shadows(o); }

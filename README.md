@@ -382,7 +382,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   discs and coronas, the solid worlds without rings, their air's rim and the halo round them, the specks of the worlds
   among them), the same pixels as SOFTWARE's, near enough (a level or two off in a few pixels in ten thousand, a rare one more where a float rounds the other way); the
   rest is still the processor's: the giants and the ringed worlds, the ground under you, a giant's air you're down in,
-  the sky, the ships and the stations. It's only ever picked by hand (no preset sets it, nothing switches it on by
+  the sky, the ships and the stations (and a black hole's pass only if its own shader builds, below). It's only ever picked by hand (no preset sets it, nothing switches it on by
   itself) and takes effect at once. Where it can't run (no WebGL2, the card lost, three failures running, its shader
   not building here, a card whose floats or limits are too small) the processor draws the frame instead, the row
   reads GPU (OFF) and its note says why; on a software card (SwiftShader, llvmpipe) the note says that too. The card
@@ -390,7 +390,11 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   world small on the screen stays the processor's (on SwiftShader, at 1× most do). `?renderer=gpu` or
   `?renderer=software` in the address wins over the row (for tests); `node tools/gpu-parity.mjs` draws Sol both ways
   in headless Chromium and compares them pixel by pixel (`dev/gpu-parity.html`). Worlds with seas (Earth, Damian 1020) stay the processor's even
-  under GPU for now (their sea has no card version yet). Stage 1 of the plan to move the
+  under GPU for now (their sea has no card version yet). **Black holes** are on the card too, in their own pass after the
+  worlds (`gpu-hole*.js`, see *Black holes*): the lens, the shadow, the gas traced for every pixel, the flares, the hot
+  spot and the jets, whenever GPU is picked and the card can run it (that pass is not weighed against the processor's:
+  it is always sent); a card too small for it or whose compiler won't build it only loses the holes, the processor draws
+  those and the worlds stay on the card. Stage 1 of the plan to move the
   renderer onto the card, tried on SwiftShader only, not yet on a real graphics card. There (the processor standing
   in for a card, so a real one should do better), the worlds at 2×: Earth from 13,600 km 17-23 ms to 8-10, close by
   43 to 15, Mercury from 250 km 74 to 18, Earth through the bridge's windows 59 to 17; at 1× a world filling the
@@ -2284,11 +2288,70 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   come out of the one march. A ray that reaches the horizon is black. The thin photon ring hugging the shadow is laid
   on pixel by pixel (the traced rays wind too little to show it). The lens is drawn far larger than the hole
   (3,000 times), so the rays are taken as parallel (an observer far off).
-- **What it costs**: only the block round the hole is traced, on the hole's own grid (a cell every pixel, or every
+- **What it costs** (on the processor): only the block round the hole is traced, on the hole's own grid (a cell every pixel, or every
   second or third pixel for a big hole), each frame re-tracing every K-th row, K picked from the time the rows take against a
   budget of 5 ms, so a pass of the grid takes up to 8 frames and the cost is the same however near the hole is.
   Measured in headless Chromium (software rendering): the whole frame about 9 to 12 ms with a disk in view, of which
   the trace is 2.5 to 6 ms.
+- **When the view turns** (the processor's grid): the rows used to be traced each in the picture's axes of its own frame, so
+  while the ship or the view rolled the rows not yet re-traced showed the disk as it was before it turned, and bands of old and
+  new smeared across it. Now the grid keeps one orientation, the picture's axes of the frame it was begun in (`C.ref`: the eye's
+  direction c and the axes ex, ey from `makeView`), every row is traced in them (`makeView` again, for those axes) so rows of any
+  age agree, and the picture's turn is a rotation of where `blackHole` *reads* the grid (`C.m`, the 2×2 matrix of the dot
+  products of the old and the new axes; one bilinear read of each cell, nothing resampled again and again). Pure rotations of the
+  camera in place (a roll, a yaw, a pitch) leave c alone, so this is exact for them, and costs nothing (the cells are not
+  moved, the lookup is turned). When c itself moves on by 0.02 rad (flying round the hole) the gas is seen from another side and
+  the grid is made afresh, as a new one is (a third of its rows first, for the dear styles). Of the two ways to do it, tracing
+  the whole grid every frame at a coarser cell size while the view turns (tried first) and this, this one is the cleaner:
+  the coarse pass costs the same budget but smears the disk to cells 2 to 3 times as big while turning (and a feeding hole's
+  grid is already 5 pixels a cell near it), and this one loses no detail and no time, but it only covers turns (a camera
+  flying fast round the hole still wants a new grid). `SpaceRenderer.followTurns = false` brings the old stale rows back, for
+  comparison (`docs/blackholes/cpu-turning-before.png`, against `cpu-turning.png`, the same frame of a view rolling and
+  yawing).
+- **On the graphics card** (RENDERER: GPU, WebGL2: `gpu-hole.js`, `gpu-hole-glsl.js`, `gpu-hole-draw.js`; chosen in
+  `render-post.js` `holeOnCard`, where `render.js` `exotic` draws a hole): the whole hole in one pass over its box, the lens's
+  and the jets', as the worlds' pass does it: the raster's box up, one triangle, the box back, and only if all of that went
+  through laid into the raster (the card lost, an error: the processor draws the hole in the same frame, the raster as it
+  was; three failures running and the holes are the processor's until a reload, the worlds' own count apart). The fragment
+  shader is `traceRay` line for line (the same windows round the disk's plane crossings, the same adaptive steps, the same
+  gas: Keplerian beaming and shift, the streaks, the flares and the hot spot, the volume's optical depth), reading the
+  photon paths' table (`bendTable`, 301 impact parameters by 1,259 angles, 1.5 MB), the gas by radius (`V.RD`), the streaks'
+  texture and the colors by temperature as float textures made once (the radial table again when the hole's activity or style
+  changes). What the processor works out in float64 each frame is handed over as one 5.9 KB block (`packHole`): the hole's
+  place and depths, the view's dot products, the style's numbers, the flares (`makeView`'s own twelve floats each, on `flaresAt`'s
+  fixed schedule from the seed: the same hole at the same time has the same flares, at most six at once), the hot spot, and the
+  jets' curves (`jetCurve`, shared with the processor's `jets`: each jet's direct and far-side image as 73 points, the hidden ones
+  marked, with circles round each eight stretches so a pixel looks only at the stretches it is near). The lens is
+  `blackHole`'s: L²/d from the middle, the far side inside the ring, the source pixel held to the hole's box, the shadow writing
+  its depth, a pixel with something nearer than the hole's field on it (the depth buffer) left alone, as is one whose source
+  is hidden, the photon ring. The far jet is laid before the lens (so the pixels the lens reads carry it: the lensed far jet) and
+  the near one after, over everything not in front of it. **Every pixel traces its own ray every frame** (the processor's grid
+  of cells is capped near 12,000, a cell 2 to 5 pixels near a feeding hole, a few rows a frame), so there is no grid to go stale
+  and the disk shows the detail of one pixel a cell (finer streaks than the processor's cells hold, and the aliasing of a
+  filament pattern a pixel across that a coarse cell smoothed away). The jets are the processor's splats summed in closed
+  form: a Gaussian of the pixel's distance from each stretch of the curve times its integral along it (an erf), each stretch taken
+  as it is at its middle, with the processor's own cuts (a splat under 0.004 is not laid, none beyond 2.6 widths). (Checking that
+  turned up that the processor's jets added each splat to an 8-bit pixel as it came, losing everything under a level: the wide faint
+  glow of a jet most of all; they are now summed in float and laid once, a visible change to their faint tails.) **Parity**
+  (`dev/gpu-parity.html`, run by `node tools/gpu-parity.mjs`, headless Chromium on SwiftShader; a share of the card's box within
+  2, 8 and 24 levels of 255): against the processor with every cell one pixel and every row traced each frame, the card
+  emulating that grid (`port`, the shader itself) matches 99.97 to 100.00% within 2 levels and 99.99 to 100.00% within 8 in all
+  six cases (a feeding hole face-on and edge-on and at 20 degrees, Sagittarius A\* as observed, a lone hole, a feeding hole
+  half behind a world close to the eye); the card tracing every pixel instead (`pixel`) matches 83 to 100% within 8 (and
+  92 to 100% once both are blurred 3×3): the gap is the processor's grid, whose bilinear read blurs the gas by half a pixel,
+  and sharper rings and streaks on the card, the same pictures; against the processor as the game flies it (`flight`: cells of
+  2 to 5 pixels, rows of several frames) it is 50 to 100% within 8, the grid's coarseness. Nothing outside the pass's box
+  changes, coverage and depth (the shadow's) are identical, the shadow, the planet's front and the lone hole's ring and lens
+  match 100%. **Cost**, in headless Chromium on SwiftShader (the processor standing in for a card: it says nothing of a real
+  card's speed, and on it the card's pass is slower than the processor's coarse grid), 320×180 near a feeding hole (the
+  whole frame, medians of five, Sagittarius A\*, a feeding hole edge-on and face-on): the processor as flown 9 to 23 ms; the card's
+  pass 22 to 97 ms; for the same work the card does (the processor tracing every pixel, a cell a pixel) 89 to 202 ms against
+  the card's 24 to 81, and at 2× 347 to 734 ms against 82 to 257 (the processor as flown 25 to 43 ms). A real card should do the 57,600 rays of a 320×180 picture far faster than SwiftShader's processor
+  threads do; unmeasured. `tools/gpu-parity.mjs hole` prints all of it; `--hole-shots DIR` and `--turning DIR` make
+  the pictures: `docs/blackholes/gpu-feeding-face`, `-edge`, `-tilted`, `-behind-planet`, `gpu-sgra-observed`, `gpu-lone-lens`
+  (`_1x` 320×180, `_3x` scaled up), `parity-*` (the processor's, the card's, where they differ ×4), and `cpu-turning-before`,
+  `cpu-turning`, `gpu-turning` (the view rolling near a feeding hole: the stale rows' bands, the processor with the grid kept in
+  its axes, the card).
 - **Which holes have a disk** (`holeGas`): a *lone* black hole (no other star in its system): none, only the lens. One
   *with a companion star* (the system's `star.companion`, which black holes now get at the same one-in-four chance as
   the other stars, drawn in the sky): a bright full disk, its strength (0.6 to 1) seeded by the system's seed; its tilt
@@ -2320,8 +2383,7 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   2 to 3 pixels across), the whole frame about 8 to 14 ms with the disk in view (a 95th percentile near 25 ms) against 7 ms
   for `soft` and 2 ms for a lone hole; the jets cost about 1.5 ms. A new grid is traced a third of its rows at a time so
   there is no single long frame. On a coarse grid the shadow's edge is kept round (only the cells on a pixel's side of it
-  are blended). There is nothing for the WebGL path to do here: the black holes (lens, gas, jets) are drawn by the CPU
-  raster after the worlds, which alone go to the card, so they come out the same with the card on or off.
+  are blended).
 - **Styles** (`STYLES` in `accretion.js`; the in-flight one is the single constant `DISK_STYLE`, now `'soft'`; a scene sets its
   own with `star.diskStyle`): `soft` is the first look, thick, hazy and warm. `gap` is the same haze, warm color and streaks with the gas's inner
   edge (`rIn`, a parameter of the style, 3 rs for `soft`) moved out to 9 rs and faded in over 3 rs, the slab 0.8 times as
@@ -2335,7 +2397,7 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   `?hole=real:sagittarius-a`; `L` the lens's size, `el` the eye's height over the disk, `t`, `jets=0`, `style=`), timing
   its frames into `window.__bh`. Pictures from it and from the menu scenes, at 320 by 180 and scaled up 3 times, are in
   `docs/blackholes/`: `sgra-observed-1-ring` and `-2-hotspot`, `feeding-1` to `-3` (flares), `flight-feeding-hole`,
-  `flight-sgra-observed`.
+  `flight-sgra-observed`. The same holes on the card, against the processor, are `dev/gpu-parity.html`'s black hole cases.
 
 ### The free camera
 
@@ -2725,6 +2787,8 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun,
                       Sagittarius A* with the true disk)
   accretion.js        a black hole's accretion disk traced through bent light: the photon paths' table, the gas, which holes have one
+  gpu-hole.js         a black hole on the graphics card: what its pass is handed (the plan, the block: flares, hot spot, jets' curves)
+  gpu-hole-glsl.js    its shader (the ray march, the lens, the jets), gpu-hole-draw.js its WebGL2 calls and tables
   menurender.js       the menu's renderer: the flight's, with the accretion disk of scene 6 and the backlit ring of scene 15
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through

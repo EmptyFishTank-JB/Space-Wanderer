@@ -38,7 +38,7 @@
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { getSystem } from '../src/space/system.js';
-import { systemScene, advance, v3 } from '../src/flight/world3d.js';
+import { systemScene, advance, v3, rotate } from '../src/flight/world3d.js';
 import { ortho } from '../src/flight/craft.js';
 import { skyFor } from '../src/render/sky.js';
 import { W as W0, H as H0 } from '../src/render/gfx.js';
@@ -48,6 +48,9 @@ import { gpuDecide, gpuDevice, gpuMade } from '../src/render/gpu/context.js';
 import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
 import { planRun, COST } from '../src/flight/gpu-worlds.js';
 import { inClouds } from '../src/flight/render.js';
+import { gpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
+import { holeGas } from '../src/flight/accretion.js';
+import { FOCAL } from '../src/render/celestial.js';
 
 const $ = (id) => document.getElementById(id);
 const say = (s) => { $('status').textContent = s; };
@@ -134,7 +137,7 @@ function frame(r, shot, s, gpu, key, force = false) {
   if (G) G.cost = COST.always;
   try {
     const c = canvasAt(s, key), t0 = performance.now();
-    r.render(c.getContext('2d'), { scene, sky, cam: shot.cam, t: shot.t ?? 12.5, orbits: false, post: { ...POST, ...shot.post, gpu } }, s);
+    r.render(c.getContext('2d'), { scene: shot.scene || scene, sky: shot.sky || sky, cam: shot.cam, t: shot.t ?? 12.5, orbits: false, post: { ...POST, ...shot.post, gpu } }, s);
     return performance.now() - t0;
   } finally {
     for (const [id, sp] of Object.entries(saved)) B[id].spin = sp;
@@ -263,6 +266,217 @@ function pair(name, s = 1) {
   return div.id;
 }
 
+
+// ───────── the black holes: the card's pass against the processor's ─────────
+/**
+ * A hole's shot: system id, the lens's reach L px, the eye el degrees above the disk's plane, the hole put at (x, y) on the
+ * 320 x 180 picture, t, and what the stage sets (activity, style, jets, a planet in front).
+ */
+function holeShot(name, why, { id, L = 60, el = 12, at = [160, 90], t = 12.5, activity, style, jets, planet, stars = true }) {
+  const sc = systemScene(MW1_SEED, id, data.space, 0);
+  sc.wlead = 0; sc.stations = []; sc.station = null; sc.bases = [];
+  const star = sc.star, p0 = sc.byId.p0;
+  sc.bodies = planet ? [star, p0] : [star]; sc.byId = planet ? { star, p0 } : { star };
+  if (style) star.diskStyle = style;
+  if (activity != null) star.activity = activity;
+  if (jets === false) star.jets = false;
+  const G = holeGas(star, sc), n = G ? G.n : [0, 0, 1], a = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], p1 = v3.norm(v3.cross(n, a)), e = el * D2R;
+  const c = v3.add(v3.mul(p1, Math.cos(e)), v3.mul(n, Math.sin(e))), f = v3.mul(c, -1), r = v3.norm(v3.cross(f, n)), u = v3.cross(r, f);
+  const dist = (2.95 * (star.b.mass || 10) * 3000) / Math.tan(L / FOCAL), base = { p: v3.add(star.c, v3.mul(c, dist)), f, r, u };
+  const ax = (at[0] - W0 / 2) / FOCAL, ay = -(at[1] - H0 / 2) / FOCAL, ff = v3.norm(v3.add(v3.add(f, v3.mul(r, -ax)), v3.mul(u, -ay))), rr = v3.norm(v3.cross(ff, u));
+  const cam = { p: base.p, f: ff, r: rr, u: v3.cross(rr, ff) };
+  if (planet) {
+    // a world close to the eye, its disc rpx wide on the picture at (x, y): in front of the hole, hiding part of it
+    const dz = (p0.R * FOCAL) / planet.r, dx = ((planet.x - W0 / 2) * dz) / FOCAL, dy = (-(planet.y - H0 / 2) * dz) / FOCAL;
+    p0.c = v3.add(v3.add(v3.add(cam.p, v3.mul(cam.f, dz)), v3.mul(cam.r, dx)), v3.mul(cam.u, dy));
+  }
+  const sk = skyFor(MW1_SEED, sc.sys, data.space);
+  return { name, why, cam, t, scene: sc, sky: stars ? sk : { ...sk, stars: [], nebulae: [], asterisms: [], band: { points: [], field: 0 } }, hole: true, post: { shadows: false, detail: true } };
+}
+const FEED = 'mw1:-1.-1.-1.32', LONE = 'mw1:0.0.2.29';
+const HOLE_SHOTS = [
+  holeShot('holeFeedingFace', 'a feeding hole face-on (the eye 80 degrees over the disk), flares and the near jet pointing at us', { id: FEED, L: 60, el: 80, at: [160, 90], t: 20.3 }),
+  holeShot('holeFeedingEdge', 'a feeding hole edge-on (3 degrees), the lensed far side over the shadow, both jets across the picture', { id: FEED, L: 60, el: 3, at: [160, 90], t: 20.3 }),
+  holeShot('holeFeedingTilted', 'a feeding hole at 20 degrees, off the middle of the picture, flares up', { id: FEED, L: 44, el: 20, at: [196, 84], t: 8.1 }),
+  holeShot('holeSgrA', 'Sagittarius A* as observed: the thin ring and the crescent, the hot spot up', { id: 'real:sagittarius-a', L: 60, el: 25, at: [160, 90], t: 9.5 }),
+  holeShot('holeLone', 'a lone hole: the lens, the shadow and its flickering ring, the stars bent round it', { id: LONE, L: 60, at: [160, 90], t: 6 }),
+  holeShot('holeBehindPlanet', 'a feeding hole partly behind a world close to the eye (its disc in front: the hole is left alone there)', { id: FEED, L: 60, el: 14, at: [160, 90], t: 20.3, planet: { x: 118, y: 100, r: 44 } }),
+];
+const HOLE_MODES = {
+  // the processor as ideal as it goes (every cell a pixel, every row a frame) against the card tracing the same one-pixel grid, bilinear: the port itself
+  port: { cpu: { gasScale: 1000, gasBudget: 1e9 }, grid: true, what: 'CPU one-pixel grid vs GPU emulating that grid: the port' },
+  // the same processor against the card tracing every pixel's own ray: only the grid's half-pixel blur differs
+  pixel: { cpu: { gasScale: 1000, gasBudget: 1e9 }, grid: false, what: 'CPU one-pixel grid vs GPU every pixel traced' },
+  // the processor as the game flies it (cells up to 2-3 px, a few rows a frame) against the card tracing every pixel
+  flight: { cpu: {}, grid: false, what: 'CPU as flown (coarse cells) vs GPU every pixel traced' },
+  // the flight's own cells with every row traced each frame (no timing in which rows are old): for the checks that two processor frames are the same
+  rows: { cpu: { gasBudget: 1e9 }, grid: false, what: 'CPU, the flight\'s cells, every row every frame' },
+};
+const hsw = new Probe(), hgp = new Probe();
+/** One frame of a hole shot: the processor (cpu: its gas settings) or the card (the worlds stay on the processor in both: only the hole differs). */
+function holeFrame(r, shot, s, onCard, key, mode) {
+  setGpuWorldsForTest(null);
+  const H = gpuHole(), cfg = HOLE_MODES[mode];
+  if (H) H.emulateGrid = !!cfg.grid;
+  r.gasScale = cfg.cpu.gasScale; r.gasBudget = cfg.cpu.gasBudget; // (undefined: the flight's own)
+  try {
+    const c = canvasAt(s, key), t0 = performance.now();
+    r.render(c.getContext('2d'), { scene: shot.scene, sky: shot.sky, cam: shot.cam, t: shot.t, orbits: false, post: { ...POST, ...shot.post, gpu: onCard } }, s);
+    return performance.now() - t0;
+  } finally { setGpuWorldsForTest(undefined); }
+}
+const settle = (r, shot, s, onCard, key, mode, n = 14) => { for (let i = 0; i < n; i++) holeFrame(r, shot, s, onCard, key, mode); };
+/** The pixels of a box blurred 3 x 3 (max channel compare keeps them apart), for the comparison that forgives the grid's half-pixel. */
+function blurred(A, box) {
+  const [x0, y0, x1, y1] = box, w = x1 - x0 + 1, h = y1 - y0 + 1, out = new Float32Array(w * h * 3);
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const acc = [0, 0, 0]; let n = 0;
+    for (let j = -1; j <= 1; j++) for (let i = -1; i <= 1; i++) {
+      const xx = x + i, yy = y + j;
+      if (xx < 0 || yy < 0 || xx >= w || yy >= h) continue;
+      const k = ((y0 + yy) * A.w + x0 + xx) * 4;
+      acc[0] += A.bytes[k]; acc[1] += A.bytes[k + 1]; acc[2] += A.bytes[k + 2]; n++;
+    }
+    const o = (y * w + x) * 3; out[o] = acc[0] / n; out[o + 1] = acc[1] / n; out[o + 2] = acc[2] / n;
+  }
+  return out;
+}
+/** The two rasters of a hole compared: the whole picture (exact, outside the card's box nothing differs), and in the box the card drew (a share of pixels within 2, 8 and 24 levels, the mean error, within 8 once both are blurred), the coverage and the depth. */
+function compareHole(A, G, box) {
+  const full = compare(A, G, box), [x0, y0, x1, y1] = box, w = x1 - x0 + 1, h = y1 - y0 + 1, n = w * h;
+  let le2 = 0, le8 = 0, le24 = 0, sum = 0, lit = 0, litBad = 0;
+  for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+    const k = (y * A.w + x) * 4, d = Math.max(Math.abs(A.bytes[k] - G.bytes[k]), Math.abs(A.bytes[k + 1] - G.bytes[k + 1]), Math.abs(A.bytes[k + 2] - G.bytes[k + 2]));
+    if (d <= 2) le2++; if (d <= 8) le8++; if (d <= 24) le24++;
+    sum += d / 255;
+    // (the pixels that are not near black in either: where the gas and the jets are)
+    if (Math.max(A.bytes[k], A.bytes[k + 1], A.bytes[k + 2], G.bytes[k], G.bytes[k + 1], G.bytes[k + 2]) > 40) { lit++; if (d > 24) litBad++; }
+  }
+  const ba = blurred(A, box), bg = blurred(G, box);
+  let b8 = 0;
+  for (let i = 0; i < n; i++) if (Math.max(Math.abs(ba[i * 3] - bg[i * 3]), Math.abs(ba[i * 3 + 1] - bg[i * 3 + 1]), Math.abs(ba[i * 3 + 2] - bg[i * 3 + 2])) <= 8) b8++;
+  const pct = (v) => (100 * v) / n;
+  return { ...full, boxPx: n, boxPct: (100 * n) / (A.w * A.h), le2: pct(le2), le8: pct(le8), le24: pct(le24), mae: (100 * sum) / n, blur8: pct(b8), lit, litBad: lit ? (100 * litBad) / lit : 0 };
+}
+/** One hole shot at one scale and one comparison: its numbers, the box, the card's pass in ms, both frames' times. */
+async function holeAt(shot, s, mode, reps) {
+  settle(hsw, shot, s, false, 'hsw', mode); settle(hgp, shot, s, true, 'hgp', mode);
+  const A = snap(hsw), G = snap(hgp), box = hgp.stats.gpuHoleBox, ok = hgp.stats.gpuHole != null;
+  const cmp = box ? compareHole(A, G, box) : null;
+  const t = { sw: [], gp: [], pass: [] };
+  for (let i = 0; i < reps; i++) { t.sw.push(holeFrame(hsw, shot, s, false, 'hsw', mode)); t.gp.push(holeFrame(hgp, shot, s, true, 'hgp', mode)); if (hgp.stats.gpuHole != null) t.pass.push(hgp.stats.gpuHole); await tick(); }
+  return { shot: shot.name, s, mode, ok, box, cmp, ms: { sw: median(t.sw), gp: median(t.gp), pass: median(t.pass) }, gasMode: hsw.stats.gasMode, gasStep: hsw.stats.gasStep, gasK: hsw.stats.gasK };
+}
+/** Every hole shot at the scales and comparisons asked for. */
+async function holes({ scales = [1], modes = ['port', 'pixel', 'flight'], reps = 3, only = null } = {}) {
+  const decision = gpuDecide('gpu', location.search), results = [];
+  if (decision.path !== 'gpu') return { decision, results };
+  for (const shot of HOLE_SHOTS) {
+    if (only && !only.includes(shot.name)) continue;
+    for (const s of scales) for (const m of modes) { say(`${shot.name} ${s}x ${m}`); results.push(await holeAt(shot, s, m, reps)); }
+  }
+  say('done');
+  return { decision, renderer: gpuDevice() && gpuDevice().probe.renderer, hole: !!gpuHole(), results };
+}
+/** A hole shot drawn alone on a canvas on the page (the processor's 'sw' or the card's 'gp', the comparison's mode), scaled up k times: its id, for a screenshot. */
+function holePicture(name, s, which, mode = 'pixel', k = 1) {
+  const shot = HOLE_SHOTS.find((x) => x.name === name), onCard = which === 'gp';
+  settle(onCard ? hgp : hsw, shot, s, onCard, which, mode);
+  const c = canvasAt(s, which), b = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
+  drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel');
+  b.id = `hole-${name}-${which}-${k}`; b.style.width = `${b.width / s}px`; b.style.height = `${b.height / s}px`;
+  $('shots').append(b);
+  return b.id;
+}
+/** A hole shot's three pictures side by side, scaled up k times: the processor's, the card's, and where they differ (the largest channel's difference, x4). Its id. */
+function holePair(name, s, mode = 'port', k = 2) {
+  const shot = HOLE_SHOTS.find((x) => x.name === name);
+  settle(hsw, shot, s, false, 'hsw', mode); settle(hgp, shot, s, true, 'hgp', mode);
+  const a = canvasAt(s, 'hsw'), g = canvasAt(s, 'hgp'), d = Object.assign(document.createElement('canvas'), { width: a.width, height: a.height });
+  const A = a.getContext('2d').getImageData(0, 0, a.width, a.height), G = g.getContext('2d').getImageData(0, 0, a.width, a.height), D = d.getContext('2d').createImageData(a.width, a.height);
+  for (let i = 0; i < A.data.length; i += 4) { const v = Math.min(255, 4 * Math.max(Math.abs(A.data[i] - G.data[i]), Math.abs(A.data[i + 1] - G.data[i + 1]), Math.abs(A.data[i + 2] - G.data[i + 2]))); D.data[i] = v; D.data[i + 1] = v; D.data[i + 2] = v; D.data[i + 3] = 255; }
+  d.getContext('2d').putImageData(D, 0, 0);
+  const div = document.createElement('div'); div.className = 'pair'; div.id = `hpair-${name}-${s}-${mode}`;
+  for (const [c, label] of [[a, 'SOFTWARE'], [g, 'GPU'], [d, 'difference x4']]) {
+    const b = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
+    drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel');
+    const f = document.createElement('figure'); f.append(b); const cap = document.createElement('figcaption'); cap.textContent = `${name} ${s}x ${mode} ${label}`; f.append(cap); div.append(f);
+  }
+  $('shots').append(div);
+  return div.id;
+}
+// ───────── the view turning near a feeding hole ─────────
+/** A camera turned in place: a yaw about its up, a pitch about its right, a roll about its forward axis (radians). */
+function turnCam(cam, yaw, pitch, roll) {
+  let f = rotate(cam.f, cam.u, yaw), r = rotate(cam.r, cam.u, yaw), u = cam.u;
+  f = rotate(f, r, pitch); u = rotate(u, r, pitch);
+  r = rotate(r, f, roll); u = rotate(u, f, roll);
+  return { p: cam.p, f, r, u };
+}
+const TURN_SHOT = holeShot('holeTurning', 'a feeding hole at 24 degrees, the view turning about it', { id: FEED, L: 64, el: 24, at: [160, 90], t: 20.3 });
+const turnRaster = { sw: new Probe(), fix: new Probe(), gp: new Probe(), ideal: new Probe() };
+/**
+ * The view turning near a feeding hole: frames of the camera yawing, pitching and rolling (rad a frame: yaw, pitch, roll) for
+ * the processor as it was (staggered rows only: SpaceRenderer.followTurns off), as it is now (the cached grid turned with the
+ * view), and the card; the last frame of each, against the ideal one (the processor with every row traced that frame,
+ * one pixel a cell). Returns each one's error (mean over the hole's box, in levels of 255, and the share of pixels
+ * 24 levels or more off), the grid's mode and the pictures' canvases on the page (k times up) under ids.
+ */
+function turning({ s = 1, frames = 12, yaw = 0.02, pitch = 0.007, roll = 0.014, k = 1 } = {}) {
+  decideOnce();
+  const Hc = gpuHole();
+  if (Hc) Hc.emulateGrid = false; // (every pixel its own ray, whatever comparison ran last)
+  const shot = TURN_SHOT, out = {};
+  const run = (r, onCard, whole, key) => {
+    r.followTurns = whole; r.gasScale = undefined; r.gasBudget = undefined;
+    for (let i = 0; i < frames; i++) {
+      const c = canvasAt(s, key);
+      setGpuWorldsForTest(null);
+      try { r.render(c.getContext('2d'), { scene: shot.scene, sky: shot.sky, cam: turnCam(shot.cam, yaw * i, pitch * i, roll * i), t: shot.t + i / 30, orbits: false, post: { ...POST, ...shot.post, gpu: onCard } }, s); } finally { setGpuWorldsForTest(undefined); }
+    }
+    return snap(r);
+  };
+  const last = frames - 1, camLast = turnCam(shot.cam, yaw * last, pitch * last, roll * last);
+  const pics = { sw: run(turnRaster.sw, false, false, 'turn-sw'), fix: run(turnRaster.fix, false, true, 'turn-fix'), gp: run(turnRaster.gp, true, true, 'turn-gp') };
+  // the ideal: the same last frame on a fresh processor renderer that traces every row, one pixel a cell
+  const I = turnRaster.ideal; I.gasScale = 1000; I.gasBudget = 1e9;
+  setGpuWorldsForTest(null);
+  try { for (let i = 0; i < 2; i++) I.render(canvasAt(s, 'turn-ideal').getContext('2d'), { scene: shot.scene, sky: shot.sky, cam: camLast, t: shot.t + last / 30, orbits: false, post: { ...POST, ...shot.post, gpu: false } }, s); } finally { setGpuWorldsForTest(undefined); }
+  const ideal = snap(I), box = turnRaster.gp.stats.gpuHoleBox || turnRaster.sw.stats.gpuHoleBox || [0, 0, ideal.w - 1, ideal.h - 1];
+  for (const [name, P] of Object.entries(pics)) {
+    const c = compareHole(ideal, P, box);
+    out[name] = { mae: c.mae, over24: 100 - c.le24, le8: c.le8, gasMode: turnRaster[name].stats.gasMode, gasStep: turnRaster[name].stats.gasStep, gasK: turnRaster[name].stats.gasK, gpuHole: turnRaster[name].stats.gpuHole };
+  }
+  const ids = {};
+  for (const [name, key] of [['sw', 'turn-sw'], ['fix', 'turn-fix'], ['gp', 'turn-gp']]) {
+    const c = canvasAt(s, key), b = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
+    drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel');
+    b.id = `turn-${name}-${k}`; b.style.width = `${b.width / s}px`; b.style.height = `${b.height / s}px`; $('shots').append(b); ids[name] = b.id;
+  }
+  return { out, ids };
+}
+const decideOnce = () => gpuDecide('gpu', location.search);
+
+/** Another hole shot, by the same options (for trying a case that isn't one of HOLE_SHOTS): its name is then known to holes() and the pictures. */
+function addHoleShot(name, opts) { HOLE_SHOTS.push(holeShot(name, 'added', opts)); return name; }
+/** The n pixels of a hole shot where the processor's and the card's pictures differ most: [x, y, the processor's rgb, the card's]. */
+function holeWorst(name, s, mode = 'port', n = 12) {
+  const shot = HOLE_SHOTS.find((x) => x.name === name);
+  settle(hsw, shot, s, false, 'hsw', mode); settle(hgp, shot, s, true, 'hgp', mode);
+  const A = snap(hsw), G = snap(hgp), all = [];
+  for (let k = 0; k < A.w * A.h; k++) { const o = k * 4, d = Math.max(Math.abs(A.bytes[o] - G.bytes[o]), Math.abs(A.bytes[o + 1] - G.bytes[o + 1]), Math.abs(A.bytes[o + 2] - G.bytes[o + 2])); if (d > 8) all.push([d, k]); }
+  all.sort((a, b) => b[0] - a[0]);
+  return { count: all.length, worst: all.slice(0, n).map(([, k]) => [k % A.w, (k / A.w) | 0, [...A.bytes.slice(k * 4, k * 4 + 3)], [...G.bytes.slice(k * 4, k * 4 + 3)]]) };
+}
+/** One picture alone, at the page's top left corner at its own size (for an exact screenshot: its pixels as they are, no 1 px of the page round it): its { w, h }. */
+function showAlone(id) {
+  for (const c of document.querySelectorAll('#shots > canvas')) c.style.display = c.id === id ? 'block' : 'none';
+  const c = document.getElementById(id);
+  Object.assign(c.style, { position: 'fixed', left: '0', top: '0', zIndex: '9999' });
+  return { w: parseFloat(c.style.width), h: parseFloat(c.style.height) };
+}
+window.parityHoles = { showAlone, turning, holeWorst, addHoleShot, holes, holePicture, holePair, SHOTS: HOLE_SHOTS.map((x) => x.name), MODES: Object.keys(HOLE_MODES) };
+
 // ───────── the ways back to the processor ─────────
 /**
  * A frame each way for a shot, the GPU's as the app would ask for it (gpu: its decision's; force: its run sent to the
@@ -276,11 +490,21 @@ function same(shot, s, gpu, force = false) {
   for (let k = 0; k < A.depth.length; k++) if (!Object.is(A.depth[k], G.depth[k])) diff++;
   return { identical: diff === 0, diff, run: G.run };
 }
+/** A hole shot drawn on the processor and as the app would ask the card for it (gpu: its decision's): whether the two are the same, the card's pass in ms (null where it didn't draw). */
+function holeSame(gpu) {
+  const shot = HOLE_SHOTS.find((x) => x.name === 'holeFeedingTilted');
+  settle(hsw, shot, 1, false, 'hsw', 'rows', 3); settle(hgp, shot, 1, gpu, 'hgp', 'rows', 3);
+  const A = snap(hsw), G = snap(hgp);
+  let diff = 0;
+  for (let k = 0; k < A.bytes.length; k++) if (A.bytes[k] !== G.bytes[k]) diff++;
+  for (let k = 0; k < A.depth.length; k++) if (!Object.is(A.depth[k], G.depth[k])) diff++;
+  return { identical: diff === 0, diff, pass: hgp.stats.gpuHole ?? null };
+}
 const fallback = {
   /** No WebGL2 (the tool blocks it): the decision, and the frames as SOFTWARE's even with the GPU forced on. */
   noWebgl2() {
     const d = gpuDecide('gpu', '');
-    return { decision: d, made: gpuMade(), asked: same(SHOTS[0], 1, d.path === 'gpu', true), forced: same(SHOTS[0], 1, true, true) };
+    return { decision: d, made: gpuMade(), asked: same(SHOTS[0], 1, d.path === 'gpu', true), forced: same(SHOTS[0], 1, true, true), hole: holeSame(true) };
   },
   /** The card lost between frames: the next frame the processor's (no black frame), 'lost'; back, and parity again. */
   async lost() {
@@ -307,10 +531,24 @@ const fallback = {
     const after = compare(snap(sw), snap(gp), gp.stats.gpuRun && gp.stats.gpuRun.ok ? gp.stats.gpuRun.box : null);
     return { before: before.run, decisionNext: d1, next, drawRunLost, untouched, black, decisionAfterEvent: d2, decisionRestored: d3, runAfter: gp.stats.gpuRun, after: { ...after, ok: verdicts({ s: 1, cmp: { ...after, blocksSw: 0, blocksGp: 0 } }).every(([, ok]) => ok) } };
   },
+  /**
+   * The card lost between frames, a black hole on it: the next frame (the decision not yet changed) the processor's, exactly
+   * (the hole handed back in the same frame, no black frame), and once the card is back the hole is on it again.
+   */
+  async holeLost() {
+    const d0 = gpuDecide('gpu', ''), before = holeSame(d0.path === 'gpu'), dev = gpuDevice(), ext = dev.gl.getExtension('WEBGL_lose_context');
+    ext.loseContext();
+    const d1 = gpuDecide('gpu', ''), next = holeSame(d1.path === 'gpu');
+    await new Promise((ok) => setTimeout(ok, 100));
+    ext.restoreContext();
+    await new Promise((ok) => setTimeout(ok, 300));
+    const d3 = gpuDecide('gpu', ''), after = holeSame(d3.path === 'gpu');
+    return { onCardBefore: before.pass != null, next, decisionRestored: d3, onCardAfter: after.pass != null };
+  },
   /** ?renderer=software (the tool loads the page so): the processor, by the address, with no card made. */
   url() {
     const d = gpuDecide('gpu', location.search);
-    return { decision: d, made: gpuMade(), frames: same(SHOTS[0], 1, d.path === 'gpu', true) };
+    return { decision: d, made: gpuMade(), frames: same(SHOTS[0], 1, d.path === 'gpu', true), hole: holeSame(d.path === 'gpu') };
   },
   /** RENDERER on SOFTWARE: no card made at all (the tool counts every WebGL2 context asked for). */
   software() {
