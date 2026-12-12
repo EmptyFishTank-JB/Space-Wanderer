@@ -62,7 +62,7 @@ test('encounters only happen in inhabited space, and checking never touches the 
 });
 
 test('a bounty contract: find the target in its system, bring them down, get paid at a port of the issuer', () => {
-  const s = fresh('bounty');
+  const s = fresh('bounty-2'); // (a voyage whose fight with the target goes the whole way: the galaxy is the Milky Way's whatever the seed)
   runCollect(s, 4 * HOUR);
   let hereStn = null, sys = null;
   for (const c of neighbors(s.space.galaxySeed, s.space.pos, 120, data.space)) { hereStn = stationIn(s.space.galaxySeed, c.id, data.space); if (hereStn) { sys = getSystem(s.space.galaxySeed, c.id, data.space); break; } }

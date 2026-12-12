@@ -99,9 +99,8 @@ studio's, EMPTYFISHTANK, small above it), and down the left
 own pixel font and the HUD's colors. The game is picked up under it as you left it, held still as under the pause
 screen; **Continue** takes you aboard just as opening the page used to, and says where you are. **New career** asks
 first, with **No** picked: it offers **Export progress first** (a file, and the question stays), and **Yes, start
-over** clears this galaxy's career (the pilot's record and the flight; the settings and the other galaxy's career are
-kept) and loads the game again, straight aboard a new one in the same galaxy (an old-galaxy career from before the
-Milky Way included), as a first visit starts it. **Options** opens its own page: **Audio**, **Video** (the old
+over** clears the career (the pilot's record and the flight; the settings are kept) and loads the game again,
+straight aboard a new one in the Milky Way, as a first visit starts it. **Options** opens its own page: **Audio**, **Video** (the old
 Graphics screen, with the UI's size, the screen fit and the FPS counter moved into it), **Game** (the old general
 options: the controller's buttons, the inverts, the reticle, the version), **Controls**, **Save data** (**Export
 progress** and **Import progress**: an import loads the game again, straight aboard the imported game), **Fullscreen**
@@ -256,8 +255,7 @@ the ship at that moment.
 `Esc` (or Start) while walking pauses the game: the pause screen shows where
 you are and that it's saved, and offers **Resume**, **Help** and **Options** (the main menu's
 options page: **Audio**, **Video**, **Game**, **Controls**, **Save data**, **Fullscreen**, which says whether it's on,
-pick it again to leave, and **Back**). At its foot is the galaxy's seed and which galaxy it is (`SEED 3229451055 · MILKY WAY`, or `OLD GALAXY` for
-a career in the old one): the number the galaxy and all its worlds are made from, so a world seen once can be found
+pick it again to leave, and **Back**). At its foot is the galaxy's seed and which galaxy it is (`SEED 3229451055 · MILKY WAY`): the number the galaxy and all its worlds are made from, so a world seen once can be found
 again. Controls (like Audio, Video and Game) ends in a **Back** row, which the pad, the mouse (one click) and Enter use, as Esc does. The game is held still under the pause screen and every screen opened from it (Controls, Audio,
 Video, Game): the flight doesn't go on behind them, and the picture behind is drawn a few frames and then kept, not drawn
 again every frame (it is drawn afresh when a graphics setting, the window's size or the render scale changes); the
@@ -849,7 +847,7 @@ left: `GEAR DOWN`, `LEVEL n°`, `TURN n°`, `OFF PAD`, `ALIGNED`, `DOCKED`. Roun
 aerostat's) ask no heading, and take a ship tipped up to about 35°, as they always have.
 
 **Sol**, the Solar System, is made by hand from its real numbers (`data/sol.json`, built by `src/space/sol.js`), at the
-Milky Way's origin (star `real:sol`; the old galaxy has no Sol). It has the Sun, the eight planets, the dwarf planets
+Milky Way's origin (star `real:sol`). It has the Sun, the eight planets, the dwarf planets
 (Ceres, Pluto, Eris, Haumea, Makemake, Gonggong), sixty-odd moons, asteroids, centaurs, bodies past Neptune and two
 comets, each its real size:
 - Every world goes round on its real orbit, eccentric and inclined (Kepler's, solved out to Hale-Bopp's 0.995),
@@ -1365,7 +1363,7 @@ fuel aboard will take you, and the stars wherever you look, not only round you.
 For each star it tells you its class, distance, the fuel a jump takes, who
 lives there and whether it can be scooped.
 
-In the Milky Way (a new career's galaxy) the map takes in the whole galaxy. It
+The map takes in the whole galaxy, the Milky Way. It
 opens looking toward the core and zooms out to 140,000 ly, its middle kept
 within 75,000 ly of the core. Close in (to about 80 ly out) it shows the stars
 in a cube 150 ly across round the grid's center; farther out, the stars in
@@ -1405,8 +1403,7 @@ of ten as you zoom (10 and 1 ly, then 100 and 10, 1,000 and 100, then 10,000
 and 1,000, held from there and faint), each step fading into the next. Picking
 a star brings the grid to 1 ly under it (Sol sits on it), the star picked as
 the map opens too; zoomed out past 1,000 ly the grid settles back onto the
-galactic plane. The old galaxy's map is as it was, but for the sight and the
-realistic view below, which it has too.
+galactic plane.
 
 The map's sight lies flat in the grid, under the point the camera turns round,
 and never leaves it: over a star's stem foot (where its stem meets the grid) it
@@ -1504,7 +1501,7 @@ combinations (search, the bookmarks, clear the route, the system map, the view) 
 settings, the filters or the bookmarks open too.
 
 The search looks through the stars within 120 ly of you, your bookmarked
-systems wherever they are, and in the Milky Way every real star the catalog
+systems wherever they are, and every real star the catalog
 has, however far (Betelgeuse, Deneb, Sagittarius A*). Matches come best first
 (a name that starts with what you typed, then one with a word that does, so
 `87` finds "Yarr 8721"), nearer first each way; picking one picks it on the map
@@ -1521,7 +1518,7 @@ stars joined by faint lines, its name under it (the Plough Horse, the Harp, the
 Comb...). They're picked by their brightest star, so the same figures turn up
 from system to system nearby, their shapes drifting as you travel.
 
-In the Milky Way (a new career's galaxy) the sky is the galaxy's own, seen from
+The sky is the galaxy's own, the Milky Way's, seen from
 wherever you are. The band across it is the galaxy's light summed along each
 line of sight out to its edge, dimmed by the dust in front: a layer thinner
 than the stars', thicker toward the inner galaxy, in clouds, and along the
@@ -1535,7 +1532,7 @@ from 2,600 ly away; from Alpha Centauri the Sun is a first-magnitude star. No
 made-up star near Sol outshines the real bright ones there. A system with a
 frame of its own (Sol's ecliptic) turns its whole sky into it. The band's map
 (`src/render/skyband.js`) takes about 40 ms on arrival and is shared by every
-system within the same 250 ly; the old galaxy's sky is as it was.
+system within the same 250 ly.
 
 The ship's messages (what a button did, what just happened) show in the upper
 left, under where you are, clear of the middle of the view; the flags go on
@@ -2597,7 +2594,7 @@ src/sim/              headless simulation — zero DOM, deterministic
   traveler/           physiology & mood drift, room-graph navigation
   ai/                 action library, utility brain with hysteresis, log facts
 src/space/            spaceflight & exploration — zero DOM, deterministic
-  galaxy.js           hash-seeded star cells, density field with rifts, neighbor search
+  galaxy.js           the Milky Way's lookups: stars by id from their 20 ly cubes and the catalog, density field with rifts, neighbor search
   system.js           star + planets + moons + belts, Kepler orbits, signals, beauty/rarity
   sol.js              Sol made by hand from data/sol.json: real orbits and poles, rings, belts, ports, its frame
   flight.js           flight modes: supercruise, scooping, charging/hyperspace, descent/ascent
@@ -2780,7 +2777,7 @@ three meals, ~2 interrupts, bed ~22:45.
 ### Spaceflight (Phase 2)
 
 Nothing about the galaxy is stored: stars are regenerated from
-`(galaxySeed, cell)` and systems from `(galaxySeed, starId)`. Only what the
+`(galaxySeed, cube)` and systems from `(galaxySeed, starId)`. Only what the
 traveler did and found goes into the snapshot (~40–70 KB after months).
 
 * **Scale.** In-system distances in light-seconds, between stars in

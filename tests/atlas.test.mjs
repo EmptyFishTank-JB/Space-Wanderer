@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { systemProfile, regionsNear, fmtPopulation, bodiesOf } from '../src/space/atlas.js';
+import { systemProfile, fmtPopulation, bodiesOf } from '../src/space/atlas.js';
 import { neighbors } from '../src/space/galaxy.js';
 import { inhabited } from '../src/space/ports.js';
 
@@ -33,9 +33,7 @@ test('an empty system: no faction, no one living there, but its worlds counted',
 });
 
 test('the settled regions near a point, and populations written to be read', () => {
-  const r = regionsNear(seed, [0, 0, 0], 3000);
-  assert.ok(r.length > 3);
-  for (const x of r) assert.ok(Math.hypot(...x.pos) - x.radius < 3000 && x.name);
+  // (the settled regions near a point went with the old galaxy's map: the Milky Way's are ports.js MW1_REGIONS, in the map's landmarks)
   assert.equal(fmtPopulation(0), 'none');
   assert.equal(fmtPopulation(3400), '3,400');
   assert.equal(fmtPopulation(2.1e6), '2.1 million');

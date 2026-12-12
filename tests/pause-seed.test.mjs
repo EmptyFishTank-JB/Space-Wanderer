@@ -14,8 +14,8 @@ const LINES = ['Gauss 2724: docked', 'Game saved · 1,000 cr · Harmless'];
 
 test('the seed line names the number and the galaxy', () => {
   assert.equal(seedLine(MW1_SEED), `SEED ${MW1_SEED} · MILKY WAY`);
-  assert.equal(seedLine(12345), 'SEED 12345 · OLD GALAXY');
-  assert.equal(seedLine(-1), 'SEED 4294967295 · OLD GALAXY'); // (as the galaxy's own unsigned number)
+  assert.equal(seedLine(12345), 'SEED 12345 · MILKY WAY'); // (the one galaxy: any seed's line says so)
+  assert.equal(seedLine(-1), 'SEED 4294967295 · MILKY WAY'); // (as the galaxy's own unsigned number)
   for (const s of [seedLine(MW1_SEED), seedLine(4294967295)]) for (const ch of s.toUpperCase()) assert.ok(GLYPHS[ch] || WIDE_GLYPHS[ch], `"${ch}" in the pixel font`);
 });
 

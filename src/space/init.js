@@ -1,5 +1,5 @@
 // Space-side initial state (also used to upgrade Phase 1 snapshots).
-import { hashString } from '../sim/rng.js';
+import { MW1_SEED } from './world.js';
 import { nearestStar, starVariant } from './galaxy.js';
 import { getSystem } from './system.js';
 import { initPorts } from './ports.js';
@@ -11,9 +11,10 @@ export function initSpace(state, data) {
 
 function initSpaceCore(state, data) {
   const space = data.space;
-  const galaxySeed = hashString(`galaxy|${state.seed}`);
+  const galaxySeed = MW1_SEED; // (the Milky Way: the one galaxy, every voyage's)
+  // (where the voyage begins: the nearest generated sun-like star to Sol, not one of the catalog's real stars, which are made by hand)
   const start =
-    nearestStar(galaxySeed, [0, 0, 0], space, (s) => (s.cls === 'G' || s.cls === 'K') && !starVariant(galaxySeed, s.id, s.cls, space)) ||
+    nearestStar(galaxySeed, [0, 0, 0], space, (s) => !s.real && (s.cls === 'G' || s.cls === 'K') && !starVariant(galaxySeed, s.id, s.cls, space)) ||
     nearestStar(galaxySeed, [0, 0, 0], space, (s) => space.starClasses[s.cls].scoopable);
   const sys = getSystem(galaxySeed, start.id, space);
   state.space = {

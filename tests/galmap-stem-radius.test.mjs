@@ -3,7 +3,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { drawGalaxy } from '../src/flight/panels.js';
-import { stemReach } from '../src/flight/galview.js';
+import { stemReach, mapView, microTier } from '../src/flight/galview.js';
+
+// (the map's picture is drawn through a canvas the browser has: a stand-in that keeps what's put into it)
+globalThis.OffscreenCanvas ??= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }; } };
 
 function fakeCtx() {
   const fills = [], t = { fills, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1, globalCompositeOperation: '', imageSmoothingEnabled: false, font: '',
@@ -27,8 +30,11 @@ test('a system far outside the radius: picked, one stem to the grid and none pas
   for (const [label, z] of [['below', -16], ['above', 16]]) {
     const run = (picked) => {
       const stars = [mk('near', [-3, 3, 1]), mk('far', [2, -2, z])];
-      const gal = { here: { name: 'Home', pos: [-6, 6, 0] }, stars, range: 8, fuelRange: 6, far: false, regions: null, haze: null, filter: '', shown: 2, route: null, lanes: null, preview: null, t: 1, marks: [], stemR: 10 };
+      const gal = { here: { name: 'Home', pos: [-6, 6, 0] }, stars, range: 8, fuelRange: 6, filter: '', shown: 2, route: null, lanes: null, preview: null, t: 1, marks: [], stemR: 10 };
       const ui = { cam: { focus: [2, -2, 0], yaw: 0.45, pitch: 0.05, dist: 60 }, sel: picked ? 1 : 0 };
+      const view = mapView(ui.cam, { w: 426, h: 240 });
+      gal.mw = { view, tier: microTier(ui.cam.dist), planeZ: view.planeZ, macro: 0, stems: 1, stemR: 10, marker: 'foot', laneA: 0, marks: [], loading: false }; // (the Milky Way's map, the one there is)
+      for (const s of stars) s.vis = 1;
       const ctx = fakeCtx();
       for (let i = 0; i < 40; i++) { if (i) ui.cam.sightT -= 50; drawGalaxy(ctx, gal, ui, null, null, { w: 426, h: 240 }); ctx.fills.length = 0; }
       drawGalaxy(ctx, gal, ui, null, null, { w: 426, h: 240 });

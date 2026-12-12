@@ -1,9 +1,7 @@
 // The Milky Way in the sky: the band from the galaxy's light as seen from where you are, the core in its true
-// direction, the real stars by their real brightness, a system's own frame turning all of it, and the old galaxy's sky
-// exactly as it was.
+// direction, the real stars by their real brightness, a system's own frame turning all of it.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createHash } from 'node:crypto';
 import { data } from './helpers.mjs';
 import { MW1_SEED } from '../src/space/world.js';
 import { MW, CATALOG, catalogStar, densityAt, galLonLat, absMagnitude } from '../src/space/milkyway.js';
@@ -113,20 +111,4 @@ test('band lookups agree with the map\'s own cells, and the map is the same from
   const b = skyFor(S, getSystem(S, st.id, space), space);
   assert.equal(a.band.map, b.band.map);
   assert.equal(a.band.field, 1, 'the faint field as thick as it is from Sol');
-});
-
-test('the old galaxy\'s sky is exactly what it was: no band map, the core from the mission heading', () => {
-  // (digests of the skies the code before the Milky Way's sky made, for these systems)
-  const want = {
-    '777|-1.-1.-1.0': '02498372fe9e3141', '777|0.-1.0.1': 'f137479d2440c693', '777|-1.0.-1.0': '655c460fad72cafc',
-    '2261316579|0.-1.0.0': 'b3c811d412ac651d', '2261316579|0.-1.0.2': '64e130534d17e8a7', '2261316579|-1.0.-1.0': 'b509cf2787a40711',
-  };
-  for (const seed of [777, 2261316579]) {
-    for (const c of neighbors(seed, [0, 0, 0], 30, space).slice(0, 3)) {
-      const sky = skyFor(seed, getSystem(seed, c.id, space), space);
-      assert.deepEqual(Object.keys(sky), ['stars', 'nebulae', 'coreAz', 'asterisms']);
-      assert.equal(sky.coreAz, Math.atan2(space.galaxy.missionHeading[1], space.galaxy.missionHeading[0]));
-      assert.equal(createHash('sha256').update(JSON.stringify(sky)).digest('hex').slice(0, 16), want[`${seed}|${c.id}`], `${seed} ${c.id}`);
-    }
-  }
 });

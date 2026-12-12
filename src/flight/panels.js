@@ -68,7 +68,7 @@ import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, 
 import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
-import { starLook, lookPixels, pickAt, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, stemReach, drawMarker, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
+import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleDiscs, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -350,7 +350,6 @@ export function drawNav(ctx, entries, ui, target, credits, tabs = null) {
  */
 /** The major factions' colors, for their stars' auras and their regions on the map. */
 export const FACTION_C = FACTION_COLORS;
-const MAP_GRID_LABEL_FAR = 2000; // ly out: the grid's coordinates show up to here
 /** How near the sight (UI units) a star's stem foot is to be the one the sight snaps to and A picks (a click: the star itself too). */
 export const MAP_PICK_R = 12;
 /**
@@ -394,33 +393,24 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const W = size ? size.w : W0, H = size ? size.h : H0, SX = W - 320;
   if (size) rect(ctx, [2, 3, 7], 0, 0, W, H, 0.95); else backdrop(ctx, [2, 3, 7], 0.95);
   const MW = W - 108, cx = Math.round(MW / 2), cy = Math.round(H / 2) + 6, FOC = 184;
-  // (the Milky Way's map, gal.mw: the camera round its target, the picked star (view.target), the grid 1 ly under it
-  // relaxing to the galactic plane zoomed out)
-  const cam = ui.cam, M = gal.mw || null, z0 = M ? M.planeZ : cam.focus[2];
+  // (gal.mw: the camera round its target, the picked star (view.target), the grid 1 ly under it relaxing to the galactic
+  // plane zoomed out)
+  const cam = ui.cam, M = gal.mw, z0 = M.planeZ;
   const o = [Math.cos(cam.pitch) * Math.sin(cam.yaw), -Math.cos(cam.pitch) * Math.cos(cam.yaw), Math.sin(cam.pitch)];
-  const C = (M ? M.view.target : cam.focus).map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
+  const C = M.view.target.map((v, i) => v + o[i] * cam.dist), f = o.map((v) => -v);
   const r = (() => { const x = [f[1], -f[0], 0], l = Math.hypot(x[0], x[1]) || 1; return [x[0] / l, x[1] / l, 0]; })();
   const u = [r[1] * f[2] - r[2] * f[1], r[2] * f[0] - r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
   const proj = (p) => { const d = [p[0] - C[0], p[1] - C[1], p[2] - C[2]], z = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (z < 0.3) return null; return { x: cx + (FOC * (d[0] * r[0] + d[1] * r[1] + d[2] * r[2])) / z, y: cy - (FOC * (d[0] * u[0] + d[1] * u[1] + d[2] * u[2])) / z, z }; };
   const seg = (a, b, c, al = 1) => { const p = proj(a), q = proj(b); if (p && q) line(ctx, c, p.x, p.y, q.x, q.y, al); };
   const path = (pts, c, al) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i], pts[i + 1], c, al); };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 18, MW, H - 36); ctx.clip();
-  // the plane: a grid through the focus, its spacing to suit the zoom
-  const g = [1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000].find((x) => x >= cam.dist / 7) || 2000, ext = Math.ceil((cam.dist * 1.7) / g) * g;
-  const gx = Math.round(cam.focus[0] / g) * g, gy = Math.round(cam.focus[1] / g) * g;
+  // the plane's grid: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges below
   const gridLines = [];
   const show = gal.show || {}, showGrid = show.grid !== false; // (the DISPLAY panel's switches: the grid, region names, constellations, the route, the marks)
-  // (the Milky Way's: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges as here)
-  if (M) { if (showGrid) gridLines.push(...drawMwGrid(ctx, M.view, z0, proj)); }
-  else if (showGrid) for (let k = -ext; k <= ext; k += g) {
-    const al = Math.abs(k) < 1e-9 ? 0.5 : 0.28, c = [40, 80, 70], n = 16;
-    const xl = Array.from({ length: n + 1 }, (_, i) => [gx + k, gy - ext + (2 * ext * i) / n, z0]), yl = Array.from({ length: n + 1 }, (_, i) => [gx - ext + (2 * ext * i) / n, gy + k, z0]);
-    path(xl, c, al); path(yl, c, al);
-    gridLines.push({ pts: xl, label: `X ${Math.round(gx + k)}` }, { pts: yl, label: `Y ${Math.round(gy + k)}` });
-  }
+  if (showGrid) gridLines.push(...drawMwGrid(ctx, M.view, z0, proj));
   // each line's coordinate on the plane, where it runs out of the view: lines running up the screen at its foot, lines
   // running across it at its left edge, like a chart's axes (none over another)
-  if (!gal.far || cam.dist < MAP_GRID_LABEL_FAR) {
+  {
     const X0 = 2, X1 = MW - 3, Y0 = 21, Y1 = H - 21, gBoxes = [];
     // where a screen segment leaves the box through an edge (Liang-Barsky): its point there, or null
     const exitAt = (p, q, edge) => {
@@ -457,19 +447,11 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   // the jump lanes: the hops between neighboring stars, faint; brighter where they meet the picked star
   const selStar = gal.stars[ui.sel];
-  // the Milky Way's: the whole galaxy's picture with the tier's stars in it, their stems, rings and the lanes
-  if (M) drawMwLayer(ctx, gal, ui, jumpTo, proj, z0);
+  // the whole galaxy's picture with the tier's stars in it, their stems, rings and the lanes
+  drawMwLayer(ctx, gal, ui, jumpTo, proj, z0);
   // the constellations: lines between the real stars of each figure, in 3D, faint (more so from afar, where they are the map's shapes)
-  const figures = show.constellations !== false && M ? constellations() : [];
+  const figures = show.constellations !== false ? constellations() : [];
   for (const c of figures) for (const [a, b] of c.segs) seg(a, b, [110, 150, 230], 0.4);
-  if (gal.lanes && !gal.far && !M) {
-    for (const [a, b] of gal.lanes) {
-      const pa = proj(a.pos), pb = proj(b.pos);
-      if (!pa || !pb) continue;
-      const near = a === selStar || b === selStar, fade = Math.max(0.04, Math.min(0.16, (0.16 * cam.dist) / Math.min(pa.z, pb.z)));
-      line(ctx, near ? [120, 210, 220] : [70, 150, 160], pa.x, pa.y, pb.x, pb.y, near ? 0.5 : fade);
-    }
-  }
   // the route to the picked star as the route settings would plot it, thin, until it's plotted
   if (gal.preview && gal.preview.stops.length && show.navRoute !== false) {
     let prev = gal.here.pos;
@@ -480,69 +462,24 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       prev = st.pos;
     }
   }
-  // zoomed far out: the stars' density as a haze over the plane, and the factions' settled regions
-  if (gal.far) {
-    for (const h of gal.haze || []) { const q = proj(h.p); if (q) rect(ctx, [90, 100, 140], Math.round(q.x) - 1, Math.round(q.y), 2, 1, Math.min(0.5, (h.k - 0.3) * 0.9)); }
-    for (const r of gal.regions || []) {
-      const q = proj(r.pos);
-      if (!q) continue;
-      const rr = (FOC * r.radius) / q.z, c = FACTION_C[r.faction] || [200, 200, 200];
-      if (rr < 1 || q.x + rr < 0 || q.x - rr > MW || q.y + rr < 14 || q.y - rr > H) continue;
-      ctx.fillStyle = css(c, 0.13); ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.fill();
-      ctx.strokeStyle = css(c, 0.45); ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(q.x, q.y, rr, 0, Math.PI * 2); ctx.stroke();
-      if (rr > 6 && show.regionNames !== false) text(ctx, r.name.toUpperCase().split(' ').slice(0, 2).join(' '), q.x - textWidth(r.name.toUpperCase().split(' ').slice(0, 2).join(' ')) / 2, q.y - 2, c, 0.9);
-    }
-  }
-  if (M) drawMwRegions(ctx, gal, ui, proj);
+  drawMwRegions(ctx, gal, ui, proj);
   // your reach and your fuel's, as rings round where you are, level with you
   const here = gal.here.pos;
   for (const [rad, c] of [[gal.range, [50, 110, 80]], [gal.fuelRange, [150, 120, 60]]]) if (rad > 0) path(Array.from({ length: 65 }, (_, i) => [here[0] + rad * Math.cos((i / 64) * Math.PI * 2), here[1] + rad * Math.sin((i / 64) * Math.PI * 2), here[2]]), c, 0.6);
   // the stars, each on its stem down (or up) to the plane
   const sel = gal.stars[ui.sel];
   const realV = !!gal.realistic; // (the realistic view: no faction rings, each star a glint in its own light's color)
-  const stemR = gal.stemR == null ? STEM_RADIUS_DEFAULT : gal.stemR, brush = { px: (x, y, c, a) => px(ctx, c, x, y, a), line: (x0, y0, x1, y1, c, a) => line(ctx, c, x0, y0, x1, y1, a), fine: (draw) => draw(ctx) };
-  if (gal.far) for (const s of gal.stars) { s.at = null; s.foot = null; } // the stars aren't drawn this far out
-  // the faction bubbles, behind everything else (settled systems, you among them; not drawn zoomed far out, where the regions are)
-  if (gal.bubbles !== false && !gal.far) {
+  const stemR = gal.stemR == null ? STEM_RADIUS_DEFAULT : gal.stemR;
+  // the faction bubbles, behind everything else (settled systems, you among them)
+  if (gal.bubbles !== false) {
     const items = bubbleItems(gal, M);
-    const pv = proj(M ? M.view.target : cam.focus); // (the clouds ride with the map: pinned to what the camera turns round)
+    const pv = proj(M.view.target); // (the clouds ride with the map: pinned to what the camera turns round)
     drawBubbles(ctx, bubbleDiscs(items, proj, FOC, { w: MW, h: H - 18, top: 18 }), Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), pv ? { x: pv.x, y: pv.y, k: FOC / pv.z } : null);
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
   const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(ctx, p, q, c, al); };
-  const drawn = []; // (two passes: every stem first, then the stars, so a star is never under another's stem)
-  for (const s of gal.far || M ? [] : gal.stars) { // (the Milky Way's are in its picture, drawn above)
-    s.at = null; s.foot = null;
-    if (s.hidden) continue; // (hidden is hidden: the pick and the jump get no exemption; a stop of the plotted route is never marked hidden)
-    const q = proj(s.pos), inWin = (p) => p && p.x > -4 && p.x < MW + 4 && p.y > 14 && p.y < H, foot = proj([s.pos[0], s.pos[1], z0]);
-    if (inWin(foot)) s.foot = [foot.x, foot.y]; // (where its stem meets the grid: where the sight closes on it, the star itself on the screen or not)
-    if (!inWin(q)) continue;
-    s.at = [q.x, q.y];
-    // fainter the farther from the camera, so the near ones read
-    // (only the systems within the stem radius of the grid's center (the focus) have a stem and a footprint, fading out toward its edge)
-    const fade = stemFade(cam.dist, q.z) * stemRadiusFade(Math.hypot(s.pos[0] - cam.focus[0], s.pos[1] - cam.focus[1], s.pos[2] - z0), stemR), sc = s.pos[2] >= z0 ? STEM_UP : STEM_DOWN, stemmed = fade > 0.02;
-    if (stemmed) { stemLine(s.pos, [s.pos[0], s.pos[1], z0], sc, fade); if (foot) px(ctx, sc, foot.x, foot.y, Math.min(1, fade * 2.2)); }
-    drawn.push({ s, q, foot, fade, sc, stemmed });
-  }
-  for (const { s, q, foot, stemmed } of drawn) {
-    if (realV) {
-      const g = starLook(s, q.z);
-      if (s.mcolor) g.c = s.mcolor; // (a map mode's color for it)
-      for (const [dx, dy, k] of lookPixels(g)) px(ctx, g.c, q.x + dx, q.y + dy, k * g.a);
-      continue;
-    }
-    const big = s.inhabited ? 2 : 1, c = s.mcolor ? (s.reach ? s.mcolor : mix(s.mcolor, [40, 40, 50], 0.3)) : s.reach ? s.color : mix(s.color, [40, 40, 50], 0.6);
-    rect(ctx, c, Math.round(q.x - (big > 1 ? 1 : 0)), Math.round(q.y - (big > 1 ? 1 : 0)), big, big);
-    // an inhabited system: a ring of its faction's color turning round it
-    if (s.inhabited) {
-      const fc = FACTION_C[s.faction] || [200, 200, 200], rr = Math.max(0.2, cam.dist * 0.016);
-      let ft = null;
-      if (stemmed && foot) { const ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]); if (ex && ey) ft = { x: foot.x, y: foot.y, ex: [ex.x - foot.x, ex.y - foot.y], ey: [ey.x - foot.x, ey.y - foot.y] }; }
-      drawMarker(brush, gal.marker || 'foot', s, q, ft, fc, gal.t || 0, s.pos[0] % 7, 1);
-    }
-  }
   // each settled system's emblem, with the bubbles (sized with the zoom, up and left of its star: clear of the name at its right and the stem)
-  if (gal.bubbles !== false && !gal.far) drawSystemEmblems(ctx, bubbleStars(gal, M).filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
+  if (gal.bubbles !== false) drawSystemEmblems(ctx, bubbleStars(gal, M).filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
   // bookmarked systems: a ribbon over each (loaded or not, near or far)
   const marked = new Map(show.bookmarks === false ? [] : (gal.marks || []).map((m) => [m.sys, m]));
   for (const s of gal.stars) s.mark = marked.has(s.id);
@@ -550,7 +487,6 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const q = proj(m.pos);
     m.at = q && q.x > -4 && q.x < MW + 4 && q.y > 14 && q.y < H ? [q.x, q.y] : null;
     if (!m.at) continue;
-    if (gal.far) rect(ctx, BOOKMARK_C, Math.round(q.x), Math.round(q.y), 1, 1);
     ribbon(ctx, q.x - 1, q.y - 8, BOOKMARK_C, m.own ? 1 : 0.6);
   }
   // the active missions' destinations (a diamond of amber round the system) and where your ships are kept, docked or stored (a little ship of cyan under it)
@@ -600,7 +536,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the sight's own place: on the grid right under what the camera turns round (so, once the camera's on the picked
   // star, on that star's stem foot); it snaps to the star whose stem foot is within MAP_PICK_R of it on the screen, the
   // one A picks, never to a star by its dot up (or down) off the grid
-  const T0 = M ? M.view.target : cam.focus, sightC = [T0[0], T0[1], z0], scq = proj(sightC);
+  const T0 = M.view.target, sightC = [T0[0], T0[1], z0], scq = proj(sightC);
   gal.center = scq ? [scq.x, scq.y] : [cx, cy]; // (where A picks)
   const over = pickAt(gal.stars, gal.center[0], gal.center[1], MAP_PICK_R);
   gal.over = over;
@@ -621,16 +557,16 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
   // (nearest the middle of the view first, where the camera's looking; an inhabited one a little ahead of the rest)
   const mid = (s) => Math.hypot(s.at[0] - cx, s.at[1] - cy) - (s.inhabited ? 20 : 0);
-  // (the Milky Way's: a star's name where the spec writes them, by how far in that it is; the landmarks' zoomed out)
-  const lmA = M ? landmarkAlpha(cam.dist) : 0, landmark = (s) => s.id === 'real:sol' || s.id === 'real:sagittarius-a';
+  // (a star's name where the spec writes them, by how far in that it is; the landmarks' zoomed out)
+  const lmA = landmarkAlpha(cam.dist), landmark = (s) => s.id === 'real:sol' || s.id === 'real:sagittarius-a';
   // (the realistic view names the stars as the standard one does; NAMES off keeps only the pick's, the jump's, the route's stops' and the bookmarks')
   const onRoute = new Set(realV && gal.route ? gal.route.stops.map((x) => x.id) : []);
   const realStar = (s) => !!(s.raw && s.raw.real);
-  const nameA = (s) => nameAlpha({ sel: s === sel, jump: s === J, mark: s.mark || s.flag, onRoute: onRoute.has(s.id), landmark: landmark(s), real: realStar(s), labelA: s.labelA, vis: s.vis }, { names: gal.names !== false, mw: !!M, lmA, realistic: realV });
+  const nameA = (s) => nameAlpha({ sel: s === sel, jump: s === J, mark: s.mark || s.flag, onRoute: onRoute.has(s.id), landmark: landmark(s), real: realStar(s), labelA: s.labelA, vis: s.vis }, { names: gal.names !== false, mw: true, lmA, realistic: realV });
   // (zoomed out on the Milky Way, the landmarks first: Sol, Sagittarius A*, the settled regions and the arms, and the
   // pick's name (in the side panel too) only where it's clear of them)
-  const lmFirst = M && lmA > 0.5;
-  const named = gal.stars.filter((s) => s.at && s.name && s.id !== gal.here.id && !s.hidden && nameA(s) > 0.03 && (!M || s.at[1] > 24 || s === sel || s === J))
+  const lmFirst = lmA > 0.5;
+  const named = gal.stars.filter((s) => s.at && s.name && s.id !== gal.here.id && !s.hidden && nameA(s) > 0.03 && (s.at[1] > 24 || s === sel || s === J))
     .sort((a, b) => (lmFirst ? landmark(b) - landmark(a) : 0) || (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || mid(a) - mid(b));
   if (lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
   let shown = 0;
@@ -656,9 +592,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     if ((isSel || isJump) && hereBox && b[0] < hereBox[0] + hereBox[2] && b[0] + b[2] > hereBox[0] && b[1] < hereBox[1] + hereBox[3] && b[1] + b[3] > hereBox[1]) b[1] = hereBox[1] + hereBox[3] + 1;
     if ((lmFirst || (!isSel && !isJump)) && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
-    textStar(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : M && landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
+    textStar(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
   }
-  if (M && !lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
+  if (!lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
   // the constellations' names, at the middle of each figure, where there's room (zoomed out enough to see a figure whole)
   if (figures.length && cam.dist > 60) for (const c of figures) {
     const mid3 = [0, 1, 2].map((i) => c.stars.reduce((a, st) => a + st.pos[i], 0) / c.stars.length), q = proj(mid3), label = c.name.toUpperCase();
@@ -683,7 +619,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // brackets round the foot, on the grid, foreshortened with it (never up or down at the star's height); while it's
   // round the picked star's foot, its brackets are the selector, the star above (or below) it lit on its stem
   // (the pick gets its one stem to the grid wherever it is; the star under the sight only brightens one that has a stem, within the radius)
-  for (const s of new Set([sel, over])) if (s && s.foot && (s === sel || stemReach(s.pos, M ? M.view.center : cam.focus, z0, stemR) > 0.05)) stemLine(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [110, 230, 160] : [230, 130, 100], s === sel ? 0.55 : 0.35);
+  for (const s of new Set([sel, over])) if (s && s.foot && (s === sel || stemReach(s.pos, M.view.center, z0, stemR) > 0.05)) stemLine(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [110, 230, 160] : [230, 130, 100], s === sel ? 0.55 : 0.35);
   const { P: sP, k: sK } = sightStep(cam, over, sightC, z0, typeof performance !== 'undefined' ? performance.now() : Date.now());
   const sq = proj(sP), sd = sq ? sq.z : cam.dist, sR = (5 * sd) / FOC, sS = (8 * sd) / FOC; // (about 5 and 8 units across at its own depth)
   flatSight(ctx, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
@@ -703,17 +639,15 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   ctx.restore();
   text(ctx, `GALAXY MAP · ${realV ? 'REALISTIC · ' : ''}${gal.modeLabel ? `${gal.modeLabel.toUpperCase()} · ` : ''}${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
-  if (M) text(ctx, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
-  else text(ctx, `${Math.round(cam.dist)} LY OUT · GRID ${g} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
+  text(ctx, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
     const R = gal.route, left = R.left ?? R.jumps, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${left < R.jumps ? `${left}/${R.jumps} JUMPS LEFT` : `${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}`}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
     text(ctx, cut(l, 52), 4, 19, AMBER);
     text(ctx, `${gal.clearKey || 'X'} CLEARS IT`, 4, 26, DIM);
   }
-  if (gal.far) text(ctx, 'THE SETTLED REGIONS · ZOOM IN FOR STARS', 4, gal.route ? 33 : 19, DIM);
   panel(ctx, 214 + SX, 14, 102, H - 30, 0.85);
   if (gal.search) drawSearch(ctx, gal.search, SX, H);
-  else if (gal.fp) drawFilters(ctx, gal.fp, gal.far ? null : gal.shown, SX, H);
+  else if (gal.fp) drawFilters(ctx, gal.fp, gal.shown, SX, H);
   else if (gal.bm) drawBookmarks(ctx, gal.bm, SX, H);
   else if (gal.rs) drawRouteSettings(ctx, gal.rs, SX, H);
   else if (sel && sel.lines) {

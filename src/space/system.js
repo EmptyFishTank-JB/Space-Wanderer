@@ -6,7 +6,6 @@
 import { rand, range, int, chance } from '../sim/rng.js';
 import { hrng, starById, systemName, starVariant } from './galaxy.js';
 import { applyAuthored } from './authored.js';
-import { isMw1 } from './world.js';
 import { solSystem } from './sol.js';
 
 export const LS_PER_AU = 499;
@@ -27,10 +26,10 @@ export function exemptFromVariants(seed, id) {
 }
 
 /**
- * Whether a star's system is made by hand whole rather than generated: Sol, in the Milky Way, when the Solar System's
+ * Whether a star's system is made by hand whole rather than generated: Sol, when the Solar System's
  * data is loaded (space.sol, data/sol.json); without it, Sol is generated as any star is.
  */
-export const authoredSystemAt = (seed, id, space) => isMw1(seed) && id === 'real:sol' && !!(space && space.sol);
+export const authoredSystemAt = (seed, id, space) => id === 'real:sol' && !!(space && space.sol);
 
 export function getSystem(seed, id, space) {
   const key = `${seed}|${id}`;

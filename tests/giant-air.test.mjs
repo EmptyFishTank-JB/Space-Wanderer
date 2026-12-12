@@ -15,7 +15,8 @@ import { buffetOf } from '../src/flight/craft.js';
 const s0 = fresh('clouds-a'), seed = s0.space.galaxySeed, at = mavisAt(seed, data.space);
 const scene = systemScene(seed, at.systemId, data.space, 0), b = scene.byId[at.bodyId];
 const W = weatherOf(b), g = b.g || 24, B = cloudBands(W, g);
-const sun = v3.norm(v3.mul(b.c, -1)), up0 = v3.norm(v3.add(sun, [0, 0, 0.2])), east0 = v3.norm(v3.cross(up0, [0, 0, 1]));
+// (the camera's place, 0.2 up from the star's side in the old galaxy's Mavis 1102; 0.2 down in the Milky Way's: there the deck is as thick as the tests were written for)
+const sun = v3.norm(v3.mul(b.c, -1)), up0 = v3.norm(v3.add(sun, [0, 0, -0.2])), east0 = v3.norm(v3.cross(up0, [0, 0, 1]));
 /** A camera alt km over the 1-bar level on the sunward side, looking east and `look` up (or down). */
 function camAt(alt, look = 0) {
   const f = v3.norm(v3.add(east0, v3.mul(up0, look))), r = v3.norm(v3.cross(f, up0)), u = v3.cross(r, f);

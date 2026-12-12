@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { MW1, MW1_SEED, isMw1, worldOf, chosenWorld, chooseWorld, worldStore } from '../src/space/world.js';
+import { MW1, MW1_SEED, worldStore } from '../src/space/world.js';
 import { starById, neighbors, systemName, starVariant, dist3 } from '../src/space/galaxy.js';
 import { inhabited, mw1Start, stationIn, MW1_REGIONS } from '../src/space/ports.js';
 import { mavisAt } from '../src/space/authored.js';
@@ -11,11 +11,10 @@ import { validSave } from '../src/flight/savegame.js';
 
 const S = MW1_SEED, sp = data.space;
 
-test('the Milky Way is told apart by its seed; the old galaxy is untouched', () => {
-  assert.ok(isMw1(S) && worldOf(S) === MW1);
-  const s = fresh('mw1-legacy');
-  assert.ok(!isMw1(s.space.galaxySeed));
-  assert.ok(/^-?\d+\.-?\d+\.-?\d+\.\d+$/.test(s.space.systemId), 'a legacy id, as it was');
+test('the Milky Way is the one galaxy: a fresh voyage begins in it, on a generated star', () => {
+  const s = fresh('mw1-only');
+  assert.equal(s.space.galaxySeed, S);
+  assert.ok(/^mw1:-?\d+\.-?\d+\.-?\d+\.\d+$/.test(s.space.systemId), 'a Milky Way id');
   assert.equal(starById(s.space.galaxySeed, s.space.systemId, sp).id, s.space.systemId);
 });
 
@@ -56,25 +55,24 @@ test('settled space is finite: Sol is home, the regions are few, the far disk is
   assert.equal(far.filter((s) => inhabited(S, s)).length, 0, 'nobody 12,000 ly toward the core');
 });
 
-test('a saved flight says which galaxy it is in, and one that disagrees is refused', () => {
+test('a saved flight says which galaxy it is in, and one from the old galaxy is refused (the career moves instead)', () => {
   const ok = { v: 1, seed: S, world: MW1, systemId: 'real:sol', mt0: 0, t: 0, ship: { fr: { kind: 'star' }, p: [0, 0, 0], v: [0, 0, 0], f: [1, 0, 0], u: [0, 0, 1] } };
   assert.ok(validSave(ok));
-  assert.ok(!validSave({ ...ok, world: undefined }), 'a Milky Way seed with no world is not the old galaxy\'s');
-  assert.ok(validSave({ ...ok, seed: 12345, world: undefined }), 'an old save, as it was');
+  assert.ok(!validSave({ ...ok, world: undefined }), 'a Milky Way seed with no world is not a Milky Way save');
+  assert.ok(!validSave({ ...ok, seed: 12345, world: undefined }), 'an old save: no longer flown');
   assert.ok(!validSave({ ...ok, seed: 12345 }));
+  assert.ok(!validSave({ ...ok, world: 'legacy' }));
 });
 
-test('each galaxy\'s career keeps its own keys; a new player starts in the Milky Way, an old career carries on', () => {
+test('the career keeps its keys under the Milky Way\'s prefix, the settings alone left where they are', () => {
   const mem = () => { const m = new Map(); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
-  const a = mem();
-  assert.equal(chosenWorld(a), MW1);
   const b = mem(); b.setItem('terrarium.pilot', '{}');
-  assert.equal(chosenWorld(b), 'legacy');
-  chooseWorld(MW1, b);
-  assert.equal(chosenWorld(b), MW1);
-  const w = worldStore(b, MW1);
+  const w = worldStore(b);
+  assert.equal(w.getItem('terrarium.pilot'), null, 'the old keys are not the career\'s');
   w.setItem('terrarium.pilot', '{"v":1}');
-  assert.equal(b.getItem('terrarium.pilot'), '{}', 'the old career untouched');
+  assert.equal(b.getItem('terrarium.pilot'), '{}', 'untouched');
   assert.equal(b.getItem('terrarium.mw1.pilot'), '{"v":1}');
-  assert.equal(worldStore(b, 'legacy'), b);
+  w.setItem('space-wanderer.uiSize', '0.7');
+  assert.equal(b.getItem('space-wanderer.uiSize'), '0.7', 'a key outside the career\'s prefix is as it is');
+  assert.equal(MW1, 'milky-way-v1');
 });

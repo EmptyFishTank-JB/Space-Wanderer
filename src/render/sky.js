@@ -16,7 +16,6 @@
 // from wherever you are, at any distance, so from Sol the bright stars are
 // where they are in Earth's sky.
 import { neighbors, nebulaeNear, starVariant } from '../space/galaxy.js';
-import { isMw1 } from '../space/world.js';
 import { MW, CATALOG, densityAt } from '../space/milkyway.js';
 import { bandMap, bandPoints, bandLight, applyFrame } from './skyband.js';
 import { hex, hash, strHash } from './gfx.js';
@@ -44,34 +43,7 @@ export function skyFor(seed, sys, space) {
   const key = `${seed}|${sys.id}`;
   const hit = cache.get(key);
   if (hit) return hit;
-  if (isMw1(seed)) return keep(key, milkyWaySky(seed, sys, space));
-  const stars = [];
-  for (const c of neighbors(seed, sys.pos, STAR_RANGE_LY, space)) {
-    const def = space.starClasses[c.cls];
-    const v = starVariant(seed, c.id, c.cls, space);
-    const vd = v && space.variants[v];
-    const lum = typicalLum(vd && vd.lum ? vd : def) * (0.5 + hash(strHash(c.id), 7));
-    if (!(lum > 0)) continue;
-    const m = 4.83 - 2.5 * Math.log10(lum) + 5 * Math.log10(Math.max(c.dist, 0.3) / 32.6);
-    if (m > MAG_LIMIT) continue;
-    const { az, el } = dirTo(sys.pos, c.pos);
-    stars.push({ az, el, m, c: hex((vd && vd.color) || def.color), id: c.id, pulsar: v === 'PSR' });
-  }
-  stars.sort((a, b) => b.m - a.m); // faint first, bright on top
-  const nebulae = [];
-  for (const n of nebulaeNear(seed, sys.pos, NEBULA_RANGE_LY, space)) {
-    const { az, el, r } = dirTo(sys.pos, n.pos);
-    const inside = r < n.radius;
-    if (!inside && n.radius / r < (n.kind === 'planetary' ? 0.002 : 0.015)) continue; // too small to see from here
-    const ang = inside ? Math.PI : Math.asin(Math.min(1, n.radius / r));
-    // farther nebulae are fainter; inside one, the glow is all around
-    const bright = inside ? 1 : Math.min(1, 0.25 + (2.5 * n.radius) / Math.max(r, 1));
-    nebulae.push({ id: n.id, kind: n.kind, az, el, ang, inside, depth: inside ? 1 - r / n.radius : 0, bright, color: n.color, shape: n.shape, dist: r });
-  }
-  nebulae.sort((a, b) => b.dist - a.dist);
-  const asterisms = findAsterisms(stars);
-  const coreAz = space.galaxy.missionHeading ? Math.atan2(space.galaxy.missionHeading[1], space.galaxy.missionHeading[0]) : 0;
-  return keep(key, { stars, nebulae, coreAz, asterisms });
+  return keep(key, milkyWaySky(seed, sys, space));
 }
 function keep(key, sky) {
   if (cache.size > 24) cache.delete(cache.keys().next().value);

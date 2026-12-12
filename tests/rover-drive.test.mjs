@@ -15,7 +15,7 @@ const I = { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 };
 function ground() {
   const s = fresh('rover-drive-tests'), seed = s.space.galaxySeed;
   for (const c of [{ id: s.space.systemId }, ...neighbors(seed, s.space.pos, 250, data.space)]) {
-    const e = getSystem(seed, c.id, data.space).bodies.find((b) => b.landable && b.gravity > 0.15);
+    const e = getSystem(seed, c.id, data.space).bodies.find((b) => b.landable && b.gravity > 0.4); // (0.15 before the Milky Way's start: a world this heavy brings the rover down before the jets are full again)
     if (!e) continue;
     const sc = systemScene(seed, c.id, data.space, 3e6), b = sc.byId[e.id];
     if (!b) continue;

@@ -11,7 +11,8 @@ import { weatherOf, cloudBands } from '../src/flight/atmosphere.js';
 
 const s0 = fresh('clouds-a'), seed = s0.space.galaxySeed, at = mavisAt(seed, data.space);
 const scene = systemScene(seed, at.systemId, data.space, 0), b = scene.byId[at.bodyId], B = cloudBands(weatherOf(b), b.g || 24);
-const sun = v3.norm(v3.mul(b.c, -1)), up0 = v3.norm(v3.add(sun, [0, 0, 0.2])), east0 = v3.norm(v3.cross(up0, [0, 0, 1]));
+// (the camera's place, 0.2 up from the star's side in the old galaxy's Mavis 1102; 0.2 down in the Milky Way's: there the deck is as thick as the tests were written for)
+const sun = v3.norm(v3.mul(b.c, -1)), up0 = v3.norm(v3.add(sun, [0, 0, -0.2])), east0 = v3.norm(v3.cross(up0, [0, 0, 1]));
 function camAt(alt, look = 0) { const f = v3.norm(v3.add(east0, v3.mul(up0, look))), r = v3.norm(v3.cross(f, up0)), u = v3.cross(r, f); return { p: v3.add(b.c, v3.mul(up0, b.R + alt)), f, r, u }; }
 const rgb = (p) => [p & 255, (p >>> 8) & 255, (p >>> 16) & 255];
 

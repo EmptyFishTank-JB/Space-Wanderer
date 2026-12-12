@@ -4,19 +4,21 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { neighbors, starVariant, starsInCell, nebulaeNear } from '../src/space/galaxy.js';
+import { neighbors, starVariant, nebulaeNear } from '../src/space/galaxy.js';
+import { starsInCube } from '../src/space/milkyway.js';
+import { MW1_SEED } from '../src/space/world.js';
 import { getSystem, exemptFromVariants } from '../src/space/system.js';
 import { serialize, deserialize } from '../src/persist/snapshot.js';
 import { skyFor } from '../src/render/sky.js';
 
 const space = data.space;
-const SEED = 777;
+const SEED = MW1_SEED; // (the one galaxy; these were 777, an old galaxy's seed, and its 10 ly cells)
 
 test('variants come from the base classes they replace, at roughly the configured rates', () => {
   const counts = {};
   const base = {};
-  for (let x = -12; x <= 12; x++) for (let y = -12; y <= 12; y++) for (let z = -3; z <= 3; z++) {
-    for (const s of starsInCell(SEED, x, y, z, space)) {
+  for (let x = -6; x <= 6; x++) for (let y = -6; y <= 6; y++) for (let z = -2; z <= 2; z++) { // (20 ly cubes: the same 240 ly across)
+    for (const s of starsInCube(SEED, x, y, z, space)) {
       base[s.cls] = (base[s.cls] || 0) + 1;
       const v = starVariant(SEED, s.id, s.cls, space);
       if (v) { counts[v] = (counts[v] || 0) + 1; assert.equal(space.variants[v].from, s.cls); }
@@ -47,7 +49,7 @@ test('some systems have a companion star; generation is deterministic', () => {
 });
 
 test('a voyage saved before variants keeps the star it is sitting at', () => {
-  const s = fresh('legacy-sky');
+  const s = fresh('pre-variants-sky');
   delete s.space.variantExempt;
   const text = serialize(s).replace(/"version":\d+/, '"version":4');
   const back = deserialize(text, data);

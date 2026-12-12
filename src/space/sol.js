@@ -174,7 +174,7 @@ function ringFrom(R, rs) {
 
 const built = new WeakMap();
 /**
- * Sol's system record from the star's entry (galaxy-mw1.js) and the space data (space.sol, data/sol.json). Built once
+ * Sol's system record from the star's entry (milkyway.js) and the space data (space.sol, data/sol.json). Built once
  * for the data. The record: { id, name, pos, authored: 'sol', frame, epochMt, startMt, star, bodies, byId, ports }.
  */
 export function solSystem(entry, space) {

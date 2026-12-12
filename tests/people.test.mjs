@@ -64,5 +64,5 @@ test('passengers live their days aboard: cabins at night, the lounge at meals, t
   assert.ok(asleepInCabin && eatingInLounge);
   assert.ok(evs.some((e) => e.type === 'conversation' && e.place === 'ship'), 'the traveler never talked with them');
   disembark(s, m.id);
-  assert.equal(s.space.passengers.length, 0);
+  assert.ok(!s.space.passengers.some((p) => p.missionId === m.id), 'these two gone'); // (not none at all: the voyage may have taken on others in two days)
 });

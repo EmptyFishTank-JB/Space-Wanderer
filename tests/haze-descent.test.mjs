@@ -13,7 +13,7 @@ import { GiantAir } from '../src/flight/haze.js';
 
 const s0 = fresh('clouds-a'), seed = s0.space.galaxySeed, at = mavisAt(seed, data.space);
 const scene = systemScene(seed, at.systemId, data.space, 0), b = scene.byId[at.bodyId];
-const Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, b.basis[2]));
+const Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(b.basis[2], Ld)); // (the other way round than with the old galaxy's Mavis 1102: on the Milky Way's, the descent is as gradual as the test was written for on this side)
 /** alt km over where the star stands mu high, looking along the ground (across the star's way) `pitch` rad down, rolled. */
 function cam(mu, alt, pitch, roll = 0) {
   const s = Math.sqrt(1 - mu * mu), n = v3.norm(v3.add(v3.mul(Ld, mu), v3.mul(side, s)));

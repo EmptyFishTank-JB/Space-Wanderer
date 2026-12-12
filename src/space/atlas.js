@@ -7,7 +7,7 @@
 // is stored. Pure: no DOM.
 import { hrng, starById, neighbors } from './galaxy.js';
 import { rand } from '../sim/rng.js';
-import { inhabited, stationIn, baseIn, factionName, settledNear } from './ports.js';
+import { inhabited, stationIn, baseIn, factionName } from './ports.js';
 import { getSystem } from './system.js';
 
 const pick = (st, list) => list[Math.floor(rand(st) * list.length) % list.length];
@@ -152,11 +152,6 @@ export function systemProfile(seed, starId, space) {
   prof.minor = [prof.minor[0], ...prof.minor.slice(1).sort((a, b) => b.influence - a.influence)];
   prof.faction = prof.minor[0].name;
   return prof;
-}
-
-/** The factions' settled bubbles within `range` ly of a point: [{ pos, radius, faction, name }]. */
-export function regionsNear(seed, pos, range) {
-  return settledNear(seed, pos, range).map((c) => ({ ...c, name: factionName(c.faction) }));
 }
 
 /** A population for people to read: 3,400 / 2.1 MILLION / 4.6 BILLION. */

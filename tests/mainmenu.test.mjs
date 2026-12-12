@@ -129,16 +129,13 @@ test('the mouse: an item under it is the pick, a click chooses it; the boxes fit
   assert.equal(menuClick(m, 2), null); assert.equal(m.page, 'options');
 });
 
-test('a new career clears that galaxy\'s career alone: the record and the flight, not the settings nor the other galaxy', () => {
+test('a new career clears the career alone: the record and the flight, not the settings', () => {
   assert.deepEqual(CAREER_KEYS, ['terrarium.pilot', 'terrarium.flight']);
   const s = store({ 'terrarium.pilot': '{"v":1}', 'terrarium.flight': '{}', 'terrarium.controls': '{"x":1}', 'terrarium.world': MW1, 'terrarium.mw1.pilot': '{"v":1,"credits":9}', 'terrarium.mw1.flight': '{}', 'space-wanderer.uiSize': '0.7' });
-  clearCareer(worldStore(s, MW1));
+  clearCareer(worldStore(s));
   assert.equal(s.getItem('terrarium.mw1.pilot'), null);
   assert.equal(s.getItem('terrarium.mw1.flight'), null);
-  for (const k of ['terrarium.pilot', 'terrarium.flight', 'terrarium.controls', 'terrarium.world', 'space-wanderer.uiSize']) assert.notEqual(s.getItem(k), null, `${k} kept`);
-  clearCareer(worldStore(s, 'legacy'));
-  assert.equal(s.getItem('terrarium.pilot'), null);
-  assert.equal(s.getItem('terrarium.flight'), null);
+  for (const k of ['terrarium.pilot', 'terrarium.flight', 'terrarium.controls', 'terrarium.world', 'space-wanderer.uiSize']) assert.notEqual(s.getItem(k), null, `${k} kept`); // (the unprefixed career keys are inert leftovers; the Milky Way's are under terrarium.mw1.)
   assert.equal(s.getItem('terrarium.controls'), '{"x":1}');
 });
 

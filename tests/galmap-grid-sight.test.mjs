@@ -7,9 +7,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { sightStep, flatSight, drawGalaxy, MAP_PICK_R } from '../src/flight/panels.js';
 import { drawMwStars } from '../src/flight/galmw.js';
-import { GLINT, starGlint, starLook, glintPixels, galViewOf, GAL_VIEWS, pickAt } from '../src/flight/galview.js';
+import { GLINT, starGlint, starLook, glintPixels, galViewOf, GAL_VIEWS, pickAt, mapView, microTier } from '../src/flight/galview.js';
 import { newProfile, saveProfile, loadProfile } from '../src/flight/career.js';
 
+// (the map's picture is drawn through a canvas the browser has: a stand-in that keeps what's put into it)
+globalThis.OffscreenCanvas ??= class { constructor(w, h) { this.width = w; this.height = h; } getContext() { return { createImageData: (w, h) => ({ data: new Uint8ClampedArray(w * h * 4) }), putImageData() {} }; } };
 const near = (a, b, e = 1e-6) => Math.abs(a - b) <= e;
 /** A canvas that draws nothing and keeps every filled rectangle: { x, y, w, h, style }. */
 function fakeCtx() {
@@ -59,13 +61,15 @@ test("the sight and the controller pick by the stem's foot; the mouse by the sta
   assert.equal(pickAt([high], 100, 100, MAP_PICK_R), null, 'nothing but feet for the sight');
 });
 
-/** An old-galaxy map frame: a star above the grid and one below, both settled, the camera over the picked one's foot. */
+/** A map frame: a star above the grid and one below, both settled, the camera over the picked one's foot. (It was the old galaxy's map's; the Milky Way's is the only one now: `mw` is its view.) */
 function oldMap(realistic, focusOn) {
   const mk = (id, pos, cls) => ({ id, pos, cls, color: [255, 181, 108], d: 5, fuel: 0.1, reach: true, inhabited: true, faction: 'meridian', station: true, scoop: true, name: id.toUpperCase(), lines: null, raw: {} });
   const stars = [mk('up', [2, 1, 4], 'M'), mk('down', [-3, -2, -5], 'B')];
   const gal = { here: { name: 'Home', pos: [0, 0, 0] }, stars, range: 8, fuelRange: 6, far: false, regions: null, haze: null, filter: '', shown: 2, route: null, lanes: null, preview: null, t: 1, marks: [], realistic };
   const pick = stars.findIndex((s) => s.id === focusOn);
   const ui = { cam: { focus: [stars[pick].pos[0], stars[pick].pos[1], 0], yaw: 0.45, pitch: 0.55, dist: 14 }, sel: pick };
+  gal.mw = { view: mapView(ui.cam, { w: 426, h: 240 }), tier: microTier(ui.cam.dist), planeZ: mapView(ui.cam, { w: 426, h: 240 }).planeZ, macro: 0, stems: 1, stemR: gal.stemR, marker: 'foot', laneA: 0, marks: [], loading: false };
+  for (const s of stars) s.vis = 1;
   return { gal, ui };
 }
 test('drawn: the sight snaps to the foot under the camera, in the grid, for a star above it and one below', () => {
@@ -74,25 +78,9 @@ test('drawn: the sight snaps to the foot under the camera, in the grid, for a st
     for (let i = 0; i < 40; i++) { if (i) ui.cam.sightT -= 50; drawGalaxy(fakeCtx(), gal, ui, null, null, { w: 426, h: 240 }); }
     const s = gal.stars[ui.sel];
     assert.equal(gal.over, s, `the sight on ${id}'s foot`);
-    assert.ok(near(ui.cam.sightP[2], 0) && near(ui.cam.sightP[0], s.pos[0], 1e-3) && near(ui.cam.sightP[1], s.pos[1], 1e-3), JSON.stringify(ui.cam.sightP));
+    assert.ok(near(ui.cam.sightP[2], gal.mw.planeZ) && near(ui.cam.sightP[0], s.pos[0], 1e-3) && near(ui.cam.sightP[1], s.pos[1], 1e-3), JSON.stringify(ui.cam.sightP));
     assert.ok(s.at && s.foot && Math.abs(s.at[1] - s.foot[1]) > 3, 'the star itself off the grid, on its stem');
   }
-});
-
-test("the realistic view: no rings turning round the settled stars, each star in its own light's color", () => {
-  const look = (realistic) => {
-    const ctx = fakeCtx(), { gal, ui } = oldMap(realistic, 'up');
-    gal.marker = 'dots'; // (the default mark is the colored footprint now; this test is of the turning dots)
-    drawGalaxy(ctx, gal, ui, null, null, { w: 426, h: 240 });
-    const s = gal.stars[0], r = (f) => Math.hypot(f.x - s.at[0], (f.y - s.at[1]) / 0.8);
-    const ring = ctx.fills.filter((f) => f.w === 1 && f.h === 1 && r(f) > 1.8 && r(f) < 4.6 && (rgbOf(f.style) || []).join() === '120,200,255');
-    const mid = ctx.fills.filter((f) => f.x === Math.round(s.at[0]) && f.y === Math.round(s.at[1])).map((f) => (rgbOf(f.style) || []).join());
-    return { ring: ring.length, mid };
-  };
-  const std = look(false), real = look(true);
-  assert.ok(std.ring >= 3, `the standard view's ring (${std.ring})`);
-  assert.equal(real.ring, 0, 'no ring in the realistic view');
-  assert.ok(real.mid.includes(GLINT.M.c.join()), `the red dwarf red: ${JSON.stringify(real.mid)}`);
 });
 
 test("the realistic view in the Milky Way's picture: glints by class, a flare by brightness, no rings", () => {
