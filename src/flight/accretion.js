@@ -26,7 +26,19 @@ export const B_CRIT = (3 * Math.sqrt(3)) / 2; // (the shadow's impact parameter,
  * scene 17 is 'gap').
  */
 export const DISK_STYLE = 'soft';
-export const STYLES = ['soft', 'gap'];
+/**
+ * 'observed': a quiet hole as the Event Horizon Telescope sees Sagittarius A*: a dim, hot, thick, radiatively inefficient flow
+ * (no thin bright disk) seen at a low inclination, so the picture is a ring: the shadow, a thin photon ring, a brighter
+ * crescent on the side turning toward us, and now and then a hot spot circling near the innermost stable orbit (the flares
+ * GRAVITY saw, every 30 to 70 minutes of orbit: sped up here). No jet.
+ * 'feeding': a hole fed by a companion star: a huge thick turbulent disk, white-hot inside to orange outside, streaks along
+ * the orbit, a strong Doppler asymmetry, plasma flares erupting off its surface and (JETS) two narrow jets along its spin axis.
+ * In flight a quiet real hole ('real:...' in the catalog, Sagittarius A*) is 'observed' and one with a companion 'feeding'
+ * (styleFor); a stage's own diskStyle or activity overrides.
+ */
+export const STYLES = ['soft', 'gap', 'observed', 'feeding'];
+/** Whether a feeding hole has its two jets (st.jets = false turns one hole's off). */
+export const JETS = true;
 /** The quiet hole's activity (Sagittarius A*): a dim thick ring, as the Event Horizon Telescope shows it. */
 export const QUIET = 0.06;
 
@@ -123,8 +135,20 @@ export function holeGas(st, scene) {
   if (!(a > 0)) return null;
   const h = strHash(`${seed}:${id}:disk`), tilt = 0.15 + hash(h, 1, 5) * 1.0, az = hash(h, 2, 5) * Math.PI * 2;
   const n = st.diskN ? norm(st.diskN) : [Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)];
-  const style = STYLES.includes(st.diskStyle) ? st.diskStyle : DISK_STYLE;
-  return { activity: a, n, spin: st.diskSpin || (hash(h, 3, 5) < 0.5 ? 1 : -1), seed: h, style };
+  const style = styleFor(st, scene);
+  return { activity: a, n, spin: st.diskSpin || (hash(h, 3, 5) < 0.5 ? 1 : -1), seed: h, style, jets: style === 'feeding' && JETS && st.jets !== false };
+}
+/**
+ * The style a hole's gas has: the stage's own (st.diskStyle), else the old default (DISK_STYLE) where the stage set its own
+ * activity, else by what the hole is: a quiet real hole (Sagittarius A*, a catalog id 'real:...') 'observed', one with a
+ * companion star to feed it 'feeding'.
+ */
+export function styleFor(st, scene) {
+  if (st && STYLES.includes(st.diskStyle)) return st.diskStyle;
+  if (!st || st.activity != null) return DISK_STYLE;
+  const id = (scene && scene.sys && scene.sys.id) || '';
+  if (/^real:/.test(id)) return 'observed';
+  return st.b && st.b.companion ? 'feeding' : DISK_STYLE;
 }
 
 // ───────── the gas ─────────
@@ -191,6 +215,16 @@ export function gasParams(a, style = 'soft') {
     outer: 0.55, // (where the outer fade starts, as a fraction of rOut)
     rIn: RS_ISCO, // (the gas's inner edge, rs: the innermost stable orbit)
     gapC: 0.12, // (how much gas the gaps between clumps still hold)
+    hr: 0, // (the slab's half height as a fraction of the radius, where the style sets one: else kh's flare)
+    beam: 3.2, // (the exponent of the Doppler beaming on the brightness)
+    cell: 1, // (the grid the renderer traces the gas on: a cell this many pixels across, at least)
+    cells: 0, // (and at most this many cells, times the renderer's gasScale (1 in flight, 4 in the menu): where the gas is dear, a coarser grid the farther it is from the eye)
+    pw: 2.1, // (how fast the gas's light falls with radius, r^-pw)
+    xs: 2.4, xo: 0.7, // (the streaks' contrast: x = max(0, pattern xs - xo))
+    p2: 0, // (how much of a second, finer-grained copy of the pattern is mixed in: filaments)
+    pmix: 1, // (how much of the streaks' contrast shows: 1 all of it, less a smoother flow)
+    flares: false, // (plasma flares erupt off the surface: the march looks higher above the plane)
+    spot: false, // (a hot spot circles near the innermost stable orbit now and then)
   };
   if (style === 'gap') {
     // The hole's own look kept (the haze, the warm color, the streaks), the inner edge moved out: a truncated disk (the
@@ -199,25 +233,113 @@ export function gasParams(a, style = 'soft') {
     // innermost stable orbit, as a hot flow's disk may be truncated; the edge fades in softly so it stays hazy, not cut.
     P.rIn = 9; P.edge = 3.2; P.kh *= 0.8; P.gain *= 3.0; P.rOut += 3;
   }
+  if (style === 'observed') {
+    // A hot, thick, dim flow (H/R ~ 0.4) from just inside the innermost stable orbit out to a few rs, translucent so the
+    // crescent shows through, a smooth turbulence, orange-red and faint, the photon ring thin. Seen at low inclination (makeView).
+    Object.assign(P, { rIn: 2.3, edge: 1.1, rOut: 7.5, outer: 0.32, hr: 0.36, kappa: 0.2, gain: 0.5, T0: 4300, ring: 0.3, ringW: 0.03, expo: 2.3, gapC: 0.5, pmix: 0.35, spot: true, beam: 3.8 });
+  } else if (style === 'feeding') {
+    // A huge thick turbulent disk: white-hot at the innermost stable orbit (T ~ r^-3/4: orange by 10 rs, red-orange by 20), streaky,
+    // strongly beamed, with flares.
+    Object.assign(P, { rIn: RS_ISCO, edge: 0.5, rOut: 19 + 6 * a, outer: 0.22, kh: 1.6, kappa: 0.55 + 0.6 * a, gain: 2.2 + 1.1 * a, T0: 6300 + 1700 * a, ring: 0.9, ringW: 0.04, expo: 1.45, gapC: 0.04, beam: 3.7, flares: true, cells: 12000, p2: 0.5, pw: 2.45, xs: 4.2, xo: 1.9 });
+  }
   return P;
 }
 export const halfHeight = (a, R, style = 'soft') => halfH(gasParams(a, style), R);
-const halfH = (P, R) => P.kh * R * (0.014 + 0.003 * R);
+const halfH = (P, R) => (P.hr ? P.hr * R : P.kh * R * (0.014 + 0.003 * R));
 /** How far on the picture the gas can reach from the hole's middle, in rs (b). */
 export const reachB = (a, style = 'soft') => gasParams(a, style).rOut * 1.1 + 1.5;
 
+
+// ───────── what happens in the gas: flares, a hot spot, the jets ─────────
+/** How long a plasma flare lasts, s, and how many may be up at once (per channel, one at a time). */
+export const FLARE_LIFE = 4.6, FLARE_CHANNELS = 3, FL = 12;
+/**
+ * The plasma flares of a feeding disk at t s: a fixed schedule from the seed (no randomness: the same hole at the same t has
+ * the same flares). Three channels, each putting up one flare every 6 to 9 s at a random moment of its cycle; one lives
+ * FLARE_LIFE s: it rises off the surface, grows, fades, and turns with the gas at its radius's Keplerian rate (SWIRL
+ * R^-1.5). {ang, R (rs), u (0..1 through its life), env (0..1 brightness), loop (an arch, else a plume), side (±1 of the plane)}.
+ */
+export function flaresAt(seed, t, P = null) {
+  const out = [], rIn = P ? Math.max(P.rIn, 5.5) : 5.5, rOut = P ? P.rOut : 20;
+  for (let ch = 0; ch < FLARE_CHANNELS; ch++) {
+    const C = 6 + 3 * hash(seed, ch, 311), i = Math.floor(t / C);
+    for (let k = i - 1; k <= i; k++) {
+      const start = (k + hash(seed + ch * 131, k, 312) * (1 - 0.15)) * C, a = t - start;
+      if (!(a >= 0 && a < FLARE_LIFE)) continue;
+      const u = a / FLARE_LIFE, R = rIn + (Math.max(rIn + 2, Math.min(rOut * 0.6, 10.5)) - rIn) * hash(seed + ch * 131, k, 313), ang = hash(seed + ch * 131, k, 314) * Math.PI * 2 + SWIRL * Math.pow(R, -1.5) * a;
+      const env = sstep(0, 0.1, u) * Math.pow(1 - u, 1.4);
+      out.push({ ang, R, u, env, loop: hash(seed + ch * 131, k, 315) < 0.5, side: hash(seed + ch * 131, k, 316) < 0.5 ? 1 : -1, ch, k });
+    }
+  }
+  return out;
+}
+/** The observed hole's hot spot at t s: a flare every 44 s that lasts 19 s (one orbit and a bit), orbiting near the innermost stable orbit, or null. */
+export const SPOT_CYCLE = 44, SPOT_LIFE = 19;
+export function hotSpotAt(seed, t) {
+  const k = Math.floor(t / SPOT_CYCLE), start = k * SPOT_CYCLE + 4 + 10 * hash(seed, k, 321), a = t - start;
+  if (!(a >= 0 && a < SPOT_LIFE)) return null;
+  const per = 15 + 6 * hash(seed, 7, 322), R = Math.pow((SWIRL * per) / (2 * Math.PI), 2 / 3), u = a / SPOT_LIFE;
+  return { ang: hash(seed, k, 323) * Math.PI * 2 + (2 * Math.PI * a) / per, R, u, env: Math.sin(Math.PI * u) ** 2, period: per };
+}
+/**
+ * The jets of a feeding hole: two narrow beams along the spin axis (±n), from the disk's inner edge out. Drawn on the picture
+ * (render.js jets), the far one before the lens and the near one after, so the lens bends what it should. jetAt(s (rs from
+ * the hole), t, side): its half width (rs), its brightness (0..1: bright and blue-white at the base, fading out, the
+ * approaching jet stronger) and the knots' modulation moving outward.
+ */
+export const JET_LEN = 60, JET_R0 = 1.8;
+export function jetAt(s, t, near = true) {
+  const x = Math.max(0, s - JET_R0), width = 0.09 + 0.006 * x + 0.002 * x * x / (1 + x / 30);
+  const fade = Math.pow(1 + x / 4, -1.15) * (1 - sstep(JET_LEN * 0.6, JET_LEN, s));
+  const knot = 0.5 + 0.5 * Math.cos(2 * Math.PI * (s / 9.5 - t / 3.2 + 0.31 * Math.sin(s / 17)));
+  return { width, fade: fade * (near ? 1 : 0.55), knot: 0.62 + 0.9 * Math.pow(knot, 3) * Math.min(1, x / 5) };
+}
+
+/**
+ * Where a point on a jet is seen: the point s rs from the hole, its direction ψ (rad) from the direction to the eye. The
+ * photon paths (the table) give the impact parameters b (in rs, from the hole's middle on the picture) of the rays that reach
+ * it: the direct image (turn angle ψ) on the point's own side, and the one that went round the other way (turn angle 2π − ψ),
+ * on the opposite side: [b1, b2], NaN where the shadow hides it. (In flat space b1 = s sin ψ.)
+ */
+export function jetImages(s, psi, T = bendTable()) {
+  const u0 = 1 / s, out = [NaN, NaN];
+  let i0 = 0; while (i0 < T.nb - 1 && T.bs[i0] < B_CRIT) i0++;
+  for (let w = 0; w < 2; w++) {
+    const phi = w ? 2 * Math.PI - psi : psi, x = phi / DPHI, j = Math.max(0, Math.min(NPHI - 2, Math.floor(x))), q = x - j;
+    if (phi <= 0 || phi >= (NPHI - 2) * DPHI) continue;
+    let gp = null;
+    for (let i = i0; i < T.nb; i++) {
+      const a = i * NPHI + j, g = T.U[a] + (T.U[a + 1] - T.U[a]) * q - u0;
+      if (gp !== null && gp >= 0 && g < 0) { out[w] = T.bs[i - 1] + (T.bs[i] - T.bs[i - 1]) * (gp / (gp - g)); break; }
+      gp = g;
+    }
+  }
+  return out;
+}
 /**
  * The view for a frame: the gas (holeGas), the direction to the eye c (a unit vector from the hole) and the picture's
  * right ex and up ey (world, square to c: ex × ey = c). All the dot products the ray needs, once.
  */
 export function makeView(G, c, ex, ey, t = 0) {
-  const n = G.n, p1 = norm(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), p2 = cross(n, p1);
-  const sw = (G.spin || 1);
+  let n = G.n, sw = G.spin || 1;
+  if (G.style === 'observed') ({ n, sw } = ringLike(n, c, ex, sw));
+  const p1 = norm(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), p2 = cross(n, p1);
   // (p1 × p2 = n turns the way the gas goes when spin = 1: for -1 the plane is flipped)
   const P = gasParams(G.activity, G.style), RD = radial(G.activity, P), cn_ = cross(c, n); // (E × c · n = E · (c × n): which way along the picture the gas comes toward us)
   const ph = ((t % RESET) + RESET) % RESET, wA = Math.sin((Math.PI * ph) / RESET) ** 2, tB = (t + RESET / 2) % RESET;
+  // what is happening in the gas now: the flares (FL numbers each: cos, sin, radius, height, radial, tangential and vertical size, amplitude, loop, loop radius, tube width, side) and the hot spot
+  const fl = P.flares ? flaresAt(G.seed, t, P) : [], FA = new Float64Array(Math.max(1, fl.length) * FL);
+  fl.forEach((f, i) => {
+    // (most flares on the side of the plane we see: the others are hidden behind the gas)
+    f.side = (hash(G.seed, f.k * 7 + f.ch, 317) < 0.8) === (dot(n, c) >= 0) ? 1 : -1;
+    const o = i * FL, hr = halfH(P, f.R), s0 = 0.34 + 0.02 * f.R, grow = 0.6 + 0.8 * f.u, rise = Math.sqrt(f.u);
+    FA[o] = Math.cos(f.ang); FA[o + 1] = Math.sin(f.ang); FA[o + 2] = f.R; FA[o + 3] = f.side * hr * (0.5 + 2.4 * rise);
+    FA[o + 4] = s0 * grow * 1.3; FA[o + 5] = s0 * grow * 1.6; FA[o + 6] = s0 * grow * (f.loop ? 1 : 2.3);
+    FA[o + 7] = 3.0 * f.env * (f.loop ? 0.9 : 1); FA[o + 8] = f.loop ? 1 : 0; FA[o + 9] = s0 * (1.3 + 1.7 * f.u); FA[o + 10] = s0 * 0.42 * (0.7 + 0.5 * f.u); FA[o + 11] = f.side;
+  });
+  const sp = P.spot ? hotSpotAt(G.seed, t) : null, spot = sp ? { x: sp.R * Math.cos(sp.ang), y: sp.R * Math.sin(sp.ang), s2: 2 * 0.6 * 0.6, z2: 2 * 0.8 * 0.8, amp: 1.15 * sp.env, tl: Math.log(6800 / T_LO), R: sp.R } : null;
   return {
-    G, P, RD, sw, T: bendTable(), cn: dot(n, c), nx: dot(n, ex), ny: dot(n, ey), c1: dot(c, p1), c2: dot(c, p2) * sw, x1: dot(ex, p1), x2: dot(ex, p2) * sw, y1: dot(ey, p1), y2: dot(ey, p2) * sw,
+    G, P, RD, sw, n, FA, nfl: fl.length, spot, T: bendTable(), cn: dot(n, c), nx: dot(n, ex), ny: dot(n, ey), c1: dot(c, p1), c2: dot(c, p2) * sw, x1: dot(ex, p1), x2: dot(ex, p2) * sw, y1: dot(ey, p1), y2: dot(ey, p2) * sw,
     sx: dot(ex, cn_), sy: dot(ey, cn_), sk: 1 / Math.max(0.15, Math.hypot(cn_[0], cn_[1], cn_[2])), tA: ph, tB, wA, rsInv: 1, seed: (G.seed % 997) * 0.01,
   };
 }
@@ -228,7 +350,7 @@ export function makeView(G, c, ex, ey, t = 0) {
  * horizon), and returns the number of steps taken.
  */
 /** What the gas is at radius R, tabled (every 0.02 rs from 3): its Keplerian pull-round, speed, and the light it gives. Kept for the last activity asked. */
-const RAD_N = 1000, RAD_STEP = 0.02;
+const RAD_N = 1500, RAD_STEP = 0.02;
 let RADK = null, RAD = null; // (RADK: the activity and style it was made for)
 function radial(a, P) {
   const key = `${a}|${P.style}`;
@@ -238,10 +360,26 @@ function radial(a, P) {
   for (let i = 0; i < RAD_N; i++) {
     const R = P.rIn + i * RAD_STEP, beta = Math.sqrt(0.5 / Math.max(0.8, R - 1));
     f[i * 6] = SWIRL * Math.pow(R, -1.5); f[i * 6 + 1] = beta; f[i * 6 + 2] = 1 / Math.sqrt(1 - beta * beta);
-    f[i * 6 + 3] = P.gain * Math.pow(RS_ISCO / R, 2.1) * 3.4; f[i * 6 + 4] = Math.log((P.T0 * Math.pow(RS_ISCO / R, 0.75)) / T_LO); f[i * 6 + 5] = RS_ISCO / R;
+    f[i * 6 + 3] = P.gain * Math.pow(RS_ISCO / R, P.pw) * 3.4; f[i * 6 + 4] = Math.log((P.T0 * Math.pow(RS_ISCO / R, 0.75)) / T_LO); f[i * 6 + 5] = RS_ISCO / R;
   }
   RAD = f;
   return f;
+}
+/**
+ * A hole seen as the EHT sees Sagittarius A*: at a low inclination, so the picture is a ring. The disk's normal n turned (in
+ * the plane it and the eye c make) to lie between 15 and 40 degrees from the line of sight, on the side of the eye the gas
+ * faces (a normal pointing away is turned about: the spin's sense turned with it, which is the same rotation).
+ */
+const INCL_LO = (15 * Math.PI) / 180, INCL_HI = (40 * Math.PI) / 180;
+function ringLike(n, c, ex, sw) {
+  let d = dot(n, c);
+  if (d < 0) { n = [-n[0], -n[1], -n[2]]; d = -d; sw = -sw; }
+  const th = Math.acos(Math.min(1, d)), want = Math.max(INCL_LO, Math.min(INCL_HI, th));
+  if (Math.abs(want - th) < 1e-9) return { n, sw };
+  let q = [n[0] - c[0] * d, n[1] - c[1] * d, n[2] - c[2] * d];
+  const ql = Math.hypot(q[0], q[1], q[2]);
+  q = ql > 1e-4 ? [q[0] / ql, q[1] / ql, q[2] / ql] : ex;
+  return { n: [c[0] * Math.cos(want) + q[0] * Math.sin(want), c[1] * Math.cos(want) + q[1] * Math.sin(want), c[2] * Math.cos(want) + q[2] * Math.sin(want)], sw };
 }
 const COS = new Float64Array(NPHI), SIN = new Float64Array(NPHI);
 for (let j = 0; j < NPHI; j++) { COS[j] = Math.cos(j * DPHI); SIN[j] = Math.sin(j * DPHI); }
@@ -253,6 +391,7 @@ export function traceRay(V, b, ux, uy, out) {
   const en = ux * V.nx + uy * V.ny, E1 = ux * V.x1 + uy * V.y1, E2 = ux * V.x2 + uy * V.y2, cn = V.cn, c1 = V.c1, c2 = V.c2;
   const falls = b < B_CRIT * 0.995 ? 0 : 1; // (inside the shadow the ray ends in the horizon whatever is in front)
   const lut = LUT, sw = V.sw, rIn = P.rIn, rOut = P.rOut, kap = P.kappa, tA = V.tA, tB = V.tB, wA = V.wA, RD = V.RD, LT = Math.log(T_HI / T_LO), HLN = Math.log(T_LO);
+  const hasEv = V.nfl > 0 || !!V.spot, FA = V.FA, nfl = V.nfl, spot = V.spot, wm = P.flares ? 4.8 : 3.6, thr = P.flares ? 4.6 : 3.4, fine = 0.2, beam = P.beam, pmix = P.pmix;
   const uLo = 1 / (rOut * 1.25), uAtJ = (k) => U[rowA + k] * fa + U[rowB + k] * fb;
   // where along the path the ray can be in the gas: round each crossing of the disk's plane (the angles p0 + kπ) the
   // stretch in which it is within the slab's thickness of the plane; a ray running nearly in the plane has the whole path
@@ -273,7 +412,7 @@ export function traceRay(V, b, ux, uy, out) {
       if (uc >= 0.999) { if (1 / uc < rIn - 0.5) break; }
       const rc = 1 / uc;
       if (rc < rIn - 0.6 || rc > rOut * 1.3) continue;
-      const hc = halfH(P, Math.max(rc, rIn)), w = Math.min(1.6, (3.6 * hc) / (rc * m)), a = Math.max(1, Math.floor((phi - w) / DPHI)), c = Math.min(END, Math.ceil((phi + w) / DPHI));
+      const hc = halfH(P, Math.max(rc, rIn)), w = Math.min(1.6, (wm * hc) / (rc * m)), a = Math.max(1, Math.floor((phi - w) / DPHI)), c = Math.min(END, Math.ceil((phi + w) / DPHI));
       if (nw && a <= WIN[nw * 2 - 1]) WIN[nw * 2 - 1] = c; else { WIN[nw * 2] = a; WIN[nw * 2 + 1] = c; nw++; }
     }
     if (!nw) { out[3] = falls; return 0; }
@@ -293,35 +432,70 @@ export function traceRay(V, b, ux, uy, out) {
       const dz = rp * q + r * (-cn * sp + en * cp);
       const hh = halfH(P, R0 > rIn ? R0 : rIn), az = z < 0 ? -z : z;
       let step;
-      if (az > 3.4 * hh || R0 < rIn - 0.3 || R0 > rOut * 1.15) {
+      if (az > thr * hh || R0 < rIn - 0.3 || R0 > rOut * 1.15) {
         // out of the slab: stride toward it as fast as the path's climb allows
-        const need = az > 3.4 * hh ? (az - 2.8 * hh) / ((dz < 0 ? -dz : dz) + 1e-4) : 0.06;
+        const need = az > thr * hh ? (az - (thr - 0.6) * hh) / ((dz < 0 ? -dz : dz) + 1e-4) : 0.06;
         step = Math.max(1, Math.min(R0 < rIn - 0.3 ? 6 : 20, Math.floor((0.7 * need) / DPHI)));
         j += step; continue;
       }
       // in the slab: the gas here and the path's length over this step (sized to the slab's thickness and the gas's scale)
       const dsr = Math.sqrt(rp * rp + r * r), dza = (dz < 0 ? -dz : dz);
-      step = Math.max(1, Math.min(14, Math.round(Math.min((0.55 * hh) / (dza + 0.05 * dsr), (0.2 * R0) / dsr) / DPHI)));
+      step = Math.max(1, Math.min(14, Math.round(Math.min((0.55 * hh) / (dza + 0.05 * dsr), (fine * R0) / dsr) / DPHI)));
+      if (hasEv && step > 2) {
+        // (a flare or the hot spot near: steps short enough to sample it, a quarter of its size)
+        const Pa0 = r * pa, Pb0 = r * pb;
+        let lim = 1e9;
+        if (spot && Math.abs(Pa0 - spot.x) < 2.6 && Math.abs(Pb0 - spot.y) < 2.6 && az < 2.6) lim = 0.22;
+        for (let f = 0; f < nfl && lim > 0.3; f++) { const o = f * FL, dxx = Pa0 - FA[o + 2] * FA[o], dyy = Pb0 - FA[o + 2] * FA[o + 1], rad = 3.6 * Math.max(FA[o + 4], FA[o + 5], FA[o + 9] + FA[o + 10]); if (dxx * dxx + dyy * dyy < rad * rad) lim = 0.3; }
+        if (lim < 1e8) { const m = Math.max(1, Math.floor(lim / (dsr * DPHI))); if (m < step) step = m; }
+      }
       const R = R0 > rIn ? R0 : rIn, ds = dsr * DPHI * step;
-      const zz = z / hh, zq = zz * zz, dens = Math.exp(-0.5 * zq) * sstep(rIn - 0.2, rIn + P.edge, R) * (1 - sstep(rOut * P.outer, rOut, R));
-      if (dens > 0.004) {
+      const zz = z / hh, zq = zz * zz, dens = Math.exp(-0.5 * zq) * sstep(rIn - 0.2, rIn + P.edge, R) * (1 - sstep(rOut * P.outer, rOut, R)) ** (P.flares ? 1.6 : 1);
+      if (dens > 0.004 || hasEv) {
         const Pa = r * pa, Pb = r * pb;
         // the gas's speed (Keplerian, a static observer's: β = √(1/2(r−1))), its direction n × P, against the light's way out
         const ri = Math.min(RAD_N - 1, ((R - rIn) * 50) | 0) * 6, beta = RD[ri + 1], gam = RD[ri + 2];
         const dPa = rp * pa + r * (-c1 * sp + E1 * cp), dPb = rp * pb + r * (-c2 * sp + E2 * cp), dl = Math.sqrt(dPa * dPa + dPb * dPb + dz * dz) || 1;
         const rr = Math.sqrt(Pa * Pa + Pb * Pb) || 1, cosT = (Pb * dPa - Pa * dPb) / (rr * dl); // (v̂ · k̂: v̂ = (−Pb, Pa)/rr, k̂ = −dP/dφ/dl)
         const g = (1 / (gam * (1 - beta * cosT))) * Math.sqrt(1 - 1 / (r > 1.05 ? r : 1.05)), lg = Math.log(g);
-        // the pattern: streaks and clumps orbiting at Keplerian rates, two copies crossfaded as the shear is let go
-        const ang = Math.atan2(Pb, Pa), om = RD[ri] * sw;
-        let pv = 0;
-        if (wA > 0.03) pv += wA * pattern(ang - om * tA, R);
-        if (wA < 0.97) pv += (1 - wA) * pattern(ang - om * tB + 1.7, R);
-        const x = Math.max(0, pv * 2.4 - 0.7), clump = P.gapC + 2.6 * x * Math.sqrt(x);
-        const dtau = kap * dens * ds * (0.4 + 0.6 * clump) * (0.3 + 0.7 * RD[ri + 5]), e = Math.exp(-dtau);
-        let li = Math.round(((RD[ri + 4] + lg + 0.35 * (pv - 0.5)) / LT) * (LUT_N - 1)); li = (li < 0 ? 0 : li > LUT_N - 1 ? LUT_N - 1 : li) * 3;
-        const a = trem * (1 - e) * RD[ri + 3] * clump * Math.exp(3.2 * lg);
-        trem *= e;
-        C0 += a * lut[li]; C1 += a * lut[li + 1]; C2 += a * lut[li + 2];
+        if (dens > 0.004) {
+          // the pattern: streaks and clumps orbiting at Keplerian rates, two copies crossfaded as the shear is let go
+          const ang = Math.atan2(Pb, Pa), om = RD[ri] * (P.hr || P.flares ? 1 : sw); // (the new styles turn the way the gas goes, whichever the spin)
+          let pv = 0;
+          if (wA > 0.03) pv += wA * pattern(ang - om * tA, R);
+          if (wA < 0.97) pv += (1 - wA) * pattern(ang - om * tB + 1.7, R);
+          if (P.p2) {
+            let q2 = 0;
+            if (wA > 0.03) q2 += wA * pattern(3 * (ang - om * tA) + 1.3, R * 1.3);
+            if (wA < 0.97) q2 += (1 - wA) * pattern(3 * (ang - om * tB + 1.7) + 1.3, R * 1.3);
+            pv += P.p2 * (q2 - pv);
+          }
+          const x = Math.max(0, pv * P.xs - P.xo), clump = pmix < 1 ? 0.9 * (1 - pmix) + pmix * (P.gapC + 2.6 * x * Math.sqrt(x)) : P.gapC + 2.6 * x * Math.sqrt(x);
+          const dtau = kap * dens * ds * (0.4 + 0.6 * clump) * (0.3 + 0.7 * RD[ri + 5]), e = Math.exp(-dtau);
+          let li = Math.round(((RD[ri + 4] + lg + 0.35 * (pv - 0.5)) / LT) * (LUT_N - 1)); li = (li < 0 ? 0 : li > LUT_N - 1 ? LUT_N - 1 : li) * 3;
+          const a = trem * (1 - e) * RD[ri + 3] * clump * Math.exp(beam * lg);
+          trem *= e;
+          C0 += a * lut[li]; C1 += a * lut[li + 1]; C2 += a * lut[li + 2];
+        }
+        if (spot) {
+          // the hot spot: a soft blob circling near the innermost stable orbit, beamed as the gas is
+          const sx = Pa - spot.x, sy = Pb - spot.y, q = (sx * sx + sy * sy) / spot.s2 + (z * z) / spot.z2;
+          if (q < 14) {
+            let li = Math.round(((spot.tl + lg) / LT) * (LUT_N - 1)); li = (li < 0 ? 0 : li > LUT_N - 1 ? LUT_N - 1 : li) * 3;
+            const a = trem * spot.amp * Math.exp(-q) * ds * Math.exp(3 * lg);
+            C0 += a * lut[li]; C1 += a * lut[li + 1]; C2 += a * lut[li + 2];
+          }
+        }
+        for (let f = 0; f < nfl; f++) {
+          // a plasma flare: a plume (a soft blob that stretches up) or an arch (a loop of plasma standing on the surface), blue-white, beamed
+          const o = f * FL, ca = FA[o], sa = FA[o + 1], fx = Pa - FA[o + 2] * ca, fy = Pb - FA[o + 2] * sa, dr = fx * ca + fy * sa, dt = -fx * sa + fy * ca;
+          let q;
+          if (FA[o + 8] === 0) { const dh = z - FA[o + 3]; q = (dr * dr) / (FA[o + 4] * FA[o + 4]) + (dt * dt) / (FA[o + 5] * FA[o + 5]) + (dh * dh) / (FA[o + 6] * FA[o + 6]); }
+          else { const zl = z * FA[o + 11]; if (zl < -0.3) continue; const d = Math.sqrt(dt * dt + zl * zl) - FA[o + 9], w = FA[o + 10]; q = (d * d) / (w * w) + (dr * dr) / (FA[o + 4] * FA[o + 4]); }
+          if (q > 12) continue;
+          const e = Math.exp(-0.5 * q), a = trem * FA[o + 7] * e * ds * Math.exp(1.5 * lg), w = Math.min(1, e * 1.3);
+          C0 += a * (0.28 + 0.5 * w); C1 += a * (0.5 + 0.4 * w); C2 += a;
+        }
       }
       j += step;
     }

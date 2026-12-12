@@ -14,7 +14,7 @@ const ray = (V, b, ux, uy) => { const o = [0, 0, 0, 1]; traceRay(V, b, ux, uy, o
 const lum = (o) => o[0] + o[1] + o[2];
 
 test('styles: soft is today\'s and the in-flight default, sharp is named; a stage may set its own', () => {
-  assert.deepEqual(STYLES, ['soft', 'gap']); // (was ['soft', 'sharp']: that style was dropped)
+  assert.deepEqual(STYLES, ['soft', 'gap', 'observed', 'feeding']); // (was ['soft', 'sharp']: that style was dropped; then ['soft', 'gap']: 'observed' and 'feeding' added)
   assert.equal(DISK_STYLE, 'soft');
   const st = { b: { cls: 'BH' }, activity: 0.9 };
   assert.equal(holeGas(st, null).style, DISK_STYLE);
@@ -64,7 +64,9 @@ test('menu scene 17: scene 16\'s shot in the sharp style; 6 and 16 keep theirs',
   const [a, b, c] = [5, 15, 16].map((i) => stageOf(i, data.space));
   assert.ok(a.scene.star.disk && !a.scene.star.diskStyle, 'scene 6: painted');
   assert.ok(!b.scene.star.disk && !b.scene.star.diskStyle && holeGas(b.scene.star, b.scene).style === 'soft', 'scene 16: soft');
-  assert.ok(!c.scene.star.disk && holeGas(c.scene.star, c.scene).style === 'gap', 'scene 17: gap'); // (was sharp)
-  assert.deepEqual(c.scene.star.diskN, b.scene.star.diskN); assert.equal(c.scene.star.activity, b.scene.star.activity);
-  assert.deepEqual(c.camAt(0), b.camAt(0), 'the same shot');
+  assert.ok(!c.scene.star.disk && holeGas(c.scene.star, c.scene).style === 'observed', 'scene 17: observed'); // (was sharp, then gap)
+  // (scene 17 is no longer scene 16's shot: it is the observed look, its own shot, quiet, without the ship)
+  // assert.deepEqual(c.scene.star.diskN, b.scene.star.diskN); assert.equal(c.scene.star.activity, b.scene.star.activity);
+  // assert.deepEqual(c.camAt(0), b.camAt(0), 'the same shot');
+  assert.ok(c.scene.star.activity < 0.1 && c.models(0, c.camAt(0)).length === 0, 'quiet, no ship');
 });

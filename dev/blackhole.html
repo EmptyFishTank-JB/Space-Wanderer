@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Black holes in flight (dev)</title>
+  <style>
+    body { margin: 0; padding: 12px 16px; background: #0b0c10; color: #cfe3dc; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+    h1 { font-size: 13px; margin: 0 0 6px; color: #6fd3b5; }
+    p { color: #7d8f8a; max-width: 900px; }
+    canvas { image-rendering: pixelated; display: block; width: 960px; height: 540px; max-width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>A black hole as the flight draws it</h1>
+  <p>The flight's own renderer (src/flight/render-post.js, the CPU raster at 320x180) on one black hole: the traced gas, the
+  lens, the jets. Address: <code>?hole=mw1:-1.-1.-1.32</code> (a catalog id: a hole with a companion star is fed:
+  the 'feeding' style; <code>real:sagittarius-a</code> is the 'observed' one), <code>&amp;L=40</code> the lens's reach in
+  pixels (the nearer, the bigger), <code>&amp;el=12</code> degrees the eye is above the disk's plane (observed holes are turned
+  to a low inclination), <code>&amp;t=8</code> the clock, <code>&amp;jets=0</code> for no jets, <code>&amp;style=soft</code> (or gap, observed, feeding) and <code>&amp;activity=0.9</code> to force them, <code>&amp;frames=60</code>
+  frames timed. Results in <code>window.__bh</code> (ms per frame, the style, the stats).</p>
+  <canvas id="c" width="320" height="180"></canvas>
+  <pre id="out"></pre>
+<script type="module">
+import { loadData } from '../src/load.js';
+import { MW1_SEED } from '../src/space/world.js';
+import { systemScene, v3 } from '../src/flight/world3d.js';
+import { skyFor } from '../src/render/sky.js';
+import { GraphicsRenderer } from '../src/flight/render-post.js';
+import { holeGas } from '../src/flight/accretion.js';
+import { FOCAL } from '../src/render/celestial.js';
+
+const q = new URLSearchParams(location.search);
+const id = q.get('hole') || 'mw1:-1.-1.-1.32', L = +(q.get('L') || 40), el = ((+(q.get('el') || 12)) * Math.PI) / 180, t0 = +(q.get('t') || 8), frames = +(q.get('frames') || 40);
+const data = await loadData();
+const scene = systemScene(MW1_SEED, id, data.space, 0);
+scene.wlead = 0; scene.stations = []; scene.station = null; scene.bases = [];
+const star = scene.star;
+scene.bodies = [star]; scene.byId = { star };
+if (q.get('jets') === '0') star.jets = false;
+if (q.get('style')) star.diskStyle = q.get('style');
+if (q.get('activity')) star.activity = +q.get('activity');
+const sky = skyFor(MW1_SEED, scene.sys, data.space);
+const G = holeGas(star, scene);
+// the eye above the disk's plane at `el`, looking at the hole, from where the lens is L pixels wide
+const n = G ? G.n : [0, 0, 1], a = Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], p1 = v3.norm(v3.cross(n, a));
+const c = v3.add(v3.mul(p1, Math.cos(el)), v3.mul(n, Math.sin(el))), f = v3.mul(c, -1), r = v3.norm(v3.cross(f, n)), u = v3.cross(r, f);
+const dist = (2.95 * (star.b.mass || 10) * 3000) / Math.tan(L / FOCAL), at = q.get('at') ? q.get('at').split(',').map(Number) : [160, 90];
+// (the hole put on the picture at `at`: the camera turned a little)
+const base = { p: v3.add(star.c, v3.mul(c, dist)), f, r, u };
+const turn = (x, y) => { const ax = (x - 160) / FOCAL, ay = -(y - 90) / FOCAL; const ff = v3.norm(v3.add(v3.add(f, v3.mul(r, -ax)), v3.mul(u, -ay))); const rr = v3.norm(v3.cross(ff, u)); return { p: base.p, f: ff, r: rr, u: v3.cross(rr, ff) }; };
+const cam = turn(at[0], at[1]);
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d'), R = new GraphicsRenderer(), ms = [];
+for (let i = 0; i < frames; i++) {
+  const t = performance.now();
+  R.render(ctx, { scene, sky: { ...sky, stars: [], nebulae: [], asterisms: [], band: { points: [], field: 0 } }, cam, t: t0 + i / 30, orbits: false, post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: false } }, 1);
+  ms.push(performance.now() - t);
+}
+const sorted = ms.slice().sort((x, y) => x - y);
+window.__bh = { id, style: G && G.style, jets: !!(G && G.jets), activity: G && G.activity, ms, median: sorted[sorted.length >> 1], p95: sorted[Math.floor(sorted.length * 0.95)], max: sorted[sorted.length - 1], stats: R.stats, done: true };
+document.getElementById('out').textContent = JSON.stringify({ ...window.__bh, ms: undefined }, null, 1);
+</script>
+</body>
+</html>

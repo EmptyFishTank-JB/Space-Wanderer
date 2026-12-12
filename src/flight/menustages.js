@@ -22,7 +22,7 @@ import { NEW_STAGES } from './menustages2.js';
 export const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; };
 
 // ───────── which scene ─────────
-/** The scenes, in the order the address numbers them (?menuscene=1..16). */
+/** The scenes, in the order the address numbers them (?menuscene=1..18). */
 export const MENU_SCENES = [
   { id: 'spire', name: 'Sagan Spire in front of Mavis 1102' , label: "SAGAN SPIRE, MAVIS 1102" },
   { id: 'earth', name: 'Tsiolkovsky Station and Earth' , label: "TSIOLKOVSKY AND EARTH" },
@@ -40,7 +40,8 @@ export const MENU_SCENES = [
   { id: 'drum', name: 'A drum station and its traffic' , label: "DRUM STATION TRAFFIC" },
   { id: 'eclipse', name: 'Earth eclipsing the Sun' , label: "EARTH ECLIPSING THE SUN" },
   { id: 'sgratrue', name: 'Sagittarius A* with the flight\'s true disk' , label: "SAGITTARIUS A TRUE DISK" },
-  { id: 'sgratruegap', name: 'Sagittarius A* (true disk, v3)' , label: "SAGITTARIUS A TRUE DISK V3" },
+  { id: 'sgratruegap', name: 'Sagittarius A* (as observed)' , label: "SAGITTARIUS A AS OBSERVED" }, // (was 'true disk, v3', the gap style with a ship: now the EHT's ring, no ship)
+  { id: 'feeding', name: 'A feeding black hole' , label: "FEEDING BLACK HOLE" },
 ];
 /** The address's parameter that names a scene, and the key the last one shown is kept under (localStorage). */
 export const SCENE_PARAM = 'menuscene';
