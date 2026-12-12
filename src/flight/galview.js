@@ -433,7 +433,8 @@ export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.sta
     }
     case 'foot': {
       // the footprint, in the faction's color, doubled (the stem's own footprint, a second ring a little outside)
-      if (foot) for (const m of [1, 1.7]) for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2, c0 = Math.cos(an) * m, s0 = Math.sin(an) * m; b.px(foot.x + foot.ex[0] * c0 + foot.ey[0] * s0, foot.y + foot.ex[1] * c0 + foot.ey[1] * s0, fc, (m > 1 ? 0.5 : 0.9) * a); }
+      if (foot && b.fine) b.fine((ctx) => drawFooting(ctx, foot, [1, 1.7], fc, a)); // (drawn fine, with a transparent fill: on the screen's own strokes, not the pixel grid)
+      else if (foot) for (const m of [1, 1.7]) for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2, c0 = Math.cos(an) * m, s0 = Math.sin(an) * m; b.px(foot.x + foot.ex[0] * c0 + foot.ey[0] * s0, foot.y + foot.ex[1] * c0 + foot.ey[1] * s0, fc, (m > 1 ? 0.5 : 0.9) * a); }
       break; // (no stem, no footprint: just the star)
     }
     default: break;
@@ -675,6 +676,43 @@ export const STAR_LEGEND = [['O', 'BLUE'], ['B', 'BLUE-WHITE'], ['A', 'WHITE'], 
 
 /** The stems' colors (up from the grid, down to it) and how strongly one shows, `dist` the camera's ly out, `z` the star's depth. */
 export const STEM_UP = [96, 214, 150], STEM_DOWN = [226, 108, 92];
+/**
+ * A stem from a star's screen place `q` down (or up) to its foot, in pieces [x0, y0, x1, y1, k] (k: the share of its alpha):
+ * whole along its length and fading out over the last `fadePx` pixels before the star, so the star's dot and marks stay
+ * clean. Nothing for a stem of a pixel or two.
+ */
+export function stemPieces(q, foot, fadePx = 8) {
+  const dx = q.x - foot.x, dy = q.y - foot.y, L = Math.hypot(dx, dy);
+  if (L < 2) return [];
+  const at = (t) => [foot.x + dx * t, foot.y + dy * t], t0 = Math.max(0, L - fadePx) / L, out = [];
+  if (t0 > 0) out.push([foot.x, foot.y, ...at(t0), 1]);
+  const n = Math.min(4, Math.max(1, Math.round(L - t0 * L)));
+  for (let i = 0; i < n; i++) { const a = at(t0 + ((1 - t0) * i) / n), b = at(t0 + ((1 - t0) * (i + 1)) / n); out.push([a[0], a[1], b[0], b[1], 1 - (i + 0.5) / n]); }
+  return out;
+}
+const rgba = (c, a) => `rgba(${Math.round(c[0])},${Math.round(c[1])},${Math.round(c[2])},${Math.max(0, Math.min(1, a))})`;
+/** A stem drawn fine, as the grid's lines are (a stroke of w UI pixels, under a pixel), fading out before the star. */
+export function strokeStem(ctx, q, foot, c, a, w = 0.5, fadePx = 8) {
+  ctx.save(); ctx.lineWidth = w;
+  for (const [x0, y0, x1, y1, k] of stemPieces(q, foot, fadePx)) { ctx.strokeStyle = rgba(c, a * k); ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); }
+  ctx.restore();
+}
+/**
+ * A footing on the grid, drawn fine: a ring of tiny dots for each multiple in `mults` (24 of them, half a pixel across),
+ * and the outermost ring's inside filled with the same color at about a fifth of the alpha. `f`: { x, y, ex: [dx, dy],
+ * ey: [dx, dy] } the footing's center and where its two axes' unit steps land on the screen.
+ */
+export function drawFooting(ctx, f, mults, c, a, { n = 24, dot = 0.5, fill = 0.2 } = {}) {
+  const at = (m, i) => { const an = (i / n) * Math.PI * 2, co = Math.cos(an) * m, si = Math.sin(an) * m; return [f.x + f.ex[0] * co + f.ey[0] * si, f.y + f.ex[1] * co + f.ey[1] * si]; };
+  ctx.save();
+  const big = Math.max(...mults);
+  ctx.fillStyle = rgba(c, fill * Math.min(1, a * 1.5));
+  ctx.beginPath();
+  for (let i = 0; i < n; i++) { const [x, y] = at(big, i); if (i) ctx.lineTo(x, y); else ctx.moveTo(x, y); }
+  ctx.closePath(); ctx.fill();
+  mults.forEach((m, j) => { ctx.fillStyle = rgba(c, a * (j ? 0.55 : 0.9)); for (let i = 0; i < n; i++) { const [x, y] = at(m, i); ctx.fillRect(x - dot / 2, y - dot / 2, dot, dot); } });
+  ctx.restore();
+}
 export const stemFade = (dist, z) => Math.max(0.12, Math.min(0.4, (0.34 * dist) / Math.max(0.3, z)));
 
 /**

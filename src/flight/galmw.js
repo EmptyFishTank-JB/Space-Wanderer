@@ -5,7 +5,7 @@
 // A*. drawGalaxy (panels.js) draws the rest as for the old galaxy: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
-import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, stemFade, stemRadiusFade, drawMarker, STEM_RADIUS_DEFAULT } from './galview.js';
+import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, drawMarker, STEM_RADIUS_DEFAULT } from './galview.js';
 
 const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
 const ARM_C = [130, 170, 230];
@@ -102,7 +102,9 @@ export function gridLabel(dist) {
 export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
   if (!LAYER) LAYER = mapLayer();
   const R = LAYER.begin(gal.mw.view, gal.mw.macro);
-  drawMwStars(R, gal, ui, jumpTo, proj, z0);
+  const fine = []; // (the stems and footings, fine strokes of the screen's own, under the stars the raster adds on top)
+  drawMwStars(R, gal, ui, jumpTo, proj, z0, fine);
+  for (const draw of fine) draw(ctx);
   LAYER.end(ctx);
 }
 /**
@@ -111,7 +113,7 @@ export function drawMwLayer(ctx, gal, ui, jumpTo, proj, z0) {
  * turning dots; in the realistic view (gal.realistic) no rings, each star a glint in its own light's color with its
  * little cross flare (galview.js starGlint).
  */
-export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
+export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   const M = gal.mw, v = M.view, cam = ui.cam, realV = !!gal.realistic;
   const inWin = (q) => q && q.x > -4 && q.x < v.MW + 4 && q.y > 14 && q.y < v.H;
   const sel = gal.stars[ui.sel];
@@ -124,12 +126,14 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       addLine(R, pa.x, pa.y, pb.x, pb.y, hot ? [120, 210, 220] : [70, 150, 160], (hot ? 0.5 : fade) * M.laneA);
     }
   }
-  const stemR = M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, marker = M.marker || 'foot', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a) };
+  const stemR = M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, marker = M.marker || 'foot', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a), fine: fine ? (draw) => fine.push(draw) : null };
+  // (two passes: every stem and footprint first, then the stars, so a star is never under another's stem)
+  const todo = [];
   for (const s of gal.stars) {
     s.at = null; s.foot = null;
     let stemmed = false, footR = 0;
     const isJ = jumpTo && s.id === jumpTo.id, k = s.exempt || s === sel || isJ ? 1 : s.vis;
-    if ((s.hidden && s !== sel && !isJ) || k < 0.02) continue;
+    if (s.hidden || k < 0.02) continue; // (hidden is hidden, the pick and the jump too: only a plotted route's stop is kept drawn, by the map's data)
     const q = proj(s.pos);
     // (where its stem meets the grid, drawn or not, even with the star itself off the screen: what the sight snaps to)
     if (k > 0.25) { const ft = proj([s.pos[0], s.pos[1], z0]); if (inWin(ft)) s.foot = [ft.x, ft.y]; }
@@ -147,12 +151,17 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0) {
       const fade = stemFade(cam.dist, q.z) * M.stems * k * stemRadiusFade(off, stemR), sc = s.pos[2] >= z0 ? ABOVE : BELOW;
       if (foot && fade > 0.05) {
         stemmed = true; footR = Math.max(0.2, cam.dist * 0.016);
-        addLine(R, q.x, q.y, foot.x, foot.y, sc, fade);
+        // (the stem: as bright as ever but fine, as the grid's lines, fading out over its last pixels before the star)
+        if (fine) fine.push((cx) => strokeStem(cx, q, foot, sc, fade)); else addLine(R, q.x, q.y, foot.x, foot.y, sc, fade);
         // (the footprint: a small circle on the grid, seen as the grid is: its two axes projected, the circle from them)
         const rr = footR, ex = proj([s.pos[0] + rr, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + rr, z0]);
-        if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, Math.min(1, fade * 2)); }
+        if (ex && ey && fine) fine.push((cx) => drawFooting(cx, { x: foot.x, y: foot.y, ex: [ex.x - foot.x, ex.y - foot.y], ey: [ey.x - foot.x, ey.y - foot.y] }, [1], sc, Math.min(1, fade * 2)));
+        else if (ex && ey) for (let i = 0; i < 8; i++) { const c0 = COS8[i], s0 = SIN8[i]; addPx(R, foot.x + (ex.x - foot.x) * c0 + (ey.x - foot.x) * s0, foot.y + (ex.y - foot.y) * c0 + (ey.y - foot.y) * s0, sc, Math.min(1, fade * 2)); }
       }
     }
+    todo.push({ s, q, k, c, stemmed, footR, isJ });
+  }
+  for (const { s, q, k, c, stemmed, footR, isJ } of todo) {
     // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
     const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
     if (realV) {

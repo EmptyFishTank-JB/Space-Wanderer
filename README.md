@@ -1434,7 +1434,7 @@ green above the grid and red below it.
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
-| the map's side panels: MODE, DISPLAY, FILTERS | `Tab` opens them and steps the pages (past the last it closes); `O` the MAP MODE page, `I` the DISPLAY page; ↑ ↓ a row, `Enter` switch, ← → slide or step the mode, or click a row or a page's name | RB, LB step through the side panels: none, route settings, map mode, display, filters (D-pad, A, B in them) |
+| the map's side panels: MODE, DISPLAY, FILTERS | `Tab` opens them and steps the pages (past the last it closes); `O` the MAP MODE page, `I` the DISPLAY page; ↑ ↓ a row, `Enter` switch (on and off), ← → only step the mode picker, the stem radius, the settled mark and the sliders (on a switch they do nothing), or click a row or a page's name | RB, LB step through the side panels: none, route settings, map mode, display, filters (D-pad, A, B in them) |
 | route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | (RB, LB, as above) |
 | pick a star; unpick it | click it, up or down off the grid, or its stem's foot (a quick click again: unpick); ↑ ↓ the nearest to the middle | A, the star whose stem foot the sight is on (a quick tap again: unpick) |
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
@@ -1680,9 +1680,12 @@ jump lanes can be turned off there too.
 name): MODE, DISPLAY and FILTERS.
 
 *MODE* picks one map mode at a time (`O` opens it; ← → on its first row, or
-`Enter`, steps through them). Each recolors every star by one category, with a
+`Enter`, steps through them). On the controller the D-pad only navigates: A
+switches a row on and off, B goes back, and left and right step only the rows
+with several values or a slider (the same in the main menu's options, the
+controls, graphics and audio screens and the ship's panels). Each recolors every star by one category, with a
 legend of its own: a **Toggle all** row, each category with its color swatch
-(`Enter` or a click shows or hides the systems of that category), and **Apply
+(`Enter`, A or a click hides the systems of that category and shows them again), and **Apply
 filter to route**, which makes the route planner go round the systems this
 mode's filter hides (never the goal itself; if there is no way round, it says
 so). Each mode keeps its own hidden categories and its own route switch. The
@@ -1691,9 +1694,14 @@ FILTERS page's filter), **Allegiance** (none, independent, and each of the four
 major factions), **Economy**, **Government**, **Security**, **Star class** (O to
 M, the giants and supergiants the catalog has, brown and methane dwarfs, white
 dwarfs, neutron stars, black holes) and **Visited** (systems you have been in,
-charted or jumped to, from your record, and not). The map's header names the
+charted or jumped to, from your record, and not; cyan against red, you where
+you are, and a save from before the record was kept is filled in from its
+charts, where you are and where you began). The map's header names the
 mode, and the foot of the star's panel sums up what is hidden. In the realistic view the modes' colors replace the
-stars' own light's, and hidden systems are hidden in both views.
+stars' own light's, and hidden systems are hidden in both views, whichever they are: Sol, the system you are in and the picked one
+get no exemption, stem, name, bubble and emblem go with them; only a stop of the
+plotted route stays drawn, so the route's line is not broken. The stems are fine lines like the grid's, fading out just before their
+star, and their footings fine rings of dots with a transparent fill.
 
 *DISPLAY* holds the view rows (realistic view, faction bubbles, stems, the
 settled mark) and switches, all on to start with and kept with your record: the
@@ -1729,14 +1737,14 @@ its station and settlement, and whether it can be scooped.
 What a settled system is made of (all from the galaxy seed and its id, the
 same every time). **Allegiance**: one of the four major factions, or
 Independent for an outpost out in the dark in no faction's region. **Government**:
-Anarchy, Colony, Democracy, Imperial, Corporate, Communist, Feudal, Dictatorship,
+Anarchy, Criminal, Colony, Democracy, Imperial, Corporate, Communist, Feudal, Dictatorship,
 Theocracy, Cooperative, Patronage, Confederacy, Prison Colony, Workshop,
 Detention Center, Private Ownership or Megaconstruction (None for an empty
 system), each faction with its own weights (Meridian mostly Corporate and
 Patronage, the Lantern Worlds Democracy, Cooperative and Confederacy, Hale
 Dictatorship, Corporate and Imperial, Cobalt Cooperative and Communist), the
-frontier leaning to Colony and Anarchy; the player's "Criminal" is Anarchy's
-place in the list. **Economy**: one or two of Extraction (giants, belts),
+frontier leaning to Colony, Anarchy and above all Criminal (its own government,
+rare in a faction's heart, common out in the outposts and on the frontier). **Economy**: one or two of Extraction (giants, belts),
 Industrial (worlds to land on), Agriculture (seas), Terraforming (worlds not yet
 fit to live on, or a Megaconstruction), High Tech and Service (the populous),
 Tourism (rings, several seas, a famous or dead star), Military (near the heart
@@ -1744,7 +1752,7 @@ of a faction's region, hard-handed governments), Refinery (the systems round
 mine) and Colony. **Security** from government and people: High, Medium or Low
 for the policed (police answer trouble in those, as fast as the tier says),
 Unpoliced for the empty and the tiny, and Low, Medium or High Criminal for
-Anarchy by its population (no police there).
+Anarchy and Criminal by their population (no police there).
 
 A press picks a star. Held a second on the picked star (A, the mouse button,
 or `Enter`), a ring filling round it, it plots a route there, one jump or

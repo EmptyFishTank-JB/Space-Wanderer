@@ -18,11 +18,13 @@ function pickWeighted(st, table, boost = {}) {
   for (const [k, w] of e) { r -= w; if (r <= 0) return k; }
   return e[e.length - 1][0];
 }
+/** The governments with no police: their security is the criminal tiers, by population. */
+const CRIMINAL_RULE = ['Anarchy', 'Criminal'];
 const TIER_DOWN = { High: 'Medium', Medium: 'Low', Low: 'Low' };
-/** How a system is policed, from its government and its people: the criminal tiers for anarchy, none for the empty or tiny. */
+/** How a system is policed, from its government and its people: the criminal tiers for anarchy and the criminal governments (no police), none for the empty or tiny. */
 export function securityFor(st, government, pop, outpost) {
   if (!pop) return 'Unpoliced';
-  if (government === 'Anarchy') return pop < 1e5 ? 'Low Criminal' : pop < 1e8 ? 'Medium Criminal' : 'High Criminal';
+  if (CRIMINAL_RULE.includes(government)) return pop < 1e5 ? 'Low Criminal' : pop < 1e8 ? 'Medium Criminal' : 'High Criminal';
   if (government === 'Prison Colony' || government === 'Detention Center') return 'High';
   if (pop < 2e3) return 'Unpoliced';
   let tier = AUTHORITARIAN.includes(government) ? 'High' : MIDDLING.includes(government) ? (pop >= 1e8 ? 'High' : 'Medium') : FREE.includes(government) ? (pop >= 1e9 ? 'High' : 'Medium') : pop >= 1e6 ? 'Medium' : 'Low';
@@ -30,8 +32,8 @@ export function securityFor(st, government, pop, outpost) {
   return outpost && tier === 'High' ? 'Medium' : tier;
 }
 
-/** Every government a system can have, as the map lists them (Criminal is not separate: Anarchy takes its place). */
-export const GOVERNMENT_LIST = ['None', 'Anarchy', 'Colony', 'Democracy', 'Imperial', 'Corporate', 'Communist', 'Feudal', 'Dictatorship', 'Theocracy', 'Cooperative', 'Patronage', 'Confederacy', 'Prison Colony', 'Workshop', 'Detention Center', 'Private Ownership', 'Megaconstruction'];
+/** Every government a system can have, as the map lists them (Criminal is its own, apart from Anarchy). */
+export const GOVERNMENT_LIST = ['None', 'Anarchy', 'Criminal', 'Colony', 'Democracy', 'Imperial', 'Corporate', 'Communist', 'Feudal', 'Dictatorship', 'Theocracy', 'Cooperative', 'Patronage', 'Confederacy', 'Prison Colony', 'Workshop', 'Detention Center', 'Private Ownership', 'Megaconstruction'];
 /** Every economy: what a system lives by (a system has one or two of the last ten). */
 export const ECONOMY_LIST = ['None', 'Extraction', 'Refinery', 'Industrial', 'Agriculture', 'Terraforming', 'High Tech', 'Service', 'Tourism', 'Military', 'Colony'];
 /** Every security tier: how well a system is policed, or how criminal it is. */
@@ -41,13 +43,13 @@ export const ALLEGIANCE_NONE = 'None', ALLEGIANCE_INDEPENDENT = 'Independent';
 
 /** The governments each major faction's systems run under, with how common each is (weights). */
 const GOVERNMENTS = {
-  meridian: { Corporate: 5, Patronage: 3, Confederacy: 2, Imperial: 2, 'Private Ownership': 2, Democracy: 1, Feudal: 1, Megaconstruction: 1, Workshop: 1, Dictatorship: 0.5, Anarchy: 0.3, 'Prison Colony': 0.4 },
-  lantern: { Democracy: 5, Cooperative: 3, Confederacy: 3, Anarchy: 1.5, Colony: 1, Theocracy: 1, Communist: 0.5, Workshop: 0.5, 'Private Ownership': 0.5 },
-  hale: { Dictatorship: 3, Corporate: 3, Imperial: 3, Theocracy: 2, Feudal: 2, 'Detention Center': 1.5, 'Prison Colony': 1.5, Megaconstruction: 1, Workshop: 1, Anarchy: 0.3 },
-  cobalt: { Cooperative: 5, Communist: 3, Democracy: 2, Workshop: 2, Confederacy: 1.5, Colony: 1, Megaconstruction: 1, Theocracy: 0.5, Anarchy: 0.4, 'Detention Center': 0.2 },
+  meridian: { Corporate: 5, Patronage: 3, Confederacy: 2, Imperial: 2, 'Private Ownership': 2, Democracy: 1, Feudal: 1, Megaconstruction: 1, Workshop: 1, Dictatorship: 0.5, Anarchy: 0.3, Criminal: 0.15, 'Prison Colony': 0.4 },
+  lantern: { Democracy: 5, Cooperative: 3, Confederacy: 3, Anarchy: 1.5, Criminal: 0.2, Colony: 1, Theocracy: 1, Communist: 0.5, Workshop: 0.5, 'Private Ownership': 0.5 },
+  hale: { Dictatorship: 3, Corporate: 3, Imperial: 3, Theocracy: 2, Feudal: 2, 'Detention Center': 1.5, 'Prison Colony': 1.5, Megaconstruction: 1, Workshop: 1, Anarchy: 0.3, Criminal: 0.1 },
+  cobalt: { Cooperative: 5, Communist: 3, Democracy: 2, Workshop: 2, Confederacy: 1.5, Colony: 1, Megaconstruction: 1, Theocracy: 0.5, Anarchy: 0.4, Criminal: 0.12, 'Detention Center': 0.2 },
 };
 /** How an outpost on the frontier shifts those: more colonies and lawless places, no megaconstruction. */
-const OUTPOST_BOOST = { Colony: 6, Anarchy: 5, 'Prison Colony': 2, Confederacy: 1.5, 'Private Ownership': 1.5, Megaconstruction: 0.05, Imperial: 0.5, 'Detention Center': 0.5 };
+const OUTPOST_BOOST = { Colony: 6, Anarchy: 5, Criminal: 14, 'Prison Colony': 2, Confederacy: 1.5, 'Private Ownership': 1.5, Megaconstruction: 0.05, Imperial: 0.5, 'Detention Center': 0.5 };
 const AUTHORITARIAN = ['Imperial', 'Dictatorship', 'Communist', 'Detention Center', 'Prison Colony'];
 const MIDDLING = ['Corporate', 'Patronage', 'Private Ownership', 'Feudal', 'Megaconstruction', 'Workshop', 'Theocracy'];
 const FREE = ['Democracy', 'Confederacy', 'Cooperative'];

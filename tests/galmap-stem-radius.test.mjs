@@ -7,7 +7,10 @@ import { stemReach } from '../src/flight/galview.js';
 
 function fakeCtx() {
   const fills = [], t = { fills, fillStyle: '', strokeStyle: '', lineWidth: 1, globalAlpha: 1, globalCompositeOperation: '', imageSmoothingEnabled: false, font: '',
-    fillRect(x, y, w, h) { fills.push({ x, y, w, h, style: t.fillStyle }); }, getTransform: () => ({ a: 1 }), measureText: () => ({ width: 0 }) };
+    fillRect(x, y, w, h) { fills.push({ x, y, w, h, style: t.fillStyle }); }, getTransform: () => ({ a: 1 }), measureText: () => ({ width: 0 }),
+    // (the stems are drawn as fine strokes now, not pixels: a stroked segment is recorded as the half-pixel points along it, in its stroke color, so the stem checks below still see where it runs)
+    moveTo(x, y) { t.cur = [x, y]; }, beginPath() { t.cur = null; },
+    lineTo(x, y) { const c = t.cur; if (c) { const n = Math.max(1, Math.ceil(Math.hypot(x - c[0], y - c[1]) * 2)); for (let i = 0; i <= n; i++) fills.push({ x: c[0] + ((x - c[0]) * i) / n, y: c[1] + ((y - c[1]) * i) / n, w: 0.5, h: 0.5, style: t.strokeStyle }); } t.cur = [x, y]; } };
   return new Proxy(t, { get: (o, k) => (k in o ? o[k] : () => {}), set: (o, k, v) => { o[k] = v; return true; } });
 }
 const rgbOf = (style) => { const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(style); return m ? m.slice(1, 4).join() : null; };

@@ -32,7 +32,7 @@ import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d,
 import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../space/mapfilter.js';
-import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel } from '../flight/mapmode.js';
+import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, isValueRow, backfillVisited } from '../flight/mapmode.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
 import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, stemAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
@@ -401,7 +401,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     ship.fuel = profile.fuel; ship.hull = profile.hull; ship.shield = 1; ship.cap = 1; ship.lastHit = -99;
     session = { seed: sp.galaxySeed, scene, sky: skyFor(sp.galaxySeed, scene.sys, data.space), ship, skiff: null, rover: null, mt0: mt, t: 0, views: { ship: 'bridge', skiff: 'chase', rover: 'cockpit' }, target, systemId, traffic: [], phases: {}, comms: [], at: null, lowFuel: false, fighters: [], beams: [], booms: [], diverted: new Set(), calm: 0, scT: 0, interdict: null, loot: [], wlead: 0 };
     scene.wlead = 0;
-    (profile.visited || (profile.visited = {}))[session.systemId] = 1; // (the map's visited stars: the pilot's records)
+    // (the map's visited stars: the pilot's records; a save from before they were kept is filled in from what it knows: the charted
+    // systems, this one, the one the career began in)
+    if (!profile.visited) { let begin = null; try { begin = isMw1(sp.galaxySeed) ? mw1Start(MW1_SEED, data.space).id : null; } catch { begin = null; } backfillVisited(profile, { current: session.systemId, start: begin, route: session.route }); }
+    (profile.visited || (profile.visited = {}))[session.systemId] = 1;
     session.at = portAt();
     // (the Milky Way's map picture made ahead, while the game's idle, so its first opening doesn't stall)
     if (isMw1(sp.galaxySeed) && typeof window !== 'undefined') setTimeout(() => import('../render/galmacro.js').then((m) => { m.macroTexture(); m.macroPoints(); }).catch(() => {}), 1500);
@@ -689,12 +692,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'ArrowDown') optSel = (optSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
-      const d = k === 'ArrowLeft' ? -1 : 1;
+      const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight'; // (left and right step the rows with several values; the switches, the version and BACK are A's and B's)
+      if (side && !['buttons', 'reticle'].includes(id)) return;
       if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
       else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (id === 'version') fetchCommit(true);
-      else if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = backTo();
+      else flying = backTo();
     }
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
@@ -712,15 +716,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     gfxTop = Math.max(0, Math.min(N - fit, gfxTop + d));
     gfxSel = Math.max(gfxTop, Math.min(gfxTop + fit - 1, gfxSel));
   }
+  /** Whether a graphics row is a plain ON/OFF switch (A's: the D-pad's left and right do nothing there). */
+  const isGfxSwitch = (id) => { const r = GFX.find((x) => x.id === id); return !!r && r.values.length === 2 && r.values[0] === false && r.values[1] === true; };
   function graphicsKey(k) {
     const N = VIDEO_ROWS.length, id = VIDEO_ROWS[gfxSel];
     if (k === 'ArrowUp') gfxSel = (gfxSel + N - 1) % N;
     else if (k === 'ArrowDown') gfxSel = (gfxSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = backTo();
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
-      const d = k === 'ArrowLeft' ? -1 : 1;
+      const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight';
+      if (side && (id === 'back' || id === 'fps' || id === 'browser' || isGfxSwitch(id))) return; // (left and right step what has several values; A switches an ON/OFF row, and BACK is B's)
       if (id === 'preset') stepPreset(d);
-      else if (id === 'back') { if (k !== 'ArrowLeft' && k !== 'ArrowRight') flying = backTo(); }
+      else if (id === 'back') flying = backTo();
       else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
       else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
@@ -1775,7 +1782,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Where you are, for the map: its id, name and place, and (for its bubble) its main faction and population. */
   function here0() {
     const sc = session.scene, who = inhabited(session.seed, starById(session.seed, sc.sys.id, data.space) || { id: sc.sys.id, pos: sc.sys.pos });
-    return { id: sc.sys.id, name: sc.sys.name, pos: sc.sys.pos, faction: who ? who.faction : null, pop: who && bubblesOn() ? popOf({ id: sc.sys.id }) : 0 };
+    const MM = mapMode(), st = starById(session.seed, sc.sys.id, data.space);
+    return { id: sc.sys.id, name: sc.sys.name, pos: sc.sys.pos, faction: who ? who.faction : null, pop: who && bubblesOn() ? popOf({ id: sc.sys.id }) : 0, mcolor: st && MM.mode !== 'default' ? modeColor(MM, mwRec(st), modeCtx) : null }; // (mcolor: its dot in the mode's color, as any star's)
   }
   /** Whether the filter lets the system you're in through (its bubble follows the filter, which never hides its star). */
   function hereShown(F) { const st = starById(session.seed, session.scene.sys.id, data.space); return !!st && !hiddenOnMap(F, mapMode(), mwRec(st)); }
@@ -1920,7 +1928,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       s.vis = 1; s.exempt = true;
     }
     const MM = mapMode();
-    for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.hidden = s.filtered && !s.exempt; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); } // (filtered: what the filter itself says, for the bubbles, which the exemptions don't excuse)
+    // (what a filter or a mode hides is hidden, Sol, the pick and the jump too, stem, name, bubble and emblem with it; only a stop of the plotted route stays drawn, so the route's line isn't broken)
+    const stops = new Set(session.route ? session.route.stops.map((x) => x.id) : []);
+    for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.onRoute = stops.has(s.id); s.hidden = s.filtered && !s.onRoute; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you, once the stars round you have come in)
     if (sel < 0 && stars.length && !panel.selId && !panel.unpicked && mwField.f.complete) { sel = stars.reduce((b, s, i) => (s.d < stars[b].d ? i : b), 0); panel.selId = stars[sel].id; mapGo(focusFor(stars[sel].pos, stars[sel].id === 'real:sol'), null, stars[sel].id === 'real:sol'); } // (the grid glides under it, as under any pick)
@@ -1991,7 +2001,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     // what the filter lets through (the pick, the jump and the route always show)
     const MM = mapMode();
-    for (const s of stars) { s.hidden = s.filtered = hiddenOnMap(F, MM, s); s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
+    const stops = new Set(session.route ? session.route.stops.map((x) => x.id) : []); // (a hidden star stays drawn only as a stop of the plotted route)
+    for (const s of stars) { s.filtered = hiddenOnMap(F, MM, s); s.onRoute = stops.has(s.id); s.hidden = s.filtered && !s.onRoute; s.mcolor = MM.mode === 'default' ? null : modeColor(MM, s, modeCtx); }
     // the picked star by id, so it stays picked as the stars round the focus change
     let sel = panel.selId ? stars.findIndex((s) => s.id === panel.selId) : -1;
     // (none picked yet: the nearest to you; unpicked on purpose, none, till you pick again)
@@ -4787,11 +4798,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel.kind === 'galaxy' && (k === 'panelNext' || k === 'panelPrev')) return galPanelStep(k === 'panelNext' ? 1 : -1);
     if (panel.kind === 'galaxy' && k === 'n') { panel.rs = !panel.rs; panel.fp = false; panel.bm = false; return; }
     if (panel.kind === 'galaxy' && panel.rs) {
-      // the route settings, over the map's panel: up and down pick a row, Enter (or left, right) sets it
+      // the route settings, over the map's panel: up and down pick a row, Enter sets it (left and right only slide the fastest's longest jump)
       if (k === 'ArrowUp') panel.rsSel = Math.max(0, (panel.rsSel || 0) - 1);
       else if (k === 'ArrowDown') panel.rsSel = Math.min(ROUTE_ROWS.length - 1, (panel.rsSel || 0) + 1);
       else if ((k === 'ArrowLeft' || k === 'ArrowRight') && ROUTE_ROWS[panel.rsSel || 0] === 'maxJump') routeRow(panel.rsSel, k === 'ArrowRight' ? 1 : -1);
-      else if (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight') routeRow(panel.rsSel || 0);
+      else if (k === 'Enter') routeRow(panel.rsSel || 0);
       else if (k === 'Escape') panel.rs = false;
       else if (k === 'm') { panel.rs = false; panel.bm = true; panel.bmSel = 0; }
       return;
@@ -4808,12 +4819,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return;
     }
     if (panel.kind === 'galaxy' && panel.fp) {
-      // the filter panels (map mode, display, filters), over the map's: up and down pick a row, Enter switches it, left and right slide
+      // the filter panels (map mode, display, filters), over the map's: up and down pick a row, Enter switches it, left and right step a picker or slide a slider
       const rows = fpRows(), row = rows[Math.min(rows.length - 1, panel.fpSel || 0)];
       if (k === 'ArrowUp') panel.fpSel = Math.max(0, (panel.fpSel || 0) - 1);
       else if (k === 'ArrowDown') panel.fpSel = Math.min(rows.length - 1, (panel.fpSel || 0) + 1);
       else if (k === 'Enter') fpAct(row, 0);
-      else if (k === 'ArrowLeft' || k === 'ArrowRight') fpAct(row, k === 'ArrowRight' ? 1 : -1);
+      else if ((k === 'ArrowLeft' || k === 'ArrowRight') && isValueRow(row)) fpAct(row, k === 'ArrowRight' ? 1 : -1); // (left and right only step a picker or a slider: on a switch they do nothing, A switches it)
       else if (k === 'Escape') panel.fp = false;
       else if (k === 'm') { panel.fp = false; panel.bm = true; panel.bmSel = 0; }
       return;
@@ -4856,8 +4867,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : ROLE_TABS.length - 1)) % ROLE_TABS.length; panel.sel = 0; return; }
       // from the rover the helm's switches are to look at
       if (flying === 'rover' && it && ROLE_TABS[t] === 'HELM' && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) return say('From the ship\'s helm: the rover only shows them', 1.6);
-      // on the helm's switches, left and right turn them off and on
-      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && ROLE_TABS[t] === 'HELM' && typeof it.on === 'boolean' && !it.off && ['dockpc', 'gear', 'hatch', 'lights'].includes(it.id)) { if ((k === 'ArrowRight') !== it.on) command(it.id); return; }
+      // the helm's switches are A's (Enter's): left and right do nothing on them
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && ROLE_TABS[t] === 'HELM') return;
       if (k === 'ArrowUp') panel.sel = Math.max(0, (panel.sel || 0) - 1);
       else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1);
       else if (k === 'Escape') panel = null;
@@ -4882,22 +4893,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (k === 'tabNext' || k === 'tabPrev') { panel.tab = (t + (k === 'tabNext' ? 1 : RIGHT_TABS.length - 1)) % RIGHT_TABS.length; panel.sel = 0; panel.confirm = null; return; }
       // from the rover the ship's modules, hold and functions are to look at: they're worked from its helm
       if (flying === 'rover' && it && t > 0 && (k === 'Enter' || k === 'ArrowLeft' || k === 'ArrowRight')) return say('From the ship\'s helm: the rover only shows them', 1.6);
-      // left and right change the pick's value (the scanner's range down and up, a switch on or off); up and down move
+      // left and right change the pick's value where it has several (the scanner's range down and up, the fire groups); a switch is A's; up and down move
       if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'FUNCTIONS') {
         if (it.id === 'radarUp') return command(k === 'ArrowLeft' ? 'radarDown' : 'radarUp');
         if (it.id === 'turretMode') return turretMode(k === 'ArrowLeft' ? -1 : 1);
-        if (it.id === 'rotcorr') { const c = cur(); c.rotCorr = k === 'ArrowRight'; return say(`Rotational correction ${c.rotCorr ? 'on' : 'off'}`, 1.4); }
         if (it.id.startsWith('fg:')) return cycleFireGroup(it.id, k === 'ArrowLeft' ? -1 : 1);
         if (it.id === 'fgCount') return fireGroupCount(fireGroups().length + (k === 'ArrowLeft' ? -1 : 1));
         if (it.id === 'groupNext') return command(k === 'ArrowLeft' ? 'groupPrev' : 'groupNext');
-        if (it.id === 'hpTriggers') { controls.hpTriggers = k === 'ArrowRight'; saveControls(); return say(controls.hpTriggers ? 'The fire triggers put the hardpoints out' : 'The hardpoints go out only with X (the triggers fire only once they\'re out)', 2.2); }
-        if (it.id === 'autolevel') { const c = cur(); c.autoLevel = k === 'ArrowRight'; return say(`Automatic leveling ${c.autoLevel ? 'on: near the ground, gear down, the ship levels itself' : 'off: level it yourself'}`, 2); }
         if (it.id === 'czSide') return joinSide(session.czSide === 'a' ? (k === 'ArrowRight' ? 'b' : null) : session.czSide === 'b' ? (k === 'ArrowRight' ? null : 'a') : (k === 'ArrowRight' ? 'a' : 'b'));
-        if (it.on === true && k === 'ArrowRight') return; // (on already)
-        if (it.on === false && k === 'ArrowLeft') return; // (off already)
-        return command(it.id);
+        return; // (the switches and the plain commands are A's)
       }
-      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'MODULES') { if (it.canSwitch && ((k === 'ArrowRight') !== !!it.on)) panelKey('Enter'); return; }
+      if ((k === 'ArrowLeft' || k === 'ArrowRight') && it && RIGHT_TABS[t] === 'MODULES') return; // (a module's switch is A's)
       if (k === 'ArrowUp') { panel.sel = Math.max(0, (panel.sel || 0) - 1); panel.confirm = null; }
       else if (k === 'ArrowDown') { panel.sel = Math.min(Math.max(0, list.length - 1), (panel.sel || 0) + 1); panel.confirm = null; }
       else if (k === 'Escape' || k === '4') panel = null;

@@ -27,7 +27,7 @@ const CATS = {
     ['hale', factionName('hale'), [160, 240, 160]], ['cobalt', factionName('cobalt'), [200, 150, 255]],
   ],
   economy: ECONOMY_LIST.map((n, i) => [n, n, [GRAY, [200, 140, 60], [240, 110, 50], [175, 180, 195], [110, 200, 90], [60, 190, 170], [90, 150, 255], [230, 220, 90], [240, 130, 200], [225, 60, 60], [180, 130, 230]][i]]),
-  government: GOVERNMENT_LIST.map((n, i) => [n, n, [GRAY, [170, 90, 230], [210, 230, 60], [110, 230, 60], [40, 220, 110], [40, 215, 160], [40, 210, 220], [50, 160, 240], [60, 100, 255], [110, 70, 250], [240, 90, 150], [230, 60, 240], [235, 60, 60], [240, 130, 40], [150, 150, 155], [140, 40, 40], [50, 130, 50], [255, 60, 110]][i]]),
+  government: GOVERNMENT_LIST.map((n, i) => [n, n, [GRAY, [170, 90, 230], [250, 250, 245], [210, 230, 60], [110, 230, 60], [40, 220, 110], [40, 215, 160], [40, 210, 220], [50, 160, 240], [60, 100, 255], [110, 70, 250], [240, 90, 150], [230, 60, 240], [235, 60, 60], [240, 130, 40], [150, 150, 155], [140, 40, 40], [50, 130, 50], [255, 60, 110]][i]]),
   security: SECURITY_LIST.map((n, i) => [n, n, [[80, 210, 120], [230, 220, 80], [240, 150, 60], GRAY, [190, 120, 240], [230, 70, 170], [240, 50, 60]][i]]),
   class: [
     ['O', 'O-type stars', [90, 120, 255]], ['B', 'B-type stars', [110, 150, 255]], ['A', 'A-type stars', [200, 215, 255]], ['F', 'F-type stars', [248, 247, 225]],
@@ -101,11 +101,11 @@ export const modeFiltering = (mm) => !!(mm.hidden[mm.mode] && mm.hidden[mm.mode]
 /** Whether the mode's filter is applied to the route planner. */
 export const modeAppliesToRoute = (mm) => mm.route[mm.mode] === true;
 
-/** Show a category or hide it (on: set to; none: flip). */
+/** Show a category or hide it (on: set to; none: flip, both ways: A on a legend row hides it and shows it again). */
 export function setCategory(mm, id, on) {
   const off = new Set(mm.hidden[mm.mode] || []);
   const shown = !off.has(id);
-  if (on == null ? shown : !on === shown) { if (shown) off.add(id); else off.delete(id); }
+  if (on == null || !on === shown) { if (shown) off.add(id); else off.delete(id); }
   if (off.size) mm.hidden[mm.mode] = [...off]; else delete mm.hidden[mm.mode];
   return mm;
 }
@@ -132,6 +132,11 @@ export function mapModeRows(mm) {
   rows.push({ id: 'mmRoute', label: 'Apply filter to route', kind: 'check', group: 'ROUTE' });
   return rows;
 }
+/**
+ * Whether a panel row has several values (or a slider), so the D-pad's left and right step it: the map mode picker, the stem
+ * radius, the settled mark, the population sliders. Checks and buttons are not: they are A's (left and right do nothing there).
+ */
+export const isValueRow = (row) => !!row && (row.kind === 'slider' || row.kind === 'cycle');
 /** A mode row's state for the panel: { on } or { text }. */
 export function mapModeRowState(mm, row) {
   if (row.id === 'mmMode') return { text: modeLabel(mm.mode) };
@@ -163,5 +168,27 @@ export const showOn = (p, key) => !p.galShow || p.galShow[key] !== false;
 /** Set a DISPLAY switch (`on` null: the other way); returns the record. */
 export function setShowKey(p, key, on) {
   p.galShow = { ...(p.galShow || {}), [key]: on == null ? !showOn(p, key) : !!on };
+  return p;
+}
+
+// ───────── the visited systems kept with the record (profile.visited) ─────────
+/**
+ * Fill in profile.visited from whatever the record already knows, for a save made before the map kept it (and, harmlessly,
+ * for any other): the systems charted (profile.carto), the one you are in, the one the career began in, the route's start
+ * and the stops up to where you are, and a jump log where one is kept (profile.jumpLog: ids, or { id } records). Returns
+ * the record. `know`: { current, start, route (the plotted route: { from, stops }), at (the system's id on the route) }.
+ */
+export function backfillVisited(p, know = {}) {
+  const v = p.visited && typeof p.visited === 'object' ? p.visited : (p.visited = {});
+  const add = (id) => { if (typeof id === 'string' && id) v[id] = 1; };
+  Object.keys(p.carto || {}).forEach(add);
+  add(know.current); add(know.start);
+  for (const e of Array.isArray(p.jumpLog) ? p.jumpLog : []) add(e && typeof e === 'object' ? e.id : e);
+  const R = know.route;
+  if (R) {
+    if (R.from) add(R.from.id);
+    const stops = R.stops || [], i = stops.findIndex((x) => x.id === know.current);
+    for (let k = 0; k <= i; k++) add(stops[k].id);
+  }
   return p;
 }

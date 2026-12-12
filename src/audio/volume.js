@@ -85,8 +85,8 @@ export function audioNote(id, muted = false) {
 }
 /**
  * A key on the AUDIO screen: sel the picked row, k the key (as the other option screens take them: ArrowUp and
- * ArrowDown step, wrapping; ArrowLeft and ArrowRight change a slider a step, held at its ends, and toggle the mute;
- * Enter, Space and E toggle the mute and leave on BACK; Escape and Backspace leave), state: { levels }. Returns { sel,
+ * ArrowDown step, wrapping; ArrowLeft and ArrowRight change a slider a step, held at its ends, and do nothing on the
+ * mute or BACK; Enter, Space and E toggle the mute and leave on BACK; Escape and Backspace leave), state: { levels }. Returns { sel,
  * set: [channel, level] | null, mute: true when the mute is to flip, back: true when the screen is to close }.
  */
 export function audioKey(sel, k, state) {
@@ -97,7 +97,6 @@ export function audioKey(sel, k, state) {
   else if (k === 'Escape' || k === 'p' || k === 'Backspace') out.back = true;
   else if (k === 'ArrowLeft' || k === 'ArrowRight') {
     if (CHANNEL_IDS.includes(id)) { const to = stepLevel(state.levels[id], k === 'ArrowLeft' ? -1 : 1); if (to !== state.levels[id]) out.set = [id, to]; }
-    else if (id === 'mute') out.mute = true;
   } else if (k === 'Enter' || k === 'e' || k === ' ') {
     if (id === 'mute') out.mute = true;
     else if (id === 'back') out.back = true;
