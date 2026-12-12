@@ -7,6 +7,25 @@ open with what's wrong).
 
 ## Next up
 
+- [x] **An audio test page** (`dev/audio.html`; the main menu's Developer page, built on another branch, is to link to
+      it): every music track and every sound in the game, each with a play/stop button and a line on where it is
+      used or "not in the game yet: meant for ...". The game's score in its three moods, Codex's ten scores (Crush
+      Depth with its depth slider), Cosmic Sirens, the original WAV picked from disk; every `FlightAudio.play`
+      sound, thunder, the scanner ping, the flight layers held steady, the ship's bed and `synth.js`'s recipes. One
+      thing at a time per group, Stop all, a master volume, a dark page in the HUD's colors. *(done, untested: 123
+      entries; `tests/audiopage.test.mjs` fails if the audio code gains a sound the page doesn't list)*
+- [x] **Cosmic Sirens, rebuilt as code** (`src/audio/sirens-score.js`, the arrangement in
+      `src/audio/sirens-arrangement.js`): the player's 3 min 15 s recording, section by section (fifteen sections with
+      their times from it), as parts that can be switched off, turned up or down, removed or reordered, with a
+      seamless loop, mono-safe stereo (the recording's was out of phase; this is not), a dark tone, scheduled on the
+      audio clock ahead. On the test page the edited arrangement is kept in the browser and exported/imported as
+      JSON. *(done, untested: not heard by an ear yet; the offline render follows the recording's loudness contour
+      and its sirens line up in time)*
+  - [ ] Hear it against the recording and say what to change (levels of the sirens against the drone, the bass lift,
+        which parts to drop), then hand back the exported arrangement JSON to be made the default.
+  - [ ] Wire the scores into the game (they are only on the test page): Codex's routing in
+        `proposals/audio-score-handoff.md` (explore, planet, mining, giant, combat), and where Last Stand, Far Shore
+        and Cosmic Sirens belong (a bigger fight; the edge of the known; the loneliest stretches of deep space).
 - [ ] **The Huygens Carrier's interior has missing textures** (seen in play): faces inside it (the Keel Gallery and
       the ways in from the pads) drawn without their finishes. Find which and give them their textures.
 - [ ] **Landing that follows the ground.** Every vehicle (the ship, the skiff, the rover, and other ships setting

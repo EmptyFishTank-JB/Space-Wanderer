@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Audio test (dev)</title>
+  <style>
+    :root {
+      color-scheme: dark;
+      --bg: #050807; --panel: #0b120f; --line: #1e3a2e; --text: #bff5d6; --green: #96f0be; --amber: #f0c878;
+      --blue: #8cbeff; --red: #ff6e5a; --dim: #7fa592; --on: #12301f;
+    }
+    * { box-sizing: border-box; }
+    html { scroll-padding-top: 130px; }
+    body { margin: 0; background: var(--bg); color: var(--text); font: 14px/1.5 ui-monospace, Menlo, Consolas, "DejaVu Sans Mono", monospace; }
+    a { color: var(--blue); }
+    header { position: sticky; top: 0; z-index: 5; background: #000; border-bottom: 1px solid var(--line); padding: 10px 16px; }
+    h1 { margin: 0 0 4px; font-size: 18px; color: var(--green); letter-spacing: 0.06em; font-weight: normal; }
+    h1 small { color: var(--dim); font-size: 12px; letter-spacing: 0; }
+    .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 18px; }
+    .controls label { display: flex; align-items: center; gap: 8px; color: var(--amber); }
+    #meter { width: 160px; height: 12px; border: 1px solid var(--line); background: #02100a; }
+    #meter-bar { height: 100%; width: 0; background: var(--green); }
+    #meter-bar.hot { background: var(--red); }
+    #status { color: var(--dim); min-height: 1.5em; margin-top: 4px; }
+    #status.bad { color: var(--red); }
+    nav { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 6px; font-size: 12px; }
+    main { max-width: 1000px; margin: 0 auto; padding: 8px 16px 80px; }
+    .group { margin: 22px 0; }
+    h2 { margin: 0; font-size: 15px; font-weight: normal; color: var(--amber); border-bottom: 1px solid var(--line); padding: 4px 0; display: flex; align-items: baseline; gap: 6px; }
+    h2 .count { color: var(--dim); font-size: 12px; }
+    .stopgroup { margin-left: auto; }
+    .note { margin: 6px 0 8px; color: var(--dim); font-size: 13px; }
+    ul.entries, ul.parts, ol.sections { list-style: none; margin: 0; padding: 0; }
+    .entry { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 4px 12px; padding: 6px 8px; border-bottom: 1px solid #0f1d16; }
+    .entry.on { background: var(--on); border-left: 3px solid var(--green); padding-left: 5px; }
+    .what { flex: 1 1 320px; min-width: 0; display: flex; flex-direction: column; }
+    .what b { color: var(--green); font-weight: normal; }
+    .use { color: var(--dim); font-size: 13px; }
+    .entry .panel { flex: 1 1 100%; }
+    button, select, input[type=file]::file-selector-button { font: inherit; color: var(--green); background: #0a1a12; border: 1px solid #2c5a45; border-radius: 3px; padding: 3px 10px; cursor: pointer; }
+    button:hover:not(:disabled) { background: #14402c; border-color: var(--green); }
+    button:disabled { color: #476b59; border-color: #1a2f25; cursor: default; }
+    button:focus-visible, input:focus-visible, select:focus-visible, summary:focus-visible { outline: 2px solid var(--blue); outline-offset: 2px; }
+    .play { width: 44px; height: 32px; font-size: 16px; flex: none; }
+    .entry.on .play { background: #1d5a3a; color: #fff; }
+    #stop-all { color: var(--red); border-color: #6b2a22; background: #1a0c0a; }
+    #stop-all:hover { background: #3a1812; border-color: var(--red); }
+    .stopgroup { font-size: 12px; padding: 1px 8px; color: var(--dim); }
+    input[type=range] { accent-color: var(--green); vertical-align: middle; }
+    .slider { display: inline-flex; align-items: center; gap: 6px; color: var(--amber); font-size: 13px; margin: 4px 14px 0 0; }
+    .slider output { color: var(--text); min-width: 3.2em; }
+    .check { color: var(--text); white-space: nowrap; }
+    input[type=checkbox] { accent-color: var(--green); width: 15px; height: 15px; vertical-align: -2px; }
+    .panel { margin: 6px 0 4px; padding: 8px 10px; background: var(--panel); border: 1px solid var(--line); border-radius: 3px; }
+    .dim, .info { color: var(--dim); }
+    .srow { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 14px; margin: 6px 0; }
+    .srow > b { color: var(--green); font-weight: normal; }
+    .kinds { display: flex; flex-wrap: wrap; gap: 4px 16px; margin: 8px 0; }
+    .kinds b { color: var(--amber); font-weight: normal; }
+    .msg.bad { color: var(--red); }
+    .section { border: 1px solid #14281f; margin: 4px 0; border-radius: 3px; background: #08100c; }
+    .section.off > details > summary .sname { color: #5d7d6d; text-decoration: line-through; }
+    .section.now { border-color: var(--green); background: var(--on); box-shadow: inset 3px 0 0 var(--green); }
+    .section summary { cursor: pointer; padding: 5px 8px; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline; }
+    .sname { color: var(--green); }
+    .when { color: var(--dim); font-size: 12px; }
+    .about { margin: 2px 10px 6px 30px; color: var(--dim); font-size: 13px; }
+    .parts { margin: 0 10px 6px 30px; }
+    .part { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 14px; padding: 2px 0; border-bottom: 1px dotted #17291f; }
+    .part.off { opacity: 0.55; }
+    .part .check { min-width: 12em; }
+    .tones summary { padding: 0; display: inline; color: var(--blue); font-size: 12px; }
+    .tones[open] { flex: 1 1 100%; }
+    .chips { display: flex; flex-wrap: wrap; gap: 2px 10px; margin: 4px 0 4px 8px; font-size: 12px; }
+    .chip.off { color: #5d7d6d; text-decoration: line-through; }
+    .sbuttons { display: flex; flex-wrap: wrap; gap: 6px; margin: 4px 10px 8px 30px; }
+    .file { color: var(--amber); font-size: 13px; }
+    .file input { color: var(--text); max-width: 100%; }
+    @media (max-width: 600px) { body { font-size: 13px; } .what { flex-basis: 200px; } #meter { width: 100px; } }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>AUDIO TEST <small>every music track and every sound in the game, played on their own</small></h1>
+    <div class="controls">
+      <label for="volume">Volume <input id="volume" type="range" min="0" max="100" value="60" aria-label="Master volume"> <output id="volume-out">60%</output></label>
+      <button id="stop-all" type="button">■ Stop all</button>
+      <span id="meter" role="img" aria-label="Output level"><div id="meter-bar"></div></span>
+    </div>
+    <div id="status" role="status">Loading…</div>
+    <nav id="nav" aria-label="Groups"></nav>
+  </header>
+  <main>
+    <p class="note">One thing plays at a time in each group, so press another ▶ to switch; the groups play together. Escape stops everything. Everything is made live with the Web Audio API, from the game's own audio code: there are no audio files. (From the main menu's Developer page; the game itself is <a href="../index.html">here</a>.)</p>
+    <div id="groups"></div>
+  </main>
+  <script type="module" src="../src/dev/audiotest.js"></script>
+</body>
+</html>

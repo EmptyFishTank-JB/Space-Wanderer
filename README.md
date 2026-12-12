@@ -21,7 +21,7 @@ of this README describes both.
 Elite Dangerous-scale spaceflight, the pixel-art observation window, its
 procedural soundscape, and the traveler's episodic memory, written logs and
 living details. Open with `?debug` for a developer-only inspector, or
-`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
+`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/audio.html` (the audio test page) to hear every music track and every sound in the game, each on its own, with where it is used. Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
 
 ---
 
@@ -2186,6 +2186,11 @@ src/audio/            procedural Web Audio — no samples
   volume.js           the volume levels (master, music, effects, ambience): steps, the gain taper, storage, which channel each layer feeds, the AUDIO screen's keys
   engine.js           ~30 continuous layers + one-shot buses; applies the mix every frame
   flightsound.js      flying's own sound: drive, guns, hits, explosions, and a score for exploring, combat and stations
+  *-score.js          Codex's ten procedural scores (cosmic, planet, horizon, mining, mining-heavy, mining-rings, giant,
+                      combat, last-stand, far-shore): each a class (ctx, out) with setActive() and dispose(); none wired into
+                      the game yet (see proposals/audio-score-handoff.md), all playable on dev/audio.html
+  sirens-arrangement.js  Cosmic Sirens as data (sections, parts, levels) and all the logic that reads and edits it: pure, tested
+  sirens-score.js     Cosmic Sirens played: the arrangement scheduled on the audio clock a good way ahead, a seamless loop
 src/memory/           episodic memory and the log voice — deterministic, in the sim
   observe.js          appraises notable events into weighted memory records
   recall.js           picks memories to come back to (weight, echo, novelty)
@@ -2248,6 +2253,10 @@ src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options,
                       lines, a new career (in the galaxy it was asked in), whether a developer page is there
 src/persist/          localStorage snapshots (+backup slot), IndexedDB journal, export/import
 src/dev/inspector.js  ?debug overlay — QA only, never part of the experience
+src/dev/audio-catalog.js  every music track and sound the audio test page plays, as data (group, title, where it is used)
+src/dev/audiotest.js  the audio test page (dev/audio.html): play/stop for each entry, one thing at a time per group, the master
+                      volume, Cosmic Sirens' panel and the original recording's file input
+dev/audio.html        the audio test page
 src/main.js           browser entry
 tools/run.mjs         terminal runner
 tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
@@ -2420,6 +2429,48 @@ oscillators, filters and envelopes. There are no audio files.
   filter and the room's acoustics.
 * **Room acoustics.** A synthetic convolution reverb sized to each room:
   tight quarters, ringing corridors and engineering.
+
+#### The audio test page
+
+`dev/audio.html` (the main menu's Developer page links to it) plays everything the game can sound, on its own:
+the game's score in its three moods; Codex's ten scores (`src/audio/*-score.js`, written for exploring, mining,
+combat and the gas-giant descent, none routed into the game yet; Crush Depth has its depth slider); Cosmic Sirens;
+every `FlightAudio.play` sound (guns and hits, explosions, thunder, the drive and docking, comms and alarms, on foot,
+the fauna's calls), the flight layers held steady (engines, supercruise, hyperspace, scooping, gliding, the beam),
+the ship's bed (every continuous layer of `engine.js`) and `synth.js`'s one-shot recipes. Each entry has a play/stop
+button and a line on where the game uses it, or "Not in the game yet: meant for ...". One thing plays at a time in
+each group; Stop all (or Escape) stops everything; the master volume is the page's own (kept in this browser).
+`tests/audiopage.test.mjs` checks the page lists every sound the audio code has, so a new sound that is not on it
+fails the tests.
+
+#### Cosmic Sirens
+
+A slow, dark, sorrowful track for deep space, rebuilt as code from a 3 min 15 s recording (the player's, made by
+another AI from the prompt "another cosmic exploration track reminiscent of The Odyssey - Sirens, in all its sorrow
+and expansive void"). The recording is not in the repository; the rebuild follows it section by section, from
+measurements of it: a sub-bass drone that moves D1, then F1 and A1 (D minor), C1 and G0, and over it the sirens,
+single pure tones (G4, D5, E4) that swell in about a second and fade over six to ten, a call every 12 to 15
+seconds; thin glass tones, quiet long hums, clusters of dissonant tones, a G4 that pulses about every 0.8 s, and
+the loudest call of all at 2:35, the release, before the drone sinks and returns. The recording's stereo was
+strongly out of phase (L/R correlation -0.5), which the rebuild does not copy: every tone is a mono source panned
+only a little, so it sums to mono intact (an offline render of the loop has an L/R correlation of +0.99, and its mono sum is within 0.1 dB of one channel).
+
+* **The arrangement is data** (`src/audio/sirens-arrangement.js`, `defaultArrangement()`): fifteen named sections with
+  their times in the recording (the first call at 0:16, the great call at 1:30, the wail at 1:45, the swarm at
+  2:00, the abyss at 2:27, the release at 2:35, the return at 2:51), each with parts (low drone, siren calls,
+  glass tones, murmur, swarm, the wail, the release) that can be switched off, turned up or down, or removed,
+  and sections that can be switched off, removed, repeated or reordered. A single tone can be switched off, too.
+* **Seamless loop.** The drone never stops: the last section leads into the first, and edits that remove or
+  move sections keep it closed (tested for every one-section edit). Tones are scheduled on the `AudioContext`'s own
+  clock 24 s ahead, topped up twice a second, so a throttled background tab or a long stall does not drift it (a tone
+  that should be under way is started part-way in); changing the arrangement while it plays re-plans from the same
+  place in the same section.
+* **Dark.** A low-pass at 3.2 kHz and a long, dark room; there is almost nothing above 4 kHz. The notes under 45 Hz
+  get an octave-up partial (`tone.bassLift`) so a small speaker hears them; set it to 0 for the recording's pure sines.
+* **On the test page** the sections are a list with switches, level sliders and reorder buttons, "from here" starts at a
+  section, the edited arrangement is kept in `localStorage`, and Export JSON / Import JSON save and load it as a file
+  (hand the file back to make it the default). Pick the original WAV from disk (it is played locally and never stored)
+  and the rebuild can be heard against it, started in step, switching between the two while they play.
 
 ### Memory, logs and living details (Phase 5)
 
