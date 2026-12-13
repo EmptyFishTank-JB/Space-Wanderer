@@ -36,6 +36,7 @@ export const GEO_SHOTS = [
   { name: 'constellations', o: { ...SOL, dist: 420, pitch: 0.9, budget: 3000 } },
   { name: 'markers-station', o: { ...SOL, dist: 16, budget: 3000, marker: 'ring' } },
   { name: 'sizes-tilted', o: { ...SOL, dist: 22, pitch: 0.12, yaw: -0.8, pick: [0, 0, 0], budget: 3000, size: 2 } }, // (system sizes in perspective: near stars big, far ones specks; SYSTEM SIZE x2)
+  { name: 'topdown-151', o: { ...SOL, dist: 151, pitch: 1.5, budget: 3000 } }, // (the camera's own set: looking straight down from 151 ly, the stars in front of it)
   { name: 'sizes-realistic-close', o: { ...SOL, dist: 6, realistic: true, budget: 3000 } },
 ];
 

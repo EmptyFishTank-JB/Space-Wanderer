@@ -5,7 +5,7 @@
 // canvas for the map's context to drawImage; anything wrong on the way (no WebGL2, the card lost, a shader that won't
 // build, an error) and nothing is drawn: the caller draws the same picture on the processor, and three failures in a row
 // turn the card's bubbles off until a reload.
-import { buildScene, nextStep } from '../bubbles3d.js';
+import { buildScene, nextStep, BUBBLE_MS, BUBBLE_HARD_MS } from '../bubbles3d.js';
 import { cloudVolume, VOL } from '../bubbletex.js';
 import { mapGl, mapGlSized } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
@@ -24,7 +24,7 @@ function shader(gl, type, src) {
 }
 
 /**
- * The kept picture laid on the canvas (premultiplied, nearest: the picture's texels scaled up whole). The picture's texture holds the
+ * The kept picture laid on the canvas (premultiplied; at step 1 a texel for each pixel, at 2 and 3 scaled up bilinear, see below). The picture's texture holds the
  * window only, a texel for each uStep x uStep block of it from its top left corner (the processor's blocks: bubbles3d.js renderScene), so a
  * canvas pixel's place in the picture (uUi: its size in the UI's pixels) is divided by the step, and nothing is laid outside the window.
  */
@@ -37,8 +37,24 @@ void main() {
   float x = ui.x, y = uUi.y - ui.y;
   if (x < uView.x || x >= uView.z || y < uView.y || y >= uView.w) { o = vec4(0.0); return; }
   ivec2 low = textureSize(uTex, 0);
-  ivec2 t = ivec2(int(floor((x - uView.x) / float(uStep))), low.y - 1 - int(floor((y - uView.y) / float(uStep))));
-  o = texelFetch(uTex, clamp(t, ivec2(0), low - 1), 0);
+  if (uStep == 1) { o = texelFetch(uTex, clamp(ivec2(int(floor(x - uView.x)), low.y - 1 - int(floor(y - uView.y))), ivec2(0), low - 1), 0); return; }
+  // a coarse picture: the texels are the blocks' samples (at the blocks' middles), scaled up bilinear as the processor's upsample does (bubbles3d.js upsample):
+  // the premultiplied colors weighted by their alpha, the silhouette where the bilinear coverage (the weight of the samples that have any alpha) passes a half,
+  // the alpha there the covered samples' own, quantized to twentieths again after
+  vec2 p = vec2((x - uView.x) / float(uStep) - 0.5, (y - uView.y) / float(uStep) - 0.5);
+  vec2 f = fract(p);
+  ivec2 i0 = ivec2(floor(p)), i1 = i0 + 1;
+  i0 = clamp(i0, ivec2(0), low - 1); i1 = clamp(i1, ivec2(0), low - 1);
+  vec4 s00 = texelFetch(uTex, ivec2(i0.x, low.y - 1 - i0.y), 0), s10 = texelFetch(uTex, ivec2(i1.x, low.y - 1 - i0.y), 0);
+  vec4 s01 = texelFetch(uTex, ivec2(i0.x, low.y - 1 - i1.y), 0), s11 = texelFetch(uTex, ivec2(i1.x, low.y - 1 - i1.y), 0);
+  float w00 = (1.0 - f.x) * (1.0 - f.y), w10 = f.x * (1.0 - f.y), w01 = (1.0 - f.x) * f.y, w11 = f.x * f.y;
+  float cov = (s00.a > 0.0 ? w00 : 0.0) + (s10.a > 0.0 ? w10 : 0.0) + (s01.a > 0.0 ? w01 : 0.0) + (s11.a > 0.0 ? w11 : 0.0);
+  if (cov < 0.5) { o = vec4(0.0); return; }
+  vec4 sum = s00 * w00 + s10 * w10 + s01 * w01 + s11 * w11;
+  float qa = floor(sum.a / cov * 20.0 + 0.5);
+  if (qa < 1.0) { o = vec4(0.0); return; }
+  float al = qa / 20.0;
+  o = vec4(sum.rgb / sum.a * al, al);
 }`;
 const BLIT_UNIT = 9;
 
@@ -250,7 +266,7 @@ export const gpuStepState = () => ({ ...stepState, timer: !!(inst && inst.timer.
 /** Takes a measured time (ms) of a picture drawn at step `at`: the next picture's step follows the processor's rule. */
 export function noteBubbleMs(at, ms, source = 'timer') {
   stepState.ms = ms; stepState.source = source;
-  if (at === stepState.step) stepState.step = nextStep(at, ms);
+  if (at === stepState.step) stepState.step = nextStep(at, ms, BUBBLE_MS, BUBBLE_HARD_MS);
 }
 
 let inst = null, failures = 0, off = false, standIn;

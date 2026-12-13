@@ -48,7 +48,7 @@ test('the zoom tiers: a cube of ±75 ly round the grid center close in, a frustu
   assert.equal(starAlpha(v, t, [0, 0, 0]), 1, 'the grid center is in');
   const past = at(160);
   assert.equal(starAlpha(v, t, past), 0, 'past 150 ly from the camera is out');
-  assert.equal(starAlpha(v, t, [0, 0, 40]), 0, '40 ly off the plane is out');
+  assert.equal(starAlpha(v, t, [0, 0, 700]), 0, '700 ly off the plane is out'); // (was 40 ly: the frustum is held within the disk's own thickness now, not 30 ly of the grid)
   // at 150 ly zoom it ends exactly at the grid center
   const v150 = mapView(cam(150), size), t150 = microTier(150);
   assert.equal(starAlpha(v150, t150, [0, 0, 0]), 0);

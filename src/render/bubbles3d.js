@@ -597,41 +597,82 @@ function shade(sc, nh, dx, dy, dz, t, vol, out, j) {
   out[j] = r / A; out[j + 1] = g / A; out[j + 2] = b / A; out[j + 3] = Math.round((qa * 255) / BUBBLE_STEPS);
 }
 
+/** The coarse picture's samples (RGBA, color unpremultiplied, alpha in bytes: what shade() writes), kept between pictures; one for each step x step block of the window. */
+let coarse = null;
 /**
  * Draws the scene into out (RGBA bytes, size.w x size.h; the pixels of the view window, transparent where no bubble).
- * t: seconds (the clouds drift). step 2 (or 3) casts one ray per 2x2 (3x3) block and repeats it: nearest-neighbor, a
- * quarter (a ninth) of the work.
+ * t: seconds (the clouds drift). step 2 (or 3) casts one ray per 2x2 (3x3) block, a quarter (a ninth) of the work, and
+ * the blocks' samples are scaled up smoothly: bilinear over the premultiplied colors, each sample at its block's middle
+ * (the card's blit does the same: render/gpu/bubbles-gl.js), the alpha quantized again after, so a
+ * coarse picture is a soft version of the fine one and not a field of squares. Step 1 is every pixel's own ray, as ever.
+ * rows: { from, to } (pixel rows of the window, step 1 only) draws just those rows, for a picture worked out over several frames.
  */
-export function renderScene(sc, t, out, step = 1) {
+export function renderScene(sc, t, out, step = 1, rows = null) {
   const { cam, size, view } = sc, W = size.w, vol = cloudVolume(), { f, r: R, u, cx, cy, foc } = cam, off = step / 2;
-  for (let y = view.y0; y < view.y1; y++) for (let x = view.x0; x < view.x1; x++) out[(y * W + x) * 4 + 3] = 0;
+  const yc0 = rows ? Math.max(view.y0, rows.from) : view.y0, yc1 = rows ? Math.min(view.y1, rows.to) : view.y1;
+  const g0 = Math.max(0, Math.floor((yc0 - view.y0) / sc.cell)), g1 = Math.min(sc.gh, Math.ceil((yc1 - view.y0) / sc.cell));
+  for (let y = yc0; y < yc1; y++) for (let x = view.x0; x < view.x1; x++) out[(y * W + x) * 4 + 3] = 0;
   if (!sc.n) return out;
-  for (let gy = 0; gy < sc.gh; gy++) for (let gx = 0; gx < sc.gw; gx++) {
+  const cw = Math.ceil((view.x1 - view.x0) / step), ch = Math.ceil((view.y1 - view.y0) / step), soft = step > 1;
+  let dst = out, dW = W;
+  if (soft) { // (the samples go to the coarse buffer: its own width, the window's origin)
+    if (!coarse || coarse.length < cw * ch * 4) coarse = new Float32Array(cw * ch * 4);
+    coarse.fill(0, 0, cw * ch * 4); dst = coarse; dW = cw;
+  }
+  for (let gy = g0; gy < g1; gy++) for (let gx = 0; gx < sc.gw; gx++) {
     const cell = gy * sc.gw + gx;
     if (sc.sStart[cell] === sc.sStart[cell + 1] && sc.rStart[cell] === sc.rStart[cell + 1] && !(sc.gStart && sc.gStart[cell] < sc.gStart[cell + 1])) continue;
     const x0 = view.x0 + gx * sc.cell, x1 = Math.min(view.x1, x0 + sc.cell), y0 = view.y0 + gy * sc.cell, y1 = Math.min(view.y1, y0 + sc.cell);
-    for (let y = y0; y < y1; y += step) {
+    for (let y = Math.max(y0, yc0); y < Math.min(y1, yc1); y += step) {
       const sy = (y + off - cy) / foc;
       for (let x = x0; x < x1; x += step) {
         const sx = (x + off - cx) / foc, dx = f[0] + sx * R[0] - sy * u[0], dy = f[1] + sx * R[1] - sy * u[1], dz = f[2] + sx * R[2] - sy * u[2];
-        const j = (y * W + x) * 4;
-        shade(sc, trace(sc, cell, sx, sy, dx, dy, dz), dx, dy, dz, t, vol, out, j);
-        if (step > 1) for (let yy = y; yy < Math.min(y1, y + step); yy++) for (let xx = x; xx < Math.min(x1, x + step); xx++) { if (xx === x && yy === y) continue; const jj = (yy * W + xx) * 4; out[jj] = out[j]; out[jj + 1] = out[j + 1]; out[jj + 2] = out[j + 2]; out[jj + 3] = out[j + 3]; }
+        const j = soft ? (((y - view.y0) / step) * dW + (x - view.x0) / step) * 4 : (y * W + x) * 4;
+        shade(sc, trace(sc, cell, sx, sy, dx, dy, dz), dx, dy, dz, t, vol, dst, j);
       }
     }
   }
+  if (soft) upsample(coarse, cw, ch, out, W, view, step);
   return out;
+}
+
+/**
+ * The coarse samples (cw x ch, RGBA: color unpremultiplied, alpha 0..255) over the window, scaled up bilinear and written to out. Where a pixel is
+ * is decided by the bilinear weight of the samples that have any alpha (covered where it passes a half: the silhouette is a smooth contour, not
+ * a staircase of blocks, and no wider than the bubbles); what it looks like by the covered samples' own, the colors weighted by their alpha,
+ * the alpha mean quantized to the bubbles' twentieths again. (The card's blit does the same: render/gpu/bubbles-gl.js.)
+ */
+function upsample(cs, cw, ch, out, W, view, step) {
+  const inv = 1 / step, QS = BUBBLE_STEPS;
+  for (let y = view.y0; y < view.y1; y++) {
+    const v = (y + 0.5 - view.y0) * inv - 0.5, j0 = Math.floor(v), fy = v - j0, ya = Math.max(0, Math.min(ch - 1, j0)) * cw, yb = Math.max(0, Math.min(ch - 1, j0 + 1)) * cw;
+    for (let x = view.x0; x < view.x1; x++) {
+      const uu = (x + 0.5 - view.x0) * inv - 0.5, i0 = Math.floor(uu), fx = uu - i0, xa = Math.max(0, Math.min(cw - 1, i0)), xb = Math.max(0, Math.min(cw - 1, i0 + 1));
+      const k00 = (ya + xa) * 4, k10 = (ya + xb) * 4, k01 = (yb + xa) * 4, k11 = (yb + xb) * 4, j = (y * W + x) * 4;
+      const w00 = (1 - fx) * (1 - fy), w10 = fx * (1 - fy), w01 = (1 - fx) * fy, w11 = fx * fy;
+      const cov = (cs[k00 + 3] > 0 ? w00 : 0) + (cs[k10 + 3] > 0 ? w10 : 0) + (cs[k01 + 3] > 0 ? w01 : 0) + (cs[k11 + 3] > 0 ? w11 : 0);
+      if (cov < 0.5) { out[j + 3] = 0; continue; }
+      const a00 = cs[k00 + 3] * w00, a10 = cs[k10 + 3] * w10, a01 = cs[k01 + 3] * w01, a11 = cs[k11 + 3] * w11, A = a00 + a10 + a01 + a11;
+      const qa = Math.round((A / cov / 255) * QS);
+      if (qa < 1) { out[j + 3] = 0; continue; }
+      out[j] = (cs[k00] * a00 + cs[k10] * a10 + cs[k01] * a01 + cs[k11] * a11) / A;
+      out[j + 1] = (cs[k00 + 1] * a00 + cs[k10 + 1] * a10 + cs[k01 + 1] * a01 + cs[k11 + 1] * a11) / A;
+      out[j + 2] = (cs[k00 + 2] * a00 + cs[k10 + 2] * a10 + cs[k01 + 2] * a01 + cs[k11 + 2] * a11) / A;
+      out[j + 3] = Math.round((qa * 255) / QS);
+    }
+  }
 }
 
 /**
  * The ray step for the next picture, from how long the last one took (ms) at this step: coarser (up to 3) when over the
  * budget, finer again when the finer step would still fit well inside it (it costs about step^2 as much).
  */
-export function nextStep(step, ms, budget = BUBBLE_MS) {
-  if (ms > budget && step < 3) return step + 1;
+export function nextStep(step, ms, budget = BUBBLE_MS, hard = 0) {
+  if (ms > budget && step < 3) return step === 2 && ms <= hard ? 2 : step + 1; // (hard: a step 2 picture that costs up to this much (ms) is kept: 3x3 blocks, even smoothed, are too coarse to read)
   if (step > 1 && ms * (step / (step - 1)) ** 2 < 0.85 * budget) return step - 1;
   return step;
 }
+export const BUBBLE_HARD_MS = 40; // the most a moving picture at step 2 may cost before step 3 (the map's callers pass it to nextStep)
 export const BUBBLE_MS = 8; // what a picture should cost (ms) before the step goes coarser
 export const BUBBLE_MAX = 500; // the nearest this many spheres are drawn
 
