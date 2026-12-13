@@ -58,7 +58,7 @@ test("the hole's shader: GLSL ES 3.00 in the worlds' own shape (one block, the s
   // (every function the text calls is defined above or is a builtin: the cheap look for a typo a browser would report as a build error)
   const defined = new Set([...HOLE_FS.matchAll(/^(?:float|vec[234]|int|void|bool|vec3|ivec2)\s+(\w+)\(/gm)].map((m) => m[1]));
   const builtin = new Set(['for', 'if', 'vec2', 'vec3', 'vec4', 'ivec2', 'uvec4', 'float', 'int', 'uint', 'bool', 'min', 'max', 'abs', 'floor', 'ceil', 'fract', 'clamp', 'mix', 'exp', 'log', 'pow', 'sqrt', 'sin', 'cos', 'atan', 'length', 'dot', 'texelFetch', 'textureSize', 'round', 'floatBitsToUint', 'main', 'layout', 'while', 'return']);
-  for (const m of HOLE_FS.matchAll(/\b([a-zA-Z_]\w*)\(/g)) assert.ok(defined.has(m[1]) || builtin.has(m[1]), `${m[1]} is defined or a builtin`);
+  for (const m of HOLE_FS.matchAll(/\b([a-zA-Z_]\w*)\(/g)) assert.ok(defined.has(m[1]) || builtin.has(m[1]) || /^z(De|En)code$/.test(m[1]), `${m[1]} is defined or a builtin`); // (zDecode, zEncode: the shared frame's depth snippet, spliced in at build: frame.js)
 });
 
 test("the shader's numbers are accretion.js's and gpu-hole.js's: the paths' table, the angles, the flares, the jets' points", () => {

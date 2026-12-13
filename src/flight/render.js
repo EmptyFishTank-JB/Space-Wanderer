@@ -1531,8 +1531,9 @@ export class SpaceRenderer {
     for (let s = 0; s <= n; s++) {
       const t2 = s / n, x = Math.floor(ax + (bx - ax) * t2), y = Math.floor(ay + (by - ay) * t2);
       if (x < 0 || y < 0 || x >= W || y >= H) continue;
-      const k = y * W + x;
-      if (dep[k] > iza + (izb - iza) * t2) continue; // something nearer is in the way
+      const k = y * W + x, iz = iza + (izb - iza) * t2;
+      if (this.BL) { this.BL.lerp(x, y, iz, c, a); continue; } // (recorded for the card's frame to replay, depth-tested there: render-post.js)
+      if (dep[k] > iz) continue; // something nearer is in the way
       const p = col[k];
       col[k] = pack([(p & 255) + (c[0] - (p & 255)) * a, ((p >>> 8) & 255) + (c[1] - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (c[2] - ((p >>> 16) & 255)) * a]);
     }
@@ -1873,7 +1874,7 @@ export class SpaceRenderer {
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
       this.R.color[y * W + x] = pack(m.sc ? [170, 200, 255] : mul([220, 220, 230], clamp01(0.4 + 40000 / dm)));
-      if (this.airFrame) this.R.depth[y * W + x] = 1 / z; // (in a giant's air, its own distance: fogged by the air before it, not by all of it)
+      if (this.airFrame || this.inLayer) this.R.depth[y * W + x] = 1 / z; // (in a giant's air, its own distance: fogged by the air before it, not by all of it; in the GPU frame's layer, so the card lays it in by depth)
       return;
     }
     const loc = (v) => [v3.dot(v, m.f), v3.dot(v, m.r), v3.dot(v, m.u)];
@@ -2143,7 +2144,7 @@ export class SpaceRenderer {
    * A model's burn: m.burnK (0..1, its drives' push), or its thrust; none in supercruise (m.burn false, m.sc).
    */
   plumes(o) {
-    const { cam, t } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u;
+    const { cam, t } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u, BL = this.BL;
     const trail = this.trail || (this.trail = []), last = this.exLast || (this.exLast = new Map());
     const dt = this.plumeT != null ? Math.max(0, Math.min(0.1, t - this.plumeT)) : 0;
     this.plumeT = t;
@@ -2156,6 +2157,7 @@ export class SpaceRenderer {
       const pr = Math.min(70, (FOCAL * rm) / z), iz = 1 / z;
       if (sx < -pr || sy < -pr || sx > W + pr || sy > H + pr) return;
       const amp = pr < 0.6 ? a * pr * 1.6 : a, rr = Math.max(0.6, pr);
+      if (BL) { BL.disc(sx, sy, rr, iz, amp, c); return; } // (the card draws the disc: the same radial falloff, depth-tested there)
       const x0 = Math.max(0, Math.floor(sx - rr)), x1 = Math.min(W - 1, Math.ceil(sx + rr)), y0 = Math.max(0, Math.floor(sy - rr)), y1 = Math.min(H - 1, Math.ceil(sy + rr));
       for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
         const q = ((x + 0.5 - sx) ** 2 + (y + 0.5 - sy) ** 2) / (rr * rr);
@@ -2244,7 +2246,7 @@ export class SpaceRenderer {
   dust(o) {
     const c = o.craft;
     if (!c) return;
-    const { cam, t } = o, R = this.R, col = R.color, dep = R.depth;
+    const { cam, t } = o, R = this.R, col = R.color, dep = R.depth, BL = this.BL;
     const f = cam.f, r = cam.r, u = cam.u;
     const line = (A, B, cc, a) => {
       // A, B in view space [x, y, z]; cut at the near plane where they cross it
@@ -2256,9 +2258,10 @@ export class SpaceRenderer {
       for (let s = 0; s <= n; s++) {
         const x = Math.floor(ax + ((bx - ax) * s) / n), y = Math.floor(ay + ((by - ay) * s) / n);
         if (x < 0 || y < 0 || x >= W || y >= H) continue;
-        const k = y * W + x;
+        const k = y * W + x, w = a * (1 - (s / (n + 1)) * 0.7);
+        if (BL) { BL.add(x, y, iz, cc, w); continue; } // (recorded for the card's frame)
         if (dep[k] > iz) continue;
-        const w = a * (1 - (s / (n + 1)) * 0.7), p = col[k];
+        const p = col[k];
         col[k] = pack([(p & 255) + cc[0] * w, ((p >>> 8) & 255) + cc[1] * w, ((p >>> 16) & 255) + cc[2] * w]);
       }
     };
@@ -2510,36 +2513,55 @@ export class SpaceRenderer {
     }
   }
 
+  /** The camera's shake this frame, in picture pixels: [jx, jy] (the picture moved, what's laid over it not). */
+  shakeOf(o) {
+    const c = o.craft, sh = c ? c.shake : 0;
+    return [sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 1, 9) - 0.5) * sh * 8 * SCALE) : 0, sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 2, 9) - 0.5) * sh * 6 * SCALE) : 0];
+  }
   compose(ctx, o, air) {
-    const c = o.craft;
     if (!this.img) return;
     if (o.nightVision) this.nightVision(o);
     const lc = this.layer.getContext('2d');
     lc.putImageData(this.img, 0, 0);
-    const sh = c ? c.shake : 0;
-    const jx = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 1, 9) - 0.5) * sh * 8 * SCALE) : 0, jy = sh > 0 ? Math.round((hash(Math.floor(o.t * 30), 2, 9) - 0.5) * sh * 6 * SCALE) : 0;
+    const [jx, jy] = this.shakeOf(o);
     // at a render scale the canvas is the picture's own pixels: drawn untransformed (put back after)
     ctx.save();
     if (SCALE !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0);
     ctx.fillStyle = '#000'; ctx.fillRect(0, 0, W, H);
     ctx.drawImage(this.layer, jx, jy);
+    this.overlays(ctx, ctx, ctx, o);
+    ctx.restore();
+    void air;
+  }
+  /**
+   * What is laid over the picture with canvas operations: the star's glare, ships in supercruise, explosions and flashes, the
+   * tints of skimming a star, supercruise, charging and a jump's flash. The processor's compose draws them all on the one
+   * canvas; the GPU frame (render-post.js) draws them on three, to lay on the card's picture afterward: lite (the added light:
+   * flashes, booms, streaks), tint (what's blended over: the fills) and glare (shown only where nothing nearer stands at the
+   * star's pixel, which the card tests itself: gpu true leaves that to it and notes the pixel in this.glareAt).
+   */
+  overlays(lite, tint, glare, o, gpu = false) {
+    const c = o.craft, ctx = lite, used = (this.ovUsed = { lite: false, tint: false, glare: false });
     // the star's glare, when you can see it
     const s = this.starAt;
     this.starAt = null;
+    this.glareAt = null;
     if (s && s.x > -60 && s.x < W + 60 && s.y > -60 && s.y < H + 60) {
-      const seen = s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
+      const seen = gpu || s.k < 0 || this.R.depth[s.k] <= s.iz * 1.0001;
+      if (gpu && s.k >= 0) this.glareAt = { x: s.k % W, y: (s.k / W) | 0, iz: s.iz };
       // (in a giant's air, as much of it as comes through the haze)
       const k = this.airFrame ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, s.x)), Math.max(0, Math.min(H - 1, s.y)), 1e9) : 1;
-      if (seen && k > 0.01) { ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(ctx, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); ctx.globalCompositeOperation = 'source-over'; }
+      if (seen && k > 0.01) { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
     }
     // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
-    for (const sh of o.scShips || []) this.streak(ctx, o, sh);
+    for (const sh of o.scShips || []) { used.lite = true; this.streak(ctx, o, sh); }
     // in a giant's air, each flash below seen through as much of it as lies between (as the star's glare is)
     const thru = (p, q) => (this.airFrame && q ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, q.x)), Math.max(0, Math.min(H - 1, q.y)), v3.len(v3.sub(p, o.cam.p))) : 1);
     // ships blowing up
     for (const b of o.booms || []) {
       const k = thru(b.p, SpaceRenderer.project(o.cam, b.p));
       if (k < 0.01) continue;
+      used.lite = true;
       ctx.globalAlpha = k; this.boom(ctx, o.cam, b, o.scene.star ? o.scene.star.c : [0, 0, 0]); ctx.globalAlpha = 1;
     }
     // ships jumping in and out, hit, struck: a flash where it happens
@@ -2548,6 +2570,7 @@ export class SpaceRenderer {
       if (!sp) continue;
       const k = thru(fl.p, sp);
       if (k < 0.01) continue;
+      used.lite = true;
       ctx.globalCompositeOperation = 'lighter';
       glowS(ctx, fl.c || [170, 200, 255], sp.x, sp.y, 6 + 26 * fl.k, 0.7 * fl.k * k); glowS(ctx, [255, 255, 255], sp.x, sp.y, 3 + 6 * fl.k, 0.9 * fl.k * k);
       ctx.globalCompositeOperation = 'source-over';
@@ -2555,14 +2578,13 @@ export class SpaceRenderer {
     // skimming a star: its light floods in, hotter as the heat climbs (not a giant's air: its fuel's skimmed in the dark)
     if (c && c.scoop > 0.03 && !(c.air && c.air.skim >= c.scoop - 1e-6)) {
       const k = Math.min(1, c.scoop), hot = Math.min(1, c.heat || 0);
-      ctx.fillStyle = `rgba(255,${Math.round(150 - 60 * hot)},60,${(0.06 + 0.16 * k + 0.12 * hot).toFixed(3)})`; ctx.fillRect(0, 0, W, H);
-      for (let i = 0; i < 10; i++) { rect(ctx, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(ctx, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }
+      used.tint = true;
+      tint.fillStyle = `rgba(255,${Math.round(150 - 60 * hot)},60,${(0.06 + 0.16 * k + 0.12 * hot).toFixed(3)})`; tint.fillRect(0, 0, W, H);
+      for (let i = 0; i < 10; i++) { rect(tint, [255, 140, 60], 0, 0, W, i, 0.02 * k); rect(tint, [255, 140, 60], 0, H - i, W, i, 0.02 * k); }
     }
-    if (c && c.mode === 'super') { ctx.fillStyle = 'rgba(40,80,170,0.10)'; ctx.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(ctx, [60, 110, 220], 0, 0, W, i, 0.012); }
-    if (c && c.mode === 'charging') { ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
-    if (c && c.flash > 0) { ctx.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; ctx.fillRect(0, 0, W, H); }
-    ctx.restore();
-    void air;
+    if (c && c.mode === 'super') { used.tint = true; tint.fillStyle = 'rgba(40,80,170,0.10)'; tint.fillRect(0, 0, W, H); for (let i = 0; i < 14; i++) rect(tint, [60, 110, 220], 0, 0, W, i, 0.012); }
+    if (c && c.mode === 'charging') { used.lite = true; ctx.globalCompositeOperation = 'lighter'; glowS(ctx, [120, 170, 255], W / 2, H / 2, 40 + (c.charge / 4) * 120, 0.06 + (c.charge / 4) * 0.18); ctx.globalCompositeOperation = 'source-over'; }
+    if (c && c.flash > 0) { used.tint = true; tint.fillStyle = `rgba(220,235,255,${Math.min(0.85, c.flash * 1.5)})`; tint.fillRect(0, 0, W, H); }
   }
 
   /** A ship in supercruise: a bright head and a tail of dust behind it, longer the faster it goes; behind nearer things, hidden. */

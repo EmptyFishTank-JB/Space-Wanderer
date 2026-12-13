@@ -332,7 +332,7 @@ test('the pass is one: every instance in the plan, one box over the picture, one
   F.size(320, 180);
   assert.equal(F.upload(R, plan.box), true);
   F.begin(plan.box); F.commit();
-  assert.equal(F.download(R, plan.box), true);
+  assert.equal(F.toCpu(R, plan.box), true); // (stage 5: download became toCpu)
   assert.deepEqual([F.counts.uploads, F.counts.readbacks, F.counts.passes], [1, 1, 1]);
   assert.equal(calls.filter((c) => c === 'readPixels').length, 2, 'the colors and the depths: two reads, one trip');
   // a pass that follows another with the card holding the newest sends nothing up
@@ -340,7 +340,7 @@ test('the pass is one: every instance in the plan, one box over the picture, one
   assert.equal(F.upload(R, plan.box), false);
   assert.equal(F.counts.uploads, 1);
   F.resetCounts();
-  assert.deepEqual(Object.values(F.counts), [0, 0, 0, 0, 0]);
+  assert.deepEqual(Object.values(F.counts), [0, 0, 0, 0, 0, 0]); // (stage 5: a sixth count, captures)
 });
 
 // ── 7. the card's projection ──

@@ -4,6 +4,7 @@
 // choice itself choose.js's). The worlds layer draws on it, and warms its shader through onWarm. Importable in Node:
 // nothing runs as it loads, and with no WebGL2 there the GPU is never chosen.
 import { chooseRenderer, urlRenderer } from './choose.js';
+import { zModeFor } from './frame.js';
 
 /** The context's attributes: no alpha, depth or stencil of its own, nothing kept between frames. */
 const ATTRS = { alpha: false, antialias: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' };
@@ -25,7 +26,7 @@ function probeOf(gl) {
 }
 
 /**
- * The card: { gl, canvas, probe, lost, generation }, made once (on an OffscreenCanvas, else a canvas that's never put
+ * The card: { gl, canvas, probe, zMode, lost, generation }, made once (on an OffscreenCanvas, else a canvas that's never put
  * on the page), or null where there's no WebGL2. Lost, it's marked so and its generation moves on; restored, the
  * same, and whatever was built on it is built again by its owner (each keeps the generation it built for).
  */
@@ -37,14 +38,21 @@ export function gpuDevice() {
     let canvas = null, gl = null;
     try { canvas = make(); gl = canvas && canvas.getContext('webgl2', ATTRS); } catch { gl = null; }
     if (!gl) continue;
-    const d = { gl, canvas, probe: probeOf(gl), lost: false, generation };
+    // (zMode: how the shared frame holds depth, 'float' where the card renders to float textures, else 'bytes': frame.js)
+    const d = { gl, canvas, probe: probeOf(gl), lost: false, generation, zMode: zModeFor(gl, typeof location !== 'undefined' ? location.search : '') };
     canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); d.lost = true; d.generation = ++generation; });
-    canvas.addEventListener('webglcontextrestored', () => { d.lost = false; d.generation = ++generation; });
+    // (a restored context has none of its extensions on: the float targets are asked for again, and the depth mode settled afresh)
+    canvas.addEventListener('webglcontextrestored', () => { d.lost = false; d.zMode = zModeFor(gl, typeof location !== 'undefined' ? location.search : ''); d.generation = ++generation; });
     dev = d;
     break;
   }
   return dev;
 }
+/**
+ * What the flight's GPU frame did this frame that the app's own passes must know (src/render/app.js reads and clears it): quantDone, the
+ * palette and dither were put on the picture by the card, so the processor's pass is skipped.
+ */
+export const frameState = { quantDone: false };
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
 

@@ -94,7 +94,7 @@ import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh 
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
-import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, live as gfxLive } from '../render/graphics.js';
+import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
 import { drawBehind } from '../render/hold.js';
 import { GraphicsRenderer } from '../flight/render-post.js';
@@ -3593,7 +3593,20 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function postOpts(c, cam) {
     const chase = !!flying && session[flying] === c && (session.views[flying] === 'chase' || session.views[flying] === 'free'); // (the free camera too: in focus at your craft)
-    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu' };
+    return { fog: gfx('fog') === 'pixels', shafts: gfx('shafts'), shadows: gfx('shadows'), detail: gfx('detail') === 'high', dof: gfx('dof') && chase ? v3.len(v3.sub(W(c).p, cam.p)) * 1000 : 0, gpu: gfxLive.renderer.path === 'gpu', frame: gpuFrameOn() };
+  }
+  /**
+   * The one GPU frame (src/flight/render-post.js: every pass of the card in one frame, nothing read back): with RENDERER on GPU and a
+   * real card (a software one, the processor standing in for it, keeps the frame on the processor; ?gpuframe=1 asks for it anyway, for tests).
+   */
+  function gpuFrameOn() {
+    const r = gfxLive.renderer;
+    return r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuframe=1\b/.test((typeof location !== 'undefined' && location.search) || ''));
+  }
+  /** The palette and dither put on the picture by the card, as the app's own pass would (quantOf's), where nothing is to come between: no bloom, FXAA, SSAA, sharpening or motion blur (they come first). */
+  function frameQuant() {
+    if (gfx('bloom') || gfx('aa') !== 'off' || gfx('sharpen') || gfx('motionBlur')) return null;
+    return quantOf();
   }
   /** Your own craft, to cast its shadow on the ground even when it isn't drawn (from its seat). */
   function ownCasters(ms) {
@@ -5374,7 +5387,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
       const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
       if (draw) {
-        spaceView(ctx, renderOpts(c, cam, models(outer ? null : c, cam.p))); // (the jump's ways in and out with it)
+        { const ro = renderOpts(c, cam, models(outer ? null : c, cam.p)); spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant() } } : ro); } // (the jump's ways in and out with it; the palette on the card with the one GPU frame)
         if (c.kind === 'suit') visor(ctx);
         else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
         else if (!outer && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene

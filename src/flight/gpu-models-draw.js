@@ -2,15 +2,15 @@
 // vertex buffer and a poly-record texture for each mesh (made the first time it's wanted and kept, by mesh id and version),
 // one atlas for every texture, and per frame only the instances (a texture a few kilobytes big) and the posed parts of the
 // moving ones (a stream). All the models go in ONE pass over one box of the GPU frame (src/render/gpu/frame.js: the
-// picture's color and depth as the card holds them): the box of the raster up (only if the processor drew on it since), the
-// pass, the box back, once. Anything wrong on the way (the card lost, an error) and the raster is as it was, the models
+// picture's color and depth as the card holds them, shared with every other pass): the raster up (only if the processor
+// drew since), the pass, and nothing back unless the processor needs it. Anything wrong on the way (the card lost, an error) and the raster is as it was, the models
 // handed back to the processor to draw the same frame (render-post.js sceneOnCard).
 //
 // Made on the card context.js keeps (made only once the GPU is chosen), afresh each time the card comes back after a loss;
 // built and tried while you're on the GRAPHICS screen choosing it (onWarm), not in the middle of a flight.
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
-import { GpuFrame } from '../render/gpu/frame.js';
+import { frameOf, withZ } from '../render/gpu/frame.js';
 import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
 import { ModelStore, COST, bakeDynamic, ROW, VERT, planScene, MODE, packInstance, instAt } from './gpu-models.js';
 
@@ -18,9 +18,9 @@ import { ModelStore, COST, bakeDynamic, ROW, VERT, planScene, MODE, packInstance
 export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4 };
 const RECT_W = 4096; // (two texels an atlas entry)
 
-function shader(gl, type, src) {
+function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
-  gl.shaderSource(s, src);
+  gl.shaderSource(s, withZ(src, mode));
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the models' shader: ${gl.getShaderInfoLog(s)}`);
   return s;
@@ -35,15 +35,14 @@ export class GpuModels {
     /** Texels read by the whole texel (the look); true: bilinear, for textures with more texels than the pixels they cover. */
     this.filtered = false;
     const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, MODELS_VS));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, MODELS_FS));
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, MODELS_VS, dev.zMode));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, MODELS_FS, dev.zMode));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uFilter'].map((n) => [n, gl.getUniformLocation(p, n)]));
     this.store = new ModelStore();
-    this.frame = new GpuFrame(gl);
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
     this.inst = null; this.instRows = 0;
     this.dyn = null;
@@ -52,6 +51,8 @@ export class GpuModels {
     this.last = { uploads: 0, instances: 0, dyn: 0 };
     this.uploads = { meshes: 0, atlas: 0 };
   }
+  /** The shared GPU frame (src/render/gpu/frame.js): every pass of the card draws into it. */
+  get frame() { return frameOf(this.dev); }
   nearest(target) {
     const gl = this.gl;
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
@@ -140,23 +141,20 @@ export class GpuModels {
   drawScene(R, plan, o) {
     if (this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     try {
-      if (!this.draw(R, plan)) return false;
+      if (!this.draw(R, plan)) { this.frame.recover(R); return false; }
       gpuOk();
       return true;
     } catch (e) {
-      this.frame.where = 'cpu';
+      this.frame.recover(R);
       gpuFailed(e);
       return false;
     }
   }
   /** drawScene's work: throws on an error, false where the card was lost on the way. */
   draw(R, plan) {
-    const gl = this.gl, F = this.frame, S = this.store, u = this.u;
+    const gl = this.gl, F = frameOf(this.dev), S = this.store, u = this.u;
     this.last = { uploads: 0, instances: plan.n, dyn: plan.dyn.length };
     F.size(R.w, R.h);
-    // what's been drawn since is the processor's (nothing chains into this pass yet: the worlds' and the hole's read back each its own): its box goes up, colors and depths, before the pass
-    F.where = 'cpu';
-    F.upload(R, plan.box);
     // meshes, textures and instances
     const gm = plan.draws.map((d) => this.meshOf(d.entry));
     if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
@@ -171,7 +169,7 @@ export class GpuModels {
       const va = this.vertexArray(dyn.verts, gl.STREAM_DRAW);
       this.dyn = { ...va, tex: this.table(dyn.table, rows), n: dyn.nVerts };
     }
-    F.begin(plan.box);
+    F.begin(plan.box, null, R); // (the raster up first if the processor drew since; what the other passes left on the card is read where it is)
     gl.useProgram(this.prog);
     gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
     gl.uniform4f(u.uPhA, plan.phases.ph[0], plan.phases.ph[1], plan.phases.ph[2], plan.phases.ph[3]);
@@ -198,10 +196,10 @@ export class GpuModels {
     }
     gl.bindVertexArray(null);
     gl.disable(gl.DEPTH_TEST);
+    bind(SAMPLERS.uBaseZ, null); // (the frame's depth let go of: the next pass draws into it)
     F.commit();
     if (gl.isContextLost()) return false;
-    const ok = F.download(R, plan.box);
-    if (!ok) return false;
+    if (!F.end(R, plan.box)) return false;
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the models`);
     return true;
@@ -220,6 +218,7 @@ export class GpuModels {
     const k = (w / 2) * w + w / 2, c = [...new Uint8Array(R.buf).slice(k * 4, k * 4 + 4)];
     if (c.join() !== '200,40,20,255' || Math.abs(R.depth[k] - 0.5) > 1e-6) throw new Error(`the models' shader gave back ${c} / ${R.depth[k]}, not 200,40,20,255 / 0.5`);
     this.frame.where = 'cpu';
+    this.frame.release();
   }
 }
 

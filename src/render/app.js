@@ -14,7 +14,7 @@ import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
 import { drawPicture, filmLook, MENU_FX } from './film.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
-import { gpuDecide } from './gpu/context.js';
+import { gpuDecide, frameState } from './gpu/context.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
 import { PictureHold } from './hold.js';
 import { picks } from './picks.js';
@@ -209,9 +209,9 @@ export class TerrariumRenderer {
     // (walking with no flight under way, the voyage's own, the same: the interior, the hull and what's outside it at the scale)
     const hi = ss > 1 && this.walk && this.walk.on;
     // the palette and the dither, on the 3D (walking or flying: the cameras' own pictures are left as they are)
-    const quant = this.walk && this.walk.on ? quantOf() : null;
-    // (read back for the picture's own effects: kept in memory then, not on the graphics card)
-    const cpu = !!(gfx('bloom') || gfx('aa') === 'fxaa' || gfx('sharpen') || quant);
+    let quant = this.walk && this.walk.on ? quantOf() : null;
+    // (read back for the picture's own effects: kept in memory then, not on the graphics card; the palette the card put on the last frame needs none)
+    const cpu = !!(gfx('bloom') || gfx('aa') === 'fxaa' || gfx('sharpen') || (quant && !this.gpuQuantPrev));
     let g = this.fbx, fb = this.fb;
     // a picture held still (behind the pause screen and the screens off it, the galaxy map): the scene draws its 3D a
     // few frames and then leaves it undrawn, the kept picture shown instead, until a setting, the window or the scale
@@ -225,7 +225,11 @@ export class TerrariumRenderer {
     }
     if (this.walk && this.walk.on) {
       // walking the ship: first person, in place of the cameras
+      frameState.quantDone = false;
       this.walk.frame(g, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt, ui: this.uiLayer(), hold });
+      // (the flight's GPU frame put the palette and dither on the picture itself: the pass here would only read it back to do it again)
+      this.gpuQuantPrev = frameState.quantDone;
+      if (frameState.quantDone) quant = null;
       this.uiDrawn = true;
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: 'WALK', feedDef: this.walk.feedDef(), pos, tracker: this.tracker, view, t: now, dt });
     } else {

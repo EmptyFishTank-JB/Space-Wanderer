@@ -66,6 +66,7 @@ const float TAPS[6] = float[6](${TAPS.map(f).join(', ')});
 layout(std140) uniform Giant { vec4 uG[GIANT_VEC4]; };
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
+/*Z_GLSL*/
 uniform sampler2D uTab;
 uniform sampler2D uPal;
 uniform sampler2D uPaint;
@@ -388,7 +389,7 @@ void main() {
   vec4 base = texelFetch(uBase, P, 0);
   vec3 col = round(base.rgb * 255.0);
   float alpha = round(base.a * 255.0);
-  float dep = texelFetch(uBaseZ, P, 0).r;
+  float dep = zDecode(texelFetch(uBaseZ, P, 0));
   vec4 view = uG[H_VIEW], box = uG[H_BOX];
   float W = view.x, H = view.y, F = view.z;
   gFocal = F; gScale = view.w;
@@ -504,6 +505,5 @@ void main() {
     }
   }
   oColor = vec4(col, alpha) / 255.0;
-  uint z = floatBitsToUint(dep);
-  oDepth = vec4(uvec4(z, z >> 8u, z >> 16u, z >> 24u) & 255u) / 255.0;
+  oDepth = zEncode(dep);
 }`;

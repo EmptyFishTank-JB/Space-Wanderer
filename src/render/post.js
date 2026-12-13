@@ -411,53 +411,30 @@ function setTable(P) {
  * Returns how many pixels it changed.
  */
 export function quantizePass(bytes, w, h, o = {}, scratch = {}) {
-  const P = PALETTES[o.palette], n = o.dither === 2 || o.dither === 4 ? o.dither : 0;
-  if (!P) return 0;
-  const cells = n ? BAYER[n] : [0], m = cells.length, mask = n ? n - 1 : 0, shift = n === 4 ? 2 : n === 2 ? 1 : 0;
-  // each cell's threshold (0 undithered; -0.3 to 0.3 for 2x2, -0.375 to 0.375 for 4x4): a shade within a fifth of a
-  // step (2x2) or an eighth (4x4) of one of the colors is that color, no pattern, so the black of space stays black
-  // rather than flecked with the next color up
-  const th = cells.map((c) => (n ? ((c + 0.5) / m - 0.5) * 0.8 : 0));
+  const Q = quantTables(o, scratch);
+  if (!Q) return 0;
+  const { mask, shift } = Q;
   let changed = 0;
-  if (P.levels || P.ramp) {
-    // a cube, each channel to its levels; a ramp, the brightness to its shades: a table a cell (each value with the
-    // cell's threshold added, to the nearest level), made once
-    const key = `quant:${o.palette}:${n}`;
-    let L = scratch[key];
-    if (!L) {
-      const table = (levels) => {
-        const k = levels - 1, step = 255 / k, t = new Uint8Array(m * 256);
-        for (let q = 0; q < m; q++) for (let v = 0; v < 256; v++) { const l = Math.max(0, Math.min(k, Math.round((v + th[q] * step) / step))); t[q * 256 + v] = P.ramp ? l : Math.round(l * step); }
-        return t;
-      };
-      L = scratch[key] = P.ramp ? [table(P.ramp.length)] : P.levels.map(table);
-    }
-    if (P.levels) {
-      const [LR, LG, LB] = L;
-      for (let y = 0, i = 0; y < h; y++) {
-        const ry = (y & mask) << shift;
-        for (let x = 0; x < w; x++, i += 4) {
-          const q = (ry + (x & mask)) << 8, r = LR[q + bytes[i]], g = LG[q + bytes[i + 1]], b = LB[q + bytes[i + 2]];
-          if (r !== bytes[i] || g !== bytes[i + 1] || b !== bytes[i + 2]) { bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b; changed++; }
-        }
+  if (Q.kind === 'cube') {
+    const [LR, LG, LB] = Q.L;
+    for (let y = 0, i = 0; y < h; y++) {
+      const ry = (y & mask) << shift;
+      for (let x = 0; x < w; x++, i += 4) {
+        const q = (ry + (x & mask)) << 8, r = LR[q + bytes[i]], g = LG[q + bytes[i + 1]], b = LB[q + bytes[i + 2]];
+        if (r !== bytes[i] || g !== bytes[i + 1] || b !== bytes[i + 2]) { bytes[i] = r; bytes[i + 1] = g; bytes[i + 2] = b; changed++; }
       }
-    } else {
-      const LL = L[0], C = P.ramp;
-      for (let y = 0, i = 0; y < h; y++) {
-        const ry = (y & mask) << shift;
-        for (let x = 0; x < w; x++, i += 4) {
-          const c = C[LL[((ry + (x & mask)) << 8) + lumaAt(bytes, i)]];
-          bytes[i] = c[0]; bytes[i + 1] = c[1]; bytes[i + 2] = c[2]; changed++;
-        }
+    }
+  } else if (Q.kind === 'ramp') {
+    const LL = Q.L[0], C = Q.colors;
+    for (let y = 0, i = 0; y < h; y++) {
+      const ry = (y & mask) << shift;
+      for (let x = 0; x < w; x++, i += 4) {
+        const c = C[LL[((ry + (x & mask)) << 8) + lumaAt(bytes, i)]];
+        bytes[i] = c[0]; bytes[i + 1] = c[1]; bytes[i + 2] = c[2]; changed++;
       }
     }
   } else {
-    // a set: the nearest of its colors, from a table; dithered, each channel nudged by the cell's threshold first, by
-    // about the colors' spacing
-    const T = setTable(P), C = P.set, spread = 56, key = `quant:${o.palette}:${n}`;
-    // (each value, nudged and kept in range, to the table's 32 levels: a table a cell, made once)
-    let I = scratch[key];
-    if (!I) { I = scratch[key] = new Uint8Array(m * 256); for (let q = 0; q < m; q++) for (let v = 0; v < 256; v++) I[q * 256 + v] = Math.max(0, Math.min(255, Math.round(v + th[q] * spread))) >> 3; }
+    const T = Q.T, C = Q.colors, I = Q.I;
     for (let y = 0, i = 0; y < h; y++) {
       const ry = (y & mask) << shift;
       for (let x = 0; x < w; x++, i += 4) {
@@ -467,4 +444,46 @@ export function quantizePass(bytes, w, h, o = {}, scratch = {}) {
     }
   }
   return changed;
+}
+
+/**
+ * The tables quantizePass works from, for o: { palette, dither }: null for no such palette, else { kind, n (the dither's
+ * size, 0 for none), m (cells), mask, shift (a pixel's cell: ((y & mask) << shift) + (x & mask)), ... } and by kind
+ *   'cube'  L: [LR, LG, LB], each m x 256 bytes: the value (with the cell's threshold added) to its level's color;
+ *   'ramp'  L: [LL], m x 256 bytes: the brightness (luma, lumaAt) to a shade's index, colors: the shades;
+ *   'set'   I: m x 256 bytes (each value, nudged by the cell's threshold, to the table's 32 levels), T: 32768 bytes (the nearest
+ *           color's index), colors: the set.
+ * Made once a palette and dither (kept in scratch). The one source of the palette's arithmetic: the processor's pass reads
+ * it, and so does the card's (src/render/gpu/compose-gl.js uploads these very bytes as textures), so the two cannot differ.
+ */
+export function quantTables(o = {}, scratch = {}) {
+  const P = PALETTES[o.palette], n = o.dither === 2 || o.dither === 4 ? o.dither : 0;
+  if (!P) return null;
+  const key = `quantT:${o.palette}:${n}`;
+  if (scratch[key]) return scratch[key];
+  const cells = n ? BAYER[n] : [0], m = cells.length, mask = n ? n - 1 : 0, shift = n === 4 ? 2 : n === 2 ? 1 : 0;
+  // each cell's threshold (0 undithered; -0.3 to 0.3 for 2x2, -0.375 to 0.375 for 4x4): a shade within a fifth of a
+  // step (2x2) or an eighth (4x4) of one of the colors is that color, no pattern, so the black of space stays black
+  // rather than flecked with the next color up
+  const th = cells.map((c) => (n ? ((c + 0.5) / m - 0.5) * 0.8 : 0));
+  const Q = { n, m, mask, shift, palette: o.palette };
+  if (P.levels || P.ramp) {
+    // a cube, each channel to its levels; a ramp, the brightness to its shades: a table a cell (each value with the
+    // cell's threshold added, to the nearest level), made once
+    const table = (levels) => {
+      const k = levels - 1, step = 255 / k, t = new Uint8Array(m * 256);
+      for (let q = 0; q < m; q++) for (let v = 0; v < 256; v++) { const l = Math.max(0, Math.min(k, Math.round((v + th[q] * step) / step))); t[q * 256 + v] = P.ramp ? l : Math.round(l * step); }
+      return t;
+    };
+    if (P.levels) { Q.kind = 'cube'; Q.L = P.levels.map(table); } else { Q.kind = 'ramp'; Q.L = [table(P.ramp.length)]; Q.colors = P.ramp; }
+  } else {
+    // a set: the nearest of its colors, from a table; dithered, each channel nudged by the cell's threshold first, by
+    // about the colors' spacing
+    const spread = 56;
+    Q.kind = 'set'; Q.T = setTable(P); Q.colors = P.set;
+    // (each value, nudged and kept in range, to the table's 32 levels: a table a cell, made once)
+    Q.I = new Uint8Array(m * 256);
+    for (let q = 0; q < m; q++) for (let v = 0; v < 256; v++) Q.I[q * 256 + v] = Math.max(0, Math.min(255, Math.round(v + th[q] * spread))) >> 3;
+  }
+  return (scratch[key] = Q);
 }

@@ -8,6 +8,7 @@
 // Made on the card context.js keeps, apart from the worlds' drawer and the holes' (their own programs): a card whose
 // compiler won't build it, or whose limits are too small, only loses the giants (the processor draws those).
 import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { GIANT_VS, GIANT_FS } from './gpu-giant-glsl.js';
 import { packGiant, packField, packPaint, GIANT_FLOATS, COST_GIANT } from './gpu-giant.js';
@@ -20,9 +21,9 @@ export const SAMPLERS = { uBase: 0, uBaseZ: 1, uTab: 2, uPal: 3, uPaint: 4 };
 /** Three failures running and the card's giants are the processor's until a reload (the worlds' count is its own). */
 const MAX_FAILS = 3;
 
-function shader(gl, type, src) {
+function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
-  gl.shaderSource(s, src);
+  gl.shaderSource(s, withZ(src, mode));
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the giant's shader: ${gl.getShaderInfoLog(s)}`);
   return s;
@@ -36,8 +37,8 @@ export class GpuGiant {
     this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST_GIANT.software : COST_GIANT.card;
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= GIANT_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a giant');
     const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, GIANT_VS));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, GIANT_FS));
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, GIANT_VS, dev.zMode));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, GIANT_FS, dev.zMode));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the giant's shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
@@ -52,7 +53,6 @@ export class GpuGiant {
     this.pal = this.table(SAMPLERS.uPal, gl.RGBA32F, NI, 3);
     this.paint = this.table(SAMPLERS.uPaint, gl.RGBA8, TEX_W, TEX_H);
     this.field = null; this.tex = null; // (what's on them now)
-    this.targets = null;
     this.emptyTables();
   }
   /** A texture on its unit, read texel by texel. */
@@ -92,23 +92,6 @@ export class GpuGiant {
     if (this.tex !== S.tex) { this.up(SAMPLERS.uPaint, this.paint, TEX_W, TEX_H, gl.RGBA, gl.UNSIGNED_BYTE, packPaint(S.tex)); this.tex = S.tex; }
     for (const [unit, t] of [[SAMPLERS.uTab, this.tab], [SAMPLERS.uPal, this.pal], [SAMPLERS.uPaint, this.paint]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
   }
-  /** The textures and framebuffer for a w x h picture, and the read-back's two buffers (another size's let go). */
-  target(w, h) {
-    const T0 = this.targets;
-    if (T0 && T0.w === w && T0.h === h) return T0;
-    const gl = this.gl;
-    if (T0) { for (const t of [T0.baseC, T0.baseZ, T0.outC, T0.outZ]) gl.deleteTexture(t); gl.deleteFramebuffer(T0.fb); this.targets = null; }
-    const tex = (unit, fmt) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); this.nearest(); return t; };
-    const T = { w, h, baseC: tex(SAMPLERS.uBase, gl.RGBA8), baseZ: tex(SAMPLERS.uBaseZ, gl.R32F), outC: tex(7, gl.RGBA8), outZ: tex(7, gl.RGBA8), c: new Uint8Array(w * h * 4), z: new Uint8Array(w * h * 4) };
-    T.fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.outC, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, T.outZ, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the giant\'s framebuffer is incomplete');
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return (this.targets = T);
-  }
   /**
    * A giant (gpu-giant.js planGiant's run) drawn into the raster R: true once it's in; false, with R untouched, where the
    * card is lost or anything failed (three in a row and the card's giants are the processor's until a reload), for the
@@ -117,10 +100,11 @@ export class GpuGiant {
   drawGiant(R, run, o) {
     if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     try {
-      if (!this.draw(R, run, o)) return false;
+      if (!this.draw(R, run, o)) { frameOf(this.dev).recover(R); return false; }
       this.fails = 0; gpuOk();
       return true;
     } catch (e) {
+      frameOf(this.dev).recover(R);
       if (++this.fails >= MAX_FAILS) console.warn('The giant shader failed three times in a row: the processor draws the giants until a reload.', e);
       gpuFailed(e);
       return false;
@@ -128,52 +112,27 @@ export class GpuGiant {
   }
   /** drawGiant's work: throws on an error, false where the card was lost on the way. */
   draw(R, run, o) {
-    const gl = this.gl, W = R.w, T = this.target(W, R.h);
+    const gl = this.gl, W = R.w, F = frameOf(this.dev);
+    F.size(R.w, R.h);
     if (run.warm) {
       // (the warm-up's: an empty block over the one pixel, its tables as they were made)
       this.block.fill(0); this.block.set([W, R.h, R.focal, 1, 0, 0, 0, 0], 0);
     } else { this.tables(run.S); packGiant(run, { W, H: R.h, FOCAL: R.focal, scale: W / 320, cam: o && o.cam }, this.block); }
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.block);
-    const [x0, y0, x1, y1] = run.box, w = x1 - x0 + 1, h = y1 - y0 + 1, at = y0 * W + x0;
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uBase);
-    gl.bindTexture(gl.TEXTURE_2D, T.baseC);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), at * 4);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uBaseZ);
-    gl.bindTexture(gl.TEXTURE_2D, T.baseZ);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RED, gl.FLOAT, R.depth, at);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
-    gl.viewport(0, 0, W, R.h);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x0, y0, w, h);
+    F.begin(run.box, { c: SAMPLERS.uBase, z: SAMPLERS.uBaseZ }, R);
     gl.useProgram(this.prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 2, this.ubo);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
-    // (a ringed giant's rings over its ball, in this trip: they're drawn over what the pass just left on the card, and the box read back once; gpu-rings-draw.js)
+    F.commit();
+    // (a ringed giant's rings over its ball, in this trip: drawn over what the pass just left on the card; gpu-rings-draw.js)
     const RG = run.ring ? gpuRings() : null;
     if (run.ring && !RG) throw new Error('the card\'s rings were wanted and are gone');
-    const out = RG ? RG.over({ w: T.w, h: T.h, c: T.outC, z: T.outZ }, run.ring, { W, H: R.h, FOCAL: R.focal, cam: o && o.cam }) : T.fb;
-    gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out);
-    gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
-    gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
-    gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (gl.isContextLost()) return false;
+    if (RG) RG.over(F, run.ring, { W, H: R.h, FOCAL: R.focal, cam: o && o.cam }, run.box);
+    if (!F.end(R, run.box)) return false;
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing a giant`);
-    const C = new Uint8Array(R.buf), Z = new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength);
-    for (let y = y0; y <= y1; y++) {
-      const a = (y * W + x0) * 4, b = a + w * 4;
-      C.set(T.c.subarray(a, b), a);
-      Z.set(T.z.subarray(a, b), a);
-    }
     return true;
   }
   /**

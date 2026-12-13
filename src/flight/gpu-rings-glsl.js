@@ -47,6 +47,7 @@ const float G_RING_DUST = ${fl(GSCAT.RING_DUST)};
 layout(std140) uniform Ring { vec4 uR[RING_VEC4]; };
 uniform sampler2D uColor;
 uniform sampler2D uZ;
+/*Z_GLSL*/
 uniform sampler2D uProf;
 layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
@@ -137,8 +138,7 @@ void main() {
   vec4 base = texelFetch(uColor, P, 0);
   vec3 col = round(base.rgb * 255.0);
   float alpha = round(base.a * 255.0);
-  uvec4 zb = uvec4(round(texelFetch(uZ, P, 0) * 255.0));
-  float dep = uintBitsToFloat(zb.x | (zb.y << 8u) | (zb.z << 16u) | (zb.w << 24u));
+  float dep = zDecode(texelFetch(uZ, P, 0));
   vec4 vw = uR[H_VIEW], box = uR[H_BOX];
   float W = vw.x, H = vw.y, F = vw.z;
   vec2 pc = vec2(P);
@@ -193,6 +193,5 @@ void main() {
     }
   }
   oColor = vec4(col, alpha) / 255.0;
-  uint z = floatBitsToUint(dep);
-  oDepth = vec4(uvec4(z, z >> 8u, z >> 16u, z >> 24u) & 255u) / 255.0;
+  oDepth = zEncode(dep);
 }`;

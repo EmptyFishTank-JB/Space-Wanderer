@@ -199,7 +199,7 @@ async function measure(scene, kind, { gpu, scale, o }) {
   const timed = cards.some((c) => c.ext);
   const res = { ms: [], series: {}, card: 0, queries: [] };
   // (what a map frame does to the card: its canvases drawn into the 2D context (composites), the readbacks and uploads it does itself, the draw calls)
-  const comp = gpu && kind === 'map' ? compositeCounter(canvas.getContext('2d'), [mapGl() && mapGl().canvas, geoGl() && geoGl().canvas]) : null;
+  const comp = gpu && kind === 'map' ? compositeCounter(canvas.getContext('2d'), [mapGl() && mapGl().canvas, geoGl() && geoGl().canvas]) : gpu && kind === 'flight' && gpuDevice() ? compositeCounter(canvas.getContext('2d'), [gpuDevice().canvas]) : null; // (a flight frame: the GPU frame's picture put on the page's canvas, one composite)
   hudS.path = gpu ? 'GPU' : 'CPU'; hudS.method = timed ? 'T (timer query)' : 'R (readPixels)'; hudS.ring.length = 0;
   let i = 0;
   const frame = (record) => {

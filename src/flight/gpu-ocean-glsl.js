@@ -69,6 +69,7 @@ ${AIR_GLSL}
 layout(std140) uniform Ocean { vec4 uO[OH_N]; };
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
+/*Z_GLSL*/
 uniform sampler2D uFace;
 uniform sampler2D uAux;
 uniform sampler2D uDepth;
@@ -444,7 +445,7 @@ void main() {
   vec4 base = texelFetch(uBase, P, 0);
   vec3 col = floor(base.rgb * 255.0 + 0.5);
   float alpha = floor(base.a * 255.0 + 0.5);
-  float dep = texelFetch(uBaseZ, P, 0).r;
+  float dep = zDecode(texelFetch(uBaseZ, P, 0));
   vec2 pc = vec2(P);
   vec4 box = uO[1];
   if (!(pc.x < box.x || pc.y < box.y || pc.x > box.z || pc.y > box.w)) {
@@ -497,6 +498,5 @@ void main() {
     }
   }
   oColor = vec4(col, alpha) / 255.0;
-  uint z = floatBitsToUint(dep);
-  oDepth = vec4(uvec4(z, z >> 8u, z >> 16u, z >> 24u) & 255u) / 255.0;
+  oDepth = zEncode(dep);
 }`;
