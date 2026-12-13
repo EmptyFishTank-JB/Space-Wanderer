@@ -15,6 +15,9 @@
 //   node tools/gpu-parity.mjs giant           the gas giants only (any shot named for one: jupiterClose, saturnNoRings, ...)
 //   node tools/gpu-parity.mjs --giant-scales 1,2    the giants' scales (1)
 //   node tools/gpu-parity.mjs --giant-shots DIR     the giants' pictures for docs/gpu-giants (cpu-jupiter-close_1x.png, gpu-..._3x.png, ...)
+//   node tools/gpu-parity.mjs ring            the ringed worlds only (any shot named for one: saturnLit, haumeaRing, jupiterRing, ...)
+//   node tools/gpu-parity.mjs --ring-scales 1,2,6    the rings' scales (1); 6 is 1920 x 1080
+//   node tools/gpu-parity.mjs --ring-shots DIR       the rings' pictures for docs/gpu-rings (cpu-saturn-lit_1x.png, gpu-..._3x.png, ...)
 //   node tools/gpu-parity.mjs --turning DIR       the view turning near a feeding hole: cpu-turning-before, cpu-turning, gpu-turning
 //
 // The black holes (the card's pass, gpu-hole.js) are compared in the same page: the processor as ideal as it goes (every cell a
@@ -39,7 +42,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
-const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots']);
+const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots', '--ring-scales', '--ring-shots']);
+const ringScales = opt('--ring-scales', '1').split(',').map(Number), ringShotsDir = opt('--ring-shots', null);
 const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShotsDir = opt('--giant-shots', null);
 const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
@@ -231,6 +235,48 @@ try {
       console.log(`giant pictures in ${giantShotsDir}`);
     }
   }
+  // ── the rings ──
+  const ringNames = await p.evaluate(() => window.parityRings.SHOTS);
+  const ringOnly = want.length ? ringNames.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()) || 'rings'.includes(w.toLowerCase()))) : null;
+  if (!want.length || ringOnly.length) {
+    const Rs = await p.evaluate((o) => window.parityRings.rings(o), { scales: ringScales, reps: Math.min(reps, 3), only: ringOnly });
+    console.log(`\nringed worlds on the card: ${Rs.rings ? 'ring pass built' : 'NOT BUILT (the processor draws the rings)'}  (a software card's times: the processor standing in for one, no guide to a real card's)`);
+    if (!Rs.rings) failed = true;
+    const rc = ['shot', 's', 'box%', 'trips', 'ring px', 'vs', 'all<=8%', 'ring<=2%', 'ring<=8%', 'ring<=24%', 'ring mae', 'ring covXor', 'zRel', 'outside', 'cpu ms', 'gpu ms', 'pass ms'];
+    const rr = [];
+    for (const r of Rs.results) for (const [m, all, ring] of [['cpu', r.cmp.cpu, r.cmp.cpuRings], ['ball', r.cmp.ball, r.cmp.ballRings]]) rr.push([r.shot, `${r.s}`, all ? fmt(all.boxPct) : '-', `${r.trips}`, ring ? `${ring.n}` : '-', m === 'cpu' ? 'cpu' : 'gball', all ? fmt(all.le8, 2) : '-', ring ? fmt(ring.le2, 2) : '-', ring ? fmt(ring.le8, 2) : '-', ring ? fmt(ring.le24, 2) : '-', ring ? fmt(ring.mae, 2) : '-', m === 'cpu' ? `${r.cmp.ringCovXor ?? '-'}` : '', all ? (all.zRel ? all.zRel.toExponential(1) : '0') : '-', all ? `${all.outside}` : '-', m === 'cpu' ? fmt(r.ms.cpu) : fmt(r.ms.ball), m === 'cpu' ? fmt(r.ms.gpu) : '', m === 'cpu' ? fmt(r.ms.pass) : '']);
+    const rw = rc.map((h, i) => Math.max(h.length, ...rr.map((r) => r[i].length)));
+    const rl = (r) => r.map((v, i) => (i < 1 || i === 5 ? v.padEnd(rw[i]) : v.padStart(rw[i]))).join('  ');
+    console.log(rl(rc)); for (const r of rr) console.log(rl(r));
+    console.log('  cpu: the processor (a giant\'s face at every pixel) against the card, ball and rings on it; gball: the card\'s ball with the processor\'s rings (the stage before this one) against the card with both: the rings\' own difference. ring: the pixels the rings change on the processor.');
+    for (const r of Rs.results) {
+      const bad = [], c = r.cmp;
+      if (!r.ok || !c.cpu) bad.push('the card drew nothing');
+      else {
+        if (c.cpu.outside) bad.push(`${c.cpu.outside} pixels changed outside the pass's box`);
+        if (!(c.cpu.zRel <= 1e-3)) bad.push(`depth ${c.cpu.zRel}`);
+        if (r.ringPasses < 1) bad.push('no ring pass went through on the card');
+        if (r.trips > 1) bad.push(`${r.trips} read-backs for one ringed world`);
+        const g = c.ballRings;
+        if (g && g.n && !(g.le8 >= 99 && g.mae <= 0.5)) bad.push(`the rings alone (against the card's ball with the processor's rings) ${fmt(g.le8, 2)}% within 8 (99), mean error ${fmt(g.mae, 2)} (0.5)`);
+        const k = c.cpuRings;
+        if (k && k.n && !(k.le24 >= 97)) bad.push(`against the processor ${fmt(k.le24, 2)}% of the ring's pixels within 24 (97)`);
+      }
+      if (bad.length) { failed = true; console.log(`FAIL ${r.shot} ${r.s}x: ${bad.join('; ')}`); }
+    }
+    const tw = await p.evaluate(() => window.parityRings.ringTwice('saturnLit')), tr = await p.evaluate(() => window.parityRings.ringTwice('haumeaRing'));
+    console.log(`${tw.same && tr.same ? 'ok  ' : 'FAIL'} the same frame on the card twice (another shot drawn between): the same bytes and depths (Saturn ${tw.same}, Haumea ${tr.same})`);
+    failed ||= !(tw.same && tr.same);
+    if (ringShotsDir) {
+      fs.mkdirSync(ringShotsDir, { recursive: true });
+      const docName = { saturnLit: 'saturn-lit', saturnUnlit: 'saturn-unlit', saturnBehind: 'saturn-forward-scatter', haumeaRing: 'rocky-ringed', saturnShadow: 'saturn-shadow' };
+      for (const n of (ringOnly || ringNames).filter((x) => docName[x])) for (const mode of ['cpu', 'gpu']) for (const k of [1, 3]) {
+        const id = await p.evaluate(([n, m, k]) => window.parityRings.ringPicture(n, 1, m, k), [n, mode, k]);
+        await shotOf(p, id, path.join(ringShotsDir, `${mode}-${docName[n]}_${k}x.png`));
+      }
+      console.log(`ring pictures in ${ringShotsDir}`);
+    }
+  }
   // ── the ways back to the processor ──
   const lost = await p.evaluate(() => window.parity.fallback.lost());
   const lostOk = lost.decisionNext.path === 'gpu' && lost.next.identical && lost.drawRunLost === false && lost.untouched && !lost.black && lost.decisionAfterEvent.reason === 'lost' && lost.decisionRestored.path === 'gpu' && lost.runAfter && lost.runAfter.ok && lost.after.ok;
@@ -240,6 +286,10 @@ try {
   const glOk = gl2.onCardBefore && gl2.lostFrame.same && gl2.lostFrame.drawn && gl2.lostFrame.pass == null && gl2.lostCall === false && gl2.untouched && gl2.restored === 'gpu' && gl2.onCardAfter;
   console.log(`${glOk ? 'ok  ' : 'FAIL'} the card lost with a gas giant on it: it was on the card (${gl2.onCardBefore}), the next frame the processor's (same as before: ${gl2.lostFrame.same}, not black: ${gl2.lostFrame.drawn}, the card's pass ${gl2.lostFrame.pass}), drawGiant on the lost card ${gl2.lostCall} (raster untouched: ${gl2.untouched}); restored: ${gl2.restored}, the giant on the card again (${gl2.onCardAfter})`);
   failed ||= !glOk;
+  const rl2 = await p.evaluate(() => window.parityRings.ringsLost());
+  const rlOk = rl2.before.ok && rl2.before.ringPasses === 1 && rl2.lostFrame.ringPasses === 0 && rl2.lostFrame.same && rl2.after.ok && rl2.after.ringPasses === 1;
+  console.log(`${rlOk ? 'ok  ' : 'FAIL'} the card lost with a ringed world on it: its rings were on the card (${rl2.before.ringPasses} pass), the next frame the processor's (same as the processor's own: ${rl2.lostFrame.same}, ring passes ${rl2.lostFrame.ringPasses}); restored, the rings on the card again (${rl2.after.ringPasses} pass)`);
+  failed ||= !rlOk;
   const hl = await p.evaluate(() => window.parity.fallback.holeLost());
   const hlOk = hl.onCardBefore && hl.next.identical && hl.next.pass == null && hl.decisionRestored.path === 'gpu' && hl.onCardAfter;
   console.log(`${hlOk ? 'ok  ' : 'FAIL'} the card lost with a black hole on it: the hole was on the card (${hl.onCardBefore}), the next frame the processor's (same as SOFTWARE: ${hl.next.identical}, the card drew it: ${hl.next.pass != null}); restored: ${hl.decisionRestored.path}, the hole on the card again (${hl.onCardAfter})`);

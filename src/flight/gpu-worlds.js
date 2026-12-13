@@ -11,6 +11,7 @@
 // processor's, as does a run too small to be worth the trip.
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { coronaOf } from './render.js';
+import { planRing, RING_K } from './gpu-rings.js';
 
 /** The most entries in a run (a disc, a corona or a speck each), and how many vec4s each takes in the shader's block. */
 export const MAX_E = 16, ENTRY = 12;
@@ -46,10 +47,13 @@ export const worthSending = (run, cost = COST.always) => cost.fixed + cost.perPx
  * Whether the card can draw a world's setup (render.js sphereSetup's record) as the processor would: a disc (not a
  * speck), not the ground's world, not rings alone, no rings, no giant's flow, a star or a solid world; and not so near
  * that its detail would want an octave finer than DETAIL_MAX anywhere on the screen (a ray along a corner of the view
- * meets it nearest: t as little as its height over the ground over the corner's length). view: { W, H, FOCAL }.
+ * meets it nearest: t as little as its height over the ground over the corner's length). view: { W, H, FOCAL, rings }. With
+ * view.rings (the card has a pass for rings: gpu-rings.js) a ringed world is drawn too, the ball in the run and the rings
+ * laid over the run's pixels as the last step of the same trip (planRun).
  */
 export function canDraw(S, view) {
-  if (!S || S.kind !== 'disc' || S.meshed || S.ringsOnly || S.ring || S.flow) return false;
+  // (rings: drawn by the card's own ring pass over the run, gpu-rings.js, where view.rings says it's there; else the processor's)
+  if (!S || S.kind !== 'disc' || S.meshed || S.ringsOnly || (S.ring && !planRing(S, view)) || S.flow) return false;
   if (S.seaS) return false; // (a world with seas: its water, its clouds' sheet and their light are the processor's own, sea-draw.js seaFar)
   if (!S.star && !S.detail) return false;
   const corner = Math.sqrt(1 + (view.W / 2 / view.FOCAL) ** 2 + (view.H / 2 / view.FOCAL) ** 2);
@@ -96,16 +100,16 @@ export function discWork(S, view) {
  * it can't draw or a world drawn as ever ends it; and it would hold no more than MAX_E entries (a star's disc and its
  * corona are two). Its box is all its entries' together, on the screen; under MIN_PX, null. Returns { i0, i1 (the
  * step after it), box: [x0, y0, x1, y1], px (the box's pixels), work (its discs', discWork's), cpu (what the processor
- * would spend on it, in COST's unit: the work, and a little for each pixel of each disc's box and corona's), entries
+ * would spend on it, in COST's unit: the work, and a little for each pixel of each disc's box and corona's, and a ring's pass), entries
  * ([{ kind, S, box, and a corona's x, y, rad, c, a, solidK }]), stars (the stars' discs in it, in order: each sets the
- * glare's place, as sphereAfter does), steps }. Whether it's worth sending is worthSending's to say.
+ * glare's place, as sphereAfter does), ring (the pass for the run's ringed world, gpu-rings.js planRing's, or null), steps }. Whether it's worth sending is worthSending's to say.
  */
 export function planRun(steps, view) {
   const { W, H } = view;
   const i0 = steps.findIndex((s) => !s.cpu && canDraw(s.S, view));
   if (i0 < 0) return null;
   const entries = [], stars = [];
-  let i1 = i0;
+  let i1 = i0, ring = null;
   for (; i1 < steps.length; i1++) {
     const { cpu, S } = steps[i1];
     if (cpu) break;
@@ -123,6 +127,8 @@ export function planRun(steps, view) {
     if (entries.length + add.length > MAX_E) break;
     entries.push(...add);
     if (add.length > 1) stars.push(S);
+    // (a ringed world ends its run: whatever is drawn nearer after it goes over its rings, as the processor's order has it)
+    if (S.ring) { ring = planRing(S, view); i1++; break; }
   }
   let x0 = W, y0 = H, x1 = -1, y1 = -1;
   for (const { box: b } of entries) {
@@ -136,9 +142,9 @@ export function planRun(steps, view) {
   for (const e of entries) {
     if (e.kind === KIND.SPECK) continue;
     if (e.kind !== KIND.GLOW) { const k = discWork(e.S, view); work += k; cpu += k; }
-    cpu += 0.05 * boxPx(e.box);
+    cpu += 0.05 * boxPx(e.box) + (ring && e.S === ring.S ? RING_K * boxPx(e.box) : 0);
   }
-  return { i0, i1, box: [x0, y0, x1, y1], px, work, cpu, entries, stars, steps };
+  return { i0, i1, box: [x0, y0, x1, y1], px, work, cpu, entries, stars, ring, steps };
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

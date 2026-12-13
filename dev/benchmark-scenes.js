@@ -75,7 +75,7 @@ async function flightCase(id) {
     const S = solScene(data);
     shot = { ...S, cam: far(S.scene.byId, 'jupiter', 2.0, 50), t: 12.5 };
   } else if (id === 'ringed') {
-    // Saturn from above its ring plane's side, a little lifted: the rings an ellipse across the view
+    // Saturn from above its ring plane's side, a little lifted: the rings an ellipse across the view (ball and rings both on the card: one pass, gpu-rings.js)
     const S = solScene(data);
     shot = { ...S, cam: far(S.scene.byId, 'saturn', 4.2, 70, 0.1, 0.25), t: 12.5 };
   } else if (id === 'feed-close') shot = holeView(data, { id: FEED, L: 60, el: 20, t: 20.3 });

@@ -13,6 +13,7 @@ import { GIANT_VS, GIANT_FS } from './gpu-giant-glsl.js';
 import { packGiant, packField, packPaint, GIANT_FLOATS, COST_GIANT } from './gpu-giant.js';
 import { NL, NI } from './giantflow.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { gpuRings } from './gpu-rings-draw.js';
 
 /** The shader's samplers and the units they're bound to (each draw binds them afresh: the worlds' and holes' drawers use the same units). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uTab: 2, uPal: 3, uPaint: 4 };
@@ -152,8 +153,12 @@ export class GpuGiant {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
+    // (a ringed giant's rings over its ball, in this trip: they're drawn over what the pass just left on the card, and the box read back once; gpu-rings-draw.js)
+    const RG = run.ring ? gpuRings() : null;
+    if (run.ring && !RG) throw new Error('the card\'s rings were wanted and are gone');
+    const out = RG ? RG.over({ w: T.w, h: T.h, c: T.outC, z: T.outZ }, run.ring, { W, H: R.h, FOCAL: R.focal, cam: o && o.cam }) : T.fb;
     gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);

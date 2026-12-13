@@ -16,6 +16,7 @@
 import { NL, NI, TAPS } from './giantflow.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { packTextures } from './gpu-worlds.js';
+import { planRing, RING_K } from './gpu-rings.js';
 
 /** The most vortices (the storm and its ovals) and cat's-eye chains the block holds, and lightning cells (render.js stormFlashes). */
 export const MAX_V = 16, MAX_C = 64, MAX_F = 10;
@@ -93,18 +94,19 @@ export function ballPx(S, box, view) {
 
 /**
  * The pass a giant's step takes, or null where it's too small to be worth a trip (under MIN_GIANT_PX of box) or the
- * card can't draw it. step: { b, S }; i the step's place in the worlds' list; view: { W, H, FOCAL }. Returns { giant: true, i,
- * S, box, px, work (the ball's pixels), cpu (what the processor spends on them: the same unit as worthSending's), ringPass
- * (its rings are the processor's, drawn over it) }.
+ * card can't draw it. step: { b, S }; i the step's place in the worlds' list; view: { W, H, FOCAL, rings }. Returns { giant: true, i,
+ * S, box, px, work (the ball's pixels), cpu (what the processor spends on them: the same unit as worthSending's), ring (its
+ * rings' pass on the card, over its ball in the same trip, gpu-rings.js: null where view.rings is off or they won't go),
+ * ringPass (its rings are the processor's, drawn over it) }. With rings on the card the box is the rings' (the setup's own).
  */
 export const MIN_GIANT_PX = 4096;
 export function planGiant(step, i, view) {
   const S = step && !step.cpu ? step.S : null;
   if (!canDrawGiant(S, view)) return null;
-  const box = ballBox(S, view), px = boxPx(box);
+  const ring = planRing(S, view), box = ring ? ring.box : ballBox(S, view), px = boxPx(box);
   if (px < MIN_GIANT_PX) return null;
-  const work = ballPx(S, box, view);
-  return { giant: true, i, S, box, px, work, cpu: work * GIANT_K + 0.05 * px, ringPass: !!S.ring };
+  const work = ballPx(S, ballBox(S, view), view);
+  return { giant: true, i, S, box, px, work, cpu: work * GIANT_K + 0.05 * px + (ring ? RING_K * px : 0), ring, ringPass: !!S.ring && !ring };
 }
 
 const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];

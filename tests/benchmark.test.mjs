@@ -10,7 +10,7 @@ test('the case list: flight, map and menu cases, each at 1x and 2x, the processo
   assert.deepEqual(SCALES, [1, 2]);
   assert.equal(new Set(CASES.map((c) => c.id)).size, CASES.length);
   for (const c of CASES) { assert.ok(c.name && c.short.length <= 18, c.id); assert.ok(['flight', 'map', 'menu'].includes(c.kind), c.id); }
-  assert.deepEqual(CASES.filter((c) => c.cpuOnly).map((c) => c.id), ['ringed']); // (the gas giant case is on the card too now: gpu-giant.js)
+  assert.deepEqual(CASES.filter((c) => c.cpuOnly).map((c) => c.id), []); // (the gas giant and the ringed world are on the card too now: gpu-giant.js, gpu-rings.js)
   assert.deepEqual(CASES.filter((c) => c.kind === 'menu').map((c) => c.scene), [17, 18, 2]);
   assert.equal(CASES.filter((c) => c.kind === 'map').length, 3);
   for (const id of ['rocky-third', 'feed-close', 'feed-medium', 'sgra']) assert.ok(caseById(id), id);
@@ -48,7 +48,8 @@ const side = (m, x) => ({ frames: 180, median: m, p95: m * 1.4, max: m * 2, brea
 function fullRows() {
   return rowsFor().map((r, i) => {
     const c = caseById(r.id), cpu = side(10 + i * 3.3333, { gas: 7.123, gpuWorlds: null, bubbles: 4.5, geometry: 3.3 });
-    if (c.cpuOnly) return { ...r, cpu, gpu: null, gpuNote: 'cpu only today', speedup: null };
+    if (c.cpuOnly || c.id === 'ringed') return { ...r, cpu, gpu: null, // (none is processor-only now: the ringed case stands in for one, so the report's cpu-only line stays tried)
+      gpuNote: 'cpu only today', speedup: null };
     const gpu = { ...side(2 + i * 0.7777, { gpuWorlds: 1.234, gpuHole: 3.4567, gpuTimer: 1.1 }), method: i % 2 ? 'timer' : 'readpixels', cardPct: i % 3 ? 100 : 44 };
     return { ...r, cpu, gpu, speedup: speedup(cpu, gpu), error: i === 5 ? 'x'.repeat(300) : null };
   });
