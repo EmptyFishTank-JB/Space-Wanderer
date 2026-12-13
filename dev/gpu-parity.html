@@ -110,6 +110,7 @@ const SHOTS = [
   { name: 'earthClose', why: 'Earth close, off center: the box cuts its halo', cam: far('earth', 1.6, 50, 0.5) },
   { name: 'earth800', why: 'Earth at 800 km', cam: near('earth', 800, 70, 22) },
   { name: 'marsFar', why: 'Mars far', cam: far('mars', 3.0, 40) },
+  { name: 'marsDusty', why: 'Mars-like dusty air toward the sun: 2.2 radii off, the star 40 degrees off the middle, just off the picture beyond its limb (the air\'s forward scattering along it; a star in the picture would end the card\'s run)', cam: far('mars', 2.2, -140, 0) },
   { name: 'mercury250', why: 'Mercury at 250 km: its detail', cam: near('mercury', 250, 55, 35) },
   { name: 'venusBackward', why: 'Venus turning backward (spin -2.4): its clouds wrap', cam: above('venus', 4000, 'venus'), spin: { venus: -2.4 } },
   { name: 'starMercury', why: 'the star from Mercury: its disc and corona (a small run: the processor)', cam: above('mercury', 2000, 'star') },
@@ -1143,6 +1144,13 @@ function overDir(b, n, k) {
   return { p: v3.add(b.c, v3.mul(d, b.R * k)), ...ortho(v3.mul(d, -1), ax) };
 }
 function stormDir(b, mt) { const S = weatherOf(b).storm, lon = S.longitude + S.driftRadS * mt, lat = S.latitude; return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]; }
+/** alt km over a world, at the point phi degrees round the circle where the star stands sun degrees over the horizon, looking pitch degrees over it and az degrees round from the star's side. */
+function lowSun(sc, b, alt, sun, pitch, az, phi) {
+  const Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1])), e = sun * D2R, third = v3.cross(Ld, side), dir = v3.add(v3.mul(side, Math.cos(phi * D2R)), v3.mul(third, Math.sin(phi * D2R)));
+  const up = v3.norm(v3.add(v3.mul(Ld, Math.sin(e)), v3.mul(dir, Math.cos(e)))), h = v3.norm(v3.sub(Ld, v3.mul(up, v3.dot(Ld, up)))), east = v3.cross(up, h);
+  const hz = v3.add(v3.mul(h, Math.cos(az * D2R)), v3.mul(east, Math.sin(az * D2R))), f = v3.norm(v3.add(v3.mul(hz, Math.cos(pitch * D2R)), v3.mul(up, Math.sin(pitch * D2R))));
+  return { p: v3.add(b.c, v3.mul(up, b.R + alt)), ...ortho(f, up) };
+}
 const earth = solSc.scene.byId.earth, mavis = mavSc.scene.byId[mavSc.id], damian = mavSc.damian, genW = genSc.scene.bodies.find((b) => b.id === 'p1');
 /** The shots: scene and camera (or a menu scene by its number), what each is for. */
 const OSHOTS = [
@@ -1150,8 +1158,12 @@ const OSHOTS = [
   { name: 'menuEarthrise', why: 'menu scene 4: Earthrise from the Moon', menu: 4 },
   { name: 'menuEclipse', why: 'menu scene 15: Earth eclipsing the Sun (its air lit from behind, the halo)', menu: 15 },
   { name: 'earthFar', why: 'Earth 3.2 radii off, 65 degrees round from the sun', ...solSc, cam: farIn(solSc.scene, earth, 3.2, 65) },
+  { name: 'earthBacklit', why: 'Earth 3.2 radii off, the sun just behind its limb (14 degrees off the middle): the ring of its air lit from behind', ...solSc, cam: farIn(solSc.scene, earth, 3.2, 166, 0) },
   { name: 'earthClose', why: 'Earth 1.6 radii off, off center: the box cuts its halo', ...solSc, cam: farIn(solSc.scene, earth, 1.6, 50, 0.5) },
   { name: 'terminatorGlint', why: 'Earth 2 radii off, 100 degrees round the other way from the sun: the terminator through the middle, the sun\'s glint on the Pacific by the limb', ...solSc, cam: farIn(solSc.scene, earth, 2.0, -100, 0) },
+  // (pictures only, not compared with the card's: the ground's near pass is the processor's, and Mars has no seas, so the water pass doesn't draw it; its own worlds' parity is marsDusty above)
+  { name: 'earthLowSun', why: 'The sea of Earth from 30 m up looking at a low sun (4 degrees up): the air round the star near the ground (the processor only: stage 3b)', ...solSc, pic: true, cam: lowSun(solSc.scene, earth, 0.03, 4, 3, 0, 100) },
+  { name: 'marsDusty', why: 'Mars 2.2 radii off, the star 40 degrees off the middle, off the picture beyond its limb: the dust in its air lit from behind', ...solSc, pic: true, cam: farIn(solSc.scene, solSc.scene.byId.mars, 2.2, -140, 0) },
   { name: 'mavisStorm', why: 'Mavis 1102 1.6 radii straight over its storm (a giant with weather and lightning: its own pass, drawn with a water world\'s in the same frame)', ...mavSc, cam: overDir(mavis, stormDir(mavis, 0), 1.6) },
   { name: 'damianBlackwater', why: 'Damian 1020 (a moon of Mavis, authored seas) 1.5 radii straight over Blackwater\'s storm, the cumulus on its trade winds', ...mavSc, cam: (() => { const F = coastFrame(damian); return overDir(damian, F.n0.map((_, i) => F.n0[i]), 1.5); })() },
   { name: 'generatedWater', why: 'a generated system\'s water world (p1 of mw1:0.0.0.9) 2.2 radii off', ...genSc, cam: farIn(genSc.scene, genW, 2.2, 55) },
@@ -1247,7 +1259,7 @@ async function oceans({ scales = [1], reps = 2, only = null } = {}) {
   const decision = gpuDecide('gpu', location.search), results = [];
   if (decision.path !== 'gpu') return { decision, results };
   for (const shot of OSHOTS) {
-    if (only && !only.includes(shot.name)) continue;
+    if (shot.pic || (only && !only.includes(shot.name))) continue;
     for (const s of scales) { $o('ostatus').textContent = `${shot.name} ${s}x`; results.push(await oceanAt(shot, s, reps)); }
   }
   $o('ostatus').textContent = 'done';
@@ -1299,7 +1311,7 @@ async function oceanLost() {
   settleO(shot, 1, 'gpu', 2);
   return { onCardBefore: !!(before && before.ok), lostFrame, lostCall, untouched, restored: d3.path, onCardAfter: !!(rend.gpu.stats.gpuOceanRun && rend.gpu.stats.gpuOceanRun.ok) };
 }
-window.parityOcean = { oceans, oceanPicture, oceanAlone, oceanFallback, oceanLost, SHOTS: OSHOTS.map((x) => x.name) };
+window.parityOcean = { oceans, oceanPicture, oceanAlone, oceanFallback, oceanLost, SHOTS: OSHOTS.filter((x) => !x.pic).map((x) => x.name), PICS: OSHOTS.map((x) => x.name) };
 $o('ostatus').textContent = 'ready';
 window.parityOceanReady = true;
 </script>

@@ -2460,6 +2460,34 @@ the seat), sharp under it and fading the higher it goes, gone with the sun
 low or set. The altitude gauge reads from the ground under you to your gear,
 as the ALT readout does, so both read 0 as you touch down.
 
+#### The air's glow toward the star
+
+A world's air scatters the star's light forward as well as around: look toward the star through it and it glows. The model
+is the AIR section of `src/render/scatter.js` (with the rings' and the dust's), read by the processor (`render.js`, `sea-draw.js`)
+and the card (`gpu-ocean-glsl.js`, `gpu-worlds-glsl.js`, given the same numbers as GLSL). Its phase is Henyey-Greenstein's with g = 0.8
+for the air (the aerosols' own forward lobe: half as bright 10 degrees from the star as at it) and 0.85 for cloud droplets, taken
+above the side-on light the old pictures had (`fwd` = `hgRel - 1` where positive), so it is exactly 0 from 90 degrees round to
+the star's far side and nothing there changes (a few thousandths of the frame at right angles to the star, a percent at 120 degrees on
+the frames tried): Earth from Tsiolkovsky looks as it did. What it multiplies is the world's *dust* (`dustOf`: Mars's air 2, Venus's
+and Titan's hazes 1, a dry thin air 1, a thick one 0.7, a living or water world's 0.45 to 0.5; a look may say its own, `dust` in
+`render/looks.js`):
+
+- **The aureole.** From inside the air the sky is brighter round the star (`drawSky`, and the same light mirrored in the
+  sea: `skyLight`): in the sea at a low sun it is a broad glow round the disc over the haze, over Mars's dust a great one.
+  The ground's own haze (`ground`) glows toward the star the same way.
+- **The backlit limb.** A world with the star behind it, seen from orbit, has a bright thin ring along the edge of its air
+  (the halo outside the limb and the rim over it), warmer than the air's own color toward the star's, strongest where the
+  star is nearest the limb and where the air above is still in the star's light (the twilight: until the star is some
+  17 degrees under the horizon there). From a world's own distance at an eclipse the limb is far off the star's line, so
+  the ring is faint; the menu's *Earth eclipsing the Sun* keeps the ring its stage lays by hand and gains this one under it.
+- **Silver linings.** A cloud sheet seen toward the star with the star nearly behind it gets a little extra light, up to
+  half its own color at the star and none at all away from it (water worlds' clouds and the clouds painted on a solid world's face).
+
+A gas giant's air, the rings, nebulae and belt and explosion dust have their own terms above (this one is a solid world's air only). The card draws
+all of this to the same level as the processor (`node tools/gpu-parity.mjs ocean` has `earthBacklit`, the worlds' section
+`marsDusty`); `node tools/atmo-shots.mjs docs/forward-scatter before|after` makes the pictures in `docs/forward-scatter/`
+(the eclipse, Earth backlit, Mars's dust toward the star, the sea under a low sun; each at 1× and scaled 3×).
+
 #### The sea
 
 Every world with seas (Damian 1020's one ocean, Earth's seas and lakes, a generated living world's or water world's)

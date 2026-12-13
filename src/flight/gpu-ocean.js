@@ -100,7 +100,7 @@ const ZERO = [0, 0, 0];
  *   [3] [4] [5] its turned axes T0, T1, T2 (in the view's)   [6] the light (in the view's)   [7] the light in the map's frame
  *   [8] R (km), the clouds' radius rKm, their seed, the ground's detail seed
  *   [9] the clouds' color, the air      [10] the rim's color, the air's depth / R      [11] the limb's color, the flags
- *   [12] the glow's color               [13] the sky's color, its strength
+ *   [12] the glow's color, the air's dust (scatter.js: its forward scattering)   [13] the sky's color, its strength
  *   [14] the haze's extinction, the sea's strength, the clouds' drift (texels), 1 for Damian's winds
  *   [15] the cumulus's cover, the share of its cells with a cloud, its mean, a texel's km
  *   [16] [17] [18] the storm's middle, east and north (the map's frame), [16].w the world's radius (m)
@@ -123,7 +123,7 @@ export function packOcean(run, view, out = new Float32Array(OCEAN_FLOATS)) {
   put(OH.CC, ...X.CC, S.atmo || 0);
   put(OH.RIM, ...(S.rimC || ZERO), S.aD / R);
   put(OH.LIMB, ...(S.limbW || ZERO), flags);
-  put(OH.GLOWC, ...(tex.glowC || ZERO), 0);
+  put(OH.GLOWC, ...(tex.glowC || ZERO), S.fs || 0);
   put(OH.SKY, ...X.skyC, X.skyA);
   put(OH.SEA, S.seaS.beta || 0, X.seaK, X.off, X.body.b && X.body.b.authored === 'damian' ? 1 : 0);
   put(OH.CU, K.cu, K.cuP, K.cuMean, K.kmT);

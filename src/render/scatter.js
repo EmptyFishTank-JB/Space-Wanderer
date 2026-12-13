@@ -1,3 +1,4 @@
+import { lookOf } from './looks.js';
 // Forward scattering: the light a dusty or hazy medium throws on toward the eye when the eye looks toward the light through it.
 // Small grains (a micron across, as the dust of Saturn's E ring and Jupiter's halo is) scatter most of what they catch within a few
 // degrees of straight on, so a faint dusty ring seen with the sun behind it blazes, while a dense icy ring (a sheet of meter-wide
@@ -22,7 +23,7 @@ export const hgRel = (g, c) => ((1 + g * g) / (1 + g * g - 2 * g * c)) ** 1.5;
 export const fwdBoost = (g, k, c) => 1 + k * Math.max(0, hgRel(g, c) - 1);
 
 /** The lopsidedness of each medium's grains. Dust of a micron: very forward; a haze or smoke of finer droplets and soot: less. */
-export const G = { RING_DUST: 0.7, NEBULA: 0.55, BELT_DUST: 0.65, DEBRIS: 0.6, GIANT_HAZE: 0.6 };
+export const G = { RING_DUST: 0.7, NEBULA: 0.55, BELT_DUST: 0.65, DEBRIS: 0.6, GIANT_HAZE: 0.6, AIR: 0.8, CLOUD: 0.85 };
 
 /**
  * The rings' light (render.js sphereFill, gpu-rings-glsl.js). A ring sheet's opacity k (0..1, celestial.js ringProfile as drawn) and
@@ -101,3 +102,54 @@ export const HAZE = {
   GIANT_K: 0.06,     // a gas giant's air round its limb (the halo past the edge), the sun behind it: the weight of the forward lobe
   GIANT_LIMB_K: 0.01, // the thin haze on the limb itself, the sun behind it: its rim color added, this much of the lobe
 };
+
+// ───────── a solid world's air ─────────
+// Aerosols (Mie's) scatter forward: look toward the star through a world's air and it glows. Every term here is `fwd`, the lobe above
+// the side-on light the old pictures had, so it is exactly 0 away from the star and the pictures there are untouched. AIR the lobe of
+// the air's aerosols (g = 0.8: half as bright 10 degrees from the star as at it), CLOUD of a cloud's droplets (g = 0.85). Their k's are
+// per unit of the world's dust (airDust), each the peak share of what it multiplies: the sky's strength round the star (AUREOLE), the
+// rim's color along a limb with the star behind it (BACK), a cloud's own color (SILVER), the ground's haze color (HAZE); the shaders
+// (gpu-ocean-glsl.js, gpu-worlds-glsl.js) take them from AIR_GLSL, made from these numbers.
+//   BACK_WIN  how far past the terminator (the cosine of the star's height there) the air above is still lit: twilight lasts until the star
+//             is about 17 degrees under the horizon, and the air stands up in the light well after the ground has gone dark
+//   TINT, TINT_K  the star's light is warmer than the sky's: the ring's color is the rim's, TINT_K of the way to TINT
+//   SILVER_WIN  how far past the terminator a cloud still has its silver edge
+export const AIR = { AUREOLE: 0.0042, BACK: 0.0152, BACK_WIN: 0.3, TINT: [255, 196, 140], TINT_K: 0.45, SILVER: 0.00075, SILVER_WIN: 0.15, HAZE: 0.0023 };
+/** The lobe above side-on light, 0 at and past 90 degrees from the light: hgRel - 1 where positive (c a cosine to the light, 1 at it). */
+export const fwd = (g, c) => Math.max(0, hgRel(g, c < 1 ? c : 1) - 1);
+/** How much of the star's light the air above a point still has, the star at cosine q to the up there: 1 above the terminator, 0 at -w. */
+export const lightWin = (q, w) => clamp01(1 + q / w);
+/** The sky's extra, as a share of its strength, looking at cosine c to the star, over a world of this dust. */
+export const aureoleK = (dust, c) => AIR.AUREOLE * dust * fwd(G.AIR, c);
+/** The limb's ring, as a share of the rim's tinted color: edge (1 at the surface, 0 at the air's top), c the view's cosine to the star, q the star's cosine to the limb's up. */
+export const airBack = (dust, c, edge, q) => dust * AIR.BACK * fwd(G.AIR, c) * edge * lightWin(q, AIR.BACK_WIN);
+/** The rim's color as the star's light tints it. */
+export const airTint = (rim) => [rim[0] + (AIR.TINT[0] - rim[0]) * AIR.TINT_K, rim[1] + (AIR.TINT[1] - rim[1]) * AIR.TINT_K, rim[2] + (AIR.TINT[2] - rim[2]) * AIR.TINT_K];
+/** A cloud's extra light, as a share of its color, looking at cosine c to the star at a place the star is at cosine lam to the up of. */
+export const silverAt = (c, lam) => AIR.SILVER * fwd(G.CLOUD, c) * lightWin(lam, AIR.SILVER_WIN);
+/** The ground's haze, brightened toward the star: a factor on its color. */
+export const hazeK = (dust, c) => 1 + AIR.HAZE * dust * fwd(G.AIR, c);
+/** A world's dust by its type when its look doesn't say: a thin dry air carries the most, a thick one a haze, a wet one the least. */
+const DUST = { thin: 1, thick: 0.7 }, DUST_TYPE = { earth_like: 0.45, water_world: 0.5 };
+/** How much dust or haze a world's air carries (1: a dry rocky world's; Mars's 2, Titan's and Venus's thick hazes 1; a look's own `dust`). b: the system's body. */
+export function dustOf(b) {
+  const L = b ? lookOf(b) : null;
+  if (L && L.dust != null) return L.dust;
+  if (b && DUST_TYPE[b.type] != null) return DUST_TYPE[b.type];
+  return (b && DUST[b.atmosphere]) || 0.6;
+}
+const gf = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+/** The card's side: these numbers and the lobe as GLSL (prepended to the shaders of gpu-ocean-glsl.js and gpu-worlds-glsl.js). */
+export const AIR_GLSL = [
+  `const float FS_G = ${gf(G.AIR)};`, `const float FS_GC = ${gf(G.CLOUD)};`,
+  `const float FS_AUREOLE = ${gf(AIR.AUREOLE)};`, `const float FS_BACK = ${gf(AIR.BACK)};`, `const float FS_BACKWIN = ${gf(AIR.BACK_WIN)};`,
+  `const vec3 FS_TINT = vec3(${AIR.TINT.map(gf).join(', ')});`, `const float FS_TINTK = ${gf(AIR.TINT_K)};`,
+  `const float FS_SILVER = ${gf(AIR.SILVER)};`, `const float FS_SILVERWIN = ${gf(AIR.SILVER_WIN)};`, `const float FS_HAZE = ${gf(AIR.HAZE)};`,
+  'float fsFwd(float g, float c) {',
+  '  float d = 1.0 + g * g - 2.0 * g * min(c, 1.0);',
+  '  return max(0.0, pow((1.0 + g * g) / d, 1.5) - 1.0);',
+  '}',
+  'float fsWin(float q, float w) { return clamp(1.0 + q / w, 0.0, 1.0); }',
+  'float fsBack(float dust, float c, float edge, float q) { return dust * FS_BACK * fsFwd(FS_G, c) * edge * fsWin(q, FS_BACKWIN); }',
+  'float fsSilver(float c, float lam) { return FS_SILVER * fsFwd(FS_GC, c) * fsWin(lam, FS_SILVERWIN); }',
+].join('\n');
