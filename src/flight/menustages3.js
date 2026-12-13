@@ -28,20 +28,28 @@ const at3 = (b, q) => v3.add(v3.add(v3.mul(b.r, q[0]), v3.mul(b.f, q[1])), v3.mu
 
 // ───────── 6: a pulsar ─────────
 /**
- * A neutron star spinning fast (the flight's own neutron star, render.js exotic: a tiny intensely bright blue-white point in a
- * halo), two narrow beams from its magnetic poles sweeping round a spin axis the magnetic axis leans from (menurender.js
- * pulsar), here a turn in 12 s so that the eye can follow them (a real pulsar turns many times a second). Each beam lights the
- * gas it crosses: ten wisps of nebula sit on the beams' cone (their lit color blue-white, their own faint violet), each brightest
- * as a beam sweeps over it and glowing a moment after. A small station (a patchwork outpost) shelters behind a moon, on the
- * line from the star through the moon, in its shadow (the station dimmed by menurender.js station; its own lamps the menu's, over it).
+ * A neutron star spinning fast (the flight's own neutron star, render.js exotic: a tiny intensely bright blue-white point), drawn
+ * by menurender.js pulsar: a white pixel in a layered glow (core, halo, a faint wide bloom, faint diffraction spikes), no disc.
+ * Two lighthouse beams from its magnetic poles sweep round a spin axis the magnetic axis leans from, here a turn in 12 s so that
+ * the eye can follow them (a real pulsar turns many times a second). Each beam is a soft cone, not a line: a hot core in a
+ * Gaussian falloff across, widening and fading along its length, faint in empty space and much brighter where it crosses gas.
+ * Ten wisps of nebula sit on the beams' cone (their lit color blue-white, their own faint violet), each brightest as a beam
+ * sweeps over it and glowing a moment after. The axis leans toward us enough that each turn a beam swings within some 20 degrees
+ * of the line of sight: the star flares then (bloom and spikes grow, a streak and a veil of light cross the frame). The spin axis
+ * has a wind nebula of its own, in synchrotron blue-white to violet, apart from the beams: a faint torus (knotty rings and
+ * diffuse gas in the plane square to the spin axis, not the magnetic axis) and two soft polar jets along it with knots flowing
+ * out. A small station (a patchwork outpost) shelters behind a moon, on the line from the star through the moon, in its shadow
+ * (the station dimmed by menurender.js station; its own lamps the menu's, over it).
  * Liberties: the star is 35 km from the moon (a neutron star's own light would scour any moon that near), the moon is 19 km across
- * (Luna's face on a small world, a Phobos), the star 58 km from the camera and the moon 57 (a station farther than 90 km is only a speck), and the beams' turn.
+ * (Luna's face on a small world, a Phobos), the star 58 km from the camera and the moon 57 (a station farther than 90 km is only a speck),
+ * the beams' turn, and the wind nebula's size (a torus 30 km across: a real one is light-years, and it is not there round a
+ * pulsar so near a moon). Drawn on the CPU, on the GPU path too (the frame syncs to the CPU for a neutron star: render-post.js exotic).
  */
 export const PULSAR_SHOT = {
   star: { at: [252, 108], D: 58 }, moon: { at: [176, 66], D: 57, R: 9.6 }, gap: 5,
   station: { type: 'orb', axis: [0.5, -0.5, 0.4], spin: 0.5 },
   // the spin axis (in the camera's right, forward, up: leaning up and a little toward us), how far the beams lean from it, the turn
-  axis: [0.78, -0.05, 0.62], tilt: 0.55, w: TAU / 12, phase0: 0.4, glow: 0.8, len: 230, reach: 110, beam: 0.5, halo: 1,
+  axis: [0.7, -0.65, 0.5], tilt: 0.7, w: TAU / 12, phase0: 0.4, glow: 0.8, len: 230, reach: 110, beam: 0.5, halo: 1, flare: 0.45,
   // the wisps: [azimuth on the cone (rad), pole (1 north, -1 south), range km from the star, radius km, polar offset (rad)]
   wisps: [[0.52, 1, 20, 6, 0], [4.45, 1, 20, 6, 0.02], [4.97, 1, 26, 7, 0], [1.05, 1, 14, 5, 0], [5.5, 1, 20, 6, -0.02],
     [1.05, -1, 20, 7, 0], [2.1, -1, 26, 8, 0.02], [4.19, -1, 20, 6, 0], [1.57, -1, 33, 8, -0.02], [3.3, -1, 20, 6, 0.01]],

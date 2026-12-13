@@ -149,15 +149,18 @@ round a two-minute loop:
    the menu; the 3D is drawn eight times a second here (about 30 ms a frame, the giant's air being the cost), the film
    look over it every frame.
 
-6. **A pulsar and its lighthouse beams**: a neutron star, the flight's own (`render.js` `exotic`: a tiny, intensely bright
-   blue-white point in a halo), but with two narrow beams from its magnetic poles in place of the flight's wide jets,
-   sweeping round a tilted spin axis (a turn in 12 s, so the eye can follow: a real pulsar turns many times a second) and
-   brightening the star's halo when one sweeps across the line of sight. Ten wisps of gas sit on the beams' cone (a faint
-   violet of their own); each is lit blue-white as a beam crosses it and glows on for a moment after, so a wisp lights
-   every second or so, now one side of the star, now the other (`menurender.js` `pulsar`, `pulsarAt`, `wispLit`). In the
+6. **A pulsar and its lighthouse beams**: a neutron star, a tiny blue-white point in a layered glow (core, halo, a faint
+   wide bloom, faint diffraction spikes; no disc), with two soft beams from its magnetic poles in place of the flight's wide
+   jets, sweeping round a tilted spin axis (a turn in 12 s, so the eye can follow: a real pulsar turns many times a second).
+   Each beam is a widening cone with a hot core and a Gaussian falloff across, faint in empty space and much brighter where it
+   crosses gas. Ten wisps of gas sit on the beams' cone (a faint violet of their own); each is lit blue-white as a beam crosses
+   it and glows on for a moment after, so a wisp lights every second or so, now one side of the star, now the other. Once a turn
+   a beam swings near the line of sight and the star flares across the frame. The spin axis has a faint wind nebula of its own,
+   apart from the beams: a torus of knotty rings round the star and two soft polar jets, in synchrotron blue-white to violet
+   (`menurender.js` `pulsar`, `pulsarAt`, `wispLit`). In the
    lower left a small station (a patchwork outpost) shelters behind a moon, on the line from the star through the moon,
    in its shadow: dim, its lamps the only light on it. Liberties: the star is 35 km from the moon and the moon 19 km across
-   (the station must be within the 90 km at which the flight draws one as a shape), and the beams' turn. About 10 ms a
+   (the station must be within the 90 km at which the flight draws one as a shape), and the beams' turn. About 9 ms a
    render. (Scene 6 was the painted Sagittarius A\* shot; the stage, `stageSgrA`, stays for scenes 16 to 18, which are
    built on it.)
 7. **A station at a black hole**: a generated stellar black hole (11 solar masses), no disk, a sparse field of stars behind,
