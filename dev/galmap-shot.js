@@ -19,7 +19,7 @@ import { MW1_SEED } from '../src/space/world.js';
 import { inhabited } from '../src/space/ports.js';
 import { systemProfile } from '../src/space/atlas.js';
 import { systemName } from '../src/space/galaxy.js';
-import { starField, mapView, microTier, starAlpha, stemAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT } from '../src/flight/galview.js';
+import { starField, mapView, microTier, starAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT } from '../src/flight/galview.js';
 import { drawGalaxy, bubbleStats, geoStats } from '../src/flight/panels.js';
 import { hex } from '../src/render/gfx.js';
 import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
@@ -61,7 +61,7 @@ export const galmapShooter = (ctx) => (o) => {
   }
   if (o.lanes) { const near = byD.slice(0, o.lanes); lanes = []; for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (Math.hypot(...near[i].pos.map((x, k) => x - near[j].pos[k])) < 9) lanes.push([near[i], near[j]]); }
   const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', stemR: STEM_RADIUS_DEFAULT,
-    mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, STEM_RADIUS_DEFAULT), stemR: STEM_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
+    mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: STEM_RADIUS_DEFAULT, markR: MARK_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
   const ui = { cam, sel, vert: !!o.vert };
   setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = true; // (a still shot: the filled territory is worked out whole, not spread over frames)
   bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)

@@ -26,10 +26,10 @@ test('the far cutoff is the distance from the eye, not the depth along the view 
 });
 
 test('stem radius: 10 ly to start, a stop of the slider, fading out toward its edge', () => {
-  assert.equal(STEM_RADIUS_DEFAULT, 10);
+  assert.equal(STEM_RADIUS_DEFAULT, 50); // (was 10, before the distance fade)
   assert.ok(STEM_RADII.includes(STEM_RADIUS_DEFAULT));
-  assert.equal(stemRadiusOf(undefined), 10, 'a new record: the default');
-  assert.equal(stemRadiusOf('x'), 10);
+  assert.equal(stemRadiusOf(undefined), 50, 'a new record: the default');
+  assert.equal(stemRadiusOf('x'), 50);
   assert.equal(stemRadiusOf(22), 20, 'the nearest stop');
   assert.equal(stepStemRadius(10, 1), 15);
   assert.equal(stepStemRadius(10, -1), 5);
@@ -41,7 +41,7 @@ test('stem radius: 10 ly to start, a stop of the slider, fading out toward its e
   assert.equal(stemRadiusText(0), 'off');
   assert.equal(stemRadiusText(10), '10 ly');
   assert.equal(stemRadiusFade(0, 10), 1);
-  assert.equal(stemRadiusFade(6, 10), 1, 'all of it to 60% of the way out');
+  assert.equal(stemRadiusFade(4, 10), 1, 'all of it to 40% of the way out (was 60%)');
   assert.equal(stemRadiusFade(10, 10), 0, 'none at the edge');
   assert.equal(stemRadiusFade(40, 10), 0);
   const mid = stemRadiusFade(8, 10);
@@ -56,7 +56,7 @@ test('stem radius: 10 ly to start, a stop of the slider, fading out toward its e
 test('the stem radius and the mark are kept with the record', () => {
   const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const p = newProfile();
-  assert.equal(stemRadiusOf(p.galStemR), 10);
+  assert.equal(stemRadiusOf(p.galStemR), 50); // (the default is 50 now)
   assert.equal(markerOf(p.galMarker), 'foot'); // (the default is the colored footprint now)
   p.galStemR = 30; p.galMarker = 'halo';
   saveProfile(p, storage);
@@ -84,7 +84,7 @@ test('the settled marks: the dots are the default, and each other option draws i
     const b = brush();
     drawMarker(b, m.id, star(), Q, FOOT, FC, 1.3, 2, 1);
     counts[m.id] = b.px_.length;
-    assert.ok(b.px_.length > 0, `${m.id} draws something`);
+    assert.ok(b.px_.length > 0 || m.id === 'off', `${m.id} draws something`); // (Off: nothing)
     assert.ok(b.px_.every((p) => p.c === FC && p.a > 0 && p.a <= 1), `${m.id}: the faction's color, a sane alpha`);
   }
   assert.equal(counts.dots, 6, "today's six dots");

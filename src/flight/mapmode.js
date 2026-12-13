@@ -137,6 +137,15 @@ export function mapModeRows(mm) {
  * radius, the settled mark, the population sliders. Checks and buttons are not: they are A's (left and right do nothing there).
  */
 export const isValueRow = (row) => !!row && (row.kind === 'slider' || row.kind === 'cycle');
+/**
+ * The DISPLAY page's three radius and mark rows (the stems' reach, the settled mark's picker with its Off, the mark's reach):
+ * two sliders and a picker, all value rows (left and right step them; A does nothing on them).
+ */
+export const VIEW_RADIUS_ROWS = {
+  stem: { id: 'galStemR', label: 'Stems out to', kind: 'slider', group: 'VIEW' },
+  mark: { id: 'galMarker', label: 'Settled mark', kind: 'cycle', group: 'VIEW' },
+  markR: { id: 'galMarkR', label: 'Mark out to', kind: 'slider', group: 'VIEW' },
+};
 /** A mode row's state for the panel: { on } or { text }. */
 export function mapModeRowState(mm, row) {
   if (row.id === 'mmMode') return { text: modeLabel(mm.mode) };

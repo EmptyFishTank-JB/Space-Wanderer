@@ -698,8 +698,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the sight, flat in the grid: a ring under what the camera turns round, splitting over a star's stem foot into
   // brackets round the foot, on the grid, foreshortened with it (never up or down at the star's height); while it's
   // round the picked star's foot, its brackets are the selector, the star above (or below) it lit on its stem
-  // (the pick gets its one stem to the grid wherever it is; the star under the sight only brightens one that has a stem, within the radius)
-  for (const s of new Set([sel, over])) if (s && s.foot && (s === sel || stemReach(s.pos, M.view.center, z0, stemR) > 0.05)) stemLine(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [110, 230, 160] : [230, 130, 100], s === sel ? 0.55 : 0.35);
+  // (the pick gets its one stem to the grid wherever it is, at any zoom, and so does the system you're in above; the star under the sight only brightens one that has a stem, within the radius at this zoom)
+  for (const s of new Set([sel, over])) if (s && s.foot && (s === sel || stemReach(s.pos, M.view.center, z0, stemR, cam.dist) > 0.05)) stemLine(s.pos, [s.pos[0], s.pos[1], z0], s.pos[2] >= z0 ? [110, 230, 160] : [230, 130, 100], s === sel ? 0.55 : 0.35);
   flush(); // (the pick's and the sight's stems, under the sight)
   const { P: sP, k: sK } = sightStep(cam, over, sightC, z0, typeof performance !== 'undefined' ? performance.now() : Date.now());
   const sq = proj(sP), sd = sq ? sq.z : cam.dist, sR = (5 * sd) / FOC, sS = (8 * sd) / FOC; // (about 5 and 8 units across at its own depth)
