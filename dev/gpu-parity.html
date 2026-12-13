@@ -572,6 +572,19 @@ say('ready');
 window.parityReady = true;
 </script>
 
+  <!-- ───────── the models on the card (stage 4a of the GPU roadmap): a section of its own ───────── -->
+  <h1 id="models-h">The models on the graphics card, against the processor</h1>
+  <p>Ships, stations, ring rocks and the rover (src/flight/gpu-models*.js) drawn twice by the flight renderer from the same
+  scene, camera and time: SOFTWARE on the processor, GPU with every model in ONE pass over one box of the picture (the card's
+  frame, src/render/gpu/frame.js: the raster's box up once, the pass, the box back once). Compared pixel by pixel at render
+  scales 1, 2 and 3; the trips to the card counted. Run headless by <code>node tools/gpu-parity.mjs models</code>
+  (<code>--model-shots DIR</code> for the pictures). The cases: dev/gpu-models-shots.js.</p>
+  <div id="mshots"></div>
+<script type="module">
+import { installModelsParity } from './gpu-models-parity.js';
+installModelsParity();
+</script>
+
   <!-- ───────── the galaxy map's faction bubbles (stage 1 of the map's GPU port): a section of its own ───────── -->
   <h1 id="bubbles-h">The galaxy map's faction bubbles on the graphics card, against the processor</h1>
   <p>The map's 3D bubbles (src/render/bubbles3d.js) drawn twice from the same spheres, camera and time: the rays on the

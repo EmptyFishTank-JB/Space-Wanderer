@@ -27,6 +27,7 @@ import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
+import { LIGHT } from './gpu-models.js';
 import { hullOf } from '../ships/index.js';
 import { grainFor, GRAIN } from './grain.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
@@ -148,7 +149,7 @@ export function lampColor(p, t, pad = null) {
   if (p.tag === 'chase') return mul(p.c, ((t * 6 + p.i) % 10) < 1.5 ? 1 : 0.25);
   if (p.tag === 'beacon') return Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
   if (p.tag === 'approach') return mul(p.c, (((12 - p.i) - t * 6) % 12 + 12) % 12 < 1.6 ? 1 : 0.28); // running in toward the slot
-  if (p.tag === 'padlight') return pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
+  if (p.tag === 'padlight') return pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45);
   return p.c;
 }
 export const atmoOf = (b) => (b.kind === 'star' ? 0 : lookAir(b.b) ?? (ATMO[b.atmosphere] || (['gas_giant', 'ice_giant'].includes(b.type) ? ATMO.giant : 0)));
@@ -365,8 +366,13 @@ export class SpaceRenderer {
     for (const m of o.models || []) (this.lensBends(o, m.p, m) ? bent : rest).push(m);
     for (const m of bent) this.model(m, o);
     this.exotic(o);
-    for (const st of scene.stations || (scene.station ? [scene.station] : [])) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
-    for (const m of rest) this.model(m, o);
+    const stations = scene.stations || (scene.station ? [scene.station] : []);
+    this.rocksDone = false; this.stats.gpuScene = null; this.stats.gpuModels = null;
+    // (the graphics card, where it's chosen, draws all the stations, ships and rocks in one pass: render-post.js sceneOnCard; a black hole's lens bending some of them keeps them here)
+    if (bent.length || !this.sceneOnCard(o, stations, rest)) {
+      for (const st of stations) this.station(o, st); // (each of the system's: the near one in full, the rest specks)
+      for (const m of rest) this.model(m, o);
+    }
     this.shadows(o);
     this.plumes(o);
     if (o.rocks && o.rocks.length) this.rocks(o);
@@ -530,6 +536,8 @@ export class SpaceRenderer {
    * the processor's blackHole and jets draw it.
    */
   holeOnCard() { return false; }
+  /** The stations, models and rocks on the graphics card in one pass (render-post.js): false here, and where the card isn't chosen or can't draw them: the caller draws them. */
+  sceneOnCard() { return false; }
   exotic(o) {
     const st = o.scene.star, cls = st && st.b && st.b.cls;
     if (cls !== 'BH' && cls !== 'N') return;
@@ -1754,21 +1762,21 @@ export class SpaceRenderer {
       if (p.n && (q[0] - p.pts[0][0]) * p.n[0] + (q[1] - p.pts[0][1]) * p.n[1] + (q[2] - p.pts[0][2]) * p.n[2] <= 0) continue;
       let c, k = 1;
       if (p.kind === 'lamp') c = lampColor(p, t, o.pad);
-      else if (p.kind === 'ext') { k = (p.pts[0][0] > STATION.L / 2 - 1 ? 0.34 : 0.14) + 0.8 * Math.max(0, v3.dot(p.n || [1, 0, 0], L)); c = mul(p.c, k); } // the front face floodlit round the slot
-      else if (p.kind === 'glass') c = mul(p.c, 0.6);
+      else if (p.kind === 'ext') { k = (p.pts[0][0] > STATION.L / 2 - 1 ? LIGHT.stationFront : LIGHT.stationSide) + LIGHT.stationFlood * Math.max(0, v3.dot(p.n || [1, 0, 0], L)); c = mul(p.c, k); } // the front face floodlit round the slot
+      else if (p.kind === 'glass') c = mul(p.c, LIGHT.stationGlass);
       else {
         // the hangar's own floodlights: every face of it a floor (pads all round), the end walls a shade darker
         const nx = p.n ? Math.abs(p.n[0]) : 0;
-        k = nx > 0.7 ? 0.82 : 1.05;
+        k = nx > LIGHT.hangarWallNx ? LIGHT.hangarWall : LIGHT.hangarFloor;
         c = mul(p.c, k);
-        if (p.tag === 'padring' && o.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
+        if (p.tag === 'padring' && o.pad === p.pad) c = blink ? LIGHT.padOn : LIGHT.padOff;
       }
       if (p.tex) {
         // plating, laid on in meters: the size of texture for how far off it is, so it reads near and holds still far
         const levels = TX[p.tex], d = Math.max(1, Math.hypot(q[0] - p.cen[0], q[1] - p.cen[1], q[2] - p.cen[2]) - p.rad * 0.5);
         const lvl = Math.max(0, Math.min(levels.length - 1, Math.floor(Math.log2(d / (FOCAL * TEX_M[p.tex])))));
         const f = 1 / (1 << lvl);
-        R.poly(p.pts, lvl ? p.uvs.map((uv) => [uv[0] * f, uv[1] * f]) : p.uvs, { tex: levels[lvl], shade: Math.min(2, p.tone * k) });
+        R.poly(p.pts, lvl ? p.uvs.map((uv) => [uv[0] * f, uv[1] * f]) : p.uvs, { tex: levels[lvl], shade: Math.min(LIGHT.texMax, p.tone * k) });
       } else R.poly(p.pts, null, { color: pack(c) });
     }
     R.look([0, 0, 0], cam.f, cam.r, cam.u);
@@ -1826,7 +1834,7 @@ export class SpaceRenderer {
     R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
     const inHangar = m.fr && m.fr.kind === 'station';
     const L = inHangar ? loc(stationFrame(o.scene.station, t).u) : loc(v3.norm(v3.mul(m.p, -1)));
-    let sun = m.sun ?? (m.dark ? 0.15 : 1), amb = m.amb != null ? m.amb : inHangar ? 0.42 : 0.14, top = 0, U = L, env = 1;
+    let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
     // in a giant's air, lit as the air round it is (haze.js lightAt): the star's straight light as much of it as gets
     // through the cloud overhead (all of it in the clear air over the decks), and under the decks the light scattered
     // round in them, brighter from above (the deck's underside glowing over it), so it's still a shape in the gloom
@@ -1851,9 +1859,9 @@ export class SpaceRenderer {
         if (!tr.noCull && (q[0] - tr.m[0]) * tr.n[0] + (q[1] - tr.m[1]) * tr.n[1] + (q[2] - tr.m[2]) * tr.n[2] <= 0) continue;
         const lam = Math.max(0, tr.n[0] * L[0] + tr.n[1] * L[1] + tr.n[2] * L[2]) * sun * (1 - amb) + amb + (top && top * Math.max(0, tr.n[0] * U[0] + tr.n[1] * U[1] + tr.n[2] * U[2]));
         let c;
-        if (tr.kind === 'window') c = [255, 210, 150];
-        else if (tr.kind === 'glass') c = mix([40, 70, 90], [160, 200, 230], lam * 0.5);
-        else if (tr.kind === 'nozzle') c = m.thrust > 0.05 ? mix(mul(tr.color, 0.4), [170, 200, 255], Math.min(1, m.thrust)) : mul(tr.color, lam);
+        if (tr.kind === 'window') c = LIGHT.windowC;
+        else if (tr.kind === 'glass') c = mix(LIGHT.glassDark, LIGHT.glassLit, lam * 0.5);
+        else if (tr.kind === 'nozzle') c = m.thrust > LIGHT.nozzleOn ? mix(mul(tr.color, LIGHT.nozzleCold), LIGHT.nozzleHot, Math.min(1, m.thrust)) : mul(tr.color, lam);
         else c = mul(tr.color, lam);
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
@@ -1861,7 +1869,7 @@ export class SpaceRenderer {
       const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
-      const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < 450;
+      const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
       const wheelPoses = new Map();
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
@@ -1897,20 +1905,20 @@ export class SpaceRenderer {
           // (a flat plate, turned either way, is lit from whichever side the star is)
           const ln = p.ln || p.n || [0, 0, 1], lam = p.n ? Math.max(0, v3.dot(ln, L)) : Math.abs(v3.dot(ln, L));
           let k = (amb + (1 - amb) * lam * sun + (top && top * (p.n ? Math.max(0, v3.dot(ln, U)) : Math.abs(v3.dot(ln, U))))) * (p.sh || 1);
-          if (m.dark) k *= 0.4;
+          if (m.dark) k *= LIGHT.darkHull;
           if (close && p.uv) R.poly(p.pts, p.uv, { tex: p.tex, shade: k });
           else R.poly(p.pts, null, { color: pack(mul(p.c, k / (p.sh || 1))) });
           continue;
         }
         let c;
-        if (p.tag === 'padring' && m.pad === p.pad) c = blink ? [90, 210, 255] : [50, 130, 170];
-        else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? [120, 230, 255] : [30, 70, 90]) : mul(p.c, 0.45);
+        if (p.tag === 'padring' && m.pad === p.pad) c = blink ? LIGHT.padOn : LIGHT.padOff;
+        else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45);
         else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
         else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'glow' ? mul(p.c, 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - (p.i || 0)))) : p.tag === 'sparkle' ? mul(p.c, 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.3 + (p.i || 0))) ** 10) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
-        else if (p.kind === 'glass') c = mul(p.c, (0.5 + 0.5 * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun) * env);
+        else if (p.kind === 'glass') c = mul(p.c, (LIGHT.glassBase + LIGHT.glassSun * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun) * env);
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun + (top && top * Math.max(0, v3.dot(p.n || [0, 0, 1], U))));
         // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
-        if (m.dark) c = p.kind === 'lamp' ? (p.tag === 'beacon' && Math.sin(t * 1.1) > 0.85 ? [150, 30, 20] : [14, 14, 16]) : mul(c, 0.4);
+        if (m.dark) c = p.kind === 'lamp' ? (p.tag === 'beacon' && Math.sin(t * 1.1) > 0.85 ? LIGHT.derelictBeacon : LIGHT.derelictDead) : mul(c, LIGHT.darkHull);
         R.poly(p.pts, null, { color: pack(c) });
       }
     }
@@ -2330,7 +2338,7 @@ export class SpaceRenderer {
   /** The rocks round you in a ring (o.rocks: [{ p (world km), r (km), seed, tint }]): low shapes, lit by the star; far ones a point of light. */
   rocks(o) {
     const R = this.R, { cam } = o, f = cam.f, r = cam.r, u = cam.u;
-    const shapes = SpaceRenderer.rockShapes || (SpaceRenderer.rockShapes = rockShapes());
+    const shapes = SpaceRenderer.shapes();
     R.look([0, 0, 0], f, r, u);
     for (const k of o.rocks) {
       const dv = v3.sub(k.p, cam.p), z = v3.dot(dv, f);
@@ -2347,6 +2355,7 @@ export class SpaceRenderer {
         R.color[i] = pack(mul(tint, 0.25 + 0.5 * clamp01(pr))); R.depth[i] = iz;
         continue;
       }
+      if (this.rocksDone) continue; // (its shape's on the card already: render-post.js sceneOnCard)
       // the shape: one of a few, turned its own way, scaled to it
       const sh = shapes[k.seed % shapes.length], ang = (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), ax = v3.norm([Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2]);
       const S = k.r * 1000, base = v3.mul(dv, 1000);
@@ -2357,7 +2366,7 @@ export class SpaceRenderer {
         if (v3.dot(n, v3.sub(A, base)) < 0) n = v3.mul(n, -1); // outward
         if (v3.dot(n, A) >= 0) continue; // facing away
         const lam = Math.max(0, v3.dot(v3.norm(n), L));
-        R.poly([A, B, C], null, { color: pack(mul(tint, 0.07 + 0.95 * lam)) });
+        R.poly([A, B, C], null, { color: pack(mul(tint, LIGHT.rockAmb + LIGHT.rockLit * lam)) });
       }
     }
   }
@@ -2557,6 +2566,8 @@ export class SpaceRenderer {
   }
 
   /** Where a world point is on screen (and how far in front), or null behind the eye. */
+  /** The ring rocks' few shapes (made once): { v, f } each. */
+  static shapes() { return SpaceRenderer.rockShapes || (SpaceRenderer.rockShapes = rockShapes()); }
   static project(cam, p) {
     const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f);
     if (z <= 0) return null;

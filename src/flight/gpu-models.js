@@ -1,0 +1,480 @@
+// The flight's 3D models on the graphics card (the RENDERER row's GPU: src/render/gpu/): what its shader reads. Pure, so
+// it's tested in Node: the shader is gpu-models-glsl.js's, the WebGL2 calls gpu-models-draw.js's, and render-post.js hands
+// the ships, the stations and the ring's rocks over in one pass (sceneOnCard) and draws what the card can't, as ever.
+//
+// The processor draws a model polygon by polygon, each lit in JavaScript (render.js model, station, rocks) and rasterized
+// flat or with a texture. The card draws the same meshes (the same points, normals, colors, kinds and tags: models.js, the
+// built hulls of src/ships/, the survey ship's triangles, the rocks' icosahedra), each polygon's numbers kept in a table
+// (a poly record), each model's numbers (where the eye is in its frame, where the star is, the light, the thrust, the pad
+// it's cleared to...) in an instance record. Both are uploaded once (a mesh) or each frame (instances only); the vertex
+// shader lights each polygon exactly as the processor does, the fragment shader tests it against the picture drawn so far,
+// and all the models go in ONE pass over the picture's box (the GPU frame: src/render/gpu/frame.js).
+//
+// Resolution: nothing here knows 320 x 180. The view is { W, H, FOCAL } from the raster (render scale 1x, 1.5x, 2x,
+// and the higher output sizes to come); textures are read by the texel as the processor reads them (nearest: the look),
+// with a switch for filtered sampling (GpuModels.filtered) for when textures come with more texels than the pixels
+// they cover.
+import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
+import { TEX_M, stationTextures } from './stationtex.js';
+import { beetleStance } from './beetle-suspension.js';
+import { hullOf } from '../ships/index.js';
+import { NEAR } from '../walk/raster.js';
+
+// ───────── what the processor and the card share ─────────
+/**
+ * The light and the thresholds model() and station() in render.js work by, and the shader's text is made from the same
+ * numbers (gpu-models-glsl.js): one set, so they can't drift.
+ */
+export const LIGHT = {
+  sunDark: 0.15, // a dark (derelict) model's share of the star's light, when it doesn't say
+  ambSpace: 0.14, ambHangar: 0.42, // the light that's everywhere: in space, and in the hangar's floodlit air
+  darkHull: 0.4, // a derelict's hull scorched to this share
+  closeM: 450, // a built hull's texels from this near (m)
+  glassBase: 0.5, glassSun: 0.5, // a hull's glass: what it gives back of the light and the surroundings
+  stationFront: 0.34, stationSide: 0.14, stationFlood: 0.8, stationGlass: 0.6, // the drum's own faces: the front floodlit round the slot
+  hangarWall: 0.82, hangarFloor: 1.05, hangarWallNx: 0.7, // the hangar's own floodlights: an end wall a shade darker
+  rockAmb: 0.07, rockLit: 0.95, // a ring's rocks: the least light, and the star's share
+  texMax: 2, // a station's texture shade, at most
+  lightedFront: 1, // (the front face: its x beyond L/2 - 1)
+  windowC: [255, 210, 150], // the survey ship's lit windows
+  nozzleCold: 0.4, nozzleHot: [170, 200, 255], nozzleOn: 0.05,
+  glassDark: [40, 70, 90], glassLit: [160, 200, 230],
+  padOn: [90, 210, 255], padOff: [50, 130, 170], padLight: [120, 230, 255], padDim: [30, 70, 90],
+  derelictBeacon: [150, 30, 20], derelictDead: [14, 14, 16],
+};
+
+/** The kinds of a polygon, as the table carries them. */
+export const KIND = { ext: 0, int: 1, lamp: 2, glass: 3, shield: 4, window: 5, nozzle: 6, other: 7 };
+/** The tags the lamps are animated by, as the table carries them (0: none). */
+export const TAG = { nav: 1, beacon: 2, thrust: 3, glow: 4, sparkle: 5, padring: 6, padlight: 7, roverHeadlight: 8, slotL: 9, slotR: 10, chase: 11, approach: 12 };
+/** How an instance is lit: a model (models.js polygons), the survey ship's triangles, a station's drum, a ring's rock. */
+export const MODE = { model: 0, ship: 1, station: 2, rock: 3 };
+/** A polygon's flags (bits of its record's flags). */
+export const FLAG = { CULL: 1, HASN: 2, GEAR: 4, FINE: 8, FAR: 16, INNER: 32, BOTH: 64, EXTRA: 128, SPIN: 256, EXTTEX: 512, WHEEL: 1024 };
+/** Texels of a poly record, of an instance record; floats of a vertex; the row width of every table texture. */
+export const PT = 11, IT = 12, VERT = 7, ROW = 1024;
+/** Most groups of moving parts a mesh keeps apart (their bit in an instance's mask), at most 24 (a float's bits). */
+export const GROUPS = 15;
+
+const KIND_OF = (k) => (k in KIND ? KIND[k] : KIND.other);
+const TAU = Math.PI * 2;
+
+// ───────── textures: one atlas, nearest ─────────
+/**
+ * Every texture the models use (their texels as the processor reads them: Uint32Array of RGBA bytes, wrap or clamp) in one
+ * atlas texture, a rectangle each, found again by the index it was given; a station's levels of one texture are given
+ * consecutive indices (the shader picks one by distance). `rects` is the table the shader reads (x, y, w, h; wrap).
+ */
+export class TexAtlas {
+  constructor(size = 2048) {
+    this.size = size;
+    this.entries = []; this.byTex = new Map();
+    this.x = 0; this.y = 0; this.rowH = 0; // the shelf being filled
+    this.pending = []; // entries not sent to the card yet
+    this.full = false;
+  }
+  /** A texture's index (added if new), or -1 where the atlas is full. */
+  add(tex) {
+    let i = this.byTex.get(tex);
+    if (i !== undefined) return i;
+    const { w, h } = tex;
+    if (this.x + w > this.size) { this.x = 0; this.y += this.rowH; this.rowH = 0; }
+    if (this.y + h > this.size) { this.full = true; return -1; }
+    i = this.entries.length;
+    const e = { x: this.x, y: this.y, w, h, wrap: tex.wrap ? 1 : 0, tex };
+    this.entries.push(e); this.byTex.set(tex, i); this.pending.push(e);
+    this.x += w; this.rowH = Math.max(this.rowH, h);
+    return i;
+  }
+  /** A set of levels (a texture and its smaller copies): the first's index, the others' following. -1 if any didn't fit. */
+  addSet(levels) {
+    const had = this.byTex.get(levels);
+    if (had !== undefined) return had;
+    // (consecutive: the levels' entries are made one after another, so the shader's level is the first's index and more)
+    const first = this.entries.length;
+    for (const t of levels) if (this.add(t) < 0) return -1;
+    this.byTex.set(levels, first);
+    return first;
+  }
+  /** The rectangle table, two texels an entry: x, y, w, h; wrap. */
+  rects() {
+    const r = new Float32Array(this.entries.length * 8 || 8);
+    this.entries.forEach((e, i) => { r.set([e.x, e.y, e.w, e.h, e.wrap, 0, 0, 0], i * 8); });
+    return r;
+  }
+}
+
+// ───────── meshes: baked once ─────────
+const tmpN = (a, b, c) => {
+  const u = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], w = [c[0] - a[0], c[1] - a[1], c[2] - a[2]];
+  const n = [u[1] * w[2] - u[2] * w[1], u[2] * w[0] - u[0] * w[2], u[0] * w[1] - u[1] * w[0]], l = Math.hypot(n[0], n[1], n[2]) || 1;
+  return [n[0] / l, n[1] / l, n[2] / l];
+};
+/** The survey ship's triangles (hull3d.js shipModel().tris), as polygons of a mesh. */
+export function shipPolys(M) {
+  return M.tris.map((t) => ({ pts: [t.a, t.b, t.c], n: t.n, c: t.color, kind: t.kind, cull: t.m, noCull: !!t.noCull, gear: t.kind === 'gear' }));
+}
+/** A ring rock's shape (render.js rockShapes: { v, f }) as polygons, each face's normal turned outward from the middle. */
+export function rockPolys(sh) {
+  return sh.f.map(([a, b, c]) => {
+    const A = sh.v[a], B = sh.v[b], C = sh.v[c];
+    let n = tmpN(A, B, C);
+    if (n[0] * A[0] + n[1] * A[1] + n[2] * A[2] < 0) n = [-n[0], -n[1], -n[2]];
+    return { pts: [A, B, C], n, c: [255, 255, 255], kind: 'ext' };
+  });
+}
+
+/** One polygon's poly record (PT texels of four floats), written into out at floats off. */
+function writeRecord(p, o, out, off, group) {
+  let fl = 0;
+  const n = p.n || [0, 0, 1], cull = p.cull || p.pts[0], tex = p.tex;
+  const ext = p.kind === 'ext';
+  if (p.n && !p.noCull) fl |= FLAG.CULL;
+  if (p.n) fl |= FLAG.HASN;
+  if (p.gear) fl |= FLAG.GEAR;
+  if (p.fine) fl |= FLAG.FINE;
+  if (p.tag === 'far') fl |= FLAG.FAR;
+  if (p.inner) fl |= FLAG.INNER;
+  if (p.both) fl |= FLAG.BOTH;
+  if (p.extra) fl |= FLAG.EXTRA;
+  if (p.spin) fl |= FLAG.SPIN;
+  if (p.wheel) fl |= FLAG.WHEEL;
+  if (tex && ext && typeof tex === 'object') fl |= FLAG.EXTTEX;
+  // the texture: a hull's own (one level), a station's by name (all its levels), the shield's lattice
+  let texIdx = -1, levels = 1;
+  const uv = p.uvs || p.uv;
+  if (tex && uv) {
+    if (typeof tex === 'string') { const L = o.stationTex[tex]; texIdx = o.atlas.addSet(L); levels = L.length; }
+    else if ((ext || p.kind === 'shield')) texIdx = o.atlas.add(tex);
+  }
+  const ln = p.ln || p.n || [0, 0, 1], sp = p.spin;
+  const r = [
+    n[0], n[1], n[2], p.n ? 1 : 0,
+    cull[0], cull[1], cull[2], KIND_OF(p.kind),
+    p.c[0], p.c[1], p.c[2], p.tag && TAG[p.tag] ? TAG[p.tag] : 0,
+    ln[0], ln[1], ln[2], p.sh || 1,
+    p.cen ? p.cen[0] : 0, p.cen ? p.cen[1] : 0, p.cen ? p.cen[2] : 0, p.rad || 0,
+    sp ? sp.c[0] : 0, sp ? sp.c[1] : 0, sp ? sp.c[2] : 0, sp ? sp.w : 0,
+    sp ? sp.ax[0] : 0, sp ? sp.ax[1] : 0, sp ? sp.ax[2] : 0, fl,
+    texIdx, levels, p.tone || 0, (p.i || 0) + 4096 * ((p.pad != null ? p.pad : -1) + 1),
+    typeof tex === 'string' ? TEX_M[tex] : 0, group, texIdx >= 0 ? uv[0][0] : 0, texIdx >= 0 ? uv[0][1] : 0, // (the texel origin: the polygon's first corner, so the shader interpolates small numbers and adds it back)
+    // a wheel (the rover's): its middle, how it's steered (1: the front axle's own angle, 2: from its place by wheelAngle), where
+    p.wheel ? p.wheel.center[0] : 0, p.wheel ? p.wheel.center[1] : 0, p.wheel ? p.wheel.center[2] : 0, p.wheel ? (p.wheel.dx != null ? 2 : p.wheel.steer ? 1 : 0) : 0,
+    p.wheel && p.wheel.dx != null ? p.wheel.dx : 0, p.wheel ? p.wheel.side || 0 : 0, p.wheel ? p.wheel.halfTrack ?? beetleStance.halfTrack : 0, p.wheel ? p.wheel.L ?? beetleStance.axles[2] - beetleStance.axles[1] : 0,
+  ];
+  out.set(r, off);
+}
+/** A polygon's triangles, a fan from its first point: [[[x, y, z, u, v] x 3]...] (the processor's raster fans a polygon the same way). */
+export function trianglesOf(p) {
+  const uv = p.uvs || p.uv, out = [];
+  const V = (j) => { const q = p.pts[j], t = uv ? uv[j] : null; return [q[0], q[1], q[2], t ? t[0] : 0, t ? t[1] : 0]; };
+  for (let i = 1; i + 1 < p.pts.length; i++) out.push([V(0), V(i), V(i + 1)]);
+  return out;
+}
+/** A polygon's triangles into verts at floats off (VERT each: point, texel, poly, instance); returns floats written. */
+function writeVerts(tris, poly, inst, out, off) {
+  let k = off;
+  for (const t of tris) for (const v of t) { out[k++] = v[0]; out[k++] = v[1]; out[k++] = v[2]; out[k++] = v[3]; out[k++] = v[4]; out[k++] = poly; out[k++] = inst; }
+  return k - off;
+}
+
+/**
+ * A mesh baked: { verts (Float32Array, VERT floats a vertex), table (poly records, PT texels of four floats a polygon, in
+ * rows of ROW texels), nVerts, nPolys, tris, radius (m), groups (name -> id), byGroup (id -> polygon indices), polys }.
+ * Moving parts (a built hull's groups, the rover's wheels) are in it as they stand at rest, each polygon knowing its
+ * group; an instance whose group stands elsewhere leaves it out (its mask) and brings the polygons posed (dynamic).
+ */
+export function bakePolys(polys, env) {
+  const cuts = polys.map(trianglesOf), nTri = cuts.reduce((n, t) => n + t.length, 0), nv = nTri * 3, rec = new Float32Array(Math.max(1, Math.ceil(polys.length / Math.floor(ROW / PT))) * ROW * 4);
+  const verts = new Float32Array(nv * VERT), groups = new Map(), byGroup = new Map();
+  let k = 0, radius = 1;
+  polys.forEach((p, i) => {
+    let g = 0;
+    const name = p.grp || null; // (a wheel is posed by the shader: its flag and numbers, no group)
+    if (name) { if (!groups.has(name) && groups.size < GROUPS) groups.set(name, groups.size + 1); g = groups.get(name) || 0; if (g) { if (!byGroup.has(g)) byGroup.set(g, []); byGroup.get(g).push(i); } }
+    writeRecord(p, env, rec, recordAt(i), g);
+    k += writeVerts(cuts[i], i, 0, verts, k);
+    for (const q of p.pts) radius = Math.max(radius, Math.hypot(q[0], q[1], q[2]));
+  });
+  return { verts, table: rec, nVerts: nv, nPolys: polys.length, tris: nTri, radius, groups, byGroup, polys };
+}
+/** Where a poly record starts in the table's floats. */
+export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.floor(i / per) * ROW + (i % per) * PT) * 4; };
+
+/**
+ * The cache of baked meshes (one a card, made again when the card is): by mesh id (a label, or a label made unique by
+ * the mesh's own identity) and version (it moves on when the mesh behind a label is another array, say the hull model
+ * loaded again). A mesh is baked the first time it's wanted and not again; the draw layer uploads each (id, version) once.
+ */
+export class ModelStore {
+  constructor(cap = 96) {
+    this.atlas = new TexAtlas(); this.meshes = new Map(); this.cap = cap; this.stamp = 0;
+    this.bakes = 0; this.ids = new WeakMap(); this.nextId = 1;
+    this.env = { atlas: this.atlas, stationTex: null };
+  }
+  /** A fresh id for a mesh array (the same each time for the same array). */
+  uid(polys) { let i = this.ids.get(polys); if (!i) { i = this.nextId++; this.ids.set(polys, i); } return i; }
+  /** The baked mesh for a label and its polygons (an array of polygons; a survey ship's { tris }; a rock shape { v, f }); `kind` says which. */
+  mesh(label, src, kind = 'poly') {
+    let e = this.meshes.get(label);
+    if (e && e.src === src) { e.used = this.stamp; return e; }
+    const polys = kind === 'ship' ? shipPolys(src) : kind === 'rock' ? rockPolys(src) : src;
+    if (!this.env.stationTex) this.env.stationTex = stationTextures();
+    const b = bakePolys(polys, this.env);
+    b.id = label; b.version = e ? e.version + 1 : 1; b.src = src; b.used = this.stamp; b.kind = kind;
+    this.meshes.set(label, b); this.bakes++;
+    if (this.meshes.size > this.cap) {
+      // the least recently used goes (its card copy: the draw layer sees the id gone)
+      let old = null;
+      for (const [k, v] of this.meshes) if (k !== label && (!old || v.used < old[1].used)) old = [k, v];
+      if (old) { this.meshes.delete(old[0]); this.evicted = (this.evicted || []).concat(old[0]); }
+    }
+    return b;
+  }
+  /** Start of a frame: meshes used since are the ones kept, if the cache is full. */
+  frame() { this.stamp++; }
+}
+
+// ───────── a model's, a station's, a rock's instance ─────────
+/** The mesh a model draws and its label, as model() chooses (hull3d's survey ship, models.js's, the built hulls'); null where it draws nothing. */
+export function meshOf(m, M) {
+  const mm = m.mesh;
+  if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
+  const src = mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
+  return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm}`, src, kind: 'poly', unique: true } : null;
+}
+
+/** loc(v): a world direction in a model's frame (f, r, u as x, y, z). */
+const locOf = (fr) => (v) => [v3.dot(v, fr.f), v3.dot(v, fr.r), v3.dot(v, fr.u)];
+/** Where the eye is in a frame (m) and its axes there: the raster's look(). */
+function eyeIn(fr, cam, pKm) {
+  const d = v3.mul(v3.sub(cam.p, pKm), 1000), loc = locOf(fr);
+  return { q: loc(d), rows: [loc(cam.r), loc(cam.u), loc(cam.f)], loc, d, dm: v3.len(d) };
+}
+
+/**
+ * A model's instance, as model() works it out: where the eye is in its frame, the star's direction there, the light (sun,
+ * amb, top and the direction it comes from above, env), the gear, the thrust... Returns null where the model isn't the
+ * card's (it's drawn as ever by model()). AF: the giant's air this frame (render.js airFrame), or null.
+ */
+export function modelInstance(m, o, g) {
+  const { cam, t } = o, mm = m.mesh;
+  if (mm === 'fauna' || mm === 'speck') return null;
+  const e = eyeIn(m, cam, m.p), dm = e.dm;
+  if (mm === 'settler' && dm > 1500) return null;
+  if (dm > (mm === 'base' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
+  const inHangar = !!(m.fr && m.fr.kind === 'station');
+  const L = inHangar ? e.loc(stationFrame(o.scene.station, t).u) : e.loc(v3.norm(v3.mul(m.p, -1)));
+  let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
+  const AF = !inHangar && g.AF;
+  if (AF) {
+    const pc = v3.sub(m.p, AF.b.c), E = AF.A.lightAt(v3.dot(pc, AF.T0), v3.dot(pc, AF.T1), v3.dot(pc, AF.T2), dm / 1000);
+    const sunF = Math.min(1, E.sunT / 0.8);
+    sun *= sunF;
+    if (m.amb == null) {
+      const clamp01 = (x) => (x < 0 ? 0 : x > 1 ? 1 : x);
+      const dif = Math.min(0.6, (0.3 * E.light[0] + 0.5 * E.light[1] + 0.2 * E.light[2]) / 160) * clamp01((E.sig - 0.002) / 0.02);
+      amb = Math.max(amb * Math.max(0.5, sunF), 0.6 * dif); top = 0.5 * dif * (1 - sunF); U = e.loc(v3.norm(pc));
+      env = Math.max(0.3, sunF, dif / 0.6);
+    }
+  }
+  const gearDown = m.gearDown !== undefined ? !!m.gearDown : m.pose && m.pose.gear !== undefined ? !!m.pose.gear : !!((m.fr && m.fr.kind === 'station') || m.landed);
+  return {
+    mode: mm === 'ship' ? MODE.ship : MODE.model, m, q: e.q, rows: e.rows, L, U, sun, top, amb, env, sc: 1,
+    thrust: m.thrust || 0, charge: m.charge || 0, dm, fineAt: mm === 'aerostat' ? 10000 : mm === 'bastion' ? 6000 : 4000, gear: gearDown ? 1 : 0, dark: m.dark ? 1 : 0,
+    pad: m.pad != null ? m.pad : -1, lights: m.lights === false ? 0 : 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0], roll: m.wheelRoll || 0, steer: m.wheelSteer || 0,
+  };
+}
+/** A station's instance (render.js station(): within 90 km, else it's a speck), or null. */
+export function stationInstance(st, o) {
+  const { cam, t } = o, fr = stationFrame(st, t), d = v3.sub(cam.p, fr.c), dist = v3.len(d);
+  if (dist > 90) return null;
+  const e = eyeIn(fr, cam, fr.c);
+  return {
+    mode: MODE.station, st, q: e.q, rows: e.rows, L: e.loc(v3.norm(v3.mul(fr.c, -1))), U: [0, 0, 0], sun: 1, top: 0, amb: 0, env: 1, sc: 1, thrust: 0, charge: 0,
+    dm: dist * 1000, fineAt: 0, gear: 1, dark: 0, pad: o.pad != null ? o.pad : -1, lights: 1, excl: 0, inside: inDrum(e.q, 4) ? 1 : 0, front: e.q[0] > STATION.L / 2 ? 1 : 0, tint: [0, 0, 0],
+  };
+}
+/** A ring's rock (render.js rocks()): its shape's number, its frame turned its own way and scaled (m), or null if it's a speck or behind. */
+export function rockInstance(k, o, focal) {
+  const { cam } = o, f = cam.f, dv = v3.sub(k.p, cam.p), z = v3.dot(dv, f);
+  if (z < -k.r) return null;
+  const pr = z > 0 ? (focal * k.r) / z : 99;
+  if (pr < 1.2) return null;
+  const ang = (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), ax = v3.norm([Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2]);
+  const fr = { f: rotate([1, 0, 0], ax, ang), r: rotate([0, 1, 0], ax, ang), u: rotate([0, 0, 1], ax, ang) };
+  const e = eyeIn(fr, cam, k.p), S = k.r * 1000;
+  // the eye's place in the frame, in units of the shape (its points are the unit shape's, scaled by S)
+  return {
+    mode: MODE.rock, k, q: e.q, rows: e.rows, L: e.loc(v3.norm(v3.mul(k.p, -1))), U: [0, 0, 0], sun: 1, top: 0, amb: 0, env: 1, sc: S, thrust: 0, charge: 0,
+    dm: e.dm, fineAt: 0, gear: 1, dark: 0, pad: -1, lights: 1, excl: 0, inside: 0, front: 0, tint: k.tint || [150, 140, 128], shape: k.seed,
+  };
+}
+/** One instance's IT texels (four floats each) into out at float off. */
+export function packInstance(I, out, off) {
+  out.set([
+    I.q[0], I.q[1], I.q[2], I.sc,
+    I.rows[0][0], I.rows[0][1], I.rows[0][2], I.mode,
+    I.rows[1][0], I.rows[1][1], I.rows[1][2], 0,
+    I.rows[2][0], I.rows[2][1], I.rows[2][2], 0,
+    I.L[0], I.L[1], I.L[2], I.sun,
+    I.U[0], I.U[1], I.U[2], I.top,
+    I.amb, I.env, I.thrust, I.charge,
+    I.dm, I.fineAt, I.gear, I.dark,
+    I.pad, I.lights, I.excl, 0,
+    I.inside, I.front, 0, 0,
+    I.tint[0], I.tint[1], I.tint[2], 0,
+    I.roll || 0, I.steer || 0, 0, 0,
+  ], off);
+}
+/** Where an instance's record starts in the instance table's floats (rows of ROW texels). */
+export const instAt = (i) => { const per = Math.floor(ROW / IT); return (Math.floor(i / per) * ROW + (i % per) * IT) * 4; };
+/** The floats an instance table needs for n instances. */
+export const instFloats = (n) => Math.max(1, Math.ceil(n / Math.floor(ROW / IT))) * ROW * 4;
+
+// ───────── the moving parts, posed for an instance ─────────
+/**
+ * A mesh's moving parts as an instance has them: the groups to leave out of the static draw (a mask: bit id-1) and the
+ * polygons posed in their place (as model() poses them: a built hull's groups by its pose; the rover's wheels are the shader's), for the
+ * dynamic stream. A mesh with no moving parts, or all of them at rest, is none of either.
+ */
+export function posedParts(entry, m) {
+  if (!entry.groups.size) return { excl: 0, polys: [] };
+  const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
+  let excl = 0;
+  const out = [];
+  const polys = entry.polys, poses = {};
+  for (const [name, id] of entry.groups) {
+    const idx = entry.byGroup.get(id) || [];
+    if (HB) {
+      const gp = poses[name] !== undefined ? poses[name] : (poses[name] = HB.groupPose(name, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));
+      if (!gp) continue;
+      excl |= 1 << (id - 1);
+      for (const i of idx) {
+        const p0 = polys[i];
+        out.push({ ...p0, pts: (p0.apts || p0.pts).map((v) => (HB.fit ? HB.fit(HB.posed(v, gp)) : HB.posed(v, gp))), n: gp.turn || gp.pitch !== undefined ? null : p0.n, grp: undefined });
+      }
+    }
+  }
+  return { excl, polys: out };
+}
+
+/** A dynamic stream of posed polygons: { verts, table, nVerts, nPolys }, each polygon's vertices tagged with its instance's slot. */
+export function bakeDynamic(list, env) {
+  const cuts = list.map((d) => trianglesOf(d.p)), nv = cuts.reduce((n, t) => n + t.length, 0) * 3;
+  const rec = new Float32Array(Math.max(1, Math.ceil(list.length / Math.floor(ROW / PT))) * ROW * 4), verts = new Float32Array(nv * VERT);
+  let k = 0;
+  list.forEach((d, i) => { writeRecord(d.p, env, rec, recordAt(i), 0); k += writeVerts(cuts[i], i, d.slot, verts, k); });
+  return { verts, table: rec, nVerts: nv, nPolys: list.length };
+}
+
+// ───────── the scene: what goes in the card's one pass ─────────
+/**
+ * What a trip to the card costs against drawing on the processor (ms): fixed and by the pixels of the box sent up and
+ * back; and what the processor spends by the polygons it'd draw and the pixels of the box. Sent when the processor's is
+ * the larger by the margin (a software card's trip is dear: a handful of small ships stay the processor's there).
+ */
+export const COST = {
+  card: { fixed: 0.5, perPx: 0.00004, perPoly: 0.0006, perBoxPx: 0.00003, margin: 1 },
+  software: { fixed: 8, perPx: 0.0004, perPoly: 0.0006, perBoxPx: 0.00003, margin: 1 },
+  always: { fixed: -1e9, perPx: 0, perPoly: 0, perBoxPx: 0, margin: 1 },
+};
+/** The depth the pass writes to the card's hardware depth buffer for a 1/z (the raster's depth): monotone, so the models sort among themselves as the processor's strictly-greater test does; the shader writes this as gl_FragDepth. */
+export const depthKey = (iz) => iz / (1 + iz);
+/** The processor's depth rule (Raster.tri: `if (iz <= depth[k]) continue`) and the card's: a pixel is drawn only where its 1/z is strictly more than the picture's there; at a tie the one drawn first stays. */
+export const drawsOver = (iz, was) => iz > was;
+/** Whether the scene is worth the trip: the processor's cost over the card's. */
+export function worthSending(plan, cost) {
+  const cpu = plan.polys * cost.perPoly + plan.px * cost.perBoxPx, gpu = cost.fixed + plan.px * cost.perPx;
+  return cpu > gpu * cost.margin;
+}
+
+/** The screen box (x0, y0, x1, y1, whole pixels) a sphere at the origin of an instance's frame can cover, or null if it's behind the eye; the whole picture where the eye is inside it or it reaches past the near plane. */
+export function boxOf(I, radius, view) {
+  const { W, H, FOCAL } = view, r = radius * I.sc * 1.05 + 0.25; // (a little over: the posed parts and the wheels turned may stand a shade outside the mesh at rest)
+  const v = [-(I.rows[0][0] * I.q[0] + I.rows[0][1] * I.q[1] + I.rows[0][2] * I.q[2]), -(I.rows[1][0] * I.q[0] + I.rows[1][1] * I.q[1] + I.rows[1][2] * I.q[2]), -(I.rows[2][0] * I.q[0] + I.rows[2][1] * I.q[1] + I.rows[2][2] * I.q[2])];
+  if (v[2] < -r) return null;
+  if (v[2] - r < NEAR * 4) return [0, 0, W - 1, H - 1];
+  const pr = (FOCAL * r) / (v[2] - r) + 2, cx = W / 2 + (FOCAL * v[0]) / v[2], cy = H / 2 - (FOCAL * v[1]) / v[2];
+  const b = [Math.max(0, Math.floor(cx - pr)), Math.max(0, Math.floor(cy - pr)), Math.min(W - 1, Math.ceil(cx + pr)), Math.min(H - 1, Math.ceil(cy + pr))];
+  return b[0] > b[2] || b[1] > b[3] ? null : b;
+}
+
+/**
+ * The scene for the card: the stations, models and rocks it can draw, instanced by mesh, and the ones left for the
+ * processor. env: { view: { W, H, FOCAL }, AF (the giant's air or null), meshes: the mesh makers (models.js and the
+ * rest: meshOf's M), rockShapes }. Returns
+ *   { view, t, draws: [{ entry, first, count }], inst (Float32Array of the instance table), n (instances), dyn (the
+ *     posed polygons: [{ p, slot }]), box, polys, px, cpu (the models for the processor), cpuStations (the specks),
+ *     on (the models on the card), nRocks }
+ * or null where nothing is for the card.
+ */
+export function planScene(store, o, env) {
+  const { view } = env, items = [], cpu = [], on = [], cpuStations = [];
+  store.frame();
+  for (const st of env.stations || []) {
+    const I = stationInstance(st, o);
+    if (I) items.push({ I, entry: store.mesh(`station:${st.type}`, env.M.stationMesh(st.type)) });
+    else cpuStations.push(st); // (a speck: drawn as ever)
+  }
+  for (const m of env.models || []) {
+    const I = modelInstance(m, o, env);
+    if (!I) { cpu.push(m); continue; }
+    const s = meshOf(m, env.M);
+    if (!s) { cpu.push(m); continue; }
+    items.push({ I, m, entry: store.mesh(s.unique ? `${s.label}#${store.uid(s.src)}` : s.label, s.src, s.kind) });
+    on.push(m);
+  }
+  const shapes = env.rockShapes;
+  for (const k of o.rocks || []) {
+    const I = shapes && rockInstance(k, o, view.FOCAL);
+    if (!I) continue;
+    const sh = shapes[k.seed % shapes.length];
+    items.push({ I, entry: store.mesh(`rock:${k.seed % shapes.length}`, sh, 'rock') });
+  }
+  if (!items.length) return null;
+  const nRocks = items.filter((it) => it.I.mode === MODE.rock).length;
+  // instanced by mesh: the instances of one mesh together, their slots in order
+  const by = new Map();
+  for (const it of items) { if (!by.has(it.entry)) by.set(it.entry, []); by.get(it.entry).push(it); }
+  const draws = [], dyn = [], inst = new Float32Array(instFloats(items.length));
+  let slot = 0, polys = 0, box = null;
+  const join = (b) => { if (!b) return; box = box ? [Math.min(box[0], b[0]), Math.min(box[1], b[1]), Math.max(box[2], b[2]), Math.max(box[3], b[3])] : b; };
+  for (const [entry, list] of by) {
+    const first = slot;
+    for (const it of list) {
+      const I = it.I, b = boxOf(I, entry.radius, view);
+      if (!b) continue; // (behind the eye)
+      if (it.m && entry.groups.size) { const P = posedParts(entry, it.m); I.excl = P.excl; for (const p of P.polys) dyn.push({ p, slot }); }
+      packInstance(I, inst, instAt(slot));
+      slot++; polys += entry.nPolys; join(b);
+    }
+    if (slot > first) draws.push({ entry, first, count: slot - first });
+  }
+  if (!draws.length) return null;
+  return { view, t: o.t || 0, draws, inst, n: slot, dyn, box, polys, px: (box[2] - box[0] + 1) * (box[3] - box[1] + 1), cpu, cpuStations, on, nRocks, phases: phasesOf(o.t || 0) };
+}
+
+/** The clock's phases, worked out in float64 here and handed over small (the card's float32 holds a big t too coarsely for a blink): the sines' angles and the chase lights' moduli. */
+export function phasesOf(t) {
+  return {
+    ph: [(t * 1.1) % TAU, (t * 1.6) % TAU, (t * 1.7) % TAU, (t * 2.2) % TAU, (t * 2.3) % TAU, (t * 3) % TAU, (t * 4) % TAU, 0],
+    mod: [(t * 6) % 10, (t * 6) % 12, (t * 8) % 16, 0],
+    t: t % 4096,
+  };
+}
+
+/**
+ * The shader's projection, for the tests and the page: a point in an instance's frame to the clip space the vertex
+ * shader makes of it (x, y, z, w) for a picture W x H at focal length FOCAL; the window position it lands on (the
+ * raster's own: x right, y down from the top, the card's framebuffer row j being the raster's row j) and 1/z. A
+ * right-handed view: +x of the eye's right is right on the picture; the clip's y is flipped (-v.y) because the
+ * raster's rows run down.
+ */
+export function clipOf(I, p, view) {
+  const { W, H, FOCAL } = view, d = [p[0] * I.sc - I.q[0], p[1] * I.sc - I.q[1], p[2] * I.sc - I.q[2]];
+  const v = I.rows.map((r) => r[0] * d[0] + r[1] * d[1] + r[2] * d[2]);
+  const clip = [(v[0] * 2 * FOCAL) / W, (-v[1] * 2 * FOCAL) / H, v[2] - 2 * NEAR, v[2]];
+  const win = v[2] > 0 ? [((clip[0] / clip[3] + 1) / 2) * W, ((clip[1] / clip[3] + 1) / 2) * H] : null;
+  return { v, clip, win, iz: v[2] > 0 ? 1 / v[2] : 0 };
+}

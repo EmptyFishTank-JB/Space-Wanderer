@@ -12,6 +12,15 @@ import { planRun, starIz, worthSending } from './gpu-worlds.js';
 import { gpuWorlds } from './gpu-worlds-draw.js';
 import { gpuHole } from './gpu-hole-draw.js';
 import { planHole } from './gpu-hole.js';
+import { planScene, worthSending as sceneWorth, ModelStore } from './gpu-models.js';
+import { gpuModels } from './gpu-models-draw.js';
+import { shipModel } from '../render/hull3d.js';
+import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
+import { bastionMesh } from './bastion.js';
+import { satelliteMesh } from './poi.js';
+import { AERO_KINDS } from './aerostat.js';
+/** The mesh makers the card's scene reads (render.js model() chooses among the same). */
+const MESHES = { shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
@@ -78,6 +87,38 @@ export class GraphicsRenderer extends SpaceRenderer {
     this.stats.gpuHoleBox = ok ? plan.draw : null;
     if (ok) this.stats.gpuHole = +(performance.now() - t0).toFixed(2);
     return ok;
+  }
+  /**
+   * The stations, the ships and the rest of the models and the ring's rocks on the graphics card (gpu-models.js), where
+   * the RENDERER is GPU and the card can run them: all of them in ONE pass over one box of the picture (the card's frame
+   * takes the raster's colors and depths up before it, once, and the box comes back once after), tested against what's
+   * drawn already and drawn over by what the processor draws after (the shadows, the burns, the lights, the HUD). What
+   * the card can't draw (the creatures, the specks, the points of light too far to be shapes) is drawn here after it, as
+   * ever. False where the card isn't chosen, the scene isn't worth the trip (worthSending, by the card's cost) or the
+   * card fails: nothing was drawn and the caller draws it all on the processor, in the same frame. this.stats.gpuModels:
+   * the pass in ms (null with none), this.stats.gpuScene: { instances, polys, box, px, sent, ok, uploads, readbacks }.
+   */
+  sceneOnCard(o, stations, rest) {
+    this.stats.gpuModels = null; this.stats.gpuScene = null;
+    const G = o.post && o.post.gpu ? gpuModels() : null;
+    if (!G) return false;
+    const R = this.R, store = G.store || (this.sceneStore || (this.sceneStore = new ModelStore()));
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes() });
+    if (!plan) return false;
+    const sent = sceneWorth(plan, G.cost);
+    this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0 };
+    if (!sent) return false;
+    const t0 = performance.now(), F = G.frame, c0 = F ? { ...F.counts } : null;
+    const ok = G.drawScene(R, plan, o);
+    if (!ok) return false;
+    this.stats.gpuModels = +(performance.now() - t0).toFixed(2);
+    Object.assign(this.stats.gpuScene, { ok: true, uploads: F ? F.counts.uploads - c0.uploads : 1, readbacks: F ? F.counts.readbacks - c0.readbacks : 1 });
+    for (const m of plan.on) if (m.flash > 0) this.flashes.push({ p: m.p, k: m.flash });
+    if (plan.nRocks) this.rocksDone = true;
+    // (what the card can't draw: the far stations' specks, the creatures, the points of light: here, over it)
+    for (const st of plan.cpuStations) this.station(o, st);
+    for (const m of plan.cpu) this.model(m, o);
+    return true;
   }
   /** The ships' shadows on the ground: the graphics settings' SHADOWS. */
   shadows(o) { if (!o.post || o.post.shadows) super.shadows(o); }

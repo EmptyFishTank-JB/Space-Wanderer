@@ -42,7 +42,7 @@ export function buildReport({ info, options, rows, startedAt, seconds }) {
 const ms1 = (x) => (x == null ? '-' : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 const pair = (s) => (s && s.median != null ? `${ms1(s.median)}/${ms1(s.p95)}` : '-');
 /** Short labels of the stats breakdown (render stats and the map's), in the order they print. */
-const BK = [['gas', 'gas'], ['gpuWorlds', 'gw'], ['gpuHole', 'gh'], ['bubbles', 'bub'], ['geometry', 'geo'], ['gpuTimer', 'tq']];
+const BK = [['gas', 'gas'], ['gpuWorlds', 'gw'], ['gpuHole', 'gh'], ['gpuModels', 'gm'], ['readbacks', 'rb'], ['bubbles', 'bub'], ['geometry', 'geo'], ['gpuTimer', 'tq']];
 const bkText = (b) => BK.filter(([k]) => b && b[k] != null).map(([k, l]) => `${l}${ms1(b[k])}`).join(' ');
 const clip = (s, n) => { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}~` : s; };
 
@@ -69,7 +69,7 @@ export function headerLines(info, options = {}, uaMax = 200) {
     `GL ${clip(i.renderer || 'hidden', 90)} | vendor ${clip(i.vendor || 'hidden', 40)}`,
     `maxTex ${i.maxTextureSize ?? '?'} floatCB ${yn(i.floatColorBuffers)} dpr ${i.devicePixelRatio ?? '?'} screen ${i.screen || '?'} cores ${i.hardwareConcurrency ?? '?'}`,
     `path ${d.path || '?'} (${d.reason || '?'}) software-card ${yn(i.softwareCard)} timer-query ${yn(i.timerQuery)} force-sw ${yn(options.force)} warm ${options.warmMs ?? '?'} meas ${options.measureMs ?? '?'}ms`,
-    'ms/frame median/p95; gpu: T=GPU timer query, R=1px readPixels sync; x=cpu/gpu; gw/gh/gas/bub/geo/tq=breakdown medians',
+    'ms/frame median/p95; gpu: T=GPU timer query, R=1px readPixels sync; x=cpu/gpu; gw/gh/gm/gas/bub/geo/tq=breakdown medians, rb=card readbacks a frame',
   ];
 }
 /**

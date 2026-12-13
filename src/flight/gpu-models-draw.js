@@ -1,0 +1,263 @@
+// The models on the graphics card, drawn: the WebGL2 side of gpu-models.js's scene. One program (gpu-models-glsl.js), a
+// vertex buffer and a poly-record texture for each mesh (made the first time it's wanted and kept, by mesh id and version),
+// one atlas for every texture, and per frame only the instances (a texture a few kilobytes big) and the posed parts of the
+// moving ones (a stream). All the models go in ONE pass over one box of the GPU frame (src/render/gpu/frame.js: the
+// picture's color and depth as the card holds them): the box of the raster up (only if the processor drew on it since), the
+// pass, the box back, once. Anything wrong on the way (the card lost, an error) and the raster is as it was, the models
+// handed back to the processor to draw the same frame (render-post.js sceneOnCard).
+//
+// Made on the card context.js keeps (made only once the GPU is chosen), afresh each time the card comes back after a loss;
+// built and tried while you're on the GRAPHICS screen choosing it (onWarm), not in the middle of a flight.
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { SOFTWARE_GPU } from '../render/gpu/choose.js';
+import { GpuFrame } from '../render/gpu/frame.js';
+import { MODELS_VS, MODELS_FS } from './gpu-models-glsl.js';
+import { ModelStore, COST, bakeDynamic, ROW, VERT, planScene, MODE, packInstance, instAt } from './gpu-models.js';
+
+/** The shaders' samplers and the units they're bound to. */
+export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4 };
+const RECT_W = 4096; // (two texels an atlas entry)
+
+function shader(gl, type, src) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, src);
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the models' shader: ${gl.getShaderInfoLog(s)}`);
+  return s;
+}
+
+export class GpuModels {
+  /** On a card (context.js gpuDevice's): its program, its atlas, its frame. Throws where they can't be made. */
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    this.dev = dev; this.gen = dev.generation;
+    this.cost = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '') ? COST.software : COST.card;
+    /** Texels read by the whole texel (the look); true: bilinear, for textures with more texels than the pixels they cover. */
+    this.filtered = false;
+    const p = (this.prog = gl.createProgram());
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, MODELS_VS));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, MODELS_FS));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
+    gl.useProgram(p);
+    for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uFilter'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    this.store = new ModelStore();
+    this.frame = new GpuFrame(gl);
+    this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
+    this.inst = null; this.instRows = 0;
+    this.dyn = null;
+    this.atlas = null; this.atlasSent = 0; this.rects = null;
+    /** What the last frame did: meshes uploaded, instances, polygons, posed polygons. */
+    this.last = { uploads: 0, instances: 0, dyn: 0 };
+    this.uploads = { meshes: 0, atlas: 0 };
+  }
+  nearest(target) {
+    const gl = this.gl;
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(target, k, v);
+  }
+  /** A float table texture (RGBA32F, ROW wide, rows high) with data in it. */
+  table(data, rows) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, rows);
+    this.nearest(gl.TEXTURE_2D);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA, gl.FLOAT, data);
+    return t;
+  }
+  /** A vertex array over a vertex buffer: point, texel, polygon, instance. */
+  vertexArray(verts, usage) {
+    const gl = this.gl, vao = gl.createVertexArray(), vbo = gl.createBuffer(), S = VERT * 4;
+    gl.bindVertexArray(vao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, verts, usage);
+    gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, S, 0);
+    gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1, 2, gl.FLOAT, false, S, 12);
+    gl.enableVertexAttribArray(2); gl.vertexAttribPointer(2, 1, gl.FLOAT, false, S, 20);
+    gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3, 1, gl.FLOAT, false, S, 24);
+    gl.bindVertexArray(null);
+    return { vao, vbo };
+  }
+  /** A mesh's buffers on the card: made the first time it's drawn, again if its version moved on. */
+  meshOf(entry) {
+    let g = this.meshes.get(entry.id);
+    if (g && g.version === entry.version) return g;
+    const gl = this.gl;
+    if (g) this.dropMesh(g);
+    const rows = Math.ceil(entry.table.length / (ROW * 4));
+    const va = this.vertexArray(entry.verts, gl.STATIC_DRAW);
+    g = { version: entry.version, ...va, tex: this.table(entry.table, rows), n: entry.nVerts };
+    this.meshes.set(entry.id, g);
+    this.uploads.meshes++; this.last.uploads++;
+    return g;
+  }
+  dropMesh(g) { const gl = this.gl; gl.deleteVertexArray(g.vao); gl.deleteBuffer(g.vbo); gl.deleteTexture(g.tex); }
+  /** The atlas's new textures up, and its rectangle table. */
+  sendAtlas() {
+    const gl = this.gl, A = this.store.atlas;
+    if (!this.atlas) {
+      this.atlas = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, A.size, A.size);
+      this.nearest(gl.TEXTURE_2D);
+      this.rects = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.rects);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, RECT_W, 1);
+      this.nearest(gl.TEXTURE_2D);
+    }
+    if (!A.pending.length) return;
+    gl.bindTexture(gl.TEXTURE_2D, this.atlas);
+    for (const e of A.pending) {
+      const d = e.tex.data;
+      gl.texSubImage2D(gl.TEXTURE_2D, 0, e.x, e.y, e.w, e.h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(d.buffer, d.byteOffset, d.byteLength));
+    }
+    this.uploads.atlas += A.pending.length;
+    A.pending.length = 0;
+    if (A.entries.length * 2 > RECT_W) throw new Error('the models\' atlas has more textures than the table holds');
+    gl.bindTexture(gl.TEXTURE_2D, this.rects);
+    const r = A.rects();
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, A.entries.length * 2, 1, gl.RGBA, gl.FLOAT, r);
+  }
+  /** The instance table up (grown as needed). */
+  sendInstances(plan) {
+    const gl = this.gl, rows = Math.ceil(plan.inst.length / (ROW * 4));
+    if (!this.inst || rows > this.instRows) {
+      if (this.inst) gl.deleteTexture(this.inst);
+      this.instRows = Math.max(rows, 8);
+      this.inst = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.inst);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, ROW, this.instRows);
+      this.nearest(gl.TEXTURE_2D);
+    }
+    gl.bindTexture(gl.TEXTURE_2D, this.inst);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, ROW, rows, gl.RGBA, gl.FLOAT, plan.inst);
+  }
+  /**
+   * A scene (gpu-models.js planScene's) drawn into the raster R: true once it's in; false, with R untouched, where the
+   * card is lost or anything failed (counted: three in a row and the GPU is off until a reload, context.js), for the
+   * processor to draw it instead.
+   */
+  drawScene(R, plan, o) {
+    if (this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
+    try {
+      if (!this.draw(R, plan)) return false;
+      gpuOk();
+      return true;
+    } catch (e) {
+      this.frame.where = 'cpu';
+      gpuFailed(e);
+      return false;
+    }
+  }
+  /** drawScene's work: throws on an error, false where the card was lost on the way. */
+  draw(R, plan) {
+    const gl = this.gl, F = this.frame, S = this.store, u = this.u;
+    this.last = { uploads: 0, instances: plan.n, dyn: plan.dyn.length };
+    F.size(R.w, R.h);
+    // what's been drawn since is the processor's (nothing chains into this pass yet: the worlds' and the hole's read back each its own): its box goes up, colors and depths, before the pass
+    F.where = 'cpu';
+    F.upload(R, plan.box);
+    // meshes, textures and instances
+    const gm = plan.draws.map((d) => this.meshOf(d.entry));
+    if (S.evicted) { for (const id of S.evicted) { const g = this.meshes.get(id); if (g) { this.dropMesh(g); this.meshes.delete(id); } } S.evicted = null; }
+    this.sendAtlas();
+    this.sendInstances(plan);
+    let dyn = null;
+    if (plan.dyn.length) {
+      dyn = bakeDynamic(plan.dyn, S.env);
+      this.sendAtlas(); // (a posed polygon may bring a texture of its own)
+      const rows = Math.ceil(dyn.table.length / (ROW * 4));
+      if (this.dyn) { this.dropMesh(this.dyn); this.dyn = null; }
+      const va = this.vertexArray(dyn.verts, gl.STREAM_DRAW);
+      this.dyn = { ...va, tex: this.table(dyn.table, rows), n: dyn.nVerts };
+    }
+    F.begin(plan.box);
+    gl.useProgram(this.prog);
+    gl.uniform4f(u.uView, R.w, R.h, R.focal, 0);
+    gl.uniform4f(u.uPhA, plan.phases.ph[0], plan.phases.ph[1], plan.phases.ph[2], plan.phases.ph[3]);
+    gl.uniform4f(u.uPhB, plan.phases.ph[4], plan.phases.ph[5], plan.phases.ph[6], plan.phases.ph[7]);
+    gl.uniform4f(u.uMod, plan.phases.mod[0], plan.phases.mod[1], plan.phases.mod[2], plan.phases.mod[3]);
+    gl.uniform1f(u.uT, plan.phases.t);
+    gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
+    const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
+    bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    gl.uniform1i(u.uDyn, 0);
+    plan.draws.forEach((d, i) => {
+      const g = gm[i];
+      bind(SAMPLERS.uPoly, g.tex);
+      gl.bindVertexArray(g.vao);
+      gl.uniform1i(u.uBase, d.first);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, g.n, d.count);
+    });
+    if (this.dyn) {
+      bind(SAMPLERS.uPoly, this.dyn.tex);
+      gl.bindVertexArray(this.dyn.vao);
+      gl.uniform1i(u.uDyn, 1); gl.uniform1i(u.uBase, 0);
+      gl.drawArrays(gl.TRIANGLES, 0, this.dyn.n);
+    }
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    F.commit();
+    if (gl.isContextLost()) return false;
+    const ok = F.download(R, plan.box);
+    if (!ok) return false;
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the models`);
+    return true;
+  }
+  /**
+   * The shader built and tried (the first draw is when a browser really builds it): one lit triangle drawn into a
+   * small picture and what comes back checked. Throws where it won't build or gives back the wrong pixel.
+   */
+  warm() {
+    const w = 8, R = { w, h: w, focal: w, buf: new ArrayBuffer(w * w * 4), depth: new Float32Array(w * w) };
+    const poly = { pts: [[-1, -1, 2], [1, -1, 2], [0, 1, 2]], n: null, c: [200, 40, 20], kind: 'lamp' };
+    const E = this.store.mesh('warm', [poly]);
+    const I = { mode: MODE.model, q: [0, 0, 0], rows: [[1, 0, 0], [0, 1, 0], [0, 0, 1]], L: [0, 0, 1], U: [0, 0, 1], sun: 1, top: 0, amb: 0.14, env: 1, sc: 1, thrust: 0, charge: 0, dm: 2, fineAt: 4000, gear: 1, dark: 0, pad: -1, lights: 1, excl: 0, inside: 0, front: 0, tint: [0, 0, 0] };
+    const plan = planFromInstances(this.store, E, I, R);
+    if (!this.draw(R, plan)) throw new Error('the card was lost while its shader was tried');
+    const k = (w / 2) * w + w / 2, c = [...new Uint8Array(R.buf).slice(k * 4, k * 4 + 4)];
+    if (c.join() !== '200,40,20,255' || Math.abs(R.depth[k] - 0.5) > 1e-6) throw new Error(`the models' shader gave back ${c} / ${R.depth[k]}, not 200,40,20,255 / 0.5`);
+    this.frame.where = 'cpu';
+  }
+}
+
+/** A plan of one mesh and one instance (the warm-up's). */
+function planFromInstances(store, entry, I, R) {
+  const view = { W: R.w, H: R.h, FOCAL: R.focal };
+  const inst = new Float32Array(ROW * 4);
+  return { view, t: 0, draws: [{ entry, first: 0, count: 1 }], inst: packOne(I, inst), n: 1, dyn: [], box: [0, 0, R.w - 1, R.h - 1], polys: 1, px: R.w * R.h, cpu: [], on: [], phases: { ph: [0, 0, 0, 0, 0, 0, 0, 0], mod: [0, 0, 0, 0], t: 0 } };
+}
+function packOne(I, out) { packInstance(I, out, instAt(0)); return out; }
+
+let current = null, stand = undefined, brokeGen = -1;
+/**
+ * The models' drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card
+ * made (RENDERER on SOFTWARE), it's lost, or its shader would not build here (the processor draws the models, and the
+ * worlds and the holes stay on the card). Never makes a card itself.
+ */
+export function gpuModels() {
+  if (stand !== undefined) return stand;
+  if (!gpuMade()) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new GpuModels(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The models\' shader would not build here: the processor draws the models.', e); return null; }
+  }
+  return current;
+}
+/** For the tests: a stand-in for the drawer (its cost and drawScene(R, plan, o)), null for none, undefined for the real one again. */
+export function setGpuModelsForTest(s) { stand = s; }
+/** Whether the models' shader failed to build on a card's generation (the models only are lost). */
+export const modelsBroken = (generation) => brokeGen === generation;
+
+/**
+ * Built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the worlds': a shader that won't
+ * build here, or a card that gives back the wrong pixel, is only the models lost (the processor draws them), never the GPU.
+ */
+export function warmModels(dev) {
+  try { const g = new GpuModels(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The models\' shader would not build here: the processor draws the models.', e); }
+}
+onWarm(warmModels);
+export { planScene };

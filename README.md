@@ -433,7 +433,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   discs and coronas, the solid worlds without rings, their air's rim and the halo round them, the specks of the worlds
   among them), the same pixels as SOFTWARE's, near enough (a level or two off in a few pixels in ten thousand, a rare one more where a float rounds the other way); the
   rest is still the processor's: the giants and the ringed worlds, the ground under you, a giant's air you're down in,
-  the sky, the ships and the stations (and a black hole's pass only if its own shader builds, below). It's only ever picked by hand (no preset sets it, nothing switches it on by
+  the sky (the ships, the stations and the ring's rocks are the card's too, below; and a black hole's pass only if its own shader builds, see *Black holes*). It's only ever picked by hand (no preset sets it, nothing switches it on by
   itself) and takes effect at once. Where it can't run (no WebGL2, the card lost, three failures running, its shader
   not building here, a card whose floats or limits are too small) the processor draws the frame instead, the row
   reads GPU (OFF) and its note says why; on a software card (SwiftShader, llvmpipe) the note says that too. The card
@@ -460,6 +460,54 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   and selector arrows, in short WebGL2 passes laid between the map's 2D drawing in the picture's real order, on a second canvas
   of the map's own; up to 12,000 stars instead of 3,000): see the geometry on the card in the map section. The processor
   draws the same frame where the card can't, and always on a software card. `node tools/galmap-gpu-geometry.mjs` compares the two.
+  **The flight's models** are on the card too (stage 4a: ships, stations, asteroids and wrecks, ring rocks and the rover:
+  `src/flight/gpu-models.js`, its shader `gpu-models-glsl.js`, its WebGL2 calls `gpu-models-draw.js`). The processor lights
+  each polygon of a mesh in JavaScript and rasterizes it flat or by the texel; the card is handed the same meshes (the
+  survey ship's triangles, the station drums and what each kind builds round them, the built hulls of `src/ships/` with
+  their moving parts, the rover, the bases, the Latchwing, the rocks' icosahedra), baked once and uploaded once by mesh id
+  and version (a vertex buffer and a table of poly records each; one atlas for every texture, read nearest by the texel as
+  the processor reads it, with `GpuModels.filtered` for bilinear once textures carry more texels than the pixels they cover),
+  and each frame only the instances: the eye in each model's own frame, the star's direction there, the light (sun,
+  ambient, the giant's air), the thrust and gear, the pad cleared, a built hull's posed groups (a stream of the few
+  polygons whose group stands off its rest), the rover's roll and steer (its wheels are posed in the shader). The vertex
+  shader lights each polygon exactly as `render.js` `model()`, `station()` and `rocks()` do (the same numbers: `LIGHT` in
+  `gpu-models.js` is imported by both, and the shader's text is made from it), the lamps' blinks from phases worked out in
+  float64; the fragment shader tests each pixel against the picture drawn so far and writes the raster's own 1/z.
+  **One pass a frame**: every station, ship and rock goes in a single draw over one box of the picture, instanced by mesh
+  (the rocks one draw a shape), into the GPU frame (below), and what the processor draws after (the ships' shadows, the burns,
+  the lights, the cockpit, the haze, the HUD) reads the box back once. What the card can't draw stays the processor's, drawn
+  after it: the creatures, the specks, a point of light too far to be a shape, a station past 90 km, and every model in a
+  frame with a black hole's lens bending some of them. The scene is only sent where it's worth the trip (a station, a hangar, a
+  fleet: a handful of small ships stay the processor's; on a software card, almost always); a card that is lost or fails
+  gives the processor's frame, and a shader that won't build here loses only the models. **Trips a frame**: before, the models cost
+  none (they were all the processor's: only the worlds' run and a black hole's pass read back, one each); now the models add
+  one upload of the box (colors and depths, `readPixels` twice for one trip back): 1 for a frame of ships and stations, 2 when a
+  world is on the card too. Instances are a 16 KB table a frame; the meshes (about a megabyte for the stations and a fleet) go up
+  once. `node tools/gpu-parity.mjs models` draws six cases both ways at render scales 1, 2 and 3 (a station approach with
+  traffic, the hangar with its pads, the menu's dogfight, a ring-rock field, a dogfight with tracers, the rover on Mars) and
+  compares them pixel by pixel in headless Chromium on SwiftShader: 99.4 to 99.99% of the pixels exactly the same, 99.8% or
+  more within 8 levels, except the hangar (88% the same, 97% within 8): the processor's raster tests a pixel against a triangle's edges in barycentric units
+  (`Raster.tri`, EPS), so a very long polygon cut by the near plane (the hangar's 900 m girders) is drawn some tens of pixels too
+  wide, where the card draws it exactly; with that tolerance tightened to 1e-9 the hangar matches at 98.8%. Pictures:
+  `docs/gpu-models/` (`--model-shots DIR`, at device scale 1 with the picture at render scale 1, and at 3 with it at 3).
+  Not yet on the card (stage 4b): the ships' shadows on the ground, the cockpit, the creatures and their fade, the spotlights
+  and the haze over them, and the specks.
+  **GPU frame** (`src/render/gpu/frame.js`): the picture's color and depth as the card holds them, one object every card pass
+  can draw into instead of each reading its own box back. Taken from the raster's size, never 320 by 180; two slots, each a
+  color texture and the depth's four bytes as RGBA8 (the raster's 1/z, so the card needs no float targets), and one hardware
+  depth buffer for passes that sort their own triangles. A pass reads the newest slot and draws into the other, then commits;
+  `upload` sends the raster's box up only if the processor drew since, `download` brings it back (counted: uploads, readbacks,
+  passes). The models' pass is on it; the worlds' and the black hole's keep their own targets for now (moving them is a read
+  of `frame.read()` where they read their base textures, a `frame.write()` framebuffer where they draw, and their base depth
+  decoded from bytes instead of a float texture; the readbacks only go once the processor's work between them, the orbits, the
+  lens, the haze and the HUD, is on the card too: stage 5).
+  **GPU roadmap**: 1. giants (running); 2. rings; 3. seas, clouds and air from orbit; 4. models (this: 4a, the ships, stations,
+  rocks and the rover in one pass; 4b: shadows, the cockpit, the creatures, the specks and the interiors' meshes);
+  5. post effects and a GPU-resident final frame, removing all readbacks; 6. close range (giant air, ground, sea);
+  7. interiors. **The intent is a game that offers higher output resolutions, up to 1080p, once the whole frame is on the card,
+  so everything here is resolution-independent**: the picture's width, height and focal length come from the renderer (render
+  scales 1x, 1.5x, 2x today) and go to the shaders as uniforms, no pass knows 320 by 180, textures are sampled by the texel
+  by default (the retro look) with a switch for filtered sampling, and no pass relies on a trick that only works at that size.
 - **Not in a browser** (the screen's last row says so): DLSS, XeSS and FSR 2 and later need the graphics card
   maker's own libraries and a GPU pipeline feeding them motion vectors; there's no hardware ray tracing in a browser
   (WebGL2 and WebGPU have none); real-time global illumination is far more than the processor can draw in a frame; and
@@ -2984,6 +3032,7 @@ src/ui/switcher.js    the auto-hiding camera menu (sectioned; T telemetry, F ful
 src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, location, traveler, ship)
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
+src/render/gpu/frame.js  the GPU frame: the picture's color and depth as the card holds them, two slots a pass reads from and draws into, uploads and readbacks counted
 src/ui/sound.js       click-to-enable hint, mute toggle, keeping the mute and the volume levels
 src/render/ui.js      the UI's own layer: its size (the options' slider), its units, where panels sit
 src/aliens/           the other peoples: species, individuals from a seed, dialects, bodies made of parts, their flat pictures
@@ -3049,6 +3098,9 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       the companion star being eaten and its stream
   gpu-hole.js         a black hole on the graphics card: what its pass is handed (the plan, the block: flares, hot spot, jets' curves, the companion star)
   gpu-hole-glsl.js    its shader (the ray march, the lens, the jets), gpu-hole-draw.js its WebGL2 calls and tables
+  gpu-models.js       the flight's models on the graphics card: meshes baked once (poly records, vertices), the texture atlas, each model's, station's and
+                      rock's instance, the scene planned in one pass (what goes to the card, what stays), the lighting constants shared with render.js
+  gpu-models-glsl.js  its shader (each polygon lit as model(), station() and rocks() light it; the raster's projection and depth), gpu-models-draw.js its WebGL2 calls
   menurender.js       the menu's renderer: the flight's, with the black holes' painted disk, the backlit ring of scene 15, the pulsar's
                       beams, the storm's cloud and bolts, the nebula's layered haze, a station in shade
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels

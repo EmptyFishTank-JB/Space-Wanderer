@@ -12,6 +12,7 @@
 //   node tools/gpu-parity.mjs hole            the black holes only (any shot named hole...: holeFeedingFace, holeSgrA, ...)
 //   node tools/gpu-parity.mjs --hole-scales 1,2 --hole-modes port,pixel,flight    the holes' scales and comparisons
 //   node tools/gpu-parity.mjs --hole-shots DIR    the holes' pictures for docs/blackholes (gpu-feeding-face_1x.png, _3x, ...)
+//   node tools/gpu-parity.mjs models          the models on the card against the processor (ships, stations, rocks, the rover): tools/gpu-parity-models.mjs
 //   node tools/gpu-parity.mjs --turning DIR       the view turning near a feeding hole: cpu-turning-before, cpu-turning, gpu-turning
 //
 // The black holes (the card's pass, gpu-hole.js) are compared in the same page: the processor as ideal as it goes (every cell a
@@ -36,9 +37,12 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
-const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning']);
+const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--model-shots']);
 const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
+// (the models' parity, tools/gpu-parity-models.mjs: `models`, or the names of its shots; `models` alone leaves the worlds and the holes out)
+const modelsShotsDir = opt('--model-shots', null), modelsAsked = want.includes('models'), MODEL_SHOTS = ['stationapproach', 'hangar', 'menucombat', 'rockfield', 'dogfight', 'rover'];
+const modelsRun = !want.length || modelsAsked || want.some((w) => MODEL_SHOTS.some((n) => n.includes(w.toLowerCase())));
 
 let chromium;
 try {
@@ -108,7 +112,7 @@ try {
   const p = await page('/dev/gpu-parity.html');
   await ready(p);
   const names = await p.evaluate(() => window.parity.SHOTS);
-  const only = want.length ? names.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
+  const only = modelsAsked ? [] : want.length ? names.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
   const out = await p.evaluate((o) => window.parity.run(o), { scales, reps, only });
   console.log(`card: ${out.renderer || '-'} (${out.decision.path}${out.decision.softwareGpu ? ', a software one' : ''})`);
   if (out.decision.path !== 'gpu') { console.log(`no GPU here: ${out.decision.reason}`); failed = true; }
@@ -141,7 +145,7 @@ try {
 
   // ── the black holes ──
   const holeNames = await p.evaluate(() => window.parityHoles.SHOTS);
-  const holeOnly = want.length ? holeNames.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
+  const holeOnly = modelsAsked ? [] : want.length ? holeNames.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()))) : null;
   if (!want.length || holeOnly.length) {
     const H = await p.evaluate((o) => window.parityHoles.holes(o), { scales: holeScales, modes: holeModes, reps: Math.min(reps, 3), only: holeOnly });
     console.log(`\nblack holes on the card: ${H.hole ? 'built' : 'NOT BUILT (the processor draws them)'}`);
@@ -190,6 +194,11 @@ try {
       }
       console.log(`turning pictures in ${turningDir}`);
     }
+  }
+  // ── the models ──
+  if (modelsRun) {
+    const { runModels } = await import('./gpu-parity-models.mjs');
+    failed = (await runModels({ browser, base, page, ready, want, scales, reps, shotsDir: modelsShotsDir, diffs: args.includes('--model-diffs') })) || failed;
   }
   // ── the ways back to the processor ──
   const lost = await p.evaluate(() => window.parity.fallback.lost());
