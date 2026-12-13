@@ -1120,7 +1120,7 @@ export class SpaceRenderer {
     const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo } = S;
     // (a world's water from afar, worked out once a block of two by two of the picture's cells, as the sea's own pass does
     // past its near sea: the first wet pixel of a block works it out, the rest of the block take it)
-    const seaO = [0, 0, 0], BS = Math.max(1, Math.round(2 * SCALE)), nB = Math.ceil(W / BS);
+    const seaO = [0, 0, 0], BS = this.seaRef ? 1 : Math.max(1, Math.round(2 * SCALE)), nB = Math.ceil(W / BS); // (seaRef: every pixel its own, for the card's parity checks, as giantRef)
     const seaC = seaS ? (this.seaBlkC && this.seaBlkC.length >= nB * 3 ? this.seaBlkC : (this.seaBlkC = new Float64Array(nB * 3))) : null;
     const seaAt = seaS ? (this.seaBlkAt && this.seaBlkAt.length >= nB ? this.seaBlkAt : (this.seaBlkAt = new Int32Array(nB))) : null;
     if (seaAt) seaAt.fill(-1);

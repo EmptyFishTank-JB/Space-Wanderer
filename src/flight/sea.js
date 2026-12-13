@@ -90,7 +90,7 @@ export function shoaling(omega, depth, g) {
  * near the equator, the trades blowing from the southeast toward it, the calms of the horse latitudes, the westerlies,
  * the polar easterlies; then each world's own strength (its look's seaK: Damian's run a quarter stronger).
  */
-const BELTS = [[0, -3, 0], [8, -5, 1.5], [18, -6, 3.5], [26, -5, 4.5], [32, -1, 2], [38, 6, -0.5], [48, 10, -1.5], [58, 9, -1], [66, -2, 1], [75, -6, 2], [90, -3, 0]];
+export const BELTS = [[0, -3, 0], [8, -5, 1.5], [18, -6, 3.5], [26, -5, 4.5], [32, -1, 2], [38, 6, -0.5], [48, 10, -1.5], [58, 9, -1], [66, -2, 1], [75, -6, 2], [90, -3, 0]];
 function beltAt(latDeg) {
   const a = Math.min(90, Math.abs(latDeg));
   let i = 1;

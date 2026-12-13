@@ -18,6 +18,9 @@ export const CASES = [
   { id: 'menu-17', kind: 'menu', scene: 17, short: 'menu 17 SgrA*', name: 'Menu scene 17: Sagittarius A* as observed' },
   { id: 'menu-18', kind: 'menu', scene: 18, short: 'menu 18 feeding', name: 'Menu scene 18: the feeding black hole' },
   { id: 'menu-02', kind: 'menu', scene: 2, short: 'menu 02 Earth', name: 'Menu scene 2: Tsiolkovsky Station and Earth' },
+  // (GPU stage 3a: worlds with seas and clouds, gpu-ocean.js)
+  { id: 'water-orbit', kind: 'flight', short: 'water from orbit', name: 'Flight: Earth from orbit, its seas, glint, clouds and air (a water world on the card: gpu-ocean.js)' },
+  { id: 'storm-afar', kind: 'flight', short: 'storm from afar', name: 'Flight: Damian 1020\'s Blackwater storm from afar, over its trade-wind cumulus (a water world, a storm standing up from its sea)' },
 ];
 export const caseById = (id) => CASES.find((c) => c.id === id) || null;
 /** The run's rows, case by case, each at each scale: [{ key: 'rocky-third@1x', id, scale }]. ids / scales: what to keep (default all). */

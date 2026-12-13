@@ -70,8 +70,8 @@ test('the compact report: the machine header, one line a row with cpu and gpu me
   assert.ok(text.includes('ERR xxx'), 'the error is in its row');
 });
 test('the compact report holds its size when the lines would not fit: breakdowns go, then the user agent is cut', () => {
-  // (GPU stage 4a added four cases to the suite: the first 24 rows are the ones this was written for, 300-character errors and all in 4,000 characters)
-  const rows = fullRows().slice(0, 24).map((r) => ({ ...r, error: 'y'.repeat(300) })), report = buildReport({ info: { ...INFO, userAgent: 'U'.repeat(2000), renderer: 'R'.repeat(900) }, options: {}, rows });
+  // (a long error on every third row: with the stage 4a and 3a cases both in the suite, an error on every row would not fit the 4,000 even at its tightest)
+  const rows = fullRows().map((r, i) => ({ ...r, error: i % 3 ? null : 'y'.repeat(300) })), report = buildReport({ info: { ...INFO, userAgent: 'U'.repeat(2000), renderer: 'R'.repeat(900) }, options: {}, rows });
   const text = compactReport(report);
   assert.ok(text.length <= 4000, `${text.length}`);
   assert.equal(text.split('\n').filter((l) => / \dx \| /.test(l)).length, rows.length);
