@@ -51,6 +51,7 @@ import { inClouds } from '../src/flight/render.js';
 import { gpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
 import { gpuGiant, setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { COST_GIANT } from '../src/flight/gpu-giant.js';
+import { gpuRings, setGpuRingsForTest } from '../src/flight/gpu-rings-draw.js';
 import { weatherOf } from '../src/flight/atmosphere.js';
 import { holeGas } from '../src/flight/accretion.js';
 import { stageOf } from '../src/flight/menustages.js';
@@ -598,6 +599,142 @@ async function giantLost() {
   return { onCardBefore: !!(before && before.ok), d0: d0.path, lostFrame, lostCall, untouched, restored: d3.path, onCardAfter: !!(ggp.stats.gpuGiantRun && ggp.stats.gpuGiantRun.ok) };
 }
 window.parityGiants = { giants, giantPicture, giantLost, SHOTS: GIANT_SHOTS.map((x) => x.name), MODES: Object.keys(GIANT_MODES) };
+
+// ───────── the rings: the card's ring pass against the processor's ─────────
+/**
+ * k radii from a ringed world's middle, phase degrees round from the sunward side (measured in its ring plane), el degrees above that
+ * plane (the side the light is on when el > 0: flip says which way), looking at it (a little off the middle, nudge).
+ */
+function ringCam(sc, id, k, phase, el, nudge = 0.1) {
+  const b = sc.byId[id], ax = b.basis[2], Ld = v3.norm(v3.mul(b.c, -1)), s = Math.sign(v3.dot(Ld, ax)) || 1;
+  const Lp = v3.norm(v3.sub(Ld, v3.mul(ax, v3.dot(Ld, ax)))), side = v3.cross(ax, Lp), ph = phase * D2R, e = el * D2R * s;
+  const dir = v3.norm(v3.add(v3.mul(v3.add(v3.mul(Lp, Math.cos(ph)), v3.mul(side, Math.sin(ph))), Math.cos(e)), v3.mul(ax, Math.sin(e))));
+  const p = v3.add(b.c, v3.mul(dir, b.R * k)), fr = ortho(v3.mul(dir, -1), ax);
+  return { p, ...ortho(v3.norm(v3.add(fr.f, v3.mul(fr.r, -nudge))), ax) };
+}
+/** The ringed worlds' shots: the camera is given relative to the ring plane and the light, the lit side being the one the star is over. */
+const RING_SHOTS = [
+  { name: 'saturnLit', why: 'Saturn from the lit side: 3 radii out, 30 degrees round from the sunward side, 22 degrees over the ring plane on the light\'s side', id: 'saturn', cam: ringCam(scene, 'saturn', 3.0, 30, 22) },
+  { name: 'saturnUnlit', why: 'Saturn from the unlit side: the same, 22 degrees under the plane (the light on the other side of it)', id: 'saturn', cam: ringCam(scene, 'saturn', 3.0, 30, -22) },
+  { name: 'saturnEdge', why: 'Saturn edge-on: 0.4 degrees over the ring plane, the rings a line across the ball', id: 'saturn', cam: ringCam(scene, 'saturn', 3.5, 60, 0.4) },
+  { name: 'saturnBehind', why: 'Saturn with the star behind it: 170 degrees round, 12 degrees over the plane, the rings in the world\'s shadow and the light through them (the processor has no forward scatter: neither does the card)', id: 'saturn', cam: ringCam(scene, 'saturn', 3.2, 170, 12) },
+  { name: 'saturnShadow', why: 'the world\'s shadow across the rings: 100 degrees round, 38 degrees over the plane', id: 'saturn', cam: ringCam(scene, 'saturn', 2.6, 100, 38) },
+  { name: 'saturnClose', why: 'Saturn close to the ring plane: 1.5 radii out, 6 degrees over it, the bands and the Cassini Division with a pixel finer than their grain', id: 'saturn', cam: ringCam(scene, 'saturn', 1.5, 20, 6) },
+  { name: 'jupiterRing', why: 'Jupiter\'s faint ring (the halo, the main ring and the gossamer rings: dust, little opacity), 3 radii out, 10 degrees over the plane', id: 'jupiter', cam: ringCam(scene, 'jupiter', 3.0, 40, 10) },
+  { name: 'uranusRings', why: 'Uranus\'s eleven narrow rings, 3.5 radii out, 20 degrees over the plane (a pixel spans many of them from afar)', id: 'uranus', cam: ringCam(scene, 'uranus', 3.5, 40, 20) },
+  { name: 'haumeaRing', why: 'a rocky ringed world (Haumea, 780 km: its detail, its ring a thin band): 7 radii out, 25 degrees over the plane, in the worlds\' own run', id: 'haumea', cam: ringCam(scene, 'haumea', 7, 40, 25), rocky: true },
+  { name: 'haumeaShadow', why: 'Haumea\'s shadow across its ring: 100 degrees round, 40 degrees over the plane', id: 'haumea', cam: ringCam(scene, 'haumea', 6, 100, 40), rocky: true },
+  { name: 'lunaRinged', why: 'a run of several: the Moon with a generated ring put on, in front of the star (its disc and corona, then the ringed Moon: the rings over the run\'s pixels, the star\'s glow behind them)', id: 'luna', rings: { luna: true }, cam: behind('luna', 'star', 12), rocky: true },
+  { name: 'generatedRing', why: 'a generated ring (the noise bands every generated ring has: no bands to tabulate), the gas giant p9 of mw1:0.0.0.14 with its rings put on', id: 'p9', scene: genScene.scene, sky: genScene.sky, rings: { p9: true }, cam: ringCam(genScene.scene, 'p9', 3.0, 40, 25) },
+];
+const rcp = new Probe(), rgp = new Probe(), rgb = new Probe(), rno = new Probe(), rfl = new Probe();
+/** What drew a ring frame: 'cpu' (the processor, a giant's face at every pixel), 'fly' (the processor as flown), 'gpu' (ball and rings on the card), 'gball' (the ball on the card, the rings the processor's: stage 1), 'no' (the processor, no rings). */
+function ringFrame(r, shot, s, mode, key) {
+  const sc = shot.scene || scene, gpu = mode === 'gpu' || mode === 'gball', GG = gpu ? gpuGiant() : null, G = gpu && shot.rocky ? gpuWorlds() : null;
+  const cost = [GG && GG.cost, G && G.cost], savedR = {};
+  setGpuWorldsForTest(gpu && shot.rocky ? undefined : null);
+  setGpuRingsForTest(mode === 'gball' ? null : undefined);
+  for (const [id, v] of Object.entries(shot.rings || {})) { savedR[id] = sc.byId[id].rings; sc.byId[id].rings = v; }
+  if (mode === 'no') for (const id of [shot.id]) { savedR[id] = savedR[id] ?? sc.byId[id].rings; sc.byId[id].rings = false; }
+  if (GG) GG.cost = COST_GIANT.always;
+  if (G) G.cost = COST.always;
+  r.giantRef = mode === 'cpu' || mode === 'no';
+  try {
+    const c = canvasAt(s, key), t0 = performance.now();
+    r.render(c.getContext('2d'), { scene: sc, sky: shot.sky || sky, cam: shot.cam, t: shot.t ?? 12.5, orbits: false, post: { ...POST, gpu } }, s);
+    return performance.now() - t0;
+  } finally {
+    for (const [id, v] of Object.entries(savedR)) sc.byId[id].rings = v;
+    if (GG) GG.cost = cost[0];
+    if (G) G.cost = cost[1];
+    r.giantRef = false;
+    setGpuWorldsForTest(undefined); setGpuRingsForTest(undefined);
+  }
+}
+const ringSettle = (r, shot, s, mode, key, n = 2) => { for (let i = 0; i < n; i++) ringFrame(r, shot, s, mode, key); };
+/** compareHole's numbers over the pixels of `mask` (a Uint8Array over the picture) alone: the share within 2, 8 and 24 levels, the mean error, how many pixels. */
+function maskCompare(A, G, mask) {
+  let n = 0, le2 = 0, le8 = 0, le24 = 0, eq = 0, sum = 0;
+  for (let k = 0; k < mask.length; k++) {
+    if (!mask[k]) continue;
+    const o = k * 4, d = Math.max(Math.abs(A.bytes[o] - G.bytes[o]), Math.abs(A.bytes[o + 1] - G.bytes[o + 1]), Math.abs(A.bytes[o + 2] - G.bytes[o + 2]));
+    n++; if (d === 0) eq++; if (d <= 2) le2++; if (d <= 8) le8++; if (d <= 24) le24++; sum += d / 255;
+  }
+  const pct = (v) => (n ? (100 * v) / n : 100);
+  return { n, eq: pct(eq), le2: pct(le2), le8: pct(le8), le24: pct(le24), mae: n ? (100 * sum) / n : 0 };
+}
+/** The pixels the rings change on the processor: where its picture with them and without differ (a channel, or what's covered). */
+function ringMask(A, N) {
+  const m = new Uint8Array(A.w * A.h);
+  for (let k = 0; k < m.length; k++) { const o = k * 4; if (A.bytes[o] !== N.bytes[o] || A.bytes[o + 1] !== N.bytes[o + 1] || A.bytes[o + 2] !== N.bytes[o + 2] || !Object.is(A.depth[k], N.depth[k])) m[k] = 1; }
+  return m;
+}
+/** One ring shot at one scale: the card's frame (its box, whether it went through, the trips read back), the processor's, the ball-only card with the processor's rings, and the numbers. */
+async function ringAt(shot, s, reps) {
+  ringSettle(rgp, shot, s, 'gpu', 'rgp'); ringSettle(rcp, shot, s, 'cpu', 'rcp'); ringSettle(rgb, shot, s, 'gball', 'rgb'); ringSettle(rno, shot, s, 'no', 'rno');
+  const G = snap(rgp), run = shot.rocky ? rgp.stats.gpuRun : rgp.stats.gpuGiantRun, trips = rgp.stats.gpuReadbacks, ringPasses = rgp.stats.gpuRingPasses;
+  const ok = !!(run && run.ok), box = run ? run.box : null, A = snap(rcp), B = snap(rgb), N = snap(rno), mask = ringMask(A, N);
+  const cmp = {};
+  if (box) {
+    cmp.cpu = compareHole(A, G, box); cmp.cpuRings = maskCompare(A, G, mask);
+    cmp.ball = compareHole(B, G, box); cmp.ballRings = maskCompare(B, G, mask);
+    // (the processor's ring pixels the card has no ring on, and the other way: coverage and depth)
+    let cov = 0; for (let k = 0; k < mask.length; k++) if (mask[k] && !((A.depth[k] > 0) === (G.depth[k] > 0))) cov++;
+    cmp.ringCovXor = cov;
+  }
+  const t = { cpu: [], gpu: [], pass: [], ball: [] };
+  for (let i = 0; i < reps; i++) {
+    t.cpu.push(ringFrame(rcp, shot, s, 'cpu', 'rcp')); t.gpu.push(ringFrame(rgp, shot, s, 'gpu', 'rgp')); t.ball.push(ringFrame(rgb, shot, s, 'gball', 'rgb'));
+    const p = shot.rocky ? rgp.stats.gpuWorlds : rgp.stats.gpuGiant; if (p != null) t.pass.push(p);
+    await tick();
+  }
+  return { shot: shot.name, why: shot.why, s, w: A.w, h: A.h, ok, box, trips, ringPasses, ringPx: cmp.cpuRings ? cmp.cpuRings.n : 0, cmp, ms: { cpu: median(t.cpu), gpu: median(t.gpu), pass: median(t.pass), ball: median(t.ball) } };
+}
+/** Every ring shot at the scales asked for. */
+async function ringShots({ scales = [1], reps = 2, only = null } = {}) {
+  const decision = gpuDecide('gpu', location.search), results = [];
+  if (decision.path !== 'gpu') return { decision, results };
+  for (const shot of RING_SHOTS) {
+    if (only && !only.includes(shot.name)) continue;
+    for (const s of scales) { say(`${shot.name} ${s}x`); results.push(await ringAt(shot, s, reps)); }
+  }
+  say('done');
+  return { decision, renderer: gpuDevice() && gpuDevice().probe.renderer, rings: !!gpuRings(), results };
+}
+/** A ring shot drawn alone on a canvas on the page (mode 'cpu' or 'gpu'), scaled up k times: its id. */
+function ringPicture(name, s, mode, k = 1) {
+  const shot = RING_SHOTS.find((x) => x.name === name), r = mode === 'gpu' ? rgp : rcp, key = mode === 'gpu' ? 'rgp' : 'rcp';
+  ringSettle(r, shot, s, mode, key);
+  const c = canvasAt(s, key), b = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
+  drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel');
+  b.id = `ring-${name}-${mode}-${k}`; b.style.width = `${b.width / s}px`; b.style.height = `${b.height / s}px`;
+  $('shots').append(b);
+  return b.id;
+}
+/** The determinism check: a shot drawn on the card twice (the second after another shot was drawn between): the same bytes? */
+function ringTwice(name, s = 1) {
+  const shot = RING_SHOTS.find((x) => x.name === name), other = RING_SHOTS.find((x) => x.name !== name && x.rocky === shot.rocky);
+  ringSettle(rgp, shot, s, 'gpu', 'rgp'); const a = snap(rgp);
+  ringSettle(rgp, other, s, 'gpu', 'rgp'); ringSettle(rgp, shot, s, 'gpu', 'rgp'); const b = snap(rgp);
+  let diff = 0; for (let k = 0; k < a.bytes.length; k++) if (a.bytes[k] !== b.bytes[k]) diff++;
+  for (let k = 0; k < a.depth.length; k++) if (!Object.is(a.depth[k], b.depth[k])) diff++;
+  return { same: diff === 0, diff };
+}
+/** The card lost mid-frame with rings on it: the next frame the processor's (the same as the processor's own), the raster untouched, then the rings on the card again once it's back. */
+async function ringsLost() {
+  const shot = RING_SHOTS.find((x) => x.name === 'saturnLit');
+  ringSettle(rfl, shot, 1, 'fly', 'rfl'); ringSettle(rgp, shot, 1, 'gpu', 'rgp');
+  const before = { ok: !!(rgp.stats.gpuGiantRun && rgp.stats.gpuGiantRun.ok), ringPasses: rgp.stats.gpuRingPasses }, dev = gpuDevice(), ext = dev.gl.getExtension('WEBGL_lose_context');
+  ext.loseContext();
+  ringFrame(rgp, shot, 1, 'gpu', 'rgp');
+  const A = snap(rfl), G = snap(rgp), lostFrame = { ringPasses: rgp.stats.gpuRingPasses, readbacks: rgp.stats.gpuReadbacks, same: A.bytes.every((v, k) => v === G.bytes[k]) };
+  await new Promise((ok) => setTimeout(ok, 100));
+  ext.restoreContext();
+  await new Promise((ok) => setTimeout(ok, 300));
+  ringSettle(rgp, shot, 1, 'gpu', 'rgp', 2);
+  return { before, lostFrame, after: { ok: !!(rgp.stats.gpuGiantRun && rgp.stats.gpuGiantRun.ok), ringPasses: rgp.stats.gpuRingPasses } };
+}
+window.parityRings = { rings: ringShots, ringPicture, ringTwice, ringsLost, SHOTS: RING_SHOTS.map((x) => x.name) };
 
 // ───────── the ways back to the processor ─────────
 /**

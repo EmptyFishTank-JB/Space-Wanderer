@@ -8,7 +8,7 @@ open with what's wrong).
 ## Next up
 
 - **GPU roadmap (decided 2026-12-13, from the user's RTX 3060 Ti benchmark):** one stage at a time, each with a CPU fallback, a
-  parity check and a benchmark case: (1) gas giant faces; (2) rings and ringed worlds; (3) seas, clouds and air from orbit;
+  parity check and a benchmark case: (1) gas giant faces (done); (2) rings and ringed worlds (done: `gpu-rings*.js`, ball and rings one read-back; untested on a real card); (3) seas, clouds and air from orbit;
   (4) ships, stations, rocks and the rover (4a/4b); (5) post effects and a GPU-resident final frame, no readbacks; (6) close
   range (a giant's air, the ground, the sea); (7) interiors. The galaxy map's GPU path is being rebuilt (it was 3-5x slower
   than the CPU: one readback per pass).
@@ -342,8 +342,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       graphics cards (tried only on SwiftShader, the processor standing in for one): GRAPHICS → RENDERER: GPU, by
       hand only, SOFTWARE the default; the stars, the solid worlds without rings, their air and the specks among them
       drawn by WebGL2, the same pixels, where it's quicker than the processor; no WebGL2, a lost card or a failure and
-      the processor draws the frame. Next, stage 2: the giants and the rings, then proving it on real cards and an
-      AUTO.)*
+      the processor draws the frame. Stages 1 (the giants) and 2 (rings and ringed worlds) are done too; next the seas and
+      clouds from orbit, then proving it all on real cards and an AUTO.)*
 
 ### Terrain and the rover (the terrain/SRV spec, adapted to the 3D planets the game already has)
 - [x] Ridged spines and stamped craters in the height function, the craters the texture draws; a shared slope;

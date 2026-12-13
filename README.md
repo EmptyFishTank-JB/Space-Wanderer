@@ -21,7 +21,7 @@ of this README describes both.
 Elite Dangerous-scale spaceflight, the pixel-art observation window, its
 procedural soundscape, and the traveler's episodic memory, written logs and
 living details. Open with `?debug` for a developer-only inspector, or
-`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/audio.html` (the audio test page) to hear every music track and every sound in the game, each on its own, with where it is used; a **Delivered scores** group lists by itself every piece in `proposals/scores/<id>/` (a `score.js` class, a `score.json` and a `README.md`), with a play/stop and a slider for each input its `score.json` declares: after a piece is added run `node tools/scores-index.mjs` (it writes `dev/scores.json`, which the page reads; a test fails while that file is out of date). Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/benchmark.html` (Developer, **Benchmark**) to time the processor and the graphics card on your own machine: a fixed suite of the game's own scenes (a ringless rocky world a third of the view across, a feeding black hole with its companion close and at a medium distance, Sagittarius A* as observed, a gas giant (its ball on the card too) and a ringed world as a processor-only baseline, the galaxy map's dense Sol view, Thal 9258 and a route with lanes, and menu scenes 17, 18 and 2), each at render scale 1x and 2x, on the processor and then on the card (about 1 s of warm-up and 3 s of frames; the median, 95th percentile and worst ms of the whole draw, with the card's own passes, the black holes' gas and the map's bubbles and geometry broken out). It first records the browser, the WebGL2 renderer and vendor (where the browser allows it), MAX_TEXTURE_SIZE, float color buffers, pixel ratio, screen, cores, the game's version and what `gpuDecide` chooses. The card's frames are made to wait for the card (the worlds' and holes' passes read their pictures back; after each frame a 1-pixel `readPixels` waits for the rest, labeled R in the report), and where `EXT_disjoint_timer_query_webgl2` exists the GPU-side time is also kept (labeled T). A software card (SwiftShader, llvmpipe) is skipped unless **force GPU even on software** is ticked. **Run all**, **Run one** and **Stop** drive it; a case that fails logs its error in the report and the run goes on. **Copy results** puts a text block under about 4,000 characters on the clipboard (the machine header, then a line a case: cpu and gpu median/p95, the speedup and the timing method), **Download JSON** saves everything. The cases are `dev/benchmark-cases.js`, the scenes `dev/benchmark-scenes.js` and the numbers and report `dev/benchmark-report.js` (`tests/benchmark.test.mjs`); `?auto=1&warm=300&measure=600&cases=sgra&scales=1&force=1` runs it unattended (for headless checks: results in `window.benchmark`). Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
+`dev/gallery.html` to see every camera feed rendered from staged scenarios. Open `dev/audio.html` (the audio test page) to hear every music track and every sound in the game, each on its own, with where it is used; a **Delivered scores** group lists by itself every piece in `proposals/scores/<id>/` (a `score.js` class, a `score.json` and a `README.md`), with a play/stop and a slider for each input its `score.json` declares: after a piece is added run `node tools/scores-index.mjs` (it writes `dev/scores.json`, which the page reads; a test fails while that file is out of date). Open `dev/fauna-calls.html` to hear Mavis 1102's creatures (the Vesper Ray's call, the Knockbell's knock, the Keelhook's grip and scrape). Open `dev/ocean-preview/` to fly freely over Codex's Damian coast (its sea shader and wave trains from `proposals/damian-helm/`, run on their own): its sites, the star's height and heading, the resolution and the clock. Open `dev/benchmark.html` (Developer, **Benchmark**) to time the processor and the graphics card on your own machine: a fixed suite of the game's own scenes (a ringless rocky world a third of the view across, a feeding black hole with its companion close and at a medium distance, Sagittarius A* as observed, a gas giant and a ringed world (their balls and rings on the card too), the galaxy map's dense Sol view, Thal 9258 and a route with lanes, and menu scenes 17, 18 and 2), each at render scale 1x and 2x, on the processor and then on the card (about 1 s of warm-up and 3 s of frames; the median, 95th percentile and worst ms of the whole draw, with the card's own passes, the black holes' gas and the map's bubbles and geometry broken out). It first records the browser, the WebGL2 renderer and vendor (where the browser allows it), MAX_TEXTURE_SIZE, float color buffers, pixel ratio, screen, cores, the game's version and what `gpuDecide` chooses. The card's frames are made to wait for the card (the worlds' and holes' passes read their pictures back; after each frame a 1-pixel `readPixels` waits for the rest, labeled R in the report), and where `EXT_disjoint_timer_query_webgl2` exists the GPU-side time is also kept (labeled T). A software card (SwiftShader, llvmpipe) is skipped unless **force GPU even on software** is ticked. **Run all**, **Run one** and **Stop** drive it; a case that fails logs its error in the report and the run goes on. **Copy results** puts a text block under about 4,000 characters on the clipboard (the machine header, then a line a case: cpu and gpu median/p95, the speedup and the timing method), **Download JSON** saves everything. The cases are `dev/benchmark-cases.js`, the scenes `dev/benchmark-scenes.js` and the numbers and report `dev/benchmark-report.js` (`tests/benchmark.test.mjs`); `?auto=1&warm=300&measure=600&cases=sgra&scales=1&force=1` runs it unattended (for headless checks: results in `window.benchmark`). Open `dev/tester.html` to pick any room, activity, flight or surface scene and watch it run live: change speed, switch cameras, step time, select things and read the event stream.
 
 ---
 
@@ -430,13 +430,14 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   steadies a slow machine; the screen's own rate is measured and shown.
 - **Renderer**: SOFTWARE, as always and to start: all of it on the processor, a pixel at a time, with no WebGL at
   all (no graphics context is made unless GPU has been picked; one picked stays until a reload). GPU: the worlds drawn on the graphics card by WebGL2 (the stars'
-  discs and coronas, the solid worlds without rings, their air's rim and the halo round them, the specks of the worlds
+  discs and coronas, the solid worlds, their air's rim and the halo round them, the specks of the worlds
   among them), the same pixels as SOFTWARE's, near enough (a level or two off in a few pixels in ten thousand, a rare one more where a float rounds the other way); the
-  rest is still the processor's: the ringed worlds' rings, the ground under you, a giant's air you're down in,
+  rest is still the processor's: the ground under you, a giant's air you're down in,
   the sky, the ships and the stations (and a black hole's pass only if its own shader builds, below). **Gas giants** are
   on the card too, each a pass of its own between the worlds' runs (`gpu-giant*.js`, see *A giant's clouds flow*): the
-  face's whole field worked out at every pixel, where the processor works it out on a grid of four; a ringed giant's
-  ball goes to the card and its rings stay the processor's, laid over it. It's only ever picked by hand (no preset sets it, nothing switches it on by
+  face's whole field worked out at every pixel, where the processor works it out on a grid of four. **Rings** are on the
+  card too (`gpu-rings*.js`, see *Rings on the graphics card*): a ringed giant's pass and a ringed rocky world's run
+  each carry their rings as the last step of the same trip, ball and rings in one read-back. It's only ever picked by hand (no preset sets it, nothing switches it on by
   itself) and takes effect at once. Where it can't run (no WebGL2, the card lost, three failures running, its shader
   not building here, a card whose floats or limits are too small) the processor draws the frame instead, the row
   reads GPU (OFF) and its note says why; on a software card (SwiftShader, llvmpipe) the note says that too. The card
@@ -1028,13 +1029,41 @@ block, the label and the colors by streamline in two float textures, the paintin
 look parameters and the same deterministic clocks give the same face. It is weighed against the processor like the
 worlds' run (`worthSending`: `COST_GIANT`; a software card, where the pass is no quicker, stays the processor's), and
 where the card is lost or its shader won't build the processor draws the giant in the same frame. A ringed giant (Sol's
-Jupiter has a faint ring) has its ball on the card and its rings in a pass of their own on the processor over it, the same
-pixels the rings have always got; the worlds' own program still draws neither a giant nor a ring. What stays the
-processor's: the rings themselves, and the air you're down in. `node tools/gpu-parity.mjs giant` compares the card with
+Jupiter has a faint ring) takes its rings to the card in the same pass (*Rings on the graphics card*, below); where the
+card has no ring pass (its shader won't build here) the ball is the card's and the rings the processor's, laid over it as
+before. What stays the processor's: the air you're down in. `node tools/gpu-parity.mjs giant` compares the card with
 the processor (the face at every pixel as the card draws it, and as the game flies it) for Jupiter over its Red Spot,
 Jupiter far, Saturn without rings, a generated giant and the terminator, at 1x and 2x: on SwiftShader the card is within 2
 levels at 84-99% of the pixels against the every-pixel processor, within 8 at 97.4-99.98% and within 24 at 99.9%
 or more (pictures in `docs/gpu-giants/`). The benchmark's *gas giant close* case runs on the card too.
+
+**Rings on the graphics card** (RENDERER: GPU; `gpu-rings.js`, `gpu-rings-glsl.js`, `gpu-rings-draw.js`): the ring disc, the
+far and the medium view (the rocks you fly among up close are meshes, and stay as they are), is drawn on the card for every
+ringed world: Saturn, Jupiter's faint ring, Uranus's eleven narrow rings, the rocky ringed worlds (Haumea, Quaoar, Chariklo,
+a generated world's) and a generated ring. The shader is render.js `sphereFill`'s ring step for every pixel: the ray against
+the equator's plane, the opacity from celestial.js `ringProfile` (a real ring's bands and gaps summed over the radii a pixel
+spans there, so the Encke Gap is a dark line from afar and a lane near; the grain of ringlets as a pixel gets finer; a
+generated ring's noise bands) times 0.9, faded in over the first 6 to 96 km of distance, times `ringletK` (Mavis 1102's
+2,023 ringlets), the band's tint at 0.5 + 0.5 |cos| of the light on the plane or 0.12 inside the world's shadow (a cylinder
+of its radius along the light), laid over what's there by the opacity, the ring's depth kept where the opacity is over a half
+so the near half lies in front of the ball and the far half behind it, and nearer worlds, as in the worlds' pass. What the
+processor draws, and so the card: there is no shadow of the rings on the ball, no brighter face toward the light and no
+forward scatter, only `|cos|` and the shadow. The profile goes up as a one-row float texture (a band a texel, its tint
+a texel `MAX_B` on, a gap after those with the opacity of the band it cuts; 32 bands and 16 gaps at most, a ring with more
+stays the processor's) and everything else in a small uniform block of the world's radii and the view's axes, so nothing
+depends on the picture's size (it is drawn at 1920 x 1080 as at 320 x 180). It isn't a trip of its own: the ball's pass
+(a giant's, or the worlds' run, where a ringed world ends the run) draws the rings over what it just left in its textures
+and the box is read back once, so a ringed world is **one read-back** for ball and rings (`stats.gpuReadbacks` counts the
+trips a frame takes); the processor's ring-only pass over a giant is skipped when the card draws the rings. Written to draw
+into any frame the passes share (it reads a color and a depth texture and writes the same two). Where the ring shader won't
+build (or the card is lost, or a trip fails) the processor draws ball and rings in the same frame, exactly as SOFTWARE does.
+`node tools/gpu-parity.mjs ring` draws twelve shots both ways (`--ring-scales 1,2,6`, 6 being 1080p; `--ring-shots DIR` for
+the pictures in `docs/gpu-rings/`): Saturn from the lit side, the unlit side, edge-on, with the star behind it and with the
+world's shadow across the rings, close to the plane; Jupiter's faint ring; Uranus; Haumea and its shadow; the Moon with a
+ring put on in front of the star; a generated ring; on SwiftShader the card is within 24 levels at 99.9% or more of the
+ring's pixels against the processor, within 2 at 97 to 100%, and the rings' own pass alone (the card's ball with the
+processor's rings against the card's both) is within 2 levels at every pixel of every shot (to two decimals, 100.00%). The benchmark's *ringed
+world* case runs on the card too (no longer a processor-only baseline).
 
 You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
 and fly down. Its clouds become layers you fly among:

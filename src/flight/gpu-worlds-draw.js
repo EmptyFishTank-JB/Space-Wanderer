@@ -13,6 +13,7 @@ import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { WORLDS_VS, WORLDS_FS } from './gpu-worlds-glsl.js';
 import { packRun, packTextures, RUN_FLOATS, MAX_E, KIND, COST } from './gpu-worlds.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { gpuRings } from './gpu-rings-draw.js';
 
 /** The shader's samplers and the texture units they're bound to (the raster's colors and depths, the worlds' faces and extras). */
 export const SAMPLERS = { uBase: 0, uBaseZ: 1, uFace: 2, uAux: 3 };
@@ -149,9 +150,13 @@ export class GpuWorlds {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
+    // (a ringed world in the run: its rings over what the pass just left on the card, in this trip, the box read back once; gpu-rings-draw.js)
+    const RG = run.ring ? gpuRings() : null;
+    if (run.ring && !RG) throw new Error('the card\'s rings were wanted and are gone');
+    const out = RG ? RG.over({ w: T.w, h: T.h, c: T.outC, z: T.outZ }, run.ring, { W, H: R.h, FOCAL: R.focal, cam: o && o.cam }, run.box) : T.fb;
     // and back, into buffers of its own first (framebuffer row j is the raster's row j: nothing to flip)
     gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, out);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);

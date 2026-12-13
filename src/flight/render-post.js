@@ -14,6 +14,7 @@ import { gpuHole } from './gpu-hole-draw.js';
 import { planHole } from './gpu-hole.js';
 import { planGiant } from './gpu-giant.js';
 import { gpuGiant } from './gpu-giant-draw.js';
+import { gpuRings } from './gpu-rings-draw.js';
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
@@ -37,13 +38,17 @@ export class GraphicsRenderer extends SpaceRenderer {
    * it), weighed the same way. Where the card fails or is lost, the same stretch or giant is drawn here instead, in the
    * same frame. this.stats.gpuWorlds: the card's runs in ms (null with none sent); gpuRun: the last run planned, { n entries,
    * box, px, sent (worth the trip), ok (drawn there) }, or null for none; gpuGiant: the giant's pass in ms (null with none),
-   * gpuGiantRun: { box, px, sent, ok } for the last giant planned.
+   * gpuGiantRun: { box, px, sent, ok } for the last giant planned. A ringed world's rings are on the card too (gpu-rings.js: the
+   * last step of the trip its ball takes, a giant's pass or the worlds' run, one read-back for both) where the card has
+   * the pass for them (view.rings); the processor's ring-only pass over a giant is then skipped. this.stats.gpuReadbacks:
+   * the trips read back this frame (the worlds' runs and the giants' passes that went through); gpuRingPasses: those that carried rings.
    */
   worlds(o, air, list, near) {
     const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null;
     this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null;
+    this.stats.gpuReadbacks = 0; this.stats.gpuRingPasses = 0;
     if (!G && !GG) return super.worlds(o, air, list, near);
-    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam };
+    const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam, rings: !!gpuRings() };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
     const steps = list.map(({ b }) => ((near && near.body === b) || inClouds(b, o.cam) ? { b, cpu: true } : { b, S: this.sphereSetup(b, o, false, air) }));
     let pos = 0;
@@ -60,8 +65,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       else {
         const t0 = performance.now(), ok = GG.drawGiant(R, gr, o);
         if (ok) {
-          // (its rings over it, the pixels they have always had: the ball's depth is in the raster, a ring nearer than it laid over its color)
-          if (gr.S.ring) this.sphereFill({ ...gr.S, ringsOnly: true, halo: false }, o);
+          this.stats.gpuReadbacks++; if (gr.ring) this.stats.gpuRingPasses++;
+          // (its rings over it, the pixels they have always had: the ball's depth is in the raster, a ring nearer than it laid over its color;
+          // where the card drew them in the same trip, nothing to lay)
+          if (gr.S.ring && !gr.ring) this.sphereFill({ ...gr.S, ringsOnly: true, halo: false }, o);
           this.sphereAfter(gr.S, o);
         } else this.drawSteps(steps, gi, gi + 1, o, air, near);
         this.stats.gpuGiant = +(performance.now() - t0).toFixed(2);
@@ -86,6 +93,7 @@ export class GraphicsRenderer extends SpaceRenderer {
     // (the light shafts take the star's pixels nearer than that as standing in front of it, so it must be the very
     // depth the processor would leave, not padded); where something nearer in the run was drawn over that pixel, the
     // star's depth worked out here
+    if (ok) { this.stats.gpuReadbacks++; if (run.ring) this.stats.gpuRingPasses++; }
     if (ok) run.stars.forEach((S, i) => {
       const k = ks[i], z = k >= 0 ? R.depth[k] : 0, iz = starIz(S, view);
       this.starAt = this.starMark(S, k < 0 ? 0 : Math.abs(z / iz - 1) < 1e-3 ? z : Math.max(pre[i], Math.fround(iz)));
