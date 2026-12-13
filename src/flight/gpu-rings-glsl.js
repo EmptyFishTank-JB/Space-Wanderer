@@ -13,9 +13,12 @@
 // knowing nothing of what drew them.
 import { MAX_B, MAX_G, PROF_W, RING_VEC4, HEAD } from './gpu-rings.js';
 import { RING, G as GSCAT } from '../render/scatter.js';
+import { SHADOW_TAPS } from '../render/ringlight.js';
 
 /** A JS number as a GLSL float literal. */
 const fl = (x) => (Number.isInteger(x) ? x.toFixed(1) : String(x));
+/** The shadow's taps (ringlight.js SHADOW_TAPS) as a GLSL array of vec2: the pixel's offsets (px, py), or the star's disc's (sx, sy). */
+const tapArray = (name, ax, ay) => `const vec2 ${name}[${SHADOW_TAPS.length}] = vec2[${SHADOW_TAPS.length}](${SHADOW_TAPS.map((t) => `vec2(${fl(t[ax])}, ${fl(t[ay])})`).join(', ')});`;
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const RING_VS = `#version 300 es
@@ -42,6 +45,10 @@ const float OPP_K = ${fl(RING.OPP_K)}, OPP_W = ${fl(RING.OPP_W)};
 const float TRANS_K = ${fl(RING.TRANS_K)}, TRANS_FLOOR = ${fl(RING.TRANS_FLOOR)}, DUST_DIM = ${fl(RING.DUST_DIM)};
 const float GLOW_K = ${fl(RING.GLOW_K)}, DUST_GEN = ${fl(RING.DUST_GEN)};
 const float SHADOW_K = ${fl(RING.SHADOW_K)};
+const float TERM_LO = ${fl(RING.SHADOW_TERM_LO)}, TERM_HI = ${fl(RING.SHADOW_TERM_HI)}, SHADOW_MUV = ${fl(RING.SHADOW_MUV)}, SHADOW_LIT = ${fl(RING.SHADOW_LIT)};
+const int SOFT_N = ${SHADOW_TAPS.length};
+${tapArray('TAP_PX', 'px', 'py')}
+${tapArray('TAP_SUN', 'sx', 'sy')}
 const float G_RING_DUST = ${fl(GSCAT.RING_DUST)};
 
 layout(std140) uniform Ring { vec4 uR[RING_VEC4]; };
@@ -117,9 +124,8 @@ float ringletK(float x, float pp, float inner, float outer, float n) {
   return 1.0 - sharp * 0.85 * g;
 }
 
-// ringlight.js ringShadowOn: the share of the sun's light the rings stop at a point n (a unit vector) of the ball; pp the radii a pixel spans there
-float ringShadowOn(vec3 n, vec3 Ld, vec3 A, float pp, int nb, int ng, bool bands, float inner, float outer, float ringlets) {
-  if (dot(n, Ld) <= 0.0) return 0.0;
+// ringlight.js ringShadowRay: the share of the sun's light the rings stop at a point n (a unit vector) of the ball, the ray to the sun crossing the sheet (no cut at the night side: ringShadowOn's, below); pp the radii a pixel spans there
+float ringShadowRay(vec3 n, vec3 Ld, vec3 A, float pp, int nb, int ng, bool bands, float inner, float outer, float ringlets) {
   float aL = dot(A, Ld);
   if (aL == 0.0) return 0.0;
   float s = -dot(A, n) / aL;
@@ -131,6 +137,45 @@ float ringShadowOn(vec3 n, vec3 Ld, vec3 A, float pp, int nb, int ng, bool bands
   if (!(k > 0.0)) return 0.0;
   float df = bands ? ringTint(rr, nb, vec3(0.0)).a : dustOfK(k);
   return SHADOW_K * (1.0 - exp(-ringTau(k) * (1.0 - df) / max(mu, MU_MIN)));
+}
+// ringlight.js ringShadowOn: one ray, none on the night side
+float ringShadowOn(vec3 n, vec3 Ld, vec3 A, float pp, int nb, int ng, bool bands, float inner, float outer, float ringlets) {
+  if (dot(n, Ld) <= 0.0) return 0.0;
+  return ringShadowRay(n, Ld, A, pp, nb, ng, bands, inner, outer, ringlets);
+}
+float smth(float a, float b, float x) { float t = clamp01((x - a) / (b - a)); return t * t * (3.0 - 2.0 * t); }
+// ringlight.js ringShadowSoft: the ray taken SOFT_N times over the pixel's spot on the ball and the star's disc, each as much as the ball's own light there (eased in from the terminator), averaged. v the pixel's ray (unit); the view's right and up are (0, 1, 0) and (0, 0, 1)
+float ringShadowSoft(vec3 n, vec3 v, vec3 Ld, vec3 A, float pp, float sunTan, int nb, int ng, bool bands, float inner, float outer, float ringlets) {
+  float aL = dot(A, Ld);
+  if (aL == 0.0) return 0.0;
+  float mu0 = max(SHADOW_MUV, -dot(v, n)), reach = pp / mu0;
+  if (dot(n, Ld) < TERM_LO - reach) return 0.0;
+  float s0 = -dot(A, n) / aL, ia = 1.0 / abs(aL);
+  if (s0 < -reach * ia) return 0.0;
+  float sp = max(s0, 0.0), rr0 = length(n + Ld * sp);
+  float M = 1.5 * reach * (1.0 + ia) + 2.0 * sunTan * (sp + reach * ia + 1.0);
+  if (rr0 + M < inner || rr0 - M > outer) return 0.0;
+  vec3 e1 = abs(Ld.z) < 0.9 ? normalize(vec3(-Ld.y, Ld.x, 0.0)) : normalize(vec3(0.0, -Ld.z, Ld.y));
+  vec3 e2 = cross(Ld, e1);
+  float sum = 0.0;
+  for (int i = 0; i < SOFT_N; i++) {
+    vec3 dl = vec3(0.0, TAP_PX[i].x, TAP_PX[i].y) * pp;
+    vec3 m = normalize(n + dl + v * (dot(dl, n) / mu0));
+    vec3 L = normalize(Ld + sunTan * (e1 * TAP_SUN[i].x + e2 * TAP_SUN[i].y));
+    float w = smth(TERM_LO, TERM_HI, dot(m, L));
+    if (w <= 0.0) continue;
+    sum += w * ringShadowRay(m, L, A, pp * 0.5, nb, ng, bands, inner, outer, ringlets);
+  }
+  return sum / float(SOFT_N);
+}
+// ringlight.js planetShadow: the planet's shadow on the sheet at p, 1 inside the cylinder, its edge a smoothstep as wide as the star's disc seen from there and a pixel
+float planetShadow(vec3 p, vec3 Ld, float pp, float sunTan) {
+  float along = dot(p, Ld);
+  if (along >= 0.0) return 0.0;
+  float d = length(p - Ld * along), w = -sunTan * along + 0.5 * pp;
+  if (w < 1e-9) return d < 1.0 ? 1.0 : 0.0;
+  float c = clamp01((1.0 + w - d) / (2.0 * w));
+  return c * c * (3.0 - 2.0 * c);
 }
 
 void main() {
@@ -156,7 +201,7 @@ void main() {
       vec3 pb = eye.xyz + d * tB;
       float nl = length(pb);
       if (abs(nl - 1.0) < 0.003) {
-        float sh = ringShadowOn(pb / nl, lt.xyz, ax.xyz, tB / F, nb, ng, bands, ed.x, ed.y, kd.x);
+        float sh = ringShadowSoft(pb / nl, normalize(d), lt.xyz, ax.xyz, tB / F, uR[H_TINT].w, nb, ng, bands, ed.x, ed.y, kd.x);
         if (sh > 0.0) col = floor(col * (1.0 - sh));
       }
     }
@@ -169,21 +214,24 @@ void main() {
       if (rr > ed.x && rr < ed.y) {
         float pp = tr / (F * max(0.1, abs(dA)));
         float ra = ringProfile(rr, pp, nb, ng, bands, ed.x, ed.y) * 0.9 * clamp01((trKm - 6.0) / 90.0) * ringletK(rr, pp, ed.x, ed.y, kd.x);
-        float along = dot(p, lt.xyz);
-        bool shadow = along < 0.0 && length(p - lt.xyz * along) < 1.0;
-        float lit = shadow ? 0.12 : lt.w, gl = 0.0;
+        // (the world's shadow, its edge soft: planetShadow)
+        float sc = planetShadow(p, lt.xyz, pp, uR[H_TINT].w);
+        float lit = lt.w, gl = 0.0;
         vec4 bt = bands ? ringTint(rr, nb, uR[H_TINT].rgb) : vec4(uR[H_TINT].rgb, 0.0);
-        if (!shadow && ra > 0.0) {
-          // the light on the sheet (scatter.js ringLight)
+        if (ra > 0.0) {
+          // the light on the sheet (scatter.js ringLight), the floor alone where the planet's shadow lies (scatter.js ringShadeLit)
           float kE = ra / 0.9, cT = dot(lt.xyz, d) / length(d), aL = kd.z;
           float df = bands ? bt.a : dustOfK(kE), tau = ringTau(kE) * (1.0 - df), thru = exp(-tau / max(abs(aL), MU_MIN));
-          if (ax.w * aL >= 0.0) {
+          bool same = ax.w * aL >= 0.0;
+          if (same) {
             float q = acos(clamp(-cT, -1.0, 1.0)) / OPP_W;
             lit = lt.w * (1.0 + OPP_K * (1.0 - df) * exp(-q * q));
           } else {
             lit = (1.0 - df) * (TRANS_FLOOR + TRANS_K * tau * thru) + df * DUST_DIM * lt.w;
           }
           gl = df * kE * GLOW_K * max(0.0, hgRel(G_RING_DUST, cT) - 1.0) * thru;
+          float floorLit = same ? SHADOW_LIT : (1.0 - df) * TRANS_FLOOR + df * DUST_DIM * SHADOW_LIT;
+          lit += (floorLit - lit) * sc; gl *= 1.0 - sc;
         }
         vec3 rc = bt.rgb;
         col = clamp(floor(col + (rc * lit - col) * ra + rc * gl), 0.0, 255.0);

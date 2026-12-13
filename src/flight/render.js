@@ -12,8 +12,8 @@
 // behind its host.
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
 import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
-import { ringLight, bandDust, dustOfK, fwdBoost, hgRel, G as GSCAT, HAZE, dustOf, aureoleK, airBack, airTint, silverAt, hazeK } from '../render/scatter.js';
-import { ringShadowOn } from '../render/ringlight.js';
+import { ringLight, ringShadeLit, bandDust, dustOfK, fwdBoost, hgRel, G as GSCAT, HAZE, dustOf, aureoleK, airBack, airTint, silverAt, hazeK } from '../render/scatter.js';
+import { ringShadowSoft, planetShadow } from '../render/ringlight.js';
 import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
@@ -1109,17 +1109,19 @@ export class SpaceRenderer {
     const c2 = hgt * (2 * rad + hgt), oo = dist * dist;
     const detail = !star && solid(b);
     const seedD = b.seed % 977;
+    // (the star's angular radius over this world: the edge of the rings' shadow is as soft as the star's disc is wide, ringlight.js)
+    const sunTan = ring && scene.star && !star ? scene.star.R / Math.max(1, Math.hypot(b.c[0] - scene.star.c[0], b.c[1] - scene.star.c[1], b.c[2] - scene.star.c[2])) : 0;
     const ringA = ring ? ax : null, ocA = ring ? ox * ax[0] + oy * ax[1] + oz * ax[2] : 0;
     const fA = ring ? f[0] * ax[0] + f[1] * ax[1] + f[2] * ax[2] : 0, rA = ring ? r[0] * ax[0] + r[1] * ax[1] + r[2] * ax[2] : 0, uA = ring ? u[0] * ax[0] + u[1] * ax[1] + u[2] * ax[2] : 0;
     // a world with seas: its water lit as the sea's own pass lights it (sea-draw.js seaFar), its clouds a sheet over it
     const sea = !star && !flow && !!b.seas && !!tex, L0 = sea ? lookOfAny(b.b) : null;
     const seaS = sea ? { LdT: [v3.dot(Ld, T0), v3.dot(Ld, T1), v3.dot(Ld, T2)], X: seaFarCtx(b, tex, cloudOff, CC, seaKOf(b), skyColor(b), atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0), mask: seaMaskOf(b) } : null;
     if (seaS) { seaS.clouds = !!(seaS.X.K.C || seaS.X.K.cu || seaS.X.K.storm); seaS.beta = atmo ? hazeBeta(atmo) : 0; }
-    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b), fs: atmo && solid(b) ? dustOf(b.b) : 0, rimB: rimC ? airTint(rimC) : null };
+    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, sunTan, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b), fs: atmo && solid(b) ? dustOf(b.b) : 0, rimB: rimC ? airTint(rimC) : null };
   }
   /** A disc's pixels (sphereSetup's record): the ball, its rings and its air's glow, each behind anything nearer. */
   sphereFill(S, o) {
-    const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo, fs, rimB } = S;
+    const { b, ringsOnly, star, ox, oy, oz, rad, ring, sunTan, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo, fs, rimB } = S;
     // (a world's water from afar, worked out once a block of two by two of the picture's cells, as the sea's own pass does
     // past its near sea: the first wet pixel of a block works it out, the rest of the block take it)
     const seaO = [0, 0, 0], BS = this.seaRef ? 1 : Math.max(1, Math.round(2 * SCALE)), nB = Math.ceil(W / BS); // (seaRef: every pixel its own, for the card's parity checks, as giantRef)
@@ -1302,7 +1304,7 @@ export class SpaceRenderer {
               }
               // the rings' shadow on the ball, banded by their opacity along the sun's ray (ringlight.js; the card's ring pass has the same)
               if (ring) {
-                const sh = ringShadowOn(ring, nx, ny, nz, Ld, ringA, t / (FOCAL * rad));
+                const iva = 1 / Math.sqrt(a), sh = ringShadowSoft(ring, nx, ny, nz, d0 * iva, d1 * iva, d2 * iva, Ld, ringA, r, u, t / (FOCAL * rad), sunTan);
                 if (sh > 0) { cr *= 1 - sh; cg *= 1 - sh; cb *= 1 - sh; }
               }
               alpha = 1;
@@ -1316,7 +1318,7 @@ export class SpaceRenderer {
           const tB = 1 / (dep[k] * zK), d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
           const nx = (ox + d0 * tB) / rad, ny = (oy + d1 * tB) / rad, nz = (oz + d2 * tB) / rad, nl = Math.hypot(nx, ny, nz);
           if (Math.abs(nl - 1) < 0.003) {
-            const sh = ringShadowOn(ring, nx / nl, ny / nl, nz / nl, Ld, ringA, tB / (FOCAL * rad));
+            const iva = 1 / Math.sqrt(a), sh = ringShadowSoft(ring, nx / nl, ny / nl, nz / nl, d0 * iva, d1 * iva, d2 * iva, Ld, ringA, r, u, tB / (FOCAL * rad), sunTan);
             if (sh > 0) { const p = col[k]; col[k] = pack([(p & 255) * (1 - sh), ((p >>> 8) & 255) * (1 - sh), ((p >>> 16) & 255) * (1 - sh)]); }
           }
         }
@@ -1332,16 +1334,17 @@ export class SpaceRenderer {
               // among it, the sheet thins to a haze near you, so its rocks show instead (see rocks())
               const pp = tr / (FOCAL * rad * Math.max(0.1, Math.abs(dA))); // (how many radii a pixel spans there)
               const ra = ringProfile(ring, rr, pp) * 0.9 * clamp01((tr - 6) / 90) * ringletK(ring, rr, pp);
-              const along = px * Ld[0] + py * Ld[1] + pz * Ld[2];
-              const shadow = along < 0 && Math.hypot(px - Ld[0] * along, py - Ld[1] * along, pz - Ld[2] * along) < rad;
               const aL = Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2];
-              let lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(aL), gl = 0;
+              // (the world's shadow, its edge as soft as the star's disc seen from there and the pixel make it: ringlight.js planetShadow)
+              const sc = planetShadow(px / rad, py / rad, pz / rad, Ld, pp, sunTan);
+              let lit = 0.5 + 0.5 * Math.abs(aL), gl = 0;
               const bd = ring.bands ? ringBandAt(ring, rr) : null, rc = bd ? bd.tint : ring.tint;
-              if (!shadow && ra > 0) {
+              if (ra > 0) {
                 // the light on the sheet (scatter.js ringLight): a lit face and an unlit one, forward scatter toward the sun (gpu-rings-glsl.js has the same steps)
-                const kE = ra / 0.9, cT = (Ld[0] * d0 + Ld[1] * d1 + Ld[2] * d2) / Math.sqrt(a);
-                ringLight(kE, ring.bands ? bandDust(bd) : dustOfK(kE), lit, Math.abs(aL), ocA * aL >= 0, cT, RL);
-                lit = RL.shade; gl = RL.glow;
+                const kE = ra / 0.9, cT = (Ld[0] * d0 + Ld[1] * d1 + Ld[2] * d2) / Math.sqrt(a), df = ring.bands ? bandDust(bd) : dustOfK(kE), same = ocA * aL >= 0;
+                ringLight(kE, df, lit, Math.abs(aL), same, cT, RL);
+                // (in the shadow, the floor alone: ringShadeLit, never lighter than the sun's own light through the sheet)
+                lit = RL.shade + (ringShadeLit(df, same) - RL.shade) * sc; gl = RL.glow * (1 - sc);
               }
               if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
               cr += (rc[0] * lit - cr) * ra + rc[0] * gl; cg += (rc[1] * lit - cg) * ra + rc[1] * gl; cb += (rc[2] * lit - cb) * ra + rc[2] * gl;

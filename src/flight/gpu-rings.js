@@ -10,12 +10,14 @@
 // own, its gaps empty, averaged over the radii a pixel spans there, with a fine grain as you come near; any other: the noise
 // bands every generated ring has) times 0.9, faded in over the first 6 to 96 km of distance (the rocks stand for it close
 // up), times ringletK (Mavis 1102's ringlets). It is the band's tint (or the ring's) at 0.5 + 0.5 |cos| of the light on the
-// plane, or at 0.12 in the world's shadow (a cylinder of the world's radius along the light), laid over what's there by that
+// plane, or at 0.12 in the world's shadow (a cylinder of the world's radius along the light, its edge as soft as the star's disc seen from
+// there and a pixel make it: on the unlit face only the floor, ringlight.js planetShadow), laid over what's there by that
 // opacity; a pixel whose opacity is over a half takes the ring's depth. The light on the sheet is scatter.js ringLight's, step by
 // step: the lit face (with the ice's opposition surge) or the unlit one (only what comes through, tau exp(-tau / mu): dense
 // bands dark), each band's dust fraction (its tint texel's fourth number) forward-scattering the sun's light when the eye looks
 // toward it, added over the blend. The rings' shadow on the ball is found per pixel of the ball from the depth it left (render.js
-// sphereFill's ringsOnly step, ringlight.js ringShadowOn): the sun's ray from the ball's point to the sheet, its opacity there.
+// sphereFill's ringsOnly step, ringlight.js ringShadowSoft): the sun's ray from the ball's point to the sheet, its opacity there, over the pixel and the
+// star's disc (eight taps), eased out toward the night side with the ball's own light.
 //
 // The profile goes to the card as a one-row float texture: a band a texel (its radii in and out, its opacity), its tint a
 // texel the same distance on (and its dust fraction, in the tint's fourth number), a gap a texel after those (its radii, and the
@@ -77,7 +79,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * view's axes (forward, right, up: a pixel's ray is (1, dx, dy)), the light the same, the light's strength on the plane.
  *   [0] W, H, FOCAL, 0         [1] the box x0, y0, x1, y1      [2] the eye from the world's middle (radii), the radius (km)
  *   [3] the axis, the eye's height over the plane (radii)      [4] the light, 0.5 + 0.5 |light . axis|
- *   [5] inner, outer (radii), bands, gaps      [6] ringlets, 1 where it has bands, the light . the axis (signed: which side of the sheet the sun is on), 0      [7] the tint
+ *   [5] inner, outer (radii), bands, gaps      [6] ringlets, 1 where it has bands, the light . the axis (signed: which side of the sheet the sun is on), 0      [7] the tint, the star's angular radius (tan)
  * view: { W, H, FOCAL, cam: { f, r, u } }.
  */
 export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
@@ -91,6 +93,6 @@ export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
   put(HEAD.LIGHT, ...ax(S.Ld), 0.5 + 0.5 * Math.abs(dot(S.Ld, S.ringA)));
   put(HEAD.EDGES, G.inner, G.outer, G.bands ? G.bands.length : 0, G.bands ? (G.gaps || []).length : 0);
   put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0, dot(S.Ld, S.ringA));
-  put(HEAD.TINT, ...G.tint, 0);
+  put(HEAD.TINT, ...G.tint, S.sunTan || 0);
   return out;
 }
