@@ -667,6 +667,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       from them, sliding with parallax as you fly, veiling ships and stations at range), where today the flight sky
       leaves an enclosing nebula out entirely; and nebulae seen from outside get a cloudier, layered look in place
       of the one soft glow on the sky. On the card's frame first, with the processor's version kept.
+      Start with the Pleiades (the user's pick): the young blue cluster about 440 ly out, not in the game's data
+      yet, placed by hand with its bright stars and the faint blue reflection dust round them (the glow by Merope).
 
 ## Waiting on a decision
 
