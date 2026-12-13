@@ -7,6 +7,16 @@ open with what's wrong).
 
 ## Next up
 
+- **GPU roadmap (decided 2026-12-13, from the user's RTX 3060 Ti benchmark):** one stage at a time, each with a CPU fallback, a
+  parity check and a benchmark case: (1) gas giant faces; (2) rings and ringed worlds; (3) seas, clouds and air from orbit;
+  (4) ships, stations, rocks and the rover (4a/4b); (5) post effects and a GPU-resident final frame, no readbacks; (6) close
+  range (a giant's air, the ground, the sea); (7) interiors. The galaxy map's GPU path is being rebuilt (it was 3-5x slower
+  than the CPU: one readback per pass).
+- **A 1080p option, later (the user's intent, not scheduled):** after stage 5. Build every GPU stage resolution-independent now
+  (W and H from the renderer, nothing tied to 320x180, sampling ready for sharper textures, nearest by default for the retro
+  look). Retro 320x180 stays the default; 640x360 and 960x540 come first; 1080p needs sharper textures and decals, alien
+  sprites, more model detail, anti-aliasing, and the pixel-tuned effects (grain, dither, palette, 2-pixel rules) made scalable.
+
 - [x] **The old galaxy is removed; the Milky Way is the only one.** The earlier seeded, infinite procedural galaxy (its
       10 ly cells, its own density noise and settled cores, its sky, its map with the faction regions and density haze,
       the pause menu's OLD GALAXY CAREER / MILKY WAY CAREER switch, the seed's galaxy choice) is gone, and every
