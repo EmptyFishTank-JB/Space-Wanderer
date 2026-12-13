@@ -18,7 +18,8 @@
 //   (s, b) returning them; none if left out.
 // - air: how thick its air is drawn at the limb (0..1; else the atmosphere's own), rim: the air's color at the limb,
 //   sky: its color from inside it (else the rim's), skyK: how strongly its sky is drawn from inside the air (else its
-//   thickness: Mars's thin air still has a butterscotch sky), seaK: how high its seas run, weather: a giant's
+//   thickness: Mars's thin air still has a butterscotch sky), dust: how much dust or haze its air carries, which glows
+//   when you look toward the star through it (flight/air-scatter.js; else by its type), seaK: how high its seas run, weather: a giant's
 //   (atmosphere.js; its detailK how strongly the generic cloud mottling shows close up, flowK how fast its clouds drift).
 //
 // The Sun's worlds are painted from real positions (Earth's map, the Moon's maria, Mars's markings, the moons'
@@ -1040,10 +1041,10 @@ export const LOOKS = {
   damian: { palette: DAMIAN_PAL, face: damianFace, seed: 'body', clouds: 'face', cloudK: 235, seaK: 1.25, cumulus: 0.22 },
   // the Sun's worlds
   mercury: { palette: MERCURY_PAL, face: mercuryFace, craters: MERCURY_CRATERS },
-  venus: { palette: VENUS_PAL, face: venusFace, clouds: 'face', cloudK: 255, cloudC: [238, 220, 172], air: 1, rim: [250, 226, 170], sky: [196, 150, 84] },
+  venus: { palette: VENUS_PAL, face: venusFace, clouds: 'face', cloudK: 255, cloudC: [238, 220, 172], air: 1, dust: 1, rim: [250, 226, 170], sky: [196, 150, 84] },
   earth: { palette: EARTH_PAL, face: earthFace, clouds: 'face', cloudK: 230, sea: true, rim: [120, 170, 255], sky: [130, 178, 236] },
   moon: { palette: MOON_PAL, face: moonFace, craters: MOON_CRATERS },
-  mars: { palette: MARS_PAL, face: marsFace, craters: MARS_CRATERS, air: 0.3, skyK: 0.7, rim: [222, 172, 136], sky: [200, 150, 108] },
+  mars: { palette: MARS_PAL, face: marsFace, craters: MARS_CRATERS, air: 0.3, skyK: 0.7, dust: 2, rim: [222, 172, 136], sky: [200, 150, 108] },
   jupiter: { palette: JUPITER_PAL, face: jupiterFace, weather: JUPITER_WEATHER, rim: [200, 196, 190], field: { exposure: 0.75, rim: [150, 190, 255], stormPaint: 'bake', eyeK: 0.15 } },
   saturn: { palette: SATURN_PAL, face: saturnFace, weather: SATURN_WEATHER, rim: [222, 206, 166], field: { streakK: 0.6, billK: 0.6, rim: [170, 200, 255], stormPaint: 'bake', ovals: 2 } },
   uranus: { palette: URANUS_PAL, face: uranusFace, weather: URANUS_WEATHER, rim: [180, 230, 238], field: { streakK: 0.2, billK: 0.2, rim: [190, 235, 255], stormPaint: 'bake', ovals: 1 } },
@@ -1055,7 +1056,7 @@ export const LOOKS = {
   amalthea: { palette: AMALTHEA_PAL, face: amaltheaFace },
   mimas: { palette: MIMAS_PAL, face: mimasFace, craters: MIMAS_CRATERS },
   enceladus: { palette: ENCELADUS_PAL, face: enceladusFace },
-  titan: { palette: TITAN_PAL, face: titanFace, clouds: 'face', cloudK: 255, cloudC: [214, 150, 74], air: 0.9, rim: [222, 160, 96], sky: [176, 118, 56] },
+  titan: { palette: TITAN_PAL, face: titanFace, clouds: 'face', cloudK: 255, cloudC: [214, 150, 74], air: 0.9, dust: 1, rim: [222, 160, 96], sky: [176, 118, 56] },
   hyperion: { palette: HYPERION_PAL, face: hyperionFace },
   iapetus: { palette: IAPETUS_PAL, face: iapetusFace },
   miranda: { palette: MIRANDA_PAL, face: mirandaFace },

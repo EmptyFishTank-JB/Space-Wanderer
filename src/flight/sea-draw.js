@@ -40,6 +40,7 @@ import { stormWeight, coastFrame, hasCoast, damianDepthM, BLACKWATER } from './c
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { hash } from '../render/gfx.js';
+import { dustOf, aureoleK, silverAt } from './air-scatter.js';
 
 const TAU = Math.PI * 2;
 /** How high the clouds of a world with seas stand (m): one sheet, its bases and tops together. */
@@ -346,10 +347,11 @@ export const STORM_SHAPE = STORM;
 /**
  * The sky's light along a direction from a world's surface (the same sky drawn above the horizon there, render.js
  * drawSky): its color c, how strong k, el the direction's height (the sine of its elevation), s its cosine to the
- * sun. Into out.
+ * sun. Into out. dust: the world's air's (air-scatter.js dustOf), 0 for none.
  */
-export function skyLight(c, k, el, s, out) {
-  const h = 1 - (el > 0 ? el : 0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0 ? k * s4 * s4 * s4 * 0.8 : 0);
+export function skyLight(c, k, el, s, out, dust = 0) {
+  // (dust: the world's, air-scatter.js: the glow round the star the air's aerosols scatter forward, a lobe of its own over the cosine's twelfth power)
+  const h = 1 - (el > 0 ? el : 0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0 ? k * s4 * s4 * s4 * 0.8 : 0) + (dust > 0 ? k * aureoleK(dust, s) : 0);
   out[0] = 3 + c[0] * kk; out[1] = 4 + c[1] * kk; out[2] = 9 + c[2] * kk;
   return out;
 }
@@ -373,7 +375,7 @@ const glintK = (g) => { const f = (g / (1 + g)) * 1024, i = f | 0; return GK[i] 
  * with foam too small to see). Into out: [r, g, b]; returns the rough sea's reflectance there. SUN_SHARE: the share of
  * it a shadow on the water takes away.
  */
-export function seaLight(wr, wg, wb, bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, Lx, Ly, Lz, sig2, skyC, skyA, lit, whitecap, out) {
+export function seaLight(wr, wg, wb, bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, Lx, Ly, Lz, sig2, skyC, skyA, lit, whitecap, out, dust = 0) {
   let mu = -(vx * nx + vy * ny + vz * nz);
   if (mu < 0.001) mu = 0.001;
   const lam = Lx * ux + Ly * uy + Lz * uz, lamN = Lx * nx + Ly * ny + Lz * nz;
@@ -387,7 +389,7 @@ export function seaLight(wr, wg, wb, bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, Lx
   const rx = vx + 2 * mu * nx, ry = vy + 2 * mu * ny, rz = vz + 2 * mu * nz;
   let rel = rx * ux + ry * uy + rz * uz + RR[2];
   if (rel < 0) rel = 0; else if (rel > 1) rel = 1;
-  skyLight(skyC, skyK, rel, rx * Lx + ry * Ly + rz * Lz, SKY);
+  skyLight(skyC, skyK, rel, rx * Lx + ry * Ly + rz * Lz, SKY, dust);
   const Fs = RR[0], Fd = RR[1], F = Fs + Fd, kb = (1 - F) * E, kd = Fd * E * 0.5;
   let r = wr * (kb + kd) + SKY[0] * Fs, g = wg * (kb + kd) + SKY[1] * Fs, b = wb * (kb + kd) + SKY[2] * Fs;
   // (what a shadow takes: the sun's share of the light the floor sends back, and of the water's own body the part from
@@ -502,7 +504,7 @@ function depthAt(D, fu, fv) {
  * cloudsOf), off (their drift, texels), CC (their color), seaK, skyC, skyA }. Made by the caller once a frame.
  */
 export function seaFarCtx(body, tex, off, CC, seaK, skyC, skyA) {
-  return { body, D: depthMapOf(body, tex), K: cloudsOf(body, tex), off, CC, seaK, skyC, skyA };
+  return { body, D: depthMapOf(body, tex), K: cloudsOf(body, tex), off, CC, seaK, skyC, skyA, dust: dustOf(body.b || body) };
 }
 const SF = [0, 0, 0];
 /**
@@ -533,10 +535,11 @@ export function seaFar(X, tx, ty, tz, fu, fv, vx, vy, vz, Lx, Ly, Lz, footM, out
     }
   }
   const U = farWind(X.body, Math.asin(tz > 1 ? 1 : tz < -1 ? -1 : tz), cl0, X.seaK);
-  seaLight(SF[0], SF[1], SF[2], bed, tx, ty, tz, tx, ty, tz, vx, vy, vz, Lx, Ly, Lz, coxMunk(U), X.skyC, X.skyA, lit, whitecapCover(U), out);
+  seaLight(SF[0], SF[1], SF[2], bed, tx, ty, tz, tx, ty, tz, vx, vy, vz, Lx, Ly, Lz, coxMunk(U), X.skyC, X.skyA, lit, whitecapCover(U), out, X.dust);
   const a = cloudA >= 0 ? cloudA : cloudSheet(X, tx, ty, tz, fu, fv, vx, vy, vz, footM) * sheetK;
   if (a > 0) {
-    const sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0 ? 0 : sun >= 1 ? 1 : sun), CC = X.CC;
+    // (a cloud lit from behind has a silver lining: air-scatter.js silverAt, looking toward the sun)
+    const sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0 ? 0 : sun >= 1 ? 1 : sun) + silverAt(vx * Lx + vy * Ly + vz * Lz, lam), CC = X.CC;
     out[0] += (CC[0] * sh - out[0]) * a; out[1] += (CC[1] * sh - out[1]) * a; out[2] += (CC[2] * sh - out[2]) * a;
     SUN_SHARE *= 1 - a;
   }
@@ -1095,7 +1098,7 @@ export class SeaPass {
     const bed = depthM > 90 ? deepBody(SF2) : waterBody(depthM, cv, cs, sm(0.35 + pat * 2.2), SF2);
     SF2[0] *= mot; SF2[1] *= mot; SF2[2] *= mot;
     const shoreFoam = depthM < 2.6 ? this.wash(xp, yp, depthM, foot, h, mt) : 0;
-    const F0 = seaLight(SF2[0], SF2[1], SF2[2], bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, L[0], L[1], L[2], sig2, F.skyC, F.skyA, lit, (Upix === F.U ? F.wc : whitecapCover(Upix)) * (1 - (Wd[5] < 1 ? Wd[5] : 1)), out);
+    const F0 = seaLight(SF2[0], SF2[1], SF2[2], bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, L[0], L[1], L[2], sig2, F.skyC, F.skyA, lit, (Upix === F.U ? F.wc : whitecapCover(Upix)) * (1 - (Wd[5] < 1 ? Wd[5] : 1)), out, F.X.dust);
     // the sky's clouds in the water, mirrored
     if (mir > 0 && F0 > 0.03) {
       const CC = F.CC, shC = 0.03 + Math.max(0, Math.min(1, L[2] * 1.05 + 0.04)), ca = mir * F0 * 0.85;

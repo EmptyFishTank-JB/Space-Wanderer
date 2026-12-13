@@ -9,6 +9,8 @@
 // and blended by hand, as the processor reads them. The sea's functions are sea-draw.js's, each in its own steps: where a
 // table's lookup is nearest or bilinear it is here, the hash and the noise in uint arithmetic as gfx.js has them.
 
+import { FS_GLSL } from './air-scatter.js';
+
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const OCEAN_VS = `#version 300 es
 void main() {
@@ -61,6 +63,8 @@ const vec3 SAND = vec3(0.66, 0.62, 0.5);
 const vec3 ROCK = vec3(0.2, 0.26, 0.2);
 const vec3 KD = vec3(0.35, 0.07, 0.03);
 const vec2 COX = vec2(0.003, 5.12e-3);
+// (the air's forward scattering: air-scatter.js's numbers and lobe, the processor's own)
+${FS_GLSL}
 
 layout(std140) uniform Ocean { vec4 uO[OH_N]; };
 uniform sampler2D uBase;
@@ -75,6 +79,7 @@ layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 
 int FLAGS;
+float FSD;      // the air's dust (air-scatter.js dustOf), 0 where it has none
 float KM;       // the clouds' radius (km)
 float KSEED;    // their seed
 float OFF;      // their drift (texels)
@@ -244,8 +249,8 @@ vec3 roughRefl(float mu, float sigma) {
   float u = fa - float(a), v = fb - float(b);
   return (roughAt(a, b) * (1.0 - u) + roughAt(a + 1, b) * u) * (1.0 - v) + (roughAt(a, b + 1) * (1.0 - u) + roughAt(a + 1, b + 1) * u) * v;
 }
-vec3 skyLight(vec3 c, float k, float el, float s) {
-  float h = 1.0 - (el > 0.0 ? el : 0.0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0.0 ? k * s4 * s4 * s4 * 0.8 : 0.0);
+vec3 skyLight(vec3 c, float k, float el, float s, float dust) {
+  float h = 1.0 - (el > 0.0 ? el : 0.0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0.0 ? k * s4 * s4 * s4 * 0.8 : 0.0) + (dust > 0.0 ? k * FS_AUREOLE * dust * fsLobe(s) : 0.0);
   return vec3(3.0 + c.x * kk, 4.0 + c.y * kk, 9.0 + c.z * kk);
 }
 float expN(float x) { return x >= 16.0 ? 0.0 : x <= 0.0 ? 1.0 : exp(-float(int(x * 256.0)) / 256.0); }
@@ -305,7 +310,7 @@ vec3 seaLight(vec3 W, float bed, vec3 n, vec3 v, vec3 L, float sig2, vec3 skyC, 
   vec3 rv = v + 2.0 * mu * n;
   float rel = dot(rv, n) + RR.z;
   rel = rel < 0.0 ? 0.0 : rel > 1.0 ? 1.0 : rel;
-  vec3 SKY = skyLight(skyC, skyK, rel, dot(rv, L));
+  vec3 SKY = skyLight(skyC, skyK, rel, dot(rv, L), FSD);
   float Fs = RR.x, Fd = RR.y, F = Fs + Fd, kb = (1.0 - F) * E, kd = Fd * E * 0.5;
   vec3 c = W * (kb + kd) + SKY * Fs;
   if (lam > 0.0 && lamN > 0.0) {
@@ -349,7 +354,7 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
   vec3 sky = uO[13].xyz;
   vec3 c = seaLight(W, wb.w, t, v, L, COX.x + COX.y * U, sky, uO[13].w, lit, min(1.0, 3.84e-6 * pow(U, 3.41)));
   if (cloudA > 0.0) {
-    float sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0.0 ? 0.0 : sun >= 1.0 ? 1.0 : sun);
+    float sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0.0 ? 0.0 : sun >= 1.0 ? 1.0 : sun) + fsSilver(dot(v, L), lam);
     c += (uO[9].xyz * sh - c) * cloudA;
   }
   return c;
@@ -363,7 +368,7 @@ vec4 hazeOver(float beta, float mu, vec3 n, vec3 d, vec3 L, vec3 skyC, float sky
   float hl = length(hv);
   if (hl == 0.0) hl = 1.0;
   float sk0 = lam * 2.5 + 0.3;
-  return vec4(skyLight(skyC, skyA * cl01(sk0), 0.0, dot(hv, L) / hl), k);
+  return vec4(skyLight(skyC, skyA * cl01(sk0), 0.0, dot(hv, L) / hl, 0.0), k);
 }
 // how much of the map is open water round a point (sea.js wetFrac)
 float wetFrac(float fu, float fv) {
@@ -409,6 +414,7 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
     }
     if (ca > 0.0) c += (CC - c) * ca;
     c *= sh;
+    if (ca > 0.0) c += CC * (fsSilver(dot(w, uO[7].xyz), lam) * ca);
   }
   if (wf > 0.0) c += (seaFar(bp, fu, fv, w, uO[7].xyz, footM, ca) - c) * wf;
   if ((FLAGS & HAZE) != 0) {
@@ -427,6 +433,8 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
     float m = 1.0 - mu;
     float rim = m * m * m * uO[9].w * clamp(lam + 0.35, 0.0, 1.0);
     c += (uO[10].xyz - c) * rim;
+    float wb = fsBack(FSD, dot(w, uO[7].xyz), m * m * m, lam);
+    if (wb > 0.0) c += mix(uO[10].xyz, FS_TINT, FS_TINTK) * wb;
   }
   return c;
 }
@@ -442,7 +450,7 @@ void main() {
   if (!(pc.x < box.x || pc.y < box.y || pc.x > box.z || pc.y > box.w)) {
     FLAGS = int(uO[11].w);
     KM = uO[8].y; KSEED = uO[8].z;
-    SEAK = uO[14].y; OFF = uO[14].z;
+    SEAK = uO[14].y; OFF = uO[14].z; FSD = uO[12].w;
     CU = uO[15].x; CUP = uO[15].y; CUMEAN = uO[15].z; KMT = uO[15].w;
     float W = uO[0].x, H = uO[0].y, F = uO[0].z;
     float dx = (pc.x + 0.5 - W / 2.0) / F, dy = -(pc.y + 0.5 - H / 2.0) / F;
@@ -481,7 +489,9 @@ void main() {
           float lit = clamp(dot(q, uO[6].xyz) / length(q) + 0.3, 0.0, 1.0);
           float k = 1.0 - hmin / aD;
           float w = k * k * uO[9].w * 0.85 * lit;
-          if (w > 0.004) { col = clamp(floor(col + uO[10].xyz * w), 0.0, 255.0); alpha = 255.0; }
+          // (and the air lit from behind, the star's light scattered forward along the limb: air-scatter.js)
+          float wb = fsBack(FSD, dot(d, uO[6].xyz) / sqrt(a), k * k, dot(q, uO[6].xyz) / length(q));
+          if (w > 0.004 || wb > 0.004) { col = clamp(floor(col + uO[10].xyz * w + mix(uO[10].xyz, FS_TINT, FS_TINTK) * wb), 0.0, 255.0); alpha = 255.0; }
         }
       }
     }

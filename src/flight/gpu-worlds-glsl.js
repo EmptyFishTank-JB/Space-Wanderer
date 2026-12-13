@@ -12,6 +12,8 @@
 // float32 can't hold what the processor's float64 does (the eye's place in kilometers, the time, detail finer than
 // DETAIL_MAX), the numbers are made small first (packRun) or the world stays the processor's (canDraw).
 
+import { FS_GLSL } from './air-scatter.js';
+
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const WORLDS_VS = `#version 300 es
 void main() {
@@ -44,6 +46,8 @@ const float TEX_W = 384.0;
 const float TEX_H = 192.0;
 const float TAU = 6.283185307179586;
 const float PI = 3.141592653589793;
+// (the air's forward scattering: air-scatter.js's numbers and lobe, the processor's own)
+${FS_GLSL}
 
 layout(std140) uniform Run { vec4 uView; vec4 uE[MAX_E * ENTRY]; };
 uniform sampler2D uBase;
@@ -96,7 +100,7 @@ vec3 starColor(int e, vec3 bp, float mu) {
 // a solid world's face (render.js sphereFill, its world): its texture, finer detail as you come in, its clouds, the
 // light, its limb, what glows of its own and its air's rim. bp its point turned with it, nn the same from the eye's
 // axes, t how far along the ray (in its radius)
-vec3 planetColor(int e, int flags, int layer, int seed, vec3 bp, vec3 nn, float mu, float t, float F) {
+vec3 planetColor(int e, int flags, int layer, int seed, vec3 bp, vec3 nn, float mu, float cs, float t, float F) {
   vec4 e7 = uE[e + 7];
   float R = e7.x;
   float lat = asin(clamp(bp.z, -1.0, 1.0)), lon = atan(bp.y, bp.x);
@@ -117,15 +121,17 @@ vec3 planetColor(int e, int flags, int layer, int seed, vec3 bp, vec3 nn, float 
     }
     c *= 1.0 + dk;
   }
+  float ca = 0.0;
   if ((flags & CLOUDS) != 0) {
     float cu = floor(fu + e7.y);
     if (cu >= TEX_W) cu -= TEX_W;
-    float ca = aux(int(cu), j0, layer).r / 255.0;
+    ca = aux(int(cu), j0, layer).r / 255.0;
     if (ca > 0.0) c += (uE[e + 8].xyz - c) * ca;
   }
   float lam = dot(nn, uE[e + 6].xyz);
   float sh = 0.03 + clamp(lam * 1.05 + 0.04, 0.0, 1.0);
   c *= sh;
+  if (ca > 0.0) c += uE[e + 8].xyz * (fsSilver(cs, lam) * ca);
   if ((flags & LIMB) != 0) {
     float lw = pow(max(0.0, 1.0 - mu), 1.25) * 0.85 * clamp(lam * 1.3 + 0.45, 0.0, 1.0);
     c += (uE[e + 10].xyz - c) * lw;
@@ -138,6 +144,8 @@ vec3 planetColor(int e, int flags, int layer, int seed, vec3 bp, vec3 nn, float 
     float m = 1.0 - mu;
     float rim = m * m * m * uE[e + 8].w * clamp(lam + 0.35, 0.0, 1.0);
     c += (uE[e + 9].xyz - c) * rim;
+    float wb = fsBack(uE[e + 10].w, cs, m * m * m, lam);
+    if (wb > 0.0) c += mix(uE[e + 9].xyz, FS_TINT, FS_TINTK) * wb;
   }
   return c;
 }
@@ -197,7 +205,7 @@ void main() {
           vec3 nn = oc + d * t;
           vec3 bp = vec3(dot(nn, uE[e + 3].xyz), dot(nn, uE[e + 4].xyz), dot(nn, uE[e + 5].xyz));
           float mu = -dot(nn, d) / sqrt(a);
-          vec3 c = kind == DISC_STAR ? starColor(e, bp, mu) : planetColor(e, flags, int(e0.z), int(e0.w), bp, nn, mu, t, F);
+          vec3 c = kind == DISC_STAR ? starColor(e, bp, mu) : planetColor(e, flags, int(e0.z), int(e0.w), bp, nn, mu, dot(d, uE[e + 6].xyz) / sqrt(a), t, F);
           col = clamp(floor(c), 0.0, 255.0);
           alpha = 255.0;
           dep = iz;
@@ -214,7 +222,9 @@ void main() {
           float lit = clamp(dot(q, uE[e + 6].xyz) / length(q) + 0.3, 0.0, 1.0);
           float k = 1.0 - hmin / aD;
           float w = k * k * uE[e + 8].w * 0.85 * lit;
-          if (w > 0.004) { col = clamp(floor(col + uE[e + 9].xyz * w), 0.0, 255.0); alpha = 255.0; }
+          // (and the air lit from behind, the star's light scattered forward along the limb: air-scatter.js)
+          float wb = fsBack(uE[e + 10].w, dot(d, uE[e + 6].xyz) / sqrt(a), k * k, dot(q, uE[e + 6].xyz) / length(q));
+          if (w > 0.004 || wb > 0.004) { col = clamp(floor(col + uE[e + 9].xyz * w + mix(uE[e + 9].xyz, FS_TINT, FS_TINTK) * wb), 0.0, 255.0); alpha = 255.0; }
         }
       }
     }

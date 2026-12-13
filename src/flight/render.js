@@ -33,6 +33,7 @@ import { grainFor, GRAIN } from './grain.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
 import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
+import { dustOf, aureoleK, backGlow, backTint, silverAt, hazeK } from './air-scatter.js';
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
@@ -405,7 +406,7 @@ export class SpaceRenderer {
       const up = v3.norm(v3.sub(cam.p, b.c)), L = v3.norm(v3.mul(cam.p, -1));
       const sun = clamp01(v3.dot(up, L) * 2.5 + 0.3);
       const L0 = lookOfAny(b.b), k = (L0 && L0.skyK != null ? L0.skyK : a) * Math.min(1, 1.3 * (1 - Math.max(0, alt) / D)) * sun; // (skyK: a look's sky drawn stronger than its thin air, Mars's)
-      if (!best || k > best.k) best = { b, k, up, L, c: skyColor(b) };
+      if (!best || k > best.k) best = { b, k, up, L, c: skyColor(b), fs: solid(b) ? dustOf(b.b) : 0 };
     }
     return best;
   }
@@ -414,14 +415,14 @@ export class SpaceRenderer {
     const R = this.R, col = R.color, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     if (air && air.k > 0.02) {
-      const { up, L, c, k } = air;
+      const { up, L, c, k, fs } = air; // (fs: its dust, the glow it scatters forward round the star: air-scatter.js)
       for (let y = 0; y < H; y++) {
         const dy = -(y + 0.5 - H / 2) / FOCAL;
         for (let x = 0; x < W; x++) {
           const dx = (x + 0.5 - W / 2) / FOCAL;
           const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy, il = 1 / Math.sqrt(1 + dx * dx + dy * dy);
-          const h = 1 - Math.max(0, (d0 * up[0] + d1 * up[1] + d2 * up[2]) * il), s = Math.max(0, (d0 * L[0] + d1 * L[1] + d2 * L[2]) * il);
-          const s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + k * s4 * s4 * s4 * 0.8;
+          const h = 1 - Math.max(0, (d0 * up[0] + d1 * up[1] + d2 * up[2]) * il), sc = (d0 * L[0] + d1 * L[1] + d2 * L[2]) * il, s = Math.max(0, sc);
+          const s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + k * s4 * s4 * s4 * 0.8 + (fs > 0 ? k * aureoleK(fs, sc) : 0);
           // (pack's own sums, without an array a pixel)
           const r0 = (3 + c[0] * kk) | 0, g0 = (4 + c[1] * kk) | 0, b0 = (9 + c[2] * kk) | 0;
           col[y * W + x] = (255 << 24) | ((b0 < 0 ? 0 : b0 > 255 ? 255 : b0) << 16) | ((g0 < 0 ? 0 : g0 > 255 ? 255 : g0) << 8) | (r0 < 0 ? 0 : r0 > 255 ? 255 : r0);
@@ -1113,11 +1114,11 @@ export class SpaceRenderer {
     const sea = !star && !flow && !!b.seas && !!tex, L0 = sea ? lookOfAny(b.b) : null;
     const seaS = sea ? { LdT: [v3.dot(Ld, T0), v3.dot(Ld, T1), v3.dot(Ld, T2)], X: seaFarCtx(b, tex, cloudOff, CC, seaKOf(b), skyColor(b), atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0), mask: seaMaskOf(b) } : null;
     if (seaS) { seaS.clouds = !!(seaS.X.K.C || seaS.X.K.cu || seaS.X.K.storm); seaS.beta = atmo ? hazeBeta(atmo) : 0; }
-    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b) };
+    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b), fs: atmo && solid(b) ? dustOf(b.b) : 0, rimB: rimC ? backTint(rimC) : null };
   }
   /** A disc's pixels (sphereSetup's record): the ball, its rings and its air's glow, each behind anything nearer. */
   sphereFill(S, o) {
-    const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo } = S;
+    const { b, ringsOnly, star, ox, oy, oz, rad, ring, atmo, aD, ocf, ocr, ocu, x0, y0, x1, y1, prad, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo, fs, rimB } = S;
     // (a world's water from afar, worked out once a block of two by two of the picture's cells, as the sea's own pass does
     // past its near sea: the first wet pixel of a block works it out, the rest of the block take it)
     const seaO = [0, 0, 0], BS = this.seaRef ? 1 : Math.max(1, Math.round(2 * SCALE)), nB = Math.ceil(W / BS); // (seaRef: every pixel its own, for the card's parity checks, as giantRef)
@@ -1227,6 +1228,11 @@ export class SpaceRenderer {
                     }
                     if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                     cr *= sh; cg *= sh; cb *= sh;
+                    if (ca > 0) {
+                      // (a cloud lit from behind has a silver lining, looking toward the star: air-scatter.js)
+                      const sv = silverAt((d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) * il, lam) * ca;
+                      cr += CC[0] * sv; cg += CC[1] * sv; cb += CC[2] * sv;
+                    }
                   }
                   if (wf > 0) {
                     const L = seaS.LdT, bi = (x / BS) | 0, br = (y / BS) | 0;
@@ -1249,14 +1255,20 @@ export class SpaceRenderer {
                   }
                   cr *= 1 + dk; cg *= 1 + dk; cb *= 1 + dk;
                 }
+                let ca = 0;
                 if (tex.clouds) {
                   let cu = Math.floor(fu + cloudOff) % TEX_W; if (cu < 0) cu += TEX_W; // (in the row, a world turning backward too)
-                  const ca = tex.clouds[j0 * TEX_W + cu] / 255;
+                  ca = tex.clouds[j0 * TEX_W + cu] / 255;
                   if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                 }
                 lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
                 const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
                 cr *= sh; cg *= sh; cb *= sh;
+                if (ca > 0) {
+                  // (a cloud lit from behind has a silver lining, looking toward the star: air-scatter.js)
+                  const sv = silverAt((d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), lam) * ca;
+                  cr += CC[0] * sv; cg += CC[1] * sv; cb += CC[2] * sv;
+                }
                 }
                 const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
                 if (seaS && seaS.beta) {
@@ -1279,6 +1291,9 @@ export class SpaceRenderer {
                 if (atmo) {
                   const rim = (1 - mu) ** 3 * atmo * clamp01(lam + 0.35);
                   cr += (rimC[0] - cr) * rim; cg += (rimC[1] - cg) * rim; cb += (rimC[2] - cb) * rim;
+                  // the air over the limb lit from behind, looking toward the star (air-scatter.js): the ring round the night side
+                  const wb = backGlow(fs, (d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), (1 - mu) ** 3, lam);
+                  if (wb > 0) { cr += rimB[0] * wb; cg += rimB[1] * wb; cb += rimB[2] * wb; }
                 }
               }
               alpha = 1;
@@ -1319,9 +1334,11 @@ export class SpaceRenderer {
               const qx = ox + d0 * tc, qy = oy + d1 * tc, qz = oz + d2 * tc, ql = Math.hypot(qx, qy, qz) || 1;
               const lit = clamp01((qx * Ld[0] + qy * Ld[1] + qz * Ld[2]) / ql + 0.3);
               const w = (1 - hmin / aD) ** 2 * atmo * 0.85 * lit;
-              if (w > 0.004) {
+              // (and the air lit from behind, the star's light scattered forward along the limb: the thin ring of an eclipse, air-scatter.js)
+              const kb = 1 - hmin / aD, wb = backGlow(fs, (d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), kb * kb, (qx * Ld[0] + qy * Ld[1] + qz * Ld[2]) / ql);
+              if (w > 0.004 || wb > 0.004) {
                 if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
-                cr += rimC[0] * w; cg += rimC[1] * w; cb += rimC[2] * w; alpha = 1;
+                cr += rimC[0] * w + rimB[0] * wb; cg += rimC[1] * w + rimB[1] * wb; cb += rimC[2] * w + rimB[2] * wb; alpha = 1;
               }
             }
           }
@@ -1525,7 +1542,7 @@ export class SpaceRenderer {
     const [e1, e2, ax] = body.basis;
     const pal = typePalette(body.b);
     const rock = pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.7);
-    const atmo = atmoOf(body), hazeC = atmo ? skyColor(body) : null;
+    const atmo = atmoOf(body), hazeC = atmo ? skyColor(body) : null, dust = atmo ? dustOf(body.b) : 0;
     const hor = Math.sqrt(2 * body.R * Math.max(0.05, near.alt) + 1);
     // into camera space: the camera's axes in the world's own frame, so the vertices needn't turn
     const fB = rotate(cam.f, body.axis, -body.spin), rB = rotate(cam.r, body.axis, -body.spin), uB = rotate(cam.u, body.axis, -body.spin);
@@ -1611,7 +1628,9 @@ export class SpaceRenderer {
           if (atmo) {
             const dist = Math.hypot(A[0], A[1], A[2]) / 1000;
             hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
-            cc = mix(cc, mul(hazeC, air && air.b === body ? air.k : 0.5), hz);
+            // (the haze glows toward the star where the air scatters its light forward: air-scatter.js)
+            const dA = Math.hypot(A[0], A[1], A[2]) || 1, hk = hazeK(dust, (A[0] * Lb[0] + A[1] * Lb[1] + A[2] * Lb[2]) / dA);
+            cc = mix(cc, mul(hazeC, (air && air.b === body ? air.k : 0.5) * hk), hz);
           }
           if (hz < 0.6 && !river[p]) {
             const dm = Math.min(Math.hypot(A[0], A[1], A[2]), Math.hypot(B[0], B[1], B[2]), Math.hypot(C[0], C[1], C[2]));
