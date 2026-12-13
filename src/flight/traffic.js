@@ -147,10 +147,10 @@ export function trafficAt(scene, t) {
 
 function basis(f, up) {
   f = v3.norm(f);
-  let r = v3.cross(up, f);
-  if (v3.len(r) < 1e-6) r = v3.cross([0, 0, 1], f);
+  let r = v3.cross(f, up); // (right-handed, r = f × u, as craft.js's ortho: a hull's starboard is on the right, not mirrored)
+  if (v3.len(r) < 1e-6) r = v3.cross(f, [0, 0, 1]);
   r = v3.norm(r);
-  return { f, r, u: v3.cross(f, r) };
+  return { f, r, u: v3.cross(r, f) };
 }
 
 export { T_SC, T_APP };

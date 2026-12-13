@@ -914,6 +914,12 @@ comets, each its real size:
 - The flight's view is right-handed (right is forward × up), as the system map's 3D views always were, so the real
   things read as they are and not as in a mirror: Earth's continents, Orion with Betelgeuse to the upper left of
   Rigel, the planets turning and going round the way they do. The controls turn the ship as they always did.
+  What is painted in the world's own frames reads the same way: a pad's size letter and number read left to right, the
+  right way up, as you look down on it (its chevron toward the slot at the bottom); the hulls that are staged (traffic,
+  the menu's scenes, the creatures) have their starboard on the right; the concourse's glass shows the real hangar.
+  The galaxy map keeps the data's axes (+X toward Sagittarius A*, +Y toward galactic longitude 90°, +Z toward the north
+  galactic pole) and is not mirrored: seen from the north, +Y is a quarter turn counterclockwise of +X. (Screenshots:
+  docs/mirror-fix/.)
 - Without `data/sol.json` Sol is generated as any star is; a career never starts there and Mavis 1102 is never there.
 
 The bodies' looks (each by its `look` in `data/sol.json`) are their own work; until they come, each is drawn as its

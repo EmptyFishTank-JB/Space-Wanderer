@@ -215,13 +215,13 @@ export function stationMesh(type = 'drum') {
     // a chevron pointing out toward the slot, and the size letter beside the number, painted to read flying in
     const cw = Math.min(hw * 0.5, 14), cx = hl - b - cw - 2;
     for (const s2 of [-1, 1]) out.push({ pts: [P(cx, 0, 0.22), P(cx + cw * 0.7, 0, 0.22), P(cx, s2 * cw, 0.22), P(cx - cw * 0.5, s2 * cw, 0.22)].slice(0, 4), n: U, c: [230, 230, 220], kind: 'int' });
-    const label = `${pad.size}${pad.n}`, cell = pad.size === 'S' ? 2.4 : pad.size === 'M' ? 4 : 7;
+    const label = `${pad.size}${pad.n}`, cell = pad.size === 'S' ? 2.2 : pad.size === 'M' ? 3.5 : 7; // (a three-character label inside the border)
     label.split('').forEach((d, di) => {
-      const gph = GLYPHS[d], w = label.length * 4 * cell;
+      const gph = GLYPHS[d], w = (label.length * 4 - 1) * cell;
       if (!gph) return;
       for (let i = 0; i < 15; i++) if (gph[i] === '1') {
         const col = i % 3, row = Math.floor(i / 3);
-        const y0 = w / 2 - (di * 4 + col) * cell, x0 = -hl * 0.35 + row * cell;
+        const y0 = -w / 2 + (di * 4 + col + 1) * cell, x0 = -hl * 0.35 + row * cell; // (glyph up is -x, away from the slot; its right is +y, as the right-handed view from above has it)
         out.push({ pts: [P(x0 - cell, y0, 0.22), P(x0, y0, 0.22), P(x0, y0 - cell, 0.22), P(x0 - cell, y0 - cell, 0.22)], n: U, c: di === 0 ? [255, 200, 90] : [230, 230, 220], kind: 'int' });
       }
     });

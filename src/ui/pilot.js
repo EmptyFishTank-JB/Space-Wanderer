@@ -19,7 +19,7 @@
 // The rover: W/S drive and reverse, A/D steer, Space brake. Near the ship, R
 // takes the skiff back into its bay or the rover up its lift.
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
-import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
+import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, walkInto, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, glideInfo, FUEL_SC } from '../flight/craft.js';
 import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
@@ -3566,7 +3566,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (walk.place.startsWith('concourse') && st) {
       // on the concourse: it's set in behind the hangar's back wall, half way up, its x down the station's axis, so the
       // bay gallery's glass looks down the docking bay at the pads all round (concourse m to station m: CONCOURSE_AT)
-      const fr = stationFrame(st, session.scene.t), toS = (d) => v3.add(v3.add(v3.mul(fr.f, d[0]), v3.mul(fr.r, d[1])), v3.mul(fr.u, d[2]));
+      const fr = stationFrame(st, session.scene.t), toS = walkInto(fr);
       const q = v3.add(eye, CONCOURSE_AT);
       const cam = { p: v3.add(fr.c, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
       return show(cam, () => renderOpts(session.ship, cam, models(null, cam.p)));
@@ -3576,7 +3576,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // put out to the real deck's edge, the same way round), just above the pads
       const sp = spireOf(session.scene);
       if (sp) {
-        const w = spireWorld(session.scene, sp), toS = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
+        const w = spireWorld(session.scene, sp), toS = walkInto(w);
         const k = (SPIRE.deck.r + 4) / PROM_RING.ro, q = [eye[0] * k, eye[1] * k, SPIRE.pad.top + 16 + eye[2]];
         const cam = { p: v3.add(w.p, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
         return show(cam, () => renderOpts(session.ship, cam, models(null, cam.p)));
@@ -3587,7 +3587,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // out to the real one's size, the same way round), the storm deck below
       const sp = aerostatById(session.scene, session.ship.spireId);
       if (sp) {
-        const w = spireWorld(session.scene, sp), toS = (d) => v3.add(v3.add(v3.mul(w.f, d[0]), v3.mul(w.r, d[1])), v3.mul(w.u, d[2]));
+        const w = spireWorld(session.scene, sp), toS = walkInto(w);
         const K = CARRIER.keel, k = (K.x1 - K.x0) / 2 / 30, q = [eye[0] * k, eye[1] * k, K.z0 + 4 + eye[2]];
         const cam = { p: v3.add(w.p, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
         return show(cam, () => renderOpts(session.ship, cam, models(null, cam.p)));

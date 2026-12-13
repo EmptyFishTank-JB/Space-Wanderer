@@ -17,8 +17,8 @@ import { QUIET, planeBasis, COMP_A } from './accretion.js';
 
 const D2R = Math.PI / 180;
 const cls = (id) => CLASSES.find((c) => c.id === id);
-/** A model's frame (the models' right is up × forward: the camera's, ortho's, is the other way). */
-const mframe = (f, u) => { const o = ortho(f, u); return { f: o.f, r: v3.mul(o.r, -1), u: o.u }; };
+/** A model's frame: its starboard (the mesh's +y) to the right of the view, r = f × u, as the flight's own (craft.js's ortho); flipped, the hulls were seen as in a mirror. */
+const mframe = (f, u) => { const o = ortho(f, u); return { f: o.f, r: o.r, u: o.u }; };
 /** A ship model at p facing f with up u, drawn as an npc of a class. */
 const npc = (id, c, p, f, u, extra = {}) => ({ id, mesh: 'npc', cls: cls(c), p, ...mframe(f, u), thrust: 0.2, ...extra });
 
