@@ -468,7 +468,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   canvas of the map's own (`src/render/gpu/mapgl.js`, its own context: with alpha, unlike the worlds'), put into the map's
   2D canvas with `drawImage` where the processor's picture would go, so the stars, stems, names, emblems, route and panels
   are laid over it as before. Where the card can't draw them (no WebGL2, the card lost, three failures running) the processor
-  draws the same frame; `node tools/galmap-gpu-bubbles.mjs` compares the two (the bubbles section of `dev/gpu-parity.html`).
+  draws the same frame; `node tools/galmap-gpu-bubbles.mjs` compares the two (the bubbles section of `dev/gpu-parity.html`). The card follows the processor's smooth mode (`bubbleStats.smoothMode`): `'shade'` by default (the hard spheres with the blended normals, `bubbles3d.js` `shadeCos2`; a shader built without the march), `'march'` for the exact smooth unions; `node tools/galmap-gpu-bubbles.mjs --shade-shots` writes the Sol view's CPU shade, the card's march and the card's shade to `docs/gpu-map-shade/`.
   **The galaxy map's geometry** is on the card too (stage 2: the grid, stems and footings, stars, lanes, route, constellations
   and selector arrows, in short WebGL2 passes laid between the map's 2D drawing in the picture's real order, on a second canvas
   of the map's own; up to 12,000 stars instead of 3,000): see the geometry on the card in the map section. The processor

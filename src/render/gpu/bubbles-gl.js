@@ -9,7 +9,7 @@ import { buildScene } from '../bubbles3d.js';
 import { cloudVolume, VOL } from '../bubbletex.js';
 import { mapGl, mapGlSized } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
-import { BUBBLES_VS, BUBBLES_FS } from './bubbles-glsl.js';
+import { BUBBLES_VS, BUBBLES_FS, BUBBLES_FS_SHADE } from './bubbles-glsl.js';
 import { packScene, frameUniforms, TILE, GPU_MAX } from './bubbles-pack.js';
 
 /** The shader's samplers and the texture units they're bound to. */
@@ -36,15 +36,8 @@ export class GpuBubbles {
   constructor(m) {
     const gl = (this.gl = m.gl);
     this.m = m; this.gen = m.generation;
-    const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, BUBBLES_VS));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, BUBBLES_FS));
-    gl.linkProgram(p);
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' shader: ${gl.getProgramInfoLog(p)}`);
-    gl.useProgram(p);
-    for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = {};
-    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach']) this.u[name] = gl.getUniformLocation(p, name);
+    this.progs = {}; // (the programs, each built when first drawn with: 'shade' (no march in it) and 'march'; program(mode))
+    this.program('shade');
     this.vao = gl.createVertexArray();
     // the picture is drawn to a texture of its own (its size: the map's UI units), kept between frames, and laid on the map's
     // canvas (the device's pixels, nearest, as the 2D canvas scales it) wherever the layer order puts it: one blit a frame
@@ -64,6 +57,23 @@ export class GpuBubbles {
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, VOL, VOL, VOL, 0, gl.RED, gl.UNSIGNED_BYTE, cloudVolume());
     for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, val);
+  }
+  /** The program for a smooth mode ('shade' or 'march'), built on first use: { p, u (its uniform locations) }. */
+  program(mode) {
+    const gl = this.gl;
+    let r = this.progs[mode];
+    if (r) return r;
+    const p = gl.createProgram();
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, BUBBLES_VS));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, mode === 'march' ? BUBBLES_FS : BUBBLES_FS_SHADE));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' shader: ${gl.getProgramInfoLog(p)}`);
+    gl.useProgram(p);
+    for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+    const u = {};
+    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach', 'uN']) u[name] = gl.getUniformLocation(p, name);
+    r = this.progs[mode] = { p, u };
+    return r;
   }
   /**
    * A packed float texture (bubbles-pack.js: { w, h, ch, data }) up on its unit, nearest, clamped. The texture's storage is made once
@@ -133,13 +143,14 @@ export class GpuBubbles {
     const gl = this.gl, [W, H] = U.size, [x0, y0, x1, y1] = U.view;
     this.ensureOut(W, H); this.drawn++;
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    gl.useProgram(this.prog);
+    const { p: prog, u } = this.program(P.shade || !P.k ? 'shade' : 'march'); // (the march's own code only where the smooth unions are marched: the hard union has no use for it either)
+    gl.useProgram(prog);
     if (!this.uploadAtlas(P.atlas)) throw new Error('the bubbles\' filled regions are bigger than the card\'s 3D textures');
     const T = { uSph: P.spheres, uWall: P.walls, uIdx: P.idx, uTile: P.tiles, uFac: P.facs, uReg: P.regions, uRTile: P.rtiles };
     for (const name of Object.keys(T)) this.upload(name, T[name]);
-    gl.uniform3f(this.u.uAtlas, P.atlas ? P.atlas.nx : 1, P.atlas ? P.atlas.ny : 1, P.atlas ? P.atlas.nz : 1);
+    gl.uniform3f(u.uAtlas, P.atlas ? P.atlas.nx : 1, P.atlas ? P.atlas.ny : 1, P.atlas ? P.atlas.nz : 1);
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uVol); gl.bindTexture(gl.TEXTURE_3D, this.tex.uVol);
-    const u = this.u;
+    gl.uniform1i(u.uN, P.n);
     gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u); gl.uniform2fv(u.uC, U.c); gl.uniform1f(u.uFoc, U.foc);
     gl.uniform4fv(u.uView, U.view); gl.uniform1f(u.uH, H); gl.uniform1i(u.uTilePx, P.tile); gl.uniform3fv(u.uCl0, U.cl0); gl.uniform3fv(u.uCl1, U.cl1);
     gl.uniform1f(u.uK, U.k || 0); gl.uniform1f(u.uReach, U.reach || 0);
@@ -166,7 +177,7 @@ export function resetGpuBubbles() { inst = null; failures = 0; off = false; }
 
 /**
  * The map's bubbles drawn on the card: spheres (galview.js bubbleSpheres' list, [{ pos, r, fi }]), cols (each faction's
- * [r, g, b]), cam, size { w, h }, view { x0, y0, x1, y1 }, t (seconds), opts.max (spheres, the nearest; GPU_MAX), opts.fill (bubblefill.js's result for these spheres), opts.finish (wait for the card: for timing). Returns
+ * [r, g, b]), cam, size { w, h }, view { x0, y0, x1, y1 }, t (seconds), opts.max (spheres, the nearest; GPU_MAX), opts.fill (bubblefill.js's result for these spheres), opts.smoothMode ('shade': the blended normals on the hard spheres, as the processor's default; 'march' or none: the smooth unions marched exactly), opts.finish (wait for the card: for timing). Returns
  * { canvas (the map's card's, size.w x size.h, transparent where no bubble), n (spheres drawn), walls, ms (the binning and
  * the draw call: the card's own time isn't known until it's read back) } or null where it can't be drawn (the caller
  * draws it on the processor).
@@ -183,7 +194,7 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     const at = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill.atlas : null;
     if (at && (at.nx > inst.sdfMax || at.ny > inst.sdfMax || at.nz > inst.sdfMax)) return null; // (the filled regions' atlas is bigger than this card's 3D textures: the processor draws it, and the card is not counted as failing)
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth });
+    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth, smoothMode: opts.smoothMode });
     inst.draw(packScene(sc), frameUniforms(sc, t));
     if (opts.finish) m.gl.finish(); // (for timing: wait for the card; the harness reads a pixel back after the frame)
     if (m.gl.isContextLost()) return null;

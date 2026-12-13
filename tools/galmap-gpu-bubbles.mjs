@@ -5,6 +5,7 @@
 //   node tools/galmap-gpu-bubbles.mjs             parity of every case, the dense views' timings
 //   node tools/galmap-gpu-bubbles.mjs --shots    also the screenshots, docs/galmap-markers/gpu-bubbles-*.png (320x180 at
 //                                                 deviceScaleFactor 1, and -3x: the same scaled up 3x nearest-neighbor)
+//   node tools/galmap-gpu-bubbles.mjs --shade-shots  the Sol view's CPU shade, the card's exact march and the card's shade, docs/gpu-map-shade/*-3x.png (deviceScaleFactor 3)
 //   node tools/galmap-gpu-bubbles.mjs --lavapipe  Mesa's lavapipe for the card (skipped where there's none)
 //
 // Playwright from $PLAYWRIGHT or /opt/node-tools/node_modules/playwright; without it, 'skipped' and exit 0. Exits 1 when
@@ -16,7 +17,7 @@ import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..'), OUT = path.join(ROOT, 'docs', 'galmap-markers');
-const args = process.argv.slice(2), shots = args.includes('--shots'), lavapipe = args.includes('--lavapipe');
+const args = process.argv.slice(2), shots = args.includes('--shots'), lavapipe = args.includes('--lavapipe'), shadeShots = args.includes('--shade-shots');
 let chromium;
 try { const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs'; ({ chromium } = await import(at.startsWith('/') ? pathToFileURL(at).href : at)); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json' };
@@ -43,19 +44,26 @@ try {
   const decision = await page.evaluate(() => window.parityBubbles.decide());
   console.log('decision:', JSON.stringify(decision));
   if (decision.path !== 'gpu') { console.log('no WebGL2 here: the card cannot be tried'); process.exit(0); }
-  const rows = await page.evaluate(() => window.parityBubbles.run());
   const f = (x, d = 2) => x.toFixed(d);
-  console.log('case            spheres cpu/gpu  walls  same%   <=2%   <=8%  max  alphaLvl%  off2+%  coverXor  covered%');
-  for (const r of rows) {
-    if (r.error) { console.log(r.name, r.error); bad++; continue; }
-    const c = r.cmp, ok = c.within8 >= 99 && c.levelSame >= 98 && c.covXorPct <= 0.2;
-    if (!ok) bad++;
-    console.log(`${r.name.padEnd(15)} ${`${r.cpu.n}/${r.gpu.n}`.padStart(8)}  ${String(r.cpu.walls).padStart(5)}  ${f(c.same).padStart(6)} ${f(c.within2).padStart(6)} ${f(c.within8).padStart(6)} ${String(c.max).padStart(4)}  ${f(c.levelSame).padStart(8)}  ${f(c.levelOffBy2, 3).padStart(6)}  ${String(c.covXor).padStart(8)}  ${f(c.drawnPct).padStart(7)} ${ok ? '' : ' OUT OF TOLERANCE'}`);
+  // each smooth mode against the processor's own: 'march' (the exact smooth unions) and 'shade' (the blended normals on the hard spheres: the game's default)
+  for (const mode of ['march', 'shade']) {
+    const rows = await page.evaluate((m) => window.parityBubbles.run(null, m), mode);
+    console.log(`smooth mode '${mode}': card against the processor's '${mode}'`);
+    console.log('case            spheres cpu/gpu  walls  same%   <=2%   <=8%  max  alphaLvl%  off2+%  coverXor  covered%');
+    let w8 = 0, wn = 0;
+    for (const r of rows) {
+      if (r.error) { console.log(r.name, r.error); bad++; continue; }
+      const c = r.cmp, ok = c.within8 >= 99 && c.levelSame >= 98 && c.covXorPct <= 0.2;
+      if (!ok) bad++;
+      w8 += c.within8; wn++;
+      console.log(`${r.name.padEnd(15)} ${`${r.cpu.n}/${r.gpu.n}`.padStart(8)}  ${String(r.cpu.walls).padStart(5)}  ${f(c.same).padStart(6)} ${f(c.within2).padStart(6)} ${f(c.within8).padStart(6)} ${String(c.max).padStart(4)}  ${f(c.levelSame).padStart(8)}  ${f(c.levelOffBy2, 3).padStart(6)}  ${String(c.covXor).padStart(8)}  ${f(c.drawnPct).padStart(7)} ${ok ? '' : ' OUT OF TOLERANCE'}`);
+    }
+    if (wn) console.log(`'${mode}': within 8 levels, mean over ${wn} cases ${f(w8 / wn)}%`);
   }
   for (const name of ['real-sol', 'real-thal-a', 'pocket-real-a', 'pocket-foreign-strong']) {
     const t = await page.evaluate((n) => window.parityBubbles.time(n), name);
     const sm = (tag) => `step 1 ${t[`cpuStep1Cap500${tag}`].toFixed(1)} ms, step 3 ${t[`cpuStep3Cap500${tag}`].toFixed(1)} ms`;
-    console.log(`timing ${name} (smooth unions, processor with the 500 cap): hard seams (smooth 0) ${sm('Hard')}; card with smooth 0 ${t.gpuHard.toFixed(1)} ms vs smooth on ${t.gpu.toFixed(1)} ms; shade (the game's way without a card) ${sm('Shade')}; exact march ${sm('March')}`);
+    console.log(`timing ${name} (smooth unions, processor with the 500 cap): hard seams (smooth 0) ${sm('Hard')}; card with smooth 0 ${t.gpuHard.toFixed(1)} ms vs smooth on, exact march ${t.gpu.toFixed(1)} ms, shade ${t.gpuShade.toFixed(1)} ms; shade (the game's way without a card) ${sm('Shade')}; exact march ${sm('March')}`);
     console.log(`timing ${name}: ${t.spheres} spheres in the map; processor step 1 cap 500 ${t.cpuStep1Cap500.toFixed(1)} ms, step 1 no cap ${t.cpuStep1NoCap.toFixed(1)} ms, step 3 cap 500 ${t.cpuStep3Cap500.toFixed(1)} ms; card ${t.gpu.toFixed(1)} ms in all, of which ${t.gpuPrep.toFixed(1)} ms is the scene's binning and packing on the processor (${t.gpuSpheres} spheres sent); filled territory: ${t.fillRegions} regions, precompute ${t.fillMs.toFixed(0)} ms once; without it the processor's step 1 takes ${t.cpuStep1NoFill.toFixed(1)} ms and the card ${t.gpuNoFill.toFixed(1)} ms`);
   }
   const lost = await page.evaluate(() => window.parityBubbles.lost());
@@ -85,6 +93,22 @@ try {
         await p.locator('#c').screenshot({ path: file });
         console.log(path.relative(ROOT, file), JSON.stringify({ gpu: info.drawn.gpu, n: info.drawn.n, step: info.drawn.step }));
       }
+    }
+  }
+  if (shadeShots) { // (the map's three ways to draw the Sol view's bubbles, each at the game's own smooth mode or the exact one)
+    const dir = path.join(ROOT, 'docs', 'gpu-map-shade');
+    fs.mkdirSync(dir, { recursive: true });
+    const { SHOTS } = await import(pathToFileURL(path.join(ROOT, 'dev', 'galmap-cases.js')).href);
+    const sol = SHOTS.find((s) => s.name === 'real-sol').o;
+    const p = await (await browser.newContext({ viewport: { width: 320, height: 180 }, deviceScaleFactor: 3 })).newPage();
+    p.on('pageerror', (e) => console.log('page error:', e.message));
+    await p.goto(`${base}/dev/galmap-bubbles.html`);
+    await p.waitForFunction(() => window.galmapReady, null, { timeout: 90000 });
+    for (const [name, extra] of [['sol-cpu-shade', { gpu: false, step: 1, cap: 1e9, smoothMode: 'shade' }], ['sol-gpu-march', { gpu: true, smoothMode: 'march' }], ['sol-gpu-shade', { gpu: true, smoothMode: 'shade' }]]) {
+      const info = await p.evaluate((o) => window.galmapShot(o), { ...sol, ...extra });
+      const file = path.join(dir, `${name}-3x.png`);
+      await p.locator('#c').screenshot({ path: file });
+      console.log(path.relative(ROOT, file), JSON.stringify({ gpu: info.drawn.gpu, n: info.drawn.n, step: info.drawn.step }));
     }
   }
 } finally { await browser.close(); srv.close(); }

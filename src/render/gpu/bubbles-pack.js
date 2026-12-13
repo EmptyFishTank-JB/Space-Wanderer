@@ -11,6 +11,8 @@
 //            a quarter of enc (which side is an enclosed faction cut out by this wall: 1 the first sphere, 2 the second, 0 neither)]
 //   idx      R32F: the neighbor lists, then the tiles' sphere lists, then their wall lists, end to end
 //   tiles    RGBA32F, one texel per screen tile (row-major, gw x gh): [first sphere index in idx, count, first wall, count]
+//   shade    only in the 'shade' smooth mode (bubbles3d.js shadeCos2): n more texels at the spheres' end (texel 2n + i): [first index in idx of sphere i's blended
+//            neighbors (the same-faction spheres within the blend), how many, 0, 0]; their list is at the idx's very end
 //   facs     RGBA32F, one texel per faction: [r, g, b (0..255), 0]
 // Filled territory (render/bubblefill.js; empty and all-zero when the scene has none in view):
 //   regions  4 texels each: [ox, oy, oz (the field's first texel, eye-relative), h (the cell)]  [nx, ny, nz, z offset in the atlas]
@@ -38,13 +40,18 @@ const make = (texels, ch) => ({ w: TEXW, h: rowsFor(texels), ch, data: new Float
  * { n, nw, nr, gw, gh, tile, spheres, walls, idx, tiles, facs, regions, rtiles, atlas } each texture { w, h, ch, data }.
  */
 export function packScene(sc) {
-  const n = sc.n, nw = sc.nw, gw = sc.gw, gh = sc.gh, nbN = sc.nb.length, sN = sc.sList.length, wN = sc.wList.length, nr = sc.nr, cN = sc.rcL.length, rN = sc.rList.length, gN = sc.gList ? sc.gList.length : 0;
-  const spheres = make(2 * n, 4), walls = make(2 * nw, 4), idx = make(nbN + sN + wN + cN + rN + gN, 1), tiles = { w: gw, h: gh, ch: 4, data: new Float32Array(gw * gh * 4) };
+  const n = sc.n, shade = !!sc.shade, sbN = shade ? sc.snb.length : 0, nw = sc.nw, gw = sc.gw, gh = sc.gh, nbN = sc.nb.length, sN = sc.sList.length, wN = sc.wList.length, nr = sc.nr, cN = sc.rcL.length, rN = sc.rList.length, gN = sc.gList ? sc.gList.length : 0;
+  const spheres = make((shade ? 3 : 2) * n, 4), walls = make(2 * nw, 4), idx = make(nbN + sN + wN + cN + rN + gN + sbN, 1), tiles = { w: gw, h: gh, ch: 4, data: new Float32Array(gw * gh * 4) };
   const regions = make(4 * nr, 4), rtiles = { w: gw, h: gh, ch: 4, data: new Float32Array(gw * gh * 4) };
   for (let i = 0; i < n; i++) {
     const a = 8 * i;
     spheres.data[a] = sc.mx[i]; spheres.data[a + 1] = sc.my[i]; spheres.data[a + 2] = sc.mz[i]; spheres.data[a + 3] = sc.rr2[i];
     spheres.data[a + 4] = sc.fi[i]; spheres.data[a + 5] = sc.nbS[i]; spheres.data[a + 6] = sc.nbS[i + 1] - sc.nbS[i]; spheres.data[a + 7] = sc.grp[i];
+  }
+  if (shade) { // (the blended neighbors' lists, at the idx's end, and where each sphere's is)
+    const base = nbN + sN + wN + cN + rN + gN;
+    idx.data.set(sc.snb, base);
+    for (let i = 0; i < n; i++) { const a = 8 * n + 4 * i; spheres.data[a] = base + sc.snbS[i]; spheres.data[a + 1] = sc.snbS[i + 1] - sc.snbS[i]; }
   }
   for (let q = 0; q < nw; q++) {
     const a = 8 * q;
@@ -68,7 +75,7 @@ export function packScene(sc) {
   const nf = Math.max(1, sc.cols.length), facs = { w: nf, h: 1, ch: 4, data: new Float32Array(nf * 4) };
   sc.cols.forEach((c, k) => { facs.data.set([c[0], c[1], c[2], 0], 4 * k); });
   const at = sc.nr && sc.atlas ? sc.atlas : null;
-  return { n, nw, nr, gw, gh, k: sc.kS || 0, reach: sc.reach || 0, tile: sc.cell, spheres, walls, idx, tiles, facs, regions, rtiles, atlas: at ? { key: sc.fill.sig, nx: at.nx, ny: at.ny, nz: at.nz, data: at.data } : null };
+  return { n, shade, nw, nr, gw, gh, k: sc.kS || 0, reach: sc.reach || 0, tile: sc.cell, spheres, walls, idx, tiles, facs, regions, rtiles, atlas: at ? { key: sc.fill.sig, nx: at.nx, ny: at.ny, nz: at.nz, data: at.data } : null };
 }
 
 /** A texel k of a packed texture's data: its channels. */
@@ -98,6 +105,13 @@ export function unpackRegion(P, r) {
   const a = texel(P.regions, 4 * r), b = texel(P.regions, 4 * r + 1), c = texel(P.regions, 4 * r + 2), cands = [];
   for (let q = 0; q < c[1]; q++) cands.push(P.idx.data[c[0] + q]);
   return { o: [a[0], a[1], a[2]], h: a[3], n: [b[0], b[1], b[2]], zoff: b[3], cands, rep: c[2] };
+}
+/** Sphere i's blended neighbors as packed in the 'shade' mode: [sphere indices] (empty when the scene was not packed for it). */
+export function unpackShadeNeighbors(P, i) {
+  if (!P.shade) return [];
+  const t = texel(P.spheres, 2 * P.n + i), out = [];
+  for (let q = 0; q < t[1]; q++) out.push(P.idx.data[t[0] + q]);
+  return out;
 }
 /** Tile (tx, ty)'s blended spheres as packed: [sphere indices]. */
 export function unpackBlendTile(P, tx, ty) {

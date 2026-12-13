@@ -27,7 +27,7 @@ function textStar(ctx, s, x, y, c, a = 1) {
 // while the camera, the bubbles and the clouds' drift (stepped BUBBLE_FPS times a second) stand still, and where a
 // crowded map costs more than BUBBLE_MS the rays are cast per 2x2 or 3x3 block instead (and at most BUBBLE_MAX bubbles).
 let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1, bubGl = null;
-/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; smoothMode: 'march' to have the processor march the smooth unions exactly (the card always does; the processor's default is 'shade', the blended normals on the hard spheres: bubbles3d.js shadeCos2), or null; forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own. */
+/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; smoothMode: 'march' to have the smooth unions marched exactly (on either path), or null / 'shade' for the default, the blended normals on the hard spheres (bubbles3d.js shadeCos2; the card's shader does the same); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own. */
 export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0, fillRegions: 0, fillMs: 0, fillBusy: false, fillSync: false, smoothMode: null };
 /** The filled territory of the bubbles (render/bubblefill.js): worked out FILL_MS a frame for as long as it takes (fillSync: all at once, for the still shots and the tests), cached by the sphere set and the closing size. */
 const fillCache = new FillCache(4);
@@ -98,7 +98,7 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
     let drawn = null;
     if (path === 'gpu') {
-      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred) });
+      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred), smoothMode: bubbleStats.smoothMode || 'shade' });
       if (drawn) { bubGl = drawn; bubbleStats.ms = performance.now() - t0; bubbleStats.step = 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
     }
     if (!drawn) { // (the processor's: asked for, or the card could not draw it this time)

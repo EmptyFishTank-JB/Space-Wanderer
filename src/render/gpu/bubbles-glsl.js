@@ -13,6 +13,10 @@
 // group of them is sphere traced on the smooth minimum of their signed distances, and the crossings are kept as the processor
 // keeps them. A wall in filled territory that cuts out an enclosed faction adds that faction's own shell layer under the wall.
 //
+// The 'shade' mode (bubbles3d.js shadeCos2, the processor's default): a blended sphere keeps its analytic hit, and only its fresnel's
+// cos^2 comes from the blended normal (the gradient of the smooth field at the hit, from the sphere's same-faction neighbors within
+// the blend). No march at all: the shader is built without the march's code (#define SHADE; BUBBLES_FS_SHADE).
+//
 // The numbers shared with the processor's (the steps, the cloud's scales, the whites) come from bubbles3d.js and
 // bubbletex.js as the shader is built, so they can't drift apart.
 import { BUBBLE_STEPS, VOL } from '../bubbletex.js';
@@ -29,7 +33,7 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
-export const BUBBLES_FS = `#version 300 es
+const FS_BODY = `
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -76,6 +80,7 @@ uniform vec4 uView;       // the window to draw in: x0, y0, x1, y1 (px, from the
 uniform float uH;         // the picture's height (px)
 uniform int uTilePx;      // a tile's side (px)
 uniform vec3 uCl0, uCl1;  // the cloud layers' voxel coordinates at the eye (wrapped), drift included
+uniform int uN;           // the spheres' count (the shade mode's neighbor texels follow the spheres' own, bubbles-pack.js)
 uniform float uK, uReach; // the smooth unions' blend (ly; 0: none) and how far past its radius a sphere shapes a blended surface
 
 out vec4 outColor;
@@ -164,6 +169,7 @@ void marchRegion(int r, vec3 d, float a) {
   }
 }
 
+#ifndef SHADE
 // the smooth unions: the blended field of a group's spheres, marched
 int gMem[MAXG]; vec4 gC[MAXG]; float gA[MAXG], gM0[MAXG], gM1[MAXG]; // (a member's radius and the ray's span inside its reach)
 // The ray only meets a few of a group's members at a time (each one's reach is a stretch of the ray), so the march's field is
@@ -276,6 +282,31 @@ void marchGroup(int nm, float t0, float t1, vec3 d, float a, int rStart, int rCo
   if (np > 0) crossings(np, nm, d, a, dl, rStart, rCount);
 }
 
+#endif
+
+#ifdef SHADE
+// bubbles3d.js shadeCos2: the blended normal at the point p on sphere i (m = 0, so w_j = k - a_j for each neighbor within the blend)
+float shadeCos2(int i, vec4 A, vec3 p, vec3 d, float a) {
+  vec4 N = fetch(uSph, 2 * uN + i);
+  int s0 = int(N.x), sn = int(N.y);
+  float wo = 0.0;
+  vec3 g = vec3(0.0);
+  for (int u = 0; u < sn; u++) {
+    int j = idxAt(s0 + u);
+    vec4 J = fetch(uSph, 2 * j);
+    vec3 e = p - J.xyz;
+    float l = length(e);
+    if (l == 0.0) l = 1.0;
+    float w = uK - (l - sqrt(J.w));
+    if (w <= 0.0) continue;
+    wo += w; g += (w / (2.0 * uK * l)) * e;
+  }
+  g += ((1.0 - wo / (2.0 * uK)) / sqrt(A.w)) * (p - A.xyz);
+  float g2 = dot(g, g), dn = dot(g, d);
+  return g2 > 0.0 ? min(1.0, dn * dn / (g2 * a)) : 1.0;
+}
+#endif
+
 void main() {
   outColor = vec4(0.0);
   int px = int(gl_FragCoord.x), py = int(uH - gl_FragCoord.y); // the pixel's column and its row from the top
@@ -311,7 +342,11 @@ void main() {
         if (dot(ev, ev) < J.w) { ok = false; break; } // (inside another bubble: not the boundary)
       }
       if (ok && rCount > 0 && hiddenByFill(rStart, rCount, p, side == 1 ? d / sqrt(a) : -d / sqrt(a))) ok = false; // (filled territory just outside: the inner side of a pocket, the facing sides of a bridged gap)
+#ifdef SHADE
+      if (ok) addHit(t, 0, i, B.w >= 0.0 ? shadeCos2(i, A, p, d, a) : h2 / A.w); // (a blended sphere: the blended normal's cos^2)
+#else
       if (ok) addHit(t, 0, i, h2 / A.w);
+#endif
     }
   }
   // the walls: the radical plane where it lies inside the lens, and no third bubble's cell holds the point
@@ -367,6 +402,7 @@ void main() {
     }
     if (ok) addHit(t, 1, w, wd);
   }
+#ifndef SHADE
   if (gCount > 0) { // the blended groups: each one's spheres whose reach the ray enters, marched as one field
     int done[MAXGR];
     for (int nd = 0; nd < MAXGR; nd++) {
@@ -394,6 +430,7 @@ void main() {
       marchGroup(nm, max(NEAR, t0), t1, d, a, rStart, rCount);
     }
   }
+#endif
   for (int e = 0; e < rCount; e++) marchRegion(idxAt(rStart + e), d, a); // (the filled territory's own surfaces)
   if (nh == 0) return;
 
@@ -427,3 +464,8 @@ void main() {
   float A = 1.0 - T, qa = max(1.0, rnd(A * STEPS)), alpha = qa / STEPS;
   outColor = vec4(col / A / 255.0 * alpha, alpha); // (premultiplied, as the canvas is made)
 }`;
+
+/** The shader with the smooth unions marched exactly (smoothMode 'march'). */
+export const BUBBLES_FS = `#version 300 es${FS_BODY}`;
+/** The shader without the march: the blended spheres keep their hits and the blended normal shades them (smoothMode 'shade': the processor's default). */
+export const BUBBLES_FS_SHADE = `#version 300 es\n#define SHADE${FS_BODY}`;
