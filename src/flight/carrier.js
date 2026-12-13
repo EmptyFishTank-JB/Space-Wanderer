@@ -1,4 +1,4 @@
-// The aerostat carrier (docs/concepts/stations/aerostat-carrier-twin-envelope*.jpg): a catamaran in a giant's air. A
+// The aerostat carrier (assets/concepts/stations/aerostat-carrier-twin-envelope*.jpg): a catamaran in a giant's air. A
 // long steel-truss flight deck slung between two armored lifting-gas envelopes, each a ribbed cigar banded in orange
 // with a fin at its tail and a spike at its nose; four outrigger ducted-fan pods holding it head to wind; five pads
 // down the deck with their blast deflectors and elevator plates; a glassed control bridge under the deck's bow; and

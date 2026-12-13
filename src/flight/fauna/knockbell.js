@@ -1,4 +1,4 @@
-// The Knockbell's shape (fauna.js has its life), from its sheet (docs/concepts/fauna/knockbell-sheet.webp). Pure: no DOM.
+// The Knockbell's shape (fauna.js has its life), from its sheet (assets/concepts/fauna/knockbell-sheet.webp). Pure: no DOM.
 import { v3, FLAP_FRAMES, faceOut, ringAt, meshCache } from './shape.js';
 
 const VANE = [74, 62, 136], VANE_RIB = [108, 94, 168], GILL = [42, 32, 76], GILL_RIB = [70, 54, 110], CILIA = [232, 140, 70];

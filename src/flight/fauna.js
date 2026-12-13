@@ -15,7 +15,7 @@
 //   crown, a balance weight hanging under it. Open it's a stack of mushroom caps, feeding; shut it's a green pinecone,
 //   diving. It calls with a double knock, its vanes snapping shut twice, heard through the hull.
 //
-// (Each kind's shape, from its sheet in docs/concepts/fauna/, is in its own file under fauna/.)
+// (Each kind's shape, from its sheet in assets/concepts/fauna/, is in its own file under fauna/.)
 //
 // (The Crush-Anchor, deeper still, is its own item.) Each aerostat keeps its own, a pure function of the world: a
 // Vesper Ray pod just under it, at the band's top, and Aero-glint swarms round it. The rest roam: a few live groups

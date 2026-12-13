@@ -1,4 +1,4 @@
-// The Spire Ring Promenade (docs/concepts/concepts-info-gemini.md): the walkable deck of an aerostat (src/flight/aerostat.js),
+// The Spire Ring Promenade (assets/concepts/concepts-info-gemini.md): the walkable deck of an aerostat (src/flight/aerostat.js),
 // a promenade wrapped all the way round the station's core. Weathered off-white and hazard-yellow airlock gates on its
 // inner wall (one to each pad's boarding tube), tall canted windows all along its outer wall looking out over the
 // cantilevered pads and the clouds, and between the gates the port's counters: the contracts terminals, a bar, the

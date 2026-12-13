@@ -54,7 +54,7 @@ export function mountReferences(app) {
       } }, h('img', { src: `../${c.path}`, loading: 'lazy', alt: c.id, width: 150, height: 100 }), h('span', {}, c.id))) : h('p', { class: 'muted' }, 'No concept matches.'));
     };
     filter.addEventListener('input', show);
-    dlg = modal(`A concept for the ${C.VIEW_NAMES[view]} view`, [h('p', { class: 'muted' }, "The repo's concept art (docs/concepts/ships/). It is kept in the design by its path, so the file stays where it is."), filter, grid], [{ label: 'Cancel' }], { wide: true });
+    dlg = modal(`A concept for the ${C.VIEW_NAMES[view]} view`, [h('p', { class: 'muted' }, "The repo's concept art (assets/concepts/ships/). It is kept in the design by its path, so the file stays where it is."), filter, grid], [{ label: 'Cancel' }], { wide: true });
     show();
   }
 
@@ -93,7 +93,7 @@ export function mountReferences(app) {
       h('p', { class: 'muted' }, 'A picture laid in a view to model over, like a CAD underlay. One per view; it stays put in meters as you pan and zoom, is kept with the design, and is never part of Export for the game.'),
       h('div', { class: 'seg wide', role: 'group', 'aria-label': 'View' }, R.REF_VIEWS.map((k) => h('button', { 'aria-pressed': String(view === k), title: `The ${C.VIEW_NAMES[k]} view's picture`, onclick: () => { S.refView = k; if (app.viewport) app.viewport.showView(k); app.refresh(); } }, C.VIEW_NAMES[k] + (refOf(k) ? ' ●' : '')))),
       h('div', { class: 'row-btns' },
-        h('button', { class: r ? '' : 'primary', onclick: () => fromConcepts(view), title: "Pick one of the repo's concept art (docs/concepts/ships/)" }, '▦ Concept art…'),
+        h('button', { class: r ? '' : 'primary', onclick: () => fromConcepts(view), title: "Pick one of the repo's concept art (assets/concepts/ships/)" }, '▦ Concept art…'),
         h('button', { onclick: () => fromDisk(view), title: 'Any picture from your disk (kept inside the design)' }, '⇪ From disk…'),
         r ? h('button', { class: 'danger', onclick: () => { app.edit('Remove reference image', (d) => { delete d.references[view]; if (!Object.keys(d.references).length) delete d.references; }); touch(); } }, 'Remove') : null)));
     if (!r) { kids.push(h('p', { class: 'muted pad' }, `No picture under the ${C.VIEW_NAMES[view]} view yet.`)); return kids; }

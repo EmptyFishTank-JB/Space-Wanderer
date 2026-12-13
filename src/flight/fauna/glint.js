@@ -1,4 +1,4 @@
-// The Aero-glint's shapes (fauna.js has its life), from its sheet (docs/concepts/fauna/aero-glint-sheet.webp): the
+// The Aero-glint's shapes (fauna.js has its life), from its sheet (assets/concepts/fauna/aero-glint-sheet.webp): the
 // spawn, 15-30 cm long, and the adult, a great jellyfish of the upper air. Pure: no DOM.
 import { v3, FLAP_FRAMES, wrapFrame, faceOut, meshCache } from './shape.js';
 

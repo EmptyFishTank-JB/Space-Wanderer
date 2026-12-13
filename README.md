@@ -1334,7 +1334,7 @@ Sagan Spire is on the system map too, in Mavis 1102's close-up: pick it for what
 for its own view, the aerostat turning over the giant's clouds.
 
 **Mavis 1102's fauna** (`src/flight/fauna.js`; each kind's shape under `src/flight/fauna/`, from its sheet in
-`docs/concepts/fauna/`) lives in its air, each kind at its own depth:
+`assets/concepts/fauna/`) lives in its air, each kind at its own depth:
 
 - **Aero-glint** (0.1–0.5 bar, high over the clouds): the adults are huge, golden jellyfish 56 m across, a gas-filled
   cap over iridescent feathered sails and long spore-beaded tentacles trailing far below, glittering as they pulse.
@@ -3171,7 +3171,7 @@ colors: the objects and the prefab library on the left, the views in the middle,
 - **Reference images** (the Reference tab; `src/editor/references.js`, `ui/refpanel.js`, `ui/refimage.js`). A picture laid
   under the Top, Front or Side view to model over, like a CAD underlay: one per view, loaded **From disk** (any
   picture; one too big to keep with the design is shrunk to 2048 px and about 1.5 million characters) or picked from
-  **Concept art** (a grid of thumbnails of `docs/concepts/ships/`, listed by its `catalog.json`; kept by its path, so
+  **Concept art** (a grid of thumbnails of `assets/concepts/ships/`, listed by its `catalog.json`; kept by its path, so
   the file stays where it is). It sits in the view's plane in meters, so panning and zooming leave it where it is.
   Per picture: position (the center in the view's own axes, typed in or dragged), width in meters, turn, opacity, flip,
   show, **lock** (clicks and drags pass through it to the model; unlocked, a drag in the view moves it, and Shift or

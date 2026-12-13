@@ -179,7 +179,7 @@ open with what's wrong).
         (every copy following) and unlinked; undo and redo; drafts autosaved in the browser, Open, Save, Export and
         Import, Export for the game; a help overlay. *(done, untested)*
   - [x] **Reference images** under the Top, Front and Side views (a picture per view from disk or from the concept
-        art in `docs/concepts/ships/`; position, scale with a two-point set-scale helper, turn, opacity, flip, show,
+        art in `assets/concepts/ships/`; position, scale with a two-point set-scale helper, turn, opacity, flip, show,
         lock, behind or in front; saved with the design, kept out of Export for the game). *(done, untested)*
         - [ ] A reference as a camera-facing plane in the perspective view (optional, not built).
   - [ ] Left from its review (minor): Stop after an undo or redo during Play leaves the axes at the played angle (and
@@ -384,14 +384,14 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       biomes (forests, fields, reefs), plants of every size, made from rules per world.
 
 ### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
-- [x] Aero-glint, Vesper Ray, Keelhook, Knockbell, each from its sheet (`docs/concepts/fauna/*-sheet.webp`), at its
+- [x] Aero-glint, Vesper Ray, Keelhook, Knockbell, each from its sheet (`assets/concepts/fauna/*-sheet.webp`), at its
       pressure: the Aero-glint's adults huge (56 m) with their spawn as swarms of specks round them; the Keelhook gripping
       hulls in the storm; the Knockbell's double knock its vanes snapping shut. *(done, untested)*
 - [ ] Shapes made before the sheets were found, kept to reuse for more fauna (`src/flight/fauna/`): a manta-like
       flyer, 9 m (`mantaMesh`, the first Vesper Ray); a hooked beetle-like hanger, 3 m (`hookbeetleMesh`, the first
       Keelhook); a jellyfish-like drifting bell, 4 m (`driftbellMesh`, the first Knockbell); a great ribbed bell, 56 m
       (`veilbellMesh`, the first Aero-glint adult).
-- [ ] **The Crush-Anchor** (your sheet and canopy view, `docs/concepts/fauna/crush-anchor-*.webp`; Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
+- [ ] **The Crush-Anchor** (your sheet and canopy view, `assets/concepts/fauna/crush-anchor-*.webp`; Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
       150–200 km below the cloud tops, past the light), reached only with a deep-atmosphere or abyssal hull. A long
       armored body, a heavy wedge head, curved gravitational anchor arms, glowing pressure sensors and pulsed jet
       vents down its flanks. Drifts, then strikes; it clamps onto a hull with its arms, its weight and the pressure
@@ -619,7 +619,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       land on: no seas to fly low over as the earth-like worlds have, nothing to set down on, and little to see close
       in. To work out together: their seas and weather up close, islands or floating platforms to land on, what
       lives there, and what the rover and the suit can do.
-- [ ] **Concourses by world** from your concepts (`docs/concepts/concourses/`), each with its own outlook on
+- [ ] **Concourses by world** from your concepts (`assets/concepts/concourses/`), each with its own outlook on
       its world through the glass:
       - water worlds: an undersea dome with a bar on two levels, a deep-sea view, subs going by and vents
         glowing below; a transit corridor under the sea; a sub pen with a moon pool in the ocean platform;
@@ -629,8 +629,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - an icy world: a geodesic dome with aurora overhead, a canteen, hydroponics, steam stacks outside;
       - a desert canyon: a canteen with the pad and the garage (SRV access) below the windows.
       More concepts to come (submerged concourses, terrain).
-- [ ] **Surface and atmospheric stations** from your concepts (`docs/concepts/stations/`, a view and a plan of each;
-      what each is for and its matching concourse in `docs/concepts/concepts-info-gemini.md`):
+- [ ] **Surface and atmospheric stations** from your concepts (`assets/concepts/stations/`, a view and a plan of each;
+      what each is for and its matching concourse in `assets/concepts/concepts-info-gemini.md`):
       - water worlds:
         - the ocean rig (`ocean-rig/`): a rusted platform on braced columns, big and small decks, tower, tanks,
           cranes, a cargo yard;
@@ -654,7 +654,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - Where a pad can't drop, a sealed boarding tube runs out to the ship's airlock.
       - On worlds with air you can breathe (water worlds, earth-likes), the open deck can be enough.
       - Spaceport concepts to come.
-- [ ] **Terrain** from your concepts (`docs/concepts/terrain/`): a desert canyon, layered sandstone walls, scree and
+- [ ] **Terrain** from your concepts (`assets/concepts/terrain/`): a desert canyon, layered sandstone walls, scree and
       blowing dust, with a spaceport set into it (a tower, a ship pad and a rover pad, a garage ramp). More to come.
 - [x] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
       missions too) and more, seen in supercruise and within some range in normal space. *(done, untested)*

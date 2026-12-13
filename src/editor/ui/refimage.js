@@ -3,7 +3,7 @@
 // the browser's storage with the design; the repo's concept art is listed from its catalog.json.
 import { fitSize, sourceUrl, MAX_SIDE } from '../references.js';
 
-export const CONCEPTS = 'docs/concepts/ships/';
+export const CONCEPTS = 'assets/concepts/ships/';
 /** The most characters a picture's data: URL may take in the design (the browser keeps about five million for a whole page). */
 export const MAX_CHARS = 1_500_000;
 
@@ -69,7 +69,7 @@ export function pickPicture() {
 }
 
 let concepts = null;
-/** The repo's concept art: [{ id, description, path }] from docs/concepts/ships/catalog.json (fetched once). */
+/** The repo's concept art: [{ id, description, path }] from assets/concepts/ships/catalog.json (fetched once). */
 export async function conceptList() {
   if (concepts) return concepts;
   const r = await fetch(`../${CONCEPTS}catalog.json`);

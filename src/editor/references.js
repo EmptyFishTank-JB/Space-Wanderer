@@ -2,7 +2,7 @@
 // front of) the Top, Front or Side view, to model over. A design keeps at most one per view in `design.references`
 // ({ top, front, side }); each is { src, aspect, x, y, width, rotation, opacity, flip, visible, locked, front }.
 // `src` is { kind: 'data', url (a data: URL), name } for a picture loaded from disk, or { kind: 'path', path (from the
-// repository's root, e.g. docs/concepts/ships/<id>.webp), name } for one of the repo's concepts. The picture sits in the
+// repository's root, e.g. assets/concepts/ships/<id>.webp), name } for one of the repo's concepts. The picture sits in the
 // view's plane, in world units (so panning and zooming leave it where it is): its center at (x, y) meters in the view's
 // own axes (Top: X right, Y up; Front: Y right, Z up; Side: X right, Z up), `width` meters across, `aspect` its height
 // over its width, turned `rotation` degrees counterclockwise on the screen (after `flip` mirrors it left to right).

@@ -10,7 +10,7 @@ import { saveDesign, loadDesign, exportProposal } from '../src/editor/io.js';
 
 const near = (a, b, tol = 1e-9) => assert.ok(Math.abs(a - b) <= tol, `${a} is not ${b}`);
 const PNG = 'data:image/png;base64,iVBORw0KGgo=';
-const concept = { kind: 'path', path: 'docs/concepts/ships/large-human-industrial-freighter-001.webp', name: 'large-human-industrial-freighter-001' };
+const concept = { kind: 'path', path: 'assets/concepts/ships/large-human-industrial-freighter-001.webp', name: 'large-human-industrial-freighter-001' }; // (the concepts moved from docs/concepts to assets/concepts)
 const withBox = () => { const d = D.createDesign({ name: 'Ref test' }); D.addPrimitive(d, 'box', {}); return d; };
 
 test('a reference starts whole and refuses a bad source', () => {
@@ -115,7 +115,7 @@ test('broken references are left out with a word, the rest kept', () => {
   assert.deepEqual(loadDesign(saveDesign(e)).design.references, {});
   // missing fields filled, numbers kept in range
   const f = withBox();
-  f.references = { front: { src: { kind: 'path', path: 'docs/concepts/ships/a.webp' }, aspect: -1, width: -4, opacity: 7 } };
+  f.references = { front: { src: { kind: 'path', path: 'assets/concepts/ships/a.webp' }, aspect: -1, width: -4, opacity: 7 } }; // (the concepts moved to assets/concepts)
   const c = loadDesign(saveDesign(f)).design.references.front;
   assert.deepEqual([c.width, c.opacity, c.visible, c.locked, c.flip, c.front, c.aspect > 0], [10, 1, true, false, false, false, true]);
   assert.equal(loadDesign(JSON.stringify({ ...JSON.parse(saveDesign(withBox())), references: [1, 2] })).warnings.length, 1);
