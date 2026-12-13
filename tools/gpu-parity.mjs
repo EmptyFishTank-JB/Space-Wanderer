@@ -12,6 +12,9 @@
 //   node tools/gpu-parity.mjs hole            the black holes only (any shot named hole...: holeFeedingFace, holeSgrA, ...)
 //   node tools/gpu-parity.mjs --hole-scales 1,2 --hole-modes port,pixel,flight    the holes' scales and comparisons
 //   node tools/gpu-parity.mjs --hole-shots DIR    the holes' pictures for docs/blackholes (gpu-feeding-face_1x.png, _3x, ...)
+//   node tools/gpu-parity.mjs giant           the gas giants only (any shot named for one: jupiterClose, saturnNoRings, ...)
+//   node tools/gpu-parity.mjs --giant-scales 1,2    the giants' scales (1)
+//   node tools/gpu-parity.mjs --giant-shots DIR     the giants' pictures for docs/gpu-giants (cpu-jupiter-close_1x.png, gpu-..._3x.png, ...)
 //   node tools/gpu-parity.mjs --turning DIR       the view turning near a feeding hole: cpu-turning-before, cpu-turning, gpu-turning
 //
 // The black holes (the card's pass, gpu-hole.js) are compared in the same page: the processor as ideal as it goes (every cell a
@@ -36,7 +39,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
-const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning']);
+const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots']);
+const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShotsDir = opt('--giant-shots', null);
 const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 
@@ -191,11 +195,51 @@ try {
       console.log(`turning pictures in ${turningDir}`);
     }
   }
+  // ── the gas giants ──
+  const giantNames = await p.evaluate(() => window.parityGiants.SHOTS);
+  const giantOnly = want.length ? giantNames.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()) || 'giant'.includes(w.toLowerCase()))) : null;
+  if (!want.length || giantOnly.length) {
+    const Gs = await p.evaluate((o) => window.parityGiants.giants(o), { scales: giantScales, reps: Math.min(reps, 3), only: giantOnly });
+    console.log(`\ngas giants on the card: ${Gs.giant ? 'built' : 'NOT BUILT (the processor draws them)'}  (a software card's times: the processor standing in for one, no guide to a real card's)`);
+    if (!Gs.giant) failed = true;
+    const gc = ['shot', 's', 'rings', 'comparison', 'box%', '<=2%', '<=8%', '<=24%', 'mae', 'blur8%', 'outside', 'covXor', 'zRel', 'cpu ms', 'ref ms', 'gpu ms', 'pass ms'];
+    const gr = [];
+    for (const r of Gs.results) for (const m of ['ref', 'flight']) { const c = r.cmp[m]; gr.push([r.shot, `${r.s}`, r.ring ? 'cpu' : '-', m, c ? fmt(c.boxPct) : '-', c ? fmt(c.le2, 2) : '-', c ? fmt(c.le8, 2) : '-', c ? fmt(c.le24, 2) : '-', c ? fmt(c.mae, 2) : '-', c ? fmt(c.blur8, 2) : '-', c ? `${c.outside}` : '-', c ? `${c.covXor}` : '-', c ? (c.zRel ? c.zRel.toExponential(1) : '0') : '-', fmt(r.ms.cpu), fmt(r.ms.ref), fmt(r.ms.gpu), fmt(r.ms.pass)]); }
+    const gw = gc.map((h, i) => Math.max(h.length, ...gr.map((r) => r[i].length)));
+    const gl = (r) => r.map((v, i) => (i < 4 ? v.padEnd(gw[i]) : v.padStart(gw[i]))).join('  ');
+    console.log(gl(gc)); for (const r of gr) console.log(gl(r));
+    console.log('  ref: the processor with the face worked out at every pixel (as the card does) against the card; flight: the processor as the game flies it (a point every 4 pixels, 2x2 blocks at 2x) against the card.');
+    for (const r of Gs.results) {
+      const bad = [], ref = r.cmp.ref, fl = r.cmp.flight;
+      if (!r.ok || !ref) bad.push('the card drew nothing');
+      else {
+        if (ref.outside) bad.push(`${ref.outside} pixels changed outside the pass's box`);
+        if (ref.covXor) bad.push(`coverage differs at ${ref.covXor} pixels`);
+        if (!(ref.zRel <= 1e-3)) bad.push(`depth ${ref.zRel}`);
+        if (!(ref.le8 >= 97 && ref.le24 >= 99.8 && ref.mae <= 1)) bad.push(`against the every-pixel processor ${fmt(ref.le8, 2)}% within 8 (97), ${fmt(ref.le24, 2)}% within 24 (99.8), mean error ${fmt(ref.mae, 2)} (1)`);
+        if (!(fl.le24 >= 95)) bad.push(`against the processor as flown only ${fmt(fl.le24, 2)}% within 24 (95)`);
+      }
+      if (bad.length) { failed = true; console.log(`FAIL ${r.shot} ${r.s}x: ${bad.join('; ')}`); }
+    }
+    if (giantShotsDir) {
+      fs.mkdirSync(giantShotsDir, { recursive: true });
+      const docName = { jupiterClose: 'jupiter-close', generated: 'generated-giant' };
+      for (const n of (giantOnly || giantNames).filter((x) => docName[x])) for (const [mode, label] of [['cpu', 'cpu'], ['gpu', 'gpu']]) for (const k of [1, 3]) {
+        const id = await p.evaluate(([n, m, k]) => window.parityGiants.giantPicture(n, 1, m, k), [n, mode, k]);
+        await shotOf(p, id, path.join(giantShotsDir, `${label}-${docName[n]}_${k}x.png`));
+      }
+      console.log(`giant pictures in ${giantShotsDir}`);
+    }
+  }
   // ── the ways back to the processor ──
   const lost = await p.evaluate(() => window.parity.fallback.lost());
   const lostOk = lost.decisionNext.path === 'gpu' && lost.next.identical && lost.drawRunLost === false && lost.untouched && !lost.black && lost.decisionAfterEvent.reason === 'lost' && lost.decisionRestored.path === 'gpu' && lost.runAfter && lost.runAfter.ok && lost.after.ok;
   console.log(`${lostOk ? 'ok  ' : 'FAIL'} the card lost between frames: the next frame the processor's (same as SOFTWARE: ${lost.next.identical}, black: ${lost.black}), drawRun on the lost card ${lost.drawRunLost} (raster untouched: ${lost.untouched}), then '${lost.decisionAfterEvent.reason}'; restored: ${lost.decisionRestored.path}, its run ${lost.runAfter && lost.runAfter.ok ? 'on the card' : 'not drawn'}, parity ${lost.after.ok ? 'kept' : 'LOST'} (same ${fmt(lost.after.eqPct, 3)}%, max ${lost.after.max})`);
   failed ||= !lostOk;
+  const gl2 = await p.evaluate(() => window.parityGiants.giantLost());
+  const glOk = gl2.onCardBefore && gl2.lostFrame.same && gl2.lostFrame.drawn && gl2.lostFrame.pass == null && gl2.lostCall === false && gl2.untouched && gl2.restored === 'gpu' && gl2.onCardAfter;
+  console.log(`${glOk ? 'ok  ' : 'FAIL'} the card lost with a gas giant on it: it was on the card (${gl2.onCardBefore}), the next frame the processor's (same as before: ${gl2.lostFrame.same}, not black: ${gl2.lostFrame.drawn}, the card's pass ${gl2.lostFrame.pass}), drawGiant on the lost card ${gl2.lostCall} (raster untouched: ${gl2.untouched}); restored: ${gl2.restored}, the giant on the card again (${gl2.onCardAfter})`);
+  failed ||= !glOk;
   const hl = await p.evaluate(() => window.parity.fallback.holeLost());
   const hlOk = hl.onCardBefore && hl.next.identical && hl.next.pass == null && hl.decisionRestored.path === 'gpu' && hl.onCardAfter;
   console.log(`${hlOk ? 'ok  ' : 'FAIL'} the card lost with a black hole on it: the hole was on the card (${hl.onCardBefore}), the next frame the processor's (same as SOFTWARE: ${hl.next.identical}, the card drew it: ${hl.next.pass != null}); restored: ${hl.decisionRestored.path}, the hole on the card again (${hl.onCardAfter})`);

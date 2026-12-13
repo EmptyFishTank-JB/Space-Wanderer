@@ -93,8 +93,9 @@ async function flightCase(id) {
           const w = sway(i);
           r.render(ctx, { scene: shot.scene, sky: shot.sky, cam: turned(shot.cam, w.yaw, w.pitch), t: shot.t + i / 30, orbits: false, post: { ...POST, gpu } }, scale);
         },
-        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds, gpuHole: r.stats.gpuHole }),
-        onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null,
+        // (a gas giant's pass on the card is the worlds' own number in the report: gw)
+        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds ?? r.stats.gpuGiant, gpuHole: r.stats.gpuHole }),
+        onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null || r.stats.gpuGiant != null,
       };
     },
   };

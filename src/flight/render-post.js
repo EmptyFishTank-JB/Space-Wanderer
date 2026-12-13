@@ -12,6 +12,8 @@ import { planRun, starIz, worthSending } from './gpu-worlds.js';
 import { gpuWorlds } from './gpu-worlds-draw.js';
 import { gpuHole } from './gpu-hole-draw.js';
 import { planHole } from './gpu-hole.js';
+import { planGiant } from './gpu-giant.js';
+import { gpuGiant } from './gpu-giant-draw.js';
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
@@ -30,21 +32,52 @@ export class GraphicsRenderer extends SpaceRenderer {
    * The worlds, far to near. With RENDERER on GPU (o.post.gpu: chosen, and able to run) each is set up first, the
    * stretch of them the graphics card can draw (gpu-worlds.js planRun: stars, solid worlds without rings, the specks
    * among them) is drawn there in one go where it's worth the trip (worthSending, by the card's cost), and the rest here
-   * as ever, in the same order (render.js drawSteps). Where the card fails or is lost, the same stretch is drawn here
-   * instead, in the same frame. this.stats.gpuWorlds: the card's run in ms (null with none sent); gpuRun: the run
-   * planned, { n entries, box, px, sent (worth the trip), ok (drawn there) }, or null for none.
+   * as ever, in the same order (render.js drawSteps). A gas giant is a pass of its own between those stretches
+   * (gpu-giant.js planGiant: its ball, the field at every pixel; its rings, where it has them, the processor's, laid over
+   * it), weighed the same way. Where the card fails or is lost, the same stretch or giant is drawn here instead, in the
+   * same frame. this.stats.gpuWorlds: the card's runs in ms (null with none sent); gpuRun: the last run planned, { n entries,
+   * box, px, sent (worth the trip), ok (drawn there) }, or null for none; gpuGiant: the giant's pass in ms (null with none),
+   * gpuGiantRun: { box, px, sent, ok } for the last giant planned.
    */
   worlds(o, air, list, near) {
-    const G = o.post && o.post.gpu ? gpuWorlds() : null;
-    this.stats.gpuWorlds = null; this.stats.gpuRun = null;
-    if (!G) return super.worlds(o, air, list, near);
+    const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null;
+    this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null;
+    if (!G && !GG) return super.worlds(o, air, list, near);
     const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
     const steps = list.map(({ b }) => ((near && near.body === b) || inClouds(b, o.cam) ? { b, cpu: true } : { b, S: this.sphereSetup(b, o, false, air) }));
-    const run = planRun(steps, view), sent = !!run && worthSending(run, G.cost);
+    let pos = 0;
+    while (pos < steps.length) {
+      // the next giant the card can draw: the worlds before it in a run of their own
+      let gi = -1, gr = null;
+      if (GG) for (let i = pos; i < steps.length && !gr; i++) { gr = planGiant(steps[i], i, view); if (gr) gi = i; }
+      this.worldsSpan(G, steps, pos, gi < 0 ? steps.length : gi, o, air, near, view);
+      if (gi < 0) break;
+      gr.steps = steps; // (for a stand-in card that draws it with the processor's own drawers: the tests', the parity page's)
+      const sent = worthSending(gr, GG.cost);
+      this.stats.gpuGiantRun = { box: gr.box, px: gr.px, sent, ok: false };
+      if (!sent) this.drawSteps(steps, gi, gi + 1, o, air, near);
+      else {
+        const t0 = performance.now(), ok = GG.drawGiant(R, gr, o);
+        if (ok) {
+          // (its rings over it, the pixels they have always had: the ball's depth is in the raster, a ring nearer than it laid over its color)
+          if (gr.S.ring) this.sphereFill({ ...gr.S, ringsOnly: true, halo: false }, o);
+          this.sphereAfter(gr.S, o);
+        } else this.drawSteps(steps, gi, gi + 1, o, air, near);
+        this.stats.gpuGiant = +(performance.now() - t0).toFixed(2);
+        this.stats.gpuGiantRun.ok = ok;
+      }
+      pos = gi + 1;
+    }
+  }
+  /** Steps a to b of the worlds' list: the stretch the card draws (planRun) in one go where it's worth the trip, the rest here. */
+  worldsSpan(G, steps, a, b, o, air, near, view) {
+    if (a >= b) return;
+    const span = a === 0 && b === steps.length ? steps : steps.slice(a, b), R = this.R;
+    const run = G ? planRun(span, view) : null, sent = !!run && worthSending(run, G.cost);
     if (run) this.stats.gpuRun = { n: run.entries.length, box: run.box, px: run.px, sent, ok: false };
-    if (!sent) return this.drawSteps(steps, 0, steps.length, o, air, near);
-    this.drawSteps(steps, 0, run.i0, o, air, near);
+    if (!sent) return this.drawSteps(span, 0, span.length, o, air, near);
+    this.drawSteps(span, 0, run.i0, o, air, near);
     const t0 = performance.now();
     // (a star's middle pixel, and its depth before the run: should something nearer be drawn there already, the glare goes by that)
     const ks = run.stars.map((S) => this.starMark(S, 0).k), pre = ks.map((k) => (k >= 0 ? R.depth[k] : 0));
@@ -57,10 +90,10 @@ export class GraphicsRenderer extends SpaceRenderer {
       const k = ks[i], z = k >= 0 ? R.depth[k] : 0, iz = starIz(S, view);
       this.starAt = this.starMark(S, k < 0 ? 0 : Math.abs(z / iz - 1) < 1e-3 ? z : Math.max(pre[i], Math.fround(iz)));
     });
-    else this.drawSteps(steps, run.i0, run.i1, o, air, near);
-    this.stats.gpuWorlds = +(performance.now() - t0).toFixed(2);
+    else this.drawSteps(span, run.i0, run.i1, o, air, near);
+    this.stats.gpuWorlds = +((this.stats.gpuWorlds || 0) + performance.now() - t0).toFixed(2);
     this.stats.gpuRun.ok = ok;
-    this.drawSteps(steps, run.i1, steps.length, o, air, near);
+    this.drawSteps(span, run.i1, span.length, o, air, near);
   }
   /**
    * A black hole on the graphics card (gpu-hole.js, gpu-hole-draw.js), where the RENDERER is GPU and the card can run it: the
