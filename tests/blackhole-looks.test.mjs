@@ -111,13 +111,13 @@ test('menu scenes 17 (Sgr A* as observed) and 18 (the feeding hole): the scenes,
   assert.deepEqual(o.models(0, o.camAt(0)), [], 'no ship');
   assert.equal(holeGas(o.scene.star, o.scene).style, 'observed'); assert.equal(holeGas(o.scene.star, o.scene).jets, false);
   assert.equal(holeGas(f.scene.star, f.scene).style, 'feeding'); assert.equal(holeGas(f.scene.star, f.scene).jets, true);
-  assert.ok(!f.scene.star.disk && f.scene.star.menuPlanet);
+  assert.ok(!f.scene.star.disk && f.scene.star.menuCompanion); // (scene 18 has its companion star now, in place of the little planet)
   // the other two Sgr A* scenes are as they were
   assert.equal(holeGas(old.scene.star, old.scene).style, 'soft'); assert.ok(v1.scene.star.disk && old.models(0, old.camAt(0)).length === 1 && v1.models(0, v1.camAt(0)).length === 1);
 });
 
 test('the feeding scene\'s planet and flares stay inside the 320 by 180 picture, round the whole loop', () => {
-  const P = FEEDING_SHOT.planet;
+  const P = FEEDING_SHOT.planet || { x: 160, y: 90, ax: 14, ay: 5, period: 90, r: 7 }; // (scene 18 has no planet now: a stand-in's loop keeps planetAt itself checked)
   for (let t = 0; t < 600; t += 0.5) { const q = planetAt(P, t); assert.ok(q.x - q.r >= 0 && q.x + q.r <= 320 && q.y - q.r >= 0 && q.y + q.r <= 180, `planet at ${t}: ${JSON.stringify(q)}`); }
   // the flares: each one's middle (the disk's frame to the picture: the view's basis), a gaussian's reach round it
   const st = stageOf(17, data.space), star = st.scene.star, G = holeGas(star, st.scene), L = FEEDING_SHOT.L, [cx, cy] = FEEDING_SHOT.at, rsPx = (L * 0.42) / B_CRIT;

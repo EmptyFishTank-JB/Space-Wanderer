@@ -51,7 +51,7 @@ function bGrid() {
   for (let b = 0.1; b < 2.2; b += 0.1) bs.push(b);
   for (let b = 2.2; b < 3.2; b += 0.02) bs.push(+b.toFixed(3));
   for (let b = 3.2; b < 12; b += 0.05) bs.push(+b.toFixed(3));
-  for (let b = 12; b <= 44; b *= 1.025) bs.push(b);
+  for (let b = 12; b <= 110; b *= 1.025) bs.push(b); // (out to 110 rs: a companion star stands 40-odd rs from the hole, and its picture reaches that far from the middle)
   return Float64Array.from(bs);
 }
 /**
@@ -133,10 +133,11 @@ export function holeGas(st, scene) {
     else return null;
   }
   if (!(a > 0)) return null;
-  const h = strHash(`${seed}:${id}:disk`), tilt = 0.15 + hash(h, 1, 5) * 1.0, az = hash(h, 2, 5) * Math.PI * 2;
+  const style = styleFor(st, scene), comp = style === 'feeding' ? companionSpec(st) : null;
+  // (a companion-fed disk lies in the pair's orbital plane, which the game keeps in the system's plane (z = 0): only a few degrees off it, so the star's stream runs in the disk; any other hole's tilts widely)
+  const h = strHash(`${seed}:${id}:disk`), tilt = comp && comp.dir ? COMP_TILT[0] + hash(h, 1, 5) * (COMP_TILT[1] - COMP_TILT[0]) : 0.15 + hash(h, 1, 5) * 1.0, az = hash(h, 2, 5) * Math.PI * 2;
   const n = st.diskN ? norm(st.diskN) : [Math.sin(tilt) * Math.cos(az), Math.sin(tilt) * Math.sin(az), Math.cos(tilt)];
-  const style = styleFor(st, scene);
-  return { activity: a, n, spin: st.diskSpin || (hash(h, 3, 5) < 0.5 ? 1 : -1), seed: h, style, jets: style === 'feeding' && JETS && st.jets !== false };
+  return { activity: a, n, spin: st.diskSpin || (hash(h, 3, 5) < 0.5 ? 1 : -1), seed: h, style, jets: style === 'feeding' && JETS && st.jets !== false, comp };
 }
 /**
  * The style a hole's gas has: the stage's own (st.diskStyle), else the old default (DISK_STYLE) where the stage set its own
@@ -149,6 +150,112 @@ export function styleFor(st, scene) {
   const id = (scene && scene.sys && scene.sys.id) || '';
   if (/^real:/.test(id)) return 'observed';
   return st.b && st.b.companion ? 'feeding' : DISK_STYLE;
+}
+
+
+// ───────── the companion star being eaten ─────────
+/**
+ * A feeding hole's companion star: drawn in the ray march (traceRay), so the lens bends it as it does the gas. A star filling its
+ * Roche lobe, a teardrop pulled out toward the hole to a tip at the inner Lagrange point (L1); from that tip a thin bright stream
+ * of gas runs on a ballistic arc (a Kepler orbit from L1, bent forward as the pair turns, so it falls into the disk's outer
+ * edge well ahead of the star) and strikes the edge at a hot spot. The stream brightens and heats from orange to white as it
+ * falls, with clumps running in along it. All of it lies in the disk's plane, in rs, at the pair's separation COMP_A.
+ *   comp spec { cls, color (rgb 0..1), a (the star's distance from the hole, rs), Rs (its radius), tip (how far the L1 tip is pulled
+ *   out: the surface is Rs · (1 + tip · cos⁴) toward the hole), amp, ang (its angle in the disk's plane at t = 0) or dir (a world
+ *   direction: the plane's own angle from it), omega (rad/s it goes round the hole: 0 where the world keeps the star still), swing [rad, s] (it rocks that far each way about its place, once in that many seconds: for a scene that must keep its picture) }.
+ */
+export const COMP_A = 42, COMP_TIP = 0.6, COMP_TILT = [0.03, 0.15], STREAM_EDGE = 0.7, COMP_NS = 24, COMP_VEC4 = 5 + COMP_NS;
+/** A companion star's light by its class (rgb, 0..255): the sky's point of it, and the star the hole eats. */
+export const COMPANION_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255], F: [245, 245, 255], G: [255, 240, 210], K: [255, 205, 150], M: [255, 165, 115], D: [225, 235, 255] };
+const COMP_RSUN = { O: 7, B: 4, A: 1.7, F: 1.3, G: 1, K: 0.75, M: 0.35, D: 0.012 };
+/**
+ * The companion a feeding hole eats, or null: a stage's own (st.menuCompanion: any of the spec's fields), else the system's real
+ * one (st.b.companion: its class and colour, its direction from the hole, the real one in the sky: the star is drawn at COMP_A rs, not
+ * the hundreds of AU it is: a stylized separation, its radius from its class's). st.companion = false for none.
+ */
+export function companionSpec(st) {
+  if (!st || !st.b || st.companion === false) return null;
+  if (st.menuCompanion) return { cls: 'K', color: [1, 0.7, 0.4], a: COMP_A, Rs: 7, tip: COMP_TIP, amp: 0.8, ang: Math.PI, omega: 0, ...st.menuCompanion };
+  const C = st.b.companion;
+  if (!C) return null;
+  const rsun = C.radiusSun || COMP_RSUN[C.cls] || 0.8, c = COMPANION_C[C.cls] || [255, 220, 190], m = Math.max(...c);
+  return { cls: C.cls, color: c.map((v) => v / m), a: COMP_A, Rs: Math.max(2.6, Math.min(8.5, 5 + 2.6 * Math.log10(rsun))), tip: COMP_TIP, amp: 0.8, dir: [Math.cos(C.angle), Math.sin(C.angle), 0], ang: 0, omega: 0 };
+}
+/** The star's surface toward cos = c (c = 1 toward the hole): Rs, pulled out to a tip at L1, a little at the back. */
+export const starRadius = (Rs, tip, c) => Rs * (1 + tip * Math.pow(c > 0 ? c : 0, 4) + (c < 0 ? 0.06 * c * c : 0));
+/** The radius at which the stream strikes the disk, rs: where the gas has thinned to its outer edge. */
+export const streamEdge = (P) => P.rOut * STREAM_EDGE;
+const STREAMS = new Map();
+/**
+ * The stream's shape in the star's own frame (the star at angle 0, the hole at the middle), as COMP_NS samples from L1 (f = 0) to the
+ * disk's edge (f = 1) at radii that run evenly from r1 to rHit: psi (the angle each is at ahead of the star, rad), w (its width,
+ * σ in rs, already divided by how slanted the stream is across the circle of its radius, so the march reads it from the radius
+ * alone) and s (the length along it, rs). The path is the Kepler orbit (GM = 1) a clump of gas takes from L1, where it goes with
+ * the pair's turn (Ω = a^-1.5, less where that would not let it reach the edge) and a small push inward; in the frame that turns with the star each point lags Ω times its
+ * flight time behind where the orbit puts it.
+ */
+export function streamShape(a, r1, rHit) {
+  const key = `${a}|${r1}|${rHit}`;
+  let S = STREAMS.get(key);
+  if (S) return S;
+  const om = Math.pow(a, -1.5), dt = 0.4, rr = [r1], ph = [0], tt = [0];
+  // (a star small for its separation has its L1 far out, and gas corotating there has too much angular momentum to fall in to the disk's edge: it circularizes outside it. The stream is let lose some of that (the star's tides and pressure do), just enough that its orbit reaches the edge)
+  const jNeed = Math.sqrt((2 * r1 * rHit * 0.92) / (r1 + rHit * 0.92)), fCo = Math.min(1, jNeed / (r1 * r1 * om));
+  let x = r1, y = 0, vx = -0.025, vy = r1 * om * fCo;
+  const acc = (px, py) => { const d = Math.hypot(px, py); return [-px / (d * d * d), -py / (d * d * d)]; };
+  for (let k = 1; k < 6000 && Math.hypot(x, y) > rHit; k++) {
+    const [a1x, a1y] = acc(x, y), [a2x, a2y] = acc(x + 0.5 * dt * vx, y + 0.5 * dt * vy), [a3x, a3y] = acc(x + 0.5 * dt * (vx + 0.5 * dt * a1x), y + 0.5 * dt * (vy + 0.5 * dt * a1y)), [a4x, a4y] = acc(x + dt * (vx + 0.5 * dt * a2x), y + dt * (vy + 0.5 * dt * a2y));
+    x += dt * vx + (dt * dt / 6) * (a1x + a2x + a3x); y += dt * vy + (dt * dt / 6) * (a1y + a2y + a3y);
+    vx += (dt / 6) * (a1x + 2 * a2x + 2 * a3x + a4x); vy += (dt / 6) * (a1y + 2 * a2y + 2 * a3y + a4y);
+    rr.push(Math.hypot(x, y)); ph.push(Math.atan2(y, x)); tt.push(k * dt);
+  }
+  const psi = new Float64Array(COMP_NS), w = new Float64Array(COMP_NS), s = new Float64Array(COMP_NS), met = new Float64Array(COMP_NS);
+  let k = 0;
+  for (let i = 0; i < COMP_NS; i++) {
+    const f = i / (COMP_NS - 1), r = r1 + (rHit - r1) * f;
+    while (k + 1 < rr.length - 1 && rr[k + 1] > r) k++;
+    const q = Math.max(0, Math.min(1, (rr[k] - r) / Math.max(1e-9, rr[k] - rr[k + 1])));
+    psi[i] = ph[k] + (ph[k + 1] - ph[k]) * q - om * (tt[k] + (tt[k + 1] - tt[k]) * q);
+  }
+  const dr = Math.abs(rHit - r1) / (COMP_NS - 1);
+  for (let i = 0; i < COMP_NS; i++) {
+    const r = r1 + (rHit - r1) * (i / (COMP_NS - 1)), i0 = Math.max(0, i - 1), i1 = Math.min(COMP_NS - 1, i + 1), rdpsi = (r * (psi[i1] - psi[i0])) / (i1 - i0);
+    met[i] = Math.max(0.3, dr / Math.hypot(dr, rdpsi));
+    const f = i / (COMP_NS - 1);
+    w[i] = (0.42 - 0.1 * f + 0.48 * f * f) / met[i];
+    s[i] = i ? s[i - 1] + Math.hypot(r * Math.cos(psi[i]) - (r1 + (rHit - r1) * ((i - 1) / (COMP_NS - 1))) * Math.cos(psi[i - 1]), r * Math.sin(psi[i]) - (r1 + (rHit - r1) * ((i - 1) / (COMP_NS - 1))) * Math.sin(psi[i - 1])) : 0;
+  }
+  S = { a, r1, rHit, psi, w, s };
+  STREAMS.set(key, S);
+  return S;
+}
+/**
+ * The companion for a frame, as the march (and the card's block) reads it: COMP_VEC4 vec4s, flat. [0] on, cos and sin of the star's
+ * angle in the disk's plane, its distance; [1] radius, tip, bound (a sphere that holds it and its glow), r1 (the tip's distance
+ * from the hole); [2] colour rgb, brightness; [3] the stream's edge radius, its brightness, the clumps' phase (0..1, running in),
+ * the hot spot's brightness; [4] the hot spot's place (x, y), the star's glow, its limb darkening; then each of the stream's samples:
+ * the direction (unit, in the plane's own axes) the stream lies in at that radius, its width, its length along it. p1, p2, sw as makeView's.
+ */
+export function companionView(C, P, p1, p2, sw, t) {
+  if (!C) return null;
+  const out = new Float64Array(COMP_VEC4 * 4), r1 = C.a - C.Rs * (1 + C.tip), rHit = streamEdge(P), S = streamShape(C.a, r1, rHit);
+  let th = C.ang || 0;
+  if (C.dir) { const x = dot(C.dir, p1), y = dot(C.dir, p2) * sw; if (Math.hypot(x, y) > 1e-6) th = Math.atan2(y, x); }
+  th += (C.omega || 0) * t + (C.swing ? C.swing[0] * Math.sin((2 * Math.PI * t) / C.swing[1]) : 0);
+  const put = (i, a = 0, b = 0, c = 0, d = 0) => { out[i * 4] = a; out[i * 4 + 1] = b; out[i * 4 + 2] = c; out[i * 4 + 3] = d; };
+  const he = th + S.psi[COMP_NS - 1], ph = (((t / 2.1) % 1) + 1) % 1;
+  put(0, 1, Math.cos(th), Math.sin(th), C.a);
+  put(1, C.Rs, C.tip, C.Rs * (1 + C.tip) * 1.45, r1);
+  put(2, C.color[0], C.color[1], C.color[2], C.amp);
+  put(3, rHit, 1, ph, 0.55 * (0.85 + 0.15 * Math.sin(t * 2.7)));
+  put(4, rHit * Math.cos(he), rHit * Math.sin(he), 0.06, 0.95);
+  for (let i = 0; i < COMP_NS; i++) put(5 + i, Math.cos(th + S.psi[i]), Math.sin(th + S.psi[i]), S.w[i], S.s[i]);
+  return out;
+}
+/** How far on the picture the hole's gas and its companion can reach, in rs (b): reachB, and out to the star where it has one. */
+export function reachOf(V) {
+  const b = reachB(V.G.activity, V.G.style);
+  return V.cp ? Math.max(b, V.cp[3] + V.cp[6] * 0.82 + 1) : b;
 }
 
 // ───────── the gas ─────────
@@ -341,10 +448,11 @@ export function jetCurve(V, cx, cy, rsPx, sg) {
  * The view for a frame: the gas (holeGas), the direction to the eye c (a unit vector from the hole) and the picture's
  * right ex and up ey (world, square to c: ex × ey = c). All the dot products the ray needs, once.
  */
+export const planeBasis = (n) => { const p1 = norm(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])); return [p1, cross(n, p1)]; };
 export function makeView(G, c, ex, ey, t = 0) {
   let n = G.n, sw = G.spin || 1;
   if (G.style === 'observed') ({ n, sw } = ringLike(n, c, ex, sw));
-  const p1 = norm(cross(n, Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0])), p2 = cross(n, p1);
+  const [p1, p2] = planeBasis(n);
   // (p1 × p2 = n turns the way the gas goes when spin = 1: for -1 the plane is flipped)
   const P = gasParams(G.activity, G.style), RD = radial(G.activity, P), cn_ = cross(c, n); // (E × c · n = E · (c × n): which way along the picture the gas comes toward us)
   const ph = ((t % RESET) + RESET) % RESET, wA = Math.sin((Math.PI * ph) / RESET) ** 2, tB = (t + RESET / 2) % RESET;
@@ -360,7 +468,7 @@ export function makeView(G, c, ex, ey, t = 0) {
   });
   const sp = P.spot ? hotSpotAt(G.seed, t) : null, spot = sp ? { x: sp.R * Math.cos(sp.ang), y: sp.R * Math.sin(sp.ang), s2: 2 * 0.6 * 0.6, z2: 2 * 0.8 * 0.8, amp: 1.15 * sp.env, tl: Math.log(6800 / T_LO), R: sp.R } : null;
   return {
-    G, P, RD, sw, n, FA, nfl: fl.length, spot, T: bendTable(), cn: dot(n, c), nx: dot(n, ex), ny: dot(n, ey), c1: dot(c, p1), c2: dot(c, p2) * sw, x1: dot(ex, p1), x2: dot(ex, p2) * sw, y1: dot(ey, p1), y2: dot(ey, p2) * sw,
+    G, P, RD, sw, n, FA, nfl: fl.length, spot, cp: companionView(G.comp, P, p1, p2, sw, t), T: bendTable(), cn: dot(n, c), nx: dot(n, ex), ny: dot(n, ey), c1: dot(c, p1), c2: dot(c, p2) * sw, x1: dot(ex, p1), x2: dot(ex, p2) * sw, y1: dot(ey, p1), y2: dot(ey, p2) * sw,
     c, ex, ey, t, sx: dot(ex, cn_), sy: dot(ey, cn_), sk: 1 / Math.max(0.15, Math.hypot(cn_[0], cn_[1], cn_[2])), tA: ph, tB, wA, rsInv: 1, seed: (G.seed % 997) * 0.01,
   };
 }
@@ -419,7 +527,10 @@ export function traceRay(V, b, ux, uy, out) {
   const falls = b < B_CRIT * 0.995 ? 0 : 1; // (inside the shadow the ray ends in the horizon whatever is in front)
   const lut = LUT, sw = V.sw, rIn = P.rIn, rOut = P.rOut, kap = P.kappa, tA = V.tA, tB = V.tB, wA = V.wA, RD = V.RD, LT = Math.log(T_HI / T_LO), HLN = Math.log(T_LO);
   const hasEv = V.nfl > 0 || !!V.spot, FA = V.FA, nfl = V.nfl, spot = V.spot, wm = P.flares ? 4.8 : 3.6, thr = P.flares ? 4.6 : 3.4, fine = 0.2, beam = P.beam, pmix = P.pmix;
-  const uLo = 1 / (rOut * 1.25), uAtJ = (k) => U[rowA + k] * fa + U[rowB + k] * fb;
+  // the companion star and its stream (V.cp, or none): where they are, in the disk's plane
+  const CP = V.cp, hasC = !!CP, cC = hasC ? CP[1] : 0, sC = hasC ? CP[2] : 0, aC = hasC ? CP[3] : 0, RsC = hasC ? CP[4] : 0, tipC = hasC ? CP[5] : 0, bndC = hasC ? CP[6] : 0, r1C = hasC ? CP[7] : 0;
+  const rHitC = hasC ? CP[12] : 0, phC = hasC ? CP[14] : 0, spAmp = hasC ? CP[15] : 0, hx = hasC ? CP[16] : 0, hy = hasC ? CP[17] : 0, glowC = hasC ? CP[18] : 0, limbC = hasC ? CP[19] : 0, zC = hasC ? bndC * 0.8 : 0;
+  const uLo = 1 / Math.max(rOut * 1.25, hasC ? aC + bndC : 0), uAtJ = (k) => U[rowA + k] * fa + U[rowB + k] * fb;
   // where along the path the ray can be in the gas: round each crossing of the disk's plane (the angles p0 + kπ) the
   // stretch in which it is within the slab's thickness of the plane; a ray running nearly in the plane has the whole path
   let nw = 0;
@@ -438,9 +549,14 @@ export function traceRay(V, b, ux, uy, out) {
       if (uc <= 1e-5) break;
       if (uc >= 0.999) { if (1 / uc < rIn - 0.5) break; }
       const rc = 1 / uc;
-      if (rc < rIn - 0.6 || rc > rOut * 1.3) continue;
-      const hc = halfH(P, Math.max(rc, rIn)), w = Math.min(1.6, (wm * hc) / (rc * m)), a = Math.max(1, Math.floor((phi - w) / DPHI)), c = Math.min(END, Math.ceil((phi + w) / DPHI));
-      if (nw && a <= WIN[nw * 2 - 1]) WIN[nw * 2 - 1] = c; else { WIN[nw * 2] = a; WIN[nw * 2 + 1] = c; nw++; }
+      let a = 0, c = 0, any = false;
+      if (!(rc < rIn - 0.6 || rc > rOut * 1.3)) { const hc = halfH(P, Math.max(rc, rIn)), w = Math.min(1.6, (wm * hc) / (rc * m)); a = Math.max(1, Math.floor((phi - w) / DPHI)); c = Math.min(END, Math.ceil((phi + w) / DPHI)); any = true; }
+      if (hasC) { // (the star and its stream stand out of the slab, up to the star's bound over the plane)
+        const w = Math.min(1.6, zC / (rc * m)), a2 = Math.max(1, Math.floor((phi - w) / DPHI)), c2 = Math.min(END, Math.ceil((phi + w) / DPHI));
+        if (any) { if (a2 < a) a = a2; if (c2 > c) c = c2; } else { a = a2; c = c2; any = true; }
+      }
+      if (!any) continue;
+      if (nw && a <= WIN[nw * 2 - 1]) { if (c > WIN[nw * 2 - 1]) WIN[nw * 2 - 1] = c; } else { WIN[nw * 2] = a; WIN[nw * 2 + 1] = c; nw++; }
     }
     if (!nw) { out[3] = falls; return 0; }
   }
@@ -457,26 +573,85 @@ export function traceRay(V, b, ux, uy, out) {
       const cp = COS[j], sp = SIN[j], q = cn * cp + en * sp;
       const z = r * q, pa = c1 * cp + E1 * sp, pb = c2 * cp + E2 * sp, R0 = r * Math.sqrt(pa * pa + pb * pb);
       const dz = rp * q + r * (-cn * sp + en * cp);
-      const hh = halfH(P, R0 > rIn ? R0 : rIn), az = z < 0 ? -z : z;
+      const hh = halfH(P, R0 > rIn ? R0 : rIn), az = z < 0 ? -z : z, dsr = Math.sqrt(rp * rp + r * r);
+      // the companion, part one: how near the star, its stream and the hot spot are, and so how long a step may be (rs)
+      let lim = 1e9, Pa = 0, Pb = 0, dc = 0, qx = 0, qy = 0, cth = 0, sr = 9, fS = 0, latS = 0, wdS = 1, arcS = 0, inStream = false;
+      if (hasC) {
+        Pa = r * pa; Pb = r * pb; qx = Pa - aC * cC; qy = Pb - aC * sC; dc = Math.sqrt(qx * qx + qy * qy + z * z);
+        if (dc < bndC) {
+          cth = dc > 1e-6 ? -(qx * cC + qy * sC) / dc : 0; sr = dc / starRadius(RsC, tipC, cth); lim = 0.45;
+        } else lim = 0.7 * (dc - bndC);
+        const gapR = R0 < rHitC - 2.4 ? rHitC - 2.4 - R0 : R0 > r1C + 1 ? R0 - r1C - 1 : 0;
+        let dd = gapR;
+        if (gapR < 6 && R0 > 1e-6) {
+          fS = (r1C - R0) / (r1C - rHitC); fS = fS < 0 ? 0 : fS > 1 ? 1 : fS;
+          const x = fS * (COMP_NS - 1), i0 = Math.min(COMP_NS - 2, Math.floor(x)), tq = x - i0, k0 = (5 + i0) * 4, k1 = k0 + 4;
+          const dx = CP[k0] + (CP[k1] - CP[k0]) * tq, dy = CP[k0 + 1] + (CP[k1 + 1] - CP[k0 + 1]) * tq;
+          wdS = CP[k0 + 2] + (CP[k1 + 2] - CP[k0 + 2]) * tq; arcS = CP[k0 + 3] + (CP[k1 + 3] - CP[k0 + 3]) * tq;
+          latS = dx * Pb - dy * Pa;
+          if (dx * Pa + dy * Pb > 0.3 * R0) { dd = Math.sqrt(latS * latS + 1.5 * z * z + gapR * gapR); inStream = gapR === 0; } else dd = 99;
+        } else dd = 99;
+        lim = Math.min(lim, dd < 4 * wdS ? 0.3 : Math.max(0.3, 0.7 * (dd - 4 * wdS)));
+        const sx = Pa - hx, sy = Pb - hy;
+        lim = Math.min(lim, Math.max(0.3, 0.6 * (Math.sqrt(sx * sx + sy * sy + z * z) - 5)));
+      }
+      const stepC = hasC ? Math.max(1, Math.floor(lim / (dsr * DPHI))) : 1e9;
       let step;
-      if (az > thr * hh || R0 < rIn - 0.3 || R0 > rOut * 1.15) {
+      const slab = !(az > thr * hh || R0 < rIn - 0.3 || R0 > rOut * 1.15);
+      if (!slab) {
         // out of the slab: stride toward it as fast as the path's climb allows
         const need = az > thr * hh ? (az - (thr - 0.6) * hh) / ((dz < 0 ? -dz : dz) + 1e-4) : 0.06;
-        step = Math.max(1, Math.min(R0 < rIn - 0.3 ? 6 : 20, Math.floor((0.7 * need) / DPHI)));
-        j += step; continue;
-      }
-      // in the slab: the gas here and the path's length over this step (sized to the slab's thickness and the gas's scale)
-      const dsr = Math.sqrt(rp * rp + r * r), dza = (dz < 0 ? -dz : dz);
-      step = Math.max(1, Math.min(14, Math.round(Math.min((0.55 * hh) / (dza + 0.05 * dsr), (fine * R0) / dsr) / DPHI)));
-      if (hasEv && step > 2) {
-        // (a flare or the hot spot near: steps short enough to sample it, a quarter of its size)
-        const Pa0 = r * pa, Pb0 = r * pb;
-        let lim = 1e9;
-        if (spot && Math.abs(Pa0 - spot.x) < 2.6 && Math.abs(Pb0 - spot.y) < 2.6 && az < 2.6) lim = 0.22;
-        for (let f = 0; f < nfl && lim > 0.3; f++) { const o = f * FL, dxx = Pa0 - FA[o + 2] * FA[o], dyy = Pb0 - FA[o + 2] * FA[o + 1], rad = 3.6 * Math.max(FA[o + 4], FA[o + 5], FA[o + 9] + FA[o + 10]); if (dxx * dxx + dyy * dyy < rad * rad) lim = 0.3; }
-        if (lim < 1e8) { const m = Math.max(1, Math.floor(lim / (dsr * DPHI))); if (m < step) step = m; }
+        step = Math.max(1, Math.min(R0 < rIn - 0.3 ? 6 : 20, Math.floor((0.7 * need) / DPHI), stepC));
+      } else {
+        // in the slab: the gas here and the path's length over this step (sized to the slab's thickness and the gas's scale)
+        const dza = (dz < 0 ? -dz : dz);
+        step = Math.max(1, Math.min(14, stepC, Math.round(Math.min((0.55 * hh) / (dza + 0.05 * dsr), (fine * R0) / dsr) / DPHI)));
+        if (hasEv && step > 2) {
+          // (a flare or the hot spot near: steps short enough to sample it, a quarter of its size)
+          const Pa0 = r * pa, Pb0 = r * pb;
+          let lim = 1e9;
+          if (spot && Math.abs(Pa0 - spot.x) < 2.6 && Math.abs(Pb0 - spot.y) < 2.6 && az < 2.6) lim = 0.22;
+          for (let f = 0; f < nfl && lim > 0.3; f++) { const o = f * FL, dxx = Pa0 - FA[o + 2] * FA[o], dyy = Pb0 - FA[o + 2] * FA[o + 1], rad = 3.6 * Math.max(FA[o + 4], FA[o + 5], FA[o + 9] + FA[o + 10]); if (dxx * dxx + dyy * dyy < rad * rad) lim = 0.3; }
+          if (lim < 1e8) { const m = Math.max(1, Math.floor(lim / (dsr * DPHI))); if (m < step) step = m; }
+        }
       }
       const R = R0 > rIn ? R0 : rIn, ds = dsr * DPHI * step;
+      if (hasC) {
+        // part two: the light the companion gives over this step
+        if (sr < 1.9) {
+          const cc = cth > 0 ? cth : 0, irr = 1 + 0.5 * cc * cc, dens = sstep(1.012, 0.955, sr);
+          if (dens > 0) {
+            // (the star: a ray in it ends at its surface; limb darkening from the angle the ray meets the surface at, the limb redder; the face toward the hole heated)
+            const dPa = rp * pa + r * (-c1 * sp + E1 * cp), dPb = rp * pb + r * (-c2 * sp + E2 * cp), dl = Math.sqrt(dPa * dPa + dPb * dPb + dz * dz) || 1;
+            const mu = Math.min(1, Math.abs(qx * dPa + qy * dPb + z * dz) / (dc * dl + 1e-9)), limb = 1 - limbC * (1 - mu), e = Math.exp(-25 * dens * ds), lm = limb > 0.05 ? limb : 0.05;
+            // (its surface mottled, convection cells: the streaks' texture wrapped on the star by its latitude and longitude in its own frame, which turns with it)
+            const tx = -(qx * cC + qy * sC), ty = -qx * sC + qy * cC, mot = 0.78 + 0.44 * pattern(3 * Math.atan2(ty, tx), Math.exp(LNR0 + (Math.atan2(z, Math.hypot(tx, ty)) / Math.PI + 0.5) * (LNR1 - LNR0)));
+            const a = trem * (1 - e) * CP[11] * irr * lm * mot;
+            C0 += a * CP[8]; C1 += a * CP[9] * Math.pow(lm, 0.3); C2 += a * CP[10] * Math.pow(lm, 0.8);
+            trem *= e;
+          }
+          if (sr > 0.9 && glowC > 0) { const gl = glowC * Math.exp(-(sr > 0.98 ? sr - 0.98 : 0) * RsC / 0.7) * trem * ds * irr; C0 += gl * CP[8]; C1 += gl * CP[9]; C2 += gl * CP[10]; }
+        }
+        if (inStream) {
+          const qq = (latS * latS) / (wdS * wdS) + (z * z) / (0.64 * wdS * wdS);
+          if (qq < 12) {
+            const knot = 0.5 + 0.5 * Math.cos(2 * Math.PI * (arcS / 6.5 - phC + 0.27 * Math.sin(arcS / 9.3))), clump = 0.45 + knot * knot;
+            const amp = CP[13] * (0.55 + 1.0 * Math.pow(fS, 1.4)) * clump * Math.min(1, fS * 18 + 0.15) * sstep(rHitC - 1.6, rHitC, R0); // (it ends in the hot spot: past the edge it fades out)
+            let li = Math.round((Math.log((1800 + 10200 * Math.pow(fS, 1.7)) / T_LO) / Math.log(T_HI / T_LO)) * (LUT_N - 1)); li = (li < 0 ? 0 : li > LUT_N - 1 ? LUT_N - 1 : li) * 3;
+            const a = trem * amp * Math.exp(-0.5 * qq) * ds;
+            C0 += a * lut[li]; C1 += a * lut[li + 1]; C2 += a * lut[li + 2];
+          }
+        }
+        {
+          // (the hot spot where the stream strikes the disk's edge: a blob stretched along the rim, white-blue)
+          const sx = Pa - hx, sy = Pb - hy, cr = hx / rHitC, sr2 = hy / rHitC, dr = sx * cr + sy * sr2, dtn = -sx * sr2 + sy * cr, qs = (dr * dr) / 0.6 + (dtn * dtn) / 2.2 + (z * z) / 1.0;
+          if (qs < 14) {
+            const a = trem * spAmp * Math.exp(-0.5 * qs) * ds * 0.5, li = Math.round((Math.log(11000 / T_LO) / Math.log(T_HI / T_LO)) * (LUT_N - 1)) * 3;
+            C0 += a * lut[li]; C1 += a * lut[li + 1]; C2 += a * lut[li + 2];
+          }
+        }
+      }
+      if (!slab) { j += step; continue; }
       const zz = z / hh, zq = zz * zz, dens = Math.exp(-0.5 * zq) * sstep(rIn - 0.2, rIn + P.edge, R) * (1 - sstep(rOut * P.outer, rOut, R)) ** (P.flares ? 1.6 : 1);
       if (dens > 0.004 || hasEv) {
         const Pa = r * pa, Pb = r * pb;

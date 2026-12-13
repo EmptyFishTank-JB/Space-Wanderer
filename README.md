@@ -213,9 +213,17 @@ round a two-minute loop:
     at the hole to orange farther out, one side much brighter (Doppler beaming), the far side arching over and under the
     shadow, a thin photon ring; every few seconds a bright blue-white plasma flare (a plume or an arch) erupts off the
     surface, rises, turns with the disk and fades over 4.6 s; two narrow jets along the spin axis, bent over the shadow's
-    rim by the lens, bright at the base with faint knots running out; and a small dark planet, lit only along its rim by
-    the disk, drifting slowly across the near glow (an artist's liberty: no planet survives so near). About 20 ms a render.
-    Ideas from reference images of such holes; no frame is copied.
+    rim by the lens, bright at the base with faint knots running out; and the **companion star being eaten**, up and to the
+    left of the hole: an orange giant swollen to fill its Roche lobe, a limb-darkened disc with a mottled surface pulled into
+    a teardrop toward the hole, a thin bright stream of gas leaving its inner tip (L1) and curving along a ballistic arc
+    into the disk's outer edge, heating from orange to white as it falls, clumps running in along it, and a white-hot
+    splash where it strikes the edge. All of it is traced through the same bent light as the gas (the lens arches the
+    stream over the shadow, with a faint second image of its hot spot near the shadow's rim), and it rocks 10 degrees
+    each way about its place every three minutes, about the pace its orbit would have (see *Black holes*). The old scene's small
+    planet is gone: nothing survives so near a star being eaten, and it would only compete with the star for the same
+    corner of the picture. About 23 ms a render (20 ms before the star). Ideas from reference images of such holes
+    (a star pulled into a teardrop, a stream spiralling into the disk); no frame is copied.
+    Pictures: `docs/blackholes/companion-scene-1` to `-3`.
 
 **The MENU SCENES list** (DEVELOPER, last item before BACK) shows all eighteen numbered with their names, the one showing
 marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) leaves the list open: the
@@ -2415,8 +2423,10 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   *with a companion star* (the system's `star.companion`, which black holes now get at the same one-in-four chance as
   the other stars, drawn in the sky): a bright full disk, its strength (0.6 to 1) seeded by the system's seed; its tilt
   and spin direction too: the `feeding` style, with jets. Sagittarius A\* and any other catalog (`real:`) hole: the `observed`
-  style, the faint dim ring a quiet hole has, as in the Event Horizon Telescope's image, no jets. (The companion's stream of
-  gas into the disk is not drawn.) A scene can set its own (the menu's scenes 16 to 18) and its style (`styleFor`).
+  style, the faint dim ring a quiet hole has, as in the Event Horizon Telescope's image, no jets. A companion-fed hole's disk
+  now lies within 0.03 to 0.15 rad of the system's plane (the pair's orbital plane: the disk of a mass-transferring pair
+  lies in it), not at a random tilt, so the companion's stream runs in it. A scene can set its own (the menu's scenes 16 to
+  18) and its style (`styleFor`).
 - **`observed`: Sagittarius A\* as observed** (the in-flight look of every quiet catalog hole, and menu scene 17): the radiatively
   inefficient flow: gas from just inside the innermost stable orbit (2.3 rs) out to 7.5, thick (half height 0.36 of the radius),
   translucent and smooth, orange-red and dim, the photon ring thin. Whatever the eye's direction, the flow's axis is turned to
@@ -2443,6 +2453,40 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   for `soft` and 2 ms for a lone hole; the jets cost about 1.5 ms. A new grid is traced a third of its rows at a time so
   there is no single long frame. On a coarse grid the shadow's edge is kept round (only the cells on a pixel's side of it
   are blended).
+- **The companion star being eaten** (`companionSpec`, `companionView`, `streamShape` in `accretion.js`; `traceRay`; the
+  card's `uCp`): a `feeding` hole with a companion draws the star and its stream as volume emitters in the same ray march
+  as the gas, so the lens bends them with it (a point of the stream behind the hole is seen where the photon paths put it, far
+  from where flat space would, and its hot spot has a faint second image by the shadow). **The star**: opaque, a
+  teardrop (its surface `Rs · (1 + 0.6 cos⁴)` toward the hole: round at the back and sides, pulled out to the L1 tip),
+  limb darkened (1 - 0.95 (1 - mu), mu from the ray's angle to the surface, the limb redder), its face toward the hole
+  heated (up to 1.5 times), its surface mottled with the streaks' texture wrapped by latitude and longitude, a faint glow
+  above the surface; in its class's colour (the sky's point of it: `COMPANION_C`). **The stream** leaves the tip (L1) along the
+  line to the hole with the pair's own turn (a corotating clump of gas with a small push inward), follows the Kepler orbit
+  that gives (integrated once, `streamShape`: 24 samples of direction, width and length by radius; where a small star's L1 is so far out that gas turning with it would circle outside the disk's edge, it loses just enough angular momentum to reach it), lags the star's turn
+  (in the star's frame it is fixed: ahead of the star by 12 to 60 degrees at the end, by the star's size and the disk's reach) and strikes the disk at 0.7 of the gas's
+  outer radius (`streamEdge`) in a white-blue **hot spot** stretched along the rim. A Gaussian across (0.42 rs wide at the
+  tip growing to 1.2 at the end, a fifth thinner across the plane than along it), orange at the tip (1800 K) to white (12,000 K) at the end, brighter
+  as it falls, **clumps** running in along it (a phase of t over 2.1 s: the light at a point of the stream swings by more than
+  half as they pass). Everything is a function of the clock alone. **Cost**: the march reaches out to the star (the gas's reach
+  becomes `reachOf`: out past the lens's 3.2 L to 55 rs; the photon table now runs to impact parameter 110 rs), so the grid
+  is wider and is given 2.6 times the cells; headless Chromium CPU, the whole frame, medians: menu scene 18 steady 23 ms
+  (21 ms before the star), 56 ms for its first frame (38 before); in flight 9 to 10 ms with the star in view (7 to 9 before),
+  with a full grid every frame (no staggered rows: the true work) 20 to 40 ms (13 to 22 before), so the star roughly doubles
+  the trace and the rows' staggering hides it. **In flight** the star is the system's real companion (`st.b.companion`): its class,
+  its colour, and its real direction from the hole (the world direction at its `angle` in the system's plane, the disk lying in
+  it to within its small tilt, so the stream heads for where the star is); **its distance is stylized**: a real companion
+  is hundreds of AU out (some 10^12 rs), so its stream would be invisibly thin and far; the star is drawn instead at 42 rs
+  (`COMP_A`) in that direction with a radius from its class's size (`5 + 2.6 log10(R/Rsun)` rs, 2.6 to 8.5: an M dwarf 3.6, a K star
+  4.8, a white dwarf 2.6), and the sky's far point for it is left out for that hole (`render.js`) so it is not drawn twice.
+  The tidal teardrop is drawn in flight too: the normal star renderer draws a companion only as a point, so nothing
+  conflicts. **On the card** (`gpu-hole-glsl.js`): the same march line for line, the companion's `COMP_VEC4` (29) vec4s the end of the
+  block (`AT.comp`: the star's place and look, the stream's edge, clump phase and hot spot, then its 24 samples), the pass's box
+  and the head's `h15.z` reach out to the star past the lens's box. Against the processor on the parity page
+  (`dev/gpu-parity.html`: `holeFeedingStream`, a fed hole in flight with its real M dwarf, and `holeMenuFeeding`, scene 18), card
+  tracing the processor's one-pixel grid ('port'): 99.92 and 99.94% of the box within 2 levels of 255, 99.99 and 100% within 8,
+  mean error 0.01; tracing every pixel's own ray ('pixel', the grid's half-pixel blur the difference): 91 and 90% within 2, 96%
+  within 8. SwiftShader's timing is not a card's (its pass is 50 to 60 ms there against the processor's 10 ms as flown; the
+  software-card guard that keeps holes on the processor on such a card is unchanged).
 - **Styles** (`STYLES` in `accretion.js`; the in-flight one is the single constant `DISK_STYLE`, now `'soft'`; a scene sets its
   own with `star.diskStyle`): `soft` is the first look, thick, hazy and warm. `gap` is the same haze, warm color and streaks with the gas's inner
   edge (`rIn`, a parameter of the style, 3 rs for `soft`) moved out to 9 rs and faded in over 3 rs, the slab 0.8 times as
@@ -2455,8 +2499,9 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
 - **A developer page** to see them in the flight's own renderer, `dev/blackhole.html` (`?hole=mw1:-1.-1.-1.32` a fed hole,
   `?hole=real:sagittarius-a`; `L` the lens's size, `el` the eye's height over the disk, `t`, `jets=0`, `style=`), timing
   its frames into `window.__bh`. Pictures from it and from the menu scenes, at 320 by 180 and scaled up 3 times, are in
-  `docs/blackholes/`: `sgra-observed-1-ring` and `-2-hotspot`, `feeding-1` to `-3` (flares), `flight-feeding-hole`,
-  `flight-sgra-observed`. The same holes on the card, against the processor, are `dev/gpu-parity.html`'s black hole cases.
+  `docs/blackholes/`: `sgra-observed-1-ring` and `-2-hotspot`, `feeding-1` to `-3` (flares; the earlier scene 18, with its
+  planet), `companion-scene-1` to `-3` (scene 18 with its companion star), `companion-flight` (a fed hole in flight with its
+  K-class companion, `?hole=mw1:1306.-3.1.193&L=28&el=20&at=200,70`), `flight-feeding-hole`, `flight-sgra-observed`. The same holes on the card, against the processor, are `dev/gpu-parity.html`'s black hole cases.
 
 ### The free camera
 
@@ -2842,11 +2887,12 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
   menustages.js       scenes 2 to 5 (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
                       air at Sagan Spire with its traffic and fauna), the list of all eighteen and which scene comes up
                       (random, never twice running, or `?menuscene=N`)
-  menustages2.js      scenes 6 to 16 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
+  menustages2.js      scenes 6 to 18 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
                       an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun,
-                      Sagittarius A* with the true disk)
-  accretion.js        a black hole's accretion disk traced through bent light: the photon paths' table, the gas, which holes have one
-  gpu-hole.js         a black hole on the graphics card: what its pass is handed (the plan, the block: flares, hot spot, jets' curves)
+                      a black hole with a thin bright disk, Sagittarius A* as observed, a feeding black hole and its companion star)
+  accretion.js        a black hole's accretion disk traced through bent light: the photon paths' table, the gas, which holes have one,
+                      the companion star being eaten and its stream
+  gpu-hole.js         a black hole on the graphics card: what its pass is handed (the plan, the block: flares, hot spot, jets' curves, the companion star)
   gpu-hole-glsl.js    its shader (the ray march, the lens, the jets), gpu-hole-draw.js its WebGL2 calls and tables
   menurender.js       the menu's renderer: the flight's, with the accretion disk of scene 6 and the backlit ring of scene 15
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels

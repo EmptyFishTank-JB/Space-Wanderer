@@ -78,12 +78,12 @@ test("the shader's numbers are accretion.js's and gpu-hole.js's: the paths' tabl
   const head = [...HOLE_FS.matchAll(/^\s*vec4 (h\d+);/gm)].length;
   assert.equal(head, HEAD);
   const arrays = [...HOLE_FS.matchAll(/vec4 (\w+)\[([^\]]+)\];/g)].map((m) => [m[1], m[2].replace(/\bMAXF\b/g, MAX_FLARES).replace(/\bNCH\b/g, JET_CHUNKS).replace(/\bMAXP\b/g, JET_POINTS)]);
-  assert.deepEqual(arrays.map((a) => a[0]), ['uFL', 'uPL', 'uPB', 'uCh', 'uPt']);
+  assert.deepEqual(arrays.map((a) => a[0]), ['uFL', 'uPL', 'uPB', 'uCh', 'uPt', 'uCp']); // (uCp: the companion star's vec4s, added last)
   const sizes = arrays.map(([, e]) => Function(`return ${e}`)());
   assert.equal(HEAD + sizes.reduce((a, b) => a + b, 0), HOLE_VEC4);
   assert.equal(HOLE_VEC4 * 4, HOLE_FLOATS);
   assert.deepEqual([AT.flares, AT.hdr, AT.box, AT.chunks, AT.points], [HEAD, HEAD + sizes[0], HEAD + sizes[0] + 4, HEAD + sizes[0] + 8, HEAD + sizes[0] + 8 + sizes[3]]);
-  assert.equal(AT.points + sizes[4], HOLE_VEC4, 'the last part ends the block');
+  assert.equal(AT.points + sizes[4], AT.comp, 'the jets points end where the companion part begins'); assert.equal(AT.comp + sizes[5], HOLE_VEC4, 'the last part ends the block'); // (the companion star's part added: the block's end moved)
 });
 
 // ── what the shader is handed ──

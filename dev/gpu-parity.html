@@ -50,6 +50,7 @@ import { planRun, COST } from '../src/flight/gpu-worlds.js';
 import { inClouds } from '../src/flight/render.js';
 import { gpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
 import { holeGas } from '../src/flight/accretion.js';
+import { stageOf } from '../src/flight/menustages.js';
 import { FOCAL } from '../src/render/celestial.js';
 
 const $ = (id) => document.getElementById(id);
@@ -293,6 +294,11 @@ function holeShot(name, why, { id, L = 60, el = 12, at = [160, 90], t = 12.5, ac
   const sk = skyFor(MW1_SEED, sc.sys, data.space);
   return { name, why, cam, t, scene: sc, sky: stars ? sk : { ...sk, stars: [], nebulae: [], asterisms: [], band: { points: [], field: 0 } }, hole: true, post: { shadows: false, detail: true } };
 }
+/** A menu scene's shot (menustages.js stageOf: scene i, from 0), at clock t, its own camera and sky. */
+function holeStage(name, why, i, t) {
+  const st = stageOf(i, data.space), sk = skyFor(st.seed, st.scene.sys, data.space);
+  return { name, why, cam: st.camAt(t), t, scene: st.scene, sky: st.skyOf ? st.skyOf(sk) : sk, hole: true, post: { shadows: false, detail: true } };
+}
 const FEED = 'mw1:-1.-1.-1.32', LONE = 'mw1:0.0.2.29';
 const HOLE_SHOTS = [
   holeShot('holeFeedingFace', 'a feeding hole face-on (the eye 80 degrees over the disk), flares and the near jet pointing at us', { id: FEED, L: 60, el: 80, at: [160, 90], t: 20.3 }),
@@ -300,6 +306,8 @@ const HOLE_SHOTS = [
   holeShot('holeFeedingTilted', 'a feeding hole at 20 degrees, off the middle of the picture, flares up', { id: FEED, L: 44, el: 20, at: [196, 84], t: 8.1 }),
   holeShot('holeSgrA', 'Sagittarius A* as observed: the thin ring and the crescent, the hot spot up', { id: 'real:sagittarius-a', L: 60, el: 25, at: [160, 90], t: 9.5 }),
   holeShot('holeLone', 'a lone hole: the lens, the shadow and its flickering ring, the stars bent round it', { id: LONE, L: 60, at: [160, 90], t: 6 }),
+  holeShot('holeFeedingStream', 'a feeding hole in flight with its real companion star (an M dwarf, in its real direction) and the stream into the disk\'s edge, the eye 25 degrees over the disk', { id: FEED, L: 24, el: 25, at: [252, 128], t: 8.1 }),
+  holeStage('holeMenuFeeding', 'menu scene 18: the orange giant filling its lobe, the stream and its hot spot, the disk, the flares and jets', 17, 10),
   holeShot('holeBehindPlanet', 'a feeding hole partly behind a world close to the eye (its disc in front: the hole is left alone there)', { id: FEED, L: 60, el: 14, at: [160, 90], t: 20.3, planet: { x: 118, y: 100, r: 44 } }),
 ];
 const HOLE_MODES = {

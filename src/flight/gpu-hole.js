@@ -7,14 +7,15 @@
 // a frame, is why its disk smears while the view turns), the flares and the hot spot, and the two jets (the far one before
 // the lens, the near one after). A frame's numbers are made here in float64 from what the processor's makeView already
 // worked out (the flares and the hot spot on their fixed schedules: accretion.js flaresAt, hotSpotAt), and handed over as one block.
-import { jetAt, jetCurve, reachB } from './accretion.js';
+import { jetAt, jetCurve, reachOf } from './accretion.js';
 import { HOLE_FLOATS, MAX_FLARES, JET_POINTS, JET_CHUNK, JET_CHUNKS, HEAD } from './gpu-hole-glsl.js';
+import { COMP_VEC4 } from './accretion.js';
 
 export { HOLE_FLOATS, MAX_FLARES, JET_POINTS, JET_CHUNK, JET_CHUNKS, HEAD };
 /** The floats of one flare in makeView's V.FA (FL), and the vec4s of the block each takes. */
 export const FLARE_FLOATS = 12;
 /** Where each part starts in the block (vec4s): the flares, the curves' headers and boxes, their chunks and their points. */
-export const AT = { flares: HEAD, hdr: HEAD + MAX_FLARES * 3, box: HEAD + MAX_FLARES * 3 + 4, chunks: HEAD + MAX_FLARES * 3 + 8, points: HEAD + MAX_FLARES * 3 + 8 + 4 * JET_CHUNKS };
+export const AT = { flares: HEAD, hdr: HEAD + MAX_FLARES * 3, box: HEAD + MAX_FLARES * 3 + 4, chunks: HEAD + MAX_FLARES * 3 + 8, points: HEAD + MAX_FLARES * 3 + 8 + 4 * JET_CHUNKS, comp: HEAD + MAX_FLARES * 3 + 8 + 4 * JET_CHUNKS + 4 * JET_POINTS };
 
 const TAU = Math.PI * 2;
 /** How far a jet's splats reach round the curve: the processor's d² > 6.8 cut, in widths. */
@@ -28,7 +29,8 @@ const SPLAT_REACH = Math.sqrt(6.8);
  * reach }, or null where nothing of it is on the picture.
  */
 export function planHole({ W, H, cx, cy, L, iz, izNear, t, V, jets }) {
-  const reach = L * 3.2, shadow = L * 0.42, rsPx = shadow / 2.598076211353316;
+  // (the lens reaches 3.2 L; the box and the pass reach as far as the gas does, past it where the hole has a companion star)
+  const shadow = L * 0.42, rsPx = shadow / 2.598076211353316, reach = L * 3.2, greach = V && V.cp ? Math.max(reach, reachOf(V) * rsPx) : reach;
   const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(W - 1, Math.ceil(cx + reach)), y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(H - 1, Math.ceil(cy + reach));
   const curves = [];
   if (V && jets) for (const sg of [1, -1]) curves.push(jetCurve(V, cx, cy, rsPx, sg));
@@ -36,13 +38,17 @@ export function planHole({ W, H, cx, cy, L, iz, izNear, t, V, jets }) {
   let [bx0, by0, bx1, by1] = [x0, y0, x1, y1];
   const lensOn = x0 <= x1 && y0 <= y1;
   if (!lensOn) [bx0, by0, bx1, by1] = [W, H, -1, -1];
+  if (greach > reach) { // (a companion star out past the lens: the gas's own box)
+    bx0 = Math.min(bx0, Math.max(0, Math.floor(cx - greach))); by0 = Math.min(by0, Math.max(0, Math.floor(cy - greach)));
+    bx1 = Math.max(bx1, Math.min(W - 1, Math.ceil(cx + greach))); by1 = Math.max(by1, Math.min(H - 1, Math.ceil(cy + greach)));
+  }
   for (const P of polys.flat()) {
     if (!P.box) continue;
     bx0 = Math.min(bx0, Math.max(0, Math.floor(P.box[0]))); by0 = Math.min(by0, Math.max(0, Math.floor(P.box[1])));
     bx1 = Math.max(bx1, Math.min(W - 1, Math.ceil(P.box[2]))); by1 = Math.max(by1, Math.min(H - 1, Math.ceil(P.box[3])));
   }
   if (bx0 > bx1 || by0 > by1) return null;
-  return { W, H, cx, cy, L, iz, izNear, t, V, box: lensOn ? [x0, y0, x1, y1] : [W, H, -1, -1], draw: [bx0, by0, bx1, by1], curves, polys, shadow, rsPx, reach, reachB: V ? reachB(V.G.activity, V.G.style) : 0 };
+  return { W, H, cx, cy, L, iz, izNear, t, V, box: lensOn ? [x0, y0, x1, y1] : [W, H, -1, -1], draw: [bx0, by0, bx1, by1], curves, polys, shadow, rsPx, reach, greach, reachB: V ? reachOf(V) : 0 };
 }
 
 /**
@@ -88,9 +94,9 @@ export function jetPolylines(curve, rsPx, t) {
  *   [5] rIn, rOut, kappa, beam           [6] pmix, hr, kh, edge          [7] outer, gapC, xs, xo
  *   [8] p2, flares on, reach in rs, gas  [9] cn, nx, ny, spin            [10] c1, c2, x1, x2
  *   [11] y1, y2, tA, tB                  [12] wA, sx, sy, sk             [13] the hot spot x, y, 2s², 2z²
- *   [14] its amplitude, temperature, on, the jets' knots' turn           [15] jets before the lens, after it
+ *   [14] its amplitude, temperature, on, the jets' knots' turn           [15] jets before the lens, after it, the gas's reach in pixels
  * then each flare (V.FA's twelve in three), each curve's header (points, near, sinp, sin psi) and box, the circles of its
- * chunks, its points.
+ * chunks, its points, and the companion star's COMP_VEC4 vec4s (V.cp: all zero, off, for a hole without one).
  */
 export function packHole(plan, grid = false, out = new Float32Array(HOLE_FLOATS)) {
   out.fill(0);
@@ -119,7 +125,9 @@ export function packHole(plan, grid = false, out = new Float32Array(HOLE_FLOATS)
     poly.chunks.forEach((c, k) => put(AT.chunks + q * JET_CHUNKS + k, c[0], c[1], c[2]));
     poly.pts.forEach((p, i) => put(AT.points + q * JET_POINTS + i, ...p));
   }));
-  put(15, far, near);
+  put(15, far, near, plan.greach || plan.reach || 0);
+  // the companion star and its stream: the view's own COMP_VEC4 vec4s (accretion.js companionView), as they are
+  if (V && V.cp) for (let i = 0; i < COMP_VEC4 * 4; i++) out[AT.comp * 4 + i] = V.cp[i];
   return out;
 }
 
