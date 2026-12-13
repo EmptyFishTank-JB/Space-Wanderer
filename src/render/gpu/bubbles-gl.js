@@ -55,8 +55,7 @@ export class GpuBubbles {
     gl.linkProgram(bp);
     if (!gl.getProgramParameter(bp, gl.LINK_STATUS)) throw new Error(`the bubbles' blit: ${gl.getProgramInfoLog(bp)}`);
     this.bu = { tex: gl.getUniformLocation(bp, 'uTex'), size: gl.getUniformLocation(bp, 'uSize') };
-    this.tex = {};
-    for (const name of ['uSph', 'uWall', 'uIdx', 'uTile', 'uFac', 'uReg', 'uRTile']) { this.tex[name] = gl.createTexture(); }
+    this.tex = {}; this.store = {}; // (the packed textures, made by upload() when first sent, and what each was made as)
     this.tex.uSdf = gl.createTexture(); this.sdfKey = null; this.sdfMax = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
     // the cloud volume: VOL^3 bytes, x fastest, trilinear and repeating (bubbles3d.js cloudAt's own lerp)
     const v = (this.tex.uVol = gl.createTexture());
@@ -66,14 +65,27 @@ export class GpuBubbles {
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, VOL, VOL, VOL, 0, gl.RED, gl.UNSIGNED_BYTE, cloudVolume());
     for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, val);
   }
-  /** A packed float texture (bubbles-pack.js: { w, h, ch, data }) up on its unit, nearest, clamped. */
+  /**
+   * A packed float texture (bubbles-pack.js: { w, h, ch, data }) up on its unit, nearest, clamped. The texture's storage is made once
+   * and kept (immutable, the rows it was made with or more: the shader reads whole texels by their place, so rows past the packed
+   * ones are never looked at), and each picture's rows are written into it (texSubImage2D): a new storage only where the picture
+   * has more rows than any before it (grown by half again), not the whole texture made afresh, parameters set again, every frame.
+   */
   upload(name, T) {
     const gl = this.gl, unit = SAMPLERS[name], one = T.ch === 1;
     gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, this.tex[name]);
+    let st = this.store[name];
+    if (!st || st.w !== T.w || st.h < T.h || st.ch !== T.ch) {
+      if (st) gl.deleteTexture(this.tex[name]);
+      const h = st && st.w === T.w && st.ch === T.ch ? Math.max(T.h, Math.ceil(st.h * 1.5)) : T.h;
+      this.tex[name] = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, this.tex[name]);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, one ? gl.R32F : gl.RGBA32F, T.w, h);
+      for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+      st = this.store[name] = { w: T.w, h, ch: T.ch };
+    } else gl.bindTexture(gl.TEXTURE_2D, this.tex[name]);
     gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-    gl.texImage2D(gl.TEXTURE_2D, 0, one ? gl.R32F : gl.RGBA32F, T.w, T.h, 0, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data);
-    for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, T.w, T.h, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data);
   }
   /** The filled regions' atlas (bubblefill.js: RG8, trilinear, clamped) up on its unit, once for each fill; a one-texel stand-in where there is none. Returns false where the card's 3D textures are too small for it. */
   uploadAtlas(at) {
