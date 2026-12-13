@@ -1,5 +1,5 @@
 // The menus' mouse pointer: the system map's cursor (sysmap.js drawMapCursor) in place of the arrow. A small round
-// sight that follows the mouse and, over a menu item, splits and morphs into four corner brackets round the item's
+// sight that follows the mouse and, over a menu item's words (its label or value: not the rest of its row), splits and morphs into four corner brackets round the item's
 // text (its label and, where it has one, its value), then back to the ring between items. The picked item itself is
 // shown by the filled green bar, as ever; this is only the pointer. It is drawn only while the mouse is the way in
 // (it hides on a key or a pad button, and comes back when the mouse moves). Each menu's draw function says where its
@@ -40,7 +40,9 @@ export function drawPointer(ctx, key, ox, oy, s, fullBounds, now = (typeof perfo
   const dt = cur.at ? Math.max(0, Math.min(0.1, (now - cur.at) / 1000)) : 0;
   cur.at = now;
   if (cur.key !== key) { cur.key = key; cur.x = mx; cur.y = my; cur.hw = cur.hh = 5; cur.k = 0; cur.v = null; }
-  const over = it && it.texts[0] && mx >= it.row[0] && mx < it.row[0] + it.row[2] && my >= it.row[1] && my < it.row[1] + it.row[3] ? it : null;
+  // (it morphs only over the words themselves, the label's box or the value's: on the rest of the row the row still lights and takes the click, but the pointer stays a ring)
+  const inBox = (bx) => bx && mx >= bx[0] && mx < bx[0] + bx[2] && my >= bx[1] && my < bx[1] + bx[3];
+  const over = it && it.texts[0] && (inBox(it.texts[0]) || inBox(it.texts[1])) ? it : null;
   const t = over ? over.texts[0] : [mx - 5, my - 5, 10, 10];
   const tau = over ? PTR_TAU : PTR_TAU_FREE, e = 1 - Math.exp(-dt / tau);
   const goal = [t[0] + t[2] / 2, t[1] + t[3] / 2, t[2] / 2, t[3] / 2];

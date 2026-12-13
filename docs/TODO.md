@@ -662,6 +662,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       hardware ray tracing, real-time global illumination, VSync off and a choice of refresh rate can't be done in a
       browser; the screen and the README say so.)*
 - [ ] Planet surface textures less repetitive; rocks with real surfaces.
+- [ ] Nebulae in flight, built from the menu's nebula scene (scene 20, menurender.js nebulaHaze): a system inside a
+      nebula gets layered haze round the ship (lit by its star and its neighbors, glowing near them and dark away
+      from them, sliding with parallax as you fly, veiling ships and stations at range), where today the flight sky
+      leaves an enclosing nebula out entirely; and nebulae seen from outside get a cloudier, layered look in place
+      of the one soft glow on the sky. On the card's frame first, with the processor's version kept.
 
 ## Waiting on a decision
 
