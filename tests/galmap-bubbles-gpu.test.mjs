@@ -141,7 +141,8 @@ test('the shader\'s source: version, precision, the samplers, the constants it s
   const consts = Object.fromEntries([...BUBBLES_FS.matchAll(/const (?:int|float) (\w+) = ([\d.]+);/g)].map((m) => [m[1], +m[2]]));
   assert.deepEqual([consts.MAXL, consts.STEPS, consts.VOLN, consts.SCALE0, consts.SCALE1, consts.WALL_WHITE, consts.TEXW_MASK], [MAX_LAYERS, BUBBLE_STEPS, VOL, SCALE0, SCALE1, WALL_WHITE, TEXW - 1]);
   assert.equal(2 ** consts.TEXW_BITS, TEXW);
-  assert.deepEqual(BUBBLES_FS.match(/WHITE_MIX\[4\] = float\[4\]\(([^)]*)\)/)[1].split(',').map(Number), WHITE_MIX);
+  // (the whites are a vec4 now, picked by a function: an array indexed by a variable is an indexable temp on Direct3D 11)
+  assert.deepEqual(BUBBLES_FS.match(/WHITE_MIX = vec4\(([^)]*)\)/)[1].split(',').map(Number), WHITE_MIX);
   // the processor's rules, spelled the same
   assert.match(BUBBLES_FS, /clamp\(0\.03 \+ 0\.03 \* n \+ wisp \* \(0\.1 \+ 0\.1 \* s\) \+ 0\.42 \* glow, 0\.02, 0\.8\)/, 'shellAlpha');
   assert.match(BUBBLES_FS, /clamp\(0\.17 \+ 0\.08 \* n \+ wisp \* 0\.1 \+ 0\.3 \* g \* g \* g, 0\.02, 0\.7\)/, 'wallAlpha');
@@ -150,7 +151,8 @@ test('the shader\'s source: version, precision, the samplers, the constants it s
   assert.match(BUBBLES_FS, /out vec4 outColor;/);
   assert.equal([...BUBBLES_FS.matchAll(/texture\(/g)].length, 0, 'no implicit-derivative lookups inside loops');
   // every uniform the GL side sets exists in the shader
-  for (const u of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1']) assert.match(BUBBLES_FS, new RegExp(`\\b${u}\\b`), u);
+  // (uLow and uStep replace uH: the picture's texture is the window over the ray step)
+  for (const u of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uLow', 'uStep', 'uTilePx', 'uCl0', 'uCl1']) assert.match(BUBBLES_FS, new RegExp(`\\b${u}\\b`), u);
   assert.equal(MAX_LAYERS, 16);
   assert.ok(GPU_MAX > 500, 'far past the processor\'s 500');
 });

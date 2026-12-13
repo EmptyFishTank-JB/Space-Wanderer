@@ -46,9 +46,10 @@ try {
   if (decision.path !== 'gpu') { console.log('no WebGL2 here: the card cannot be tried'); process.exit(0); }
   const f = (x, d = 2) => x.toFixed(d);
   // each smooth mode against the processor's own: 'march' (the exact smooth unions) and 'shade' (the blended normals on the hard spheres: the game's default)
-  for (const mode of ['march', 'shade']) {
-    const rows = await page.evaluate((m) => window.parityBubbles.run(null, m), mode);
-    console.log(`smooth mode '${mode}': card against the processor's '${mode}'`);
+  // (and at the ray steps 2 and 3, the card's blocks against the processor's, the shade mode only: the picture the game draws when a map costs more than its budget)
+  for (const [mode, step] of [['march', 1], ['shade', 1], ['shade', 2], ['shade', 3]]) {
+    const rows = await page.evaluate(([m, st]) => window.parityBubbles.run(null, m, st), [mode, step]);
+    console.log(`smooth mode '${mode}', ray step ${step}: card against the processor's '${mode}' at step ${step}`);
     console.log('case            spheres cpu/gpu  walls  same%   <=2%   <=8%  max  alphaLvl%  off2+%  coverXor  covered%');
     let w8 = 0, wn = 0;
     for (const r of rows) {
@@ -58,12 +59,12 @@ try {
       w8 += c.within8; wn++;
       console.log(`${r.name.padEnd(15)} ${`${r.cpu.n}/${r.gpu.n}`.padStart(8)}  ${String(r.cpu.walls).padStart(5)}  ${f(c.same).padStart(6)} ${f(c.within2).padStart(6)} ${f(c.within8).padStart(6)} ${String(c.max).padStart(4)}  ${f(c.levelSame).padStart(8)}  ${f(c.levelOffBy2, 3).padStart(6)}  ${String(c.covXor).padStart(8)}  ${f(c.drawnPct).padStart(7)} ${ok ? '' : ' OUT OF TOLERANCE'}`);
     }
-    if (wn) console.log(`'${mode}': within 8 levels, mean over ${wn} cases ${f(w8 / wn)}%`);
+    if (wn) console.log(`'${mode}' step ${step}: within 8 levels, mean over ${wn} cases ${f(w8 / wn)}%`);
   }
   for (const name of ['real-sol', 'real-thal-a', 'pocket-real-a', 'pocket-foreign-strong']) {
     const t = await page.evaluate((n) => window.parityBubbles.time(n), name);
     const sm = (tag) => `step 1 ${t[`cpuStep1Cap500${tag}`].toFixed(1)} ms, step 3 ${t[`cpuStep3Cap500${tag}`].toFixed(1)} ms`;
-    console.log(`timing ${name} (smooth unions, processor with the 500 cap): hard seams (smooth 0) ${sm('Hard')}; card with smooth 0 ${t.gpuHard.toFixed(1)} ms vs smooth on, exact march ${t.gpu.toFixed(1)} ms, shade ${t.gpuShade.toFixed(1)} ms; shade (the game's way without a card) ${sm('Shade')}; exact march ${sm('March')}`);
+    console.log(`timing ${name} (smooth unions, processor with the 500 cap): hard seams (smooth 0) ${sm('Hard')}; card with smooth 0 ${t.gpuHard.toFixed(1)} ms vs smooth on, exact march ${t.gpu.toFixed(1)} ms, shade ${t.gpuShade.toFixed(1)} ms (step 2 ${t.gpuShadeStep2.toFixed(1)}, step 3 ${t.gpuShadeStep3.toFixed(1)}); shade (the game's way without a card) ${sm('Shade')}; exact march ${sm('March')}`);
     console.log(`timing ${name}: ${t.spheres} spheres in the map; processor step 1 cap 500 ${t.cpuStep1Cap500.toFixed(1)} ms, step 1 no cap ${t.cpuStep1NoCap.toFixed(1)} ms, step 3 cap 500 ${t.cpuStep3Cap500.toFixed(1)} ms; card ${t.gpu.toFixed(1)} ms in all, of which ${t.gpuPrep.toFixed(1)} ms is the scene's binning and packing on the processor (${t.gpuSpheres} spheres sent); filled territory: ${t.fillRegions} regions, precompute ${t.fillMs.toFixed(0)} ms once; without it the processor's step 1 takes ${t.cpuStep1NoFill.toFixed(1)} ms and the card ${t.gpuNoFill.toFixed(1)} ms`);
   }
   const lost = await page.evaluate(() => window.parityBubbles.lost());
