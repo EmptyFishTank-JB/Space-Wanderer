@@ -7,7 +7,8 @@ import assert from 'node:assert/strict';
 import { GeoRec, KIND, STRIDE, parseRgba, hardPixels, trapCdf, fineCoverage, replay } from '../src/render/gpu/mapgeo-pack.js';
 import { GEO_VS, GEO_FS } from '../src/render/gpu/mapgeo-glsl.js';
 import { beginGeoFrame, setGpuGeoForTest, resetGpuGeo, GeoFrame } from '../src/render/gpu/mapgeo-gl.js';
-import { geoPath, geoStats, drawGalaxy, STAR_BUDGET_GPU } from '../src/flight/panels.js';
+import { geoPath, geoStats, drawGalaxy, STAR_BUDGET_GPU, setMapGpu } from '../src/flight/panels.js';
+setMapGpu(true); // (the map's card is opt-in in the game, panels.js MAP_GPU: these tests are of the card path)
 import { stemPieces, mapView, microTier, BUDGET, STAR_BUDGET_CPU, setStarBudget } from '../src/flight/galview.js';
 import { line, rect, px } from '../src/render/gfx.js';
 import { addPx, addLine } from '../src/render/galmacro.js';

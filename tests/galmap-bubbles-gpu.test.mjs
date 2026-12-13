@@ -11,7 +11,8 @@ import { packScene, unpackSphere, unpackWall, unpackTile, texel, frameUniforms, 
 import { BUBBLES_FS, BUBBLES_VS } from '../src/render/gpu/bubbles-glsl.js';
 import { SAMPLERS, renderBubblesGpu, setGpuBubblesForTest, resetGpuBubbles } from '../src/render/gpu/bubbles-gl.js';
 import { mapGl, mapGlSized, mapGlGeneration, mapGlMade } from '../src/render/gpu/mapgl.js';
-import { drawBubbles, bubblePath, bubbleStats } from '../src/flight/panels.js';
+import { drawBubbles, bubblePath, bubbleStats, setMapGpu } from '../src/flight/panels.js';
+setMapGpu(true); // (the map's card is opt-in in the game, panels.js MAP_GPU: these tests are of the card path)
 import { live as gfxLive } from '../src/render/graphics.js';
 import { setBubbleSmooth } from '../src/render/bubbles3d.js'; setBubbleSmooth(0); // (these tests are of the hard union: the smooth blend, on by default, has its own file, galmap-bubbles-smooth.test.mjs)
 

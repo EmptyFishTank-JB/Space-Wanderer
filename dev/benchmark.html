@@ -31,7 +31,15 @@
     tr.cur td { background: #1a2420; }
     .bad { color: var(--bad); white-space: normal; text-align: left; }
     .note { color: var(--muted); }
-    canvas#view { image-rendering: pixelated; width: 320px; height: 180px; display: block; border: 1px solid var(--rule); margin-top: 8px; }
+    #stage { position: relative; width: 320px; margin-top: 8px; }
+    canvas#view { image-rendering: pixelated; width: 320px; height: 180px; display: block; border: 1px solid var(--rule); background: #000; }
+    /* the live stats over the preview, shown while it fills the screen (nearest-neighbor scaling keeps the pixel look) */
+    #hud { display: none; position: absolute; top: 10px; left: 10px; padding: 8px 10px; background: rgba(8, 10, 14, 0.78); border: 1px solid var(--rule); color: var(--ink); font: 14px/1.45 ui-monospace, Menlo, Consolas, monospace; pointer-events: none; white-space: pre; max-width: 60vw; }
+    #hud b { color: var(--accent); font-weight: normal; }
+    #hud canvas { display: block; margin-top: 6px; width: 360px; height: 70px; background: #05070a; border: 1px solid var(--rule); }
+    #stage:fullscreen { width: 100vw; height: 100vh; margin: 0; background: #000; display: flex; align-items: center; justify-content: center; }
+    #stage:fullscreen canvas#view { width: 100vw; height: 100vh; object-fit: contain; border: 0; }
+    #stage:fullscreen #hud { display: block; }
     #text { width: 100%; height: 150px; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); font: 11px/1.3 ui-monospace, Menlo, Consolas, monospace; resize: none; }
   </style>
 </head>
@@ -41,7 +49,7 @@
   scales 1x and 2x: about 1 s of warm-up, then about 3 s of frames, the whole draw timed each frame. COPY RESULTS puts a short text report
   on the clipboard; DOWNLOAD JSON saves everything. The page needs to stay in front while it runs.</p>
   <div class="bar">
-    <button id="runAll" class="go">RUN ALL</button>
+    <button id="runAll" class="go">RUN ALL</button><button id="runFull" class="go" title="RUN ALL with the preview filling the screen and the stats over it; Esc leaves full screen, the run goes on">RUN ALL FULL SCREEN</button><button id="full" title="the live preview fills the screen, scaled up whole (nearest-neighbor), with the stats over it; Esc leaves">FULL SCREEN</button>
     <select id="one" title="one case"></select><button id="runOne">RUN ONE</button>
     <button id="stop" disabled>STOP</button>
     <button id="copy" disabled class="go">COPY RESULTS</button><button id="download" disabled>DOWNLOAD JSON</button><span id="copied" class="note"></span>
@@ -54,14 +62,14 @@
   <main>
     <div class="col">
       <table id="info"></table>
-      <canvas id="view" width="320" height="180"></canvas>
+      <div id="stage"><canvas id="view" width="320" height="180"></canvas><div id="hud"><span id="hudText"></span><canvas id="graph" width="360" height="70"></canvas></div></div>
       <textarea id="text" readonly spellcheck="false" placeholder="the report appears here as the run goes"></textarea>
     </div>
     <div class="col"><table id="table"></table></div>
   </main>
 <script type="module">
 import { CASES, SCALES, rowsFor, caseById } from './benchmark-cases.js';
-import { summarize, breakdown, speedup, buildReport, compactReport, median } from './benchmark-report.js';
+import { summarize, breakdown, speedup, buildReport, compactReport, median, bkNum } from './benchmark-report.js';
 import { gpuDecide, gpuDevice } from '../src/render/gpu/context.js';
 import { SOFTWARE_GPU } from '../src/render/gpu/choose.js';
 import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
@@ -71,6 +79,7 @@ import { gpuGiant } from '../src/flight/gpu-giant-draw.js';
 import { COST_GIANT } from '../src/flight/gpu-giant.js';
 import { mapGl, geoGl } from '../src/render/gpu/mapgl.js';
 import { build } from './benchmark-scenes.js';
+import { tap, syncCards, takeFrame, compositeCounter, resolveQueries } from './benchmark-gpu.js';
 
 const $ = (id) => document.getElementById(id);
 const q = new URLSearchParams(location.search);
@@ -139,59 +148,41 @@ async function machine() {
 // for whatever is left on each card context in use ('readpixels'). Where EXT_disjoint_timer_query_webgl2 exists the frame's draw
 // calls are also bracketed by a timer query, and its GPU-side time is kept as a stat ('timer'); the frame's median/p95 stay the
 // wall time of the whole draw either way.
-const taps = new Map();
-function tap(gl) {
-  if (taps.has(gl)) return taps.get(gl);
-  let ext = null;
-  try { ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch { ext = null; }
-  const st = { gl, ext, on: false, q: null, buf: new Uint8Array(4), disjoint: false };
-  if (ext) {
-    for (const n of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced', 'drawRangeElements']) {
-      const f = gl[n];
-      if (typeof f !== 'function') continue;
-      gl[n] = function (...a) {
-        if (st.on && !st.q) { try { st.q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, st.q); } catch { st.q = null; } }
-        return f.apply(gl, a);
-      };
-    }
-  }
-  taps.set(gl, st);
-  return st;
-}
-/** The card contexts a case's frames use. */
+// (benchmark-gpu.js: the timer queries, one round each draw and clear, so the sum is the card's own execution and not the stretch
+// between a frame's first draw and its end; and the counts of what the frame does to the card)
+/** The card contexts a case's frames use (the map's is one canvas and one context now). */
 function cardsFor(kind) {
-  if (kind === 'map') return [mapGl(), geoGl()].filter(Boolean).map((m) => tap(m.gl));
+  if (kind === 'map') return [mapGl(), geoGl()].filter((m, i, a) => m && a.indexOf(m) === i).map((m) => tap(m.gl));
   const d = gpuDevice();
   return d ? [tap(d.gl)] : [];
 }
-function syncCards(cards) {
-  for (const c of cards) { try { c.gl.readPixels(0, 0, 1, 1, c.gl.RGBA, c.gl.UNSIGNED_BYTE, c.buf); } catch { /* lost: the frame says so itself */ } }
-}
-/** Close each card's open query: the frame's [{ c, q }]. */
-function endQueries(cards) {
-  const got = [];
-  for (const c of cards) if (c.q) { try { c.gl.endQuery(c.ext.TIME_ELAPSED_EXT); got.push({ c, q: c.q }); } catch { /* ignore */ } c.q = null; }
-  return got;
-}
-/** The GPU-side ms of each frame's queries (null where none came back), waiting up to 2 s for them. */
-async function resolveQueries(frames) {
-  const out = frames.map(() => null), until = now() + 2000;
-  for (let i = 0; i < frames.length; i++) {
-    let sum = 0, ok = frames[i].length > 0;
-    for (const { c, q } of frames[i]) {
-      try {
-        while (!c.gl.getQueryParameter(q, c.gl.QUERY_RESULT_AVAILABLE) && now() < until) await yieldNow();
-        if (!c.gl.getQueryParameter(q, c.gl.QUERY_RESULT_AVAILABLE)) { ok = false; continue; }
-        sum += Number(c.gl.getQueryParameter(q, c.gl.QUERY_RESULT)) / 1e6;
-        c.gl.deleteQuery(q);
-      } catch { ok = false; }
-    }
-    if (ok) out[i] = sum;
-  }
-  for (const c of taps.values()) { try { if (c.ext && c.gl.getParameter(c.ext.GPU_DISJOINT_EXT)) c.disjoint = true; } catch { /* ignore */ } }
-  return out;
-}
 
+// ───────── the live HUD (full screen) ─────────
+const hudS = { row: null, n: 0, N: 0, path: '', phase: '', method: '', ring: [], stamps: [], last: 0 };
+const fullOn = () => document.fullscreenElement === $('stage');
+async function goFull() { try { if (!fullOn()) await $('stage').requestFullscreen(); } catch (e) { say(`full screen refused: ${e && e.message || e}`); } }
+$('full').onclick = () => { if (fullOn()) document.exitFullscreen(); else goFull(); };
+/** One frame seen by the HUD: its time (ms) into the ring, the stats redrawn at most ten times a second and only while the preview is full screen. */
+function hudFrame(dt, res) {
+  const t = now(), h = hudS;
+  h.ring.push(dt); if (h.ring.length > 120) h.ring.shift();
+  h.stamps.push(t); if (h.stamps.length > 40) h.stamps.shift();
+  if (!fullOn() || t - h.last < 100) return;
+  h.last = t;
+  const fps = h.stamps.length > 1 ? (1000 * (h.stamps.length - 1)) / (t - h.stamps[0]) : 0, sm = res.ms.length ? summarize(res.ms) : null, bk = bkShort(breakdown(res.series));
+  const c = caseById(h.row.id);
+  $('hudText').innerHTML = `<b>${esc(c.short)}</b>  ${h.row.scale}x  <b>${h.path}</b>  ${h.phase}   (case ${h.n} of ${h.N})\n`
+    + `FPS ${fps.toFixed(1)}   frame ${fmt(dt)} ms   median ${sm ? fmt(sm.median) : '-'}   p95 ${sm ? fmt(sm.p95) : '-'}\n`
+    + `${bk || 'no breakdown'}   timing ${h.method}\n`
+    + `${esc(info ? info.renderer : '')}`;
+  const g = $('graph'), x = g.getContext('2d'), W = g.width, H = g.height, top = Math.max(33.4, ...h.ring) * 1.05;
+  x.clearRect(0, 0, W, H);
+  x.strokeStyle = '#2b3a36'; x.fillStyle = '#6f827d'; x.font = '10px monospace';
+  for (const ms of [16.7, 33.3]) { const y = H - (ms / top) * H; x.beginPath(); x.moveTo(0, y); x.lineTo(W, y); x.stroke(); x.fillText(`${ms} ms`, 2, y - 2); }
+  x.strokeStyle = '#6fd3b5'; x.beginPath();
+  h.ring.forEach((v, i) => { const px = (i / 119) * (W - 1), py = H - (Math.min(v, top) / top) * H; if (i) x.lineTo(px, py); else x.moveTo(px, py); });
+  x.stroke();
+}
 // ───────── running a case ─────────
 let abort = false;
 const cfg = () => ({ warmMs: Math.max(0, +$('warm').value || 0), measureMs: Math.max(100, +$('measure').value || 3000), force: $('force').checked });
@@ -202,29 +193,35 @@ async function measure(scene, kind, { gpu, scale, o }) {
   const canvas = $('view'), run = scene.start({ gpu, scale, canvas }), cards = gpu ? cardsFor(kind) : [];
   const timed = cards.some((c) => c.ext);
   const res = { ms: [], series: {}, card: 0, queries: [] };
+  // (what a map frame does to the card: its canvases drawn into the 2D context (composites), the readbacks and uploads it does itself, the draw calls)
+  const comp = gpu && kind === 'map' ? compositeCounter(canvas.getContext('2d'), [mapGl() && mapGl().canvas, geoGl() && geoGl().canvas]) : null;
+  hudS.path = gpu ? 'GPU' : 'CPU'; hudS.method = timed ? 'T (timer query)' : 'R (readPixels)'; hudS.ring.length = 0;
   let i = 0;
   const frame = (record) => {
     const t0 = now(), out = run.frame(i++);
     const tf = out && out.ms != null ? out.ms : now() - t0, s0 = now();
     if (gpu) syncCards(cards);
     const dt = tf + (now() - s0);
+    const fr = gpu ? takeFrame(cards) : null, cmp = comp ? comp.take() : 0;
+    hudS.phase = record ? 'measuring' : 'warming up'; hudFrame(dt, res);
     if (!record) return;
     res.ms.push(dt);
-    if (gpu) res.queries.push(endQueries(cards));
+    if (gpu) res.queries.push(fr.queries);
     const st = run.stats();
+    if (comp) { st.composites = cmp; st.readPixels = fr.counts.readPixels; st.uploads = fr.counts.uploads; st.draws = fr.counts.draws; }
     for (const [k, v] of Object.entries(st)) (res.series[k] || (res.series[k] = [])).push(v);
     if (run.onCard()) res.card++;
   };
   const w0 = now();
   while (now() - w0 < o.warmMs || i < 2) { if (abort) throw new Error('stopped'); frame(false); await breathe(); }
-  for (const c of cards) c.on = timed;
+  for (const c of cards) { c.on = timed; takeFrame([c]); }
   const m0 = now();
   while ((now() - m0 < o.measureMs || res.ms.length < 3) && res.ms.length < 5000) { if (abort) throw new Error('stopped'); frame(true); await breathe(); }
   for (const c of cards) c.on = false;
-  endQueries(cards);
+  takeFrame(cards); if (comp) comp.restore();
   res.method = 'readpixels';
   if (timed) {
-    const t = await resolveQueries(res.queries), got = t.filter((x) => x != null);
+    const t = await resolveQueries(res.queries, now, yieldNow), got = t.filter((x) => x != null);
     if (got.length >= Math.max(3, res.ms.length / 2) && !cards.some((c) => c.disjoint)) { res.series.gpuTimer = t; res.method = 'timer'; }
   }
   res.cardPct = Math.round((100 * res.card) / Math.max(1, res.ms.length));
@@ -280,10 +277,10 @@ function pathCells(p, gpu) {
   if (!p) return '<td>-</td><td>-</td><td>-</td><td>-</td>';
   return `<td>${p.frames}</td><td>${fmt(p.median)}</td><td>${fmt(p.p95)}</td><td>${fmt(p.max)}</td>`;
 }
-const BKN = { gas: 'gas', gpuWorlds: 'gw', gpuHole: 'gh', bubbles: 'bub', geometry: 'geo', gpuTimer: 'tq' };
-const bkShort = (b) => Object.entries(b || {}).map(([k, v]) => `${BKN[k] || k} ${fmt(v)}`).join(' ');
+const BKN = { gas: 'gas', gpuWorlds: 'gw', gpuHole: 'gh', bubbles: 'bub', geometry: 'geo', gpuTimer: 'tq', composites: 'cmp', readPixels: 'rp', uploads: 'up', draws: 'dc' };
+const bkShort = (b) => Object.entries(b || {}).map(([k, v]) => `${BKN[k] || k} ${bkNum(k, v)}`).join(' ');
 function drawTable() {
-  const head = '<tr><th class="l">case</th><th>x</th><th>cpu n</th><th>med</th><th>p95</th><th>max</th><th>gpu n</th><th>med</th><th>p95</th><th>max</th><th>speedup</th><th>timing</th><th class="l" title="c: processor, g: card. gas: the traced gas of a black hole (processor); gw, gh: the card passes for worlds and holes; bub: map bubbles; geo: map card passes; tq: GPU timer query">breakdown / notes</th></tr>';
+  const head = '<tr><th class="l">case</th><th>x</th><th>cpu n</th><th>med</th><th>p95</th><th>max</th><th>gpu n</th><th>med</th><th>p95</th><th>max</th><th>speedup</th><th>timing</th><th class="l" title="c: processor, g: card. gas: the traced gas of a black hole (processor); gw, gh: the card passes for worlds and holes; bub: map bubbles; geo: map card passes; tq: GPU timer query, a query round each command (the card\'s own time); cmp: drawImage of the card canvas into the map, rp: readPixels, up: uploads, dc: draw calls, per map frame">breakdown / notes</th></tr>';
   const byKey = new Map(results.map((r) => [r.key, r]));
   const body = rowsPlanned.map((row) => {
     const r = byKey.get(row.key), c = caseById(row.id), cls = current === row.key ? ' class="cur"' : '';
@@ -302,7 +299,7 @@ function refreshText() {
 }
 function setRunning(on) {
   running = on;
-  for (const id of ['runAll', 'runOne', 'one', 'force', 'warm', 'measure', 's1', 's2']) $(id).disabled = on;
+  for (const id of ['runAll', 'runFull', 'runOne', 'one', 'force', 'warm', 'measure', 's1', 's2']) $(id).disabled = on;
   $('stop').disabled = !on;
 }
 async function run(ids = null, scales = null) {
@@ -314,7 +311,7 @@ async function run(ids = null, scales = null) {
   try {
     for (let n = 0; n < rowsPlanned.length; n++) {
       const row = rowsPlanned[n];
-      current = row.key; $('prog').firstChild.style.width = `${(100 * n) / rowsPlanned.length}%`;
+      current = row.key; hudS.row = row; hudS.n = n + 1; hudS.N = rowsPlanned.length; $('prog').firstChild.style.width = `${(100 * n) / rowsPlanned.length}%`;
       say(`${n + 1}/${rowsPlanned.length}  ${caseById(row.id).name}  at ${row.scale}x`); drawTable(); await breathe(true);
       let r;
       try { r = await runRow(row, info, o); } catch (e) { if (e.message === 'stopped') throw e; r = { key: row.key, id: row.id, scale: row.scale, name: caseById(row.id).name, cpu: null, gpu: null, speedup: null, error: String(e && e.message || e) }; }
@@ -331,6 +328,7 @@ async function run(ids = null, scales = null) {
 
 $('one').innerHTML = CASES.map((c) => `<option value="${c.id}">${c.short}: ${c.name.length > 60 ? c.name.slice(0, 58) + '...' : c.name}</option>`).join('');
 $('runAll').onclick = () => run();
+$('runFull').onclick = () => { goFull(); run(); }; // (the full screen asked for inside the click: the page allows it only there)
 $('runOne').onclick = () => run([$('one').value]);
 $('stop').onclick = () => { abort = true; };
 $('copy').onclick = async () => {

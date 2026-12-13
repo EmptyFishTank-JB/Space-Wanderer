@@ -8,6 +8,7 @@
 import { buildScene } from '../bubbles3d.js';
 import { cloudVolume, VOL } from '../bubbletex.js';
 import { mapGl, mapGlSized } from './mapgl.js';
+import { forgetGeoFrame } from './mapgeo-gl.js';
 import { BUBBLES_VS, BUBBLES_FS } from './bubbles-glsl.js';
 import { packScene, frameUniforms, TILE, GPU_MAX } from './bubbles-pack.js';
 
@@ -21,6 +22,14 @@ function shader(gl, type, src) {
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the bubbles' shader: ${gl.getShaderInfoLog(s)}`);
   return s;
 }
+
+/** The kept picture laid on the canvas (premultiplied, nearest: the picture's pixels scaled up whole). */
+const BLIT_FS = `#version 300 es
+precision highp float;
+uniform sampler2D uTex; uniform vec2 uSize;
+out vec4 o;
+void main() { o = texelFetch(uTex, ivec2(floor(gl_FragCoord.xy / uSize * vec2(textureSize(uTex, 0)))), 0); }`;
+const BLIT_UNIT = 9;
 
 export class GpuBubbles {
   /** On the map's card (mapgl.js): its program and textures. Throws where they can't be made. */
@@ -37,6 +46,15 @@ export class GpuBubbles {
     this.u = {};
     for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach']) this.u[name] = gl.getUniformLocation(p, name);
     this.vao = gl.createVertexArray();
+    // the picture is drawn to a texture of its own (its size: the map's UI units), kept between frames, and laid on the map's
+    // canvas (the device's pixels, nearest, as the 2D canvas scales it) wherever the layer order puts it: one blit a frame
+    this.drawn = 0; this.fbo = gl.createFramebuffer(); this.out = gl.createTexture(); this.outW = 0; this.outH = 0;
+    const bp = (this.blitProg = gl.createProgram());
+    gl.attachShader(bp, shader(gl, gl.VERTEX_SHADER, BUBBLES_VS));
+    gl.attachShader(bp, shader(gl, gl.FRAGMENT_SHADER, BLIT_FS));
+    gl.linkProgram(bp);
+    if (!gl.getProgramParameter(bp, gl.LINK_STATUS)) throw new Error(`the bubbles' blit: ${gl.getProgramInfoLog(bp)}`);
+    this.bu = { tex: gl.getUniformLocation(bp, 'uTex'), size: gl.getUniformLocation(bp, 'uSize') };
     this.tex = {};
     for (const name of ['uSph', 'uWall', 'uIdx', 'uTile', 'uFac', 'uReg', 'uRTile']) { this.tex[name] = gl.createTexture(); }
     this.tex.uSdf = gl.createTexture(); this.sdfKey = null; this.sdfMax = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
@@ -70,9 +88,39 @@ export class GpuBubbles {
     this.sdfKey = key;
     return true;
   }
-  /** One picture: the packed scene P (bubbles-pack.js packScene) and its frame numbers U (frameUniforms) drawn on the canvas, the window only. */
+  /** The picture's texture sized w x h, as the framebuffer's color. */
+  ensureOut(w, h) {
+    const gl = this.gl;
+    if (this.outW === w && this.outH === h) return;
+    gl.activeTexture(gl.TEXTURE0 + BLIT_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, this.out);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.out, 0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.outW = w; this.outH = h;
+  }
+  /** The kept picture over what is on the canvas (cw x ch device pixels): one draw call. clear: the canvas cleared first (the picture alone). */
+  blit(cw, ch, clear = false) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST);
+    if (clear) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+    gl.useProgram(this.blitProg);
+    gl.activeTexture(gl.TEXTURE0 + BLIT_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.out);
+    gl.uniform1i(this.bu.tex, BLIT_UNIT); gl.uniform2f(this.bu.size, cw, ch);
+    gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.disable(gl.BLEND);
+  }
+  /** One picture: the packed scene P (bubbles-pack.js packScene) and its frame numbers U (frameUniforms) drawn on the picture's texture, the window only. */
   draw(P, U) {
     const gl = this.gl, [W, H] = U.size, [x0, y0, x1, y1] = U.view;
+    this.ensureOut(W, H); this.drawn++;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
     gl.useProgram(this.prog);
     if (!this.uploadAtlas(P.atlas)) throw new Error('the bubbles\' filled regions are bigger than the card\'s 3D textures');
     const T = { uSph: P.spheres, uWall: P.walls, uIdx: P.idx, uTile: P.tiles, uFac: P.facs, uReg: P.regions, uRTile: P.rtiles };
@@ -91,10 +139,10 @@ export class GpuBubbles {
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
 }
 
-const SYNC = new Uint8Array(4);
 let inst = null, failures = 0, off = false, standIn;
 /** A stand-in for the card (the tests'): { render(...) -> { canvas, n, walls } | null }, or undefined to use the real one. */
 export function setGpuBubblesForTest(s) { standIn = s; }
@@ -114,8 +162,10 @@ export function resetGpuBubbles() { inst = null; failures = 0; off = false; }
 export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
   if (standIn !== undefined) return standIn ? standIn.render(spheres, cols, cam, size, view, t, opts) : null;
   if (off) return null;
-  const m = mapGlSized(size.w, size.h);
-  if (!m) return null;
+  // opts.layer: the picture is for the map's one frame (mapgeo-gl.js), laid on the canvas by whoever has it (the canvas is that frame's size, not this one's);
+  // else it is put on the canvas, sized to the picture's, for a drawImage (the way it has always been used)
+  const m = opts.layer ? mapGl() : mapGlSized(size.w, size.h);
+  if (!m || m.lost || m.gl.isContextLost()) return null;
   try {
     if (!inst || inst.gen !== m.generation) inst = new GpuBubbles(m);
     const at = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill.atlas : null;
@@ -123,10 +173,13 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth });
     inst.draw(packScene(sc), frameUniforms(sc, t));
-    if (opts.finish) { m.gl.finish(); m.gl.readPixels(0, 0, 1, 1, m.gl.RGBA, m.gl.UNSIGNED_BYTE, SYNC); } // (for timing: wait for the card: a pixel read back is the sure wait)
+    if (opts.finish) m.gl.finish(); // (for timing: wait for the card; the harness reads a pixel back after the frame)
     if (m.gl.isContextLost()) return null;
     failures = 0;
-    return { canvas: m.canvas, n: sc.n, walls: sc.nw, ms: typeof performance !== 'undefined' ? performance.now() - t0 : 0 };
+    const g = inst, out = { n: sc.n, walls: sc.nw, ms: typeof performance !== 'undefined' ? performance.now() - t0 : 0, layer: { inst: g, gen: m.generation } };
+    // .canvas: the picture on the map's canvas alone (one blit), made when asked for: the layer's users never ask
+    Object.defineProperty(out, 'canvas', { enumerable: true, get() { const mm = mapGl(); if (!mm || mm.lost || g.gen !== mm.generation) return null; if (mm.canvas.width !== size.w || mm.canvas.height !== size.h) { mm.canvas.width = size.w; mm.canvas.height = size.h; } forgetGeoFrame(); g.blit(size.w, size.h, true); return mm.canvas; } });
+    return out;
   } catch (e) {
     if (m.gl.isContextLost()) return null; // (lost mid-draw: the processor draws, the card is rebuilt when it comes back)
     inst = null;
