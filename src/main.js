@@ -9,7 +9,8 @@
 // your credits up to N for testing (once: the address is tidied after).
 import { bootSimulation, LiveRunner } from './sim/index.js';
 import { loadData, fetchJson } from './load.js';
-import { SnapshotStore, MemoryStorage } from './persist/snapshot.js';
+import { SnapshotStore } from './persist/snapshot.js';
+import { platform } from './platform.js';
 import { IndexedDBJournal, MemoryJournal } from './persist/journal.js';
 import { buildBackup, importVoyage } from './persist/backup.js';
 import { TerrariumRenderer } from './render/app.js';
@@ -26,18 +27,6 @@ import { menuAtBoot, takeAboardOnce } from './ui/mainmenu.js';
 import { setBubbleClose, bubbleCloseFrom } from './render/bubblefill.js';
 import { setBubbleSmooth, bubbleSmoothFrom } from './render/bubbles3d.js';
 
-function pickStorage() {
-  try {
-    const k = '__terrarium_probe__';
-    localStorage.setItem(k, '1');
-    localStorage.removeItem(k);
-    return localStorage;
-  } catch {
-    console.warn('terrarium: localStorage unavailable; running without persistence');
-    return new MemoryStorage();
-  }
-}
-
 async function openJournal() {
   try {
     return await IndexedDBJournal.open();
@@ -48,11 +37,12 @@ async function openJournal() {
 }
 
 async function main() {
+  platform.start(); // (the offline cache and its updates; the install prompt is listened for from the moment platform.js loads)
   const [data, cameras] = await Promise.all([loadData(), fetchJson('cameras')]);
   // the hull cameras draw the ship from its 3D layout (they fall back to sketches until it loads)
   const ship3d = await fetchJson('ship3d').catch(() => null);
   if (ship3d) setShipModel(ship3d);
-  const snapshots = new SnapshotStore(pickStorage(), data);
+  const snapshots = new SnapshotStore(platform.storage, data);
   const journal = await openJournal();
   const params = new URLSearchParams(location.search);
   { const bc = bubbleCloseFrom(location.search); if (bc != null) setBubbleClose(bc); } // (?bubbleclose=1.2: the galaxy map's bubble closing radius, ly)

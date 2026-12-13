@@ -36,8 +36,8 @@ export const DEV_PAGES = [
   { id: 'gpuParity', label: 'GPU PARITY', url: 'dev/gpu-parity.html', desc: 'GPU PICTURE AGAINST THE PROCESSOR\'S' },
   { id: 'benchmark', label: 'BENCHMARK', url: 'dev/benchmark.html', desc: 'TIME THE CPU AND GPU ON THIS MACHINE' },
 ];
-/** What a developer page says, in place of opening a page that isn't there (the editor's own wording kept). */
-export const devMissing = (page) => (page.id === 'editor' ? EDITOR_MISSING : `${page.label} ISN'T IN THIS BUILD YET`);
+/** What a developer page says, in place of opening a page that isn't there (the editor's own wording kept), or, offline (the installed app's cache holds the game, not these pages), that it needs a connection. */
+export const devMissing = (page, offline = false) => (offline ? `${page.label} NEEDS A CONNECTION` : page.id === 'editor' ? EDITOR_MISSING : `${page.label} ISN'T IN THIS BUILD YET`);
 /** The developer page an item (by id) opens, or undefined. */
 export const devPage = (id) => DEV_PAGES.find((p) => p.id === id);
 /** The address's parameter that goes straight aboard, the menu passed by (the tools and tests use it). */
@@ -102,6 +102,17 @@ export const PAGE_TITLES = { options: 'OPTIONS', savedata: 'SAVE DATA', develope
 /** What the confirmation says above its choices. */
 export const CONFIRM_TITLE = 'START A NEW CAREER?';
 export const CONFIRM_LINES = ['THIS GALAXY\'S CAREER IS CLEARED:', 'CREDITS, SHIPS, MISSIONS, CHARTS.', 'EXPORTED PROGRESS CAN BE IMPORTED', 'AGAIN LATER. SETTINGS ARE KEPT.'];
+/**
+ * Items that appear only where they apply (m.has: update, install, exit, storage: each a true or false, read live): RESTART TO
+ * UPDATE (a newer version is ready), INSTALL APP (the browser offers to install it), EXIT (the platform can quit: not a browser tab)
+ * on the main page; the STORAGE line (its label is made by the flight) on SAVE DATA.
+ */
+export const UPDATE_ITEM = { id: 'update', label: 'RESTART TO UPDATE' };
+export const INSTALL_ITEM = { id: 'install', label: 'INSTALL APP' };
+export const EXIT_ITEM = { id: 'exit', label: 'EXIT' };
+export const STORAGE_ITEM = { id: 'storage', label: 'STORAGE' };
+/** What the notice says when a newer version is ready. */
+export const UPDATE_NOTICE = 'UPDATE READY - RESTART TO APPLY';
 const PAGES = { main: MAIN, options: OPTIONS, savedata: SAVEDATA, developer: DEVELOPER, confirm: CONFIRM, scenes: null };
 /** Where each page's BACK (or Escape) goes, and which item of that page it comes back to. */
 const PARENT = { options: ['main', 'options'], developer: ['main', 'developer'], confirm: ['main', 'newCareer'], savedata: ['options', 'savedata'], scenes: ['developer', 'scenes'] };
@@ -112,14 +123,26 @@ const PARENT = { options: ['main', 'options'], developer: ['main', 'developer'],
  * the menu altogether: menuKey returns 'leave'). { page, sel, newCareer, root, note }: note, a line the menu shows for
  * a while (set by the flight).
  */
-export function newMenu({ newCareer = true, root = 'main' } = {}) {
-  return { page: root, sel: 0, newCareer: !!newCareer, root, note: null, scene: null }; // (scene: the backdrop showing, an index, set by the flight: the scene list marks it)
+export function newMenu({ newCareer = true, root = 'main', has = {} } = {}) {
+  return { page: root, sel: 0, newCareer: !!newCareer, root, note: null, scene: null, has }; // (scene: the backdrop showing, an index, set by the flight: the scene list marks it)
 }
 /** The items on the menu's page as it stands. */
 export function menuItems(m) {
   if (m.page === 'scenes') return sceneItems(m.scene == null ? -1 : m.scene);
-  const list = PAGES[m.page] || MAIN;
-  return m.page === 'main' && !m.newCareer ? list.filter((it) => it.id !== 'newCareer') : list;
+  const list = PAGES[m.page] || MAIN, has = m.has || {};
+  if (m.page === 'main') {
+    const out = [];
+    for (const it of list) {
+      if (it.id === 'newCareer' && !m.newCareer) continue;
+      out.push(it);
+      if (it.id === 'continue' && has.update) out.push(UPDATE_ITEM);
+    }
+    if (has.install) out.push(INSTALL_ITEM);
+    if (has.exit) out.push(EXIT_ITEM);
+    return out;
+  }
+  if (m.page === 'savedata' && has.storage) return [...list.slice(0, -1), STORAGE_ITEM, ...list.slice(-1)]; // (before BACK)
+  return list;
 }
 const indexOf = (m, page, id) => Math.max(0, menuItems({ ...m, page }).findIndex((it) => it.id === id));
 /** Back a page, on the item that opened it; from the menu's root page: 'leave' (the pause menu's options close). */
@@ -138,7 +161,7 @@ export function pickedDevPage(m) {
 /**
  * A key on the menu (as the pause menu takes them: ArrowUp/ArrowDown step, wrapping; Enter, Space or E choose; Escape
  * or Backspace go back a page). The page and the pick change here; what's to be done, if anything, is returned:
- * 'continue', 'newCareer', 'audio', 'video', 'game', 'controls', 'fullscreen', 'export', 'import', 'leave', or a
+ * 'continue', 'newCareer', 'audio', 'video', 'game', 'controls', 'fullscreen', 'export', 'import', 'storage', 'update', 'install', 'exit', 'leave', or a
  * developer page's id ('editor', 'audioTests', 'gallery'...: DEV_PAGES), or 'scene:N' (a scene on the MENU SCENES list: the
  * list stays open, and the flight switches the backdrop behind it).
  */

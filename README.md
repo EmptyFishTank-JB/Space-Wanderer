@@ -2925,6 +2925,62 @@ node tools/earth-map.mjs <folder of Natural Earth GeoJSON>  # Earth's map again 
 
 No build step, no dependencies. Deploys to GitHub Pages as static files.
 
+## Install as an app
+
+The game is a web app. It plays in a browser tab as ever, and it can also be installed, to run in a window of its own with
+no browser around it, from the same address, with the same saves.
+
+- **Install.** In Chrome or Edge, the install icon at the right of the address bar (or the browser's menu, "Install
+  Deep-Space Wanderer"), or **INSTALL APP** on the game's main menu, which appears only when the browser offers it and
+  is gone once the app is installed. Choose it with the controller, or the mouse or keyboard: the browser's prompt needs a
+  click or key, and if a controller's button is turned down the menu says to press a key. The installed app opens
+  fullscreen and has its own icon on the desktop or the Start menu.
+- **Offline.** Everything the game needs is kept on the machine, the developer pages (DEVELOPER on the main menu) and the ship
+  editor with it, so the installed app and the browser tab both start and play without a connection. What is not kept: the
+  editor's Codex model pack and concept art until you open them once (then they are), the ship layout page's three.js and
+  fonts (kept after first use), and docs/, tools/ and tests/. The page says NEEDS A CONNECTION for anything it can't reach.
+- **Updates.** Updates stay instant while you are online: the page asks the network first, and when a new version has been
+  pushed it is downloaded in the background, whole, into a cache of its own. The game then says **UPDATE READY - RESTART TO
+  APPLY**, and **RESTART TO UPDATE** appears on the main menu (under CONTINUE); choosing it swaps to the new version in one
+  step and reloads. Old and new files are never served together, and the old version is deleted when the swap is done.
+  Until you restart you keep playing the version you have.
+- **Saves.** The installed app and the browser tab are the same origin, so they share the career, the settings and the
+  editor's drafts. After the first save the game asks the browser to keep its storage for good, so Chrome does not clear it
+  when the disk is short; OPTIONS, SAVE DATA says **STORAGE: PERSISTENT** or **BEST-EFFORT** (choose that line to ask
+  again). Export and import there remain the backup, and the only way across machines.
+- **Developer pages in the app.** They open in the app's window. With no browser back button, each shows **BACK TO GAME**
+  (also Escape or a controller's B; the audio test page and the editor keep Escape for themselves) and returns to the
+  main menu's DEVELOPER list.
+- **On your own machine** (`python3 -m http.server`, localhost) the offline cache stays off, so changed files show on a
+  reload; add `?sw` to the address to try it there, `?nosw` to remove it and its cache.
+
+### Keeping the offline list current
+
+The list of files the app keeps is `precache-manifest.js`, made from the files on disk with a content hash for each:
+
+```bash
+node tools/sw-manifest.mjs          # rewrite it (after any change to a file the game or its developer pages load)
+node tools/sw-manifest.mjs --check  # only compare
+```
+
+`tests/sw-manifest.test.mjs` fails when it is out of date, so a commit through the tests can't miss it. Changing the list
+changes the version, and that is what makes installed copies update. A file left off a stale list still works (the worker
+fetches it from the network and keeps it); only a changed file under an old list is not seen until the list is rebuilt.
+The icons are drawn by `node tools/icons.mjs` from the game's own pixel font and colors, enlarged without smoothing.
+The service worker is `sw.js`, the app's description `manifest.webmanifest`; all paths are relative, so it works under
+`/Space-Wanderer/` on GitHub Pages as at the root of a server.
+
+**Limits.** Safari and iOS can add the page to the home screen but give a service worker less room and clear it after
+weeks unused; there is no install prompt there. The cache is about 7 MB.
+
+### The Steam path
+
+Everything the machine does is behind `src/platform.js`: storage, fullscreen, installed or not, quit, persistent storage.
+An Electron build loads this same cached build (the files in `precache-manifest.js`, from disk) and calls
+`usePlatform()` with its own adapter first: saves in files in place of `localStorage`, the window's fullscreen, and a real
+`quit()`, which is what shows EXIT on the main menu. The journal (IndexedDB) and the settings screens' own
+`localStorage` keys are the parts of the saved game not yet behind the adapter.
+
 ## Architecture (Phase 1)
 
 ```
