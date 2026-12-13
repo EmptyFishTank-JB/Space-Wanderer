@@ -42,7 +42,7 @@ export function buildReport({ info, options, rows, startedAt, seconds }) {
 const ms1 = (x) => (x == null ? '-' : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
 const pair = (s) => (s && s.median != null ? `${ms1(s.median)}/${ms1(s.p95)}` : '-');
 /** Short labels of the stats breakdown (render stats and the map's), in the order they print. */
-const BK = [['gas', 'gas'], ['gpuWorlds', 'gw'], ['gpuHole', 'gh'], ['gpuModels', 'gm'], ['readbacks', 'rb'], ['bubbles', 'bub'], ['geometry', 'geo'], ['gpuTimer', 'tq'], ['composites', 'cmp'], ['readPixels', 'rp'], ['uploads', 'up'], ['upKB', 'kb'], ['links', 'lk'], ['syncs', 'sy'], ['glMs', 'gl'], ['draws', 'dc']];
+const BK = [['gas', 'gas'], ['gpuWorlds', 'gw'], ['gpuHole', 'gh'], ['gpuModels', 'gm'], ['readbacks', 'rb'], ['bubbles', 'bub'], ['haze', 'hz'], ['geometry', 'geo'], ['gpuTimer', 'tq'], ['composites', 'cmp'], ['readPixels', 'rp'], ['uploads', 'up'], ['upKB', 'kb'], ['links', 'lk'], ['syncs', 'sy'], ['glMs', 'gl'], ['draws', 'dc']];
 /** The breakdown's counts (a map frame's card canvas drawImage calls, readPixels, uploads and draw calls a frame): whole numbers, not ms. */
 export const COUNT_KEYS = new Set(['composites', 'readPixels', 'uploads', 'draws', 'readbacks', 'upKB', 'links', 'syncs']);
 export const bkNum = (k, v) => (COUNT_KEYS.has(k) ? String(Math.round(v)) : ms1(v));
@@ -50,7 +50,7 @@ const bkText = (b) => BK.filter(([k]) => b && b[k] != null).map(([k, l]) => `${l
 const clip = (s, n) => { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? `${s.slice(0, n - 1)}~` : s; };
 
 /** One row's line: case, scale, cpu median/p95, gpu median/p95, the speedup, the timing method, the card's share, and the breakdowns. */
-export function rowLine(r, withBreakdown = true) {
+export function rowLine(r, withBreakdown = true, errMax = 60) {
   const c = caseById(r.id), name = clip(c ? c.short : r.id, 18).padEnd(18);
   const head = `${name} ${r.scale}x`;
   if (r.error && !r.cpu && !r.gpu) return `${head} ERROR ${clip(r.error, 70)}`;
@@ -60,7 +60,7 @@ export function rowLine(r, withBreakdown = true) {
     const bc = bkText(r.cpu && r.cpu.breakdown), bg = bkText(r.gpu && r.gpu.breakdown);
     if (bc || bg) s += ` | ${bc ? `c:${bc}` : ''}${bc && bg ? ' ' : ''}${bg ? `g:${bg}` : ''}`;
   }
-  if (r.error) s += ` | ERR ${clip(r.error, 60)}`;
+  if (r.error) s += ` | ERR ${clip(r.error, errMax)}`;
   return s;
 }
 /** The machine's header lines. */
@@ -77,14 +77,15 @@ export function headerLines(info, options = {}, uaMax = 200) {
 }
 /**
  * The copied text: the header, then one line per row (the whole draw's median/p95 in ms, cpu then gpu, and the
- * speedup). Kept under max characters: the breakdowns go first, then the user agent is cut, then the lines' tails.
+ * speedup). Kept under max characters: the breakdowns go first, then the user agent is cut, then the errors, then the lines' tails.
  */
 export function compactReport(report, max = MAX_CHARS) {
   const rows = report.results || [];
-  const build = (withBreakdown, uaMax) => [...headerLines(report.info, report.options, uaMax), ...rows.map((r) => rowLine(r, withBreakdown))].join('\n');
+  const build = (withBreakdown, uaMax, errMax = 60) => [...headerLines(report.info, report.options, uaMax), ...rows.map((r) => rowLine(r, withBreakdown, errMax))].join('\n');
   let text = build(true, 200);
   if (text.length > max) text = build(false, 200);
   if (text.length > max) text = build(false, 80);
+  if (text.length > max) text = build(false, 80, 24); // (the errors cut short: every row stays, now that the suite has the haze's rows too)
   if (text.length > max) text = `${text.slice(0, max - 12)}\n[truncated]`;
   return text;
 }

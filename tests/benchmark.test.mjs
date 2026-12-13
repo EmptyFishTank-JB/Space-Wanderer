@@ -12,7 +12,7 @@ test('the case list: flight, map and menu cases, each at 1x and 2x, the processo
   for (const c of CASES) { assert.ok(c.name && c.short.length <= 18, c.id); assert.ok(['flight', 'map', 'menu'].includes(c.kind), c.id); }
   assert.deepEqual(CASES.filter((c) => c.cpuOnly).map((c) => c.id), []); // (the gas giant and the ringed world are on the card too now: gpu-giant.js, gpu-rings.js)
   assert.deepEqual(CASES.filter((c) => c.kind === 'menu').map((c) => c.scene), [17, 18, 2]);
-  assert.equal(CASES.filter((c) => c.kind === 'map').length, 3);
+  assert.equal(CASES.filter((c) => c.kind === 'map').length, 6); // (the three map views, each also with the territory as haze: map-*-haze)
   for (const id of ['rocky-third', 'feed-close', 'feed-medium', 'sgra']) assert.ok(caseById(id), id);
   const rows = rowsFor();
   assert.equal(rows.length, CASES.length * SCALES.length);

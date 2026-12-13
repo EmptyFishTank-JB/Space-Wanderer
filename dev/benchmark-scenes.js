@@ -154,18 +154,20 @@ async function menuCase(n) {
 
 // ───────── the galaxy map ─────────
 const named = (list, name) => (list.find((s) => s.name === name) || { o: null }).o;
+const hazeOf = (id) => id.endsWith('-haze'); // (map-sol-haze: the same view as map-sol with the territory as haze)
 function mapOptions(id) {
+  id = id.replace(/-haze$/, '');
   if (id === 'map-sol') return { ...named(SHOTS, 'real-sol'), dist: 90 }; // (the dense Sol view, zoomed out)
   if (id === 'map-thal') return { ...named(SHOTS, 'real-thal-a') };
   if (id === 'map-route') return { ...named(GEO_SHOTS, 'route-lanes') };
   throw new Error(`no map case ${id}`);
 }
 async function mapCase(id) {
-  const base = mapOptions(id);
+  const base = mapOptions(id), haze = hazeOf(id);
   if (!base || !base.focus) throw new Error(`the map case ${id} is missing from dev/galmap-cases.js`);
   await dataOnce();
   return {
-    describe: { bubbles: true },
+    describe: { bubbles: !haze, haze },
     start({ gpu, scale, canvas }) {
       canvas.width = Math.round(W0 * scale); canvas.height = Math.round(H0 * scale);
       const ctx = canvas.getContext('2d');
@@ -176,10 +178,10 @@ async function mapCase(id) {
         // (the shot's own time for drawGalaxy: the stars' records and the field's choosing are the pilot's, not the map's; the camera orbits so no picture is reused)
         frame(i) {
           // (the card gets the card's star budget, as the game gives it; the processor its own)
-          last = shot({ ...base, budget: gpu ? STAR_BUDGET_GPU : STAR_BUDGET_CPU, fieldKey: `bench:${id}:${gpu ? 'gpu' : 'cpu'}`, yaw: (base.yaw ?? -1.2) + 0.012 * i, t: 2 + i / 30, gpu: !!gpu, finish: true, fillSync: false, frames: 1 });
+          last = shot({ ...base, budget: gpu ? STAR_BUDGET_GPU : STAR_BUDGET_CPU, fieldKey: `bench:${id}:${gpu ? 'gpu' : 'cpu'}`, yaw: (base.yaw ?? -1.2) + 0.012 * i, t: 2 + i / 30, gpu: !!gpu, territory: haze ? 'haze' : 'bubbles', finish: true, fillSync: false, frames: 1 });
           return { ms: last.ms };
         },
-        stats: () => ({ bubbles: last && last.drawn.ms, geometry: last && last.geo.gpu ? last.geo.ms : null }), // (the geometry's own figure is the card's passes: the processor's is inside the frame's)
+        stats: () => ({ [haze ? 'haze' : 'bubbles']: last && last.drawn.ms, geometry: last && last.geo.gpu ? last.geo.ms : null }), // (the geometry's own figure is the card's passes: the processor's is inside the frame's)
         onCard: () => !!(last && (last.drawn.gpu || last.geo.gpu)),
       };
     },

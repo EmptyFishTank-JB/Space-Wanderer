@@ -79,6 +79,7 @@ test('the layer order: the processor\'s picture under, the card\'s frame (grid, 
   setMapGpu(true); resetGpuGeo(); resetGpuBubbles(); setGpuGeoForTest(undefined);
   try {
     const { gal, ui } = mapFrame(), log = [];
+    gal.territory = 'bubbles'; // (this is the bubbles' layering; the map's default territory is the haze now, which has its own test: galmap-haze.test.mjs)
     for (let i = 0; i < 2; i++) { log.length = 0; GL_LOG.length = 0; TOPS.length = 0; if (i) { ui.cam.sightT -= 200; ui.cam.yaw += 0.02; } drawGalaxy(ctx2d(log), gal, ui, null, null, { w: 426, h: 240 }); }
     // the card's draws, in the order they ran: the bubbles' rays drawn to their own picture while the map is drawn (before the frame is
     // presented), then the frame: the geometry's draws with the bubbles' picture (a blit) among them

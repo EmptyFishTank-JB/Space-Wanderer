@@ -15,6 +15,7 @@
 //   { close: ly }                                        the bubbles' closing size (render/bubblefill.js: pockets and gaps narrower than it fill); 0 for none; the default BUBBLE_CLOSE. The fill is worked out whole before the shot (bubbleStats.fillSync)
 //   { smoothMode: 'march' }                              the processor's smooth unions marched exactly (like the card's; its own default is the cheap blended-normal shading)
 //   { smooth: ly }                                       the blend of one faction's overlapping bubbles (render/bubbles3d.js: a smooth union, bridging gaps up to half of it); 0 for the hard seams; the default BUBBLE_SMOOTH
+//   { territory: 'haze' | 'bubbles' }                   how the map shows territory (src/flight/territory.js); the shooter's own default is the bubbles, as the tools that use it were made for
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -73,7 +74,7 @@ export const galmapShooter = (ctx) => (o) => {
       stops: chain.map((st, i) => ({ id: st.id, pos: st.pos, done: i < (o.route.done || 0), fueled: i < (o.route.done || 0) + (o.route.fueled || 0), scoop: i % 2 === 0 })) };
   }
   if (o.lanes) { const near = byD.slice(0, o.lanes); lanes = []; for (let i = 0; i < near.length; i++) for (let j = i + 1; j < near.length; j++) if (Math.hypot(...near[i].pos.map((x, k) => x - near[j].pos[k])) < 9) lanes.push([near[i], near[j]]); }
-  const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', stemR: STEM_RADIUS_DEFAULT,
+  const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', territory: o.territory || 'bubbles', stemR: STEM_RADIUS_DEFAULT,
     mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: STEM_RADIUS_DEFAULT, markR: MARK_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
   const ui = { cam, sel, vert: !!o.vert };
   setBubbleSmooth(o.smooth ?? BUBBLE_SMOOTH); // (the blend of one faction's overlapping bubbles, ly; 0 for the hard seams)

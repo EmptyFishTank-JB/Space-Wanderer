@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Galaxy map territory haze</title>
+<style>html, body { margin: 0; background: #000; } canvas { display: block; image-rendering: pixelated; width: 320px; height: 180px; }</style>
+  <script type="module" src="backbar.js"></script>
+</head>
+<body>
+<canvas id="c" width="320" height="180"></canvas>
+<script type="module">
+// The harness of tools/galmap-haze.mjs: the map's own drawGalaxy (galmapShot, as galmap-bubbles.html) and the haze drawn by the processor and by the card
+// from the same inputs (hazeBoth: parity; hazeTime: ms; hazeShot: the pictures).
+import { galmapShooter } from './galmap-shot.js';
+import { hazeBoth, hazeTime, territoryTime } from './galmap-haze.js';
+window.galmapShot = galmapShooter(document.getElementById('c').getContext('2d'));
+window.hazeBoth = hazeBoth; window.hazeTime = hazeTime; window.territoryTime = territoryTime;
+window.galmapReady = true;
+</script>
+</body>
+</html>
