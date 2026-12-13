@@ -49,7 +49,8 @@ test('the setting: HAZE or BUBBLES, HAZE the default, ?territory= overrides, the
   assert.equal(territoryOf(loadProfile(storage).galTerritory), 'bubbles');
   // (the pilot's panel has the row among the DISPLAY page's, and hands the map the setting)
   const pilot = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
-  assert.ok(pilot.includes('TERRITORY_ROW, STEM_ROW') && pilot.includes('panel.gal.territory = profile.galTerritory'));
+  // (SYSTEM SIZE and POPULATION SCALING rows now sit between the territory row and the stems)
+  assert.ok(pilot.includes('TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW') && pilot.includes('panel.gal.territory = profile.galTerritory'));
 });
 
 test('a sphere is a line integral: the chord through its middle, thinner toward its edge, none past it, none behind the eye', () => {

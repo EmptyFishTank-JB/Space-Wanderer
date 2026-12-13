@@ -87,8 +87,8 @@ test("the realistic view in the Milky Way's picture: glints by class, a flare by
   const w = 200, h = 160;
   const draw = (realistic) => {
     const R = { data: new Float32Array(w * h * 4), w, h, x0: 0, y0: 0 };
-    const mk = (id, x, cls) => ({ id, pos: [x, 0, 0], cls, color: [200, 200, 200], reach: true, inhabited: true, faction: 'meridian', vis: 1, exempt: false });
-    const gal = { realistic, t: 0, lanes: null, stars: [mk('o', -40, 'O'), mk('g', 0, 'G'), mk('m', 40, 'M')], mw: { view: { MW: w, H: h + 20, center: [0, 0, 0] }, stems: 0, stemR: 0, laneA: 0, marker: 'dots', markR: 100 } }; // (stemR 0: no stems, as stems: 0 was; marker: the turning dots, no longer the default; markR 100 and the zoom below 10 ly out: the distance fade keeps the marks to there)
+    const mk = (id, x, cls) => ({ id, pos: [x, 0, 0], cls, color: [200, 200, 200], reach: true, inhabited: !realistic, faction: 'meridian', vis: 1, exempt: false }); // (realistic: unsettled, so no population factor on the disc)
+    const gal = { realistic, sysSize: 30 / 25, t: 0, lanes: null, stars: [mk('o', -40, 'O'), mk('g', 0, 'G'), mk('m', 40, 'M')], mw: { view: { MW: w, H: h + 20, center: [0, 0, 0] }, stems: 0, stemR: 0, laneA: 0, marker: 'dots', markR: 100 } }; // (stemR 0: no stems, as stems: 0 was; marker: the turning dots, no longer the default; markR 100 and the zoom below 10 ly out: the distance fade keeps the marks to there)
     drawMwStars(R, gal, { cam: { dist: 10 }, sel: -1 }, null, (p) => ({ x: 100 + p[0], y: 80 - p[1], z: 30 }), 0);
     return { R, gal };
   };

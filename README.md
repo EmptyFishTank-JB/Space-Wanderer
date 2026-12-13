@@ -1671,6 +1671,30 @@ the picked star's, and up and down (R and F) stop moving the view past
 3,000 ly, where the grid lies on the plane. Up and down on the arrows or the
 D-pad step outward through the stars nearest where you began.
 
+**System sizes.** Every system has a size in ly and is drawn in perspective: its radius on the screen is its
+world radius times the map's focal length over its depth, so a near system is big, a far one small and a
+very far one a speck (it used to be the same size at every distance). The sizes are set so that at 25 ly from
+the camera (`SIZE_REF_Z`, about the usual zoom) a system is what it was: an unsettled star a one-pixel dot
+(0.065 ly), a settled one twice that. A settled system's size also follows its **population** on a log scale
+(in every map mode and in both views: the modes only color and filter), from 1.5 times the unsettled size for an
+outpost of a thousand people to 4 times for ten billion, an unsettled or empty one always the minimum; in the
+realistic view the star's own class and luminosity size is multiplied by the same factor. On the screen a radius
+is never under half a pixel: a smaller star is a one-pixel dot, dimmer the smaller it is (down to 40%), so
+the far stars stay visible as specks; and past 4 px a radius closes softly toward 9 px, so a very near star
+never fills the screen and a supergiant still reads bigger than a dwarf. The distance fade, the stems, the
+settled marks and the picked star's full light are as before (the pick and the jump keep their light even when
+small). The pick's ring, the route's stops, your own mark, the jump's ticks, the settled marks and the names'
+gap all grow with the star they surround. Two DISPLAY sliders tune it, kept with the record: **System size**
+(x0.5 to x4, x1 to start with) scales every radius, and **Population scaling** (off, or x0.5 to x2, x1 to
+start with; off makes every settled system twice the unsettled size, as before). The functions are
+`systemRadius`, `popFactor` and `screenRadius` in `src/flight/galview.js`, drawn into the map's one raster
+(`addDisc` in `src/render/galmacro.js`) so the processor and the card draw the same pixels (`node
+tools/galmap-gpu-geometry.mjs`, cases `sizes-tilted` and `sizes-realistic-close`; every size is in the map's own
+units, so any resolution or UI scale draws the same picture). Screenshots at 3x, before and after, in
+`docs/galmap-star-size/` (`node tools/galmap-star-size-shots.mjs`): Sol close (7 ly out), mid (30) and far
+(140), a tilted view with near and far stars together, the population-scaled neighborhood with the scaling on
+and off, and the realistic view.
+
 Stars' names show only round the grid's center: within 10 ly of it at 50 ly
 out, and from 30 ly in, in a cylinder 20 ly round and 5 ly either side of the
 grid. Only the systems near the grid's center have a stem and a footprint (the
@@ -2219,7 +2243,7 @@ get no exemption, stem, name, bubble and emblem go with them; only a stop of the
 plotted route stays drawn, so the route's line is not broken. The stems are fine lines like the grid's, fading out just before their
 star, and their footings fine rings of dots with a transparent fill.
 
-*DISPLAY* holds the view rows (realistic view, faction bubbles, stems out to, the
+*DISPLAY* holds the view rows (realistic view, faction bubbles, system size and population scaling, stems out to, the
 settled mark and its radius) and switches, all on to start with and kept with your record: the
 **grid** (and its coordinates), **system names**, **region names** (the
 settled regions' and the arms'), **constellations** (the real constellations'

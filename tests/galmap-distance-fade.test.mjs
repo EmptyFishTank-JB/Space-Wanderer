@@ -84,7 +84,7 @@ test('the DISPLAY page rows obey the D-pad rule: the two sliders and the picker 
   for (const r of Object.values(VIEW_RADIUS_ROWS)) assert.equal(isValueRow(r), true, r.id);
   assert.notEqual(VIEW_RADIUS_ROWS.markR.id, VIEW_RADIUS_ROWS.stem.id);
   const src = readFileSync(new URL('../src/ui/pilot.js', import.meta.url), 'utf8');
-  assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW,/); // (the territory picker, haze or bubbles, sits after the bubbles' check row now: src/flight/territory.js)
+  assert.match(src, /DISPLAY_ROWS = \[VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW,/); // (SYSTEM SIZE and POPULATION SCALING sit after the territory picker: src/flight/galview.js; the territory picker, haze or bubbles, sits after the bubbles' check row now: src/flight/territory.js)
 });
 
 // ---- the drawing: stems, footings and marks through drawMwStars, with a recording raster and recorder ----

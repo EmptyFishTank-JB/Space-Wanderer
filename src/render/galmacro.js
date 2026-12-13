@@ -222,6 +222,18 @@ export function addDot(R, x, y, c, a = 1, n = 1) {
   const h = (n - 1) / 2;
   for (let i = 0; i < n; i++) for (let j = 0; j < n; j++) addPx(R, x - h + i, y - h + j, c, a);
 }
+/**
+ * A disc of radius r (px) centered on (x, y), soft at its rim: each pixel the share of it the disc covers, r + 0.5 - its distance
+ * (so a radius of half a pixel is the one pixel, as addPx). Pixels are the map's own units, so it is the same at any resolution.
+ */
+export function addDisc(R, x, y, c, a = 1, r = 0.5) {
+  if (r <= 0.5) return addPx(R, x, y, c, a);
+  const x0 = Math.floor(x - r), x1 = Math.floor(x + r), y0 = Math.floor(y - r), y1 = Math.floor(y + r);
+  for (let j = y0; j <= y1; j++) for (let i = x0; i <= x1; i++) {
+    const k = Math.min(1, r + 0.5 - Math.hypot(i + 0.5 - x, j + 0.5 - y));
+    if (k > 0.02) addPx(R, i, j, c, a * k);
+  }
+}
 /** A line a pixel wide (no smoothing), as the map's own are. */
 export function addLine(R, x0, y0, x1, y1, c, a = 1) {
   if (R.gpu && R.gpu.isGeoRec) return R.gpu.hard(x0, y0, x1, y1, c, a); // (a pixel line: the card's, between the same pixels)
