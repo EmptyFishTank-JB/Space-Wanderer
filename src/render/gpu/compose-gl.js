@@ -28,7 +28,7 @@ import { pack } from '../../walk/raster.js';
 /** The texture units: the frame's color and depth, then a layer's two textures, then the palette's three. */
 export const UNITS = { c: 0, z: 1, lc: 2, lz: 3, t0: 4, t1: 5, t2: 6 };
 
-const VS = `#version 300 es
+export const VS = `#version 300 es
 void main() {
   vec2 p = vec2(float((gl_VertexID & 1) << 2) - 1.0, float((gl_VertexID & 2) << 1) - 1.0);
   gl_Position = vec4(p, 0.0, 1.0);
@@ -185,7 +185,7 @@ void main() {
   oColor = vec4(floor(vB.yzw * w) / 255.0, 0.0);
 }`;
 
-function build(gl, vs, fs, mode, what) {
+export function build(gl, vs, fs, mode, what) {
   const sh = (type, src) => {
     const s = gl.createShader(type);
     gl.shaderSource(s, withZ(src, mode));

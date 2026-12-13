@@ -1,0 +1,844 @@
+// The post effects on the card (GPU stage 5b): the passes of src/render/post.js (the haze, light shafts, ambient occlusion, depth of
+// field, bloom, FXAA, sharpening) and the flight's night vision, each a pass of the shared GPU frame (frame.js: read the newest slot, write
+// the next) so a frame with every effect on still needs no readback; the SSAA downsample into a smaller frame of its own; and the film
+// look's chromatic fringes, grain and dark corners, drawn from a canvas onto the card's canvas for the page's one drawImage.
+//
+// Each one follows its processor pass line by line (the same blocks, the same reach in render scale, the same thresholds and curves,
+// the same integer luma), so a picture is the same to within a level or two of rounding. Where the processor works on a small copy of
+// the picture (bloom, depth of field, shafts, occlusion) the card does too: the copy is a float texture a block of `b` pixels to a
+// texel, `b` taken from the render scale as post.js takes it (never a picture size), gathered, blurred and read back up between its four
+// nearest texels in the same arithmetic. The world-depth snapshot (what the haze and the depth of field leave alone: the worlds, hazed
+// by their own faces) is a copy of the frame's depth made on the card when the worlds are drawn, so the haze no longer reads the frame back.
+//
+// Float render targets are needed (EXT_color_buffer_float: the frame's 'float' mode, every desktop card); where there are none the frame
+// keeps the processor's effects, as before. Importable in Node: nothing runs on load.
+import { gpuDevice, gpuMade, onWarm } from './context.js';
+import { UPLOAD_UNIT, GpuFrame } from './frame.js';
+import { build, VS } from './compose-gl.js';
+
+/** The texture units a post pass reads from: the frame's color and depth, the depth snapshot, a small copy, another small copy. */
+export const PU = { c: 0, z: 1, s: 7, a: 8, b: 9 };
+
+const HEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBase;
+uniform sampler2D uBaseZ;
+uniform sampler2D uSnap;
+uniform sampler2D uA;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+ivec3 bytesAt(ivec2 p) { return ivec3(floor(texelFetch(uBase, p, 0).rgb * 255.0 + 0.5)); }
+int lumaOf(ivec3 c) { return (c.r * 77 + c.g * 150 + c.b * 29) >> 8; }
+// where a pixel falls in a copy b times smaller: its two nearest texels and how far between (post.js upTables)
+void upAxis(int x, int b, int ln, out int i0, out int i1, out float a) {
+  float f = max(0.0, (float(x) + 0.5) / float(b) - 0.5);
+  int c0 = min(ln - 1, int(f));
+  i0 = c0; i1 = min(ln - 1, c0 + 1); a = min(1.0, f - float(c0));
+}
+`;
+const PRE = `
+  ivec2 P = ivec2(gl_FragCoord.xy);
+  ivec2 N = textureSize(uBase, 0);
+  vec4 base = texelFetch(uBase, P, 0);
+  float bz = zDecode(texelFetch(uBaseZ, P, 0));
+`;
+/** The frame pass's last lines: the color in 0..255 (clamped, stored by the card's own rounding), alpha and depth as they were. */
+const OUT = (c) => `oColor = vec4(clamp(${c}, 0.0, 255.0) / 255.0, base.a);
+  oDepth = zEncode(bz);`;
+/** A small pass writes one float texel a cell. */
+const SHEAD = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBase;
+uniform sampler2D uBaseZ;
+uniform sampler2D uSnap;
+uniform sampler2D uA;
+out vec4 o;
+ivec3 bytesAt(ivec2 p) { return ivec3(floor(texelFetch(uBase, p, 0).rgb * 255.0 + 0.5)); }
+int lumaOf(ivec3 c) { return (c.r * 77 + c.g * 150 + c.b * 29) >> 8; }
+`;
+
+/** The frame passes (the whole picture each: color and depth in, color and depth out). */
+export const FRAME_FS = {
+  // post.js fogPass: toward the haze's color by how far, along t^power; the sky and what the snapshot says is the worlds' left alone
+  fog: `${HEAD}
+uniform vec3 uCol;
+uniform vec4 uF; // near, span, max, power
+uniform int uKeep;
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  if (bz > 0.0 && !(uKeep == 1 && bz == zDecode(texelFetch(uSnap, P, 0)))) {
+    float t = (1.0 / bz - uF.x) / uF.y;
+    if (t > 0.0) {
+      float i = t >= 1.0 ? 256.0 : floor(t * 256.0);
+      float f = i > 0.0 ? uF.z * pow(i / 256.0, uF.w) : 0.0;
+      c += (uCol - c) * f;
+    }
+  }
+  ${OUT('c')}
+}`,
+  // post.js shaftsPass, last step: the smeared light (a small copy) read up between its four nearest texels and added in the star's color
+  shaftsUp: `${HEAD}
+uniform ivec3 uG; // b, lw, lh
+uniform vec3 uCol; // the star's color times k times 2.2
+void main() {${PRE}
+  int x0, x1, y0, y1; float ax, ay;
+  upAxis(P.x, uG.x, uG.y, x0, x1, ax); upAxis(P.y, uG.x, uG.z, y0, y1, ay);
+  float s00 = texelFetch(uA, ivec2(x0, y0), 0).r, s10 = texelFetch(uA, ivec2(x1, y0), 0).r, s01 = texelFetch(uA, ivec2(x0, y1), 0).r, s11 = texelFetch(uA, ivec2(x1, y1), 0).r;
+  float top = s00 + (s10 - s00) * ax, bot = s01 + (s11 - s01) * ax, v = top + (bot - top) * ay;
+  vec3 c = base.rgb * 255.0;
+  if (v >= 0.002) c += uCol * v;
+  ${OUT('c')}
+}`,
+  // post.js dofPass, last step: toward the blurred copy by how far from the focus, the sky the most
+  dofUp: `${HEAD}
+uniform ivec3 uG; // b, lw, lh
+uniform vec4 uD; // 1/focus, near, full, max
+uniform ivec3 uFl; // sky, keep, log
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  bool skip = (bz <= 0.0 && uFl.x == 0) || (uFl.y == 1 && bz == zDecode(texelFetch(uSnap, P, 0)));
+  if (!skip) {
+    float r = bz <= 0.0 ? 1e30 : bz < uD.x ? uD.x / bz : bz / uD.x;
+    if (r > uD.y) {
+      float k = r >= uD.z ? uD.w : uD.w * (uFl.z == 1 ? log(r / uD.y) / log(uD.z / uD.y) : (r - uD.y) / (uD.z - uD.y));
+      int x0, x1, y0, y1; float ax, ay;
+      upAxis(P.x, uG.x, uG.y, x0, x1, ax); upAxis(P.y, uG.x, uG.z, y0, y1, ay);
+      vec3 L = texelFetch(uA, ivec2(x0, y0), 0).rgb * ((1.0 - ax) * (1.0 - ay)) + texelFetch(uA, ivec2(x1, y0), 0).rgb * (ax * (1.0 - ay))
+             + texelFetch(uA, ivec2(x0, y1), 0).rgb * ((1.0 - ax) * ay) + texelFetch(uA, ivec2(x1, y1), 0).rgb * (ax * ay);
+      c += (L - c) * k;
+    }
+  }
+  ${OUT('c')}
+}`,
+  // post.js aoPass, last step: the smoothed occlusion of the picture's own grid, darkening what's solid
+  aoUp: `${HEAD}
+uniform ivec3 uG; // s, aw, ah
+uniform float uK;
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  if (bz > 0.0) {
+    float a = texelFetch(uA, ivec2(P.x / uG.x, P.y / uG.x), 0).r;
+    if (a > 0.001) c *= 1.0 - uK * a;
+  }
+  ${OUT('c')}
+}`,
+  // post.js bloomPass, last step: the blurred bright part read up between its four nearest texels and added, k strong
+  bloomUp: `${HEAD}
+uniform ivec3 uG; // b, lw, lh
+uniform float uK;
+float E(ivec2 q) { vec3 v = texelFetch(uA, q, 0).rgb; return v.r + v.g + v.b; }
+void main() {${PRE}
+  int x0, x1, y0, y1; float ax, ay;
+  upAxis(P.x, uG.x, uG.y, x0, x1, ax); upAxis(P.y, uG.x, uG.z, y0, y1, ay);
+  vec3 c = base.rgb * 255.0;
+  if (E(ivec2(x0, y0)) + E(ivec2(x1, y0)) + E(ivec2(x0, y1)) + E(ivec2(x1, y1)) >= 0.02) {
+    c += texelFetch(uA, ivec2(x0, y0), 0).rgb * ((1.0 - ax) * (1.0 - ay) * uK) + texelFetch(uA, ivec2(x1, y0), 0).rgb * (ax * (1.0 - ay) * uK)
+       + texelFetch(uA, ivec2(x0, y1), 0).rgb * ((1.0 - ax) * ay * uK) + texelFetch(uA, ivec2(x1, y1), 0).rgb * (ax * ay * uK);
+  }
+  ${OUT('c')}
+}`,
+  // post.js fxaaPass: FXAA's way, the same search along the edge, on the colors as they were (this slot's read)
+  fxaa: `${HEAD}
+int LU(ivec2 p) { return lumaOf(bytesAt(clamp(p, ivec2(0), textureSize(uBase, 0) - 1))); }
+void main() {${PRE}
+  vec3 outc = base.rgb * 255.0;
+  if (P.x >= 1 && P.y >= 1 && P.x < N.x - 1 && P.y < N.y - 1) {
+    int lM = LU(P), lN = LU(P + ivec2(0, -1)), lS = LU(P + ivec2(0, 1)), lE = LU(P + ivec2(1, 0)), lW = LU(P + ivec2(-1, 0));
+    int hi = max(max(max(lM, lN), max(lS, lE)), lW), lo = min(min(min(lM, lN), min(lS, lE)), lW);
+    int range = hi - lo;
+    if (!(range < 12 || float(range) < float(hi) * 0.125)) {
+      int lNW = LU(P + ivec2(-1, -1)), lNE = LU(P + ivec2(1, -1)), lSW = LU(P + ivec2(-1, 1)), lSE = LU(P + ivec2(1, 1));
+      int horz = abs(lNW + lNE - 2 * lN) + 2 * abs(lW + lE - 2 * lM) + abs(lSW + lSE - 2 * lS);
+      int vert = abs(lNW + lSW - 2 * lW) + 2 * abs(lN + lS - 2 * lM) + abs(lNE + lSE - 2 * lE);
+      bool isH = horz >= vert;
+      int l1 = isH ? lN : lW, l2 = isH ? lS : lE, g1 = abs(l1 - lM), g2 = abs(l2 - lM);
+      int side = g1 >= g2 ? -1 : 1;
+      int lSide = side < 0 ? l1 : l2;
+      float grad = float(max(g1, g2)) / 4.0, avg = float(lM + lSide) / 2.0;
+      ivec2 along = isH ? ivec2(1, 0) : ivec2(0, 1), across = isH ? ivec2(0, side) : ivec2(side, 0);
+      int room0 = isH ? P.x : P.y, room1 = isH ? N.x - 1 - P.x : N.y - 1 - P.y;
+      int lim0 = min(8, room0), lim1 = min(8, room1);
+      int dn = 1, dp = 1;
+      ivec2 q = P - along;
+      float en = float(LU(q) + LU(q + across)) / 2.0 - avg;
+      for (int i = 0; i < 8; i++) { if (!(dn < lim0 && abs(en) < grad)) break; dn++; q -= along; en = float(LU(q) + LU(q + across)) / 2.0 - avg; }
+      q = P + along;
+      float ep = float(LU(q) + LU(q + across)) / 2.0 - avg;
+      for (int i = 0; i < 8; i++) { if (!(dp < lim1 && abs(ep) < grad)) break; dp++; q += along; ep = float(LU(q) + LU(q + across)) / 2.0 - avg; }
+      bool nearer = dn < dp;
+      int dist = nearer ? dn : dp, span = dn + dp;
+      float endD = nearer ? en : ep;
+      bool smaller = float(lM) - avg < 0.0;
+      float off = ((endD < 0.0) != smaller) ? 0.5 - float(dist) / float(span) : 0.0;
+      float sub = clamp(abs(float(2 * (lN + lS + lE + lW) + lNW + lNE + lSW + lSE) / 12.0 - float(lM)) / float(range), 0.0, 1.0);
+      float subOff = sub * sub * (3.0 - 2.0 * sub) * sub * 0.75;
+      if (subOff > off) off = subOff;
+      if (off > 0.01) {
+        vec3 nb = floor(texelFetch(uBase, P + across, 0).rgb * 255.0 + 0.5);
+        outc = outc + (nb - outc) * off;
+      }
+    }
+  }
+  vec4 b0 = base;
+  oColor = vec4(clamp(outc, 0.0, 255.0) / 255.0, b0.a);
+  oDepth = zEncode(bz);
+}`,
+  // post.js sharpenPass: contrast-adaptive, each pixel pushed from its four neighbors' mean, less where the contrast is high
+  sharpen: `${HEAD}
+uniform float uPeak;
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  if (P.x >= 1 && P.y >= 1 && P.x < N.x - 1 && P.y < N.y - 1) {
+    vec3 n = floor(texelFetch(uBase, P + ivec2(0, -1), 0).rgb * 255.0 + 0.5), s = floor(texelFetch(uBase, P + ivec2(0, 1), 0).rgb * 255.0 + 0.5);
+    vec3 e = floor(texelFetch(uBase, P + ivec2(1, 0), 0).rgb * 255.0 + 0.5), w = floor(texelFetch(uBase, P + ivec2(-1, 0), 0).rgb * 255.0 + 0.5);
+    float g = c.g, mn = min(min(min(g, n.g), min(s.g, e.g)), w.g), mx = max(max(max(g, n.g), max(s.g, e.g)), w.g);
+    if (mx != mn) {
+      float amp = sqrt(clamp(min(mn, 255.0 - mx) / mx, 0.0, 1.0)), wt = amp * uPeak;
+      if (wt <= -0.001) c = (c + wt * (n + s + e + w)) * (1.0 / (1.0 + 4.0 * wt));
+    }
+  }
+  ${OUT('c')}
+}`,
+  // the flight's night vision (render.js nightVision): what little light there is, amplified into green, with a grain, and every depth edge bright
+  nightVision: `${HEAD}
+uniform int uFrame;
+float hash3(int x, int y, int s) {
+  uint h = uint(x) * 374761393u + uint(y) * 668265263u + uint(s) * 2147483647u;
+  h = (h ^ (h >> 13u)) * 1274126177u;
+  return float(h ^ (h >> 16u)) / 4294967296.0;
+}
+void main() {${PRE}
+  vec3 c0 = base.rgb * 255.0;
+  float lum = min(255.0, floor(c0.r * 0.3 + c0.g * 0.59 + c0.b * 0.11 + 0.5));
+  float amp = 1.0 - exp(-sqrt(lum / 255.0) * 5.5);
+  float a = amp * 0.88 + (bz > 0.0 ? 0.12 : 0.02) + (hash3(P.y * N.x + P.x, uFrame, 77) - 0.5) * 0.06;
+  float izx = P.x + 1 < N.x ? zDecode(texelFetch(uBaseZ, P + ivec2(1, 0), 0)) : bz, izy = P.y + 1 < N.y ? zDecode(texelFetch(uBaseZ, P + ivec2(0, 1), 0)) : bz;
+  float big = max(bz, max(izx, izy));
+  if (big > 0.0 && (abs(izx - bz) > big * 0.12 || abs(izy - bz) > big * 0.12)) a = max(a, 0.78);
+  a = clamp(a, 0.0, 1.0);
+  vec3 c = vec3(12.0 + 170.0 * a * a, 30.0 + 225.0 * a, 14.0 + 150.0 * a * a);
+  ${OUT('c')}
+}`,
+};
+
+/** The small passes (one float texel a cell of a copy b times smaller than the picture). */
+export const SMALL_FS = {
+  // shaftsPass, first step: the sky's brightness (and the star's: nothing nearer than it in front) in each block, weighted by its falloff from the star
+  shaftsGather: `${SHEAD}
+uniform ivec2 uB; // b, 0
+uniform vec4 uS; // the star in cells (x, y), the reach in cells, the nearest depth that still lets its light through
+uniform float uCnt;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  float d2 = (pow(float(g.x) - uS.x, 2.0) + pow(float(g.y) - uS.y, 2.0)) / (uS.z * uS.z);
+  float f = d2 > 4.0 ? 0.0 : exp(-d2 * 1.5) * uCnt, M = 0.0;
+  if (f > 0.0) {
+    ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
+    for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) {
+      ivec2 p = ivec2(x, y);
+      if (zDecode(texelFetch(uBaseZ, p, 0)) > uS.w) continue;
+      int l = lumaOf(bytesAt(p));
+      if (l > 0) M += float(l) * f;
+    }
+  }
+  o = vec4(M, 0.0, 0.0, 1.0);
+}`,
+  // shaftsPass, second step: toward the star, 20 steps, most of the way there but never farther than its reach
+  shaftsSmear: `${SHEAD}
+uniform ivec2 uLn;
+uniform vec3 uS; // the star in cells, the reach
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec2 e = uS.xy - vec2(g);
+  float d = length(e); if (d == 0.0) d = 1.0;
+  float L = min(d * 0.9, uS.z);
+  vec2 st = (e / d) * (L / 20.0), p = vec2(g) + 0.5;
+  float acc = 0.0, wgt = 1.0;
+  for (int i = 0; i < 20; i++) {
+    ivec2 q = ivec2(p);
+    if (q.x >= 0 && q.y >= 0 && q.x < uLn.x && q.y < uLn.y) acc += texelFetch(uA, q, 0).r * wgt;
+    wgt *= 0.94; p += st;
+  }
+  o = vec4(acc / 20.0, 0.0, 0.0, 1.0);
+}`,
+  // bloomPass, first step: each block keeps its brightest bright part, squared
+  bloomGather: `${SHEAD}
+uniform ivec2 uB; // b, threshold
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  float span = 1.0 / float(255 - uB.y);
+  vec3 L = vec3(0.0);
+  ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
+  for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) {
+    ivec3 c = bytesAt(ivec2(x, y));
+    int l = lumaOf(c);
+    if (l <= uB.y) continue;
+    float u = float(l - uB.y) * span, s = u * u;
+    L = max(L, vec3(c) * s);
+  }
+  o = vec4(L, 1.0);
+}`,
+  // dofPass, first step: the picture averaged into blocks (those at the edges smaller)
+  dofShrink: `${SHEAD}
+uniform ivec2 uB;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  ivec2 lo = g * uB.x, hi = min(lo + uB.x, N);
+  vec3 s = vec3(0.0);
+  for (int y = lo.y; y < hi.y; y++) for (int x = lo.x; x < hi.x; x++) s += vec3(bytesAt(ivec2(x, y)));
+  o = vec4(s * (1.0 / float((hi.x - lo.x) * (hi.y - lo.y))), 1.0);
+}`,
+  // post.js blur: a box blur of radius r along one axis of a small copy, the edges held
+  blur: `${SHEAD}
+uniform ivec4 uBl; // the step (1, 0) or (0, 1), the radius, 0
+uniform ivec2 uLn;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec3 s = vec3(0.0);
+  for (int d = -4; d <= 4; d++) {
+    if (d < -uBl.z || d > uBl.z) continue;
+    ivec2 q = clamp(g + uBl.xy * d, ivec2(0), uLn - 1);
+    s += texelFetch(uA, q, 0).rgb;
+  }
+  o = vec4(s * (1.0 / float(2 * uBl.z + 1)), 1.0);
+}`,
+  // aoPass, first step: the crease measure for each cell of the picture's own grid, from the depth alone
+  aoGrid: `${SHEAD}
+uniform ivec2 uS; // the cell's size in pixels, 0
+uniform vec3 uA3; // focal, radius, k (unused here)
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy), N = textureSize(uBase, 0);
+  int s = uS.x;
+  int x = min(N.x - 1, g.x * s + (s >> 1)), y = min(N.y - 1, g.y * s + (s >> 1));
+  float iz = zDecode(texelFetch(uBaseZ, ivec2(x, y), 0)), occ = 0.0;
+  if (iz > 0.0) {
+    float rMin = 1.5 * float(s), rMax = 9.0 * float(s);
+    float r = clamp(uA3.x * uA3.y * iz, rMin, rMax);
+    float nearZ = iz * 1.6, inv = 1.0 / (2.0 * iz);
+    for (int j = 0; j < 4; j++) {
+      vec2 dir = j == 0 ? vec2(1.0, 0.0) : j == 1 ? vec2(0.0, 1.0) : j == 2 ? vec2(0.7071, 0.7071) : vec2(0.7071, -0.7071);
+      ivec2 o2 = ivec2(floor(dir * r + 0.5));
+      if (x - o2.x < 0 || x + o2.x < 0 || x - o2.x >= N.x || x + o2.x >= N.x || y - o2.y < 0 || y + o2.y < 0 || y - o2.y >= N.y || y + o2.y >= N.y) continue;
+      float za = zDecode(texelFetch(uBaseZ, ivec2(x + o2.x, y + o2.y), 0)), zb = zDecode(texelFetch(uBaseZ, ivec2(x - o2.x, y - o2.y), 0));
+      if (za <= 0.0 || zb <= 0.0 || za > nearZ || zb > nearZ) continue;
+      float e = (za + zb) * inv - 1.004;
+      if (e > 0.0) occ += e > 1.0 / 9.0 ? 1.0 : e * 9.0;
+    }
+    occ *= 0.25;
+  }
+  o = vec4(occ, 0.0, 0.0, 1.0);
+}`,
+  // aoPass, second step: a 3 x 3 average on the grid (the edge cells over the cells they have)
+  aoSmooth: `${SHEAD}
+uniform ivec2 uLn;
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  float sum = 0.0, c = 0.0;
+  for (int yy = g.y - 1; yy <= g.y + 1; yy++) for (int xx = g.x - 1; xx <= g.x + 1; xx++) {
+    if (xx >= 0 && yy >= 0 && xx < uLn.x && yy < uLn.y) { sum += texelFetch(uA, ivec2(xx, yy), 0).r; c += 1.0; }
+  }
+  o = vec4(sum / c, 0.0, 0.0, 1.0);
+}`,
+};
+
+/** A ship's cast shadow (render.js shadowCasts): its triangles drawn into a mask wherever the frame's depth is the ground's there (post.js's fillShadow's test). */
+const SHADOW_VS = `#version 300 es
+precision highp float;
+layout(location = 0) in vec3 aP; // x, y (the picture's pixels), 1/z
+uniform vec2 uSize;
+out float vIz;
+void main() {
+  gl_Position = vec4(aP.x / uSize.x * 2.0 - 1.0, aP.y / uSize.y * 2.0 - 1.0, 0.0, 1.0);
+  vIz = aP.z;
+}`;
+const SHADOW_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBaseZ;
+in float vIz;
+out vec4 o;
+void main() {
+  float dz = zDecode(texelFetch(uBaseZ, ivec2(gl_FragCoord.xy), 0));
+  float zs = 1.0 / vIz, zp = dz > 0.0 ? 1.0 / dz : 1e30;
+  if (abs(zp - zs) > 0.6 + zs * 0.025) discard; // (not the ground it falls on: the ship itself, something nearer, the sky)
+  o = vec4(1.0);
+}`;
+/** The shadow's darkening: the mask's pixels (floor, as the processor's pack truncates) by d. */
+FRAME_FS.shadowDarken = `${HEAD}
+uniform float uD;
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  if (texelFetch(uA, P, 0).r > 0.5) c = floor(c * uD);
+  ${OUT('c')}
+}`;
+
+// ───────── the motion blur (app.js motionBlur): the last frame's picture laid over this one, fading; a cut (the picture's 8 x 8 likeness changed a lot) lets go of it ─────────
+/** The picture's 8 x 8 likeness: the average of each eighth of it (sampled 16 x 16 times a cell, whatever the picture's size). */
+SMALL_FS.mbSig = `${SHEAD}
+void main() {
+  ivec2 g = ivec2(gl_FragCoord.xy);
+  vec2 N = vec2(textureSize(uBase, 0)), a = vec2(g) * N / 8.0, ext = N / 8.0;
+  vec3 s = vec3(0.0);
+  for (int j = 0; j < 16; j++) for (int i = 0; i < 16; i++) s += vec3(bytesAt(ivec2(a + (vec2(i, j) + 0.5) * ext / 16.0)));
+  o = vec4(s / 256.0, 1.0);
+}`;
+/** How far this frame's likeness is from the last's: the sum of the differences, a share of 192 (64 cells, three channels), in the one texel. */
+SMALL_FS.mbDiff = `${SHEAD}
+uniform sampler2D uPrev;
+void main() {
+  float d = 0.0;
+  for (int y = 0; y < 8; y++) for (int x = 0; x < 8; x++) d += dot(abs(texelFetch(uA, ivec2(x, y), 0).rgb - texelFetch(uPrev, ivec2(x, y), 0).rgb), vec3(1.0));
+  o = vec4(d / 192.0, 0.0, 0.0, 1.0);
+}`;
+FRAME_FS.mbBlend = `${HEAD}
+uniform sampler2D uPrev;
+uniform vec2 uMb; // the share of the last picture that stays, whether there is one
+void main() {${PRE}
+  vec3 c = base.rgb * 255.0;
+  float cut = texelFetch(uA, ivec2(0), 0).r > 28.0 ? 1.0 : 0.0, a = uMb.y > 0.5 ? uMb.x * (1.0 - cut) : 0.0;
+  c += (floor(texelFetch(uPrev, P, 0).rgb * 255.0 + 0.5) - c) * a;
+  ${OUT('c')}
+}`;
+
+/** SSAA's downsample: the finer frame averaged over each pixel's footprint (area weights: exact for a whole ratio and a fractional one), into the render scale's frame. */
+const SSAA_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+/*Z_GLSL*/
+uniform sampler2D uBase;
+uniform ivec2 uDst;
+layout(location = 0) out vec4 oColor;
+layout(location = 1) out vec4 oDepth;
+void main() {
+  ivec2 P = ivec2(gl_FragCoord.xy), S = textureSize(uBase, 0);
+  vec2 ratio = vec2(S) / vec2(uDst), a = vec2(P) * ratio, b = a + ratio;
+  vec4 sum = vec4(0.0);
+  float tot = 0.0;
+  for (int y = int(floor(a.y)); y < int(ceil(b.y)) && y < S.y; y++) {
+    float wy = min(float(y + 1), b.y) - max(float(y), a.y);
+    for (int x = int(floor(a.x)); x < int(ceil(b.x)) && x < S.x; x++) {
+      float w = wy * (min(float(x + 1), b.x) - max(float(x), a.x));
+      sum += texelFetch(uBase, ivec2(x, y), 0) * w; tot += w;
+    }
+  }
+  // (the average of whole levels, truncated to a level: the browser's own drawImage average (Skia's software scaler, the processor's way) drops the fraction, and a pixel's value is never left to the card's rounding of a tie)
+  vec4 avg = sum / tot;
+  oColor = vec4(floor(avg.rgb * 255.0 + 1e-3) / 255.0, avg.a);
+  oDepth = zEncode(0.0);
+}`;
+
+/** The film look: the picture (a canvas's pixels) split into its three channels a little off one another, a grain, the darker corners; at film.js's own sizes. */
+const FILM_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+uniform sampler2D uSrc;
+uniform ivec2 uMid;      // the look's own size (film.js: half the screen's, or the picture's if bigger)
+uniform vec4 uP;         // ca, grain, vignette, 0
+uniform ivec2 uMode;     // 0 nearest, 1 smooth, 2 sharp (the whole-number step); the sharp step's n
+uniform vec4 uNoise;     // frame, offset x, offset y, constant (>= 0: no randomness, for tests)
+out vec4 oColor;
+vec3 texel(ivec2 q) { return texelFetch(uSrc, clamp(q, ivec2(0), textureSize(uSrc, 0) - 1), 0).rgb; }
+// the picture at u, v (0..1 across it) by the canvas's way of scaling: nearest, bilinear, or bilinear over a whole-number nearest step
+vec3 pic(vec2 uv) {
+  ivec2 S = textureSize(uSrc, 0);
+  if (uMode.x == 0) return texel(ivec2(floor(uv * vec2(S))));
+  if (uMode.x == 1) {
+    vec2 q = uv * vec2(S) - 0.5, f = fract(q);
+    ivec2 i = ivec2(floor(q));
+    return mix(mix(texel(i), texel(i + ivec2(1, 0)), f.x), mix(texel(i + ivec2(0, 1)), texel(i + ivec2(1, 1)), f.x), f.y);
+  }
+  float n = float(uMode.y);
+  vec2 q = uv * vec2(S) * n - 0.5, f = fract(q);
+  ivec2 i = ivec2(floor(q)), lim = S * uMode.y - 1;
+  ivec2 a = clamp(i, ivec2(0), lim) / uMode.y, b = clamp(i + ivec2(1, 0), ivec2(0), lim) / uMode.y, c = clamp(i + ivec2(0, 1), ivec2(0), lim) / uMode.y, d = clamp(i + 1, ivec2(0), lim) / uMode.y;
+  return mix(mix(texel(a), texel(b), f.x), mix(texel(c), texel(d), f.x), f.y);
+}
+float hash2(vec2 p) { vec3 q = fract(vec3(p.xyx) * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
+void main() {
+  vec2 M = vec2(uMid), p = vec2(gl_FragCoord.x, M.y - gl_FragCoord.y), s = vec2(uP.x);
+  float blue = pic(p / M).b;
+  float green = pic((p + M * s * 0.5) / (M * (1.0 + s))).g;
+  float red = pic((p + M * s) / (M * (1.0 + 2.0 * s))).r;
+  vec3 c = vec3(red, green, blue);
+  // the grain: noise laid over softly (overlay), at the look's own pixels
+  float v = uNoise.w >= 0.0 ? uNoise.w : hash2(floor(p + vec2(uNoise.y, uNoise.z)) + uNoise.x * 17.0);
+  vec3 bl = vec3(v);
+  vec3 ov = mix(2.0 * c * bl, vec3(1.0) - 2.0 * (vec3(1.0) - c) * (vec3(1.0) - bl), step(0.5, c));
+  c = mix(c, ov, uP.y);
+  // the corners: black, none within 0.45 of the way out to the corner, the look's strength at it
+  float r = length(p - M * 0.5), R = length(M) * 0.5;
+  float t = clamp((r - R * 0.45) / (R * 0.55), 0.0, 1.0);
+  c *= 1.0 - uP.z * t;
+  oColor = vec4(c, 1.0);
+}`;
+
+/** The place a render scale's block comes to: post.js takes b = max(2, round(k * scale)) for every copy (round half up). */
+export const blockOf = (k, scale) => Math.max(2, Math.floor(k * scale + 0.5));
+/** A copy b times smaller: its width and height (post.js upTables). */
+export const smallOf = (w, h, b) => [Math.ceil(w / b), Math.ceil(h / b)];
+
+export class GpuPost {
+  /** On a card (context.js gpuDevice's): the programs. Throws where one won't build or the card has no float targets. */
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    if (dev.zMode !== 'float') throw new Error('the post passes need float render targets');
+    this.dev = dev; this.gen = dev.generation; this.mode = dev.zMode;
+    this.prog = {};
+    const names = [['uBase', PU.c], ['uBaseZ', PU.z], ['uSnap', PU.s], ['uA', PU.a], ['uPrev', PU.b]];
+    for (const [group, table] of [['frame', FRAME_FS], ['small', SMALL_FS]]) {
+      for (const [name, fs] of Object.entries(table)) {
+        const p = build(gl, VS, fs, this.mode, `post ${name}`);
+        gl.useProgram(p);
+        for (const [n, u] of names) { const l = gl.getUniformLocation(p, n); if (l) gl.uniform1i(l, u); }
+        this.prog[name] = { p, loc: {}, group };
+      }
+    }
+    for (const [name, fs, units] of [['ssaa', SSAA_FS, [['uBase', PU.c]]], ['film', FILM_FS, [['uSrc', 0]]]]) {
+      const p = build(gl, VS, fs, this.mode, `post ${name}`);
+      gl.useProgram(p);
+      for (const [n, u] of units) gl.uniform1i(gl.getUniformLocation(p, n), u);
+      this.prog[name] = { p, loc: {}, group: name };
+    }
+    this.shadowProg = build(gl, SHADOW_VS, SHADOW_FS, this.mode, 'post shadow');
+    gl.useProgram(this.shadowProg);
+    gl.uniform1i(gl.getUniformLocation(this.shadowProg, 'uBaseZ'), PU.z);
+    this.vao = gl.createVertexArray();
+    this.pool = new Map(); // small textures by name
+    this.snap = null; // { w, h, tex, fb }: the worlds' depth
+    this.film = null; // { tex, w, h }: the canvas the film look reads
+    this.cur = null;
+  }
+  // ───────── small things ─────────
+  at(name) { this.cur = this.prog[name]; this.gl.useProgram(this.cur.p); return this.cur; }
+  loc(n) { const c = this.cur, l = c.loc; return n in l ? l[n] : (l[n] = this.gl.getUniformLocation(c.p, n)); }
+  i1(n, a) { this.gl.uniform1i(this.loc(n), a); }
+  i2(n, a, b) { this.gl.uniform2i(this.loc(n), a, b); }
+  i3(n, a, b, c) { this.gl.uniform3i(this.loc(n), a, b, c); }
+  i4(n, a, b, c, d) { this.gl.uniform4i(this.loc(n), a, b, c, d); }
+  f1(n, a) { this.gl.uniform1f(this.loc(n), a); }
+  f3(n, a, b, c) { this.gl.uniform3f(this.loc(n), a, b, c); }
+  f4(n, a, b, c, d) { this.gl.uniform4f(this.loc(n), a, b, c, d); }
+  tex(fmt, w, h) {
+    const gl = this.gl, t = gl.createTexture();
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h);
+    for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return t;
+  }
+  /** A float texture and its framebuffer, w x h, kept by name (made again when its size changes). */
+  small(key, w, h, fmt = this.gl.RGBA32F) {
+    let s = this.pool.get(key);
+    if (s && s.w === w && s.h === h) return s;
+    const gl = this.gl;
+    if (s) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
+    const tex = this.tex(fmt, w, h), fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('a post copy\'s framebuffer is incomplete');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    s = { w, h, tex, fb };
+    this.pool.set(key, s);
+    return s;
+  }
+  bind(unit, tex) { const gl = this.gl; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); }
+  /**
+   * A pass into a small copy: the frame's newest color and depth (and the textures `ins` { unit: texture } names) bound for the
+   * program to read; one triangle over the copy. `set` binds the program's own uniforms.
+   */
+  smallPass(F, name, target, ins, set) {
+    const gl = this.gl, r = F.read();
+    this.bind(PU.c, r.color); this.bind(PU.z, r.z);
+    for (const [u, t] of Object.entries(ins || {})) this.bind(+u, t);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.fb);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, target.w, target.h);
+    this.at(name);
+    if (set) set();
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    F.counts.passes++;
+    this.bind(PU.c, null); this.bind(PU.z, null);
+    for (const u of Object.keys(ins || {})) this.bind(+u, null);
+  }
+  /** A pass over the whole frame (colors and depths in, out): the newest slot read, the other written, then it is the newest. `ins`: other textures bound for it. */
+  framePass(F, name, ins, set) {
+    const gl = this.gl, was = F.deferred;
+    F.deferred = true;
+    F.begin([0, 0, F.w - 1, F.h - 1], { c: PU.c, z: PU.z }, null, true);
+    F.deferred = was;
+    this.at(name);
+    for (const [u, t] of Object.entries(ins || {})) this.bind(+u, t);
+    if (set) set();
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const u of Object.keys(ins || {})) this.bind(+u, null);
+    F.commit();
+  }
+  /** A small copy blurred (radius r, `times` over: along x then along y each), in place by ping-pong between the copy and a twin. Returns the one holding the result. */
+  blurred(F, a, key, r, times) {
+    const twin = this.small(`${key}:twin`, a.w, a.h);
+    let src = a, dst = twin;
+    for (let t = 0; t < times; t++) {
+      for (const [dx, dy] of [[1, 0], [0, 1]]) {
+        this.smallPass(F, 'blur', dst, { [PU.a]: src.tex }, () => { this.i4('uBl', dx, dy, r, 0); this.i2('uLn', a.w, a.h); });
+        [src, dst] = [dst, src];
+      }
+    }
+    return src;
+  }
+  // ───────── the world-depth snapshot ─────────
+  /** The frame's depth copied on the card (nothing read back): what the haze and the depth of field are to leave alone. The raster must be up first (frame.upload). */
+  snapshot(F) {
+    const gl = this.gl;
+    let s = this.snap;
+    if (!s || s.w !== F.w || s.h !== F.h) {
+      if (s) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
+      const tex = this.tex(gl.R32F, F.w, F.h), fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+      gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      gl.drawBuffers([gl.COLOR_ATTACHMENT0]);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      s = this.snap = { w: F.w, h: F.h, tex, fb };
+    }
+    gl.disable(gl.SCISSOR_TEST);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.read().fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT1);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, s.fb);
+    gl.blitFramebuffer(0, 0, F.w, F.h, 0, 0, F.w, F.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    F.counts.snapshots = (F.counts.snapshots || 0) + 1;
+    s.valid = true;
+    return s;
+  }
+  /** The snapshot brought back as a Float32Array of the raster's depths (a card trouble's way out only: the processor then does the haze). Null with none. */
+  readSnapshot() {
+    const s = this.snap, gl = this.gl;
+    if (!s || !s.valid) return null;
+    const T = new Float32Array(s.w * s.h * 4), out = new Float32Array(s.w * s.h);
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, s.w, s.h, gl.RGBA, gl.FLOAT, T);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    for (let k = 0; k < out.length; k++) out[k] = T[k * 4];
+    return out;
+  }
+  /** The second frame (the render scale's, where SSAA has the first at twice as fine): made for w x h, kept. */
+  frame2(w, h) {
+    const F = this.F2 || (this.F2 = new GpuFrame(this.gl, this.mode));
+    F.size(w, h);
+    F.deferred = true;
+    return F;
+  }
+  /** Whether a snapshot of this frame's size is held. */
+  hasSnapshot(F) { return !!this.snap && this.snap.valid && this.snap.w === F.w && this.snap.h === F.h; }
+  dropSnapshot() { if (this.snap) this.snap.valid = false; }
+  // ───────── the effects: each as its processor pass takes its options (post.js) ─────────
+  /** fogPass: o { color, near, far, max, power, keep (the snapshot says the worlds: left alone) }. */
+  haze(F, o) {
+    const { color, near = 0, far, max = 1, power = 1, keep = false } = o;
+    if (!(max > 0) || !(far > near)) return false;
+    const k = keep && this.hasSnapshot(F);
+    this.framePass(F, 'fog', { [PU.s]: this.snap ? this.snap.tex : null }, () => {
+      this.f3('uCol', color[0], color[1], color[2]); this.f4('uF', near, far - near, max, power); this.i1('uKeep', k ? 1 : 0);
+    });
+    return true;
+  }
+  /** shaftsPass: o { x, y, iz, color, k, scale }. */
+  shafts(F, o) {
+    const { x: sx, y: sy, iz: izStar = 0, color, k = 0.5, scale = 1 } = o, w = F.w, h = F.h;
+    const b = blockOf(4, scale), [lw, lh] = smallOf(w, h, b);
+    const M = this.small('shM', lw, lh), S = this.small('shS', lw, lh), lx = sx / b, ly = sy / b, reach = lw / 3;
+    this.smallPass(F, 'shaftsGather', M, null, () => { this.i2('uB', b, 0); this.f4('uS', lx, ly, reach, izStar * 1.0001); this.f1('uCnt', 1 / (b * b * 255)); });
+    this.smallPass(F, 'shaftsSmear', S, { [PU.a]: M.tex }, () => { this.i2('uLn', lw, lh); this.f3('uS', lx, ly, reach); });
+    this.framePass(F, 'shaftsUp', { [PU.a]: S.tex }, () => { this.i3('uG', b, lw, lh); this.f3('uCol', color[0] * k * 2.2, color[1] * k * 2.2, color[2] * k * 2.2); });
+    return true;
+  }
+  /** dofPass: o { focus, max, scale, near, full, sky, keep, log }. */
+  dof(F, o) {
+    const { focus, max = 0.85, scale = 1, near = 2, full = 8, sky = true, keep = false, log = false } = o, w = F.w, h = F.h;
+    if (!(focus > 0)) return false;
+    const b = blockOf(2, scale), [lw, lh] = smallOf(w, h, b), L = this.small('dofL', lw, lh);
+    this.smallPass(F, 'dofShrink', L, null, () => this.i2('uB', b, 0));
+    const B = this.blurred(F, L, 'dofL', 1, 2), k = keep && this.hasSnapshot(F);
+    this.framePass(F, 'dofUp', { [PU.a]: B.tex, [PU.s]: this.snap ? this.snap.tex : null }, () => { this.i3('uG', b, lw, lh); this.f4('uD', 1 / focus, near, full, max); this.i3('uFl', sky ? 1 : 0, k ? 1 : 0, log ? 1 : 0); });
+    return true;
+  }
+  /** aoPass: o { focal, radius, k, scale }. */
+  ao(F, o) {
+    const { focal, radius = 0.35, k = 0.55, scale = 1 } = o, w = F.w, h = F.h;
+    const s = Math.max(1, Math.floor(scale + 0.5)), aw = Math.ceil(w / s), ah = Math.ceil(h / s);
+    const A = this.small('aoA', aw, ah), T = this.small('aoT', aw, ah);
+    this.smallPass(F, 'aoGrid', A, null, () => { this.i2('uS', s, 0); this.f3('uA3', focal, radius, k); });
+    this.smallPass(F, 'aoSmooth', T, { [PU.a]: A.tex }, () => this.i2('uLn', aw, ah));
+    this.framePass(F, 'aoUp', { [PU.a]: T.tex }, () => { this.i3('uG', s, aw, ah); this.f1('uK', k); });
+    return true;
+  }
+  /** bloomPass: o { k, threshold, passes, scale }. */
+  bloom(F, o = {}) {
+    const { k = 0.8, threshold = 190, passes = 2, scale = 1 } = o, w = F.w, h = F.h;
+    const b = blockOf(4, scale), [lw, lh] = smallOf(w, h, b), L = this.small('blL', lw, lh);
+    this.smallPass(F, 'bloomGather', L, null, () => this.i2('uB', b, threshold));
+    const B = this.blurred(F, L, 'blL', 2, passes);
+    this.framePass(F, 'bloomUp', { [PU.a]: B.tex }, () => { this.i3('uG', b, lw, lh); this.f1('uK', k); });
+    return true;
+  }
+  /** fxaaPass. */
+  fxaa(F) { this.framePass(F, 'fxaa', null, null); return true; }
+  /** sharpenPass: o { k }. */
+  sharpen(F, o = {}) {
+    const k = o.k == null ? 0.5 : o.k;
+    this.framePass(F, 'sharpen', null, () => this.f1('uPeak', -1 / (8 - 3 * Math.min(1, Math.max(0, k)))));
+    return true;
+  }
+  /**
+   * A ship's shadow: tris (render.js shadowCasts: [a, b, c], each x, y, 1/z in the picture's pixels) drawn into a mask where the frame's depth is the ground's
+   * there, then the mask's pixels darkened by 1 - 0.62 k, as render.js shadows does (each ship's by itself: where two fall, twice).
+   */
+  shadow(F, tris, k) {
+    if (!tris.length) return false;
+    const gl = this.gl, w = F.w, h = F.h, mask = this.small('shadow', w, h, gl.R8), data = new Float32Array(tris.length * 9);
+    tris.forEach((t, i) => { for (let v = 0; v < 3; v++) { data[i * 9 + v * 3] = t[v][0]; data[i * 9 + v * 3 + 1] = t[v][1]; data[i * 9 + v * 3 + 2] = t[v][2]; } });
+    if (!this.shBuf) {
+      this.shBuf = gl.createBuffer(); this.shVao = gl.createVertexArray();
+      gl.bindVertexArray(this.shVao); gl.bindBuffer(gl.ARRAY_BUFFER, this.shBuf);
+      gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 12, 0);
+    }
+    gl.bindVertexArray(this.shVao);
+    gl.bindBuffer(gl.ARRAY_BUFFER, this.shBuf);
+    gl.bufferData(gl.ARRAY_BUFFER, data, gl.STREAM_DRAW);
+    F.counts.uploads++;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, mask.fb);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.CULL_FACE);
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
+    this.bind(PU.z, F.read().z);
+    gl.useProgram(this.shadowProg);
+    gl.uniform2f(gl.getUniformLocation(this.shadowProg, 'uSize'), w, h);
+    gl.drawArrays(gl.TRIANGLES, 0, tris.length * 3);
+    F.counts.passes++;
+    this.bind(PU.z, null);
+    gl.bindVertexArray(null);
+    this.framePass(F, 'shadowDarken', { [PU.a]: mask.tex }, () => this.f1('uD', 1 - 0.62 * k));
+    return true;
+  }
+  /**
+   * The motion blur (the app's: k the share of the last picture that stays from a frame at 60 a second, 0.3 low, 0.5 high; fewer frames a second, less of it each):
+   * the last picture, kept on the card, laid over this one; a cut (the 8 x 8 likeness changed by more than 28 a channel) or a frame that wasn't the one before lets
+   * go of it. o { k, dt, frame }. Nothing is read back: the likeness's difference is a texel the blend reads.
+   */
+  motionBlur(F, o) {
+    const gl = this.gl, w = F.w, h = F.h, m = this.mb || (this.mb = { have: false, frame: -9, i: 0, prev: null });
+    if (!m.prev || m.prev.w !== w || m.prev.h !== h) {
+      if (m.prev) { gl.deleteTexture(m.prev.tex); gl.deleteFramebuffer(m.prev.fb); }
+      const tex = this.tex(gl.RGBA8, w, h), fb = gl.createFramebuffer();
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      m.prev = { w, h, tex, fb }; m.have = false;
+    }
+    const have = m.have && m.frame === o.frame - 1, now = this.small(`mbSig${m.i}`, 8, 8), before = this.small(`mbSig${1 - m.i}`, 8, 8), D = this.small('mbDiff', 1, 1);
+    this.smallPass(F, 'mbSig', now, null, null);
+    if (have) this.smallPass(F, 'mbDiff', D, { [PU.a]: now.tex, [PU.b]: before.tex }, null);
+    const a = o.k ** Math.max(1, Math.min(4, (o.dt || 1 / 60) * 60));
+    this.framePass(F, 'mbBlend', { [PU.a]: D.tex, [PU.b]: m.prev.tex }, () => this.gl.uniform2f(this.loc('uMb'), a, have ? 1 : 0));
+    // (this picture, blended, is what the next is laid over)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, F.read().fb); gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, m.prev.fb);
+    gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    m.have = true; m.frame = o.frame; m.i = 1 - m.i;
+    return true;
+  }
+  /** A frame with no motion blur: the picture kept for it is let go. */
+  motionBlurOff() { if (this.mb) this.mb.have = false; }
+  /** The flight's night vision at time t (s). */
+  nightVision(F, t) { this.framePass(F, 'nightVision', null, () => this.i1('uFrame', Math.floor((t || 0) * 24))); return true; }
+  /** The frame F (the finer picture) averaged down into G (the render scale's): G's newest slot is then the picture, its depths nothing. */
+  downsample(F, G) {
+    const gl = this.gl, w = G.w, h = G.h, r = F.read(), b = G.write();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, w, h);
+    this.bind(PU.c, r.color);
+    this.at('ssaa');
+    this.i2('uDst', w, h);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    this.bind(PU.c, null);
+    G.cur = 1 - G.cur; G.where = 'gpu'; G.hwValid = false;
+    G.counts.passes++;
+    return true;
+  }
+  // ───────── the film look ─────────
+  /**
+   * The film look on the card: `src` (a canvas of the picture's own size) into the device's canvas at film.js's look size (mw x mh), the
+   * channels' fringes (ca, a share of the width), the grain (grain, how much), the corners (vignette). filter: 'pixel' | 'smooth' | 'sharp'
+   * as film.js's upscaling; n the sharp step's whole number. noise: a constant instead of the grain's randomness (tests). Returns the canvas.
+   */
+  filmLook(src, p) {
+    const gl = this.gl, c = this.dev.canvas, sw = src.width, sh = src.height, { mw, mh, ca, grain, vignette, filter, n = 1, t = 0, noise = -1 } = p;
+    let f = this.film;
+    if (!f || f.w !== sw || f.h !== sh) { if (f) gl.deleteTexture(f.tex); f = this.film = { w: sw, h: sh, tex: this.tex(gl.RGBA8, sw, sh) }; }
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, f.tex);
+    gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+    gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, sw, sh, gl.RGBA, gl.UNSIGNED_BYTE, src);
+    if (c.width !== mw || c.height !== mh) { c.width = mw; c.height = mh; }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.disable(gl.SCISSOR_TEST);
+    gl.viewport(0, 0, mw, mh);
+    this.at('film');
+    this.i2('uMid', mw, mh); this.f4('uP', ca, grain, vignette, 0); this.i2('uMode', filter === 'pixel' ? 0 : filter === 'smooth' ? 1 : 2, n);
+    this.f4('uNoise', Math.floor(t * 24), Math.floor(Math.random() * 192), Math.floor(Math.random() * 192), noise);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    return c;
+  }
+  release() {
+    const gl = this.gl;
+    if (this.mb && this.mb.prev) { gl.deleteTexture(this.mb.prev.tex); gl.deleteFramebuffer(this.mb.prev.fb); this.mb = null; }
+    for (const s of this.pool.values()) { gl.deleteTexture(s.tex); gl.deleteFramebuffer(s.fb); }
+    this.pool.clear();
+    if (this.snap) { gl.deleteTexture(this.snap.tex); gl.deleteFramebuffer(this.snap.fb); this.snap = null; }
+    if (this.film) { gl.deleteTexture(this.film.tex); this.film = null; }
+  }
+  /** The shaders tried: built (compiled and linked); nothing is drawn. Throws where they're wrong. */
+  warm() {
+    const gl = this.gl;
+    if (gl.getError() !== gl.NO_ERROR) throw new Error('WebGL error trying the post shaders');
+  }
+}
+
+let current = null, brokeGen = -1, forcedOff = false;
+/** For the tests and the parity page: the post passes off (the processor does the effects, as GPU stage 5a had it), or back on. */
+export function setGpuPostOff(off) { forcedOff = !!off; }
+/** The post passes on the card as it is now, or null: no card made, it's lost, it has no float targets, or a shader would not build here (then the processor's effects stay). */
+export function gpuPost() {
+  if (!gpuMade() || forcedOff) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation || dev.zMode !== 'float') return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new GpuPost(dev); current.warm(); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The post effects\' shaders would not build here: the processor does them.', e); return null; }
+  }
+  return current;
+}
+/** For the tests: whether the post passes failed to build on this card's generation. */
+export const postBroken = (generation) => brokeGen === generation;
+onWarm((dev) => {
+  if (dev.zMode !== 'float') return;
+  try { const g = new GpuPost(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The post effects\' shaders would not build here: the processor does them.', e); }
+});

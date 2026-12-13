@@ -145,20 +145,23 @@ export class GpuFrame {
    * buffer cleared on the box, the write framebuffer bound with the scissor on the box. units { c, z }: the texture units the
    * pass's shader reads the newest color and depth from (bound here); omitted, the depth on FRAME_UNITS.z only.
    */
-  begin(box, units = null, R = null) {
+  begin(box, units = null, R = null, full = false) {
     if (R) this.upload(R, this.deferred ? null : box);
     const gl = this.gl, [x0, y0, x1, y1] = box, a = this.read(), b = this.write();
     gl.disable(gl.SCISSOR_TEST);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fb);
-    gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fb);
-    // (the whole picture, not the box: the pass writes only its box, and what's outside it is in the slot it will become)
-    const bx = this.deferred ? [0, 0, this.w, this.h] : [x0, y0, x1 + 1, y1 + 1];
-    for (const k of [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]) {
-      gl.readBuffer(k);
-      gl.drawBuffers(k === gl.COLOR_ATTACHMENT0 ? [k, gl.NONE] : [gl.NONE, k]);
-      gl.blitFramebuffer(bx[0], bx[1], bx[2], bx[3], bx[0], bx[1], bx[2], bx[3], gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    // (full: the pass writes every pixel of the picture itself, color and depth: the post passes' own use, which leaves out the copy and the hardware depth clear)
+    if (!full) {
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fb);
+      gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fb);
+      // (the whole picture, not the box: the pass writes only its box, and what's outside it is in the slot it will become)
+      const bx = this.deferred ? [0, 0, this.w, this.h] : [x0, y0, x1 + 1, y1 + 1];
+      for (const k of [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]) {
+        gl.readBuffer(k);
+        gl.drawBuffers(k === gl.COLOR_ATTACHMENT0 ? [k, gl.NONE] : [gl.NONE, k]);
+        gl.blitFramebuffer(bx[0], bx[1], bx[2], bx[3], bx[0], bx[1], bx[2], bx[3], gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      }
+      gl.readBuffer(gl.COLOR_ATTACHMENT0);
     }
-    gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
     this.bound = units;
@@ -169,9 +172,11 @@ export class GpuFrame {
     gl.viewport(0, 0, this.w, this.h);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
-    gl.depthMask(true);
-    gl.clearDepth(0);
-    gl.clear(gl.DEPTH_BUFFER_BIT);
+    if (!full) {
+      gl.depthMask(true);
+      gl.clearDepth(0);
+      gl.clear(gl.DEPTH_BUFFER_BIT);
+    }
     this.counts.passes++;
   }
   /** The pass is done: what it drew into is the newest. */

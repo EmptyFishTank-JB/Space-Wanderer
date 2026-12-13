@@ -12,10 +12,12 @@ import { renderRoverFeed, roverActive } from './rover.js';
 import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
-import { drawPicture, filmLook, MENU_FX } from './film.js';
+import { drawPicture, filmLook, filmPlan, menuLook, MENU_FX } from './film.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
-import { gpuDecide, frameState } from './gpu/context.js';
+import { gpuDecide, gpuFrameWanted, frameState } from './gpu/context.js';
+import { gpuPost } from './gpu/post-gl.js';
 import { bloomPass, fxaaPass, sharpenPass, quantizePass } from './post.js';
+import { bloomOptions, SHARPEN_OPTIONS } from './picture-fx.js';
 import { PictureHold } from './hold.js';
 import { picks } from './picks.js';
 import { pad, BTN } from '../ui/gamepad.js';
@@ -134,15 +136,16 @@ export class TerrariumRenderer {
   /**
    * The picture's own effects, on the finished picture (src/render/post.js): bloom, FXAA, sharpening, read back from
    * its canvas, worked on, and put back; then, with q (quantOf: the palette and the dither), the picture in its colors,
-   * in its own pixels. s: the render scale (so they reach as far at any). only: q alone (after the motion blur).
+   * in its own pixels. s: the render scale (so they reach as far at any). only: q alone (after the motion blur). done: what the
+   * card's frame did already (frameState.fxDone: bloom, fxaa, sharpen), left out here.
    */
-  picturePasses(pic, s, q = null, only = false) {
-    const bloom = !only && gfx('bloom'), fxaa = !only && gfx('aa') === 'fxaa', sharp = !only && gfx('sharpen');
+  picturePasses(pic, s, q = null, only = false, done = null) {
+    const bloom = !only && !(done && done.bloom) && gfx('bloom'), fxaa = !only && !(done && done.fxaa) && gfx('aa') === 'fxaa', sharp = !only && !(done && done.sharpen) && gfx('sharpen');
     if (!bloom && !fxaa && !sharp && !q) return;
     const x = pic.getContext('2d'), w = pic.width, h = pic.height, img = x.getImageData(0, 0, w, h), S = (this.postScratch ||= {});
-    if (bloom) bloomPass(img.data, w, h, bloom === 1 ? { k: 0.7, threshold: 205, passes: 2, scale: s } : { k: 1.1, threshold: 180, passes: 3, scale: s }, S);
+    if (bloom) bloomPass(img.data, w, h, bloomOptions(bloom, s), S);
     if (fxaa) fxaaPass(img.data, w, h, S);
-    if (sharp) sharpenPass(img.data, w, h, { k: 0.6 }, S);
+    if (sharp) sharpenPass(img.data, w, h, SHARPEN_OPTIONS, S);
     if (q) quantizePass(img.data, w, h, q, S);
     x.save(); x.setTransform(1, 0, 0, 1, 0, 0); x.putImageData(img, 0, 0); x.restore();
   }
@@ -171,6 +174,26 @@ export class TerrariumRenderer {
     }
     prev.ctx.globalCompositeOperation = 'copy'; prev.ctx.drawImage(pic, 0, 0); prev.ctx.globalCompositeOperation = 'source-over';
     this.prevPic = prev.canvas;
+  }
+
+  /**
+   * The picture onto the screen with the film look: on the card where the GPU frame is on (src/render/gpu/post-gl.js filmLook: the fringes, the
+   * grain and the dark corners as one shader, the picture sent up once; the page's canvas gets the card's by one drawImage), else
+   * film.js's drawPicture. The menu's own look (scan lines, flicker) is the canvas's either way.
+   */
+  film(ctx, fb, w, h, now, upscale, menuFx, frameOn) {
+    const X = frameOn ? gpuPost() : null, plan = X ? filmPlan(fb.width, fb.height, w, h, filmLook(), upscale, menuFx) : null;
+    if (plan) {
+      try {
+        const c = X.filmLook(fb, { ...plan.P, mw: plan.mw, mh: plan.mh, filter: plan.filter, n: plan.n, t: now });
+        ctx.imageSmoothingEnabled = plan.smoothOut;
+        ctx.drawImage(c, 0, 0, w, h);
+        ctx.imageSmoothingEnabled = false;
+        if (menuFx) menuLook(ctx, w, h, now, menuFx);
+        return;
+      } catch (e) { console.warn('The film look on the card failed: the processor draws it.', e); }
+    }
+    drawPicture(ctx, fb, w, h, now, filmLook(), upscale, menuFx);
   }
 
   frame() {
@@ -210,8 +233,9 @@ export class TerrariumRenderer {
     const hi = ss > 1 && this.walk && this.walk.on;
     // the palette and the dither, on the 3D (walking or flying: the cameras' own pictures are left as they are)
     let quant = this.walk && this.walk.on ? quantOf() : null;
-    // (read back for the picture's own effects: kept in memory then, not on the graphics card; the palette the card put on the last frame needs none)
-    const cpu = !!(gfx('bloom') || gfx('aa') === 'fxaa' || gfx('sharpen') || (quant && !this.gpuQuantPrev));
+    // (read back for the picture's own effects: kept in memory then, not on the graphics card; what the card did to the last frame needs none)
+    const pf = this.gpuFxPrev || {}, frameOn = gpuFrameWanted(gfxLive.renderer);
+    const cpu = !!((gfx('bloom') && !pf.bloom) || (gfx('aa') === 'fxaa' && !pf.fxaa) || (gfx('sharpen') && !pf.sharpen) || (quant && !(this.gpuQuantPrev || pf.quant)));
     let g = this.fbx, fb = this.fb;
     // a picture held still (behind the pause screen and the screens off it, the galaxy map): the scene draws its 3D a
     // few frames and then leaves it undrawn, the kept picture shown instead, until a setting, the window or the scale
@@ -223,6 +247,15 @@ export class TerrariumRenderer {
       g.setTransform(ss, 0, 0, ss, 0, 0);
       g.imageSmoothingEnabled = false;
     }
+    // the picture's own effects on the card (stage 5b), where the flight's GPU frame ends the picture: the SSAA average, bloom, FXAA, sharpening
+    // and the palette, as passes of that frame (its tail does what it can and says what in frameState.fxDone); the render scale's canvas the
+    // average goes into is made here, and the motion blur's trail is kept there too (the last picture and the likeness it is judged by)
+    const ssOut = hi && ss > rs ? (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx }) : null;
+    this.frameNo = (this.frameNo || 0) + 1;
+    frameState.fx = this.walk && this.walk.on && frameOn && gpuPost()
+      ? { bloom: gfx('bloom') | 0, fxaa: gfx('aa') === 'fxaa', sharpen: !!gfx('sharpen'), motionBlur: gfx('motionBlur') | 0, dt, frame: this.frameNo, quant, scale: hi ? rs : 1, ssaa: ssOut ? { w: ssOut.canvas.width, h: ssOut.canvas.height, ctx: ssOut.ctx } : null }
+      : null;
+    frameState.fxDone = null;
     if (this.walk && this.walk.on) {
       // walking the ship: first person, in place of the cameras
       frameState.quantDone = false;
@@ -237,13 +270,16 @@ export class TerrariumRenderer {
       renderFeed(this.fbx, feed, { state, data: this.data, view, t: now, alpha, pos, tracker: this.tracker, dt }, this.director);
       if (this.onFrame) this.onFrame({ state, data: this.data, feedId: feed, feedDef: this.director.feedDef(feed), pos, tracker: this.tracker, view, t: now, dt });
     }
+    const fxd = frameState.fxDone; // (what the flight's frame did on the card this frame)
+    this.gpuFxPrev = fxd;
+    frameState.fx = null;
     const held = this.hold.end(hold);
     this.holding = held !== 'none';
     if (held === 'use' && this.heldPic) fb = this.heldPic; // (the kept picture: nothing drawn under it, nothing to do to it)
     else {
       // SSAA: the picture drawn twice as fine, averaged down to the render scale
       if (hi && ss > rs) {
-        const out = rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx };
+        const out = fxd && fxd.ssaa && ssOut ? ssOut : (rs > 1 ? this.pic('ss', Math.round(W * rs), Math.round(H * rs), cpu) : { canvas: this.fb, ctx: this.fbx }); // (averaged on the card already: what's drawn over the picture is averaged down over it)
         out.ctx.save(); out.ctx.setTransform(1, 0, 0, 1, 0, 0);
         out.ctx.imageSmoothingEnabled = true; out.ctx.imageSmoothingQuality = 'high';
         out.ctx.drawImage(fb, 0, 0, out.canvas.width, out.canvas.height);
@@ -253,9 +289,11 @@ export class TerrariumRenderer {
       // the picture's own effects (bloom, FXAA, sharpening), then the motion blur's trail, then the palette over it all
       // (in one read-back with the effects when there's no trail)
       const mb = !!gfx('motionBlur');
-      this.picturePasses(fb, hi ? rs : 1, mb ? null : quant);
-      this.motionBlur(fb, dt);
-      if (mb && quant) this.picturePasses(fb, 1, quant, true);
+      // (the card did the trail too: the processor's kept picture is let go, so a frame of the processor's never lays a stale one over its own)
+      const mbDone = !!(fxd && fxd.motionBlur);
+      this.picturePasses(fb, hi ? rs : 1, mb && !mbDone ? null : quant, false, fxd);
+      if (mbDone) this.prevPic = null; else this.motionBlur(fb, dt);
+      if (mb && !mbDone && quant) this.picturePasses(fb, 1, quant, true);
       if (held === 'keep') {
         // kept, for the frames to come: a copy of it as it goes on screen
         const p = this.pic('held', fb.width, fb.height), x = p.ctx;
@@ -282,7 +320,7 @@ export class TerrariumRenderer {
     // screen by the upscaling filter (src/render/film.js); under the main menu, its own look over that (scan lines, a
     // flicker, darker corners)
     const menuFx = this.walk && this.walk.on && this.pilot && this.pilot.menuShown ? { ...MENU_FX, rows: H } : null;
-    drawPicture(ctx, fb, this.canvas.width, this.canvas.height, now, filmLook(), gfx('upscale'), menuFx);
+    this.film(ctx, fb, this.canvas.width, this.canvas.height, now, gfx('upscale'), menuFx, frameOn);
     // and the UI over it, when there is one (walking or flying: the cameras draw their own, in the picture)
     if (this.walk && this.walk.on && this.uiDrawn) ctx.drawImage(this.ui, 0, 0);
     this.uiDrawn = false;

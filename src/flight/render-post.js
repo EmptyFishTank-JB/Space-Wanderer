@@ -12,6 +12,8 @@ import { solid, groundUnder } from './world3d.js';
 import { gpuMade, gpuDevice, gpuFailed, frameState } from '../render/gpu/context.js';
 import { frameOf } from '../render/gpu/frame.js';
 import { gpuCompose, BlendList } from '../render/gpu/compose-gl.js';
+import { gpuPost } from '../render/gpu/post-gl.js';
+import { bloomOptions, SHARPEN_OPTIONS } from '../render/picture-fx.js';
 import { v3 } from './world3d.js';
 import { fogPass, shaftsPass, dofPass } from '../render/post.js';
 import { planRun, starIz, worthSending } from './gpu-worlds.js';
@@ -33,6 +35,8 @@ const MESHES = { shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMes
 import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 
+/** How many ships in supercruise a frame lays on the card as streaks (each a canvas of its own, tested against the depth at its head): more, the processor's end. */
+const STREAKS_MAX = 4;
 /** Thrown inside a frame when the card is lost under it: render() draws the frame again on the processor. */
 const FRAME_LOST = new Error('the GPU frame was lost');
 
@@ -63,20 +67,21 @@ export class GraphicsRenderer extends SpaceRenderer {
     const dev = gpuDevice();
     if (!dev || dev.lost || dev.gl.isContextLost()) return null;
     const C = gpuCompose();
-    return C ? { F: frameOf(dev), C, dev } : null;
+    return C ? { F: frameOf(dev), C, dev, X: gpuPost() } : null; // (X: the post effects' passes, null where the card can't run them: the processor does them)
   }
   render(ctx, o, scale = null) {
     const G = this.frameFor(o);
     if (!G) { this.stats.gpuFrame = null; return super.render(ctx, o, scale); }
     const F = G.F;
     this.G = G; this.F = F; this.stats.gpuFrame = null; this.tailOnCard = false; this.syncs = [];
+    this.snapOn = false; if (G.X) G.X.dropSnapshot(); // (the worlds' depth is kept on the card: lensFor)
     F.deferred = true; F.poisoned = false; F.where = 'cpu'; F.resetCounts();
     let lost = false;
     try { super.render(ctx, o, scale); lost = F.poisoned; } catch (e) {
       if (e !== FRAME_LOST && !F.poisoned) throw e;
       lost = true;
     } finally {
-      F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu';
+      F.deferred = false; this.G = null; this.F = null; this.BL = null; this.inLayer = false; F.where = 'cpu'; this.snapOn = false;
       this.stats.gpuFrame = { ...F.counts, tail: !!this.tailOnCard, lost, syncs: this.syncs };
     }
     // (the card lost under the frame: the same frame drawn again on the processor, as it would have been)
@@ -159,6 +164,18 @@ export class GraphicsRenderer extends SpaceRenderer {
     }
     if (!lay.bl.empty) { lay.bl.replay(R); lay.bl.clear(); }
   }
+  /**
+   * A ship in supercruise, for the card's frame (render.js overlays calls it in place of drawing the streak on the lite canvas): its streak drawn on a canvas
+   * of its own, with the pixel at its head and the depth there noted (`at`), so the card lays it on only where nothing nearer stands at that pixel: the
+   * test the processor makes from the raster, made from the frame.
+   */
+  streakLayer(o, sh) {
+    const O = this.ov, i = this.streakN++;
+    const mk = () => { const canvas = makeCanvas(O.w, O.h); return { canvas, ctx: canvas.getContext('2d') }; };
+    const L = (O.streaks ||= [])[i] || (O.streaks[i] = mk()), c = L.ctx, at = { x: -1, y: -1, iz: 0 };
+    c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, O.w, O.h); c.globalCompositeOperation = 'source-over'; c.globalAlpha = 1;
+    if (this.streak(c, o, sh, at)) this.streaksOn.push({ canvas: L.canvas, at: at.x >= 0 ? at : null });
+  }
   /** The three canvases the 2D overlays are drawn on (the picture's size), cleared. */
   overlayCanvases(w, h) {
     let O = this.ov;
@@ -170,37 +187,73 @@ export class GraphicsRenderer extends SpaceRenderer {
     return O;
   }
   /**
-   * The frame's end on the card, nothing read back: the layers, the picture moved by the camera's shake, the overlays, the palette
-   * and dither (o.post.quant), and the result on the page's canvas (ctx) by one drawImage. Throws on a card trouble.
+   * The frame's end on the card, nothing read back: the layers, the haze, light shafts and depth of field (render-post's post(), as passes of
+   * the card: post-gl.js), night vision, the picture moved by the camera's shake, the overlays, then the picture's own effects where the app
+   * asked for them (o.post.fx: the SSAA downsample into a frame of the render scale's size, bloom, FXAA, sharpening, in the order the app has
+   * them), the palette and dither last, and the result on the page's canvas (ctx) by one drawImage. Throws on a card trouble.
    */
-  gpuTail(ctx, o) {
-    const { F, C } = this.G, R = this.R;
+  gpuTail(ctx, o, air) {
+    const { F, C, X } = this.G, R = this.R, P = o.post, fx = X && P.fx ? P.fx : null;
     this.flushLayers();
     F.size(R.w, R.h); // (a frame with no pass of the card in it: the frame is as big as the picture still)
     F.upload(R);
+    if (X) this.postOnCard(X, F, o, air);
+    if (o.nightVision) X.nightVision(F, o.t);
     const [jx, jy] = this.shakeOf(o);
     if (jx || jy) C.shift(F, jx, jy);
     const O = this.overlayCanvases(R.w, R.h);
+    this.streakN = 0; this.streaksOn = [];
     this.overlays(O.lite.ctx, O.tint.ctx, O.glare.ctx, o, true);
     const u = this.ovUsed;
+    for (const st of this.streaksOn) C.overlay(F, st.canvas, 'add', st.at);
     if (u.glare) C.overlay(F, O.glare.canvas, 'add', this.glareAt);
     if (u.lite) C.overlay(F, O.lite.canvas, 'add');
     if (u.tint) C.overlay(F, O.tint.canvas, 'over');
-    if (o.post.quant && C.quant(F, o.post.quant)) frameState.quantDone = true;
-    const cv = C.present(F);
+    // the picture's own effects (the app's picturePasses, on the card): SSAA's average down first, then bloom, FXAA, sharpening, and the palette over it all
+    const done = { bloom: false, fxaa: false, sharpen: false, quant: false, ssaa: false, motionBlur: false };
+    let G2 = F;
+    if (fx) {
+      if (fx.ssaa) { G2 = X.frame2(fx.ssaa.w, fx.ssaa.h); X.downsample(F, G2); done.ssaa = true; }
+      if (fx.bloom) { X.bloom(G2, bloomOptions(fx.bloom, fx.scale)); done.bloom = true; }
+      if (fx.fxaa) { X.fxaa(G2); done.fxaa = true; }
+      if (fx.sharpen) { X.sharpen(G2, SHARPEN_OPTIONS); done.sharpen = true; }
+      if (fx.motionBlur) { X.motionBlur(G2, { k: fx.motionBlur === 1 ? 0.3 : 0.5, dt: fx.dt, frame: fx.frame }); done.motionBlur = true; } else X.motionBlurOff();
+    }
+    const quant = fx ? fx.quant : P.quant;
+    if (quant && C.quant(G2, quant)) { frameState.quantDone = true; done.quant = true; }
+    frameState.fxDone = fx ? done : null;
+    const cv = C.present(G2);
+    if (G2 !== F) { for (const k of Object.keys(G2.counts)) { F.counts[k] += G2.counts[k]; G2.counts[k] = 0; } } // (the finer frame's passes and the render scale's are one frame's)
     ctx.save();
     if (this.scale !== 1) ctx.setTransform(1, 0, 0, 1, 0, 0); // (at a render scale the canvas is the picture's own pixels: drawn untransformed)
-    ctx.drawImage(cv, 0, 0);
+    if (done.ssaa) {
+      // (the render scale's picture goes into the canvas the app made for it; the finer canvas is left clear, for what is drawn over the picture to land on, and the app averages that down over it)
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, ctx.canvas.width, ctx.canvas.height);
+      const t = fx.ssaa.ctx;
+      t.save(); t.setTransform(1, 0, 0, 1, 0, 0); t.globalCompositeOperation = 'copy'; t.drawImage(cv, 0, 0); t.restore();
+    } else ctx.drawImage(cv, 0, 0);
     ctx.restore();
     this.tailOnCard = true;
   }
-  /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (the haze, the shafts, the depth of field, the air's layers, night vision, ships in supercruise). */
-  tailOnCard_ok(o) {
-    const P = o.post, s = this.starAt, R = this.R;
-    if (this.airFrame || o.nightVision || (o.scShips && o.scShips.length)) return false;
-    if (P.dof > 0) return false;
-    if (P.fog && this.worldZ) return false;
-    if (P.shafts && s && s.x > -R.w * 0.5 && s.x < R.w * 1.5 && s.y > -R.h * 0.5 && s.y < R.h * 1.5) return false;
+  /** The depth effects as passes of the card, in post()'s order and with its numbers: the haze, the light shafts, the depth of field, and the occlusion where asked (on foot). */
+  postOnCard(X, F, o, air) {
+    const R = this.R, P = o.post, scale = this.scale, snap = this.snapOn;
+    const hz = snap && P.fog ? this.hazeOf(o, air) : null;
+    if (hz) X.haze(F, { ...hz, keep: true });
+    const sh = this.shaftsOf(o, air);
+    if (sh) X.shafts(F, sh);
+    if (P.dof > 0) X.dof(F, { ...this.dofOf(o), keep: snap });
+    if (P.ao) X.ao(F, { focal: R.focal, scale });
+  }
+  /** Whether the frame's end can be the card's: nothing left that reads the picture on the processor (a giant's air layers, ships in supercruise; the haze, the depth of field and night vision where the card can't do them). early: asked at lensFor, before the world-depth snapshot is known. */
+  tailOnCard_ok(o, early = false) {
+    const P = o.post, X = this.G && this.G.X;
+    if (this.airFrame || (o.scShips && o.scShips.length > STREAKS_MAX)) return false;
+    if (o.nightVision && !X) return false;
+    const depthFx = P.dof > 0 || (P.fog && (early ? this.airNow && this.airNow.k > 0.02 : this.worldZ || this.snapOn));
+    if (depthFx && !X) return false;
+    if (depthFx && !early && !this.snapOn) return false; // (the haze and the depth of field leave the worlds alone: they need the worlds' depth as it was, kept on the card at lensFor)
+    if (this.shaftsOf(o, null) && !X) return false;
     return true;
   }
 
@@ -397,7 +450,19 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** The ships' shadows on the ground: the graphics settings' SHADOWS. */
   shadows(o) {
     if (o.post && !o.post.shadows) return;
-    if (this.F && this.shadowsWould(o)) this.cpuSync('shadows'); // (the shadows darken the ground the processor holds)
+    if (this.F && this.shadowsWould(o)) {
+      // (the shadows darken the ground: on the card, a mask of each ship's cast triangles where the frame's depth is the ground's, then darkened there; over water, or more ships than the card's frame takes, the processor's, the frame brought back)
+      const X = this.G.X, casts = X && !this.seaSun ? this.shadowCasts(o) : null;
+      if (casts && casts.length <= 6) {
+        try {
+          const F = this.F, R = this.R;
+          this.flushLayers(); F.size(R.w, R.h); F.upload(R);
+          for (const { tris, k } of casts) X.shadow(F, tris, k);
+          return;
+        } catch (e) { this.gpuProblem(e); }
+      }
+      this.cpuSync('shadows');
+    }
     super.shadows(o);
   }
   /** The rocks, plants and herds close to the ground: the settings' GROUND DETAIL (its options object is the fifth argument). */
@@ -409,51 +474,69 @@ export class GraphicsRenderer extends SpaceRenderer {
    */
   lensFor(o) {
     // (only when something will read it: the haze, in air; the depth of field, to leave the worlds sharp)
+    this.snapOn = false;
     if (o.post && ((o.post.fog && this.airNow && this.airNow.k > 0.02) || o.post.dof > 0)) {
-      this.cpuSync('haze'); // (the depth as the card holds it, once the worlds are drawn: brought back for the haze and the depth of field to keep)
-      const D = this.R.depth;
-      if (!this.worldZ || this.worldZ.length !== D.length) this.worldZ = new Float32Array(D.length);
-      this.worldZ.set(D);
+      const X = this.F && this.G.X;
+      if (X && this.tailOnCard_ok(o, true)) {
+        // (the depth as the card holds it, once the worlds are drawn: copied there for the haze and the depth of field to keep, nothing read back)
+        try { this.F.size(this.R.w, this.R.h); this.F.upload(this.R); X.snapshot(this.F); this.snapOn = true; this.worldZ = null; } catch (e) { this.gpuProblem(e); }
+      }
+      if (!this.snapOn) {
+        this.cpuSync('haze'); // (the depth as the card holds it, once the worlds are drawn: brought back for the haze and the depth of field to keep)
+        const D = this.R.depth;
+        if (!this.worldZ || this.worldZ.length !== D.length) this.worldZ = new Float32Array(D.length);
+        this.worldZ.set(D);
+      }
     } else this.worldZ = null;
     return super.lensFor(o);
   }
   compose(ctx, o, air) {
     if (this.F) {
       if (!this.img) return;
+      const X = this.G.X;
       if (this.tailOnCard_ok(o)) {
-        try { this.gpuTail(ctx, o); return; } catch (e) { if (e === FRAME_LOST) throw e; this.gpuProblem(e); }
+        try { this.gpuTail(ctx, o, air); return; } catch (e) { if (e === FRAME_LOST) throw e; this.gpuProblem(e); }
       }
       // the processor's end: the frame brought back once, the effects and the picture as ever
       this.cpuSync('tail');
+      if (this.snapOn && !this.worldZ && X) { this.worldZ = X.readSnapshot(); this.snapOn = false; } // (the worlds' depth the card kept, brought back for the processor's haze)
     }
     if (o.post && this.img) this.post(o, air);
     super.compose(ctx, o, air);
   }
+  /** The air's haze over what's in it, as options of post.js fogPass (the ground has its own, by faces): the same reach and color as the ground's (the horizon's distance from this height), so a ship far off fades into it as the hills do; not in a giant's air (fogged by the air itself, render.js airOver). Null where none. */
+  hazeOf(o, air) {
+    if (!(o.post.fog && air && air.b && air.k > 0.02 && !this.airFrame)) return null;
+    const b = air.b, atmo = atmoOf(b), alt = Math.max(0.05, v3.len(v3.sub(o.cam.p, b.c)) - b.R), hor = Math.sqrt(2 * b.R * alt + 1);
+    return { color: [air.c[0] * air.k, air.c[1] * air.k, air.c[2] * air.k], near: 0, far: hor * 1200, max: 0.8 * Math.max(0.15 * atmo, air.k), power: 1.6 };
+  }
+  /** The light shafts' options (post.js shaftsPass): the star's light streaming past what stands in front of it, when it's on the screen or near it; null where not. */
+  shaftsOf(o, air) {
+    const s = this.starAt, R = this.R;
+    if (!(o.post.shafts && s && s.x > -R.w * 0.5 && s.x < R.w * 1.5 && s.y > -R.h * 0.5 && s.y < R.h * 1.5)) return null;
+    return { x: s.x, y: s.y, iz: s.k >= 0 ? s.iz : 0, color: s.c, k: air && air.k > 0.2 ? 0.25 : 0.35, scale: this.scale };
+  }
+  /** The depth of field's options (post.js dofPass), the chase camera's: in focus at your craft and well past it (to 30 times as far), softening slowly out to 300 times, never much; the sky, the stars and the worlds (planets, their limbs, the orbits drawn with them) left sharp, so what you fly by stays readable. */
+  dofOf(o) { return { focus: o.post.dof, scale: this.scale, near: 30, full: 300, log: true, max: 0.4, sky: false }; }
   /** The depth effects, into the raster: haze, light shafts, depth of field. */
   post(o, air) {
-    const R = this.R, P = o.post, S = this.scratch, scale = this.scale;
-    // the air's haze, pixel by pixel, over what's in it (the ground has its own, by faces): the same reach and color
-    // as the ground's (the horizon's distance from this height), so a ship far off fades into it as the hills do
-    // (not in a giant's air: that's fogged by the air itself, render.js airOver)
-    if (P.fog && this.worldZ && air && air.b && air.k > 0.02 && !this.airFrame) {
-      const b = air.b, atmo = atmoOf(b), alt = Math.max(0.05, v3.len(v3.sub(o.cam.p, b.c)) - b.R), hor = Math.sqrt(2 * b.R * alt + 1);
+    const R = this.R, P = o.post, S = this.scratch;
+    // the air's haze, pixel by pixel, over what's in it
+    const hz = this.worldZ ? this.hazeOf(o, air) : null;
+    if (hz) {
       const keep = S.keep && S.keep.length === R.depth.length ? S.keep : (S.keep = new Uint8Array(R.depth.length));
       const D = R.depth, Z = this.worldZ;
       for (let k = 0; k < D.length; k++) keep[k] = D[k] === Z[k] ? 1 : 0;
-      fogPass(R.bytes, D, R.w, R.h, { color: [air.c[0] * air.k, air.c[1] * air.k, air.c[2] * air.k], near: 0, far: hor * 1200, max: 0.8 * Math.max(0.15 * atmo, air.k), power: 1.6, keep }, S);
+      fogPass(R.bytes, D, R.w, R.h, { ...hz, keep }, S);
     }
-    // light shafts: the star's light streaming past what stands in front of it, when it's on the screen or near it
-    const s = this.starAt;
-    if (P.shafts && s && s.x > -R.w * 0.5 && s.x < R.w * 1.5 && s.y > -R.h * 0.5 && s.y < R.h * 1.5) {
-      shaftsPass(R.bytes, R.depth, R.w, R.h, { x: s.x, y: s.y, iz: s.k >= 0 ? s.iz : 0, color: s.c, k: air && air.k > 0.2 ? 0.25 : 0.35, scale }, S);
-    }
-    // depth of field, the chase camera's: in focus at your craft and well past it (to 30 times as far), softening slowly
-    // out to 300 times, never much; the sky, the stars and the worlds (planets, their limbs, the orbits drawn with them)
-    // left sharp, so what you fly by stays readable
+    // light shafts
+    const sh = this.shaftsOf(o, air);
+    if (sh) shaftsPass(R.bytes, R.depth, R.w, R.h, sh, S);
+    // depth of field
     if (P.dof > 0) {
       const keep = this.worldZ ? (S.dofKeep && S.dofKeep.length === R.depth.length ? S.dofKeep : (S.dofKeep = new Uint8Array(R.depth.length))) : null;
       if (keep) { const D = R.depth, Z = this.worldZ, A = this.airFrame && this.airMask; for (let k = 0; k < D.length; k++) keep[k] = D[k] === Z[k] || (A && A[k]) ? 1 : 0; } // (a giant's air left sharp, as the worlds are)
-      dofPass(R.bytes, R.depth, R.w, R.h, { focus: P.dof, scale, near: 30, full: 300, log: true, max: 0.4, sky: false, keep }, S);
+      dofPass(R.bytes, R.depth, R.w, R.h, { ...this.dofOf(o), keep }, S);
     }
   }
 }
