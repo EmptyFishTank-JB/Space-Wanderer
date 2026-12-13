@@ -322,18 +322,54 @@ export class MenuRenderer extends GraphicsRenderer {
     return z > 0.05 ? { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z } : null;
   }
   /**
-   * A pulsar (star.menuPulsar, pulsarAt): the flight's neutron star look (render.js exotic: a hard blue-white point in a halo,
-   * its glare) but with narrow lighthouse beams from the two magnetic poles in place of the flight's wide jets, sweeping round
-   * the tilted spin axis; each a thin line of light the eye sees along its length, brightening the star's halo as it sweeps
-   * across the line of sight; and the wisps of gas on its cone, each lit as a beam crosses it (wispLit) and glowing a moment after.
+   * A pulsar (star.menuPulsar, pulsarAt). The star is a point: a white pixel in layered glow (core, halo, a faint wide bloom,
+   * faint diffraction spikes), no disc. Two lighthouse beams from the magnetic poles sweep round the tilted spin axis: each a
+   * soft cone (a hot core in a Gaussian falloff across, widening and fading along its length), faint in empty space and
+   * brighter where it crosses gas (the wisps: lit as a beam crosses them, glowing on after). When a beam swings near the line of
+   * sight the star flares: its bloom and spikes grow and a streak and a veil of light cross the frame. The spin axis has
+   * a wind nebula of its own, drawn apart from the beams in synchrotron blue-white to violet: a torus of knotty rings and
+   * diffuse gas in the plane square to the spin axis, and two soft polar jets along it, knots flowing out.
    */
   pulsar(o, st) {
-    const P = st.menuPulsar, cam = o.cam, t = o.t || 0, B = pulsarAt(P, t), col = this.R.color, dep = this.R.depth;
+    const P = st.menuPulsar, cam = o.cam, t = o.t || 0, B = pulsarAt(P, t), col = this.R.color, dep = this.R.depth, N = P.neb || {};
     const proj = (q) => { const d = v3.sub(q, cam.p), z = v3.dot(d, cam.f); return z > 0.05 ? { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z } : null; };
+    // (light added to a pixel: not over anything nearer, the moon's disc, unless any)
+    const add = (x, y, c1, k, any) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; if (!any && dep[i] > 0) return; const p = col[i]; col[i] = pack([(p & 255) + c1[0] * k, ((p >>> 8) & 255) + c1[1] * k, ((p >>> 16) & 255) + c1[2] * k]); };
+    // a Gaussian blob of light, sigma px, at (x, y): its pixels out to 2.5 sigma
+    const blob = (x, y, sg, c1, k) => {
+      const R = Math.max(1, Math.ceil(2.5 * sg)), x0 = Math.max(0, Math.floor(x - R)), x1 = Math.min(W - 1, Math.ceil(x + R)), y0 = Math.max(0, Math.floor(y - R)), y1 = Math.min(H - 1, Math.ceil(y + R)), R2 = 1 / (R * R);
+      for (let yy = y0; yy <= y1; yy++) for (let xx = x0; xx <= x1; xx++) {
+        const i = yy * W + xx; if (dep[i] > 0) continue;
+        const u = 1 - ((xx + 0.5 - x) ** 2 + (yy + 0.5 - y) ** 2) * R2; if (u <= 0) continue; const w = k * u * u * u; if (w < 0.004) continue; // (a cheap bell, near a Gaussian)
+        const p = col[i]; col[i] = pack([(p & 255) + c1[0] * w, ((p >>> 8) & 255) + c1[1] * w, ((p >>> 16) & 255) + c1[2] * w]);
+      }
+    };
+    // a soft streak along a ray from the star: ptAt(s) its world point, over s0..s1 in n steps; width(s) its sigma in km, level(s) its
+    // brightness, cc the colors (a hot core and an outer glow, the core a third as wide). Stamps of Gaussian blobs along the projected curve.
+    const streak = (ptAt, s0, s1, n, width, level, cc) => {
+      let prev = null;
+      for (let i = 0; i <= n; i++) {
+        const s = s0 + ((s1 - s0) * i) / n, q = proj(ptAt(s));
+        if (!q) { prev = null; continue; }
+        const sg = Math.min(9, Math.max(0.55, (FOCAL * width(s)) / q.z)), lv = level(s);
+        if (prev && lv > 0.003) {
+          const len = Math.hypot(q.x - prev.x, q.y - prev.y), dnom = (FOCAL * (s1 - s0)) / (n * q.z), d = Math.max(1, sg * 0.75), m = Math.max(1, Math.ceil(len / d));
+          const amp = Math.min(3, (dnom / (m * sg * 2.5066))) * lv;
+          for (let j = 1; j <= m; j++) {
+            const u = j / m, x = prev.x + (q.x - prev.x) * u, y = prev.y + (q.y - prev.y) * u;
+            blob(x, y, sg, cc[1], amp);
+            blob(x, y, Math.max(0.5, sg * 0.33), cc[0], amp * 0.7 * Math.min(1, 1.2 / sg + 0.25));
+          }
+        }
+        prev = q;
+      }
+    };
+    const eye = v3.norm(v3.sub(cam.p, st.c)), toward = Math.max(0, v3.dot(B.m, eye)), tow2 = Math.max(0, -v3.dot(B.m, eye));
+    const ang = Math.acos(Math.min(1, Math.max(toward, tow2))), pulse = Math.exp(-((ang / (P.flare || 0.45)) ** 2));
     // the wisps: a faint violet of their own, and the beam's blue-white where it has just been
-    for (const w of P.wisps) {
-      const lit = wispLit(P, w, t), c0 = v3.add(st.c, v3.mul(w.dir, w.range));
-      const hot = mix(w.c, [190, 220, 255], 0.7 * lit), a = w.base + w.peak * lit;
+    const lits = P.wisps.map((w) => wispLit(P, w, t));
+    P.wisps.forEach((w, wi) => {
+      const lit = lits[wi], c0 = v3.add(st.c, v3.mul(w.dir, w.range)), hot = mix(w.c, [190, 220, 255], 0.75 * lit), a = w.base + w.peak * lit;
       for (const pf of w.puffs) {
         const q = proj(v3.add(c0, pf.off));
         if (!q) continue;
@@ -341,38 +377,61 @@ export class MenuRenderer extends GraphicsRenderer {
         if (q.x + rad < 0 || q.x - rad > W || q.y + rad < 0 || q.y - rad > H || rad < 1.5) continue;
         this.cloud(q.x, q.y, rad, hot, a * pf.k, pf.seed);
       }
-    }
+    });
     const c = proj(st.c);
     if (!c) return;
-    // the beams: points along each, summed (a beam pointing at us is a short line crowded with them, so brighter)
-    const eye = v3.norm(v3.sub(cam.p, st.c)), toward = Math.max(0, v3.dot(B.m, eye)), tow2 = Math.max(0, -v3.dot(B.m, eye));
-    const N = P.samples || 150, add = (x, y, c1, k) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; if (dep[i] > 0) return; const p = col[i]; col[i] = pack([(p & 255) + c1[0] * k, ((p >>> 8) & 255) + c1[1] * k, ((p >>> 16) & 255) + c1[2] * k]); };
+    // the wind nebula: the torus (in the plane square to the spin axis) of knotty rings and a diffuse disc of gas, blue-white inside, violet out
+    const ax = P.axis, rings = N.rings || [6, 10, 15], span = rings[rings.length - 1] * 1.3, spin = 0.05 * t, nP = N.torus || 520;
+    const vn = (x, sd) => { const i = Math.floor(x), f = x - i, u = f * f * (3 - 2 * f); return hash(i, sd, 6100) * (1 - u) + hash(i + 1, sd, 6100) * u; };
+    for (let k = 0; k < nP; k++) {
+      const h = (j) => hash(k, j, 6200), ring = k % 5 < 3;
+      let r, th = h(1) * TAU, hgt, kn, wid = 0.25;
+      if (ring) { const ri = k % 3; r = rings[ri] * (1 + (h(2) - 0.5) * 0.09); hgt = (h(3) + h(4) - 1) * 0.5; kn = 0.35 + 0.8 * vn(th * 2.2 + ri * 7, 3 + ri); wid = 0.6; }
+      else { r = span * Math.sqrt(h(2)) * 0.95 + 1.5; hgt = (h(3) + h(4) - 1) * 1.1; kn = 0.12 * (0.5 + vn(th * 1.6, 9)); }
+      th += spin * (1 + 4 / (r + 2));
+      const dop = 0.65 + 0.35 * Math.sin(th - 0.6); // (the flow toward us a little brighter on one side)
+      const q = proj(v3.add(st.c, v3.add(v3.add(v3.mul(P.e1, Math.cos(th) * r), v3.mul(P.e2, Math.sin(th) * r)), v3.mul(ax, hgt))));
+      if (!q) continue;
+      const mixv = Math.min(1, r / span), rp = Math.max(0.9, (FOCAL * (ring ? 0.5 : 1.2)) / q.z * (0.8 + 0.5 * h(5)));
+      blob(q.x, q.y, rp, mix([175, 205, 255], [150, 105, 235], mixv), (ring ? 0.25 : 0.2) * kn * dop * (1 - 0.55 * mixv) * (N.k ?? 1) * (wid > 0 ? 1 : 1));
+    }
+    // the polar jets, along the spin axis: a soft violet column with a hot thin core, wandering a little (a kink), and knots flowing out
+    const jl = N.jet || 40, kink = (sg, s) => v3.mul(P.e1, Math.sin(s * 0.33 - 0.5 * t + (sg > 0 ? 0 : 2)) * 0.05 * s);
     for (const sg of [1, -1]) {
-      const m = v3.mul(B.m, sg);
-      let prev = null;
-      for (let i = 1; i <= N; i++) {
-        const s = (i / N) * P.len, q = proj(v3.add(st.c, v3.mul(m, s)));
-        if (!q) { prev = null; continue; }
-        const fall = Math.exp(-s / P.reach), k = P.beam * fall;
-        if (prev) {
-          const n = Math.ceil(Math.hypot(q.x - prev.x, q.y - prev.y)), gx = q.x - prev.x, gy = q.y - prev.y, steep = Math.abs(gy) > Math.abs(gx);
-          for (let j = 0; j <= Math.min(n, 400); j++) {
-            const u = n ? j / n : 0, x = prev.x + gx * u, y = prev.y + gy * u;
-            // (a thin core with a soft shoulder either side of it, a little broader close to the star)
-            add(x, y, [190, 215, 255], k); const sh = k * 0.3, sh2 = k * 0.09 * (1 + 2 * fall);
-            if (steep) { add(x - 1, y, [120, 160, 255], sh); add(x + 1, y, [120, 160, 255], sh); add(x - 2, y, [90, 130, 255], sh2); add(x + 2, y, [90, 130, 255], sh2); }
-            else { add(x, y - 1, [120, 160, 255], sh); add(x, y + 1, [120, 160, 255], sh); add(x, y - 2, [90, 130, 255], sh2); add(x, y + 2, [90, 130, 255], sh2); }
-          }
-        } else add(q.x, q.y, [175, 205, 255], k);
-        prev = q;
+      const at = (s) => v3.add(v3.add(st.c, v3.mul(ax, s * sg)), kink(sg, s));
+      streak(at, 1.5, jl, 22, (s) => 0.35 + 0.07 * s, (s) => 0.2 * (N.k ?? 1) * Math.exp(-s / (jl * 0.55)) * Math.min(1, s / 4), [[200, 180, 255], [125, 100, 235]]);
+      for (let j = 0; j < 9; j++) {
+        const u = (((j + (sg > 0 ? 0 : 0.43)) / 9 + t * 0.018) % 1 + 1) % 1, s = 6 + u * (jl - 6), q = proj(at(s));
+        if (!q) continue;
+        const env = Math.sin(Math.PI * Math.pow(u, 0.6)) ** 1.5, rad = Math.max(2.5, (FOCAL * (0.9 + 0.09 * s)) / q.z * (0.7 + 0.6 * hash(j, sg, 6300)));
+        this.cloud(q.x, q.y, rad, mix([170, 150, 255], [215, 225, 255], 0.5 * hash(j, 5, 6300)), 0.26 * env * (0.5 + hash(j, sg + 3, 6300)) * (N.k ?? 1), 40 + j * 13 + (sg > 0 ? 0 : 7));
       }
     }
-    // the star: its halo, flaring as a beam sweeps by the line of sight (toward: the north beam's toward us; tow2: the south's)
-    const pulse = Math.pow(Math.max(toward, tow2), P.focus || 40), hx = c.x, hy = c.y;
-    this.cloud(hx, hy, 9 * P.halo, [170, 200, 255], 0.5 + 0.3 * pulse);
-    this.cloud(hx, hy, 22 * P.halo, [110, 150, 255], 0.16 + 0.22 * pulse);
-    this.cloud(hx, hy, 4 * P.halo, [235, 245, 255], 0.9);
-    if (pulse > 0.05) for (let k = 3; k < 3 + 14 * pulse; k++) for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) add(hx + dx, hy + dy, [190, 215, 255], 0.5 * pulse * (1 - k / 18));
+    // the beams: a soft cone from each pole, widening and fading; where gas lies on it (a wisp near that point of the beam) it is brighter
+    const gasAt = (p) => { let g = 0; P.wisps.forEach((w, wi) => { const d = v3.len(v3.sub(p, v3.add(st.c, v3.mul(w.dir, w.range)))) / (w.r * 1.1); if (d < 2.5) g += Math.exp(-d * d) * (0.6 + lits[wi]); }); return g; };
+    for (const sg of [1, -1]) {
+      const m = v3.mul(B.m, sg);
+      streak((s) => v3.add(st.c, v3.mul(m, s)), 0.8, P.len, P.samples ? Math.min(90, P.samples) : 90, (s) => 0.22 + 0.05 * s,
+        (s) => P.beam * Math.exp(-s / P.reach) * (1 - (s / P.len) ** 3) * (0.09 + 3.6 * gasAt(v3.add(st.c, v3.mul(m, s)))) * (1 + 2 * Math.exp(-s / 5)) * 0.5, [[225, 238, 255], [105, 150, 255]]);
+    }
+    // the star: layered glow (a faint wide bloom, a halo, a core), faint diffraction spikes, and the flare as a beam swings by the line of sight
+    const hx = c.x, hy = c.y, hl = P.halo;
+    this.cloud(hx, hy, 46 * hl * (1 + 0.5 * pulse), [90, 120, 255], 0.07 + 0.2 * pulse);
+    this.cloud(hx, hy, 15 * hl * (1 + 0.4 * pulse), [120, 160, 255], 0.2 + 0.3 * pulse);
+    this.cloud(hx, hy, 5.5 * hl, [190, 215, 255], 0.45 + 0.2 * pulse);
+    this.cloud(hx, hy, 2.4 * hl, [240, 248, 255], 0.9);
+    const SL = 16 + 46 * pulse;
+    for (let k = 2; k < SL; k++) {
+      const f = (1 - k / SL) ** 1.6 / (1 + 0.1 * k);
+      for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) { add(hx + dx, hy + dy, [190, 215, 255], 0.5 * f * (0.6 + 0.5 * pulse)); }
+      if (k < SL * 0.5) for (const [dx, dy] of [[k, k], [-k, k], [k, -k], [-k, -k]]) add(hx + dx * 0.7, hy + dy * 0.7, [150, 170, 255], 0.16 * f * (1 + pulse));
+    }
+    if (pulse > 0.05) { // the lighthouse flare: a streak across the frame and a veil of light over it
+      const yy = Math.round(hy);
+      for (let x = 0; x < W; x++) { const k = pulse * 0.4 * Math.exp(-Math.abs(x - hx) / 110); add(x, yy, [170, 195, 255], k, true); add(x, yy - 1, [110, 140, 255], k * 0.35, true); add(x, yy + 1, [110, 140, 255], k * 0.35, true); }
+      const vk = 0.07 * pulse;
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const i = y * W + x, d2 = ((x - hx) ** 2 + (y - hy) ** 2) / 4900, w = vk / (1 + d2); const p = col[i]; col[i] = pack([(p & 255) + 120 * w, ((p >>> 8) & 255) + 150 * w, ((p >>> 16) & 255) + 255 * w]); }
+    }
     const x = Math.floor(hx), y = Math.floor(hy);
     if (x >= 0 && y >= 0 && x < W && y < H) { col[y * W + x] = pack([255, 255, 255]); }
     this.starAt = { x: hx, y: hy, r: 1, c: [190, 215, 255], k: -1, iz: 0 }; // (the flight's glare, compose)
