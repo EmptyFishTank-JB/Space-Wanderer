@@ -34,6 +34,7 @@ export const DEV_PAGES = [
   { id: 'ship3d', label: 'SHIP LAYOUT', url: 'dev/ship3d.html', desc: 'THE SURVEY SHIP\'S 3D ARRANGEMENT' },
   { id: 'aliens', label: 'ALIEN GALLERY', url: 'dev/aliens.html', desc: 'EVERY SPECIES, IN EVERY VIEW' },
   { id: 'gpuParity', label: 'GPU PARITY', url: 'dev/gpu-parity.html', desc: 'GPU PICTURE AGAINST THE PROCESSOR\'S' },
+  { id: 'benchmark', label: 'BENCHMARK', url: 'dev/benchmark.html', desc: 'TIME THE CPU AND GPU ON THIS MACHINE' },
 ];
 /** What a developer page says, in place of opening a page that isn't there (the editor's own wording kept). */
 export const devMissing = (page) => (page.id === 'editor' ? EDITOR_MISSING : `${page.label} ISN'T IN THIS BUILD YET`);
@@ -172,10 +173,10 @@ export function menuClick(m, i) {
 // ── where it's drawn: on the 320×180 picture, the menu down its left side under the game's name ──
 /**
  * The title block and the list, in picture pixels: the list starts at y0, an item every ROW pixels. The developer
- * page, with its eleven items, is set tighter (dev), the picked page's description on the line under it (descY); the
+ * page, with its twelve items, is set tighter (dev), the picked page's description on the line under it (descY); the
  * scene list (eighteen rows) tighter still (scenes), the title block kept over it and no foot under it.
  */
-export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 9 }, scenes: { y0: 58, row: 6, h: 6, w: 140 }, descY: 166 };
+export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 8 }, scenes: { y0: 58, row: 6, h: 6, w: 140 }, descY: 166 };
 /** Where a page's list starts and how far apart its items are. */
 export function pageLayout(m) {
   const L = LAYOUT;

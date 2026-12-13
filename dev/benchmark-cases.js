@@ -1,0 +1,31 @@
+// The benchmark's fixed suite (dev/benchmark.html): which cases, at which render scales, and what each one is. Pure data
+// (no engine imports), so the page, the report's formatter and the test share one list; the scenes themselves are
+// built by dev/benchmark-scenes.js from the game's own code and data (the Milky Way seed).
+//   kind   'flight' (the flight renderer, src/flight/render-post.js), 'map' (the galaxy map, drawGalaxy) or 'menu' (a menu scene)
+//   cpuOnly  the card has no version of what's in view yet (gas giants, rings): only the processor is timed, as a baseline
+//   short  the name in the copied report (kept under 18 characters)
+export const SCALES = [1, 2];
+export const CASES = [
+  { id: 'rocky-third', kind: 'flight', short: 'rocky planet 1/3', name: 'Flight: Mars near Sol (a G star), a ringless rocky world a third of the view across' },
+  { id: 'feed-close', kind: 'flight', short: 'feeding hole near', name: 'Flight: a feeding black hole with its companion star, close (the lens 60 px)' },
+  { id: 'feed-medium', kind: 'flight', short: 'feeding hole mid', name: 'Flight: the same feeding hole, a medium distance (the lens 24 px, the stream in view)' },
+  { id: 'sgra', kind: 'flight', short: 'Sgr A* observed', name: 'Flight: Sagittarius A* in its observed style' },
+  { id: 'gas-giant', kind: 'flight', cpuOnly: true, short: 'gas giant close', name: 'Flight: Jupiter close up (the processor only today: a baseline)' },
+  { id: 'ringed', kind: 'flight', cpuOnly: true, short: 'ringed world', name: 'Flight: Saturn with its rings in view (the processor only today: a baseline)' },
+  { id: 'map-sol', kind: 'map', short: 'map Sol bubbles', name: 'Galaxy map: dense Sol zoomed out, faction bubbles on, the camera turning' },
+  { id: 'map-thal', kind: 'map', short: 'map Thal 9258', name: 'Galaxy map: the Thal 9258 view among the Lantern Worlds, the camera turning' },
+  { id: 'map-route', kind: 'map', short: 'map route+lanes', name: 'Galaxy map: a plotted route with jump lanes, the camera turning' },
+  { id: 'menu-17', kind: 'menu', scene: 17, short: 'menu 17 SgrA*', name: 'Menu scene 17: Sagittarius A* as observed' },
+  { id: 'menu-18', kind: 'menu', scene: 18, short: 'menu 18 feeding', name: 'Menu scene 18: the feeding black hole' },
+  { id: 'menu-02', kind: 'menu', scene: 2, short: 'menu 02 Earth', name: 'Menu scene 2: Tsiolkovsky Station and Earth' },
+];
+export const caseById = (id) => CASES.find((c) => c.id === id) || null;
+/** The run's rows, case by case, each at each scale: [{ key: 'rocky-third@1x', id, scale }]. ids / scales: what to keep (default all). */
+export function rowsFor(ids = null, scales = SCALES) {
+  const want = ids && ids.length ? new Set(ids) : null, rows = [];
+  for (const c of CASES) {
+    if (want && !want.has(c.id)) continue;
+    for (const s of scales) rows.push({ key: `${c.id}@${s}x`, id: c.id, scale: s });
+  }
+  return rows;
+}
