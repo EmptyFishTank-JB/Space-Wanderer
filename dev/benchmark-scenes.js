@@ -90,9 +90,12 @@ async function flightCase(id) {
     const d = v3.norm(v3.add(v3.add(v3.mul(T0, n[0]), v3.mul(T1, n[1])), v3.mul(ax, n[2])));
     shot = { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space), cam: { p: v3.add(b.c, v3.mul(d, b.R * 2.2)), ...ortho(v3.mul(d, -1), ax) }, t: 12.5 };
   } else if (id === 'ringed') {
-    // Saturn from above its ring plane's side, a little lifted: the rings an ellipse across the view (ball and rings both on the card: one pass, gpu-rings.js)
+    // Saturn with its rings an ellipse across the view (ball and rings both on the card: one pass, gpu-rings.js), the eye on the sun's side of the
+    // ring plane: at the scene's start the sun stands 8.6 degrees south of it, so the camera is lowered (lift -1.0 puts it about 30 degrees south) to see the
+    // lit face, the planet's shadow across the rings behind it and the rings' shadow on the ball. (From the north, as this case once was, the eye saw
+    // the unlit face: dense rings dark, only the shadowed arc and the thin C ring and Cassini Division showing: a physically right picture that reads wrong.)
     const S = solScene(data);
-    shot = { ...S, cam: far(S.scene.byId, 'saturn', 4.2, 70, 0.1, 0.25), t: 12.5 };
+    shot = { ...S, cam: far(S.scene.byId, 'saturn', 3.6, 60, -0.1, -0.8), t: 12.5 };
   } else if (id === 'feed-close') shot = holeView(data, { id: FEED, L: 60, el: 20, t: 20.3 });
   else if (id === 'feed-medium') shot = holeView(data, { id: FEED, L: 24, el: 25, at: [252, 128], t: 8.1 }); // (the hole off to the side, the companion's stream in view)
   else if (id === 'sgra') shot = holeView(data, { id: SGRA, L: 60, el: 25, t: 9.5 });

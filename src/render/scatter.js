@@ -38,7 +38,8 @@ export const G = { RING_DUST: 0.7, NEBULA: 0.55, BELT_DUST: 0.65, DEBRIS: 0.6, G
  *     lit face's light: dense rings go dark (B, tau 4: next to nothing), thin ones glow faintly (C, the Cassini Division);
  *   - forward scatter, on either face, added as light (not blended over what's behind): GLOW_K k df (hgRel - 1), hgRel the Henyey-
  *     Greenstein phase of the angle the light is turned through (G.RING_DUST), thinned by exp(-tau / mu).
- * Where the planet's shadow lies on the sheet it has the old 0.12 and nothing more (no sun to scatter).
+ * Where the planet's shadow lies on the sheet it has the old 0.12 and nothing more (no sun to scatter), on the unlit face less (ringShadeLit):
+ * nothing comes through there, so it is the floor alone. The shadow's edge is soft: the star's disc seen from there, and the pixel (ringlight.js).
  */
 export const RING = {
   TAU_MAX_K: 0.98, MU_MIN: 0.04,
@@ -48,6 +49,13 @@ export const RING = {
   DUST_BAND: 0.92, DUST_TAU: 0.05, DUST_GEN: 0.9,
   // the rings' shadow on the ball: the opacity along the sun's ray through the sheet, SHADOW_K of the light stopped where it is black
   SHADOW_K: 0.85,
+  // ...fading in over the ball's own soft terminator (the sun's height there, from TERM_LO to TERM_HI: its light, and so the shadow on it, thins out
+  // to the night side the same way, not in a cut at the line), found by SOFT_N taps over the pixel and the star's disc (ringlight.js); MUV the least
+  // cosine of the view to the ball that the taps' spread is stretched by (the limb)
+  SHADOW_TERM_LO: -0.08, SHADOW_TERM_HI: 0.2, SHADOW_MUV: 0.15,
+  // what the sheet shows in the planet's own shadow: the old 0.12 on the lit face (the planet's light and the sky's); on the unlit face only the
+  // dust's share of that (the ice has no sun to let through, so it is never lighter than where the sun does come through)
+  SHADOW_LIT: 0.12,
 };
 
 /** The optical depth a drawn opacity stands for. */
@@ -86,6 +94,8 @@ export function ringLight(k, df, base, mu, sameSide, cosT, out = {}) {
   out.glow = df * k * RING.GLOW_K * Math.max(0, hgRel(G.RING_DUST, cosT) - 1) * thru;
   return out;
 }
+/** What the sheet shows where the planet's shadow lies on it (df its dust fraction, sameSide the eye on the sun's side of the sheet): never lighter than the same place in the sun. */
+export const ringShadeLit = (df, sameSide) => (sameSide ? RING.SHADOW_LIT : (1 - df) * RING.TRANS_FLOOR + df * RING.DUST_DIM * RING.SHADOW_LIT);
 /** The share of the sun's light a ring stops at a point on the ball (how dark its shadow is there): k opacity, df dust, mu the sun's height over the sheet. */
 export function ringShadowK(k, df, mu) {
   const tau = ringTau(k) * (1 - df), m = Math.max(mu, RING.MU_MIN);

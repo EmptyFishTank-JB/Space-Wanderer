@@ -17,7 +17,8 @@ import { canDraw, planRun, worthSending, COST } from '../src/flight/gpu-worlds.j
 import { planGiant, COST_GIANT } from '../src/flight/gpu-giant.js';
 import { MAX_B, MAX_G, PROF_W, RING_VEC4, RING_FLOATS, HEAD, RING_K, canDrawRing, planRing, packProfile, packRing } from '../src/flight/gpu-rings.js';
 import { RING_FS, RING_VS } from '../src/flight/gpu-rings-glsl.js';
-import { bandDust, dustOfK, ringLight } from '../src/render/scatter.js'; // (forward scatter: the tint texel's fourth number is the band's dust fraction, the shader's light on the sheet is ringLight's)
+import { planetShadow } from '../src/render/ringlight.js'; // (the soft shadow on the sheet: the twin's shadow step is the shader's)
+import { bandDust, dustOfK, ringLight, ringShadeLit } from '../src/render/scatter.js'; // (forward scatter: the tint texel's fourth number is the band's dust fraction, the shader's light on the sheet is ringLight's)
 import { setGpuRingsForTest, SAMPLERS } from '../src/flight/gpu-rings-draw.js';
 import { setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
@@ -99,13 +100,13 @@ function twinPixel(U, P, x, y, col, alpha, dep) {
   const pp = tr / (F * Math.max(0.1, Math.abs(dA)));
   const clamp01 = (q) => Math.min(1, Math.max(0, q));
   const ra = profileTwin(P, G, rr, pp) * 0.9 * clamp01((trKm - 6) / 90) * ringletK(G, rr, pp);
-  const along = p[0] * lt[0] + p[1] * lt[1] + p[2] * lt[2];
-  const shadow = along < 0 && Math.hypot(p[0] - lt[0] * along, p[1] - lt[1] * along, p[2] - lt[2] * along) < 1;
+  const sc = planetShadow(p[0], p[1], p[2], lt, pp, tint[3]); // (the planet's shadow, its edge soft: the star's disc (the tint's fourth number) and a pixel)
   let rc = tint.slice(0, 3), df = 0; // (forward scatter: df, the band's dust fraction from its texel)
   if (bands) for (let i = 0; i < ed[2]; i++) if (rr >= P[i * 4] && rr < P[i * 4 + 1]) { rc = [...P.slice((MAX_B + i) * 4, (MAX_B + i) * 4 + 3)]; df = P[(MAX_B + i) * 4 + 3]; break; }
   // (forward scatter: the light on the sheet from the block's numbers, the signed sun height kd[2] and the eye's height ax[3]: scatter.js ringLight, and the glow added over the blend)
-  let lit = shadow ? 0.12 : lt[3], gl = 0;
-  if (!shadow && ra > 0) { const kE = ra / 0.9, o = ringLight(kE, bands ? df : dustOfK(kE), lt[3], Math.abs(kd[2]), ax[3] * kd[2] >= 0, (lt[0] + lt[1] * dx + lt[2] * dy) / Math.hypot(1, dx, dy)); lit = o.shade; gl = o.glow; }
+  let lit = lt[3], gl = 0;
+  // (the shadow blends toward the floor alone, ringShadeLit, and takes the glow out with it)
+  if (ra > 0) { const kE = ra / 0.9, d0 = bands ? df : dustOfK(kE), same = ax[3] * kd[2] >= 0, o = ringLight(kE, d0, lt[3], Math.abs(kd[2]), same, (lt[0] + lt[1] * dx + lt[2] * dy) / Math.hypot(1, dx, dy)); lit = o.shade + (ringShadeLit(d0, same) - o.shade) * sc; gl = o.glow * (1 - sc); }
   const out = col.map((c, i) => Math.min(255, Math.max(0, Math.floor(c + (rc[i] * lit - c) * ra + rc[i] * gl))));
   return [...out, 255, ra > 0.5 ? Math.max(dep, iz) : dep];
 }
@@ -144,10 +145,10 @@ test('the shader: one triangle, a color and a depth in and out, the block and th
   assert.deepEqual(Object.keys(SAMPLERS), ['uColor', 'uZ', 'uProf']);
   assert.equal(new Set(Object.values(SAMPLERS)).size, 3);
   // celestial.js's numbers, one by one: the noise bands, the grain, the ringlets, the fade, the shadow's lighting (render.js sphereFill)
-  for (const text of ['rgNoise(x * 14.0, 3)', '0.25 + band * 0.75', 'inner + 0.12 ? 0.5 : 1.0', '(inner + outer) * 0.55) < 0.05 ? 0.2 : 1.0', 'rgNoise(x * 600.0, 11)', '1.0 - pp * 1200.0', 'grain * 0.5 * (', '1.0 - sharp * 0.85 * g', '(pp * n * 2.0) / span', '* 0.9 * clamp01((trKm - 6.0) / 90.0)', 'max(0.1, abs(dA))', 'shadow ? 0.12 : lt.w', '374761393u', '668265263u', '2147483647u', '1274126177u']) assert.ok(RING_FS.includes(text), text);
+  for (const text of ['rgNoise(x * 14.0, 3)', '0.25 + band * 0.75', 'inner + 0.12 ? 0.5 : 1.0', '(inner + outer) * 0.55) < 0.05 ? 0.2 : 1.0', 'rgNoise(x * 600.0, 11)', '1.0 - pp * 1200.0', 'grain * 0.5 * (', '1.0 - sharp * 0.85 * g', '(pp * n * 2.0) / span', '* 0.9 * clamp01((trKm - 6.0) / 90.0)', 'max(0.1, abs(dA))', 'planetShadow(p, lt.xyz, pp, uR[H_TINT].w)', /* (the soft shadow, ringlight.js: was shadow ? 0.12 : lt.w) */ '374761393u', '668265263u', '2147483647u', '1274126177u']) assert.ok(RING_FS.includes(text), text);
   const CEL = readFileSync(new URL('../src/render/celestial.js', import.meta.url), 'utf8'), REN = readFileSync(new URL('../src/flight/render.js', import.meta.url), 'utf8');
   for (const text of ['noise3(x * 14, 0, 0, 3)', 'clamp01(0.25 + band * 0.75)', 'G.inner + 0.12 ? 0.5 : 1', '(G.inner + G.outer) * 0.55) < 0.05 ? 0.2 : 1', 'noise3(x * 600, 0, 0, 11)', 'clamp01(1 - perPx * 1200)', 'grain * 0.5 * (noise3', '1 - sharp * 0.85 * (1 - lane) ** 4', '(perPx * n * 2) / span']) assert.ok(CEL.includes(text), `celestial.js: ${text}`);
-  for (const text of ['* 0.9 * clamp01((tr - 6) / 90)', 'Math.max(0.1, Math.abs(dA))', 'shadow ? 0.12 : 0.5 + 0.5 * Math.abs(', 'if (ra > 0.5) dep[k] = Math.max(dep[k], 1 / (tr * 1000))']) assert.ok(REN.includes(text), `render.js: ${text}`);
+  for (const text of ['* 0.9 * clamp01((tr - 6) / 90)', 'Math.max(0.1, Math.abs(dA))', 'planetShadow(px / rad, py / rad, pz / rad, Ld, pp, sunTan)', /* (the soft shadow, ringlight.js: was shadow ? 0.12 : 0.5 + 0.5 * Math.abs() */ 'if (ra > 0.5) dep[k] = Math.max(dep[k], 1 / (tr * 1000))']) assert.ok(REN.includes(text), `render.js: ${text}`);
   // the hash the shader and the card's noise share is gfx.js's
   assert.equal(hash(5, 0, 3) === hash(5, 0, 3), true);
   assert.ok(!/\b(320|180)\b/.test(SRC.replace(/\/\/.*$/gm, '')) && !/\b(320|180)\b/.test(readFileSync(new URL('../src/flight/gpu-rings.js', import.meta.url), 'utf8').replace(/\/\/.*$/gm, '')), 'no picture size in the ring pass');
