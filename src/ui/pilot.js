@@ -36,7 +36,7 @@ import { TERRITORY_ROW, territoryLabel, territoryOf, nextTerritory } from '../fl
 import { FILL_ROW, JOIN_ROW, SMOOTH_ROW, nextSmoothing, smoothingLabel, stepFill, stepJoin, fillAt, joinAt, fillFrac, joinFrac, fillText, joinText, applyTolerances, toleranceRows } from '../flight/tolerances.js';
 import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, isValueRow, backfillVisited, VIEW_RADIUS_ROWS } from '../flight/mapmode.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
-import { SIZE_ROW, POP_ROW, sizeOf, stepSize, sizeAt, sizeFrac, sizeText, popScaleOf, stepPopScale, popScaleAt, popScaleFrac, popScaleText, MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
+import { SIZE_ROW, POP_ROW, sizeOf as sysSizeOf, stepSize, sizeAt, sizeFrac, sizeText, popScaleOf, stepPopScale, popScaleAt, popScaleFrac, popScaleText, MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
@@ -4223,7 +4223,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       panel.gal.realistic = galMapView() === 'realistic';
       panel.gal.names = namesOn(); panel.gal.bubbles = bubblesOn(); panel.gal.territory = profile.galTerritory; applyTolerances(profile);
       if (panel.gal.bubbles) for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s);
-      panel.gal.sysSize = sizeOf(profile.galSysSize); panel.gal.popScale = popScaleOf(profile.galPopScale);
+      panel.gal.sysSize = sysSizeOf(profile.galSysSize); panel.gal.popScale = popScaleOf(profile.galPopScale);
       for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s); // (the population scales a system's size)
       panel.gal.stemR = stemRadius(); panel.gal.markR = markRadius(); panel.gal.marker = marker();
       panel.gal.t = session.t;
