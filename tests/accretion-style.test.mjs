@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import { data } from './helpers.mjs';
 import { makeView, traceRay, holeGas, halfHeight, gasParams, photonRing, DISK_STYLE, STYLES, B_CRIT } from '../src/flight/accretion.js';
 import { MENU_SCENES, stageOf } from '../src/flight/menustages.js';
+import { stageSgrA } from '../src/flight/menustages2.js'; // (scene 6 is the pulsar now: the old painted stage is called by name)
 
 const viewAt = (el, style, activity = 0.95, t = 5) => {
   const e = (el * Math.PI) / 180, c = [Math.cos(e), 0, Math.sin(e)];
@@ -61,7 +62,7 @@ test('both styles still show the disk edge-on: the band, and the far side arched
 test('menu scene 17: scene 16\'s shot in the sharp style; 6 and 16 keep theirs', () => {
   const ids = MENU_SCENES.map((s) => s.id);
   assert.equal(ids.indexOf('sgratruegap'), 16); // (was sgratruesharp)
-  const [a, b, c] = [5, 15, 16].map((i) => stageOf(i, data.space));
+  const [a, b, c] = [null, 15, 16].map((i) => (i === null ? stageSgrA(data.space) : stageOf(i, data.space))); // (was 5: scene 6's old painted look)
   assert.ok(a.scene.star.disk && !a.scene.star.diskStyle, 'scene 6: painted');
   assert.ok(!b.scene.star.disk && !b.scene.star.diskStyle && holeGas(b.scene.star, b.scene).style === 'soft', 'scene 16: soft');
   assert.ok(!c.scene.star.disk && holeGas(c.scene.star, c.scene).style === 'observed', 'scene 17: observed'); // (was sharp, then gap)

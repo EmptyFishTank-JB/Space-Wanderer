@@ -1,4 +1,4 @@
-// The main menu's sixteen backdrops (the first five here; the other ten in menustages2.js) (src/flight/menuscene.js draws whichever is picked; the first, Sagan Spire in front of
+// The main menu's twenty-one backdrops (the first five here; the next twelve in menustages2.js, the pulsar (6) and the last three in menustages3.js) (src/flight/menuscene.js draws whichever is picked; the first, Sagan Spire in front of
 // Mavis 1102, is staged there). Each is a shot staged in the game's own worlds and drawn by its own renderer at 320×180
 // under the film look, the camera drifting slowly on a loop:
 //   1  spire:     Sagan Spire 60 km in front of Mavis 1102 (menuscene.js, as it has always been)
@@ -18,18 +18,19 @@ import { mavisAt } from '../space/authored.js';
 import { FOCAL } from '../render/celestial.js';
 import { rotate } from './world3d.js';
 import { NEW_STAGES } from './menustages2.js';
+import { NEW_STAGES3 } from './menustages3.js';
 
 export const ortho = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; };
 
 // ───────── which scene ─────────
-/** The scenes, in the order the address numbers them (?menuscene=1..18). */
+/** The scenes, in the order the address numbers them (?menuscene=1..21). */
 export const MENU_SCENES = [
   { id: 'spire', name: 'Sagan Spire in front of Mavis 1102' , label: "SAGAN SPIRE, MAVIS 1102" },
   { id: 'earth', name: 'Tsiolkovsky Station and Earth' , label: "TSIOLKOVSKY AND EARTH" },
   { id: 'pluto', name: 'An outpost at Pluto, with Charon' , label: "PLUTO OUTPOST AND CHARON" },
   { id: 'earthrise', name: 'Earthrise from the Moon' , label: "EARTHRISE FROM THE MOON" },
   { id: 'aerostat', name: 'In the air at Sagan Spire, Mavis 1102' , label: "AIR AT SAGAN SPIRE" },
-  { id: 'sgra', name: 'Sagittarius A*, the galaxy\'s black hole' , label: "SAGITTARIUS A BLACK HOLE", noRandom: true }, // (an old look: kept for the selector, never picked at random; 17 is Sgr A* as the flight draws it)
+  { id: 'pulsar', name: 'A pulsar and its lighthouse beams' , label: "PULSAR LIGHTHOUSE" }, // (was the old painted Sagittarius A*; its stage, stageSgrA, stays for the black hole scenes built on it)
   { id: 'blackhole', name: 'A station at a black hole' , label: "BLACK HOLE STATION" },
   { id: 'saturn', name: 'Above Saturn\'s rings' , label: "SATURN'S RINGS" },
   { id: 'mavisdeep', name: 'The deep of Mavis 1102' , label: "DEEP OF MAVIS 1102" },
@@ -42,6 +43,9 @@ export const MENU_SCENES = [
   { id: 'sgratrue', name: 'A black hole with a thin bright disk' , label: "BLACK HOLE, BRIGHT DISK" }, // (was 'Sgr A* with the true disk': not what Sgr A* looks like, so a black hole of its own now)
   { id: 'sgratruegap', name: 'Sagittarius A* (as observed)' , label: "SAGITTARIUS A AS OBSERVED" }, // (was 'true disk, v3', the gap style with a ship: now the EHT's ring, no ship)
   { id: 'feeding', name: 'A feeding black hole' , label: "FEEDING BLACK HOLE" },
+  { id: 'storm', name: 'A storm over a ridge on Mavis 1102' , label: "STORM ON MAVIS 1102" },
+  { id: 'nebula', name: 'An outpost inside a nebula' , label: "OUTPOST IN A NEBULA" },
+  { id: 'combat', name: 'A dogfight seen from beside a wreck' , label: "COMBAT ZONE" },
 ];
 /** The address's parameter that names a scene, and the key the last one shown is kept under (localStorage). */
 export const SCENE_PARAM = 'menuscene';
@@ -240,7 +244,7 @@ export function stageOf(i, space) {
   if (i === 2) return stagePluto(space);
   if (i === 3) return stageEarthrise(space);
   if (i === 4) return stageAerostat(space);
-  const f = NEW_STAGES[MENU_SCENES[i] && MENU_SCENES[i].id];
+  const f = NEW_STAGES3[MENU_SCENES[i] && MENU_SCENES[i].id] || NEW_STAGES[MENU_SCENES[i] && MENU_SCENES[i].id];
   return f ? f(space) : null;
 }
 export { advance };

@@ -10,7 +10,7 @@ import {
 } from '../src/flight/accretion.js';
 import { MENU_SCENES, stageOf } from '../src/flight/menustages.js';
 import { planetAt } from '../src/flight/menurender.js';
-import { FEEDING_SHOT } from '../src/flight/menustages2.js';
+import { FEEDING_SHOT, stageSgrA } from '../src/flight/menustages2.js';
 
 const BH = (extra = {}) => ({ b: { cls: 'BH' }, ...extra });
 const viewAt = (el, style, activity = 0.9, t = 5, n = [0, 0, 1]) => {
@@ -107,7 +107,7 @@ test('menu scenes 17 (Sgr A* as observed) and 18 (the feeding hole): the scenes,
   const ids = MENU_SCENES.map((s) => s.id);
   assert.equal(ids[16], 'sgratruegap'); assert.equal(MENU_SCENES[16].name, 'Sagittarius A* (as observed)');
   assert.equal(ids[17], 'feeding'); assert.equal(MENU_SCENES[17].name, 'A feeding black hole');
-  const o = stageOf(16, data.space), f = stageOf(17, data.space), old = stageOf(15, data.space), v1 = stageOf(5, data.space);
+  const o = stageOf(16, data.space), f = stageOf(17, data.space), old = stageOf(15, data.space), v1 = stageSgrA(data.space); // (was stageOf(5): scene 6 is the pulsar now, the old painted stage is called by name)
   assert.deepEqual(o.models(0, o.camAt(0)), [], 'no ship');
   assert.equal(holeGas(o.scene.star, o.scene).style, 'observed'); assert.equal(holeGas(o.scene.star, o.scene).jets, false);
   assert.equal(holeGas(f.scene.star, f.scene).style, 'feeding'); assert.equal(holeGas(f.scene.star, f.scene).jets, true);

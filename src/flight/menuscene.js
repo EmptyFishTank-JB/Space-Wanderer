@@ -176,9 +176,11 @@ export class MenuBackdrop {
     const cam = this.camAt(t), x = this.cache.getContext('2d'), S = this.stage, air = S.id === 'aerostat';
     if (S.update) S.update(t, cam); // (the haze pass left off in the air: a few ms of a heavy frame)
     // (a giant's weather going on a little faster than the clock, so its bands creep; in its air, at the clock's own pace)
-    this.R.render(x, { scene: S.scene, sky: this.sky, cam, t, wt: (S.mt0 || 0) + t * (S.wtRate ?? (air ? 1 : 40)), craft: null, models: S.models ? S.models(t, cam) : [], lamps: [], spots: [], rocks: S.rocks ? S.rocks(t, cam) : [], beams: S.beams ? S.beams(t, cam) : [], cockpit: null, orbits: false, figures: false,
+    this.R.render(x, { scene: S.scene, sky: this.sky, cam, t, wt: (S.mt0 || 0) + t * (S.wtRate ?? (air ? 1 : 40)), craft: null, models: S.models ? S.models(t, cam) : [], lamps: S.lamps ? S.lamps(t, cam) : [], spots: S.spots ? S.spots(t, cam) : [], rocks: S.rocks ? S.rocks(t, cam) : [], beams: S.beams ? S.beams(t, cam) : [], cockpit: null, orbits: false, figures: false,
+      // (a fight's rounds, their strikes and a ship blowing up: the flight's own, render.js beams and compose)
+      rounds: S.rounds ? S.rounds(t, cam) : [], impacts: S.impacts ? S.impacts(t, cam) : [], booms: S.booms ? S.booms(t, cam) : [],
       frameXf: S.frameXf, frameToWorld: (d) => d,
-      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu } }, 1);
+      post: { fog: false, shafts: false, shadows: false, detail: true, dof: 0, gpu: !!gpu, ...(S.post || {}) } }, 1);
     // which lamps show: facing the camera, and nothing nearer over them in the picture's depth (a hair's room: the
     // lamp's own plate, or the hull it stands on, is at its depth)
     const R = this.R.R, dx = (w - 320) / 2;
@@ -257,6 +259,7 @@ function spaced(ctx, str, x, y, c, sp, a = 1) {
  */
 export function drawMenu(ctx, o) {
   const L = LAYOUT, x = L.x, t = o.t ?? 9, a = clamp01((t - 0.4) / 1.2);
+  const ty = o.page === 'scenes' ? L.scenes.titleY : L.titleY; // (the scene list is long: its name sits higher, to leave it room)
   // a shade down the left behind the words, so they read over whatever's there
   if (typeof ctx.createLinearGradient === 'function') {
     const g = ctx.createLinearGradient(0, 0, 170, 0);
@@ -264,11 +267,11 @@ export function drawMenu(ctx, o) {
     ctx.fillStyle = g; ctx.fillRect(0, 0, 170, PH);
   }
   // the name, as the README gives it: the studio's, EMPTYFISHTANK, small and set apart over DEEP-SPACE WANDERER, an orange rule under it
-  spaced(ctx, STUDIO, x, L.titleY, DIM, 2, a);
-  bigText(ctx, 'DEEP-SPACE', x, L.titleY + 9, WHITE, 2, a);
-  bigText(ctx, 'WANDERER', x, L.titleY + 22, WHITE, 2, a);
-  rect(ctx, DASH, x, L.titleY + 36, 72, 1, 0.85 * a);
-  rect(ctx, DASH, x + 74, L.titleY + 36, 6, 1, 0.4 * a);
+  spaced(ctx, STUDIO, x, ty, DIM, 2, a);
+  bigText(ctx, 'DEEP-SPACE', x, ty + 9, WHITE, 2, a);
+  bigText(ctx, 'WANDERER', x, ty + 22, WHITE, 2, a);
+  rect(ctx, DASH, x, ty + 36, 72, 1, 0.85 * a);
+  rect(ctx, DASH, x + 74, ty + 36, 6, 1, 0.4 * a);
   // the page's heading, and the question on the confirmation
   if (PAGE_TITLES[o.page]) heading(ctx, PAGE_TITLES[o.page], x, pageLayout({ page: o.page }).y0 - 12, DIM, a);
   if (o.page === 'confirm') {
