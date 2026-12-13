@@ -213,16 +213,20 @@ round a two-minute loop:
     at the hole to orange farther out, one side much brighter (Doppler beaming), the far side arching over and under the
     shadow, a thin photon ring; every few seconds a bright blue-white plasma flare (a plume or an arch) erupts off the
     surface, rises, turns with the disk and fades over 4.6 s; two narrow jets along the spin axis, bent over the shadow's
-    rim by the lens, bright at the base with faint knots running out; and the **companion star being eaten**, up and to the
-    left of the hole: an orange giant swollen to fill its Roche lobe, a limb-darkened disc with a mottled surface pulled into
-    a teardrop toward the hole, a thin bright stream of gas leaving its inner tip (L1) and curving along a ballistic arc
-    into the disk's outer edge, heating from orange to white as it falls, clumps running in along it, and a white-hot
-    splash where it strikes the edge. All of it is traced through the same bent light as the gas (the lens arches the
-    stream over the shadow, with a faint second image of its hot spot near the shadow's rim), and it rocks 10 degrees
-    each way about its place every three minutes, about the pace its orbit would have (see *Black holes*). The old scene's small
-    planet is gone: nothing survives so near a star being eaten, and it would only compete with the star for the same
-    corner of the picture. About 23 ms a render (20 ms before the star). Ideas from reference images of such holes
-    (a star pulled into a teardrop, a stream spiralling into the disk); no frame is copied.
+    rim by the lens, bright at the base with faint knots running out; a small dark **planet**, lit along its rim by the disk,
+    drifting slowly across the near glow on the left (an artist's liberty: none would survive so close); and the
+    **companion star being eaten**, in the background, *behind* the hole in the top right of the picture, so the hole and
+    the disk sit in front of it: an orange giant swollen to fill its Roche lobe, a limb-darkened disc with a mottled
+    surface pulled into a teardrop toward the hole, a thin bright stream of gas leaving its inner tip (L1) and curving
+    along a ballistic arc toward us into the disk's outer edge, heating from orange to white as it falls, clumps running in
+    along it, and a white-hot splash where it strikes the edge. The disk's far side lies over the star's lower part and
+    the lens arches and brightens the stream round the shadow (the star's own second image shows faintly below the
+    disk). The flight's star is 42 rs out, too far for this framing, so the scene sets its own separation (32 rs, the
+    star's radius 4.2: the Roche lobe, L1 and the stream scale with it, L1 just outside the gas) and the star rocks 0.08
+    rad each way about its place every three minutes (see *Black holes*). The shot is the earlier scene's own (the same
+    framing, tilt, roll, hole and planet); the left third stays calm for the menu. About 29 ms a render. Ideas from
+    reference images of such holes (a star pulled into a teardrop, a stream spiralling into the disk); no frame is
+    copied.
     Pictures: `docs/blackholes/companion-scene-1` to `-3`.
 
 **The MENU SCENES list** (DEVELOPER, last item before BACK) shows all eighteen numbered with their names, the one showing
@@ -2532,6 +2536,7 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   is hundreds of AU out (some 10^12 rs), so its stream would be invisibly thin and far; the star is drawn instead at 42 rs
   (`COMP_A`) in that direction with a radius from its class's size (`5 + 2.6 log10(R/Rsun)` rs, 2.6 to 8.5: an M dwarf 3.6, a K star
   4.8, a white dwarf 2.6), and the sky's far point for it is left out for that hole (`render.js`) so it is not drawn twice.
+  A menu stage may set its own separation and size (`star.menuCompanion.a`, `Rs`: scene 18's `FEEDING_SHOT.comp`, 32 and 4.2); the flight's stay `COMP_A` and its class's.
   The tidal teardrop is drawn in flight too: the normal star renderer draws a companion only as a point, so nothing
   conflicts. **On the card** (`gpu-hole-glsl.js`): the same march line for line, the companion's `COMP_VEC4` (29) vec4s the end of the
   block (`AT.comp`: the star's place and look, the stream's edge, clump phase and hot spot, then its 24 samples), the pass's box
@@ -2554,7 +2559,7 @@ bright band with the lensed far side arched over and under the shadow (the "Inte
   `?hole=real:sagittarius-a`; `L` the lens's size, `el` the eye's height over the disk, `t`, `jets=0`, `style=`), timing
   its frames into `window.__bh`. Pictures from it and from the menu scenes, at 320 by 180 and scaled up 3 times, are in
   `docs/blackholes/`: `sgra-observed-1-ring` and `-2-hotspot`, `feeding-1` to `-3` (flares; the earlier scene 18, with its
-  planet), `companion-scene-1` to `-3` (scene 18 with its companion star), `companion-flight` (a fed hole in flight with its
+  planet), `companion-scene-1` to `-3` (scene 18 with its planet and its companion star), `companion-flight` (a fed hole in flight with its
   K-class companion, `?hole=mw1:1306.-3.1.193&L=28&el=20&at=200,70`), `flight-feeding-hole`, `flight-sgra-observed`. The same holes on the card, against the processor, are `dev/gpu-parity.html`'s black hole cases.
 
 ### The free camera

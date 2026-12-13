@@ -13,7 +13,7 @@ import { aimed, placed, rayAt, driftOf, solScene, ortho } from './menustages.js'
 import { hasFauna, faunaNear, faunaPop, faunaRng, altForBar } from './fauna.js';
 import { weatherOf } from './atmosphere.js';
 import { mavisAt } from '../space/authored.js';
-import { QUIET, planeBasis, COMP_A } from './accretion.js';
+import { QUIET, COMP_A } from './accretion.js';
 
 const D2R = Math.PI / 180;
 const cls = (id) => CLASSES.find((c) => c.id === id);
@@ -104,34 +104,27 @@ export function stageSgrATrueGap(space, S = SGRA_OBSERVED_SHOT) {
  * rs across, turbulent and streaky along the orbit, white-hot at the hole and orange farther out, one side much brighter
  * (Doppler beaming); the far side arching over and under the shadow, a thin photon ring; every few seconds a plasma flare,
  * a blue-white plume or arch, erupts off the surface, rises, turns with the disk and fades; two narrow jets along the spin
- * axis, bent over the shadow's rim by the same lens (JETS in accretion.js, st.jets = false for none). And the companion
- * itself, an orange giant swollen to fill its Roche lobe, up and to the left of the hole: a limb-darkened disc pulled into a
+ * axis, bent over the shadow's rim by the same lens (JETS in accretion.js, st.jets = false for none); and a small dark
+ * planet, lit along its rim by the disk, drifting slowly across the near glow (menurender.js planetAt). And the companion
+ * itself, an orange giant swollen to fill its Roche lobe, behind the hole and above it: a limb-darkened disc pulled into a
  * teardrop toward the hole, a thin bright stream of gas leaving its inner tip (L1), curving along a ballistic arc and heating
  * from orange to white as it falls, with clumps running in along it, to strike the disk's outer edge in a hot spot. All of it
  * is traced through the hole's bent light with the gas (accretion.js companionView, traceRay), so the lens arches the stream
- * over the shadow as it does the disk. The star rocks 10 degrees each way about its place every three minutes (its pair's orbit would take
- * a little over ten, round and round: the rocking has it keep the picture, at the same pace of a few hundredths of a radian a second). The small planet of the earlier scene is gone: nothing survives so close
- * to a star being eaten, and the picture is the star's now (menurender.js planetAt and star.menuPlanet remain for a stage
- * that wants one). Liberties: the star's size and nearness (it is 42 rs from the hole here, with a lobe 7 rs across: a real
- * pair this close would orbit in minutes), the tilt (28 degrees, more open than the old scene's, so the star and the stream
- * show above the disk) and the size of the lens, as in the other scenes.
+ * over the shadow as it does the disk. The star rocks a little each way about its place every three minutes (the pair's own
+ * orbit would take it round and round: the rocking has it keep the picture). Liberties: the planet (no planet survives so
+ * close to a feeding hole: this is an artist's one), the star's nearness and size (the shot's own comp.a and comp.Rs: the
+ * flight's COMP_A is too far out for a hole of this size on the picture; the lobe, L1 and the stream scale with the
+ * separation, the star's radius about 0.16 of it, as a Roche lobe's) and the size of the lens, as in the other scenes.
  */
-export const FEEDING_SHOT = { L: 21, at: [250, 110], tilt: 30, roll: -10, activity: 0.92, planet: null, comp: { Rs: 6.2, color: [1, 0.72, 0.4], want: [-0.75, 0.6], amp: 1.15, swing: [0.18, 180] } };
+export const FEEDING_SHOT = { L: 34, at: [212, 88], tilt: 14, roll: -13, activity: 0.92, planet: { x: 148, y: 112, ax: 14, ay: 5, period: 90, r: 7 }, comp: { a: 32, Rs: 4.2, color: [1, 0.72, 0.4], ang: 5.72, amp: 1.15, swing: [0.08, 180] } };
 export function stageFeeding(space, S = FEEDING_SHOT) {
   const st = stageSgrA(space, { ...SGRA_SHOT, L: S.L, at: S.at, tilt: S.tilt, roll: S.roll });
   const star = st.scene.star, n = star.disk.n;
   delete star.disk;
-  star.activity = S.activity; star.diskN = n; star.diskSpin = 1; star.diskStyle = 'feeding';
-  if (S.planet) star.menuPlanet = S.planet;
+  star.activity = S.activity; star.diskN = n; star.diskSpin = 1; star.diskStyle = 'feeding'; star.menuPlanet = S.planet;
   if (S.comp) {
-    // the star's angle in the disk's plane: the one that puts it where the shot wants it on the picture (want: right, up; unit)
-    const [p1, p2] = planeBasis(n), B = st.base, w = S.comp.want;
-    let best = 0, bd = 1e9;
-    for (let k = 0; k < 720; k++) {
-      const an = (k * Math.PI) / 360, u = v3.add(v3.mul(p1, Math.cos(an)), v3.mul(p2, Math.sin(an))), d = Math.hypot(v3.dot(u, B.r) - w[0], v3.dot(u, B.u) - w[1]);
-      if (d < bd) { bd = d; best = an; }
-    }
-    star.menuCompanion = { cls: 'K', a: COMP_A, Rs: S.comp.Rs, color: S.comp.color, amp: S.comp.amp, ang: best, swing: S.comp.swing };
+    // (ang: the star's angle in the disk's plane, rad, from the plane's own first axis: 5.72 puts it on the far side of the hole, up and to the right on this shot's picture)
+    star.menuCompanion = { cls: 'K', a: S.comp.a || COMP_A, Rs: S.comp.Rs, color: S.comp.color, amp: S.comp.amp, ang: S.comp.ang, swing: S.comp.swing };
   }
   return { ...st, id: 'feeding', models: () => [] };
 }

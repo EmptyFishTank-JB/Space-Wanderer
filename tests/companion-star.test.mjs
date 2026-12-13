@@ -12,6 +12,7 @@ import { getSystem } from '../src/space/system.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { MENU_SCENES, stageOf } from '../src/flight/menustages.js';
 import { FEEDING_SHOT } from '../src/flight/menustages2.js';
+import { planetAt } from '../src/flight/menurender.js'; // (the planet is back in scene 18)
 import {
   holeGas, makeView, traceRay, gasParams, planeBasis, companionSpec, companionView, streamShape, streamEdge, starRadius, reachOf, jetImages, bendTable,
   COMP_NS, COMP_VEC4, COMP_A, COMP_TIP, COMP_TILT, STREAM_EDGE, B_CRIT, SWIRL,
@@ -189,10 +190,12 @@ test('the card is handed the stream: the block\'s companion part is the view\'s 
   assert.equal(Bn[15 * 4 + 2], pn.reach); assert.equal(pn.greach, pn.reach);
 });
 
-test('menu scene 18: the star is on the picture, in its class\'s colour, all round its loop; the stream leaves it; no planet; scene 16 does not call its hole Sagittarius A*', () => {
+test('menu scene 18: the star is on the picture, in its class\'s colour, all round its loop; the stream leaves it; the planet is back too; scene 16 does not call its hole Sagittarius A*', () => {
   const st = stageOf(17, data.space), star = st.scene.star, G = holeGas(star, st.scene);
   assert.ok(G.comp && G.comp.cls === 'K' && G.comp.color[0] === 1 && G.comp.color[2] < G.comp.color[1] && G.comp.color[1] < 1, 'an orange giant');
-  assert.equal(FEEDING_SHOT.planet, null); assert.ok(!star.menuPlanet, 'the planet is gone');
+  // (the planet is back, and the shot is the original (de1a8f6) plus the companion: the old framing, tilt, roll, hole size and place)
+  assert.deepEqual({ ...FEEDING_SHOT, comp: null }, { L: 34, at: [212, 88], tilt: 14, roll: -13, activity: 0.92, planet: { x: 148, y: 112, ax: 14, ay: 5, period: 90, r: 7 }, comp: null });
+  assert.deepEqual(star.menuPlanet, FEEDING_SHOT.planet);
   const L = FEEDING_SHOT.L, [cx, cy] = FEEDING_SHOT.at, rsPx = (L * 0.42) / B_CRIT;
   let minX = 1e9, maxX = -1e9, minY = 1e9, maxY = -1e9;
   for (let t = 0; t < 720; t += 5) {
@@ -202,7 +205,17 @@ test('menu scene 18: the star is on the picture, in its class\'s colour, all rou
     minX = Math.min(minX, x - r); maxX = Math.max(maxX, x + r); minY = Math.min(minY, y - r); maxY = Math.max(maxY, y + r);
     const want = G.comp.ang + G.comp.swing[0] * Math.sin((2 * Math.PI * t) / G.comp.swing[1]); assert.ok(Math.abs(Math.atan2(Math.sin(th - want), Math.cos(th - want))) < 1e-9);
   }
-  assert.ok(minX > 92 && maxX < 320 && minY > 0 && maxY < 180, `the star's whole loop in the picture, clear of the menu's words (x from ${minX.toFixed(0)}): ${[minX, maxX, minY, maxY].map((v) => v.toFixed(0))}`);
+  assert.ok(minX > 107 && maxX < 320 && minY > 0 && maxY < 180, `the star's whole loop in the picture, clear of the menu's words (the left third, x from ${minX.toFixed(0)}): ${[minX, maxX, minY, maxY].map((v) => v.toFixed(0))}`); // (107: the left third stays calm)
+  // the star is behind the hole (the far side of the disk's plane from the eye), at the shot's own separation, with L1 outside the gas
+  { const cam = st.camAt(0), c = v3.norm(v3.sub(cam.p, star.c)), ex = v3.norm(v3.sub(cam.r, v3.mul(c, v3.dot(cam.r, c)))), ey = v3.cross(c, ex), V0 = makeView(G, c, ex, ey, 0), C0 = V0.cp, th0 = Math.atan2(C0[2], C0[1]);
+    assert.equal(C0[3], FEEDING_SHOT.comp.a); assert.notEqual(C0[3], COMP_A); assert.ok(C0[7] > V0.P.rOut, 'its L1 tip is outside the disk');
+    assert.ok(Math.abs(C0[4] / C0[3] - FEEDING_SHOT.comp.Rs / FEEDING_SHOT.comp.a) < 1e-9 && FEEDING_SHOT.comp.Rs / FEEDING_SHOT.comp.a < 0.2, 'the lobe scales with the separation');
+    assert.ok(Math.cos(th0) * V0.c1 + Math.sin(th0) * V0.c2 < -0.5, 'behind the hole'); }
+  // the planet stays in the picture and clear of the star, all round the loop
+  for (let t = 0; t < 720; t += 5) {
+    const q = planetAt(FEEDING_SHOT.planet, t); assert.ok(q.x - q.r >= 0 && q.x + q.r <= 320 && q.y - q.r >= 0 && q.y + q.r <= 180, `planet at ${t}`);
+    assert.ok(q.x + q.r + 20 < minX, 'and the star is clear of it'); // (the star's loop is measured above)
+  }
   // the first frames: the star's pixels, over the first minute, are lit (its stream too), not black
   const out = [0, 0, 0, 1], cam = st.camAt(0), c = v3.norm(v3.sub(cam.p, star.c)), ex = v3.norm(v3.sub(cam.r, v3.mul(c, v3.dot(cam.r, c)))), ey = v3.cross(c, ex), V = makeView(G, c, ex, ey, 0), C = V.cp, th = Math.atan2(C[2], C[1]);
   const X = C[3] * (Math.cos(th) * V.x1 + Math.sin(th) * V.x2), Y = C[3] * (Math.cos(th) * V.y1 + Math.sin(th) * V.y2), b = Math.hypot(X, Y);
