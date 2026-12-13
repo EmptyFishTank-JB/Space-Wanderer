@@ -162,7 +162,7 @@ function spinOf(b, src, orbit, epochMt) {
 
 /** A world's rings by their bands (radii and km), gaps and visible sheet, as celestial.js ringGeom and ringProfile read them. */
 function ringFrom(R, rs) {
-  const bands = rs.bands.map((x) => ({ name: x.name, inner: x.innerKm / R, outer: x.outerKm / R, innerKm: x.innerKm, outerKm: x.outerKm, k: x.density, tau: x.tau, rock: x.dust ? 0 : x.density, tint: x.tint, ...(x.dust ? { dust: true } : {}) }));
+  const bands = rs.bands.map((x) => ({ name: x.name, inner: x.innerKm / R, outer: x.outerKm / R, innerKm: x.innerKm, outerKm: x.outerKm, k: x.density, tau: x.tau, rock: x.dust ? 0 : x.density, tint: x.tint, ...(x.dust ? { dust: true } : {}), ...(x.dustFrac != null ? { dustFrac: x.dustFrac } : {}) }));
   const gaps = (rs.gaps || []).map((g) => ({ name: g.name, inner: g.innerKm / R, outer: g.outerKm / R, innerKm: g.innerKm, outerKm: g.outerKm }));
   const sheet = rs.sheetKm || Math.max(...rs.bands.map((x) => x.outerKm));
   const innerKm = Math.min(...rs.bands.map((x) => x.innerKm));

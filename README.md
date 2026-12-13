@@ -250,7 +250,8 @@ round a two-minute loop:
     them. Each layer veils only what is farther than it (the depth buffer), so the outpost is clear of the layers
     in front of it and the ships behind a layer are dimmed by it. Small ships (the game's Wren, Linnet, Courser, Tern and
     Latchwing) drift across at a half to two and a half kilometers, each a hull and an engine glow with a wake (`menurender.js`
-    `nebulaHaze`). About 20 ms a render.
+    `nebulaHaze`). The haze forward-scatters: a star behind a layer, as the eye sees it, lights that layer's point more than
+    one beside or in front (`scatter.js`, *Forward scattering*). About 20 ms a render.
 21. **Combat zone**: Sol's belt, the Sun a point off the right of the picture, a ship hanging back two hundred meters from the
     dead hulk of a liner (a Heron, dark, turning once in two minutes), debris round it turning each its own slow way, and a
     kilometer beyond it a dogfight: a liner, two Kestrels and a Tern against two pirate Coursers, each flying a loop of its
@@ -984,7 +985,9 @@ comets, each its real size:
 - Saturn's rings are its real bands (the D, C, B and A rings, the Cassini Division, the F ring), with the Colombo,
   Maxwell, Huygens, Laplace, Encke and Keeler gaps; Jupiter, Uranus, Neptune, Haumea, Chariklo and Quaoar have theirs.
   Fly down into the B or A ring and you're among its rocks (the HUD names the band you're in); the gaps and the dusty
-  rings (D, G, E) have none. The same profile draws them in flight, on the system map and in the rocks.
+  rings (D, G, E) have none. The same profile draws them in flight, on the system map and in the rocks. Each band's `tau`
+  and `dust` (and the F ring's `dustFrac`) also say how it takes the light: the dense A and B rings go dark seen from
+  the unlit side while the dusty ones glow with the Sun behind them (*Forward scattering*).
 - The belts: the main belt's clusters are its asteroid families (Flora, Vesta, Nysa-Polana, Eunomia, Koronis, Eos,
   Themis), each at its own distance clear of the Kirkwood gaps; Jupiter's Trojans sit 60° ahead of it and behind, the
   Hildas at the corners of their triangle, placed from where Jupiter was at the start of the month (so they're the
@@ -1081,7 +1084,8 @@ Jupiter has a faint ring) takes its rings to the card in the same pass (*Rings o
 card has no ring pass (its shader won't build here) the ball is the card's and the rings the processor's, laid over it as
 before. What stays the processor's: the air you're down in. `node tools/gpu-parity.mjs giant` compares the card with
 the processor (the face at every pixel as the card draws it, and as the game flies it) for Jupiter over its Red Spot,
-Jupiter far, Saturn without rings, a generated giant and the terminator, at 1x and 2x: on SwiftShader the card is within 2
+Jupiter far, Saturn without rings, a generated giant, Jupiter with the star behind it (its thin haze lit from behind,
+*Forward scattering*, below) and the terminator, at 1x and 2x: on SwiftShader the card is within 2
 levels at 84-99% of the pixels against the every-pixel processor, within 8 at 97.4-99.98% and within 24 at 99.9%
 or more (pictures in `docs/gpu-giants/`). The benchmark's *gas giant close* case runs on the card too.
 
@@ -1094,24 +1098,70 @@ spans there, so the Encke Gap is a dark line from afar and a lane near; the grai
 generated ring's noise bands) times 0.9, faded in over the first 6 to 96 km of distance, times `ringletK` (Mavis 1102's
 2,023 ringlets), the band's tint at 0.5 + 0.5 |cos| of the light on the plane or 0.12 inside the world's shadow (a cylinder
 of its radius along the light), laid over what's there by the opacity, the ring's depth kept where the opacity is over a half
-so the near half lies in front of the ball and the far half behind it, and nearer worlds, as in the worlds' pass. What the
-processor draws, and so the card: there is no shadow of the rings on the ball, no brighter face toward the light and no
-forward scatter, only `|cos|` and the shadow. The profile goes up as a one-row float texture (a band a texel, its tint
-a texel `MAX_B` on, a gap after those with the opacity of the band it cuts; 32 bands and 16 gaps at most, a ring with more
-stays the processor's) and everything else in a small uniform block of the world's radii and the view's axes, so nothing
+so the near half lies in front of the ball and the far half behind it, and nearer worlds, as in the worlds' pass. The tint
+is lit as *Forward scattering* (below) says (the lit face, the unlit face, the dust's glow), and the card shades the ball
+under the rings' shadow from the depth the ball left. The profile goes up as a one-row float texture (a band a texel, its tint
+a texel `MAX_B` on and carrying the band's dust fraction in its fourth number, a gap after those with the opacity of the
+band it cuts; 32 bands and 16 gaps at most, a ring with more stays the processor's) and everything else in a small uniform block of the world's radii and the view's axes, so nothing
 depends on the picture's size (it is drawn at 1920 x 1080 as at 320 x 180). It isn't a trip of its own: the ball's pass
 (a giant's, or the worlds' run, where a ringed world ends the run) draws the rings over what it just left in its textures
 and the box is read back once, so a ringed world is **one read-back** for ball and rings (`stats.gpuReadbacks` counts the
 trips a frame takes); the processor's ring-only pass over a giant is skipped when the card draws the rings. Written to draw
 into any frame the passes share (it reads a color and a depth texture and writes the same two). Where the ring shader won't
 build (or the card is lost, or a trip fails) the processor draws ball and rings in the same frame, exactly as SOFTWARE does.
-`node tools/gpu-parity.mjs ring` draws twelve shots both ways (`--ring-scales 1,2,6`, 6 being 1080p; `--ring-shots DIR` for
-the pictures in `docs/gpu-rings/`): Saturn from the lit side, the unlit side, edge-on, with the star behind it and with the
-world's shadow across the rings, close to the plane; Jupiter's faint ring; Uranus; Haumea and its shadow; the Moon with a
+`node tools/gpu-parity.mjs ring` draws thirteen shots both ways (`--ring-scales 1,2,6`, 6 being 1080p; `--ring-shots DIR` for
+the pictures in `docs/gpu-rings/`): Saturn from the lit side, the unlit side, edge-on, with the star behind it (from the
+unlit side, as Cassini saw it: `saturnBehind`) and with the world's shadow across the rings, close to the plane; Jupiter's
+faint ring, and again backlit (`jupiterBehind`, a dusty ring seen toward the star); Uranus; Haumea and its shadow; the Moon with a
 ring put on in front of the star; a generated ring; on SwiftShader the card is within 24 levels at 99.9% or more of the
-ring's pixels against the processor, within 2 at 97 to 100%, and the rings' own pass alone (the card's ball with the
+ring's pixels against the processor, within 2 at 97.5 to 100%, and the rings' own pass alone (the card's ball with the
 processor's rings against the card's both) is within 2 levels at every pixel of every shot (to two decimals, 100.00%). The benchmark's *ringed
 world* case runs on the card too (no longer a processor-only baseline).
+
+**Forward scattering** (`src/render/scatter.js`, `ringlight.js`): fine dust throws most of the light it catches on nearly
+straight ahead, so a faint dusty ring seen with the star behind it glows while a dense icy one, which blocks the light
+rather than passing it on, goes dark: Saturn's rings as Cassini saw them looking back at the Sun. One file holds the
+numbers and the steps; the processor (`render.js`, `menurender.js`) and the card's shaders (`gpu-rings-glsl.js`,
+`gpu-giant-glsl.js`, which take their constants from it) read it, and `tests/forward-scatter.test.mjs` checks they agree.
+- *The phase function* is Henyey-Greenstein, `p(g, c) = (1 - g²) / (4π (1 + g² - 2gc)^1.5)` (c the cosine of the angle the
+  light is turned through; normalized over the sphere), taken relative to side-on light (`hgRel`: 1 at 90°, 18.9 times the
+  isotropic value straight on for the rings' g = 0.7), so a picture whose eye is not looking toward the light is exactly
+  what it was: `fwdBoost(g, k, c) = 1 + k max(0, hgRel - 1)`. g: ring dust 0.7, belt dust 0.65, a blast's smoke 0.6, a
+  giant's haze 0.6, the nebula's haze 0.55.
+- *Each ring band* has an opacity k (the profile as drawn: `ringProfile` times its fade and ringlets), standing for an
+  optical depth tau = -ln(1 - k) (k held under 0.98: B ends near 4), and a dust fraction df: `dustFrac` where `data/sol.json`
+  sets it (the F ring, 0.6), 0.92 for the bands marked `dust` (Jupiter's halo, Saturn's D, G and E rings), else read from the
+  band's real optical depth, 0.9 exp(-tau / 0.05), so the thinner it is the dustier (Jupiter's main ring 0.9, Neptune's thin
+  rings 0.85, Saturn's C ring and Cassini Division 0.1, the A and B rings and Uranus's narrow ones none). A generated ring (and Mavis
+  1102's, which has no bands) has 0.9 (1 - k)^1.5 from its opacity: its thin parts are the dusty ones. Only the ice's share,
+  tau (1 - df), blocks light.
+- *The lit face* (the eye on the sun's side of the sheet) is the old 0.5 + 0.5 |cos| of the sun's height over the sheet,
+  brightened near zero phase by the ice's opposition surge, 1 + 0.3 (1 - df) exp(-(α / 0.09)²), α the phase angle in
+  radians (gone by 15°, so Saturn from the usual menu angle is what it was, to within 1% of its ring light).
+- *The unlit face* (the sun on the other side) passes only what comes through: (1 - df) (0.03 + 2 tau exp(-tau / mu)) plus
+  0.3 df of the lit face's light, mu the sun's height over the sheet: B (tau 4) is next to black, the C ring and the Cassini
+  Division glow faintly, the A ring in between, thin ones brightest.
+- *Forward scatter*, on either face, is light added over the blend: 0.22 df k (hgRel(0.7, c) - 1) exp(-tau / mu) times the
+  tint, c the cosine between the sun's direction and the eye's ray. Looking toward the sun through the faint rings of Jupiter
+  or Saturn, the dust blazes (the halo and main ring, G, E, the F ring's veil); looking away it adds nothing.
+- *The planet's shadow on the rings* is as it was (0.12, no sun left to scatter). *The rings' shadow on the ball* is new:
+  for each sunlit point of the ball the sun's ray is followed to the ring plane, the opacity there read from the profile, and
+  `0.85 (1 - exp(-tau (1 - df) / mu))` of the light taken away: dark bands under B, a faint one under C, a lane under the
+  Cassini Division, none on the night side or where the ray misses the rings. On the processor it is in the ball's pixel
+  (`ringShadowOn`) and, for rings laid over a ball drawn already (the card's ball with the processor's rings), in the
+  rings-only pass from the depth the ball left; on the card the ring pass does it from the depth, so the worlds' and the
+  giants' passes are untouched.
+- *Elsewhere*: the nebula scene's haze (menu scene 20) is lit by each young star by `fwdBoost(0.55, 0.3, c)`, c from the star
+  through the layer's point to the eye (the haze glows round the stars behind it); the dust among a ring's or belt's rocks
+  (`render.js beltHaze`) is a sunward glow added over the picture, as thick as the rocks drawn (a hazardous site's 1,500 rocks
+  against a quiet ring's 100 to 400) and as deep as the ray runs to what is drawn (8 km at most); a ship's blast (`boom`)
+  lights its smoke from behind when the star is behind it; a gas giant's thin haze past the limb is brightened by the star
+  behind it (`fwdBoost(0.6, 0.06, c)`, giants only, the same in `gpu-giant-glsl.js`) and its rim color is added on the limb
+  itself (0.01 of the lobe). Planets' air, seas, clouds and storms are untouched.
+- `node tools/gpu-parity.mjs ring` and `giant` cover the card against the processor for all of it (the `saturnBehind`,
+  `jupiterBehind` and `giantBacklit` shots). `node tools/scatter-shots.mjs DIR [--off]` draws the belt site sunward and away
+  (`--off`: before), the pictures in `docs/forward-scatter/` (before and after: Saturn lit, unlit and backlit, Jupiter's dusty ring
+  backlit, the nebula scene, a belt site looking sunward; 1x is the raster, 3x the same picture at three times the size).
 
 You can fly down into its air, as into any gas giant's. Drop out of supercruise above it
 and fly down. Its clouds become layers you fly among:
@@ -2512,7 +2562,8 @@ signals to target and drop out at: Low, normal, High and Hazardous. Miners
 work the rocks there, their beams on them; pirates come to prey on them, more
 often and in bigger packs the richer the site; a System Authority ship keeps
 watch at all but the hazardous ones, where nobody's coming to help. The
-pirates carry bounties.
+pirates carry bounties. A site's dust glows toward the star: looking sunward through the rocks a haze brightens
+round it, the thicker the more rocks there are (a hazardous site's far more than a quiet ring's).
 
 To mine, fit a mining laser at outfitting (6,800 cr), switch to fire group B
 (`N`, X+RB) and hold the beam on a rock within 600 m. The prospector tells you

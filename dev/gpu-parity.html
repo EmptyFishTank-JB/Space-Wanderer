@@ -514,6 +514,7 @@ const GIANT_SHOTS = [
   { name: 'jupiterFar', why: 'Jupiter 6 radii off: a small disc', id: 'jupiter', cam: farIn(scene, 'jupiter', 6, 50) },
   { name: 'saturnNoRings', why: 'Saturn with its rings taken off (b.rings false): its ball and its hexagon alone', id: 'saturn', rings: { saturn: false }, cam: farIn(scene, 'saturn', 2.2, 60) },
   { name: 'generated', why: 'a generated system\'s gas giant (p9 of mw1:0.0.0.14, round a K star): its own look and weather', id: 'p9', scene: genScene.scene, sky: genScene.sky, cam: farIn(genScene.scene, 'p9', 2.2, 55) },
+  { name: 'giantBacklit', why: 'Jupiter with the star behind it: 172 degrees round from the sunward side, 2.2 radii out, the thin haze round its limb lit from behind (forward scatter, scatter.js: a slight brightening at the limb)', id: 'jupiter', cam: farIn(scene, 'jupiter', 2.2, 172) },
   { name: 'terminator', why: 'Jupiter 105 degrees round from the sunward side: the terminator across the disc, the night side lit by nothing', id: 'jupiter', cam: farIn(scene, 'jupiter', 2.2, 105) },
 ];
 /** The comparisons: the processor as ideal as it goes (a point at every pixel, the card's own reach), as flown (the 4-pixel grid), against the card. */
@@ -617,9 +618,10 @@ const RING_SHOTS = [
   { name: 'saturnLit', why: 'Saturn from the lit side: 3 radii out, 30 degrees round from the sunward side, 22 degrees over the ring plane on the light\'s side', id: 'saturn', cam: ringCam(scene, 'saturn', 3.0, 30, 22) },
   { name: 'saturnUnlit', why: 'Saturn from the unlit side: the same, 22 degrees under the plane (the light on the other side of it)', id: 'saturn', cam: ringCam(scene, 'saturn', 3.0, 30, -22) },
   { name: 'saturnEdge', why: 'Saturn edge-on: 0.4 degrees over the ring plane, the rings a line across the ball', id: 'saturn', cam: ringCam(scene, 'saturn', 3.5, 60, 0.4) },
-  { name: 'saturnBehind', why: 'Saturn with the star behind it: 170 degrees round, 12 degrees over the plane, the rings in the world\'s shadow and the light through them (the processor has no forward scatter: neither does the card)', id: 'saturn', cam: ringCam(scene, 'saturn', 3.2, 170, 12) },
+  { name: 'saturnBehind', why: 'Saturn with the star behind it, as Cassini saw it: 5 radii out, 164 degrees round, 14 degrees under the plane (the unlit side), the rings in the world\'s shadow and the light coming through them: the dense rings dark, the dusty ones forward-scattering', id: 'saturn', cam: ringCam(scene, 'saturn', 5.0, 164, -14) },
   { name: 'saturnShadow', why: 'the world\'s shadow across the rings: 100 degrees round, 38 degrees over the plane', id: 'saturn', cam: ringCam(scene, 'saturn', 2.6, 100, 38) },
   { name: 'saturnClose', why: 'Saturn close to the ring plane: 1.5 radii out, 6 degrees over it, the bands and the Cassini Division with a pixel finer than their grain', id: 'saturn', cam: ringCam(scene, 'saturn', 1.5, 20, 6) },
+  { name: 'jupiterBehind', why: 'Jupiter\'s dusty ring, backlit: 158 degrees round, 5 degrees under the plane (the unlit side), 3.4 radii out (the star behind the planet, its light forward-scattered through the halo and gossamer rings: a dusty ring blazes)', id: 'jupiter', cam: ringCam(scene, 'jupiter', 3.4, 158, -5) },
   { name: 'jupiterRing', why: 'Jupiter\'s faint ring (the halo, the main ring and the gossamer rings: dust, little opacity), 3 radii out, 10 degrees over the plane', id: 'jupiter', cam: ringCam(scene, 'jupiter', 3.0, 40, 10) },
   { name: 'uranusRings', why: 'Uranus\'s eleven narrow rings, 3.5 radii out, 20 degrees over the plane (a pixel spans many of them from afar)', id: 'uranus', cam: ringCam(scene, 'uranus', 3.5, 40, 20) },
   { name: 'haumeaRing', why: 'a rocky ringed world (Haumea, 780 km: its detail, its ring a thin band): 7 radii out, 25 degrees over the plane, in the worlds\' own run', id: 'haumea', cam: ringCam(scene, 'haumea', 7, 40, 25), rocky: true },
