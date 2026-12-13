@@ -44,7 +44,7 @@ export const galmapShooter = (ctx) => (o) => {
   if (o.synthetic) {
     o.synthetic.forEach((s, i) => stars.push({ id: `syn:${i}`, pos: s.pos, cls: 'G', color: [255, 232, 158], d: 10, fuel: 0.1, reach: true, inhabited: true, faction: s.faction, pop: popFor(s.r), station: false, name: null, lines: null, raw: {}, vis: 1, hidden: false, filtered: false, exempt: false }));
   } else {
-    const key = `${o.focus}|${o.dist}|${o.yaw}|${o.pitch}|${o.budget}`;
+    const key = o.fieldKey || `${o.focus}|${o.dist}|${o.yaw}|${o.pitch}|${o.budget}`; // (o.fieldKey: one field for a run of shots, the camera turning between them: dev/benchmark.html)
     if (!field || key !== fieldKey) { field = starField(seed, space); fieldKey = key; } // (a new field for each view: none left over from another, fading out)
     for (let i = 0; i < 400; i++) { field.update(v, tier, { budget: o.budget || STAR_BUDGET_CPU, genMs: 50 }); if (field.complete) break; }
     for (const { st, w } of field.drawn(0)) { const r = recOf(st, o.focus); r.vis = starAlpha(v, tier, r.pos) * tier.k * Math.max(w, 1); stars.push(r); }
@@ -67,7 +67,7 @@ export const galmapShooter = (ctx) => (o) => {
     mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: 1, stemR: STEM_RADIUS_DEFAULT, markR: MARK_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
   const ui = { cam, sel, vert: !!o.vert };
   setBubbleSmooth(o.smooth ?? BUBBLE_SMOOTH); // (the blend of one faction's overlapping bubbles, ly; 0 for the hard seams)
-  setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = true; // (a still shot: the filled territory is worked out whole, not spread over frames)
+  setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = o.fillSync ?? true; // (a still shot: the filled territory worked out whole; o.fillSync false spreads it over frames as the game does, dev/benchmark.html)
   bubbleStats.smoothMode = o.smoothMode || null; // (the processor's smooth unions: 'march' for the exact ones, else its cheap shading)
   bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)

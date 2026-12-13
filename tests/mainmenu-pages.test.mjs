@@ -63,6 +63,7 @@ test('the pause menu\'s options are the same pages, rooted at OPTIONS: BACK ther
 test('DEVELOPER: the editor, the audio tests and the seven existing pages, then BACK; each with a line', () => {
   assert.deepEqual(DEV_PAGES.map((p) => p.url), [
     'dev/audio.html', EDITOR_URL, 'dev/gallery.html', 'dev/tester.html', 'dev/fauna-calls.html', 'dev/ocean-preview/', 'dev/ship3d.html', 'dev/aliens.html', 'dev/gpu-parity.html',
+    'dev/benchmark.html', // (the benchmark page, appended to the developer list)
   ]);
   assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['AUDIO TESTS', 'SHIP EDITOR']);
   assert.equal(DEVELOPER.length, DEV_PAGES.length + 2); // (+ MENU SCENES, then BACK: was + 1)
@@ -104,7 +105,7 @@ test('every page\'s boxes fit the picture, the words and the foot; the developer
     assert.equal(boxes.length, items.length);
     boxes.forEach((b, i) => {
       assert.ok(b[0] >= 0 && b[1] >= 0 && b[0] + b[2] <= 320 && b[1] + b[3] <= 180, `${page} ${i} on the picture`);
-      assert.ok(b[3] >= 7, 'tall enough for the letters');
+      assert.ok(b[3] >= 6, 'tall enough for the letters'); // (6: the developer page's twelve rows are 8 apart, as the scenes list's are 6 tall)
       assert.ok(textWidth(items[i].label) + 8 <= b[2], `${items[i].label} fits its box`);
       assert.equal(menuAt(m, b[0] + b[2] / 2, b[1] + b[3] / 2), i);
       if (i) assert.ok(b[1] >= boxes[i - 1][1] + boxes[i - 1][3], 'no two overlap');

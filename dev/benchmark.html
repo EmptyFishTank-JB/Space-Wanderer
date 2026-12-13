@@ -1,0 +1,360 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Benchmark (dev)</title>
+  <style>
+    :root { --bg: #0b0c10; --panel: #12151b; --rule: #222831; --ink: #cfe3dc; --muted: #7d8f8a; --accent: #6fd3b5; --warn: #e7b25c; --bad: #e76f5c; }
+    * { box-sizing: border-box; }
+    html, body { height: 100%; }
+    body { margin: 0; padding: 10px 14px; background: var(--bg); color: var(--ink); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; display: flex; flex-direction: column; gap: 8px; }
+    h1 { font-size: 13px; margin: 0; color: var(--accent); }
+    p { color: var(--muted); margin: 0; max-width: 1100px; }
+    button, select, input[type=number] { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); padding: 4px 10px; font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.go { border-color: var(--accent); color: var(--accent); }
+    label { white-space: nowrap; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    #prog { flex: 1; min-width: 160px; height: 8px; background: var(--panel); border: 1px solid var(--rule); }
+    #prog > div { height: 100%; width: 0; background: var(--accent); }
+    #status { color: var(--warn); min-height: 1.4em; }
+    main { display: grid; grid-template-columns: 300px 1fr; gap: 12px; flex: 1; min-height: 0; }
+    .col { min-height: 0; overflow: auto; }
+    table { border-collapse: collapse; width: 100%; }
+    td, th { border-bottom: 1px solid var(--rule); padding: 1px 6px; text-align: right; white-space: nowrap; }
+    th { color: var(--muted); font-weight: normal; position: sticky; top: 0; background: var(--bg); }
+    td:first-child, th:first-child, td.l, th.l { text-align: left; }
+    #info td:first-child { color: var(--muted); vertical-align: top; }
+    #info td:last-child { text-align: left; white-space: normal; word-break: break-word; }
+    tr.cur td { background: #1a2420; }
+    .bad { color: var(--bad); white-space: normal; text-align: left; }
+    .note { color: var(--muted); }
+    canvas#view { image-rendering: pixelated; width: 320px; height: 180px; display: block; border: 1px solid var(--rule); margin-top: 8px; }
+    #text { width: 100%; height: 150px; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); font: 11px/1.3 ui-monospace, Menlo, Consolas, monospace; resize: none; }
+  </style>
+</head>
+<body>
+  <h1>Benchmark: the CPU and the GPU on this machine</h1>
+  <p>Runs a fixed suite of the game's own scenes (flight, galaxy map, menu scenes) on the processor and on the graphics card at render
+  scales 1x and 2x: about 1 s of warm-up, then about 3 s of frames, the whole draw timed each frame. COPY RESULTS puts a short text report
+  on the clipboard; DOWNLOAD JSON saves everything. The page needs to stay in front while it runs.</p>
+  <div class="bar">
+    <button id="runAll" class="go">RUN ALL</button>
+    <select id="one" title="one case"></select><button id="runOne">RUN ONE</button>
+    <button id="stop" disabled>STOP</button>
+    <button id="copy" disabled class="go">COPY RESULTS</button><button id="download" disabled>DOWNLOAD JSON</button><span id="copied" class="note"></span>
+    <label><input type="checkbox" id="force"> force GPU even on software</label>
+    <label>warm-up ms <input type="number" id="warm" value="1000" min="0" step="100" style="width:70px"></label>
+    <label>measure ms <input type="number" id="measure" value="3000" min="200" step="500" style="width:70px"></label>
+    <label><input type="checkbox" id="s1" checked> 1x</label><label><input type="checkbox" id="s2" checked> 2x</label>
+  </div>
+  <div class="bar"><div id="prog"><div></div></div><span id="status">loading</span></div>
+  <main>
+    <div class="col">
+      <table id="info"></table>
+      <canvas id="view" width="320" height="180"></canvas>
+      <textarea id="text" readonly spellcheck="false" placeholder="the report appears here as the run goes"></textarea>
+    </div>
+    <div class="col"><table id="table"></table></div>
+  </main>
+<script type="module">
+import { CASES, SCALES, rowsFor, caseById } from './benchmark-cases.js';
+import { summarize, breakdown, speedup, buildReport, compactReport, median } from './benchmark-report.js';
+import { gpuDecide, gpuDevice } from '../src/render/gpu/context.js';
+import { SOFTWARE_GPU } from '../src/render/gpu/choose.js';
+import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
+import { GpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
+import { COST } from '../src/flight/gpu-worlds.js';
+import { mapGl, geoGl } from '../src/render/gpu/mapgl.js';
+import { build } from './benchmark-scenes.js';
+
+const $ = (id) => document.getElementById(id);
+const q = new URLSearchParams(location.search);
+const say = (s) => { $('status').textContent = s; };
+const now = () => performance.now();
+let queued = 0;
+/** Let the page breathe (a message, not a timer: no 4 ms floor), at most every 40 ms of work. */
+let lastYield = 0;
+const yieldNow = () => new Promise((ok) => { const c = new MessageChannel(); c.port1.onmessage = () => { c.port1.close(); ok(); }; c.port2.postMessage(0); });
+async function breathe(force = false) { if (force || now() - lastYield > 40) { await yieldNow(); lastYield = now(); } }
+
+// ───────── the machine ─────────
+function glInfo() {
+  const out = { renderer: 'hidden', vendor: 'hidden', maxTextureSize: null, floatColorBuffers: null, timerQuery: null, webgl2: false };
+  let gl = null;
+  try { gl = document.createElement('canvas').getContext('webgl2'); } catch { gl = null; }
+  if (!gl) return out;
+  out.webgl2 = true;
+  const dbg = gl.getExtension('WEBGL_debug_renderer_info');
+  if (dbg) { out.renderer = String(gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL) || 'hidden'); out.vendor = String(gl.getParameter(dbg.UNMASKED_VENDOR_WEBGL) || 'hidden'); }
+  out.maxTextureSize = gl.getParameter(gl.MAX_TEXTURE_SIZE);
+  out.timerQuery = !!gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  // float color buffers: the extension, and a 32-bit float texture that really is a complete framebuffer
+  try {
+    const ext = gl.getExtension('EXT_color_buffer_float');
+    if (ext) {
+      const tex = gl.createTexture(), fb = gl.createFramebuffer();
+      gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, 4, 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+      out.floatColorBuffers = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE;
+    } else out.floatColorBuffers = false;
+  } catch { out.floatColorBuffers = false; }
+  return out;
+}
+/** The game's version, as the options screen has it (src/ui/pilot.js fetchCommit): the latest commit on GitHub's main, short hash and when. */
+async function gameVersion() {
+  try {
+    const ctl = new AbortController(), timer = setTimeout(() => ctl.abort(), 4000);
+    const r = await fetch('https://api.github.com/repos/EmptyFishTank-JB/space-wanderer/commits/main', { headers: { Accept: 'application/vnd.github+json' }, signal: ctl.signal });
+    clearTimeout(timer);
+    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+    const j = await r.json();
+    return `${String(j.sha).slice(0, 7)} (latest main, ${String(j.commit.committer.date).slice(0, 10)})`;
+  } catch { return 'unavailable (GitHub not reached)'; }
+}
+async function machine() {
+  const g = glInfo(), decision = gpuDecide('gpu', ''); // (the GRAPHICS screen's RENDERER row on GPU: also builds the shaders, and the card)
+  const dev = gpuDevice();
+  const name = g.renderer !== 'hidden' ? g.renderer : (dev && dev.probe.renderer) || 'hidden';
+  return {
+    date: new Date().toISOString().slice(0, 16) + 'Z',
+    userAgent: navigator.userAgent,
+    renderer: name, vendor: g.vendor, webgl2: g.webgl2,
+    maxTextureSize: g.maxTextureSize, floatColorBuffers: g.floatColorBuffers, timerQuery: g.timerQuery,
+    devicePixelRatio: window.devicePixelRatio, screen: `${screen.width}x${screen.height}`, viewport: `${innerWidth}x${innerHeight}`,
+    hardwareConcurrency: navigator.hardwareConcurrency || null, deviceMemory: navigator.deviceMemory || null,
+    version: await gameVersion(),
+    decision: { path: decision.path, reason: decision.reason, softwareGpu: !!decision.softwareGpu },
+    softwareCard: !!decision.softwareGpu || SOFTWARE_GPU.test(name),
+  };
+}
+
+// ───────── timing the card ─────────
+// The card's work is made sure finished each frame: the worlds' and the holes' passes read their boxes back to the processor
+// (that is the frame's wait), the map's passes finish and read a pixel back, and after every GPU frame a 1-pixel readPixels waits
+// for whatever is left on each card context in use ('readpixels'). Where EXT_disjoint_timer_query_webgl2 exists the frame's draw
+// calls are also bracketed by a timer query, and its GPU-side time is kept as a stat ('timer'); the frame's median/p95 stay the
+// wall time of the whole draw either way.
+const taps = new Map();
+function tap(gl) {
+  if (taps.has(gl)) return taps.get(gl);
+  let ext = null;
+  try { ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch { ext = null; }
+  const st = { gl, ext, on: false, q: null, buf: new Uint8Array(4), disjoint: false };
+  if (ext) {
+    for (const n of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced', 'drawRangeElements']) {
+      const f = gl[n];
+      if (typeof f !== 'function') continue;
+      gl[n] = function (...a) {
+        if (st.on && !st.q) { try { st.q = gl.createQuery(); gl.beginQuery(ext.TIME_ELAPSED_EXT, st.q); } catch { st.q = null; } }
+        return f.apply(gl, a);
+      };
+    }
+  }
+  taps.set(gl, st);
+  return st;
+}
+/** The card contexts a case's frames use. */
+function cardsFor(kind) {
+  if (kind === 'map') return [mapGl(), geoGl()].filter(Boolean).map((m) => tap(m.gl));
+  const d = gpuDevice();
+  return d ? [tap(d.gl)] : [];
+}
+function syncCards(cards) {
+  for (const c of cards) { try { c.gl.readPixels(0, 0, 1, 1, c.gl.RGBA, c.gl.UNSIGNED_BYTE, c.buf); } catch { /* lost: the frame says so itself */ } }
+}
+/** Close each card's open query: the frame's [{ c, q }]. */
+function endQueries(cards) {
+  const got = [];
+  for (const c of cards) if (c.q) { try { c.gl.endQuery(c.ext.TIME_ELAPSED_EXT); got.push({ c, q: c.q }); } catch { /* ignore */ } c.q = null; }
+  return got;
+}
+/** The GPU-side ms of each frame's queries (null where none came back), waiting up to 2 s for them. */
+async function resolveQueries(frames) {
+  const out = frames.map(() => null), until = now() + 2000;
+  for (let i = 0; i < frames.length; i++) {
+    let sum = 0, ok = frames[i].length > 0;
+    for (const { c, q } of frames[i]) {
+      try {
+        while (!c.gl.getQueryParameter(q, c.gl.QUERY_RESULT_AVAILABLE) && now() < until) await yieldNow();
+        if (!c.gl.getQueryParameter(q, c.gl.QUERY_RESULT_AVAILABLE)) { ok = false; continue; }
+        sum += Number(c.gl.getQueryParameter(q, c.gl.QUERY_RESULT)) / 1e6;
+        c.gl.deleteQuery(q);
+      } catch { ok = false; }
+    }
+    if (ok) out[i] = sum;
+  }
+  for (const c of taps.values()) { try { if (c.ext && c.gl.getParameter(c.ext.GPU_DISJOINT_EXT)) c.disjoint = true; } catch { /* ignore */ } }
+  return out;
+}
+
+// ───────── running a case ─────────
+let abort = false;
+const cfg = () => ({ warmMs: Math.max(0, +$('warm').value || 0), measureMs: Math.max(100, +$('measure').value || 3000), force: $('force').checked });
+/**
+ * Warm up, then measure: one path (cpu or gpu) of one scene at one scale. Returns { ms, series, onCard, timer } where ms is the frames' whole-draw time.
+ */
+async function measure(scene, kind, { gpu, scale, o }) {
+  const canvas = $('view'), run = scene.start({ gpu, scale, canvas }), cards = gpu ? cardsFor(kind) : [];
+  const timed = cards.some((c) => c.ext);
+  const res = { ms: [], series: {}, card: 0, queries: [] };
+  let i = 0;
+  const frame = (record) => {
+    const t0 = now(), out = run.frame(i++);
+    const tf = out && out.ms != null ? out.ms : now() - t0, s0 = now();
+    if (gpu) syncCards(cards);
+    const dt = tf + (now() - s0);
+    if (!record) return;
+    res.ms.push(dt);
+    if (gpu) res.queries.push(endQueries(cards));
+    const st = run.stats();
+    for (const [k, v] of Object.entries(st)) (res.series[k] || (res.series[k] = [])).push(v);
+    if (run.onCard()) res.card++;
+  };
+  const w0 = now();
+  while (now() - w0 < o.warmMs || i < 2) { if (abort) throw new Error('stopped'); frame(false); await breathe(); }
+  for (const c of cards) c.on = timed;
+  const m0 = now();
+  while ((now() - m0 < o.measureMs || res.ms.length < 3) && res.ms.length < 5000) { if (abort) throw new Error('stopped'); frame(true); await breathe(); }
+  for (const c of cards) c.on = false;
+  endQueries(cards);
+  res.method = 'readpixels';
+  if (timed) {
+    const t = await resolveQueries(res.queries), got = t.filter((x) => x != null);
+    if (got.length >= Math.max(3, res.ms.length / 2) && !cards.some((c) => c.disjoint)) { res.series.gpuTimer = t; res.method = 'timer'; }
+  }
+  res.cardPct = Math.round((100 * res.card) / Math.max(1, res.ms.length));
+  return res;
+}
+/** One path's result as the report keeps it. */
+function pathResult(m, gpu) {
+  const r = { ...summarize(m.ms), breakdown: breakdown(m.series) };
+  if (gpu) { r.method = m.method; r.cardPct = m.cardPct; }
+  return r;
+}
+/** Force the card's pieces that a software card is kept off by (the user ticked it), or leave the game's own gates. */
+function forceOn(force, dev) {
+  if (!force) return () => {};
+  const G = gpuWorlds(), cost = G && G.cost;
+  if (G) G.cost = COST.always;
+  let H = null;
+  try { H = new GpuHole(dev); H.warm(); setGpuHoleForTest(H); } catch { setGpuHoleForTest(undefined); }
+  return () => { if (G) G.cost = cost; setGpuHoleForTest(undefined); setGpuWorldsForTest(undefined); };
+}
+async function runRow(row, info, o) {
+  const c = caseById(row.id), out = { key: row.key, id: row.id, scale: row.scale, name: c.name, cpu: null, gpu: null, gpuNote: null, speedup: null, error: null };
+  const errs = [];
+  let scene = null;
+  try { scene = await build(row.id); } catch (e) { return { ...out, error: `build: ${e && e.message || e}` }; }
+  try { out.cpu = pathResult(await measure(scene, c.kind, { gpu: false, scale: row.scale, o }), false); } catch (e) { if (e.message === 'stopped') throw e; errs.push(`cpu: ${e && e.message || e}`); }
+  if (c.cpuOnly) out.gpuNote = 'cpu only today';
+  else if (info.decision.path !== 'gpu') out.gpuNote = `no gpu: ${info.decision.reason}`;
+  else if (info.softwareCard && !o.force) out.gpuNote = 'software card';
+  else {
+    const undo = forceOn(o.force && info.softwareCard, gpuDevice());
+    try { out.gpu = pathResult(await measure(scene, c.kind, { gpu: true, scale: row.scale, o }), true); } catch (e) { if (e.message === 'stopped') throw e; errs.push(`gpu: ${e && e.message || e}`); } finally { undo(); }
+  }
+  out.speedup = speedup(out.cpu, out.gpu);
+  if (errs.length) out.error = errs.join('; ');
+  return out;
+}
+
+// ───────── the page ─────────
+let info = null, results = [], rowsPlanned = [], current = null, startedAt = null, t0Run = 0, running = false;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const fmt = (x) => (x == null ? '-' : x >= 100 ? x.toFixed(0) : x >= 10 ? x.toFixed(1) : x.toFixed(2));
+function drawInfo() {
+  const rows = [['browser', info.userAgent], ['renderer', info.renderer], ['vendor', info.vendor], ['MAX_TEXTURE_SIZE', info.maxTextureSize ?? '-'], ['float color buffers', info.floatColorBuffers == null ? '-' : info.floatColorBuffers ? 'yes' : 'no'],
+    ['timer queries', info.timerQuery ? 'yes (EXT_disjoint_timer_query_webgl2)' : 'no: 1-pixel readPixels sync'], ['pixel ratio / screen', `${info.devicePixelRatio} / ${info.screen} (window ${info.viewport})`], ['cores', info.hardwareConcurrency ?? '-'],
+    ['game version', info.version], ['gpuDecide', `${info.decision.path} (${info.decision.reason})`], ['software card', info.softwareCard ? 'YES: the GPU runs are skipped unless forced' : 'no']];
+  $('info').innerHTML = rows.map(([k, v]) => `<tr><td>${k}</td><td></td></tr>`).join('');
+  [...$('info').rows].forEach((tr, i) => { tr.cells[1].textContent = String(rows[i][1]); });
+}
+function pathCells(p, gpu) {
+  if (!p) return '<td>-</td><td>-</td><td>-</td><td>-</td>';
+  return `<td>${p.frames}</td><td>${fmt(p.median)}</td><td>${fmt(p.p95)}</td><td>${fmt(p.max)}</td>`;
+}
+const BKN = { gas: 'gas', gpuWorlds: 'gw', gpuHole: 'gh', bubbles: 'bub', geometry: 'geo', gpuTimer: 'tq' };
+const bkShort = (b) => Object.entries(b || {}).map(([k, v]) => `${BKN[k] || k} ${fmt(v)}`).join(' ');
+function drawTable() {
+  const head = '<tr><th class="l">case</th><th>x</th><th>cpu n</th><th>med</th><th>p95</th><th>max</th><th>gpu n</th><th>med</th><th>p95</th><th>max</th><th>speedup</th><th>timing</th><th class="l" title="c: processor, g: card. gas: the traced gas of a black hole (processor); gw, gh: the card passes for worlds and holes; bub: map bubbles; geo: map card passes; tq: GPU timer query">breakdown / notes</th></tr>';
+  const byKey = new Map(results.map((r) => [r.key, r]));
+  const body = rowsPlanned.map((row) => {
+    const r = byKey.get(row.key), c = caseById(row.id), cls = current === row.key ? ' class="cur"' : '';
+    if (!r) return `<tr${cls}><td class="l" title="${c.name}">${c.short}</td><td>${row.scale}</td><td colspan="11" class="note l">${current === row.key ? 'running...' : ''}</td></tr>`;
+    const notes = [r.cpu && bkShort(r.cpu.breakdown) && `c ${bkShort(r.cpu.breakdown)}`, r.gpu && bkShort(r.gpu.breakdown) && `g ${bkShort(r.gpu.breakdown)}`, r.gpuNote, r.gpu && r.gpu.cardPct < 100 && `card ${r.gpu.cardPct}%`].filter(Boolean).join(' | ');
+    return `<tr${cls}><td class="l" title="${c.name}">${c.short}</td><td>${r.scale}</td>${pathCells(r.cpu)}${pathCells(r.gpu, true)}<td>${r.speedup == null ? '-' : `x${r.speedup.toFixed(2)}`}</td><td>${r.gpu ? (r.gpu.method === 'timer' ? 'timer' : 'readPixels') : '-'}</td><td class="l note">${esc(notes)}${r.error ? `<span class="bad"> ERR ${esc(r.error)}</span>` : ''}</td></tr>`;
+  }).join('');
+  $('table').innerHTML = head + body;
+  const cur = $('table').querySelector('tr.cur'); if (cur) cur.scrollIntoView({ block: 'nearest' });
+}
+const reportNow = () => buildReport({ info, options: cfg(), rows: results, startedAt, seconds: running ? (now() - t0Run) / 1000 : (window.benchmark.seconds ?? null) });
+function refreshText() {
+  if (!info) return;
+  $('text').value = compactReport(reportNow());
+  $('copy').disabled = $('download').disabled = !results.length;
+}
+function setRunning(on) {
+  running = on;
+  for (const id of ['runAll', 'runOne', 'one', 'force', 'warm', 'measure', 's1', 's2']) $(id).disabled = on;
+  $('stop').disabled = !on;
+}
+async function run(ids = null, scales = null) {
+  if (running) return null;
+  const sc = scales || [1, 2].filter((s) => $(`s${s}`).checked);
+  rowsPlanned = rowsFor(ids, sc.length ? sc : SCALES); results = []; current = null; startedAt = new Date().toISOString(); t0Run = now(); abort = false;
+  setRunning(true); drawTable(); refreshText();
+  const o = cfg();
+  try {
+    for (let n = 0; n < rowsPlanned.length; n++) {
+      const row = rowsPlanned[n];
+      current = row.key; $('prog').firstChild.style.width = `${(100 * n) / rowsPlanned.length}%`;
+      say(`${n + 1}/${rowsPlanned.length}  ${caseById(row.id).name}  at ${row.scale}x`); drawTable(); await breathe(true);
+      let r;
+      try { r = await runRow(row, info, o); } catch (e) { if (e.message === 'stopped') throw e; r = { key: row.key, id: row.id, scale: row.scale, name: caseById(row.id).name, cpu: null, gpu: null, speedup: null, error: String(e && e.message || e) }; }
+      results.push(r); current = null; drawTable(); refreshText();
+    }
+    say(`done: ${results.length} rows in ${Math.round((now() - t0Run) / 1000)} s`);
+    $('prog').firstChild.style.width = '100%';
+  } catch (e) { say(e.message === 'stopped' ? `stopped after ${results.length} rows` : `failed: ${e.message}`); }
+  window.benchmark.seconds = (now() - t0Run) / 1000;
+  current = null; setRunning(false); drawTable(); refreshText();
+  window.benchmark.done = true;
+  return reportNow();
+}
+
+$('one').innerHTML = CASES.map((c) => `<option value="${c.id}">${c.short}: ${c.name.length > 60 ? c.name.slice(0, 58) + '...' : c.name}</option>`).join('');
+$('runAll').onclick = () => run();
+$('runOne').onclick = () => run([$('one').value]);
+$('stop').onclick = () => { abort = true; };
+$('copy').onclick = async () => {
+  const text = compactReport(reportNow());
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch { /* no clipboard permission: the box */ }
+  if (!ok) { $('text').value = text; $('text').select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+  $('copied').textContent = ok ? `copied ${text.length} characters` : 'select the text below and copy it by hand';
+};
+$('download').onclick = () => {
+  const blob = new Blob([JSON.stringify(reportNow(), null, 1)], { type: 'application/json' }), a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = `space-wanderer-benchmark-${new Date().toISOString().slice(0, 16).replace(/[:T]/g, '-')}.json`;
+  document.body.append(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 2000);
+};
+
+window.benchmark = { run, report: () => reportNow(), text: () => compactReport(reportNow()), done: false, seconds: null, ready: false };
+try {
+  say('reading the machine and building the card\'s shaders');
+  info = await machine();
+  drawInfo(); drawTable(); refreshText();
+  say('ready');
+  // (for headless runs: ?auto=1 starts at once; ?cases=a,b ?scales=1,2 ?warm=ms ?measure=ms ?force=1 set it)
+  if (q.get('warm')) $('warm').value = q.get('warm');
+  if (q.get('measure')) $('measure').value = q.get('measure');
+  if (q.get('force') === '1') $('force').checked = true;
+  window.benchmark.ready = true;
+  if (q.get('auto') === '1') run(q.get('cases') ? q.get('cases').split(',') : null, q.get('scales') ? q.get('scales').split(',').map(Number) : null);
+} catch (e) { say(`could not start: ${e && e.message || e}`); window.benchmark.error = String(e && e.stack || e); }
+</script>
+</body>
+</html>
