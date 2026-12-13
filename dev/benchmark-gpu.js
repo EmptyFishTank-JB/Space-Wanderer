@@ -10,7 +10,12 @@
 const DRAWS = ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced', 'drawRangeElements'];
 const CLEARS = ['clear'];
 const UPLOADS = ['bufferData', 'bufferSubData', 'texImage2D', 'texImage3D', 'texSubImage2D', 'texSubImage3D', 'compressedTexImage2D'];
+const LINKS = ['linkProgram'];
+const SYNCS = ['finish', 'getError', 'getParameter', 'getProgramParameter', 'getShaderParameter', 'getProgramInfoLog', 'getShaderInfoLog', 'getSyncParameter', 'clientWaitSync', 'getQueryParameter'];
 const fresh = () => ({ draws: 0, clears: 0, readPixels: 0, uploads: 0, finish: 0 });
+const freshMore = () => ({ bytes: 0, links: 0, syncs: 0, glMs: 0 }); // (what else the frame does to the card: kept apart from the counts above, whose shape the tests hold)
+const bytesOf = (a) => { for (const x of a) if (x && typeof x.byteLength === 'number') return x.byteLength; return typeof a[1] === 'number' ? a[1] : 0; }; // (a texture's or buffer's data; bufferData's size where it is made with a size alone)
+const now = () => (typeof performance !== 'undefined' ? performance.now() : 0);
 const taps = new Map();
 
 /** The tap on a GL context (made once): it counts the calls, and where the timer extension is there and the tap is on, brackets each draw and clear in a query. */
@@ -18,7 +23,7 @@ export function tap(gl) {
   if (taps.has(gl)) return taps.get(gl);
   let ext = null;
   try { ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch { ext = null; }
-  const st = { gl, ext, on: false, queries: [], counts: fresh(), sync: false, disjoint: false, buf: new Uint8Array(4) };
+  const st = { gl, ext, on: false, queries: [], counts: fresh(), sync: false, disjoint: false, buf: new Uint8Array(4), more: freshMore() };
   const timed = (name, key) => {
     const f = gl[name];
     if (typeof f !== 'function') return;
@@ -32,9 +37,11 @@ export function tap(gl) {
   };
   for (const n of DRAWS) timed(n, 'draws');
   for (const n of CLEARS) timed(n, 'clears');
-  for (const n of UPLOADS) { const f = gl[n]; if (typeof f === 'function') gl[n] = function (...a) { st.counts.uploads++; return f.apply(gl, a); }; }
-  { const f = gl.readPixels; if (typeof f === 'function') gl.readPixels = function (...a) { if (!st.sync) st.counts.readPixels++; return f.apply(gl, a); }; }
-  { const f = gl.finish; if (typeof f === 'function') gl.finish = function (...a) { st.counts.finish++; return f.apply(gl, a); }; }
+  // (what the frame does to the card besides draw: the uploads and the bytes in them, the program links, the calls that make the processor wait for the card, and the time the processor spends inside them)
+  for (const n of UPLOADS) { const f = gl[n]; if (typeof f === 'function') gl[n] = function (...a) { st.counts.uploads++; st.more.bytes += bytesOf(a); const t = now(); try { return f.apply(gl, a); } finally { st.more.glMs += now() - t; } }; }
+  for (const n of LINKS) { const f = gl[n]; if (typeof f === 'function') gl[n] = function (...a) { st.more.links++; const t = now(); try { return f.apply(gl, a); } finally { st.more.glMs += now() - t; } }; }
+  for (const n of SYNCS) { const f = gl[n]; if (typeof f === 'function') gl[n] = function (...a) { if (n === 'finish') st.counts.finish++; if (!(n === 'getQueryParameter' || n === 'getParameter' && a[0] === (ext && ext.GPU_DISJOINT_EXT))) st.more.syncs++; const t = now(); try { return f.apply(gl, a); } finally { st.more.glMs += now() - t; } }; } // (the harness's own timer-query reads come after the run, not counted)
+  { const f = gl.readPixels; if (typeof f === 'function') gl.readPixels = function (...a) { if (st.sync) return f.apply(gl, a); st.counts.readPixels++; const t = now(); try { return f.apply(gl, a); } finally { st.more.glMs += now() - t; } }; }
   taps.set(gl, st);
   return st;
 }
@@ -44,13 +51,14 @@ export function syncCards(cards) {
 }
 /** The frame's end: each card's queries taken [{ c, qs }] and its counts, summed, returned and started again. */
 export function takeFrame(cards) {
-  const queries = [], counts = fresh();
+  const queries = [], counts = fresh(), more = freshMore();
   for (const c of cards) {
     if (c.queries.length) queries.push({ c, qs: c.queries });
     c.queries = [];
     for (const k of Object.keys(counts)) { counts[k] += c.counts[k]; c.counts[k] = 0; }
+    for (const k of Object.keys(more)) { more[k] += c.more[k]; c.more[k] = 0; }
   }
-  return { queries, counts };
+  return { queries, counts, more };
 }
 /** Counts the drawImage calls a 2D context gets of the cards' canvases (the composites): { take() the number since the last take, restore() }. */
 export function compositeCounter(ctx, canvases) {

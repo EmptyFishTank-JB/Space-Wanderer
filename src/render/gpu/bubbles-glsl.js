@@ -166,35 +166,72 @@ void marchRegion(int r, vec3 d, float a) {
 
 // the smooth unions: the blended field of a group's spheres, marched
 int gMem[MAXG]; vec4 gC[MAXG]; float gA[MAXG], gM0[MAXG], gM1[MAXG]; // (a member's radius and the ray's span inside its reach)
+// The ray only meets a few of a group's members at a time (each one's reach is a stretch of the ray), so the march's field is
+// worked out over those alone: the members sorted by where their stretch begins (gOrd), and the live ones (gAct) the ones whose
+// stretch has begun by the step's end and not yet ended before its start. The rest stand at 1e9, as a member out of its reach
+// always did, so every number is the one the full loop over the group gave (only the order a few floats are added in moves).
+int gOrd[MAXG], gAct[MAXG], gLv[MAXG]; int gNa = 0, gNx = 0;
 float groupField(vec3 p, int nm, float t) { // (only the members whose reach the ray is in at t count; none: the reach itself)
   float m = 1e30;
-  for (int q = 0; q < MAXG; q++) {
-    if (q >= nm) break;
+  for (int i = 0; i < MAXG; i++) {
+    if (i >= gNa) break;
+    int q = gAct[i];
     if (t < gM0[q] || t > gM1[q]) { gA[q] = 1e9; continue; }
     float d = length(p - gC[q].xyz) - gC[q].w; gA[q] = d; m = min(m, d);
   }
   if (m == 1e30) return uReach;
   float S = 0.0;
-  for (int q = 0; q < MAXG; q++) { if (q >= nm) break; float w = uK - (gA[q] - m); if (w > 0.0) S += w * w; }
+  for (int i = 0; i < MAXG; i++) { if (i >= gNa) break; float w = uK - (gA[gAct[i]] - m); if (w > 0.0) S += w * w; }
   return m - (S - uK * uK) / (4.0 * uK);
 }
-void marchGroup(int nm, float t0, float t1, vec3 d, float a, int rStart, int rCount) {
-  float dl = sqrt(a), minStep = SM_MIN_STEP / dl, t = t0, d0 = groupField(t * d, nm, t);
-  for (int it = 0; it < SM_ITER; it++) {
-    if (t >= t1) break;
-    float tn = min(t1, t + max(minStep, SM_STEP * abs(d0) / dl)), d1 = groupField(tn * d, nm, tn);
-    if ((d0 < 0.0) == (d1 < 0.0)) { t = tn; d0 = d1; continue; }
-    float ta = t, tb = tn, db = d1;
-    bool neg = d0 < 0.0;
-    for (int q = 0; q < SM_BISECT; q++) { float tm = 0.5 * (ta + tb), dm = groupField(tm * d, nm, tm); if ((dm < 0.0) == neg) ta = tm; else { tb = tm; db = dm; } }
-    float th = 0.5 * (ta + tb);
+const int FEW = 6; // a group this small is looped whole, as it always was: sorting it and keeping its live ones would cost more than it saves
+void groupSort(int nm) { // (the members by the start of their stretch, none live yet)
+  if (nm <= FEW) {
+    for (int q = 0; q < FEW; q++) { if (q >= nm) break; gA[q] = 1e9; gAct[q] = q; }
+    gNa = nm; gNx = nm;
+    return;
+  }
+  for (int q = 0; q < MAXG; q++) {
+    if (q >= nm) break;
+    gA[q] = 1e9;
+    int at = q; float key = gM0[q];
+    while (at > 0 && gM0[gOrd[at - 1]] > key) { gOrd[at] = gOrd[at - 1]; at--; }
+    gOrd[at] = q;
+  }
+  gNa = 0; gNx = 0;
+}
+void groupLive(int nm, float t, float tn) { // (the live members for a step from t to tn: those whose stretch ended before t leave, those whose stretch begins by tn join)
+  if (nm <= FEW) return;
+  int k = 0;
+  for (int i = 0; i < MAXG; i++) { if (i >= gNa) break; int q = gAct[i]; if (gM1[q] < t) gA[q] = 1e9; else gAct[k++] = q; }
+  gNa = k;
+  for (int i = 0; i < MAXG; i++) { if (gNx >= nm || gM0[gOrd[gNx]] > tn) break; gAct[gNa++] = gOrd[gNx++]; }
+}
+// A crossing found by the march (a surface of the group's blended field) is kept as the layer it makes. That is the dear part
+// (the members again, the neighbors of each for a foreign bubble, the normal), and it is the same for every crossing, so the
+// march only notes where it found them (the place and which way the field was going) and the notes are worked through together:
+// when a ray's few places are full and when its march is over. (A card runs a warp's rays in step: worked where they are found,
+// a crossing in any one of its rays held all the others up for it, a few dozen times in a march; worked together it costs the
+// most crossings any one of them found.)
+const int NB = 4;
+float gPT[NB], gPN[NB];
+void crossings(int np, int nm, vec3 d, float a, float dl, int rStart, int rCount) {
+  for (int c = 0; c < NB; c++) {
+    if (c >= np) break;
+    float th = gPT[c]; bool neg = gPN[c] > 0.0;
     vec3 p = th * d;
-    groupField(p, nm, th);
-    float m = 1e30; int own = 0;
-    for (int q = 0; q < MAXG; q++) { if (q >= nm) break; if (gA[q] < m) { m = gA[q]; own = q; } }
-    bool ok = true;
-    for (int q = 0; q < MAXG && ok; q++) { // (inside a foreign sphere: that side of a wall is its)
+    int nl = 0, own = 0; float m = 1e30;
+    for (int q = 0; q < MAXG; q++) { // (the members whose reach the ray is in at th, in the group's order: the field's value there and its nearest)
       if (q >= nm) break;
+      if (th < gM0[q] || th > gM1[q]) continue;
+      float dq = length(p - gC[q].xyz) - gC[q].w; gA[q] = dq; gLv[nl++] = q;
+      if (dq < m) { m = dq; own = q; }
+    }
+    if (nl == 0) continue;
+    bool ok = true;
+    for (int e = 0; e < MAXG && ok; e++) { // (inside a foreign sphere: that side of a wall is its)
+      if (e >= nl) break;
+      int q = gLv[e];
       if (gA[q] - m >= uK) continue;
       vec4 Bi = fetch(uSph, 2 * gMem[q] + 1);
       int s0 = int(Bi.y), sn = int(Bi.z);
@@ -203,10 +240,11 @@ void marchGroup(int nm, float t0, float t1, vec3 d, float a, int rStart, int rCo
     if (ok && rCount > 0 && hiddenByFill(rStart, rCount, p, (neg ? 1.0 : -1.0) * d / dl)) ok = false;
     if (ok) {
       float wo = 0.0;
-      for (int q = 0; q < MAXG; q++) { if (q >= nm) break; if (q != own) { float w = uK - (gA[q] - m); if (w > 0.0) wo += w; } }
+      for (int e = 0; e < MAXG; e++) { if (e >= nl) break; int q = gLv[e]; if (q != own) { float w = uK - (gA[q] - m); if (w > 0.0) wo += w; } }
       vec3 g = vec3(0.0);
-      for (int q = 0; q < MAXG; q++) {
-        if (q >= nm) break;
+      for (int e = 0; e < MAXG; e++) {
+        if (e >= nl) break;
+        int q = gLv[e];
         float w = q == own ? 1.0 - wo / (2.0 * uK) : max(0.0, uK - (gA[q] - m)) / (2.0 * uK);
         if (w == 0.0) continue;
         vec3 ev = p - gC[q].xyz;
@@ -215,8 +253,27 @@ void marchGroup(int nm, float t0, float t1, vec3 d, float a, int rStart, int rCo
       float g2 = dot(g, g), dn = dot(g, d);
       addHit(th, 0, gMem[own], g2 > 0.0 ? min(1.0, dn * dn / (g2 * a)) : 1.0);
     }
+  }
+}
+void marchGroup(int nm, float t0, float t1, vec3 d, float a, int rStart, int rCount) {
+  float dl = sqrt(a), minStep = SM_MIN_STEP / dl, t = t0;
+  groupSort(nm); groupLive(nm, t, t);
+  float d0 = groupField(t * d, nm, t);
+  int np = 0;
+  for (int it = 0; it < SM_ITER; it++) {
+    if (t >= t1) break;
+    float tn = min(t1, t + max(minStep, SM_STEP * abs(d0) / dl));
+    groupLive(nm, t, tn);
+    float d1 = groupField(tn * d, nm, tn);
+    if ((d0 < 0.0) == (d1 < 0.0)) { t = tn; d0 = d1; continue; }
+    float ta = t, tb = tn, db = d1;
+    bool neg = d0 < 0.0;
+    for (int q = 0; q < SM_BISECT; q++) { float tm = 0.5 * (ta + tb), dm = groupField(tm * d, nm, tm); if ((dm < 0.0) == neg) ta = tm; else { tb = tm; db = dm; } }
+    if (np == NB) { crossings(np, nm, d, a, dl, rStart, rCount); np = 0; }
+    gPT[np] = 0.5 * (ta + tb); gPN[np] = neg ? 1.0 : -1.0; np++;
     t = tb; d0 = db;
   }
+  if (np > 0) crossings(np, nm, d, a, dl, rStart, rCount);
 }
 
 void main() {
