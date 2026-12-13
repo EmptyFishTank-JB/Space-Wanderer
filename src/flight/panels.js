@@ -7,9 +7,10 @@
 // selection.
 import { renderBubbles, nextStep, BUBBLE_MAX, bubbleSmooth } from '../render/bubbles3d.js';
 import { FillCache, bubbleClose } from '../render/bubblefill.js';
-import { renderBubblesGpu } from '../render/gpu/bubbles-gl.js';
+import { renderBubblesGpu, gpuStepState } from '../render/gpu/bubbles-gl.js';
 import { territoryOf, drawHaze } from './territory.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
+import { smoothingNow } from './tolerances.js';
 import { beginGeoFrame } from '../render/gpu/mapgeo-gl.js';
 import { live as gfxLive } from '../render/graphics.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
@@ -27,12 +28,18 @@ function textStar(ctx, s, x, y, c, a = 1) {
 // to the bubbles as the camera turns. Worked out per pixel inside the bubbles only, quantized; the picture is reused
 // while the camera, the bubbles and the clouds' drift (stepped BUBBLE_FPS times a second) stand still, and where a
 // crowded map costs more than BUBBLE_MS the rays are cast per 2x2 or 3x3 block instead (and at most BUBBLE_MAX bubbles).
+/** Camera-still frames before the processor's AUTO draws the exact smooth unions, and what such a picture may cost (ms) when it is worked out at the finest step that fits. */
+const REFINE_FRAMES = 6, REFINE_MS = 60, STILL_GPU_MS = 24;
+let stillFrames = 0, lastCamKey = '', shadeMs = 0, shadeAt = 1;
+/** The finest ray step (1 or 2, else 3) whose estimated cost fits `budget` (ms): what a picture took at step `at` (ms), scaled by the steps' area (x `dearer`, 3, for the exact march over the shade the processor measured). */
+const finestStep = (ms, at, budget, dearer = 1) => { for (let st = 1; st < 3; st++) if (!ms || ms * dearer * (at / st) ** 2 <= budget) return st; return 3; };
+const refineStep = () => finestStep(shadeMs, shadeAt, REFINE_MS, 3); // (the processor's exact picture of a still map)
 let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1, bubGl = null;
-/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; smoothMode: 'march' to have the smooth unions marched exactly (on either path), or null / 'shade' for the default, the blended normals on the hard spheres (bubbles3d.js shadeCos2; the card's shader does the same); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own; noWalls: no walls on the card (the probe page's, dev/map-gpu-probe.html). The ray step is each path's own, moved by what its pictures cost (the processor's by its own time, bubStep; the card's by the card's, a timer query's or an occasional 1-pixel sync's: render/gpu/bubbles-gl.js gpuStepState), both by the same rule (bubbles3d.js nextStep), and drawn the same way: 1/step the resolution, scaled up whole in blocks. */
-export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0, fillRegions: 0, fillMs: 0, fillBusy: false, fillSync: false, smoothMode: null, noWalls: false };
+/** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; smoothUsed (out: the mode the last picture was drawn in); smoothMode: 'march' to have the smooth unions marched exactly (on either path), or null / 'shade' for the default, the blended normals on the hard spheres (bubbles3d.js shadeCos2; the card's shader does the same); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own; noWalls: no walls on the card (the probe page's, dev/map-gpu-probe.html). The ray step is each path's own, moved by what its pictures cost (the processor's by its own time, bubStep; the card's by the card's, a timer query's or an occasional 1-pixel sync's: render/gpu/bubbles-gl.js gpuStepState), both by the same rule (bubbles3d.js nextStep), and drawn the same way: 1/step the resolution, scaled up whole in blocks. */
+export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0, fillRegions: 0, fillMs: 0, fillBusy: false, fillSync: false, smoothMode: null, smoothUsed: '', noWalls: false };
 /** The filled territory of the bubbles (render/bubblefill.js): worked out FILL_MS a frame for as long as it takes (fillSync: all at once, for the still shots and the tests), cached by the sphere set and the closing size. */
-const fillCache = new FillCache(4);
-export const FILL_MS = 3;
+const fillCache = new FillCache(4, 8); // (8 requests of the same sphere set before work starts: was 12)
+export const FILL_MS = 5; // (a frame's share of the fill's work, ms: was 3, which took 4 to 6 s on a slow processor after the map stopped)
 /**
  * The map's card is opt-in for now (?mapgpu=1, or setMapGpu): the benchmark (dev/benchmark.html) had it slower than the processor on a
  * real card, with a drawImage of a whole WebGL canvas into the map's context for each of eight or more passes a frame. It is one
@@ -91,7 +98,16 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
   const fillOn = fill && fill.regions.length ? fill : null;
   bubbleStats.fillBusy = fillCache.active; bubbleStats.fillRegions = fill ? fill.regions.length : 0; bubbleStats.fillMs = fill ? fill.stats.ms : 0;
   Object.assign(bubbleLast, { bubbles, cam, W, H, t, view, fill: fillOn });
-  let sig = `${path === 'gpu' ? `g${mapGlGeneration()}` : 'c'},${W},${H},${ts},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0},${bubbleSmooth()},${bubbleStats.smoothMode || ''},${bubbleStats.noWalls ? 'nw' : ''}`, hs = 0;
+  // the smooth unions' mode (src/flight/tolerances.js, the BUBBLE SMOOTHING row): forced by the harness (bubbleStats.smoothMode), else the setting's. AUTO marches
+  // on the card (its ray step absorbs it), and on the processor once the camera has stood still REFINE_FRAMES frames (shade while it moves, then one exact picture)
+  let camKey = '';
+  for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) camKey += `,${Math.round(v * 1e4)}`;
+  stillFrames = camKey === lastCamKey ? stillFrames + 1 : 0; lastCamKey = camKey;
+  const setting = smoothingNow(), forcedMode = bubbleStats.smoothMode;
+  // a still map on the card: the finest ray step its measured cost allows (STILL_GPU_MS: the picture is reused between the clouds' drifts, BUBBLE_FPS a second), not the moving budget's
+  const g0 = path === 'gpu' && !opts.step && !bubbleStats.force && stillFrames >= REFINE_FRAMES ? gpuStepState() : null, stillStep = g0 && g0.ms > 0 ? finestStep(g0.ms, g0.step, STILL_GPU_MS) : 0;
+  const smoothMode = forcedMode || (setting === 'fast' ? 'shade' : setting === 'exact' || path === 'gpu' || stillFrames >= REFINE_FRAMES ? 'march' : 'shade');
+  let sig = `${path === 'gpu' ? `g${mapGlGeneration()}` : 'c'},${W},${H},${ts},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0},${bubbleSmooth()},${smoothMode},${stillStep},${bubbleStats.noWalls ? 'nw' : ''}`, hs = 0;
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
   for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
   sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
@@ -99,15 +115,16 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
     let drawn = null;
     if (path === 'gpu') {
-      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred), smoothMode: bubbleStats.smoothMode || 'shade', step: opts.step || bubbleStats.force || 0, noWalls: bubbleStats.noWalls });
+      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred), smoothMode, step: opts.step || bubbleStats.force || stillStep, noWalls: bubbleStats.noWalls });
       if (drawn) { bubGl = drawn; bubbleStats.ms = performance.now() - t0; bubbleStats.step = drawn.step || 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
     }
+    bubbleStats.smoothUsed = smoothMode;
     if (!drawn) { // (the processor's: asked for, or the card could not draw it this time)
       if (!bubCtx) return;
-      const t1 = performance.now(), forced = opts.step || bubbleStats.force, step = forced || bubStep;
-      const got = renderBubbles(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX, fill: fillOn, smoothMode: bubbleStats.smoothMode || 'shade' }); // (the smooth unions on the processor: the cheap way, the blended normals; 'march' is exact and several times dearer)
-      bubbleStats.ms = performance.now() - t1; bubbleStats.step = step; bubbleStats.n = got.n; bubbleStats.walls = got.walls; bubbleStats.gpu = false;
-      if (!forced) bubStep = nextStep(bubStep, bubbleStats.ms);
+      const t1 = performance.now(), forced = opts.step || bubbleStats.force, refine = smoothMode === 'march' && !forcedMode && setting === 'auto', step = forced || (refine ? refineStep() : bubStep); // (the exact picture of a still map: the finest step its cost allows)
+      const got = renderBubbles(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX, fill: fillOn, smoothMode }); // (the smooth unions on the processor: 'shade', the cheap way (blended normals), while the camera moves; 'march', exact and about three times as dear, once it is still)
+      bubbleStats.ms = performance.now() - t1; bubbleStats.step = step; if (!refine) { shadeMs = bubbleStats.ms; shadeAt = step; } bubbleStats.n = got.n; bubbleStats.walls = got.walls; bubbleStats.gpu = false;
+      if (!forced && !refine) bubStep = nextStep(bubStep, bubbleStats.ms);
       bubCtx.putImageData(bubData, 0, 0);
       bubGl = null;
     }

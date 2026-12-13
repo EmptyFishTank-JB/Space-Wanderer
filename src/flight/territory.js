@@ -34,7 +34,7 @@ export const territoryOf = (v) => override || territoryIs(v) || TERRITORY_DEFAUL
 export const nextTerritory = (v, dir = 1) => TERRITORIES[(TERRITORIES.findIndex((t) => t.id === (territoryIs(v) || TERRITORY_DEFAULT)) + (dir || 1) + TERRITORIES.length * 4) % TERRITORIES.length].id; // (the kept setting's next one: the address's override does not move it)
 export const territoryLabel = (v) => TERRITORIES.find((t) => t.id === territoryOf(v)).label.toUpperCase();
 
-const fillCache = new FillCache(4);
+const fillCache = new FillCache(4, 8); // (8 requests of the same sphere set before work starts: was 12)
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
 let img = null, imgCtx = null, imgData = null, picSig = '', hazeGl = null;
 /** What the last haze cost (for whoever is measuring): { ms, n (spheres drawn, pockets' balls included), blobs, gpu, bw, bh }. */
@@ -55,7 +55,7 @@ export function drawHaze(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 0, 
   const path = env.pathOf ? env.pathOf(env.renderer, opts) : opts.gpu ? 'gpu' : 'cpu', deferred = !!(frame && frame.deferred);
   if (!img || img.width !== hazeDims(W, H).bw || img.height !== hazeDims(W, H).bh) { const d = hazeDims(W, H); img = canvasOf(d.bw, d.bh); imgCtx = img && img.getContext('2d'); imgData = imgCtx && imgCtx.createImageData(d.bw, d.bh); picSig = ''; hazeGl = null; }
   let fill = null;
-  if (path === 'gpu' || imgCtx) { fillCache.budget = st.fillSync ? 1e12 : 3; fill = fillCache.request(bubbles.spheres, bubbleClose()); }
+  if (path === 'gpu' || imgCtx) { fillCache.budget = st.fillSync ? 1e12 : 5; fill = fillCache.request(bubbles.spheres, bubbleClose()); }
   const fillOn = fill && fill.regions.length ? fill : null;
   st.fillBusy = fillCache.active; st.fillRegions = fill ? fill.regions.length : 0; st.fillMs = fill ? fill.stats.ms : 0;
   Object.assign(hazeLast, { bubbles, cam, W, H, t, view, fill: fillOn });

@@ -1915,13 +1915,35 @@ are never in one group: they keep the radical-plane walls, drawn on the lens of 
 crease between a faction's own bubbles, never across a wall, and never bridges two factions). The pockets' territory is worked out
 from the spheres as before, and a smoothed surface just inside a pocket is hidden by it like a sphere's. The card does exactly
 this (`marchGroup`, `groupField` in the shader; the tiles' lists of blended spheres ride in the region tiles' spare channels).
-*On the processor* the exact march costs 3 to 6 times the rays' work (see below), so the game's own processor path draws the
-cheap way (`smoothMode: 'shade'`, `shadeCos2`): the spheres keep their hard hits and silhouette, but the fresnel at a blended
-sphere's hit comes from the blended normal (the same weights), so the shading runs round the crease as if it were rounded
-(no change to the silhouette, the cost of the hard union). `opts.smoothMode: 'march'` (or `bubbleStats.smoothMode`, the
-shots' `smoothMode`) has the processor march exactly: that is the picture the card's is compared with, and the one the tests and
-the screenshots use. Smoothing adds a little volume in the creases (expected); a ray collects at most 32 spheres of a group (the
+*Drawn how.* `smoothMode` has two values. `'march'` is exact: the outline really bridges the seam into a smooth peanut. `'shade'` is the
+cheap way (`shadeCos2`): the spheres keep their hard hits and silhouette, and only the fresnel at a blended sphere's hit comes from
+the blended normal (the same weights), so the shading runs round the crease but the outline keeps its crease. The game now draws
+**exactly where it can afford to**: the DISPLAY page's **Bubble smoothing** row (BUBBLES only; a picker, kept as `galSmoothing`):
+**AUTO** (the default) marches on the card always (the card's adaptive ray step, `nextStep` with `BUBBLE_MS`, absorbs the cost, step 2
+or 3 while turning and finer when still) and on the processor once the camera has stood still 6 frames (`REFINE_FRAMES`): shade while it
+moves, then one exact picture at the finest ray step whose estimated cost stays inside 60 ms (`REFINE_MS`, about 3 times the shade picture's time, scaled by the step);
+**EXACT** marches always, on either path; **FAST** shades always (the old default). `opts.smoothMode` (or `bubbleStats.smoothMode`, the shots'
+`smoothMode`) forces one for the harness, and `bubbleStats.smoothUsed` says what the last picture used. *The regression this fixed:* the card
+marched when it was added (commit 8e7f8ac) and the user approved the smooth seams; `cb3001a` then gave the card the processor's `'shade'`
+as its default, so with `?mapgpu=1` the seams were creased again (the processor never marched in the game). `?bubblesmooth=` was applied
+all along (smooth 2 against 0 changes the same pixels as before); only the mode changed (Sol: 30,000 of 57,600 pixels differ between the card's
+shade and march). Smoothing adds a little volume in the creases (expected); a ray collects at most 32 spheres of a group (the
 first 32 of its tile's list; in a 60-sphere shell this changes 3% of the pixels against 96) and 4 groups.
+**Tolerance rows** (`src/flight/tolerances.js`, `tests/galmap-tolerances.test.mjs`): the DISPLAY page also has **Pocket fill** (the
+closing size, `?bubbleclose=`: OFF, then 0.4 to 3 ly in 0.2 ly steps, default 1.2; shown in BUBBLES and in HAZE, which draws the same filled
+pockets) and **Bubble join** (the blend `k`, `?bubblesmooth=`: OFF for the hard seams, then 0.5 to 5 ly in 0.5 ly steps, default 2; BUBBLES only).
+Sliders like the stems' radius (left and right step them, a click on the track picks the stop), each shows its value in ly, both are kept with
+the record (`galFill`, `galJoin`) and put in force every frame the map is up (`applyTolerances`); a valid address value
+(`?bubbleclose=`, `?bubblesmooth=`) still wins over its row and is the value the row shows. A change makes new pictures at once (both are in the pictures' keys) and the
+fill is worked out again a few ms a frame. *The fill in the game* (not the stills, which work it out whole): `FillCache` waits 8 frames
+for the sphere set to stand still (`settle`), works FILL_MS (5) ms a frame, and, new, hands back the **last fill while a near-enough set (95% of the spheres
+the same, the same closing size) is waited for or worked out**: a turning camera adds and drops stars at the view's edge all the time, and before this the
+pockets and bridged gaps were gone for as long as the map moved and for several seconds after (Sol: about 360 frames of work after it stopped at 3 ms a frame,
+1.5 s of processor time, now 8 + about 220 at 5 ms). A new closing size starts at once (the set has stood still) and shows nothing stale.
+`tools/galmap-bubble-smooth-docs.mjs` photographs the before (`shade`) and after (the default) of a seam close-up, Sol and a gap bridge, on the processor and on
+the card, at 3x, in `docs/bubble-smooth/`. *Measured* (SwiftShader, the dense Sol view / Thal 9258): the card's exact march 579 / 181 ms against its shade 194 / 41 ms at step 1
+(3 and 4.4 times; step 3 shade 44 / 6.6); the processor's march 545 / 102 ms against its shade 168 / 32 ms at step 1 (3.2 times), 71 / 14 against 24 / 4.7 at step 3. On a real card
+expect the march at about 3 times the shade's time at the same ray step; the adaptive step absorbs it (each step coarser is about 2 to 2.5 times cheaper).
 *Enclosed factions.* A foreign bubble inside a filled pocket (or one of a faction's own pockets it overlaps) used to be a pale
 polyhedron: the walls that cut it out were the mean of both colors, lit paler, over a bubble whose own surface the pocket hides.
 Each face of its cell (a lens wall against the enclosing faction's spheres, or a wall inside the territory) is now drawn
