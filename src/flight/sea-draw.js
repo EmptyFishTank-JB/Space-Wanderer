@@ -50,7 +50,7 @@ const STORM = { base: 700, top: 10500, ax: 15000, ay: 12500 };
 // ───────── water's light ─────────
 /** Fresnel's reflectance of water (n 1.33) for unpolarized light, by the cosine of the angle of incidence: a table. */
 const FRES_N = 1024;
-const FRES = Float32Array.from({ length: FRES_N + 2 }, (_, i) => {
+export const FRES = Float32Array.from({ length: FRES_N + 2 }, (_, i) => {
   const c = Math.min(1, i / FRES_N), n = WATER.n, s2 = (1 - c * c) / (n * n), ct = Math.sqrt(Math.max(0, 1 - s2));
   const rs = (c - n * ct) / (c + n * ct), rp = (n * c - ct) / (n * c + ct);
   return c === 0 ? 1 : 0.5 * (rs * rs + rp * rp);
@@ -79,7 +79,7 @@ const SUN_C = [255, 246, 228];
  * blue, as Rayleigh's scattering and a little haze do), its brightest channel kept at the white sun's and its color
  * half way back to white (the eye takes the day's light as white: a low sun's glint warm, not dim).
  */
-const SUN_LOW = (() => {
+export const SUN_LOW = (() => {
   const T = new Float32Array(256 * 3);
   for (let i = 0; i < 256; i++) {
     const am = 1 / ((i + 0.5) / 255 + 0.025), c = [0, 1, 2].map((q) => SUN_C[q] * Math.exp(-[0.03, 0.06, 0.13][q] * am)), k = SUN_C[0] / Math.max(c[0], 1);
@@ -97,9 +97,9 @@ const SUN_LOW = (() => {
  * they reflect is than a flat sea's would be. A table (48 cosines, finer toward grazing, × 24 roughnesses), worked out
  * once by a 12 × 12 Gauss-Hermite sum over the slopes, the first time it's asked for.
  */
-const RL_M = 48, RL_S = 24, RL_SMAX = 0.6;
+export const RL_M = 48, RL_S = 24, RL_SMAX = 0.6;
 let RL = null;
-function roughTable() {
+export function roughTable() {
   // (Gauss-Hermite nodes and weights for 12 points, for ∫ e^{-x²} f(x) dx)
   const X = [0.2453407083009, 0.7374737285454, 1.2340762153953, 1.7385377121166, 2.2549740020893, 2.7888060584281, 3.3478545673832, 3.9447640401156, 4.6036824495507, 5.3874808900112];
   const Wt = [0.4622436696006, 0.2866755053628, 0.1090172060200, 0.0248105208874, 0.0032437733422, 0.0002283386360, 0.0000078025565, 0.0000001086069, 0.0000000004399, 0.0000000000002];
@@ -331,6 +331,17 @@ function stormAt(x, y) {
   return u * u + v * v > 2.25 ? 0 : sgAt(SG_A, stormAt0, x, y);
 }
 const stormTop = (x, y) => sgAt(SG_T, stormTop0, x, y);
+/**
+ * Blackwater's cloud cover on its grid (every node worked out: stormAt0 at each, as sgAt reads them, float32), for the
+ * card's texture (gpu-ocean.js): { nx, ny, d (m between nodes), x0, y0 (the first node's place, m), data }.
+ */
+export function stormGrid() {
+  const data = new Float32Array(SG_NX * SG_NY);
+  for (let o = 0; o < data.length; o++) data[o] = sgNode(SG_A, stormAt0, o);
+  return { nx: SG_NX, ny: SG_NY, d: SG_D, x0: SG_X0, y0: SG_Y0, data };
+}
+/** The storm's own numbers for the card's shader (its reach in m, the sheet's base and top): STORM. */
+export const STORM_SHAPE = STORM;
 
 /**
  * The sky's light along a direction from a world's surface (the same sky drawn above the horizon there, render.js
@@ -350,7 +361,7 @@ const SKY = [0, 0, 0], RR = [0, 0, 0];
  * for ten walls', 0.93 for a hundred: the eye's and film's way with a glare, which never quite reaches the sun's own
  * color, so the path's core shades off to its edges).
  */
-const GK = Float32Array.from({ length: 1026 }, (_, i) => { const u = Math.min(i, 1023.999) / 1024, g = u / (1 - u); return 1 - Math.pow(1 + g * 2, -0.5); });
+export const GK = Float32Array.from({ length: 1026 }, (_, i) => { const u = Math.min(i, 1023.999) / 1024, g = u / (1 - u); return 1 - Math.pow(1 + g * 2, -0.5); });
 const glintK = (g) => { const f = (g / (1 + g)) * 1024, i = f | 0; return GK[i] + (GK[i + 1] - GK[i]) * (f - i); };
 
 /**

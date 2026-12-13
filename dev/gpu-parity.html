@@ -51,6 +51,7 @@ import { inClouds } from '../src/flight/render.js';
 import { gpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
 import { gpuGiant, setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { COST_GIANT } from '../src/flight/gpu-giant.js';
+import { setGpuOceanForTest } from '../src/flight/gpu-ocean-draw.js';
 import { weatherOf } from '../src/flight/atmosphere.js';
 import { holeGas } from '../src/flight/accretion.js';
 import { stageOf } from '../src/flight/menustages.js';
@@ -62,6 +63,8 @@ const D2R = Math.PI / 180;
 const median = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
 const tick = () => new Promise((ok) => setTimeout(ok, 0));
 
+// (the water worlds' pass has a section of its own below: here Earth and the rest of the worlds with seas stay the processor's, as these tolerances were made for)
+setGpuOceanForTest(null);
 // ───────── Sol, and where each shot looks from ─────────
 const data = await loadData();
 const sol = getSystem(MW1_SEED, 'real:sol', data.space);
@@ -933,6 +936,219 @@ async function lostGeo() {
 $g('goGeo').onclick = () => runGeo();
 window.parityGeo = { run: runGeo, pair: pairG, time: timeGeo, lost: lostGeo, cases: GEO_SHOTS.map((c) => c.name), decide: () => gpuDecide('gpu', location.search), budgetGpu: STAR_BUDGET_GPU, stats: () => ({ ...geoStats }) };
 window.parityGeoReady = true;
+</script>
+  <!-- ───────── worlds with seas, clouds and air (GPU stage 3a): a section of its own ───────── -->
+  <h1 id="ocean-h">Water worlds on the graphics card, against the processor</h1>
+  <p>A world with seas, clouds and air (src/flight/gpu-ocean.js) from orbit and a medium range, drawn three ways: the
+  processor as flown (the sea's light worked out once a block of 2 x 2 cells), the processor with every pixel its own
+  ('ref': render.js seaRef) and the card (every pixel). The card is compared with the processor's every-pixel picture
+  (the port itself) and with the processor as flown (the difference is the blocks). The menu's own scenes (Tsiolkovsky and
+  Earth, Earthrise, Earth eclipsing the Sun), Mavis 1102 with its weather and storm (a giant: gpu-giant.js, here so a water
+  world's pass and a giant's meet in one frame), Damian 1020's Blackwater storm from afar, a generated water world and a
+  terminator with the sea's glint. Run headless by <code>node tools/gpu-parity.mjs ocean</code>.</p>
+  <div id="ostatus">loading</div>
+  <div id="oshots"></div>
+<script type="module">
+import { loadData } from '../src/load.js';
+import { MW1_SEED } from '../src/space/world.js';
+import { getSystem } from '../src/space/system.js';
+import { systemScene, advance, v3, rotate } from '../src/flight/world3d.js';
+import { ortho } from '../src/flight/craft.js';
+import { skyFor } from '../src/render/sky.js';
+import { W as W0, H as H0 } from '../src/render/gfx.js';
+import { drawPicture } from '../src/render/film.js';
+import { MenuRenderer } from '../src/flight/menurender.js';
+import { MenuBackdrop } from '../src/flight/menuscene.js';
+import { GraphicsRenderer } from '../src/flight/render-post.js';
+import { gpuDecide, gpuDevice } from '../src/render/gpu/context.js';
+import { setGpuWorldsForTest, gpuWorlds } from '../src/flight/gpu-worlds-draw.js';
+import { COST } from '../src/flight/gpu-worlds.js';
+import { gpuGiant } from '../src/flight/gpu-giant-draw.js';
+import { COST_GIANT } from '../src/flight/gpu-giant.js';
+import { gpuOcean, setGpuOceanForTest } from '../src/flight/gpu-ocean-draw.js';
+import { COST_OCEAN, OCEAN_LIMITS } from '../src/flight/gpu-ocean.js';
+import { coastFrame } from '../src/flight/coast.js';
+import { weatherOf } from '../src/flight/atmosphere.js';
+import { mavisAt } from '../src/space/authored.js';
+
+const D2R = Math.PI / 180, $o = (id) => document.getElementById(id);
+const med = (a) => { const s = [...a].sort((x, y) => x - y); return s.length ? s[s.length >> 1] : null; };
+const data = await loadData();
+const solSc = (() => { const sol = getSystem(MW1_SEED, 'real:sol', data.space), sc = systemScene(MW1_SEED, 'real:sol', data.space, sol.startMt); advance(sc, sol.startMt); return { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space) }; })();
+const genSc = (() => { const sc = systemScene(MW1_SEED, 'mw1:0.0.0.9', data.space, 0); advance(sc, 0); return { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space) }; })();
+const mavSc = (() => { const at = mavisAt(MW1_SEED, data.space), sc = systemScene(MW1_SEED, at.systemId, data.space, 0); sc.wlead = 0; advance(sc, 0); return { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space), id: at.bodyId, damian: sc.bodies.find((b) => b.b && b.b.authored === 'damian') }; })();
+/** k radii from a world in a scene, phase degrees round from its sunward side, looking past its middle (gpu-parity.html far()). */
+function farIn(sc, b, k, phase, nudge = 0.15) {
+  const Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1])), dir = v3.norm(v3.add(v3.mul(Ld, Math.cos(phase * D2R)), v3.mul(side, Math.sin(phase * D2R))));
+  const p = v3.add(b.c, v3.mul(dir, b.R * k)), fr = ortho(v3.mul(dir, -1), [0, 0, 1]);
+  return { p, ...ortho(v3.norm(v3.add(fr.f, v3.mul(fr.r, -nudge))), [0, 0, 1]) };
+}
+/** k radii from a world, straight over a body-fixed direction n (lat, lon of the weather's storm, or Blackwater's middle), looking down at it. */
+function overDir(b, n, k) {
+  const T0 = rotate(b.basis[0], b.basis[2], b.spin), T1 = rotate(b.basis[1], b.basis[2], b.spin), ax = b.basis[2];
+  const d = v3.norm(v3.add(v3.add(v3.mul(T0, n[0]), v3.mul(T1, n[1])), v3.mul(ax, n[2])));
+  return { p: v3.add(b.c, v3.mul(d, b.R * k)), ...ortho(v3.mul(d, -1), ax) };
+}
+function stormDir(b, mt) { const S = weatherOf(b).storm, lon = S.longitude + S.driftRadS * mt, lat = S.latitude; return [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)]; }
+const earth = solSc.scene.byId.earth, mavis = mavSc.scene.byId[mavSc.id], damian = mavSc.damian, genW = genSc.scene.bodies.find((b) => b.id === 'p1');
+/** The shots: scene and camera (or a menu scene by its number), what each is for. */
+const OSHOTS = [
+  { name: 'menuEarth', why: 'menu scene 2: Tsiolkovsky Station and Earth', menu: 2 },
+  { name: 'menuEarthrise', why: 'menu scene 4: Earthrise from the Moon', menu: 4 },
+  { name: 'menuEclipse', why: 'menu scene 15: Earth eclipsing the Sun (its air lit from behind, the halo)', menu: 15 },
+  { name: 'earthFar', why: 'Earth 3.2 radii off, 65 degrees round from the sun', ...solSc, cam: farIn(solSc.scene, earth, 3.2, 65) },
+  { name: 'earthClose', why: 'Earth 1.6 radii off, off center: the box cuts its halo', ...solSc, cam: farIn(solSc.scene, earth, 1.6, 50, 0.5) },
+  { name: 'terminatorGlint', why: 'Earth 2 radii off, 100 degrees round the other way from the sun: the terminator through the middle, the sun\'s glint on the Pacific by the limb', ...solSc, cam: farIn(solSc.scene, earth, 2.0, -100, 0) },
+  { name: 'mavisStorm', why: 'Mavis 1102 1.6 radii straight over its storm (a giant with weather and lightning: its own pass, drawn with a water world\'s in the same frame)', ...mavSc, cam: overDir(mavis, stormDir(mavis, 0), 1.6) },
+  { name: 'damianBlackwater', why: 'Damian 1020 (a moon of Mavis, authored seas) 1.5 radii straight over Blackwater\'s storm, the cumulus on its trade winds', ...mavSc, cam: (() => { const F = coastFrame(damian); return overDir(damian, F.n0.map((_, i) => F.n0[i]), 1.5); })() },
+  { name: 'generatedWater', why: 'a generated system\'s water world (p1 of mw1:0.0.0.9) 2.2 radii off', ...genSc, cam: farIn(genSc.scene, genW, 2.2, 55) },
+];
+const MODES = ['gpu', 'ref', 'cpu', 'full'];
+let oStand; // (a stand-in for the water worlds' drawer, for the fallback check; undefined: the real one)
+/** The real drawer (the page's first section keeps it off between frames). */
+const realOcean = () => { setGpuOceanForTest(undefined); const G = gpuOcean(); setGpuOceanForTest(null); return G; };
+const canv = {};
+const canvasOf = (s, key) => canv[`${key}:${s}`] || (canv[`${key}:${s}`] = Object.assign(document.createElement('canvas'), { width: Math.round(W0 * s), height: Math.round(H0 * s) }));
+class OProbe extends MenuRenderer {}
+const rend = { gpu: new OProbe(), ref: new OProbe(), cpu: new OProbe(), full: new OProbe() };
+const backdrops = {};
+const backdropOf = (n) => backdrops[n] || (backdrops[n] = new MenuBackdrop(data.space, { search: `?menuscene=${n}`, announce: false }));
+const POST = { fog: false, shafts: false, dof: 0, shadows: true, detail: true };
+/**
+ * One frame of a shot in a mode: gpu (the water worlds' pass and giants' sent to the card whatever their cost, all else the
+ * processor), full (every pass on the card: the worlds' runs too), ref (the processor, every pixel its own), cpu (the
+ * processor as flown); ms.
+ */
+function oframe(shot, s, mode) {
+  const r = rend[mode], key = `o${mode}`, c = canvasOf(s, key), ctx = c.getContext('2d'), onCard = mode === 'gpu' || mode === 'full';
+  setGpuWorldsForTest(mode === 'full' ? undefined : null);
+  setGpuOceanForTest(onCard ? oStand : null); // (the real drawer, or the test's stand-in: the page's first section turned it off)
+  const OO = onCard ? gpuOcean() : null, GG = onCard ? gpuGiant() : null, WW = mode === 'full' ? gpuWorlds() : null, co = OO && OO.cost, cg = GG && GG.cost, cw = WW && WW.cost;
+  if (OO) OO.cost = COST_OCEAN.always;
+  if (GG) GG.cost = COST_GIANT.always;
+  if (WW) WW.cost = COST.always;
+  const minPx = OCEAN_LIMITS.minPx;
+  if (onCard) OCEAN_LIMITS.minPx = 0; // (a small world too)
+  r.seaRef = mode === 'ref'; r.giantRef = mode === 'ref';
+  r.stats.gpuOcean = null; r.stats.gpuOceanRun = null; r.stats.gpuGiant = null;
+  try {
+    const t0 = performance.now();
+    if (shot.menu) {
+      const bd = backdropOf(shot.menu);
+      bd.R = r; bd.cache = null; bd.at = -1;
+      const orig = OProbe.prototype.render;
+      r.render = (cc, o, sc) => orig.call(r, cc, o, s);
+      bd.render(5, onCard);
+      ctx.drawImage(bd.cache, 0, 0, c.width, c.height);
+    } else { delete r.render; r.render(ctx, { scene: shot.scene, sky: shot.sky, cam: shot.cam, t: shot.t ?? 12.5, orbits: false, post: { ...POST, ...shot.post, gpu: onCard } }, s); }
+    return performance.now() - t0;
+  } finally {
+    if (OO) OO.cost = co;
+    if (GG) GG.cost = cg;
+    if (WW) WW.cost = cw;
+    OCEAN_LIMITS.minPx = minPx;
+    r.seaRef = false; r.giantRef = false;
+    setGpuWorldsForTest(undefined);
+    setGpuOceanForTest(null);
+  }
+}
+const snapO = (r) => ({ bytes: r.R.bytes.slice(), depth: r.R.depth.slice(), w: r.R.w, h: r.R.h });
+/** Two rasters compared (A the processor's, G the card's) in a box (or everywhere): shares of the box's pixels within 2, 8 and 24 levels, the mean error (percent of 255), differences outside the box, coverage xor, depth. */
+function cmpO(A, G, box) {
+  const [x0, y0, x1, y1] = box || [0, 0, A.w - 1, A.h - 1];
+  let n = 0, le2 = 0, le8 = 0, le24 = 0, sum = 0, outside = 0, cov = 0, zRel = 0, wet = 0, max = 0;
+  for (let y = 0; y < A.h; y++) for (let x = 0; x < A.w; x++) {
+    const k = y * A.w + x, o = k * 4, d = Math.max(Math.abs(A.bytes[o] - G.bytes[o]), Math.abs(A.bytes[o + 1] - G.bytes[o + 1]), Math.abs(A.bytes[o + 2] - G.bytes[o + 2]));
+    const inB = x >= x0 && x <= x1 && y >= y0 && y <= y1, za = A.depth[k], zg = G.depth[k];
+    if (!inB) { if (d || !Object.is(za, zg)) outside++; continue; }
+    n++; if (d > max) max = d; if (d <= 2) le2++; if (d <= 8) le8++; if (d <= 24) le24++; sum += d / 255;
+    if ((za > 0) !== (zg > 0)) cov++;
+    if (za > 0 && zg > 0) zRel = Math.max(zRel, Math.abs(za - zg) / za);
+    if (za > 0) wet++;
+  }
+  const pct = (v) => (100 * v) / n;
+  return { boxPx: n, boxPct: (100 * n) / (A.w * A.h), covered: wet, max, le2: pct(le2), le8: pct(le8), le24: pct(le24), mae: (100 * sum) / n, outside, covXor: cov, zRel };
+}
+const settleO = (shot, s, mode, n = 2) => { for (let i = 0; i < n; i++) oframe(shot, s, mode); };
+/** One shot at one scale: the card's frame and box, the two comparisons, and the times (median ms). */
+async function oceanAt(shot, s, reps) {
+  for (const m of MODES) settleO(shot, s, m);
+  const G = snapO(rend.gpu), orun = rend.gpu.stats.gpuOceanRun, grun = rend.gpu.stats.gpuGiantRun, run = orun || grun, ok = !!(run && run.ok), box = run ? run.box : null;
+  const cmp = {};
+  if (box) { cmp.ref = cmpO(snapO(rend.ref), G, box); cmp.flight = cmpO(snapO(rend.cpu), G, box); }
+  // (every pass on the card at once: the worlds' runs, the giants', the water worlds', against the processor's every-pixel picture, the whole frame)
+  settleO(shot, s, 'full');
+  const full = cmpO(snapO(rend.ref), snapO(rend.full), null), fr = rend.full.stats.gpuRun, fo = rend.full.stats.gpuOceanRun;
+  cmp.full = { ...full, runs: (fr && fr.ok ? 1 : 0) + (fo && fo.ok ? 1 : 0) + (rend.full.stats.gpuGiant != null ? 1 : 0) };
+  const t = { cpu: [], ref: [], gpu: [], pass: [] };
+  for (let i = 0; i < reps; i++) {
+    t.cpu.push(oframe(shot, s, 'cpu')); t.ref.push(oframe(shot, s, 'ref'));
+    t.gpu.push(oframe(shot, s, 'gpu')); const pm = rend.gpu.stats.gpuOcean ?? rend.gpu.stats.gpuGiant; if (pm != null) t.pass.push(pm);
+    await new Promise((r) => setTimeout(r, 0));
+  }
+  const giant = !orun && rend.gpu.stats.gpuGiant != null;
+  return { shot: shot.name, why: shot.why, s, ok, box, giant, run: run && { px: run.px, work: run.work, sent: run.sent }, cpuBallMs: orun ? rend.cpu.stats[orun.body] : null, cmp, ms: { cpu: med(t.cpu), ref: med(t.ref), gpu: med(t.gpu), pass: med(t.pass) } };
+}
+/** Every shot at the scales asked for. opts: { scales, reps, only }. */
+async function oceans({ scales = [1], reps = 2, only = null } = {}) {
+  const decision = gpuDecide('gpu', location.search), results = [];
+  if (decision.path !== 'gpu') return { decision, results };
+  for (const shot of OSHOTS) {
+    if (only && !only.includes(shot.name)) continue;
+    for (const s of scales) { $o('ostatus').textContent = `${shot.name} ${s}x`; results.push(await oceanAt(shot, s, reps)); }
+  }
+  $o('ostatus').textContent = 'done';
+  return { decision, renderer: gpuDevice() && gpuDevice().probe.renderer, ocean: !!realOcean(), results };
+}
+/** A shot drawn alone on a canvas on the page (mode gpu, ref or cpu), scaled up k times (a pixel of the picture k x k): its id, for a screenshot. */
+function oceanPicture(name, s, mode, k = 1) {
+  const shot = OSHOTS.find((x) => x.name === name);
+  settleO(shot, s, mode);
+  const c = canvasOf(s, `o${mode}`), b = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
+  drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel');
+  b.id = `ocean-${name}-${mode}-${k}`; b.style.width = `${b.width / s}px`; b.style.height = `${b.height / s}px`;
+  $o('oshots').append(b);
+  return b.id;
+}
+/** The picture alone at the top left corner (for an exact screenshot). */
+function oceanAlone(id) {
+  for (const c of document.querySelectorAll('#oshots > canvas')) c.style.display = c.id === id ? 'block' : 'none';
+  const c = document.getElementById(id);
+  Object.assign(c.style, { position: 'fixed', left: '0', top: '0', zIndex: '9999' });
+  return { w: parseFloat(c.style.width), h: parseFloat(c.style.height) };
+}
+/** A shot drawn with the card's pass handed a failing drawer (a stand-in that says no): the processor's picture the same frame, as the fallback's check; returns whether it's the processor's own, byte for byte. */
+function oceanFallback(name = 'earthFar', s = 1) {
+  const shot = OSHOTS.find((x) => x.name === name);
+  settleO(shot, s, 'cpu');
+  const A = snapO(rend.cpu);
+  oStand = { cost: COST_OCEAN.always, drawOcean: () => false };
+  let B, ran;
+  try { oframe({ ...shot }, s, 'gpu'); B = snapO(rend.gpu); ran = rend.gpu.stats.gpuOceanRun; } finally { oStand = undefined; }
+  return { same: A.bytes.every((v, k) => v === B.bytes[k]) && A.depth.every((v, k) => Object.is(v, B.depth[k])), run: ran };
+}
+/** A water world's pass with the card lost on the way (the next frame the processor's, the raster untouched): for the fallback check. */
+async function oceanLost() {
+  const shot = OSHOTS.find((x) => x.name === 'earthFar');
+  settleO(shot, 1, 'cpu'); settleO(shot, 1, 'gpu');
+  const before = rend.gpu.stats.gpuOceanRun, A0 = snapO(rend.cpu), dev = gpuDevice(), ext = dev.gl.getExtension('WEBGL_lose_context'), G = realOcean();
+  ext.loseContext();
+  settleO(shot, 1, 'gpu', 1);
+  const A = snapO(rend.gpu), lostFrame = { run: rend.gpu.stats.gpuOceanRun, pass: rend.gpu.stats.gpuOcean, drawn: A.bytes.some((v, k) => (k & 3) !== 3 && v !== 0), same: A.bytes.every((v, k) => v === A0.bytes[k]) };
+  const R = rend.gpu.R, before2 = R.bytes.slice();
+  let lostCall = null;
+  if (G && before) lostCall = G.drawOcean(R, { ocean: true, S: null, box: before.box, i: 0 }, null);
+  const untouched = R.bytes.every((v, k) => v === before2[k]);
+  await new Promise((ok) => setTimeout(ok, 100));
+  ext.restoreContext();
+  await new Promise((ok) => setTimeout(ok, 300));
+  const d3 = gpuDecide('gpu', '');
+  settleO(shot, 1, 'gpu', 2);
+  return { onCardBefore: !!(before && before.ok), lostFrame, lostCall, untouched, restored: d3.path, onCardAfter: !!(rend.gpu.stats.gpuOceanRun && rend.gpu.stats.gpuOceanRun.ok) };
+}
+window.parityOcean = { oceans, oceanPicture, oceanAlone, oceanFallback, oceanLost, SHOTS: OSHOTS.map((x) => x.name) };
+$o('ostatus').textContent = 'ready';
+window.parityOceanReady = true;
 </script>
 </body>
 </html>

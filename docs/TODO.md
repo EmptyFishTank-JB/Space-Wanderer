@@ -8,12 +8,12 @@ open with what's wrong).
 ## Next up
 
 - **GPU roadmap (decided 2026-12-13, from the user's RTX 3060 Ti benchmark):** one stage at a time, each with a CPU fallback, a
-  parity check and a benchmark case: (1) gas giant faces; (2) rings and ringed worlds; (3) seas, clouds and air from orbit;
+  parity check and a benchmark case: (1) gas giant faces; (2) rings and ringed worlds; (3) seas, clouds and air, split in two: **3a, from orbit and a medium range, is done** (`gpu-ocean*.js`: the water, glint, clouds, storms, haze, limb and air at every pixel, from 300 km of altitude up; untested on a real card), **3b, the near surface, is later** (the ground's mesh, the sea's FFT waves and the view at sea level, Damian's coast up close, flying in the air: still the processor's);
   (4) ships, stations, rocks and the rover (4a/4b); (5) post effects and a GPU-resident final frame, no readbacks; (6) close
   range (a giant's air, the ground, the sea); (7) interiors. The galaxy map's GPU path is being rebuilt (it was 3-5x slower
   than the CPU: one readback per pass).
-  **Stage 3 goes ahead now (the user, 2026-12-13):** port the water worlds and storms as they are, then improve the water's
-  surfaces and the storms (above all from afar) on the GPU afterwards.
+  **Stage 3a is ported as it was (2026-12-13):** next the user improves the water's surfaces and the storms (above all from afar) on the
+  GPU: the shader is `src/flight/gpu-ocean-glsl.js`, its parity page `dev/gpu-parity.html`'s water worlds section (`node tools/gpu-parity.mjs ocean`).
 - **A 1080p option, later (the user's intent, not scheduled):** after stage 5. Build every GPU stage resolution-independent now
   (W and H from the renderer, nothing tied to 320x180, sampling ready for sharper textures, nearest by default for the retro
   look). Retro 320x180 stays the default; 640x360 and 960x540 come first; 1080p needs sharper textures and decals, alien

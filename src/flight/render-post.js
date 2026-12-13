@@ -14,6 +14,8 @@ import { gpuHole } from './gpu-hole-draw.js';
 import { planHole } from './gpu-hole.js';
 import { planGiant } from './gpu-giant.js';
 import { gpuGiant } from './gpu-giant-draw.js';
+import { planOcean } from './gpu-ocean.js';
+import { gpuOcean } from './gpu-ocean-draw.js';
 
 export class GraphicsRenderer extends SpaceRenderer {
   constructor() {
@@ -40,9 +42,9 @@ export class GraphicsRenderer extends SpaceRenderer {
    * gpuGiantRun: { box, px, sent, ok } for the last giant planned.
    */
   worlds(o, air, list, near) {
-    const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null;
-    this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null;
-    if (!G && !GG) return super.worlds(o, air, list, near);
+    const gpu = !!(o.post && o.post.gpu), G = gpu ? gpuWorlds() : null, GG = gpu ? gpuGiant() : null, OO = gpu ? gpuOcean() : null;
+    this.stats.gpuWorlds = null; this.stats.gpuRun = null; this.stats.gpuGiant = null; this.stats.gpuGiantRun = null; this.stats.gpuOcean = null; this.stats.gpuOceanRun = null;
+    if (!G && !GG && !OO) return super.worlds(o, air, list, near);
     const R = this.R, view = { W: R.w, H: R.h, FOCAL: R.focal, cam: o.cam };
     // (the ground's own world and a giant you're down in drawn as ever, where they fall in the order)
     const steps = list.map(({ b }) => ((near && near.body === b) || inClouds(b, o.cam) ? { b, cpu: true } : { b, S: this.sphereSetup(b, o, false, air) }));
@@ -50,10 +52,11 @@ export class GraphicsRenderer extends SpaceRenderer {
     while (pos < steps.length) {
       // the next giant the card can draw: the worlds before it in a run of their own
       let gi = -1, gr = null;
-      if (GG) for (let i = pos; i < steps.length && !gr; i++) { gr = planGiant(steps[i], i, view); if (gr) gi = i; }
+      if (GG || OO) for (let i = pos; i < steps.length && !gr; i++) { gr = (GG && planGiant(steps[i], i, view)) || (OO && planOcean(steps[i], i, view)) || null; if (gr) gi = i; } // (a water world's pass, gpu-ocean.js, is one of those too)
       this.worldsSpan(G, steps, pos, gi < 0 ? steps.length : gi, o, air, near, view);
       if (gi < 0) break;
       gr.steps = steps; // (for a stand-in card that draws it with the processor's own drawers: the tests', the parity page's)
+      if (gr.ocean) { this.oceanPass(OO, gr, steps, gi, o, air, near); pos = gi + 1; continue; }
       const sent = worthSending(gr, GG.cost);
       this.stats.gpuGiantRun = { box: gr.box, px: gr.px, sent, ok: false };
       if (!sent) this.drawSteps(steps, gi, gi + 1, o, air, near);
@@ -69,6 +72,21 @@ export class GraphicsRenderer extends SpaceRenderer {
       }
       pos = gi + 1;
     }
+  }
+  /**
+   * A world with seas, clouds and air on the card (gpu-ocean.js planOcean: its disc from orbit or a medium range, never
+   * the ground's own world or one under the handoff altitude), where it's worth the trip (worthSending, by the card's
+   * cost); drawn here instead where it isn't or the card fails, in the same frame. this.stats.gpuOcean: the pass in ms (null
+   * with none); gpuOceanRun: { box, px, work, body, sent, ok } for the last one planned.
+   */
+  oceanPass(OO, gr, steps, gi, o, air, near) {
+    const sent = worthSending(gr, OO.cost);
+    this.stats.gpuOceanRun = { box: gr.box, px: gr.px, work: gr.work, body: gr.S.b.id, sent, ok: false };
+    if (!sent) return this.drawSteps(steps, gi, gi + 1, o, air, near);
+    const t0 = performance.now(), ok = OO.drawOcean(this.R, gr, o);
+    if (!ok) this.drawSteps(steps, gi, gi + 1, o, air, near);
+    this.stats.gpuOcean = +(performance.now() - t0).toFixed(2);
+    this.stats.gpuOceanRun.ok = ok;
   }
   /** Steps a to b of the worlds' list: the stretch the card draws (planRun) in one go where it's worth the trip, the rest here. */
   worldsSpan(G, steps, a, b, o, air, near, view) {

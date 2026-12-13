@@ -16,6 +16,8 @@ import { FOCAL } from '../src/render/celestial.js';
 import { MenuBackdrop } from '../src/flight/menuscene.js';
 import { MenuRenderer } from '../src/flight/menurender.js';
 import { MENU_SCENES } from '../src/flight/menustages.js';
+import { mavisAt } from '../src/space/authored.js';
+import { coastFrame } from '../src/flight/coast.js';
 import { bubbleStats, geoStats, STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { STAR_BUDGET_CPU } from '../src/flight/galview.js';
 import { SHOTS, GEO_SHOTS } from './galmap-cases.js';
@@ -74,6 +76,17 @@ async function flightCase(id) {
   } else if (id === 'gas-giant') {
     const S = solScene(data);
     shot = { ...S, cam: far(S.scene.byId, 'jupiter', 2.0, 50), t: 12.5 };
+  } else if (id === 'water-orbit') {
+    // Earth 1.9 radii off, from its sunward side's quarter: its seas and glint, the cloud sheet over them, the air's rim, a good share of the view
+    const S = solScene(data);
+    shot = { ...S, cam: far(S.scene.byId, 'earth', 1.9, 65), t: 12.5 };
+  } else if (id === 'storm-afar') {
+    // Damian 1020 (a moon of Mavis 1102 with its own seas) 2.2 radii straight over Blackwater's storm: the cumulus, the storm's cloud standing up
+    const at = mavisAt(MW1_SEED, data.space), sc = systemScene(MW1_SEED, at.systemId, data.space, 0);
+    sc.wlead = 0; advance(sc, 0);
+    const b = sc.bodies.find((x) => x.b && x.b.authored === 'damian'), n = coastFrame(b).n0, T0 = rotate(b.basis[0], b.basis[2], b.spin), T1 = rotate(b.basis[1], b.basis[2], b.spin), ax = b.basis[2];
+    const d = v3.norm(v3.add(v3.add(v3.mul(T0, n[0]), v3.mul(T1, n[1])), v3.mul(ax, n[2])));
+    shot = { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space), cam: { p: v3.add(b.c, v3.mul(d, b.R * 2.2)), ...ortho(v3.mul(d, -1), ax) }, t: 12.5 };
   } else if (id === 'ringed') {
     // Saturn from above its ring plane's side, a little lifted: the rings an ellipse across the view
     const S = solScene(data);
@@ -94,8 +107,8 @@ async function flightCase(id) {
           r.render(ctx, { scene: shot.scene, sky: shot.sky, cam: turned(shot.cam, w.yaw, w.pitch), t: shot.t + i / 30, orbits: false, post: { ...POST, gpu } }, scale);
         },
         // (a gas giant's pass on the card is the worlds' own number in the report: gw)
-        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds ?? r.stats.gpuGiant, gpuHole: r.stats.gpuHole }),
-        onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null || r.stats.gpuGiant != null,
+        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds ?? r.stats.gpuGiant ?? r.stats.gpuOcean, gpuHole: r.stats.gpuHole }),
+        onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null || r.stats.gpuGiant != null || r.stats.gpuOcean != null,
       };
     },
   };
@@ -122,8 +135,8 @@ async function menuCase(n) {
           bd.render(5 + i / fps, gpu);
           ctx.drawImage(bd.cache, 0, 0, canvas.width, canvas.height);
         },
-        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds, gpuHole: r.stats.gpuHole }),
-        onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null,
+        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds ?? r.stats.gpuOcean, gpuHole: r.stats.gpuHole }),
+        onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null || r.stats.gpuOcean != null,
       };
     },
   };

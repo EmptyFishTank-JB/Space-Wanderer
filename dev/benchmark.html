@@ -76,6 +76,8 @@ import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js
 import { GpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
 import { COST } from '../src/flight/gpu-worlds.js';
 import { gpuGiant } from '../src/flight/gpu-giant-draw.js';
+import { gpuOcean } from '../src/flight/gpu-ocean-draw.js';
+import { COST_OCEAN } from '../src/flight/gpu-ocean.js';
 import { COST_GIANT } from '../src/flight/gpu-giant.js';
 import { mapGl, geoGl } from '../src/render/gpu/mapgl.js';
 import { build } from './benchmark-scenes.js';
@@ -242,7 +244,9 @@ function forceOn(force, dev) {
   try { H = new GpuHole(dev); H.warm(); setGpuHoleForTest(H); } catch { setGpuHoleForTest(undefined); }
   const GG = gpuGiant(), gcost = GG && GG.cost; // (a gas giant's pass: sent whatever its cost too)
   if (GG) GG.cost = COST_GIANT.always;
-  return () => { if (G) G.cost = cost; if (GG) GG.cost = gcost; setGpuHoleForTest(undefined); setGpuWorldsForTest(undefined); };
+  const GO = gpuOcean(), ocost = GO && GO.cost; // (a water world's pass: sent whatever its cost too)
+  if (GO) GO.cost = COST_OCEAN.always;
+  return () => { if (G) G.cost = cost; if (GG) GG.cost = gcost; if (GO) GO.cost = ocost; setGpuHoleForTest(undefined); setGpuWorldsForTest(undefined); };
 }
 async function runRow(row, info, o) {
   const c = caseById(row.id), out = { key: row.key, id: row.id, scale: row.scale, name: c.name, cpu: null, gpu: null, gpuNote: null, speedup: null, error: null };

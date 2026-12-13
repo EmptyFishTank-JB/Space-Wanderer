@@ -15,6 +15,9 @@
 //   node tools/gpu-parity.mjs giant           the gas giants only (any shot named for one: jupiterClose, saturnNoRings, ...)
 //   node tools/gpu-parity.mjs --giant-scales 1,2    the giants' scales (1)
 //   node tools/gpu-parity.mjs --giant-shots DIR     the giants' pictures for docs/gpu-giants (cpu-jupiter-close_1x.png, gpu-..._3x.png, ...)
+//   node tools/gpu-parity.mjs ocean          the water worlds only (any shot named for one: menuEarth, earthFar, damianBlackwater, generatedWater, ...)
+//   node tools/gpu-parity.mjs --ocean-scales 1,2   the water worlds' scales (1)
+//   node tools/gpu-parity.mjs --ocean-shots DIR    the water worlds' pictures for docs/gpu-water (cpu-earth-tsiolkovsky_1x.png, gpu-..._3x.png, ...)
 //   node tools/gpu-parity.mjs --turning DIR       the view turning near a feeding hole: cpu-turning-before, cpu-turning, gpu-turning
 //
 // The black holes (the card's pass, gpu-hole.js) are compared in the same page: the processor as ideal as it goes (every cell a
@@ -39,7 +42,8 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
-const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots']);
+const valued = new Set(['--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots', '--ocean-scales', '--ocean-shots']);
+const oceanScales = opt('--ocean-scales', '1').split(',').map(Number), oceanShotsDir = opt('--ocean-shots', null);
 const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShotsDir = opt('--giant-shots', null);
 const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
@@ -231,6 +235,49 @@ try {
       console.log(`giant pictures in ${giantShotsDir}`);
     }
   }
+  // ── the water worlds (stage 3a) ──
+  const oceanNames = await p.evaluate(() => window.parityOcean.SHOTS);
+  const oceanOnly = want.length ? oceanNames.filter((n) => want.some((w) => n.toLowerCase().includes(w.toLowerCase()) || 'ocean'.includes(w.toLowerCase()) || 'water'.includes(w.toLowerCase()))) : null;
+  if (!want.length || oceanOnly.length) {
+    const O = await p.evaluate((o) => window.parityOcean.oceans(o), { scales: oceanScales, reps: Math.min(reps, 3), only: oceanOnly });
+    console.log(`\nwater worlds on the card: ${O.ocean ? 'built' : 'NOT BUILT (the processor draws them)'}  (a software card's times: the processor standing in for one, no guide to a real card's)`);
+    if (!O.ocean) failed = true;
+    const oc = ['shot', 's', 'comparison', 'box%', 'max', '<=2%', '<=8%', '<=24%', 'mae', 'outside', 'covXor', 'zRel', 'cpu ms', 'ref ms', 'gpu ms', 'pass ms'];
+    const or = [];
+    for (const r of O.results) for (const m of ['ref', 'flight', 'full']) { const c = r.cmp[m]; or.push([r.shot, `${r.s}`, m, c ? fmt(c.boxPct) : '-', c ? `${c.max}` : '-', c ? fmt(c.le2, 2) : '-', c ? fmt(c.le8, 2) : '-', c ? fmt(c.le24, 2) : '-', c ? fmt(c.mae, 2) : '-', c ? `${c.outside}` : '-', c ? `${c.covXor}` : '-', c ? (c.zRel ? c.zRel.toExponential(1) : '0') : '-', fmt(r.ms.cpu), fmt(r.ms.ref), fmt(r.ms.gpu), fmt(r.ms.pass)]); }
+    const ow = oc.map((h, i) => Math.max(h.length, ...or.map((r) => r[i].length)));
+    const ol = (r) => r.map((v, i) => (i < 3 ? v.padEnd(ow[i]) : v.padStart(ow[i]))).join('  ');
+    console.log(ol(oc)); for (const r of or) console.log(ol(r));
+    console.log('  ref: the processor with the sea worked out at every pixel (as the card does) against the card; flight: the processor as the game flies it (the sea once a block of 2 x 2 cells at 1x, 4 x 4 at 2x) against the card; full: every pass on the card at once (the worlds\' runs, the giants\', the water worlds\') against ref, the whole frame. A shot with a giant (mavisStorm) has the giant\'s pass in it too: its tolerances are the giants\'.');
+    for (const r of O.results) {
+      const bad = [], ref = r.cmp.ref, fl = r.cmp.flight;
+      if (!r.ok || !ref) bad.push('the card drew nothing');
+      else {
+        if (ref.outside) bad.push(`${ref.outside} pixels changed outside the pass's box`);
+        if (ref.covXor) bad.push(`coverage differs at ${ref.covXor} pixels`);
+        if (!(ref.zRel <= 1e-3)) bad.push(`depth ${ref.zRel}`);
+        // (the water worlds' port is exact to the last level: a pixel's float32 against float64; a giant's is the giants' own)
+        const tol = r.giant ? { le2: 99, le8: 99.9, le24: 99.99 } : { le2: 99.9, le8: 99.99, le24: 100 };
+        if (!(ref.le2 >= tol.le2 && ref.le8 >= tol.le8 && ref.le24 >= tol.le24)) bad.push(`against the every-pixel processor ${fmt(ref.le2, 2)}% within 2 (${tol.le2}), ${fmt(ref.le8, 2)}% within 8 (${tol.le8}), ${fmt(ref.le24, 2)}% within 24 (${tol.le24})`);
+        if (!(fl.le24 >= 97)) bad.push(`against the processor as flown only ${fmt(fl.le24, 2)}% within 24 (97)`);
+        const fu = r.cmp.full;
+        if (fu && !(fu.le8 >= 99.9 && fu.outside === 0 && fu.covXor <= 4)) bad.push(`every pass on the card at once: ${fmt(fu.le8, 3)}% of the frame within 8 (99.9), coverage differs at ${fu.covXor}`);
+      }
+      if (bad.length) { failed = true; console.log(`FAIL ${r.shot} ${r.s}x: ${bad.join('; ')}`); }
+    }
+    if (oceanShotsDir) {
+      fs.mkdirSync(oceanShotsDir, { recursive: true });
+      const docName = { earthFar: 'earth-far', menuEarth: 'earth-tsiolkovsky', damianBlackwater: 'blackwater-storm', generatedWater: 'generated-water-world', terminatorGlint: 'terminator-glint', menuEarthrise: 'earthrise', menuEclipse: 'earth-eclipse', mavisStorm: 'mavis-storm' };
+      // (the processor as flown, and for three of them the processor with every pixel its own, which the card matches to a level: cpuref-)
+      const refToo = new Set(['earthFar', 'mavisStorm', 'generatedWater']);
+      for (const n of (oceanOnly || oceanNames).filter((x) => docName[x])) for (const mode of refToo.has(n) ? ['cpu', 'ref', 'gpu'] : ['cpu', 'gpu']) for (const k of [1, 3]) {
+        const id = await p.evaluate(([n, m, k]) => window.parityOcean.oceanPicture(n, 1, m, k), [n, mode, k]);
+        const { w, h } = await p.evaluate((id) => window.parityOcean.oceanAlone(id), id);
+        await p.screenshot({ path: path.join(oceanShotsDir, `${mode === 'ref' ? 'cpuref' : mode}-${docName[n]}_${k}x.png`), clip: { x: 0, y: 0, width: w, height: h } });
+      }
+      console.log(`water world pictures in ${oceanShotsDir}`);
+    }
+  }
   // ── the ways back to the processor ──
   const lost = await p.evaluate(() => window.parity.fallback.lost());
   const lostOk = lost.decisionNext.path === 'gpu' && lost.next.identical && lost.drawRunLost === false && lost.untouched && !lost.black && lost.decisionAfterEvent.reason === 'lost' && lost.decisionRestored.path === 'gpu' && lost.runAfter && lost.runAfter.ok && lost.after.ok;
@@ -240,6 +287,14 @@ try {
   const glOk = gl2.onCardBefore && gl2.lostFrame.same && gl2.lostFrame.drawn && gl2.lostFrame.pass == null && gl2.lostCall === false && gl2.untouched && gl2.restored === 'gpu' && gl2.onCardAfter;
   console.log(`${glOk ? 'ok  ' : 'FAIL'} the card lost with a gas giant on it: it was on the card (${gl2.onCardBefore}), the next frame the processor's (same as before: ${gl2.lostFrame.same}, not black: ${gl2.lostFrame.drawn}, the card's pass ${gl2.lostFrame.pass}), drawGiant on the lost card ${gl2.lostCall} (raster untouched: ${gl2.untouched}); restored: ${gl2.restored}, the giant on the card again (${gl2.onCardAfter})`);
   failed ||= !glOk;
+  const ol2 = await p.evaluate(() => window.parityOcean.oceanLost());
+  const olOk = ol2.onCardBefore && ol2.lostFrame.same && ol2.lostFrame.drawn && ol2.lostFrame.pass == null && ol2.lostCall === false && ol2.untouched && ol2.restored === 'gpu' && ol2.onCardAfter;
+  console.log(`${olOk ? 'ok  ' : 'FAIL'} the card lost with a water world on it: it was on the card (${ol2.onCardBefore}), the next frame the processor's (same as before: ${ol2.lostFrame.same}, not black: ${ol2.lostFrame.drawn}, the card's pass ${ol2.lostFrame.pass}), drawOcean on the lost card ${ol2.lostCall} (raster untouched: ${ol2.untouched}); restored: ${ol2.restored}, the world on the card again (${ol2.onCardAfter})`);
+  failed ||= !olOk;
+  const of2 = await p.evaluate(() => window.parityOcean.oceanFallback());
+  const ofOk = of2.same && of2.run && !of2.run.ok;
+  console.log(`${ofOk ? 'ok  ' : 'FAIL'} a card that fails the water world (an error): the processor draws it the same frame, picture and depth SOFTWARE's exactly: ${of2.same}`);
+  failed ||= !ofOk;
   const hl = await p.evaluate(() => window.parity.fallback.holeLost());
   const hlOk = hl.onCardBefore && hl.next.identical && hl.next.pass == null && hl.decisionRestored.path === 'gpu' && hl.onCardAfter;
   console.log(`${hlOk ? 'ok  ' : 'FAIL'} the card lost with a black hole on it: the hole was on the card (${hl.onCardBefore}), the next frame the processor's (same as SOFTWARE: ${hl.next.identical}, the card drew it: ${hl.next.pass != null}); restored: ${hl.decisionRestored.path}, the hole on the card again (${hl.onCardAfter})`);
