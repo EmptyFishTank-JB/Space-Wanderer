@@ -19,6 +19,8 @@ import { MENU_SCENES } from '../src/flight/menustages.js';
 import { bubbleStats, geoStats, STAR_BUDGET_GPU } from '../src/flight/panels.js';
 import { STAR_BUDGET_CPU } from '../src/flight/galview.js';
 import { SHOTS, GEO_SHOTS } from './galmap-cases.js';
+import { MODEL_CASES } from './benchmark-cases.js';
+import { modelShots } from './gpu-models-shots.js';
 import { galmapShooter } from './galmap-shot.js';
 
 const D2R = Math.PI / 180;
@@ -163,8 +165,35 @@ async function mapCase(id) {
   };
 }
 
+// ───────── the models on the card (stage 4a) ─────────
+/** A models case (dev/benchmark-cases.js MODEL_CASES): the shot of dev/gpu-models-shots.js, the camera swaying a little each frame; the stats say the card's pass in ms and the frame's readbacks and uploads (models + worlds + hole). */
+async function modelsCase(id) {
+  const data = await dataOnce(), shots = await modelShots(data), c = MODEL_CASES.find((x) => x.id === id), shot = shots.find((x) => x.name === c.shot);
+  if (!shot) throw new Error(`no models shot ${c.shot}`);
+  return {
+    describe: { models: true },
+    start({ gpu, scale, canvas }) {
+      canvas.width = Math.round(W0 * scale); canvas.height = Math.round(H0 * scale);
+      const r = new GraphicsRenderer(), ctx = canvas.getContext('2d');
+      const trips = () => {
+        const sc = r.stats.gpuScene && r.stats.gpuScene.ok ? r.stats.gpuScene : null;
+        return { readbacks: (sc ? sc.readbacks : 0) + (r.stats.gpuWorlds != null ? 1 : 0) + (r.stats.gpuHole != null ? 1 : 0), uploads: sc ? sc.uploads : 0 };
+      };
+      return {
+        frame(i) {
+          r.stats.gpuWorlds = null; r.stats.gpuHole = null; r.stats.gpuModels = null; r.stats.gpuScene = null;
+          r.render(ctx, { ...shot.opts(shot.t + i / 30), post: { ...POST, ...shot.post, gpu } }, scale);
+        },
+        stats: () => ({ gpuModels: r.stats.gpuModels, gpuWorlds: r.stats.gpuWorlds, ...trips() }),
+        onCard: () => !!(r.stats.gpuScene && r.stats.gpuScene.ok),
+      };
+    },
+  };
+}
+
 /** The case id's scene, built (the heavy setup, once). Throws where it can't be (the runner logs it and goes on). */
 export async function build(id) {
+  if (MODEL_CASES.some((c) => c.id === id)) return modelsCase(id);
   if (id.startsWith('menu-')) return menuCase(Number(id.slice(5)));
   if (id.startsWith('map-')) return mapCase(id);
   return flightCase(id);

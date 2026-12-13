@@ -1,0 +1,266 @@
+// The models' shader (GLSL ES 3.00, WebGL2), the card's version of render.js model(), station() and rocks(): the vertex
+// shader takes a polygon's record (gpu-models.js: its normal, kind, tag, color, flags...) and its instance's (where the eye
+// is in the model's frame, the star's light, the thrust, the pad cleared) and lights the polygon exactly as the processor
+// does, flat, to one color a triangle; the fragment shader reads a texture's texel by the texel (nearest, as the
+// raster does: a switch makes it bilinear), tests the pixel against the picture drawn before it (the GPU frame's depth)
+// and writes the color and the depth the processor's raster keeps (1/z, its four bytes), plus the hardware depth that sorts
+// the models among themselves. Every number that is also the processor's is made from gpu-models.js's own (LIGHT, KIND, TAG,
+// FLAG), so none can drift. The picture's size and focal length are uniforms: nothing is 320 x 180.
+import { LIGHT, KIND, TAG, MODE, FLAG, PT, IT, ROW } from './gpu-models.js';
+import { NEAR } from '../walk/raster.js';
+import { STATION } from './world3d.js';
+
+const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
+const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
+/** The #defines both shaders share, from the processor's own constants. */
+export const HEAD = [
+  ...Object.entries(KIND).map(([k, v]) => `#define KIND_${k.toUpperCase()} ${v}`),
+  ...Object.entries(TAG).map(([k, v]) => `#define TAG_${k.toUpperCase()} ${v}`),
+  ...Object.entries(MODE).map(([k, v]) => `#define MODE_${k.toUpperCase()} ${v}`),
+  ...Object.entries(FLAG).map(([k, v]) => `#define F_${k} ${v}`),
+  `#define PT ${PT}`, `#define IT ${IT}`, `#define ROW ${ROW}`,
+  `#define NEAR ${f(NEAR)}`,
+  `#define L_SUN_DARK ${f(LIGHT.sunDark)}`,
+  `#define L_DARK_HULL ${f(LIGHT.darkHull)}`,
+  `#define L_CLOSE ${f(LIGHT.closeM)}`,
+  `#define L_GLASS_BASE ${f(LIGHT.glassBase)}`, `#define L_GLASS_SUN ${f(LIGHT.glassSun)}`,
+  `#define L_ST_FRONT ${f(LIGHT.stationFront)}`, `#define L_ST_SIDE ${f(LIGHT.stationSide)}`, `#define L_ST_FLOOD ${f(LIGHT.stationFlood)}`, `#define L_ST_GLASS ${f(LIGHT.stationGlass)}`,
+  `#define L_HG_WALL ${f(LIGHT.hangarWall)}`, `#define L_HG_FLOOR ${f(LIGHT.hangarFloor)}`, `#define L_HG_NX ${f(LIGHT.hangarWallNx)}`,
+  `#define L_ROCK_AMB ${f(LIGHT.rockAmb)}`, `#define L_ROCK_LIT ${f(LIGHT.rockLit)}`,
+  `#define L_TEX_MAX ${f(LIGHT.texMax)}`,
+  `#define L_NOZZLE_COLD ${f(LIGHT.nozzleCold)}`, `#define L_NOZZLE_ON ${f(LIGHT.nozzleOn)}`,
+  `#define ST_HALF_L ${f(STATION.L / 2)}`,
+  `#define C_WINDOW ${v3(LIGHT.windowC)}`, `#define C_NOZZLE_HOT ${v3(LIGHT.nozzleHot)}`,
+  `#define C_GLASS_DARK ${v3(LIGHT.glassDark)}`, `#define C_GLASS_LIT ${v3(LIGHT.glassLit)}`,
+  `#define C_PAD_ON ${v3(LIGHT.padOn)}`, `#define C_PAD_OFF ${v3(LIGHT.padOff)}`, `#define C_PAD_LIGHT ${v3(LIGHT.padLight)}`, `#define C_PAD_DIM ${v3(LIGHT.padDim)}`,
+  `#define C_DERELICT_BEACON ${v3(LIGHT.derelictBeacon)}`, `#define C_DERELICT_DEAD ${v3(LIGHT.derelictDead)}`,
+].join('\n');
+
+export const MODELS_VS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+${HEAD}
+layout(location = 0) in vec3 aPos;
+layout(location = 1) in vec2 aUV;
+layout(location = 2) in float aPoly;
+layout(location = 3) in float aInst;
+
+uniform sampler2D uPoly;   // poly records: PT texels each, ROW wide
+uniform sampler2D uInst;   // instance records: IT texels each
+uniform vec4 uView;        // the picture's width, height, the focal length, 0
+uniform vec4 uPhA;         // the clock's sine angles: 1.1, 1.6, 1.7, 2.2 (rad, worked out in float64)
+uniform vec4 uPhB;         // 2.3, 3, 4, spare
+uniform vec4 uMod;         // the chase lights' moduli: t*6 mod 10, t*6 mod 12, t*8 mod 16, spare
+uniform float uT;          // t mod 4096 (the spinning parts only)
+uniform int uBase;         // the first instance of this draw
+uniform int uDyn;          // 1: the instance is the vertex's own (aInst), the posed polygons' stream
+
+flat out vec4 vCol;        // the polygon's flat color (0..255)
+flat out vec4 vTex;        // the atlas entry (-1: none), the shade, the level's number
+flat out vec2 vOrg;        // the texel origin (the polygon's first corner's, at its level)
+out vec2 vUV;
+
+vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
+vec4 I(int inst, int k) { int per = ROW / IT; return texelFetch(uInst, ivec2((inst % per) * IT + k, inst / per), 0); }
+bool has(int fl, int bit) { return (fl & bit) != 0; }
+float wheelAngle(float front, float dx, float side, float halfTrack, float L) {
+  if (front == 0.0 || dx == 0.0) return 0.0;
+  float k = tan(front) / L;
+  return atan((dx * k) / (1.0 - side * halfTrack * k));
+}
+vec3 rot(vec3 v, vec3 ax, float a) { float c = cos(a), s = sin(a); return v * c + cross(ax, v) * s + ax * dot(ax, v) * (1.0 - c); }
+
+void main() {
+  int poly = int(aPoly + 0.5);
+  int inst = uDyn == 1 ? int(aInst + 0.5) : uBase + gl_InstanceID;
+  vec4 p0 = P(poly, 0), p1 = P(poly, 1), p2 = P(poly, 2), p3 = P(poly, 3), p4 = P(poly, 4), p5 = P(poly, 5), p6 = P(poly, 6), p7 = P(poly, 7), p8 = P(poly, 8);
+  vec4 i0 = I(inst, 0), i1 = I(inst, 1), i2 = I(inst, 2), i3 = I(inst, 3), i4 = I(inst, 4), i5 = I(inst, 5), i6 = I(inst, 6), i7 = I(inst, 7), i8 = I(inst, 8), i9 = I(inst, 9), i10 = I(inst, 10), i11 = I(inst, 11);
+  vec3 n = p0.xyz; bool hasN = p0.w > 0.5;
+  vec3 cullP = p1.xyz; int kind = int(p1.w + 0.5);
+  vec3 c = p2.rgb; int tag = int(p2.w + 0.5);
+  vec3 ln = p3.xyz; float sh = p3.w;
+  vec3 cen = p4.xyz; float rad = p4.w;
+  int fl = int(p6.w + 0.5);
+  float texIdx = p7.x, levels = p7.y, tone = p7.z;
+  int ipad = int(p7.w + 0.5), pi = ipad % 4096, ppad = ipad / 4096 - 1;
+  float i_ = float(pi);
+  float texM = p8.x; int grp = int(p8.y + 0.5); vec2 org = p8.zw;
+  vec4 p9 = P(poly, 9), p10 = P(poly, 10);
+
+  vec3 q = i0.xyz; float sc = i0.w;
+  vec3 rowR = i1.xyz, rowU = i2.xyz, rowF = i3.xyz; int mode = int(i1.w + 0.5);
+  vec3 L = i4.xyz; float sun = i4.w;
+  vec3 U = i5.xyz; float top = i5.w;
+  float amb = i6.x, env = i6.y, thrust = i6.z, charge = i6.w;
+  float dm = i7.x, fineAt = i7.y; bool gearDown = i7.z > 0.5, dark = i7.w > 0.5;
+  int ipadI = int(i8.x - (i8.x < 0.0 ? 0.5 : -0.5)); bool lightsOn = i8.y > 0.5; int excl = int(i8.z + 0.5);
+  bool inside = i9.x > 0.5, front = i9.y > 0.5;
+  vec3 tint = i10.rgb;
+  float sin11 = sin(uPhA.x), sin22 = sin(uPhA.w), ph23 = uPhB.x, sin3 = sin(uPhB.y), sin4 = sin(uPhB.z);
+
+  // a wheel's (the rover's): rolled about its axle, turned about its upright by its steering, about its own middle
+  vec3 pos = aPos;
+  if (has(fl, F_WHEEL)) {
+    float steerK = int(p9.w + 0.5) == 2 ? wheelAngle(i11.y, p10.x, p10.y, p10.z, p10.w) : int(p9.w + 0.5) == 1 ? i11.y : 0.0;
+    vec3 c0 = p9.xyz;
+    pos = c0 + rot(rot(pos - c0, vec3(0.0, 1.0, 0.0), i11.x), vec3(0.0, 0.0, 1.0), steerK);
+    n = rot(rot(n, vec3(0.0, 1.0, 0.0), i11.x), vec3(0.0, 0.0, 1.0), steerK);
+    cullP = c0 + rot(rot(cullP - c0, vec3(0.0, 1.0, 0.0), i11.x), vec3(0.0, 0.0, 1.0), steerK);
+  }
+  // the point, spun if it's a rotor's (about its own axis, by the clock)
+  if (has(fl, F_SPIN)) {
+    float a = mod(uT * p5.w, 6.283185307179586);
+    pos = p5.xyz + rot(pos - p5.xyz, p6.xyz, a);
+    cullP = p5.xyz + rot(cullP - p5.xyz, p6.xyz, a);
+  }
+
+  // whether it's drawn at all
+  bool vis = true;
+  if (has(fl, F_GEAR) && !gearDown) vis = false;
+  if (mode != MODE_STATION) {
+    if (has(fl, F_FINE) && dm > fineAt) vis = false;
+    if (has(fl, F_FAR) && dm <= fineAt) vis = false;
+  } else {
+    if (has(fl, F_EXTRA)) { if (inside) vis = false; }
+    else if (has(fl, F_BOTH)) { if (!inside && !front) vis = false; }
+    else if (has(fl, F_INNER)) { if (!inside && !front) vis = false; }
+    else if (inside) vis = false;
+  }
+  if (uDyn == 0 && grp > 0 && ((excl >> (grp - 1)) & 1) == 1) vis = false;
+  if (has(fl, F_CULL) && dot(q - cullP * sc, n) <= 0.0) vis = false;
+
+  vec3 col = c;
+  float shade = 1.0, tex = -1.0, lvl = 0.0;
+  vec2 uv = aUV - org; vec2 uvOrg = org;
+  vec3 nn = hasN ? n : vec3(0.0, 0.0, 1.0);
+
+  if (mode == MODE_ROCK) {
+    col = tint * (L_ROCK_AMB + L_ROCK_LIT * max(0.0, dot(n, L)));
+  } else if (mode == MODE_SHIP) {
+    float lam = max(0.0, dot(n, L)) * sun * (1.0 - amb) + amb + (top != 0.0 ? top * max(0.0, dot(n, U)) : 0.0);
+    if (kind == KIND_WINDOW) col = C_WINDOW;
+    else if (kind == KIND_GLASS) col = mix(C_GLASS_DARK, C_GLASS_LIT, lam * 0.5);
+    else if (kind == KIND_NOZZLE) col = thrust > L_NOZZLE_ON ? mix(c * L_NOZZLE_COLD, C_NOZZLE_HOT, min(1.0, thrust)) : c * lam;
+    else col = c * lam;
+  } else if (mode == MODE_STATION) {
+    bool blink = sin4 > 0.0;
+    float k = 1.0;
+    if (kind == KIND_LAMP) {
+      if (tag == TAG_SLOTL || tag == TAG_SLOTR) col = ((sin4 > 0.0) == (tag == TAG_SLOTL)) ? c : c * 0.3;
+      else if (tag == TAG_CHASE) col = c * (mod(uMod.x + i_, 10.0) < 1.5 ? 1.0 : 0.25);
+      else if (tag == TAG_BEACON) col = sin22 > 0.7 ? c : c * 0.2;
+      else if (tag == TAG_APPROACH) col = c * (mod((12.0 - i_) - uMod.y, 12.0) < 1.6 ? 1.0 : 0.28);
+      else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
+    } else if (kind == KIND_EXT) {
+      k = (cullP.x > ST_HALF_L - 1.0 ? L_ST_FRONT : L_ST_SIDE) + L_ST_FLOOD * max(0.0, dot(hasN ? n : vec3(1.0, 0.0, 0.0), L));
+      col = c * k;
+    } else if (kind == KIND_GLASS) {
+      col = c * L_ST_GLASS;
+    } else {
+      float nx = hasN ? abs(n.x) : 0.0;
+      k = nx > L_HG_NX ? L_HG_WALL : L_HG_FLOOR;
+      col = c * k;
+      if (tag == TAG_PADRING && ipadI == ppad) col = blink ? C_PAD_ON : C_PAD_OFF;
+    }
+    if (texIdx >= 0.0) {
+      // plating laid on in meters: the size of texture for how far off it is, so it reads near and holds still far
+      float d = max(1.0, length(q - cen) - rad * 0.5);
+      lvl = clamp(floor(log2(d / (uView.z * texM))), 0.0, levels - 1.0);
+      tex = texIdx + lvl;
+      shade = min(L_TEX_MAX, tone * k);
+      uv = (aUV - org) / exp2(lvl); uvOrg = org / exp2(lvl);
+    }
+  } else {
+    // a model of models.js (a hull, a rover, a base, the Latchwing...)
+    if (kind == KIND_SHIELD) {
+      // an energy shield: its lattice, glowing, a slow shimmer along it
+      if (texIdx >= 0.0) { tex = texIdx; shade = 0.8 + 0.2 * sin(uPhA.z + cullP.z * 0.05); } else vis = false;
+    } else if (has(fl, F_EXTTEX)) {
+      // a flat plate, turned either way, is lit from whichever side the star is
+      float lam = hasN ? max(0.0, dot(ln, L)) : abs(dot(ln, L));
+      float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(ln, U)) : abs(dot(ln, U))) : 0.0)) * sh;
+      if (dark) k *= L_DARK_HULL;
+      if (dm < L_CLOSE && texIdx >= 0.0) { tex = texIdx; shade = k; } else col = c * (k / sh);
+    } else {
+      if (tag == TAG_PADRING && ipadI == ppad) col = sin4 > 0.0 ? C_PAD_ON : C_PAD_OFF;
+      else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
+      else if (tag == TAG_ROVERHEADLIGHT && !lightsOn) col = c * 0.12;
+      else if (kind == KIND_LAMP) {
+        if (tag == TAG_THRUST) col = c * (0.25 + 0.75 * max(thrust, charge));
+        else if (tag == TAG_GLOW) col = c * (0.35 + 0.65 * (0.5 + 0.5 * sin(uPhA.y - i_)));
+        else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
+        else if (tag == TAG_BEACON || tag == TAG_NAV) col = sin3 > 0.0 ? c : c * 0.3;
+      } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env;
+      else col = c * (amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0));
+      // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
+      if (dark) col = kind == KIND_LAMP ? (tag == TAG_BEACON && sin11 > 0.85 ? C_DERELICT_BEACON : C_DERELICT_DEAD) : col * L_DARK_HULL;
+    }
+  }
+
+  vCol = vec4(col, 0.0);
+  vTex = vec4(tex, shade, lvl, 0.0);
+  vUV = uv; vOrg = uvOrg;
+  if (!vis) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
+  // the eye's view of the point: its frame's rows, the raster's own projection (x right, y up, z ahead)
+  vec3 d = pos * sc - q;
+  vec3 v = vec3(dot(rowR, d), dot(rowU, d), dot(rowF, d));
+  // clip space: w is the depth, so 1/w across the triangle is the raster's 1/z; y flips (the raster's rows run down, the card's row j is the raster's row j); z so that the near plane is at NEAR
+  gl_Position = vec4(v.x * 2.0 * uView.z / uView.x, -v.y * 2.0 * uView.z / uView.y, v.z - 2.0 * NEAR, v.z);
+}
+`;
+
+export const MODELS_FS = `#version 300 es
+precision highp float;
+precision highp int;
+precision highp sampler2D;
+${HEAD}
+flat in vec4 vCol;
+flat in vec4 vTex;
+flat in vec2 vOrg;
+in vec2 vUV;
+layout(location = 0) out vec4 oC;
+layout(location = 1) out vec4 oZ;
+uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (the raster's float, held as bytes)
+uniform sampler2D uAtlas;   // every texture's texels, side by side
+uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
+uniform float uFilter;      // 0: nearest (the look); 1: bilinear
+
+float baseIz(ivec2 p) {
+  uvec4 b = uvec4(texelFetch(uBaseZ, p, 0) * 255.0 + 0.5);
+  return uintBitsToFloat(b.x | (b.y << 8u) | (b.z << 16u) | (b.w << 24u));
+}
+vec4 encode(float z) {
+  uint b = floatBitsToUint(z);
+  return vec4(float(b & 255u), float((b >> 8u) & 255u), float((b >> 16u) & 255u), float(b >> 24u)) / 255.0;
+}
+// a texel, by its whole-number place in the texture (wrapped or held at the edge as the texture says)
+vec4 texel(int e, ivec2 t) {
+  vec4 r = texelFetch(uRects, ivec2(e * 2, 0), 0), x = texelFetch(uRects, ivec2(e * 2 + 1, 0), 0);
+  ivec2 size = ivec2(r.zw);
+  if (x.x > 0.5) { t = ivec2(((t.x % size.x) + size.x) % size.x, ((t.y % size.y) + size.y) % size.y); }
+  else { t = clamp(t, ivec2(0), size - 1); }
+  return texelFetch(uAtlas, ivec2(r.xy) + t, 0);
+}
+
+void main() {
+  float iz = gl_FragCoord.w;
+  if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
+  vec3 c;
+  if (vTex.x >= 0.0) {
+    int e = int(vTex.x + 0.5);
+    vec4 tx;
+    vec2 uvT = vUV + vOrg; // (the polygon's texel origin added back: its own texels were interpolated small, so a coarse interpolator can't shift them)
+    if (uFilter > 0.5) {
+      vec2 f = uvT - 0.5; ivec2 i0 = ivec2(floor(f)); vec2 w = f - floor(f);
+      tx = mix(mix(texel(e, i0), texel(e, i0 + ivec2(1, 0)), w.x), mix(texel(e, i0 + ivec2(0, 1)), texel(e, i0 + ivec2(1, 1)), w.x), w.y);
+    } else tx = texel(e, ivec2(uvT)); // (the whole part toward zero, as the raster's | 0)
+    if (floor(tx.a * 255.0 + 0.5) < 128.0) discard;
+    float sh = floor(vTex.y * 256.0 + 0.5);
+    c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * sh / 256.0));
+  } else c = floor(clamp(vCol.rgb, 0.0, 255.0));
+  oC = vec4(c / 255.0, 1.0);
+  oZ = encode(iz);
+  gl_FragDepth = iz / (1.0 + iz);
+}
+`;

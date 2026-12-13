@@ -29,3 +29,14 @@ export function rowsFor(ids = null, scales = SCALES) {
   }
   return rows;
 }
+
+// ───────── the models on the card (stage 4a): ships, stations, rocks and the rover, drawn in one pass (dev/gpu-models-shots.js) ─────────
+// Each runs the processor and the card; the card's rows report the frame's trips (rb: readbacks a frame, the models' pass and the worlds'
+// and the hole's), gm: the models' pass in ms. (A separate block: the cases above are the stages before it.)
+export const MODEL_CASES = [
+  { id: 'station-approach', kind: 'flight', short: 'station approach', shot: 'stationApproach', name: 'Flight: a drum station and its traffic (menu scene 14): the hull plating, the lamps, ships on their way in and out' },
+  { id: 'hangar', kind: 'flight', short: 'hangar', shot: 'hangar', name: 'Flight: docked inside the hangar (menu scene 12): the pads and their glyphs, the floodlit faces' },
+  { id: 'rock-field', kind: 'flight', short: 'rock field', shot: 'rockField', name: 'Flight: a ring-rock field, ninety rocks round the eye and a miner among them' },
+  { id: 'dogfight', kind: 'flight', short: 'dogfight', shot: 'dogfight', name: 'Flight: a dogfight over Earth, seven ships under thrust, rounds and a flash' },
+];
+CASES.push(...MODEL_CASES);
