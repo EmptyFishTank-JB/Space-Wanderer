@@ -122,7 +122,7 @@ keeps all its text inside its frame at every UI size, FILL SCREEN on or off, wit
 (long lines wrap or are cut to the frame's width; `tests/menu-layout.test.mjs` checks the layouts). The pause screen's last item,
 **Main menu**, saves and goes back to it. `/?skipmenu` goes straight aboard as before (the tools and tests use it).
 
-Behind it, drawn by the flight's own renderer at the game's 320×180, one of **eighteen scenes**, picked at random each time
+Behind it, drawn by the flight's own renderer at the game's 320×180, one of **twenty-one scenes**, picked at random each time
 the game opens and never the same one twice running (the last is kept in the browser's local storage, `space-wanderer.menuScene`).
 Each is composed as a film shot, the subject on the right and the left clear for the menu's text, and each drifts slowly
 round a two-minute loop:
@@ -149,13 +149,17 @@ round a two-minute loop:
    the menu; the 3D is drawn eight times a second here (about 30 ms a frame, the giant's air being the cost), the film
    look over it every frame.
 
-6. **Sagittarius A\***: the Milky Way's central black hole (the game's own system `real:sagittarius-a`), its lens some
-   forty pixels across on the right, bending a crowd of core stars (2,600 more than the catalog gives the sky: made for the shot)
-   and a hot, banded disk of gas turned nearly edge-on, whose far side the lens throws up over the shadow and round under
-   it as a ring, its near side laid across the shadow, the side coming toward us brighter. A survey ship hangs a km from the
-   camera, lower right, for scale (it is in front of the lens, so the lens does not bend it). The camera sweeps a few degrees
-   round the hole and back; the lens and the shadow are the game's own (`render.js` `blackHole`), the disk the menu's
-   (`menurender.js`, drawn into the picture before the lens bends it).
+6. **A pulsar and its lighthouse beams**: a neutron star, the flight's own (`render.js` `exotic`: a tiny, intensely bright
+   blue-white point in a halo), but with two narrow beams from its magnetic poles in place of the flight's wide jets,
+   sweeping round a tilted spin axis (a turn in 12 s, so the eye can follow: a real pulsar turns many times a second) and
+   brightening the star's halo when one sweeps across the line of sight. Ten wisps of gas sit on the beams' cone (a faint
+   violet of their own); each is lit blue-white as a beam crosses it and glows on for a moment after, so a wisp lights
+   every second or so, now one side of the star, now the other (`menurender.js` `pulsar`, `pulsarAt`, `wispLit`). In the
+   lower left a small station (a patchwork outpost) shelters behind a moon, on the line from the star through the moon,
+   in its shadow: dim, its lamps the only light on it. Liberties: the star is 35 km from the moon and the moon 19 km across
+   (the station must be within the 90 km at which the flight draws one as a shape), and the beams' turn. About 10 ms a
+   render. (Scene 6 was the painted Sagittarius A\* shot; the stage, `stageSgrA`, stays for scenes 16 to 18, which are
+   built on it.)
 7. **A station at a black hole**: a generated stellar black hole (11 solar masses), no disk, a sparse field of stars behind,
    and a companion star far behind the hole, which the lens bends into a bright arc outside the shadow and a faint one
    inside it; a ring station with pylons in front. (The companion is the system's origin, so it is the light the station
@@ -191,11 +195,11 @@ round a two-minute loop:
     arc. The flight's worlds draw nothing round a disc lit from behind, so `menurender.js` lays the ring (`backlit`)
     for a scene that asks (`scene.backlit`); no other view is changed.
 
-16. **A black hole with a thin bright disk** (it was "Sagittarius A\* (true disk)", renamed because Sgr A\* has no such disk; scene 17 is Sgr A\* as the flight draws it): scene 6's shot again (same system, crowd of stars and ship for scale) with the flight's own
-    disk in place of scene 6's painted one (see *Black holes* below): a thin flared slab of gas whose far side the bent
+16. **A black hole with a thin bright disk** (it was "Sagittarius A\* (true disk)", renamed because Sgr A\* has no such disk; scene 17 is Sgr A\* as the flight draws it): the old scene 6's shot (same system, crowd of stars and ship for scale) with the flight's own
+    disk in place of the painted one it had (see *Black holes* below): a thin flared slab of gas whose far side the bent
     light arches over and under the shadow, a thin photon ring, the side coming toward us brighter and bluer, streaks
-    and clumps orbiting at Keplerian rates. Scene 6 is unchanged, to compare the two side by side. (Liberty: in the
-    flight Sagittarius A\* is a quiet hole with only a faint ring; here it is fed, as scene 6's was painted.) The disk
+    and clumps orbiting at Keplerian rates. (Liberty: in the
+    flight Sagittarius A\* is a quiet hole with only a faint ring; here it is fed, as the old scene 6's was painted.) The disk
     is traced on a finer grid than the flight's, about 25 ms a frame in a desktop browser, the 3D drawn ten times a second.
 
 17. **Sagittarius A\* (as observed)** (the scene id, `sgratruegap`, is as it was; it was "true disk, v3": the gap style with a
@@ -205,7 +209,7 @@ round a two-minute loop:
     the black shadow, a thin photon ring, a brighter crescent on the side turning toward us (Doppler beaming), the soft haze
     of the flow round it. Every 44 s a hot spot (GRAVITY's flares, which orbit near the innermost stable orbit every 30 to 70
     minutes; here a lap in 15 to 21 s, some 140 times faster) lights, a faint blob that circles the ring for 19 s and fades.
-    No ship, no jet. Scenes 6 and 16, the other two Sagittarius A\* scenes, are unchanged to compare. About 30 ms a render,
+    No ship, no jet. Scene 16, the other Sagittarius A\* scene, is unchanged to compare. About 30 ms a render,
     the 3D drawn ten times a second.
 
 18. **A feeding black hole**: a stellar hole fed by a companion star (the `feeding` style, below), in the flight's own
@@ -217,15 +221,50 @@ round a two-minute loop:
     the disk, drifting slowly across the near glow (an artist's liberty: no planet survives so near). About 20 ms a render.
     Ideas from reference images of such holes; no frame is copied.
 
-**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all eighteen numbered with their names, the one showing
+19. **A storm over a ridge on Mavis 1102**: dusk on the first of Mavis 1102's moons (the rocky one; a thick air is given it,
+    a liberty, since the data's moon has none), on a ridge crest of the ground's own relief. The Trailglass Beetle is parked
+    on the crest, work light on; the survey ship stands on its gear 250 m off along the ridge, landing lights on; Mavis 1102,
+    24 degrees across, hangs in the sky behind a storm, mostly dark (the star is low and to the side), a wall of dark cloud fifteen
+    kilometers off lit rose on the side of the low star behind the camera. Its bolts are grown by `lightning.js` (the dielectric breakdown model, as
+    Mavis's own storms' are: the leader stepping out, the return stroke, the flickering re-strikes) and each lights the
+    cloud from inside, and the ground and the rover by a light in the picture (`render.js` `spotlight`, here in the cold
+    color of lightning), the three near strikes at the right edge hardest; between them heat lightning flickers in the cloud.
+    Every strike is placed by the clock (11 of them and 9 flashes in a loop of 120 s). About 45 ms a render, the 3D
+    drawn ten times a second.
+20. **An outpost inside a nebula**: an outpost (a patchwork of the game's) in haze that goes back in six layers, violet at
+    the back, then rose, teal, a warm one, and two near wisps, each a plane across the view drifting on its own and sliding
+    as the camera sways (the near ones far, the far ones hardly: the parallax), lit from within by four young hot stars,
+    blue-white points in glows, one of them the outpost's own light, so the haze glows near them and falls dark away from
+    them. Each layer veils only what is farther than it (the depth buffer), so the outpost is clear of the layers
+    in front of it and the ships behind a layer are dimmed by it. Small ships (the game's Wren, Linnet, Courser, Tern and
+    Latchwing) drift across at a half to two and a half kilometers, each a hull and an engine glow with a wake (`menurender.js`
+    `nebulaHaze`). About 20 ms a render.
+21. **Combat zone**: Sol's belt, the Sun a point off the right of the picture, a ship hanging back two hundred meters from the
+    dead hulk of a liner (a Heron, dark, turning once in two minutes), debris round it turning each its own slow way, and a
+    kilometer beyond it a dogfight: a liner, two Kestrels and a Tern against two pirate Coursers, each flying a loop of its
+    own. Their guns fire in bursts: the flight's own rounds (`render.js` `beams`: a multi-cannon's tracers thin and pale,
+    a cannon's thick and orange, slowed to under a kilometer a second so the eye follows them at ten pictures a second),
+    some bursts hitting and flashing blue on the shield (orange on the hull of a ship that is dying); then the ship
+    blows up (`render.js` `boom`: the flash, the fireball, the shockwave, the fragments) and, twelve seconds on, a new
+    one jumps in with a flash. About 4 ms a render.
+
+    Ideas from reference images only, no frame copied. Pictures of the new scenes at two moments each, at 320 by 180 and
+    scaled up 3 times, are in `docs/menuscenes/` (`new-pulsar-beam-south`, `-north`, `new-storm-strike-near`, `-far`,
+    `new-nebula-1`, `-2`, `new-combat-fire`, `-explosion`), made by `tools/menuscene-shots.mjs` from `dev/menuscene.html`
+    (`?menuscene=6&t=1.45`: a scene at a moment of your choosing, with the menu's words over it; `&page=scenes` the scene
+    list; `&menu=0` no words; `window.menuTime()` times the renders). The times above are medians in headless Chromium on a
+    machine on which the aerostat scene takes 30 ms and the hangar 28.
+
+**The MENU SCENES list** (DEVELOPER, last item before BACK) shows all twenty-one numbered with their names, the one showing
 marked `<`, the pick starting on it; choosing one (keyboard, pad or mouse, as on every page) leaves the list open: the
 backdrop behind it fades to black over half a second, the new scene is staged in the dark and fades in over half a
 second, from its own beginning, with no reload, and the pick can step to the next scene and choose again (BACK, or
 Escape, leaves, as before). The menu's text stays up through it. The scene shown is
 kept as the last, so the next opening of the game picks another.
 
-`/?menuscene=3` (a number from 1 to 15, or an id: `spire`, `earth`, `pluto`, `earthrise`, `aerostat`, `sgra`, `blackhole`,
-`saturn`, `mavisdeep`, `belt`, `sirius`, `hangar`, `jupiter`, `drum`, `eclipse`) shows that scene, for
+`/?menuscene=3` (a number from 1 to 21, or an id: `spire`, `earth`, `pluto`, `earthrise`, `aerostat`, `pulsar`, `blackhole`,
+`saturn`, `mavisdeep`, `belt`, `sirius`, `hangar`, `jupiter`, `drum`, `eclipse`, `sgratrue`, `sgratruegap`, `feeding`, `storm`,
+`nebula`, `combat`) shows that scene, for
 testing (the last kept is left as it was). Which one is showing is noted where a developer sees it, not on the menu: the
 `data-menu-scene` attribute (id) and `data-menu-scene-index` (from 1) on the page's `<html>`, `window.__menuScene`
 (`{ index, id, name, forced, renderMs }`, `renderMs` the 3D's cost per drawing, smoothed) and one console line, `[menu] scene …`.
@@ -2880,15 +2919,18 @@ src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by
                       camera's drift, the station's lamps blinking), the backdrop that draws whichever scene is picked,
                       the game's name and the menu drawn over it
   menustages.js       scenes 2 to 5 (Earth and Tsiolkovsky Station, an outpost at Pluto, Earthrise from the Moon, the
-                      air at Sagan Spire with its traffic and fauna), the list of all eighteen and which scene comes up
+                      air at Sagan Spire with its traffic and fauna), the list of all twenty-one and which scene comes up
                       (random, never twice running, or `?menuscene=N`)
-  menustages2.js      scenes 6 to 16 (Sagittarius A*, a station at a black hole, Saturn's rings, the deep of Mavis 1102,
-                      an asteroid belt outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun,
-                      Sagittarius A* with the true disk)
+  menustages2.js      scenes 7 to 18 (a station at a black hole, Saturn's rings, the deep of Mavis 1102, an asteroid belt
+                      outpost, Sirius, a hangar, Jupiter and Io, a drum with traffic, Earth eclipsing the Sun, the black hole
+                      scenes built on the old painted Sagittarius A* stage, `stageSgrA`)
+  menustages3.js      scenes 6 and 19 to 21 (the pulsar and its station in a moon's shadow, the storm on a ridge on Mavis
+                      1102's moon, the outpost in a nebula, the combat zone with its tracers, shields and explosions)
   accretion.js        a black hole's accretion disk traced through bent light: the photon paths' table, the gas, which holes have one
   gpu-hole.js         a black hole on the graphics card: what its pass is handed (the plan, the block: flares, hot spot, jets' curves)
   gpu-hole-glsl.js    its shader (the ray march, the lens, the jets), gpu-hole-draw.js its WebGL2 calls and tables
-  menurender.js       the menu's renderer: the flight's, with the accretion disk of scene 6 and the backlit ring of scene 15
+  menurender.js       the menu's renderer: the flight's, with the black holes' painted disk, the backlit ring of scene 15, the pulsar's
+                      beams, the storm's cloud and bolts, the nebula's layered haze, a station in shade
 src/ui/pilot.js       taking the helm, boarding the skiff and the rover; the flight session, its views and panels
 src/ui/mainmenu.js    the main menu: when it comes up, its pages (main, options, save data, developer) and items, moving through
                       them and what each does (the pause menu's options are the same pages), the developer pages and their
@@ -2899,6 +2941,8 @@ src/dev/audio-catalog.js  every music track and sound the audio test page plays,
 src/dev/audiotest.js  the audio test page (dev/audio.html): play/stop for each entry, one thing at a time per group, the master
                       volume, Cosmic Sirens' panel and the original recording's file input
 dev/audio.html        the audio test page
+dev/menuscene.html    the main menu's backdrop at a moment of your choosing (`?menuscene=6&t=1.45`), for pictures and for timing
+tools/menuscene-shots.mjs the menu scenes photographed (docs/menuscenes/, 320x180 and 3x) and timed in Chromium (Playwright)
 dev/scores.json       the scores delivered in proposals/scores/, as tools/scores-index.mjs lists them (the audio test page reads it)
 tools/measure-audio.mjs renders every music track offline in Chromium (Playwright) and measures it with tools/loudness.mjs (K-weighted loudness, peak, band shares); data/audio-levels-measured.json keeps the results
 tools/scores-index.mjs writes dev/scores.json from proposals/scores/<id>/ (score.json read, the three files checked); --check only compares

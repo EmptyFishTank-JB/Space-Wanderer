@@ -175,7 +175,7 @@ export function menuClick(m, i) {
  * page, with its eleven items, is set tighter (dev), the picked page's description on the line under it (descY); the
  * scene list (eighteen rows) tighter still (scenes), the title block kept over it and no foot under it.
  */
-export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 9 }, scenes: { y0: 58, row: 6, h: 6, w: 140 }, descY: 166 };
+export const LAYOUT = { x: 18, titleY: 20, y0: 84, row: 11, w: 96, h: 9, confirmY0: 130, dev: { y0: 70, row: 9 }, scenes: { y0: 44, row: 6, h: 6, w: 140, titleY: 4 }, descY: 166 };
 /** Where a page's list starts and how far apart its items are. */
 export function pageLayout(m) {
   const L = LAYOUT;

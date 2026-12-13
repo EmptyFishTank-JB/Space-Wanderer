@@ -5,7 +5,7 @@
 import { GraphicsRenderer } from './render-post.js';
 import { v3 } from './world3d.js';
 import { FOCAL } from '../render/celestial.js';
-import { W, H } from '../render/gfx.js';
+import { W, H, mix, noise3, hash } from '../render/gfx.js';
 
 import { pack } from '../walk/raster.js';
 
@@ -18,17 +18,379 @@ export function planetAt(P, t) {
   return { x: P.x + P.ax * Math.sin(a), y: P.y + P.ay * Math.sin(2 * a + 0.8), r: P.r * (1 + 0.04 * Math.sin(a + 1)) };
 }
 
+const TAU = Math.PI * 2;
+/**
+ * A pulsar's beams at t seconds (P: { axis (the spin's, unit), e1, e2 (unit vectors square to it and to each other), tilt (rad:
+ * how far the magnetic axis leans from the spin axis), w (rad/s: the turn), phase0 }): the beams' azimuth about the spin axis
+ * a = phase0 + w t (it only grows), and m, the unit vector of the beam from the north pole; the south pole's is its opposite.
+ * Pure.
+ */
+export function pulsarAt(P, t) {
+  const a = P.phase0 + P.w * t;
+  return { a, m: pulsarDir(P, a, 1) };
+}
+/** The direction on a pulsar's cone at azimuth az: sg 1 for the north pole's, -1 for the south's (az is the beams' azimuth when a beam points there). */
+export function pulsarDir(P, az, sg = 1) {
+  const c = Math.cos(P.tilt), s = Math.sin(P.tilt), ca = Math.cos(az) * s, sa = Math.sin(az) * s;
+  return v3.mul([P.axis[0] * c + P.e1[0] * ca + P.e2[0] * sa, P.axis[1] * c + P.e1[1] * ca + P.e2[1] * sa, P.axis[2] * c + P.e1[2] * ca + P.e2[2] * sa], sg);
+}
+/**
+ * How lit a wisp of gas is at t, 0..1: a beam lights it as it sweeps over (the wisp sits on the beams' cone: its azimuth
+ * w.phi, its pole w.sg, w.gate how squarely the cone passes through it), and it goes on glowing after, fading over P.glow
+ * seconds. Pure.
+ */
+export function wispLit(P, w, t) {
+  const since = ((((P.phase0 + P.w * t - w.phi) % TAU) + TAU) % TAU) / P.w; // (seconds since a beam was at its azimuth)
+  return w.gate * Math.exp(-since / P.glow);
+}
+
+/**
+ * A tiling noise for haze: 256 by 256, four octaves of smooth value noise that repeat at the edges, 0..1, made once (seeded: always
+ * the same). hazeAt reads it at (u, v) in tiles, bilinear and wrapping.
+ */
+function makeHazeTile() {
+  const N = 256, out = new Float32Array(N * N), lat = (g, i, j, s) => { const x = ((i % g) + g) % g, y = ((j % g) + g) % g; return hash(x, y, 5100 + s); };
+  let amp = 1, tot = 0;
+  for (let o = 0; o < 4; o++) {
+    const g = 4 << o;
+    for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+      const fx = (x / N) * g, fy = (y / N) * g, ix = Math.floor(fx), iy = Math.floor(fy), tx = fx - ix, ty = fy - iy, sx = tx * tx * (3 - 2 * tx), sy = ty * ty * (3 - 2 * ty);
+      const a = lat(g, ix, iy, o), b = lat(g, ix + 1, iy, o), c = lat(g, ix, iy + 1, o), d = lat(g, ix + 1, iy + 1, o);
+      out[y * N + x] += amp * (a + (b - a) * sx + (c - a) * sy + (a - b - c + d) * sx * sy);
+    }
+    tot += amp; amp *= 0.5;
+  }
+  for (let i = 0; i < out.length; i++) out[i] /= tot;
+  return out;
+}
+const hazeAt = (tile, u, v) => {
+  const fu = u - Math.floor(u), fv = v - Math.floor(v), x = fu * 256, y = fv * 256, ix = x | 0, iy = y | 0, tx = x - ix, ty = y - iy, x1 = (ix + 1) & 255, y1 = (iy + 1) & 255;
+  const a = tile[iy * 256 + ix], b = tile[iy * 256 + x1], c = tile[y1 * 256 + ix], d = tile[y1 * 256 + x1];
+  return a + (b - a) * tx + (c - a) * ty + (a - b - c + d) * tx * ty;
+};
+
 export class MenuRenderer extends GraphicsRenderer {
   // (a black hole's traced gas, the flight's own: the menu's 3D is drawn ten times a second, so each frame may spend more on it, on a finer grid)
   gasBudget = 30;
   gasScale = 4;
   exotic(o) {
     if (o.scene.backlit) for (const id of o.scene.backlit) this.backlit(o, o.scene.byId[id]);
+    if (o.scene.star && o.scene.star.menuPulsar) { this.pulsar(o, o.scene.star); return; }
+    if (o.scene.menuStorm) this.stormSky(o, o.scene.menuStorm); // (over the giant too: drawn once the worlds are, over the sky only)
     const st = o.scene.star, D = st && st.b && st.b.cls === 'BH' && st.disk;
     if (!D || !this.lens) { super.exotic(o); if (st && st.menuPlanet && this.lens) this.planet(o, st.menuPlanet); return; }
     this.disk(o, D, false);
     super.exotic(o);
     this.disk(o, D, true);
+  }
+  /**
+   * The craft's lights (render.js spotlight), the same light, worked in plain numbers: the menu has several on at once (the
+   * ship's landing lights, a strike's flash), and the flight's version, which makes a few arrays for every pixel it looks at, was
+   * most of a frame. A light's own color (L.c) is taken as render.js takes it.
+   */
+  spotlight(o) {
+    const R = this.R, { cam } = o, dep = R.depth, B = R.bytes, hw = W / 2, hh = H / 2, inv = 1 / FOCAL;
+    for (const L of o.spots) {
+      const tc = L.c || [105, 98, 84], dw = v3.sub(L.p, cam.p);
+      const lx = v3.dot(dw, cam.r) * 1000, ly = v3.dot(dw, cam.u) * 1000, lz = v3.dot(dw, cam.f) * 1000;
+      const dx0 = v3.dot(L.d, cam.r), dy0 = v3.dot(L.d, cam.u), dz0 = v3.dot(L.d, cam.f);
+      const izMin = 1 / (L.range + Math.hypot(lx, ly, lz)), co = Math.cos(L.outer), ci = Math.cos(L.inner), range = L.range;
+      for (let y = 0; y < H; y++) {
+        const ry = (hh - y - 0.5) * inv;
+        for (let x = 0; x < W; x++) {
+          const k = y * W + x, iz = dep[k];
+          if (iz <= izMin) continue;
+          const z = 1 / iz, px = (x + 0.5 - hw) * inv * z, py = ry * z, vx = px - lx, vy = py - ly, vz = z - lz, dl = Math.sqrt(vx * vx + vy * vy + vz * vz);
+          if (dl > range || dl < 0.5) continue;
+          const cs = (vx * dx0 + vy * dy0 + vz * dz0) / dl;
+          if (cs <= co) continue;
+          const cone = Math.min(1, (cs - co) / (ci - co));
+          // which way the surface faces, from the pixels beside it (on an edge, a middling guess)
+          let face = 0.6;
+          const kx = x + 1 < W ? k + 1 : k - 1, ky = y + 1 < H ? k + W : k - W, izx = dep[kx], izy = dep[ky];
+          if (izx > 0 && izy > 0 && Math.abs(izx - iz) < iz * 0.08 && Math.abs(izy - iz) < iz * 0.08) {
+            const zx = 1 / izx, zy = 1 / izy, sx = x + (x + 1 < W ? 1 : -1), sy = y + (y + 1 < H ? 1 : -1);
+            const ax = (sx + 0.5 - hw) * inv * zx - px, ay = ry * zx - py, az = zx - z; // (the next pixel along the row)
+            const bx = (x + 0.5 - hw) * inv * zy - px, by = (hh - sy - 0.5) * inv * zy - py, bz = zy - z; // (and the one below or above)
+            let nx = ay * bz - az * by, ny = az * bx - ax * bz, nz = ax * by - ay * bx;
+            const nl = Math.sqrt(nx * nx + ny * ny + nz * nz) || 1;
+            nx /= nl; ny /= nl; nz /= nl;
+            if (nx * px + ny * py + nz * z > 0) { nx = -nx; ny = -ny; nz = -nz; } // toward the eye
+            face = 0.25 + 0.75 * Math.min(1, Math.max(0, -(nx * vx + ny * vy + nz * vz) / dl));
+          }
+          const f1 = 1 - dl / range, s = L.k * cone * Math.sqrt(cone) * f1 * Math.sqrt(f1) * face;
+          if (s < 0.01) continue;
+          const i4 = k * 4, lum = (B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11) / 255, g = s * (1 - lum) * (1 - lum);
+          B[i4] += g * (tc[0] + B[i4] * 1.6); B[i4 + 1] += g * (tc[1] + B[i4 + 1] * 1.6); B[i4 + 2] += g * (tc[2] + B[i4 + 2] * 1.5);
+        }
+      }
+    }
+  }
+  drawSky(o, air) {
+    super.drawSky(o, air);
+    if (o.scene.menuStorm) this.stormDusk(o, o.scene.menuStorm);
+  }
+  dust(o) {
+    super.dust(o);
+    if (o.scene.menuStorm) this.stormBolts(o, o.scene.menuStorm);
+    if (o.scene.menuNebula) this.nebulaHaze(o, o.scene.menuNebula);
+  }
+  /**
+   * Haze, layer on layer, through a nebula (scene.menuNebula): N.layers, each a plane across the view at its own distance (z, km)
+   * with its own color, thickness and drift, its density a tiling noise read where the eye's ray crosses the plane (so near layers
+   * slide across the view when the camera moves, far ones hardly: the parallax), lit by the young stars in it (N.stars: { p, c, power,
+   * reach, R, glare }, km) the more the nearer they are to the plane's point, laid over the picture far to near, each only over what
+   * is farther than it (the depth buffer: the outpost and the ships in front of a layer stay clear of it, those behind it are
+   * veiled). The stars and the ships' engine glows (N.items(t): { p, c, r, a }) are laid in their place among the layers, so a layer
+   * nearer than a star dims it. The density and the light are worked on every second pixel and spread smoothly.
+   */
+  nebulaHaze(o, N) {
+    const cam = o.cam, t = o.t || 0, col = this.R.color, dep = this.R.depth, gw = W >> 1, gh = H >> 1;
+    const tile = this.hazeTile || (this.hazeTile = makeHazeTile());
+    const dens = this.hazeD && this.hazeD.length === gw * gh ? this.hazeD : (this.hazeD = new Float32Array(gw * gh)), lr = this.hazeL && this.hazeL.length === gw * gh * 3 ? this.hazeL : (this.hazeL = new Float32Array(gw * gh * 3));
+    const r0 = N.axes.r, u0 = N.axes.u, cpr = v3.dot(cam.p, r0), cpu = v3.dot(cam.p, u0);
+    const fr = v3.dot(cam.f, r0), rr = v3.dot(cam.r, r0), ur = v3.dot(cam.u, r0), fu = v3.dot(cam.f, u0), ru = v3.dot(cam.r, u0), uu = v3.dot(cam.u, u0);
+    // the things among the layers: the stars and the glows, far to near, each its depth along the view
+    const items = [];
+    for (const s of N.stars) { const d = v3.sub(s.p, cam.p), z = v3.dot(d, cam.f); if (z > 0.05) items.push({ z, x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, star: s }); }
+    for (const g of N.items(t, cam)) { const d = v3.sub(g.p, cam.p), z = v3.dot(d, cam.f); if (z > 0.02) items.push({ z, x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, glow: g }); }
+    items.sort((a, b) => b.z - a.z);
+    let ii = 0;
+    const drawItem = (it) => {
+      const iz = 1 / (it.z * 1000);
+      if (it.star) {
+        const s = it.star, pr = Math.min(40, (FOCAL * s.R) / it.z);
+        this.cloud(it.x, it.y, Math.max(16, 8 + pr * 3) * s.glare, s.c, 0.45 * s.power, 0, iz);
+        this.cloud(it.x, it.y, Math.max(5, 3 + pr) * s.glare, mix(s.c, [255, 255, 255], 0.5), 0.9, 0, iz);
+        const x = Math.floor(it.x), y = Math.floor(it.y);
+        if (x >= 0 && y >= 0 && x < W && y < H && dep[y * W + x] <= iz) col[y * W + x] = pack([255, 255, 255]);
+      } else {
+        const g = it.glow, pr = Math.max(0.8, (FOCAL * g.r) / it.z);
+        this.cloud(it.x, it.y, pr * 3.4, g.c, 0.4 * g.a, 0, iz);
+        this.cloud(it.x, it.y, pr * 1.4, mix(g.c, [255, 255, 255], 0.55), 0.95 * g.a, 0, iz);
+      }
+    };
+    for (const L of N.layers) {
+      while (ii < items.length && items[ii].z >= L.z) drawItem(items[ii++]);
+      const izL = 1 / (L.z * 1000), sc = 1 / L.scale, dxs = L.drift[0] * t, dys = L.drift[1] * t;
+      // the layer's density, and the light on it, at half the picture's grain
+      for (let gy = 0; gy < gh; gy++) {
+        const dy = -(gy * 2 + 1 - H / 2) / FOCAL;
+        for (let gx = 0; gx < gw; gx++) {
+          const dx = (gx * 2 + 1 - W / 2) / FOCAL, k = gy * gw + gx;
+          const u = (cpr + L.z * (fr + dx * rr + dy * ur) + dxs) * sc, v = (cpu + L.z * (fu + dx * ru + dy * uu) + dys) * sc;
+          const n = 0.68 * hazeAt(tile, u, v) + 0.32 * hazeAt(tile, u * 2.7 + 11.3, v * 2.7 + 5.1);
+          const d = Math.max(0, Math.min(1, (n - L.cut) / (1 - L.cut)));
+          dens[k] = d * d * (3 - 2 * d) * L.k;
+          let lrr = L.amb, lgg = L.amb, lbb = L.amb;
+          const wx = cam.p[0] + (cam.f[0] + cam.r[0] * dx + cam.u[0] * dy) * L.z, wy = cam.p[1] + (cam.f[1] + cam.r[1] * dx + cam.u[1] * dy) * L.z, wz = cam.p[2] + (cam.f[2] + cam.r[2] * dx + cam.u[2] * dy) * L.z;
+          for (const s of N.stars) {
+            const ex = wx - s.p[0], ey = wy - s.p[1], ez = wz - s.p[2], w = s.power / (1 + (ex * ex + ey * ey + ez * ez) / (s.reach * s.reach));
+            lrr += (s.c[0] / 255) * w; lgg += (s.c[1] / 255) * w; lbb += (s.c[2] / 255) * w;
+          }
+          lr[k * 3] = lrr; lr[k * 3 + 1] = lgg; lr[k * 3 + 2] = lbb;
+        }
+      }
+      for (let y = 0; y < H; y++) {
+        const fy = Math.min(gh - 1.001, Math.max(0, (y + 0.5) / 2 - 0.5)), iy = fy | 0, ty = fy - iy;
+        for (let x = 0; x < W; x++) {
+          const k = y * W + x;
+          if (dep[k] > izL) continue; // (something nearer than the layer: not veiled by it)
+          const fx = Math.min(gw - 1.001, Math.max(0, (x + 0.5) / 2 - 0.5)), ix = fx | 0, tx = fx - ix, i00 = iy * gw + ix, i10 = i00 + 1, i01 = i00 + gw, i11 = i01 + 1;
+          const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+          const A = dens[i00] * w00 + dens[i10] * w10 + dens[i01] * w01 + dens[i11] * w11;
+          if (A < 0.004) continue;
+          const a = Math.min(0.94, A), j00 = i00 * 3, j10 = i10 * 3, j01 = i01 * 3, j11 = i11 * 3;
+          const Lr = lr[j00] * w00 + lr[j10] * w10 + lr[j01] * w01 + lr[j11] * w11, Lg = lr[j00 + 1] * w00 + lr[j10 + 1] * w10 + lr[j01 + 1] * w01 + lr[j11 + 1] * w11, Lb = lr[j00 + 2] * w00 + lr[j10 + 2] * w10 + lr[j01 + 2] * w01 + lr[j11 + 2] * w11;
+          const p = col[k];
+          col[k] = pack([(p & 255) * (1 - a) + L.c[0] * Lr * a, ((p >>> 8) & 255) * (1 - a) + L.c[1] * Lg * a, ((p >>> 16) & 255) * (1 - a) + L.c[2] * Lb * a]);
+        }
+      }
+    }
+    while (ii < items.length) drawItem(items[ii++]);
+  }
+  /**
+   * The storm cloud (scene.menuStorm: puffs { c (world km), r (km), k, seed } far across the storm's wall, the sun's direction, and
+   * at(t): { alive: the strikes now, flash }): each puff a ball of cloud shaded by the sun low behind the camera (warm on its sunward
+   * face, a cold gray in the shade), laid far to near over the sky at half the picture's size and put over it smoothly (the storm is
+   * far: soft), where nothing solid is, so the ridge and the ground draw over it. A strike lights the puffs round it from inside
+   * (a cold blue-white), more the nearer the bolt, and a flash of heat lightning lights them all a little.
+   */
+  stormDusk(o, S) {
+    const cam = o.cam;
+    // the dusk sky: a band of dim rose over the horizon, the sky above it going to a deep blue-violet
+    {
+      const col0 = this.R.color, fu = v3.dot(cam.f, S.up), ru = v3.dot(cam.r, S.up), uu = v3.dot(cam.u, S.up);
+      for (let y = 0; y < H; y++) {
+        const dy = -(y + 0.5 - H / 2) / FOCAL;
+        for (let x = 0; x < W; x++) {
+          const dx = (x + 0.5 - W / 2) / FOCAL, e = (fu + ru * dx + uu * dy) / Math.sqrt(1 + dx * dx + dy * dy), g = Math.exp(-Math.max(0, e) / 0.2), z = 1 - Math.min(1, Math.max(0, e) * 1.6);
+          const k = y * W + x, p = col0[k];
+          col0[k] = pack([(p & 255) + 100 * g * 0.8 + 8 * z, ((p >>> 8) & 255) + 62 * g * 0.8 + 9 * z, ((p >>> 16) & 255) + 88 * g * 0.8 + 26 * z]);
+        }
+      }
+    }
+  }
+  stormSky(o, S) {
+    const cam = o.cam, t = o.t || 0, st = S.at(t), hw = W >> 1, hh = H >> 1, n = hw * hh;
+    if (!this.stormBuf || this.stormBuf.length !== n * 4) this.stormBuf = new Float32Array(n * 4);
+    const buf = this.stormBuf; buf.fill(0);
+    const tile = this.stormNoise || (this.stormNoise = (() => { const a = new Float32Array(64 * 64); for (let y = 0; y < 64; y++) for (let x = 0; x < 64; x++) a[y * 64 + x] = (noise3(x * 0.19, y * 0.19, 3.1, 41) + 0.5 * noise3(x * 0.41, y * 0.41, 7.7, 43)) / 1.5; return a; })());
+    const Lc = [v3.dot(S.sun, cam.r), v3.dot(S.sun, cam.u), v3.dot(S.sun, cam.f)];
+    const items = [];
+    for (const p of S.puffs) { const d = v3.sub(p.c, cam.p), z = v3.dot(d, cam.f); if (z > 0.5) items.push({ p, d, z }); }
+    items.sort((a, b) => b.z - a.z);
+    const bolts = st.alive.map((q) => S.bolts[q.k]).map((b, i) => ({ c: v3.mul(v3.add(b.top, b.bottom), 0.5), a: st.alive[i].ph.flash }));
+    for (const { p, d, z } of items) {
+      const sx = (W / 2 + (FOCAL * v3.dot(d, cam.r)) / z) / 2, sy = (H / 2 - (FOCAL * v3.dot(d, cam.u)) / z) / 2, rad = (FOCAL * p.r) / z / 2;
+      if (rad < 1 || sx + rad < 0 || sx - rad > hw || sy + rad < 0 || sy - rad > hh) continue;
+      // the flash in this puff: the strikes near it, and the heat lightning's all over
+      let fl = st.flash * 0.2;
+      for (const b of bolts) { const dd = v3.len(v3.sub(p.c, b.c)); fl += b.a * Math.exp(-(dd * dd) / 5) * 0.9; }
+      fl = Math.min(1.4, fl);
+      const x0 = Math.max(0, Math.floor(sx - rad)), x1 = Math.min(hw - 1, Math.ceil(sx + rad)), y0 = Math.max(0, Math.floor(sy - rad)), y1 = Math.min(hh - 1, Math.ceil(sy + rad));
+      const low = 1 - Math.min(1, p.hk / S.top); // (the base of the storm, dark)
+      for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+        const dx = (x + 0.5 - sx) / rad, dy = (y + 0.5 - sy) / rad, q = dx * dx + dy * dy;
+        if (q >= 1) continue;
+        const nz = Math.sqrt(1 - q), lit = Math.max(0, dx * Lc[0] - dy * Lc[1] - nz * Lc[2]);
+        const nv = tile[(((y * 3 + p.seed) | 0) & 63) * 64 + (((x * 3 + p.seed * 5) | 0) & 63)];
+        const a = Math.min(1, (1 - q) ** 1.1 * p.k * (0.5 + 0.9 * nv));
+        const sunK = lit * (1 - 0.6 * low), glow = fl * (0.5 + 0.9 * (1 - q)) * (0.55 + 0.6 * nv);
+        const cr = 22 + 160 * sunK * (0.7 + 0.3 * nv) + 170 * glow, cg = 25 + 85 * sunK * (0.7 + 0.3 * nv) + 185 * glow, cb = 42 + 70 * sunK * (0.7 + 0.3 * nv) + 255 * glow;
+        const i = (y * hw + x) * 4, k = 1 - a;
+        buf[i] = buf[i] * k + cr * a; buf[i + 1] = buf[i + 1] * k + cg * a; buf[i + 2] = buf[i + 2] * k + cb * a; buf[i + 3] = buf[i + 3] * k + a;
+      }
+    }
+    // over the sky, smoothly, where nothing solid is yet
+    const col = this.R.color, dep = this.R.depth;
+    for (let y = 0; y < H; y++) {
+      const fy = Math.min(hh - 1.001, Math.max(0, (y + 0.5) / 2 - 0.5)), iy = fy | 0, ty = fy - iy;
+      for (let x = 0; x < W; x++) {
+        const k = y * W + x;
+        if (dep[k] > 2e-6) continue; // (the ground, the ridge: not the sky, nor a world far off in it)
+        const fx = Math.min(hw - 1.001, Math.max(0, (x + 0.5) / 2 - 0.5)), ix = fx | 0, tx = fx - ix, i00 = (iy * hw + ix) * 4, i10 = i00 + 4, i01 = i00 + hw * 4, i11 = i01 + 4;
+        const w00 = (1 - tx) * (1 - ty), w10 = tx * (1 - ty), w01 = (1 - tx) * ty, w11 = tx * ty;
+        const A = buf[i00 + 3] * w00 + buf[i10 + 3] * w10 + buf[i01 + 3] * w01 + buf[i11 + 3] * w11;
+        if (A < 0.004) continue;
+        if (A > 0.55) dep[k] = 5e-5; // (a cloud is something: a world behind it doesn't show through, a bolt in front of it does)
+        const p = col[k];
+        col[k] = pack([(p & 255) * (1 - A) + buf[i00] * w00 + buf[i10] * w10 + buf[i01] * w01 + buf[i11] * w11, ((p >>> 8) & 255) * (1 - A) + buf[i00 + 1] * w00 + buf[i10 + 1] * w10 + buf[i01 + 1] * w01 + buf[i11 + 1] * w11, ((p >>> 16) & 255) * (1 - A) + buf[i00 + 2] * w00 + buf[i10 + 2] * w10 + buf[i01 + 2] * w01 + buf[i11 + 2] * w11]);
+      }
+    }
+  }
+  /**
+   * The bolts (lightning.js): each strike's grown channel laid on the picture between its top (in the cloud) and where it
+   * strikes, the leader's branches faint as it steps out, the struck path blinding in the return stroke, the re-strikes
+   * flickering after (boltPhase, as the flight's own storms, render.js drawBolts); behind the ridge and the rover where they
+   * stand in front of it.
+   */
+  stormBolts(o, S) {
+    const st = S.at(o.t || 0), cam = o.cam, col = this.R.color, dep = this.R.depth;
+    for (const q of st.alive) {
+      const B = S.bolts[q.k], top = this.stormProj(cam, B.top), bot = this.stormProj(cam, B.bottom);
+      if (!top || !bot) continue;
+      const ch = (bot.y - top.y) / B.st.h, cw = ch * 0.5 * B.wide, rx = (top.x + bot.x) / 2 - 0.5 * B.st.w * cw, ry = top.y, iz = 1 / (bot.z * 1000), { cells, main } = B.st, ph = q.ph;
+      const plot = (x, y, a) => {
+        x = Math.round(x); y = Math.round(y);
+        if (a <= 0.01 || x < 0 || y < 0 || x >= W || y >= H) return;
+        const k = y * W + x;
+        if (dep[k] > iz * 1.25) return; // (something nearer: the ridge, the rover)
+        const p = col[k];
+        col[k] = pack([(p & 255) + (230 - (p & 255)) * a, ((p >>> 8) & 255) + (226 - ((p >>> 8) & 255)) * a, ((p >>> 16) & 255) + (255 - ((p >>> 16) & 255)) * a]);
+      };
+      for (let i = 1; i < cells.length; i++) {
+        const c = cells[i], p = cells[c.parent], onMain = main && main.has(i), a = onMain && ph.stroke > 0 ? ph.stroke : ph.leader * (main ? 0.6 : 1);
+        if (a <= 0.01) continue;
+        const x0 = rx + (p.ox + 0.5) * cw, y0 = ry + (p.oy + 0.5) * ch, x1 = rx + (c.ox + 0.5) * cw, y1 = ry + (c.oy + 0.5) * ch, n = Math.ceil(Math.max(Math.abs(x1 - x0), Math.abs(y1 - y0), 1));
+        for (let s = 0; s <= n; s++) {
+          const x = x0 + ((x1 - x0) * s) / n, y = y0 + ((y1 - y0) * s) / n;
+          plot(x, y, a);
+          if (onMain && ph.stroke > 0.4) { plot(x + 1, y, a * 0.55); plot(x - 1, y, a * 0.35); }
+        }
+      }
+    }
+  }
+  /** A world point on the picture from a camera: { x, y, z (km ahead) }, or null behind it. */
+  stormProj(cam, p) {
+    const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f);
+    return z > 0.05 ? { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z } : null;
+  }
+  /**
+   * A pulsar (star.menuPulsar, pulsarAt): the flight's neutron star look (render.js exotic: a hard blue-white point in a halo,
+   * its glare) but with narrow lighthouse beams from the two magnetic poles in place of the flight's wide jets, sweeping round
+   * the tilted spin axis; each a thin line of light the eye sees along its length, brightening the star's halo as it sweeps
+   * across the line of sight; and the wisps of gas on its cone, each lit as a beam crosses it (wispLit) and glowing a moment after.
+   */
+  pulsar(o, st) {
+    const P = st.menuPulsar, cam = o.cam, t = o.t || 0, B = pulsarAt(P, t), col = this.R.color, dep = this.R.depth;
+    const proj = (q) => { const d = v3.sub(q, cam.p), z = v3.dot(d, cam.f); return z > 0.05 ? { x: W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, y: H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, z } : null; };
+    // the wisps: a faint violet of their own, and the beam's blue-white where it has just been
+    for (const w of P.wisps) {
+      const lit = wispLit(P, w, t), c0 = v3.add(st.c, v3.mul(w.dir, w.range));
+      const hot = mix(w.c, [190, 220, 255], 0.7 * lit), a = w.base + w.peak * lit;
+      for (const pf of w.puffs) {
+        const q = proj(v3.add(c0, pf.off));
+        if (!q) continue;
+        const rad = (FOCAL * pf.r) / q.z;
+        if (q.x + rad < 0 || q.x - rad > W || q.y + rad < 0 || q.y - rad > H || rad < 1.5) continue;
+        this.cloud(q.x, q.y, rad, hot, a * pf.k, pf.seed);
+      }
+    }
+    const c = proj(st.c);
+    if (!c) return;
+    // the beams: points along each, summed (a beam pointing at us is a short line crowded with them, so brighter)
+    const eye = v3.norm(v3.sub(cam.p, st.c)), toward = Math.max(0, v3.dot(B.m, eye)), tow2 = Math.max(0, -v3.dot(B.m, eye));
+    const N = P.samples || 150, add = (x, y, c1, k) => { x = Math.round(x); y = Math.round(y); if (x < 0 || y < 0 || x >= W || y >= H) return; const i = y * W + x; if (dep[i] > 0) return; const p = col[i]; col[i] = pack([(p & 255) + c1[0] * k, ((p >>> 8) & 255) + c1[1] * k, ((p >>> 16) & 255) + c1[2] * k]); };
+    for (const sg of [1, -1]) {
+      const m = v3.mul(B.m, sg);
+      let prev = null;
+      for (let i = 1; i <= N; i++) {
+        const s = (i / N) * P.len, q = proj(v3.add(st.c, v3.mul(m, s)));
+        if (!q) { prev = null; continue; }
+        const fall = Math.exp(-s / P.reach), k = P.beam * fall;
+        if (prev) {
+          const n = Math.ceil(Math.hypot(q.x - prev.x, q.y - prev.y)), gx = q.x - prev.x, gy = q.y - prev.y, steep = Math.abs(gy) > Math.abs(gx);
+          for (let j = 0; j <= Math.min(n, 400); j++) {
+            const u = n ? j / n : 0, x = prev.x + gx * u, y = prev.y + gy * u;
+            // (a thin core with a soft shoulder either side of it, a little broader close to the star)
+            add(x, y, [190, 215, 255], k); const sh = k * 0.3, sh2 = k * 0.09 * (1 + 2 * fall);
+            if (steep) { add(x - 1, y, [120, 160, 255], sh); add(x + 1, y, [120, 160, 255], sh); add(x - 2, y, [90, 130, 255], sh2); add(x + 2, y, [90, 130, 255], sh2); }
+            else { add(x, y - 1, [120, 160, 255], sh); add(x, y + 1, [120, 160, 255], sh); add(x, y - 2, [90, 130, 255], sh2); add(x, y + 2, [90, 130, 255], sh2); }
+          }
+        } else add(q.x, q.y, [175, 205, 255], k);
+        prev = q;
+      }
+    }
+    // the star: its halo, flaring as a beam sweeps by the line of sight (toward: the north beam's toward us; tow2: the south's)
+    const pulse = Math.pow(Math.max(toward, tow2), P.focus || 40), hx = c.x, hy = c.y;
+    this.cloud(hx, hy, 9 * P.halo, [170, 200, 255], 0.5 + 0.3 * pulse);
+    this.cloud(hx, hy, 22 * P.halo, [110, 150, 255], 0.16 + 0.22 * pulse);
+    this.cloud(hx, hy, 4 * P.halo, [235, 245, 255], 0.9);
+    if (pulse > 0.05) for (let k = 3; k < 3 + 14 * pulse; k++) for (const [dx, dy] of [[k, 0], [-k, 0], [0, k], [0, -k]]) add(hx + dx, hy + dy, [190, 215, 255], 0.5 * pulse * (1 - k / 18));
+    const x = Math.floor(hx), y = Math.floor(hy);
+    if (x >= 0 && y >= 0 && x < W && y < H) { col[y * W + x] = pack([255, 255, 255]); }
+    this.starAt = { x: hx, y: hy, r: 1, c: [190, 215, 255], k: -1, iz: 0 }; // (the flight's glare, compose)
+  }
+  /**
+   * A station that is in the shade (station.shade: the share of its light that reaches it, per color): its lamps are the menu's
+   * own over the picture, and stay as bright as ever. The flight lights every station by the star alone, with no shadow of
+   * a world on it; a moon's shadow is done here, over the pixels the station just drew (those at its own depth).
+   */
+  station(o, st = o.scene.station) {
+    super.station(o, st);
+    if (!st || !st.shade) return;
+    const cam = o.cam, d = v3.sub(st.c, cam.p), z = v3.dot(d, cam.f), rad = st.shadeR || 5;
+    if (z <= rad) return;
+    const sx = W / 2 + (FOCAL * v3.dot(d, cam.r)) / z, sy = H / 2 - (FOCAL * v3.dot(d, cam.u)) / z, pr = (FOCAL * rad) / (z - rad) + 2;
+    const x0 = Math.max(0, Math.floor(sx - pr)), x1 = Math.min(W - 1, Math.ceil(sx + pr)), y0 = Math.max(0, Math.floor(sy - pr)), y1 = Math.min(H - 1, Math.ceil(sy + pr));
+    const dist = v3.len(d), near = 1 / ((dist + rad) * 1000), far = 1 / (Math.max(0.01, dist - rad) * 1000), col = this.R.color, dep = this.R.depth, k = st.shade;
+    for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) {
+      const i = y * W + x, iz = dep[i];
+      if (iz < near * 0.98 || iz > far * 1.02) continue;
+      const p = col[i];
+      col[i] = pack([(p & 255) * k[0], ((p >>> 8) & 255) * k[1], ((p >>> 16) & 255) * k[2]]);
+    }
   }
   /**
    * The little planet of the feeding scene: a dark disc over the glow, lit only along the rim that faces the disk (a sliver of

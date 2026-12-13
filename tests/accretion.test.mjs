@@ -14,6 +14,7 @@ import { skyFor } from '../src/render/sky.js';
 import { MW1_SEED } from '../src/space/world.js';
 import { FOCAL } from '../src/render/celestial.js';
 import { MENU_SCENES, stageOf } from '../src/flight/menustages.js';
+import { stageSgrA } from '../src/flight/menustages2.js'; // (scene 6 is the pulsar now: its old painted stage is called by name, scenes 16 to 18 are built on it)
 
 /** A view with the disk's normal up (z) and the eye `el` degrees above the plane, the picture's right along y, up in the x-z plane. */
 const viewAt = (el, activity = 0.9, t = 5, spin = 1) => {
@@ -149,9 +150,9 @@ test('the renderer lays the traced gas over the lens: a disk lights pixels round
 });
 
 test('the menu scene 16: Sagittarius A* with the true disk, next to scene 6 with its painted one', () => {
-  const i6 = MENU_SCENES.findIndex((s) => s.id === 'sgra'), i16 = MENU_SCENES.findIndex((s) => s.id === 'sgratrue');
+  const i6 = MENU_SCENES.findIndex((s) => s.id === 'pulsar'), i16 = MENU_SCENES.findIndex((s) => s.id === 'sgratrue'); // (was 'sgra': scene 6 is the pulsar now, the old painted look is stageSgrA)
   assert.equal(i6, 5); assert.equal(i16, 15);
-  const a = stageOf(i6, data.space), b = stageOf(i16, data.space);
+  const a = stageSgrA(data.space), b = stageOf(i16, data.space);
   assert.ok(a.scene.star.disk && !a.scene.star.activity, 'scene 6 keeps its painted disk');
   assert.ok(!b.scene.star.disk && b.scene.star.activity > 0.9, 'scene 16 has the flight\'s gas, fed');
   const G = holeGas(b.scene.star, b.scene);

@@ -1821,7 +1821,7 @@ export class SpaceRenderer {
     R.look(q, loc(cam.f), loc(cam.r), loc(cam.u));
     const inHangar = m.fr && m.fr.kind === 'station';
     const L = inHangar ? loc(stationFrame(o.scene.station, t).u) : loc(v3.norm(v3.mul(m.p, -1)));
-    let sun = m.dark ? 0.15 : 1, amb = m.amb != null ? m.amb : inHangar ? 0.42 : 0.14, top = 0, U = L, env = 1;
+    let sun = m.sun ?? (m.dark ? 0.15 : 1), amb = m.amb != null ? m.amb : inHangar ? 0.42 : 0.14, top = 0, U = L, env = 1;
     // in a giant's air, lit as the air round it is (haze.js lightAt): the star's straight light as much of it as gets
     // through the cloud overhead (all of it in the clear air over the decks), and under the decks the light scattered
     // round in them, brighter from above (the deck's underside glowing over it), so it's still a shape in the gloom
@@ -2343,7 +2343,7 @@ export class SpaceRenderer {
         continue;
       }
       // the shape: one of a few, turned its own way, scaled to it
-      const sh = shapes[k.seed % shapes.length], ang = (k.seed % 6283) / 1000, ax = v3.norm([Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2]);
+      const sh = shapes[k.seed % shapes.length], ang = (k.seed % 6283) / 1000 + (k.spin || 0) * (o.t || 0), ax = v3.norm([Math.sin(k.seed), Math.cos(k.seed * 1.7), Math.sin(k.seed * 0.3) + 0.2]);
       const S = k.r * 1000, base = v3.mul(dv, 1000);
       const pts = sh.v.map((p) => v3.add(base, v3.mul(rotate(p, ax, ang), S)));
       for (const [a, b, c] of sh.f) {

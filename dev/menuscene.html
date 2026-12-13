@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Menu scenes (dev)</title>
+  <style>
+    body { margin: 0; padding: 12px 16px; background: #0b0c10; color: #cfe3dc; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+    h1 { font-size: 13px; margin: 0 0 6px; color: #6fd3b5; }
+    p { color: #7d8f8a; max-width: 900px; }
+    canvas { image-rendering: pixelated; display: block; width: 960px; height: 540px; max-width: 100%; }
+  </style>
+</head>
+<body>
+  <h1>The main menu's backdrop, at a moment of your choosing</h1>
+  <p>The game's own MenuBackdrop (src/flight/menuscene.js) and menu text on a 320x180 canvas, with no film look over it.
+  <code>?menuscene=6</code> (a number or an id) picks the scene, <code>&amp;t=12.5</code> the scene's clock in seconds, and
+  <code>&amp;page=scenes</code> shows the MENU SCENES list, <code>&amp;menu=0</code> leaves the menu's words off. <code>window.menuShot(t)</code> draws it at t and
+  <code>window.menuTime(t0, n, dt)</code> times n renders (ms) from t0, dt apart. <code>window.menuReady</code> is true once staged.</p>
+  <canvas id="c" width="320" height="180"></canvas>
+<script type="module">
+import { loadData, fetchJson } from '../src/load.js';
+import { setShipModel } from '../src/render/hull3d.js';
+import { MenuBackdrop, drawMenu } from '../src/flight/menuscene.js';
+import { newMenu, menuItems, menuBoxes } from '../src/ui/mainmenu.js';
+
+const q = new URLSearchParams(location.search), withMenu = q.get('menu') !== '0';
+const data = await loadData();
+await fetchJson('ship3d').then(setShipModel).catch(() => {}); // (the survey ship's 3D layout, as the game loads it)
+const canvas = document.getElementById('c'), ctx = canvas.getContext('2d');
+if (q.get('shot')) { // (a photograph: the canvas at its own 320x180, alone on the page)
+  document.body.style.cssText = 'margin:0;padding:0';
+  document.querySelectorAll('h1,p').forEach((e) => e.remove());
+  canvas.style.cssText = 'width:320px;height:180px;max-width:none';
+}
+const view = new MenuBackdrop(data.space, { search: location.search, store: null, announce: true });
+const mm = newMenu();
+if (q.get('page')) { mm.page = q.get('page'); mm.scene = view.pick.index; mm.sel = view.pick.index; } // (?page=scenes: the scene list over it)
+const shot = (t) => {
+  view.at = -1; // (render afresh)
+  view.draw(ctx, t);
+  if (withMenu) drawMenu(ctx, { items: menuItems(mm), sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), t: 9, foot: '' });
+  return view.pick.id;
+};
+window.menuShot = shot;
+window.menuView = view; // (for a look at its renderer's stats: view.R.stats)
+window.menuTime = (t0 = 0, n = 20, dt = 0.5) => {
+  const ms = [];
+  for (let i = 0; i < n; i++) { const a = performance.now(); view.at = -1; view.render(t0 + i * dt, false); ms.push(performance.now() - a); }
+  ms.sort((a, b) => a - b);
+  return { median: ms[ms.length >> 1], p95: ms[Math.floor(ms.length * 0.95)], max: ms[ms.length - 1], min: ms[0] };
+};
+shot(+(q.get('t') || 0));
+window.menuReady = true;
+</script>
+</body>
+</html>
