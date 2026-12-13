@@ -112,7 +112,7 @@ test('the card\'s ray step follows the processor\'s rule on a measured time, for
   assert.equal(gpuStepState().step, 2); assert.equal(gpuStepState().source, 'timer');
   noteBubbleMs(1, 1, 'timer'); // a late answer for a step no longer in use: noted, the step stays
   assert.equal(gpuStepState().step, 2);
-  noteBubbleMs(2, BUBBLE_MS + 1, 'sync');
+  noteBubbleMs(2, 50, 'sync'); // (was BUBBLE_MS + 1: a step 2 picture is kept up to BUBBLE_HARD_MS, 40 ms, before step 3)
   assert.equal(gpuStepState().step, 3);
   noteBubbleMs(3, BUBBLE_MS * 5, 'sync'); // no step past 3
   assert.equal(gpuStepState().step, 3);

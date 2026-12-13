@@ -1652,10 +1652,12 @@ The map takes in the whole galaxy, the Milky Way. It
 opens looking toward the core and zooms out to 140,000 ly, its middle kept
 within 75,000 ly of the core. Close in (to about 80 ly out) it shows the stars
 in a cube 150 ly across round the grid's center; farther out, the stars in
-front of the camera, within 150 ly of the camera's eye (200 ly from 500 ly out; the
-straight distance from the eye, not the depth along the view) and 30 ly of the
-grid, and on the screen. It never shows more than 3,000 at once, the
-nearest and brightest first, chosen again every few light years the view moves,
+front of the camera, within 150 ly of the camera's eye (`CAMERA_SET_LY`, 200 ly from 500 ly out; the
+straight distance from the eye, not the depth along the view) and in the galaxy's disk (550 ly either side of the
+grid's plane, `CAMERA_SET_HALF_Z`: no longer a slab 30 ly thick on the grid, so a camera looking straight down from 151 ly
+draws the stars in front of it, above the grid as well as on it), and on the screen, faded toward the edge of that range.
+It never shows more than 3,000 at once, the
+nearest the camera first (brightness counts too), chosen again every few light years the view moves,
 each fading in and out (at the volume's edges, and as it joins or leaves the
 3,000) rather than popping. Sol, the picked
 star, the jump's target and the route's stops are always on the map to pick,
@@ -1816,7 +1818,15 @@ camera or the bubbles move or the drift steps (six times a second) and reused
 otherwise; on the processor it costs what the crowd costs (about 1 ms for a few
 bubbles at 320 by 180), so where a crowded map (near Sol, zoomed out) would take more
 than 8 ms the rays are cast per 2x2 or 3x3 block, repeated (nearest-neighbor), and at
-most the 500 nearest bubbles are drawn: chunky. **On the graphics card** (RENDERER:
+most the 500 nearest bubbles are drawn. The blocks' samples are scaled up **smoothly**, not as squares: bilinear over the
+colors weighted by their alpha, the silhouette where the bilinear coverage passes a half (a contour, not a staircase), the alpha
+quantized to twentieths again (`bubbles3d.js` `upsample`; the card's blit does the same, `bubbles-gl.js`), and a step 2 picture is kept
+up to `BUBBLE_HARD_MS` (40 ms) before the step goes to 3 (`nextStep`'s `hard`). **A still map is drawn at step 1**, whatever that costs:
+on the processor, once the camera has stood still six frames, the picture is worked out a band of rows at a time (`SETTLE_MS`, 10 ms a frame,
+up to `STILL_MAX` 1,500 bubbles; `bubbleStats.settle` is how far it is), the coarse one staying on show and the clouds' drift held until it is in;
+on the card the still step is the finest whose measured cost fits `STILL_GPU_MS` (120 ms). Before this a still dense view settled at
+step 3 in nearest-neighbor blocks. Before and after screenshots at 3x are in `docs/galmap-camera-set/` (`bubbles-*-moving`, `bubbles-*-still`, the star
+sets `stars-*`). The territory HAZE was already smooth (a 128-texel buffer drawn bilinear, on both paths). **On the graphics card** (RENDERER:
 GPU and WebGL2 working) a fragment shader does the same per-pixel work for every
 pixel of the map's window, every time, with none of those concessions
 (`src/render/gpu/bubbles-glsl.js`, uploaded by `bubbles-gl.js`, the data packed by

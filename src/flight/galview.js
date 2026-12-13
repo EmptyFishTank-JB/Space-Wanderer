@@ -73,17 +73,25 @@ export function project(v, p) {
 }
 
 /**
+ * How far from the camera's eye (ly) the map draws systems once it is zoomed out past the cube: the stars in the view frustum within
+ * this of the camera (a little more at the farthest zooms, see microTier), nearest the camera first and fading out toward it. The far
+ * galaxy (galmacro.js, macroAlpha) is what lies beyond.
+ */
+export const CAMERA_SET_LY = 150;
+/** The frustum's half-height about the grid's plane (ly): the galaxy's own thin disk, MW.thinHalfH. Not a slab hugging the grid, so a camera looking down from above draws the stars in front of it, above the plane as well as on it. */
+export const CAMERA_SET_HALF_Z = MW.thinHalfH;
+/**
  * The zoom tier (the spec's table, without a seam between them): { wCube (how much the cube round the grid's center
  * counts, against the frustum: all of it to a zoom of 70 ly, none past 90), cubeHalf (its half-side, ly), depth (the
- * frustum's, from the camera: 150 ly up to a zoom of 150 ly, 200 past 500, smoothly between), halfZ (the frustum held
- * this near the grid's plane), k (the stars' brightness: past 500 ly the few foreground stars left fade to a quiet
+ * frustum's, from the camera: CAMERA_SET_LY up to a zoom of 150 ly, 200 past 500, smoothly between), halfZ (the frustum held
+ * this near the grid's plane: the disk's thickness, CAMERA_SET_HALF_Z), k (the stars' brightness: past 500 ly the few foreground stars left fade to a quiet
  * half) }.
  */
 export function microTier(dist) {
   const wCube = 1 - smoothstep(70, 90, dist);
-  const depth = dist <= 150 ? 150 : dist >= 500 ? 200 : 150 + 50 * smooth(Math.log(dist / 150) / Math.log(500 / 150));
+  const depth = dist <= CAMERA_SET_LY ? CAMERA_SET_LY : dist >= 500 ? CAMERA_SET_LY + 50 : CAMERA_SET_LY + 50 * smooth(Math.log(dist / CAMERA_SET_LY) / Math.log(500 / CAMERA_SET_LY));
   const k = 1 - 0.5 * smoothstep(500, 2000, dist);
-  return { wCube, cubeHalf: 75, depth, halfZ: 30, k };
+  return { wCube, cubeHalf: 75, depth, halfZ: CAMERA_SET_HALF_Z, k };
 }
 
 /** A point's straight-line distance from the camera's eye (ly). */
@@ -157,7 +165,7 @@ export function cubesInView(v, tier, pad = 20) {
       }
     }
   }
-  const c = v.center, d2 = (q) => ((q[0] + 0.5) * C - c[0]) ** 2 + ((q[1] + 0.5) * C - c[1]) ** 2 + ((q[2] + 0.5) * C - c[2]) ** 2;
+  const c = tier.wCube >= 0.5 ? v.center : v.C, d2 = (q) => ((q[0] + 0.5) * C - c[0]) ** 2 + ((q[1] + 0.5) * C - c[1]) ** 2 + ((q[2] + 0.5) * C - c[2]) ** 2; // (nearest the grid's center while the cube counts most, else nearest the camera: the set is the camera's)
   return [...out.values()].sort((a, b) => d2(a) - d2(b));
 }
 
@@ -171,7 +179,7 @@ export function lumWeights(classes) {
  * A star's claim on the budget: brighter and nearer the grid's center first (a real, catalog star a good deal ahead),
  * times how much it's in the volume. `scale` (ly): how quickly nearness counts for less.
  */
-export function starPriority(s, center, alpha, lumW, scale) {
+export function starPriority(s, center, alpha, lumW, scale) { // (center: the point nearness is measured from: the grid's center in the cube, the camera's eye in the frustum)
   if (alpha <= 0) return 0;
   const d = Math.hypot(s.pos[0] - center[0], s.pos[1] - center[1], s.pos[2] - center[2]) / scale;
   return (alpha * (lumW[s.cls] || 0.5) * (s.real ? 4 : 1)) / (1 + d * d);
@@ -261,11 +269,15 @@ export function starField(seed, space) {
       if (!dirty || (more && t0 - pickedAt < 150)) return chosen;
       dirty = false; pickedAt = t0;
       // choose: every loaded star in the (widened) volume, brightest and nearest first, to the budget
-      const cands = [], pri = [], scale = Math.max(10, 0.3 * Math.min(v.dist, 150) + 0.15 * Math.max(0, v.dist - 150));
+      // (nearness counts from the grid's center in the cube, from the camera's eye in the frustum, mixed by the tier: the cap keeps the nearest first)
+      const cands = [], pri = [], scale = Math.max(10, 0.3 * Math.min(v.dist, 150) + 0.15 * Math.max(0, v.dist - 150)), eyeScale = 0.35 * CAMERA_SET_LY;
       for (const q of want) {
         const s = loaded.get(q[3]);
         if (!s) continue;
-        for (const st of s) { const a = starAlpha(v, tier, st.pos, 12); if (a > 0) { cands.push(st); pri.push(starPriority(st, v.center, a, lumW, scale)); } }
+        for (const st of s) {
+          const a = starAlpha(v, tier, st.pos, 12);
+          if (a > 0) { cands.push(st); pri.push((tier.wCube > 0 ? tier.wCube * starPriority(st, v.center, a, lumW, scale) : 0) + (tier.wCube < 1 ? (1 - tier.wCube) * starPriority(st, v.C, a, lumW, eyeScale) : 0)); }
+        }
         if (cands.length >= maxStars) break;
       }
       chosen = pickBudget(cands, pri, budget);
