@@ -47,7 +47,8 @@ import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREE
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { PAUSED_STATES, isSuspended, musicMood } from '../flight/suspend.js';
-import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce, sceneOfAction } from './mainmenu.js';
+import { newMenu, menuItems, menuKey as mainMenuKey, menuHover, menuClick, menuBoxes, menuAt, PAGE_TITLES, devPage, devMissing, pageThere, pickedDevPage, startNewCareer, markAboardOnce, sceneOfAction, UPDATE_NOTICE } from './mainmenu.js';
+import { platform } from '../platform.js';
 import { CHANNELS, AUDIO_ROWS, audioKey, audioNote, fractionOf, levelAt, levelText } from '../audio/volume.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
@@ -151,7 +152,7 @@ const FSS_KEYS = ['a', 'd', ' ', 'q', 'e']; // the scanner's, while it's open (t
 /** The docked menu's keys, while it's up (src/flight/dockmenu.js): the arrows and WASD step through it, Enter, Space or E chooses. */
 const DOCK_KEYS = { ArrowUp: 'up', ArrowDown: 'down', ArrowLeft: 'left', ArrowRight: 'right', w: 'up', s: 'down', a: 'left', d: 'right', Enter: 'choose', ' ': 'choose', e: 'choose' };
 
-export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = globalThis.localStorage, game = false }) {
+export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: store = platform.storage, game = false }) {
   // a sandbox flight (not the game) reads your career to start from, and writes none of it: every save path goes here.
   // the career, kept under its own keys (world.js); one saved in the old galaxy (removed) is moved into the Milky Way first
   let movedNote = game && moveLegacyCareer(store, data.space) ? MOVED_NOTICE : null;
@@ -503,17 +504,16 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    * buttons don't count): turned down, the pause screen says so and the next touch or key does it.
    */
   function toggleFullscreen() {
-    const d = document, el = d.documentElement;
-    if (d.fullscreenElement || d.webkitFullscreenElement) { (d.exitFullscreen || d.webkitExitFullscreen).call(d).catch?.(() => {}); pauseNote = null; return; }
-    const req = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (!req) { pauseNote = 'This browser has no fullscreen: add the page to the home screen instead'; return; }
-    const go = () => Promise.resolve(req.call(el)).then(() => { pauseNote = null; return true; }, () => false);
-    go().then((ok) => {
-      if (ok) return;
-      pauseNote = 'Tap the screen or press a key to go fullscreen';
-      const once = () => { window.removeEventListener('pointerdown', once, true); window.removeEventListener('keydown', once, true); go(); };
-      window.addEventListener('pointerdown', once, true); window.addEventListener('keydown', once, true);
+    platform.toggleFullscreen().then((r) => {
+      if (r === 'unsupported') { pauseNote = 'This browser has no fullscreen: install the app or add the page to the home screen instead'; return; }
+      pauseNote = null;
+      if (r === 'denied') { pauseNote = 'Tap the screen or press a key to go fullscreen'; afterGesture(() => platform.enterFullscreen().then((r2) => { if (r2 === 'on') pauseNote = null; })); }
     });
+  }
+  /** Something a browser lets happen only from a click, a touch or a key (a controller's buttons don't count): done at the next one. */
+  function afterGesture(fn) {
+    const once = () => { window.removeEventListener('pointerdown', once, true); window.removeEventListener('keydown', once, true); fn(); };
+    window.addEventListener('pointerdown', once, true); window.addEventListener('keydown', once, true);
   }
   let ctlUi = null, pauseFrom = null;
   // the main menu (src/ui/mainmenu.js), the first thing seen in the game: its state while it's up or a screen opened
@@ -559,18 +559,32 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (!game) return false;
     if (!PAUSED.includes(flying)) pauseFrom = flying;
     flying = 'menu'; panel = null; om = null;
-    mm = newMenu({ newCareer: true }); mmAt = now();
+    mm = newMenu({ newCareer: true, has: menuHas }); mmAt = now();
     if (movedNote) { mm.note = movedNote; mm.noteUntil = now() + 12; }
+    if (platform.updateReady()) { mm.note = UPDATE_NOTICE; mm.noteUntil = now() + 3600; } // (a newer version is waiting: said until it's applied)
+    backFromDev(mm);
     save();
     return true;
   }
+  /**
+   * Coming back from a developer page (its BACK TO GAME, dev/backbar.js: ?menu=developer&from=<its address>): the menu opens on the
+   * DEVELOPER list with that page picked. Once: the address is tidied after, so a reload shows the plain menu.
+   */
+  function backFromDev(m) {
+    const q = new URLSearchParams(location.search);
+    if (q.get('menu') !== 'developer') return;
+    const norm = (u) => String(u || '').replace(/index\.html$/, ''), from = norm(q.get('from'));
+    m.page = 'developer'; m.sel = Math.max(0, menuItems(m).findIndex((it) => it.url && norm(it.url) === from));
+    q.delete('menu'); q.delete('from');
+    try { history.replaceState(null, '', location.pathname + (q.toString() ? `?${q}` : '') + location.hash); } catch { /* the address stays: harmless */ }
+  }
   // whether each developer page is in this build (true or false once asked, nothing before: asked once a load, when
   // the page's item is first picked or chosen, so a build without a page logs no missing page at every boot)
-  const devOk = {}, devAsk = {};
+  const devOk = {}, devAsk = {}, devOffline = {}; // (devOffline: no answer at all: the page needs a connection, as the installed app has the game and not these)
   function devCheck(pg) {
     if (!devAsk[pg.id]) {
       devAsk[pg.id] = fetch(new URL(pg.url, location.href).href, { method: 'HEAD', cache: 'no-store' })
-        .then((r) => pageThere(r.status), () => false)
+        .then((r) => pageThere(r.status), () => { devOffline[pg.id] = true; return false; })
         .then((ok) => { devOk[pg.id] = ok; return ok; });
     }
     return devAsk[pg.id];
@@ -579,7 +593,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function openDev(pg) {
     devCheck(pg).then((ok) => {
       if (!mm || flying !== 'menu') return; // (left the menu while it was asked)
-      if (!ok) { tell(devMissing(pg), 4); return; }
+      if (!ok) { tell(devMissing(pg, devOffline[pg.id]), 4); return; }
       save(); location.assign(new URL(pg.url, location.href).href);
     });
   }
@@ -619,7 +633,36 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (a === 'fullscreen') toggleFullscreen();
     else if (a === 'export') exportSave();
     else if (a === 'import') importSave();
+    else if (a === 'storage') askPersist();
+    else if (a === 'install') installApp();
+    else if (a === 'update') { save(); platform.applyUpdate(); }
+    else if (a === 'exit') { save(); platform.quit(); }
   }
+  // ── the app around the game (src/platform.js): installing it, updates, quitting, and whether the saved game is safe from eviction ──
+  /** Which of the menu's conditional items show: read live, so one appearing (the browser offers to install, an update lands) shows at once. */
+  const menuHas = { get update() { return platform.updateReady(); }, get install() { return platform.canInstall(); }, get exit() { return platform.canQuit(); }, get storage() { return platform.canPersist(); } };
+  let storageOn = null, storageAt = -99;
+  /** The saved game's storage, as the browser has it (asked again every few seconds while the line shows). */
+  const storageLine = () => {
+    if (now() - storageAt > 3) { storageAt = now(); platform.persisted().then((v) => { storageOn = v; }); }
+    return `STORAGE: ${storageOn ? 'PERSISTENT' : 'BEST-EFFORT'}`;
+  };
+  /** A conditional item's label, as it is now (FULLSCREEN and STORAGE say how they stand). */
+  const itemLabel = (it, fsOn) => (it.id === 'fullscreen' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it.id === 'storage' ? storageLine() : it.label);
+  function askPersist() {
+    platform.persist().then((ok) => { storageOn = ok; tell(ok ? 'The browser will keep this game' : 'The browser keeps this game as it can: export it now and then', 5); });
+  }
+  /** INSTALL APP: the browser's own prompt (it takes a click or key: a controller's button is turned down, so the next click or key does it). */
+  function installApp() {
+    const go = () => platform.promptInstall().then((r) => {
+      if (r === 'denied') { tell('Press a key or click to install', 5); afterGesture(go); } else if (r === 'accepted') tell('Installed: open it from your desktop or Start menu', 6);
+    });
+    go();
+  }
+  // the app says when a newer version is ready: once in the walk's toast and the menu's note, and the main menu's RESTART TO UPDATE
+  let updateTold = false;
+  platform.onChange(() => { if (platform.updateReady() && !updateTold) { updateTold = true; tell(UPDATE_NOTICE, 10); } });
+  if (platform.updateReady()) updateTold = true;
   // the pause menu's OPTIONS (and under it SAVE DATA): the main menu's pages, as a menu of their own (om), BACK to the pause
   let om = null, optBoxes = [];
   function hubKey(k) {
@@ -628,19 +671,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** The backdrop, on the picture: made the first time (the staged scene), drawn as the clock goes. */
   function menuBackdrop(ctx) {
-    if (!menuView) menuView = new MenuBackdrop(data.space, { search: location.search, store: (() => { try { return window.localStorage; } catch { return null; } })() });
+    if (!menuView) menuView = new MenuBackdrop(data.space, { search: location.search, store: (() => { try { return platform.storage; } catch { return null; } })() });
     menuView.draw(ctx, now() - mmAt, { gpu: gfxLive.renderer.path === 'gpu' });
   }
   /** The game's name and the menu's page over it; the foot, where the saved game is. */
   function drawMainMenu(ctx) {
-    const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement);
+    const fsOn = platform.isFullscreen();
     const picked = pickedDevPage(mm);
     if (menuView) mm.scene = menuView.fade ? menuView.fade.to : menuView.pick.index; // (the scene list marks the one showing, or on its way)
     const here = menuItems(mm)[mm.sel];
     if (picked && devOk[picked.id] === undefined) devCheck(picked); // (a developer page picked: dimmed at once if the build has none)
-    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' ? { ...it, label: `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` } : devOk[it.id] === false ? { ...it, off: true } : it));
+    const items = menuItems(mm).map((it) => (it.id === 'fullscreen' || it.id === 'storage' ? { ...it, label: itemLabel(it, fsOn) } : devOk[it.id] === false ? { ...it, off: true } : it));
     const note = mm.note && now() < (mm.noteUntil || 0) ? mm.note : pauseNote;
-    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked) : picked.desc) : mm.page === 'developer' && here && here.desc ? here.desc : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
+    drawMenu(ctx, { items, sel: mm.sel, page: mm.page, boxes: menuBoxes(mm), desc: picked ? (devOk[picked.id] === false ? devMissing(picked, devOffline[picked.id]) : picked.desc) : mm.page === 'developer' && here && here.desc ? here.desc : null, note: note ? String(note).toUpperCase().slice(0, 70) : null, foot: session ? `${session.scene.sys.name}: ${whereabouts()}`.toUpperCase().slice(0, 70) : null, t: now() - mmAt });
   }
   function pauseKey(k) {
     if (k === 'ArrowUp') pauseSel = (pauseSel + PAUSE.length - 1) % PAUSE.length;
@@ -649,7 +692,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Enter' || k === 'e' || k === ' ') {
       if (pauseSel === 0) unpause();
       if (pauseSel === 1) { unpause(); walk.here.view.helpUntil = now() + 12; helpUntil = now() + 12; }
-      if (PAUSE[pauseSel] === 'OPTIONS') { om = newMenu({ root: 'options' }); flying = 'optmenu'; }
+      if (PAUSE[pauseSel] === 'OPTIONS') { om = newMenu({ root: 'options', has: menuHas }); flying = 'optmenu'; }
       if (PAUSE[pauseSel] === 'MAIN MENU') showMenu();
       if (PAUSE[pauseSel] === CAMERAS) { flying = null; pauseFrom = null; walk.exit(true); if (onCameras) onCameras(); }
     }
@@ -5291,12 +5334,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ids: VIDEO_ROWS, title: 'VIDEO', ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
       if (flying === 'audio') { audioBoxes = onPanel(ui, () => drawOptions(ui, { title: 'AUDIO', rows: AUDIO_ROWS, sel: audSel, values: audioValues(), notes: { [AUDIO_ROWS[audSel].id]: audioNote(AUDIO_ROWS[audSel].id, !!(audio && audio.muted)) } }), 0); return; }
       if (flying === 'optmenu') {
-        const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), note = om.note && now() < (om.noteUntil || 0) ? om.note : pauseNote;
-        optBoxes = onPanel(ui, () => drawPause(ui, { title: PAGE_TITLES[om.page] || 'OPTIONS', items: menuItems(om).map((it) => (it.id === 'fullscreen' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it.label)), sel: om.sel, lines: [], foot: note ? String(note).toUpperCase() : null }), 0);
+        const fsOn = platform.isFullscreen(), note = om.note && now() < (om.noteUntil || 0) ? om.note : pauseNote;
+        optBoxes = onPanel(ui, () => drawPause(ui, { title: PAGE_TITLES[om.page] || 'OPTIONS', items: menuItems(om).map((it) => itemLabel(it, fsOn)), sel: om.sel, lines: [], foot: note ? String(note).toUpperCase() : null }), 0);
         return;
       }
       const sc = session.scene;
-      const fsOn = !!(document.fullscreenElement || document.webkitFullscreenElement), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
+      const fsOn = platform.isFullscreen(), items = PAUSE.map((it) => (it === 'FULLSCREEN' ? `FULLSCREEN: ${fsOn ? 'ON' : 'OFF'}` : it));
       pauseBoxes = onPanel(ui, () => drawPause(ui, { items, sel: pauseSel, lines: [`${sc.sys.name}: ${whereabouts()}`, `Game saved · ${profile.credits.toLocaleString('en-US')} cr · ${rankOf(profile.earned).name}`, ...(pauseNote ? [pauseNote] : [])], foot: seedLine(session.seed) }), 0);
       return;
     }
