@@ -5,11 +5,11 @@
 // canvas for the map's context to drawImage; anything wrong on the way (no WebGL2, the card lost, a shader that won't
 // build, an error) and nothing is drawn: the caller draws the same picture on the processor, and three failures in a row
 // turn the card's bubbles off until a reload.
-import { buildScene } from '../bubbles3d.js';
+import { buildScene, nextStep } from '../bubbles3d.js';
 import { cloudVolume, VOL } from '../bubbletex.js';
 import { mapGl, mapGlSized } from './mapgl.js';
 import { forgetGeoFrame } from './mapgeo-gl.js';
-import { BUBBLES_VS, BUBBLES_FS, BUBBLES_FS_SHADE } from './bubbles-glsl.js';
+import { BUBBLES_VS, bubblesFragment } from './bubbles-glsl.js';
 import { packScene, frameUniforms, TILE, GPU_MAX } from './bubbles-pack.js';
 
 /** The shader's samplers and the texture units they're bound to. */
@@ -23,12 +23,23 @@ function shader(gl, type, src) {
   return s;
 }
 
-/** The kept picture laid on the canvas (premultiplied, nearest: the picture's pixels scaled up whole). */
+/**
+ * The kept picture laid on the canvas (premultiplied, nearest: the picture's texels scaled up whole). The picture's texture holds the
+ * window only, a texel for each uStep x uStep block of it from its top left corner (the processor's blocks: bubbles3d.js renderScene), so a
+ * canvas pixel's place in the picture (uUi: its size in the UI's pixels) is divided by the step, and nothing is laid outside the window.
+ */
 const BLIT_FS = `#version 300 es
 precision highp float;
-uniform sampler2D uTex; uniform vec2 uSize;
+uniform sampler2D uTex; uniform vec2 uSize, uUi; uniform vec4 uView; uniform int uStep;
 out vec4 o;
-void main() { o = texelFetch(uTex, ivec2(floor(gl_FragCoord.xy / uSize * vec2(textureSize(uTex, 0)))), 0); }`;
+void main() {
+  vec2 ui = gl_FragCoord.xy / uSize * uUi; // (the picture's pixel this one is in, as x from the left and y from the bottom)
+  float x = ui.x, y = uUi.y - ui.y;
+  if (x < uView.x || x >= uView.z || y < uView.y || y >= uView.w) { o = vec4(0.0); return; }
+  ivec2 low = textureSize(uTex, 0);
+  ivec2 t = ivec2(int(floor((x - uView.x) / float(uStep))), low.y - 1 - int(floor((y - uView.y) / float(uStep))));
+  o = texelFetch(uTex, clamp(t, ivec2(0), low - 1), 0);
+}`;
 const BLIT_UNIT = 9;
 
 export class GpuBubbles {
@@ -47,7 +58,9 @@ export class GpuBubbles {
     gl.attachShader(bp, shader(gl, gl.FRAGMENT_SHADER, BLIT_FS));
     gl.linkProgram(bp);
     if (!gl.getProgramParameter(bp, gl.LINK_STATUS)) throw new Error(`the bubbles' blit: ${gl.getProgramInfoLog(bp)}`);
-    this.bu = { tex: gl.getUniformLocation(bp, 'uTex'), size: gl.getUniformLocation(bp, 'uSize') };
+    this.bu = { tex: gl.getUniformLocation(bp, 'uTex'), size: gl.getUniformLocation(bp, 'uSize'), ui: gl.getUniformLocation(bp, 'uUi'), view: gl.getUniformLocation(bp, 'uView'), step: gl.getUniformLocation(bp, 'uStep') };
+    this.pic = { w: 1, h: 1, view: [0, 0, 1, 1], step: 1 }; // (what the kept picture is: the UI's size, the window, the ray step)
+    this.timer = timerOf(gl); this.prime = new Set(); // (the card's clock where there is one; the programs drawn with once, whose first draw is not timed: the driver builds them then)
     this.tex = {}; this.store = {}; // (the packed textures, made by upload() when first sent, and what each was made as)
     this.tex.uSdf = gl.createTexture(); this.sdfKey = null; this.sdfMax = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
     // the cloud volume: VOL^3 bytes, x fastest, trilinear and repeating (bubbles3d.js cloudAt's own lerp)
@@ -58,20 +71,20 @@ export class GpuBubbles {
     gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, VOL, VOL, VOL, 0, gl.RED, gl.UNSIGNED_BYTE, cloudVolume());
     for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT], [gl.TEXTURE_WRAP_R, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_3D, k, val);
   }
-  /** The program for a smooth mode ('shade' or 'march'), built on first use: { p, u (its uniform locations) }. */
+  /** The program for a smooth mode ('shade' or 'march', with '-array' after it for the hits kept in an array: setBubbleHits), built on first use: { p, u (its uniform locations) }. */
   program(mode) {
     const gl = this.gl;
     let r = this.progs[mode];
     if (r) return r;
     const p = gl.createProgram();
     gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, BUBBLES_VS));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, mode === 'march' ? BUBBLES_FS : BUBBLES_FS_SHADE));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, bubblesFragment({ shade: !mode.startsWith('march'), hitsArray: mode.endsWith('-array') })));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the bubbles' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     const u = {};
-    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach', 'uN']) u[name] = gl.getUniformLocation(p, name);
+    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uLow', 'uStep', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach', 'uN']) u[name] = gl.getUniformLocation(p, name);
     r = this.progs[mode] = { p, u };
     return r;
   }
@@ -132,18 +145,23 @@ export class GpuBubbles {
     if (clear) { gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
     gl.useProgram(this.blitProg);
     gl.activeTexture(gl.TEXTURE0 + BLIT_UNIT); gl.bindTexture(gl.TEXTURE_2D, this.out);
-    gl.uniform1i(this.bu.tex, BLIT_UNIT); gl.uniform2f(this.bu.size, cw, ch);
+    const pc = this.pic;
+    gl.uniform1i(this.bu.tex, BLIT_UNIT); gl.uniform2f(this.bu.size, cw, ch); gl.uniform2f(this.bu.ui, pc.w, pc.h); gl.uniform4fv(this.bu.view, pc.view); gl.uniform1i(this.bu.step, pc.step);
     gl.enable(gl.BLEND); gl.blendFuncSeparate(gl.ONE, gl.ONE_MINUS_SRC_ALPHA, gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
     gl.disable(gl.BLEND);
   }
-  /** One picture: the packed scene P (bubbles-pack.js packScene) and its frame numbers U (frameUniforms) drawn on the picture's texture, the window only. */
-  draw(P, U) {
-    const gl = this.gl, [W, H] = U.size, [x0, y0, x1, y1] = U.view;
-    this.ensureOut(W, H); this.drawn++;
+  /**
+   * One picture: the packed scene P (bubbles-pack.js packScene) and its frame numbers U (frameUniforms) drawn on the picture's texture, the
+   * window only, one texel for each step x step block of it (the ray step: 1 every pixel). Returns what the draw cost where it was timed
+   * (the card's own time, a timer query's result, comes some pictures later: this.timer.take()), else null.
+   */
+  draw(P, U, step = 1) {
+    const gl = this.gl, [W, H] = U.size, [x0, y0, x1, y1] = U.view, lw = Math.max(1, Math.ceil((x1 - x0) / step)), lh = Math.max(1, Math.ceil((y1 - y0) / step));
+    this.ensureOut(lw, lh); this.drawn++; this.pic = { w: W, h: H, view: [x0, y0, x1, y1], step };
     gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
-    const { p: prog, u } = this.program(P.shade || !P.k ? 'shade' : 'march'); // (the march's own code only where the smooth unions are marched: the hard union has no use for it either)
+    const mode = (P.shade || !P.k ? 'shade' : 'march') + (hitsArray ? '-array' : ''), { p: prog, u } = this.program(mode); // (the march's own code only where the smooth unions are marched: the hard union has no use for it either)
     gl.useProgram(prog);
     if (!this.uploadAtlas(P.atlas)) throw new Error('the bubbles\' filled regions are bigger than the card\'s 3D textures');
     const T = { uSph: P.spheres, uWall: P.walls, uIdx: P.idx, uTile: P.tiles, uFac: P.facs, uReg: P.regions, uRTile: P.rtiles };
@@ -152,18 +170,87 @@ export class GpuBubbles {
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uVol); gl.bindTexture(gl.TEXTURE_3D, this.tex.uVol);
     gl.uniform1i(u.uN, P.n);
     gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u); gl.uniform2fv(u.uC, U.c); gl.uniform1f(u.uFoc, U.foc);
-    gl.uniform4fv(u.uView, U.view); gl.uniform1f(u.uH, H); gl.uniform1i(u.uTilePx, P.tile); gl.uniform3fv(u.uCl0, U.cl0); gl.uniform3fv(u.uCl1, U.cl1);
+    gl.uniform4fv(u.uView, U.view); gl.uniform2i(u.uLow, lw, lh); gl.uniform1i(u.uStep, step); gl.uniform1i(u.uTilePx, P.tile); gl.uniform3fv(u.uCl0, U.cl0); gl.uniform3fv(u.uCl1, U.cl1);
     gl.uniform1f(u.uK, U.k || 0); gl.uniform1f(u.uReach, U.reach || 0);
-    gl.viewport(0, 0, W, H);
+    gl.viewport(0, 0, lw, lh);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
-    gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT);
-    gl.enable(gl.SCISSOR_TEST); gl.scissor(Math.max(0, x0), Math.max(0, H - y1), Math.max(0, x1 - x0), Math.max(0, y1 - y0)); // (GL's rows count from the bottom)
     gl.bindVertexArray(this.vao);
-    gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
+    // (the first draw with a program is not timed: it is when the driver builds it)
+    const first = !this.prime.has(mode); this.prime.add(mode);
+    const q = first ? null : this.timer.begin();
+    gl.drawArrays(gl.TRIANGLES, 0, 3); // (every texel of the texture is written, a transparent one where no bubble is: no clear)
+    if (q) this.timer.end(q, step);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return !first;
   }
+  /** Waits for the card with a 1-pixel read of the picture's texture: the time (ms) from t0 to the card being done. */
+  syncMs(t0) {
+    const gl = this.gl;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.fbo);
+    try { gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.px || (this.px = new Uint8Array(4))); } finally { gl.bindFramebuffer(gl.FRAMEBUFFER, null); }
+    return performance.now() - t0;
+  }
+}
+
+/**
+ * The card's own clock for the picture's draw call, where the card has one (EXT_disjoint_timer_query_webgl2): begin() / end(q, step) bracket the
+ * draw (step: what it was drawn at), take() returns the results that have come in since, [{ ms, step }], none
+ * that a disjoint event spoiled. A result is read only when it is ready, never waited for; at most MAXQ are kept (the oldest let go).
+ */
+const MAXQ = 6;
+let timerOn = true, hitsArray = false;
+/** How the shader keeps the hits of a pixel: 'registers' (the default: no array indexed by a variable) or 'array' (the probe page times both: dev/map-gpu-probe.html). The program for the other way is built when it is first drawn with. */
+export function setBubbleHits(how) { hitsArray = how === 'array'; }
+/** Whether the picture's draw is timed with a timer query where the card has them (the probe page turns it off to time the passes itself: only one query can be open at a time). */
+export function setBubbleTimer(on) { timerOn = !!on; }
+function timerOf(gl) {
+  let ext = null;
+  try { ext = gl.getExtension('EXT_disjoint_timer_query_webgl2'); } catch { ext = null; }
+  const pending = [];
+  return {
+    get available() { return !!ext && timerOn; },
+    begin() {
+      if (!ext || !timerOn) return null;
+      try {
+        const q = gl.createQuery();
+        gl.beginQuery(ext.TIME_ELAPSED_EXT, q);
+        return q;
+      } catch { return null; }
+    },
+    end(q, step) {
+      try { gl.endQuery(ext.TIME_ELAPSED_EXT); pending.push({ q, step }); while (pending.length > MAXQ) gl.deleteQuery(pending.shift().q); } catch { /* another query was open: this draw is not timed */ }
+    },
+    take() {
+      const out = [];
+      if (!ext) return out;
+      let disjoint = false;
+      try { disjoint = !!gl.getParameter(ext.GPU_DISJOINT_EXT); } catch { disjoint = true; }
+      while (pending.length) {
+        const e = pending[0];
+        let ready = false;
+        try { ready = !!gl.getQueryParameter(e.q, gl.QUERY_RESULT_AVAILABLE); } catch { ready = false; }
+        if (!ready) break;
+        pending.shift();
+        try { if (!disjoint) out.push({ ms: Number(gl.getQueryParameter(e.q, gl.QUERY_RESULT)) / 1e6, step: e.step }); gl.deleteQuery(e.q); } catch { /* lost */ }
+      }
+      return out;
+    },
+  };
+}
+
+// The ray step, as the processor's (bubbles3d.js nextStep, panels.js bubStep): 1, 2 or 3, coarser when a picture cost more than the budget,
+// finer again when the finer one would fit well inside it. What it costs here is the card's own time: the timer query's result where the
+// card has one (it comes a picture or two late, and only counts if it was for the step now in use), else a 1-pixel read now and then
+// (a wait for the card: never every picture, SYNC_EVERY pictures and SYNC_MS apart at the least, the first draw of a program never).
+export const SYNC_EVERY = 8, SYNC_MS = 400;
+const stepState = { step: 1, source: 'none', ms: 0, draws: 0, lastSync: -1e9, sinceSync: 0 };
+/** The ray step the card is at now and what last moved it: { step, source ('timer', 'sync' or 'none'), ms (the last time taken, at its step), draws, timer (the card has a clock) }. */
+export const gpuStepState = () => ({ ...stepState, timer: !!(inst && inst.timer.available) });
+/** Takes a measured time (ms) of a picture drawn at step `at`: the next picture's step follows the processor's rule. */
+export function noteBubbleMs(at, ms, source = 'timer') {
+  stepState.ms = ms; stepState.source = source;
+  if (at === stepState.step) stepState.step = nextStep(at, ms);
 }
 
 let inst = null, failures = 0, off = false, standIn;
@@ -173,12 +260,12 @@ export function setGpuBubblesForTest(s) { standIn = s; }
 /** Whether the card's bubbles can be tried at all (no WebGL2, or three failures in a row, and they can't). */
 export const gpuBubblesOff = () => off;
 /** Forget the failures (a reload does; the tests). */
-export function resetGpuBubbles() { inst = null; failures = 0; off = false; }
+export function resetGpuBubbles() { inst = null; failures = 0; off = false; Object.assign(stepState, { step: 1, source: 'none', ms: 0, draws: 0, lastSync: -1e9, sinceSync: 0 }); }
 
 /**
  * The map's bubbles drawn on the card: spheres (galview.js bubbleSpheres' list, [{ pos, r, fi }]), cols (each faction's
- * [r, g, b]), cam, size { w, h }, view { x0, y0, x1, y1 }, t (seconds), opts.max (spheres, the nearest; GPU_MAX), opts.fill (bubblefill.js's result for these spheres), opts.smoothMode ('shade': the blended normals on the hard spheres, as the processor's default; 'march' or none: the smooth unions marched exactly), opts.finish (wait for the card: for timing). Returns
- * { canvas (the map's card's, size.w x size.h, transparent where no bubble), n (spheres drawn), walls, ms (the binning and
+ * [r, g, b]), cam, size { w, h }, view { x0, y0, x1, y1 }, t (seconds), opts.max (spheres, the nearest; GPU_MAX), opts.fill (bubblefill.js's result for these spheres), opts.smoothMode ('shade': the blended normals on the hard spheres, as the processor's default; 'march' or none: the smooth unions marched exactly), opts.step (a ray step to hold, 1 to 3: else the card's own, which follows what the pictures cost: gpuStepState), opts.noWalls (the probe page's), opts.finish (wait for the card: for timing). Returns
+ * { canvas (the map's card's, size.w x size.h, transparent where no bubble), n (spheres drawn), walls, step (the ray step it was drawn at: opts.step, or the card's own), ms (the binning and
  * the draw call: the card's own time isn't known until it's read back) } or null where it can't be drawn (the caller
  * draws it on the processor).
  */
@@ -195,11 +282,21 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     if (at && (at.nx > inst.sdfMax || at.ny > inst.sdfMax || at.nz > inst.sdfMax)) return null; // (the filled regions' atlas is bigger than this card's 3D textures: the processor draws it, and the card is not counted as failing)
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
     const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth, smoothMode: opts.smoothMode });
-    inst.draw(packScene(sc), frameUniforms(sc, t));
-    if (opts.finish) m.gl.finish(); // (for timing: wait for the card; the harness reads a pixel back after the frame)
+    if (opts.noWalls) sc.wStart.fill(0); // (for the probe page: no tile has a wall)
+    // the ray step: forced (a still shot, the harness), else the card's own, moved by what the pictures cost (above)
+    const forced = opts.step === 1 || opts.step === 2 || opts.step === 3 ? opts.step : 0, step = forced || stepState.step;
+    for (const r of inst.timer.take()) noteBubbleMs(r.step, r.ms, 'timer'); // (the timer queries that came in since: for the step in use only)
+    const gl = m.gl, packed = packScene(sc), frame = frameUniforms(sc, t), tDraw = performance.now(), timed = inst.draw(packed, frame, step);
+    stepState.draws++;
+    if (!inst.timer.available && timed && !forced && ++stepState.sinceSync >= SYNC_EVERY && performance.now() - stepState.lastSync >= SYNC_MS) { // (no clock: the draw waited for, now and then)
+      stepState.sinceSync = 0;
+      const ms = inst.syncMs(tDraw);
+      stepState.lastSync = performance.now(); noteBubbleMs(step, ms, 'sync');
+    }
+    if (opts.finish) gl.finish(); // (for timing: wait for the card; the harness reads a pixel back after the frame)
     if (m.gl.isContextLost()) return null;
     failures = 0;
-    const g = inst, out = { n: sc.n, walls: sc.nw, ms: typeof performance !== 'undefined' ? performance.now() - t0 : 0, layer: { inst: g, gen: m.generation } };
+    const g = inst, out = { n: sc.n, walls: sc.nw, step, ms: typeof performance !== 'undefined' ? performance.now() - t0 : 0, layer: { inst: g, gen: m.generation } };
     // .canvas: the picture on the map's canvas alone (one blit), made when asked for: the layer's users never ask
     Object.defineProperty(out, 'canvas', { enumerable: true, get() { const mm = mapGl(); if (!mm || mm.lost || g.gen !== mm.generation) return null; if (mm.canvas.width !== size.w || mm.canvas.height !== size.h) { mm.canvas.width = size.w; mm.canvas.height = size.h; } forgetGeoFrame(); g.blit(size.w, size.h, true); return mm.canvas; } });
     return out;

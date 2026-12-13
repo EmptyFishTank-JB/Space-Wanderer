@@ -900,13 +900,13 @@ const CASES = [
 const CPU_OPTS = { step: 1, max: 1e9 };
 /** The scene a shot drew (the map's own drawGalaxy), as the processor draws it (step 1, no cap) and as the card does. */
 /** mode: the smooth unions' mode on both sides ('march' the exact one, 'shade' the blended normals on the hard spheres: the game's own default). */
-function layers(name, gpuOpts = {}, mode = 'march') {
+function layers(name, gpuOpts = {}, mode = 'march', step = 1) {
   const shot = MAP_SHOTS.find((s) => s.name === name);
   shooter({ ...shot.o, gpu: false, step: 1, cap: 1e9 });
   const L = { ...bubbleLast }, cols = L.bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), size = { w: W, h: H }, ts = Math.floor(L.t * 6) / 6;
   const out = new Uint8ClampedArray(W * H * 4), t0 = performance.now();
-  const cpu = renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, ts, out, { ...CPU_OPTS, fill: L.fill, smoothMode: mode }), cpuMs = performance.now() - t0;
-  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, ts, { finish: true, fill: L.fill, smoothMode: mode, ...gpuOpts });
+  const cpu = renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, ts, out, { ...CPU_OPTS, step, fill: L.fill, smoothMode: mode }), cpuMs = performance.now() - t0;
+  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, ts, { finish: true, fill: L.fill, smoothMode: mode, step, ...gpuOpts }); // (the same ray step on both sides: the card's own would follow its timing)
   return { L, cols, size, ts, out, cpu, cpuMs, g };
 }
 /** An RGBA layer over the flat backdrop on a 2D canvas, as the map does (drawImage): the composite's bytes, and the layer's own alpha. */
@@ -934,8 +934,8 @@ function compare(A, G) {
   const pct = (v) => (100 * v) / n;
   return { same: pct(eq), within2: pct(o2), within8: pct(o8), max, levelSame: pct(lvl), levelOffBy2: pct(lvlOff), covXor: cov, covXorPct: pct(cov), drawnPct: pct(drawn) };
 }
-function runCase([name, why], mode = 'march') {
-  const r = layers(name, {}, mode);
+function runCase([name, why], mode = 'march', step = 1) {
+  const r = layers(name, {}, mode, step);
   if (!r.g) return { name, why, error: 'the card drew nothing' };
   const A = composite(fromBytes(r.out)), G = composite(r.g.canvas);
   return { name, why, cpu: { n: r.cpu.n, walls: r.cpu.walls }, gpu: { n: r.g.n, walls: r.g.walls }, cmp: compare(A, G), cpuCanvas: A.canvas, gpuCanvas: G.canvas };
@@ -946,9 +946,9 @@ function showB(rows) {
   $b('btable').innerHTML = `<tr>${head.map((h) => `<th>${h}</th>`).join('')}</tr>` + rows.map((r) => (r.error ? `<tr><td>${r.name}</td><td class="bad" colspan="10">${r.error}</td></tr>` : `<tr>${[r.name, `${r.cpu.n} / ${r.gpu.n}`, `${r.cpu.walls}`, f(r.cmp.same), f(r.cmp.within2), f(r.cmp.within8), r.cmp.max, f(r.cmp.levelSame), f(r.cmp.levelOffBy2, 3), r.cmp.covXor, f(r.cmp.drawnPct)].map((x) => `<td>${x}</td>`).join('')}</tr>`)).join('');
 }
 /** Every case, compared (mode: 'march' or 'shade', each side's own, the same on both). */
-function runBubbles(only = null, mode = 'march') {
+function runBubbles(only = null, mode = 'march', step = 1) {
   const rows = [];
-  for (const c of CASES) { if (only && !only.includes(c[0])) continue; $b('bstatus').textContent = c[0]; rows.push(runCase(c, mode)); showB(rows); }
+  for (const c of CASES) { if (only && !only.includes(c[0])) continue; $b('bstatus').textContent = c[0]; rows.push(runCase(c, mode, step)); showB(rows); }
   $b('bstatus').textContent = 'done';
   return rows.map(({ cpuCanvas, gpuCanvas, ...rest }) => rest);
 }
@@ -979,12 +979,14 @@ function timeCase(name, reps = 9) {
   info.cpuStep3Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 3, max: 500, fill: FL }));
   // the smooth unions on the processor: the hard union (smooth 0), the cheap way (shade: what the game draws without the card) and the exact march, at step 1 and step 3 with the game's cap
   for (const [tag, o] of [['Hard', { smooth: 0 }], ['Shade', { smoothMode: 'shade' }], ['March', { smoothMode: 'march' }]]) for (const step of [1, 3]) info[`cpuStep${step}Cap500${tag}`] = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step, max: 500, fill: FL, ...o }));
-  info.gpu = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL })); // (the exact march, the card's way before the shade mode)
-  info.gpuShade = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smoothMode: 'shade' })); // (the blended normals on the hard spheres: the game's default now)
-  info.gpuHard = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smooth: 0 })); // (the card with the hard seams: what it cost before the smooth unions)
-  info.gpuNoFill = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true }));
+  info.gpu = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, step: 1 })); // (the exact march, the card's way before the shade mode)
+  info.gpuShade = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smoothMode: 'shade', step: 1 })); // (the blended normals on the hard spheres: the game's default now)
+  info.gpuShadeStep2 = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smoothMode: 'shade', step: 2 }));
+  info.gpuShadeStep3 = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smoothMode: 'shade', step: 3 }));
+  info.gpuHard = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smooth: 0, step: 1 })); // (the card with the hard seams: what it cost before the smooth unions)
+  info.gpuNoFill = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, step: 1 }));
   info.gpuPrep = run(() => { packScene(buildScene(L.bubbles.spheres, cols, L.cam, size, L.view, { cell: TILE, max: GPU_MAX, fill: FL })); }); // (the processor's share of the card's picture: the scene's binning and packing)
-  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, 2, { finish: true, fill: FL });
+  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, 2, { finish: true, fill: FL, step: 1 });
   info.gpuSpheres = g && g.n;
   return info;
 }

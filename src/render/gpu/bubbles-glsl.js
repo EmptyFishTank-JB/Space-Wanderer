@@ -33,7 +33,34 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
-const FS_BODY = `
+const HITS_ARRAY_GLSL = `vec3 HA[MAXL]; int nhh = 0;
+void addHit(float t, int k, int i, float v) {
+  int pos = nhh;
+  if (nhh == MAXL) { if (t >= HA[MAXL - 1].x) return; pos = MAXL - 1; } else nhh++;
+  while (pos > 0 && HA[pos - 1].x > t) { HA[pos] = HA[pos - 1]; pos--; }
+  HA[pos] = vec3(t, float(2 * i + k), v);
+}
+#define NO_HITS (nhh == 0)
+#define NO_HITS (nhh == 0)
+`;
+const HITS_REGISTERS_GLSL = `${Array.from({ length: MAX_LAYERS }, (_, q) => `vec3 H${q} = vec3(HNONE, 0.0, 0.0);`).join('\n')}
+// insertion by swapping the new hit down the line: where it is nearer than the slot's, they trade; what falls off the end is the farthest
+// (a tie goes behind the ones already kept, as the processor's insertion does)
+void addHit(float t, int k, int i, float v) {
+  if (t >= H${MAX_LAYERS - 1}.x) return; // (the line is full of nearer ones)
+  vec3 h = vec3(t, float(2 * i + k), v), s;
+${Array.from({ length: MAX_LAYERS }, (_, q) => `  if (h.x < H${q}.x) { s = H${q}; H${q} = h; h = s; }`).join('\n')}
+}
+// the nearest hit taken off the line: the rest move up one
+void popHit() {
+${Array.from({ length: MAX_LAYERS - 1 }, (_, q) => `  H${q} = H${q + 1};`).join('\n')}
+  H${MAX_LAYERS - 1} = vec3(HNONE, 0.0, 0.0);
+}
+#define NO_HITS (H0.x >= HNONE)
+#define NO_HITS (H0.x >= HNONE)
+`;
+
+const fsBody = (hitsArray) => `
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -61,7 +88,8 @@ const int SM_ITER = ${SMOOTH_ITER};
 const int SM_BISECT = ${SMOOTH_BISECT};
 const float SM_MIN_STEP = ${fl(SMOOTH_MIN_STEP)};
 const float SM_STEP = ${fl(SMOOTH_STEP)};
-const float WHITE_MIX[4] = float[4](${WHITE_MIX.map(fl).join(', ')});
+const vec4 WHITE_MIX = vec4(${WHITE_MIX.map(fl).join(', ')});
+float whiteMix(int li) { return li <= 0 ? WHITE_MIX.x : li == 1 ? WHITE_MIX.y : li == 2 ? WHITE_MIX.z : WHITE_MIX.w; } // (no array indexed by a variable: D3D11 makes those indexable temps)
 
 uniform sampler2D uSph;   // 2 texels a sphere: [m, r^2] [faction, its neighbors' first index, count, smooth group]
 uniform sampler2D uWall;  // 2 texels a wall: [n, k] [sphere i, sphere j, pm, region + 1 (0: a lens wall)]
@@ -77,7 +105,8 @@ uniform vec3 uF, uR, uU;  // the camera's axes: forward, right, up
 uniform vec2 uC;          // the screen's middle (px)
 uniform float uFoc;       // the focal length (px)
 uniform vec4 uView;       // the window to draw in: x0, y0, x1, y1 (px, from the top)
-uniform float uH;         // the picture's height (px)
+uniform ivec2 uLow;       // the picture's texture's size (texels): the window over the step, rounded up
+uniform int uStep;        // the ray step: one ray for each uStep x uStep block of the window (1: every pixel)
 uniform int uTilePx;      // a tile's side (px)
 uniform vec3 uCl0, uCl1;  // the cloud layers' voxel coordinates at the eye (wrapped), drift included
 uniform int uN;           // the spheres' count (the shade mode's neighbor texels follow the spheres' own, bubbles-pack.js)
@@ -88,15 +117,13 @@ out vec4 outColor;
 vec4 fetch(sampler2D s, int k) { return texelFetch(s, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0); }
 int idxAt(int k) { return int(texelFetch(uIdx, ivec2(k & TEXW_MASK, k >> TEXW_BITS), 0).r); }
 
-// the kept hits, nearest first: depth, kind (0 shell, 1 wall), which (a sphere, a wall), and the layer's own number
-// (a shell's cos^2, a wall's depth into the lens)
-float ht[MAXL]; int hk[MAXL]; int hi[MAXL]; float hv[MAXL]; int nh = 0;
-void addHit(float t, int k, int i, float v) {
-  int pos = nh;
-  if (nh == MAXL) { if (t >= ht[MAXL - 1]) return; pos = MAXL - 1; } else nh++;
-  while (pos > 0 && ht[pos - 1] > t) { ht[pos] = ht[pos - 1]; hk[pos] = hk[pos - 1]; hi[pos] = hi[pos - 1]; hv[pos] = hv[pos - 1]; pos--; }
-  ht[pos] = t; hk[pos] = k; hi[pos] = i; hv[pos] = v;
-}
+// The kept hits, nearest first: each is vec3(depth, which, the layer's own number), which = 2 * (a sphere's or a wall's index) + kind (0 a shell,
+// 1 a wall), exact in a float; the layer's own number is a shell's cos^2, a wall's depth into the lens. By default they are sixteen registers
+// (H0 the nearest), generated here as straight code: they were arrays of MAXL indexed by a variable (the insertion's shifting, the layers' walk),
+// which ANGLE's Direct3D 11 makes indexable temps (slow, spilled). HITS_ARRAY builds the shader with the array again, so a card can be timed both
+// ways (dev/map-gpu-probe.html): a software card (SwiftShader) keeps an array on its stack and is faster with it.
+const float HNONE = 1e30;
+${hitsArray ? HITS_ARRAY_GLSL : HITS_REGISTERS_GLSL}
 
 // bubbles3d.js shellAlpha and wallAlpha
 float shellAlpha(float cos2, float n) {
@@ -125,18 +152,20 @@ bool hiddenByFill(int rStart, int rCount, vec3 p, vec3 outward) {
   }
   return false;
 }
+// one axis of the ray's slab through a region's box: false where the ray misses it on this axis alone
+bool slab(float lo, float up, float dk, inout float t0, inout float t1) {
+  if (abs(dk) < 1e-12) return !(lo > 0.0 || up < 0.0);
+  float ta = lo / dk, tb = up / dk;
+  if (ta > tb) { float q = ta; ta = tb; tb = q; }
+  t0 = max(t0, ta); t1 = min(t1, tb);
+  return true;
+}
 void marchRegion(int r, vec3 d, float a) {
   vec4 R0 = fetch(uReg, 4 * r), R1 = fetch(uReg, 4 * r + 1), R2 = fetch(uReg, 4 * r + 2);
   float h = R0.w, dl = sqrt(a);
   vec3 lo = R0.xyz, up = R0.xyz + (R1.xyz - 1.0) * h;
   float t0 = NEAR, t1 = 1e30;
-  for (int k = 0; k < 3; k++) {
-    float dk = d[k];
-    if (abs(dk) < 1e-12) { if (lo[k] > 0.0 || up[k] < 0.0) return; continue; }
-    float ta = lo[k] / dk, tb = up[k] / dk;
-    if (ta > tb) { float q = ta; ta = tb; tb = q; }
-    t0 = max(t0, ta); t1 = min(t1, tb);
-  }
+  if (!slab(lo.x, up.x, d.x, t0, t1) || !slab(lo.y, up.y, d.y, t0, t1) || !slab(lo.z, up.z, d.z, t0, t1)) return;
   if (t0 >= t1) return;
   float minStep = 0.35 * h / dl, rej = REJECT_CELLS * h, t = t0, d0 = sdfR(R0, R1, t * d, 0);
   for (int it = 0; it < 400; it++) {
@@ -309,15 +338,18 @@ float shadeCos2(int i, vec4 A, vec3 p, vec3 d, float a) {
 
 void main() {
   outColor = vec4(0.0);
-  int px = int(gl_FragCoord.x), py = int(uH - gl_FragCoord.y); // the pixel's column and its row from the top
-  if (float(px) < uView.x || float(px) >= uView.z || float(py) < uView.y || float(py) >= uView.w) return;
-  ivec2 tile = ivec2((px - int(uView.x)) / uTilePx, (py - int(uView.y)) / uTilePx);
+  // This texel of the picture's texture is a block of uStep x uStep picture pixels (the window's, from its top left corner, the last ones cut
+  // short at its edge): one ray through the block's middle, as the processor casts one per block (bubbles3d.js renderScene: x + step / 2),
+  // the texture then scaled up whole by the blit. At uStep 1 it is every pixel's own ray.
+  int lx = int(gl_FragCoord.x), ly = uLow.y - 1 - int(gl_FragCoord.y); // (the texel's column, and its row from the top)
+  float xc = uView.x + float(lx * uStep) + 0.5 * float(uStep), yc = uView.y + float(ly * uStep) + 0.5 * float(uStep);
+  ivec2 tile = clamp(ivec2((int(xc) - int(uView.x)) / uTilePx, (int(yc) - int(uView.y)) / uTilePx), ivec2(0), textureSize(uTile, 0) - 1); // (the tile of the pixel the ray goes through)
   vec4 T0 = texelFetch(uTile, tile, 0);
   int sStart = int(T0.x), sCount = int(T0.y), wStart = int(T0.z), wCount = int(T0.w);
   vec4 RT = texelFetch(uRTile, tile, 0);
   int rStart = int(RT.x), rCount = int(RT.y), gStart = int(RT.z), gCount = int(RT.w);
   if (sCount == 0 && rCount == 0 && gCount == 0) return;
-  float sx = (gl_FragCoord.x - uC.x) / uFoc, sy = (uH - gl_FragCoord.y - uC.y) / uFoc;
+  float sx = (xc - uC.x) / uFoc, sy = (yc - uC.y) / uFoc;
   vec3 d = uF + sx * uR - sy * uU;
   float a = dot(d, d);
 
@@ -432,40 +464,45 @@ void main() {
   }
 #endif
   for (int e = 0; e < rCount; e++) marchRegion(idxAt(rStart + e), d, a); // (the filled territory's own surfaces)
-  if (nh == 0) return;
+  if (NO_HITS) return;
 
   // the layers, front to back, as glass
   float T = 1.0;
   vec3 col = vec3(0.0);
   for (int q = 0; q < MAXL; q++) {
-    if (q >= nh) break;
-    vec3 pd = ht[q] * d;
+${hitsArray ? '    if (q >= nhh) break;\n    vec3 hit = HA[q];' : '    if (NO_HITS) break;\n    vec3 hit = H0; // (the nearest left)'}
+    int which = int(hit.y) >> 1; // (its sphere or wall, its kind, its own number)
+    bool wall = (int(hit.y) & 1) == 1;
+    float hv = hit.z;
+    vec3 pd = hit.x * d;
     float n = 0.65 * textureLod(uVol, (uCl0 + pd * SCALE0 + 0.5) / VOLN, 0.0).r + 0.35 * textureLod(uVol, (uCl1 + pd * SCALE1 + 0.5) / VOLN, 0.0).r;
-    bool wall = hk[q] == 1;
-    float al = wall ? wallAlpha(hv[q], n) : shellAlpha(hv[q], n);
+    float al = wall ? wallAlpha(hv, n) : shellAlpha(hv, n);
     float lvl = max(1.0, rnd(al * STEPS));
     int li = min(3, max(0, (int(lvl) - 4) / 2));
     vec3 c;
     if (wall) {
-      vec4 B = fetch(uWall, 2 * hi[q] + 1);
+      vec4 B = fetch(uWall, 2 * which + 1);
       vec3 ca = texelFetch(uFac, ivec2(int(fetch(uSph, 2 * int(B.x) + 1).x), 0), 0).rgb, cb = texelFetch(uFac, ivec2(int(fetch(uSph, 2 * int(B.y) + 1).x), 0), 0).rgb;
       int enc = int((B.w - floor(B.w)) * 4.0 + 0.5); // (a wall that cuts an enclosed faction out: mostly its color)
-      if (enc > 0) { vec3 m = ENC_MIX * (enc == 1 ? ca : cb) + (1.0 - ENC_MIX) * (enc == 1 ? cb : ca); c = m + (255.0 - m) * (WHITE_MIX[li] + ENC_WALL_WHITE); }
-      else { vec3 m = (ca + cb) * 0.5; c = m + (255.0 - m) * (WHITE_MIX[li] + WALL_WHITE); }
+      if (enc > 0) { vec3 m = ENC_MIX * (enc == 1 ? ca : cb) + (1.0 - ENC_MIX) * (enc == 1 ? cb : ca); c = m + (255.0 - m) * (whiteMix(li) + ENC_WALL_WHITE); }
+      else { vec3 m = (ca + cb) * 0.5; c = m + (255.0 - m) * (whiteMix(li) + WALL_WHITE); }
     } else {
-      vec3 f = texelFetch(uFac, ivec2(int(fetch(uSph, 2 * hi[q] + 1).x), 0), 0).rgb;
-      c = f + (255.0 - f) * WHITE_MIX[li];
+      vec3 f = texelFetch(uFac, ivec2(int(fetch(uSph, 2 * which + 1).x), 0), 0).rgb;
+      c = f + (255.0 - f) * whiteMix(li);
     }
     float w = T * lvl / STEPS;
     col += w * c;
     T *= 1.0 - lvl / STEPS;
     if (T < 0.03) break;
+${hitsArray ? '' : '    popHit();'}
   }
   float A = 1.0 - T, qa = max(1.0, rnd(A * STEPS)), alpha = qa / STEPS;
   outColor = vec4(col / A / 255.0 * alpha, alpha); // (premultiplied, as the canvas is made)
 }`;
 
+/** The shader, for a smooth mode (shade: the blended normals on the hard spheres, else the smooth unions marched exactly) and the hits as registers or an array (see above). */
+export const bubblesFragment = ({ shade = true, hitsArray = false } = {}) => `#version 300 es${shade ? '\n#define SHADE' : ''}${fsBody(hitsArray)}`;
 /** The shader with the smooth unions marched exactly (smoothMode 'march'). */
-export const BUBBLES_FS = `#version 300 es${FS_BODY}`;
+export const BUBBLES_FS = bubblesFragment({ shade: false });
 /** The shader without the march: the blended spheres keep their hits and the blended normal shades them (smoothMode 'shade': the processor's default). */
-export const BUBBLES_FS_SHADE = `#version 300 es\n#define SHADE${FS_BODY}`;
+export const BUBBLES_FS_SHADE = bubblesFragment({ shade: true });

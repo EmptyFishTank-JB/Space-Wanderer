@@ -16,6 +16,7 @@
 //   { smoothMode: 'march' }                              the processor's smooth unions marched exactly (like the card's; its own default is the cheap blended-normal shading)
 //   { smooth: ly }                                       the blend of one faction's overlapping bubbles (render/bubbles3d.js: a smooth union, bridging gaps up to half of it); 0 for the hard seams; the default BUBBLE_SMOOTH
 //   { territory: 'haze' | 'bubbles' }                   how the map shows territory (src/flight/territory.js); the shooter's own default is the bubbles, as the tools that use it were made for
+//   { noWalls: true }                                    the card's bubbles with no walls (the probe page's)
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -80,6 +81,7 @@ export const galmapShooter = (ctx) => (o) => {
   setBubbleSmooth(o.smooth ?? BUBBLE_SMOOTH); // (the blend of one faction's overlapping bubbles, ly; 0 for the hard seams)
   setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = o.fillSync ?? true; // (a still shot: the filled territory worked out whole; o.fillSync false spreads it over frames as the game does, dev/benchmark.html)
   bubbleStats.smoothMode = o.smoothMode || null; // (the processor's smooth unions: 'march' for the exact ones, else its cheap shading)
+  bubbleStats.noWalls = !!o.noWalls;
   bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };

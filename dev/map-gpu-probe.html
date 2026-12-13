@@ -1,0 +1,245 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Map GPU probe (dev)</title>
+  <style>
+    :root { --bg: #0b0c10; --panel: #12151b; --rule: #222831; --ink: #cfe3dc; --muted: #7d8f8a; --accent: #6fd3b5; --warn: #e7b25c; --bad: #e76f5c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; padding: 10px 14px 24px; background: var(--bg); color: var(--ink); font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; display: flex; flex-direction: column; gap: 8px; }
+    h1 { font-size: 13px; margin: 0; color: var(--accent); }
+    p { color: var(--muted); margin: 0; max-width: 1000px; }
+    button, input[type=number] { background: var(--panel); color: var(--ink); border: 1px solid var(--rule); padding: 4px 10px; font: inherit; }
+    button { cursor: pointer; }
+    button:disabled { opacity: 0.45; cursor: default; }
+    button.go { border-color: var(--accent); color: var(--accent); }
+    label { white-space: nowrap; }
+    .bar { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+    #prog { flex: 1; min-width: 160px; height: 8px; background: var(--panel); border: 1px solid var(--rule); }
+    #prog > div { height: 100%; width: 0; background: var(--accent); }
+    #status { color: var(--warn); min-height: 1.4em; }
+    canvas#view { image-rendering: pixelated; width: 320px; height: 180px; display: block; border: 1px solid var(--rule); background: #000; }
+    textarea { width: 100%; max-width: 1000px; height: 360px; background: var(--panel); color: var(--ink); border: 1px solid var(--rule); font: 11px/1.3 ui-monospace, Menlo, Consolas, monospace; resize: vertical; white-space: pre; }
+    details { max-width: 1000px; } summary { cursor: pointer; color: var(--accent); }
+    pre#hlsl { max-height: 360px; overflow: auto; background: var(--panel); border: 1px solid var(--rule); padding: 6px; margin: 4px 0; font-size: 10px; }
+    .note { color: var(--muted); }
+  </style>
+  <script type="module" src="backbar.js"></script>
+</head>
+<body>
+  <h1>Map GPU probe: where the galaxy map's frame goes on this card</h1>
+  <p>Draws the three benchmark map views (Sol bubbles, Thal 9258, route + lanes) on the card in a set of variants and reads the card's own time
+  for each pass with timer queries (EXT_disjoint_timer_query_webgl2): the bubbles' ray caster, the blit that lays its picture on the frame, the
+  geometry. The variants take one thing away at a time (the bubbles, the smooth unions, the filled territory, the walls) or change the ray step, so
+  the difference says what it costs. It also times the bubbles' shader compile and link, and, where the browser allows it
+  (WEBGL_debug_shaders), saves the translated HLSL with a count of what is slow in it on Direct3D 11. Keep this tab in front while it runs
+  (a few minutes), then press COPY REPORT and paste the text back.</p>
+  <div class="bar">
+    <button id="run" class="go">RUN</button><button id="stop" disabled>STOP</button>
+    <button id="copy" disabled class="go">COPY REPORT</button><button id="saveHlsl" disabled>DOWNLOAD HLSL</button><span id="copied" class="note"></span>
+    <label>warm-up frames <input type="number" id="warm" value="6" min="1" step="1" style="width:60px"></label>
+    <label>measured frames <input type="number" id="meas" value="20" min="3" step="1" style="width:60px"></label>
+    <label><input type="checkbox" id="quick"> quick (Sol only)</label>
+  </div>
+  <div class="bar"><div id="prog"><div></div></div><span id="status">loading</span></div>
+  <canvas id="view" width="320" height="180"></canvas>
+  <textarea id="text" readonly spellcheck="false" placeholder="the report appears here as the run goes"></textarea>
+  <details id="hl"><summary>translated bubbles fragment shader (HLSL on Direct3D 11)</summary><pre id="hlsl">not read yet</pre></details>
+<script type="module">
+import { analyzeHlsl, classifyProgram, summarizeFrames, formatReport } from './map-gpu-probe.js';
+import { galmapShooter } from './galmap-shot.js';
+import { SHOTS, GEO_SHOTS } from './galmap-cases.js';
+import { bubbleStats, bubbleLast, STAR_BUDGET_GPU } from '../src/flight/panels.js';
+import { STAR_BUDGET_CPU } from '../src/flight/galview.js';
+import { mapGl } from '../src/render/gpu/mapgl.js';
+import { BUBBLES_VS, bubblesFragment } from '../src/render/gpu/bubbles-glsl.js';
+import { SAMPLERS, setBubbleTimer, setBubbleHits, gpuStepState, resetGpuBubbles } from '../src/render/gpu/bubbles-gl.js';
+
+const $ = (id) => document.getElementById(id);
+const yieldNow = () => new Promise((ok) => setTimeout(ok, 0));
+const named = (list, name) => (list.find((s) => s.name === name) || { o: null }).o;
+// the three views of the benchmark (dev/benchmark-scenes.js mapOptions), the camera turning a little each frame as the benchmark's does
+const VIEWS = [
+  { id: 'sol', name: 'Sol bubbles', base: { ...named(SHOTS, 'real-sol'), dist: 90 } },
+  { id: 'thal', name: 'Thal 9258', base: { ...named(SHOTS, 'real-thal-a') } },
+  { id: 'route', name: 'route+lanes', base: { ...named(GEO_SHOTS, 'route-lanes') } },
+];
+// the variants: what is held or taken away (the shooter's options, dev/galmap-shot.js); timer: the game's own timer query on (the probe's own passes then leave the bubbles' draw alone)
+const VARIANTS = [
+  { id: 'full', label: 'full, step 1', o: { step: 1 } },
+  { id: 'nobub', label: 'bubbles off (geometry)', o: { bubbles: false }, noBubbles: true },
+  { id: 'hitsarr', label: 'hits in an array', o: { step: 1 }, hits: 'array' },
+  { id: 'march', label: 'bubbles: march', o: { step: 1, smoothMode: 'march' } },
+  { id: 'hard', label: 'bubbles: hard k=0', o: { step: 1, smooth: 0 } },
+  { id: 'nofill', label: 'fill off', o: { step: 1, close: 0 } },
+  { id: 'nowalls', label: 'walls off', o: { step: 1, noWalls: true } },
+  { id: 'step2', label: 'bubbles at step 2', o: { step: 2 } },
+  { id: 'step3', label: 'bubbles at step 3', o: { step: 3 } },
+  { id: 'auto', label: 'auto step (the game)', o: { step: 0 }, game: true, warmMore: 30 }, // (the game's own timer query is on: the bubbles' ms is its, in the note)
+];
+let stop = false, last = null, hlslText = '';
+
+/** The card's passes timed one by one: each draw call and clear bracketed in its own timer query and labeled by the program in use (bubbles, blit, geo). */
+function makeTap(gl) {
+  const ext = gl.getExtension('EXT_disjoint_timer_query_webgl2');
+  const st = { ext, on: false, list: [], external: false };
+  const srcOf = new WeakMap(), progSrc = new WeakMap(), labels = new WeakMap();
+  let cur = null;
+  const wrap = (name, f) => { const o = gl[name]; gl[name] = function (...a) { return f.call(gl, o, a); }; return o; };
+  wrap('shaderSource', (o, a) => { srcOf.set(a[0], a[1]); return o.apply(gl, a); });
+  wrap('attachShader', (o, a) => { const l = progSrc.get(a[0]) || []; l.push(srcOf.get(a[1]) || ''); progSrc.set(a[0], l); return o.apply(gl, a); });
+  wrap('useProgram', (o, a) => { cur = a[0]; return o.apply(gl, a); });
+  const rawBegin = wrap('beginQuery', (o, a) => { st.external = true; return o.apply(gl, a); });
+  const rawEnd = wrap('endQuery', (o, a) => { st.external = false; return o.apply(gl, a); });
+  const labelOf = () => { if (!cur) return 'geo'; let l = labels.get(cur); if (!l) { l = classifyProgram((progSrc.get(cur) || []).join('\n')); labels.set(cur, l); } return l; };
+  const timed = (name, label) => wrap(name, (o, a) => {
+    if (!(st.on && ext) || st.external) return o.apply(gl, a);
+    let q = null;
+    try { q = gl.createQuery(); rawBegin.call(gl, ext.TIME_ELAPSED_EXT, q); } catch { q = null; }
+    try { return o.apply(gl, a); } finally { if (q) { try { rawEnd.call(gl, ext.TIME_ELAPSED_EXT); st.list.push({ q, label: label || labelOf() }); } catch { /* not timed */ } } }
+  });
+  for (const n of ['drawArrays', 'drawArraysInstanced', 'drawElements', 'drawElementsInstanced']) timed(n);
+  timed('clear', 'clear');
+  return st;
+}
+/** The frame's queries read (waiting for them a little): { bubbles, blit, geo, clear } in ms, or null where one did not come back or the card said the clock was disturbed. */
+async function resolve(tap, gl, list) {
+  const out = { bubbles: 0, blit: 0, geo: 0, clear: 0 }, until = performance.now() + 2000;
+  let ok = list.length > 0;
+  for (const { q, label } of list) {
+    try {
+      while (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE) && performance.now() < until) await yieldNow();
+      if (!gl.getQueryParameter(q, gl.QUERY_RESULT_AVAILABLE)) { ok = false; continue; }
+      out[label] = (out[label] || 0) + Number(gl.getQueryParameter(q, gl.QUERY_RESULT)) / 1e6;
+      gl.deleteQuery(q);
+    } catch { ok = false; }
+  }
+  try { if (tap.ext && gl.getParameter(tap.ext.GPU_DISJOINT_EXT)) { tap.disjoint = true; ok = false; } } catch { /* ignore */ }
+  return ok ? out : null;
+}
+
+/** The bubbles' shader built here (not the game's own copy: its compile is over by now): compile, link and a first draw timed apart, and its translated source. */
+function compileTest(gl, src, withHlsl) {
+  const out = { ok: false, compileMs: null, linkMs: null, drawMs: null, log: '', hlsl: null };
+  const par = gl.getExtension('KHR_parallel_shader_compile'), dbg = gl.getExtension('WEBGL_debug_shaders');
+  const vs = gl.createShader(gl.VERTEX_SHADER), fs = gl.createShader(gl.FRAGMENT_SHADER);
+  let t = performance.now();
+  gl.shaderSource(vs, BUBBLES_VS); gl.shaderSource(fs, src); gl.compileShader(vs); gl.compileShader(fs);
+  const okc = gl.getShaderParameter(fs, gl.COMPILE_STATUS) && gl.getShaderParameter(vs, gl.COMPILE_STATUS); // (asks for the result: waits for the compile)
+  out.compileMs = performance.now() - t;
+  if (!okc) { out.log = gl.getShaderInfoLog(fs) || gl.getShaderInfoLog(vs) || 'compile failed'; return out; }
+  if (withHlsl && dbg) { try { out.hlsl = dbg.getTranslatedShaderSource(fs); } catch { out.hlsl = null; } }
+  const p = gl.createProgram();
+  gl.attachShader(p, vs); gl.attachShader(p, fs);
+  t = performance.now(); gl.linkProgram(p);
+  const okl = gl.getProgramParameter(p, gl.LINK_STATUS);
+  out.linkMs = performance.now() - t;
+  if (!okl) { out.log = gl.getProgramInfoLog(p) || 'link failed'; return out; }
+  // the first draw: a 1 x 1 target, every sampler on its unit (nothing bound: the shader meets empty tiles and ends at once), the card waited for
+  const tex = gl.createTexture(), fbo = gl.createFramebuffer(), prev = gl.getParameter(gl.FRAMEBUFFER_BINDING);
+  gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fbo); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0);
+  gl.bindTexture(gl.TEXTURE_2D, null); // (no unit holds the target's texture: a draw into it that also samples it is an error)
+  gl.useProgram(p);
+  for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+  gl.uniform4f(gl.getUniformLocation(p, 'uView'), 0, 0, 1, 1); gl.uniform1i(gl.getUniformLocation(p, 'uStep'), 1); gl.uniform2i(gl.getUniformLocation(p, 'uLow'), 1, 1); gl.uniform1i(gl.getUniformLocation(p, 'uTilePx'), 8);
+  gl.viewport(0, 0, 1, 1); gl.disable(gl.BLEND); gl.disable(gl.SCISSOR_TEST);
+  const va = gl.createVertexArray(); gl.bindVertexArray(va);
+  t = performance.now(); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+  out.drawMs = performance.now() - t; out.ok = true;
+  gl.bindVertexArray(null); gl.bindFramebuffer(gl.FRAMEBUFFER, prev); gl.useProgram(null);
+  gl.deleteVertexArray(va); gl.deleteFramebuffer(fbo); gl.deleteTexture(tex); gl.deleteProgram(p); gl.deleteShader(vs); gl.deleteShader(fs);
+  return out;
+}
+
+async function run() {
+  stop = false; $('run').disabled = true; $('stop').disabled = false; $('copy').disabled = true; $('copied').textContent = '';
+  const warm = Math.max(1, +$('warm').value || 6), meas = Math.max(3, +$('meas').value || 20);
+  const data = { date: new Date().toISOString().slice(0, 16).replace('T', ' '), version: '', userAgent: navigator.userAgent, dpr: devicePixelRatio, warm, meas, rows: [], cpu: [], compile: {}, hlsl: {}, errors: [] };
+  const show = () => { last = data; $('text').value = formatReport(data); $('copy').disabled = false; };
+  const status = (s, f) => { $('status').textContent = s; if (f != null) document.querySelector('#prog > div').style.width = `${Math.round(100 * f)}%`; };
+  try {
+    const m = mapGl();
+    if (!m) throw new Error('no WebGL2 on this page: the map has no card to probe');
+    const gl = m.gl, dbgInfo = gl.getExtension('WEBGL_debug_renderer_info');
+    data.renderer = dbgInfo ? String(gl.getParameter(dbgInfo.UNMASKED_RENDERER_WEBGL)) : 'hidden';
+    data.vendor = dbgInfo ? String(gl.getParameter(dbgInfo.UNMASKED_VENDOR_WEBGL)) : 'hidden';
+    data.timerQuery = !!gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    data.debugShaders = !!gl.getExtension('WEBGL_debug_shaders');
+    // 1. the shader's compile and link, and what the translation holds
+    status('compiling the bubbles shaders', 0.02);
+    for (const [tag, src] of [['shade', bubblesFragment({ shade: true })], ['shade-array', bubblesFragment({ shade: true, hitsArray: true })], ['march', bubblesFragment({ shade: false })]]) {
+      const c = compileTest(gl, src, true);
+      data.compile[tag] = { ok: c.ok, compileMs: c.compileMs, linkMs: c.linkMs, drawMs: c.drawMs, log: c.log };
+      data.hlsl[tag] = c.hlsl ? analyzeHlsl(c.hlsl) : null;
+      if (tag === 'shade' && c.hlsl) { hlslText = c.hlsl; $('hlsl').textContent = c.hlsl; $('saveHlsl').disabled = false; }
+      if (tag !== 'shade' && c.hlsl) hlslText += `\n\n// ───── the ${tag} variant ─────\n${c.hlsl}`;
+      await yieldNow();
+    }
+    if (!data.debugShaders) data.hlsl = { shade: null }; // (no extension: one line, saying so)
+    show();
+    // 2. the views and variants
+    const tap = makeTap(gl), ctx = $('view').getContext('2d'), shot = galmapShooter(ctx);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    const views = $('quick').checked ? VIEWS.slice(0, 1) : VIEWS, total = views.length * (VARIANTS.length + 1);
+    let done = 0;
+    for (const v of views) {
+      for (const variant of [...VARIANTS, { id: 'cpu', label: 'cpu (auto step)', cpu: true, warmMore: 30 }]) {
+        if (stop) break;
+        status(`${v.name}: ${variant.label}`, done++ / total);
+        resetGpuBubbles(); setBubbleTimer(!!variant.game); setBubbleHits(variant.hits || 'registers');
+        let refills = 0; const gpu = !variant.cpu, key = `probe:${v.id}:${gpu ? 'gpu' : 'cpu'}`, frames = [], n = warm + (variant.warmMore || 0) + meas, extras = [];
+        for (let i = 0; i < n; i++) {
+          if (stop) break;
+          tap.on = gpu && data.timerQuery && i >= n - meas; tap.list = [];
+          const o = { ...v.base, ...variant.o, budget: gpu ? STAR_BUDGET_GPU : STAR_BUDGET_CPU, fieldKey: key, yaw: (v.base.yaw ?? -1.2) + 0.012 * i, t: 2 + i / 30, gpu, finish: true, fillSync: true, frames: 1 }; // (the filled territory worked out whole, each time the bubbles' set changes: the turning camera changes it every frame, and its precompute is taken out of the frame's wall below)
+          let r;
+          const fillBefore = bubbleLast.fill;
+          try { r = shot(o); } catch (e) { data.errors.push(`${v.id}/${variant.id}: ${e.message}`); break; }
+          if (i < n - meas) continue;
+          const list = tap.list; tap.list = []; tap.on = false;
+          const g = gpu && list.length ? await resolve(tap, gl, list) : null;
+          const refill = bubbleLast.fill && bubbleLast.fill !== fillBefore ? bubbleLast.fill.stats.ms : 0; // (a new fill this frame: its precompute is the fill's own, reported apart)
+          if (refill) refills++;
+          frames.push({ wall: r.ms - refill, prep: variant.noBubbles ? null : r.drawn.ms, gpu: g, step: variant.noBubbles ? null : r.drawn.step, n: r.drawn.n, walls: r.drawn.walls });
+          if (variant.game) extras.push(gpuStepState());
+          if (i % 4 === 0) await yieldNow();
+        }
+        tap.on = false;
+        if (variant.cpu) { const s = summarizeFrames(frames); data.cpu.push({ view: v.name, step: s.step, ms: s.prep, wall: s.wall }); }
+        else {
+          const s = summarizeFrames(frames), g = extras.length ? extras[extras.length - 1] : null;
+          data.rows.push({ view: v.name, variant: variant.id, label: variant.label, s, extra: g ? `game: step ${g.step} by ${g.timer ? 'timer' : g.source}${g.ms ? ` ${g.ms.toFixed(1)} ms` : ''}` : (variant.noBubbles ? `fill ${bubbleStats.fillRegions}` : `fill ${bubbleStats.fillRegions} regions ${bubbleStats.fillMs.toFixed(0)} ms once${refills ? ` redone in ${refills}/${frames.length} frames, taken out of wall` : ''}`) });
+        }
+        show(); await yieldNow();
+      }
+      if (stop) break;
+    }
+    data.disjoint = !!tap.disjoint;
+    setBubbleTimer(true); setBubbleHits('registers'); tap.on = false;
+  } catch (e) { data.errors.push(String(e && e.message || e)); }
+  show();
+  status(stop ? 'stopped' : 'done: press COPY REPORT', stop ? null : 1);
+  $('run').disabled = false; $('stop').disabled = true;
+}
+$('run').onclick = run;
+$('stop').onclick = () => { stop = true; };
+$('copy').onclick = async () => {
+  const text = $('text').value;
+  let ok = false;
+  try { await navigator.clipboard.writeText(text); ok = true; } catch { /* no clipboard permission: the box */ }
+  if (!ok) { $('text').select(); try { ok = document.execCommand('copy'); } catch { ok = false; } }
+  $('copied').textContent = ok ? `copied ${text.length} characters` : 'select the text below and copy it by hand';
+};
+$('saveHlsl').onclick = () => {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([hlslText], { type: 'text/plain' })); a.download = 'bubbles-fragment-shader-hlsl.txt';
+  document.body.appendChild(a); a.click(); a.remove();
+};
+window.mapGpuProbe = { run, report: () => $('text').value, data: () => last };
+window.mapGpuProbeReady = true;
+$('status').textContent = 'ready: press RUN';
+</script>
+</body>
+</html>
