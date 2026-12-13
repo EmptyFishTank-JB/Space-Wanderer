@@ -23,6 +23,7 @@ import { setShipModel } from './render/hull3d.js';
 import { mountWalk } from './ui/walk.js';
 import { mountPilot } from './ui/pilot.js';
 import { menuAtBoot, takeAboardOnce } from './ui/mainmenu.js';
+import { setBubbleClose, bubbleCloseFrom } from './render/bubblefill.js';
 
 function pickStorage() {
   try {
@@ -53,6 +54,7 @@ async function main() {
   const snapshots = new SnapshotStore(pickStorage(), data);
   const journal = await openJournal();
   const params = new URLSearchParams(location.search);
+  { const bc = bubbleCloseFrom(location.search); if (bc != null) setBubbleClose(bc); } // (?bubbleclose=1.2: the galaxy map's bubble closing radius, ly)
   const game = !params.has('wanderer');
 
   // while a long absence is caught up the screen stays dark; say so quietly

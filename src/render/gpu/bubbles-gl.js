@@ -12,7 +12,7 @@ import { BUBBLES_VS, BUBBLES_FS } from './bubbles-glsl.js';
 import { packScene, frameUniforms, TILE, GPU_MAX } from './bubbles-pack.js';
 
 /** The shader's samplers and the texture units they're bound to. */
-export const SAMPLERS = { uSph: 0, uWall: 1, uIdx: 2, uTile: 3, uFac: 4, uVol: 5 };
+export const SAMPLERS = { uSph: 0, uWall: 1, uIdx: 2, uTile: 3, uFac: 4, uVol: 5, uReg: 6, uRTile: 7, uSdf: 8 };
 
 function shader(gl, type, src) {
   const s = gl.createShader(type);
@@ -35,10 +35,11 @@ export class GpuBubbles {
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     this.u = {};
-    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1']) this.u[name] = gl.getUniformLocation(p, name);
+    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas']) this.u[name] = gl.getUniformLocation(p, name);
     this.vao = gl.createVertexArray();
     this.tex = {};
-    for (const name of ['uSph', 'uWall', 'uIdx', 'uTile', 'uFac']) { this.tex[name] = gl.createTexture(); }
+    for (const name of ['uSph', 'uWall', 'uIdx', 'uTile', 'uFac', 'uReg', 'uRTile']) { this.tex[name] = gl.createTexture(); }
+    this.tex.uSdf = gl.createTexture(); this.sdfKey = null; this.sdfMax = gl.getParameter(gl.MAX_3D_TEXTURE_SIZE);
     // the cloud volume: VOL^3 bytes, x fastest, trilinear and repeating (bubbles3d.js cloudAt's own lerp)
     const v = (this.tex.uVol = gl.createTexture());
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uVol);
@@ -56,11 +57,27 @@ export class GpuBubbles {
     gl.texImage2D(gl.TEXTURE_2D, 0, one ? gl.R32F : gl.RGBA32F, T.w, T.h, 0, one ? gl.RED : gl.RGBA, gl.FLOAT, T.data);
     for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, val);
   }
+  /** The filled regions' atlas (bubblefill.js: RG8, trilinear, clamped) up on its unit, once for each fill; a one-texel stand-in where there is none. Returns false where the card's 3D textures are too small for it. */
+  uploadAtlas(at) {
+    const gl = this.gl, key = at ? at.key : '-';
+    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uSdf);
+    gl.bindTexture(gl.TEXTURE_3D, this.tex.uSdf);
+    if (this.sdfKey === key) return true;
+    if (at && (at.nx > this.sdfMax || at.ny > this.sdfMax || at.nz > this.sdfMax)) return false;
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.RG8, at ? at.nx : 1, at ? at.ny : 1, at ? at.nz : 1, 0, gl.RG, gl.UNSIGNED_BYTE, at ? at.data : new Uint8Array([255, 255]));
+    for (const [k, val] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_R, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_3D, k, val);
+    this.sdfKey = key;
+    return true;
+  }
   /** One picture: the packed scene P (bubbles-pack.js packScene) and its frame numbers U (frameUniforms) drawn on the canvas, the window only. */
   draw(P, U) {
     const gl = this.gl, [W, H] = U.size, [x0, y0, x1, y1] = U.view;
     gl.useProgram(this.prog);
-    for (const name of ['uSph', 'uWall', 'uIdx', 'uTile', 'uFac']) this.upload(name, name === 'uSph' ? P.spheres : name === 'uWall' ? P.walls : name === 'uIdx' ? P.idx : name === 'uTile' ? P.tiles : P.facs);
+    if (!this.uploadAtlas(P.atlas)) throw new Error('the bubbles\' filled regions are bigger than the card\'s 3D textures');
+    const T = { uSph: P.spheres, uWall: P.walls, uIdx: P.idx, uTile: P.tiles, uFac: P.facs, uReg: P.regions, uRTile: P.rtiles };
+    for (const name of Object.keys(T)) this.upload(name, T[name]);
+    gl.uniform3f(this.u.uAtlas, P.atlas ? P.atlas.nx : 1, P.atlas ? P.atlas.ny : 1, P.atlas ? P.atlas.nz : 1);
     gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uVol); gl.bindTexture(gl.TEXTURE_3D, this.tex.uVol);
     const u = this.u;
     gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u); gl.uniform2fv(u.uC, U.c); gl.uniform1f(u.uFoc, U.foc);
@@ -88,7 +105,7 @@ export function resetGpuBubbles() { inst = null; failures = 0; off = false; }
 
 /**
  * The map's bubbles drawn on the card: spheres (galview.js bubbleSpheres' list, [{ pos, r, fi }]), cols (each faction's
- * [r, g, b]), cam, size { w, h }, view { x0, y0, x1, y1 }, t (seconds), opts.max (spheres, the nearest; GPU_MAX), opts.finish (wait for the card: for timing). Returns
+ * [r, g, b]), cam, size { w, h }, view { x0, y0, x1, y1 }, t (seconds), opts.max (spheres, the nearest; GPU_MAX), opts.fill (bubblefill.js's result for these spheres), opts.finish (wait for the card: for timing). Returns
  * { canvas (the map's card's, size.w x size.h, transparent where no bubble), n (spheres drawn), walls, ms (the binning and
  * the draw call: the card's own time isn't known until it's read back) } or null where it can't be drawn (the caller
  * draws it on the processor).
@@ -100,8 +117,10 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
   if (!m) return null;
   try {
     if (!inst || inst.gen !== m.generation) inst = new GpuBubbles(m);
+    const at = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill.atlas : null;
+    if (at && (at.nx > inst.sdfMax || at.ny > inst.sdfMax || at.nz > inst.sdfMax)) return null; // (the filled regions' atlas is bigger than this card's 3D textures: the processor draws it, and the card is not counted as failing)
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX });
+    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill });
     inst.draw(packScene(sc), frameUniforms(sc, t));
     if (opts.finish) { m.gl.finish(); m.gl.readPixels(0, 0, 1, 1, m.gl.RGBA, m.gl.UNSIGNED_BYTE, SYNC); } // (for timing: wait for the card: a pixel read back is the sure wait)
     if (m.gl.isContextLost()) return null;

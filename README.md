@@ -1533,6 +1533,46 @@ and purple ones with no wall, a contact with its wall, a merge); `tools/galmap-g
 (`docs/galmap-markers/gpu-bubbles-*.png`: the dense Sol view on the processor at its 3x3 blocks and 500-bubble cap
 against the card's, the layouts beside). The old
 screen-space power diagram (`bubbleOwners`, `shadeBubbles`) is no longer drawn.
+**Filled pockets** (`src/render/bubblefill.js`, drawn by both paths). Where a faction's union closes round a
+pocket of empty space (an inverted bubble whose inner surface used to show through the glass) the pocket is now that
+faction's territory: it fills, and no inner surface is drawn. Only a pocket the union really closes round counts; a
+dent or a tunnel that opens outside stays as it was, except for the tolerance: an opening, a tunnel or a gap between two
+of a faction's bubbles **narrower than the closing size** is shut (a nearly enclosed pocket fills; two bubbles with a
+narrow gap are bridged, like a morphological closing). The closing size is `BUBBLE_CLOSE` in `bubblefill.js`, **1.2 ly**
+(the closing ball's radius is half that, 0.6 ly), and to try values in the game the address takes `?bubbleclose=1.8`
+(a size in ly; `0` switches the fill off). A foreign faction's bubble inside or touching a pocket keeps its space, shaped by its
+strength: each point of the pocket belongs to the sphere of smallest power distance |x - c|^2 - r^2 among the enclosing
+faction's nearby spheres and the foreign ones (r the population radius), so a strong system pushes out a large region and
+a weak one is squeezed, and the walls (the same lit translucent walls) lie on the radical planes between them. Outside
+the pocket everything is as it was, and a scene with no pocket and no narrow gap is drawn byte for byte as before.
+How: per faction, for each cluster of its spheres that the closing could join, the cluster's box is voxelized (0.3 ly
+cells, coarser, up to 1.3 ly, for a big cluster so a grid stays under 4 million voxels); the union is dilated by the ball's
+radius (exactly: the spheres grown) and eroded back (a squared distance transform), the empty space is flooded in from the
+border, and what the flood cannot reach is a pocket. The territory gained is the pocket, the closed space that seals it
+(within 3 ly) and the necks that bridge a gap; not the little fillets a closing adds in every crease between two overlapping
+spheres, which would change every merged bubble. Its signed distance goes into an atlas (a 3D texture on the card: 8 bits,
+trilinear, with the spheres' own union's beside it), the rays march it to draw the new surface where the territory meets open
+space, and a sphere's own surface is hidden where territory lies just outside it along the ray (`hiddenByFill`, `marchRegion`
+in `bubbles3d.js`, the same two in `bubbles-glsl.js`). The cells of the power diagram inside a pocket are not stored: they are the
+candidates' list (the spheres that own a voxel) per region, and the shader works the argmin out at each hit. It is worked out once
+per sphere set, cached by `fillSignature`, as a generator that `drawBubbles` steps 3 ms a frame once the spheres have stood
+still for a dozen frames (the picture is drawn without the territory meanwhile, then with it), never while there is no
+canvas to draw on. Measured in the dense Sol view (1,582 systems, 22 clusters, headless Chromium on this machine): about
+1.2 to 2 s of work in all, in some 17,000 steps of which the longest is about 50 ms and the usual under 1 ms; a frame
+with it costs the processor about 2.4 times as much at step 1 (70 ms to 170 ms: the rays march 51 regions) and about 20 ms
+at step 3 where it was 9, so a crowded view settles at step 3 and the 8 ms budget is over there, as it
+was already near Sol; the card's frame (SwiftShader's, the processor's own, so no guide to a real card) 74 ms to 147 ms. That
+view has 19 pockets of at least 8 ly^3 (2 within 20 ly of Sol, 6 within 30, 14 within 40), 2 of them with a foreign bubble
+inside (about 21 and 22 ly out) and 32 bridged gaps; of all the settled systems of the catalogue within 30 ly of Sol, 3
+pockets (2 with a foreign bubble), within 40 ly 11, within 60 ly 30 (5). `pockets-real-a` is the 134 ly^3 one 21 ly out with a
+Lantern bubble inside. Caveats: in a very big cluster (the Meridian union round Sol, about 145 ly across) the cell is about 1 ly,
+so the tolerance works only to the cell there, and a cluster past what 4 million voxels can hold at 1.3 ly is left alone; a pocket
+under 8 ly^3 (a void under about 2.5 ly across) is left alone, and a tunnel through a thicker wall than 3 ly is filled only 3 ly deep.
+`tools/galmap-pockets-shots.mjs`
+photographs before and after (`docs/galmap-markers/pockets-*.png`, with a 3x crop each: a sealed shell, a foreign bubble
+inside it strong and weak, a tunnel just below and just above the tolerance, a bridged gap, two real pockets near Sol);
+`dev/gpu-parity.html`'s bubbles section has them as parity cases (`node tools/galmap-gpu-bubbles.mjs`), and
+`tests/galmap-bubble-fill.test.mjs` the rules.
 **The map's geometry on the card** (stage 2 of the port; RENDERER: GPU on a real card): the grid, the stems and
 footings (the settled ones' ringed too), the stars' dots and glints in both views, the lanes, the route and the
 previous route, the constellations' lines, the range rings and the selector arrows are drawn by WebGL2 in one shader

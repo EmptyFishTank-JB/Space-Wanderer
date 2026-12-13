@@ -12,6 +12,7 @@
 //   { budget: n }                                        the most stars (the map's own 3,000 by default; the card's STAR_BUDGET_GPU is what the game gives it)
 //   { realistic: true, vert: true, show: {...} }         the realistic view, the vertical movement mode's arrows, the DISPLAY switches
 //   { route: { done, fueled, unfueled }, lanes: n }      a plotted route over the nearest stars (the first done, the next fueled, the rest not), and jump lanes among the n nearest
+//   { close: ly }                                        the bubbles' closing size (render/bubblefill.js: pockets and gaps narrower than it fill); 0 for none; the default BUBBLE_CLOSE. The fill is worked out whole before the shot (bubbleStats.fillSync)
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -21,6 +22,7 @@ import { systemName } from '../src/space/galaxy.js';
 import { starField, mapView, microTier, starAlpha, stemAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT } from '../src/flight/galview.js';
 import { drawGalaxy, bubbleStats, geoStats } from '../src/flight/panels.js';
 import { hex } from '../src/render/gfx.js';
+import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
 import { live as gfxLive } from '../src/render/graphics.js';
 
 const data = await loadData(), space = data.space, seed = MW1_SEED;
@@ -61,6 +63,7 @@ export const galmapShooter = (ctx) => (o) => {
   const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', stemR: STEM_RADIUS_DEFAULT,
     mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, STEM_RADIUS_DEFAULT), stemR: STEM_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
   const ui = { cam, sel, vert: !!o.vert };
+  setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = true; // (a still shot: the filled territory is worked out whole, not spread over frames)
   bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };

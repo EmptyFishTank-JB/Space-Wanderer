@@ -11,6 +11,13 @@
 //   idx      R32F: the neighbor lists, then the tiles' sphere lists, then their wall lists, end to end
 //   tiles    RGBA32F, one texel per screen tile (row-major, gw x gh): [first sphere index in idx, count, first wall, count]
 //   facs     RGBA32F, one texel per faction: [r, g, b (0..255), 0]
+// Filled territory (render/bubblefill.js; empty and all-zero when the scene has none in view):
+//   regions  4 texels each: [ox, oy, oz (the field's first texel, eye-relative), h (the cell)]  [nx, ny, nz, z offset in the atlas]
+//            [first candidate in idx, how many (0: the faction's own), the owner a cell without candidates has (a sphere), 0]  [0 0 0 0]
+//   rtiles   RGBA32F, one texel per screen tile like tiles: [first region index in idx, count, 0, 0]
+//   atlas    the signed distances (RG8: K's and the spheres' union's, 8 bits over +-SDF_RANGE cells) of every region, stacked along z:
+//            uploaded once per fill (it keys on atlas.key), the rest each picture
+//   a wall's second texel: [first sphere, second sphere, pm, region + 1 (0: a lens wall; else a wall inside that region's K)]
 import { BUBBLE_STEPS, VOL } from '../bubbletex.js';
 import { SCALE0, SCALE1, DRIFT, CLOUD_OFF1 } from '../bubbles3d.js';
 
@@ -26,11 +33,12 @@ const make = (texels, ch) => ({ w: TEXW, h: rowsFor(texels), ch, data: new Float
 
 /**
  * The scene (bubbles3d.js buildScene's, binned with opts.cell = TILE) as the card's textures:
- * { n, nw, gw, gh, tile, spheres, walls, idx, tiles, facs } each texture { w, h, ch, data }.
+ * { n, nw, nr, gw, gh, tile, spheres, walls, idx, tiles, facs, regions, rtiles, atlas } each texture { w, h, ch, data }.
  */
 export function packScene(sc) {
-  const n = sc.n, nw = sc.nw, gw = sc.gw, gh = sc.gh, nbN = sc.nb.length, sN = sc.sList.length, wN = sc.wList.length;
-  const spheres = make(2 * n, 4), walls = make(2 * nw, 4), idx = make(nbN + sN + wN, 1), tiles = { w: gw, h: gh, ch: 4, data: new Float32Array(gw * gh * 4) };
+  const n = sc.n, nw = sc.nw, gw = sc.gw, gh = sc.gh, nbN = sc.nb.length, sN = sc.sList.length, wN = sc.wList.length, nr = sc.nr, cN = sc.rcL.length, rN = sc.rList.length;
+  const spheres = make(2 * n, 4), walls = make(2 * nw, 4), idx = make(nbN + sN + wN + cN + rN, 1), tiles = { w: gw, h: gh, ch: 4, data: new Float32Array(gw * gh * 4) };
+  const regions = make(4 * nr, 4), rtiles = { w: gw, h: gh, ch: 4, data: new Float32Array(gw * gh * 4) };
   for (let i = 0; i < n; i++) {
     const a = 8 * i;
     spheres.data[a] = sc.mx[i]; spheres.data[a + 1] = sc.my[i]; spheres.data[a + 2] = sc.mz[i]; spheres.data[a + 3] = sc.rr2[i];
@@ -39,16 +47,24 @@ export function packScene(sc) {
   for (let q = 0; q < nw; q++) {
     const a = 8 * q;
     walls.data[a] = sc.wnx[q]; walls.data[a + 1] = sc.wny[q]; walls.data[a + 2] = sc.wnz[q]; walls.data[a + 3] = sc.wk[q];
-    walls.data[a + 4] = sc.wi[q]; walls.data[a + 5] = sc.wj[q]; walls.data[a + 6] = sc.wpm[q];
+    walls.data[a + 4] = sc.wi[q]; walls.data[a + 5] = sc.wj[q]; walls.data[a + 6] = sc.wpm[q]; walls.data[a + 7] = sc.wreg[q];
   }
-  idx.data.set(sc.nb, 0); idx.data.set(sc.sList, nbN); idx.data.set(sc.wList, nbN + sN);
+  for (let r = 0; r < nr; r++) {
+    const a = 16 * r;
+    regions.data[a] = sc.rox[r]; regions.data[a + 1] = sc.roy[r]; regions.data[a + 2] = sc.roz[r]; regions.data[a + 3] = sc.rh[r];
+    regions.data[a + 4] = sc.rnx[r]; regions.data[a + 5] = sc.rny[r]; regions.data[a + 6] = sc.rnz[r]; regions.data[a + 7] = sc.rzoff[r];
+    regions.data[a + 8] = nbN + sN + wN + sc.rcS[r]; regions.data[a + 9] = sc.rcS[r + 1] - sc.rcS[r]; regions.data[a + 10] = sc.rrep[r];
+  }
+  idx.data.set(sc.nb, 0); idx.data.set(sc.sList, nbN); idx.data.set(sc.wList, nbN + sN); idx.data.set(sc.rcL, nbN + sN + wN); idx.data.set(sc.rList, nbN + sN + wN + cN);
   for (let c = 0; c < gw * gh; c++) {
     tiles.data[4 * c] = nbN + sc.sStart[c]; tiles.data[4 * c + 1] = sc.sStart[c + 1] - sc.sStart[c];
     tiles.data[4 * c + 2] = nbN + sN + sc.wStart[c]; tiles.data[4 * c + 3] = sc.wStart[c + 1] - sc.wStart[c];
+    rtiles.data[4 * c] = nbN + sN + wN + cN + sc.rStart[c]; rtiles.data[4 * c + 1] = sc.rStart[c + 1] - sc.rStart[c];
   }
   const nf = Math.max(1, sc.cols.length), facs = { w: nf, h: 1, ch: 4, data: new Float32Array(nf * 4) };
   sc.cols.forEach((c, k) => { facs.data.set([c[0], c[1], c[2], 0], 4 * k); });
-  return { n, nw, gw, gh, tile: sc.cell, spheres, walls, idx, tiles, facs };
+  const at = sc.nr && sc.atlas ? sc.atlas : null;
+  return { n, nw, nr, gw, gh, tile: sc.cell, spheres, walls, idx, tiles, facs, regions, rtiles, atlas: at ? { key: sc.fill.sig, nx: at.nx, ny: at.ny, nz: at.nz, data: at.data } : null };
 }
 
 /** A texel k of a packed texture's data: its channels. */
@@ -60,10 +76,10 @@ export function unpackSphere(P, i) {
   for (let q = 0; q < b[2]; q++) nb.push(P.idx.data[b[1] + q]);
   return { m: [a[0], a[1], a[2]], rr: a[3], fi: b[0], nb };
 }
-/** Wall q as packed: { n: [x, y, z], k, i, j, pm }. */
+/** Wall q as packed: { n: [x, y, z], k, i, j, pm, reg (0 for a lens wall, else the region + 1 it lies in) }. */
 export function unpackWall(P, q) {
   const a = texel(P.walls, 2 * q), b = texel(P.walls, 2 * q + 1);
-  return { n: [a[0], a[1], a[2]], k: a[3], i: b[0], j: b[1], pm: b[2] };
+  return { n: [a[0], a[1], a[2]], k: a[3], i: b[0], j: b[1], pm: b[2], reg: b[3] };
 }
 /** Tile (tx, ty) as packed: { spheres: [indices], walls: [indices] }. */
 export function unpackTile(P, tx, ty) {
@@ -71,6 +87,19 @@ export function unpackTile(P, tx, ty) {
   for (let e = 0; e < t[1]; e++) s.push(P.idx.data[t[0] + e]);
   for (let e = 0; e < t[3]; e++) w.push(P.idx.data[t[2] + e]);
   return { spheres: s, walls: w };
+}
+
+/** Region r as packed: { o: [x, y, z], h, n: [nx, ny, nz], zoff, cands: [sphere indices], rep }. */
+export function unpackRegion(P, r) {
+  const a = texel(P.regions, 4 * r), b = texel(P.regions, 4 * r + 1), c = texel(P.regions, 4 * r + 2), cands = [];
+  for (let q = 0; q < c[1]; q++) cands.push(P.idx.data[c[0] + q]);
+  return { o: [a[0], a[1], a[2]], h: a[3], n: [b[0], b[1], b[2]], zoff: b[3], cands, rep: c[2] };
+}
+/** Tile (tx, ty)'s regions as packed: [region indices]. */
+export function unpackRegionTile(P, tx, ty) {
+  const t = texel(P.rtiles, ty * P.gw + tx), out = [];
+  for (let e = 0; e < t[1]; e++) out.push(P.idx.data[t[0] + e]);
+  return out;
 }
 
 /**

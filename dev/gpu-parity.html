@@ -575,7 +575,8 @@ window.parityReady = true;
   <div id="bshots"></div>
 <script type="module">
 import { galmapShooter } from './galmap-shot.js';
-import { SHOTS as MAP_SHOTS } from './galmap-cases.js';
+import { SHOTS as MAP_SHOTS_BASE, POCKET_SHOTS, POCKET_REAL } from './galmap-cases.js';
+const MAP_SHOTS = [...MAP_SHOTS_BASE, ...POCKET_SHOTS, ...POCKET_REAL];
 import { bubbleLast, bubbleStats, FACTION_C } from '../src/flight/panels.js';
 import { renderBubbles, buildScene } from '../src/render/bubbles3d.js';
 import { packScene, TILE, GPU_MAX } from '../src/render/gpu/bubbles-pack.js';
@@ -595,6 +596,10 @@ const CASES = [
   ['wall-a', 'a three-way contact'], ['wall-b', 'a three-way contact, other side'],
   ['real-thal-a', 'Thal 9258 among the Lantern Worlds'],
   ['real-sol', 'the dense Sol view: the processor at step 1 with no cap'],
+  ['pocket-sealed-a', 'a sealed pocket filled (bubblefill.js)'], ['pocket-sealed-b', 'a sealed pocket, other side'],
+  ['pocket-foreign-strong', 'a strong foreign sphere enclosed: its power cell and walls'], ['pocket-foreign-weak', 'a weak foreign sphere enclosed'],
+  ['pocket-tunnel-below', 'an opening narrower than the tolerance: shut'], ['pocket-tunnel-above', 'an opening wider than the tolerance: open'],
+  ['pocket-bridge', 'a gap narrower than the tolerance, bridged'], ['pocket-real-a', 'a real pocket 21 ly from Sol, a Lantern system inside it: 98 regions'],
 ];
 const CPU_OPTS = { step: 1, max: 1e9 };
 /** The scene a shot drew (the map's own drawGalaxy), as the processor draws it (step 1, no cap) and as the card does. */
@@ -603,8 +608,8 @@ function layers(name, gpuOpts = {}) {
   shooter({ ...shot.o, gpu: false, step: 1, cap: 1e9 });
   const L = { ...bubbleLast }, cols = L.bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), size = { w: W, h: H }, ts = Math.floor(L.t * 6) / 6;
   const out = new Uint8ClampedArray(W * H * 4), t0 = performance.now();
-  const cpu = renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, ts, out, CPU_OPTS), cpuMs = performance.now() - t0;
-  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, ts, { finish: true, ...gpuOpts });
+  const cpu = renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, ts, out, { ...CPU_OPTS, fill: L.fill }), cpuMs = performance.now() - t0;
+  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, ts, { finish: true, fill: L.fill, ...gpuOpts });
   return { L, cols, size, ts, out, cpu, cpuMs, g };
 }
 /** An RGBA layer over the flat backdrop on a 2D canvas, as the map does (drawImage): the composite's bytes, and the layer's own alpha. */
@@ -668,12 +673,16 @@ function timeCase(name, reps = 9) {
   const L = { ...bubbleLast }, cols = L.bubbles.facs.map((c) => FACTION_C[c] || [200, 200, 200]), size = { w: W, h: H }, out = new Uint8ClampedArray(W * H * 4);
   const run = (fn) => { const t = []; for (let i = 0; i < reps + 2; i++) { const t0 = performance.now(); fn(2 + i * 0.17); if (i >= 2) t.push(performance.now() - t0); } return med(t); };
   const info = { name, spheres: L.bubbles.spheres.length };
-  info.cpuStep1Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 500 }));
-  info.cpuStep1NoCap = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 1e9 }));
-  info.cpuStep3Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 3, max: 500 }));
-  info.gpu = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true }));
-  info.gpuPrep = run(() => { packScene(buildScene(L.bubbles.spheres, cols, L.cam, size, L.view, { cell: TILE, max: GPU_MAX })); }); // (the processor's share of the card's picture: the scene's binning and packing)
-  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, 2, { finish: true });
+  const FL = L.fill; // (the filled territory, worked out whole before the shot: its precompute is the fill's own, stats.ms)
+  info.fillRegions = FL ? FL.regions.length : 0; info.fillMs = FL ? FL.stats.ms : 0;
+  info.cpuStep1Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 500, fill: FL }));
+  info.cpuStep1NoCap = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 1e9, fill: FL }));
+  info.cpuStep1NoFill = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 1e9 }));
+  info.cpuStep3Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 3, max: 500, fill: FL }));
+  info.gpu = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL }));
+  info.gpuNoFill = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true }));
+  info.gpuPrep = run(() => { packScene(buildScene(L.bubbles.spheres, cols, L.cam, size, L.view, { cell: TILE, max: GPU_MAX, fill: FL })); }); // (the processor's share of the card's picture: the scene's binning and packing)
+  const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, 2, { finish: true, fill: FL });
   info.gpuSpheres = g && g.n;
   return info;
 }

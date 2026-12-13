@@ -52,9 +52,9 @@ try {
     if (!ok) bad++;
     console.log(`${r.name.padEnd(15)} ${`${r.cpu.n}/${r.gpu.n}`.padStart(8)}  ${String(r.cpu.walls).padStart(5)}  ${f(c.same).padStart(6)} ${f(c.within2).padStart(6)} ${f(c.within8).padStart(6)} ${String(c.max).padStart(4)}  ${f(c.levelSame).padStart(8)}  ${f(c.levelOffBy2, 3).padStart(6)}  ${String(c.covXor).padStart(8)}  ${f(c.drawnPct).padStart(7)} ${ok ? '' : ' OUT OF TOLERANCE'}`);
   }
-  for (const name of ['real-sol', 'real-thal-a']) {
+  for (const name of ['real-sol', 'real-thal-a', 'pocket-real-a', 'pocket-foreign-strong']) {
     const t = await page.evaluate((n) => window.parityBubbles.time(n), name);
-    console.log(`timing ${name}: ${t.spheres} spheres in the map; processor step 1 cap 500 ${t.cpuStep1Cap500.toFixed(1)} ms, step 1 no cap ${t.cpuStep1NoCap.toFixed(1)} ms, step 3 cap 500 ${t.cpuStep3Cap500.toFixed(1)} ms; card ${t.gpu.toFixed(1)} ms in all, of which ${t.gpuPrep.toFixed(1)} ms is the scene's binning and packing on the processor (${t.gpuSpheres} spheres sent)`);
+    console.log(`timing ${name}: ${t.spheres} spheres in the map; processor step 1 cap 500 ${t.cpuStep1Cap500.toFixed(1)} ms, step 1 no cap ${t.cpuStep1NoCap.toFixed(1)} ms, step 3 cap 500 ${t.cpuStep3Cap500.toFixed(1)} ms; card ${t.gpu.toFixed(1)} ms in all, of which ${t.gpuPrep.toFixed(1)} ms is the scene's binning and packing on the processor (${t.gpuSpheres} spheres sent); filled territory: ${t.fillRegions} regions, precompute ${t.fillMs.toFixed(0)} ms once; without it the processor's step 1 takes ${t.cpuStep1NoFill.toFixed(1)} ms and the card ${t.gpuNoFill.toFixed(1)} ms`);
   }
   const lost = await page.evaluate(() => window.parityBubbles.lost());
   const lostOk = lost.before.gpu && !lost.during.gpu && !lost.lost.gpu && lost.after.gpu && lost.again.gpu;

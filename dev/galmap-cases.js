@@ -36,3 +36,40 @@ export const GEO_SHOTS = [
   { name: 'constellations', o: { ...SOL, dist: 420, pitch: 0.9, budget: 3000 } },
   { name: 'markers-station', o: { ...SOL, dist: 16, budget: 3000, marker: 'ring' } },
 ];
+
+
+// The filled territory's cases (render/bubblefill.js): a shell of one faction's spheres round an empty middle, as made-up systems
+// (faction, radius in ly). The shell's spheres sit on a Fibonacci sphere of radius R; `open` (radians) leaves out those within that angle of
+// the pole: with the 60-sphere shell (R 5, r 2.2) the opening at 0.5 is shut by a closing size of 1.39 ly and no less (at 0.45: 0.78, at 0.6: 1.75). Each pocket
+// shot is drawn twice for the screenshots: the options as they are (the fill), and with close: 0 (what it was before).
+export function shellSystems({ R = 6, r = 3.6, n = 24, open = 0, faction = BLUE } = {}) {
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const z = 1 - (2 * (i + 0.5)) / n, rho = Math.sqrt(1 - z * z), ph = i * Math.PI * (3 - Math.sqrt(5));
+    if (Math.acos(z) < open) continue;
+    out.push({ pos: [rho * Math.cos(ph) * R, rho * Math.sin(ph) * R, z * R], faction, r });
+  }
+  return out;
+}
+const GRIDLESS = { grid: false }; // (the grid and its labels would sit behind the bubble and muddy a before-and-after)
+const inside = (r, o = {}) => ({ pos: [o.x ?? 0.3, o.y ?? 0, o.z ?? 0.2], faction: AMBER, r });
+export const POCKET_SHOTS = [
+  { name: 'pocket-sealed-a', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 0.5, dist: 34, synthetic: shellSystems() } },
+  { name: 'pocket-sealed-b', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 1.5, pitch: 0.2, dist: 34, synthetic: shellSystems() } },
+  // a foreign faction enclosed: a strong one (a big radius) pushes its cell out, a weak one is squeezed
+  { name: 'pocket-foreign-strong', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 0.5, dist: 34, synthetic: [...shellSystems(), inside(2.4)] } },
+  { name: 'pocket-foreign-weak', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 0.5, dist: 34, synthetic: [...shellSystems(), inside(1.0)] } },
+  // a tunnel through the shell (60 spheres, an opening about 1.39 ly across: the least closing size that shuts it): with the closing size just above it (1.5) the
+  // tunnel is shut, just below it (1.3) it stays open
+  { name: 'pocket-tunnel-below', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 1.2, dist: 22, synthetic: shellSystems({ R: 5, r: 2.2, n: 60, open: 0.5 }), close: 1.5 } },
+  { name: 'pocket-tunnel-above', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 1.2, dist: 22, synthetic: shellSystems({ R: 5, r: 2.2, n: 60, open: 0.5 }), close: 1.3 } },
+  // two bubbles of one faction with a gap narrower than the tolerance: bridged
+  { name: 'pocket-bridge', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 0.4, dist: 24, synthetic: [{ pos: [-3.1, 0, 0], faction: PURPLE, r: 3 }, { pos: [3.1, 0, 0], faction: PURPLE, r: 3 }] } },
+];
+// A real pocket near Sol: the Meridian bubbles round Sol are a sponge of overlapping spheres, and about 21 ly out toward -y a void is wholly
+// enclosed with a Lantern system's bubble inside it (render/bubblefill.js finds 75 pockets in the dense Sol view's 1,582 systems).
+export const POCKET_REAL = [
+  { name: 'pocket-real-a', o: { real: true, focus: [-4, -19, -10], yaw: -1.2, pitch: 0.45, dist: 24, show: { grid: false } } },
+  { name: 'pocket-real-b', o: { real: true, focus: [-2, 17, -3], yaw: 0.6, pitch: 0.5, dist: 24, show: { grid: false } } },
+];
+

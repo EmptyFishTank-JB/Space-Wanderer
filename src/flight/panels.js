@@ -6,6 +6,7 @@
 // Drawn into the 320×180 frame in the pixel font; the controller keeps the
 // selection.
 import { renderBubbles, nextStep, BUBBLE_MAX } from '../render/bubbles3d.js';
+import { FillCache, bubbleClose } from '../render/bubblefill.js';
 import { renderBubblesGpu } from '../render/gpu/bubbles-gl.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
 import { beginGeoFrame } from '../render/gpu/mapgeo-gl.js';
@@ -27,7 +28,10 @@ function textStar(ctx, s, x, y, c, a = 1) {
 // crowded map costs more than BUBBLE_MS the rays are cast per 2x2 or 3x3 block instead (and at most BUBBLE_MAX bubbles).
 let bubImg = null, bubCtx = null, bubData = null, bubSig = '', bubStep = 1, bubGl = null;
 /** What the last bubble picture cost (for whoever is measuring): { ms, step, n (bubbles drawn), walls, gpu (drawn on the card) }; force: a ray step to hold (1, 2 or 3), or 0; forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; cap: the most bubbles to draw whatever the path (the harness's), 0 for each path's own. */
-export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0 };
+export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: false, forceGpu: null, cap: 0, fillRegions: 0, fillMs: 0, fillBusy: false, fillSync: false };
+/** The filled territory of the bubbles (render/bubblefill.js): worked out FILL_MS a frame for as long as it takes (fillSync: all at once, for the still shots and the tests), cached by the sphere set and the closing size. */
+const fillCache = new FillCache(4);
+export const FILL_MS = 3;
 const liveRenderer = () => gfxLive.renderer;
 /** The last picture's inputs { bubbles, cam, W, H, t, view } (for the harness: the parity page draws the same scene both ways from it). */
 export const bubbleLast = {};
@@ -68,23 +72,30 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
   if ((opts.gpu === undefined && bubbleStats.forceGpu != null) || (!opts.max && bubbleStats.cap)) opts = { ...opts, gpu: opts.gpu === undefined && bubbleStats.forceGpu != null ? bubbleStats.forceGpu : opts.gpu, max: opts.max || bubbleStats.cap || undefined };
   if (!bubImg || bubImg.width !== W || bubImg.height !== H) { bubImg = canvasOf(W, H); bubCtx = bubImg && bubImg.getContext('2d'); bubData = bubCtx && bubCtx.createImageData(W, H); bubSig = ''; bubGl = null; }
   if (!bubbles.spheres.length) return;
-  Object.assign(bubbleLast, { bubbles, cam, W, H, t, view });
   const path = bubblePath(liveRenderer(), opts), ts = Math.floor(t * BUBBLE_FPS);
+  let fill = null; // (the filled territory, if there is anything to draw it on: no canvas, no work)
+  if (path === 'gpu' || bubCtx) {
+    fillCache.budget = bubbleStats.fillSync ? 1e12 : FILL_MS;
+    fill = fillCache.request(bubbles.spheres, bubbleClose());
+  }
+  const fillOn = fill && fill.regions.length ? fill : null;
+  bubbleStats.fillBusy = fillCache.active; bubbleStats.fillRegions = fill ? fill.regions.length : 0; bubbleStats.fillMs = fill ? fill.stats.ms : 0;
+  Object.assign(bubbleLast, { bubbles, cam, W, H, t, view, fill: fillOn });
   let sig = `${path === 'gpu' ? `g${mapGlGeneration()}` : 'c'},${W},${H},${ts},${view.x0},${view.y0},${view.x1},${view.y1},${opts.step || bubbleStats.force},${opts.max || 0}`, hs = 0;
   for (const v of [...cam.C, ...cam.f, cam.cx, cam.cy, cam.foc]) sig += `,${Math.round(v * 1e4)}`;
   for (const s of bubbles.spheres) hs = (Math.imul(hs, 31) + Math.round(s.pos[0] * 100)) ^ (Math.imul(Math.round(s.pos[1] * 100), 7919) + Math.imul(Math.round(s.pos[2] * 100), 104729) + Math.round(s.r * 100) + s.fi);
-  sig += `,${bubbles.facs.join()},${hs}`;
+  sig += `,${bubbles.facs.join()},${hs},${fillOn ? fillOn.sig : '-'}`;
   if (sig !== bubSig) {
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
     let drawn = null;
     if (path === 'gpu') {
-      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max });
+      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn });
       if (drawn) { bubGl = drawn.canvas; bubbleStats.ms = performance.now() - t0; bubbleStats.step = 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
     }
     if (!drawn) { // (the processor's: asked for, or the card could not draw it this time)
       if (!bubCtx) return;
       const t1 = performance.now(), forced = opts.step || bubbleStats.force, step = forced || bubStep;
-      const got = renderBubbles(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX });
+      const got = renderBubbles(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, bubData.data, { step, max: opts.max || BUBBLE_MAX, fill: fillOn });
       bubbleStats.ms = performance.now() - t1; bubbleStats.step = step; bubbleStats.n = got.n; bubbleStats.walls = got.walls; bubbleStats.gpu = false;
       if (!forced) bubStep = nextStep(bubStep, bubbleStats.ms);
       bubCtx.putImageData(bubData, 0, 0);
