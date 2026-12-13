@@ -22,12 +22,22 @@ import { inhabited } from '../src/space/ports.js';
 import { systemProfile } from '../src/space/atlas.js';
 import { systemName } from '../src/space/galaxy.js';
 import { starField, mapView, microTier, starAlpha, macroAlpha, labelAlpha, DEFAULT_YAW, DEFAULT_PITCH, landmarks, STAR_BUDGET_CPU, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT } from '../src/flight/galview.js';
-import { drawGalaxy, bubbleStats, geoStats } from '../src/flight/panels.js';
+import { drawGalaxy, bubbleStats, geoStats, setMapGpu } from '../src/flight/panels.js';
 import { hex } from '../src/render/gfx.js';
 import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
 import { setBubbleSmooth, BUBBLE_SMOOTH } from '../src/render/bubbles3d.js';
 import { live as gfxLive } from '../src/render/graphics.js';
 
+/**
+ * Wait for a 2D canvas's drawing (the benchmark's timing): a 1x1 patch of it drawn into a small canvas and read from there. A getImageData on the canvas
+ * itself would, after a few frames, move it from the card to the processor (Chrome does that for a canvas read back often), and every drawImage of a WebGL
+ * canvas into it would then be a readback: the benchmark would be timing what the game, whose UI layer is never read, does not do.
+ */
+let syncCv = null;
+function syncCanvas(ctx) {
+  if (!syncCv) { syncCv = document.createElement('canvas'); syncCv.width = syncCv.height = 1; syncCv.ctx = syncCv.getContext('2d', { willReadFrequently: true }); }
+  syncCv.ctx.drawImage(ctx.canvas, 0, 0, 1, 1, 0, 0, 1, 1); syncCv.ctx.getImageData(0, 0, 1, 1);
+}
 const data = await loadData(), space = data.space, seed = MW1_SEED;
 let field = null, fieldKey = '';
 const recOf = (s, pos) => {
@@ -73,8 +83,9 @@ export const galmapShooter = (ctx) => (o) => {
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };
   geoStats.forceGpu = o.geo != null ? !!o.geo : o.gpu == null ? null : !!o.gpu; geoStats.finish = !!o.finish; // (the card's geometry or the processor's; gpu alone sets both)
+  setMapGpu(true); // (the harness asks for the card or the processor by name: the game's opt-in (?mapgpu=1) is not its business)
   const frames = o.frames || 3;
   let ms = 0; // (drawGalaxy's own time, the frames summed: the stars' records, the field's choosing, are the pilot's, not counted)
-  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(); drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) ctx.getImageData(0, 0, 1, 1); ms += performance.now() - t0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
+  for (let i = 0; i < frames; i++) { ctx.clearRect(0, 0, 320, 180); { const t0 = performance.now(); drawGalaxy(ctx, gal, ui, null, null, { w: 320, h: 180 }); if (o.finish != null) syncCanvas(ctx); ms += performance.now() - t0; } if (ui.cam.sightT != null) ui.cam.sightT -= 200; }
   return { ms: ms / frames, stars: stars.length, drawnStars: stars.filter((s) => s.at).length, bubbles: stars.filter((s) => s.inhabited && s.faction).length, drawn: { ...bubbleStats }, geo: { ...geoStats } };
 };

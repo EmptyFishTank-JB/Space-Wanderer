@@ -69,6 +69,10 @@ float overlap(vec2 mid, vec2 lo, vec2 hi) {
   vec2 e = min(mid + 0.5 / uS, hi) - max(mid - 0.5 / uS, lo);
   return max(e.x, 0.0) * max(e.y, 0.0) * uS * uS;
 }
+// an additive pixel (the stars' and the lanes': laid on whatever is under them, as 'lighter' lays them) in the map's one frame, whose
+// canvas is then drawn into the map's context over its own picture: a premultiplied color must not be over its alpha (a
+// compositor may clamp it), so its alpha is its brightest channel, which adds up to at least the sum's
+vec4 addOut(vec3 c) { return vec4(c, max(c.r, max(c.g, c.b))); }
 void main() {
   int k = int(fB.z + 0.5);
   float cov = 0.0;
@@ -103,11 +107,11 @@ void main() {
     }
     float al = 1.0 - keep;
     if (al <= 0.0) discard;
-    o = uAdd > 0.5 ? vec4(fC.rgb * al, 1.0) : vec4(fC.rgb * al, al);
+    o = uAdd > 0.5 ? addOut(fC.rgb * al) : vec4(fC.rgb * al, al);
     return;
   }
   float al = cov * fC.a;
   if (al <= 0.0) discard;
-  o = uAdd > 0.5 ? vec4(fC.rgb * al, 1.0) : vec4(fC.rgb * al, al);
+  o = uAdd > 0.5 ? addOut(fC.rgb * al) : vec4(fC.rgb * al, al);
 }
 `;

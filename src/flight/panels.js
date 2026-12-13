@@ -32,7 +32,16 @@ export const bubbleStats = { ms: 0, step: 1, n: 0, walls: 0, force: 0, gpu: fals
 /** The filled territory of the bubbles (render/bubblefill.js): worked out FILL_MS a frame for as long as it takes (fillSync: all at once, for the still shots and the tests), cached by the sphere set and the closing size. */
 const fillCache = new FillCache(4);
 export const FILL_MS = 3;
-const liveRenderer = () => gfxLive.renderer;
+/**
+ * The map's card is opt-in for now (?mapgpu=1, or setMapGpu): the benchmark (dev/benchmark.html) had it slower than the processor on a
+ * real card, with a drawImage of a whole WebGL canvas into the map's context for each of eight or more passes a frame. It is one
+ * composite a frame now (render/gpu/mapgeo-gl.js); until a real card's benchmark shows it faster the RENDERER row's GPU leaves the map on the processor.
+ */
+export let MAP_GPU = typeof location !== 'undefined' && /[?&]mapgpu=1\b/.test(location.search || '');
+/** Switch the map's card on or off (the tests; the page's ?mapgpu=1 sets the first value). */
+export function setMapGpu(on) { MAP_GPU = !!on; }
+const SOFTWARE_MAP = { path: 'software', reason: 'map-gpu-off', softwareGpu: false, gpu: '' };
+const liveRenderer = () => (MAP_GPU ? gfxLive.renderer : SOFTWARE_MAP);
 /** The last picture's inputs { bubbles, cam, W, H, t, view } (for the harness: the parity page draws the same scene both ways from it). */
 export const bubbleLast = {};
 const canvasOf = (w, h) => { const c = typeof document !== 'undefined' ? document.createElement('canvas') : null; if (c) { c.width = w; c.height = h; } return c; };
@@ -58,8 +67,8 @@ export const geoPath = (renderer, opts = {}) => bubblePath(renderer, { gpu: opts
  * geometry, STAR_BUDGET_GPU where the card does (a star on the card costs a few floats, not a dozen canvas calls).
  */
 export const STAR_BUDGET_GPU = 12000;
-/** What the last frame's geometry cost, for whoever is measuring: gpu (drawn on the card), ms (the card's passes: recording is in drawGalaxy's own time), passes, instances, replayed (passes the processor drew from the recording); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; finish: wait for the card after each pass (timing). */
-export const geoStats = { gpu: false, ms: 0, passes: 0, instances: 0, replayed: 0, stars: 0, forceGpu: null, finish: false };
+/** What the last frame's geometry cost, for whoever is measuring: gpu (drawn on the card), ms (the card's passes: recording is in drawGalaxy's own time), passes, instances, replayed (passes the processor drew from the recording), composites (drawImages of the card's canvas into the map's context: one a frame), uploads (instance buffer uploads), draws (draw calls), skipped (frames the card's canvas held unchanged); forceGpu: true or false to hold the card's or the processor's, null to follow the RENDERER row; finish: wait for the card after each pass (timing). */
+export const geoStats = { gpu: false, ms: 0, passes: 0, instances: 0, replayed: 0, composites: 0, uploads: 0, draws: 0, skipped: 0, stars: 0, forceGpu: null, finish: false };
 /**
  * bubbles: galview.js bubbleSpheres' result { spheres: [{ pos, r, fi }], facs }; cam: { C, f, r, u, cx, cy, foc } (the
  * map's camera: eye, forward, right, up, the screen's middle, the focal length); view: { x0, y0, x1, y1 } the window.
@@ -89,8 +98,8 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
     const cols = bubbles.facs.map((f) => FACTION_C[f] || [200, 200, 200]), t0 = performance.now();
     let drawn = null;
     if (path === 'gpu') {
-      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn });
-      if (drawn) { bubGl = drawn.canvas; bubbleStats.ms = performance.now() - t0; bubbleStats.step = 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
+      drawn = renderBubblesGpu(bubbles.spheres, cols, cam, { w: W, h: H }, view, ts / BUBBLE_FPS, { max: opts.max, fill: fillOn, layer: !!(frameNow && frameNow.deferred) });
+      if (drawn) { bubGl = drawn; bubbleStats.ms = performance.now() - t0; bubbleStats.step = 1; bubbleStats.n = drawn.n; bubbleStats.walls = drawn.walls; bubbleStats.gpu = true; }
     }
     if (!drawn) { // (the processor's: asked for, or the card could not draw it this time)
       if (!bubCtx) return;
@@ -103,7 +112,17 @@ export function drawBubbles(ctx, bubbles, cam, W, H, t = 0, view = { x0: 0, y0: 
     }
     bubSig = sig; // (a card that couldn't draw leaves the processor's picture: asked again when something changes, the card's generation included)
   }
-  ctx.drawImage(bubGl || bubImg, 0, 0);
+  // (the card's picture goes into the map's one frame, at this place among its passes, when there is one; else it is drawn into the context here)
+  if (bubGl && bubGl.layer && frameNow && frameNow.deferred) frameNow.bubbles(bubGl.layer);
+  else { const src = bubGl ? bubGl.canvas : bubImg; if (src) ctx.drawImage(src, 0, 0); }
+}
+/** The geometry's frame that drawGalaxy has open while it calls drawBubbles (the bubbles' picture is laid in it), else null. */
+let frameNow = null;
+/** The map's 2D layer that is laid over the card's frame (the labels, emblems, names, sight and panels), made once for a size. */
+let topLayer = null;
+function topFor(w, h) {
+  if (!topLayer || topLayer.canvas.width !== w || topLayer.canvas.height !== h) { const c = canvasOf(w, h); topLayer = c ? { canvas: c, ctx: c.getContext('2d') } : null; }
+  return topLayer;
 }
 /**
  * Draws the emblem of each system's faction at its star: `stars` (each with .faction), `at(s)` -> [x, y, q] (its screen
@@ -466,8 +485,15 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // recorder, which takes the same calls as the context, or the context), flush() puts a pass on the picture where the 2D drawing resumes
   const gx = geoPath(liveRenderer(), { geo: geoStats.forceGpu == null ? undefined : geoStats.forceGpu }) === 'gpu' ? beginGeoFrame(Math.round(W), Math.round(H), (ctx.getTransform && ctx.getTransform().a) || 1, { finish: geoStats.finish }) : null;
   const G = gx ? gx.rec : ctx, flush = () => { if (gx) gx.flush(ctx, gx.rec); };
+  // with the card drawing the frame (deferred), the map is two 2D layers round one card layer: what is drawn on ctx now (the backdrop, the
+  // galaxy's own picture, the regions) is under it, and T, a layer of its own, takes what goes over it (the grid's labels, the emblems, the names,
+  // the sight, the panels), laid on at the end; the card's frame is composited between them, once. Else T is ctx and the drawing is in the picture's own order.
+  const dxT = gx && gx.deferred ? topFor(Math.round(W * gx.scale), Math.round(H * gx.scale)) : null, tf = ctx.getTransform ? ctx.getTransform() : null;
+  const dx = dxT && tf ? dxT : null, T = dx ? dx.ctx : ctx;
+  if (gx && gx.deferred && !dx) gx.failed = true; // (no layer to lay over it: the processor draws the frame)
+  if (dx) { T.setTransform(1, 0, 0, 1, 0, 0); T.clearRect(0, 0, dx.canvas.width, dx.canvas.height); T.setTransform(tf); T.imageSmoothingEnabled = false; }
   setStarBudget(gx ? STAR_BUDGET_GPU : STAR_BUDGET_CPU);
-  geoStats.gpu = !!gx;
+  geoStats.gpu = !!gx; if (!gx) Object.assign(geoStats, { composites: 0, uploads: 0, draws: 0, skipped: 0 });
   const MW = W - 108, cx = Math.round(MW / 2), cy = Math.round(H / 2) + 6, FOC = 184;
   // (gal.mw: the camera round its target, the picked star (view.target), the grid 1 ly under it relaxing to the galactic
   // plane zoomed out)
@@ -480,6 +506,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const seg = (a, b, c, al = 1) => { const p = proj(a), q = proj(b); if (p && q) line(G, c, p.x, p.y, q.x, q.y, al); };
   const path = (pts, c, al) => { for (let i = 0; i + 1 < pts.length; i++) seg(pts[i], pts[i + 1], c, al); };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 18, MW, H - 36); ctx.clip();
+  if (dx) { T.save(); T.beginPath(); T.rect(0, 18, MW, H - 36); T.clip(); }
   // the plane's grid: powers of ten, cross-faded with the zoom; its major lines' coordinates along the edges below
   const gridLines = [];
   const show = gal.show || {}, showGrid = show.grid !== false; // (the DISPLAY panel's switches: the grid, region names, constellations, the route, the marks)
@@ -518,8 +545,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       const box = [bx - 1, by - 1, tw + 2, 7];
       if (bx < 1 || bx + tw > MW - 2 || gBoxes.some((o) => box[0] < o[0] + o[2] + 2 && box[0] + box[2] + 2 > o[0] && box[1] < o[1] + o[3] && box[1] + box[3] > o[1])) continue;
       gBoxes.push(box);
-      rect(ctx, [2, 3, 7], box[0], box[1], box[2], box[3], 0.6);
-      text(ctx, L.label, bx, by, [80, 140, 120], 0.9);
+      rect(T, [2, 3, 7], box[0], box[1], box[2], box[3], 0.6);
+      text(T, L.label, bx, by, [80, 140, 120], 0.9);
     }
   }
   // the jump lanes: the hops between neighboring stars, faint; brighter where they meet the picked star
@@ -552,12 +579,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the faction bubbles, behind everything else (settled systems, you among them)
   if (gal.bubbles !== false) {
     const items = bubbleItems(gal, M);
-    drawBubbles(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) });
+    frameNow = gx; try { drawBubbles(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) }); } finally { frameNow = null; }
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
   const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(G, p, q, c, al); };
   // each settled system's emblem, with the bubbles (sized with the zoom, up and left of its star: clear of the name at its right and the stem)
-  if (gal.bubbles !== false) drawSystemEmblems(ctx, bubbleStars(gal, M).filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
+  if (gal.bubbles !== false) drawSystemEmblems(T, bubbleStars(gal, M).filter((s) => s.at), (s) => [s.at[0], s.at[1], proj(s.pos)], FOC, [cx, cy], { w: MW, top: 18, h: H - 18 });
   // bookmarked systems: a ribbon over each (loaded or not, near or far)
   const marked = new Map(show.bookmarks === false ? [] : (gal.marks || []).map((m) => [m.sys, m]));
   for (const s of gal.stars) s.mark = marked.has(s.id);
@@ -565,7 +592,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const q = proj(m.pos);
     m.at = q && q.x > -4 && q.x < MW + 4 && q.y > 14 && q.y < H ? [q.x, q.y] : null;
     if (!m.at) continue;
-    ribbon(ctx, q.x - 1, q.y - 8, BOOKMARK_C, m.own ? 1 : 0.6);
+    ribbon(T, q.x - 1, q.y - 8, BOOKMARK_C, m.own ? 1 : 0.6);
   }
   // the active missions' destinations (a diamond of amber round the system) and where your ships are kept, docked or stored (a little ship of cyan under it)
   const flagged = new Set(), onMap = (q) => q && q.x > -4 && q.x < MW + 4 && q.y > 14 && q.y < H;
@@ -573,13 +600,13 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const q = proj(m.pos);
     if (!onMap(q)) continue;
     flagged.add(m.sys);
-    for (let i = -4; i <= 4; i++) { const j = 4 - Math.abs(i); px(ctx, [255, 175, 60], q.x + i, q.y + j, 0.9); if (j) px(ctx, [255, 175, 60], q.x + i, q.y - j, 0.9); }
+    for (let i = -4; i <= 4; i++) { const j = 4 - Math.abs(i); px(T, [255, 175, 60], q.x + i, q.y + j, 0.9); if (j) px(T, [255, 175, 60], q.x + i, q.y - j, 0.9); }
   }
   if (show.ships !== false) for (const m of gal.shipMarks || []) {
     const q = proj(m.pos);
     if (!onMap(q)) continue;
     flagged.add(m.sys);
-    for (const [dx, dy] of [[0, 0], [-1, 1], [0, 1], [1, 1], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2]]) px(ctx, [110, 220, 255], Math.round(q.x) + dx, Math.round(q.y) + 6 + dy, 0.95);
+    for (const [dx, dy] of [[0, 0], [-1, 1], [0, 1], [1, 1], [-2, 2], [-1, 2], [0, 2], [1, 2], [2, 2]]) px(T, [110, 220, 255], Math.round(q.x) + dx, Math.round(q.y) + 6 + dy, 0.95);
   }
   for (const s of gal.stars) s.flag = flagged.has(s.id);
   // the plotted route, from where it was plotted: the jumps made gray and dashed behind you; the rest solid where the
@@ -626,11 +653,11 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const boxes = [], keepClear = []; let hereBox = null;
   if (hq) {
     const label = gal.here.name.toUpperCase(), g = hereGlyph(textWidth(label)), [gx, gy] = hereGlyphAt(hq.x, hq.y, g, here[2] >= z0, { w: MW, h: H, top: 14 });
-    rect(ctx, [2, 3, 7], gx + g.text[0] - 1, gy - 1, g.w - g.text[0], 8, 0.55); // (a dark plate behind the name, so the stars and the grid don't cut it)
-    text(ctx, label, gx + g.text[0], gy + g.text[1], GREEN);
-    for (const [dx, dy] of g.shadow) px(ctx, [25, 70, 52], gx + dx, gy + dy, 0.9);
-    for (const [dx, dy] of g.rule) px(ctx, GREEN, gx + dx, gy + dy, 0.9);
-    for (const [dx, dy] of g.icon) px(ctx, GREEN, gx + dx, gy + dy);
+    rect(T, [2, 3, 7], gx + g.text[0] - 1, gy - 1, g.w - g.text[0], 8, 0.55); // (a dark plate behind the name, so the stars and the grid don't cut it)
+    text(T, label, gx + g.text[0], gy + g.text[1], GREEN);
+    for (const [dx, dy] of g.shadow) px(T, [25, 70, 52], gx + dx, gy + dy, 0.9);
+    for (const [dx, dy] of g.rule) px(T, GREEN, gx + dx, gy + dy, 0.9);
+    for (const [dx, dy] of g.icon) px(T, GREEN, gx + dx, gy + dy);
     hereBox = [gx - 1, gy - 1, g.w + 1, g.h + 1]; boxes.push(hereBox); keepClear.push(hereBox);
   }
   const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
@@ -647,7 +674,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const lmFirst = lmA > 0.5;
   const named = gal.stars.filter((s) => s.at && s.name && s.id !== gal.here.id && !s.hidden && nameA(s) > 0.03 && (s.at[1] > 24 || s === sel || s === J))
     .sort((a, b) => (lmFirst ? landmark(b) - landmark(a) : 0) || (b === sel) - (a === sel) || (b === J) - (a === J) || (b.mark - a.mark) || mid(a) - mid(b));
-  if (lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
+  if (lmFirst) drawMwMarks(T, gal, ui, proj, boxes);
   let shown = 0;
   // how far right of its dot a star's own marks reach (px): its glint or dot, the settled mark's ring; the pick's ring, and the sight's brackets
   // when they close round it. The name starts a constant gap (a couple of pixels) past that, at every zoom.
@@ -672,9 +699,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     if (s === over || isSel) keepClear.push(b); // (the sight's own star's name, and the pick's: the movement arrows keep off them)
     if ((lmFirst || (!isSel && !isJump)) && (shown >= 18 || !free(b))) continue;
     boxes.push(b); shown++;
-    textStar(ctx, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
+    textStar(T, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
   }
-  if (!lmFirst) drawMwMarks(ctx, gal, ui, proj, boxes);
+  if (!lmFirst) drawMwMarks(T, gal, ui, proj, boxes);
   // the constellations' names, at the middle of each figure, where there's room (zoomed out enough to see a figure whole)
   if (figures.length && cam.dist > 60) for (const c of figures) {
     const mid3 = [0, 1, 2].map((i) => c.stars.reduce((a, st) => a + st.pos[i], 0) / c.stars.length), q = proj(mid3), label = c.name.toUpperCase();
@@ -684,7 +711,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const b = [Math.round(q.x - textWidth(label) / 2), Math.round(q.y) + 3, textWidth(label) + 1, 7];
     if (!free(b)) continue;
     boxes.push(b);
-    text(ctx, label, b[0], b[1] + 1, [110, 150, 230], 0.65);
+    text(T, label, b[0], b[1] + 1, [110, 150, 230], 0.65);
   }
   // bookmarked systems with no star drawn for them (out of the loaded stars, or the map zoomed far out): their names by the ribbon
   const drawnIds = new Set(gal.stars.filter((s) => s.at).map((s) => s.id));
@@ -693,7 +720,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const label = String(m.name).toUpperCase(), b = [m.at[0] + 4, m.at[1] - 3, textWidth(label) + 1, 7];
     if (!free(b)) continue;
     boxes.push(b);
-    text(ctx, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
+    text(T, label, b[0], b[1] + 1, BOOKMARK_C, 0.85);
   }
   // the sight, flat in the grid: a ring under what the camera turns round, splitting over a star's stem foot into
   // brackets round the foot, on the grid, foreshortened with it (never up or down at the star's height); while it's
@@ -703,8 +730,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   flush(); // (the pick's and the sight's stems, under the sight)
   const { P: sP, k: sK } = sightStep(cam, over, sightC, z0, typeof performance !== 'undefined' ? performance.now() : Date.now());
   const sq = proj(sP), sd = sq ? sq.z : cam.dist, sR = (5 * sd) / FOC, sS = (8 * sd) / FOC; // (about 5 and 8 units across at its own depth)
-  flatSight(ctx, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
-  if (sK < 0.6 && sq) px(ctx, [120, 140, 130], Math.round(sq.x), Math.round(sq.y), 0.8 * (1 - sK / 0.6)); // (its middle, where A picks, while it's a ring)
+  flatSight(T, proj, sP, sR, sS, sK, mix([120, 140, 130], WHITE, sK), 0.55 + 0.4 * sK);
+  if (sK < 0.6 && sq) px(T, [120, 140, 130], Math.round(sq.x), Math.round(sq.y), 0.8 * (1 - sK / 0.6)); // (its middle, where A picks, while it's a ring)
   // the movement-mode arrows round it (four on the grid, or two up and down), above the stems and below the panels, clear of the sight's own star's name
   const aA = arrowStep(ui.arrows || (ui.arrows = {}), ui.vert, typeof performance !== 'undefined' ? performance.now() : Date.now());
   if (aA > 0.01 && sq) {
@@ -722,44 +749,48 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     G.restore();
     flush();
   }
-  if (gx) { const st = gx.stats; Object.assign(geoStats, { ms: st.ms, passes: st.passes, instances: st.instances, replayed: st.replayed }); gx.end(); }
+  if (gx) {
+    if (gx.deferred) gx.present(ctx); // (the card's frame, one composite, between the layers: under it ctx's, over it T's)
+    const st = gx.stats; Object.assign(geoStats, { ms: st.ms, passes: st.passes, instances: st.instances, replayed: st.replayed, composites: st.composites || 0, uploads: st.uploads || 0, draws: st.draws || 0, skipped: st.skipped || 0 }); gx.end();
+  }
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
-  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(ctx, WHITE, sel.at[0] + Math.cos(a) * 3.5, sel.at[1] + Math.sin(a) * 3.5, 0.85); }
+  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * 3.5, sel.at[1] + Math.sin(a) * 3.5, 0.85); }
   // holding to plot (or clear) the route: a ring filling as it's held, round the sight just past its brackets when
   // it's on the pick (its word under it, as the system map's cursor has them), else round the picked star
   if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
     const c = gal.hold.action === 'clear' ? RED : AMBER, n = 28, lit = Math.floor(gal.hold.k * n), sc = onSel ? sq : null;
     const ext = sc ? Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => { const q = proj([sP[0] + a * sS, sP[1] + b * sS, sP[2]]); return q ? Math.hypot(q.x - sc.x, q.y - sc.y) : 0; })) : 0;
     const hx = sc ? sc.x : sel.at[0], hy = sc ? sc.y : sel.at[1], Rr = sc ? Math.max(7, Math.round(ext) + 3) : 7;
-    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(ctx, c, hx + Math.cos(a) * Rr, hy + Math.sin(a) * Rr, i < lit ? 1 : 0.22); }
+    for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(T, c, hx + Math.cos(a) * Rr, hy + Math.sin(a) * Rr, i < lit ? 1 : 0.22); }
     const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
-    text(ctx, l, Math.round(hx - textWidth(l) / 2), Math.round(hy + Rr + 3), c);
+    text(T, l, Math.round(hx - textWidth(l) / 2), Math.round(hy + Rr + 3), c);
   }
-  ctx.restore();
-  text(ctx, `GALAXY MAP · ${realV ? 'REALISTIC · ' : ''}${gal.modeLabel ? `${gal.modeLabel.toUpperCase()} · ` : ''}${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
-  text(ctx, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
+  ctx.restore(); if (dx) T.restore();
+  text(T, `GALAXY MAP · ${realV ? 'REALISTIC · ' : ''}${gal.modeLabel ? `${gal.modeLabel.toUpperCase()} · ` : ''}${gal.here.name.toUpperCase()}`, 4, 3, GREEN);
+  text(T, `${commas(cam.dist)} LY OUT · GRID ${gridLabel(cam.dist)} LY · ${cam.focus.map((v) => Math.round(v)).join(', ')}${ui.vert ? ' · STICK: UP, DOWN' : ''}`, 4, 11, DIM);
   if (gal.route) {
     const R = gal.route, left = R.left ?? R.jumps, l = `${R.mode === 'fastest' ? 'FASTEST' : R.mode === 'economical' ? 'ECONOMICAL' : 'ROUTE'} TO ${R.name.toUpperCase()}: ${left < R.jumps ? `${left}/${R.jumps} JUMPS LEFT` : `${R.jumps} JUMP${R.jumps === 1 ? '' : 'S'}`}, ${Math.round(R.ly)} LY, ${R.runsOutAt < 0 ? 'FUELED' : `FUEL FOR ${R.runsOutAt}`}`;
-    text(ctx, cut(l, 52), 4, 19, AMBER);
-    text(ctx, `${gal.clearKey || 'X'} CLEARS IT`, 4, 26, DIM);
+    text(T, cut(l, 52), 4, 19, AMBER);
+    text(T, `${gal.clearKey || 'X'} CLEARS IT`, 4, 26, DIM);
   }
-  panel(ctx, 214 + SX, 14, 102, H - 30, 0.85);
-  if (gal.search) drawSearch(ctx, gal.search, SX, H);
-  else if (gal.fp) drawFilters(ctx, gal.fp, gal.shown, SX, H);
-  else if (gal.bm) drawBookmarks(ctx, gal.bm, SX, H);
-  else if (gal.rs) drawRouteSettings(ctx, gal.rs, SX, H);
+  panel(T, 214 + SX, 14, 102, H - 30, 0.85);
+  if (gal.search) drawSearch(T, gal.search, SX, H);
+  else if (gal.fp) drawFilters(T, gal.fp, gal.shown, SX, H);
+  else if (gal.bm) drawBookmarks(T, gal.bm, SX, H);
+  else if (gal.rs) drawRouteSettings(T, gal.rs, SX, H);
   else if (sel && sel.lines) {
     let yy = 18;
     const last = gal.filter ? H - 45 : H - 24; // room at the foot for what the filter leaves out
-    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last - (gal.selHint ? 8 : 0)) return; text(ctx, w.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
-    if (gal.selHint) text(ctx, gal.selHint, 218 + SX, (gal.filter ? H - 45 : H - 24) + 1, gal.selHint.includes('CLEAR') ? RED : AMBER);
-  } else text(ctx, 'PICK A STAR', 218 + SX, 18, DIM);
-  if (gal.filter && !gal.fp && !gal.bm && !gal.rs && !gal.search) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(ctx, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
-  if (!gal.stars.length) text(ctx, 'NO STARS HERE', 8, 24, DIM);
-  if (realV) drawStarLegend(ctx, 4, H - 17);
+    sel.lines.forEach((l, i) => { for (const w of wrap(l, 24)) { if (yy > last - (gal.selHint ? 8 : 0)) return; text(T, w.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : !sel.reach && i === 3 ? RED : l.startsWith(' *') ? GREEN : DIM); yy += 7; } if (i === 1 || i === 3) yy += 2; });
+    if (gal.selHint) text(T, gal.selHint, 218 + SX, (gal.filter ? H - 45 : H - 24) + 1, gal.selHint.includes('CLEAR') ? RED : AMBER);
+  } else text(T, 'PICK A STAR', 218 + SX, 18, DIM);
+  if (gal.filter && !gal.fp && !gal.bm && !gal.rs && !gal.search) wrap(`FILTER: ${gal.filter}`.toUpperCase(), 24).slice(0, 3).forEach((l, i, a) => text(T, l, 218 + SX, H - 18 - (a.length - i) * 7, AMBER));
+  if (!gal.stars.length) text(T, 'NO STARS HERE', 8, 24, DIM);
+  if (realV) drawStarLegend(T, 4, H - 17);
   const lines = hints || ['WASD MOVE  R/F UP, DOWN  Q/E T/G OR DRAG TURN  WHEEL ZOOM  TAB PANELS  O MODE  I DISPLAY  N ROUTE  V VIEW', 'CLICK PICK (AGAIN: UNPICK, HOLD: ROUTE)  X CLEAR  2 ITS SYSTEM  H YOU  M MARKS  / SEARCH  3 CLOSE'];
-  lines.forEach((l, i) => text(ctx, sep(l), 4, H - 15 + i * 7, DIM));
+  lines.forEach((l, i) => text(T, sep(l), 4, H - 15 + i * 7, DIM));
+  if (dx) { ctx.save(); ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.imageSmoothingEnabled = false; ctx.drawImage(dx.canvas, tf.e, tf.f); ctx.restore(); } // (the layer over the card's frame, on the picture)
 }
 
 /**
