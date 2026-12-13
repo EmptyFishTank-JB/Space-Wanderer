@@ -36,7 +36,7 @@ import { TERRITORY_ROW, territoryLabel, territoryOf, nextTerritory } from '../fl
 import { FILL_ROW, JOIN_ROW, SMOOTH_ROW, nextSmoothing, smoothingLabel, stepFill, stepJoin, fillAt, joinAt, fillFrac, joinFrac, fillText, joinText, applyTolerances, toleranceRows } from '../flight/tolerances.js';
 import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, isValueRow, backfillVisited, VIEW_RADIUS_ROWS } from '../flight/mapmode.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
-import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
+import { SIZE_ROW, POP_ROW, sizeOf, stepSize, sizeAt, sizeFrac, sizeText, popScaleOf, stepPopScale, popScaleAt, popScaleFrac, popScaleText, MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
 import { drawHyperspace, makeCanvas, zoomBlur } from '../render/celestial.js';
 import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
@@ -1797,7 +1797,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
     faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
   });
-  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW, FILL_ROW, JOIN_ROW, SMOOTH_ROW, ...SHOW_ROWS]; // (FILL_ROW and JOIN_ROW: src/flight/tolerances.js; fpRows leaves out the ones the territory in force doesn't use)
+  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, SIZE_ROW, POP_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW, FILL_ROW, JOIN_ROW, SMOOTH_ROW, ...SHOW_ROWS]; // (FILL_ROW and JOIN_ROW: src/flight/tolerances.js; fpRows leaves out the ones the territory in force doesn't use)
   const FP_PAGES = [['mode', 'MODE'], ['display', 'DISPLAY'], ['filters', 'FILTERS']];
   const fpPage = () => (FP_PAGES.some((p) => p[0] === panel.fpPage) ? panel.fpPage : 'mode');
   /** The map's mode (which category colors the stars, what it hides, whether it goes to the route): kept with the record. */
@@ -1839,7 +1839,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // (the stars' swatches as the view draws them: the realistic view's own light's colors)
     const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, galMapView() === 'realistic' && GLINT[k] ? GLINT[k].c : hex(v.color || '#ffffff')]));
     const L = labelOf;
-    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === TERRITORY_ROW ? { text: territoryLabel(profile.galTerritory) } : r === FILL_ROW ? { text: fillText(profile.galFill), at: fillFrac(profile.galFill) } : r === JOIN_ROW ? { text: joinText(profile.galJoin), at: joinFrac(profile.galJoin) } : r === SMOOTH_ROW ? { text: smoothingLabel(profile.galSmoothing) } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_R_ROW ? { text: markRadiusText(profile.galMarkR), at: markRadiusFrac(profile.galMarkR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
+    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === TERRITORY_ROW ? { text: territoryLabel(profile.galTerritory) } : r === FILL_ROW ? { text: fillText(profile.galFill), at: fillFrac(profile.galFill) } : r === JOIN_ROW ? { text: joinText(profile.galJoin), at: joinFrac(profile.galJoin) } : r === SMOOTH_ROW ? { text: smoothingLabel(profile.galSmoothing) } : r === SIZE_ROW ? { text: sizeText(profile.galSysSize), at: sizeFrac(profile.galSysSize) } : r === POP_ROW ? { text: popScaleText(profile.galPopScale), at: popScaleFrac(profile.galPopScale) } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_R_ROW ? { text: markRadiusText(profile.galMarkR), at: markRadiusFrac(profile.galMarkR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
     return { pages: FP_PAGES.map(([id, name]) => [id, name]), page, rows, states: rows.map(stateOf), sel: panel.fpSel, colors,
       hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, `${L('map.route')}/${L('map.filters')} PAGES`] : ['ENTER SWITCH  TAB PAGE', 'O MODE  I DISPLAY'] };
   }
@@ -4223,6 +4223,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       panel.gal.realistic = galMapView() === 'realistic';
       panel.gal.names = namesOn(); panel.gal.bubbles = bubblesOn(); panel.gal.territory = profile.galTerritory; applyTolerances(profile);
       if (panel.gal.bubbles) for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s);
+      panel.gal.sysSize = sizeOf(profile.galSysSize); panel.gal.popScale = popScaleOf(profile.galPopScale);
+      for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s); // (the population scales a system's size)
       panel.gal.stemR = stemRadius(); panel.gal.markR = markRadius(); panel.gal.marker = marker();
       panel.gal.t = session.t;
       panel.gal.marks = bookmarkedSystems(profile);
@@ -4318,6 +4320,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (row === VIEW_ROW) return void setGalMapView(dir === 0 ? undefined : dir > 0 ? 'realistic' : 'standard');
     if (row === NAMES_ROW || row === BUBBLES_ROW) return void viewCheck(row, dir === 0 ? undefined : dir > 0);
     if (row === SMOOTH_ROW) { profile.galSmoothing = nextSmoothing(profile.galSmoothing, dir || 1); applyTolerances(profile); return void filterChanged(); } // (EXACT / FAST / AUTO: a picker like the territory's)
+    if (row === SIZE_ROW) { profile.galSysSize = to != null ? sizeAt(to) : stepSize(profile.galSysSize, dir || 1); return void filterChanged(); } // (SYSTEM SIZE and POPULATION SCALING: sliders, kept with the record; the map reads them every frame)
+    if (row === POP_ROW) { profile.galPopScale = to != null ? popScaleAt(to) : stepPopScale(profile.galPopScale, dir || 1); return void filterChanged(); }
     if (row === FILL_ROW || row === JOIN_ROW) { // (the bubbles' two tolerances: sliders, left and right or a click step them; kept with the record, in force at once: the pictures are keyed by them)
       if (row === FILL_ROW) profile.galFill = to != null ? fillAt(to) : stepFill(profile.galFill, dir || 1); else profile.galJoin = to != null ? joinAt(to) : stepJoin(profile.galJoin, dir || 1);
       applyTolerances(profile); return void filterChanged();

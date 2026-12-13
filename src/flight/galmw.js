@@ -4,8 +4,8 @@
 // footprints close in, the jump lanes), then the landmarks: the settled regions, the arms' names, Sol and Sagittarius
 // A*. drawGalaxy (panels.js) draws the rest: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
-import { mapLayer, addPx, addDot, addLine } from '../render/galmacro.js';
-import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT } from './galview.js';
+import { mapLayer, addPx, addDisc, addLine } from '../render/galmacro.js';
+import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
 
 const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
 const ARM_C = [130, 170, 230];
@@ -135,9 +135,9 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   // (the stems' and the settled marks' radii, each scaled by the zoom: none at all from 30 ly out; galview.js effectiveRadius)
   const stemR = effectiveRadius(M.stemR == null ? STEM_RADIUS_DEFAULT : M.stemR, cam.dist), markR = effectiveRadius(M.markR == null ? MARK_RADIUS_DEFAULT : M.markR, cam.dist), marker = M.marker || 'foot', brush = { px: (x, y, c, a) => addPx(R, x, y, c, a), line: (x0, y0, x1, y1, c, a) => addLine(R, x0, y0, x1, y1, c, a), fine: fine ? (draw) => fine.push(draw) : null };
   // (two passes: every stem and footprint first, then the stars, so a star is never under another's stem)
-  const todo = [];
+  const todo = [], sizeK = gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, popK = gal.popScale == null ? POP_SCALE_DEFAULT : gal.popScale; // (the SYSTEM SIZE and POPULATION SCALING rows)
   for (const s of gal.stars) {
-    s.at = null; s.foot = null;
+    s.at = null; s.foot = null; s.rpx = 0;
     let stemmed = false, footR = 0;
     const isJ = jumpTo && s.id === jumpTo.id, k = s.exempt || s === sel || isJ ? 1 : s.vis;
     if (s.hidden || k < 0.02) continue; // (hidden is hidden, the pick and the jump too: only a plotted route's stop is kept drawn, by the map's data)
@@ -174,21 +174,26 @@ export function drawMwStars(R, gal, ui, jumpTo, proj, z0, fine = null) {
   for (const { s, q, k, c, footR, isJ, markA } of todo) {
     // (fainter the farther from the camera, so the near ones read; settled ones bigger while close in)
     const depth = s.exempt || s === sel || isJ ? 1 : Math.max(0.3, Math.min(1, (1.8 * cam.dist) / q.z));
+    // (its size: a world radius in ly, in perspective: grows near, shrinks far; a speck (a dimmer one-pixel dot) rather than gone; galview.js systemRadius, screenRadius)
+    const keep = s.exempt || s === sel || isJ;
     if (realV) {
       // (the realistic view: a glint in the star's own color, its flare a pixel shorter far off; no rings)
-      const g = starLook(s, q.z), a = Math.min(1, k * 1.15 * depth) * g.a;
+      const g = starLook(s, q.z), sc = screenRadius(systemRadius(s, true, g, popK), q.z, sizeK), a = Math.min(1, k * 1.15 * depth) * g.a * (keep ? 1 : sc.dim);
+      g.rad = s.rpx = sc.r;
       if (s.mcolor) g.c = s.mcolor; // (a map mode's color for it)
       for (const [dx, dy, f] of lookPixels(g)) addPx(R, q.x + dx, q.y + dy, g.c, a * f);
       continue;
     }
-    addDot(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth), s.inhabited && cam.dist < 70 ? 2 : 1);
+    const sc = screenRadius(systemRadius(s, false, null, popK), q.z, sizeK);
+    s.rpx = sc.r;
+    addDisc(R, q.x, q.y, c, Math.min(1, k * 1.15 * depth) * (keep ? 1 : sc.dim), sc.r);
     // a settled system: a ring of its faction's color turning round it (close enough in, and within its radius of the grid's center, to tell them apart)
     // (how, is the player's setting: galview.js MARKERS)
     if (markA > 0.02) {
       const fc = FACTION_RING[s.faction] || [200, 200, 200], al = k * depth * markA;
       let foot = null;
       if (footR > 0) { const f0 = proj([s.pos[0], s.pos[1], z0]), ex = proj([s.pos[0] + footR, s.pos[1], z0]), ey = proj([s.pos[0], s.pos[1] + footR, z0]); if (f0 && ex && ey) foot = { x: f0.x, y: f0.y, ex: [ex.x - f0.x, ex.y - f0.y], ey: [ey.x - f0.x, ey.y - f0.y] }; }
-      drawMarker(brush, marker, s, q, foot, fc, gal.t || 0, s.pos[0] % 7, al, marker === 'station' && s.station); // (the station looked for only for the glyph that shows it)
+      drawMarker(brush, marker, s, q, foot, fc, gal.t || 0, s.pos[0] % 7, al, marker === 'station' && s.station, markGrow(s.rpx)); // (the station looked for only for the glyph that shows it)
     }
   }
 }

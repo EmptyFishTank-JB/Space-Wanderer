@@ -438,19 +438,19 @@ export const nextMarker = (v, dir = 1) => MARKERS[(MARKERS.findIndex((m) => m.id
  * a footprint's radius long)}), or null with no stem; fc: the faction's color; t: the clock (s); phase: the star's own;
  * al: how much shows (the zoom's fade, the star's weight); port: whether it has a station (the old map's rings are wider round one). Returns nothing.
  */
-export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.station) {
-  const reach = s.reach ? 1 : 0.4667, a = al * reach;
+export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.station, grow = 0) {
+  const reach = s.reach ? 1 : 0.4667, a = al * reach; // (grow: px to start out past a one-pixel star's edge, for a bigger star: markGrow)
   switch (markerOf(mode)) {
-    case 'dots': { const rr = port ? 4 : 3, t0 = t * 0.8 + phase; for (let k = 0; k < 6; k++) { const an = t0 + (k * Math.PI) / 3; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.75 * a); } break; }
-    case 'slow': { const rr = port ? 4 : 3, t0 = t * 0.8 / 3 + phase; for (let k = 0; k < 4; k++) { const an = t0 + (k * Math.PI) / 2; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.4 * a); } break; }
-    case 'ring': { const rr = port ? 4 : 3; for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.6 * a); } break; }
+    case 'dots': { const rr = (port ? 4 : 3) + grow, t0 = t * 0.8 + phase; for (let k = 0; k < 6; k++) { const an = t0 + (k * Math.PI) / 3; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.75 * a); } break; }
+    case 'slow': { const rr = (port ? 4 : 3) + grow, t0 = t * 0.8 / 3 + phase; for (let k = 0; k < 4; k++) { const an = t0 + (k * Math.PI) / 2; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.4 * a); } break; }
+    case 'ring': { const rr = (port ? 4 : 3) + grow; for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2; b.px(q.x + Math.cos(an) * rr, q.y + Math.sin(an) * rr * 0.8, fc, 0.6 * a); } break; }
     case 'halo': {
-      for (let k = 0; k < 16; k++) { const an = (k / 16) * Math.PI * 2; b.px(q.x + Math.cos(an) * 3, q.y + Math.sin(an) * 3 * 0.8, fc, 0.3 * a); b.px(q.x + Math.cos(an + 0.2) * 5, q.y + Math.sin(an + 0.2) * 5 * 0.8, fc, 0.13 * a); }
+      for (let k = 0; k < 16; k++) { const an = (k / 16) * Math.PI * 2; b.px(q.x + Math.cos(an) * (3 + grow), q.y + Math.sin(an) * (3 + grow) * 0.8, fc, 0.3 * a); b.px(q.x + Math.cos(an + 0.2) * (5 + grow), q.y + Math.sin(an + 0.2) * (5 + grow) * 0.8, fc, 0.13 * a); }
       break;
     }
     case 'station': {
       // a station's glyph: a small ring on a bar, a bar alone for a settlement with no port
-      const x = Math.round(q.x) + 5, y = Math.round(q.y) - 4;
+      const x = Math.round(q.x + grow) + 5, y = Math.round(q.y - grow) - 4;
       for (let k = -1; k <= 1; k++) b.px(x + k, y, fc, 0.85 * a);
       if (port) for (const [dx, dy] of [[0, -2], [0, 2], [-2, -1], [2, -1], [-2, 1], [2, 1]]) b.px(x + dx, y + dy, fc, 0.7 * a);
       else b.px(x, y - 1, fc, 0.6 * a);
@@ -459,7 +459,7 @@ export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.sta
     case 'tick': {
       // across the stem a third of the way down from the star (or, with no stem, a bar just under the star)
       if (foot) { const x = q.x + (foot.x - q.x) * 0.3, y = q.y + (foot.y - q.y) * 0.3; for (let k = -2; k <= 2; k++) b.px(x + k, y, fc, 0.9 * a); b.px(x, y - 1, fc, 0.6 * a); b.px(x, y + 1, fc, 0.6 * a); }
-      else for (let k = -1; k <= 1; k++) b.px(q.x + k, q.y + 3, fc, 0.7 * a);
+      else for (let k = -1; k <= 1; k++) b.px(q.x + k, q.y + 3 + grow, fc, 0.7 * a);
       break;
     }
     case 'foot': {
@@ -717,6 +717,77 @@ export function lookPixels(look) {
   for (let i = 1; i <= look.n; i++) { const k = 0.62 * 0.55 ** (i - 1), e = edge0 + i; out.push([e, 0, k], [-e, 0, k], [0, e, k], [0, -e, k]); }
   return out;
 }
+/**
+ * A system's size on the galaxy map. Every system has a radius in ly, drawn in perspective: its radius on the screen is its
+ * world radius times FOC over its depth, so a near star grows and a far one shrinks (it was one size at every distance).
+ * The radii are set so that at SIZE_REF_Z ly from the camera (about the map's usual zoom) a system is what it used to be at
+ * every distance: an ordinary star a one-pixel dot (radius 0.5 px), a settled one 2 by 2 (1 px), and in the realistic view
+ * a star's own disc (starSize, 0.5 to 3.9 px: its class and luminosity). A settled system's radius also follows its population
+ * (popFactor), and the player's SYSTEM SIZE row (SIZES) scales them all.
+ */
+export const SIZE_REF_Z = 25;
+/** The world radius (ly) of one reference pixel: SIZE_REF_Z over FOC. */
+export const SIZE_LY_PER_PX = SIZE_REF_Z / FOC;
+/** An ordinary (unsettled) star's radius (ly), and a settled system's with no population scaling (twice that). */
+export const STAR_RADIUS_LY = 0.5 * SIZE_LY_PER_PX, SETTLED_RADIUS_LY = 2 * STAR_RADIUS_LY;
+/** The smallest radius drawn (px: a one-pixel dot), where it knees over to the largest (px), and that largest, close in. */
+export const SIZE_MIN_PX = 0.5, SIZE_KNEE_PX = 4, SIZE_MAX_PX = 9;
+/** The dimmest a sub-pixel star's one-pixel dot gets (its share of the star's light). */
+export const SIZE_DIM_MIN = 0.4;
+/** The population factor's ends (times the ordinary radius): a settled system of POP_LO people (an outpost) to one of POP_HI (a capital); none: 1. */
+export const POP_LO = 1e3, POP_HI = 1e10, POP_F_LO = 1.5, POP_F_HI = 4;
+/**
+ * The factor on a system's radius for its population, `strength` the POPULATION SCALING row's: an unsettled system (no people) is 1, the
+ * minimum; a settled one by a log of its population from POP_F_LO (an outpost) to POP_F_HI (ten billion), clamped to those. With strength
+ * 0 (off) every settled system is 2, as before; strength s moves the factor s times as far from that, never under 1 or over 2 * POP_F_HI.
+ */
+export function popFactor(pop, inhabited, strength = 1) {
+  if (!inhabited && !(pop > 0)) return 1;
+  const t = Math.max(0, Math.min(1, Math.log10(Math.max(pop || POP_LO, POP_LO) / POP_LO) / Math.log10(POP_HI / POP_LO)));
+  return Math.max(1, Math.min(2 * POP_F_HI, 2 + strength * (POP_F_LO + (POP_F_HI - POP_F_LO) * t - 2)));
+}
+/**
+ * A system's radius in ly: the standard view's an ordinary star's times its popFactor; the realistic view's by its class and
+ * luminosity (the star's own disc, starSize; `look`: its starLook, when the caller has it), times the same factor.
+ */
+export function systemRadius(star, realistic = false, look = null, strength = 1) {
+  const f = popFactor(star && star.pop, !!(star && star.inhabited), strength);
+  return (realistic ? (look || starLook(star)).rad * SIZE_LY_PER_PX : STAR_RADIUS_LY) * f;
+}
+/**
+ * A world radius (ly) on the screen at depth `z` (ly), `k` the SYSTEM SIZE factor: { r (the radius, px), dim (the share of its
+ * light) }: R * FOC * k / z, closed in softly past SIZE_KNEE_PX toward SIZE_MAX_PX (a near star never fills the screen, and two
+ * sizes stay two), and never under SIZE_MIN_PX: a smaller one is a one-pixel dot, dimmer the smaller it is (down to SIZE_DIM_MIN), so
+ * far stars stay specks. Resolution-independent: the map's own units.
+ */
+export function screenRadius(R, z, k = 1) {
+  let r = (R * FOC * k) / Math.max(z, 0.05);
+  if (r > SIZE_KNEE_PX) r = SIZE_KNEE_PX + (SIZE_MAX_PX - SIZE_KNEE_PX) * (1 - Math.exp(-(r - SIZE_KNEE_PX) / (SIZE_MAX_PX - SIZE_KNEE_PX)));
+  if (r >= SIZE_MIN_PX) return { r, dim: 1 };
+  return { r: SIZE_MIN_PX, dim: Math.max(SIZE_DIM_MIN, r / SIZE_MIN_PX) };
+}
+/** The radius (px) of the pick's ring round a star drawn `r` px: its old 3.5, or two and a half past a bigger star's edge. */
+export const selRingRadius = (r) => Math.max(3.5, r + 2.5);
+/** How far past a one-pixel star's edge the settled marks and the jump's ticks start, grown with the star (px): none for a dot. */
+export const markGrow = (r) => Math.max(0, r - 1);
+const stopsOf = (STOPS, dflt) => {
+  const of = (v) => (typeof v !== 'number' || !Number.isFinite(v) ? dflt : STOPS.reduce((b, s) => (Math.abs(s - v) < Math.abs(b - v) ? s : b), STOPS[0]));
+  return { of, step: (v, dir) => STOPS[Math.max(0, Math.min(STOPS.length - 1, STOPS.indexOf(of(v)) + dir))], at: (k) => STOPS[Math.max(0, Math.min(STOPS.length - 1, Math.round(k * (STOPS.length - 1))))], frac: (v) => STOPS.indexOf(of(v)) / (STOPS.length - 1) };
+};
+/** The SYSTEM SIZE row (the DISPLAY page's; kept as profile.galSysSize): the factor on every system's radius, the stops of its slider. */
+export const SIZES = [0.5, 0.75, 1, 1.5, 2, 3, 4];
+export const SIZE_DEFAULT = 1;
+export const SIZE_ROW = { id: 'galSysSize', label: 'System size', kind: 'slider', group: 'VIEW' };
+const SZ = stopsOf(SIZES, SIZE_DEFAULT);
+export const sizeOf = SZ.of, stepSize = SZ.step, sizeAt = SZ.at, sizeFrac = SZ.frac;
+export const sizeText = (v) => `x${sizeOf(v)}`;
+/** The POPULATION SCALING row (profile.galPopScale): 0 is off (every settled system the same size), else how strongly population moves a system's size. */
+export const POP_SCALES = [0, 0.5, 1, 1.5, 2];
+export const POP_SCALE_DEFAULT = 1;
+export const POP_ROW = { id: 'galPopScale', label: 'Population scaling', kind: 'slider', group: 'VIEW' };
+const PS = stopsOf(POP_SCALES, POP_SCALE_DEFAULT);
+export const popScaleOf = PS.of, stepPopScale = PS.step, popScaleAt = PS.at, popScaleFrac = PS.frac;
+export const popScaleText = (v) => (popScaleOf(v) === 0 ? 'off' : `x${popScaleOf(v)}`);
 /** The legend's types for the realistic view: [letter or class, its name], hottest first, then the dead stars. */
 export const STAR_LEGEND = [['O', 'BLUE'], ['B', 'BLUE-WHITE'], ['A', 'WHITE'], ['F', 'YELLOW-WHITE'], ['G', 'YELLOW'], ['K', 'ORANGE'], ['M', 'RED'], ['D', 'WHITE DWARF'], ['N', 'NEUTRON STAR'], ['BH', 'BLACK HOLE']];
 

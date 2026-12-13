@@ -175,7 +175,7 @@ import { footRows, newKit } from '../walk/fight.js';
 import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
-import { starLook, lookPixels, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
+import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], BLUE = [140, 190, 255], RED = [255, 110, 90];
 export const panel = (ctx, x, y, w, h, a = 0.82) => { rect(ctx, [4, 8, 10], x, y, w, h, a); rect(ctx, DIM, x, y, w, 1, 0.6); rect(ctx, DIM, x, y + h - 1, w, 1, 0.6); rect(ctx, DIM, x, y, 1, h, 0.6); rect(ctx, DIM, x + w - 1, y, 1, h, 0.6); };
@@ -594,6 +594,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const sel = gal.stars[ui.sel];
   const realV = !!gal.realistic; // (the realistic view: no faction rings, each star a glint in its own light's color)
   const stemR = gal.stemR == null ? STEM_RADIUS_DEFAULT : gal.stemR;
+  // a system's size on the screen (px), for the marks round it: the star's own as drawMwStars left it, else worked out the same way for a place that isn't among the drawn stars
+  const sizeK = gal.sysSize == null ? SIZE_DEFAULT : gal.sysSize, popK = gal.popScale == null ? POP_SCALE_DEFAULT : gal.popScale, byId = new Map(gal.stars.map((s) => [s.id, s]));
+  const radiusAt = (id, q, inhabited = false) => { const s = byId.get(id); if (s && s.rpx) return s.rpx; return q ? screenRadius(systemRadius({ inhabited, cls: s ? s.cls : undefined, raw: s ? s.raw : undefined, pop: s ? s.pop : 0 }, realV, null, popK), q.z, sizeK).r : 0.5; };
   // the faction bubbles, behind everything else (settled systems, you among them)
   if (gal.bubbles !== false) {
     const items = bubbleItems(gal, M);
@@ -639,7 +642,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
       else if (st.fueled) seg(prev, st.pos, [240, 190, 90], 0.9);
       else dash(prev, st.pos, [230, 120, 80], 0.85);
       const q = proj(st.pos);
-      if (q) { const c = st.done ? [150, 150, 150] : st.fueled ? [240, 190, 90] : [230, 120, 80]; rect(G, c, Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, st.done ? 0.6 : 0.9); if (st.scoop && !st.done) px(G, [120, 220, 255], q.x, q.y + 3); }
+      if (q) { const c = st.done ? [150, 150, 150] : st.fueled ? [240, 190, 90] : [230, 120, 80], rp = radiusAt(st.id, q); if (rp > 2) { for (let i = 0; i < 16; i++) { const an = (i / 16) * Math.PI * 2; px(G, c, q.x + Math.cos(an) * (rp + 1.5), q.y + Math.sin(an) * (rp + 1.5), st.done ? 0.6 : 0.9); } } else rect(G, c, Math.round(q.x) - 1, Math.round(q.y) - 1, 3, 3, st.done ? 0.6 : 0.9); if (st.scoop && !st.done) px(G, [120, 220, 255], q.x, q.y + 3); }
       prev = st.pos;
     });
   }
@@ -654,9 +657,9 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     const foot = proj([here[0], here[1], z0]);
     if (foot) { drawFooting(G, { x: foot.x, y: foot.y, ex: [2.5, 0], ey: [0, 1.4] }, [1], c, 0.9); px(G, c, foot.x, foot.y, 0.9); } // (yours, fine like the rest: a ring of dots with a transparent fill)
   }
-  if (hq) { rect(G, HC, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(G, HC, hq.x + dx, hq.y + dy); }
+  if (hq) { const ho = Math.max(3, Math.ceil(radiusAt(gal.here.id, hq, true) + 2)); rect(G, HC, hq.x - 1, hq.y - 1, 3, 3); for (const [dx, dy] of [[-ho, 0], [ho, 0], [0, -ho], [0, ho]]) px(G, HC, hq.x + dx, hq.y + dy); } // (the cross grows with the star)
   const J = jumpTo && gal.stars.find((s) => s.id === jumpTo.id);
-  if (J && J.at) { seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-3, 0], [3, 0], [0, -3], [0, 3]]) px(G, AMBER, J.at[0] + dx, J.at[1] + dy); }
+  if (J && J.at) { const jo = Math.max(3, Math.ceil((J.rpx || 0.5) + 2)); seg(here, J.pos, [140, 120, 70], 0.7); for (const [dx, dy] of [[-jo, 0], [jo, 0], [0, -jo], [0, jo]]) px(G, AMBER, J.at[0] + dx, J.at[1] + dy); }
   flush(); // (the route, where you are and the jump, before the sight's own place and the names)
   // the sight's own place: on the grid right under what the camera turns round (so, once the camera's on the picked
   // star, on that star's stem foot); it snaps to the star whose stem foot is within MAP_PICK_R of it on the screen, the
@@ -700,10 +703,12 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const NAME_GAP = 3;
   const markExt = (s) => {
     let e = 1;
-    if (realV) { const q = proj(s.pos), g = starLook(s, q ? q.z : 0); e = Math.max(g.rad, Math.floor(g.rad) + g.n) + 1; }
-    else if (s.inhabited) e = { dots: 4, slow: 4, ring: 4, halo: 5, station: 7 }[gal.marker || 'foot'] || 2;
+    const rp = s.rpx || 0.5; // (its drawn radius: the glint's disc, the dot's, grown with the star)
+    if (realV) { const q = proj(s.pos), g = starLook(s, q ? q.z : 0); e = Math.max(rp, Math.floor(rp) + g.n) + 1; }
+    else if (s.inhabited) e = ({ dots: 4, slow: 4, ring: 4, halo: 5, station: 7 }[gal.marker || 'foot'] || 2) + Math.max(0, rp - 1);
+    else e = Math.max(1, rp + 0.5);
     if (s === sel) {
-      e = Math.max(e, 4); // (the pick's ring, 3.5 out)
+      e = Math.max(e, selRingRadius(rp) + 0.5); // (the pick's ring, 3.5 out, or past a bigger star's edge)
       if (selSighted) {
         const fq = proj([s.pos[0], s.pos[1], z0]), sS = fq ? (8 * fq.z) / FOC : 0; // (the sight's brackets: 8 units half-width on the grid, round its foot)
         for (const [a, c] of [[1, 1], [1, -1], [-1, 1], [-1, -1]]) { const q = proj([s.pos[0] + a * sS, s.pos[1] + c * sS, z0]); if (q) e = Math.max(e, q.x - s.at[0] + 1); }
@@ -774,13 +779,13 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   }
   const onSel = !!sel && over === sel && sK > 0.5;
   // (the pick up (or down) at its own height: a small ring round its dot, not brackets, which are the sight's on the grid)
-  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * 3.5, sel.at[1] + Math.sin(a) * 3.5, 0.85); }
+  if (sel && sel.at && !(onSel && sel.foot && Math.hypot(sel.foot[0] - sel.at[0], sel.foot[1] - sel.at[1]) < 4)) { const sr = selRingRadius(sel.rpx || 0.5), n = Math.max(12, Math.round(sr * 3.4)); for (let i = 0; i < n; i++) { const a = (i / n) * Math.PI * 2; px(T, WHITE, sel.at[0] + Math.cos(a) * sr, sel.at[1] + Math.sin(a) * sr, 0.85); } }
   // holding to plot (or clear) the route: a ring filling as it's held, round the sight just past its brackets when
   // it's on the pick (its word under it, as the system map's cursor has them), else round the picked star
   if (gal.hold && sel && sel.at && gal.hold.id === sel.id) {
     const c = gal.hold.action === 'clear' ? RED : AMBER, n = 28, lit = Math.floor(gal.hold.k * n), sc = onSel ? sq : null;
     const ext = sc ? Math.max(...[[1, 1], [1, -1], [-1, 1], [-1, -1]].map(([a, b]) => { const q = proj([sP[0] + a * sS, sP[1] + b * sS, sP[2]]); return q ? Math.hypot(q.x - sc.x, q.y - sc.y) : 0; })) : 0;
-    const hx = sc ? sc.x : sel.at[0], hy = sc ? sc.y : sel.at[1], Rr = sc ? Math.max(7, Math.round(ext) + 3) : 7;
+    const hx = sc ? sc.x : sel.at[0], hy = sc ? sc.y : sel.at[1], Rr = sc ? Math.max(7, Math.round(ext) + 3) : Math.max(7, Math.round(selRingRadius(sel.rpx || 0.5)) + 4);
     for (let i = 0; i < n; i++) { const a = -Math.PI / 2 + (i / n) * Math.PI * 2; px(T, c, hx + Math.cos(a) * Rr, hy + Math.sin(a) * Rr, i < lit ? 1 : 0.22); }
     const l = gal.hold.action === 'clear' ? 'CLEARING' : 'PLOTTING';
     text(T, l, Math.round(hx - textWidth(l) / 2), Math.round(hy + Rr + 3), c);
