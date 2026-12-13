@@ -15,6 +15,10 @@ export const CASES = [
   { id: 'map-sol', kind: 'map', short: 'map Sol bubbles', name: 'Galaxy map: dense Sol zoomed out, faction bubbles on, the camera turning' },
   { id: 'map-thal', kind: 'map', short: 'map Thal 9258', name: 'Galaxy map: the Thal 9258 view among the Lantern Worlds, the camera turning' },
   { id: 'map-route', kind: 'map', short: 'map route+lanes', name: 'Galaxy map: a plotted route with jump lanes, the camera turning' },
+  // (the same three views with the territory drawn as HAZE, the map's default now (src/flight/territory.js): the rows above are the BUBBLES, so one run compares them)
+  { id: 'map-sol-haze', kind: 'map', short: 'map Sol haze', name: 'Galaxy map, territory HAZE: dense Sol zoomed out, the camera turning (the same view as map-sol)' },
+  { id: 'map-thal-haze', kind: 'map', short: 'map Thal haze', name: 'Galaxy map, territory HAZE: the Thal 9258 view among the Lantern Worlds, the camera turning (the same view as map-thal)' },
+  { id: 'map-route-haze', kind: 'map', short: 'map route haze', name: 'Galaxy map, territory HAZE: a plotted route with jump lanes, the camera turning (the same view as map-route)' },
   { id: 'menu-17', kind: 'menu', scene: 17, short: 'menu 17 SgrA*', name: 'Menu scene 17: Sagittarius A* as observed' },
   { id: 'menu-18', kind: 'menu', scene: 18, short: 'menu 18 feeding', name: 'Menu scene 18: the feeding black hole' },
   { id: 'menu-02', kind: 'menu', scene: 2, short: 'menu 02 Earth', name: 'Menu scene 2: Tsiolkovsky Station and Earth' },

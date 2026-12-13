@@ -559,6 +559,21 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] Galaxy map: Faction bubbles (VIEW group row, on to start): a transparent bubble round each settled system in its
       main faction's color, radius by population on a log scale, each faction's bubbles one union (no seams), a rim on
       its outer edge only. *(done, untested)* Tests: `tests/galmap-names-bubbles.test.mjs`.
+- [x] Galaxy map: **Territory: HAZE or BUBBLES** (a VIEW row on the DISPLAY page, a picker like the settled mark's, kept with
+      the record as `galTerritory`; `?territory=bubbles|haze` overrides it for testing; **HAZE is the default**, BUBBLES is
+      exactly what was). The haze is the bubbles' territory without the surface: the same spheres, faction colors, filters,
+      visibility and zoom, the same filled pockets, drawn as a volume glow (the line integral through each sphere, a soft ball
+      of density), no shell, wall or rim. One faction's overlapping spheres are a smooth max (a p-norm, P = 4: two on top of each
+      other are 1.19 of one, not 2), two factions blend softly by how much glow each puts on the ray, a foreign sphere in a pocket
+      keeps its own color, the pockets get a few extra balls of their faction (`hazeBlobs`, from the fill's atlas). Cheap: the
+      processor rasterizes a 80..128-texel-wide buffer (1 to 3 ms at 320 x 180 on the dense views, 2 to 6 ms at 1280 x 720; the
+      bubbles take 30 to 160 ms there) and scales it up; the card does one instanced splat draw into two float targets, a resolve and a
+      bilinear blit (`src/render/haze.js`, `src/render/gpu/haze-gl.js`, `src/flight/territory.js`). The two match within 8 levels
+      on 100% of the pixels. The benchmark has `map-sol-haze`, `map-thal-haze` and `map-route-haze` beside the bubbles' rows
+      (`hz` in the report). Screenshots: `docs/territory-haze/` (`node tools/galmap-haze.mjs --shots`). *(done, untested on a real
+      card)* Tests: `tests/galmap-haze.test.mjs`. **Open:** the card's real timing (only SwiftShader here); a slow drift or noise in
+      the haze (optional: sampled by place in space with the bubbles' cloud volume, on both paths) is not done; the player picks
+      the default and whether the bubbles stay.
 - [x] Galaxy map: MAP MODE page (Tab pages, `O`; RB/LB on the pad): Default, Allegiance (None, Independent, the four
       factions), Economy (None and the ten), Government (the full list), Security (the seven tiers), Star class
       (O to M, giants, supergiants, L, T, white dwarfs, neutron stars, black holes) and Visited (from the record):

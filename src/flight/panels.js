@@ -8,6 +8,7 @@
 import { renderBubbles, nextStep, BUBBLE_MAX, bubbleSmooth } from '../render/bubbles3d.js';
 import { FillCache, bubbleClose } from '../render/bubblefill.js';
 import { renderBubblesGpu } from '../render/gpu/bubbles-gl.js';
+import { territoryOf, drawHaze } from './territory.js';
 import { mapGlGeneration } from '../render/gpu/mapgl.js';
 import { beginGeoFrame } from '../render/gpu/mapgeo-gl.js';
 import { live as gfxLive } from '../render/graphics.js';
@@ -579,7 +580,8 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   // the faction bubbles, behind everything else (settled systems, you among them)
   if (gal.bubbles !== false) {
     const items = bubbleItems(gal, M);
-    frameNow = gx; try { drawBubbles(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) }); } finally { frameNow = null; }
+    const drawTerritory = territoryOf(gal.territory) === 'haze' ? (...a) => drawHaze(...a, {}, { frame: frameNow, renderer: liveRenderer(), pathOf: bubblePath, stats: bubbleStats }) : drawBubbles; // (the setting: haze, or the bubbles as they were)
+    frameNow = gx; try { drawTerritory(ctx, bubbleSpheres(items), { C, f, r, u, cx, cy, foc: FOC }, Math.round(W), Math.round(H), gal.t != null ? gal.t : (typeof performance !== 'undefined' ? performance.now() / 1000 : 0), { x0: 0, y0: 18, x1: Math.floor(MW), y1: Math.floor(H - 18) }); } finally { frameNow = null; }
   }
   // a stem from a star's place down (or up) to the grid: thin and faint, close to the grid's color, fading out before the star
   const stemLine = (a, b, c, al) => { const p = proj(a), q = proj(b); if (p && q) strokeStem(G, p, q, c, al); };

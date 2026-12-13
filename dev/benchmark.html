@@ -286,10 +286,10 @@ function pathCells(p, gpu) {
   if (!p) return '<td>-</td><td>-</td><td>-</td><td>-</td>';
   return `<td>${p.frames}</td><td>${fmt(p.median)}</td><td>${fmt(p.p95)}</td><td>${fmt(p.max)}</td>`;
 }
-const BKN = { gas: 'gas', gpuWorlds: 'gw', gpuHole: 'gh', bubbles: 'bub', geometry: 'geo', gpuTimer: 'tq', composites: 'cmp', readPixels: 'rp', uploads: 'up', draws: 'dc', upKB: 'kb', links: 'lk', syncs: 'sy', glMs: 'gl' };
+const BKN = { gas: 'gas', gpuWorlds: 'gw', gpuHole: 'gh', bubbles: 'bub', haze: 'hz', geometry: 'geo', gpuTimer: 'tq', composites: 'cmp', readPixels: 'rp', uploads: 'up', draws: 'dc', upKB: 'kb', links: 'lk', syncs: 'sy', glMs: 'gl' };
 const bkShort = (b) => Object.entries(b || {}).map(([k, v]) => `${BKN[k] || k} ${bkNum(k, v)}`).join(' ');
 function drawTable() {
-  const head = '<tr><th class="l">case</th><th>x</th><th>cpu n</th><th>med</th><th>p95</th><th>max</th><th>gpu n</th><th>med</th><th>p95</th><th>max</th><th>speedup</th><th>timing</th><th class="l" title="c: processor, g: card. gas: the traced gas of a black hole (processor); gw, gh: the card passes for worlds and holes; bub: map bubbles; geo: map card passes; tq: GPU timer query, a query round each command (the card\'s own time); cmp: drawImage of the card canvas into the map, rp: readPixels, up: uploads, kb: KB uploaded, lk: program links, sy: calls that wait for the card (finish, getError, getParameter, get*Parameter), gl: ms the processor spends inside the upload, link, sync and readPixels calls, dc: draw calls, per map frame">breakdown / notes</th></tr>';
+  const head = '<tr><th class="l">case</th><th>x</th><th>cpu n</th><th>med</th><th>p95</th><th>max</th><th>gpu n</th><th>med</th><th>p95</th><th>max</th><th>speedup</th><th>timing</th><th class="l" title="c: processor, g: card. gas: the traced gas of a black hole (processor); gw, gh: the card passes for worlds and holes; bub: map bubbles; hz: map haze; geo: map card passes; tq: GPU timer query, a query round each command (the card\'s own time); cmp: drawImage of the card canvas into the map, rp: readPixels, up: uploads, kb: KB uploaded, lk: program links, sy: calls that wait for the card (finish, getError, getParameter, get*Parameter), gl: ms the processor spends inside the upload, link, sync and readPixels calls, dc: draw calls, per map frame">breakdown / notes</th></tr>';
   const byKey = new Map(results.map((r) => [r.key, r]));
   const body = rowsPlanned.map((row) => {
     const r = byKey.get(row.key), c = caseById(row.id), cls = current === row.key ? ' class="cur"' : '';

@@ -32,6 +32,7 @@ import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d,
 import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../space/mapfilter.js';
+import { TERRITORY_ROW, territoryLabel, nextTerritory } from '../flight/territory.js';
 import { cleanMapMode, showOn, setShowKey, mapModeRows, mapModeRowState, chooseModeRow, modeColor, modeHides, modeFiltering, modeAppliesToRoute, modeSummary, modeLabel, isValueRow, backfillVisited, VIEW_RADIUS_ROWS } from '../flight/mapmode.js';
 import { inhabited, stationIn, baseIn, mw1Start, MW1_REGIONS } from '../space/ports.js';
 import { MAP_FAR_MW, BUDGET, DEFAULT_YAW, DEFAULT_PITCH, mapView as galView, microTier, starAlpha, stemRadiusOf, stepStemRadius, stemRadiusAt, stemRadiusFrac, stemRadiusText, markRadiusOf, stepMarkRadius, markRadiusFrac, markRadiusText, markerOf, nextMarker, MARKERS, starField, labelAlpha, macroAlpha, clampFocus, focusFor, flyPlan, flyAt, farFrom, landmarks, smoothstep, exemptIds, GAL_VIEWS, GLINT, galViewOf, namesOf, bubblesOf, pickAt } from '../flight/galview.js';
@@ -1795,7 +1796,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     cls: Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, v.label || ''])),
     faction: { meridian: factionName('meridian'), lantern: factionName('lantern'), hale: factionName('hale'), cobalt: factionName('cobalt') },
   });
-  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW, ...SHOW_ROWS];
+  const DISPLAY_ROWS = [VIEW_ROW, BUBBLES_ROW, TERRITORY_ROW, STEM_ROW, MARK_ROW, MARK_R_ROW, ...SHOW_ROWS];
   const FP_PAGES = [['mode', 'MODE'], ['display', 'DISPLAY'], ['filters', 'FILTERS']];
   const fpPage = () => (FP_PAGES.some((p) => p[0] === panel.fpPage) ? panel.fpPage : 'mode');
   /** The map's mode (which category colors the stars, what it hides, whether it goes to the route): kept with the record. */
@@ -1837,7 +1838,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // (the stars' swatches as the view draws them: the realistic view's own light's colors)
     const colors = Object.fromEntries(Object.entries(data.space.starClasses).map(([k, v]) => [k, galMapView() === 'realistic' && GLINT[k] ? GLINT[k].c : hex(v.color || '#ffffff')]));
     const L = labelOf;
-    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_R_ROW ? { text: markRadiusText(profile.galMarkR), at: markRadiusFrac(profile.galMarkR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
+    const stateOf = (r) => (page === 'mode' ? mapModeRowState(MM, r) : r === VIEW_ROW ? { on: galMapView() === 'realistic' } : r === BUBBLES_ROW ? { on: bubblesOn() } : r === TERRITORY_ROW ? { text: territoryLabel(profile.galTerritory) } : r === STEM_ROW ? { text: stemRadiusText(profile.galStemR), at: stemRadiusFrac(profile.galStemR) } : r === MARK_R_ROW ? { text: markRadiusText(profile.galMarkR), at: markRadiusFrac(profile.galMarkR) } : r === MARK_ROW ? { text: MARKERS.find((m) => m.id === marker()).label } : r.show || r === NAMES_ROW ? { on: showOf(r.show || 'galNames') } : rowState(F, r));
     return { pages: FP_PAGES.map(([id, name]) => [id, name]), page, rows, states: rows.map(stateOf), sel: panel.fpSel, colors,
       hints: pad.connected ? [`${L('map.choose')} SWITCH  ${L('map.back')} CLOSE`, `${L('map.route')}/${L('map.filters')} PAGES`] : ['ENTER SWITCH  TAB PAGE', 'O MODE  I DISPLAY'] };
   }
@@ -4219,7 +4220,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (panel.kind === 'galaxy') {
       panel.gal = galaxyData();
       panel.gal.realistic = galMapView() === 'realistic';
-      panel.gal.names = namesOn(); panel.gal.bubbles = bubblesOn();
+      panel.gal.names = namesOn(); panel.gal.bubbles = bubblesOn(); panel.gal.territory = profile.galTerritory;
       if (panel.gal.bubbles) for (const s of panel.gal.stars) if (s.inhabited && s.pop == null) s.pop = popOf(s);
       panel.gal.stemR = stemRadius(); panel.gal.markR = markRadius(); panel.gal.marker = marker();
       panel.gal.t = session.t;
@@ -4315,6 +4316,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (fpPage() === 'mode') { chooseModeRow(MM, row, dir); return mapModeChanged(); }
     if (row === VIEW_ROW) return void setGalMapView(dir === 0 ? undefined : dir > 0 ? 'realistic' : 'standard');
     if (row === NAMES_ROW || row === BUBBLES_ROW) return void viewCheck(row, dir === 0 ? undefined : dir > 0);
+    if (row === TERRITORY_ROW) { profile.galTerritory = nextTerritory(profile.galTerritory, dir || 1); return void filterChanged(); } // (how territory is drawn: haze or bubbles; a picker, kept with the record)
     if (row.show) return void setShow(row.show, dir === 0 ? undefined : dir > 0);
     if (radiusRow(row) && to != null) return void viewRowStep(row, 0, to);
     if (radiusRow(row) || row === MARK_ROW) return void viewRowStep(row, dir || 1);
