@@ -27,6 +27,8 @@ try {
   p.on('pageerror', (e) => console.log(`page error: ${e.message}`));
   await p.goto(`http://127.0.0.1:${srv.address().port}/dev/gpu-parity.html`);
   await p.waitForFunction(() => window.parityOceanReady, null, { timeout: 120000 });
+  // (before: the air as it was, none of the forward lobes: the model's amplitudes set to 0, which leaves every picture as it was)
+  if (tag === 'before') await p.evaluate(async () => { const { AIR } = await import('/src/render/scatter.js'); Object.assign(AIR, { AUREOLE: 0, BACK: 0, SILVER: 0, HAZE: 0 }); });
   for (const [name, doc] of Object.entries(SCENES)) {
     for (const mode of tag === 'before' ? ['cpu'] : ['cpu', 'full']) for (const k of [1, 3]) {
       const id = await p.evaluate(([n, m, k]) => window.parityOcean.oceanPicture(n, 1, m, k), [name, mode, k]);

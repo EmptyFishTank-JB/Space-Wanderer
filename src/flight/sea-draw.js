@@ -40,7 +40,7 @@ import { stormWeight, coastFrame, hasCoast, damianDepthM, BLACKWATER } from './c
 import { TEX_W, TEX_H } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { hash } from '../render/gfx.js';
-import { dustOf, aureoleK, silverAt } from './air-scatter.js';
+import { dustOf, aureoleK, silverAt } from '../render/scatter.js';
 
 const TAU = Math.PI * 2;
 /** How high the clouds of a world with seas stand (m): one sheet, its bases and tops together. */
@@ -347,10 +347,10 @@ export const STORM_SHAPE = STORM;
 /**
  * The sky's light along a direction from a world's surface (the same sky drawn above the horizon there, render.js
  * drawSky): its color c, how strong k, el the direction's height (the sine of its elevation), s its cosine to the
- * sun. Into out. dust: the world's air's (air-scatter.js dustOf), 0 for none.
+ * sun. Into out. dust: the world's air's (scatter.js dustOf), 0 for none.
  */
 export function skyLight(c, k, el, s, out, dust = 0) {
-  // (dust: the world's, air-scatter.js: the glow round the star the air's aerosols scatter forward, a lobe of its own over the cosine's twelfth power)
+  // (dust: the world's, scatter.js: the glow round the star the air's aerosols scatter forward, a lobe of its own over the cosine's twelfth power)
   const h = 1 - (el > 0 ? el : 0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0 ? k * s4 * s4 * s4 * 0.8 : 0) + (dust > 0 ? k * aureoleK(dust, s) : 0);
   out[0] = 3 + c[0] * kk; out[1] = 4 + c[1] * kk; out[2] = 9 + c[2] * kk;
   return out;
@@ -538,7 +538,7 @@ export function seaFar(X, tx, ty, tz, fu, fv, vx, vy, vz, Lx, Ly, Lz, footM, out
   seaLight(SF[0], SF[1], SF[2], bed, tx, ty, tz, tx, ty, tz, vx, vy, vz, Lx, Ly, Lz, coxMunk(U), X.skyC, X.skyA, lit, whitecapCover(U), out, X.dust);
   const a = cloudA >= 0 ? cloudA : cloudSheet(X, tx, ty, tz, fu, fv, vx, vy, vz, footM) * sheetK;
   if (a > 0) {
-    // (a cloud lit from behind has a silver lining: air-scatter.js silverAt, looking toward the sun)
+    // (a cloud lit from behind has a silver lining: scatter.js silverAt, looking toward the sun)
     const sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0 ? 0 : sun >= 1 ? 1 : sun) + silverAt(vx * Lx + vy * Ly + vz * Lz, lam), CC = X.CC;
     out[0] += (CC[0] * sh - out[0]) * a; out[1] += (CC[1] * sh - out[1]) * a; out[2] += (CC[2] * sh - out[2]) * a;
     SUN_SHARE *= 1 - a;

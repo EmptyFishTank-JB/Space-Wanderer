@@ -17,6 +17,7 @@ import { canDraw, planRun, worthSending, COST } from '../src/flight/gpu-worlds.j
 import { planGiant, COST_GIANT } from '../src/flight/gpu-giant.js';
 import { MAX_B, MAX_G, PROF_W, RING_VEC4, RING_FLOATS, HEAD, RING_K, canDrawRing, planRing, packProfile, packRing } from '../src/flight/gpu-rings.js';
 import { RING_FS, RING_VS } from '../src/flight/gpu-rings-glsl.js';
+import { bandDust, dustOfK, ringLight } from '../src/render/scatter.js'; // (forward scatter: the tint texel's fourth number is the band's dust fraction, the shader's light on the sheet is ringLight's)
 import { setGpuRingsForTest, SAMPLERS } from '../src/flight/gpu-rings-draw.js';
 import { setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
@@ -57,7 +58,7 @@ test('the profile texture: a band a texel, its tint MAX_B on, a gap after those 
     assert.ok(G.bands.length <= MAX_B && (G.gaps || []).length <= MAX_G, `${id} fits the table`);
     G.bands.forEach((b, i) => {
       assert.deepEqual([...P.slice(i * 4, i * 4 + 4)], [b.inner, b.outer, b.k, 0].map(Math.fround), `${id} band ${i}`);
-      assert.deepEqual([...P.slice((MAX_B + i) * 4, (MAX_B + i) * 4 + 4)], [...b.tint, 0], `${id} tint ${i}`);
+      assert.deepEqual([...P.slice((MAX_B + i) * 4, (MAX_B + i) * 4 + 4)], [...b.tint, Math.fround(bandDust(b))], `${id} tint ${i}`);
     });
     (G.gaps || []).forEach((g, j) => {
       const q = (2 * MAX_B + j) * 4, cut = ringBandAt(G, (g.inner + g.outer) / 2);
@@ -100,9 +101,12 @@ function twinPixel(U, P, x, y, col, alpha, dep) {
   const ra = profileTwin(P, G, rr, pp) * 0.9 * clamp01((trKm - 6) / 90) * ringletK(G, rr, pp);
   const along = p[0] * lt[0] + p[1] * lt[1] + p[2] * lt[2];
   const shadow = along < 0 && Math.hypot(p[0] - lt[0] * along, p[1] - lt[1] * along, p[2] - lt[2] * along) < 1;
-  let rc = tint.slice(0, 3);
-  if (bands) for (let i = 0; i < ed[2]; i++) if (rr >= P[i * 4] && rr < P[i * 4 + 1]) { rc = [...P.slice((MAX_B + i) * 4, (MAX_B + i) * 4 + 3)]; break; }
-  const lit = shadow ? 0.12 : lt[3], out = col.map((c, i) => Math.min(255, Math.max(0, Math.floor(c + (rc[i] * lit - c) * ra))));
+  let rc = tint.slice(0, 3), df = 0; // (forward scatter: df, the band's dust fraction from its texel)
+  if (bands) for (let i = 0; i < ed[2]; i++) if (rr >= P[i * 4] && rr < P[i * 4 + 1]) { rc = [...P.slice((MAX_B + i) * 4, (MAX_B + i) * 4 + 3)]; df = P[(MAX_B + i) * 4 + 3]; break; }
+  // (forward scatter: the light on the sheet from the block's numbers, the signed sun height kd[2] and the eye's height ax[3]: scatter.js ringLight, and the glow added over the blend)
+  let lit = shadow ? 0.12 : lt[3], gl = 0;
+  if (!shadow && ra > 0) { const kE = ra / 0.9, o = ringLight(kE, bands ? df : dustOfK(kE), lt[3], Math.abs(kd[2]), ax[3] * kd[2] >= 0, (lt[0] + lt[1] * dx + lt[2] * dy) / Math.hypot(1, dx, dy)); lit = o.shade; gl = o.glow; }
+  const out = col.map((c, i) => Math.min(255, Math.max(0, Math.floor(c + (rc[i] * lit - c) * ra + rc[i] * gl))));
   return [...out, 255, ra > 0.5 ? Math.max(dep, iz) : dep];
 }
 test('the shader, step by step in JS (the block and the table only): the processor\'s ring pixels and depths, over a raster with nearer things in it', () => {

@@ -161,7 +161,7 @@ const ZERO = [0, 0, 0];
  *   a disc: [2] the eye from its middle / R, c2 / R²   [3] [4] [5] its turned axes T0, T1, T2   [6] the light
  *     [7] R (km), the clouds' turn (0..384), its radius on screen (prad, 1e9 close up), the time's fraction
  *     a world's: [8] its clouds' color, its air   [9] its rim's color, its air's depth / R   [10] its limb's color
- *       [11] its glow's color; [10].w its air's dust (air-scatter.js: its forward scattering)
+ *       [11] its glow's color; [10].w its air's dust (scatter.js: its forward scattering)
  *     a star's: [8] its middle's color, the time's whole steps   [9] its limb's color
  *   a corona: [2] x, y, its reach, strength   [3] color, how near counts as solid (solidK)
  *   a speck: [2] x, y, its depth (iz), strength   [3] color

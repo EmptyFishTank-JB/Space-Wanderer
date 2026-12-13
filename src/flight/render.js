@@ -11,7 +11,9 @@
 // buffer in meters, so a moon passes behind its planet and the station
 // behind its host.
 import { W as W0, H as H0, mix, mul, hex, hash, noise3, clamp01, glow, rect, line, strHash } from '../render/gfx.js';
-import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringTintAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
+import { FOCAL as FOCAL0, bodyTexture, ringGeom, ringletK, ringProfile, ringBandAt, ATMO, typePalette, TEX_W, TEX_H, makeCanvas, rimOf, skyOf, CLOUD_C } from '../render/celestial.js';
+import { ringLight, bandDust, dustOfK, fwdBoost, hgRel, G as GSCAT, HAZE, dustOf, aureoleK, airBack, airTint, silverAt, hazeK } from '../render/scatter.js';
+import { ringShadowOn } from '../render/ringlight.js';
 import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
@@ -33,7 +35,6 @@ import { grainFor, GRAIN } from './grain.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
 import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
-import { dustOf, aureoleK, backGlow, backTint, silverAt, hazeK } from './air-scatter.js';
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
@@ -376,7 +377,7 @@ export class SpaceRenderer {
     }
     this.shadows(o);
     this.plumes(o);
-    if (o.rocks && o.rocks.length) this.rocks(o);
+    if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
     if (this.airFrame) {
@@ -415,7 +416,7 @@ export class SpaceRenderer {
     const R = this.R, col = R.color, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
     if (air && air.k > 0.02) {
-      const { up, L, c, k, fs } = air; // (fs: its dust, the glow it scatters forward round the star: air-scatter.js)
+      const { up, L, c, k, fs } = air; // (fs: its dust, the glow it scatters forward round the star: scatter.js)
       for (let y = 0; y < H; y++) {
         const dy = -(y + 0.5 - H / 2) / FOCAL;
         for (let x = 0; x < W; x++) {
@@ -1114,7 +1115,7 @@ export class SpaceRenderer {
     const sea = !star && !flow && !!b.seas && !!tex, L0 = sea ? lookOfAny(b.b) : null;
     const seaS = sea ? { LdT: [v3.dot(Ld, T0), v3.dot(Ld, T1), v3.dot(Ld, T2)], X: seaFarCtx(b, tex, cloudOff, CC, seaKOf(b), skyColor(b), atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0), mask: seaMaskOf(b) } : null;
     if (seaS) { seaS.clouds = !!(seaS.X.K.C || seaS.X.K.cu || seaS.X.K.storm); seaS.beta = atmo ? hazeBeta(atmo) : 0; }
-    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b), fs: atmo && solid(b) ? dustOf(b.b) : 0, rimB: rimC ? backTint(rimC) : null };
+    return { kind: 'disc', b, meshed, ringsOnly, star, ox, oy, oz, rad, dist, hgt, ring, atmo, aD, ocf, ocr, ocu, cz, x0, y0, x1, y1, prad, sx, sy, centered, Ld, T0, T1, T2, tex, cloudOff, CC, rimC, limbW, flow, storms, edgeC, dK, hot, limbC, tt, c2, oo, detail, seedD, ringA, ocA, fA, rA, uA, seaS, halo: !!atmo && !ringsOnly && !(air && air.b === b), fs: atmo && solid(b) ? dustOf(b.b) : 0, rimB: rimC ? airTint(rimC) : null };
   }
   /** A disc's pixels (sphereSetup's record): the ball, its rings and its air's glow, each behind anything nearer. */
   sphereFill(S, o) {
@@ -1131,7 +1132,7 @@ export class SpaceRenderer {
     if (hzAt) hzAt.fill(-1);
     const R = this.R, col = R.color, dep = R.depth, { cam } = o;
     const f = cam.f, r = cam.r, u = cam.u;
-    const t0 = performance.now(), zK = 1000, px4 = [0, 0, 0, 0];
+    const t0 = performance.now(), zK = 1000, px4 = [0, 0, 0, 0], RL = { shade: 0, glow: 0 };
     // a giant's face (giantflow.js): its field worked out on a grid over the disc first, then each pixel from it
     let face = null;
     if (flow && !ringsOnly) {
@@ -1196,6 +1197,9 @@ export class SpaceRenderer {
                   }
                 }
                 if (flashK) { cr += 225 * flashK; cg += 215 * flashK; cb += 255 * flashK; }
+                // the thin haze at its limb, the star behind it: the grains throw the light on toward the eye (scatter.js hgRel; the card's giant pass has the same)
+                const cT = (Ld[0] * d0 + Ld[1] * d1 + Ld[2] * d2) / Math.sqrt(a);
+                if (cT > 0) { const rm = flow.GF.look.rim, lk = (1 - Math.exp(-0.035 / (mu > 0.01 ? mu : 0.01))) * HAZE.GIANT_LIMB_K * Math.max(0, hgRel(GSCAT.GIANT_HAZE, cT) - 1); cr += rm[0] * lk; cg += rm[1] * lk; cb += rm[2] * lk; }
                 // what glows of its own (Mavis 1102's band near its south pole), on the night side as on the day
                 const gl = pxF[3];
                 if (gl > 0 && tex.glowC) { const G = tex.glowC, gk = gl * (0.6 + 0.6 * (1 - clamp01(pxF[4]))); cr += G[0] * gk; cg += G[1] * gk; cb += G[2] * gk; }
@@ -1229,7 +1233,7 @@ export class SpaceRenderer {
                     if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                     cr *= sh; cg *= sh; cb *= sh;
                     if (ca > 0) {
-                      // (a cloud lit from behind has a silver lining, looking toward the star: air-scatter.js)
+                      // (a cloud lit from behind has a silver lining, looking toward the star: scatter.js)
                       const sv = silverAt((d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) * il, lam) * ca;
                       cr += CC[0] * sv; cg += CC[1] * sv; cb += CC[2] * sv;
                     }
@@ -1265,7 +1269,7 @@ export class SpaceRenderer {
                 const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
                 cr *= sh; cg *= sh; cb *= sh;
                 if (ca > 0) {
-                  // (a cloud lit from behind has a silver lining, looking toward the star: air-scatter.js)
+                  // (a cloud lit from behind has a silver lining, looking toward the star: scatter.js)
                   const sv = silverAt((d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), lam) * ca;
                   cr += CC[0] * sv; cg += CC[1] * sv; cb += CC[2] * sv;
                 }
@@ -1291,14 +1295,29 @@ export class SpaceRenderer {
                 if (atmo) {
                   const rim = (1 - mu) ** 3 * atmo * clamp01(lam + 0.35);
                   cr += (rimC[0] - cr) * rim; cg += (rimC[1] - cg) * rim; cb += (rimC[2] - cb) * rim;
-                  // the air over the limb lit from behind, looking toward the star (air-scatter.js): the ring round the night side
-                  const wb = backGlow(fs, (d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), (1 - mu) ** 3, lam);
+                  // the air over the limb lit from behind, looking toward the star (scatter.js): the ring round the night side
+                  const wb = airBack(fs, (d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), (1 - mu) ** 3, lam);
                   if (wb > 0) { cr += rimB[0] * wb; cg += rimB[1] * wb; cb += rimB[2] * wb; }
                 }
+              }
+              // the rings' shadow on the ball, banded by their opacity along the sun's ray (ringlight.js; the card's ring pass has the same)
+              if (ring) {
+                const sh = ringShadowOn(ring, nx, ny, nz, Ld, ringA, t / (FOCAL * rad));
+                if (sh > 0) { cr *= 1 - sh; cg *= 1 - sh; cb *= 1 - sh; }
               }
               alpha = 1;
               dep[k] = iz;
             }
+          }
+        }
+        // the rings alone over a ball drawn already (the card's, or the processor's before this): their shadow on it, found from the depth the
+        // ball left (a pixel whose depth is the ball's own: where a ship or the sea's own pass is nearer, none); the card's ring pass does the same
+        if (ring && ringsOnly && dep[k] > 0 && hitT < 0) {
+          const tB = 1 / (dep[k] * zK), d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
+          const nx = (ox + d0 * tB) / rad, ny = (oy + d1 * tB) / rad, nz = (oz + d2 * tB) / rad, nl = Math.hypot(nx, ny, nz);
+          if (Math.abs(nl - 1) < 0.003) {
+            const sh = ringShadowOn(ring, nx / nl, ny / nl, nz / nl, Ld, ringA, tB / (FOCAL * rad));
+            if (sh > 0) { const p = col[k]; col[k] = pack([(p & 255) * (1 - sh), ((p >>> 8) & 255) * (1 - sh), ((p >>> 16) & 255) * (1 - sh)]); }
           }
         }
         // the rings, in the equator's plane, the world's shadow laid across them
@@ -1315,10 +1334,17 @@ export class SpaceRenderer {
               const ra = ringProfile(ring, rr, pp) * 0.9 * clamp01((tr - 6) / 90) * ringletK(ring, rr, pp);
               const along = px * Ld[0] + py * Ld[1] + pz * Ld[2];
               const shadow = along < 0 && Math.hypot(px - Ld[0] * along, py - Ld[1] * along, pz - Ld[2] * along) < rad;
-              const lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2]);
-              const rc = ring.bands ? ringTintAt(ring, rr) : ring.tint;
+              const aL = Ld[0] * ringA[0] + Ld[1] * ringA[1] + Ld[2] * ringA[2];
+              let lit = shadow ? 0.12 : 0.5 + 0.5 * Math.abs(aL), gl = 0;
+              const bd = ring.bands ? ringBandAt(ring, rr) : null, rc = bd ? bd.tint : ring.tint;
+              if (!shadow && ra > 0) {
+                // the light on the sheet (scatter.js ringLight): a lit face and an unlit one, forward scatter toward the sun (gpu-rings-glsl.js has the same steps)
+                const kE = ra / 0.9, cT = (Ld[0] * d0 + Ld[1] * d1 + Ld[2] * d2) / Math.sqrt(a);
+                ringLight(kE, ring.bands ? bandDust(bd) : dustOfK(kE), lit, Math.abs(aL), ocA * aL >= 0, cT, RL);
+                lit = RL.shade; gl = RL.glow;
+              }
               if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
-              cr += (rc[0] * lit - cr) * ra; cg += (rc[1] * lit - cg) * ra; cb += (rc[2] * lit - cb) * ra;
+              cr += (rc[0] * lit - cr) * ra + rc[0] * gl; cg += (rc[1] * lit - cg) * ra + rc[1] * gl; cb += (rc[2] * lit - cb) * ra + rc[2] * gl;
               alpha = 1;
               if (ra > 0.5) dep[k] = Math.max(dep[k], 1 / (tr * 1000));
             }
@@ -1333,9 +1359,11 @@ export class SpaceRenderer {
               const d0 = f[0] + r[0] * dx + u[0] * dy, d1 = f[1] + r[1] * dx + u[1] * dy, d2 = f[2] + r[2] * dx + u[2] * dy;
               const qx = ox + d0 * tc, qy = oy + d1 * tc, qz = oz + d2 * tc, ql = Math.hypot(qx, qy, qz) || 1;
               const lit = clamp01((qx * Ld[0] + qy * Ld[1] + qz * Ld[2]) / ql + 0.3);
-              const w = (1 - hmin / aD) ** 2 * atmo * 0.85 * lit;
-              // (and the air lit from behind, the star's light scattered forward along the limb: the thin ring of an eclipse, air-scatter.js)
-              const kb = 1 - hmin / aD, wb = backGlow(fs, (d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), kb * kb, (qx * Ld[0] + qy * Ld[1] + qz * Ld[2]) / ql);
+              // (a giant's thin haze, the star behind it: its grains forward-scatter the light on toward the eye, scatter.js; planets' air is as it was)
+              const fb = face ? fwdBoost(GSCAT.GIANT_HAZE, HAZE.GIANT_K, (Ld[0] * d0 + Ld[1] * d1 + Ld[2] * d2) / Math.sqrt(a)) : 1;
+              const w = (1 - hmin / aD) ** 2 * atmo * 0.85 * lit * fb;
+              // (and a solid world's air lit from behind, the star's light scattered forward along the limb: the thin ring of an eclipse, scatter.js airBack)
+              const kb = 1 - hmin / aD, wb = airBack(fs, (d0 * Ld[0] + d1 * Ld[1] + d2 * Ld[2]) / Math.sqrt(a), kb * kb, (qx * Ld[0] + qy * Ld[1] + qz * Ld[2]) / ql);
               if (w > 0.004 || wb > 0.004) {
                 if (alpha === 0) { const p = col[k]; cr = p & 255; cg = (p >>> 8) & 255; cb = (p >>> 16) & 255; }
                 cr += rimC[0] * w + rimB[0] * wb; cg += rimC[1] * w + rimB[1] * wb; cb += rimC[2] * w + rimB[2] * wb; alpha = 1;
@@ -1628,7 +1656,7 @@ export class SpaceRenderer {
           if (atmo) {
             const dist = Math.hypot(A[0], A[1], A[2]) / 1000;
             hz = clamp01(dist / (hor * 1.2)) ** 1.6 * atmo * 0.8 * (air && air.b === body ? Math.max(0.15, air.k / atmo) : 0.4);
-            // (the haze glows toward the star where the air scatters its light forward: air-scatter.js)
+            // (the haze glows toward the star where the air scatters its light forward: scatter.js)
             const dA = Math.hypot(A[0], A[1], A[2]) || 1, hk = hazeK(dust, (A[0] * Lb[0] + A[1] * Lb[1] + A[2] * Lb[2]) / dA);
             cc = mix(cc, mul(hazeC, (air && air.b === body ? air.k : 0.5) * hk), hz);
           }
@@ -2390,6 +2418,32 @@ export class SpaceRenderer {
     }
   }
 
+  /**
+   * The dust among a ring's or a belt's rocks (o.rocks drawn: the thicker the rocks, the more dust), glowing toward the star: the grains
+   * forward-scatter its light on to the eye, so looking sunward through the field a haze brightens round the star (scatter.js hgRel,
+   * G.BELT_DUST), the more the denser the field (a hazardous site's rocks come three or four times as thick as a quiet one's) and the
+   * further the eye's ray has to run through it (to what's drawn there, or HAZE.BELT_REACH km). Added light, over everything drawn.
+   */
+  beltHaze(o) {
+    const dens = Math.min(1, o.rocks.length / HAZE.BELT_ROCKS);
+    if (dens <= 0.01) return;
+    const R = this.R, { cam } = o, dep = R.depth, B = R.bytes, st = o.scene.star ? o.scene.star.c : [0, 0, 0];
+    const Ld = v3.norm(v3.sub(st, cam.p)), Lf = v3.dot(Ld, cam.f), Lr = v3.dot(Ld, cam.r), Lu = v3.dot(Ld, cam.u);
+    const tn = o.rocks[0].tint || [150, 140, 128], c = mix(tn, [255, 240, 220], 0.6), g = GSCAT.BELT_DUST, ga = 1 + g * g, w = R.w, h = R.h, F = R.focal, reach = HAZE.BELT_REACH;
+    for (let y = 0; y < h; y++) {
+      const dy = -(y + 0.5 - h / 2) / F;
+      for (let x = 0; x < w; x++) {
+        const dx = (x + 0.5 - w / 2) / F, cT = (Lf + Lr * dx + Lu * dy) / Math.sqrt(1 + dx * dx + dy * dy);
+        if (cT < 0.2) continue;
+        const k = y * w + x, z = dep[k] > 0 ? Math.min(reach, 1 / (dep[k] * 1000)) : reach;
+        const gl = HAZE.BELT_K * dens * (1 - Math.exp(-z / (reach / 3))) * (Math.pow(ga / (ga - 2 * g * cT), 1.5) - 1);
+        if (gl < 0.002) continue;
+        const i4 = k * 4;
+        B[i4] += c[0] * gl; B[i4 + 1] += c[1] * gl; B[i4 + 2] += c[2] * gl;
+      }
+    }
+  }
+
   // ───────── the ship's lights, and night vision ─────────
   /**
    * The craft's lights (o.spots: [{ p (world km), d (world dir), range (m), k, inner, outer (rad) }]): each pixel
@@ -2486,7 +2540,7 @@ export class SpaceRenderer {
     for (const b of o.booms || []) {
       const k = thru(b.p, SpaceRenderer.project(o.cam, b.p));
       if (k < 0.01) continue;
-      ctx.globalAlpha = k; this.boom(ctx, o.cam, b); ctx.globalAlpha = 1;
+      ctx.globalAlpha = k; this.boom(ctx, o.cam, b, o.scene.star ? o.scene.star.c : [0, 0, 0]); ctx.globalAlpha = 1;
     }
     // ships jumping in and out, hit, struck: a flash where it happens
     for (const fl of this.flashes) {
@@ -2541,15 +2595,17 @@ export class SpaceRenderer {
   /**
    * An explosion, in the world, staged over three seconds: the flash; fire
    * puffs swelling out and cooling from white through orange to smoke; a
-   * shockwave ring; fragments tumbling away trailing embers; secondary blasts.
+   * shockwave ring; fragments tumbling away trailing embers; secondary blasts. sun: where the star is (world km): the smoke and
+   * the fragments' dust, seen with it behind the blast, forward-scatter its light on toward the eye (scatter.js, G.DEBRIS) and glow.
    */
-  boom(ctx, cam, b) {
+  boom(ctx, cam, b, sun = null) {
     const S = b.size / 1000, t = b.age, seed = b.seed || 1;
     const P = (d, r) => SpaceRenderer.project(cam, v3.add(b.p, v3.mul(d, r)));
     const dir = (i, s) => { const z = hash(i, 1, s) * 2 - 1, a = hash(i, 2, s) * TAU, q = Math.sqrt(1 - z * z); return [q * Math.cos(a), q * Math.sin(a), z]; };
     const c0 = SpaceRenderer.project(cam, b.p);
     if (!c0) return;
     const px1 = (FOCAL * S) / Math.max(1e-4, c0.z); // the ship's length in pixels, at that distance
+    const fs = sun ? fwdBoost(GSCAT.DEBRIS, HAZE.DEBRIS_K, v3.dot(v3.norm(v3.sub(sun, b.p)), v3.norm(v3.sub(b.p, cam.p)))) - 1 : 0; // (how much the smoke glows, sunward)
     const fire = (u) => (u < 0.15 ? [255, 255, 230] : u < 0.35 ? mix([255, 240, 160], [255, 170, 60], (u - 0.15) / 0.2) : u < 0.6 ? mix([255, 170, 60], [200, 60, 30], (u - 0.35) / 0.25) : mix([200, 60, 30], [60, 56, 56], Math.min(1, (u - 0.6) / 0.4)));
     ctx.globalCompositeOperation = 'lighter';
     // the flash
@@ -2568,7 +2624,11 @@ export class SpaceRenderer {
       const rr = Math.max(1.5, px1 * (0.25 + 0.6 * Math.sqrt(u)));
       const c = fire(u);
       if (u < 0.6) glowS(ctx, c, q.x, q.y, rr, 0.75 * (1 - u));
-      else { ctx.globalCompositeOperation = 'source-over'; glowS(ctx, c, q.x, q.y, rr * 1.2, 0.35 * (1 - u)); ctx.globalCompositeOperation = 'lighter'; }
+      else {
+        ctx.globalCompositeOperation = 'source-over'; glowS(ctx, c, q.x, q.y, rr * 1.2, 0.35 * (1 - u));
+        ctx.globalCompositeOperation = 'lighter';
+        if (fs > 0.02) glowS(ctx, mix(c, [255, 232, 200], 0.6), q.x, q.y, rr * 1.2, Math.min(0.7, 0.2 * (1 - u) * fs));
+      }
     }
     // secondary blasts
     for (const [i, at] of [[1, 0.35], [2, 0.7]]) if (t > at && t < at + 0.5) { const q = P(dir(20 + i, seed), S * 0.6); if (q) glowS(ctx, [255, 220, 150], q.x, q.y, Math.max(3, px1 * 0.7), 1 - (t - at) / 0.5); }

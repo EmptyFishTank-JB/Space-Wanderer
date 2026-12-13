@@ -12,7 +12,7 @@
 // float32 can't hold what the processor's float64 does (the eye's place in kilometers, the time, detail finer than
 // DETAIL_MAX), the numbers are made small first (packRun) or the world stays the processor's (canDraw).
 
-import { FS_GLSL } from './air-scatter.js';
+import { AIR_GLSL } from '../render/scatter.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const WORLDS_VS = `#version 300 es
@@ -46,8 +46,8 @@ const float TEX_W = 384.0;
 const float TEX_H = 192.0;
 const float TAU = 6.283185307179586;
 const float PI = 3.141592653589793;
-// (the air's forward scattering: air-scatter.js's numbers and lobe, the processor's own)
-${FS_GLSL}
+// (the air's forward scattering: scatter.js's numbers and lobe, the processor's own)
+${AIR_GLSL}
 
 layout(std140) uniform Run { vec4 uView; vec4 uE[MAX_E * ENTRY]; };
 uniform sampler2D uBase;
@@ -222,7 +222,7 @@ void main() {
           float lit = clamp(dot(q, uE[e + 6].xyz) / length(q) + 0.3, 0.0, 1.0);
           float k = 1.0 - hmin / aD;
           float w = k * k * uE[e + 8].w * 0.85 * lit;
-          // (and the air lit from behind, the star's light scattered forward along the limb: air-scatter.js)
+          // (and the air lit from behind, the star's light scattered forward along the limb: scatter.js)
           float wb = fsBack(uE[e + 10].w, dot(d, uE[e + 6].xyz) / sqrt(a), k * k, dot(q, uE[e + 6].xyz) / length(q));
           if (w > 0.004 || wb > 0.004) { col = clamp(floor(col + uE[e + 9].xyz * w + mix(uE[e + 9].xyz, FS_TINT, FS_TINTK) * wb), 0.0, 255.0); alpha = 255.0; }
         }

@@ -9,7 +9,7 @@
 // and blended by hand, as the processor reads them. The sea's functions are sea-draw.js's, each in its own steps: where a
 // table's lookup is nearest or bilinear it is here, the hash and the noise in uint arithmetic as gfx.js has them.
 
-import { FS_GLSL } from './air-scatter.js';
+import { AIR_GLSL } from '../render/scatter.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const OCEAN_VS = `#version 300 es
@@ -63,8 +63,8 @@ const vec3 SAND = vec3(0.66, 0.62, 0.5);
 const vec3 ROCK = vec3(0.2, 0.26, 0.2);
 const vec3 KD = vec3(0.35, 0.07, 0.03);
 const vec2 COX = vec2(0.003, 5.12e-3);
-// (the air's forward scattering: air-scatter.js's numbers and lobe, the processor's own)
-${FS_GLSL}
+// (the air's forward scattering: scatter.js's numbers and lobe, the processor's own)
+${AIR_GLSL}
 
 layout(std140) uniform Ocean { vec4 uO[OH_N]; };
 uniform sampler2D uBase;
@@ -79,7 +79,7 @@ layout(location = 0) out vec4 oColor;
 layout(location = 1) out vec4 oDepth;
 
 int FLAGS;
-float FSD;      // the air's dust (air-scatter.js dustOf), 0 where it has none
+float FSD;      // the air's dust (scatter.js dustOf), 0 where it has none
 float KM;       // the clouds' radius (km)
 float KSEED;    // their seed
 float OFF;      // their drift (texels)
@@ -250,7 +250,7 @@ vec3 roughRefl(float mu, float sigma) {
   return (roughAt(a, b) * (1.0 - u) + roughAt(a + 1, b) * u) * (1.0 - v) + (roughAt(a, b + 1) * (1.0 - u) + roughAt(a + 1, b + 1) * u) * v;
 }
 vec3 skyLight(vec3 c, float k, float el, float s, float dust) {
-  float h = 1.0 - (el > 0.0 ? el : 0.0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0.0 ? k * s4 * s4 * s4 * 0.8 : 0.0) + (dust > 0.0 ? k * FS_AUREOLE * dust * fsLobe(s) : 0.0);
+  float h = 1.0 - (el > 0.0 ? el : 0.0), s2 = s * s, s4 = s2 * s2, kk = k * (0.4 + 0.6 * h * h) + (s > 0.0 ? k * s4 * s4 * s4 * 0.8 : 0.0) + (dust > 0.0 ? k * FS_AUREOLE * dust * fsFwd(FS_G, s) : 0.0);
   return vec3(3.0 + c.x * kk, 4.0 + c.y * kk, 9.0 + c.z * kk);
 }
 float expN(float x) { return x >= 16.0 ? 0.0 : x <= 0.0 ? 1.0 : exp(-float(int(x * 256.0)) / 256.0); }
@@ -489,7 +489,7 @@ void main() {
           float lit = clamp(dot(q, uO[6].xyz) / length(q) + 0.3, 0.0, 1.0);
           float k = 1.0 - hmin / aD;
           float w = k * k * uO[9].w * 0.85 * lit;
-          // (and the air lit from behind, the star's light scattered forward along the limb: air-scatter.js)
+          // (and the air lit from behind, the star's light scattered forward along the limb: scatter.js)
           float wb = fsBack(FSD, dot(d, uO[6].xyz) / sqrt(a), k * k, dot(q, uO[6].xyz) / length(q));
           if (w > 0.004 || wb > 0.004) { col = clamp(floor(col + uO[10].xyz * w + mix(uO[10].xyz, FS_TINT, FS_TINTK) * wb), 0.0, 255.0); alpha = 255.0; }
         }

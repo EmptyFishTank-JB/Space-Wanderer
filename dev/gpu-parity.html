@@ -110,7 +110,7 @@ const SHOTS = [
   { name: 'earthClose', why: 'Earth close, off center: the box cuts its halo', cam: far('earth', 1.6, 50, 0.5) },
   { name: 'earth800', why: 'Earth at 800 km', cam: near('earth', 800, 70, 22) },
   { name: 'marsFar', why: 'Mars far', cam: far('mars', 3.0, 40) },
-  { name: 'marsDusty', why: 'Mars-like dusty air toward the sun: 3 radii off, the star 12 degrees behind its limb (the air\'s forward scattering round it)', cam: far('mars', 3.0, 168, 0) },
+  { name: 'marsDusty', why: 'Mars-like dusty air toward the sun: 2.2 radii off, the star 40 degrees off the middle, just off the picture beyond its limb (the air\'s forward scattering along it; a star in the picture would end the card\'s run)', cam: far('mars', 2.2, -140, 0) },
   { name: 'mercury250', why: 'Mercury at 250 km: its detail', cam: near('mercury', 250, 55, 35) },
   { name: 'venusBackward', why: 'Venus turning backward (spin -2.4): its clouds wrap', cam: above('venus', 4000, 'venus'), spin: { venus: -2.4 } },
   { name: 'starMercury', why: 'the star from Mercury: its disc and corona (a small run: the processor)', cam: above('mercury', 2000, 'star') },
@@ -519,6 +519,7 @@ const GIANT_SHOTS = [
   { name: 'jupiterFar', why: 'Jupiter 6 radii off: a small disc', id: 'jupiter', cam: farIn(scene, 'jupiter', 6, 50) },
   { name: 'saturnNoRings', why: 'Saturn with its rings taken off (b.rings false): its ball and its hexagon alone', id: 'saturn', rings: { saturn: false }, cam: farIn(scene, 'saturn', 2.2, 60) },
   { name: 'generated', why: 'a generated system\'s gas giant (p9 of mw1:0.0.0.14, round a K star): its own look and weather', id: 'p9', scene: genScene.scene, sky: genScene.sky, cam: farIn(genScene.scene, 'p9', 2.2, 55) },
+  { name: 'giantBacklit', why: 'Jupiter with the star behind it: 172 degrees round from the sunward side, 2.2 radii out, the thin haze round its limb lit from behind (forward scatter, scatter.js: a slight brightening at the limb)', id: 'jupiter', cam: farIn(scene, 'jupiter', 2.2, 172) },
   { name: 'terminator', why: 'Jupiter 105 degrees round from the sunward side: the terminator across the disc, the night side lit by nothing', id: 'jupiter', cam: farIn(scene, 'jupiter', 2.2, 105) },
 ];
 /** The comparisons: the processor as ideal as it goes (a point at every pixel, the card's own reach), as flown (the 4-pixel grid), against the card. */
@@ -622,9 +623,10 @@ const RING_SHOTS = [
   { name: 'saturnLit', why: 'Saturn from the lit side: 3 radii out, 30 degrees round from the sunward side, 22 degrees over the ring plane on the light\'s side', id: 'saturn', cam: ringCam(scene, 'saturn', 3.0, 30, 22) },
   { name: 'saturnUnlit', why: 'Saturn from the unlit side: the same, 22 degrees under the plane (the light on the other side of it)', id: 'saturn', cam: ringCam(scene, 'saturn', 3.0, 30, -22) },
   { name: 'saturnEdge', why: 'Saturn edge-on: 0.4 degrees over the ring plane, the rings a line across the ball', id: 'saturn', cam: ringCam(scene, 'saturn', 3.5, 60, 0.4) },
-  { name: 'saturnBehind', why: 'Saturn with the star behind it: 170 degrees round, 12 degrees over the plane, the rings in the world\'s shadow and the light through them (the processor has no forward scatter: neither does the card)', id: 'saturn', cam: ringCam(scene, 'saturn', 3.2, 170, 12) },
+  { name: 'saturnBehind', why: 'Saturn with the star behind it, as Cassini saw it: 5 radii out, 164 degrees round, 14 degrees under the plane (the unlit side), the rings in the world\'s shadow and the light coming through them: the dense rings dark, the dusty ones forward-scattering', id: 'saturn', cam: ringCam(scene, 'saturn', 5.0, 164, -14) },
   { name: 'saturnShadow', why: 'the world\'s shadow across the rings: 100 degrees round, 38 degrees over the plane', id: 'saturn', cam: ringCam(scene, 'saturn', 2.6, 100, 38) },
   { name: 'saturnClose', why: 'Saturn close to the ring plane: 1.5 radii out, 6 degrees over it, the bands and the Cassini Division with a pixel finer than their grain', id: 'saturn', cam: ringCam(scene, 'saturn', 1.5, 20, 6) },
+  { name: 'jupiterBehind', why: 'Jupiter\'s dusty ring, backlit: 158 degrees round, 5 degrees under the plane (the unlit side), 3.4 radii out (the star behind the planet, its light forward-scattered through the halo and gossamer rings: a dusty ring blazes)', id: 'jupiter', cam: ringCam(scene, 'jupiter', 3.4, 158, -5) },
   { name: 'jupiterRing', why: 'Jupiter\'s faint ring (the halo, the main ring and the gossamer rings: dust, little opacity), 3 radii out, 10 degrees over the plane', id: 'jupiter', cam: ringCam(scene, 'jupiter', 3.0, 40, 10) },
   { name: 'uranusRings', why: 'Uranus\'s eleven narrow rings, 3.5 radii out, 20 degrees over the plane (a pixel spans many of them from afar)', id: 'uranus', cam: ringCam(scene, 'uranus', 3.5, 40, 20) },
   { name: 'haumeaRing', why: 'a rocky ringed world (Haumea, 780 km: its detail, its ring a thin band): 7 radii out, 25 degrees over the plane, in the worlds\' own run', id: 'haumea', cam: ringCam(scene, 'haumea', 7, 40, 25), rocky: true },
@@ -1161,7 +1163,7 @@ const OSHOTS = [
   { name: 'terminatorGlint', why: 'Earth 2 radii off, 100 degrees round the other way from the sun: the terminator through the middle, the sun\'s glint on the Pacific by the limb', ...solSc, cam: farIn(solSc.scene, earth, 2.0, -100, 0) },
   // (pictures only, not compared with the card's: the ground's near pass is the processor's, and Mars has no seas, so the water pass doesn't draw it; its own worlds' parity is marsDusty above)
   { name: 'earthLowSun', why: 'The sea of Earth from 30 m up looking at a low sun (4 degrees up): the air round the star near the ground (the processor only: stage 3b)', ...solSc, pic: true, cam: lowSun(solSc.scene, earth, 0.03, 4, 3, 0, 100) },
-  { name: 'marsDusty', why: 'Mars 3 radii off, the star 12 degrees behind its limb: the dust in its air lit from behind', ...solSc, pic: true, cam: farIn(solSc.scene, solSc.scene.byId.mars, 3.0, 168, 0) },
+  { name: 'marsDusty', why: 'Mars 2.2 radii off, the star 40 degrees off the middle, off the picture beyond its limb: the dust in its air lit from behind', ...solSc, pic: true, cam: farIn(solSc.scene, solSc.scene.byId.mars, 2.2, -140, 0) },
   { name: 'mavisStorm', why: 'Mavis 1102 1.6 radii straight over its storm (a giant with weather and lightning: its own pass, drawn with a water world\'s in the same frame)', ...mavSc, cam: overDir(mavis, stormDir(mavis, 0), 1.6) },
   { name: 'damianBlackwater', why: 'Damian 1020 (a moon of Mavis, authored seas) 1.5 radii straight over Blackwater\'s storm, the cumulus on its trade winds', ...mavSc, cam: (() => { const F = coastFrame(damian); return overDir(damian, F.n0.map((_, i) => F.n0[i]), 1.5); })() },
   { name: 'generatedWater', why: 'a generated system\'s water world (p1 of mw1:0.0.0.9) 2.2 radii off', ...genSc, cam: farIn(genSc.scene, genW, 2.2, 55) },

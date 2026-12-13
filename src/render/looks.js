@@ -19,7 +19,7 @@
 // - air: how thick its air is drawn at the limb (0..1; else the atmosphere's own), rim: the air's color at the limb,
 //   sky: its color from inside it (else the rim's), skyK: how strongly its sky is drawn from inside the air (else its
 //   thickness: Mars's thin air still has a butterscotch sky), dust: how much dust or haze its air carries, which glows
-//   when you look toward the star through it (flight/air-scatter.js; else by its type), seaK: how high its seas run, weather: a giant's
+//   when you look toward the star through it (render/scatter.js; else by its type), seaK: how high its seas run, weather: a giant's
 //   (atmosphere.js; its detailK how strongly the generic cloud mottling shows close up, flowK how fast its clouds drift).
 //
 // The Sun's worlds are painted from real positions (Earth's map, the Moon's maria, Mars's markings, the moons'

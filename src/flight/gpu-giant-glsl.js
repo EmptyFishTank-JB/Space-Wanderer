@@ -17,6 +17,7 @@
 // not the processor's table, the spiral's turn cos and sin of 3.4 ln(r + 0.08) not its table's interpolation.
 import { NL, NI, TAPS } from './giantflow.js';
 import { TEX_W, TEX_H } from '../render/celestial.js';
+import { G as GSCAT, HAZE } from '../render/scatter.js';
 import { HEAD, VORT_AT, CHAIN_AT, FLASH_AT, GIANT_VEC4, MAX_V, MAX_C, MAX_F, GFLAG, NT_KEY } from './gpu-giant.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
@@ -56,6 +57,9 @@ const float TEX_W = ${f(TEX_W)};
 const float TEX_H = ${f(TEX_H)};
 const float TAU = 6.283185307179586;
 const float PI = 3.141592653589793;
+// (scatter.js's, the same numbers: a giant's thin limb haze brighter toward the star behind it, tests/forward-scatter.test.mjs reads them from here)
+const float G_GIANT_HAZE = ${f(GSCAT.GIANT_HAZE)};
+const float GIANT_HAZE_K = ${f(HAZE.GIANT_K)}, GIANT_LIMB_K = ${f(HAZE.GIANT_LIMB_K)};
 const uint NT_KEY = ${NT_KEY}u;
 const float TAPS[6] = float[6](${TAPS.map(f).join(', ')});
 
@@ -464,6 +468,9 @@ void main() {
       relS = clamp(relS, 0.5, 1.6);
       float kLight;
       vec3 lit = shade(rgb, lam, mu, rel * relS, kLight);
+      // (the thin haze at the limb, the star behind the world: its grains throw the light on toward the eye, the rim's color added; scatter.js hgRel)
+      float cT = dot(gLd, d) / sa;
+      if (cT > 0.0) { float ga = 1.0 + G_GIANT_HAZE * G_GIANT_HAZE; lit += uG[H_RIM].xyz * ((1.0 - nexp(0.035 / (mu > 0.01 ? mu : 0.01))) * GIANT_LIMB_K * max(0.0, pow(ga / (ga - 2.0 * G_GIANT_HAZE * cT), 1.5) - 1.0)); }
       // lightning in its storms, a cell lit from inside for a moment
       float flashK = 0.0;
       for (int q = 0; q < MAX_F; q++) {
@@ -489,7 +496,9 @@ void main() {
         vec3 q = gOC + d * tc;
         float lit = clamp(dot(q, gLd) / length(q) + 0.3, 0.0, 1.0);
         float kk = 1.0 - hmin / aD;
-        float w = kk * kk * uG[H_AIR2].x * 0.85 * lit;
+        // (forward scatter: the haze's grains turn the star's light on toward the eye when it looks toward the star past the limb; scatter.js fwdBoost)
+        float cT = dot(gLd, d) / sa, ga = 1.0 + G_GIANT_HAZE * G_GIANT_HAZE, fb = 1.0 + GIANT_HAZE_K * max(0.0, pow(ga / (ga - 2.0 * G_GIANT_HAZE * cT), 1.5) - 1.0);
+        float w = kk * kk * uG[H_AIR2].x * 0.85 * lit * fb;
         if (w > 0.004) { col = clamp(floor(col + uG[H_AIR].xyz * w), 0.0, 255.0); alpha = 255.0; }
       }
     }

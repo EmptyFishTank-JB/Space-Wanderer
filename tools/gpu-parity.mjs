@@ -277,7 +277,7 @@ try {
     failed ||= !(tw.same && tr.same);
     if (ringShotsDir) {
       fs.mkdirSync(ringShotsDir, { recursive: true });
-      const docName = { saturnLit: 'saturn-lit', saturnUnlit: 'saturn-unlit', saturnBehind: 'saturn-forward-scatter', haumeaRing: 'rocky-ringed', saturnShadow: 'saturn-shadow' };
+      const docName = { saturnLit: 'saturn-lit', saturnUnlit: 'saturn-unlit', saturnBehind: 'saturn-forward-scatter', jupiterBehind: 'jupiter-ring-backlit', jupiterRing: 'jupiter-ring', haumeaRing: 'rocky-ringed', saturnShadow: 'saturn-shadow' };
       for (const n of (ringOnly || ringNames).filter((x) => docName[x])) for (const mode of ['cpu', 'gpu']) for (const k of [1, 3]) {
         const id = await p.evaluate(([n, m, k]) => window.parityRings.ringPicture(n, 1, m, k), [n, mode, k]);
         await shotOf(p, id, path.join(ringShotsDir, `${mode}-${docName[n]}_${k}x.png`));
