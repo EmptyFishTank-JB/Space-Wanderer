@@ -843,6 +843,19 @@ import { installModelsParity } from './gpu-models-parity.js';
 installModelsParity();
 </script>
 
+  <!-- ───────── the whole frame on the card (stage 5 of the GPU roadmap): a section of its own ───────── -->
+  <h1 id="frame-h">The whole frame on the graphics card, against the processor</h1>
+  <p>Each case drawn by the flight renderer three ways from the same scene, camera and time: the processor's frame, the card's passes
+  each reading its box back (the stage before), and the one GPU frame (src/render/gpu/frame.js: every pass in one frame on the card, the
+  processor's layers laid in by depth, the frame's end on the card, nothing read back). Compared as the page's canvas holds them, with
+  the post effects off and all on (the haze, light shafts, depth of field and the palette with its dither), at render scales 1 and 2;
+  the trips to the card counted. Run headless by <code>node tools/gpu-parity.mjs frame</code> (<code>--frame-shots DIR</code> for the pictures).</p>
+  <div id="fshots"></div>
+<script type="module">
+import { installFrameParity } from './gpu-frame-parity.js';
+installFrameParity();
+</script>
+
   <!-- ───────── the galaxy map's faction bubbles (stage 1 of the map's GPU port): a section of its own ───────── -->
   <h1 id="bubbles-h">The galaxy map's faction bubbles on the graphics card, against the processor</h1>
   <p>The map's 3D bubbles (src/render/bubbles3d.js) drawn twice from the same spheres, camera and time: the rays on the

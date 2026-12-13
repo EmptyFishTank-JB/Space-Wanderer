@@ -1,54 +1,96 @@
-// The GPU frame: the picture's color and depth as the graphics card holds them, one object every card pass can draw into
+// The GPU frame: the picture's color and depth as the graphics card holds them, one object every card pass draws into
 // instead of each reading its own box back. It is made for a picture's size (taken from the raster, never 320 x 180: the
-// game will offer more) and keeps two slots, each a color texture (RGBA8) and a depth texture (the raster's own float,
-// 1/z in meters, its four bytes held as RGBA8, so the card needs no float targets), and one hardware depth buffer for
-// passes that sort their own triangles (the models').
+// game will offer more) and keeps two slots, each a color texture (RGBA8) and a depth texture, and one hardware depth buffer
+// for passes that sort their own triangles (the models').
 //
-// A pass reads the newest slot (`read`: its textures) and draws into the other (`write`: its framebuffer, color 0 and
-// depth bits 1), then `commit`s: the written slot is the newest. Where the pixels live is tracked ('cpu': the raster
-// holds the newest, 'gpu': the card does), so
-//   - `upload(R, box)` sends the raster's box up only if the processor has drawn since (a chain of card passes sends once);
-//   - `download(R, box)` brings the box back into the raster, and the raster is then the newest again;
+// THE DEPTH ENCODING (one, for every pass). The raster's depth is 1/z in meters as a float32, 0 meaning infinitely far.
+// The frame holds it as
+//   'float'  an R32F texture, where the card can render to float textures (EXT_color_buffer_float: every desktop card, most
+//            phones). A pass reads and writes the float itself; uploading is the raster's Float32Array as it lies.
+//   'bytes'  an RGBA8 texture holding the float32's four bytes (the fallback, for a card with no float targets). A pass
+//            unpacks them with uintBitsToFloat and packs them with floatBitsToUint: bit for bit the same float.
+// Both hold exactly the processor's float32, so they match it exactly (a depth is never rounded on the way); the choice is
+// only what the card can render to. 'float' is preferred because it saves each pass the unpacking, halves nothing but costs
+// nothing, and uploads with no conversion. The shaders take their reads and writes from zGlsl(mode) (one snippet, spliced in
+// where a shader has the placeholder Z_PLACEHOLDER), so no pass knows which it has.
+//
+// A pass reads the newest slot (`read`) and draws into the other (`write`), then `commit`s: the written slot is the newest.
+// Where the pixels live is tracked ('cpu': the raster holds the newest, 'gpu': the card does), so
+//   - `upload(R)` sends the raster up only if the processor has drawn since (a chain of card passes sends once);
+//   - `toCpu(R)` brings the frame back into the raster (the readback), and only when something on the processor needs it;
 //   - a pass that follows another with nothing drawn on the processor between needs neither.
-// That is what stage 5 builds on (post effects and the final picture on the card, with no readback at all): the passes
-// chain through commit, and the last one is presented from `read` instead of downloaded. Today the models' pass is the
-// one on it (src/flight/gpu-models-draw.js): the worlds' and the black hole's passes keep their own targets and read
-// back each its own box, and moving them here is a matter of reading `read()` where they read their base textures and
-// drawing into `write()` where they draw into theirs.
+// In `deferred` mode (the one-frame renderer, src/flight/render-post.js) nothing comes back until the processor wants it;
+// otherwise (the passes' own use, the parity page, the tests) each pass ends by bringing its box back as it always did.
 //
-// Counts, for the benchmark: how many uploads and readbacks (each a trip across, whatever its number of textures) and
-// readPixels calls a frame made (resetCounts at its start). A WebGL2 card; importable in Node, nothing runs on load.
+// Counts, for the benchmark: uploads and readbacks (each a trip across, whatever its number of textures), readPixels calls,
+// draw passes, and captures (a readback somebody asked for: a screenshot, the parity page; never part of a frame's own
+// work). resetCounts at a frame's start. A WebGL2 card; importable in Node, nothing runs on load.
 
 /** The texture units a pass can leave to the frame's own binding (the models' pass uses them as its base). */
 export const FRAME_UNITS = { z: 4 };
+/** The texture unit the raster's upload goes through (a high one: no pass keeps a table there). */
+export const UPLOAD_UNIT = 31;
+/** What a shader holds a place for the depth snippet with. */
+export const Z_PLACEHOLDER = '/*Z_GLSL*/';
+
+/**
+ * The depth snippet for a mode: zDecode(texel) (a texel of the depth texture, to the 1/z float) and zEncode(z) (what to write
+ * to the depth attachment). GLSL ES 3.00.
+ */
+export function zGlsl(mode) {
+  if (mode === 'float') {
+    return `float zDecode(vec4 t) { return t.r; }
+vec4 zEncode(float z) { return vec4(z, 0.0, 0.0, 1.0); }`;
+  }
+  return `float zDecode(vec4 t) { uvec4 b = uvec4(t * 255.0 + 0.5); return uintBitsToFloat(b.x | (b.y << 8u) | (b.z << 16u) | (b.w << 24u)); }
+vec4 zEncode(float z) { uint u = floatBitsToUint(z); return vec4(float(u & 255u), float((u >> 8u) & 255u), float((u >> 16u) & 255u), float(u >> 24u)) / 255.0; }`;
+}
+/** A shader's source with the depth snippet put where it has the placeholder. */
+export const withZ = (src, mode) => src.split(Z_PLACEHOLDER).join(zGlsl(mode));
+
+/** The mode a card takes: 'float' where it renders to float textures and the page address doesn't ask for 'bytes' (?gpuz=bytes, a test). */
+export function zModeFor(gl, search = '') {
+  let ask = null;
+  try { ask = new URLSearchParams(search || '').get('gpuz'); } catch { /* no address */ }
+  if (ask === 'bytes') return 'bytes';
+  let ext = null;
+  try { ext = gl.getExtension('EXT_color_buffer_float'); } catch { ext = null; }
+  return ext ? 'float' : 'bytes';
+}
 
 export class GpuFrame {
-  /** gl: the WebGL2 context (context.js gpuDevice's). */
-  constructor(gl) {
+  /** gl: the WebGL2 context (context.js gpuDevice's); mode: 'float' or 'bytes' (zModeFor's). */
+  constructor(gl, mode = 'bytes') {
     this.gl = gl;
+    this.mode = mode;
     this.w = 0; this.h = 0;
     this.slots = null; this.depth = null;
     this.cur = 0; // the slot with the newest pixels
     this.where = 'cpu'; // who holds the newest pixels: the raster ('cpu') or the card ('gpu')
+    this.deferred = false; // true: nothing is read back until the processor needs it (a frame's whole chain)
     this.hwValid = false; // the hardware depth buffer matches the newest pixels' depth
-    this.counts = { uploads: 0, readbacks: 0, readPixels: 0, passes: 0, px: 0 };
-    this.buf = null;
+    this.poisoned = false; // the card was lost under a frame: its pixels are gone, the frame is drawn again on the processor
+    this.counts = { uploads: 0, readbacks: 0, readPixels: 0, passes: 0, px: 0, captures: 0 };
+    this.buf = null; this.bound = null;
   }
-  /** The slot's textures and framebuffer: color, depth bits. */
-  static slot(gl, w, h, depthRb) {
-    const tex = () => {
+  /** The slot's textures and framebuffer: color, depth (in the mode's format), the hardware depth bits. */
+  static slot(gl, w, h, depthRb, mode) {
+    // (made on a unit of its own, and let go of there: a texture left bound where a pass keeps its tables would be both read and drawn into)
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
+    const tex = (fmt) => {
       const t = gl.createTexture();
       gl.bindTexture(gl.TEXTURE_2D, t);
-      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, w, h);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       return t;
     };
-    const s = { color: tex(), z: tex(), fb: gl.createFramebuffer() };
+    const s = { color: tex(gl.RGBA8), z: tex(mode === 'float' ? gl.R32F : gl.RGBA8), fb: gl.createFramebuffer() };
     gl.bindFramebuffer(gl.FRAMEBUFFER, s.fb);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, s.color, 0);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, s.z, 0);
     gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depthRb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the GPU frame\'s framebuffer is incomplete');
     return s;
   }
@@ -60,10 +102,10 @@ export class GpuFrame {
     this.depth = gl.createRenderbuffer();
     gl.bindRenderbuffer(gl.RENDERBUFFER, this.depth);
     gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT32F, w, h);
-    this.slots = [GpuFrame.slot(gl, w, h, this.depth), GpuFrame.slot(gl, w, h, this.depth)];
+    this.slots = [GpuFrame.slot(gl, w, h, this.depth, this.mode), GpuFrame.slot(gl, w, h, this.depth, this.mode)];
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     this.w = w; this.h = h; this.cur = 0; this.where = 'cpu'; this.hwValid = false;
-    this.buf = { c: new Uint8Array(w * h * 4), z: new Uint8Array(w * h * 4) };
+    this.buf = { c: new Uint8Array(w * h * 4), z: this.mode === 'float' ? new Float32Array(w * h * 4) : new Uint8Array(w * h * 4) };
   }
   release() {
     const gl = this.gl;
@@ -77,40 +119,53 @@ export class GpuFrame {
   /** The slot a pass draws into (its framebuffer), the other. */
   write() { return this.slots[1 - this.cur]; }
   /**
-   * The raster's box (x0, y0, x1, y1 inclusive) up to the newest slot, if the processor holds the newest pixels; does
-   * nothing where the card does. Rows are W apart in the raster's buffers, as they lie.
+   * The raster up to the newest slot, if the processor holds the newest pixels; does nothing where the card does. box
+   * (x0, y0, x1, y1 inclusive) sends only that part (the passes' own use: the part they read); omitted, all of it (a chain
+   * of passes sends the whole raster once, for the next to find it there). Rows are W apart in the raster's buffers.
    */
-  upload(R, box) {
+  upload(R, box = null) {
     if (this.where === 'gpu') return false;
-    const gl = this.gl, [x0, y0, x1, y1] = box, w = x1 - x0 + 1, h = y1 - y0 + 1, W = this.w, at = y0 * W + x0, s = this.read();
+    const gl = this.gl, [x0, y0, x1, y1] = box || [0, 0, this.w - 1, this.h - 1], w = x1 - x0 + 1, h = y1 - y0 + 1, W = this.w, at = y0 * W + x0, s = this.read();
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
-    gl.activeTexture(gl.TEXTURE0 + FRAME_UNITS.z);
+    gl.activeTexture(gl.TEXTURE0 + UPLOAD_UNIT);
     gl.bindTexture(gl.TEXTURE_2D, s.color);
     gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), at * 4);
     gl.bindTexture(gl.TEXTURE_2D, s.z);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength), at * 4);
+    if (this.mode === 'float') gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RED, gl.FLOAT, R.depth, at);
+    else gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength), at * 4);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
     this.counts.uploads++; this.counts.px += w * h;
     this.where = 'gpu'; this.hwValid = false;
     return true;
   }
   /**
-   * A pass begins on a box: the newest slot's pixels there copied into the slot it draws into (a blit, on the card), the
-   * hardware depth buffer cleared there, the write framebuffer bound with the scissor on the box.
+   * A pass begins on a box: the raster up first if the processor drew since, the newest slot's pixels (all of them: a chain of
+   * passes on different boxes must carry the rest along) copied into the slot it draws into on the card, the hardware depth
+   * buffer cleared on the box, the write framebuffer bound with the scissor on the box. units { c, z }: the texture units the
+   * pass's shader reads the newest color and depth from (bound here); omitted, the depth on FRAME_UNITS.z only.
    */
-  begin(box) {
+  begin(box, units = null, R = null) {
+    if (R) this.upload(R, this.deferred ? null : box);
     const gl = this.gl, [x0, y0, x1, y1] = box, a = this.read(), b = this.write();
     gl.disable(gl.SCISSOR_TEST);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, a.fb);
     gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, b.fb);
+    // (the whole picture, not the box: the pass writes only its box, and what's outside it is in the slot it will become)
+    const bx = this.deferred ? [0, 0, this.w, this.h] : [x0, y0, x1 + 1, y1 + 1];
     for (const k of [gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]) {
       gl.readBuffer(k);
       gl.drawBuffers(k === gl.COLOR_ATTACHMENT0 ? [k, gl.NONE] : [gl.NONE, k]);
-      gl.blitFramebuffer(x0, y0, x1 + 1, y1 + 1, x0, y0, x1 + 1, y1 + 1, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+      gl.blitFramebuffer(bx[0], bx[1], bx[2], bx[3], bx[0], bx[1], bx[2], bx[3], gl.COLOR_BUFFER_BIT, gl.NEAREST);
     }
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, b.fb);
     gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    this.bound = units;
+    if (units) {
+      if (units.c != null) { gl.activeTexture(gl.TEXTURE0 + units.c); gl.bindTexture(gl.TEXTURE_2D, a.color); }
+      if (units.z != null) { gl.activeTexture(gl.TEXTURE0 + units.z); gl.bindTexture(gl.TEXTURE_2D, a.z); }
+    }
     gl.viewport(0, 0, this.w, this.h);
     gl.enable(gl.SCISSOR_TEST);
     gl.scissor(x0, y0, x1 - x0 + 1, y1 - y0 + 1);
@@ -121,34 +176,103 @@ export class GpuFrame {
   }
   /** The pass is done: what it drew into is the newest. */
   commit() {
+    // (the units the pass read the frame from are let go: the next pass writes into this slot, and a unit still holding it would be a loop)
+    const gl = this.gl, u = this.bound;
+    if (u) for (const k of [u.c, u.z]) if (k != null) { gl.activeTexture(gl.TEXTURE0 + k); gl.bindTexture(gl.TEXTURE_2D, null); }
+    this.bound = null;
     this.cur = 1 - this.cur;
     this.where = 'gpu'; this.hwValid = false;
-    const gl = this.gl;
-    gl.disable(gl.SCISSOR_TEST);
+    this.gl.disable(this.gl.SCISSOR_TEST);
   }
   /**
-   * The newest pixels' box back into the raster (colors and depths), one trip: into buffers of its own first, and the
-   * raster written only once nothing went wrong (the card lost on the way, or an error: false, the raster as it was).
+   * A pass ends: in deferred mode, nothing (the pixels stay on the card); otherwise its box comes back into the raster, as
+   * every pass has always done. Returns false where the card was lost on the way.
    */
-  download(R, box) {
-    const gl = this.gl, [x0, y0, x1, y1] = box, w = x1 - x0 + 1, h = y1 - y0 + 1, W = this.w, at = y0 * W + x0, s = this.read(), T = this.buf;
+  end(R, box) {
+    if (this.deferred) return !this.gl.isContextLost();
+    return this.toCpu(R, box);
+  }
+  /**
+   * The newest pixels (all of them, or a box) back into the raster, colors and depths, one trip: into buffers of its own
+   * first, and the raster written only once nothing went wrong (the card lost on the way, or an error: false, the raster as
+   * it was). Afterward the raster holds the newest. Does nothing where it already does. `captured`: counted as a capture.
+   */
+  toCpu(R, box = null, captured = false) {
+    if (this.where !== 'gpu') return true;
+    const gl = this.gl, [x0, y0, x1, y1] = box || [0, 0, this.w - 1, this.h - 1], w = x1 - x0 + 1, h = y1 - y0 + 1, W = this.w, at = y0 * W + x0, s = this.read(), T = this.buf;
     gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
     gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
+    if (this.mode === 'float') gl.readPixels(x0, y0, w, h, gl.RGBA, gl.FLOAT, T.z, at * 4);
+    else gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
     gl.readBuffer(gl.COLOR_ATTACHMENT0);
     gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (gl.isContextLost()) return false;
+    if (gl.isContextLost()) { this.poisoned = true; return false; }
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} reading the GPU frame back`);
-    const C = new Uint8Array(R.buf), Z = new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength);
-    if (w === W) { const a = y0 * W * 4, b = (y1 + 1) * W * 4; C.set(T.c.subarray(a, b), a); Z.set(T.z.subarray(a, b), a); }
-    else for (let y = y0; y <= y1; y++) { const a = (y * W + x0) * 4, b = a + w * 4; C.set(T.c.subarray(a, b), a); Z.set(T.z.subarray(a, b), a); }
-    this.counts.readbacks++; this.counts.readPixels += 2; this.counts.px += w * h;
+    const C = new Uint8Array(R.buf);
+    for (let y = y0; y <= y1; y++) {
+      const a = (y * W + x0) * 4, b = a + w * 4;
+      C.set(T.c.subarray(a, b), a);
+      if (this.mode === 'float') for (let k = y * W + x0, e = k + w; k < e; k++) R.depth[k] = T.z[k * 4];
+      else new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength).set(T.z.subarray(a, b), a);
+    }
+    if (captured) this.counts.captures++; else this.counts.readbacks++;
+    this.counts.readPixels += 2; this.counts.px += w * h;
     this.where = 'cpu'; // (the raster is the newest again: the next pass sends it up afresh)
     return true;
   }
+  /** The processor is about to draw into the raster: whatever the card holds is brought back first, and the raster is the newest. */
+  needCpu(R) {
+    if (this.where === 'gpu') { if (!this.toCpu(R)) return false; }
+    this.where = 'cpu';
+    return true;
+  }
+  /**
+   * A pass failed on the card: the newest pixels that did get committed back into the raster (the pass drew into the other
+   * slot, so they're whole), so the processor draws the step. A lost card has nothing to give: the frame is poisoned and
+   * drawn again on the processor. Returns whether the raster now holds the picture so far.
+   */
+  recover(R) {
+    const gl = this.gl;
+    if (gl.isContextLost()) { this.poisoned = true; return false; }
+    try {
+      gl.disable(gl.SCISSOR_TEST);
+      // (not deferred: the card's frame only ever held the passes' own boxes, and the raster has all it needs: it's the processor's again)
+      if (!this.deferred) { this.where = 'cpu'; return true; }
+      return this.needCpu(R);
+    } catch { this.poisoned = true; return false; }
+  }
+  /**
+   * The newest color as RGBA8 bytes, rows top to bottom, for a screenshot or the parity page: a readback somebody asked
+   * for (counted as a capture, not a frame's trip). Null where the card holds nothing or is lost.
+   */
+  capture() {
+    if (!this.slots || this.gl.isContextLost()) return null;
+    const gl = this.gl, s = this.read(), W = this.w, H = this.h, out = new Uint8Array(W * H * 4); // (framebuffer row j is the raster's row j: nothing to flip)
+    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, s.fb);
+    gl.readBuffer(gl.COLOR_ATTACHMENT0);
+    gl.readPixels(0, 0, W, H, gl.RGBA, gl.UNSIGNED_BYTE, out);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    this.counts.captures++; this.counts.readPixels++;
+    return out;
+  }
+}
+
+const frames = new WeakMap();
+/**
+ * The device's one shared frame (every pass draws into it): made the first time it's asked for, with the device's depth mode,
+ * and made again once the card comes back after a loss.
+ */
+export function frameOf(dev) {
+  let f = frames.get(dev);
+  if (!f || f.gen !== dev.generation) {
+    f = new GpuFrame(dev.gl, dev.zMode || 'bytes');
+    f.gen = dev.generation;
+    frames.set(dev, f);
+  }
+  return f;
 }

@@ -221,19 +221,16 @@ flat in vec2 vOrg;
 in vec2 vUV;
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
-uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (the raster's float, held as bytes)
+uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (the shared frame's: frame.js)
+/*Z_GLSL*/
 uniform sampler2D uAtlas;   // every texture's texels, side by side
 uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
 uniform float uFilter;      // 0: nearest (the look); 1: bilinear
 
 float baseIz(ivec2 p) {
-  uvec4 b = uvec4(texelFetch(uBaseZ, p, 0) * 255.0 + 0.5);
-  return uintBitsToFloat(b.x | (b.y << 8u) | (b.z << 16u) | (b.w << 24u));
+  return zDecode(texelFetch(uBaseZ, p, 0));
 }
-vec4 encode(float z) {
-  uint b = floatBitsToUint(z);
-  return vec4(float(b & 255u), float((b >> 8u) & 255u), float((b >> 16u) & 255u), float(b >> 24u)) / 255.0;
-}
+vec4 encode(float z) { return zEncode(z); }
 // a texel, by its whole-number place in the texture (wrapped or held at the edge as the texture says)
 vec4 texel(int e, ivec2 t) {
   vec4 r = texelFetch(uRects, ivec2(e * 2, 0), 0), x = texelFetch(uRects, ivec2(e * 2 + 1, 0), 0);

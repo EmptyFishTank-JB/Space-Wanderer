@@ -52,6 +52,7 @@ ${AIR_GLSL}
 layout(std140) uniform Run { vec4 uView; vec4 uE[MAX_E * ENTRY]; };
 uniform sampler2D uBase;
 uniform sampler2D uBaseZ;
+/*Z_GLSL*/
 uniform sampler2DArray uFace;
 uniform sampler2DArray uAux;
 layout(location = 0) out vec4 oColor;
@@ -155,7 +156,7 @@ void main() {
   vec4 base = texelFetch(uBase, P, 0);
   vec3 col = round(base.rgb * 255.0);
   float alpha = round(base.a * 255.0);
-  float dep = texelFetch(uBaseZ, P, 0).r;
+  float dep = zDecode(texelFetch(uBaseZ, P, 0));
   float W = uView.x, H = uView.y, F = uView.z;
   int n = int(uView.w);
   vec2 pc = vec2(P);
@@ -230,9 +231,8 @@ void main() {
     }
   }
   oColor = vec4(col, alpha) / 255.0;
-  // the depth as its float32's four bytes (an RGBA8 target holds them exactly; read back, they're the float again)
-  uint z = floatBitsToUint(dep);
-  oDepth = vec4(uvec4(z, z >> 8u, z >> 16u, z >> 24u) & 255u) / 255.0;
+  // the depth as the shared frame holds it (frame.js: the float itself, or its four bytes)
+  oDepth = zEncode(dep);
 }`;
 
 /** The shader's hash (hash3), the same steps in JS: uint products (Math.imul's low bits), unsigned shifts. Its uint. */

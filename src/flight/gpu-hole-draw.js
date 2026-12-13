@@ -8,6 +8,7 @@
 // Made on the card context.js keeps, apart from the worlds' drawer (gpu-worlds-draw.js): a card whose limits are too small for
 // it, or whose compiler won't build it, only loses the holes (the processor draws those) and keeps the worlds.
 import { gpuDevice, gpuMade, onWarm } from '../render/gpu/context.js';
+import { frameOf, withZ } from '../render/gpu/frame.js';
 import { SOFTWARE_GPU } from '../render/gpu/choose.js';
 import { HOLE_VS, HOLE_FS, HOLE_FLOATS } from './gpu-hole-glsl.js';
 import { packHole } from './gpu-hole.js';
@@ -18,9 +19,9 @@ export const SAMPLERS = { uBase: 8, uBaseZ: 9, uBend: 10, uBs: 11, uRD: 12, uPat
 /** Three failures running and the card's holes are the processor's until a reload (the worlds' count is its own). */
 const MAX_FAILS = 3;
 
-function shader(gl, type, src) {
+function shader(gl, type, src, mode) {
   const s = gl.createShader(type);
-  gl.shaderSource(s, src);
+  gl.shaderSource(s, withZ(src, mode));
   gl.compileShader(s);
   if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the hole's shader: ${gl.getShaderInfoLog(s)}`);
   return s;
@@ -34,8 +35,8 @@ export class GpuHole {
     if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= HOLE_FLOATS * 4)) throw new Error('the card\'s uniform blocks are too small for a black hole');
     if (!(gl.getParameter(gl.MAX_TEXTURE_SIZE) >= NPHI)) throw new Error('the card\'s textures are too small for the photon paths');
     const p = (this.prog = gl.createProgram());
-    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, HOLE_VS));
-    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, HOLE_FS));
+    gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, HOLE_VS, dev.zMode));
+    gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, HOLE_FS, dev.zMode));
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the hole's shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
@@ -58,7 +59,6 @@ export class GpuHole {
     for (let j = 0; j < NPHI; j++) { trig[j * 2] = G.COS[j]; trig[j * 2 + 1] = G.SIN[j]; }
     this.trig = this.table(SAMPLERS.uTrig, gl.RG32F, NPHI, 1, gl.RG, trig);
     this.rd = null; this.rdSrc = null;
-    this.targets = null;
     this.emulateGrid = false; // (the processor's grid of one-pixel cells, bilinear: for the parity page)
   }
   /** A float table as a texture on its unit, read texel by texel. */
@@ -83,23 +83,6 @@ export class GpuHole {
     this.rd = this.table(SAMPLERS.uRD, gl.R32F, 6, GAS_TABLES.RAD_N, gl.RED, RD);
     this.rdSrc = RD;
   }
-  /** The textures and framebuffer for a w×h picture, and the read-back's two buffers (another size's let go). */
-  target(w, h) {
-    const T0 = this.targets;
-    if (T0 && T0.w === w && T0.h === h) return T0;
-    const gl = this.gl;
-    if (T0) { for (const t of [T0.baseC, T0.baseZ, T0.outC, T0.outZ]) gl.deleteTexture(t); gl.deleteFramebuffer(T0.fb); this.targets = null; }
-    const tex = (unit, fmt) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, fmt, w, h); this.nearest(); return t; };
-    const T = { w, h, baseC: tex(SAMPLERS.uBase, gl.RGBA8), baseZ: tex(SAMPLERS.uBaseZ, gl.R32F), outC: tex(7, gl.RGBA8), outZ: tex(7, gl.RGBA8), c: new Uint8Array(w * h * 4), z: new Uint8Array(w * h * 4) };
-    T.fb = gl.createFramebuffer();
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, T.outC, 0);
-    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, T.outZ, 0);
-    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the hole\'s framebuffer is incomplete');
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    return (this.targets = T);
-  }
   /**
    * A planned hole (gpu-hole.js planHole's, with the gas's view V in it) drawn into the raster R: true once it's in; false,
    * with R untouched, where the card is lost or anything failed (three in a row and the card's holes are the processor's
@@ -108,60 +91,34 @@ export class GpuHole {
   drawHole(R, plan) {
     if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
     try {
-      if (!this.draw(R, plan)) return false;
+      if (!this.draw(R, plan)) { frameOf(this.dev).recover(R); return false; }
       this.fails = 0;
       return true;
     } catch (e) {
+      frameOf(this.dev).recover(R);
       if (++this.fails >= MAX_FAILS) console.warn('The black hole shader failed three times in a row: the processor draws the holes until a reload.', e);
       return false;
     }
   }
   /** drawHole's work: throws on an error, false where the card was lost on the way. */
   draw(R, plan) {
-    const gl = this.gl, W = R.w, T = this.target(W, R.h);
+    const gl = this.gl, W = R.w, F = frameOf(this.dev);
+    F.size(R.w, R.h);
     if (plan.V) this.radial(plan.V.RD);
     else if (!this.rd) this.radial(new Float32Array(GAS_TABLES.RAD_N * 6));
     gl.bindBuffer(gl.UNIFORM_BUFFER, this.ubo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, packHole(plan, this.emulateGrid, this.block));
-    const [x0, y0, x1, y1] = plan.draw, w = x1 - x0 + 1, h = y1 - y0 + 1, at = y0 * W + x0;
-    // the box up: the raster's colors and depths as they are (rows W apart, as they lie in its buffers)
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, W);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uBase);
-    gl.bindTexture(gl.TEXTURE_2D, T.baseC);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(R.buf), at * 4);
-    gl.activeTexture(gl.TEXTURE0 + SAMPLERS.uBaseZ);
-    gl.bindTexture(gl.TEXTURE_2D, T.baseZ);
-    gl.texSubImage2D(gl.TEXTURE_2D, 0, x0, y0, w, h, gl.RED, gl.FLOAT, R.depth, at);
-    gl.pixelStorei(gl.UNPACK_ROW_LENGTH, 0);
+    F.begin(plan.draw, { c: SAMPLERS.uBase, z: SAMPLERS.uBaseZ }, R);
     // (the tables on their units: the worlds' drawer may have bound others there)
     for (const [unit, t] of [[SAMPLERS.uBend, this.bend], [SAMPLERS.uBs, this.bs], [SAMPLERS.uRD, this.rd], [SAMPLERS.uPat, this.pat], [SAMPLERS.uLut, this.lut], [SAMPLERS.uTrig, this.trig]]) { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, T.fb);
-    gl.viewport(0, 0, W, R.h);
-    gl.enable(gl.SCISSOR_TEST);
-    gl.scissor(x0, y0, w, h);
     gl.useProgram(this.prog);
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 1, this.ubo);
     gl.bindVertexArray(this.vao);
     gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.disable(gl.SCISSOR_TEST);
-    gl.pixelStorei(gl.PACK_ROW_LENGTH, W);
-    gl.bindFramebuffer(gl.READ_FRAMEBUFFER, T.fb);
-    gl.readBuffer(gl.COLOR_ATTACHMENT0);
-    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.c, at * 4);
-    gl.readBuffer(gl.COLOR_ATTACHMENT1);
-    gl.readPixels(x0, y0, w, h, gl.RGBA, gl.UNSIGNED_BYTE, T.z, at * 4);
-    gl.pixelStorei(gl.PACK_ROW_LENGTH, 0);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    if (gl.isContextLost()) return false;
+    F.commit();
+    if (!F.end(R, plan.draw)) return false;
     const err = gl.getError();
     if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing a black hole`);
-    // all went through: into the raster, row by row
-    const C = new Uint8Array(R.buf), Z = new Uint8Array(R.depth.buffer, R.depth.byteOffset, R.depth.byteLength);
-    for (let y = y0; y <= y1; y++) {
-      const a = (y * W + x0) * 4, b = a + w * 4;
-      C.set(T.c.subarray(a, b), a);
-      Z.set(T.z.subarray(a, b), a);
-    }
     return true;
   }
   /**

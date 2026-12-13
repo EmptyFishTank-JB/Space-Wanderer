@@ -97,19 +97,24 @@ async function flightCase(id) {
   else if (id === 'feed-medium') shot = holeView(data, { id: FEED, L: 24, el: 25, at: [252, 128], t: 8.1 }); // (the hole off to the side, the companion's stream in view)
   else if (id === 'sgra') shot = holeView(data, { id: SGRA, L: 60, el: 25, t: 9.5 });
   else throw new Error(`no flight case ${id}`);
+  // (the frame's options as the game would hand them, camera swaying as a flown one does: without post, which the caller adds: the whole-frame parity page, dev/gpu-frame-parity.js, uses it)
+  const opts = (i) => { const w = sway(i); return { scene: shot.scene, sky: shot.sky, cam: turned(shot.cam, w.yaw, w.pitch), t: shot.t + i / 30, orbits: false }; };
   return {
     describe: { hole: !!shot.hole },
+    opts,
     start({ gpu, scale, canvas }) {
       canvas.width = Math.round(W0 * scale); canvas.height = Math.round(H0 * scale);
       const r = new GraphicsRenderer(), ctx = canvas.getContext('2d');
       return {
         frame(i) {
           r.stats.gas = null; r.stats.gpuWorlds = null; r.stats.gpuHole = null;
-          const w = sway(i);
-          r.render(ctx, { scene: shot.scene, sky: shot.sky, cam: turned(shot.cam, w.yaw, w.pitch), t: shot.t + i / 30, orbits: false, post: { ...POST, gpu } }, scale);
+          // (the one GPU frame with the card, as the game flies it: the frame's trips are the report's rb, up, dc)
+          r.render(ctx, { ...opts(i), post: { ...POST, gpu, frame: gpu } }, scale);
+          r.stats.gpuFrameLast = r.stats.gpuFrame;
         },
         // (a gas giant's pass on the card is the worlds' own number in the report: gw)
-        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds ?? r.stats.gpuGiant ?? r.stats.gpuOcean, gpuHole: r.stats.gpuHole }),
+        // (readbacks: the frame's trips back to the processor, from the GPU frame's own counts (stage 5): 0 where the frame ended on the card)
+        stats: () => ({ gas: r.stats.gas, gpuWorlds: r.stats.gpuWorlds ?? r.stats.gpuGiant ?? r.stats.gpuOcean, gpuHole: r.stats.gpuHole, ...(r.stats.gpuFrameLast ? { readbacks: r.stats.gpuFrameLast.readbacks } : {}) }),
         onCard: () => r.stats.gpuWorlds != null || r.stats.gpuHole != null || r.stats.gpuGiant != null || r.stats.gpuOcean != null,
       };
     },
@@ -195,9 +200,10 @@ async function modelsCase(id) {
       return {
         frame(i) {
           r.stats.gpuWorlds = null; r.stats.gpuHole = null; r.stats.gpuModels = null; r.stats.gpuScene = null;
-          r.render(ctx, { ...shot.opts(shot.t + i / 30), post: { ...POST, ...shot.post, gpu } }, scale);
+          r.render(ctx, { ...shot.opts(shot.t + i / 30), post: { ...POST, ...shot.post, gpu, frame: gpu } }, scale);
         },
-        stats: () => ({ gpuModels: r.stats.gpuModels, gpuWorlds: r.stats.gpuWorlds, ...trips() }),
+        // (in the GPU frame the readbacks are its own count: 0 where it ended on the card)
+        stats: () => ({ gpuModels: r.stats.gpuModels, gpuWorlds: r.stats.gpuWorlds, ...trips(), ...(r.stats.gpuFrame ? { readbacks: r.stats.gpuFrame.readbacks, uploads: r.stats.gpuFrame.uploads } : {}) }),
         onCard: () => !!(r.stats.gpuScene && r.stats.gpuScene.ok),
       };
     },

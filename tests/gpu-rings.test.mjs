@@ -138,7 +138,7 @@ test('the shader, step by step in JS (the block and the table only): the process
 test('the shader: one triangle, a color and a depth in and out, the block and the profile, no discard and no blending; the numbers celestial.js and render.js have', () => {
   assert.ok(RING_VS.includes('gl_VertexID') && RING_FS.startsWith('#version 300 es'));
   assert.ok(!/\bdiscard\b/.test(RING_FS), 'no discard');
-  for (const must of ['uniform Ring', 'uniform sampler2D uColor', 'uniform sampler2D uZ', 'uniform sampler2D uProf', 'layout(location = 0) out vec4 oColor', 'layout(location = 1) out vec4 oDepth', 'uintBitsToFloat', 'floatBitsToUint', 'texelFetch(uProf', 'precision highp float']) assert.ok(RING_FS.includes(must), must);
+  for (const must of ['uniform Ring', 'uniform sampler2D uColor', 'uniform sampler2D uZ', 'uniform sampler2D uProf', 'layout(location = 0) out vec4 oColor', 'layout(location = 1) out vec4 oDepth', 'zDecode(texelFetch(uZ', 'zEncode(dep)', 'texelFetch(uProf' /* (stage 5: the depth through the shared frame's snippet, frame.js) */, 'precision highp float']) assert.ok(RING_FS.includes(must), must);
   assert.ok(RING_FS.includes(`const int MAX_B = ${MAX_B};`) && RING_FS.includes(`const int MAX_G = ${MAX_G};`) && RING_FS.includes(`const int PROF_W = ${PROF_W};`) && RING_FS.includes(`const int RING_VEC4 = ${RING_VEC4};`));
   for (const [k, v] of Object.entries(HEAD)) assert.ok(RING_FS.includes(`H_${k} = ${v}`), `block slot ${k}`);
   assert.deepEqual(Object.keys(SAMPLERS), ['uColor', 'uZ', 'uProf']);

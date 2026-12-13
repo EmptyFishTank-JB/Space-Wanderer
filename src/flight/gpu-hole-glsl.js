@@ -84,6 +84,7 @@ layout(std140) uniform Hole {
 };
 uniform sampler2D uBase;   // the raster's colors, as they are
 uniform sampler2D uBaseZ;  // and its depths
+/*Z_GLSL*/
 uniform sampler2D uBend;   // the photon paths: u at turn angle j · DPHI for the impact parameter of row i (R32F, NPHI × nb)
 uniform sampler2D uBs;     // the impact parameters (R32F, nb × 1)
 uniform sampler2D uRD;     // the gas by radius (R32F, 6 × RAD_N)
@@ -408,7 +409,7 @@ void main() {
   vec4 base = texelFetch(uBase, P, 0);
   vec3 col = round(base.rgb * 255.0);
   float alpha = round(base.a * 255.0);
-  float dep = texelFetch(uBaseZ, P, 0).r;
+  float dep = zDecode(texelFetch(uBaseZ, P, 0));
   vec2 pc = vec2(P) + 0.5;
   float cx = h1.x, cy = h1.y, L = h1.z, reach = h1.w, shadow = h2.x, rsPx = h2.y, iz = h2.z, izNear = h2.w;
   bool farJets = h15.x > 0.5, nearJets = h15.y > 0.5, gasOn = h8.w > 0.5;
@@ -433,7 +434,7 @@ void main() {
       // where the light came from: L^2/d nearer the middle (past it, inside the ring: the other side)
       float sd = dd - (L * L) / dd;
       ivec2 sp = ivec2(clamp(rnd(cx + (dv.x / dd) * sd), h3.x, h3.z), clamp(rnd(cy + (dv.y / dd) * sd), h3.y, h3.w));
-      float sz = texelFetch(uBaseZ, sp, 0).r;
+      float sz = zDecode(texelFetch(uBaseZ, sp, 0));
       if (iz > 0.0 && sz > izNear) { done = true; p = outc; } // (the light it would show is hidden behind something in front: left as it is)
       else {
         vec4 sb = texelFetch(uBase, sp, 0);
@@ -473,6 +474,5 @@ void main() {
   }
   if (nearJets && !(outz > iz * 1.05)) { outc = packed3(outc + jets(pc, 1.0)); alpha = 255.0; }
   oColor = vec4(outc, alpha) / 255.0;
-  uint zb = floatBitsToUint(outz);
-  oDepth = vec4(uvec4(zb, zb >> 8u, zb >> 16u, zb >> 24u) & 255u) / 255.0;
+  oDepth = zEncode(outz);
 }`;

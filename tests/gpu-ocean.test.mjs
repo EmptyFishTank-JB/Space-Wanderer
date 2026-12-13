@@ -133,7 +133,7 @@ test('the shader\'s text: its version first, its precisions, no discard, one Oce
   assert.ok(OCEAN_FS.includes('layout(std140) uniform Ocean { vec4 uO[OH_N]; };') && OCEAN_FS.includes(`const int OH_N = ${OCEAN_VEC4};`));
   assert.deepEqual([...OCEAN_FS.matchAll(/^uniform sampler2D (\w+);/gm)].map((m) => m[1]), Object.keys(SAMPLERS), 'the samplers are the draw code\'s, in its units\' order');
   assert.deepEqual(Object.values(SAMPLERS), Object.keys(SAMPLERS).map((_, i) => i));
-  assert.ok(OCEAN_FS.includes('layout(location = 0) out vec4 oColor;') && OCEAN_FS.includes('layout(location = 1) out vec4 oDepth;') && OCEAN_FS.includes('floatBitsToUint(dep)'));
+  assert.ok(OCEAN_FS.includes('layout(location = 0) out vec4 oColor;') && OCEAN_FS.includes('layout(location = 1) out vec4 oDepth;') && OCEAN_FS.includes('zEncode(dep)')); // (stage 5: the depth is written through the shared frame's zEncode, src/render/gpu/frame.js)
   const code = OCEAN_FS.replace(/\/\/.*$/gm, '');
   assert.ok(!/\b(findMSB|findLSB|bitCount|imageLoad|textureGather|atomicAdd|compute)\b/.test(code), 'nothing from ES 3.10');
   const loops = [...code.matchAll(/for \(int \w+ = (-?\d+); \w+ (<|<=) (\w+);/g)];

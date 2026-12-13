@@ -98,7 +98,7 @@ test('the shader\'s text: its version first, its precisions, no discard, one Gia
   assert.ok(GIANT_FS.includes('layout(std140) uniform Giant { vec4 uG[GIANT_VEC4]; };') && GIANT_FS.includes(`const int GIANT_VEC4 = ${GIANT_VEC4};`));
   assert.deepEqual([...GIANT_FS.matchAll(/^uniform sampler2D (\w+);/gm)].map((m) => m[1]), Object.keys(SAMPLERS), 'the samplers are the draw code\'s, in its units\' order');
   assert.equal(new Set(Object.values(SAMPLERS)).size, Object.keys(SAMPLERS).length);
-  assert.ok(GIANT_FS.includes('layout(location = 0) out vec4 oColor;') && GIANT_FS.includes('layout(location = 1) out vec4 oDepth;') && GIANT_FS.includes('floatBitsToUint(dep)'));
+  assert.ok(GIANT_FS.includes('layout(location = 0) out vec4 oColor;') && GIANT_FS.includes('layout(location = 1) out vec4 oDepth;') && GIANT_FS.includes('zEncode(dep)')); // (stage 5: the depth is written through the shared frame's zEncode, src/render/gpu/frame.js)
   assert.ok(GIANT_FS.includes('dFdx(chi)') && GIANT_FS.includes('dFdy(chi)'), 'the streaks\' width from the label\'s change across the screen');
   assert.ok(!/\b(findMSB|findLSB|bitCount|imageLoad|textureGather|atomicAdd|compute)\b/.test(GIANT_FS.replace(/\/\/.*$/gm, '')), 'nothing from ES 3.10 (comments aside)');
   const loops = [...GIANT_FS.matchAll(/for \(int \w+ = 0; \w+ < (\w+);/g)].map((m) => m[1]);
