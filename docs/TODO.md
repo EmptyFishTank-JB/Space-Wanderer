@@ -12,9 +12,8 @@ open with what's wrong).
   (4) ships, stations, rocks and the rover (4a/4b); (5) post effects and a GPU-resident final frame, no readbacks; (6) close
   range (a giant's air, the ground, the sea); (7) interiors. The galaxy map's GPU path is being rebuilt (it was 3-5x slower
   than the CPU: one readback per pass).
-  **Stage 3 is on hold (the user, 2026-12-13):** water worlds stay on the CPU until their surfaces are improved (the water's
-  look and behavior are fine as they are, but the user wants to work on them first), and storms need work, above all from
-  afar. Port them to the GPU after that, not before. Stages 4 and 5 go ahead without them.
+  **Stage 3 goes ahead now (the user, 2026-12-13):** port the water worlds and storms as they are, then improve the water's
+  surfaces and the storms (above all from afar) on the GPU afterwards.
 - **A 1080p option, later (the user's intent, not scheduled):** after stage 5. Build every GPU stage resolution-independent now
   (W and H from the renderer, nothing tied to 320x180, sampling ready for sharper textures, nearest by default for the retro
   look). Retro 320x180 stays the default; 640x360 and 960x540 come first; 1080p needs sharper textures and decals, alien
