@@ -82,7 +82,7 @@ export function arrowHits(a, box) {
   return x0 < box[0] + box[2] && x1 > box[0] && y0 < box[1] + box[3] && y1 > box[1];
 }
 
-/** The +X arrow's color (light red) and the +Y arrow's (light green); the others keep the sight's. */
+/** The +X arrow's color (light green) and the +Y arrow's (light red); the others keep the sight's. The map's axes are the data's own: +X toward Sagittarius A*, +Y toward galactic longitude 90°, +Z toward galactic north. */
 export const ARROW_X_C = [150, 240, 150], ARROW_Y_C = [255, 140, 140]; // (+X light green, +Y light red)
-/** An arrow's color by its name: +X light red, +Y light green, -X, -Y and both Z the sight's (`base`, [r, g, b]). The shaft's fade and the overall fade apply on top, as alphas. */
+/** An arrow's color by its name: +X light green, +Y light red, -X, -Y and both Z the sight's (`base`, [r, g, b]). The shaft's fade and the overall fade apply on top, as alphas. */
 export const arrowColor = (name, base) => (name === '+x' ? ARROW_X_C : name === '+y' ? ARROW_Y_C : base);

@@ -378,6 +378,13 @@ export function stationFrame(st, t) {
   const r = v3.add(v3.mul(r0, Math.cos(spin)), v3.mul(u0, Math.sin(spin))), u = v3.cross(f, r);
   return { c: st.c, f, r, u, spin };
 }
+/**
+ * A walk view's vector (the walk's own frame: x fore, y to starboard, z up, so its screen's right is +y) into a world
+ * frame { f, r, u } that is right-handed (f × r = u: a station's, a spire's), as a function. Its y is flipped: the world's
+ * view takes right = f × u, so mapped straight across (y to r) what lies outside the glass of a concourse would be seen
+ * as in a mirror, the pads' numbers reversed.
+ */
+export const walkInto = (fr) => (d) => v3.add(v3.add(v3.mul(fr.f, d[0]), v3.mul(fr.r, -d[1])), v3.mul(fr.u, d[2]));
 /** A world point (km) into station-local meters [x along the axis, y, z], and back. */
 export function toStation(fr, p) { const d = v3.mul(v3.sub(p, fr.c), 1000); return [v3.dot(d, fr.f), v3.dot(d, fr.r), v3.dot(d, fr.u)]; }
 export function fromStation(fr, q) { return v3.add(fr.c, v3.mul(v3.add(v3.add(v3.mul(fr.f, q[0]), v3.mul(fr.r, q[1])), v3.mul(fr.u, q[2])), 0.001)); }

@@ -287,7 +287,7 @@ export function vesperRaysOf(body, pod, t) {
     // (banked into the turn, the bank as the speed asks of the circle; nosing up a touch on the beat)
     const bank = Math.atan((v * v) / (rad * 9.8)) * 2.2, pitch = Math.sin(ph * Math.PI * 2) * 0.08;
     const f = v3.norm(v3.add(fwd, v3.mul(B.up, pitch)));
-    const u0 = v3.norm(v3.add(v3.mul(B.up, Math.cos(bank)), v3.mul(radial, -Math.sin(bank)))), r = v3.norm(v3.cross(u0, f)), u = v3.cross(f, r);
+    const u0 = v3.norm(v3.add(v3.mul(B.up, Math.cos(bank)), v3.mul(radial, -Math.sin(bank)))), r = v3.norm(v3.cross(f, u0)), u = v3.cross(r, f); // (right-handed, r = f × u, as the flight's own frames: its starboard is on the right)
     out.push({ id: `${pod.id}:${k}`, sp: 'vesper', p, f, r, u, frame: Math.floor(ph * FLAP_FRAMES) % FLAP_FRAMES, calling: Math.floor(t / 11 + hash(h, 18) * 7) % 7 === 0 });
   }
   return out;
@@ -309,7 +309,7 @@ export function knockbellOpen(q, t = 0) {
 /** A frame turned about its up by a, and tipped by b about its new right. */
 const turned = (B, a, b) => {
   const f0 = v3.add(v3.mul(B.east, Math.cos(a)), v3.mul(B.north, Math.sin(a))), f = v3.norm(v3.add(v3.mul(f0, Math.cos(b)), v3.mul(B.up, Math.sin(b))));
-  const r = v3.norm(v3.cross(B.up, f)), u = v3.cross(f, r);
+  const r = v3.norm(v3.cross(f, B.up)), u = v3.cross(r, f); // (right-handed, as craft.js's ortho)
   return { f, r, u };
 };
 /**
@@ -330,8 +330,8 @@ export function membersOf(body, g, t) {
     const ph = ((t / pulse + hash(g.seed, 9)) % 1 + 1) % 1, az = Math.sin(ph * Math.PI * 2) * 6;
     if (g.adult) {
       const fr = turned(B, t * 0.01 + hash(g.seed, 10) * 6.28, 0), tilt = Math.sin(t * 0.07 + g.seed) * 0.08;
-      const u = v3.norm(v3.add(fr.u, v3.mul(fr.f, tilt))), f = v3.norm(v3.cross(fr.r, u));
-      out.push({ id: `${g.id}:adult`, sp: 'glintAdult', p: at(ax, ay, az), f, r: v3.cross(u, f), u, frame: Math.floor(ph * FLAP_FRAMES) % FLAP_FRAMES, calling: false });
+      const u = v3.norm(v3.add(fr.u, v3.mul(fr.f, tilt))), f = v3.norm(v3.cross(u, fr.r));
+      out.push({ id: `${g.id}:adult`, sp: 'glintAdult', p: at(ax, ay, az), f, r: v3.cross(f, u), u, frame: Math.floor(ph * FLAP_FRAMES) % FLAP_FRAMES, calling: false });
     }
     const nS = g.swarms || 1;
     for (let s = 0; s < nS; s++) {
@@ -367,8 +367,8 @@ export function membersOf(body, g, t) {
       const kn = 8 + hash(h, 7), q = ((t + hash(h, 8) * kn) % kn + kn) % kn, open = knockbellOpen(q, t + k);
       const p = at(Math.cos(a) * rad, Math.sin(a) * rad, (hash(h, 5) - 0.5) * 60 - (1 - open) * 3 + Math.sin(t * 0.15 + k) * 2);
       const fr = turned(B, hash(h, 6) * 6.28 + t * 0.02, 0), tilt = 0.35 + Math.sin(t * 0.05 + k) * 0.15;
-      const u = v3.norm(v3.add(v3.mul(fr.u, Math.cos(tilt)), v3.mul(fr.f, Math.sin(tilt)))), f = v3.norm(v3.cross(fr.r, u));
-      out.push({ id: `${g.id}:${k}`, sp: 'knockbell', p, f, r: v3.cross(u, f), u, frame: Math.round(open * (FLAP_FRAMES - 1)), open, calling: q < 1, callAt: Math.floor((t + hash(h, 8) * kn) / kn) });
+      const u = v3.norm(v3.add(v3.mul(fr.u, Math.cos(tilt)), v3.mul(fr.f, Math.sin(tilt)))), f = v3.norm(v3.cross(u, fr.r));
+      out.push({ id: `${g.id}:${k}`, sp: 'knockbell', p, f, r: v3.cross(f, u), u, frame: Math.round(open * (FLAP_FRAMES - 1)), open, calling: q < 1, callAt: Math.floor((t + hash(h, 8) * kn) / kn) });
     }
     return out;
   }

@@ -128,9 +128,9 @@ export function spireTrafficAt(scene, sp, sysId, t, skip = () => false) {
   const out = [];
   for (const v of spireVisitsAt(sysId, t, sp)) {
     if (skip(v)) continue;
-    const L = spireLegAt(v, t), f = v3.norm(toW(L.face)), r = v3.norm(v3.cross(toW(L.up), f));
+    const L = spireLegAt(v, t), f = v3.norm(toW(L.face)), r = v3.norm(v3.cross(f, toW(L.up))); // (right-handed, r = f × u, as craft.js's ortho: a hull's starboard on the right)
     const s = STATUS[L.phase];
-    out.push({ ...v, phase: L.phase, p: v3.add(w.p, v3.mul(toW(L.p), 1 / 1000)), f, r, u: v3.cross(f, r), thrust: L.thrust, flash: L.flash, charge: L.charge, gearDown: L.gear, sc: false, spire: true, spireId: sp.id, host: sp.body.id, status: `${typeof s === 'function' ? s(v) : s} · ${sp.name}` });
+    out.push({ ...v, phase: L.phase, p: v3.add(w.p, v3.mul(toW(L.p), 1 / 1000)), f, r, u: v3.cross(r, f), thrust: L.thrust, flash: L.flash, charge: L.charge, gearDown: L.gear, sc: false, spire: true, spireId: sp.id, host: sp.body.id, status: `${typeof s === 'function' ? s(v) : s} · ${sp.name}` });
   }
   return out;
 }
