@@ -8,6 +8,7 @@ import { FOCAL } from '../render/celestial.js';
 import { W, H, mix, noise3, hash } from '../render/gfx.js';
 
 import { pack } from '../walk/raster.js';
+import { fwdBoost, G, HAZE } from '../render/scatter.js';
 
 /**
  * The small planet's place in the feeding scene (star.menuPlanet: x, y the middle, ax, ay how far it drifts, period s,
@@ -184,8 +185,12 @@ export class MenuRenderer extends GraphicsRenderer {
           dens[k] = d * d * (3 - 2 * d) * L.k;
           let lrr = L.amb, lgg = L.amb, lbb = L.amb;
           const wx = cam.p[0] + (cam.f[0] + cam.r[0] * dx + cam.u[0] * dy) * L.z, wy = cam.p[1] + (cam.f[1] + cam.r[1] * dx + cam.u[1] * dy) * L.z, wz = cam.p[2] + (cam.f[2] + cam.r[2] * dx + cam.u[2] * dy) * L.z;
+          // (forward scatter, scatter.js: the haze's grains throw a star's light on toward the eye most when the star is behind the plane's point, the eye looking
+          // toward it through the haze; vx: the eye's ray to the point, unit)
+          const il = 1 / Math.sqrt(1 + dx * dx + dy * dy), vx = (wx - cam.p[0]) / L.z * il, vy = (wy - cam.p[1]) / L.z * il, vz = (wz - cam.p[2]) / L.z * il;
           for (const s of N.stars) {
-            const ex = wx - s.p[0], ey = wy - s.p[1], ez = wz - s.p[2], w = s.power / (1 + (ex * ex + ey * ey + ez * ez) / (s.reach * s.reach));
+            const ex = wx - s.p[0], ey = wy - s.p[1], ez = wz - s.p[2], e2 = ex * ex + ey * ey + ez * ez, cosT = -(ex * vx + ey * vy + ez * vz) / (Math.sqrt(e2) || 1);
+            const w = (s.power / (1 + e2 / (s.reach * s.reach))) * fwdBoost(G.NEBULA, HAZE.NEBULA_K, cosT);
             lrr += (s.c[0] / 255) * w; lgg += (s.c[1] / 255) * w; lbb += (s.c[2] / 255) * w;
           }
           lr[k * 3] = lrr; lr[k * 3 + 1] = lgg; lr[k * 3 + 2] = lbb;

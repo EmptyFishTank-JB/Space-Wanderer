@@ -11,13 +11,18 @@
 // bands every generated ring has) times 0.9, faded in over the first 6 to 96 km of distance (the rocks stand for it close
 // up), times ringletK (Mavis 1102's ringlets). It is the band's tint (or the ring's) at 0.5 + 0.5 |cos| of the light on the
 // plane, or at 0.12 in the world's shadow (a cylinder of the world's radius along the light), laid over what's there by that
-// opacity; a pixel whose opacity is over a half takes the ring's depth. The processor draws no shadow of the rings on the
-// ball, no brighter face toward the light and no forward scatter, so neither does the card (the same pixels is the point).
+// opacity; a pixel whose opacity is over a half takes the ring's depth. The light on the sheet is scatter.js ringLight's, step by
+// step: the lit face (with the ice's opposition surge) or the unlit one (only what comes through, tau exp(-tau / mu): dense
+// bands dark), each band's dust fraction (its tint texel's fourth number) forward-scattering the sun's light when the eye looks
+// toward it, added over the blend. The rings' shadow on the ball is found per pixel of the ball from the depth it left (render.js
+// sphereFill's ringsOnly step, ringlight.js ringShadowOn): the sun's ray from the ball's point to the sheet, its opacity there.
 //
 // The profile goes to the card as a one-row float texture: a band a texel (its radii in and out, its opacity), its tint a
-// texel the same distance on, a gap a texel after those (its radii, and the opacity of the band it cuts), the shader summing
-// them as ringProfile does; the numbers it can't tabulate (the ringlets, the lighting) are in the block.
+// texel the same distance on (and its dust fraction, in the tint's fourth number), a gap a texel after those (its radii, and the
+// opacity of the band it cuts), the shader summing them as ringProfile does; the numbers it can't tabulate (the ringlets, the
+// lighting) are in the block.
 import { ringBandAt } from '../render/celestial.js';
+import { bandDust } from '../render/scatter.js';
 
 /** The most bands and gaps a profile holds (Uranus's eleven bands, Saturn's six gaps); a ring with more stays the processor's. */
 export const MAX_B = 32, MAX_G = 16;
@@ -51,7 +56,7 @@ export function planRing(S, view) {
 const profiles = new WeakMap();
 /**
  * A ring's profile as the card's texture (PROF_W x 1 RGBA32F, made once a geometry's bands): texel i the band i: [in, out
- * (radii), opacity, 0]; texel MAX_B + i its tint [r, g, b, 0]; texel 2 MAX_B + j the gap j: [in, out, the opacity of the band it
+ * (radii), opacity, 0]; texel MAX_B + i its tint [r, g, b, dust fraction]; texel 2 MAX_B + j the gap j: [in, out, the opacity of the band it
  * cuts, 0]. A ring without bands (a generated one) has an empty profile: its noise is the shader's own.
  */
 export function packProfile(G) {
@@ -59,7 +64,7 @@ export function packProfile(G) {
   let P = profiles.get(key);
   if (P && P.gaps === G.gaps) return P.data;
   const data = new Float32Array(PROF_W * 4);
-  (G.bands || []).forEach((b, i) => { data.set([b.inner, b.outer, b.k, 0], i * 4); data.set([...b.tint, 0], (MAX_B + i) * 4); });
+  (G.bands || []).forEach((b, i) => { data.set([b.inner, b.outer, b.k, 0], i * 4); data.set([...b.tint, bandDust(b)], (MAX_B + i) * 4); });
   (G.gaps || []).forEach((g, j) => { const b = ringBandAt(G, (g.inner + g.outer) / 2); data.set([g.inner, g.outer, b ? b.k : 0, 0], (2 * MAX_B + j) * 4); });
   profiles.set(key, { gaps: G.gaps, data });
   return data;
@@ -72,7 +77,7 @@ const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
  * view's axes (forward, right, up: a pixel's ray is (1, dx, dy)), the light the same, the light's strength on the plane.
  *   [0] W, H, FOCAL, 0         [1] the box x0, y0, x1, y1      [2] the eye from the world's middle (radii), the radius (km)
  *   [3] the axis, the eye's height over the plane (radii)      [4] the light, 0.5 + 0.5 |light . axis|
- *   [5] inner, outer (radii), bands, gaps      [6] ringlets, 1 where it has bands, 0, 0      [7] the tint
+ *   [5] inner, outer (radii), bands, gaps      [6] ringlets, 1 where it has bands, the light . the axis (signed: which side of the sheet the sun is on), 0      [7] the tint
  * view: { W, H, FOCAL, cam: { f, r, u } }.
  */
 export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
@@ -85,7 +90,7 @@ export function packRing(plan, view, out = new Float32Array(RING_FLOATS)) {
   put(HEAD.AXIS, S.fA, S.rA, S.uA, S.ocA / R);
   put(HEAD.LIGHT, ...ax(S.Ld), 0.5 + 0.5 * Math.abs(dot(S.Ld, S.ringA)));
   put(HEAD.EDGES, G.inner, G.outer, G.bands ? G.bands.length : 0, G.bands ? (G.gaps || []).length : 0);
-  put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0);
+  put(HEAD.KIND, G.ringlets || 0, G.bands ? 1 : 0, dot(S.Ld, S.ringA));
   put(HEAD.TINT, ...G.tint, 0);
   return out;
 }
