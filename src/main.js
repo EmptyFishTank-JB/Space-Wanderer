@@ -24,6 +24,7 @@ import { mountWalk } from './ui/walk.js';
 import { mountPilot } from './ui/pilot.js';
 import { menuAtBoot, takeAboardOnce } from './ui/mainmenu.js';
 import { setBubbleClose, bubbleCloseFrom } from './render/bubblefill.js';
+import { setBubbleSmooth, bubbleSmoothFrom } from './render/bubbles3d.js';
 
 function pickStorage() {
   try {
@@ -55,6 +56,7 @@ async function main() {
   const journal = await openJournal();
   const params = new URLSearchParams(location.search);
   { const bc = bubbleCloseFrom(location.search); if (bc != null) setBubbleClose(bc); } // (?bubbleclose=1.2: the galaxy map's bubble closing radius, ly)
+  { const bs = bubbleSmoothFrom(location.search); if (bs != null) setBubbleSmooth(bs); } // (?bubblesmooth=2: the blend of one faction's overlapping bubbles, ly; 0 for hard seams)
   const game = !params.has('wanderer');
 
   // while a long absence is caught up the screen stays dark; say so quietly

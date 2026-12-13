@@ -36,6 +36,30 @@ export const CLOUD_OFF1 = [17, 5, 9]; // the second layer's offset (voxels)
 export const WHITE_MIX = [0, 0.12, 0.24, 0.36]; // how far toward white the brightest levels go
 export const WALL_WHITE = 0.18; // a wall is lit this much paler than a shell
 export const DRIFT = [[1.0, 0.45, 0.25], [-0.55, 0.3, -0.7]]; // the layers' drift, voxels per second
+export const ENCLOSED_MIX = 0.8; // a wall that cuts an enclosed faction out of a pocket is this much its color, the rest the enclosing faction's
+export const ENCLOSED_WALL_WHITE = 0.1; // and lit this much paler than a shell (a wall between equals: WALL_WHITE)
+
+// ───────── smooth unions ─────────
+export const BUBBLE_SMOOTH = 2; // the blend (ly) of one faction's overlapping bubbles: two touching bubbles bulge BUBBLE_SMOOTH / 4 (0.5 ly) into the crease, two a gap of up to half of it (1 ly, inside the closing size of 1.2) apart join, and a cluster goes lumpy like clay (the bubbles' radii run 1.2 to 4 ly); 0 keeps the hard seams. The default of the dev setting ?bubblesmooth=
+export const SMOOTH_REACH = 1.3; // a sphere shapes the blended surface only within this many blends of its own: the radius a ray must enter to count
+export const SMOOTH_MAXG = 32; // the spheres of one group marched at once for a ray (the first this many of the tile's list whose reach it enters; the card's shader has the same)
+export const SMOOTH_GROUPS = 4; // and the groups marched for one ray
+export const SMOOTH_ITER = 64; // the most steps of the sphere tracing through one group
+export const SMOOTH_MIN_STEP = 0.08; // the least step (ly) of that tracing
+export const SMOOTH_STEP = 0.9; // and the fraction of the field's value it strides (the field's slope may pass 1 where three bubbles blend)
+export const SMOOTH_BISECT = 6; // halvings that place a crossing
+
+let smoothLy = BUBBLE_SMOOTH;
+/** The blend now in force (ly): same-faction bubbles within it of each other merge smoothly. */
+export const bubbleSmooth = () => smoothLy;
+/** Sets the blend (ly; 0 or less keeps the hard union). */
+export function setBubbleSmooth(v) { smoothLy = Number.isFinite(+v) ? Math.max(0, +v) : BUBBLE_SMOOTH; }
+/** The blend an address's query asks for (?bubblesmooth=0.8), or null. */
+export function bubbleSmoothFrom(search) {
+  let v = null;
+  try { v = new URLSearchParams(search || '').get('bubblesmooth'); } catch { /* not a query */ }
+  return v != null && v !== '' && Number.isFinite(+v) ? Math.max(0, Math.min(4, +v)) : null;
+}
 
 
 // ───────── which spheres show any surface at all ─────────
@@ -93,6 +117,7 @@ function exposed(sc, i, nbs) {
  */
 export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   const { C, f, r: R, u, cx, cy, foc } = cam, list = [], fill = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill : null;
+  const kS = opts.smooth != null ? Math.max(0, +opts.smooth || 0) : smoothLy, reach = SMOOTH_REACH * kS; // (the blend, ly; 0: the hard union)
   /** The screen box of a sphere (eye-relative center, radius), or null when it can't show in the view. */
   const silh = (mx, my, mz, rad) => {
     const D2 = mx * mx + my * my + mz * mz, zc = mx * f[0] + my * f[1] + mz * f[2];
@@ -106,7 +131,12 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
     const shows = !(zc < -rad) && !(x1 < view.x0 || x0 >= view.x1 || y1 < view.y0 || y0 >= view.y1);
     return { x0, x1, y0, y1, D2, shows };
   };
-  const entry = (k) => { const s = spheres[k], mx = s.pos[0] - C[0], my = s.pos[1] - C[1], mz = s.pos[2] - C[2], rad = s.r, b = silh(mx, my, mz, rad); return { k, mx, my, mz, rad, fi: s.fi, x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, D2: b.D2, shows: b.shows }; };
+  const entry = (k) => {
+    const s = spheres[k], mx = s.pos[0] - C[0], my = s.pos[1] - C[1], mz = s.pos[2] - C[2], rad = s.r, b = silh(mx, my, mz, rad);
+    const e = { k, mx, my, mz, rad, fi: s.fi, x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, D2: b.D2, shows: b.shows };
+    if (kS > 0) { const g = silh(mx, my, mz, rad + reach); e.gx0 = g.x0; e.gx1 = g.x1; e.gy0 = g.y0; e.gy1 = g.y1; e.shows = b.shows || g.shows; } // (a blended sphere's reach: the bounds its group's rays are binned by)
+    return e;
+  };
   for (let k = 0; k < spheres.length; k++) { const e = entry(k); if (e.shows) list.push(e); }
   if (opts.max && list.length > opts.max) { list.sort((p, q) => p.D2 - q.D2); list.length = opts.max; }
   // (the filled regions in view, and the spheres they need whether or not those are in view: the owners of their cells)
@@ -140,17 +170,24 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   // which spheres intersect which in 3D (only they can hide or claim each other's points): a sweep along x
   const order = Array.from({ length: n }, (_, i) => i).sort((a, b) => sc.mx[a] - sc.mx[b]), nbs = Array.from({ length: n }, () => []), pairs = [];
   let rmax = 0; for (let i = 0; i < n; i++) rmax = Math.max(rmax, sc.rr[i]);
+  const shade = kS > 0 && opts.smoothMode === 'shade', sn = shade ? Array.from({ length: n }, () => []) : null; // (shade: the processor's cheap way, the blended normals of the unmoved spheres; each one's same-faction spheres within the blend)
+  const grp = new Int32Array(n).fill(-1), blend = new Uint8Array(n), uf = kS > 0 ? Int32Array.from({ length: n }, (_, i) => i) : null; // (the smooth groups: spheres of one faction within the blend of each other)
+  const ufFind = (x) => { while (uf[x] !== x) { uf[x] = uf[uf[x]]; x = uf[x]; } return x; };
+  const ufJoin = (i, j) => { blend[i] = blend[j] = 1; if (sn) { sn[i].push(j); sn[j].push(i); } const p = ufFind(i), q = ufFind(j); if (p !== q) uf[Math.max(p, q)] = Math.min(p, q); };
   for (let a = 0; a < n; a++) {
     const i = order[a];
     for (let b = a + 1; b < n; b++) {
       const j = order[b], dx = sc.mx[j] - sc.mx[i];
-      if (dx > sc.rr[i] + rmax) break;
-      const dy = sc.my[j] - sc.my[i], dz = sc.mz[j] - sc.mz[i], rs = sc.rr[i] + sc.rr[j];
-      if (dx * dx + dy * dy + dz * dz >= rs * rs) continue;
+      if (dx > sc.rr[i] + rmax + kS) break;
+      const dy = sc.my[j] - sc.my[i], dz = sc.mz[j] - sc.mz[i], rs = sc.rr[i] + sc.rr[j], d2 = dx * dx + dy * dy + dz * dz;
+      if (d2 >= rs * rs) { if (kS > 0 && sc.fi[i] === sc.fi[j] && d2 < (rs + kS) * (rs + kS)) ufJoin(i, j); continue; }
       nbs[i].push(j); nbs[j].push(i);
-      if (sc.fi[i] !== sc.fi[j]) pairs.push(i < j ? [i, j] : [j, i]);
+      if (sc.fi[i] !== sc.fi[j]) pairs.push(i < j ? [i, j] : [j, i]); else if (kS > 0) ufJoin(i, j);
     }
   }
+  if (kS > 0) for (let i = 0; i < n; i++) if (blend[i]) grp[i] = ufFind(i);
+  sc.kS = kS; sc.reach = reach; sc.grp = grp; sc.shade = shade;
+  if (shade) { sc.snbS = new Int32Array(n + 1); sc.snb = new Int32Array(sn.reduce((q, l) => q + l.length, 0)); for (let i = 0, q = 0; i < n; i++) { sc.snbS[i] = q; for (const j of sn[i].sort((a, b) => a - b)) sc.snb[q++] = j; sc.snbS[i + 1] = q; } }
   sc.nbS = new Int32Array(n + 1); sc.nb = new Int32Array(nbs.reduce((s, l) => s + l.length, 0));
   for (let i = 0, q = 0; i < n; i++) { // (each one's neighbors, the deepest overlap first: the likeliest to hold a hit, so a rejected hit is rejected early)
     sc.nbS[i] = q;
@@ -184,17 +221,29 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
     sc.rox[r] = rg.o[0] - C[0]; sc.roy[r] = rg.o[1] - C[1]; sc.roz[r] = rg.o[2] - C[2]; sc.rh[r] = rg.h; sc.rnx[r] = rg.n[0]; sc.rny[r] = rg.n[1]; sc.rnz[r] = rg.n[2]; sc.rzoff[r] = rg.zoff;
     sc.rrep[r] = kmap.get(rg.rep); sc.rcS[r + 1] = sc.rcS[r] + rg.list.length;
     rg.list.forEach((k, a) => { sc.rcL[sc.rcS[r] + a] = kmap.get(k); });
-    for (const [a, b] of rg.pairs) { const i = kmap.get(a), j = kmap.get(b); if (i === undefined || j === undefined) continue; const w = wallOf(i, j); if (w) { w.reg = r + 1; w.pm = 0; wl.push(w); } }
+    for (const [a, b] of rg.pairs) {
+      const i = kmap.get(a), j = kmap.get(b); if (i === undefined || j === undefined) continue;
+      const w = wallOf(i, j);
+      if (w) { w.reg = r + 1; w.pm = 0; wl.push(w); }
+    }
   });
   sc.atlas = fill ? fill.atlas : null;
+  // the enclosed factions: a foreign sphere among a filled region's candidates is enclosed by that region's faction; each wall between it and a sphere of that faction (a lens or inside the region) cuts it out: enc 1 when the first sphere is the enclosed one, 2 the second, 0 neither
+  const encBy = new Int32Array(n).fill(-1);
+  regs.forEach((e) => { const rg = fill.regions[e.q]; for (const k of rg.list) { const i = kmap.get(k); if (i !== undefined && sc.fi[i] !== rg.fi) encBy[i] = rg.fi; } });
+  for (const w of wl) w.enc = encBy[w.i] >= 0 && sc.fi[w.j] === encBy[w.i] ? 1 : encBy[w.j] >= 0 && sc.fi[w.i] === encBy[w.j] ? 2 : 0;
   const nw = wl.length;
+  sc.wenc = new Int8Array(nw);
   sc.nw = nw; sc.wreg = new Int32Array(nw); sc.wi = new Int32Array(nw); sc.wj = new Int32Array(nw); sc.wk = new Float64Array(nw); sc.wpm = new Float64Array(nw);
   sc.wnx = new Float64Array(nw); sc.wny = new Float64Array(nw); sc.wnz = new Float64Array(nw); sc.wnf = new Float64Array(nw); sc.wnr = new Float64Array(nw); sc.wnu = new Float64Array(nw); sc.wcol = new Float32Array(nw * 12);
   wl.forEach((w, q) => {
-    sc.wreg[q] = w.reg; sc.wnx[q] = w.nx; sc.wny[q] = w.ny; sc.wnz[q] = w.nz; sc.wi[q] = w.i; sc.wj[q] = w.j; sc.wk[q] = w.k; sc.wpm[q] = w.pm;
+    sc.wenc[q] = w.enc || 0; sc.wreg[q] = w.reg; sc.wnx[q] = w.nx; sc.wny[q] = w.ny; sc.wnz[q] = w.nz; sc.wi[q] = w.i; sc.wj[q] = w.j; sc.wk[q] = w.k; sc.wpm[q] = w.pm;
     sc.wnf[q] = w.nx * f[0] + w.ny * f[1] + w.nz * f[2]; sc.wnr[q] = w.nx * R[0] + w.ny * R[1] + w.nz * R[2]; sc.wnu[q] = w.nx * u[0] + w.ny * u[1] + w.nz * u[2];
-    const a = cols[sc.fi[w.i]], b = cols[sc.fi[w.j]];
-    for (let l = 0; l < 4; l++) for (let c = 0; c < 3; c++) { const m = (a[c] + b[c]) / 2, wm = WHITE_MIX[l] + WALL_WHITE; sc.wcol[q * 12 + l * 3 + c] = m + (255 - m) * wm; } // (the wall: both colors, lit paler)
+    const a = cols[sc.fi[w.i]], b = cols[sc.fi[w.j]], enc = w.enc || 0, ea = enc === 1 ? a : b, eo = enc === 1 ? b : a; // (ea: the enclosed faction's color, if any)
+    for (let l = 0; l < 4; l++) for (let c = 0; c < 3; c++) {
+      if (enc) { const m = ENCLOSED_MIX * ea[c] + (1 - ENCLOSED_MIX) * eo[c], wm = WHITE_MIX[l] + ENCLOSED_WALL_WHITE; sc.wcol[q * 12 + l * 3 + c] = m + (255 - m) * wm; continue; } // (a wall that cuts an enclosed faction out: mostly its color)
+      const m = (a[c] + b[c]) / 2, wm = WHITE_MIX[l] + WALL_WHITE; sc.wcol[q * 12 + l * 3 + c] = m + (255 - m) * wm; // (the wall: both colors, lit paler)
+    }
   });
   sc.rgb = new Float32Array(cols.length * 12);
   cols.forEach((c, fi) => { for (let l = 0; l < 4; l++) for (let k = 0; k < 3; k++) sc.rgb[fi * 12 + l * 3 + k] = c[k] + (255 - c[k]) * WHITE_MIX[l]; });
@@ -225,7 +274,9 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
     for (let e = 0; e < items; e++) { if (!keep(e)) continue; const [x0, x1, y0, y1] = range(boundOf(e)); for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) lst[at[y * gw + x]++] = e; }
     return [cnt, lst];
   };
-  [sc.sStart, sc.sList] = bin(n, (i) => list[i], (i) => live[i]);
+  [sc.sStart, sc.sList] = bin(n, (i) => list[i], (i) => live[i] && (shade || !blend[i])); // (a blended sphere has no analytic hit: its group is marched, unless shade keeps its hit and only blends its normal)
+  if (kS > 0 && !shade) [sc.gStart, sc.gList] = bin(n, (i) => ({ x0: list[i].gx0, x1: list[i].gx1, y0: list[i].gy0, y1: list[i].gy1 }), (i) => blend[i] && !list[i].support);
+  else { sc.gStart = null; sc.gList = null; }
   [sc.wStart, sc.wList] = bin(nw, (q) => (sc.wreg[q] ? regs[sc.wreg[q] - 1].b : area(list[sc.wi[q]]) <= area(list[sc.wj[q]]) ? list[sc.wi[q]] : list[sc.wj[q]]));
   [sc.rStart, sc.rList] = bin(nr, (r) => regs[r].b);
   sc.hrg = new Int32Array(MAXH); sc.ht = new Float64Array(MAXH); sc.hk = new Int8Array(MAXH); sc.hi = new Int32Array(MAXH); sc.hv = new Float64Array(MAXH);
@@ -289,6 +340,150 @@ function marchRegion(sc, r, dx, dy, dz, a, nh) {
   return nh;
 }
 
+
+// ───────── smooth unions: the blended field, marched ─────────
+const GDONE = new Int32Array(SMOOTH_GROUPS), GMEM = new Int32Array(SMOOTH_MAXG), GA = new Float64Array(SMOOTH_MAXG), MT0 = new Float64Array(SMOOTH_MAXG), MT1 = new Float64Array(SMOOTH_MAXG);
+
+/**
+ * The smooth minimum of the signed distances a[0..n) with blend k (ly): the polynomial blend, all the spheres at once so the
+ * order of the list does not matter. With m the least, w_j = max(0, k - (a_j - m)) (w = k for the least itself):
+ * F = m - (sum w_j^2 - k^2) / (4 k). One sphere is its own distance exactly; two equal ones at their crease are k / 4 lower; a sphere
+ * farther than k beyond the least adds nothing. Its gradient (the surface normal) is a weighted mean of the spheres' own:
+ * the least one weighs 1 - sum of the others' w / (2 k), each other w_j / (2 k) (the weights sum to 1).
+ */
+export function smoothMin(a, n, k) {
+  let m = 1e300; for (let q = 0; q < n; q++) if (a[q] < m) m = a[q];
+  let S = 0; for (let q = 0; q < n; q++) { const w = k - (a[q] - m); if (w > 0) S += w * w; }
+  return m - (S - k * k) / (4 * k);
+}
+
+/**
+ * The reference for what the marcher computes (the tests', and anything that wants to look): the blended field of spheres [{ pos, r }]
+ * (one faction's group) with blend k at p: { f (the smooth minimum of the signed distances; < 0 inside the smooth union), grad (its
+ * gradient, the unit normal of the surface where f = 0), owner (the index of the nearest sphere) }. k <= 0: the hard union.
+ */
+export function blendedField(spheres, k, p) {
+  const n = spheres.length, a = new Array(n), e = new Array(n);
+  let m = 1e300, own = 0;
+  for (let q = 0; q < n; q++) {
+    const s = spheres[q], ex = p[0] - s.pos[0], ey = p[1] - s.pos[1], ez = p[2] - s.pos[2], l = Math.hypot(ex, ey, ez) || 1;
+    a[q] = l - s.r; e[q] = [ex / l, ey / l, ez / l];
+    if (a[q] < m) { m = a[q]; own = q; }
+  }
+  if (!(k > 0)) return { f: m, grad: e[own], owner: own };
+  let S = 0, wo = 0; for (let q = 0; q < n; q++) { const w = k - (a[q] - m); if (w > 0) { S += w * w; if (q !== own) wo += w; } }
+  const g = [0, 0, 0];
+  for (let q = 0; q < n; q++) { const w = q === own ? 1 - wo / (2 * k) : Math.max(0, k - (a[q] - m)) / (2 * k); for (let c = 0; c < 3; c++) g[c] += w * e[q][c]; }
+  const gl = Math.hypot(...g) || 1;
+  return { f: m - (S - k * k) / (4 * k), grad: g.map((v) => v / gl), owner: own };
+}
+
+/**
+ * The blended field of the group's nm spheres (scene numbers in GMEM) at the point t along the ray (the eye-relative point x, y, z): the
+ * smooth minimum of their signed distances, over the spheres whose reach the ray is in at t (MT0..MT1: where it is inside the sphere grown by
+ * the reach; any other is farther than the reach and shapes nothing near the surface). Where none is, the reach itself (nothing is nearer).
+ * Leaves each sphere's distance in GA (1e9 for those out of reach).
+ */
+function groupField(sc, nm, x, y, z, t) {
+  const { mx, my, mz, rr } = sc, k = sc.kS;
+  let m = 1e300;
+  for (let q = 0; q < nm; q++) {
+    if (t < MT0[q] || t > MT1[q]) { GA[q] = 1e9; continue; }
+    const j = GMEM[q], ex = x - mx[j], ey = y - my[j], ez = z - mz[j], d = Math.sqrt(ex * ex + ey * ey + ez * ez) - rr[j];
+    GA[q] = d; if (d < m) m = d;
+  }
+  if (m === 1e300) return sc.reach;
+  let S = 0; for (let q = 0; q < nm; q++) { const w = k - (GA[q] - m); if (w > 0) S += w * w; }
+  return m - (S - k * k) / (4 * k);
+}
+
+/**
+ * Marches the ray (direction dx, dy, dz, squared length a) through the blended surface of the group of GMEM[0..nm): sphere
+ * tracing on the group's field, the crossings bisected, the kept ones (in no foreign sphere, no filled territory just outside)
+ * appended to the hit arrays with the owner (the nearest sphere there), the fresnel's cos^2 from the field's gradient. Returns the new count.
+ */
+function marchGroup(sc, cell, nm, t0, t1, dx, dy, dz, a, nh, withFill) {
+  const { ht, hk, hi, hv, hrg, mx, my, mz, rr, rr2, nbS, nb } = sc, k = sc.kS, dl = Math.sqrt(a), minStep = SMOOTH_MIN_STEP / dl;
+  let t = t0, d0 = groupField(sc, nm, t * dx, t * dy, t * dz, t);
+  for (let it = 0; it < SMOOTH_ITER && t < t1; it++) {
+    const tn = Math.min(t1, t + Math.max(minStep, (SMOOTH_STEP * Math.abs(d0)) / dl)), d1 = groupField(sc, nm, tn * dx, tn * dy, tn * dz, tn);
+    if ((d0 < 0) === (d1 < 0)) { t = tn; d0 = d1; continue; }
+    let ta = t, tb = tn, db = d1; const neg = d0 < 0;
+    for (let q = 0; q < SMOOTH_BISECT; q++) { const tm = (ta + tb) / 2, dm = groupField(sc, nm, tm * dx, tm * dy, tm * dz, tm); if ((dm < 0) === neg) ta = tm; else { tb = tm; db = dm; } }
+    const th = (ta + tb) / 2, px = th * dx, py = th * dy, pz = th * dz;
+    groupField(sc, nm, px, py, pz, th);
+    let m = 1e300, own = 0; for (let q = 0; q < nm; q++) if (GA[q] < m) { m = GA[q]; own = q; }
+    let ok = nh < MAXH;
+    // (inside a foreign sphere: that side of a wall is its; the spheres that shape the surface here, and what they overlap)
+    if (ok) for (let q = 0; q < nm && ok; q++) {
+      if (GA[q] - m >= k) continue;
+      const i = GMEM[q];
+      for (let u = nbS[i], u1 = nbS[i + 1]; u < u1; u++) { const j = nb[u], ex = px - mx[j], ey = py - my[j], ez = pz - mz[j]; if (ex * ex + ey * ey + ez * ez < rr2[j] && sc.fi[j] !== sc.fi[i]) { ok = false; break; } } // (a sphere of its own faction is the group's: the surface lies on its skin, within rounding)
+    }
+    if (ok && withFill) { const o = 1 / dl, sg = neg ? 1 : -1; if (hiddenByFill(sc, cell, px, py, pz, sg * dx * o, sg * dy * o, sg * dz * o)) ok = false; } // (the surface leaves the union going outward when the field turns positive)
+    if (ok) { // (the gradient: a weighted mean of the spheres' unit normals)
+      let wo = 0; for (let q = 0; q < nm; q++) if (q !== own) { const w = k - (GA[q] - m); if (w > 0) wo += w; }
+      let gx = 0, gy = 0, gz = 0;
+      for (let q = 0; q < nm; q++) {
+        const w = q === own ? 1 - wo / (2 * k) : Math.max(0, k - (GA[q] - m)) / (2 * k);
+        if (w === 0) continue;
+        const j = GMEM[q], ex = px - mx[j], ey = py - my[j], ez = pz - mz[j], l = Math.hypot(ex, ey, ez) || 1;
+        gx += (w * ex) / l; gy += (w * ey) / l; gz += (w * ez) / l;
+      }
+      const g2 = gx * gx + gy * gy + gz * gz, dn = gx * dx + gy * dy + gz * dz;
+      ht[nh] = th; hk[nh] = 0; hi[nh] = GMEM[own]; hv[nh] = g2 > 0 ? Math.min(1, (dn * dn) / (g2 * a)) : 1; hrg[nh] = 0; nh++;
+    }
+    t = tb; d0 = db;
+  }
+  return nh;
+}
+
+/**
+ * The blended groups' surfaces along the ray: each group the ray comes within reach of is marched once, over its spheres (the tile's blended list, in
+ * its order) whose reach the ray enters, up to SMOOTH_MAXG of them. At most SMOOTH_GROUPS groups a ray.
+ */
+function traceSmooth(sc, cell, sx, sy, dx, dy, dz, a, nh, withFill) {
+  const { gStart, gList, mf, mr, mu, cc, rr, rr2, grp } = sc, reach = sc.reach, e0 = gStart[cell], e1 = gStart[cell + 1];
+  let nd = 0;
+  while (nd < SMOOTH_GROUPS) {
+    let cur = -1, nm = 0, t0 = 1e30, t1 = -1e30;
+    for (let e = e0; e < e1 && nm < SMOOTH_MAXG; e++) {
+      const i = gList[e], g = grp[i];
+      if (cur < 0) { let seen = false; for (let q = 0; q < nd; q++) if (GDONE[q] === g) { seen = true; break; } if (seen) continue; }
+      else if (g !== cur) continue;
+      const b = mf[i] + sx * mr[i] - sy * mu[i], R = rr[i] + reach, disc = b * b - a * (cc[i] + rr2[i] - R * R);
+      if (disc <= 0) continue;
+      const s = Math.sqrt(disc), ta = (b - s) / a, tb = (b + s) / a;
+      if (tb < NEAR) continue;
+      cur = g; MT0[nm] = ta; MT1[nm] = tb; GMEM[nm++] = i;
+      if (ta < t0) t0 = ta; if (tb > t1) t1 = tb;
+    }
+    if (cur < 0) break;
+    GDONE[nd++] = cur;
+    nh = marchGroup(sc, cell, nm, Math.max(NEAR, t0), t1, dx, dy, dz, a, nh, withFill);
+  }
+  return nh;
+}
+
+/**
+ * The processor's cheap way with the smooth unions (opts.smoothMode 'shade'): the spheres keep their hits (the silhouette and the creases of the
+ * hard union), but the fresnel's cos^2 at a blended sphere's hit comes from the blended normal: the gradient of the smooth field at that point
+ * (the sphere's own normal, mixed with its group neighbors' by the same weights as marchGroup's), so the shading runs round the crease as if it
+ * were rounded. The point is on the sphere (m = 0): w_j = k - a_j for each neighbor within the blend.
+ */
+function shadeCos2(sc, i, px, py, pz, dx, dy, dz, a) {
+  const { mx, my, mz, rr, snbS, snb } = sc, k = sc.kS;
+  let wo = 0, gx = 0, gy = 0, gz = 0;
+  for (let u = snbS[i], u1 = snbS[i + 1]; u < u1; u++) {
+    const j = snb[u], ex = px - mx[j], ey = py - my[j], ez = pz - mz[j], l = Math.sqrt(ex * ex + ey * ey + ez * ez) || 1, w = k - (l - rr[j]);
+    if (w <= 0) continue;
+    wo += w; const c = w / (2 * k * l); gx += c * ex; gy += c * ey; gz += c * ez;
+  }
+  const c = (1 - wo / (2 * k)) / rr[i]; gx += c * (px - mx[i]); gy += c * (py - my[i]); gz += c * (pz - mz[i]);
+  const g2 = gx * gx + gy * gy + gz * gz, dn = gx * dx + gy * dy + gz * dz;
+  return g2 > 0 ? Math.min(1, (dn * dn) / (g2 * a)) : 1;
+}
+
 /** Casts the ray (sx, sy: the screen's offsets over the focal length) through one cell's candidates; the kept hits, sorted by depth, are in sc.ht/hk/hi/hv; returns how many. */
 function trace(sc, cell, sx, sy, dx, dy, dz) {
   const { sStart, sList, wStart, wList, mf, mr, mu, cc, rr2, mx, my, mz, nbS, nb, ht, hk, hi, hv, hrg } = sc, a = 1 + sx * sx + sy * sy, dl0 = Math.sqrt(a), withFill = sc.nr > 0 && sc.rStart[cell] < sc.rStart[cell + 1];
@@ -304,7 +499,7 @@ function trace(sc, cell, sx, sy, dx, dy, dz) {
       let ok = true;
       for (let q = nbS[i], q1 = nbS[i + 1]; q < q1; q++) { const j = nb[q], ex = px - mx[j], ey = py - my[j], ez = pz - mz[j]; if (ex * ex + ey * ey + ez * ez < rr2[j]) { ok = false; break; } } // (inside another bubble: not the boundary)
       if (ok && withFill && hiddenByFill(sc, cell, px, py, pz, side ? dx / dl0 : -dx / dl0, side ? dy / dl0 : -dy / dl0, side ? dz / dl0 : -dz / dl0)) ok = false; // (filled territory just outside: the inner side of a pocket, the facing sides of a bridged gap)
-      if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 0; hi[nh] = i; hv[nh] = disc / (rr2[i] * a); hrg[nh] = 0; nh++; }
+      if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 0; hi[nh] = i; hv[nh] = sc.shade && sc.grp[i] >= 0 ? shadeCos2(sc, i, px, py, pz, dx, dy, dz, a) : disc / (rr2[i] * a); hrg[nh] = 0; nh++; }
     }
   }
   for (let e = wStart[cell], e1 = wStart[cell + 1]; e < e1; e++) {
@@ -337,8 +532,13 @@ function trace(sc, cell, sx, sy, dx, dy, dz) {
       }
       wd = Math.max(0, Math.min(1, -dk / WALL_DEPTH));
     }
+    if (ok && sc.wenc[w] && nh + 1 < MAXH) { // (a face of an enclosed faction's cell, in the territory or where it overlaps the enclosing bubbles: its own shell layer, then the lit wall over it)
+      const wn2 = sc.wnx[w] * sc.wnx[w] + sc.wny[w] * sc.wny[w] + sc.wnz[w] * sc.wnz[w];
+      ht[nh] = t; hk[nh] = 0; hi[nh] = sc.wenc[w] === 1 ? i : j; hv[nh] = wn2 > 0 ? Math.min(1, (dn * dn) / (wn2 * a)) : 1; hrg[nh] = 0; nh++;
+    }
     if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 1; hi[nh] = w; hv[nh] = wd; hrg[nh] = 0; nh++; }
   }
+  if (sc.gStart && sc.gStart[cell] < sc.gStart[cell + 1]) nh = traceSmooth(sc, cell, sx, sy, dx, dy, dz, a, nh, withFill); // (the blended groups' surfaces)
   if (withFill) for (let e = sc.rStart[cell], e1 = sc.rStart[cell + 1]; e < e1; e++) nh = marchRegion(sc, sc.rList[e], dx, dy, dz, a, nh); // (the filled territory's own surfaces)
   for (let p = 1; p < nh; p++) { // (insertion sort, front to back)
     const t = ht[p], k = hk[p], i = hi[p], v = hv[p], g = hrg[p];
@@ -408,7 +608,7 @@ export function renderScene(sc, t, out, step = 1) {
   if (!sc.n) return out;
   for (let gy = 0; gy < sc.gh; gy++) for (let gx = 0; gx < sc.gw; gx++) {
     const cell = gy * sc.gw + gx;
-    if (sc.sStart[cell] === sc.sStart[cell + 1] && sc.rStart[cell] === sc.rStart[cell + 1]) continue;
+    if (sc.sStart[cell] === sc.sStart[cell + 1] && sc.rStart[cell] === sc.rStart[cell + 1] && !(sc.gStart && sc.gStart[cell] < sc.gStart[cell + 1])) continue;
     const x0 = view.x0 + gx * sc.cell, x1 = Math.min(view.x1, x0 + sc.cell), y0 = view.y0 + gy * sc.cell, y1 = Math.min(view.y1, y0 + sc.cell);
     for (let y = y0; y < y1; y += step) {
       const sy = (y + off - cy) / foc;
@@ -445,7 +645,7 @@ export function renderBubbles(spheres, cols, cam, size, view, t, out, opts = {})
 /**
  * The kept hits of the ray through pixel (x, y)'s middle, front to back (for the tests and for looking): [{ t (depth, ly),
  * kind ('shell' | 'wall'), sphere (index in the input; a wall: the pair [i, j]), p (the point in space), cloud (0..1 at
- * `time`), alpha (the layer's, quantized) }].
+ * `time`), alpha (the layer's, quantized), cos2 (a shell's: the squared cosine of the angle between the ray and the surface's normal, the fresnel's input) }].
  */
 export function hitsAt(sc, x, y, time = 0) {
   const { cam, view } = sc, { f, r: R, u, cx, cy, foc, C } = cam;
@@ -455,7 +655,7 @@ export function hitsAt(sc, x, y, time = 0) {
   for (let q = 0; q < nh; q++) {
     const t = sc.ht[q], p = [C[0] + t * dx, C[1] + t * dy, C[2] + t * dz], cloud = bubbleCloud(p, time), wall = sc.hk[q] === 1;
     const alpha = Math.max(1, Math.round((wall ? wallAlpha(sc.hv[q], cloud) : shellAlpha(sc.hv[q], cloud)) * BUBBLE_STEPS)) / BUBBLE_STEPS;
-    out.push(wall ? { t, kind: 'wall', sphere: [sc.orig[sc.wi[sc.hi[q]]], sc.orig[sc.wj[sc.hi[q]]]], region: sc.wreg[sc.hi[q]] ? sc.regs[sc.wreg[sc.hi[q]] - 1] : undefined, p, cloud, alpha } : { t, kind: 'shell', sphere: sc.orig[sc.hi[q]], region: sc.hrg[q] ? sc.regs[sc.hrg[q] - 1] : undefined, p, cloud, alpha });
+    out.push(wall ? { t, kind: 'wall', sphere: [sc.orig[sc.wi[sc.hi[q]]], sc.orig[sc.wj[sc.hi[q]]]], region: sc.wreg[sc.hi[q]] ? sc.regs[sc.wreg[sc.hi[q]] - 1] : undefined, p, cloud, alpha } : { t, kind: 'shell', sphere: sc.orig[sc.hi[q]], region: sc.hrg[q] ? sc.regs[sc.hrg[q] - 1] : undefined, p, cloud, alpha, cos2: sc.hv[q] });
   }
   return out;
 }

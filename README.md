@@ -1491,8 +1491,9 @@ out (the settled regions are there). The bubbles are real volumes in space
 (`src/render/bubbles3d.js`), not a filter over the screen: each is a sphere at its
 star's place, drawn as a translucent glass shell, so you can turn the camera
 round them, and a bubble farther away shows through a nearer one, tinted by it.
-Bubbles of one faction that overlap merge into one union, its outer boundary the
-only shell (no seam inside). Bubbles of different factions meet only where the
+Bubbles of one faction that overlap (or lie within the blend of each other) merge into one
+smooth union, its outer boundary the only shell (no seam inside, the crease between two
+bubbles rounded: see **Smooth unions** below). Bubbles of different factions meet only where the
 spheres really intersect in 3D: the lens they share is split by the radical plane
 (the 3D power diagram restricted to the union of the spheres: each point of a
 bubble belongs to the sphere with the smallest distance squared less radius
@@ -1581,6 +1582,53 @@ photographs before and after (`docs/galmap-markers/pockets-*.png`, with a 3x cro
 inside it strong and weak, a tunnel just below and just above the tolerance, a bridged gap, two real pockets near Sol);
 `dev/gpu-parity.html`'s bubbles section has them as parity cases (`node tools/galmap-gpu-bubbles.mjs`), and
 `tests/galmap-bubble-fill.test.mjs` the rules.
+**Smooth unions and enclosed factions** (`bubbles3d.js`, `bubbles-glsl.js`; `tests/galmap-bubbles-smooth.test.mjs`).
+*Smooth unions.* Where two or more spheres of one faction overlap (or lie within the blend of each other) the union no
+longer has a hard crease along the intersection circle: the join is rounded, like a peanut or a lump of clay. A group's
+surface is the zero set of the **smooth minimum** of its spheres' signed distances, a polynomial blend of `k` ly: with `m` the
+least distance and `w_j = max(0, k - (d_j - m))`, the field is `m - (sum w_j^2 - k^2) / (4k)` (all the spheres at once, so the
+order does not matter; one sphere is its own distance exactly; two touching bubbles bulge `k / 4` into the crease and two a gap
+of up to `k / 2` apart join). `k` is `BUBBLE_SMOOTH` in `bubbles3d.js`, **2 ly** (a 0.5 ly bulge; a 1 ly gap bridged, inside the
+closing size's 1.2; the bubbles' radii run 1.2 to 4 ly, so two overlapping ones make a peanut and a cluster lumpy clay; 1.6 read
+as bubbles stuck together and 2.4 as one blob), and the address takes `?bubblesmooth=0.8` (ly, 0 to 4; `0` gives the hard seams,
+byte for byte what was drawn before). Only the spheres of a **group** (the same faction, within `k` of each other) are
+touched: the ray collects the group's spheres whose reach (their radius plus 1.3 `k`) it enters, sphere traces the blended field
+(steps of 0.9 of its value, at least 0.08 ly, at most 64, the crossings bisected), keeps a crossing where no foreign sphere holds
+it and no filled territory lies just outside (the sphere rules), and takes the fresnel's normal from the field's analytic
+gradient (a weighted mean of the spheres' own normals); the cloud is sampled at the hit's place in space as before, so it stays
+fixed to the world. A lone bubble keeps its exact analytic hit, so a map with no neighbors costs what it did. Different factions
+are never in one group: they keep the radical-plane walls, drawn on the lens of the spheres (the smoothing only adds volume in the
+crease between a faction's own bubbles, never across a wall, and never bridges two factions). The pockets' territory is worked out
+from the spheres as before, and a smoothed surface just inside a pocket is hidden by it like a sphere's. The card does exactly
+this (`marchGroup`, `groupField` in the shader; the tiles' lists of blended spheres ride in the region tiles' spare channels).
+*On the processor* the exact march costs 3 to 6 times the rays' work (see below), so the game's own processor path draws the
+cheap way (`smoothMode: 'shade'`, `shadeCos2`): the spheres keep their hard hits and silhouette, but the fresnel at a blended
+sphere's hit comes from the blended normal (the same weights), so the shading runs round the crease as if it were rounded
+(no change to the silhouette, the cost of the hard union). `opts.smoothMode: 'march'` (or `bubbleStats.smoothMode`, the
+shots' `smoothMode`) has the processor march exactly: that is the picture the card's is compared with, and the one the tests and
+the screenshots use. Smoothing adds a little volume in the creases (expected); a ray collects at most 32 spheres of a group (the
+first 32 of its tile's list; in a 60-sphere shell this changes 3% of the pixels against 96) and 4 groups.
+*Enclosed factions.* A foreign bubble inside a filled pocket (or one of a faction's own pockets it overlaps) used to be a pale
+polyhedron: the walls that cut it out were the mean of both colors, lit paler, over a bubble whose own surface the pocket hides.
+Each face of its cell (a lens wall against the enclosing faction's spheres, or a wall inside the territory) is now drawn
+twice at the same depth: the enclosed faction's own **shell layer** (its color, the same fresnel from the plane's normal,
+clouds and twentieths of alpha as any shell) and the lit wall over it, tinted `ENCLOSED_MIX` (0.8) toward its color and lit
+a little less (`ENCLOSED_WALL_WHITE`, 0.1; a wall between equals keeps `WALL_WHITE`, 0.18). So it reads as that faction's bubble
+and the enclosing faction's translucent shells in front and behind do not swamp it (in the test scene every pixel over it is
+nearer the enclosed faction's hue than the enclosing one's, mean saturation over 0.2).
+*Measured* (headless Chromium on this machine, medians of 9, the 500-bubble cap; the card here is SwiftShader, the processor's
+own, so its times are no guide to a real card, only to the ratio): the dense Sol view (1,582 systems), the processor at step 1
+and step 3: hard seams 175 and 22 ms, the cheap way (`shade`) 176 and 28 ms, the exact march 499 and 67 ms; Thal 9258: 29 and
+4.1 ms hard, 32 and 4.5 shade, 105 and 14 exact; the card: Sol 223 ms with `?bubblesmooth=0`, 1,112 ms smoothed, Thal 33 and 177 ms
+(about 5 times the rays' work, from the march's steps over the blended spheres). The exact march is 3 to 4 times the processor's
+frame, well over the 8 ms budget at step 3 even in Thal, which is why the processor's default is the cheap way. Parity of the
+card against the processor's exact march, the same cases as before and the new ones (peanut, cluster, contact, enclosed): 99.6
+to 99.99% of pixels within 8 levels, the alpha's twentieths the same in the same share, no more than 7 pixels of coverage
+disagreeing (real-sol 99.92%, Thal 99.82%).
+`tools/galmap-smooth-shots.mjs` photographs
+before and after (`docs/galmap-markers/smooth-*.png`, with a 3x crop each: a peanut, a lumpy cluster of eight, a peanut meeting
+another faction, the enclosed amber bubble in its own color, two real views near Sol); `dev/gpu-parity.html`'s bubbles section
+has the peanut, cluster, contact and enclosed cases as parity cases (`node tools/galmap-gpu-bubbles.mjs`).
 **The map's geometry on the card** (stage 2 of the port; RENDERER: GPU on a real card): the grid, the stems and
 footings (the settled ones' ringed too), the stars' dots and glints in both views, the lanes, the route and the
 previous route, the constellations' lines, the range rings and the selector arrows are drawn by WebGL2 in one shader

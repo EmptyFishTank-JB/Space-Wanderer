@@ -13,6 +13,8 @@
 //   { realistic: true, vert: true, show: {...} }         the realistic view, the vertical movement mode's arrows, the DISPLAY switches
 //   { route: { done, fueled, unfueled }, lanes: n }      a plotted route over the nearest stars (the first done, the next fueled, the rest not), and jump lanes among the n nearest
 //   { close: ly }                                        the bubbles' closing size (render/bubblefill.js: pockets and gaps narrower than it fill); 0 for none; the default BUBBLE_CLOSE. The fill is worked out whole before the shot (bubbleStats.fillSync)
+//   { smoothMode: 'march' }                              the processor's smooth unions marched exactly (like the card's; its own default is the cheap blended-normal shading)
+//   { smooth: ly }                                       the blend of one faction's overlapping bubbles (render/bubbles3d.js: a smooth union, bridging gaps up to half of it); 0 for the hard seams; the default BUBBLE_SMOOTH
 //   { frames: n }                                        draws it n times (the sight eases in; 3 by default)
 import { loadData } from '../src/load.js';
 import { MW1_SEED } from '../src/space/world.js';
@@ -23,6 +25,7 @@ import { starField, mapView, microTier, starAlpha, stemAlpha, macroAlpha, labelA
 import { drawGalaxy, bubbleStats, geoStats } from '../src/flight/panels.js';
 import { hex } from '../src/render/gfx.js';
 import { setBubbleClose, BUBBLE_CLOSE } from '../src/render/bubblefill.js';
+import { setBubbleSmooth, BUBBLE_SMOOTH } from '../src/render/bubbles3d.js';
 import { live as gfxLive } from '../src/render/graphics.js';
 
 const data = await loadData(), space = data.space, seed = MW1_SEED;
@@ -63,7 +66,9 @@ export const galmapShooter = (ctx) => (o) => {
   const gal = { here: { name: 'Here', pos: o.here || o.focus, faction: null, pop: 0 }, hereShown: !!o.hereShown, stars, range: 36, fuelRange: 30, far: false, regions: null, haze: null, shown: stars.length, route, lanes, preview: null, marks: [], realistic: !!o.realistic, t: o.t ?? 2, bubbles: o.bubbles !== false, names: true, show: o.show || {}, marker: o.marker || 'foot', stemR: STEM_RADIUS_DEFAULT,
     mw: { view: v, tier, planeZ: v.planeZ, macro: macroAlpha(cam.dist), stems: stemAlpha(cam.dist, STEM_RADIUS_DEFAULT), stemR: STEM_RADIUS_DEFAULT, marker: o.marker || 'foot', laneA: lanes ? 1 : 0, marks: landmarks([]), loading: false } };
   const ui = { cam, sel, vert: !!o.vert };
+  setBubbleSmooth(o.smooth ?? BUBBLE_SMOOTH); // (the blend of one faction's overlapping bubbles, ly; 0 for the hard seams)
   setBubbleClose(o.close ?? BUBBLE_CLOSE); bubbleStats.fillSync = true; // (a still shot: the filled territory is worked out whole, not spread over frames)
+  bubbleStats.smoothMode = o.smoothMode || null; // (the processor's smooth unions: 'march' for the exact ones, else its cheap shading)
   bubbleStats.force = o.step || 0; // (a still shot at a fixed ray step)
   bubbleStats.forceGpu = o.gpu == null ? null : !!o.gpu; bubbleStats.cap = o.cap || 0; // (the card's or the processor's, and a cap on the bubbles drawn)
   gfxLive.renderer = { path: o.gpu ? 'gpu' : 'software', reason: 'setting', softwareGpu: false, gpu: '' };

@@ -13,6 +13,7 @@ import { SAMPLERS, renderBubblesGpu, setGpuBubblesForTest, resetGpuBubbles } fro
 import { mapGl, mapGlSized, mapGlGeneration, mapGlMade } from '../src/render/gpu/mapgl.js';
 import { drawBubbles, bubblePath, bubbleStats } from '../src/flight/panels.js';
 import { live as gfxLive } from '../src/render/graphics.js';
+import { setBubbleSmooth } from '../src/render/bubbles3d.js'; setBubbleSmooth(0); // (these tests are of the hard union: the smooth blend, on by default, has its own file, galmap-bubbles-smooth.test.mjs)
 
 const W = 320, H = 180, size = { w: W, h: H }, view = { x0: 0, y0: 18, x1: 260, y1: 162 };
 const AMBER = [255, 205, 110], BLUE = [120, 200, 255], PURPLE = [200, 150, 255], COLS = [AMBER, BLUE, PURPLE];

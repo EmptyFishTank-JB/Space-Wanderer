@@ -12,6 +12,7 @@ import { BUBBLES_FS } from '../src/render/gpu/bubbles-glsl.js';
 import { SAMPLERS, setGpuBubblesForTest } from '../src/render/gpu/bubbles-gl.js';
 import { drawBubbles, bubbleStats } from '../src/flight/panels.js';
 import { readFileSync } from 'node:fs';
+import { setBubbleSmooth } from '../src/render/bubbles3d.js'; setBubbleSmooth(0); // (these tests are of the hard union: the smooth blend, on by default, has its own file, galmap-bubbles-smooth.test.mjs)
 
 const W = 320, H = 180, size = { w: W, h: H }, view = { x0: 0, y0: 0, x1: W, y1: H };
 const AMBER = [255, 205, 110], BLUE = [120, 200, 255], PURPLE = [200, 150, 255], COLS = [AMBER, BLUE, PURPLE];
