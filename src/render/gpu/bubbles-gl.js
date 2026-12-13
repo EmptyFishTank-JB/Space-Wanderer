@@ -35,7 +35,7 @@ export class GpuBubbles {
     gl.useProgram(p);
     for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
     this.u = {};
-    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas']) this.u[name] = gl.getUniformLocation(p, name);
+    for (const name of ['uF', 'uR', 'uU', 'uC', 'uFoc', 'uView', 'uH', 'uTilePx', 'uCl0', 'uCl1', 'uAtlas', 'uK', 'uReach']) this.u[name] = gl.getUniformLocation(p, name);
     this.vao = gl.createVertexArray();
     this.tex = {};
     for (const name of ['uSph', 'uWall', 'uIdx', 'uTile', 'uFac', 'uReg', 'uRTile']) { this.tex[name] = gl.createTexture(); }
@@ -82,6 +82,7 @@ export class GpuBubbles {
     const u = this.u;
     gl.uniform3fv(u.uF, U.f); gl.uniform3fv(u.uR, U.r); gl.uniform3fv(u.uU, U.u); gl.uniform2fv(u.uC, U.c); gl.uniform1f(u.uFoc, U.foc);
     gl.uniform4fv(u.uView, U.view); gl.uniform1f(u.uH, H); gl.uniform1i(u.uTilePx, P.tile); gl.uniform3fv(u.uCl0, U.cl0); gl.uniform3fv(u.uCl1, U.cl1);
+    gl.uniform1f(u.uK, U.k || 0); gl.uniform1f(u.uReach, U.reach || 0);
     gl.viewport(0, 0, W, H);
     gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     gl.disable(gl.SCISSOR_TEST);
@@ -120,7 +121,7 @@ export function renderBubblesGpu(spheres, cols, cam, size, view, t, opts = {}) {
     const at = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill.atlas : null;
     if (at && (at.nx > inst.sdfMax || at.ny > inst.sdfMax || at.nz > inst.sdfMax)) return null; // (the filled regions' atlas is bigger than this card's 3D textures: the processor draws it, and the card is not counted as failing)
     const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
-    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill });
+    const sc = buildScene(spheres, cols, cam, size, view, { cell: TILE, max: opts.max || GPU_MAX, fill: opts.fill, smooth: opts.smooth });
     inst.draw(packScene(sc), frameUniforms(sc, t));
     if (opts.finish) { m.gl.finish(); m.gl.readPixels(0, 0, 1, 1, m.gl.RGBA, m.gl.UNSIGNED_BYTE, SYNC); } // (for timing: wait for the card: a pixel read back is the sure wait)
     if (m.gl.isContextLost()) return null;

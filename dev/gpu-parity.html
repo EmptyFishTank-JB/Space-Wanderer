@@ -583,8 +583,8 @@ window.parityReady = true;
   <div id="bshots"></div>
 <script type="module">
 import { galmapShooter } from './galmap-shot.js';
-import { SHOTS as MAP_SHOTS_BASE, POCKET_SHOTS, POCKET_REAL } from './galmap-cases.js';
-const MAP_SHOTS = [...MAP_SHOTS_BASE, ...POCKET_SHOTS, ...POCKET_REAL];
+import { SHOTS as MAP_SHOTS_BASE, POCKET_SHOTS, POCKET_REAL, SMOOTH_SHOTS } from './galmap-cases.js';
+const MAP_SHOTS = [...MAP_SHOTS_BASE, ...POCKET_SHOTS, ...POCKET_REAL, ...SMOOTH_SHOTS];
 import { bubbleLast, bubbleStats, FACTION_C } from '../src/flight/panels.js';
 import { renderBubbles, buildScene } from '../src/render/bubbles3d.js';
 import { packScene, TILE, GPU_MAX } from '../src/render/gpu/bubbles-pack.js';
@@ -607,6 +607,10 @@ const CASES = [
   ['pocket-sealed-a', 'a sealed pocket filled (bubblefill.js)'], ['pocket-sealed-b', 'a sealed pocket, other side'],
   ['pocket-foreign-strong', 'a strong foreign sphere enclosed: its power cell and walls'], ['pocket-foreign-weak', 'a weak foreign sphere enclosed'],
   ['pocket-tunnel-below', 'an opening narrower than the tolerance: shut'], ['pocket-tunnel-above', 'an opening wider than the tolerance: open'],
+  ['smooth-peanut-a', 'smooth union: two equal bubbles of one faction, a peanut (the blend rounds the crease)'], ['smooth-peanut-b', 'a peanut, other side'],
+  ['smooth-cluster-a', 'smooth union: a cluster of eight bubbles, lumpy clay'], ['smooth-cluster-b', 'a cluster, other side'],
+  ['smooth-contact', 'a peanut with another faction meeting one lobe: the wall stays on the radical plane'],
+  ['smooth-enclosed', 'an enclosed faction in its own color: amber inside a purple pocket (its faces tinted, the wall lit)'],
   ['pocket-bridge', 'a gap narrower than the tolerance, bridged'], ['pocket-real-a', 'a real pocket 21 ly from Sol, a Lantern system inside it: 98 regions'],
 ];
 const CPU_OPTS = { step: 1, max: 1e9 };
@@ -687,7 +691,10 @@ function timeCase(name, reps = 9) {
   info.cpuStep1NoCap = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 1e9, fill: FL }));
   info.cpuStep1NoFill = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 1, max: 1e9 }));
   info.cpuStep3Cap500 = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step: 3, max: 500, fill: FL }));
+  // the smooth unions on the processor: the hard union (smooth 0), the cheap way (shade: what the game draws without the card) and the exact march, at step 1 and step 3 with the game's cap
+  for (const [tag, o] of [['Hard', { smooth: 0 }], ['Shade', { smoothMode: 'shade' }], ['March', { smoothMode: 'march' }]]) for (const step of [1, 3]) info[`cpuStep${step}Cap500${tag}`] = run((t) => renderBubbles(L.bubbles.spheres, cols, L.cam, size, L.view, t, out, { step, max: 500, fill: FL, ...o }));
   info.gpu = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL }));
+  info.gpuHard = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true, fill: FL, smooth: 0 })); // (the card with the hard seams: what it cost before the smooth unions)
   info.gpuNoFill = run((t) => renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, t, { finish: true }));
   info.gpuPrep = run(() => { packScene(buildScene(L.bubbles.spheres, cols, L.cam, size, L.view, { cell: TILE, max: GPU_MAX, fill: FL })); }); // (the processor's share of the card's picture: the scene's binning and packing)
   const g = renderBubblesGpu(L.bubbles.spheres, cols, L.cam, size, L.view, 2, { finish: true, fill: FL });

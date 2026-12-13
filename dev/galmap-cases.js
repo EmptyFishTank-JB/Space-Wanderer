@@ -66,6 +66,19 @@ export const POCKET_SHOTS = [
   // two bubbles of one faction with a gap narrower than the tolerance: bridged
   { name: 'pocket-bridge', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.3, pitch: 0.4, dist: 24, synthetic: [{ pos: [-3.1, 0, 0], faction: PURPLE, r: 3 }, { pos: [3.1, 0, 0], faction: PURPLE, r: 3 }] } },
 ];
+// Smooth unions (render/bubbles3d.js BUBBLE_SMOOTH): the creases between one faction's overlapping bubbles rounded. Each is drawn twice for the
+// screenshots, with the default blend and with smooth: 0 (the hard seams it was). The peanut: two equal bubbles overlapping; the cluster: lumpy clay,
+// bubbles of different sizes; the contact: a peanut with another faction's bubble meeting one lobe (the wall stays on its radical plane); the enclosed:
+// an amber bubble inside a purple pocket, in its own color (its faces tinted amber, the shared wall lit).
+const lobe = (x, r, faction = BLUE, y = 0, z = 0) => ({ pos: [x, y, z], faction, r });
+export const SMOOTH_SHOTS = [
+  { name: 'smooth-peanut-a', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.4, pitch: 0.35, dist: 22, synthetic: [lobe(-2.2, 3), lobe(2.2, 3)] } },
+  { name: 'smooth-peanut-b', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 1.3, pitch: 0.15, dist: 22, synthetic: [lobe(-2.2, 3), lobe(2.2, 3)] } },
+  ...[['a', 0.5, 0.4], ['b', -0.7, 0.25]].map(([k, yaw, pitch]) => ({ name: `smooth-cluster-${k}`, o: { show: GRIDLESS, focus: [0, 0, 0], yaw, pitch, dist: 30, synthetic: [
+    lobe(0, 3.2), lobe(4, 2.6, BLUE, 1, 0.5), lobe(1.5, 2.4, BLUE, 4.5, -1), lobe(-3.5, 2, BLUE, 2.5, 1), lobe(-2, 2.8, BLUE, -3.5, 0.5), lobe(3, 2.2, BLUE, -3.2, -0.6), lobe(6.2, 1.6, BLUE, -2.5, 1), lobe(-6, 1.8, BLUE, -0.5, -0.5)] } })),
+  { name: 'smooth-contact', o: { show: GRIDLESS, focus: [2, 0, 0], yaw: 0.6, pitch: 0.3, dist: 28, synthetic: [lobe(-2.2, 3), lobe(2.2, 3), lobe(7.4, 3, AMBER, 0.5, 0)] } },
+  { name: 'smooth-enclosed', o: { show: GRIDLESS, focus: [0, 0, 0], yaw: 0.7, pitch: 0.4, dist: 34, synthetic: [...shellSystems({ faction: PURPLE }), inside(2.4)] } },
+];
 // A real pocket near Sol: the Meridian bubbles round Sol are a sponge of overlapping spheres, and about 21 ly out toward -y a void is wholly
 // enclosed with a Lantern system's bubble inside it (render/bubblefill.js finds 75 pockets in the dense Sol view's 1,582 systems).
 export const POCKET_REAL = [
