@@ -16,7 +16,7 @@ import { growBolt, boltPhase } from './lightning.js';
 const D2R = Math.PI / 180, TAU = Math.PI * 2;
 const cls = (id) => CLASSES.find((c) => c.id === id);
 /** A model's frame (the models' right is up × forward: the camera's, ortho's, is the other way). */
-const mframe = (f, u) => { const o = ortho(f, u); return { f: o.f, r: v3.mul(o.r, -1), u: o.u }; };
+const mframe = (f, u) => ortho(f, u); // (a hull's frame, right-handed like the flight's camera: starboard on the right; the mirror fix)
 /** A ship model at p facing f with up u, drawn as an npc of a class. */
 const npc = (id, c, p, f, u, extra = {}) => ({ id, mesh: 'npc', cls: cls(c), p, ...mframe(f, u), thrust: 0.2, ...extra });
 /** A station of our own at c (km), its axis (unit) and turn (rad). */
