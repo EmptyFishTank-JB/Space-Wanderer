@@ -17,7 +17,16 @@
 // fresnel rim), and a bubble farther away shows through a nearer one. The cloud on each layer is sampled by the hit's
 // place in space (render/bubbletex.js cloudVolume, two scales drifting slowly), so it sticks to the bubble as the camera
 // turns. The alpha is quantized in twentieths, no dither: the game's pixel look.
+//
+// Filled territory (render/bubblefill.js, opts.fill): where a faction's union closes round a pocket of empty space (or
+// round a gap narrower than the closing size) the filled region K is a signed distance field in a small box, read at
+// ray time. A sphere's surface is hidden where K lies just outside it (the inner surface of a pocket, the facing sides of
+// a bridged gap); the ray is also marched through each box to find K's own surface, a hit that counts where it lies in
+// no sphere's skin; each point of K belongs to the sphere of smallest power distance among the region's candidates (the
+// faction's own spheres and the foreign spheres inside or touching K), and the radical planes between candidates of
+// different factions are walls inside K. Without opts.fill (or where it has no region in view) nothing here runs.
 import { cloudVolume, VOL, BUBBLE_STEPS } from './bubbletex.js';
+import { SDF_RANGE, HIDE_CELLS, REJECT_CELLS, WALL_DEPTH } from './bubblefill.js';
 
 export const CELL = 12; // the screen grid's cell (px; a multiple of 2 and 3, so the half- and third-resolution blocks fill it)
 const NEAR = 0.3; // nearer than this (ly) a hit is behind the camera's plane, as the map's projection has it
@@ -78,14 +87,15 @@ function exposed(sc, i, nbs) {
 /**
  * Builds what the rays need from the spheres: [{ pos: [x, y, z] (ly), r (ly), fi (index into cols) }], the camera
  * { C (eye), f, r, u (forward, right and up), cx, cy (the screen's middle), foc (focal length, px) }, the picture's
- * size { w, h } and the window to draw in { x0, y0, x1, y1 }. opts.max: at most this many spheres, the nearest.
+ * size { w, h } and the window to draw in { x0, y0, x1, y1 }. opts.max: at most this many spheres, the nearest. opts.fill: the filled
+ * territory of these spheres (bubblefill.js).
  * cols: each faction's [r, g, b].
  */
 export function buildScene(spheres, cols, cam, size, view, opts = {}) {
-  const { C, f, r: R, u, cx, cy, foc } = cam, list = [];
-  for (let k = 0; k < spheres.length; k++) {
-    const s = spheres[k], mx = s.pos[0] - C[0], my = s.pos[1] - C[1], mz = s.pos[2] - C[2], rad = s.r, D2 = mx * mx + my * my + mz * mz;
-    const zc = mx * f[0] + my * f[1] + mz * f[2];
+  const { C, f, r: R, u, cx, cy, foc } = cam, list = [], fill = opts.fill && opts.fill.regions && opts.fill.regions.length ? opts.fill : null;
+  /** The screen box of a sphere (eye-relative center, radius), or null when it can't show in the view. */
+  const silh = (mx, my, mz, rad) => {
+    const D2 = mx * mx + my * my + mz * mz, zc = mx * f[0] + my * f[1] + mz * f[2];
     let x0 = -1e9, x1 = 1e9, y0 = -1e9, y1 = 1e9; // the silhouette's box on the screen: the tangent planes through the eye (and the up or right axis) give it exactly
     if (D2 <= rad * rad * 1.0001 || zc < rad * 1.0001) { /* the eye inside, or the sphere crossing the plane through the eye: the whole window */ } else {
       const mr = mx * R[0] + my * R[1] + mz * R[2], mu = mx * u[0] + my * u[1] + mz * u[2], kk = zc * zc - rad * rad;
@@ -93,11 +103,34 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
       x0 = cx + (foc * (mr * zc - ex)) / kk - 1; x1 = cx + (foc * (mr * zc + ex)) / kk + 1;
       y0 = cy - (foc * (mu * zc + ey)) / kk - 1; y1 = cy - (foc * (mu * zc - ey)) / kk + 1;
     }
-    if (zc < -rad) continue; // wholly behind the eye
-    if (x1 < view.x0 || x0 >= view.x1 || y1 < view.y0 || y0 >= view.y1) continue;
-    list.push({ k, mx, my, mz, rad, fi: s.fi, x0, x1, y0, y1, D2 });
-  }
+    const shows = !(zc < -rad) && !(x1 < view.x0 || x0 >= view.x1 || y1 < view.y0 || y0 >= view.y1);
+    return { x0, x1, y0, y1, D2, shows };
+  };
+  const entry = (k) => { const s = spheres[k], mx = s.pos[0] - C[0], my = s.pos[1] - C[1], mz = s.pos[2] - C[2], rad = s.r, b = silh(mx, my, mz, rad); return { k, mx, my, mz, rad, fi: s.fi, x0: b.x0, x1: b.x1, y0: b.y0, y1: b.y1, D2: b.D2, shows: b.shows }; };
+  for (let k = 0; k < spheres.length; k++) { const e = entry(k); if (e.shows) list.push(e); }
   if (opts.max && list.length > opts.max) { list.sort((p, q) => p.D2 - q.D2); list.length = opts.max; }
+  // (the filled regions in view, and the spheres they need whether or not those are in view: the owners of their cells)
+  const regs = [], kmap = new Map();
+  if (fill) {
+    list.forEach((e, i) => kmap.set(e.k, i));
+    fill.regions.forEach((rg, q) => {
+      let b = silh(rg.c[0] - C[0], rg.c[1] - C[1], rg.c[2] - C[2], rg.rad);
+      if (!b.shows) return;
+      { // (the box's own eight corners, projected, bound it more tightly than its bounding sphere does, unless one is behind the eye's near plane)
+        let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9, ok = true;
+        for (let k = 0; k < 8 && ok; k++) {
+          const mx = rg.o[0] + (k & 1 ? (rg.n[0] - 1) * rg.h : 0) - C[0], my = rg.o[1] + (k & 2 ? (rg.n[1] - 1) * rg.h : 0) - C[1], mz = rg.o[2] + (k & 4 ? (rg.n[2] - 1) * rg.h : 0) - C[2];
+          const zc = mx * f[0] + my * f[1] + mz * f[2];
+          if (zc < NEAR) { ok = false; break; }
+          const sx = cx + (foc * (mx * R[0] + my * R[1] + mz * R[2])) / zc, sy = cy - (foc * (mx * u[0] + my * u[1] + mz * u[2])) / zc;
+          x0 = Math.min(x0, sx); x1 = Math.max(x1, sx); y0 = Math.min(y0, sy); y1 = Math.max(y1, sy);
+        }
+        if (ok) { b = { ...b, x0: x0 - 1, x1: x1 + 1, y0: y0 - 1, y1: y1 + 1 }; if (b.x1 < view.x0 || b.x0 >= view.x1 || b.y1 < view.y0 || b.y0 >= view.y1) return; }
+      }
+      regs.push({ q, b });
+    });
+    for (const { q } of regs) { const rg = fill.regions[q]; for (const k of [rg.rep, ...rg.list]) if (!kmap.has(k)) { const e = entry(k); e.support = true; kmap.set(k, list.length); list.push(e); } }
+  }
   const n = list.length;
   const sc = { n, cols, cam, size, view, orig: new Int32Array(n), fi: new Int32Array(n), mx: new Float64Array(n), my: new Float64Array(n), mz: new Float64Array(n), rr: new Float64Array(n), rr2: new Float64Array(n), cc: new Float64Array(n), mf: new Float64Array(n), mr: new Float64Array(n), mu: new Float64Array(n) };
   list.forEach((s, i) => {
@@ -127,19 +160,38 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   }
   // the radical planes of the factions' contacts: p . n = k (eye-relative), a wall where it passes through the lens
   const wl = [];
-  for (const [i, j] of pairs) {
+  /** The radical plane of spheres i and j (scene numbers, i < j): p . n = k; pm is the power distance's least on it, where the lens is deepest (negative: a lens). */
+  const wallOf = (i, j) => {
+    if (i > j) { const t = i; i = j; j = t; }
     const nx = sc.mx[j] - sc.mx[i], ny = sc.my[j] - sc.my[i], nz = sc.mz[j] - sc.mz[i], nl = Math.hypot(nx, ny, nz);
-    if (nl < 1e-9) continue;
+    if (nl < 1e-9) return null;
     const k = (sc.mx[j] ** 2 + sc.my[j] ** 2 + sc.mz[j] ** 2 - sc.mx[i] ** 2 - sc.my[i] ** 2 - sc.mz[i] ** 2 - sc.rr2[j] + sc.rr2[i]) / 2;
-    const s = (k - (nx * sc.mx[i] + ny * sc.my[i] + nz * sc.mz[i])) / nl, pm = s * s - sc.rr2[i]; // (the power distance's least on the plane: where the lens is deepest)
-    if (pm >= 0) continue; // the spheres' contact is no lens
-    wl.push({ i, j, nx, ny, nz, k, pm });
+    const s = (k - (nx * sc.mx[i] + ny * sc.my[i] + nz * sc.mz[i])) / nl, pm = s * s - sc.rr2[i];
+    return { i, j, nx, ny, nz, k, pm, reg: 0 };
+  };
+  for (const [i, j] of pairs) {
+    const w = wallOf(i, j);
+    if (!w || w.pm >= 0) continue; // the spheres' contact is no lens
+    wl.push(w);
   }
+  // the regions' (scene numbers: the cells' owners as scene spheres) and the walls inside them: pairs of different factions whose cells meet in K
+  const nr = regs.length;
+  sc.nr = nr; sc.fill = fill; sc.regs = regs.map((e) => e.q);
+  sc.rox = new Float64Array(nr); sc.roy = new Float64Array(nr); sc.roz = new Float64Array(nr); sc.rh = new Float64Array(nr); sc.rnx = new Int32Array(nr); sc.rny = new Int32Array(nr); sc.rnz = new Int32Array(nr); sc.rzoff = new Int32Array(nr);
+  sc.rrep = new Int32Array(nr); sc.rcS = new Int32Array(nr + 1); sc.rcL = new Int32Array(regs.reduce((a, e) => a + fill.regions[e.q].list.length, 0));
+  regs.forEach((e, r) => {
+    const rg = fill.regions[e.q];
+    sc.rox[r] = rg.o[0] - C[0]; sc.roy[r] = rg.o[1] - C[1]; sc.roz[r] = rg.o[2] - C[2]; sc.rh[r] = rg.h; sc.rnx[r] = rg.n[0]; sc.rny[r] = rg.n[1]; sc.rnz[r] = rg.n[2]; sc.rzoff[r] = rg.zoff;
+    sc.rrep[r] = kmap.get(rg.rep); sc.rcS[r + 1] = sc.rcS[r] + rg.list.length;
+    rg.list.forEach((k, a) => { sc.rcL[sc.rcS[r] + a] = kmap.get(k); });
+    for (const [a, b] of rg.pairs) { const i = kmap.get(a), j = kmap.get(b); if (i === undefined || j === undefined) continue; const w = wallOf(i, j); if (w) { w.reg = r + 1; w.pm = 0; wl.push(w); } }
+  });
+  sc.atlas = fill ? fill.atlas : null;
   const nw = wl.length;
-  sc.nw = nw; sc.wi = new Int32Array(nw); sc.wj = new Int32Array(nw); sc.wk = new Float64Array(nw); sc.wpm = new Float64Array(nw);
+  sc.nw = nw; sc.wreg = new Int32Array(nw); sc.wi = new Int32Array(nw); sc.wj = new Int32Array(nw); sc.wk = new Float64Array(nw); sc.wpm = new Float64Array(nw);
   sc.wnx = new Float64Array(nw); sc.wny = new Float64Array(nw); sc.wnz = new Float64Array(nw); sc.wnf = new Float64Array(nw); sc.wnr = new Float64Array(nw); sc.wnu = new Float64Array(nw); sc.wcol = new Float32Array(nw * 12);
   wl.forEach((w, q) => {
-    sc.wnx[q] = w.nx; sc.wny[q] = w.ny; sc.wnz[q] = w.nz; sc.wi[q] = w.i; sc.wj[q] = w.j; sc.wk[q] = w.k; sc.wpm[q] = w.pm;
+    sc.wreg[q] = w.reg; sc.wnx[q] = w.nx; sc.wny[q] = w.ny; sc.wnz[q] = w.nz; sc.wi[q] = w.i; sc.wj[q] = w.j; sc.wk[q] = w.k; sc.wpm[q] = w.pm;
     sc.wnf[q] = w.nx * f[0] + w.ny * f[1] + w.nz * f[2]; sc.wnr[q] = w.nx * R[0] + w.ny * R[1] + w.nz * R[2]; sc.wnu[q] = w.nx * u[0] + w.ny * u[1] + w.nz * u[2];
     const a = cols[sc.fi[w.i]], b = cols[sc.fi[w.j]];
     for (let l = 0; l < 4; l++) for (let c = 0; c < 3; c++) { const m = (a[c] + b[c]) / 2, wm = WHITE_MIX[l] + WALL_WHITE; sc.wcol[q * 12 + l * 3 + c] = m + (255 - m) * wm; } // (the wall: both colors, lit paler)
@@ -150,6 +202,7 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
   const live = new Uint8Array(n), hs = new Uint32Array(n);
   for (let i = 0; i < n; i++) hs[i] = mix32(sc.mx[i] + C[0], sc.my[i] + C[1], sc.mz[i] + C[2], sc.rr[i]);
   for (let i = 0; i < n; i++) {
+    if (list[i].support) { live[i] = 0; continue; } // (a sphere only here for its place in a region's cells)
     if (opts.noCull) { live[i] = 1; continue; }
     let sig = hs[i]; for (let q = sc.nbS[i]; q < sc.nbS[i + 1]; q++) sig = (sig + Math.imul(hs[sc.nb[q]], 2654435761)) >>> 0;
     const key = hs[i], hit = exposure.get(key);
@@ -173,14 +226,72 @@ export function buildScene(spheres, cols, cam, size, view, opts = {}) {
     return [cnt, lst];
   };
   [sc.sStart, sc.sList] = bin(n, (i) => list[i], (i) => live[i]);
-  [sc.wStart, sc.wList] = bin(nw, (q) => (area(list[sc.wi[q]]) <= area(list[sc.wj[q]]) ? list[sc.wi[q]] : list[sc.wj[q]]));
-  sc.ht = new Float64Array(MAXH); sc.hk = new Int8Array(MAXH); sc.hi = new Int32Array(MAXH); sc.hv = new Float64Array(MAXH);
+  [sc.wStart, sc.wList] = bin(nw, (q) => (sc.wreg[q] ? regs[sc.wreg[q] - 1].b : area(list[sc.wi[q]]) <= area(list[sc.wj[q]]) ? list[sc.wi[q]] : list[sc.wj[q]]));
+  [sc.rStart, sc.rList] = bin(nr, (r) => regs[r].b);
+  sc.hrg = new Int32Array(MAXH); sc.ht = new Float64Array(MAXH); sc.hk = new Int8Array(MAXH); sc.hi = new Int32Array(MAXH); sc.hv = new Float64Array(MAXH);
   return sc;
+}
+
+/**
+ * Region r's signed distance (ch 0: to the filled territory K grown a cell into the spheres, negative inside; ch 1: to the spheres' union) at the eye-relative
+ * point (x, y, z), ly: trilinear over the 8-bit field, the same lerp the card's sampler does; a long way off (positive) beyond the box.
+ */
+function sdfAt(sc, r, x, y, z, ch) {
+  const h = sc.rh[r], nx = sc.rnx[r], ny = sc.rny[r], nz = sc.rnz[r], qx = (x - sc.rox[r]) / h, qy = (y - sc.roy[r]) / h, qz = (z - sc.roz[r]) / h;
+  if (!(qx >= 0 && qy >= 0 && qz >= 0 && qx < nx - 1 && qy < ny - 1 && qz < nz - 1)) return SDF_RANGE * h;
+  const ix = qx | 0, iy = qy | 0, iz = qz | 0, fx = qx - ix, fy = qy - iy, fz = qz - iz, A = sc.atlas, dt = A.data, AX = A.nx, sy = 2 * AX, sz = 2 * AX * A.ny;
+  const i0 = 2 * (((sc.rzoff[r] + iz) * A.ny + iy) * AX + ix) + ch;
+  const a = dt[i0], b = dt[i0 + 2], c = dt[i0 + sy], d = dt[i0 + sy + 2], e = dt[i0 + sz], f = dt[i0 + sz + 2], g = dt[i0 + sz + sy], hh = dt[i0 + sz + sy + 2];
+  const l0 = a + (b - a) * fx, l1 = c + (d - c) * fx, l2 = e + (f - e) * fx, l3 = g + (hh - g) * fx, m0 = l0 + (l1 - l0) * fy, m1 = l2 + (l3 - l2) * fy, v = m0 + (m1 - m0) * fz;
+  return ((v / 255) * 2 - 1) * SDF_RANGE * h;
+}
+
+/** Whether the surface point (px, py, pz) of a sphere is hidden: filled territory lies just outside it along the ray (ox, oy, oz: the unit step toward the outside), in one of the cell's regions. */
+function hiddenByFill(sc, cell, px, py, pz, ox, oy, oz) {
+  for (let e = sc.rStart[cell], e1 = sc.rStart[cell + 1]; e < e1; e++) {
+    const r = sc.rList[e], h = sc.rh[r], dd = HIDE_CELLS * h, x = px + dd * ox, y = py + dd * oy, z = pz + dd * oz;
+    if (x < sc.rox[r] || y < sc.roy[r] || z < sc.roz[r] || x > sc.rox[r] + (sc.rnx[r] - 1) * h || y > sc.roy[r] + (sc.rny[r] - 1) * h || z > sc.roz[r] + (sc.rnz[r] - 1) * h) continue; // (outside the box: the field is far positive there)
+    if (sdfAt(sc, r, x, y, z, 0) < 0) return true;
+  }
+  return false;
+}
+
+/** Marches the ray (direction dx, dy, dz, squared length a) through region r's box; the kept surface crossings of K are appended to the hit arrays (nh of them so far); returns the new count. */
+function marchRegion(sc, r, dx, dy, dz, a, nh) {
+  const h = sc.rh[r], dl = Math.sqrt(a), { ht, hk, hi, hv, hrg } = sc;
+  const lx = sc.rox[r], ly = sc.roy[r], lz = sc.roz[r], ux = lx + (sc.rnx[r] - 1) * h, uy = ly + (sc.rny[r] - 1) * h, uz = lz + (sc.rnz[r] - 1) * h;
+  let t0 = NEAR, t1 = 1e30;
+  for (let k = 0; k < 3; k++) {
+    const d = k === 0 ? dx : k === 1 ? dy : dz, lo = k === 0 ? lx : k === 1 ? ly : lz, up = k === 0 ? ux : k === 1 ? uy : uz;
+    if (Math.abs(d) < 1e-12) { if (lo > 0 || up < 0) return nh; continue; }
+    let ta = lo / d, tb = up / d; if (ta > tb) { const q = ta; ta = tb; tb = q; }
+    if (ta > t0) t0 = ta; if (tb < t1) t1 = tb;
+  }
+  if (t0 >= t1) return nh;
+  const minStep = (0.35 * h) / dl, rej = REJECT_CELLS * h;
+  let t = t0, d0 = sdfAt(sc, r, t * dx, t * dy, t * dz, 0);
+  for (let it = 0; it < 400 && t < t1; it++) {
+    const tn = Math.min(t1, t + Math.max(minStep, (0.9 * Math.abs(d0)) / dl)), d1 = sdfAt(sc, r, tn * dx, tn * dy, tn * dz, 0);
+    if ((d0 < 0) === (d1 < 0)) { t = tn; d0 = d1; continue; }
+    let ta = t, tb = tn, db = d1; const neg = d0 < 0;
+    for (let q = 0; q < 5; q++) { const tm = (ta + tb) / 2, dm = sdfAt(sc, r, tm * dx, tm * dy, tm * dz, 0); if ((dm < 0) === neg) ta = tm; else { tb = tm; db = dm; } }
+    const th = (ta + tb) / 2, px = th * dx, py = th * dy, pz = th * dz;
+    if (nh < MAXH && sdfAt(sc, r, px, py, pz, 1) >= rej) { // (not on a sphere's own skin: that is the sphere's)
+      const e = 0.6 * h, gx = sdfAt(sc, r, px + e, py, pz, 0) - sdfAt(sc, r, px - e, py, pz, 0), gy = sdfAt(sc, r, px, py + e, pz, 0) - sdfAt(sc, r, px, py - e, pz, 0), gz = sdfAt(sc, r, px, py, pz + e, 0) - sdfAt(sc, r, px, py, pz - e, 0);
+      const g2 = gx * gx + gy * gy + gz * gz, dn = gx * dx + gy * dy + gz * dz;
+      let owner = sc.rrep[r];
+      const c0 = sc.rcS[r], c1 = sc.rcS[r + 1];
+      if (c1 > c0) { let best = 1e300; for (let q = c0; q < c1; q++) { const m = sc.rcL[q], ex = px - sc.mx[m], ey = py - sc.my[m], ez = pz - sc.mz[m], pw = ex * ex + ey * ey + ez * ez - sc.rr2[m]; if (pw < best) { best = pw; owner = m; } } }
+      ht[nh] = th; hk[nh] = 0; hi[nh] = owner; hv[nh] = g2 > 0 ? Math.min(1, (dn * dn) / (g2 * a)) : 1; hrg[nh] = r + 1; nh++;
+    }
+    t = tb; d0 = db;
+  }
+  return nh;
 }
 
 /** Casts the ray (sx, sy: the screen's offsets over the focal length) through one cell's candidates; the kept hits, sorted by depth, are in sc.ht/hk/hi/hv; returns how many. */
 function trace(sc, cell, sx, sy, dx, dy, dz) {
-  const { sStart, sList, wStart, wList, mf, mr, mu, cc, rr2, mx, my, mz, nbS, nb, ht, hk, hi, hv } = sc, a = 1 + sx * sx + sy * sy;
+  const { sStart, sList, wStart, wList, mf, mr, mu, cc, rr2, mx, my, mz, nbS, nb, ht, hk, hi, hv, hrg } = sc, a = 1 + sx * sx + sy * sy, dl0 = Math.sqrt(a), withFill = sc.nr > 0 && sc.rStart[cell] < sc.rStart[cell + 1];
   let nh = 0;
   for (let e = sStart[cell], e1 = sStart[cell + 1]; e < e1; e++) {
     const i = sList[e], b = mf[i] + sx * mr[i] - sy * mu[i], disc = b * b - a * cc[i];
@@ -192,7 +303,8 @@ function trace(sc, cell, sx, sy, dx, dy, dz) {
       const px = t * dx, py = t * dy, pz = t * dz;
       let ok = true;
       for (let q = nbS[i], q1 = nbS[i + 1]; q < q1; q++) { const j = nb[q], ex = px - mx[j], ey = py - my[j], ez = pz - mz[j]; if (ex * ex + ey * ey + ez * ez < rr2[j]) { ok = false; break; } } // (inside another bubble: not the boundary)
-      if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 0; hi[nh] = i; hv[nh] = disc / (rr2[i] * a); nh++; }
+      if (ok && withFill && hiddenByFill(sc, cell, px, py, pz, side ? dx / dl0 : -dx / dl0, side ? dy / dl0 : -dy / dl0, side ? dz / dl0 : -dz / dl0)) ok = false; // (filled territory just outside: the inner side of a pocket, the facing sides of a bridged gap)
+      if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 0; hi[nh] = i; hv[nh] = disc / (rr2[i] * a); hrg[nh] = 0; nh++; }
     }
   }
   for (let e = wStart[cell], e1 = wStart[cell + 1]; e < e1; e++) {
@@ -202,22 +314,37 @@ function trace(sc, cell, sx, sy, dx, dy, dz) {
     if (t < NEAR) continue;
     const i = sc.wi[w], j = sc.wj[w], px = t * dx, py = t * dy, pz = t * dz;
     let ex = px - mx[i], ey = py - my[i], ez = pz - mz[i];
-    const pw = ex * ex + ey * ey + ez * ez - rr2[i];
-    if (pw >= 0) continue; // outside the lens
-    let ok = true;
-    for (let o = i, pass = 0; pass < 2 && ok; o = j, pass++) for (let q = nbS[o], q1 = nbS[o + 1]; q < q1; q++) {
-      const m = nb[q];
-      if (m === i || m === j) continue;
-      ex = px - mx[m]; ey = py - my[m]; ez = pz - mz[m];
-      if (ex * ex + ey * ey + ez * ez - rr2[m] < pw) { ok = false; break; } // (a third bubble's cell holds it)
+    const pw = ex * ex + ey * ey + ez * ez - rr2[i], rg = sc.wreg[w];
+    let ok = true, wd;
+    if (!rg) {
+      if (pw >= 0) continue; // outside the lens
+      for (let o = i, pass = 0; pass < 2 && ok; o = j, pass++) for (let q = nbS[o], q1 = nbS[o + 1]; q < q1; q++) {
+        const m = nb[q];
+        if (m === i || m === j) continue;
+        ex = px - mx[m]; ey = py - my[m]; ez = pz - mz[m];
+        if (ex * ex + ey * ey + ez * ez - rr2[m] < pw) { ok = false; break; } // (a third bubble's cell holds it)
+      }
+      wd = Math.max(0, Math.min(1, pw / sc.wpm[w]));
+    } else { // a wall inside filled territory: where the plane lies in K (the lens, where the spheres overlap, is the lens wall's) and no other candidate's cell holds it
+      if (pw < 0) continue;
+      const r = rg - 1, dk = sdfAt(sc, r, px, py, pz, 0);
+      if (dk >= 0) continue;
+      for (let q = sc.rcS[r], q1 = sc.rcS[r + 1]; q < q1; q++) {
+        const m = sc.rcL[q];
+        if (m === i || m === j) continue;
+        ex = px - mx[m]; ey = py - my[m]; ez = pz - mz[m];
+        if (ex * ex + ey * ey + ez * ez - rr2[m] < pw) { ok = false; break; }
+      }
+      wd = Math.max(0, Math.min(1, -dk / WALL_DEPTH));
     }
-    if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 1; hi[nh] = w; hv[nh] = Math.max(0, Math.min(1, pw / sc.wpm[w])); nh++; }
+    if (ok && nh < MAXH) { ht[nh] = t; hk[nh] = 1; hi[nh] = w; hv[nh] = wd; hrg[nh] = 0; nh++; }
   }
+  if (withFill) for (let e = sc.rStart[cell], e1 = sc.rStart[cell + 1]; e < e1; e++) nh = marchRegion(sc, sc.rList[e], dx, dy, dz, a, nh); // (the filled territory's own surfaces)
   for (let p = 1; p < nh; p++) { // (insertion sort, front to back)
-    const t = ht[p], k = hk[p], i = hi[p], v = hv[p];
+    const t = ht[p], k = hk[p], i = hi[p], v = hv[p], g = hrg[p];
     let q = p - 1;
-    while (q >= 0 && ht[q] > t) { ht[q + 1] = ht[q]; hk[q + 1] = hk[q]; hi[q + 1] = hi[q]; hv[q + 1] = hv[q]; q--; }
-    ht[q + 1] = t; hk[q + 1] = k; hi[q + 1] = i; hv[q + 1] = v;
+    while (q >= 0 && ht[q] > t) { ht[q + 1] = ht[q]; hk[q + 1] = hk[q]; hi[q + 1] = hi[q]; hv[q + 1] = hv[q]; hrg[q + 1] = hrg[q]; q--; }
+    ht[q + 1] = t; hk[q + 1] = k; hi[q + 1] = i; hv[q + 1] = v; hrg[q + 1] = g;
   }
   return nh;
 }
@@ -281,7 +408,7 @@ export function renderScene(sc, t, out, step = 1) {
   if (!sc.n) return out;
   for (let gy = 0; gy < sc.gh; gy++) for (let gx = 0; gx < sc.gw; gx++) {
     const cell = gy * sc.gw + gx;
-    if (sc.sStart[cell] === sc.sStart[cell + 1]) continue;
+    if (sc.sStart[cell] === sc.sStart[cell + 1] && sc.rStart[cell] === sc.rStart[cell + 1]) continue;
     const x0 = view.x0 + gx * sc.cell, x1 = Math.min(view.x1, x0 + sc.cell), y0 = view.y0 + gy * sc.cell, y1 = Math.min(view.y1, y0 + sc.cell);
     for (let y = y0; y < y1; y += step) {
       const sy = (y + off - cy) / foc;
@@ -328,7 +455,7 @@ export function hitsAt(sc, x, y, time = 0) {
   for (let q = 0; q < nh; q++) {
     const t = sc.ht[q], p = [C[0] + t * dx, C[1] + t * dy, C[2] + t * dz], cloud = bubbleCloud(p, time), wall = sc.hk[q] === 1;
     const alpha = Math.max(1, Math.round((wall ? wallAlpha(sc.hv[q], cloud) : shellAlpha(sc.hv[q], cloud)) * BUBBLE_STEPS)) / BUBBLE_STEPS;
-    out.push(wall ? { t, kind: 'wall', sphere: [sc.orig[sc.wi[sc.hi[q]]], sc.orig[sc.wj[sc.hi[q]]]], p, cloud, alpha } : { t, kind: 'shell', sphere: sc.orig[sc.hi[q]], p, cloud, alpha });
+    out.push(wall ? { t, kind: 'wall', sphere: [sc.orig[sc.wi[sc.hi[q]]], sc.orig[sc.wj[sc.hi[q]]]], region: sc.wreg[sc.hi[q]] ? sc.regs[sc.wreg[sc.hi[q]] - 1] : undefined, p, cloud, alpha } : { t, kind: 'shell', sphere: sc.orig[sc.hi[q]], region: sc.hrg[q] ? sc.regs[sc.hrg[q] - 1] : undefined, p, cloud, alpha });
   }
   return out;
 }
