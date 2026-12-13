@@ -35,7 +35,7 @@ import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './se
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
-import { holeGas, makeView, traceRay, photonRing, reachB, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
+import { holeGas, makeView, traceRay, photonRing, reachB, reachOf, COMPANION_C, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
 // The picture's size and lens, as drawn this time: 320×180 by default; a render scale (the canvas drawn into, wider)
 // draws more pixels across the same view: every width, height and focal length here follows it (setScale)
@@ -61,8 +61,9 @@ const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
 const TAU = Math.PI * 2;
 /** ms since t0, to a tenth (the renderer's own timings, this.stats). */
 const since = (t0) => +(performance.now() - t0).toFixed(1);
-/** A companion star's light, by its class. */
-const COMPANION_C = { O: [165, 190, 255], B: [185, 205, 255], A: [215, 228, 255], F: [245, 245, 255], G: [255, 240, 210], K: [255, 205, 150], M: [255, 165, 115], D: [225, 235, 255] };
+// (a companion star's light, by its class: accretion.js COMPANION_C, which a feeding hole's star is drawn in too)
+/** How many times the cells a feeding hole's grid is given when it has a companion star out at the edge of it (the star's edge wants fine cells). */
+const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
 function castTris(m) {
@@ -475,7 +476,9 @@ export class SpaceRenderer {
     }
     // a wide companion star: hundreds of AU out in the system's plane, the brightest point in the sky, a small cross of light
     const comp = o.scene.sys.star && o.scene.sys.star.companion;
-    if (comp) {
+    // (a black hole that has it as its feeding star draws it at the hole instead, by the hole's gas: accretion.js companionView)
+    const eaten = comp && o.scene.star && o.scene.star.b && o.scene.star.b.cls === 'BH' && (holeGas(o.scene.star, o.scene) || {}).comp;
+    if (comp && !eaten) {
       const D = comp.sepAU * 499 * C_KMS, P = [Math.cos(comp.angle) * D, Math.sin(comp.angle) * D, 0], d = v3.norm(v3.sub(P, cam.p));
       const c = COMPANION_C[comp.cls] || [255, 220, 190];
       put(d, c, 1, true);
@@ -602,7 +605,7 @@ export class SpaceRenderer {
    * is made afresh. this.followTurns = false switches it off: every row in the axes of its own frame, as it was.
    */
   gasGrid(V, cx, cy, rsPx) {
-    const rb = reachB(V.G.activity, V.G.style) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = 4 * Rq * Rq, g = this.gasScale || 1, s = Math.max(V.P.cell || 1, area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3, V.P.cells ? Math.sqrt(area / (V.P.cells * g)) : 1);
+    const rb = reachOf(V) * rsPx, Rq = Math.max(16, Math.ceil(rb / 16) * 16), area = (4 * Rq * Rq) / (V.cp ? CELLS_COMP : 1), g = this.gasScale || 1, s = Math.max(V.P.cell || 1, area <= 32000 * g ? 1 : area <= 128000 * g ? 2 : 3, V.P.cells ? Math.sqrt(area / (V.P.cells * g)) : 1); // (a hole with a companion: its star's reach makes the grid wider, so it is let more cells, as if its area were CELLS_COMP times smaller)
     const hw = Math.ceil(Rq / s), N = 2 * hw + 1, key = `${hw}|${s}|${V.G.activity}|${V.G.style}|${V.G.spin}|${V.G.seed}`, follow = this.followTurns !== false;
     let C = this.gasC;
     const turn = this.gasTurn(V, C && C.key === key ? C.ref : null), fresh = !C || C.key !== key || (follow && turn.jump);
@@ -710,7 +713,8 @@ export class SpaceRenderer {
     }
   }
   blackHole(cx, cy, L, t, iz = 0, izNear = iz * 1.25, V = null) {
-    const col = this.R.color, dep = this.R.depth, reach = L * 3.2;
+    // (the lens reaches L * 3.2; a hole's gas reaches farther where it has a companion star out at the edge of it: there, past the lens, the picture is as it was, with the gas over it)
+    const col = this.R.color, dep = this.R.depth, lensReach = L * 3.2, reach = V && V.cp ? Math.max(lensReach, reachOf(V) * ((L * 0.42) / B_CRIT)) : lensReach;
     const x0 = Math.max(0, Math.floor(cx - reach)), x1 = Math.min(W - 1, Math.ceil(cx + reach)), y0 = Math.max(0, Math.floor(cy - reach)), y1 = Math.min(H - 1, Math.ceil(cy + reach));
     if (x0 > x1 || y0 > y1) return;
     const bw = x1 - x0 + 1, src = new Uint32Array(bw * (y1 - y0 + 1));
@@ -724,6 +728,7 @@ export class SpaceRenderer {
         if (dd > reach || front(k)) continue;
         let p = 0;
         if (dd < shadow) { p = pack([0, 0, 0]); dep[k] = Math.max(dep[k], iz || 1e-9); }
+        else if (dd > lensReach) p = src[(y - y0) * bw + (x - x0)];
         else {
           // where the light came from: L²/d nearer the middle (past it, inside the ring: the other side)
           const sd = dd - (L * L) / dd, sxp = Math.round(cx + (dx / dd) * sd), syp = Math.round(cy + (dy / dd) * sd);
