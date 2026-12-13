@@ -10,7 +10,7 @@ test('the case list: flight, map and menu cases, each at 1x and 2x, the processo
   assert.deepEqual(SCALES, [1, 2]);
   assert.equal(new Set(CASES.map((c) => c.id)).size, CASES.length);
   for (const c of CASES) { assert.ok(c.name && c.short.length <= 18, c.id); assert.ok(['flight', 'map', 'menu'].includes(c.kind), c.id); }
-  assert.deepEqual(CASES.filter((c) => c.cpuOnly).map((c) => c.id), ['gas-giant', 'ringed']);
+  assert.deepEqual(CASES.filter((c) => c.cpuOnly).map((c) => c.id), ['ringed']); // (the gas giant case is on the card too now: gpu-giant.js)
   assert.deepEqual(CASES.filter((c) => c.kind === 'menu').map((c) => c.scene), [17, 18, 2]);
   assert.equal(CASES.filter((c) => c.kind === 'map').length, 3);
   for (const id of ['rocky-third', 'feed-close', 'feed-medium', 'sgra']) assert.ok(caseById(id), id);

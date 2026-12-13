@@ -79,10 +79,10 @@ function vn1(x, s) {
 }
 
 // ───────── a giant's field ─────────
-const NL = 2048; // latitude rows of the zonal tables
-const NI = 2048; // rows of the colors by streamline
+export const NL = 2048; // latitude rows of the zonal tables
+export const NI = 2048; // rows of the colors by streamline
 /** The face's grid: a point every G pixels of the 320x180 picture (the same grid at any render scale). */
-const G = 4;
+export const G = 4;
 /** What a look's field is unless it says: a gas giant's, and an ice giant's calmer. */
 const FIELD = { streakK: 1, billK: 1, exposure: 1, rim: [150, 190, 255], ovals: 5, eyeK: 0.4, stormPaint: 'field', zonalK: 1, vortexK: 2 };
 const ICE = { streakK: 0.6, billK: 0.6 };
@@ -499,7 +499,7 @@ export function unlitAt(GF, FR, bx, by, bz, kmPx, fw, out) {
 }
 
 // ───────── the face ─────────
-const TAPS = [1, 2, 3, 5, 8, 12];
+export const TAPS = [1, 2, 3, 5, 8, 12];
 /**
  * A giant's face for a frame: its grid (begin: the field at each grid point over the disc, then the relief's light
  * and its shadows on the grid), then each pixel (pixel: its values from the four grid points round it, its streaks,
@@ -518,10 +518,12 @@ export class GiantFace {
     this.P = P;
     const { GF, FR, w, h, focal, scale, f, r, u, ox, oy, oz, ocf, ocr, ocu, c2, R, T0, T1, T2, Ld } = P;
     // (a ball under 200 pixels across has its grid every 8: its detail no finer than that shows anyway)
-    const dist2 = ox * ox + oy * oy + oz * oz, gp = dist2 > R * R && (2 * focal * R) / scale / Math.sqrt(dist2 - R * R) < 200 ? 2 * G : G;
-    const cell = gp * scale, f1 = focal / scale, gi0 = Math.max(0, Math.floor(P.x0 / cell)), gj0 = Math.max(0, Math.floor(P.y0 / cell));
+    // (P.ref: the grid a point every pixel of the picture instead, as the card draws it, for the parity checks: gp still the
+    // octaves' and the relief's reach, so the same face comes out, only worked out at every pixel; no 2x2 blocks either)
+    const dist2 = ox * ox + oy * oy + oz * oz, gp = dist2 > R * R && (2 * focal * R) / scale / Math.sqrt(dist2 - R * R) < 200 ? 2 * G : G, gg = P.ref ? 1 : gp;
+    const cell = gg * scale, f1 = focal / scale, gi0 = Math.max(0, Math.floor(P.x0 / cell)), gj0 = Math.max(0, Math.floor(P.y0 / cell));
     const gi1 = Math.ceil((P.x1 + 1) / cell), gj1 = Math.ceil((P.y1 + 1) / cell), gx = gi1 - gi0 + 1, gy = gj1 - gj0 + 1, n = gx * gy;
-    Object.assign(this, { cell, gp, iC: 1 / cell, gi0, gj0, gx, gy });
+    Object.assign(this, { cell, gp, rs: gp / gg, iC: 1 / cell, gi0, gj0, gx, gy });
     if (this.cap < n) { this.cap = n; this.A = new Float64Array(n * NG); this.CHI = new Float64Array(n); this.REL = new Float32Array(n); this.HV = new Float32Array(n); this.LAM = new Float32Array(n); this.KM = new Float32Array(n); this.OK = new Uint8Array(n); }
     const A = this.A, OK = this.OK;
     let hits = 0;
@@ -544,7 +546,7 @@ export class GiantFace {
       }
     }
     // spread: at a render scale over 1 with the disc over half the screen, the detail worked out once a 2x2 block
-    this.spread = scale > 1.25 && hits * cell * cell > 0.5 * w * h;
+    this.spread = !P.ref && scale > 1.25 && hits * cell * cell > 0.5 * w * h;
     this.relief(P);
     if (this.spread) {
       const nb = Math.ceil(w / 2) + 1;
@@ -557,7 +559,7 @@ export class GiantFace {
   }
   /** The relief's light on the grid: its slope toward the star, and the shadows of what stands between it and the star. */
   relief(P) {
-    const { gx, gy, HV, LAM, KM, OK, REL } = this, { r, u, Ld } = P;
+    const { gx, gy, HV, LAM, KM, OK, REL, rs } = this, { r, u, Ld } = P;
     const s0 = Ld[0] * r[0] + Ld[1] * r[1] + Ld[2] * r[2], s1 = -(Ld[0] * u[0] + Ld[1] * u[1] + Ld[2] * u[2]), sl = Math.hypot(s0, s1) || 1, sx = s0 / sl, sy = s1 / sl;
     const hvAt = (fi, fj) => {
       if (fi < 0 || fj < 0 || fi > gx - 1.001 || fj > gy - 1.001) return NaN;
@@ -570,7 +572,7 @@ export class GiantFace {
       const k = j * gx + i;
       if (!OK[k]) { REL[k] = 1; continue; }
       const lam = LAM[k], h0 = HV[k], kmC = KM[k];
-      const ha = hvAt(i + sx, j + sy), hb = hvAt(i - sx, j - sy);
+      const ha = hvAt(i + sx * rs, j + sy * rs), hb = hvAt(i - sx * rs, j - sy * rs);
       const slope = ha === ha && hb === hb ? (ha - hb) / (2 * kmC) : ha === ha ? (ha - h0) / kmC : hb === hb ? (h0 - hb) / kmC : 0;
       const tilt = Math.max(-1.2, Math.min(1.2, Em * slope)), s1l = Math.sqrt(Math.max(0, 1 - lam * lam));
       const lamR = lam * Math.cos(tilt) + s1l * Math.sin(tilt);
@@ -580,7 +582,7 @@ export class GiantFace {
         const tanE = lam / Math.max(0.05, s1l);
         let occ = 0;
         for (let q = 0; q < 6; q++) {
-          const st = TAPS[q], hh = hvAt(i + sx * st, j + sy * st);
+          const st = TAPS[q], hh = hvAt(i + sx * st * rs, j + sy * st * rs);
           if (hh !== hh) break;
           const over = (hh - h0) * Em * 0.5 - st * kmC * tanE;
           if (over > 0) { const oc = over / (st * kmC * tanE * 0.6 + 1e-6); if (oc > occ) occ = oc > 1 ? 1 : oc; }

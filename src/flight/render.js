@@ -1127,7 +1127,7 @@ export class SpaceRenderer {
     let face = null;
     if (flow && !ringsOnly) {
       face = this.face || (this.face = new GiantFace());
-      face.begin({ GF: flow.GF, FR: flow.FR, w: W, h: H, focal: FOCAL, scale: SCALE, f, r, u, ox, oy, oz, ocf, ocr, ocu, c2, R: rad, T0, T1, T2, Ld, x0, y0, x1, y1, limb: limbW });
+      face.begin({ GF: flow.GF, FR: flow.FR, w: W, h: H, focal: FOCAL, scale: SCALE, f, r, u, ox, oy, oz, ocf, ocr, ocu, c2, R: rad, T0, T1, T2, Ld, x0, y0, x1, y1, limb: limbW, ref: !!this.giantRef }); // (giantRef: the face worked out at every pixel, for the card's parity checks)
     }
     const pxF = this.pxF || (this.pxF = new Float64Array(5)), pxI = this.pxI || (this.pxI = new Float64Array(6));
     // (the rows its storms' lightning cells can light, this moment: only there each pixel looks for them)

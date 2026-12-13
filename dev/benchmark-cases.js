@@ -2,7 +2,7 @@
 // (no engine imports), so the page, the report's formatter and the test share one list; the scenes themselves are
 // built by dev/benchmark-scenes.js from the game's own code and data (the Milky Way seed).
 //   kind   'flight' (the flight renderer, src/flight/render-post.js), 'map' (the galaxy map, drawGalaxy) or 'menu' (a menu scene)
-//   cpuOnly  the card has no version of what's in view yet (gas giants, rings): only the processor is timed, as a baseline
+//   cpuOnly  the card has no version of what's in view yet (rings): only the processor is timed, as a baseline
 //   short  the name in the copied report (kept under 18 characters)
 export const SCALES = [1, 2];
 export const CASES = [
@@ -10,7 +10,7 @@ export const CASES = [
   { id: 'feed-close', kind: 'flight', short: 'feeding hole near', name: 'Flight: a feeding black hole with its companion star, close (the lens 60 px)' },
   { id: 'feed-medium', kind: 'flight', short: 'feeding hole mid', name: 'Flight: the same feeding hole, a medium distance (the lens 24 px, the stream in view)' },
   { id: 'sgra', kind: 'flight', short: 'Sgr A* observed', name: 'Flight: Sagittarius A* in its observed style' },
-  { id: 'gas-giant', kind: 'flight', cpuOnly: true, short: 'gas giant close', name: 'Flight: Jupiter close up (the processor only today: a baseline)' },
+  { id: 'gas-giant', kind: 'flight', short: 'gas giant close', name: 'Flight: Jupiter close up (its ball on the card too: gpu-giant.js; its faint rings stay the processor\'s)' },
   { id: 'ringed', kind: 'flight', cpuOnly: true, short: 'ringed world', name: 'Flight: Saturn with its rings in view (the processor only today: a baseline)' },
   { id: 'map-sol', kind: 'map', short: 'map Sol bubbles', name: 'Galaxy map: dense Sol zoomed out, faction bubbles on, the camera turning' },
   { id: 'map-thal', kind: 'map', short: 'map Thal 9258', name: 'Galaxy map: the Thal 9258 view among the Lantern Worlds, the camera turning' },

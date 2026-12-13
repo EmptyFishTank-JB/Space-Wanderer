@@ -49,6 +49,9 @@ import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js
 import { planRun, COST } from '../src/flight/gpu-worlds.js';
 import { inClouds } from '../src/flight/render.js';
 import { gpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
+import { gpuGiant, setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
+import { COST_GIANT } from '../src/flight/gpu-giant.js';
+import { weatherOf } from '../src/flight/atmosphere.js';
 import { holeGas } from '../src/flight/accretion.js';
 import { stageOf } from '../src/flight/menustages.js';
 import { FOCAL } from '../src/render/celestial.js';
@@ -484,6 +487,117 @@ function showAlone(id) {
   return { w: parseFloat(c.style.width), h: parseFloat(c.style.height) };
 }
 window.parityHoles = { showAlone, turning, holeWorst, addHoleShot, holes, holePicture, holePair, SHOTS: HOLE_SHOTS.map((x) => x.name), MODES: Object.keys(HOLE_MODES) };
+// ───────── the gas giants: the card's pass against the processor's ─────────
+/** k radii from a giant in a scene, phase degrees round from its sunward side, looking past its middle (the shot's own scene). */
+function farIn(sc, id, k, phase, nudge = 0.15) {
+  const b = sc.byId[id], Ld = v3.norm(v3.mul(b.c, -1)), side = v3.norm(v3.cross(Ld, [0, 0, 1]));
+  const dir = v3.norm(v3.add(v3.mul(Ld, Math.cos(phase * D2R)), v3.mul(side, Math.sin(phase * D2R))));
+  const p = v3.add(b.c, v3.mul(dir, b.R * k)), fr = ortho(v3.mul(dir, -1), [0, 0, 1]);
+  return { p, ...ortho(v3.norm(v3.add(fr.f, v3.mul(fr.r, -nudge))), [0, 0, 1]) };
+}
+/** k radii from a giant, straight over its storm (where the weather has it now: giantflow.js's, atmosphere.js's storm), looking down at it. */
+function stormCam(sc, id, k) {
+  const b = sc.byId[id], S = weatherOf(b).storm, lon = S.longitude + S.driftRadS * (sc.mt ?? 0), lat = S.latitude;
+  const T0 = rotate(b.basis[0], b.basis[2], b.spin), T1 = rotate(b.basis[1], b.basis[2], b.spin), ax = b.basis[2];
+  const d = v3.norm(v3.add(v3.add(v3.mul(T0, Math.cos(lat) * Math.cos(lon)), v3.mul(T1, Math.cos(lat) * Math.sin(lon))), v3.mul(ax, Math.sin(lat))));
+  return { p: v3.add(b.c, v3.mul(d, b.R * k)), ...ortho(v3.mul(d, -1), ax) };
+}
+const genScene = (() => {
+  const sc = systemScene(MW1_SEED, 'mw1:0.0.0.14', data.space, 0); // (a generated system has no start time: mission time 0)
+  advance(sc, 0);
+  return { scene: sc, sky: skyFor(MW1_SEED, sc.sys, data.space) };
+})();
+/** The giants' shots: scene, camera, what's turned (spin) or taken off (rings) for it, and what it's for. */
+const GIANT_SHOTS = [
+  { name: 'jupiterClose', why: 'Jupiter 1.6 radii straight over its Great Red Spot (the storm where the weather has it now, 24 degrees round from the sunward side) (its rings, a faint one, the processor\'s over the card\'s ball)', id: 'jupiter', cam: stormCam(scene, 'jupiter', 1.6) },
+  { name: 'jupiterFar', why: 'Jupiter 6 radii off: a small disc', id: 'jupiter', cam: farIn(scene, 'jupiter', 6, 50) },
+  { name: 'saturnNoRings', why: 'Saturn with its rings taken off (b.rings false): its ball and its hexagon alone', id: 'saturn', rings: { saturn: false }, cam: farIn(scene, 'saturn', 2.2, 60) },
+  { name: 'generated', why: 'a generated system\'s gas giant (p9 of mw1:0.0.0.14, round a K star): its own look and weather', id: 'p9', scene: genScene.scene, sky: genScene.sky, cam: farIn(genScene.scene, 'p9', 2.2, 55) },
+  { name: 'terminator', why: 'Jupiter 105 degrees round from the sunward side: the terminator across the disc, the night side lit by nothing', id: 'jupiter', cam: farIn(scene, 'jupiter', 2.2, 105) },
+];
+/** The comparisons: the processor as ideal as it goes (a point at every pixel, the card's own reach), as flown (the 4-pixel grid), against the card. */
+const GIANT_MODES = {
+  ref: { what: 'CPU every pixel (ref grid) vs GPU', cpuRef: true },
+  flight: { what: 'CPU as flown (4 px grid) vs GPU', cpuRef: false },
+};
+const grs = new Probe(), gfl = new Probe(), ggp = new Probe();
+/** One frame of a giant shot: mode 'cpu' (as flown), 'ref' (the face at every pixel) or 'gpu' (its pass forced onto the card); ms. */
+function giantFrame(r, shot, s, mode, key) {
+  setGpuWorldsForTest(null);
+  const GG = mode === 'gpu' ? gpuGiant() : null, cost = GG && GG.cost, saved = {}, savedR = {}, sc = shot.scene || scene;
+  for (const [id, sp] of Object.entries(shot.spin || {})) { saved[id] = sc.byId[id].spin; sc.byId[id].spin = sp; }
+  for (const [id, v] of Object.entries(shot.rings || {})) { savedR[id] = sc.byId[id].rings; sc.byId[id].rings = v; }
+  if (GG) GG.cost = COST_GIANT.always;
+  r.giantRef = mode === 'ref';
+  try {
+    const c = canvasAt(s, key), t0 = performance.now();
+    r.render(c.getContext('2d'), { scene: sc, sky: shot.sky || sky, cam: shot.cam, t: shot.t ?? 12.5, orbits: false, post: { ...POST, gpu: mode === 'gpu' } }, s);
+    return performance.now() - t0;
+  } finally {
+    for (const [id, sp] of Object.entries(saved)) sc.byId[id].spin = sp;
+    for (const [id, v] of Object.entries(savedR)) sc.byId[id].rings = v;
+    if (GG) GG.cost = cost;
+    r.giantRef = false;
+    setGpuWorldsForTest(undefined);
+  }
+}
+const giantSettle = (r, shot, s, mode, key, n = 2) => { for (let i = 0; i < n; i++) giantFrame(r, shot, s, mode, key); };
+/** One giant shot at one scale: the card's frame, its box, and each comparison's numbers; the times (medians, ms). */
+async function giantAt(shot, s, reps) {
+  giantSettle(ggp, shot, s, 'gpu', 'ggp'); giantSettle(grs, shot, s, 'ref', 'grs'); giantSettle(gfl, shot, s, 'cpu', 'gfl');
+  const G = snap(ggp), run = ggp.stats.gpuGiantRun, ok = !!(run && run.ok), box = run ? run.box : null;
+  const cmp = {};
+  if (box) for (const [m, a] of [['ref', snap(grs)], ['flight', snap(gfl)]]) cmp[m] = compareHole(a, G, box);
+  const t = { cpu: [], ref: [], gpu: [], pass: [] };
+  for (let i = 0; i < reps; i++) {
+    t.cpu.push(giantFrame(gfl, shot, s, 'cpu', 'gfl')); t.ref.push(giantFrame(grs, shot, s, 'ref', 'grs'));
+    t.gpu.push(giantFrame(ggp, shot, s, 'gpu', 'ggp')); if (ggp.stats.gpuGiant != null) t.pass.push(ggp.stats.gpuGiant);
+    await tick();
+  }
+  return { shot: shot.name, why: shot.why, s, ok, box, cmp, ring: !!(shot.id && (shot.scene || scene).byId[shot.id].rings && !(shot.rings && shot.rings[shot.id] === false)), ms: { cpu: median(t.cpu), ref: median(t.ref), gpu: median(t.gpu), pass: median(t.pass) } };
+}
+/** Every giant shot at the scales asked for. */
+async function giants({ scales = [1], reps = 2, only = null } = {}) {
+  const decision = gpuDecide('gpu', location.search), results = [];
+  if (decision.path !== 'gpu') return { decision, results };
+  for (const shot of GIANT_SHOTS) {
+    if (only && !only.includes(shot.name)) continue;
+    for (const s of scales) { say(`${shot.name} ${s}x`); results.push(await giantAt(shot, s, reps)); }
+  }
+  say('done');
+  return { decision, renderer: gpuDevice() && gpuDevice().probe.renderer, giant: !!gpuGiant(), results };
+}
+/** A giant shot drawn alone on a canvas on the page (the processor's 'ref' or 'cpu', or the card's 'gpu'), scaled up k times: its id. */
+function giantPicture(name, s, mode, k = 1) {
+  const shot = GIANT_SHOTS.find((x) => x.name === name), r = mode === 'gpu' ? ggp : mode === 'ref' ? grs : gfl, key = mode === 'gpu' ? 'ggp' : mode === 'ref' ? 'grs' : 'gfl';
+  giantSettle(r, shot, s, mode, key);
+  const c = canvasAt(s, key), b = Object.assign(document.createElement('canvas'), { width: c.width * k, height: c.height * k });
+  drawPicture(b.getContext('2d'), c, b.width, b.height, 0, 0, 'pixel');
+  b.id = `giant-${name}-${mode}-${k}`; b.style.width = `${b.width / s}px`; b.style.height = `${b.height / s}px`;
+  $('shots').append(b);
+  return b.id;
+}
+/** A giant's card pass with the card lost on the way (the next frame the processor's, the raster untouched): for the fallback check. */
+async function giantLost() {
+  const shot = GIANT_SHOTS.find((x) => x.name === 'jupiterFar'), d0 = gpuDecide('gpu', '');
+  giantSettle(gfl, shot, 1, 'cpu', 'gfl'); giantSettle(ggp, shot, 1, 'gpu', 'ggp');
+  const before = ggp.stats.gpuGiantRun, A0 = snap(gfl), dev = gpuDevice(), ext = dev.gl.getExtension('WEBGL_lose_context');
+  const G = gpuGiant();
+  ext.loseContext();
+  giantSettle(ggp, shot, 1, 'gpu', 'ggp', 1);
+  const A = snap(ggp), lostFrame = { run: ggp.stats.gpuGiantRun, pass: ggp.stats.gpuGiant, drawn: A.bytes.some((v, k) => (k & 3) !== 3 && v !== 0), same: A.bytes.every((v, k) => v === A0.bytes[k]) };
+  const sc = shot.scene || scene, o = { scene: sc, sky, cam: shot.cam, t: 12.5, orbits: false }, R = ggp.R, before2 = R.bytes.slice();
+  let lostCall = null;
+  if (G && before) { const b = sc.byId[shot.id], S = ggp.sphereSetup(b, o, false, null); lostCall = G.drawGiant(R, { giant: true, S, box: before.box, i: 0 }, o); }
+  const untouched = R.bytes.every((v, k) => v === before2[k]);
+  await new Promise((ok) => setTimeout(ok, 100));
+  ext.restoreContext();
+  await new Promise((ok) => setTimeout(ok, 300));
+  const d3 = gpuDecide('gpu', '');
+  giantSettle(ggp, shot, 1, 'gpu', 'ggp', 2);
+  return { onCardBefore: !!(before && before.ok), d0: d0.path, lostFrame, lostCall, untouched, restored: d3.path, onCardAfter: !!(ggp.stats.gpuGiantRun && ggp.stats.gpuGiantRun.ok) };
+}
+window.parityGiants = { giants, giantPicture, giantLost, SHOTS: GIANT_SHOTS.map((x) => x.name), MODES: Object.keys(GIANT_MODES) };
 
 // ───────── the ways back to the processor ─────────
 /**
