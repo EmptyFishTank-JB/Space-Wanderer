@@ -383,17 +383,34 @@ export function computeFill(spheres, opts = {}) {
  * time; a different sphere set restarts it, the last finished fill is kept (by signature) so going back to a view costs nothing.
  */
 export class FillCache {
-  /** budgetMs: how long a request may work; settle: how many requests in a row must ask for the same sphere set before work starts (a moving view changes the set all the time; none of that is worth starting a grid for). A budget past a million ms works eagerly, at once. */
-  constructor(budgetMs = 4, settle = 12) { this.budget = budgetMs; this.settle = settle; this.done = new Map(); this.job = null; this.sig = ''; this.active = false; this.seen = ''; this.stable = 0; this.spent = 0; }
+  /**
+   * budgetMs: how long a request may work; settle: how many requests in a row must ask for the same sphere set before work starts (a moving view changes the
+   * set all the time; none of that is worth starting a grid for; the closing size changing is not the set moving, so it starts at once). A budget past a
+   * million ms works eagerly, at once. While a new set is waited for or worked out the last fill is still handed back (stale) when the closing size is
+   * the same and 95% of the spheres are the same: a turning camera drops and adds a few stars at the view's edge all the time, and without this the
+   * pockets and the bridged gaps would be gone for as long as the map moves and for seconds after.
+   */
+  constructor(budgetMs = 4, settle = 12) { this.budget = budgetMs; this.settle = settle; this.done = new Map(); this.job = null; this.sig = ''; this.active = false; this.seen = ''; this.stable = 0; this.spent = 0; this.last = null; this.stale = false; }
+  /** The spheres as a set of numbers (what the stale fill's likeness is judged by). */
+  static keys(spheres) { const k = new Set(); for (const s of spheres) k.add((Math.imul(Math.round(s.pos[0] * 100), 73856093) ^ Math.imul(Math.round(s.pos[1] * 100), 19349663) ^ Math.imul(Math.round(s.pos[2] * 100), 83492791) ^ Math.imul(Math.round(s.r * 100), 2654435761) ^ s.fi) | 0); return k; }
+  /** The last fill, when it is near enough to this sphere set to be shown until the right one is in (else null). */
+  staleFor(spheres, close) {
+    const L = this.last;
+    if (!L || L.close !== close) return null;
+    const k = FillCache.keys(spheres); let same = 0;
+    for (const v of k) if (L.keys.has(v)) same++;
+    return same >= 0.95 * Math.max(k.size, L.keys.size) ? L.res : null;
+  }
   request(spheres, close = closeLy) {
-    const sig = fillSignature(spheres, close);
+    this.stale = false;
+    const sig = fillSignature(spheres, close), set = fillSignature(spheres, 0); // (set: the sphere set alone)
+    if (set !== this.seen) { this.seen = set; this.stable = 0; } else this.stable++; // (counted on a cache hit too: a closing size changed after the set has stood still starts at once)
     const hit = this.done.get(sig);
-    if (hit) { this.active = false; return hit; }
+    if (hit) { this.active = false; this.last = { res: hit, keys: FillCache.keys(spheres), close }; return hit; }
     if (!(close > 0) || spheres.length < 2) { this.active = false; return null; }
-    if (sig !== this.seen) { this.seen = sig; this.stable = 0; } else this.stable++;
     if (this.job && this.sig !== sig) { this.job.return(); this.job = null; this.spent = 0; } // (a different set: the old work is dropped)
     if (!this.job) {
-      if (this.stable < this.settle && this.budget < 1e6) { this.active = false; return null; }
+      if (this.stable < this.settle && this.budget < 1e6) { this.active = false; return this.hold(spheres, close); }
       this.job = fillSteps(spheres, { close }); this.sig = sig; this.spent = 0;
     }
     this.active = true;
@@ -405,8 +422,11 @@ export class FillCache {
       r.value.stats.ms = this.spent; this.spent = 0;
       if (this.done.size > 6) this.done.delete(this.done.keys().next().value);
       this.done.set(sig, r.value); this.job = null; this.active = false;
+      this.last = { res: r.value, keys: FillCache.keys(spheres), close };
       return r.value;
     }
-    return null;
+    return this.hold(spheres, close);
   }
+  /** What to show while no exact fill is ready: the last one when it is near enough (this.stale says so), else nothing. */
+  hold(spheres, close) { const st = this.staleFor(spheres, close); this.stale = !!st; return st; }
 }

@@ -61,8 +61,10 @@ test('the shader\'s blended normal is bubbles3d.js shadeCos2, term for term', ()
 });
 test('the map draws the card in the mode bubbleStats.smoothMode names, shade by default, as it does the processor', () => {
   const src = readFileSync(new URL('../src/flight/panels.js', import.meta.url), 'utf8');
-  assert.match(src, /renderBubblesGpu\([^\n]*smoothMode: bubbleStats\.smoothMode \|\| 'shade'/);
-  assert.match(src, /renderBubbles\([^\n]*smoothMode: bubbleStats\.smoothMode \|\| 'shade'/);
+  // (changed for the BUBBLE SMOOTHING row: the mode is now worked out once in drawBubbles (the harness's bubbleStats.smoothMode, else the setting's) and handed to both paths; galmap-tolerances.test.mjs covers its rules)
+  assert.match(src, /renderBubblesGpu\([^\n]*smoothMode, step/);
+  assert.match(src, /renderBubbles\([^\n]*fill: fillOn, smoothMode \}/);
+  assert.match(src, /smoothMode = forcedMode \|\|/);
   const gl = readFileSync(new URL('../src/render/gpu/bubbles-gl.js', import.meta.url), 'utf8');
   assert.match(gl, /smoothMode: opts\.smoothMode/);
   assert.match(gl, /P\.shade \|\| !P\.k \? 'shade' : 'march'/);
