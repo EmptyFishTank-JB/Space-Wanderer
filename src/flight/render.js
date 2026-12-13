@@ -2062,9 +2062,13 @@ export class SpaceRenderer {
    * farther), then those pixels darkened, less the higher it is and the lower the sun. Your own ship too, seen from its
    * seat (o.casters: what casts though it isn't drawn).
    */
-  shadows(o) {
-    const { scene, cam } = o, R = this.R, col = R.color, dep = R.depth, f = cam.f, r = cam.r, u = cam.u;
-    const mask = this.shadowMask && this.shadowMask.length === W * H ? this.shadowMask : (this.shadowMask = new Uint8Array(W * H)), hit = [];
+  /**
+   * Where each ship's shadow falls on a ground this frame (a ship low over solid ground, the star well up): [{ tris, k }], tris the cast
+   * triangles on the screen ([a, b, c], each x, y and 1/z) and k how dark. The same for the processor (shadows) and the card's
+   * pass (render-post.js).
+   */
+  shadowCasts(o) {
+    const { scene, cam } = o, f = cam.f, r = cam.r, u = cam.u, out = [];
     const seen = new Set();
     for (const m of [...(o.models || []), ...(o.casters || [])]) {
       if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
@@ -2089,11 +2093,20 @@ export class SpaceRenderer {
         if (z < 0.5) return null;
         return [W / 2 + (FOCAL * (dx * r[0] + dy * r[1] + dz * r[2])) / z, H / 2 - (FOCAL * (dx * u[0] + dy * u[1] + dz * u[2])) / z, 1 / z];
       };
+      const cast = [];
       for (const tr of tris) {
         const a = proj(tr[0]), b = proj(tr[1]), c = proj(tr[2]);
-        if (!a || !b || !c) continue;
-        fillShadow(a, b, c, dep, mask, hit, this.seaSun);
+        if (a && b && c) cast.push([a, b, c]);
       }
+      out.push({ tris: cast, k });
+    }
+    return out;
+  }
+  shadows(o) {
+    const R = this.R, col = R.color, dep = R.depth;
+    const mask = this.shadowMask && this.shadowMask.length === W * H ? this.shadowMask : (this.shadowMask = new Uint8Array(W * H)), hit = [];
+    for (const { tris, k } of this.shadowCasts(o)) {
+      for (const [a, b, c] of tris) fillShadow(a, b, c, dep, mask, hit, this.seaSun);
       if (this.seaSun) this.seaShadow(mask, hit, k);
       for (const kk of hit) {
         if (mask[kk] !== 1) continue;
@@ -2554,7 +2567,7 @@ export class SpaceRenderer {
       if (seen && k > 0.01) { used.glare = true; glare.globalCompositeOperation = 'lighter'; glowS(glare, [255, 255, 255], s.x, s.y, Math.max(3, Math.min(60, s.r * 1.2)), 0.5 * k); glowS(glare, s.c, s.x, s.y, Math.max(10, Math.min(160, s.r * 3 + 12)), 0.35 * k); glare.globalCompositeOperation = 'source-over'; }
     }
     // ships in supercruise: too small to see at that scale, so each a shooting star, its dust trailing back along its course
-    for (const sh of o.scShips || []) { used.lite = true; this.streak(ctx, o, sh); }
+    for (const sh of o.scShips || []) { if (gpu && this.streakLayer) this.streakLayer(o, sh); else { used.lite = true; this.streak(ctx, o, sh); } }
     // in a giant's air, each flash below seen through as much of it as lies between (as the star's glare is)
     const thru = (p, q) => (this.airFrame && q ? this.airFrame.A.through(Math.max(0, Math.min(W - 1, q.x)), Math.max(0, Math.min(H - 1, q.y)), v3.len(v3.sub(p, o.cam.p))) : 1);
     // ships blowing up
@@ -2588,16 +2601,17 @@ export class SpaceRenderer {
   }
 
   /** A ship in supercruise: a bright head and a tail of dust behind it, longer the faster it goes; behind nearer things, hidden. */
-  streak(ctx, o, sh) {
+  streak(ctx, o, sh, at = null) {
     const cam = o.cam, d = v3.len(v3.sub(sh.p, cam.p));
-    if (d < 40 || d > 6e6) return;
+    if (d < 40 || d > 6e6) return false;
     const q = SpaceRenderer.project(cam, sh.p);
-    if (!q || q.x < -20 || q.y < -20 || q.x > W + 20 || q.y > H + 20) return;
+    if (!q || q.x < -20 || q.y < -20 || q.x > W + 20 || q.y > H + 20) return false;
     // out in a black hole's field, or beyond it: every bit of it seen through the lens (bent, and doubled past the shadow)
     const bent = this.lensBends(o, sh.p), see = bent ? (x, y) => this.lensed(x, y) : (x, y) => [[x, y, 1]];
     const xi = Math.floor(q.x), yi = Math.floor(q.y);
-    if (!bent && xi >= 0 && yi >= 0 && xi < W && yi < H && this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return; // behind a world or the station
-    if (!bent && occluder(o.scene, cam.p, sh.p)) return; // (behind a world drawn too small or far to have filled the depth)
+    // (behind a world or the station: where the processor holds the depth; with `at` (the GPU frame, whose depth is on the card) the pixel and its depth are noted there for the card to test)
+    if (!bent && xi >= 0 && yi >= 0 && xi < W && yi < H) { if (at) { at.x = xi; at.y = yi; at.iz = 1 / (q.z * 1000); } else if (this.R.depth[yi * W + xi] > 1 / (q.z * 1000)) return false; }
+    if (!bent && occluder(o.scene, cam.p, sh.p)) return false; // (behind a world drawn too small or far to have filled the depth)
     const back = SpaceRenderer.project(cam, v3.sub(sh.p, v3.mul(sh.dir, Math.max(1, d * 0.05))));
     let tx = 0, ty = 0;
     if (back) { tx = back.x - q.x; ty = back.y - q.y; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l; }
@@ -2612,6 +2626,7 @@ export class SpaceRenderer {
     }
     for (const [x2, y2, b] of see(q.x, q.y)) glowS(ctx, [255, 255, 255], x2, y2, (2.4 + 1.6 * near) * (0.6 + 0.4 * b), 0.95 * b);
     ctx.globalCompositeOperation = 'source-over';
+    return true;
   }
 
   /**

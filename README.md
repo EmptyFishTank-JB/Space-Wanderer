@@ -528,22 +528,48 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   stands at the star's pixel, explosions, flashes, the tints), the **palette and dither** (`post.js quantTables`, the processor's own
   tables uploaded as textures, so the arithmetic is the same: **byte for byte**, 21 palette and dither pairs over a picture of every shade,
   0 bytes differ), and the picture put on the page's canvas by one `drawImage` of the card's canvas (the film look, the upscaling and the HUD
-  are canvas operations after it, as before: no readback anywhere). What still brings the frame back, once, at the processor's own work:
-  the ground and a giant you are down in (`drawSteps` of a world the card did not take), the ships' shadows near ground, a giant's air and
-  its lightning, the lights' spotlights, a belt's haze, a neutron star, creatures; and with the haze, light shafts or depth of field on (the
-  HIGH and ULTRA presets) the depth effects run on the processor over the frame, read back once at its end (and once after the worlds, for
-  the worlds' depth they keep): **stage 5b puts them on the card** (with ambient occlusion, sharpening, the bloom and FXAA, the film
-  look's fringes and grain, and drawing straight to the visible canvas); until then those settings cost one or two trips a frame, not one a pass.
+  are canvas operations after it, as before: no readback anywhere).
+  **The effects on the card** (stage 5b; `src/render/gpu/post-gl.js`, `src/render/picture-fx.js`, the frame's end in `render-post.js`): the haze, light
+  shafts, ambient occlusion, depth of field, bloom, FXAA, sharpening, SSAA's average, night vision, the ships' shadows near ground, supercruise streaks and
+  the motion blur's trail are passes of the same frame, so HIGH and ULTRA (and every effect picked by itself) need **no readback**, where stage 5a read the
+  frame back once or twice for the haze, shafts and depth of field and the app read the picture back for the rest. Each follows its `post.js` pass line by
+  line (the same blocks, thresholds, curves and integer luma; the same options, from one place: `picture-fx.js` for bloom, FXAA and sharpening, the
+  renderer's `hazeOf`, `shaftsOf`, `dofOf` for the depth ones, which the processor's `post()` now takes its own from too). Where the processor works on a small
+  copy of the picture (bloom, depth of field, light shafts, occlusion) the card does: a float texture a block of `max(2, round(k * render scale))` pixels to a
+  texel, gathered, blurred along x then y, and read back up between its four nearest texels in the processor's arithmetic; every size comes from the render scale
+  and the frame, never from 320 by 180 (a 1920 x 1080 frame at scale 6 takes 24-pixel blocks and an 80 x 45 copy). **The world-depth snapshot**: when the worlds are
+  drawn (`lensFor`) the frame's depth is copied on the card (one blit; nothing read back); the haze and the depth of field leave alone the pixels whose depth still
+  equals it, exactly as the processor's `D[k] === Z[k]` mask does. **At the frame's end** (`gpuTail`): the layers, the haze, shafts and depth of field (and
+  occlusion where asked), night vision, the shake, the overlays (the supercruise streaks each on a canvas of its own with a test of the frame's depth at the head
+  pixel), then the app's picture effects (`frameState.fx`, set by `app.js`, handed through the flight view's options): SSAA's downsample into a second frame of the
+  render scale's size (an area average, truncated to a level as the browser's own is; exact against `drawImage` at 2:1, 4:2 and 3:1.5), bloom, FXAA, sharpening,
+  the motion blur, and **the palette and dither last, exact, on the card even with bloom, FXAA and sharpening on**; the app is told what was done
+  (`frameState.fxDone`) and leaves those passes out. **The film look's** fringes (each channel scaled a little off the others), grain and dark corners are one
+  shader (`filmLook`) from the finished picture (sent up once, not read back) onto the card's canvas at film.js's own size, and the page's canvas takes it by one
+  `drawImage` (its upscaling filter as before); the menu's scan lines and flicker stay canvas operations. Needs float render targets (`EXT_color_buffer_float`):
+  without them, a software card, or a shader that will not build, the processor does all of it as before. **Drawing straight to the visible canvas** was left
+  at the single `drawImage`: the page's canvas holds a 2D context that the held picture, the fade, the frames-a-second text, the HUD layer, the menu's look and the
+  screenshots all draw into, a canvas cannot hold both kinds of context and a WebGL texture cannot cross to another context, so presenting from WebGL would
+  mean a stack of canvases with the HUD above, and every one of those users moved (and `capture()` kept for the parity page); one copy of a picture on the
+  card's own memory is not what a frame waits for. What is left on the processor (each brings the frame back once, `stats.gpuFrame.syncs` says which):
+  the ground and a giant you are down in, a giant's air and its lightning, the lights' spotlights, a belt's haze, a neutron star's jets, creatures and specks (they
+  blend with the pixel under them), the ships' shadows over water or more than six at once, more than four ships in supercruise, and the effects of a
+  walking view's interior (on foot the ambient occlusion and fog run on the interior's own raster, and the picture's effects on a read back canvas: the card
+  has the passes, `X.ao`, and the interior is the processor's, stage 7), and the picture's effects when the flight's frame is not the whole picture (a
+  cockpit's struts, the visor and the rover's cab are drawn on the canvas after it, so bloom and the palette do not see them).
   Nothing falls over: a lost card has the frame drawn again on the processor (the same pixels as SOFTWARE's), a shader that will not build
   leaves the passes reading their boxes back as they did, and a software card keeps the frame on the processor. `node tools/gpu-parity.mjs
   frame` draws six cases (a station approach, Saturn with its rings, Earth from orbit, a feeding black hole, the hangar, a dogfight) three ways
-  at render scales 1 and 2 with the effects off and all on, and counts the trips (`--frame-shots DIR`: `docs/gpu-frame/`, device scale 1 and 3).
-  Tests: `tests/gpu-frame.test.mjs`.
+  at render scales 1 and 2 with the effects off, on (haze, shafts, depth of field, palette), high (with bloom, FXAA and sharpening) and ultra (SSAA 2x in place of
+  FXAA), counts the trips before (5a's way) and after, runs each effect's pass alone against `post.js` on the same picture (haze, shafts, depth of field, occlusion,
+  bloom low and high, FXAA, sharpening, night vision: all within 1 to 4 levels, most exact), the ships' shadows, the SSAA average, the motion blur, the film
+  look and the world-depth snapshot (`--frame-shots DIR`: `docs/gpu-frame/`, device scale 1 and 3, `*_high_*` with HIGH's effects on).
+  Tests: `tests/gpu-frame.test.mjs`, `tests/gpu-post.test.mjs`.
   **GPU roadmap**: 1. giants (running); 2. rings (done); 3. seas, clouds and air (3a, from orbit, done; 3b, the near surface, later); 4. models (this: 4a, the ships, stations,
   rocks and the rover in one pass; 4b: shadows, the cockpit, the creatures, the specks and the interiors' meshes);
-  5. post effects and a GPU-resident final frame, removing all readbacks (**5a is done**: the one GPU frame above, the processor's layers laid
-  in by depth, the palette and dither and the presenting on the card; **5b**: the haze, light shafts, ambient occlusion, depth of field,
-  sharpening, bloom, FXAA and the film look as passes, and the visible canvas drawn to from WebGL directly); 6. close range (giant air, ground, sea);
+  5. post effects and a GPU-resident final frame, removing all readbacks (**5a and 5b are done**: the one GPU frame above, the processor's layers laid
+  in by depth, the palette and dither and the presenting on the card; the haze, light shafts, ambient occlusion, depth of field,
+  sharpening, bloom, FXAA, SSAA, motion blur and the film look as passes of it, 0 readbacks a frame at HIGH and ULTRA; the visible canvas is still drawn to by one `drawImage`, see above); 6. close range (giant air, ground, sea);
   7. interiors. **The intent is a game that offers higher output resolutions, up to 1080p, once the whole frame is on the card,
   so everything here is resolution-independent**: the picture's width, height and focal length come from the renderer (render
   scales 1x, 1.5x, 2x today) and go to the shaders as uniforms, no pass knows 320 by 180, textures are sampled by the texel
@@ -3258,6 +3284,7 @@ src/ui/telemetry.js   the ship-telemetry overlay (off by default; camera, locati
 src/ui/select.js      selection mode (S): [brackets] on anything with data, click to pin its details
 src/render/picks.js   what is selectable in the current frame, and what it reports
 src/render/gpu/frame.js  the GPU frame: the picture's color and depth as the card holds them, two slots a pass reads from and draws into, uploads and readbacks counted
+src/render/gpu/post-gl.js  the post effects as passes of that frame (haze, shafts, occlusion, depth of field, bloom, FXAA, sharpening, SSAA, motion blur, night vision, shadows, the film look), the world-depth snapshot; picture-fx.js the numbers bloom, FXAA and sharpening are given
 src/ui/sound.js       click-to-enable hint, mute toggle, keeping the mute and the volume levels
 src/render/ui.js      the UI's own layer: its size (the options' slider), its units, where panels sit
 src/aliens/           the other peoples: species, individuals from a seed, dialects, bodies made of parts, their flat pictures

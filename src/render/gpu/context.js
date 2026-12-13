@@ -52,7 +52,18 @@ export function gpuDevice() {
  * What the flight's GPU frame did this frame that the app's own passes must know (src/render/app.js reads and clears it): quantDone, the
  * palette and dither were put on the picture by the card, so the processor's pass is skipped.
  */
-export const frameState = { quantDone: false };
+export const frameState = {
+  quantDone: false,
+  // the picture's own effects the card is to do at the frame's end (GPU stage 5b): app.js sets fx { bloom, fxaa, sharpen, quant, scale, ssaa: { w, h, ctx } | null }
+  // before a frame; the flight's frame end (render-post.js gpuTail) takes it from the options it was given, does what it can on the card and notes what it did in
+  // fxDone { bloom, fxaa, sharpen, quant, ssaa }, which app.js reads (and clears) to leave those passes out
+  fx: null,
+  fxDone: null,
+};
+/** Whether the one GPU frame is wanted: RENDERER on GPU and a real card (a software one, the processor standing in for it, keeps the frame on the processor; ?gpuframe=1 asks for it anyway, for tests). */
+export function gpuFrameWanted(r, search = (typeof location !== 'undefined' && location.search) || '') {
+  return !!r && r.path === 'gpu' && (!r.softwareGpu || /[?&]gpuframe=1\b/.test(search || ''));
+}
 /** Whether a card has been made (with RENDERER on SOFTWARE, never). */
 export const gpuMade = () => made && !!dev;
 

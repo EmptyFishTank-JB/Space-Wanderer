@@ -133,9 +133,22 @@ export function drawPicture(ctx, src, w, h, t = 0, v = look, filter = 'pixel', f
   if (fx) menuLook(ctx, w, h, t, fx);
 }
 
+/**
+ * How drawPicture goes about a picture of sw x sh onto a w x h screen at look v and upscaling filter, for the card's version of it
+ * (src/render/gpu/post-gl.js filmLook): null where there's no film look (the picture is drawn as it is), else { P (ca, grain, vignette),
+ * mw, mh (the look's own size), n (the SHARP filter's whole-number step), smoothOut (whether the last scaling to the screen is smooth) }.
+ */
+export function filmPlan(sw, sh, w, h, v = look, filter = 'pixel', fx = null) {
+  const P0 = filmParams(fx ? Math.max(1, v) : v), P = P0 && fx ? { ...P0, vignette: Math.max(P0.vignette, fx.vignette) } : P0;
+  if (!P) return null;
+  const big = sw > w / 2, mw = big ? Math.min(w, sw) : Math.max(1, Math.ceil(w / 2)), mh = big ? Math.min(h, sh) : Math.max(1, Math.ceil(h / 2));
+  const n = filter === 'sharp' ? Math.max(1, Math.floor(Math.min(mw / sw, mh / sh))) : 1;
+  return { P, mw, mh, n, filter, smoothOut: filter === 'smooth' || (filter === 'sharp' && w !== mw && w !== mw * 2) };
+}
+
 let scan = null; // the scan lines: a column two pixels a picture row (one clear, one dark), stretched over the screen
 /** The menu's own over the finished picture, at the screen's pixels: scan lines, the flicker, the rolling bar. */
-function menuLook(ctx, w, h, t, fx) {
+export function menuLook(ctx, w, h, t, fx) {
   const rows = fx.rows || 180;
   if (!scan || scan.height !== rows * 2) {
     scan = canvas(1, rows * 2);
