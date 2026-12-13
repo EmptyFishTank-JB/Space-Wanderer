@@ -51,7 +51,7 @@ test('the default settled mark is the colored footprint, with nothing beside a s
   assert.equal(MARKER_DEFAULT, 'foot');
   assert.equal(markerOf(undefined), 'foot');
   for (const m of MARKERS) assert.equal(markerOf(m.id), m.id, 'every other option stays');
-  assert.deepEqual(MARKERS.map((m) => m.id).sort(), ['dots', 'foot', 'halo', 'ring', 'slow', 'station', 'tick']);
+  assert.deepEqual(MARKERS.map((m) => m.id).sort(), ['dots', 'foot', 'halo', 'off', 'ring', 'slow', 'station', 'tick']); // (Off is the settled mark's switch)
   const px = []; drawMarker({ px: (...a) => px.push(a), line() {} }, 'foot', { inhabited: true, reach: true }, { x: 10, y: 10 }, null, [1, 2, 3], 0, 0, 1);
   assert.equal(px.length, 0);
 });

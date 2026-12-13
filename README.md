@@ -1403,16 +1403,30 @@ D-pad step outward through the stars nearest where you began.
 Stars' names show only round the grid's center: within 10 ly of it at 50 ly
 out, and from 30 ly in, in a cylinder 20 ly round and 5 ly either side of the
 grid. Only the systems near the grid's center have a stem and a footprint (the
-rest are just stars): within the **Stems out to** setting, 10 ly to start with,
-measured in every direction from the grid's center, height included (a system far
-above or below the grid has none), fading out toward its edge. The one exception is the picked system: it gets a single stem from its star to the grid wherever it is (the star under the sight is only brightened if it has a stem already, and never gets a long one of its own). It is a slider in the map's filter panel (`Tab`, the
-VIEW group: off, or 2 to 100 ly), kept with the record; on a map zoomed out past
-40 ly (four times the radius, where that is more) none show. Under it, **Settled
+rest are just stars), and the same distance fade holds for them and for the settled
+mark, each by its own radius. A system at 3D distance *d* from the grid's center
+(height included: one far above or below the grid has none) shows in full out to
+0.4 of the effective radius *Re*, then fades smoothly to nothing at *Re*; its footing
+follows its stem, and the colored footprint follows the settled mark. *Re* depends on the
+zoom (the header's "12 LY OUT"): at 10 ly out or closer it is the setting's own radius
+*R*, from 10 to 30 ly it shrinks in a straight line (*R* x (30 - zoom) / 20), and from
+30 ly out it is 0, so there are no stems or settled marks at all. So at 10 ly with
+*R* = 50 they start to fade at 20 ly and are gone at 50 ly, and at 20 ly out the same
+shape is half the size. The numbers 10, 30 and 0.4 are named constants
+(`FADE_ZOOM_FULL`, `FADE_ZOOM_NONE`, `FADE_FULL` in `src/flight/galview.js`). The
+radii are two sliders in the map's filter panel (`Tab`, the VIEW group, off or 2 to 100
+ly, 50 to start with), kept with the record: **Stems out to**, and **Mark out to** for the
+settled mark; a record still on the old 10 ly stem default moves to 50 once, a radius
+you set yourself stays. The exceptions are the system you are in and the picked system:
+each gets a single stem from its star to the grid wherever it is and at any zoom, past
+the 30 ly cutoff too (the star under the sight is only brightened if it has a stem
+already, within the radius at that zoom, and never gets a long one of its own); a map
+mode or filter that hides a system still hides its stem. Under the sliders, **Settled
 mark** chooses how a settled system is marked: a footprint in the color of its main
-faction (the default; a system with no stem shows just its star and name), the
+faction (the default; it is drawn with or without a stem), the
 faction's orbiting dots, slow and faint dots, a steady ring, a soft halo, a station
-glyph beside the star, or a tick across the stem (a choice saved earlier stays); the same
-view in each is in `docs/galmap-markers/`. The grid steps in powers
+glyph beside the star, a tick across the stem, or **Off**, no mark at all (a choice saved earlier stays); the same
+view in each is in `docs/galmap-markers/`, and the fade at 10, 20 and 30 ly out and with the mark off in `docs/galmap-markers/fade-*.png`. The grid steps in powers
 of ten as you zoom (10 and 1 ly, then 100 and 10, 1,000 and 100, then 10,000
 and 1,000, held from there and faint), each step fading into the next. Picking
 a star brings the grid to 1 ly under it (Sol sits on it), the star picked as
@@ -1456,7 +1470,7 @@ green above the grid and red below it.
 | move down, up | `F`, `R` (or `C`, `Space`) | X, then the left stick up and down (X again to go back) |
 | turn round the middle | drag with the left button; `Q` `E` turn, `T` `G` tilt | right stick |
 | zoom | the wheel, `+` `-` | LT out, RT in |
-| the map's side panels: MODE, DISPLAY, FILTERS | `Tab` opens them and steps the pages (past the last it closes); `O` the MAP MODE page, `I` the DISPLAY page; ↑ ↓ a row, `Enter` switch (on and off), ← → only step the mode picker, the stem radius, the settled mark and the sliders (on a switch they do nothing), or click a row or a page's name | RB, LB step through the side panels: none, route settings, map mode, display, filters (D-pad, A, B in them) |
+| the map's side panels: MODE, DISPLAY, FILTERS | `Tab` opens them and steps the pages (past the last it closes); `O` the MAP MODE page, `I` the DISPLAY page; ↑ ↓ a row, `Enter` switch (on and off), ← → only step the mode picker, the two radius sliders, the settled mark picker (its Off is a stop of it) and the sliders (on a switch they do nothing), or click a row or a page's name | RB, LB step through the side panels: none, route settings, map mode, display, filters (D-pad, A, B in them) |
 | route settings: economical or fastest, the jump lanes | `N` (↑ ↓, `Enter`, or click) | (RB, LB, as above) |
 | pick a star; unpick it | click it, up or down off the grid, or its stem's foot (a quick click again: unpick); ↑ ↓ the nearest to the middle | A, the star whose stem foot the sight is on (a quick tap again: unpick) |
 | plot a route (its first hop the jump), clear it (and its jump) | on the picked star, hold `Enter` (or the mouse button) a second; held again on the star the route goes to, it clears it (or `X`) | A on the picked star, held a second (again: clears it); Y+D-DOWN |
@@ -1827,8 +1841,8 @@ get no exemption, stem, name, bubble and emblem go with them; only a stop of the
 plotted route stays drawn, so the route's line is not broken. The stems are fine lines like the grid's, fading out just before their
 star, and their footings fine rings of dots with a transparent fill.
 
-*DISPLAY* holds the view rows (realistic view, faction bubbles, stems, the
-settled mark) and switches, all on to start with and kept with your record: the
+*DISPLAY* holds the view rows (realistic view, faction bubbles, stems out to, the
+settled mark and its radius) and switches, all on to start with and kept with your record: the
 **grid** (and its coordinates), **system names**, **region names** (the
 settled regions' and the arms'), **constellations** (the real constellations'
 lines between their catalog stars, drawn in 3D, with their names where a figure

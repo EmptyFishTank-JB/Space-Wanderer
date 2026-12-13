@@ -350,7 +350,7 @@ export function landmarks(regions = []) {
 }
 
 /**
- * Stems and footprints: only on a map zoomed in close enough to see them, fading out from there: 40 ly out (the map opens at 26), or 4 times the
+ * (The map no longer uses this: the stems' and marks' zoom cutoff is effectiveRadius's now.) Stems and footprints: only on a map zoomed in close enough to see them, fading out from there: 40 ly out (the map opens at 26), or 4 times the
  * stem radius where that is more (so a wide radius isn't wasted on a map that's gone past it).
  */
 export const stemAlpha = (dist, radius = STEM_RADIUS_DEFAULT) => { const lim = Math.max(40, 4 * radius); return 1 - smoothstep(0.84 * lim, lim, dist); };
@@ -358,32 +358,59 @@ export const stemAlpha = (dist, radius = STEM_RADIUS_DEFAULT) => { const lim = M
  * How far out from the grid's center (ly) systems get a stem and footprint; the rest are only stars. The player's setting
  * (the galaxy map's filter panel, VIEW), kept with the record; this is what it starts at.
  */
-export const STEM_RADIUS_DEFAULT = 10;
-/** The slider's stops (ly; 0: no stems at all). */
+export const STEM_RADIUS_DEFAULT = 50;
+/** What it started at before the distance fade (a saved record that still has this one moves to the new default: career.js). */
+export const STEM_RADIUS_OLD_DEFAULT = 10;
+/** The settled mark's own radius (ly), the same kind of setting (kept as profile.galMarkR); this is what it starts at. */
+export const MARK_RADIUS_DEFAULT = 50;
+/** The slider's stops (ly; 0: no stems at all). Both radius sliders (stems, settled mark) use them. */
 export const STEM_RADII = [0, 2, 5, 10, 15, 20, 30, 40, 50, 75, 100];
-/** A stored stem radius, made one of the stops (the nearest; the default when it isn't a number). */
-export function stemRadiusOf(v) {
-  if (typeof v !== 'number' || !Number.isFinite(v)) return STEM_RADIUS_DEFAULT;
+/** A stored radius, made one of the stops (the nearest; `dflt` when it isn't a number). */
+const stopOf = (v, dflt) => {
+  if (typeof v !== 'number' || !Number.isFinite(v)) return dflt;
   return STEM_RADII.reduce((b, r) => (Math.abs(r - v) < Math.abs(b - v) ? r : b), STEM_RADII[0]);
-}
+};
+export const stemRadiusOf = (v) => stopOf(v, STEM_RADIUS_DEFAULT);
+/** The settled mark's stored radius, made one of the stops (the default when it isn't a number). */
+export const markRadiusOf = (v) => stopOf(v, MARK_RADIUS_DEFAULT);
 /** The radius a stop (or more) away: dir ±1 steps along the stops, stopping at either end. */
 export function stepStemRadius(v, dir) {
   const i = STEM_RADII.indexOf(stemRadiusOf(v));
+  return STEM_RADII[Math.max(0, Math.min(STEM_RADII.length - 1, i + dir))];
+}
+export function stepMarkRadius(v, dir) {
+  const i = STEM_RADII.indexOf(markRadiusOf(v));
   return STEM_RADII[Math.max(0, Math.min(STEM_RADII.length - 1, i + dir))];
 }
 /** The stop a fraction (0..1) along the slider's track is. */
 export const stemRadiusAt = (k) => STEM_RADII[Math.max(0, Math.min(STEM_RADII.length - 1, Math.round(k * (STEM_RADII.length - 1))))];
 /** The slider's knob (0..1) for a radius. */
 export const stemRadiusFrac = (v) => STEM_RADII.indexOf(stemRadiusOf(v)) / (STEM_RADII.length - 1);
+export const markRadiusAt = stemRadiusAt, markRadiusFrac = (v) => STEM_RADII.indexOf(markRadiusOf(v)) / (STEM_RADII.length - 1);
 /** The slider's words for a radius. */
 export const stemRadiusText = (v) => (stemRadiusOf(v) === 0 ? 'off' : `${stemRadiusOf(v)} ly`);
+export const markRadiusText = (v) => (markRadiusOf(v) === 0 ? 'off' : `${markRadiusOf(v)} ly`);
 /**
- * How much of a stem and footprint shows at `off` ly out from the grid's center (along the grid), for the radius R: all of
- * it to 60% of the way out, then fading to nothing at R itself, so the stems thin out rather than stop dead.
+ * The distance fade's tunables. A system `d` ly (3D) from the grid's center shows in full out to FADE_FULL of the effective
+ * radius, then fades smoothly to nothing at it. The effective radius is the setting's R at a zoom (the header's "LY OUT")
+ * of FADE_ZOOM_FULL ly or closer, shrinking in a straight line to nothing at FADE_ZOOM_NONE ly and past: so zooming out
+ * thins the stems and settled marks out, and from FADE_ZOOM_NONE ly there are none.
  */
-export const stemRadiusFade = (off, R) => (R <= 0 ? 0 : 1 - smoothstep(0.6 * R, R, off));
-/** The same for a system at `pos`: its distance in 3D from the grid's center `c` (x, y) at the grid's height z0. */
-export const stemReach = (pos, c, z0, R) => stemRadiusFade(Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - z0), R);
+export const FADE_FULL = 0.4;
+export const FADE_ZOOM_FULL = 10;
+export const FADE_ZOOM_NONE = 30;
+/** The radius (ly) a setting R has at this zoom (ly out): R close in, none from FADE_ZOOM_NONE out. */
+export const effectiveRadius = (R, zoom) => (R <= 0 || zoom >= FADE_ZOOM_NONE ? 0 : zoom <= FADE_ZOOM_FULL ? R : (R * (FADE_ZOOM_NONE - zoom)) / (FADE_ZOOM_NONE - FADE_ZOOM_FULL));
+/**
+ * How much of a stem (or a settled mark) shows at `off` ly out from the grid's center, for the effective radius Re: all of
+ * it to FADE_FULL of the way out, then fading smoothly to nothing at Re itself, so they thin out rather than stop dead.
+ */
+export const stemRadiusFade = (off, R) => (R <= 0 ? 0 : 1 - smoothstep(FADE_FULL * R, R, off));
+/**
+ * The same for a system at `pos`: its distance in 3D from the grid's center `c` (x, y) at the grid's height z0. With `zoom`
+ * (ly out) the radius R is the setting's and is scaled by the zoom (effectiveRadius); without, it is the effective radius.
+ */
+export const stemReach = (pos, c, z0, R, zoom = null) => stemRadiusFade(Math.hypot(pos[0] - c[0], pos[1] - c[1], pos[2] - z0), zoom == null ? R : effectiveRadius(R, zoom));
 
 /**
  * How a settled system is marked on the map, a setting (kept with the record; the filter panel's VIEW group): 'foot' (the
@@ -397,7 +424,8 @@ export const MARKERS = [
   { id: 'halo', label: 'Soft halo', note: 'a faint glow of the faction color round the star, no motion' },
   { id: 'station', label: 'Station glyph', note: 'a tiny station mark beside the star (a bar and a ring where there is a port)' },
   { id: 'tick', label: 'Stem tick', note: 'a short crossbar of the faction color on the stem (just under the star where it has none)' },
-  { id: 'foot', label: 'Colored footprint', note: 'the footprint on the grid in the color of the main faction, doubled (the default); nothing but the star where it has no stem' },
+  { id: 'foot', label: 'Colored footprint', note: 'the footprint on the grid in the color of the main faction, doubled (the default)' },
+  { id: 'off', label: 'Off', note: 'no mark on settled systems at all (the settled star is still a larger dot)' },
 ];
 /** The mark a record that never chose one gets: the colored footprint (a choice already saved stays as it was). */
 export const MARKER_DEFAULT = 'foot';
@@ -438,9 +466,9 @@ export function drawMarker(b, mode, s, q, foot, fc, t, phase, al, port = !!s.sta
       // the footprint, in the faction's color, doubled (the stem's own footprint, a second ring a little outside)
       if (foot && b.fine) b.fine((ctx) => drawFooting(ctx, foot, [1, 1.7], fc, a)); // (drawn fine, with a transparent fill: on the screen's own strokes, not the pixel grid)
       else if (foot) for (const m of [1, 1.7]) for (let k = 0; k < 12; k++) { const an = (k / 12) * Math.PI * 2, c0 = Math.cos(an) * m, s0 = Math.sin(an) * m; b.px(foot.x + foot.ex[0] * c0 + foot.ey[0] * s0, foot.y + foot.ex[1] * c0 + foot.ey[1] * s0, fc, (m > 1 ? 0.5 : 0.9) * a); }
-      break; // (no stem, no footprint: just the star)
+      break; // (no footprint to draw where it is off the screen: just the star)
     }
-    default: break;
+    default: break; // ('off': nothing)
   }
 }
 /** The whole galaxy's picture (the macro layer), from faint at 150 ly to all of it at 1,000. */

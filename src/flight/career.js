@@ -4,6 +4,7 @@
 // the player's, not the traveler's: the simulation never reads it. Pure
 // apart from the two storage helpers, which take the storage to use.
 import { factionName } from '../space/ports.js';
+import { STEM_RADIUS_DEFAULT, STEM_RADIUS_OLD_DEFAULT } from './galview.js';
 
 const KEY = 'terrarium.pilot';
 export const RANKS = [[0, 'Greenhand'], [5000, 'Spacer'], [20000, 'Pilot'], [60000, 'Navigator'], [150000, 'Captain'], [400000, 'Commodore'], [1000000, 'Legend']];
@@ -66,10 +67,18 @@ export function fit(p, slot, id) {
 }
 
 export function newProfile() {
-  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0, outfit: {}, cargo: [], bookmarks: [], bonds: [] };
+  return { v: 1, credits: 1500, earned: 0, standing: {}, missions: [], done: 0, failed: 0, fuel: 1, hull: 1, vouchers: [], wanted: {}, notoriety: 0, kills: 0, notoT: 0, outfit: {}, cargo: [], bookmarks: [], bonds: [], galStemFade: 1 };
 }
 export function loadProfile(storage = globalThis.localStorage) {
-  try { const p = JSON.parse(storage && storage.getItem(KEY)); if (p && p.v === 1) return { ...newProfile(), ...p }; } catch { /* a fresh record */ }
+  try {
+    const p = JSON.parse(storage && storage.getItem(KEY));
+    if (p && p.v === 1) {
+      // (the map's stem radius default went from 10 to 50 ly with the distance fade: a record still on the old default moves
+      // to the new one, once (galStemFade marks it done: a new record has it, so a 10 picked since stays); a customized radius stays)
+      if (!p.galStemFade) { if (p.galStemR === STEM_RADIUS_OLD_DEFAULT) p.galStemR = STEM_RADIUS_DEFAULT; p.galStemFade = 1; }
+      return { ...newProfile(), ...p };
+    }
+  } catch { /* a fresh record */ }
   return newProfile();
 }
 /**
