@@ -37,6 +37,8 @@ import { stationMesh, baseMesh } from './models.js';
 import { STATION_TYPES } from './stationtypes.js';
 import { previewMesh } from './preview.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
+import { shipHeading, drawDart } from './sysmap-ship.js';
+import { paintStar3d, paintZone, habitableZone, companionOf, starKind } from './sysmap-star.js';
 
 const GREEN = [150, 240, 190], AMBER = [240, 200, 120], DIM = [110, 150, 130], WHITE = [225, 235, 230], RED = [255, 110, 90];
 /** The marks' colors: landfall (a world you can set down on), a settlement, a port. */
@@ -979,10 +981,15 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   const aim = fs && !behindAt(fs, shown(fs)) ? shown(fs) : null, dt = Math.max(0, Math.min(0.1, t - (F.ft ?? t)));
   F.ft = t;
   frameStep(F, fs ? fs.id : null, aim, dt);
+  // (moved about by hand, F.pan: radii the view's middle is slid from where the frame has it; once the view frames a pick
+  // it glides back to nothing as the frame glides onto the pick, so the pick stays where the reticle has it)
+  if (F.pan) { if (aim) F.pan = v3.mul(F.pan, Math.exp(-dt * FRAME_RATE)); const pl = v3.len(F.pan), pm = squeeze(far * 1.05) + 1; if (pl > pm) F.pan = v3.mul(F.pan, pm / pl); if (pl < 1e-4) F.pan = null; }
   const fz = F.fz || 1, zoom = F.zoom || 1, cap = Math.min(RPX_MAX, (RPX_CAP + (RPX_FRAMED - RPX_CAP) * clamp01((fz - 1) / (FRAME_ZOOM - 1))) * Math.max(1, zoom));
   const Rpx = Math.max(8, Math.round(Math.min(cap, fit * zoom * fz)));
   // the world's middle on the screen: the view's middle (F.mid) is at the view's
-  const bx = cx - v3.dot(F.mid, r) * Rpx, by = cy + v3.dot(F.mid, u) * Rpx, bx0 = Math.round(bx), by0 = Math.round(by);
+  F.rpx = Rpx;
+  const mid = F.pan ? v3.add(F.mid, F.pan) : F.mid;
+  const bx = cx - v3.dot(mid, r) * Rpx, by = cy + v3.dot(mid, u) * Rpx, bx0 = Math.round(bx), by0 = Math.round(by);
   // (a ball or a ring sheet e px out from the middle that runs past the view's edge: only the window of it that shows is
   // painted, the view's size, laid at the view's corner)
   const VY = 14, VH = H - 32, winOf = (e) => (bx0 - e < 0 || by0 - e < VY || bx0 + e >= MW || by0 + e >= VY + VH ? { x: e - bx0, y: VY - by0 + e, w: MW, h: VH } : null);
@@ -1114,6 +1121,7 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
   if (you && v3.len(you) < b.R * far * 1.2) {
     const q = toScreen(you), x = Math.round(q.x), y = Math.round(q.y);
     // (its pixels gathered, then laid on a thin dark backing so it reads over the orbit lines and the world)
+    let dart = null;
     const pix = [], rect = (_c, _col, px, py, w, h, al = 1) => { for (let i = 0; i < w; i++) for (let j = 0; j < h; j++) pix.push([Math.round(px) + i, Math.round(py) + j, al]); };
     if (hidden(q)) {
       const a2 = Math.atan2(q.y - by, q.x - bx), ex = Math.round(bx + Math.cos(a2) * (Rpx + 3)), ey = Math.round(by + Math.sin(a2) * (Rpx + 3));
@@ -1121,23 +1129,12 @@ export function drawWorldFocus(ctx, map, ui, target, size = null) {
     } else {
       const crowd = things.some((th) => th.kind !== 'world' && !th.hidden && Math.hypot(th.at[0] - x, th.at[1] - y) < 9), a = crowd ? 0.8 : 0.95;
       rect(ctx, YOU_C, x, y, 1, 1, a); // (the spot itself)
-      if (Rpx < 40) {
-        // a pointer over it: a small wedge, its tip a pixel above the spot (to its left if something's there already)
-        const px0 = crowd ? x - 5 : x, py0 = crowd ? y - 2 : y - 2;
-        for (let k = 0; k < 3; k++) rect(ctx, YOU_C, px0 - 2 + k, py0 - 3 + k, 5 - 2 * k, 1, a);
-        if (crowd) rect(ctx, YOU_C, x - 3, y - 1, 2, 1, a * 0.6);
-      } else {
-        // an arrowhead the way you're heading, over the ground, a little above the spot
-        const fw = map.ship.f || [1, 0, 0], hx = v3.dot(fw, r), hy = -v3.dot(fw, u), hl = Math.hypot(hx, hy) || 1, dx = hx / hl, dy = hy / hl;
-        const ox = crowd ? x - 6 : x, oy = crowd ? y - 3 : y - 5;
-        for (let k = -2; k <= 3; k++) rect(ctx, YOU_C, Math.round(ox + dx * k), Math.round(oy + dy * k), 1, 1, a);
-        for (const s2 of [-1, 1]) for (let k = 1; k <= 2; k++) rect(ctx, YOU_C, Math.round(ox + dx * (3 - k) - dy * s2 * k), Math.round(oy + dy * (3 - k) + dx * s2 * k), 1, 1, a);
-        if (!crowd) rect(ctx, YOU_C, x, y - 2, 1, 1, 0.5);
-      }
+      dart = { x: crowd ? x - 5 : x, y: crowd ? y - 4 : y - 5, size: Rpx < 40 ? 5 : 7 }; // (a small solid dart over it, pointing the way you're going: laid on once the backing is)
       if (!crowd && Rpx >= 24) label('YOU', x + 4, y + 2, YOU_C, true, 0.85);
     }
     for (const [px, py, al] of pix) rectOf(ctx, [0, 0, 0], px - 1, py - 1, 3, 3, 0.35 * al);
     for (const [px, py, al] of pix) rectOf(ctx, YOU_C, px, py, 1, 1, al);
+    if (dart) drawDart(ctx, dart.x, dart.y, shipHeading(map.ship), cam, v3.norm(v3.mul(map.ship.p, -1)), dart.size, YOU_C);
   }
   for (const L of labels) {
     if (L.bg) rect(ctx, [4, 8, 10], L.x - 1, L.y - 1, textWidth(L.s) + 2, 7, 0.75);
@@ -1520,6 +1517,9 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   // the items, in the orrery's order: the star, then each world (nearest first) with its moons and its ports
   const planets = scene.bodies.filter((b) => b.kind !== 'star' && b.b && b.b.parent === 'star' && !b.b.minor).sort((a, b) => v3.len(a.c) - v3.len(b.c));
   const items = [{ id: 'star', name: scene.star.name, b: scene.star, kind: 'star', p: scene.star.c, R: scene.star.R }];
+  // a wide companion star, out at its separation in the system's plane (25 AU and more: far beyond the worlds)
+  const comp = companionOf(scene, AU_KM);
+  if (comp) items.push({ id: 'companion', name: comp.name, kind: 'companion', comp: comp.comp, cstar: comp.star, p: comp.p, R: comp.R });
   // (a system of Kepler orbits, Sol's: framed on its planets, and the camera free to go out to the Oort cloud)
   const wide = planets.some((b) => b.orbit && b.orbit.kepler);
   const portsOf = (b) => {
@@ -1546,17 +1546,28 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   if (!o3.at) o3.at = goal.slice();
   const ease = 1 - Math.exp(-dt * 5);
   o3.at = o3.at.map((v, i) => v + (goal[i] - v) * ease);
-  if (!(ui.follow === false && o3.minD != null)) o3.minD = Math.max(sel && sel.b ? sel.R * 2.6 : 400, 40); // (held while the camera stays put)
+  if (!(ui.follow === false && o3.minD != null)) o3.minD = Math.max(sel && (sel.b || sel.kind === 'companion') ? sel.R * 2.6 : 400, 40); // (held while the camera stays put)
   o3.maxD = wide ? 20000 * AU_KM : far * 6;
   o3.dist = Math.max(o3.minD, Math.min(o3.maxD, o3.dist));
   o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch));
   const cp = Math.cos(o3.pitch), o = [cp * Math.sin(o3.yaw), -cp * Math.cos(o3.yaw), Math.sin(o3.pitch)];
   const C = v3.add(o3.at, v3.mul(o, o3.dist)), f = v3.mul(o, -1), r = v3.norm(v3.cross(f, [0, 0, 1])), u = v3.cross(r, f);
-  const cx = Math.round(MW / 2), cy = Math.round((H - 14) / 2) + 8, FOC = H * 0.95;
+  const [cx, cy] = orreryCenter(W, H), FOC = H * 0.95;
+  o3.foc = FOC;
   const proj = (p) => { const d = v3.sub(p, C), z = v3.dot(d, f); if (z <= o3.dist * 1e-3) return null; const s = FOC / z; return { x: cx + v3.dot(d, r) * s, y: cy - v3.dot(d, u) * s, z, s }; };
   const onScreen = (q, m = 0) => q && q.x > -m && q.x < MW + m && q.y > 14 - m && q.y < H - 18 + m;
   const loop = (pt, n, c, a) => { let prev = null; for (let i = 0; i <= n; i++) { const q = proj(pt(i / n)); if (q && prev && (onScreen(q, 40) || onScreen(prev, 40))) line(ctx, c, prev.x, prev.y, q.x, q.y, a); prev = q; } };
   ctx.save(); ctx.beginPath(); ctx.rect(0, 14, MW, H - 32); ctx.clip();
+  // the habitable zone, a soft green band on the plane under everything else (the balls are drawn over it, so they hide it
+  // where they're in front of it); not for a star that gives no light (a black hole, a neutron star)
+  const hz = map.hz === false ? null : habitableZone(scene.star);
+  if (hz && hz.outer * AU_KM * FOC / (v3.len(C) + hz.outer * AU_KM) > 0.6) {
+    const zone = { inner: hz.inner * AU_KM, outer: hz.outer * AU_KM }, band = paintZone(zone, { C, r, u, f, foc: FOC, cx, cy }, MW, H - 32, 14);
+    if (band) ctx.drawImage(band, 0, 14);
+    for (const [rad, a] of [[zone.inner, 0.3], [zone.outer, 0.3]]) loop((k) => [Math.cos(k * Math.PI * 2) * rad, Math.sin(k * Math.PI * 2) * rad, 0], 128, [110, 220, 150], a);
+    const q = proj([zone.outer * 0.7071, -zone.outer * 0.7071, 0]);
+    if (onScreen(q)) text(ctx, 'HAB ZONE', Math.round(q.x) + 3, Math.round(q.y) - 3, [110, 220, 150], 0.7);
+  }
   // the system's plane: rings a round number of AU out, for the scale
   const ringsTo = wide ? Math.max(far, o3.dist / 2.4) : far; // (out as far as the camera is)
   for (const au of [0.05, 0.1, 0.2, 0.5, 1, 2, 5, 10, 20, 50, 100, 200, ...(wide ? [500, 1000, 2000, 5000, 10000] : [])]) {
@@ -1592,18 +1603,29 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
     it.at = [q.x, q.y]; it.r = Math.max(2, Math.min(40, rp)); it.rp = rp;
     draws.push({ z: q.z, it, q, rp });
   }
+  // you: a small solid dart pointing the way you're going, among the bodies by its depth (so a world in front of it hides it)
+  const shq = map.ship && proj(map.ship.p);
+  if (onScreen(shq, 20)) draws.push({ z: shq.z, ship: true, q: shq });
   draws.sort((a, b) => b.z - a.z);
   const labels = [];
-  for (const { it, q, rp } of draws) {
+  for (const dr of draws) {
+    if (dr.ship) {
+      const x = Math.round(dr.q.x), y = Math.round(dr.q.y), foot = proj([map.ship.p[0], map.ship.p[1], 0]);
+      // (a faint stem down (or up) to the plane, so its height reads)
+      if (foot) { line(ctx, GREEN, x, y, foot.x, foot.y, 0.28); px(ctx, GREEN, Math.round(foot.x), Math.round(foot.y), 0.6); }
+      drawDart(ctx, x, y, shipHeading(map.ship), { r, u, f }, v3.norm(v3.mul(map.ship.p, -1)), 7, GREEN);
+      labels.push(['YOU', x + 8, y - 3, GREEN]);
+      continue;
+    }
+    const { it, q, rp } = dr;
     const x = Math.round(q.x), y = Math.round(q.y);
-    if (it.kind === 'star') {
-      const rr = Math.max(2, Math.min(150, Math.round(rp)));
-      ctx.globalCompositeOperation = 'lighter';
-      for (let g = 4; g > 0; g--) rect(ctx, hex(scene.star.b.color || '#ffffff'), x - rr - g * 2, y - rr - g * 2, (rr + g * 2) * 2 + 1, (rr + g * 2) * 2 + 1, 0.04);
-      ctx.globalCompositeOperation = 'source-over';
-      const cv = paintStar(scene.star, rr, t);
-      ctx.drawImage(cv, x - rr, y - rr);
-      labels.push([shortName(scene.sys.name, it.name).toUpperCase() || 'STAR', x + rr + 3, y - 3, [230, 220, 170]]);
+    if (it.kind === 'star' || it.kind === 'companion') {
+      // a star as its kind is (sysmap-star.js): the size to scale, but no smaller than a few pixels (a neutron star is a dozen km)
+      const S = it.kind === 'star' ? scene.star : it.cstar, kd = starKind(S), rr = Math.max(kd === 'bh' ? 3 : 2, Math.min(150, Math.round(rp)));
+      const sp = paintStar3d(S, rr, t, { r, u, f }, scene.star.axis);
+      ctx.drawImage(sp.canvas, x - sp.ext, y - sp.ext);
+      const off = kd === 'bh' ? rr * 3.7 : kd === 'wd' ? rr * 2.5 : kd === 'pulsar' || kd === 'neutron' ? 8 : rr;
+      labels.push([it.kind === 'star' ? shortName(scene.sys.name, it.name).toUpperCase() || 'STAR' : String(it.name).toUpperCase(), Math.round(x + off + 3), y - 3, target === it.id ? AMBER : [230, 220, 170]]);
       continue;
     }
     if (it.port) {
@@ -1633,8 +1655,6 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   }
   // your goals, and you
   for (const mk of map.marks || []) { const q = mk.p && proj(mk.p); if (!onScreen(q)) continue; const x = Math.round(q.x), y = Math.round(q.y); for (const [dx, dy] of [[0, -1], [-1, 0], [1, 0], [0, 1]]) px(ctx, [240, 170, 110], x + dx, y + dy); }
-  const sh = map.ship && proj(map.ship.p);
-  if (onScreen(sh)) { const x = Math.round(sh.x), y = Math.round(sh.y); line(ctx, GREEN, x - 3, y + 2, x, y - 3); line(ctx, GREEN, x + 3, y + 2, x, y - 3); labels.push(['YOU', x + 5, y - 3, GREEN]); }
   // the names over it all, the ones that would land on another's left off
   const taken = [];
   for (const [s, x, y, c] of labels) {
@@ -1652,15 +1672,21 @@ export function drawOrrery3d(ctx, map, ui, target, size = null) {
   text(ctx, `SYSTEM MAP · ${scene.sys.name.toUpperCase()}`, 4, 3, GREEN);
   if (map.viewLine) text(ctx, map.viewLine, MW - 4 - textWidth(map.viewLine), 3, DIM);
   const span = o3.dist > AU_KM * 0.05 ? `${(o3.dist / AU_KM).toFixed(o3.dist > AU_KM * 10 ? 0 : 2)} AU` : `${Math.round(o3.dist).toLocaleString('en-US')} KM`;
-  text(ctx, `TO SCALE · CAMERA ${span} OUT`, 4, 10, DIM);
+  text(ctx, `TO SCALE · CAMERA ${span} OUT${hz ? ' · HAB ZONE' : ''}`, 4, 10, DIM);
   box(ctx, 214 + SX, 14, 102, H - 30, 0.85);
   if (sel) {
     let yy = 18;
     (map.describe ? map.describe(sel) : [sel.name]).forEach((l, i) => { for (const s of wrap(l, 24)) { if (yy > H - 26) return; text(ctx, s.toUpperCase(), 218 + SX, yy, i === 0 ? AMBER : i === 1 ? WHITE : DIM); yy += 7; } if (i === 1) yy += 2; });
   }
-  text(ctx, sep(map.hint || 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE'), 4, H - 8, DIM);
+  text(ctx, sep(map.hint || 'UP/DOWN PICK  DRAG MOVE  RIGHT-DRAG OR WASD TURN  WHEEL ZOOM  Z HAB ZONE  ENTER TARGET  2 CLOSE'), 4, H - 8, DIM);
   return items;
 }
+
+/**
+ * The middle of the 3D orrery's and a world's view on the screen, where the map's cursor is locked and the camera's look-at
+ * point shows: [x, y] for a layer of W × H (the map's window is W - 108 wide, under the header and over the hint).
+ */
+export function orreryCenter(W, H) { return [Math.round((W - 108) / 2), Math.round((H - 14) / 2) + 8]; }
 
 /** How big the brackets round a pick are (px from its middle), in whichever view it's from. */
 export function pickSize(it, H = 180) {

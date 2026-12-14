@@ -892,7 +892,7 @@ export function baseMesh() {
   const z0 = 0.3;
   // the apron: a big plate the pads sit on
   out.push({ pts: [[-300, -470, z0 - 0.2], [-60, -470, z0 - 0.2], [-60, 470, z0 - 0.2], [-300, 470, z0 - 0.2]], n: [0, 0, 1], c: [92, 94, 100], kind: 'ext' });
-  [-330, -110, 110, 330].forEach((py, i) => {
+  [330, 110, -110, -330].forEach((py, i) => { // (y is west: pad 1 at the west end, so seen from the south with north up the pads read 1 2 3 4, left to right)
     const n = 16, px = -180, r = 90;
     const ringAt = (rr, zz) => Array.from({ length: n }, (_, k) => { const a = (k / n) * Math.PI * 2; return [px + rr * Math.cos(a), py + rr * Math.sin(a), zz]; });
     const outer = ringAt(r, z0), inner = ringAt(r - 8, z0);

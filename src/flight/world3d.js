@@ -149,7 +149,8 @@ function siteOf(base, body) {
   const north = v3.norm(v3.sub(body.basis[2], v3.mul(n, v3.dot(body.basis[2], n))));
   const f = v3.len(north) > 1e-6 ? north : body.basis[0], r = v3.norm(v3.cross(n, f));
   const at = (x, y) => v3.norm(v3.add(n, v3.mul(v3.add(v3.mul(f, x), v3.mul(r, y)), 1 / body.R))); // km along the ground
-  const pads = [-0.33, -0.11, 0.11, 0.33].map((y, i) => ({ n: i + 1, nb: at(-0.18, y), r: BASE_PAD_R }));
+  // (pad 1 at the west end, 4 at the east: from the south, with north up, the numbers read 1 2 3 4 left to right, as the model's labels (models.js baseMesh) lie)
+  const pads = [0.33, 0.11, -0.11, -0.33].map((y, i) => ({ n: i + 1, nb: at(-0.18, y), r: BASE_PAD_R }));
   return { ...base, nb: n, f, r, u: n, h, pads };
 }
 

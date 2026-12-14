@@ -1625,17 +1625,67 @@ above on a log scale so the inner and outer worlds fit, with moons, ports,
 your mission goals and you. The third view is the system in 3D, to scale:
 every world and moon where it is now and as big as it really is, the worlds'
 orbits in the system's plane, the moons' in their own tilted planes, rings a
-round number of AU out for the scale, your goals and you. The camera turns
-round the pick (drag, `W` `A` `S` `D` or `Shift` and the arrows, the sticks)
-and eases across to each new pick; the wheel, `+` `-` or the triggers bring it
-in and out, from beyond the farthest world to a few radii from the pick. A
-world too small to see from where the camera is shows as a dot; closer in, its
-ball, lit from the star, rings and all; its settlements on the face toward
-you. `Q` `E` (LB, RB on the controller; or `V`) step through the three views
+round number of AU out for the scale, your goals and you. The stars are 3D balls
+too, each kind its own (`src/flight/sysmap-star.js`): an ordinary star a
+limb-darkened, boiling ball (spotted when it's cool) in the color of its
+temperature, in a corona that grows with the heat; a red giant or a carbon star
+with coarse cells, a Wolf-Rayet star in a wide blue wind; a brown dwarf dim and
+dark red, with next to no corona; a white dwarf a tiny, hard bright ball in a
+bloom with four faint spikes; a neutron star a tiny bright ball with its two
+beams along the magnetic axis, and a pulsar the same with the beams sweeping
+round like a lighthouse (the one that points at us flaring the star); a black
+hole a black ball with a photon ring, the disk's near half over it and its far
+half bent up over the top (a lensed arc), brighter on the side turning toward
+us. They're to scale, but never smaller than a few pixels, and zoomed in on they
+grow to their true size, the beams and the disk with them. A wide companion
+star is drawn too, out in the plane at its separation, and can be picked.
+The star lights the worlds as before. Your ship is a small solid dart, lit like
+the worlds, kept the same size, that points the way you are going: along your
+velocity (supercruise too) when you move, along your facing when you are nearly
+stopped or docked, blended between (`src/flight/sysmap-ship.js`); it hides behind
+a world in front of it, and a faint stem drops from it to the system's plane so
+its height reads. The habitable zone is a translucent green band on the
+system's plane, under the orbits, hidden by the balls in front of it, with
+faded edges and rims: from sqrt(L / 1.1) to sqrt(L / 0.53) AU for the
+star's luminosity L in the Sun's (the conservative zone: the flux of runaway
+greenhouse to maximum greenhouse), round the primary for a binary (a
+companion is 25 AU and more out). It isn't drawn for a black hole or a neutron
+star or pulsar. `Z` (the view button, Y+RB, on the controller) switches it on
+and off; the choice is kept with the record (`profile.mapHz`). The world's own
+view, a single world and what's round it, has no zone, a band of AU across being
+far larger than anything it frames.
+
+The cursor is locked at the middle of the 3D view (a ring that morphs into the
+four brackets round what's nearest the middle, within a few pixels, and picks
+it) and the view moves under it: drag (left), `Shift` and the arrows or the
+left stick slide the camera's look-at point over the system's plane, so the map
+can be moved about, not only turned; right-drag (or `Shift` and a drag), `W` `A`
+`S` `D` or the right stick turn the camera round that point, and the wheel, `+`
+`-` or the triggers bring it in and out. While the camera is where a move put it,
+what's under the reticle is the pick; ↑ ↓ or a click on a body (and `Space`,
+zooming in on the pick) bring the camera round to it again. `Q` `E`
+(LB, RB on the controller; or `V`) step through the three views
 on the same pick, and the map opens in the one you used last; ↑ ↓ step
 through the orrery's and the 3D view's worlds. `Space` zooms into the pick in
 every view, and so does zooming in past the closest the view comes (the
 wheel, `+`, RT).
+
+A world's own view (zoomed into it) has the same locked reticle and moves the
+same way: drag, `Shift` and the arrows or the left stick slide the view's middle
+(`F.pan`, in radii of the world; once it frames a pick it glides back as the
+frame glides onto it, so the pick stays under the reticle), right-drag, the
+arrows, `W` `A` `S` `D` or the right stick turn the world, and the pick is what
+is nearest the middle (the world itself when nothing is; moons, stations and
+settlements snap). Its moons are balls like the worlds; your ship there is the
+same dart.
+
+A settlement's own view reads its pads left to right: the apron's pad 1 is the
+westmost, so seen from the south with north up the row reads 1 2 3 4, as the
+numbers are painted (`docs/orrery-3d/port-base-before-3x.png` and
+`port-base-after-3x.png`; the frame of the view itself, forward x right = up,
+is right-handed as the flight's is, `tests/sysmap-mirror.test.mjs`). Screenshots of
+all of it, before and after, at 3x, are in `docs/orrery-3d/`
+(`node tools/orrery3d-shots.mjs`).
 
 On another system's map (from the galaxy map), `Enter` on a world, a
 station, an aerostat or a settlement (in its world's view or its own) plots the

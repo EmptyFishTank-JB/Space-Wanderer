@@ -1,0 +1,235 @@
+[
+ {
+  "name": "sol",
+  "o": {
+   "sys": "real:sol",
+   "mode": "orrery3d",
+   "o3": {
+    "yaw": 0.5,
+    "pitch": 0.55,
+    "dist": "14AU",
+    "at": [
+     0,
+     0,
+     0
+    ]
+   },
+   "sel": 0,
+   "free": true
+  }
+ },
+ {
+  "name": "red-dwarf",
+  "o": {
+   "sys": "mw1:-1.-2.-1.15",
+   "mode": "orrery3d",
+   "sel": 0
+  }
+ },
+ {
+  "name": "pulsar",
+  "o": {
+   "sys": "mw1:1.0.-3.26",
+   "mode": "orrery3d",
+   "sel": 0
+  }
+ },
+ {
+  "name": "pulsar-close",
+  "o": {
+   "sys": "mw1:1.0.-3.26",
+   "mode": "orrery3d",
+   "o3": {
+    "yaw": 0.6,
+    "pitch": 0.35,
+    "dist": 160,
+    "at": [
+     0,
+     0,
+     0
+    ]
+   },
+   "sel": 0,
+   "free": true
+  }
+ },
+ {
+  "name": "black-hole",
+  "o": {
+   "sys": "mw1:-1.-1.-1.32",
+   "mode": "orrery3d",
+   "sel": 0
+  }
+ },
+ {
+  "name": "black-hole-close",
+  "o": {
+   "sys": "mw1:-1.-1.-1.32",
+   "mode": "orrery3d",
+   "o3": {
+    "yaw": 0.6,
+    "pitch": 0.3,
+    "dist": 420,
+    "at": [
+     0,
+     0,
+     0
+    ]
+   },
+   "sel": 0,
+   "free": true
+  },
+  "log": true
+ },
+ {
+  "name": "white-dwarf-close",
+  "o": {
+   "sys": "mw1:0.-1.-1.26",
+   "mode": "orrery3d",
+   "o3": {
+    "yaw": 0.6,
+    "pitch": 0.4,
+    "dist": 6000,
+    "at": [
+     0,
+     0,
+     0
+    ]
+   },
+   "sel": 0,
+   "free": true
+  }
+ },
+ {
+  "name": "panned",
+  "o": {
+   "sys": "real:sol",
+   "mode": "orrery3d",
+   "o3": {
+    "yaw": 0.4,
+    "pitch": 0.7,
+    "dist": "6AU",
+    "at": [
+     "0.9AU",
+     "-0.7AU",
+     0
+    ]
+   },
+   "sel": 0,
+   "free": true,
+   "cursor": true
+  }
+ },
+ {
+  "name": "world",
+  "o": {
+   "sys": "real:sol",
+   "mode": "world",
+   "world": "earth",
+   "focus": {
+    "yaw": 0.35,
+    "pitch": 0.32,
+    "zoom": 1.2
+   }
+  }
+ },
+ {
+  "name": "world-panned",
+  "o": {
+   "sys": "real:sol",
+   "mode": "world",
+   "world": "earth",
+   "focus": {
+    "yaw": 0.35,
+    "pitch": 0.32,
+    "zoom": 1.2,
+    "pan": [
+     1.7,
+     0.2,
+     0.1
+    ]
+   },
+   "cursor": true
+  }
+ },
+ {
+  "name": "ship-a",
+  "o": {
+   "sys": "real:sol",
+   "mode": "orrery3d",
+   "ship": {
+    "at": "earth",
+    "off": [
+     900000.0,
+     400000.0,
+     600000.0
+    ],
+    "f": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     0.5,
+     4,
+     2
+    ]
+   },
+   "o3": {
+    "yaw": 0.4,
+    "pitch": 0.45,
+    "dist": 3500000.0,
+    "at": "ship"
+   },
+   "sel": 0,
+   "free": true
+  }
+ },
+ {
+  "name": "ship-b",
+  "o": {
+   "sys": "real:sol",
+   "mode": "orrery3d",
+   "ship": {
+    "at": "earth",
+    "off": [
+     900000.0,
+     400000.0,
+     600000.0
+    ],
+    "f": [
+     0,
+     1,
+     0
+    ],
+    "v": [
+     0.5,
+     4,
+     2
+    ]
+   },
+   "o3": {
+    "yaw": 2.6,
+    "pitch": 0.9,
+    "dist": 3500000.0,
+    "at": "ship"
+   },
+   "sel": 0,
+   "free": true
+  }
+ },
+ {
+  "name": "port-base",
+  "o": {
+   "sys": "mw1:1.0.-3.26",
+   "mode": "port",
+   "world": "p0m0",
+   "port": "base:mw1:1.0.-3.26",
+   "focus": {
+    "yaw": 3.14159,
+    "pitch": 1.1,
+    "zoom": 1.6
+   }
+  }
+ }
+]
