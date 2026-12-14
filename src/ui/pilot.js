@@ -85,6 +85,7 @@ import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
 import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip, transferCost, transferTime, settleTransfers } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
+import { newLag, stepLag } from '../flight/camlag.js';
 import { hullOf } from '../ships/index.js';
 import { cabinState, useControl, stepCabin, readyToFly, aboardThroughLock, LIGHT as CABIN_LIGHT } from '../ships/controls.js';
 import { marketAt, economiesOf, tradeSummary, buyOne, sellOne, isCommodity } from '../flight/market.js';
@@ -1064,7 +1065,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** Whatever is nearest the middle of the view (a world counts by its size), as the target. */
   function targetAhead() {
-    const cam = session.cam;
+    const cam = session.camTrue || session.cam; // (the middle of the view as the ship points, not as the lagging camera shows it)
     if (!cam) return;
     let best = null, bs = 0.3;
     for (const e of navEntries(cam.p)) {
@@ -3384,9 +3385,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // and tilted, your head rolled about where you look
     return { ...o, f: f2, r: rotate3(r1, f2, L.roll || 0), u: rotate3(u2, f2, L.roll || 0) };
   }
-  function camera(c, view) {
+  function camera(c, view, fr = null) {
     if (view === 'free' && session.fcam) { const { p, f, r, u } = session.fcam; return { p, f, r, u }; } // (the free camera: wherever it has roamed to)
-    const o = camera0(c, view), L = session.look;
+    const o = camera0(c, view, fr), L = session.look;
     if (view !== 'chase' || !L || !L.on || c.kind === 'suit') return headTurn(o);
     if (!L.off && !L.dyaw && !L.dpitch && !L.droll && (L.zoom || 1) === 1) return o; // (not turned yet: the chase view as it is)
     // the chase view in free look: round the craft's middle (its center of mass), looking at it. Like a trackball: each
@@ -3431,8 +3432,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (let t = 1; t > 0.1; t -= 0.05) { const P = v3.add(w, v3.mul(v3.sub(p, w), t)); if (ok(loc(P))) return P; }
     return v3.add(w, v3.mul(v3.sub(p, w), 0.1));
   }
-  function camera0(c, view) {
-    const w = W(c);
+  function camera0(c, view, fr = null) {
+    const w = W(c), a = fr || w; // (a: the axes the camera looks along: the ship's own, or the lagged ones, src/flight/camlag.js; where it sits is the ship's)
     if (c.kind === 'suit') {
       // eyes: 1.7 m over your boots, the head turned up or down
       const p = v3.add(w.p, v3.mul(w.u, 0.0017));
@@ -3443,17 +3444,33 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (view === 'chase') {
       const L = c.kind === 'ship' ? typeOf(c.type).len : 0; // behind and above, by the ship's own length (the survey ship's 138 m: 230 m back)
       const big = L > 100, back = c.kind === 'ship' ? L * (big ? 0.00167 : 0.0027) : c.kind === 'skiff' ? 0.022 : 0.015, up = c.kind === 'ship' ? L * (big ? 0.00036 : 0.00062) : c.kind === 'skiff' ? 0.006 : 0.005;
-      const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(w.f, -back), v3.mul(w.u, up))));
-      const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(w.f, back * 0.6)), p));
-      const o = ortho(look, w.u);
+      const p = keepInside(c, v3.add(w.p, v3.add(v3.mul(a.f, -back), v3.mul(a.u, up)))); // (behind and above along the lagged axes: the ship drifts a little in frame)
+      const look = v3.norm(v3.sub(v3.add(w.p, v3.mul(a.f, back * 0.6)), p));
+      const o = ortho(look, a.u);
       return { p, f: o.f, r: o.r, u: o.u };
     }
     // from the seat
     const T = c.kind === 'ship' ? typeOf(c.type) : null;
     const seatAt = c.kind === 'skiff' ? [1.2, 0, 0.75] : c.kind === 'rover' ? ROVER_EYE : T && T.seat ? T.seat : [0.6, 0, 0.95];
     const p = v3.add(w.p, v3.mul(v3.add(v3.add(v3.mul(w.f, seatAt[0]), v3.mul(w.r, seatAt[1])), v3.mul(w.u, seatAt[2])), 0.001));
-    const o = ortho(v3.add(w.f, v3.mul(w.u, T && T.seat ? 0 : -0.08)), w.u); // a shipyard ship's seat looks straight down its nose
+    const o = ortho(v3.add(a.f, v3.mul(a.u, T && T.seat ? 0 : -0.08)), a.u); // a shipyard ship's seat looks straight down its nose (the head, on the seat, turns a hair behind the ship)
     return { p, f: o.f, r: o.r, u: o.u };
+  }
+  /**
+   * The camera's lag (src/flight/camlag.js; the CAMERA LAG setting): the ship's axes as the camera looks along them this frame, a little behind
+   * the ship's turning, or null for none (the setting OFF, or: free look and the free camera, which have their own control; the maps and
+   * the pause; the docking computer and the hangar's close flying; landing, with the gear down, and on the ground; the jump). A switch of
+   * view, craft or mode, a cut in time, a jump or a teleport, snaps it.
+   */
+  const camLag = newLag();
+  function flightLag(c, view) {
+    const level = gfx('camLag'), t = session.t, dt = camLag.at == null ? 0 : t - camLag.at;
+    camLag.at = t;
+    const seat = view !== 'chase' && view !== 'free';
+    const on = level && !session.fcam && !(session.look && session.look.on) && !(panel && panel.kind === 'galaxy') && (c.kind === 'ship' || c.kind === 'skiff')
+      && (c.mode === 'normal' || c.mode === 'super') && !c.gear && c.fr.kind !== 'station' && (view === 'chase' || seat);
+    if (!on) { camLag.q = null; return null; }
+    return stepLag(camLag, W(c), dt, seat ? 'cockpit' : 'chase', level, `${flying}|${view}|${c.mode}|${c.fr.kind}:${c.fr.id ?? ''}`);
   }
   function models(except, from) {
     const sc = session.scene, out = [];
@@ -5449,8 +5466,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const s = W(c), toW = (d) => v3.add(v3.add(v3.mul(s.f, d[0]), v3.mul(s.r, d[1])), v3.mul(s.u, d[2]));
       const R = walk.view.raster;
       cam = { p: v3.add(s.p, v3.mul(toW(walker.eye), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
+      session.camTrue = cam;
     } else {
-      cam = camera(c, view);
+      const lf = draw ? flightLag(c, view) : null;
+      cam = camera(c, view, lf);
+      session.camTrue = lf ? camera(c, view) : cam; // (where it'd be with no lag: what the view's middle means to the targeting)
       const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
       const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
       if (draw) {
