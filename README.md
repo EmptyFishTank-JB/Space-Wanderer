@@ -368,7 +368,7 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
 
 - **Preset**: LOW, MEDIUM, HIGH or ULTRA set the nine rows under it together; it reads **CUSTOM** when they match
   none (as they do to start: the picture as it always was, 1× with shadows and ground detail). The rows below the
-  line (upscaling, sharpening, motion blur, film look, palette, dither, frame rate) are matters of taste the presets
+  line (upscaling, sharpening, motion blur, camera lag, film look, palette, dither, frame rate) are matters of taste the presets
   leave alone.
 
   | | LOW | MEDIUM | HIGH | ULTRA |
@@ -416,7 +416,18 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   edges; worth it after SSAA or a smooth upscale.
 - **Motion blur**: the last frames laid over each new one, fading (LOW, HIGH), so what moves across the screen
   leaves a short trail; at a cut to another place or view the trail starts afresh. The HUD stays sharp.
-- **Film look**: below.
+- **Camera lag**: OFF, LOW (the default) or MEDIUM. The flight camera turns a little behind the ship and catches up, so a
+  hard turn swings the ship a little off center. In the chase view the camera's axes follow the ship's with a time
+  constant of 0.1 s, and the camera sits behind and above along those lagging axes, so the ship drifts in the frame; the lag
+  is held to 7 degrees, so a fast spin never loses the ship. From the seat it is a hair: 0.04 s, 1.75 degrees, the view
+  swaying a little against the cockpit like a head's inertia (the cockpit and the HUD are locked to the ship). MEDIUM is
+  1.6 times both. It is the same at any frame rate (`src/flight/camlag.js`, tested in `tests/camlag.test.mjs`). It stays
+  out of free look and the free camera (their own control), the maps and the pause, the docking computer's and the hangar's
+  close flying, landing (gear down, on the ground), and the jump; a switch of view, craft or mode, a jump, a teleport or
+  a pause snaps it with no swoop. Aim, the guns' lines, the lead rings and targeting use the ship's true axes; the reticle,
+  the hardpoint dots, the brackets and the lead ring are projected through the camera that draws the world, so they
+  stay on what they mark (the reticle, on the nose, drifts a little in a turn). `tools/camlag-shots.mjs` photographs a
+  hard yaw in both views, off and low (`docs/camera-lag/`).
 - **Palette**: the 3D picture in fewer colors, each pixel the nearest of them: 256 COLORS (8 reds, 8 greens, 4
   blues) or 64 COLORS (4 of each), 16 COLORS of the game's own (the dark of space and its blues, the hulls' grays,
   rust, copper and amber, the panels' green, a teal and a red), 4 GRAYS, or AMBER or GREEN, eight shades each of an
@@ -2154,7 +2165,7 @@ lift while driving (`M`). With the ship landed, the rover goes out from the helm
 the role panel's HELM or VEHICLES tab, Enter; it drives itself back up its lift from
 there, and stowed, you're back at the helm.
 
-**In the chase view** what reads off the nose is laid out round where the nose points (above the ship, not on it): the
+**In the chase view** (the camera lags a little behind the ship's turning: Camera lag, in the video options) what reads off the nose is laid out round where the nose points (above the ship, not on it): the
 reticle, the pitch ladder and its pitch, and the stick. A small ring with wings marks where the ship is actually going
 when that's off the nose (sliding or drifting); from the helm too. In supercruise the distance ticks run as a tunnel
 from beside the ship toward where it's headed (from the helm, straight across the view as before).
