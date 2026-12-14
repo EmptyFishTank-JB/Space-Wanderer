@@ -2193,8 +2193,17 @@ within 5 km of one; docked too), LANDING GEAR (down) and CARGO SCOOP (out). They
 skiff keeps its gear's). Where the UI layer is too narrow for them beside the hologram (a big UI size on a 16:9
 screen), they sit up over the right end of the dashboard on a dark backing, and the prompts above them. Up to the
 radar's left is the
-compass, a ball of grid with the target a solid dot ahead or a hollow one
-behind. Then the target itself: a ship, the station, a settlement or a
+compass, a ball of grid with you at its middle: the target is where its direction
+pierces the ball (right and up of the nose), a solid dot when it's ahead and a
+hollow ring when it's behind. Dead ahead is the middle with a solid dot, 90 degrees
+off is the rim, and dead behind is the middle again with a hollow ring; behind and
+a little left is a hollow ring just left of the middle, never thrown out to the rim.
+The old layout's compass (the suit's, bottom left) is the same widget. Screenshots
+at 3x, before and after, with the target dead behind, behind and left, and ahead,
+are in `docs/hud-compass/` (made by `node tools/hud-compass-shots.mjs`); the
+projection is `compassPoint` in `src/flight/hud.js`, tested in
+`tests/hud-compass.test.mjs`.
+Then the target itself: a ship, the station, a settlement or a
 canister as an orange hologram turned exactly as it faces you (red for a
 hostile), a world or a star as the half of its ball facing you, its north kept up
 whichever way you roll, its surface faint under its lines of latitude and longitude;

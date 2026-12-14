@@ -417,6 +417,25 @@ function globeCanvas(src, G, key, col) {
   globes.set(src, { cv, key: k });
   return cv;
 }
+/**
+ * Where a direction lies on the compass ball, as seen from its middle (the ship): d (a unit vector in the world) in the
+ * nose's frame, { x: right, y: up (both -1..1: the orthographic projection of the point on the sphere), z: ahead }.
+ * Dead ahead is the middle, 90 degrees off the rim, dead behind the middle again (z < 0, the far hemisphere): nothing is
+ * pushed out to the rim.
+ */
+export function compassPoint(d, nose) {
+  const n = v3.len(d) || 1;
+  return { x: v3.dot(d, nose.r) / n, y: v3.dot(d, nose.u) / n, z: v3.dot(d, nose.f) / n };
+}
+/**
+ * The compass's marker, at R from the middle (cx, cy): where compassPoint puts the target. A solid square on the near
+ * hemisphere (with a bright dot in it where `dot` is a color), a hollow ring behind. d: the unit vector to the target.
+ */
+export function compassMark(ctx, cx, cy, R, d, nose, col, dot = null) {
+  const p = compassPoint(d, nose), qx = Math.round(cx + p.x * R), qy = Math.round(cy - p.y * R);
+  if (p.z > 0) { rect(ctx, col, qx - 1, qy - 1, 3, 3); if (dot) px(ctx, dot, qx, qy); }
+  else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy);
+}
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
 function targetGlyph(ctx, kind, x, y, r, t, col) {
   const a = t * 0.6;
@@ -633,7 +652,7 @@ export function padScope(ctx, pv, holo, cx, cy, rx, ry, k, t) {
  * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its
  * speed round the radar's right side (the bar what you're making, a tick what the throttle's set to), the power
  * distributor beyond it, then the ship itself as a turning hologram ringed by its shields with the hull under it, and the
- * fuel; on the radar's left the compass (a ball of grid, the target a solid dot ahead or a hollow one behind) over the
+ * fuel; on the radar's left the compass (a ball of grid, the target a solid dot ahead or a hollow one behind, over the middle when it's dead behind) over the
  * heat; then the target's hologram, and what it is to the left of that.
  */
 export function dashboard(ctx, o, c, tg, W0, t) {
@@ -801,14 +820,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   const ccx = rcx - rx - 24, ccy = H - 38, cr = 9;
   pixelEllipseFill(ctx, [30, 14, 0], ccx, ccy, cr, cr, 0.55);
   for (let k = 0; k < 36; k++) { const a = (k / 36) * Math.PI * 2; px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr, 0.65); px(ctx, DASH, ccx + Math.cos(a) * cr, ccy + Math.sin(a) * cr * 0.35, 0.22); px(ctx, DASH, ccx + Math.cos(a) * cr * 0.35, ccy + Math.sin(a) * cr, 0.22); }
-  if (tg) {
-    const dd = v3.norm(v3.sub(tg.p, cam.p)), nose = o.nose || cam;
-    let dx = v3.dot(dd, nose.r), dy = -v3.dot(dd, nose.u);
-    const ahead = v3.dot(dd, nose.f) > 0, l2 = Math.hypot(dx, dy) || 1;
-    if (!ahead) { dx /= l2; dy /= l2; }
-    const qx = Math.round(ccx + dx * (cr - 2)), qy = Math.round(ccy + dy * (cr - 2)), col = tg.hostile ? RED : [255, 220, 160];
-    if (ahead) rect(ctx, col, qx - 1, qy - 1, 3, 3); else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy);
-  }
+  if (tg) compassMark(ctx, ccx, ccy, cr - 2, v3.norm(v3.sub(tg.p, cam.p)), o.nose || cam, tg.hostile ? RED : [255, 220, 160]);
   // ── the target: its hologram, and what it is beside that ──
   // as big as your own ship's where the layer has the room for it and the words beside it
   const bigT = targetBig(), thw = bigT ? 60 : 34, thh = bigT ? 36 : 26, ex = thw / 2, ey = thh / 2;
@@ -1051,18 +1063,12 @@ export function drawHud(ctx, o) {
       rect(ctx, DIM, 25, H - 9, 30, 2, 0.35); rect(ctx, BLUE, 25, H - 9, Math.round(30 * tg.shield), 2);
       rect(ctx, DIM, 60, H - 9, 30, 2, 0.35); rect(ctx, tg.hull < 0.3 ? RED : GREEN, 60, H - 9, Math.round(30 * tg.hull), 2);
     }
-    // the compass: where the target lies off the nose. A solid dot when it's in front of you,
-    // a hollow ring when it's behind (pushed to the rim, on the side to turn toward)
-    const cx = 12, cy = H - 15, dd = v3.norm(v3.sub(tg.p, cam.p)), nose = o.nose || cam;
-    let dx = v3.dot(dd, nose.r), dy = -v3.dot(dd, nose.u);
-    const ahead = v3.dot(dd, nose.f) > 0, l2 = Math.hypot(dx, dy) || 1;
-    if (!ahead) { dx /= l2; dy /= l2; if (l2 < 1e-6) { dx = 0; dy = 1; } }
+    // the compass: the target's direction over a ball with you at its middle (solid ahead, hollow behind, dead behind the middle)
+    const cx = 12, cy = H - 15;
     ctx.fillStyle = 'rgba(0,0,0,0.6)'; ctx.beginPath(); ctx.arc(cx + 0.5, cy + 0.5, 9.5, 0, Math.PI * 2); ctx.fill();
     for (let a = 0; a < Math.PI * 2; a += 0.3) px(ctx, DIM, cx + Math.cos(a) * 9, cy + Math.sin(a) * 9);
     px(ctx, DIM, cx, cy, 0.5);
-    const qx = Math.round(cx + dx * 6), qy = Math.round(cy + dy * 6);
-    if (ahead) { rect(ctx, AMBER, qx - 1, qy - 1, 3, 3); px(ctx, [255, 240, 200], qx, qy); }
-    else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, AMBER, qx + ox, qy + oy);
+    compassMark(ctx, cx, cy, 6, v3.norm(v3.sub(tg.p, cam.p)), o.nose || cam, AMBER, [255, 240, 200]);
     }
     // a safe drop at the station
     if (c.mode === 'super' && tg.kind === 'station' && d < DROP_KM && c.sc < SAFE_DROP_KMS && Math.sin(t * 6) > -0.3) {
