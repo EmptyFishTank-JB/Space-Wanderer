@@ -21,7 +21,7 @@
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, walkInto, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
-import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, glideInfo, FUEL_SC } from '../flight/craft.js';
+import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
 import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
@@ -995,7 +995,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The target as the ship's glide wants it (craft.js glideToFor), or null: none, or not one on or in a world. */
   function glideTarget() {
     const id = session.target, ti = id ? targetInfo(id) : null;
-    return ti && ti.p ? glideToFor(session.scene, { id, name: ti.name, kind: ti.kind, p: ti.p }) : null;
+    return ti && ti.p ? glideToFor(session.scene, { id, name: ti.name, kind: ti.kind, p: ti.p }) || siteGlideFor(session.scene, { id, name: ti.name, p: ti.p }) : null; // (a site in the rings or a cluster in a belt: a glide in, in open space)
   }
   /** Everything worth flying to, nearest first: { id, name, kind, d, mission? }. */
   function navEntries(from) {
@@ -3831,8 +3831,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // gauge (in the gauge's own terms: over the ground, or over a giant's 1-bar level), the target and the height
     if (c.kind === 'ship' && c.mode === 'glide') {
       o.glide = glideInfo(sc, c);
-      if (o.glide && o.horizon) o.horizon.glide = o.glide;
-      if (o.glide && o.gauge) o.gauge.glideEnd = o.glide.endAlt;
+      if (o.glide && !o.glide.site && o.horizon) o.horizon.glide = o.glide; // (a site glide has no band or ground)
+      if (o.glide && !o.glide.site && o.gauge) o.gauge.glideEnd = o.glide.endAlt;
     }
     if (session.interdict && !session.interdict.drop) o.interdict = session.interdict;
     for (const kind of ['ship', 'skiff', 'rover']) { const x = session[kind]; if (x && x !== c) { const w = W(x); o.blips.push({ p: w.p, kind: 'ship', f: w.f, own: true }); } }
@@ -3862,7 +3862,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const ceil = scCeiling(sc, cw), scKey = lined ? K('SHIFT+J', 'ship.sconly') : K('J', 'ship.sc'); // lined up with a jump, the combination jumps: supercruise is its own key then
       if (c.mode === 'normal' && !(st && v3.len(v3.sub(cw, st.c)) < 5) && c.fr.kind !== 'station') o.prompts.push(ceil.below ? `CLIMB ABOVE ${fmtDist(ceil.min)} FOR SUPERCRUISE` : c.gear ? `${K('L', 'ship.gear')} GEAR UP, THEN ${scKey} SUPERCRUISE` : `${scKey} SUPERCRUISE`);
       if (c.mode === 'super') o.prompts.push(`${scKey} DROP TO NORMAL SPACE`);
-      if (c.mode === 'glide') o.prompts.push('GLIDE: PITCH AND YAW STEER');
+      if (c.mode === 'glide') o.prompts.push(c.glide && c.glide.site ? 'GLIDE: PITCH AND YAW STEER, OR PICK ANOTHER TARGET' : 'GLIDE: PITCH AND YAW STEER');
       // something to scoop near: the cargo scoop
       if (c.mode === 'normal' && !c.hatch && session.loot.some((l) => v3.len(v3.sub(toWorld(sc, l.fr, l.p), cw)) < 1.5)) o.prompts.push(`${K('HOME', 'ship.hatch')} DEPLOY THE CARGO SCOOP`);
       if (c.mode === 'landed' && !dockUp) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
@@ -5363,7 +5363,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const st = sc.station, atPort = !held && (session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20)));
     sound.update({
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
-      glide: me.mode === 'glide' && me.glide ? Math.min(1, me.glide.v / Math.max(1e-6, me.glide.v0)) : 0, // (the air rushing past, as fast as it's going)
+      glide: me.mode === 'glide' && me.glide && !me.glide.site ? Math.min(1, me.glide.v / Math.max(1e-6, me.glide.v0)) : 0, // (the air rushing past, as fast as it's going)
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
       firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && !((firingGroup() ?? 0) === 0 && isKinetic(sh.weapon)), // (kinetic guns sound their own rounds) laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
