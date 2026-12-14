@@ -2234,7 +2234,7 @@ green, amber below 50, red below 30.
 
 **HUD style** (Options, Video): CLASSIC (the HUD as it always was, the default) or a new one, built from a list of tiles (`src/flight/hudtiles.js`:
 each tile has a size, an anchor and a "show when" rule; a style is that list with its own skin, `src/flight/hudstyles/`). Kept in the browser like the
-FPS counter; `?hud=console|visor|classic` in the address tries one for that visit without changing the setting; `F8` (LS+D-LEFT on a pad) steps to the next
+FPS counter; `?hud=console|visor|cluster|classic` in the address tries one for that visit without changing the setting; `F8` (LS+D-LEFT on a pad) steps to the next
 style in flight. The styles are playable mockups made real (see `docs/hud-concepts/README.md`; pictures from the game itself in `docs/hud-styles/`,
 made by `node tools/hud-styles-shots.mjs`). Each shows everything CLASSIC shows, in its own way; the docked menu, the skiff, the rover and the suit
 have no design in them yet and keep the classic HUD. Where the game has data for the concepts' new items they show (the mission and its time left, the hold
@@ -2245,7 +2245,10 @@ gear, scoop, lights, flight assist, hardpoints, wanted, the dock computer; a rai
 for what is on your tail; on a tall UI layer two more bays, the modules and the mission; the held-button menu is a screen rising from the console's lip) and **VISOR**
 (a helmet visor: the middle clear, shield and hull as arcs up the left of the rim, speed with its safe band and the throttle's mark up the right, heat and fuel
 along the foot; ice-white ink, amber and red only for what wants you; the radar and the power distributor come up from the foot as the danger grows; the target,
-mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle).
+mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle) and **CLUSTER**
+(two columns of titled tiles: SHIP with the hologram and its bars, ARMS with the fire groups and the kit, MODULES, COMMS on a tall layer; TARGET, NAV with the route, the
+jump and the drive's cooldown, MISSION with the hold, ENVIRONMENT over a world; the throttle, radar, power distributor and speed on the foot; a ribbon of status
+lights; a tile with nothing to say is not drawn; with a button held, the tiles it works on turn into its button lists: ship utilities, fire groups, target cycling).
 
 **Version** (Options, Game): the latest commit on GitHub's main branch, asked of GitHub when you open the options
 (Enter on it asks again): its short hash, and below it how long ago and what it was. Any push shows here, whatever it
