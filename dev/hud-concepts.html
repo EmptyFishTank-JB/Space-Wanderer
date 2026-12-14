@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HUD concepts (dev)</title>
+  <style>
+    body { margin: 0; padding: 12px 16px; background: #0b0c10; color: #cfe3dc; font: 12px/1.4 ui-monospace, Menlo, Consolas, monospace; }
+    h1 { font-size: 13px; margin: 0 0 6px; color: #6fd3b5; }
+    p { color: #7d8f8a; max-width: 900px; }
+    canvas { image-rendering: pixelated; display: block; max-width: 100%; }
+  </style>
+  <script type="module" src="backbar.js"></script>
+</head>
+<body>
+  <h1>New HUD concepts, drawn over real flight frames</h1>
+  <p>Static mockups (not the game's HUD): <code>?concept=console|visor|cluster|halo|current</code>, <code>&amp;scene=flight|combat|cruise</code>,
+  <code>&amp;res=320|1080</code> (320: the 320x180 picture at 3x; 1080: a 1920x1080 screen, the UI layer at the game's default size),
+  <code>&amp;hold=1</code> (a controller hold menu up), <code>&amp;shot=1</code> for the canvas alone. Run by <code>node tools/hud-concepts-shots.mjs</code>.</p>
+  <canvas id="c"></canvas>
+  <script type="module" src="hud-concepts/main.js"></script>
+</body>
+</html>
