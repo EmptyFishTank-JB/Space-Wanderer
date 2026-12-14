@@ -6,6 +6,10 @@ Items tagged *(done, untested)* are built and waiting for you to try; once tried
 open with what's wrong).
 
 ## Next up
+- [ ] After the HUD styles (CONSOLE, VISOR, CLUSTER, HALO) are in: the in-game menus. The pause menu, options,
+      station services, ship panels and the rest read plain; clear up their layout (grouping, spacing, what's on
+      which page) and give them a style of their own that matches the HUD look the user settles on. Start with
+      mockups of two or three directions over real frames, as with the HUD concepts, before building.
 
 - **GPU roadmap (decided 2026-12-13, from the user's RTX 3060 Ti benchmark):** one stage at a time, each with a CPU fallback, a
   parity check and a benchmark case: (1) gas giant faces (done); (2) rings and ringed worlds (done: `gpu-rings*.js`, ball and rings one read-back; untested on a real card); (3) seas, clouds and air, split in two: **3a, from orbit and a medium range, is done** (`gpu-ocean*.js`: the water, glint, clouds, storms, haze, limb and air at every pixel, from 300 km of altitude up; untested on a real card), **3b, the near surface, is later** (the ground's mesh, the sea's FFT waves and the view at sea level, Damian's coast up close, flying in the air: still the processor's);
