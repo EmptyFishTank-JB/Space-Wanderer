@@ -3885,6 +3885,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       o.modules = ['plant', 'thrusters', 'fsd', 'shield', 'sensors', 'life'].map((id) => mods.find((x) => x.id === id)).filter(Boolean).map((x) => ({ n: SHORT[x.id], k: x.on ? x.health : 0 }));
       if (c.fsdCool > sc.t) o.fsd = { cool: c.fsdCool - sc.t };
     }
+    if (globalThis.__hudProbe) globalThis.__hudProbe.o = o; // (tools/hud-styles-shots.mjs --measure: the last options, to time the styles' drawing on)
     if (toast && now() < toast.until) o.toast = toast.text;
     if (now() < helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
     return o;

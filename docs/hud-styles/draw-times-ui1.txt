@@ -1,0 +1,6 @@
+HUD draw time, ms a frame (mean of 300), UI layer 320x180, the combat frame
+classic  6.197
+console  5.825
+visor    1.924
+cluster  5.481
+halo     1.99
