@@ -2679,12 +2679,21 @@ many degrees are left to its limit, and steeper is held at the limit; held shall
 emergency drop: a shake, 3% of the hull, normal flight at a crawl, the frame-shift drive ten seconds recovering). It
 ends by itself near the target, 3.5 km off or 1.5 km over the ground on a moon (8 km off or 5 km over its level for an
 aerostat), into normal flight at three quarters of the ship's top speed, the throttle set to hold it, with word of how
-far the target is and which way. A target anywhere else (a station, a ship, the world itself, a ring's site), or
+far the target is and which way. A target anywhere else (a station, a ship, the world itself), or
 heading away from it, or the target so steeply under you that the band would carry you past it (an aerostat near
 the middle of a giant's disk as you come in: come in shallower), and the drop is the one it always was. Ending with the
 target ahead and more than 20° under you, the nose is put on it (up to 60°), so it's in front of you. No pirates or
 recovery agents come for you mid-glide (they wait till it's over), and an interdiction in progress gets the ordinary
 drop. A flight saved mid-glide comes back gliding.
+
+#### Down at a ring's site
+
+Drop out of supercruise with a resource extraction site (or an asteroid cluster) targeted and it is a glide in open
+space too: the drop leaves you 30 km out, on the side you came from, nose on the site, and the ship carries on in
+at about 1.4 km/s, slowing to 100 m/s, ending 5 km out into normal flight (GLIDE on the HUD, with the distance left).
+Pitch and yaw steer; let go and the nose comes round to the site by itself. Pick another target (or none) and the glide
+ends gently. A drop into the rings with no site targeted leaves you 10 km off their plane (it used to be 150 km or more
+along your line of flight). A station drop (within 25 km, under 12 km/s: where you are) is as it was.
 
 The ground shows more as you come down. Its mesh gets finer near you as ever,
 and over its colors lies a grain (pebbles and cracks on rock, crazing on ice, a

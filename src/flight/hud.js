@@ -246,7 +246,7 @@ export function ladder(ctx, cam, hz, nose, aim = null) {
  * warning in the middle, as the star's is, with the time left before the glide breaks.
  */
 export function glidePanel(ctx, G, t, y = 26) {
-  const s = `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ${G.air ? `${fmtDist(Math.max(0, G.h))} ABOVE IT` : `ALT ${fmtDist(Math.max(0, G.h))}`}`;
+  const s = G.site ? `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ENDS ${fmtDist(G.endKm)} OUT` : `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ${G.air ? `${fmtDist(Math.max(0, G.h))} ABOVE IT` : `ALT ${fmtDist(Math.max(0, G.h))}`}`;
   const w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2);
   box(ctx, x, y, w, 9);
   text(ctx, s, x + 3, y + 2, BLUE);

@@ -15,6 +15,15 @@ import { STATION_TYPES } from './stationtypes.js';
 import { ringAt, ringDensity } from './rings.js';
 /** How near a ring's plane (km), over its band, supercruise drops you out. */
 const RING_DROP_KM = 150;
+/** How far off the plane (km) a drop into a ring leaves you: it's detected 150 km out, and the drop is carried on along the nose to here. */
+export const RING_LAND_KM = 10;
+/** A drop at a targeted resource site (or belt cluster) starts this far out (km) and glides in to SITE_END_KM, facing it. */
+export const SITE_GLIDE_KM = 30;
+export const SITE_END_KM = 5;
+/** How near a site must be (km) for a drop to be made at it. */
+export const SITE_RANGE_KM = 2500;
+/** The site glide's speed (km/s) this far (km) out: 100 m/s at its end, brisker the farther out (1.4 km/s at its start). */
+export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
 import { surfaceAt } from './sea.js';
@@ -354,6 +363,7 @@ export function flyStep(scene, c, input, dt) {
     c.scLim = lim; // (for the speed bar: how fast the throttle would take you here)
     const ln = Math.log(c.sc), lg = Math.log(goal);
     c.sc = Math.exp(ln + Math.max(-1.6 * dt, Math.min(0.75 * dt, lg - ln)));
+    const W0 = W;
     c.p = v3.add(c.p, v3.mul(c.f, c.sc * dt));
     W = toWorld(scene, c.fr, c.p);
     const near = nearestSurface(scene, W);
@@ -365,13 +375,22 @@ export function flyStep(scene, c, input, dt) {
     }
     // coming in on the station too close for supercruise: dropped out, clear of it
     else if (scene.station && v3.len(v3.sub(W, scene.station.c)) < safeDropMin(scene.station)) dropOut(scene, c, W);
+    // a targeted resource site (or cluster) passed within the glide's start on the way: the site drop, short of it
+    else if (siteTarget(c) && segDist(W0, W, c.glideTo.p) < SITE_GLIDE_KM) dropOut(scene, c, W, null, { from: W0 });
     // into a world's rings, closing on their plane over the band: dropped out short of them (as at a world); heading
-    // away from the plane (out of a ring you were in) you're let go
+    // away from the plane (out of a ring you were in) you're let go. The drop is where the line meets the plane's
+    // RING_LAND_KM, not where the ring was first noticed (150 km out); at a targeted site it's the site glide
     else {
       const rg = ringAt(scene, W, RING_DROP_KM);
       if (rg && ringDensity(rg.ring, rg.rr) > 0.02) {
-        const fw = dirToWorld(scene, c.fr, c.f), closing = v3.dot(fw, rg.ring.axis) * Math.sign(rg.z || 1) < 0;
-        if (closing) dropOut(scene, c, W, `Too close to ${rg.ring.nameAt ? rg.ring.nameAt(rg.rr) : rg.ring.name}: dropped out`);
+        const fw = dirToWorld(scene, c.fr, c.f), dz = v3.dot(fw, rg.ring.axis), closing = dz * Math.sign(rg.z || 1) < 0;
+        if (closing) {
+          const label = `Too close to ${rg.ring.nameAt ? rg.ring.nameAt(rg.rr) : rg.ring.name}: dropped out`;
+          const az = Math.abs(rg.z), s = az > RING_LAND_KM ? Math.min(600, (az - RING_LAND_KM) / Math.max(0.02, Math.abs(dz))) : 0;
+          const Wp = v3.add(W, v3.mul(fw, s));
+          c.p = fromWorld(scene, c.fr, Wp);
+          dropOut(scene, c, Wp, label, { ring: true, from: W0 });
+        }
       }
     }
     return;
@@ -410,9 +429,42 @@ export function flyStep(scene, c, input, dt) {
   if (v3.len(W) < scene.star.R * 1.15) { c.p = prev; c.v = v3.mul(c.v, -0.2); say(c, 'Heat critical: pull away from the star', 2); }
 }
 
-function dropOut(scene, c, W, why = null) {
+/** The targeted site as the ship's glide has it (siteGlideFor's form), when it has one, with a point in the system. */
+const siteTarget = (c) => (c.glideTo && c.glideTo.site && Array.isArray(c.glideTo.p) && c.glideTo.p.every(Number.isFinite) ? c.glideTo : null);
+/** The nearest a segment AB comes to P (km). */
+function segDist(A, B, P) {
+  const ab = v3.sub(B, A), l2 = v3.dot(ab, ab), t = l2 > 1e-12 ? Math.max(0, Math.min(1, v3.dot(v3.sub(P, A), ab) / l2)) : 0;
+  return v3.len(v3.sub(v3.add(A, v3.mul(ab, t)), P));
+}
+/**
+ * The drop at a targeted resource site: out SITE_GLIDE_KM from it, on the side you came from, nose on it, and a glide
+ * in from there to SITE_END_KM (siteGlideStep). Already inside that, you stay where you are (a plain drop facing it,
+ * or the glide's rest if there's any left).
+ */
+function siteDrop(scene, c, W, from, tgt) {
+  const d0 = v3.len(v3.sub(from, tgt.p)), away = d0 > 1e-6 ? v3.mul(v3.sub(from, tgt.p), 1 / d0) : [0, 0, 1];
+  const dd = Math.min(d0, SITE_GLIDE_KM), P = d0 <= SITE_GLIDE_KM ? from : v3.add(tgt.p, v3.mul(away, SITE_GLIDE_KM));
+  c.fr = { kind: 'star' }; c.p = P;
+  const b = ortho(v3.sub(tgt.p, P), Math.abs(away[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0]); c.f = b.f; c.r = b.r; c.u = b.u;
+  rehome(scene, c, frameFor(scene, c, P));
+  c.rot = [0, 0, 0]; c.sc = 0;
+  if (dd > SITE_END_KM + 0.5) {
+    const v = siteGlideSpeed(dd);
+    c.mode = 'glide'; c.glide = { to: tgt.id, name: tgt.name, site: true, t: 0, v, v0: v, bank: 0 };
+    c.v = v3.mul(c.f, v); c.throttle = 0;
+    say(c, `Gliding in to ${tgt.name}, ${kmText(dd)} off`, 5);
+  } else {
+    c.v = v3.mul(c.f, 0.1); c.throttle = 0.35;
+    say(c, `Dropped out ${kmText(dd)} from ${tgt.name}`, 5);
+  }
+}
+
+function dropOut(scene, c, W, why = null, opts = {}) {
   c.mode = 'normal';
   c.shake = 0.8; c.flash = 0.5;
+  // a targeted resource site (or cluster): the glide in (a manual drop, a ring met on the way, or the site passed)
+  const stg = siteTarget(c);
+  if (stg && (!why || opts.ring) && v3.len(v3.sub(W, stg.p)) < SITE_RANGE_KM) { siteDrop(scene, c, W, opts.from || W, stg); return; }
   // a signal you're closing on (a mission's canister): drop out right by it
   const sig = !why && (scene.signals || []).find((s) => v3.len(v3.sub(W, s.p)) < 2500 && c.sc < 2500);
   if (sig) {
@@ -578,6 +630,7 @@ function startGlide(scene, c, body, gl) {
  * most, so the ground can't come up between two looks at it, and ends when it's near the target or low enough.
  */
 function glideStep(scene, c, input, dt) {
+  if (c.glide && c.glide.site) return siteGlideStep(scene, c, input, dt);
   const g = c.glide, body = g && scene.byId[g.body], S = c.spec;
   if (!body || !(g.v > 0) || c.fr.kind !== 'spin' || c.fr.id !== body.id) return endGlide(scene, c, 'lost');
   const to = c.glideTo;
@@ -633,6 +686,45 @@ function glideStep(scene, c, input, dt) {
   if (!solid(body)) { const keep = { p: c.p, v: c.v, f: c.f, r: c.r, u: c.u }; airStep(scene, c, dt, body); Object.assign(c, keep); }
 }
 
+/** How fast the site glide turns itself toward the site, left alone (rad/s). */
+const SITE_AIM = 0.5;
+/**
+ * A step of the glide in to a resource site (or cluster): in open space, along the nose, at siteGlideSpeed of the
+ * distance left; the stick steers (at GLIDE_TURN of the ship's rates), and let go the nose comes round to the site by
+ * itself. It ends by itself SITE_END_KM out, into normal flight; a new target (or none), or a long way off it, ends
+ * it gently, as at a world.
+ */
+function siteGlideStep(scene, c, input, dt) {
+  const g = c.glide, S = c.spec, to = c.glideTo;
+  if (!to || !to.site || to.id !== g.to) return endGlide(scene, c, to ? 'changed' : 'lost');
+  if (input.sc) say(c, 'Gliding: the frame-shift drive is spent until the glide ends', 2);
+  g.t += dt;
+  const W = toWorld(scene, c.fr, c.p), d = v3.len(v3.sub(to.p, W));
+  if (d <= SITE_END_KM) return endGlide(scene, c, 'near');
+  if (d > SITE_GLIDE_KM * 4) return endGlide(scene, c, 'lost');
+  const pIn = clamp1(input.pitch || 0), yIn = clamp1((input.yaw || 0) + (input.roll || 0) * 0.6), h = hand(c);
+  if (Math.abs(pIn) > 0.05 || Math.abs(yIn) > 0.05) { turn(c, c.r, -h * pIn * S.rates[0] * GLIDE_TURN * dt); turn(c, c.u, h * yIn * S.rates[1] * GLIDE_TURN * dt); }
+  else {
+    const toward = dirFromWorld(scene, c.fr, v3.norm(v3.sub(to.p, W))), ax = v3.cross(c.f, toward), sn = v3.len(ax);
+    if (sn > 1e-6) turn(c, v3.mul(ax, 1 / sn), Math.min(Math.asin(Math.min(1, sn)), SITE_AIM * dt));
+  }
+  const vGoal = siteGlideSpeed(d);
+  g.v = vGoal + (g.v - vGoal) * Math.exp(-dt / 1.2);
+  const run = Math.max(0, Math.min(g.v * dt, d - SITE_END_KM + 0.01));
+  c.p = v3.add(c.p, v3.mul(c.f, run));
+  c.v = v3.mul(c.f, g.v);
+  if (v3.len(v3.sub(to.p, toWorld(scene, c.fr, c.p))) <= SITE_END_KM + 0.02) endGlide(scene, c, 'near');
+}
+
+/**
+ * Whether a target can be glided in to in space: a resource extraction site or an asteroid cluster ('res:', 'belt:'),
+ * as { id, name, site: true, p (system km) }, or null. It's c.glideTo's form; glideToFor is the one for worlds.
+ */
+export function siteGlideFor(scene, t) {
+  if (!t || !t.p || !t.p.every(Number.isFinite) || typeof t.id !== 'string' || !/^(res|belt):/.test(t.id)) return null;
+  return { id: t.id, name: t.name, site: true, p: t.p.slice() };
+}
+
 /**
  * Out of the glide into normal flight. 'near' and 'low': it's done, near the target or low enough; 'changed' and
  * 'lost': the target changed or went, ended gently. Either way at a modest speed (three quarters of the ship's top
@@ -644,7 +736,7 @@ function glideStep(scene, c, input, dt) {
 function endGlide(scene, c, how) {
   const g = c.glide || {}, to = c.glideTo && c.glideTo.id === g.to ? c.glideTo : null, body = scene.byId[g.body], S = c.spec;
   const top = S.vmax * (0.85 + 0.0375 * (c.pips || [4, 4, 4])[1]); // (the engines' power, as in normal flight)
-  if (c.fr.kind === 'spin') {
+  if (c.fr.kind === 'spin' && !g.site) {
     const n = v3.norm(c.p), hd = level(c.f, n), dv = to ? v3.sub(to.p, c.p) : null, bt = dv && level(dv, n);
     const tgt = dv ? Math.asin(clamp1(-v3.dot(v3.norm(dv), n))) : 0, ahead = !!(hd && bt && v3.dot(bt, hd) > 0);
     // (a target ahead and steeper than 20 degrees under you: the nose put on it, up to the band's 60; otherwise no steeper than 20)
@@ -658,8 +750,9 @@ function endGlide(scene, c, how) {
   if (how === 'near' || how === 'low') {
     c.flash = Math.max(c.flash, 0.25);
     const d = to ? v3.len(v3.sub(to.p, c.p)) : null;
-    say(c, to ? `Glide complete: ${to.name} ${kmText(d)} ${whereFrom(c, v3.norm(c.p), to.p)}` : 'Glide complete', 5);
-  } else say(c, how === 'changed' ? 'Glide ended: the target changed' : `Glide ended: no target on ${body ? body.name : 'the world'}`, 4);
+    if (g.site) say(c, to ? `Glide complete: ${to.name} ${kmText(v3.len(v3.sub(to.p, toWorld(scene, c.fr, c.p))))} ahead` : 'Glide complete', 5);
+    else say(c, to ? `Glide complete: ${to.name} ${kmText(d)} ${whereFrom(c, v3.norm(c.p), to.p)}` : 'Glide complete', 5);
+  } else say(c, how === 'changed' ? 'Glide ended: the target changed' : `Glide ended: no target${g.site ? '' : ` on ${body ? body.name : 'the world'}`}`, 4);
 }
 
 /** The glide broken (the nose held up out of it): an emergency drop. A hard shake, a little of the hull, normal flight at a low speed, and the drive a moment to recover. */
@@ -681,6 +774,9 @@ function breakGlide(scene, c) {
  */
 export function glideInfo(scene, c) {
   const g = c.glide, body = g && scene.byId[g.body], to = c.glideTo;
+  if (c.mode === 'glide' && g && g.site && to && to.id === g.to) {
+    return { name: g.name, site: true, d: v3.len(v3.sub(to.p, toWorld(scene, c.fr, c.p))), h: 0, air: false, pitch: 0, band: GLIDE_BAND.slice(), room: 0, breakIn: null, endAlt: 0, endKm: SITE_END_KM, speed: g.v, v0: g.v0 };
+  }
   if (c.mode !== 'glide' || !body || !to || to.id !== g.to) return null;
   const n = v3.norm(c.p), e = glideEnds(body), pitch = Math.asin(clamp1(v3.dot(c.f, n))) / D2R;
   return {
