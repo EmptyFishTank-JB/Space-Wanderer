@@ -1,0 +1,17 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>System map shots</title>
+<style>html, body { margin: 0; background: #000; } canvas { display: block; image-rendering: pixelated; width: 320px; height: 180px; }</style>
+<script type="module" src="backbar.js"></script>
+</head>
+<body>
+<canvas id="c" width="320" height="180"></canvas>
+<script type="module">
+import { sysmapShooter } from './sysmap-shot.js';
+window.sysmapShot = sysmapShooter(document.getElementById('c').getContext('2d'));
+window.shotReady = true;
+</script>
+</body>
+</html>

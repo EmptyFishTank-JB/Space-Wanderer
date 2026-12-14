@@ -64,7 +64,7 @@ test('a pad\'s number and size letter read left to right, the right way up, as t
 test('a settlement\'s pad numbers read right from above with north up (east to the right)', () => {
   const quads = baseMesh().filter((p) => p.kind === 'ext' && p.c[0] === 230 && p.c[2] === 220 && p.n && p.n[2] === 1);
   assert.ok(quads.length > 10);
-  [-330, -110, 110, 330].forEach((py, i) => {
+  [330, 110, -110, -330].forEach((py, i) => { // (pad 1 at the west end: the row reads 1 2 3 4 left to right with north up)
     const mine = quads.filter((p) => Math.abs(p.pts[0][1] - py) < 30).map((p) => p.pts);
     // (the base's own frame: x north, y west, z up: right-handed, so east, to the right, is -y)
     const got = bitmapOf(mine, [-180, py, 0.5], [0, 0, -1], [1, 0, 0]);

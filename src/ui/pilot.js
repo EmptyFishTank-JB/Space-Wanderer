@@ -28,7 +28,7 @@ import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, fmtPopulation } from '../space/atlas.js';
 import { plotRoute, ROUTE_MODES, routeMode, ECON_HOP, laneTree, routeProgress } from '../space/route.js';
-import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI, CHART_ZLO, CHART_ZHI, zoomNotch, panAbout } from '../flight/sysmap.js';
+import { drawSystemMap, drawWorldFocus, drawPortFocus, drawOrrery, drawOrrery3d, stepSel, paintBall, paintStar, drawMapCursor, pickSize, cursorPick, portIn, worldFocus, focusInto, focusBack, ZOOM_LO, ZOOM_HI, CHART_ZLO, CHART_ZHI, zoomNotch, panAbout, orreryCenter } from '../flight/sysmap.js';
 import { installCursors } from './cursor.js';
 import { mouse as ptrMouse } from './ptrcursor.js';
 import { cleanFilter, passes, filterRows, rowState, toggleRow, stepRow, filterSummary, isFiltering, POP_STEPS } from '../space/mapfilter.js';
@@ -2139,7 +2139,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function startMapHold(it) {
     if (!it || (panel.mhold && panel.mhold.id === it.id)) return; // (the key's repeat: the hold's going already)
-    if (panel.cursorOn && panel.cur && (panel.cur.k < 0.5 || panel.cur.tid == null)) return say('Point the cursor at something first', 1.2); // (in a world's view, on nothing: the pick has only fallen back to the world)
+    if (panel.cursorOn && panel.cur && !panel.cur.lock && !(!panel.focus && panel.follow !== false) && (panel.cur.k < 0.5 || panel.cur.tid == null)) return say('Point the cursor at something first', 1.2); // (in a world's view, on nothing: the pick has only fallen back to the world)
     const other = panel.sysId && panel.sysId !== session.scene.sys.id;
     const src = pad.connected && (cheld('menu.choose') || cheld('map.choose')) ? 'pad' : 'key';
     panel.mhold = { id: it.id, it, other, src, t0: now(), k: 0, action: !other && session.target === it.id ? 'clear' : 'plot' };
@@ -2174,6 +2174,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     C.t = t;
     const F = panel.focus, round = !!F && F.kind !== 'port', view = F ? `focus:${F.id}` : `map:${mapView()}`;
     const W = size ? size.w : 320, H = size ? size.h : 180, MW = W - 108;
+    const LV = lockedView(), ctr = orreryCenter(W, H); // (the 3D orrery and a world's view: the cursor is locked at the middle; the sticks, keys and mouse move the view's look-at point instead)
     const list = F ? (panel.things || []).filter((th) => !th.hidden && th.at) : (panel.items || []).filter((it) => it.at);
     const pickId = F ? F.pick : (panel.items || [])[panel.sel || 0] && panel.items[panel.sel || 0].id;
     // (into a world or out, or another view: the cursor starts on the pick; in a world's view, held on it only as a
@@ -2187,9 +2188,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // (stepped to by the D-pad, the bumpers or a click: the cursor holds on that pick, even one hidden or turning into
     // view, until the stick moves; picking by where it is waits till then)
     if (C.id != null && C.id !== pickId) C.lock = pickId;
-    const mx = caxis('map.moveX'), my = caxis('map.moveY'), moving = Math.hypot(mx, my) > 0.12;
-    if (moving) { C.x += mx * 150 * dt; C.y += my * 150 * dt; C.lock = null; C.mt = t; }
+    const mx = LV ? 0 : caxis('map.moveX'), my = LV ? 0 : caxis('map.moveY'), moving = LV ? t - (panel.panAt ?? -9) < 0.25 : Math.hypot(mx, my) > 0.12; // (locked: moving is the view being moved or turned, a moment after)
+    if (moving) { if (!LV) { C.x += mx * 150 * dt; C.y += my * 150 * dt; } C.lock = null; C.mt = t; }
     else if (C.lock === pickId && pick) { C.x = pick.at[0]; C.y = pick.at[1]; }
+    else if (LV) { C.x = ctr[0]; C.y = ctr[1]; }
+    if (LV && moving) { C.x = ctr[0]; C.y = ctr[1]; }
     if (F) F.sweep = round && moving; // (a pick the stick only passes over isn't framed: the view waits till it rests)
     // (a pick it's on gone round the far side as the world turns: held on, as a stepped pick is, till the stick moves)
     if (!moving && round && !pick && C.tid === pickId && pickId !== worldId && (panel.things || []).some((th) => th.id === pickId && th.hidden)) C.lock = pickId;
@@ -2197,7 +2200,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // (in a world's view, picked by where it is only while the stick moves it, and a moment after: at rest, what drifts
     // under it (the world turning, a moon going round) isn't picked; it stays on the pick it's carried with)
     const locked = C.lock != null && C.lock === pickId;
-    const best = locked ? pick || null : !round || t - (C.mt ?? -Infinity) < 0.25 ? cursorPick(list, C.x, C.y, round) : pick && C.tid === pickId ? pick : null;
+    // (the 3D orrery: the camera following a pick leaves the pick; once it's been moved by hand, what's nearest the middle)
+    const best = locked ? pick || null : LV && !F ? (panel.follow === false ? cursorPick(list, C.x, C.y) : pick || null) : !round || t - (C.mt ?? -Infinity) < 0.25 ? cursorPick(list, C.x, C.y, round) : pick && C.tid === pickId ? pick : null;
     // (picked where it is: the chart isn't scrolled to it, so nothing moves under the cursor; in a world's view, off
     // everything, the pick falls back to the world, the view left as it is)
     const next = best ? best.id : round && !locked ? worldId : pickId;
@@ -4061,7 +4065,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const sc = session.scene, c = session[flying] || session.ship, w = W(c);
     const marks = missionsHere().map((m) => { const ns = nextStep(sc, m, portPoint); return ns && ns.p ? { p: ns.p } : null; }).filter(Boolean);
     const bm = new Set(bookmarksIn(profile, sc.sys.id).map((b) => b.id));
-    return { scene: sc, ship: { p: w.p, f: w.f }, marks, known: knownBody, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], charted: (chartOf(profile, sc.sys.id) || { bodies: {} }).bodies };
+    return { scene: sc, ship: { p: w.p, f: w.f, v: c.v && c.fr ? dirToWorld(sc, c.fr, c.v) : null }, marks, known: knownBody, bookmarked: bm, describe: (it) => [...describe(it), ...(bm.has(it.id) ? ['Bookmarked'] : [])], charted: (chartOf(profile, sc.sys.id) || { bodies: {} }).bodies };
   }
   /**
    * A panel (laid out for 320×180) on the UI layer: centered in it, the world dimmed round it if it's one that fills
@@ -4181,7 +4185,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // (your target is in this system: another's map has nothing of yours targeted, though its ids may be the same)
       const tgt = M.other ? null : session.target;
       // (a controller: the cursor picks, its brackets the selector; a port's own view has nothing else to pick)
-      panel.cursorOn = pad.connected && !(panel.focus && panel.focus.kind === 'port');
+      panel.cursorOn = (pad.connected || lockedView()) && !(panel.focus && panel.focus.kind === 'port'); // (the 3D orrery's and a world's view: a reticle locked at the middle, with the keys and the mouse too)
+      M.hz = profile.mapHz !== false;
       if (!panel.cursorOn && panel.focus) panel.focus.sweep = false;
       if (panel.focus && panel.focus.kind === 'port') {
         M.hint = pad.connected ? `STICKS TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  WHEEL OR +/- ZOOM  ENTER TARGET  B MARK  ESC BACK';
@@ -4190,7 +4195,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         M.cycleKeys = pad.connected ? `${L('menu.tabPrev')}/${L('menu.tabNext')}` : 'Q/E';
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
         M.intoLine = pad.connected ? `${L('map.zoomIn')} ALL THE WAY: INTO IT` : null; // (all the way in, a fresh pull goes in)
-        M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  ENTER TARGET  B MARK  ESC BACK';
+        M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('menu.tabPrev')}/${L('menu.tabNext')} STEP  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} MARK  ${L('menu.back')} BACK` : 'DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  Q/E PICK  WHEEL +/- ZOOM (ALL IN: INTO IT)  ENTER TARGET  B MARK  ESC BACK';
         panel.things = drawWorldFocus(ctx, M, panel, tgt, size);
       } else {
         // the chart, or the orrery (the map's first look): switched with the tabs' keys, the choice kept
@@ -4198,7 +4203,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         M.viewLine = `VIEW: ${view.toUpperCase()} · ${sw} ${MAP_VIEWS[(MAP_VIEWS.indexOf(view) + 1) % MAP_VIEWS.length].toUpperCase()}`;
         M.zoomKey = pad.connected ? L('map.zoomIn') : 'SPACE';
         if (view === '3d') {
-          M.hint = pad.connected ? `LEFT STICK POINT  RIGHT STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  HOLD ${L('menu.choose')} PLOT  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  ENTER TARGET  2 CLOSE';
+          M.hint = pad.connected ? `LEFT STICK MOVE  RIGHT STICK TURN  ${L('map.zoomOut')}/${L('map.zoomIn')} ZOOM (ALL THE WAY: INTO IT)  ${L('map.view')} HAB ZONE  HOLD ${L('menu.choose')} PLOT  ${L('menu.back')} CLOSE` : 'UP/DOWN PICK  DRAG OR SHIFT+ARROWS MOVE  RIGHT-DRAG OR WASD TURN  WHEEL OR +/- ZOOM  SPACE INTO IT  Z HAB ZONE  ENTER TARGET  2 CLOSE';
           panel.items = drawOrrery3d(ctx, M, panel, tgt, size);
         } else if (view === 'orrery') {
           M.hint = pad.connected ? `LEFT STICK POINT  ${L('map.zoomIn')} ZOOM IN  HOLD ${L('menu.choose')} PLOT  ${L('menu.bookmark')} BOOKMARK  ${L('menu.back')} CLOSE  (LOG SCALE)` : 'UP/DOWN PICK  SPACE ZOOM IN  ENTER TARGET  B BOOKMARK  2 CLOSE  (LOG SCALE)';
@@ -4637,6 +4642,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The system map's views: the chart (the default), the orrery (flat, on a log scale) and the system in 3D, to scale; the one last used kept with the record. */
   const MAP_VIEWS = ['chart', 'orrery', '3d'];
   const mapView = () => (MAP_VIEWS.includes(profile.mapView) ? profile.mapView : 'chart');
+  /** Whether the map's cursor is locked at the middle of the view: the 3D orrery and a world's view (a port's has none). There the sticks, the keys and the mouse's drag move the view's look-at point. */
+  const lockedView = () => !!panel && panel.kind === 'map' && (panel.focus ? panel.focus.kind !== 'port' : mapView() === '3d');
+  /** The 3D orrery's look-at point slid over the system's plane by dx along the camera's right and dy ahead of it (km). */
+  function panOrrery(o3, dx, dy) {
+    if (!o3 || !o3.at) return;
+    const c = Math.cos(o3.yaw), s = Math.sin(o3.yaw), lim = o3.maxD || Infinity;
+    o3.at[0] += c * dx - s * dy; o3.at[1] += s * dx + c * dy;
+    const l = Math.hypot(o3.at[0], o3.at[1]);
+    if (l > lim) { o3.at[0] *= lim / l; o3.at[1] *= lim / l; }
+    panel.follow = false; panel.panAt = now(); // (the camera stays where it's put: the pick is whatever the reticle is over)
+  }
+  /** A world's view's middle slid by dv (radii of the world; the camera's right and up make it): the frame lets go, what it held folded into the slide. */
+  function panFocus(F, dv) {
+    if (F.frame != null || (F.mid && v3.len(F.mid) > 1e-6)) { F.pan = v3.add(F.pan || [0, 0, 0], F.mid || [0, 0, 0]); F.mid = [0, 0, 0]; F.off = [0, 0, 0]; F.fOn = null; F.frame = null; F.loose = true; }
+    F.pan = v3.add(F.pan || [0, 0, 0], dv); F.seek = false; F.idle = 0; panel.panAt = now();
+  }
+  /** A world's view's camera axes (right, up), as the drawing has them. */
+  function focusAxes(F) {
+    const cp = Math.cos(F.pitch), f = v3.mul([cp * Math.sin(F.yaw), -cp * Math.cos(F.yaw), Math.sin(F.pitch)], -1), r = v3.norm(v3.cross(f, [0, 0, 1]));
+    return { r, u: v3.cross(r, f) };
+  }
   /**
    * Zoom the system map's view (the chart or the orrery) by k about a point on screen (at: [x, y], the pointer or the
    * cursor; else the pick, where it's in view; else the view's middle), what's there staying there; notch: a step of
@@ -4648,7 +4674,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       // the camera in toward the pick, or out; in as close as it comes, on into the pick's own view
       const o3 = panel.o3;
       if (!o3) return;
-      if (k > 1) panel.follow = true; // (zooming in brings the camera round to the pick, a cursor's pick too)
+      if (k > 1 && (panel.follow !== false || (panel.cur && panel.cur.tid != null))) panel.follow = true; // (zooming in brings the camera round to the pick, so long as it's the one under the reticle or the camera is following it)
       if (k > 1 && o3.dist <= (o3.minD || 0) * 1.02) return focusOn(under || (panel.items || [])[panel.sel || 0]);
       o3.dist = Math.max(o3.minD || 0, Math.min(o3.maxD || Infinity, o3.dist / k));
       return;
@@ -4714,12 +4740,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       }
     } else { panel.rtFocused = false; panel.rtPick = null; }
     if (mapView() === '3d' && panel.o3) {
-      // the 3D view: the keys (WASD, or Shift and the arrows) and the sticks turn the camera round the pick
+      // the 3D view: WASD and the right stick turn the camera round its look-at point; Shift and the arrows and the left stick move it over the system's plane
       const kk2 = (n) => keys.has(n), sh2 = kk2('Shift'), o3 = panel.o3;
-      const ls = pad.connected ? 0 : 1; // (with a controller the left stick moves the cursor)
-      const yawIn = (kk2('d') || (sh2 && kk2('ArrowRight')) ? 1 : 0) - (kk2('a') || (sh2 && kk2('ArrowLeft')) ? 1 : 0) + caxis('map.orbitX') + ls * caxis('map.moveX');
-      const pitchIn = (kk2('w') || (sh2 && kk2('ArrowUp')) ? 1 : 0) - (kk2('s') || (sh2 && kk2('ArrowDown')) ? 1 : 0) - caxis('map.orbitY') - ls * caxis('map.moveY');
+      const yawIn = (kk2('d') ? 1 : 0) - (kk2('a') ? 1 : 0) + caxis('map.orbitX');
+      const pitchIn = (kk2('w') ? 1 : 0) - (kk2('s') ? 1 : 0) - caxis('map.orbitY');
+      const panX = (sh2 ? (kk2('ArrowRight') ? 1 : 0) - (kk2('ArrowLeft') ? 1 : 0) : 0) + caxis('map.moveX'), panY = (sh2 ? (kk2('ArrowUp') ? 1 : 0) - (kk2('ArrowDown') ? 1 : 0) : 0) - caxis('map.moveY');
       o3.yaw += yawIn * 1.6 * dt; o3.pitch = Math.max(-1.45, Math.min(1.45, o3.pitch + pitchIn * 1.2 * dt));
+      if (Math.abs(yawIn) + Math.abs(pitchIn) > 0.05) panel.panAt = now(); // (turning moves what's under the reticle too)
+      if (Math.abs(panX) + Math.abs(panY) > 0.12 && o3.at) {
+        const sp = o3.dist * 0.5 * dt;
+        panOrrery(o3, panX * sp, panY * sp);
+        o3.at[2] *= Math.exp(-dt * 3); // (over the plane)
+      }
       return;
     }
     const x = caxis('map.orbitX') + (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0);
@@ -4737,9 +4769,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const F = panel.focus;
     if (!F) return;
     const kk = (n) => keys.has(n);
-    const ls = pad.connected && F.kind !== 'port' ? 0 : 1; // (with a controller the left stick moves the cursor; a port's view has none)
-    const yawIn = (kk('ArrowRight') || kk('d') ? 1 : 0) - (kk('ArrowLeft') || kk('a') ? 1 : 0) + caxis('map.orbitX') + ls * caxis('map.moveX');
-    const pitchIn = (kk('ArrowUp') || kk('w') ? 1 : 0) - (kk('ArrowDown') || kk('s') ? 1 : 0) - caxis('map.orbitY') - ls * caxis('map.moveY');
+    const lock = F.kind !== 'port', sh = kk('Shift') && lock, ls = lock ? 0 : 1; // (a world's view: the left stick and Shift and the arrows move the view's middle, the cursor locked there; a port's view has none, and its stick turns it)
+    const yawIn = (!sh && kk('ArrowRight') || kk('d') ? 1 : 0) - (!sh && kk('ArrowLeft') || kk('a') ? 1 : 0) + caxis('map.orbitX') + ls * caxis('map.moveX');
+    const pitchIn = (!sh && kk('ArrowUp') || kk('w') ? 1 : 0) - (!sh && kk('ArrowDown') || kk('s') ? 1 : 0) - caxis('map.orbitY') - ls * caxis('map.moveY');
+    if (lock) {
+      const panX = (sh ? (kk('ArrowRight') ? 1 : 0) - (kk('ArrowLeft') ? 1 : 0) : 0) + caxis('map.moveX'), panY = (sh ? (kk('ArrowUp') ? 1 : 0) - (kk('ArrowDown') ? 1 : 0) : 0) - caxis('map.moveY');
+      if (Math.abs(panX) + Math.abs(panY) > 0.12) { const A = focusAxes(F), k = (140 * dt) / Math.max(20, F.rpx || 60); panFocus(F, v3.add(v3.mul(A.r, panX * k), v3.mul(A.u, panY * k))); }
+      if (Math.abs(yawIn) + Math.abs(pitchIn) > 0.05) panel.panAt = now();
+    }
     const zIn = caxis('map.zoomIn') - caxis('map.zoomOut');
     mapHoldStep();
     F.yaw += yawIn * 1.6 * dt;
@@ -4965,6 +5002,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         sound.play('beep', { k: 0.35 });
         return;
       }
+      if (k === 'z') { if (mapView() === '3d') { profile.mapHz = profile.mapHz === false; say(`Habitable zone ${profile.mapHz === false ? 'hidden' : 'shown'}`, 1.4); save(); } return; } // (the 3D orrery's habitable zone band, shown unless switched off)
       if (k.startsWith('Arrow')) panel.follow = true; // (a pick by the keys: the chart brings it into view)
       const listed = mapView() !== 'chart'; // (the orrery and the 3D view: a list, stepped through)
       if (listed && (k === 'ArrowUp' || k === 'ArrowLeft')) panel.sel = Math.max(0, (panel.sel || 0) - 1);
@@ -5215,6 +5253,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (n) onKey(n);
       if (ctap('menu.choose')) onKey('Enter');
       if (ctap('menu.back')) onKey('Escape');
+      if (panel && panel.kind === 'map' && !panel.focus && mapView() === '3d' && ctap('map.view')) panelKey('z'); // (the habitable zone band, on or off)
       if (ctap('menu.tabNext')) onKey('e');
       if (ctap('menu.tabPrev')) onKey('q');
       if (ctap('menu.bookmark') && panel && (panel.kind === 'map' || (panel.kind === 'nav' && !(panel.tab > 0)))) panelKey('bookmark');
@@ -5467,7 +5506,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const kk = panel.kind === 'map' && k === ' ' ? ' ' : PANEL_ALIAS[k] || k; // (Space zooms the system map in)
       if (panel.kind === 'map' && !panel.focus && shift && k.startsWith('Arrow')) return; // (held: Shift and the arrows move the chart)
       if (PANEL_KEYS.includes(kk) || ['tabNext', 'tabPrev'].includes(kk) || (k === '1' && panel.kind === 'nav') || (k === '2' && panel.kind === 'map') || (k === '4' && panel.kind === 'ship')) return panelKey(kk);
-      if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_', 'v'].includes(k)) return panelKey(k);
+      if (panel.kind === 'map' && [' ', 'f', '+', '=', '-', '_', 'v', 'z'].includes(k)) return panelKey(k);
       // B bookmarks on a system map; Shift+B on the navigation list (B alone still requests docking)
       if (k === 'b' && (panel.kind === 'map' || (panel.kind === 'nav' && shift && !(panel.tab > 0)))) return panelKey('bookmark');
     }
@@ -5865,15 +5904,26 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying && panel && panel.kind === 'map' && panel.cdrag && !panel.focus) {
       const q = UI.pointerUi(e, canvas.getBoundingClientRect()), d = panel.cdrag, dx = q.x - d.ux, dy = q.y - d.uy;
       d.ux = q.x; d.uy = q.y; d.moved += Math.abs(dx) + Math.abs(dy);
-      if (d.moved >= 3 && mapView() === '3d' && panel.o3) { panel.o3.yaw -= dx * 0.02; panel.o3.pitch = Math.max(-1.45, Math.min(1.45, panel.o3.pitch + dy * 0.02)); }
+      // (the 3D orrery: a drag moves the view over the system's plane, the content following the pointer; a right-drag, or Shift held, turns it)
+      if (d.moved >= 3 && mapView() === '3d' && panel.o3 && d.rot) { panel.o3.yaw -= dx * 0.02; panel.o3.pitch = Math.max(-1.45, Math.min(1.45, panel.o3.pitch + dy * 0.02)); panel.panAt = now(); }
+      else if (d.moved >= 3 && mapView() === '3d' && panel.o3) { const o3 = panel.o3, k = o3.dist / (o3.foc || 171); panOrrery(o3, -dx * k, (dy * k) / Math.max(0.25, Math.sin(Math.abs(o3.pitch)))); if (o3.at) o3.at[2] *= 0.9; }
       else if (d.moved >= 3) { panel.scroll = (panel.scroll || 0) - dx; panel.panY = (panel.panY || 0) - dy; panel.follow = false; }
       return;
     }
     if (flying && panel && panel.kind === 'map' && panel.fdrag && panel.focus) {
       const dx = e.clientX - panel.fdrag.x, dy = e.clientY - panel.fdrag.y;
       panel.fdrag.x = e.clientX; panel.fdrag.y = e.clientY; panel.fdrag.moved += Math.abs(dx) + Math.abs(dy);
-      panel.focus.yaw -= dx * 0.01;
-      panel.focus.pitch = Math.max(-1.45, Math.min(1.45, panel.focus.pitch + dy * 0.01));
+      const F = panel.focus;
+      if (F.kind !== 'port' && !panel.fdrag.rot) {
+        // (a world's view: a drag moves the view's middle, the content following the pointer; a right-drag, or Shift held, turns it)
+        const q = UI.pointerUi(e, canvas.getBoundingClientRect()), A = focusAxes(F), k = 1 / Math.max(20, F.rpx || 60), ddx = q.x - panel.fdrag.ux, ddy = q.y - panel.fdrag.uy;
+        panel.fdrag.ux = q.x; panel.fdrag.uy = q.y;
+        if (panel.fdrag.moved >= 3) panFocus(F, v3.add(v3.mul(A.r, -ddx * k), v3.mul(A.u, ddy * k)));
+        return;
+      }
+      F.yaw -= dx * 0.01;
+      F.pitch = Math.max(-1.45, Math.min(1.45, F.pitch + dy * 0.01));
+      panel.panAt = now();
       return;
     }
     if (flying && panel && panel.kind === 'galaxy' && panel.drag && panel.cam) {
@@ -5922,7 +5972,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const q = UI.pointerUi(e, canvas.getBoundingClientRect()), i = boxIndex(dock.boxes, q.x, q.y);
       if (i >= 0) { dock.sel = i; if (i < DOCK_TILES.length) dock.col = i; dock.clickAt = now(); dockKey('choose'); return; }
     }
-    if (e.button === 2) { e.preventDefault(); if (!panel) targetAhead(); return; }
+    if (e.button === 2 && !(panel && panel.kind === 'map' && !(panel.focus && panel.focus.kind === 'port'))) { e.preventDefault(); if (!panel) targetAhead(); return; } // (a right-drag on the 3D orrery or a world's view turns it)
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
       const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect()); // (the maps are laid out on the whole layer)
@@ -5972,13 +6022,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel && panel.kind === 'map' && panel.focus) {
       // a world in focus: drag to turn it; a click on a moon, its station or a settlement targets it
       const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
-      panel.fdrag = { x: e.clientX, y: e.clientY, moved: 0, ux: x, uy: y };
+      panel.fdrag = { x: e.clientX, y: e.clientY, moved: 0, ux: x, uy: y, rot: e.button === 2 || e.shiftKey };
       return;
     }
     if (panel && panel.kind === 'map' && panel.items) {
       // a drag moves the chart about; a click (on letting go, not having moved) picks what's nearest, again targets it
       const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
-      panel.cdrag = { ux: x, uy: y, x0: x, y0: y, moved: 0 };
+      panel.cdrag = { ux: x, uy: y, x0: x, y0: y, moved: 0, rot: e.button === 2 || e.shiftKey, button: e.button };
       return;
     }
     if (e.pointerType === 'mouse') drag = [e.clientX, e.clientY];
@@ -5988,11 +6038,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (panel) panel.mouseHeld = false;
     if (panel && panel.kind === 'map' && panel.cdrag) {
       const d = panel.cdrag; panel.cdrag = null;
-      if (d.moved < 3 && panel.items && !panel.focus) {
+      if (d.moved < 3 && panel.items && !panel.focus && d.button !== 2) {
         let best = -1, bd = 8;
         panel.items.forEach((it, i) => { if (!it.at) return; const dd = Math.hypot(it.at[0] - d.x0, it.at[1] - d.y0); if (dd < bd) { bd = dd; best = i; } });
         if (best >= 0) sound.play('ui');
-        if (best >= 0) { if (panel.sel === best && !(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(panel.items[best].id); panel.sel = best; }
+        if (best >= 0) { if (panel.sel === best && !(panel.sysId && panel.sysId !== session.scene.sys.id)) setTarget(panel.items[best].id); panel.sel = best; if (mapView() === '3d') panel.follow = true; } // (the 3D orrery: a click recenters on it)
       }
     }
     if (panel && panel.kind === 'map' && panel.fdrag) {
@@ -6029,6 +6079,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         // the chart (or the orrery) zooms about the pointer; zoomed all the way in, on in to the world under it
         const { x, y } = UI.pointerUi(e, canvas.getBoundingClientRect());
         let under = null, bd = 10;
+        if (mapView() === '3d') { mapZoom(e.deltaY < 0 ? 1.25 : 0.8, null, null, true); return; } // (the 3D orrery zooms about its middle: the reticle's)
         (panel.items || []).forEach((it) => { if (!it.at) return; const d = Math.hypot(it.at[0] - x, it.at[1] - y); if (d < bd + (it.r || 0)) { bd = d; under = it; } });
         if (under && e.deltaY < 0) panel.sel = panel.items.indexOf(under);
         mapZoom(e.deltaY < 0 ? 1.25 : 0.8, [x, y], under, true);
