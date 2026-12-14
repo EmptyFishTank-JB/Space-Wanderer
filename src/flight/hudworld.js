@@ -18,7 +18,7 @@ function marker(ctx, shape, x, y, r, col, a = 1) {
 }
 /**
  * Draw the world layer. S: hudState's; cfg: { bracket ('corner'), tag ('full' | 'dist' | 'none'), tagTop, tagBottom (the tag's room, units from the top and the bottom),
- * maxSize (the marker's largest), col (its color), hostCol, reticleCol, compassY, glideY, gaugeAt ([x, y0] or null: where the gauge stands), gaugeFoot, figBottom }.
+ * maxSize (the marker's largest), col (its color), hostCol, reticleCol, compassY, glideY, gaugeAt ([x, y0] or null: where the gauge stands), gaugeFoot, figBottom, dropFlash (false: the style has its own safe-drop readout) }.
  */
 export function drawWorld(ctx, o, S, cfg = {}) {
   const { craft: c, cam, t } = o, W0 = o.craftWorld, tg = S.target, scene = o.scene;
@@ -47,7 +47,7 @@ export function drawWorld(ctx, o, S, cfg = {}) {
       }
       if (tg.behind) { const lab = `BEHIND ${tg.behind.toUpperCase()}`; text(ctx, lab, Math.max(2, Math.min(W - textWidth(lab) - 2, s.x - textWidth(lab) / 2)), s.y + rr + 3, FAR, 0.85); for (let a = 0; a < 8; a++) px(ctx, FAR, s.x + Math.cos(a * 0.785) * 2, s.y + Math.sin(a * 0.785) * 2, 0.8); }
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
-    if (S.safeDrop && Math.sin(t * 6) > -0.3) { const s3 = 'SAFE DROP: J'; box(ctx, W / 2 - textWidth(s3) / 2 - 3, H / 2 + 22, textWidth(s3) + 6, 9); text(ctx, s3, W / 2 - textWidth(s3) / 2, H / 2 + 24, BLUE); }
+    if (S.safeDrop && cfg.dropFlash !== false && Math.sin(t * 6) > -0.3) { const s3 = 'SAFE DROP: J'; box(ctx, W / 2 - textWidth(s3) / 2 - 3, H / 2 + 22, textWidth(s3) + 6, 9); text(ctx, s3, W / 2 - textWidth(s3) / 2, H / 2 + 24, BLUE); }
   }
   if (o.slot) {
     const s = screenOf(cam, o.slot), si = o.slotInfo, lab = si ? `SLOT ${fmtDist(si.d / 1)}` : 'SLOT';

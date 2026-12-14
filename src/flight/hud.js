@@ -429,12 +429,14 @@ export function compassPoint(d, nose) {
 }
 /**
  * The compass's marker, at R from the middle (cx, cy): where compassPoint puts the target. A solid square on the near
- * hemisphere (with a bright dot in it where `dot` is a color), a hollow ring behind. d: the unit vector to the target.
+ * hemisphere (with a bright dot in it where `dot` is a color), a hollow ring behind. d: the unit vector to the target. Ry: the vertical radius when the
+ * sphere is seen as an ellipse (the VISOR's oval; default R); al: its alpha. Returns compassPoint's answer.
  */
-export function compassMark(ctx, cx, cy, R, d, nose, col, dot = null) {
-  const p = compassPoint(d, nose), qx = Math.round(cx + p.x * R), qy = Math.round(cy - p.y * R);
-  if (p.z > 0) { rect(ctx, col, qx - 1, qy - 1, 3, 3); if (dot) px(ctx, dot, qx, qy); }
-  else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy);
+export function compassMark(ctx, cx, cy, R, d, nose, col, dot = null, Ry = R, al = 1) {
+  const p = compassPoint(d, nose), qx = Math.round(cx + p.x * R), qy = Math.round(cy - p.y * Ry);
+  if (p.z > 0) { rect(ctx, col, qx - 1, qy - 1, 3, 3, al); if (dot) px(ctx, dot, qx, qy, al); }
+  else for (const [ox, oy] of [[-1, -2], [0, -2], [1, -2], [-1, 2], [0, 2], [1, 2], [-2, -1], [-2, 0], [-2, 1], [2, -1], [2, 0], [2, 1]]) px(ctx, col, qx + ox, qy + oy, al);
+  return p;
 }
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
 function targetGlyph(ctx, kind, x, y, r, t, col) {

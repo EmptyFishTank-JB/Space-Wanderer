@@ -2244,8 +2244,21 @@ charge as LED columns, the power distributor, the throttle lever with its safe b
 gear, scoop, lights, flight assist, hardpoints, wanted, the dock computer; a rail across the top with the mode, place and route; a threat wedge on the canopy rim
 for what is on your tail; on a tall UI layer two more bays, the modules and the mission; the held-button menu is a screen rising from the console's lip) and **VISOR**
 (a helmet visor: the middle clear, shield and hull as arcs up the left of the rim, speed with its safe band and the throttle's mark up the right, heat and fuel
-along the foot; ice-white ink, amber and red only for what wants you; the radar and the power distributor come up from the foot as the danger grows; the target,
-mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle) and **CLUSTER**
+along the foot; ice-white ink, amber and red only for what wants you; the radar and the power distributor (three short arcs over the radar) come up from the foot
+as the danger grows; the target, mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle. It also has
+**your ship's hologram** (its shield rings and hull) in the foot's left corner and **the target's** in the right, only with a target; **status pips** in one row
+along the very foot, each lit only while it is true (wanted, overheat, mass lock, flight assist off, shields off, hardpoints and the fire group with the guns'
+charge, gear, lights, cargo scoop, night vision, silent running, heat sink, the dock computer, the drive's cooldown, chaff, shield cell), amber or red only for the
+warnings; **the supercruise approach card** (the distance on a curved scale with the safe-drop window of a station lit, flashing DROP NOW with J when you are inside
+it and slow enough, the speed, the ETA and the throttle's advice from the blue band) and **an altitude readout over a world** (altitude, climb or sink, the line
+supercruise needs or where it would drop you, the glide's end, gravity) with its curved log scale inside the right rim. Two settings on the VIDEO page, shown there
+only while VISOR is the HUD style, kept in the browser as the style is: **VISOR COMPASS**, OVAL (the default: the whole visor oval is the compass sphere, the target's
+direction projected inside it by the same orthographic rule as the compass ball, the middle dead ahead, the rim 90 degrees off, a filled mark in front, a hollow one
+behind, dead behind hollow at the middle, the oval's own axes scaling x and y; the mark fades while the target itself is in view ahead, its bracket saying it), BALL
+(the small conventional ball beside the target's hologram) or BOTH; and **VISOR RADAR**, SCOPE (the default: the radar at the foot), RIM (the contacts as small ticks
+just outside the oval at their bearing, ahead at the top and behind at the foot, a T above you and an upside-down T below, red when hostile, the nearest brightest;
+the scope still shows in supercruise and over a docking pad, where it is the pad's scope) or BOTH. Pictures: `docs/hud-styles/visor2-*.png`, made by
+`node tools/visor-shots.mjs`; its drawing cost in `docs/hud-styles/draw-times-visor2-ui1.txt`) and **CLUSTER**
 (two columns of titled tiles: SHIP with the hologram and its bars, ARMS with the fire groups and the kit, MODULES, COMMS on a tall layer; TARGET, NAV with the route, the
 jump and the drive's cooldown, MISSION with the hold, ENVIRONMENT over a world; the throttle, radar, power distributor and speed on the foot; a ribbon of status
 lights; a tile with nothing to say is not drawn; with a button held, the tiles it works on turn into its button lists: ship utilities, fire groups, target cycling) and **HALO** (a ring round the nose: shield and hull on its left, speed
