@@ -109,6 +109,7 @@ async function main() {
   renderer.walk = walk;
   // flying the ship, the skiff and the rover yourself, from the walk: E at the helm, in the flyer bay, in the rover bay
   if (walk) try { renderer.pilot = mountPilot({ canvas, data, ship3d, walk, audio, game }); } catch (e) { console.warn('terrarium: flying is unavailable', e); }
+  if (params.has('hudshot')) window.__pilot = renderer.pilot; // (the HUD screenshot tool's handle on the game: tools/hud-styles-shots.mjs)
   switcher = mountSwitcher({ director: renderer.director, cameras, canvas, telemetry, selection, walk, feeds: !game });
   mountSound({ audio });
   renderer.start();

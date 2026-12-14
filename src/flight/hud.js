@@ -18,10 +18,10 @@ import { holoRaster, holoGlobe } from './holo.js';
 import { DOCK_TOL, deg } from './padview.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
-const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
-const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
+export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
+export const box = (ctx, x, y, w, h) => rect(ctx, [0, 0, 0], x, y, w, h, 0.5);
 /** Words to lines of at most n characters. */
-function wrapLines(s, n) {
+export function wrapLines(s, n) {
   const out = [];
   let cur = '';
   for (const w of String(s).split(/\s+/)) {
@@ -70,7 +70,7 @@ export function fmtEta(s) {
  */
 const runs = new WeakMap();
 export const TICK_UNITS = [{ ls: 1, label: 'LS' }, { ls: 60, label: 'LM' }];
-function distanceTicks(ctx, c, t, cam, nose, at) {
+export function distanceTicks(ctx, c, t, cam, nose, at) {
   const R = runs.get(c) || { t, d: 0 };
   const dt = Math.max(0, Math.min(0.5, t - R.t));
   R.d += (c.sc * dt) / C_KMS; R.t = t;
@@ -115,7 +115,7 @@ function distanceTicks(ctx, c, t, cam, nose, at) {
 const TICK_C = [255, 140, 40];
 
 /** Where a world point falls on screen, as seen by cam (or how to turn to it). */
-function screenOf(cam, p) {
+export function screenOf(cam, p) {
   const d = v3.sub(p, cam.p), z = v3.dot(d, cam.f), x = v3.dot(d, cam.r), y = v3.dot(d, cam.u);
   if (z > 0) { const sx = W / 2 + (FOCAL * UK * x) / z, sy = H / 2 - (FOCAL * UK * y) / z; if (sx > 4 && sx < W - 4 && sy > 4 && sy < H - 4) return { on: true, x: sx, y: sy, z }; }
   // off screen: an arrow on the rim pointing the way to turn
@@ -123,14 +123,14 @@ function screenOf(cam, p) {
   return { on: false, a, ahead: z > 0 };
 }
 
-function brackets(ctx, x, y, s, c, a = 1) {
+export function brackets(ctx, x, y, s, c, a = 1) {
   x = Math.round(x); y = Math.round(y);
   for (const [dx, dy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     rect(ctx, c, x + dx * s - (dx > 0 ? 2 : 0), y + dy * s, 3, 1, a);
     rect(ctx, c, x + dx * s, y + dy * s - (dy > 0 ? 2 : 0), 1, 3, a);
   }
 }
-function rimArrow(ctx, a, c, label) {
+export function rimArrow(ctx, a, c, label) {
   const cx = W / 2, cy = H / 2, rx = W / 2 - 14, ry = H / 2 - 14;
   const x = cx + Math.cos(a) * rx, y = cy + Math.sin(a) * ry;
   const tip = [x + Math.cos(a) * 5, y + Math.sin(a) * 5];
@@ -149,7 +149,7 @@ function rimArrow(ctx, a, c, label) {
  * (0 north, toward the world's north pole; 90 east), its ticks every 5 degrees, the quarters lettered, the rest
  * numbered every 30, a caret over the middle and the heading itself under it.
  */
-function compass(ctx, hz, nose) {
+export function compass(ctx, hz, nose, y = 4) {
   const up = hz.up, ax = hz.body.axis;
   let north = v3.sub(ax, v3.mul(up, v3.dot(ax, up)));
   if (v3.len(north) < 1e-6) return; // (right over a pole: no north to point to)
@@ -158,7 +158,7 @@ function compass(ctx, hz, nose) {
   let fwd = v3.sub(nose.f, v3.mul(up, v3.dot(nose.f, up)));
   if (v3.len(fwd) < 1e-3) fwd = v3.sub(nose.u, v3.mul(up, v3.dot(nose.u, up))); // (nose straight up or down: by the ship's top)
   const hd = ((Math.atan2(v3.dot(fwd, east), v3.dot(fwd, north)) * 180) / Math.PI + 360) % 360;
-  const cx = Math.round(W / 2), y = 4, half = 60, span = 50; // (60 px each way shows 50 degrees each way)
+  const cx = Math.round(W / 2), half = 60, span = 50; // (60 px each way shows 50 degrees each way)
   rect(ctx, [0, 0, 0], cx - half - 2, y - 1, half * 2 + 5, 12, 0.3);
   for (let d = Math.ceil((hd - span) / 5) * 5; d <= hd + span; d += 5) {
     const x = Math.round(cx + ((d - hd) / span) * half), dd = ((d % 360) + 360) % 360, major = dd % 30 === 0;
@@ -171,7 +171,7 @@ function compass(ctx, hz, nose) {
   box(ctx, cx - Math.ceil(textWidth(hs) / 2) - 2, y + 12, textWidth(hs) + 4, 8);
   text(ctx, hs, cx - Math.floor(textWidth(hs) / 2), y + 13, [255, 255, 255], 0.95);
 }
-function ladder(ctx, cam, hz, nose, aim = null) {
+export function ladder(ctx, cam, hz, nose, aim = null) {
   const up = hz.up, ax = aim ? aim.x : W / 2, ay = aim ? aim.y : H / 2;
   // (round the nose's heading, not the camera's: from behind the ship, the camera looks down at it)
   let fwd = v3.sub(nose.f, v3.mul(up, v3.dot(nose.f, up)));
@@ -245,9 +245,9 @@ function ladder(ctx, cam, hz, nose, aim = null) {
  * what it comes down to (the ground, or an aerostat's own level); and while the nose is past the band's limit, a
  * warning in the middle, as the star's is, with the time left before the glide breaks.
  */
-function glidePanel(ctx, G, t) {
+export function glidePanel(ctx, G, t, y = 26) {
   const s = `GLIDE: ${G.name.toUpperCase().slice(0, 22)} ${fmtDist(G.d)} · ${G.air ? `${fmtDist(Math.max(0, G.h))} ABOVE IT` : `ALT ${fmtDist(Math.max(0, G.h))}`}`;
-  const w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2), y = 26;
+  const w = textWidth(s) + 6, x = Math.round(W / 2 - w / 2);
   box(ctx, x, y, w, 9);
   text(ctx, s, x + 3, y + 2, BLUE);
   if (G.breakIn != null && Math.sin(t * 10) > -0.3) {
@@ -263,9 +263,9 @@ function glidePanel(ctx, G, t) {
  * ground under you, to your gear), body, star (by a star: the line where supercruise drops you), warn }: drawn over the
  * ground, the supercruise line moved to match.
  */
-function gauge(ctx, g, foot = null) {
+export function gauge(ctx, g, foot = null, x = W - 22, y0 = 44) {
   const at = g.shown ?? g.alt, off = g.alt - at;
-  const x = W - 22, y0 = 44, hgt = foot != null ? Math.max(24, Math.min(70, foot - 6 - y0)) : 70; // (foot: where something below it starts)
+  const hgt = foot != null ? Math.max(24, Math.min(70, foot - 6 - y0)) : 70; // (foot: where something below it starts)
   // (by a star, its own scale round the drop line: a quarter of it up to twelve times it)
   const lo = g.star ? Math.log10(g.min * 0.25) : Math.log10(0.01), hi = g.star ? Math.log10(g.min * 12) : Math.log10(Math.max(g.min * 30, 50));
   const yOf = (km) => y0 + hgt - ((Math.log10(Math.max(10 ** lo, km)) - lo) / (hi - lo)) * hgt;
@@ -287,7 +287,7 @@ function gauge(ctx, g, foot = null) {
 }
 
 // ───────── the dashboard: a ship's instruments along the foot of the view, as a cockpit's console has them ─────────
-const DASH = [255, 140, 40]; // the instruments' frames, a ship's orange
+export const DASH = [255, 140, 40]; // the instruments' frames, a ship's orange
 const viewCache = new Map();
 /**
  * A hologram of a thing as you see it: its polygons (in its own frame: x along its f, y along r, z along u) turned by
@@ -649,24 +649,12 @@ export function padScope(ctx, pv, holo, cx, cy, rx, ry, k, t) {
   text(ctx, say[0], Math.round(cx - textWidth(say[0]) / 2), Math.round(cy - ry - 9), say[1], al * (say[1] === RED ? 0.75 + 0.25 * Math.sin(t * 8) : 1));
 }
 /**
- * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its
- * speed round the radar's right side (the bar what you're making, a tick what the throttle's set to), the power
- * distributor beyond it, then the ship itself as a turning hologram ringed by its shields with the hull under it, and the
- * fuel; on the radar's left the compass (a ball of grid, the target a solid dot ahead or a hollow one behind, over the middle when it's dead behind) over the
- * heat; then the target's hologram, and what it is to the left of that.
+ * The radar's scope: an ellipse (rx, ry) at (rcx, rcy), the contacts on their stems to its plane, the target's in < >; in supercruise the system on a log
+ * scale; close to a pad you've been given, the pad (padScope). opt: { back, ba (the backing's color and alpha), ring (its lines' color), rings (false: the
+ * outer ring only) }: the other HUD styles' skins. The classic dashboard draws it with none.
  */
-export function dashboard(ctx, o, c, tg, W0, t) {
-  const cam = o.cam, rcx = Math.round(W / 2), rcy = H - 20, rx = 36, ry = 12;
-  // (the craft's axes in the world, as the blips are: its own are in the frame it flies in, a world's turning or a
-  // station's, which would turn the radar with that frame)
+export function radarScope(ctx, o, c, tg, W0, t, rcx, rcy, rx, ry, opt = {}) {
   const A = o.nose && o.nose.f ? o.nose : c;
-  // the console: a dark band behind the instruments, fading out upward, so they read over a bright world
-  const gr = ctx.createLinearGradient(0, H - 52, 0, H);
-  gr.addColorStop(0, 'rgba(10,6,2,0)'); gr.addColorStop(0.35, 'rgba(10,6,2,0.35)'); gr.addColorStop(1, 'rgba(10,6,2,0.6)');
-  ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(Math.max(0, rcx - 160), H); ctx.lineTo(Math.max(0, rcx - 150), H - 52); ctx.lineTo(Math.min(W, rcx + 150), H - 52); ctx.lineTo(Math.min(W, rcx + 160), H); ctx.closePath(); ctx.fill();
-  // ── the radar ──
-  // in normal space, what's within its range (8 km, as set), to scale; in supercruise, the system round you on a log
-  // scale out to about 200 light-seconds: the star, the worlds, the station, the ships in supercruise
   const sc = c.mode === 'super', range = 8 * (o.radarK || 1), SC_R0 = 3e4, SC_MAX = 6e7, LOGM = Math.log(1 + SC_MAX / SC_R0);
   const place = (p) => {
     const d = v3.sub(p, W0), lx = v3.dot(d, A.r), lz = v3.dot(d, A.f), ly = v3.dot(d, A.u);
@@ -677,13 +665,13 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     return { lx: lx * k, lz: lz * k, ly: (Math.sign(ly) * Math.log(1 + Math.abs(ly) / SC_R0)) / LOGM };
   };
   // (in whole pixels, its rings stepped as the rest of the picture is)
-  pixelEllipseFill(ctx, [30, 14, 0], rcx, rcy, rx, ry, 0.5);
+  pixelEllipseFill(ctx, opt.back || [30, 14, 0], rcx, rcy, rx, ry, opt.ba ?? 0.5);
   // close to the pad you've been given, the radar turns into it (padScope)
   const padK = o.padView ? clamp01(o.padMorph ?? 1) : 0;
   if (padK > 0) padScope(ctx, o.padView, o.holo, rcx, rcy, rx, ry, padK, t);
   else {
-  for (const k of [1, 0.66, 0.33]) pixelEllipse(ctx, DASH, rcx, rcy, rx * k, ry * k, k === 1 ? 0.75 : 0.3);
-  rect(ctx, DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
+  for (const k of opt.rings === false ? [1] : [1, 0.66, 0.33]) pixelEllipse(ctx, opt.ring || DASH, rcx, rcy, rx * k, ry * k, k === 1 ? 0.75 : 0.3);
+  rect(ctx, opt.ring || DASH, rcx, rcy - ry, 1, ry * 2, 0.2); rect(ctx, opt.ring || DASH, rcx - rx, rcy, rx * 2, 1, 0.2);
   // you, at its middle: a small chevron
   px(ctx, [255, 220, 180], rcx, rcy - 1); rect(ctx, [255, 220, 180], rcx - 1, rcy, 3, 1);
   const isTarget = (p) => tg && tg.p && v3.len(v3.sub(p, tg.p)) < Math.max(0.02, v3.len(v3.sub(p, W0)) * 1e-4);
@@ -742,6 +730,67 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     }
   }
   }
+}
+/** Your own hull as a hologram (in a place hw x hh at hx, hy, a little smaller than it, so the shield has room), turned as it turns, the shield's ripples where it's struck. col: its color. */
+export function ownShipHolo(ctx, o, c, t, hx, hy, hw, hh, col = [120, 200, 255]) {
+  const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1), shielded = c.shield !== undefined;
+  if (o.holo && o.holo.polys) {
+    // (the hull a little smaller than its place, so the shield has room round it)
+    const tilt = ownTilt(c.rot, c.spec && c.spec.rates), iw = Math.round(hw * 0.62), ih = Math.round(hh * 0.62), ix = hx + Math.round((hw - iw) / 2), iy = hy + Math.round((hh - ih) / 2);
+    const cv = holoView(o.holo.id, o.holo.polys, tilt, OWN_VIEW, iw, ih, col);
+    ctx.drawImage(cv, ix, iy);
+    if (cv.holo && shielded) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
+  }
+}
+/** The target as a hologram, whichever it is (a hull, a station, a world's lit surface, a star), in a place thw x thh about (tx, tyc). col: the glyph's color; hcol: the hull's. */
+export function targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col, hcol = null) {
+  const V = tg.view, ex = thw / 2, ey = thh / 2;
+    if (V && V.holo && V.holo.polys) {
+      const tcv = holoView(V.holo.id, V.holo.polys, V.b, V.v, thw, thh, hcol || (tg.hostile ? [255, 90, 70] : [255, 150, 60]));
+      ctx.drawImage(tcv, Math.round(tx - ex), Math.round(tyc - ey));
+      // a ship's shield, as yours is shown: where your shots strike it, ripples on its bubble; its strength in three rings
+      if (tg.shield !== undefined) {
+        if (tcv.holo) drawShield(ctx, Math.round(tx - ex), Math.round(tyc - ey), thw, thh, tcv.holo, shieldShell(V.holo.id, V.holo.polys), V.b, tg.shield, V.hits, t, V.v);
+        shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, ex + 1 + k * 2.5, ey + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
+      }
+    }
+    else if (V && V.ball) {
+      // a world (or a star) as a hologram, as a ship's is: the half of it facing you, north up, its own surface faint
+      // under its lines of latitude and longitude, its rim bright, and a faint ring round it
+      const r = Math.floor(V.ball.width / 2), hc = V.star ? [255, 200, 120] : [255, 150, 60];
+      ctx.drawImage(V.globe ? globeCanvas(V.ball, V.globe, V.ballKey || '', hc) : V.ball, Math.round(tx - r), Math.round(tyc - r));
+      pixelEllipse(ctx, hc, tx, tyc, r + 2, r + 2, 0.35);
+    }
+    else if (V && V.star) {
+      if (V.star.cls === 'BH') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = css([255, 210, 160], 0.9); ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 7, 0, Math.PI * 2); ctx.stroke(); }
+      else {
+        const g2 = ctx.createRadialGradient(tx, tyc, 0, tx, tyc, 12), c2 = V.star.c;
+        g2.addColorStop(0, 'rgba(255,255,255,1)'); g2.addColorStop(0.35, css(c2, 0.95)); g2.addColorStop(1, css(c2, 0));
+        ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(tx, tyc, 12, 0, Math.PI * 2); ctx.fill();
+        if (V.star.cls === 'N') for (const sg of [1, -1]) line(ctx, [170, 200, 255], tx, tyc, tx + sg * 9 * Math.cos(t * 2), tyc + sg * 9 * Math.sin(t * 2) * 0.5, 0.8);
+      }
+    } else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
+}
+/**
+ * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its
+ * speed round the radar's right side (the bar what you're making, a tick what the throttle's set to), the power
+ * distributor beyond it, then the ship itself as a turning hologram ringed by its shields with the hull under it, and the
+ * fuel; on the radar's left the compass (a ball of grid, the target a solid dot ahead or a hollow one behind, over the middle when it's dead behind) over the
+ * heat; then the target's hologram, and what it is to the left of that.
+ */
+export function dashboard(ctx, o, c, tg, W0, t) {
+  const cam = o.cam, rcx = Math.round(W / 2), rcy = H - 20, rx = 36, ry = 12;
+  // (the craft's axes in the world, as the blips are: its own are in the frame it flies in, a world's turning or a
+  // station's, which would turn the radar with that frame)
+  const A = o.nose && o.nose.f ? o.nose : c;
+  // the console: a dark band behind the instruments, fading out upward, so they read over a bright world
+  const gr = ctx.createLinearGradient(0, H - 52, 0, H);
+  gr.addColorStop(0, 'rgba(10,6,2,0)'); gr.addColorStop(0.35, 'rgba(10,6,2,0.35)'); gr.addColorStop(1, 'rgba(10,6,2,0.6)');
+  ctx.fillStyle = gr; ctx.beginPath(); ctx.moveTo(Math.max(0, rcx - 160), H); ctx.lineTo(Math.max(0, rcx - 150), H - 52); ctx.lineTo(Math.min(W, rcx + 150), H - 52); ctx.lineTo(Math.min(W, rcx + 160), H); ctx.closePath(); ctx.fill();
+  // ── the radar ──
+  // in normal space, what's within its range (8 km, as set), to scale; in supercruise, the system round you on a log
+  // scale out to about 200 light-seconds: the star, the worlds, the station, the ships in supercruise
+  radarScope(ctx, o, c, tg, W0, t, rcx, rcy, rx, ry);
   // ── its speed, round the radar's right side: from about five o'clock up to one (the rover's over the ground) ──
   const rover = c.kind === 'rover', speed = c.mode === 'super' ? c.sc : rover ? Math.abs(c.speedRover || 0) : v3.len(c.v), arcRx = rx + 6, arcRy = ry + 8;
   // (gliding: the speed as a share of what it started at, falling as it comes down)
@@ -786,13 +835,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   // your hull, seen from behind and above, tipped the way it's turning (and level again as the turn ends); the shield
   // round it as it is, struck where it's struck
   const shield = c.off && c.off.shield ? 0 : clamp01(c.shield ?? 1), shielded = c.shield !== undefined; // (the rover has none)
-  if (o.holo && o.holo.polys) {
-    // (the hull a little smaller than its place, so the shield has room round it)
-    const tilt = ownTilt(c.rot, c.spec && c.spec.rates), iw = Math.round(hw * 0.62), ih = Math.round(hh * 0.62), ix = hx + Math.round((hw - iw) / 2), iy = hy + Math.round((hh - ih) / 2);
-    const cv = holoView(o.holo.id, o.holo.polys, tilt, OWN_VIEW, iw, ih, [120, 200, 255]);
-    ctx.drawImage(cv, ix, iy);
-    if (cv.holo && shielded) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
-  }
+  ownShipHolo(ctx, o, c, t, hx, hy, hw, hh);
   // the shield's strength: three rings round it, the outer fading first as it's depleted, filling back from the inner
   if (shielded) {
     shieldRings(shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, hx + hw / 2, hy + hh / 2, hw / 2 + 2 + k * 2.5, hh / 2 + 1 + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
@@ -830,31 +873,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     // the thing itself, as it is from here: a ship, a station, a settlement or a canister as a hologram turned as it
     // faces you; a world as its own lit, turning surface; a star in its own light
     pixelEllipseFill(ctx, [24, 10, 0], tx, tyc, ex, ey, 0.5);
-    if (V && V.holo && V.holo.polys) {
-      const tcv = holoView(V.holo.id, V.holo.polys, V.b, V.v, thw, thh, tg.hostile ? [255, 90, 70] : [255, 150, 60]);
-      ctx.drawImage(tcv, Math.round(tx - ex), Math.round(tyc - ey));
-      // a ship's shield, as yours is shown: where your shots strike it, ripples on its bubble; its strength in three rings
-      if (tg.shield !== undefined) {
-        if (tcv.holo) drawShield(ctx, Math.round(tx - ex), Math.round(tyc - ey), thw, thh, tcv.holo, shieldShell(V.holo.id, V.holo.polys), V.b, tg.shield, V.hits, t, V.v);
-        shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, ex + 1 + k * 2.5, ey + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
-      }
-    }
-    else if (V && V.ball) {
-      // a world (or a star) as a hologram, as a ship's is: the half of it facing you, north up, its own surface faint
-      // under its lines of latitude and longitude, its rim bright, and a faint ring round it
-      const r = Math.floor(V.ball.width / 2), hc = V.star ? [255, 200, 120] : [255, 150, 60];
-      ctx.drawImage(V.globe ? globeCanvas(V.ball, V.globe, V.ballKey || '', hc) : V.ball, Math.round(tx - r), Math.round(tyc - r));
-      pixelEllipse(ctx, hc, tx, tyc, r + 2, r + 2, 0.35);
-    }
-    else if (V && V.star) {
-      if (V.star.cls === 'BH') { ctx.fillStyle = '#000'; ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 6, 0, Math.PI * 2); ctx.fill(); ctx.strokeStyle = css([255, 210, 160], 0.9); ctx.beginPath(); ctx.arc(tx + 0.5, tyc + 0.5, 7, 0, Math.PI * 2); ctx.stroke(); }
-      else {
-        const g2 = ctx.createRadialGradient(tx, tyc, 0, tx, tyc, 12), c2 = V.star.c;
-        g2.addColorStop(0, 'rgba(255,255,255,1)'); g2.addColorStop(0.35, css(c2, 0.95)); g2.addColorStop(1, css(c2, 0));
-        ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(tx, tyc, 12, 0, Math.PI * 2); ctx.fill();
-        if (V.star.cls === 'N') for (const sg of [1, -1]) line(ctx, [170, 200, 255], tx, tyc, tx + sg * 9 * Math.cos(t * 2), tyc + sg * 9 * Math.sin(t * 2) * 0.5, 0.8);
-      }
-    } else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
+    targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col);
     const right = tx - ex - 1 - (tg.shield !== undefined ? 6 : 0), maxw = Math.max(20, right - 4);
     // its name, what it is (on two lines if it won't go on one), how far
     const d = v3.len(v3.sub(tg.p, W0)), kind = `${tg.kindLabel || ''}`.toUpperCase();
@@ -869,39 +888,10 @@ export function dashboard(ctx, o, c, tg, W0, t) {
 }
 
 /**
- * o: { scene, craft, cam, t, target ({ name, kind, p } | null), slot (world point of the slot, near the station),
- * pad (world point of the assigned pad), view, stick: [x, y], help (bool), ship (the ship, when flying something else), dock (a string: what docking would do) }
+ * The flag stack's lines, [text, color] each, in the order the classic HUD stacks them under the messages: what's going on (scooping, the air,
+ * the jump, the route, the fire group, the hardpoints...), each only while it's true. The other HUD styles show these same lines.
  */
-export function drawHud(ctx, o) {
-  const { scene, craft: c, cam, t } = o;
-  const W0 = o.craftWorld;
-  const dash = c.kind === 'ship' || c.kind === 'rover'; // a ship and the rover have the dashboard along the foot; the suit keeps the old layout
-  // where the nose aims, on screen: the middle from the helm, above the ship in the chase view. What reads off the nose
-  // (the pitch ladder, the supercruise ticks, the stick) is drawn round it, clear of the ship itself.
-  const aim0 = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null;
-  const aim = aim0 && aim0.x > 30 && aim0.x < W - 30 && aim0.y > 20 && aim0.y < H - 60 ? aim0 : { x: W / 2, y: H / 2 };
-  // the constellations' names, faint, under their figures on the sky (under everything else the HUD draws)
-  for (const fg of o.figures || []) {
-    const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
-    if (x > 2 && y > 22 && x + textWidth(l) < W - 2 && y < H - (dash ? 52 : 12)) text(ctx, l, x, y, [130, 160, 205], 0.38 * (fg.a ?? 1));
-  }
-  // ── top left: what the drive is doing, and where you are ──
-  const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
-  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'glide' ? 'GLIDE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
-  const head = c.kind === 'suit' ? 'ON FOOT' : c.kind === 'rover' ? 'ROVER' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
-  const lines = [head, String(where).toUpperCase().slice(0, 40)];
-  const w = Math.max(...lines.map(textWidth)) + 6;
-  box(ctx, 2, 2, w, 17);
-  const breaking = c.mode === 'glide' && o.glide && o.glide.breakIn != null; // (the glide's nose past its limit: the mode flashes)
-  text(ctx, lines[0], 5, 4, breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : c.mode === 'super' || c.mode === 'glide' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
-  text(ctx, lines[1], 5, 11, DIM);
-  // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
-  // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
-  const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
-  const msgLs = msg ? wrapLines(String(msg).toUpperCase(), Math.max(24, Math.floor(Math.min(W * 0.24, 108) / 4))).slice(0, 4) : [];
-  const msgH = msgLs.length ? msgLs.length * 7 + 4 : 0; // (drawn last, over the help)
-  // what's going on: the scooping, the air, the jump, the gear... (a ship's mass lock, gear and cargo scoop are its
-  // status lights, on the dashboard beside its hologram: dashRight, statusBlock)
+export function flagList(o, c, dash, t) {
   const flags = [];
   if (c.scoop > 0.02) flags.push([c.fuel >= 1 ? 'TANK FULL' : c.air && c.air.skim > 0 ? 'SKIMMING FUEL' : 'SCOOPING', c.fuel >= 1 ? GREEN : AMBER]);
   // in a giant's air: the pressure against what the hull's rated for, the wind
@@ -942,6 +932,43 @@ export function drawHud(ctx, o) {
   if (RJ && RJ.recall != null) flags.push([`SHIP INBOUND: ${RJ.recall} S`, GREEN]);
   if (o.roverLine) flags.push([o.roverLine, GREEN]);
   if (o.roverKitLine) flags.push([o.roverKitLine, /FULL/.test(o.roverKitLine) ? AMBER : GREEN]);
+  return flags;
+}
+/**
+ * o: { scene, craft, cam, t, target ({ name, kind, p } | null), slot (world point of the slot, near the station),
+ * pad (world point of the assigned pad), view, stick: [x, y], help (bool), ship (the ship, when flying something else), dock (a string: what docking would do) }
+ */
+export function drawHud(ctx, o) {
+  const { scene, craft: c, cam, t } = o;
+  const W0 = o.craftWorld;
+  const dash = c.kind === 'ship' || c.kind === 'rover'; // a ship and the rover have the dashboard along the foot; the suit keeps the old layout
+  // where the nose aims, on screen: the middle from the helm, above the ship in the chase view. What reads off the nose
+  // (the pitch ladder, the supercruise ticks, the stick) is drawn round it, clear of the ship itself.
+  const aim0 = o.boresight ? { x: o.boresight.x * UK, y: o.boresight.y * UK } : null;
+  const aim = aim0 && aim0.x > 30 && aim0.x < W - 30 && aim0.y > 20 && aim0.y < H - 60 ? aim0 : { x: W / 2, y: H / 2 };
+  // the constellations' names, faint, under their figures on the sky (under everything else the HUD draws)
+  for (const fg of o.figures || []) {
+    const l = fg.name.toUpperCase(), x = Math.round(fg.x * UK - textWidth(l) / 2), y = Math.round(fg.y * UK);
+    if (x > 2 && y > 22 && x + textWidth(l) < W - 2 && y < H - (dash ? 52 : 12)) text(ctx, l, x, y, [130, 160, 205], 0.38 * (fg.a ?? 1));
+  }
+  // ── top left: what the drive is doing, and where you are ──
+  const where = c.fr.kind === 'station' ? scene.station.name : c.fr.kind === 'spin' || c.fr.kind === 'body' ? `NEAR ${scene.byId[c.fr.id].name}` : scene.sys.name;
+  const modeLine = c.kind === 'rover' ? 'ROVER' : c.mode === 'hyper' ? `HYPERSPACE ${Math.max(0, HYPER_S - (c.hyperT || 0)).toFixed(0)}` : c.jcharge != null ? `JUMP CHARGE ${Math.max(0, JUMP_CHARGE_S - c.jcharge).toFixed(1)}` : c.mode === 'super' ? 'SUPERCRUISE' : c.mode === 'glide' ? 'GLIDE' : c.mode === 'charging' ? `FRAME SHIFT ${Math.max(0, CHARGE_S - c.charge).toFixed(1)}` : c.mode === 'docked' ? `DOCKED: PAD ${c.dock || ''}` : c.mode === 'landed' ? 'LANDED' : 'NORMAL SPACE';
+  const head = c.kind === 'suit' ? 'ON FOOT' : c.kind === 'rover' ? 'ROVER' : `${c.kind === 'ship' ? '' : c.kind.toUpperCase() + ' · '}${modeLine}`;
+  const lines = [head, String(where).toUpperCase().slice(0, 40)];
+  const w = Math.max(...lines.map(textWidth)) + 6;
+  box(ctx, 2, 2, w, 17);
+  const breaking = c.mode === 'glide' && o.glide && o.glide.breakIn != null; // (the glide's nose past its limit: the mode flashes)
+  text(ctx, lines[0], 5, 4, breaking ? (Math.sin(t * 10) > 0 ? RED : AMBER) : c.mode === 'super' || c.mode === 'glide' ? BLUE : c.mode === 'charging' ? AMBER : GREEN);
+  text(ctx, lines[1], 5, 11, DIM);
+  // what just happened (the ship's messages, the toasts): under where you are, clear of the middle (the modifiers'
+  // overlays, the target, the help); four lines at most, wrapped to under half the screen; the flags go below it
+  const msg = c.msgT > 0 && c.msg ? c.msg : o.toast;
+  const msgLs = msg ? wrapLines(String(msg).toUpperCase(), Math.max(24, Math.floor(Math.min(W * 0.24, 108) / 4))).slice(0, 4) : [];
+  const msgH = msgLs.length ? msgLs.length * 7 + 4 : 0; // (drawn last, over the help)
+  // what's going on: the scooping, the air, the jump, the gear... (a ship's mass lock, gear and cargo scoop are its
+  // status lights, on the dashboard beside its hologram: dashRight, statusBlock)
+  const flags = flagList(o, c, dash, t);
   flags.forEach(([s, col], i) => { box(ctx, 2, 21 + msgH + i * 9, textWidth(s) + 6, 9); text(ctx, s, 5, 23 + msgH + i * 9, col); });
   // fuel and hull
   let by0 = 22 + msgH + flags.length * 9;

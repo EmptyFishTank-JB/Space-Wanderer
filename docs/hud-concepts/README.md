@@ -1,7 +1,9 @@
 # HUD concepts
 
 Four layout philosophies for a new flight HUD, drawn over real flight frames, with an inventory of what the HUD shows today and a list of what it will need.
-Nothing here changes the game: the mockups are static drawings made by dev-only code (`dev/hud-concepts.html`, `dev/hud-concepts/*.js`, `tools/hud-concepts-shots.mjs`).
+The mockups are static drawings made by dev-only code (`dev/hud-concepts.html`, `dev/hud-concepts/*.js`, `tools/hud-concepts-shots.mjs`).
+
+**They are being built into the game, one style at a time, and are playable:** Options, Video, HUD STYLE (or `?hud=console` in the address, or `F8` in flight). Built so far: **CONSOLE**. Pictures of the real thing, from the game's own session, are in [`../hud-styles/`](../hud-styles/) (`node tools/hud-styles-shots.mjs`); the real HUD takes its numbers from the game (`src/flight/hudstate.js`), so the mockups' invented items (modules, mission, cargo) show only where the game has the data. The pictures below are the original mockups.
 
 ## How the pictures were made
 
