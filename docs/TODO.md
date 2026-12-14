@@ -615,6 +615,18 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       stars the budget draws and to the settled regions' places, the work and the risk), to be agreed before any work.
 
 ### Systems and exploration
+- [ ] Our own physically based system generator, in the spirit of the published ideas behind Elite's Stellar Forge
+      (Frontier's own engine, private and not licensable, so built from the science, not copied):
+      - the galaxy: star density, ages and metallicity from the Milky Way's structure (thin and thick disk, bulge,
+        arms; the world model in src/space has part of it);
+      - the stars: masses from the initial mass function, binary and multiple fractions by mass, ages, so red dwarfs
+        dominate and blue giants are rare;
+      - the planets: grown from each young star's disk (disk mass from the star and metallicity, the frost line,
+        accretion and migration), deciding gas giants, rocky and icy worlds, moons, belts and rings and their orbits;
+        then each world's air, water, climate and biomes from its star, orbit and makeup (ties in with the generated
+        rocky worlds: plates, mountain chains, climate);
+      - real stars near Sol from the catalogs (Hipparcos, Gaia), generated systems filling in between, all seeded so
+        every system is the same for every player.
 - [ ] **Water worlds** (a reminder to work on them). Now each is one ocean the whole way round with no ground to
       land on: no seas to fly low over as the earth-like worlds have, nothing to set down on, and little to see close
       in. To work out together: their seas and weather up close, islands or floating platforms to land on, what
