@@ -50,6 +50,26 @@ let fpsOn = false;
 try { fpsOn = globalThis.localStorage && globalThis.localStorage.getItem(FPS_KEY) === '1'; } catch { /* off */ }
 export const fpsShown = () => fpsOn;
 export function setFpsShown(v) { fpsOn = !!v; try { if (globalThis.localStorage) globalThis.localStorage.setItem(FPS_KEY, fpsOn ? '1' : '0'); } catch { /* fine */ } return fpsOn; }
+/**
+ * The flight HUD's style (the options' DISPLAY page): CLASSIC (the HUD as it was, the default), CONSOLE, VISOR, CLUSTER or HALO (src/flight/hudstyles/),
+ * kept in the browser. The address's ?hud=console|visor|cluster|halo|classic wins over it for that visit, to try one without changing the setting.
+ */
+export const HUD_STYLES = ['classic', 'console']; // (each style joins as it's built: visor, cluster, halo)
+export const HUD_STYLE_NAMES = { classic: 'CLASSIC', console: 'CONSOLE' };
+const HUD_KEY = 'space-wanderer.hudStyle';
+let hudSty = 'classic';
+try { const v = globalThis.localStorage && globalThis.localStorage.getItem(HUD_KEY); if (HUD_STYLES.includes(v)) hudSty = v; } catch { /* the default */ }
+try { const q = globalThis.location && new URLSearchParams(globalThis.location.search).get('hud'); if (q && HUD_STYLES.includes(q.toLowerCase())) hudSty = q.toLowerCase(); } catch { /* no address */ }
+export const hudStyle = () => hudSty;
+/** Set the HUD style (one of HUD_STYLES), and keep it. Returns it. */
+export function setHudStyle(v) {
+  if (!HUD_STYLES.includes(v)) return hudSty;
+  hudSty = v;
+  try { if (globalThis.localStorage) globalThis.localStorage.setItem(HUD_KEY, v); } catch { /* fine */ }
+  return hudSty;
+}
+/** The next style (or the one before: d = -1), set and kept. */
+export const stepHudStyle = (d = 1) => setHudStyle(HUD_STYLES[(HUD_STYLES.indexOf(hudSty) + d + HUD_STYLES.length) % HUD_STYLES.length]);
 /** Called whenever the fit changes (the app lays its canvas out again). */
 export const onScreenFit = (f) => fitListeners.push(f);
 /** Set the render scale (one of RENDER_SCALES), and keep it. */

@@ -127,11 +127,11 @@ test('the old general options\' rows: UI SIZE, SCREEN and FPS COUNTER went to VI
   for (const moved of ['uiSize', 'screen', 'fps']) { assert.ok(!game.includes(moved), `${moved} left GAME`); assert.equal(VIDEO_ROWS.filter((id) => id === moved).length, 1, `${moved} is on VIDEO`); }
   assert.deepEqual(game, ['buttons', 'invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'reticle', 'invertChaseX', 'invertChaseY', 'version', 'back']);
   // VIDEO: the graphics' own rows, the display's three before the renderer rows, the preset first and back last
-  assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 3);
+  assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 4); // (+4: the HUD STYLE row joined the display's rows)
   assert.equal(VIDEO_ROWS[0], 'preset'); assert.equal(VIDEO_ROWS[VIDEO_ROWS.length - 1], 'back');
   const i = VIDEO_ROWS.indexOf('uiSize');
-  assert.deepEqual(VIDEO_ROWS.slice(i, i + 4), ['uiSize', 'screen', 'fps', 'renderer']);
-  assert.deepEqual(VIDEO_ROWS.filter((id) => !['uiSize', 'screen', 'fps'].includes(id)), GRAPHICS_ROWS);
+  assert.deepEqual(VIDEO_ROWS.slice(i, i + 5), ['uiSize', 'screen', 'fps', 'hudStyle', 'renderer']); // (hudStyle: the HUD STYLE row, after the FPS counter)
+  assert.deepEqual(VIDEO_ROWS.filter((id) => !['uiSize', 'screen', 'fps', 'hudStyle'].includes(id)), GRAPHICS_ROWS); // (hudStyle is the display's too)
 });
 
 test('the screens draw on their own rows: GAME (default), AUDIO\'s sliders, VIDEO\'s list with its own title', () => {

@@ -45,7 +45,7 @@ import { flyTouch } from './flytouch.js';
 import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM } from '../flight/freecam.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown } from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { PAUSED_STATES, isSuspended, musicMood } from '../flight/suspend.js';
@@ -70,7 +70,8 @@ import { makeFighter, aiInput, shoot, recover, behind, sizeOf, damage, LASER } f
 import { SpaceRenderer } from '../flight/render.js';
 import { giantHeight, leadAfter } from '../flight/giantflow.js';
 import { drawRoverCab, roverStatus, ROVER_EYE, ROVER_REAR_LENS, ROVER_UTILITIES, roverUtility } from '../flight/rover-cab.js';
-import { drawHud, fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
+import { drawHudAny } from '../flight/hudstyles/index.js';
+import { fmtDist, RETICLES, reticle, setReticle, targetBig } from '../flight/hud.js';
 import { northUp } from '../flight/holo.js';
 import { MW1_SEED, worldStore, seedLine } from '../space/world.js';
 import { moveLegacyCareer, moveProfile, startPort, MOVED_NOTICE } from '../persist/legacy.js';
@@ -137,7 +138,7 @@ const CMDS = {
     ['ship.nav', 'nav'], ['ship.galaxy', 'galaxy'], ['ship.sysmap', 'sysmap'], ['ship.dock', 'dock'], ['ship.dockpc', 'dockpc'], ['ship.gear', 'gear'], ['ship.view', 'view'],
     ['ship.look', 'look'], ['ship.freecam', 'freecam'], ['ship.alt', 'alt'], ['ship.orbits', 'orbits'], ['ship.help', 'help'], ['ship.leave', 'leave'], ['ship.start', 'start'],
     ['ship.right', 'right'], ['ship.comms', 'comms'], ['ship.role', 'role'], ['ship.fa', 'fa'], ['ship.hatch', 'hatch'], ['ship.launch', 'launch'], ['ship.lights', 'lights'], ['ship.nv', 'nv'], ['ship.groupNext', 'groupNext'], ['ship.groupPrev', 'groupPrev'], ['ship.fss', 'fss'], ['ship.probe', 'probe'],
-    ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
+    ['ship.hudStyle', 'hudStyle'], ['ship.heatsink', 'heatsink'], ['ship.chaff', 'chaff'], ['ship.cell', 'cell'], ['ship.ecm', 'ecm'], ['ship.silent', 'silent'],
     ['ship.hardpoints', 'hardpoints'], ['ship.hostilePrev', 'hostilePrev'], ['ship.routeNext', 'routeNext'], ['ship.rotcorr', 'rotcorr'], ['ship.radarUp', 'radarUp'], ['ship.radarDown', 'radarDown'], ['ship.quickComms', 'comms'],
     // not in the game yet: each says so
     ...['subNext', 'subPrev', 'wing1', 'wing2', 'wing3', 'targetsTarget', 'wingNav', 'hudMode', 'codex', 'mic', 'hmd', 'orderDock', 'orderDefend', 'orderAttack', 'orderFocus', 'orderHoldFire', 'orderHold', 'orderFollow', 'orders', 'crewMode', 'crewFire', 'crewFire2'].map((n) => [`ship.${n}`, `todo:ship.${n}`])],
@@ -769,9 +770,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
       else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
+      else if (id === 'hudStyle') stepHudStyle(d);
       else if (id !== 'browser') stepGfx(id, d);
     }
   }
+  const HUD_STYLE_NOTES = { classic: 'THE HUD AS IT WAS: THE DASHBOARD ALONG THE FOOT. LEFT/RIGHT PICKS A STYLE', console: 'A COCKPIT CONSOLE ALONG THE FOOT, LAMPS ON ITS LIP, A RAIL ACROSS THE TOP', visor: 'A HELMET VISOR: ARCS ON ITS RIM, CARDS WHEN THERE IS NEWS, LOUDER WITH DANGER', cluster: 'TWO COLUMNS OF TITLED TILES: SHIP, ARMS, MODULES / TARGET, NAV, MISSION', halo: 'A RING ROUND THE NOSE; CONTACTS ON A BEARING RING; BUSIER WITH DANGER' };
   /** The GRAPHICS screen's rows by id: each its label, its value and its note (some saying what it comes to here, now). */
   function graphicsRows() {
     const rows = {}, rs = gfx('renderScale'), preset = presetOf(), hz = Math.round(gfxLive.hz), px = (s) => `${Math.round(FW * s)}X${Math.round(FH * s)}`; // (X: the pixel font has no ×)
@@ -789,6 +792,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     rows.uiSize = { label: 'UI SIZE', value: `${Math.round(uiSize() * 100)}%`, note: Math.abs(uiSizeShown() - uiSize()) > 0.02 ? `THIS SCREEN DRAWS IT AT ${Math.round(uiSizeShown() * 100)}% (WHOLE PIXELS)` : 'HOW BIG THE MENUS, THE HUD AND THE PANELS ARE' };
     rows.screen = { label: 'SCREEN', value: sf, note: sf === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : sf === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT' };
     rows.fps = { label: 'FPS COUNTER', value: fpsShown() ? 'ON' : 'OFF', note: 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' };
+    rows.hudStyle = { label: 'HUD STYLE', value: HUD_STYLE_NAMES[hudStyle()], note: HUD_STYLE_NOTES[hudStyle()] };
     rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
     rows.back = { label: 'BACK', value: null, note: null };
     return rows;
@@ -3872,6 +3876,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (c.kind === 'rover' && roverLift(c).canSwap) o.prompts.push(`${K('M', 'rover.utility')} SWAP ROOF KIT`);
       if (c.kind === 'skiff' && c.mode === 'landed' && !c.launch) o.prompts.push(`${K('SHIFT+L', 'ship.launch')} LIFT OFF`);
     }
+    if (hudStyle() !== 'classic' && c.kind === 'ship') {
+      // the new HUD styles' items, from what the game has: the mission list, the hold, the modules' health, the drive's cooldown (nothing else is made up)
+      const m0 = missionsHere().slice().sort((a, b) => a.deadline - b.deadline)[0];
+      if (m0) { const ns = nextStep(sc, m0, portPoint); o.mission = { title: String(m0.title || m0.kind).toUpperCase(), where: ns ? String(ns.name).toUpperCase() : '', left: m0.ready ? 'READY: HAND IT IN' : `${Math.max(0, Math.round((m0.deadline - sc.mt) / 60))} MIN LEFT`, col: m0.kind === 'cz' || m0.kind === 'bounty' ? [255, 110, 90] : m0.kind === 'survey' || m0.kind === 'sample' || m0.kind === 'airsample' ? [140, 190, 255] : [240, 200, 120] }; }
+      o.cargo = { used: (profile.cargo || []).length, cap: cargoMax() };
+      const SHORT = { plant: 'PLANT', thrusters: 'THRUST', fsd: 'FSD', shield: 'SHLD', sensors: 'SENS', life: 'LIFE' }, mods = shipModules(profile, c, shipType());
+      o.modules = ['plant', 'thrusters', 'fsd', 'shield', 'sensors', 'life'].map((id) => mods.find((x) => x.id === id)).filter(Boolean).map((x) => ({ n: SHORT[x.id], k: x.on ? x.health : 0 }));
+      if (c.fsdCool > sc.t) o.fsd = { cool: c.fsdCool - sc.t };
+    }
     if (toast && now() < toast.until) o.toast = toast.text;
     if (now() < helpUntil) o.help = helpFor(c.kind, pad.connected ? [] : ['P PAUSE']); // from the bindings as they are
     return o;
@@ -5447,10 +5460,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // holding A, B, X or Y: what each button does with it, round the D-pad (Elite's), in the upper half (the help gives way)
     const fc = session.fcam, wheel = !panel && !fc && comboHud(placeOf(c));
     if (fc) drawCamNote(ui, fc);
-    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud)) { const o = hudOpts(c, cam); if (wheel) o.help = null; drawHud(ui, o); }
+    let hudDrew = null; // (the style that drew the HUD: a new style draws the hold menu itself)
+    if ((!panel || ['nav', 'ship', 'comms', 'role'].includes(panel.kind)) && !(fc && !fc.hud)) { const o = hudOpts(c, cam); if (wheel) { o.help = null; o.holdWheel = wheel; } hudDrew = drawHudAny(ui, o); }
     // the docked menu, over the dashboard's middle: up by itself on a port's pad, fading as it comes and goes
     dock.boxes = c === session.ship && !panel && !fc && session.at && dock.a > 0.02 ? drawDockMenu(ui, { items: dockState(), sel: dock.sel, a: dock.a, header: dockHeader(), info: dock.note && now() < dock.noteUntil ? dock.note : null }, UI.UW, UI.UH) : [];
-    if (wheel) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
+    if (wheel && (hudDrew === null || hudDrew === 'classic')) drawComboHud(ui, wheel, Math.round(UI.UW / 2), wheelY(UI.UH));
     drawPanel(ui);
   };
   /** The helmet's visor: its rim dark round the edge, a glint, the suit's lamp. */
@@ -5777,6 +5791,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         if (next === 'free') return enterFreeCam();
         v[flying] = next; return say(`View: ${next}`, 1.2);
       }
+      case 'hudStyle': { const st = stepHudStyle(1); return say(`HUD style: ${HUD_STYLE_NAMES[st].toLowerCase()}`, 1.6); }
       case 'freecam': return session.fcam ? leaveFreeCam() : enterFreeCam();
       case 'help': helpUntil = now() < helpUntil ? 0 : now() + 12; return;
       case 'look': {

@@ -71,6 +71,7 @@ export const ACTIONS = [
   ['ship.groupNext', 'ship', 'Next fire group (A: lasers, B: mining laser)', k(B.X, B.RB)], ['ship.groupPrev', 'ship', 'Previous fire group', k(B.X, B.LB)],
   ['ship.fss', 'ship', 'The full-spectrum scanner (exploration)', k(B.Y, B.RB)], ['ship.probe', 'ship', 'Fire a surface mapping probe at the world targeted', k(B.LS, B.RIGHT)],
   ['ship.heatsink', 'ship', 'Heat sink', k(B.LS, B.A)], ['ship.chaff', 'ship', 'Chaff', k(B.LS, B.Y)], ['ship.cell', 'ship', 'Shield cell', k(B.LS, B.B)],
+  ['ship.hudStyle', 'ship', 'HUD style: next (classic, console...)', k(B.LS, B.LEFT)],
   ['ship.ecm', 'ship', 'Electronic countermeasure', k(B.LS, B.X)], ['ship.silent', 'ship', 'Silent running on, off', k(B.LS, B.UP)],
   // the rest of the player's Elite binds for the ship: where its button is free here, the binds' own (otherwise none,
   // to be set on the Controls screen). Those marked so aren't in the game yet: they say so when pressed. The fighter
@@ -183,7 +184,7 @@ export const KEY_DEFAULTS = {
   'rover.galaxy': ['3'], 'rover.right': ['4'], 'rover.comms': ['Enter'], 'rover.role': ['shift+c'], 'rover.pipSys': ['5'], 'rover.pipEng': ['6'], 'rover.pipWep': ['7'], 'rover.pipReset': ['8'],
   'rover.assist': ['z'], 'rover.thrust': ['r'], 'rover.groupNext': ['n'],
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
-  'ship.freecam': ['F9'], 'rover.freecam': ['F9'], 'suit.freecam': ['F9'],
+  'ship.hudStyle': ['F8'], 'ship.freecam': ['F9'], 'rover.freecam': ['F9'], 'suit.freecam': ['F9'],
   'cam.exit': ['Escape', 'Backspace'], 'cam.view': ['v'], 'cam.faster': ['=', '+'], 'cam.slower': ['-', '_'], 'cam.fast': ['Shift'], 'cam.hud': ['h'], 'cam.level': ['l'], 'cam.rollL': ['q'], 'cam.rollR': ['e'], 'cam.pause': ['p', 'Enter'],
   'suit.jump': [' '], 'suit.aboard': ['e', 'b'], 'suit.nav': ['1'], 'suit.sysmap': ['2'], 'suit.help': ['?', '/'], 'suit.leave': ['Escape', 'Backspace'], 'suit.nv': ['shift+i'],
 };
@@ -498,7 +499,7 @@ const SHORT_LABEL = {
   'ship.nav': 'EXTERNAL PANEL', 'ship.galaxy': 'GALAXY MAP', 'ship.sysmap': 'SYSTEM MAP', 'ship.dock': 'REQUEST DOCK', 'ship.dockpc': 'DOCK COMPUTER', 'ship.gear': 'LANDING GEAR',
   'ship.view': 'VIEW', 'ship.orbits': 'ORBIT LINES', 'ship.help': 'HELP', 'ship.right': 'INTERNAL PANEL', 'ship.comms': 'COMMS PANEL', 'ship.role': 'ROLE PANEL', 'ship.fa': 'FLIGHT ASSIST', 'ship.hatch': 'CARGO SCOOP', 'ship.launch': 'LAUNCH',
   'ship.lights': 'LIGHTS', 'ship.nv': 'NIGHT VISION', 'ship.groupNext': 'CYCLE NEXT FIRE GROUP', 'ship.groupPrev': 'CYCLE PREVIOUS FIRE GROUP', 'ship.fss': 'SCANNER (FSS)',
-  'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
+  'ship.hudStyle': 'HUD STYLE', 'ship.heatsink': 'HEAT SINK', 'ship.chaff': 'CHAFF', 'ship.cell': 'SHIELD CELL', 'ship.ecm': 'ECM', 'ship.silent': 'SILENT RUN', 'ship.stop': 'CUT THROTTLE',
   'rover.next': 'NEXT TARGET', 'rover.stow': 'STOW', 'rover.view': 'VIEW', 'rover.nav': 'NAVIGATION', 'rover.sysmap': 'SYSTEM MAP', 'rover.help': 'HELP', 'rover.lights': 'HEADLIGHTS', 'rover.utility': 'SWAP ROOF KIT', 'rover.nv': 'NIGHT VISION',
   'rover.galaxy': 'GALAXY MAP', 'rover.comms': 'COMMS PANEL', 'rover.role': 'ROLE PANEL', 'rover.right': 'ROVER PANEL', 'rover.assist': 'DRIVE ASSIST', 'rover.thrust': 'THRUSTERS',
   'rover.groupNext': 'NEXT FIRE GROUP', 'rover.groupPrev': 'PREV FIRE GROUP', 'rover.hudMode': 'HUD MODE',

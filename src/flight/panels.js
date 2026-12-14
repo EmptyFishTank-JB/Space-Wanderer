@@ -1429,10 +1429,10 @@ export function drawOptions(ctx, o) {
 export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'film', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
 /**
  * The VIDEO screen's rows (the graphics' above, with the display's: the UI's size, how the picture fills the screen,
- * the FPS counter, which came from the old general options), in order. Their ids besides graphics.js's are the
+ * the FPS counter, which came from the old general options, and the HUD's style), in order. Their ids besides graphics.js's are the
  * options' own (src/ui/pilot.js graphicsRows).
  */
-export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'uiSize', 'screen', 'fps', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'))];
+export const VIDEO_ROWS = [...GRAPHICS_ROWS.slice(0, GRAPHICS_ROWS.indexOf('renderer')), 'uiSize', 'screen', 'fps', 'hudStyle', ...GRAPHICS_ROWS.slice(GRAPHICS_ROWS.indexOf('renderer'))];
 
 /**
  * The graphics settings, at the left (no backdrop: the game is drawn on behind, so a change shows as it's made): each
