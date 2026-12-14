@@ -70,6 +70,21 @@ export function setHudStyle(v) {
 }
 /** The next style (or the one before: d = -1), set and kept. */
 export const stepHudStyle = (d = 1) => setHudStyle(HUD_STYLES[(HUD_STYLES.indexOf(hudSty) + d + HUD_STYLES.length) % HUD_STYLES.length]);
+/**
+ * The VISOR style's two own settings (the options' VIDEO page, shown there only while VISOR is the HUD style), kept in the browser as the style is:
+ * the target compass, OVAL (the whole visor oval is the compass sphere: the default), BALL (the small conventional ball) or BOTH; and the radar,
+ * SCOPE (the scope at the foot: the default), RIM (contacts as ticks on the oval's rim) or BOTH.
+ */
+export const VISOR_COMPASS = ['oval', 'ball', 'both'], VISOR_RADAR = ['scope', 'rim', 'both'];
+export const VISOR_OPTION_NAMES = { oval: 'OVAL', ball: 'BALL', both: 'BOTH', scope: 'SCOPE', rim: 'RIM' };
+const visorSetting = (key, list) => {
+  let v = list[0];
+  try { const s = globalThis.localStorage && globalThis.localStorage.getItem(key); if (list.includes(s)) v = s; } catch { /* the default */ }
+  return { get: () => v, set: (n) => { if (!list.includes(n)) return v; v = n; try { if (globalThis.localStorage) globalThis.localStorage.setItem(key, n); } catch { /* fine */ } return v; }, step: (d = 1) => { v = list[(list.indexOf(v) + d + list.length) % list.length]; try { if (globalThis.localStorage) globalThis.localStorage.setItem(key, v); } catch { /* fine */ } return v; } };
+};
+const vCompass = visorSetting('space-wanderer.visorCompass', VISOR_COMPASS), vRadar = visorSetting('space-wanderer.visorRadar', VISOR_RADAR);
+export const visorCompass = vCompass.get, setVisorCompass = vCompass.set, stepVisorCompass = vCompass.step;
+export const visorRadar = vRadar.get, setVisorRadar = vRadar.set, stepVisorRadar = vRadar.step;
 /** Called whenever the fit changes (the app lays its canvas out again). */
 export const onScreenFit = (f) => fitListeners.push(f);
 /** Set the render scale (one of RENDER_SCALES), and keep it. */

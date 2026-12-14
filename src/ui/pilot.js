@@ -45,7 +45,7 @@ import { flyTouch } from './flytouch.js';
 import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM } from '../flight/freecam.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
-import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES } from '../render/ui.js';
+import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
 import { concourseLayout } from '../walk/concourse.js';
 import { buildGameExport, readGameExport, applyGameExport } from '../flight/gameexport.js';
 import { PAUSED_STATES, isSuspended, musicMood } from '../flight/suspend.js';
@@ -108,7 +108,7 @@ import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, M
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
 import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
-import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
+import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
 import { hash, strHash, hex, rect, text, textWidth, clamp01, W as FW, H as FH } from '../render/gfx.js';
@@ -751,14 +751,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   let gfxSel = 0, gfxTop = 0, gfxBoxes = [];
   /** The GRAPHICS list moved d rows (the wheel, a click on its bar), the picked row kept in view. */
   function graphicsScroll(d) {
-    const N = VIDEO_ROWS.length, fit = gfxBoxes.fit || N;
+    const N = videoRows(hudStyle()).length, fit = gfxBoxes.fit || N;
     gfxTop = Math.max(0, Math.min(N - fit, gfxTop + d));
     gfxSel = Math.max(gfxTop, Math.min(gfxTop + fit - 1, gfxSel));
   }
   /** Whether a graphics row is a plain ON/OFF switch (A's: the D-pad's left and right do nothing there). */
   const isGfxSwitch = (id) => { const r = GFX.find((x) => x.id === id); return !!r && r.values.length === 2 && r.values[0] === false && r.values[1] === true; };
   function graphicsKey(k) {
-    const N = VIDEO_ROWS.length, id = VIDEO_ROWS[gfxSel];
+    const N = videoRows(hudStyle()).length, id = videoRows(hudStyle())[Math.min(gfxSel, N - 1)];
     if (k === 'ArrowUp') gfxSel = (gfxSel + N - 1) % N;
     else if (k === 'ArrowDown') gfxSel = (gfxSel + 1) % N;
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') flying = backTo();
@@ -770,7 +770,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       else if (id === 'uiSize') setUiSize(uiSize() + d * UI_STEP);
       else if (id === 'screen') setScreenFit(SCREEN_FITS[(SCREEN_FITS.indexOf(screenFit()) + d + SCREEN_FITS.length) % SCREEN_FITS.length]);
       else if (id === 'fps') setFpsShown(!fpsShown());
-      else if (id === 'hudStyle') stepHudStyle(d);
+      else if (id === 'hudStyle') { stepHudStyle(d); gfxSel = Math.min(gfxSel, videoRows(hudStyle()).length - 1); }
+      else if (id === 'visorCompass') stepVisorCompass(d);
+      else if (id === 'visorRadar') stepVisorRadar(d);
       else if (id !== 'browser') stepGfx(id, d);
     }
   }
@@ -793,6 +795,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     rows.screen = { label: 'SCREEN', value: sf, note: sf === 'FILL SCREEN' ? 'THE WHOLE SCREEN, THE PICTURE STRETCHED TO IT' : sf === 'PIXEL PERFECT' ? 'EVERY PIXEL THE SAME SIZE, BLACK BARS ROUND IT' : 'AS BIG AS FITS, ITS SHAPE KEPT' };
     rows.fps = { label: 'FPS COUNTER', value: fpsShown() ? 'ON' : 'OFF', note: 'FRAMES A SECOND, AT THE TOP OF THE SCREEN' };
     rows.hudStyle = { label: 'HUD STYLE', value: HUD_STYLE_NAMES[hudStyle()], note: HUD_STYLE_NOTES[hudStyle()] };
+    rows.visorCompass = { label: 'VISOR COMPASS', value: VISOR_OPTION_NAMES[visorCompass()], note: { oval: 'THE VISOR OVAL IS THE COMPASS: MIDDLE AHEAD, THE RIM 90 DEGREES OFF', ball: 'A SMALL COMPASS BALL BESIDE THE TARGET\'S HOLOGRAM', both: 'THE OVAL COMPASS AND THE SMALL BALL TOGETHER' }[visorCompass()] };
+    rows.visorRadar = { label: 'VISOR RADAR', value: VISOR_OPTION_NAMES[visorRadar()], note: { scope: 'THE RADAR SCOPE AT THE FOOT', rim: 'CONTACTS AS TICKS ON THE RIM. THE SCOPE STAYS IN SUPERCRUISE', both: 'THE SCOPE AND THE TICKS ON THE RIM' }[visorRadar()] };
     rows.browser = { label: 'NOT IN A BROWSER', value: null, note: NOT_HERE };
     rows.back = { label: 'BACK', value: null, note: null };
     return rows;
@@ -3749,7 +3753,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         const G = groupNow(), on = (t) => [...(G.guns === t ? guns : []), ...(G.mining === t && hasMiningLaser() ? mining : []), ...['heatsink', 'chaff', 'cells', 'ecm'].filter((k) => G[k] === t && K[k]).map(kitBar)];
         o.hpGroups = [on('P'), on('S')];
       }
-      o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = c.mode !== 'normal' ? null : session.hardpoints ? (session.hpK >= 1 ? 'DEPLOYED' : 'DEPLOYING') : session.hpK > 0 ? 'RETRACTING' : null;
+      o.sink = c.sinkUntil > session.t; o.silent = !!c.silent; o.chaff = c.chaffUntil > session.t; o.cell = c.cellUntil > session.t; o.hardpoints = c.mode !== 'normal' ? null : session.hardpoints ? (session.hpK >= 1 ? 'DEPLOYED' : 'DEPLOYING') : session.hpK > 0 ? 'RETRACTING' : null;
     }
     if (profile.plan) { const st = planState(profile, planClock()); if (st.state === 'overdue') { o.debt = 'PLAN OVERDUE: RECOVERY AGENTS'; o.debtLate = true; } else if (st.left < 3 * PLAN_DAY) o.debt = `PLAN DUE IN ${Math.ceil(st.left / PLAN_DAY)}D: ${st.owed.toLocaleString('en-US')} CR`; }
     o.mapping = session.mapping && c.kind === 'ship' ? `MAPPING ${session.mapping.name.toUpperCase()} ${Math.round((session.mapping.t / 9) * 100)}%` : null;
@@ -5407,7 +5411,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (flying === 'menu') { drawMainMenu(ctx); return; }
       if (flying === 'controls') { onPanel(ui, () => drawControls(ui, ctlUi, now()), 0); return; }
       if (flying === 'options') { optionBoxes = onPanel(ui, () => drawOptions(ui, { title: 'GAME', sel: optSel, values: optionValues(), versionNote: commitInfo.note, buttonSample: buttonSample() }), 0); return; }
-      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ids: VIDEO_ROWS, title: 'VIDEO', ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
+      if (flying === 'graphics') { gfxBoxes = onPanel(ui, () => drawGraphics(ui, { sel: gfxSel, top: gfxTop, rows: graphicsRows(), ids: videoRows(hudStyle()), title: 'VIDEO', ms: gfxLive.ms }), 0); gfxTop = gfxBoxes.top; return; }
       if (flying === 'audio') { audioBoxes = onPanel(ui, () => drawOptions(ui, { title: 'AUDIO', rows: AUDIO_ROWS, sel: audSel, values: audioValues(), notes: { [AUDIO_ROWS[audSel].id]: audioNote(AUDIO_ROWS[audSel].id, !!(audio && audio.muted)) } }), 0); return; }
       if (flying === 'optmenu') {
         const fsOn = platform.isFullscreen(), note = om.note && now() < (om.noteUntil || 0) ? om.note : pauseNote;

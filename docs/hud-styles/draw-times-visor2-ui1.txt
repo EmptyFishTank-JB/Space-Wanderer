@@ -1,0 +1,6 @@
+VISOR draw time, ms a frame (mean of 300), UI layer 320x180, the combat frame
+oval+scope   2.087
+both+both    2.175
+oval+rim     2.079
+(the previous VISOR, measured in the same session on the same frame: 2.0 ms; the run before it recorded 1.924 ms in draw-times-ui1.txt. The new one adds both holograms, the
+status pips and the readouts, and takes the rim's dim tracks from a cached image; the own-ship hologram's hit ripples are left out, as they cost about 3 ms while a hit is fresh.)
