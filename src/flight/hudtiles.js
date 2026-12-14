@@ -81,6 +81,81 @@ export function pipCol(ctx, x, y, w, pips, col, h = 3, gap = 1) {
     if (n >= 2) rect(ctx, col, x, yy, w, h, 0.95); else if (n === 1) rect(ctx, col, x, yy + Math.floor(h / 2), w, Math.ceil(h / 2), 0.95);
   }
 }
+
+// ───────── the power distributor, as the D-pad feeds it: systems left, engines up (the middle), weapons right, down balances ─────────
+/**
+ * The three power sets in the order the D-pad lays them out: left feeds SYS, up ENG, right WEP (the controller's binds:
+ * ship.pipSys, ship.pipEng, ship.pipWep; down is ship.pipReset, the power balanced). Every HUD style draws them left,
+ * middle, right in this order, so a column's place on the screen is its D-pad direction. full / short / one: its
+ * label at three widths.
+ */
+export const PIP_SETS = [
+  { id: 'sys', cmd: 'pipSys', dir: 'left', col: C.blue, full: 'SYS', short: 'SY', one: 'S' },
+  { id: 'eng', cmd: 'pipEng', dir: 'up', col: C.amber, full: 'ENG', short: 'EN', one: 'E' },
+  { id: 'wep', cmd: 'pipWep', dir: 'right', col: C.red, full: 'WEP', short: 'WP', one: 'W' },
+];
+/** The balance (down on the D-pad). */
+export const PIP_RESET = { cmd: 'pipReset', dir: 'down' };
+/** Whether the power is off balance (the reset has something to do). */
+export const pipsUneven = (pips) => !!pips && pips.some((p) => p !== 4);
+/**
+ * Where the power distributor's parts lie, from the block's top left (pure: numbers only, so the layout can be tested).
+ * Three columns side by side (SYS, ENG, WEP), each `rows` cells of w x h (a pip: the lit lower part is a half pip)
+ * growing upward, its label under it; a D-pad glyph over the middle one (pad: 'top'), or at the left or right of the
+ * block, or none. A column can be lifted (lift: pixels each, the base following a curve) and its cells lean toward the
+ * middle (lean: pixels a cell, outer columns only). label: 'full' | 'short' | 'one'.
+ * Returns { w, h, cw, ch, cols: [{ x, y, w, h, cells: [{ x, y }], label: { text, x, y, w, h } }], pad: { x, y, w, h } | null }.
+ */
+export function pipGeom(o = {}) {
+  const { w = 7, h = 3, gap = 1, cg = 1, label = 'short', pad = 'top', rows = 4, lift = [0, 0, 0], lean = 0 } = o;
+  const lw = Math.max(...PIP_SETS.map((s) => tw(s[label]))), slot = Math.max(w, lw), pitch = slot + cg, colH = rows * h + (rows - 1) * gap, up = Math.max(...lift);
+  const padW = 7, top = pad === 'top' ? padW + 1 : 0, sideX = pad === 'left' ? padW + 3 : 0, cols = [];
+  PIP_SETS.forEach((s, i) => {
+    const x = sideX + i * pitch, y = top + up - lift[i], dir = i === 0 ? 1 : i === 2 ? -1 : 0, cells = [];
+    for (let j = 0; j < rows; j++) cells.push({ x: x + Math.floor((slot - w) / 2) + dir * Math.floor(j * lean), y: y + (rows - 1 - j) * (h + gap) });
+    const text = s[label], tx = x + Math.floor((slot - tw(text)) / 2);
+    cols.push({ x, y, w: slot, h: colH, cells, label: { text, x: tx, y: y + colH + 2, w: tw(text), h: 5 } });
+  });
+  const width = sideX + 3 * slot + 2 * cg + (pad === 'right' ? padW + 3 : 0), height = top + up + colH + 2 + 5;
+  let g = null;
+  if (pad === 'top') g = { x: sideX + pitch + Math.floor((slot - padW) / 2), y: 0, w: padW, h: padW };
+  else if (pad === 'left') g = { x: 0, y: top + Math.floor((colH - padW) / 2), w: padW, h: padW };
+  else if (pad === 'right') g = { x: sideX + 3 * slot + 2 * cg + 3, y: top + Math.floor((colH - padW) / 2), w: padW, h: padW };
+  return { w: width, h: height, cw: w, ch: h, cols, pad: g };
+}
+/** A 3 x 3 wedge pointing 'left' | 'up' | 'right' | 'down' (the D-pad's arrows), its top left at x, y. */
+export function wedge(ctx, x, y, dir, col, al = 1) {
+  const cells = { up: [[1, 0], [0, 1], [1, 1], [2, 1]], down: [[0, 0], [1, 0], [2, 0], [1, 1]], left: [[0, 1], [1, 0], [1, 1], [1, 2]], right: [[1, 1], [0, 0], [0, 1], [0, 2]] }[dir];
+  for (const [dx, dy] of cells) rect(ctx, col, x + dx, y + dy, 1, 1, al);
+}
+/**
+ * The D-pad as a 7 x 7 glyph, its arms the colors of what they feed: left systems, up engines, right weapons; down (the
+ * balance) lit green when the power is off balance and there is something to reset, dim when it is already.
+ */
+export function dpadGlyph(ctx, x, y, uneven, al = 1, cols = PIP_SETS.map((s) => s.col)) {
+  const ARMS = { up: [[3, 0], [2, 1], [3, 1], [4, 1]], down: [[2, 5], [3, 5], [4, 5], [3, 6]], left: [[0, 3], [1, 2], [1, 3], [1, 4]], right: [[6, 3], [5, 2], [5, 3], [5, 4]] };
+  const arm = (dir, col, a) => { for (const [qx, qy] of ARMS[dir]) rect(ctx, col, x + qx, y + qy, 1, 1, a * al); };
+  arm('left', cols[0], 0.95); arm('up', cols[1], 0.95); arm('right', cols[2], 0.95);
+  arm('down', uneven ? C.green : C.dim, uneven ? 0.95 : 0.4);
+  rect(ctx, C.dim, x + 3, y + 3, 1, 1, 0.35 * al);
+}
+/**
+ * Draw the power distributor from pipGeom's geometry g at x, y: the pips (half pips as the lit lower part of a cell), the
+ * labels, the D-pad glyph. o: { al (everything's alpha), cols (the three colors), dim (unlit cells' alpha) }.
+ */
+export function pipBlock(ctx, x, y, pips, g, o = {}) {
+  const al = o.al ?? 1, cols = o.cols || PIP_SETS.map((s) => s.col);
+  g.cols.forEach((c, i) => {
+    const p = pips[i];
+    c.cells.forEach((cell, j) => {
+      const n = p - j * 2, cx = x + cell.x, cy = y + cell.y;
+      rect(ctx, cols[i], cx, cy, g.cw, g.ch, (o.dim ?? 0.14) * al);
+      if (n >= 2) rect(ctx, cols[i], cx, cy, g.cw, g.ch, 0.95 * al); else if (n === 1) rect(ctx, cols[i], cx, cy + Math.floor(g.ch / 2), g.cw, Math.ceil(g.ch / 2), 0.95 * al);
+    });
+    text(ctx, c.label.text, x + c.label.x, y + c.label.y, cols[i], 0.85 * al);
+  });
+  if (g.pad) dpadGlyph(ctx, x + g.pad.x, y + g.pad.y, pipsUneven(pips), al, cols);
+}
 /** A chevron pointing along screen angle a. */
 export function chevron(ctx, x, y, a, s, c, al = 1) { const t = [x + Math.cos(a) * s, y + Math.sin(a) * s]; line(ctx, c, x + Math.cos(a + 2.5) * s, y + Math.sin(a + 2.5) * s, t[0], t[1], al); line(ctx, c, x + Math.cos(a - 2.5) * s, y + Math.sin(a - 2.5) * s, t[0], t[1], al); }
 /** The threat wedge: pulsing chevrons on an ellipse (rx, ry) about the middle, toward a screen angle. */

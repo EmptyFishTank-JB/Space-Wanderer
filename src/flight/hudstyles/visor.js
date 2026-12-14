@@ -10,7 +10,7 @@
 //  - the RIM RADAR: contacts as ticks just outside the oval at their bearing (ahead at the top, as the scope has it), a T above you, an upside-down T below,
 //    red when hostile, the nearest brightest. (VISOR RADAR: SCOPE / RIM / BOTH; the scope stays in supercruise and over a pad.)
 //  - the holograms at the foot's two corners (your ship with its shield rings and hull; the target's, only with a target), the power distributor as three
-//    short arcs over the radar, the status pips in one row along the foot (lit only when on), the altitude readout and its curved scale on the right rim,
+//    short columns over the radar (SYS left, ENG middle, WEP right), the status pips in one row along the foot (lit only when on), the altitude readout and its curved scale on the right rim,
 //    and the supercruise approach card: the distance on a curved scale with the safe-drop window, the speed, the ETA and the throttle's advice.
 import { UW as W, UH as H, visorCompass, visorRadar } from '../../render/ui.js';
 import { sep } from '../../render/gfx.js';
@@ -40,13 +40,18 @@ function prep(S) {
   S.v = { alert: V.alert, hold, cf: V.cf, card: !!S.target && (t - V.tgtSince < 8 || S.target.hostile || hold || V.alert > 0.5), mission: !!S.mission && (t - V.missSince < 10 || hold), dmg: t < V.hitUntil || (V.alert > 0.7 && S.modules && S.modules.some((m) => m.k < 0.8)) };
   return S.v;
 }
+/**
+ * The power distributor's columns along the foot of the oval: SYS left, ENG middle, WEP right as the D-pad has them, each four pips growing up, its
+ * letter under it, the outer two raised a little and leaning in, as the rim curves; the D-pad's glyph at the block's right (pipGeom's, 10 px of it past the columns).
+ */
+export const pipLook = (big) => K.pipGeom({ w: big ? 8 : 7, h: big ? 3 : 2, gap: 1, cg: big ? 4 : 3, label: 'one', pad: 'right', lift: big ? [2, 0, 2] : [1, 0, 1], lean: 0.5 });
 /** The geometry of the visor for a layer W x H. */
 export function geometry(W0 = W, H0 = H) {
   const big = H0 >= 240, cm = Math.round(W0 / 2), cy = Math.round(H0 / 2), rx = W0 / 2 - (big ? 18 : 14), ry = H0 / 2 - (big ? 14 : 10), rr = big ? [34, 11] : [26, 9], rcy = H0 - (big ? 22 : 15);
   const hol = big ? { w: 64, h: 44 } : { w: 44, h: 31 }, pad = 3, hbw = Math.round(hol.w * 0.68), hbh = Math.round(hbw * 0.6);
-  // the power distributor's three rows (a half pip a segment), over the radar; the rows' top is where the stacks over the radar must stay above
-  const seg = big ? [6, 4, 7, 6] : [5, 3, 6, 5], pipsTop = rcy - rr[1] - 2 - (seg[3] * 2 + seg[1]) - 1;
-  return { big, cm, cy, rx, ry, rr, rcy, ink: 42, hol, pad, hbw, hbh, seg, pipsTop, stripY: rcy + rr[1] + 1, hy: H0 - pad - hol.h, crx: rx - 9, cry: ((rx - 9) * ry) / rx };
+  // the power distributor's three columns over the radar (pipLook); their top is where the stacks over the radar must stay above
+  const pg = pipLook(big), pipsTop = rcy - rr[1] - 2 - pg.h - 1;
+  return { big, cm, cy, rx, ry, rr, rcy, ink: 42, hol, pad, hbw, hbh, pg, pipsTop, stripY: rcy + rr[1] + 1, hy: H0 - pad - hol.h, crx: rx - 9, cry: ((rx - 9) * ry) / rx };
 }
 const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'super' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
 
@@ -173,7 +178,7 @@ function paintGuide(g) {
 
 /** The tiles for this state. */
 export function tiles(S) {
-  const { o, c, t } = S, g = geometry(), { cm, cy, rx, ry, rr, rcy, big, hol, pad, hbw, hbh, seg } = g, v = S.v || prep(S), T = S.target, hold = v.hold, list = [];
+  const { o, c, t } = S, g = geometry(), { cm, cy, rx, ry, rr, rcy, big, hol, pad, hbw, hbh, pg } = g, v = S.v || prep(S), T = S.target, hold = v.hold, list = [];
   const radarMode = visorRadar(), compassMode = visorCompass();
   const e = (ang, dr = 0) => [cm + Math.cos(ang * D2R) * (rx + dr), cy + Math.sin(ang * D2R) * (ry + (dr * ry) / rx)];
   const lbl = (id, ang, dr, s, col, dx, dy, al = 0.9) => { const p = e(ang, dr), w = tw(s); list.push({ id, anchor: 'at', at: () => [Math.round(p[0] + dx - (dx < 0 ? w : 0)), Math.round(p[1] + dy)], w, h: 5, draw: (ctx, r) => text(ctx, s, r.x, r.y, col, al) }); };
@@ -229,13 +234,9 @@ export function tiles(S) {
   // the radar at the foot (SCOPE, BOTH; always in supercruise, and over a pad: it is the pad's scope too), and the power distributor over it
   const padOn = !!o.padView && (o.padMorph ?? 1) > 0;
   if (radarMode !== 'rim' || S.super || padOn) list.push({ id: 'radar', anchor: 'at', at: () => [cm - rr[0] - 1, rcy - rr[1] - 1], w: rr[0] * 2 + 3, h: rr[1] * 2 + 2, draw: (ctx) => { ctx.save(); ctx.globalAlpha = (hold ? 0.35 : 1) * (0.55 + 0.45 * v.alert); radarScope(ctx, o, c, T, S.W0, t, cm, rcy, rr[0], rr[1], { ring: INK, back: [6, 16, 24], ba: 0.3, rings: false }); ctx.restore(); } });
-  if (S.pips) { const pw = 8 * seg[2] + 8, rowH = seg[3]; list.push({ id: 'pips', anchor: 'at', at: () => [cm - Math.round(pw / 2) - 2, g.pipsTop], w: pw + 4, h: rowH * 2 + seg[1] + 1, draw: (ctx, r) => {
+  if (S.pips) { const bw = pg.w - 10; list.push({ id: 'pips', anchor: 'at', at: () => [cm - Math.round(bw / 2), g.pipsTop], w: pg.w, h: pg.h, draw: (ctx, r) => {
     ctx.save(); ctx.globalAlpha = (hold ? 0.35 : 1) * (0.3 + 0.7 * v.alert);
-    S.pips.forEach((p, i) => {
-      const col = [C.blue, INK, [215, 200, 255]][i], top = r.y + i * rowH, ry2 = top + seg[1] - cy, rx2 = (ry2 * rx) / ry;
-      text(ctx, ['S', 'E', 'W'][i], r.x, top - 1, col, 0.85);
-      for (let k = 0; k < 8; k++) { const dx = (k - 3.5) * seg[2], yy = Math.round(cy + ry2 * Math.sqrt(Math.max(0, 1 - (dx / rx2) ** 2)) - seg[1]), xx = Math.round(cm + dx - seg[0] / 2); rect(ctx, col, xx, yy, seg[0], seg[1], k < p ? 0.95 : 0.16); }
-    });
+    K.pipBlock(ctx, r.x, r.y, S.pips, pg, { cols: [C.blue, INK, [215, 200, 255]] });
     ctx.restore();
   } }); }
   // the right: the supercruise approach, the altitude readout, the target's card

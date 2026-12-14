@@ -24,6 +24,30 @@ function prep(S) {
 export function geometry(W0 = W, H0 = H) { const big = H0 >= 240; return { big, cm: Math.round(W0 / 2), cy: Math.round(H0 / 2) - (big ? 8 : 4), R: big ? 58 : 42, rr: big ? [30, 10] : [24, 8] }; }
 const modeCol = (S) => (S.modeBreaking ? (Math.sin(S.t * 10) > 0 ? C.red : C.amber) : S.modeCls === 'super' ? C.blue : S.modeCls === 'warn' ? C.amber : INK);
 
+/**
+ * The power distributor in the ring's foot, SYS, ENG, WEP at the left, middle and right of it (the D-pad's order: left, up, right): three short radial
+ * columns standing on the ring's inner edge at 90 + A, 90 and 90 - A degrees (screen angles: 90 is straight down), each four pips growing in toward the
+ * middle (up, as the foot reads), each pip a short arc, a half pip the lit outer half of its band. The labels (a wedge for the D-pad's direction and the
+ * letter) sit in from each column's top. Returns { cols: [{ a (deg), cells: [{ r (inner radius), h, half (angle, rad) }], label: { x, y } }], x, y, w, h (the bounding box) }.
+ */
+export function pipsGeom(g = geometry()) {
+  const { cm, cy, R, big } = g, A = big ? 22 : 26, h = big ? 3 : 2, gap = 1, len = big ? 9 : 7, r0 = R - 6, cols = [];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const grow = (x, y) => { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x); y1 = Math.max(y1, y); };
+  for (let i = 0; i < 3; i++) {
+    const a = 90 + (1 - i) * A, cells = [];
+    for (let k = 0; k < 4; k++) {
+      const r = r0 - k * (h + gap) - h, half = len / 2 / (r + h / 2);
+      cells.push({ r, h, half });
+      for (const sgn of [-1, 1]) for (const rr of [r, r + h]) grow(cm + Math.cos(a * D2R + sgn * half) * rr, cy + Math.sin(a * D2R + sgn * half) * rr);
+    }
+    const rl = r0 - 4 * (h + gap) - 4, lx = Math.round(cm + Math.cos(a * D2R) * rl) - 3, ly = Math.round(cy + Math.sin(a * D2R) * rl) - 2;
+    cols.push({ a, cells, label: { x: lx, y: ly } });
+    grow(lx, ly); grow(lx + 7, ly + 5);
+  }
+  const x = Math.floor(x0), y = Math.floor(y0);
+  return { cols, x, y, w: Math.ceil(x1) - x + 1, h: Math.ceil(y1) - y + 1 };
+}
 /** The off-screen contacts on the bearing ring: [{ a (screen angle), hostile, kind }]. Real contacts: the radar's ships and objects. */
 export function bearings(S) {
   const o = S.o, A = o.nose && o.nose.f ? o.nose : o.craft, out = [];
@@ -70,6 +94,8 @@ export function tiles(S) {
   const msgLs = S.toast ? K.wrap(String(S.toast).toUpperCase(), Math.max(20, Math.floor((maxL * 0.9) / 4))).slice(0, 2) : [];
   // the foot: the radar; the target card bottom right with the prompts over it; the comms bottom left
   list.push({ id: 'radar', anchor: 'at', at: () => [cm - rr[0] - 1, H - rr[1] * 2 - 7], w: rr[0] * 2 + 3, h: rr[1] * 2 + 3, draw: (ctx) => { ctx.save(); ctx.globalAlpha = (hold ? 0.3 : 1) * (0.4 + 0.6 * al); radarScope(ctx, o, c, T, S.W0, t, cm, H - rr[1] - 6, rr[0], rr[1], { ring: INK, back: [6, 22, 20], ba: 0.35, rings: false }); ctx.restore(); } });
+  // the power distributor in the ring's foot (a tile, so nothing is put on it)
+  if (S.pips) { const PG = pipsGeom(g); list.push({ id: 'pips', anchor: 'at', at: () => [PG.x, PG.y], w: PG.w, h: PG.h, draw: (ctx) => drawPips(ctx, S, PG, al > 0.5) }); }
   const cw = 102, cardW = Math.min(cw, W - cm - rr[0] - 8);
   if (T) list.push({ id: 'target', anchor: 'br', w: cardW, h: 36, draw: (ctx, r) => {
     const tc = T.hostile ? C.red : INK;
@@ -107,8 +133,6 @@ export function draw(ctx, o, S) {
   arc(128, 52, S.heat, S.heat > 0.75 ? C.red : S.heat > 0.5 ? C.amber : INK, R, 1);
   if (S.hardpoints) arc(232, 308, S.cap, C.amber, R, 1);
   K.arcGauge(ctx, cm, cy, R + 7, R + 7, 52 * D2R, 36 * D2R, S.fuel, S.fuel < 0.2 ? C.red : INK, 1, 0.2, INK);
-  if (S.pips) S.pips.forEach((p, i) => { const r = R - 9 - i * 4, col = [C.blue, C.amber, C.red][i]; for (let k = 0; k < 8; k++) { const a0 = (62 + k * 7.2) * D2R, a1 = a0 + 5.4 * D2R; K.arc(ctx, cm, cy, r, r, a0, a1, col, k < p ? 0.95 : 0.15, 2); } });
-  if (al > 0.5 && S.pips) { const p = e(124, R - 8); text(ctx, 'S', Math.round(p[0] - 5), Math.round(p[1] - 5), C.blue, 0.8); text(ctx, 'E', Math.round(p[0] - 3), Math.round(p[1]), C.amber, 0.8); text(ctx, 'W', Math.round(p[0] - 1), Math.round(p[1] + 5), C.red, 0.8); }
   for (const a of [145, 215, 35, -35, 128, 52, 232, 308]) { const p0 = e(a, R - 3), p1 = e(a, R + 3); K.line(ctx, INK, p0[0], p0[1], p1[0], p1[1], 0.4); }
   // ── the bearing ring: contacts that are not in front of you, at the direction they lie ──
   const BR = R + 11;
@@ -128,6 +152,19 @@ export function draw(ctx, o, S) {
   if (o.hit) for (let i = 0; i < 4; i++) rect(ctx, C.red, i * 2, cy - 30 + i * 2, 2, 60 - i * 4, 0.1 * (1 - i / 4));
   if (hold) wheel(ctx, o.holdWheel, cm, cy, R);
   return placed;
+}
+/** Draw the power distributor (pipsGeom's): the pips, then, in busy moments, the wedges and letters. */
+function drawPips(ctx, S, PG, labels) {
+  const { cm, cy } = geometry(), cols = [C.blue, C.amber, C.red];
+  PG.cols.forEach((c, i) => {
+    c.cells.forEach((cell, k) => {
+      const n = S.pips[i] - k * 2, a0 = c.a * D2R - cell.half, a1 = c.a * D2R + cell.half;
+      K.arc(ctx, cm, cy, cell.r, cell.r, a0, a1, cols[i], 0.14, cell.h);
+      if (n >= 2) K.arc(ctx, cm, cy, cell.r, cell.r, a0, a1, cols[i], 0.95, cell.h);
+      else if (n === 1) K.arc(ctx, cm, cy, cell.r + Math.floor(cell.h / 2), cell.r + Math.floor(cell.h / 2), a0, a1, cols[i], 0.95, Math.ceil(cell.h / 2));
+    });
+    if (labels) { K.wedge(ctx, c.label.x, c.label.y + 1, ['left', 'up', 'right'][i], cols[i], 0.8); text(ctx, ['S', 'E', 'W'][i], c.label.x + 4, c.label.y, cols[i], 0.85); }
+  });
 }
 /** The hold menu: the D-pad in the ring's middle, the words outside it on their sides, the bumpers at the ring's shoulders; the ring's arcs go on reading. */
 function wheel(ctx, w, cm, cy, R) {

@@ -2186,8 +2186,8 @@ fills with the speed you're making, a white marker is where the throttle's
 set, and a blue band outside it is the safe range (in supercruise with a
 target, the speeds that reach it in twelve to six seconds, sliding down the
 arc as you close on it). Round its left side, mirrored up to eleven, is the
-heat, its percent at the top. Beyond the speed are the power distributor's
-three columns, then your ship as a hologram, seen from behind and above,
+heat, its percent at the top. Beyond the speed is the power distributor, laid
+out as the D-pad feeds it (see the power distributor below), then your ship as a hologram, seen from behind and above,
 that tips the way you're turning (nose down as you pitch down, banked as you
 roll) and levels out as the turn ends. Three rings round it are the shield's
 strength: the outer fades first as it's depleted, a third each, gradually,
@@ -2255,7 +2255,7 @@ charge as LED columns, the power distributor, the throttle lever with its safe b
 gear, scoop, lights, flight assist, hardpoints, wanted, the dock computer; a rail across the top with the mode, place and route; a threat wedge on the canopy rim
 for what is on your tail; on a tall UI layer two more bays, the modules and the mission; the held-button menu is a screen rising from the console's lip) and **VISOR**
 (a helmet visor: the middle clear, shield and hull as arcs up the left of the rim, speed with its safe band and the throttle's mark up the right, heat and fuel
-along the foot; ice-white ink, amber and red only for what wants you; the radar and the power distributor (three short arcs over the radar) come up from the foot
+along the foot; ice-white ink, amber and red only for what wants you; the radar and the power distributor (three short columns over the radar, the outer two raised and leaning in as the rim curves) come up from the foot
 as the danger grows; the target, mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle. It also has
 **your ship's hologram** (its shield rings and hull) in the foot's left corner and **the target's** in the right, only with a target; **status pips** in one row
 along the very foot, each lit only while it is true (wanted, overheat, mass lock, flight assist off, shields off, hardpoints and the fire group with the guns'
@@ -2271,11 +2271,21 @@ just outside the oval at their bearing, ahead at the top and behind at the foot,
 the scope still shows in supercruise and over a docking pad, where it is the pad's scope) or BOTH. Pictures: `docs/hud-styles/visor2-*.png`, made by
 `node tools/visor-shots.mjs`; its drawing cost in `docs/hud-styles/draw-times-visor2-ui1.txt`) and **CLUSTER**
 (two columns of titled tiles: SHIP with the hologram and its bars, ARMS with the fire groups and the kit, MODULES, COMMS on a tall layer; TARGET, NAV with the route, the
-jump and the drive's cooldown, MISSION with the hold, ENVIRONMENT over a world; the throttle, radar, power distributor and speed on the foot; a ribbon of status
+jump and the drive's cooldown, MISSION with the hold, ENVIRONMENT over a world; the throttle, radar, power distributor (the D-pad's glyph, then its three columns) and speed on the foot; a ribbon of status
 lights; a tile with nothing to say is not drawn; with a button held, the tiles it works on turn into its button lists: ship utilities, fire groups, target cycling) and **HALO** (a ring round the nose: shield and hull on its left, speed
-with the safe band and the throttle's mark on its right, heat and fuel under it, the guns' charge over it, the power distributor as three arcs in its foot; contacts
+with the safe band and the throttle's mark on its right, heat and fuel under it, the guns' charge over it, the power distributor as three short arcs at the left, middle and right of its foot; contacts
 not in front of you on a bearing ring just outside it, hostiles as red triangles; a threat flares the ring red where it lies and a wedge names it; thin and quiet
 in calm space, thick and lit in combat; the place, flags, route, mission, comms, target card and prompts in the corners; the held-button menu opens inside the ring).
+**The power distributor (SYS, ENG, WEP) is laid out as the D-pad feeds it**, controller first, in every style: three columns side by side, SYS on the left (D-pad
+left), ENG in the middle (up), WEP on the right (right), each four pips (half pips are the lit lower part of a cell) growing upward, its label under it, and a small
+D-pad glyph (CLASSIC and CONSOLE over the middle column, CLUSTER at its left, VISOR at its right) whose arms are the columns' colors, left blue, up amber, right red,
+and whose down arm (the balance, down on the D-pad) lights green when the split is off balance. CLASSIC has it beyond the speed arc and CONSOLE in its bay (SYS ENG WEP as
+S E W); CLUSTER in its foot; VISOR along the oval's foot, fading with the danger as it did, the outer two columns raised and leaning in; HALO as three short radial
+arcs standing on the ring's foot at the left, middle and right, with a wedge and a letter each once the ring is lit. The keyboard keeps `5` `6` `7` and `8` (the rover's
+the same). Pictures with an uneven 4 / 1 / 1 split: `docs/hud-pips/*-pips.png`, made by `node tools/hud-pips-shots.mjs`, which also makes the hologram's before and
+after (`docs/hud-pips/hologram-*-before-after.png`). **Your ship's hologram is no longer mirrored**: it turns and banks the way the ship does (yaw right: the nose swings
+right; roll right: the starboard wing goes down on the right), and a hit on your starboard side ripples on the right of its shield; the hull's own frame is the
+mirror of the flight's right-handed one, and its view had been built as if it were not.
 The VISOR and HALO get louder as the danger grows (a hostile close, a lock on you, a low shield or hull, heat, a hit, an interdiction), and fall quiet over a few
 seconds. The cost of drawing each, in the browser's own canvas on the combat frame: `docs/hud-styles/draw-times-ui1.txt` (a 320x180 layer) and `-ui0.4.txt` (960x540).
 

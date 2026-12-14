@@ -8,7 +8,7 @@ import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, com
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import * as K from '../hudtiles.js';
-const { C, rect, text, tw, clamp01, layout, drawTiles } = K;
+const { C, rect, text, tw, clamp01, layout, drawTiles, pipGeom } = K;
 
 const STEEL = [74, 70, 64], EDGE = C.orange, GLASS = [10, 8, 6];
 const hullCol = (h) => (h < 0.3 ? C.red : h < 0.6 ? C.amber : C.green);
@@ -78,10 +78,11 @@ export function tiles(S) {
       K.ledBar(ctx, x, r.y + 9, 8, 6, 3, v, blink ? C.dim : col); text(ctx, lab, x, r.y + r.h - 7, C.dim);
     });
   } });
-  if (S.pips) list.push({ id: 'pips', anchor: 'at', at: () => [cm - 75, wy], w: 24, h: bayH, draw: (ctx, r) => {
+  // the power distributor: SYS, ENG, WEP side by side as the D-pad has them (left, up, right), the glyph over the middle one, the labels under
+  if (S.pips) { const PG = pipGeom({ w: 7, h: big ? 5 : 4, gap: 1, cg: 1, label: 'one', pad: 'top' }); list.push({ id: 'pips', anchor: 'at', at: () => [cm - 75, wy], w: 24, h: bayH, draw: (ctx, r) => {
     rect(ctx, GLASS, r.x, r.y, r.w, r.h, 0.6);
-    S.pips.forEach((p, i) => { const x = r.x + 1 + i * 8; K.pipCol(ctx, x, r.y + r.h - 12, 7, p, [C.blue, C.amber, C.red][i], 4, 1); text(ctx, ['SY', 'EN', 'WP'][i], x, r.y + r.h - 7, C.dim); });
-  } });
+    K.pipBlock(ctx, r.x + 1, r.y + r.h - 2 - PG.h, S.pips, PG);
+  } }); }
   list.push({ id: 'throttle', anchor: 'at', at: () => [cm - 50, y0 + 6], w: 9, h: ch - 12, draw: (ctx, r) => {
     const tx = r.x + 2, ty = r.y + 2, th = r.h - 4, yAt = (v) => Math.round(ty + th - th * clamp01(v / 1.1));
     rect(ctx, GLASS, r.x, r.y, r.w, r.h, 0.9); rect(ctx, STEEL, tx + 2, ty, 1, th, 0.8);
