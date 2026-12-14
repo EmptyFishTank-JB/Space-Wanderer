@@ -5,8 +5,9 @@ import { hudStyle } from '../../render/ui.js';
 import { hudState } from '../hudstate.js';
 import * as consoleStyle from './console.js';
 import * as visorStyle from './visor.js';
+import * as clusterStyle from './cluster.js';
 
-export const STYLES = { console: consoleStyle, visor: visorStyle };
+export const STYLES = { console: consoleStyle, visor: visorStyle, cluster: clusterStyle };
 /** The style that draws these options: the setting's, or 'classic' where the style has no design for the view. */
 export function styleOf(o, wanted = hudStyle()) {
   if (!STYLES[wanted]) return 'classic';

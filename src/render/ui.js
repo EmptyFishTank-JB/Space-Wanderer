@@ -54,8 +54,8 @@ export function setFpsShown(v) { fpsOn = !!v; try { if (globalThis.localStorage)
  * The flight HUD's style (the options' DISPLAY page): CLASSIC (the HUD as it was, the default), CONSOLE, VISOR, CLUSTER or HALO (src/flight/hudstyles/),
  * kept in the browser. The address's ?hud=console|visor|cluster|halo|classic wins over it for that visit, to try one without changing the setting.
  */
-export const HUD_STYLES = ['classic', 'console', 'visor']; // (each style joins as it's built: cluster, halo)
-export const HUD_STYLE_NAMES = { classic: 'CLASSIC', console: 'CONSOLE', visor: 'VISOR' };
+export const HUD_STYLES = ['classic', 'console', 'visor', 'cluster']; // (each style joins as it's built: halo)
+export const HUD_STYLE_NAMES = { classic: 'CLASSIC', console: 'CONSOLE', visor: 'VISOR', cluster: 'CLUSTER' };
 const HUD_KEY = 'space-wanderer.hudStyle';
 let hudSty = 'classic';
 try { const v = globalThis.localStorage && globalThis.localStorage.getItem(HUD_KEY); if (HUD_STYLES.includes(v)) hudSty = v; } catch { /* the default */ }

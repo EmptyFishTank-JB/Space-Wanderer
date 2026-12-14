@@ -15,6 +15,7 @@ export const pulse = (t, hz = 3, lo = 0.35) => lo + (1 - lo) * (0.5 + 0.5 * Math
  *   anchor: 'tl' | 'tr' | 'tc' stack downward from the top (left, right, middle); 'bl' | 'br' | 'bc' stack upward from the bottom edge of the
  *           free area; 'at' puts it where at(W, H) says ([x, y]).
  *   show(S): false hides it (a "show when" rule); omitted, always.
+ *   back: true marks a backdrop the others stand on (not counted as an overlap).
  *   opt: true drops the tile when there is no room for it (it would cross one placed before it or leave the layer); a tile without it must fit.
  *   draw(ctx, r, S): r = { x, y, w, h }.
  * Tiles are placed in list order, so the list is also the priority.
@@ -47,6 +48,7 @@ export function drawTiles(ctx, placed, S) { for (const r of placed) if (r.tile.d
 export function overlaps(placed) {
   for (let i = 0; i < placed.length; i++) for (let j = i + 1; j < placed.length; j++) {
     const a = placed[i], b = placed[j];
+    if ((a.tile && a.tile.back) || (b.tile && b.tile.back)) continue; // (a backdrop: other tiles stand on it on purpose)
     if (a.x < b.x + b.w && b.x < a.x + a.w && a.y < b.y + b.h && b.y < a.y + a.h) return [a.id, b.id];
   }
   return null;
