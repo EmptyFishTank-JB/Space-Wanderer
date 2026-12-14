@@ -1,7 +1,7 @@
 // The pad you're setting down on, as docking asks it of you and as the dashboard shows it once you're close.
 //
 // A pad has its own frame: x the way it faces (a station's: along the station's axis, out toward the slot, as the
-// chevron painted on it points), y across it (to the right of a ship sitting on it facing that way), z up off it.
+// chevron painted on it points), y across it (z × x: to the left of a ship sitting on it facing that way, as the flight's right is f × u), z up off it.
 // Setting down on a station's pad asks the ship to lie along it, either end to the chevron, and to be level with it,
 // each within a tolerance (DOCK_TOL), its middle over the pad; the clamps square it up as it docks. A round pad (an
 // aerostat's, a settlement's) or a square one (a carrier's) asks no heading.

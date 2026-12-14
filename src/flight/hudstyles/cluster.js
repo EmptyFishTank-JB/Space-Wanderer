@@ -8,7 +8,7 @@ import { fmtSpeed, fmtDist, fmtEta, radarScope, ownShipHolo, targetHoloDraw, com
 import { drawWorld } from '../hudworld.js';
 import { FLAG_LAMPS } from '../hudstate.js';
 import * as K from '../hudtiles.js';
-const { C, rect, text, tw, clamp01, layout, drawTiles } = K;
+const { C, rect, text, tw, clamp01, layout, drawTiles, pipGeom } = K;
 
 const TEAL = [96, 170, 170], PANEL = [8, 14, 16];
 const lowc = (v, lo, c) => (v < lo ? C.red : c);
@@ -49,7 +49,8 @@ export function tiles(S) {
     rect(ctx, S.throttle < 0 ? C.red : [255, 255, 255], x - 1, yAt(Math.abs(S.throttle)), 8, 1, 1);
   } });
   list.push({ id: 'radar', anchor: 'at', at: () => [cm - 36, H - foot / 2 - 1 - 14], w: 72, h: 28, draw: (ctx) => radarScope(ctx, o, c, T, S.W0, t, cm, H - Math.round(foot / 2) - 1, 34, 13, { ring: TEAL, back: [6, 22, 22], ba: 0.6 }) });
-  if (S.pips) list.push({ id: 'pips', anchor: 'at', at: () => [cm + 50, fy + foot - 24], w: 30, h: 20, draw: (ctx, r) => S.pips.forEach((p, i) => { K.pipCol(ctx, r.x + i * 10, r.y + 12, 8, p, [C.blue, C.amber, C.red][i], 3, 1); text(ctx, ['S', 'E', 'W'][i], r.x + i * 10 + 2, r.y + 14, C.dim); }) });
+  // the power distributor: the D-pad's glyph, then SYS, ENG, WEP side by side in the D-pad's order (left, up, right), their letters under
+  if (S.pips) { const PG = pipGeom({ w: 8, h: 3, gap: 1, cg: 2, label: 'one', pad: 'left' }); list.push({ id: 'pips', anchor: 'at', at: () => [cm + 38, H - 3 - PG.h], w: PG.w, h: PG.h, draw: (ctx, r) => K.pipBlock(ctx, r.x, r.y, S.pips, PG) }); }
   const sp = fmtSpeed(S.speed);
   list.push({ id: 'speed', anchor: 'at', at: () => [cm + 50, fy + 1], w: Math.min(tw(sp), 30 + 2 * 10) + 1, h: 9, draw: (ctx, r) => { text(ctx, sp, r.x, r.y, S.super || S.glide ? C.blue : S.fwd < 0 ? C.red : C.ice); if (S.boostOn) text(ctx, 'BOOST', r.x, r.y + 7, C.amber); else if (S.boostFill !== null) rect(ctx, C.amber, r.x, r.y + 8, Math.round(20 * S.boostFill), 1, 0.8); } });
   // ── the left column: SHIP, ARMS, MODULES, COMMS ──

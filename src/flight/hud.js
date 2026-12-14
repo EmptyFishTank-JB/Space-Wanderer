@@ -16,6 +16,7 @@ import { FOCAL } from '../render/celestial.js';
 import { v3, solid } from './world3d.js';
 import { holoRaster, holoGlobe } from './holo.js';
 import { DOCK_TOL, deg } from './padview.js';
+import { pipGeom, pipBlock } from './hudtiles.js';
 import { C_KMS, altitude, MASS_LOCK_KM, CHARGE_S, JUMP_CHARGE_S, HYPER_S, scCeiling, BOOST_COOL, dirToWorld, DROP_KM, SAFE_DROP_KMS } from './craft.js';
 
 export const GREEN = [150, 240, 190], AMBER = [240, 200, 120], BLUE = [140, 190, 255], RED = [255, 110, 90], DIM = [110, 150, 130], FAR = [140, 160, 215];
@@ -317,8 +318,14 @@ function pixelsCanvas(data, w, h) {
 }
 // ───────── your ship's hologram: seen from behind and above, tipped by its turning; its shield round it ─────────
 const vbasis = (f, u) => { f = v3.norm(f); const r = v3.norm(v3.cross(f, u)); return { f, r, u: v3.cross(r, f) }; }; // (as craft.js's ortho: right-handed)
-/** The view of your own hull, in its own frame: from behind it, a little to port and above. */
-export const OWN_VIEW = vbasis([0.85, 0.42, -0.42], [0, 0, 1]);
+/**
+ * A view in a hull's own frame (x along its f, y to starboard along its r, z up). That frame is the mirror of the
+ * flight's right-handed one (its f × r = -u, where the world's view takes right = f × u), so a cross product taken in
+ * it comes out mirrored: the view's right is the opposite of vbasis's, +y the way the starboard is.
+ */
+const hullBasis = (f, u) => { const b = vbasis(f, u); return { f: b.f, r: v3.mul(b.r, -1), u: b.u }; };
+/** The view of your own hull, in its own frame: from behind it, a little to port and above (its starboard on the right). */
+export const OWN_VIEW = hullBasis([0.85, 0.42, -0.42], [0, 0, 1]);
 const turnAbout = (v, a, ang) => { const c = Math.cos(ang), s = Math.sin(ang), d = v3.dot(a, v), x = v3.cross(a, v); return v3.add(v3.add(v3.mul(v, c), v3.mul(x, s)), v3.mul(a, d * (1 - c))); };
 /**
  * Your hull's axes (in its own frame) as the hologram tips them: its turning (rot: pitch, yaw, roll, as craft.js turns
@@ -556,7 +563,7 @@ function hullArc(ctx, cx, cy, rx, ry, hull) {
   text(ctx, m.label, Math.round(cx - textWidth(m.label) / 2), Math.round(cy + ry + 4), m.col, blink ? 0.45 : 1);
 }
 // ───────── the pad you're setting down on, in the radar's place ─────────
-// (seen from a little to one side of it and above, its chevron toward the right: held still, your ship moving over it)
+// (seen from a little to one side of it and above, its chevron toward the left, a true view of it, not a mirror: held still, your ship moving over it)
 const PAD_VIEW = vbasis([0.279, -0.765, -0.581], [0, 0, 1]);
 const padShips = new Map(), padExt = new Map();
 /** Your hull as a hologram at a given scale (pixels a meter), turned by its axes in the pad's frame, seen as the pad is. */
@@ -780,6 +787,8 @@ export function targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col, hcol = null) 
  * fuel; on the radar's left the compass (a ball of grid, the target a solid dot ahead or a hollow one behind, over the middle when it's dead behind) over the
  * heat; then the target's hologram, and what it is to the left of that.
  */
+/** The classic dashboard's power distributor (hudtiles.js pipGeom): full labels, the D-pad's glyph over the middle column. */
+export const PIP_LOOK = { w: 11, h: 4, gap: 1, cg: 2, label: 'full', pad: 'top' };
 export function dashboard(ctx, o, c, tg, W0, t) {
   const cam = o.cam, rcx = Math.round(W / 2), rcy = H - 20, rx = 36, ry = 12;
   // (the craft's axes in the world, as the blips are: its own are in the frame it flies in, a world's turning or a
@@ -819,16 +828,11 @@ export function dashboard(ctx, o, c, tg, W0, t) {
   // ── the power distributor ──
   let x = rcx + rx + 14;
   if (c.pips) {
-    [['SYS', BLUE], ['ENG', AMBER], ['WEP', RED]].forEach(([lab, col], i) => {
-      const X = x + i * 14;
-      for (let h = 0; h < 4; h++) {
-        const n = c.pips[i] - h * 2, y = H - 14 - h * 5;
-        rect(ctx, col, X, y, 11, 4, 0.14);
-        if (n >= 2) rect(ctx, col, X, y, 11, 4, 0.95); else if (n === 1) rect(ctx, col, X, y + 2, 11, 2, 0.95);
-      }
-      text(ctx, lab, X, H - 8, DIM);
-    });
-    x += 46;
+    // three columns side by side as the D-pad feeds them (left SYS, up ENG, right WEP, down balances: the glyph over the middle one), each four pips
+    // growing upward, half pips the lit lower part of a cell, its name under it
+    const PG = pipGeom(PIP_LOOK);
+    pipBlock(ctx, x, H - 3 - PG.h, c.pips, PG);
+    x += PG.w + 9;
   }
   // ── the ship as a hologram, ringed by its shields, the hull's meter round their foot; a ship's fuel and status lights
   // beside it (dashRight: as big as the layer has room for, and the block beside it where it fits, else up over it) ──
@@ -985,19 +989,11 @@ export function drawHud(ctx, o) {
   // the power distributor: systems, engines, weapons, a column of half pips each
   if (dash && o.kit) { box(ctx, 2, by0 - 1, textWidth(o.kit) + 6, 9); text(ctx, o.kit, 5, by0 + 1, DIM); by0 += 10; }
   if (!dash && c.kind === 'ship' && c.pips) {
-    // four pips a column, each a 2 px bar; a half pip the bar's lower half, the full width
-    box(ctx, 2, by0 - 1, 52, 20);
-    [['SYS', BLUE], ['ENG', AMBER], ['WEP', RED]].forEach(([lab, col], i) => {
-      const x = 4 + i * 17;
-      text(ctx, lab, x, by0 + 13, DIM);
-      for (let h = 0; h < 4; h++) {
-        const n = c.pips[i] - h * 2, y = by0 + 9 - h * 3;
-        rect(ctx, col, x, y, 11, 2, 0.16);
-        if (n >= 2) rect(ctx, col, x, y, 11, 2, 0.95);
-        else if (n === 1) rect(ctx, col, x, y + 1, 11, 1, 0.95);
-      }
-    });
-    by0 += 21;
+    // the same three columns, small: SYS left, ENG middle, WEP right as the D-pad has them, the glyph at the block's right
+    const PG = pipGeom({ w: 11, h: 2, gap: 1, cg: 2, label: 'full', pad: 'right' });
+    box(ctx, 2, by0 - 1, 52, PG.h + 3);
+    pipBlock(ctx, 4, by0, c.pips, PG);
+    by0 += PG.h + 4;
     // the kit on the utility mounts: rounds left, the ECM recharging
     if (o.kit) { box(ctx, 2, by0 - 1, textWidth(o.kit) + 6, 9); text(ctx, o.kit, 5, by0 + 1, DIM); by0 += 10; }
   }
