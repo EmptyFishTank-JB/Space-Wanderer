@@ -5,6 +5,7 @@
 //   node tools/hud-styles-shots.mjs                      every style built, scenes calm, cruise and combat, the UI layer at 320x180 (shown at 3x)
 //   node tools/hud-styles-shots.mjs --ui 0.4             the UI layer at its finest (960x540 units here): the pictures get -ui0.4
 //   node tools/hud-styles-shots.mjs --styles console,halo --out DIR
+//   node tools/hud-styles-shots.mjs --measure            also times each style's drawing (ms a frame, in the browser's own canvas) on the combat frame; written to docs/hud-styles/draw-times-ui<size>.txt
 //
 // The screen is 960x540, the picture's 320x180 at 3x; --ui 1 makes one UI unit one picture pixel (the retro look), 0.4 makes it a third of that.
 import http from 'node:http';
@@ -32,6 +33,7 @@ try {
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
+  if (args.includes('--measure')) await ctx.addInitScript(() => { window.__hudProbe = {}; });
   await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&hudshot=1`);
   await p.waitForFunction(() => window.__pilot, null, { timeout: 60000 });
   await p.waitForTimeout(3000);
@@ -68,4 +70,19 @@ try {
   await p.waitForTimeout(3500);
   await p.keyboard.press('h'); await p.waitForTimeout(1500);
   await shoot('combat');
+  if (args.includes('--measure')) {
+    // the HUD's own drawing, timed: the last options the pilot built, drawn 300 times by each style on a layer-sized canvas (the first 50 not counted)
+    const res = await p.evaluate(async (names) => {
+      const UI = await import('/src/render/ui.js'), { drawHudAny } = await import('/src/flight/hudstyles/index.js');
+      const o = window.__hudProbe && window.__hudProbe.o, out = { layer: `${UI.UW}x${UI.UH}`, ms: {} };
+      if (!o) return { error: 'no options captured' };
+      const cv = document.createElement('canvas'); cv.width = UI.UW; cv.height = UI.UH; const ctx = cv.getContext('2d');
+      const was = UI.hudStyle();
+      for (const st of names) { UI.setHudStyle(st); for (let i = 0; i < 50; i++) drawHudAny(ctx, o); const t0 = performance.now(); for (let i = 0; i < 300; i++) drawHudAny(ctx, o); out.ms[st] = +((performance.now() - t0) / 300).toFixed(3); }
+      UI.setHudStyle(was);
+      return out;
+    }, want);
+    const txt = `HUD draw time, ms a frame (mean of 300), UI layer ${res.layer}, the combat frame\n${Object.entries(res.ms || {}).map(([k, v]) => `${k.padEnd(8)} ${v}`).join('\n')}\n`;
+    console.log(txt); fs.writeFileSync(path.join(OUT, `draw-times-ui${UI}.txt`), txt);
+  }
 } finally { await browser.close(); srv.close(); }

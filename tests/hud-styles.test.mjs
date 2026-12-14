@@ -34,7 +34,7 @@ function opts(kind = 'calm', over = {}) {
   return o;
 }
 
-test('the setting: CLASSIC by default, each style as built, others refused; a view with no design falls back to CLASSIC', () => {
+test('the setting: CLASSIC by default, each style, others refused; a view with no design falls back to CLASSIC', () => {
   assert.equal(UI.HUD_STYLES[0], 'classic');
   assert.equal(UI.setHudStyle('nonsense'), UI.hudStyle());
   for (const st of UI.HUD_STYLES) assert.equal(UI.setHudStyle(st), st);
@@ -45,7 +45,7 @@ test('the setting: CLASSIC by default, each style as built, others refused; a vi
     assert.equal(styleOf({ ...o, craft: { ...o.craft, kind: 'rover' } }, st), 'classic', 'the rover keeps the classic HUD');
     assert.equal(styleOf({ ...o, craft: { ...o.craft, mode: 'docked' } }, st), 'classic', 'docked keeps the classic HUD');
   }
-  assert.equal(styleOf(o, 'halo'), 'classic', 'a style not built yet is CLASSIC');
+  assert.equal(styleOf(o, 'nonsense'), 'classic', 'a style that is not there is CLASSIC');
   UI.setHudStyle('classic');
 });
 

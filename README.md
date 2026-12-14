@@ -2234,12 +2234,12 @@ green, amber below 50, red below 30.
 
 **HUD style** (Options, Video): CLASSIC (the HUD as it always was, the default) or a new one, built from a list of tiles (`src/flight/hudtiles.js`:
 each tile has a size, an anchor and a "show when" rule; a style is that list with its own skin, `src/flight/hudstyles/`). Kept in the browser like the
-FPS counter; `?hud=console|visor|cluster|classic` in the address tries one for that visit without changing the setting; `F8` (LS+D-LEFT on a pad) steps to the next
+FPS counter; `?hud=console|visor|cluster|halo|classic` in the address tries one for that visit without changing the setting; `F8` (LS+D-LEFT on a pad) steps to the next
 style in flight. The styles are playable mockups made real (see `docs/hud-concepts/README.md`; pictures from the game itself in `docs/hud-styles/`,
 made by `node tools/hud-styles-shots.mjs`). Each shows everything CLASSIC shows, in its own way; the docked menu, the skiff, the rover and the suit
 have no design in them yet and keep the classic HUD. Where the game has data for the concepts' new items they show (the mission and its time left, the hold
 `HOLD 12/48`, the modules' health, the frame-shift drive's cooldown, gravity over a world); where it has none (limpets, wingmates, radiation,
-temperature, channels in the comms) they are left out rather than faked. Built so far: **CONSOLE** (a cockpit console along the foot: your ship, heat, fuel and gun
+temperature, channels in the comms) they are left out rather than faked. The four styles: **CONSOLE** (a cockpit console along the foot: your ship, heat, fuel and gun
 charge as LED columns, the power distributor, the throttle lever with its safe band, the radar, the target on its own glass; lamps on its lip for mass lock,
 gear, scoop, lights, flight assist, hardpoints, wanted, the dock computer; a rail across the top with the mode, place and route; a threat wedge on the canopy rim
 for what is on your tail; on a tall UI layer two more bays, the modules and the mission; the held-button menu is a screen rising from the console's lip) and **VISOR**
@@ -2248,7 +2248,12 @@ along the foot; ice-white ink, amber and red only for what wants you; the radar 
 mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle) and **CLUSTER**
 (two columns of titled tiles: SHIP with the hologram and its bars, ARMS with the fire groups and the kit, MODULES, COMMS on a tall layer; TARGET, NAV with the route, the
 jump and the drive's cooldown, MISSION with the hold, ENVIRONMENT over a world; the throttle, radar, power distributor and speed on the foot; a ribbon of status
-lights; a tile with nothing to say is not drawn; with a button held, the tiles it works on turn into its button lists: ship utilities, fire groups, target cycling).
+lights; a tile with nothing to say is not drawn; with a button held, the tiles it works on turn into its button lists: ship utilities, fire groups, target cycling) and **HALO** (a ring round the nose: shield and hull on its left, speed
+with the safe band and the throttle's mark on its right, heat and fuel under it, the guns' charge over it, the power distributor as three arcs in its foot; contacts
+not in front of you on a bearing ring just outside it, hostiles as red triangles; a threat flares the ring red where it lies and a wedge names it; thin and quiet
+in calm space, thick and lit in combat; the place, flags, route, mission, comms, target card and prompts in the corners; the held-button menu opens inside the ring).
+The VISOR and HALO get louder as the danger grows (a hostile close, a lock on you, a low shield or hull, heat, a hit, an interdiction), and fall quiet over a few
+seconds. The cost of drawing each, in the browser's own canvas on the combat frame: `docs/hud-styles/draw-times-ui1.txt` (a 320x180 layer) and `-ui0.4.txt` (960x540).
 
 **Version** (Options, Game): the latest commit on GitHub's main branch, asked of GitHub when you open the options
 (Enter on it asks again): its short hash, and below it how long ago and what it was. Any push shows here, whatever it

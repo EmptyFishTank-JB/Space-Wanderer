@@ -61,8 +61,9 @@ export const rtext = (ctx, s, x, y, c, a = 1) => text(ctx, s, Math.round(x - tw(
 export function btext(ctx, s, x, y, c, a = 1, bg = 0.5) { rect(ctx, C.ink, x - 2, y - 1, tw(s) + 4, 7, bg); text(ctx, s, x, y, c, a); }
 /** A pixel arc (screen angles: 0 to the right, growing clockwise, y down), th pixels thick. */
 export function arc(ctx, cx, cy, rx, ry, a0, a1, col, al = 1, th = 1) {
-  const n = Math.max(6, Math.ceil(Math.max(rx, ry) * Math.abs(a1 - a0) * 1.4));
-  for (let d = 0; d < th; d++) for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; px(ctx, col, cx + Math.cos(a) * (rx + d), cy + Math.sin(a) * (ry + d), al); }
+  // one step a pixel (a thick arc: a th x th square a step of th), so a big ring costs no more than it must
+  const n = Math.max(4, Math.ceil((Math.max(rx, ry) * Math.abs(a1 - a0) * 1.05) / th));
+  for (let i = 0; i <= n; i++) { const a = a0 + ((a1 - a0) * i) / n; if (th === 1) px(ctx, col, cx + Math.cos(a) * rx, cy + Math.sin(a) * ry, al); else rect(ctx, col, Math.round(cx + Math.cos(a) * (rx + th / 2) - th / 2), Math.round(cy + Math.sin(a) * (ry + th / 2) - th / 2), th, th, al); }
 }
 /** A gauge on an arc: the whole of it dim, the share k lit from a0 toward a1. */
 export function arcGauge(ctx, cx, cy, rx, ry, a0, a1, k, col, th = 1, back = 0.25, bcol = C.dim) {
