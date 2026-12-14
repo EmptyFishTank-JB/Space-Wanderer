@@ -520,15 +520,15 @@ export function comboHud(place, now = performance.now(), after = WHEEL_S) {
   const M = modsIn(place), H = [...pad.held].filter((b) => M.has(b));
   const face = H.filter((b) => FACE.includes(b) || STICKS.includes(b));
   if (!face.length || face.some((b) => !pad.pressedAt || now - (pad.pressedAt[b] || now) < after * 1000)) return null;
-  const spots = {}, more = [];
+  const spots = {}, more = [], ids = {}; // (ids: the function behind each spot, for the HUD styles that sort the menu by what it works on)
   for (const [id, b] of allIn(place)) {
     const ms = modsOf(b);
     if (ms.length !== H.length || !ms.every((m) => H.includes(m))) continue;
     const sp = SPOT[b.b], name = shortLabel(id);
-    if (sp && !spots[sp]) spots[sp] = name; else more.push(`${nm(b.b)}: ${name}`);
+    if (sp && !spots[sp]) { spots[sp] = name; ids[sp] = id; } else more.push(`${nm(b.b)}: ${name}`);
   }
   if (!Object.keys(spots).length && !more.length) return null;
-  return { held: H.map(nm).join('+'), mods: H, spots, more };
+  return { held: H.map(nm).join('+'), mods: H, spots, more, ids };
 }
 /** The face buttons' own colors, for the wheel's title. */
 const FACE_COLORS = {

@@ -2234,7 +2234,7 @@ green, amber below 50, red below 30.
 
 **HUD style** (Options, Video): CLASSIC (the HUD as it always was, the default) or a new one, built from a list of tiles (`src/flight/hudtiles.js`:
 each tile has a size, an anchor and a "show when" rule; a style is that list with its own skin, `src/flight/hudstyles/`). Kept in the browser like the
-FPS counter; `?hud=console|classic` in the address tries one for that visit without changing the setting; `F8` (LS+D-LEFT on a pad) steps to the next
+FPS counter; `?hud=console|visor|classic` in the address tries one for that visit without changing the setting; `F8` (LS+D-LEFT on a pad) steps to the next
 style in flight. The styles are playable mockups made real (see `docs/hud-concepts/README.md`; pictures from the game itself in `docs/hud-styles/`,
 made by `node tools/hud-styles-shots.mjs`). Each shows everything CLASSIC shows, in its own way; the docked menu, the skiff, the rover and the suit
 have no design in them yet and keep the classic HUD. Where the game has data for the concepts' new items they show (the mission and its time left, the hold
@@ -2242,7 +2242,10 @@ have no design in them yet and keep the classic HUD. Where the game has data for
 temperature, channels in the comms) they are left out rather than faked. Built so far: **CONSOLE** (a cockpit console along the foot: your ship, heat, fuel and gun
 charge as LED columns, the power distributor, the throttle lever with its safe band, the radar, the target on its own glass; lamps on its lip for mass lock,
 gear, scoop, lights, flight assist, hardpoints, wanted, the dock computer; a rail across the top with the mode, place and route; a threat wedge on the canopy rim
-for what is on your tail; on a tall UI layer two more bays, the modules and the mission; the held-button menu is a screen rising from the console's lip).
+for what is on your tail; on a tall UI layer two more bays, the modules and the mission; the held-button menu is a screen rising from the console's lip) and **VISOR**
+(a helmet visor: the middle clear, shield and hull as arcs up the left of the rim, speed with its safe band and the throttle's mark up the right, heat and fuel
+along the foot; ice-white ink, amber and red only for what wants you; the radar and the power distributor come up from the foot as the danger grows; the target,
+mission and damage cards come with news and go after a few seconds; the held-button menu is a ring in the middle).
 
 **Version** (Options, Game): the latest commit on GitHub's main branch, asked of GitHub when you open the options
 (Enter on it asks again): its short hash, and below it how long ago and what it was. Any push shows here, whatever it
