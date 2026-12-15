@@ -622,7 +622,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Ground and low-air vehicles and their missions** (the user's concepts, `assets/concepts/vehicles/hover/`):
       hover craft that skim the ground on worlds (and ride the winds in gas giants), launched from a ship's bay or
       hired at a settlement. Our own designs from the pictures, the film-like ones (twin-engine racer, speeder
-      bike, sphere pods) reshaped to be their own.
+      bike) reshaped to be their own; the pods' faceted canopies are the user's design and stay.
       - **Races:** checkpoint courses laid over the terrain (canyons, ice flats, between a settlement's domes),
         rivals with their own lines, best times kept, prize money and wagers; in a gas giant, gates hung between
         the Spire's platforms through the cloud decks, the wind as a current to ride and lightning to dodge.

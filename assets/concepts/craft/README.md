@@ -1,7 +1,7 @@
 # Craft (the user's concepts, 2026-12-15)
 
 Ships and small craft, not only ground vehicles; reference pictures for ideas, not to be copied one to one.
-The pods' many-sided canopies echo a famous film fighter's cockpit; the game's own should change the frame.
+The pods' faceted canopies (a gemstone's top face in glass) are the user's own design and stay as they are.
 
 | File | What it is | Possible role |
 |---|---|---|

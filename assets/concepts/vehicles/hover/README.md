@@ -1,8 +1,8 @@
 # Hover vehicles (the user's concepts, 2026-12-15)
 
-Reference pictures for ground and low-air craft: ideas only, not to be copied one to one. Some carry obvious
-film inspiration (the twin-engine racers, the speeder bike, the sphere pods); the game's own versions should
-change the silhouette enough to be their own.
+Reference pictures for ground and low-air craft: ideas only, not to be copied one to one. Two carry obvious
+film inspiration (the twin-engine racers and the speeder bike); the game's own versions should change the
+silhouette enough to be their own. The sphere pods' faceted canopies are the user's own design and stay.
 
 | File | What it is | Possible role |
 |---|---|---|
