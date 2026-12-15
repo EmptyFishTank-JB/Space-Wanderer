@@ -1,7 +1,7 @@
 // The Moon Pool Concourse (assets/concepts/concourses/water/platform-sub-pen.jpg, assets/concepts/docs/concepts-info-gemini.md "The Moonpool Quay"):
 // the walkable inside of an ocean station (src/flight/oceanstation.js), on its waterline deck. A calm basin of the sea in the
 // middle of it, open to the sky through the station's well, a quay of grated steel and concrete all round it with piers
-// out into the water and a sea-skimmer and a submersible moored there; round the quay, through their own doors: a bar and
+// out into the water (after assets/concepts/interiors/moon-pool-base: an orange rail, ladders, cyan lights, planters, floodlights; a hover skiff at its berth, a clear launch edge, the future dive point); round the quay, through their own doors: a bar and
 // travelers' lounge with a window onto the swell, the market and the contracts and racing terminals, the workshop with the
 // outfitter's counter, a medbay, the cargo bay with its gantry, and the pad lobby, four blast doors, one to each pad.
 //
@@ -18,6 +18,18 @@ import { say } from '../aliens/speech.js';
 
 /** The pool (m): its half sizes, the water's depth under the quay. */
 export const POOL = { hx: 10, hy: 8, depth: 1.6 };
+/**
+ * The launch edge on the pool's west side (the way the cargo bay's doors face): its half width (m). FUTURE DIVE POINT: the pool is kept clear and open in front of it so that,
+ * later, boats and the dive crews can go down into the sea from here (underwater exploration). There is no racing through the moon pool.
+ */
+export const DIVE = { half: 3.4, room: 'mp_quay_w' };
+/** The water kept clear in front of the launch edge: nothing floats or is moored in it (x0, x1, y0, y1 in m). */
+export const POOL_CLEAR = [-POOL.hx, POOL.hx, 0, POOL.hy];
+/**
+ * How far the pool's water rises over its mean level (m) for the sea's swell at the station (m, from flight/sea.js seaSample(...).h: the same swell the picture's sea has at the
+ * station): the well is a damped column, a fifth of the open water's height and never more than 0.4 m, so the pier and the quay edge stay dry.
+ */
+export const tideOf = (h) => Math.max(-0.4, Math.min(0.4, (h || 0) * 0.2));
 /** The rooms: floor rectangles [x0, x1, y0, y1], ceiling heights, names. */
 export const ROOMS = {
   mp_quay_n: { r: [10, 14, -12, 12], h: 6.4, name: 'Moon pool quay', role: 'concourse', info: 'The quay along the pool\'s north side: grating over the sea, bollards, a lamp on every post. The bar and the market are off it.' },
@@ -73,26 +85,32 @@ const ATLAS = {
   craftg: { tileMeters: 1.5, palette: { '.': '#9aa3a8', '#': '#5f686d', ':': '#b6bdc1', 'r': '#a05a46' }, tile: tile(16, 16, (x, y) => (y === 0 ? '#' : y > 12 ? 'r' : (x * 5 + y * 3) % 19 === 0 ? ':' : '.')) },
   med: { tileMeters: 1.6, palette: { '.': '#c4cdd0', '#': '#7e898c', 'g': '#4fa67a', ':': '#d6dde0' }, tile: tile(16, 16, (x, y) => (y === 0 || x === 0 ? '#' : (x > 5 && x < 10 && y > 2 && y < 13) || (y > 6 && y < 9 && x > 2 && x < 13) ? 'g' : (x * 3 + y) % 11 === 0 ? ':' : '.')) },
   steel: { tileMeters: 1, palette: { '.': '#6c7479', '#': '#444b50', '+': '#8a9298' }, tile: tile(8, 8, (x, y) => (x === 0 || y === 0 ? '#' : (x + y * 3) % 7 === 0 ? '+' : '.')) },
+  rail: { tileMeters: 0.5, palette: { '.': '#d98a2b', '#': '#a3611a', ':': '#f0aa4a' }, tile: tile(8, 8, (x, y) => (y === 0 ? '#' : x === 3 && y < 4 ? ':' : '.')) },
+  aqua: { tileMeters: 0.5, emissive: 0.95, palette: { 'a': '#7fe8ee', 'c': '#3fc4d0' }, tile: tile(8, 4, (x, y) => (y === 0 || y === 3 ? 'c' : 'a')) },
+  foam: { tileMeters: 1.4, emissive: 0.5, palette: { '.': '#9fd3d6', 'w': '#e4f6f4', ':': '#6fb8bf' }, tile: tile(16, 16, (x, y) => ((x * 5 + y * 3) % 7 < 2 ? 'w' : (x + y) % 5 === 0 ? ':' : '.')) },
+  planter: { tileMeters: 1, palette: { '.': '#5e666b', '#': '#3b4246', 'o': '#d98a2b' }, tile: tile(8, 8, (x, y) => (y === 0 ? 'o' : x === 0 || y === 7 ? '#' : '.')) },
+  leaf: { tileMeters: 0.6, palette: { '.': '#3f7a3c', '#': '#27502a', ':': '#62a050', 'f': '#d65a6a' }, tile: tile(8, 8, (x, y) => ((x * 3 + y * 5) % 11 === 0 ? 'f' : (x + y * 2) % 4 === 0 ? ':' : (x * 2 + y) % 5 === 0 ? '#' : '.')) },
   pipe: { tileMeters: 0.7, palette: { '.': '#8a5a38', '#': '#5f3b22', ':': '#a8734a' }, tile: tile(8, 8, (x) => (x === 0 || x === 7 ? '#' : x === 2 ? ':' : '.')) },
 };
 const M = () => materialSet(ATLAS);
 
 /**
  * The concourse as a layout for src/walk/world.js ({ name, mesh: { polys }, rooms, portals, solids, npcs, spots, ... }).
- * base: the ocean station (its name, id, faction). crew: who's looking for a berth today (from the crew board).
+ * base: the ocean station (its name, id, faction). crew: who's looking for a berth today (from the crew board). sea(mt) (the swell's height at the station, m) and clock() (the mission
+ * clock, s): the pool's water rises and falls with that swell (mesh.tide() is how much, for the renderer to lift group 'tide' by); with neither, it lies still.
  */
-export function moonpoolLayout(base, seed = 0, { crew = [] } = {}) {
+export function moonpoolLayout(base, seed = 0, { crew = [], sea = null, clock = null } = {}) {
   const mats = M(), polys = [];
   const mid3 = (pts) => pts.reduce((s, q) => [s[0] + q[0] / pts.length, s[1] + q[1] / pts.length, s[2] + q[2] / pts.length], [0, 0, 0]);
   const centerOf = (id) => { const r = ROOMS[id].r; return [(r[0] + r[1]) / 2, (r[2] + r[3]) / 2, ROOMS[id].h / 2]; };
   /** A face from points and a finish, turned toward `toward` (a point) or away from `away`; a flat one with neither shows from both sides. */
-  const add = (m, pts, { shade, room, name, info, scale, tv, toward, away, cull = true } = {}) => {
+  const add = (m, pts, { shade, room, name, info, scale, tv, toward, away, cull = true, grp } = {}) => {
     let p = pts, n = normalOf(p);
     const mid = mid3(p);
     if (toward && n[0] * (toward[0] - mid[0]) + n[1] * (toward[1] - mid[1]) + n[2] * (toward[2] - mid[2]) < 0) { p = p.slice().reverse(); n = normalOf(p); }
     if (away && n[0] * (mid[0] - away[0]) + n[1] * (mid[1] - away[1]) + n[2] * (mid[2] - away[2]) < 0) { p = p.slice().reverse(); n = normalOf(p); }
     const mat = mats.get(m), f = { m, pts: p, tv, scale }, sh = shade ?? faceShade(n);
-    polys.push({ pts: p, uv: uvsOf(f, mat), tex: mat.tex, sh, glow: mat.glow, c: mat.avg, kind: 'int', n: cull ? n : null, ln: n, mid, rad: Math.max(...p.map((q) => Math.hypot(q[0] - mid[0], q[1] - mid[1], q[2] - mid[2]))), room, name: name || ROOMS[room].name, info: info || '' });
+    polys.push({ pts: p, uv: uvsOf(f, mat), tex: mat.tex, sh, glow: mat.glow, c: mat.avg, kind: 'int', n: cull ? n : null, ln: n, mid, rad: Math.max(...p.map((q) => Math.hypot(q[0] - mid[0], q[1] - mid[1], q[2] - mid[2]))), room, name: name || ROOMS[room].name, info: info || '', ...(grp ? { grp, apts: p, amid: mid } : {}) });
   };
   /** A box (x0..x1, y0..y1, z0..z1) in a room, faces out; `topM` and `sideM` its top and sides' finish; `solid`: not walked through. */
   const solids = [];
@@ -168,33 +186,71 @@ export function moonpoolLayout(base, seed = 0, { crew = [] } = {}) {
   for (const [room, list] of Object.entries(roomWalls)) for (const [A, B, gaps] of list) wall(room, A, B, gaps, {});
   void doorsOf;
 
-  // ── the pool: its water, its walls down to it, a rail round its edge, the piers and the craft moored at them ──
-  const pr = 'mp_quay_n', Z = -POOL.depth;
-  add('water', [[-POOL.hx, -POOL.hy, Z], [POOL.hx, -POOL.hy, Z], [POOL.hx, POOL.hy, Z], [-POOL.hx, POOL.hy, Z]], { room: pr, shade: 1, cull: false, name: 'The moon pool', info: 'The sea, let in under the station through the well: it rises and falls with the swell outside, a meter or so.' });
-  const rim = (x0, y0, x1, y1) => add('concrete', [[x0, y0, 0], [x1, y1, 0], [x1, y1, Z - 0.4], [x0, y0, Z - 0.4]], { room: pr, toward: [0, 0, Z / 2], cull: true, name: 'The pool\'s edge' });
-  rim(POOL.hx, -POOL.hy, POOL.hx, POOL.hy); rim(-POOL.hx, POOL.hy, -POOL.hx, -POOL.hy); rim(POOL.hy * 0 + POOL.hx, POOL.hy, -POOL.hx, POOL.hy); rim(-POOL.hx, -POOL.hy, POOL.hx, -POOL.hy);
-  // the rail along the pool's edge, a post each 2.5 m (solid: nobody goes in)
-  for (const [x0, x1, y0, y1, room] of [[POOL.hx + 0.15, POOL.hx + 0.15, -POOL.hy, POOL.hy, 'mp_quay_n'], [-POOL.hx - 0.15, -POOL.hx - 0.15, -POOL.hy, POOL.hy, 'mp_quay_s'], [-POOL.hx, POOL.hx, POOL.hy + 0.15, POOL.hy + 0.15, 'mp_quay_w'], [-POOL.hx, POOL.hx, -POOL.hy - 0.15, -POOL.hy - 0.15, 'mp_quay_e']]) {
-    const horiz = y0 === y1;
-    if (horiz) box(room, 'frame', x0, x1, y0 - 0.03, y0 + 0.03, 1.0, 1.06, { name: 'The rail', solid: false }); else box(room, 'frame', x0 - 0.03, x0 + 0.03, y0, y1, 1.0, 1.06, { name: 'The rail', solid: false });
-    for (let k = 0; k <= 8; k++) { const t = k / 8; if (horiz) box(room, 'frame', x0 + (x1 - x0) * t - 0.03, x0 + (x1 - x0) * t + 0.03, y0 - 0.03, y0 + 0.03, 0, 1.0, { name: 'The rail', solid: false }); else box(room, 'frame', x0 - 0.03, x0 + 0.03, y0 + (y1 - y0) * t - 0.03, y0 + (y1 - y0) * t + 0.03, 0, 1.0, { name: 'The rail', solid: false }); }
+  // ── the pool, after assets/concepts/interiors/moon-pool-base: a basin of the sea the quay is built round, its edge banded in hazard yellow, an orange rail with ladders down into it,
+  // cyan lights under the lip, floodlights on tripods, planters along the quay. It is a CLEAR, OPEN pool: nothing in the water but one skiff at its east berth, the west edge a launch edge.
+  // The whole sheet of water (and what floats on it) is group 'tide': the renderer lifts it by mesh.tide() each frame, the sea's swell at the station (see tideOf). ──
+  const pr = 'mp_quay_n', Z = -POOL.depth, G = { grp: 'tide' };
+  // the water: a sheet of cells (about 2 m), each tinted a little differently so the surface reads as moving water; lighter toward the edges (shallower), darker in the middle
+  {
+    const nx = 10, ny = 8, cx = (POOL.hx * 2) / nx, cy = (POOL.hy * 2) / ny;
+    for (let i = 0; i < nx; i++) for (let j = 0; j < ny; j++) {
+      const x0 = -POOL.hx + i * cx, y0 = -POOL.hy + j * cy, mx = (i + 0.5) / nx - 0.5, my = (j + 0.5) / ny - 0.5, mid = 1 - Math.min(1, Math.hypot(mx * 2, my * 2)), ripple = Math.sin(i * 1.9 + j * 2.7) * 0.5 + Math.sin(i * 0.7 - j * 1.3) * 0.5;
+      add('water', [[x0, y0, Z], [x0 + cx, y0, Z], [x0 + cx, y0 + cy, Z], [x0, y0 + cy, Z]], { room: pr, shade: 0.8 + 0.1 * ripple - 0.1 * mid, cull: false, name: 'The moon pool', info: 'The sea, let in under the station through the well: it rises and falls with the swell outside, gently, a few decimeters.', ...G });
+    }
   }
-  // piers: from the south quay and the west quay out into the water, a bollard and a lamp at the end of each
-  for (const [x0, x1, y0, y1, room] of [[-9.8, -2, -1.2, 0, 'mp_quay_s'], [4, 9.8, 7.0, 8.0, 'mp_quay_w'], [-3, 3, -8.0, -7.0, 'mp_quay_e']]) {
-    box(room, 'floor', x0, x1, y0, y1, Z + 0.35, Z + 0.55, { name: 'A pier', info: 'Grated decking just over the water, a mooring ring every few meters.', solid: false });
-    box(room, 'steel', x1 - 0.3, x1 - 0.1, (y0 + y1) / 2 - 0.12, (y0 + y1) / 2 + 0.12, Z + 0.55, Z + 0.95, { name: 'A bollard', solid: false });
+  // a band of foam along the walls at the waterline
+  for (const [x0, y0, x1, y1] of [[-POOL.hx, -POOL.hy, POOL.hx, -POOL.hy + 0.5], [-POOL.hx, POOL.hy - 0.5, POOL.hx, POOL.hy], [-POOL.hx, -POOL.hy, -POOL.hx + 0.5, POOL.hy], [POOL.hx - 0.5, -POOL.hy, POOL.hx, POOL.hy]]) {
+    add('foam', [[x0, y0, Z + 0.03], [x1, y0, Z + 0.03], [x1, y1, Z + 0.03], [x0, y1, Z + 0.03]], { room: pr, shade: 1, cull: false, name: 'The moon pool', info: 'Foam along the walls where the water works against them.', ...G });
   }
-  // the craft: a sea-skimmer on the west pier, a submersible alongside the south one (lofted: ellipse rings along their length)
+  const rim = (x0, y0, x1, y1) => add('concrete', [[x0, y0, 0], [x1, y1, 0], [x1, y1, Z - 0.5], [x0, y0, Z - 0.5]], { room: pr, toward: [0, 0, Z / 2], cull: true, name: 'The pool\'s edge' });
+  rim(POOL.hx, -POOL.hy, POOL.hx, POOL.hy); rim(-POOL.hx, POOL.hy, -POOL.hx, -POOL.hy); rim(POOL.hx, POOL.hy, -POOL.hx, POOL.hy); rim(-POOL.hx, -POOL.hy, POOL.hx, -POOL.hy);
+  // the lights under the lip, a cyan strip all round (they stay above the water)
+  for (const [x0, y0, x1, y1] of [[POOL.hx, -POOL.hy + 0.2, POOL.hx, POOL.hy - 0.2], [-POOL.hx, POOL.hy - 0.2, -POOL.hx, -POOL.hy + 0.2], [POOL.hx - 0.2, POOL.hy, -POOL.hx + 0.2, POOL.hy], [-POOL.hx + 0.2, -POOL.hy, POOL.hx - 0.2, -POOL.hy]]) {
+    add('aqua', [[x0, y0, -0.32], [x1, y1, -0.32], [x1, y1, -0.2], [x0, y0, -0.2]], { room: pr, toward: [0, 0, -0.26], shade: 1, cull: true, name: 'A pool light', info: 'A strip of cyan light under the lip: it shows where the edge is, day and night.' });
+  }
+  // the quay's edge: a hazard band all round, 0.45 m wide, on the grating
+  for (const [x0, x1, y0, y1, room] of [[POOL.hx, POOL.hx + 0.45, -POOL.hy - 0.45, POOL.hy + 0.45, 'mp_quay_n'], [-POOL.hx - 0.45, -POOL.hx, -POOL.hy - 0.45, POOL.hy + 0.45, 'mp_quay_s'], [-POOL.hx, POOL.hx, POOL.hy, POOL.hy + 0.45, 'mp_quay_w'], [-POOL.hx, POOL.hx, -POOL.hy - 0.45, -POOL.hy, 'mp_quay_e']]) {
+    add('hazard', [[x0, y0, 0.012], [x1, y0, 0.012], [x1, y1, 0.012], [x0, y1, 0.012]], { room, shade: 0.95, cull: false, name: 'The pool\'s edge', info: 'Hazard yellow: the edge, and a meter and a half of sea under it.' });
+  }
+  // the rail round the edge: orange, a top bar and a mid bar and a post each 2.5 m, in runs (solid: false: the pool itself is nowhere you can walk). The west edge has a gap: the launch edge.
+  const railRun = (room, ax, ay, bx, by) => {
+    const horiz = ay === by, L = horiz ? Math.abs(bx - ax) : Math.abs(by - ay), n = Math.max(1, Math.round(L / 2.5)), o = { name: 'The rail', info: 'An orange guard rail round the pool, ladders down at the ends.', solid: false };
+    for (const z of [1.0, 0.55]) { if (horiz) box(room, 'rail', Math.min(ax, bx), Math.max(ax, bx), ay - 0.025, ay + 0.025, z, z + 0.05, o); else box(room, 'rail', ax - 0.025, ax + 0.025, Math.min(ay, by), Math.max(ay, by), z, z + 0.05, o); }
+    for (let k = 0; k <= n; k++) { const t = k / n, x = ax + (bx - ax) * t, y = ay + (by - ay) * t; box(room, 'rail', x - 0.035, x + 0.035, y - 0.035, y + 0.035, 0, 1.05, o); }
+  };
+  const E = 0.15;
+  railRun('mp_quay_n', POOL.hx + E, -POOL.hy, POOL.hx + E, POOL.hy); railRun('mp_quay_s', -POOL.hx - E, -POOL.hy, -POOL.hx - E, POOL.hy);
+  railRun('mp_quay_e', -POOL.hx, -POOL.hy - E, POOL.hx, -POOL.hy - E);
+  railRun('mp_quay_w', -POOL.hx, POOL.hy + E, -DIVE.half - 0.6, POOL.hy + E); railRun('mp_quay_w', DIVE.half + 0.6, POOL.hy + E, POOL.hx, POOL.hy + E);
+  // the cyan beacons on the corner posts
+  for (const [x, y, room] of [[POOL.hx + E, -POOL.hy, 'mp_quay_n'], [POOL.hx + E, POOL.hy, 'mp_quay_n'], [-POOL.hx - E, -POOL.hy, 'mp_quay_s'], [-POOL.hx - E, POOL.hy, 'mp_quay_s']]) box(room, 'aqua', x - 0.08, x + 0.08, y - 0.08, y + 0.08, 1.05, 1.28, { name: 'A beacon', solid: false });
+  // ladders down into the water: two on the east edge, one on the north's end (a pair of rails and rungs, the rungs to just under the lowest water)
+  const ladder = (room, x, y, along) => {
+    const lo = Z - 0.5;
+    for (const s of [-0.22, 0.22]) { if (along === 'x') box(room, 'rail', x + s - 0.02, x + s + 0.02, y - 0.03, y + 0.03, lo, 1.0, { name: 'A ladder', solid: false }); else box(room, 'rail', x - 0.03, x + 0.03, y + s - 0.02, y + s + 0.02, lo, 1.0, { name: 'A ladder', solid: false }); }
+    for (let z = lo + 0.2; z < 0.9; z += 0.35) { if (along === 'x') box(room, 'rail', x - 0.22, x + 0.22, y - 0.02, y + 0.02, z, z + 0.04, { name: 'A ladder', info: 'Down into the pool: for the dive crews, and for anyone who goes in off the quay by accident.', solid: false }); else box(room, 'rail', x - 0.02, x + 0.02, y - 0.22, y + 0.22, z, z + 0.04, { name: 'A ladder', solid: false }); }
+  };
+  ladder('mp_quay_e', -8, -POOL.hy + 0.05, 'x'); ladder('mp_quay_e', 8, -POOL.hy + 0.05, 'x'); ladder('mp_quay_n', POOL.hx - 0.05, 5.5, 'y');
+  // ── FUTURE DIVE POINT ── the launch edge on the west side, x -DIVE.half..DIVE.half: no rail, a hazard apron, open water under a winch beam, nothing moored near it (the water in front of it is
+  // kept clear: POOL_CLEAR). Later this is where the dive crews go down into the sea from the station (underwater exploration); there is no racing through the pool, and nothing to build here
+  // yet but the edge itself and the davit that will lower a bell or a boat.
+  add('hazard', [[-DIVE.half, POOL.hy, 0.015], [DIVE.half, POOL.hy, 0.015], [DIVE.half, POOL.hy + 1.6, 0.015], [-DIVE.half, POOL.hy + 1.6, 0.015]], { room: 'mp_quay_w', shade: 1, cull: false, name: 'The launch edge', info: 'The launch edge: a hazard apron to the water, no rail, a davit overhead. Boats and, one day, the dive crews go in here. Keep clear.' });
+  add('aqua', [[-DIVE.half, POOL.hy - 0.01, 0.03], [DIVE.half, POOL.hy - 0.01, 0.03], [DIVE.half, POOL.hy - 0.01, 0.1], [-DIVE.half, POOL.hy - 0.01, 0.1]], { room: 'mp_quay_w', toward: [0, 0, 0], shade: 1, cull: false, name: 'The launch edge' });
+  for (const s of [-1, 1]) { box('mp_quay_w', 'steel', s * (DIVE.half + 0.5) - 0.18, s * (DIVE.half + 0.5) + 0.18, POOL.hy + 0.8, POOL.hy + 1.16, 0, 3.8, { name: 'The davit post', info: 'One of the davit\'s posts: the winch beam runs between them over the water.' }); solid('mp_quay_w', s * (DIVE.half + 0.5) - 0.2, s * (DIVE.half + 0.5) + 0.2, POOL.hy + 0.78, POOL.hy + 1.18, 'A davit post'); box('mp_quay_w', 'aqua', s * (DIVE.half + 0.5) - 0.1, s * (DIVE.half + 0.5) + 0.1, POOL.hy + 0.7, POOL.hy + 0.8, 3.0, 3.3, { name: 'A davit lamp', solid: false }); }
+  box('mp_quay_w', 'hazard', -DIVE.half - 0.7, DIVE.half + 0.7, POOL.hy + 0.9, POOL.hy + 1.06, 3.8, 4.1, { name: 'The winch beam', info: 'A beam across the launch edge for a hoist: a dive bell, or a boat, goes down from here.', solid: false });
+  box('mp_quay_w', 'steel', -0.15, 0.15, POOL.hy - 2.6, POOL.hy + 1.0, 3.55, 3.8, { name: 'The davit arm', info: 'The arm swings out over the water.', solid: false }); box('mp_quay_w', 'rail', -0.1, 0.1, POOL.hy - 2.55, POOL.hy - 2.35, 2.6, 3.55, { name: 'The hoist line', solid: false });
+  // a pier finger at the east berth, a bollard on it, and the skiff that floats there (in the 'tide' group: it rides the water)
+  box('mp_quay_e', 'floor', -3, 3, -POOL.hy, -POOL.hy + 1.0, Z + 0.4, Z + 0.6, { name: 'A pier', info: 'Grated decking just over the water, a mooring ring every few meters.', solid: false });
+  box('mp_quay_e', 'steel', 2.7, 2.9, -POOL.hy + 0.4, -POOL.hy + 0.6, Z + 0.6, Z + 1.0, { name: 'A bollard', solid: false });
+  // a skiff: a small hover craft after the picture, lofted ellipses along its length, floating with its pods in the water (it moves with the swell)
   const craftHull = (room, m, cx, cy, ang, len, w, h, z0, name, info) => {
     const secs = [[-0.5, 0.12, 0.3], [-0.38, 0.6, 0.8], [-0.1, 1, 1], [0.25, 0.95, 1], [0.45, 0.6, 0.7], [0.5, 0.1, 0.25]];
-    const ring = (t, sw, sh) => Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2, lx = t * len, ly = Math.cos(a) * w * 0.5 * sw, lz = Math.sin(a) * h * 0.5 * sh; return [cx + lx * Math.cos(ang) - ly * Math.sin(ang), cy + lx * Math.sin(ang) + ly * Math.cos(ang), z0 + h * 0.5 + lz]; });
-    const rings = secs.map(([t, sw, sh]) => ring(t, sw, sh)), C = [cx, cy, z0 + h];
-    for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < 8; k++) { const j = (k + 1) % 8; add(m, [rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]], { room, away: C, name, info }); }
+    const ring = (t, sw, sh, yoff = 0) => Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2, lx = t * len, ly = Math.cos(a) * w * 0.5 * sw + yoff, lz = Math.sin(a) * h * 0.5 * sh; return [cx + lx * Math.cos(ang) - ly * Math.sin(ang), cy + lx * Math.sin(ang) + ly * Math.cos(ang), z0 + h * 0.5 + lz]; });
+    const hull = (yoff, sc) => { const rings = secs.map(([t, sw, sh]) => ring(t, sw * sc, sh * sc, yoff)), C = [cx, cy, z0 + h]; for (let i = 0; i < rings.length - 1; i++) for (let k = 0; k < 8; k++) { const j = (k + 1) % 8; add(m, [rings[i][k], rings[i][j], rings[i + 1][j], rings[i + 1][k]], { room, away: C, name, info, ...G }); } };
+    hull(0, 1); hull(w * 0.7, 0.45); hull(-w * 0.7, 0.45); // (the hull and a pod each side)
   };
-  craftHull('mp_quay_w', 'craft', 6.5, 4.2, Math.PI / 2, 6.5, 1.5, 1.1, Z - 0.2, 'A sea-skimmer', 'A hull like a long yellow float, moored to the west pier, its lamps lit.');
-  craftHull('mp_quay_s', 'craftg', -4.5, -3.6, 0, 7.5, 1.6, 1.2, Z - 0.5, 'A submersible', 'A pressure hull riding with its sail out of the water, a mooring line to each cleat.');
-  craftHull('mp_quay_e', 'craft', 0, -5, Math.PI / 2 * 0 + 0.3, 5.5, 1.3, 0.9, Z - 0.2, 'A work skiff', 'A small work boat, its engine cover open.');
-  // the quay's furniture: bollards, hose reels, a lamp on every post; the boats' lights
+  craftHull('mp_quay_e', 'craftg', 0, -POOL.hy + 2.6, Math.PI / 2 * 0 + 0.0, 5.6, 1.7, 1.0, Z - 0.1, 'A hover skiff', 'A small hover craft riding the pool, pods in the water, a line to the pier: it rises and falls with the swell.');
+  // the quay's furniture: bollards with a lamp on every post, hose reels, canisters, planters, floodlights on tripods
   for (const [x, y, room] of [[11.2, -9, 'mp_quay_n'], [11.2, 9, 'mp_quay_n'], [-11.2, -9, 'mp_quay_s'], [-11.2, 9, 'mp_quay_s'], [-6, 10.8, 'mp_quay_w'], [6, 10.8, 'mp_quay_w'], [-6, -10.8, 'mp_quay_e'], [6, -10.8, 'mp_quay_e']]) {
     box(room, 'steel', x - 0.12, x + 0.12, y - 0.12, y + 0.12, 0, 0.5, { name: 'A bollard' });
     box(room, 'steel', x - 0.05, x + 0.05, y - 0.05, y + 0.05, 0.5, 2.4, { name: 'A quay lamp' }); box(room, 'light', x - 0.18, x + 0.18, y - 0.18, y + 0.18, 2.4, 2.55, { name: 'A quay lamp', solid: false });
@@ -203,6 +259,17 @@ export function moonpoolLayout(base, seed = 0, { crew = [] } = {}) {
   for (const [x, y, room] of [[13.4, -10.4, 'mp_quay_n'], [13.4, 10.4, 'mp_quay_n'], [-13.4, 10.4, 'mp_quay_s'], [-13.4, -10.4, 'mp_quay_s']]) {
     box(room, 'pipe', x - 0.5, x + 0.5, y - 0.4, y + 0.4, 0, 0.9, { name: 'A hose reel', info: 'Coiled hose: for washing down, for pumping, for towing a line out.' }); solid(room, x - 0.55, x + 0.55, y - 0.45, y + 0.45, 'A hose reel');
   }
+  for (const [x, y, room] of [[-13.4, -8.8, 'mp_quay_s'], [-13.4, -8.0, 'mp_quay_s'], [13.5, 11.3, 'mp_quay_n']]) { box(room, 'hazard', x - 0.28, x + 0.28, y - 0.28, y + 0.28, 0, 1.1, { name: 'A gas canister', info: 'Breathing mix for the dive crews: chained to the wall, valves capped.' }); solid(room, x - 0.3, x + 0.3, y - 0.3, y + 0.3, 'A canister'); }
+  for (const [x, y, room] of [[13.35, -1.8, 'mp_quay_n'], [13.35, 1.8, 'mp_quay_n'], [-13.35, -1.8, 'mp_quay_s'], [-13.35, 1.8, 'mp_quay_s']]) {
+    box(room, 'planter', x - 0.4, x + 0.4, y - 0.9, y + 0.9, 0, 0.55, { name: 'A planter', info: 'Salt-tolerant green in a steel trough: the one soft thing on the quay.' }); box(room, 'leaf', x - 0.34, x + 0.34, y - 0.84, y + 0.84, 0.55, 0.95, { name: 'A planter', solid: false }); solid(room, x - 0.45, x + 0.45, y - 0.95, y + 0.95, 'A planter');
+  }
+  for (const [x, y, room] of [[13.4, -3.3, 'mp_quay_n'], [-13.4, 3.3, 'mp_quay_s'], [-7.5, 11.4, 'mp_quay_w']]) {
+    for (const [dx, dy] of [[0.35, 0], [-0.2, 0.3], [-0.2, -0.3]]) box(room, 'steel', x + dx * 0.5 - 0.02, x + dx * 0.5 + 0.02, y + dy * 0.5 - 0.02, y + dy * 0.5 + 0.02, 0, 1.6, { name: 'A floodlight tripod', solid: false });
+    box(room, 'steel', x - 0.03, x + 0.03, y - 0.03, y + 0.03, 1.6, 2.4, { name: 'A floodlight tripod', solid: false }); box(room, 'aqua', x - 0.3, x + 0.3, y - 0.1, y + 0.1, 2.4, 2.8, { name: 'A floodlight', info: 'A work light on a tripod, turned on the water.', solid: false });
+    solid(room, x - 0.3, x + 0.3, y - 0.3, y + 0.3, 'A floodlight');
+  }
+  // the outer walls' steel: a post every few meters up the north and south quay's far walls, an orange band round them
+  for (const [x, room] of [[13.9, 'mp_quay_n'], [-13.9, 'mp_quay_s']]) for (const y of [-10, -2, 2, 10]) { box(room, 'steel', x - 0.1, x + 0.1, y - 0.18, y + 0.18, 0, 6.3, { name: 'A wall post', solid: false }); box(room, 'rail', x - 0.11, x + 0.11, y - 0.19, y + 0.19, 1.2, 1.4, { name: 'A wall post', solid: false }); }
 
   // ── the bar and lounge: a counter along the south end, tables, the crew board by the glass ──
   box('mp_bar', 'counter', 16, 24, 8.4, 9.2, 0, 1.05, { topM: 'top', name: 'The Low Tide', info: 'A long counter of old hull plate with a laminate top. Pilots drink here and tell lies.' }); solid('mp_bar', 16, 24, 8.4, 9.2, 'The bar');
@@ -274,7 +341,7 @@ export function moonpoolLayout(base, seed = 0, { crew = [] } = {}) {
   ];
   return {
     name: base.name, decks: [{ id: 'deck', name: 'Waterline deck', z: [0, 6.6] }], doorH: 3.2, hatches: [], shafts: [], ducts: [], windows: [], modules: [], hull: { parts: [] },
-    mesh: { polys }, rooms, portals, solids, npcs, spots: SPOTS,
+    mesh: { polys, tide: () => (sea && clock ? tideOf(sea(clock())) : 0) }, rooms, portals, solids, npcs, spots: SPOTS,
   };
 }
 

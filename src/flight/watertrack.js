@@ -89,6 +89,21 @@ function gridOf(tr) {
   return slots;
 }
 
+/**
+ * The checkpoint and finish markers (tr.buoys, styles 'check' and 'finish'): a lit tower either side of each gate's approach (60 m before it, `gate` its k, glowing when that gate is the next),
+ * and tall chequered poles either side of the finish. Every gate's role: 'start' (the first), 'finish' (a run's last), else 'check'.
+ */
+function markGates(tr) {
+  for (const g of tr.gates) g.role = g.start ? 'start' : g.finish ? 'finish' : 'check';
+  for (const g of tr.gates) {
+    const nx = -Math.sin(g.hd), ny = Math.cos(g.hd);
+    for (const side of [-1, 1]) {
+      if (g.k > 0 || tr.kind === 'circuit') tr.buoys.push({ x: g.x - Math.cos(g.hd) * 60 + nx * 27 * side, y: g.y - Math.sin(g.hd) * 60 + ny * 27 * side, style: 'check', side, gate: g.k, i: g.i });
+      if (g.role === 'finish' || (g.role === 'start' && tr.kind === 'circuit')) tr.buoys.push({ x: g.x + nx * 25 * side, y: g.y + ny * 25 * side, style: 'finish', side, i: g.i });
+    }
+  }
+}
+
 /** Gates, rocks, buoys and light posts on a line. */
 function furnish(tr, rnd, obstacles) {
   const { pts } = tr, n = pts.length, circuit = tr.kind === 'circuit';
@@ -113,17 +128,25 @@ function furnish(tr, rnd, obstacles) {
   // the buoys: a can to port and a cone to starboard every 100 m, a spar on the outside of the bends
   tr.buoys = [];
   const kv = curvature(pts, circuit), per = Math.max(1, Math.round(WATER.buoyEvery / TRACK.lineStep));
-  for (let i = 0; i < n; i += per) {
+  for (let i = 0, pair = 0; i < n; i += per, pair++) {
     const p = pts[i], nx = -Math.sin(p.hd), ny = Math.cos(p.hd);
     if (near(p.x, p.y, 36)) continue;
+    // every fifth pair is a lattice tower (lit, with an antenna), the rest a can to port and a cone to starboard; a small lane buoy halfway between them
     for (const side of [-1, 1]) {
       const x = p.x + nx * WATER.buoyOff * side, y = p.y + ny * WATER.buoyOff * side;
       if (!clearOf(x, y, 12) || tr.rocks.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 10)) continue;
-      tr.buoys.push({ x, y, style: side > 0 ? 'can' : 'cone', side, i });
+      tr.buoys.push({ x, y, style: pair % 5 === 4 ? 'tower' : side > 0 ? 'can' : 'cone', side, i });
+    }
+    const h = i + Math.floor(per / 2), q = pts[h % n];
+    if (per > 1 && (circuit || h < n)) for (const side of [-1, 1]) {
+      const x = q.x - Math.sin(q.hd) * WATER.buoyOff * 0.85 * side, y = q.y + Math.cos(q.hd) * WATER.buoyOff * 0.85 * side;
+      if (near(x, y, 36) || !clearOf(x, y, 12) || tr.rocks.some((o) => Math.hypot(o.x - x, o.y - y) < o.r + 10)) continue;
+      tr.buoys.push({ x, y, style: 'lane', side, i: h % n });
     }
     if (Math.abs(kv[i]) > 1 / 380 && Math.abs(kv[i]) >= Math.abs(kv[(i + 1) % n]) && Math.abs(kv[i]) >= Math.abs(kv[(i + n - 1) % n])) {
       const side = kv[i] > 0 ? -1 : 1, x = p.x + nx * (WATER.buoyOff + 14) * side, y = p.y + ny * (WATER.buoyOff + 14) * side;
-      if (clearOf(x, y, 12)) tr.buoys.push({ x, y, style: 'spar', side, i });
+      // (a tight bend gets the big turn marker, a gentle one the white spar)
+      if (clearOf(x, y, 12)) tr.buoys.push({ x, y, style: Math.abs(kv[i]) > 1 / 260 ? 'turn' : 'spar', side, i });
     }
   }
   // the light posts, for the night: further out, alternating sides
@@ -163,6 +186,7 @@ export function waterTrack(body, base, kind, seed, storm = false) {
     }
   } else { const last = tr.gates[tr.gates.length - 1]; last.style = 'arch'; last.finish = true; last.hw = 14; }
   tr.gates[0].style = 'arch'; tr.gates[0].start = true;
+  markGates(tr);
   tr.slots = gridOf(tr);
   const q0 = tr.pts[Math.max(0, tr.gates[0].i - Math.round(47 / TRACK.lineStep))];
   tr.grid = { x: q0.x, y: q0.y, hd: tr.gates[0].hd, len: 86, wid: 34 };

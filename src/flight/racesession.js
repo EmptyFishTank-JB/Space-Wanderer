@@ -27,6 +27,9 @@ export const VIEWS = ['chase', 'close', 'hood'];
 const ROCK_TINT = { rocky: [150, 138, 124], icy: [200, 208, 222], metal_rich: [140, 142, 152], high_metal: [150, 146, 140], earth_like: [128, 120, 100], ammonia: [180, 176, 168] };
 const DUST_TINT = { rocky: [176, 150, 122], icy: [220, 226, 236], metal_rich: [150, 146, 140], high_metal: [160, 150, 140], earth_like: [150, 135, 105], ammonia: [200, 196, 184] };
 
+/** Beyond this far (m) a water course's gate, post or grid is drawn as its light model (a few polygons); a buoy at 0.63 of it. */
+const LOD_M = 420;
+
 export class RaceSession {
   /**
    * o: { scene, body (the scene's body), track, name (the player's), practice, rivals, seed, level (SPEED EFFECTS 0..2), camLag (0..2), motionBlur (0..2), view,
@@ -213,15 +216,16 @@ export class RaceSession {
     for (let i = 0; i < buoys.length; i++) {
       const b = buoys[i], dx = b.x - s.x, dy = b.y - s.y;
       if (dx * dx + dy * dy > 1000 * 1000) continue;
-      out.push({ id: `race:buoy${i}`, mesh: 'built', poly: WM.buoyMesh(b.style), ...at(b.x, b.y, 0, 0.1 * Math.sin(t * 0.9 + i)), fr: this.fr, burn: false, noShadow: true, sun: 1 });
+      // (a far one is the light model; at night every mark glows, by day only the next gate's checkpoint towers)
+      out.push({ id: `race:buoy${i}`, mesh: 'built', poly: WM.buoyMesh(b.style, dx * dx + dy * dy > LOD_M * LOD_M * 0.4 ? 1 : 0, b.style === 'check' ? night || b.gate === this.nextK : night, b.side), ...at(b.x, b.y, 0, 0.1 * Math.sin(t * 0.9 + i)), fr: this.fr, burn: false, noShadow: true, sun: 1 });
     }
     for (let i = 0; i < tr.posts.length; i++) {
       const b = tr.posts[i], dx = b.x - s.x, dy = b.y - s.y;
       if (dx * dx + dy * dy > 1150 * 1150) continue;
-      out.push({ id: `race:post${i}`, mesh: 'built', poly: WM.postMesh(), ...at(b.x, b.y, 0), fr: this.fr, burn: false, noShadow: true, sun: 1, ...(night ? {} : { amb: 0.9 }) });
+      out.push({ id: `race:post${i}`, mesh: 'built', poly: WM.postMesh(dx * dx + dy * dy > LOD_M * LOD_M ? 1 : 0), ...at(b.x, b.y, 0), fr: this.fr, burn: false, noShadow: true, sun: 1, ...(night ? {} : { amb: 0.9 }) });
     }
     const G = tr.grid;
-    if (G && Math.hypot(G.x - s.x, G.y - s.y) < 700) out.push({ id: 'race:grid', mesh: 'built', poly: WM.gridMesh(G.len, G.wid), ...at(G.x, G.y, G.hd), fr: this.fr, burn: false, noShadow: true, sun: 1 });
+    if (G && Math.hypot(G.x - s.x, G.y - s.y) < 700) out.push({ id: 'race:grid', mesh: 'built', poly: WM.gridMesh(G.len, G.wid, Math.hypot(G.x - s.x, G.y - s.y) > 300 ? 1 : 0, this.startLit || 0), ...at(G.x, G.y, G.hd), fr: this.fr, burn: false, noShadow: true, sun: 1 });
     if (S.rogue) {
       const R = S.rogue, psi = Math.atan2(R.dir[1], R.dir[0]), v0 = Math.round((-s.x * R.dir[1] + s.y * R.dir[0]) / 90) * 90;
       for (const q of roguesNear(R, s.x, s.y, t, 700)) {
@@ -304,6 +308,7 @@ export class RaceSession {
     });
     // the gates ahead (and the one behind), the next lit
     const next = nextGate(race, this.player), nk = next ? next.k : -1, lit = race.phase === 'grid' ? (race.t > -1 ? 4 : Math.max(0, Math.min(3, Math.floor(3 - (-race.t - 1) * 1)))) : 0;
+    this.nextK = nk; this.startLit = lit; // (the water course's marks: the next gate's checkpoint towers glow, the grid's start lights)
     const near = (g) => Math.hypot(g.x - this.speeder.x, g.y - this.speeder.y) < 3200;
     for (const g0 of tr.gates) {
       for (const alt of g0.alt ? [false, true] : [false]) {
@@ -312,7 +317,7 @@ export class RaceSession {
         const done = this.player.gatesDone > 0 && nk >= 0 && g.k < nk;
         const state = race.phase === 'grid' && g.k === 0 ? 'start' : g.k === nk ? 'next' : done ? 'done' : 'far';
         const P = this.world({ ...this.attAt(g.x, g.y, g.hd), p: this.frame.point(g.x, g.y, tr.water ? this.sea.h(g.x, g.y, this.sea.now) : g.g) });
-        const built = tr.built && g.style && g.style !== 'ground', wpoly = tr.water ? (g.style === 'ring' ? WM.ringGateMesh : WM.archGateMesh)(state, state === 'start' ? lit : 0) : null;
+        const built = tr.built && g.style && g.style !== 'ground', gl = Math.hypot(g.x - this.speeder.x, g.y - this.speeder.y) > LOD_M ? 1 : 0, wpoly = tr.water ? (g.style === 'ring' ? WM.ringGateMesh(state, state === 'start' ? lit : 0, gl) : WM.archGateMesh(state, state === 'start' ? lit : 0, gl, g.role || 'check')) : null;
         out.push({ id: `race:gate${g.k}${alt ? 'b' : ''}`, mesh: built || wpoly ? 'built' : 'gate', ...(built ? { poly: builtGateMesh(tr, g0, state, state === 'start' ? lit : 0, alt) } : wpoly ? { poly: wpoly } : {}), state, lit: state === 'start' ? lit : 0, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1 });
       }
     }
