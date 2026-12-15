@@ -24,6 +24,13 @@
     td:first-child { color: var(--muted); }
     td:last-child { text-align: right; }
     .warn { color: var(--warn); }
+    .stats { margin-top: 8px; border: 1px solid var(--rule); background: var(--panel); padding: 6px 8px; }
+    .stats h2 { font-size: 12px; margin: 0 0 4px; color: var(--accent); font-weight: normal; }
+    .bar5 { display: grid; grid-template-columns: 6.5em 1fr 2.6em; gap: 2px 6px; align-items: center; }
+    .bar5 i { display: block; height: 6px; background: var(--rule); position: relative; }
+    .bar5 i b { position: absolute; inset: 0 auto 0 0; background: var(--accent); }
+    .bar5 span:nth-child(3n) { color: var(--muted); text-align: right; }
+    .stats .nums { color: var(--muted); margin-top: 4px; }
     .keys { color: var(--muted); }
     @media (max-width: 900px) { main { grid-template-columns: 1fr; } }
   </style>
@@ -50,12 +57,21 @@
   <main>
     <iframe id="game" title="the game" allow="gamepad; autoplay; fullscreen"></iframe>
     <div>
-      <table id="info"></table>
+      <div class="stats" id="stats"></div>
+      <table id="info" style="margin-top:8px"></table>
       <p class="keys" style="margin-top:8px">Frame times are the world's draw, in the page's own browser (a software renderer without a graphics card, so the real figure on a card is lower).</p>
     </div>
   </main>
   <script type="module">
+    import { craftBars, BAR_NAMES, handlingOf, topSpeed } from '../src/flight/speeder.js';
     const $ = (id) => document.getElementById(id), frame = $('game');
+    /** The chosen craft's stats: the five bars the race board shows (from the handling itself) and the numbers under them. */
+    function stats() {
+      const id = $('craft').value, v = craftBars(id), P = handlingOf(id), f1 = (x) => x.toFixed(1);
+      $('stats').innerHTML = `<h2>${$('craft').selectedOptions[0].textContent} stats</h2><div class="bar5">${BAR_NAMES.map(([k, n]) => `<span>${n}</span><i><b style="width:${Math.round(v[k] * 100)}%"></b></i><span>${Math.round(v[k] * 100)}</span>`).join('')}</div>`
+        + `<div class="nums">top ${f1(P.top)} m/s, ${f1(topSpeed(true, id))} on the boost (burns ${f1(1 / P.boostUse)} s, back in ${f1(1 / P.boostRecharge)} s); pull ${f1(P.thrust)} m/s2; turn ${f1(P.turn)} rad/s, pads hold ${f1(P.latMax)} m/s2, grip ${f1(P.grip)}, drift grip ${f1(P.driftGrip)} (x${f1(P.driftTurn)} turn), mini boost after ${f1(P.miniBoost.min)} s; mass ${f1(P.mass)}, bounce ${f1(P.restitution)}; hover k ${Math.round(P.hoverK)}, bank x${f1(P.bank)}</div>`;
+    }
+    $('craft').addEventListener('change', stats);
     // the address's own settings fill the form (?kind=p2p&world=luna&rivals=4&effects=2&seed=x&auto=1&view=close&renderer=gpu&craft=hover-saucer), so a setup can be linked
     const Q = new URLSearchParams(location.search);
     for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer']) if (Q.has(k)) $(k).value = Q.get(k);
@@ -75,7 +91,7 @@
     }
     const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
     $('start').addEventListener('click', start);
-    start();
+    start(); stats();
     const row = (a, b, cls = '') => `<tr><td>${a}</td><td class="${cls}">${b}</td></tr>`;
     const f = (v, d = 1) => (Number.isFinite(v) ? v.toFixed(d) : '-');
     setInterval(() => {

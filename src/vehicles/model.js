@@ -278,11 +278,24 @@ export function craftSpec(id) {
 /** The placeholder's camera: the chase anchor the speed-feel camera starts from (speedfx.js: FX.cam), for the hint a craft's own chase landmark gives. */
 export const CHASE_REF = { back: 12.5, up: 3.6 };
 /**
+ * What each craft adds to the chase camera on top of its landmark's hint (back: a share of the distance to add, up: meters of height). The camera sits over the
+ * craft's own height so the road ahead and the next gate show over it: the placeholder a little higher, the racer and the saucer (long, with a high canopy) more, the
+ * sphere (a tall ball) the most and a little nearer, as it is small. Checked on the craft's silhouette (src/flight/camview.js: the stretch of road its body hides
+ * ahead of its nose, at rest and at speed) and by the pictures in docs/speeder/.
+ */
+export const CHASE_LIFT = {
+  placeholder: { back: 0, up: 1.1 },
+  'hover-racer': { back: 0, up: 1.1 },
+  'hover-saucer': { back: 0, up: 1.3 },
+  'hover-sphere': { back: -0.12, up: 2.0 },
+};
+/**
  * The chase camera's hint from a craft's chase landmark (m behind and above its origin): how much to scale the speed-feel camera's distance behind
- * and how much to add to its height. Half way from the placeholder's to the landmark's, so the speed-feel system (the pull-back, the lowering) stays in charge.
+ * and how much to add to its height. Half way from the placeholder's to the landmark's, so the speed-feel system (the pull-back, the lowering) stays in charge;
+ * then the craft's own lift (CHASE_LIFT) so its body doesn't block the road.
  */
 export function chaseHint(id) {
-  const s = craftSpec(id);
-  if (!s) return { back: 1, up: 0 };
-  return { back: 1 + 0.5 * (-s.chase[0] / CHASE_REF.back - 1), up: 0.5 * (s.chase[2] - CHASE_REF.up) };
+  const s = craftSpec(id), l = CHASE_LIFT[id] || { back: 0, up: 0 };
+  if (!s) return { back: 1 + l.back, up: l.up };
+  return { back: 1 + 0.5 * (-s.chase[0] / CHASE_REF.back - 1) + l.back, up: 0.5 * (s.chase[2] - CHASE_REF.up) + l.up };
 }

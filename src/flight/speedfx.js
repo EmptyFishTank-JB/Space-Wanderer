@@ -54,7 +54,8 @@ export function stepFx(fx, s, dt, o = {}) {
   const L = levelOf(o.level), view = o.view || 'chase';
   dt = clamp(dt, 0, 0.1);
   fx.t += dt;
-  const u = s.speed / SPEEDER.top; // the share of the top speed (1.43 at the boost's)
+  const HP = s.P || SPEEDER; // (the craft's own handling: its top speed and pull are what the effects scale by)
+  const u = s.speed / HP.top; // the share of the craft's top speed (1.43 at the boost's)
   const boosting = !!s.boosting;
   if (boosting && !fx.wasBoost) fx.kick = 0;
   fx.wasBoost = boosting;
@@ -66,7 +67,7 @@ export function stepFx(fx, s, dt, o = {}) {
   fx.fov += (fovT - fx.fov) * (1 - Math.exp(-dt / (fovT > fx.fov ? F.tauUp : F.tauDown)));
   // the camera: low and close; the pull draws it back, the brake pushes it in, speed lowers it
   const C = FX.cam, cl = view === 'close' ? C.close : { back: C.back, up: C.up };
-  fx.acc += (clamp(s.accel / SPEEDER.thrust, -2, 2.2) - fx.acc) * (1 - Math.exp(-dt / C.tau));
+  fx.acc += (clamp(s.accel / HP.thrust, -2, 2.2) - fx.acc) * (1 - Math.exp(-dt / C.tau));
   const off = clamp(o.lookOff || 0, 0, 1), lookCos = Math.cos(o.lookYaw || 0); // (looking round: the forward effects eased)
   const pullBack = (fx.acc > 0 ? C.accel * Math.min(fx.acc, 1.8) : C.brake * Math.max(fx.acc, -1)) * L.cam * (1 - 0.5 * off);
   const back = cl.back + pullBack - C.speedIn * clamp(u, 0, 1) * L.cam + (view === 'hood' ? 0 : 0);

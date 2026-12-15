@@ -14,6 +14,8 @@
 //    held long enough and let go;
 //  - knocks: a rock, a building or a rising wall of ground bounces it off and costs speed and hull; a hard crash
 //    sets a timer and the race puts it back at the last checkpoint. The hull is never fatal.
+//  - craft: every number below is the placeholder's; a craft scales them (HANDLING, one row each: top speed, pull, boost, turn, grip, drift,
+//    hover stiffness, mass, bank), so each has a character of its own. The speeder keeps its resolved numbers in s.P.
 // Steps are fixed (1/120 s) with the leftover carried, so the same input gives the same result at any frame rate.
 
 /** Handling. Speeds m/s, accelerations m/s^2, rates 1/s, lengths m. */
@@ -40,16 +42,66 @@ export const SPEEDER = {
   restitution: 0.45, knockLoss: 0.32, // what a knock gives back, and the speed it costs besides
   crashSpeed: 62, // a knock this hard (m/s into the thing) is a crash: respawn
   crashTime: 1.9,
+  steerRate: 10, // how fast the steering eases to the stick, 1/s
+  mass: 1, // for how a bump or a knock moves it (the placeholder's is 1)
+  bank: 1, // how far it leans into a turn (a share of the usual)
+  crashHull: 1, // the share of a knock's damage the hull takes
   step: 1 / 120,
 };
 
 /**
- * A new speeder at x, y heading psi (rad), floating. craft: { hover, radius } a craft's own height and knock radius (src/vehicles/model.js
- * craftSpec); the handling (thrust, drag, grip, turn) is shared by every craft, so the choice is looks, size and how it knocks, not speed.
+ * What each craft changes of SPEEDER: multipliers (1 or absent: the placeholder's). The characters, by the look and the size:
+ *  - placeholder: the all-rounder, middle in everything.
+ *  - hover-racer (twin hull, 10.9 m, six thrusters): the highest top speed and the strongest boost, heavy, a wide turn, steady at speed, grips on the straights.
+ *  - hover-saucer (a disc, 10.7 m, four thrusters): grippy and balanced, a drift that holds and pays well, medium speed, sturdy in a knock.
+ *  - hover-sphere (a 3.8 m ball, nine thrusters, light): the quickest to pick up speed and the sharpest to turn, the lowest top speed, pushed about by a knock, a twitchy drift.
+ * They are tuned so no craft is more than a few percent quicker round a lap (tests: vehicles-race); the AI's line and braking take them from s.P.
+ */
+export const HANDLING = {
+  placeholder: {},
+  'hover-racer': { top: 1.03, thrust: 0.9, boostThrust: 1.14, boostUse: 1.0, boostRecharge: 0.9, boostDelay: 1.1, turn: 0.76, latMax: 0.96, grip: 1.12, driftGrip: 1.0, driftTurn: 0.9, miniTime: 1.1, hoverK: 1.2, hoverC: 1.25, mass: 1.7, restitution: 0.75, knockLoss: 0.8, bank: 0.7, steerRate: 0.75, brake: 0.9, crashSpeed: 1.1, crashHull: 0.85 },
+  'hover-saucer': { top: 1.0, thrust: 1.0, boostThrust: 1.0, boostUse: 0.95, boostRecharge: 1.05, boostDelay: 0.95, turn: 1.02, latMax: 1.08, grip: 1.2, driftGrip: 0.95, driftTurn: 1.12, driftBleed: 0.7, miniTime: 0.75, miniThrust: 1.2, hoverK: 1.0, hoverC: 1.0, mass: 1.35, restitution: 0.6, knockLoss: 0.65, bank: 1.0, steerRate: 1.0, brake: 1.0, crashSpeed: 1.25, crashHull: 0.7 },
+  'hover-sphere': { top: 0.975, thrust: 1.25, boostThrust: 1.1, boostUse: 1.1, boostRecharge: 1.2, boostDelay: 0.85, turn: 1.4, latMax: 1.15, grip: 1.25, driftGrip: 1.5, driftTurn: 1.35, driftBleed: 1.2, miniTime: 0.9, miniThrust: 1.0, hoverK: 0.9, hoverC: 0.8, mass: 0.5, restitution: 1.3, knockLoss: 1.1, bank: 1.4, steerRate: 1.6, brake: 1.1, crashSpeed: 0.9, crashHull: 1.2 },
+};
+const handlingCache = new Map();
+/** The handling numbers of a craft (a vehicles/model.js id; the placeholder's for none or an unknown one): SPEEDER with the craft's multipliers on it. */
+export function handlingOf(id) {
+  const key = HANDLING[id] ? id : 'placeholder';
+  let P = handlingCache.get(key);
+  if (P) return P;
+  const m = HANDLING[key], k = (n) => (m[n] == null ? 1 : m[n]), B = SPEEDER;
+  P = {
+    ...B, top: B.top * k('top'), thrust: B.thrust * k('thrust'), boostThrust: B.boostThrust * k('boostThrust'), brake: B.brake * k('brake'),
+    turn: B.turn * k('turn'), latMax: B.latMax * k('latMax'), grip: B.grip * k('grip'), driftGrip: B.driftGrip * k('driftGrip'), driftTurn: B.driftTurn * k('driftTurn'), driftBleed: B.driftBleed * k('driftBleed'),
+    miniBoost: { ...B.miniBoost, min: B.miniBoost.min * k('miniTime'), thrust: B.miniBoost.thrust * k('miniThrust') },
+    boostUse: B.boostUse * k('boostUse'), boostRecharge: B.boostRecharge * k('boostRecharge'), boostDelay: B.boostDelay * k('boostDelay'),
+    hoverK: B.hoverK * k('hoverK'), hoverC: B.hoverC * k('hoverC'), restitution: B.restitution * k('restitution'), knockLoss: Math.min(0.6, B.knockLoss * k('knockLoss')), crashSpeed: B.crashSpeed * k('crashSpeed'),
+    steerRate: B.steerRate * k('steerRate'), mass: B.mass * k('mass'), bank: B.bank * k('bank'), crashHull: B.crashHull * k('crashHull'),
+  };
+  handlingCache.set(key, P);
+  return P;
+}
+/**
+ * A craft's stats for display, five bars each 0..1 (SPEED, ACCEL, HANDLING, BOOST, WEIGHT), from its handling and not typed in: top speed, the pull from a standstill, the turn (the rate, the
+ * pull the pads hold, the grip), the boost (its push, its length, how soon it comes back), the mass. The ends of each scale are fixed so the bars compare across craft.
+ */
+export function craftBars(id) {
+  const P = handlingOf(id), c = (v) => Math.max(0.05, Math.min(1, v));
+  const boostTop = P.top * Math.sqrt(P.boostThrust / P.thrust), burn = 1 / P.boostUse, back = P.boostRecharge / (1 + P.boostDelay * 0.35);
+  return {
+    speed: c((P.top - 120) / 60), accel: c((P.thrust - 20) / 30), handling: c(((P.turn / 1.9) * 0.4 + (P.latMax / 72) * 0.3 + (P.grip / 5.5) * 0.3 - 0.45) / 0.9),
+    boost: c(((boostTop - 150) / 120) * 0.5 + ((burn - 2) / 3) * 0.25 + (back / 0.12 - 0.5) * 0.25), weight: c((P.mass - 0.2) / 1.8),
+  };
+}
+export const BAR_NAMES = [['speed', 'SPEED'], ['accel', 'ACCEL'], ['handling', 'HANDLING'], ['boost', 'BOOST'], ['weight', 'WEIGHT']];
+
+/**
+ * A new speeder at x, y heading psi (rad), floating. craft: { id, hover, radius } a craft's own handling, height and knock radius (src/vehicles/model.js
+ * craftSpec); its id picks the handling (HANDLING: thrust, drag, grip, turn, boost, drift, mass), kept on the speeder as s.P; none, the placeholder's.
  */
 export function newSpeeder(x = 0, y = 0, psi = 0, z = 0, craft = null) {
   return {
-    hover: craft && craft.hover > 0 ? craft.hover : SPEEDER.hover, radius: craft && craft.radius > 0 ? craft.radius : SPEEDER.radius,
+    P: handlingOf(craft && craft.id), hover: craft && craft.hover > 0 ? craft.hover : SPEEDER.hover, radius: craft && craft.radius > 0 ? craft.radius : SPEEDER.radius,
     x, y, z, vx: 0, vy: 0, vz: 0, psi, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: craft && craft.hover > 0 ? craft.hover : SPEEDER.hover, ground: z, accel: 0,
     boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, hull: 1, rough: 0, steer: 0, steerOut: 0,
     crash: 0, hit: null, hitT: -9, t: 0, acc: 0, landed: 0, thr: 0,
@@ -73,7 +125,7 @@ export function stepSpeeder(s, input, dt, env) {
 }
 
 function sub(s, inp, h, env) {
-  const P = SPEEDER, g = env.g ?? 9.81, air = env.air ?? 0;
+  const P = s.P || SPEEDER, g = env.g ?? 9.81, air = env.air ?? 0;
   s.t += h;
   if (s.crash > 0) { s.crash = Math.max(0, s.crash - h); s.vx *= Math.exp(-3 * h); s.vy *= Math.exp(-3 * h); s.boosting = false; }
   const cf = Math.cos(s.psi), sf = Math.sin(s.psi), rx = sf, ry = -cf; // forward and right in the plane
@@ -94,7 +146,7 @@ function sub(s, inp, h, env) {
   }
   if (s.miniT > 0) s.miniT = Math.max(0, s.miniT - h);
   // steering: eased, and the turn rate limited by what the pads can hold at this speed
-  s.steer += (steerIn - s.steer) * (1 - Math.exp(-10 * h));
+  s.steer += (steerIn - s.steer) * (1 - Math.exp(-P.steerRate * h));
   const sp = Math.hypot(s.vx, s.vy), turnMax = Math.min(P.turn, P.latMax / Math.max(sp, 1)) * (s.drifting ? P.driftTurn : 1) * (1 - 0.25 * (wantBoost ? 1 : 0));
   const yaw = -s.steer * turnMax * (vf < -1 ? -1 : 1) * clamp(Math.abs(vf) / 8 + 0.15, 0, 1);
   s.psi += yaw * h;
@@ -159,7 +211,7 @@ function sub(s, inp, h, env) {
     }
   }
   // ── what it shows: bank, pitch, how rough the ground is ──
-  const lean = clamp(s.steer, -1, 1) * clamp(sp / 70, 0, 1) * 0.5 + (s.drifting ? 0.18 * Math.sign(s.steer || 0) : 0) + clamp(vl * 0.006, -0.12, 0.12);
+  const lean = (clamp(s.steer, -1, 1) * clamp(sp / 70, 0, 1) * 0.5 + (s.drifting ? 0.18 * Math.sign(s.steer || 0) : 0) + clamp(vl * 0.006, -0.12, 0.12)) * P.bank;
   const rgt = G(s.x + rx * 2.2, s.y + ry * 2.2), lft = G(s.x - rx * 2.2, s.y - ry * 2.2), side = Math.atan2(rgt - lft, 4.4);
   const bankT = lean * 0.9 + side * 0.55, slope = Math.atan2(g2 - g0, d2);
   s.bank += (bankT - s.bank) * (1 - Math.exp(-7 * h));
@@ -174,7 +226,7 @@ function sub(s, inp, h, env) {
 
 /** A knock against something whose outward normal is (nx, ny) (zero: straight up): the speed along it given back, less, and the hull. */
 function knock(s, nx, ny, impact, kind, env) {
-  const P = SPEEDER;
+  const P = s.P || SPEEDER;
   if (s.t - s.hitT < 0.25 && kind !== 'ground') return; // (one knock at a time)
   if (nx || ny) {
     const vn = s.vx * nx + s.vy * ny;
@@ -185,7 +237,7 @@ function knock(s, nx, ny, impact, kind, env) {
     s.vx *= keep; s.vy *= keep;
   }
   s.hit = { kind, impact, t: s.t }; s.hitT = s.t;
-  const dmg = clamp((impact - 12) / 260, 0, 0.3);
+  const dmg = clamp((impact - 12) / 260, 0, 0.3) * P.crashHull;
   s.hull = Math.max(0, s.hull - dmg);
   if (impact >= P.crashSpeed && kind !== 'ground') { s.crash = P.crashTime; s.crashed = true; s.crashes = (s.crashes || 0) + 1; }
   void env;
@@ -194,5 +246,5 @@ function knock(s, nx, ny, impact, kind, env) {
 /** The pull of the pads on its height: where the ground it floats on is, for a drawn shadow (m). */
 export const shadowHeight = (s) => s.z - s.ground;
 
-/** A speeder's top speed with and without the boost (m/s), from its handling. */
-export const topSpeed = (boost = false) => SPEEDER.top * Math.sqrt((boost ? SPEEDER.boostThrust : SPEEDER.thrust) / SPEEDER.thrust);
+/** A craft's top speed with and without the boost (m/s), from its handling (the placeholder's with no id). */
+export const topSpeed = (boost = false, id = null) => { const P = handlingOf(id); return P.top * Math.sqrt((boost ? P.boostThrust : P.thrust) / P.thrust); };
