@@ -171,7 +171,7 @@ export function modeSummary(mm) {
 
 // ───────── the DISPLAY switches kept with the record (profile.galShow) ─────────
 /** The switches kept in profile.galShow (all on until switched off). The names and the lanes keep their own (galNames, the route settings' lanes). */
-export const SHOW_KEYS = ['grid', 'regionNames', 'constellations', 'navRoute', 'prevRoute', 'missions', 'ships', 'bookmarks'];
+export const SHOW_KEYS = ['grid', 'regionNames', 'sectors', 'sectorNames', 'constellations', 'navRoute', 'prevRoute', 'missions', 'ships', 'bookmarks'];
 /** Whether a DISPLAY switch is on. */
 export const showOn = (p, key) => !p.galShow || p.galShow[key] !== false;
 /** Set a DISPLAY switch (`on` null: the other way); returns the record. */

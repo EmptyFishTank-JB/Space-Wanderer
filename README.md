@@ -2403,7 +2403,12 @@ star, and their footings fine rings of dots with a transparent fill.
 *DISPLAY* holds the view rows (realistic view, faction bubbles, system size and population scaling, stems out to, the
 settled mark and its radius) and switches, all on to start with and kept with your record: the
 **grid** (and its coordinates), **system names**, **region names** (the
-settled regions' and the arms'), **constellations** (the real constellations'
+settled regions' and the arms'), **sector boundaries** and **sector names** (the galaxy cut into 1,300 ly cubes on its own frame, Sol and
+Sagittarius A* each at the center of one, 20 sectors apart: the boundaries are faint lines on the grid plane, from a few hundred ly out, fading
+in the far zoom as they crowd; the names sit at the sectors' centers from about 250 to 8,000 ly out, where a sector is wide enough on the screen. A sector's
+name comes from its grid index alone, so it is the same in every game: the 26 round Sol take their direction's real constellation (Sagittarius
+toward the core, Cygnus on the way of the spin, Coma Berenices above), the one with Sagittarius A* is Galactic Core, and the rest are made from syllables
+(Dravel Reach, Suvokern Fringe). The picked system's info gives its sector; `src/flight/sectors.js`), **constellations** (the real constellations'
 lines between their catalog stars, drawn in 3D, with their names where a figure
 is big enough to read: Orion, Gemini, Cygnus, Leo, Centaurus, Cetus, Ophiuchus,
 Piscis Austrinus, Andromeda, Virgo and Canis Minor, as far as the catalog's
@@ -3176,6 +3181,9 @@ changed, a moment after it does. Start or `P` pauses from the camera, and back f
 | roll | RB, LB (held) | `E`, `Q` (held) |
 | speed: faster, slower (a step) | D-UP, D-DOWN | `=` `-`, or the mouse wheel |
 | fast: four times the speed (held) | A | `Shift` |
+| zoom: in, out (held; the field of view, 20 to 126 degrees, the game's own lens 72) | D-RIGHT, D-LEFT | `Z`, `X` |
+| lock the turning: on, off | right stick click (RS) | `K` |
+| fixed to the ship, or to the world | Back (Select) | `G` |
 | level the horizon | Y | `L` |
 | HUD on, off | X | `H` |
 | leave | B, B+D-RIGHT | `Esc`, `Backspace`, `F9` |
@@ -3187,7 +3195,17 @@ far as the sensors reach: what the game keeps modeled round her (a station seen 
 reaches 5.9 km from its drum, ships, canisters) and no farther, past which it would be looking at dots and at a
 frame the game isn't running; at its edge it slides along rather than stops. It passes through walls and hulls.
 Every one of these is bindable on the Controls screen (the FREE CAMERA page); its code is `src/flight/freecam.js`.
-Not in yet: zoom, a rotation lock, fixing it to the ship or the world (with the game held it's all one), photo mode.
+
+**Zoom, the lock and what it is fixed to.** Zoom (held) narrows or widens the lens evenly, the same time in as out
+returns it to where it was, and zoomed in the aim turns finer, as a long lens wants; the line of text names the field of
+view. The rotation lock keeps the camera's heading while it travels and rises: the stick, the arrows, the mouse and
+the roll keys do not turn it (travel and zoom go on, and Level waits until it is off). Fixed to the **world** (as it
+starts) it stays where it is put; fixed to the **ship** it keeps its place and heading in her own frame and is carried
+wherever she goes, turning as she turns (`stepCam`'s `frame`). With the game held still the ship does not move, so the
+two look alike until the game runs while the camera roams (not built); the HUD (`H`), drawn for the game's own lens,
+does not follow a zoom.
+Not in yet: the vanity cameras, photo mode, and the game running while the camera roams. `tools/freecam-shots.mjs` tries the
+keys in the real game (`docs/freecam-controls/`; the unit tests are `tests/freecam-controls.test.mjs`).
 
 
 ### The ship and prefab editor's core

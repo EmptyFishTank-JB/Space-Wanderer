@@ -610,8 +610,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Election, Investment, Civil Liberty, Incursion, Blight, Natural Disaster, Infrastructure Failure, Drought,
       Terrorist Attack, Public Holiday, Counterstrike. (Today a system's factions have None, Boom, Expansion,
       Investment, Election, Civil unrest, Bust, Lockdown, Outbreak, War, Famine and Retreat.)
-- [ ] **Galactic sectors and sector names** on the galaxy map (a DISPLAY switch for each: the sectors drawn, and their
-      names).
+- [x] **Galactic sectors and sector names** on the galaxy map (a DISPLAY switch for each: the sectors drawn, and their
+      names): 1,300 ly cubes on the galaxy's frame (Sol and Sagittarius A* each at a sector's center), named from
+      their index, the 26 round Sol by constellation; the pick's sector in its info.
 - [ ] **The whole-galaxy view should look like the real Milky Way** (zoomed out it looks like a snail shell now; its
       shape is not to be changed until this is planned): a central bar, two major arms (Scutum-Centaurus and
       Perseus), the minor arms and spurs (Norma, Sagittarius, the Local Arm, the Outer Arm), and the dust lanes.
@@ -845,8 +846,10 @@ Their buttons are on the Controls screen already where noted; pressing them says
       field and the film look kept, the game held while it roams, 8 km from the ship; the pad as the ship's with the
       gear down, the keyboard and mouse, all bindable (the FREE CAMERA page); in by its binding or the view key, out
       back to where you were. *(done, untested)*
-- [ ] **Cameras:** the camera suite (vanity cameras on the numpad, scrolling between them), the free camera's zoom,
-      rotation lock and fixed to the ship or the world (they'd matter if the game ran while it roamed), and photo mode.
+- [ ] **Cameras:** the camera suite (vanity cameras on the numpad, scrolling between them) and photo mode; and the
+      game running while the free camera roams, which is what would show its fixed to the ship or the world (both
+      are built and bound, with the zoom and the rotation lock: D-pad left and right, RS, Back; Z X, K, G; but with
+      the game held they look alike); the HUD does not follow a zoom.
 - [x] **The rover:** drive assist, the jump thrusters, the power distributor, recalling the ship, the comms, role
       and right panels, the galaxy map from the rover. *(done, untested)*
 - [ ] **The rover:** the turret (its mode and aim) and a weapon for it, fire groups, the cargo scoop (and things on
