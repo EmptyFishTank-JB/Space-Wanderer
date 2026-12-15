@@ -47,6 +47,10 @@ export class FlightAudio {
       roar: noise('pink', 'bandpass', 700, 0.6),
       whine: tones(['sawtooth', 'sine'], [220, 440], 'bandpass', 900, 2),
       beam: tones(['sawtooth', 'square'], [740, 1110], 'bandpass', 1600, 3, this.bus.effects), // (the guns' hum: an effect)
+      // the speeder (src/flight/speedfx.js drives them): its engines' note, the wind rushing past, and the hiss of the air at the edge of its speed
+      speeder: tones(['sawtooth', 'sawtooth', 'square'], [70, 70.9, 35], 'lowpass', 500),
+      wind: noise('pink', 'bandpass', 900, 0.5),
+      hiss: noise('white', 'highpass', 3200, 0.7),
     };
     // the score goes through levels.js's bus (each mood's gain, the bass reinforcement, the limiter) into the music channel
     this.musicBus = createMusicBus(ctx, this.bus.music, 'mood-explore', { table: this.opts.musicTable, limiter: this.opts.musicLimiter !== false });
@@ -68,7 +72,7 @@ export class FlightAudio {
   /**
    * Each frame. s: { active, inside (walking, not at the controls), mode, throttle,
    * boost, sc (km/s), scoop, heat, charge (0..1), glide (0..1: the glide's speed, a share of what it began at), firing,
-   * laser ('pulse' | 'burst' | 'beam'), mood, alarm }.
+   * laser ('pulse' | 'burst' | 'beam'), mood, alarm, speeder: { throttle, boost (0..1), pitch (the engines' note, 1 at rest), speed (0..1.4 of its top), wind (0..1), air (0..1: how thick the world's air is) } }.
    */
   update(s, dt) {
     if (!this.ctx) return;
@@ -101,6 +105,17 @@ export class FlightAudio {
       this.gunT = (this.gunT || 0) - dt;
       if (this.gunT <= 0) { this.gunT = s.laser === 'burst' ? 0.16 : 0.11; this.play(s.laser === 'burst' ? 'burst' : 'zap'); }
     } else this.gunT = 0;
+    // the speeder: the engines' note rises with its speed (and again on the boost), the wind rush grows with it (thinner where the world has no air), a hiss at the top end
+    const sp = s.speeder;
+    this.set(L.speeder.g.gain, sp ? (0.05 + 0.07 * (sp.throttle || 0) + 0.04 * (sp.boost || 0)) : 0);
+    if (sp) {
+      L.speeder.o.forEach((o, i) => this.set(o.frequency, 70 * (sp.pitch || 1) * [1, 1.013, 0.5][i]));
+      this.set(L.speeder.f.frequency, 320 + 1300 * (sp.speed || 0) + 500 * (sp.boost || 0));
+    }
+    const windK = sp ? 0.45 + 0.55 * (sp.air || 0) : 0;
+    this.set(L.wind.g.gain, sp ? (0.02 + 0.2 * (sp.wind || 0)) * windK : 0);
+    this.set(L.wind.f.frequency, 500 + 1500 * (sp ? sp.wind || 0 : 0));
+    this.set(L.hiss.g.gain, sp ? 0.1 * Math.max(0, (sp.speed || 0) - 0.55) * windK + 0.03 * (sp.boost || 0) : 0);
     // alarms: low shield, hull, heat
     if (s.alarm) { this.alarmT = (this.alarmT || 0) - dt; if (this.alarmT <= 0) { this.alarmT = 0.9; this.play('alarm'); } }
     this.music.setMood(s.mood);
@@ -148,9 +163,11 @@ export class FlightAudio {
   }
 
   /** A one-shot. k: loudness (0..1), for distance. */
-  play(name, { k = 1, size = 60 } = {}) {
+  play(name, { k = 1, size = 60, pan = 0 } = {}) {
     if (!this.ctx || k <= 0.01) return;
-    const c = this.ctx, t = c.currentTime + 0.01, out = this.sfx;
+    const c = this.ctx, t = c.currentTime + 0.01;
+    let out = this.sfx;
+    if (pan && c.createStereoPanner) { out = c.createStereoPanner(); out.pan.value = Math.max(-1, Math.min(1, pan)); out.connect(this.sfx); } // (to one side: a pylon going by)
     const tone = (type, f0, f1, peak, a, d, when = t) => { const o = c.createOscillator(), g = gain(c, 0); o.type = type; o.frequency.value = f0; o.connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) o.frequency.exponentialRampToValueAtTime(f1, when + a + d); o.start(when); o.stop(when + a + d + 0.05); };
     const burst = (kind, type, f0, f1, peak, a, d, Q = 0.8, when = t) => { const s = c.createBufferSource(); s.buffer = this.N[kind]; s.loop = true; const fl = filter(c, type, f0, Q), g = gain(c, 0); s.connect(fl).connect(g).connect(out); g.gain.setValueAtTime(0, when); g.gain.linearRampToValueAtTime(peak * k, when + a); g.gain.exponentialRampToValueAtTime(0.0001, when + a + d); if (f1) fl.frequency.exponentialRampToValueAtTime(f1, when + a + d); s.start(when, Math.random() * 2); s.stop(when + a + d + 0.05); };
     switch (name) {
@@ -178,6 +195,14 @@ export class FlightAudio {
         for (let i = 0; i < 6; i++) burst('white', 'bandpass', 1500 + Math.random() * 3000, null, 0.08, 0.002, 0.05, 2, t + 0.1 + Math.random() * 0.9); // debris crackle
         break;
       }
+      // the speeder: air torn open as something close goes by (Doppler: the pitch falls through the pass), a gate's chime, the boost's kick, the lights and the start
+      case 'whoosh': burst('pink', 'bandpass', 2600 * (0.8 + 0.4 * k), 420, 0.22 * k, 0.01, 0.38, 1.1); burst('white', 'highpass', 3000, 900, 0.06 * k, 0.005, 0.2); tone('sine', 520, 230, 0.03 * k, 0.005, 0.3); break;
+      case 'gate': tone('sine', 880, null, 0.06, 0.004, 0.09); tone('sine', 1320, null, 0.05, 0.004, 0.14, t + 0.07); burst('pink', 'bandpass', 2800, 500, 0.18 * k, 0.01, 0.5, 1); break;
+      case 'kick': tone('sine', 110, 38, 0.5, 0.004, 0.32); burst('pink', 'bandpass', 300, 3200, 0.3, 0.03, 0.9, 1.1); tone('sawtooth', 80, 210, 0.1, 0.02, 0.7); break;
+      case 'count': tone('sine', 660, null, 0.09, 0.004, 0.16); break;
+      case 'go': tone('sine', 1320, null, 0.1, 0.004, 0.5); tone('triangle', 1980, null, 0.04, 0.004, 0.4); break;
+      case 'crash': burst('brown', 'lowpass', 700, 90, 0.5, 0.002, 0.5); burst('white', 'bandpass', 2400, 600, 0.2, 0.002, 0.2, 1.4); tone('sine', 85, 35, 0.4, 0.003, 0.4); break;
+      case 'scrape': burst('brown', 'bandpass', 600, 300, 0.2, 0.002, 0.25, 2.5); burst('white', 'bandpass', 3000, 1800, 0.06, 0.002, 0.2, 3); break;
       case 'scIn': burst('pink', 'lowpass', 200, 5000, 0.3, 0.3, 1.2); tone('sawtooth', 60, 30, 0.15, 0.05, 1.2); break;
       case 'boost': burst('pink', 'bandpass', 260, 2600, 0.34, 0.04, 1.3, 1.2); tone('sawtooth', 70, 170, 0.12, 0.03, 1.0); tone('sine', 55, 40, 0.2, 0.005, 0.4); break;
       case 'drop': burst('pink', 'lowpass', 4000, 150, 0.32, 0.01, 1.0); tone('sine', 120, 40, 0.25, 0.005, 0.8); break;

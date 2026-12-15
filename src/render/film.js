@@ -3,6 +3,8 @@
 // old camera, as a ship's monitors might show it. Canvas compositing only (no pixel loops), so it costs little.
 // Its strength is a setting (FILM_LOOKS: off, subtle, strong), kept in the browser.
 
+import { speedPost } from './speedpost.js';
+
 export const FILM_LOOKS = [0, 1, 2];
 export const FILM_NAMES = ['OFF', 'SUBTLE', 'STRONG'];
 const KEY = 'space-wanderer.filmLook';
@@ -17,7 +19,13 @@ export function setFilmLook(v) {
   return look;
 }
 /** How strong each part is at a setting: ca (the fringe at the edge, a share of the width), grain (its opacity), vignette. */
-export const filmParams = (v = look) => (v <= 0 ? null : v === 1 ? { ca: 0.0028, grain: 0.07, vignette: 0.28 } : { ca: 0.0055, grain: 0.13, vignette: 0.42 });
+export const filmParams = (v = look) => {
+  if (v <= 0) return null; // (off stays off: the speeder's lens effects turn up the film look, they don't bring it back)
+  const b = v === 1 ? { ca: 0.0028, grain: 0.07, vignette: 0.28 } : { ca: 0.0055, grain: 0.13, vignette: 0.42 };
+  if (speedPost.caK === 1 && !speedPost.vig) return b;
+  // (the speeder: the fringes wider and the corners darker, the corners in steps so the shade's gradient isn't made again every frame)
+  return { ca: b.ca * speedPost.caK, grain: b.grain, vignette: Math.round(Math.min(0.85, b.vignette + speedPost.vig) * 25) / 25 };
+};
 /**
  * The main menu's look, over the film's (src/flight/menuscene.js): scan lines, one dark line a picture row (rows: the
  * picture's rows; scan: how dark), a slight flicker (its depth, a share of the light: a film frame at a time, and a

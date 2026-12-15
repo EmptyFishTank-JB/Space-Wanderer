@@ -17,12 +17,17 @@
 //              (src/walk/site.js); out again, then back here
 // and now and then a derelict drifting off a world, gone quiet, with something nesting aboard:
 //   derelict   stop alongside it, board it from your ship's hatch, pull its flight recorder off the bridge, bring it back
+// and at a settlement on solid ground (its speeder venue), races for hired surface speeders (src/flight/race.js):
+//   race       a circuit round the settlement, a run to another settlement (or a relay mast), or a free time trial; an entry
+//              fee, prizes for first, second and third, paid when the race is over (src/flight/racemission.js)
 // Pure: no DOM.
 import { aerostatsOf, kindOf } from './aerostat.js';
 import { STATION_TYPES } from './stationtypes.js';
 import { v3, atLatLon, solid, relief, fromBody } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
 import { OPS, OP_IDS, ITEMS } from '../walk/site.js';
+import { p2pPairs, circuitLengthFor, rngOf } from './racetrack.js';
+import { prizesFor } from './race.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
 const FIRST = ['Ada', 'Bram', 'Cass', 'Dov', 'Esme', 'Fen', 'Gil', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lior', 'Mara', 'Nils', 'Oona', 'Pell', 'Rafe', 'Sana', 'Teo', 'Vesna'];
@@ -116,6 +121,45 @@ export function board(scene, port, mt, ctx = null) {
     out.push(m);
   }
   if (ctx) out.push(...moreWork(scene, port, mt, ctx, period));
+  out.push(...raceWork(scene, port, mt, period));
+  return out;
+}
+
+/** Whether a port is a settlement on solid ground with relief: where speeders are hired and raced. */
+export function hasVenue(scene, port) {
+  if (!port || port.kind !== 'base') return false;
+  const base = scene.bases.find((b) => b.id === port.id), body = base && scene.byId[base.bodyId];
+  return !!body && solid(body) && body.relief > 0 && body.type !== 'water_world';
+}
+
+/**
+ * The races at a settlement's venue: a circuit, a run (to the nearest other settlement on its world within 10 to 60 km, else out to
+ * a relay mast), and always a free time trial on the circuit. The tracks themselves are the settlement's own (seeded by it, not by the
+ * board's hour), so the best times kept for one stay for it; what changes with the board is the fee, the field and the hour it closes.
+ */
+export function raceWork(scene, port, mt, period) {
+  if (!hasVenue(scene, port)) return [];
+  const base = scene.bases.find((b) => b.id === port.id), body = scene.byId[base.bodyId];
+  const h = strHash(`${scene.sys.id}:${port.id}:race:${period}`), r = (k) => hash(h, k), out = [];
+  const circuit = { kind: 'circuit', seed: `${base.id}:circuit`, baseId: base.id };
+  const lenKm = circuitLengthFor(circuit.seed) / 1000, issuer = { id: port.id, name: port.name, faction: port.faction };
+  const mk = (variant, extra) => ({ kind: 'race', variant, system: scene.sys.id, issuer, deadline: mt + (8 + Math.floor(r(variant.length) * 8)) * 3600, stage: 'go', stand: 2 + Math.floor(r(3) * 3), ...extra });
+  const feeOf = (km) => Math.round((100 + km * 36) / 10) * 10;
+  const mkRace = (variant, track, km, title, text) => {
+    const fee = feeOf(km), prizes = prizesFor(fee);
+    return mk(variant, { id: `${port.id}:${period}:race-${variant}`, track, fee, prizes, reward: prizes[0], rivals: 3 + Math.floor(r(9) * 3), title, text: `${text} Entry ${fee.toLocaleString('en-US')} CR; prizes ${prizes.map((v) => v.toLocaleString('en-US')).join(' / ')} CR for first, second and third. A hired speeder waits on the grid.` });
+  };
+  const laps = lenKm < 6.5 ? 3 : 2;
+  out.push(mkRace('circuit', circuit, lenKm * laps, `Race: the ${port.name} circuit`, `${laps} laps of a ${lenKm.toFixed(1)} km circuit round ${port.name} on ${body.name}.`));
+  const pairs = p2pPairs(scene).filter((p) => p.a.id === base.id || p.b.id === base.id).sort((a, b) => a.km - b.km);
+  if (pairs.length) {
+    const q = pairs[0], other = q.a.id === base.id ? q.b : q.a;
+    out.push(mkRace('p2p', { kind: 'p2p', seed: `${base.id}:${other.id}`, baseId: base.id, partnerId: other.id }, q.km, `Race: ${port.name} to ${other.name}`, `A run of ${q.km.toFixed(0)} km over the open ground from ${port.name} to ${other.name}, one lap.`));
+  } else {
+    const km = 12 + rngOf(`${base.id}:p2p:relay`)() * 26;
+    out.push(mkRace('p2p', { kind: 'p2p', seed: `${base.id}:relay`, baseId: base.id }, km, `Race: ${port.name} to the relay mast`, `A run of about ${km.toFixed(0)} km over the open ground out to ${port.name}'s relay mast, one lap, the valleys the quick way.`));
+  }
+  out.push({ ...mk('trial', { id: `${port.id}:trial`, track: circuit, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, title: `Time trial: ${port.name} circuit`, text: `Free practice on the ${port.name} circuit: a hired speeder, the track to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
   return out;
 }
 
@@ -222,6 +266,7 @@ export function groundPoint(scene, b, n) {
  * { name, p, R?, kindLabel } — the place to go, or the port to go back to.
  */
 export function nextStep(scene, m, portPoint) {
+  if (m.kind === 'race') return { name: m.issuer.name, p: portPoint(m.issuer.id), kindLabel: 'race: at the venue', port: m.issuer.id };
   if (m.kind === 'mining' && m.stage === 'go') return { name: m.issuer.name, p: portPoint(m.issuer.id), kindLabel: `mission: bring ${m.qty} t of ${m.ore} here`, port: m.issuer.id };
   if (m.kind === 'cz' && m.stage === 'go') return { name: `War: ${m.kills}/${m.need}`, p: null, kindLabel: `mission: fight for ${m.side}` };
   if (m.kind === 'bounty' && m.stage === 'go') { const b = scene.byId[m.target.bodyId]; return { name: `${m.prey.name}'s signal`, p: goalPoint(scene, m), kindLabel: `mission: off ${b.name}`, signal: true }; }
@@ -247,6 +292,7 @@ export function nextStep(scene, m, portPoint) {
 export function check(scene, m, crafts, at, mt, ctx = {}) {
   if (m.ready) return null; // done, waiting to be handed in (it doesn't run out)
   if (mt > m.deadline) return 'expired';
+  if (m.kind === 'race') return null; // (run and paid at once by the flight: src/flight/racemission.js)
   // the new kinds (ctx: { hold: { name: t }, system: where you are })
   if (m.kind === 'mining') return at === m.issuer.id && ((ctx.hold || {})[m.ore] || 0) >= m.qty ? 'complete' : null;
   if (m.kind === 'delivery') return at === m.dest.id && ctx.system === m.dest.system ? 'complete' : null;

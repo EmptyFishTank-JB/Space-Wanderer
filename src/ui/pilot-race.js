@@ -1,0 +1,177 @@
+// The speeder's side of the pilot (split out of src/ui/pilot.js): a race entered at a settlement's board (or a time trial, or
+// the developer page's ?speeder=), the speeder and the field on the grid, flown by the controller or the keys, the picture
+// drawn with the lens effects, the racing HUD over it, the sounds, the pause, the result, and back to the ship at the venue.
+// Made by raceOps(env) with what it needs from the pilot (the session, the profile, the toast and comms, the controls' readers,
+// the one place the world is drawn, the sound).
+import { RaceSession, airOf } from '../flight/racesession.js';
+import { trackFromSpec } from '../flight/racetrack.js';
+import { enterRace, finishRace, abandonRace, refundStale } from '../flight/racemission.js';
+import { fmtTime, rivalInput } from '../flight/race.js';
+import { speedPost, clearSpeedPost } from '../render/speedpost.js';
+import { drawSpeederHud } from '../flight/speederhud.js';
+import { UW, UH } from '../render/ui.js';
+import { rect, text, textWidth } from '../render/gfx.js';
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+export function raceOps(env) {
+  const { say, comm, save, now, sound } = env;
+  let rs = null, mission = null, paused = false, prev = null, spec = null, endAt = 0, frameMs = [], lastPass = 0, kickSeen = false, settled = false;
+
+  /** The controls' reading this frame: { steer, throttle, brake, boost, drift } from the stick and triggers, or the keys. */
+  function input() {
+    const A = (id) => (env.panelUp() ? 0 : env.caxis(id)), H = (id) => !env.panelUp() && env.cheld(id), K = (id) => env.keysOf(id).some((n) => n && env.keys.has(n));
+    const steer = clamp(A('speeder.steer') + ((K('speeder.kRight') ? 1 : 0) - (K('speeder.kLeft') ? 1 : 0)) + (env.touch.roll || 0), -1, 1);
+    const drift = H('speeder.drift') || K('speeder.drift');
+    let throttle = Math.max(0, A('speeder.throttle'), K('speeder.kThrottle') ? 1 : 0, env.touch.thr > 0.1 ? env.touch.thr : 0), brake = Math.max(0, A('speeder.brake'), K('speeder.kBrake') ? 1 : 0, env.touch.thr < -0.1 ? -env.touch.thr : 0);
+    if (drift && Math.abs(steer) < 0.2) brake = Math.max(brake, 0.7); // (B held straight: the air brake)
+    if (brake > 0.05) throttle = Math.min(throttle, 1 - brake * 0.5);
+    return { steer: Math.abs(steer) < 0.06 ? 0 : steer, throttle: clamp(throttle, 0, 1), brake: clamp(brake, 0, 1), boost: H('speeder.boost') || K('speeder.boost'), drift };
+  }
+
+  /**
+   * Start a race. m: a mission off a board ({ kind: 'race', track: spec, fee, practice, ... }) or { track: spec, practice: true } from the
+   * developer page. Returns a reason it can't, or null.
+   */
+  function start(m, opts = {}) {
+    const session = env.session();
+    if (!session) return 'No flight to race in';
+    if (rs) return 'You are racing already';
+    const sc = session.scene;
+    const track = trackFromSpec(sc, m.track);
+    if (!track) return 'No course could be laid here';
+    const body = sc.byId[track.bodyId];
+    if (!opts.dev) {
+      const r = enterRace(env.profile, m);
+      if (!r.ok) return r.why;
+      mission = r.mission;
+    } else mission = null;
+    spec = m;
+    const level = env.gfx('speedFx');
+    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), auto: !!opts.auto, view: opts.view, profile: env.profile, mission, fee: m.fee || 0 });
+    session.speeder = rs.view().craft;
+    session.views.speeder = 'chase';
+    prev = env.flying();
+    paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false;
+    env.setFlying('speeder'); env.closePanel();
+    session.look = null;
+    comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? 'A speeder for you on the grid: the track is yours.' : `${m.fee ? `Entry paid: ${m.fee.toLocaleString('en-US')} CR. ` : ''}A hired speeder is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
+    say(`${track.name}: ${track.kind === 'circuit' ? `${rs.race.laps} laps, ${(track.length / 1000).toFixed(1)} km` : `${(track.length / 1000).toFixed(1)} km`}`, 4);
+    return null;
+  }
+  const active = () => !!rs;
+
+  /** Back to the ship: the race over, the lens back to nothing, the helm. */
+  function end(why = null) {
+    const session = env.session();
+    rs = null; mission = null; spec = null; paused = false;
+    clearSpeedPost();
+    if (session) session.speeder = null;
+    env.leave(prev);
+    if (why) say(why, 4);
+  }
+  /** Pulled out: the entry's gone. */
+  function abandon() {
+    if (!rs) return;
+    const m = mission, finished = rs.race.player.finished != null;
+    if (!finished) { const f = abandonRace(env.profile, m); if (f.forfeit) comm('Marshal', `You pulled out. The ${f.forfeit.toLocaleString('en-US')} CR entry is kept.`); }
+    save();
+    end(finished ? null : 'You left the race');
+  }
+
+  /** The race's result, once: paid, the best time kept, said. */
+  function finished() {
+    settled = true;
+    const race = rs.race, res = finishRace(env.profile, mission, race);
+    const m = mission; mission = null; // (off the books: paid at once)
+    if (res.prize > 0) { const cut = env.earn(res.prize); comm('Marshal', `${res.place === 1 ? 'Winner' : res.place === 2 ? 'Second' : 'Third'}: ${res.prize.toLocaleString('en-US')} CR${cut ? ` (${cut} to the crew)` : ''}. ${res.record ? 'And a new best time.' : ''}`); sound.play('gate'); }
+    else if (res.dnf) comm('Marshal', 'The field is home: you are given a time out.');
+    else if (m && !m.practice) comm('Marshal', `${res.place}th: no purse this time. ${res.record ? 'A new best time, though.' : ''}`);
+    else comm('Marshal', `${fmtTime(race.player.finished)}${res.record ? ': a new best time' : ''}.`);
+    rs.recordNew = res.record;
+    save();
+  }
+
+  // ───────── a step ─────────
+  function step(dt) {
+    if (!rs) return;
+    const race = rs.race;
+    if (paused) return;
+    // buttons: the camera, back to the last gate, pause
+    if (env.ctap('speeder.camera')) say(`Camera: ${rs.cycleView()}`, 1.2);
+    if (env.ctap('speeder.respawn') && race.phase === 'run') env.respawn(race, race.player);
+    if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; return; }
+    if (race.phase === 'done' && (env.ctap('speeder.boost') || env.ctap('menu.choose'))) return abandon();
+    rs.level = env.gfx('speedFx') ?? 1; rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
+    let inp = input();
+    if (rs.auto) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
+    const ev = rs.step(dt, inp);
+    for (const e of ev) {
+      if (e.type === 'count') sound.play('count');
+      else if (e.type === 'go') { sound.play('go'); }
+      else if (e.type === 'gate') { sound.play('gate', { k: clamp(e.speed / 150, 0.3, 1) }); }
+      else if (e.type === 'lap') say(`Lap ${e.lap}: ${fmtTime(e.time)}`, 2.5);
+      else if (e.type === 'knock') sound.play(e.impact > 30 ? 'crash' : 'scrape', { k: clamp(e.impact / 60, 0.3, 1) });
+      else if (e.type === 'bump') sound.play('scrape', { k: 0.5 });
+      else if (e.type === 'respawn') say('Back on the line', 1.6);
+      else if (e.type === 'pass' && now() - lastPass > 0.05) { lastPass = now(); sound.play('whoosh', { k: clamp(e.speed / 160, 0.25, 1) * clamp(1 - e.dist / 60, 0.3, 1), pan: e.side * 0.8 }); }
+      else if (e.type === 'finish' || (e.type === 'done' && !settled)) finished();
+    }
+    // the boost's kick, once as it lights
+    const boosting = rs.speeder.boosting;
+    if (boosting && !kickSeen) sound.play('kick');
+    kickSeen = boosting;
+    // the lens, for the picture path (src/render/speedpost.js)
+    const o = rs.out;
+    speedPost.blur = o.blur; speedPost.caK = o.caK; speedPost.vig = o.vig; speedPost.flash = o.flash;
+    // the world's time goes on (the session's clock is the pilot's own step); the ship waits where it is
+    if (race.phase === 'done' && !endAt) endAt = now();
+  }
+
+  /** A key: the camera, back to the gate, pause, and on the result and the pause the way out. */
+  function key(k) {
+    if (!rs) return;
+    const race = rs.race;
+    if (paused) {
+      if (k === 'Enter' || k === 'p' || k === 'Escape') { paused = false; sound.play('ui'); }
+      else if (k === 'q' || k === 'Backspace') abandon();
+      return;
+    }
+    if (race.phase === 'done') { if (k === 'Enter' || k === ' ' || k === 'Escape') abandon(); return; }
+    if (k === 'v') say(`Camera: ${rs.cycleView()}`, 1.2);
+    else if (k === 'r' && race.phase === 'run') env.respawn(race, race.player);
+    else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; sound.play('ui'); }
+  }
+
+  /** The frame: the world from the speeder's camera, the lens, the HUD over it, the pause. */
+  function frame(ctx, ui) {
+    if (!rs) return;
+    const t0 = performance.now();
+    const v = rs.view();
+    const session = env.session();
+    session.cam = v.cam; session.camTrue = v.cam;
+    env.drawWorld(ctx, v);
+    const dtMs = performance.now() - t0;
+    frameMs.push(dtMs); if (frameMs.length > 240) frameMs.shift();
+    if (rs.viewName !== 'show') env.drawHud(ui, { craft: v.craft, race: { ...v.hud, now: rs.t, record: !!rs.recordNew } }); // (the model's picture has none)
+    if (paused) {
+      rect(ui, [4, 6, 8], 0, 0, UW, UH, 0.55);
+      const lines = ['PAUSED', '', 'ENTER: CARRY ON', 'Q: LEAVE THE RACE (THE ENTRY IS KEPT)'];
+      lines.forEach((s, i) => text(ui, s, Math.round(UW / 2 - textWidth(s) / 2), Math.round(UH / 2 - 14 + i * 9), i === 0 ? [255, 150, 50] : [235, 245, 250]));
+    }
+  }
+
+  /** What the sound wants of the engines and the wind. */
+  function audio() {
+    if (!rs || !rs.out) return null;
+    const o = rs.out, c = rs.speeder;
+    return { throttle: c.thr, boost: o.boostK, pitch: o.engine, speed: o.speed, wind: o.wind, air: airOf(rs.body) };
+  }
+  /** Frame times in ms for the developer page: average, worst, and the count. */
+  const perfReset = () => { frameMs = []; };
+  const perf = () => { const a = frameMs.slice(), n = a.length; return { n, avg: n ? a.reduce((s, x) => s + x, 0) / n : 0, max: n ? Math.max(...a) : 0, p95: n ? a.slice().sort((x, y) => x - y)[Math.floor(n * 0.95)] : 0 }; };
+  /** An entry that was left on the books by a game that closed mid-race: given back. */
+  function cleanStale() { if (rs) return; const back = refundStale(env.profile); if (back > 0) { comm('Marshal', `Your race was called off. The ${back.toLocaleString('en-US')} CR entry is back with you.`); save(); } }
+
+  return { start, active, step, key, frame, audio, perf, perfReset, end, abandon, cleanStale, drawSpeederHud, get race() { return rs; }, get paused() { return paused; } };
+}

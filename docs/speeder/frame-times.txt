@@ -1,0 +1,3 @@
+speed effects LOW: world draw 14.6 ms average, 19.8 ms at the 95th, 21.4 ms worst, over 240 frames (software; headless Chromium, SwiftShader, 960x540 canvas, render scale 1)
+speed effects MEDIUM: world draw 12.8 ms average, 14.4 ms at the 95th, 27.9 ms worst, over 240 frames (software; headless Chromium, SwiftShader, 960x540 canvas, render scale 1)
+speed effects HIGH: world draw 14.4 ms average, 18.1 ms at the 95th, 41.7 ms worst, over 240 frames (software; headless Chromium, SwiftShader, 960x540 canvas, render scale 1)

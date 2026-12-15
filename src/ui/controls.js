@@ -38,7 +38,7 @@ const B = BTN;
 const k = (...bs) => ({ mods: bs.slice(0, -1), b: bs[bs.length - 1] });
 
 /** The places, in the order the Controls screen shows them. */
-export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['suit', 'ON FOOT'], ['cam', 'FREE CAMERA'], ['map', 'GALAXY MAP'], ['fss', 'SCANNER'], ['menu', 'MENUS']];
+export const PLACES = [['walk', 'WALKING'], ['ship', 'SHIP AND SKIFF'], ['rover', 'ROVER'], ['speeder', 'SPEEDER'], ['suit', 'ON FOOT'], ['cam', 'FREE CAMERA'], ['map', 'GALAXY MAP'], ['fss', 'SCANNER'], ['menu', 'MENUS']];
 /** Whether a controls page is on foot (its invert Y the first-person one). */
 const onFoot = (ui) => ['walk', 'suit'].includes(PLACES[ui.place][0]);
 /** The invert setting a page's first row flips: the free camera's is the look's own Y (free look's), on foot the walk's, else the flight's. */
@@ -110,6 +110,10 @@ export const ACTIONS = [
   ['rover.hudMode', 'rover', 'HUD mode (not in the game yet)', k(B.Y, B.UP)], ['rover.codex', 'rover', 'Codex (not in the game yet)', null],
   ['rover.camera', 'rover', 'Camera suite (not in the game yet)', null], ['rover.freecam', 'rover', 'Free camera (again: back)', k(B.B, B.RIGHT)], ['rover.eject', 'rover', 'Jettison all cargo (not in the game yet)', null],
 
+  // the speeder (src/flight/speeder.js, src/ui/pilot-race.js): the left stick steers, RT drives, LT brakes, A boosts, B drifts (and, held straight, brakes), Y the camera
+  ['speeder.boost', 'speeder', 'Boost (hold: the meter drains, and recharges when you let go)', k(B.A), true], ['speeder.drift', 'speeder', 'Drift (hold: slide round a bend; held straight, an air brake)', k(B.B), true],
+  ['speeder.camera', 'speeder', 'Camera: behind, close, hood', k(B.Y)], ['speeder.respawn', 'speeder', 'Back to the last gate', k(B.X)],
+  ['speeder.pause', 'speeder', 'Pause: leave or carry on', k(B.START)], ['speeder.leave', 'speeder', 'Leave the race', k(B.BACK)],
   ['suit.jump', 'suit', 'Jump', k(B.A)], ['suit.run', 'suit', 'Run (on, off)', k(B.LS)], ['suit.aboard', 'suit', 'Back aboard (at the hatch)', k(B.X)],
   ['suit.nav', 'suit', 'Navigation (the left panel)', k(B.X, B.LEFT)], ['suit.sysmap', 'suit', 'System map', k(B.X, B.RB)], ['suit.help', 'suit', 'Help', k(B.X, B.UP)], ['suit.leave', 'suit', 'Back aboard (at the hatch)', k(B.BACK)],
   ['suit.nv', 'suit', 'Night vision on, off', k(B.Y, B.LEFT)], ['suit.freecam', 'suit', 'Free camera (again: back)', k(B.B, B.RIGHT)],
@@ -143,6 +147,7 @@ export const AXES = [
   ['ship.altLat', 'ship', 'Left stick switched: thrust sideways', 'LX'], ['ship.altVert', 'ship', 'Left stick switched: thrust up, down', 'LY', false, true],
   ['ship.lat', 'ship', 'Thrust sideways', 'NONE'], ['ship.vert', 'ship', 'Thrust up, down', 'NONE'],
   ['rover.steer', 'rover', 'Steer', 'LX'], ['rover.drive', 'rover', 'Drive', 'RT'], ['rover.reverse', 'rover', 'Reverse', 'LT'],
+  ['speeder.steer', 'speeder', 'Steer', 'LX'], ['speeder.throttle', 'speeder', 'Throttle', 'RT'], ['speeder.brake', 'speeder', 'Air brake', 'LT'],
   ['suit.moveX', 'suit', 'Walk: sideways', 'LX'], ['suit.moveY', 'suit', 'Walk: forward, back', 'LY'], ['suit.lookX', 'suit', 'Look: left, right', 'RX'], ['suit.lookY', 'suit', 'Look: up, down', 'RY', true],
   ['cam.moveX', 'cam', 'Travel: left, right', 'LX'], ['cam.moveY', 'cam', 'Travel: forward, back', 'LY'], ['cam.lookX', 'cam', 'Look: left, right (yaw)', 'RX'], ['cam.lookY', 'cam', 'Look: up, down (pitch)', 'RY', true],
   ['cam.up', 'cam', 'Up (rise)', 'RT'], ['cam.down', 'cam', 'Down (sink)', 'LT'],
@@ -163,6 +168,7 @@ export const KEY_ACTIONS = [
   ['ship.kYawLeft', 'ship', 'Yaw left', ['ArrowLeft']], ['ship.kYawRight', 'ship', 'Yaw right', ['ArrowRight']], ['ship.kLeft', 'ship', 'Thrust left', ['q']], ['ship.kRight', 'ship', 'Thrust right', ['e']],
   ['ship.kUp', 'ship', 'Thrust up', [' ']], ['ship.kDown', 'ship', 'Thrust down', ['c']],
   ['rover.kDrive', 'rover', 'Drive', ['w']], ['rover.kReverse', 'rover', 'Reverse', ['s']], ['rover.kLeft', 'rover', 'Steer left', ['a', 'ArrowLeft']], ['rover.kRight', 'rover', 'Steer right', ['d', 'ArrowRight']],
+  ['speeder.kThrottle', 'speeder', 'Throttle', ['w', 'ArrowUp']], ['speeder.kBrake', 'speeder', 'Air brake', ['s', 'ArrowDown']], ['speeder.kLeft', 'speeder', 'Steer left', ['a', 'ArrowLeft']], ['speeder.kRight', 'speeder', 'Steer right', ['d', 'ArrowRight']],
   ['suit.kFwd', 'suit', 'Walk forward', ['w']], ['suit.kBack', 'suit', 'Walk back', ['s']], ['suit.kLeft', 'suit', 'Step left', ['a']], ['suit.kRight', 'suit', 'Step right', ['d']],
   ['suit.kTurnLeft', 'suit', 'Turn left', ['ArrowLeft']], ['suit.kTurnRight', 'suit', 'Turn right', ['ArrowRight']], ['suit.kLookUp', 'suit', 'Look up', ['ArrowUp']], ['suit.kLookDown', 'suit', 'Look down', ['ArrowDown']],
   ['suit.kRun', 'suit', 'Run (hold)', ['Shift']],
@@ -186,6 +192,7 @@ export const KEY_DEFAULTS = {
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
   'ship.hudStyle': ['F8'], 'ship.freecam': ['F9'], 'rover.freecam': ['F9'], 'suit.freecam': ['F9'],
   'cam.exit': ['Escape', 'Backspace'], 'cam.view': ['v'], 'cam.faster': ['=', '+'], 'cam.slower': ['-', '_'], 'cam.fast': ['Shift'], 'cam.hud': ['h'], 'cam.level': ['l'], 'cam.rollL': ['q'], 'cam.rollR': ['e'], 'cam.pause': ['p', 'Enter'],
+  'speeder.boost': ['Shift', 'Tab'], 'speeder.drift': [' ', 'c'], 'speeder.camera': ['v'], 'speeder.respawn': ['r'], 'speeder.pause': ['p'], 'speeder.leave': ['Escape', 'Backspace'],
   'suit.jump': [' '], 'suit.aboard': ['e', 'b'], 'suit.nav': ['1'], 'suit.sysmap': ['2'], 'suit.help': ['?', '/'], 'suit.leave': ['Escape', 'Backspace'], 'suit.nv': ['shift+i'],
 };
 const KEY_NAME = { ' ': 'SPACE', ArrowUp: 'UP', ArrowDown: 'DOWN', ArrowLeft: 'LEFT', ArrowRight: 'RIGHT', Escape: 'ESC', Backspace: 'BKSP', Delete: 'DEL', PageUp: 'PGUP', PageDown: 'PGDN', Insert: 'INS' };
@@ -456,6 +463,8 @@ const HELP_ITEMS = {
     [['rover.stow'], 'STOW AT THE LIFT, OR RECALL THE SHIP'], [['rover.ahead'], 'TARGET AHEAD'], [['rover.next'], 'NEXT'], [['rover.lights'], 'HEADLIGHTS'], [['rover.nav'], 'NAVIGATION'], [['rover.sysmap'], 'MAP'],
     [['rover.thrust'], 'THRUSTERS'], [['rover.assist'], 'DRIVE ASSIST'], [['rover.pipSys', 'rover.pipEng', 'rover.pipWep', 'rover.pipReset'], 'POWER'], [['rover.galaxy'], 'GALAXY'],
     [['rover.right'], 'ROVER'], [['rover.comms'], 'COMMS'], [['rover.view'], 'VIEW'], [['rover.utility'], 'SWAP ROOF KIT AT LIFT'], [['rover.help'], 'HELP'], [['rover.leave'], 'LEAVE (AT THE SHIP)']],
+  speeder: [[['speeder.kThrottle', 'speeder.kBrake'], 'THROTTLE, AIR BRAKE', ['speeder.throttle', 'speeder.brake']], [['speeder.kLeft', 'speeder.kRight'], 'STEER', ['speeder.steer']], [['speeder.boost'], 'BOOST'], [['speeder.drift'], 'DRIFT'],
+    [['speeder.camera'], 'CAMERA'], [['speeder.respawn'], 'BACK TO THE LAST GATE'], [['speeder.pause'], 'PAUSE'], [['speeder.leave'], 'LEAVE THE RACE']],
   suit: [[['suit.kFwd', 'suit.kLeft', 'suit.kBack', 'suit.kRight'], 'WALK', ['suit.moveY']], [['suit.kRun'], 'RUN', ['suit.run']], [['suit.jump'], 'JUMP'], [null, 'MOUSE LOOK'],
     [['suit.aboard'], 'BACK ABOARD (AT THE HATCH)'], [['suit.nav'], 'NAVIGATION'], [['suit.sysmap'], 'MAP'], [['suit.nv'], 'NIGHT VISION'], [['suit.help'], 'HELP']],
   cam: [[['cam.kFwd', 'cam.kLeft', 'cam.kBack', 'cam.kRight'], 'TRAVEL', ['cam.moveY']], [null, 'MOUSE LOOK, WHEEL SPEED'], [['cam.kUp', 'cam.kDown'], 'RISE, SINK', ['cam.up']], [['cam.rollL', 'cam.rollR'], 'ROLL'],

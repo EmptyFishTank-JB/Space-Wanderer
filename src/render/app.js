@@ -13,6 +13,7 @@ import { renderPortFeed, ashore } from './port.js';
 import { makeCanvas } from './celestial.js';
 import * as UI from './ui.js';
 import { drawPicture, filmLook, filmPlan, menuLook, MENU_FX } from './film.js';
+import { speedPost, radialBlur, speedPostOn } from './speedpost.js';
 import { gfx, gfxAll, autoScale, quantOf, live as gfxLive } from './graphics.js';
 import { gpuDecide, gpuFrameWanted, frameState } from './gpu/context.js';
 import { gpuPost } from './gpu/post-gl.js';
@@ -294,6 +295,8 @@ export class TerrariumRenderer {
       this.picturePasses(fb, hi ? rs : 1, mb && !mbDone ? null : quant, false, fxd);
       if (mbDone) this.prevPic = null; else this.motionBlur(fb, dt);
       if (mb && !mbDone && quant) this.picturePasses(fb, 1, quant, true);
+      // the speeder's lens: a radial blur at the picture's edges (canvas copies, so the processor's picture and the card's alike), growing with its speed (src/flight/speedfx.js)
+      if (speedPostOn() && this.walk && this.walk.on) radialBlur(fb, speedPost.blur);
       if (held === 'keep') {
         // kept, for the frames to come: a copy of it as it goes on screen
         const p = this.pic('held', fb.width, fb.height), x = p.ctx;

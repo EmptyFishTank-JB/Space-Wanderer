@@ -3351,6 +3351,59 @@ colors: the objects and the prefab library on the left, the views in the middle,
   `geometry.json` and `materials.json` in the ship proposals' shape (from the core), for a folder of its own under
   `designs/`; a design from a proposal starts from its own ship record and has its `actions.json` and
   `editor-wiring.json` to download as well.
+### Speeders and racing
+
+A hired surface speeder and the races it runs in, a first stage built for **feel**: it should feel fast. Code:
+`src/flight/speeder.js` (handling), `racetrack.js` (tracks), `race.js` and `racemission.js` (the race, the purse),
+`speedfx.js`, `speedcues.js` and `src/render/speedpost.js` (the sense of speed), `speederhud.js`, `speedermesh.js`,
+`racesession.js` (what the flight is handed each frame), `src/ui/pilot-race.js` (the pilot's side).
+
+**Finding a race.** At a settlement on solid ground (Tranquility Base, Jezero, any with relief) land on its pad, open
+PORT SERVICES, MISSIONS: the board has a **circuit** round the settlement (4 to 10 km, 2 or 3 laps), a **run** to the nearest
+other settlement on the world (10 to 60 km) or, where there is none near (most systems), out to a relay mast, and a free
+**time trial**. Enter (Enter on the board): the fee is paid, a hired speeder is on the grid, the lights count down from four seconds.
+Prizes for first, second and third (6x, 3x and 1.5x the entry) are paid when you finish; your best time and best splits are
+kept per track (the tracks are the settlement's own, seeded by it, so they are the same every time). Pause (Start, `P`) and leave: the fee is kept.
+
+| | Pad | Keyboard |
+|---|---|---|
+| steer | left stick | `A` `D` or the arrows |
+| drive, air brake | RT, LT | `W`, `S` |
+| boost (hold; the meter recharges) | A | `Shift` or `Tab` |
+| drift (hold in a bend; held straight, an air brake) | B | `Space` or `C` |
+| camera: behind, close, hood | Y | `V` |
+| back to the last gate | X | `R` |
+| pause, leave | Start, Back | `P`, `Esc` |
+
+All bindable (the SPEEDER page of Controls). **Handling** (`SPEEDER` in `speeder.js`): it floats 1.6 m over the ground (a spring and
+damper on the height, with the ground sampled under it and two lookaheads), top speed 150 m/s, 0 to 130 in about 7 s, the boost
+(a meter, 3.3 s of burn, recharged after a pause) takes it to about 190 m/s from the top and 215 at most, grip turns it where it points, a drift slides it
+(a long one let go pays a mini boost). A knock off a rock, a building or a wall of ground bounces it and costs speed and hull; a hard one (over 62 m/s) puts
+it back at the last gate; it is never lost for good. Works over airless and atmospheric worlds (a thick air slows it a little; the wind rush is thinner without).
+
+**The sense of speed**, each tied to speed and acceleration and tunable in `speedfx.js` (`FX`), all scaled by VIDEO, **SPEED EFFECTS: LOW, MEDIUM
+(default), HIGH** (for those who find motion hard):
+field of view 70 to 95 degrees with speed, 7 more on the boost and a punch as it lights, eased; the camera low and close
+(12.5 m back, 3.6 up), drawn back under acceleration, pushed in braking, lower at speed, with the camera lag (CAMERA LAG) on turns; a shake that grows with speed,
+rough ground, the boost and knocks; a roll with the bank; a radial blur at the edges and the film's color fringes widening (`speedPost`; the
+FILM LOOK stays off if you set it off, and the MOTION BLUR setting eases the radial blur), dark corners and a pale flash on the boost; streaks of air, specks of
+the ground, dust behind (`speedcues.js`, drawn into the frame, on the card's frame too); pylons close to the line both sides and gate rings, chevrons on the line,
+rocks beside it; engine pitch rising, wind rush, a Doppler-style whoosh past each pylon, a gate chime and a boost kick. The
+HUD: a big speed readout, the boost, lap, gate, clock, the split to your best at each gate, the standings, the arrow to the next gate, the start count.
+
+**Rivals**: 3 to 5, each the same hover craft on the same physics with a skill (0.90 to 1.02) and a lane of its own; the rubber band is mild (at most 5% to 6%, only
+from a gap of 250 m); racers bump. **The developer page**: `dev/speeder.html` (not in the menu) drops the real game onto a track: circuit or run, any world
+by body id, rivals 0 to 5 (0 is a time trial), the effects level, the camera, a driver that steers you so a speed can be looked at, with the handling and the effects read live and the frame
+time of the world's draw. The game's own address does it too: `/?skipmenu=1&speeder=circuit&world=luna&rivals=3&effects=1&seed=x&auto=1&view=close`.
+`node tools/speeder-shots.mjs [--measure] [--gpu]` makes the pictures in `docs/speeder/` (`model`, `grid`, `speed-low|medium|high`, `boost`, `turn`, `drift`, `hud`) and
+times the draw (`frame-times.txt`). Tests: `speeder-physics`, `race-track`, `race-logic`, `speedfx`, `race-mission`, `speeder-hud`.
+
+**Frame time** (the world's draw at speed with five rivals, 320x180 on the processor, headless Chromium on a software renderer, so a card is quicker): 12.8 ms average at MEDIUM (14.6 LOW, 14.4 HIGH), 14 to 20 ms at the 95th percentile; the physics and AI of a six-racer field cost about 0.15 ms a frame (`docs/speeder/frame-times.txt`).
+
+**What is rough.** The feel is tuned by eye on screenshots and the numbers, not yet on a real controller. Rocks are the track's own and a wall of
+ground is a bounce, not the ground's boulders. Rivals take no part in the boosts' lens effects and never drift. The run is rarely between two real settlements (the
+generated systems seldom put two within 60 km), so it goes to a relay mast. The speeder is hired, not carried; no wagers. The renderer's ground grid is now chosen by the height over the ground, not the sphere (`render.js` ground), which the speeder needed over high ground.
+
 
 ## Running
 
