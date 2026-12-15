@@ -328,8 +328,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       the Canvas 2D; a budget of 3,000 stars loaded a few cubes a frame; the whole galaxy cast from its density map on
       the plane plus 24,000 proxy points, faded in from 150 to 1,000 ly; the arms, Sol, Sagittarius A* and the settled
       regions named zoomed out; every catalog star found by the search at any distance, the map flying there)*
-- [ ] Real star systems, added in passes (nearest and best known first): Alpha Centauri, Sirius, Barnard's Star,
-      Wolf 359 ... then Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
+- [ ] Real star systems, added in passes (nearest and best known first): ~~Alpha Centauri, Sirius, Barnard's Star,
+      Wolf 359~~ *(first pass done: Alpha Centauri A and B, Proxima Centauri with b, c and d, Sirius A and the white
+      dwarf B, Barnard's four worlds, Wolf 359: data/realsystems.json, src/space/realsys.js, the binaries on their
+      published orbits; stations at Alpha Centauri and Proxima only; screenshots in docs/real-systems/)* ... then
+      Betelgeuse, Polaris, Sagittarius A*. Zeta² Reticuli with LV-426 in it, where it really is.
 - [x] The Milky Way in the sky of its systems: the band from the galaxy's light as seen from where you are (the
       density summed to the galaxy's edge through the dust: bright toward Sagittarius, a dark rift along the plane,
       dimmer toward the anticenter, a glow over one side from the rim), the core in its true direction, the
@@ -602,9 +605,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Industrial, Agriculture and Colony; the full government list weighted per faction (Criminal its own government beside Anarchy,
       mostly on the frontier and in outposts); Security as High, Medium, Low, Unpoliced and the three Criminal tiers from government and population;
       Independent allegiance for frontier outposts. *(done, untested)*
-- [ ] **Markets by the new economies**: the market (`src/flight/market.js`) trades by Extraction, Industrial,
-      Agriculture, Refinery, High Tech, Service, Tourism only (a system whose economy is Military, Terraforming or
-      Colony makes and wants nothing of its own yet). Give each new economy what it makes and wants.
+- [x] **Markets by the new economies**: Military makes Munitions and Armor Plating and wants fuel, grain, medicines,
+      titanium, superconductors and robotics; Terraforming makes Atmospheric Processors and Soil Cultures and wants
+      purifiers, mining and farm machinery, fuel and robotics; Colony makes Algae and Handicrafts and wants Prefab
+      Habitats (made by Industrial), purifiers, medicines, clothing, grain and fuel. Mixed economies blend as before.
+      *(`src/flight/market.js`, tests/market-new-economies.test.mjs)*
 - [ ] **Map mode: State** (a mode with the minor factions' states, and the states themselves reaching the map's
       legend): None, Retreat, War, Lockdown, Civil Unrest, Civil War, Boom, Expansion, Bust, Outbreak, Famine,
       Election, Investment, Civil Liberty, Incursion, Blight, Natural Disaster, Infrastructure Failure, Drought,

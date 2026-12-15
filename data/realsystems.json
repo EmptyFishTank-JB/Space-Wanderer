@@ -1,0 +1,470 @@
+{
+ "_comment": "Real star systems made by hand, first pass (src/space/realsys.js turns each into the game's system, as sol.js does Sol): Alpha Centauri (A, B), Proxima Centauri (b, c, d), Sirius (A, B the white dwarf), Barnard's Star and Wolf 359, each the star of id 'real:<key>' the Milky Way's catalog (src/space/milkyway.js) puts where it is. Units: galactic l and b in degrees and distance in ly (the catalog turns J2000 right ascension and declination into the game's frame; tests check the two agree to 1%); stars' tempK in K, massSun, radiusSun and lumSun in the Sun's; planets: periodD in days, aAU in AU (from the period by Kepler's third law where the data has none), e, iDeg, nodeDeg, periDeg, MDeg (mean anomaly at J2000) in degrees, massEarth (a minimum mass from radial velocity: massIsMinimum), radiusKm, tempK (equilibrium, unless published). A binary's companion has the relative orbit's published elements (aAU, e, periodYr, iDeg, nodeDeg, periDeg, periapsisYear: from the sky plane, Omega from north through east), put in the galaxy's frame by the star's direction. Where real data is missing the value is filled in plausibly (a rocky world's radius from its mass, an unknown angle from a hash of the planet's id, an equilibrium temperature at an albedo of 0.3) and its field named in that body's `generated` list. A planet's status is 'confirmed' or 'candidate'. `ports`: stations and settlements by hand where the game's story has people (the Meridian Compact has Alpha Centauri and Proxima); null: no one lives there. Numbers are from the papers named in each `source`.",
+ "systems": {
+  "alpha-centauri": {
+   "name": "Alpha Centauri",
+   "galactic": {
+    "l": 315.7343,
+    "b": -0.6807,
+    "ly": 4.366
+   },
+   "source": "SIMBAD / Hipparcos-Gaia parallax 747.2 mas",
+   "star": {
+    "name": "Alpha Centauri A",
+    "cls": "G",
+    "spec": "G2V",
+    "tempK": 5790,
+    "massSun": 1.1,
+    "radiusSun": 1.2234,
+    "lumSun": 1.5059,
+    "source": "Kervella et al. 2017 (A&A 597, A137): interferometric radii, masses from the orbit",
+    "rotH": 528
+   },
+   "companion": {
+    "name": "Alpha Centauri B",
+    "cls": "K",
+    "spec": "K1V",
+    "tempK": 5260,
+    "massSun": 0.907,
+    "radiusSun": 0.8632,
+    "lumSun": 0.4981,
+    "source": "Kervella et al. 2017 (A&A 597, A137): interferometric radii, masses from the orbit",
+    "orbit": {
+     "aAU": 23.4,
+     "e": 0.5179,
+     "periodYr": 79.91,
+     "iDeg": 79.205,
+     "nodeDeg": 204.85,
+     "periDeg": 231.65,
+     "periapsisYear": 1955.56,
+     "source": "Pourbaix et al. 2002 (A&A 386, 280), relative orbit of B about A"
+    }
+   },
+   "bodies": [
+    {
+     "id": "alpha-centauri-ab",
+     "name": "Alpha Centauri Ab",
+     "type": "gas_giant",
+     "status": "candidate",
+     "periodD": 401.781996,
+     "aAU": 1.1,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 114.3,
+     "periDeg": 268.6,
+     "MDeg": 123.5,
+     "massEarth": 95,
+     "massIsMinimum": true,
+     "radiusKm": 60000,
+     "tempK": 269,
+     "atmosphere": "giant",
+     "about": "A candidate gas giant of Alpha Centauri A, a little under Saturn's mass, seen as a bright speck in the infrared at about 1.1 AU: not yet confirmed.",
+     "source": "Beichman et al. 2025 (JWST/MIRI, candidate S1): a Saturn-mass planet near 1.1 AU; orbit not yet known",
+     "generated": [
+      "periodD",
+      "e",
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "tempK"
+     ]
+    }
+   ],
+   "ports": {
+    "faction": "meridian",
+    "stations": [
+     {
+      "slug": "bussard",
+      "name": "Bussard Station",
+      "body": "alpha-centauri-ab",
+      "type": "wheel",
+      "angleDeg": 40
+     }
+    ],
+    "bases": []
+   }
+  },
+  "proxima": {
+   "name": "Proxima Centauri",
+   "galactic": {
+    "l": 313.9391,
+    "b": -1.9293,
+    "ly": 4.2465
+   },
+   "source": "SIMBAD / Gaia DR3 parallax 768.07 mas",
+   "star": {
+    "name": "Proxima Centauri",
+    "cls": "M",
+    "spec": "M5.5Ve",
+    "tempK": 3042,
+    "massSun": 0.1221,
+    "radiusSun": 0.1542,
+    "lumSun": 0.001567,
+    "rotH": 1982.3999999999999,
+    "source": "Ribas/Kervella/Mann et al. 2016-2019: radius 0.1542 Rsun (Kervella 2003, Mann 2015), mass 0.1221 Msun (Mann 2019), luminosity 0.001567 Lsun (Ribas 2017)"
+   },
+   "bodies": [
+    {
+     "id": "proxima-d",
+     "name": "Proxima Centauri d",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 5.12,
+     "aAU": 0.02884,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 309.9,
+     "periDeg": 138.5,
+     "MDeg": 257.7,
+     "massEarth": 0.26,
+     "massIsMinimum": true,
+     "radiusKm": 4369,
+     "tempK": 298,
+     "atmosphere": "none",
+     "source": "Faria et al. 2022 (A&A 658, A115)",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "proxima-b",
+     "name": "Proxima Centauri b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 11.18465,
+     "aAU": 0.04856,
+     "e": 0.02,
+     "iDeg": 0,
+     "nodeDeg": 243.2,
+     "periDeg": 341.4,
+     "MDeg": 192.6,
+     "massEarth": 1.07,
+     "massIsMinimum": true,
+     "radiusKm": 6493,
+     "tempK": 234,
+     "atmosphere": "thin",
+     "rotH": 268.4316,
+     "about": "A rocky world in the habitable zone of a flaring red dwarf, turning once an orbit so one face looks always at it: the nearest known world beyond the Sun's.",
+     "source": "Suarez Mascareno et al. 2020 (A&A 639, A77) ESPRESSO radial velocities",
+     "generated": [
+      "atmosphere",
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm"
+     ]
+    },
+    {
+     "id": "proxima-c",
+     "name": "Proxima Centauri c",
+     "type": "ice_giant",
+     "status": "candidate",
+     "periodD": 1928,
+     "aAU": 1.504,
+     "e": 0.04,
+     "iDeg": 0,
+     "nodeDeg": 77.8,
+     "periDeg": 68.1,
+     "MDeg": 300.2,
+     "massEarth": 7,
+     "massIsMinimum": true,
+     "radiusKm": 14000,
+     "tempK": 39,
+     "atmosphere": "giant",
+     "source": "Damasso et al. 2020 (Sci. Adv. 6, eaax7467); mass from Benedict & McArthur 2020; disputed",
+     "generated": [
+      "radiusKm",
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg"
+     ]
+    }
+   ],
+   "ports": {
+    "faction": "meridian",
+    "stations": [
+     {
+      "slug": "anglada",
+      "name": "Anglada Station",
+      "body": "proxima-b",
+      "type": "drum",
+      "angleDeg": 100
+     }
+    ],
+    "bases": [
+     {
+      "slug": "pale-dot",
+      "name": "Pale Dot Camp",
+      "body": "proxima-b",
+      "lat": 6,
+      "lon": 84
+     }
+    ]
+   }
+  },
+  "sirius": {
+   "name": "Sirius",
+   "galactic": {
+    "l": 227.2303,
+    "b": -8.8903,
+    "ly": 8.611
+   },
+   "source": "SIMBAD / Hipparcos parallax 379.21 mas",
+   "star": {
+    "name": "Sirius A",
+    "cls": "A",
+    "spec": "A1V",
+    "tempK": 9940,
+    "massSun": 2.063,
+    "radiusSun": 1.711,
+    "lumSun": 25.4,
+    "rotH": 132,
+    "source": "Liebert et al. 2005 (ApJ 630, L69), Bond et al. 2017 (ApJ 840, 70)"
+   },
+   "companion": {
+    "name": "Sirius B",
+    "cls": "D",
+    "spec": "DA2",
+    "tempK": 25200,
+    "massSun": 1.018,
+    "radiusSun": 0.0084,
+    "lumSun": 0.056,
+    "source": "Liebert et al. 2005 (ApJ 630, L69), Bond et al. 2017 (ApJ 840, 70)",
+    "orbit": {
+     "aAU": 19.8,
+     "e": 0.5923,
+     "periodYr": 50.13,
+     "iDeg": 136.52,
+     "nodeDeg": 45.4,
+     "periDeg": 147.27,
+     "periapsisYear": 1994.37,
+     "source": "Bond et al. 2017 (ApJ 840, 70), relative orbit of B about A"
+    }
+   },
+   "bodies": [],
+   "ports": null
+  },
+  "barnard": {
+   "name": "Barnard's Star",
+   "galactic": {
+    "l": 31.0089,
+    "b": 14.0626,
+    "ly": 5.9629
+   },
+   "source": "SIMBAD / Gaia DR3 parallax 546.98 mas",
+   "star": {
+    "name": "Barnard's Star",
+    "cls": "M",
+    "spec": "M4V",
+    "tempK": 3278,
+    "massSun": 0.162,
+    "radiusSun": 0.187,
+    "lumSun": 0.00346,
+    "rotH": 3120,
+    "source": "Gonzalez Hernandez et al. 2024 (A&A 690, A79); Ribas et al. 2018 (Nature 563, 365)"
+   },
+   "bodies": [
+    {
+     "id": "barnard-d",
+     "name": "Barnard's Star d",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 2.34,
+     "aAU": 0.0188,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 165.4,
+     "periDeg": 201.9,
+     "MDeg": 297.9,
+     "massEarth": 0.263,
+     "massIsMinimum": true,
+     "radiusKm": 4383,
+     "tempK": 450,
+     "atmosphere": "none",
+     "source": "Basant et al. 2025 (ApJL 991, L1): ESPRESSO and MAROON-X radial velocities",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "barnard-b",
+     "name": "Barnard's Star b",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 3.1533,
+     "aAU": 0.02294,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 5.1,
+     "periDeg": 259.7,
+     "MDeg": 187.8,
+     "massEarth": 0.298,
+     "massIsMinimum": true,
+     "radiusKm": 4539,
+     "tempK": 407,
+     "atmosphere": "none",
+     "source": "Basant et al. 2025 (ApJL 991, L1): ESPRESSO and MAROON-X radial velocities",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "barnard-c",
+     "name": "Barnard's Star c",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 4.124,
+     "aAU": 0.02744,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 168,
+     "periDeg": 231.8,
+     "MDeg": 295.4,
+     "massEarth": 0.34,
+     "massIsMinimum": true,
+     "radiusKm": 4710,
+     "tempK": 372,
+     "atmosphere": "none",
+     "source": "Basant et al. 2025 (ApJL 991, L1): ESPRESSO and MAROON-X radial velocities",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "barnard-e",
+     "name": "Barnard's Star e",
+     "type": "rocky",
+     "status": "confirmed",
+     "periodD": 6.739,
+     "aAU": 0.03806,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 268.2,
+     "periDeg": 300.3,
+     "MDeg": 94.1,
+     "massEarth": 0.193,
+     "massIsMinimum": true,
+     "radiusKm": 4019,
+     "tempK": 316,
+     "atmosphere": "none",
+     "source": "Basant et al. 2025 (ApJL 991, L1): ESPRESSO and MAROON-X radial velocities",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    }
+   ],
+   "ports": null
+  },
+  "wolf-359": {
+   "name": "Wolf 359",
+   "galactic": {
+    "l": 244,
+    "b": 56.1,
+    "ly": 7.856
+   },
+   "source": "SIMBAD / Gaia DR3 parallax 415.18 mas",
+   "star": {
+    "name": "Wolf 359",
+    "cls": "M",
+    "spec": "M6V",
+    "tempK": 2749,
+    "massSun": 0.11,
+    "radiusSun": 0.144,
+    "lumSun": 0.00109,
+    "rotH": 64.80000000000001,
+    "source": "Pineda et al. 2021 (ApJ 918, 40); Mann et al. 2015"
+   },
+   "bodies": [
+    {
+     "id": "wolf-359-b",
+     "name": "Wolf 359 b",
+     "type": "rocky",
+     "status": "candidate",
+     "periodD": 2.6869,
+     "aAU": 0.01812,
+     "e": 0,
+     "iDeg": 0,
+     "nodeDeg": 240.8,
+     "periDeg": 33.8,
+     "MDeg": 241.1,
+     "massEarth": 1.9,
+     "massIsMinimum": true,
+     "radiusKm": 7625,
+     "tempK": 343,
+     "atmosphere": "none",
+     "source": "Tuomi et al. 2019 (arXiv:1906.04644), radial velocities; not confirmed by later analyses",
+     "generated": [
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "radiusKm",
+      "tempK",
+      "atmosphere"
+     ]
+    },
+    {
+     "id": "wolf-359-c",
+     "name": "Wolf 359 c",
+     "type": "ice_giant",
+     "status": "candidate",
+     "periodD": 2938,
+     "aAU": 1.924,
+     "e": 0.1,
+     "iDeg": 0,
+     "nodeDeg": 198.1,
+     "periDeg": 160.5,
+     "MDeg": 78.8,
+     "massEarth": 3.8,
+     "massIsMinimum": true,
+     "radiusKm": 13300,
+     "tempK": 33,
+     "atmosphere": "giant",
+     "source": "Tuomi et al. 2019 (arXiv:1906.04644), radial velocities; not confirmed by later analyses",
+     "generated": [
+      "radiusKm",
+      "iDeg",
+      "nodeDeg",
+      "periDeg",
+      "MDeg",
+      "tempK"
+     ]
+    }
+   ],
+   "ports": null
+  }
+ }
+}

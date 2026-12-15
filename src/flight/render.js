@@ -17,7 +17,7 @@ import { ringShadowSoft, planetShadow } from '../render/ringlight.js';
 import { lookAir, lookOfAny } from '../render/looks.js';
 import { Raster, pack } from '../walk/raster.js';
 import { v3, rotate, stationFrame, STATION, solid, latLon, atLatLon, relief, wetAt, standOf, inDrum, groundUnder, occluder, orbitOffset } from './world3d.js';
-import { KM_PER_LS } from '../space/system.js';
+import { KM_PER_LS, companionPos } from '../space/system.js';
 import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
 import { satelliteMesh } from './poi.js';
@@ -540,7 +540,7 @@ export class SpaceRenderer {
     // (a black hole that has it as its feeding star draws it at the hole instead, by the hole's gas: accretion.js companionView)
     const eaten = comp && o.scene.star && o.scene.star.b && o.scene.star.b.cls === 'BH' && (holeGas(o.scene.star, o.scene) || {}).comp;
     if (comp && !eaten) {
-      const D = comp.sepAU * 499 * C_KMS, P = [Math.cos(comp.angle) * D, Math.sin(comp.angle) * D, 0], d = v3.norm(v3.sub(P, cam.p));
+      const P = companionPos(o.scene.sys, o.scene.mt ?? o.t ?? 0).map((v) => v * C_KMS), d = v3.norm(v3.sub(P, cam.p)); // (a real binary's companion on its orbit)
       const c = COMPANION_C[comp.cls] || [255, 220, 190];
       put(d, c, 1, true);
       const z = v3.dot(d, f);

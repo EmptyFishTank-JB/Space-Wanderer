@@ -258,17 +258,19 @@ const hms = (h, m, s) => h + m / 60 + s / 3600;
 const dms = (d, m, s) => Math.sign(d || 1) * (Math.abs(d) + m / 60 + s / 3600);
 /**
  * The real stars: { key, name, ra (h), dec (deg), ly, cls (the game's class), spec (its spectral type), v (its visual
- * magnitude as seen from Earth, a pair's or a triple's together), companions? }; Sol has its absolute magnitude (absMag)
+ * magnitude as seen from Earth, a pair's or a triple's together), settled? (a real system the story has people in: its
+ * faction, outpost and pop, as ports.js inhabited gives them, or null for one it has none in; left out, the rules decide),
+ * companions? }; Sol has its absolute magnitude (absMag)
  * instead. The nearest first (all the systems within about 13 ly the catalog knows), then the best known farther out.
  */
 export const CATALOG_SRC = [
   { key: 'sol', name: 'Sol', pos: [0, 0, 0], cls: 'G', spec: 'G2V', absMag: 4.83 },
-  { key: 'proxima', name: 'Proxima Centauri', ra: hms(14, 29, 43), dec: dms(-62, 40, 46), ly: 4.246, cls: 'M', spec: 'M5.5Ve', v: 11.13 },
-  { key: 'alpha-centauri', name: 'Alpha Centauri', ra: hms(14, 39, 36), dec: dms(-60, 50, 2), ly: 4.37, cls: 'G', spec: 'G2V + K1V', v: -0.27 },
-  { key: 'barnard', name: "Barnard's Star", ra: hms(17, 57, 48.5), dec: dms(4, 41, 36), ly: 5.96, cls: 'M', spec: 'M4V', v: 9.51 },
-  { key: 'wolf-359', name: 'Wolf 359', ra: hms(10, 56, 29), dec: dms(7, 0, 53), ly: 7.86, cls: 'M', spec: 'M6V', v: 13.51 },
+  { key: 'proxima', name: 'Proxima Centauri', ra: hms(14, 29, 43), dec: dms(-62, 40, 46), ly: 4.246, cls: 'M', spec: 'M5.5Ve', v: 11.13, settled: { faction: 'meridian', outpost: false, pop: 0.35 } },
+  { key: 'alpha-centauri', name: 'Alpha Centauri', ra: hms(14, 39, 36), dec: dms(-60, 50, 2), ly: 4.37, cls: 'G', spec: 'G2V + K1V', v: -0.27, settled: { faction: 'meridian', outpost: false, pop: 0.7 } },
+  { key: 'barnard', name: "Barnard's Star", ra: hms(17, 57, 48.5), dec: dms(4, 41, 36), ly: 5.96, cls: 'M', spec: 'M4V', v: 9.51, settled: null },
+  { key: 'wolf-359', name: 'Wolf 359', ra: hms(10, 56, 29), dec: dms(7, 0, 53), ly: 7.86, cls: 'M', spec: 'M6V', v: 13.51, settled: null },
   { key: 'lalande-21185', name: 'Lalande 21185', ra: hms(11, 3, 20), dec: dms(35, 58, 12), ly: 8.31, cls: 'M', spec: 'M2V', v: 7.52 },
-  { key: 'sirius', name: 'Sirius', ra: hms(6, 45, 8.9), dec: dms(-16, 42, 58), ly: 8.6, cls: 'A', spec: 'A1V + DA2', v: -1.46 },
+  { key: 'sirius', name: 'Sirius', ra: hms(6, 45, 8.9), dec: dms(-16, 42, 58), ly: 8.6, cls: 'A', spec: 'A1V + DA2', v: -1.46, settled: null },
   { key: 'luyten-726-8', name: 'Luyten 726-8', ra: hms(1, 39, 1), dec: dms(-17, 57, 1), ly: 8.73, cls: 'M', spec: 'M5.5V + M6V', v: 12.0 },
   { key: 'ross-154', name: 'Ross 154', ra: hms(18, 49, 49), dec: dms(-23, 50, 10), ly: 9.7, cls: 'M', spec: 'M3.5V', v: 10.44 },
   { key: 'ross-248', name: 'Ross 248', ra: hms(23, 41, 55), dec: dms(44, 10, 30), ly: 10.29, cls: 'M', spec: 'M5.5V', v: 12.29 },

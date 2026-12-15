@@ -47,6 +47,7 @@ export const MW1_REGIONS = [
 /** Is this star's system inhabited? Cheap: no system generation. Returns { faction, outpost, pop } or null; pop (0..1): how populous, from none at a settled region's edge (and out on the frontier) to the most at its heart. */
 export function inhabited(seed, star) {
   if (star.real && star.real.key === 'sol') return { faction: 'meridian', outpost: false, pop: 1 }; // (home)
+  if (star.real && star.real.settled !== undefined) return star.real.settled ? { ...star.real.settled } : null; // (a real system the story has settled, or not: milkyway.js CATALOG_SRC)
   const st = hrng(seed, 'inhabited', star.id);
   const u = rand(st);
   for (const c of MW1_REGIONS) {

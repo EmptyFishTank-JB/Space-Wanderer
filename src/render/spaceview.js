@@ -3,7 +3,7 @@
 // away is a pinpoint; in orbital cruise it fills the glass.
 import { missionSeconds } from '../sim/clock.js';
 import { currentSystem, shipPos, orbitArrive } from '../space/flight.js';
-import { bodyPos, KM_PER_LS } from '../space/system.js';
+import { bodyPos, companionPos, KM_PER_LS } from '../space/system.js';
 import { starById } from '../space/galaxy.js';
 import { hash, strHash } from './gfx.js';
 import { skyFor } from './sky.js';
@@ -84,11 +84,12 @@ export function spaceView(state, data) {
   const comp = sys.star.companion;
   if (comp) {
     const def = data.space.starClasses[comp.cls];
-    const cx = Math.cos(comp.angle) * comp.sepAU * LS_PER_AU, cy = Math.sin(comp.angle) * comp.sepAU * LS_PER_AU;
+    const [cx, cy] = companionPos(sys, mt); // (a real binary's on its orbit; a generated one's fixed)
     const dx = cx - p.x, dy = cy - p.y;
     const dc = len(dx, dy) || 1;
-    const rad = Math.sqrt(def.radius[0] * def.radius[1]) * LS_PER_RSUN;
-    const lum = Math.sqrt(Math.max(def.lum[0], 1e-6) * def.lum[1]);
+    // (a real companion has its own size and light; a generated one the middle of its class's)
+    const rad = (comp.radiusSun || Math.sqrt(def.radius[0] * def.radius[1])) * LS_PER_RSUN;
+    const lum = comp.lum || Math.sqrt(Math.max(def.lum[0], 1e-6) * def.lum[1]);
     view.objects.push({ kind: 'star', id: 'companion', bearing: wrap(Math.atan2(dy, dx) - heading), elev: 0.09, angR: Math.asin(Math.min(1, rad / dc)), dist: dc, color: def.color,
       star: { cls: comp.cls, color: def.color, lum, label: `${def.label} companion`, radius: rad } });
   }

@@ -1130,6 +1130,16 @@ comets, each its real size:
 The bodies' looks (each by its `look` in `data/sol.json`) are their own work; until they come, each is drawn as its
 type is.
 
+**The real star systems**, first pass, are made by hand too (`data/realsystems.json`, built by `src/space/realsys.js`),
+each the catalog star of its id (`real:alpha-centauri`, `real:proxima`, `real:sirius`, `real:barnard`, `real:wolf-359`)
+where it really is, replacing any generated star there: Alpha Centauri A and B on their published 79.9-year orbit
+(with a candidate giant, Ab, and the Meridian Compact's Bussard Station round it), Proxima Centauri with b, d and the
+candidate c (Anglada Station and Pale Dot Camp on Proxima b), Sirius A and the white dwarf B on their 50-year orbit,
+Barnard's Star with its four close worlds, Wolf 359 with its two candidates. A binary's companion moves on its orbit
+(`companionPos` in `system.js`: the sky's elements turned into the galaxy's frame by the star's direction); a world's
+fields the papers lack are filled in plausibly and named in its `generated` list. Without the file they're generated as
+any star is. Screenshots: docs/real-systems/ (`node tools/real-systems-shots.mjs`).
+
 **Mavis 1102** is a place made by hand: a huge deep red gas giant, from a painting.
 It's 2.023 times Jupiter's radius
 (144,628 km) and 1,102 Earths' mass, and looks as the painting does:
@@ -3751,6 +3761,7 @@ src/space/            spaceflight & exploration — zero DOM, deterministic
   galaxy.js           the Milky Way's lookups: stars by id from their 20 ly cubes and the catalog, density field with rifts, neighbor search
   system.js           star + planets + moons + belts, Kepler orbits, signals, beauty/rarity
   sol.js              Sol made by hand from data/sol.json: real orbits and poles, rings, belts, ports, its frame
+  realsys.js          the real systems made by hand from data/realsystems.json: Alpha Centauri, Proxima, Sirius, Barnard's Star, Wolf 359
   flight.js           flight modes: supercruise, scooping, charging/hyperspace, descent/ascent
   navigator.js        route plotting (fuel-safe), in-system agendas, rift detection
   discovery.js        survey/scan results, wonder & novelty, keepsakes, confirmed life
