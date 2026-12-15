@@ -98,8 +98,10 @@ open with what's wrong).
   - [ ] Wire the scores into the game (they are only on the test page): Codex's routing in
         `proposals/audio-score-handoff.md` (explore, planet, mining, giant, combat), and where Last Stand, Far Shore
         and Cosmic Sirens belong (a bigger fight; the edge of the known; the loneliest stretches of deep space).
-- [ ] **The Huygens Carrier's interior has missing textures** (seen in play): faces inside it (the Keel Gallery and
+- [x] **The Huygens Carrier's interior has missing textures** (seen in play): faces inside it (the Keel Gallery and
       the ways in from the pads) drawn without their finishes. Find which and give them their textures.
+      *(done: they weren't missing a texture, they were wound the wrong way and culled: both end walls with their
+      departure boards, the five lifts' doors and PAD signs, the core's pad 3 door and crew board; tests/keel-textures.test.mjs)*
 - [ ] **Landing that follows the ground.** Every vehicle (the ship, the skiff, the rover, and other ships setting
       down) settles at the angle of the ground under it, not level to the world: the terrain decides the landing.
   - [x] A landing angle each vehicle accepts (by its gear: a ship's legs take less slope than the rover's wheels);
