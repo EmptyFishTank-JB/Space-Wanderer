@@ -13,6 +13,7 @@
 // DETAIL_MAX), the numbers are made small first (packRun) or the world stays the processor's (canDraw).
 
 import { AIR_GLSL } from '../render/scatter.js';
+import { GLSL_LIGHT } from './lighting.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const WORLDS_VS = `#version 300 es
@@ -48,6 +49,7 @@ const float TAU = 6.283185307179586;
 const float PI = 3.141592653589793;
 // (the air's forward scattering: scatter.js's numbers and lobe, the processor's own)
 ${AIR_GLSL}
+${GLSL_LIGHT}
 
 layout(std140) uniform Run { vec4 uView; vec4 uE[MAX_E * ENTRY]; };
 uniform sampler2D uBase;
@@ -130,7 +132,7 @@ vec3 planetColor(int e, int flags, int layer, int seed, vec3 bp, vec3 nn, float 
     if (ca > 0.0) c += (uE[e + 8].xyz - c) * ca;
   }
   float lam = dot(nn, uE[e + 6].xyz);
-  float sh = 0.03 + clamp(lam * 1.05 + 0.04, 0.0, 1.0);
+  float sh = 0.03 + lsSunSoft(lam);
   c *= sh;
   if (ca > 0.0) c += uE[e + 8].xyz * (fsSilver(cs, lam) * ca);
   if ((flags & LIMB) != 0) {

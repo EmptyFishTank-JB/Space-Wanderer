@@ -42,6 +42,7 @@ import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
 const HZ3 = [0, 0, 0, 0];
 import { wetFrac, seaKOf, seaMaskOf } from './sea.js';
+import { coneFalloff, rangeFalloff, sunSoft, softOn, smoothstep, bayer } from './lighting.js';
 import { giantField, flowFrame, unlitAt, GiantFace } from './giantflow.js';
 import { holeGas, makeView, traceRay, photonRing, reachB, reachOf, COMPANION_C, B_CRIT, jetAt, jetCurve, JET_LEN, JET_R0 } from './accretion.js';
 
@@ -159,9 +160,10 @@ export function exhaustsOf(m) {
  * pad you're cleared to (pad); the rest steady. Its color, dimmed where it's between flashes.
  */
 export function lampColor(p, t, pad = null) {
-  if (p.tag === 'slotL' || p.tag === 'slotR') return (Math.sin(t * 4) > 0) === (p.tag === 'slotL') ? p.c : mul(p.c, 0.3);
+  // (the blinks ease in and out, not on and off: lighting.js softOn; the GLSL has the same, gpu-models-glsl.js)
+  if (p.tag === 'slotL' || p.tag === 'slotR') { const a = softOn(Math.sin(t * 4), -0.2, 0.2); return mul(p.c, 0.3 + 0.7 * (p.tag === 'slotL' ? a : 1 - a)); }
   if (p.tag === 'chase') return mul(p.c, ((t * 6 + p.i) % 10) < 1.5 ? 1 : 0.25);
-  if (p.tag === 'beacon') return Math.sin(t * 2.2) > 0.7 ? p.c : mul(p.c, 0.2);
+  if (p.tag === 'beacon') return mul(p.c, 0.2 + 0.8 * softOn(Math.sin(t * 2.2), 0.55, 0.85));
   if (p.tag === 'approach') return mul(p.c, (((12 - p.i) - t * 6) % 12 + 12) % 12 < 1.6 ? 1 : 0.28); // running in toward the slot
   if (p.tag === 'padlight') return pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45);
   return p.c;
@@ -328,6 +330,41 @@ function glowNodes(sp, frame) {
   return GLOW_NODES.get(key);
 }
 
+/** A model's mesh (the polygons of its kind, in its own axes). */
+export function modelMeshOf(m) {
+  return isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+}
+/** A model's lamp polygon, lit as it is at t (s): the thrust by the burn, a glow breathing, a sparkle, a nav light or beacon easing on and off (softOn), the rest steady. */
+export function modelLamp(p, m, t) {
+  if (p.tag === 'thrust') return mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0));
+  if (p.tag === 'glow') return mul(p.c, 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - (p.i || 0))));
+  if (p.tag === 'sparkle') return mul(p.c, 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.3 + (p.i || 0))) ** 10);
+  if (p.tag === 'beacon' || p.tag === 'nav') return mul(p.c, 0.3 + 0.7 * softOn(Math.sin(t * 3)));
+  return p.c;
+}
+// ───────── points of light: the halo each lit lamp throws ─────────
+/** The tags of the lamps that glow: nav lights, beacons, the slot's and the pads' lights, a post's lamp, the rover's headlamps, a hull's glow. */
+const HALO_TAGS = new Set(['nav', 'beacon', 'slotL', 'slotR', 'padlight', 'approach', 'chase', 'post', 'roverHeadlight', 'glow']);
+const LAMP_PTS = new WeakMap();
+/** A mesh's glowing lamps (kept): [{ v: its middle, in the mesh's axes, p: the polygon, r: its half width (m) }]. */
+function lampPoints(mesh) {
+  let out = LAMP_PTS.get(mesh);
+  if (out) return out;
+  out = [];
+  for (const p of mesh) {
+    if (p.kind !== 'lamp' || !HALO_TAGS.has(p.tag) || !p.pts || p.gear) continue;
+    const n = p.pts.length, v = [0, 0, 0];
+    for (const q of p.pts) { v[0] += q[0] / n; v[1] += q[1] / n; v[2] += q[2] / n; }
+    let r = 0;
+    for (const q of p.pts) r = Math.max(r, Math.hypot(q[0] - v[0], q[1] - v[1], q[2] - v[2]));
+    out.push({ v, p, r });
+  }
+  LAMP_PTS.set(mesh, out);
+  return out;
+}
+/** How far off a lamp's halo is seen (m), and how it eases out to nothing there. */
+const HALO_FAR0 = 1500, HALO_FAR1 = 6000, HALO_MAX = 56;
+
 export class SpaceRenderer {
   constructor() {
     this.bufs = {};
@@ -394,6 +431,7 @@ export class SpaceRenderer {
     if (o.rocks && o.rocks.length) { this.rocks(o); this.beltHaze(o); }
     tm('things', t0);
     if (o.spots && o.spots.length) { t0 = performance.now(); this.spotlight(o); tm('lights', t0); }
+    t0 = performance.now(); this.halos(o); tm('halos', t0);
     if (this.airFrame) {
       // in a giant's air: everything drawn so far (the ships, the aerostats, the fauna, your own hull) fogged by the air
       // between it and the eye, then the cockpit you look out of
@@ -1283,7 +1321,7 @@ export class SpaceRenderer {
                   if (ca > 0) { cr += (CC[0] - cr) * ca; cg += (CC[1] - cg) * ca; cb += (CC[2] - cb) * ca; }
                 }
                 lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
-                const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
+                const sh = 0.03 + sunSoft(lam);
                 cr *= sh; cg *= sh; cb *= sh;
                 if (ca > 0) {
                   // (a cloud lit from behind has a silver lining, looking toward the star: scatter.js)
@@ -1665,12 +1703,12 @@ export class SpaceRenderer {
           const slope = v3.dot(nn, [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]]);
           let cc = mix(mix(colorAt(p), colorAt(q), 0.5), colorAt(s), 0.33);
           if (slope < 0.82) cc = mix(cc, rock, clamp01((0.82 - slope) * 3));
-          let lit = 0.06 + clamp01(lam * 1.2 - 0.05); // starlight on the night side
+          let lit = 0.06 + sunSoft((lam * 1.2 - 0.09) / 1.05); // starlight on the night side (the same ramp as before, eased in at its ends: no corner at the terminator)
           for (const l of lamps) {
             const vx2 = A[0] - l.p[0], vy2 = A[1] - l.p[1], vz2 = A[2] - l.p[2], dl = Math.hypot(vx2, vy2, vz2);
             if (dl > l.range || dl < 0.01) continue;
-            const cone = clamp01(((vx2 * l.d[0] + vy2 * l.d[1] + vz2 * l.d[2]) / dl) * 1.6 - 0.5), face = clamp01(-(vx2 * nn[0] + vy2 * nn[1] + vz2 * nn[2]) / dl + 0.3);
-            lit += l.k * (1 - dl / l.range) ** 2 * cone * face;
+            const cone = coneFalloff((vx2 * l.d[0] + vy2 * l.d[1] + vz2 * l.d[2]) / dl, 0.3125, 0.9375), face = clamp01(-(vx2 * nn[0] + vy2 * nn[1] + vz2 * nn[2]) / dl + 0.3);
+            lit += l.k * rangeFalloff(dl, l.range) * cone * face;
           }
           cc = mul(cc, lit);
           let hz = 0;
@@ -1820,7 +1858,7 @@ export class SpaceRenderer {
     const L = loc(v3.norm(v3.mul(fr.c, -1)));
     const inside = inDrum(q, 4); // (the drum's octagon: a box round it would count you inside beside its diagonal faces, and draw the hangar there instead of the hull)
     const front = q[0] > STATION.L / 2;
-    const blink = Math.sin(t * 4) > 0;
+    const blink = softOn(Math.sin(t * 4), -0.2, 0.2);
     const TX = stationTextures();
     for (const p of stationMesh(st.type)) {
       if (p.extra) { if (inside) continue; } // what its kind built round the drum: from outside only
@@ -1837,7 +1875,7 @@ export class SpaceRenderer {
         const nx = p.n ? Math.abs(p.n[0]) : 0;
         k = nx > LIGHT.hangarWallNx ? LIGHT.hangarWall : LIGHT.hangarFloor;
         c = mul(p.c, k);
-        if (p.tag === 'padring' && o.pad === p.pad) c = blink ? LIGHT.padOn : LIGHT.padOff;
+        if (p.tag === 'padring' && o.pad === p.pad) c = mix(LIGHT.padOff, LIGHT.padOn, blink);
       }
       if (p.tex) {
         // plating, laid on in meters: the size of texture for how far off it is, so it reads near and holds still far
@@ -1934,8 +1972,8 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
-      const blink = Math.sin(t * 4) > 0;
+      const mesh = modelMeshOf(m);
+      const blink = softOn(Math.sin(t * 4), -0.2, 0.2);
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
       const wheelPoses = new Map(), swivels = {};
@@ -1984,10 +2022,10 @@ export class SpaceRenderer {
           continue;
         }
         let c;
-        if (p.tag === 'padring' && m.pad === p.pad) c = blink ? LIGHT.padOn : LIGHT.padOff;
+        if (p.tag === 'padring' && m.pad === p.pad) c = mix(LIGHT.padOff, LIGHT.padOn, blink);
         else if (p.tag === 'padlight') c = m.pad === p.pad ? (((t * 8 + p.i) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45);
         else if (p.tag === 'roverHeadlight' && m.lights === false) c = mul(p.c, 0.12);
-        else if (p.kind === 'lamp') c = p.tag === 'thrust' ? mul(p.c, 0.25 + 0.75 * Math.max(m.thrust || 0, m.charge || 0)) : p.tag === 'glow' ? mul(p.c, 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(t * 1.6 - (p.i || 0)))) : p.tag === 'sparkle' ? mul(p.c, 0.45 + 0.55 * Math.max(0, Math.sin(t * 2.3 + (p.i || 0))) ** 10) : p.tag === 'beacon' || p.tag === 'nav' ? (Math.sin(t * 3) > 0 ? p.c : mul(p.c, 0.3)) : p.c;
+        else if (p.kind === 'lamp') c = modelLamp(p, m, t);
         else if (p.kind === 'glass') c = mul(p.c, (LIGHT.glassBase + LIGHT.glassSun * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun) * env);
         else c = mul(p.c, amb + (1 - amb) * Math.max(0, v3.dot(p.n || [0, 0, 1], L)) * sun + (top && top * Math.max(0, v3.dot(p.n || [0, 0, 1], U))));
         // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
@@ -2485,6 +2523,70 @@ export class SpaceRenderer {
     }
   }
 
+  // ───────── points of light ─────────
+  /**
+   * The glow round each lit lamp (a nav light, a beacon, a station's slot lights, a post's lamp, a craft's landing light or
+   * headlamp): a soft round halo of its color, added over what's behind it, not where something nearer stands. Its width is the lamp's
+   * own seen from here (a floor of a pixel and a half at the picture's size, a ceiling of a few, so it reads from afar and doesn't
+   * swamp the view up close), its strength easing out between 1.5 and 6 km, and with the lamp's own level as a blink eases it (no
+   * on and off, so no popping); at a float center, so it glides over the pixels as the view moves instead of stepping. Drawn after
+   * the beams of light (spotlight), as a layer of the card's frame where the card draws (render-post.js).
+   */
+  halos(o) {
+    if (o.halos === false) return;
+    const { cam, t } = o, list = [];
+    const view = (w) => { const d = v3.sub(w, cam.p); return [v3.dot(d, cam.r) * 1000, v3.dot(d, cam.u) * 1000, v3.dot(d, cam.f) * 1000]; };
+    const push = (w, c, a, size) => {
+      const V = view(w), z = V[2];
+      if (z < 1.5 || z > HALO_FAR1 || a <= 0.01) return;
+      list.push({ V, z, c, a: a * (1 - smoothstep(HALO_FAR0, HALO_FAR1, z)), size });
+    };
+    const lampsOf = (mesh, org, f, r, u, colorOf) => {
+      for (const L of lampPoints(mesh)) {
+        const c = colorOf(L.p), lum = Math.max(c[0], c[1], c[2]) / 255;
+        if (lum < 0.12) continue;
+        const w = v3.add(org, v3.mul(v3.add(v3.add(v3.mul(f, L.v[0]), v3.mul(r, L.v[1])), v3.mul(u, L.v[2])), 0.001));
+        push(w, c, smoothstep(0.12, 0.9, lum), Math.max(0.3, L.r));
+      }
+    };
+    for (const m of o.models || []) {
+      if (m.dark || m.mesh === 'fauna' || m.mesh === 'speck' || m.mesh === 'settler') continue;
+      if (v3.len(v3.sub(m.p, cam.p)) * 1000 > HALO_FAR1 + 400) continue;
+      lampsOf(modelMeshOf(m), m.p, m.f, m.r, m.u, (p) => (p.tag === 'padlight' ? (m.pad === p.pad ? (((t * 8 + (p.i || 0)) % 16) < 4 ? LIGHT.padLight : LIGHT.padDim) : mul(p.c, 0.45)) : p.tag === 'roverHeadlight' && m.lights === false ? mul(p.c, 0.12) : modelLamp(p, m, t)));
+    }
+    const st = o.scene.station;
+    if (st) {
+      const fr = stationFrame(st, t);
+      if (v3.len(v3.sub(cam.p, fr.c)) <= 90) lampsOf(stationMesh(st.type), fr.c, fr.f, fr.r, fr.u, (p) => lampColor(p, t, o.pad));
+    }
+    // a craft's own lights: a warm point at the lamp (the beam it throws is spotlight's)
+    for (const L of o.spots || []) push(L.p, L.c ? L.c : [255, 240, 205], Math.min(1, 0.55 * L.k), 0.4);
+    for (const L of o.lamps || []) if (L.d && L.range >= 40 && L.k > 0.5) push(L.p, [255, 244, 220], Math.min(1, 0.5 * L.k), 0.3);
+    if (!list.length) return;
+    list.sort((a, b) => a.z - b.z);
+    const R = this.R, col = R.color, dep = R.depth, BL = this.BL;
+    for (const h of list.slice(0, HALO_MAX)) {
+      const cx = W / 2 + (FOCAL * h.V[0]) / h.z, cy = H / 2 - (FOCAL * h.V[1]) / h.z;
+      const rad = Math.min(8 * SCALE, Math.max(2.8 * SCALE, (FOCAL * 0.9 * h.size) / h.z));
+      if (cx < -rad || cy < -rad || cx > W + rad || cy > H + rad) continue;
+      const iz = (1 / (h.z - 0.5)) * 1.03, x0 = Math.max(0, Math.floor(cx - rad)), x1 = Math.min(W - 1, Math.ceil(cx + rad)), y0 = Math.max(0, Math.floor(cy - rad)), y1 = Math.min(H - 1, Math.ceil(cy + rad));
+      const lum = Math.max(h.c[0], h.c[1], h.c[2]) / 255, norm = 1 / Math.max(0.2, lum); // (the halo's color at full strength: the lamp's hue, not its dimness; its level is h.a)
+      const hc = [h.c[0] * norm, h.c[1] * norm, h.c[2] * norm];
+      for (let y = y0; y <= y1; y++)
+        for (let x = x0; x <= x1; x++) {
+          const q = ((x + 0.5 - cx) ** 2 + (y + 0.5 - cy) ** 2) / (rad * rad);
+          if (q >= 1) continue;
+          const w = h.a * 0.7 * (1 - q) * (1 - q) / (1 + 3 * q); // (a bright middle falling off quickly and reaching 0 at the rim with no slope)
+          if (w < 0.004) continue;
+          if (BL) { BL.add(x, y, iz, hc, w); continue; } // (recorded for the card's frame)
+          const k = y * W + x;
+          if (dep[k] > iz) continue;
+          const p = col[k];
+          col[k] = pack([(p & 255) + hc[0] * w, ((p >>> 8) & 255) + hc[1] * w, ((p >>> 16) & 255) + hc[2] * w]);
+        }
+    }
+  }
+
   // ───────── the ship's lights, and night vision ─────────
   /**
    * The craft's lights (o.spots: [{ p (world km), d (world dir), range (m), k, inner, outer (rad) }]): each pixel
@@ -2496,7 +2598,7 @@ export class SpaceRenderer {
     const R = this.R, { cam } = o, dep = R.depth, B = R.bytes, hw = W / 2, hh = H / 2;
     const at = (x, y, z) => [((x + 0.5 - hw) / FOCAL) * z, ((hh - y - 0.5) / FOCAL) * z, z];
     for (const L of o.spots) {
-      const dw = v3.sub(L.p, cam.p);
+      const tc = L.c || [105, 98, 84], dw = v3.sub(L.p, cam.p);
       const lp = [v3.dot(dw, cam.r) * 1000, v3.dot(dw, cam.u) * 1000, v3.dot(dw, cam.f) * 1000];
       const ld = [v3.dot(L.d, cam.r), v3.dot(L.d, cam.u), v3.dot(L.d, cam.f)];
       const izMin = 1 / (L.range + Math.hypot(lp[0], lp[1], lp[2])), co = Math.cos(L.outer), ci = Math.cos(L.inner);
@@ -2507,7 +2609,7 @@ export class SpaceRenderer {
         if (dl > L.range || dl < 0.5) continue;
         const cs = (vx * ld[0] + vy * ld[1] + vz * ld[2]) / dl;
         if (cs <= co) continue;
-        const cone = Math.min(1, (cs - co) / (ci - co));
+        const cone = coneFalloff(cs, co, ci); // (a smoothstep from the outer angle to the inner: the beam's edge fades, with no line)
         // which way the surface faces, from the pixels beside it (on an edge, a middling guess)
         let face = 0.6;
         const kx = x + 1 < W ? k + 1 : k - 1, ky = y + 1 < H ? k + W : k - W, izx = dep[kx], izy = dep[ky];
@@ -2520,11 +2622,12 @@ export class SpaceRenderer {
           if (nx * P[0] + ny * P[1] + nz * P[2] > 0) { nx = -nx; ny = -ny; nz = -nz; } // toward the eye
           face = 0.25 + 0.75 * clamp01(-(nx * vx + ny * vy + nz * vz) / dl);
         }
-        const s = L.k * cone ** 1.5 * (1 - dl / L.range) ** 1.5 * face;
-        if (s < 0.01) continue;
-        // a warm white light added to what's there: it shows in the dark, and hardly at all on ground the sun already lights
-        const i4 = k * 4, lum = (B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11) / 255, g = s * (1 - lum) ** 2;
-        B[i4] += g * (105 + B[i4] * 1.6); B[i4 + 1] += g * (98 + B[i4 + 1] * 1.6); B[i4 + 2] += g * (84 + B[i4 + 2] * 1.5);
+        const s = L.k * cone * rangeFalloff(dl, L.range) * face; // (near the inverse square, and exactly 0 at the range)
+        if (s < 0.0015) continue;
+        // a warm white light (its own color, if it has one) added to what's there: it shows in the dark, and hardly at all on ground the sun already lights;
+        // the ordered dither (bd) takes the 8-bit steps out of the fade at the beam's edge
+        const i4 = k * 4, lum = (B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11) / 255, g = s * (1 - lum) ** 2, bd = bayer(x, y);
+        B[i4] += g * (tc[0] + B[i4] * 1.6) + bd; B[i4 + 1] += g * (tc[1] + B[i4 + 1] * 1.6) + bd; B[i4 + 2] += g * (tc[2] + B[i4 + 2] * 1.5) + bd;
       }
     }
   }

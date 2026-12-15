@@ -287,6 +287,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   cockpit(o) { return this.F ? this.inOpaque(() => super.cockpit(o)) : super.cockpit(o); }
   plumes(o) { return this.inBlend(() => super.plumes(o)); }
   beams(o) { return this.inBlend(() => super.beams(o)); }
+  halos(o) { return this.inBlend(() => super.halos(o)); }
   dust(o) { return this.inBlend(() => super.dust(o)); }
   /** Whether any ship's shadow can fall on a ground this frame (a cheap look: close to the eye, with ground under it a few km down). */
   shadowsWould(o) {
