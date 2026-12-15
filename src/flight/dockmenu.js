@@ -11,6 +11,8 @@ import { rect, text, textWidth, clamp01, sep } from '../render/gfx.js';
 export const TILES = ['refuel', 'repair', 'restock', 'hangar'];
 export const ROWS = ['services', 'launch', 'disembark'];
 export const DOCK_ITEMS = [...TILES, ...ROWS];
+/** Where a settlement with a speeder venue adds its RACING row: right after the services (s.racing in dockItems; the menu is a row taller there). */
+export const RACING_ROW = 'racing';
 /** Where the selection starts each time the menu comes up at a port: the station's services. */
 export const DOCK_FIRST = DOCK_ITEMS.indexOf('services');
 /** How long it takes to come up, and to go (s). */
@@ -34,7 +36,8 @@ export function crShort(n) {
  * cheapest part: the rounds or the launchers, made up one without the other) }, hangar (null: no hangar here yet; or
  * { why }: the lift to it, when there is one), port: { kind ('station', 'base', 'spire') }, ready (missions to hand in
  * here), walk (where disembarking takes you: 'CONCOURSE', 'PROMENADE', 'KEEL GALLERY'; null where there's nowhere),
- * computer (the docking computer flies you out), launchKey (launch's own key or button, to show beside it) }.
+ * computer (the docking computer flies you out), launchKey (launch's own key or button, to show beside it), racing ({ right }: the
+ * racing hub's row, where races are offered; none elsewhere) }.
  * Each: { id, label, tile, value (a tile's: its cost or that nothing's needed), right (a row's, at its right),
  * enabled, need (something to do), col, why (the line under the tiles while it's picked) }.
  */
@@ -61,6 +64,8 @@ export function dockItems(s) {
       id: 'services', label: port.kind === 'base' ? 'PORT SERVICES' : 'STATION SERVICES', enabled: true, need: s.ready > 0, col: GREEN,
       right: s.ready > 0 ? `${s.ready} TO HAND IN` : '', why: s.ready > 0 ? `ENTER: ${s.ready} MISSION${s.ready > 1 ? 'S' : ''} TO HAND IN` : 'ENTER: MISSIONS, MARKET, OUTFIT',
     },
+    // the racing hub (src/flight/racinghub.js), where races are offered: a settlement's venue
+    ...(s.racing ? [{ id: RACING_ROW, label: 'RACING', enabled: true, need: false, col: AMBER, right: s.racing.right || '', why: 'ENTER: EVENTS, TRACKS, GARAGE' }] : []),
     {
       id: 'launch', label: 'LAUNCH', enabled: true, need: false, col: DIM, right: s.launchKey || '',
       why: port.kind === 'station' ? (s.computer ? 'ENTER LAUNCH (COMPUTER FLIES)' : 'ENTER LAUNCH: YOU FLY HER OUT') : 'ENTER LIFT OFF THE PAD',
@@ -75,10 +80,11 @@ export function dockItems(s) {
 
 /**
  * A step through the menu (key: 'up', 'down', 'left', 'right'): along the tiles left and right, down from them to the
- * list, down and up it, and up off its top back to the tile you came down from. m: { sel, col (that tile) }.
+ * list, down and up it, and up off its top back to the tile you came down from. m: { sel, col (that tile) }; count: how many items
+ * the menu has (a row more with the racing hub's).
  */
-export function dockNav(m, key) {
-  const nT = TILES.length, last = DOCK_ITEMS.length - 1;
+export function dockNav(m, key, count = DOCK_ITEMS.length) {
+  const nT = TILES.length, last = count - 1;
   let sel = Math.max(0, Math.min(last, m.sel ?? DOCK_FIRST)), col = Math.max(0, Math.min(nT - 1, m.col ?? 0));
   if (sel < nT) {
     if (key === 'left') sel = Math.max(0, sel - 1);
@@ -114,11 +120,14 @@ export const fadeStep = (a, on, dt) => clamp01((a || 0) + (on ? dt / FADE_IN : -
 export const TILE_W = 30, TILE_H = 22, GAP = 3, PAD = 4, INFO_H = 9, ROW_H = 10;
 export const MENU_W = PAD * 2 + TILES.length * TILE_W + (TILES.length - 1) * GAP;
 export const MENU_H = PAD + TILE_H + 2 + INFO_H + ROWS.length * ROW_H + 3;
+/** The menu's height with this many rows in its list (3 by default; 4 with the racing hub's). */
+export const menuHeight = (rows = ROWS.length) => MENU_H + (rows - ROWS.length) * ROW_H;
 /** How far above the layer's foot the menu's foot is: clear of the dashboard (its console 52 up, the speed's label 44). */
 export const DOCK_LIFT = 56;
 /** Where the menu sits on a UI layer W × H: in the middle, its foot just above the dashboard (its frame's label 3 above y). */
-export function dockRect(W, H) {
-  return { x: Math.round(W / 2 - MENU_W / 2), y: H - DOCK_LIFT - MENU_H, w: MENU_W, h: MENU_H };
+export function dockRect(W, H, rows = ROWS.length) {
+  const h = menuHeight(rows);
+  return { x: Math.round(W / 2 - MENU_W / 2), y: H - DOCK_LIFT - h, w: MENU_W, h };
 }
 
 /** Each tile's mark, 11 × 11: a drop of fuel, a wrench, a round, and an arrow up in a ring (the lift up to the surface). */
@@ -146,7 +155,7 @@ function fit(s, w) {
 export function drawDockMenu(ctx, m, W, H) {
   const a = clamp01(m.a ?? 1);
   if (a <= 0.02) return [];
-  const R = dockRect(W, H), x = R.x, y = R.y + Math.round((1 - a) * 5), w = R.w, h = R.h; // (it rises a little as it comes up)
+  const items = m.items || [], rows = items.filter((q) => !q.tile), R = dockRect(W, H, rows.length || ROWS.length), x = R.x, y = R.y + Math.round((1 - a) * 5), w = R.w, h = R.h; // (it rises a little as it comes up)
   // the glass, its edge, and a bracket at each corner
   rect(ctx, [4, 8, 10], x, y, w, h, 0.9 * a);
   rect(ctx, DIM, x, y, w, 1, 0.55 * a); rect(ctx, DIM, x, y + h - 1, w, 1, 0.55 * a); rect(ctx, DIM, x, y, 1, h, 0.55 * a); rect(ctx, DIM, x + w - 1, y, 1, h, 0.55 * a);
@@ -157,7 +166,7 @@ export function drawDockMenu(ctx, m, W, H) {
     rect(ctx, [4, 8, 10], x + 7, y - 3, tw + 6, 7, 0.95 * a);
     text(ctx, s, x + 10, y - 2, GREEN, a);
   }
-  const items = m.items || [], boxes = [];
+  const boxes = [];
   // the tiles: a mark, and under it what it costs or that it's not needed
   TILES.forEach((id, i) => {
     const it = items.find((q) => q.id === id) || { value: '', col: DIM, enabled: false };
@@ -178,7 +187,7 @@ export function drawDockMenu(ctx, m, W, H) {
   rect(ctx, DIM, x + PAD, iy, w - PAD * 2, 1, 0.25 * a);
   if (info) { const s = fit(sep(String(info).toUpperCase()), w - PAD * 2); text(ctx, s, x + PAD, iy + 2, m.info ? WHITE : pick && pick.enabled ? AMBER : DIM, a); }
   // the list: the services, launch, disembark
-  ROWS.forEach((id, k) => {
+  (rows.length ? rows.map((q) => q.id) : ROWS).forEach((id, k) => {
     const i = TILES.length + k, it = items.find((q) => q.id === id) || { label: id.toUpperCase(), enabled: false };
     const ry = iy + INFO_H + k * ROW_H, on = m.sel === i, rx = x + 3, rw = w - 6;
     if (on) { rect(ctx, [36, 70, 58], rx, ry, rw, ROW_H - 1, 0.95 * a); rect(ctx, GREEN, rx, ry, 1, ROW_H - 1, a); }

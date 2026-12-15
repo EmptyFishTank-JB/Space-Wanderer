@@ -61,6 +61,9 @@ import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faun
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
 import { raceOps } from './pilot-race.js';
+import { hubOps } from './pilot-racinghub.js';
+import { racingOffered, PAGES as HUB_PAGES } from '../flight/racinghub.js';
+import { licenseWhy, licenseOf } from '../flight/racecareer.js';
 import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { respawn as respawnRacer } from '../flight/race.js';
 import { SPEED_NAMES } from '../flight/speedfx.js';
@@ -113,7 +116,7 @@ import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
-import { board, ports, nextStep, check, goalPoint, hasVenue } from '../flight/missions.js';
+import { board, ports, nextStep, check, goalPoint, hasVenue, builtVenue } from '../flight/missions.js';
 import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
@@ -304,10 +307,42 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return null;
   }
 
+  // the racing hub (src/ui/pilot-racinghub.js): a panel of the pilot's own, opened from the docked menu's RACING row
+  let hubBoardAt = null;
+  const hub = hubOps({
+    session: () => session, profile, now, sound, save, accept: (m) => accept(m), raceActive: () => race.active(),
+    panel: () => panel, setPanel: (p) => { panel = p; },
+    board: () => { const sc = session.scene, key = `${session.at}:${sc.sys.id}:${Math.floor(sc.mt / 14400)}`; if (!hubBoardAt || hubBoardAt.key !== key) hubBoardAt = { key, list: board(sc, portList().find((p) => p.id === session.at), sc.mt, missionCtx()) }; return hubBoardAt.list; },
+    venueName: () => portName(session.at), padOn: () => pad.connected,
+    labels: () => ({ choose: labelOf('menu.choose'), back: labelOf('menu.back'), tabPrev: labelOf('menu.tabPrev'), tabNext: labelOf('menu.tabNext') }),
+    hoverHit: (hits) => hoverOf(hits, [UI.PX, UI.PY]),
+  });
+  /**
+   * The developer's way to the racing hub (?racinghub=1 on the game's address, dev/speeder.html's link): the ship put down on the pad of the first settlement with a speeder venue
+   * (o.world: a world's id; o.built: the first with a built raceway), the hub open on a page (o.page: events, tracks, garage, career, disciplines, or its number), or just the docked menu with its RACING row (o.mode 'menu').
+   * Returns why not, or null.
+   */
+  function devHub(o = {}) {
+    if (!session) return 'no flight';
+    const sc = session.scene, venue = sc.bases.filter((b) => racingOffered(sc, { id: b.id, kind: 'base' })), base = (o.built && venue.find((b) => builtVenue(b, sc.byId[b.bodyId]))) || (o.world && venue.find((b) => b.bodyId === o.world)) || venue[0];
+    if (!base) return 'no settlement with a speeder venue in this system';
+    const sh = session.ship;
+    if (flying !== 'ship') flying = 'ship';
+    panel = null; sh.dock = null; sh.atSpire = null; sh.dockSpire = null; session.inside = false;
+    placeOnGround(sc, sh, base.bodyId, base.pads[0].nb, base.f);
+    sh.gear = true; sh.atBase = base.id; sh.dockBase = { base: base.id, pad: 1 };
+    session.at = portAt(); session.target = base.id;
+    dock.at = session.at; dock.helm = true; dock.sel = DOCK_FIRST; dock.a = 1;
+    if (o.mode === 'menu') { dock.sel = dockState().findIndex((q) => q.id === 'racing'); dock.col = 0; return null; }
+    const page = Number.isFinite(+o.page) && o.page !== '' && o.page != null ? +o.page : Math.max(0, HUB_PAGES.findIndex((n) => n.toLowerCase() === String(o.page || '').toLowerCase()));
+    hub.open(page);
+    return null;
+  }
+
   // ───────── the docked menu: up by itself on a port's pad, away in free look (src/flight/dockmenu.js) ─────────
   const dock = { a: 0, sel: DOCK_FIRST, col: 0, at: null, helm: false, t: 0, goneUntil: 0, note: null, noteUntil: 0, boxes: [] };
   /** The game's own actions, for the menu's items. */
-  const DOCK_ACT = { refuel: refuelHere, repair: repairHere, restock: restockHere, hangar: () => { const h = hangarHere(); return h && h.go ? h.go() : null; }, services: openServices, launch: launchHere, disembark: disembarkHere };
+  const DOCK_ACT = { refuel: refuelHere, repair: repairHere, restock: restockHere, hangar: () => { const h = hangarHere(); return h && h.go ? h.go() : null; }, services: openServices, racing: () => hub.open(), launch: launchHere, disembark: disembarkHere };
   /** Whether it's wanted now: at the helm, the ship down on a port's pad, no panel or help over it, not looking round, not lifting off. */
   function dockWanted() {
     return !!session && wantDock({ helm: flying === 'ship', at: session.at, mode: session.ship.mode, panel: !!panel, look: !!(session.look && session.look.on) || !!session.fcam, help: now() < helpUntil, leaving: now() < dock.goneUntil });
@@ -337,11 +372,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       fuelCost: fuelCost(profile, fuelPriceK(shipType())), repairCost: repairCost(profile, repairPriceK(shipType())), restock: restockCost(),
       hangar: hangarHere(), port: { kind: spireDocked() ? 'spire' : port.kind || 'station' }, ready: profile.missions.filter((m) => m.ready === session.at).length,
       walk: walkHere(), computer: profile.dockComputer !== false && sh.mode === 'docked', launchKey: promptOf('ship.launch', 'SHIFT+L'),
+      racing: racingOffered(session.scene, port) ? { right: licenseOf(profile).license.name } : null, // (the racing hub's row, where a settlement has a speeder venue)
     });
   }
   /** A key or a button on the menu: 'up', 'down', 'left', 'right' step through it, 'choose' does the pick. */
   function dockKey(k) {
-    if (k !== 'choose') { const n = dockNav(dock, k); if (n.sel !== dock.sel) dock.note = null; dock.sel = n.sel; dock.col = n.col; return; }
+    if (k !== 'choose') { const n = dockNav(dock, k, dockState().length); if (n.sel !== dock.sel) dock.note = null; dock.sel = n.sel; dock.col = n.col; return; }
     sound.play('ui');
     const r = dockChoose(dockState(), dock.sel, DOCK_ACT);
     if (r.note) { dock.note = r.note; dock.noteUntil = now() + 2.5; }
@@ -3391,6 +3427,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // a race: the entry paid and the speeder on the grid at once (src/ui/pilot-race.js); a time trial is free and kept nowhere
     if (m.kind === 'race') {
       if (session.ship.mode !== 'landed' || session.at !== m.issuer.id) return 'Race from the pad at the venue';
+      const lic = licenseWhy(profile, m); // (the racing license: the board's and the racing hub's entries both ask for it)
+      if (lic) return lic;
       const why = race.start(m);
       return why || `Entered: ${m.title}`;
     }
@@ -3848,7 +3886,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the fuel the ship's burning (t an hour): supercruise drinks it, the thrusters don't (craft.js FUEL_SC; the jumps take theirs at once)
     if (c.kind === 'ship') o.fuelUse = c.mode === 'super' ? FUEL_SC * ((c.spec && c.spec.fuelK) ?? 1) * 3600 * typeOf(c.type).tank : 0;
     // the docked menu's room in the middle, for the comms to keep left of
-    o.dockBox = c === session.ship && !panel && dock.a > 0.02 ? dockRect(UI.UW, UI.UH) : null;
+    o.dockBox = c === session.ship && !panel && dock.a > 0.02 ? dockRect(UI.UW, UI.UH, dockState().filter((q) => !q.tile).length) : null;
     if ((c.kind === 'ship' || c.kind === 'rover') && !c.pips) c.pips = [4, 4, 4];
     if (c.kind === 'rover') o.roverJet = { jet: c.jet ?? 1, on: !!c.jetOn, assistOn: c.assist === true, recall: session.recall ? Math.ceil(session.recall.t) : null };
     // a target round the far side of a world: marked as such
@@ -4225,6 +4263,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       if (list && q.x >= UI.UW - 106 && !(panel.fp && q.y < 27)) { const b = list.find((o) => q.y >= o.y0 && q.y < o.y1); if (b) { if (panel.search) { panel.search.sel = b.i; panel.search.focus = 'list'; } else if (panel.rs) panel.rsSel = b.i; else panel.fpSel = b.i; } }
       return;
     }
+    if (panel.kind === 'racing') return hub.hover(q);
     const h = hitUnder(panel.hits, ...(fullMap() ? [q.x, q.y] : [q.px, q.py]));
     if (panel.act) { if (h && h.kind === 'act') panel.act.sel = h.i; return; } // (a port's menu open: only its items)
     if (!h || h.kind !== 'row') return;
@@ -4242,6 +4281,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return true;
     }
     if (!panel || panel.kind === 'galaxy' || panel.kind === 'map') return false;
+    if (panel.kind === 'racing') return hub.click(q);
     const h = hitUnder(panel.hits, q.px, q.py);
     if (panel.act && (!h || h.kind !== 'act')) { panel.act = null; if (!h) return true; } // (a click off a port's menu closes it)
     if (!h) return false;
@@ -4346,6 +4386,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       drawGalaxy(ctx, panel.gal, panel, session.ship.jumpTo, hints, size);
     }
     else if (panel.kind === 'services') { if (!session.at) { panel = null; return; } drawServices(ctx, services(), panel); }
+    else if (panel.kind === 'racing') { if (!session.at || !racingOffered(session.scene, portList().find((p) => p.id === session.at))) { panel = null; return; } hub.draw(ctx); }
     else if (panel.kind === 'fss') { if (flying !== 'ship') { panel = null; return; } drawFss(ctx, fssData()); }
   }
   const note = (s) => { panel.note = s; panel.noteUntil = now() + 2.5; };
@@ -4909,6 +4950,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     Object.assign(P, was);
   }
   function panelKey(k) {
+    if (panel.kind === 'racing') return hub.key(k); // (the racing hub: src/ui/pilot-racinghub.js)
     if (panel.kind === 'galaxy' && (k === 'Tab' || k === 'shiftTab')) return fpTab(k === 'Tab' ? 1 : -1);
     if (panel.kind === 'galaxy' && (k === 'o' || k === 'i')) return fpOpen(k === 'o' ? 'mode' : 'display');
     if (panel.kind === 'galaxy' && k === 'v') return setGalMapView(); // (the view, whatever side panel is open)
@@ -5383,7 +5425,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Whether a menu or a map is open (the mouse is the pointer there: no capture, the game's own cursor showing). */
   // (the docked menu too: its pointer, until free look; and the click that chose on it isn't one to capture the mouse
   // with, for walking or flying, once it's gone)
-  const menuOpen = () => !!((mm && PAUSED.includes(flying)) || (session && ((panel && ['map', 'galaxy', 'services', 'fss'].includes(panel.kind)) || PAUSED.includes(flying) || dockLive() || now() - (dock.clickAt ?? -9) < 0.4)));
+  const menuOpen = () => !!((mm && PAUSED.includes(flying)) || (session && ((panel && ['map', 'galaxy', 'services', 'racing', 'fss'].includes(panel.kind)) || PAUSED.includes(flying) || dockLive() || now() - (dock.clickAt ?? -9) < 0.4)));
   hooks.menuOpen = menuOpen;
   hooks.tick = (dt) => {
     document.body.classList.toggle('flying', MINE.includes(flying));
@@ -5952,7 +5994,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // ── lists: held keys and the wheel ──
   // W/S or Up/Down held in a menu, an option screen, CONTROLS or a panel's list: a step, then again every REPEAT_EVERY
   // after REPEAT_DELAY (ms), as the D-pad does (gamepad.js); the browser's own key repeat is left out of it
-  const LIST_KEYS = ['w', 's', 'ArrowUp', 'ArrowDown'], LIST_PANELS = ['nav', 'services', 'ship', 'comms', 'role'];
+  const LIST_KEYS = ['w', 's', 'ArrowUp', 'ArrowDown'], LIST_PANELS = ['nav', 'services', 'racing', 'ship', 'comms', 'role'];
   let keyRep = null, wheelAcc = 0;
   /** Whether a list that takes the held keys is up (not CONTROLS waiting for a key to bind). */
   const listLive = () => (['menu', 'pause', 'optmenu', 'audio', 'options', 'graphics'].includes(flying) && (flying !== 'menu' || !!mm)) || (flying === 'controls' && !!ctlUi && !ctlUi.wait && !ctlUi.confirm) || (!!session && !!panel && LIST_PANELS.includes(panel.kind) && !PAUSED.includes(flying));
@@ -6233,6 +6275,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     /** The speeder races: the race in progress, start one off a board entry or a spec, the frame times (the developer page, tests). */
     get race() { return race; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o),
+    /** The racing hub: its ops (open, key, click, hover, model), the panel's state, and the developer's way in (?racinghub=1). */
+    hub, get hubPanel() { return panel && panel.kind === 'racing' ? panel : null; }, devHub: (o) => devHub(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the tester: fly a craft by hand. */

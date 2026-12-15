@@ -4,6 +4,7 @@
 // 'circuit' | 'p2p' | 'trial', fee, prizes: [1st, 2nd, 3rd], track: the spec trackFromSpec turns into a track }.
 import { pay, spend, adjustStanding, MAX_MISSIONS } from './career.js';
 import { prizeFor, recordBest } from './race.js';
+import { ensureRacing, noteRace, noteAbandon } from './racecareer.js';
 
 /** Why a race can't be entered now, or null. */
 export function whyNot(profile, m) {
@@ -37,15 +38,18 @@ export function finishRace(profile, m, race) {
   const place = res.place || race.player.place, dnf = !!res.dnf;
   const prize = !dnf && m && !practice ? prizeFor(place, m.fee, false) : 0;
   let rec = { record: false, lapRecord: false };
+  ensureRacing(profile); // (the best times kept so far become track records before this one is kept: an older career's are counted once)
   if (!dnf) rec = recordBest(profile, race);
   if (prize > 0) { pay(profile, prize); profile.done = (profile.done || 0) + 1; }
   if (m && !practice && m.issuer && prize > 0) adjustStanding(profile, m.issuer.faction, m.stand || 2);
   if (m) profile.missions = (profile.missions || []).filter((x) => x.id !== m.id);
-  race.result = { ...res, place, prize, record: rec.record, lapRecord: rec.lapRecord, dnf };
+  const car = noteRace(profile, m, race, { place, prize, dnf }); // (the racing career: src/flight/racecareer.js, shown on the racing hub's CAREER page)
+  race.result = { ...res, place, prize, record: rec.record, lapRecord: rec.lapRecord, dnf, license: car.promoted ? car.promoted.name : null };
   return race.result;
 }
 /** Pulled out of a race: the entry fee is gone, the entry off the board. */
 export function abandonRace(profile, m) {
+  noteAbandon(profile, m);
   if (m) profile.missions = (profile.missions || []).filter((x) => x.id !== m.id);
   return { forfeit: m ? m.paid || 0 : 0 };
 }
