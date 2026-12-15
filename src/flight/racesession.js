@@ -13,6 +13,7 @@ import { TINTS } from './speedermesh.js';
 import { newLag, stepLag } from './camlag.js';
 import { newLook, stepLook, offAxis } from './racelook.js';
 import { hash } from '../render/gfx.js';
+import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -24,7 +25,7 @@ const DUST_TINT = { rocky: [176, 150, 122], icy: [220, 226, 236], metal_rich: [1
 export class RaceSession {
   /**
    * o: { scene, body (the scene's body), track, name (the player's), practice, rivals, seed, level (SPEED EFFECTS 0..2), camLag (0..2), motionBlur (0..2), view,
-   * profile (for the best times), fee, mission }. The speeders are on the grid, the lights not yet on.
+   * profile (for the best times), fee, mission, craft (the player's: a vehicles/model.js id; 'placeholder' or none, the slab) }. The speeders are on the grid, the lights not yet on.
    */
   constructor(o) {
     this.scene = o.scene; this.body = o.body; this.track = o.track; this.frame = o.track.frame;
@@ -32,7 +33,9 @@ export class RaceSession {
     this.level = o.level ?? 1; this.camLag = o.camLag ?? 1; this.motionBlur = o.motionBlur ?? 0;
     this.viewName = o.view || 'chase';
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
-    this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, seed: o.seed ?? 0, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
+    this.craft = isVehicle(o.craft) ? o.craft : 'placeholder';
+    this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
+    this.swivel = new Map(); this.lods = new Map(); // (each racer's thruster angles, rad by pivot; the level of detail it is drawn at, 0 full, 1 light)
     this.fx = newFx(); this.lag = newLag(); this.look = newLook();
     this.auto = !!o.auto; this.puffs = []; this.puffAcc = 0; this.t = 0; this.cam = null;
     this.msgs = []; this.best = bestOf(this.profile, o.track.id);
@@ -58,6 +61,7 @@ export class RaceSession {
     this.hint = nearestPoint(this.track, s.x, s.y, this.hint, 30).i;
     this.out = stepFx(this.fx, s, dt, { level: this.level, view: this.viewName, motionBlur: this.motionBlur, lookYaw: this.look.yaw, lookOff: offAxis(this.look) });
     this.travel += s.speed * dt; this.lastDt = dt;
+    for (const r of this.race.racers) if (isVehicle(r.craft)) { let a = this.swivel.get(r.id); if (!a) this.swivel.set(r.id, (a = {})); stepSwivel(r.craft, a, r.c.crash > 0 ? 0 : r.c.steer, dt); }
     for (const e of ev) {
       if (e.type === 'gate') { this.split = splitTo(this.best, this.player); this.splitT = this.t; }
       if (e.type === 'lap') this.msgs.push({ t: this.t, text: `LAP ${e.lap} ${fmtTime(e.time)}` });
@@ -90,6 +94,17 @@ export class RaceSession {
   pose(c, extra = 0) {
     const F = this.frame, A = F.attitude(c.x, c.y, c.psi, c.bank, c.pitch), p = F.point(c.x, c.y, c.z + extra);
     return { p, f: A.f, r: A.r, u: A.u };
+  }
+  /**
+   * A craft's pose for drawing: the placeholder's is the speeder's own (its origin the middle of the hull); a Blender-made craft's origin is on
+   * the ground under its skids, which it hovers its clearance over (the speeder's height), and it banks and pitches about its center of gravity.
+   */
+  modelPose(c, craft) {
+    const sp = craftSpec(craft), P = this.pose(c);
+    if (!sp) return P;
+    const F = this.frame, A0 = F.attitude(c.x, c.y, c.psi, 0, 0), [cx, cy, cz] = sp.cog;
+    const at = (A) => v3.add(v3.add(v3.mul(A.f, cx), v3.mul(A.r, cy)), v3.mul(A.u, cz));
+    return { ...P, p: v3.add(P.p, v3.mul(v3.sub(at(A0), at(P)), 0.001)) };
   }
   /** Body-fixed to the world: a model's p, f, r, u. */
   world(P) { const sc = this.scene, fr = this.fr; return { p: toWorld(sc, fr, P.p), f: dirToWorld(sc, fr, P.f), r: dirToWorld(sc, fr, P.r), u: dirToWorld(sc, fr, P.u) }; }
@@ -132,14 +147,18 @@ export class RaceSession {
     const ly = this.look.yaw, lp = this.look.pitch, dirH = v3.add(v3.mul(lagged.f, Math.cos(ly)), v3.mul(lagged.r, Math.sin(ly)));
     if (show) {
       // (a three-quarter view from the front and starboard, for pictures of the model: not on the camera button's round)
-      const [a, b, c] = this.showAt || [6.2, 5.6, 2.3];
-      eye = v3.add(P.p, v3.add(v3.mul(P.f, a / 1000), v3.add(v3.mul(P.r, b / 1000), v3.mul(P.u, c / 1000))));
-      look = v3.add(P.p, v3.mul(P.f, -0.0005));
+      // (a Blender-made craft is half again the slab's size and its origin is on the ground: the view stands further off, about its center of gravity)
+      const [a, b, c] = this.showAt || [6.2, 5.6, 2.3], sp = craftSpec(this.craft), MP = sp ? this.modelPose(s, this.craft) : P, k = sp ? 2.1 : 1, hz = sp ? sp.cog[2] : 0;
+      eye = v3.add(MP.p, v3.add(v3.mul(MP.f, (a * k) / 1000), v3.add(v3.mul(MP.r, (b * k) / 1000), v3.mul(MP.u, (c * k + hz) / 1000))));
+      look = v3.add(MP.p, v3.add(v3.mul(MP.f, -0.0005), v3.mul(MP.u, hz / 1000)));
     } else if (hood) {
-      eye = v3.add(P.p, v3.add(v3.mul(P.f, 0.0011), v3.mul(P.u, 0.00085)));
+      const sp = craftSpec(this.craft), MP = this.modelPose(s, this.craft);
+      // (a Blender-made craft: the eye at its seat landmark, its origin's place and the craft's own axes; the slab's a hood's)
+      eye = sp ? v3.add(MP.p, v3.mul(v3.add(v3.add(v3.mul(MP.f, sp.seat[0]), v3.mul(MP.r, sp.seat[1])), v3.mul(MP.u, sp.seat[2])), 0.001)) : v3.add(P.p, v3.add(v3.mul(P.f, 0.0011), v3.mul(P.u, 0.00085)));
       look = v3.add(eye, v3.mul(v3.add(v3.add(v3.mul(dirH, Math.cos(lp)), v3.mul(lagged.u, Math.sin(lp))), v3.mul(lagged.u, 0.02)), 0.05)); // (the head turns: within its range)
     } else {
-      const back = fx.back / 1000, up = fx.up / 1000;
+      // (a Blender-made craft's chase landmark is a hint: half way from the slab's anchor, the speed-feel camera's pull-back and lowering on top)
+      const ch = chaseHint(this.craft), back = (fx.back * ch.back) / 1000, up = (fx.up + ch.up) / 1000;
       // (an orbit about the speeder: the camera's distance and height as the effects have them, its elevation moved by the pitch, its bearing by the yaw)
       const rad = Math.hypot(back, up), el = Math.atan2(up, back) + lp;
       eye = v3.add(P.p, v3.add(v3.mul(dirH, -rad * Math.cos(el)), v3.mul(lagged.u, rad * Math.sin(el))));
@@ -159,7 +178,7 @@ export class RaceSession {
     const cam = { p: toWorld(sc, fr, eye), f: dirToWorld(sc, fr, f), r: dirToWorld(sc, fr, r2), u: dirToWorld(sc, fr, upv) };
     const sp = this.pose(s);
     const craft = { kind: 'speeder', fr, p: sp.p, v: v3.mul(v3.add(v3.mul(F.e1, s.vx), v3.mul(F.e2, s.vy)), 0.001), f: sp.f, r: sp.r, u: sp.u, spec: { clear: 0 }, mode: 'ground', throttle: s.thr, hull: s.hull, speedRover: 0 };
-    this.cam = cam;
+    this.cam = cam; this.fovRad = fx.fov * D2R;
     this.eyeLocal = F.local(eye);
     const models = this.models(hood), rocks = this.rocks(), lamps = this.lamps();
     return { cam, fov: fx.fov * D2R, models, rocks, lamps, speedCues: this.cues(cam, s, fx), craft, post: { blur: fx.blur, caK: fx.caK, vig: fx.vig, flash: fx.flash }, fx, hud: this.hudData() };
@@ -168,8 +187,17 @@ export class RaceSession {
     const out = [], tr = this.track, race = this.race;
     race.racers.forEach((r, i) => {
       if (r.player && hideOwn) return;
-      const c = r.c, P = this.world(this.pose(c));
-      out.push({ id: `race:${r.id}`, mesh: 'speeder', tint: r.player ? 0 : 1 + ((i - 1) % (TINTS.length - 1)), ...P, fr: this.fr, burn: true, burnK: clamp(0.1 + 0.6 * c.thr + 0.5 * (c.boosting ? 1 : 0), 0, 1.3), thrust: c.thr, flash: r.graceT > 0 ? 0.3 : 0, noShadow: false });
+      const c = r.c, veh = isVehicle(r.craft), P = this.world(veh ? this.modelPose(c, r.craft) : this.pose(c));
+      const m = { id: `race:${r.id}`, mesh: 'speeder', tint: r.player ? 0 : 1 + ((i - 1) % (TINTS.length - 1)), ...P, fr: this.fr, burn: true, burnK: clamp(0.1 + 0.6 * c.thr + 0.5 * (c.boosting ? 1 : 0), 0, 1.3), thrust: veh ? clamp(c.thr + 0.3 * (c.boosting ? 1 : 0), 0, 1.3) : c.thr, flash: r.graceT > 0 ? 0.3 : 0, noShadow: false };
+      if (veh) {
+        // the craft, its level of detail by how long it is on the screen (a hysteresis: no flicker between), its thrusters as they swivel
+        m.craft = r.craft;
+        const px = this.cam && this.fovRad ? screenLength(craftSpec(r.craft).length, v3.len(v3.sub(P.p, this.cam.p)) * 1000, this.fovRad) : 999;
+        const lod = pickLod(px, this.lods.get(r.id) ?? 1, r.player);
+        this.lods.set(r.id, lod); m.lod = lod; m.px = px;
+        m.swivel = this.swivel.get(r.id) || null;
+      }
+      out.push(m);
     });
     // the gates ahead (and the one behind), the next lit
     const next = nextGate(race, this.player), nk = next ? next.k : -1, lit = race.phase === 'grid' ? (race.t > -1 ? 4 : Math.max(0, Math.min(3, Math.floor(3 - (-race.t - 1) * 1)))) : 0;

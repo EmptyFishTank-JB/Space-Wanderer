@@ -26,6 +26,7 @@ import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
+import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout } from '../vehicles/model.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -69,9 +70,15 @@ const since = (t0) => +(performance.now() - t0).toFixed(1);
 // (a companion star's light, by its class: accretion.js COMPANION_C, which a feeding hole's star is drawn in too)
 /** How many times the cells a feeding hole's grid is given when it has a companion star out at the edge of it (the star's edge wants fine cells). */
 const CELLS_COMP = 2.6;
-const exCache = new WeakMap(), castCache = new WeakMap();
+const exCache = new WeakMap(), castCache = new WeakMap(), castVehicle = new Map();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
 function castTris(m) {
+  if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) {
+    // (a Blender-made craft: its collision boxes' triangles, 60 to 84, not all its thousands)
+    let t = castVehicle.get(m.craft);
+    if (!t) { t = shadowTriangles(m.craft); t.size = Math.max(5, ...t.flat().map((p) => Math.hypot(p[0], p[1], p[2]))); castVehicle.set(m.craft, t); }
+    return t;
+  }
   const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
   if (!mesh) return null;
   let t = castCache.get(mesh);
@@ -112,7 +119,8 @@ const TRAIL_S = 2.2; // how long a burn's trail hangs where it was left (s)
  * Where a model's drives burn from (its own frame, m): [{ p, d (the way the burn streams, unit), r (m) }]. A built hull
  * says where (swiveled as its drives stand); the survey ship's are its nozzles; any other hull's are its thrust lamps.
  */
-function exhaustsOf(m) {
+export function exhaustsOf(m) {
+  if (m.mesh === 'speeder' && m.craft && isVehicle(m.craft)) return vehicleExhausts(m.craft, m.swivel || null); // (its nozzles, where its pivots have them now)
   const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
   if (HB && HB.exhausts) return HB.exhausts(m.pose || {});
   const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? null : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh);
@@ -1928,7 +1936,7 @@ export class SpaceRenderer {
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
-      const wheelPoses = new Map();
+      const wheelPoses = new Map(), swivels = {};
       for (const p0 of mesh) {
         if (p0.gear && !gearDown) continue;
         const fineAt = m.mesh === 'aerostat' ? 10000 : m.mesh === 'bastion' ? 6000 : 4000;
@@ -1947,6 +1955,11 @@ export class SpaceRenderer {
           p = { ...p0, pts: p0.pts.map((v) => v3.add(center, pose(v3.sub(v, center)))), n: pose(p0.n) };
         }
         if (p0.spin) { const S = p0.spin, ang = t * S.w; p = { ...p, pts: p.pts.map((v) => v3.add(S.c, rotate(v3.sub(v, S.c), S.ax, ang))) }; } // (a rotor, turning)
+        if (p0.pv && m.swivel) {
+          // a swiveling thruster (a Blender-made craft's pivot): turned about its point by the angle the craft has it at
+          const a = m.swivel[p0.pv.id];
+          if (a) { if (!swivels[p0.pv.id]) swivels[p0.pv.id] = turnMatrix(p0.pv.axis, a); const R = swivels[p0.pv.id]; p = { ...p0, pts: p0.pts.map((v) => turnAbout(v, p0.pv, a, R)), n: turned(R, p0.n) }; }
+        }
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
           const gp = poses[p0.grp] !== undefined ? poses[p0.grp] : (poses[p0.grp] = HB.groupPose(p0.grp, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));

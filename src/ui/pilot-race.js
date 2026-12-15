@@ -4,6 +4,7 @@
 // Made by raceOps(env) with what it needs from the pilot (the session, the profile, the toast and comms, the controls' readers,
 // the one place the world is drawn, the sound).
 import { RaceSession, airOf } from '../flight/racesession.js';
+import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { trackFromSpec } from '../flight/racetrack.js';
 import { enterRace, finishRace, abandonRace, refundStale } from '../flight/racemission.js';
 import { fmtTime, rivalInput } from '../flight/race.js';
@@ -62,14 +63,16 @@ export function raceOps(env) {
     } else mission = null;
     spec = m;
     const level = env.gfx('speedFx');
-    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), auto: !!opts.auto, view: opts.view, profile: env.profile, mission, fee: m.fee || 0 });
+    // the craft: the one asked for (the developer's ?craft=), else the one chosen at the board (profile.raceCraft), else the racer
+    const craft = opts.craft ? craftId(opts.craft) : craftId((env.profile && env.profile.raceCraft) || DEFAULT_CRAFT);
+    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 });
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();
     paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false;
     env.setFlying('speeder'); env.closePanel();
     session.look = null;
-    comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? 'A speeder for you on the grid: the track is yours.' : `${m.fee ? `Entry paid: ${m.fee.toLocaleString('en-US')} CR. ` : ''}A hired speeder is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
+    comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.fee ? `Entry paid: ${m.fee.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
     say(`${track.name}: ${track.kind === 'circuit' ? `${rs.race.laps} laps, ${(track.length / 1000).toFixed(1)} km` : `${(track.length / 1000).toFixed(1)} km`}`, 4);
     return null;
   }

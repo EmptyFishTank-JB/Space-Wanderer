@@ -9,6 +9,7 @@
 //  - pylonMesh(side): a slim pole with a blinking lamp, close to the line so the ground goes by between them.
 //  - chevronMesh(): a flat arrow on the ground pointing along the line.
 import { box, loft } from './models.js';
+import { vehicleMesh, isVehicle } from '../vehicles/model.js';
 
 const cache = new Map();
 const SLAB = [214, 218, 228], DARK = [64, 68, 78], UNDER = [46, 50, 58];
@@ -128,7 +129,8 @@ export const isSpeedMesh = (m) => NAMES.has(m.mesh);
 /** The mesh of one of these models (m: { mesh, tint, state, lit, side }). */
 export function speedMeshOf(m) {
   switch (m.mesh) {
-    case 'speeder': return speederMesh(m.tint || 0);
+    // (a Blender-made craft, m.craft: its full model or its light one by m.lod, the orange of its markings in the racer's color; else the placeholder slab)
+    case 'speeder': return m.craft && isVehicle(m.craft) ? vehicleMesh(m.craft, m.lod ? 1 : 0, m.tint ? TINTS[m.tint % TINTS.length] : null) : speederMesh(m.tint || 0);
     case 'gate': return gateMesh(m.state, m.lit);
     case 'pylon': return pylonMesh(m.side);
     case 'chevron': return chevronMesh();

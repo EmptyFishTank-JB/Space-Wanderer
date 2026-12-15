@@ -19,6 +19,7 @@ import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
 import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
 import { hullOf } from '../ships/index.js';
+import { turnMatrix, turned, turnAbout } from '../vehicles/model.js';
 import { NEAR } from '../walk/raster.js';
 
 // ───────── what the processor and the card share ─────────
@@ -347,6 +348,15 @@ export function posedParts(entry, m) {
   const polys = entry.polys, poses = {};
   for (const [name, id] of entry.groups) {
     const idx = entry.byGroup.get(id) || [];
+    if (!HB && m.swivel) {
+      // a Blender-made craft's swiveling thruster (its group is its pivot's id): turned about the pivot by the angle it stands at, left out of the static draw while it does
+      const a = m.swivel[name];
+      if (!a) continue;
+      const R = turnMatrix(polys[idx[0]].pv.axis, a);
+      excl |= 1 << (id - 1);
+      for (const i of idx) { const p0 = polys[i]; out.push({ ...p0, pts: p0.pts.map((v) => turnAbout(v, p0.pv, a, R)), n: turned(R, p0.n), grp: undefined, pv: undefined }); }
+      continue;
+    }
     if (HB) {
       const gp = poses[name] !== undefined ? poses[name] : (poses[name] = HB.groupPose(name, m.pose || { gear: !!(m.fr && m.fr.kind === 'station') }));
       if (!gp) continue;

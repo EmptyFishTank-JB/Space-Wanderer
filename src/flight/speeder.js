@@ -30,23 +30,27 @@ export const SPEEDER = {
   driftTurn: 1.5, // the turn rate drifting multiplies by
   driftBleed: 0.05, // the speed a drift costs, a share a second
   miniBoost: { min: 0.8, thrust: 22, time: 0.9, meter: 0.12 }, // a drift held at least this long (s) pays this much pull for this long, and a bit of meter
-  hover: 1.6, // the height it floats at, over the ground under it
+  hover: 1.6, // the height it floats at, over the ground under it (a Blender-made craft says its own: its landmarks' hover clearance, set on the speeder as s.hover)
   hoverK: 260, hoverC: 26, // the spring and the damper
   upMax: 42, // the most its pads push up, m/s^2 (over gravity's share)
   look: [0.17, 0.42], // how far ahead (s of travel) the two height samples are taken
   lookMax: [30, 75], // ...and the most meters
   boostUse: 0.3, boostRecharge: 0.1, boostDelay: 1.1, // the meter: a share a second burned, recharged, and the wait before it recharges
-  radius: 1.9, // for knocks
+  radius: 1.9, // for knocks (a Blender-made craft: the circle of its collision boxes' footprint, set on the speeder as s.radius)
   restitution: 0.45, knockLoss: 0.32, // what a knock gives back, and the speed it costs besides
   crashSpeed: 62, // a knock this hard (m/s into the thing) is a crash: respawn
   crashTime: 1.9,
   step: 1 / 120,
 };
 
-/** A new speeder at x, y heading psi (rad), floating. */
-export function newSpeeder(x = 0, y = 0, psi = 0, z = 0) {
+/**
+ * A new speeder at x, y heading psi (rad), floating. craft: { hover, radius } a craft's own height and knock radius (src/vehicles/model.js
+ * craftSpec); the handling (thrust, drag, grip, turn) is shared by every craft, so the choice is looks, size and how it knocks, not speed.
+ */
+export function newSpeeder(x = 0, y = 0, psi = 0, z = 0, craft = null) {
   return {
-    x, y, z, vx: 0, vy: 0, vz: 0, psi, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: SPEEDER.hover, ground: z, accel: 0,
+    hover: craft && craft.hover > 0 ? craft.hover : SPEEDER.hover, radius: craft && craft.radius > 0 ? craft.radius : SPEEDER.radius,
+    x, y, z, vx: 0, vy: 0, vz: 0, psi, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: craft && craft.hover > 0 ? craft.hover : SPEEDER.hover, ground: z, accel: 0,
     boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, hull: 1, rough: 0, steer: 0, steerOut: 0,
     crash: 0, hit: null, hitT: -9, t: 0, acc: 0, landed: 0, thr: 0,
   };
@@ -54,7 +58,7 @@ export function newSpeeder(x = 0, y = 0, psi = 0, z = 0) {
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Put it on the ground of env at its x, y, floating, still. */
-export function settle(s, env) { s.ground = env.ground(s.x, s.y); s.z = s.ground + SPEEDER.hover; s.vx = s.vy = s.vz = 0; s.speed = s.fwd = s.lat = s.slip = s.accel = 0; s.crash = 0; return s; }
+export function settle(s, env) { s.ground = env.ground(s.x, s.y); s.z = s.ground + (s.hover ?? SPEEDER.hover); s.vx = s.vy = s.vz = 0; s.speed = s.fwd = s.lat = s.slip = s.accel = 0; s.crash = 0; return s; }
 
 /**
  * Advance dt seconds. input: { steer (-1 left .. 1 right), throttle 0..1, brake 0..1, boost (bool), drift (bool) }.
@@ -125,7 +129,7 @@ function sub(s, inp, h, env) {
   const gRate = ((g1 - g0) / d1) * spd; // (how fast the ground under it is rising: the pads follow it with no lag)
   s.ground = g0;
   const alt = s.z - g0;
-  let up = P.hoverK * (tg + P.hover - s.z) - P.hoverC * (s.vz - gRate);
+  let up = P.hoverK * (tg + (s.hover ?? P.hover) - s.z) - P.hoverC * (s.vz - gRate);
   up = clamp(up, -(g * 0.9 + 34), Math.max(P.upMax, g * 2.2)); // (the pads can press down as well as lift: it is held to the ground, not dropped on it)
   s.vz += (up) * h; // (the pads carry gravity's share: the spring is on the height)
   s.z += s.vz * h;
@@ -144,9 +148,10 @@ function sub(s, inp, h, env) {
   }
   // rocks and buildings
   if (env.obstacles) {
-    for (const o of env.obstacles(s.x, s.y, P.radius)) {
+    const rad = s.radius ?? P.radius;
+    for (const o of env.obstacles(s.x, s.y, rad)) {
       if (s.z - (G(o.x, o.y)) > (o.h ?? 12) + 0.5) continue; // (over it)
-      const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy), min = o.r + P.radius;
+      const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy), min = o.r + rad;
       if (d >= min) continue;
       const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
       s.x = o.x + nx * min; s.y = o.y + ny * min; // (out of it)

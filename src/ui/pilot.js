@@ -60,6 +60,7 @@ import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faun
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
 import { raceOps } from './pilot-race.js';
+import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { respawn as respawnRacer } from '../flight/race.js';
 import { SPEED_NAMES } from '../flight/speedfx.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
@@ -3418,7 +3419,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const trackSpec = base ? { kind, seed: `${base.id}:${kind}:${seed}`, baseId: base.id } : { kind, seed: `${body.id}:${kind}:${seed}`, dev: { bodyId: body.id } };
     const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(5, Number(o.rivals)));
     const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0, fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
-    return race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined });
+    return race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined, craft: o.craft || undefined });
   }
 
   /** The camera for the craft being flown, in the world (km, unit axes). */
@@ -5224,7 +5225,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (k === 'ArrowUp') panel.sel = Math.max(0, panel.sel - 1);
     else if (k === 'ArrowDown') panel.sel = Math.min(Math.max(0, list.length - 1), panel.sel + 1);
     else if (k === 'ArrowLeft' || k === 'Escape') panel.focus = 'menu';
-    else if (k === 'Enter' && list[panel.sel]) {
+    else if (k === 'ArrowRight' && TABS[panel.tab] === 'MISSIONS' && list[panel.sel] && list[panel.sel].kind === 'race') {
+      // (a race's craft: the placeholder, the racer, the saucer, round; kept for the next entry)
+      profile.raceCraft = cycleCraft(craftId(profile.raceCraft || DEFAULT_CRAFT)); save(); note(`Craft: ${craftLabel(profile.raceCraft)}`);
+    } else if (k === 'Enter' && list[panel.sel]) {
       if (TABS[panel.tab] === 'MISSIONS') note(accept(list[panel.sel]));
       else if (TABS[panel.tab] === 'HAND IN') { complete(list[panel.sel]); panel.sel = 0; }
       else {

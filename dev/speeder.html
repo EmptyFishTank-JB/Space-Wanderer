@@ -38,6 +38,7 @@
   <div class="bar">
     <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option></select></label>
     <label>World <input id="world" type="text" placeholder="first with a settlement" title="a body id in the system: luna, mars, p0 ..."></label>
+    <label>Craft <select id="craft" title="the craft you drive (the rivals get a mix of the racer and the saucer; with the placeholder, all placeholders)"><option value="placeholder">PLACEHOLDER</option><option value="hover-racer" selected>RACER</option><option value="hover-saucer">SAUCER</option></select></label>
     <label>Rivals <input id="rivals" type="number" min="0" max="5" value="3"></label>
     <label>Speed effects <select id="effects"><option value="0">LOW</option><option value="1" selected>MEDIUM</option><option value="2">HIGH</option></select></label>
     <label>Camera <select id="view"><option value="">behind</option><option value="close">close</option><option value="hood">hood</option><option value="show">model (3/4)</option></select></label>
@@ -55,15 +56,16 @@
   </main>
   <script type="module">
     const $ = (id) => document.getElementById(id), frame = $('game');
-    // the address's own settings fill the form (?kind=p2p&world=luna&rivals=4&effects=2&seed=x&auto=1&view=close&renderer=gpu), so a setup can be linked
+    // the address's own settings fill the form (?kind=p2p&world=luna&rivals=4&effects=2&seed=x&auto=1&view=close&renderer=gpu&craft=hover-saucer), so a setup can be linked
     const Q = new URLSearchParams(location.search);
-    for (const k of ['kind', 'world', 'rivals', 'effects', 'view', 'seed', 'renderer']) if (Q.has(k)) $(k).value = Q.get(k);
+    for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer']) if (Q.has(k)) $(k).value = Q.get(k);
     if (Q.has('auto')) $('auto').checked = true;
     /** The game's address for what the form says (the game's own ?speeder= hooks: src/main.js). */
     function address() {
       const u = new URL('../index.html', location.href), p = u.searchParams;
       p.set('skipmenu', '1'); p.set('speeder', $('kind').value);
       if ($('world').value.trim()) p.set('world', $('world').value.trim());
+      p.set('craft', $('craft').value);
       p.set('rivals', String(Math.max(0, Math.min(5, Number($('rivals').value) || 0))));
       p.set('effects', $('effects').value); p.set('seed', $('seed').value || 'dev');
       if ($('view').value) p.set('view', $('view').value);
@@ -71,7 +73,7 @@
       if ($('renderer').value) p.set('renderer', $('renderer').value);
       return u.href;
     }
-    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'rivals', 'effects', 'view', 'seed', 'renderer']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
+    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
     $('start').addEventListener('click', start);
     start();
     const row = (a, b, cls = '') => `<tr><td>${a}</td><td class="${cls}">${b}</td></tr>`;
@@ -83,6 +85,8 @@
         if (!rs) { t.innerHTML = row('game', 'loading...', 'warn'); return; }
         const s = rs.speeder, o = rs.out || {}, perf = P.race.perf(), r = rs.race, S = rs.track;
         t.innerHTML = [
+          row('craft', `${rs.craft}${rs.craft === 'placeholder' ? '' : ` (rivals: ${rs.race.racers.filter((x) => !x.player).map((x) => x.craft.replace('hover-', '')).join(', ') || 'none'})`}`),
+          row('detail (lod)', rs.race.racers.map((x) => (rs.lods.has(x.id) ? rs.lods.get(x.id) : '-')).join(' ')),
           row('track', `${S.name}`), row('length', `${f(S.length / 1000, 1)} km, ${S.gates.length} gates, ${r.laps} lap${r.laps > 1 ? 's' : ''}`),
           row('phase', `${r.phase}  ${f(r.t, 1)} s`), row('place', `${rs.player.place} / ${r.racers.length}`),
           row('speed', `${f(s.speed, 0)} m/s  (${f(s.speed * 3.6, 0)} km/h)`), row('height', `${f(s.alt, 2)} m over the ground`), row('bank / pitch', `${f(s.bank * 57.3, 1)} / ${f(s.pitch * 57.3, 1)} deg`),
