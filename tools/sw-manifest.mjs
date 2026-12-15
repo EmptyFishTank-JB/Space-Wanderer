@@ -6,12 +6,12 @@
 //   node tools/sw-manifest.mjs --check   only compare; exit 1 if it is out of date (tests/sw-manifest.test.mjs does this too)
 //
 // What is in it: index.html, manifest.webmanifest, the icons, src/, data/, dev/ (the developer pages and what they load),
-// editor/, and proposals/ (the developer pages read the ship proposals and the scores). What is left out, and why:
-//   - proposals/**/catalog-assets/ (16 MB of the editor's Codex model pack, each opened on a click), reference-art/ and
+// and proposals/ (the developer pages read the ship proposals and the scores). What is left out, and why:
+//   - proposals/**/catalog-assets/ (16 MB of Codex's model pack, each opened on a click), reference-art/ and
 //     editor-source/ (copies), and proposals' pictures and notes (*.png, *.webp, *.md): big tool outputs and docs images.
 //     The service worker still keeps whatever you open, after you open it.
 //   - docs/, exports/, tools/, tests/, claude_review/: never loaded by a page; the worker leaves them to the network.
-//   - assets/ (the concept art the editor shows as a reference), ship-editor/: loaded only when used, kept after first use.
+//   - assets/ (the concept art), ship-editor/: loaded only when used, kept after first use.
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
@@ -19,7 +19,7 @@ import { fileURLToPath } from 'node:url';
 const root = new URL('../', import.meta.url);
 export const MANIFEST_FILE = 'precache-manifest.js';
 /** Where the walk starts: files and folders under the app's root, in this order. */
-export const ROOTS = ['index.html', 'manifest.webmanifest', 'icons', 'src', 'data', 'dev', 'editor', 'proposals', 'fonts', 'audio', 'images'];
+export const ROOTS = ['index.html', 'manifest.webmanifest', 'icons', 'src', 'data', 'dev', 'proposals', 'fonts', 'audio', 'images'];
 /** Left out of the walk (a path under the root, as a test). */
 export const EXCLUDE = [
   (p) => /(^|\/)(__pycache__|node_modules|\.[^/]+)(\/|$)/.test(p),

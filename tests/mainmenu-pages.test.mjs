@@ -6,8 +6,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { existsSync } from 'node:fs';
 import {
-  MAIN, OPTIONS, SAVEDATA, DEVELOPER, DEV_PAGES, EDITOR_URL, EDITOR_MISSING, PAGE_TITLES, LAYOUT, pageLayout, devPage, devMissing,
-  pageThere, editorThere, pickedDevPage, newMenu, menuItems, menuKey, menuClick, menuBoxes, menuAt,
+  MAIN, OPTIONS, SAVEDATA, DEVELOPER, DEV_PAGES, PAGE_TITLES, LAYOUT, pageLayout, devPage, devMissing,
+  pageThere, pickedDevPage, newMenu, menuItems, menuKey, menuClick, menuBoxes, menuAt,
 } from '../src/ui/mainmenu.js';
 import { OPTION_ROWS, VIDEO_ROWS, GRAPHICS_ROWS, drawOptions, drawGraphics } from '../src/flight/panels.js';
 import { GLYPHS, WIDE_GLYPHS, textWidth } from '../src/render/gfx.js';
@@ -60,12 +60,12 @@ test('the pause menu\'s options are the same pages, rooted at OPTIONS: BACK ther
   assert.equal(go(newMenu(), 'Escape'), null);
 });
 
-test('DEVELOPER: the editor, the audio tests and the seven existing pages, then BACK; each with a line', () => {
+test('DEVELOPER: the audio tests and the seven existing pages, then BACK; each with a line', () => {
   assert.deepEqual(DEV_PAGES.map((p) => p.url), [
-    'dev/audio.html', EDITOR_URL, 'dev/gallery.html', 'dev/tester.html', 'dev/fauna-calls.html', 'dev/ocean-preview/', 'dev/ship3d.html', 'dev/aliens.html', 'dev/gpu-parity.html',
+    'dev/audio.html', 'dev/gallery.html', 'dev/tester.html', 'dev/fauna-calls.html', 'dev/ocean-preview/', 'dev/ship3d.html', 'dev/aliens.html', 'dev/gpu-parity.html',
     'dev/benchmark.html', // (the benchmark page, appended to the developer list)
   ]);
-  assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['AUDIO TESTS', 'SHIP EDITOR']);
+  assert.deepEqual(DEV_PAGES.slice(0, 2).map((p) => p.label), ['AUDIO TESTS', 'FEED GALLERY']);
   assert.equal(DEVELOPER.length, DEV_PAGES.length + 2); // (+ MENU SCENES, then BACK: was + 1)
   assert.equal(DEVELOPER[DEVELOPER.length - 1].id, 'back');
   assert.equal(new Set(DEVELOPER.map((x) => x.id)).size, DEVELOPER.length);
@@ -74,9 +74,9 @@ test('DEVELOPER: the editor, the audio tests and the seven existing pages, then 
     for (const ch of `${p.label}${p.desc}${devMissing(p)}`) assert.ok(GLYPHS[ch] || WIDE_GLYPHS[ch], `"${ch}" in ${p.label}'s words`);
     assert.equal(devPage(p.id), p);
     // the pages the repository has are where the menu says (the editor's and the audio tests' come from other branches)
-    if (!['editor', 'audioTests'].includes(p.id)) assert.ok(existsSync(new URL(`../${p.url}${p.url.endsWith('/') ? 'index.html' : ''}`, import.meta.url)), p.url);
+    if (!['audioTests'].includes(p.id)) assert.ok(existsSync(new URL(`../${p.url}${p.url.endsWith('/') ? 'index.html' : ''}`, import.meta.url)), p.url);
   }
-  assert.equal(devMissing(devPage('editor')), EDITOR_MISSING);
+  // (the devMissing check for the retired editor page was removed)
   assert.equal(devMissing(devPage('audioTests')), 'AUDIO TESTS ISN\'T IN THIS BUILD YET');
   const m = newMenu();
   assert.equal(open(m, 'developer'), null); assert.equal(m.page, 'developer');
@@ -94,7 +94,7 @@ test('DEVELOPER: the editor, the audio tests and the seven existing pages, then 
 test('is the page there: 2xx and 3xx are, a refused HEAD gets the benefit of the doubt, 404 and no answer are not', () => {
   for (const ok of [200, 204, 301, 304, 405, 501]) assert.equal(pageThere(ok), true, String(ok));
   for (const no of [0, 404, 403, 500, 503]) assert.equal(pageThere(no), false, String(no));
-  assert.equal(editorThere, pageThere, 'the editor\'s check is the same');
+  // (the editorThere alias was removed with the editor)
 });
 
 test('every page\'s boxes fit the picture, the words and the foot; the developer page is set tighter', () => {
@@ -119,7 +119,7 @@ test('every page\'s boxes fit the picture, the words and the foot; the developer
   assert.ok(LAYOUT.descY + 8 + 5 <= 180, 'a note under the description is on the picture');
   // a click on a developer page's item chooses it
   const m = { ...newMenu(), page: 'developer' };
-  assert.equal(menuClick(m, 3), 'tester');
+  assert.equal(menuClick(m, 2), 'tester'); // (item 2, was 3: the retired ship editor's row is gone)
 });
 
 test('the old general options\' rows: UI SIZE, SCREEN and FPS COUNTER went to VIDEO, the rest stay on GAME', () => {

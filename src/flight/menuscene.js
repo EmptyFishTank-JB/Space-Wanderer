@@ -279,7 +279,7 @@ export function drawMenu(ctx, o) {
     CONFIRM_LINES.forEach((ln, i) => text(ctx, ln, x, L.y0 + 10 + i * 8, DIM, a));
   }
   // the items: the pick on its band with a bright edge, in white; the rest in the HUD's green; one that can't do its
-  // work here (SHIP EDITOR in a build without the editor) dimmed, picked or not
+  // work here (AUDIO TESTS in a build without that page) dimmed, picked or not
   ptrReset();
   o.items.forEach((it, i) => {
     const b = o.boxes[i], on = i === o.sel;

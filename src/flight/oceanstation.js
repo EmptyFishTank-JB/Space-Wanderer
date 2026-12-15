@@ -89,12 +89,40 @@ export function oceanObstacles() {
 }
 
 const inOct = (dx, dy, a) => Math.abs(dx) <= a && Math.abs(dy) <= a && Math.abs(dx) + Math.abs(dy) <= a * Math.SQRT2; // (an octagon of apothem a, its flats on the axes: oceanmesh.js octAt)
+/**
+ * What holds each pad up, as oceanmesh.js builds it (its pad block): per pad two trusses (the beam back to the hull: a square section 3.4 m across, from the hull's side at z -3 to the pad's
+ * underside at -3.2, and the brace under it, 2 m across, from z -22 at the hull up to the pad's underside) and two legs (an octagonal column, circumradius 4.4 m, from the pad's underside to
+ * RING.drop + 8 m down). { beams: [{ a, b, half }], legs: [{ x, y, r, z0, z1 }] } in the model frame (m).
+ */
+export const padSupports = () => PAD.angles.flatMap((deg, i) => {
+  const [px, py] = padAt(i + 1), a = (deg * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a), hx = (RING.hull - 8) * ca, hy = (RING.hull - 8) * sa, beams = [], legs = [];
+  for (const s of [-1, 1]) {
+    const ox = -sa * s * 13, oy = ca * s * 13, ex = px - ca * 44 + ox, ey = py - sa * 44 + oy;
+    beams.push({ a: [hx + ox, hy + oy, -3], b: [ex, ey, -3.2], half: 1.7 }, { a: [hx + ox, hy + oy, -22], b: [ex, ey, -3.2], half: 1 });
+    legs.push({ x: px - ca * 24 + ox * 1.8, y: py - sa * 24 + oy * 1.8, r: 4.4, z0: -RING.drop - 8, z1: -3.2 });
+  }
+  return [{ pad: i + 1, beams, legs }];
+});
+const PADS_UNDER = padSupports();
+/** The name of the pad support a point (grown by m) is inside, or null: a truss or brace (a thick segment: the point within its half width of the line) or a leg's column. */
+function padSupportAt(x, y, z, m) {
+  for (const { pad, beams, legs } of PADS_UNDER) {
+    for (const l of legs) if (z > l.z0 - m && z < l.z1 && Math.hypot(x - l.x, y - l.y) < l.r + m) return `pad ${pad}'s leg`;
+    for (const { a, b, half } of beams) {
+      const dx = b[0] - a[0], dy = b[1] - a[1], dz = b[2] - a[2], L2 = dx * dx + dy * dy + dz * dz;
+      const t = Math.max(0, Math.min(1, ((x - a[0]) * dx + (y - a[1]) * dy + (z - a[2]) * dz) / L2));
+      const side = Math.hypot(x - a[0] - dx * t, y - a[1] - dy * t), up = z - a[2] - dz * t; // (m grows it sideways and downward, never up)
+      if (side < half + m && up < half && up > -half - m) return `pad ${pad}'s truss`;
+    }
+  }
+  return null;
+}
 /** How far the station's solid things reach: from the middle, horizontally (m, the rig's corner and its derrick), and up (the tower's mast). */
 export const SOLID_REACH = Math.hypot(RIG.x, RIG.y) + RIG.half * 1.5 + 30, SOLID_TOP = TOWER.h + 8;
 /**
  * What is solid at a point of the station's model frame (x north, y west, z up from the deck, m), the point grown by `m` (a craft's size): a name, or null. The ring's hull (an octagonal
  * annulus round the open moon pool, from the deck down to the keel, so a craft can fly in over the pool but not through the wall), the wave-breaker skirt (its top awash), the four pads'
- * slabs (their tops are the decks a ship lands on: the point must be under one), the tower, and the rig: its deck and topsides, the derrick and its four columns.
+ * slabs (their tops are the decks a ship lands on: the point must be under one) and what holds them up (two trusses, a brace under each and two legs a pad), the tower, and the rig: its deck and topsides, the derrick and its four columns.
  */
 export function oceanSolidAt(x, y, z, m = 0) {
   if (z > SOLID_TOP || z < -Math.max(RING.drop, RIG.draft) - m) return null; // (m grows a thing sideways and downward, never up: a craft above a deck is above it)
@@ -103,6 +131,7 @@ export function oceanSolidAt(x, y, z, m = 0) {
     if (z < 0 && z > -RING.drop && inOct(x, y, RING.hull + m) && !inOct(x, y, RING.pool - m)) return 'the ring';
   } else if (r > RING.skirtIn - m && r < RING.skirt + m + 3 && z < -9) return 'the skirt';
   if (z < 0 && z > -3.2 - m) for (let i = 1; i <= PAD.angles.length; i++) { const [px, py] = padAt(i); if (inOct(x - px, y - py, PAD.r * Math.cos(Math.PI / 8) + m)) return `pad ${i}`; }
+  if (z < 0 && r > RING.hull - 10 - m && r < PAD.at + PAD.r + m) { const sup = padSupportAt(x, y, z, m); if (sup) return sup; } // (what holds the pads up: trusses and legs)
   if (z >= 0 && z < TOWER.h + 6 && Math.abs(x - TOWER.x) < TOWER.w / 2 + m && Math.abs(y - TOWER.y) < TOWER.w / 2 + m) return 'the tower';
   const rx = x - RIG.x, ry = y - RIG.y;
   if (Math.abs(rx) < RIG.half + 6 + m && Math.abs(ry) < RIG.half + 6 + m) {
@@ -112,6 +141,14 @@ export function oceanSolidAt(x, y, z, m = 0) {
   if (z < 8) for (const l of rigLegs()) if (Math.hypot(x - l.x, y - l.y) < l.r + 0.3 + m && z > -RIG.draft - m) return 'a rig column';
   return null;
 }
+
+/**
+ * Where the station's light model (oceanmesh.js level 1) takes over from the whole one (level 0), by the eye's distance from the station's port point (km). It was 6 km, farther than a
+ * race ever gets, so a regatta always drew the whole model (2,354 polygons, 1,123 of them small deck gear). Now 1.5 km out, and back in at 1.25 (a hysteresis: a craft idling on the
+ * line does not flicker). Level 1 keeps everything that is more than a pixel or two there (the outline, the hull's bands, the skirt's ring and its lamps, the pads' paint and lights, the tower).
+ */
+export const OCEAN_LOD = { far: 1.5, near: 1.25 };
+export const oceanLod = (distKm, prev = 0) => (prev ? (distKm < OCEAN_LOD.near ? 0 : 1) : (distKm > OCEAN_LOD.far ? 1 : 0));
 
 /** The ocean station's name and a line of what it is. */
 export const OCEAN_NAMES = ['Atoll', 'Ring', 'Skerry', 'Haven', 'Reef'];

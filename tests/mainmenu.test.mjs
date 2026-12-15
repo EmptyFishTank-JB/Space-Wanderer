@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data } from './helpers.mjs';
 import {
-  EDITOR_URL, SKIP_PARAM, ABOARD_ONCE_KEY, menuAtBoot, takeAboardOnce, markAboardOnce, MAIN, OPTIONS, CONFIRM, CONFIRM_LINES,
+  SKIP_PARAM, ABOARD_ONCE_KEY, menuAtBoot, takeAboardOnce, markAboardOnce, MAIN, OPTIONS, CONFIRM, CONFIRM_LINES,
   newMenu, menuItems, menuKey, menuHover, menuClick, LAYOUT, menuBoxes, menuAt, CAREER_KEYS, clearCareer,
 } from '../src/ui/mainmenu.js';
 import { STAGE, DRIFT, stageMenu, menuCam, onPicture, menuLamps, lampsSeen } from '../src/flight/menuscene.js';
@@ -55,8 +55,7 @@ test('the main page: CONTINUE first, then NEW CAREER (when the game can start on
   // (the editor, the export and the import moved to DEVELOPER and OPTIONS: see mainmenu-pages.test.mjs)
   m.sel = 2; assert.equal(menuKey(m, ' '), null); assert.equal(m.page, 'options');
   assert.equal(menuKey(m, 'x'), null, 'other keys do nothing');
-  assert.equal(EDITOR_URL, 'editor/index.html');
-  for (const at of ['http://h/', 'http://h/?skipmenu', 'http://h/index.html']) assert.equal(new URL(EDITOR_URL, at).pathname, '/editor/index.html');
+  // (the two EDITOR_URL assertions were removed with the retired ship editor page)
 });
 
 test('NEW CAREER asks first, NO picked; the export is offered and the question stays; YES starts it', () => {

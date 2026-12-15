@@ -7,10 +7,6 @@
 import { worldStore } from '../space/world.js';
 import { MENU_SCENES } from '../flight/menustages.js';
 
-/** The ship editor's page, from the game's own (a separate page, opened in place of the game). */
-export const EDITOR_URL = 'editor/index.html';
-/** What SHIP EDITOR says, in place of opening a page that isn't there, in a build without the editor. */
-export const EDITOR_MISSING = 'THE SHIP EDITOR ISN\'T IN THIS BUILD YET';
 /**
  * Whether a page is there, by the status of a HEAD request for it (0: no answer at all). A server that won't answer
  * a HEAD (405, 501) is given the benefit of the doubt: the page is opened, and it says for itself.
@@ -18,7 +14,6 @@ export const EDITOR_MISSING = 'THE SHIP EDITOR ISN\'T IN THIS BUILD YET';
 export function pageThere(status) {
   return (status >= 200 && status < 400) || status === 405 || status === 501;
 }
-export const editorThere = pageThere;
 /**
  * The developer pages the DEVELOPER page links to, in its order: each its item's id and label, its address (from the
  * game's own, a separate page opened in place of the game) and the line shown while it's picked. Descriptions are in
@@ -26,7 +21,6 @@ export const editorThere = pageThere;
  */
 export const DEV_PAGES = [
   { id: 'audioTests', label: 'AUDIO TESTS', url: 'dev/audio.html', desc: 'HEAR THE GAME\'S SOUNDS ON THEIR OWN' },
-  { id: 'editor', label: 'SHIP EDITOR', url: EDITOR_URL, desc: 'BUILD SHIPS, STATIONS AND PARTS' },
   { id: 'gallery', label: 'FEED GALLERY', url: 'dev/gallery.html', desc: 'CAMERA FEEDS FROM STAGED SCENARIOS' },
   { id: 'tester', label: 'SHIP TESTER', url: 'dev/tester.html', desc: 'ANY ROOM, ACTIVITY OR SCENE, RUN LIVE' },
   { id: 'faunaCalls', label: 'FAUNA CALLS', url: 'dev/fauna-calls.html', desc: 'MAVIS 1102\'S CREATURES AND THEIR CALLS' },
@@ -36,8 +30,8 @@ export const DEV_PAGES = [
   { id: 'gpuParity', label: 'GPU PARITY', url: 'dev/gpu-parity.html', desc: 'GPU PICTURE AGAINST THE PROCESSOR\'S' },
   { id: 'benchmark', label: 'BENCHMARK', url: 'dev/benchmark.html', desc: 'TIME THE CPU AND GPU ON THIS MACHINE' },
 ];
-/** What a developer page says, in place of opening a page that isn't there (the editor's own wording kept), or, offline (the installed app's cache holds the game, not these pages), that it needs a connection. */
-export const devMissing = (page, offline = false) => (offline ? `${page.label} NEEDS A CONNECTION` : page.id === 'editor' ? EDITOR_MISSING : `${page.label} ISN'T IN THIS BUILD YET`);
+/** What a developer page says, in place of opening a page that isn't there or, offline (the installed app's cache holds the game, not these pages), that it needs a connection. */
+export const devMissing = (page, offline = false) => (offline ? `${page.label} NEEDS A CONNECTION` : `${page.label} ISN'T IN THIS BUILD YET`);
 /** The developer page an item (by id) opens, or undefined. */
 export const devPage = (id) => DEV_PAGES.find((p) => p.id === id);
 /** The address's parameter that goes straight aboard, the menu passed by (the tools and tests use it). */
@@ -162,7 +156,7 @@ export function pickedDevPage(m) {
  * A key on the menu (as the pause menu takes them: ArrowUp/ArrowDown step, wrapping; Enter, Space or E choose; Escape
  * or Backspace go back a page). The page and the pick change here; what's to be done, if anything, is returned:
  * 'continue', 'newCareer', 'audio', 'video', 'game', 'controls', 'fullscreen', 'export', 'import', 'storage', 'update', 'install', 'exit', 'leave', or a
- * developer page's id ('editor', 'audioTests', 'gallery'...: DEV_PAGES), or 'scene:N' (a scene on the MENU SCENES list: the
+ * developer page's id ('audioTests', 'gallery'...: DEV_PAGES), or 'scene:N' (a scene on the MENU SCENES list: the
  * list stays open, and the flight switches the backdrop behind it).
  */
 export function menuKey(m, k) {
