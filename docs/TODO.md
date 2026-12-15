@@ -628,13 +628,33 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       user is making the assets for these**; the work here is the track and physics side when they arrive.
       - [ ] **Gas giant cloud racing:** gates hung through a giant's cloud decks (from the Spire platforms), the wind as a current to ride, lightning to dodge.
         Entered from an aerostat's port (`spire:` ports have no venue yet: `racingOffered` in `src/flight/racinghub.js` is where they get one).
-      - [ ] **Water surface racing:** hover racers skimming an ocean world's sea (`src/flight/sea*.js` has the waves), buoy gates, spray, swell as the course.
+      - [x] **Water surface racing** (built: the ocean station's WATER SURFACE events, `src/flight/watertrack.js`): hover racers skimming an ocean world's sea (`src/flight/sea*.js` has the waves), buoy gates, spray, swell as the course.
       - [ ] **Underwater racing (maybe):** sealed racers through reefs and trenches under the surface; buoyancy and drag rather than hover.
       - [ ] **Orbital / space racing from orbiting stations:** zero-g gate runs round a station and its ring, entered from the station's menu (the RACING row is
         built to appear there: stations are "later" in `racingOffered`), thrusters not hover.
       - [ ] **Tube racing** is the item below; its hub card is TUBE.
       - Hub follow-ups: owned speeders in the garage (with "Speeders carried and launched from the ship" above: the YOUR OWN SPEEDER row is held for it), hire costs for
         better crafts, wagers, a ghost of your best lap on the track map, standings per faction, a second license ladder for the coming disciplines.
+      - **Concepts (the user's ideas to choose from, not yet planned work):**
+        - **Race variant worlds:**
+          - *Volcanic / basalt caldera:* circuits across cooled basalt flats, lava-tube tunnels and thermal updraft fissures, where heat management and
+            the lift of hot air pockets change the handling.
+          - *Methane / cryo-liquid seas:* dense, cold liquid basins with heavy mist, ice-floe chicanes and a thick atmosphere whose drag changes thruster efficiency.
+          - *Tidally locked twilight rim:* high-contrast runs straddling a scorching dayside and a freezing nightside, with thermal crosswinds, long shadows
+            and traction that shifts with the surface.
+          - *Low-gravity crater and canyon rims:* moon and asteroid terrain with huge jump airtime, low downforce and banking on the canyon walls, where
+            momentum carries much farther.
+          - *Crystalline / salt-flat mirror basins:* wide reflective expanses with few depth cues, wind-swept ridges and fast straights broken by sudden
+            clusters of obstacles.
+          - *Dense jungle / canopy industrial:* tight, multi-tiered corridors through giant timber or industrial struts, with overhead cables and pockets
+            of low-visibility mist.
+        - **Course types and track mechanics:**
+          - *Point-to-point endurance runs:* long, non-looping hauls between outer extraction rigs, relay pylons or orbital elevators, with checkpoint gates instead of laps.
+          - *Split-lane and dynamic switch circuits:* forks, movable gates or hazard states that open and close riskier or faster lines mid-race.
+          - *Vertical elevator and drop shafts:* tracks built around tall lift towers, spiral ramps and near-vertical chutes, trading the climb for dive speed.
+          - *Figure-eight and multi-level crossovers:* intersecting ribbons with over-and-under bridges and shared merge zones that keep the pack tense.
+          - *Slalom and hazard-gate gauntlets:* tightly weaving courses lined with buoys, pylons, storm arcs or pressure vents that reward late braking and clean lines.
+          - *Station-to-surface transit circuits:* hybrid courses that start on raised pads or concourses, drop into open terrain or tubes, and finish back in a docking bay.
 - [ ] **Tube racing** (a new race type and its tracks, in the spirit of the anti-gravity tube racers the user
       remembers, our own design): tracks that close into tubes and half-pipes, the craft riding the walls and the
       ceiling as the floor wherever its hover finds a surface (gravity toward the tube's wall, not the world's),
