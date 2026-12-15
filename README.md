@@ -3830,7 +3830,7 @@ tools/measure-audio.mjs renders every music track offline in Chromium (Playwrigh
 tools/scores-index.mjs writes dev/scores.json from proposals/scores/<id>/ (score.json read, the three files checked); --check only compares
 src/main.js           browser entry
 tools/run.mjs         terminal runner
-tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
+tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/peoples/), by a spec in tools/sheets/, into src/aliens/sheets/
 tools/blender/render_sprites.py  Blender script: a character's sprite set (sheets and manifest) for src/render/spritechar.js
 tools/make-test-sprites.mjs  a procedural test sprite set, in the same format
 tools/ship-import.mjs a ship proposal (proposals/<id>/) brought in as src/ships/data/<id>.js, the proposal untouched

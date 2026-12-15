@@ -1,4 +1,4 @@
-// The Kra'thul's sprites, lifted off its concept sheet (assets/concepts/krathul-nelys.webp) by tools/sheet2sprite.py from
+// The Kra'thul's sprites, lifted off its concept sheet (assets/concepts/peoples/krathul-nelys/krathul-nelys-faction-sheet.webp) by tools/sheet2sprite.py from
 // tools/sheets/krathul.json: the front, side (its left) and rear, one art pixel a texel, as palette indexes
 // ('.' clear). Generated: edit the spec and run the tool again rather than this. Pure: no DOM.
 export const SHEET = {"id":"krathul",

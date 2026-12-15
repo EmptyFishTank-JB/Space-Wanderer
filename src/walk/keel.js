@@ -1,4 +1,4 @@
-// The Keel Gallery (assets/concepts/concepts-info-gemini.md): the aerostat carrier's concourse (src/flight/carrier.js),
+// The Keel Gallery (assets/concepts/docs/concepts-info-gemini.md): the aerostat carrier's concourse (src/flight/carrier.js),
 // slung under the middle of its flight deck. A long hall whose sides are glass from the floor to the overhead, leaning
 // out as they rise, so you lean on the rail and look down at the storm deck rolling past underfoot, the lightning in
 // it, the winch lines dropping away abaft. Exposed white-and-orange trusses overhead, departure boards at either end,
