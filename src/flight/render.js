@@ -24,6 +24,7 @@ import { satelliteMesh } from './poi.js';
 import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
+import { oceanStationMesh } from './oceanmesh.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout } from '../vehicles/model.js';
@@ -1882,9 +1883,9 @@ export class SpaceRenderer {
       this.R.color[i] = pack(mix(was, c, a));
       return;
     } // a figure in a suit: nothing at all from any way off
-    if (dm > (m.mesh === 'base' ? 150000 : m.mesh === 'bastion' ? 400000 : m.mesh === 'aerostat' ? 600000 : 40000)) {
+    if (dm > (m.mesh === 'base' || m.mesh === 'oceanbase' ? 150000 : m.mesh === 'bastion' ? 400000 : m.mesh === 'aerostat' ? 600000 : 40000)) {
       // too far to see its shape: a point of light, if it's near enough to catch the eye
-      if (m.mesh === 'base' || m.mesh === 'bastion' || dm > 3e9) return;
+      if (m.mesh === 'base' || m.mesh === 'oceanbase' || m.mesh === 'bastion' || dm > 3e9) return;
       if (m.mesh === 'aerostat' && dm > 3e7) return;
       if (occluder(o.scene, cam.p, m.p)) return; // (a point of light behind a world: hidden)
       const z = -v3.dot(d, cam.f);
@@ -1932,7 +1933,7 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'oceanbase' ? oceanStationMesh(m.lod || 0) : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
@@ -2095,7 +2096,7 @@ export class SpaceRenderer {
     const seen = new Set();
     for (const m of [...(o.models || []), ...(o.casters || [])]) {
       if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
-      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.dark || m.noShadow) continue;
+      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.mesh === 'oceanbase' || m.dark || m.noShadow) continue;
       if (v3.len(v3.sub(m.p, cam.p)) > 6) continue;
       const gu = groundUnder(scene, m.p);
       if (!gu || !solid(gu.body)) continue;

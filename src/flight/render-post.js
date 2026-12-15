@@ -290,7 +290,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   /** Whether any ship's shadow can fall on a ground this frame (a cheap look: close to the eye, with ground under it a few km down). */
   shadowsWould(o) {
     for (const m of [...(o.models || []), ...(o.casters || [])]) {
-      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.dark) continue;
+      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.mesh === 'oceanbase' || m.dark) continue;
       if (v3.len(v3.sub(m.p, o.cam.p)) > 6) continue;
       const gu = groundUnder(o.scene, m.p);
       if (gu && solid(gu.body) && gu.alt * 1000 <= 14 * 300 + 60) return true;

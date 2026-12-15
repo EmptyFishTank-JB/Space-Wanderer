@@ -26,6 +26,7 @@ export const SITE_RANGE_KM = 2500;
 export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
+import { deckAt } from './oceanstation.js';
 import { surfaceAt } from './sea.js';
 import { frontAngleFor } from './beetle-suspension.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
@@ -190,7 +191,8 @@ export function worldOf(scene, c) {
 export function altitude(scene, c) {
   if (c.fr.kind !== 'spin') return null;
   const body = scene.byId[c.fr.id], n = v3.norm(c.p);
-  return { body, n, alt: v3.len(c.p) - body.R - relief(body, n) - c.spec.clear, vs: v3.dot(c.v, n) };
+  const deck = deckAt(scene, body, n); // (over an ocean station's pad, the pad's deck)
+  return { body, n, alt: v3.len(c.p) - body.R - (deck ? deck.h : relief(body, n)) - c.spec.clear, vs: v3.dot(c.v, n) };
 }
 
 const say = (c, m, t = 3) => { c.msg = m; c.msgT = t; };
@@ -945,7 +947,9 @@ function airStep(scene, c, dt, body) {
 function groundContact(scene, c, input, dt) {
   const body = scene.byId[c.fr.id];
   if (!body || body.kind === 'star') return;
-  const n = v3.norm(c.p), h = relief(body, n), r = v3.len(c.p);
+  const n = v3.norm(c.p), r = v3.len(c.p);
+  // an ocean station's deck (oceanstation.js): over one of its pads the ground is the pad, a few meters over the sea
+  const deck = deckAt(scene, body, n), h = deck ? deck.h : relief(body, n);
   if (!solid(body)) {
     airStep(scene, c, dt, body);
     // an aerostat station in the air: kept out of it, and its pads to land on
@@ -966,12 +970,13 @@ function groundContact(scene, c, input, dt) {
     return;
   }
   // open water: the moving sea (sea.js, the same surface the picture draws), the one contact decision for it
-  if (body.seas && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); return; }
+  if (body.seas && !deck && wetAt(body, n)) { seaContact(scene, body, c, input, dt, n, r); return; }
+  const hAt = scene.bases && scene.bases.some((b) => b.ocean) ? (m) => { const d = deckAt(scene, body, m); return d ? d.h : relief(body, m) + boulderTop(body, m); } : undefined; // (the deck's height under the feet that stand on it)
   const alt = r - body.R - h - c.spec.clear;
   // landing assist: with the gear down near the ground, the ship levels itself (unless that's switched off: autoLevel)
   if (c.gear && alt < 2.5 && input.roll === 0 && c.autoLevel !== false) {
     // (close in, to the ground under its feet as it lies; higher up, to the world's up)
-    const up = alt < 0.3 && c.kind !== 'rover' ? groundUnderLegs(body, c).N : n;
+    const up = alt < 0.3 && c.kind !== 'rover' ? groundUnderLegs(body, c, hAt).N : n;
     const ax = v3.cross(c.u, up), s = v3.len(ax);
     if (s > 1e-4) turn(c, v3.mul(ax, 1 / s), Math.min(Math.asin(Math.min(1, s)), 0.5 * dt));
   }
@@ -980,7 +985,7 @@ function groundContact(scene, c, input, dt) {
   if (alt >= 0) return;
   const vr = v3.dot(c.v, n);
   c.p = v3.mul(n, body.R + h + c.spec.clear);
-  const st = c.gear && c.kind !== 'rover' ? settleOn(body, c) : null;
+  const st = c.gear && c.kind !== 'rover' ? settleOn(body, c, hAt) : null;
   if (st && !st.ok && -vr < 0.007) {
     // too steep for its gear: no settling here; it slides off down the slope
     if (vr < 0) c.v = v3.sub(c.v, v3.mul(n, vr));
@@ -1319,7 +1324,8 @@ export function placeOnGround(scene, c, bodyId, nBody, heading = [1, 0, 0]) {
   const body = scene.byId[bodyId];
   c.fr = { kind: 'spin', id: bodyId };
   const n = v3.norm(nBody);
-  c.p = v3.mul(n, body.R + relief(body, n) + c.spec.clear);
+  const deck = deckAt(scene, body, n);
+  c.p = v3.mul(n, body.R + (deck ? deck.h : relief(body, n)) + c.spec.clear);
   const f = v3.sub(heading, v3.mul(n, v3.dot(heading, n)));
   const o = ortho(v3.len(f) > 1e-6 ? f : v3.cross(n, [0, 0, 1]), n);
   c.f = o.f; c.r = o.r; c.u = o.u; c.v = [0, 0, 0]; c.throttle = 0;

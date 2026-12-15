@@ -13,6 +13,7 @@ import { stationsIn, basesIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt } from './coast.js';
+import { oceanSite } from './oceanstation.js';
 
 // ───────── vectors ─────────
 export const v3 = {
@@ -129,8 +130,9 @@ export function systemScene(seed, systemId, space, mt) {
     // its own latitude and longitude.
     let lat = (hash(h, 2) - 0.5) * 1.2, lon = hash(h, 3) * Math.PI * 2;
     if (base.lat != null && base.lon != null) { lat = base.lat; lon = base.lon; }
+    else if (base.ocean) for (let k = 0; k < 40 && !openSea(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; } // (an ocean station: open water the whole way round it)
     else for (let k = 0; k < 40 && body.seas && !dryApron(body, atLatLon(body, lat, lon)); k++) { lat = (hash(h, 10 + 2 * k) - 0.5) * 1.2; lon = hash(h, 11 + 2 * k) * Math.PI * 2; }
-    out.bases.push(siteOf({ ...base, lat, lon, bodyId: body.id }, body));
+    out.bases.push(base.ocean ? oceanSite({ ...base, lat, lon, bodyId: body.id }, body, { v3, atLatLon }) : siteOf({ ...base, lat, lon, bodyId: body.id }, body));
   }
   advance(out, mt);
   return out;
@@ -154,6 +156,16 @@ function siteOf(base, body) {
   return { ...base, nb: n, f, r, u: n, h, pads };
 }
 
+/** Open sea round a body-fixed direction, out well past an ocean station's skirt and its rig (about 1.5 km): water all the way round. */
+function openSea(body, n) {
+  if (!wetAt(body, n)) return false;
+  const e = v3.norm(v3.cross(Math.abs(n[2]) < 0.9 ? [0, 0, 1] : [1, 0, 0], n)), f = v3.cross(n, e);
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2, rr = (i % 2 ? 0.7 : 1.5) / body.R;
+    if (!wetAt(body, v3.norm(v3.add(n, v3.add(v3.mul(e, Math.cos(a) * rr), v3.mul(f, Math.sin(a) * rr)))))) return false;
+  }
+  return true;
+}
 /** Dry ground round a body-fixed direction, out past a settlement's pads and apron (about 0.6 km). */
 function dryApron(body, n) {
   if (wetAt(body, n)) return false;

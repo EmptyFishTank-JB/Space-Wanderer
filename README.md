@@ -3371,6 +3371,30 @@ colors: the objects and the prefab library on the left, the views in the middle,
   `geometry.json` and `materials.json` in the ship proposals' shape (from the core), for a folder of its own under
   `designs/`; a design from a proposal starts from its own ship record and has its `actions.json` and
   `editor-wiring.json` to download as well.
+### The ocean station
+
+Every water world in a settled system has a port on the sea: an **ocean station**, the offshore ring with its moon pool (the concepts
+`assets/concepts/stations/offshore-ring-moonpool*.jpg` and `assets/concepts/stations/ocean-rig/`; the ring is the main design, the legged rig
+its secondary). Code: `src/flight/oceanstation.js` (the layout, the deck, the pads), `oceanmesh.js` (the model, in two levels of detail),
+`src/walk/moonpool.js` (the concourse); it is a settlement of the scene (`scene.bases`, `ocean: true`, added by `basesIn`), so a ship is cleared for
+one of its four pads and sets down on it as at any settlement. Over a pad the ground is the pad's **deck** (16 m over the sea: `deckAt`,
+which `craft.js` reads in place of the water); elsewhere the sea is the sea (the ship hovers on it as ever).
+
+**The station**: an octagonal hull standing in the water inside a wave-breaker skirt of concrete (buttresses and lamps, foam at the waterline), the moon
+pool an open well in the middle with a sea-level dock round it, piers and small craft moored there, a flight-control tower to the north, a rail crane
+at each shoulder, a lit derrick, containers and tanks on the deck, and four cantilevered octagonal pads on legs at the diagonals (numbered 1 to 4 as a
+settlement's are). Off its south-west shoulder stands the **drilling rig**: a deck on four columns braced under the water, a derrick, cranes, a flare
+(its columns, as the ring's skirt, are what craft on the sea keep clear of: `oceanObstacles`). The model is at its own frame (x north, y west, z up, the deck
+at 0, the sea at -16 m) and drawn by `render.js` and `gpu-models.js` as the mesh `oceanbase` (`lod` 0 near, 1 beyond 6 km; its small gear is `fine`: only near).
+
+**The concourse**: DISEMBARK from the pad's docked menu goes through the pad's blast door into the **Moon Pool Concourse**, a mesh interior as the Keel
+Gallery and the Spire promenade are: ten rooms, the moon pool in the middle with the quay round it (the water at the swell's pace), its piers and the sea-skimmer
+and submersible moored at them, and off the quay the bar and lounge (**The Low Tide**, crew board, a window onto the swell), the market and contracts office (the
+market stall, the contracts terminal, and the **racing hub's** terminal), the workshop (the outfitter's counter), the medbay, the cargo bay with its gantry, and
+the pad lobby with the four blast doors (E at yours goes back aboard). The same services as at any port (market, missions, outfitter, crew, the hub) are the
+terminals'. `?system=<id>&ocean=pad|approach|air|sea` (`&pad=` `&dist=` `&alt=` `&bearing=`) is the developer's way there (`devOcean`); `tools/ocean-shots.mjs`
+takes the pictures in `docs/ocean-station/`; `tests/ocean-station.test.mjs` is its test.
+
 ### Speeders and racing
 
 A hired surface speeder and the races it runs in, a first stage built for **feel**: it should feel fast. Code:

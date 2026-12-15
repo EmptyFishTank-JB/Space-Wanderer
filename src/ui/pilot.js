@@ -72,6 +72,7 @@ import { respawn as respawnRacer, DIFFICULTIES, DIFFICULTY, difficultyOf } from 
 import { SPEED_NAMES } from '../flight/speedfx.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
+import { moonpoolLayout, moonpoolSpot, moonpoolArrival } from '../walk/moonpool.js';
 import { CARRIER } from '../flight/carrier.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
@@ -106,6 +107,7 @@ import { settlersOf, settlerAt } from '../flight/settlers.js';
 import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN, DAY as PLAN_DAY } from '../flight/finance.js';
 import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
+import { oceanStationMesh } from '../flight/oceanmesh.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
@@ -296,8 +298,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** Where disembarking takes you from the pad you're on, or null where there's nowhere to go (a settlement's). */
   function walkHere() {
     if (spireDocked()) { const sp = aerostatById(session.scene, session.ship.spireId || 'sagan'); return sp && sp.kind === 'carrier' ? 'KEEL GALLERY' : 'PROMENADE'; }
+    if (oceanHere()) return 'MOON POOL CONCOURSE';
     const st = session.scene.station;
     return st && session.at === st.id && session.ship.mode === 'docked' ? 'CONCOURSE' : null;
+  }
+  /** The ocean station the ship is down on (a landing on one of its pads), or null. */
+  function oceanHere() {
+    const sh = session && session.ship;
+    return sh && sh.mode === 'landed' && sh.atBase ? session.scene.bases.find((b) => b.id === sh.atBase && b.ocean) || null : null;
   }
   /** Up from the helm and down the gangway (or along the boarding tube): the station's concourse, an aerostat's promenade. */
   function disembarkHere() {
@@ -508,6 +516,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const w = o.walk || {}, st = s.scene.station;
     if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
     else if (w.place && w.place.startsWith('promenade') && spireDocked()) { const sp = spireOf(s.scene); walk.setPlace(`promenade:${sp.id}`, promenadeLayout(sp, s.seed)); }
+    else if (w.place && w.place.startsWith('moonpool') && oceanHere()) walk.setPlace(`moonpool:${oceanHere().id}`, moonpoolLayout(oceanHere(), s.seed));
     else if (w.place && w.place.startsWith('keel') && spireDocked()) { const sp = aerostatById(s.scene, s.ship.spireId); if (sp) walk.setPlace(`keel:${sp.id}`, keelLayout(sp, s.seed)); }
     else if (!survey()) enterInterior('seat'); // a shipyard ship: its own rooms (where you stood is put back below)
     else walk.setPlace('ship');
@@ -975,7 +984,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const stv = stationById(sc, id);
     if (stv) return mk(`station:${stv.type}`, stationMesh(stv.type), stationFrame(stv, sc.t));
     const base = sc.bases.find((x) => x.id === id);
-    if (base) { const body = sc.byId[base.bodyId]; return mk('base', baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
+    if (base) { const body = sc.byId[base.bodyId]; return mk(base.ocean ? 'oceanbase' : 'base', base.ocean ? oceanStationMesh(1) : baseMesh(), { f: fromBody(body, base.f), r: fromBody(body, base.r), u: fromBody(body, base.u) }); }
     if (id.startsWith('spire:')) { const sp = aerostatById(sc, id.slice(6)); if (sp) { const w = spireWorld(sc, sp); return mk(`aero:${sp.kind}`, kindOf(sp).holo(), { f: w.f, r: w.r, u: w.u }); } }
     if (id.startsWith('fauna:')) { const m = faunaOf(id); if (m) return { holo: holoOf(`${m.sp}:${m.frame}`, faunaMesh(m.sp, m.frame), true), b: { f: m.f, r: m.r, u: m.u }, v }; } // (its wings beating, its limbs gripping, its bell pulsing in the hologram too)
     if (id.startsWith('loot:')) { const l = session.loot.find((x) => x.id === id); if (l && l.kind !== 'ore') { const t = session.t * 0.3 + l.t; return mk('canister', canisterMesh(), ortho([Math.cos(t), Math.sin(t), 0.2], [0, 0, 1])); } }
@@ -1418,6 +1427,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function goConcourse(s) {
     if (!session) { const why = start(s); if (why) return walk.say(why, 4); }
     if (spireDocked()) return goPromenade();
+    if (oceanHere()) return goMoonpool();
     const st = session.scene.station;
     if (!st || session.ship.mode !== 'docked') return walk.say('Dock at a station first', 3);
     walk.setPlace(`concourse:${st.id}`, concourseLayout(st, session.seed));
@@ -1426,6 +1436,39 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     w.place('cc_gate', 1.4, 3); w.yaw = 0; w.pitch = 0;
     sound.play('clamp');
     walk.say(`Down the gangway from pad ${session.ship.dock || ''} onto the concourse of ${st.name}`, 4);
+  }
+  /** Through the blast door from pad n and in to the ocean station's moon pool concourse, its pad lobby. */
+  function goMoonpool() {
+    const ob = oceanHere(), pad = (session.ship.dockBase && session.ship.dockBase.pad) || 1;
+    walk.setPlace(`moonpool:${ob.id}`, moonpoolLayout(ob, session.seed));
+    placeCrew();
+    const a = moonpoolArrival(pad), w = walk.here.walker;
+    w.place('mp_gate', a.x, a.y); w.yaw = a.yaw; w.pitch = 0;
+    sound.play('clamp');
+    walk.say(`In through the blast door from pad ${pad} onto the moon pool concourse of ${ob.name}. The pool rises and falls with the swell.`, 5);
+  }
+  /** In the moon pool concourse: the pad's blast door back aboard, the counters, the bar, the terminals (the racing hub's too), the crew board; someone to talk to. */
+  function moonpoolActions(s, wk, out) {
+    const spot = moonpoolSpot(wk.x, wk.y), sh = session && session.ship;
+    if (!spot || spot.kind === 'bar' || spot.kind === 'med') talkAction(out);
+    if (!spot) return out;
+    if (spot.kind === 'gate') {
+      const mine = sh && sh.dockBase ? sh.dockBase.pad : null;
+      if (spot.pad === mine) out.push({ key: 'E', label: `BACK ABOARD (PAD ${spot.pad})`, run: backAboard });
+      else out.push({ key: 'E', label: `BLAST DOOR: PAD ${spot.pad}`, run: () => walk.say(`The blast door to pad ${spot.pad} stays dogged: there's nothing of yours out there. Yours is pad ${mine || '?'}.`, 4) });
+    }
+    if (spot.kind === 'board') out.push({ key: 'E', label: 'CONTRACTS TERMINAL', run: () => kiosk('MISSIONS') });
+    if (spot.kind === 'race' && session) out.push({ key: 'E', label: 'RACING HUB', run: () => { const sc = session.scene; if (!racingOffered(sc, { id: session.at, kind: 'base' })) return walk.say('The terminal shows no races from this port.', 3); flying = 'kiosk'; kioskAt = performance.now(); hub.open(0); } });
+    if (spot.kind === 'market') out.push({ key: 'E', label: 'THE MARKET STALL', run: () => kiosk('MARKET') });
+    if (spot.kind === 'outfit') out.push({ key: 'E', label: 'THE OUTFITTER', run: () => kiosk('OUTFIT') });
+    if (spot.kind === 'crew') out.push({ key: 'E', label: 'THE CREW BOARD', run: () => kiosk('CREW') });
+    if (spot.kind === 'bar') out.push({ key: 'E', label: 'A DRINK AT THE LOW TIDE (12 CR)', run: () => {
+      if (!spend(profile, 12)) return walk.say('"Credit first, drink after."', 3);
+      const rumor = ['The rig crews say the big swells come in sets of seven. Time your jump off the seventh.', 'Somebody put a buoy on the wrong side of the rig last race. The marshals are still arguing.', 'A supply boat lost its tow in the last storm. Half the pool\'s moorings are borrowed.', 'The racers say the third gate in the dark is the one that gets you: the light post is on the wrong side.', 'They hold a water race here every few days. Ask at the terminal beside the market.'][Math.floor(Math.random() * 5)];
+      const bt = (walk.here.world.npcs || []).find((q) => q.role === 'bartender'), h = heard(profile, bt && bt.alien && bt.alien.species, rumor);
+      save(); walk.say(h.heard ? `You drink. The barkeep leans in: "${h.text}"` : `You drink. The barkeep leans in and says, in ${h.tongue}: "${h.text}" You nod as if you follow.`, 7);
+    } });
+    return out;
   }
   /** Docked at an aerostat, the boarding tube sealed to the ship: its port, by the tube. */
   function spireDocked() { const p = session && portAt(); return !!p && p.startsWith('spire:'); }
@@ -1646,12 +1689,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const docked = session && session.ship.mode === 'docked' && session.scene.station;
       tunnelAction(out);
       if (docked) out.push({ key: 'E', label: 'STEP OUT ONTO THE CONCOURSE', run: () => goConcourse(s) });
+      else if (oceanHere()) out.push({ key: 'E', label: 'THROUGH THE BLAST DOOR TO THE MOON POOL CONCOURSE', run: () => goConcourse(s) });
       else if (spireDocked()) out.push({ key: 'E', label: 'THROUGH THE BOARDING TUBE TO THE PROMENADE', run: () => goConcourse(s) });
       else out.push({ key: 'E', label: session && session.ship.mode === 'landed' && session.ship.fr.kind === 'spin' ? 'GO OUTSIDE (EVA)' : 'THE OUTER HATCH (LAND FIRST)', run: () => goOutside(s) });
     }
     if (walk.place.startsWith('concourse')) return concourseActions(s, wk, out);
     if (walk.place.startsWith('promenade')) return promenadeActions(s, wk, out);
     if (walk.place.startsWith('keel')) return keelActions(s, wk, out);
+    if (walk.place.startsWith('moonpool')) return moonpoolActions(s, wk, out);
     talkAction(out); // your crew, aboard
     if (inInterior()) return interiorActions(s, wk, out);
     if (id === 'roverbay' && near(ROVER_AT, 5)) {
@@ -3486,6 +3531,42 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return why;
   }
 
+  /**
+   * The developer's way to an ocean station (?system=<id>&ocean=pad|air|sea, main.js): a jump to the system if it isn't this one, then the ship either on pad `pad`
+   * (gear down, landed, at the port) or hung in the air `dist` m from the station toward `bearing` degrees (from its north, turning west) and `alt` m up, looking at it.
+   * (the sea: 6 m over the water by the skirt.) Returns why not, or null.
+   */
+  function devOcean(o = {}) {
+    if (!session) return 'no flight';
+    if (o.system && o.system !== session.systemId) arrive({ id: o.system });
+    const sc = session.scene, base = sc.bases.find((b) => b.ocean);
+    if (!o.mode) return base ? null : 'no ocean station in this system';
+    if (!base) return 'no ocean station in this system';
+    const body = sc.byId[base.bodyId], sh = session.ship, mode = o.mode;
+    flying = 'ship'; panel = null; session.inside = false; sh.dock = null; sh.atSpire = null; sh.dockSpire = null; session.look = null;
+    if (mode === 'pad') {
+      const n = Math.max(1, Math.min(base.pads.length, Number(o.pad) || 1));
+      placeOnGround(sc, sh, base.bodyId, base.pads[n - 1].nb, base.f);
+      sh.gear = true; sh.atBase = base.id; sh.dockBase = { base: base.id, pad: n };
+      session.at = portAt(); session.target = base.id;
+    } else if (mode === 'approach') {
+      // cleared for pad n, gear down, hung `alt` m over it (the picture of a landing)
+      const n = Math.max(1, Math.min(base.pads.length, Number(o.pad) || 1)), alt = (o.alt != null && o.alt !== '' ? Number(o.alt) : 14) / 1000;
+      placeOnGround(sc, sh, base.bodyId, base.pads[n - 1].nb, base.f);
+      sh.p = v3.mul(v3.norm(sh.p), v3.len(sh.p) + alt); sh.mode = 'normal'; sh.gear = true; sh.atBase = null; sh.dockBase = { base: base.id, pad: n }; sh.v = [0, 0, 0];
+      session.at = null; session.target = base.id; session.look = null;
+    } else {
+      const a = ((Number(o.bearing) || 200) * Math.PI) / 180, d = (o.dist != null && o.dist !== '' ? Number(o.dist) : mode === 'sea' ? 230 : 520) / 1000, alt = (o.alt != null && o.alt !== '' ? Number(o.alt) : mode === 'sea' ? 6 : 140) / 1000;
+      const P0 = v3.mul(base.nb, body.R + base.h), up = base.u;
+      const p = v3.add(v3.add(P0, v3.add(v3.mul(base.f, Math.cos(a) * d), v3.mul(base.r, Math.sin(a) * d))), v3.mul(up, (mode === 'sea' ? -base.h : 0) + alt));
+      sh.fr = { kind: 'spin', id: body.id }; sh.p = v3.mul(v3.norm(p), v3.len(p)); sh.v = [0, 0, 0]; sh.mode = 'normal'; sh.gear = false; sh.atBase = null; sh.dockBase = null; sh.throttle = 0;
+      const look = v3.sub(v3.add(P0, v3.mul(up, (mode === 'sea' ? 0.008 : 0.004))), sh.p), q = ortho(look, v3.norm(sh.p));
+      sh.f = q.f; sh.r = q.r; sh.u = q.u;
+      session.at = null; session.target = base.id;
+    }
+    return null;
+  }
+
   /** The camera for the craft being flown, in the world (km, unit axes). */
   /** Free look: the head turned from straight ahead (session.look: yaw right, pitch up). */
   function headTurn(o) {
@@ -3630,7 +3711,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
       const bf = fromBody(body, b.f), br = fromBody(body, b.r), bu = fromBody(body, b.u);
-      out.push({ mesh: 'base', p, f: bf, r: br, u: bu, pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
+      out.push({ mesh: b.ocean ? 'oceanbase' : 'base', lod: b.ocean && v3.len(v3.sub(p, from)) > 6 ? 1 : 0, p, f: bf, r: br, u: bu, pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
       // its people, out on the apron in their suits, near enough to see
       if (v3.len(v3.sub(p, from)) < 2.5) {
         b.settlers = b.settlers || settlersOf(b);
@@ -3780,6 +3861,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         const w = spireWorld(session.scene, sp), toS = walkInto(w);
         const k = (SPIRE.deck.r + 4) / PROM_RING.ro, q = [eye[0] * k, eye[1] * k, SPIRE.pad.top + 16 + eye[2]];
         const cam = { p: v3.add(w.p, v3.mul(toS(q), 0.001)), f: toS(R.f), r: toS(R.r), u: toS(R.u) };
+        return show(cam, () => renderOpts(session.ship, cam, models(null, cam.p)));
+      }
+    }
+    if (walk.place.startsWith('moonpool')) {
+      // in the moon pool concourse: out through its windows and up through the well to the real station (the concourse drawn small:
+      // its eye put out to the station's size, the same way round), at the waterline deck
+      const ob = oceanHere();
+      if (ob) {
+        const body = session.scene.byId[ob.bodyId], bf = fromBody(body, ob.f), br = fromBody(body, ob.r), bu = fromBody(body, ob.u);
+        const k = 3.4, q = [eye[0] * k, eye[1] * k, -13 + eye[2]];
+        const P0 = v3.add(body.c, v3.mul(fromBody(body, ob.nb), body.R + ob.h)), toW = (d) => v3.add(v3.add(v3.mul(bf, d[0]), v3.mul(br, d[1])), v3.mul(bu, d[2]));
+        const cam = { p: v3.add(P0, v3.mul(toW(q), 0.001)), f: toW(R.f), r: toW(R.r), u: toW(R.u) };
         return show(cam, () => renderOpts(session.ship, cam, models(null, cam.p)));
       }
     }
@@ -4073,6 +4166,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the station's lounge: who's looking for a berth today
     if (walk.place.startsWith('concourse') && session && session.scene.station) walk.here.world.npcs = concourseLayout(session.scene.station, session.seed, { crew: crewHere() }).npcs;
     if (walk.place.startsWith('promenade') && session && spireDocked()) walk.here.world.npcs = promenadeLayout(spireOf(session.scene), session.seed, { crew: crewHere() }).npcs;
+    if (walk.place.startsWith('moonpool') && session && oceanHere()) walk.here.world.npcs = moonpoolLayout(oceanHere(), session.seed, { crew: crewHere() }).npcs;
     if (walk.place.startsWith('keel') && session && spireDocked()) { const sp = aerostatById(session.scene, session.ship.spireId); if (sp) walk.here.world.npcs = keelLayout(sp, session.seed, { crew: crewHere() }).npcs; }
   }
 
@@ -6289,7 +6383,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
     /** The speeder races: the race in progress, start one off a board entry or a spec, the frame times (the developer page, tests). */
-    get race() { return race; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o),
+    get race() { return race; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o), devOcean: (o) => devOcean(o), get walkUI() { return walk; },
     /** The racing hub: its ops (open, key, click, hover, model), the panel's state, and the developer's way in (?racinghub=1). */
     hub, get hubPanel() { return panel && panel.kind === 'racing' ? panel : null; }, devHub: (o) => devHub(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
