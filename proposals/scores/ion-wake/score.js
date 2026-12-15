@@ -7,20 +7,20 @@ const hz = (n) => ROOT_HZ * 2 ** (n / 12);
 const repeat = (pattern, bars) => Array.from({ length: bars }, (_, bar) => pattern.map(e => ({ ...e, step: e.step + bar * STEPS_PER_BAR }))).flat();
 const part = (id, instrument, level, events, extra = {}) => ({ id, instrument, on: true, level, events, ...extra });
 const section = (id, bars, parts) => ({ id, bars, parts });
-const kick = [{step:0},{step:4},{step:6}];
+const kick = [{step:0},{step:2},{step:4},{step:6}];
 const snare = [{step:2},{step:6}];
-const hats = [1,3,5,7].map((step,i)=>({step,level:i===3?0.6:0.36,duration:0.21}));
-const arp = [0,7,14,19,14,7,12,19].map((semitones,step)=>({step,semitones,duration:0.56,level:step%2?0.68:0.86}));
-const arpLift = [0,7,14,19,17,14,12,21].map((semitones,step)=>({step,semitones,duration:0.55,level:step%2?0.7:0.88}));
-const lead = [{step:3,semitones:31},{step:7,semitones:33}].map(e=>({...e,duration:1.3,attack:0.08,release:0.8,pan:0.12}));
-const bed = [0,7,14,19].map((semitones,i)=>({step:0,semitones:semitones+12,duration:7,attack:0.9,release:1.3,pan:-0.36+i*0.24,level:[0.7,0.48,0.36,0.26][i]}));
-const bass = [{step:0,semitones:0,duration:3.2},{step:4,semitones:-5,duration:2.6}];
+const hats = Array.from({length:8},(_,step)=>({step,level:step%4===2?0.62:(step%2?0.4:0.52),duration:0.18}));
+const arp = [0,7,14,19,14,7,12,19].map((semitones,step)=>({step,semitones,duration:0.36,level:step%2?0.76:0.94}));
+const arpLift = [0,7,14,19,17,14,12,21].map((semitones,step)=>({step,semitones,duration:0.34,level:step%2?0.78:0.96}));
+const lead = [{step:1,semitones:31},{step:3,semitones:33},{step:5,semitones:36},{step:7,semitones:33}].map(e=>({...e,duration:0.6,attack:0.018,release:0.35,pan:0.12}));
+const bed = [0,7,14,19].map((semitones,i)=>({step:0,semitones:semitones+12,duration:2,attack:0.045,release:0.24,pan:-0.36+i*0.24,level:[0.7,0.48,0.36,0.26][i]}));
+const bass = [{step:0,semitones:0,duration:1.8},{step:2,semitones:0,duration:1.6},{step:4,semitones:-5,duration:1.8},{step:6,semitones:-3,duration:1.6}];
 export const ION_WAKE_ARRANGEMENT = {
- bpm:146, stepsPerBar:8, sections:[
-  section('launch-window',4,[part('launch-kick','kick',0.68,repeat(kick,4)),part('orbit-snare','snare',0.54,repeat(snare,4)),part('star-ticks','hat',0.26,repeat(hats,4)),part('gravity-well','sub',0.78,repeat(bass,4)),part('ion-sequence','arp',0.58,repeat(arp,4)),part('wide-halo','pad',0.68,repeat(bed,4))]),
-  section('open-lane',4,[part('launch-kick','kick',0.73,repeat(kick,4)),part('orbit-snare','snare',0.58,repeat(snare,4)),part('star-ticks','hat',0.3,repeat(hats,4)),part('gravity-well','sub',0.8,repeat([{step:0,semitones:-3,duration:3.2},{step:4,semitones:-8,duration:2.6}],4)),part('ion-sequence','arp',0.66,repeat(arpLift,4)),part('wide-halo','pad',0.72,repeat(bed,4)),part('far-signal','lead',0.3,repeat(lead,4),{intensityLinked:true}),part('solar-wake','sweep',0.13,[{step:0,duration:19,frequency:780,slow:true}])]),
-  section('gravity-sling',4,[part('launch-kick','kick',0.66,repeat(kick,4)),part('orbit-snare','snare',0.56,repeat(snare,4)),part('star-ticks','hat',0.24,repeat(hats,4)),part('gravity-well','sub',0.76,repeat([{step:0,semitones:-8,duration:3.2},{step:4,semitones:-5,duration:2.6}],4)),part('ion-sequence','arp',0.6,repeat(arp,4)),part('wide-halo','pad',0.69,repeat(bed,4)),part('far-signal','lead',0.26,repeat(lead,4),{intensityLinked:true})]),
-  section('light-speed-finish',4,[part('launch-kick','kick',0.78,repeat(kick,4)),part('orbit-snare','snare',0.64,repeat(snare,4)),part('star-ticks','hat',0.34,repeat(hats,4)),part('gravity-well','sub',0.84,repeat(bass,4)),part('ion-sequence','arp',0.74,repeat(arpLift,4)),part('wide-halo','pad',0.76,repeat(bed,4)),part('far-signal','lead',0.42,repeat(lead,4),{intensityLinked:true}),part('finish-glow','sweep',0.2,[{step:28,duration:2,frequency:490}])])
+ bpm:170, stepsPerBar:8, sections:[
+  section('launch-window',4,[part('launch-kick','kick',0.88,repeat(kick,4)),part('orbit-snare','snare',0.72,repeat(snare,4)),part('star-ticks','hat',0.4,repeat(hats,4)),part('gravity-well','sub',0.88,repeat(bass,4)),part('ion-sequence','arp',0.76,repeat(arp,4)),part('wide-halo','pad',0.68,repeat(bed,4))]),
+  section('open-lane',4,[part('launch-kick','kick',0.92,repeat(kick,4)),part('orbit-snare','snare',0.76,repeat(snare,4)),part('star-ticks','hat',0.46,repeat(hats,4)),part('gravity-well','sub',0.9,repeat([{step:0,semitones:-3,duration:3.2},{step:4,semitones:-8,duration:2.6}],4)),part('ion-sequence','arp',0.84,repeat(arpLift,4)),part('wide-halo','pad',0.72,repeat(bed,4)),part('far-signal','lead',0.48,repeat(lead,4),{intensityLinked:true}),part('solar-wake','sweep',0.13,[{step:0,duration:19,frequency:780,slow:true}])]),
+  section('gravity-sling',4,[part('launch-kick','kick',0.84,repeat(kick,4)),part('orbit-snare','snare',0.74,repeat(snare,4)),part('star-ticks','hat',0.38,repeat(hats,4)),part('gravity-well','sub',0.86,repeat([{step:0,semitones:-8,duration:3.2},{step:4,semitones:-5,duration:2.6}],4)),part('ion-sequence','arp',0.78,repeat(arp,4)),part('wide-halo','pad',0.69,repeat(bed,4)),part('far-signal','lead',0.58,repeat(lead,4),{intensityLinked:true})]),
+  section('light-speed-finish',4,[part('launch-kick','kick',0.96,repeat(kick,4)),part('orbit-snare','snare',0.82,repeat(snare,4)),part('star-ticks','hat',0.5,repeat(hats,4)),part('gravity-well','sub',0.94,repeat(bass,4)),part('ion-sequence','arp',0.9,repeat(arpLift,4)),part('wide-halo','pad',0.76,repeat(bed,4)),part('far-signal','lead',0.58,repeat(lead,4),{intensityLinked:true}),part('finish-glow','sweep',0.2,[{step:28,duration:2,frequency:490}])])
  ]
 };
 
@@ -83,7 +83,7 @@ export class IonWakeScore {
     const sections = this.arrangement.sections;
     const perBar = this.arrangement.stepsPerBar || STEPS_PER_BAR;
     const total = sections.reduce((n, s) => n + Math.max(1, s.bars || 1) * perBar, 0);
-    const bpm = clamp(Number(this.arrangement.bpm) || 146, 50, 220);
+    const bpm = clamp(Number(this.arrangement.bpm) || 170, 50, 220);
     const stepSeconds = 30 / bpm;
     if (this.nextTime < this.ctx.currentTime - stepSeconds) {
       const missed = Math.ceil((this.ctx.currentTime - stepSeconds - this.nextTime) / stepSeconds);
