@@ -111,7 +111,7 @@ test('the board: a venue at a settlement on solid ground has a circuit, a run an
   assert.ok(hasVenue(scene, port));
   assert.ok(!hasVenue(scene, { id: 'x', kind: 'station' }));
   const A = raceWork(scene, port, 1e6, 10), B = raceWork(scene, port, 1e6 + 4 * 3600 * 5, 15);
-  assert.deepEqual(A.map((m) => m.variant), ['circuit', 'p2p', 'trial']);
+  assert.deepEqual(A.map((m) => m.variant).filter((v) => v !== 'built'), ['circuit', 'p2p', 'trial']); // (a built raceway may be on the board too)
   assert.deepEqual(A[0].track, B[0].track, 'the same track on another board');
   assert.equal(A[2].fee, 0); assert.ok(A[2].practice);
   assert.ok(A[0].fee > 100 && A[0].prizes[0] > A[0].prizes[1] && A[0].prizes[1] > A[0].prizes[2] && A[0].prizes[2] > 0);

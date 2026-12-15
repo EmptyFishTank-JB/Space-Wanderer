@@ -635,6 +635,14 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       ground allows), banked turns (graded or built-up berms the hover rides up), crossovers or figure-eights, and
       sections between a settlement's domes or through canyons; a track's character from a few seeded templates
       (technical, fast, mixed) so circuits feel different from each other, the racing line and rivals' AI following.
+      - [x] **Part delivered by the BUILT track** (`src/flight/builttrack.js`, README "Built tracks"): a raised raceway with three seeded
+        templates (technical, mixed, fast) of sweepers, hairpins on banked bends and a chicane; crests and dips; banked turns the hover rides
+        (the inside edge down, the craft in the deck's plane, a banked bend holds more); ramp jumps with ballistic flight and landings
+        (gravity per world); a fork between a high deck and a ground shortcut that rejoin (a gate that takes either); the 3D minimap that
+        shows the height and the branches (`racemap3d.js`). *Still to do for the ground circuits and runs:* the same shapes on the natural
+        ground (graded berms, jumps where the terrain gives a crest), crossovers or figure-eights (the 3D map is ready for them), a track
+        between a settlement's domes and through canyons, a built run between two settlements, and tube tracks that loop and corkscrew
+        (the 3D map's camera and ribbon already handle a track that overlaps itself).
 - [ ] **Ground and low-air vehicles and their missions** (the user's concepts, `assets/concepts/vehicles/hover/`):
       hover craft that skim the ground on worlds (and ride the winds in gas giants), launched from a ship's bay or
       hired at a settlement. Our own designs from the pictures, the film-like ones (twin-engine racer, speeder

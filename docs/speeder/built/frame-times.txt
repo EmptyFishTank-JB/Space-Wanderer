@@ -1,0 +1,1 @@
+built track, player close + 5 rivals (Aster 7828 b Test Field Overpass, 6.6 km): world draw 24.8 ms average, 34.1 at the 95th, 46.3 worst, medians of 3 rounds of 133/154/162 frames; deck chunks in view 21/9/15, models 37/24/33, deck panels 2179/1589/1645 (software; headless Chromium, no graphics card)

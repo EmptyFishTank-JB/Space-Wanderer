@@ -13,7 +13,7 @@ export const MAP = {
   follow: { radius: 1000, fitBelow: 2600, ahead: 0.62 }, // the window's radius (m, from its middle to its edge); a track whose extent is under this is fitted whole; how far down the frame you sit (0 top, 1 bottom)
   gate: { len: 3, next: 5 }, // a gate's half length on the map, px
 };
-const C = { road: [150, 175, 190], roadDark: [4, 8, 12], gate: [110, 215, 255], next: [255, 205, 90], start: [238, 246, 250], me: [255, 150, 50], shade: [6, 8, 10], rule: [60, 84, 78], done: [70, 90, 100], dim: [120, 150, 142] };
+const C = { branch: [255, 175, 70], road: [150, 175, 190], roadDark: [4, 8, 12], gate: [110, 215, 255], next: [255, 205, 90], start: [238, 246, 250], me: [255, 150, 50], shade: [6, 8, 10], rule: [60, 84, 78], done: [70, 90, 100], dim: [120, 150, 142] };
 
 /** The frame's rectangle on a layer of W x H: top left, under the place and the lap, over the drift: clear of every other part of the HUD (layout() in speederhud.js includes it). */
 export function mapRect(W = 320, H = 180) {
@@ -29,6 +29,7 @@ export function outlineOf(track) {
   const pts = track.pts, n = pts.length, xy = new Float32Array(n * 2);
   let minx = Infinity, maxx = -Infinity, miny = Infinity, maxy = -Infinity;
   for (let i = 0; i < n; i++) { const p = pts[i]; xy[i * 2] = p.x; xy[i * 2 + 1] = p.y; minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); miny = Math.min(miny, p.y); maxy = Math.max(maxy, p.y); }
+  for (const b of track.branches || []) for (const p of b.pts) { minx = Math.min(minx, p.x); maxx = Math.max(maxx, p.x); miny = Math.min(miny, p.y); maxy = Math.max(maxy, p.y); }
   o = { n, xy, closed: track.kind === 'circuit', minx, maxx, miny, maxy, extent: Math.max(maxx - minx, maxy - miny), step: n > 1 ? Math.hypot(xy[2] - xy[0], xy[3] - xy[1]) || 20 : 20 };
   cache.set(track, o);
   return o;
@@ -95,6 +96,15 @@ export function drawRaceMap(ctx, m, r, t = 0) {
       A[0] = B[0]; A[1] = B[1]; prev = true;
     }
   }
+  // a fork's branches: the shortcut drawn in its own color beside the main line (both are the course: a gate takes either)
+  for (const b of m.track.branches || []) {
+    let prev = false;
+    for (let j = 0; j < b.pts.length; j++) {
+      toMap(v, b.pts[j].x, b.pts[j].y, B);
+      if (prev) { ln(C.roadDark, A[0] - 1, A[1], B[0] - 1, B[1], 0.5); ln(C.branch, A[0], A[1], B[0], B[1], 0.95); }
+      A[0] = B[0]; A[1] = B[1]; prev = true;
+    }
+  }
   // the gates: a tick across the line; on a run the ones taken dim; the next lit and pulsing; the start's white
   const gates = m.track.gates, G = MAP.gate;
   for (const g of gates) {
@@ -106,6 +116,7 @@ export function drawRaceMap(ctx, m, r, t = 0) {
     const col = next ? C.next : g.k === 0 ? C.start : !o.closed && (m.next < 0 || g.k < m.next) ? C.done : C.gate, al = next ? 0.7 + 0.3 * Math.sin(t * 8) ** 2 : 0.9;
     ln(col, A[0] - sx * w, A[1] - sy * w, A[0] + sx * w, A[1] + sy * w, al);
     if (next) rect(ctx, col, X + Math.round(A[0]) - 1, Y + Math.round(A[1]) - 1, 3, 3, al);
+    if (g.alt) { toMap(v, g.alt.x, g.alt.y, A); if (inside(A)) { const a2 = g.alt.hd + Math.PI / 2, dx2 = Math.cos(a2), dy2 = Math.sin(a2), sx2 = dx2 * Math.sin(v.th) - dy2 * Math.cos(v.th), sy2 = -(dx2 * Math.cos(v.th) + dy2 * Math.sin(v.th)); ln(next ? C.next : C.branch, A[0] - sx2 * w, A[1] - sy2 * w, A[0] + sx2 * w, A[1] + sy2 * w, al); } }
   }
   // the rivals: a dot each in its own color; you: an arrow along your heading, on top
   const R = m.rivals || [];

@@ -133,7 +133,7 @@ async function main() {
     renderer.pilot.onCameras = () => hint('the wanderer: the ship\'s own voyage, apart from your game · W or Start to go back to it', 9);
     // for testing: ?credits=1000000 tops your credits up to that, once (the address is tidied so a reload doesn't do it again)
     // the developer's way onto a speeder track: ?speeder=circuit (or p2p) &world=luna &rivals=4 &effects=1 &seed=x &craft=hover-racer|hover-saucer|hover-sphere|placeholder (dev/speeder.html builds these addresses)
-    if (params.has('speeder')) setTimeout(() => { const why = renderer.pilot.devRace({ kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200);
+    if (params.has('speeder')) setTimeout(() => { const why = renderer.pilot.devRace({ kind: params.get('speeder'), world: params.get('world'), seed: params.get('seed') ?? 'dev', rivals: params.get('rivals'), effects: params.get('effects'), auto: params.has('auto'), view: params.get('view'), craft: params.get('craft'), hazard: params.get('hazard'), night: params.get('night'), day: params.get('day') }); if (why) console.warn('terrarium: no speeder track:', why); }, 1200);
     const grant = Number(params.get('credits'));
     if (grant > 0) {
       const now = renderer.pilot.grantCredits(grant);

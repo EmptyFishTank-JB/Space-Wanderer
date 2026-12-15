@@ -7,6 +7,7 @@
 // drives in it); `frame` maps it onto the world: a body-fixed direction and height for any (x, y). Pure: no DOM.
 import { v3, relief, wetAt, atLatLon } from './world3d.js';
 import { strHash } from '../render/gfx.js';
+import { builtFromSpec } from './builttrack.js';
 
 export const TRACK = {
   keepOut: 330, // the settlement's own ground (its domes), m: a solid thing the speeder bounces off
@@ -139,8 +140,8 @@ function furnish(tr, G, rnd) {
 }
 
 /** Which of a track's points a local (x, y) is nearest, searching near a hint (an index) first. */
-export function nearestPoint(tr, x, y, hint = 0, span = 40) {
-  const { pts } = tr, n = pts.length;
+export function nearestPoint(tr, x, y, hint = 0, span = 40, line = null) {
+  const pts = line || tr.pts, n = pts.length;
   let best = -1, bd = Infinity;
   const test = (i) => { const d = (pts[i].x - x) ** 2 + (pts[i].y - y) ** 2; if (d < bd) { bd = d; best = i; } };
   if (tr.kind === 'circuit') for (let k = -span; k <= span; k++) test(((hint + k) % n + n) % n);
@@ -387,6 +388,7 @@ export function trackFromSpec(scene, spec) {
   if (!body) return null;
   const site = base ? siteOfBase(base) : devSite(body, spec.seed);
   if (!site) return null;
+  if (spec.kind === 'built') return builtFromSpec(scene, spec);
   if (spec.kind === 'circuit') return circuitTrack(body, site, spec.seed, circuitLengthFor(spec.seed));
   const partner = spec.partnerId ? scene.bases.find((b) => b.id === spec.partnerId) : null;
   if (partner) return p2pTrack(body, site, siteOfBase(partner), spec.seed);

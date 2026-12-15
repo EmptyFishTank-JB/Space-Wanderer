@@ -65,7 +65,7 @@ export function raceOps(env) {
     const level = env.gfx('speedFx');
     // the craft: the one asked for (the developer's ?craft=), else the one chosen at the board (profile.raceCraft), else the racer
     const craft = opts.craft ? craftId(opts.craft) : craftId((env.profile && env.profile.raceCraft) || DEFAULT_CRAFT);
-    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 });
+    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 });
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();
@@ -115,11 +115,12 @@ export function raceOps(env) {
     const race = rs.race;
     if (paused) return;
     // buttons: the camera, back to the last gate, pause
+    if (env.ctap('speeder.map')) { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
     if (env.ctap('speeder.camera')) say(`Camera: ${rs.cycleView()}`, 1.2);
     if (env.ctap('speeder.respawn') && race.phase === 'run') env.respawn(race, race.player);
     if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; return; }
     if (race.phase === 'done' && (env.ctap('speeder.boost') || env.ctap('menu.choose'))) return abandon();
-    rs.level = env.gfx('speedFx') ?? 1; rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
+    rs.level = env.gfx('speedFx') ?? 1; rs.mapSetting = env.raceMap(); rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
     let inp = input();
     if (rs.auto) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
     const ev = rs.step(dt, inp, lookInput());
@@ -156,6 +157,7 @@ export function raceOps(env) {
     }
     if (race.phase === 'done') { if (k === 'Enter' || k === ' ' || k === 'Escape') abandon(); return; }
     if (k === 'v') say(`Camera: ${rs.cycleView()}`, 1.2);
+    else if (k === 'n') { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
     else if (k === 'r' && race.phase === 'run') env.respawn(race, race.player);
     else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; sound.play('ui'); }
   }

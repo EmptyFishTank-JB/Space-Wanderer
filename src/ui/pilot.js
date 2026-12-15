@@ -21,6 +21,7 @@
 import { STATION_TYPES, stationTypeOf } from '../flight/stationtypes.js';
 import { systemScene, advance, groundUnder, v3, stationFrame, fromStation, walkInto, STATION, PADS, GUEST, atLatLon, toBody, fromBody, solid, relief, rotate as rotate3, octR, FACES, faceOf, PAD_SIZES, wetAt, stationById, stationKey, stationsOf, occluder } from '../flight/world3d.js';
 import { spireOf, spireWorld, SPIRE, aerostatsOf, aerostatById, aerostatNear, kindOf } from '../flight/aerostat.js';
+import { devSite } from '../flight/racetrack.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
 import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
@@ -737,17 +738,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight'; // (left and right step the rows with several values; the switches, the version and BACK are A's and B's)
-      if (side && !['buttons', 'reticle'].includes(id)) return;
+      if (side && !['buttons', 'reticle', 'raceMap'].includes(id)) return;
       if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
       else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
+      else if (id === 'raceMap') { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + d + 3) % 3]; saveControls(); }
       else if (id === 'version') fetchCommit(true);
       else flying = backTo();
     }
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
   function optionValues() {
-    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), version: commitInfo.text };
+    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), version: commitInfo.text };
     for (const id of INVERTS) v[id] = !!controls[id];
     return v;
   }
@@ -1181,6 +1183,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const raceMouse = { held: false, x: 0, y: 0 }; // the right mouse button's look-around in a race: held, and where it has been moved to (-1..1)
   const race = raceOps({
     session: () => session, profile, say, comm, save, now, sound, keys, touch: new Proxy({}, { get: (_, k) => touch[k] }), keysOf, caxis, cheld, ctap, gfx,
+    raceMap: () => controls.raceMap || 'auto', stepRaceMap: () => { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + 1) % 3]; saveControls(); return controls.raceMap; },
     mouseLook: raceMouse, invertChase: () => ({ x: !!controls.invertChaseX, y: !!controls.invertChaseY }),
     earn: (cr) => earn(cr), panelUp: () => !!panel, flying: () => flying, setFlying: (f) => { flying = f; }, closePanel: () => { panel = null; },
     respawn: respawnRacer,
@@ -3411,15 +3414,27 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function devRace(o = {}) {
     if (!session) return 'no flight';
-    const sc = session.scene, kind = o.kind === 'p2p' ? 'p2p' : 'circuit', seed = String(o.seed ?? 'dev');
+    const sc = session.scene, kind = o.kind === 'p2p' ? 'p2p' : o.kind === 'built' ? 'built' : 'circuit', seed = String(o.seed ?? 'dev');
     if (o.effects != null && o.effects !== '') setGfx('speedFx', Number(o.effects));
     const venue = sc.bases.filter((b) => hasVenue(sc, { id: b.id, kind: 'base' })), base = (o.world && venue.find((b) => b.bodyId === o.world)) || (!o.world && venue[0]) || null;
     const body = base ? sc.byId[base.bodyId] : sc.byId[o.world] || sc.bodies.find((b) => solid(b) && b.relief > 0 && b.type !== 'water_world' && b.R > 400);
     if (!body) return 'no world with ground to race on here';
     const trackSpec = base ? { kind, seed: `${base.id}:${kind}:${seed}`, baseId: base.id } : { kind, seed: `${body.id}:${kind}:${seed}`, dev: { bodyId: body.id } };
+    // (day=1 or day=0: a developer's site on the day side or the night side of the world, for the pictures: the first of the seed's sites the star is high over, or well under)
+    if (o.day != null && o.day !== '' && !base) {
+      for (let k = 0; k < 90; k++) {
+        const ss = `${seed}~${k}`, st = devSite(body, ss);
+        if (!st) continue;
+        const up = dirToWorld(sc, { kind: 'spin', id: body.id }, st.nb), sd = v3.norm(v3.mul(body.c, -1)), cs = v3.dot(up, sd);
+        if (o.day === '1' ? cs > 0.5 : cs < -0.15) { trackSpec.siteSeed = ss; break; }
+      }
+    }
+    if (o.hazard === 'lava' || o.hazard === 'chasm') trackSpec.hazard = o.hazard; // (the developer's say of the pit under a built track's bridges and gaps)
     const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(5, Number(o.rivals)));
     const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0, fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
-    return race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined, craft: o.craft || undefined });
+    const why = race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined, craft: o.craft || undefined });
+    if (!why && o.night != null && race.race) race.race.forceNight = o.night === '1' || o.night === true ? true : o.night === '0' ? false : null; // (night=1: the lamps' pools on the deck whatever the hour)
+    return why;
   }
 
   /** The camera for the craft being flown, in the world (km, unit axes). */

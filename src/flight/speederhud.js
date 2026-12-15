@@ -10,6 +10,7 @@ import { UW, UH } from '../render/ui.js';
 import { rect, text, textWidth, clamp01, css } from '../render/gfx.js';
 import { fmtTime, fmtSplit } from './race.js';
 import { drawRaceMap, mapRect } from './racemap.js';
+import { drawRaceMap3d } from './racemap3d.js';
 
 const C = { white: [238, 246, 250], dim: [120, 150, 142], orange: [255, 150, 50], amber: [245, 205, 110], green: [130, 240, 170], red: [255, 100, 85], cyan: [110, 215, 255], blue: [140, 190, 255], shade: [6, 8, 10] };
 const PLACE = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH'];
@@ -52,7 +53,7 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   text(ctx, h.kind === 'circuit' ? `LAP ${h.lap}/${h.laps}` : 'POINT TO POINT', L.place.x, L.place.y + 13, C.cyan);
   text(ctx, `GATE ${Math.min(h.gate, h.gates)}/${h.gates}`, L.place.x, L.place.y + 20, C.dim);
   // ── left: the minimap
-  if (h.map) drawRaceMap(ctx, h.map, L.map, t);
+  if (h.map) (h.map.view === '3d' ? drawRaceMap3d : drawRaceMap)(ctx, h.map, L.map, t); // (the flat map, or the tilted 3D one: racemap3d.js)
   // ── top middle: the clock and the split
   const clock = h.phase === 'grid' ? fmtTime(0) : h.finished != null ? fmtTime(h.finished) : fmtTime(h.t);
   sh(L.clock);
