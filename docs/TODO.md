@@ -775,7 +775,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       lounges, with wagers and collectible pieces from the different peoples, each people with its own game
       in time; a framework so more games drop in easily.
 - [ ] **Arcade cabinets** in concourses: small playable retro games (an asteroid-belt shooter, a lander), high
-      scores against named NPCs.
+      scores against named NPCs. Among them **Bytefall**, the user's own game (its own repo), as a cabinet: a nod
+      to the user's other work, playable in the concourse.
 - [ ] **Photography contracts:** a photo mode and bounties for shots of rare fauna, phenomena (a pulsar's beam, a
       ring's shadow, a storm cell) and landmarks, judged by what's in frame.
 - [ ] **Drone piloting:** a small camera or salvage drone flown through wreck interiors, station ducts and caves
@@ -789,9 +790,13 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       in the game's own renderer, objectives that use the game's systems (flying, on foot, infiltration, racing),
       choices and their consequences, journal entries, and stories that start from a place, a person or a
       signal; several stories side by side, each its own thread, added over time.
-- [ ] **Echoes**, the user's own story, told within the game: its creature modeled by the user in Blender (the
-      character sprite pipeline or a 3D model, as fits), the whole story written together with the user. The first
-      story on the framework; more of the user's stories after it.
+- [ ] **Echoes**, the user's own story (lore: the Echoes-Lore repo; the board game and Terminal 426 app: the
+      echoes-boardgame repo), merged into the game as the first story on the framework, written with the user:
+      the derelict colony ship found dark, boarding it on foot, its terminals and archive codes, the systems entity
+      hunting by noise, scavenging power to leave. How it sits in this galaxy (Sol's Kuiper belt as a relic, a
+      pre-jump past, or the user's call), the creature's form (still unwritten in the lore), and what the game
+      adapts versus leaves to the novel are the user's to decide first. Its creature modeled by the user in
+      Blender. More of the user's stories after it.
 
 ## Waiting on a decision
 
