@@ -173,7 +173,7 @@ test('the crafts: each of the game\'s, with bars, a description and no hire cost
 
 test('the disciplines: ground and built open, the rest coming; each with a name and a few words', () => {
   assert.deepEqual(DISCIPLINES.map((d) => d.id), ['ground', 'built', 'cloud', 'water', 'underwater', 'orbital', 'tube']);
-  assert.deepEqual(DISCIPLINES.filter((d) => d.status === 'open').map((d) => d.id), ['ground', 'built']);
+  assert.deepEqual(DISCIPLINES.filter((d) => d.status === 'open').map((d) => d.id), ['ground', 'built', 'water']); // (WATER SURFACE is open now: at ocean stations)
   assert.ok(DISCIPLINES.every((d) => d.name && d.blurb.length > 30));
   assert.ok(DISCIPLINES.find((d) => d.id === 'cloud').name.includes('CLOUD')); assert.ok(DISCIPLINES.find((d) => d.id === 'orbital').blurb.includes('station'));
 });

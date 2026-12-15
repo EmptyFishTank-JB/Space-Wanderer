@@ -82,6 +82,12 @@ export function drawRaceMap(ctx, m, r, t = 0) {
   const ln = (c, x0, y0, x1, y1, al = 1) => { if (clipSeg(x0, y0, x1, y1, r.w, r.h, S)) line(ctx, c, X + S[0], Y + S[1], X + S[2], Y + S[3], al); };
   rect(ctx, C.shade, X - 1, Y - 1, r.w + 2, r.h + 2, 0.55);
   rect(ctx, C.rule, X - 1, Y - 1, r.w + 2, 1, 0.6); rect(ctx, C.rule, X - 1, Y + r.h, r.w + 2, 1, 0.6); rect(ctx, C.rule, X - 1, Y, 1, r.h, 0.6); rect(ctx, C.rule, X + r.w, Y, 1, r.h, 0.6);
+  // the sea's own: the station, its pads and the rig's columns as rings (a water course)
+  for (const q of m.track.marks || []) {
+    const rr = Math.max(1.5, q.r * v.k);
+    for (let a = 0; a < 12; a++) { const a0 = (a / 12) * Math.PI * 2, a1 = ((a + 1) / 12) * Math.PI * 2; toMap(v, q.x + Math.cos(a0) * q.r, q.y + Math.sin(a0) * q.r, A); toMap(v, q.x + Math.cos(a1) * q.r, q.y + Math.sin(a1) * q.r, B); ln(q.kind === 'leg' ? C.next : C.dim, A[0], A[1], B[0], B[1], 0.6); }
+    void rr;
+  }
   // the line: in a window only the part of it near the player (a window's radius and a bit either way along it), else all of it
   const follow = v.mode === 'follow', span = follow ? Math.ceil((MAP.follow.radius * 1.5) / o.step) : o.n, at = Math.max(0, Math.min(o.n - 1, m.at || 0));
   const lo = follow ? at - span : 0, hi = (follow ? at + span : o.n - 1) + (o.closed && !follow ? 1 : 0);

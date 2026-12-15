@@ -8,6 +8,7 @@
 import { v3, relief, wetAt, atLatLon } from './world3d.js';
 import { strHash } from '../render/gfx.js';
 import { builtFromSpec } from './builttrack.js';
+import { waterFromSpec } from './watertrack.js';
 
 export const TRACK = {
   keepOut: 330, // the settlement's own ground (its domes), m: a solid thing the speeder bounces off
@@ -68,7 +69,7 @@ export function makeFrame(body, nb) {
 
 // ───────── a centerline ─────────
 /** A polyline resampled at a uniform step: [{ x, y, s, hd }] (hd: the way it heads). closed: the last point joins the first. */
-function resample(raw, step, closed) {
+export function resample(raw, step, closed) {
   const P = closed ? [...raw, raw[0]] : raw, cum = [0];
   for (let i = 1; i < P.length; i++) cum.push(cum[i - 1] + Math.hypot(P[i].x - P[i - 1].x, P[i].y - P[i - 1].y));
   const total = cum[cum.length - 1], n = Math.max(2, Math.round(total / step)), out = [];
@@ -87,7 +88,7 @@ function resample(raw, step, closed) {
   return { pts: out, length: total };
 }
 /** Catmull-Rom through points (closed or open), dense. */
-function spline(P, closed, per = 12) {
+export function spline(P, closed, per = 12) {
   const n = P.length, out = [];
   const at = (i) => P[closed ? ((i % n) + n) % n : clamp(i, 0, n - 1)];
   for (let i = 0; i < (closed ? n : n - 1); i++) {
@@ -102,7 +103,7 @@ function spline(P, closed, per = 12) {
   return out;
 }
 /** The signed curvature (1/m, left positive) at each point of a resampled line. */
-function curvature(pts, closed) {
+export function curvature(pts, closed) {
   const m = pts.length;
   return pts.map((p, i) => {
     const a = pts[closed ? (i + m - 1) % m : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % m : Math.min(m - 1, i + 1)];
@@ -219,7 +220,7 @@ export function circuitTrack(body, site, seed, length = null) {
   tr.index = buildIndex(tr.obstacles);
   return tr;
 }
-function resetHeading(pts, closed) {
+export function resetHeading(pts, closed) {
   const m = pts.length;
   for (let i = 0; i < m; i++) {
     const a = pts[closed ? (i + m - 1) % m : Math.max(0, i - 1)], b = pts[closed ? (i + 1) % m : Math.min(m - 1, i + 1)];
@@ -326,7 +327,7 @@ export function p2pTrack(body, a, b, seed) {
 
 // ───────── obstacles ─────────
 /** A grid of cells over the obstacles, so a speeder asks only the few near it. */
-function buildIndex(obs) {
+export function buildIndex(obs) {
   const cell = 120, map = new Map();
   obs.forEach((o, i) => {
     const r = o.r + 4;
@@ -383,6 +384,7 @@ export const circuitLengthFor = (seed) => lerp(TRACK.circuitLength[0], TRACK.cir
  * route (a point to point run the ground won't give).
  */
 export function trackFromSpec(scene, spec) {
+  if (spec.kind === 'water') return waterFromSpec(scene, spec); // (the sea round an ocean station: watertrack.js)
   const base = spec.baseId ? scene.bases.find((b) => b.id === spec.baseId) : null;
   const body = base ? scene.byId[base.bodyId] : scene.byId[spec.dev && spec.dev.bodyId];
   if (!body) return null;

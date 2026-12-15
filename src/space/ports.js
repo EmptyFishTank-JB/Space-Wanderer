@@ -92,6 +92,7 @@ export function stationIn(seed, starId, space) {
 }
 
 const BASE_SUFFIX = ['Base', 'Settlement', 'Landing', 'Colony', 'Camp', 'Field'];
+const OCEAN_SUFFIX = ['Atoll', 'Ring', 'Skerry', 'Haven', 'Reef', 'Rig'];
 const baseCache = new Map();
 /** A settlement on the ground, in a settled (not frontier) system: { id, name, faction, body, kind: 'base' } or null. */
 export function baseIn(seed, starId, space) {
@@ -170,6 +171,12 @@ export function basesIn(seed, starId, space) {
       for (let tries = 0; tries < 6 && (!name || names.has(name)); tries++) name = `${pick(st, FOUNDERS)} ${pick(st, BASE_SUFFIX)}`;
       names.add(name);
       out.push({ id: `base:${starId}:${k}`, starId, body: site.id, faction: who.faction, kind: 'base', name, system: sys.name, world: site.name });
+    }
+    // a water world's one port: an ocean station (flight/oceanstation.js), a ring on the sea with a moon pool, its pads on the deck
+    const sea = sys.bodies.find((b) => b.type === 'water_world' && (b.kind === 'planet' || b.kind === 'moon') && reachOf(sys, b) < 4000);
+    if (sea) {
+      const so = hrng(seed, 'ocean', starId);
+      out.push({ id: `base:${starId}:ocean`, starId, body: sea.id, faction: who.faction, kind: 'base', ocean: true, name: `${pick(so, FOUNDERS)} ${pick(so, OCEAN_SUFFIX)}`, system: sys.name, world: sea.name });
     }
   }
   if (basesCache.size > 200) basesCache.delete(basesCache.keys().next().value);

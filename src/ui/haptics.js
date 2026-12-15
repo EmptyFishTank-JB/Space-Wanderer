@@ -72,6 +72,7 @@ export const EFFECTS = {
   // ── racing: the one-shots ──
   gateTick: { kind: 'shot', high: 0.75, low: 0.18, attack: 0.002, decay: 0.04, priority: 3, duck: 0.35, desc: 'Through a gate: a crisp short tick.' },
   pylonPass: { kind: 'shot', high: 0.28, low: 0.1, attack: 0.02, decay: 0.2, priority: 1, desc: 'A pylon going by close: a soft whoosh.' },
+  waveSlap: { kind: 'shot', high: 0.14, low: 0.5, attack: 0.004, decay: 0.085, priority: 0, cooldown: 0.16, desc: 'A swell under the hull: a slap as the surface turns from falling to rising, once a wave, in the rhythm of the sea (water races).' },
   seam: { kind: 'shot', high: 0.26, low: 0.1, attack: 0.001, decay: 0.022, priority: 0, cooldown: 0.035, desc: 'A deck panel\'s joint under the speeder: a click, faster as it goes faster.' },
   boostKick: { kind: 'shot', low: 1, high: 0.55, rt: 0.9, attack: 0.004, hold: 0.05, decay: 0.38, priority: 6, duck: 0.7, desc: 'The boost lighting: a strong kick (the sustained rumble follows as the boostRumble layer).' },
   miniBoost: { kind: 'shot', high: 0.85, low: 0.45, rt: 0.4, attack: 0.002, decay: 0.14, priority: 5, duck: 0.4, desc: 'A drift\'s mini-boost: a snap.' },

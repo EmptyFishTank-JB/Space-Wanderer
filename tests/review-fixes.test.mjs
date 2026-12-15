@@ -65,7 +65,7 @@ test('every settlement stands on dry ground, its pads and apron too', async () =
   for (const c of near) {
     if (!basesIn(seed, c.id, data.space).length) continue;
     const sc = systemScene(seed, c.id, data.space, 0);
-    for (const base of sc.bases) { n++; const body = sc.byId[base.bodyId]; assert.ok(!wetAt(body, base.nb) && base.pads.every((p) => !wetAt(body, p.nb)), `${base.name} on dry ground`); }
+    for (const base of sc.bases) { if (base.ocean) continue; /* (an ocean station stands on open sea: its deck is its ground) */ n++; const body = sc.byId[base.bodyId]; assert.ok(!wetAt(body, base.nb) && base.pads.every((p) => !wetAt(body, p.nb)), `${base.name} on dry ground`); }
     if (n > 400) break;
   }
   assert.ok(n > 50, `${n} settlements looked at`);

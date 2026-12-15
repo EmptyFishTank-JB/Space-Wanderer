@@ -52,7 +52,7 @@ function limitsOf(tr, route) {
     lo[i] = -w; hi[i] = w;
     // (rocks: on their side, keep their radius and a margin off; the near ones only)
     if (tr.index) for (const o of obstaclesNear(tr, p.x, p.y, 70)) {
-      if (o.kind !== 'rock') continue;
+      if (o.kind !== 'rock' && o.kind !== 'leg') continue; // (a rig's column is a rock to steer wide of)
       const dx = o.x - p.x, dy = o.y - p.y, along = dx * Math.cos(p.hd) + dy * Math.sin(p.hd), left = -dx * Math.sin(p.hd) + dy * Math.cos(p.hd), reach = o.r + 9;
       if (Math.abs(along) > o.r + 16) continue;
       if (left > 0) hi[i] = Math.min(hi[i], left - reach); else lo[i] = Math.max(lo[i], left + reach);
@@ -130,7 +130,7 @@ export function planOf(tr, route, P, D) {
   for (let i = 0; i < n; i++) {
     const p = pts[i], k = Math.abs(kv[i]), bank = tr.built && p.deck ? 1 + Math.min(0.5, Math.max(0, -p.bank * Math.sign(kv[i])) * 1.5) : 1;
     let v = vcap;
-    if (k > 1e-5) v = Math.min(v, Math.sqrt((D.q * P.latMax * bank) / k), (P.turn * 0.9) / k);
+    if (k > 1e-5) v = Math.min(v, Math.sqrt((D.q * P.latMax * bank * (tr.water ? tr.water.params.lat : 1)) / k), (P.turn * 0.9) / k); // (on the sea the pads hold a little less)
     if (!(tr.built && p.deck) && grow[i] > 0.02) v = Math.min(v, kz / grow[i]);
     if (p.vmin != null) v = Math.min(v, J.v * 1.05);
     line[i].k = kv[i]; line[i].vmax = v; line[i].v = v;
@@ -196,7 +196,7 @@ export function drive(race, r, dt, D, opts = {}) {
   if (!c.onDeck) {
     const cf = Math.cos(c.psi), sf = Math.sin(c.psi);
     for (const o of obstaclesNear(tr, c.x + cf * 45, c.y + sf * 45, 45)) {
-      if (o.kind !== 'rock') continue;
+      if (o.kind !== 'rock' && o.kind !== 'leg') continue;
       const dx = o.x - c.x, dy = o.y - c.y, ahead = dx * cf + dy * sf, left = -dx * sf + dy * cf, reach = o.r + 8;
       if (ahead > 0 && ahead < 80 && Math.abs(left) < reach) err += (left > 0 ? -1 : 1) * 0.55 * (1 - ahead / 80) * (1 - Math.abs(left) / reach + 0.3);
     }
@@ -211,6 +211,7 @@ export function drive(race, r, dt, D, opts = {}) {
   const f = clamp(((c.x - here.x) * Math.cos(here.hd) + (c.y - here.y) * Math.sin(here.hd)) / step, -0.5, 1), nxt = L[idx(i0 + 1)];
   let vWant = lerp(here.v, nxt.v, Math.max(0, f)) * (opts.band || 1);
   if (hit('late')) vWant *= 1.2;
+  if (tr.water) vWant *= 1 - (1 - clamp(D.s, 0, 1)) * 0.1; // (reading a swell: a driver of less skill eases off more over it, as it does round a bend on the ground)
   vWant *= 1 - clamp(near.d / 60, 0, 0.18); // (off the line: easier)
   const brk = P.brake / SPEEDER.brake, vf0 = c.fwd;
   const over = vf0 - vWant * 1.012;

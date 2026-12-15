@@ -34,6 +34,7 @@ import { KM_PER_LS, LS_PER_AU, LS_PER_RSUN } from '../space/system.js';
 import { beltClusters } from './belts.js';
 import { aerostatsOf, AERO_KINDS } from './aerostat.js';
 import { stationMesh, baseMesh } from './models.js';
+import { oceanStationMesh } from './oceanmesh.js';
 import { STATION_TYPES } from './stationtypes.js';
 import { previewMesh } from './preview.js';
 import { wrap, ribbon, BOOKMARK_C, FACTION_C } from './panels.js';
@@ -1289,7 +1290,7 @@ export function portFrame(scene, P, t) {
     return { faces: AERO_KINDS[sp.kind].mesh(), mesh, view: mesh, c: v3.add(b.c, spinOf(sp.P)) };
   }
   const base = P.base, mesh = [spinOf(base.f), spinOf(base.r), spinOf(base.u)];
-  return { faces: baseMesh(), mesh, view: mesh, c: v3.add(b.c, v3.mul(spinOf(base.nb), b.R + (base.h || 0))) };
+  return { faces: base.ocean ? oceanStationMesh(1) : baseMesh(), mesh, view: mesh, c: v3.add(b.c, v3.mul(spinOf(base.nb), b.R + (base.h || 0))) };
 }
 
 /**

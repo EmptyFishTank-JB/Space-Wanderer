@@ -17,6 +17,8 @@ import { newLook, stepLook, offAxis } from './racelook.js';
 import { chooseMapView, newCam3, stepCam3, heightOf } from './racemap3d.js';
 import { hash } from '../render/gfx.js';
 import { craftSpec, isVehicle, chaseHint, stepSwivel, screenLength, pickLod } from '../vehicles/model.js';
+import * as WM from './watermesh.js';
+import { roguesNear, crestLine, rogueHeight } from './watersurface.js';
 
 const D2R = Math.PI / 180;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
@@ -47,6 +49,7 @@ export class RaceSession {
     this.rockTint = ROCK_TINT[o.body.type] || [150, 140, 128]; this.dustTint = DUST_TINT[o.body.type] || [170, 150, 125];
     this.events = [];
     this.out = null;
+    if (o.track.water) { this.sea = o.track.water; this.race.env.t0 = o.scene.mt ?? this.sea.t0; this.sea.t0 = this.race.env.t0; this.sea.now = this.race.env.t0; this.wakes = new Map(); this.rogueSeen = new Set(); this.spray = []; this.sprayAcc = 0; this.rockTint = [118, 120, 122]; this.dustTint = [226, 236, 244]; this.lastSplash = new Map(); }
   }
   get player() { return this.race.player; }
   get speeder() { return this.race.player.c; }
@@ -58,6 +61,7 @@ export class RaceSession {
     // the look-around (the right stick, R3, the right mouse button): lookIn { x, y (through stickLook), behind }
     stepLook(this.look, dt, lookIn ? { x: lookIn.x, y: lookIn.y } : { x: 0, y: 0 }, !!(lookIn && lookIn.behind), this.viewName);
     this.input = input || this.input;
+    if (this.sea) this.waterClock();
     const ev = stepRace(this.race, dt, this.input);
     this.events = ev.slice();
     const s = this.speeder;
@@ -78,8 +82,14 @@ export class RaceSession {
     if (this.msgs.length > 6) this.msgs.splice(0, this.msgs.length - 6);
     if (s.landing && s.landing.t !== this.lastLand) { this.lastLand = s.landing.t; if (s.landing.air > 0.35) this.msgs.push({ t: this.t, text: `AIR ${s.landing.air.toFixed(1)} S` }); }
     this.passes(s);
-    this.dust(dt);
+    if (this.sea) { this.sea.now = this.race.env.t0 + s.t; this.sprayStep(dt); this.rogueWarn(s); } else this.dust(dt);
     return this.events;
+  }
+  /** The sea's clock for this frame: the mission's time at the speeders' own clock (a water track: watertrack.js), so the swell under them is the swell the picture draws. */
+  waterClock() {
+    const s = this.speeder, mt = this.scene.mt;
+    if (mt != null) this.race.env.t0 = mt - s.t;
+    this.sea.t0 = this.race.env.t0; this.sea.now = this.race.env.t0 + s.t;
   }
   /** Pylons and gates going by close, for the sound: an event for each that crossed the speeder's side this step (Doppler-style whooshes, panned to its side). */
   passes(s) {
@@ -143,6 +153,83 @@ export class RaceSession {
       this.puffs.push({ x, y, z: g + 0.6 + Math.random() * 0.8, vx: s.vx * 0.55 + (Math.random() - 0.5) * spread, vy: s.vy * 0.55 + (Math.random() - 0.5) * spread, vz: 1 + Math.random() * 3, age: 0, life: 0.7 + Math.random() * 0.9, r0: 0.7 + Math.random() * 0.7, a0: (s.drifting ? 0.5 : 0.34) * (0.6 + Math.random() * 0.4), up: 0.8 });
     }
     void F;
+  }
+
+  // ───────── the sea: spray, wakes, splashes, rogue swells ─────────
+  /**
+   * The water's particles: a rooster tail of spray off each of the player's thrusters (and a thinner one off the rivals near), thrown up and back and falling
+   * to the sea; a splash where a craft comes down; the wake's points left on the water (drawn by cues() as the V of a wake and the white of the wash).
+   */
+  sprayStep(dt) {
+    const P = this.puffs, S = this.sea, t = S.now, rnd = Math.random;
+    for (const q of P) { q.age += dt; q.x += q.vx * dt; q.y += q.vy * dt; q.z += q.vz * dt; q.vx *= Math.exp(-0.9 * dt); q.vy *= Math.exp(-0.9 * dt); q.vz -= 11 * dt; }
+    for (let i = P.length - 1; i >= 0; i--) { const q = P[i]; if (q.age > q.life || q.z < S.h(q.x, q.y, t) - 0.3) P.splice(i, 1); }
+    const me = this.speeder, storm = S.storm ? 1.5 : 1;
+    this.race.racers.forEach((r, ri) => {
+      const c = r.c, d = Math.hypot(c.x - me.x, c.y - me.y);
+      if (d > 220 && !r.player) return;
+      const cf = Math.cos(c.psi), sf = Math.sin(c.psi), speedK = Math.min(1.2, c.speed / 110), thin = r.player ? 1 : 0.28;
+      // (the wake: a point every 3 m of travel, kept for 3.2 s)
+      let W = this.wakes.get(r.id);
+      if (!W) this.wakes.set(r.id, (W = []));
+      const last = W[W.length - 1];
+      if (!last || Math.hypot(last.x - c.x, last.y - c.y) > 3) W.push({ x: c.x - cf * 3.5, y: c.y - sf * 3.5, nx: -sf, ny: cf, t: S.now, k: Math.min(1, c.speed / 90) });
+      while (W.length && S.now - W[0].t > 3.2) W.shift();
+      // (the spray)
+      const lowIn = c.wAir ? 0.2 : 1, rate = 95 * speedK * thin * lowIn * (c.crash > 0 ? 0 : 1) * (0.7 + 0.3 * storm) + (c.boosting ? 60 * thin : 0) + (c.drifting ? 50 * thin : 0);
+      r.sprayAcc = (r.sprayAcc || 0) + rate * dt;
+      while (r.sprayAcc >= 1 && P.length < 260) {
+        r.sprayAcc -= 1;
+        const side = rnd() < 0.5 ? -1 : 1, lat = side * (1.4 + rnd() * 0.8), back = 3.2 + rnd() * 1.5, x = c.x - cf * back - sf * lat, y = c.y - sf * back + cf * lat, spread = 2.5 + 3 * speedK;
+        P.push({ x, y, z: S.h(x, y, t) + 0.5 + rnd() * 0.7, vx: c.vx * 0.5 - cf * (3 + rnd() * 5) + (rnd() - 0.5) * spread - sf * side * 1.6, vy: c.vy * 0.5 - sf * (3 + rnd() * 5) + (rnd() - 0.5) * spread + cf * side * 1.6, vz: 4 + rnd() * (5 + 5 * speedK), age: 0, life: 0.45 + rnd() * 0.7, r0: 0.28 + rnd() * 0.4, a0: 0.4 + rnd() * 0.3, spray: true });
+      }
+      // (a splash where it came down)
+      if (c.landing && c.landing.t !== this.lastSplash.get(r.id) && c.landing.air > 0.18) {
+        this.lastSplash.set(r.id, c.landing.t);
+        const n = Math.min(70, Math.round(18 + Math.abs(c.landing.vn) * 3));
+        for (let k = 0; k < n && P.length < 300; k++) { const a = rnd() * Math.PI * 2, v = 2 + rnd() * 6; P.push({ x: c.x, y: c.y, z: S.h(c.x, c.y, t) + 0.4, vx: c.vx * 0.5 + Math.cos(a) * v, vy: c.vy * 0.5 + Math.sin(a) * v, vz: 3 + rnd() * (3 + Math.abs(c.landing.vn) * 0.5), age: 0, life: 0.5 + rnd() * 0.8, r0: 0.45 + rnd() * 0.6, a0: 0.55, spray: true }); }
+      }
+      void ri;
+    });
+  }
+  /** A rogue swell about to come through you: said once (the crest within 90 m ahead, across the course where you are). */
+  rogueWarn(s) {
+    const S = this.sea;
+    if (!S.rogue) return;
+    for (const q of roguesNear(S.rogue, s.x, s.y, S.now, 140)) {
+      const v = -s.x * S.rogue.dir[1] + s.y * S.rogue.dir[0], key = `${q.k}`;
+      void v;
+      if (this.rogueSeen.has(key) || q.u < -30 || q.u > 130) continue;
+      this.rogueSeen.add(key); if (this.rogueSeen.size > 40) this.rogueSeen.delete(this.rogueSeen.values().next().value);
+      this.msgs.push({ t: this.t, text: 'ROGUE SWELL', bad: true });
+    }
+  }
+  /** The sea's models: the buoys and light posts near, the grid's raft, the rogue swells' crests; each at the height of the water under it. */
+  waterModels(out) {
+    const tr = this.track, S = this.sea, s = this.speeder, t = S.now, night = this.nightNow(), F = this.frame;
+    this.night = night;
+    const at = (x, y, psi, extra = 0) => this.world({ ...this.attAt(x, y, psi), p: F.point(x, y, S.h(x, y, t) + extra) });
+    const buoys = tr.buoys;
+    for (let i = 0; i < buoys.length; i++) {
+      const b = buoys[i], dx = b.x - s.x, dy = b.y - s.y;
+      if (dx * dx + dy * dy > 1000 * 1000) continue;
+      out.push({ id: `race:buoy${i}`, mesh: 'built', poly: WM.buoyMesh(b.style), ...at(b.x, b.y, 0, 0.1 * Math.sin(t * 0.9 + i)), fr: this.fr, burn: false, noShadow: true, sun: 1 });
+    }
+    for (let i = 0; i < tr.posts.length; i++) {
+      const b = tr.posts[i], dx = b.x - s.x, dy = b.y - s.y;
+      if (dx * dx + dy * dy > 1150 * 1150) continue;
+      out.push({ id: `race:post${i}`, mesh: 'built', poly: WM.postMesh(), ...at(b.x, b.y, 0), fr: this.fr, burn: false, noShadow: true, sun: 1, ...(night ? {} : { amb: 0.9 }) });
+    }
+    const G = tr.grid;
+    if (G && Math.hypot(G.x - s.x, G.y - s.y) < 700) out.push({ id: 'race:grid', mesh: 'built', poly: WM.gridMesh(G.len, G.wid), ...at(G.x, G.y, G.hd), fr: this.fr, burn: false, noShadow: true, sun: 1 });
+    if (S.rogue) {
+      const R = S.rogue, psi = Math.atan2(R.dir[1], R.dir[0]), v0 = Math.round((-s.x * R.dir[1] + s.y * R.dir[0]) / 90) * 90;
+      for (const q of roguesNear(R, s.x, s.y, t, 700)) {
+        if (q.u < -R.sigma * 4.5 || q.u > R.sigma * 1.8) { if (Math.abs(q.u) > 600) continue; }
+        const c = crestLine(R, q.k, t, 0, 0), x = c.x + c.along[0] * v0, y = c.y + c.along[1] * v0, amb = S.h(x, y, t) - rogueHeight(R, x, y, t);
+        out.push({ id: `race:rogue${q.k}`, mesh: 'built', poly: WM.crestMesh(R), ...this.world({ ...this.attAt(x, y, psi), p: F.point(x, y, amb) }), fr: this.fr, burn: false, noShadow: true, sun: 1 });
+      }
+    }
   }
 
   // ───────── what the renderer is handed ─────────
@@ -224,12 +311,13 @@ export class RaceSession {
         if (!near(g)) continue;
         const done = this.player.gatesDone > 0 && nk >= 0 && g.k < nk;
         const state = race.phase === 'grid' && g.k === 0 ? 'start' : g.k === nk ? 'next' : done ? 'done' : 'far';
-        const P = this.world({ ...this.attAt(g.x, g.y, g.hd), p: this.frame.point(g.x, g.y, g.g) });
-        const built = tr.built && g.style && g.style !== 'ground';
-        out.push({ id: `race:gate${g.k}${alt ? 'b' : ''}`, mesh: built ? 'built' : 'gate', ...(built ? { poly: builtGateMesh(tr, g0, state, state === 'start' ? lit : 0, alt) } : {}), state, lit: state === 'start' ? lit : 0, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1 });
+        const P = this.world({ ...this.attAt(g.x, g.y, g.hd), p: this.frame.point(g.x, g.y, tr.water ? this.sea.h(g.x, g.y, this.sea.now) : g.g) });
+        const built = tr.built && g.style && g.style !== 'ground', wpoly = tr.water ? (g.style === 'ring' ? WM.ringGateMesh : WM.archGateMesh)(state, state === 'start' ? lit : 0) : null;
+        out.push({ id: `race:gate${g.k}${alt ? 'b' : ''}`, mesh: built || wpoly ? 'built' : 'gate', ...(built ? { poly: builtGateMesh(tr, g0, state, state === 'start' ? lit : 0, alt) } : wpoly ? { poly: wpoly } : {}), state, lit: state === 'start' ? lit : 0, ...P, fr: this.fr, burn: false, noShadow: true, sun: 1 });
       }
     }
     if (tr.built) { this.builtModels(out); return out; }
+    if (tr.water) { this.waterModels(out); return out; }
     // the pylons and the chevrons along the line
     for (const q of pylonsNear(tr, this.hint, 760, 90)) {
       const P = this.world({ ...this.attAt(q.x, q.y, q.hd), p: this.frame.point(q.x, q.y, q.g) });
@@ -301,8 +389,8 @@ export class RaceSession {
   rocks() {
     const s = this.speeder, tr = this.track, out = [];
     for (const o of obstaclesNear(tr, s.x, s.y, 900)) {
-      if (o.kind === 'dome') continue; // (the settlement draws itself)
-      const g = o.g ?? tr.ground(o.x, o.y), rad = o.r * 1.15;
+      if (o.kind === 'dome' || o.kind === 'leg') continue; // (the settlement draws itself; so does a rig's column)
+      const g = tr.water ? 0 : (o.g ?? tr.ground(o.x, o.y)), rad = o.r * 1.15;
       out.push({ p: toWorld(this.scene, this.fr, this.frame.point(o.x, o.y, g + rad * 0.4)), r: rad / 1000, seed: o.seed || 1, tint: this.rockTint });
       if (out.length >= 48) break;
     }
@@ -350,14 +438,27 @@ export class RaceSession {
       const rx = x - s.x, ry = y - s.y, ahead = rx * dirx + ry * diry;
       if (ahead < -20 || ahead > 100 || Math.abs(-rx * diry + ry * dirx) > 46) continue;
       const g = tr.ground(x, y) + 0.08, big = hash(gi, gj, 80) > 0.82;
-      lines.push({ a: W3(x, y, g), b: W3(x - dirx * flen * (big ? 1.4 : 1), y - diry * flen * (big ? 1.4 : 1), g + 0.02), c: big ? [255, 235, 200] : [225, 205, 175], w: big ? 0.62 : 0.4 });
+      lines.push({ a: W3(x, y, g), b: W3(x - dirx * flen * (big ? 1.4 : 1), y - diry * flen * (big ? 1.4 : 1), g + 0.02), c: this.sea ? (big ? [255, 255, 255] : [208, 226, 240]) : big ? [255, 235, 200] : [225, 205, 175], w: big ? 0.62 : 0.4 });
       nfl++;
+    }
+    // the wakes (the sea): the V of each craft's wash and the white of its path, fading into the water over three seconds
+    if (this.sea) {
+      const S = this.sea, sea = [24, 62, 108];
+      for (const [id, Wk] of this.wakes) {
+        const r = this.race.racers.find((q) => q.id === id), close = r && (r.player || Math.hypot(r.c.x - s.x, r.c.y - s.y) < 200);
+        if (!close || Wk.length < 2) continue;
+        for (let i = 1; i < Wk.length; i++) {
+          const a = Wk[i - 1], b = Wk[i], age = S.now - b.t, f = Math.max(0, 1 - age / 3.2), mixc = (c0) => c0.map((v, k) => Math.round(sea[k] + (v - sea[k]) * f)), ha = S.h(a.x, a.y, S.now) + 0.12, hb = S.h(b.x, b.y, S.now) + 0.12;
+          lines.push({ a: W3(a.x, a.y, ha), b: W3(b.x, b.y, hb), c: mixc([236, 244, 250]), w: 0.5 * b.k + 0.15 });
+          for (const sd of [-1, 1]) { const da = (1.5 + (S.now - a.t) * 2.2) * sd, db = (1.5 + age * 2.2) * sd; lines.push({ a: W3(a.x + a.nx * da, a.y + a.ny * da, ha), b: W3(b.x + b.nx * db, b.y + b.ny * db, hb), c: mixc([200, 222, 238]), w: 0.4 * b.k + 0.1 }); }
+        }
+      }
     }
     // the dust: soft puffs behind, swelling as they fade
     const dc = this.dustTint;
     for (const q of this.puffs) {
       const k = q.age / q.life;
-      puffs.push({ p: W3(q.x, q.y, q.z), r: q.r0 + q.age * 2.4, c: dc, a: q.a0 * Math.pow(1 - k, 1.3) });
+      puffs.push({ p: W3(q.x, q.y, q.z), r: q.r0 + q.age * (q.spray ? 0.8 : 2.4), c: dc, a: q.a0 * Math.pow(1 - k, q.spray ? 0.8 : 1.3) });
     }
     return { lines, puffs };
   }

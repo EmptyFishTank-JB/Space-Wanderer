@@ -16,6 +16,7 @@
 // they cover.
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { v3, rotate, stationFrame, STATION, inDrum } from './world3d.js';
+import { oceanStationMesh } from './oceanmesh.js';
 import { TEX_M, stationTextures } from './stationtex.js';
 import { beetleStance } from './beetle-suspension.js';
 import { hullOf } from '../ships/index.js';
@@ -242,8 +243,8 @@ export class ModelStore {
 export function meshOf(m, M) {
   const mm = m.mesh;
   if (mm === 'ship') return M.shipModel() ? { label: 'ship', src: M.shipModel(), kind: 'ship' } : null;
-  const src = isSpeedMesh(m) ? speedMeshOf(m) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
-  return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm}`, src, kind: 'poly', unique: true } : null;
+  const src = isSpeedMesh(m) ? speedMeshOf(m) : mm === 'skiff' ? M.skiffMesh() : mm === 'rover' ? M.beetleMesh(m.roverUtility, m.roverKit) : mm === 'npc' ? M.npcMesh(m.cls) : mm === 'base' ? M.baseMesh() : mm === 'oceanbase' ? oceanStationMesh(m.lod || 0) : mm === 'bastion' ? M.bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : mm === 'satellite' ? M.satelliteMesh() : mm === 'charon' ? M.charonMesh() : mm === 'aerostat' ? M.AERO_KINDS[m.kind].mesh() : mm === 'aerotube' ? M.AERO_KINDS[m.kind].tube(m.padN, m.k) : mm === 'settler' ? M.settlerMesh(m.suit, m.frame) : mm === 'canister' ? M.canisterMesh() : (M.shipTypeMesh(mm, m.fit) || M.markerMesh());
+  return src ? { label: `${mm === 'npc' && m.cls ? `npc:${m.cls.id}` : mm === 'oceanbase' ? `oceanbase${m.lod || 0}` : mm}`, src, kind: 'poly', unique: true } : null;
 }
 
 /** loc(v): a world direction in a model's frame (f, r, u as x, y, z). */
@@ -264,7 +265,7 @@ export function modelInstance(m, o, g) {
   if (mm === 'fauna' || mm === 'speck') return null;
   const e = eyeIn(m, cam, m.p), dm = e.dm;
   if (mm === 'settler' && dm > 1500) return null;
-  if (dm > (mm === 'base' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
+  if (dm > (mm === 'base' || mm === 'oceanbase' ? 150000 : mm === 'bastion' ? 400000 : mm === 'aerostat' ? 600000 : 40000)) return null; // (a point of light: model() draws it)
   const inHangar = !!(m.fr && m.fr.kind === 'station');
   const L = inHangar ? e.loc(stationFrame(o.scene.station, t).u) : e.loc(v3.norm(v3.mul(m.p, -1)));
   let sun = m.sun ?? (m.dark ? LIGHT.sunDark : 1), amb = m.amb != null ? m.amb : inHangar ? LIGHT.ambHangar : LIGHT.ambSpace, top = 0, U = L, env = 1;
