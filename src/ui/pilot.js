@@ -58,6 +58,7 @@ import { platform } from '../platform.js';
 import { CHANNELS, AUDIO_ROWS, audioKey, audioNote, fractionOf, levelAt, levelText } from '../audio/volume.js';
 import { MenuBackdrop, drawMenu } from '../flight/menuscene.js';
 import { poisIn, poiLoot, POI_LABELS } from '../flight/poi.js';
+import { relicLabel, relicKindLabel, relicKnown, relicStep, pingLevel, pingSpread, relicFrame } from '../flight/charon.js';
 import { FG_ITEMS, FG_LETTERS, FG_MAX, FG_TRIGGER, normalizeGroups, setGroupCount, cycleItem, weaponOn, kitOn, describeGroup } from '../flight/firegroups.js';
 import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faunaStep, faunaRng } from '../flight/fauna.js';
@@ -1018,7 +1019,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (id.startsWith('npc:')) { const n = session.traffic.find((x) => x.id === id); return n ? { name: `${n.cls.name} ${n.name}`, kind: 'ship', kindLabel: `${n.cls.role} · ${n.status}`, p: n.p, R: n.cls.len / 2000 } : null; }
     if (id.startsWith('cz:')) { const z = (session.zones || []).find((x) => x.id === id); return z ? { name: z.name, kind: 'signal', kindLabel: `${z.a} against ${z.b} · near ${z.near}`, p: z.p, R: 0 } : null; }
     if (id.startsWith('fauna:')) { const m = faunaOf(id), S = m && SPECIES[m.sp]; return m ? { name: m.swarm ? 'Aero-glint spawn' : S.name, kind: 'fauna', kindLabel: `fauna · ${m.swarm ? `${m.swarm} spawn, 15-30 cm: few live` : S.label}${m.calling ? ' · calling' : ''}`, p: m.p, R: m.swarm ? 0.012 : S.size / 2000 } : null; }
-    if (id.startsWith('poi:')) { const q = (session.pois || []).find((x) => x.id === id); return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
+    if (id.startsWith('poi:')) {
+      const q = (session.pois || []).find((x) => x.id === id);
+      // the DSCF Charon: "Unidentified signal" until it's made out, its beacon pinging (a pulse on the target's glyph)
+      if (q && q.kind === 'relic') { const known = relicKnown(profile, session.systemId, q.relic.id); return { name: relicLabel(q.relic, known), kind: 'signal', kindLabel: relicKindLabel(q.relic, known), p: q.p, R: 0, ping: { level: pingLevel(q.relic, session.t), spread: pingSpread(q.relic, session.t) } }; }
+      return q ? { name: q.name, kind: 'signal', kindLabel: `${POI_LABELS[q.kind]} · off ${sc.byId[q.body] ? sc.byId[q.body].name : 'a world'}`, p: q.p, R: 0 } : null; }
     if (id.startsWith('belt:')) { const c = beltClusters(sc).find((x) => x.id === id); return c ? { name: c.name, kind: 'signal', kindLabel: `asteroid cluster · ${c.ice ? 'ice and rock' : 'rock and metal: good mining'}${c.site ? ` · ${c.site.name.toLowerCase()}` : ''}`, p: c.p, R: 0 } : null; }
     if (id.startsWith('res:')) { const st = (session.sites || []).find((x) => x.id === id); return st ? { name: st.name, kind: 'signal', kindLabel: `${st.intensity === 'Hazardous' ? 'hazardous: no police, pirates' : st.intensity === 'High' ? 'high intensity: rich, and pirates' : st.intensity === 'Low' ? 'low intensity: quiet' : 'miners at work'} · in ${st.where || st.ring.name}`, p: st.p, R: 0 } : null; }
     if (id.startsWith('mission:')) {
@@ -2382,8 +2387,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // and the system's points of interest: satellites, debris fields, escape pods, distress calls
     discoverStep();
     session.pois = poisIn(sc, session.seed);
-    for (const q of session.pois) sc.signals.push({ p: q.p, name: q.name });
+    for (const q of session.pois) sc.signals.push({ p: q.p, name: q.kind === 'relic' ? relicLabel(q.relic, relicKnown(profile, session.systemId, q.relic.id)) : q.name });
     poiStep();
+    relicStep2();
     hookStep(dt);
     if (flying === 'speeder') race.step(dt);
     const me = flying && session[flying];
@@ -3050,12 +3056,34 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (v3.dot(n, c) < 0) n = v3.mul(n, -1); // (outward: away from the ship's middle)
     return { at: c, n: v3.norm(n) };
   }
+  /**
+   * The DSCF Charon (charon.js): made out when you come near it (within its reveal range, 200,000 km, in supercruise or out),
+   * and its beacon heard: a low ping once a cycle, from where it lies in range of your ears, or whenever it's your target.
+   */
+  function relicStep2() {
+    const me = session[flying] || session.ship;
+    if (!me) return;
+    const here = W(me).p;
+    for (const q of session.pois || []) {
+      if (q.kind !== 'relic') continue;
+      const r = q.relic;
+      if (relicStep(profile, session.systemId, r, here)) {
+        comm('Scanner', `Signal resolved: ${relicLabel(r, true)}. ${r.about} No docking facilities: it has no port to call.`);
+        sound.play('beep', { k: 0.6 }); save();
+      }
+      // its ping: once a cycle, fainter the farther off (heard within 3 million km, or as your target)
+      const cyc = Math.floor(session.t / (r.pingS || 17)), d = v3.len(v3.sub(q.p, here));
+      if (session.pingCycle !== cyc && session.pingCycle != null && (d < 3e6 || session.target === q.id)) sound.play('ping', { k: Math.max(0.2, Math.min(0.7, 1.4 - Math.log10(Math.max(10, d)) / 6)) });
+      session.pingCycle = cyc;
+    }
+  }
   function poiStep() {
     const sh = session.ship;
     if (!sh || sh.mode !== 'normal') return;
     session.poiSeen = session.poiSeen || [];
     const here = W(sh).p;
     for (const q of session.pois || []) {
+      if (q.kind === 'relic') continue; // (a relic's own: relicStep2)
       const key = `${session.systemId}:${q.id}`;
       if (session.poiSeen.includes(key) || v3.len(v3.sub(q.p, here)) > 10) continue;
       session.poiSeen.push(key);
@@ -3643,6 +3671,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // the points of interest near: a satellite turning slowly; a debris field's wrecks, dark and tumbling; a dead ship
     // at a distress call; an escape pod, a canister with its beacon
     for (const q of session.pois || []) {
+      // (the DSCF Charon, at rest and dark, a speck from afar: its model's own LOD, a point beyond 40 km, from 3 million km out)
+      if (q.kind === 'relic') { if (v3.len(v3.sub(q.p, from)) < 3e6) out.push({ mesh: 'charon', p: q.p, ...relicFrame(q.relic) }); continue; }
       if (v3.len(v3.sub(q.p, from)) > 40) continue;
       const t = session.t * 0.05 + q.seed % 7;
       if (q.kind === 'satellite') out.push({ mesh: 'satellite', p: q.p, ...ortho([Math.cos(t), Math.sin(t), 0.1], [0, 0.2, 1]) });
@@ -3935,6 +3965,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const l of session.loot) o.blips.push({ p: toWorld(sc, l.fr, l.p), kind: 'object' });
     for (const m of missionsHere()) if (m.kind === 'salvage' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, kind: 'object' }); }
     for (const m of missionsHere()) if (m.kind === 'derelict' && m.stage === 'go') { const gp = goalPoint(sc, m); if (gp) o.blips.push({ p: gp, kind: 'object' }); }
+    // the DSCF Charon, a contact whose beacon pulses (a ring that spreads and fades once a cycle)
+    for (const q of session.pois || []) if (q.kind === 'relic') o.blips.push({ p: q.p, kind: 'object', ping: pingLevel(q.relic, session.t), pingAt: pingSpread(q.relic, session.t) });
     // the rocks about you (a ring's, a belt's), for the radar, to its scale
     o.rocks = session.rocks ? session.rocks.list : null;
     o.hit = c.kind === 'ship' && session.t - (c.lastHit ?? -99) < 0.15 ? (c.shield > 0 ? 'shield' : 'hull') : null;
@@ -4158,6 +4190,11 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** A world or port in another system, for its map (from the galaxy map). */
   /** A belt's or a companion star's lines (they're not worlds), or null. */
   function describeOther(it) {
+    if (it.kind === 'signal') {
+      // a signal source (the DSCF Charon): what it is called is what you know of it
+      const r = it.relic, known = relicKnown(profile, (panel && panel.sysId) || session.systemId, r.id), au = Math.hypot(r.p[0], r.p[1], r.p[2]) / 149597870.7;
+      return [relicLabel(r, known), 'signal source, at rest', `${au.toFixed(2)} AU from the Sun`, known ? 'a dark derelict, a faint beacon repeating' : 'close in to make it out', 'no docking'];
+    }
     if (it.kind === 'belt') { const au = it.belt.a / 499; return [it.name, it.belt.shape === 'group' ? 'small bodies' : it.belt.shape === 'shell' ? 'a shell of icy bodies' : it.belt.authored === 'sol' && it.belt.ice && it.belt.shape !== 'trojan' ? 'a belt of icy bodies' : 'asteroid belt', `${au < 100 ? au.toFixed(2) : Math.round(au).toLocaleString('en-US')} AU from the star`, it.belt.ice ? 'ice and rock' : 'rock and metal: good mining', 'no landing: rubble', ...(it.belt.about ? [it.belt.about] : [])]; }
     if (it.kind === 'companion') return [it.name, `${it.comp.cls} class companion star`, `${Math.round(it.comp.sepAU).toLocaleString('en-US')} AU out`, 'too far to fly to: a bright star in the sky'];
     return null;
@@ -4586,6 +4623,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function dockAt(id) {
     const sc = session.scene, c = session.ship, here = W(c).p;
     setTarget(id);
+    if (String(id).startsWith('poi:')) return say(`${(targetInfo(id) || {}).name || 'It'}: no docking facilities, no port to call`, 3); // (a signal is not a port: nothing to request)
     if (id === 'station') {
       const d = sc.station ? v3.len(v3.sub(here, sc.station.c)) : Infinity;
       if (d > 8 && c.fr.kind !== 'station') return say(`Too far to request docking: ${fmtDist(d)} out, come within 8 km`, 3);
@@ -5888,6 +5926,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
         }
         if (!ship) return;
         if (session.apWas) return cancelAp('as asked');
+        // by the DSCF Charon: it is not a port. No pads, no clearance; its axial port has nothing answering it
+        { const q = (session.pois || []).find((x) => x.kind === 'relic' && v3.len(v3.sub(x.p, W(c).p)) < 50); if (q) { const nm = relicLabel(q.relic, relicKnown(profile, session.systemId, q.relic.id)); say(`${nm}: no docking facilities, no port to call`, 4); comm(nm, 'Nothing answers. Essential power only: a beacon, and no one to clear you.'); return; } }
         if (wantedHere()) { const w = profile.wanted[session.systemId]; say(`Docking denied: there is a bounty of ${w.fine.toLocaleString('en-US')} cr on you here`, 4); comm(sc.station ? sc.station.name : 'Authority', 'Docking denied. Leave the system or face the patrols.'); return; }
         c.apOff = false;
         const r = requestDocking(sc, c, padsBusy(session.systemId, sc.t), (ap) => spirePadsTaken(session.systemId, sc.t, ap)); // (a pad no ship is on or coming down to: one due later goes elsewhere)

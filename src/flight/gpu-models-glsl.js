@@ -113,6 +113,7 @@ void main() {
     float a = mod(uT * p5.w, 6.283185307179586);
     pos = p5.xyz + rot(pos - p5.xyz, p6.xyz, a);
     cullP = p5.xyz + rot(cullP - p5.xyz, p6.xyz, a);
+    n = rot(n, p6.xyz, a); // (its faces' normals turn with it: a ring's, lit and culled as it turns)
   }
 
   // whether it's drawn at all

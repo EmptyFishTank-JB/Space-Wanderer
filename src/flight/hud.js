@@ -446,7 +446,7 @@ export function compassMark(ctx, cx, cy, R, d, nose, col, dot = null, Ry = R, al
   return p;
 }
 /** A simple wireframe for what a target is (no hull to show): a station's drum, a world's ball, a star, a box. */
-function targetGlyph(ctx, kind, x, y, r, t, col) {
+function targetGlyph(ctx, kind, x, y, r, t, col, ping = null) {
   const a = t * 0.6;
   if (kind === 'station') {
     // an octagonal drum, turning
@@ -465,6 +465,12 @@ function targetGlyph(ctx, kind, x, y, r, t, col) {
   const P = [0, 1, 2, 3].map((k) => [x + Math.cos(a + (k * Math.PI) / 2) * r * 0.8, y + Math.sin(a + (k * Math.PI) / 2) * r * 0.5]);
   for (let k = 0; k < 4; k++) line(ctx, col, P[k][0], P[k][1], P[(k + 1) % 4][0], P[(k + 1) % 4][1], 0.7);
   line(ctx, col, x, y - r * 0.8, x, y + r * 0.8, 0.4);
+  // a beacon's ping (a signal that pings, ping { level, spread }: the DSCF Charon): a ring spreading from it and fading, once a cycle
+  if (ping) {
+    const k = r + 1 + ping.spread * 14;
+    pixelEllipse(ctx, col, x, y, k, k * 0.6, Math.max(0, (1 - ping.spread) * ping.level * 0.85));
+    px(ctx, [255, 235, 190], x, y, 0.25 + 0.75 * ping.level);
+  }
 }
 /**
  * The safe speed range, as shares of the speed arc's scale ([lo, hi], 0..1.1; null when there's none): in supercruise
@@ -735,6 +741,7 @@ export function radarScope(ctx, o, c, tg, W0, t, rcx, rcy, rx, ry, opt = {}) {
       if (!q) continue;
       const far = b.kind !== 'station' && !b.own && v3.len(v3.sub(b.p, W0)) > lockKm;
       const [qx, top] = contact(q, blipCol(b, far), b.kind);
+      if (b.ping != null) pixelEllipse(ctx, blipCol(b, far), qx, top, 2 + b.pingAt * 7, (2 + b.pingAt * 7) * 0.6, Math.max(0, (1 - b.pingAt) * b.ping * 0.9)); // (a beacon's ping: a ring spreading from the contact)
       if (isTarget(b.p)) chevrons(qx, top);
     }
   }
@@ -778,7 +785,7 @@ export function targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col, hcol = null) 
         ctx.fillStyle = g2; ctx.beginPath(); ctx.arc(tx, tyc, 12, 0, Math.PI * 2); ctx.fill();
         if (V.star.cls === 'N') for (const sg of [1, -1]) line(ctx, [170, 200, 255], tx, tyc, tx + sg * 9 * Math.cos(t * 2), tyc + sg * 9 * Math.sin(t * 2) * 0.5, 0.8);
       }
-    } else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col);
+    } else targetGlyph(ctx, tg.kind, tx, tyc, 9, t, col, tg.ping || null);
 }
 /**
  * The dashboard, for a ship: the radar in the middle (each contact on its stem to the plane, the target's in < >); its

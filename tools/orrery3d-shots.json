@@ -231,5 +231,24 @@
     "zoom": 1.6
    }
   }
+ },
+ {
+  "name": "charon-chart",
+  "o": {
+   "sys": "real:sol",
+   "mode": "chart",
+   "pick": "poi:dscf-charon",
+   "t": 4.2,
+   "target": "poi:dscf-charon"
+  }
+ },
+ {
+  "name": "charon-orrery",
+  "o": {
+   "sys": "real:sol",
+   "mode": "orrery",
+   "pick": "poi:dscf-charon",
+   "t": 4.2
+  }
  }
 ]

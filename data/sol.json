@@ -2568,5 +2568,23 @@
     "lon": 77.58
    }
   ]
- }
+ },
+ "relics": [
+  {
+   "id": "dscf-charon",
+   "kind": "derelict",
+   "name": "DSCF Charon",
+   "unknownName": "Unidentified signal",
+   "from": "Echoes",
+   "about": "An Ixion-class colony ship, 700 m long, at rest in the Kuiper belt. Dark: essential power only, no running lights, a faint beacon repeating.",
+   "au": 40.96,
+   "lonDeg": 118,
+   "latDeg": 2.6,
+   "bowLonDeg": 31,
+   "bowLatDeg": 12,
+   "lengthM": 700,
+   "pingS": 17,
+   "revealKm": 200000
+  }
+ ]
 }

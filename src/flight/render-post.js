@@ -29,9 +29,10 @@ import { shipModel } from '../render/hull3d.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
 import { bastionMesh } from './bastion.js';
 import { satelliteMesh } from './poi.js';
+import { charonMesh } from './charon.js';
 import { AERO_KINDS } from './aerostat.js';
 /** The mesh makers the card's scene reads (render.js model() chooses among the same). */
-const MESHES = { shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
+const MESHES = { shipModel, stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, bastionMesh, satelliteMesh, charonMesh, AERO_KINDS, settlerMesh, canisterMesh, markerMesh, shipTypeMesh };
 import { planOcean } from './gpu-ocean.js';
 import { gpuOcean } from './gpu-ocean-draw.js';
 
