@@ -1265,7 +1265,7 @@ function drive(scene, c, input, dt) {
   const want = air ? 0 : frontAngleFor(c.yawRate || 0, c.speedRover * 1000);
   c.wheelSteer = (c.wheelSteer || 0) + (want - (c.wheelSteer || 0)) * Math.min(1, dt * 12);
   const n = v3.norm(c.p);
-  const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m)); };
+  const at = (d) => { const m = v3.norm(d); return v3.mul(m, body.R + relief(body, m) + boulderTop(body, m)); }; // (the rocks too: the same facets the renderer draws, world3d.js boulderTop)
   const ground = at(n);
   c.p = v3.add(ground, v3.mul(n, S.clear + (c.hop || 0) / 1000));
   if (c.hop > 0) {

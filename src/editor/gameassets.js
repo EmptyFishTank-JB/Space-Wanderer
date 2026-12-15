@@ -25,6 +25,7 @@ import { spireMesh, tubeMesh } from '../flight/aerostat.js';
 import { carrierMesh, carrierTubeMesh } from '../flight/carrier.js';
 import { bastionMesh, BASTION_KINDS } from '../flight/bastion.js';
 import { satelliteMesh } from '../flight/poi.js';
+import { rockOf } from '../flight/rocks.js';
 import { CLASSES } from '../flight/traffic.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { hullOf } from '../ships/index.js';
@@ -275,12 +276,13 @@ function outward(pts, from) {
   const m = [0, 1, 2].map((k) => pts.reduce((s, q) => s + q[k], 0) / pts.length - from[k]);
   return dot3(n, m) < 0 ? n.map((x) => -x) : n;
 }
-/** A low lump (render.js's boulder and stone: a squashed octahedron, half sunk), `s` m across. */
-function boulderPolys(s0, seed = 0.3) {
-  const top = [0, 0, s0 * (0.5 + seed * 0.5)], ring = [0, 1, 2, 3].map((k) => { const a = (k * Math.PI) / 2 + seed * 3; return [Math.cos(a) * s0 * (0.8 + 0.4 * hash(k, 3, 5)), Math.sin(a) * s0 * (0.8 + 0.4 * hash(5, k, 3)), -s0 * 0.15]; });
-  const out = [];
-  for (let k = 0; k < 4; k++) out.push({ pts: [top, ring[k], ring[(k + 1) % 4]], n: outward([top, ring[k], ring[(k + 1) % 4]], [0, 0, 0]), c: [120, 112, 104], kind: 'ext' });
-  out.push({ pts: ring.slice().reverse(), n: [0, 0, -1], c: [90, 84, 78], kind: 'ext' });
+/** A faceted lump (src/flight/rocks.js: the boulder and stone render.js draws, and the wheels and the landing gear stand on), the near level of detail, of the cell `cell`'s seed. */
+function boulderPolys(kind, cell) {
+  const rk = rockOf(kind, cell, 7, 1234), V = rk.verts, out = rk.hi.map(([a, b, c], f) => {
+    const q = [V[a], V[b], V[c]], t = rk.tint[f];
+    return { pts: q, n: outward(q, [0, 0, rk.peak * 0.3]), c: [112 * t[0], 104 * t[1], 98 * t[2]], kind: 'ext' };
+  });
+  out.push({ pts: V.slice(0, rk.N).reverse(), n: [0, 0, -1], c: [90, 84, 78], kind: 'ext' });
   return out;
 }
 /** A tuft, a shrub or a small tree (render.js: two crossed blades, a crown on the biggest). */
@@ -418,8 +420,8 @@ family('Objects', 'Things drifting and standing about', 'settler', 'Settler in a
   [[0, 'standing'], [1, 'a leg forward'], [2, 'together'], [3, 'the other leg']].map(([f, nm]) => ({ id: `f${f}`, label: nm, build: () => ({ polys: settlerMesh(undefined, f), byColor: true }) })));
 family('Objects', 'Rocks, plants and animals on the ground', 'ring-rock', 'Ring rock', 'The six shapes of a ring\'s or a belt\'s rocks: an icosahedron pushed in and out. The game scales each to its own size (meters to kilometers); here 20 m across.', 'src/flight/render.js rockShapes',
   [0, 1, 2, 3, 4, 5].map((s) => ({ id: `s${s}`, label: `Shape ${s + 1}`, build: () => ({ polys: rockPolys(s, 10) }) })));
-family('Objects', 'Rocks, plants and animals on the ground', 'boulder', 'Boulder and stone', 'A low lump of the ground detail: a squashed octahedron, half sunk. The boulder (about 6 m) and the stone (about 0.5 m).', 'src/flight/render.js ground detail',
-  [{ id: 'boulder', label: 'Boulder', build: () => ({ polys: boulderPolys(6) }) }, { id: 'stone', label: 'Stone', build: () => ({ polys: boulderPolys(0.5) }) }]);
+family('Objects', 'Rocks, plants and animals on the ground', 'boulder', 'Boulder and stone', 'A faceted lump of the ground detail, sunk a little, each its own shape from its place (src/flight/rocks.js: five to eight sides, a ring of shoulders, a crown; a boulder is 2 to 11 m across its foot, a stone 0.2 to 0.8 m). Three boulders and a stone, the near level of detail (from afar the game draws just the feet and the crown).', 'src/flight/rocks.js, render.js ground detail',
+  [{ id: 'boulder', label: 'Boulder', build: () => ({ polys: boulderPolys('boulder', 2) }) }, { id: 'boulder2', label: 'Boulder 2', build: () => ({ polys: boulderPolys('boulder', 5) }) }, { id: 'boulder3', label: 'Boulder 3', build: () => ({ polys: boulderPolys('boulder', 9) }) }, { id: 'stone', label: 'Stone', build: () => ({ polys: boulderPolys('stone', 3) }) }]);
 family('Objects', 'Rocks, plants and animals on the ground', 'plant', 'Plant', 'The ground detail of a living world: a tuft of two crossed blades, and a small tree with a crown.', 'src/flight/render.js ground detail',
   [{ id: 'tuft', label: 'Tuft', build: () => ({ polys: plantPolys(false) }) }, { id: 'tree', label: 'Tree', build: () => ({ polys: plantPolys(true) }) }]);
 family('Objects', 'Rocks, plants and animals on the ground', 'beast', 'Grazing beast', 'One animal of a grazing herd (3 m long): a body, a head, four legs; the game walks them in circles.', 'src/flight/render.js ground detail', [{ id: 'beast', label: 'Beast', build: () => ({ polys: beastPolys(), byColor: true }) }]);

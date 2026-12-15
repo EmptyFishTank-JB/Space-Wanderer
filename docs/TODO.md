@@ -773,7 +773,13 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       60 or uncapped frame rate. Still in software, but for RENDERER: GPU's worlds (above). DLSS, XeSS, FSR 2+,
       hardware ray tracing, real-time global illumination, VSync off and a choice of refresh rate can't be done in a
       browser; the screen and the README say so.)*
-- [ ] Planet surface textures less repetitive; rocks with real surfaces.
+- [x] **Planet surface textures less repetitive; rocks with real surfaces** (`render.js` ground() and detail(),
+      `rocks.js`, `grain.js`, `walk/raster.js`; pictures in `docs/surfaces/`, `tools/surface-shots.mjs`): the ground's
+      grain turned, mirrored and shifted cell by cell, a second broader grain at 3.7 times its tile over it, macro
+      patches of tone and tint, dust in hollows, scree on slopes; boulders and stones faceted, seeded, per-facet lit
+      and tinted with a rock grain near, two levels of detail, and the rover's wheels and the landing gear standing
+      on the same facets. The GPU path has nothing to change: the near ground is the processor's raster, which both
+      paths show.
 - [ ] Nebulae in flight, built from the menu's nebula scene (scene 20, menurender.js nebulaHaze): a system inside a
       nebula gets layered haze round the ship (lit by its star and its neighbors, glowing near them and dark away
       from them, sliding with parallax as you fly, veiling ships and stations at range), where today the flight sky

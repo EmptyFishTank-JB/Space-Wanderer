@@ -45,3 +45,51 @@ export function grainFor(type = 'rocky') {
   cache.set(type, g);
   return g;
 }
+
+/**
+ * The ground's second grain, laid over the first at another scale and turn (render.js ground(), a scale that is no whole
+ * number of the first's, so the two never fall into step): blotches and a few long strokes, gentler than the first (it
+ * only breaks up the repeat), a different pattern for each kind of world. Wrapping.
+ */
+export function grainBroad(type = 'rocky') {
+  const key = `broad:${type}`;
+  if (cache.has(key)) return cache.get(key);
+  const N = GRAIN, data = new Uint8Array(N * N), seed = type.length * 53 + type.charCodeAt(0) * 7 + 500, icy = type === 'icy' || type === 'ammonia';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let n = 0, amp = 1, tot = 0;
+    for (let o = 0, f = 2; f <= 16; o++, f *= 2) { n += wrapNoise((x / N) * f, (y / N) * f, f, seed + o) * amp; tot += amp; amp *= 0.6; }
+    n /= tot;
+    // strokes: stretched noise (drag marks, strata), a little of it
+    const st = wrapNoise((x / N) * 3, (y / N) * 16, 16, seed + 9) - 0.5;
+    data[y * N + x] = Math.max(70, Math.min(190, Math.round(128 + (n - 0.5) * (icy ? 50 : 70) + st * 28)));
+  }
+  const g = { w: N, h: N, data };
+  cache.set(key, g);
+  return g;
+}
+
+/**
+ * A rock's grain (render.js detail()): the stone itself, not the ground's pebbles, a mottle of mineral, thin cracks, grit, and
+ * bedding lines (strata) across it; for a rock near enough to see its facets' surface.
+ */
+export function grainRock(type = 'rocky') {
+  const key = `rock:${type}`;
+  if (cache.has(key)) return cache.get(key);
+  const N = GRAIN, data = new Uint8Array(N * N), seed = type.length * 211 + type.charCodeAt(0) * 3 + 900, icy = type === 'icy' || type === 'ammonia';
+  for (let y = 0; y < N; y++) for (let x = 0; x < N; x++) {
+    let n = 0, amp = 1, tot = 0;
+    for (let o = 0, f = 2; f <= 32; o++, f *= 2) { n += wrapNoise((x / N) * f, (y / N) * f, f, seed + o) * amp; tot += amp; amp *= 0.62; }
+    n /= tot;
+    let v = 128 + (n - 0.5) * 2 * (icy ? 44 : 64);
+    // bedding: gentle bands across it, wobbling
+    v += Math.sin(((y / N) * 6 + wrapNoise((x / N) * 4, (y / N) * 4, 4, seed + 5) * 1.6) * Math.PI * 2) * 11;
+    // cracks, and flecks of bright mineral
+    if (Math.abs(wrapNoise((x / N) * 6, (y / N) * 6, 6, seed + 20) - 0.5) < 0.016) v -= 46;
+    const hh = hash(x, y, seed + 30);
+    if (hh > 0.972) v += 36; else if (hh < 0.02) v -= 26;
+    data[y * N + x] = Math.max(44, Math.min(220, Math.round(v)));
+  }
+  const g = { w: N, h: N, data };
+  cache.set(key, g);
+  return g;
+}
