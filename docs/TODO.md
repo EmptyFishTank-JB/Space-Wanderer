@@ -619,6 +619,21 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       stars the budget draws and to the settled regions' places, the work and the risk), to be agreed before any work.
 
 ### Systems and exploration
+- [ ] **Ground and low-air vehicles and their missions** (the user's concepts, `assets/concepts/vehicles/hover/`):
+      hover craft that skim the ground on worlds (and ride the winds in gas giants), launched from a ship's bay or
+      hired at a settlement. Our own designs from the pictures, the film-like ones (twin-engine racer, speeder
+      bike, sphere pods) reshaped to be their own.
+      - **Races:** checkpoint courses laid over the terrain (canyons, ice flats, between a settlement's domes),
+        rivals with their own lines, best times kept, prize money and wagers; in a gas giant, gates hung between
+        the Spire's platforms through the cloud decks, the wind as a current to ride and lightning to dodge.
+      - **Deliveries:** cargo from a settlement to an outpost or a landed ship in a time window; fragile or hot
+        goods, rough ground, weather.
+      - **Interception:** another faction's ground convoy to stop (disable it, take its cargo), or an escort job
+        to keep one safe; piracy and bounty sides, standing with the factions moving with it.
+      - **Traffic:** convoys on the roads between a settlement's domes and outposts, air traffic in lanes over
+        ports and between the Spire's platforms, so the ground feels lived in and convoys have somewhere to be.
+      - Builds on landing that follows the ground and the rover's handling (above); start with one craft, one
+        race and one delivery on one moon before more.
 - [ ] Our own physically based system generator, in the spirit of the published ideas behind Elite's Stellar Forge
       (Frontier's own engine, private and not licensable, so built from the science, not copied):
       - the galaxy: star density, ages and metallicity from the Milky Way's structure (thin and thick disk, bulge,
