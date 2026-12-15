@@ -9,6 +9,7 @@
 import { LIGHT, KIND, TAG, MODE, FLAG, PT, IT, ROW } from './gpu-models.js';
 import { NEAR } from '../walk/raster.js';
 import { STATION } from './world3d.js';
+import { GLSL_LIGHT } from './lighting.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -41,6 +42,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2D;
 ${HEAD}
+${GLSL_LIGHT}
 layout(location = 0) in vec3 aPos;
 layout(location = 1) in vec2 aUV;
 layout(location = 2) in float aPoly;
@@ -145,12 +147,12 @@ void main() {
     else if (kind == KIND_NOZZLE) col = thrust > L_NOZZLE_ON ? mix(c * L_NOZZLE_COLD, C_NOZZLE_HOT, min(1.0, thrust)) : c * lam;
     else col = c * lam;
   } else if (mode == MODE_STATION) {
-    bool blink = sin4 > 0.0;
+    float blink = lsSoftOn(sin4, -0.2, 0.2);
     float k = 1.0;
     if (kind == KIND_LAMP) {
-      if (tag == TAG_SLOTL || tag == TAG_SLOTR) col = ((sin4 > 0.0) == (tag == TAG_SLOTL)) ? c : c * 0.3;
+      if (tag == TAG_SLOTL || tag == TAG_SLOTR) col = c * (0.3 + 0.7 * (tag == TAG_SLOTL ? blink : 1.0 - blink));
       else if (tag == TAG_CHASE) col = c * (mod(uMod.x + i_, 10.0) < 1.5 ? 1.0 : 0.25);
-      else if (tag == TAG_BEACON) col = sin22 > 0.7 ? c : c * 0.2;
+      else if (tag == TAG_BEACON) col = c * (0.2 + 0.8 * lsSoftOn(sin22, 0.55, 0.85));
       else if (tag == TAG_APPROACH) col = c * (mod((12.0 - i_) - uMod.y, 12.0) < 1.6 ? 1.0 : 0.28);
       else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
     } else if (kind == KIND_EXT) {
@@ -162,7 +164,7 @@ void main() {
       float nx = hasN ? abs(n.x) : 0.0;
       k = nx > L_HG_NX ? L_HG_WALL : L_HG_FLOOR;
       col = c * k;
-      if (tag == TAG_PADRING && ipadI == ppad) col = blink ? C_PAD_ON : C_PAD_OFF;
+      if (tag == TAG_PADRING && ipadI == ppad) col = mix(C_PAD_OFF, C_PAD_ON, blink);
     }
     if (texIdx >= 0.0) {
       // plating laid on in meters: the size of texture for how far off it is, so it reads near and holds still far
@@ -184,14 +186,14 @@ void main() {
       if (dark) k *= L_DARK_HULL;
       if (dm < L_CLOSE && texIdx >= 0.0) { tex = texIdx; shade = k; } else col = c * (k / sh);
     } else {
-      if (tag == TAG_PADRING && ipadI == ppad) col = sin4 > 0.0 ? C_PAD_ON : C_PAD_OFF;
+      if (tag == TAG_PADRING && ipadI == ppad) col = mix(C_PAD_OFF, C_PAD_ON, lsSoftOn(sin4, -0.2, 0.2));
       else if (tag == TAG_PADLIGHT) col = (ipadI == ppad) ? (mod(uMod.z + i_, 16.0) < 4.0 ? C_PAD_LIGHT : C_PAD_DIM) : c * 0.45;
       else if (tag == TAG_ROVERHEADLIGHT && !lightsOn) col = c * 0.12;
       else if (kind == KIND_LAMP) {
         if (tag == TAG_THRUST) col = c * (0.25 + 0.75 * max(thrust, charge));
         else if (tag == TAG_GLOW) col = c * (0.35 + 0.65 * (0.5 + 0.5 * sin(uPhA.y - i_)));
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
-        else if (tag == TAG_BEACON || tag == TAG_NAV) col = sin3 > 0.0 ? c : c * 0.3;
+        else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));
       } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env;
       else col = c * (amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0));
       // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark

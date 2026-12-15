@@ -154,14 +154,21 @@ function lampPost(F, q, lod, night) {
   if (lod === 0) F.quad([[base[0], base[1], top], [arm[0], arm[1], top], [arm[0], arm[1], top - 0.35], [base[0], base[1], top - 0.35]], [-Math.sin(q.hd) * 0, 0, 1], POST);
   // the lamp head: lit from within, always (a lamp on a pole reads at any hour)
   const c = Math.cos(q.hd), sn = Math.sin(q.hd), hx = arm[0], hy = arm[1], hz = top - 0.35;
-  F.quad([[hx - c * 0.9, hy - sn * 0.9, hz], [hx + c * 0.9, hy + sn * 0.9, hz], [hx + c * 0.9 + sn * 0.4, hy + sn * 0.9 - c * 0.4, hz], [hx - c * 0.9 + sn * 0.4, hy - sn * 0.9 - c * 0.4, hz]], DOWN, LAMP, 'lamp');
+  F.quad([[hx - c * 0.9, hy - sn * 0.9, hz], [hx + c * 0.9, hy + sn * 0.9, hz], [hx + c * 0.9 + sn * 0.4, hy + sn * 0.9 - c * 0.4, hz], [hx - c * 0.9 + sn * 0.4, hy - sn * 0.9 - c * 0.4, hz]], DOWN, LAMP, 'lamp', 'post');
+  // the lamp head carries its tag, so the renderer can put a halo on it (render.js halos)
   if (night) {
-    // (a light pool on the deck: a 12-sided ellipse a little over the surface, long along the track, centered under the lamp and a little in)
-    const cl = lat - s * 6.5, ring = [];
-    for (let k = 0; k < 12; k++) { const th = (k / 12) * Math.PI * 2, la = clamp(cl + Math.cos(th) * 10.5, -q.hw + 0.4, q.hw - 0.4), fw = Math.sin(th) * 15; ring.push([p.x - sn * 0 - Math.sin(q.hd) * la + c * fw, p.y + Math.cos(q.hd) * la + sn * fw, q.z + la * Math.tan(q.bank) + 0.09]); }
-    F.quad([ring[0], ring[1], ring[2], ring[3]], UP, POOL, 'lamp'); F.quad([ring[3], ring[4], ring[5], ring[6]], UP, POOL, 'lamp'); F.quad([ring[6], ring[7], ring[8], ring[9]], UP, POOL, 'lamp'); F.quad([ring[9], ring[10], ring[11], ring[0]], UP, POOL, 'lamp'); F.quad([ring[0], ring[3], ring[6], ring[9]], UP, POOL, 'lamp');
+    // (a light pool on the deck, feathered: nested 12-sided ellipses a little over the surface, long along the track, centered under the lamp and a little in; each ring a step brighter than the one outside it, the outermost no brighter than the deck at night, so it fades into the deck and has no edge to alias)
+    const cl = lat - s * 6.5;
+    POOL_RINGS.forEach(([sc, k], j) => {
+      const ring = [];
+      for (let n = 0; n < 12; n++) { const th = (n / 12) * Math.PI * 2, la = clamp(cl + Math.cos(th) * 10.5 * sc, -q.hw + 0.4, q.hw - 0.4), fw = Math.sin(th) * 15 * sc; ring.push([p.x - Math.sin(q.hd) * la + c * fw, p.y + Math.cos(q.hd) * la + sn * fw, q.z + la * Math.tan(q.bank) + 0.09 + 0.012 * j]); }
+      const col = [POOL[0] * k, POOL[1] * k, POOL[2] * k];
+      F.quad([ring[0], ring[1], ring[2], ring[3]], UP, col, 'lamp'); F.quad([ring[3], ring[4], ring[5], ring[6]], UP, col, 'lamp'); F.quad([ring[6], ring[7], ring[8], ring[9]], UP, col, 'lamp'); F.quad([ring[9], ring[10], ring[11], ring[0]], UP, col, 'lamp'); F.quad([ring[0], ring[3], ring[6], ring[9]], UP, col, 'lamp');
+    });
   }
 }
+/** The pool's rings, outermost first: [the ellipse's scale, the share of the pool's color]. */
+export const POOL_RINGS = [[1, 0.2], [0.82, 0.34], [0.64, 0.5], [0.46, 0.68], [0.28, 0.85], [0.14, 1]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 /** A hazard's strip drawn on the ground (the chasm or the lava channel under a bridge, or a jump's gap): in a frame of its own at its middle. */

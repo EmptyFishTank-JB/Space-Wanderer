@@ -22,7 +22,7 @@ function cam(mu, alt, pitch, roll = 0) {
   const r = v3.norm(v3.add(v3.mul(r0, Math.cos(roll)), v3.mul(u0, Math.sin(roll))));
   return { p: v3.add(b.c, v3.mul(n, b.R + alt)), f, r, u: v3.cross(r, f), n, fw };
 }
-const draw = (c, { scale = 1, models = [] } = {}) => { const Rn = new SpaceRenderer(); Rn.render(null, { scene, cam: c, t: 40, models, orbits: false }, scale); return Rn; };
+const draw = (c, { scale = 1, models = [] } = {}) => { const Rn = new SpaceRenderer(); Rn.render(null, { scene, cam: c, t: 40, models, orbits: false, halos: false /* the lamps' halos are not what this measures: the hull's own light */ }, scale); return Rn; };
 /** The mean color of rows y0..y1 (fractions of the frame). */
 function mean(Rn, y0, y1) {
   const C = Rn.R.color, w = Rn.R.w, h = Rn.R.h, m = [0, 0, 0]; let n = 0;

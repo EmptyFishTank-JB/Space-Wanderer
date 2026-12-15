@@ -8,6 +8,7 @@ import { FOCAL } from '../render/celestial.js';
 import { W, H, mix, noise3, hash } from '../render/gfx.js';
 
 import { pack } from '../walk/raster.js';
+import { coneFalloff, rangeFalloff, bayer } from './lighting.js';
 import { fwdBoost, G, HAZE } from '../render/scatter.js';
 
 /**
@@ -105,7 +106,7 @@ export class MenuRenderer extends GraphicsRenderer {
           if (dl > range || dl < 0.5) continue;
           const cs = (vx * dx0 + vy * dy0 + vz * dz0) / dl;
           if (cs <= co) continue;
-          const cone = Math.min(1, (cs - co) / (ci - co));
+          const cone = coneFalloff(cs, co, ci); // (smooth to the beam's edge: render.js spotlight)
           // which way the surface faces, from the pixels beside it (on an edge, a middling guess)
           let face = 0.6;
           const kx = x + 1 < W ? k + 1 : k - 1, ky = y + 1 < H ? k + W : k - W, izx = dep[kx], izy = dep[ky];
@@ -119,10 +120,10 @@ export class MenuRenderer extends GraphicsRenderer {
             if (nx * px + ny * py + nz * z > 0) { nx = -nx; ny = -ny; nz = -nz; } // toward the eye
             face = 0.25 + 0.75 * Math.min(1, Math.max(0, -(nx * vx + ny * vy + nz * vz) / dl));
           }
-          const f1 = 1 - dl / range, s = L.k * cone * Math.sqrt(cone) * f1 * Math.sqrt(f1) * face;
-          if (s < 0.01) continue;
-          const i4 = k * 4, lum = (B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11) / 255, g = s * (1 - lum) * (1 - lum);
-          B[i4] += g * (tc[0] + B[i4] * 1.6); B[i4 + 1] += g * (tc[1] + B[i4 + 1] * 1.6); B[i4 + 2] += g * (tc[2] + B[i4 + 2] * 1.5);
+          const s = L.k * cone * rangeFalloff(dl, range) * face;
+          if (s < 0.0015) continue;
+          const i4 = k * 4, lum = (B[i4] * 0.3 + B[i4 + 1] * 0.59 + B[i4 + 2] * 0.11) / 255, g = s * (1 - lum) * (1 - lum), bd = bayer(x, y);
+          B[i4] += g * (tc[0] + B[i4] * 1.6) + bd; B[i4 + 1] += g * (tc[1] + B[i4 + 1] * 1.6) + bd; B[i4 + 2] += g * (tc[2] + B[i4 + 2] * 1.5) + bd;
         }
       }
     }
