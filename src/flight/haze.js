@@ -13,6 +13,7 @@
 // (render.js airSpecks). Its buffers are kept between frames; no DOM.
 import { cloudBands, bandShape, deepSigma, layersAt, turbMix, horizTurb, windShear, sampleAir, DARK_KM } from './atmosphere.js';
 import { hash } from '../render/gfx.js';
+import { sunSoft } from './lighting.js';
 import { faceShade } from './giantflow.js';
 
 const LOOK = new Float64Array(3);
@@ -331,7 +332,7 @@ function downAt(F, d0, d1, d2) {
 }
 
 /** How lit a world's face is by the star at a height (mu, its sine) as render.js sphere() paints it (sh), from far off. */
-const litOf = (mu) => 0.03 + clamp01(mu * 1.05 + 0.04);
+const litOf = (mu) => 0.03 + sunSoft(mu);
 /** The same, against the star at 0.75. */
 const litK = (mu) => litOf(mu) / litOf(0.75);
 /**

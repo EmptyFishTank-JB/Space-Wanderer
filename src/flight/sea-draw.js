@@ -41,6 +41,7 @@ import { TEX_W, TEX_H } from '../render/celestial.js';
 import { lookOfAny } from '../render/looks.js';
 import { hash } from '../render/gfx.js';
 import { dustOf, aureoleK, silverAt } from '../render/scatter.js';
+import { sunSoft } from './lighting.js';
 
 const TAU = Math.PI * 2;
 /** How high the clouds of a world with seas stand (m): one sheet, its bases and tops together. */
@@ -380,7 +381,7 @@ export function seaLight(wr, wg, wb, bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, Lx
   if (mu < 0.001) mu = 0.001;
   const lam = Lx * ux + Ly * uy + Lz * uz, lamN = Lx * nx + Ly * ny + Lz * nz;
   // the light into the water: the sun's (Lambert's, a little past the terminator for the twilight) and the sky's
-  const sunE = (lam * 1.05 + 0.04 <= 0 ? 0 : lam * 1.05 + 0.04 >= 1 ? 1 : lam * 1.05 + 0.04) * lit, sk0 = lam * 2.5 + 0.3, skyK = skyA * (sk0 <= 0 ? 0 : sk0 >= 1 ? 1 : sk0);
+  const sunE = sunSoft(lam) * lit, sk0 = lam * 2.5 + 0.3, skyK = skyA * (sk0 <= 0 ? 0 : sk0 >= 1 ? 1 : sk0);
   const amb = 0.03 + 0.12 * skyK, E = sunE + amb;
   // the reflection: the rough sea's reflectance, the sky as high as the reflection looks (its mean, the slopes' spread
   // raising it), the sea's own body where a reflected ray turns down into the next wave
@@ -539,7 +540,7 @@ export function seaFar(X, tx, ty, tz, fu, fv, vx, vy, vz, Lx, Ly, Lz, footM, out
   const a = cloudA >= 0 ? cloudA : cloudSheet(X, tx, ty, tz, fu, fv, vx, vy, vz, footM) * sheetK;
   if (a > 0) {
     // (a cloud lit from behind has a silver lining: scatter.js silverAt, looking toward the sun)
-    const sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0 ? 0 : sun >= 1 ? 1 : sun) + silverAt(vx * Lx + vy * Ly + vz * Lz, lam), CC = X.CC;
+    const sh = 0.03 + sunSoft(lam) + silverAt(vx * Lx + vy * Ly + vz * Lz, lam), CC = X.CC;
     out[0] += (CC[0] * sh - out[0]) * a; out[1] += (CC[1] * sh - out[1]) * a; out[2] += (CC[2] * sh - out[2]) * a;
     SUN_SHARE *= 1 - a;
   }
@@ -1029,7 +1030,7 @@ export class SeaPass {
         texUV(tx, ty, tz, this.p3);
         a = cloudSheet(F.X, tx, ty, tz, this.p3[0], this.p3[1], wx, wy, wz, foot0 * (this.blockN > 1 ? this.blockN * 1.6 : 1)) * F.sheetK;
         if (a > 0) {
-          const sun = lamG * 1.05 + 0.04, sh = 0.03 + (sun <= 0 ? 0 : sun >= 1 ? 1 : sun), CC = F.CC;
+          const sh = 0.03 + sunSoft(lamG), CC = F.CC;
           out[0] += (CC[0] * sh - out[0]) * a; out[1] += (CC[1] * sh - out[1]) * a; out[2] += (CC[2] * sh - out[2]) * a;
           SUN_SHARE *= 1 - a;
         }
@@ -1101,7 +1102,7 @@ export class SeaPass {
     const F0 = seaLight(SF2[0], SF2[1], SF2[2], bed, nx, ny, nz, ux, uy, uz, vx, vy, vz, L[0], L[1], L[2], sig2, F.skyC, F.skyA, lit, (Upix === F.U ? F.wc : whitecapCover(Upix)) * (1 - (Wd[5] < 1 ? Wd[5] : 1)), out, F.X.dust);
     // the sky's clouds in the water, mirrored
     if (mir > 0 && F0 > 0.03) {
-      const CC = F.CC, shC = 0.03 + Math.max(0, Math.min(1, L[2] * 1.05 + 0.04)), ca = mir * F0 * 0.85;
+      const CC = F.CC, shC = 0.03 + sunSoft(L[2]), ca = mir * F0 * 0.85;
       out[0] += (CC[0] * shC * 0.85 - out[0] * 0.5) * ca; out[1] += (CC[1] * shC * 0.85 - out[1] * 0.5) * ca; out[2] += (CC[2] * shC * 0.87 - out[2] * 0.5) * ca;
     }
     // sunlight through a thin crest, seen toward the sun: emerald (the light the crest's water lets through it)
@@ -1119,14 +1120,14 @@ export class SeaPass {
     const foam = this.foam(xp, yp, h, foot, foot0, shoreFoam, Wd[3]);
     if (foam > 0) {
       const sk0 = lamG * 2.5 + 0.3, skyK = F.skyA * (sk0 <= 0 ? 0 : sk0 >= 1 ? 1 : sk0), amb = 0.45 + 0.55 * direct;
-      const sunF = Math.max(0, Math.min(1, lamG * 1.05 + 0.04)) * lit, fl = WATER.foamA * 255 * ((0.3 * amb + 0.03) + sunF) + 0.12 * skyK * F.skyC[2] * amb;
+      const sunF = sunSoft(lamG) * lit, fl = WATER.foamA * 255 * ((0.3 * amb + 0.03) + sunF) + 0.12 * skyK * F.skyC[2] * amb;
       out[0] += (fl * 0.98 - out[0]) * foam; out[1] += (fl - out[1]) * foam; out[2] += (fl * 1.01 - out[2]) * foam;
       SUN_SHARE += ((WATER.foamA * 255 * sunF) / Math.max(1, fl) - SUN_SHARE) * foam;
     }
     if (direct < 1) SUN_SHARE *= lit > 0 ? direct / lit : 0;
     // the clouds' sheet between the eye and the water, seen from above it
     if (above > 0) {
-      const CC = F.CC, shC = 0.03 + Math.max(0, Math.min(1, lamG * 1.05 + 0.04));
+      const CC = F.CC, shC = 0.03 + sunSoft(lamG);
       out[0] += (CC[0] * shC - out[0]) * above; out[1] += (CC[1] * shC - out[1]) * above; out[2] += (CC[2] * shC - out[2]) * above;
       SUN_SHARE *= 1 - above;
       if (above > 0.5 && vz0 < 0) return 1 / ((CLOUD_H - F.H) / vz0);
@@ -1418,7 +1419,7 @@ export class SeaPass {
     if (a <= 0) return;
     // the cloud's light: the sky's all round it, the sun's through it (less the thicker it is), more on its sunlit sides
     // seen low toward the horizon, and the silver of its edges toward the sun
-    const lamC = L[2] * 1.05 + 0.04, sunU = lamC <= 0 ? 0 : lamC >= 1 ? 1 : lamC, toSun = (vx0 * L[0] + vy0 * L[1] + vz0 * L[2]) / vl;
+    const sunU = sunSoft(L[2]), toSun = (vx0 * L[0] + vy0 * L[1] + vz0 * L[2]) / vl;
     const side = (1 - el) ** 4, ts = toSun > 0 ? toSun ** 8 : 0;
     const shade = 0.06 + 0.3 * F.skyK + sunU * (0.42 * (1 - 0.45 * a) + 0.3 * side + 0.5 * ts * (1 - a));
     G[o * 4] = a; G[o * 4 + 1] = shade; G[o * 4 + 2] = Math.exp(-hazeTau(F.beta, dist, H, CLOUD_H)); G[o * 4 + 3] = dist;
@@ -1467,7 +1468,7 @@ export class SeaPass {
       for (let q = 1; q <= 4; q++) { const cq = inside(sh + q * 600); if (cq > c) c = cq; }
       // its light: its towers' tops white in the sun, its body gray, its base dark with rain; the ragged edge (and a top's
       // last few hundred meters) thin
-      const up = Math.max(0, Math.min(1, (z - STORM.base) / (top - STORM.base))), L = F.L, sunU = Math.max(0, Math.min(1, L[2] * 1.05 + 0.04));
+      const up = Math.max(0, Math.min(1, (z - STORM.base) / (top - STORM.base))), L = F.L, sunU = sunSoft(L[2]);
       const lightK = 0.16 + 0.1 * F.skyK + sunU * (0.85 * up * Math.sqrt(up) + 0.2 * Math.max(0, -(ux * L[0] + uy * L[1])) * up);
       const edge = Math.min(1, c * 2.2) * Math.min(1, (top - z) / 400 + 0.15);
       const CC = F.CC, cr = CC[0] * lightK * 0.9, cg = CC[1] * lightK * 0.94, cb = CC[2] * lightK;
