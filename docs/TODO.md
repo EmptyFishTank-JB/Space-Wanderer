@@ -619,6 +619,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       stars the budget draws and to the settled regions' places, the work and the risk), to be agreed before any work.
 
 ### Systems and exploration
+- [ ] **Race circuits with more variety:** today's seeded circuits are loose loops; give them real shapes: hairpins,
+      chicanes, sweepers and S-bends, long straights into braking zones, elevation (crests, dips, jumps where the
+      ground allows), banked turns (graded or built-up berms the hover rides up), crossovers or figure-eights, and
+      sections between a settlement's domes or through canyons; a track's character from a few seeded templates
+      (technical, fast, mixed) so circuits feel different from each other, the racing line and rivals' AI following.
 - [ ] **Ground and low-air vehicles and their missions** (the user's concepts, `assets/concepts/vehicles/hover/`):
       hover craft that skim the ground on worlds (and ride the winds in gas giants), launched from a ship's bay or
       hired at a settlement. Our own designs from the pictures, the film-like ones (twin-engine racer, speeder
