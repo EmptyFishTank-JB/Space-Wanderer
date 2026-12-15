@@ -16,6 +16,7 @@ import { ptrReset, ptrOffer, drawPointer, textBox } from './ptrcursor.js';
 import { pad, BTN } from './gamepad.js';
 import { W, W_BASE, H, rect, text, textWidth, disc, sep, setHintFn, heading, wrapPx, cutPx } from '../render/gfx.js';
 import { panel } from '../flight/panels.js';
+import { haptics, LEVELS as RUMBLE_LEVELS, DEFAULT_LEVEL as RUMBLE_DEFAULT } from './haptics.js';
 
 const KEY = 'terrarium.controls';
 const VERSION = 2; // the Elite layout; bindings saved under the old one are set aside
@@ -252,7 +253,7 @@ const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)], 's
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
 // the inverts: Y on foot, Y and X flying (the ship's aim), and free look's own X and Y (your head, apart from the ship's aim)
-export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', storage: null };
+export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', rumble: RUMBLE_DEFAULT, triggerRumble: true, storage: null };
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
@@ -278,11 +279,20 @@ export function loadControls(storage = globalThis.localStorage) {
   controls.invertFlyX = !!(o && o.invertFlyX); controls.invertLookX = !!(o && o.invertLookX); controls.invertLookY = !!(o && o.invertLookY);
   controls.invertChaseX = !!(o && o.invertChaseX); controls.invertChaseY = !!(o && o.invertChaseY); controls.raceMap = o && (o.raceMap === '2d' || o.raceMap === '3d') ? o.raceMap : 'auto'; // (the speeder's minimap: 2D, 3D or AUTO) // (the chase camera's own: free look in the ship, and the speeder's look-around)
   controls.buttons = o && BUTTON_STYLES.includes(o.buttons) ? o.buttons : 'auto';
+  // the controller's rumble: OFF, LOW, MEDIUM (the default) or HIGH, and the triggers' own motors on or off
+  controls.rumble = o && Number.isInteger(o.rumble) && o.rumble >= 0 && o.rumble < RUMBLE_LEVELS.length ? o.rumble : RUMBLE_DEFAULT;
+  controls.triggerRumble = !(o && o.triggerRumble === false);
+  applyRumble();
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, buttons: controls.buttons })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, buttons: controls.buttons, rumble: controls.rumble, triggerRumble: controls.triggerRumble })); } catch { /* private window */ }
 }
+/** The rumble settings to the mixer (src/ui/haptics.js). */
+export function applyRumble() { haptics.configure({ level: controls.rumble, triggers: controls.triggerRumble }); }
+/** CONTROLLER RUMBLE one step (d: 1 or -1, round the four) and kept; TRIGGER RUMBLE on or off and kept. */
+export function stepRumble(d = 1) { controls.rumble = (controls.rumble + d + RUMBLE_LEVELS.length) % RUMBLE_LEVELS.length; saveControls(); applyRumble(); return controls.rumble; }
+export function toggleTriggerRumble() { controls.triggerRumble = !controls.triggerRumble; saveControls(); applyRumble(); return controls.triggerRumble; }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {
   const a = byId[id], old = controls.bind[id];

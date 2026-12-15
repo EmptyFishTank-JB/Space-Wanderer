@@ -16,6 +16,11 @@
 //   start()            register the offline cache (the service worker) and listen for install and update
 //   updateReady()      a newer version has been downloaded and waits for a restart;  applyUpdate() restarts into it
 //   onChange(fn)       called when canInstall, updateReady or the storage status change
+//   rumble             the controller's motors (src/ui/haptics.js is the one caller): caps() says what the pad can do
+//                      ({ available, mode: 'trigger' | 'dual' | 'pulse' | 'none', dual, trigger, pulse, id }); play({ strong, weak,
+//                      lt, rt, duration }) sends one short slice (0..1 each, ms; lt and rt only where caps().trigger) and answers
+//                      'ok', 'busy' (too soon after the last: try next frame) or 'none'; stop() ends whatever is playing at once.
+//                      An Electron or Steam Input build swaps its own with usePlatform() and nothing else changes.
 import { MemoryStorage } from './persist/snapshot.js';
 
 /** Where the game's files are served from (the folder holding index.html, sw.js and manifest.webmanifest). */
@@ -23,6 +28,63 @@ const ROOT = new URL('../', import.meta.url);
 
 /** Hosts that are the developer's own machine: the service worker stays off there unless the address has ?sw. */
 export const isLoopbackHost = (h) => /^(localhost|127\.\d+\.\d+\.\d+|\[::1\]|::1|0\.0\.0\.0)$/.test(String(h || '')) || String(h || '').endsWith('.localhost');
+
+/**
+ * The browser's rumble: the Gamepad API's vibration, whichever of its three forms the browser has. The first connected pad
+ * with an actuator is the one that plays. `'trigger-rumble'` (Chromium, Xbox pads on Windows: the four motors in one effect),
+ * else `'dual-rumble'` (Chromium: Xbox, PlayStation, Switch pads), else the older `hapticActuators[0].pulse` (Firefox: one
+ * strength). Nothing here throws; with no pad, no actuator or no API (Safari) every call answers 'none'.
+ * navOf: the navigator, or a function that gives it (a test passes a fake); minGapMs: the least time between two slices sent.
+ */
+export function createGamepadRumble(navOf = () => globalThis.navigator, { minGapMs = 12, clock = () => Date.now() } = {}) {
+  const st = { last: -1e9, sent: 0 }, nav = () => (typeof navOf === 'function' ? navOf() : navOf);
+  const has = (list, name) => !!list && (typeof list.includes === 'function' ? list.includes(name) : Array.prototype.indexOf.call(list, name) >= 0);
+  const pads = () => { try { const n = nav(); return Array.from((n && n.getGamepads && n.getGamepads()) || []).filter((g) => g && g.connected !== false); } catch { return []; } };
+  const probe = (g) => {
+    const a = g.vibrationActuator, can = !!a && typeof a.playEffect === 'function', fx = a && a.effects;
+    const dual = can && (!fx || has(fx, 'dual-rumble')), trigger = can && !!fx && has(fx, 'trigger-rumble');
+    const h = g.hapticActuators && g.hapticActuators[0], pulse = !dual && !trigger && !!h && typeof h.pulse === 'function';
+    return { dual: dual || trigger, trigger, pulse };
+  };
+  const pick = () => { for (const g of pads()) { const c = probe(g); if (c.dual || c.pulse) return { g, ...c }; } return null; };
+  const quiet = (p) => { if (p && typeof p.catch === 'function') p.catch(() => {}); };
+  return {
+    name: 'gamepad',
+    caps() {
+      const p = pick(), any = pads()[0];
+      if (!p) return { available: false, mode: 'none', dual: false, trigger: false, pulse: false, id: any ? String(any.id || '') : '' };
+      return { available: true, mode: p.trigger ? 'trigger' : p.dual ? 'dual' : 'pulse', dual: p.dual, trigger: p.trigger, pulse: p.pulse, id: String(p.g.id || '') };
+    },
+    play({ strong = 0, weak = 0, lt, rt, duration = 80 } = {}) {
+      const p = pick();
+      if (!p) return 'none';
+      const t = clock();
+      if (t - st.last < minGapMs) return 'busy';
+      st.last = t; st.sent++;
+      const c = (v) => Math.max(0, Math.min(1, Number(v) || 0)), ms = Math.max(1, Math.round(duration));
+      try {
+        if (p.dual) {
+          const a = p.g.vibrationActuator, fx = { startDelay: 0, duration: ms, weakMagnitude: c(weak), strongMagnitude: c(strong) };
+          if (p.trigger && (lt != null || rt != null)) quiet(a.playEffect('trigger-rumble', { ...fx, leftTrigger: c(lt), rightTrigger: c(rt) }));
+          else quiet(a.playEffect('dual-rumble', fx));
+        } else quiet(p.g.hapticActuators[0].pulse(Math.max(c(strong), c(weak) * 0.9), ms));
+      } catch { return 'none'; }
+      return 'ok';
+    },
+    stop() {
+      st.last = -1e9;
+      for (const g of pads()) {
+        try {
+          const a = g.vibrationActuator;
+          if (a && typeof a.reset === 'function') quiet(a.reset());
+          else if (a && typeof a.playEffect === 'function') quiet(a.playEffect('dual-rumble', { startDelay: 0, duration: 1, weakMagnitude: 0, strongMagnitude: 0 }));
+          const h = g.hapticActuators && g.hapticActuators[0];
+          if (h && typeof h.pulse === 'function') quiet(h.pulse(0, 1));
+        } catch { /* a pad that went away */ }
+      }
+    },
+  };
+}
 
 /**
  * The browser's platform. env: the globals it reads (a test passes fakes): window, document, navigator, and the
@@ -171,6 +233,7 @@ export function createWebPlatform(env = globalThis) {
     start,
     updateReady: () => st.updateReady, applyUpdate,
     onChange(fn) { listeners.add(fn); return () => listeners.delete(fn); },
+    rumble: createGamepadRumble(() => env.navigator || (win && win.navigator) || globalThis.navigator),
   };
 }
 
