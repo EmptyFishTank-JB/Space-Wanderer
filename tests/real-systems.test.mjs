@@ -70,7 +70,7 @@ test('the stars: published types, masses, radii and luminosities', () => {
   const A = sys('alpha-centauri').star, B = sys('alpha-centauri').star.companion;
   assert.equal(A.name, 'Alpha Centauri A'); assert.equal(A.cls, 'G'); assert.equal(A.spec, 'G2V');
   assert.ok(Math.abs(A.mass - 1.1) < 0.02 && Math.abs(A.radiusSun - 1.22) < 0.02 && Math.abs(A.lum - 1.5) < 0.05);
-  assert.equal(B.name, 'Alpha Centauri B'); assert.equal(B.cls, 'K'); assert.ok(Math.abs(B.mass - 0.907) < 0.01 && Math.abs(B.lum - 0.498) < 0.01);
+  assert.equal(B.name, 'Alpha Centauri B'); assert.equal(B.cls, 'K'); assert.ok(Math.abs(B.mass - 0.9373) < 0.01 && Math.abs(B.lum - 0.503) < 0.01); // verified: Kervella et al. 2017 masses and luminosities (was 0.907, 0.498)
   const P = sys('proxima').star;
   assert.equal(P.cls, 'M'); assert.equal(P.spec, 'M5.5Ve'); assert.ok(Math.abs(P.mass - 0.122) < 0.005 && Math.abs(P.lum - 0.00157) < 0.0001);
   const SA = sys('sirius').star, SB = SA.companion;
@@ -84,7 +84,7 @@ test('the stars: published types, masses, radii and luminosities', () => {
 });
 
 test('the binaries go round each other on their published orbits', () => {
-  for (const [k, P, a, e, i] of [['alpha-centauri', 79.91, 23.4, 0.5179, 79.205], ['sirius', 50.13, 19.8, 0.5923, 136.52]]) {
+  for (const [k, P, a, e, i] of [['alpha-centauri', 79.91, 23.4, 0.5179, 79.205], ['sirius', 50.1284, 19.8, 0.59142, 136.336]]) { // verified: Bond et al. 2017 P, e, i for Sirius (was 50.13, 0.5923, 136.52)
     const s = sys(k), C = s.star.companion, o = C.orbit, D = R[k].companion.orbit;
     assert.equal(D.aAU, a); assert.equal(D.e, e);
     // Kepler's third law with the two stars' masses gives the period (within 2%)
@@ -114,7 +114,7 @@ test('the binaries go round each other on their published orbits', () => {
 });
 
 test('the system map pairs the binary stars at their shared center, as the masses give it', () => {
-  for (const [k, ratio] of [['alpha-centauri', 0.907 / 2.007], ['sirius', 1.018 / 3.081]]) {
+  for (const [k, ratio] of [['alpha-centauri', 0.9373 / 2.0428], ['sirius', 1.018 / 3.081]]) {
     const scene = systemScene(MW1_SEED, `real:${k}`, sp, 0), pairs = binaryPairs(scene).filter((p) => p.kind === 'star');
     assert.equal(pairs.length, 1, k);
     assert.equal(pairs[0].a, 'star', 'the primary is the heavier');
@@ -124,7 +124,7 @@ test('the system map pairs the binary stars at their shared center, as the masse
 });
 
 test('the worlds: periods and masses as published, on Kepler orbits, the made-up fields named', () => {
-  const want = { 'proxima-b': [11.18465, 1.07, 'confirmed'], 'proxima-d': [5.12, 0.26, 'confirmed'], 'proxima-c': [1928, 7, 'candidate'], 'barnard-b': [3.1533, 0.298, 'confirmed'], 'barnard-d': [2.34, 0.263, 'confirmed'], 'wolf-359-c': [2938, 3.8, 'candidate'], 'alpha-centauri-ab': [null, 95, 'candidate'] };
+  const want = { 'proxima-b': [11.18465, 1.07, 'confirmed'], 'proxima-d': [5.12, 0.26, 'confirmed'], 'proxima-c': [1928, 7, 'disputed'], 'barnard-b': [3.1533, 0.298, 'confirmed'], 'barnard-d': [2.34, 0.263, 'confirmed'], 'wolf-359-b': [2938, 43.9, 'candidate'], 'wolf-359-c': [2.6869, 3.8, 'refuted'], 'alpha-centauri-ab': [null, 120, 'candidate'] }; // verified (docs/real-systems/VERIFICATION.md): Tuomi 2019's b is the 2938 d one, c the 2.69 d one Lafarga 2021 refuted; Ab is 90-150 Earth masses (Beichman 2025) // proxima-c is now 'disputed' (Artigau 2022; NIRPS 2025 do not recover it)
   let n = 0;
   for (const k of KEYS) {
     const s = sys(k), D = R[k];
@@ -144,7 +144,7 @@ test('the worlds: periods and masses as published, on Kepler orbits, the made-up
       assert.ok(Array.isArray(d.generated) && d.generated.every((f) => f in d), `${b.id}: generated fields exist`);
       for (const f of ['iDeg', 'nodeDeg', 'periDeg', 'MDeg']) if (d.generated.includes(f)) assert.ok(typeof d[f] === 'number', `${b.id}.${f}`);
       assert.deepEqual(b.real.generated, d.generated);
-      assert.ok(d.source && d.massIsMinimum, `${b.id}: its source, and that its mass is a minimum`);
+      assert.ok(d.source && (d.massIsMinimum || d.id === 'alpha-centauri-ab'), `${b.id}: its source, and that its mass is a minimum`); // Ab's 90-150 Earth masses is from its infrared brightness, not a minimum (Beichman 2025)
     }
   }
   assert.equal(n, 10);
