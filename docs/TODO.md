@@ -790,13 +790,12 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       in the game's own renderer, objectives that use the game's systems (flying, on foot, infiltration, racing),
       choices and their consequences, journal entries, and stories that start from a place, a person or a
       signal; several stories side by side, each its own thread, added over time.
-- [ ] **Echoes**, the user's own story (lore: the Echoes-Lore repo; the board game and Terminal 426 app: the
-      echoes-boardgame repo), merged into the game as the first story on the framework, written with the user:
-      the derelict colony ship found dark, boarding it on foot, its terminals and archive codes, the systems entity
-      hunting by noise, scavenging power to leave. Decided: the Charon is a relic in Sol's Kuiper belt, at rest
-      at 40.96 AU from the Sun (1.46 AU past its planned stop, near Pluto's distance), as the lore has it, the creature's form (still unwritten in the lore), and what the game
-      adapts versus leaves to the novel are the user's to decide first. Its creature modeled by the user in
-      Blender. More of the user's stories after it.
+- [ ] **The Charon, a story of its own** (from the user's Echoes setting; the novel and board game live in their
+      own repos): the game tells a new story about the derelict colony ship DSCF Charon, separate from the novel,
+      so the game gives nothing of the novel away. In the game the Charon is a relic in Sol's Kuiper belt, dark,
+      at rest at 40.96 AU from the Sun, with a faint beacon. The story, its people and whatever waits aboard are
+      written with the user; no plot of the novel goes into the game, its text or its comments. Models by the
+      user in Blender when ready. More of the user's stories after it.
 
 ## Waiting on a decision
 
