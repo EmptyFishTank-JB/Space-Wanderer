@@ -138,6 +138,7 @@ export class GpuHole {
 }
 
 let current = null, stand = undefined, brokeGen = -1;
+let softwareOk = false; // (the parity tool's: its card is SwiftShader, and it's the holes' drawer that's being compared)
 /**
  * The holes' drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card made
  * (RENDERER on SOFTWARE), it's lost, or its shader would not build or the card is too small (the processor draws the holes).
@@ -149,7 +150,7 @@ export function gpuHole() {
   const dev = gpuDevice();
   if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
   // (a software card, the processor standing in for one, traces the holes slower than the processor's own grid does: left to it)
-  if (SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '')) return null;
+  if (!softwareOk && SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '')) return null;
   if (!current || current.gen !== dev.generation) {
     try { current = new GpuHole(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The black hole shader would not build here: the processor draws the holes.', e); return null; }
   }
@@ -157,6 +158,8 @@ export function gpuHole() {
 }
 /** For the tests: a stand-in for the drawer (its drawHole(R, plan)), null for none, undefined for the real one again. */
 export function setGpuHoleForTest(s) { stand = s; }
+/** For the parity tool (dev/gpu-parity.html), whose card is a software one: the real drawer on it, not the processor's grid the game keeps there. */
+export function allowSoftwareHoleForTest(on = true) { softwareOk = !!on; }
 
 // built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the worlds': one that won't build
 // here is only the holes lost (the processor draws them), never the GPU
