@@ -87,7 +87,7 @@ export function solEpochMt(sol) {
  * the ecliptic's by default), M (degrees at J2000) and its period (s). The mean anomaly is kept as M0, its value at
  * mission second 0, so where it is needs no epoch: M = M0 + n mt.
  */
-function orbitOf({ a, e, i, node, peri, M, period, frame = 'ecliptic', ref = null }, epochMt) {
+export function orbitOf({ a, e, i, node, peri, M, period, frame = 'ecliptic', ref = null }, epochMt) {
   if (i < 0) { i = -i; node += 180; peri += 180; } // (the same orbit, its inclination positive: Earth's J2000 is a hair below 0)
   const I = i * D2R, O = node * D2R, w = peri * D2R;
   const cO = Math.cos(O), sO = Math.sin(O), cw = Math.cos(w), sw = Math.sin(w), cI = Math.cos(I), sI = Math.sin(I);
@@ -116,7 +116,7 @@ const DENSITY = { icy: 1500, rocky: 2600, high_metal: 3500, metal_rich: 4500 };
 const M_EARTH = 5.972e24, GIANT = ['gas_giant', 'ice_giant'];
 
 /** The record every body gets, generated or not: the generated systems' fields (system.js bodyRecord) and Sol's own. */
-function bodyFrom(src, { kind, parent, cls, orbit, aLs, sunA = aLs, period, parentName, groupName }) {
+export function bodyFrom(src, { kind, parent, cls, orbit, aLs, sunA = aLs, period, parentName, groupName }) {
   const type = src.type, giant = GIANT.includes(type), R = src.radiusKm;
   const mass = src.massEarth ?? ((4 / 3) * Math.PI * (R * 1000) ** 3 * (DENSITY[type] || 2000)) / M_EARTH;
   const gravity = mass / (R / 6371) ** 2, atmosphere = src.atmosphere || 'none';
@@ -149,7 +149,7 @@ function bodyFrom(src, { kind, parent, cls, orbit, aLs, sunA = aLs, period, pare
  * How a body turns: about its IAU pole with its prime meridian (W0) where the data has them; else tilted from its orbit's
  * axis by its obliquity, toward a side of its own; its rotation signed, nominal (10 to 50 hours) where unknown.
  */
-function spinOf(b, src, orbit, epochMt) {
+export function spinOf(b, src, orbit, epochMt) {
   const rotS = src.rotH ? src.rotH * 3600 : (10 + u01(src.id, 'rot') * 40) * 3600;
   let pole;
   if (src.poleRA != null) pole = raDecToEcl(src.poleRA, src.poleDec);

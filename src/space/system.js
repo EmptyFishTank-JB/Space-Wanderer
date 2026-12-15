@@ -7,6 +7,7 @@ import { rand, range, int, chance } from '../sim/rng.js';
 import { hrng, starById, systemName, starVariant } from './galaxy.js';
 import { applyAuthored } from './authored.js';
 import { solSystem } from './sol.js';
+import { realSystem, realData } from './realsys.js';
 
 export const LS_PER_AU = 499;
 export const LS_PER_RSUN = 2.32;
@@ -27,16 +28,17 @@ export function exemptFromVariants(seed, id) {
 
 /**
  * Whether a star's system is made by hand whole rather than generated: Sol, when the Solar System's
- * data is loaded (space.sol, data/sol.json); without it, Sol is generated as any star is.
+ * data is loaded (space.sol, data/sol.json), and the real systems the space data has (space.real, data/realsystems.json:
+ * Alpha Centauri, Proxima Centauri, Sirius, Barnard's Star, Wolf 359); without the data they're generated as any star is.
  */
-export const authoredSystemAt = (seed, id, space) => id === 'real:sol' && !!(space && space.sol);
+export const authoredSystemAt = (seed, id, space) => (id === 'real:sol' && !!(space && space.sol)) || !!realData(id, space);
 
 export function getSystem(seed, id, space) {
   const key = `${seed}|${id}`;
   let sys = cache.get(key);
   if (!sys) {
     // a system made by hand whole (Sol: sol.js), or generated, with what's made by hand put in (authored.js)
-    sys = authoredSystemAt(seed, id, space) ? solSystem(starById(seed, id, space), space) : applyAuthored(seed, generateSystem(seed, id, space), space);
+    sys = id === 'real:sol' && authoredSystemAt(seed, id, space) ? solSystem(starById(seed, id, space), space) : realData(id, space) ? realSystem(starById(seed, id, space), space) : applyAuthored(seed, generateSystem(seed, id, space), space);
     if (cache.size > 64) cache.delete(cache.keys().next().value);
     cache.set(key, sys);
   }
@@ -215,6 +217,19 @@ function addCompanion(star, cls, b, st, classes = null) {
   star.companion = { cls: ccls, sepAU, angle: rand(st) * Math.PI * 2 };
   const def = classes && classes[ccls];
   if (def) { star.companion.mass = Math.sqrt(def.mass[0] * def.mass[1]); star.companion.radiusSun = Math.sqrt(def.radius[0] * def.radius[1]); }
+}
+
+/**
+ * A system's companion star's place (Ls, the system's frame, the primary at the origin) at mission time `mt`: [x, y, z],
+ * on the published Kepler orbit of a real binary (star.companion.orbit), else fixed at its angle in the system's plane
+ * (a generated companion is drawn, not moved). Null for a star alone.
+ */
+export function companionPos(sys, mt) {
+  const C = sys && sys.star && sys.star.companion;
+  if (!C) return null;
+  if (C.orbit) return keplerXYZ(C.orbit, mt);
+  const D = C.sepAU * LS_PER_AU;
+  return [Math.cos(C.angle) * D, Math.sin(C.angle) * D, 0];
 }
 
 /**

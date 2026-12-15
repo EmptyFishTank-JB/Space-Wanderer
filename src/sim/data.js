@@ -3,9 +3,9 @@
 // browser, fs in Node) and pass the raw objects here.
 import { buildNav } from './traveler/nav.js';
 
-export const DATA_FILES = ['config', 'ship', 'components', 'crops', 'routines', 'traveler', 'space', 'sol'];
+export const DATA_FILES = ['config', 'ship', 'components', 'crops', 'routines', 'traveler', 'space', 'sol', 'realsystems'];
 /** Data the game does without: sol.json (the Solar System made by hand; without it Sol is generated as any star is). */
-export const OPTIONAL_FILES = ['sol'];
+export const OPTIONAL_FILES = ['sol', 'realsystems']; // (realsystems.json: Alpha Centauri, Sirius and the rest made by hand; without it they're generated as any star is)
 
 export function prepareData(raw) {
   for (const k of DATA_FILES) {
@@ -44,6 +44,6 @@ export function prepareData(raw) {
     traveler: raw.traveler,
     // (the Solar System's data with the space data, and the mission second a career begins at, which its calendar
     // date is: src/space/sol.js)
-    space: raw.sol ? { ...raw.space, sol: { ...raw.sol, missionStart: raw.config.missionStart } } : raw.space,
+    space: { ...raw.space, ...(raw.sol ? { sol: { ...raw.sol, missionStart: raw.config.missionStart } } : {}), ...(raw.realsystems ? { real: raw.realsystems } : {}) },
   };
 }
