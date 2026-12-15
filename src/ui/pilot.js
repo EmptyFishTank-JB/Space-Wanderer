@@ -74,6 +74,7 @@ import { SPEED_NAMES } from '../flight/speedfx.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
 import { moonpoolLayout, moonpoolSpot, moonpoolArrival } from '../walk/moonpool.js';
+import { seaSample } from '../flight/sea.js';
 import { CARRIER } from '../flight/carrier.js';
 import { interiorLayout } from '../walk/shipint.js';
 import { siteLayout, OPS } from '../walk/site.js';
@@ -518,7 +519,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const w = o.walk || {}, st = s.scene.station;
     if (w.place && w.place.startsWith('concourse') && st && s.ship.mode === 'docked') walk.setPlace(`concourse:${st.id}`, concourseLayout(st, s.seed));
     else if (w.place && w.place.startsWith('promenade') && spireDocked()) { const sp = spireOf(s.scene); walk.setPlace(`promenade:${sp.id}`, promenadeLayout(sp, s.seed)); }
-    else if (w.place && w.place.startsWith('moonpool') && oceanHere()) walk.setPlace(`moonpool:${oceanHere().id}`, moonpoolLayout(oceanHere(), s.seed));
+    else if (w.place && w.place.startsWith('moonpool') && oceanHere()) walk.setPlace(`moonpool:${oceanHere().id}`, moonpoolLayout(oceanHere(), s.seed, moonpoolSea(oceanHere())));
     else if (w.place && w.place.startsWith('keel') && spireDocked()) { const sp = aerostatById(s.scene, s.ship.spireId); if (sp) walk.setPlace(`keel:${sp.id}`, keelLayout(sp, s.seed)); }
     else if (!survey()) enterInterior('seat'); // a shipyard ship: its own rooms (where you stood is put back below)
     else walk.setPlace('ship');
@@ -1443,10 +1444,15 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     sound.play('clamp');
     walk.say(`Down the gangway from pad ${session.ship.dock || ''} onto the concourse of ${st.name}`, 4);
   }
+  /** The moon pool's water follows the station's sea: its swell there (the sea the picture draws) at the mission clock. */
+  function moonpoolSea(ob) {
+    const body = session.scene.byId[ob.bodyId];
+    return { sea: (mt) => seaSample(body, ob.nb, mt).h, clock: () => session.mt0 + session.t };
+  }
   /** Through the blast door from pad n and in to the ocean station's moon pool concourse, its pad lobby. */
   function goMoonpool() {
     const ob = oceanHere(), pad = (session.ship.dockBase && session.ship.dockBase.pad) || 1;
-    walk.setPlace(`moonpool:${ob.id}`, moonpoolLayout(ob, session.seed));
+    walk.setPlace(`moonpool:${ob.id}`, moonpoolLayout(ob, session.seed, moonpoolSea(ob)));
     placeCrew();
     const a = moonpoolArrival(pad), w = walk.here.walker;
     w.place('mp_gate', a.x, a.y); w.yaw = a.yaw; w.pitch = 0;

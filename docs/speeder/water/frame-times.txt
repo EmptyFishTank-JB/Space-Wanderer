@@ -1,2 +1,2 @@
-water regatta, player close + 5 rivals, 76 models, 260 spray particles (software; headless Chromium, no graphics card): world draw 102.2 ms average, 133.6 at the 95th, 164.1 worst, over 141 frames
-the race's own share of that frame (its view and models, its step with six craft riding the swell, spray and wakes): 3.09 ms and 1.66 ms
+water regatta, player close + 5 rivals, 146 models, 268 spray particles (software; headless Chromium, no graphics card): world draw 78.0 ms average, 97.1 at the 95th, 147.3 worst, over 184 frames
+the race's own share of that frame (its view and models, its step with six craft riding the swell, spray and wakes): 2.52 ms and 1.17 ms

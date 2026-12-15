@@ -26,7 +26,7 @@ export const SITE_RANGE_KM = 2500;
 export const siteGlideSpeed = (d) => 0.1 + Math.max(0, d - SITE_END_KM) / 20;
 import { airAt, airDrag, overPressure, PA_PER_BAR, DEEP_KM } from './atmosphere.js';
 import { aerostatsOf, aerostatNear, kindOf } from './aerostat.js';
-import { deckAt } from './oceanstation.js';
+import { deckAt, padRoom, oceanSolidAt, localOf, SOLID_REACH } from './oceanstation.js';
 import { surfaceAt } from './sea.js';
 import { frontAngleFor } from './beetle-suspension.js';
 import { padState, stationPad, DOCK_TOL, deg } from './padview.js';
@@ -425,7 +425,7 @@ export function flyStep(scene, c, input, dt) {
   const prev = c.p;
   c.p = v3.add(c.p, v3.mul(c.v, dt));
   if (scene.station) stationContact(scene, c, prev);
-  if (c.fr.kind === 'spin') groundContact(scene, c, input, dt);
+  if (c.fr.kind === 'spin') { groundContact(scene, c, input, dt); oceanContact(scene, c, prev); }
   // the star: its heat pushes you back
   W = toWorld(scene, c.fr, c.p);
   if (v3.len(W) < scene.star.R * 1.15) { c.p = prev; c.v = v3.mul(c.v, -0.2); say(c, 'Heat critical: pull away from the star', 2); }
@@ -850,6 +850,24 @@ function slideInside(scene, c, prev) {
   if (vin > 2) { c.shake = 0.5; say(c, 'Collision: the station', 1.5); }
 }
 
+/**
+ * An ocean station's hull, pads, tower and rig are solid (oceanstation.js oceanSolidAt), as a station's hull is: a craft flying into them is thrown back, a jolt, and told what it hit.
+ * Only a craft in flight within a kilometer of one (landed, docked or far away: nothing to do).
+ */
+function oceanContact(scene, c, prev) {
+  if (c.mode !== 'normal' || !scene.bases) return;
+  for (const b of scene.bases) {
+    if (!b.ocean || b.bodyId !== c.fr.id) continue;
+    const body = scene.byId[b.bodyId], P = v3.sub(c.p, v3.mul(b.nb, body.R + b.h));
+    if (v3.len(P) * 1000 > SOLID_REACH + 150) continue;
+    const L = localOf(b, body, v3.norm(c.p), v3), z = (v3.len(c.p) - body.R - b.h) * 1000, m = Math.min(14, Math.max(c.spec.box[0], c.spec.box[1]) * 0.5);
+    const hit = oceanSolidAt(L.x, L.y, z, m);
+    if (!hit) return;
+    c.impact = Math.max(c.impact || 0, v3.len(c.v) * 1000);
+    c.p = prev; c.v = v3.mul(c.v, -0.25); c.shake = 0.5; say(c, `Collision: ${hit}`, 1.5);
+    return;
+  }
+}
 /** The station: its hull is solid; its slot leads in; inside, the craft turns with it; the pads take a docked craft. */
 function stationContact(scene, c, prev) {
   const st = scene.station;
@@ -1002,7 +1020,9 @@ function groundContact(scene, c, input, dt) {
     // on the pad a settlement gave you?
     const base = c.dockBase && scene.bases.find((x) => x.id === c.dockBase.base);
     const pad = base && base.pads.find((p) => p.n === c.dockBase.pad);
-    if (pad && Math.acos(Math.min(1, v3.dot(n, pad.nb))) * body.R < pad.r) { c.atBase = base.id; say(c, `Landed at ${base.name}, pad ${pad.n}`, 5); }
+    const padD = pad ? Math.acos(Math.min(1, v3.dot(n, pad.nb))) * body.R : 0; // (km)
+    if (pad && padD < pad.r && base.ocean && padD * 1000 > padRoom(Math.max(c.spec.box[0], c.spec.box[1]))) say(c, `Hanging over the edge of pad ${pad.n}: lift and set down nearer its middle`, 5);
+    else if (pad && padD < pad.r) { c.atBase = base.id; say(c, `Landed at ${base.name}, pad ${pad.n}`, 5); }
     else say(c, `Touchdown on ${body.name}`, 3);
   } else {
     c.impact = Math.max(c.impact || 0, -vr * 1000 * (c.gear ? 0.5 : 1));

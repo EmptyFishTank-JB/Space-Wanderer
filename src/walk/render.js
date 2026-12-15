@@ -496,6 +496,8 @@ export class WalkView {
       driveS: M.groupPose ? M.groupPose('driveS', { vector, roll: pose.roll || 0, gear: A.gear > 0.5 }) : null,
       // (the seals stand behind the leaves only while the door's latched; the shutters' slats rise out of the sill)
       seals: hk < 0.012 && st.inner !== 'OPEN' ? { off: [0, 0, 0] } : false,
+      // (a pool's water, and what floats on it, ride the swell: the layout's own tide(), m)
+      tide: M.tide ? { off: [0, 0, M.tide()] } : null,
     };
     const move = (p, g) => {
       if (!g) return p;

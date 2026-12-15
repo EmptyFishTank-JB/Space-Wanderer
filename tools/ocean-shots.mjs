@@ -11,7 +11,7 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const args = process.argv.slice(2), opt = (n, d) => { const i = args.indexOf(n); return i >= 0 ? args[i + 1] : d; };
-const PAD2 = [-144.2, 144.2];
+const PAD2 = [-161.2, 161.2]; // (pad 2: 228 m out at 135 degrees)
 const OUT = path.resolve(opt('--out', path.join(ROOT, 'docs', 'ocean-station'))), only = opt('--only', null), SYSTEM = opt('--system', 'mw1:-1.-1.-1.0');
 const want = (n) => !only || only.split(',').includes(n);
 const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/javascript', '.json': 'application/json', '.css': 'text/css', '.png': 'image/png', '.webmanifest': 'application/json' };
@@ -50,10 +50,10 @@ const cam = (p, at, to) => p.evaluate(async ([at, to]) => {
   return { dist: W.v3.len(W.v3.sub(T, P)) * 1000 };
 }, [at, to]);
 const settle = (p, ms = 900) => p.waitForTimeout(ms);
-/** Down the docked menu's DISEMBARK onto the concourse, then the walker put at (x, y) in a room, facing yaw (rad, from +x toward +y), pitch (rad up). */
+/** Down the docked menu's gangway down onto the concourse, then the walker put at (x, y) in a room, facing yaw (rad, from +x toward +y), pitch (rad up). */
 const inside = async (p, room, x, y, yaw, pitch = -0.08) => {
   if (!(await p.evaluate(() => (window.__pilot.walkUI.place || '').startsWith('moonpool')))) {
-    await p.evaluate(() => { const k = window.__pilot; k.dockKey('down'); k.dockKey('down'); k.dockKey('choose'); });
+    await p.evaluate(() => { const k = window.__pilot; for (let i = 0; i < 3; i++) k.dockKey('down'); k.dockKey('choose'); }); // (PORT SERVICES, RACING, LAUNCH, then DISEMBARK)
     await p.waitForFunction(() => (window.__pilot.walkUI.place || '').startsWith('moonpool'), null, { timeout: 15000 });
     await p.waitForTimeout(1200);
   }
@@ -84,6 +84,7 @@ try {
     await inside(p, 'mp_gate', 0, -22, Math.PI / 2, 0.0); await shot(p, 'interior-pad-lobby');
     await inside(p, 'mp_quay_s', -12, 0, 0, -0.42); await shot(p, 'interior-moon-pool');
     await inside(p, 'mp_quay_s', -12.2, -9, 0.55, -0.3); await shot(p, 'interior-moon-pool-quay');
+    await inside(p, 'mp_quay_e', 8.4, -10.2, Math.PI / 2 + 0.43, 0.04); await shot(p, 'interior-moon-pool-launch'); // (across the pool to its launch edge: the davit, the open water)
     await inside(p, 'mp_bar', 15.4, 5.5, 0.1, -0.06); await shot(p, 'interior-bar');
     await inside(p, 'mp_market', 15.4, -5.5, 0.35, -0.06); await shot(p, 'interior-market');
     await inside(p, 'mp_work', -15.2, -5.5, 3.3, -0.1); await shot(p, 'interior-workshop');

@@ -107,7 +107,8 @@ test('the course: seeded (the same every time, another seed another course), the
     assert.ok(tr.gates.some((g) => g.style === 'ring') && tr.gates.some((g) => g.style === 'arch'));
     assert.equal(tr.slots.length, 8); assert.equal(tr.grid.len, 86);
     assert.ok(tr.buoys.length > 40 && tr.posts.length > 15);
-    for (const b of tr.buoys) { const p = tr.pts[b.i], nx = -Math.sin(p.hd), ny = Math.cos(p.hd), side = ((b.x - p.x) * nx + (b.y - p.y) * ny); if (b.style === 'can') assert.ok(side > 20, 'a can to port'); else if (b.style === 'cone') assert.ok(side < -20, 'a cone to starboard'); else assert.ok(Math.abs(side) > 30, 'a spar outside'); }
+    // (the kit's other marks, the lane buoys, towers and checkpoint and finish markers, are checked in tests/water-kit.test.mjs; only the bends' marks are outside here)
+    for (const b of tr.buoys) { const p = tr.pts[b.i], nx = -Math.sin(p.hd), ny = Math.cos(p.hd), side = ((b.x - p.x) * nx + (b.y - p.y) * ny); if (b.style === 'can') assert.ok(side > 20, 'a can to port'); else if (b.style === 'cone') assert.ok(side < -20, 'a cone to starboard'); else if (b.style === 'spar' || b.style === 'turn') assert.ok(Math.abs(side) > 30, 'a spar outside'); }
     // nothing on the line: no buoy, post or rock in a gate's mouth or the station
     for (const o of [...tr.buoys, ...tr.posts, ...tr.rocks]) assert.ok(Math.hypot(o.x, o.y) > 250, 'clear of the station');
     // the line keeps off the station and the columns

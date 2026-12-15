@@ -48,6 +48,24 @@ const place = (p, a) => p.evaluate((q) => {
   R.player.hold = 0; R.player.graceT = 3; rs.lag.q = null; if (q.view) rs.viewName = q.view;
   return { x: s.x, y: s.y };
 }, a);
+/**
+ * A row of the kit's marks laid on the water ahead of the speeder, for the pictures (not part of any course): `styles` ([style, side] pairs) in a line across the way, `rows` of them
+ * 30 m apart, lit or dim; drawn by the session's own water models (its buoys' meshes, at the sea's height under each).
+ */
+const lineup = (p, a) => p.evaluate(async (q) => {
+  const rs = window.__pilot.race.race, WM = await import('/src/flight/watermesh.js'), s = rs.speeder;
+  if (!rs.__orig) rs.__orig = rs.waterModels.bind(rs);
+  const X = s.x, Y = s.y, PSI = s.psi; // (laid where the speeder is now, and left there)
+  rs.waterModels = (out) => {
+    rs.__orig(out);
+    const cx = Math.cos(PSI), cy = Math.sin(PSI), nx = -cy, ny = cx;
+    q.rows.forEach((row, r) => row.forEach(([style, side], k) => {
+      const along = q.d0 + r * q.dr, lat = (k - (row.length - 1) / 2) * q.dl, x = X + cx * along + nx * lat, y = Y + cy * along + ny * lat;
+      out.push({ id: `show:${r}:${k}`, mesh: 'built', poly: style === 'post' ? WM.postMesh(0) : WM.buoyMesh(style, 0, q.lit, side), ...rs.world({ ...rs.attAt(x, y, PSI), p: rs.frame.point(x, y, rs.sea.h(x, y, rs.sea.now)) }), fr: rs.fr, burn: false, noShadow: true, sun: 1 });
+    }));
+  };
+  return true;
+}, a);
 const until = (p, fn, arg, ms = 30000) => p.waitForFunction(fn, arg, { timeout: ms, polling: 30 });
 
 try {
@@ -98,6 +116,33 @@ try {
     await p.evaluate(() => { window.__pilot.race.race.race.player.hold = 1e9; });
     await place(p, { i: 0, speed: 0 }); await p.evaluate(() => { const rs = window.__pilot.race.race, g = rs.track.gates[1], c = rs.race.player.c; c.x = g.x - Math.cos(g.hd) * 150; c.y = g.y - Math.sin(g.hd) * 150; c.psi = g.hd; c.vx = c.vy = 0; rs.race.player.hold = 1e9; rs.lag.q = null; });
     await p.waitForTimeout(1300); await shot(p, 'night-buoys');
+    await ctx.close();
+  }
+  if (want('buoys')) {
+    // the buoy styles in a row, by day and (lit) at night: cans and cones, lane, tower, turn, spar, check, finish, the light post
+    const rows = [[['can', -1], ['cone', 1], ['lane', 0], ['tower', -1], ['tower', 1]], [['turn', -1], ['turn', 1], ['spar', 0], ['check', 0], ['finish', 0], ['post', 0]]];
+    for (const [name, night] of [['buoy-styles', false], ['buoy-styles-night', true]]) {
+      const { p, ctx } = await open(night ? `${base}&night=1` : base);
+      if (night) await p.evaluate(async () => { const W = await import('/src/flight/world3d.js'), pl = window.__pilot, S = pl.session, sc = S.scene, b = sc.bases.find((x) => x.ocean), body = sc.byId[b.bodyId]; for (let k = 0; k < 120; k++) { W.advance(sc, S.mt0 + S.t + k * 900); if (W.v3.dot(W.fromBody(body, b.nb), W.v3.norm(W.v3.mul(body.c, -1))) < -0.35) { S.mt0 += k * 900; break; } } pl.race.race.forceNight = true; });
+      await place(p, { i: 30, speed: 0, view: 'chase' });
+      await p.evaluate(() => { const rs = window.__pilot.race.race, c = rs.race.player.c; rs.race.player.hold = 1e9; c.vx = c.vy = 0; rs.lag.q = null; rs.fovRad = 1.75; });
+      await lineup(p, { rows, d0: 46, dr: 30, dl: 13, lit: night });
+      await p.waitForTimeout(1500); await shot(p, name); await ctx.close();
+    }
+  }
+  if (want('startgrid') || want('checkpoint')) {
+    // the start grid from the front slot with the lights counting (the arch's banner and the raft's pylons), and a checkpoint tower pair lit ahead of the next gate
+    const { p, ctx } = await open(base, 'grid');
+    if (want('startgrid')) {
+      await p.evaluate(() => { const rs = window.__pilot.race.race, sl = rs.track.slots[0], c = rs.race.player.c; rs.race.t = -1.9; c.x = sl.x; c.y = sl.y; c.psi = sl.psi; rs.viewName = 'chase'; });
+      await p.waitForTimeout(700); await shot(p, 'start-grid');
+    }
+    if (want('checkpoint')) {
+      await p.evaluate(() => { const rs = window.__pilot.race.race; rs.race.t = 1; });
+      await p.waitForFunction(() => window.__pilot.race.race.race.phase === 'run', null, { timeout: 30000 });
+      await p.evaluate(() => { const rs = window.__pilot.race.race; rs.race.player.hold = 1e9; const g = rs.track.gates[1], c = rs.race.player.c; c.x = g.x - Math.cos(g.hd) * 125; c.y = g.y - Math.sin(g.hd) * 125; c.psi = g.hd; c.vx = c.vy = 0; rs.viewName = 'chase'; rs.lag.q = null; });
+      await p.waitForTimeout(1600); await shot(p, 'checkpoint');
+    }
     await ctx.close();
   }
   if (want('hub')) {
