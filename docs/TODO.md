@@ -762,6 +762,37 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       Start with the Pleiades (the user's pick): the young blue cluster about 440 ly out, not in the game's data
       yet, placed by hand with its bright stars and the faint blue reflection dust round them (the glow by Merope).
 
+## Side activities (a change of pace, never the game's focus)
+
+- [ ] **A zero-g sport of the user's own invention** (the user's favorite of these): an entirely new sport played
+      on foot in a station's spinning hub or a zero-g arena, magboots, jetpacks and pushing off the walls; the
+      rules, the ball (or whatever is played with), the arena and the teams designed with the user, not borrowed
+      from an existing sport; leagues at stations, crowds in the stands, a season, rival teams of the peoples.
+- [ ] **A vehicle ball sport** (in the spirit of car-football games, our own design): hover craft or rovers in an
+      enclosed arena pushing an oversized ball into goals, boost, jumps off the walls, the arena low gravity; the
+      speeders' physics and the rumble reused; matches against NPC teams, a league at some settlements.
+- [ ] **Concourse tabletop games:** original two-player games (cards, dice, tiles) played against NPCs at bars and
+      lounges, with wagers and collectible pieces from the different peoples, each people with its own game
+      in time; a framework so more games drop in easily.
+- [ ] **Arcade cabinets** in concourses: small playable retro games (an asteroid-belt shooter, a lander), high
+      scores against named NPCs.
+- [ ] **Photography contracts:** a photo mode and bounties for shots of rare fauna, phenomena (a pulsar's beam, a
+      ring's shadow, a storm cell) and landmarks, judged by what's in frame.
+- [ ] **Drone piloting:** a small camera or salvage drone flown through wreck interiors, station ducts and caves
+      against the clock; ties in with salvage and infiltration.
+- [ ] **Wildlife sampling:** catching samples of Mavis's aerial fauna at the cloud tops, tagging sea life on water
+      worlds; calm, and part of exploration and science.
+
+## Stories
+
+- [ ] **A story framework** for stories told inside the game: chapters and beats, characters, dialogue, cutscenes
+      in the game's own renderer, objectives that use the game's systems (flying, on foot, infiltration, racing),
+      choices and their consequences, journal entries, and stories that start from a place, a person or a
+      signal; several stories side by side, each its own thread, added over time.
+- [ ] **Echoes**, the user's own story, told within the game: its creature modeled by the user in Blender (the
+      character sprite pipeline or a 3D model, as fits), the whole story written together with the user. The first
+      story on the framework; more of the user's stories after it.
+
 ## Waiting on a decision
 
 - [ ] **The Latchwing's role:** stay a salvage tender (as built: the recovery jaw, the bay's gantry and clamps, the
