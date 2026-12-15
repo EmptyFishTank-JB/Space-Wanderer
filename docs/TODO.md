@@ -627,7 +627,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       remembers, our own design): tracks that close into tubes and half-pipes, the craft riding the walls and the
       ceiling as the floor wherever its hover finds a surface (gravity toward the tube's wall, not the world's),
       corkscrews and loops, tubes that open into banked troughs and back, transparent tube sections over the
-      world's view; the camera rolling with the craft's surface. Not a copy of any game's tracks or look.
+      world's view. The camera stays locked to the racer, not the world: it rolls and turns with the craft's own
+      up (the surface it rides), so the wall or ceiling under the craft always reads as the floor and the world
+      spins around it. Not a copy of any game's tracks or look.
 - [ ] **Race circuits with more variety:** today's seeded circuits are loose loops; give them real shapes: hairpins,
       chicanes, sweepers and S-bends, long straights into braking zones, elevation (crests, dips, jumps where the
       ground allows), banked turns (graded or built-up berms the hover rides up), crossovers or figure-eights, and
