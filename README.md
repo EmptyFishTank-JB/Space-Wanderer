@@ -3356,7 +3356,7 @@ colors: the objects and the prefab library on the left, the views in the middle,
 A hired surface speeder and the races it runs in, a first stage built for **feel**: it should feel fast. Code:
 `src/flight/speeder.js` (handling), `racetrack.js` (tracks), `race.js` and `racemission.js` (the race, the purse),
 `speedfx.js`, `speedcues.js` and `src/render/speedpost.js` (the sense of speed), `speederhud.js`, `speedermesh.js`,
-`racesession.js` (what the flight is handed each frame), `src/ui/pilot-race.js` (the pilot's side).
+`racesession.js` (what the flight is handed each frame), `src/ui/pilot-race.js` (the pilot's side), `src/vehicles/` (the Blender-made craft, below).
 
 **Finding a race.** At a settlement on solid ground (Tranquility Base, Jezero, any with relief) land on its pad, open
 PORT SERVICES, MISSIONS: the board has a **circuit** round the settlement (4 to 10 km, 2 or 3 laps), a **run** to the nearest
@@ -3403,11 +3403,39 @@ the ground, dust behind (`speedcues.js`, drawn into the frame, on the card's fra
 rocks beside it; engine pitch rising, wind rush, a Doppler-style whoosh past each pylon, a gate chime and a boost kick. The
 HUD: a big speed readout, the boost, lap, gate, clock, the split to your best at each gate, the standings, the arrow to the next gate, the start count.
 
-**Rivals**: 3 to 5, each the same hover craft on the same physics with a skill (0.90 to 1.02) and a lane of its own; the rubber band is mild (at most 5% to 6%, only
+**Craft.** You hire one of three: the **placeholder** slab (`speedermesh.js`), the **racer** (a twin-hull craft, 10.9 m, six swiveling thrusters; the default) or the **saucer** (a saucer-hulled
+speeder, 10.7 m, four thrusters). Two models made in Blender (`assets/models/hover-racer/`, `hover-saucer/`: the handover format, see `assets/models/README.md`), brought in by `node tools/model-import.mjs` as
+`src/vehicles/data/<id>.js` and built into the game's meshes by `src/vehicles/model.js`. **Choosing:** on the board, with a race selected, **Right** (or the pad's D-pad right) goes round CRAFT: PLACEHOLDER / RACER / SAUCER (kept in your
+record for the next entry); on the developer page, the CRAFT list, or `&craft=hover-racer|hover-saucer|placeholder` on `dev/speeder.html` or on the game's address. The rivals drive a mix of racer and saucer, seeded by the
+track (both in any field of two or more; with the placeholder chosen they are all placeholders).
+How they are built and used:
+- **The mesh.** Each polygon of the export is one record if it is flat and convex (the raster fans it) or else triangulated (ear clipping), its normal the outward one by the polygon's winding (the exports are wound outward: a ray from outside
+  meets a face that faces it, tested on every side), its color the material's. Emissive materials are lamps: `thrust_glow` is tagged `thrust` and brightens with the throttle and, a little more, on the boost,
+  `lamp` is steady, `screen` glows, a material with an alpha is glass, drawn as the game draws canopy glass. The orange marking is repainted in each rival's own color. Not mirrored: the model's +Y is drawn along the frame's right (r = f x u),
+  so starboard is on the right seen from behind (tests: `vehicles-mesh`). 14,549 triangles (7,485 polygons) full and 2,418 (1,493) light for the racer; 13,435 (6,722) and 2,611 (1,494) for the saucer.
+- **Burn.** The plumes are drawn from the export's own nozzle list (`p`, `d`, `r`), not guessed from faces; their mouth and their way follow the thruster's pivot.
+- **Swivel.** Each pivot yaws its part and its nozzles about `point` and `axis`: the steer (-1..1) times `steerRight` times 24 degrees, clamped to the pivot's `min`..`max` (15 degrees in both models: the last third of the stick is at the limit),
+  followed at 9 per second. The angle's sign is Blender's (counterclockwise seen from above), so steering right swings the exhaust to port. The craft's pieces turn on the processor (`render.js`) and, on the card, as the dynamic stream
+  (`gpu-models.js` posedParts); a thruster at rest stays in the static mesh.
+- **Level of detail**, by the craft's length on a 320-pixel picture (`LOD` in `vehicles/model.js`): the full model from 120 pixels (a rival within about 20 m; one in the chase view is far less), back to the light one under 100, so a rival is
+  full only when it is close and does not flicker at the edge; the player's own craft stays full down to 36 pixels. The shadow is cast by the collision boxes (60 to 84 triangles), not by all the triangles.
+- **Landmarks.** `seat` is the hood camera's eye; `chase` is a hint to the chase camera: it moves it half way from the slab's anchor (12.5 m back, 3.6 up) toward the landmark (about 13.1 m back, 4.5 up), the speed-feel camera (pull-back,
+  lowering, lag) on top as ever; `hover.clearance` (1.6 m, the same as the slab) is the height the speeder floats at, with the craft's origin (on the ground under its skids) drawn there, and it banks and pitches about its `cog`; the `collision.boxes`
+  give the knock radius (the circle of the footprint's area, times 0.7: 3.6 m for both, against the slab's 1.9) and the shadow.
+- **Handling is shared.** Every craft has the same thrust, drag, grip, turn and boost (`SPEEDER`), so the choice is looks, size and how it knocks, not pace (a test runs the same race in all three and gets the same time). Scaling it by size or
+  mass would be easy now (`newSpeeder` takes a craft's numbers) but the two are about the same size and mass, so no scale was given.
+- **The editor** (`/editor/`, Game assets, Vehicles) opens both craft, full and light, by their parts.
+Frame time (the world's draw at speed with the player's craft close behind and five rivals, 320x180 on the processor, headless Chromium without a graphics card; medians of three rounds, `docs/speeder/frame-times.txt`):
+placeholder 18.5 ms, racer 26.2 ms, saucer 27.6 ms (95th percentile 22, 34, 35 ms). That is about 8 ms for the full model close up and two or three rivals near enough to be full, and about 1 ms for each light rival. The card path with SwiftShader
+standing in for a card (no real card here) gives the same to a few ms, so it says nothing about a card; the light model could still go down a step (a third LOD for the small ones) if the processor path needs it.
+`node tools/speeder-shots.mjs --only crafts,racing,swivel,mixed` makes `model-racer|saucer(-aft)`, `racing-racer|saucer` (at speed, boost held), `swivel-racer|saucer` (a turn from above) and `grid-mixed`;
+`--measure-craft [--gpu]` the times. Tests: `vehicles-import`, `vehicles-mesh`, `vehicles-race`.
+
+**Rivals**: 3 to 5, each a hover craft of the mix above on the same physics with a skill (0.90 to 1.02) and a lane of its own; the rubber band is mild (at most 5% to 6%, only
 from a gap of 250 m); racers bump. **The developer page**: `dev/speeder.html` (not in the menu) drops the real game onto a track: circuit or run, any world
-by body id, rivals 0 to 5 (0 is a time trial), the effects level, the camera, a driver that steers you so a speed can be looked at, with the handling and the effects read live and the frame
-time of the world's draw. The game's own address does it too: `/?skipmenu=1&speeder=circuit&world=luna&rivals=3&effects=1&seed=x&auto=1&view=close`.
-`node tools/speeder-shots.mjs [--measure] [--gpu]` makes the pictures in `docs/speeder/` (`model`, `grid`, `speed-low|medium|high`, `boost`, `turn`, `drift`, `hud`) and
+by body id, the craft, rivals 0 to 5 (0 is a time trial), the effects level, the camera, a driver that steers you so a speed can be looked at, with the handling and the effects read live and the frame
+time of the world's draw. The game's own address does it too: `/?skipmenu=1&speeder=circuit&world=luna&rivals=3&effects=1&seed=x&auto=1&view=close&craft=hover-saucer`.
+`node tools/speeder-shots.mjs [--measure] [--gpu]` makes the pictures in `docs/speeder/` (`model`, `grid`, `speed-low|medium|high`, `boost`, `turn`, `drift`, `hud`: of the placeholder slab) and
 times the draw (`frame-times.txt`). Tests: `speeder-physics`, `race-track`, `race-logic`, `speedfx`, `race-mission`, `speeder-hud`, `race-look`.
 
 **Frame time** (the world's draw at speed with five rivals, 320x180 on the processor, headless Chromium on a software renderer, so a card is quicker): 12.8 ms average at MEDIUM (14.6 LOW, 14.4 HIGH), 14 to 20 ms at the 95th percentile; the physics and AI of a six-racer field cost about 0.15 ms a frame (`docs/speeder/frame-times.txt`).

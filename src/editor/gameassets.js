@@ -28,6 +28,7 @@ import { satelliteMesh } from '../flight/poi.js';
 import { CLASSES } from '../flight/traffic.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { hullOf } from '../ships/index.js';
+import { vehicleMesh } from '../vehicles/model.js';
 import { MATERIALS as LATCHWING_MATERIALS } from '../ships/data/latchwing.js';
 import { vesperMesh } from '../flight/fauna/vesper.js';
 import { keelhookMesh } from '../flight/fauna/keelhook.js';
@@ -384,6 +385,13 @@ const beetleLabel = (p) => {
 const beetleVars = [];
 for (const roof of ['survey', 'worklight']) for (const [kit, kn] of [['empty', 'bare deck'], ['cargo', 'cargo pallet'], ['passenger', 'passenger pod'], ['lab', 'xeno-biology lab']]) {
   beetleVars.push({ id: `${roof}-${kit}`, label: `${roof === 'survey' ? 'Survey mast' : 'Work light'}, ${kn}`, build: () => { Object.keys(WHEELS).forEach((k) => delete WHEELS[k]); return { polys: beetleMesh(roof, kit), labelOf: beetleLabel, maxParts: 8, byColor: true }; } });
+}
+// the Blender-made hover craft (assets/models/, brought in by tools/model-import.mjs): their polygons as the game draws them, by the part the artist named
+const hoverLabel = (p) => { const n = niceName(p.part), m = /^(Thruster|Mount|Skid) (\w+)$/.exec(n); return m ? { group: `${m[1]}s`, name: n } : { group: null, name: n }; };
+for (const [id, nm, text] of [['hover-racer', 'Hover racer', 'The twin-hull racer (10.9 m): two hulls and a fuselage between, a canopy, six swiveling thrusters, four skids.'], ['hover-saucer', 'Hover saucer', 'The saucer-hulled speeder (10.7 m): a disc with a canopy and a hub, two hatches, four swiveling thrusters, four skids.']]) {
+  family('Vehicles', 'Hover craft (from Blender: assets/models)', id, nm, `${text} Drawn in the race; the thrusters swivel with the steering.`, `assets/models/${id}/ (src/vehicles/model.js)`,
+    [{ id: 'full', label: 'Full model', build: () => ({ polys: vehicleMesh(id, 0), labelOf: hoverLabel, maxParts: 4 }) },
+      { id: 'light', label: 'Light model (the rivals\')', build: () => ({ polys: vehicleMesh(id, 1), labelOf: hoverLabel, maxParts: 4 }) }]);
 }
 family('Vehicles', 'Rovers', 'beetle', 'Trailglass Beetle', 'The six-wheeled rover (about 7 m long): canopy with its hinge, roof hardpoint (a survey mast or a work light), six independent wheel stations with trailing arms, headlights and floods, the driver\'s bucket and controls, and a kit on the rear deck.', 'src/flight/models.js beetleMesh', beetleVars);
 family('Vehicles', 'Rovers', 'rover', 'Trailglass rover, standard body', 'The earlier body of the same rover (kept in the code; the Beetle is the one the game drives).', 'src/flight/models.js roverMesh',

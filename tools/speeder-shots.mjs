@@ -6,8 +6,10 @@
 //
 //   node tools/speeder-shots.mjs                 every picture
 //   node tools/speeder-shots.mjs --only model,grid
+//   node tools/speeder-shots.mjs --only crafts,racing,swivel,mixed     the Blender-made craft: each one's model view, each at speed on the burn, a turn with the swivel, a mixed grid
 //   node tools/speeder-shots.mjs --world mars --gpu      the address's ?renderer=gpu for the frames (a card, or the software one standing in)
 //   node tools/speeder-shots.mjs --out DIR --measure     also the frame times, written to docs/speeder/frame-times.txt
+//   node tools/speeder-shots.mjs --only none --measure-craft     the frame times with the player's racer close and five rivals on the light model (--gpu: on the card), by craft, appended to frame-times.txt
 import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -31,6 +33,7 @@ fs.mkdirSync(OUT, { recursive: true });
 const times = [];
 /** A fresh page on a track: query is the speeder address's parts. */
 async function open(query, effects = 1) {
+  if (!/(^|&)craft=/.test(query)) query += '&craft=placeholder'; // (the pictures of the placeholder slab stay that; the craft pictures name theirs)
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
   await ctx.addInitScript((fx) => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ speedFx: fx, camLag: 1 })); } catch { /* fine */ } }, effects);
   const p = await ctx.newPage();
@@ -49,6 +52,47 @@ try {
   if (want('model')) {
     const { p, ctx } = await open('rivals=0&view=show', 1);
     await p.waitForTimeout(1500); await shot(p, 'model'); await ctx.close();
+  }
+  // the Blender-made craft (src/vehicles/): each one's model view; each at speed in the race with the burn on (the boost held); a turn, seen from behind
+  // and to the side so the swiveled thrusters and their plumes show; the start grid with a mixed field
+  if (want('crafts')) {
+    for (const [id, name] of [['hover-racer', 'racer'], ['hover-saucer', 'saucer']]) {
+      const { p, ctx } = await open(`rivals=0&view=show&craft=${id}`, 1);
+      await p.waitForTimeout(1500); await shot(p, `model-${name}`);
+      // (the same from behind: the thrusters, the nozzles)
+      await p.evaluate(() => { window.__pilot.race.race.showAt = [-6.5, 4.2, 1.4]; });
+      await p.waitForTimeout(600); await shot(p, `model-${name}-aft`); await ctx.close();
+    }
+  }
+  if (want('racing')) {
+    for (const [id, name] of [['hover-racer', 'racer'], ['hover-saucer', 'saucer']]) {
+      // (the boost held on the driver's line: a try or two, in case a bend or a rock puts it off the line and into a crash)
+      for (let k = 0; k < 4; k++) {
+        const { p, ctx } = await open(`rivals=3&auto=1&craft=${id}&seed=r${k}`, 1);
+        await until(p, () => window.__pilot.race.race.speeder.speed > 130);
+        await p.keyboard.down('Shift'); await p.waitForTimeout(900);
+        const ok = await p.evaluate(() => { const s = window.__pilot.race.race.speeder; return s.boosting && s.crash <= 0 && s.speed > 140; });
+        if (ok || k === 3) await shot(p, `racing-${name}`);
+        await p.keyboard.up('Shift'); await ctx.close();
+        if (ok) break;
+      }
+    }
+  }
+  if (want('swivel')) {
+    for (const [id, name] of [['hover-racer', 'racer'], ['hover-saucer', 'saucer']]) {
+      // (the lens effects at LOW, so the thrusters are not lost in the blur; the camera high behind, looking down on the thrusters so their angle shows)
+      const { p, ctx } = await open(`rivals=2&auto=1&craft=${id}`, 0);
+      await until(p, () => { const r = window.__pilot.race.race, a = r.swivel.get('you'); return r.speeder.speed > 70 && a && Math.abs(a.yaw_1 || 0) > 0.2; });
+      await p.evaluate(() => { const r = window.__pilot.race.race; r.viewName = 'show'; r.showAt = [-4.2, 0.4, 5.6]; });
+      await p.waitForTimeout(150);
+      console.log(name, 'swivel', JSON.stringify(await p.evaluate(() => window.__pilot.race.race.swivel.get('you'))));
+      await shot(p, `swivel-${name}`); await ctx.close();
+    }
+  }
+  if (want('mixed')) {
+    const { p, ctx } = await open('rivals=5&craft=hover-racer', 1);
+    await until(p, () => { const r = window.__pilot.race.race; return r && r.race.t > -2.2; });
+    await shot(p, 'grid-mixed'); await ctx.close();
   }
   // the start grid: the lights, the field in front of you
   if (want('grid')) {
@@ -93,6 +137,22 @@ try {
     const { p, ctx } = await open('rivals=5&auto=1', 1);
     await until(p, () => window.__pilot.race.race.speeder.speed > 120 && window.__pilot.race.race.race.player.gatesDone >= 2);
     await shot(p, 'hud'); await ctx.close();
+  }
+  if (args.includes('--measure-craft')) {
+    // the world's draw with the player's craft close behind (chase) and five rivals: the placeholder, the racer and the saucer. Three rounds, each craft in turn
+    // (the machine's own noise is large: the figure is the median of the rounds' averages, the 95th the median of theirs, the worst the worst of all)
+    const crafts = ['placeholder', 'hover-racer', 'hover-saucer'], got = Object.fromEntries(crafts.map((c) => [c, []])), med = (a) => a.slice().sort((x, y) => x - y)[Math.floor(a.length / 2)];
+    for (let round = 0; round < 3; round++) for (const craft of crafts) {
+      const { p, ctx } = await open(`rivals=5&auto=1&craft=${craft}`, 1);
+      await until(p, () => window.__pilot.race.race.speeder.speed > 120);
+      await p.waitForTimeout(500); await p.evaluate(() => window.__pilot.race.perfReset && window.__pilot.race.perfReset());
+      await p.waitForTimeout(5000);
+      got[craft].push(await p.evaluate(() => { const rs = window.__pilot.race.race; return { ...window.__pilot.race.perf(), lods: rs.race.racers.map((x) => (rs.lods.has(x.id) ? rs.lods.get(x.id) : '-')).join('') }; }));
+      await ctx.close();
+    }
+    const lines = crafts.map((c) => { const r = got[c]; return `craft ${c}, player close + 5 rivals (detail by racer: ${r[r.length - 1].lods}): world draw ${med(r.map((x) => x.avg)).toFixed(1)} ms average, ${med(r.map((x) => x.p95)).toFixed(1)} ms at the 95th, ${Math.max(...r.map((x) => x.max)).toFixed(1)} ms worst, medians of 3 rounds of ${r.map((x) => x.n).join('/')} frames (${GPU ? 'renderer GPU' : 'software'}${process.env.NOTE ? `; ${process.env.NOTE}` : ''})`; });
+    fs.appendFileSync(path.join(OUT, 'frame-times.txt'), `${lines.join('\n')}\n`);
+    console.log(lines.join('\n'));
   }
   if (args.includes('--measure')) {
     // the world's draw, timed in the browser: grid, then at speed with five rivals, per SPEED EFFECTS level

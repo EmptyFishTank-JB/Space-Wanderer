@@ -3,6 +3,7 @@
 // split to the best time, the finish, the purse, and the best times kept per track. The rivals follow the line
 // with a skill each and a mild rubber band. Pure: no DOM, no world beyond the track's own ground.
 import { newSpeeder, stepSpeeder, settle, SPEEDER } from './speeder.js';
+import { craftSpec, isVehicle } from '../vehicles/model.js';
 import { TRACK, rngOf, nearestPoint, obstaclesNear } from './racetrack.js';
 
 export const RACE = {
@@ -19,9 +20,9 @@ export const RACE = {
 export const RIVALS = ['Vesna Okafor', 'Dov Marsh', 'Kit Sundqvist', 'Mara Quist', 'Teo Ferro', 'Juno Adeyemi', 'Pell Hollis', 'Sana Varela'];
 
 /** A racer: a speeder with a name, a skill and its place in the race. */
-function racer(id, name, slot, player, skill, lane) {
-  const c = newSpeeder(slot.x, slot.y, slot.psi);
-  return { id, name, player, c, skill, lane, laneT: 0, gatesDone: 0, lap: 0, splits: [], finished: null, last: { x: slot.x, y: slot.y, psi: slot.psi, k: -1 }, hint: 0, missed: 0, stuck: 0, place: 0, bestLap: null, lapStart: 0, boostWish: 0, graceT: 0, respawns: 0, bumps: 0 };
+function racer(id, name, slot, player, skill, lane, craft = 'placeholder') {
+  const c = newSpeeder(slot.x, slot.y, slot.psi, 0, craftSpec(craft));
+  return { id, name, player, craft, c, skill, lane, laneT: 0, gatesDone: 0, lap: 0, splits: [], finished: null, last: { x: slot.x, y: slot.y, psi: slot.psi, k: -1 }, hint: 0, missed: 0, stuck: 0, place: 0, bestLap: null, lapStart: 0, boostWish: 0, graceT: 0, respawns: 0, bumps: 0 };
 }
 
 /**
@@ -40,11 +41,12 @@ export function newRace(track, opts = {}) {
   const playerSlot = Math.min(nRiv, 3);
   const free = slots.map((_, i) => i).filter((i) => i !== playerSlot);
   for (let i = 0; i < nRiv; i++) order.push(free[i]);
-  race.racers.push(racer('you', opts.name || 'You', slots[playerSlot], true, 1, 0));
+  const mine = isVehicle(opts.craft) ? opts.craft : 'placeholder';
+  race.racers.push(racer('you', opts.name || 'You', slots[playerSlot], true, 1, 0, mine));
   const names = RIVALS.slice().sort(() => 0).slice(0, 8);
   for (let i = 0; i < nRiv; i++) {
     const skill = 0.9 + rnd() * 0.12, lane = (rnd() - 0.5) * 14;
-    race.racers.push(racer(`r${i}`, names[(i + Math.floor(rnd() * 3)) % names.length], slots[order[i]], false, skill, lane));
+    race.racers.push(racer(`r${i}`, names[(i + Math.floor(rnd() * 3)) % names.length], slots[order[i]], false, skill, lane, rivalCraft(i, mine, opts.seed ?? track.id)));
   }
   // (no two with the same name)
   const seen = new Set();
@@ -53,6 +55,16 @@ export function newRace(track, opts = {}) {
   race.player = race.racers[0];
   rank(race);
   return race;
+}
+
+/**
+ * The craft rival i drives: a mix of the racer and the saucer, alternating from a start the seed sets (so any field of two or more has both); the
+ * placeholder slab when the player has chosen it (an old-looking field for an old-looking craft).
+ */
+export function rivalCraft(i, mine, seed = 0) {
+  if (!isVehicle(mine)) return 'placeholder';
+  const ids = ['hover-racer', 'hover-saucer'], first = rngOf(`${seed}:rivals:craft`)() < 0.5 ? 0 : 1;
+  return ids[(first + i) % 2];
 }
 
 /** The world a race is run in: the ground, the pull of gravity, the air, and the obstacles. */
@@ -118,7 +130,7 @@ export function respawn(race, r) {
   const L = r.last, c = r.c;
   let x = L.x, y = L.y, psi = L.psi;
   if (L.k >= 0) { const g = race.track.gates[L.k]; x = g.x; y = g.y; psi = g.hd; }
-  c.x = x; c.y = y; c.psi = psi; c.vx = c.vy = c.vz = 0; c.speed = c.fwd = c.lat = c.slip = 0; c.crash = 0; c.crashed = false; c.bank = c.pitch = 0; c.steer = 0; c.drifting = false; c.hull = Math.max(c.hull, 0.45); c.z = race.env.ground(x, y) + SPEEDER.hover;
+  c.x = x; c.y = y; c.psi = psi; c.vx = c.vy = c.vz = 0; c.speed = c.fwd = c.lat = c.slip = 0; c.crash = 0; c.crashed = false; c.bank = c.pitch = 0; c.steer = 0; c.drifting = false; c.hull = Math.max(c.hull, 0.45); c.z = race.env.ground(x, y) + (c.hover ?? SPEEDER.hover);
   c.boost = Math.max(c.boost, 0.5);
   r.graceT = RACE.respawnGrace; r.respawns++;
   if (r.player) race.events.push({ type: 'respawn', t: race.t });
