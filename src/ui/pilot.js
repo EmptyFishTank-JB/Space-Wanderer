@@ -1177,8 +1177,10 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     get session() { return session; }, profile, say, comm, save, now, fmtDist, W, portPoint, cargoMax, shipType, sound,
   });
   // the speeder races' own (src/ui/pilot-race.js): entered at a settlement's board, flown from the grid, the lens and the HUD over the world
+  const raceMouse = { held: false, x: 0, y: 0 }; // the right mouse button's look-around in a race: held, and where it has been moved to (-1..1)
   const race = raceOps({
     session: () => session, profile, say, comm, save, now, sound, keys, touch: new Proxy({}, { get: (_, k) => touch[k] }), keysOf, caxis, cheld, ctap, gfx,
+    mouseLook: raceMouse, invertChase: () => ({ x: !!controls.invertChaseX, y: !!controls.invertChaseY }),
     earn: (cr) => earn(cr), panelUp: () => !!panel, flying: () => flying, setFlying: (f) => { flying = f; }, closePanel: () => { panel = null; },
     respawn: respawnRacer,
     /** Back to where the race was entered from: the helm (the ship waits on the pad at the venue). */
@@ -5981,7 +5983,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     onKey(k, e.shiftKey);
   });
   window.addEventListener('keyup', (e) => { const k = e.key.length === 1 ? e.key.toLowerCase() : e.key; keys.delete(k); if (keyRep && keyRep.k === k) keyRep = null; });
-  window.addEventListener('blur', () => { keys.clear(); keyRep = null; wheelAcc = 0; });
+  window.addEventListener('blur', () => { keys.clear(); keyRep = null; wheelAcc = 0; raceMouse.held = false; raceMouse.x = raceMouse.y = 0; });
   const nudge = (dx, dy) => { stick[0] = Math.max(-1, Math.min(1, stick[0] + dx)); stick[1] = Math.max(-1, Math.min(1, stick[1] + dy)); };
   window.addEventListener('mousemove', (e) => {
     if (flying && pointerFree() && e.target === canvas) { const q = UI.pointerUi(e, canvas.getBoundingClientRect()); mouseUi = { x: q.x, y: q.y, t: now() }; ptrMouse.x = q.x; ptrMouse.y = q.y; ptrMouse.active = true; if (!e.buttons) hoverAt(q); }
@@ -6021,6 +6023,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       return;
     }
     if (!flying || (panel && panel.kind !== 'nav')) return;
+    if (flying === 'speeder') { if (raceMouse.held) { raceMouse.x = Math.max(-1, Math.min(1, raceMouse.x + e.movementX * 0.006)); raceMouse.y = Math.max(-1, Math.min(1, raceMouse.y + e.movementY * 0.006)); } return; } // (a race: the right button held, the mouse looks round the speeder)
     if (session && session.fcam) { if (document.pointerLockElement === canvas) { camLook.dx += e.movementX; camLook.dy += e.movementY; } else if (drag) { camLook.dx += (e.clientX - drag[0]) * 1.4; camLook.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
     if (flying === 'suit') { if (document.pointerLockElement === canvas) { look.dx += e.movementX; look.dy += e.movementY; } else if (drag) { look.dx += (e.clientX - drag[0]) * 1.4; look.dy += (e.clientY - drag[1]) * 1.4; drag = [e.clientX, e.clientY]; } return; }
     const iy = (flying === 'suit' ? controls.invertWalk : controls.invertFly) ? -1 : 1;
@@ -6059,6 +6062,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const q = UI.pointerUi(e, canvas.getBoundingClientRect()), i = boxIndex(dock.boxes, q.x, q.y);
       if (i >= 0) { dock.sel = i; if (i < DOCK_TILES.length) dock.col = i; dock.clickAt = now(); dockKey('choose'); return; }
     }
+    if (flying === 'speeder' && e.button === 2) { e.preventDefault(); raceMouse.held = true; raceMouse.x = raceMouse.y = 0; return; } // (a race: hold the right button and move to look round)
     if (e.button === 2 && !(panel && panel.kind === 'map' && !(panel.focus && panel.focus.kind === 'port'))) { e.preventDefault(); if (!panel) targetAhead(); return; } // (a right-drag on the 3D orrery or a world's view turns it)
     if (e.button === 0 && !panel && document.pointerLockElement === canvas) mouseDown = true;
     if (panel && panel.kind === 'galaxy' && e.button === 0) {
@@ -6122,6 +6126,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   });
   window.addEventListener('pointerup', (e) => {
     drag = null; audDrag = false;
+    if (e.button === 2) { raceMouse.held = false; raceMouse.x = raceMouse.y = 0; }
     if (panel) panel.mouseHeld = false;
     if (panel && panel.kind === 'map' && panel.cdrag) {
       const d = panel.cdrag; panel.cdrag = null;

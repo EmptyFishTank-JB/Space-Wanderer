@@ -44,7 +44,9 @@ export function newFx() {
 
 /**
  * One frame of effects. fx: the state (newFx); s: the speeder; dt: the frame's time (s); o: { level (0..2), view ('chase', 'close',
- * 'hood'), motionBlur (the setting, 0..2), boosting }. Fills and returns fx.out:
+ * 'hood'), motionBlur (the setting, 0..2), boosting, lookYaw (rad: the look-around's turn off the line, src/flight/racelook.js; 0 straight on) and
+ * lookOff (0..1: how far off the line, from offAxis) }. Looking off-axis, the forward effects ease: the radial blur and the fringes, the pull-back, and the roll turns
+ * with the view (looking back, a bank to the right leans the horizon the other way). Fills and returns fx.out:
  *   fov (deg), back and up (m behind and over the speeder), ahead (m: where the camera looks), shake: [x, y, z] (m) and rot (rad),
  *   roll (rad), blur (0..1), caK, vig, flash, streaks (0..1), flecks (0..1), dust (0..1), and for the sound: speed (share of top), wind, engine (pitch), kick.
  */
@@ -65,7 +67,8 @@ export function stepFx(fx, s, dt, o = {}) {
   // the camera: low and close; the pull draws it back, the brake pushes it in, speed lowers it
   const C = FX.cam, cl = view === 'close' ? C.close : { back: C.back, up: C.up };
   fx.acc += (clamp(s.accel / SPEEDER.thrust, -2, 2.2) - fx.acc) * (1 - Math.exp(-dt / C.tau));
-  const pullBack = (fx.acc > 0 ? C.accel * Math.min(fx.acc, 1.8) : C.brake * Math.max(fx.acc, -1)) * L.cam;
+  const off = clamp(o.lookOff || 0, 0, 1), lookCos = Math.cos(o.lookYaw || 0); // (looking round: the forward effects eased)
+  const pullBack = (fx.acc > 0 ? C.accel * Math.min(fx.acc, 1.8) : C.brake * Math.max(fx.acc, -1)) * L.cam * (1 - 0.5 * off);
   const back = cl.back + pullBack - C.speedIn * clamp(u, 0, 1) * L.cam + (view === 'hood' ? 0 : 0);
   const up = cl.up - C.upLow * clamp(u, 0, 1) * L.cam * (view === 'close' ? 0.4 : 1);
   // the shake: a hum that grows with speed, bumpy ground and the boost, and a jolt from a knock or a hard landing
@@ -81,11 +84,12 @@ export function stepFx(fx, s, dt, o = {}) {
   const B = FX.blur, bu = smooth((u - B.from) / B.span);
   let blur = (0.78 * bu + B.boost * fx.boostK) * L.blur;
   if (o.motionBlur) blur *= B.withMotionBlur; // (the trail blur is on: the two aren't piled up)
-  const caK = 1 + (FX.ca.top * Math.pow(clamp(u, 0, 1.2), 1.2) + FX.ca.boost * fx.boostK) * L.ca;
+  blur *= 1 - 0.85 * off; // (a smear out from the middle of the picture is for looking where you go)
+  const caK = 1 + (FX.ca.top * Math.pow(clamp(u, 0, 1.2), 1.2) + FX.ca.boost * fx.boostK) * L.ca * (1 - 0.5 * off);
   const vig = (FX.vig.top * clamp(u, 0, 1.2) + FX.vig.pulse * kickE * kickUp) * L.vig;
   const flash = FX.flash * kickE * kickUp * L.flash;
   fx.out = {
-    fov: fx.fov, back, up, ahead: C.ahead, shake, rot: Sh.rot * amp / Math.max(0.01, Sh.rest) * 0.12 * (Math.sin(T * h2 * t) ), roll: s.bank * FX.roll * L.roll + (s.slip || 0) * 0.25 * L.roll * clamp(u, 0, 1),
+    fov: fx.fov, back, up, ahead: C.ahead, shake, rot: Sh.rot * amp / Math.max(0.01, Sh.rest) * 0.12 * (Math.sin(T * h2 * t) ), roll: (s.bank * FX.roll * L.roll + (s.slip || 0) * 0.25 * L.roll * clamp(u, 0, 1)) * lookCos,
     blur: clamp(blur, 0, 1), caK, vig: clamp(vig, 0, 0.5), flash: clamp(flash, 0, 1),
     streaks: clamp((u - FX.streaks.from) / (1 - FX.streaks.from), 0, 1) * L.streaks, flecks: clamp(u * 1.6, 0, 1) * L.flecks,
     dust: clamp(s.speed / 55, 0, 1) * (1 - smooth((s.alt - 2.5) / 6)) * L.dust * (s.drifting ? 1.5 : 1),

@@ -3372,8 +3372,20 @@ kept per track (the tracks are the settlement's own, seeded by it, so they are t
 | boost (hold; the meter recharges) | A | `Shift` or `Tab` |
 | drift (hold in a bend; held straight, an air brake) | B | `Space` or `C` |
 | camera: behind, close, hood | Y | `V` |
+| look round the speeder | right stick (X turns the camera round it, Y raises or lowers it) | hold the right mouse button and move |
+| look behind (hold) | R3 (press the right stick) | `B` |
 | back to the last gate | X | `R` |
 | pause, leave | Start, Back | `P`, `Esc` |
+
+**Looking round** (`src/flight/racelook.js`): the look is by position, so how far the right stick is pushed is how far the camera goes, eased (about 0.07 s going out) and
+springing back to behind in about a third of a second when you let go, the same at any frame rate. In the behind and close views the camera orbits the speeder, up to 150
+degrees either way (X; a glance at a rival behind) and from 15 degrees under its usual height (stick up) to 35 over (stick down) (Y). In the hood view the stick turns your head instead: 100 degrees
+either way, 25 up and 20 down. **R3 is a hold, not a toggle**: the camera swings straight round to look back while it is held (the hood's head goes as far round as it goes), and comes home
+when it is let go; the ship's R3 (free look, a tap) is another page and unchanged, as is the ship's right stick. A small dead zone (10%, on top of the pad's) keeps a resting stick still. The
+effects stay as they were and sit under the look: the field of view, the shake, the camera lag and the pull-back all go on, but looking off the line the radial blur eases (nearly gone looking
+back) along with the color fringes and a little of the pull-back, and the roll turns with the view so the horizon leans the right way looking back. The invert is **INVERT CHASE LOOK X** and **Y**
+on the GAME options screen (they are kept now). The mouse: hold the right button and move; how far the mouse has moved is the stick's position, and letting go springs back (a click on a
+race's screen does not target in the speeder). The look and its keys are bindable too: the right stick's two axes and the look behind, on the SPEEDER page of Controls (key `B`; no other speeder key uses it).
 
 All bindable (the SPEEDER page of Controls). **Handling** (`SPEEDER` in `speeder.js`): it floats 1.6 m over the ground (a spring and
 damper on the height, with the ground sampled under it and two lookaheads), top speed 150 m/s, 0 to 130 in about 7 s, the boost
@@ -3396,7 +3408,7 @@ from a gap of 250 m); racers bump. **The developer page**: `dev/speeder.html` (n
 by body id, rivals 0 to 5 (0 is a time trial), the effects level, the camera, a driver that steers you so a speed can be looked at, with the handling and the effects read live and the frame
 time of the world's draw. The game's own address does it too: `/?skipmenu=1&speeder=circuit&world=luna&rivals=3&effects=1&seed=x&auto=1&view=close`.
 `node tools/speeder-shots.mjs [--measure] [--gpu]` makes the pictures in `docs/speeder/` (`model`, `grid`, `speed-low|medium|high`, `boost`, `turn`, `drift`, `hud`) and
-times the draw (`frame-times.txt`). Tests: `speeder-physics`, `race-track`, `race-logic`, `speedfx`, `race-mission`, `speeder-hud`.
+times the draw (`frame-times.txt`). Tests: `speeder-physics`, `race-track`, `race-logic`, `speedfx`, `race-mission`, `speeder-hud`, `race-look`.
 
 **Frame time** (the world's draw at speed with five rivals, 320x180 on the processor, headless Chromium on a software renderer, so a card is quicker): 12.8 ms average at MEDIUM (14.6 LOW, 14.4 HIGH), 14 to 20 ms at the 95th percentile; the physics and AI of a six-racer field cost about 0.15 ms a frame (`docs/speeder/frame-times.txt`).
 

@@ -1371,7 +1371,7 @@ export const OPTION_ROWS = [
 /** A row's line at the foot of the options, when it's picked. */
 function optionNote(id, o) {
   if (o.notes && o.notes[id]) return o.notes[id];
-  if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK: ITS OWN WAY ROUND';
+  if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK, AND THE SPEEDER\'S LOOK AROUND: ITS OWN WAY ROUND';
   if (id === 'version') return o.versionNote || 'THE LATEST COMMIT ON GITHUB';
   if (id === 'reticle') return 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY';
   if (id === 'invertLookX' || id === 'invertLookY') return 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM';
