@@ -55,6 +55,8 @@
     <label>Renderer <select id="renderer"><option value="">as set in the game</option><option value="gpu">GPU</option></select></label>
     <label><input id="auto" type="checkbox"> Driver on</label>
     <button id="start" class="go">Start</button>
+    <label>Racing hub <select id="hubpage" title="the racing hub (the docked menu's RACING row at a settlement): the ship put on the first settlement's pad with the hub open on this page"><option value="events">events</option><option value="tracks">tracks</option><option value="garage">garage</option><option value="career">career</option><option value="disciplines">disciplines</option><option value="menu">docked menu only</option></select></label>
+    <button id="hub" class="go" title="the game reloaded into the racing hub (?racinghub=1&amp;page=...)">Open hub</button>
   </div>
   <main>
     <iframe id="game" title="the game" allow="gamepad; autoplay; fullscreen"></iframe>
@@ -93,6 +95,8 @@
       if ($('day').value) { p.set('day', $('day').value); if ($('day').value === '0') p.set('night', '1'); }
       return u.href;
     }
+    /** The racing hub (src/flight/racinghub.js): the game's own ?racinghub= hook puts the ship on a settlement's pad with the hub open (&built=1: a settlement with a built raceway). */
+    $('hub').addEventListener('click', () => { const v = $('hubpage').value, q = new URLSearchParams({ skipmenu: '1', racinghub: v === 'menu' ? 'menu' : '1' }); if (v !== 'menu') q.set('page', v); if ($('world').value) q.set('world', $('world').value); if ($('kind').value === 'built') q.set('built', '1'); frame.src = `../index.html?${q}`; });
     const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
     $('start').addEventListener('click', start);
     start(); stats();
