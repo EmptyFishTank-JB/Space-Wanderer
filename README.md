@@ -3296,11 +3296,12 @@ Not in yet: the vanity cameras, photo mode, and the game running while the camer
 keys in the real game (`docs/freecam-controls/`; the unit tests are `tests/freecam-controls.test.mjs`).
 
 
-### The ship editor (retired)
+### The editors (retired)
 
-The in-game ship and prefab editor (`editor/index.html`, `src/editor/`) is retired: modeling is done in Blender, and a model
+The in-game ship and prefab editor (`editor/index.html`, `src/editor/`) and Codex's Asset Editor (`ship-editor/`) are retired: modeling is done in Blender, and a model
 comes into the game through `tools/model-import.mjs` (see `assets/models/README.md`). The page, its modules, its tests and
-the Ship editor item of the DEVELOPER page are gone; `ship-editor/` (a separate tool) and `proposals/` are untouched.
+the Ship editor item of the DEVELOPER page are gone. `proposals/` is untouched as the AI policy asks, so the Surveyor proposal's
+demo page (`proposals/surveyor/`), which loaded the Asset Editor's modules, no longer opens; the game never used it.
 
 ### The ocean station
 

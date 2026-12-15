@@ -11,7 +11,7 @@
 //     editor-source/ (copies), and proposals' pictures and notes (*.png, *.webp, *.md): big tool outputs and docs images.
 //     The service worker still keeps whatever you open, after you open it.
 //   - docs/, exports/, tools/, tests/, claude_review/: never loaded by a page; the worker leaves them to the network.
-//   - assets/ (the concept art), ship-editor/: loaded only when used, kept after first use.
+//   - assets/ (the concept art): loaded only when used, kept after first use.
 import { readdirSync, readFileSync, writeFileSync, existsSync, statSync } from 'node:fs';
 import { createHash } from 'node:crypto';
 import { fileURLToPath } from 'node:url';
