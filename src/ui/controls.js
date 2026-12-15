@@ -252,7 +252,7 @@ const MOVED = { 'ship.launch': [k(B.X, B.UP)], 'ship.dock': [k(B.X, B.DOWN)], 's
 // ───────── the bindings as they stand, kept in the browser ─────────
 const byId = Object.fromEntries([...KEY_ACTIONS, ...ACTIONS, ...AXES].map((a) => [a.id, a])); // (ship.ahead: the stick's, the button's place the same)
 // the inverts: Y on foot, Y and X flying (the ship's aim), and free look's own X and Y (your head, apart from the ship's aim)
-export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', storage: null };
+export const controls = { bind: {}, bind2: {}, keys: {}, axes: {}, inv: {}, invertWalk: false, invertFly: false, invertFlyX: false, invertLookX: false, invertLookY: false, invertChaseX: false, invertChaseY: false, raceMap: 'auto', raceDifficulty: 'normal', storage: null };
 // (invertY, from before the two were split: both at once)
 Object.defineProperty(controls, 'invertY', { get() { return controls.invertWalk && controls.invertFly; }, set(v) { controls.invertWalk = controls.invertFly = !!v; }, enumerable: false });
 /** Invert Y for a page of functions: on foot (walking, the suit) or flying (the ship, the skiff, the rover, the galaxy map). */
@@ -277,11 +277,12 @@ export function loadControls(storage = globalThis.localStorage) {
   controls.invertFly = !!(o && (o.invertFly ?? o.invertY));
   controls.invertFlyX = !!(o && o.invertFlyX); controls.invertLookX = !!(o && o.invertLookX); controls.invertLookY = !!(o && o.invertLookY);
   controls.invertChaseX = !!(o && o.invertChaseX); controls.invertChaseY = !!(o && o.invertChaseY); controls.raceMap = o && (o.raceMap === '2d' || o.raceMap === '3d') ? o.raceMap : 'auto'; // (the speeder's minimap: 2D, 3D or AUTO) // (the chase camera's own: free look in the ship, and the speeder's look-around)
+  controls.raceDifficulty = o && (o.raceDifficulty === 'easy' || o.raceDifficulty === 'hard') ? o.raceDifficulty : 'normal'; // (the race rivals' skill: EASY, NORMAL, HARD)
   controls.buttons = o && BUTTON_STYLES.includes(o.buttons) ? o.buttons : 'auto';
   return controls;
 }
 export function saveControls() {
-  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, buttons: controls.buttons })); } catch { /* private window */ }
+  try { if (controls.storage) controls.storage.setItem(KEY, JSON.stringify({ v: VERSION, kv: KEYS_REV, bind: controls.bind, bind2: controls.bind2, keys: controls.keys, axes: controls.axes, inv: controls.inv, invertWalk: controls.invertWalk, invertFly: controls.invertFly, invertFlyX: controls.invertFlyX, invertLookX: controls.invertLookX, invertLookY: controls.invertLookY, invertChaseX: controls.invertChaseX, invertChaseY: controls.invertChaseY, raceMap: controls.raceMap, raceDifficulty: controls.raceDifficulty, buttons: controls.buttons })); } catch { /* private window */ }
 }
 /** Bind an action (null clears it); whatever else in the same place had that binding takes this one's old binding (a swap). */
 export function setBinding(id, b) {

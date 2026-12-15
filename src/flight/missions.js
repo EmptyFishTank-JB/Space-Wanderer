@@ -154,7 +154,7 @@ export function raceWork(scene, port, mt, period) {
   const feeOf = (km) => Math.round((100 + km * 36) / 10) * 10;
   const mkRace = (variant, track, km, title, text) => {
     const fee = feeOf(km), prizes = prizesFor(fee);
-    return mk(variant, { id: `${port.id}:${period}:race-${variant}`, track, fee, prizes, reward: prizes[0], rivals: 3 + Math.floor(r(9) * 3), title, text: `${text} Entry ${fee.toLocaleString('en-US')} CR; prizes ${prizes.map((v) => v.toLocaleString('en-US')).join(' / ')} CR for first, second and third. A hired speeder waits on the grid.` });
+    return mk(variant, { id: `${port.id}:${period}:race-${variant}`, venue: `${port.id}:${variant}`, track, fee, prizes, reward: prizes[0], rivals: 3 + Math.floor(r(9) * 3), title, text: `${text} Entry ${fee.toLocaleString('en-US')} CR; prizes ${prizes.map((v) => v.toLocaleString('en-US')).join(' / ')} CR for first, second and third. A hired speeder waits on the grid.` });
   };
   const laps = lenKm < 6.5 ? 3 : 2;
   out.push(mkRace('circuit', circuit, lenKm * laps, `Race: the ${port.name} circuit`, `${laps} laps of a ${lenKm.toFixed(1)} km circuit round ${port.name} on ${body.name}.`));

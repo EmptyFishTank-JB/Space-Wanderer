@@ -13,6 +13,7 @@ import { mapGlGeneration } from '../render/gpu/mapgl.js';
 import { smoothingNow } from './tolerances.js';
 import { craftId, craftLabel, DEFAULT_CRAFT } from '../vehicles/model.js';
 import { drawCraftBars } from './craftbars.js';
+import { fieldLabel } from './race.js';
 import { beginGeoFrame } from '../render/gpu/mapgeo-gl.js';
 import { live as gfxLive } from '../render/graphics.js';
 import { FACTION_COLORS, drawEmblem, emblemSizeFor, EMBLEMS } from '../render/emblems.js';
@@ -1174,6 +1175,7 @@ export function drawServices(ctx, svc, ui) {
     const it = listRows(svc.board, (m) => [m.title.toUpperCase(), taken.has(m.id) ? 'TAKEN' : m.kind === 'race' ? (m.fee ? `ENTRY ${m.fee.toLocaleString('en-US')} CR` : 'FREE') : `${m.reward.toLocaleString('en-US')} CR`, taken.has(m.id) ? DIM : WHITE]);
     const race = it && it.kind === 'race'; // (a race's rows are packed up to leave room for the craft's stat bars: its text four lines, the deadline above the craft)
     if (it) { wrap(it.text, 60).slice(0, race ? 4 : 5).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, race ? (it.practice ? 'FREE · ALWAYS OPEN · YOUR BEST TIME IS KEPT' : `CLOSES IN ${Math.round((it.deadline - svc.mt) / 3600)} H · +${it.stand} STANDING FOR A PODIUM`) : `${Math.round((it.deadline - svc.mt) / 3600)} H TO DO IT · +${it.stand} STANDING`, X, Y + (race ? 103 : 112), DIM); }
+    if (race && !it.practice) { const f = fieldLabel(it.fee, it.venue || (it.issuer && it.issuer.id) || '', svc.raceDifficulty || 'normal', it.rivals || 4), t = `RIVALS: ${f.label}`; text(ctx, t, X + 240 - textWidth(t), Y + 103, f.tier.id === 'ace' ? RED : f.tier.id === 'pro' ? AMBER : GREEN); } // (the field: its tier, from the fee and the venue, shifted by RACE DIFFICULTY)
     if (race) {
       const craft = craftId(profile.raceCraft || DEFAULT_CRAFT);
       text(ctx, `CRAFT: ${craftLabel(craft)}${ui.focus === 'list' ? '  (RIGHT: CHANGE)' : ''}`, X, Y + 111, GREEN);
@@ -1373,7 +1375,7 @@ export const OPTION_ROWS = [
   { id: 'buttons', label: 'CONTROLLER' },
   { id: 'invertWalk', label: 'INVERT Y ON FOOT' }, { id: 'invertFly', label: 'INVERT Y FLYING' }, { id: 'invertFlyX', label: 'INVERT X FLYING' },
   { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' },
-  { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'raceMap', label: 'RACE MAP' },
+  { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'raceMap', label: 'RACE MAP' }, { id: 'raceDifficulty', label: 'RACE DIFFICULTY' },
   { id: 'version', label: 'VERSION' }, { id: 'back', label: 'BACK' },
 ];
 /** A row's line at the foot of the options, when it's picked. */
@@ -1381,6 +1383,7 @@ function optionNote(id, o) {
   if (o.notes && o.notes[id]) return o.notes[id];
   if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK, AND THE SPEEDER\'S LOOK AROUND: ITS OWN WAY ROUND';
   if (id === 'raceMap') return 'THE SPEEDER\'S MINIMAP: FLAT, OR TILTED IN 3D. AUTO: 3D WHERE THE TRACK CLIMBS OR FORKS';
+  if (id === 'raceDifficulty') return 'THE SPEEDER RACES\' RIVALS: EASY, NORMAL (A GOOD PLAYER WORKS FOR FIRST) OR HARD (THEY CAN BEAT YOU). THE BOARD SHOWS THE FIELD';
   if (id === 'version') return o.versionNote || 'THE LATEST COMMIT ON GITHUB';
   if (id === 'reticle') return 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY';
   if (id === 'invertLookX' || id === 'invertLookY') return 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM';

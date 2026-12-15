@@ -62,7 +62,7 @@ const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the mo
 import { roverOps } from './pilot-rover.js';
 import { raceOps } from './pilot-race.js';
 import { craftId, craftLabel, cycleCraft, DEFAULT_CRAFT } from '../vehicles/model.js';
-import { respawn as respawnRacer } from '../flight/race.js';
+import { respawn as respawnRacer, DIFFICULTIES, DIFFICULTY, difficultyOf } from '../flight/race.js';
 import { SPEED_NAMES } from '../flight/speedfx.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
@@ -738,18 +738,19 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight'; // (left and right step the rows with several values; the switches, the version and BACK are A's and B's)
-      if (side && !['buttons', 'reticle', 'raceMap'].includes(id)) return;
+      if (side && !['buttons', 'reticle', 'raceMap', 'raceDifficulty'].includes(id)) return;
       if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
       else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (id === 'raceMap') { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + d + 3) % 3]; saveControls(); }
+      else if (id === 'raceDifficulty') { controls.raceDifficulty = DIFFICULTIES[(DIFFICULTIES.indexOf(controls.raceDifficulty || 'normal') + d + DIFFICULTIES.length) % DIFFICULTIES.length]; saveControls(); }
       else if (id === 'version') fetchCommit(true);
       else flying = backTo();
     }
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
   function optionValues() {
-    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), version: commitInfo.text };
+    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), raceDifficulty: DIFFICULTY[difficultyOf(controls.raceDifficulty)].name, version: commitInfo.text };
     for (const id of INVERTS) v[id] = !!controls[id];
     return v;
   }
@@ -1183,7 +1184,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const raceMouse = { held: false, x: 0, y: 0 }; // the right mouse button's look-around in a race: held, and where it has been moved to (-1..1)
   const race = raceOps({
     session: () => session, profile, say, comm, save, now, sound, keys, touch: new Proxy({}, { get: (_, k) => touch[k] }), keysOf, caxis, cheld, ctap, gfx,
-    raceMap: () => controls.raceMap || 'auto', stepRaceMap: () => { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + 1) % 3]; saveControls(); return controls.raceMap; },
+    raceDifficulty: () => controls.raceDifficulty || 'normal', raceMap: () => controls.raceMap || 'auto', stepRaceMap: () => { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + 1) % 3]; saveControls(); return controls.raceMap; },
     mouseLook: raceMouse, invertChase: () => ({ x: !!controls.invertChaseX, y: !!controls.invertChaseY }),
     earn: (cr) => earn(cr), panelUp: () => !!panel, flying: () => flying, setFlying: (f) => { flying = f; }, closePanel: () => { panel = null; },
     respawn: respawnRacer,
@@ -4104,7 +4105,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const atStation = sc.station && session.at === sc.station.id;
     const carto = unsold(profile, bodyType).map((u) => ({ ...u, name: systemName(session.seed, u.sys) }));
     return { utilMounts: shipType().utility, carto: atStation ? carto : null, market: marketHere(), held: holdCounts(), yard: atStation ? (() => { const rows = yardRows(); return { rows, flying: shipName(activeShip(profile)), plan: profile.plan, mt: planClock(), preview: panel && TABS[panel.tab] === 'SHIPYARD' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null,
-      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: panel && TABS[panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
+      fleet: atStation ? (() => { const rows = fleetRows(); return { rows, preview: panel && TABS[panel.tab] === 'YOUR SHIPS' ? yardPreview((rows[Math.min(rows.length - 1, panel.sel || 0)] || {}).type) : null }; })() : null, crew: atStation ? { rows: crewRows(), berths: BERTHS[shipType().id] ?? 0, mine: (profile.crew || []).length, max: MAX_CREW, share: (profile.crew || []).reduce((a, c) => a + c.share, 0) } : null, fuelK: fuelPriceK(shipType()), repairK: repairPriceK(shipType()), cargoMax: cargoMax(), port, board: board(sc, port, sc.mt, missionCtx()), active: profile.missions, ready: profile.missions.filter((m) => m.ready && m.ready === session.at), profile, raceDifficulty: controls.raceDifficulty || 'normal', mt: sc.mt, system: session.systemId, note: panel && panel.note && now() < panel.noteUntil ? panel.note : null, handed: panel && panel.handed && now() - panel.handed.at < 8 ? panel.handed : null };
   }
   /** A world or port in another system, for its map (from the galaxy map). */
   /** A belt's or a companion star's lines (they're not worlds), or null. */
