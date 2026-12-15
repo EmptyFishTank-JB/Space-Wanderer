@@ -793,8 +793,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [ ] **Echoes**, the user's own story (lore: the Echoes-Lore repo; the board game and Terminal 426 app: the
       echoes-boardgame repo), merged into the game as the first story on the framework, written with the user:
       the derelict colony ship found dark, boarding it on foot, its terminals and archive codes, the systems entity
-      hunting by noise, scavenging power to leave. How it sits in this galaxy (Sol's Kuiper belt as a relic, a
-      pre-jump past, or the user's call), the creature's form (still unwritten in the lore), and what the game
+      hunting by noise, scavenging power to leave. Decided: the Charon is a relic in Sol's Kuiper belt, at rest
+      at 40.96 AU from the Sun (1.46 AU past its planned stop, near Pluto's distance), as the lore has it, the creature's form (still unwritten in the lore), and what the game
       adapts versus leaves to the novel are the user's to decide first. Its creature modeled by the user in
       Blender. More of the user's stories after it.
 
