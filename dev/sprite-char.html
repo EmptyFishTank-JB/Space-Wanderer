@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Sprite Character (dev)</title>
+  <style>
+    body { margin: 0; padding: 16px; background: #14161b; color: #9fb4c8; font: 12px ui-monospace, Menlo, monospace; }
+    h2 { font-size: 13px; font-weight: normal; margin: 0 0 6px; color: #cfe; }
+    p { margin: 0 0 8px; max-width: 110ch; color: #7f95a6; }
+    #view { width: 960px; height: 540px; image-rendering: pixelated; display: block; background: #000; cursor: grab; touch-action: none; }
+    .row { display: flex; gap: 18px; align-items: flex-start; flex-wrap: wrap; margin-top: 10px; }
+    .ctl { display: grid; grid-template-columns: 84px 220px 54px; gap: 4px 8px; align-items: center; }
+    .ctl output { color: #cfe; text-align: right; }
+    #bands { display: flex; gap: 6px; align-items: flex-end; background: #2a2e36; padding: 6px; border-radius: 4px; }
+    #bands figure { margin: 0; text-align: center; color: #7f95a6; }
+    #bands figure.on { color: #ffe27a; outline: 1px solid #ffe27a; }
+    #bands canvas { image-rendering: pixelated; display: block; margin: 0 auto 3px; }
+    #info { color: #cfe; white-space: pre; line-height: 1.5; }
+  </style>
+  <script type="module" src="backbar.js"></script>
+</head>
+<body>
+  <h2>SPRITE CHARACTER: a Blender-rendered sprite set drawn through the walk's raster</h2>
+  <p>Drag to orbit the camera (yaw and pitch), wheel to move in and out; the sliders turn the figure and set the action. The frame drawn is the nearest of the set's yaws and elevation bands to the camera's angle seen from the figure, with hysteresis. Query: <code>?set=test-figure&amp;az=40&amp;elev=30&amp;facing=0&amp;dist=5&amp;action=walk&amp;still=1&amp;t=0.3</code>.</p>
+  <canvas id="view" width="320" height="180"></canvas>
+  <div class="row">
+    <div class="ctl" id="ctl"></div>
+    <div><div id="bands"></div><div id="info"></div></div>
+  </div>
+  <script type="module" src="../src/dev/sprite-char.js"></script>
+</body>
+</html>
