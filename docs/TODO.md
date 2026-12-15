@@ -623,6 +623,11 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       saucer, the sphere or the slab), bought or won and kept like a rover; deployed from orbit-landed or hovering
       ship onto a world's surface, recalled and docked back in the bay, with its own fuel, hull and repairs; then
       races, deliveries and scouting anywhere, not only with a hired craft at a venue.
+- [ ] **Tube racing** (a new race type and its tracks, in the spirit of the anti-gravity tube racers the user
+      remembers, our own design): tracks that close into tubes and half-pipes, the craft riding the walls and the
+      ceiling as the floor wherever its hover finds a surface (gravity toward the tube's wall, not the world's),
+      corkscrews and loops, tubes that open into banked troughs and back, transparent tube sections over the
+      world's view; the camera rolling with the craft's surface. Not a copy of any game's tracks or look.
 - [ ] **Race circuits with more variety:** today's seeded circuits are loose loops; give them real shapes: hairpins,
       chicanes, sweepers and S-bends, long straights into braking zones, elevation (crests, dips, jumps where the
       ground allows), banked turns (graded or built-up berms the hover rides up), crossovers or figure-eights, and
