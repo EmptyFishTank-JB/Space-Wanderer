@@ -86,7 +86,7 @@ export function tiles(S) {
     if (!T) { text(ctx, 'NO TARGET', x, y1 + 10, C.dim); return; }
     targetHoloDraw(ctx, T, t, x + 18, y1 + 9, 38, 19, acc, T.hostile ? [255, 150, 120] : null);
     { let d = fmtDist(T.d); if (d.length > 7) d = `${Math.round(T.d / 1000)}K KM`; text(ctx, d.slice(0, 7), x + 38, y1 + 1, C.ice); if (T.eta !== null && T.eta >= 0) text(ctx, fmtEta(T.eta).slice(0, 8), x + 38, y1 + 8, C.blue); }
-    text(ctx, trim(T.name, inner), x, y1 + 21, acc); text(ctx, trim(T.kindLabel || '', inner), x, y1 + 28, C.dim);
+    text(ctx, trim(T.name, inner), x, y1 + 21, acc); text(ctx, trim(T.subLine ? `> ${T.subLine}` : T.kindLabel || '', inner), x, y1 + 28, C.dim);
     if (T.hull !== undefined) { row(ctx, x, y1 + 35, cw - 6 - 14, 'SHLD', T.shield ?? 0, C.blue); row(ctx, x, y1 + 42, cw - 6 - 14, 'HULL', T.hull, T.hull < 0.3 ? C.red : C.green); }
     const bx = r.x + r.w - 9, by = y1 + 39; for (let a = 0; a < 6.28; a += 0.35) K.px(ctx, C.dim, bx + Math.cos(a) * 6, by + Math.sin(a) * 6, 0.8);
     compassMark(ctx, bx, by, 4, T.dir, o.nose || S.cam, acc, [255, 240, 200]);

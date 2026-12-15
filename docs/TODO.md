@@ -377,9 +377,9 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 - [x] A compass for flying near worlds (a heading tape along the top of the view, as Elite's). *(done, untested)*
 - [x] The hardpoints' HUD when they're out, as Elite's: curved brackets either side of the reticle, the primary
       group's weapons down one side and the secondary's down the other, each with its ammunition or charge. *(done, untested)*
-- [ ] Hardpoints sized (small, medium, large, huge) and slots sized the same; a weapon fits a slot its size or
+- [x] Hardpoints sized (small, medium, large, huge) and slots sized the same; a weapon fits a slot its size or
       bigger; more than one kind of weapon on a ship; weapons bought, sold and moved between slots at a station's
-      outfitting.
+      outfitting. *(done, tested: each ship type's hardpoints have sizes and places; each holds its own weapon (src/flight/loadout.js); old saves' one laser is made over onto each hardpoint; the OUTFIT tab is folders: hardpoints, utilities, and the other slots, each a level down, with the controller, keys and mouse on one model (src/flight/outfitmenu.js), docs/outfitting/. Left: the mounts are still ship-wide; fire groups still hold "the weapons" and "the mining laser" as two items; no ship has a huge hardpoint yet)*
 - [x] A fire groups panel, as Elite's: each weapon set to the primary trigger, the secondary or neither, in groups. *(done, untested)*
 - [x] Weapons fire with a little jitter and spread rather than dead straight (to be gone over). *(done, untested)*
 
@@ -839,7 +839,8 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
 
 Their buttons are on the Controls screen already where noted; pressing them says they're not in yet.
 
-- [ ] **Ship:** subsystem targeting (A+RB, A+LB); wings (wingmen 1 to 3, the target's target, wing nav lock);
+- [x] **Ship:** subsystem targeting (A+RB, A+LB). *(done, tested: drives, power plant, shields, weapons and sensors of another ship, cycled with the target locked; the target panel and hologram show the pick; a hit's side of the hull and the pick decide what's damaged; the other ship reacts (src/flight/subsys.js, docs/subsystems/). Left: the player's own ship has none; no cargo hatch or frame-shift drive subsystems; traffic ships and ships in supercruise can't be picked)*
+- [ ] **Ship:** wings (wingmen 1 to 3, the target's target, wing nav lock);
       HUD combat and analysis modes; the codex; a fighter bay and its eight orders; multicrew (its mode and fire).
 - [x] **Cameras, the free camera:** move, rise and sink, look, roll, speed (steps and fast), level, the HUD off, depth of
       field and the film look kept, the game held while it roams, 8 km from the ship; the pad as the ship's with the

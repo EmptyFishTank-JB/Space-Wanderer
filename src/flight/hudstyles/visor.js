@@ -269,7 +269,7 @@ export function tiles(S) {
     right('target', cw, bars ? 31 : 26, true, (ctx, r) => {
       rect(ctx, C.ink, r.x, r.y, r.w, r.h, 0.32); rect(ctx, tc, r.x, r.y, 1, r.h, 0.8); rect(ctx, tc, r.x, r.y, 6, 1, 0.8); rect(ctx, tc, r.x, r.y + r.h - 1, 6, 1, 0.8);
       const room = Math.floor((r.w - 8) / 4);
-      text(ctx, T.name.toUpperCase().slice(0, room), r.x + 4, r.y + 3, tc); text(ctx, String(T.kindLabel || '').toUpperCase().slice(0, room), r.x + 4, r.y + 10, C.dim, 0.9);
+      text(ctx, T.name.toUpperCase().slice(0, room), r.x + 4, r.y + 3, tc); text(ctx, String(T.subLine ? `> ${T.subLine}` : T.kindLabel || '').toUpperCase().slice(0, room), r.x + 4, r.y + 10, C.dim, 0.9);
       text(ctx, `${fmtDist(T.d)}${T.eta !== null && T.eta >= 0 ? ` ${fmtEta(T.eta)}` : ''}`.slice(0, room), r.x + 4, r.y + 17, INK, 0.9);
       if (bars) { K.hbar(ctx, r.x + 4, r.y + 25, Math.floor((r.w - 12) / 2), 2, T.shield ?? 0, C.blue); K.hbar(ctx, r.x + 8 + Math.floor((r.w - 12) / 2), r.y + 25, Math.floor((r.w - 12) / 2), 2, T.hull, T.hull < 0.3 ? C.red : INK); }
     });
