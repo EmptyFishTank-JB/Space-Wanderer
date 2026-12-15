@@ -49,7 +49,7 @@ import { gpuDecide, gpuDevice, gpuMade } from '../src/render/gpu/context.js';
 import { gpuWorlds, setGpuWorldsForTest } from '../src/flight/gpu-worlds-draw.js';
 import { planRun, COST } from '../src/flight/gpu-worlds.js';
 import { inClouds } from '../src/flight/render.js';
-import { gpuHole, setGpuHoleForTest } from '../src/flight/gpu-hole-draw.js';
+import { gpuHole, setGpuHoleForTest, allowSoftwareHoleForTest } from '../src/flight/gpu-hole-draw.js';
 import { gpuGiant, setGpuGiantForTest } from '../src/flight/gpu-giant-draw.js';
 import { COST_GIANT } from '../src/flight/gpu-giant.js';
 import { gpuRings, setGpuRingsForTest } from '../src/flight/gpu-rings-draw.js';
@@ -67,6 +67,7 @@ const tick = () => new Promise((ok) => setTimeout(ok, 0));
 
 // (the water worlds' pass has a section of its own below: here Earth and the rest of the worlds with seas stay the processor's, as these tolerances were made for)
 setGpuOceanForTest(null);
+allowSoftwareHoleForTest(true); // (the game leaves the holes to the processor on a software card, as this one is: the probes here compare the card's own drawer)
 // ───────── Sol, and where each shot looks from ─────────
 const data = await loadData();
 const sol = getSystem(MW1_SEED, 'real:sol', data.space);

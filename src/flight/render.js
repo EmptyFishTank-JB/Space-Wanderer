@@ -1274,7 +1274,7 @@ export class SpaceRenderer {
                   const hit = wf >= 1 && seaAt[(x / BS) | 0] === ((y / BS) | 0); // (all water, its block worked out: no clouds to find again)
                   const ca = seaS.clouds && !hit ? cloudSheet(seaS.X, bx, by, bz, fu, fv, wx, wy, wz, foot) : 0;
                   lam = nx * Ld[0] + ny * Ld[1] + nz * Ld[2];
-                  const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
+                  const sh = 0.03 + sunSoft(lam); // (the same soft terminator as a plain world's, lighting.js)
                   if (wf < 1) {
                     if (detail) {
                       let dk = 0;
@@ -1329,7 +1329,7 @@ export class SpaceRenderer {
                   cr += CC[0] * sv; cg += CC[1] * sv; cb += CC[2] * sv;
                 }
                 }
-                const sh = 0.03 + clamp01(lam * 1.05 + 0.04);
+                const sh = 0.03 + sunSoft(lam);
                 if (seaS && seaS.beta) {
                   // a world with seas: the haze in its air seen down through it (the same the sea's own pass has near), toward
                   // the sky's own color at its horizon there (sea-draw.js hazeOver)

@@ -10,6 +10,7 @@
 // table's lookup is nearest or bilinear it is here, the hash and the noise in uint arithmetic as gfx.js has them.
 
 import { AIR_GLSL } from '../render/scatter.js';
+import { GLSL_LIGHT } from './lighting.js';
 
 /** One triangle covering the screen, from the vertex's index alone (no buffers). */
 export const OCEAN_VS = `#version 300 es
@@ -65,6 +66,7 @@ const vec3 KD = vec3(0.35, 0.07, 0.03);
 const vec2 COX = vec2(0.003, 5.12e-3);
 // (the air's forward scattering: scatter.js's numbers and lobe, the processor's own)
 ${AIR_GLSL}
+${GLSL_LIGHT}
 
 layout(std140) uniform Ocean { vec4 uO[OH_N]; };
 uniform sampler2D uBase;
@@ -304,7 +306,7 @@ vec3 seaLight(vec3 W, float bed, vec3 n, vec3 v, vec3 L, float sig2, vec3 skyC, 
   float mu = -dot(v, n);
   if (mu < 0.001) mu = 0.001;
   float lam = dot(L, n), lamN = lam;
-  float sunE = cl01(lam * 1.05 + 0.04) * lit, sk0 = lam * 2.5 + 0.3, skyK = skyA * cl01(sk0);
+  float sunE = lsSunSoft(lam) * lit, sk0 = lam * 2.5 + 0.3, skyK = skyA * cl01(sk0);
   float amb = 0.03 + 0.12 * skyK, E = sunE + amb;
   float sigma = sqrt(sig2 > 0.0 ? sig2 : 0.0);
   vec3 RR = roughRefl(mu, sigma);
@@ -355,7 +357,7 @@ vec3 seaFar(vec3 t, float fu, float fv, vec3 v, vec3 L, float footM, float cloud
   vec3 sky = uO[13].xyz;
   vec3 c = seaLight(W, wb.w, t, v, L, COX.x + COX.y * U, sky, uO[13].w, lit, min(1.0, 3.84e-6 * pow(U, 3.41)));
   if (cloudA > 0.0) {
-    float sun = lam * 1.05 + 0.04, sh = 0.03 + (sun <= 0.0 ? 0.0 : sun >= 1.0 ? 1.0 : sun) + fsSilver(dot(v, L), lam);
+    float sh = 0.03 + lsSunSoft(lam) + fsSilver(dot(v, L), lam);
     c += (uO[9].xyz * sh - c) * cloudA;
   }
   return c;
@@ -400,7 +402,7 @@ vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {
   float footM = (t * R * 1000.0 * sqrt(a)) / F;
   float wf = wetFrac(fu, fv);
   float ca = (FLAGS & (CLOUDS | CUMULUS | STORM)) != 0 ? cloudSheet(bp, fu, fv, w, footM) : 0.0;
-  float sh = 0.03 + cl01(lam * 1.05 + 0.04);
+  float sh = 0.03 + lsSunSoft(lam);
   vec3 CC = uO[9].xyz;
   if (wf < 1.0) {
     if ((FLAGS & DETAIL) != 0) {

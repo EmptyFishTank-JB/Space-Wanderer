@@ -66,9 +66,11 @@ export function keelLayout(ap, seed = 0, { crew = [] } = {}) {
     for (let x = -hx + 1.5; x < hx; x += 3) box('frame', x - 0.03, x + 0.03, s * (hy - 0.18) - 0.03, s * (hy - 0.18) + 0.03, 0, 1.0, { name: 'The rail' });
   }
   // ── the end walls: the lifts to the pads, a departure board over them ──
+  // (every face here is wound counterclockwise seen from the hall, so its normal points into it: the faces are culled
+  // from behind, and one wound the other way is simply not drawn; see tests/keel-textures.test.mjs)
   for (const e of [-1, 1]) {
     const x = e * hx, wy = hy + out;
-    const W = (y0, y1, z0, z1, m = 'panel') => add(m, e < 0 ? [[x, y1, z0], [x, y0, z0], [x, y0, z1], [x, y1, z1]] : [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]], { name: 'The gallery\'s end wall' });
+    const W = (y0, y1, z0, z1, m = 'panel') => add(m, e > 0 ? [[x, y1, z0], [x, y0, z0], [x, y0, z1], [x, y1, z1]] : [[x, y0, z0], [x, y1, z0], [x, y1, z1], [x, y0, z1]], { name: 'The gallery\'s end wall' });
     // (its outline: the glass leans out, so the wall's a trapezoid: a band at a time)
     const halfAt = (z) => hy + (z / h) * out;
     W(-halfAt(1), halfAt(1), 0, 1, 'dado');
@@ -83,20 +85,20 @@ export function keelLayout(ap, seed = 0, { crew = [] } = {}) {
     for (const y of [-2.6, 2.6]) {
       const L = LIFTS.find((q) => q.at[0] === x && q.at[1] === y);
       const xx = x - e * 0.02;
-      add('gate', e < 0 ? [[xx, y + 0.8, 0], [xx, y - 0.8, 0], [xx, y - 0.8, 2.6], [xx, y + 0.8, 2.6]] : [[xx, y - 0.8, 0], [xx, y + 0.8, 0], [xx, y + 0.8, 2.6], [xx, y - 0.8, 2.6]], { name: `Lift: pad ${L.pad}`, info: `The lift up through the truss to pad ${L.pad} and its boarding tube.` });
+      add('gate', e > 0 ? [[xx, y + 0.8, 0], [xx, y - 0.8, 0], [xx, y - 0.8, 2.6], [xx, y + 0.8, 2.6]] : [[xx, y - 0.8, 0], [xx, y + 0.8, 0], [xx, y + 0.8, 2.6], [xx, y - 0.8, 2.6]], { name: `Lift: pad ${L.pad}`, info: `The lift up through the truss to pad ${L.pad} and its boarding tube.` });
       box('hazard', x - 0.25, x + 0.25, y - 0.95, y - 0.8, 0, 2.75, { name: `Lift: pad ${L.pad}` }); box('hazard', x - 0.25, x + 0.25, y + 0.8, y + 0.95, 0, 2.75, { name: `Lift: pad ${L.pad}` });
       box('hazard', x - 0.25, x + 0.25, y - 0.95, y + 0.95, 2.6, 2.8, { name: `Lift: pad ${L.pad}` });
-      add('sign', e < 0 ? [[xx - e * 0.02, y + 0.6, 2.9], [xx - e * 0.02, y - 0.6, 2.9], [xx - e * 0.02, y - 0.6, 3.25], [xx - e * 0.02, y + 0.6, 3.25]] : [[xx - e * 0.02, y - 0.6, 2.9], [xx - e * 0.02, y + 0.6, 2.9], [xx - e * 0.02, y + 0.6, 3.25], [xx - e * 0.02, y - 0.6, 3.25]], { name: `PAD ${L.pad}` });
+      add('sign', e > 0 ? [[xx - e * 0.02, y + 0.6, 2.9], [xx - e * 0.02, y - 0.6, 2.9], [xx - e * 0.02, y - 0.6, 3.25], [xx - e * 0.02, y + 0.6, 3.25]] : [[xx - e * 0.02, y - 0.6, 2.9], [xx - e * 0.02, y + 0.6, 2.9], [xx - e * 0.02, y + 0.6, 3.25], [xx - e * 0.02, y - 0.6, 3.25]], { name: `PAD ${L.pad}` });
     }
     // the departure board across the top of the wall
-    add('screen', e < 0 ? [[x + 0.03, 3, 3.4], [x + 0.03, -3, 3.4], [x + 0.03, -3, 4.0], [x + 0.03, 3, 4.0]] : [[x - 0.03, -3, 3.4], [x - 0.03, 3, 3.4], [x - 0.03, 3, 4.0], [x - 0.03, -3, 4.0]], { name: 'Departures', info: 'The pads, and who\'s on them: in, docked, cleared out.' });
+    add('screen', e > 0 ? [[x - 0.03, 3, 3.4], [x - 0.03, -3, 3.4], [x - 0.03, -3, 4.0], [x - 0.03, 3, 4.0]] : [[x + 0.03, -3, 3.4], [x + 0.03, 3, 3.4], [x + 0.03, 3, 4.0], [x + 0.03, -3, 4.0]], { name: 'Departures', info: 'The pads, and who\'s on them: in, docked, cleared out.' });
   }
   // ── the core in the middle: the lift up to the middle pad, the crew board on its far side ──
   box('panel', -1.6, 1.6, -1.6, 1.6, 0, h, { name: 'The lift core', info: 'The middle pad\'s lift, straight up through the deck.' });
-  add('gate', [[0.8, -1.62, 0], [-0.8, -1.62, 0], [-0.8, -1.62, 2.6], [0.8, -1.62, 2.6]], { name: 'Lift: pad 3', info: 'The lift up to pad 3 and its boarding tube.' });
-  add('sign', [[0.6, -1.64, 2.9], [-0.6, -1.64, 2.9], [-0.6, -1.64, 3.25], [0.6, -1.64, 3.25]], { name: 'PAD 3' });
+  add('gate', [[-0.8, -1.62, 0], [0.8, -1.62, 0], [0.8, -1.62, 2.6], [-0.8, -1.62, 2.6]], { name: 'Lift: pad 3', info: 'The lift up to pad 3 and its boarding tube.' });
+  add('sign', [[-0.6, -1.64, 2.9], [0.6, -1.64, 2.9], [0.6, -1.64, 3.25], [-0.6, -1.64, 3.25]], { name: 'PAD 3' });
   for (const s of [-1, 1]) box('hazard', s * 1.6 - 0.12, s * 1.6 + 0.12, -1.72, 1.72, 0, h, { name: 'The lift core' });
-  add('screen', [[-1.2, 1.63, 1.2], [1.2, 1.63, 1.2], [1.2, 1.63, 2.6], [-1.2, 1.63, 2.6]], { name: 'Crew board', info: 'Who\'s looking for a berth today. E at the board.' });
+  add('screen', [[1.2, 1.63, 1.2], [-1.2, 1.63, 1.2], [-1.2, 1.63, 2.6], [1.2, 1.63, 2.6]], { name: 'Crew board', info: 'Who\'s looking for a berth today. E at the board.' });
   // ── the counters ──
   const solids = [{ room, x: [-1.7, 1.7], y: [-1.7, 1.7], name: 'The lift core' }];
   const solid = (x0, x1, y0, y1, name) => solids.push({ room, x: [x0, x1], y: [y0, y1], name });
