@@ -33,7 +33,7 @@ export function baseCell(altKm) {
 /**
  * The grids round a body-fixed direction nb, for an eye altKm above the ground.
  * Each: { level, n (vertices per side), pos: Float64Array (body-fixed km, xyz),
- * h: Float32Array (relief km), dir: Float64Array, hole: [i0, i1, j0, j1] | null }.
+ * h: Float32Array (relief km), dir: Float64Array, hole: [i0, i1, j0, j1] | null, memo }.
  */
 export function groundGrids(body, nb, altKm) {
   const F = faceOf(nb);
@@ -73,7 +73,7 @@ function build(body, F, cu, cv, step, level) {
     dir[o] = d[0]; dir[o + 1] = d[1]; dir[o + 2] = d[2];
     h[j * n + i] = hh;
   }
-  return { level, n, pos, h, dir, cu, cv };
+  return { level, n, pos, h, dir, cu, cv, memo: {} }; // (memo: what render.js ground() works out for a grid once, by how near the eye is: its sea and river vertices and its colors)
 }
 
 function stitched(grid) {

@@ -3580,6 +3580,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (o.system && o.system !== session.systemId) arrive({ id: o.system });
     const sc = session.scene, base = sc.bases.find((b) => b.ocean);
     if (!o.mode) return base ? null : 'no ocean station in this system';
+    if (o.mode === 'ground') { flying = 'ship'; panel = null; session.inside = false; session.ship.dock = null; session.ship.atSpire = null; session.ship.dockSpire = null; session.look = null; return null; } // (any world's ground: the ship out flying for tools/surface-shots.mjs, which then places things itself)
     if (!base) return 'no ocean station in this system';
     const body = sc.byId[base.bodyId], sh = session.ship, mode = o.mode;
     flying = 'ship'; panel = null; session.inside = false; sh.dock = null; sh.atSpire = null; sh.dockSpire = null; session.look = null;

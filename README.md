@@ -404,7 +404,12 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   never darkened. It stands in for global illumination, which can't be done here (below).
 - **Shadows**: the ships near the ground cast their shadows on it.
 - **Ground detail**: HIGH draws the boulders, stones, plants and grazing herds close to the ground; LOW leaves the
-  bare relief.
+  bare relief. Boulders and stones are faceted lumps (`src/flight/rocks.js`), each its own shape and size from
+  its cell's seed (five to eight sides, a ring of shoulders and a crown; slabs and knuckles, long or round), each
+  facet lit by the star on it, tinted its own way, dusted where it faces up, and, within 90 m (22 m for a stone),
+  laid with a rock grain of strata, cracks and flecks; further off, just the feet and the crown (a few triangles).
+  What the rover's wheels and the landing gear stand on is the same facets (`boulderTop`), so the rover climbs
+  what is drawn.
 - **Depth of field**: the chase camera only (and its free look): in focus at your craft and well past it (thirty
   times as far), softening a little beyond, never much; the sky, the stars and the worlds stay sharp, so a planet,
   its orbit lines and the station ahead still read. The first-person views are never blurred.
@@ -2779,7 +2784,16 @@ and over its colors lies a grain (pebbles and cracks on rock, crazing on ice, a
 speckle of growth on a living world), laid so that wherever it is there are
 about two screen pixels to a grain texel: from a few hundred meters it's the
 lay of the boulder fields, landed it's stones, and on foot it's grit at your
-boots. Each ship near the ground casts its shadow there (yours too, seen from
+boots. That grain no longer repeats in step: each cell of the mesh lays it turned or
+mirrored by quarter turns and shifted (by the cell's place on the world, so it holds
+still as the grids step), and a second, broader grain lies over it at 3.7 times its
+tile and a turn of its own (a scale that fits no whole number of the first's, so the
+two never fall into step); both are kept as the raster's `detail`/`detail2`. The
+colors vary on a larger scale too (`render.js` ground(): patches a few hundred meters
+and a few tens across, lighter or darker and warmer or cooler), a fine pale dust
+settles in the hollows of the near mesh, and loose scree of every tone lies on the
+slopes before they are bare rock. `node tools/surface-shots.mjs` photographs it
+(`docs/surfaces/`). Each ship near the ground casts its shadow there (yours too, seen from
 the seat), sharp under it and fading the higher it goes, gone with the sun
 low or set. The altitude gauge reads from the ground under you to your gear,
 as the ALT readout does, so both read 0 as you touch down.

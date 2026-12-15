@@ -4,7 +4,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data, fresh } from './helpers.mjs';
-import { systemScene, advance, v3, stationFrame, stationClear, relief, PADS, PARKED, STATION, solid, latLon, atLatLon } from '../src/flight/world3d.js';
+import { systemScene, advance, v3, stationFrame, stationClear, relief, PADS, PARKED, STATION, solid, latLon, atLatLon, boulderTop } from '../src/flight/world3d.js'; // (boulderTop: the rover drives over rocks now, rocks.js)
 import { makeCraft, flyStep, wellLimit, requestDocking, toWorld, fromWorld, inStation, altitude, placeOnGround, placeOnPad, CHARGE_S, ortho } from '../src/flight/craft.js';
 import { groundGrids, CELLS } from '../src/flight/ground.js';
 import { stationIn } from '../src/space/ports.js';
@@ -196,7 +196,7 @@ test('the rover keeps its wheels on the ground and tilts with it', () => {
   for (let i = 0; i < 600; i++) {
     flyStep(sc, r, { ...I, yaw: i < 200 ? 0.6 : 0 }, 0.05);
     const a = altitude(sc, r);
-    assert.ok(Math.abs(a.alt) < 1e-9, 'on the ground');
+    assert.ok(Math.abs(a.alt - boulderTop(b, a.n)) < 1e-9, 'on the ground'); // (or on the rock under it: the wheels stand on boulderTop's facets)
     assert.ok(v3.dot(r.u, a.n) > 0.5, 'upright');
   }
   assert.ok(v3.len(v3.sub(r.p, p0)) > 0.2, 'drove a few hundred meters');

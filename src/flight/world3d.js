@@ -11,6 +11,7 @@ import { STATION_TYPES, stationTypeOf, solidHit } from './stationtypes.js';
 import { getSystem, bodyPos, KM_PER_LS, keplerAt, keplerEAt } from '../space/system.js';
 import { stationsIn, basesIn } from '../space/ports.js';
 import { hash, strHash, fbm3, noise3 } from '../render/gfx.js';
+import { rockOf, rockHeight } from './rocks.js';
 import { bodyTexture, TEX_W, TEX_H, craterSpots } from '../render/celestial.js';
 import { coastDry, coastBedAt } from './coast.js';
 import { oceanSite } from './oceanstation.js';
@@ -309,7 +310,7 @@ function craterRelief(body, n) {
 /**
  * How high a boulder stands at a body-fixed direction (km over the relief there; 0 where there's none): the same
  * boulders render.js's detail() draws, found the same way (a 40 m latitude and longitude grid from the world's seed,
- * one boulder at most to a cell, 2 to 11 m across its foot), each a low cone for whatever stands on it.
+ * one boulder at most to a cell, 2 to 11 m across its foot), each a faceted lump (rocks.js: the facets drawn are the facets stood on).
  */
 export const BOULDER_CELL_M = 40;
 const STONY = { rocky: 1, high_metal: 1, metal_rich: 1.1, icy: 0.6, ammonia: 0.5, earth_like: 0.35 };
@@ -322,9 +323,12 @@ export function boulderTop(body, n) {
     const rowLat = (i + 0.5) * dth, dph = dth / Math.max(0.15, Math.cos(rowLat)), j0 = Math.floor(lon / dph);
     for (let j = j0 - 1; j <= j0 + 1; j++) {
       if (hash(i, j, seed) >= dens) continue;
-      const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph, h1 = hash(i, j, seed + 13), h2 = hash(i, j, seed + 14);
-      const s0 = 2 + h1 * h1 * 9, peak = s0 * (0.5 + h2 * 0.5), d = Math.hypot((lat - la) * R0, (lon - lo) * R0 * Math.cos(lat)) * 1000;
-      if (d < s0) top = Math.max(top, (peak * (1 - d / s0)) / 1000);
+      const la = (i + hash(i, j, seed + 11)) * dth, lo = (j + hash(i, j, seed + 12)) * dph;
+      const dx = (lon - lo) * R0 * Math.cos(lat) * 1000, dy = (lat - la) * R0 * 1000;
+      if (dx * dx + dy * dy > 20 * 20) continue; // (a rock's widest foot is under 20 m: most are nowhere near)
+      // (the facets of the rock the renderer draws there: rocks.js)
+      const t = rockHeight(rockOf('boulder', i, j, seed), dx, dy) / 1000;
+      if (t > top) top = t;
     }
   }
   return top;

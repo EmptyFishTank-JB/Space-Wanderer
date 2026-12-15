@@ -36,7 +36,8 @@ import { C_KMS, dropAltitude } from './craft.js';
 import { shipModel } from '../render/hull3d.js';
 import { LIGHT } from './gpu-models.js';
 import { hullOf } from '../ships/index.js';
-import { grainFor, GRAIN } from './grain.js';
+import { grainFor, grainBroad, grainRock, GRAIN } from './grain.js';
+import { rockOf, ROCK_NEAR } from './rocks.js';
 import { weatherOf, sampleAir } from './atmosphere.js';
 import { GiantAir } from './haze.js';
 import { SeaPass, seaFar, cloudSheet, seaFarCtx, hazeBeta, hazeOver } from './sea-draw.js';
@@ -67,6 +68,7 @@ function meshColor(sp) {
 function setScale(s) { SCALE = s; W = Math.round(W0 * s); H = Math.round(H0 * s); FOCAL = FOCAL0 * s; }
 /** A glow, its reach kept the same on screen at any render scale. */
 const glowS = (ctx, c, x, y, r, a) => glow(ctx, c, x, y, r * SCALE, a);
+const BROAD_K = 1 / 3.7, BROAD_TURN = [0.41, 1.13, 2.0, 2.72, 3.6, 5.3]; // (the second grain's scale, and the turns a cell may give it)
 const TAU = Math.PI * 2;
 /** ms since t0, to a tenth (the renderer's own timings, this.stats). */
 const since = (t0) => +(performance.now() - t0).toFixed(1);
@@ -1641,21 +1643,38 @@ export class SpaceRenderer {
     // each nearer, finer ring shows finer grain; all from one origin, snapped to the coarsest tile, so the tiles line up
     // (each triangle takes the tile that puts about two pixels to a texel where it is, so close up, to your feet, the
     // grain keeps getting finer: powers of two meters, from half a meter to its ring's own)
-    const grain = grainFor(body.b.type), Rm = body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v));
+    const grain = grainFor(body.b.type), broad = grainBroad(body.b.type), Rm = body.R * 1000, pow2 = (v) => 2 ** Math.round(Math.log2(v));
     const Tmax = pow2(grids[grids.length - 1].g * 4000), u0 = Math.floor((grids[0].cu * Rm) / Tmax) * Tmax, w0 = Math.floor((grids[0].cv * Rm) / Tmax) * Tmax;
     for (const g of grids) {
       const n = g.n, P = g.pos;
       const step = g.g / body.R, ringTile = pow2(g.g * 4000), half = CELLS / 2;
-      const uvAt = (i, tile) => [((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN];
-      const vx = new Float64Array(n * n * 3), cols = new Array(n * n);
+      // each cell lays the grain its own way (turned or mirrored by quarter turns, shifted), by the cell's place on the world, so the tile's
+      // repeat doesn't line up cell on cell; and a second, broader grain over it, at a scale (3.7 of the tile's) and a turn that fit no whole
+      // number of the first's, a different turn for each cell too
+      const uvAt = (i, tile, tf) => {
+        let u = ((g.cu + ((i % n) - half) * step) * Rm - u0) / tile * GRAIN, v = ((g.cv + (((i / n) | 0) - half) * step) * Rm - w0) / tile * GRAIN;
+        if (tf.sw) { const t = u; u = v; v = t; }
+        if (tf.fu) u = -u;
+        if (tf.fv) v = -v;
+        return [u + tf.ou, v + tf.ov];
+      };
+      const cellI0 = Math.round(g.cu / step) - half, cellJ0 = Math.round(g.cv / step) - half, lvlSeed = Math.round(Math.log2(g.g * 1000)) * 31 + 7;
+      const cellTf = (ci, cj) => {
+        const h = hash(cellI0 + ci, cellJ0 + cj, lvlSeed), h2 = hash(cellJ0 + cj, cellI0 + ci, lvlSeed + 5), k = Math.floor(h * 8), a2 = BROAD_TURN[Math.floor(h2 * BROAD_TURN.length)];
+        const c2 = Math.cos(a2) * BROAD_K, s2 = Math.sin(a2) * BROAD_K;
+        return { sw: k & 1, fu: k & 2, fv: k & 4, ou: h2 * 64, ov: h * 64, m: [c2, -s2, s2, c2, h * 97, h2 * 61] };
+      };
+      const vx = new Float64Array(n * n * 3);
+      // (the sea, the rivers and the colors of a grid are the same each frame, by how near the eye is (the near rings take more noise): kept with the grid)
+      const mkey = (near.alt < 4 ? 1 : 0) + (near.alt < 6 ? 2 : 0), M = g.memo[mkey] ??= { sea: null, river: null, cols: new Array(n * n) }, cols = M.cols;
       // which vertices are in the sea (and which in a river): a face all in the sea isn't drawn here, the sea's own pass
       // draws the water there (sea-draw.js); a face only partly in it is drawn as land, the water's side sunk under the
       // sea, so the shore is where the sea's surface meets it
       const ocean = body.b.type === 'water_world', alive = body.b.type === 'earth_like', seas = !!body.seas;
-      const sea = new Uint8Array(n * n), river = new Uint8Array(n * n), dirAt = (i) => [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
+      const fresh = !M.sea, sea = M.sea ??= new Uint8Array(n * n), river = M.river ??= new Uint8Array(n * n), dirAt = (i) => [g.dir[i * 3], g.dir[i * 3 + 1], g.dir[i * 3 + 2]];
       for (let i = 0; i < n * n; i++) {
         vx[i * 3] = (P[i * 3] - eyeB[0]) * 1000; vx[i * 3 + 1] = (P[i * 3 + 1] - eyeB[1]) * 1000; vx[i * 3 + 2] = (P[i * 3 + 2] - eyeB[2]) * 1000;
-        if (!seas) continue;
+        if (!seas || !fresh) continue;
         if (ocean) { if (!(g.h[i] > 0)) sea[i] = 1; continue; } // (a water world's sea, but where its coast's islets stand out of it)
         const d = dirAt(i);
         if (wetAt(body, d)) sea[i] = 1;
@@ -1673,17 +1692,33 @@ export class SpaceRenderer {
         const hk = clamp01(0.5 + g.h[i] / (body.relief * 1.6 + 0.01));
         // and close up, grit at a few tens of meters, so the ground has a grain to it
         const fine = near.alt < 4 ? 0.12 * (noise3(d[0] * body.R * 40, d[1] * body.R * 40, d[2] * body.R * 40, 24) - 0.5) : 0;
+        // and the macro variation the grain can't give: broad patches at a few hundred meters and a few tens, lighter or darker and warmer or cooler,
+        // so no stretch of ground is one tone (for the near rings only: further out the map's own colors carry it)
+        let mk = 1, wk = 0;
+        if (near.alt < 6) {
+          const m1 = noise3(d[0] * body.R * 3.1, d[1] * body.R * 3.1, d[2] * body.R * 3.1, 41), m2 = noise3(d[0] * body.R * 27, d[1] * body.R * 27, d[2] * body.R * 27, 42), m3 = noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 43);
+          mk = 1 + 0.28 * (m1 - 0.5) + (g.g < 0.02 ? 0.22 * (m2 - 0.5) : 0); // (the finer patches only where the mesh's cells are finer than they are) wk = (m3 - 0.5) * 0.2;
+        }
         const al = 0.78 + 0.34 * noise3(d[0] * 700, d[1] * 700, d[2] * 700, 21) + 0.22 * (noise3(d[0] * 6000, d[1] * 6000, d[2] * 6000, 22) - 0.5) + 0.1 * (noise3(d[0] * 40000, d[1] * 40000, d[2] * 40000, 23) - 0.5) + fine;
         // a shore's sand where the land goes under the water; a water world's islets, sand and dark coral rock
         if (sea[i]) return (cols[i] = mul([176, 162, 124], 0.75 + 0.25 * al));
         if (ocean) return (cols[i] = mul(mix([52, 60, 58], [176, 150, 104], clamp01(noise3(d[0] * body.R * 9, d[1] * body.R * 9, d[2] * body.R * 9, 27) * 1.4 - 0.1)), 0.7 + 0.3 * al));
         if (river[i]) return (cols[i] = mul([60, 110, 150], 0.95));
-        return (cols[i] = mul(base, (0.7 + 0.5 * hk) * al));
+        // dust in hollows: where the ground lies below the mean of its four neighbors, a fine pale dust has settled, smoothing the colors
+        // and evening out the grain; the ground's higher parts are more bared rock
+        const ix = i % n, iy = (i / n) | 0;
+        let hollow = 0;
+        if (near.alt < 6 && g.level < 3 && ix > 0 && iy > 0 && ix < n - 1 && iy < n - 1) hollow = clamp01(((g.h[i - 1] + g.h[i + 1] + g.h[i - n] + g.h[i + n]) / 4 - g.h[i]) / (g.g * 0.06 + 1e-9));
+        let c = mul(base, (0.7 + 0.5 * hk) * al * mk);
+        if (wk) c = [c[0] * (1 + wk), c[1], c[2] * (1 - wk)];
+        if (hollow > 0) c = mix(c, mul(mix(base, [214, 198, 168], 0.45), (0.8 + 0.4 * hk) * mk), hollow * 0.25);
+        return (cols[i] = c);
       };
       const [hi0, hi1, hj0, hj1] = g.hole || [-1, -1, -1, -1];
       for (let j = 0; j < n - 1; j++) for (let i = 0; i < n - 1; i++) {
         if (i >= hi0 && i < hi1 && j >= hj0 && j < hj1) continue;
         const a = j * n + i, b = a + 1, c = a + n + 1, d = a + n;
+        let tf = null;
         if (sea[a] && sea[b] && sea[c] && sea[d]) continue; // (all water: neither triangle drawn here, no arrays made for them)
         for (const [p, q, s] of [[a, b, c], [a, c, d]]) {
           if (sea[p] && sea[q] && sea[s]) continue; // (all water: the sea's pass draws it)
@@ -1703,6 +1738,8 @@ export class SpaceRenderer {
           const slope = v3.dot(nn, [g.dir[p * 3], g.dir[p * 3 + 1], g.dir[p * 3 + 2]]);
           let cc = mix(mix(colorAt(p), colorAt(q), 0.5), colorAt(s), 0.33);
           if (slope < 0.82) cc = mix(cc, rock, clamp01((0.82 - slope) * 3));
+          // scree on the slopes: where it steepens (before the bare rock), loose stones of every tone, each facet its own shade
+          if (slope < 0.95 && slope >= 0.82) { tf ??= cellTf(i, j); cc = mul(mix(cc, rock, 0.3), 0.8 + 0.4 * (((tf.ou / 64) + (q === b ? 0 : 0.37)) % 1)); }
           let lit = 0.06 + sunSoft((lam * 1.2 - 0.09) / 1.05); // starlight on the night side (the same ramp as before, eased in at its ends: no corner at the terminator)
           for (const l of lamps) {
             const vx2 = A[0] - l.p[0], vy2 = A[1] - l.p[1], vz2 = A[2] - l.p[2], dl = Math.hypot(vx2, vy2, vz2);
@@ -1722,7 +1759,8 @@ export class SpaceRenderer {
           if (hz < 0.6 && !river[p]) {
             const dm = Math.min(Math.hypot(A[0], A[1], A[2]), Math.hypot(B[0], B[1], B[2]), Math.hypot(C[0], C[1], C[2]));
             const tile = Math.max(0.5, Math.min(ringTile, pow2((2 * GRAIN * Math.max(0.5, dm)) / FOCAL)));
-            R.poly([A, B, C], [uvAt(p, tile), uvAt(q, tile), uvAt(s, tile)], { detail: grain, tint: cc });
+            tf ??= cellTf(i, j);
+            R.poly([A, B, C], [uvAt(p, tile, tf), uvAt(q, tile, tf), uvAt(s, tile, tf)], { detail: grain, tint: cc, detail2: broad, d2m: tf.m });
           }
           else R.poly([A, B, C], null, { color: pack(cc) });
           tris++;
@@ -1771,6 +1809,7 @@ export class SpaceRenderer {
     const rockC = mix(pal.dark || mul(pal.land || pal.base || [120, 110, 100], 0.75), [62, 56, 50], 0.45), plantC = [[38, 84, 36], [58, 98, 34], [34, 70, 48], [92, 110, 40]];
     const layers = [['boulder', 40, 700, 0.32 * stony], ['stone', 7, 70, 0.45 * stony]];
     if (life) layers.push(['plant', 7, 170, 0.6], ['herd', 110, 520, 0.22]);
+    const rockGrain = grainRock(type);
     const bodyKey = `${(this.o && this.o.scene && this.o.scene.sys.id) || ''}:${body.id}`;
     if (!this.detailCache || this.detailCache.body !== bodyKey) this.detailCache = { body: bodyKey, cells: new Map() };
     const cache = this.detailCache.cells, seed = body.seed || 1;
@@ -1803,11 +1842,31 @@ export class SpaceRenderer {
           const at = (a, b, c) => v3.add(rel, v3.add(v3.add(v3.mul(it.east, a), v3.mul(it.north, b)), v3.mul(it.nn, c)));
           drawn++;
           if (kind === 'boulder' || kind === 'stone') {
-            // a low lump: a squashed, jittered octahedron, half sunk
-            const s0 = kind === 'boulder' ? 2 + it.h1 * it.h1 * 9 : 0.2 + it.h1 * 0.6, top = at(0, 0, s0 * (0.5 + it.h2 * 0.5));
-            const ring = [0, 1, 2, 3].map((k) => { const a = (k * Math.PI) / 2 + it.h3 * 3; return at(Math.cos(a) * s0 * (0.8 + 0.4 * hash(k, i, j)), Math.sin(a) * s0 * (0.8 + 0.4 * hash(j, k, i)), -s0 * 0.15); });
-            const c = mul(rockC, 0.75 + it.h2 * 0.5);
-            for (let k = 0; k < 4; k++) face([top, ring[k], ring[(k + 1) % 4]], c);
+            // a faceted lump (rocks.js: the same facets the wheels and the landing gear stand on): its feet sunk, its shoulders near, its crown;
+            // each facet shaded by the light on it and tinted its own way, a grain of rock laid on near ones; from afar, just the feet and the crown
+            const rk = it.rock || (it.rock = rockOf(kind, i, j, seed)), near = dist < ROCK_NEAR[kind], tris = near ? rk.hi : rk.lo, off = near ? 0 : rk.hi.length;
+            const base = mix(mix(rockC, mul(pal.land || pal.base || [120, 110, 100], 0.95), 0.75), it.h3 > 0.5 ? [92, 76, 64] : [70, 74, 82], 0.1 + 0.2 * it.h1), c0 = mul(base, 0.85 + it.h2 * 0.5);
+            const L = rk.verts, V = new Array(L.length), vt = (q) => V[q] || (V[q] = at(L[q][0], L[q][1], L[q][2])), tile = Math.min(3, Math.max(0.5, rk.s0 * 0.4));
+            const mid = at(0, 0, rk.peak * 0.3), landC = mul(pal.land || pal.base || [120, 110, 100], 0.9);
+            for (let f = 0; f < tris.length; f++) {
+              const [a, b, c] = tris[f], A = vt(a), B = vt(b), C = vt(c);
+              let nx = (B[1] - A[1]) * (C[2] - A[2]) - (B[2] - A[2]) * (C[1] - A[1]), ny = (B[2] - A[2]) * (C[0] - A[0]) - (B[0] - A[0]) * (C[2] - A[2]), nz = (B[0] - A[0]) * (C[1] - A[1]) - (B[1] - A[1]) * (C[0] - A[0]);
+              const il = 1 / (Math.hypot(nx, ny, nz) || 1);
+              nx *= il; ny *= il; nz *= il;
+              // outward: away from the rock's middle
+              if (nx * ((A[0] + B[0] + C[0]) / 3 - mid[0]) + ny * ((A[1] + B[1] + C[1]) / 3 - mid[1]) + nz * ((A[2] + B[2] + C[2]) / 3 - mid[2]) < 0) { nx = -nx; ny = -ny; nz = -nz; }
+              if (nx * A[0] + ny * A[1] + nz * A[2] > 0) continue; // (turned from the eye: the eye is at the origin)
+              const lam = nx * Lb[0] + ny * Lb[1] + nz * Lb[2], up = nx * it.nn[0] + ny * it.nn[1] + nz * it.nn[2], tn = rk.tint[off + f];
+              // (dust settled on what faces up)
+              const cf = mix([c0[0] * tn[0], c0[1] * tn[1], c0[2] * tn[2]], landC, clamp01(up - 0.35) * 0.35);
+              const col = mul(cf, 0.18 + 0.95 * sunSoft((lam * 1.2 - 0.09) / 1.05) + 0.1 * clamp01(up));
+              if (near) {
+                // the facet's own grain: laid by the two axes its plane lies nearest, a tile to the rock's size
+                const lx = nx * it.east[0] + ny * it.east[1] + nz * it.east[2], ly = nx * it.north[0] + ny * it.north[1] + nz * it.north[2], ax = Math.abs(lx), ay = Math.abs(ly), az = Math.abs(up);
+                const d = ax > ay ? (ax > az ? 0 : 2) : (ay > az ? 1 : 2), pa = d === 0 ? 1 : 0, pb = d === 2 ? 1 : 2, S = GRAIN / tile, o1 = it.h2 * 64, o2 = it.h1 * 64;
+                R.poly([A, B, C], [[L[a][pa] * S + o1, L[a][pb] * S + o2], [L[b][pa] * S + o1, L[b][pb] * S + o2], [L[c][pa] * S + o1, L[c][pb] * S + o2]], { detail: rockGrain, tint: col });
+              } else R.poly([A, B, C], null, { color: pack(col) });
+            }
           } else if (kind === 'plant') {
             // a tuft, a shrub or a small tree: two crossed blades, a crown on the biggest
             const tree = it.h2 > 0.8, s0 = tree ? 3 + it.h1 * 5 : 0.5 + it.h1 * 1.6, c = plantC[Math.floor(it.h3 * plantC.length)], a = it.h2 * 3;

@@ -77,7 +77,9 @@ export class Raster {
    * A convex polygon (ship-frame points, each optionally with a texel
    * [u, v]) in one material: { tex: { w, h, data: Uint32Array, wrap }, shade },
    * { color: packed }, or { detail: { w, h, data: Uint8Array (128 is 1) }, tint: [r, g, b] } (a grayscale detail
-   * laid over a color, wrapping). `id` is reported if it ends up under the crosshair.
+   * laid over a color, wrapping; and optionally `detail2: { w, h (powers of two), data }` with `d2m: [a, b, c, d, e, f]`, a second grain
+   * laid over that at its own scale and turn: the texel (u, v) of the first is (a u + b v + e, c u + d v + f) in the second, so the
+   * two repeat out of step). `id` is reported if it ends up under the crosshair.
    */
   poly(pts, uvs, mat, id = null) {
     // into view space, then clip against the near plane, carrying the texels along
@@ -116,6 +118,8 @@ export class Raster {
     const color = this.color, depth = this.depth;
     const dtl = mat.detail, tex = mat.tex || dtl, flat = mat.color;
     const tw = tex ? tex.w : 0, th = tex ? tex.h : 0, td = tex ? tex.data : null, wrap = tex ? !!tex.wrap || !!dtl : false;
+    const d2 = dtl && mat.detail2 ? mat.detail2 : null, d2d = d2 ? d2.data : null, d2m = d2 ? mat.d2m : null, D0 = d2 ? d2m[0] : 0, D1 = d2 ? d2m[1] : 0, D2 = d2 ? d2m[2] : 0, D3 = d2 ? d2m[3] : 0, D4 = d2 ? d2m[4] + (1 << 22) : 0, D5 = d2 ? d2m[5] + (1 << 22) : 0, // (the offsets lifted clear of zero: `| 0` then floors)
+      d2w = d2 ? d2.w - 1 : 0, d2s = d2 ? Math.log2(d2.w) : 0;
     const tr = dtl ? mat.tint[0] / 128 : 0, tg = dtl ? mat.tint[1] / 128 : 0, tb = dtl ? mat.tint[2] / 128 : 0;
     const sh = Math.round((mat.shade ?? 1) * 256);
     const cx = this.cx, cy = this.cy;
@@ -140,7 +144,8 @@ export class Raster {
           if (wrap) { ix %= tw; if (ix < 0) ix += tw; iy %= th; if (iy < 0) iy += th; }
           else { if (ix < 0) ix = 0; else if (ix >= tw) ix = tw - 1; if (iy < 0) iy = 0; else if (iy >= th) iy = th - 1; }
           if (dtl) {
-            const dd = td[iy * tw + ix];
+            let dd = td[iy * tw + ix];
+            if (d2d) dd = (dd * d2d[((((D2 * tu + D3 * tv + D5) | 0) & d2w) << d2s) + (((D0 * tu + D1 * tv + D4) | 0) & d2w)]) >> 7;
             px = 0xff000000 | (Math.min(255, (tb * dd) | 0) << 16) | (Math.min(255, (tg * dd) | 0) << 8) | Math.min(255, (tr * dd) | 0);
             depth[k] = iz; color[k] = px;
             if (x === cx && y === cy) this.hit = { id, u: tu, v: tv, z: 1 / iz };
