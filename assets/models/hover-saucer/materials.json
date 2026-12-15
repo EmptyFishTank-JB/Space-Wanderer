@@ -1,0 +1,154 @@
+{
+  "format": "hover-saucer-materials",
+  "version": 1,
+  "materials": {
+    "white": {
+      "label": "White hull enamel",
+      "color": "#ced0d2",
+      "palette": {
+        ".": "#ced0d2"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "gunmetal": {
+      "label": "Gunmetal armor",
+      "color": "#67696e",
+      "palette": {
+        ".": "#67696e"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "orange": {
+      "label": "Orange marking",
+      "color": "#ef972c",
+      "palette": {
+        ".": "#ef972c"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "mechanical": {
+      "label": "Bare mechanical metal",
+      "color": "#79797a",
+      "palette": {
+        ".": "#79797a"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "recess": {
+      "label": "Dark recess",
+      "color": "#222327",
+      "palette": {
+        ".": "#222327"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "thrust_glow": {
+      "label": "Thruster glow",
+      "color": "#81e5ff",
+      "palette": {
+        ".": "#81e5ff"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "emissive": true
+    },
+    "lamp": {
+      "label": "Head and nose lamps",
+      "color": "#e1f3ff",
+      "palette": {
+        ".": "#e1f3ff"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "emissive": true
+    },
+    "seat": {
+      "label": "Seat fabric",
+      "color": "#8e897e",
+      "palette": {
+        ".": "#8e897e"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "screen": {
+      "label": "Cockpit screen",
+      "color": "#ff593f",
+      "palette": {
+        ".": "#ff593f"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "emissive": true
+    },
+    "glass": {
+      "label": "Smoked canopy glass",
+      "color": "#bcdae1",
+      "palette": {
+        ".": "#bcdae1"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "alpha": 0.22
+    },
+    "pale": {
+      "label": "Pale gray hull panel",
+      "color": "#b6b8bc",
+      "palette": {
+        ".": "#b6b8bc"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "steel": {
+      "label": "Brushed steel fitting",
+      "color": "#95979a",
+      "palette": {
+        ".": "#95979a"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1
+    },
+    "glass_tint": {
+      "label": "Tinted lower windshield",
+      "color": "#86979f",
+      "palette": {
+        ".": "#86979f"
+      },
+      "tile": [
+        "."
+      ],
+      "tileMeters": 1,
+      "alpha": 0.42
+    }
+  }
+}
