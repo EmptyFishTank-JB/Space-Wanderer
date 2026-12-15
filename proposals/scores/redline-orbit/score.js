@@ -8,14 +8,14 @@ const hz = (n) => ROOT_HZ * 2 ** (n / 12);
 const repeat = (pattern, bars, tweak = () => ({})) => Array.from({ length: bars }, (_, bar) =>
   pattern.map((event) => ({ ...event, step: event.step + bar * STEPS_PER_BAR, ...tweak(bar, event) })),
 ).flat();
-const kickBar = [{ step: 0 }, { step: 4 }, { step: 8 }, { step: 12 }, { step: 16 }, { step: 20 }, { step: 24 }, { step: 28 }];
-const snareBar = [{ step: 4 }, { step: 12 }, { step: 20 }, { step: 28 }];
-const hatBar = Array.from({ length: 16 }, (_, i) => ({ step: i * 2, level: i % 4 === 2 ? 0.52 : 0.3, duration: 0.22 }));
+const kickBar = [{ step: 0 }, { step: 2 }, { step: 4 }, { step: 6 }];
+const snareBar = [{ step: 2 }, { step: 6 }];
+const hatBar = Array.from({ length: 8 }, (_, i) => ({ step: i, level: i % 4 === 2 ? 0.52 : 0.3, duration: 0.22 }));
 const arpA = [0, 7, 12, 19, 12, 7, 14, 19].map((semitones, i) => ({ step: i, semitones, duration: 0.42, level: i % 2 ? 0.7 : 0.88 }));
 const arpB = [0, 7, 12, 19, 14, 7, 12, 21].map((semitones, i) => ({ step: i, semitones, duration: 0.42, level: i % 2 ? 0.66 : 0.84 }));
-const leadA = [{ step: 6, semitones: 31 }, { step: 14, semitones: 28 }, { step: 22, semitones: 26 }, { step: 30, semitones: 21 }]
+const leadA = [{ step: 1, semitones: 31 }, { step: 5, semitones: 28 }]
   .map((event) => ({ ...event, duration: 1.1, attack: 0.025, release: 0.5 }));
-const leadB = [{ step: 2, semitones: 33 }, { step: 10, semitones: 31 }, { step: 18, semitones: 28 }, { step: 26, semitones: 24 }]
+const leadB = [{ step: 3, semitones: 33 }, { step: 7, semitones: 31 }]
   .map((event) => ({ ...event, duration: 0.9, attack: 0.02, release: 0.42 }));
 
 const part = (id, instrument, level, events, extra = {}) => ({ id, instrument, on: true, level, events, ...extra });
@@ -30,7 +30,7 @@ export const REDLINE_ORBIT_ARRANGEMENT = {
       part('kick-drive', 'kick', 0.72, repeat(kickBar, 4, (bar, event) => bar === 3 && event.step % 8 === 4 ? { level: 0.72 } : {})),
       part('snare-drive', 'snare', 0.56, repeat(snareBar, 4)),
       part('hi-hat-engine', 'hat', 0.29, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.72, repeat([{ step: 0, semitones: 0, duration: 3.4 }, { step: 8, semitones: 0, duration: 3.4 }, { step: 16, semitones: -3, duration: 3.4 }, { step: 24, semitones: -5, duration: 3.4 }], 4)),
+      part('sub-thrust', 'sub', 0.72, repeat([{ step: 0, semitones: 0, duration: 3.4 }, { step: 4, semitones: 0, duration: 3.4 }], 4)),
       part('velocity-arp', 'arp', 0.62, repeat(arpA, 4)),
       part('race-call', 'lead', 0.35, repeat(leadA, 4)),
     ]),
@@ -38,7 +38,7 @@ export const REDLINE_ORBIT_ARRANGEMENT = {
       part('kick-drive', 'kick', 0.78, repeat(kickBar, 4)),
       part('snare-drive', 'snare', 0.62, repeat(snareBar, 4, (bar) => bar === 3 ? { level: 1.2 } : {})),
       part('hi-hat-engine', 'hat', 0.34, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.76, repeat([{ step: 0, semitones: -3, duration: 3.5 }, { step: 8, semitones: -3, duration: 3.5 }, { step: 16, semitones: -5, duration: 3.5 }, { step: 24, semitones: -8, duration: 3.5 }], 4)),
+      part('sub-thrust', 'sub', 0.76, repeat([{ step: 0, semitones: -3, duration: 3.5 }, { step: 4, semitones: -3, duration: 3.5 }], 4)),
       part('velocity-arp', 'arp', 0.68, repeat(arpB, 4)),
       part('race-call', 'lead', 0.42, repeat(leadB, 4)),
       part('boost-riser', 'sweep', 0.2, [{ step: 24, duration: 2.2, frequency: 360 }]),
@@ -47,7 +47,7 @@ export const REDLINE_ORBIT_ARRANGEMENT = {
       part('kick-drive', 'kick', 0.7, repeat(kickBar, 4, (bar, event) => bar % 2 === 1 && event.step % 8 === 4 ? { level: 0.65 } : {})),
       part('snare-drive', 'snare', 0.58, repeat(snareBar, 4)),
       part('hi-hat-engine', 'hat', 0.31, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.72, repeat([{ step: 0, semitones: -8, duration: 3.5 }, { step: 8, semitones: -8, duration: 3.5 }, { step: 16, semitones: -5, duration: 3.5 }, { step: 24, semitones: -3, duration: 3.5 }], 4)),
+      part('sub-thrust', 'sub', 0.72, repeat([{ step: 0, semitones: -8, duration: 3.5 }, { step: 4, semitones: -5, duration: 3.5 }], 4)),
       part('velocity-arp', 'arp', 0.58, repeat(arpA, 4)),
       part('race-call', 'lead', 0.3, repeat(leadA, 4), { intensityLinked: true }),
       part('starfield-air', 'sweep', 0.11, [{ step: 0, duration: 18, frequency: 920, slow: true }]),
@@ -56,7 +56,7 @@ export const REDLINE_ORBIT_ARRANGEMENT = {
       part('kick-drive', 'kick', 0.82, repeat(kickBar, 4)),
       part('snare-drive', 'snare', 0.68, repeat(snareBar, 4)),
       part('hi-hat-engine', 'hat', 0.38, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.78, repeat([{ step: 0, semitones: 0, duration: 3.6 }, { step: 8, semitones: -3, duration: 3.6 }, { step: 16, semitones: -5, duration: 3.6 }, { step: 24, semitones: -3, duration: 3.6 }], 4)),
+      part('sub-thrust', 'sub', 0.78, repeat([{ step: 0, semitones: 0, duration: 3.6 }, { step: 4, semitones: -3, duration: 3.6 }], 4)),
       part('velocity-arp', 'arp', 0.72, repeat(arpB, 4)),
       part('race-call', 'lead', 0.48, repeat(leadB, 4)),
       part('finish-flare', 'sweep', 0.2, [{ step: 28, duration: 2.0, frequency: 480 }]),
