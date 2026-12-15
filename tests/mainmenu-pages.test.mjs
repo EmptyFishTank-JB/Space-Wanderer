@@ -125,7 +125,7 @@ test('every page\'s boxes fit the picture, the words and the foot; the developer
 test('the old general options\' rows: UI SIZE, SCREEN and FPS COUNTER went to VIDEO, the rest stay on GAME', () => {
   const game = OPTION_ROWS.map((r) => r.id);
   for (const moved of ['uiSize', 'screen', 'fps']) { assert.ok(!game.includes(moved), `${moved} left GAME`); assert.equal(VIDEO_ROWS.filter((id) => id === moved).length, 1, `${moved} is on VIDEO`); }
-  assert.deepEqual(game, ['buttons', 'invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'reticle', 'invertChaseX', 'invertChaseY', 'raceMap', 'rumble', 'triggerRumble', 'testRumble', 'version', 'back']); // (raceMap: the speeder's minimap, 2D, 3D or AUTO; rumble, triggerRumble, testRumble: the controller's rumble settings, src/ui/haptics.js)
+  assert.deepEqual(game, ['buttons', 'invertWalk', 'invertFly', 'invertFlyX', 'invertLookX', 'invertLookY', 'reticle', 'invertChaseX', 'invertChaseY', 'raceMap', 'raceDifficulty', 'rumble', 'triggerRumble', 'testRumble', 'version', 'back']); // (raceMap: the speeder's minimap, 2D, 3D or AUTO; raceDifficulty: the rivals' skill, EASY, NORMAL or HARD; rumble, triggerRumble, testRumble: the controller's rumble settings, src/ui/haptics.js)
   // VIDEO: the graphics' own rows, the display's three before the renderer rows, the preset first and back last
   assert.equal(VIDEO_ROWS.length, GRAPHICS_ROWS.length + 4); // (+4: the HUD STYLE row joined the display's rows)
   assert.equal(VIDEO_ROWS[0], 'preset'); assert.equal(VIDEO_ROWS[VIDEO_ROWS.length - 1], 'back');

@@ -68,7 +68,7 @@ export function raceOps(env) {
     const level = env.gfx('speedFx');
     // the craft: the one asked for (the developer's ?craft=), else the one chosen at the board (profile.raceCraft), else the racer
     const craft = opts.craft ? craftId(opts.craft) : craftId((env.profile && env.profile.raceCraft) || DEFAULT_CRAFT);
-    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 });
+    rs = new RaceSession({ scene: sc, body, track, name: 'You', practice: !!m.practice, rivals: m.rivals, venue: m.venue, difficulty: opts.difficulty || (env.raceDifficulty ? env.raceDifficulty() : 'normal'), seed: opts.seed ?? m.id ?? 0, level: level ?? 1, camLag: env.gfx('camLag'), motionBlur: env.gfx('motionBlur'), raceMap: env.raceMap(), auto: !!opts.auto, view: opts.view, craft, profile: env.profile, mission, fee: m.fee || 0 });
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();

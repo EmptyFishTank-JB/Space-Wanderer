@@ -72,7 +72,7 @@ export function handlingOf(id) {
   if (P) return P;
   const m = HANDLING[key], k = (n) => (m[n] == null ? 1 : m[n]), B = SPEEDER;
   P = {
-    ...B, top: B.top * k('top'), thrust: B.thrust * k('thrust'), boostThrust: B.boostThrust * k('boostThrust'), brake: B.brake * k('brake'),
+    ...B, id: key, top: B.top * k('top'), thrust: B.thrust * k('thrust'), boostThrust: B.boostThrust * k('boostThrust'), brake: B.brake * k('brake'),
     turn: B.turn * k('turn'), latMax: B.latMax * k('latMax'), grip: B.grip * k('grip'), driftGrip: B.driftGrip * k('driftGrip'), driftTurn: B.driftTurn * k('driftTurn'), driftBleed: B.driftBleed * k('driftBleed'),
     miniBoost: { ...B.miniBoost, min: B.miniBoost.min * k('miniTime'), thrust: B.miniBoost.thrust * k('miniThrust') },
     boostUse: B.boostUse * k('boostUse'), boostRecharge: B.boostRecharge * k('boostRecharge'), boostDelay: B.boostDelay * k('boostDelay'),
