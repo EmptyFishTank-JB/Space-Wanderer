@@ -227,14 +227,14 @@ export class RedlineOrbitScore {
 
   noiseHit(when, level, pan, type, cutoff, duration) {
     const src = this.ctx.createBufferSource(), filt = filter(this.ctx, type, cutoff, 0.7), amp = gain(this.ctx, 0), route = this.route(when, pan);
-    src.buffer = this.noise; src.connect(filt).connect(amp).connect(route);
+    src.buffer = this.noise; src.loop = true; src.connect(filt).connect(amp).connect(route);
     amp.gain.setValueAtTime(0.0001, when); amp.gain.linearRampToValueAtTime(level, when + 0.002); amp.gain.exponentialRampToValueAtTime(0.0001, when + duration);
     src._when = when; this.finish([src], [filt, amp, route], when + duration + 0.03);
   }
 
   sweep(when, duration, level, pan, frequency, slow) {
     const src = this.ctx.createBufferSource(), filt = filter(this.ctx, 'bandpass', frequency, 0.5), amp = gain(this.ctx, 0), route = this.route(when, pan);
-    src.buffer = this.noise; src.connect(filt).connect(amp).connect(route);
+    src.buffer = this.noise; src.loop = true; src.connect(filt).connect(amp).connect(route);
     const end = when + duration;
     filt.frequency.setValueAtTime(Math.max(120, frequency * 0.32), when);
     filt.frequency.linearRampToValueAtTime(frequency * (slow ? 1.35 : 2.8), end);
