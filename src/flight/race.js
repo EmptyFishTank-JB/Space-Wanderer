@@ -1,24 +1,57 @@
 // A race on a track (src/flight/racetrack.js): the start grid and its countdown, the speeders on it (yours and the
 // rivals', each one the same hover craft of src/flight/speeder.js), gates taken in order, laps, who is ahead, the
-// split to the best time, the finish, the purse, and the best times kept per track. The rivals follow the line
-// with a skill each and a mild rubber band. Pure: no DOM, no world beyond the track's own ground.
+// split to the best time, the finish, the purse, and the best times kept per track. The rivals drive the racing line
+// (src/flight/driver.js) with a skill each, by the tiers of the race's field, and a mild rubber band. Pure: no DOM, no world beyond the track's own ground.
 import { newSpeeder, stepSpeeder, settle, SPEEDER } from './speeder.js';
 import { craftSpec, isVehicle } from '../vehicles/model.js';
-import { TRACK, rngOf, nearestPoint, obstaclesNear } from './racetrack.js';
+import { TRACK, rngOf, obstaclesNear } from './racetrack.js';
 import { BUILT, routePts } from './builttrack.js';
+import { driverOf, drive, bestRoute, planOf, EXPERT } from './driver.js';
 
 export const RACE = {
   countdown: 4.2, // the lights: three red, then go (s before the start)
   bump: 4.2, // two speeders closer than this (m) bump
   dnfAfter: 75, // s after the winner, and you're done
   rivals: [3, 5],
-  band: { start: 250, span: 800, behind: 0.04, ahead: 0.05 }, // the rubber band: from this gap (m), over this much more, how much faster or slower a rival is
+  band: { start: 250, span: 700, behind: 0.03, ahead: 0.012 }, // the rubber band: from this gap (m) to you, over this much more, how much faster (behind you) or slower (ahead of you) a rival drives, as a share of its speed
   respawnGrace: 1.2, // s of no knocks after a respawn
   finishRun: 7, // s the speeder keeps going after the line before the result is shown
 };
 
 /** The names the rivals race under, the same few again and again so a track has its regulars. */
 export const RIVALS = ['Vesna Okafor', 'Dov Marsh', 'Kit Sundqvist', 'Mara Quist', 'Teo Ferro', 'Juno Adeyemi', 'Pell Hollis', 'Sana Varela'];
+
+/**
+ * The rivals' skill tiers (the driver's skill, 0..1 the expert reference's, a little over for the best: src/flight/driver.js). A tier is a band of skill; each rival has its own number in it.
+ * Alone, against the expert reference on the same craft (tools/race-gap.mjs): a rookie is 13 to 21% slower, a pro 6 to 9%, an ace 1 to 2%; and the slips (a rookie goes wide or late into a bend on about two laps in five, an ace on one in forty).
+ */
+export const TIERS = [{ id: 'rookie', name: 'ROOKIE', s: 0.3, upTo: 0.45 }, { id: 'pro', name: 'PRO', s: 0.6, upTo: 0.78 }, { id: 'ace', name: 'ACE', s: 0.9, upTo: Infinity }];
+/** The tier of a skill. */
+export const tierOf = (s) => TIERS.find((t) => s < t.upTo);
+/** The RACE DIFFICULTY option: it shifts the whole field's skill (the same race, softer or harder rivals). */
+export const DIFFICULTY = { easy: { name: 'EASY', shift: -0.25 }, normal: { name: 'NORMAL', shift: 0 }, hard: { name: 'HARD', shift: 0.15 } };
+export const DIFFICULTIES = ['easy', 'normal', 'hard'];
+export const difficultyOf = (d) => (DIFFICULTY[d] ? d : 'normal');
+/** How tough a race's field is by what it costs to enter and where it is held (0..1): a higher fee, tougher rivals; the venue (a hash of its name) moves it a little either way. */
+export function ratingFor(fee, venue = '') {
+  let h = 0; for (const ch of String(venue)) h = (h * 31 + ch.charCodeAt(0)) | 0;
+  return Math.max(0, Math.min(1, (fee - 300) / 1500 + (((h >>> 0) % 1000) / 1000 - 0.5) * 0.16));
+}
+/** The best rival's skill in a field of a rating at a difficulty: from 0.80 (the cheapest races) to 0.97 (the dearest) on NORMAL, so the best rival is about 3 to under 1 percent off the expert's pace (2 at a usual fee); EASY takes 0.25 off, HARD puts 0.15 on. */
+export const fieldTop = (rating, difficulty = 'normal') => Math.max(0.05, Math.min(1.1, 0.8 + 0.17 * rating + DIFFICULTY[difficultyOf(difficulty)].shift));
+/** The skills of a field of n, the best first: each below the one before by a step (0.07 to 0.15, wider in the cheap races and narrower in the dear ones, where the field is a pack of aces). rnd: a generator. */
+export function fieldSkills(rating, difficulty, n, rnd) {
+  const out = [];
+  let s = fieldTop(rating, difficulty);
+  for (let i = 0; i < n; i++) { out.push(Math.max(0.02, s)); s -= (0.07 + 0.08 * rnd()) * (1.3 - 0.6 * rating); }
+  return out;
+}
+/** What the race board says about a race's field at a difficulty: { tier (the best rival's), tiers (each rival's), label }. */
+export function fieldLabel(fee, venue, difficulty = 'normal', rivals = 4) {
+  const rating = ratingFor(fee, venue), top = fieldTop(rating, difficulty), n = Math.max(1, rivals), last = Math.max(0.02, top - (0.11 * (1.3 - 0.6 * rating)) * (n - 1));
+  const a = tierOf(top), b = tierOf(last);
+  return { rating, top, tier: a, label: a === b ? a.name : `${a.name} TO ${b.name}` };
+}
 
 /** A racer: a speeder with a name, a skill and its place in the race. */
 function racer(id, name, slot, player, skill, lane, craft = 'placeholder') {
@@ -28,7 +61,8 @@ function racer(id, name, slot, player, skill, lane, craft = 'placeholder') {
 
 /**
  * A new race. opts: { name (the player's), rivals (how many, else 3 to 5 by the seed), laps, practice (no rivals, a time
- * trial), seed, env: { g, air } }. The speeders are put on the grid, on the ground, still.
+ * trial), seed, env: { g, air }, fee (what it cost to enter: the tougher the field the more it costs), difficulty ('easy' | 'normal' | 'hard': the RACE DIFFICULTY option),
+ * skills (the rivals' own skills, for the tests and the balance tool) }. The speeders are put on the grid, on the ground, still.
  */
 export function newRace(track, opts = {}) {
   const rnd = rngOf(`${track.id}:${opts.seed ?? 0}:grid`);
@@ -43,11 +77,16 @@ export function newRace(track, opts = {}) {
   const free = slots.map((_, i) => i).filter((i) => i !== playerSlot);
   for (let i = 0; i < nRiv; i++) order.push(free[i]);
   const mine = isVehicle(opts.craft) ? opts.craft : 'placeholder';
-  race.racers.push(racer('you', opts.name || 'You', slots[playerSlot], true, 1, 0, mine));
+  race.racers.push(racer('you', opts.name || 'You', slots[playerSlot], true, EXPERT, 0, mine));
   const names = RIVALS.slice().sort(() => 0).slice(0, 8);
+  // the field: its rating from the fee and the venue, shifted by the difficulty; the skills best first, dealt to the grid in a seeded order
+  const difficulty = difficultyOf(opts.difficulty), rating = opts.rating ?? ratingFor(opts.fee ?? feeFor(track), opts.venue ?? track.id);
+  const skills = opts.skills || fieldSkills(rating, difficulty, nRiv, rnd), deal = Array.from({ length: nRiv }, (_, i) => i);
+  for (let i = nRiv - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [deal[i], deal[j]] = [deal[j], deal[i]]; }
+  race.field = { rating, difficulty, skills: skills.slice(0, nRiv), top: skills.length ? tierOf(Math.max(...skills.slice(0, nRiv))) : null };
   for (let i = 0; i < nRiv; i++) {
-    const skill = 0.9 + rnd() * 0.12, lane = (rnd() - 0.5) * 14;
-    race.racers.push(racer(`r${i}`, names[(i + Math.floor(rnd() * 3)) % names.length], slots[order[i]], false, skill, lane, rivalCraft(i, mine, opts.seed ?? track.id)));
+    const lane = (rnd() - 0.5) * 10;
+    race.racers.push(racer(`r${i}`, names[(i + Math.floor(rnd() * 3)) % names.length], slots[order[i]], false, skills[deal[i]], lane, rivalCraft(i, mine, opts.seed ?? track.id)));
   }
   // (no two with the same name)
   const seen = new Set();
@@ -155,76 +194,68 @@ export function respawn(race, r, opts = {}) {
 }
 
 // ───────── the rivals ─────────
-/** What a rival does with the controls this step: follow the line (offset by its lane), slow for the bends. */
+/** What a rival does with the controls this step: the racing line at its skill (src/flight/driver.js), with the rubber band and any slip. A player passed in (the tests and the balance tool, standing in for a driver) drives as the expert: no band, no slips. */
 export function rivalInput(race, r, dt) {
-  const tr = race.track, c = r.c, pts = routePts(tr, r.route), n = pts.length;
-  const near = nearestPoint(tr, c.x, c.y, r.hint, 30, pts);
-  r.hint = near.i;
-  const spd = Math.max(c.fwd, 5), step = TRACK.lineStep;
-  const P = c.P || SPEEDER;
-  if (c.air) return { steer: 0, throttle: 0, brake: 0, boost: false, drift: false }; // (in the air: nothing to steer by)
-  // (the craft's own turn: a wide-turning craft looks further down the line to start its turns sooner, a quick one nearer)
-  const look = Math.max(26, Math.min(130, spd * 0.5 * Math.sqrt(SPEEDER.turn / P.turn))), k = Math.round(look / step);
-  const idx = (i) => (tr.kind === 'circuit' ? ((i % n) + n) % n : Math.min(n - 1, i));
-  // the lane wanders a little, the way a driver does; on a deck it keeps well in from the edge; a mistake takes it over the edge
-  let lane = r.lane * Math.sin(race.t * 0.13 + r.skill * 9) * 0.9 + r.lane * 0.2;
-  if (r.mistake && near.i >= r.mistake.a && near.i <= r.mistake.b) lane = r.mistake.side * (BUILT.halfWidth + 9);
-  const T = pts[idx(near.i + k)], tx = T.x - Math.sin(T.hd) * -lane, ty = T.y + Math.cos(T.hd) * -lane;
-  let err = Math.atan2(ty - c.y, tx - c.x) - c.psi;
-  err = Math.atan2(Math.sin(err), Math.cos(err));
-  // rocks on the ground ahead: steer round them
-  if (tr.built && !c.onDeck) {
-    const cf = Math.cos(c.psi), sf = Math.sin(c.psi);
-    for (const o of obstaclesNear(tr, c.x + cf * 45, c.y + sf * 45, 45)) {
-      if (o.kind !== 'rock') continue;
-      const dx = o.x - c.x, dy = o.y - c.y, ahead = dx * cf + dy * sf, left = -dx * sf + dy * cf, reach = o.r + 8;
-      if (ahead > 0 && ahead < 80 && Math.abs(left) < reach) err += (left > 0 ? -1 : 1) * 0.55 * (1 - ahead / 80) * (1 - Math.abs(left) / reach + 0.3);
-    }
-  }
-  const steer = Math.max(-1, Math.min(1, -err * 2.6));
-  // the bends ahead set the speed it can carry (a banked one holds more), and a jump coming needs a speed to clear its gap
-  let vCorner = Infinity, vJump = 0;
-  const brk = Math.round(Math.min(360, spd * 2.2 * (SPEEDER.brake / P.brake)) / step);
-  for (let j = 0; j < brk; j += 2) {
-    const a = pts[idx(near.i + j)], b = pts[idx(near.i + j + 3)];
-    let d = b.hd - a.hd; d = Math.atan2(Math.sin(d), Math.cos(d));
-    const kk = Math.abs(d) / (3 * step), pull = 46 * (P.latMax / SPEEDER.latMax) * r.skill + (a.bank ? 70 * Math.abs(Math.sin(a.bank)) : 0);
-    if (kk > 1e-4) vCorner = Math.min(vCorner, Math.sqrt(pull / kk));
-  }
-  for (let j = 0; j < Math.round(300 / step); j++) { const q = pts[idx(near.i + j)]; if (q.vmin) { vJump = Math.max(vJump, q.vmin); } }
-  // (a mild rubber band: well ahead of you it eases, well behind it presses a little)
-  const gap = (progress(race, race.player) - progress(race, r)) * spacingOf(race), B = RACE.band;
-  const band = gap > B.start ? 1 + B.behind * Math.min(1, (gap - B.start) / B.span) : gap < -B.start ? 1 - B.ahead * Math.min(1, (-gap - B.start) / B.span) : 1;
-  const vTop = P.top * 0.97 * r.skill * band;
-  let vWant = Math.min(vTop, vCorner);
-  if (vJump && vCorner > vJump * 1.12) vWant = Math.max(vWant, Math.min(vJump * 1.12, P.top * 1.02)); // (the kicker is taken fast enough, once the bend before it is behind)
-  const vf = c.fwd;
-  const throttle = Math.max(0, Math.min(1, (vWant - vf) / 10)), brake = Math.max(0, Math.min(1, (vf - vWant * 1.04) / (14 * (P.brake / SPEEDER.brake))));
-  r.boostWish -= dt;
-  const need = vJump > 0 && vf < vJump * 1.08 && Math.abs(err) < 0.08 && c.boost > 0.15;
-  const boost = need || (c.boost > 0.7 && vWant >= vTop * 0.99 && Math.abs(err) < 0.05 && vf > 60 && (r.boostWish > 0 || (r.boostWish < -4 && Math.sin(race.t * 1.7 + r.skill * 50) > 0.8 && (r.boostWish = 1.6))));
-  void dt;
-  return { steer, throttle: brake > 0.1 ? 0 : throttle, brake, boost: !!boost, drift: false };
+  const D = r.drv && r.drv.s === r.skill ? r.drv : (r.drv = driverOf(r.skill));
+  if (r.player && race.track.routes && r.lapRoute !== r.lap) { r.lapRoute = r.lap; r.route = pickRoute(race, r); }
+  const lane = r.lane + Math.sin(race.t * 0.13 + r.skill * 9) * D.wander * 0.35;
+  return drive(race, r, dt, D, { band: r.player ? 1 : bandOf(race, r), mistake: r.player ? null : r.mistake, lane });
 }
 
-/** Which way a rival takes a fork this lap (0: the deck, 1: the ground shortcut): by its craft's quickness in a turn and its skill, with a little luck, the same for the same seed. */
+/**
+ * The rubber band: a factor on a rival's speed, 1 for most of a race. Behind you by more than RACE.band.start (m) it presses a little (up to +3% over a further 700 m), and a
+ * leader of more than that eases (up to -1.2%): a rival is never held back much and never given a rocket, so the field stays in sight of you without the race being fixed.
+ */
+export function bandOf(race, r) {
+  const B = RACE.band, P = race.player;
+  if (!P || P.finished != null) return 1;
+  const gap = (progress(race, P) - progress(race, r)) * spacingOf(race);
+  return gap > B.start ? 1 + B.behind * Math.min(1, (gap - B.start) / B.span) : gap < -B.start ? 1 - B.ahead * Math.min(1, (-gap - B.start) / B.span) : 1;
+}
+
+/**
+ * Which way a rival takes a fork this lap (0: the deck, 1: the ground shortcut): the one its craft and skill make quicker (the driver's own time for each way), taken as often as the
+ * skill allows (a rookie is as likely to take either), the same for the same seed. A player standing in for the expert takes the quicker way.
+ */
 export function pickRoute(race, r) {
   const tr = race.track;
   if (!tr.routes || tr.routes.length < 2) return 0;
-  const P = r.c.P || SPEEDER, agile = P.turn / SPEEDER.turn, rr = rngOf(`${tr.id}:${race.seed}:${r.id}:route:${r.lap}`)();
-  const pg = Math.max(0.12, Math.min(0.88, 0.45 + (agile - 1) * 0.8 + (r.skill - 0.96) * 2.5));
-  return rr < pg ? 1 : 0;
+  const P = r.c.P || SPEEDER, D = r.drv && r.drv.s === r.skill ? r.drv : (r.drv = driverOf(r.skill));
+  const best = bestRoute(tr, P, D);
+  if (r.player) return best;
+  const rr = rngOf(`${tr.id}:${race.seed}:${r.id}:route:${r.lap}`)();
+  return rr < 0.5 + 0.5 * D.shortcut ? best : 1 - best;
 }
-/** At the start of a lap: the route a rival takes, and whether it is to slip this lap (a small chance by its skill, on an open stretch of the deck). */
+
+/** How often a rival of a skill slips on a lap (0..1): a rookie on two laps in five, a pro one in five or six, an ace one in forty, the best almost never. */
+export const slipChance = (s) => Math.max(0, Math.min(0.6, 0.7 * (1 - Math.max(0, Math.min(1, s))) ** 1.5 + 0.004));
+
+/**
+ * The slips a rival makes this lap, or null: each { kind: 'late' (it brakes late into a bend and runs wide), 'wide' (on a deck's open stretch it drifts over the edge), a, b (the points of
+ * its line it lasts over), side }. A lap is rolled for in stretches of about 9 km (a long run has several). Seeded by the track, the race, the rival and the lap.
+ */
+export function slipFor(race, r) {
+  const tr = race.track, rr = rngOf(`${tr.id}:${race.seed}:${r.id}:slip:${r.lap}`), out = [], chance = slipChance(r.skill);
+  const pts = routePts(tr, r.route), n = pts.length, rolls = Math.max(1, Math.round(tr.length / 9000));
+  let L = null;
+  for (let q = 0; q < rolls; q++) {
+    if (rr() >= chance) continue;
+    const lo = Math.floor((n * q) / rolls), hi = Math.floor((n * (q + 1)) / rolls);
+    if (tr.built && rr() < 0.3) {
+      const open = [];
+      for (let i = Math.max(8, lo); i < Math.min(n - 8, hi); i++) if (pts[i].deck && pts[i].kind === 'deck' && !pts[i].rail && !pts[i + 4].rail && pts[i].z - pts[i].g > 8) open.push(i);
+      if (open.length) { const a = open[Math.floor(rr() * open.length)]; out.push({ kind: 'wide', a, b: a + 4, side: rr() < 0.5 ? -1 : 1 }); continue; }
+    }
+    L = L || planOf(tr, r.route, r.c.P || SPEEDER, r.drv || driverOf(r.skill)).line;
+    const bends = [];
+    for (let i = Math.max(10, lo); i < Math.min(n - 6, hi); i++) if (Math.abs(L[i].k) > 1 / 420 && Math.abs(L[i].k) >= Math.abs(L[i - 1].k) && Math.abs(L[i].k) >= Math.abs(L[i + 1].k) && !pts[i].gap && pts[i].vmin == null) bends.push(i);
+    if (bends.length) { const k = bends[Math.floor(rr() * bends.length)]; out.push({ kind: 'late', a: k - 7, b: k, side: 0 }); }
+  }
+  return out.length ? out : null;
+}
+/** At the start of a lap: the route a rival takes, and whether it is to slip this lap. */
 function newLap(race, r) {
-  const tr = race.track;
-  r.lapRoute = r.lap; r.route = pickRoute(race, r); r.mistake = null;
-  if (!tr.built) return;
-  const rr = rngOf(`${tr.id}:${race.seed}:${r.id}:slip:${r.lap}`), chance = Math.max(0, Math.min(0.3, (1.03 - r.skill) * 1.7));
-  if (rr() >= chance) return;
-  const pts = routePts(tr, r.route), open = [];
-  for (let i = 8; i < pts.length - 8; i++) if (pts[i].deck && pts[i].kind === 'deck' && !pts[i].rail && !pts[i + 4].rail && pts[i].z - pts[i].g > 8) open.push(i);
-  if (open.length) { const a = open[Math.floor(rr() * open.length)]; r.mistake = { a, b: a + 4, side: rr() < 0.5 ? -1 : 1 }; }
+  r.lapRoute = r.lap; r.route = pickRoute(race, r); r.mistake = slipFor(race, r); if (r.mistake) r.slips = (r.slips || 0) + r.mistake.length;
 }
 
 // ───────── a step ─────────
@@ -247,8 +278,7 @@ export function stepRace(race, dt, input) {
     const c = r.c, wasX = c.x, wasY = c.y;
     r.graceT = Math.max(0, r.graceT - dt);
     let inp;
-    if (!r.player && running && race.track.routes && r.lapRoute !== r.lap) newLap(race, r);
-    if (!r.player && running && r.lapRoute !== r.lap) r.lapRoute = r.lap;
+    if (!r.player && running && r.lapRoute !== r.lap) newLap(race, r);
     if (r.hold > 0) { r.hold = Math.max(0, r.hold - dt); c.vx = c.vy = 0; }
     if (r.hold > 0) inp = { steer: 0, throttle: 0, brake: 1, boost: false, drift: false };
     else if (!running) inp = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
