@@ -209,7 +209,7 @@ export const recordAt = (i) => { const per = Math.floor(ROW / PT); return (Math.
  * loaded again). A mesh is baked the first time it's wanted and not again; the draw layer uploads each (id, version) once.
  */
 export class ModelStore {
-  constructor(cap = 96) {
+  constructor(cap = 288) {
     this.atlas = new TexAtlas(); this.meshes = new Map(); this.cap = cap; this.stamp = 0;
     this.bakes = 0; this.ids = new WeakMap(); this.nextId = 1;
     this.env = { atlas: this.atlas, stationTex: null };

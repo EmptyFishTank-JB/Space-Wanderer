@@ -123,7 +123,7 @@ export function chevronMesh() {
   return out;
 }
 
-const NAMES = new Set(['speeder', 'gate', 'pylon', 'chevron']);
+const NAMES = new Set(['speeder', 'gate', 'pylon', 'chevron', 'built']);
 /** Whether a model is one of these. */
 export const isSpeedMesh = (m) => NAMES.has(m.mesh);
 /** The mesh of one of these models (m: { mesh, tint, state, lit, side }). */
@@ -134,6 +134,7 @@ export function speedMeshOf(m) {
     case 'gate': return gateMesh(m.state, m.lit);
     case 'pylon': return pylonMesh(m.side);
     case 'chevron': return chevronMesh();
+    case 'built': return m.poly; // (a built track's deck chunk, hazard strip or deck gate: src/flight/builtmesh.js; the model carries its own mesh)
     default: return null;
   }
 }

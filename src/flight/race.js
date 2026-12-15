@@ -5,6 +5,7 @@
 import { newSpeeder, stepSpeeder, settle, SPEEDER } from './speeder.js';
 import { craftSpec, isVehicle } from '../vehicles/model.js';
 import { TRACK, rngOf, nearestPoint, obstaclesNear } from './racetrack.js';
+import { BUILT, routePts } from './builttrack.js';
 
 export const RACE = {
   countdown: 4.2, // the lights: three red, then go (s before the start)
@@ -22,7 +23,7 @@ export const RIVALS = ['Vesna Okafor', 'Dov Marsh', 'Kit Sundqvist', 'Mara Quist
 /** A racer: a speeder with a name, a skill and its place in the race. */
 function racer(id, name, slot, player, skill, lane, craft = 'placeholder') {
   const c = newSpeeder(slot.x, slot.y, slot.psi, 0, craftSpec(craft));
-  return { id, name, player, craft, c, skill, lane, laneT: 0, gatesDone: 0, lap: 0, splits: [], finished: null, last: { x: slot.x, y: slot.y, psi: slot.psi, k: -1 }, hint: 0, missed: 0, stuck: 0, place: 0, bestLap: null, lapStart: 0, boostWish: 0, graceT: 0, respawns: 0, bumps: 0 };
+  return { id, name, player, craft, c, skill, lane, laneT: 0, gatesDone: 0, lap: 0, splits: [], finished: null, last: { x: slot.x, y: slot.y, psi: slot.psi, k: -1 }, hint: 0, missed: 0, stuck: 0, place: 0, bestLap: null, lapStart: 0, boostWish: 0, graceT: 0, respawns: 0, bumps: 0, route: 0, hold: 0, falls: 0, penalty: 0, mistake: null, lapRoute: -1 };
 }
 
 /**
@@ -69,7 +70,10 @@ export function rivalCraft(i, mine, seed = 0) {
 
 /** The world a race is run in: the ground, the pull of gravity, the air, and the obstacles. */
 export function envOf(track, o = {}) {
-  return { ground: track.ground, g: o.g ?? 3.7, air: o.air ?? 0, obstacles: (x, y, r) => obstaclesNear(track, x, y, r) };
+  const env = { ground: track.ground, g: o.g ?? 3.7, air: o.air ?? 0, obstacles: (x, y, r) => obstaclesNear(track, x, y, r) };
+  // (a built track: the deck, its rails and what lies under its hazards; the speeder rides the surface, flies where there is none, and falls into a hazard: src/flight/speeder.js)
+  if (track.built) Object.assign(env, { surface: track.surface, deckAt: track.deckAt, carve: track.carve, baseGround: track.baseGround, hazard: track.hazardKind, downforce: BUILT.jump.downforce });
+  return env;
 }
 
 // ───────── gates ─────────
@@ -86,10 +90,12 @@ export function progress(race, r) {
   if (r.finished != null) return race.total + 1 - r.finished / 1e6; // (finished: ahead of all, the earlier the further)
   const g = nextGate(race, r), prev = r.gatesDone > 0 ? gateAt(race, r.gatesDone - 1) : null;
   const c = r.c;
-  const dNext = Math.hypot(g.x - c.x, g.y - c.y), dPrev = prev ? Math.hypot(g.x - prev.x, g.y - prev.y) : Math.max(dNext, spacingOf(race));
+  const dNext = gateDist(g, c.x, c.y), dPrev = prev ? Math.hypot(g.x - prev.x, g.y - prev.y) : Math.max(dNext, spacingOf(race));
   const f = clamp01(1 - dNext / Math.max(60, dPrev));
   return r.gatesDone + Math.min(0.97, f);
 }
+/** The distance from a point to a gate, or to its twin on the fork's other branch if that is nearer. */
+export const gateDist = (g, x, y) => (g.alt ? Math.min(Math.hypot(g.x - x, g.y - y), Math.hypot(g.alt.x - x, g.alt.y - y)) : Math.hypot(g.x - x, g.y - y));
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 /** The rank of every racer (1 is first), set on each as .place. Finished ones by their time. */
 export function rank(race) {
@@ -99,10 +105,12 @@ export function rank(race) {
   return race.racers;
 }
 
-function takeGate(race, r, k, at) {
+function takeGate(race, r, k, at, alt = false) {
   r.gatesDone++;
   r.splits.push(at);
-  r.last = { x: r.c.x, y: r.c.y, psi: r.c.psi, k };
+  r.last = { x: r.c.x, y: r.c.y, psi: r.c.psi, k, alt };
+  if (alt) r.viaAlt = (r.viaAlt || 0) + 1;
+  if (r.player && race.track.routes && race.track.routes.length > 1 && race.track.gates[k].alt) race.events.push({ type: 'fork', k, branch: alt ? 1 : 0 });
   if (r.player) race.events.push({ type: 'gate', t: race.t, k, n: r.gatesDone, speed: r.c.speed });
   // (a lap: the start gate again)
   const circuit = race.track.kind === 'circuit';
@@ -125,52 +133,98 @@ function finish(race, r, at) {
   }
 }
 
-/** Put a racer back at the last gate it took (or its grid slot), still, on the ground, facing along the line. */
-export function respawn(race, r) {
-  const L = r.last, c = r.c;
-  let x = L.x, y = L.y, psi = L.psi;
-  if (L.k >= 0) { const g = race.track.gates[L.k]; x = g.x; y = g.y; psi = g.hd; }
-  c.x = x; c.y = y; c.psi = psi; c.vx = c.vy = c.vz = 0; c.speed = c.fwd = c.lat = c.slip = 0; c.crash = 0; c.crashed = false; c.bank = c.pitch = 0; c.steer = 0; c.drifting = false; c.hull = Math.max(c.hull, 0.45); c.z = race.env.ground(x, y) + (c.hover ?? SPEEDER.hover);
+/**
+ * Put a racer back at the last gate it took (or its grid slot), still, on the ground (or the deck: a gate's own height), facing along the line. opts.hold: the seconds it
+ * is held there after a fall (the time penalty).
+ */
+export function respawn(race, r, opts = {}) {
+  const L = r.last, c = r.c, env = race.env;
+  let x = L.x, y = L.y, psi = L.psi, z = null;
+  if (L.k >= 0) {
+    const G = race.track.gates[L.k], q = L.alt && G.alt ? G.alt : G;
+    x = q.x; y = q.y; psi = q.hd; if (q.deck) z = q.z;
+    if (G.alt) r.route = L.alt ? 1 : 0;
+  }
+  c.x = x; c.y = y; c.psi = psi; c.vx = c.vy = c.vz = 0; c.speed = c.fwd = c.lat = c.slip = 0; c.crash = 0; c.crashed = false; c.bank = c.pitch = 0; c.steer = 0; c.drifting = false; c.hull = Math.max(c.hull, 0.45);
+  c.air = false; c.fell = null; c.deckZ = null; c.offT = 99;
+  c.z = (z != null ? z : env.surface ? env.surface(x, y, Infinity) : env.ground(x, y)) + (c.hover ?? SPEEDER.hover);
   c.boost = Math.max(c.boost, 0.5);
-  r.graceT = RACE.respawnGrace; r.respawns++;
-  if (r.player) race.events.push({ type: 'respawn', t: race.t });
+  r.graceT = RACE.respawnGrace; r.respawns++; r.fallT = null; r.mistake = null; // (a slip is made once)
+  if (opts.hold) { r.hold = opts.hold; r.penalty += opts.hold; }
+  if (r.player) race.events.push({ type: 'respawn', t: race.t, hold: opts.hold || 0 });
 }
 
 // ───────── the rivals ─────────
 /** What a rival does with the controls this step: follow the line (offset by its lane), slow for the bends. */
 export function rivalInput(race, r, dt) {
-  const tr = race.track, c = r.c, pts = tr.pts, n = pts.length;
-  const near = nearestPoint(tr, c.x, c.y, r.hint, 30);
+  const tr = race.track, c = r.c, pts = routePts(tr, r.route), n = pts.length;
+  const near = nearestPoint(tr, c.x, c.y, r.hint, 30, pts);
   r.hint = near.i;
   const spd = Math.max(c.fwd, 5), step = TRACK.lineStep;
   const P = c.P || SPEEDER;
+  if (c.air) return { steer: 0, throttle: 0, brake: 0, boost: false, drift: false }; // (in the air: nothing to steer by)
   // (the craft's own turn: a wide-turning craft looks further down the line to start its turns sooner, a quick one nearer)
   const look = Math.max(26, Math.min(130, spd * 0.5 * Math.sqrt(SPEEDER.turn / P.turn))), k = Math.round(look / step);
   const idx = (i) => (tr.kind === 'circuit' ? ((i % n) + n) % n : Math.min(n - 1, i));
-  // the lane wanders a little, the way a driver does
-  const lane = r.lane * Math.sin(race.t * 0.13 + r.skill * 9) * 0.9 + r.lane * 0.2;
+  // the lane wanders a little, the way a driver does; on a deck it keeps well in from the edge; a mistake takes it over the edge
+  let lane = r.lane * Math.sin(race.t * 0.13 + r.skill * 9) * 0.9 + r.lane * 0.2;
+  if (r.mistake && near.i >= r.mistake.a && near.i <= r.mistake.b) lane = r.mistake.side * (BUILT.halfWidth + 9);
   const T = pts[idx(near.i + k)], tx = T.x - Math.sin(T.hd) * -lane, ty = T.y + Math.cos(T.hd) * -lane;
   let err = Math.atan2(ty - c.y, tx - c.x) - c.psi;
   err = Math.atan2(Math.sin(err), Math.cos(err));
+  // rocks on the ground ahead: steer round them
+  if (tr.built && !c.onDeck) {
+    const cf = Math.cos(c.psi), sf = Math.sin(c.psi);
+    for (const o of obstaclesNear(tr, c.x + cf * 45, c.y + sf * 45, 45)) {
+      if (o.kind !== 'rock') continue;
+      const dx = o.x - c.x, dy = o.y - c.y, ahead = dx * cf + dy * sf, left = -dx * sf + dy * cf, reach = o.r + 8;
+      if (ahead > 0 && ahead < 80 && Math.abs(left) < reach) err += (left > 0 ? -1 : 1) * 0.55 * (1 - ahead / 80) * (1 - Math.abs(left) / reach + 0.3);
+    }
+  }
   const steer = Math.max(-1, Math.min(1, -err * 2.6));
-  // the bends ahead set the speed it can carry
-  let kmax = 0;
-  for (let j = 0; j < Math.round(Math.min(360, spd * 2.2 * (SPEEDER.brake / P.brake)) / step); j += 2) { // (a craft that brakes softer looks further ahead)
+  // the bends ahead set the speed it can carry (a banked one holds more), and a jump coming needs a speed to clear its gap
+  let vCorner = Infinity, vJump = 0;
+  const brk = Math.round(Math.min(360, spd * 2.2 * (SPEEDER.brake / P.brake)) / step);
+  for (let j = 0; j < brk; j += 2) {
     const a = pts[idx(near.i + j)], b = pts[idx(near.i + j + 3)];
     let d = b.hd - a.hd; d = Math.atan2(Math.sin(d), Math.cos(d));
-    kmax = Math.max(kmax, Math.abs(d) / (3 * step));
+    const kk = Math.abs(d) / (3 * step), pull = 46 * (P.latMax / SPEEDER.latMax) * r.skill + (a.bank ? 70 * Math.abs(Math.sin(a.bank)) : 0);
+    if (kk > 1e-4) vCorner = Math.min(vCorner, Math.sqrt(pull / kk));
   }
+  for (let j = 0; j < Math.round(300 / step); j++) { const q = pts[idx(near.i + j)]; if (q.vmin) { vJump = Math.max(vJump, q.vmin); } }
   // (a mild rubber band: well ahead of you it eases, well behind it presses a little)
   const gap = (progress(race, race.player) - progress(race, r)) * spacingOf(race), B = RACE.band;
   const band = gap > B.start ? 1 + B.behind * Math.min(1, (gap - B.start) / B.span) : gap < -B.start ? 1 - B.ahead * Math.min(1, (-gap - B.start) / B.span) : 1;
-  // (the speed it can carry round a bend: the pull its pads hold, a share of the craft's own, over the bend's curvature)
-  const vTop = P.top * 0.97 * r.skill * band, vCorner = kmax > 1e-4 ? Math.sqrt((46 * (P.latMax / SPEEDER.latMax) * r.skill) / kmax) : Infinity;
-  const vWant = Math.min(vTop, vCorner), vf = c.fwd;
+  const vTop = P.top * 0.97 * r.skill * band;
+  let vWant = Math.min(vTop, vCorner);
+  if (vJump && vCorner > vJump * 1.12) vWant = Math.max(vWant, Math.min(vJump * 1.12, P.top * 1.02)); // (the kicker is taken fast enough, once the bend before it is behind)
+  const vf = c.fwd;
   const throttle = Math.max(0, Math.min(1, (vWant - vf) / 10)), brake = Math.max(0, Math.min(1, (vf - vWant * 1.04) / (14 * (P.brake / SPEEDER.brake))));
   r.boostWish -= dt;
-  const boost = c.boost > 0.7 && vWant >= vTop * 0.99 && Math.abs(err) < 0.05 && vf > 60 && (r.boostWish > 0 || (r.boostWish < -4 && Math.sin(race.t * 1.7 + r.skill * 50) > 0.8 && (r.boostWish = 1.6)));
+  const need = vJump > 0 && vf < vJump * 1.08 && Math.abs(err) < 0.08 && c.boost > 0.15;
+  const boost = need || (c.boost > 0.7 && vWant >= vTop * 0.99 && Math.abs(err) < 0.05 && vf > 60 && (r.boostWish > 0 || (r.boostWish < -4 && Math.sin(race.t * 1.7 + r.skill * 50) > 0.8 && (r.boostWish = 1.6))));
   void dt;
   return { steer, throttle: brake > 0.1 ? 0 : throttle, brake, boost: !!boost, drift: false };
+}
+
+/** Which way a rival takes a fork this lap (0: the deck, 1: the ground shortcut): by its craft's quickness in a turn and its skill, with a little luck, the same for the same seed. */
+export function pickRoute(race, r) {
+  const tr = race.track;
+  if (!tr.routes || tr.routes.length < 2) return 0;
+  const P = r.c.P || SPEEDER, agile = P.turn / SPEEDER.turn, rr = rngOf(`${tr.id}:${race.seed}:${r.id}:route:${r.lap}`)();
+  const pg = Math.max(0.12, Math.min(0.88, 0.45 + (agile - 1) * 0.8 + (r.skill - 0.96) * 2.5));
+  return rr < pg ? 1 : 0;
+}
+/** At the start of a lap: the route a rival takes, and whether it is to slip this lap (a small chance by its skill, on an open stretch of the deck). */
+function newLap(race, r) {
+  const tr = race.track;
+  r.lapRoute = r.lap; r.route = pickRoute(race, r); r.mistake = null;
+  if (!tr.built) return;
+  const rr = rngOf(`${tr.id}:${race.seed}:${r.id}:slip:${r.lap}`), chance = Math.max(0, Math.min(0.3, (1.03 - r.skill) * 1.7));
+  if (rr() >= chance) return;
+  const pts = routePts(tr, r.route), open = [];
+  for (let i = 8; i < pts.length - 8; i++) if (pts[i].deck && pts[i].kind === 'deck' && !pts[i].rail && !pts[i + 4].rail && pts[i].z - pts[i].g > 8) open.push(i);
+  if (open.length) { const a = open[Math.floor(rr() * open.length)]; r.mistake = { a, b: a + 4, side: rr() < 0.5 ? -1 : 1 }; }
 }
 
 // ───────── a step ─────────
@@ -193,7 +247,11 @@ export function stepRace(race, dt, input) {
     const c = r.c, wasX = c.x, wasY = c.y;
     r.graceT = Math.max(0, r.graceT - dt);
     let inp;
-    if (!running) inp = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
+    if (!r.player && running && race.track.routes && r.lapRoute !== r.lap) newLap(race, r);
+    if (!r.player && running && r.lapRoute !== r.lap) r.lapRoute = r.lap;
+    if (r.hold > 0) { r.hold = Math.max(0, r.hold - dt); c.vx = c.vy = 0; }
+    if (r.hold > 0) inp = { steer: 0, throttle: 0, brake: 1, boost: false, drift: false };
+    else if (!running) inp = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
     else if (r.player) inp = r.finished != null ? { steer: 0, throttle: 0, brake: 0.55, boost: false, drift: false } : input;
     else inp = r.finished != null ? { steer: 0, throttle: 0.35, brake: 0, boost: false, drift: false } : rivalInput(race, r, dt);
     const hull0 = c.hull;
@@ -202,16 +260,24 @@ export function stepRace(race, dt, input) {
     if (!running) { c.vx = c.vy = 0; }
     if (r.finished == null && running) {
       // the next gate: its plane crossed this step
-      const g = nextGate(race, r), a = gateFrame(g, wasX, wasY), b = gateFrame(g, c.x, c.y);
-      if (a.along < 0 && b.along >= 0 && Math.abs(a.along - b.along) < 80) {
-        const f = a.along / (a.along - b.along), side = a.side + (b.side - a.side) * f;
-        if (Math.abs(side) <= TRACK.halfWidth + 2) takeGate(race, r, g.k, race.t - dt * (1 - f));
-        else { r.missed++; if (r.player) race.events.push({ type: 'missed', k: g.k, side }); }
+      const g = nextGate(race, r);
+      let took = false, miss = null;
+      for (const q of g.alt ? [g, g.alt] : [g]) { // (a fork's gate takes either branch's)
+        const a = gateFrame(q, wasX, wasY), b = gateFrame(q, c.x, c.y);
+        if (a.along < 0 && b.along >= 0 && Math.abs(a.along - b.along) < 80) {
+          const f = a.along / (a.along - b.along), side = a.side + (b.side - a.side) * f, hz = q.deck && q.z != null ? Math.abs(c.z - q.z) : 0;
+          if (Math.abs(side) <= (q.hw ?? TRACK.halfWidth) + 2 && hz < 10) { takeGate(race, r, g.k, race.t - dt * (1 - f), q !== g); took = true; break; }
+          miss = side;
+        }
       }
+      if (!took && miss != null && Math.abs(miss) < 140) { r.missed++; if (r.player) race.events.push({ type: 'missed', k: g.k, side: miss }); }
+      // a fall (off the deck, into a hazard): a moment to sink, then back at the last gate, held there (the time penalty)
+      if (c.fell && r.fallT == null) { r.fallT = 0.9; r.falls++; if (r.player) race.events.push({ type: 'fell', kind: c.fell, hold: BUILT.hold }); }
+      if (r.fallT != null) { r.fallT -= dt; if (r.fallT <= 0) respawn(race, r, { hold: BUILT.hold }); }
       // a hard crash: back to the last gate after the crash time
-      if (c.crashed && c.crash <= 0) { c.crashed = false; respawn(race, r); }
+      if (c.crashed && c.crash <= 0 && !c.fell) { c.crashed = false; respawn(race, r); }
       // a rival stuck: put back
-      if (!r.player) { r.stuck = c.speed < 6 ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawn(race, r); } }
+      if (!r.player) { r.stuck = c.speed < 6 && r.hold <= 0 ? r.stuck + dt : 0; if (r.stuck > 2.5) { r.stuck = 0; respawn(race, r); } }
     }
     if (r.player && c.hit && c.hit.t > c.t - 0.05 && c.hit.fresh !== c.hit.t) { c.hit.fresh = c.hit.t; race.events.push({ type: 'knock', kind: c.hit.kind, impact: c.hit.impact }); }
   }
@@ -228,7 +294,7 @@ export function stepRace(race, dt, input) {
     if (rel < 0) {
       const j2 = -rel * 0.55;
       a.vx -= nx * j2 * fa; a.vy -= ny * j2 * fa; b.vx += nx * j2 * fb; b.vy += ny * j2 * fb;
-      a.vx *= 0.985; a.vy *= 0.985; b.vx *= 0.985; b.vy *= 0.985;
+      a.vx *= 0.997; a.vy *= 0.997; b.vx *= 0.997; b.vy *= 0.997; // (a little lost: not so much that two craft nose to tail on one line hold each other at a crawl)
       R[i].bumps++; R[j].bumps++;
       if (R[i].player || R[j].player) race.events.push({ type: 'bump', impact: -rel });
     }

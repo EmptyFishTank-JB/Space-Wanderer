@@ -28,6 +28,7 @@ import { hash, strHash } from '../render/gfx.js';
 import { OPS, OP_IDS, ITEMS } from '../walk/site.js';
 import { p2pPairs, circuitLengthFor, rngOf } from './racetrack.js';
 import { prizesFor } from './race.js';
+import { lavaWorld } from './builttrack.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
 const FIRST = ['Ada', 'Bram', 'Cass', 'Dov', 'Esme', 'Fen', 'Gil', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lior', 'Mara', 'Nils', 'Oona', 'Pell', 'Rafe', 'Sana', 'Teo', 'Vesna'];
@@ -125,6 +126,12 @@ export function board(scene, port, mt, ctx = null) {
   return out;
 }
 
+/** Whether a settlement offers the built raceway: an ore-rich or volcanic world's, and about two in five of the others (by the settlement's own hash, so it is the same every visit). */
+export function builtVenue(base, body) {
+  const b = body.b || body;
+  return (b.ore || 0) >= 0.5 || !!b.volcanism || strHash(`${base.id}:built`) % 100 < 40;
+}
+
 /** Whether a port is a settlement on solid ground with relief: where speeders are hired and raced. */
 export function hasVenue(scene, port) {
   if (!port || port.kind !== 'base') return false;
@@ -160,6 +167,11 @@ export function raceWork(scene, port, mt, period) {
     out.push(mkRace('p2p', { kind: 'p2p', seed: `${base.id}:relay`, baseId: base.id }, km, `Race: ${port.name} to the relay mast`, `A run of about ${km.toFixed(0)} km over the open ground out to ${port.name}'s relay mast, one lap, the valleys the quick way.`));
   }
   out.push({ ...mk('trial', { id: `${port.id}:trial`, track: circuit, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, title: `Time trial: ${port.name} circuit`, text: `Free practice on the ${port.name} circuit: a hired speeder, the track to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
+  // a BUILT track (an elevated deck on pylons: src/flight/builttrack.js) at the industrial settlements: where ore is rich or the ground is volcanic, and at about two in five of the rest
+  if (builtVenue(base, body)) {
+    const spec = { kind: 'built', seed: `${base.id}:built`, baseId: base.id }, laps = 3;
+    out.push(mkRace('built', spec, 5.6 * laps, `Race: the ${port.name} BUILT raceway`, `${laps} laps of a BUILT track: a raised deck 54 m wide on pylons, banked turns, a ramp jump over a ${lavaWorld(body) ? 'lava channel' : 'chasm'}, a fork between the high deck and a ground shortcut, guard rails on the curves and open edges you can fly off (a fall puts you back at the last gate, held 4 s).`));
+  }
   return out;
 }
 
