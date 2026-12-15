@@ -6,13 +6,13 @@
 // both right. Pure: no DOM.
 import { OUTFIT } from './career.js';
 import { UTIL } from './kit.js';
+import { slotsOf, gunsOf, minersOf } from './loadout.js';
 
 /** The power plant's output, MW. */
 export const POWER_CAP = 19.2;
 
 // what each outfitting choice is as a module: its class and rating, and its draw (MW)
 const FITTED = {
-  laser: { pulse: ['2F', 0.78], burst: ['2E', 1.02], beam: ['2C', 1.46] },
   shield: { standard: ['4D', 2.4], reinforced: ['4B', 3.1], prismatic: ['4A', 3.9] },
   power: { standard: ['3D', 0.56], charged: ['3A', 0.92] },
   scoop: { standard: ['3D', 0.38], wide: ['3A', 0.62] },
@@ -21,9 +21,10 @@ const fitted = (profile, slot) => (OUTFIT[slot].find((o) => o.id === (profile.ou
 
 /**
  * The ship's modules: [{ id, name, cls, power (MW), on, canSwitch, health (0..1), group ('core' | 'optional' | 'hardpoint') }].
- * c: the ship (its hull and what's been switched off, c.off), profile: what's fitted.
+ * c: the ship (its hull and what's been switched off, c.off), profile: what's fitted (hardpointSlots: the ship's hardpoints, loadout.js
+ * slotsOf; its type's if none are given).
  */
-export function shipModules(profile, c, type = null) {
+export function shipModules(profile, c, type = null, hardpointSlots = null) {
   const hull = c.hull ?? 1, off = c.off || {};
   // a shipyard ship: its own drive and plant classes, tank, hold and number of guns (the survey ship's when none is given)
   const T = type && type.id !== 'survey' ? type : null, small = T && T.id === 'kestrel' ? '3A' : '4A';
@@ -37,10 +38,14 @@ export function shipModules(profile, c, type = null) {
     { id: 'sensors', name: 'Sensors', cls: '3D', power: 0.31, group: 'core', w: 0.45 },
     { id: 'tank', name: `Fuel tank (${T ? T.tank : 64} t)`, cls: T ? (T.tank > 20 ? '5C' : '4C') : '6C', power: 0, group: 'core', w: 0.2 },
   ];
-  const L = fitted(profile, 'laser'), [lc, lp] = FITTED.laser[L.id];
-  const guns = T ? T.hardpoints.length : 4, big = T && T.id === 'kestrel' ? 2.2 : 1; // the Kestrel's two are large
-  out.push({ id: 'weapons', name: `${L.name} (${guns}${big > 1 ? ', large' : ''})`, cls: big > 1 ? lc.replace(/^\d/, '3') : lc, power: lp * guns * big, group: 'hardpoint', w: 0.8, canSwitch: true }); // on the forward hardpoints
-  if (fitted(profile, 'mining').id === 'mining') out.push({ id: 'mining', name: 'Mining laser', cls: '1D', power: 0.5, group: 'hardpoint', w: 0.6, canSwitch: true });
+  // the weapons, hardpoint by hardpoint (loadout.js): what each draws is its kind's and its size's
+  const slots = hardpointSlots || slotsOf(T), guns = gunsOf(profile.outfit, slots), miners = minersOf(profile.outfit, slots);
+  const kinds = [...new Set(guns.map((g) => g.item.id))], best = guns.reduce((b, g) => (!b || g.item.w > b.item.w ? g : b), null);
+  out.push({
+    id: 'weapons', group: 'hardpoint', w: 0.8, canSwitch: true, power: guns.reduce((a, g) => a + g.item.draw, 0), cls: best ? best.item.rating : '0A',
+    name: !guns.length ? 'Weapons (none fitted)' : kinds.length === 1 ? `${best.item.name}${guns.length > 1 ? ` (${guns.length})` : ''}` : `Weapons (${guns.length}, mixed)`,
+  });
+  if (miners.length) out.push({ id: 'mining', name: miners.length > 1 ? `Mining lasers (${miners.length})` : 'Mining laser', cls: miners[0].item.rating, power: miners.reduce((a, g) => a + g.item.draw, 0), group: 'hardpoint', w: 0.6, canSwitch: true });
   for (const slot of ['shield', 'power', 'scoop']) {
     const o = fitted(profile, slot), [cl, pw] = FITTED[slot][o.id];
     out.push({ id: slot, name: o.name, cls: cl, power: pw, group: 'optional', w: slot === 'shield' ? 0.35 : 0.5, canSwitch: slot !== 'power' });

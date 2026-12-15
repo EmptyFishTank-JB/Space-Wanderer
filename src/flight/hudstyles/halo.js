@@ -103,6 +103,7 @@ export function tiles(S) {
     targetHoloDraw(ctx, T, t, r.x + 18, r.y + 13, 32, 20, tc, T.hostile ? [255, 150, 120] : [150, 220, 255]);
     const room = Math.floor((r.w - 38) / 4);
     text(ctx, T.name.toUpperCase().slice(0, room), r.x + 36, r.y + 4, tc); text(ctx, fmtDist(T.d).slice(0, room), r.x + 36, r.y + 12, INK, 0.9); if (T.eta !== null && T.eta >= 0) text(ctx, fmtEta(T.eta).slice(0, room), r.x + 36, r.y + 19, C.blue, 0.9);
+    if (T.subLine) { rect(ctx, C.ink, r.x + 35, r.y + 18, r.w - 37, 8, 0.8); text(ctx, `> ${T.subLine}`.slice(0, room), r.x + 36, r.y + 19, [240, 200, 120]); } // (the subsystem picked: in the eta's place)
     if (T.hull !== undefined) { K.hbar(ctx, r.x + 3, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.shield ?? 0, C.blue); K.hbar(ctx, r.x + Math.floor(r.w / 2) + 2, r.y + 28, Math.floor(r.w / 2) - 5, 2, T.hull, T.hull < 0.3 ? C.red : C.green); } else text(ctx, String(T.kindLabel || '').toUpperCase().slice(0, Math.floor((r.w - 6) / 4)), r.x + 3, r.y + 28, C.dim, 0.9);
   } });
   const pw = Math.floor(Math.min(24, (W - cm - rr[0] - 12) / 4));

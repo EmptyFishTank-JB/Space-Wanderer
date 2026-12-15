@@ -758,6 +758,13 @@ export function ownShipHolo(ctx, o, c, t, hx, hy, hw, hh, col = [120, 200, 255])
     if (cv.holo && shielded) drawShield(ctx, ix, iy, iw, ih, cv.holo, shieldShell(o.holo.id, o.holo.polys), tilt, shield, o.shieldHits, t);
   }
 }
+/** A hologram's hull extent (m: half its length, width, height about its middle), from its polygons, kept by its id. */
+const HULL_EXT = new Map();
+function hullExtent(id, polys) {
+  let e = HULL_EXT.get(id);
+  if (!e) { e = [0.01, 0.01, 0.01]; for (const P of polys) for (const q of P) { e[0] = Math.max(e[0], Math.abs(q[0])); e[1] = Math.max(e[1], Math.abs(q[1])); e[2] = Math.max(e[2], Math.abs(q[2])); } HULL_EXT.set(id, e); }
+  return e;
+}
 /** The target as a hologram, whichever it is (a hull, a station, a world's lit surface, a star), in a place thw x thh about (tx, tyc). col: the glyph's color; hcol: the hull's. */
 export function targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col, hcol = null) {
   const V = tg.view, ex = thw / 2, ey = thh / 2;
@@ -768,6 +775,15 @@ export function targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col, hcol = null) 
       if (tg.shield !== undefined) {
         if (tcv.holo) drawShield(ctx, Math.round(tx - ex), Math.round(tyc - ey), thw, thh, tcv.holo, shieldShell(V.holo.id, V.holo.polys), V.b, tg.shield, V.hits, t, V.v);
         shieldRings(tg.shield).forEach((lv, k) => pixelEllipse(ctx, lv > 0 ? BLUE : RED, tx, tyc, ex + 1 + k * 2.5, ey + k * 2, lv > 0 ? 0.12 + 0.78 * lv : 0.18));
+      }
+      // the subsystem picked on it (subsys.js), bracketed where it sits in the hull; dimmer when it's on the far side, red when it's gone
+      if (tg.sub && tg.sub.sel && tg.sub.at && tcv.holo) {
+        const P = tcv.holo, [ax, ay, az] = hullExtent(V.holo.id, V.holo.polys), b = V.b, v = V.v, q = [tg.sub.at[0] * ax, tg.sub.at[1] * ay, tg.sub.at[2] * az];
+        const x = q[0] * b.f[0] + q[1] * b.r[0] + q[2] * b.u[0], y = q[0] * b.f[1] + q[1] * b.r[1] + q[2] * b.u[1], z = q[0] * b.f[2] + q[1] * b.r[2] + q[2] * b.u[2];
+        const X = x * v.r[0] + y * v.r[1] + z * v.r[2], Y = x * v.u[0] + y * v.u[1] + z * v.u[2], D = x * v.f[0] + y * v.f[1] + z * v.f[2];
+        const sx = Math.round(tx + X * P.sc), sy = Math.round(tyc - Y * P.sc), far = D > 0, mc = tg.sub.integ <= 0 ? RED : AMBER, al = (far ? 0.45 : 0.95) * (0.7 + 0.3 * Math.sin(t * 8)), r2 = 3;
+        for (const [cx, cy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { rect(ctx, mc, sx + cx * r2 - (cx > 0 ? 1 : 0), sy + cy * r2, 2, 1, al); rect(ctx, mc, sx + cx * r2, sy + cy * r2 - (cy > 0 ? 1 : 0), 1, 2, al); }
+        px(ctx, mc, sx, sy, al);
       }
     }
     else if (V && V.ball) {
@@ -889,7 +905,7 @@ export function dashboard(ctx, o, c, tg, W0, t) {
     targetHoloDraw(ctx, tg, t, tx, tyc, thw, thh, col);
     const right = tx - ex - 1 - (tg.shield !== undefined ? 6 : 0), maxw = Math.max(20, right - 4);
     // its name, what it is (on two lines if it won't go on one), how far
-    const d = v3.len(v3.sub(tg.p, W0)), kind = `${tg.kindLabel || ''}`.toUpperCase();
+    const d = v3.len(v3.sub(tg.p, W0)), kind = `${tg.subLine ? `> ${tg.subLine}` : tg.kindLabel || ''}`.toUpperCase();
     const kl = textWidth(kind) > maxw ? wrapLines(kind, Math.max(6, Math.floor(maxw / 4))).slice(0, 2) : [kind];
     const lines = [tg.name.toUpperCase(), ...kl, fmtDist(d)], y0 = H - 38 - (lines.length - 3) * 8;
     lines.forEach((l, i) => { let s2 = l; while (textWidth(s2) > maxw && s2.length > 3) s2 = s2.slice(0, -1); text(ctx, s2, right - textWidth(s2), y0 + i * 8, i ? DIM : col); });
@@ -1086,7 +1102,7 @@ export function drawHud(ctx, o) {
     } else rimArrow(ctx, s.a, tc, tg.behind ? 'FAR SIDE' : null);
     if (!dash) {
     const eta = c.mode === 'super' && c.sc > 0 ? d / c.sc : null;
-    const l = [tg.name.toUpperCase().slice(0, 40), `${tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
+    const l = [tg.name.toUpperCase().slice(0, 40), `${tg.subLine ? `> ${tg.subLine}` : tg.kindLabel || ''}`.toUpperCase().slice(0, 40), `${fmtDist(d)}${eta !== null ? ` · ${eta < 3600 ? `${Math.floor(eta / 60)}:${String(Math.floor(eta % 60)).padStart(2, '0')}` : '>1 H'}` : ''}`];
     const tw = Math.max(...l.map(textWidth), tg.hull !== undefined ? 70 : 0) + 28;
     box(ctx, 2, H - 27 - (tg.hull !== undefined ? 6 : 0), tw, 25 + (tg.hull !== undefined ? 6 : 0));
     l.forEach((s2, i) => text(ctx, s2, 25, H - 25 + i * 7 - (tg.hull !== undefined ? 6 : 0), i ? (i === 1 && tg.hostile ? RED : DIM) : tg.hostile ? RED : AMBER));

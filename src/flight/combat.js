@@ -10,6 +10,7 @@ import { v3 } from './world3d.js';
 import { makeCraft, worldOf, dirToWorld, fromWorld, ortho } from './craft.js';
 import { CLASSES } from './traffic.js';
 import { hash, strHash } from '../render/gfx.js';
+import { subHit, powerK, shieldRegenK, weaponDuty, sensorK, integrity, GONE } from './subsys.js';
 
 export const LASER = { range: 3, dps: 0.24, hullK: 0.55, cone: 0.06, drain: 0.3, recharge: 0.16 };
 export const SHIELD = { regen: 0.07, delay: 5, down: 9 };
@@ -56,10 +57,16 @@ export function aiInput(scene, c, enemy, dt) {
   if (!enemy) return { input: { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, fire: false };
   const them = worldOf(scene, enemy);
   const rel = v3.sub(them.p, me.p), dist = v3.len(rel);
-  // what to do
-  if (c.role === 'trader' || c.role === 'miner' || (c.role === 'pirate' && c.hull < 0.25)) ai.state = 'flee';
+  // what to do. Subsystems (subsys.js): with its weapons gone a ship breaks off; with its drives gone it can't (a ship that
+  // would run, with nothing to run on, gives up: it stops and says so)
+  const disarmed = integrity(c, 'weapons') <= GONE;
+  if (c.role === 'trader' || c.role === 'miner' || (c.role === 'pirate' && c.hull < 0.25) || disarmed) ai.state = 'flee';
   else if (ai.state === 'attack' && dist < 0.32) { ai.state = 'break'; ai.t = 0; }
   else if (ai.state === 'break' && ai.t > 3 + 2 * (1 - ai.skill)) { ai.state = 'attack'; ai.t = 0; }
+  if (ai.state === 'flee' && integrity(c, 'drives') <= GONE) {
+    c.surrendered = true; c.throttle = 0;
+    return { input: { pitch: 0, yaw: 0, roll: 0, up: 0, side: 0 }, fire: false };
+  }
   let want;
   if (ai.state === 'flee') want = v3.mul(rel, -1);
   else if (ai.state === 'break') want = v3.add(v3.mul(v3.norm(rel), -0.3), v3.mul(v3.norm(v3.cross(rel, me.u)), ai.side));
@@ -69,10 +76,15 @@ export function aiInput(scene, c, enemy, dt) {
   const gain = 2.5 + 2 * ai.skill;
   let pitch = Math.max(-1, Math.min(1, lz * gain)), yaw = Math.max(-1, Math.min(1, ly * gain));
   if (lx < 0 && Math.abs(lz) < 0.2 && Math.abs(ly) < 0.2) pitch = 1; // straight behind: pull round
+  // a ship with a subsystem picked out on it (aimedUntil: the pilot's lock holds one) jinks, a little off its line, as it comes in
+  if (ai.state === 'attack' && (c.aimedUntil ?? -1) > scene.t) { yaw = Math.max(-1, Math.min(1, yaw + 0.5 * Math.sin(ai.t * 2.6 + ai.side))); pitch = Math.max(-1, Math.min(1, pitch + 0.35 * Math.cos(ai.t * 2.1))); }
   const roll = Math.max(-1, Math.min(1, ly * 1.5 * (lx > 0 ? 1 : 0)));
   c.throttle = ai.state === 'attack' ? (dist > 1.4 ? 1 : dist > 0.7 ? 0.6 : 0.35) : 1;
   const ahead = v3.dot(v3.norm(rel), me.f);
-  const fire = ai.state === 'attack' && dist < LASER.range * 0.85 && ahead > Math.cos(LASER.cone * (0.7 + ai.skill)) && c.cap > 0.2;
+  let fire = ai.state === 'attack' && dist < LASER.range * 0.85 && ahead > Math.cos(LASER.cone * (0.7 + ai.skill) * sensorK(c)) && c.cap > 0.2;
+  // damaged weapons fire a share of the time, gone ones never
+  const duty = weaponDuty(c);
+  if (duty < 1) fire = fire && ((ai.t * 1.7) % 1) < duty;
   return { input: { pitch, yaw, roll, up: 0, side: 0, boost: ai.state !== 'attack' && dist < 1.5 }, fire };
 }
 
@@ -83,7 +95,7 @@ export const sizeOf = (c) => (c.spec.box ? Math.max(c.spec.box[0], c.spec.box[1]
  * Fire for dt seconds: a beam from each gun's muzzle (`muzzles`, world km; the
  * nose if none are given), straight along the nose, and what each hits (the
  * nearest of `targets` on its line within range). The damage is shared among
- * the guns, so a target only some of them are on takes only their share.
+ * the guns, so a target only some of them are on takes only their share (alike, or each its own: opt.shares).
  * Drains the capacitor. Returns { from, to, hit, beams: [{ from, to, hit }] }
  * (world km; from, to and hit those of the first beam to hit), or null with
  * the capacitor flat.
@@ -95,8 +107,11 @@ export function shoot(scene, c, targets, dt, muzzles = null, opt = {}) {
   // opt.dirs: each gun's own way (a gimbal or a turret laid on something), else the nose; opt.of: how many guns
   // there are in all, when only some of them fire; opt.k: their mount's share of a fixed gun's damage
   const of = opt.of || guns.length;
-  c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt * (guns.length / of));
-  const share = (LASER.dps * (c.dmgK ?? 1) * (opt.k ?? 1) * dt) / of;
+  // opt.shares / opt.drains: each gun's own share of the damage and of the draw on the capacitor, when the guns aren't
+  // alike (a medium burst laser beside a small pulse laser: src/flight/loadout.js gunNumbers); else all alike, 1/of each
+  const drained = opt.drains ? opt.drains.reduce((a, d) => a + d, 0) : guns.length / of;
+  c.cap = Math.max(0, c.cap - LASER.drain * (c.drainK ?? 1) * dt * drained);
+  const shareOf = (i) => (LASER.dps * (c.dmgK ?? 1) * (opt.k ?? 1) * dt) * (opt.shares ? opt.shares[i] : 1 / of);
   const beams = [];
   guns.forEach((from, i) => {
     const f = (opt.dirs && opt.dirs[i]) || me.f;
@@ -110,7 +125,7 @@ export function shoot(scene, c, targets, dt, muzzles = null, opt = {}) {
     }
     // straight out of the barrel: where it meets the target, level with it along the beam
     const to = hit ? v3.add(from, v3.mul(f, Math.max(0, v3.dot(v3.sub(hp, from), f)))) : v3.add(from, v3.mul(f, LASER.range));
-    if (hit) damage(scene, hit, share, c);
+    if (hit) damage(scene, hit, shareOf(i), c, null, { sel: opt.sub && opt.sub.target === hit.id ? opt.sub.part : null, from, dir: f });
     beams.push({ from, to, hit });
   });
   const first = beams.find((b) => b.hit) || beams[0];
@@ -118,7 +133,8 @@ export function shoot(scene, c, targets, dt, muzzles = null, opt = {}) {
 }
 
 /** Damage (in shields' worth): the shield takes it first, the hull the rest. Marks who did it. */
-export function damage(scene, c, amount, by = null, vs = null) {
+export function damage(scene, c, amount, by = null, vs = null, part = null) {
+  // part: where along what line it struck ({ sel: the subsystem the shooter's picked, from, dir (world) }): what subsystems it reaches (subsys.js), once the shield's down
   // vs: what the weapon does to a shield and to a hull against a laser ({ shield, hull }: a kinetic round less, more)
   const sK = vs ? vs.shield : 1, hK = vs ? vs.hull : 1;
   c.lastHit = scene.t;
@@ -139,7 +155,11 @@ export function damage(scene, c, amount, by = null, vs = null) {
     if (c.shield === 0) c.shieldDownAt = scene.t;
     amount = over;
   }
-  if (amount > 0) c.hull = Math.max(0, c.hull - (amount * LASER.hullK * hK) / (c.armor ?? 1)); // a heavier hull takes more
+  if (amount > 0) {
+    const loss = (amount * LASER.hullK * hK) / (c.armor ?? 1); // a heavier hull takes more
+    c.hull = Math.max(0, c.hull - loss);
+    if (part) subHit(scene, c, loss, part);
+  }
   if (c.hull <= 0) c.dead = true;
   return c.dead;
 }
@@ -150,9 +170,9 @@ export function recover(scene, c, dt) {
   const wait = c.shield <= 0 ? SHIELD.down : SHIELD.delay;
   // the power distributor (c.pips: half pips to systems, engines, weapons; 4 each is balanced) speeds the shields and the guns' recharge
   const P = c.pips || [4, 4, 4];
-  if ((c.off && c.off.shield) || c.silent) c.shield = 0; // the shield generator switched off (or silent running): no shields, none coming back
-  else if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * (0.4 + 0.15 * P[0]) * dt);
-  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * (c.capK ?? 1) * (0.4 + 0.15 * P[2]) * dt);
+  if ((c.off && c.off.shield) || c.silent || integrity(c, 'shields') <= GONE) c.shield = 0; // the shield generator switched off (or silent running, or shot away): no shields, none coming back
+  else if (scene.t - (c.lastHit ?? -99) > wait) c.shield = Math.min(1, c.shield + SHIELD.regen * (0.4 + 0.15 * P[0]) * shieldRegenK(c) * dt); // (a damaged generator: slower)
+  c.cap = Math.min(1, (c.cap ?? 1) + LASER.recharge * (c.capK ?? 1) * (0.4 + 0.15 * P[2]) * powerK(c) * dt);
 }
 
 /** World direction behind and to the side of a craft, for something coming up on it. */

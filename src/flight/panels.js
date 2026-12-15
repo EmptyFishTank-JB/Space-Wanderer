@@ -201,6 +201,7 @@ import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
+import { crumbs } from './outfitmenu.js';
 import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
@@ -324,6 +325,18 @@ export function drawLeft(ctx, L, ui) {
         yy += 2;
         text(ctx, 'SHIELDS', x + 4, yy, BLUE); bar(ctx, x + 40, yy + 1, 80, T.ship.shield, BLUE); text(ctx, pct(T.ship.shield), x + 126, yy, DIM); yy += 8;
         text(ctx, 'HULL', x + 4, yy, GREEN); bar(ctx, x + 40, yy + 1, 80, T.ship.hull, GREEN); text(ctx, pct(T.ship.hull), x + 126, yy, DIM);
+        // its subsystems (subsys.js), the one picked marked: A+RB, A+LB cycle them
+        if (T.ship.subs) {
+          yy += 10;
+          text(ctx, L.subHint || 'SUBSYSTEMS: A+RB, A+LB', x + 4, yy, DIM); yy += 8;
+          T.ship.subs.forEach((q) => {
+            if (yy > y + h - 16) return;
+            const col = q.integ <= 0 ? RED : q.integ < 0.5 ? AMBER : GREEN;
+            if (q.sel) rect(ctx, [40, 70, 60], x + 2, yy - 1, 138, 8, 0.9);
+            text(ctx, `${q.sel ? '>' : ' '} ${q.short}`, x + 4, yy, q.sel ? WHITE : DIM); bar(ctx, x + 56, yy + 1, 60, q.integ, col); text(ctx, q.integ <= 0 ? 'GONE' : pct(q.integ), x + 122, yy, col);
+            yy += 8;
+          });
+        }
       }
     }
   }
@@ -1208,20 +1221,23 @@ export function drawServices(ctx, svc, ui) {
     if (!svc.active.length) text(ctx, 'NO MISSIONS IN HAND', X, Y, DIM);
     text(ctx, sep(ui.focus === 'list' ? 'ENTER TARGET IT (ELSEWHERE: PLOT THE ROUTE)  DELETE ABANDON' : 'ENTER OR RIGHT: YOUR MISSIONS'), X, Y + 136, AMBER);
   } else if (tab === 'OUTFIT') {
-    const rows = outfitRows(profile, svc.utilMounts ?? 4);
+    // the outfitter's folders (outfitmenu.js): the top level's categories, then a category's rows, then a hardpoint's or a mount's choices
+    const O = svc.outfit, rows = O.rows;
     ui.sel = Math.max(0, Math.min(rows.length - 1, ui.sel || 0));
-    const top = keepTop(ui, 10, rows.length);
-    rows.slice(top, top + 10).forEach((it, i) => {
-      const on = ui.focus === 'list' && top + i === ui.sel, y = Y + i * 8;
+    text(ctx, cut(crumbs(O.ctx, O.nav), 58), X, Y, GREEN);
+    const N = 9, top = keepTop(ui, N, rows.length);
+    if (rows.length > N) { const t = `${ui.sel + 1}/${rows.length}`; text(ctx, t, X + 240 - textWidth(t), Y + 82, DIM); }
+    rows.slice(top, top + N).forEach((it, i) => {
+      const on = ui.focus === 'list' && top + i === ui.sel, y = Y + 10 + i * 8;
       if (on) rect(ctx, [40, 70, 60], X - 2, y - 1, 244, 8, 0.9);
       hit('row', top + i, X - 2, y - 1, 244, 8);
-      text(ctx, `${(it.slotName || SLOT_NAMES[it.slot] || 'Personal').toUpperCase()}: ${it.name.toUpperCase()}`, X, y, it.fitted ? GREEN : WHITE);
-      const r = it.fitted ? (it.personal || it.foot ? (it.foot && it.foot.kind === 'ammo' ? 'FULL' : 'OWNED') : 'FITTED') : `${it.price ? `${it.price.toLocaleString('en-US')} CR` : 'STOCK'}${it.count != null ? ` · ${it.count}` : ''}`;
-      text(ctx, r, X + 240 - textWidth(r), y, it.fitted ? GREEN : AMBER);
+      const col = it.kind === 'back' ? DIM : it.col || WHITE, r = it.kind === 'folder' ? `${it.right ? `${it.right}  ` : ''}>` : it.right;
+      text(ctx, cut(it.label, Math.max(12, 58 - (r || '').length)), X, y, col);
+      if (r) text(ctx, r, X + 240 - textWidth(r), y, it.kind === 'action' && it.enabled && !/FITTED|FREE/.test(r) ? AMBER : col);
     });
     const it = rows[ui.sel];
-    if (it && ui.focus === 'list') wrap(it.text, 60).forEach((s, i) => text(ctx, s, X, Y + 92 + i * 7, DIM));
-    text(ctx, sep(ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : it && it.foot ? 'ENTER BUY IT (CARRIED ON FOOT, FOR A JOB INSIDE)' : it && it.personal ? (it.fitted ? 'YOURS: IT GOES WHEREVER YOU GO, WHATEVER YOU FLY' : 'ENTER BUY IT (YOURS, WHATEVER SHIP YOU FLY)') : 'ENTER FIT IT (HALF THE OLD ONE\'S PRICE BACK)'), X, Y + 136, AMBER);
+    if (it && ui.focus === 'list') wrap(it.text || '', 60).slice(0, 5).forEach((s2, i) => text(ctx, s2, X, Y + 92 + i * 7, DIM));
+    text(ctx, sep(ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : !it ? '' : it.kind === 'back' ? 'ENTER OR B: BACK UP A LEVEL' : it.kind === 'folder' ? 'ENTER OPEN  B BACK' : it.enabled ? (it.act && it.act.type === 'buy' ? 'ENTER FIT IT (THE OLD ONE\'S TRADE-IN COMES OFF)  B BACK' : it.act && /^move/.test(it.act.type) ? 'ENTER MOVE IT  B BACK' : 'ENTER DO IT  B BACK') : `${(it.why || '').toUpperCase()}  B BACK`), X, Y + 136, AMBER);
   } else if (tab === 'CARTOGRAPHICS') {
     if (!svc.carto) text(ctx, 'NO CARTOGRAPHERS AT A SETTLEMENT: A STATION HAS THEM', X, Y, DIM);
     else {

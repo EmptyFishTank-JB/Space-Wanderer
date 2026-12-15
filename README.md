@@ -944,7 +944,7 @@ means hold X, press D-down.
 | LS+D-DOWN, RS+RB | the previous hostile; target the next system on the route |
 | B+RB, LS+RB, LS+LB | rotational correction on, off; the scanner's range up, down |
 | LS+D-LEFT (key F8) | the next HUD style (classic, console...) |
-| A+RB, A+LB | next, previous subsystem (not in the game yet) |
+| A+RB, A+LB (keys `.` and `,`) | next, previous subsystem of the targeted ship: drives, power plant, shields, weapons, sensors, then the hull as a whole (see Subsystem targeting) |
 | LB+RB+D-DOWN | wing nav lock (not in the game yet) |
 | (unbound, to set) | quick comms (the comms panel); and, not in the game yet: wingmen 1 to 3, the target's target, HUD mode, codex, the microphone (`\`), the headset's view, the eight fighter orders, multicrew's mode and fire |
 
@@ -2544,11 +2544,13 @@ with a knock to the hull and the drive cooling down. Drop out yourself (`J`)
 to face them without the damage. Your ship has four lasers on its forward
 hardpoints (the dorsal pair and the pair at the bow; click with the mouse
 captured, or hold RT; they draw on a weapons capacitor that recharges), each
-beam leaving its own barrel and running straight along the nose. A dot on the
+beam leaving its own barrel and running straight along the nose. Every
+hardpoint has a size and holds a weapon of its own (see Hardpoints and outfitting
+below), so a ship can carry a mix. A dot on the
 reticle for each gun shows where its line is at your target's distance (or
 500 m out), so you can see which will connect up close; the reticle itself
 sits on the nose's line, where they all point at long range. The mining laser
-fires from the port ventral hardpoint. There's a shield over the hull. The shield comes back a few
+sits on a hardpoint of its own (the survey ship's port ventral one). There's a shield over the hull. The shield comes back a few
 seconds after the last hit, a downed one takes longer. `H` targets the nearest
 threat, and the target panel shows its shield, its hull and any bounty.
 Pirates press an attack, break off when they get close, come round again, and
@@ -2562,14 +2564,76 @@ behind (hull scrap, alloys, reactor parts and the like, more from a bigger
 ship), and a pirate its stolen cargo too. They show on the scanner as small
 plus signs (magenta materials, amber cargo, and a salvage mission's canister),
 and in the navigation list. Deploy the cargo scoop (`Home`) and scoop them
-(slow, within 60 m), and they sell when you next dock. The OUTFIT tab in a port's services fits better kit. You pay
-its price and get half the old one's price back:
-- burst or beam lasers, or kinetic multi-cannons or cannons (below)
+(slow, within 60 m), and they sell when you next dock. The OUTFIT tab in a port's services fits better kit, as a set of
+folders (see Hardpoints and outfitting below). You pay a part's price and get half
+the old one's price back; what a port stocks is its own (each port has its own shelf, the same on each visit):
+- pulse, burst or beam lasers, or kinetic multi-cannons or cannons (below), a hardpoint at a time
 - gimballed or turreted mounts for the guns (below)
 - a reinforced or prismatic shield
 - a charged capacitor
 - a wide-mouth fuel scoop
-- a mining laser
+- a mining laser, on any hardpoint
+
+### Hardpoints and outfitting
+
+Each ship type's hardpoints have a **size**: small, medium, large or huge. A weapon fits a
+hardpoint **its own size or larger** (a medium weapon on a medium or a large one, never a
+small one), and its damage, its draw on the capacitor, its heat, the power it draws, its rounds
+(if kinetic) and its price all grow with its size. Each hardpoint holds **its own weapon**, so a
+ship can mix a burst laser, a beam, a multi-cannon and a mining laser across its hardpoints.
+How they're mounted (fixed, gimballed, turreted) is still the ship's, as outfitting has always had it.
+
+| Ship | Hardpoints |
+|---|---|
+| Survey ship | 2 large (ventral, port and starboard), 2 medium (dorsal), 2 small (at the bow); built with a pulse laser on each of the four forward ones and the port ventral one for the mining laser |
+| Linnet | 2 small (nose), and a small ventral one |
+| Kestrel | 2 large (wings), and a small ventral one |
+| Courser | 2 medium (wings), 2 small (nose), and a small ventral one |
+| Latchwing | 2 small (rails), and a small ventral one |
+
+The small ventral hardpoint of a shipyard ship is where the mining laser sits; it takes any
+small weapon. A ship's damage is reckoned against the guns it was built with at their own
+sizes, so a ship fitted as it came has the damage it always had; a gun on a hardpoint it
+wasn't built to arm adds to it. The pulse laser is standard issue: it fetches nothing
+in trade-in, and the small one is free. Everything else is half price back.
+
+**The OUTFIT menu** is folders (D-pad up and down to pick, A or right to open, B or left to go
+back; the mouse picks a row and clicks it again to open or do it, `< BACK` goes up a level):
+- the top lists the categories: **HARDPOINTS**, **UTILITIES**, **MOUNTS**, **SHIELD**, **CAPACITOR**,
+  **FUEL SCOOP**, **PRESSURE HULL**, and **PERSONAL AND ON FOOT**
+- **HARDPOINTS** lists each with its number, size, where it is, and what's on it ("3 MEDIUM, port dorsal: MEDIUM BURST LASER")
+- picking a hardpoint lists the weapons this port has that fit it, each with its price (less the trade-in
+  of what's there), its numbers and a line of text; the one fitted is marked. Choosing one buys it
+  (a swap, if one's fitted); below them, **MOVE TO** another free hardpoint it fits (no charge), and **SELL**
+- **UTILITIES** lists the mounts the ship has; picking one lists the kit (heat sink launcher, chaff launcher,
+  shield cell bank, ECM), with sell and move to an empty mount
+
+An older save's one `outfit.laser` is made over the first time its ship is flown: that laser goes on each hardpoint
+it had a gun on, at the hardpoint's size, with the mining laser kept where it was (src/flight/loadout.js). The
+shipyard ships' stored in other ports are made over when you take them out. In the code: `src/flight/loadout.js`
+(sizes, the fit rule, weapons, stock, buying, selling, moving, the migration), `src/flight/outfitmenu.js` (the folders
+and the way through them, one model for the controller, keys and mouse), and the OUTFIT tab in `src/flight/panels.js`.
+
+### Subsystem targeting
+
+With a ship targeted, **A+RB** and **A+LB** (or `.` and `,`) cycle through its **subsystems**: drives, power plant,
+shield generator, weapons, sensors, then the hull as a whole again. The target panel (left panel, TARGET) lists them with
+their integrity, the one picked marked, and the dashboard's target hologram brackets it where it sits in the hull
+and names it in place of the ship's role (red when it's gone).
+
+A hit counts where it enters the hull, and each subsystem is reached from its own side: the **drives from astern**, the
+**sensors from the nose**, the **shield generator from above**, the **weapons from below and ahead**, the **power plant
+from the flanks**. The shields take a hit first, as ever; once they're down, a hit on the picked subsystem's side
+damages it hard (as well as the hull, as it always did), and one near another wears it a little. What a damaged one does:
+- **drives**: the ship slows and turns slowly; gone, it can hardly move
+- **power plant**: the capacitor recharges slowly; destroyed, the ship goes up
+- **shield generator**: the shields come back slowly; gone, they never do
+- **weapons**: it fires a share of the time; gone, it can't, and it breaks off
+- **sensors**: its aim is worse
+
+Other ships react: one with a subsystem picked out on it jinks as it comes in; one with its weapons gone breaks off; and
+one with its drives gone, with nowhere to run, stops and yields (a trader the same: "Drives gone: I yield"). Only ships
+the game flies as other ships have subsystems; yours isn't hurt this way. The model is `src/flight/subsys.js`.
 
 **How the guns are mounted** (the OUTFIT tab's Mounts), after Elite Dangerous:
 

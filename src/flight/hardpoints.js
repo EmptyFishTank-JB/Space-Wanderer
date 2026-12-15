@@ -1,8 +1,8 @@
 // The ship's guns: where each hardpoint's barrels end (its muzzle), in the
 // ship's own frame (meters: x fore, y starboard, z up, from amidships on the
 // main deck), exactly as the 3D layout places its turrets and the hull draws
-// them; and what each carries. The lasers sit on the four forward hardpoints
-// (the dorsal pair and the bow pair), the mining laser on the port ventral one.
+// them; and what each carries (src/flight/loadout.js: each hardpoint its own weapon). A save from before that had the
+// lasers on the four forward hardpoints (the dorsal pair and the bow pair), the mining laser on the port ventral one.
 // Each fires straight ahead along the ship's nose, from its own muzzle. Pure.
 import { v3 } from './world3d.js';
 
@@ -21,11 +21,15 @@ export function hardpoints(ship3d) {
   const mods = ship3d && Array.isArray(ship3d.modules) ? ship3d.modules.filter((m) => m.shape === 'turret') : [];
   return (mods.length ? mods : FALLBACK).map((m) => {
     const up = m.mount === 'top' ? 1 : -1, base = up > 0 ? m.z[0] : m.z[1], h = m.z[1] - m.z[0];
-    return { id: m.id, size: m.size, mount: m.mount, muzzle: [m.x + m.r * 3, m.y, base + up * h * 0.7] };
+    // where it sits ("port ventral"); stock: one of the four forward guns the ship was built with (the loadout's damage is
+    // reckoned against them); mine: the port ventral one, where the mining laser has always been
+    const where = `${m.y < 0 ? 'port' : 'starboard'} ${m.mount === 'belly' ? 'ventral' : m.x > 40 ? 'bow' : 'dorsal'}`;
+    return { id: m.id, size: m.size, mount: m.mount, where, stock: STOCK_GUNS.includes(m.id), mine: m.id === 'hp_large_p', muzzle: [m.x + m.r * 3, m.y, base + up * h * 0.7] };
   });
 }
+const STOCK_GUNS = ['hp_med_p', 'hp_med_s', 'hp_small_p', 'hp_small_s'];
 
-/** What's on them: { lasers: [hardpoint], mining: hardpoint | null }. */
+/** What an older save had on them: { lasers: [hardpoint], mining: hardpoint | null } (the loadout, src/flight/loadout.js, is per hardpoint now). */
 export function armament(hps, { mining = false } = {}) {
   const byId = Object.fromEntries(hps.map((h) => [h.id, h]));
   const lasers = ['hp_med_p', 'hp_med_s', 'hp_small_p', 'hp_small_s'].map((id) => byId[id]).filter(Boolean);
