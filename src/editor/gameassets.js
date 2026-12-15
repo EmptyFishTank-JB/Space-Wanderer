@@ -388,7 +388,7 @@ for (const roof of ['survey', 'worklight']) for (const [kit, kn] of [['empty', '
 }
 // the Blender-made hover craft (assets/models/, brought in by tools/model-import.mjs): their polygons as the game draws them, by the part the artist named
 const hoverLabel = (p) => { const n = niceName(p.part), m = /^(Thruster|Mount|Skid) (\w+)$/.exec(n); return m ? { group: `${m[1]}s`, name: n } : { group: null, name: n }; };
-for (const [id, nm, text] of [['hover-racer', 'Hover racer', 'The twin-hull racer (10.9 m): two hulls and a fuselage between, a canopy, six swiveling thrusters, four skids.'], ['hover-saucer', 'Hover saucer', 'The saucer-hulled speeder (10.7 m): a disc with a canopy and a hub, two hatches, four swiveling thrusters, four skids.']]) {
+for (const [id, nm, text] of [['hover-racer', 'Hover racer', 'The twin-hull racer (10.9 m): two hulls and a fuselage between, a canopy, six swiveling thrusters, four skids.'], ['hover-saucer', 'Hover saucer', 'The saucer-hulled speeder (10.7 m): a disc with a canopy and a hub, two hatches, four swiveling thrusters, four skids.'], ['hover-sphere', 'Hover sphere', 'The sphere pod (3.8 m long, 5.8 m across its thrusters): a one-seat ball with a faceted canopy, nine swiveling thrusters, its skids.']]) {
   family('Vehicles', 'Hover craft (from Blender: assets/models)', id, nm, `${text} Drawn in the race; the thrusters swivel with the steering.`, `assets/models/${id}/ (src/vehicles/model.js)`,
     [{ id: 'full', label: 'Full model', build: () => ({ polys: vehicleMesh(id, 0), labelOf: hoverLabel, maxParts: 4 }) },
       { id: 'light', label: 'Light model (the rivals\')', build: () => ({ polys: vehicleMesh(id, 1), labelOf: hoverLabel, maxParts: 4 }) }]);

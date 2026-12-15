@@ -167,6 +167,7 @@ test('in a race: the player\'s craft is full when close and the rivals are light
   for (const m of riv) assert.equal(m.lod, 1, `${m.id} at ${m.px.toFixed(0)} px`);
   assert.ok(v.models.find((m) => m.id === 'race:you').lod === 0);
   // (a rival sent away down the track and brought back: full close, light far, and each way a single change, at two distances: no flicker)
+  racers[1].craft = 'hover-racer'; // (the sphere joined the rivals' mix: it is a third the racer's length, so it goes full nearer; this probe is about the racer's switch distances)
   const r1 = racers[1], p = racers[0].c, put = (d) => { r1.c.x = p.x + d * Math.cos(p.psi); r1.c.y = p.y + d * Math.sin(p.psi); return rs.view().models.find((m) => m.id === 'race:r0'); };
   const out = [], back = [];
   for (let d = 4; d <= 120; d += 1) out.push(put(d).lod);
@@ -210,7 +211,7 @@ test('the craft choice: yours as asked, the placeholder by default for a session
   const track = trackFromSpec(scene, mission.track);
   const race = newRace(track, { seed: 'veh', rivals: 5, craft: 'hover-saucer', env: { g: body.g } });
   assert.deepEqual(race.racers.map((r) => r.craft).slice(0, 1), ['hover-saucer']);
-  assert.ok(new Set(race.racers.slice(1).map((r) => r.craft)).size === 2, 'a mix');
+  assert.ok(new Set(race.racers.slice(1).map((r) => r.craft)).size >= 2, 'a mix'); // (the sphere joined the mix: three craft now, so two or more)
   assert.equal(newRace(track, { seed: 'veh', rivals: 5, env: { g: body.g } }).player.craft, 'placeholder', 'newRace on its own: the slab');
 });
 

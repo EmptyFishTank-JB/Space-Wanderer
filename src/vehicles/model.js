@@ -6,16 +6,18 @@
 // with r = f x u: starboard to the right), so a model is drawn as it is, unmirrored. Pure: no DOM.
 import { MODEL as RACER } from './data/hover-racer.js';
 import { MODEL as SAUCER } from './data/hover-saucer.js';
+import { MODEL as SPHERE } from './data/hover-sphere.js';
 
 /** The craft the player can choose, in the order the choice goes round. 'placeholder' is the game's own slab (speedermesh.js). */
 export const CRAFT = [
   { id: 'placeholder', label: 'PLACEHOLDER' },
   { id: 'hover-racer', label: 'RACER' },
   { id: 'hover-saucer', label: 'SAUCER' },
+  { id: 'hover-sphere', label: 'SPHERE' },
 ];
 /** The craft a race gives you when you haven't chosen. */
 export const DEFAULT_CRAFT = 'hover-racer';
-const MODELS = { 'hover-racer': RACER, 'hover-saucer': SAUCER };
+const MODELS = { 'hover-racer': RACER, 'hover-saucer': SAUCER, 'hover-sphere': SPHERE };
 /** A craft's id from what a person or an address may say ('racer', 'SAUCER', 'hover-saucer', 'placeholder'); the default for anything else. */
 export function craftId(s) {
   const k = String(s ?? '').trim().toLowerCase().replace(/^hover[-_ ]?/, '');

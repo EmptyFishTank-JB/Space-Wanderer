@@ -3403,11 +3403,11 @@ the ground, dust behind (`speedcues.js`, drawn into the frame, on the card's fra
 rocks beside it; engine pitch rising, wind rush, a Doppler-style whoosh past each pylon, a gate chime and a boost kick. The
 HUD: a big speed readout, the boost, lap, gate, clock, the split to your best at each gate, the standings, the arrow to the next gate, the start count.
 
-**Craft.** You hire one of three: the **placeholder** slab (`speedermesh.js`), the **racer** (a twin-hull craft, 10.9 m, six swiveling thrusters; the default) or the **saucer** (a saucer-hulled
-speeder, 10.7 m, four thrusters). Two models made in Blender (`assets/models/hover-racer/`, `hover-saucer/`: the handover format, see `assets/models/README.md`), brought in by `node tools/model-import.mjs` as
-`src/vehicles/data/<id>.js` and built into the game's meshes by `src/vehicles/model.js`. **Choosing:** on the board, with a race selected, **Right** (or the pad's D-pad right) goes round CRAFT: PLACEHOLDER / RACER / SAUCER (kept in your
-record for the next entry); on the developer page, the CRAFT list, or `&craft=hover-racer|hover-saucer|placeholder` on `dev/speeder.html` or on the game's address. The rivals drive a mix of racer and saucer, seeded by the
-track (both in any field of two or more; with the placeholder chosen they are all placeholders).
+**Craft.** You hire one of four: the **placeholder** slab (`speedermesh.js`), the **racer** (a twin-hull craft, 10.9 m, six swiveling thrusters; the default) or the **saucer** (a saucer-hulled
+speeder, 10.7 m, four thrusters) or the **sphere** (a faceted one-seat ball, 3.8 m long and 5.8 m across its thrusters, nine swiveling thrusters). Three models made in Blender (`assets/models/hover-racer/`, `hover-saucer/`, `hover-sphere/`: the handover format, see `assets/models/README.md`), brought in by `node tools/model-import.mjs` as
+`src/vehicles/data/<id>.js` and built into the game's meshes by `src/vehicles/model.js`. **Choosing:** on the board, with a race selected, **Right** (or the pad's D-pad right) goes round CRAFT: PLACEHOLDER / RACER / SAUCER / SPHERE (kept in your
+record for the next entry); on the developer page, the CRAFT list, or `&craft=hover-racer|hover-saucer|hover-sphere|placeholder` on `dev/speeder.html` or on the game's address. The rivals drive a mix of racer, saucer and sphere, seeded by the
+track (each of the three in any field of three or more; with the placeholder chosen they are all placeholders).
 How they are built and used:
 - **The mesh.** Each polygon of the export is one record if it is flat and convex (the raster fans it) or else triangulated (ear clipping), its normal the outward one by the polygon's winding (the exports are wound outward: a ray from outside
   meets a face that faces it, tested on every side), its color the material's. Emissive materials are lamps: `thrust_glow` is tagged `thrust` and brightens with the throttle and, a little more, on the boost,
