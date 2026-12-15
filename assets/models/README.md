@@ -10,6 +10,16 @@ assets/models/<id>/
   materials.json       plain colors, with emissive and alpha marked
 ```
 
+Other kinds of handover are specified in their own guides (written so Blender sessions can model to them now; their importers are coming):
+
+- **[STATIONS.md](STATIONS.md)**: station **exteriors**: levels of detail, rotating rings and doors as pivots, pads, the docking slot, the approach
+  corridor, lamps and beacons with their blink patterns, traffic lanes, scale and axes.
+- **[CONCOURSES.md](CONCOURSES.md)**: **walkable interiors**: floors, doors, windows, interactions, spawn points, people's paths, lights and several
+  decks, mapped onto the game's mesh interior format (`rooms`, `portals`, `windows`, `interior`, `interactions`, `spawn`, `landmarks`).
+- **[CHARACTERS.md](CHARACTERS.md)**: **characters**: model, rig and animate in Blender, then render **sprite sets** (many yaws and several
+  camera heights) with `tools/blender/render_sprites.py`; the set goes in `assets/sprites/<id>/` and the game draws it
+  (`src/render/spritechar.js`) today.
+
 Today: `hover-racer` (twin-hull racer) and `hover-saucer` (saucer-hulled speeder). The game uses them as the speeder
 (`README.md`, "Speeders and racing").
 

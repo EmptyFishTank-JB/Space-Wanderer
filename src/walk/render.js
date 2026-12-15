@@ -10,6 +10,7 @@
 import { walkerAt, roomAt } from './crowd.js';
 import { modelOf } from '../aliens/alien.js';
 import { spriteOf, spriteBudget, viewFor, PPM as APPM } from '../aliens/sprite.js';
+import { spriteSetOf, drawSpriteChar } from '../render/spritechar.js';
 import { W, H, PPM, CEIL, rect, text, textWidth, mix, mul, css, setGrain } from '../render/gfx.js';
 import { UW, UH } from '../render/ui.js';
 
@@ -825,6 +826,14 @@ export class WalkView {
     // stooped under a ceiling too low for them
     spriteBudget(3); // (new pictures a frame: the rest wait a frame or two, on the nearest already drawn)
     const alienCard = (q, at, yaw, stride, info) => {
+      // a character with a sprite set (q.sprites: its id, src/render/spritechar.js) is drawn from it, by the viewer's yaw and height; until the set has loaded, the old way
+      const set = q.sprites && spriteSetOf(q.sprites);
+      if (set) {
+        const card = q.spriteState || (q.spriteState = {});
+        shadow(at, 0.3);
+        drawSpriteChar(R, set, { action: q.talk ? 'talk' : stride == null ? 'idle' : 'walk', t: t + (q.phase || 0), facing: yaw, at, eye: walker.eye, camR, state: card, tag: tg(info) });
+        return;
+      }
       const rec = q.person || q.alien, m = modelOf(rec), step = rec.height * 0.24;
       const room = this.world.rooms[q.room], head = room ? room.h - 0.12 : 9, waist = (m.anchors && m.anchors.waist) || rec.height * 0.5;
       const stoop = rec.height > head && head > waist + 0.2 ? Math.round(Math.acos(Math.min(1, (head - waist) / (rec.height - waist))) * 10) / 10 : 0;

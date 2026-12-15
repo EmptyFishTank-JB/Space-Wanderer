@@ -869,6 +869,18 @@ and a walking stride, so you see their back as they walk away. Some tend bar,
 keep the stall or serve at the counters; some are crew for hire.
 `dev/aliens.html` shows every species and a few of each, in every view.
 
+A character can also be drawn from a **sprite set** instead: modeled, rigged and animated in Blender, then rendered by
+`tools/blender/render_sprites.py` from 8 or 16 yaws and several camera heights (by default -25, 0, 30, 60 and 85 degrees), every action
+(idle, walk, run, talk, shoot, crouch, hurt, die) in one frame size with its anchor at the feet, packed into sheets and a
+`manifest.json` in `assets/sprites/<id>/` (the format and the Blender side are in `assets/models/CHARACTERS.md`). The game
+(`src/render/spritechar.js`) picks the frame from where you stand round the figure and how high your eye is above or below it,
+nearest yaw and nearest band with hysteresis so nothing flickers on a boundary, animates it by action, time and fps, and draws it
+in the walk with the same depth test as the eight-view people; a frame is mirrored only when a manifest declares the figure
+symmetric. A person in a layout with `sprites: '<id>'` is drawn that way once the set has loaded, and everyone else is unchanged.
+`node tools/make-test-sprites.mjs` writes a procedural test figure in the same format (`assets/sprites/test-figure/`), and
+`dev/sprite-char.html` shows any set in the walk's own raster with an orbiting camera so you can watch the bands switch
+(pictures in `docs/sprite-chars/`, taken by `node tools/sprite-char-shots.mjs`).
+
 They speak their own languages, and at first you don't understand a word.
 Each people's tongue has its own sounds: the Oru's deep rumble, the Selleth's
 hissing song, the Kethri's clicks, the Mhuun's loud rolling talk, the Ithiri's
@@ -3544,6 +3556,8 @@ python3 -m http.server 8080                # then http://localhost:8080/  (or /?
 # for testing purchases: /?credits=1000000 tops your saved game's credits up to a million, once
 # straight aboard, past the main menu: /?skipmenu
 python3 tools/sheet2sprite.py tools/sheets/krathul.json   # a people's sprites, off its concept sheet (needs Pillow and NumPy)
+blender -b char.blend -P tools/blender/render_sprites.py -- --out assets/sprites/<id> --id <id>   # a Blender character's sprite set (yaws x camera heights x actions)
+node tools/make-test-sprites.mjs           # the procedural test figure, assets/sprites/test-figure/ (no Blender needed)
 node tools/earth-map.mjs <folder of Natural Earth GeoJSON>  # Earth's map again (the files it wants are named in the tool)
 ```
 
@@ -3777,6 +3791,8 @@ tools/scores-index.mjs writes dev/scores.json from proposals/scores/<id>/ (score
 src/main.js           browser entry
 tools/run.mjs         terminal runner
 tools/sheet2sprite.py a people's sprites lifted off its concept sheet (assets/concepts/), by a spec in tools/sheets/, into src/aliens/sheets/
+tools/blender/render_sprites.py  Blender script: a character's sprite set (sheets and manifest) for src/render/spritechar.js
+tools/make-test-sprites.mjs  a procedural test sprite set, in the same format
 tools/ship-import.mjs a ship proposal (proposals/<id>/) brought in as src/ships/data/<id>.js, the proposal untouched
 tools/earth-map.mjs   Earth's map (src/render/earthmap.js) from Natural Earth's public-domain GeoJSON, offline
 tools/sea-bench.mjs   the sea's frame times in Node, Damian 1020 from 30 m to orbit at 1x and 2x (not a test: times vary by machine)
