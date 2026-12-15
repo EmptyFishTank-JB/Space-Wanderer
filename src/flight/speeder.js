@@ -1,0 +1,193 @@
+// The surface-skimming speeder's handling: a hover craft a meter or two over the ground, quick and a little loose.
+// Pure: no DOM, no world. It lives in a flat local frame laid over a stretch of a world's ground (x east, y north,
+// meters; heading psi counter-clockwise from east; z the height over the world's sphere in meters), and is handed
+// the ground as a function (env.ground(x, y) -> meters) so the same step runs on any world and in the tests.
+//
+// What makes it feel the way it does (every number is in SPEEDER, and tunable):
+//  - thrust against a quadratic drag, so it pulls hard from a standstill and settles at its top speed (150 m/s; 200+
+//    on boost): v(t) = top * tanh(t * thrust / top), about 7 s to 130 m/s;
+//  - grip: sideways speed bleeds off at a rate (strong, so it turns where it points; drifting, so it slides), and the
+//    turn rate falls with speed so the lateral pull stays under what the hover pads can hold;
+//  - the hover: a spring and a damper on the height over the ground sampled under it and ahead (two lookaheads,
+//    longer the faster it goes), so it rises over a crest before it gets there; banked into turns, pitched on slopes;
+//  - the boost: a meter that drains while it burns and recharges after a pause, plus a small mini-boost for a drift
+//    held long enough and let go;
+//  - knocks: a rock, a building or a rising wall of ground bounces it off and costs speed and hull; a hard crash
+//    sets a timer and the race puts it back at the last checkpoint. The hull is never fatal.
+// Steps are fixed (1/120 s) with the leftover carried, so the same input gives the same result at any frame rate.
+
+/** Handling. Speeds m/s, accelerations m/s^2, rates 1/s, lengths m. */
+export const SPEEDER = {
+  top: 150, // top speed without the boost
+  thrust: 30, // forward pull at full throttle; the drag is thrust / top^2 * v^2
+  boostThrust: 62, // the pull on boost (a terminal speed of top * sqrt(62 / 30) = 215 m/s)
+  brake: 62, // the air brake at full
+  reverse: 14, // the most it backs up
+  turn: 1.9, // rad/s of turn at a crawl
+  latMax: 72, // the most sideways pull the pads hold, m/s^2: it limits the turn rate at speed (turn <= latMax / v)
+  grip: 5.5, // how fast sideways speed dies out, 1/s
+  driftGrip: 0.9, // the same, drifting
+  driftTurn: 1.5, // the turn rate drifting multiplies by
+  driftBleed: 0.05, // the speed a drift costs, a share a second
+  miniBoost: { min: 0.8, thrust: 22, time: 0.9, meter: 0.12 }, // a drift held at least this long (s) pays this much pull for this long, and a bit of meter
+  hover: 1.6, // the height it floats at, over the ground under it
+  hoverK: 260, hoverC: 26, // the spring and the damper
+  upMax: 42, // the most its pads push up, m/s^2 (over gravity's share)
+  look: [0.17, 0.42], // how far ahead (s of travel) the two height samples are taken
+  lookMax: [30, 75], // ...and the most meters
+  boostUse: 0.3, boostRecharge: 0.1, boostDelay: 1.1, // the meter: a share a second burned, recharged, and the wait before it recharges
+  radius: 1.9, // for knocks
+  restitution: 0.45, knockLoss: 0.32, // what a knock gives back, and the speed it costs besides
+  crashSpeed: 62, // a knock this hard (m/s into the thing) is a crash: respawn
+  crashTime: 1.9,
+  step: 1 / 120,
+};
+
+/** A new speeder at x, y heading psi (rad), floating. */
+export function newSpeeder(x = 0, y = 0, psi = 0, z = 0) {
+  return {
+    x, y, z, vx: 0, vy: 0, vz: 0, psi, bank: 0, pitch: 0, speed: 0, fwd: 0, lat: 0, slip: 0, alt: SPEEDER.hover, ground: z, accel: 0,
+    boost: 1, boosting: false, boostWait: 0, drifting: false, driftT: 0, miniT: 0, hull: 1, rough: 0, steer: 0, steerOut: 0,
+    crash: 0, hit: null, hitT: -9, t: 0, acc: 0, landed: 0, thr: 0,
+  };
+}
+
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+/** Put it on the ground of env at its x, y, floating, still. */
+export function settle(s, env) { s.ground = env.ground(s.x, s.y); s.z = s.ground + SPEEDER.hover; s.vx = s.vy = s.vz = 0; s.speed = s.fwd = s.lat = s.slip = s.accel = 0; s.crash = 0; return s; }
+
+/**
+ * Advance dt seconds. input: { steer (-1 left .. 1 right), throttle 0..1, brake 0..1, boost (bool), drift (bool) }.
+ * env: { ground(x, y) -> m, g (m/s^2), air (0..1, how thick), obstacles?(x, y, r) -> [{ x, y, r, h }], wall?: true }.
+ * Returns the speeder.
+ */
+export function stepSpeeder(s, input, dt, env) {
+  s.acc += Math.min(0.1, Math.max(0, dt));
+  const h = SPEEDER.step;
+  while (s.acc >= h) { s.acc -= h; sub(s, input, h, env); }
+  return s;
+}
+
+function sub(s, inp, h, env) {
+  const P = SPEEDER, g = env.g ?? 9.81, air = env.air ?? 0;
+  s.t += h;
+  if (s.crash > 0) { s.crash = Math.max(0, s.crash - h); s.vx *= Math.exp(-3 * h); s.vy *= Math.exp(-3 * h); s.boosting = false; }
+  const cf = Math.cos(s.psi), sf = Math.sin(s.psi), rx = sf, ry = -cf; // forward and right in the plane
+  let vf = s.vx * cf + s.vy * sf, vl = s.vx * rx + s.vy * ry; // forward and rightward speed
+  const hot = s.crash <= 0;
+  const throttle = hot ? clamp(inp.throttle || 0, 0, 1) : 0, brake = hot ? clamp(inp.brake || 0, 0, 1) : 0;
+  // the boost meter
+  const wantBoost = hot && !!inp.boost && s.boost > 0.02 && throttle > 0.05;
+  if (wantBoost) { s.boost = Math.max(0, s.boost - P.boostUse * h); s.boostWait = P.boostDelay; } else { s.boostWait = Math.max(0, s.boostWait - h); if (s.boostWait <= 0) s.boost = Math.min(1, s.boost + P.boostRecharge * h); }
+  s.boosting = wantBoost; s.thr = throttle;
+  // drifting: the button held with the nose turned, going fast enough to slide
+  const wasDrift = s.drifting, steerIn = hot ? clamp(inp.steer || 0, -1, 1) : 0;
+  s.drifting = hot && !!inp.drift && Math.abs(vf) > 28 && (wasDrift || Math.abs(steerIn) > 0.25);
+  if (s.drifting) s.driftT += h;
+  else {
+    if (wasDrift && s.driftT >= P.miniBoost.min) { s.miniT = P.miniBoost.time; s.boost = Math.min(1, s.boost + P.miniBoost.meter); s.minied = (s.minied || 0) + 1; }
+    s.driftT = 0;
+  }
+  if (s.miniT > 0) s.miniT = Math.max(0, s.miniT - h);
+  // steering: eased, and the turn rate limited by what the pads can hold at this speed
+  s.steer += (steerIn - s.steer) * (1 - Math.exp(-10 * h));
+  const sp = Math.hypot(s.vx, s.vy), turnMax = Math.min(P.turn, P.latMax / Math.max(sp, 1)) * (s.drifting ? P.driftTurn : 1) * (1 - 0.25 * (wantBoost ? 1 : 0));
+  const yaw = -s.steer * turnMax * (vf < -1 ? -1 : 1) * clamp(Math.abs(vf) / 8 + 0.15, 0, 1);
+  s.psi += yaw * h;
+  // longitudinal: thrust against drag, the air brake, the reverse
+  const k = (P.thrust / (P.top * P.top)) * (1 + 0.18 * air); // (a thick air slows it a little)
+  let a = 0;
+  const pull = wantBoost ? P.boostThrust : P.thrust * throttle + (s.miniT > 0 ? P.miniBoost.thrust * (s.miniT / P.miniBoost.time) : 0);
+  a += pull - k * vf * Math.abs(vf) * (1 + 0.5 * (s.drifting ? 1 : 0));
+  if (brake > 0) a -= vf > 0.5 ? P.brake * brake : brake > 0.3 ? P.reverse * 2.5 * brake : 0; // (the air brake; at a standstill, on to a slow reverse)
+  else if (throttle === 0 && s.miniT <= 0) a -= Math.sign(vf) * 4; // (coasting: a little more drag than the air's)
+  const was = vf;
+  vf += a * h;
+  if ((brake > 0 || throttle === 0) && was * vf < 0 && Math.abs(vf) < 3) vf = 0; // (the brake stops it, it doesn't flip it)
+  vf = Math.max(vf, -P.reverse);
+  // the sideways speed: grip, or a slide; a slide bleeds speed too
+  const grip = s.drifting ? P.driftGrip : P.grip * (wantBoost ? 0.8 : 1);
+  vl *= Math.exp(-grip * h);
+  if (s.drifting) vf *= Math.exp(-P.driftBleed * h);
+  // back into the plane
+  const vx0 = s.vx, vy0 = s.vy;
+  s.vx = vf * cf + vl * rx; s.vy = vf * sf + vl * ry;
+  s.accel += ((vf - was) / h - s.accel) * (1 - Math.exp(-8 * h)); // (smoothed, for the camera and the pitch)
+  s.x += s.vx * h; s.y += s.vy * h;
+  // ── the ground and the hover ──
+  const G = env.ground, g0 = G(s.x, s.y), spd = Math.hypot(s.vx, s.vy), ux = spd > 1 ? s.vx / spd : cf, uy = spd > 1 ? s.vy / spd : sf;
+  const d1 = Math.min(P.lookMax[0], spd * P.look[0] + 3), d2 = Math.min(P.lookMax[1], spd * P.look[1] + 6);
+  const g1 = G(s.x + ux * d1, s.y + uy * d1), g2 = G(s.x + ux * d2, s.y + uy * d2), gb = G(s.x - ux * 8, s.y - uy * 8);
+  // the height it aims for: the ground here, and more where the ground ahead rises more than the slope it is on carries it (a crest, the foot of a
+  // hill), so it is over the rise before it gets there; a steady slope is followed, not climbed ahead of
+  const here = (g0 - gb) / 8, ex1 = Math.max(0, g1 - g0 - here * d1), ex2 = Math.max(0, g2 - g0 - here * d2);
+  const tg = g0 + Math.max(ex1 * 0.9, ex2 * 0.6);
+  const gRate = ((g1 - g0) / d1) * spd; // (how fast the ground under it is rising: the pads follow it with no lag)
+  s.ground = g0;
+  const alt = s.z - g0;
+  let up = P.hoverK * (tg + P.hover - s.z) - P.hoverC * (s.vz - gRate);
+  up = clamp(up, -(g * 0.9 + 34), Math.max(P.upMax, g * 2.2)); // (the pads can press down as well as lift: it is held to the ground, not dropped on it)
+  s.vz += (up) * h; // (the pads carry gravity's share: the spring is on the height)
+  s.z += s.vz * h;
+  s.alt = s.z - g0;
+  const floor = g0 + 0.35;
+  if (s.z < floor) {
+    if (s.vz < -9 && alt > -1) { s.landed = Math.max(s.landed, -s.vz); knock(s, 0, 0, -s.vz * 0.3, 'ground', env); }
+    s.z = floor; s.vz = Math.max(s.vz, 0);
+  }
+  // a rising wall of ground ahead that it can't float up: a knock against its face
+  const aheadH = G(s.x + ux * 3.2, s.y + uy * 3.2);
+  if (aheadH > s.z + 0.25 && spd > 4) {
+    const gx = (G(s.x + 2.5, s.y) - G(s.x - 2.5, s.y)) / 5, gy = (G(s.x, s.y + 2.5) - G(s.x, s.y - 2.5)) / 5, gl = Math.hypot(gx, gy) || 1;
+    knock(s, -gx / gl, -gy / gl, spd, 'wall', env);
+    s.z = Math.max(s.z, aheadH - 0.1);
+  }
+  // rocks and buildings
+  if (env.obstacles) {
+    for (const o of env.obstacles(s.x, s.y, P.radius)) {
+      if (s.z - (G(o.x, o.y)) > (o.h ?? 12) + 0.5) continue; // (over it)
+      const dx = s.x - o.x, dy = s.y - o.y, d = Math.hypot(dx, dy), min = o.r + P.radius;
+      if (d >= min) continue;
+      const nx = d > 1e-6 ? dx / d : 1, ny = d > 1e-6 ? dy / d : 0;
+      s.x = o.x + nx * min; s.y = o.y + ny * min; // (out of it)
+      knock(s, nx, ny, spd, o.kind || 'rock', env);
+    }
+  }
+  // ── what it shows: bank, pitch, how rough the ground is ──
+  const lean = clamp(s.steer, -1, 1) * clamp(sp / 70, 0, 1) * 0.5 + (s.drifting ? 0.18 * Math.sign(s.steer || 0) : 0) + clamp(vl * 0.006, -0.12, 0.12);
+  const rgt = G(s.x + rx * 2.2, s.y + ry * 2.2), lft = G(s.x - rx * 2.2, s.y - ry * 2.2), side = Math.atan2(rgt - lft, 4.4);
+  const bankT = lean * 0.9 + side * 0.55, slope = Math.atan2(g2 - g0, d2);
+  s.bank += (bankT - s.bank) * (1 - Math.exp(-7 * h));
+  s.pitch += ((slope * 0.75) + clamp(-s.accel * 0.0035, -0.07, 0.05) - s.pitch) * (1 - Math.exp(-6 * h));
+  s.rough += (Math.abs(g1 - 2 * g0 + G(s.x - ux * d1, s.y - uy * d1)) / Math.max(1, d1 * 0.05) * 0.1 - s.rough) * (1 - Math.exp(-4 * h)); // (ground's curvature at a stride: bumpiness)
+  s.speed = Math.hypot(s.vx, s.vy);
+  const f2 = Math.cos(s.psi), f3 = Math.sin(s.psi);
+  s.fwd = s.vx * f2 + s.vy * f3; s.lat = s.vx * f3 - s.vy * f2;
+  s.slip = s.speed > 3 ? Math.atan2(s.lat, Math.max(0.01, s.fwd)) : 0;
+  void vx0; void vy0;
+}
+
+/** A knock against something whose outward normal is (nx, ny) (zero: straight up): the speed along it given back, less, and the hull. */
+function knock(s, nx, ny, impact, kind, env) {
+  const P = SPEEDER;
+  if (s.t - s.hitT < 0.25 && kind !== 'ground') return; // (one knock at a time)
+  if (nx || ny) {
+    const vn = s.vx * nx + s.vy * ny;
+    if (vn >= 0) return;
+    s.vx -= (1 + P.restitution) * vn * nx; s.vy -= (1 + P.restitution) * vn * ny;
+    impact = -vn;
+    const keep = 1 - P.knockLoss * clamp(impact / 60, 0.25, 1);
+    s.vx *= keep; s.vy *= keep;
+  }
+  s.hit = { kind, impact, t: s.t }; s.hitT = s.t;
+  const dmg = clamp((impact - 12) / 260, 0, 0.3);
+  s.hull = Math.max(0, s.hull - dmg);
+  if (impact >= P.crashSpeed && kind !== 'ground') { s.crash = P.crashTime; s.crashed = true; s.crashes = (s.crashes || 0) + 1; }
+  void env;
+}
+
+/** The pull of the pads on its height: where the ground it floats on is, for a drawn shadow (m). */
+export const shadowHeight = (s) => s.z - s.ground;
+
+/** A speeder's top speed with and without the boost (m/s), from its handling. */
+export const topSpeed = (boost = false) => SPEEDER.top * Math.sqrt((boost ? SPEEDER.boostThrust : SPEEDER.thrust) / SPEEDER.thrust);

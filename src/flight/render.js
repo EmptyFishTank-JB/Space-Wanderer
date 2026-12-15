@@ -25,6 +25,8 @@ import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
 import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, canisterMesh, markerMesh, shipTypeMesh } from './models.js';
+import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
+import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
 import { C_KMS, dropAltitude } from './craft.js';
@@ -70,7 +72,7 @@ const CELLS_COMP = 2.6;
 const exCache = new WeakMap(), castCache = new WeakMap();
 /** A model's triangles (its own frame, m), to cast its shadow: { length, size (its reach, m) } as an array of [a, b, c]. */
 function castTris(m) {
-  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
+  const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh, m.fit);
   if (!mesh) return null;
   let t = castCache.get(mesh);
   if (t) return t;
@@ -113,7 +115,7 @@ const TRAIL_S = 2.2; // how long a burn's trail hangs where it was left (s)
 function exhaustsOf(m) {
   const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh);
   if (HB && HB.exhausts) return HB.exhausts(m.pose || {});
-  const mesh = m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? null : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh);
+  const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'ship' ? shipModel() : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? null : m.mesh === 'npc' ? npcMesh(m.cls) : shipTypeMesh(m.mesh);
   if (!mesh) return [];
   let ex = exCache.get(mesh);
   if (ex) return ex;
@@ -344,6 +346,8 @@ export class SpaceRenderer {
     // the render scale: the canvas drawn into, as wide as the picture's 320 or wider (drawn in its own pixels, compose)
     const cw = ctx && ctx.canvas && ctx.canvas.width, sc = cw && cw > W0 ? Math.round((cw / W0) * 2) / 2 : 1;
     this.use(scale ?? sc);
+    // (a field of view of the flight's own, in radians across: the speeder's widens with its speed; else the lens as ever)
+    if (o.fov > 0.3 && o.fov < 2.6) { FOCAL = W / 2 / Math.tan(o.fov / 2); this.R.focal = FOCAL; } else this.R.focal = FOCAL;
     this.lens = null; // (a black hole's lens, this frame: set once the worlds are drawn)
     const R = this.R, { scene, cam } = o;
     R.beginBasis([0, 0, 0], cam.f, cam.r, cam.u);
@@ -391,6 +395,7 @@ export class SpaceRenderer {
       this.beams(o);
     }
     this.dust(o);
+    if (o.speedCues) drawSpeedCues(o, { R: this.R, BL: this.BL, W, H, FOCAL, pack, hash });
     this.compose(ctx, o, air);
   }
 
@@ -1568,7 +1573,9 @@ export class SpaceRenderer {
     const rel = v3.sub(cam.p, body.c);
     const eyeB = rotate(rel, body.axis, -body.spin);
     const nb = v3.norm(eyeB);
-    const grids = groundGrids(body, nb, near.alt);
+    // (the mesh's fineness by the height over the GROUND under the eye, not over the sphere: over high ground (a plateau, a range) the sphere is kilometers
+    // down, and the grids would be a hundred meters a cell, the ground drawn well off the relief the wheels and the speeder float on)
+    const grids = groundGrids(body, nb, Math.max(0.0005, near.alt - relief(body, nb)));
     const Lb = rotate(v3.norm(v3.mul(body.c, -1)), body.axis, -body.spin);
     const tex = bodyTexture(body.b, this.o.scene.texSeed);
     const [e1, e2, ax] = body.basis;
@@ -1917,7 +1924,7 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
@@ -2075,7 +2082,7 @@ export class SpaceRenderer {
     const seen = new Set();
     for (const m of [...(o.models || []), ...(o.casters || [])]) {
       if (m.id) { if (seen.has(m.id)) continue; seen.add(m.id); }
-      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.dark) continue;
+      if (m.mesh === 'settler' || m.mesh === 'canister' || m.mesh === 'base' || m.dark || m.noShadow) continue;
       if (v3.len(v3.sub(m.p, cam.p)) > 6) continue;
       const gu = groundUnder(scene, m.p);
       if (!gu || !solid(gu.body)) continue;
@@ -2297,7 +2304,7 @@ export class SpaceRenderer {
       }
       return;
     }
-    if (c.mode === 'docked' || c.mode === 'landed' || c.kind === 'rover') return;
+    if (c.mode === 'docked' || c.mode === 'landed' || c.kind === 'rover' || c.kind === 'speeder') return;
     if (this.airFrame) { this.airSpecks(o, line); return; } // (in a giant's air: its own, carried on its wind)
     // the craft's own motion through its frame, seen as dust
     const S = 320, V = v3.mul(o.vel || [0, 0, 0], 1000);

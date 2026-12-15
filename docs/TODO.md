@@ -623,14 +623,24 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       hover craft that skim the ground on worlds (and ride the winds in gas giants), launched from a ship's bay or
       hired at a settlement. Our own designs from the pictures, the film-like ones (twin-engine racer, speeder
       bike) reshaped to be their own; the pods' faceted canopies are the user's design and stay.
-      - **Races:** checkpoint courses laid over the terrain (canyons, ice flats, between a settlement's domes),
-        rivals with their own lines, best times kept, prize money and wagers; in a gas giant, gates hung between
-        the Spire's platforms through the cloud decks, the wind as a current to ride and lightning to dodge.
-      - **Deliveries:** cargo from a settlement to an outpost or a landed ship in a time window; fragile or hot
-        goods, rough ground, weather.
-      - **Interception:** another faction's ground convoy to stop (disable it, take its cargo), or an escort job
+      - [x] **First stage: the surface speeder and its races** *(done, untested)*: a hired hover speeder (a simple
+        tile-like slab, `src/flight/speedermesh.js`), hover physics that feel fast (`speeder.js`: 150 m/s, a boost
+        meter, drifting), circuit and point to point tracks laid over a settlement's ground from a seed
+        (`racetrack.js`), races with 3 to 5 rivals, laps, gates, splits, best times and prizes (`race.js`,
+        `racemission.js`, on the settlement's board), the speed-feel effects with a SPEED EFFECTS setting
+        (`speedfx.js`, `render/speedpost.js`), a racing HUD and sounds, and `dev/speeder.html` to iterate on the
+        feel. See the README's "Speeders and racing". The feel is still to be judged on a real controller; what's
+        rough is listed there.
+      - **Races, next:** wagers; a speeder carried in the ship (like the rover) instead of hired; the track's
+        terrain walls and canyons with real collision against the ground's own boulders (`boulderTop`); a ghost of
+        your best lap; two settlements' real pairs on a world (the generated systems rarely have two near);
+        race standings per faction; in a gas giant, gates hung between the Spire's platforms through the cloud
+        decks, the wind as a current to ride and lightning to dodge.
+      - **Deliveries (next):** cargo from a settlement to an outpost or a landed ship in a time window; fragile or
+        hot goods, rough ground, weather. The speeder and its track finder (`racetrack.js` p2pTrack) are the base.
+      - **Interception (next):** another faction's ground convoy to stop (disable it, take its cargo), or an escort job
         to keep one safe; piracy and bounty sides, standing with the factions moving with it.
-      - **Traffic:** convoys on the roads between a settlement's domes and outposts, air traffic in lanes over
+      - **Traffic (next):** convoys on the roads between a settlement's domes and outposts, air traffic in lanes over
         ports and between the Spire's platforms, so the ground feels lived in and convoys have somewhere to be.
       - Builds on landing that follows the ground and the rover's handling (above); start with one craft, one
         race and one delivery on one moon before more.

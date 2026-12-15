@@ -1168,9 +1168,10 @@ export function drawServices(ctx, svc, ui) {
   };
   if (tab === 'MISSIONS') {
     const taken = new Set(profile.missions.map((m) => m.id));
-    const it = listRows(svc.board, (m) => [m.title.toUpperCase(), taken.has(m.id) ? 'TAKEN' : `${m.reward.toLocaleString('en-US')} CR`, taken.has(m.id) ? DIM : WHITE]);
-    if (it) { wrap(it.text, 60).slice(0, 5).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, `${Math.round((it.deadline - svc.mt) / 3600)} H TO DO IT · +${it.stand} STANDING`, X, Y + 112, DIM); }
-    text(ctx, sep(ui.focus === 'list' ? `ENTER ACCEPT (${profile.missions.length}/${MAX_MISSIONS} IN HAND)` : 'ENTER OR RIGHT: THE BOARD'), X, Y + 136, AMBER);
+    // (a race's row says what it costs to enter, not what it pays: the prizes are below; a time trial is free)
+    const it = listRows(svc.board, (m) => [m.title.toUpperCase(), taken.has(m.id) ? 'TAKEN' : m.kind === 'race' ? (m.fee ? `ENTRY ${m.fee.toLocaleString('en-US')} CR` : 'FREE') : `${m.reward.toLocaleString('en-US')} CR`, taken.has(m.id) ? DIM : WHITE]);
+    if (it) { wrap(it.text, 60).slice(0, 5).forEach((s, i) => text(ctx, s, X, Y + 72 + i * 7, DIM)); text(ctx, it.kind === 'race' ? (it.practice ? 'FREE · ALWAYS OPEN · YOUR BEST TIME IS KEPT' : `CLOSES IN ${Math.round((it.deadline - svc.mt) / 3600)} H · +${it.stand} STANDING FOR A PODIUM`) : `${Math.round((it.deadline - svc.mt) / 3600)} H TO DO IT · +${it.stand} STANDING`, X, Y + 112, DIM); }
+    text(ctx, sep(ui.focus === 'list' ? (it && it.kind === 'race' ? 'ENTER TAKE THE GRID (FROM THE PAD AT THE VENUE)' : `ENTER ACCEPT (${profile.missions.length}/${MAX_MISSIONS} IN HAND)`) : 'ENTER OR RIGHT: THE BOARD'), X, Y + 136, AMBER);
   } else if (tab === 'HAND IN') {
     // the missions finished here, to be paid for; and what the last one came to
     const h = svc.handed;
@@ -1426,7 +1427,7 @@ export function drawOptions(ctx, o) {
  * taste (a line between); what draws (the renderer: the processor or the graphics card) and a row on what a browser
  * can't do (a line above them); and back. The ids are graphics.js's (src/render/graphics.js).
  */
-export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'camLag', 'film', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
+export const GRAPHICS_ROWS = ['preset', 'renderScale', 'aa', 'bloom', 'fog', 'shafts', 'ao', 'shadows', 'detail', 'dof', 'upscale', 'sharpen', 'motionBlur', 'camLag', 'speedFx', 'film', 'palette', 'dither', 'fpsCap', 'renderer', 'browser', 'back'];
 /**
  * The VIDEO screen's rows (the graphics' above, with the display's: the UI's size, how the picture fills the screen,
  * the FPS counter, which came from the old general options, and the HUD's style), in order. Their ids besides graphics.js's are the

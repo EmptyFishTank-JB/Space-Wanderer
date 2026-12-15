@@ -59,6 +59,9 @@ import { beltClusters, nearestCluster } from '../flight/belts.js';
 import { hasFauna, faunaNear, faunaMesh, SPECIES, HOOK, gripStep, faunaPop, faunaStep, faunaRng } from '../flight/fauna.js';
 const FAUNA_KM = 3; // (fauna in the nav list and to target: within 3 km, the most the air shows them at)
 import { roverOps } from './pilot-rover.js';
+import { raceOps } from './pilot-race.js';
+import { respawn as respawnRacer } from '../flight/race.js';
+import { SPEED_NAMES } from '../flight/speedfx.js';
 import { promenadeLayout, promenadeSpot, wedgeOf, RING as PROM_RING } from '../walk/promenade.js';
 import { keelLayout, keelSpot, keelArrival } from '../walk/keel.js';
 import { CARRIER } from '../flight/carrier.js';
@@ -98,7 +101,7 @@ import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh 
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
-import { GFX, gfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
+import { GFX, gfx, setGfx, stepGfx, gfxName, presetOf, stepPreset, NOT_HERE, quantOf, live as gfxLive } from '../render/graphics.js';
 import { rendererNote } from '../render/gpu/choose.js';
 import { gpuFrameWanted, frameState } from '../render/gpu/context.js';
 import { drawBehind } from '../render/hold.js';
@@ -108,7 +111,7 @@ import { heard, buyParley, PARLEY } from '../aliens/tongue.js';
 import { crewBoard, hire, dismiss, aboard, crewEffects, takeShare, CREW_ROLES, MAX_CREW, BERTHS } from '../flight/crew.js';
 import { UTIL, HEAT, CHAFF_S, CELL_S, SINK_S, ECM_RANGE, ECM_LOST_S, utilitiesOf, fullLoad, rearm, useRound } from '../flight/kit.js';
 import { loadProfile, saveProfile, readOnlyStore, pay, spend, adjustStanding, damageFor, fuelCost, repairCost, MAX_MISSIONS, PRICES, factionName, rankOf, crime, wantedIn, NOTORIETY_S, outfitK, fit, CARGO_MAX } from '../flight/career.js';
-import { board, ports, nextStep, check, goalPoint } from '../flight/missions.js';
+import { board, ports, nextStep, check, goalPoint, hasVenue } from '../flight/missions.js';
 import { MAP_PICK_R, drawNav, drawServices, drawGalaxy, drawPause, drawOptions, OPTION_ROWS, drawGraphics, VIDEO_ROWS, videoRows, TABS, outfitRows, drawLeft, drawRight, LEFT_TABS, RIGHT_TABS, drawFss, ROUTE_ROWS, drawComms, drawRole, ROLE_TABS, recordHits, hitAt as hitUnder } from '../flight/panels.js';
 import { shipModules, powerUse } from '../flight/shipsys.js';
 import { skyFor } from '../render/sky.js';
@@ -1172,6 +1175,21 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // the rover's own (src/ui/pilot-rover.js): its fit, kits, work, the ship's recall, unloading, the wave scanner
   const { beetleFit, beetleLine, swapBeetle, roverWork, recallShip, recallStep, unloadBeetle, waveScan } = roverOps({
     get session() { return session; }, profile, say, comm, save, now, fmtDist, W, portPoint, cargoMax, shipType, sound,
+  });
+  // the speeder races' own (src/ui/pilot-race.js): entered at a settlement's board, flown from the grid, the lens and the HUD over the world
+  const race = raceOps({
+    session: () => session, profile, say, comm, save, now, sound, keys, touch: new Proxy({}, { get: (_, k) => touch[k] }), keysOf, caxis, cheld, ctap, gfx,
+    earn: (cr) => earn(cr), panelUp: () => !!panel, flying: () => flying, setFlying: (f) => { flying = f; }, closePanel: () => { panel = null; },
+    respawn: respawnRacer,
+    /** Back to where the race was entered from: the helm (the ship waits on the pad at the venue). */
+    leave: (was) => { flying = was === 'speeder' || !was || was === 'kiosk' ? 'ship' : was; if (flying === 'ship') seatWalker(); },
+    /** The world from the speeder's camera, drawn as the flight draws it, with the race's own lens, lights, rocks and the dust. */
+    drawWorld: (ctx, v) => {
+      const c = session.speeder, ms = [...models(null, v.cam.p), ...v.models], ro0 = renderOpts(c, v.cam, ms);
+      const ro = { ...ro0, orbits: false, lamps: [...(ro0.lamps || []), ...v.lamps], rocks: v.rocks, fov: v.fov, speedCues: v.speedCues, vel: c.v, camFrame: c.p };
+      spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro);
+    },
+    drawHud: (ui, o) => drawHudAny(ui, o),
   });
 
   // ───────── a shipyard ship's inside: a few rooms on one deck ─────────
@@ -2315,8 +2333,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     for (const q of session.pois) sc.signals.push({ p: q.p, name: q.name });
     poiStep();
     hookStep(dt);
+    if (flying === 'speeder') race.step(dt);
     const me = flying && session[flying];
-    if (me) {
+    if (me && flying !== 'speeder') {
       const menuK = me === session.ship && dockLive(); // (the docked menu up: W and S step it, not the throttle)
       const k = (n) => keys.has(n) && !(menuK && DOCK_KEYS[n]) && !(panel && panel.kind === 'galaxy' && (panel.search || MAP_KEYS.includes(n)));
       const kb = (id) => keysOf(id).some((n) => n && k(n));
@@ -3303,6 +3322,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** The missions in hand: has any moved on? */
   function missionStep() {
     const sc = session.scene, mt = sc.mt;
+    race.cleanStale();
     bountyStep();
     const crafts = [];
     for (const kind of ['ship', 'skiff', 'rover']) { const c = session[kind]; if (c && !c.launch) crafts.push({ c, w: W(c).p, v: c.kind === 'rover' ? Math.abs(c.speedRover) : v3.len(c.v) }); }
@@ -3362,6 +3382,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   /** A mission's own cargo out of the hold (delivered, abandoned, or run out of time). */
   const dropMissionCargo = (m) => { profile.cargo = (profile.cargo || []).filter((x) => x.mission !== m.id); };
   function accept(m) {
+    // a race: the entry paid and the speeder on the grid at once (src/ui/pilot-race.js); a time trial is free and kept nowhere
+    if (m.kind === 'race') {
+      if (session.ship.mode !== 'landed' || session.at !== m.issuer.id) return 'Race from the pad at the venue';
+      const why = race.start(m);
+      return why || `Entered: ${m.title}`;
+    }
     if (profile.missions.some((x) => x.id === m.id)) return 'Already in hand';
     if (profile.missions.length >= MAX_MISSIONS) return `You can carry ${MAX_MISSIONS} at a time`;
     if (m.kind === 'delivery') {
@@ -3373,6 +3399,24 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     setTarget(`mission:${m.id}`);
     save();
     return `Accepted: ${m.title}`;
+  }
+
+  /**
+   * The developer's way onto a track (dev/speeder.html, ?speeder= on the game's address): a race or a time trial at once, on a world of this
+   * system, entry or no. o: { kind: 'circuit' | 'p2p', world (a body id; else the first settlement's, else any solid world with relief), seed,
+   * rivals (0: a time trial), effects (0..2: SPEED EFFECTS) }. Returns why not, or null.
+   */
+  function devRace(o = {}) {
+    if (!session) return 'no flight';
+    const sc = session.scene, kind = o.kind === 'p2p' ? 'p2p' : 'circuit', seed = String(o.seed ?? 'dev');
+    if (o.effects != null && o.effects !== '') setGfx('speedFx', Number(o.effects));
+    const venue = sc.bases.filter((b) => hasVenue(sc, { id: b.id, kind: 'base' })), base = (o.world && venue.find((b) => b.bodyId === o.world)) || (!o.world && venue[0]) || null;
+    const body = base ? sc.byId[base.bodyId] : sc.byId[o.world] || sc.bodies.find((b) => solid(b) && b.relief > 0 && b.type !== 'water_world' && b.R > 400);
+    if (!body) return 'no world with ground to race on here';
+    const trackSpec = base ? { kind, seed: `${base.id}:${kind}:${seed}`, baseId: base.id } : { kind, seed: `${body.id}:${kind}:${seed}`, dev: { bodyId: body.id } };
+    const n = o.rivals == null || o.rivals === '' ? 0 : Math.max(0, Math.min(5, Number(o.rivals)));
+    const m = { id: `dev:${kind}`, kind: 'race', variant: kind, track: trackSpec, practice: n === 0, fee: 0, prizes: [0, 0, 0], rivals: n, issuer: { id: base ? base.id : 'dev', name: base ? base.name : `${body.name} Test Field`, faction: base ? base.faction : null }, title: `Dev ${kind}`, stand: 0 };
+    return race.start(m, { dev: true, seed, auto: !!o.auto, view: o.view || undefined });
   }
 
   /** The camera for the craft being flown, in the world (km, unit axes). */
@@ -5372,7 +5416,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     // thunder from the storm's bolts round you, each heard as its own channel lay (lightning.js)
     if (renderer.thunder && renderer.thunder.length) { for (const th of renderer.thunder) sound.thunder(th, { inside: flying !== 'suit' }); renderer.thunder.length = 0; }
     // a boost, as it kicks in (yours, or the skiff's)
-    if ((me.boosts || 0) > (me.boostsHeard || 0)) sound.play('boost');
+    if (flying !== 'speeder' && (me.boosts || 0) > (me.boostsHeard || 0)) sound.play('boost');
     me.boostsHeard = me.boosts || 0;
     // footsteps, on foot
     if (flying === 'suit' && session.suit) { const e = session.suit; if (Math.floor((e.stride || 0) / 0.8) !== (e.lastStep || 0)) { e.lastStep = Math.floor((e.stride || 0) / 0.8); sound.play('step', { k: 0.8 }); } }
@@ -5383,7 +5427,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const hostile = !held && session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
     const st = sc.station, atPort = !held && (session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20)));
     sound.update({
-      active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, scoop: sh.scoop, heat: sh.heat,
+      active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, speeder: flying === 'speeder' ? race.audio() : null, scoop: sh.scoop, heat: sh.heat,
       glide: me.mode === 'glide' && me.glide && !me.glide.site ? Math.min(1, me.glide.v / Math.max(1e-6, me.glide.v0)) : 0, // (the air rushing past, as fast as it's going)
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
       firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && !((firingGroup() ?? 0) === 0 && isKinetic(sh.weapon)), // (kinetic guns sound their own rounds) laser: (profile.outfit || {}).laser || 'pulse',
@@ -5449,6 +5493,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       drawPanel(ui);
       return;
     }
+    if (flying === 'speeder' && race.active()) { race.frame(ctx, ui); return; } // (the speeder: its own camera, lens and HUD)
+    if (flying === 'speeder') flying = 'ship';
     const c = session && flying && session[flying];
     if (!c) { flying = null; return; }
     const view = session.views[flying];
@@ -5534,6 +5580,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (flying === 'options') return optionsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'graphics') return graphicsKey(PANEL_ALIAS[k] && !['tabNext', 'tabPrev'].includes(PANEL_ALIAS[k]) ? PANEL_ALIAS[k] : k);
     if (flying === 'kiosk') { if (k === 'e' && performance.now() - kioskAt < 60) return; const kk = PANEL_ALIAS[k] || k; if (panel && (PANEL_KEYS.includes(kk) || ['Enter', 'tabNext', 'tabPrev'].includes(kk))) panelKey(kk); if (!panel) flying = null; return; }
+    if (flying === 'speeder') return race.key(k, shift);
     const c = cur();
     if (!c) return;
     if (session.fcam) return camKey(c, k, shift);
@@ -6160,6 +6207,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     /** For testing: credits up to at least n (never fewer than you have), saved at once. */
     grantCredits: (n) => { profile.credits = Math.max(profile.credits || 0, Math.floor(n)); save(); return profile.credits; },
     pause: () => hooks.leave(), boardSkiff, boardRover, goOutside: (s) => goOutside(s), enterInterior: (spot) => enterInterior(spot), goConcourse: (s) => goConcourse(s), step, renderer, profile, accept, setTarget, press: onKey,
+    /** The speeder races: the race in progress, start one off a board entry or a spec, the frame times (the developer page, tests). */
+    get race() { return race; }, startRace: (m, opts) => race.start(m, opts), devRace: (o) => devRace(o),
     sound, targetAhead: () => targetAhead(), spawnPirates: (n = 1) => spawnPirates(n), fire: (on) => { mouseDown = on; }, interdict: () => startInterdiction(),
     goSite: (m, from = 'concourse') => goSite(m, from), siteRun,
     /** For tests and the tester: fly a craft by hand. */

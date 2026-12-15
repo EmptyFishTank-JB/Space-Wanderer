@@ -109,6 +109,7 @@ export class GraphicsRenderer extends SpaceRenderer {
   layers() {
     const R = this.R;
     if (!this.lay || this.lay.R !== R) this.lay = { R, op: new Raster(R.w, R.h, R.focal), bl: new BlendList(), dirty: false };
+    this.lay.op.focal = R.focal; // (the lens may have changed since: the speeder's field of view)
     return this.lay;
   }
   dropLayers() { this.lay = null; }
