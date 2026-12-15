@@ -44,6 +44,9 @@ import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
 import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM } from '../flight/freecam.js';
+import { haptics, LEVELS as RUMBLE_LEVELS } from './haptics.js';
+import { createShipHaptics } from './shiphaptics.js';
+import { stepRumble, toggleTriggerRumble } from './controls.js';
 import { BUTTON_STYLES, BUTTON_STYLE_NAMES, BUTTON_NAMES, buttonStyle, ACTIONS as CONTROL_ACTIONS, tap as ctap, tapNav as cnav, held as cheld, axis as caxis, controls, newControlsUi, drawControls, rows as ctlRows, buttonSample, controlsInput, labelOf, promptOf, saveControls, keysOf, keyActions, comboHud, drawComboHud, helpFor, wheelY, WHEEL_S } from './controls.js';
 import * as UI from '../render/ui.js';
 import { uiSize, uiSizeShown, setUiSize, UI_STEP, screenFit, setScreenFit, SCREEN_FITS, SCREEN_FIT_NAMES, fpsShown, setFpsShown, hudStyle, setHudStyle, stepHudStyle, HUD_STYLES, HUD_STYLE_NAMES, visorCompass, visorRadar, stepVisorCompass, stepVisorRadar, VISOR_OPTION_NAMES } from '../render/ui.js';
@@ -173,6 +176,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   installCursors(); // (the game's own mouse cursors)
   // game: your flight is the game, saved as it goes and picked up again on the next visit; without it, a sandbox beside the voyage
   const sound = new FlightAudio();
+  // the controller's rumble (src/ui/haptics.js): every sound the game plays is also felt (its table, SOUND_FX), the ship's layers from the frame (shiphaptics.js)
+  const feel = createShipHaptics(haptics); haptics.attach(window);
+  { const play = sound.play.bind(sound); sound.play = (name, o) => { haptics.cueSound(name, o); return play(name, o); }; }
   let beepAt = 0, hitAt = 0, lastMode = null, lastHitSeen = -99;
   /** A sound from somewhere in the system: quieter the farther it is from where you are. */
   const hear = (name, p, opts = {}) => { if (!session) return; const d = p ? v3.len(v3.sub(p, W(session[flying] || session.ship).p)) : 0; sound.play(name, { ...opts, k: (opts.k ?? 1) * Math.max(0, 1 - d / 8) }); };
@@ -774,18 +780,21 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     else if (k === 'Escape' || k === 'p' || k === 'Backspace') { flying = backTo(); return; }
     else if (k === 'ArrowLeft' || k === 'ArrowRight' || k === 'Enter' || k === 'e' || k === ' ') {
       const d = k === 'ArrowLeft' ? -1 : 1, side = k === 'ArrowLeft' || k === 'ArrowRight'; // (left and right step the rows with several values; the switches, the version and BACK are A's and B's)
-      if (side && !['buttons', 'reticle', 'raceMap'].includes(id)) return;
+      if (side && !['buttons', 'reticle', 'raceMap', 'rumble'].includes(id)) return;
       if (id === 'buttons') { const i = BUTTON_STYLES.indexOf(controls.buttons || 'auto'); controls.buttons = BUTTON_STYLES[(i + d + BUTTON_STYLES.length) % BUTTON_STYLES.length]; saveControls(); }
       else if (INVERTS.includes(id)) { controls[id] = !controls[id]; saveControls(); }
       else if (id === 'reticle') setReticle(RETICLES[(RETICLES.indexOf(reticle()) + d + RETICLES.length) % RETICLES.length]);
       else if (id === 'raceMap') { const L = ['auto', '2d', '3d']; controls.raceMap = L[(L.indexOf(controls.raceMap || 'auto') + d + 3) % 3]; saveControls(); }
+      else if (id === 'rumble') { stepRumble(d); haptics.fire('preview', 1, { force: true }); }
+      else if (id === 'triggerRumble') { toggleTriggerRumble(); haptics.fire('testTrig', 0.6, { force: true }); }
+      else if (id === 'testRumble') haptics.test();
       else if (id === 'version') fetchCommit(true);
       else flying = backTo();
     }
   }
   /** What each of the options' rows shows, by its id (OPTION_ROWS). */
   function optionValues() {
-    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), version: commitInfo.text };
+    const v = { buttons: (controls.buttons || 'auto') === 'auto' ? `AUTO (${BUTTON_STYLE_NAMES[buttonStyle()]})` : BUTTON_STYLE_NAMES[controls.buttons], reticle: String(reticle() || 'cross').toUpperCase(), raceMap: String(controls.raceMap || 'auto').toUpperCase(), rumble: RUMBLE_LEVELS[controls.rumble] || 'MEDIUM', triggerRumble: !!controls.triggerRumble, testRumble: haptics.status(), version: commitInfo.text };
     for (const id of INVERTS) v[id] = !!controls[id];
     return v;
   }
@@ -3261,6 +3270,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   /** Your ship broken up: the insurer pulls you out, at a price; unless you're in default on a payment plan, and the creditors take everything back. */
   function destroyed() {
+    haptics.stopAll(); // (the rumble ends with the ship: the explosion's own thump follows)
     if (profile.plan && planState(profile, planClock()).state === 'overdue') return repossessed();
     const sh = session.ship, sc = session.scene, fee = Math.min(profile.credits, rebuyOf(shipType(), PRICES.rebuy));
     profile.credits -= fee;
@@ -5449,12 +5459,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (walk.on && inInterior()) cabinPose(dt);
     if (game && session && now() - flightAt > 5) save();
     sounds(dt);
+    haptics.hold(held); haptics.step(dt); // (the rumble: held still under the pause and the menus, but for TEST RUMBLE)
   };
   /** What's to be heard this frame: the drive, the guns, the hits, the changes of mode, and the music's mood. */
   function sounds(dt) {
     if (audio && audio.ctx && !sound.ctx) { sound.attach(audio.ctx, audio.master, audio.levels); audio.onChange((a) => sound.setLevels(a.levels)); }
-    if (!sound.ctx) return;
-    if (!session) { sound.update({ active: false }, dt); return; }
+    // (no audio yet, or none: the sound calls do nothing, and the rumble goes on)
+    if (!session) { sound.update({ active: false }, dt); feel.stop(); return; }
     const sc = session.scene, sh = session.ship, me = (flying && session[flying]) || sh, here = W(me).p;
     // the ship's changes of mode
     if (lastMode !== sh.mode) {
@@ -5489,14 +5500,17 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const held = isSuspended(flying);
     const hostile = !held && session.fighters.some((f) => (f.role === 'pirate' || (f.role === 'patrol' && wantedHere())) && v3.len(v3.sub(W(f).p, here)) < 12);
     const st = sc.station, atPort = !held && (session.at || (st && v3.len(v3.sub(here, st.c)) < 30) || (me.fr.kind === 'spin' && baseNear(sc, me, 20)));
-    sound.update({
+    const su = {
       active: true, inside: !flying, mode: me.mode, throttle: me.throttle, boost: me.boostT > 0, sc: me.sc, speeder: flying === 'speeder' ? race.audio() : null, scoop: sh.scoop, heat: sh.heat,
       glide: me.mode === 'glide' && me.glide && !me.glide.site ? Math.min(1, me.glide.v / Math.max(1e-6, me.glide.v0)) : 0, // (the air rushing past, as fast as it's going)
       charge: sh.mode === 'charging' ? sh.charge / CHARGE_S : sh.jcharge != null ? sh.jcharge / JUMP_CHARGE_S : 0,
       firing: flying === 'ship' && (firingGroup() != null || session.autoFiring > session.t - 0.1) && sh.mode === 'normal' && sh.cap > 0.02 && !((firingGroup() ?? 0) === 0 && isKinetic(sh.weapon)), // (kinetic guns sound their own rounds) laser: (profile.outfit || {}).laser || 'pulse',
       alarm: flying === 'ship' && (sh.hull < 0.25 || sh.heat > 0.85 || (sh.shield <= 0 && hostile)),
       mood: musicMood({ suspended: held, site: !held && siteRun.here() ? (siteRun.run.f.alarm || siteRun.run.f.guards.some((g) => g.state === 'alert' && !g.down) ? 'combat' : null) : undefined, hostile, atPort }),
-    }, dt);
+    };
+    sound.update(su, dt);
+    const it = session.interdict && !session.interdict.drop ? session.interdict : null;
+    feel.frame(su, { flying, shake: me.shake || 0, tug: it ? Math.min(1, 0.4 + it.them) : 0, rover: flying === 'rover' ? { speed: (me.speedRover || 0) * 1000, up: me.u } : null }, dt);
   }
   function rearView(rover) {
     const scale = .25;

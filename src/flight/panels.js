@@ -1374,6 +1374,7 @@ export const OPTION_ROWS = [
   { id: 'invertWalk', label: 'INVERT Y ON FOOT' }, { id: 'invertFly', label: 'INVERT Y FLYING' }, { id: 'invertFlyX', label: 'INVERT X FLYING' },
   { id: 'invertLookX', label: 'INVERT FREE LOOK X' }, { id: 'invertLookY', label: 'INVERT FREE LOOK Y' }, { id: 'reticle', label: 'RETICLE' },
   { id: 'invertChaseX', label: 'INVERT CHASE LOOK X' }, { id: 'invertChaseY', label: 'INVERT CHASE LOOK Y' }, { id: 'raceMap', label: 'RACE MAP' },
+  { id: 'rumble', label: 'CONTROLLER RUMBLE' }, { id: 'triggerRumble', label: 'TRIGGER RUMBLE' }, { id: 'testRumble', label: 'TEST RUMBLE' },
   { id: 'version', label: 'VERSION' }, { id: 'back', label: 'BACK' },
 ];
 /** A row's line at the foot of the options, when it's picked. */
@@ -1381,6 +1382,9 @@ function optionNote(id, o) {
   if (o.notes && o.notes[id]) return o.notes[id];
   if (id === 'invertChaseX' || id === 'invertChaseY') return 'THE CHASE CAMERA IN FREE LOOK, AND THE SPEEDER\'S LOOK AROUND: ITS OWN WAY ROUND';
   if (id === 'raceMap') return 'THE SPEEDER\'S MINIMAP: FLAT, OR TILTED IN 3D. AUTO: 3D WHERE THE TRACK CLIMBS OR FORKS';
+  if (id === 'rumble') return 'THE PAD\'S MOTORS: OFF, LOW, MEDIUM OR HIGH. CHROME AND EDGE: YES. FIREFOX: BASIC. SAFARI: NONE';
+  if (id === 'triggerRumble') return 'THE TRIGGERS\' OWN MOTORS (THROTTLE, BOOST, BRAKE): XBOX PADS ON WINDOWS, IN CHROME OR EDGE ONLY';
+  if (id === 'testRumble') return 'ENTER: THE MOTORS IN TURN, STRONG, WEAK, BOTH, THEN THE TRIGGERS WHERE THE PAD HAS THEM';
   if (id === 'version') return o.versionNote || 'THE LATEST COMMIT ON GITHUB';
   if (id === 'reticle') return 'THE GUNS\' OWN AIM DOTS SHOW EITHER WAY';
   if (id === 'invertLookX' || id === 'invertLookY') return 'YOUR HEAD IN FREE LOOK, APART FROM THE SHIP\'S AIM';

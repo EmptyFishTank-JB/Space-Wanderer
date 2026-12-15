@@ -11,6 +11,8 @@ import { fmtTime, rivalInput } from '../flight/race.js';
 import { speedPost, clearSpeedPost } from '../render/speedpost.js';
 import { drawSpeederHud } from '../flight/speederhud.js';
 import { stickLook } from '../flight/racelook.js';
+import { createRaceHaptics } from '../flight/racehaptics.js';
+import { haptics } from './haptics.js';
 import { UW, UH } from '../render/ui.js';
 import { rect, text, textWidth } from '../render/gfx.js';
 
@@ -18,6 +20,7 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 
 export function raceOps(env) {
   const { say, comm, save, now, sound } = env;
+  const rh = createRaceHaptics(haptics); // (the rumble: src/flight/racehaptics.js)
   let rs = null, mission = null, paused = false, prev = null, spec = null, endAt = 0, frameMs = [], lastPass = 0, kickSeen = false, settled = false;
 
   /** The controls' reading this frame: { steer, throttle, brake, boost, drift } from the stick and triggers, or the keys. */
@@ -69,7 +72,7 @@ export function raceOps(env) {
     session.speeder = rs.view().craft;
     session.views.speeder = 'chase';
     prev = env.flying();
-    paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false;
+    paused = false; endAt = 0; frameMs = []; kickSeen = false; settled = false; rh.stop();
     env.setFlying('speeder'); env.closePanel();
     session.look = null;
     comm(m.issuer ? m.issuer.name : 'Garage', m.practice ? `A speeder (the ${craftLabel(craft).toLowerCase()}) for you on the grid: the track is yours.` : `${m.fee ? `Entry paid: ${m.fee.toLocaleString('en-US')} CR. ` : ''}A hired speeder (the ${craftLabel(craft).toLowerCase()}) is on the grid for you. ${rs.race.racers.length - 1} others. Lights in four seconds.`);
@@ -81,7 +84,7 @@ export function raceOps(env) {
   /** Back to the ship: the race over, the lens back to nothing, the helm. */
   function end(why = null) {
     const session = env.session();
-    rs = null; mission = null; spec = null; paused = false;
+    rs = null; mission = null; spec = null; paused = false; rh.stop();
     clearSpeedPost();
     if (session) session.speeder = null;
     env.leave(prev);
@@ -118,12 +121,13 @@ export function raceOps(env) {
     if (env.ctap('speeder.map')) { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
     if (env.ctap('speeder.camera')) say(`Camera: ${rs.cycleView()}`, 1.2);
     if (env.ctap('speeder.respawn') && race.phase === 'run') env.respawn(race, race.player);
-    if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; return; }
+    if (env.ctap('speeder.pause') || env.ctap('speeder.leave')) { paused = true; rh.stop(); return; }
     if (race.phase === 'done' && (env.ctap('speeder.boost') || env.ctap('menu.choose'))) return abandon();
     rs.level = env.gfx('speedFx') ?? 1; rs.mapSetting = env.raceMap(); rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
     let inp = input();
     if (rs.auto) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
     const ev = rs.step(dt, inp, lookInput());
+    rh.step(rs, dt, ev, inp);
     for (const e of ev) {
       if (e.type === 'count') sound.play('count');
       else if (e.type === 'go') { sound.play('go'); }
@@ -159,7 +163,7 @@ export function raceOps(env) {
     if (k === 'v') say(`Camera: ${rs.cycleView()}`, 1.2);
     else if (k === 'n') { const g = env.stepRaceMap(); rs.mapSetting = g; say(`Race map: ${String(g).toUpperCase()}`, 1.2); }
     else if (k === 'r' && race.phase === 'run') env.respawn(race, race.player);
-    else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; sound.play('ui'); }
+    else if (k === 'p' || k === 'Escape' || k === 'Backspace') { paused = true; rh.stop(); sound.play('ui'); }
   }
 
   /** The frame: the world from the speeder's camera, the lens, the HUD over it, the pause. */
