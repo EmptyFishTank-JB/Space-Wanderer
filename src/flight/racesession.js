@@ -11,6 +11,7 @@ import { SPEEDER } from './speeder.js';
 import { newFx, stepFx } from './speedfx.js';
 import { TINTS } from './speedermesh.js';
 import { newLag, stepLag } from './camlag.js';
+import { newLook, stepLook, offAxis } from './racelook.js';
 import { hash } from '../render/gfx.js';
 
 const D2R = Math.PI / 180;
@@ -32,7 +33,7 @@ export class RaceSession {
     this.viewName = o.view || 'chase';
     this.profile = o.profile || null; this.mission = o.mission || null; this.fee = o.fee || 0;
     this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, seed: o.seed ?? 0, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
-    this.fx = newFx(); this.lag = newLag();
+    this.fx = newFx(); this.lag = newLag(); this.look = newLook();
     this.auto = !!o.auto; this.puffs = []; this.puffAcc = 0; this.t = 0; this.cam = null;
     this.msgs = []; this.best = bestOf(this.profile, o.track.id);
     this.split = null; this.splitT = -9; this.flash = null; this.travel = 0; this.hint = 0;
@@ -45,15 +46,17 @@ export class RaceSession {
   get speeder() { return this.race.player.c; }
 
   /** One frame: the race a step on the player's input, the effects, the dust. Returns the race's events. */
-  step(dt, input) {
+  step(dt, input, lookIn = null) {
     dt = clamp(dt, 0, 0.1);
     this.t += dt;
+    // the look-around (the right stick, R3, the right mouse button): lookIn { x, y (through stickLook), behind }
+    stepLook(this.look, dt, lookIn ? { x: lookIn.x, y: lookIn.y } : { x: 0, y: 0 }, !!(lookIn && lookIn.behind), this.viewName);
     this.input = input || this.input;
     const ev = stepRace(this.race, dt, this.input);
     this.events = ev.slice();
     const s = this.speeder;
     this.hint = nearestPoint(this.track, s.x, s.y, this.hint, 30).i;
-    this.out = stepFx(this.fx, s, dt, { level: this.level, view: this.viewName, motionBlur: this.motionBlur });
+    this.out = stepFx(this.fx, s, dt, { level: this.level, view: this.viewName, motionBlur: this.motionBlur, lookYaw: this.look.yaw, lookOff: offAxis(this.look) });
     this.travel += s.speed * dt; this.lastDt = dt;
     for (const e of ev) {
       if (e.type === 'gate') { this.split = splitTo(this.best, this.player); this.splitT = this.t; }
@@ -125,6 +128,8 @@ export class RaceSession {
     const hood = this.viewName === 'hood', show = this.viewName === 'show';
     const up0 = F.dir(s.x, s.y);
     let eye, look;
+    // the look-around, on top of everything else: the way the camera looks round the speeder (lagged axes turned by the yaw), the pitch up or down
+    const ly = this.look.yaw, lp = this.look.pitch, dirH = v3.add(v3.mul(lagged.f, Math.cos(ly)), v3.mul(lagged.r, Math.sin(ly)));
     if (show) {
       // (a three-quarter view from the front and starboard, for pictures of the model: not on the camera button's round)
       const [a, b, c] = this.showAt || [6.2, 5.6, 2.3];
@@ -132,11 +137,13 @@ export class RaceSession {
       look = v3.add(P.p, v3.mul(P.f, -0.0005));
     } else if (hood) {
       eye = v3.add(P.p, v3.add(v3.mul(P.f, 0.0011), v3.mul(P.u, 0.00085)));
-      look = v3.add(eye, v3.mul(v3.add(lagged.f, v3.mul(lagged.u, 0.02)), 0.05));
+      look = v3.add(eye, v3.mul(v3.add(v3.add(v3.mul(dirH, Math.cos(lp)), v3.mul(lagged.u, Math.sin(lp))), v3.mul(lagged.u, 0.02)), 0.05)); // (the head turns: within its range)
     } else {
       const back = fx.back / 1000, up = fx.up / 1000;
-      eye = v3.add(P.p, v3.add(v3.mul(lagged.f, -back), v3.mul(lagged.u, up)));
-      look = v3.add(P.p, v3.add(v3.mul(lagged.f, fx.ahead / 1000), v3.mul(lagged.u, 0.0011)));
+      // (an orbit about the speeder: the camera's distance and height as the effects have them, its elevation moved by the pitch, its bearing by the yaw)
+      const rad = Math.hypot(back, up), el = Math.atan2(up, back) + lp;
+      eye = v3.add(P.p, v3.add(v3.mul(dirH, -rad * Math.cos(el)), v3.mul(lagged.u, rad * Math.sin(el))));
+      look = v3.add(P.p, v3.add(v3.mul(dirH, fx.ahead / 1000), v3.mul(lagged.u, 0.0011)));
     }
     // (never under the ground: the eye held over it)
     { const q = F.local(eye), g = this.track.ground(q[0], q[1]), rr = v3.len(eye), want = R + (g + 1.3) / 1000; if (rr < want) eye = v3.mul(eye, want / rr); }

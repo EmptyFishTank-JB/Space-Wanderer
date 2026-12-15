@@ -9,6 +9,7 @@ import { enterRace, finishRace, abandonRace, refundStale } from '../flight/racem
 import { fmtTime, rivalInput } from '../flight/race.js';
 import { speedPost, clearSpeedPost } from '../render/speedpost.js';
 import { drawSpeederHud } from '../flight/speederhud.js';
+import { stickLook } from '../flight/racelook.js';
 import { UW, UH } from '../render/ui.js';
 import { rect, text, textWidth } from '../render/gfx.js';
 
@@ -27,6 +28,19 @@ export function raceOps(env) {
     if (drift && Math.abs(steer) < 0.2) brake = Math.max(brake, 0.7); // (B held straight: the air brake)
     if (brake > 0.05) throttle = Math.min(throttle, 1 - brake * 0.5);
     return { steer: Math.abs(steer) < 0.06 ? 0 : steer, throttle: clamp(throttle, 0, 1), brake: clamp(brake, 0, 1), boost: H('speeder.boost') || K('speeder.boost'), drift };
+  }
+
+  /**
+   * The look-around this frame: { x, y, behind } for RaceSession.step. The right stick (through the chase camera's inverts and a dead zone), or the
+   * right mouse button held and moved (env.mouseLook: a position that builds up while it is held), whichever is pushed further; R3 or its key held: behind.
+   */
+  function lookInput() {
+    const A = (id) => (env.panelUp() ? 0 : env.caxis(id)), H = (id) => !env.panelUp() && env.cheld(id), K = (id) => env.keysOf(id).some((n) => n && env.keys.has(n));
+    const inv = env.invertChase ? env.invertChase() : { x: false, y: false }, m = env.mouseLook || { held: false, x: 0, y: 0 };
+    const pad = stickLook(A('speeder.lookX'), A('speeder.lookY'), { invertX: inv.x }); // (the pad's Y already has the chase invert: the axis's own)
+    const ms = m.held ? stickLook(m.x, m.y, { invertX: inv.x, invertY: inv.y }) : { x: 0, y: 0 };
+    const st = Math.hypot(ms.x, ms.y) > Math.hypot(pad.x, pad.y) ? ms : pad;
+    return { x: st.x, y: st.y, behind: H('speeder.lookBack') || K('speeder.lookBack') };
   }
 
   /**
@@ -105,7 +119,7 @@ export function raceOps(env) {
     rs.level = env.gfx('speedFx') ?? 1; rs.camLag = env.gfx('camLag'); rs.motionBlur = env.gfx('motionBlur');
     let inp = input();
     if (rs.auto) { const ai = rivalInput(race, race.player, dt); inp = { ...ai, boost: ai.boost || inp.boost }; } // (the developer's driver: the keys still boost, to show it)
-    const ev = rs.step(dt, inp);
+    const ev = rs.step(dt, inp, lookInput());
     for (const e of ev) {
       if (e.type === 'count') sound.play('count');
       else if (e.type === 'go') { sound.play('go'); }
