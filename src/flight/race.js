@@ -143,7 +143,9 @@ export function rivalInput(race, r, dt) {
   const near = nearestPoint(tr, c.x, c.y, r.hint, 30);
   r.hint = near.i;
   const spd = Math.max(c.fwd, 5), step = TRACK.lineStep;
-  const look = Math.max(26, Math.min(130, spd * 0.5)), k = Math.round(look / step);
+  const P = c.P || SPEEDER;
+  // (the craft's own turn: a wide-turning craft looks further down the line to start its turns sooner, a quick one nearer)
+  const look = Math.max(26, Math.min(130, spd * 0.5 * Math.sqrt(SPEEDER.turn / P.turn))), k = Math.round(look / step);
   const idx = (i) => (tr.kind === 'circuit' ? ((i % n) + n) % n : Math.min(n - 1, i));
   // the lane wanders a little, the way a driver does
   const lane = r.lane * Math.sin(race.t * 0.13 + r.skill * 9) * 0.9 + r.lane * 0.2;
@@ -153,7 +155,7 @@ export function rivalInput(race, r, dt) {
   const steer = Math.max(-1, Math.min(1, -err * 2.6));
   // the bends ahead set the speed it can carry
   let kmax = 0;
-  for (let j = 0; j < Math.round(Math.min(320, spd * 2.2) / step); j += 2) {
+  for (let j = 0; j < Math.round(Math.min(360, spd * 2.2 * (SPEEDER.brake / P.brake)) / step); j += 2) { // (a craft that brakes softer looks further ahead)
     const a = pts[idx(near.i + j)], b = pts[idx(near.i + j + 3)];
     let d = b.hd - a.hd; d = Math.atan2(Math.sin(d), Math.cos(d));
     kmax = Math.max(kmax, Math.abs(d) / (3 * step));
@@ -161,9 +163,10 @@ export function rivalInput(race, r, dt) {
   // (a mild rubber band: well ahead of you it eases, well behind it presses a little)
   const gap = (progress(race, race.player) - progress(race, r)) * spacingOf(race), B = RACE.band;
   const band = gap > B.start ? 1 + B.behind * Math.min(1, (gap - B.start) / B.span) : gap < -B.start ? 1 - B.ahead * Math.min(1, (-gap - B.start) / B.span) : 1;
-  const vTop = SPEEDER.top * 0.97 * r.skill * band, vCorner = kmax > 1e-4 ? Math.sqrt((46 * r.skill) / kmax) : Infinity;
+  // (the speed it can carry round a bend: the pull its pads hold, a share of the craft's own, over the bend's curvature)
+  const vTop = P.top * 0.97 * r.skill * band, vCorner = kmax > 1e-4 ? Math.sqrt((46 * (P.latMax / SPEEDER.latMax) * r.skill) / kmax) : Infinity;
   const vWant = Math.min(vTop, vCorner), vf = c.fwd;
-  const throttle = Math.max(0, Math.min(1, (vWant - vf) / 10)), brake = Math.max(0, Math.min(1, (vf - vWant * 1.04) / 14));
+  const throttle = Math.max(0, Math.min(1, (vWant - vf) / 10)), brake = Math.max(0, Math.min(1, (vf - vWant * 1.04) / (14 * (P.brake / SPEEDER.brake))));
   r.boostWish -= dt;
   const boost = c.boost > 0.7 && vWant >= vTop * 0.99 && Math.abs(err) < 0.05 && vf > 60 && (r.boostWish > 0 || (r.boostWish < -4 && Math.sin(race.t * 1.7 + r.skill * 50) > 0.8 && (r.boostWish = 1.6)));
   void dt;
@@ -218,11 +221,13 @@ export function stepRace(race, dt, input) {
     const a = R[i].c, b = R[j].c, dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy);
     if (d >= RACE.bump || d < 1e-6 || Math.abs((a.z - b.z)) > 4) continue;
     const nx = dx / d, ny = dy / d, rel = (b.vx - a.vx) * nx + (b.vy - a.vy) * ny;
+    // (the lighter one is pushed more: each takes the other's share of the mass)
+    const ma = a.P ? a.P.mass : 1, mb = b.P ? b.P.mass : 1, fa = mb / (ma + mb) * 2, fb = ma / (ma + mb) * 2;
     const push = (RACE.bump - d) / 2;
-    a.x -= nx * push; a.y -= ny * push; b.x += nx * push; b.y += ny * push;
+    a.x -= nx * push * fa; a.y -= ny * push * fa; b.x += nx * push * fb; b.y += ny * push * fb;
     if (rel < 0) {
       const j2 = -rel * 0.55;
-      a.vx -= nx * j2; a.vy -= ny * j2; b.vx += nx * j2; b.vy += ny * j2;
+      a.vx -= nx * j2 * fa; a.vy -= ny * j2 * fa; b.vx += nx * j2 * fb; b.vy += ny * j2 * fb;
       a.vx *= 0.985; a.vy *= 0.985; b.vx *= 0.985; b.vy *= 0.985;
       R[i].bumps++; R[j].bumps++;
       if (R[i].player || R[j].player) race.events.push({ type: 'bump', impact: -rel });

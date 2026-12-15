@@ -2,12 +2,14 @@
 //   top left    your place (P3/6), the lap and the gate
 //   top middle  the clock, the split to the best time at each gate, the arrow to the next gate and how far
 //   top right   the standings
+//   left        the minimap (racemap.js) under the place, over the drift's charge
 //   bottom      a big speed readout, the boost meter and the drift's charge under it; the hull to its left
 //   middle      the start lights' count and GO, the finish, a crash
 // Pure apart from drawing: layout(W, H) is plain numbers (tested for overlaps), draw takes the numbers of RaceSession.hudData().
 import { UW, UH } from '../render/ui.js';
 import { rect, text, textWidth, clamp01, css } from '../render/gfx.js';
 import { fmtTime, fmtSplit } from './race.js';
+import { drawRaceMap, mapRect } from './racemap.js';
 
 const C = { white: [238, 246, 250], dim: [120, 150, 142], orange: [255, 150, 50], amber: [245, 205, 110], green: [130, 240, 170], red: [255, 100, 85], cyan: [110, 215, 255], blue: [140, 190, 255], shade: [6, 8, 10] };
 const PLACE = ['', '1ST', '2ND', '3RD', '4TH', '5TH', '6TH', '7TH', '8TH', '9TH'];
@@ -33,6 +35,7 @@ export function layout(W = UW, H = UH) {
     speed: { x: W - m - 76, y: H - m - (5 * k + 22), w: 76, h: 5 * k + 22 },
     hull: { x: m, y: H - m - 22, w: 40, h: 22 },
     drift: { x: m, y: H - m - 44, w: 52, h: 22 },
+    map: mapRect(W, H),
     center: { x: cx - 60, y: Math.round(H * 0.34), w: 120, h: 50 },
   };
 }
@@ -48,6 +51,8 @@ export function drawSpeederHud(ctx, h, W = UW, H = UH) {
   big(ctx, ours, L.place.x, L.place.y, h.place === 1 && !h.practice ? C.amber : C.white, 2);
   text(ctx, h.kind === 'circuit' ? `LAP ${h.lap}/${h.laps}` : 'POINT TO POINT', L.place.x, L.place.y + 13, C.cyan);
   text(ctx, `GATE ${Math.min(h.gate, h.gates)}/${h.gates}`, L.place.x, L.place.y + 20, C.dim);
+  // ── left: the minimap
+  if (h.map) drawRaceMap(ctx, h.map, L.map, t);
   // ── top middle: the clock and the split
   const clock = h.phase === 'grid' ? fmtTime(0) : h.finished != null ? fmtTime(h.finished) : fmtTime(h.t);
   sh(L.clock);

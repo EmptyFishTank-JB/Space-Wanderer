@@ -37,7 +37,7 @@ export class RaceSession {
     this.race = newRace(o.track, { name: o.name || 'You', practice: o.practice, rivals: o.rivals, seed: o.seed ?? 0, craft: this.craft, env: { g: o.body.g || 3.7, air: airOf(o.body) } });
     this.swivel = new Map(); this.lods = new Map(); // (each racer's thruster angles, rad by pivot; the level of detail it is drawn at, 0 full, 1 light)
     this.fx = newFx(); this.lag = newLag(); this.look = newLook();
-    this.auto = !!o.auto; this.puffs = []; this.puffAcc = 0; this.t = 0; this.cam = null;
+    this.mapMode = o.mapMode || 'auto'; this.auto = !!o.auto; this.puffs = []; this.puffAcc = 0; this.t = 0; this.cam = null;
     this.msgs = []; this.best = bestOf(this.profile, o.track.id);
     this.split = null; this.splitT = -9; this.flash = null; this.travel = 0; this.hint = 0;
     this.input = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
@@ -298,6 +298,8 @@ export class RaceSession {
       out.gateRel = { x: dx, y: dy, z: g.g + 9 - s.z };
     }
     out.total = race.total; out.done = p.gatesDone;
+    // the minimap's data: the track (its line is flattened once, racemap.js), you, the rivals in their model's colors, the next gate, where on the line you are
+    out.map = { track: this.track, me: { x: s.x, y: s.y, psi: s.psi }, rivals: race.racers.map((r, i) => (r.player ? null : { x: r.c.x, y: r.c.y, c: TINTS[1 + ((i - 1) % (TINTS.length - 1))] })).filter(Boolean), next: g ? g.k : -1, done: p.gatesDone, at: this.hint, mode: this.mapMode };
     out.rivals = race.racers.filter((r) => !r.player).map((r) => ({ name: r.name, place: r.place, gap: (r.c.speed >= 0 ? this.gapTo(r) : 0), finished: r.finished }));
     // the standings in order, for the little leaderboard
     out.board = race.racers.slice().sort((a, b) => a.place - b.place).map((r) => ({ name: r.player ? 'YOU' : r.name.split(' ')[0].toUpperCase(), place: r.place, you: r.player }));

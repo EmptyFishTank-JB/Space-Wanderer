@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { data } from './helpers.mjs';
-import { pivotTarget, stepSwivel, turnMatrix, turnAbout, turned, exhausts, modelOf, craftSpec, pickLod, screenLength, LOD, SWIVEL, chaseHint, CHASE_REF, vehicleMesh, triangleCount } from '../src/vehicles/model.js';
+import { pivotTarget, stepSwivel, turnMatrix, turnAbout, turned, exhausts, modelOf, craftSpec, pickLod, screenLength, LOD, SWIVEL, chaseHint, CHASE_REF, CHASE_LIFT, vehicleMesh, triangleCount } from '../src/vehicles/model.js';
 import { exhaustsOf } from '../src/flight/render.js';
 import { speedMeshOf } from '../src/flight/speedermesh.js';
 import { posedParts, bakePolys, TexAtlas } from '../src/flight/gpu-models.js';
@@ -234,18 +234,18 @@ test('the landmarks are used: the hover clearance is the speeder\'s floating hei
   const P0 = placeholder.world(placeholder.pose(placeholder.speeder)), eye0 = v3.add(P0.p, v3.add(v3.mul(P0.f, 0.0011), v3.mul(P0.u, 0.00085)));
   assert.ok(v3.len(v3.sub(placeholder.cam.p, eye0)) * 1000 < 0.15, 'the placeholder\'s hood is as it was');
   // the chase: the hint widens the speed-feel camera's distance and lifts it, by half of the way to the anchor; the placeholder's is none
-  assert.deepEqual(chaseHint('placeholder'), { back: 1, up: 0 });
-  for (const id of IDS) { const h = chaseHint(id), s = craftSpec(id); assert.ok(near(h.back, 1 + 0.5 * (-s.chase[0] / CHASE_REF.back - 1)) && h.back > 1 && h.up > 0.5 && h.up < s.chase[2] - CHASE_REF.up); }
+  assert.deepEqual(chaseHint('placeholder'), { back: 1, up: CHASE_LIFT.placeholder.up }); // (the placeholder's chase camera is lifted a little now, so it no longer has none)
+  for (const id of IDS) { const h = chaseHint(id), s = craftSpec(id); assert.ok(near(h.back, 1 + 0.5 * (-s.chase[0] / CHASE_REF.back - 1) + CHASE_LIFT[id].back) && h.back > 1 && h.up > 0.5 && h.up < s.chase[2] - CHASE_REF.up + CHASE_LIFT[id].up); } // (+ the craft's own lift: tests in vehicles-handling)
   // the craft stands on its origin and banks about its center of gravity: level, the origin is below the speeder's point by nothing; banked, the cog stays where it was
   const lvl = session('hover-racer', { rivals: 0, practice: true }), c = lvl.speeder;
   const cogAt = (bank) => { c.bank = bank; const P = lvl.modelPose(c, 'hover-racer'), [x, y, z] = sp.cog; return v3.add(P.p, v3.mul(v3.add(v3.add(v3.mul(P.f, x), v3.mul(P.r, y)), v3.mul(P.u, z)), 0.001)); };
   assert.ok(v3.len(v3.sub(cogAt(0), cogAt(0.5))) * 1000 < 1e-6, 'the center of gravity does not move as it banks');
 });
 
-test('the handling is shared: the same input gives the same speed and the same race time in every craft (a craft changes its looks, its size and how it knocks, not its pace)', () => {
+test('each craft has its own handling (a different speed on the same input), balanced so that the race times lie within a few percent', () => {
   const flat = { ground: () => 0, g: 3.7, air: 0 }, go = { steer: 0, throttle: 1, brake: 0, boost: false, drift: false };
   const speeds = [null, craftSpec('hover-racer'), craftSpec('hover-saucer')].map((sp) => { const s = settle(newSpeeder(0, 0, 0, 0, sp), flat); for (let i = 0; i < 600; i++) stepSpeeder(s, go, 1 / 60, flat); return s.speed; });
-  assert.ok(near(speeds[0], speeds[1], 1e-9) && near(speeds[0], speeds[2], 1e-9), `${speeds}`);
+  assert.ok(!near(speeds[0], speeds[1], 1e-6) && Math.max(...speeds) / Math.min(...speeds) < 1.1, `${speeds}`); // (the racer's not the same any more: but near)
   const track = trackFromSpec(scene, mission.track), time = (craft) => { const race = newRace(track, { seed: 1, rivals: 0, practice: true, craft, env: { g: body.g } }); while (race.phase !== 'done' && race.t < 400) stepRace(race, 1 / 60, rivalInput(race, race.player, 1 / 60)); return race.player.finished; };
-  assert.equal(time('hover-racer'), time('placeholder')); assert.equal(time('hover-saucer'), time('placeholder'));
+  const ts = ['placeholder', 'hover-racer', 'hover-saucer', 'hover-sphere'].map(time); assert.ok(Math.max(...ts) / Math.min(...ts) < 1.06 && Math.max(...ts) > Math.min(...ts), `lap times ${ts}`); // (the balance band: within 6%, and not all the same)
 });

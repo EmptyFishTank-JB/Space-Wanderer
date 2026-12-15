@@ -3392,22 +3392,63 @@ damper on the height, with the ground sampled under it and two lookaheads), top 
 (a meter, 3.3 s of burn, recharged after a pause) takes it to about 190 m/s from the top and 215 at most, grip turns it where it points, a drift slides it
 (a long one let go pays a mini boost). A knock off a rock, a building or a wall of ground bounces it and costs speed and hull; a hard one (over 62 m/s) puts
 it back at the last gate; it is never lost for good. Works over airless and atmospheric worlds (a thick air slows it a little; the wind rush is thinner without).
+Those numbers are the placeholder's; **each craft scales them** (`HANDLING` in `speeder.js`, resolved once into `s.P` on the speeder; see **Craft stats** below).
 
 **The sense of speed**, each tied to speed and acceleration and tunable in `speedfx.js` (`FX`), all scaled by VIDEO, **SPEED EFFECTS: LOW, MEDIUM
 (default), HIGH** (for those who find motion hard):
 field of view 70 to 95 degrees with speed, 7 more on the boost and a punch as it lights, eased; the camera low and close
-(12.5 m back, 3.6 up), drawn back under acceleration, pushed in braking, lower at speed, with the camera lag (CAMERA LAG) on turns; a shake that grows with speed,
+(12.5 m back, 3.6 up for the slab's base, each craft lifted from there: **Camera over the craft** below), drawn back under acceleration, pushed in braking, lower at speed, with the camera lag (CAMERA LAG) on turns; a shake that grows with speed,
 rough ground, the boost and knocks; a roll with the bank; a radial blur at the edges and the film's color fringes widening (`speedPost`; the
 FILM LOOK stays off if you set it off, and the MOTION BLUR setting eases the radial blur), dark corners and a pale flash on the boost; streaks of air, specks of
 the ground, dust behind (`speedcues.js`, drawn into the frame, on the card's frame too); pylons close to the line both sides and gate rings, chevrons on the line,
 rocks beside it; engine pitch rising, wind rush, a Doppler-style whoosh past each pylon, a gate chime and a boost kick. The
-HUD: a big speed readout, the boost, lap, gate, clock, the split to your best at each gate, the standings, the arrow to the next gate, the start count.
+HUD: a big speed readout, the boost, lap, gate, clock, the split to your best at each gate, the standings, the arrow to the next gate, the start count, and a minimap (below).
 
 **Craft.** You hire one of four: the **placeholder** slab (`speedermesh.js`), the **racer** (a twin-hull craft, 10.9 m, six swiveling thrusters; the default) or the **saucer** (a saucer-hulled
 speeder, 10.7 m, four thrusters) or the **sphere** (a faceted one-seat ball, 3.8 m long and 5.8 m across its thrusters, nine swiveling thrusters). Three models made in Blender (`assets/models/hover-racer/`, `hover-saucer/`, `hover-sphere/`: the handover format, see `assets/models/README.md`), brought in by `node tools/model-import.mjs` as
 `src/vehicles/data/<id>.js` and built into the game's meshes by `src/vehicles/model.js`. **Choosing:** on the board, with a race selected, **Right** (or the pad's D-pad right) goes round CRAFT: PLACEHOLDER / RACER / SAUCER / SPHERE (kept in your
 record for the next entry); on the developer page, the CRAFT list, or `&craft=hover-racer|hover-saucer|hover-sphere|placeholder` on `dev/speeder.html` or on the game's address. The rivals drive a mix of racer, saucer and sphere, seeded by the
 track (each of the three in any field of three or more; with the placeholder chosen they are all placeholders).
+**Craft stats.** Each craft is the same hover physics with its own numbers (`HANDLING` in `src/flight/speeder.js`: a row of multipliers on `SPEEDER`, so the placeholder's row is empty and its numbers are as they were). They are
+chosen by the craft's look and size, and tuned so that none is more than a few percent quicker round a lap (below), so the race is winnable in any of them: the choice is a character, not a rank.
+
+| | Placeholder (slab) | Racer (twin hull, 10.9 m) | Saucer (disc, 10.7 m) | Sphere (ball, 3.8 m) |
+|---|---|---|---|---|
+| character | the all-rounder, middle in all | the fast heavy one: highest top speed and boost, a wide turn, steady at speed | grippy and balanced, a great drift, sturdy in a knock | light and twitchy: quickest off the line and sharpest in a turn, lowest top speed |
+| top speed (m/s) | 150 | 154 | 150 | 146 |
+| on the boost, top (m/s) | 216 | 250 | 216 | 197 |
+| pull from a standstill (m/s2) | 30 | 27 | 30 | 37.5 |
+| boost: push (m/s2), burn, back in | 62, 3.3 s, 10 s | 71, 3.3 s, 11 s | 62, 3.5 s, 9.5 s | 68, 3.0 s, 8.3 s |
+| turn at a crawl (rad/s), pull the pads hold (m/s2) | 1.9, 72 | 1.4, 69 | 1.9, 78 | 2.7, 83 |
+| grip (1/s), steering response | 5.5, 10 | 6.2, 7.5 | 6.6, 10 | 6.9, 16 |
+| drift: grip (1/s), turn x, mini boost after (s) | 0.9, 1.5, 0.8 | 0.9, 1.35, 0.9 | 0.85, 1.7, 0.6 (pays 20% more) | 1.35, 2.0, 0.7 |
+| mass, bounce off a knock, crash speed (m/s) | 1, 0.45, 62 | 1.7, 0.34, 68 | 1.35, 0.27, 78 (and 30% less hull damage) | 0.5, 0.59, 56 |
+| hover: stiffness (spring), banking | 260, 1 | 312, 0.7 | 260, 1 | 234, 1.4 |
+| bars (SPEED / ACCEL / HANDLING / BOOST / WEIGHT, of 100) | 50 / 33 / 61 / 41 / 44 | 57 / 23 / 53 / 53 / 83 | 50 / 33 / 71 / 43 / 64 | 44 / 58 / 92 / 35 / 17 |
+
+The hover height is each model's own landmark (1.6 m for all four), so the pads' spring and damper are what differ (and the bank in a turn). The **bars** are computed from the numbers (`craftBars`, not typed in) and drawn on the
+race board under CRAFT (`src/flight/craftbars.js`: five labeled bars, SPEED, ACCEL, HANDLING, BOOST, WEIGHT, Right changes the craft and the bars with it) and on the developer page (`dev/speeder.html`, under the form, with the numbers).
+**The rivals** use their own craft's numbers, and the driver adapts to them: it looks further down the line to start a wide turn sooner, takes a bend at the speed the craft's pads hold, brakes by the craft's own brake, and tops out at its own top speed; a bump pushes the lighter craft more.
+**The balance** (the same driver in each craft, a time trial, the real tracks of Tranquility Base on the Moon and on Mars, `tests/vehicles-handling.test.mjs`): on the Moon's circuit (3 laps, 5.1 km) placeholder 127.8 s, racer 129.2, saucer 125.2, sphere 123.6 (a spread of 4.5%);
+the Moon's run (35.7 km) 254.1, 246.7, 254.0, 260.4 (5.6%); Mars' circuit (7.3 km) 112.4, 111.6, 111.2, 112.3 (1.1%); Mars' run (11.8 km) 81.7, 79.5, 81.7, 83.3 (4.8%). The racer wins the straight run and the sphere the bends; never more than 6% between the first and the last.
+
+**Camera over the craft.** The chase camera was low enough that the body hid the road: the slab's, and above all the tall sphere's (3.9 m of ball and the camera 4 m up: no road at all). The camera now has a lift per craft (`CHASE_LIFT` in `vehicles/model.js`,
+on top of the chase landmark's hint; the speed-feel camera's pull-back, lowering and lag go on as ever), checked on the craft's silhouette (`src/flight/camview.js`: the stretch of road its body hides ahead of its nose):
+
+| | back (rest / at top speed), m | up (rest / at top speed), m | road hidden ahead of the nose: rest / at speed / braking | before |
+|---|---|---|---|---|
+| placeholder | 12.5 / 11.5 | 4.7 / 4.2 (was 3.6) | 6 / 6.5 / 5.5 m | 8 / 10 m |
+| racer | 13.1 / 12.1 | 5.6 / 5.0 | 19 / 22 / 20 m | 31 / 40 m |
+| saucer | 13.1 / 12.1 | 5.9 / 5.3 | 22 / 26 / 23 m | 40 / 58 m |
+| sphere | 10.0 / 9.0 (nearer: it is small) | 6.2 / 5.6 | 23 / 28 / 24 m | 266 / 400 m (all of it) |
+
+The pictures at rest and at speed from each craft: `docs/speeder/cam-<placeholder|racer|saucer|sphere>-rest|speed.png`: the road, the next gate's ring and the pylons show over every one. (The sphere's camera is the steepest, 32 degrees down at rest; a ball a few meters across has to be looked over.)
+
+**Minimap** (`src/flight/racemap.js`, drawn by the racing HUD in the upper left, between the place and lap and the drift's charge: 60 x 60 px on a 320x180 layer, 80 x 80 on a taller one; `layout().map`, tested clear of every other part of the HUD at 320x180, 457x257 and 640x360).
+It shows the track's line (a dark line under a light one, so it reads on any ground), the gates as ticks across it (the next one amber, pulsing and larger; the start's white; on a run the ones taken dim), **you** as an orange arrow along your heading and each rival
+as a 3 px dot in its model's own color (the colors of the grid and the standings). Two ways of drawing it, chosen by the track: a **circuit** (or any short run) is **fitted whole, north up**, the lap's shape in the frame so you learn it; a **long run** (a track more than 2.6 km across, where the
+whole of it would be a few pixels) is a **window of a kilometer around you that follows, heading up**, you low in the frame so the road ahead has the room, with a tick at the top of the frame to say which way is up. (`RaceSession.mapMode`: `'auto'`, `'north'` or `'heading'`; there is no menu setting yet.)
+Cheap: the line is flattened to a `Float32Array` and measured once per track (`outlineOf`, kept on the track), a frame draws one pass of lines in whole pixels, clipped to the frame (a circuit's is about 1,300 small rectangles and a window's about 550, 0.1 to 0.2 ms), and nothing else is built per frame. Pictures: `docs/speeder/minimap-circuit.png`, `minimap-p2p.png`.
 How they are built and used:
 - **The mesh.** Each polygon of the export is one record if it is flat and convex (the raster fans it) or else triangulated (ear clipping), its normal the outward one by the polygon's winding (the exports are wound outward: a ray from outside
   meets a face that faces it, tested on every side), its color the material's. Emissive materials are lamps: `thrust_glow` is tagged `thrust` and brightens with the throttle and, a little more, on the boost,
@@ -3419,17 +3460,16 @@ How they are built and used:
   (`gpu-models.js` posedParts); a thruster at rest stays in the static mesh.
 - **Level of detail**, by the craft's length on a 320-pixel picture (`LOD` in `vehicles/model.js`): the full model from 120 pixels (a rival within about 20 m; one in the chase view is far less), back to the light one under 100, so a rival is
   full only when it is close and does not flicker at the edge; the player's own craft stays full down to 36 pixels. The shadow is cast by the collision boxes (60 to 84 triangles), not by all the triangles.
-- **Landmarks.** `seat` is the hood camera's eye; `chase` is a hint to the chase camera: it moves it half way from the slab's anchor (12.5 m back, 3.6 up) toward the landmark (about 13.1 m back, 4.5 up), the speed-feel camera (pull-back,
+- **Landmarks.** `seat` is the hood camera's eye; `chase` is a hint to the chase camera: it moves it half way from the slab's anchor (12.5 m back, 3.6 up) toward the landmark (about 13.1 m back, 4.5 up), plus the craft's own lift (**Camera over the craft**), the speed-feel camera (pull-back,
   lowering, lag) on top as ever; `hover.clearance` (1.6 m, the same as the slab) is the height the speeder floats at, with the craft's origin (on the ground under its skids) drawn there, and it banks and pitches about its `cog`; the `collision.boxes`
   give the knock radius (the circle of the footprint's area, times 0.7: 3.6 m for both, against the slab's 1.9) and the shadow.
-- **Handling is shared.** Every craft has the same thrust, drag, grip, turn and boost (`SPEEDER`), so the choice is looks, size and how it knocks, not pace (a test runs the same race in all three and gets the same time). Scaling it by size or
-  mass would be easy now (`newSpeeder` takes a craft's numbers) but the two are about the same size and mass, so no scale was given.
+- **Handling is the craft's own** (**Craft stats**, above): `newSpeeder` takes the craft's id and keeps its resolved numbers on the speeder (`s.P`), which the step, the knocks, the camera's effects and the rivals' driver read, so a placeholder, which has none, is exactly as it was.
 - **The editor** (`/editor/`, Game assets, Vehicles) opens both craft, full and light, by their parts.
 Frame time (the world's draw at speed with the player's craft close behind and five rivals, 320x180 on the processor, headless Chromium without a graphics card; medians of three rounds, `docs/speeder/frame-times.txt`):
 placeholder 18.5 ms, racer 26.2 ms, saucer 27.6 ms (95th percentile 22, 34, 35 ms). That is about 8 ms for the full model close up and two or three rivals near enough to be full, and about 1 ms for each light rival. The card path with SwiftShader
 standing in for a card (no real card here) gives the same to a few ms, so it says nothing about a card; the light model could still go down a step (a third LOD for the small ones) if the processor path needs it.
-`node tools/speeder-shots.mjs --only crafts,racing,swivel,mixed` makes `model-racer|saucer(-aft)`, `racing-racer|saucer` (at speed, boost held), `swivel-racer|saucer` (a turn from above) and `grid-mixed`;
-`--measure-craft [--gpu]` the times. Tests: `vehicles-import`, `vehicles-mesh`, `vehicles-race`.
+`node tools/speeder-shots.mjs --only camera,minimap,stats` makes the camera pictures, the minimap's and the board's (`board-<craft>.png`: the CRAFT row with its bars) and the developer page's stats (`dev-stats.png`); `--only crafts,racing,swivel,mixed` makes `model-racer|saucer(-aft)`, `racing-racer|saucer` (at speed, boost held), `swivel-racer|saucer` (a turn from above) and `grid-mixed`;
+`--measure-craft [--gpu]` the times. Tests: `vehicles-import`, `vehicles-mesh`, `vehicles-race`, `vehicles-handling` (the stats' effects, the bars, the balance, the camera, the minimap).
 
 **Rivals**: 3 to 5, each a hover craft of the mix above on the same physics with a skill (0.90 to 1.02) and a lane of its own; the rubber band is mild (at most 5% to 6%, only
 from a gap of 250 m); racers bump. **The developer page**: `dev/speeder.html` (not in the menu) drops the real game onto a track: circuit or run, any world

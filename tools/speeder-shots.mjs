@@ -7,6 +7,7 @@
 //   node tools/speeder-shots.mjs                 every picture
 //   node tools/speeder-shots.mjs --only model,grid
 //   node tools/speeder-shots.mjs --only crafts,racing,swivel,mixed     the Blender-made craft: each one's model view, each at speed on the burn, a turn with the swivel, a mixed grid
+//   node tools/speeder-shots.mjs --only camera,minimap,stats     the chase camera over each craft at rest and at speed (cam-<craft>-rest|speed), the minimap on a circuit and on a run, the craft stats on the race board
 //   node tools/speeder-shots.mjs --world mars --gpu      the address's ?renderer=gpu for the frames (a card, or the software one standing in)
 //   node tools/speeder-shots.mjs --out DIR --measure     also the frame times, written to docs/speeder/frame-times.txt
 //   node tools/speeder-shots.mjs --only none --measure-craft     the frame times with the player's racer close and five rivals on the light model (--gpu: on the card), by craft, appended to frame-times.txt
@@ -23,7 +24,9 @@ const TYPES = { '.html': 'text/html', '.js': 'text/javascript', '.mjs': 'text/ja
 let chromium;
 try { const at = process.env.PLAYWRIGHT || '/opt/node-tools/node_modules/playwright/index.mjs'; ({ chromium } = await import(at.startsWith('/') ? pathToFileURL(at).href : at)); } catch { console.log('skipped: no Playwright (set PLAYWRIGHT to its index.mjs)'); process.exit(0); }
 const srv = http.createServer((req, res) => {
-  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname), file = path.join(ROOT, u === '/' ? 'index.html' : u);
+  const u = decodeURIComponent(new URL(req.url, 'http://x').pathname);
+  if (u === '/__blank.html') { res.writeHead(200, { 'content-type': 'text/html' }); return res.end('<!doctype html><meta charset="utf-8"><body style="margin:0;background:#000"><canvas id="c" width="320" height="180" style="width:960px;height:540px;image-rendering:pixelated;display:block"></canvas>'); }
+  const file = path.join(ROOT, u === '/' ? 'index.html' : u);
   if (!file.startsWith(ROOT)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, buf) => { if (err) { res.writeHead(404); return res.end(); } res.writeHead(200, { 'content-type': TYPES[path.extname(file)] || 'application/octet-stream', 'cache-control': 'no-store' }); res.end(buf); });
 });
@@ -32,14 +35,14 @@ const browser = await chromium.launch({ args: ['--use-gl=swiftshader', '--enable
 fs.mkdirSync(OUT, { recursive: true });
 const times = [];
 /** A fresh page on a track: query is the speeder address's parts. */
-async function open(query, effects = 1) {
+async function open(query, effects = 1, kind = 'circuit') {
   if (!/(^|&)craft=/.test(query)) query += '&craft=placeholder'; // (the pictures of the placeholder slab stay that; the craft pictures name theirs)
   const ctx = await browser.newContext({ viewport: { width: 960, height: 540 } });
   await ctx.addInitScript((fx) => { try { localStorage.setItem('space-wanderer.uiSize', '1'); localStorage.setItem('space-wanderer.hudStyle', 'classic'); localStorage.setItem('space-wanderer.graphics', JSON.stringify({ speedFx: fx, camLag: 1 })); } catch { /* fine */ } }, effects);
   const p = await ctx.newPage();
   p.on('pageerror', (e) => console.log('page error:', e.message));
   p.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
-  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&speeder=circuit&world=${WORLD}&effects=${effects}${GPU ? '&renderer=gpu' : ''}&${query}`);
+  await p.goto(`http://127.0.0.1:${srv.address().port}/?skipmenu=1&speeder=${kind}&world=${WORLD}&effects=${effects}${GPU ? '&renderer=gpu' : ''}&${query}`);
   await p.waitForFunction(() => window.__pilot && window.__pilot.race && window.__pilot.race.active(), null, { timeout: 90000 });
   return { p, ctx };
 }
@@ -88,6 +91,54 @@ try {
       console.log(name, 'swivel', JSON.stringify(await p.evaluate(() => window.__pilot.race.race.swivel.get('you'))));
       await shot(p, `swivel-${name}`); await ctx.close();
     }
+  }
+  // the chase camera over each craft, at rest (the grid, the lights gone, still) and at speed (the rivals' driver, past 130 m/s): the road ahead and the next gate show over it
+  if (want('camera')) {
+    for (const [id, name] of [['placeholder', 'placeholder'], ['hover-racer', 'racer'], ['hover-saucer', 'saucer'], ['hover-sphere', 'sphere']]) {
+      const rest = await open(`rivals=0&craft=${id}`, 1);
+      await until(rest.p, () => { const r = window.__pilot.race.race; return r && r.race.phase === 'run' && r.race.t > 1.6; });
+      await shot(rest.p, `cam-${name}-rest`); await rest.ctx.close();
+      const sp = await open(`rivals=0&auto=1&craft=${id}`, 1);
+      await until(sp.p, () => window.__pilot.race.race.speeder.speed > 0.9 * window.__pilot.race.race.speeder.P.top);
+      await shot(sp.p, `cam-${name}-speed`); await sp.ctx.close();
+    }
+  }
+  // the minimap: a circuit (the whole lap, north up) and a run (a window that follows, heading up), with rivals
+  if (want('minimap')) {
+    for (const [kind, name] of [['circuit', 'circuit'], ['p2p', 'p2p']]) {
+      const { p, ctx } = await open('rivals=3&auto=1&craft=hover-racer', 1, kind);
+      await until(p, () => window.__pilot.race.race.speeder.speed > 120 && window.__pilot.race.race.race.player.gatesDone >= 1);
+      await p.waitForTimeout(2500);
+      await shot(p, `minimap-${name}`); await ctx.close();
+    }
+  }
+  // the race board's CRAFT choice with its stat bars (the services panel drawn on its own: a real board from the settlement, each craft)
+  if (want('stats')) {
+    const { data } = await import(pathToFileURL(path.join(ROOT, 'tests', 'helpers.mjs')).href);
+    const { systemScene } = await import(pathToFileURL(path.join(ROOT, 'src/flight/world3d.js')).href), { MW1_SEED } = await import(pathToFileURL(path.join(ROOT, 'src/space/world.js')).href), { getSystem } = await import(pathToFileURL(path.join(ROOT, 'src/space/system.js')).href), { board, ports } = await import(pathToFileURL(path.join(ROOT, 'src/flight/missions.js')).href);
+    const sys = getSystem(MW1_SEED, 'real:sol', data.space), scene = systemScene(MW1_SEED, 'real:sol', data.space, sys.startMt);
+    const b0 = scene.bases[0], port = ports(scene).find((q) => q.id === b0.id), list = board(scene, port, sys.startMt, null);
+    const sel = Math.max(0, list.findIndex((m) => m.kind === 'race' && m.variant === 'circuit'));
+    const page = await (await browser.newContext({ viewport: { width: 960, height: 540 } })).newPage();
+    page.on('pageerror', (e) => console.log('page error:', e.message)); page.on('console', (m) => { if (m.type() === 'error') console.log('console error:', m.text().slice(0, 200)); });
+    await page.goto(`http://127.0.0.1:${srv.address().port}/__blank.html`);
+    for (const [id, name] of [['placeholder', 'placeholder'], ['hover-racer', 'racer'], ['hover-saucer', 'saucer'], ['hover-sphere', 'sphere']]) {
+      await page.evaluate(async ({ port, list, sel, id, mt }) => {
+        const P = await import('/src/flight/panels.js'), G = await import('/src/render/gfx.js');
+        const ctx = document.getElementById('c').getContext('2d'); ctx.clearRect(0, 0, 320, 180);
+        const profile = { standing: {}, credits: 12400, fuel: 0.8, hull: 1, missions: [], raceCraft: id };
+        P.drawServices(ctx, { port, board: list, active: [], ready: [], profile, mt, note: null, handed: null }, { tab: 0, sel, focus: 'list' });
+        void G;
+      }, { port: JSON.parse(JSON.stringify(port)), list: JSON.parse(JSON.stringify(list)), sel, id, mt: sys.startMt });
+      await shot(page, `board-${name}`);
+    }
+    await page.context().close();
+    // (the developer page's stats for the sphere: the same bars, and the numbers under them)
+    const dev = await (await browser.newContext({ viewport: { width: 1280, height: 720 }, deviceScaleFactor: 3 })).newPage();
+    await dev.goto(`http://127.0.0.1:${srv.address().port}/dev/speeder.html?craft=hover-sphere&rivals=0`);
+    await dev.waitForSelector('#stats .bar5');
+    await dev.locator('#stats').screenshot({ path: path.join(OUT, 'dev-stats.png') }); console.log('docs/speeder/dev-stats.png');
+    await dev.context().close();
   }
   if (want('mixed')) {
     const { p, ctx } = await open('rivals=5&craft=hover-racer', 1);
