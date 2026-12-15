@@ -2,9 +2,8 @@
 // and SHIP EDITOR opens the editor's page only when the build has one.
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { startNewCareer, editorThere, EDITOR_MISSING } from '../src/ui/mainmenu.js';
+import { startNewCareer } from '../src/ui/mainmenu.js';
 import { WORLD_KEY, MW1 } from '../src/space/world.js';
-import { textWidth } from '../src/render/gfx.js';
 
 const store = (init = {}) => { const m = new Map(Object.entries(init)); return { getItem: (k) => (m.has(k) ? m.get(k) : null), setItem: (k, v) => m.set(k, String(v)), removeItem: (k) => m.delete(k), m }; };
 
@@ -21,10 +20,4 @@ test('a new career clears the career alone, the settings and the flight\'s world
   assert.ok(![...f.m.keys()].some((k) => !k.startsWith('terrarium.mw1.')), 'nothing made outside the Milky Way\'s keys');
 });
 
-test('SHIP EDITOR: the page opened only when it is there; a note fitting the picture otherwise', () => {
-  for (const st of [200, 204, 301, 304, 405, 501]) assert.equal(editorThere(st), true, `${st}`);
-  for (const st of [0, 404, 403, 410, 500, 503]) assert.equal(editorThere(st), false, `${st}`);
-  // the note is shown at the menu's foot, from x 18 on the 320-pixel picture
-  assert.ok(textWidth(EDITOR_MISSING) <= 320 - 18 * 2, `${textWidth(EDITOR_MISSING)} px`);
-  assert.equal(EDITOR_MISSING, EDITOR_MISSING.toUpperCase());
-});
+// (the SHIP EDITOR test was removed: the editor page is retired, with editorThere and EDITOR_MISSING)

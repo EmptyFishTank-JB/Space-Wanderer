@@ -1,2 +1,4 @@
-water regatta, player close + 5 rivals, 146 models, 268 spray particles (software; headless Chromium, no graphics card): world draw 78.0 ms average, 97.1 at the 95th, 147.3 worst, over 184 frames
-the race's own share of that frame (its view and models, its step with six craft riding the swell, spray and wakes): 2.52 ms and 1.17 ms
+water regatta, player held at four places of the course, 5 rivals, the station's light model beyond 1.5 km, about 122 models (software; headless Chromium, no graphics card): world draw 121.4 ms average, 155.7 at the 95th, 163.5 worst (medians of eight 3.5 s rounds, 205 frames)
+water regatta, player held at four places of the course, 5 rivals, the station at its old 6 km switch (the whole model all through), about 121 models (software; headless Chromium, no graphics card): world draw 135.9 ms average, 182.0 at the 95th, 182.8 worst (medians of eight 3.5 s rounds, 190 frames)
+the station's level of detail: 14.5 ms off the frame's world draw on average (11 %)
+the race's own share of that frame (its view and models, its step with six craft riding the swell, spray and wakes): 1.25 ms and 0.48 ms

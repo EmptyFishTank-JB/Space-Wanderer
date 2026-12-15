@@ -111,6 +111,7 @@ import { quote, buyOnPlan, payPlan, accrue, planState, reminder, repossess, PLAN
 import { previewShip } from '../flight/preview.js';
 import { shipTypeMesh, npcMesh, stationMesh, baseMesh, canisterMesh, beetleMesh } from '../flight/models.js';
 import { oceanStationMesh } from '../flight/oceanmesh.js';
+import { oceanLod } from '../flight/oceanstation.js';
 import { probesFor, probeRange, probeSpeed, coverage, hitSphere, faceOf as probeFace, MAPPED } from '../flight/probes.js';
 import { BEETLE_KITS, BEETLE_NAME, kitOf as beetleKit, roofOf, nextKit, nextRoof, beetleSpec, gatherStep, unload, takeLeft, putLeft, roverBlockedAt } from '../flight/beetle.js';
 import { shipModel } from '../render/hull3d.js';
@@ -654,7 +655,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     }
     return devAsk[pg.id];
   }
-  /** A developer page (SHIP EDITOR, AUDIO TESTS, ...): the game saved and the page opened in its place; a note instead if the build has none. */
+  /** A developer page (AUDIO TESTS, SHIP TESTER, ...): the game saved and the page opened in its place; a note instead if the build has none. */
   function openDev(pg) {
     devCheck(pg).then((ok) => {
       if (!mm || flying !== 'menu') return; // (left the menu while it was asked)
@@ -3745,11 +3746,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const w = W(session.ship), N = v3.norm(v3.add(v3.add(v3.mul(w.f, h.n[0]), v3.mul(w.r, h.n[1])), v3.mul(w.u, h.n[2]))), f0 = Math.abs(v3.dot(N, w.f)) < 0.9 ? w.f : w.u;
       out.push({ id: `hook:${h.id}`, mesh: 'fauna', sp: 'keelhook', p: shipPoint(h.at.map((x, i) => x + h.n[i] * 0.45)), ...ortho(v3.sub(f0, v3.mul(N, v3.dot(f0, N))), N), frame: Math.floor((session.t - h.t0) * 2) % 3 === 0 ? 4 : 6, amb: 0.4 });
     }
+    const oceanLods = session.oceanLods || (session.oceanLods = new Map()), oceanLodOf = (id, d) => { const l = oceanLod(d, oceanLods.get(id)); oceanLods.set(id, l); return l; }; // (the station's level of detail, with its hysteresis)
     for (const b of sc.bases) {
       const body = sc.byId[b.bodyId], p = portPoint(b.id);
       if (v3.len(v3.sub(p, from)) > 150) continue;
       const bf = fromBody(body, b.f), br = fromBody(body, b.r), bu = fromBody(body, b.u);
-      out.push({ mesh: b.ocean ? 'oceanbase' : 'base', lod: b.ocean && v3.len(v3.sub(p, from)) > 6 ? 1 : 0, p, f: bf, r: br, u: bu, pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
+      out.push({ mesh: b.ocean ? 'oceanbase' : 'base', lod: b.ocean ? oceanLodOf(b.id, v3.len(v3.sub(p, from))) : 0, p, f: bf, r: br, u: bu, pad: session.ship.dockBase && session.ship.dockBase.base === b.id ? session.ship.dockBase.pad : null });
       // its people, out on the apron in their suits, near enough to see
       if (v3.len(v3.sub(p, from)) < 2.5) {
         b.settlers = b.settlers || settlersOf(b);

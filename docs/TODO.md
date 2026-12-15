@@ -121,6 +121,11 @@ open with what's wrong).
 
 ## The main menu and the editor (planned 2026-12-08, in this order)
 
+> **The ship editor is retired (2026-12-15).** Modeling is done in Blender now, brought into the game with
+> `tools/model-import.mjs` (exports in `assets/models/<id>/`, see `assets/models/README.md`). `editor/index.html`,
+> `src/editor/` and the `tests/editor-*.test.mjs` files are gone, and so is Ship editor on the DEVELOPER page. The
+> editor items below are kept as a record of what was built; the open ones are marked retired and will not be done.
+
 - [x] **The main menu and the options reorganized, with real volume settings.** The main menu is Continue, New career,
       Options, Developer; Options is Audio, Video (the old Graphics screen plus the UI's size, the screen fit and the FPS
       counter), Game (the old general options: controller, inverts, reticle, version), Controls, Save data (export and
@@ -187,8 +192,8 @@ open with what's wrong).
   - [x] **Reference images** under the Top, Front and Side views (a picture per view from disk or from the concept
         art in `assets/concepts/ships/`; position, scale with a two-point set-scale helper, turn, opacity, flip, show,
         lock, behind or in front; saved with the design, kept out of Export for the game). *(done, untested)*
-        - [ ] A reference as a camera-facing plane in the perspective view (optional, not built).
-  - [ ] Left from its review (minor): Stop after an undo or redo during Play leaves the axes at the played angle (and
+        - [-] RETIRED: A reference as a camera-facing plane in the perspective view (optional, not built).
+  - [-] RETIRED: Left from its review (minor): Stop after an undo or redo during Play leaves the axes at the played angle (and
         it's saved); Export for the game names the folder and finishes after the design's first name, not its
         current one; a fresh page shows "saving…" while nothing is being saved; the README says camera-space Z
         points toward you (it points the way the view looks).
@@ -228,20 +233,20 @@ open with what's wrong).
   - [x] Cutaway and deck views: the rooms drawn as the game builds them, seen from inside; a cut along any axis
         (clipped, the hull opened, its outline drawn), picking and editing what's inside; the deck view, the top view
         looking down into a deck's rooms. *(done, untested)*
-- [ ] **Union and cut:** parts merged into one object, the faces buried inside removed and the seams joined; one part
+- [-] RETIRED: **Union and cut:** parts merged into one object, the faces buried inside removed and the seams joined; one part
       cut out of another (windows, door openings, intakes).
-- [ ] **Axes:** an object's rotation axes shown in the editor and working in the game: a station turning on its axis,
+- [-] RETIRED: **Axes:** an object's rotation axes shown in the editor and working in the game: a station turning on its axis,
       a thruster gimballing on its own within limits.
   - [x] Axes as data on objects, with limits, a speed and a preview angle (`src/editor/axes.js`), and in the export.
         *(done, untested; shown in the editor's page and working in the game still to come)*
   - [x] Shown in the editor's page: a ring and an arrow on the axis, its limits drawn, its turn previewed with a slider
         or played at its speed. *(done, untested; working in the game still to come)*
-  - [ ] When this stage comes, read Codex's format for the same thing first: the `drives` in
+  - [-] RETIRED: When this stage comes, read Codex's format for the same thing first: the `drives` in
         `proposals/codex-editor-assets/catalog-assets/*/editor-wiring.json` (the Latchwing's twin drives: pivot, hinge
         axis, travel limits by gear, the parts that move, the exhaust) and its editor's
         `proposals/codex-editor-assets/editor-source/ship-editor/drives.js` and `wiring.js`. The editor already keeps
         each proposal's `editor-wiring.json` and writes it back untouched.
-- [ ] **Wiring:** switches, buttons and panels (prefabs too) wired to what they work: lights on and off, a door or the
+- [-] RETIRED: **Wiring:** switches, buttons and panels (prefabs too) wired to what they work: lights on and off, a door or the
       rear hatch opening, a thing activated; with interlocks (a hatch that won't open unless another is shut) and
       sequences (cycling the airlock: the inner hatch shut, the chamber emptied, the outer hatch opened), each step
       timed. Written as the hull controls the game already runs (`src/ships/controls.js`, as the Latchwing's), so a
@@ -249,17 +254,17 @@ open with what's wrong).
       `proposals/codex-editor-assets/catalog-assets/*/editor-wiring.json` (nodes, links, surfaces, drives, components;
       the rover bay's is the fullest) and its editor's `editor-source/ship-editor/wiring.js` and `drives.js`; a
       proposal's `editor-wiring.json` is already kept by the editor and written back as it was.
-- [ ] **Parts from CAD:** import DXF meshes (3DFACE, polyface meshes, MESH), STL and OBJ (solids converted to a mesh
+- [-] RETIRED: **Parts from CAD:** import DXF meshes (3DFACE, polyface meshes, MESH), STL and OBJ (solids converted to a mesh
       in the CAD program on export, kept coarse), the units read and scaled to meters, points welded, faces turned
       outward and flat triangles merged back into faces; 2D polylines as sweep profiles; re-importing a revised part
       keeps its place and finishes. And parts exported back out as DXF.
-- [ ] **Stairs and ramps:** floors that slope, walked smoothly (stairs drawn as steps), headroom kept, the crowds
+- [-] RETIRED: **Stairs and ramps:** floors that slope, walked smoothly (stairs drawn as steps), headroom kept, the crowds
       using them; drawn into floor plans in the editor. Ladders and lifts already work.
-- [ ] **Interiors in the editor:** floor plans per deck (rooms, floor and ceiling heights, doors, windows), fittings
+- [-] RETIRED: **Interiors in the editor:** floor plans per deck (rooms, floor and ceiling heights, doors, windows), fittings
       placed from the prefab library, and a walk-through. (A proposal's rooms are shown, kept and written back now,
       the deck view looks down into them, and its fittings are parts in a group for each room; editing the rooms
       themselves is still to come.)
-- [ ] **Test flight:** from the editor, the game opens on a sandbox with the ship as it stands (at a station or near a
+- [-] RETIRED: **Test flight:** from the editor, the game opens on a sandbox with the ship as it stands (at a station or near a
       world, the career untouched), Escape back to the editor; the ship's mass, thrust, cockpit eye point, gear and
       weapon mounts set in the editor.
 

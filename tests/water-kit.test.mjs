@@ -89,12 +89,12 @@ test('the gate families: the ring has collars and ladders near, the arch a latti
 });
 
 test('the start grid is a proper one: eight numbered slots, guard rails with a gap, four light pylons and, on the two front ones, start lights that count up and go green', () => {
-  const g = gridMesh(86, 34, 0, 0), flat = g.filter((p) => same(p.c, [246, 232, 150]));
+  const g = gridMesh(86, 34, 0, 0), flat = g.filter((p) => same(p.c, [250, 250, 244])); // (the slots' numbers are painted white now, not pale yellow: watermesh.js NUMBER)
   assert.ok(flat.length >= 8 * 2 + 8, `numbers painted on the slots: ${flat.length} bars`);
   const slotMids = []; for (let row = 0; row < 4; row++) for (const side of [-1, 1]) slotMids.push([43 - 14 - row * 17 - (side > 0 ? 6 : 0) + 3.2, side * 8]);
   for (const [x, y] of slotMids) assert.ok(flat.some((p) => Math.hypot(p.pts[0][0] - x, p.pts[0][1] - y) < 2.4), `a number on the slot at (${x.toFixed(0)}, ${y})`);
   assert.ok(g.filter((p) => same(p.c, [230, 120, 40]) && p.pts.some((q) => q[2] > 1.3)).length >= 40, 'orange guard rails');
-  assert.equal(gridMesh(86, 34, 1).filter((p) => same(p.c, [246, 232, 150])).length, 0, 'far: no numbers');
+  assert.equal(gridMesh(86, 34, 1).filter((p) => same(p.c, [250, 250, 244])).length, 0, 'far: no numbers'); // (the numbers' new color, as on line 92)
   const front = (m, c) => m.filter((p) => p.kind === 'lamp' && same(p.c, c) && p.pts[0][0] > 30).length;
   assert.equal(front(gridMesh(86, 34, 0, 0), [255, 70, 50]), 0); assert.equal(front(gridMesh(86, 34, 0, 2), [255, 70, 50]), 4); assert.equal(front(gridMesh(86, 34, 0, 4), [90, 255, 120]), 8);
   assert.ok(g.filter((p) => p.kind === 'lamp' && same(p.c, [170, 240, 255])).length >= 8, 'flood lamps on the pylons');

@@ -95,7 +95,7 @@ try {
       got = await p.evaluate(() => { const rs = window.__pilot.race.race, s = rs.speeder, S = rs.track.water; return s.wAir && s.speed > 90 && s.z - S.h(s.x, s.y, S.now) > 2.2 ? { air: s.wAirT, over: s.z - S.h(s.x, s.y, S.now) } : null; });
     }
     console.log('swell', JSON.stringify(got));
-    await shot(p, got ? 'swell-air' : 'swell-crest');
+    if (got) await shot(p, 'swell-air'); else console.log('swell: no air time caught (no swell-air shot written; swell-crest.png is retired)');
     await p.waitForTimeout(650); await shot(p, 'swell-landing');
     await ctx.close();
   }
@@ -137,6 +137,11 @@ try {
       await p.evaluate(() => { const rs = window.__pilot.race.race, sl = rs.track.slots[0], c = rs.race.player.c; rs.race.t = -1.9; c.x = sl.x; c.y = sl.y; c.psi = sl.psi; rs.viewName = 'chase'; });
       await p.waitForTimeout(700); await shot(p, 'start-grid');
     }
+    if (want('startgrid')) {
+      // the slots' own numbers and outlines (painted white on the deck), seen from the back row with the HUD's countdown digit (large, red) left off, which covers them in the picture above
+      await p.evaluate(() => { const rs = window.__pilot.race.race, sl = rs.track.slots[2], c = rs.race.player.c, hd = rs.hudData.bind(rs); rs.hudData = () => ({ ...hd(), count: null }); rs.race.t = -2.4; c.x = sl.x; c.y = sl.y; c.psi = sl.psi; rs.viewName = 'chase'; });
+      await p.waitForTimeout(900); await shot(p, 'start-grid-slots');
+    }
     if (want('checkpoint')) {
       await p.evaluate(() => { const rs = window.__pilot.race.race; rs.race.t = 1; });
       await p.waitForFunction(() => window.__pilot.race.race.race.phase === 'run', null, { timeout: 30000 });
@@ -159,9 +164,24 @@ try {
   }
   if (!only && args.includes('--measure') || want('measure')) {
     const { p, ctx } = await open('rivals=5&auto=1&craft=hover-racer&seed=a', 'run', 1);
-    await p.evaluate(() => window.__pilot.race.perfReset()); await p.waitForTimeout(16000);
-    const f = await p.evaluate(() => { const rs = window.__pilot.race.race; return { ...window.__pilot.race.perf(), n3: rs.view().models.length, puffs: rs.puffs.length }; });
-    times.push(`water regatta, player close + 5 rivals, ${f.n3} models, ${f.puffs} spray particles (${GPU ? 'renderer GPU; SwiftShader standing in for a card' : 'software; headless Chromium, no graphics card'}): world draw ${f.avg.toFixed(1)} ms average, ${f.p95.toFixed(1)} at the 95th, ${f.max.toFixed(1)} worst, over ${f.n} frames`);
+    // the station's level of detail, old against new in turn (oceanstation.js OCEAN_LOD: it was 6 km, with a hysteresis of 0.5): the player held at four places round the course (so both see the same
+    // views), each place measured twice per setting, the settings alternating so that load on the machine falls on both alike; the median of the eight rounds each. The first line of the file is the new.
+    const OLD = { far: 6, near: 5.5 }, rounds = { now: [], old: [] }, median = (v) => [...v].sort((x, y) => x - y)[Math.floor(v.length / 2)];
+    const setLod = (o) => p.evaluate(async (o) => { const M = await import('/src/flight/oceanstation.js'); if (!window.__lodNow) window.__lodNow = { ...M.OCEAN_LOD }; Object.assign(M.OCEAN_LOD, o || window.__lodNow); }, o);
+    const npts = await p.evaluate(() => window.__pilot.race.race.track.pts.length);
+    for (let rep = 0; rep < 2; rep++) for (const q of [0, 0.25, 0.5, 0.75]) {
+      await place(p, { i: Math.floor(npts * q), speed: 0, view: 'chase' });
+      await p.evaluate(() => { const rs = window.__pilot.race.race; rs.race.player.hold = 1e9; rs.lag.q = null; });
+      for (const k of rep ? ['now', 'old'] : ['old', 'now']) {
+        await setLod(k === 'old' ? OLD : null); await p.waitForTimeout(700);
+        await p.evaluate(() => window.__pilot.race.perfReset()); await p.waitForTimeout(3500);
+        rounds[k].push(await p.evaluate(() => { const rs = window.__pilot.race.race; return { ...window.__pilot.race.perf(), n3: rs.view().models.length, puffs: rs.puffs.length }; }));
+      }
+    }
+    await setLod(null);
+    const line = (k, label) => { const R = rounds[k], f = R[R.length - 1]; return `water regatta, player held at four places of the course, 5 rivals${label}, about ${median(R.map((x) => x.n3))} models (software; headless Chromium, no graphics card): world draw ${median(R.map((x) => x.avg)).toFixed(1)} ms average, ${median(R.map((x) => x.p95)).toFixed(1)} at the 95th, ${median(R.map((x) => x.max)).toFixed(1)} worst (medians of eight 3.5 s rounds, ${R.reduce((a, x) => a + x.n, 0)} frames)`; };
+    times.push(line('now', ', the station\'s light model beyond 1.5 km'), line('old', ', the station at its old 6 km switch (the whole model all through)'));
+    { const a = median(rounds.old.map((x) => x.avg)), b = median(rounds.now.map((x) => x.avg)); times.push(`the station's level of detail: ${(a - b).toFixed(1)} ms off the frame's world draw on average (${((1 - b / a) * 100).toFixed(0)} %)`); }
     const own = await p.evaluate(() => { const rs = window.__pilot.race.race; let t0 = performance.now(); for (let i = 0; i < 120; i++) rs.view(); const v = (performance.now() - t0) / 120; t0 = performance.now(); for (let i = 0; i < 120; i++) rs.step(1 / 60, rs.input, null); return { view: v, step: (performance.now() - t0) / 120 }; });
     times.push(`the race's own share of that frame (its view and models, its step with six craft riding the swell, spray and wakes): ${own.view.toFixed(2)} ms and ${own.step.toFixed(2)} ms`);
     await ctx.close();

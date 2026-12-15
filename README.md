@@ -106,11 +106,11 @@ options: the controller's buttons, the inverts, the reticle, the version), **Con
 progress** and **Import progress**: an import loads the game again, straight aboard the imported game), **Fullscreen**
 and **Back**; each screen comes back to it. The pause menu's **Options** is the same page and screens (and **Save
 data** there too). **Developer** lists the developer pages, each with a line under the list while it's picked: **Audio
-tests** (`dev/audio.html`), **Ship editor** (`editor/index.html`), **Feed gallery** (camera feeds from staged
+tests** (`dev/audio.html`), **Feed gallery** (camera feeds from staged
 scenarios), **Ship tester** (any room, activity, flight or surface scene, live), **Fauna calls** (Mavis 1102's
 creatures), **Ocean preview** (Codex's Damian coast), **Ship layout** (the survey ship's 3D arrangement sheet), **Alien
 gallery**, **GPU parity** and **Benchmark** (times the processor and the graphics card on this machine), then **Back**. Opening one saves the game first and opens the page in place of the game;
-in a build without that page (the editor's and the audio tests', in a build that doesn't have them yet) the item dims
+in a build without that page (the audio tests', in a build that doesn't have them yet) the item dims
 when picked and, chosen, says the page isn't in this build yet (each is asked of the server once a load, by a HEAD
 request, only when its item is first picked). The keys,
 a controller (the D-pad or the stick, held to step on; A or Start to choose, B back) and the mouse (the item under it
@@ -3218,197 +3218,12 @@ Not in yet: the vanity cameras, photo mode, and the game running while the camer
 keys in the real game (`docs/freecam-controls/`; the unit tests are `tests/freecam-controls.test.mjs`).
 
 
-### The ship and prefab editor's core
+### The ship editor (retired)
 
-The editor for ships, stations and their parts is built on a core of its own in `src/editor/`: pure modules, no
-page or DOM, all in one import (`src/editor/index.js`) for the editor's page to come. Everything is in the ship's
-frame (meters, +X east, +Y north, +Z up: right-handed, as a CAD program's, so seen from above east is to the right and
-north up; a ship faces east, its port side north). Export for the game turns Y over to the game ships' frame (+X fore,
-+Y starboard, +Z up), the faces kept wound outward and the axes turning the same way.
+The in-game ship and prefab editor (`editor/index.html`, `src/editor/`) is retired: modeling is done in Blender, and a model
+comes into the game through `tools/model-import.mjs` (see `assets/models/README.md`). The page, its modules, its tests and
+the Ship editor item of the DEVELOPER page are gone; `ship-editor/` (a separate tool) and `proposals/` are untouched.
 
-- **Designs of parts.** A design holds objects: parts (each a mesh of flat faces, a finish on every face), groups
-  holding them, and prefab instances. Each has a name, a parent, a transform (position, a quaternion for its turn,
-  scale), whether it's solid (collides) and its mass. Objects carry **snap points** (a place, the way it faces and an
-  up): joining one object's point to another's brings them together face to face, and the join is kept. They also
-  carry **rotation axes** (a station's spin, a thruster's gimbal: a line, limits, a speed and an angle to preview
-  it at). For now the axes are data and a preview; they don't work in the game yet.
-- **Fabrication.** The primitives are a box, a wedge, an n-sided cylinder, a cone or frustum, a low-poly sphere, a
-  plate with its corners cut, and a prism from an outline (a hull section). A **sweep** carries a profile (a
-  rectangle, an n-gon or your own points) along a path, open or closed, mitered at each bend so the sides stay flat.
-  It can scale and twist along the way and cap or leave open its ends. A side that would bend is split into flat
-  triangles. A **chamfer** bevels chosen edges, or all of them, by a distance in meters. On a convex part it's
-  exactly the part with each cutting plane's far side cut away. On any other part every convex edge can be done,
-  including those ending at an inward corner (an L or T section, a bent sweep). What can't be done cleanly is
-  refused with the reason (a concave edge, a cut that would run past its ends or take a face away), and nothing
-  changes.
-- **Moving and turning.** Objects move, turn about X, Y or Z, scale and mirror in **world**, **object** (their own
-  axes) or **camera** space (the view's own right, up and toward the viewer). They turn about each one's own origin,
-  the selection's center or the world origin. What's inside a group follows it.
-- **Coordinates.** A position typed in is rounded to the chosen tolerance (1, 0.5, 0.1, 0.05, 0.01, 0.005 or
-  0.001 m), and angles to the chosen step (15°, 5°, 1° or 0.1°). A drag snaps to the snap increment, by whole steps
-  or onto the grid. The **snap nudge** moves an object by exactly the snap increment along an axis of the chosen
-  space, whatever its coordinates were: an object at 0.123 nudged 0.5 is at 0.623, and nothing is rounded.
-- **Prefabs.** Any objects become a prefab, and instances of it go anywhere. Editing the prefab changes every
-  instance. An instance can be unlinked into its own copy. A prefab can hold other prefabs, never itself however
-  deep. Prefabs also go out to a file and into another design, bringing their finishes with them.
-- **Undo and redo** for every edit. A whole drag is one step, and a canceled one is put back. A refused edit
-  leaves no step.
-- **Textures.** Finishes are in exactly the game's format (`materials.json`: a palette and a 16×16 tile, or 32 wide
-  laid once across an instrument face; glow and glass). You can set and paint pixels, fill an area or every pixel of
-  a color, and edit, add or remove palette colors (a removed color's pixels take another). A design keeps its own
-  finishes. A **texture library** holds them too, where you can add, copy, rename, delete and check them. It's saved
-  as a file (`{ schema, kind: 'texture-library', finishes }`) and imported elsewhere, merging, with a clashing name
-  renamed. The game's own finishes come in from any ship's `materials.json`, copied, the source untouched; so do
-  every finish of Codex's pack, all fourteen models' at once (one the library has already, the same, isn't doubled;
-  a different one of a name already taken is kept under a new name), and its one-pixel plain colors are read and kept
-  as they are.
-- **The game's proposals in** (`src/editor/proposal.js`). A proposal's `geometry.json` and `materials.json` (the
-  game's own under `proposals/<id>/`, or the models of Codex's pack under `proposals/codex-editor-assets/`, the same
-  format) come in as a design, turned into the design's frame (Y turned over, every face loop turned round so it
-  stays wound outward). The exterior's flat polygons are gathered into parts by their ids' common stems (or their
-  names, or the part an editor gave them) and by what touches, points welded: the Latchwing's 370 exterior records come
-  in as about 120 named parts, the Trailglass's 2169 polygons as its body, roof kit, six wheels and six treads. Every
-  fitting is a part (a box, beveled as the game bevels it; a panel with a depth; flat polygons, gathered), the
-  interior's in a group for each room (a part put in a room's group is a fitting of that room). Each face keeps its
-  finish, and the file's finishes are the design's. What the editor can't edit yet (rooms, portals, windows,
-  interactions, ladders, shafts, landmarks, spawn, the ship's own fields, any other field, a record of a shape it
-  doesn't read, the materials file's own fields, and the proposal's `actions.json` and `editor-wiring.json`) is kept
-  with the design untouched, in the game's frame. The rooms are built as the game builds them (`chamberFaces`) for the
-  views to show.
-- **Files.** A design saves as versioned JSON and loads back checked. It exports in the ship proposals' own shape
-  (`geometry.json` and `materials.json`, as `tools/ship-import.mjs` reads them). Every face of every part (instances
-  opened) becomes a polygon in the ship's frame, wound outward and split into convex pieces where it isn't convex,
-  with the finishes those faces use; numbers keep fifteen significant digits of the design's size, the float noise
-  taken off. A part brought in from a proposal writes the records it came from: a fitting that is still its shape
-  (moved, or painted one finish for its faces and one for its bevels) as the record it was, moved; anything else as
-  the polygons it is now, with its room. What the design keeps of the proposal goes back as it was (the ship's bounds
-  moved as far as its exterior has), with every finish of its materials file, so a proposal imported and exported
-  unchanged gives back the same files (tested on all fourteen models of the pack and the game's own proposals). Each
-  part's records, solidity and mass (`parts`, read back on an import, so the parts come back as they were) and the
-  axes come along too.
-
-### The ship and station editor
-
-`editor/index.html` is the editor's page, built on that core (serve the repository and open `/editor/`; the main
-menu's Ship editor goes there, and **← Back to the game** comes back). It's laid out as a 3D editor in the HUD's
-colors: the objects and the prefab library on the left, the views in the middle, the tools in tabs on the right
-(Object, Build, Snaps & axes, Textures, Reference). **H** (or **? Help**) lists every mouse move and key.
-
-- **The views.** One view, or four at once (perspective, top, front, side; **5 6 7 8**, **0** for four). Each draws
-  the design with the game's own rasterizer and finishes (`src/walk/raster.js`, `src/ships/materials.js`), lit as the
-  shipyard lights a hull, so what you see is how it will look in the game: textured faces, glow, glass. They draw at
-  the window's own resolution, or, with **320×180** (**P**), at the game's own pixels. Behind them a grid and the
-  world's axes, over them the selection (its hidden edges dashed), the chosen faces and edges, snap points (pink), rotation
-  axes (teal rings and arrows, at their preview angle, their limits thicker) and the gizmos. Left or right drag turns
-  the perspective view round (slides a flat one), middle or Shift drag slides, the wheel zooms; **F** frames the
-  selection, **A** everything.
-- **Picking.** Objects (**1**): a click picks the outermost group, a second click goes a level in, Alt+click (or a
-  double-click) picks the part itself, Shift adds. Faces (**2**), to give them a finish. Edges (**3**) of one part,
-  to chamfer them: the ones a chamfer can cut are drawn bright.
-- **The Catalog** (**▦ Catalog** in the top bar, or **File → Catalog**). One click opens any of the fourteen models
-  of Codex's pack (its ships, the Trailglass rover plain and with its work light, the rover bay with its cargo, lab and
-  passenger kits, the power cabinet, the Lantern Crown's exterior, the surface outpost, the station concourse) or one
-  of the game's own proposals (the Latchwing, the Glassjack, the Sounder, the concourse's rooms, and Spar, whose
-  own `spar.json` format is read as rooms, doorways and fittings by `src/editor/spar.js`), fetched from
-  `proposals/`, as a new design named for where it came from (so File → Open tells a Codex-pack Latchwing from the
-  game's); the one open before is kept. **File → Import from the game** takes a proposal's `geometry.json` and
-  `materials.json` picked from disk, and every other file picked with them (`actions.json`, `editor-wiring.json`,
-  `project.json`, `bindings.json`, `station.json`, … under their own names) is kept and written back by the export. A
-  room with no fittings still has its group in the object list, so a part can be made a fitting of it. A texture library
-  the browser's storage has no room for is said to be lost (top bar and status line), not dropped silently, and a draft
-  written by another tab of the page shows in File → Open.
-- **Game assets** (the Catalog's top section, with a filter): every 3D thing the game builds in code, opened as an
-  **editable copy; editing it does not change the game** (nothing in the game reads the editor's files, and each copy
-  is made afresh from the game's own modules, `src/editor/gameassets.js`). The game keeps them as lists of polygons in
-  meters, drawn in the frame of its ships (x fore, y to starboard, z up); each comes in with Y turned over and its loops
-  turned round (not mirrored: the survey ship's Port tine, the Latchwing's Port engine link and the red navigation
-  lights end up at +Y, port), a polygon's normal deciding its winding. Plain-colored polygons get plain-color finishes
-  (one pixel, as the pack's are; at most 80 colors a design), lamps a glowing finish, glass and the bastion's energy
-  shield a see-through one, the station's plating its 16 × 16 finishes, the Latchwing its own materials. Faces are
-  gathered into parts named for what they are (a tag, the survey ship's or the Latchwing's own part names, a body color,
-  "Lights, amber") by what touches, in groups. In all (every variant its own button): **Ships** (the survey ship;
-  Linnet, Kestrel, Courser; the Latchwing's hull as it flies with its utility mounts bare, with launchers, with cells
-  and ECM; the five traffic classes Mule, Wren, Heron, Barrow, Tern; four cockpits from the pilot's eye), **Stations**
-  (the eight kinds of station: drum, twin-wheel, pylon ring, spire, refinery orb, habitat cylinder, asteroid base,
-  patchwork, the asteroid and patchwork ones being the frontier outposts; Sagan Spire and the Huygens Carrier with their
-  boarding tubes; the octagon bastion, outpost and base, spire and canopy towers, iris shut and open; the settlement),
-  **Vehicles** (the skiff; the Trailglass Beetle with its two roof fittings by four rear kits; the older standard rover
-  body), **Creatures** (Vesper Ray, Keelhook, Knockbell, adult Aero-glint and its spawn, and the manta, hook beetle,
-  drifting bell and veil bell kept in the code, each at four frames of its motion, the Knockbell shut, half and open) and
-  **Objects** (cargo canister, core-sample marker, survey satellite, settler in a suit at four strides, the six ring
-  rocks, boulder and stone, plant tuft and tree, grazing beast). Not brought in: the walked interiors (the concourse,
-  promenade, keel and site layouts are room plans the walker draws, not meshes; the Latchwing's rooms are in the
-  Catalog's Latchwing, the survey ship's rooms only as boxes in `data/ship3d.json`), the alien and traveler sprites
-  (flat pictures), the planets, moons and rings (textures), and the holograms (reduced copies of the aerostats). The status
-  line says how long its files, its import and its first drawing took (the Latchwing, the biggest: about a quarter of
-  a second in all). A design opened from the catalog is kept as a draft once it's changed. Its groups open shut;
-  the object list makes only the rows in sight, so thousands of parts scroll and pick as quickly as ten, and a part
-  picked in a view is opened to and scrolled into sight in it. The Object tab says where a part came from in the
-  proposal and what the export will write for it.
-- **Rooms, the cut and the deck view.** A design from a proposal shows its rooms as the game builds them (**Rooms**
-  turns them off), each face seen from inside its room only, so from outside the near walls and the overhead are out
-  of the way and the floor, the far walls and the fittings show. A room clicked says what it is; its fittings are
-  parts to pick. **✂ Cut** (**C**) hides everything past a plane square to X, Y or Z: where it is, slid or typed in
-  the bar (**[** and **]** move it by the snap increment), and which side it hides. What it crosses is clipped (its
-  texels with it), a part it opens is drawn from inside too, its outline is drawn, and a flat view that sees the
-  plane edge on shows it as a dashed line; picking, the gizmos and the selection work on what's left, so the inside of
-  a hull can be seen and worked on. **▤ Deck view** is the top view looking down into a deck's rooms, cut above its
-  floor (a list of the decks when there are several, as the station concourse has).
-- **Gizmos** (**Q W E R**: none, move, rotate, scale), colored by axis, following the chosen space (world, the
-  object's own, or the camera's: X to the view's right, Y up it, Z the way it looks) and pivot (each one's own origin,
-  the selection's center, the world origin). With **Snap** on, a move drag goes by whole snap increments and a turn by
-  the angle step; **Esc** mid-drag puts it back; a whole drag is one undo step.
-- **Object tab.** The name, the parent (or drag a row onto another in the list), the position typed in and rounded
-  to the tolerance picked (1 m to 1 mm; only the coordinate typed is rounded), in world or the parent's frame; the turn
-  typed in degrees to its angle step; the scale; **Move by** an offset; **Rotate by** an angle about X, Y or Z of the
-  chosen space and pivot; the **snap increment** and its nudge buttons (arrow keys and PgUp/PgDn too), which move by
-  exactly the increment whatever the coordinates (0.123 nudged 0.25 is 0.373); solid and mass (with everything
-  inside it); the shape it was made as (a primitive's measurements, rebuilt), its corners, faces, volume and finishes.
-- **Build tab.** Every primitive with its measurements and finish, placed at the view's center. A **sweep**: a
-  rectangle, an n-gon or a profile you draw on a pad, along a path of points you type (or a preset: straight, L, S,
-  arc, rise, a closed ring), scaled from one end to the other and twisted, capped or open; its path is drawn in the
-  views while the form is open, and a sweep picked can be loaded back, changed and updated. The **chamfer**: the
-  chosen edges, or every edge of a part, by a distance; what can't be cut is said and left. Duplicate, delete, group,
-  ungroup, mirror and a mirrored copy (across Y about the world origin: the ship's other side).
-- **Prefabs.** **+ From selection** makes the selection a prefab (a copy stands where it was); **Place** puts
-  another copy at the view's center; **Edit** opens the prefab on its own (a banner says so) and every copy follows
-  when you're **Done**; a copy can be unlinked into a group of its own. Prefabs go to and from files with their
-  finishes, and can hold other prefabs, never themselves.
-- **Snaps & axes tab.** Snap points on the chosen object (on a chosen face, facing out, or typed in; ±X/±Y/±Z
-  buttons for the way it faces), joining two objects by them (the first moves; a join that has opened shows its gap),
-  and rotation axes (a line, limits, a speed) previewed with a slider or played, turning at their speed.
-- **Textures tab.** The design's own finishes and the **texture library** side by side. New, duplicate, rename
-  (faces follow), delete (faces given another); a **pixel painter** for the 16×16 tile (32×16 for one laid once
-  across a face): pencil, fill (the touching area, or every pixel of a color) and picker (or right-click), the
-  palette's colors edited by hex or a color well, added and removed, a tiled preview, how many meters a tile spans,
-  glow and see-through. Apply a finish to the chosen parts or faces (a library finish is copied into the design).
-  The library is kept in the browser, **Export library** writes it to a `.json` file and **Import library** merges
-  one in (a clashing name gets a new one); the game's own finishes come in from a ship's `materials.json`
-  (Latchwing, Glassjack, Sounder, the station concourse), copied, the game's files untouched. **Add the pack's
-  finishes** brings every finish of Codex's pack into the library at once, to paint and apply.
-- **Reference images** (the Reference tab; `src/editor/references.js`, `ui/refpanel.js`, `ui/refimage.js`). A picture laid
-  under the Top, Front or Side view to model over, like a CAD underlay: one per view, loaded **From disk** (any
-  picture; one too big to keep with the design is shrunk to 2048 px and about 1.5 million characters) or picked from
-  **Concept art** (a grid of thumbnails of `assets/concepts/ships/`, listed by its `catalog.json`; kept by its path, so
-  the file stays where it is). It sits in the view's plane in meters, so panning and zooming leave it where it is.
-  Per picture: position (the center in the view's own axes, typed in or dragged), width in meters, turn, opacity, flip,
-  show, **lock** (clicks and drags pass through it to the model; unlocked, a drag in the view moves it, and Shift or
-  middle-drag still slides the view), and drawn **behind** the model (default, over the grid) or **in front, faint**
-  (at most 45%). **Set scale from two points**: click two points on the picture (a hull's length, a hatch), type the
-  real distance in meters, and the picture is scaled about the middle between them. Every change is an undo step; the
-  pictures are saved with the design (the file text, so Save as a copy and Export design carry them; an image from
-  disk as a data URL), restored on open, and are never part of Export for the game. Not done: a picture in the
-  perspective view.
-- **Undo and redo** (**Ctrl+Z**, **Ctrl+Y**) for every edit, the design's and the library's in the order they were made.
-- **Files.** Designs are kept in the browser as drafts, saved as you work (several, by name: **File → Open**), the
-  one open last back when the page opens; without storage (a private window) it says so and keeps them for the
-  session. The browser's storage has a quota (about five million characters for the page): a design too big for
-  what's left is said to be, plainly, once, and the top bar says it isn't kept; the work goes on (export it to keep
-  it), the other drafts are never touched to make room, and an older copy of it already kept stays, marked older.
-  **Save as a copy**, **Export design** and **Import design** (`.json`), and **Export for the game**: the design as
-  `geometry.json` and `materials.json` in the ship proposals' shape (from the core), for a folder of its own under
-  `designs/`; a design from a proposal starts from its own ship record and has its `actions.json` and
-  `editor-wiring.json` to download as well.
 ### The ocean station
 
 Every water world in a settled system has a port on the sea: an **ocean station**, the offshore ring with its moon pool (the concepts
@@ -3426,7 +3241,7 @@ on the deck at any heading, with 14 m to spare in where it comes down: `padRoom`
 and is not logged at the port. **The hull is solid** (`oceanSolidAt`, `craft.js oceanContact`, the pattern of a station's hull: thrown back, a jolt, "Collision: the ring"): the ring's wall and keel, the skirt, the pads' slabs, the tower, the rig's deck, derrick and
 columns; over the deck, in the open moon pool and out at sea it is open (a craft may fly in over the pool). Off its south-west shoulder stands the **drilling rig**: a deck on four columns braced under the water, a derrick, cranes, a flare
 (its columns, as the ring's skirt, are what craft on the sea keep clear of: `oceanObstacles`). The model is at its own frame (x north, y west, z up, the deck
-at 0, the sea at -16 m) and drawn by `render.js` and `gpu-models.js` as the mesh `oceanbase` (`lod` 0 near, 1 beyond 6 km; its small gear is `fine`: only near).
+at 0, the sea at -16 m) and drawn by `render.js` and `gpu-models.js` as the mesh `oceanbase` (`lod` 0 near, 1 beyond 1.5 km, back to 0 inside 1.25 (`oceanLod`, with a hysteresis; it was 6 km, so a race always drew the whole model): the light model keeps the outline, the hull's bands, the skirt's ring and lamps, the pads' paint and lights and the tower, and leaves out only what is a pixel or two there; its small gear is `fine`: only near).
 
 **The concourse**: DISEMBARK from the pad's docked menu goes through the pad's blast door into the **Moon Pool Concourse**, a mesh interior as the Keel
 Gallery and the Spire promenade are: ten rooms, the moon pool in the middle with the quay round it, laid out after `assets/concepts/interiors/moon-pool-base` (an orange guard rail, hazard-yellow edge bands, cyan lights under the lip and on the corner
@@ -3584,7 +3399,6 @@ How they are built and used:
   lowering, lag) on top as ever; `hover.clearance` (1.6 m, the same as the slab) is the height the speeder floats at, with the craft's origin (on the ground under its skids) drawn there, and it banks and pitches about its `cog`; the `collision.boxes`
   give the knock radius (the circle of the footprint's area, times 0.7: 3.6 m for both, against the slab's 1.9) and the shadow.
 - **Handling is the craft's own** (**Craft stats**, above): `newSpeeder` takes the craft's id and keeps its resolved numbers on the speeder (`s.P`), which the step, the knocks, the camera's effects and the rivals' driver read, so a placeholder, which has none, is exactly as it was.
-- **The editor** (`/editor/`, Game assets, Vehicles) opens both craft, full and light, by their parts.
 Frame time (the world's draw at speed with the player's craft close behind and five rivals, 320x180 on the processor, headless Chromium without a graphics card; medians of three rounds, `docs/speeder/frame-times.txt`):
 placeholder 18.5 ms, racer 26.2 ms, saucer 27.6 ms (95th percentile 22, 34, 35 ms). That is about 8 ms for the full model close up and two or three rivals near enough to be full, and about 1 ms for each light rival. The card path with SwiftShader
 standing in for a card (no real card here) gives the same to a few ms, so it says nothing about a card; the light model could still go down a step (a third LOD for the small ones) if the processor path needs it.
@@ -3626,7 +3440,7 @@ generated systems seldom put two within 60 km), so it goes to a relay mast. The 
 
 The third discipline, at **ocean stations** (the water worlds' port, above): land on a pad, PORT SERVICES or the **RACING** row, or at the market terminal in the concourse. Code: `src/flight/watersurface.js` (the sea as a function),
 `watertrack.js` (the courses), `watermesh.js` (their models), the speeder's `env.water` (`speeder.js`), `racesession.js` (spray, wakes, the models), `racehaptics.js` (the slap), `missions.js` `waterWork` (the board).
-Tests: `tests/water-race.test.mjs`, `tests/water-kit.test.mjs`. Pictures (`node tools/water-shots.mjs`, 3x; `--gpu` for the card's path): `docs/speeder/water/` (`buoy-styles`, `buoy-styles-night`, `start-grid`, `checkpoint` are the kit's).
+Tests: `tests/water-race.test.mjs`, `tests/water-kit.test.mjs`. Pictures (`node tools/water-shots.mjs`, 3x; `--gpu` for the card's path): `docs/speeder/water/` (`buoy-styles`, `buoy-styles-night`, `start-grid`, `start-grid-slots`, `checkpoint` are the kit's; the large red digit in `start-grid` is the HUD's countdown, the slots' own numbers are the small white ones on the deck). `tests/ocean-pad-supports.test.mjs`: the pads' trusses and legs are solid (`oceanSolidAt`), and the station's level of detail.
 
 - **Riding the water.** The speeder floats over the height of the sea at its place and moment, from the sea the picture draws (`sea.js`: the anchor's swell trains in full, and the biggest 36 and 12 waves of the wind sea's two spectra, summed directly: about 4 µs a sample against 340 µs
   for the whole field; no chop, a few centimeters off the picture). It asks at its own clock (`env.t0 + s.t`, the mission's time at the start of the frame), so the path is the same at 30, 60 or 144 steps a second (the test). It rises and falls with the swell (its height follows the water's: correlation above 0.8), its pads press down
@@ -3644,7 +3458,7 @@ Tests: `tests/water-race.test.mjs`, `tests/water-kit.test.mjs`. Pictures (`node 
 - **The hub.** WATER SURFACE is open in the DISCIPLINES page (at ocean stations only: `hasVenue` is true for an ocean base, and ground and built races are not offered there). The board has the regatta (CIRCUIT, ROOKIE license), the run to the rig (RUN, CLUB), the storm regatta when the sea is up, and a free time trial; the hub's events page, the tracks page, the minimap (the station's skirt, its pads and the rig's columns drawn as rings) and the 3D map all take them as any track.
 - **The rivals** drive the racing line over the swell: the same driver (`driver.js`), the speed plan's bends taken at 90% of the pull the pads hold on the water, and a driver of less skill eases off over the swell (a tenth of what it lacks of the expert's skill): measured by `node tools/race-gap.mjs --kinds water` against the expert reference alone: ROOKIE +11.7%, PRO +3.6%, ACE +0.8%, CHAMPION -0.5% (the ground's:
   13 to 21%, 6 to 9%, 1 to 2%); in a field of four rivals (three crafts, two courses of each shape, three seeds) at NORMAL the best is +1.5% off the expert, the mean +4.3%, one race in four won by a rival; EASY +4.5% and +9.9%, HARD +0.4% and +2.4%; no crashes, no respawns, none on the rig. **Frame times**: the race's own part (its models, spray and wakes, six craft riding the swell) is 2 to 3 ms for the view and 1 to 2 ms for the step in the software renderer; the world draw is the sea's own
-  (about 80 to 100 ms in headless Chromium's software rasterizer with five rivals, where a ground race is 26: `docs/speeder/water/frame-times.txt`; the kit's lights models keep the race's own share at 2 to 3 ms. A cheaper far sea was tried (the 2 x 2 and 4 x 4 block thresholds of `sea-draw.js`, `FOOT_BLOCK` 0.2 and `FOOT_BLOCK4` 2): the cells shaded on their own did not change, so nothing was kept).
+  (about 80 to 100 ms in headless Chromium's software rasterizer with five rivals, where a ground race is 26: `docs/speeder/water/frame-times.txt`; the kit's lights models keep the race's own share at 2 to 3 ms. The station's level of detail (light model beyond 1.5 km instead of 6) takes about 5 to 11 % off the world draw (7 to 15 ms in the two runs taken on a loaded machine, old and new alternating at four held places of the course; `--measure` writes both lines). A cheaper far sea was tried (the 2 x 2 and 4 x 4 block thresholds of `sea-draw.js`, `FOOT_BLOCK` 0.2 and `FOOT_BLOCK4` 2): the cells shaded on their own did not change, so nothing was kept).
 - **Developer way in.** `/?skipmenu=1&speeder=water&system=mw1:-1.-1.-1.0&rivals=3&effects=1&seed=x` (`water` the circuit, `water-p2p` the run to the rig, `&storm=1` the rogue swells, `&day=0&night=1` is the lamps whatever the hour; `&system=` jumps to a system with an ocean station), and `dev/speeder.html`: TRACK **WATER SURFACE circuit** or **run**, SYSTEM, STORM.
 
 ### Racing hub
@@ -3705,21 +3519,19 @@ no browser around it, from the same address, with the same saves.
   is gone once the app is installed. Choose it with the controller, or the mouse or keyboard: the browser's prompt needs a
   click or key, and if a controller's button is turned down the menu says to press a key. The installed app opens
   fullscreen and has its own icon on the desktop or the Start menu.
-- **Offline.** Everything the game needs is kept on the machine, the developer pages (DEVELOPER on the main menu) and the ship
-  editor with it, so the installed app and the browser tab both start and play without a connection. What is not kept: the
-  editor's Codex model pack and concept art until you open them once (then they are), the ship layout page's three.js and
+- **Offline.** Everything the game needs is kept on the machine, the developer pages (DEVELOPER on the main menu) kept with it, so the installed app and the browser tab both start and play without a connection. What is not kept: the
+  concept art and Codex's model pack until you open them once (then they are), the ship layout page's three.js and
   fonts (kept after first use), and docs/, tools/ and tests/. The page says NEEDS A CONNECTION for anything it can't reach.
 - **Updates.** Updates stay instant while you are online: the page asks the network first, and when a new version has been
   pushed it is downloaded in the background, whole, into a cache of its own. The game then says **UPDATE READY - RESTART TO
   APPLY**, and **RESTART TO UPDATE** appears on the main menu (under CONTINUE); choosing it swaps to the new version in one
   step and reloads. Old and new files are never served together, and the old version is deleted when the swap is done.
   Until you restart you keep playing the version you have.
-- **Saves.** The installed app and the browser tab are the same origin, so they share the career, the settings and the
-  editor's drafts. After the first save the game asks the browser to keep its storage for good, so Chrome does not clear it
+- **Saves.** The installed app and the browser tab are the same origin, so they share the career and the settings. After the first save the game asks the browser to keep its storage for good, so Chrome does not clear it
   when the disk is short; OPTIONS, SAVE DATA says **STORAGE: PERSISTENT** or **BEST-EFFORT** (choose that line to ask
   again). Export and import there remain the backup, and the only way across machines.
 - **Developer pages in the app.** They open in the app's window. With no browser back button, each shows **BACK TO GAME**
-  (also Escape or a controller's B; the audio test page and the editor keep Escape for themselves) and returns to the
+  (also Escape or a controller's B; the audio test page keeps Escape for itself) and returns to the
   main menu's DEVELOPER list.
 - **On your own machine** (`python3 -m http.server`, localhost) the offline cache stays off, so changed files show on a
   reload; add `?sw` to the address to try it there, `?nosw` to remove it and its cache.
@@ -3842,16 +3654,6 @@ src/walk/             walking the ship, station concourses and infiltration site
 src/ui/walk.js        the walk mode: keys, mouse, touch, what E and Q do
 src/flight/           flying in the system yourself, and the saved game — the physics is pure, no DOM
 src/ships/            hulls built from their own authored parts (the builder, the finishes, each ship's module, its controls): flown, walked and sat in as built
-src/editor/           the ship and prefab editor's core, pure (no DOM): designs of parts, primitives, sweeps, chamfers, transforms
-                      in world, object or camera space, typed coordinates and snapping, snap points and joins, axes, prefabs,
-                      undo, finishes and their library, saving and the export as a ship proposal, a proposal brought in as a
-                      design and its rooms built as the game builds them (proposal.js), spar.json as rooms and fittings
-                      (spar.js), and the game's own meshes as designs (gameassets.js, loaded by the Catalog; index.js
-                      imports the rest)
-src/editor/ui/        the editor's page (editor/index.html, DOM): views drawn by the game's rasterizer, the rooms, the cut
-                      (camera, render), gizmos and picking (viewport, gizmo), the object list and prefab library (tree), the
-                      tools (panels), the texture library and painter (texpanel), the catalog of Codex's pack, the game's
-                      proposals and its own meshes (catalog), drafts kept in the browser (drafts), one undo (undo)
   world3d.js          the system in 3D at true scale, moving; relief; the station's drum, slot, hangar and pads
   craft.js            ship, skiff and rover: frames, flight assist, supercruise and drops, docking, landing, driving
   ground.js           the ground near the eye as nested, stitched grids fixed to the world

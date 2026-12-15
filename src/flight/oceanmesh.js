@@ -1,7 +1,8 @@
 // The ocean station's model (layout and numbers: oceanstation.js), as polygons in the settlement's frame (models.js baseMesh:
 // x north, y west, z up, meters; the origin the middle of the ring at deck level, the sea DECK_M under it). Two levels of detail
 // of one model: 0 the whole station (its small deck gear flagged `fine`, so the renderer draws it only near), 1 the silhouette
-// for the distance (the hull, the skirt, the pads, the tower, the rig's legs and deck), the same outline and the same lamps.
+// for the distance (the hull and its bands, the skirt, the pads with their paint and lights, the tower, the rig's legs and deck), the same outline, colors and lamps: what level 1 leaves out is only
+// what is a pixel or two at its distance (the deck gear, the lattices' braces, the small craft, the skirt's inner wall and buttresses, the piers). oceanLod (oceanstation.js) says where it takes over.
 // Pure: no DOM.
 import { box, loft, face } from './models.js';
 import { GLYPHS } from '../render/gfx.js';
@@ -62,18 +63,17 @@ export function oceanStationMesh(lod = 0) {
   // ── the hull: an octagon of side walls, banded gray-blue and orange, down into the water ──
   const zs = [0, -3.5, -5.5, -20, -22, -R.drop];
   const cols = [DARK, STRIPE, HULL, STRIPE, RUST];
-  if (L) wallBand(out, octAt(R.hull, 0), octAt(R.hull, -R.drop), HULL); else for (let b = 0; b < 5; b++) wallBand(out, octAt(R.hull, zs[b]), octAt(R.hull, zs[b + 1]), cols[b]);
+  for (let b = 0; b < 5; b++) wallBand(out, octAt(R.hull, zs[b]), octAt(R.hull, zs[b + 1]), cols[b]);
   // the deck: an octagonal annulus round the moon pool, its edge a low coaming
   const hullTop = octAt(R.hull, 0), poolTop = octAt(R.pool, 0);
   for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; flat(out, [hullTop[i], hullTop[j], poolTop[j], poolTop[i]], i % 2 ? DECK : DECK.map((v) => v + 6)); }
   // a promenade strip and its rail along the deck's outer edge, rail lamps
   const edgeIn = octAt(R.hull - 7, 0.05);
   for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; flat(out, [hullTop[i], hullTop[j], edgeIn[j], edgeIn[i]], [120, 124, 120], 'ext'); }
-  if (!L) for (let i = 0; i < 8; i++) { const a = hullTop[i], b = hullTop[(i + 1) % 8]; for (let k = 1; k < 6; k++) { const t = k / 6; lamp(out, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 1.4], [0, 0, 1], 1.8, LAMP, undefined, { fine: true }); } }
+  for (let i = 0; i < 8; i++) { const a = hullTop[i], b = hullTop[(i + 1) % 8]; for (let k = 1; k < 6; k++) { const t = k / 6; lamp(out, [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, 1.4], [0, 0, 1], 1.8, LAMP, undefined, { fine: true }); } }
   // the moon pool's well: eight inward walls down to the water and below; a sea-level dock ledge round it, piers out into the pool
   const poolSea = octAt(R.pool, SEA), poolBot = octAt(R.pool, -R.drop);
-  if (L) wallBand(out, poolTop, octAt(R.pool, SEA), HULL, true);
-  else { wallBand(out, poolTop, octAt(R.pool, -6), DARK, true); wallBand(out, octAt(R.pool, -6), octAt(R.pool, SEA + 1.5), HULL, true); wallBand(out, octAt(R.pool, SEA + 1.5), poolBot, RUST, true); }
+  { wallBand(out, poolTop, octAt(R.pool, -6), DARK, true); wallBand(out, octAt(R.pool, -6), octAt(R.pool, SEA + 1.5), HULL, true); wallBand(out, octAt(R.pool, SEA + 1.5), poolBot, RUST, true); }
   const ledgeOut = octAt(R.pool, SEA + 1.5), ledgeIn = octAt(R.pool - 8, SEA + 1.5);
   if (!L) for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; flat(out, [ledgeOut[i], ledgeOut[j], ledgeIn[j], ledgeIn[i]], CONC); }
   if (!L) wallBand(out, octAt(R.pool - 8, SEA + 1.5), octAt(R.pool - 8, SEA - 0.5), CONC, false);
@@ -97,13 +97,13 @@ export function oceanStationMesh(lod = 0) {
   }
   // sea-level doors in the hull wall at the pool: dark, with lamps (the interior's blast doors and quay lie behind them)
   // ── the wave-breaker skirt: a ring of concrete standing off the hull, awash, buttressed, lamps on its pylons ──
-  const sk = L ? 12 : 16;
+  const sk = 16; // (the same ring at both levels: its outline does not change)
   wallBand(out, polyRing(sk, R.skirt, -9), polyRing(sk, R.skirt, -R.drop + 2), CONC);
   if (!L) wallBand(out, polyRing(sk, R.skirtIn, -9), polyRing(sk, R.skirtIn, -R.drop + 2), CONC, true);
   { const o = polyRing(sk, R.skirt, -9), i = polyRing(sk, R.skirtIn, -9); for (let k = 0; k < sk; k++) { const j = (k + 1) % sk; flat(out, [o[k], o[j], i[j], i[k]], [128, 132, 132]); } }
-  if (!L) for (let k = 0; k < sk; k++) {
+  for (let k = 0; k < sk; k++) {
     const a = ((k + 0.5) / sk) * Math.PI * 2 + 0, ca = Math.cos(a), sa = Math.sin(a), r = (R.skirt + R.skirtIn) / 2;
-    box(out, [r * ca - 4, r * ca + 4], [r * sa - 4, r * sa + 4], [-9, -3], [112, 116, 118], 'ext');
+    if (!L) box(out, [r * ca - 4, r * ca + 4], [r * sa - 4, r * sa + 4], [-9, -3], [112, 116, 118], 'ext');
     lamp(out, [r * ca, r * sa, -2.8], [0, 0, 1], 2.6, k % 2 ? RED : [255, 190, 90], k % 4 === 1 ? 'beacon' : undefined);
     if (!L) for (const s of [-1, 1]) beam(out, [(R.hull - 2) * Math.cos(a), (R.hull - 2) * Math.sin(a) + s * 0, -4], [r * ca - sa * s * 2.6, r * sa + ca * s * 2.6, -5], 1.6, [96, 100, 102], { fine: true });
   }
@@ -111,7 +111,7 @@ export function oceanStationMesh(lod = 0) {
   { const a = octAt(R.hull + 1.6, SEA + 0.25), b = octAt(R.hull - 0.2, SEA + 0.25); for (let i = 0; i < 8; i++) { const j = (i + 1) % 8; flat(out, [a[i], a[j], b[j], b[i]], FOAM, 'ext', { sh: 1 }); } }
   { const a = polyRing(sk, R.skirt + 3, SEA + 0.3), b = polyRing(sk, R.skirt - 0.3, SEA + 0.3); for (let i = 0; i < sk; i++) { const j = (i + 1) % sk; flat(out, [a[i], a[j], b[j], b[i]], FOAM, 'ext', { sh: 1 }); } }
 
-  // ── the landing pads, cantilevered at the diagonals ──
+  // ── the landing pads, cantilevered at the diagonals (their paint and lights at both levels: the lamps and the numbers carry from far) ──
   PAD.angles.forEach((deg, pi) => {
     const [px, py] = padAt(pi + 1), n = pi + 1, a = (deg * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
     const plate = (r, z) => octAt(r * Math.cos(Math.PI / 8), z, px, py);
@@ -120,13 +120,13 @@ export function oceanStationMesh(lod = 0) {
     flat(out, plate(PAD.r, 0), PADC);
     // the yellow ring and the lit border
     const ro = plate(PAD.r - 2, 0.06), ri = plate(PAD.r - 5.5, 0.06);
-    if (!L) for (let k = 0; k < 8; k++) { const j = (k + 1) % 8; flat(out, [ro[k], ro[j], ri[j], ri[k]], [200, 160, 60], 'ext', { tag: 'padring', pad: n }); }
-    if (!L) for (let k = 0; k < 8; k++) for (const t of [0.25, 0.75]) { const A = ro[k], B = ro[(k + 1) % 8]; lamp(out, [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, 0.5], [0, 0, 1], 2.6, [255, 170, 60], 'padlight', { pad: n, i: k * 2 + (t > 0.5 ? 1 : 0) }); }
+    for (let k = 0; k < 8; k++) { const j = (k + 1) % 8; flat(out, [ro[k], ro[j], ri[j], ri[k]], [200, 160, 60], 'ext', { tag: 'padring', pad: n }); }
+    for (let k = 0; k < 8; k++) for (const t of [0.25, 0.75]) { const A = ro[k], B = ro[(k + 1) % 8]; lamp(out, [A[0] + (B[0] - A[0]) * t, A[1] + (B[1] - A[1]) * t, 0.5], [0, 0, 1], 2.6, [255, 170, 60], 'padlight', { pad: n, i: k * 2 + (t > 0.5 ? 1 : 0) }); }
     // its number, as a settlement paints it (models.js baseMesh): north up, read from the south
     const g = GLYPHS[String(n)], cell = 7;
-    if (!L) for (let q = 0; q < 15; q++) if (g[q] === '1') { const col = q % 3, row = Math.floor(q / 3), y0 = py + 10 - col * cell, x0 = px + 18 - row * cell; flat(out, [[x0 - cell, y0, 0.12], [x0, y0, 0.12], [x0, y0 - cell, 0.12], [x0 - cell, y0 - cell, 0.12]], WHITE); }
+    for (let q = 0; q < 15; q++) if (g[q] === '1') { const col = q % 3, row = Math.floor(q / 3), y0 = py + 10 - col * cell, x0 = px + 18 - row * cell; flat(out, [[x0 - cell, y0, 0.12], [x0, y0, 0.12], [x0, y0 - cell, 0.12], [x0 - cell, y0 - cell, 0.12]], WHITE); }
     // a landing H beside it
-    if (!L) for (const [x0, x1, y0, y1] of [[px - 36, px - 32, py - 22, py - 6], [px - 36, px - 32, py + 6, py + 22], [px - 36, px - 22, py - 6, py + 6]]) flat(out, [[x0, y0, 0.12], [x1, y0, 0.12], [x1, y1, 0.12], [x0, y1, 0.12]], [240, 200, 70]);
+    for (const [x0, x1, y0, y1] of [[px - 36, px - 32, py - 22, py - 6], [px - 36, px - 32, py + 6, py + 22], [px - 36, px - 22, py - 6, py + 6]]) flat(out, [[x0, y0, 0.12], [x1, y0, 0.12], [x1, y1, 0.12], [x0, y1, 0.12]], [240, 200, 70]);
     // the trusses back to the hull and the legs down to the sea
     const hx = (R.hull - 8) * ca, hy = (R.hull - 8) * sa;
     for (const s of [-1, 1]) {
@@ -143,13 +143,13 @@ export function oceanStationMesh(lod = 0) {
     loft(out, [[[x - hw, y - hw, 0], [x + hw, y - hw, 0], [x + hw, y + hw, 0], [x - hw, y + hw, 0]], [[x - 6, y - 6, 52], [x + 6, y - 6, 52], [x + 6, y + 6, 52], [x - 6, y + 6, 52]]], [124, 134, 138], 'ext', { caps: true });
     box(out, [x - 9, x + 9], [y - 9, y + 9], [52, 53.4], [96, 104, 108], 'ext');
     box(out, [x - 8, x + 8], [y - 8, y + 8], [53.4, 62], GLASSC, 'glass');
-    if (!L) for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a); lamp(out, [x + ca * 8.3, y + sa * 8.3, 57.5], [ca, sa, 0], 5, LAMP, undefined); }
+    for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a); lamp(out, [x + ca * 8.3, y + sa * 8.3, 57.5], [ca, sa, 0], 5, LAMP, undefined); }
     box(out, [x - 9.4, x + 9.4], [y - 9.4, y + 9.4], [62, 64], [96, 104, 108], 'ext');
     box(out, [x - 0.8, x + 0.8], [y - 0.8, y + 0.8], [64, 88], [150, 150, 154], 'ext');
     lamp(out, [x, y, 88.6], [0, 0, 1], 2.4, RED, 'beacon');
     for (const [dx, dy, c] of [[8.4, 8.4, GREEN], [8.4, -8.4, RED]]) lamp(out, [x + dx, y + dy, 63.4], [0, 0, 1], 1.6, c, undefined);
     // the lit bands down the shaft (windows)
-    if (!L) for (const z of [10, 20, 30, 40]) for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a), hw2 = hw - (z / 52) * (hw - 6) + 0.1; lamp(out, [x + ca * hw2, y + sa * hw2, z], [ca, sa, 0], 3.2, LAMP, undefined, { fine: true }); }
+    for (const z of [10, 20, 30, 40]) for (let k = 0; k < 4; k++) { const a = (k * Math.PI) / 2, ca = Math.cos(a), sa = Math.sin(a), hw2 = hw - (z / 52) * (hw - 6) + 0.1; lamp(out, [x + ca * hw2, y + sa * hw2, z], [ca, sa, 0], 3.2, LAMP, undefined, { fine: true }); }
     // the dishes
     if (!L) for (const s of [-1, 1]) { column(out, x - 3, y + s * 6, 3.2, 64, 66.6, [200, 200, 204], 8, { fine: true }); box(out, [x - 3.6, x - 2.4], [y + s * 6 - 0.4, y + s * 6 + 0.4], [64, 64.6], [150, 150, 154], 'ext'); }
   }

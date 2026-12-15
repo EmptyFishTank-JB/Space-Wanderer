@@ -212,5 +212,5 @@ before export; and Blender's own units set to metric, scale 1.0.
 
 Model and name it to the above and export to `geometry.json` the way you do for vehicles (the same exporter flags, `assetType:
 "station"`), into `assets/models/<station-id>/`. The importer, the `src/space` mapping (a station's drum, pads and lamps coming from
-the model rather than from `world3d.js`) and the editor's view of it follow; until then the game keeps drawing its built-in drum.
+the model rather than from `world3d.js`) follows; until then the game keeps drawing its built-in drum.
 Please do not edit `world3d.js`'s numbers to match a model: if the station is a different size, the model carries it in `landmarks`.

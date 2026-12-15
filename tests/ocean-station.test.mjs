@@ -107,7 +107,7 @@ test('on the water: the deck is a few meters up, the hull and its skirt and the 
   const reach = (m) => Math.max(...m.flatMap((q) => q.pts.map((p) => Math.hypot(p[0], p[1]))));
   assert.ok(Math.abs(reach(m0) - reach(m1)) < 6, 'same reach');
   assert.ok(m1.filter((q) => q.tag === 'beacon').length >= 6 && m0.filter((q) => q.tag === 'beacon').length >= 12, 'beacons');
-  assert.ok(m0.filter((q) => q.fine).length > 500 && m1.filter((q) => q.fine).length < 40, 'small gear flagged fine at the near level');
+  assert.ok(m0.filter((q) => q.fine).length > 500 && m1.filter((q) => q.fine).length < 80, 'small gear flagged fine at the near level'); // (< 80, was < 40: the light model now keeps the deck-edge and tower lamps, flagged fine so they are still culled beyond 4 km)
   assert.ok(oceanObstacles().some((o) => o.kind === 'leg') && oceanObstacles().some((o) => o.kind === 'ring'));
 });
 

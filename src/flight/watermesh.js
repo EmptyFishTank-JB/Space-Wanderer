@@ -6,6 +6,7 @@ import { box, loft, face } from './models.js';
 import { rogueHeight } from './watersurface.js';
 
 const COL = { next: [90, 235, 255], done: [70, 170, 110], far: [255, 185, 80], start: [255, 255, 255] };
+const NUMBER = [250, 250, 244]; // (the slots' numbers: painted white, a shade off the outlines' WHITE so they can be told apart in tests)
 const HULL = [198, 202, 204], DARK = [58, 64, 72], ORANGE = [230, 120, 40], RED = [220, 52, 46], GREEN = [48, 180, 96], YELLOW = [232, 196, 60], WHITE = [236, 238, 232], FOAM = [226, 238, 244];
 const cache = new Map();
 const keep = (key, f) => { let m = cache.get(key); if (!m) { m = f(); cache.set(key, m); } return m; };
@@ -225,7 +226,7 @@ export function gridMesh(len = 86, wid = 34, lod = 0, lit = 0) {
     for (let row = 0; row < 4; row++) for (const side of [-1, 1]) {
       const x0 = hl - 14 - row * 17 - (side > 0 ? 6 : 0), cy = side * 8, z = 0.85;
       for (const [a, b, c2, d] of [[x0 - 7, cy - 4, x0 + 7, cy - 3.7], [x0 - 7, cy + 3.7, x0 + 7, cy + 4], [x0 - 7, cy - 4, x0 - 6.7, cy + 4]]) out.push({ pts: [[a, b, z], [c2, b, z], [c2, d, z], [a, d, z]], n: [0, 0, 1], c: WHITE, kind: 'ext' });
-      if (!lod) digit(out, row * 2 + (side > 0 ? 2 : 1), x0 + 3.2, cy, z + 0.01, 2.6, [246, 232, 150]);
+      if (!lod) digit(out, row * 2 + (side > 0 ? 2 : 1), x0 + 3.2, cy, z + 0.01, 2.6, NUMBER);
     }
     for (let k = 0; k <= 8; k++) { const x = -hl + 2 + (k * (len - 4)) / 8; for (const s of [-1, 1]) lamp(out, [[x - 0.4, s * (hw - 0.6) - 0.4, 0.95], [x + 0.4, s * (hw - 0.6) - 0.4, 0.95], [x + 0.4, s * (hw - 0.6) + 0.4, 0.95], [x - 0.4, s * (hw - 0.6) + 0.4, 0.95]], [0, 0, 1], k % 2 ? [255, 190, 80] : [90, 235, 255], 'glow'); }
     // the mooring cleats: a cleat at each corner

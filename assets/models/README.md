@@ -96,4 +96,4 @@ node --test tests/vehicles-*.test.mjs               # the import, the mesh and t
 
 It writes `src/vehicles/data/<id>.js` (the geometry welded and packed, about 400 KB each, with the SHA-1 of each export it was made
 from: `tests/vehicles-import.test.mjs` fails when an export has changed and the importer has not been run). To add a model, put its
-folder here, run the importer, and add it to `src/vehicles/model.js` (`MODELS` and `CRAFT`) and, for the editor, `src/editor/gameassets.js`.
+folder here, run the importer, and add it to `src/vehicles/model.js` (`MODELS` and `CRAFT`). The in-game editor that listed models is retired.

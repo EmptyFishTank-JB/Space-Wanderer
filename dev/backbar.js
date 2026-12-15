@@ -1,4 +1,4 @@
-// "BACK TO GAME": one shared script for every developer page (dev/*.html, the ship editor). In the installed app (its own
+// "BACK TO GAME": one shared script for every developer page (dev/*.html). In the installed app (its own
 // window, no browser back button) the page shows a small fixed button, and Escape or a controller's B goes the same way: back
 // to the game's main menu, on the DEVELOPER list, with the page it came from picked. In a browser tab, where the browser's
 // back button is, nothing shows (add ?backbar to see it there). A page that needs Escape for itself says so:
