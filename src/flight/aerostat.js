@@ -1,5 +1,5 @@
 // The Cloud Spire: an aerostat station hanging in a giant's air like a deep-sea buoy, from the user's concept (and
-// assets/concepts/stations/aerostat-tower*.jpg). A great ribbed, oblate lifting envelope with lightning arrestors round
+// assets/concepts/stations/aerostat/tower/*.jpg). A great ribbed, oblate lifting envelope with lightning arrestors round
 // it; tension cables down to an industrial tower banded in hazard yellow; at its middle a ring deck with its windows
 // (the promenade), four round pads on trussed arms out from it, a ring of gas tanks under it, and a tapered intake
 // funnel reaching down into the storm bands to draw off their volatiles.

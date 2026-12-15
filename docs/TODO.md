@@ -388,14 +388,14 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       biomes (forests, fields, reefs), plants of every size, made from rules per world.
 
 ### Mavis 1102's fauna (from your sheets, once the giant is in a good spot)
-- [x] Aero-glint, Vesper Ray, Keelhook, Knockbell, each from its sheet (`assets/concepts/fauna/*-sheet.webp`), at its
+- [x] Aero-glint, Vesper Ray, Keelhook, Knockbell, each from its sheet (`assets/concepts/fauna/<creature>/<creature>-sheet.webp`), at its
       pressure: the Aero-glint's adults huge (56 m) with their spawn as swarms of specks round them; the Keelhook gripping
       hulls in the storm; the Knockbell's double knock its vanes snapping shut. *(done, untested)*
 - [ ] Shapes made before the sheets were found, kept to reuse for more fauna (`src/flight/fauna/`): a manta-like
       flyer, 9 m (`mantaMesh`, the first Vesper Ray); a hooked beetle-like hanger, 3 m (`hookbeetleMesh`, the first
       Keelhook); a jellyfish-like drifting bell, 4 m (`driftbellMesh`, the first Knockbell); a great ribbed bell, 56 m
       (`veilbellMesh`, the first Aero-glint adult).
-- [ ] **The Crush-Anchor** (your sheet and canopy view, `assets/concepts/fauna/crush-anchor-*.webp`; Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
+- [ ] **The Crush-Anchor** (your sheet and canopy view, `assets/concepts/fauna/crush-anchor/`; Mavis 1102's deep crush fauna): 12 m, in the dark at 20–45 bar (about
       150–200 km below the cloud tops, past the light), reached only with a deep-atmosphere or abyssal hull. A long
       armored body, a heavy wedge head, curved gravitational anchor arms, glowing pressure sensors and pulsed jet
       vents down its flanks. Drifts, then strikes; it clamps onto a hull with its arms, its weight and the pressure
@@ -707,7 +707,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - a desert canyon: a canteen with the pad and the garage (SRV access) below the windows.
       More concepts to come (submerged concourses, terrain).
 - [ ] **Surface and atmospheric stations** from your concepts (`assets/concepts/stations/`, a view and a plan of each;
-      what each is for and its matching concourse in `assets/concepts/concepts-info-gemini.md`):
+      what each is for and its matching concourse in `assets/concepts/docs/concepts-info-gemini.md`):
       - water worlds:
         - the ocean rig (`ocean-rig/`): a rusted platform on braced columns, big and small decks, tower, tanks,
           cranes, a cargo yard;
@@ -731,7 +731,7 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       - Where a pad can't drop, a sealed boarding tube runs out to the ship's airlock.
       - On worlds with air you can breathe (water worlds, earth-likes), the open deck can be enough.
       - Spaceport concepts to come.
-- [ ] **Terrain** from your concepts (`assets/concepts/terrain/`): a desert canyon, layered sandstone walls, scree and
+- [ ] **Terrain** from your concepts (`assets/concepts/stations/surface/canyon-spaceport/`): a desert canyon, layered sandstone walls, scree and
       blowing dust, with a spaceport set into it (a tower, a ship pad and a rover pad, a garage ramp). More to come.
 - [x] Points of interest: satellites, debris fields from faction wars, combat zones, escape pods, SOS signals (for
       missions too) and more, seen in supercruise and within some range in normal space. *(done, untested)*

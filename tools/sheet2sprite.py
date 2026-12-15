@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""A people's sprites, lifted off its concept sheet (assets/concepts/): the front, side and rear figures sampled on
+"""A people's sprites, lifted off its concept sheet (assets/concepts/peoples/): the front, side and rear figures sampled on
 the sheet's own pixel-art grid (one art pixel per block, its median), the sheet's backdrop flooded away from the
 edges, the three quantized together to one palette, and each palette color tagged with what it's of (skin, the
 tabard's cloth...) so a clan's or an individual's colors can be put in its place. Writes src/aliens/sheets/<id>.js,

@@ -1,4 +1,4 @@
-// The Keelhook's shape (fauna.js has its life), from its sheet (assets/concepts/fauna/keelhook-sheet.webp). Pure: no DOM.
+// The Keelhook's shape (fauna.js has its life), from its sheet (assets/concepts/fauna/keelhook/keelhook-sheet.webp). Pure: no DOM.
 import { v3, FLAP_FRAMES, wrapFrame, faceOut, meshCache } from './shape.js';
 
 // (its sheet's colors: golden-brown plates over a pale belly, purple claws tipped with bone, fins of translucent mauve
