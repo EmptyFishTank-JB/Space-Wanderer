@@ -619,6 +619,10 @@ Checked against the code: see `claude_review/Space-Wanderer_Claude_Reply_to_Code
       stars the budget draws and to the settled regions' places, the work and the risk), to be agreed before any work.
 
 ### Systems and exploration
+- [ ] **Speeders carried and launched from the ship, like the SRV:** a hangar bay for a speeder (the racer, the
+      saucer, the sphere or the slab), bought or won and kept like a rover; deployed from orbit-landed or hovering
+      ship onto a world's surface, recalled and docked back in the bay, with its own fuel, hull and repairs; then
+      races, deliveries and scouting anywhere, not only with a hired craft at a venue.
 - [ ] **Race circuits with more variety:** today's seeded circuits are loose loops; give them real shapes: hairpins,
       chicanes, sweepers and S-bends, long straights into braking zones, elevation (crests, dips, jumps where the
       ground allows), banked turns (graded or built-up berms the hover rides up), crossovers or figure-eights, and
