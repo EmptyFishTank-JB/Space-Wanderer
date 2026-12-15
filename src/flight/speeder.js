@@ -16,6 +16,9 @@
 //    sets a timer and the race puts it back at the last checkpoint. The hull is never fatal.
 //  - craft: every number below is the placeholder's; a craft scales them (HANDLING, one row each: top speed, pull, boost, turn, grip, drift,
 //    hover stiffness, mass, bank), so each has a character of its own. The speeder keeps its resolved numbers in s.P.
+//  - water (env.water, a race on the sea: src/flight/watertrack.js): the surface under it is the swell's height at the moment (env.waterH(x, y, t) at t = env.t0 + the speeder's own
+//    clock, so it follows the waves at any frame rate), the grip is lower and the slide longer, the water drags a little, there is no rough ground, the pads press down less (so
+//    a big swell throws it a little into the air, and it lands in a splash), and the swell's rhythm is kept in s.slapT for the haptics.
 // Steps are fixed (1/120 s) with the leftover carried, so the same input gives the same result at any frame rate.
 
 /** Handling. Speeds m/s, accelerations m/s^2, rates 1/s, lengths m. */
@@ -126,8 +129,9 @@ export function stepSpeeder(s, input, dt, env) {
 }
 
 function sub(s, inp, h, env) {
-  const P = s.P || SPEEDER, g = env.g ?? 9.81, air = env.air ?? 0, built = !!env.surface, A = SPEEDER.air, airG = built ? g + (env.downforce ?? 18) : g, flying = built && s.air;
+  const P = s.P || SPEEDER, g = env.g ?? 9.81, air = env.air ?? 0, built = !!env.surface, A = SPEEDER.air, airG = built ? g + (env.downforce ?? 18) : g, flying = built && s.air, W = env.water || null;
   s.t += h;
+  const tNow = (env.t0 ?? 0) + s.t; // (the sea's clock, for a water track)
   if (s.crash > 0) { s.crash = Math.max(0, s.crash - h); s.vx *= Math.exp(-3 * h); s.vy *= Math.exp(-3 * h); s.boosting = false; }
   const cf = Math.cos(s.psi), sf = Math.sin(s.psi), rx = sf, ry = -cf; // forward and right in the plane
   let vf = s.vx * cf + s.vy * sf, vl = s.vx * rx + s.vy * ry; // forward and rightward speed
@@ -152,7 +156,7 @@ function sub(s, inp, h, env) {
   const yaw = -s.steer * turnMax * (vf < -1 ? -1 : 1) * clamp(Math.abs(vf) / 8 + 0.15, 0, 1);
   s.psi += yaw * h;
   // longitudinal: thrust against drag, the air brake, the reverse
-  const k = (P.thrust / (P.top * P.top)) * (1 + 0.18 * air); // (a thick air slows it a little)
+  const k = (P.thrust / (P.top * P.top)) * (1 + 0.18 * air) * (W ? 1 + W.drag : 1); // (a thick air slows it a little; the water drags at its hover pads)
   let a = 0;
   const pull = flying ? 0 : wantBoost ? P.boostThrust : P.thrust * throttle + (s.miniT > 0 ? P.miniBoost.thrust * (s.miniT / P.miniBoost.time) : 0);
   a += pull - k * vf * Math.abs(vf) * (1 + 0.5 * (s.drifting ? 1 : 0)) * (flying ? A.drag : 1);
@@ -163,7 +167,7 @@ function sub(s, inp, h, env) {
   if ((brake > 0 || throttle === 0) && was * vf < 0 && Math.abs(vf) < 3) vf = 0; // (the brake stops it, it doesn't flip it)
   vf = Math.max(vf, -P.reverse);
   // the sideways speed: grip, or a slide; a slide bleeds speed too
-  const grip = (s.drifting ? P.driftGrip : P.grip * (wantBoost ? 0.8 : 1)) * (flying ? A.grip : 1);
+  const grip = (s.drifting ? P.driftGrip * (W ? W.driftGrip : 1) : P.grip * (wantBoost ? 0.8 : 1) * (W ? W.grip : 1)) * (flying ? A.grip : 1) * (W && s.wAir ? 0.3 : 1);
   vl *= Math.exp(-grip * h);
   if (s.drifting) vf *= Math.exp(-P.driftBleed * h);
   // back into the plane
@@ -173,7 +177,7 @@ function sub(s, inp, h, env) {
   s.x += s.vx * h; s.y += s.vy * h;
   // ── the ground and the hover ──
   // (a built track: the surface under it is the deck where there is one it can have reached, else the ground; samples ahead look for a deck a little higher the farther they are)
-  const G = built ? (x, y, d = 0) => env.surface(x, y, s.z + 0.17 * d) : env.ground;
+  const G = W ? (x, y) => env.waterH(x, y, tNow) : built ? (x, y, d = 0) => env.surface(x, y, s.z + 0.17 * d) : env.ground;
   const g0 = G(s.x, s.y), spd = Math.hypot(s.vx, s.vy), ux = spd > 1 ? s.vx / spd : cf, uy = spd > 1 ? s.vy / spd : sf;
   const d1 = Math.min(P.lookMax[0], spd * P.look[0] + 3), d2 = Math.min(P.lookMax[1], spd * P.look[1] + 6);
   const g1 = G(s.x + ux * d1, s.y + uy * d1, d1), g2 = G(s.x + ux * d2, s.y + uy * d2, d2), gb = G(s.x - ux * 8, s.y - uy * 8);
@@ -186,7 +190,7 @@ function sub(s, inp, h, env) {
   const here = (g0 - gb) / 8, ex1 = Math.max(0, g1 - g0 - here * d1), ex2 = Math.max(0, g2 - g0 - here * d2);
   const tg = g0 + Math.max(ex1 * 0.9, ex2 * 0.6);
   const gRear = built ? G(s.x - ux * 3, s.y - uy * 3) : 0;
-  const gRate = built ? clamp(((g0 - gRear) / 3) * spd, -spd * 0.4 - 6, spd * 0.4 + 6) : ((g1 - g0) / d1) * spd; // (how fast the surface under it is rising: the pads follow it with no lag)
+  const gRate = W ? (() => { const r = s.gPrev == null ? 0 : clamp((g0 - s.gPrev) / h, -60, 60); s.gPrev = g0; return r; })() : built ? clamp(((g0 - gRear) / 3) * spd, -spd * 0.4 - 6, spd * 0.4 + 6) : ((g1 - g0) / d1) * spd; // (how fast the surface under it is rising: the pads follow it with no lag)
   s.ground = g0;
   const alt = s.z - g0;
   if (built) {
@@ -210,14 +214,15 @@ function sub(s, inp, h, env) {
   }
   if (!flying || !s.air) {
     let up = P.hoverK * (tg + (s.hover ?? P.hover) - s.z) - P.hoverC * (s.vz - gRate);
-    up = clamp(up, -(g * 0.9 + 34), Math.max(P.upMax, g * 2.2)); // (the pads can press down as well as lift: it is held to the ground, not dropped on it)
+    up = clamp(up, -(g * 0.9 + (W ? W.press : 34)), Math.max(P.upMax, g * 2.2)); // (the pads can press down as well as lift: it is held to the ground, not dropped on it; on the sea they press less: a swell throws it)
     s.vz += (up) * h; // (the pads carry gravity's share: the spring is on the height)
     s.z += s.vz * h;
     s.alt = s.z - g0;
   }
   const floor = g0 + 0.35;
   if (s.z < floor) {
-    if (s.vz < -9 && alt > -1 && !flying) { s.landed = Math.max(s.landed, -s.vz); knock(s, 0, 0, -s.vz * 0.3, 'ground', env); }
+    if (W) { if (s.vz < -9) { s.landed = Math.max(s.landed, -s.vz); s.vx *= 0.985; s.vy *= 0.985; } } // (into the water: a splash, not a knock)
+    else if (s.vz < -9 && alt > -1 && !flying) { s.landed = Math.max(s.landed, -s.vz); knock(s, 0, 0, -s.vz * 0.3, 'ground', env); }
     s.z = floor; s.vz = Math.max(s.vz, 0);
   }
   if (built) {
@@ -236,9 +241,21 @@ function sub(s, inp, h, env) {
       else if (env.carve && s.z < (env.baseGround ? env.baseGround(s.x, s.y) : g0) - A.hazardBelow && env.carve(s.x, s.y) > 10) { s.fell = env.hazard || 'chasm'; s.fellT = s.t; }
     }
   }
+  // the sea: off the water on a swell's crest (air), back down in a splash; the swell's rhythm for the haptics
+  if (W) {
+    const high = s.z - g0 > (s.hover ?? P.hover) + W.airAt;
+    if (high && !s.wAir) { s.wAir = true; s.wAirT = 0; s.launch = { t: s.t, speed: spd, vz: s.vz }; }
+    else if (s.wAir) {
+      s.wAirT += h;
+      if (!high) { const vn = s.vz - gRate; s.wAir = false; s.landing = { t: s.t, vn, air: s.wAirT, speed: spd, water: true }; s.landed = Math.max(s.landed, -vn); if (-vn > 6) { s.hit = { kind: 'splash', impact: -vn, t: s.t }; } }
+    }
+    // (a slap: the surface under it turning from falling to rising: one for each trough it crosses)
+    const rising = gRate > 0.4; if (rising && s.slapDown && spd > 20) { s.slapT = s.t; s.slapK = clamp(Math.abs(gRate) / 6, 0.2, 1); } s.slapDown = gRate < -0.4 ? true : rising ? false : s.slapDown;
+    s.waterRate = gRate;
+  }
   // a rising wall of ground ahead that it can't float up: a knock against its face
-  const aheadH = G(s.x + ux * 3.2, s.y + uy * 3.2, 3.2);
-  if (!flying && !dk && aheadH > s.z + 0.25 && spd > 4) {
+  const aheadH = W ? -1e9 : G(s.x + ux * 3.2, s.y + uy * 3.2, 3.2);
+  if (!W && !flying && !dk && aheadH > s.z + 0.25 && spd > 4) {
     const gx = (G(s.x + 2.5, s.y) - G(s.x - 2.5, s.y)) / 5, gy = (G(s.x, s.y + 2.5) - G(s.x, s.y - 2.5)) / 5, gl = Math.hypot(gx, gy) || 1;
     knock(s, -gx / gl, -gy / gl, spd, 'wall', env);
     s.z = Math.max(s.z, aheadH - 0.1);
@@ -266,7 +283,7 @@ function sub(s, inp, h, env) {
   }
   s.bank += (bankT - s.bank) * (1 - Math.exp(-rate * h));
   s.pitch += ((slope) + clamp(-s.accel * 0.0035, -0.07, 0.05) - s.pitch) * (1 - Math.exp(-(built && dk ? 12 : 6) * h));
-  s.rough += (Math.abs(g1 - 2 * g0 + G(s.x - ux * d1, s.y - uy * d1)) / Math.max(1, d1 * 0.05) * 0.1 - s.rough) * (1 - Math.exp(-4 * h)); // (ground's curvature at a stride: bumpiness)
+  s.rough += ((W ? 0 : Math.abs(g1 - 2 * g0 + G(s.x - ux * d1, s.y - uy * d1)) / Math.max(1, d1 * 0.05) * 0.1) - s.rough) * (1 - Math.exp(-4 * h)); // (ground's curvature at a stride: bumpiness; the sea has none)
   s.speed = Math.hypot(s.vx, s.vy);
   const f2 = Math.cos(s.psi), f3 = Math.sin(s.psi);
   s.fwd = s.vx * f2 + s.vy * f3; s.lat = s.vx * f3 - s.vy * f2;

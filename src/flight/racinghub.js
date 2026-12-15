@@ -1,12 +1,12 @@
 // The RACING HUB: the racing interface a settlement's docked menu opens (src/flight/dockmenu.js RACING, drawn by src/flight/racinghubdraw.js, run by src/ui/pilot-racinghub.js).
 // This is its model and its keys, pure: the pages, the events a venue offers (the race missions of its board, each given a discipline, a license level, the track's best time),
-// the tracks known (here, and where you have raced), the crafts, the career, the disciplines (two open, the rest coming), and what a key does on each page.
+// the tracks known (here, and where you have raced), the crafts, the career, the disciplines (ground, built and water open, the rest coming), and what a key does on each page.
 //   EVENTS       the races here (a circuit, a run, the free time trial, a built raceway): track, kind, length, laps, entry, prizes, your best, a turning map; ENTER: the craft choice, then the grid
 //   TRACKS       every track known with records (best total, best lap, splits, medals), a map with its height, the hazard
 //   GARAGE       the crafts on a turntable with their stat bars; ENTER: the one for the next race
 //   CAREER       the racing record and the license (what it unlocks)
 //   DISCIPLINES  the race kinds open and coming (gas giant clouds, water, underwater, orbital, tube)
-// An event or a track has a `discipline` field ('ground' | 'built' now); the coming ones slot into DISCIPLINES and into events with no other change.
+// An event or a track has a `discipline` field ('ground' | 'built' | 'water' now); the coming ones slot into DISCIPLINES and into events with no other change.
 import { hasVenue } from './missions.js';
 import { trackFromSpec } from './racetrack.js';
 import { bestOf } from './race.js';
@@ -26,7 +26,7 @@ export const DISCIPLINES = [
   { id: 'ground', name: 'GROUND', status: 'open', blurb: 'Circuits, runs and time trials over open ground in a hired hover speeder. Prizes for the podium.' },
   { id: 'built', name: 'BUILT RACEWAY', status: 'open', blurb: 'Raised decks on pylons: banked bends, ramp jumps over a chasm or lava, forks. Needs a PRO license.' },
   { id: 'cloud', name: 'GAS GIANT CLOUD RACING', status: 'coming', blurb: 'Gates hung through the cloud decks of a giant, riding the wind and dodging lightning.' },
-  { id: 'water', name: 'WATER SURFACE', status: 'coming', blurb: 'Hover racers skimming the sea of an ocean world: swell, spray, and buoy gates.' },
+  { id: 'water', name: 'WATER SURFACE', status: 'open', blurb: 'Regattas on the open sea round an ocean station: ring gates and pontoon arches, lit buoys, swell, spray and rogue crests; a run to the drilling rig. At ocean stations (water worlds).' },
   { id: 'underwater', name: 'UNDERWATER', status: 'coming', blurb: 'Sealed racers through reefs and trenches under the surface. Maybe.' },
   { id: 'orbital', name: 'ORBITAL / SPACE', status: 'coming', blurb: 'Zero-g gate runs round an orbiting station and its ring. Entered from stations.' },
   { id: 'tube', name: 'TUBE', status: 'coming', blurb: 'Tracks that close into tubes: the walls and ceiling are the floor, with loops and corkscrews.' },
@@ -60,7 +60,7 @@ export function difficultyOf(m) {
 /** Tracks from specs, built one a frame (the built raceway takes a third of a second): peek(spec) is the track, null (no course here), or undefined (not yet). */
 export class TrackBook {
   constructor(scene) { this.scene = scene; this.map = new Map(); this.queue = []; }
-  key(spec) { return `${spec.kind}|${spec.seed}|${spec.baseId || ''}|${spec.partnerId || ''}|${spec.hazard || ''}`; }
+  key(spec) { return `${spec.kind}|${spec.shape || ''}|${spec.storm ? 'S' : ''}|${spec.seed}|${spec.baseId || ''}|${spec.partnerId || ''}|${spec.hazard || ''}`; }
   peek(spec) { return this.map.get(this.key(spec)); }
   want(spec) { const k = this.key(spec); if (!this.map.has(k) && !this.queue.some((q) => q.k === k)) this.queue.push({ k, spec }); }
   /** Build the next wanted track (the cheap ones first). Returns whether one was built. */

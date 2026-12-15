@@ -110,6 +110,8 @@ export function rivalCraft(i, mine, seed = 0) {
 /** The world a race is run in: the ground, the pull of gravity, the air, and the obstacles. */
 export function envOf(track, o = {}) {
   const env = { ground: track.ground, g: o.g ?? 3.7, air: o.air ?? 0, obstacles: (x, y, r) => obstaclesNear(track, x, y, r) };
+  // (a water track: the sea's height at a place and a moment (the speeder asks it at its own clock, t0 + its time), and the sea's handling: src/flight/watertrack.js)
+  if (track.water) Object.assign(env, { water: track.water.params, waterH: track.water.h, t0: track.water.t0 });
   // (a built track: the deck, its rails and what lies under its hazards; the speeder rides the surface, flies where there is none, and falls into a hazard: src/flight/speeder.js)
   if (track.built) Object.assign(env, { surface: track.surface, deckAt: track.deckAt, carve: track.carve, baseGround: track.baseGround, hazard: track.hazardKind, downforce: BUILT.jump.downforce });
   return env;

@@ -11,6 +11,7 @@
 //   node tools/race-gap.mjs --only field         races: the expert among a field, at EASY / NORMAL / HARD (the rubber band, the slips and the traffic included)
 //   node tools/race-gap.mjs --seeds 6 --crafts hover-racer,hover-sphere --json out.json
 //   node tools/race-gap.mjs --difficulties hard  only some of the three (to run them side by side)
+//   node tools/race-gap.mjs --kinds water        only the water courses (--water-system <id>: where; 'off': none)
 //   node tools/race-gap.mjs --label before       a label for the report's heading (the table is the same code, run on the code as it stands)
 import fs from 'node:fs';
 import { loadData } from './node-data.mjs';
@@ -43,6 +44,13 @@ const SETS = {
 };
 const tracks = {};
 for (const [kind, list] of Object.entries(SETS)) tracks[kind] = list.map(([k, seed, b]) => ({ tr: trackFromSpec(scene, { kind: k, seed, baseId: b.id }), body: scene.byId[b.bodyId], seed }));
+// the sea: an ocean station's regatta circuit and its run to the rig (WATER SURFACE: src/flight/watertrack.js), in a system with a water world and a port (--water-system, 'off' for none)
+const WATER_SYS = opt('--water-system', 'mw1:-1.-1.-1.0');
+if (WATER_SYS !== 'off') {
+  const ws = systemScene(MW1_SEED, WATER_SYS, data.space, 3e6), ob = ws.bases.find((b) => b.ocean);
+  if (ob) { SETS.water = []; tracks.water = [['circuit', 'a'], ['circuit', 'b'], ['p2p', 'c'], ['p2p', 'd']].map(([shape, seed]) => ({ tr: trackFromSpec(ws, { kind: 'water', shape, seed, baseId: ob.id }), body: ws.byId[ob.bodyId], seed })); }
+}
+const KINDS = opt('--kinds', null), kindsOf = () => Object.keys(SETS).filter((k) => !KINDS || KINDS.split(',').includes(k));
 /** What it costs to enter (the board's fee: 100 CR and 36 CR a km of the whole race). */
 const feeOfRace = (tr) => Math.round((100 + (tr.length * (tr.laps || 1)) / 1000 * 36) / 10) * 10;
 
@@ -87,7 +95,7 @@ if (!only || only === 'solo') {
   P(`| track | craft | expert (s) | ${skills.map(([n, s]) => `${n} (${s})`).join(' | ')} |`);
   P(`|---|---|---|${skills.map(() => '---').join('|')}|`);
   const byKind = {};
-  for (const kind of Object.keys(SETS)) for (const craft of CRAFTS) {
+  for (const kind of kindsOf()) for (const craft of CRAFTS) {
     const rows = tracks[kind].map(({ tr, body }) => { const e = solo(tr, body, craft, EXPERT, true), rs = skills.map(([, s]) => solo(tr, body, craft, s)); return { e: e.t, g: rs.map((r) => r.t / e.t - 1), resp: e.resp, rs: rs.map((r) => r.resp) }; });
     const gap = skills.map((_, i) => mean(rows.map((r) => r.g[i])));
     P(`| ${kind} | ${craft} | ${mean(rows.map((r) => r.e)).toFixed(1)}${rows.some((r) => r.resp) ? ' (respawn!)' : ''} | ${gap.map((g, i) => pct(g) + (rows.some((r) => r.rs[i]) ? '*' : '')).join(' | ')} |`);
@@ -108,7 +116,7 @@ if (!only || only === 'field') {
   P('| difficulty | track | craft | best | mean | spread | beat | slips/rival | crashes |');
   P('|---|---|---|---|---|---|---|---|---|');
   const total = {};
-  for (const difficulty of (RACE.DIFFICULTIES || ['normal']).filter((d) => !opt('--difficulties', null) || opt('--difficulties', '').split(',').includes(d))) for (const kind of Object.keys(SETS)) for (const craft of CRAFTS) {
+  for (const difficulty of (RACE.DIFFICULTIES || ['normal']).filter((d) => !opt('--difficulties', null) || opt('--difficulties', '').split(',').includes(d))) for (const kind of kindsOf()) for (const craft of CRAFTS) {
     const best = [], meanG = [], spread = [], beat = [], slips = [], crashes = [];
     for (const { tr, body } of tracks[kind]) for (let k = 0; k < SEEDS; k++) {
       const r = field(tr, body, craft, difficulty, `${k}`);

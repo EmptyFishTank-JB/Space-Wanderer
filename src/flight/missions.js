@@ -29,6 +29,7 @@ import { OPS, OP_IDS, ITEMS } from '../walk/site.js';
 import { p2pPairs, circuitLengthFor, rngOf } from './racetrack.js';
 import { prizesFor } from './race.js';
 import { lavaWorld } from './builttrack.js';
+import { seaState, beaufortOf } from './sea.js';
 
 const BOARD_S = 4 * 3600; // a fresh board every four hours
 const FIRST = ['Ada', 'Bram', 'Cass', 'Dov', 'Esme', 'Fen', 'Gil', 'Hana', 'Ivo', 'Juno', 'Kit', 'Lior', 'Mara', 'Nils', 'Oona', 'Pell', 'Rafe', 'Sana', 'Teo', 'Vesna'];
@@ -136,6 +137,7 @@ export function builtVenue(base, body) {
 export function hasVenue(scene, port) {
   if (!port || port.kind !== 'base') return false;
   const base = scene.bases.find((b) => b.id === port.id), body = base && scene.byId[base.bodyId];
+  if (base && base.ocean) return true; // (an ocean station: the WATER SURFACE races on the sea round it)
   return !!body && solid(body) && body.relief > 0 && body.type !== 'water_world';
 }
 
@@ -147,6 +149,7 @@ export function hasVenue(scene, port) {
 export function raceWork(scene, port, mt, period) {
   if (!hasVenue(scene, port)) return [];
   const base = scene.bases.find((b) => b.id === port.id), body = scene.byId[base.bodyId];
+  if (base.ocean) return waterWork(scene, port, base, body, mt, period);
   const h = strHash(`${scene.sys.id}:${port.id}:race:${period}`), r = (k) => hash(h, k), out = [];
   const circuit = { kind: 'circuit', seed: `${base.id}:circuit`, baseId: base.id };
   const lenKm = circuitLengthFor(circuit.seed) / 1000, issuer = { id: port.id, name: port.name, faction: port.faction };
@@ -172,6 +175,40 @@ export function raceWork(scene, port, mt, period) {
     const spec = { kind: 'built', seed: `${base.id}:built`, baseId: base.id }, laps = 3;
     out.push(mkRace('built', spec, 5.6 * laps, `Race: the ${port.name} BUILT raceway`, `${laps} laps of a BUILT track: a raised deck 54 m wide on pylons, banked turns, a ramp jump over a ${lavaWorld(body) ? 'lava channel' : 'chasm'}, a fork between the high deck and a ground shortcut, guard rails on the curves and open edges you can fly off (a fall puts you back at the last gate, held 4 s).`));
   }
+  return out;
+}
+
+/**
+ * Whether the sea at an ocean station is up: the wind there (sea.js seaState) at force 6 or more, the world's own weather, or (on one board in four) the fronts that
+ * come through anyway. The STORM race is on the board then: the rogue swells run through its course.
+ */
+export function stormAt(scene, base, period) {
+  const body = scene.byId[base.bodyId], bft = beaufortOf(seaState(body, base.nb).U ?? 0);
+  return bft >= 6 || strHash(`${base.id}:storm:${period}`) % 4 === 0;
+}
+/** The nominal length of a water circuit from its seed (km; the course's own is a little different: watertrack.js). */
+const waterKm = (seed) => 3.3 + rngOf(`${seed}:wcircuit:len`)() * 2.3;
+/**
+ * The WATER SURFACE races at an ocean station: a regatta on a circuit round the station, a run out to sea and in to the drilling rig, a STORM regatta when the sea is up,
+ * and a free time trial on the regatta's circuit. The courses are the station's own (seeded by it), so the best times kept for one stay for it.
+ */
+function waterWork(scene, port, base, body, mt, period) {
+  const h = strHash(`${scene.sys.id}:${port.id}:wrace:${period}`), r = (k) => hash(h, k), out = [], issuer = { id: port.id, name: port.name, faction: port.faction };
+  const circuit = { kind: 'water', shape: 'circuit', seed: `${base.id}:regatta`, baseId: base.id }, run = { kind: 'water', shape: 'p2p', seed: `${base.id}:run`, baseId: base.id };
+  const mk = (variant, extra) => ({ kind: 'race', variant, discipline: 'water', system: scene.sys.id, issuer, deadline: mt + (8 + Math.floor(r(variant.length) * 8)) * 3600, stage: 'go', stand: 2 + Math.floor(r(3) * 3), ...extra });
+  const feeOf = (km, k = 1) => Math.round(((100 + km * 36) * k) / 10) * 10;
+  const mkRace = (variant, track, km, k, title, text) => {
+    const fee = feeOf(km, k), prizes = prizesFor(fee);
+    return mk(variant, { id: `${port.id}:${period}:wrace-${track.storm ? 'storm' : variant}`, venue: `${port.id}:water:${track.storm ? 'storm' : variant}`, track, fee, prizes, reward: prizes[0], rivals: 3 + Math.floor(r(9) * 3), title, text: `${text} Entry ${fee.toLocaleString('en-US')} CR; prizes ${prizes.map((p) => p.toLocaleString('en-US')).join(', ')}.` });
+  };
+  const km = waterKm(circuit.seed), laps = km < 4.6 ? 3 : 2, sea = beaufortOf(seaState(body, base.nb).U ?? 0);
+  out.push(mkRace('circuit', circuit, km * laps, 1, `Water race: the ${port.name} regatta`, `${laps} laps of a ${km.toFixed(1)} km course on the open sea round ${port.name}: floating ring gates and arches on pontoons, lit buoys, the swell (force ${sea}) and the rig's columns.`));
+  out.push(mkRace('p2p', run, 4.4, 1.1, `Water race: ${port.name} to the rig`, `A run of about 4.4 km from the pontoon grid out to sea and back in a long bend to the drilling rig, the finish between its columns. One lap.`));
+  if (stormAt(scene, base, period)) {
+    const storm = { ...circuit, seed: `${base.id}:storm:${period}`, storm: true }, kmS = waterKm(storm.seed);
+    out.push(mkRace('circuit', storm, kmS * 3, 1.5, `Water race: the ${port.name} STORM regatta`, `A regatta with the sea up: rogue swells run through the course, big crests that throw a craft into the air and bury it. ${3} laps of ${kmS.toFixed(1)} km. A dearer entry, a tougher field.`));
+  }
+  out.push({ ...mk('trial', { id: `${port.id}:wtrial`, track: circuit, fee: 0, prizes: [0, 0, 0], reward: 0, practice: true, rivals: 0, title: `Time trial: ${port.name} regatta course`, text: `Free practice on the ${port.name} regatta course: a hired speeder, the sea to yourself, no entry and no prize. Your best time is kept.` }), deadline: mt + 1e9 });
   return out;
 }
 

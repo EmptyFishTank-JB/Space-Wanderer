@@ -338,7 +338,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function devHub(o = {}) {
     if (!session) return 'no flight';
-    const sc = session.scene, venue = sc.bases.filter((b) => racingOffered(sc, { id: b.id, kind: 'base' })), base = (o.built && venue.find((b) => builtVenue(b, sc.byId[b.bodyId]))) || (o.world && venue.find((b) => b.bodyId === o.world)) || venue[0];
+    if (o.system && o.system !== session.systemId) arrive({ id: o.system });
+    const sc = session.scene, venue = sc.bases.filter((b) => racingOffered(sc, { id: b.id, kind: 'base' })), base = (o.world === 'ocean' && venue.find((b) => b.ocean)) || (o.built && venue.find((b) => builtVenue(b, sc.byId[b.bodyId]))) || (o.world && venue.find((b) => b.bodyId === o.world)) || venue[0];
     if (!base) return 'no settlement with a speeder venue in this system';
     const sh = session.ship;
     if (flying !== 'ship') flying = 'ship';
@@ -3508,12 +3509,14 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
    */
   function devRace(o = {}) {
     if (!session) return 'no flight';
-    const sc = session.scene, kind = o.kind === 'p2p' ? 'p2p' : o.kind === 'built' ? 'built' : 'circuit', seed = String(o.seed ?? 'dev');
+    if (o.system && o.system !== session.systemId) arrive({ id: o.system }); // (a water race: the system with the ocean station, ?system=)
+    const sc = session.scene, water = typeof o.kind === 'string' && o.kind.startsWith('water'), kind = o.kind === 'p2p' || o.kind === 'water-p2p' ? 'p2p' : o.kind === 'built' ? 'built' : 'circuit', seed = String(o.seed ?? 'dev');
     if (o.effects != null && o.effects !== '') setGfx('speedFx', Number(o.effects));
-    const venue = sc.bases.filter((b) => hasVenue(sc, { id: b.id, kind: 'base' })), base = (o.world && venue.find((b) => b.bodyId === o.world)) || (!o.world && venue[0]) || null;
+    const venue = sc.bases.filter((b) => hasVenue(sc, { id: b.id, kind: 'base' }) && !!b.ocean === water), base = (o.world && venue.find((b) => b.bodyId === o.world)) || (!o.world && venue[0]) || null;
+    if (water && !base) return 'no ocean station in this system: ?speeder=water&system=<a system with a water world and a port>';
     const body = base ? sc.byId[base.bodyId] : sc.byId[o.world] || sc.bodies.find((b) => solid(b) && b.relief > 0 && b.type !== 'water_world' && b.R > 400);
     if (!body) return 'no world with ground to race on here';
-    const trackSpec = base ? { kind, seed: `${base.id}:${kind}:${seed}`, baseId: base.id } : { kind, seed: `${body.id}:${kind}:${seed}`, dev: { bodyId: body.id } };
+    const trackSpec = water ? { kind: 'water', shape: kind, seed: `${base.id}:${kind}:${seed}`, baseId: base.id, storm: !!o.storm } : base ? { kind, seed: `${base.id}:${kind}:${seed}`, baseId: base.id } : { kind, seed: `${body.id}:${kind}:${seed}`, dev: { bodyId: body.id } };
     // (day=1 or day=0: a developer's site on the day side or the night side of the world, for the pictures: the first of the seed's sites the star is high over, or well under)
     if (o.day != null && o.day !== '' && !base) {
       for (let k = 0; k < 90; k++) {

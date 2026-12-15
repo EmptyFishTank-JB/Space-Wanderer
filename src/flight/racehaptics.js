@@ -32,8 +32,8 @@ export const RACE_HAPTICS = {
  * step(rs, dt, events, input) once a frame after rs.step; stop() when the race is paused, left or over.
  */
 export function createRaceHaptics(h, T = RACE_HAPTICS) {
-  const st = { init: false, landT: null, wasBoost: false, minied: 0, seam: 0, abeam: new Map() };
-  const reset = () => { st.init = false; st.landT = null; st.wasBoost = false; st.minied = 0; st.seam = 0; st.abeam.clear(); };
+  const st = { init: false, landT: null, wasBoost: false, minied: 0, seam: 0, slapT: null, abeam: new Map() };
+  const reset = () => { st.slapT = null; st.init = false; st.landT = null; st.wasBoost = false; st.minied = 0; st.seam = 0; st.abeam.clear(); };
   return {
     state: st,
     stop() { h.stopAll(); reset(); },
@@ -58,6 +58,8 @@ export function createRaceHaptics(h, T = RACE_HAPTICS) {
         st.seam += s.speed * dt;
         if (st.seam >= T.seam.spacing) { st.seam %= T.seam.spacing; h.fire('seam', (0.4 + 0.6 * Math.min(u, 1)) * K); }
       } else st.seam = Math.min(st.seam, T.seam.spacing * 0.5);
+      // the sea's own rhythm (a water race): a slap as each swell turns under the hull, harder the faster and the steeper, none in the air
+      if (rs.track && rs.track.water && s.slapT != null && s.slapT !== st.slapT) { st.slapT = s.slapT; if (grounded) h.fire('waveSlap', clamp(0.25 + 0.75 * (s.slapK || 0.5) * Math.min(u, 1), 0.15, 1.1) * K); }
       // the one-offs: the race's events
       let hardKnock = false;
       for (const e of events) {

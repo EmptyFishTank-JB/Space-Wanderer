@@ -385,7 +385,7 @@ function pageDiscs(ctx, io, ui, m, t) {
     if (!open) { rect(ctx, C.bg, 12, y + 6, 3, 3); }
     T(ctx, io, d.name, 20, y + 2, 92, open ? C.white : on ? C.dim : C.dim2);
     T(ctx, io, open ? 'OPEN' : 'COMING', 144 - 28, y + 2, 28, open ? C.green : on ? C.dim : C.dim2, 1, true);
-    T(ctx, io, d.id === 'ground' ? 'CIRCUITS, RUNS, TRIALS' : d.id === 'built' ? 'ELEVATED DECKS' : 'ASSETS BEING MADE', 20, y + 9, 120, on ? C.sub : C.dim2);
+    T(ctx, io, d.id === 'ground' ? 'CIRCUITS, RUNS, TRIALS' : d.id === 'built' ? 'ELEVATED DECKS' : d.id === 'water' ? 'THE SEA, AT OCEAN STATIONS' : 'ASSETS BEING MADE', 20, y + 9, 120, on ? C.sub : C.dim2);
     io.hit('row', i, 6, y, 142, RH);
     if (on) offer(io, [6, y, 142, RH], [textBox(d.name, 20, y + 3)], [4, 32, 146, 131]);
   });
@@ -405,7 +405,7 @@ function pageDiscs(ctx, io, ui, m, t) {
     const ar = { x: COL.r.x + 7, y: 112, w: COL.r.w - 14, h: 44 };
     rect(ctx, [10, 12, 19], ar.x, ar.y, ar.w, ar.h, 0.96); frame(ctx, C.rule, ar.x, ar.y, ar.w, ar.h, 0.6);
     if (!open) { for (let i = 0; i < ar.w; i += 6) line(ctx, C.dim2, ar.x + i, ar.y + ar.h - 2, ar.x + Math.min(ar.w - 1, i + ar.h - 4), ar.y + 2, 0.18); }
-    const lockT = open ? (cur.id === 'built' ? 'PRO LICENSE' : 'ROOKIE LICENSE') : 'ELITE LICENSE';
+    const lockT = open ? (cur.id === 'built' ? 'PRO LICENSE' : cur.id === 'water' ? 'ROOKIE LICENSE · CLUB FOR THE RUN' : 'ROOKIE LICENSE') : 'ELITE LICENSE';
     T(ctx, io, open ? 'TRACK PICTURE: LIVE ON EVENTS' : 'PICTURE: COMING WITH THE ASSETS', ar.x + 6, ar.y + 14, ar.w - 12, C.dim);
     T(ctx, io, lockT, ar.x + 6, ar.y + 26, ar.w - 12, open ? C.green : C.dim2);
   }

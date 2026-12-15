@@ -43,7 +43,9 @@
     RT (W) drives, LT (S) brakes, A (Shift) boosts, B (Space) drifts, Y (V) the camera, X (R) back to the last gate, Start (P) pauses. A race with rivals starts from the grid with a countdown;
     0 rivals is a time trial. BUILT: the elevated raceway (54 m deck on pylons, banked turns, a ramp jump, a fork, bridges over a chasm or lava; <code>&amp;speeder=built</code>; world <code>venus</code> has lava, or pick the hazard); LIGHT puts it on the day or night side. "Driver on" lets the rivals' driver steer you, to look at a speed without driving there (the keys still boost).</p>
   <div class="bar">
-    <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option><option value="built">BUILT raceway (raised deck, fork, jump, hazards)</option></select></label>
+    <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option><option value="built">BUILT raceway (raised deck, fork, jump, hazards)</option><option value="water">WATER SURFACE circuit (open sea round an ocean station)</option><option value="water-p2p">WATER SURFACE run (to the drilling rig)</option></select></label>
+    <label>System <input id="system" type="text" placeholder="for WATER: a system with an ocean station" value="mw1:-1.-1.-1.0" title="the system id of a settled system with a water world (it has an ocean station): jumped to first"></label>
+    <label><input id="storm" type="checkbox"> Storm (rogue swells)</label>
     <label>World <input id="world" type="text" placeholder="first with a settlement" title="a body id in the system: luna, mars, p0 ..."></label>
     <label>Hazard <select id="hazard" title="the pit under a built track's bridges and jump: the world's own (lava on a volcanic or hot world, venus; else a chasm), or forced"><option value="">world's own</option><option value="chasm">chasm</option><option value="lava">lava</option></select></label>
     <label>Light <select id="day" title="a built track on the day side or the night side of the world (its lamps and pools show at night)"><option value="">any</option><option value="1">day</option><option value="0">night</option></select></label>
@@ -78,7 +80,8 @@
     $('craft').addEventListener('change', stats);
     // the address's own settings fill the form (?kind=p2p&world=luna&rivals=4&effects=2&seed=x&auto=1&view=close&renderer=gpu&craft=hover-saucer), so a setup can be linked
     const Q = new URLSearchParams(location.search);
-    for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day']) if (Q.has(k)) $(k).value = Q.get(k);
+    for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day', 'system']) if (Q.has(k)) $(k).value = Q.get(k);
+    if (Q.has('storm')) $('storm').checked = true;
     if (Q.has('auto')) $('auto').checked = true;
     /** The game's address for what the form says (the game's own ?speeder= hooks: src/main.js). */
     function address() {
@@ -92,12 +95,13 @@
       if ($('auto').checked) p.set('auto', '1');
       if ($('renderer').value) p.set('renderer', $('renderer').value);
       if ($('hazard').value) p.set('hazard', $('hazard').value);
+      if ($('kind').value.startsWith('water')) { if ($('system').value.trim()) p.set('system', $('system').value.trim()); if ($('storm').checked) p.set('storm', '1'); }
       if ($('day').value) { p.set('day', $('day').value); if ($('day').value === '0') p.set('night', '1'); }
       return u.href;
     }
     /** The racing hub (src/flight/racinghub.js): the game's own ?racinghub= hook puts the ship on a settlement's pad with the hub open (&built=1: a settlement with a built raceway). */
     $('hub').addEventListener('click', () => { const v = $('hubpage').value, q = new URLSearchParams({ skipmenu: '1', racinghub: v === 'menu' ? 'menu' : '1' }); if (v !== 'menu') q.set('page', v); if ($('world').value) q.set('world', $('world').value); if ($('kind').value === 'built') q.set('built', '1'); frame.src = `../index.html?${q}`; });
-    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
+    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day', 'system']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); if ($('storm').checked) q.set('storm', '1'); history.replaceState(null, '', `?${q}`); };
     $('start').addEventListener('click', start);
     start(); stats();
     const row = (a, b, cls = '') => `<tr><td>${a}</td><td class="${cls}">${b}</td></tr>`;
