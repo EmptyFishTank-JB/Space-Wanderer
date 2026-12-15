@@ -13,52 +13,52 @@ const snareBar = [{ step: 2 }, { step: 6 }];
 const hatBar = Array.from({ length: 8 }, (_, i) => ({ step: i, level: i % 4 === 2 ? 0.52 : 0.3, duration: 0.22 }));
 const arpA = [0, 7, 12, 19, 12, 7, 14, 19].map((semitones, i) => ({ step: i, semitones, duration: 0.42, level: i % 2 ? 0.7 : 0.88 }));
 const arpB = [0, 7, 12, 19, 14, 7, 12, 21].map((semitones, i) => ({ step: i, semitones, duration: 0.42, level: i % 2 ? 0.66 : 0.84 }));
-const leadA = [{ step: 1, semitones: 31 }, { step: 5, semitones: 28 }]
-  .map((event) => ({ ...event, duration: 1.1, attack: 0.025, release: 0.5 }));
-const leadB = [{ step: 3, semitones: 33 }, { step: 7, semitones: 31 }]
-  .map((event) => ({ ...event, duration: 0.9, attack: 0.02, release: 0.42 }));
+const leadA = [{ step: 1, semitones: 31 }, { step: 3, semitones: 28 }, { step: 5, semitones: 26 }, { step: 7, semitones: 31 }]
+  .map((event) => ({ ...event, duration: 0.62, attack: 0.018, release: 0.38 }));
+const leadB = [{ step: 1, semitones: 33 }, { step: 3, semitones: 31 }, { step: 5, semitones: 28 }, { step: 7, semitones: 33 }]
+  .map((event) => ({ ...event, duration: 0.62, attack: 0.016, release: 0.34 }));
 
 const part = (id, instrument, level, events, extra = {}) => ({ id, instrument, on: true, level, events, ...extra });
 const section = (id, bars, parts) => ({ id, bars, parts });
 
 // All note timing and mix controls live here; the player only interprets events.
 export const REDLINE_ORBIT_ARRANGEMENT = {
-  bpm: 154,
+  bpm: 174,
   stepsPerBar: STEPS_PER_BAR,
   sections: [
     section('launch', 4, [
-      part('kick-drive', 'kick', 0.72, repeat(kickBar, 4, (bar, event) => bar === 3 && event.step % 8 === 4 ? { level: 0.72 } : {})),
-      part('snare-drive', 'snare', 0.56, repeat(snareBar, 4)),
-      part('hi-hat-engine', 'hat', 0.29, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.72, repeat([{ step: 0, semitones: 0, duration: 3.4 }, { step: 4, semitones: 0, duration: 3.4 }], 4)),
-      part('velocity-arp', 'arp', 0.62, repeat(arpA, 4)),
-      part('race-call', 'lead', 0.35, repeat(leadA, 4)),
+      part('kick-drive', 'kick', 0.88, repeat(kickBar, 4, (bar, event) => bar === 3 && event.step % 8 === 4 ? { level: 0.72 } : {})),
+      part('snare-drive', 'snare', 0.72, repeat(snareBar, 4)),
+      part('hi-hat-engine', 'hat', 0.4, repeat(hatBar, 4)),
+      part('sub-thrust', 'sub', 0.84, repeat([{ step: 0, semitones: 0, duration: 3.4 }, { step: 4, semitones: 0, duration: 3.4 }], 4)),
+      part('velocity-arp', 'arp', 0.74, repeat(arpA, 4)),
+      part('race-call', 'lead', 0.48, repeat(leadA, 4)),
     ]),
     section('planetary-circuit', 4, [
-      part('kick-drive', 'kick', 0.78, repeat(kickBar, 4)),
-      part('snare-drive', 'snare', 0.62, repeat(snareBar, 4, (bar) => bar === 3 ? { level: 1.2 } : {})),
-      part('hi-hat-engine', 'hat', 0.34, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.76, repeat([{ step: 0, semitones: -3, duration: 3.5 }, { step: 4, semitones: -3, duration: 3.5 }], 4)),
-      part('velocity-arp', 'arp', 0.68, repeat(arpB, 4)),
-      part('race-call', 'lead', 0.42, repeat(leadB, 4)),
+      part('kick-drive', 'kick', 0.92, repeat(kickBar, 4)),
+      part('snare-drive', 'snare', 0.78, repeat(snareBar, 4, (bar) => bar === 3 ? { level: 1.2 } : {})),
+      part('hi-hat-engine', 'hat', 0.45, repeat(hatBar, 4)),
+      part('sub-thrust', 'sub', 0.88, repeat([{ step: 0, semitones: -3, duration: 3.5 }, { step: 4, semitones: -3, duration: 3.5 }], 4)),
+      part('velocity-arp', 'arp', 0.82, repeat(arpB, 4)),
+      part('race-call', 'lead', 0.54, repeat(leadB, 4)),
       part('boost-riser', 'sweep', 0.2, [{ step: 24, duration: 2.2, frequency: 360 }]),
     ]),
     section('orbital-slipstream', 4, [
-      part('kick-drive', 'kick', 0.7, repeat(kickBar, 4, (bar, event) => bar % 2 === 1 && event.step % 8 === 4 ? { level: 0.65 } : {})),
-      part('snare-drive', 'snare', 0.58, repeat(snareBar, 4)),
-      part('hi-hat-engine', 'hat', 0.31, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.72, repeat([{ step: 0, semitones: -8, duration: 3.5 }, { step: 4, semitones: -5, duration: 3.5 }], 4)),
-      part('velocity-arp', 'arp', 0.58, repeat(arpA, 4)),
-      part('race-call', 'lead', 0.3, repeat(leadA, 4), { intensityLinked: true }),
+      part('kick-drive', 'kick', 0.86, repeat(kickBar, 4, (bar, event) => bar % 2 === 1 && event.step % 8 === 4 ? { level: 0.65 } : {})),
+      part('snare-drive', 'snare', 0.75, repeat(snareBar, 4)),
+      part('hi-hat-engine', 'hat', 0.42, repeat(hatBar, 4)),
+      part('sub-thrust', 'sub', 0.84, repeat([{ step: 0, semitones: -8, duration: 3.5 }, { step: 4, semitones: -5, duration: 3.5 }], 4)),
+      part('velocity-arp', 'arp', 0.72, repeat(arpA, 4)),
+      part('race-call', 'lead', 0.46, repeat(leadA, 4), { intensityLinked: true }),
       part('starfield-air', 'sweep', 0.11, [{ step: 0, duration: 18, frequency: 920, slow: true }]),
     ]),
     section('final-lap', 4, [
-      part('kick-drive', 'kick', 0.82, repeat(kickBar, 4)),
-      part('snare-drive', 'snare', 0.68, repeat(snareBar, 4)),
-      part('hi-hat-engine', 'hat', 0.38, repeat(hatBar, 4)),
-      part('sub-thrust', 'sub', 0.78, repeat([{ step: 0, semitones: 0, duration: 3.6 }, { step: 4, semitones: -3, duration: 3.6 }], 4)),
-      part('velocity-arp', 'arp', 0.72, repeat(arpB, 4)),
-      part('race-call', 'lead', 0.48, repeat(leadB, 4)),
+      part('kick-drive', 'kick', 0.96, repeat(kickBar, 4)),
+      part('snare-drive', 'snare', 0.82, repeat(snareBar, 4)),
+      part('hi-hat-engine', 'hat', 0.5, repeat(hatBar, 4)),
+      part('sub-thrust', 'sub', 0.9, repeat([{ step: 0, semitones: 0, duration: 3.6 }, { step: 4, semitones: -3, duration: 3.6 }], 4)),
+      part('velocity-arp', 'arp', 0.86, repeat(arpB, 4)),
+      part('race-call', 'lead', 0.6, repeat(leadB, 4)),
       part('finish-flare', 'sweep', 0.2, [{ step: 28, duration: 2.0, frequency: 480 }]),
     ]),
   ],
@@ -123,7 +123,7 @@ export class RedlineOrbitScore {
     const sections = this.arrangement.sections;
     const perBar = this.arrangement.stepsPerBar || STEPS_PER_BAR;
     const total = sections.reduce((n, s) => n + Math.max(1, s.bars || 1) * perBar, 0);
-    const bpm = clamp(Number(this.arrangement.bpm) || 154, 50, 220);
+    const bpm = clamp(Number(this.arrangement.bpm) || 174, 50, 220);
     const stepSeconds = 30 / bpm;
     if (this.nextTime < this.ctx.currentTime - stepSeconds) {
       const missed = Math.ceil((this.ctx.currentTime - stepSeconds - this.nextTime) / stepSeconds);
