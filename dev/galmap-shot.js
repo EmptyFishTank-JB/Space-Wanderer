@@ -4,7 +4,7 @@
 //   { focus: [x, y, z] ly, yaw, pitch, dist }            the camera, as the map's
 //   { real: true }                                       the Milky Way's own stars round it (the real seed)
 //   { synthetic: [{ pos, faction, r }] }                 or a made-up layout of settled systems (r: the bubble's radius, ly)
-//   { pick: [x, y, z] }                                  the star the map has picked (its pop, name and sight)
+//   { pick: [x, y, z] }                                  the star the map has picked (its pop, name and sight); pickLines: its info lines
 //   { here: [x, y, z] }                                  where you are (only for the real stars' budget)
 //   { gpu: true | false, cap: n, step: 1..3 }            the card's bubbles (render/gpu/bubbles-gl.js) or the processor's; at most cap bubbles; the processor's ray step
 //   { geo: true | false }                                the card's geometry (render/gpu/mapgeo-gl.js: grid, stems, stars, lines, arrows) or the processor's; gpu alone sets both
@@ -64,6 +64,7 @@ export const galmapShooter = (ctx) => (o) => {
   for (const s of stars) { s.labelA = s.vis > 0 ? labelAlpha(cam.dist, s.pos, v.center, v.planeZ) * Math.min(1, s.vis * 1.5) : 0; if (!s.name && s.labelA > 0.01 && !o.synthetic) s.name = systemName(seed, s.id); }
   let sel = -1;
   if (o.pick) sel = stars.findIndex((s) => Math.hypot(...s.pos.map((x, i) => x - o.pick[i])) < 0.05);
+  if (o.pickLines && sel >= 0) stars[sel].lines = o.pickLines; // (the picked star's info lines, for the side panel)
   // a route over the nearest stars (the first o.route.done jumps behind you, the next o.route.fueled solid, the rest past the fuel), and jump lanes among the nearest
   const byD = stars.slice().sort((a, b) => a.d - b.d);
   let route = null, lanes = null;

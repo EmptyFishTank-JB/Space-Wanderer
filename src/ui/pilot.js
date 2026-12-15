@@ -25,6 +25,7 @@ import { devSite } from '../flight/racetrack.js';
 import { SPEC, makeCraft, flyStep, requestDocking, padFor, fitsOwnPad, worldOf, dirToWorld, dirFromWorld, fromWorld, toWorld, placeOnGround, placeOnPad, ortho, baseNear, altitude, JUMP_RANGE_LY, jumpFuel, HYPER_S, CHARGE_S, JUMP_CHARGE_S, scCeiling, jumpDir, jumpCheck, JUMP_ALIGN, addPip, JET_S, glideToFor, siteGlideFor, glideInfo, FUEL_SC } from '../flight/craft.js';
 import { dockItems, dockNav, dockChoose, dockWanted as wantDock, fadeStep, drawDockMenu, dockRect, DOCK_FIRST, TILES as DOCK_TILES } from '../flight/dockmenu.js';
 import { neighbors, systemName, starById } from '../space/galaxy.js';
+import { sectorOf } from '../flight/sectors.js';
 import { mavisEntry, MAVIS } from '../space/authored.js';
 import { searchPool, searchSystems, SEARCH_KEYS, SEARCH_LY } from '../space/search.js';
 import { systemProfile, fmtPopulation } from '../space/atlas.js';
@@ -43,7 +44,7 @@ import { FlightAudio } from '../audio/flightsound.js';
 import { dockingStep } from '../flight/autopilot.js';
 import { pad, BTN, REPEAT_DELAY, REPEAT_EVERY } from './gamepad.js';
 import { flyTouch } from './flytouch.js';
-import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM } from '../flight/freecam.js';
+import { startCam, stepCam, level as levelCam, stepSpeed, speedOf, START_SPEED, REACH_KM, attach as attachCam, attachedToShip, fovOf } from '../flight/freecam.js';
 import { haptics, LEVELS as RUMBLE_LEVELS } from './haptics.js';
 import { createShipHaptics } from './shiphaptics.js';
 import { stepRumble, toggleTriggerRumble } from './controls.js';
@@ -1916,7 +1917,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   }
   // the DISPLAY page's switches: the grid, the names, the figures, the lanes, the route (and the path behind you), what marks systems
   // (kept in profile.galShow, all on until switched off; the names and the lanes are the ones that were kept already: galNames, routeSet().lanes)
-  const SHOW_DEFS = [['grid', 'Display grid'], ['galNames', 'System names'], ['regionNames', 'Region names'], ['constellations', 'Constellations'], ['lanes', 'System lanes'], ['navRoute', 'Navigation route'], ['prevRoute', 'Previous route path'], ['missions', 'Mission marker'], ['ships', 'Ship locations'], ['bookmarks', 'Bookmarks']];
+  const SHOW_DEFS = [['grid', 'Display grid'], ['galNames', 'System names'], ['regionNames', 'Region names'], ['sectors', 'Sector boundaries'], ['sectorNames', 'Sector names'], ['constellations', 'Constellations'], ['lanes', 'System lanes'], ['navRoute', 'Navigation route'], ['prevRoute', 'Previous route path'], ['missions', 'Mission marker'], ['ships', 'Ship locations'], ['bookmarks', 'Bookmarks']];
   const SHOW_ROWS = SHOW_DEFS.map(([key, label]) => (key === 'galNames' ? NAMES_ROW : { id: `show:${key}`, label, kind: 'check', group: 'DISPLAY', show: key }));
   const showOf = (key) => (key === 'galNames' ? namesOn() : key === 'lanes' ? routeSet().lanes : showOn(profile, key));
   /** Switch a DISPLAY row on or off (`on` null: the other one), and keep it. */
@@ -2005,7 +2006,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       starInfo.set(s.id, base);
     }
     const coords = `${s.pos.map((v) => v.toFixed(1)).join(', ')} LY`;
-    const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, ...base.rest];
+    const lines = [base.name, cls.label || s.cls, coords, s.reach ? `${s.d.toFixed(1)} ly · ${Math.ceil(s.fuel * 100)}% of a tank` : `${s.d.toFixed(1)} ly · out of range`, `Sector: ${sectorOf(s.pos).name}`, ...base.rest]; // (the sector it lies in: src/flight/sectors.js)
     if (session.ship.fuel < s.fuel && s.reach) lines.push('Not enough fuel');
     return { name: base.name, lines };
   }
@@ -5739,7 +5740,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
       const outer = view === 'chase' || view === 'free'; // (seen from outside the craft: it's drawn, and no cab or cockpit round the view)
       const rear = c.kind === 'rover' && !outer && draw ? rearView(c) : null;
       if (draw) {
-        { const ro = renderOpts(c, cam, models(outer ? null : c, cam.p)); spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
+        { const ro = renderOpts(c, cam, models(outer ? null : c, cam.p)); if (view === 'free' && session.fcam && session.fcam.fov) ro.fov = session.fcam.fov; /* (the free camera's lens) */ spaceView(ctx, ro.post.frame ? { ...ro, post: { ...ro.post, quant: frameQuant(), fx: frameState.fx } } : ro); } // (the jump's ways in and out with it; the palette and, where the app asked (frameState.fx), the picture's own effects on the card with the one GPU frame)
         if (c.kind === 'suit') visor(ctx);
         else if (rear) drawRoverCab(ctx, rear, c, roverLift(c), promptOf('rover.utility', 'M'), waveScan(c), session.t);
         else if (!outer && !(c.kind === 'ship' && typeOf(c.type).cockpit)) cockpitFrame(ctx, c.kind); // a shipyard ship's cockpit is drawn in 3D, in the scene
@@ -5874,12 +5875,13 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     const inp = {
       fwd: cl(kv('cam.kFwd', 'cam.kBack') - A('cam.moveY')), side: cl(kv('cam.kRight', 'cam.kLeft') + A('cam.moveX')), up: cl(kv('cam.kUp', 'cam.kDown') + A('cam.up') - A('cam.down')),
       yaw: cl(kv('cam.kLookRight', 'cam.kLookLeft') + A('cam.lookX') * ix), pitch: cl(kv('cam.kLookUp', 'cam.kLookDown') - A('cam.lookY')),
-      roll: (H('cam.rollR') ? 1 : 0) - (H('cam.rollL') ? 1 : 0), fast: H('cam.fast'),
+      roll: (H('cam.rollR') ? 1 : 0) - (H('cam.rollL') ? 1 : 0), fast: H('cam.fast'), zoom: (H('cam.zoomIn') ? 1 : 0) - (H('cam.zoomOut') ? 1 : 0),
       dyaw: camLook.dx * 0.003 * ix, dpitch: -camLook.dy * 0.003 * iy,
     };
     camLook.dx = 0; camLook.dy = 0;
     fc.home = W(c).p; // (the ship's place, the leash's end)
-    stepCam(fc, inp, dt, { home: fc.home, reach: REACH_KM });
+    stepCam(fc, inp, dt, { home: fc.home, reach: REACH_KM, frame: W(c) }); // (frame: where a camera fixed to the ship is carried)
+    if (inp.zoom) camNote(fc, camFovText(fc), 1.2);
   }
   /** The free camera's buttons: the controller, tapped. */
   function camPad(c) {
@@ -5889,6 +5891,8 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (ctap('cam.slower')) camSpeed(-1);
     if (ctap('cam.hud')) camHud();
     if (ctap('cam.level')) camLevel();
+    if (ctap('cam.lock')) camLock();
+    if (ctap('cam.attach')) camAttach(c);
     if (ctap('cam.pause')) pauseHere();
   }
   /** The free camera's keys. (The ones held, for moving, are read each frame, in fcamStep.) */
@@ -5901,11 +5905,18 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (ids.has('cam.slower')) return camSpeed(-1);
     if (ids.has('cam.hud')) return camHud();
     if (ids.has('cam.level')) return camLevel();
+    if (ids.has('cam.lock')) return camLock();
+    if (ids.has('cam.attach')) return camAttach(c);
     if (ids.has('cam.pause') || k === 'p') return pauseHere();
   }
   function camHud() { const fc = session.fcam; fc.hud = !fc.hud; camNote(fc, `HUD ${fc.hud ? 'ON' : 'OFF'}`, 1.4); }
   /** The horizon leveled: the camera's up swung toward the ship's own, looking where it does. */
-  function camLevel() { const fc = session.fcam, c = session[fc.kind]; levelCam(fc, W(c).u); camNote(fc, 'LEVEL', 1.2); }
+  function camLevel() { const fc = session.fcam, c = session[fc.kind]; if (fc.lock) return camNote(fc, 'TURNING LOCKED', 1.2); levelCam(fc, W(c).u); camNote(fc, 'LEVEL', 1.2); }
+  /** The rotation lock: the camera keeps its heading while it travels (and, fixed to the ship, turns only as she does). */
+  function camLock() { const fc = session.fcam; fc.lock = !fc.lock; camNote(fc, `TURNING ${fc.lock ? 'LOCKED' : 'FREE'}`, 1.4); }
+  /** Fixed to the ship (it goes where she goes) or to the world (it stays put): toggled, the camera where it is. */
+  function camAttach(c) { const fc = session.fcam; attachCam(fc, attachedToShip(fc) ? 'world' : 'ship', W(c)); camNote(fc, `FIXED TO THE ${attachedToShip(fc) ? 'SHIP' : 'WORLD'}`, 1.6); }
+  const camFovText = (fc) => `FIELD OF VIEW ${Math.round((fovOf(fc) * 180) / Math.PI)} DEG`;
   /** What the camera says of itself, a moment after a change, over the picture (the HUD is off for a clean shot). */
   function drawCamNote(ui, fc) {
     if (!fc.note || now() >= fc.note.until) return;

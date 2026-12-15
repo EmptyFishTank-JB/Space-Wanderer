@@ -4,8 +4,11 @@
 // feel can be tested without a game (tests/freecam.test.mjs); pilot.js feeds it the pad, the keys and the mouse.
 //
 // Units: positions in km (the game's world), speeds in m/s, angles in radians. A camera is
-// { p, f, r, u, v, speed } : its place, its forward, right and up (unit, square to one another), the velocity it
-// has now (km/s, in the world) and the index of its cruising speed in SPEEDS.
+// { p, f, r, u, v, speed, fov?, lock?, attach?, rel? } : its place, its forward, right and up (unit, square to one
+// another), the velocity it has now (km/s, in the world), the index of its cruising speed in SPEEDS, its field of
+// view (radians across; none: the game's lens), whether its turning is locked, and what it is fixed to: the world
+// ('world', or none: it stays where it is put) or the ship ('ship': it keeps its place and heading in the ship's own
+// frame, `rel`, so it goes where the ship goes).
 
 /** The cruising speeds a step of the speed control picks (m/s): a creep to frame a shot with, up to a dash across a station. */
 export const SPEEDS = [0.25, 0.5, 1, 2, 5, 10, 25, 50, 100, 250, 500, 1000];
@@ -22,6 +25,10 @@ export const FAST_K = 4;
 export const REACH_KM = 8;
 /** The turn at full stick or key (rad/s), pitch and yaw, and roll; the finer the speed, the slower, to frame with. */
 export const LOOK_RATE = 1.5, ROLL_RATE = 1.2;
+/** The game's own lens (radians across: render/celestial.js FOV), and the free camera's zoom between a long lens and a wide one. */
+export const FOV_DEFAULT = 1.25, FOV_MIN = 0.35, FOV_MAX = 2.2;
+/** The zoom's rate at full push or a held key: the lens's half-width (its tangent) changes by this factor each second (in and out the same, so it feels even all the way). */
+export const ZOOM_RATE = 1.6;
 /** How quickly the camera's speed follows the stick (s): a short glide, not a jerk, as a camera on a rig. */
 export const EASE_S = 0.18;
 
@@ -48,6 +55,29 @@ export function square(f, u) {
   return { f: F, u: U, r: norm(cross(F, U)) };
 }
 
+/** A field of view zoomed for dt seconds (zoom: +1 in, -1 out, or between; the lens kept inside FOV_MIN..FOV_MAX). */
+export function zoomFov(fov, zoom, dt) {
+  const f = fov > 0 ? fov : FOV_DEFAULT, k = Math.exp(-Math.max(-1, Math.min(1, zoom || 0)) * ZOOM_RATE * Math.max(0, dt || 0));
+  return Math.max(FOV_MIN, Math.min(FOV_MAX, 2 * Math.atan(Math.tan(f / 2) * k)));
+}
+/** The camera's field of view now (radians): its own, or the game's lens. */
+export const fovOf = (cam) => (cam.fov > 0 ? cam.fov : FOV_DEFAULT);
+/** How much the lens magnifies against the game's own (1 = as it is; 2 = twice as close). */
+export const zoomOf = (cam) => Math.tan(FOV_DEFAULT / 2) / Math.tan(fovOf(cam) / 2);
+
+/** A pose seen in a frame ({ p, f, r, u }, the ship's): its place and axes along the frame's own. */
+const toFrame = (pose, fr) => ({ p: [dot(sub(pose.p, fr.p), fr.f), dot(sub(pose.p, fr.p), fr.r), dot(sub(pose.p, fr.p), fr.u)],
+  f: [dot(pose.f, fr.f), dot(pose.f, fr.r), dot(pose.f, fr.u)], r: [dot(pose.r, fr.f), dot(pose.r, fr.r), dot(pose.r, fr.u)], u: [dot(pose.u, fr.f), dot(pose.u, fr.r), dot(pose.u, fr.u)] });
+/** A pose kept in a frame, put back in the world as the frame is now. */
+const fromFrame = (rel, fr) => { const w = (l) => add(add(mul(fr.f, l[0]), mul(fr.r, l[1])), mul(fr.u, l[2])); return { p: add(fr.p, w(rel.p)), f: w(rel.f), r: w(rel.r), u: w(rel.u) }; };
+/** Fix the camera to the ship ('ship', whose frame is `frame`: { p, f, r, u }) or to the world ('world'): where it is stays where it is, and from now on it is held in that. */
+export function attach(cam, mode, frame) {
+  if (mode === 'ship' && frame) { cam.attach = 'ship'; cam.rel = toFrame(cam, frame); } else { cam.attach = 'world'; cam.rel = null; }
+  return cam;
+}
+/** Whether the camera is fixed to the ship. */
+export const attachedToShip = (cam) => cam.attach === 'ship' && !!cam.rel;
+
 /** A camera at a pose ({ p, f, u }; its right follows), still, at a cruising speed. */
 export function startCam(pose, speed = START_SPEED) {
   const q = square(pose.f, pose.u);
@@ -57,23 +87,30 @@ export function startCam(pose, speed = START_SPEED) {
 /**
  * One step. inp: { fwd, side, up } travel, each -1..1 (the stick's own length, so a half push is half the speed),
  * { pitch, yaw, roll } turning, each -1..1 (pitch + up, yaw + right, roll + right: a clockwise lean as seen),
- * { fast } held, and { dyaw, dpitch } a turn in radians as it comes (the mouse's, not scaled by the speed). dt in s. opts: { home: the ship's place (km), reach: km, look: extra scale on the turn }.
+ * { fast } held, { zoom } -1..1 (+ in: a narrower lens), and { dyaw, dpitch } a turn in radians as it comes (the mouse's, not scaled by the speed). dt in s. opts: { home: the ship's place (km), reach: km, look: extra scale on the turn, frame: the ship's { p, f, r, u }, for a camera fixed to it }. The camera's own lock stops the turning (not the travel or the zoom).
  * The camera is returned (mutated in place and given back).
  */
 export function stepCam(cam, inp, dt, opts = {}) {
   if (!(dt > 0) && !inp.dyaw && !inp.dpitch) return cam;
+  // fixed to the ship: carried with it first, to where the ship has taken it since the last step (its frame is opts.frame)
+  const carried = opts.frame && attachedToShip(cam);
+  if (carried) { const w = fromFrame(cam.rel, opts.frame); cam.p = w.p; cam.f = w.f; cam.r = w.r; cam.u = w.u; }
   const cl = (x) => Math.max(-1, Math.min(1, x || 0));
   // the turn: about the camera's own right (pitch), up (yaw) and forward (roll), as the frame is now; the finer
   // speeds turn slower, the faster ones at the full rate
   const fine = 0.45 + 0.55 * (Math.max(0, Math.min(SPEEDS.length - 1, cam.speed)) / (SPEEDS.length - 1));
   const k = (opts.look ?? 1) * fine * dt;
   let { f, r, u } = cam;
-  const yaw = cl(inp.yaw) * LOOK_RATE * k + (inp.dyaw || 0), pitch = cl(inp.pitch) * LOOK_RATE * k + (inp.dpitch || 0), roll = cl(inp.roll) * ROLL_RATE * dt;
+  // (the rotation lock: no turn at all, from stick, keys or mouse; the travel and the zoom go on)
+  // (and zoomed in, the aim turns as much finer as the lens is narrower: a long lens takes a gentle hand)
+  const free = !cam.lock, lens = 1 / zoomOf(cam);
+  const yaw = free ? (cl(inp.yaw) * LOOK_RATE * k + (inp.dyaw || 0)) * lens : 0, pitch = free ? (cl(inp.pitch) * LOOK_RATE * k + (inp.dpitch || 0)) * lens : 0, roll = free ? cl(inp.roll) * ROLL_RATE * dt : 0;
   if (yaw) { f = turn(f, u, -yaw); r = turn(r, u, -yaw); }
   if (pitch) { f = turn(f, r, pitch); u = turn(u, r, pitch); }
   if (roll) { u = turn(u, f, roll); r = turn(r, f, roll); }
   const q = square(f, u); // (kept square and whole, turn after turn)
   cam.f = q.f; cam.u = q.u; cam.r = q.r;
+  if (inp.zoom) cam.fov = zoomFov(cam.fov, inp.zoom, dt); // (the lens: in narrows it, out widens it)
   // the travel: along the camera's own axes, eased
   let want = add(add(mul(cam.f, cl(inp.fwd)), mul(cam.r, cl(inp.side))), mul(cam.u, cl(inp.up)));
   if (len(want) > 1) want = norm(want); // (a diagonal is no faster)
@@ -91,6 +128,7 @@ export function stepCam(cam, inp, dt, opts = {}) {
       if (out > 0) cam.v = sub(cam.v, mul(n, out));
     }
   }
+  if (carried) cam.rel = toFrame(cam, opts.frame); // (and kept in the ship's frame as it is now)
   return cam;
 }
 

@@ -5,6 +5,7 @@
 // A*. drawGalaxy (panels.js) draws the rest: the route, you, the names, the side panel.
 import { text, textWidth, css, mix } from '../render/gfx.js';
 import { mapLayer, addPx, addDisc, addLine } from '../render/galmacro.js';
+import { SECTOR_LY, sectorName, sectorIndex } from './sectors.js';
 import { gridTiers, smoothstep, FOC, starLook, lookPixels, STEM_UP, STEM_DOWN, strokeStem, drawFooting, stemFade, stemRadiusFade, effectiveRadius, drawMarker, STEM_RADIUS_DEFAULT, MARK_RADIUS_DEFAULT, systemRadius, screenRadius, markGrow, SIZE_DEFAULT, POP_SCALE_DEFAULT } from './galview.js';
 
 const GRID_C = [50, 105, 92], ABOVE = STEM_UP, BELOW = STEM_DOWN;
@@ -257,3 +258,73 @@ export function drawMwMarks(ctx, gal, ui, proj, boxes) {
 }
 /** A landmark star's name (Sol, Sagittarius A*) shows zoomed out, past where the stars' own names have gone. */
 export const landmarkAlpha = (dist) => smoothstep(45, 60, dist);
+
+// ───────── the galactic sectors (src/flight/sectors.js): their boundaries on the grid plane, and their names ─────────
+const SECTOR_C = [110, 135, 190], SECTOR_NAME_C = [140, 165, 215];
+/** How strong the sector boundaries are at a zoom (0..1): none zoomed right in (the grid's own lines are there), none once they crowd closer than a few units. */
+export const sectorLineAlpha = (dist) => smoothstep(60, 400, dist) * smoothstep(3, 10, (FOC * SECTOR_LY) / Math.max(1, dist));
+/** How strong the sector names are (0..1): from a few hundred ly out, while a sector is big enough on the screen to hold its name. */
+export const sectorNameAlpha = (dist) => smoothstep(250, 900, dist) * smoothstep(22, 38, (FOC * SECTOR_LY) / Math.max(1, dist));
+/**
+ * The sectors' boundaries: the planes between them cut by the grid plane (z0), as lines every SECTOR_LY, each segment
+ * fading toward the edge of what's drawn and with the zoom. Strokes into ctx as the grid's are (the card's recorder
+ * takes them as well as the context), a few strokes by strength. No more than 40 lines either way of the view's center.
+ */
+export function drawMwSectors(ctx, v, z0, proj, near = 0.3) {
+  const A = 0.3 * sectorLineAlpha(v.dist);
+  if (A <= 0.01) return;
+  const scale = (ctx.getTransform && ctx.getTransform().a) || 1, S = SECTOR_LY, cx = v.center[0], cy = v.center[1], C = v.C, f = v.f, m = 10;
+  const ext = Math.min(40 * S, 100000, Math.max(5 * S, 2.75 * v.dist)), n0 = Math.round((cx - ext) / S - 0.5), n1 = Math.round((cx + ext) / S - 0.5), q0 = Math.round((cy - ext) / S - 0.5), q1 = Math.round((cy + ext) / S - 0.5);
+  const buckets = new Map();
+  for (let axis = 0; axis < 2; axis++) {
+    for (let k = axis ? q0 : n0, kEnd = axis ? q1 : n1; k <= kEnd; k++) {
+      const at = (k + 0.5) * S;
+      let prev = null, pr = 0;
+      for (let i = 0; i <= m; i++) {
+        const w = (axis ? cx : cy) - ext + (2 * ext * i) / m, x = axis ? w : at, y = axis ? at : w;
+        const z = (x - C[0]) * f[0] + (y - C[1]) * f[1] + (z0 - C[2]) * f[2], rr = Math.hypot(x - cx, y - cy);
+        const pt = z >= near ? proj([x, y, z0]) : null;
+        if (prev && pt) {
+          const q8 = Math.round(A * (1 - smoothstep(0.6 * ext, ext, (rr + pr) / 2)) * 16);
+          if (q8 > 0) { let path = buckets.get(q8); if (!path) buckets.set(q8, (path = [])); path.push(prev.x, prev.y, pt.x, pt.y); }
+        }
+        prev = pt; pr = rr;
+      }
+    }
+  }
+  ctx.save();
+  for (const [q8, segs] of buckets) {
+    ctx.strokeStyle = css(SECTOR_C, q8 / 16); ctx.lineWidth = Math.max(1 / scale, 0.5);
+    ctx.beginPath();
+    for (let i = 0; i < segs.length; i += 4) { ctx.moveTo(segs[i], segs[i + 1]); ctx.lineTo(segs[i + 2], segs[i + 3]); }
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+/**
+ * The sectors' names, each at its sector's center on the grid plane, over the stars' and the landmarks' (their boxes in
+ * `boxes`: a name that doesn't fit clear of them is left out). The sector the view is in first, then nearest the middle.
+ * Boxes added go into `boxes`. Returns the names drawn.
+ */
+export function drawMwSectorNames(ctx, ui, v, z0, proj, boxes, max = 14) {
+  const a = sectorNameAlpha(ui.cam.dist);
+  if (a <= 0.02) return [];
+  const S = SECTOR_LY, r = Math.min(30, Math.ceil((2 * ui.cam.dist) / S) + 1), here = sectorIndex([v.center[0], v.center[1], z0]);
+  const free = (b) => !boxes.some((o) => b[0] < o[0] + o[2] && b[0] + b[2] > o[0] && b[1] < o[1] + o[3] && b[1] + b[3] > o[1]);
+  const cand = [];
+  for (let i = here[0] - r; i <= here[0] + r; i++) for (let j = here[1] - r; j <= here[1] + r; j++) {
+    const idx = [i, j, here[2]], q = proj([i * S, j * S, z0]);
+    if (!q || q.x < 6 || q.x > v.MW - 6 || q.y < 24 || q.y > v.H - 24) continue;
+    cand.push({ idx, q, d: Math.hypot(q.x - v.cx, q.y - v.cy) });
+  }
+  cand.sort((p, o) => p.d - o.d);
+  const out = [];
+  for (const { idx, q } of cand) {
+    if (out.length >= max) break;
+    const name = sectorName(idx).toUpperCase(), tw = textWidth(name), b = [Math.round(q.x - tw / 2) - 1, Math.round(q.y) - 3, tw + 2, 7];
+    if (b[0] < 2 || b[0] + b[2] > v.MW - 2 || !free(b)) continue; // (whole, inside the map's own area, clear of the names above)
+    boxes.push(b); out.push(name);
+    text(ctx, name, b[0] + 1, b[1] + 1, SECTOR_NAME_C, 0.75 * a);
+  }
+  return out;
+}

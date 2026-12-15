@@ -147,7 +147,8 @@ test('the mode and the DISPLAY switches are kept with the record', () => {
   const store = new Map(), storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };
   const p = newProfile();
   for (const k of SHOW_KEYS) assert.equal(showOn(p, k), true, `${k} on by default`);
-  assert.deepEqual(SHOW_KEYS, ['grid', 'regionNames', 'constellations', 'navRoute', 'prevRoute', 'missions', 'ships', 'bookmarks']);
+  // (the sector boundaries and names switches joined the list: src/flight/sectors.js)
+  assert.deepEqual(SHOW_KEYS, ['grid', 'regionNames', 'sectors', 'sectorNames', 'constellations', 'navRoute', 'prevRoute', 'missions', 'ships', 'bookmarks']);
   setShowKey(p, 'grid', false); setShowKey(p, 'constellations'); setShowKey(p, 'ships', false); setShowKey(p, 'ships', true);
   p.mapMode = cleanMapMode({ mode: 'security', hidden: { security: ['High', 'Low'] }, route: { security: true } });
   p.visited = { 'real:sol': 1, 'real:sirius': 1 };

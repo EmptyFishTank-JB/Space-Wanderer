@@ -126,6 +126,8 @@ export const ACTIONS = [
   ['cam.faster', 'cam', 'Speed up (a step)', k(B.UP)], ['cam.slower', 'cam', 'Slow down (a step)', k(B.DOWN)], ['cam.fast', 'cam', 'Fast: four times the speed (hold)', k(B.A), true],
   ['cam.hud', 'cam', 'HUD on, off', k(B.X)], ['cam.level', 'cam', 'Level the horizon (roll it flat)', k(B.Y)],
   ['cam.rollL', 'cam', 'Roll left (hold)', k(B.LB), true], ['cam.rollR', 'cam', 'Roll right (hold)', k(B.RB), true], ['cam.pause', 'cam', 'Pause', k(B.START)],
+  ['cam.zoomIn', 'cam', 'Zoom in: a narrower field of view (hold)', k(B.RIGHT), true], ['cam.zoomOut', 'cam', 'Zoom out: a wider field of view (hold)', k(B.LEFT), true],
+  ['cam.lock', 'cam', 'Lock the turning: the camera keeps its heading while it travels (on, off)', k(B.RS)], ['cam.attach', 'cam', 'Fixed to the ship (it moves with her) or to the world (it stays put)', k(B.BACK)],
 
   ['map.choose', 'map', 'Pick the star the sight is on (again, held: plot or clear its route)', k(B.A)], ['map.back', 'map', 'Close the map', k(B.B)], ['map.jump', 'map', 'Jump to the set star', k(B.BACK)],
   ['map.vertical', 'map', 'Move stick: up and down moves vertically', k(B.X)], ['map.recenter', 'map', 'Back to where you are', k(B.Y)],
@@ -195,6 +197,7 @@ export const KEY_DEFAULTS = {
   'rover.brake': [' '], 'rover.ahead': ['t'], 'rover.next': ['g'], 'rover.stow': ['b'], 'rover.view': ['v'], 'rover.look': ['u'], 'rover.nav': ['1'], 'rover.sysmap': ['2'], 'rover.help': ['?', '/'], 'rover.leave': ['Escape', 'Backspace'], 'rover.lights': ['i'], 'rover.nv': ['shift+i'],
   'ship.hudStyle': ['F8'], 'ship.freecam': ['F9'], 'rover.freecam': ['F9'], 'suit.freecam': ['F9'],
   'cam.exit': ['Escape', 'Backspace'], 'cam.view': ['v'], 'cam.faster': ['=', '+'], 'cam.slower': ['-', '_'], 'cam.fast': ['Shift'], 'cam.hud': ['h'], 'cam.level': ['l'], 'cam.rollL': ['q'], 'cam.rollR': ['e'], 'cam.pause': ['p', 'Enter'],
+  'cam.zoomIn': ['z'], 'cam.zoomOut': ['x'], 'cam.lock': ['k'], 'cam.attach': ['g'],
   'speeder.boost': ['Shift', 'Tab'], 'speeder.drift': [' ', 'c'], 'speeder.camera': ['v'], 'speeder.map': ['n'], 'speeder.respawn': ['r'], 'speeder.pause': ['p'], 'speeder.leave': ['Escape', 'Backspace'], 'speeder.lookBack': ['b'],
   'suit.jump': [' '], 'suit.aboard': ['e', 'b'], 'suit.nav': ['1'], 'suit.sysmap': ['2'], 'suit.help': ['?', '/'], 'suit.leave': ['Escape', 'Backspace'], 'suit.nv': ['shift+i'],
 };
@@ -482,7 +485,7 @@ const HELP_ITEMS = {
   suit: [[['suit.kFwd', 'suit.kLeft', 'suit.kBack', 'suit.kRight'], 'WALK', ['suit.moveY']], [['suit.kRun'], 'RUN', ['suit.run']], [['suit.jump'], 'JUMP'], [null, 'MOUSE LOOK'],
     [['suit.aboard'], 'BACK ABOARD (AT THE HATCH)'], [['suit.nav'], 'NAVIGATION'], [['suit.sysmap'], 'MAP'], [['suit.nv'], 'NIGHT VISION'], [['suit.help'], 'HELP']],
   cam: [[['cam.kFwd', 'cam.kLeft', 'cam.kBack', 'cam.kRight'], 'TRAVEL', ['cam.moveY']], [null, 'MOUSE LOOK, WHEEL SPEED'], [['cam.kUp', 'cam.kDown'], 'RISE, SINK', ['cam.up']], [['cam.rollL', 'cam.rollR'], 'ROLL'],
-    [['cam.faster', 'cam.slower'], 'SPEED'], [['cam.fast'], 'FAST'], [['cam.level'], 'LEVEL'], [['cam.hud'], 'HUD'], [['cam.exit'], 'LEAVE THE CAMERA']],
+    [['cam.faster', 'cam.slower'], 'SPEED'], [['cam.fast'], 'FAST'], [['cam.zoomIn', 'cam.zoomOut'], 'ZOOM'], [['cam.lock'], 'LOCK TURNING'], [['cam.attach'], 'FIXED TO SHIP, WORLD'], [['cam.level'], 'LEVEL'], [['cam.hud'], 'HUD'], [['cam.exit'], 'LEAVE THE CAMERA']],
 };
 /**
  * The help overlay for a place (walk, ship, skiff, rover, suit), from the bindings as they are: each function's

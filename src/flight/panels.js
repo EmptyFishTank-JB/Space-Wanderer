@@ -201,7 +201,7 @@ import { v3, PAD_SIZES } from './world3d.js';
 import { fmtDist } from './hud.js';
 import { rankOf, standingWord, factionName, fuelCost, repairCost, MAX_MISSIONS, OUTFIT, SLOT_NAMES, CARGO_MAX } from './career.js';
 import { footRows, newKit } from '../walk/fight.js';
-import { drawMwGrid, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
+import { drawMwGrid, drawMwSectors, drawMwSectorNames, drawMwLayer, drawMwRegions, drawMwMarks, gridLabel, landmarkAlpha, LANDMARK_C, commas } from './galmw.js';
 import { constellations } from './constellations.js';
 import { arrowStep, arrowShapes, arrowShaft, arrowHits, arrowColor } from './maparrows.js';
 import { starLook, lookPixels, systemRadius, screenRadius, selRingRadius, SIZE_DEFAULT, POP_SCALE_DEFAULT, pickAt, strokeStem, drawFooting, stemReach, nameAlpha, hereGlyph, hereGlyphAt, bubbleSpheres, bubbleItems, bubbleStars, bubbleOwners, STEM_RADIUS_DEFAULT, STAR_LEGEND, starSize, STAR_RADIUS, GLINT, setStarBudget, STAR_BUDGET_CPU } from './galview.js';
@@ -558,6 +558,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
   const gridLines = [];
   const show = gal.show || {}, showGrid = show.grid !== false; // (the DISPLAY panel's switches: the grid, region names, constellations, the route, the marks)
   if (showGrid) gridLines.push(...drawMwGrid(G, M.view, z0, proj));
+  if (show.sectors !== false) drawMwSectors(G, M.view, z0, proj); // (the sector boundaries, faint on the grid plane: both paths, G being the card's recorder under GPU)
   flush(); // (the grid on the picture, before its labels)
   // each line's coordinate on the plane, where it runs out of the view: lines running up the screen at its foot, lines
   // running across it at its left edge, like a chart's axes (none over another)
@@ -755,6 +756,7 @@ export function drawGalaxy(ctx, gal, ui, jumpTo, hints = null, size = null) {
     textStar(T, label, b[0], b[1] + 1, isSel ? WHITE : isJump ? AMBER : s.mark ? BOOKMARK_C : landmark(s) && !(s.labelA > 0.5) ? LANDMARK_C : s.inhabited ? [110, 140, 125] : [80, 95, 90], nameA(s));
   }
   if (!lmFirst) drawMwMarks(T, gal, ui, proj, boxes);
+  if (show.sectorNames !== false) drawMwSectorNames(T, ui, M.view, z0, proj, boxes); // (the sectors' names at their centers, clear of the names above)
   // the constellations' names, at the middle of each figure, where there's room (zoomed out enough to see a figure whole)
   if (figures.length && cam.dist > 60) for (const c of figures) {
     const mid3 = [0, 1, 2].map((i) => c.stars.reduce((a, st) => a + st.pos[i], 0) / c.stars.length), q = proj(mid3), label = c.name.toUpperCase();
