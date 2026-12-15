@@ -12,6 +12,7 @@
 // - Each world turns about its IAU pole (b.pole, in the ecliptic frame), its rotation signed (backward for Venus,
 //   Uranus and Pluto), its prime meridian where the IAU has it (b.meridian0, its angle at mission second 0, east of
 //   b.poleNode, the node of its equator on Earth's); a locked moon keeps its face to its primary.
+// - Relics set by hand (sys.relics): a thing at rest at a fixed place (the DSCF Charon, from the user's Echoes), not on an orbit.
 // - Rings by their real bands, gaps and optical depths (b.ring.bands, .gaps: celestial.js ringProfile draws them);
 //   belts with a shape and named clusters (belts.js); its ports placed by hand (sys.ports: ports.js).
 // - Each body has a class (planet, dwarf, asteroid, centaur, tno, comet, moon, irregular), its group (the belt it
@@ -175,7 +176,7 @@ function ringFrom(R, rs) {
 const built = new WeakMap();
 /**
  * Sol's system record from the star's entry (milkyway.js) and the space data (space.sol, data/sol.json). Built once
- * for the data. The record: { id, name, pos, authored: 'sol', frame, epochMt, startMt, star, bodies, byId, ports }.
+ * for the data. The record: { id, name, pos, authored: 'sol', frame, epochMt, startMt, star, bodies, byId, ports, relics }.
  */
 export function solSystem(entry, space) {
   const S = space.sol;
@@ -294,7 +295,13 @@ export function solSystem(entry, space) {
       name: s.name, system: entry.name || 'Sol', world: byId[s.body].name, lat: s.lat * D2R, lon: s.lon * D2R,
     })),
   };
-  const sys = { id: entry.id, name: entry.name || 'Sol', pos: entry.pos.slice(), authored: 'sol', frame: solFrame(), epochMt, startMt, star, bodies, byId, ports };
+  // the relics set by hand: a thing at rest at a fixed place in the ecliptic frame (km from the Sun), not on an orbit
+  // (the DSCF Charon, out in the Kuiper belt: lon, lat and distance; its bow (the way its spine points) as a direction)
+  const dirOf = (lonDeg, latDeg) => [Math.cos(latDeg * D2R) * Math.cos(lonDeg * D2R), Math.cos(latDeg * D2R) * Math.sin(lonDeg * D2R), Math.sin(latDeg * D2R)];
+  const relics = (S.relics || []).map((g) => ({
+    ...g, p: dirOf(g.lonDeg, g.latDeg).map((v) => v * g.au * LS_PER_AU * KM_PER_LS), bow: g.bowLonDeg != null ? dirOf(g.bowLonDeg, g.bowLatDeg || 0) : [1, 0, 0],
+  }));
+  const sys = { id: entry.id, name: entry.name || 'Sol', pos: entry.pos.slice(), authored: 'sol', frame: solFrame(), epochMt, startMt, star, bodies, byId, ports, relics };
   built.set(S, sys);
   return sys;
 }

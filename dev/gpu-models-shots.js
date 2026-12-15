@@ -10,6 +10,7 @@ import { ortho } from '../src/flight/craft.js';
 import { skyFor } from '../src/render/sky.js';
 import { stageOf } from '../src/flight/menustages.js';
 import { CLASSES } from '../src/flight/traffic.js';
+import { relicFrame } from '../src/flight/charon.js';
 
 const D2R = Math.PI / 180;
 const cls = (id) => CLASSES.find((c) => c.id === id);
@@ -80,6 +81,15 @@ export async function modelShots(data) {
     const fr = ortho(east, up), rover = { id: 'rover', mesh: 'rover', p: surf, ...fr, roverUtility: 'survey', roverKit: 'cargo', wheelRoll: 0.9, wheelSteer: 0.35, lights: true, gearDown: true, thrust: 0, fr: { kind: 'spin', id: 'mars' } };
     const eye = v3.add(v3.add(surf, v3.mul(up, 0.0035)), v3.add(v3.mul(fr.f, -0.0095), v3.mul(fr.r, 0.0042))), cam = { p: eye, ...ortho(v3.norm(v3.sub(v3.add(surf, v3.mul(up, 0.0016)), eye)), up) };
     out.push({ name: 'rover', why: 'the rover on Mars: six wheels posed (rolling, steered), the cargo kit, its headlamps; the ground and sky by the processor', t: 12.5, scene, opts: (t) => ({ scene, sky, cam, t, models: [rover], lamps: [], orbits: false }) });
+  }
+  // the DSCF Charon (a placeholder model): dark at 41 AU, its rings turning, a few km off the bow and broadside
+  {
+    const r = scene.sys.relics[0], fr = relicFrame(r), at = (a, b, c) => v3.add(r.p, v3.add(v3.add(v3.mul(fr.f, a), v3.mul(fr.r, b)), v3.mul(fr.u, c)));
+    const charon = { id: 'charon', mesh: 'charon', p: r.p, ...fr, fr: null };
+    const eye1 = at(1.5, 1.2, 0.6), c1 = { p: eye1, ...ortho(v3.sub(at(0.05, 0, 0), eye1), fr.u) };
+    out.push({ name: 'charonApproach', why: 'the DSCF Charon a few km off the bow: the docking port with its amber, the cone, the rings turning, the spine behind', t: 12.5, scene, opts: (t) => ({ scene, sky, cam: c1, t, models: [charon], orbits: false }) });
+    const eye2 = at(0, 0.85, 0.05), c2 = { p: eye2, ...ortho(v3.sub(at(0, 0, 0), eye2), fr.u) };
+    out.push({ name: 'charonSide', why: 'the DSCF Charon broadside, starboard: the rings, the spine, the research wing, the radiator panels, the canted drive array', t: 12.5, scene, opts: (t) => ({ scene, sky, cam: c2, t, models: [charon], orbits: false }) });
   }
   void fromBody;
   return out;

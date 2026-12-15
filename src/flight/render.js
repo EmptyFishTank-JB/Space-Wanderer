@@ -21,6 +21,7 @@ import { KM_PER_LS } from '../space/system.js';
 import { AERO_KINDS } from './aerostat.js';
 import { wheelAngle } from './beetle-suspension.js';
 import { satelliteMesh } from './poi.js';
+import { charonMesh } from './charon.js';
 import { bastionMesh } from './bastion.js';
 import { faunaMesh, faunaFade, faunaGlowFade, SPECIES } from './fauna.js';
 import { boltStart, boltGrow, boltPhase, thunderOf, hiddenThunder } from './lightning.js';
@@ -1891,7 +1892,7 @@ export class SpaceRenderer {
       if (z <= 0) return;
       const x = Math.floor(W / 2 + (FOCAL * -v3.dot(d, cam.r)) / z), y = Math.floor(H / 2 - (FOCAL * -v3.dot(d, cam.u)) / z);
       if (x < 0 || y < 0 || x >= W || y >= H || this.R.depth[y * W + x] > 1 / z) return;
-      this.R.color[y * W + x] = pack(m.sc ? [170, 200, 255] : mul([220, 220, 230], clamp01(0.4 + 40000 / dm)));
+      this.R.color[y * W + x] = pack(m.sc ? [170, 200, 255] : m.mesh === 'charon' ? mul([150, 132, 112], clamp01(0.5 + 40000 / dm)) : mul([220, 220, 230], clamp01(0.4 + 40000 / dm))); // (the Charon, dark: a dim, warm point)
       if (this.airFrame || this.inLayer) this.R.depth[y * W + x] = 1 / z; // (in a giant's air, its own distance: fogged by the air before it, not by all of it; in the GPU frame's layer, so the card lays it in by depth)
       return;
     }
@@ -1932,7 +1933,7 @@ export class SpaceRenderer {
         R.poly([tr.a, tr.b, tr.c], null, { color: pack(c) });
       }
     } else {
-      const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
+      const mesh = isSpeedMesh(m) ? speedMeshOf(m) : m.mesh === 'skiff' ? skiffMesh() : m.mesh === 'rover' ? beetleMesh(m.roverUtility, m.roverKit) : m.mesh === 'npc' ? npcMesh(m.cls) : m.mesh === 'base' ? baseMesh() : m.mesh === 'bastion' ? bastionMesh(m.doorK || 0, m.size || 'outpost', m.style || 'spire') : m.mesh === 'satellite' ? satelliteMesh() : m.mesh === 'charon' ? charonMesh() : m.mesh === 'fauna' ? faunaMesh(m.sp, m.frame) : m.mesh === 'aerostat' ? AERO_KINDS[m.kind].mesh() : m.mesh === 'aerotube' ? AERO_KINDS[m.kind].tube(m.padN, m.k) : m.mesh === 'settler' ? settlerMesh(m.suit, m.frame) : m.mesh === 'canister' ? canisterMesh() : shipTypeMesh(m.mesh, m.fit) || markerMesh();
       const blink = Math.sin(t * 4) > 0;
       // a built hull (src/ships/): its moving parts where they stand, its texels close up
       const HB = hullOf(m.mesh === 'npc' && m.cls ? m.cls.id : m.mesh), poses = {}, close = dm < LIGHT.closeM;
@@ -1954,7 +1955,7 @@ export class SpaceRenderer {
           const pose = wheelPoses.get(center);
           p = { ...p0, pts: p0.pts.map((v) => v3.add(center, pose(v3.sub(v, center)))), n: pose(p0.n) };
         }
-        if (p0.spin) { const S = p0.spin, ang = t * S.w; p = { ...p, pts: p.pts.map((v) => v3.add(S.c, rotate(v3.sub(v, S.c), S.ax, ang))) }; } // (a rotor, turning)
+        if (p0.spin) { const S = p0.spin, ang = t * S.w; p = { ...p, pts: p.pts.map((v) => v3.add(S.c, rotate(v3.sub(v, S.c), S.ax, ang))), n: p.n && rotate(p.n, S.ax, ang) }; } // (a rotor, or a ring, turning: its faces' normals with it)
         if (p0.pv && m.swivel) {
           // a swiveling thruster (a Blender-made craft's pivot): turned about its point by the angle the craft has it at
           const a = m.swivel[p0.pv.id];

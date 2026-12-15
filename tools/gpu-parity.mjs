@@ -55,7 +55,7 @@ const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShot
 const holeScales = opt('--hole-scales', '1').split(',').map(Number), holeModes = opt('--hole-modes', 'port,pixel,flight').split(','), holeShotsDir = opt('--hole-shots', null), turningDir = opt('--turning', null);
 const want = args.filter((a, i) => !a.startsWith('--') && !valued.has(args[i - 1]));
 // (the models' parity, tools/gpu-parity-models.mjs: `models`, or the names of its shots; `models` alone leaves the worlds and the holes out)
-const modelsShotsDir = opt('--model-shots', null), modelsAsked = want.includes('models'), MODEL_SHOTS = ['stationapproach', 'hangar', 'menucombat', 'rockfield', 'dogfight', 'rover'];
+const modelsShotsDir = opt('--model-shots', null), modelsAsked = want.includes('models'), MODEL_SHOTS = ['stationapproach', 'hangar', 'menucombat', 'rockfield', 'dogfight', 'rover', 'charonapproach', 'charonside'];
 const frameAsked = want.includes('frame'), frameShotsDir = opt('--frame-shots', null), frameScales = opt('--frame-scales', '1,2').split(',').map(Number); // (the whole frame's parity, tools/gpu-parity-frame.mjs)
 const modelsRun = !want.length || modelsAsked || want.some((w) => MODEL_SHOTS.some((n) => n.includes(w.toLowerCase())));
 

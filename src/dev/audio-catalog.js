@@ -92,6 +92,7 @@ export const ENTRIES = [
   // ───────────── comms, alarms, menus ─────────────
   { id: 'beep', group: 'comms', title: 'beep: comms and confirmations', use: 'A message arrives, a target is set, a trade or a refuel goes through: the most-heard confirmation.', how: fa('beep'), dur: 0.5 },
   { id: 'alarm', group: 'comms', title: 'alarm: low shield, hull or heat', use: 'Repeats every 0.9 s while the ship is in trouble.', how: fa('alarm'), dur: 0.6 },
+  { id: 'derelictPing', group: 'comms', title: 'ping: a derelict\'s beacon', use: 'The DSCF Charon\'s faint repeating beacon, once every 17 s within 3 million km, or whenever it is the target.', how: fa('ping'), dur: 2.4 },
   { id: 'ui', group: 'comms', title: 'ui: a menu click', use: 'Moving through the menus and panels, under the mouse or the pad.', how: fa('ui'), dur: 0.2 },
   { id: 'ping', group: 'comms', title: 'ping: the rover\'s wave scanner', use: 'The rover\'s scanner pings now and then from the strongest signal, panned to where it lies (here to starboard, near).', how: { type: 'ping', pan: 0.7, k: 1, near: 0.8 }, dur: 0.4 },
 

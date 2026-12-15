@@ -5,6 +5,7 @@
 // Pure: no DOM.
 import { v3 } from './world3d.js';
 import { hash, strHash } from '../render/gfx.js';
+import { relicPois } from './charon.js';
 
 const KINDS = [['satellite', 0.3], ['debris', 0.25], ['pod', 0.2], ['sos', 0.25]];
 const ADJ = ['Silent', 'Patient', 'Lucky', 'Late', 'Honest', 'Far', 'Brave', 'Gray', 'Wandering', 'Steady'];
@@ -15,9 +16,10 @@ export const POI_LABELS = {
   debris: 'a debris field: wrecks from a faction war, materials to scoop',
   pod: 'an escape pod, its beacon on: someone inside, to carry to a port',
   sos: 'a distress call: a ship gone dark, its cargo drifting',
+  relic: 'a signal set by hand: a derelict at rest (charon.js: its name, its beacon)',
 };
 
-/** The points of interest in a scene: [{ id, kind, name, body (its world's id), off (km, from its world), p (world km) }]. */
+/** The points of interest in a scene: [{ id, kind, name, body (its world's id), off (km, from its world), p (world km) }], and a relic's (kind 'relic': no world). */
 export function poisIn(scene, seed) {
   const worlds = scene.bodies.filter((b) => (b.kind === 'planet' || b.kind === 'moon') && !(b.b && b.b.minor)); // (not a small body: Sol's moonlets, asteroids, comets)
   if (!worlds.length) return [];
@@ -34,7 +36,7 @@ export function poisIn(scene, seed) {
     const name = kind === 'satellite' ? `Satellite ${b.name} ${'ABCDEFGH'[k % 8]}` : kind === 'debris' ? `Debris field near ${b.name}` : kind === 'pod' ? 'Escape pod beacon' : `Distress call: the ${tag}`;
     out.push({ id: `poi:${k}`, kind, name, tag, body: b.id, off, p: v3.add(b.c, off), seed: h });
   }
-  return out;
+  return out.concat(relicPois(scene)); // (and Sol's DSCF Charon: a fixed place, no world)
 }
 
 /** What's to scoop at one (when you first come near): [{ name, value, kind ('cargo' | 'material'), off (km, from the point) }]. */

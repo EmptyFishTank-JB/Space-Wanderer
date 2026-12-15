@@ -1104,6 +1104,16 @@ comets, each its real size:
   the centaurs, the Kuiper belt, the scattered disc, the comets) as moons do under their worlds, the dwarf planets
   keeping columns of their own; a world's facts give its class, eccentricity, inclination, perihelion and aphelion.
   The orreries draw the orbits as the ellipses they are, and the 3D one goes out to the Oort cloud.
+- **DSCF Charon** (from the user's Echoes setting; a placeholder): an Ixion-class colony ship, 700 m long, at rest in the
+  Kuiper belt at 40.96 AU from the Sun (ecliptic longitude 118°, latitude +2.6°, away from Pluto; `relics` in
+  `data/sol.json`). It is a derelict signal: "Unidentified signal" in the nav list, on the system map (under the Kuiper
+  belt in the chart, at its place in the orrery) and as a target to supercruise to, until you come within 200,000 km of
+  it, when it becomes "DSCF Charon (derelict)". Its beacon pings every 17 s (a ring spreading from it on the target
+  glyph, the radar and the map, and a low tone). Dark, with a dim amber at the bow port and the pod bays; its six rings
+  turn at 2 rpm, A one way, B the other. It is not a port: no pads, no docking. The model (`src/flight/charon.js`, about
+  2,000 triangles, to be remodeled in Blender) is the layout bow to stern: bow cap with the docking port, mast, comms array
+  and dish; forward hub and Pod Bays 1-2; Ring Assembly A; the Research Wing; Ring Assembly B; aft hub and Pod Bays 3-4;
+  the truss with cargo, tanks and the radiator wings; the reactor; the drive array canted 45.3°. Pictures: `docs/charon/`.
 - Sol's frame is its ecliptic (`sys.frame`, from the IAU's galactic rotation and the obliquity, 23.4392911°): a jump's
   direction and where you come out of the tunnel are turned into it, so the stars lie where they do in the real sky.
 - The flight's view is right-handed (right is forward × up), as the system map's 3D views always were, so the real

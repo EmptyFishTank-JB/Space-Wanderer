@@ -221,6 +221,12 @@ export function systemTree(scene, known = null) {
           kids.push(k);
           if (mt) { const mi = { ...bodyItem(mt.m, bi.col, k), row: i + 1, side: 3 }; join(k, mi, mt.p); kids.push(mi); }
         });
+      // a signal set by hand that lies in this belt (Sol's: the DSCF Charon, in the Kuiper belt): the last on its stem
+      for (const r of (scene.sys && scene.sys.relics) || []) {
+        const rLs = Math.hypot(r.p[0], r.p[1], r.p[2]) / KM_PER_LS;
+        if (rLs < o.belt.inner || rLs > o.belt.outer) continue;
+        kids.push({ id: `poi:${r.id}`, name: r.unknownName, kind: 'signal', relic: r, col: bi.col, row: Math.max(0, ...kids.map((k) => k.row)) + 1, side: 0, host: bi, port: false });
+      }
       cols.push({ kind: 'belt', belt: o.belt, item: bi, kids }); items.push(bi, ...kids);
       continue;
     }
@@ -472,6 +478,14 @@ function icon(ctx, rows, x, y, c, a = 1) {
   const h = rows.length, w = rows[0].length, x0 = Math.round(x) - Math.floor(w / 2), y0 = Math.round(y) - Math.floor(h / 2);
   rows.forEach((row, j) => { for (let i = 0; i < w; i++) { const ch = row[i]; if (ch === '.') continue; rect(ctx, ch === '+' ? mix(c, [255, 255, 255], 0.55) : ch === '-' ? [4, 8, 10] : c, x0 + i, y0 + j, 1, 1, a); } });
 }
+/** A signal source set by hand (a relic): a small diamond, a ring spreading from it and fading once each ping. */
+function signalMark(ctx, x, y, t, relic, a = 1) {
+  const T = (relic && relic.pingS) || 17, ph = ((t % T) + T) % T / T, C = [255, 190, 90];
+  for (const [dx, dy] of [[0, -2], [-1, -1], [1, -1], [-2, 0], [2, 0], [-1, 1], [1, 1], [0, 2]]) px(ctx, C, Math.round(x) + dx, Math.round(y) + dy, a);
+  px(ctx, [255, 240, 200], Math.round(x), Math.round(y), a);
+  const k = 3 + ph * 9;
+  for (let i = 0; i < 28; i++) { const q = (i / 28) * Math.PI * 2; px(ctx, C, x + Math.cos(q) * k, y + Math.sin(q) * k, (1 - ph) * 0.7 * a); }
+}
 function roof(ctx, x, y, c = SETTLE_C, a = 1) { icon(ctx, PORT_ICONS.settlement, x, y, c, a); }
 /** A station's icon, by its type (the drum's when it hasn't one). */
 function portIcon(ctx, x, y, c = PORT_C, a = 1, type = 'drum') { icon(ctx, PORT_ICONS[type] || PORT_ICONS.drum, x, y, c, a); }
@@ -530,6 +544,7 @@ export function chartNames(scene, items) {
   const name = (it) => {
     if (it.kind === 'star' || it.kind === 'companion') return '';
     if (it.kind === 'belt') return String(it.belt.short || 'BELT').toUpperCase();
+    if (it.kind === 'signal') return 'SIGNAL';
     if (over(it)) return shortName(sysName, it.name).toUpperCase();
     if (it.grouped) return String(it.name).toUpperCase();
     if (it.kind === 'moon') return shortName((it.host || {}).name || '', it.name).toUpperCase();
@@ -744,6 +759,7 @@ export function drawSystemMap(ctx, map, ui, target, size = null) {
       if (it.populated) peopleRing(ctx, x, y, r + (it.landable ? 2 : 0), FACTION_C[it.faction] || [200, 200, 200], t + it.col);
     } else if (it.kind === 'station') portIcon(ctx, x, y, PORT_C, 1, it.st ? it.st.type : scene.station && scene.station.type);
     else if (it.kind === 'settlement') roof(ctx, x, y);
+    else if (it.kind === 'signal') signalMark(ctx, x, y, t, it.relic);
   }
   // names: each world's over it (Sol's whole names, a generated world's letter); each moon's and port's beside it. The
   // layout leaves room for each at every zoom; written the pick's first, then the worlds', the moons', the ports', none
@@ -1459,6 +1475,8 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
     for (const base of scene.bases) if (base.bodyId === b.id) items.push({ id: base.id, name: base.name, port: true, base: true, at: [at[0], at[1] + 4] });
   }
   for (const base of scene.bases) if (!items.some((it) => it.id === base.id)) { const host = items.find((it) => it.id === base.bodyId); if (host) items.push({ id: base.id, name: base.name, port: true, base: true, at: [host.at[0], host.at[1] + 4] }); }
+  // the signals set by hand (the DSCF Charon), where they lie
+  for (const r of (scene.sys && scene.sys.relics) || []) items.push({ id: `poi:${r.id}`, name: r.unknownName, kind: 'signal', relic: r, at: to(r.p) });
   // draw them
   ctx.globalCompositeOperation = 'lighter';
   for (let r = 4; r > 0; r--) rect(ctx, starC, cx - r, cy - r, r * 2 + 1, r * 2 + 1, 0.12);
@@ -1467,6 +1485,7 @@ export function drawOrrery(ctx, map, ui, target, size = null) {
   for (const it of items) {
     if (it.id === 'star') continue;
     const [x, y] = it.at;
+    if (it.kind === 'signal') { signalMark(ctx, x, y, map.t || 0, it.relic); text(ctx, 'SIGNAL', x + 6, y - 2, [200, 160, 90]); continue; }
     if (it.port) { const c = it.base ? AMBER : WHITE; if (it.base) { px(ctx, c, x, y); px(ctx, c, x - 1, y + 1); px(ctx, c, x + 1, y + 1); } else rect(ctx, c, x - 1, y - 1, 2, 2); continue; }
     const pal = typePalette(it.b.b), col = pal.a || pal.ocean || pal.base || [200, 200, 200];
     const s = it.moonOf ? 1 : it.b.R > 40000 ? 3 : it.b.R > 15000 ? 2 : 2;
