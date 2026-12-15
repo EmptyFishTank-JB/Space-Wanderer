@@ -41,10 +41,12 @@
   <p>The real game, dropped straight onto a track in the surface speeder, so the feel can be iterated on. Pick a track and press Start (the game is reloaded onto it). The numbers on the right
     are read live from the game: the handling, the speed effects at this moment (what each is doing to the picture), and the frame time of the world's draw. Controls: left stick (or A, D) steers,
     RT (W) drives, LT (S) brakes, A (Shift) boosts, B (Space) drifts, Y (V) the camera, X (R) back to the last gate, Start (P) pauses. A race with rivals starts from the grid with a countdown;
-    0 rivals is a time trial. "Driver on" lets the rivals' driver steer you, to look at a speed without driving there (the keys still boost).</p>
+    0 rivals is a time trial. BUILT: the elevated raceway (54 m deck on pylons, banked turns, a ramp jump, a fork, bridges over a chasm or lava; <code>&amp;speeder=built</code>; world <code>venus</code> has lava, or pick the hazard); LIGHT puts it on the day or night side. "Driver on" lets the rivals' driver steer you, to look at a speed without driving there (the keys still boost).</p>
   <div class="bar">
-    <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option></select></label>
+    <label>Track <select id="kind"><option value="circuit">Circuit (round a settlement)</option><option value="p2p">Point to point</option><option value="built">BUILT raceway (raised deck, fork, jump, hazards)</option></select></label>
     <label>World <input id="world" type="text" placeholder="first with a settlement" title="a body id in the system: luna, mars, p0 ..."></label>
+    <label>Hazard <select id="hazard" title="the pit under a built track's bridges and jump: the world's own (lava on a volcanic or hot world, venus; else a chasm), or forced"><option value="">world's own</option><option value="chasm">chasm</option><option value="lava">lava</option></select></label>
+    <label>Light <select id="day" title="a built track on the day side or the night side of the world (its lamps and pools show at night)"><option value="">any</option><option value="1">day</option><option value="0">night</option></select></label>
     <label>Craft <select id="craft" title="the craft you drive (the rivals get a mix of the racer, the saucer and the sphere; with the placeholder, all placeholders)"><option value="placeholder">PLACEHOLDER</option><option value="hover-racer" selected>RACER</option><option value="hover-saucer">SAUCER</option><option value="hover-sphere">SPHERE</option></select></label>
     <label>Rivals <input id="rivals" type="number" min="0" max="5" value="3"></label>
     <label>Speed effects <select id="effects"><option value="0">LOW</option><option value="1" selected>MEDIUM</option><option value="2">HIGH</option></select></label>
@@ -74,7 +76,7 @@
     $('craft').addEventListener('change', stats);
     // the address's own settings fill the form (?kind=p2p&world=luna&rivals=4&effects=2&seed=x&auto=1&view=close&renderer=gpu&craft=hover-saucer), so a setup can be linked
     const Q = new URLSearchParams(location.search);
-    for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer']) if (Q.has(k)) $(k).value = Q.get(k);
+    for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day']) if (Q.has(k)) $(k).value = Q.get(k);
     if (Q.has('auto')) $('auto').checked = true;
     /** The game's address for what the form says (the game's own ?speeder= hooks: src/main.js). */
     function address() {
@@ -87,9 +89,11 @@
       if ($('view').value) p.set('view', $('view').value);
       if ($('auto').checked) p.set('auto', '1');
       if ($('renderer').value) p.set('renderer', $('renderer').value);
+      if ($('hazard').value) p.set('hazard', $('hazard').value);
+      if ($('day').value) { p.set('day', $('day').value); if ($('day').value === '0') p.set('night', '1'); }
       return u.href;
     }
-    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
+    const start = () => { frame.src = address(); const q = new URLSearchParams(); for (const k of ['kind', 'world', 'craft', 'rivals', 'effects', 'view', 'seed', 'renderer', 'hazard', 'day']) if ($(k).value) q.set(k, $(k).value); if ($('auto').checked) q.set('auto', '1'); history.replaceState(null, '', `?${q}`); };
     $('start').addEventListener('click', start);
     start(); stats();
     const row = (a, b, cls = '') => `<tr><td>${a}</td><td class="${cls}">${b}</td></tr>`;
@@ -103,8 +107,9 @@
         t.innerHTML = [
           row('craft', `${rs.craft}${rs.craft === 'placeholder' ? '' : ` (rivals: ${rs.race.racers.filter((x) => !x.player).map((x) => x.craft.replace('hover-', '')).join(', ') || 'none'})`}`),
           row('detail (lod)', rs.race.racers.map((x) => (rs.lods.has(x.id) ? rs.lods.get(x.id) : '-')).join(' ')),
-          row('track', `${S.name}`), row('length', `${f(S.length / 1000, 1)} km, ${S.gates.length} gates, ${r.laps} lap${r.laps > 1 ? 's' : ''}`),
+          row('track', `${S.name}${S.built ? ` (BUILT, ${S.hazardKind}s)` : ''}`), row('length', `${f(S.length / 1000, 1)} km, ${S.gates.length} gates, ${r.laps} lap${r.laps > 1 ? 's' : ''}`),
           row('phase', `${r.phase}  ${f(r.t, 1)} s`), row('place', `${rs.player.place} / ${r.racers.length}`),
+          ...(S.built ? [row('deck / air / falls', `${s.onDeck ? 'on the deck' : 'off it'} / ${s.air ? 'AIR' : 'ground'} / ${rs.player.falls}, held ${f(rs.player.hold, 1)} s`), row('deck models', `${rs.nChunks} chunks${rs.night ? ', night' : ''}`)] : []),
           row('speed', `${f(s.speed, 0)} m/s  (${f(s.speed * 3.6, 0)} km/h)`), row('height', `${f(s.alt, 2)} m over the ground`), row('bank / pitch', `${f(s.bank * 57.3, 1)} / ${f(s.pitch * 57.3, 1)} deg`),
           row('boost', `${f(s.boost * 100, 0)}%${s.boosting ? ' ON' : ''}`), row('slip', `${f(s.slip * 57.3, 1)} deg${s.drifting ? ' DRIFT' : ''}`), row('hull', `${f(s.hull * 100, 0)}%`),
           row('field of view', `${f(o.fov, 1)} deg`), row('camera back / up', `${f(o.back, 1)} / ${f(o.up, 1)} m`), row('shake', `${f(Math.hypot(...(o.shake || [0, 0, 0])) * 100, 1)} cm`),
