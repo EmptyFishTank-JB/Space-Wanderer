@@ -117,13 +117,13 @@ test('on the card: down and stowed are meshes with no moving skids, in between t
   assert.ok(GROUPS >= 21 && GROUPS <= 24, 'a float holds 24 bits of the mask exactly');
   const env = () => ({ atlas: new TexAtlas(), stationTex: null });
   for (const id of IDS) {
-    const M = modelOf(id), need = M.pivots.length + M.gear.parts.length;
+    const M = modelOf(id), extra = (M.boarding ? 1 : 0) + (M.sideJets ? 1 : 0), need = M.pivots.length + M.gear.parts.length + extra; // (the orb's boarding parts and its side jets are a group each: hx:board, hx:jets)
     for (const lod of [0, 1]) {
       const down = speedMeshOf({ mesh: 'speeder', craft: id, lod }), stowed = speedMeshOf({ mesh: 'speeder', craft: id, lod, skid: 1 });
       assert.notEqual(down, stowed);
       const ed = bakePolys(down, env()), es = bakePolys(stowed, env());
       assert.equal(ed.groups.size, need, `${id}: ${need} groups`); assert.ok(ed.groups.size <= GROUPS);
-      assert.equal(es.groups.size, M.pivots.length, 'stowed: only the thrusters move');
+      assert.equal(es.groups.size, M.pivots.length + extra, 'stowed: only the thrusters (and the boarding parts and jets) move'); // (+ the orb's hx groups)
       for (const e of [ed, es]) {
         const grouped = e.polys.filter((p) => p.grp).length;
         let n = 0; for (const v of e.byGroup.values()) n += v.length;

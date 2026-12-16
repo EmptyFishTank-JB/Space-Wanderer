@@ -3833,6 +3833,21 @@ SHA-1 of each export, so a test says when the modules are behind them); `src/veh
 ![The screens close up](docs/speeder/cockpit/screens.png)
 ![A racer seen from outside, the pilot in the canopy](docs/speeder/cockpit/racer-outside.png)
 
+**The orb's cockpit** (`assets/models/hover-sphere/`, `ORB_HANDOVER.md`; `node tools/model-import.mjs hover-sphere`): a second craft with its own cockpit, pilots, levels, poses and moves. `src/vehicles/cockpit.js`, `src/flight/occupants.js` and
+`src/vehicles/screens.js` take the craft's id (the racer's by default, unchanged): `cockpitOf(craft)`, `pilotsOf(craft)`, `cockpitMesh(lod, { craft, tint, level })`, `pilotMesh(who, lod, craft)`, `cockpitRig(ctl, craft, ext)`, `pilotRig(who, w, view, craft, chair)`, `newScreens(craft)`.
+The hull skips what its cockpit `replaces` and the canopy glass (`skipGlassOf(craft)`: the orb's `cockpit`, `cabin`, `canopy_glass`); a far rival without an inside still leaves out `SKIP_HIDDEN`, unless it is parked with its doors open. The importer carries the extras (`panes`, `throttle`, `floats`, `options.level`, material `player` and `lit`, `morePoses`, `ship.sideJets`, `boarding.json`).
+- **Moves**: the sticks steer (`stick_l`, `stick_r`), lean ahead 4 degrees with the throttle first (`morePoses.throttle` for the hands), `pedal_l` brakes, `pedal_r` drifts, `skid_lever` follows the skids. A part's turns are a chain of steps (`xs`: the part's own, then its parent's), posed by the rig; the card keeps each chain's parts in one group (19 for the cockpit, 23 for the hull of 24).
+- **Floats** (`src/vehicles/floats.js`): the mug on its fork, ring and plate, the coffee in it (two springs: the mug's after the felt up, the coffee's after the mug's), the level (true gravity), the compass (the star is north) and the garden's ball (the up eased, each frame the shortest turn from the last up to the new one: it never flips); the handover's formulas, gravity's up and the acceleration from the craft's physics (`cabinOf` in the race sessions).
+- **Player color**: a tint colors the materials marked `player`: `paint` (orange) and `light` (`accent_light`, a shade brighter); none picked: as modeled. `options.level`: `occ.level = 'ship'` puts the little ship in the level's ring (off by default; no menu row yet).
+- **Boarding** (`src/vehicles/boarding.js`): each racer's skids state has `u`, the second of the launch (the doors, wing tips, locks, ladders, chair and eject handle: smoothstep, the `rules` checked by `boardRules`). Parked is open (u = 0); it runs forward from the first moment (2.2 times real time, so that the 8.5 s before the lift fit the grid's 4.2 s countdown), the lift and the skids being the game's own, and backward once a finished racer has set down on its skids. The pilot turns with the chair; the engines glow follows the sequence.
+- **Side jets**: four small fixed jets on the diagonal pairs (steer right fires front-left and rear-right); the throat is dark until it fires, then pale (`side_glow`'s `lit`), with a short pale puff. More poses: `throttle`, `skids` (while the lever moves), `eject`, `eject_pull` (the game has no ejecting: posable only).
+- Pictures (`node tools/orb-shots.mjs`; `docs/orb/`): `orb-outside.png`, `orb-cockpit.png`, `orb-parked-open.png`, `orb-boarding-n.png`, `orb-sidejet.png`.
+
+![The orb from outside](docs/orb/orb-outside.png)
+![The orb's cockpit view](docs/orb/orb-cockpit.png)
+![Parked, doors open](docs/orb/orb-parked-open.png)
+![A side jet firing](docs/orb/orb-sidejet.png)
+
 **Pilots on foot** (`assets/sprites/pilot-m/`, `pilot-f/`: `space-wanderer-sprite-char` v1 sets with idle, walk, run and talk, 8 yaws, the five height bands, 48 pixels a meter; drawn through `src/render/spritechar.js`):
 `src/walk/pilots.js` makes the racing venue's people from them: racers in the bar and the lounge, a pit crew by the pad gate and in the hall, and two of the walkers on their loops pit crew (one hurrying, at a run: `q.runs`, the walk's `alienCard`
 picks `run` for it), at a station's concourse (`concourse.js`) and at the ocean station's moon pool (`moonpool.js`), seeded by the venue. They are people like the others (a name matching the figure, a line or two, the walk's own `person` and

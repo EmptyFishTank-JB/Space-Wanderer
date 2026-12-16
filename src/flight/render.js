@@ -30,6 +30,7 @@ import { stationMesh, skiffMesh, beetleMesh, npcMesh, baseMesh, settlerMesh, can
 import { isSpeedMesh, speedMeshOf } from './speedermesh.js';
 import { isVehicle, exhausts as vehicleExhausts, shadowTriangles, turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { posePoly, hiddenBy } from '../vehicles/cockpit.js';
+import { hullPosePoly, jetPuffs } from '../vehicles/boarding.js';
 import { drawSpeedCues } from './speedcues.js';
 import { stationTextures, TEX_M } from './stationtex.js';
 import { groundGrids, CELLS } from './ground.js';
@@ -2084,11 +2085,16 @@ export class SpaceRenderer {
           const T = skids[p0.grp] || (skids[p0.grp] = gearPose(p0.sk, m.skid));
           p = { ...p0, pts: p0.pts.map((v) => gearPoint(T, v)), n: gearDir(T, p0.n) };
         }
-        if (m.rig && (p0.mvt || p0.bn)) {
+        if (m.rig && (p0.mvt || p0.bn || p0.xs)) {
           // a Blender-made cockpit's controls and its pilot's bones (src/vehicles/cockpit.js): turned as the rig the model carries has them; the pilot's head is left out in the cockpit view
           if (hiddenBy(p0, m.rig)) continue;
           const q2 = posePoly(p0, m.rig);
           if (q2) p = { ...p0, pts: q2.pts, n: q2.n };
+        }
+        if (m.hrig && (p0.xs || p0.jet)) {
+          // the orb's hull parts that board and burn (src/vehicles/boarding.js): its doors, wing tips and locks where the launch has them, a side jet's throat lit while it fires
+          const q2 = hullPosePoly(p0, m.hrig);
+          if (q2) p = { ...p, ...q2 };
         }
         if (HB && p0.grp) {
           // (someone else's: its pads up in flight, down in a station)
@@ -2375,6 +2381,17 @@ export class SpaceRenderer {
           for (let i = 1; i <= np; i++) { const pp = v3.lerp(from, tail, i / np); trail.push({ p: pp, v, r: e.r, k: Math.min(1, k), age: (dt * (np - i)) / np, ...(X ? { fr: m.fr, lp: X.toLocal(pp), lv } : {}) }); }
         }
       });
+    }
+    // the orb's side jets (src/vehicles/boarding.js jetPuffs): a short pale puff from each that fires, none of the drives' trail
+    for (const m of o.models || []) {
+      if (m.burn === false || m.sc || m.dark || !m.hrig || !m.hrig.burning) continue;
+      if (v3.len(v3.sub(m.p, cam.p)) > 0.5) continue;
+      for (const j of jetPuffs(m)) {
+        const P = v3.add(m.p, v3.mul(v3.add(v3.add(v3.mul(m.f, j.p[0]), v3.mul(m.r, j.p[1])), v3.mul(m.u, j.p[2])), 0.001)), D = v3.add(v3.add(v3.mul(m.f, j.d[0]), v3.mul(m.r, j.d[1])), v3.mul(m.u, j.d[2]));
+        const L = j.r * (9 + 10 * j.k) * (0.9 + 0.1 * Math.sin(t * 53 + j.p[1] * 9));
+        disc(P, j.r * 3, [205, 230, 255], 0.55 * j.k);
+        for (let i = 1; i <= 5; i++) { const s = i / 5; disc(v3.add(P, v3.mul(D, (L * s) / 1000)), j.r * (3.2 - 1.9 * s), [215, 235, 255], 0.5 * j.k * (1 - 0.75 * s)); }
+      }
     }
     for (const q of trail) {
       const a = 1 - q.age / TRAIL_S;

@@ -13,6 +13,8 @@ import { fmtTime } from '../flight/race.js';
 
 /** Each screen's texels (w x h), from the shape of its quad in the model (screen_1 is 1.64 : 1, the two side ones 1.5 : 1, the overhead strip 4.8 : 1), a texel to each pixel the screen covers on a 320 wide picture from the seat (the nearest texel is taken, so more texels than pixels would drop columns of the letters). */
 export const SCREEN_SIZE = { screen_1: [64, 40], screen_2: [40, 27], screen_3: [40, 27], screen_4: [96, 20] };
+/** Each craft's own (its quads have other shapes): the orb's main screen is 2 : 1, its status and map ones 1.64 : 1, its rear view 3.7 : 1. The racer's is SCREEN_SIZE. */
+export const SCREEN_SIZES = { 'hover-racer': SCREEN_SIZE, 'hover-sphere': { screen_1: [80, 40], screen_2: [44, 27], screen_3: [44, 27], screen_4: [96, 26] } };
 const C = { bg: [8, 20, 28], grid: [20, 44, 56], white: [238, 246, 250], dim: [110, 150, 160], cyan: [110, 215, 255], orange: [255, 150, 50], amber: [245, 205, 110], green: [130, 240, 170], red: [255, 100, 85], violet: [200, 120, 255] };
 
 /** A little canvas of texels, as much of a 2D canvas as the game's pixel drawing uses (fillStyle, fillRect), with alpha blended over what is there. */
@@ -43,10 +45,10 @@ function big(ctx, str, x, y, c, k = 2, align = 'l') {
   }
 }
 
-/** The four live textures: { screen_1: { w, h, data, wrap: false, live: true, rev }, ... } (each backed by its PixelCtx, .ctx, whose data it shares). */
-export function newScreens() {
-  const S = { tex: {}, ctx: {}, t: 0 };
-  for (const [name, [w, h]] of Object.entries(SCREEN_SIZE)) {
+/** The four live textures of a craft's screens (the racer's by default): { screen_1: { w, h, data, wrap: false, live: true, rev }, ... } (each backed by its PixelCtx, .ctx, whose data it shares). */
+export function newScreens(craft = 'hover-racer') {
+  const S = { tex: {}, ctx: {}, t: 0, craft };
+  for (const [name, [w, h]] of Object.entries(SCREEN_SIZES[craft] || SCREEN_SIZE)) {
     const ctx = new PixelCtx(w, h);
     ctx.clear(C.bg);
     S.ctx[name] = ctx; S.tex[name] = { w, h, data: ctx.data, wrap: false, live: true, rev: 1 };

@@ -23,6 +23,7 @@ import { hullOf } from '../ships/index.js';
 import { TrackStore, TRACK_MESHES, planTrack } from './gpu-track.js';
 import { turnMatrix, turned, turnAbout, gearPose, gearPoint, gearDir } from '../vehicles/model.js';
 import { posePoly, groupMoves } from '../vehicles/cockpit.js';
+import { hullPosePoly, hullGroupMoves } from '../vehicles/boarding.js';
 import { NEAR } from '../walk/raster.js';
 
 // ───────── what the processor and the card share ─────────
@@ -372,6 +373,13 @@ export function posedParts(entry, m) {
       if (!groupMoves(name, m.rig)) continue;
       excl |= 1 << (id - 1);
       for (const i of idx) { const q = posePoly(polys[i], m.rig); if (q) out.push({ ...polys[i], pts: q.pts, n: q.n, grp: undefined, mvt: undefined }); }
+      continue;
+    }
+    if (!HB && m.hrig && name.startsWith('hx:')) {
+      // the orb's hull parts that board and burn (src/vehicles/boarding.js): left out of the static draw while they stand anywhere but as modeled, the posed polygons (a lit jet's throat) in their place
+      if (!hullGroupMoves(name, m.hrig)) continue;
+      excl |= 1 << (id - 1);
+      for (const i of idx) { const q = hullPosePoly(polys[i], m.hrig); out.push({ ...polys[i], ...(q || {}), grp: undefined, xs: undefined, jet: undefined }); }
       continue;
     }
     if (!HB && m.skid > 0 && idx.length && polys[idx[0]].sk) {
