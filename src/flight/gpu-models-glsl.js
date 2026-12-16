@@ -10,6 +10,7 @@ import { LIGHT, KIND, TAG, MODE, FLAG, PT, IT, ROW } from './gpu-models.js';
 import { NEAR } from '../walk/raster.js';
 import { STATION } from './world3d.js';
 import { GLSL_LIGHT, GLSL_GLASS } from './lighting.js';
+import { AIR_DEFS, AIR_SAMPLE, AIR_LIGHT } from './gpu-air-glsl.js';
 
 const f = (x) => (Number.isInteger(x) ? `${x}.0` : `${x}`);
 const v3 = (c) => `vec3(${c.map(f).join(', ')})`;
@@ -63,6 +64,9 @@ flat out vec4 vCol;        // the polygon's flat color (0..255)
 flat out vec4 vTex;        // the atlas entry (-1: none), the shade, the level's number
 flat out vec2 vOrg;        // the texel origin (the polygon's first corner's, at its level)
 flat out float vFade;      // a creature coming out of the haze: the share of it that shows (0: opaque)
+flat out vec4 vAir;        // lit by the air per pixel (GPU stage 5f): 0, or the bits (1 lit by the air, 2 it gives the ambient, 4 a plate lit from either side), the factor, the ambient and the sun before the air's
+flat out vec3 vAirN;       // its face's normal, in the eye's axes (x right, y up, z ahead)
+flat out vec3 vAirL;       // the star's direction there
 out vec2 vUV;
 
 vec4 P(int poly, int k) { int per = ROW / PT; return texelFetch(uPoly, ivec2((poly % per) * PT + k, poly / per), 0); }
@@ -101,6 +105,8 @@ void main() {
   int ipadI = int(i8.x - (i8.x < 0.0 ? 0.5 : -0.5)); bool lightsOn = i8.y > 0.5; int excl = int(i8.z + 0.5);
   bool inside = i9.x > 0.5, front = i9.y > 0.5; float fade = i9.z;
   vec3 tint = i10.rgb;
+  int airB = int(i11.z + 0.5); float sun0 = i11.w, amb0 = i8.w;
+  bool airLit = false, airTwo = false; float airK = 1.0; vec3 airNrm = vec3(0.0, 0.0, 1.0);
   float sin11 = sin(uPhA.x), sin22 = sin(uPhA.w), ph23 = uPhB.x, sin3 = sin(uPhB.y), sin4 = sin(uPhB.z);
 
   // a wheel's (the rover's): rolled about its axle, turned about its upright by its steering, about its own middle
@@ -146,8 +152,8 @@ void main() {
     float lam = max(0.0, dot(n, L)) * sun * (1.0 - amb) + amb + (top != 0.0 ? top * max(0.0, dot(n, U)) : 0.0);
     if (kind == KIND_WINDOW) col = C_WINDOW;
     else if (kind == KIND_GLASS) col = mix(C_GLASS_DARK, C_GLASS_LIT, lam * 0.5);
-    else if (kind == KIND_NOZZLE) col = thrust > L_NOZZLE_ON ? mix(c * L_NOZZLE_COLD, C_NOZZLE_HOT, min(1.0, thrust)) : c * lam;
-    else col = c * lam;
+    else if (kind == KIND_NOZZLE) { col = thrust > L_NOZZLE_ON ? mix(c * L_NOZZLE_COLD, C_NOZZLE_HOT, min(1.0, thrust)) : c * lam; if (thrust <= L_NOZZLE_ON) { airLit = true; airNrm = n; } }
+    else { col = c * lam; airLit = true; airNrm = n; }
   } else if (mode == MODE_STATION) {
     float blink = lsSoftOn(sin4, -0.2, 0.2);
     float k = 1.0;
@@ -187,6 +193,8 @@ void main() {
       float k = (amb + (1.0 - amb) * lam * sun + (top != 0.0 ? top * (hasN ? max(0.0, dot(ln, U)) : abs(dot(ln, U))) : 0.0)) * sh;
       if (tag == TAG_SCREEN) k = sh; // (a cockpit's screen glows: its own light, whatever the star does; render.js model())
       if (dark) k *= L_DARK_HULL;
+      // (lit by the air per pixel: the lamp's number, not this one, times what is left of k: the plate's own shade, and a derelict's dark)
+      if (tag != TAG_SCREEN) { airLit = true; airTwo = !hasN; airNrm = ln; airK = (dark ? L_DARK_HULL : 1.0) * (dm < L_CLOSE && texIdx >= 0.0 ? sh : 1.0); }
       if (dm < L_CLOSE && texIdx >= 0.0) { tex = texIdx; shade = k; } else col = c * (k / sh);
     } else {
       if (tag == TAG_PADRING && ipadI == ppad) col = mix(C_PAD_OFF, C_PAD_ON, lsSoftOn(sin4, -0.2, 0.2));
@@ -198,14 +206,17 @@ void main() {
         else if (tag == TAG_SPARKLE) col = c * (0.45 + 0.55 * pow(max(0.0, sin(ph23 + i_)), 10.0));
         else if (tag == TAG_BEACON || tag == TAG_NAV) col = c * (0.3 + 0.7 * lsSoftOn(sin3, -0.25, 0.25));
       } else if (kind == KIND_GLASS) col = c * (L_GLASS_BASE + L_GLASS_SUN * max(0.0, dot(nn, L)) * sun) * env + lsGlassGloss(nn, L, normalize(q - cullP * sc), sun, env); // (the gloss: GLASS_SPEC, lighting.js; from the face's own point, as render.js model() has it)
-      else col = c * (amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0));
+      else { col = c * (amb + (1.0 - amb) * max(0.0, dot(nn, L)) * sun + (top != 0.0 ? top * max(0.0, dot(nn, U)) : 0.0)); airLit = true; airNrm = nn; airK = dark ? L_DARK_HULL : 1.0; }
       // a derelict: its lights dead (a beacon now and then, red), its hull scorched dark
       if (dark) col = kind == KIND_LAMP ? (tag == TAG_BEACON && sin11 > 0.85 ? C_DERELICT_BEACON : C_DERELICT_DEAD) : col * L_DARK_HULL;
     }
   }
 
-  vCol = vec4(col, 0.0);
+  vCol = vec4(airLit && airB != 0 ? c : col, 0.0);
   vTex = vec4(tex, shade, lvl, 0.0);
+  vAir = airLit && airB != 0 ? vec4(float(airB + (airTwo ? 4 : 0)), airK, amb0, sun0) : vec4(0.0);
+  vAirN = vec3(dot(rowR, airNrm), dot(rowU, airNrm), dot(rowF, airNrm));
+  vAirL = vec3(dot(rowR, L), dot(rowU, L), dot(rowF, L));
   vUV = uv; vOrg = uvOrg; vFade = fade;
   if (!vis) { gl_Position = vec4(0.0, 0.0, -2.0, 1.0); return; }
   // the eye's view of the point: its frame's rows, the raster's own projection (x right, y up, z ahead)
@@ -225,6 +236,9 @@ flat in vec4 vCol;
 flat in vec4 vTex;
 flat in vec2 vOrg;
 flat in float vFade;
+flat in vec4 vAir;
+flat in vec3 vAirN;
+flat in vec3 vAirL;
 in vec2 vUV;
 layout(location = 0) out vec4 oC;
 layout(location = 1) out vec4 oZ;
@@ -233,6 +247,10 @@ uniform sampler2D uBaseZ;   // the picture's depth as it is before this pass (th
 uniform sampler2D uAtlas;   // every texture's texels, side by side
 uniform sampler2D uRects;   // each texture's rectangle in it: x, y, w, h; then wrap
 uniform float uFilter;      // 0: nearest (the look); 1: bilinear
+// the air's light on a hull, per pixel (GPU stage 5f: the same point of the air as the march takes, gpu-air-glsl.js)
+${AIR_DEFS}
+${AIR_SAMPLE}
+${AIR_LIGHT}
 
 float baseIz(ivec2 p) {
   return zDecode(texelFetch(uBaseZ, p, 0));
@@ -251,6 +269,10 @@ void main() {
   float iz = gl_FragCoord.w;
   if (iz <= baseIz(ivec2(gl_FragCoord.xy))) discard;
   vec3 c;
+  // (a hull in a giant's air: the lamp's number for this pixel, from the air at the point it is)
+  bool airA = vAir.x > 0.5;
+  float lamA = 1.0;
+  if (airA) { int bits = int(vAir.x + 0.5); lamA = airLam(gl_FragCoord.xy, iz, normalize(vAirN), vAirL, vAir.w, vAir.z, (bits & 2) != 0, (bits & 4) != 0) * vAir.y; }
   if (vTex.x >= 0.0) {
     int e = int(vTex.x + 0.5);
     vec4 tx;
@@ -260,9 +282,9 @@ void main() {
       tx = mix(mix(texel(e, i0), texel(e, i0 + ivec2(1, 0)), w.x), mix(texel(e, i0 + ivec2(0, 1)), texel(e, i0 + ivec2(1, 1)), w.x), w.y);
     } else tx = texel(e, ivec2(uvT)); // (the whole part toward zero, as the raster's | 0)
     if (floor(tx.a * 255.0 + 0.5) < 128.0) discard;
-    float sh = floor(vTex.y * 256.0 + 0.5);
+    float sh = floor((airA ? lamA : vTex.y) * 256.0 + 0.5);
     c = min(vec3(255.0), floor(floor(tx.rgb * 255.0 + 0.5) * sh / 256.0));
-  } else c = floor(clamp(vCol.rgb, 0.0, 255.0));
+  } else c = floor(clamp(airA ? vCol.rgb * lamA : vCol.rgb, 0.0, 255.0));
   oC = vec4(c / 255.0, vFade > 0.0 ? vFade : 1.0); // (a faded creature is blended by the share in the alpha, with the depth left alone: its own draw)
   oZ = encode(iz);
   gl_FragDepth = iz / (1.0 + iz);

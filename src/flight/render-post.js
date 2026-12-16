@@ -23,7 +23,7 @@ import { planHole } from './gpu-hole.js';
 import { planGiant } from './gpu-giant.js';
 import { gpuGiant } from './gpu-giant-draw.js';
 import { gpuAir } from './gpu-air-draw.js';
-import { canMarchAir, boltSegments } from './gpu-air.js';
+import { canMarchAir, boltSegments, packAirLight } from './gpu-air.js';
 import { planRing } from './gpu-rings.js';
 import { GiantAir } from './haze.js';
 import { gpuRings } from './gpu-rings-draw.js';
@@ -859,8 +859,10 @@ export class GraphicsRenderer extends SpaceRenderer {
     const R = this.R, store = G.store || (this.sceneStore || (this.sceneStore = new ModelStore()));
     // (the creatures' shapes are the card's too, GPU stage 5e: faded ones mixed in by their share; not where a giant's air is still marched on the processor, or with o.post.creatures off)
     const fauna = !(this.airFrame && !this.airCard) && !(o.post && o.post.creatures === false) && !!this.leftoverX(o);
-    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna });
+    const AL = this.airLightOf(o); // (a giant's air on the card: the hulls in it lit by it pixel by pixel, GPU stage 5f)
+    const plan = planScene(store, o, { view: { W: R.w, H: R.h, FOCAL: R.focal }, AF: this.airFrame, stations, models: rest, M: MESHES, rockShapes: SpaceRenderer.shapes(), fauna, airLight: !!AL });
     if (!plan) return false;
+    if (AL) plan.airLight = AL;
     const sent = plan.track ? true : sceneWorth(plan, G.cost); // (a race's track was handed over for the card by a session that knew it could: always sent)
     this.stats.gpuScene = { instances: plan.n, polys: plan.polys, box: plan.box, px: plan.px, sent, ok: false, uploads: 0, readbacks: 0, draws: plan.draws.length, track: plan.track ? { ...plan.track.stats, parts: plan.track.parts, bytes: plan.track.bytes, bakes: plan.track.bakes } : null };
     if (!sent) return false;
@@ -877,6 +879,17 @@ export class GraphicsRenderer extends SpaceRenderer {
     for (const st of plan.cpuStations) this.station(o, st);
     for (const m of plan.cpu) this.model(m, o);
     return true;
+  }
+  /**
+   * What the models' pass reads to light a hull by the air, pixel by pixel (gpu-air.js packAirLight: the frame's block, the eye's place in the air, the bolts as lights; the air's tables are on the
+   * card already, the march's): where the air of this frame is the card's (airCard), and o.post.airLight is not false (the parity page's and the tests' own before: one sample at each hull's middle,
+   * as stage 5e had it). Else null: the instances carry the processor's one sample, as before.
+   */
+  airLightOf(o) {
+    const C = this.airCard;
+    if (!C || !this.airFrame || (o.post && o.post.airLight === false) || !C.GA.tab || !C.GA.colD) return null;
+    const Fm = C.Fm;
+    return { GA: C.GA, ...packAirLight(C.A, Fm, { w: Fm.w, h: Fm.h, focal: Fm.focal, cx: Fm.w / 2, cy: Fm.h / 2, cam: { f: Fm.f, r: Fm.r, u: Fm.u } }, Fm.fade || 0, this.bolts) };
   }
   /** The ships' shadows on the ground: the graphics settings' SHADOWS. */
   shadows(o) {

@@ -16,6 +16,8 @@ import { ModelStore, COST, bakeDynamic, ROW, VERT, planScene, MODE, packInstance
 
 /** The shaders' samplers and the units they're bound to. */
 export const SAMPLERS = { uPoly: 0, uInst: 1, uAtlas: 2, uRects: 3, uBaseZ: 4 };
+/** The air's own tables, read by the fragment shader for a hull's light in a giant's air (GPU stage 5f): the units gpu-air-draw.js keeps them on, bound again here (no table is sent for a model). */
+export const AIR_SAMPLERS = { uNT: 16, uTab: 17, uColD: 18 };
 const RECT_W = 4096; // (two texels an atlas entry)
 
 function shader(gl, type, src, mode) {
@@ -40,8 +42,8 @@ export class GpuModels {
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the models' shader: ${gl.getProgramInfoLog(p)}`);
     gl.useProgram(p);
-    for (const [name, unit] of Object.entries(SAMPLERS)) gl.uniform1i(gl.getUniformLocation(p, name), unit);
-    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uFilter'].map((n) => [n, gl.getUniformLocation(p, n)]));
+    for (const [name, unit] of Object.entries({ ...SAMPLERS, ...AIR_SAMPLERS })) gl.uniform1i(gl.getUniformLocation(p, name), unit);
+    this.u = Object.fromEntries(['uView', 'uPhA', 'uPhB', 'uMod', 'uT', 'uBase', 'uDyn', 'uFilter', 'uU', 'uQE', 'uAL'].map((n) => [n, gl.getUniformLocation(p, n)]));
     this.store = new ModelStore();
     this.meshes = new Map(); // a mesh's id -> { version, vao, vbo, tex }
     this.inst = null; this.instRows = 0;
@@ -189,6 +191,12 @@ export class GpuModels {
     gl.uniform1f(u.uFilter, this.filtered ? 1 : 0);
     const bind = (unit, tex) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); };
     bind(SAMPLERS.uInst, this.inst); bind(SAMPLERS.uAtlas, this.atlas); bind(SAMPLERS.uRects, this.rects); bind(SAMPLERS.uBaseZ, F.read().z);
+    // a giant's air (plan.airLight, render-post.js airLightOf): the frame's block, the eye's place and the bolts as uniforms, the air's tables on their units (bound, not sent)
+    const AL = plan.airLight;
+    if (AL) {
+      gl.uniform4fv(u.uU, AL.frame); gl.uniform4fv(u.uQE, AL.qe); gl.uniform4fv(u.uAL, AL.al);
+      bind(AIR_SAMPLERS.uNT, AL.GA.nt); bind(AIR_SAMPLERS.uTab, AL.GA.tab.t); bind(AIR_SAMPLERS.uColD, AL.GA.colD.t);
+    }
     gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
     gl.uniform1i(u.uDyn, 0);
     let faded = false;

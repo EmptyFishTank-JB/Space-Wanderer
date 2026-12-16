@@ -710,8 +710,8 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   is not the air itself; its line is a soft, anti-aliased one, a pixel wide at the processor's 320 and growing at half the picture's rate. The flash that lights the cloud from inside is in the march
   (as the processor has it: `flash` in the air's light near the eye). **The light on ships and creatures**: a ship is fogged per pixel by the air before it (the pass above); its own light
   from the air (the star's straight light through the column overhead, the light scattered round in the cloud) is `GiantAir.lightAt` at the hull's middle, one sample a model worked out
-  on the processor from the same tables and handed to the models' pass as its sun, ambient and top light, as before (per pixel inside the volume is not done: the card does not yet
-  sample the volume in the models' shader). What the processor asks of the air after (the star's glare and a flash seen through it, a creature's glow, the specks) is answered by one ray
+  on the processor from the same tables and handed to the models' pass as its sun, ambient and top light (that is still the processor's, and the card's for what is not lit plainly; on the card the plainly
+  lit faces take their light per pixel since stage 5f, below). What the processor asks of the air after (the star's glare and a flash seen through it, a creature's glow, the specks) is answered by one ray
   marched on its own through that pixel (`airProbe`, about 40 samples a ray: no frame needed) and laid in as blends after the air; the specks and glows are recorded in the blend list, the
   creatures' shapes in the opaque layer, both fogged by depth. A ringed giant's rings, seen alone through its air, are the card's ring pass over the frame (`gpu-rings.js`, it reads the frame's
   depth as over a ball); the painted sphere high up is the giant's pass as before. Gated by the one GPU frame's own gate (`o.post.gpu`, `frame`) and the drawer having built (a card
@@ -720,7 +720,29 @@ facing aft), the flight's picture isn't drawn at all, for the same pixels on scr
   processor's within 2 levels over 94.6 to 100% of the picture, within 8 over 97.5 to 100% and within 24 over 98.1 to 100% (the rest the lightning's own softer line and the models' light at
   a hull's edge), the mean color within 1.4 levels; the syncs and readbacks of every scene go to none (`docs/TODO.md`, stage 5d, has the table). The frame times in that table are SwiftShader's
   (a processor standing in for a card): they say where the work is, not what a card takes (49 small draws and a pass; a card's number is still to be taken). Still the processor's in
-  the air: a creature's shape (rasterized into a layer, as in stage 5c), `lightAt` per model (above), and a giant with rings the card's ring pass cannot hold (more than 32 bands).
+  the air: a giant with rings the card's ring pass cannot hold (more than 32 bands), and (on the processor's own path) `lightAt` per model.
+  **The air's light on ships and creatures, per pixel** (stage 5f; `gpu-air-glsl.js` `AIR_LIGHT`, `gpu-air.js` `AIRLIGHT` `boltLights` `eyeSettings` `packAirLight`, `gpu-models-glsl.js`, `gpu-models-draw.js`,
+  `render-post.js` `airLightOf`; `tests/gpu-airlight.test.mjs`; `node tools/gpu-parity.mjs giantair airHull`; before and after on the card, `docs/gpu-airlight/`): in a giant's air the models' fragment shader
+  works out, for each pixel of a plainly lit face (a hull's, a creature's, a plate: not the glass, the lamps, the windows or a lit nozzle, which keep the instance's one sample), the air's light at the
+  surface point the pixel is (its place from the camera's axes in the frame block, its depth from the frame: one place for each eye, no picture size anywhere). **One source:** the point of the air is
+  the march's own `sampleAt` (the layers, noise, winds and tables of `gpu-air-glsl.js`, the same text in both shaders; the tables are the ones the march left on the card, bound and not sent again, the
+  eye's place in the air the 24 floats of `GiantAir.lightAt`'s own settings). **The sun through the cloud above the point:** `AIRLIGHT.sunSteps` (4) points taken up the star's way over `AIRLIGHT.reach` (6 km
+  of the air's scale), each a point of the air and its thickness added, and past them the tables' own column from where they end (what the march's light has for a point's overhead), so a lump over this
+  part of a hull and not that one shows, and a hull under a thick part is shadowed; with the pixel's own point and the column that is six points of the air a pixel, and the cost a named constant. **The ambient glow:** the air's
+  scattered light at the point itself and what the steps up the star's way scatter, as much as there is cloud there, into the processor's own ambient and top light (the top brighter by the pixel's own up).
+  **The lightning:** each bolt's channel is a segment in the camera's axes (`boltLights`: its box on the picture's long axis, at its distance along each pixel's way; the flash the processor
+  lights the cloud with is its strength), the light on a pixel falling off with its distance from the segment (`exp(-d / 5 km)`, as the cloud's own does from the eye) on the same scale as the cloud's glow, a little
+  more on the faces toward it; sheet lightning (no channel) is the eye's, as before. The processor lights every hull by the flash at the eye, whatever the bolt's distance; the card by the bolt's place.
+  Gate: the frame's air on the card (`airCard`) and `o.post.airLight` not false (the parity page's before); else the instances carry the processor's one sample and the shader keeps its own color. The
+  processor's path is untouched. On a software card (SwiftShader), `airHull` (a courser in the deck's top): the top third of the hull is 12% brighter than the one sample has it and the bottom
+  0.5%, 5.8% of the picture changes (up to 12 levels); a hull deep in thick cloud is lit as before (the processor's ambient saturates at 0.6, so a cloud lit that brightly is even all over a hull, the top light the
+  only unevenness: the per-pixel light is level with the one sample there, 1.009 +- 0.009); a bolt struck beside a hull saturates the same way (level), farther off the light falls (the hull's gain from the flash,
+  29.6 levels at 0.25 to 4 km, 27.0 at 8 km, 23.0 at 12 km, where the one sample's is 30.9 at any); the aerostat in a storm (`airFlash`) is 20 levels brighter on average than the one sample has it, the half toward
+  the bolt 23 and the other 17, by a bolt as near as it is (the processor lights a hull by the flash at the eye, through the air at the hull's middle; the card by the bolt's own place). Zero readbacks, `syncs` empty and the frame ending on the card
+  in every scene. Frame times (SwiftShader only, a processor standing in for a card, medians of two on a shared machine, so noisy: they say where the work is): the frame is dearer than stage 5e's by 0 to 35 ms at 1x
+  and 25 to 63 ms at 2x in the scenes with a hull of 2,000 to 40,000 pixels (about 1 to 2 microseconds a hull pixel there); a real card's number is still to be taken, and `AIRLIGHT.sunSteps` is the knob.
+  Left: the glass, lamps and windows keep the one sample; the light is flat to a face in direction (the faces are flat shaded, as everywhere) and per pixel in the air only; the points are sampled in float32 (a hull's
+  pixels at 60,000 km from the giant's middle are 8 m apart in height: a fine hull is smooth, not noisy, as the air is); a hull over the air's top takes no sample at all.
   **The overlays on the card** (stage 5e; `src/flight/gpu-overlays.js` (the plan: streaks, glows, tints as world records), `gpu-overlays-glsl.js`, `gpu-overlays-draw.js`, the particle list's new kinds in
   `gpu-fx.js` / `gpu-fx-glsl.js` / `gpu-fx-draw.js`, the creatures in `gpu-models*.js`; `tests/gpu-overlays.test.mjs`; `node tools/gpu-parity.mjs overlays`; pictures, the processor's, the frame before's and
   the card's side by side, `docs/gpu-overlays/`): what the processor still drew into the layers is now records in the world that the card projects from the camera's axes in uniforms, so nothing is 320 x 180
