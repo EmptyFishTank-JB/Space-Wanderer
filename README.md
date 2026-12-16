@@ -2614,7 +2614,15 @@ groups below fire them). The data can mark a hardpoint `miningOnly` (it then tak
 nothing else) if a ship is designed that way; none is. A ship's damage is reckoned against the guns it was built with at their own
 sizes, so a ship fitted as it came has the damage it always had; a gun on a hardpoint it
 wasn't built to arm adds to it. The pulse laser is standard issue: it fetches nothing
-in trade-in, and the small one is free. Everything else is half price back.
+when sold, and the small one is free. Everything else sells for half its price.
+
+**Module storage.** Every weapon and utility you own is an item: fitted to a hardpoint or utility mount, or stored
+at the station where you took it off, like a stored ship. Buying costs the price; **fitting one from storage is free**;
+**swapping** a module for another, or **taking one off**, puts the old one into storage at that station (no sale, no
+trade-in); **selling** is its own act, from the slot or from STORAGE, at the usual rate (a weapon's, half its price; a
+utility's, half its price). A stored kinetic weapon keeps the rounds it had left. A weapon's mount type (fixed,
+gimballed, turreted) is the ship's, so it isn't kept on the item. A hardpoint whose weapon goes to storage goes back to `-` in
+every fire group, and a weapon fitted from storage starts on `-` too.
 
 **The OUTFIT menu** is folders (D-pad up and down to pick, A or right to open, B or left to go
 back; the mouse picks a row and clicks it again to open or do it, `< BACK` goes up a level):
@@ -2625,13 +2633,26 @@ back; the mouse picks a row and clicks it again to open or do it, `< BACK` goes 
   of what's there), its numbers and a line of text; the one fitted is marked. Choosing one buys it
   (a swap, if one's fitted); below them, **MOVE TO** another free hardpoint it fits (no charge), and **SELL**
 - **UTILITIES** lists the mounts the ship has; picking one lists the kit (heat sink launcher, chaff launcher,
-  shield cell bank, ECM), with sell and move to an empty mount
+  shield cell bank, ECM), with store, sell and move to an empty mount
+- in a hardpoint's or a mount's folder the **modules stored at this station that fit come first**, marked `STORED  FREE`,
+  then what the shop sells; below them, move, **STORE** (take it off into storage) and **SELL**
+- **STORAGE** lists everything stored at this station (choosing one sells it), then a summary of what's stored at
+  other stations (by station and count), and **SEND FOR MODULES**: bring one here for a fee (by the distance and the module's price)
+  and a wait, as a ship's transfer works (the same time per light year)
 
 An older save's one `outfit.laser` is made over the first time its ship is flown: that laser goes on each hardpoint
 it had a gun on, at the hardpoint's size, and its mining laser on a free hardpoint (the survey ship's large port ventral
-one; a shipyard ship has none free, so its last hardpoint takes the mining laser and loses what was on it). A save the
+one; a shipyard ship has none free, so its last hardpoint takes the mining laser and **the gun that was there goes into
+storage** at the station the ship is docked at, else the career's last station, else the first station visited). A save the
 version before this one made over, with the mining laser on a shipyard ship's small ventral `hp_belly` slot (gone now),
-has it moved onto a real hardpoint the same way, on each ship stored in a port too (src/flight/loadout.js). In the code: `src/flight/loadout.js`
+has it moved onto a real hardpoint the same way, on each ship stored in a port too (src/flight/loadout.js), with the
+gun that displaces going to storage. A save the earlier version already made over, which discarded that gun, has it put
+back once: where every hardpoint of a ship was built with a gun and the last holds a mining laser, a pulse laser at that
+hardpoint's size goes into storage at the ship's station (what kind it was is gone from the record, so it's the stock gun;
+a mining laser a player fitted there by choice gets a pulse laser too). A weapon on a hardpoint its ship doesn't have is stored the same way.
+**Selling a ship** moves its fitted modules into storage at that port rather than selling them with it; a ship stored keeps
+its modules fitted; a ship lost (destroyed) takes its modules with it. Stored modules are in `profile.storage`
+(`src/flight/storage.js`; prices and the utilities' own acts in `src/flight/modules.js`). Screenshots: `docs/outfitting/` (`node tools/storage-shots.mjs`). In the code: `src/flight/loadout.js`
 (sizes, the fit rule, weapons, stock, buying, selling, moving, the migration), `src/flight/outfitmenu.js` (the folders
 and the way through them, one model for the controller, keys and mouse), and the OUTFIT tab in `src/flight/panels.js`.
 

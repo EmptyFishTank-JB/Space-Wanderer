@@ -17,6 +17,8 @@
 // cargo. Buying or switching is done at a port. Pure: no DOM.
 import { sizeOf } from './world3d.js';
 import { SPEC } from './craft.js';
+import { stowOutfit } from './storage.js';
+import { slotsOf, overhaulOutfit } from './loadout.js';
 
 export const SHIP_TYPES = {
   survey: {
@@ -168,7 +170,7 @@ export function switchShip(p, shipId, at) {
   swap(p, next, at);
   return `Now flying: the ${shipName(next)}`;
 }
-/** Sell a ship stored at this port, for most of what it cost (never the survey ship: it's the voyage's). */
+/** Sell a ship stored at this port, for most of what it cost (never the survey ship: it's the voyage's). The weapons and utilities fitted to it aren't sold with it: they go into storage at this port, still yours (storage.js). */
 export function sellShip(p, shipId, at) {
   const s = storedAt(p, at).find((x) => x.id === shipId);
   if (!s) return 'That ship is not stored here';
@@ -176,7 +178,9 @@ export function sellShip(p, shipId, at) {
   if (t.id === 'survey') return 'The survey ship is not yours to sell';
   const price = Math.round(t.price * 0.8);
   p.credits += price;
+  if (s.outfit) overhaulOutfit(p, s.outfit, slotsOf(t), at); // (an older record's laser made over first, so it's the modules it really had)
+  const n = stowOutfit(p, s.outfit, at);
   p.fleet = p.fleet.filter((x) => x !== s);
-  return `Sold: the ${shipName(s)}, for ${price.toLocaleString('en-US')} cr`;
+  return `Sold: the ${shipName(s)}, for ${price.toLocaleString('en-US')} cr${n ? `. Its ${n} module${n === 1 ? '' : 's'} are in storage here` : ''}`;
 }
 export const shipName = (s) => s.name || typeOf(s.type).name;

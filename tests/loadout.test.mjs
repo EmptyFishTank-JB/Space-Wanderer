@@ -142,7 +142,7 @@ test('buying: the price less the old weapon\'s trade-in; selling; moving to a fr
   // swapped for a beam: its half back
   const c1 = p.credits, medBeam = weaponItem('beam:medium');
   buyWeapon(p, s, 'hp_med_p', 'beam:medium');
-  assert.equal(p.credits, c1 - medBeam.price + Math.round(medBurst.price / 2));
+  assert.equal(p.credits, c1 - medBeam.price); // (changed: a swap stores the old weapon, no half back; selling is its own act: see tests/module-storage.test.mjs)
   assert.equal(buyWeapon(p, s, 'hp_med_p', 'beam:medium'), 'Already fitted');
   const poor = newProfile(); poor.credits = 10;
   assert.equal(buyWeapon(poor, s, 'hp_med_p', 'beam:medium'), 'Not enough credits');

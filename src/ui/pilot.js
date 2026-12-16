@@ -97,10 +97,11 @@ import { ringAt, rocksNear, rockAt, sitesInSystem, INTENSITY } from '../flight/r
 import { rockContent, beamHit, MINE_S, MINE_RANGE, ORES } from '../flight/mining.js';
 import { zonesIn, CZ, newFight, shipLost, warIn } from '../flight/conflict.js';
 import { hardpoints, armament, muzzleAt } from '../flight/hardpoints.js';
-import { slotsOf, ensureLoadout, gunsOf, minersOf, gunNumbers, magsOf, stockAt, fitOf, weaponItem, adoptFireGroups } from '../flight/loadout.js';
+import { slotsOf, ensureLoadout, migrateFleet, gunsOf, minersOf, gunNumbers, magsOf, stockAt, fitOf, weaponItem, adoptFireGroups } from '../flight/loadout.js';
 import { newNav, levelOf, outfitNav, outfitDo, afterAct } from '../flight/outfitmenu.js';
 import { SUBS, subById, cycleSub, subView, applyDrives } from '../flight/subsys.js';
 import { MOUNTS, TURRET_MODES, TURRET_MODE_NAMES, WEAPONS, isKinetic, npcWeapon, lead, stepRounds, hardpointStep, angleOf, turnToward, clearOfHull, mountFace } from '../flight/weapons.js';
+import { adoptUnplaced, settleModules } from '../flight/storage.js';
 import { SHIP_TYPES, FOR_SALE, typeOf, jumpFuelFor, fuelPriceK, repairPriceK, rebuyOf, fleetOf, activeShip, storedAt, buyShip, switchShip, sellShip, shipName, transferShip, transferCost, transferTime, settleTransfers } from '../flight/shiptypes.js';
 import { cockpitMesh } from '../flight/cockpit.js';
 import { newLag, stepLag } from '../flight/camlag.js';
@@ -224,7 +225,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   // (frozen: the page about to load again into a game just put in place, a new career's or an import's, so nothing of
   // this one is written back over it as it goes)
   let frozen = false;
-  const save = () => { if (frozen) return; if (session) { profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags }; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
+  const save = () => { if (frozen) return; if (session) { if (session.at) profile.lastAt = portHere(); profile.fuel = session.ship.fuel; profile.hull = session.ship.hull; if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags }; } saveProfile(profile, storage); saveGame(); savedAt = now(); };
   const comm = (who, text) => { if (session) { session.comms.push({ who, text, t: session.t, mt: session.scene && session.scene.mt }); if (session.comms.length > 80) session.comms.shift(); if (now() - beepAt > 0.6) { beepAt = now(); sound.play('beep'); } } };
 
   // ───────── the ship you fly: its type (the survey ship, or one from a shipyard) and what that makes of it ─────────
@@ -414,7 +415,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   function applyShip(c) {
     const T = typeOf(c.type || activeShip(profile).type);
     c.type = T.id; c.spec = T.spec;
-    c.slots = slotsFor(T); ensureLoadout(profile, c.slots); // (an older record's one laser made over onto each hardpoint, once)
+    c.slots = slotsFor(T); ensureLoadout(profile, c.slots, session && session.at ? portHere() : null); // (an older record's one laser made over onto each hardpoint, once)
     Object.assign(c, outfitK(profile));
     c.shieldK = (c.shieldK ?? 1) * T.shieldK; c.dmgK = (c.dmgK ?? 1) * T.dmgK * crewEffects(aboard(profile, T.id)).dmg; c.armor = T.armor; c.ratedBar = (T.ratedBar ?? 8) * (c.pressureK ?? 1); // (a gunner aboard lays the guns; the hull's pressure rating, as fitted)
     if (!c.ammo) c.ammo = fullLoad(utilitiesOf(profile.outfit, T.utility)); // a full load for what's on the mounts
@@ -2950,6 +2951,7 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
   const HARDPOINTS = hardpoints(ship3d);
   /** The hardpoints of a ship type (the survey ship's from its 3D layout), with their sizes and where they are. */
   const slotsFor = (T) => slotsOf(T, HARDPOINTS);
+  migrateFleet(profile, typeOf, HARDPOINTS); // (an older record's loadouts made over for every ship at once, what that displaces into storage where each ship is)
   /** The ship's guns where they are now (world km): { lasers: [muzzle of each gun], mining: the first mining laser's muzzle | null, miners: [each's] }. */
   function shipGuns(c) {
     const w = W(c), miners = (c.miners || []).map((m) => muzzleAt(w, m.slot.muzzle));
@@ -4352,7 +4354,12 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     return marketAt(session.at, economiesOf(P), sc.mt, session.bought.n);
   }
   /** What the outfitting menu lists from: the ship's hardpoints, what this port has on the shelf, its utility mounts. */
-  const outfitCtx = () => ({ profile, slots: slotsFor(shipType()), stock: stockAt(session.at), mounts: shipType().utility });
+  const outfitCtx = () => {
+    const at = session.at ? portHere() : null, t = wallNow();
+    if (at) { adoptUnplaced(profile, at); settleModules(profile, t); } // (modules of an older save with no port yet: here; those sent for that have come in)
+    const lyTo = (sys) => (sys === session.systemId ? 0 : v3.len(v3.sub(sysPos(sys), sysPos(session.systemId))));
+    return { profile, slots: slotsFor(shipType()), stock: stockAt(session.at), mounts: shipType().utility, at, now: t, lyTo, sysName: (sys) => systemName(session.seed, sys), transferSecs: transferTime };
+  };
   /** The level the outfitting menu's at (its rows and its title), for the panel to draw. */
   const outfitView = (nav, ctx) => levelOf(ctx, nav.path[nav.path.length - 1]);
   /** A row of the outfitting menu done: what it did to the record and the ship, and where that leaves the menu. */
@@ -4361,9 +4368,9 @@ export function mountPilot({ canvas, data, ship3d, walk, audio = null, storage: 
     if (act.type === 'personal') { note(buyParley(profile)); save(); return; }
     // (the rounds left in the magazines are kept across the change: fitted weapons start full, the rest as they were)
     if (session.ship.mags) (profile.outfit || (profile.outfit = {})).mags = { ...session.ship.mags };
-    const msg = outfitDo(act, ctx), done = /^(Fitted|Sold|Moved)/.test(msg || '');
+    const msg = outfitDo(act, ctx), done = /^(Fitted|Sold|Moved|Stored|Transfer)/.test(msg || '');
     note(msg);
-    if (done) { sound.play('beep', { k: 0.5 }); if (act.type === 'fit') session.ship.ammo = null; }
+    if (done) { sound.play('beep', { k: 0.5 }); if (act.type === 'fit' || /^u(buy|fit|unfit|sell)$/.test(act.type) || act.type === 'ufit') session.ship.ammo = null; }
     applyShip(session.ship); save();
     if (done && act.up) { const a = afterAct(panel.out, act, panel.sel); panel.out = a.nav; panel.sel = a.sel; }
     else { const n = outfitView(panel.out, ctx).rows.length; panel.sel = Math.min(panel.sel, n - 1); }

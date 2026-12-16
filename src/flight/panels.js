@@ -1275,7 +1275,7 @@ export function drawServices(ctx, svc, ui) {
     });
     const it = rows[ui.sel];
     if (it && ui.focus === 'list') wrap(it.text || '', 60).slice(0, 5).forEach((s2, i) => text(ctx, s2, X, Y + 92 + i * 7, DIM));
-    text(ctx, sep(ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : !it ? '' : it.kind === 'back' ? 'ENTER OR B: BACK UP A LEVEL' : it.kind === 'folder' ? 'ENTER OPEN  B BACK' : it.enabled ? (it.act && it.act.type === 'buy' ? 'ENTER FIT IT (THE OLD ONE\'S TRADE-IN COMES OFF)  B BACK' : it.act && /^move/.test(it.act.type) ? 'ENTER MOVE IT  B BACK' : 'ENTER DO IT  B BACK') : `${(it.why || '').toUpperCase()}  B BACK`), X, Y + 136, AMBER);
+    text(ctx, sep(ui.focus !== 'list' ? 'ENTER OR RIGHT: WHAT CAN BE FITTED HERE' : !it ? '' : it.kind === 'back' ? 'ENTER OR B: BACK UP A LEVEL' : it.kind === 'folder' ? 'ENTER OPEN  B BACK' : it.kind === 'info' ? 'B BACK' : it.enabled ? (it.stored ? 'ENTER FIT IT FREE (THE OLD ONE GOES INTO STORAGE)  B BACK' : it.act && /^(buy|ubuy)$/.test(it.act.type) ? 'ENTER BUY AND FIT IT (THE OLD ONE GOES INTO STORAGE)  B BACK' : it.act && it.act.type === 'sellStored' ? 'ENTER SELL IT  B BACK' : it.act && it.act.type === 'xfer' ? 'ENTER SEND FOR IT  B BACK' : it.act && /^move/.test(it.act.type) ? 'ENTER MOVE IT  B BACK' : 'ENTER DO IT  B BACK') : `${(it.why || '').toUpperCase()}  B BACK`), X, Y + 136, AMBER);
   } else if (tab === 'CARTOGRAPHICS') {
     if (!svc.carto) text(ctx, 'NO CARTOGRAPHERS AT A SETTLEMENT: A STATION HAS THEM', X, Y, DIM);
     else {
