@@ -169,6 +169,10 @@ let current = null, stand = undefined, brokeGen = -1;
  */
 export function gpuOcean() {
   if (stand !== undefined) return stand;
+  return gpuOceanReal();
+}
+/** The far ocean's own drawer whatever a test has put in its place (the near sea, gpu-sea-draw.js, reads its maps and tables from it): null where there is none. */
+export function gpuOceanReal() {
   if (!gpuMade()) return null;
   const dev = gpuDevice();
   if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;

@@ -452,9 +452,12 @@ export class SpaceRenderer {
       this.beams(o);
     }
     this.dust(o);
-    if (o.speedCues) drawSpeedCues(o, { R: this.R, BL: this.BL, W, H, FOCAL, pack, hash });
+    if (o.speedCues) this.speedCues(o);
     this.compose(ctx, o, air);
   }
+
+  /** The speeder's cues (the wakes' lines, the spray's puffs, the streaks): depth-tested into the raster, or noted for the card's frame to lay in (BL, render-post.js). */
+  speedCues(o) { drawSpeedCues(o, { R: this.R, BL: this.BL, W, H, FOCAL, pack, hash }); }
 
   // ───────── the sky ─────────
   /** Inside a world's air: how much of the sky it fills, and its color. */
@@ -1784,14 +1787,18 @@ export class SpaceRenderer {
       const t1 = performance.now(), c = o.craft, L0 = lookOfAny(body.b);
       const vel = c && c.fr && c.fr.kind === 'spin' && c.fr.id === body.id && c.v ? v3.len(c.v) * 1000 : 0;
       this.seaPass ??= new SeaPass();
-      this.seaPass.draw(R, {
+      const sf = {
         body, eyeB, fB, rB, uB, Lb, mt: this.o.scene.mt ?? o.t ?? 0, tex, atmo, hazeC, hor, air, vel, ax,
         skyC: skyColor(body), skyA: atmo ? (L0 && L0.skyK != null ? L0.skyK : atmo) : 0, airD: atmo ? airDepth(body) : 100,
-        limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
-      });
-      this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare;
+        lamps, limb: pal.limb, rimC: atmo ? rimColor(body) : null, cloudOff: ((body.spin * 0.35) / TAU) * TEX_W, CC: tex.cloudC || CLOUD_C, seed: body.seed % 977, seaK: seaKOf(body),
+      };
+      // (the graphics card may draw it instead: GraphicsRenderer.seaOnCard, gpu-sea.js; here never)
+      if (this.seaOnCard(R, sf, o)) this.stats.sea = since(t1);
+      else { this.seaPass.draw(R, sf); this.stats.sea = since(t1); this.stats.seaPass = this.seaPass.stats; this.seaSun = this.seaPass.sunShare; }
     }
   }
+  /** The near sea on the graphics card: false here (the processor's SeaPass draws it); render-post.js's renderer draws it there where it can. */
+  seaOnCard() { return false; }
 
   /**
    * Close to the ground: boulders and stones, and on a living world plants and grazing herds, scattered on

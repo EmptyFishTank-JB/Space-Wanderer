@@ -19,7 +19,11 @@ void main() {
   gl_Position = vec4(p, 0.0, 1.0);
 }`;
 
-export const OCEAN_FS = `#version 300 es
+/**
+ * The part of the shader every pass over the sea shares (the near sea's, gpu-sea-glsl.js, reads it too): the block and the samplers, the
+ * clouds, the water's light (seaLight, seaFar), the haze; everything up to the world's own pixel. It declares oColor and oDepth.
+ */
+export const OCEAN_LIB = `#version 300 es
 precision highp float;
 precision highp int;
 precision highp sampler2D;
@@ -382,7 +386,9 @@ float wetFrac(float fu, float fv) {
   return (m00 * (1.0 - a) + m10 * a) * (1.0 - b) + (m01 * (1.0 - a) + m11 * a) * b;
 }
 vec3 faceAt(int i, int j) { return floor(texelFetch(uFace, ivec2(i, j), 0).rgb * 255.0 + 0.5); }
+`;
 
+export const OCEAN_FS = OCEAN_LIB + `
 // the world's pixel (render.js sphereFill, the seaS branch): bp its point turned with it, nn the same from the eye's axes,
 // d the pixel's ray (1, dx, dy), mu the cosine to the eye, t how far along the ray (in its radius), a |d|^2, F the focal length
 vec3 worldColor(vec3 bp, vec3 nn, vec3 d, float mu, float t, float a, float F) {

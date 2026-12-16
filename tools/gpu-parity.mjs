@@ -20,6 +20,7 @@
 //   node tools/gpu-parity.mjs --ring-shots DIR       the rings' pictures for docs/gpu-rings (cpu-saturn-lit_1x.png, gpu-..._3x.png, ...)
 //   node tools/gpu-parity.mjs frame           the whole frame on the card (one GPU frame) against the processor: tools/gpu-parity-frame.mjs
 //   node tools/gpu-parity.mjs models          the models on the card against the processor (ships, stations, rocks, the rover): tools/gpu-parity-models.mjs
+//   node tools/gpu-parity.mjs sea            the near sea on the card against the processor (low flight over open sea, the sunset glint, the ocean station, a water race by day and night, the surveyed coast handed back): tools/gpu-parity-sea.mjs; --sea-shots DIR, --sea-scales 1,2
 //   node tools/gpu-parity.mjs races          the races' track on the card against the processor (a tube's floor and corkscrew, a built raceway, a ground circuit, a water race): tools/gpu-parity-races.mjs
 //   node tools/gpu-parity.mjs ocean          the water worlds only (any shot named for one: menuEarth, earthFar, damianBlackwater, generatedWater, ...)
 //   node tools/gpu-parity.mjs --ocean-scales 1,2   the water worlds' scales (1)
@@ -49,7 +50,7 @@ const args = process.argv.slice(2);
 const opt = (k, d) => { const i = args.indexOf(k); return i >= 0 ? args[i + 1] : d; };
 const scales = opt('--scales', '1,2,3').split(',').map(Number), reps = +opt('--reps', 5), shotsDir = opt('--shots', null);
 const zAsk = opt('--z', null); // (--z bytes: the shared frame holds depth as RGBA8 bytes, not floats: frame.js)
-const valued = new Set(['--frame-shots', '--frame-scales', '--z', '--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots', '--ring-scales', '--ring-shots', '--model-shots', '--ocean-scales', '--ocean-shots', '--race-shots', '--race-scales']);
+const valued = new Set(['--sea-shots', '--sea-scales', '--frame-shots', '--frame-scales', '--z', '--scales', '--reps', '--shots', '--hole-scales', '--hole-modes', '--hole-shots', '--turning', '--giant-scales', '--giant-shots', '--ring-scales', '--ring-shots', '--model-shots', '--ocean-scales', '--ocean-shots', '--race-shots', '--race-scales']);
 const ringScales = opt('--ring-scales', '1').split(',').map(Number), ringShotsDir = opt('--ring-shots', null);
 const oceanScales = opt('--ocean-scales', '1').split(',').map(Number), oceanShotsDir = opt('--ocean-shots', null);
 const giantScales = opt('--giant-scales', '1').split(',').map(Number), giantShotsDir = opt('--giant-shots', null);
@@ -61,6 +62,9 @@ const frameAsked = want.includes('frame'), frameShotsDir = opt('--frame-shots', 
 // (the races' track on the card, tools/gpu-parity-races.mjs: `races`, or the names of its scenes; `races` alone leaves the worlds, the holes and the models out)
 const racesAsked = want.includes('races'), RACE_SHOTS = ['tubefloor', 'tubecorkscrew', 'builtraceway', 'builtnight', 'groundcircuit', 'waterrace'], raceShotsDir = opt('--race-shots', null), raceScales = opt('--race-scales', '1,2').split(',').map(Number);
 const racesRun = !want.length || racesAsked || want.some((w) => RACE_SHOTS.some((n) => n.includes(w.toLowerCase())));
+// (the near sea on the card, tools/gpu-parity-sea.mjs: `sea`, or the names of its scenes; `sea` alone leaves the worlds, the holes, the models and the races out)
+const seaAsked = want.includes('sea'), SEA_SHOTS = ['seaday', 'seaglint', 'seastation', 'searace', 'seanight', 'seacoast'], seaShotsDir = opt('--sea-shots', null), seaScales = opt('--sea-scales', '1,2').split(',').map(Number);
+const seaRun = !want.length || seaAsked || want.some((w) => SEA_SHOTS.some((n) => n.includes(w.toLowerCase())));
 const modelsRun = !want.length || modelsAsked || want.some((w) => MODEL_SHOTS.some((n) => n.includes(w.toLowerCase())));
 
 let chromium;
@@ -304,6 +308,10 @@ try {
   if (racesRun) {
     const { runRaces } = await import('./gpu-parity-races.mjs');
     failed = (await runRaces({ browser, base, page, want, scales: raceScales, reps: Math.min(reps, 3), shotsDir: raceShotsDir })) || failed;
+  }
+  if (seaRun) {
+    const { runSea } = await import('./gpu-parity-sea.mjs');
+    failed = (await runSea({ browser, base, page, want, scales: seaScales, reps: Math.min(reps, 3), shotsDir: seaShotsDir })) || failed;
   }
   // ── the water worlds (stage 3a) ──
   const oceanNames = await p.evaluate(() => window.parityOcean.SHOTS);

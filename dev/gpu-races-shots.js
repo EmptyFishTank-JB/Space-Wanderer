@@ -13,7 +13,7 @@ import { RaceSession } from '../src/flight/racesession.js';
 import { neighbors } from '../src/space/galaxy.js';
 import { basesIn } from '../src/space/ports.js';
 
-const IDLE = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
+export const IDLE = { steer: 0, throttle: 0, brake: 0, boost: false, drift: false };
 
 /** A session's frame options for a shot (the view, once: the camera and the clocks held, so the two ways see the same picture). */
 function framed(shot, S, gpu, tune) {
@@ -23,7 +23,7 @@ function framed(shot, S, gpu, tune) {
 }
 
 /** Put a ground or built or water racer on a point of its line, facing along it, riding the deck, the ground or the sea. */
-function place(rs, pt, lat = 0) {
+export function place(rs, pt, lat = 0) {
   const s = rs.speeder, tr = rs.track, hd = pt.hd;
   s.x = pt.x - Math.sin(hd) * lat; s.y = pt.y + Math.cos(hd) * lat; s.psi = hd;
   s.z = tr.water ? tr.water.h(s.x, s.y, 3e6) + (s.hover || 1.6) : (tr.surface ? tr.surface(s.x, s.y, pt.z + 3) : tr.ground(s.x, s.y)) + (s.hover || 1.6);
@@ -32,12 +32,12 @@ function place(rs, pt, lat = 0) {
 }
 
 /** The ocean station's scene, found as the water tests find it: the first nearby system with one. */
-async function oceanScene(data) {
+export async function oceanScene(data, mt = 3e6) {
   const { createInitialState } = await import('../src/sim/index.js');
   const st = createInitialState(data, { seed: 'ocean-station-tests' });
   for (const c of neighbors(st.space.galaxySeed, st.space.pos, 400, data.space)) {
     if (basesIn(st.space.galaxySeed, c.id, data.space).some((x) => x.ocean)) {
-      const scene = systemScene(st.space.galaxySeed, c.id, data.space, 3e6), base = scene.bases.find((b) => b.ocean);
+      const scene = systemScene(st.space.galaxySeed, c.id, data.space, mt), base = scene.bases.find((b) => b.ocean);
       return { scene, base, body: scene.byId[base.bodyId], sky: skyFor(st.space.galaxySeed, scene.sys, data.space) };
     }
   }

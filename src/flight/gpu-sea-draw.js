@@ -1,0 +1,238 @@
+// The near sea on the graphics card, drawn: the WebGL2 side of gpu-sea.js's plan. Three programs (gpu-sea-glsl.js: the water's mesh, the far sea, the nodes), the wind sea's two
+// grids as textures with their mips (sent afresh each frame: the spectrum's FFT is the processor's, once a frame, as before), the sea's block and the far ocean's library block as
+// uniform buffers, and the world's maps and the light's tables from the far ocean's own drawer (gpu-ocean-draw.js: one set of textures for both). In the one GPU frame
+// (src/render/gpu/frame.js) the pass reads the picture as it stands (the ground the processor drew, the ships and stations drawn before) and draws the water into it by
+// depth, with one draw call for the whole clipmap (every ring an instance), one for the far sea and one 81 x 46 pass for the nodes; nothing is read back unless the frame
+// isn't the one-frame kind. Anything wrong on the way (the card lost, an error) and the raster is as it was: the caller draws the same frame on the processor.
+//
+// Made on the card context.js keeps, afresh each time the card comes back after a loss; built and tried while you choose the GPU (onWarm). A card whose compiler won't build
+// it, with no float render targets (the nodes' textures), or whose limits are too small, only loses the near sea.
+import { gpuDevice, gpuMade, onWarm, gpuFailed, gpuOk } from '../render/gpu/context.js';
+import { frameOf, withZ } from '../render/gpu/frame.js';
+import { SOFTWARE_GPU } from '../render/gpu/choose.js';
+import { SEA_VS, TRI_VS, SEA_FS_MESH, SEA_FS_FAR, SEA_FS_NODES, SEA_FS_SKY } from './gpu-sea-glsl.js';
+import { SEA_FLOATS, NODES, MAX_ANCHORS, packSea, packSeaLib, packCascade } from './gpu-sea.js';
+import { OCEAN_FLOATS } from './gpu-ocean.js';
+import { gpuOceanReal as gpuOcean, SAMPLERS as OCEAN_SAMPLERS } from './gpu-ocean-draw.js';
+
+/** The sea's own samplers' units (the far ocean's are 0 to 7: its drawer binds them). */
+export const SEA_SAMPLERS = { uWA: 8, uWV: 9, uNodeS: 10, uNodeF: 11 };
+const MAX_FAILS = 3;
+
+function shader(gl, type, src, mode, what) {
+  const s = gl.createShader(type);
+  gl.shaderSource(s, withZ(src, mode));
+  gl.compileShader(s);
+  if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`the near sea's ${what} shader: ${gl.getShaderInfoLog(s)}`);
+  return s;
+}
+
+export class GpuSea {
+  /** On a card (context.js gpuDevice's): its programs, blocks and textures. Throws where they can't be made. */
+  constructor(dev) {
+    const gl = (this.gl = dev.gl);
+    this.dev = dev; this.gen = dev.generation; this.fails = 0;
+    this.software = SOFTWARE_GPU.test((dev.probe && dev.probe.renderer) || '');
+    if (dev.zMode !== 'float') throw new Error('the near sea wants float render targets (its nodes\' textures)');
+    if (!(gl.getParameter(gl.MAX_UNIFORM_BLOCK_SIZE) >= SEA_FLOATS * 4) || !(gl.getParameter(gl.MAX_TEXTURE_IMAGE_UNITS) >= 14)) throw new Error('the card\'s limits are too small for the near sea');
+    const make = (vs, fs, what) => {
+      const p = gl.createProgram();
+      gl.attachShader(p, shader(gl, gl.VERTEX_SHADER, vs, dev.zMode, `${what} vertex`));
+      gl.attachShader(p, shader(gl, gl.FRAGMENT_SHADER, fs, dev.zMode, `${what} fragment`));
+      gl.linkProgram(p);
+      if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(`the near sea's ${what} program: ${gl.getProgramInfoLog(p)}`);
+      gl.useProgram(p);
+      for (const [name, unit] of Object.entries({ ...OCEAN_SAMPLERS, ...SEA_SAMPLERS })) { const l = gl.getUniformLocation(p, name); if (l) gl.uniform1i(l, unit); }
+      const o = gl.getUniformBlockIndex(p, 'Ocean'), s = gl.getUniformBlockIndex(p, 'Sea');
+      if (o !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, o, 3);
+      if (s !== gl.INVALID_INDEX) gl.uniformBlockBinding(p, s, 4);
+      return p;
+    };
+    this.mesh = make(SEA_VS, SEA_FS_MESH, 'mesh');
+    this.far = make(TRI_VS, SEA_FS_FAR, 'far');
+    this.nodes = make(TRI_VS, SEA_FS_NODES, 'nodes');
+    this.sky = make(TRI_VS, SEA_FS_SKY, 'sky');
+    this.vao = gl.createVertexArray();
+    const ubo = (n) => { const b = gl.createBuffer(); gl.bindBuffer(gl.UNIFORM_BUFFER, b); gl.bufferData(gl.UNIFORM_BUFFER, n * 4, gl.DYNAMIC_DRAW); return b; };
+    this.uboSea = ubo(SEA_FLOATS); this.uboLib = ubo(OCEAN_FLOATS);
+    this.seaBlock = new Float32Array(SEA_FLOATS); this.libBlock = new Float32Array(OCEAN_FLOATS);
+    this.wind = null; // the wind grids' texture arrays { n0, a, v }
+    this.makeNodes();
+    this.last = { draws: 0, bytes: 0, levels: 0, quads: 0 };
+    this.uploads = { frames: 0, bytes: 0 };
+  }
+  /** The nodes' two float textures and their framebuffer. */
+  makeNodes() {
+    const gl = this.gl;
+    const tex = (unit) => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, t);
+      gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32F, NODES.w, NODES.h);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      return t;
+    };
+    this.nodeS = tex(SEA_SAMPLERS.uNodeS); this.nodeF = tex(SEA_SAMPLERS.uNodeF);
+    this.nodeFb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nodeFb);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, this.nodeS, 0);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT1, gl.TEXTURE_2D, this.nodeF, 0);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    if (gl.checkFramebufferStatus(gl.FRAMEBUFFER) !== gl.FRAMEBUFFER_COMPLETE) throw new Error('the near sea\'s nodes framebuffer is incomplete');
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  /** The wind grids' two texture arrays (RGBA32F and R32F, the mips, a layer for each patch's each grid): made the first time, or again if the grids' size changed. */
+  windTex(P) {
+    const gl = this.gl, W = this.wind;
+    if (W && W.n0 === P.n[0]) return W;
+    if (W) { gl.deleteTexture(W.a); gl.deleteTexture(W.v); }
+    const levels = P.n.length, layers = MAX_ANCHORS * 2;
+    const mk = (unit, fmt) => {
+      const t = gl.createTexture();
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, t);
+      gl.texStorage3D(gl.TEXTURE_2D_ARRAY, levels, fmt, P.n[0], P.n[0], layers);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST_MIPMAP_NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.REPEAT], [gl.TEXTURE_WRAP_T, gl.REPEAT]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
+      return t;
+    };
+    return (this.wind = { n0: P.n[0], a: mk(SEA_SAMPLERS.uWA, gl.RGBA32F), v: mk(SEA_SAMPLERS.uWV, gl.R32F) });
+  }
+  /** The grids of this frame up: every mip of each patch's two (the spectrum's FFT worked out by the processor, packed by gpu-sea.js packCascade). Returns the bytes sent. */
+  sendWind(anchors, mt) {
+    const gl = this.gl;
+    let bytes = 0;
+    anchors.forEach((a, k) => {
+      a.O.cascades.forEach((c, ci) => {
+        const P = packCascade(c, mt, a.O.foamK), W = this.windTex(P), layer = k * 2 + ci;
+        P.n.forEach((n, m) => {
+          gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWA); gl.bindTexture(gl.TEXTURE_2D_ARRAY, W.a);
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, layer, n, n, 1, gl.RGBA, gl.FLOAT, P.rgba[m]);
+          gl.activeTexture(gl.TEXTURE0 + SEA_SAMPLERS.uWV); gl.bindTexture(gl.TEXTURE_2D_ARRAY, W.v);
+          gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, m, 0, 0, layer, n, n, 1, gl.RED, gl.FLOAT, P.v[m]);
+        });
+        bytes += P.bytes;
+      });
+    });
+    return bytes;
+  }
+  /**
+   * A frame's near sea (run: { F (SeaPass's numbers of this frame), P (gpu-sea.js canDrawSea's plan), view }) drawn into the raster R: true once it's in; false, with R untouched,
+   * where the card is lost or anything failed (three in a row and the card's near sea is the processor's until a reload), for the processor to draw it instead.
+   */
+  drawSea(R, run, o) {
+    if (this.fails >= MAX_FAILS || this.dev.lost || this.dev.generation !== this.gen || this.gl.isContextLost()) return false;
+    const F = frameOf(this.dev);
+    try {
+      this.error = null;
+      if (!this.draw(R, run, o)) { F.recover(R); this.error = 'the card was lost'; return false; }
+      this.fails = 0; gpuOk();
+      return true;
+    } catch (e) {
+      F.recover(R);
+      this.error = String((e && e.message) || e);
+      if (++this.fails >= MAX_FAILS) console.warn('The near sea shader failed three times in a row: the processor draws the sea until a reload.', e);
+      gpuFailed(e);
+      return false;
+    }
+  }
+  /** drawSea's work: throws on an error, false where the card was lost on the way. */
+  draw(R, run, o) {
+    const gl = this.gl, Fr = frameOf(this.dev), { F, P, view } = run, W = R.w, H = R.h;
+    Fr.size(W, H);
+    const OO = run.warm ? null : gpuOcean();
+    let bytes = 0;
+    if (!run.warm) {
+      if (!OO) throw new Error('the near sea wants the far ocean\'s drawer for its maps');
+      OO.slot({ tex: F.tex, b: F.body }, ++OO.stamp); // (the world's maps and the light's tables on units 2 to 7)
+      bytes += this.sendWind(P.anchors, F.mt);
+      packSea(F, P, view, this.seaBlock);
+      packSeaLib(F, view, this.libBlock);
+    } else { this.seaBlock.fill(0); this.libBlock.fill(0); this.warmBinds(); }
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboSea); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.seaBlock);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, this.uboLib); gl.bufferSubData(gl.UNIFORM_BUFFER, 0, this.libBlock);
+    bytes += (SEA_FLOATS + OCEAN_FLOATS) * 4;
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 3, this.uboLib);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 4, this.uboSea);
+    // the nodes first, into their own framebuffer (the frame's pass has not begun: it binds its own)
+    const none = (u) => { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, null); };
+    none(SEA_SAMPLERS.uNodeS); none(SEA_SAMPLERS.uNodeF);
+    gl.disable(gl.SCISSOR_TEST); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.nodeFb);
+    gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
+    gl.viewport(0, 0, NODES.w, NODES.h);
+    gl.useProgram(this.nodes);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    for (const [u, t] of [[SEA_SAMPLERS.uNodeS, this.nodeS], [SEA_SAMPLERS.uNodeF, this.nodeF]]) { gl.activeTexture(gl.TEXTURE0 + u); gl.bindTexture(gl.TEXTURE_2D, t); }
+    // the frame's pass: the picture as it stands, the water drawn into it by depth
+    const box = [0, 0, W - 1, H - 1];
+    Fr.begin(box, { c: OCEAN_SAMPLERS.uBase, z: OCEAN_SAMPLERS.uBaseZ }, R);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.GREATER); gl.depthMask(true); gl.disable(gl.CULL_FACE); gl.disable(gl.BLEND);
+    let levels = 0, quads = 0, draws = 0;
+    if (P && P.plan && F.waves) {
+      levels = P.plan.levels; quads = P.plan.quads;
+      gl.useProgram(this.mesh);
+      gl.bindVertexArray(this.vao);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6 * P.plan.G * P.plan.G, levels);
+      draws++;
+    }
+    gl.useProgram(this.far);
+    gl.bindVertexArray(this.vao);
+    gl.drawArrays(gl.TRIANGLES, 0, 3);
+    draws++;
+    // the clouds' underside over the sky pixels the sea left alone (the eye under the sheet)
+    if (F.clouds && !F.above) { gl.useProgram(this.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); draws++; }
+    gl.bindVertexArray(null);
+    gl.disable(gl.DEPTH_TEST);
+    Fr.commit();
+    this.last = { draws: draws + 1, bytes, levels, quads };
+    this.uploads.frames++; this.uploads.bytes += bytes;
+    if (gl.isContextLost()) return false;
+    if (!Fr.end(R, box)) return false;
+    const err = gl.getError();
+    if (err !== gl.NO_ERROR) throw new Error(`WebGL error ${err} drawing the near sea`);
+    return true;
+  }
+  /** The warm-up's bindings: the far ocean's blank maps on its units (the shader reads none of them with an empty block). */
+  warmBinds() {
+    const OO = gpuOcean();
+    if (OO && OO.warmBinds) OO.warmBinds();
+  }
+  /**
+   * The programs built and tried (the first draw is when a browser really builds them): one pixel drawn with an empty block (no sea in it); it must come back as it went in,
+   * depth too. Throws where they won't build or give back another pixel.
+   */
+  warm() {
+    const R = { w: 1, h: 1, focal: 1, buf: new ArrayBuffer(4), depth: new Float32Array(1) };
+    new Uint8Array(R.buf).set([10, 20, 30, 255]);
+    R.depth[0] = 0.5;
+    if (!this.draw(R, { warm: true, F: { waves: false }, P: null, view: { W: 1, H: 1, FOCAL: 1, scale: 1 } }, null)) throw new Error('the card was lost while the near sea\'s shaders were tried');
+    const got = [...new Uint8Array(R.buf)].join();
+    if (got !== '10,20,30,255' || R.depth[0] !== 0.5) throw new Error(`the near sea's shaders gave back ${got} / ${R.depth[0]}, not 10,20,30,255 / 0.5`);
+    frameOf(this.dev).where = 'cpu';
+  }
+}
+let current = null, stand = undefined, brokeGen = -1;
+/**
+ * The near sea's drawer on the card as it is now (one a card, made again once it's back after a loss), or null: no card made (RENDERER on SOFTWARE), it's lost, or its shader would
+ * not build here (the processor draws the sea). Never makes a card itself.
+ */
+export function gpuSea() {
+  if (stand !== undefined) return stand;
+  if (!gpuMade()) return null;
+  const dev = gpuDevice();
+  if (!dev || dev.lost || dev.gl.isContextLost() || brokeGen === dev.generation) return null;
+  if (!current || current.gen !== dev.generation) {
+    try { current = new GpuSea(dev); } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); return null; }
+  }
+  return current;
+}
+/** For the tests: a stand-in for the drawer (drawSea(R, run, o), cost), null for none, undefined for the real one again. */
+export function setGpuSeaForTest(s) { stand = s; }
+/** Whether the shaders failed to build on a card's generation (the near sea only is lost). */
+export const seaBroken = (generation) => brokeGen === generation;
+
+// built and tried as the GPU is first chosen on a card (context.js gpuDecide), apart from the others': one that won't build here is only the near sea lost (the processor draws it)
+onWarm((dev) => {
+  try { const g = new GpuSea(dev); g.warm(); current = g; } catch (e) { current = null; brokeGen = dev.generation; console.warn('The near sea shader would not build here: the processor draws the sea.', e); }
+});
